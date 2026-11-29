@@ -1,20 +1,20 @@
 export default {
-  enterAnOfficialSiteModelKey: "请输入新官方小站模型密钥。",
+  enterAnOfficialSiteModelKey: "请输入官方小站模型密钥。",
   quotaInformationIsUnavailableRefreshThePageUsingThe:
     "额度信息暂不可用，可点击右上角刷新页面重试。",
   addAModelKeyToViewQuotaProgress: "添加模型密钥后即可查看额度进度。",
   theCurrentKeyHasUnlimitedQuota: "当前密钥为无限额度。",
   valueOfQuotaUsed: "额度已使用 {arg0}%",
-  deepWriteOfficialSite: "DeepWrite 新官方小站",
-  officialSiteModelsAndKey: "新官方小站模型与密钥",
+  deepWriteOfficialSite: "DeepWrite 官方小站",
+  officialSiteModelsAndKey: "官方小站模型与密钥",
   connectToTheDeepWriteApiGatewayUsingAModelKey:
-    "无需密钥即可查看新官方小站的模型和价格。添加小站签发的模型密钥后，即可启用模型、测试联通和查询额度。",
+    "无需密钥即可查看官方小站的模型和价格。添加小站签发的模型密钥后，即可启用模型、测试联通和查询额度。",
   openSiteStoreInBrowser: "在浏览器中打开小站店铺",
   siteStore: "小站店铺",
   refreshing: "刷新中…",
   refreshPage: "刷新页面",
-  siteKeyAdded: "新小站密钥已添加",
-  addYourSiteKey: "添加你的新小站密钥",
+  siteKeyAdded: "官方小站密钥已添加",
+  addYourSiteKey: "添加你的官方小站密钥",
   valueModelsEnabledTheKeyIsNeverReturnedTo:
     "已启用 {arg0} 个模型，密钥明文不会回传到页面。",
   relatedModelsJoinTheListAfterYouSaveA:
@@ -22,7 +22,7 @@ export default {
   configured: "已配置",
   notConfigured: "未配置",
   modelKey: "模型密钥",
-  enterOfficialSiteModelKey: "每行填写一个新小站模型密钥",
+  enterOfficialSiteModelKey: "每行填写一个官方小站模型密钥",
   multipleKeysDescription:
     "每行一个密钥。只填一个时直接保存；填写多个时保存第一个，其余密钥的剩余额度逐个转入第一个。转入成功的来源密钥将永久注销。",
   cancel: "取消",
@@ -31,7 +31,7 @@ export default {
   addKey: "添加密钥",
   replaceKey: "更换密钥",
   removeKey: "移除密钥",
-  officialSiteKeyQuota: "新官方小站密钥额度",
+  officialSiteKeyQuota: "官方小站密钥额度",
   currentKeyBalance: "当前密钥剩余额度",
   unlimitedQuota: "无限额度",
   usedTotalQuota: "已使用 / 总额度",
@@ -41,7 +41,7 @@ export default {
     "将来源密钥的剩余额度逐个转入当前密钥",
   addQuota: "增加额度",
   modelCatalog: "模型目录",
-  modelsFromTheOfficialSite: "新小站提供模型",
+  modelsFromTheOfficialSite: "官方小站提供模型",
   valueModels: "{arg0} 个模型",
   awaitingConfiguration: "暂无模型",
   available: "可用",

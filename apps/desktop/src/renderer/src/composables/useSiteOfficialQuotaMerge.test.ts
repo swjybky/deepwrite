@@ -83,7 +83,7 @@ beforeEach(() => setActivePinia(createPinia()));
 describe("quota merge UI behavior", () => {
   it("shows a readable replacement-key failure and keeps the previous models", async () => {
     const { models, notifications, store, coordinator } = setup();
-    const message = "当前新官方小站密钥额度已用完，请补充额度后重试。";
+    const message = "当前官方小站密钥额度已用完，请补充额度后重试。";
     models.saveSiteOfficialToken.mockRejectedValueOnce(
       new Error(`models.save_site_official_token_failed: ${message}`)
     );

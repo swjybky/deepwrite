@@ -14,7 +14,7 @@ export async function saveSiteOfficialModelToken(
 ): Promise<ModelSettings> {
   const apiKey = rawApiKey.trim();
   if (!apiKey || apiKey.length > 16_000) {
-    throw new Error("请输入有效的新官方小站模型密钥。");
+    throw new Error("请输入有效的官方小站模型密钥。");
   }
   const id = browserId("cmd_models_save_site_official_token");
   return ModelSettingsSchema.parse(

@@ -300,7 +300,7 @@ describe("DeepWrite site official model config", () => {
         preview.id,
         true
       )
-    ).toThrow("请先添加新官方小站模型密钥");
+    ).toThrow("请先添加官方小站模型密钥");
     const keyed = saveDeepWriteSiteOfficialModelInput(
       settings([preview], ""),
       "test-only-invalid-key",

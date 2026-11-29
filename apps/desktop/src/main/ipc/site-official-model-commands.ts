@@ -37,9 +37,9 @@ async function resolveConfiguredKey(
   const store = ctx.requireModelConfigStore();
   const current = await store.list();
   const configured = current.models.find(isDeepWriteSiteOfficialModel);
-  if (!configured) throw new Error("请先添加新官方小站模型密钥。");
+  if (!configured) throw new Error("请先添加官方小站模型密钥。");
   const apiKey = await store.resolveDraftApiKey({ id: configured.id });
-  if (!apiKey) throw new Error("新官方小站模型密钥不可用，请重新添加。");
+  if (!apiKey) throw new Error("官方小站模型密钥不可用，请重新添加。");
   return { current, apiKey };
 }
 
@@ -59,11 +59,11 @@ async function validateSiteOfficialKey(
     quota = await queryDeepWriteSiteOfficialQuota(apiKey, ctx.remoteFetch);
   } catch {
     throw new Error(
-      "新官方小站模型密钥校验失败，请确认密钥有效且额度查询接口可用。"
+      "官方小站模型密钥校验失败，请确认密钥有效且额度查询接口可用。"
     );
   }
   if (!quota.unlimited && quota.remaining === 0) {
-    throw new Error("当前新官方小站密钥额度已用完，请补充额度后重试。");
+    throw new Error("当前官方小站密钥额度已用完，请补充额度后重试。");
   }
 }
 
@@ -108,7 +108,7 @@ export async function handleSiteOfficialModelCommands(
       return rejected(
         command,
         "models.save_site_official_token_failed",
-        "保存新官方小站模型密钥失败。",
+        "保存官方小站模型密钥失败。",
         error
       );
     }
@@ -136,7 +136,7 @@ export async function handleSiteOfficialModelCommands(
       return rejected(
         command,
         "models.refresh_site_official_failed",
-        "刷新新官方小站模型失败。",
+        "刷新官方小站模型失败。",
         error
       );
     }
@@ -163,7 +163,7 @@ export async function handleSiteOfficialModelCommands(
       return rejected(
         command,
         "models.query_site_official_quota_failed",
-        "查询新官方小站额度失败。",
+        "查询官方小站额度失败。",
         error
       );
     }
@@ -213,7 +213,7 @@ export async function handleSiteOfficialModelCommands(
       return rejected(
         command,
         "models.set_site_official_model_enabled_failed",
-        "更新新官方小站模型启用状态失败。",
+        "更新官方小站模型启用状态失败。",
         error
       );
     }
@@ -232,7 +232,7 @@ export async function handleSiteOfficialModelCommands(
       return rejected(
         command,
         "models.clear_site_official_token_failed",
-        "移除新官方小站模型密钥失败。",
+        "移除官方小站模型密钥失败。",
         error
       );
     }

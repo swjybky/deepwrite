@@ -2,7 +2,7 @@ export default {
   settingsStore: {
     failedToLoadSettings: "加载设置失败。",
     officialSiteModelsAvailableWithYourKey:
-      "添加新官方小站模型密钥，即可使用官方小站模型。"
+      "添加官方小站模型密钥，即可使用官方小站模型。"
   },
   voiceRecorder: {
     recordingCanceled: "已取消录音"
@@ -247,7 +247,7 @@ export default {
     currentConfiguration: "当前配置",
     historicalModel: "历史模型",
     localSimulation: "本地模拟",
-    newOfficialSite: "新官方小站",
+    newOfficialSite: "官方小站",
     deepwriteFree: "DeepWrite 免费",
     subagent: "子智能体",
     connectionTest: "连接测试",
@@ -257,15 +257,15 @@ export default {
     completed: "完成"
   },
   siteOfficialModelSettings: {
-    couldNotRetrieveTheNewOfficialSiteSBalance: "查询新官方小站额度失败。",
+    couldNotRetrieveTheNewOfficialSiteSBalance: "查询官方小站额度失败。",
     theNewOfficialSiteSModelKeyHasBeen:
-      "新官方小站模型密钥已安全保存，模型现在可以直接使用。",
-    couldNotSaveTheNewOfficialSiteSModel: "保存新官方小站模型密钥失败。",
+      "官方小站模型密钥已安全保存，模型现在可以直接使用。",
+    couldNotSaveTheNewOfficialSiteSModel: "保存官方小站模型密钥失败。",
     theNewOfficialSiteSModelKeyWasRemoved:
-      "新官方小站模型密钥已移除，历史用量仍保留在本机账本中。",
-    couldNotRemoveTheNewOfficialSiteSModel: "移除新官方小站模型密钥失败。",
-    couldNotRefreshTheNewOfficialSiteSModels: "刷新新官方小站模型失败。",
-    theNewOfficialSiteSModelPageHasBeen: "新官方小站模型页面已刷新。",
+      "官方小站模型密钥已移除，历史用量仍保留在本机账本中。",
+    couldNotRemoveTheNewOfficialSiteSModel: "移除官方小站模型密钥失败。",
+    couldNotRefreshTheNewOfficialSiteSModels: "刷新官方小站模型失败。",
+    theNewOfficialSiteSModelPageHasBeen: "官方小站模型页面已刷新。",
     officialSiteModelsRefreshed: "官方小站模型列表已刷新。",
     modelEnabledAndAddedToTheModelSelector: "模型已启用，并显示在模型选择中。",
     modelDisabledAndHiddenFromTheModelSelector:

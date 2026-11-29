@@ -50,12 +50,12 @@ export function parseDeepWriteSiteOfficialQuota(
   queriedAt = new Date().toISOString()
 ): SiteOfficialQuota {
   if (!isRecord(payload) || payload.object !== "api_key_quota") {
-    throw new Error("新官方小站额度响应格式无效。");
+    throw new Error("官方小站额度响应格式无效。");
   }
   const resolvedQueriedAt = queriedAtIso(payload.queried_at, queriedAt);
   const used = finiteNonnegative(payload.used);
   if (used === undefined) {
-    throw new Error("新官方小站额度响应中缺少已使用额度。");
+    throw new Error("官方小站额度响应中缺少已使用额度。");
   }
   if (payload.unlimited === true) {
     return SiteOfficialQuotaSchema.parse({
@@ -69,7 +69,7 @@ export function parseDeepWriteSiteOfficialQuota(
   const remaining = finiteNonnegative(payload.remaining);
   const total = finiteNonnegative(payload.total);
   if (remaining === undefined || total === undefined) {
-    throw new Error("新官方小站额度响应中缺少剩余额度。");
+    throw new Error("官方小站额度响应中缺少剩余额度。");
   }
   return SiteOfficialQuotaSchema.parse({
     queriedAt: resolvedQueriedAt,
@@ -99,22 +99,22 @@ export async function queryDeepWriteSiteOfficialQuota(
     Number.isFinite(declaredLength) &&
     declaredLength > SITE_QUOTA_MAX_RESPONSE_BYTES
   ) {
-    throw new Error("新官方小站额度响应超过大小限制。");
+    throw new Error("官方小站额度响应超过大小限制。");
   }
   const text = await response.text();
   if (Buffer.byteLength(text, "utf8") > SITE_QUOTA_MAX_RESPONSE_BYTES) {
-    throw new Error("新官方小站额度响应超过大小限制。");
+    throw new Error("官方小站额度响应超过大小限制。");
   }
   let payload: unknown;
   try {
     payload = JSON.parse(text) as unknown;
   } catch {
-    throw new Error("新官方小站额度响应格式无效。");
+    throw new Error("官方小站额度响应格式无效。");
   }
   if (!response.ok) {
     throw new Error(
       remoteErrorMessage(payload) ||
-        `查询新官方小站额度失败（HTTP ${response.status}）。`
+        `查询官方小站额度失败（HTTP ${response.status}）。`
     );
   }
   return parseDeepWriteSiteOfficialQuota(payload);

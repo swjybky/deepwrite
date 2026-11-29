@@ -124,7 +124,7 @@ describe("public official-site catalog through Main, preload and storage", () =>
       settings.models
     );
     await expect(setSiteOfficialModelEnabled(writer.id, true)).rejects.toThrow(
-      "请先添加新官方小站模型密钥"
+      "请先添加官方小站模型密钥"
     );
   });
 

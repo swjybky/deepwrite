@@ -40,7 +40,7 @@ export async function loadDeepWriteSiteOfficialCatalog(
           : `HTTP ${error.httpStatus}`
         : "请求失败";
     throw new Error(
-      `新官方小站公开模型列表加载失败（/api/v1/public/models：${reason}）。`
+      `官方小站公开模型列表加载失败（/api/v1/public/models：${reason}）。`
     );
   }
 }

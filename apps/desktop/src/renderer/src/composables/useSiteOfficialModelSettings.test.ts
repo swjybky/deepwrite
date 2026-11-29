@@ -103,7 +103,7 @@ describe("new-site quota loading and refresh feedback", () => {
 
     expect(store.siteOfficialQuota).toEqual(quota);
     expect(notifications.success).toHaveBeenCalledWith(
-      "新官方小站模型页面已刷新。"
+      "官方小站模型页面已刷新。"
     );
     expect(notifications.warning).not.toHaveBeenCalled();
     expect(notifications.error).not.toHaveBeenCalled();

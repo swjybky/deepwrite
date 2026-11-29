@@ -56,7 +56,7 @@ function gatewayRootUrl(rawBaseUrl: string): URL {
   try {
     parsed = new URL(rawBaseUrl);
   } catch {
-    throw new Error("新官方小站模型接口地址无效。");
+    throw new Error("官方小站模型接口地址无效。");
   }
   if (
     !["http:", "https:"].includes(parsed.protocol) ||
@@ -66,7 +66,7 @@ function gatewayRootUrl(rawBaseUrl: string): URL {
     parsed.hash ||
     parsed.hostname.endsWith(".invalid")
   ) {
-    throw new Error("新官方小站模型接口地址无效。");
+    throw new Error("官方小站模型接口地址无效。");
   }
   parsed.pathname = parsed.pathname
     .replace(/\/(?:v1|v1beta)\/?$/u, "")
@@ -262,7 +262,7 @@ export function createDeepWriteSiteOfficialModels(
     );
   });
   if (models.length === 0) {
-    throw new Error("新官方小站没有返回可用模型。");
+    throw new Error("官方小站没有返回可用模型。");
   }
   return models;
 }
@@ -314,10 +314,10 @@ export function setDeepWriteSiteOfficialModelEnabledInput(
     (model) => model.id === modelId && isDeepWriteSiteOfficialModel(model)
   );
   if (!target) {
-    throw new Error("这个新官方小站模型已不在当前目录中。");
+    throw new Error("这个官方小站模型已不在当前目录中。");
   }
   if (enabled && !target.hasApiKey) {
-    throw new Error("请先添加新官方小站模型密钥。");
+    throw new Error("请先添加官方小站模型密钥。");
   }
   const models = settings.models.map((model) =>
     toInput(
