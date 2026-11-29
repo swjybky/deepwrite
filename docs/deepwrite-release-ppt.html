@@ -1,0 +1,1615 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DeepWrite 1.9.2 · 版本发布演示</title>
+    <style>
+      :root {
+        --paper: var(--card, #f6f5f0);
+        --ink: var(--foreground, #233a33);
+        --quiet: var(--muted-foreground, #626c64);
+        --line: var(--border, #dedfd5);
+        --wash: var(--secondary, #e9ece4);
+        --white: var(--background, #fffefa);
+        --leaf: var(--success, #54745c);
+        --orange: var(--warning, #a85938);
+        --round: var(--radius, 22px);
+        --ui-font:
+          var(--font-sans), "Inter", "PingFang SC", "Microsoft YaHei",
+          sans-serif;
+        font-family: var(--ui-font);
+        color: var(--ink);
+        background: transparent;
+        font-synthesis: none;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: transparent;
+      }
+
+      button {
+        font: inherit;
+        cursor: pointer;
+        color: inherit;
+      }
+
+      button:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--leaf);
+        outline-offset: 3px;
+      }
+
+      button:disabled {
+        opacity: 0.32;
+        cursor: default;
+      }
+
+      .presentation {
+        width: min(1260px, 100%);
+        margin: 0 auto;
+        background: transparent;
+      }
+
+      .canvas {
+        position: relative;
+        padding: 16px;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: var(--round);
+        overflow: hidden;
+      }
+
+      .frame {
+        min-height: var(--stage-height, 640px);
+        display: flex;
+        flex-direction: column;
+        padding: 18px 28px 16px;
+      }
+
+      .topline,
+      .footline,
+      .brand,
+      .controls,
+      .control-group {
+        display: flex;
+        align-items: center;
+      }
+
+      .topline {
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .brand {
+        gap: 10px;
+        font-size: 18px;
+        font-weight: 650;
+        letter-spacing: -0.4px;
+      }
+
+      .brand-mark {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        flex-shrink: 0;
+        display: block;
+      }
+
+      .top-meta {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .edition {
+        font-size: 11px;
+        letter-spacing: 1.5px;
+        color: var(--quiet);
+      }
+
+      .progress-track {
+        width: 84px;
+        height: 4px;
+        background: var(--wash);
+        border-radius: 999px;
+        overflow: hidden;
+      }
+
+      .progress-fill {
+        height: 4px;
+        width: 9%;
+        background: var(--leaf);
+        border-radius: 999px;
+        transition: width 180ms ease;
+      }
+
+      .content {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1fr;
+        align-items: center;
+        padding: 26px 0 22px;
+      }
+
+      .content.is-cover {
+        grid-template-columns: 0.84fr 1.16fr;
+        gap: 44px;
+      }
+
+      .content.is-part,
+      .content.is-summary {
+        grid-template-columns: 1fr;
+        align-items: stretch;
+        align-content: center;
+        gap: 22px;
+        padding: 24px 0 20px;
+      }
+
+      .kicker {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        margin: 0 0 16px;
+        color: var(--quiet);
+        font-size: 12px;
+        letter-spacing: 1.5px;
+      }
+
+      .kicker::before {
+        content: "";
+        width: 24px;
+        height: 1px;
+        background: var(--orange);
+        flex-shrink: 0;
+      }
+
+      .cover-version {
+        font-size: clamp(68px, 8.5vw, 120px);
+        font-weight: 600;
+        letter-spacing: -6px;
+        line-height: 1;
+        margin: 0;
+        white-space: nowrap;
+      }
+
+      .cover-label {
+        margin: 18px 0 0;
+        font-size: 24px;
+        font-weight: 600;
+        letter-spacing: -0.4px;
+      }
+
+      .cover-description {
+        margin: 12px 0 0;
+        font-size: 15px;
+        color: var(--quiet);
+        line-height: 1.8;
+      }
+
+      .cover-caption {
+        margin: 26px 0 0;
+        padding-top: 14px;
+        border-top: 1px solid var(--line);
+        font-size: 12px;
+        color: var(--quiet);
+        line-height: 1.7;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .cover-caption span + span::before {
+        content: "·";
+        margin-right: 8px;
+        color: var(--orange);
+      }
+
+      .toc-heading {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 0 0 10px;
+      }
+
+      .toc-heading h2 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 600;
+      }
+
+      .toc-heading > span {
+        color: var(--quiet);
+        font-size: 11px;
+        letter-spacing: 1.5px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .toc-groups {
+        display: grid;
+        gap: 12px;
+      }
+
+      .toc-group {
+        border-top: 2px solid var(--ink);
+        padding-top: 10px;
+      }
+
+      .toc-group-head {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        align-items: baseline;
+        gap: 10px;
+      }
+
+      .toc-group-index {
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.5px;
+        color: var(--orange);
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+      }
+
+      .toc-group-head b {
+        font-size: 16px;
+        font-weight: 600;
+      }
+
+      .toc-group-range {
+        font-size: 11px;
+        letter-spacing: 1.2px;
+        color: var(--quiet);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .toc-group-summary {
+        margin: 4px 0 6px;
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--quiet);
+      }
+
+      .release-toc ol {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        grid-template-columns: 1fr;
+      }
+
+      .toc-link {
+        display: grid;
+        grid-template-columns: 28px 1fr 16px;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        padding: 6px 8px;
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        background: transparent;
+        text-align: left;
+        border-radius: 6px;
+        transition: background-color 140ms ease;
+      }
+
+      .toc-link:hover {
+        background: var(--wash);
+      }
+
+      .toc-number {
+        color: var(--quiet);
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .toc-name {
+        font-size: 13px;
+        line-height: 1.4;
+      }
+
+      .toc-arrow {
+        font-size: 13px;
+        color: var(--leaf);
+      }
+
+      /* Part Header & 2x2 Feature Cards */
+      .part-header {
+        display: grid;
+        gap: 10px;
+      }
+
+      .part-heading {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .part-number {
+        font-size: 52px;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: -2.5px;
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .part-meta {
+        display: grid;
+        gap: 4px;
+      }
+
+      .part-position {
+        font-size: 11px;
+        color: var(--quiet);
+        letter-spacing: 0.6px;
+      }
+
+      .part-name {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--orange);
+      }
+
+      h1 {
+        font-size: clamp(24px, 3vw, 36px);
+        line-height: 1.24;
+        letter-spacing: -0.7px;
+        font-weight: 650;
+        margin: 0;
+      }
+
+      .description {
+        font-size: 15px;
+        line-height: 1.7;
+        color: var(--quiet);
+        margin: 0;
+        max-width: 58em;
+      }
+
+      .feature-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 14px;
+      }
+
+      .feature-card {
+        background: var(--white);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 18px 20px;
+        display: grid;
+        align-content: start;
+        gap: 10px;
+      }
+
+      .feature-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .feature-title-wrap {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .feature-index {
+        font-size: 13px;
+        font-weight: 650;
+        color: var(--orange);
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+      }
+
+      .feature-card h3 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 650;
+        line-height: 1.35;
+        color: var(--ink);
+      }
+
+      .feature-card p {
+        margin: 0;
+        font-size: 13.5px;
+        line-height: 1.7;
+        color: var(--quiet);
+      }
+
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 9px;
+        background: color-mix(in srgb, var(--leaf) 12%, var(--white));
+        color: var(--leaf);
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .tag.warn {
+        color: var(--orange);
+        background: color-mix(in srgb, var(--orange) 12%, var(--white));
+      }
+
+      .tag.quiet {
+        color: var(--quiet);
+        background: var(--wash);
+      }
+
+      /* Summary Slide */
+      .summary-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 20px;
+        flex-wrap: wrap;
+      }
+
+      .summary-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+      }
+
+      .summary-card {
+        background: var(--white);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 14px 16px;
+        text-align: left;
+        display: grid;
+        align-content: start;
+        gap: 6px;
+        transition:
+          border-color 140ms ease,
+          background-color 140ms ease;
+      }
+
+      .summary-card:hover {
+        border-color: var(--leaf);
+        background: color-mix(in srgb, var(--leaf) 5%, var(--white));
+      }
+
+      .summary-card-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .summary-card b {
+        font-size: 14px;
+        font-weight: 650;
+      }
+
+      .summary-card p {
+        margin: 0;
+        font-size: 12.5px;
+        line-height: 1.6;
+        color: var(--quiet);
+      }
+
+      .upgrade-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 12px 16px;
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--leaf) 10%, var(--white));
+        border: 1px solid color-mix(in srgb, var(--leaf) 35%, var(--line));
+        font-size: 12.5px;
+      }
+
+      .action-chip {
+        padding: 4px 10px;
+        border-radius: 6px;
+        border: 1px solid var(--leaf);
+        background: var(--white);
+        color: var(--leaf);
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      /* Footer & Controls */
+      .footline {
+        justify-content: space-between;
+        gap: 14px;
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+        font-size: 11px;
+        color: var(--quiet);
+      }
+
+      .footline strong {
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      .page-count {
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 1.5px;
+      }
+
+      .controls {
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 10px;
+        padding: 2px 4px;
+      }
+
+      .control-group {
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .nav-btn {
+        border: 1px solid var(--line);
+        background: var(--white);
+        border-radius: 8px;
+        padding: 6px 11px;
+        font-size: 12px;
+        transition:
+          background-color 140ms ease,
+          border-color 140ms ease;
+      }
+
+      .nav-btn:hover:not(:disabled) {
+        background: var(--wash);
+        border-color: var(--quiet);
+      }
+
+      .dots {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .dot {
+        width: 8px;
+        height: 8px;
+        padding: 0;
+        border: 0;
+        border-radius: 999px;
+        background: var(--line);
+        transition:
+          width 150ms ease,
+          background-color 150ms ease;
+      }
+
+      .dot[aria-current="step"] {
+        width: 22px;
+        background: var(--leaf);
+      }
+
+      .notes {
+        margin-top: 10px;
+        padding: 12px 16px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: var(--paper);
+        font-size: 13px;
+        line-height: 1.65;
+        color: var(--ink);
+      }
+
+      .notes[hidden] {
+        display: none;
+      }
+
+      .notes-label {
+        font-size: 11px;
+        color: var(--orange);
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+
+      .announcement-live {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+
+      dialog.overview-dialog {
+        width: min(860px, calc(100% - 24px));
+        max-height: 620px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--paper);
+        color: var(--ink);
+        padding: 18px;
+      }
+
+      dialog.overview-dialog::backdrop {
+        background: rgba(15, 22, 19, 0.45);
+      }
+
+      .overview-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 14px;
+      }
+
+      .overview-head h2 {
+        margin: 0;
+        font-size: 16px;
+      }
+
+      .overview-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+      }
+
+      .overview-item {
+        display: grid;
+        gap: 4px;
+        text-align: left;
+        padding: 12px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: var(--white);
+      }
+
+      .overview-item[aria-current="step"] {
+        border-color: var(--leaf);
+        background: color-mix(in srgb, var(--leaf) 9%, var(--white));
+      }
+
+      .overview-number {
+        font-size: 11px;
+        color: var(--orange);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .overview-name {
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+
+      .presentation.is-recording .controls,
+      .presentation.is-recording .notes {
+        display: none;
+      }
+
+      @media (max-width: 860px) {
+        .canvas {
+          padding: 12px;
+        }
+        .frame {
+          min-height: 0;
+          padding: 14px 16px 12px;
+        }
+        .content.is-cover {
+          grid-template-columns: 1fr;
+          gap: 20px;
+          padding: 18px 0 16px;
+        }
+        .content.is-part,
+        .content.is-summary {
+          gap: 16px;
+          padding: 16px 0 14px;
+        }
+        .cover-version {
+          font-size: 64px;
+          letter-spacing: -4px;
+        }
+        .cover-caption {
+          margin-top: 16px;
+        }
+        .summary-grid,
+        .overview-grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+
+      @media (max-width: 639px) {
+        .feature-grid,
+        .summary-grid,
+        .overview-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media print {
+        .controls,
+        .notes,
+        dialog {
+          display: none !important;
+        }
+        .canvas {
+          border-radius: 0;
+          border: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="presentation" id="presentation" aria-label="DeepWrite 1.9.2 版本更新演示">
+      <section class="canvas" aria-roledescription="幻灯片" aria-label="版本更新内容">
+        <div class="frame">
+          <header class="topline">
+            <div class="brand">
+              <svg
+                class="brand-mark"
+                viewBox="0 0 32 32"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+              >
+                <rect width="32" height="32" rx="8" fill="#233a33" />
+                <path
+                  d="M9 10.5C9 9.67 9.67 9 10.5 9H17.5C21.09 9 23.5 11.41 23.5 15.5C23.5 19.59 21.09 22 17.5 22H10.5C9.67 22 9 21.33 9 20.5V10.5Z"
+                  stroke="#f6f5f0"
+                  stroke-width="2"
+                />
+                <path
+                  d="M13 13.5H17.5M13 17.5H16"
+                  stroke="#a85938"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <span>DeepWrite</span>
+            </div>
+            <div class="top-meta">
+              <span class="edition" id="edition-label">1.9.2 版本更新（基于 1.9.0）</span>
+              <div class="progress-track" aria-hidden="true">
+                <div class="progress-fill" id="progress-fill"></div>
+              </div>
+            </div>
+          </header>
+
+          <div class="content" id="slide-content"></div>
+
+          <footer class="footline">
+            <div><strong id="foot-pillar">发布会总览</strong> · <span id="foot-label">版本发布总览</span></div>
+            <div class="page-count" id="page-count">01 / 11</div>
+          </footer>
+        </div>
+      </section>
+
+      <nav class="controls" aria-label="幻灯片控制">
+        <div class="control-group">
+          <button class="nav-btn" type="button" id="prev-btn">← 上一页</button>
+          <div class="dots" id="dots" role="tablist" aria-label="页码切换"></div>
+          <button class="nav-btn" type="button" id="next-btn">下一页 →</button>
+        </div>
+        <div class="control-group">
+          <button class="nav-btn" type="button" id="overview-btn">目录总览 (O)</button>
+          <button class="nav-btn" type="button" id="notes-btn" aria-expanded="false">
+            讲稿备注 (N)
+          </button>
+          <button class="nav-btn" type="button" id="fullscreen-btn">全屏 (F)</button>
+        </div>
+      </nav>
+
+      <aside class="notes" id="speaker-notes" hidden>
+        <div class="notes-label">录屏讲解备注</div>
+        <div id="notes-text"></div>
+      </aside>
+
+      <p class="announcement-live" id="announcement" aria-live="polite"></p>
+    </main>
+
+    <dialog class="overview-dialog" id="overview-dialog" aria-labelledby="overview-title">
+      <div class="overview-head">
+        <h2 id="overview-title">DeepWrite 1.9.2 发布目录（共 11 页）</h2>
+        <button class="nav-btn" type="button" id="close-overview">关闭</button>
+      </div>
+      <div class="overview-grid" id="overview-grid"></div>
+    </dialog>
+
+    <script>
+      const RELEASE_VERSION = "1.9.2";
+
+      const releaseBlocks = [
+        {
+          name: "创作体验与内置资源",
+          from: 1,
+          to: 3,
+          summary: "全局模型选择面板与官方公告、测试取消与 TinyFish 联网、内置「基础长篇」全套默认资源。"
+        },
+        {
+          name: "性能治理与数据安全",
+          from: 4,
+          to: 6,
+          summary: "根治百章长篇多智能体卡顿、旧版对话库自动瘦身防锁死、跨电脑离线备份迁移。"
+        },
+        {
+          name: "拆书纠错、资料库与生态",
+          from: 7,
+          to: 9,
+          summary: "整书拆解换模与拦截恢复、拆书防吞字可撤销、资料库体验升级与 MCP 加固重启。"
+        }
+      ];
+
+      const slides = [
+        {
+          type: "cover",
+          label: "版本发布总览",
+          pillar: "发布会总览",
+          note: "开场页：先用一句话交代 1.9.2 是基于 1.9.0 的一次体验、性能与稳定性全面升级，再顺着右侧三大篇章逐一进入实机录屏讲解。",
+          toc: "总览"
+        },
+        {
+          type: "part",
+          part: 1,
+          pillar: "01 · 创作体验与内置资源",
+          label: "模型选择面板重构与官方公告",
+          toc: "模型选择面板重构与官方公告",
+          title: "选模型更顺手，常用一键收藏",
+          description:
+            "创作空间、对话助手、子智能体与拆书分析页全面升级为统一模型选择弹层，常用切换与参数调节一步直达。",
+          features: [
+            {
+              title: "全局统一模型选择面板",
+              badge: "重构",
+              tone: "quiet",
+              body: "创作空间、对话助手、子智能体及拆书分析页统一换用新面板，支持关键词搜索、供应商分类与常用模型星标收藏。"
+            },
+            {
+              title: "精简对话输入框底栏",
+              badge: "优化",
+              tone: "quiet",
+              body: "将「智能体团队模式」与「改稿审批模式」收纳进模型面板页脚，窄屏与大字号下自动向上弹出避让。"
+            },
+            {
+              title: "官方小站目录一键刷新",
+              badge: "新增",
+              tone: "leaf",
+              body: "官方模型分组及设置页支持一键拉取最新模型列表，无需重启软件或重新填写密钥。"
+            },
+            {
+              title: "官方模型公告轻提示",
+              badge: "新增",
+              tone: "leaf",
+              body: "官方小站标题栏单行小字展示最新官方公告，悬停查看全文；无公告或离线时静默隐藏，不影响刷新按钮。"
+            }
+          ],
+          note: "实操演示建议：切到软件创作空间，点击底部模型按钮，演示搜索模型、点击星标收藏、鼠标悬停官方公告看全文、点击刷新按钮以及页脚里的团队/审批切换。"
+        },
+        {
+          type: "part",
+          part: 2,
+          pillar: "01 · 创作体验与内置资源",
+          label: "模型测试非阻塞与 TinyFish 联网",
+          toc: "模型测试非阻塞与 TinyFish 联网",
+          title: "测试连接随时取消，联网能力再扩充",
+          description:
+            "解决慢连接阻塞设置页、官方 Gemini 测试超时悬挂及分析页思考等级受限三项高频痛点。",
+          features: [
+            {
+              title: "测试连接支持随时取消",
+              badge: "优化",
+              tone: "quiet",
+              body: "设置页「测试连接」按模型独立跟踪并新增取消按钮，慢连接期间可继续操作其他设置或回到创作空间写作。"
+            },
+            {
+              title: "修复官方 Gemini 超时悬挂",
+              badge: "修复",
+              tone: "warn",
+              body: "全链路补齐 AbortSignal，修复官方 Gemini 路由 15 秒超时失效及后台连接残留问题。"
+            },
+            {
+              title: "分析页完整开放思考等级",
+              badge: "修复",
+              tone: "warn",
+              body: "修复温度模式自定义模型在修改/拆书分析页仅显示「关闭」的问题，完整展示已配置档位并随任务下发。"
+            },
+            {
+              title: "联网搜索新增 TinyFish",
+              badge: "新增",
+              tone: "leaf",
+              body: "新增 TinyFish 联网服务商，独立支持搜索端点与网页正文抓取端点。"
+            }
+          ],
+          note: "实操演示建议：切到「设置 → 模型」，点一个自定义模型测试连接并演示中途取消或切换编辑其他项；再切到联网搜索下拉展示 TinyFish，并打开分析页展示完整思考等级。"
+        },
+        {
+          type: "part",
+          part: 3,
+          pillar: "01 · 创作体验与内置资源",
+          label: "内置「基础长篇」全套默认资源",
+          toc: "内置「基础长篇」全套默认资源",
+          title: "开箱即用的基础长篇方案，一键复制自由定制",
+          description:
+            "软件原生内置长篇默认智能体团队、团队操作技能库与三套素材库，直接绑定使用且防止误改。",
+          features: [
+            {
+              title: "基础长篇默认团队",
+              badge: "新增",
+              tone: "leaf",
+              body: "原生预置 9 个启用子智能体，开箱即可启用或绑定到长篇作品，支持展开只读查阅全部提示词。"
+            },
+            {
+              title: "基础长篇素材分组",
+              badge: "新增",
+              tone: "leaf",
+              body: "内置取名素材库（3 条）、优秀正文片段库（7 条）、剧情推动设计素材库（6 条）三套精选素材。"
+            },
+            {
+              title: "基础长篇团队操作技能库",
+              badge: "新增",
+              tone: "leaf",
+              body: "内置长篇团队协作操作规范，可直接绑定到作品并在本地备份迁移中保留绑定关系。"
+            },
+            {
+              title: "只读保护与一键复制定制",
+              badge: "保护",
+              tone: "warn",
+              body: "所有内置资源统一标「内置」防误删误改，点击「复制 / 复制以自定义」即克隆到个人目录自由编辑。"
+            }
+          ],
+          note: "实操演示建议：在左侧栏直接展开「基础长篇」素材分组和技能库展示只读状态，右键或点「复制」生成可编辑副本；再到智能体团队页点开「基础长篇默认团队」展示 9 个子智能体与「复制以自定义」。"
+        },
+        {
+          type: "part",
+          part: 4,
+          pillar: "02 · 性能治理与数据安全",
+          label: "百章长篇多智能体防卡顿",
+          toc: "百章长篇多智能体防卡顿",
+          title: "百章长篇开团队，流式写作依旧跟手",
+          description:
+            "根治长篇多子智能体并发运行期的 2 秒级界面停顿与历史对话数据库极速膨胀问题。",
+          features: [
+            {
+              title: "阻断子智能体冗余快照入库",
+              badge: "-99.3%",
+              tone: "leaf",
+              body: "默认不再将双份全量调用上下文写入对话库，仅保留轻量摘要与用量，单条富消息体积从 3.25 MB 降至 21.7 KB。"
+            },
+            {
+              title: "消除主线程同步刷盘停顿",
+              badge: "优化",
+              tone: "quiet",
+              body: "子智能体诊断日志移除逐次同步 fsyncSync，改用异步有界队列聚合落盘并兼容 Windows 占用重试。"
+            },
+            {
+              title: "多路并发流畅度质变",
+              badge: "零掉帧",
+              tone: "leaf",
+              body: "160 章三路并发团队实测，事件循环阻塞 p95 由 574.2 ms 降至 3.0 ms，高延迟掉帧（>100 ms）从 33 帧归零。"
+            },
+            {
+              title: "长篇索引并发读取去重",
+              badge: "修复",
+              tone: "warn",
+              body: "修复多子智能体同毫秒启动读取长篇 index.json 时触发重复命令冲突的问题。"
+            }
+          ],
+          note: "实操演示建议：打开一部百章以上的长篇作品，开启智能体团队并行跑任务，同时在右侧正文切章、输入和滚动编辑器，直观展示运行期间完全不卡顿。"
+        },
+        {
+          type: "part",
+          part: 5,
+          pillar: "02 · 性能治理与数据安全",
+          label: "旧版对话库无损瘦身与防锁死",
+          toc: "旧版对话库无损瘦身与防锁死",
+          title: "升级自动释放 GB 级空间，写作写入零抢锁",
+          description:
+            "新版本启动后自动安全整理旧版膨胀的历史对话数据库，无需手动处理数据，并彻底修复 Windows 锁库问题。",
+          features: [
+            {
+              title: "升级自动无损瘦身",
+              badge: "自动",
+              tone: "leaf",
+              body: "新版本启动自动整理旧版膨胀的历史对话库，完整保留全部对话、工具调用、改稿建议与回退快照；WAL 超 16 MiB 自动截断。"
+            },
+            {
+              title: "设置页空间整理与备份释放",
+              badge: "新增",
+              tone: "leaf",
+              body: "「设置 → 存储与备份」新增空间整理卡片，展示整理前后体积，支持重试整理及一键释放 .bak-v190 备份空间。"
+            },
+            {
+              title: "修复 Windows 单实例自锁死",
+              badge: "修复",
+              tone: "warn",
+              body: "修正 Windows 门闩探测模式与 fsync 刷盘，无遗留产物时零门闩极速启动，状态查询改为 O(1) 不再全表扫描。"
+            },
+            {
+              title: "后台整理协作让路写作",
+              badge: "优化",
+              tone: "quiet",
+              body: "整理中途一旦用户发消息保存，毫秒级中止整理并安全回退 WAL，优先保障前台写作落盘，稍后自动延迟重试。"
+            }
+          ],
+          note: "实操演示建议：切到「设置 → 存储与备份」底部的「空间整理」卡片，展示对话库当前体积、整理状态与释放备份按钮，并说明从 1.9.0 升级无需用户手动操作。"
+        },
+        {
+          type: "part",
+          part: 6,
+          pillar: "02 · 性能治理与数据安全",
+          label: "跨电脑离线备份与无损迁移",
+          toc: "跨电脑离线备份与无损迁移",
+          title: "「存储与备份」：单文件离线打包，换机无忧",
+          description:
+            "原「存储」升级为「存储与备份」，支持将作品与资料库打包为 .dwbackup.zip 实现 Windows ↔ macOS 安全迁移。",
+          features: [
+            {
+              title: "单文件离线打包导出",
+              badge: "新增",
+              tone: "leaf",
+              body: "原「存储」升级为「存储与备份」，按需勾选五类作品（含插图与封面）、素材库/分组与非内置技能库打包为 .dwbackup.zip。"
+            },
+            {
+              title: "脱敏保护与 7 重导入预检",
+              badge: "安全",
+              tone: "leaf",
+              body: "自动剥离 API 密钥、历史聊天库与本机路径；导入前完成 CRC32 / SHA-256 / Schema / 磁盘空间校验并展示预览。"
+            },
+            {
+              title: "默认「保留两份」防覆盖",
+              badge: "无损",
+              tone: "leaf",
+              body: "同 ID 冲突自动分配新 ID 并同步重映射作品绑定、长篇账本与封面 ID，重复导入自动幂等跳过；覆盖本机需二次确认。"
+            },
+            {
+              title: "Windows ↔ macOS 兼容与恢复",
+              badge: "可靠",
+              tone: "quiet",
+              body: "统一 NFC 编码与保留文件名转义，采用三阶段崩溃恢复事务；云备份写入同步收归 Core 进程。"
+            }
+          ],
+          note: "实操演示建议：在「设置 → 存储与备份」演示点击「导出备份包…」勾选作品和库生成 .dwbackup.zip，再演示「选择备份包导入…」打开导入预览弹窗展示「保留两份（推荐）」策略。"
+        },
+        {
+          type: "part",
+          part: 7,
+          pillar: "03 · 拆书纠错、资料库与生态",
+          label: "整书拆解中途换模与拦截恢复",
+          toc: "整书拆解中途换模与拦截恢复",
+          title: "长篇整书拆解：可换模、可跳过、可保进度结束",
+          description:
+            "针对长篇整书拆解配额中断与人物建档命中内容审核的卡死场景，补齐完整恢复闭环。",
+          features: [
+            {
+              title: "中途切换主模型与备选链",
+              badge: "新增",
+              tone: "leaf",
+              body: "暂停、停止或配额耗尽后可直接更换通读/整合模型并续跑，完整保留已完成子任务进度并清理旧报错。"
+            },
+            {
+              title: "内容拦截首轮即停不空转",
+              badge: "优化",
+              tone: "quiet",
+              body: "子智能体命中 SAFETY / content_filter 时立即标失败并展示可读原因，不再无效重试 3 次或同包重复派发。"
+            },
+            {
+              title: "跳过失败人物顺利收尾",
+              badge: "新增",
+              tone: "leaf",
+              body: "支持跳过受阻的章节块或人物建档，后续连续性、人物概览与审校自动排除跳过项并完成生成。"
+            },
+            {
+              title: "结束并保留进度 + 状态筛选",
+              badge: "新增",
+              tone: "leaf",
+              body: "支持保留已写入目标书与素材库的成果随时结束任务，子任务看板新增按状态筛选标签（全部/失败/未完成/已跳过/已完成）。"
+            }
+          ],
+          note: "实操演示建议：打开「更多功能 → 长篇整书拆解」的已保存或暂停任务，展示切换通读/整合模型入口、子任务表的状态筛选标签，以及跳过单个失败项和「结束并保留进度」按钮。"
+        },
+        {
+          type: "part",
+          part: 8,
+          pillar: "03 · 拆书纠错、资料库与生态",
+          label: "拆书防吞字与资料库体验升级",
+          toc: "拆书防吞字与资料库体验升级",
+          title: "合并章节不吞字，资料库与全局交互更顺手",
+          description:
+            "修复拆书章节校对吞字与长对话跳屏等细节痛点，同步升级作品素材绑定与弹窗体验。",
+          features: [
+            {
+              title: "拆书合并章节防吞字",
+              badge: "修复",
+              tone: "warn",
+              body: "导入 TXT 时记录原始标题行，误识别假章执行「并入上一章 / 合并下一章」时完整还原该行正文（拆书分析与整书拆解共用）。"
+            },
+            {
+              title: "章节校对支持逐步撤销",
+              badge: "新增",
+              tone: "leaf",
+              body: "新增章节合并/拆分/重命名撤销按钮及 Cmd/Ctrl+Z 快捷键，操作后自动定位目标章并保持焦点。"
+            },
+            {
+              title: "素材库分组绑定与资料库管理",
+              badge: "优化",
+              tone: "quiet",
+              body: "作品素材绑定支持搜索分组、标签筛选、半选态与一键勾选整组；侧栏分组固定置顶，支持安全移除损坏的未绑定库。"
+            },
+            {
+              title: "长对话阅读与统一确认弹窗",
+              badge: "修复",
+              tone: "warn",
+              body: "修复长对话取消选中文字后列表跳屏问题；应用内主题化确认弹窗全面替代系统原生 window.confirm。"
+            }
+          ],
+          note: "实操演示建议：在拆书章节校对页演示「并入上一章」后假章原标题行保留在正文中，再点「撤销」还原；接着点开作品菜单的「素材库绑定」展示分组勾选与标签过滤。"
+        },
+        {
+          type: "part",
+          part: 9,
+          pillar: "03 · 拆书纠错、资料库与生态",
+          label: "MCP 加固、重启软件与 6 图反馈",
+          toc: "MCP 加固、重启软件与 6 图反馈",
+          title: "MCP 长连接不断线，支持重启软件与 6 图反馈",
+          description:
+            "全面强化外部智能体控制链路的保活、自愈与重启编排，扩展客户端一键接入与反馈附件上限。",
+          features: [
+            {
+              title: "连接保活与断线安全自愈",
+              badge: "加固",
+              tone: "warn",
+              body: "新增 15 秒空闲心跳、复用前探活与僵尸连接清理（上限 16 → 64）；断线/令牌轮换自动重连，仅对只读或幂等工具安全重试。"
+            },
+            {
+              title: "新增 restart_app 软件重启工具",
+              badge: "新增",
+              tone: "leaf",
+              body: "第 25 个白名单工具，支持优雅或强制重启桌面端，自动避让更新/备份/进行中任务并在重启后自动重连新实例。"
+            },
+            {
+              title: "新增 Antigravity 客户端支持",
+              badge: "新增",
+              tone: "leaf",
+              body: "一键生成 MCP 配置与安装 Skill，同时修复正式安装包内点击「下载技能」无响应的问题。"
+            },
+            {
+              title: "意见反馈支持最多 6 张截图",
+              badge: "优化",
+              tone: "quiet",
+              body: "反馈附件扩容至最多 6 张截图（总计 ≤ 20 MB），超限时即时提示并保留已添加图片。"
+            }
+          ],
+          note: "实操演示建议：切到「设置 → 外部控制」展示 Antigravity 客户端配置与技能安装/下载入口；再点开意见反馈弹窗演示可连续粘贴/上传最多 6 张截图。"
+        },
+        {
+          type: "summary",
+          label: "更新总结与升级说明",
+          pillar: "总结与升级",
+          title: "更轻快、更稳妥、更开箱即用",
+          description:
+            "基于 1.9.0 的全部核心升级一览；升级安装 1.9.2 后自动完成历史对话库整理，原有作品与配置完整保留。",
+          note: "收尾总结页：快速回顾 1.9.2 六大亮点，提醒用户直接覆盖升级即可，已有作品与模型密钥完全保留。"
+        }
+      ];
+
+      const summaryCards = [
+        {
+          title: "模型与联网",
+          range: "Part 01 — 02",
+          part: 1,
+          body: "搜索收藏模型面板、官方公告单行悬停、一键刷新目录、测试随时取消且不阻塞 + TinyFish 联网。"
+        },
+        {
+          title: "性能与瘦身",
+          range: "Part 04 — 05",
+          part: 4,
+          body: "百章团队零掉帧（单条消息 -99.3%）、旧版对话库自动无损瘦身、后台让路写入 + 修复 Win 自锁死。"
+        },
+        {
+          title: "本地备份",
+          range: "Part 06",
+          part: 6,
+          body: "「存储与备份」单文件 .dwbackup.zip 跨机迁移，7 重安全校验，同 ID 默认「保留两份」。"
+        },
+        {
+          title: "内置资源",
+          range: "Part 03",
+          part: 3,
+          body: "原生内置「基础长篇」默认团队（9 子智能体）、技能库与 3 套素材库，只读防误改，一键复制定制。"
+        },
+        {
+          title: "拆书与资料库",
+          range: "Part 07 — 08",
+          part: 7,
+          body: "整书拆解支持中途换模、跳过拦截项与保进度结束；合并章节防吞字可撤销，素材绑定支持分组。"
+        },
+        {
+          title: "生态与交互",
+          range: "Part 09",
+          part: 9,
+          body: "MCP 心跳保活自动重连、新增 restart_app 重启工具、支持 Antigravity 接入及最多 6 张截图反馈。"
+        }
+      ];
+
+      const presentation = document.getElementById("presentation");
+      const content = document.getElementById("slide-content");
+      const dots = document.getElementById("dots");
+      const prevBtn = document.getElementById("prev-btn");
+      const nextBtn = document.getElementById("next-btn");
+      const overviewBtn = document.getElementById("overview-btn");
+      const closeOverviewBtn = document.getElementById("close-overview");
+      const overviewDialog = document.getElementById("overview-dialog");
+      const overviewGrid = document.getElementById("overview-grid");
+      const notesBtn = document.getElementById("notes-btn");
+      const notesEl = document.getElementById("speaker-notes");
+      const notesText = document.getElementById("notes-text");
+      const fullscreenBtn = document.getElementById("fullscreen-btn");
+      const footPillar = document.getElementById("foot-pillar");
+      const footLabel = document.getElementById("foot-label");
+      const pageCount = document.getElementById("page-count");
+      const progressFill = document.getElementById("progress-fill");
+      const announcement = document.getElementById("announcement");
+      const editionLabel = document.getElementById("edition-label");
+
+      editionLabel.textContent = `${RELEASE_VERSION} 版本更新（基于 1.9.0）`;
+      document.title = `DeepWrite ${RELEASE_VERSION} · 版本发布演示`;
+      document.getElementById("overview-title").textContent =
+        `DeepWrite ${RELEASE_VERSION} 发布目录（共 ${slides.length} 页）`;
+
+      let current = 0;
+      let recordingBeforeFullscreen = false;
+
+      function pad(n) {
+        return String(n).padStart(2, "0");
+      }
+
+      function escapeText(value) {
+        return String(value)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;");
+      }
+
+      function renderCover() {
+        const parts = slides.filter((s) => s.type === "part");
+        return `
+          <div class="copy">
+            <p class="kicker">版本更新发布 · 基于 1.9.0</p>
+            <h1 class="cover-version">${escapeText(RELEASE_VERSION)}</h1>
+            <p class="cover-label">版本更新发布会</p>
+            <p class="cover-description">更顺手的模型切换、更快更稳的长篇写作，以及开箱即用的离线备份与内置长篇方案。</p>
+            <p class="cover-caption">
+              <span>模型面板重构</span>
+              <span>百章长篇不卡顿</span>
+              <span>离线备份与内置团队</span>
+            </p>
+          </div>
+          <div class="release-toc">
+            <div class="toc-heading">
+              <h2>三大发布篇章</h2>
+              <span>01 — ${pad(parts.length)}</span>
+            </div>
+            <div class="toc-groups">
+              ${releaseBlocks
+                .map(
+                  (block, idx) => `
+                  <div class="toc-group" role="group" aria-label="${escapeText(block.name)}">
+                    <div class="toc-group-head">
+                      <span class="toc-group-index">${pad(idx + 1)}</span>
+                      <b>${escapeText(block.name)}</b>
+                      <span class="toc-group-range">${pad(block.from)} — ${pad(block.to)}</span>
+                    </div>
+                    <p class="toc-group-summary">${escapeText(block.summary)}</p>
+                    <ol>
+                      ${parts
+                        .filter((p) => p.part >= block.from && p.part <= block.to)
+                        .map(
+                          (p) => `
+                          <li>
+                            <button class="toc-link" type="button" data-part="${p.part}">
+                              <span class="toc-number">${pad(p.part)}</span>
+                              <span class="toc-name">${escapeText(p.toc)}</span>
+                              <span class="toc-arrow" aria-hidden="true">↗</span>
+                            </button>
+                          </li>`
+                        )
+                        .join("")}
+                    </ol>
+                  </div>`
+                )
+                .join("")}
+            </div>
+          </div>`;
+      }
+
+      function renderPart(slide) {
+        const totalParts = slides.filter((s) => s.type === "part").length;
+        return `
+          <div class="part-header">
+            <div class="part-heading">
+              <div class="part-number">${pad(slide.part)}</div>
+              <div class="part-meta">
+                <div class="part-name">${escapeText(slide.pillar)}</div>
+                <div class="part-position">第 ${slide.part} 部分 / 共 ${totalParts} 部分</div>
+              </div>
+            </div>
+            <h1>${escapeText(slide.title)}</h1>
+            <p class="description">${escapeText(slide.description)}</p>
+          </div>
+          <div class="feature-grid">
+            ${slide.features
+              .map(
+                (item, idx) => `
+                <article class="feature-card">
+                  <div class="feature-card-head">
+                    <div class="feature-title-wrap">
+                      <span class="feature-index">${pad(idx + 1)}</span>
+                      <h3>${escapeText(item.title)}</h3>
+                    </div>
+                    <span class="tag ${item.tone === "warn" ? "warn" : item.tone === "quiet" ? "quiet" : ""}">${escapeText(item.badge)}</span>
+                  </div>
+                  <p>${escapeText(item.body)}</p>
+                </article>`
+              )
+              .join("")}
+          </div>`;
+      }
+
+      function renderSummary(slide) {
+        return `
+          <div class="summary-header">
+            <div>
+              <p class="kicker" style="margin-bottom:10px;">更新总结 · ${escapeText(RELEASE_VERSION)} 升级就绪</p>
+              <h1>${escapeText(slide.title)}</h1>
+              <p class="description" style="margin-top:8px;">${escapeText(slide.description)}</p>
+            </div>
+          </div>
+          <div class="summary-grid">
+            ${summaryCards
+              .map(
+                (card) => `
+                <button class="summary-card" type="button" data-part="${card.part}">
+                  <div class="summary-card-top">
+                    <b>${escapeText(card.title)}</b>
+                    <span class="tag">${escapeText(card.range)} ↗</span>
+                  </div>
+                  <p>${escapeText(card.body)}</p>
+                </button>`
+              )
+              .join("")}
+          </div>
+          <div class="upgrade-banner">
+            <strong>平滑升级说明：直接覆盖升级 ${escapeText(RELEASE_VERSION)} · 历史对话库自动无损瘦身 · 原有作品与密钥零丢失</strong>
+            <button class="action-chip" type="button" data-slide-target="0">返回首页总览</button>
+          </div>`;
+      }
+
+      function render(index, updateHash = true) {
+        const clamped = Math.max(0, Math.min(slides.length - 1, index));
+        current = clamped;
+        const slide = slides[clamped];
+
+        content.className =
+          slide.type === "cover"
+            ? "content is-cover"
+            : slide.type === "summary"
+              ? "content is-summary"
+              : "content is-part";
+
+        if (slide.type === "cover") {
+          content.innerHTML = renderCover();
+        } else if (slide.type === "summary") {
+          content.innerHTML = renderSummary(slide);
+        } else {
+          content.innerHTML = renderPart(slide);
+        }
+
+        footPillar.textContent = slide.pillar;
+        footLabel.textContent = slide.label;
+        pageCount.textContent = `${pad(clamped + 1)} / ${pad(slides.length)}`;
+        progressFill.style.width = `${Math.round(((clamped + 1) / slides.length) * 100)}%`;
+
+        prevBtn.disabled = clamped === 0;
+        nextBtn.disabled = clamped === slides.length - 1;
+        notesText.textContent = slide.note || "";
+        announcement.textContent = `第 ${clamped + 1} 页，共 ${slides.length} 页：${slide.label}`;
+
+        dots.querySelectorAll(".dot").forEach((dot, i) => {
+          dot.setAttribute("aria-current", i === clamped ? "step" : "false");
+        });
+
+        overviewGrid.querySelectorAll(".overview-item").forEach((item, i) => {
+          item.setAttribute("aria-current", i === clamped ? "step" : "false");
+        });
+
+        if (updateHash) {
+          history.replaceState(null, "", `#slide-${clamped + 1}`);
+        }
+      }
+
+      function openOverview() {
+        if (typeof overviewDialog.showModal === "function") {
+          overviewDialog.showModal();
+        } else {
+          overviewDialog.setAttribute("open", "");
+        }
+      }
+
+      function closeOverview() {
+        if (typeof overviewDialog.close === "function") {
+          overviewDialog.close();
+        } else {
+          overviewDialog.removeAttribute("open");
+        }
+      }
+
+      function toggleNotes() {
+        const isHidden = notesEl.hasAttribute("hidden");
+        if (isHidden) {
+          notesEl.removeAttribute("hidden");
+          notesBtn.setAttribute("aria-expanded", "true");
+        } else {
+          notesEl.setAttribute("hidden", "");
+          notesBtn.setAttribute("aria-expanded", "false");
+        }
+      }
+
+      async function toggleFullscreen() {
+        try {
+          if (document.fullscreenElement) {
+            await document.exitFullscreen();
+          } else {
+            recordingBeforeFullscreen =
+              presentation.classList.contains("is-recording");
+            await presentation.requestFullscreen();
+          }
+        } catch {
+          announcement.textContent =
+            "当前内嵌预览不支持全屏，可在独立浏览器打开该 HTML 文件后按 F 使用全屏。";
+        }
+      }
+
+      function sizeFullscreen() {
+        if (document.fullscreenElement) {
+          presentation.style.setProperty(
+            "--stage-height",
+            `${Math.max(540, window.innerHeight - 36)}px`
+          );
+        } else {
+          presentation.style.removeProperty("--stage-height");
+        }
+      }
+
+      slides.forEach((slide, index) => {
+        const dot = document.createElement("button");
+        dot.type = "button";
+        dot.className = "dot";
+        dot.setAttribute("aria-label", `第 ${index + 1} 页：${slide.label}`);
+        dot.addEventListener("click", () => render(index));
+        dots.append(dot);
+
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "overview-item";
+        const tag = slide.part
+          ? pad(slide.part)
+          : index === 0
+            ? "总览"
+            : "总结";
+        item.innerHTML = `<span class="overview-number">${tag}</span><span class="overview-name">${escapeText(slide.toc || slide.label)}</span>`;
+        item.addEventListener("click", () => {
+          render(index);
+          closeOverview();
+        });
+        overviewGrid.append(item);
+      });
+
+      content.addEventListener("click", (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target) return;
+        const partBtn = target.closest("[data-part]");
+        if (partBtn) {
+          const idx = slides.findIndex(
+            (s) => s.part === Number(partBtn.getAttribute("data-part"))
+          );
+          if (idx >= 0) render(idx);
+          return;
+        }
+        const slideBtn = target.closest("[data-slide-target]");
+        if (slideBtn) {
+          render(Number(slideBtn.getAttribute("data-slide-target")));
+        }
+      });
+
+      prevBtn.addEventListener("click", () => render(current - 1));
+      nextBtn.addEventListener("click", () => render(current + 1));
+      overviewBtn.addEventListener("click", openOverview);
+      closeOverviewBtn.addEventListener("click", closeOverview);
+      notesBtn.addEventListener("click", toggleNotes);
+      fullscreenBtn.addEventListener("click", () => void toggleFullscreen());
+
+      overviewDialog.addEventListener("click", (event) => {
+        if (event.target === overviewDialog) closeOverview();
+      });
+
+      document.addEventListener("fullscreenchange", () => {
+        presentation.classList.toggle(
+          "is-recording",
+          Boolean(document.fullscreenElement) || recordingBeforeFullscreen
+        );
+        sizeFullscreen();
+      });
+      window.addEventListener("resize", sizeFullscreen);
+      window.addEventListener("hashchange", () => {
+        const match = /^#slide-(\d+)$/.exec(location.hash);
+        if (match) render(Number(match[1]) - 1, false);
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          (event.target instanceof Element &&
+            event.target.closest(
+              "input, textarea, select, [contenteditable='true']"
+            ))
+        ) {
+          return;
+        }
+        if (overviewDialog.open) {
+          if (event.key === "Escape") closeOverview();
+          return;
+        }
+        const key = event.key.toLowerCase();
+        if (["arrowright", "arrowdown", "pagedown", " "].includes(key)) {
+          event.preventDefault();
+          render(current + 1);
+        } else if (["arrowleft", "arrowup", "pageup"].includes(key)) {
+          event.preventDefault();
+          render(current - 1);
+        } else if (key === "home") {
+          event.preventDefault();
+          render(0);
+        } else if (key === "end") {
+          event.preventDefault();
+          render(slides.length - 1);
+        } else if (key === "o") {
+          event.preventDefault();
+          openOverview();
+        } else if (key === "n") {
+          event.preventDefault();
+          toggleNotes();
+        } else if (key === "h") {
+          event.preventDefault();
+          presentation.classList.toggle("is-recording");
+        } else if (key === "f") {
+          event.preventDefault();
+          void toggleFullscreen();
+        } else if (/^[1-9]$/.test(key)) {
+          event.preventDefault();
+          const idx = slides.findIndex((s) => s.part === Number(key));
+          if (idx >= 0) render(idx);
+        } else if (key === "0") {
+          event.preventDefault();
+          render(0);
+        }
+      });
+
+      const initial = /^#slide-(\d+)$/.exec(location.hash);
+      render(initial ? Number(initial[1]) - 1 : 0, false);
+    </script>
+  </body>
+</html>
