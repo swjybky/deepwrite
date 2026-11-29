@@ -31,9 +31,11 @@ import { storeToRefs } from "pinia";
 import { SaveConflictDialog } from "../../components/lazyAppComponents";
 import AgentConversation from "../../components/AgentConversation.vue";
 import { OPEN_WORKSPACE_RESOURCE } from "../../composables/composerContextNavigationContext";
+import { createConversationHistorySelection } from "../../composables/conversationHistorySelection";
 import { usePendingEditorReferences } from "../../composables/usePendingEditorReferences";
 import { provideBookImageContext } from "../../composables/bookImageContext";
 import type { AgentConversationController } from "../../composables/useAgentConversation";
+import { createScopedTranslator } from "../../i18n";
 import { formatError } from "../../i18n/errors";
 import { useLayoutStore } from "../../stores/layoutStore";
 import { registerMysteryWorkspaceNavigation } from "../../stores/mysteryWorkspaceNavigation";
@@ -171,6 +173,20 @@ const agentProfile = ref<MysteryAgentProfile>(
 const conversationController = computed(() =>
   props.conversationForKey(mysteryConversationKey(props.bookId), "mystery")
 );
+const tConversation = createScopedTranslator(
+  "workspace.shortConversationCoordinator"
+);
+const selectConversation = createConversationHistorySelection({
+  prepare: () => active,
+  current: () => conversationController.value,
+  warning: (message) => uiMessage.warning(message),
+  busyMessage: tConversation(
+    "stopTheCurrentResponseBeforeSwitchingConversations"
+  ),
+  unavailableMessage: tConversation(
+    "thisConversationIsUnavailableReopenTheHistoryList"
+  )
+});
 
 const pendingProposals = computed(() =>
   (mysteryStore.proposalsByBookId[props.bookId] ?? []).filter(
@@ -653,7 +669,7 @@ onScopeDispose(
       :right-pane="paneLayout === 'editor-agent'"
       @update:draft="conversationController.draft.value = $event"
       @new-conversation="conversationController.newConversation()"
-      @select-conversation="conversationController.selectConversation($event)"
+      @select-conversation="selectConversation"
       @send="handleSend"
       @stop="conversationController.stopGeneration()"
       @suggestion="conversationController.useSuggestion($event)"
