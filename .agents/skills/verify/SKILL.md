@@ -11,20 +11,17 @@ description: 任何代码、配置或文档改动在报告完成或提交之前�
 
 | 命令 | 范围 | 耗时 | 什么时候用 |
 | --- | --- | --- | --- |
-| `pnpm -s ctl check changed --files <本次改动文件>` | 只检查本次改动文件的格式、lint、对应类型、边界、文案、功能地图、规则与受影响测试 | 几秒到一分钟 | **工作区混有其他任务未提交改动时（默认）** |
+| `pnpm -s ctl check changed --since <基线名>` | 只检查开工时 `pnpm -s ctl check baseline --name <基线名>` 之后内容有变化的文件 | 几秒到一分钟 | **工作区混有其他任务未提交改动时（默认）**；交付前用 `--dry-run` 看一眼列表，别的会话同期改过同一文件也会列进来 |
+| `pnpm -s ctl check changed --files <本次改动文件>` | 只检查列出的文件（逗号或空格分隔） | 几秒到一分钟 | 开工时没记基线 |
 | `pnpm -s ctl check changed` | 检查相对 `HEAD` 的全部未提交改动与受影响测试 | 几秒到一两分钟 | 工作区只有本次改动（干净）时 |
 | `pnpm -s ctl check all` | 全仓格式、lint、5 个 tsconfig 类型检查、边界、文案、功能地图、仓库规则与全部测试，按 frontend / backend / tooling 汇总 | 约 7 分钟 | 见下 |
 
 - 跑 `check changed` 前先对本次改动文件运行 `pnpm exec prettier --write <本次改动文件>`，避免格式问题触发整轮重跑。
 - `check changed` 在前置静态检查（`prettier` / `eslint` / `typecheck` 等）失败时会自动跳过 `tests`；修完前置问题后再重跑同一命令。
 
-以下情况必须跑 `check all`，`check changed` 不够：
+要不要再跑 `check all` 不用自己判断：看 `check changed` 输出的 `fullCheck`。`needed: false` 就不跑；`needed: true` 时 `reasons` 写明原因，再跑一次 `check all`。会触发的只有：`packages/contracts/`、`tsconfig*.json` / `eslint.config.js` / `prettier.config.mjs` / `.prettierignore`、`vitest.config.ts`、依赖（`package.json`、`pnpm-workspace.yaml`、`pnpm-lock.yaml`）、全量检查脚本（`tools/check-*.mjs`、`tools/control/lib/check-all.mjs`）。
 
-- 改了 `packages/contracts/`（两端都依赖它）。
-- 改了 `tsconfig*.json`、`eslint.config.js`、`vitest.config.ts`、`prettier.config.mjs`、`.prettierignore`。
-- 改了依赖：`package.json`、`pnpm-workspace.yaml`、`pnpm-lock.yaml`。
-- 改了 `tools/` 下的检查脚本（`check-*.mjs`、`tools/control/lib/check-all.mjs`）。
-- 用户要求跑全量，或准备发版。
+另外两种情况也跑：用户要求跑全量，或准备发版。改剧本、文档、`tools/control` 的命令、CI 工作流、普通业务代码都不需要全量。
 
 先 `--dry-run` 可以看会跑哪些步骤。
 
@@ -34,7 +31,8 @@ description: 任何代码、配置或文档改动在报告完成或提交之前�
 
 1. 按输出里的 `nextSteps` 和 `findings`（文件、行号、规则或错误码）修，修完重跑同一个命令。
 2. 只为通过检查而改检查本身是不允许的：不放宽 tsconfig / eslint 规则，不加 `eslint-disable`、`@ts-ignore`、`@ts-expect-error`，不 `--skip` 掉失败的步骤，不改测试去迁就错误行为。确实需要时先问用户。
-3. 工作区常混有别的会话的改动，平时优先用 `pnpm -s ctl check changed --files <本次改动文件>`；若未传 `--files` 导致失败出在本次没碰的文件上，先用 `git diff` 确认它和本次改动无关，再补跑 `--files <本次改动文件>` 证明本次改动全过。回复里仍须写明未传 `--files` 的那次哪一步、哪个文件失败及判断无关的依据（记为未通过，不能报成通过）。
+3. 工作区常混有别的会话的改动，平时优先用 `--since <基线名>` 或 `--files <本次改动文件>`；若没限定范围导致失败出在本次没碰的文件上，先用 `git diff` 确认它和本次改动无关，再补跑 `--since` / `--files` 证明本次改动全过。回复里仍须写明没限定范围的那次哪一步、哪个文件失败及判断无关的依据（记为未通过，不能报成通过）。
+4. 不用再手动加 `TMPDIR=/tmp`：外部控制的套接字测试遇到过长的临时目录会自动改用 `/tmp`。
 
 ## 提交
 

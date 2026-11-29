@@ -8,6 +8,7 @@ import {
   deadFiles,
   duplicateFunctions,
   externalSkillDrift,
+  inlineImportPaths,
   layerViolations,
   sensitiveContent
 } from "./lib/repo-rules.mjs";
@@ -114,6 +115,26 @@ import text from "../extras/skill/SKILL.md?raw";
     );
     expect(sensitiveContent(root)).toEqual([
       { file: "test/sample/log.json", kind: "credential", line: 1 }
+    ]);
+  });
+
+  it("requires file URLs for local imports in generated ESM scripts", () => {
+    // Built at runtime so this file does not trip the rule it tests.
+    const at = (expression) => ["$", "{", expression, "}"].join("");
+    const quoted = (text) => `"${text}"`;
+    write(
+      "tools/spawn-script.test.mjs",
+      [
+        `import { a } from ${at("JSON.stringify(modulePath)")};`,
+        `import { b } from ${quoted(at("modulePath"))};`,
+        `import { c } from ${at("JSON.stringify(pathToFileURL(modulePath).href)")};`,
+        `import { d } from ${at("JSON.stringify(jitiModuleUrl)")};`,
+        `import { e } from ${at('JSON.stringify("node:sqlite")')};`
+      ].join("\n")
+    );
+    expect(inlineImportPaths(root)).toEqual([
+      { file: "tools/spawn-script.test.mjs", line: 1, argument: "modulePath" },
+      { file: "tools/spawn-script.test.mjs", line: 2, argument: "modulePath" }
     ]);
   });
 

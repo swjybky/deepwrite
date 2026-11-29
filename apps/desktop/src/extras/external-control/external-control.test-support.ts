@@ -63,8 +63,13 @@ export async function createTestPaths(): Promise<{
   paths: ExternalControlPaths;
   cleanup(): Promise<void>;
 }> {
-  // Keeps the socket path inside macOS's 104-byte sun_path limit even with long TMPDIRs.
-  const homeDirectory = await mkdtemp(join(tmpdir(), "dw-"));
+  // Keeps the socket path inside macOS's 104-byte sun_path limit even with long TMPDIRs;
+  // agent sandboxes set TMPDIRs that already exceed it on their own.
+  const base =
+    process.platform !== "win32" && Buffer.byteLength(tmpdir()) > 60
+      ? "/tmp"
+      : tmpdir();
+  const homeDirectory = await mkdtemp(join(base, "dw-"));
   const defaultPaths = resolveExternalControlPaths({
     homeDirectory,
     packaged: false

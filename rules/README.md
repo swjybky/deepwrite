@@ -58,6 +58,7 @@
 | `sensitive-content` | 测试、夹具、Mock 里的自有域名、公网 IP、像真的凭据 | `AGENTS.md` 的敏感信息约定 |
 | `electron-launch-guard` | 启动 Electron 的脚本没有调用 `assertElectronLaunchAllowed()` | `AGENTS.md` 的沙盒约定 |
 | `ipc-routes` | Preload 发出的命令在 Main 没有路由 | 长篇「解决冲突」按钮从 1.5.0 起一直报 `Unreachable command variant` |
+| `inline-import-paths` | 生成的 ESM 脚本用 `${JSON.stringify(路径)}` 或 `"${路径}"` 直接 import 本地文件，没先转成 `pathToFileURL(...).href` | 1.9.2 发版时 Windows CI 第 5 轮才暴露：盘符路径被当成 URL 协议，压缩崩溃测试全挂 |
 | `external-skill` | 外部控制的工具名和错误码没有写进 Skill | `SKILL.md` 漏了 10 个工具、4 个错误码 |
 
 ## Git 钩子（`.githooks/`，`pnpm install` 时自动启用）

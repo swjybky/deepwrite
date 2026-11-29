@@ -1,7 +1,15 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
-import { extname, isAbsolute, join, relative } from "node:path";
+import {
+  dirname,
+  extname,
+  isAbsolute,
+  join,
+  relative,
+  resolve
+} from "node:path";
 import { diagnose } from "../lib/doctor.mjs";
 import {
   ALL_STEPS,
@@ -58,10 +66,93 @@ function git(args) {
   return result.stdout.split("\0").filter(Boolean);
 }
 
+const BASELINE_NAME = /^[\w.-]{1,64}$/u;
+
+function baselineFile(name) {
+  if (!BASELINE_NAME.test(name ?? ""))
+    throw new CliError(
+      "cli.invalid_arguments",
+      `基线名只能用字母、数字、点、横线和下划线（最多 64 个）：${name ?? ""}`,
+      { nextSteps: ["例如 --name model-picker-fix，用本次任务的简短英文名"] }
+    );
+  const [directory] = git(["rev-parse", "--git-path", "deepwrite-baselines"]);
+  return join(resolve(REPO_ROOT, directory.trim()), `${name}.json`);
+}
+
+/** Content hash of every file that differs from HEAD, keyed by repository path. */
+function dirtyState() {
+  const names = new Set([
+    ...git(["diff", "--name-only", "-z", "HEAD"]),
+    ...git(["ls-files", "--others", "--exclude-standard", "-z"])
+  ]);
+  return Object.fromEntries(
+    [...names].sort().map((file) => {
+      const path = join(REPO_ROOT, file);
+      if (!existsSync(path)) return [file, "deleted"];
+      try {
+        return [
+          file,
+          createHash("sha1").update(readFileSync(path)).digest("hex")
+        ];
+      } catch {
+        return [file, "unreadable"];
+      }
+    })
+  );
+}
+
+/** Paths whose working-tree state differs between two dirtyState snapshots. */
+export function diffDirtyStates(before, after) {
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .filter((file) => before[file] !== after[file])
+    .sort();
+}
+
+function currentHead() {
+  return git(["rev-parse", "HEAD"])[0].trim();
+}
+
+export async function writeBaseline(name) {
+  const file = baselineFile(name);
+  const files = dirtyState();
+  const head = currentHead();
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(
+    file,
+    `${JSON.stringify({ name, head, createdAt: new Date().toISOString(), files }, null, 2)}\n`
+  );
+  return { name, head, dirtyFiles: Object.keys(files).length, file };
+}
+
+function filesSinceBaseline(name) {
+  const file = baselineFile(name);
+  if (!existsSync(file))
+    throw new CliError("check.baseline_missing", `没有名为 ${name} 的基线`, {
+      nextSteps: [
+        `开工前先运行 pnpm -s ctl check baseline --name ${name}；已经开工的改用 --files <本次改动文件>`
+      ]
+    });
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  return {
+    files: diffDirtyStates(saved.files, dirtyState()),
+    headChanged: saved.head !== currentHead(),
+    createdAt: saved.createdAt
+  };
+}
+
+function assertSingleSource({ files, staged, since }) {
+  if ([files, staged, since].filter(Boolean).length > 1)
+    throw new CliError(
+      "cli.invalid_arguments",
+      "--files、--staged、--since 只能选一个",
+      { nextSteps: ["按需要保留其中一个选项"] }
+    );
+}
+
 export function changedFiles({ staged, base, files }) {
   const names = files
     ? files
-        .split(",")
+        .split(files.includes(",") ? "," : /\s+/u)
         .map((file) => file.trim())
         .filter(Boolean)
         .map((file) =>
@@ -77,6 +168,34 @@ export function changedFiles({ staged, base, files }) {
           ...git(["ls-files", "--others", "--exclude-standard", "-z"])
         ];
   return [...new Set(names)].sort();
+}
+
+const FULL_CHECK_TRIGGERS = [
+  [/^packages\/contracts\//u, "改了 packages/contracts（两端都依赖）"],
+  [
+    /(^|\/)tsconfig[^/]*\.json$|^eslint\.config\.js$|^prettier\.config\.mjs$|^\.prettierignore$/u,
+    "改了类型、lint 或格式配置"
+  ],
+  [/^vitest\.config\.ts$/u, "改了 vitest 配置"],
+  [
+    /(^|\/)package\.json$|^pnpm-workspace\.yaml$|^pnpm-lock\.yaml$/u,
+    "改了依赖"
+  ],
+  [
+    /^tools\/check-[^/]+\.mjs$|^tools\/control\/lib\/check-all\.mjs$/u,
+    "改了全量检查脚本"
+  ]
+];
+
+/** Why these paths need check all on top of check changed; empty when they do not. */
+export function fullCheckReasons(files) {
+  return [
+    ...new Set(
+      FULL_CHECK_TRIGGERS.filter(([pattern]) =>
+        files.some((file) => pattern.test(file))
+      ).map(([, reason]) => reason)
+    )
+  ];
 }
 
 /** Which checks the changed paths call for; AGENTS.md lists the boundaries. */
@@ -317,7 +436,7 @@ export const checkCommands = {
       summary:
         "对改动的文件跑 prettier、eslint、相关测试，按路径补类型检查和边界检查",
       description:
-        "默认取工作区相对 HEAD 的改动加未跟踪文件；--staged 从暂存区选改动路径；--files 直接指定。按路径加类型、边界、文案、功能地图与仓库规则检查。测试用 vitest related 只跑受影响的。--dry-run 只列出计划。",
+        "默认取工作区相对 HEAD 的改动加未跟踪文件；--staged 从暂存区选改动路径；--files 直接指定；--since 取 check baseline 记下基线之后内容有变化的文件，工作区混有其他会话改动时用它。按路径加类型、边界、文案、功能地图与仓库规则检查。测试用 vitest related 只跑受影响的。--dry-run 只列出计划。",
       options: {
         staged: { type: "boolean", description: "只检查暂存区文件" },
         base: {
@@ -328,7 +447,13 @@ export const checkCommands = {
         files: {
           type: "string",
           valueName: "文件",
-          description: "逗号分隔的文件，代替 git 改动"
+          description: "逗号或空格分隔的文件，代替 git 改动"
+        },
+        since: {
+          type: "string",
+          valueName: "基线名",
+          description:
+            "只检查 check baseline 记下基线之后内容有变化的文件（含基线后才出现或被删的）"
         },
         skip: {
           type: "string",
@@ -340,16 +465,26 @@ export const checkCommands = {
       examples: [
         "pnpm -s ctl check changed --dry-run",
         "pnpm -s ctl check changed --files a.ts,b.vue",
+        "pnpm -s ctl check changed --since model-picker-fix",
         "pnpm -s ctl check changed",
         "pnpm -s ctl check changed --staged"
       ],
       output: {
         files: "检查的文件",
+        fullCheck:
+          "needed 为 true 时还要再跑 check all，reasons 写明原因；为 false 就不用跑",
         steps: "每步 ok、command、耗时、失败时的输出末尾"
       },
-      errors: { "check.git_failed": "git 读取改动失败" },
+      errors: {
+        "check.git_failed": "git 读取改动失败",
+        "check.baseline_missing": "--since 指定的基线不存在"
+      },
       run: async ({ values }) => {
-        const files = changedFiles(values);
+        assertSingleSource(values);
+        const sinceBaseline = values.since
+          ? filesSinceBaseline(values.since)
+          : undefined;
+        const files = sinceBaseline?.files ?? changedFiles(values);
         const plan = planChecks(
           files,
           files.filter((file) => existsSync(join(REPO_ROOT, file)))
@@ -416,11 +551,26 @@ export const checkCommands = {
               ...plan.tests
             ])
           ]);
+        const baseline = sinceBaseline && {
+          name: values.since,
+          createdAt: sinceBaseline.createdAt,
+          ...(sinceBaseline.headChanged
+            ? {
+                note: "基线之后 HEAD 变了：已提交的本次改动不再出现在列表里，提交前钩子已检查过它们"
+              }
+            : {})
+        };
+        const fullCheck = {
+          needed: fullCheckReasons(files).length > 0,
+          reasons: fullCheckReasons(files)
+        };
         if (values["dry-run"]) {
           return {
             data: {
               dryRun: true,
               files,
+              fullCheck,
+              ...(baseline ? { baseline } : {}),
               steps: steps.map(([step, command, args]) => ({
                 step,
                 command: [command, ...args].join(" ").slice(0, 400)
@@ -432,16 +582,33 @@ export const checkCommands = {
         const failed = results.filter((result) => !result.ok);
         const actionableFailed = failed.filter((result) => !result.skipped);
         const dirtyHint =
-          !values.files && !values.staged && files.length > 50
-            ? `工作区共有 ${files.length} 个未提交文件；若包含其他任务改动，请用 pnpm -s ctl check changed --files <本次改动文件> 只检查本次改动。`
+          !values.files && !values.staged && !values.since && files.length > 50
+            ? `工作区共有 ${files.length} 个未提交文件；若包含其他任务改动，请用 pnpm -s ctl check changed --since <开工时记的基线名> 或 --files <本次改动文件> 只检查本次改动。`
             : undefined;
         const rerunCommand = values.files
           ? `pnpm -s ctl check changed --files ${values.files}`
-          : "pnpm -s ctl check changed";
+          : values.since
+            ? `pnpm -s ctl check changed --since ${values.since}`
+            : "pnpm -s ctl check changed";
+        if (failed.length === 0 && fullCheck.needed)
+          return {
+            ok: true,
+            data: {
+              files: files.length,
+              fullCheck,
+              ...(baseline ? { baseline } : {}),
+              steps: results
+            },
+            nextSteps: [
+              `${fullCheck.reasons.join("；")}：再跑一次 pnpm -s ctl check all`
+            ]
+          };
         return {
           ok: failed.length === 0,
           data: {
             files: files.length,
+            fullCheck,
+            ...(baseline ? { baseline } : {}),
             steps: results,
             ...(dirtyHint ? { note: dirtyHint } : {})
           },
@@ -459,6 +626,31 @@ export const checkCommands = {
             : {})
         };
       }
+    },
+    baseline: {
+      summary:
+        "开工前记下工作区现状，之后用 check changed --since 只查本次改动",
+      description:
+        "记下当前 HEAD 和每个未提交文件的内容哈希，存在 .git/deepwrite-baselines/<基线名>.json（不进仓库）。工作区混有其他会话的改动时，开工前跑一次；之后 check changed --since <基线名> 只检查基线后内容有变化的文件，--dry-run 可列出本轮动过哪些文件。别的会话在基线后改了同一批文件也会被列入，交付前看一眼列表。同名基线会被覆盖。",
+      options: {
+        name: {
+          type: "string",
+          valueName: "基线名",
+          description: "本次任务的简短英文名，字母、数字、点、横线和下划线"
+        }
+      },
+      examples: [
+        "pnpm -s ctl check baseline --name model-picker-fix",
+        "pnpm -s ctl check changed --since model-picker-fix --dry-run"
+      ],
+      output: {
+        name: "基线名",
+        head: "记基线时的 HEAD",
+        dirtyFiles: "当时未提交的文件数",
+        file: "基线文件路径"
+      },
+      errors: { "cli.invalid_arguments": "没给 --name 或基线名不合法" },
+      run: async ({ values }) => ({ data: await writeBaseline(values.name) })
     },
     rules: {
       summary: "校验死文件、重复函数、目录边界、依赖来源、敏感信息与入口一致性",

@@ -28,7 +28,7 @@
    - **完成标准**：`check features` 输出 `"ok": true`（未涉及则跳过）。
 
 6. **跑统一检查**
-   - 工作区混有其他任务未提交改动时运行 `pnpm -s ctl check changed --files <本次改动文件>`；干净工作区运行 `pnpm -s ctl check changed`；触及 `packages/contracts/`、根配置、依赖或检查脚本时再跑一次 `pnpm -s ctl check all`。未再改代码时不重复跑同类测试。
+   - 默认运行 `pnpm -s ctl check changed --since <开工时的基线名>`（没记基线用 `--files <本次改动文件>`）；输出 `fullCheck.needed: true` 时才再跑一次 `pnpm -s ctl check all`。未再改代码时不重复跑同类测试。
    - **完成标准**：对应检查输出 `"ok": true`（禁止用 `eslint-disable`、`@ts-ignore` 或 `--skip` 绕过）。
 
 7. **给出证据**

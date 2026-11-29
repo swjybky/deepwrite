@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   changedFiles,
+  diffDirtyStates,
   executeChangedSteps,
+  fullCheckReasons,
   planChecks
 } from "./commands/check.mjs";
 import { assertThemeApplied } from "./commands/ui.mjs";
@@ -92,6 +94,10 @@ describe("check plan", () => {
         files: ` ./a.ts , ${REPO_ROOT}/apps/desktop/src/renderer/src/App.vue, , a.ts `
       })
     ).toEqual(["a.ts", "apps/desktop/src/renderer/src/App.vue"]);
+    expect(changedFiles({ files: "b.vue a.ts\n./a.ts" })).toEqual([
+      "a.ts",
+      "b.vue"
+    ]);
 
     const invoked = [];
     const failedStatic = await executeChangedSteps(
@@ -131,6 +137,41 @@ describe("check plan", () => {
     );
     expect(passedStatic).toEqual(["prettier", "tests"]);
     expect(allPassed.every((entry) => entry.ok)).toBe(true);
+  });
+
+  it("asks for check all only when shared configs, contracts or dependencies change", () => {
+    expect(
+      fullCheckReasons([
+        "apps/desktop/src/renderer/src/App.vue",
+        ".agents/skills/verify/SKILL.md",
+        "tools/control/commands/check.mjs",
+        ".github/workflows/verify.yml"
+      ])
+    ).toEqual([]);
+    expect(
+      fullCheckReasons([
+        "packages/contracts/src/index.ts",
+        "pnpm-lock.yaml",
+        "apps/desktop/package.json",
+        "apps/desktop/tsconfig.web.json"
+      ])
+    ).toEqual([
+      "改了 packages/contracts（两端都依赖）",
+      "改了类型、lint 或格式配置",
+      "改了依赖"
+    ]);
+  });
+
+  it("selects only files whose state changed after the baseline", () => {
+    expect(
+      diffDirtyStates(
+        { "other.ts": "a1", "shared.ts": "b1", "reverted.ts": "c1" },
+        { "other.ts": "a1", "shared.ts": "b2", "mine.ts": "d1" }
+      )
+    ).toEqual(["mine.ts", "reverted.ts", "shared.ts"]);
+    expect(
+      diffDirtyStates({ "x.ts": "deleted" }, { "x.ts": "deleted" })
+    ).toEqual([]);
   });
 
   it("validates whether ui theme actually updated document state and persisted settings", () => {

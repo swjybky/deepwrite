@@ -217,7 +217,12 @@ export default defineConfig({
     maxWorkers,
     // A failed suite already blocks packaging; avoid running the slow
     // disk project afterwards just to report the same failed verification.
-    bail: process.env.CI === "true" ? 1 : 0,
+    // Verify CI sets 0 so one Windows run reports every failure at once.
+    bail: process.env.DEEPWRITE_TEST_BAIL
+      ? Number(process.env.DEEPWRITE_TEST_BAIL)
+      : process.env.CI === "true"
+        ? 1
+        : 0,
     globalSetup: ["./tools/setup-i18n-fixtures.ts"],
     setupFiles: ["./tools/setup-renderer-i18n.ts"],
     environment: "node",

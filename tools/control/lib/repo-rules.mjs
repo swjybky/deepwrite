@@ -410,6 +410,41 @@ export function sensitiveContent(root = REPO_ROOT) {
   return findings;
 }
 
+const INLINE_IMPORT =
+  /\b(?:from|import\()\s*\$\{JSON\.stringify\(([^)]*)\)\}/gu;
+const QUOTED_INLINE_IMPORT = /\bfrom\s*["']\$\{([^}]+)\}["']/gu;
+const FILE_URL_ARGUMENT = /pathToFileURL|\.href\b|url\s*$/iu;
+const BARE_SPECIFIER = /^\s*["'`](?![./\\]|[A-Za-z]:)/u;
+
+/** Generated ESM scripts must import local files by file:// URL; Windows rejects drive-letter paths. */
+export function inlineImportPaths(root = REPO_ROOT) {
+  const files = [
+    ...sourceFiles(root),
+    ...walk(join(root, "tools"), (path) => /\.(mjs|ts)$/u.test(path)),
+    ...walk(join(root, "apps/desktop/scripts"), (path) =>
+      /\.(mjs|ts)$/u.test(path)
+    )
+  ];
+  const findings = [];
+  for (const file of files) {
+    const path = toRepo(root, file);
+    readFileSync(file, "utf8")
+      .split("\n")
+      .forEach((text, index) => {
+        for (const match of [
+          ...text.matchAll(INLINE_IMPORT),
+          ...text.matchAll(QUOTED_INLINE_IMPORT)
+        ]) {
+          const argument = match[1];
+          if (FILE_URL_ARGUMENT.test(argument) || BARE_SPECIFIER.test(argument))
+            continue;
+          findings.push({ file: path, line: index + 1, argument });
+        }
+      });
+  }
+  return findings;
+}
+
 // Installs or repairs the runtime with Node; it never starts Electron.
 const ELECTRON_GUARD_EXEMPT = new Set(["tools/ensure-electron-runtime.mjs"]);
 
@@ -560,6 +595,11 @@ export const RULES = {
     run: unroutedCommands,
     advice:
       "在 apps/desktop/src/main/index.ts（或对应的 ipc/*-commands.ts）给这条命令加路由，否则 Renderer 调用会抛 Unreachable command variant"
+  },
+  "inline-import-paths": {
+    run: inlineImportPaths,
+    advice:
+      "生成的 ESM 脚本里 import 本地文件要先转成 URL：pathToFileURL(路径).href；直接写路径在 Windows 上会报 ERR_UNSUPPORTED_ESM_URL_SCHEME"
   },
   "external-skill": {
     run: externalSkillDrift,

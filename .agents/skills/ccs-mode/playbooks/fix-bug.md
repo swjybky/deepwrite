@@ -18,6 +18,7 @@
 3. **最小修复，先格式化再补回归测试**
    - 只写解决根因的必要代码，保留原有正常路径的保护约束；遵守 `rules/README.md`（优先复用 `@deepwrite/shared/node` 等已有工具，不触发 `no-local-helper` 与 `duplicates` 重复函数规则，注意 `exactOptionalPropertyTypes`）。
    - 先运行 `pnpm exec prettier --write <改动文件>`，再为每个根因环节补单测或集成测试并从仓库根跑 `pnpm exec vitest run <仓库相对测试路径>` 与 `pnpm exec eslint --max-warnings=0 <改动文件>`。
+   - 新测试要能在修复前失败：暂时撤掉修复跑一次确认会挂；测的是共用函数而修复是接线时，修复前也会通过，就在交付里写明「测试不证明接线，接线靠第 4 步实测」。
    - **完成标准**：改动精准无顺手重构，定向回归测试、格式与 lint 全部通过。
 
 4. **在隔离测试实例重跑失败场景并收尾**
@@ -27,8 +28,8 @@
 
 5. **跑统一检查（含脏工作区处理）**
    - 若顺手改了功能入口、命令或路径，先更新 `references/features/` 对应页并跑 `pnpm -s ctl check features`。
-   - 工作区混有其他任务未提交改动时优先跑 `pnpm -s ctl check changed --files <本次改动文件>`；干净工作区跑 `pnpm -s ctl check changed`；触及 `packages/contracts/`、根配置、依赖或检查脚本时跑 `pnpm -s ctl check all`。
-   - 若未传 `--files` 运行 `check changed` 且失败出在无关脏文件上，先用 `git status` / `git diff` 核实无关，再补跑 `--files <本次改动文件>`；报告时须如实列出无参运行的失败步骤、文件及无关原因（记为未通过，禁止绕过或报成通过）。
+   - 默认跑 `pnpm -s ctl check changed --since <开工时的基线名>`（没记基线用 `--files <本次改动文件>`）；输出 `fullCheck.needed: true` 时才再跑 `pnpm -s ctl check all`。
+   - 若没限定范围运行 `check changed` 且失败出在无关脏文件上，先用 `git diff` 核实无关，再补跑 `--since` / `--files`；报告时须如实列出那次的失败步骤、文件及无关原因（记为未通过，禁止绕过或报成通过）。
    - **完成标准**：定向/对应统一检查输出 `"ok": true`。
 
 6. **评估是否沉淀为工具或规则**
