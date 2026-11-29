@@ -5,6 +5,7 @@ import { onUnmounted, ref } from "vue";
 import {
   MarketplaceLoginInputSchema,
   MarketplaceEmailLoginInputSchema,
+  MarketplacePasswordResetInputSchema,
   MarketplaceRegisterInputSchema,
   type MarketplaceSession
 } from "@deepwrite/contracts/renderer";
@@ -14,7 +15,7 @@ import MarketplaceEmailFields from "./MarketplaceEmailFields.vue";
 
 const t = createScopedTranslator("components.marketplaceAuthForm");
 const emit = defineEmits<{ authenticated: [session: MarketplaceSession] }>();
-const authMode = ref<"login" | "register">("login");
+const authMode = ref<"login" | "register" | "reset">("login");
 const loginMethod = ref<"username-password" | "email-password" | "email-code">(
   "username-password"
 );
@@ -27,10 +28,43 @@ const email = ref("");
 const emailCode = ref("");
 const loginEmail = ref("");
 const loginCode = ref("");
+const resetCode = ref("");
+const newPassword = ref("");
 let alive = true;
 onUnmounted(() => {
   alive = false;
 });
+async function submitReset(): Promise<void> {
+  const api = deepwriteApi();
+  if (!api || pending.value || sending.value) return;
+  const reset = MarketplacePasswordResetInputSchema.safeParse({
+    email: loginEmail.value,
+    emailCode: resetCode.value,
+    newPassword: newPassword.value
+  });
+  if (!reset.success) {
+    uiMessage.warning(t("enterAValidEmailCodeAndNewPassword"));
+    return;
+  }
+  pending.value = true;
+  try {
+    await api.marketplace.resetPassword(reset.data);
+    if (!alive) return;
+    resetCode.value = "";
+    newPassword.value = "";
+    password.value = "";
+    loginMethod.value = "email-password";
+    authMode.value = "login";
+    uiMessage.success(t("passwordResetSignInWithNewPassword"));
+  } catch (error: unknown) {
+    if (alive)
+      uiMessage.error(
+        marketplaceAccountError(error, t("couldNotResetPasswordTryAgainLater"))
+      );
+  } finally {
+    if (alive) pending.value = false;
+  }
+}
 async function submitAuth(): Promise<void> {
   const api = deepwriteApi();
   if (!api || pending.value || sending.value) return;
@@ -104,11 +138,29 @@ async function submitAuth(): Promise<void> {
     <div class="auth-card">
       <header class="auth-head">
         <h2>
-          {{ authMode === "login" ? t("welcomeBack") : t("createAccount") }}
+          {{
+            authMode === "login"
+              ? t("welcomeBack")
+              : authMode === "register"
+                ? t("createAccount")
+                : t("resetPassword")
+          }}
         </h2>
-        <p>{{ authMode === "login" ? t("signInLead") : t("registerLead") }}</p>
+        <p>
+          {{
+            authMode === "login"
+              ? t("signInLead")
+              : authMode === "register"
+                ? t("registerLead")
+                : t("resetLead")
+          }}
+        </p>
       </header>
-      <form class="auth-form" novalidate @submit.prevent="submitAuth">
+      <form
+        class="auth-form"
+        novalidate
+        @submit.prevent="authMode === 'reset' ? submitReset() : submitAuth()"
+      >
         <div
           v-if="authMode === 'login'"
           class="auth-methods"
@@ -138,7 +190,10 @@ async function submitAuth(): Promise<void> {
           </button>
         </div>
         <div
-          v-if="authMode === 'register' || loginMethod === 'username-password'"
+          v-if="
+            authMode === 'register' ||
+            (authMode === 'login' && loginMethod === 'username-password')
+          "
           class="auth-pair"
         >
           <label
@@ -170,7 +225,11 @@ async function submitAuth(): Promise<void> {
             :disabled="pending"
           />
         </label>
-        <label v-if="authMode === 'register' || loginMethod !== 'email-code'"
+        <label
+          v-if="
+            authMode === 'register' ||
+            (authMode === 'login' && loginMethod !== 'email-code')
+          "
           ><span>{{ t("password") }}</span
           ><input
             v-model="password"
@@ -182,6 +241,34 @@ async function submitAuth(): Promise<void> {
             required
             :disabled="pending"
         /></label>
+        <button
+          v-if="authMode === 'login' && loginMethod !== 'email-code'"
+          class="auth-forgot"
+          type="button"
+          :disabled="pending || sending"
+          @click="authMode = 'reset'"
+        >
+          {{ t("forgotPassword") }}
+        </button>
+        <template v-if="authMode === 'reset'">
+          <MarketplaceEmailFields
+            v-model:email="loginEmail"
+            v-model:code="resetCode"
+            purpose="password-reset"
+            :disabled="pending"
+            @sending="sending = $event"
+          />
+          <label
+            ><span>{{ t("newPassword") }}</span
+            ><input
+              v-model="newPassword"
+              type="password"
+              autocomplete="new-password"
+              maxlength="128"
+              required
+              :disabled="pending"
+          /></label>
+        </template>
         <MarketplaceEmailFields
           v-if="authMode === 'register'"
           v-model:email="email"
@@ -208,10 +295,22 @@ async function submitAuth(): Promise<void> {
               ? t("pleaseWait")
               : authMode === "login"
                 ? t("signIn")
-                : t("registerAndSignIn")
+                : authMode === "register"
+                  ? t("registerAndSignIn")
+                  : t("resetPassword")
           }}
         </button>
-        <p class="auth-switch">
+        <p v-if="authMode === 'reset'" class="auth-switch">
+          <span>{{ t("rememberedPassword") }}</span>
+          <button
+            type="button"
+            :disabled="pending || sending"
+            @click="authMode = 'login'"
+          >
+            {{ t("backToSignIn") }}
+          </button>
+        </p>
+        <p v-else class="auth-switch">
           <span>{{
             authMode === "login" ? t("noAccountYet") : t("alreadyHaveAccount")
           }}</span>

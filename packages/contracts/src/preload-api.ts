@@ -28,7 +28,8 @@ import type {
   MarketplaceEmailCodeInput,
   MarketplaceEmailCodeResult,
   MarketplaceBindEmailInput,
-  MarketplaceEmailLoginInput
+  MarketplaceEmailLoginInput,
+  MarketplacePasswordResetInput
 } from "./marketplace-email";
 import type { TextContextMenuPreloadApi } from "./text-context-menu";
 import type { ConversationExportApi } from "./conversation-export";
@@ -265,6 +266,7 @@ export interface DeepWriteApi extends TextContextMenuPreloadApi {
     loginWithEmailCode(
       input: MarketplaceEmailLoginInput
     ): Promise<MarketplaceSession>;
+    resetPassword(input: MarketplacePasswordResetInput): Promise<void>;
     logout(): Promise<MarketplaceSession>;
     list(filter?: MarketplaceListFilter): Promise<MarketplaceContentPage>;
     detail(ref: MarketplaceContentRef): Promise<MarketplaceContentDetail>;

@@ -231,3 +231,63 @@ it.each([
     ).rejects.toThrow(String(message));
   }
 );
+it.each(["invalid_login", "invalid_email_code"])(
+  "shows a code error, not a password error, when code login fails with %s",
+  async (code) => {
+    const { client } = await setup(async () =>
+      Response.json(
+        { error: { code, message: "invalid-test-sensitive-data" } },
+        { status: 401 }
+      )
+    );
+    const failure = client.loginWithEmailCode({
+      email: "test@example.test",
+      emailCode: "012345"
+    });
+    await expect(failure).rejects.toThrow("验证码错误或已过期");
+    await expect(failure).rejects.not.toThrow("密码错误");
+  }
+);
+it("keeps the password error for failed password login", async () => {
+  const fetcher = vi.fn(async () =>
+    Response.json(
+      { error: { code: "invalid_login", message: "invalid-test" } },
+      { status: 401 }
+    )
+  );
+  const root = await mkdtemp(join(tmpdir(), "deepwrite-email-"));
+  roots.push(root);
+  const client = new MarketplaceClient(root, {
+    baseUrl: "https://example.test",
+    fetcher
+  });
+  await expect(
+    client.login({ email: "test@example.test", password: "invalid-password" })
+  ).rejects.toThrow("用户名或密码错误。");
+});
+it("resets a password anonymously without signing in", async () => {
+  const { client, fetcher } = await setup(async () =>
+    json({ message: "ok", expires_in: 300, retry_after: 60 })
+  );
+  await client.sendEmailCode({
+    email: "Test@Example.test",
+    purpose: "password-reset"
+  });
+  expect(fetcher.mock.calls.at(-1)?.[0]).toBe(
+    "https://example.test/market/v1/auth/password-reset/email-code"
+  );
+  await client.resetPassword({
+    email: " Test@Example.test ",
+    emailCode: "012345",
+    newPassword: "invalid-new-password"
+  });
+  const reset = fetcher.mock.calls.at(-1);
+  expect(reset?.[0]).toBe("https://example.test/market/v1/auth/password-reset");
+  expect(new Headers(reset?.[1]?.headers).has("Authorization")).toBe(false);
+  expect(JSON.parse(String(reset?.[1]?.body))).toEqual({
+    email: "test@example.test",
+    email_code: "012345",
+    new_password: "invalid-new-password"
+  });
+  expect((await client.session()).authenticated).toBe(false);
+});

@@ -22,10 +22,12 @@ import {
   MarketplaceEmailCodeInputSchema,
   MarketplaceEmailCodeResultSchema,
   MarketplaceEmailLoginInputSchema,
+  MarketplacePasswordResetInputSchema,
   type MarketplaceBindEmailInput,
   type MarketplaceEmailCodeInput,
   type MarketplaceEmailCodeResult,
-  type MarketplaceEmailLoginInput
+  type MarketplaceEmailLoginInput,
+  type MarketplacePasswordResetInput
 } from "@deepwrite/contracts";
 import type {
   MarketplaceClientOptions,
@@ -138,6 +140,19 @@ export class MarketplaceAccountClient {
     return this.sessionSnapshot();
   }
 
+  /** Issues no session: the server revokes every token, so the user signs in again. */
+  async resetPassword(input: MarketplacePasswordResetInput): Promise<void> {
+    const parsed = MarketplacePasswordResetInputSchema.parse(input);
+    await this.request("POST", "/market/v1/auth/password-reset", {
+      authenticated: false,
+      body: {
+        email: parsed.email,
+        email_code: parsed.emailCode,
+        new_password: parsed.newPassword
+      }
+    });
+  }
+
   async sendEmailCode(
     input: MarketplaceEmailCodeInput
   ): Promise<MarketplaceEmailCodeResult> {
@@ -149,7 +164,9 @@ export class MarketplaceAccountClient {
           ? "/market/v1/auth/register/email-code"
           : parsed.purpose === "login"
             ? "/market/v1/auth/login/email-code"
-            : "/market/v1/me/email-code",
+            : parsed.purpose === "password-reset"
+              ? "/market/v1/auth/password-reset/email-code"
+              : "/market/v1/me/email-code",
         {
           authenticated: parsed.purpose === "account",
           body: { email: parsed.email }

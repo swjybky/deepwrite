@@ -2,6 +2,8 @@ export default {
   enterAValidEmailFirst: "Enter a valid email first.",
   verificationCodeSentCheckYourInboxAndSpamFolder:
     "Verification code sent. Check your inbox and spam folder.",
+  resetCodeSentIfVerified:
+    "If this email is verified for an account, a code was sent. Check your inbox and spam folder.",
   couldNotSendVerificationCodeTryAgainLater:
     "Could not send verification code. Try again later.",
   email: "Email",

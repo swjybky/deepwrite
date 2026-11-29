@@ -51,6 +51,12 @@ export const marketplace: C.DeepWriteApi["marketplace"] = {
       })
     );
   },
+  async resetPassword(input: C.MarketplacePasswordResetInput) {
+    await invokeMarketplace({
+      operation: "resetPassword",
+      input: C.MarketplacePasswordResetInputSchema.parse(input)
+    });
+  },
   async logout() {
     return C.MarketplaceSessionSchema.parse(
       await invokeMarketplace({ operation: "logout" })

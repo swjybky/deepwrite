@@ -2,7 +2,8 @@ import { z } from "zod";
 import {
   MarketplaceBindEmailInputSchema,
   MarketplaceEmailCodeInputSchema,
-  MarketplaceEmailLoginInputSchema
+  MarketplaceEmailLoginInputSchema,
+  MarketplacePasswordResetInputSchema
 } from "./marketplace-email";
 import {
   MarketplaceContentRefSchema,
@@ -52,6 +53,12 @@ export const MarketplaceIpcRequestSchema = z.discriminatedUnion("operation", [
     .object({
       operation: z.literal("loginWithEmailCode"),
       input: MarketplaceEmailLoginInputSchema
+    })
+    .strict(),
+  z
+    .object({
+      operation: z.literal("resetPassword"),
+      input: MarketplacePasswordResetInputSchema
     })
     .strict(),
   z.object({ operation: z.literal("logout") }).strict(),

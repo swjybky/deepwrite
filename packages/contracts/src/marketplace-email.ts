@@ -9,7 +9,7 @@ export const MarketplaceEmailSchema = z
 export const MarketplaceEmailCodeInputSchema = z
   .object({
     email: MarketplaceEmailSchema,
-    purpose: z.enum(["register", "account", "login"])
+    purpose: z.enum(["register", "account", "login", "password-reset"])
   })
   .strict();
 export type MarketplaceEmailCodeInput = z.infer<
@@ -48,4 +48,18 @@ export const MarketplaceEmailLoginInputSchema = z
   .strict();
 export type MarketplaceEmailLoginInput = z.infer<
   typeof MarketplaceEmailLoginInputSchema
+>;
+
+export const MarketplacePasswordResetInputSchema = z
+  .object({
+    email: MarketplaceEmailSchema,
+    emailCode: z
+      .string()
+      .trim()
+      .regex(/^[0-9]{6}$/u),
+    newPassword: z.string().min(8).max(128)
+  })
+  .strict();
+export type MarketplacePasswordResetInput = z.infer<
+  typeof MarketplacePasswordResetInputSchema
 >;

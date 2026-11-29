@@ -23,14 +23,23 @@ const ACCOUNT_ERRORS: Record<string, string> = {
   email_taken: "该邮箱已被其他账号使用。",
   email_already_verified: "当前账号已完成邮箱验证。",
   username_or_email_taken: "用户名或邮箱已被使用。",
-  invalid_login: "用户名或密码错误。"
+  invalid_login: "用户名或密码错误。",
+  invalid_password: "密码需为 8～128 个字符。"
 };
+// Older servers answer every failed code login with invalid_login.
+const CODE_LOGIN_ERROR =
+  "验证码错误或已过期，请重新获取；邮箱未验证的账号请用密码登录。";
 function accountErrorMessage(
   code: string,
   message: string,
   path: string,
   status: number
 ): string {
+  if (
+    path === "/market/v1/auth/login/code" &&
+    (code === "invalid_login" || code === "invalid_email_code")
+  )
+    return CODE_LOGIN_ERROR;
   return Object.hasOwn(ACCOUNT_ERRORS, code)
     ? (ACCOUNT_ERRORS[code] ?? "请求失败。")
     : path.includes("/auth/") ||

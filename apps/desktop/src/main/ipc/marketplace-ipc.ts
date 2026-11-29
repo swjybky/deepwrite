@@ -38,6 +38,8 @@ export function registerMarketplaceIpc(options: {
           return marketplaceClient.login(request.input);
         case "loginWithEmailCode":
           return marketplaceClient.loginWithEmailCode(request.input);
+        case "resetPassword":
+          return marketplaceClient.resetPassword(request.input);
         case "logout":
           return marketplaceClient.logout();
         case "list":

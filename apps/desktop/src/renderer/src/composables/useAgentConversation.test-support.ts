@@ -461,6 +461,9 @@ function createDeferredApi(): {
       async loginWithEmailCode() {
         throw new Error("Marketplace is not used by conversation tests.");
       },
+      async resetPassword() {
+        throw new Error("Marketplace is not used by conversation tests.");
+      },
       async logout() {
         throw new Error("Marketplace is not used by conversation tests.");
       },

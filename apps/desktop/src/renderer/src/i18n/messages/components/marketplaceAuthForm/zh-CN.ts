@@ -23,5 +23,15 @@ export default {
   password: "密码",
   displayNameOptional: "显示名（可选）",
   pleaseWait: "请稍候…",
-  registerAndSignIn: "注册并登录"
+  registerAndSignIn: "注册并登录",
+  forgotPassword: "忘记密码？",
+  resetPassword: "重置密码",
+  resetLead: "验证码会发到账号已验证的邮箱，设置新密码后重新登录。",
+  newPassword: "新密码",
+  enterAValidEmailCodeAndNewPassword:
+    "请填写有效邮箱、6 位验证码和至少 8 位的新密码。",
+  passwordResetSignInWithNewPassword: "密码已重置，请用新密码登录。",
+  couldNotResetPasswordTryAgainLater: "密码重置失败，请稍后重试。",
+  rememberedPassword: "想起密码了？",
+  backToSignIn: "返回登录"
 };

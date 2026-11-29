@@ -8,7 +8,7 @@ import { marketplaceAccountError } from "../utils/marketplaceAccountError";
 
 const t = createScopedTranslator("components.marketplaceEmailFields");
 const props = defineProps<{
-  purpose: "register" | "account" | "login";
+  purpose: "register" | "account" | "login" | "password-reset";
   disabled: boolean;
 }>();
 const email = defineModel<string>("email", { required: true });
@@ -60,7 +60,11 @@ async function send(): Promise<void> {
     if (!alive) return;
     now.value = Date.now();
     deadlines.value[parsed.data] = now.value + result.retryAfter * 1000;
-    uiMessage.success(t("verificationCodeSentCheckYourInboxAndSpamFolder"));
+    uiMessage.success(
+      props.purpose === "password-reset"
+        ? t("resetCodeSentIfVerified")
+        : t("verificationCodeSentCheckYourInboxAndSpamFolder")
+    );
   } catch (error: unknown) {
     if (alive)
       uiMessage.error(
