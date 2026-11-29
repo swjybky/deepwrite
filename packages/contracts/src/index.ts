@@ -71,6 +71,7 @@ export * from "./model-provider-errors";
 export * from "./preload-api";
 export * from "./renderer-state";
 export * from "./session";
+export * from "./antigravity";
 export * from "./skill-markdown";
 export * from "./skill-markdown-edit";
 export * from "./script-workspace";

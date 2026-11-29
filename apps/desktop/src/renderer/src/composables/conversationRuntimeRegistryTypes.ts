@@ -23,7 +23,7 @@ interface ConversationRuntimeRegistryNotifications {
 
 export interface ConversationControllerPersistenceHooks extends Pick<
   UseAgentConversationOptions,
-  "loadHistoryRecord" | "historyManagement"
+  "loadHistoryRecord" | "historyManagement" | "externalAgentWorkId"
 > {
   flushPersistence?(options?: { allowDeferred?: boolean }): Promise<void>;
   onPersistenceChange(): void | Promise<void>;

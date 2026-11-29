@@ -39,6 +39,7 @@ type SessionLifecycleContext = Pick<
   | "resetTransientConversationState"
   | "nextConversationTimestamp"
   | "sessionId"
+  | "inheritExternalAgentForNewSession"
   | "draft"
   | "currentCreatedAt"
   | "currentUpdatedAt"
@@ -114,6 +115,7 @@ export function newConversation(ctx: SessionLifecycleContext): void {
     const sessionId = id("session");
     ctx.persistenceJournal.registerLocalSession(sessionId);
     ctx.sessionId.value = sessionId;
+    ctx.inheritExternalAgentForNewSession();
     ctx.messages.value = [];
     ctx.draft.value = "";
     ctx.currentCreatedAt.value = timestamp;

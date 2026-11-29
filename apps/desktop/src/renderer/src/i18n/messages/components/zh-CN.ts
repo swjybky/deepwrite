@@ -55,7 +55,6 @@ import confirmHost from "./confirmHost/zh-CN";
 import conversationHistoryDeleteDialog from "./conversationHistoryDeleteDialog/zh-CN";
 import conversationHistoryMenu from "./conversationHistoryMenu/zh-CN";
 import conversationMessageItem from "./conversationMessageItem/zh-CN";
-import conversationModelConfigSelect from "./conversationModelConfigSelect/zh-CN";
 import conversationProcessingItem from "./conversationProcessingItem/zh-CN";
 import conversationProcessingTimeline from "./conversationProcessingTimeline/zh-CN";
 import conversationSaveStatus from "./conversationSaveStatus/zh-CN";
@@ -246,7 +245,6 @@ export default {
   conversationHistoryDeleteDialog,
   conversationHistoryMenu,
   conversationMessageItem,
-  conversationModelConfigSelect,
   conversationProcessingItem,
   conversationProcessingTimeline,
   conversationSaveStatus,

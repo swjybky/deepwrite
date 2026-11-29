@@ -1,0 +1,147 @@
+import { lstat, readdir, realpath } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+
+export const DW_MCP_TOOL_PREFIX = "mcp_deepwrite_";
+
+export function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function inputPaths(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value.flatMap(inputPaths);
+  return Object.entries(record(value)).flatMap(([key, item]) => {
+    const field = key.toLowerCase().replace(/_/gu, "");
+    if (
+      /^(?:path|paths|file|files|filepaths?|(?:absolute|relative|source|target|destination|old|new)(?:file)?paths?|cwd|dir|directory|workingdirectory|targetdirectory|searchdirectory|searchpath)$/u.test(
+        field
+      )
+    ) {
+      return Array.isArray(item) ? item : [item];
+    }
+    return inputPaths(item);
+  });
+}
+
+async function checkedPath(root: string, path: unknown, write: boolean) {
+  if (
+    typeof path !== "string" ||
+    !path ||
+    /[\0*?[\]{}]/u.test(path) ||
+    path.split(/[\\/]/u).includes("..")
+  )
+    return false;
+  if (process.platform !== "win32" && path.includes("\\")) return false;
+  const destination = resolve(root, path);
+  const local = relative(root, destination);
+  if (isAbsolute(local) || local === ".." || local.startsWith(`..${sep}`))
+    return false;
+  const parts = local ? local.split(sep) : [];
+  if (
+    parts.some(
+      (part) =>
+        /[:\0]/u.test(part) ||
+        (process.platform === "win32" && /[ .]$/u.test(part))
+    )
+  )
+    return false;
+  if (
+    write &&
+    !(
+      local.startsWith(`materials${sep}`) ||
+      local.startsWith(`.agents${sep}skills${sep}`)
+    )
+  )
+    return false;
+  let current = root;
+  for (const [index, part] of parts.entries()) {
+    current = resolve(current, part);
+    try {
+      const stat = await lstat(current);
+      if (
+        stat.isSymbolicLink() ||
+        (!stat.isDirectory() && (!stat.isFile() || stat.nlink !== 1))
+      )
+        return false;
+      if (index !== parts.length - 1 && !stat.isDirectory()) return false;
+      if ((await realpath(current)) !== current) return false;
+    } catch (error) {
+      return write && (error as NodeJS.ErrnoException).code === "ENOENT";
+    }
+  }
+  return true;
+}
+
+async function safeTree(
+  path: string,
+  remaining: { entries: number }
+): Promise<boolean> {
+  if (--remaining.entries < 0) return false;
+  const stat = await lstat(path);
+  if (stat.isSymbolicLink()) return false;
+  if (!stat.isDirectory()) return stat.isFile() && stat.nlink === 1;
+  for (const name of await readdir(path)) {
+    if (!(await safeTree(resolve(path, name), remaining))) return false;
+  }
+  return true;
+}
+
+export async function antigravityPermissionReason(
+  cwd: string,
+  rawTool: unknown,
+  activeMcpTools: ReadonlySet<string>
+): Promise<string | undefined> {
+  const tool = record(rawTool);
+  const name = typeof tool.name === "string" ? tool.name : "";
+  if (
+    name.startsWith(DW_MCP_TOOL_PREFIX) &&
+    activeMcpTools.has(name) &&
+    tool.kind === "other"
+  )
+    return undefined;
+  if (
+    name === "run_command" ||
+    (tool.kind !== "read" && tool.kind !== "search" && tool.kind !== "edit")
+  )
+    return "Tool not permitted";
+  const locations = Array.isArray(tool.locations)
+    ? tool.locations.map((item) => record(item).path)
+    : [];
+  const paths = [
+    ...new Set([
+      ...locations,
+      ...inputPaths(tool.rawInput),
+      ...inputPaths(tool.args)
+    ])
+  ];
+  if (!paths.length) return "No verifiable path";
+  try {
+    const root = await realpath(cwd);
+    if (root !== cwd) return "Invalid mapping directory";
+    for (const path of paths) {
+      if (!(await checkedPath(root, path, tool.kind === "edit")))
+        return "Path outside the allowed mapping area";
+      if (
+        tool.kind !== "edit" &&
+        typeof path === "string" &&
+        !(await safeTree(resolve(root, path), { entries: 20_000 }))
+      )
+        return "Path contains unverified entries";
+    }
+    return undefined;
+  } catch {
+    return "Could not verify mapping path";
+  }
+}
+
+export function permissionOutcome(options: unknown, allow: boolean) {
+  const choice = Array.isArray(options)
+    ? options
+        .map(record)
+        .find(({ kind }) => kind === (allow ? "allow_once" : "reject_once"))
+    : undefined;
+  return typeof choice?.optionId === "string"
+    ? { outcome: { outcome: "selected", optionId: choice.optionId } }
+    : { outcome: { outcome: "cancelled" } };
+}

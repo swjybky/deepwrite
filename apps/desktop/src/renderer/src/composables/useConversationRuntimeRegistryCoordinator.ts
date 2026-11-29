@@ -225,6 +225,9 @@ export function useConversationRuntimeRegistryCoordinator(
       : undefined;
     const created = options.createController({
       ...history?.hooks,
+      ...(scope.startsWith("book:")
+        ? { externalAgentWorkId: scope.slice(5) }
+        : {}),
       onPersistenceChange: scheduleConversation,
       ...(persistenceEnabled && options.store.flushPersistence
         ? {

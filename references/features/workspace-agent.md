@@ -78,6 +78,16 @@
 - 读：经 Main 授权的只读桥读作品。
 - 写：接受提案后由 Core 落盘到 `workspace/books/<书名>/stages/...`，并处理版本冲突。
 
+**Antigravity（仅短篇）**
+
+- 先打开「设置 → 实验性功能 → Antigravity」（默认关闭）。回到短篇，在「模型配置 → 全部模型」或左栏的「Antigravity」分类里选择模型和思考等级，然后发送消息、审阅提案。
+- Antigravity 选择按对话保留；同一作品的新对话沿用该书最近一次选择，改选普通模型即清除。关闭开关后，选过的对话显示「Antigravity 已关闭」且不能发送；重新打开会恢复该选择。
+- `ConversationModelConfigSelect.vue`、`ModelPickerPanel.vue` → `composables/antigravityPickerContext.ts` → `window.deepwrite.antigravity.catalog({ mode })`、`prepareWork(workId)` → `main/ipc/antigravity-commands.ts`。切换对话只读目录，第一次打开菜单可拉取一次；之后用分组标题旁的刷新图标更新，失败保留旧列表。发送走 `session.prompt`，Main 校验开关和缓存目录后转给 `utilities/antigravity-run.ts`。
+- `utilities/antigravity-mapping.ts` 在 profile 的 `antigravity/works/<作品id>/` 准备规则、技能、素材和启用的团队成员，不复制作品文档、不建软链。正文只经本轮 MCP 工具读取或生成提案。请求批准时，审批结果会回到原生会话；等待超时则在后续轮次补报。会话关联保存在 `antigravity/sessions.json`。
+- 团队成员由 Antigravity 原生委派，提示词要求成员只处理映射目录内的素材和技能副本；成员不能调用 DeepWrite MCP。主智能体在委派时附上所需的正文或设定，收回结果后自行通过 DeepWrite 工具提交作品文档修改。ACP 1.5.17 实测日志：`test/2026-11-28-antigravity-short/acp-probe/run-team-{withmcp,nomcp,notools}.log`。
+- 在 [Antigravity 设置](settings-models.md) 中检测本机 CLI 或下载安装，独立检测 Google 账号；初次拉取因未登录失败时，模型分组提供「去登录」。需要代理时，先打开「设置 → 常规 → 网络代理」。团队成员的 DeepWrite 自定义模型、并行和抽卡设置不适用。
+- 运行结束后（包括失败或停止），有素材或技能副本改动时，对话末尾显示「Antigravity 副本改动」。每项列出来源库、增删行和其他绑定作品；可逐项或批量确认回写、放弃改动。来源版本变化时不覆盖，放弃可从来源重新同步副本。`AntigravityWritebackCard.vue` → `window.deepwrite.antigravity.mappingChanges(workId)` / `applyMappingWriteback(workId, entries)` → `utilities/antigravity-writeback.ts`。
+
 **对话存储**
 
 - 位置：`profile/renderer-state/conversations.sqlite`，由 conversation-storage worker 写入。
@@ -111,6 +121,17 @@ pnpm -s ctl ui screenshot --out test/<日期-主题>/agent-run.png
 pnpm -s ctl agent run --work <作品id> --new --mode normal --message "……末尾另起一行写 DW-1234。"
 pnpm -s ctl agent assert <runId> --tools "read,edit|write" --doc "第一节 · 正文=DW-1234" --saved --logs-since before-agent
 pnpm -s ctl agent trace <runId> --full            # 查参数、结果、哪一步失败
+```
+
+**Antigravity 界面回归**（待隔离实例验收）：打开短篇的模型菜单，确认首次拉取、手动刷新失败保留旧模型，以及首次拉取未登录时「去登录」打开正确设置页。选一个模型后关闭开关，确认按钮显示「Antigravity 已关闭」且发送不清空草稿；重新开启后核对原选择，再新建同书对话核对继承。
+
+**Antigravity 接口路径**：只在短篇的隔离测试实例中使用。先在设置中开启功能并取得模型列表。`--model` 取目录返回的模型 `id`（非展示名称）；`--thought-level` 可省略，采用该模型默认档位。`--new`、`--session`、`--mode`、`--no-wait` 沿用普通运行。
+
+```bash
+pnpm -s ctl app ipc antigravity.catalog --args '[{"mode":"read"}]'
+pnpm -s ctl agent run --work <作品id> --new --external-agent antigravity --model <ACP模型id> --thought-level <档位> --message "……末尾另起一行写 DW-1234。"
+pnpm -s ctl agent trace <runId> --full
+pnpm -s ctl agent assert <runId> --tools "read,edit|write" --doc "第一节 · 正文=DW-1234" --saved
 ```
 
 **回归**：五类作品各跑一个预置场景。每个场景用唯一校验词，并检查提案全部保存。

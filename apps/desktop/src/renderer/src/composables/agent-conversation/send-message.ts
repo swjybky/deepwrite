@@ -32,6 +32,8 @@ import {
 import { id, rememberBounded } from "./shared";
 import { cloneChatTask, submitConversationTurn } from "./send-transport";
 import { collectProposalSettlements } from "./proposal-settlements";
+import { antigravityErrorText, antigravityT } from "../antigravityLabels";
+import { antigravitySelectionMissing } from "../useAntigravitySetup";
 
 const t = createScopedTranslator("workspace.sendMessage");
 
@@ -58,6 +60,7 @@ type SendMessageContext = Pick<
   | "submitting"
   | "scheduleIdleTimeout"
   | "configuredModels"
+  | "externalAgent"
   | "selectedModelId"
   | "thinkingLevel"
   | "temperature"
@@ -124,6 +127,24 @@ export async function sendMessage(
   ) {
     return;
   }
+  if (
+    !chatTask &&
+    ctx.options.externalAgentWorkId &&
+    ctx.externalAgent.value &&
+    !ctx.options.experimentalAntigravityEnabled?.()
+  ) {
+    ctx.conversationError.value = antigravityT("enableHelp");
+    return;
+  }
+  if (
+    !chatTask &&
+    ctx.options.externalAgentWorkId &&
+    ctx.externalAgent.value &&
+    antigravitySelectionMissing(ctx.externalAgent.value)
+  ) {
+    ctx.conversationError.value = antigravityT("model_missing");
+    return;
+  }
   const promptError = conversationPromptError(
     content,
     ctx.options.contextCompactionBudgetTokens?.(),
@@ -185,6 +206,10 @@ export async function sendMessage(
       : preparedContext;
   if (!resolvedContext) return;
   const { contextSnapshot } = resolvedContext;
+  const externalAgent =
+    !requestChatTask && contextSnapshot?.shortWorkspace
+      ? ctx.externalAgent.value
+      : undefined;
   if (
     preparedRewrite &&
     !conversationMessageRewriteIsCurrent(ctx.messages.value, preparedRewrite)
@@ -261,7 +286,9 @@ export async function sendMessage(
     const selectedModel = ctx.configuredModels.value.find(
       (model) => model.id === ctx.selectedModelId.value
     );
-    const compaction = pendingContextCompaction(sendSessionId);
+    const compaction = externalAgent
+      ? undefined
+      : pendingContextCompaction(sendSessionId);
     const turn = {
       sessionId: sendSessionId,
       message: content,
@@ -272,17 +299,21 @@ export async function sendMessage(
       ...(compaction ? { compaction: { ...compaction } } : {}),
       replaceHistory: replaceConversationHistory,
       attachments: requestAttachments,
-      model: {
-        ...(ctx.selectedModelId.value
-          ? { modelId: ctx.selectedModelId.value }
-          : {}),
-        ...(ctx.thinkingLevel.value === "off"
-          ? {
-              thinkingLevel: "off" as const,
-              ...(selectedModel ? { temperature: ctx.temperature.value } : {})
-            }
-          : { thinkingLevel: ctx.thinkingLevel.value })
-      }
+      model: externalAgent
+        ? {}
+        : {
+            ...(ctx.selectedModelId.value
+              ? { modelId: ctx.selectedModelId.value }
+              : {}),
+            ...(ctx.thinkingLevel.value === "off"
+              ? {
+                  thinkingLevel: "off" as const,
+                  ...(selectedModel
+                    ? { temperature: ctx.temperature.value }
+                    : {})
+                }
+              : { thinkingLevel: ctx.thinkingLevel.value })
+          }
     };
     const accepted = await submitConversationTurn(
       api,
@@ -299,7 +330,9 @@ export async function sendMessage(
               contextSnapshot?.academicWorkspace
                 ? { agentTeamMode: requestedAgentTeamMode }
                 : {}),
-              ...workspaceWebSearchPromptFields(ctx.webSearchEnabled.value),
+              ...(externalAgent
+                ? { externalAgent: { ...externalAgent } }
+                : workspaceWebSearchPromptFields(ctx.webSearchEnabled.value)),
               ...(contextSnapshot ? { workspaceContext: contextSnapshot } : {})
             }
           }
@@ -401,13 +434,16 @@ export async function sendMessage(
     );
     // Main rejects with the concrete reason (e.g. a team member's unknown
     // model); the headline alone would hide it.
+    const rejectionCode = getErrorCode(error);
     const rejectionDetail =
-      getErrorCode(error) === "ipc.agent_command_failed"
+      rejectionCode === "ipc.agent_command_failed"
         ? getErrorDetail(error)
         : undefined;
-    const messageText = rejectionDetail
-      ? `${failureHeadline} ${rejectionDetail}`
-      : formatError(error, failureHeadline);
+    const messageText = rejectionCode?.startsWith("antigravity.")
+      ? antigravityErrorText(error)
+      : rejectionDetail
+        ? `${failureHeadline} ${rejectionDetail}`
+        : formatError(error, failureHeadline);
     const observedRunId = ctx.observedRunByAttempt.get(attemptId);
     if (observedRunId) {
       ctx.markRunError(

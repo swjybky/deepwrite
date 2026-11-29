@@ -11,6 +11,7 @@ import {
   type ExternalRunAgentInput,
   type ExternalWindowTarget
 } from "@deepwrite/contracts/external-control";
+import type { ExternalAgentSelection } from "@deepwrite/contracts";
 import { ExternalControlError } from "./errors";
 import { findLibrary } from "./library-read-tools";
 import { assertNoActiveRun, type MutationContext } from "./mutation-client";
@@ -69,11 +70,17 @@ export async function openInApp(
 
 export async function runAgent(
   context: MutationContext,
-  input: ExternalRunAgentInput
+  input: ExternalRunAgentInput,
+  externalAgent?: ExternalAgentSelection
 ) {
   await ensureWindowReady(context);
   assertNoActiveRun(context, [input.workId ?? input.libraryId ?? ""]);
   const target = await resolveTarget(context, input);
+  if (externalAgent && target.kind !== "short")
+    throw new ExternalControlError(
+      "external.invalid_input",
+      "Antigravity 仅支持短篇作品。"
+    );
   return parseRun(
     await context.windowRequest({
       action: "start_run",
@@ -81,7 +88,8 @@ export async function runAgent(
       message: input.message,
       ...(input.newConversation ? { newConversation: true } : {}),
       ...(input.sessionId ? { sessionId: input.sessionId } : {}),
-      ...(input.mode ? { mode: input.mode } : {})
+      ...(input.mode ? { mode: input.mode } : {}),
+      ...(externalAgent ? { externalAgent } : {})
     })
   );
 }

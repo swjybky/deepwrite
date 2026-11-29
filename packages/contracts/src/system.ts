@@ -46,6 +46,10 @@ import {
 import { CatalogQueryLibraryManagementCommandEnvelopeSchema } from "./library-management";
 import { z } from "zod";
 import {
+  AntigravityCommandSchemas,
+  AntigravitySetupChangedEventEnvelopeSchema
+} from "./antigravity";
+import {
   DecompositionCommandSchemas,
   LongBookSourceCommandSchemas
 } from "./long-book-decomposition/commands";
@@ -274,7 +278,8 @@ import {
 } from "./external-control/commands";
 import {
   ExternalControlWindowRequestEventEnvelopeSchema,
-  ExternalControlWindowResponseCommandEnvelopeSchema
+  ExternalControlWindowResponseCommandEnvelopeSchema,
+  AntigravityVerificationRunCommandSchema
 } from "./external-control/run-tools";
 
 export const IPC_COMMAND_CHANNEL = "deepwrite:command";
@@ -309,6 +314,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ...DocumentVersionCommandSchemas,
   ExternalControlLocateProjectCommandEnvelopeSchema,
   ExternalControlWindowResponseCommandEnvelopeSchema,
+  AntigravityVerificationRunCommandSchema,
   ...ExternalControlSettingsCommandSchemas,
   ...StorageSettingsCommandSchemas,
   ...LocalBackupCommandSchemas,
@@ -380,6 +386,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CatalogWriteWritingContextCommandEnvelopeSchema,
   ...LongWorkspaceCommandSchemas,
   ...MysteryCommandSchemas,
+  ...AntigravityCommandSchemas,
   SessionPromptCommandEnvelopeSchema,
   SessionAbortCommandEnvelopeSchema,
   SessionUserInputResponseCommandEnvelopeSchema,
@@ -509,6 +516,7 @@ export const SystemNotificationBlockedEventEnvelopeSchema =
   });
 
 export const SystemEventEnvelopeSchema = z.discriminatedUnion("type", [
+  AntigravitySetupChangedEventEnvelopeSchema,
   AgentTeamPromptSavedEventEnvelopeSchema,
   ExternalControlResourceChangedEventEnvelopeSchema,
   ExternalControlWindowRequestEventEnvelopeSchema,
@@ -575,6 +583,7 @@ export type SystemNotificationBlockedEventEnvelope = Envelope<
   "system.notification_blocked"
 >;
 export type SystemEventEnvelope =
+  | z.infer<typeof AntigravitySetupChangedEventEnvelopeSchema>
   | z.infer<typeof AgentTeamPromptSavedEventEnvelopeSchema>
   | z.infer<typeof ExternalControlResourceChangedEventEnvelopeSchema>
   | z.infer<typeof ExternalControlWindowRequestEventEnvelopeSchema>

@@ -1,4 +1,4 @@
-import { buildMyersOperations } from "./boundedMyersDiff";
+import { buildMyersOperations } from "@deepwrite/shared";
 import type {
   AgentTextDiffHunk,
   AgentTextDiffLine

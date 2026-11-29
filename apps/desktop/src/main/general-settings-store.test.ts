@@ -35,6 +35,7 @@ describe("GeneralSettingsStore", () => {
       autoSave: true,
       showContextUsage: true,
       useNetworkProxy: false,
+      experimentalAntigravity: false,
       defaultTextViewMode: "edit"
     });
   });
@@ -71,6 +72,24 @@ describe("GeneralSettingsStore", () => {
         await readFile(join(root, "config", "general-settings.json"), "utf8")
       )
     ).toEqual({ version: 2, ...settings });
+  });
+
+  it("defaults Antigravity off in legacy profiles and persists explicit opt-in", async () => {
+    const { root, store } = await createStore();
+    const { experimentalAntigravity: _, ...legacy } =
+      createDefaultGeneralSettings();
+    await mkdir(join(root, "config"));
+    await writeFile(
+      store.settingsPath,
+      JSON.stringify({ version: 2, ...legacy })
+    );
+    const { settings } = await store.list();
+    expect(settings.experimentalAntigravity).toBe(false);
+    await store.save({ ...settings, experimentalAntigravity: true });
+    expect(
+      (await new GeneralSettingsStore(root).list()).settings
+        .experimentalAntigravity
+    ).toBe(true);
   });
 
   it("defaults the manual compaction button to hidden for older settings and saves its choice", async () => {
@@ -203,6 +222,7 @@ describe("GeneralSettingsStore", () => {
         textAttachmentMaxCharacters: 100_000,
         contextCompaction: createDefaultGeneralSettings().contextCompaction,
         useNetworkProxy: false,
+        experimentalAntigravity: false,
         workspacePaneLayout: "agent-editor",
         defaultTextViewMode: "edit",
         bodyTextFormats: createDefaultGeneralSettings().bodyTextFormats,

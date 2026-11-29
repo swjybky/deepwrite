@@ -20,6 +20,7 @@ export default {
   voiceSettings: "语音模型",
   contextSettings: "上下文",
   archived: "已归档",
+  experimentalFeatures: "实验性功能",
   archivedConversations: "已归档的聊天",
   archivedConversationsDescription:
     "归档的对话不会出现在历史列表中。你可以在这里恢复或永久删除。",

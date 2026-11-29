@@ -1,0 +1,603 @@
+import {
+  AntigravityAccountRecordSchema,
+  AntigravityAccountVerificationResultSchema,
+  AntigravityCatalogRecordSchema,
+  AntigravityCatalogResultSchema,
+  AntigravitySetupStateSchema,
+  type AntigravityAccountRecord,
+  type AntigravityApi,
+  type AntigravityCatalogRecord,
+  type AntigravityFailureReason,
+  type AntigravitySetupState,
+  type AntigravityStatus,
+  type ExternalAgentSelection
+} from "@deepwrite/contracts";
+import { readJsonIfExists, writeJsonAtomic } from "@deepwrite/shared/node";
+import { join } from "node:path";
+import {
+  antigravityInternalCommand,
+  prepareAntigravityLaunch,
+  type AntigravityUtilityRequest
+} from "./antigravity";
+import {
+  resolveAntigravityExecutable,
+  type AntigravityDetection
+} from "./antigravity-executable";
+import {
+  AntigravityInstaller,
+  type AntigravityInstallOptions
+} from "./antigravity-install";
+import { AntigravityLogin } from "./antigravity-login";
+import { UtilityCommandTimeoutError } from "./supervisor";
+
+type Catalog = AntigravityCatalogRecord;
+type Account = AntigravityAccountRecord;
+type CatalogMode = Parameters<AntigravityApi["catalog"]>[0]["mode"];
+type InstallerOptions = Omit<AntigravityInstallOptions, "changed" | "busy">;
+
+type SetupOptions = InstallerOptions & {
+  request: AntigravityUtilityRequest;
+  resolveProxy?: () => Promise<string | undefined>;
+  discover?: () => Promise<AntigravityDetection>;
+  hasRun: () => boolean;
+  changed: (state: AntigravitySetupState) => void;
+  loginProcess?: Omit<
+    ConstructorParameters<typeof AntigravityLogin>[0],
+    "changed"
+  >;
+};
+
+const messages = {
+  disabled: "Antigravity 已关闭。请到设置 → 实验性功能打开，或改选其他模型。",
+  busy: "请等待当前 Antigravity 操作完成后重试。",
+  model_unavailable:
+    "所选 Antigravity 模型或思考等级不可用，请刷新模型列表后重选。",
+  executable_unavailable: "Antigravity 程序不可用，请在设置中重新检测或安装。"
+};
+export class AntigravitySetupError extends Error {
+  constructor(readonly reason: keyof typeof messages) {
+    super(messages[reason]);
+  }
+}
+
+export class AntigravitySetup {
+  private readonly installer: AntigravityInstaller;
+  private readonly login: AntigravityLogin;
+  private readonly catalogPath: string;
+  private readonly accountPath: string;
+  private readonly now: () => number;
+  private loading: Promise<void> | undefined;
+  private loaded = false;
+  private isEnabled = false;
+  private executable: AntigravityDetection | undefined;
+  private detecting: Promise<void> | undefined;
+  private savedCatalog: Catalog | undefined;
+  private autoAttempted = false;
+  private lastRefreshError: AntigravitySetupState["catalog"]["lastRefreshError"];
+  private modelMissing = false;
+  private refreshing: Promise<void> | undefined;
+  private account: Account = { state: "unknown" };
+  private accountWrites = Promise.resolve();
+  private verifying = false;
+  private installing = false;
+  private startingRuns = 0;
+  private publishedRunActive = false;
+
+  constructor(private readonly options: SetupOptions) {
+    this.catalogPath = join(
+      options.userDataPath,
+      "antigravity",
+      "catalog.json"
+    );
+    this.accountPath = join(
+      options.userDataPath,
+      "antigravity",
+      "account.json"
+    );
+    this.now = options.now ?? Date.now;
+    this.installer = new AntigravityInstaller({
+      ...options,
+      changed: () => this.publish(),
+      busy: () =>
+        this.runActive ||
+        this.login.active ||
+        Boolean(this.refreshing || this.verifying || this.detecting)
+    });
+    this.login = new AntigravityLogin({
+      ...options.loginProcess,
+      changed: () => this.publish()
+    });
+  }
+
+  get enabled() {
+    return this.isEnabled;
+  }
+  private get runActive() {
+    return this.startingRuns > 0 || this.options.hasRun();
+  }
+  private timestamp() {
+    return new Date(this.now()).toISOString();
+  }
+
+  setEnabled(enabled: boolean) {
+    if (this.isEnabled === enabled) return;
+    this.isEnabled = enabled;
+    if (enabled) {
+      void this.detect().catch(() => undefined);
+    } else {
+      this.detecting = undefined;
+      this.executable = undefined;
+      void this.shutdown();
+      this.publish();
+    }
+  }
+
+  async shutdown() {
+    this.login.cancel();
+    await this.installer.cancelDownload();
+  }
+
+  requireEnabled(): void {
+    if (!this.enabled) throw new AntigravitySetupError("disabled");
+  }
+
+  private async load() {
+    this.loading ??= Promise.all([
+      readJsonIfExists(this.catalogPath).catch(() => undefined),
+      readJsonIfExists(this.accountPath).catch(() => undefined),
+      this.installer.restore()
+    ]).then(([catalog, account]) => {
+      this.savedCatalog =
+        AntigravityCatalogRecordSchema.safeParse(catalog).data;
+      this.account = AntigravityAccountRecordSchema.safeParse(account).data ?? {
+        state: "unknown"
+      };
+      this.loaded = true;
+    });
+    await this.loading;
+  }
+
+  private catalogNotice(): AntigravitySetupState["catalog"]["notice"] {
+    const saved = this.savedCatalog;
+    if (!saved) return undefined;
+    if (this.modelMissing) return "model_missing";
+    if (
+      this.account.lastLoginAt &&
+      Date.parse(this.account.lastLoginAt) > Date.parse(saved.fetchedAt)
+    )
+      return "relogin";
+    if (
+      this.executable &&
+      this.executable.state !== "missing" &&
+      this.executable.fingerprint !== saved.executable.fingerprint
+    )
+      return "version_changed";
+    return undefined;
+  }
+
+  private snapshot(): AntigravitySetupState {
+    const detected = this.executable;
+    const executable: AntigravitySetupState["executable"] = this.detecting
+      ? { state: "checking" }
+      : detected && detected.state !== "missing"
+        ? {
+            state: detected.state,
+            source: detected.source,
+            version: detected.version,
+            supportsLogin: detected.supportsLogin
+          }
+        : { state: detected?.state ?? "unknown" };
+    const notice = this.catalogNotice();
+    return AntigravitySetupStateSchema.parse({
+      enabled: this.enabled,
+      platformSupported: this.installer.platformSupported,
+      executable,
+      install: this.installer.state,
+      account: {
+        ...this.account,
+        state:
+          this.verifying || this.login.state?.phase === "verifying"
+            ? "checking"
+            : executable.state === "missing" || executable.state === "too_old"
+              ? "unsupported"
+              : this.account.state
+      },
+      catalog: {
+        models: this.savedCatalog?.models ?? [],
+        ...(this.savedCatalog
+          ? { fetchedAt: this.savedCatalog.fetchedAt }
+          : {}),
+        fetching: Boolean(this.refreshing),
+        autoAttempted: this.autoAttempted,
+        ...(notice ? { notice } : {}),
+        ...(this.lastRefreshError
+          ? { lastRefreshError: this.lastRefreshError }
+          : {})
+      },
+      loginActive: this.login.active,
+      ...(this.login.state ? { login: this.login.state } : {}),
+      runActive: this.runActive
+    });
+  }
+
+  private publish() {
+    if (!this.loaded) return;
+    const state = this.snapshot();
+    this.publishedRunActive = state.runActive;
+    this.options.changed(state);
+  }
+
+  async setupState() {
+    await this.load();
+    return this.snapshot();
+  }
+
+  async detect() {
+    this.requireEnabled();
+    if (this.login.active || this.installing)
+      throw new AntigravitySetupError("busy");
+    await this.detectExecutable();
+    return this.snapshot();
+  }
+
+  private detectExecutable() {
+    if (this.detecting) return this.detecting;
+    const detect = this.load()
+      .then(async () => {
+        if (!this.enabled || this.detecting !== detect) return;
+        this.publish();
+        const result = await Promise.resolve()
+          .then(
+            () =>
+              this.options.discover?.() ??
+              resolveAntigravityExecutable(
+                this.options.userDataPath,
+                this.options,
+                this.options.probe
+              )
+          )
+          .catch(() => ({ state: "missing" as const }));
+        if (this.detecting === detect) this.executable = result;
+      })
+      .finally(() => {
+        if (this.detecting === detect) {
+          this.detecting = undefined;
+          this.publish();
+        }
+      });
+    this.detecting = detect;
+    return detect;
+  }
+
+  private readyExecutable() {
+    return this.executable?.state === "ready" ? this.executable : undefined;
+  }
+
+  private async queryAgent(
+    executable: string,
+    type: "agent.antigravity_catalog" | "agent.antigravity_verify_account"
+  ) {
+    const launch = await prepareAntigravityLaunch(
+      this.options.request,
+      executable,
+      this.options.resolveProxy
+    );
+    this.requireEnabled();
+    const result = await this.options.request(
+      "agent",
+      antigravityInternalCommand(type, launch),
+      type === "agent.antigravity_catalog" ? 110_000 : 80_000
+    );
+    if (result.status !== "accepted")
+      throw new Error("Antigravity Utility request failed.");
+    return result.payload;
+  }
+
+  private queryFailure(error: unknown): AntigravityFailureReason {
+    return error instanceof UtilityCommandTimeoutError
+      ? "timeout"
+      : "acp_error";
+  }
+
+  private saveAccount(
+    state: Account["state"],
+    lastVerifiedAt?: string,
+    lastLoginAt?: string
+  ) {
+    const saved = this.accountWrites.then(async () => {
+      const account = {
+        ...this.account,
+        state,
+        ...(lastVerifiedAt ? { lastVerifiedAt } : {}),
+        ...(lastLoginAt ? { lastLoginAt } : {})
+      };
+      await writeJsonAtomic(this.accountPath, account, {
+        directoryMode: 0o700
+      });
+      this.account = account;
+    });
+    this.accountWrites = saved.catch(() => undefined);
+    return saved;
+  }
+
+  private async verify(
+    executable: string
+  ): Promise<AntigravityFailureReason | undefined> {
+    try {
+      const result = AntigravityAccountVerificationResultSchema.parse(
+        await this.queryAgent(executable, "agent.antigravity_verify_account")
+      );
+      return result.state === "failed" ? result.reason : undefined;
+    } catch (error) {
+      return this.queryFailure(error);
+    }
+  }
+
+  async verifyAccount() {
+    this.requireEnabled();
+    await this.load();
+    await this.detecting;
+    this.requireEnabled();
+    if (
+      this.login.active ||
+      this.verifying ||
+      this.installing ||
+      this.refreshing
+    )
+      throw new AntigravitySetupError("busy");
+    const executable = this.readyExecutable();
+    if (!executable) return this.snapshot();
+    this.verifying = true;
+    this.publish();
+    try {
+      const failure = await this.verify(executable.path);
+      if (this.enabled) {
+        if (!failure || failure === "sign_in_required")
+          await this.saveAccount(
+            failure ? "signed_out" : "signed_in",
+            this.timestamp()
+          );
+        else
+          await this.saveAccount(
+            failure === "timeout" || failure === "network"
+              ? "unreachable"
+              : "unknown"
+          );
+      }
+    } finally {
+      this.verifying = false;
+      this.publish();
+    }
+    return this.snapshot();
+  }
+
+  async catalog(mode: CatalogMode) {
+    await this.load();
+    if (mode === "read" || !this.enabled) return this.snapshot();
+    if (mode === "auto" && this.savedCatalog) return this.snapshot();
+    await this.detecting;
+    if (!this.enabled) return this.snapshot();
+    if (this.refreshing) {
+      await this.refreshing;
+      return this.snapshot();
+    }
+    if (mode === "auto" && (this.savedCatalog || this.autoAttempted))
+      return this.snapshot();
+    if (this.login.active || this.installing || this.verifying) {
+      if (mode === "auto") return this.snapshot();
+      throw new AntigravitySetupError("busy");
+    }
+    const executable = this.readyExecutable();
+    if (!executable) {
+      if (mode === "refresh") {
+        this.lastRefreshError = {
+          reason: "spawn_failed",
+          at: this.timestamp()
+        };
+        this.publish();
+      }
+      return this.snapshot();
+    }
+    if (mode === "auto") this.autoAttempted = true;
+    this.refreshing = this.refresh(executable).finally(() => {
+      this.refreshing = undefined;
+      this.publish();
+    });
+    this.publish();
+    await this.refreshing;
+    return this.snapshot();
+  }
+
+  private async refresh(
+    executable: NonNullable<ReturnType<AntigravitySetup["readyExecutable"]>>
+  ) {
+    const fail = (reason: AntigravityFailureReason) => {
+      this.lastRefreshError = { reason, at: this.timestamp() };
+    };
+    try {
+      const result = AntigravityCatalogResultSchema.parse(
+        await this.queryAgent(executable.path, "agent.antigravity_catalog")
+      );
+      if (!this.enabled) return;
+      if (result.state === "failed") {
+        fail(result.reason);
+        if (result.reason === "sign_in_required")
+          await this.saveAccount("signed_out", this.timestamp()).catch(
+            () => undefined
+          );
+        return;
+      }
+      const { version, source, fingerprint } = executable;
+      const fetchedAt = this.timestamp();
+      const catalog: Catalog = {
+        fetchedAt,
+        executable: { version, source, fingerprint },
+        models: result.models
+      };
+      await writeJsonAtomic(this.catalogPath, catalog, {
+        directoryMode: 0o700
+      });
+      this.savedCatalog = catalog;
+      this.lastRefreshError = undefined;
+      this.modelMissing = false;
+      await this.saveAccount("signed_in", fetchedAt).catch(() => undefined);
+    } catch (error) {
+      if (this.enabled) fail(this.queryFailure(error));
+    }
+  }
+
+  async legacyStatus(refresh: boolean): Promise<AntigravityStatus> {
+    const { enabled, catalog, executable } = await this.catalog(
+      refresh ? "refresh" : "read"
+    );
+    if (!enabled) return { state: "unavailable", reason: "spawn_failed" };
+    const version = executable.version ?? this.savedCatalog?.executable.version;
+    if (catalog.models.length && version)
+      return { state: "ready", version, models: catalog.models };
+    const reason = catalog.lastRefreshError?.reason;
+    if (!reason) return { state: "unavailable", reason: "spawn_failed" };
+    return {
+      state: "failed",
+      reason:
+        reason === "sign_in_required" || reason === "network"
+          ? "acp_error"
+          : reason
+    };
+  }
+
+  async checkUpdate() {
+    this.requireEnabled();
+    await this.load();
+    await this.detecting;
+    this.requireEnabled();
+    if (this.installing) throw new AntigravitySetupError("busy");
+    await this.installer.checkUpdate(
+      this.executable?.state !== "missing"
+        ? this.executable?.version
+        : undefined
+    );
+    return this.snapshot();
+  }
+
+  async download() {
+    this.requireEnabled();
+    await this.load();
+    this.requireEnabled();
+    if (this.installing) throw new AntigravitySetupError("busy");
+    await this.installer.download();
+    return this.snapshot();
+  }
+
+  async cancelDownload() {
+    await this.installer.cancelDownload();
+    return this.setupState();
+  }
+
+  async install() {
+    this.requireEnabled();
+    await this.load();
+    this.requireEnabled();
+    if (this.installing) throw new AntigravitySetupError("busy");
+    this.installing = true;
+    try {
+      if ((await this.installer.install()) && this.enabled)
+        await this.detectExecutable();
+    } finally {
+      this.installing = false;
+    }
+    return this.snapshot();
+  }
+
+  async startLogin() {
+    this.requireEnabled();
+    await this.load();
+    await this.detecting;
+    this.requireEnabled();
+    if (
+      this.login.active ||
+      this.refreshing ||
+      this.installing ||
+      this.verifying ||
+      this.runActive
+    )
+      throw new AntigravitySetupError("busy");
+    const executable = this.readyExecutable();
+    if (!executable) throw new AntigravitySetupError("executable_unavailable");
+    return this.login.start({
+      prepare: () =>
+        prepareAntigravityLaunch(
+          this.options.request,
+          executable.path,
+          this.options.resolveProxy
+        ),
+      verify: () => this.verify(executable.path),
+      saveVerified: () => {
+        const at = this.timestamp();
+        return this.saveAccount("signed_in", at, at);
+      }
+    });
+  }
+
+  submitLogin(loginId: string, code: string) {
+    this.requireEnabled();
+    this.login.submit(loginId, code);
+    return this.snapshot();
+  }
+
+  cancelLogin(loginId: string) {
+    this.login.cancel(loginId);
+    return this.setupState();
+  }
+
+  async validateSelection(selection: ExternalAgentSelection) {
+    this.requireEnabled();
+    await this.load();
+    this.requireEnabled();
+    const model = this.savedCatalog?.models.find(
+      ({ id }) => id === selection.model
+    );
+    if (
+      !model ||
+      (selection.thoughtLevel &&
+        !model.thoughtLevels.some(({ id }) => id === selection.thoughtLevel))
+    )
+      throw new AntigravitySetupError("model_unavailable");
+  }
+
+  async beginRun(selection: ExternalAgentSelection) {
+    await this.validateSelection(selection);
+    await this.detecting;
+    this.requireEnabled();
+    if (this.installing || this.login.active)
+      throw new AntigravitySetupError("busy");
+    const executable = this.readyExecutable();
+    if (!executable) throw new AntigravitySetupError("executable_unavailable");
+    this.startingRuns += 1;
+    this.runStateChanged();
+    return {
+      executable: executable.path,
+      release: () => {
+        this.startingRuns -= 1;
+        this.runStateChanged();
+      }
+    };
+  }
+
+  runStateChanged() {
+    if (this.runActive !== this.publishedRunActive) this.publish();
+  }
+
+  runFailed(code: string) {
+    if (code === "antigravity.model_missing") {
+      this.modelMissing = true;
+      this.publish();
+    } else if (code === "antigravity.sign_in_required") {
+      void this.load()
+        .then(() => this.saveAccount("signed_out", this.timestamp()))
+        .then(
+          () => this.publish(),
+          () => undefined
+        );
+    }
+  }
+}

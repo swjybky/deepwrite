@@ -1,4 +1,12 @@
 <script setup lang="ts">
+import { provide } from "vue";
+import {
+  ANTIGRAVITY_PICKER_CONTEXT,
+  useAntigravityPicker
+} from "../composables/antigravityPickerContext";
+import { useAntigravityWriteback } from "../composables/useAntigravityWriteback";
+import { useSettingsStore } from "../stores/settingsStore";
+import AntigravityWritebackCard from "./AntigravityWritebackCard.vue";
 import { provideBookImageContext } from "../composables/bookImageContext";
 import type {
   AgentTeamRunMode,
@@ -91,6 +99,23 @@ const props = defineProps<{
   rightCollapsed: boolean;
 }>();
 
+const shortWorkId = () =>
+  props.conversationContext.agentWorkspaceType === "short"
+    ? props.conversationContext.agentBookId
+    : undefined;
+const settings = useSettingsStore();
+const antigravityPicker = useAntigravityPicker(
+  shortWorkId,
+  () => props.conversationController,
+  () => settings.generalSettings.experimentalAntigravity,
+  () => emit("openAntigravitySettings")
+);
+provide(ANTIGRAVITY_PICKER_CONTEXT, antigravityPicker);
+const writeback = useAntigravityWriteback(
+  shortWorkId,
+  () => props.conversationController.sessionId.value
+);
+
 provideBookImageContext(() => {
   const document = props.editor.document;
   return document.domain === "creation" &&
@@ -112,6 +137,7 @@ const emit = defineEmits<{
   locateEditorReference: [reference: EditorTextReference];
   newConversation: [];
   selectConversation: [sessionId: string];
+  openAntigravitySettings: [];
   send: [attachments: UserPromptAttachment[]];
   stop: [];
   suggestion: [value: string];
@@ -158,8 +184,13 @@ const ownsAcademicDialogHost = useAcademicDialogHostClaim();
     :current-session-id="conversationController.sessionId.value"
     :draft="conversationController.draft.value"
     :responding="conversationController.isBusy.value"
-    :can-send="conversationController.canSend.value"
-    :can-send-attachments="conversationController.canSendAttachments.value"
+    :can-send="
+      conversationController.canSend.value && !antigravityPicker.preparing.value
+    "
+    :can-send-attachments="
+      conversationController.canSendAttachments.value &&
+      !antigravityPicker.preparing.value
+    "
     :can-stop="conversationController.canStop.value"
     :follow-ups="conversationController.followUps"
     :models="conversationController.configuredModels.value"
@@ -197,7 +228,17 @@ const ownsAcademicDialogHost = useAcademicDialogHostClaim();
     @locate-editor-reference="emit('locateEditorReference', $event)"
     @submit-user-input="conversationController.submitUserInput($event)"
     @retry-write-approval="conversationController.retryWriteApproval()"
-  />
+  >
+    <template v-if="writeback.changes.value.length" #review>
+      <AntigravityWritebackCard
+        :changes="writeback.changes.value"
+        :disabled="
+          writeback.pending.value || conversationController.isBusy.value
+        "
+        @settle="writeback.settle"
+      />
+    </template>
+  </AgentConversation>
 
   <RightEditorPane
     v-if="paneLayout === 'editor-agent' || !rightCollapsed"

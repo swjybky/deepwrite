@@ -9,7 +9,7 @@ import {
   imageTailParagraphPosition,
   withImageTailParagraph
 } from "./imageEditing";
-import { buildMyersOperations, type DiffOperation } from "../boundedMyersDiff";
+import { buildMyersOperations, type DiffOperation } from "@deepwrite/shared";
 
 export interface RichMarkdownBlock {
   node: Node;

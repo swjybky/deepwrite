@@ -1,9 +1,6 @@
 import { createId } from "@deepwrite/shared";
 import type { RevisionChange } from "@deepwrite/contracts/renderer";
-import {
-  buildMyersOperations,
-  type DiffOperation
-} from "../../utils/boundedMyersDiff";
+import { buildMyersOperations, type DiffOperation } from "@deepwrite/shared";
 function paragraphs(text: string) {
   return text
     .replaceAll("\r\n", "\n")

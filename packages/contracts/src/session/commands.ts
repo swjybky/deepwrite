@@ -6,6 +6,10 @@ import {
   subagentCustomModelIds
 } from "../agent-team";
 import { EnvelopeBaseSchema } from "../envelope";
+import {
+  AntigravityRuntimeSchema,
+  ExternalAgentSelectionSchema
+} from "../antigravity";
 import { PromptLocaleSchema } from "../prompt-locale";
 import { AcademicAgentProfileSchema } from "../academic-agent-settings";
 import { LibraryAgentProfileSchema } from "../library-agent";
@@ -97,6 +101,7 @@ export const SessionPromptCommandPayloadSchema = z
     contextCompaction: ContextCompactionRequestSchema.optional(),
     attachments: UserPromptAttachmentsSchema.optional(),
     modelId: z.string().min(1).max(120).optional(),
+    externalAgent: ExternalAgentSelectionSchema.optional(),
     thinkingLevel: ThinkingLevelSchema.optional(),
     temperature: TemperatureSchema.optional(),
     writeApprovalMode: AgentWriteApprovalModeSchema.optional(),
@@ -108,6 +113,13 @@ export const SessionPromptCommandPayloadSchema = z
     workspaceContext: WorkspaceRuntimeContextSchema.optional()
   })
   .superRefine((value, context) => {
+    if (value.externalAgent && !value.workspaceContext?.shortWorkspace) {
+      context.addIssue({
+        code: "custom",
+        path: ["externalAgent"],
+        message: "Antigravity requires a short workspace."
+      });
+    }
     if (
       value.agentTeamMode !== undefined &&
       !value.workspaceContext?.shortWorkspace &&
@@ -235,6 +247,7 @@ export const SessionUserInputResponseCommandEnvelopeSchema =
 export const AgentPromptCommandPayloadSchema =
   SessionPromptCommandPayloadSchema.extend({
     runtimeConfig: AgentProviderRuntimeConfigSchema.optional(),
+    antigravityRuntime: AntigravityRuntimeSchema.optional(),
     /** Main-resolved language of the system prompt; absent means Chinese. */
     promptLocale: PromptLocaleSchema.optional(),
     /**
@@ -265,6 +278,19 @@ export const AgentPromptCommandPayloadSchema =
     compactionRuntimeConfig: AgentProviderRuntimeConfigSchema.optional()
   }).superRefine((value, context) => {
     const shortWorkspace = value.workspaceContext?.shortWorkspace;
+    if (
+      Boolean(value.externalAgent) !== Boolean(value.antigravityRuntime) ||
+      (value.antigravityRuntime &&
+        (value.antigravityRuntime.workId !== shortWorkspace?.id ||
+          value.runtimeConfig))
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["antigravityRuntime"],
+        message:
+          "Antigravity runtime must match the short workspace and cannot use a DeepWrite model."
+      });
+    }
     const scriptWorkspace = value.workspaceContext?.scriptWorkspace;
     const longWorkspace = value.workspaceContext?.longWorkspace;
     const academicWorkspace = value.workspaceContext?.academicWorkspace;

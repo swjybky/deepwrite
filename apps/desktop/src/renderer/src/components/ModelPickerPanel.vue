@@ -10,16 +10,19 @@ import {
   watch
 } from "vue";
 import type { ThinkingLevel } from "@deepwrite/contracts/renderer";
+import {
+  ANTIGRAVITY_MODEL_GROUP,
+  ANTIGRAVITY_PICKER_CONTEXT
+} from "../composables/antigravityPickerContext";
+import { antigravityT } from "../composables/antigravityLabels";
 import { OFFICIAL_MODEL_REFRESH_CONTEXT_KEY } from "../composables/officialModelRefreshContext";
-import { createScopedTranslator } from "../i18n";
 import type { ModelSelectOption } from "../utils/modelSelectOptions";
 import type { PopupSelectOption } from "../types/popupSelect";
 import { useFavoriteModels } from "../utils/favoriteModels";
 import { scrollSelectedIntoView } from "../utils/scrollSelectedIntoView";
 import AppIcon from "./AppIcon.vue";
 import ModelProviderIcon from "./ModelProviderIcon.vue";
-
-const t = createScopedTranslator("components.conversationModelConfigSelect");
+import { modelPickerT as t } from "./modelPickerLabels";
 
 const CATEGORY_FAVORITES = "__favorites__";
 const CATEGORY_ALL = "__all__";
@@ -48,6 +51,12 @@ const props = withDefaults(
     thinkingLevel?: ThinkingLevel | undefined;
     thinkingOptions?:
       ReadonlyArray<{ value: ThinkingLevel; label: string }> | undefined;
+    externalThinking?:
+      | {
+          selected: string | undefined;
+          options: ReadonlyArray<{ value: string; label: string }>;
+        }
+      | undefined;
     temperature?: number | undefined;
     temperatureOptions?:
       ReadonlyArray<{ value: number; label: string }> | undefined;
@@ -81,6 +90,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   selectModel: [modelId: string];
   selectThinking: [level: ThinkingLevel];
+  selectExternalThinking: [level: string];
   selectTemperature: [temperature: number];
   toggleWebSearch: [enabled: boolean];
 }>();
@@ -189,6 +199,12 @@ const showGroupHeaders = computed(
         activeCategory.value === CATEGORY_FAVORITES))
 );
 
+const antigravityPicker = inject(ANTIGRAVITY_PICKER_CONTEXT, null);
+const antigravityRefreshLabel = computed(() =>
+  antigravityT(
+    antigravityPicker?.loading.value ? "refreshing" : "refreshModels"
+  )
+);
 const officialModelRefresh = inject(OFFICIAL_MODEL_REFRESH_CONTEXT_KEY, null);
 const isOfficialRefreshing = computed(() =>
   Boolean(officialModelRefresh?.refreshing.value)
@@ -264,6 +280,7 @@ function canRefreshGroup(group: ModelGroup): boolean {
 }
 
 function showGroupHeader(group: ModelGroup): boolean {
+  if (group.key === ANTIGRAVITY_MODEL_GROUP.key) return true;
   if (group.key === GROUP_OFFICIAL) {
     return officialAnnouncementText.value.length > 0 || canRefreshGroup(group);
   }
@@ -363,9 +380,26 @@ function handleRefreshOfficial(): void {
   void officialModelRefresh.refresh();
 }
 
+const thoughtOptions = computed(
+  () => props.externalThinking?.options ?? props.thinkingOptions
+);
+const activeThought = computed(() =>
+  props.externalThinking ? props.externalThinking.selected : props.thinkingLevel
+);
+function selectThought(value: string) {
+  if (props.externalThinking) emit("selectExternalThinking", value);
+  else {
+    const level = props.thinkingOptions.find(
+      (option) => option.value === value
+    )?.value;
+    if (level) emit("selectThinking", level);
+  }
+}
+
 const hasRightPane = computed(
   () =>
-    props.thinkingOptions.length > 0 ||
+    Boolean(props.externalThinking) ||
+    thoughtOptions.value.length > 0 ||
     (props.showsTemperature && props.temperatureOptions.length > 0) ||
     !props.hidesWebSearch
 );
@@ -379,7 +413,7 @@ const selectedModelLabel = computed(
 );
 
 const rightPaneTitle = computed(() =>
-  props.thinkingOptions.length > 0 ? t("reasoningLevel") : t("parameters")
+  thoughtOptions.value.length > 0 ? t("reasoningLevel") : t("parameters")
 );
 
 const webSearchTitle = computed(() => {
@@ -390,14 +424,20 @@ const webSearchTitle = computed(() => {
 });
 
 const railCategories = computed(() =>
-  allGroups.value.map((group) => ({
-    key: group.key,
-    label: group.label,
-    provider: group.provider
-  }))
+  allGroups.value
+    .filter(({ key }) => key !== ANTIGRAVITY_MODEL_GROUP.key)
+    .map((group) => ({
+      key: group.key,
+      label: group.label,
+      provider: group.provider
+    }))
+);
+const hasNativeCategory = computed(() =>
+  allGroups.value.some(({ key }) => key === ANTIGRAVITY_MODEL_GROUP.key)
 );
 
 function resolveInitialCategory(): string {
+  if (hasNativeCategory.value) return CATEGORY_ALL;
   const selected = normalizedOptions.value.find(
     (option) => option.value === props.selectedModelId
   );
@@ -664,6 +704,28 @@ onBeforeUnmount(() => {
       >
         <span class="model-picker-rail-label">{{ category.label }}</span>
       </button>
+      <template v-if="hasNativeCategory">
+        <div class="model-picker-rail-divider" aria-hidden="true" />
+        <button
+          type="button"
+          role="tab"
+          class="model-picker-rail-btn"
+          :class="{
+            'is-active':
+              !isSearching && activeCategory === ANTIGRAVITY_MODEL_GROUP.key
+          }"
+          :aria-selected="
+            !isSearching && activeCategory === ANTIGRAVITY_MODEL_GROUP.key
+          "
+          :aria-label="ANTIGRAVITY_MODEL_GROUP.label"
+          :title="ANTIGRAVITY_MODEL_GROUP.label"
+          @click="selectCategory(ANTIGRAVITY_MODEL_GROUP.key)"
+        >
+          <span class="model-picker-rail-label">{{
+            ANTIGRAVITY_MODEL_GROUP.label
+          }}</span>
+        </button>
+      </template>
     </aside>
 
     <div class="model-picker-main">
@@ -704,6 +766,9 @@ onBeforeUnmount(() => {
             v-for="group in visibleGroups"
             :key="group.key"
             class="model-picker-group"
+            :class="{
+              'is-antigravity': group.key === ANTIGRAVITY_MODEL_GROUP.key
+            }"
             role="group"
             :aria-label="group.label"
           >
@@ -726,6 +791,11 @@ onBeforeUnmount(() => {
                 @mouseleave="handleGroupLabelMouseLeave(group)"
                 >{{ groupHeaderText(group) }}</span
               >
+              <span
+                v-if="group.key === ANTIGRAVITY_MODEL_GROUP.key"
+                class="model-picker-native-label"
+                >{{ antigravityT("nativeAgent") }}</span
+              >
               <button
                 v-if="canRefreshGroup(group)"
                 type="button"
@@ -739,7 +809,34 @@ onBeforeUnmount(() => {
               >
                 <AppIcon name="refresh" :size="12" />
               </button>
+              <button
+                v-if="
+                  group.key === ANTIGRAVITY_MODEL_GROUP.key && antigravityPicker
+                "
+                type="button"
+                class="model-picker-group-refresh"
+                :class="{
+                  'is-refreshing': antigravityPicker.loading.value,
+                  'has-notice': antigravityPicker.notice.value
+                }"
+                :disabled="antigravityPicker.refreshDisabled.value"
+                :aria-busy="antigravityPicker.loading.value"
+                :aria-label="antigravityRefreshLabel"
+                :title="antigravityRefreshLabel"
+                @click.stop="antigravityPicker.load('refresh')"
+              >
+                <AppIcon name="refresh" :size="12" />
+              </button>
             </div>
+            <p
+              v-if="
+                group.key === ANTIGRAVITY_MODEL_GROUP.key &&
+                antigravityPicker?.notice.value
+              "
+              class="model-picker-native-hint"
+            >
+              {{ antigravityPicker.notice.value }}
+            </p>
             <div
               v-for="option in group.options"
               :key="option.value"
@@ -750,7 +847,24 @@ onBeforeUnmount(() => {
                 'is-disabled': option.disabled
               }"
             >
+              <div
+                v-if="option.value === 'antigravity:'"
+                class="model-picker-native-empty"
+              >
+                <span role="option" aria-disabled="true">{{
+                  option.label
+                }}</span>
+                <button
+                  v-if="antigravityPicker?.showLogin.value"
+                  class="model-picker-settings-link"
+                  type="button"
+                  @click.stop="antigravityPicker.goLogin()"
+                >
+                  {{ antigravityT("goLogin") }}
+                </button>
+              </div>
               <button
+                v-else
                 type="button"
                 role="option"
                 class="model-picker-option"
@@ -762,7 +876,14 @@ onBeforeUnmount(() => {
                 @click="selectModelOption(option)"
                 @mouseenter="highlightedId = option.value"
               >
+                <AppIcon
+                  v-if="group.key === ANTIGRAVITY_MODEL_GROUP.key"
+                  class="model-picker-option-icon"
+                  name="sparkles"
+                  :size="14"
+                />
                 <ModelProviderIcon
+                  v-else
                   class="model-picker-option-icon"
                   :group-key="option.group.key"
                   :provider="option.provider"
@@ -781,7 +902,12 @@ onBeforeUnmount(() => {
                 />
               </button>
               <button
-                v-if="showFavorites && option.value !== ''"
+                v-if="
+                  showFavorites &&
+                  option.value !== '' &&
+                  (group.key !== ANTIGRAVITY_MODEL_GROUP.key ||
+                    option.value !== 'antigravity:')
+                "
                 type="button"
                 class="model-picker-star"
                 :class="{ 'is-favorite': isFavorite(option.value) }"
@@ -827,24 +953,24 @@ onBeforeUnmount(() => {
       </header>
       <div class="model-picker-params-body">
         <div
-          v-if="thinkingOptions.length > 0"
+          v-if="thoughtOptions.length > 0"
           class="model-picker-param-list"
           role="listbox"
           :aria-label="t('reasoningLevel')"
         >
           <button
-            v-for="option in thinkingOptions"
+            v-for="option in thoughtOptions"
             :key="option.value"
             type="button"
             role="option"
             class="model-picker-param-option"
-            :class="{ 'is-selected': option.value === thinkingLevel }"
-            :aria-selected="option.value === thinkingLevel"
-            @click="emit('selectThinking', option.value)"
+            :class="{ 'is-selected': option.value === activeThought }"
+            :aria-selected="option.value === activeThought"
+            @click="selectThought(option.value)"
           >
             <span>{{ option.label }}</span>
             <AppIcon
-              v-if="option.value === thinkingLevel"
+              v-if="option.value === activeThought"
               name="check"
               :size="13"
             />

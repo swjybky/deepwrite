@@ -1,0 +1,347 @@
+import { realpath, unlink } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  AntigravityWorkInputSchema,
+  AntigravityWritebackInputSchema,
+  createShortWorkspaceContentRevision,
+  readSkillMarkdownMetadata,
+  type AntigravityMappingChange,
+  type AntigravityWritebackResult,
+  type CatalogIndexBook,
+  type CatalogIndexSnapshot,
+  type LongBookSummary,
+  type MysteryBookSummary
+} from "@deepwrite/contracts";
+import { buildMyersOperations } from "@deepwrite/shared";
+import { sha256Hex, writeFileAtomic } from "@deepwrite/shared/node";
+import {
+  FolderCatalogConflictError,
+  type FolderCatalogStore
+} from "./folder-catalog-store";
+import {
+  SKILL_HEADER,
+  mappedLibraryContent,
+  mappingLocation,
+  readMappedFile,
+  readMappingBase,
+  readMappingFiles,
+  writeMappingBase,
+  writeMappingFiles,
+  type ManifestEntry
+} from "./antigravity-mapping";
+
+type Catalog = Pick<
+  FolderCatalogStore,
+  "indexSnapshot" | "readDocument" | "saveLibraryEntry"
+>;
+type RelatedBook = CatalogIndexBook | LongBookSummary | MysteryBookSummary;
+type Copy = ManifestEntry & {
+  kind: "material" | "skill";
+  baseRevision: string;
+  libraryId: string;
+  entryId: string;
+};
+
+const mappingQueues = new Map<string, Promise<unknown>>();
+export function queueAntigravityMapping<T>(
+  workId: string,
+  operation: () => Promise<T>
+): Promise<T> {
+  const previous = mappingQueues.get(workId) ?? Promise.resolve();
+  const result = previous.catch(() => undefined).then(operation);
+  mappingQueues.set(workId, result);
+  return result.finally(() => {
+    if (mappingQueues.get(workId) === result) mappingQueues.delete(workId);
+  });
+}
+
+function isLibraryCopy(entry: ManifestEntry): entry is Copy {
+  if (entry.kind === "fixed") return false;
+  const validPath =
+    entry.kind === "material"
+      ? /^materials\/[^/]+\/[^/]+\.md$/u.test(entry.path)
+      : entry.kind === "skill" &&
+        /^\.agents\/skills\/[^/]+\/SKILL\.md$/u.test(entry.path);
+  if (!validPath || !entry.libraryId || !entry.entryId || !entry.baseRevision)
+    throw new Error("Invalid Antigravity library copy.");
+  return true;
+}
+
+async function openMapping(profile: string, workId: string, catalog: Catalog) {
+  AntigravityWorkInputSchema.parse({ workId });
+  const index = await catalog.indexSnapshot();
+  if (
+    !index.books.some((book) => book.id === workId && book.bookType === "short")
+  )
+    throw new Error("Antigravity requires an existing short work.");
+  const root = await realpath(profile);
+  const relative = `antigravity/works/${workId}`;
+  const cwd = join(root, relative);
+  const manifestPath = await mappingLocation(
+    root,
+    `${relative}/.deepwrite/manifest.json`,
+    false
+  );
+  return {
+    index,
+    cwd,
+    manifestPath,
+    files: manifestPath ? await readMappingFiles(manifestPath, workId) : []
+  };
+}
+
+async function readCopy(cwd: string, entry: Copy) {
+  const path = await mappingLocation(cwd, entry.path, false);
+  const content = path ? await readMappedFile(path) : undefined;
+  if (!path || !content || sha256Hex(content) === entry.sha256)
+    return undefined;
+  return { path, content: content.toString("utf8") };
+}
+
+async function readSource(
+  index: CatalogIndexSnapshot,
+  catalog: Catalog,
+  copy: Copy
+) {
+  const library = (
+    copy.kind === "material" ? index.materials : index.skills
+  ).find(({ id }) => id === copy.libraryId);
+  const entry = library?.entries.find(({ id }) => id === copy.entryId);
+  if (!library || !entry) return undefined;
+  const document = await catalog.readDocument({
+    target: "document",
+    projectId: library.id,
+    documentId: entry.id
+  });
+  if (
+    document.target !== "document" ||
+    document.projectId !== library.id ||
+    document.documentId !== entry.id
+  )
+    return undefined;
+  return { library, entry, document };
+}
+
+function bindsLibrary(book: RelatedBook, kind: Copy["kind"], id: string) {
+  if ("linkedMaterialIds" in book)
+    return (
+      kind === "material" ? book.linkedMaterialIds : book.linkedSkillIds
+    ).includes(id);
+  return Object.values(
+    kind === "material"
+      ? book.linkedMaterialIdsByKind
+      : book.linkedSkillIdsByKind
+  )
+    .flat()
+    .includes(id);
+}
+
+function lineCounts(base: string, copy: string) {
+  const lines = (text: string) =>
+    text.match(/[^\n\r]*(?:\r\n|\r|\n)|[^\n\r]+$/gu) ?? [];
+  const before = lines(base);
+  const after = lines(copy);
+  let start = 0;
+  while (
+    start < before.length &&
+    start < after.length &&
+    before[start] === after[start]
+  )
+    start += 1;
+  let beforeEnd = before.length;
+  let afterEnd = after.length;
+  while (
+    start < beforeEnd &&
+    start < afterEnd &&
+    before[beforeEnd - 1] === after[afterEnd - 1]
+  ) {
+    beforeEnd -= 1;
+    afterEnd -= 1;
+  }
+  const operations = buildMyersOperations(
+    before.slice(start, beforeEnd),
+    after.slice(start, afterEnd)
+  );
+  if (!operations)
+    return { additions: afterEnd - start, deletions: beforeEnd - start };
+  let additions = 0;
+  let deletions = 0;
+  for (const { type } of operations) {
+    if (type === "addition") additions += 1;
+    if (type === "deletion") deletions += 1;
+  }
+  return { additions, deletions };
+}
+
+export async function antigravityMappingChanges(
+  profile: string,
+  workId: string,
+  catalog: Catalog,
+  otherBooks: () => Promise<RelatedBook[]> = () => Promise.resolve([])
+): Promise<AntigravityMappingChange[]> {
+  const { index, cwd, manifestPath, files } = await openMapping(
+    profile,
+    workId,
+    catalog
+  );
+  if (!manifestPath) return [];
+  const changes: AntigravityMappingChange[] = [];
+  let allBooks: RelatedBook[] | undefined;
+  for (const entry of files.filter(isLibraryCopy)) {
+    const copy = await readCopy(cwd, entry);
+    if (!copy) continue;
+    const source = await readSource(index, catalog, entry);
+    const baseline =
+      (await readMappingBase(manifestPath, entry.sha256)) ??
+      (source
+        ? mappedLibraryContent(
+            entry.kind,
+            entry.path,
+            source.entry.title,
+            source.document.content
+          )
+        : "");
+    allBooks ??= [...index.books, ...(await otherBooks())];
+    changes.push({
+      path: entry.path,
+      libraryId: entry.libraryId,
+      libraryTitle:
+        source?.library.title ?? entry.libraryTitle ?? entry.libraryId,
+      entryId: entry.entryId,
+      title: source?.entry.title ?? entry.title ?? entry.entryId,
+      ...lineCounts(baseline, copy.content),
+      conflict: source?.document.revision !== entry.baseRevision,
+      readOnly: source?.library.isBuiltin === true,
+      sharedWorks: allBooks
+        .filter(
+          (book) =>
+            book.id !== workId &&
+            bindsLibrary(book, entry.kind, entry.libraryId)
+        )
+        .map(({ title }) => title)
+    });
+  }
+  return changes;
+}
+
+function skillSourceContent(
+  source: string,
+  copy: string,
+  previousCopy: string
+) {
+  const header = SKILL_HEADER.exec(source)?.[0] ?? "";
+  const description = readSkillMarkdownMetadata(copy).description;
+  const previousDescription =
+    readSkillMarkdownMetadata(previousCopy).description;
+  let nextHeader = header;
+  if (description && description !== previousDescription) {
+    let value = description;
+    try {
+      const parsed: unknown = JSON.parse(description);
+      if (typeof parsed === "string" && !/[\r\n]/u.test(parsed)) value = parsed;
+    } catch {
+      // Native frontmatter can use an unquoted description.
+    }
+    nextHeader = header.replace(
+      /^description\s*:[^\r\n]*/mu,
+      () => `description: ${value}`
+    );
+  }
+  return `${nextHeader}${copy.replace(SKILL_HEADER, "")}`;
+}
+
+export async function applyAntigravityMappingWriteback(
+  profile: string,
+  input: unknown,
+  catalog: Catalog
+): Promise<AntigravityWritebackResult> {
+  const { workId, entries } = AntigravityWritebackInputSchema.parse(input);
+  const {
+    cwd,
+    manifestPath,
+    files: initialFiles
+  } = await openMapping(profile, workId, catalog);
+  let files = initialFiles;
+  const copies = new Map(
+    files.filter(isLibraryCopy).map((entry) => [entry.path, entry])
+  );
+  const results: AntigravityWritebackResult = [];
+  if (!manifestPath)
+    return entries.map(({ path }) => ({ path, status: "unchanged" }));
+  for (const { path, action } of entries) {
+    const entry = copies.get(path);
+    const copy = entry ? await readCopy(cwd, entry) : undefined;
+    if (!copy || !entry) {
+      results.push({ path, status: "unchanged" });
+      continue;
+    }
+    const source = await readSource(
+      await catalog.indexSnapshot(),
+      catalog,
+      entry
+    );
+    let baseRevision = source?.document.revision;
+    let content = source?.document.content;
+    if (action === "apply") {
+      if (!source || baseRevision !== entry.baseRevision) {
+        results.push({ path, status: "conflict" });
+        continue;
+      }
+      if (source.library.isBuiltin) {
+        results.push({ path, status: "read_only" });
+        continue;
+      }
+      if (entry.kind === "skill") {
+        const previous =
+          (await readMappingBase(manifestPath, entry.sha256)) ??
+          mappedLibraryContent(
+            entry.kind,
+            path,
+            source.entry.title,
+            source.document.content
+          );
+        content = skillSourceContent(
+          source.document.content,
+          copy.content,
+          previous
+        );
+      } else content = copy.content;
+      try {
+        await catalog.saveLibraryEntry({
+          domain: entry.kind,
+          libraryId: entry.libraryId,
+          entryId: entry.entryId,
+          baseProjectRevision: source.document.projectRevision,
+          baseRevision: entry.baseRevision,
+          content
+        });
+      } catch (error) {
+        if (!(error instanceof FolderCatalogConflictError)) throw error;
+        results.push({ path, status: "conflict" });
+        continue;
+      }
+      baseRevision = createShortWorkspaceContentRevision(content);
+    }
+    const previousFiles = files;
+    if (content === undefined || baseRevision === undefined) {
+      await unlink(copy.path);
+      files = previousFiles.filter((file) => file.path !== path);
+    } else {
+      const title = source?.entry.title ?? entry.title ?? entry.entryId;
+      const nextCopy = mappedLibraryContent(entry.kind, path, title, content);
+      const sha256 = sha256Hex(nextCopy);
+      await writeMappingBase(manifestPath, sha256, nextCopy);
+      if (nextCopy !== copy.content) await writeFileAtomic(copy.path, nextCopy);
+      files = previousFiles.map((file) =>
+        file.path === path ? { ...entry, title, baseRevision, sha256 } : file
+      );
+    }
+    await writeMappingFiles(manifestPath, workId, files, previousFiles);
+    results.push(
+      action === "apply"
+        ? { path, status: "applied", libraryId: entry.libraryId }
+        : { path, status: "discarded" }
+    );
+  }
+  return results;
+}

@@ -9,5 +9,9 @@ export default {
   earlier: "Earlier writes ({count})",
   nth: "Write {count}",
   create: "New",
-  delete: "Delete"
+  delete: "Delete",
+  copies: "Antigravity copy changes",
+  writeback: "Write back",
+  discard: "Discard changes",
+  shared: "Also linked to {count} works"
 };

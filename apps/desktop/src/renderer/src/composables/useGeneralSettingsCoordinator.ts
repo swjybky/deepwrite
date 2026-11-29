@@ -17,6 +17,7 @@ import { locale, setAppLanguage, createScopedTranslator } from "../i18n";
 import { takeInitialGeneralSettings } from "../i18n/bootstrap";
 import { saveGeneralPreferences } from "../utils/generalPreferences";
 import { formatError } from "../i18n/errors";
+import { antigravityT } from "./antigravityLabels";
 
 const t = createScopedTranslator("foundation");
 
@@ -81,6 +82,8 @@ export function useGeneralSettingsCoordinator(
   let savedMoreFeatures = options.settings.value.moreFeatures;
   let savedTaskNotification = options.settings.value.taskNotification;
   let savedVersionHistoryEnabled = options.settings.value.versionHistoryEnabled;
+  let savedExperimentalAntigravity =
+    options.settings.value.experimentalAntigravity;
   let moreFeaturesRevision = 0;
   let savedMoreFeaturesRevision = 0;
   let saveRevision = 0;
@@ -107,6 +110,7 @@ export function useGeneralSettingsCoordinator(
         const saved = await api.save(snapshot);
         savedTaskNotification = saved.settings.taskNotification;
         savedVersionHistoryEnabled = saved.settings.versionHistoryEnabled;
+        savedExperimentalAntigravity = saved.settings.experimentalAntigravity;
         savedMoreFeatures = saved.settings.moreFeatures;
         savedMoreFeaturesRevision = featureRevision;
         if (featureRevision > 0 && revision === saveRevision) {
@@ -116,12 +120,20 @@ export function useGeneralSettingsCoordinator(
         if (revision === saveRevision) {
           applyLocalPatch({
             taskNotification: savedTaskNotification,
-            versionHistoryEnabled: savedVersionHistoryEnabled
+            versionHistoryEnabled: savedVersionHistoryEnabled,
+            experimentalAntigravity: savedExperimentalAntigravity
           });
         }
       });
     saveChain = operation.catch(async (error: unknown) => {
       saveFailed = true;
+      const antigravitySaveFailed =
+        revision === saveRevision &&
+        snapshot.experimentalAntigravity !== savedExperimentalAntigravity;
+      if (antigravitySaveFailed)
+        applyLocalPatch({
+          experimentalAntigravity: savedExperimentalAntigravity
+        });
       const versionSaveFailed =
         snapshot.versionHistoryEnabled !== savedVersionHistoryEnabled;
       if (versionSaveFailed && revision === saveRevision) {
@@ -159,22 +171,24 @@ export function useGeneralSettingsCoordinator(
         savedMoreFeaturesRevision = featureRevision;
       }
       options.notifications.warning(
-        error instanceof Error
-          ? t(
-              restoredMoreFeatures
-                ? "moreFeaturesSaveFailedDetail"
-                : notificationSaveFailed
-                  ? "taskNotificationSaveFailedDetail"
-                  : "saveFailedDetail",
-              { message: error.message }
-            )
-          : t(
-              restoredMoreFeatures
-                ? "moreFeaturesSaveFailed"
-                : notificationSaveFailed
-                  ? "taskNotificationSaveFailed"
-                  : "saveFailed"
-            )
+        antigravitySaveFailed
+          ? antigravityT("saveFailed")
+          : error instanceof Error
+            ? t(
+                restoredMoreFeatures
+                  ? "moreFeaturesSaveFailedDetail"
+                  : notificationSaveFailed
+                    ? "taskNotificationSaveFailedDetail"
+                    : "saveFailedDetail",
+                { message: error.message }
+              )
+            : t(
+                restoredMoreFeatures
+                  ? "moreFeaturesSaveFailed"
+                  : notificationSaveFailed
+                    ? "taskNotificationSaveFailed"
+                    : "saveFailed"
+              )
       );
     });
   }
@@ -214,6 +228,7 @@ export function useGeneralSettingsCoordinator(
       savedMoreFeatures = settings.moreFeatures;
       savedTaskNotification = settings.taskNotification;
       savedVersionHistoryEnabled = settings.versionHistoryEnabled;
+      savedExperimentalAntigravity = settings.experimentalAntigravity;
       if (disposed) {
         loading = false;
         return;
@@ -288,6 +303,11 @@ export function useGeneralSettingsCoordinator(
 
   function updateExternalControlEnabled(enabled: boolean): void {
     applyLocalPatch({ externalControlEnabled: enabled });
+    queueSave();
+  }
+
+  function updateExperimentalAntigravity(enabled: boolean): void {
+    applyLocalPatch({ experimentalAntigravity: enabled });
     queueSave();
   }
 
@@ -377,6 +397,7 @@ export function useGeneralSettingsCoordinator(
     generalSwitchEvents: {
       updateVersionHistoryEnabled,
       updateExternalControlEnabled,
+      updateExperimentalAntigravity,
       updateShowInMenuBar,
       updateTaskNotification
     },

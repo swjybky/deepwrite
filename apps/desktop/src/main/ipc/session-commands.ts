@@ -1,5 +1,14 @@
 import { acquireConversationOperation } from "./conversation-operation-guard";
 import { createId } from "@deepwrite/shared";
+import {
+  prepareAntigravityWork,
+  resolveAntigravityProxy
+} from "../antigravity";
+import {
+  AntigravitySetupError,
+  type AntigravitySetup
+} from "../antigravity-setup";
+import { rejectedAntigravityCommand } from "./antigravity-commands";
 import { resolveAgentTeamRuntime } from "../agent-team-run-mode";
 import { prepareLibraryManagementRunContext } from "../library-management-run-context";
 import { prepareTeamManagementRunContext } from "../team-management-run-context";
@@ -42,13 +51,22 @@ export async function handleSessionCommands(
     | "requireGeneralSettingsStore"
     | "resolveWebSearch"
   > &
-    Partial<Pick<IpcCommandContext, "requireMysteryAgentConfigStore">>,
+    Partial<Pick<IpcCommandContext, "requireMysteryAgentConfigStore">> & {
+      antigravity?: AntigravitySetup;
+      antigravityBridgeEntry?: string;
+    },
   command: CommandEnvelope
 ): Promise<CommandResult | undefined> {
   const runControl = await handleSessionRunControlCommands(ctx, command);
   if (runControl) return runControl;
 
   if (command.type === "session.prompt") {
+    const externalAgent = command.payload.externalAgent;
+    if (externalAgent && !ctx.antigravity?.enabled)
+      return rejectedAntigravityCommand(
+        command.id,
+        new AntigravitySetupError("disabled")
+      );
     const ownerId = createId("prompt");
     const release = acquireConversationOperation(
       ctx.activeRuns,
@@ -63,7 +81,12 @@ export async function handleSessionCommands(
         "此对话仍在运行或管理历史，请稍后重试。"
       );
     let keepOwnership = false;
+    let endAntigravityStart: (() => void) | undefined;
     try {
+      const antigravity =
+        externalAgent && (await ctx.antigravity?.beginRun(externalAgent));
+      endAntigravityStart = antigravity?.release;
+      const promptLocale = nativeLocale();
       const shortWorkspace = command.payload.workspaceContext?.shortWorkspace;
       const scriptWorkspace = command.payload.workspaceContext?.scriptWorkspace;
       const longWorkspace = command.payload.workspaceContext?.longWorkspace;
@@ -96,64 +119,74 @@ export async function handleSessionCommands(
         mysteryWorkspace && requireMysteryStore
           ? await requireMysteryStore().resolve(mysteryWorkspace.activeAgentId)
           : undefined;
-      const effectiveModelId =
-        command.payload.modelId ??
-        (academicAgentProfile?.modelMode === "custom"
-          ? academicAgentProfile.modelId
-          : undefined);
-      const runtimeConfig = await ctx
-        .requireModelConfigStore()
-        .resolve(effectiveModelId);
+      const effectiveModelId = externalAgent
+        ? undefined
+        : (command.payload.modelId ??
+          (academicAgentProfile?.modelMode === "custom"
+            ? academicAgentProfile.modelId
+            : undefined));
+      const runtimeConfig = externalAgent
+        ? undefined
+        : await ctx.requireModelConfigStore().resolve(effectiveModelId);
       const { subagentDefinitions, subagentRuntimeConfigs, parallelSubagents } =
-        await resolveAgentTeamRuntime(
-          command.payload.agentTeamMode,
-          agentProfile
-            ? {
-                workspaceType: creativeWorkspaceType,
-                parentAgentId: agentProfile.id,
-                ...(creativeWorkspace ? { bookId: creativeWorkspace.id } : {})
-              }
-            : longAgentProfile
-              ? {
-                  workspaceType: "long",
-                  parentAgentId: longAgentProfile.id,
-                  ...(longWorkspace ? { bookId: longWorkspace.bookId } : {})
-                }
-              : academicAgentProfile
+        externalAgent
+          ? {
+              subagentDefinitions: undefined,
+              subagentRuntimeConfigs: {},
+              parallelSubagents: undefined
+            }
+          : await resolveAgentTeamRuntime(
+              command.payload.agentTeamMode,
+              agentProfile
                 ? {
-                    workspaceType: "academic",
-                    parentAgentId: academicAgentProfile.id,
-                    ...(academicWorkspace
-                      ? { bookId: academicWorkspace.id }
+                    workspaceType: creativeWorkspaceType,
+                    parentAgentId: agentProfile.id,
+                    ...(creativeWorkspace
+                      ? { bookId: creativeWorkspace.id }
                       : {})
                   }
-                : mysteryAgentProfile
+                : longAgentProfile
                   ? {
-                      workspaceType: "mystery",
-                      parentAgentId: mysteryAgentProfile.id,
-                      ...(mysteryWorkspace
-                        ? { bookId: mysteryWorkspace.bookId }
-                        : {})
+                      workspaceType: "long",
+                      parentAgentId: longAgentProfile.id,
+                      ...(longWorkspace ? { bookId: longWorkspace.bookId } : {})
                     }
-                  : undefined,
-          {
-            resolveDefinitions: (workspaceType, parentAgentId, bookId) =>
-              ctx
-                .requireAgentTeamConfigStore()
-                .resolve(workspaceType, parentAgentId, bookId),
-            resolveModel: (modelId) =>
-              ctx.requireModelConfigStore().resolve(modelId),
-            resolveParallelSubagents: (workspaceType, bookId) =>
-              ctx
-                .requireAgentTeamConfigStore()
-                .parallelSubagentsEnabled(workspaceType, bookId)
-          }
-        );
+                  : academicAgentProfile
+                    ? {
+                        workspaceType: "academic",
+                        parentAgentId: academicAgentProfile.id,
+                        ...(academicWorkspace
+                          ? { bookId: academicWorkspace.id }
+                          : {})
+                      }
+                    : mysteryAgentProfile
+                      ? {
+                          workspaceType: "mystery",
+                          parentAgentId: mysteryAgentProfile.id,
+                          ...(mysteryWorkspace
+                            ? { bookId: mysteryWorkspace.bookId }
+                            : {})
+                        }
+                      : undefined,
+              {
+                resolveDefinitions: (workspaceType, parentAgentId, bookId) =>
+                  ctx
+                    .requireAgentTeamConfigStore()
+                    .resolve(workspaceType, parentAgentId, bookId),
+                resolveModel: (modelId) =>
+                  ctx.requireModelConfigStore().resolve(modelId),
+                resolveParallelSubagents: (workspaceType, bookId) =>
+                  ctx
+                    .requireAgentTeamConfigStore()
+                    .parallelSubagentsEnabled(workspaceType, bookId)
+              }
+            );
       // Search exists for the run when the user switched it on or a member asks
       // for it; the search settings still decide whether it can be given.
       const webSearch =
-        command.payload.webSearchEnabled === true ||
-        subagentsNeedWebSearch(subagentDefinitions)
+        !externalAgent &&
+        (command.payload.webSearchEnabled === true ||
+          subagentsNeedWebSearch(subagentDefinitions))
           ? await ctx.resolveWebSearch?.()
           : undefined;
       const libraryAgentProfile = libraryWorkspace
@@ -182,14 +215,17 @@ export async function handleSessionCommands(
         temperature: _requestedTemperature,
         ...promptPayload
       } = command.payload;
-      const compaction = await resolveContextCompactionRun(
-        async () => (await ctx.requireGeneralSettingsStore().list()).settings,
-        (modelId) => ctx.requireModelConfigStore().resolve(modelId),
-        runtimeConfig?.id
-      );
+      const compaction = externalAgent
+        ? undefined
+        : await resolveContextCompactionRun(
+            async () =>
+              (await ctx.requireGeneralSettingsStore().list()).settings,
+            (modelId) => ctx.requireModelConfigStore().resolve(modelId),
+            runtimeConfig?.id
+          );
       const promptError = conversationPromptBudgetError(
         command.payload,
-        compaction.contextCompactionSettings.budgetTokens
+        compaction?.contextCompactionSettings.budgetTokens
       );
       if (promptError)
         return {
@@ -200,29 +236,63 @@ export async function handleSessionCommands(
       const usageContext = createUsageRunContext(
         usageModuleForPrompt(command.payload),
         runtimeConfig,
-        withCompactionUsageConfig(subagentRuntimeConfigs, compaction)
+        compaction
+          ? withCompactionUsageConfig(subagentRuntimeConfigs, compaction)
+          : {}
       );
       ctx.pendingUsageContexts.set(command.context.correlationId, usageContext);
-      const libraryManagement = await prepareLibraryManagementRunContext(
-        command.payload.workspaceContext,
-        ctx.requireAgentTeamConfigStore(),
-        (query) => ctx.supervisor.requestCommand("core", query, 60_000)
-      );
-      const teamManagement = await prepareTeamManagementRunContext(
-        command.payload.workspaceContext,
-        ctx.requireAgentTeamConfigStore()
-      );
-      const materialWorkspaceContext = await prepareMaterialRunContext(
-        {
-          workspaceContext: command.payload.workspaceContext,
-          ...(agentProfile ? { agentProfile } : {}),
-          ...(longAgentProfile ? { longAgentProfile } : {}),
-          ...(academicAgentProfile ? { academicAgentProfile } : {}),
-          ...(mysteryAgentProfile ? { mysteryAgentProfile } : {}),
-          snapshotMode: process.env.DEEPWRITE_MATERIAL_SNAPSHOT_MODE === "1"
-        },
-        (query) => ctx.supervisor.requestCommand("core", query, 60_000)
-      );
+      const libraryManagement = externalAgent
+        ? undefined
+        : await prepareLibraryManagementRunContext(
+            command.payload.workspaceContext,
+            ctx.requireAgentTeamConfigStore(),
+            (query) => ctx.supervisor.requestCommand("core", query, 60_000)
+          );
+      const teamManagement = externalAgent
+        ? undefined
+        : await prepareTeamManagementRunContext(
+            command.payload.workspaceContext,
+            ctx.requireAgentTeamConfigStore()
+          );
+      const materialWorkspaceContext = externalAgent
+        ? undefined
+        : await prepareMaterialRunContext(
+            {
+              workspaceContext: command.payload.workspaceContext,
+              ...(agentProfile ? { agentProfile } : {}),
+              ...(longAgentProfile ? { longAgentProfile } : {}),
+              ...(academicAgentProfile ? { academicAgentProfile } : {}),
+              ...(mysteryAgentProfile ? { mysteryAgentProfile } : {}),
+              snapshotMode: process.env.DEEPWRITE_MATERIAL_SNAPSHOT_MODE === "1"
+            },
+            (query) => ctx.supervisor.requestCommand("core", query, 60_000)
+          );
+      let antigravityRuntime;
+      if (antigravity && shortWorkspace && agentProfile?.id === "short") {
+        if (!ctx.antigravityBridgeEntry)
+          throw new Error("Antigravity bridge entry is unavailable.");
+        const request = ctx.supervisor.requestCommand.bind(ctx.supervisor);
+        const teamMembers =
+          command.payload.agentTeamMode === "team"
+            ? await ctx
+                .requireAgentTeamConfigStore()
+                .resolve("short", agentProfile.id, shortWorkspace.id)
+            : undefined;
+        const proxyUrl = await resolveAntigravityProxy();
+        antigravityRuntime = {
+          ...(proxyUrl ? { proxyUrl } : {}),
+          ...(await prepareAntigravityWork(
+            request,
+            shortWorkspace.id,
+            agentProfile,
+            promptLocale,
+            teamMembers
+          )),
+          executable: antigravity.executable,
+          bridgeCommand: process.execPath,
+          bridgeEntry: ctx.antigravityBridgeEntry
+        };
+      }
       const internalCommand = CommandEnvelopeSchema.parse(
         createEnvelope(
           "agent.prompt",
@@ -231,7 +301,8 @@ export async function handleSessionCommands(
             ...(effectiveModelId && !promptPayload.modelId
               ? { modelId: effectiveModelId }
               : {}),
-            promptLocale: nativeLocale(),
+            promptLocale,
+            ...(antigravityRuntime ? { antigravityRuntime } : {}),
             ...(libraryManagement ? { libraryManagement } : {}),
             ...(teamManagement ? { teamManagement } : {}),
             ...(materialWorkspaceContext
@@ -260,6 +331,7 @@ export async function handleSessionCommands(
           { id: ownerId, context: command.context }
         )
       );
+      if (externalAgent) ctx.antigravity?.requireEnabled();
       // Once sent, a transport failure cannot prove that Agent did not start.
       keepOwnership = true;
       const result = await ctx.supervisor.requestCommand(
@@ -365,6 +437,7 @@ export async function handleSessionCommands(
       return { ...result, requestId: command.id };
     } catch (error: unknown) {
       ctx.pendingUsageContexts.delete(command.context.correlationId);
+      if (externalAgent) return rejectedAntigravityCommand(command.id, error);
       return rejectedResult(
         command.id,
         "ipc.agent_command_failed",
@@ -372,6 +445,7 @@ export async function handleSessionCommands(
         safeErrorDetails(error)
       );
     } finally {
+      endAntigravityStart?.();
       if (!keepOwnership) release();
     }
   }

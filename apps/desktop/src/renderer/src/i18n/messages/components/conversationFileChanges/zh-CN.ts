@@ -9,5 +9,9 @@ export default {
   earlier: "更早的写入（{count}）",
   nth: "第 {count} 次",
   create: "新建",
-  delete: "删除"
+  delete: "删除",
+  copies: "Antigravity 副本改动",
+  writeback: "确认回写",
+  discard: "放弃改动",
+  shared: "还绑定在 {count} 部作品"
 };

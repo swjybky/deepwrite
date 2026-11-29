@@ -20,6 +20,7 @@ export default {
   voiceSettings: "Voice models",
   contextSettings: "Context",
   archived: "Archived",
+  experimentalFeatures: "Experimental features",
   archivedConversations: "Archived chats",
   archivedConversationsDescription:
     "Archived conversations are hidden from history. Restore or permanently delete them here.",

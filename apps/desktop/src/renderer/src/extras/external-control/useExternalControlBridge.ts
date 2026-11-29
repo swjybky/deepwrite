@@ -265,6 +265,8 @@ export function useExternalControlBridge(ports: ExternalControlBridgePorts) {
       }
     }
     if (request.newConversation) await conversation.newConversation();
+    if (request.externalAgent)
+      conversation.selectExternalAgent(request.externalAgent);
     const firstNewMessage = conversation.messages.value.length;
     const newMessages = () =>
       conversation.messages.value.slice(firstNewMessage);

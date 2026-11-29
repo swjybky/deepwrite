@@ -1,0 +1,136 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  mkdtemp,
+  mkdir,
+  realpath,
+  rm,
+  symlink,
+  writeFile
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  antigravityPermissionReason,
+  permissionOutcome
+} from "./antigravity-permission";
+
+const tools = new Set(["mcp_deepwrite_read"]);
+let parent: string;
+let cwd: string;
+beforeEach(async () => {
+  parent = await mkdtemp(join(await realpath(tmpdir()), "dw-ag-permission-"));
+  cwd = join(parent, "work-a");
+  await mkdir(join(cwd, "materials"), { recursive: true });
+  await mkdir(join(cwd, ".agents", "skills"), { recursive: true });
+  await mkdir(join(parent, "work-b"));
+  await writeFile(join(cwd, "materials", "note.md"), "Synthetic note");
+});
+afterEach(async () => {
+  await rm(parent, { recursive: true, force: true });
+});
+
+const gate = (tool: object) => antigravityPermissionReason(cwd, tool, tools);
+describe("Antigravity permission gate", () => {
+  it("allows read/search and new edits within the allowed mapping folders", async () => {
+    expect(
+      await gate({ kind: "read", rawInput: { Path: "materials/note.md" } })
+    ).toBeUndefined();
+    expect(
+      await gate({ kind: "search", rawInput: { SearchDirectory: "materials" } })
+    ).toBeUndefined();
+    expect(
+      await gate({
+        kind: "edit",
+        rawInput: { Path: "materials/new.md" },
+        locations: [{ path: join(cwd, "materials", "new.md") }]
+      })
+    ).toBeUndefined();
+    expect(
+      await gate({
+        kind: "edit",
+        rawInput: { Path: ".agents/skills/example/SKILL.md" }
+      })
+    ).toBeUndefined();
+  });
+
+  it("denies paths from different works, traversal, and contradictory raw paths", async () => {
+    expect(
+      await gate({
+        kind: "edit",
+        rawInput: { Path: "../work-a/materials/note.md" }
+      })
+    ).toBeTruthy();
+    expect(
+      await gate({
+        kind: "read",
+        toolCallId: "child-uuid:call_1",
+        locations: [{ path: join(parent, "work-b") }],
+        rawInput: { Path: "materials/note.md" }
+      })
+    ).toBeTruthy();
+    expect(
+      await gate({
+        kind: "edit",
+        rawInput: { Path: join(parent, "work-b", "note.md") },
+        locations: [{ path: join(cwd, "materials", "note.md") }]
+      })
+    ).toBeTruthy();
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "denies even in-root links, including unresolved raw paths and links in searched directories",
+    async () => {
+      await symlink(join(cwd, "materials"), join(cwd, "alias"), "dir");
+      await symlink(
+        join(parent, "work-b"),
+        join(cwd, "materials", "elsewhere"),
+        "dir"
+      );
+      expect(
+        await gate({
+          kind: "read",
+          rawInput: { Path: "alias/note.md" },
+          locations: [{ path: join(cwd, "materials", "note.md") }]
+        })
+      ).toBeTruthy();
+      expect(
+        await gate({
+          kind: "edit",
+          rawInput: { Path: "materials/elsewhere/new.md" }
+        })
+      ).toBeTruthy();
+      expect(
+        await gate({ kind: "search", rawInput: { Path: "materials" } })
+      ).toBeTruthy();
+    }
+  );
+
+  it("denies commands, unknown kinds, unregistered MCP names, missing paths, and protected edits", async () => {
+    expect(
+      await gate({
+        kind: "other",
+        name: "mcp_deepwrite_read",
+        toolCallId: "child:call_2"
+      })
+    ).toBeUndefined();
+    for (const tool of [
+      { kind: "execute", name: "run_command", rawInput: { Cwd: cwd } },
+      { kind: "other", name: "mcp_deepwrite_unregistered" },
+      { kind: "delete", rawInput: { Path: "materials/note.md" } },
+      { kind: "read", rawInput: { Query: "note" } },
+      ...[
+        "AGENTS.md",
+        ".deepwrite/manifest.json",
+        ".agents/rules/deepwrite.md",
+        ".agents/agents/writer.md"
+      ].map((Path) => ({ kind: "edit", rawInput: { Path } }))
+    ])
+      expect(await gate(tool)).toBeTruthy();
+    expect(
+      permissionOutcome([{ kind: "allow_always", optionId: "always" }], true)
+    ).toEqual({ outcome: { outcome: "cancelled" } });
+    expect(
+      permissionOutcome([{ kind: "reject_once", optionId: "deny" }], false)
+    ).toEqual({ outcome: { outcome: "selected", optionId: "deny" } });
+  });
+});

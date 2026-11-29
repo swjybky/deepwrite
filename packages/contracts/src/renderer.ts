@@ -692,6 +692,7 @@ export * from "./book-images";
 
 export type * from "./mystery";
 export type * from "./local-backup";
+export type * from "./antigravity";
 export {
   LOCAL_BACKUP_FILE_EXTENSION,
   LOCAL_BACKUP_FORMAT_VERSION

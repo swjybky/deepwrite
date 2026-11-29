@@ -5,7 +5,10 @@ import {
 import { pickBookImages, BookImageError } from "./book-images/pick";
 import { createBookImageExportLoader } from "./book-images/export-assets";
 import { createSubagentCallJournal } from "./subagent-call-journal";
-import { activeRunResourceIds } from "./active-resource-runs";
+import {
+  activeRunResourceIds,
+  hasActiveResourceRun
+} from "./active-resource-runs";
 import {
   filterVersionOrigin,
   handleDocumentVersionCommands
@@ -13,6 +16,7 @@ import {
 import {
   AcademicAgentSettingsSchema,
   AcademicBookSchema,
+  AntigravityWritebackResultSchema,
   CreateAcademicReferenceCardResultSchema,
   DeleteAcademicReferenceCardResultSchema,
   LibraryOrganizationSchema,
@@ -25,6 +29,9 @@ import {
 } from "@deepwrite/contracts";
 import { nativeMessages, nativeText, setNativeLanguage } from "./native-i18n";
 import { handleSessionCommands } from "./ipc/session-commands";
+import { fetchAntigravity } from "./antigravity";
+import { AntigravitySetup } from "./antigravity-setup";
+import { handleAntigravitySetupCommand } from "./ipc/antigravity-commands";
 import { handleBookTemplateCommands } from "./ipc/book-template-commands";
 import { handleCatalogProjectCommands } from "./ipc/catalog-project-commands";
 import { handleMysteryCommands } from "./ipc/mystery-commands";
@@ -351,6 +358,25 @@ let mysteryAgentConfigStore: MysteryAgentConfigStore | undefined;
 let cachedAppearanceSettings: AppearanceSettings =
   createDefaultAppearanceSettings();
 let cachedGeneralSettings: GeneralSettings = createDefaultGeneralSettings();
+const antigravitySetup = new AntigravitySetup({
+  userDataPath: app.getPath("userData"),
+  allowTestOverrides: isTestEnvironment(app.isPackaged),
+  fetch: fetchAntigravity,
+  request: (target, command, timeout) =>
+    supervisor.requestCommand(target, command, timeout),
+  hasRun: () =>
+    [...activeRuns.values()].some(
+      ({ runtime }) => runtime.provider === "antigravity"
+    ),
+  changed: (state) =>
+    broadcastEvent(
+      SystemEventEnvelopeSchema.parse(
+        createEnvelope("antigravity.setupChanged", state, {
+          id: createId("evt_antigravity_setup")
+        })
+      )
+    )
+});
 type CommandRoute = (
   event: Electron.IpcMainInvokeEvent,
   rawCommand: unknown
@@ -522,6 +548,7 @@ const gracefulShutdown = createGracefulShutdown({
     mainWindow?.close();
   },
   shutdownUtilities: async (installUpdate) => {
+    await antigravitySetup.shutdown();
     await Promise.race([
       subagentCallJournal.close(),
       new Promise<void>((resolve) => setTimeout(resolve, 2_000))
@@ -710,6 +737,7 @@ function handleUtilityEvent(
       validated,
       rememberTerminalRun
     );
+    antigravitySetup.runStateChanged();
     return;
   }
   if (validated.type === "agent.usage_observed") {
@@ -789,6 +817,13 @@ function handleUtilityEvent(
         ...(usageContext ? { usageContext } : {})
       });
     }
+    if (activeRuns.get(runId)?.runtime.provider === "antigravity")
+      antigravitySetup.runStateChanged();
+    if (
+      validated.type === "agent.error" &&
+      validated.payload.runtime?.provider === "antigravity"
+    )
+      antigravitySetup.runFailed(validated.payload.code);
   }
   smokeEventTap?.(forwardedEvent);
   broadcastEvent(forwardedEvent);
@@ -831,6 +866,7 @@ function handleUnexpectedExit(worker: UtilityWorkerName, reason: string): void {
     releaseConversationRuns(activeRuns);
     activeRuns.clear();
     pendingUsageContexts.clear();
+    antigravitySetup.runStateChanged();
   }
 
   broadcastEvent(
@@ -1134,6 +1170,7 @@ function syncGeneralSettings(settings: GeneralSettings): void {
   setNativeLanguage(settings.language, app.getLocale());
   syncMenuBarTray();
   applyNetworkProxyPreference(settings.useNetworkProxy);
+  antigravitySetup.setEnabled(settings.experimentalAntigravity);
   if (shouldRestartAgent) {
     void supervisor.restartWorker("agent", "network-proxy-preference");
   }
@@ -1436,6 +1473,18 @@ function registerIpc(): void {
       }
       const parsed = CommandEnvelopeSchema.safeParse(rawCommand);
       if (!parsed.success) {
+        if (
+          rawCommand &&
+          typeof rawCommand === "object" &&
+          "type" in rawCommand &&
+          rawCommand.type === "antigravity.login.submit"
+        ) {
+          return rejectedResult(
+            requestId,
+            "antigravity.login_invalid_code",
+            "授权码或回调地址无效，请检查后重试。"
+          );
+        }
         const details = summarizeCommandValidationIssues(parsed.error.issues);
         const firstIssue = Array.isArray(details.issues)
           ? (details.issues[0] as
@@ -1469,6 +1518,20 @@ function registerIpc(): void {
         parsed.data,
         cachedGeneralSettings.versionHistoryEnabled
       );
+      if (command.type.startsWith("antigravity.")) {
+        const result = await handleAntigravitySetupCommand(
+          {
+            setup: antigravitySetup,
+            request: supervisor.requestCommand.bind(supervisor),
+            requireWorkspaceAgentConfigStore,
+            mainFrame: event.senderFrame === event.sender.mainFrame,
+            verificationAllowed: isTestEnvironment(app.isPackaged),
+            runForVerification: externalControl.runForVerification
+          },
+          command
+        );
+        if (result) return result;
+      }
       const versionResult = await handleDocumentVersionCommands(
         {
           supervisor,
@@ -2907,8 +2970,56 @@ function registerIpc(): void {
       );
       if (mysteryResult) return mysteryResult;
 
+      if (
+        command.type === "antigravity.mappingChanges" ||
+        command.type === "antigravity.applyMappingWriteback"
+      ) {
+        if (
+          command.type === "antigravity.applyMappingWriteback" &&
+          hasActiveResourceRun(
+            activeRuns.size,
+            activeRunResourceIds(activeRuns.values()),
+            [command.payload.workId]
+          )
+        ) {
+          return rejectedResult(
+            command.id,
+            "antigravity.work_busy",
+            "请等待作品的智能体运行结束后再回写。"
+          );
+        }
+        const result = await supervisor.requestCommand("core", command, 60_000);
+        if (
+          command.type === "antigravity.applyMappingWriteback" &&
+          result.status === "accepted"
+        ) {
+          const libraries = new Set(
+            AntigravityWritebackResultSchema.parse(result.payload).flatMap(
+              ({ status, libraryId }) =>
+                status === "applied" && libraryId ? [libraryId] : []
+            )
+          );
+          for (const resourceId of libraries) {
+            broadcastEvent(
+              SystemEventEnvelopeSchema.parse(
+                createEnvelope(
+                  "externalControl.resource_changed",
+                  { domain: "library", resourceId },
+                  { id: createId("evt_antigravity_writeback") }
+                )
+              )
+            );
+          }
+        }
+        return result;
+      }
+
       const sessionResult = await handleSessionCommands(
         {
+          antigravity: antigravitySetup,
+          antigravityBridgeEntry: fileURLToPath(
+            new URL("./extras/antigravity/bridge-entry.js", import.meta.url)
+          ),
           activeRuns,
           supervisor,
           pendingUsageContexts,

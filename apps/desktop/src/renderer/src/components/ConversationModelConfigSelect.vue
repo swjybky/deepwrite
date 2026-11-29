@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { createScopedTranslator } from "../i18n";
 import {
   computed,
+  inject,
   nextTick,
   onBeforeUnmount,
   onMounted,
@@ -20,12 +20,18 @@ import type { PopupSelectOption } from "../types/popupSelect";
 import type { ModelSelectOption } from "../utils/modelSelectOptions";
 import { resolveModelPickerSize } from "../utils/modelSelectOptions";
 import { isTargetInPanel } from "../utils/panelFocus";
-
-const t = createScopedTranslator("components.conversationModelConfigSelect");
+import {
+  ANTIGRAVITY_MODEL_GROUP,
+  ANTIGRAVITY_PICKER_CONTEXT,
+  antigravityOptionId
+} from "../composables/antigravityPickerContext";
+import { antigravityT } from "../composables/antigravityLabels";
+import { modelPickerT as t } from "./modelPickerLabels";
 
 const props = withDefaults(
   defineProps<{
     selectedModelId: string;
+    enableAntigravity?: boolean;
     modelOptions: readonly (ModelSelectOption | PopupSelectOption)[];
     thinkingLevel?: ThinkingLevel;
     thinkingOptions?: ReadonlyArray<{ value: ThinkingLevel; label: string }>;
@@ -50,6 +56,7 @@ const props = withDefaults(
     approvalModeLabel?: string;
   }>(),
   {
+    enableAntigravity: false,
     thinkingLevel: "off",
     thinkingOptions: () => [],
     temperature: 0.7,
@@ -87,25 +94,56 @@ const open = ref(false);
 const menuStyle = ref<CSSProperties>({});
 const menuId = createId("conversation-model-config");
 
+const pickerContext = inject(ANTIGRAVITY_PICKER_CONTEXT, undefined);
+const picker = computed(() =>
+  props.enableAntigravity ? pickerContext : undefined
+);
+const antigravity = computed(() =>
+  picker.value?.enabled.value ? picker.value : undefined
+);
+const external = computed(() => picker.value?.selection.value);
+const activeExternal = computed(() =>
+  Boolean(external.value && antigravity.value)
+);
+const displayedOptions = computed(() => [
+  ...props.modelOptions,
+  ...(antigravity.value?.modelOptions.value ?? [])
+]);
+const displayedModelId = computed(() =>
+  external.value
+    ? antigravityOptionId(external.value.model)
+    : props.selectedModelId
+);
 const selectedOption = computed(() =>
-  props.modelOptions.find(
-    (option) => String(option.value) === props.selectedModelId
+  displayedOptions.value.find(
+    (option) => String(option.value) === displayedModelId.value
   )
 );
-
 const selectedProvider = computed(() => {
   const option = selectedOption.value;
-  return option && "provider" in option ? option.provider : undefined;
+  return option && "provider" in option && typeof option.provider === "string"
+    ? option.provider
+    : undefined;
 });
 
 const selectedModelAttr = computed(() => {
   const option = selectedOption.value;
-  return option && "modelId" in option ? option.modelId : undefined;
+  return option && "modelId" in option && typeof option.modelId === "string"
+    ? option.modelId
+    : undefined;
 });
 
-const selectedModelLabel = computed(
-  () => selectedOption.value?.label ?? (props.placeholder || t("selectModel"))
-);
+const selectedModelLabel = computed(() => {
+  if (!external.value)
+    return (
+      selectedOption.value?.label ?? (props.placeholder || t("selectModel"))
+    );
+  if (!antigravity.value) return antigravityT("disabled");
+  const name = antigravity.value.modelMissing.value
+    ? antigravityT("modelMissing")
+    : (selectedOption.value?.label ?? external.value.model);
+  return `${ANTIGRAVITY_MODEL_GROUP.label} · ${name}`;
+});
 
 const thinkingLabel = computed(
   () =>
@@ -127,11 +165,22 @@ const hasParameterOptions = computed(
 );
 
 const hasRightPane = computed(
-  () => hasParameterOptions.value || !props.hidesWebSearch
+  () =>
+    activeExternal.value || hasParameterOptions.value || !props.hidesWebSearch
 );
 
 const activeParameterLabel = computed(() => {
-  if (!hasParameterOptions.value) return "";
+  if (external.value && antigravity.value) {
+    const level = antigravity.value.thoughtLevel.value;
+    return (
+      antigravity.value.thoughtOptions.value.find(
+        ({ value }) => value === level
+      )?.label ??
+      level ??
+      ""
+    );
+  }
+  if (external.value || !hasParameterOptions.value) return "";
   return props.showsTemperature
     ? t("temperatureValue", { arg0: temperatureLabel.value })
     : thinkingLabel.value;
@@ -195,8 +244,10 @@ function positionMenu(): void {
 }
 
 async function openMenu(): Promise<void> {
-  if (props.disabled || open.value || props.modelOptions.length === 0) return;
+  if (props.disabled || open.value || displayedOptions.value.length === 0)
+    return;
   open.value = true;
+  void antigravity.value?.load("auto");
   await nextTick();
   positionMenu();
 }
@@ -218,6 +269,13 @@ function toggleMenu(): void {
 }
 
 function handleSelectModel(modelId: string): void {
+  if (
+    antigravity.value?.modelOptions.value.some(({ value }) => value === modelId)
+  ) {
+    void antigravity.value.select(modelId);
+    return;
+  }
+  picker.value?.clear();
   emit("selectModel", modelId);
   if (shouldCloseOnModelSelect.value) {
     closeMenu(true);
@@ -268,7 +326,7 @@ watch(
   () =>
     [
       props.disabled,
-      props.modelOptions.length,
+      displayedOptions.value.length,
       props.showsTemperature,
       hasRightPane.value
     ] as const,
@@ -307,12 +365,14 @@ defineExpose({ openMenu, closeMenu, trigger, open });
       :title="triggerTitle"
       :aria-controls="open ? menuId : undefined"
       :aria-expanded="open"
-      :disabled="disabled || modelOptions.length === 0"
+      :disabled="disabled || displayedOptions.length === 0"
       @click="toggleMenu"
       @keydown="handleTriggerKeydown"
     >
       <span class="conversation-model-config-icons">
+        <AppIcon v-if="external" name="sparkles" :size="14" />
         <ModelProviderIcon
+          v-else
           :group-key="selectedOption?.group?.key"
           :provider="selectedProvider"
           :model-id="selectedModelAttr"
@@ -320,7 +380,7 @@ defineExpose({ openMenu, closeMenu, trigger, open });
           :size="14"
         />
         <AppIcon
-          v-if="webSearchEnabled && !hidesWebSearch"
+          v-if="!external && webSearchEnabled && !hidesWebSearch"
           class="conversation-model-config-network-indicator"
           name="globe"
           :size="11"
@@ -340,7 +400,7 @@ defineExpose({ openMenu, closeMenu, trigger, open });
       </span>
       <span
         class="conversation-model-config-label"
-        :class="{ 'is-placeholder': !selectedOption }"
+        :class="{ 'is-placeholder': !selectedOption && !external }"
         >{{ selectedModelLabel }}</span
       >
       <span
@@ -370,21 +430,30 @@ defineExpose({ openMenu, closeMenu, trigger, open });
         >
           <ModelPickerPanel
             :active="open"
-            :selected-model-id="selectedModelId"
-            :model-options="modelOptions"
+            :selected-model-id="displayedModelId"
+            :model-options="displayedOptions"
             :thinking-level="thinkingLevel"
+            :external-thinking="
+              external && antigravity
+                ? {
+                    selected: antigravity.thoughtLevel.value,
+                    options: antigravity.thoughtOptions.value
+                  }
+                : undefined
+            "
             :thinking-options="thinkingOptions"
             :temperature="temperature"
             :temperature-options="temperatureOptions"
-            :shows-temperature="showsTemperature"
+            :shows-temperature="!activeExternal && showsTemperature"
             :web-search-enabled="webSearchEnabled"
             :web-search-available="webSearchAvailable"
             :web-search-disabled-reason="webSearchDisabledReason"
-            :hides-web-search="hidesWebSearch"
+            :hides-web-search="activeExternal || hidesWebSearch"
             :responding="responding"
             :placeholder="placeholder"
             @select-model="handleSelectModel"
             @select-thinking="emit('selectThinking', $event)"
+            @select-external-thinking="antigravity?.selectThought($event)"
             @select-temperature="emit('selectTemperature', $event)"
             @toggle-web-search="emit('toggleWebSearch', $event)"
           >

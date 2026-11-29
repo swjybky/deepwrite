@@ -1,4 +1,13 @@
 import { withBookImageCommands } from "./book-images/commands";
+import {
+  prepareAntigravityDirectories,
+  prepareAntigravityMapping
+} from "./antigravity-mapping";
+import {
+  antigravityMappingChanges,
+  applyAntigravityMappingWriteback,
+  queueAntigravityMapping
+} from "./antigravity-writeback";
 import { withLocalBackupCommands } from "./local-backup/commands";
 import { withDocumentVersionCommands } from "./document-versions/version-commands";
 import { withDecompositionCommands } from "./long-book-decomposition/commands";
@@ -21,6 +30,8 @@ import { createCoreConversationRuntime } from "./core-conversation-runtime";
 import { LibraryManagementService } from "./library-management-service";
 import { MaterialQueryService } from "./material-query-service";
 import {
+  AntigravityMappingChangesSchema,
+  AntigravityWritebackResultSchema,
   SaveDocumentResultSchema,
   CatalogDraftSectionSchema,
   CreateDraftSectionsResultSchema,
@@ -159,7 +170,56 @@ async function handleCatalogCommand(
         payload: CatalogDraftRecoverySaveResultSchema.parse({ saved: true })
       };
     }
+    if (command.type === "core.antigravity_prepare_runtime") {
+      const { cwd, home, tmp } =
+        await prepareAntigravityDirectories(resolvedUserDataPath);
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: { cwd, home, tmp }
+      };
+    }
     const catalogStore = await requireCatalogStore();
+    if (
+      command.type === "core.antigravity_prepare_work" ||
+      command.type === "antigravity.mappingChanges" ||
+      command.type === "antigravity.applyMappingWriteback"
+    ) {
+      const workId = command.payload.workId;
+      const payload = await queueAntigravityMapping(workId, async () => {
+        if (command.type === "core.antigravity_prepare_work") {
+          return prepareAntigravityMapping(
+            resolvedUserDataPath,
+            command.payload,
+            catalogStore
+          );
+        }
+        if (command.type === "antigravity.applyMappingWriteback") {
+          return AntigravityWritebackResultSchema.parse(
+            await applyAntigravityMappingWriteback(
+              resolvedUserDataPath,
+              command.payload,
+              catalogStore
+            )
+          );
+        }
+        return AntigravityMappingChangesSchema.parse(
+          await antigravityMappingChanges(
+            resolvedUserDataPath,
+            workId,
+            catalogStore,
+            async () => {
+              const [long, mystery] = await Promise.all([
+                longWorkspaceService.list(),
+                mysteryWorkspaceService.list()
+              ]);
+              return [...long.books, ...mystery.books];
+            }
+          )
+        );
+      });
+      return { status: "accepted", requestId: command.id, payload };
+    }
     if (
       (command.type === "catalog.createLibraryEntry" ||
         command.type === "catalog.saveLibraryEntry" ||

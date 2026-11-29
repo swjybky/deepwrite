@@ -5,6 +5,7 @@ import {
   planChecks
 } from "./commands/check.mjs";
 import { assertThemeApplied } from "./commands/ui.mjs";
+import { verificationAgentSelection } from "./commands/agent.mjs";
 import { checkRun, proposalCheck, waitForRun } from "./lib/agent.mjs";
 import { cropImage, decodePng, diffImages, encodePng } from "./lib/png.mjs";
 import { REPO_ROOT } from "./lib/paths.mjs";
@@ -173,6 +174,28 @@ describe("check plan", () => {
 });
 
 describe("agent runs", () => {
+  it("selects an ACP model only with an explicit Antigravity work run", () => {
+    const values = {
+      work: "book-example",
+      "external-agent": "antigravity",
+      model: "synthetic",
+      "thought-level": "high"
+    };
+    expect(verificationAgentSelection(values)).toEqual({
+      provider: "antigravity",
+      model: "synthetic",
+      thoughtLevel: "high"
+    });
+    expect(
+      verificationAgentSelection({ work: "book-example" })
+    ).toBeUndefined();
+    expect(() =>
+      verificationAgentSelection({ ...values, model: undefined })
+    ).toThrow("--model");
+    expect(() =>
+      verificationAgentSelection({ ...values, work: undefined })
+    ).toThrow("--work");
+  });
   function fakeSession(statuses, documents = {}) {
     let index = 0;
     return {

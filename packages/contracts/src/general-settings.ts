@@ -67,6 +67,7 @@ export const GeneralSettingsSchema = z
       createDefaultContextCompactionSettings
     ),
     useNetworkProxy: z.boolean().default(false),
+    experimentalAntigravity: z.boolean().default(false),
     workspacePaneLayout: WorkspacePaneLayoutSchema.default("agent-editor"),
     defaultTextViewMode: TextViewModeSchema.default("edit"),
     bodyTextFormats: BodyTextFormatsSchema.default(
@@ -108,6 +109,7 @@ export function createDefaultGeneralSettings(): GeneralSettings {
     textAttachmentMaxCharacters: PROMPT_TEXT_ATTACHMENT_DEFAULT_CONTENT_LENGTH,
     contextCompaction: createDefaultContextCompactionSettings(),
     useNetworkProxy: false,
+    experimentalAntigravity: false,
     workspacePaneLayout: "agent-editor",
     defaultTextViewMode: "edit",
     bodyTextFormats: createDefaultBodyTextFormats(),

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { EnvelopeBaseSchema } from "../envelope";
+import { ExternalAgentSelectionSchema } from "../antigravity";
 import type { ExternalControlOverview } from "./commands";
 import {
   AgentUserInputAnswerSchema,
@@ -40,6 +41,20 @@ export const ExternalRunAgentInputSchema = z
     )
   })
   .strict();
+
+export const AntigravityVerificationRunInputSchema =
+  ExternalRunAgentInputSchema.omit({ libraryId: true }).extend({
+    workId: IdSchema,
+    externalAgent: ExternalAgentSelectionSchema
+  });
+export type AntigravityVerificationRunInput = z.infer<
+  typeof AntigravityVerificationRunInputSchema
+>;
+export const AntigravityVerificationRunCommandSchema =
+  EnvelopeBaseSchema.extend({
+    type: z.literal("antigravity.runForVerification"),
+    payload: AntigravityVerificationRunInputSchema
+  });
 
 const RunIdSchema = IdSchema.describe("runId from run_agent.");
 
@@ -204,7 +219,8 @@ export const ExternalWindowRequestSchema = z.discriminatedUnion("action", [
         "Continue a returned sessionId on this target. Cannot combine with newConversation."
       ),
       newConversation: z.boolean().optional(),
-      mode: ExternalAgentModeSchema.optional()
+      mode: ExternalAgentModeSchema.optional(),
+      externalAgent: ExternalAgentSelectionSchema.optional()
     })
     .strict(),
   z.object({ action: z.literal("run_status"), runId: IdSchema }).strict(),

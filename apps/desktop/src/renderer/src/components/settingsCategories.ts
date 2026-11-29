@@ -198,5 +198,19 @@ export const settingsSections: SettingsSection[] = [
         icon: "archive"
       }
     ]
+  },
+  {
+    id: "experimental",
+    get label() {
+      return t("experimentalFeatures");
+    },
+    categories: [
+      {
+        id: "antigravity",
+        label: "Antigravity",
+        keywords: "反重力 Antigravity ACP Google Gemini",
+        icon: "brain"
+      }
+    ]
   }
 ];

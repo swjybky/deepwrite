@@ -21,6 +21,7 @@ interface DiskGeneralSettings extends Omit<
   | "textAttachmentMaxCharacters"
   | "contextCompaction"
   | "useNetworkProxy"
+  | "experimentalAntigravity"
   | "moreFeatures"
   | "versionHistoryEnabled"
 > {
@@ -34,6 +35,7 @@ interface DiskGeneralSettings extends Omit<
   textAttachmentMaxCharacters?: number;
   contextCompaction?: GeneralSettings["contextCompaction"];
   useNetworkProxy?: boolean;
+  experimentalAntigravity?: boolean;
   moreFeatures?: GeneralSettings["moreFeatures"];
   versionHistoryEnabled?: boolean;
 }
@@ -90,6 +92,7 @@ export class GeneralSettingsStore {
         textAttachmentMaxCharacters: candidate.textAttachmentMaxCharacters,
         contextCompaction: candidate.contextCompaction,
         useNetworkProxy: candidate.useNetworkProxy,
+        experimentalAntigravity: candidate.experimentalAntigravity,
         workspacePaneLayout: candidate.workspacePaneLayout,
         defaultTextViewMode: candidate.defaultTextViewMode,
         bodyTextFormats: candidate.bodyTextFormats,

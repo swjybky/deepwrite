@@ -22,6 +22,12 @@ import { AgentModelTestRegistry } from "./agent-model-test-registry";
 import { AgentRunRegistry } from "./agent-run-registry";
 import { createDecompositionServices } from "./agent-decomposition-services";
 import { bootUtility } from "./runtime";
+import {
+  closeAntigravityConnections,
+  readAntigravityCatalog,
+  verifyAntigravityAccount
+} from "./antigravity-acp";
+import { runAntigravity } from "./antigravity-run";
 
 /** A long project chat reads the book through the Core query bridge. */
 function readsLongProject({ task }: ExtrasAgentRunSpec): boolean {
@@ -44,6 +50,20 @@ const modelTests = new AgentModelTestRegistry();
 bootUtility("agent", {
   mode: "pi-agent-provider",
   async commandHandler(command, emitEvent, context): Promise<CommandResult> {
+    if (command.type === "agent.antigravity_catalog") {
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: await readAntigravityCatalog(command.payload)
+      };
+    }
+    if (command.type === "agent.antigravity_verify_account") {
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: await verifyAntigravityAccount(command.payload)
+      };
+    }
     if (command.type === "agent.model_test") {
       const testRequestId = command.payload.requestId ?? command.id;
       const testRun = modelTests.begin(testRequestId);
@@ -152,7 +172,17 @@ bootUtility("agent", {
     }
 
     const { runId, signal } = runs.begin(command.payload.sessionId, extras);
-    const runtimeRef = runtime.describe(command.payload.runtimeConfig);
+    const externalAgent =
+      command.type === "agent.prompt"
+        ? command.payload.externalAgent
+        : undefined;
+    const runtimeRef = externalAgent
+      ? {
+          provider: externalAgent.provider,
+          model: externalAgent.model,
+          mode: "provider" as const
+        }
+      : runtime.describe(command.payload.runtimeConfig);
     const accepted = SessionPromptAcceptedPayloadSchema.parse({
       sessionId: command.payload.sessionId,
       runId,
@@ -194,9 +224,17 @@ bootUtility("agent", {
               ? { longCommandExecutor: createCoreCommandExecutor(context) }
               : {})
           })
-        : runtime.start(
-            createAgentRunInput(command.payload, runId, signal, context)
-          ),
+        : externalAgent && command.payload.antigravityRuntime
+          ? runAntigravity(
+              createAgentRunInput(command.payload, runId, signal, context),
+              externalAgent,
+              command.payload.antigravityRuntime,
+              runtimeRef,
+              runtime
+            )
+          : runtime.start(
+              createAgentRunInput(command.payload, runId, signal, context)
+            ),
       command.context.correlationId,
       emitEvent
     );
@@ -207,8 +245,9 @@ bootUtility("agent", {
       payload: accepted
     };
   },
-  onShutdown: () => {
+  onShutdown: async () => {
     modelTests.abortAll();
-    return runs.shutdown();
+    await runs.shutdown();
+    closeAntigravityConnections();
   }
 });

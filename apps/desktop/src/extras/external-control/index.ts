@@ -3,6 +3,7 @@ import {
   ExternalControlOverviewSchema,
   findExternalControlTool,
   isExternalControlSettingsCommand,
+  type AntigravityVerificationRunInput,
   type ExternalControlClient,
   type ExternalControlOverview,
   type ExternalWindowRequest
@@ -33,6 +34,8 @@ import {
 } from "./tool-routes";
 import { createTrashStore, trashExpiry } from "./trash-store";
 import { createWindowRequests } from "./window-requests";
+import { queueExternalOperation } from "./operation-queue";
+import { runAgent } from "./run-tools";
 import { rejectedResult } from "../../main/ipc/errors";
 
 export { EXTERNAL_CONTROL_LAUNCH_FLAG } from "@deepwrite/contracts/external-control";
@@ -320,6 +323,18 @@ export function createExternalControl(options: ExternalControlOptions) {
       return enqueue();
     },
     call: handleCall,
+    runForVerification({
+      externalAgent,
+      ...input
+    }: AntigravityVerificationRunInput) {
+      return queueExternalOperation(appState, () =>
+        runAgent(
+          { ...appState, trash, client: { name: "DeepWrite ctl" } },
+          input,
+          externalAgent
+        )
+      );
+    },
     resolveWindowResponse: windowRequests.resolve,
     failPendingWindowRequests: windowRequests.failAll,
     /** Undefined when the command is not one of the settings page's own. */

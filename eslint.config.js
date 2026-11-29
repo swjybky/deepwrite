@@ -65,6 +65,7 @@ const mainFileWriters = [
   "apps/desktop/src/extras/external-control/trash-store.ts",
   "apps/desktop/src/main/academic-manuscript-export.ts",
   "apps/desktop/src/main/agent-team-package-service.ts",
+  "apps/desktop/src/main/antigravity-install.ts",
   "apps/desktop/src/main/appearance-font-store.ts",
   "apps/desktop/src/main/book-template-store.ts",
   "apps/desktop/src/main/configuration-lock.ts",

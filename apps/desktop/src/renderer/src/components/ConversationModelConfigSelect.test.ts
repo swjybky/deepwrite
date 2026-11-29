@@ -10,7 +10,15 @@ import {
   ssrContextKey,
   type Ref
 } from "vue";
-import type { ThinkingLevel } from "@deepwrite/contracts/renderer";
+import type {
+  ExternalAgentSelection,
+  ThinkingLevel
+} from "@deepwrite/contracts/renderer";
+import {
+  ANTIGRAVITY_MODEL_GROUP,
+  ANTIGRAVITY_PICKER_CONTEXT,
+  type useAntigravityPicker
+} from "../composables/antigravityPickerContext";
 import { OFFICIAL_MODEL_REFRESH_CONTEXT_KEY } from "../composables/officialModelRefreshContext";
 import { resetFavoriteModelsForTest } from "../utils/favoriteModels";
 import type { ModelSelectOption } from "../utils/modelSelectOptions";
@@ -328,6 +336,7 @@ function mountSelect(
     webSearchEnabled?: boolean;
     webSearchAvailable?: boolean;
     withFooter?: boolean;
+    antigravity?: ReturnType<typeof useAntigravityPicker>;
     officialRefresh?: {
       refreshing: Ref<boolean>;
       announcements?: Ref<readonly string[]>;
@@ -370,6 +379,7 @@ function mountSelect(
         CompiledSelect,
         {
           selectedModelId: selectedModelId.value,
+          enableAntigravity: Boolean(overrides.antigravity),
           modelOptions: resolvedModelOptions.value,
           thinkingLevel: thinkingLevel.value,
           thinkingOptions: overrides.thinkingOptions ?? [
@@ -406,6 +416,8 @@ function mountSelect(
     }
   });
   app.provide(ssrContextKey, { modules: new Set() });
+  if (overrides.antigravity)
+    app.provide(ANTIGRAVITY_PICKER_CONTEXT, overrides.antigravity);
   if (overrides.officialRefresh) {
     const refreshContext = overrides.officialRefresh;
     app.provide(OFFICIAL_MODEL_REFRESH_CONTEXT_KEY, {
@@ -436,7 +448,178 @@ function mountSelect(
   };
 }
 
+function antigravityFixture() {
+  const enabled = ref(true);
+  const selection = ref<ExternalAgentSelection>();
+  const notice = ref("");
+  const modelMissing = ref(false);
+  const showLogin = ref(false);
+  const goLogin = vi.fn();
+  const picker: ReturnType<typeof useAntigravityPicker> = {
+    enabled: computed(() => enabled.value),
+    selection: computed(() => selection.value),
+    preparing: ref(false),
+    loading: computed(() => false),
+    refreshDisabled: computed(() => false),
+    notice: computed(() => notice.value),
+    modelMissing: computed(() => modelMissing.value),
+    showLogin: computed(() => showLogin.value),
+    goLogin,
+    load: vi.fn(async () => {}),
+    modelOptions: computed(() => [
+      {
+        value: showLogin.value ? "antigravity:" : "antigravity:synthetic",
+        label: showLogin.value
+          ? "未登录 Google，无法获取模型"
+          : "Synthetic Native",
+        disabled: showLogin.value,
+        group: ANTIGRAVITY_MODEL_GROUP
+      }
+    ]),
+    thoughtOptions: computed(() => [{ value: "xhigh", label: "超高" }]),
+    thoughtLevel: computed(() => "xhigh"),
+    clear: vi.fn(() => {
+      selection.value = undefined;
+    }),
+    select: vi.fn(async () => {
+      selection.value = { provider: "antigravity", model: "synthetic" };
+    }),
+    selectThought: vi.fn()
+  };
+  return {
+    picker,
+    enabled,
+    selection,
+    notice,
+    modelMissing,
+    showLogin,
+    goLogin
+  };
+}
+
 describe("ConversationModelConfigSelect", () => {
+  it("shows a searchable native group in all models and as a separate rail entry", async () => {
+    const { picker, notice } = antigravityFixture();
+    notice.value = "Antigravity 已更新，模型列表可能已变化。";
+    const ctx = mountSelect({
+      showsTemperature: true,
+      webSearchEnabled: true,
+      antigravity: picker
+    });
+    const trigger = findAll(ctx.root, (node) =>
+      hasClass(node, "conversation-model-config-trigger")
+    )[0]!;
+    (trigger.props.onClick as () => void)();
+    await nextTick();
+    const menu = findAll(ctx.body, (node) =>
+      hasClass(node, "conversation-model-config-menu")
+    )[0]!;
+    const groups = findAll(menu, (node) => node.props.role === "group");
+    expect(groups.at(-1)?.props["aria-label"]).toBe("Antigravity");
+    expect(collectText(groups.at(-1)!)).toContain("原生智能体");
+    expect(collectText(groups.at(-1)!)).toContain(notice.value);
+    expect(picker.load).toHaveBeenCalledWith("auto");
+    const refresh = findAll(
+      groups.at(-1)!,
+      (node) => node.props["aria-label"] === "刷新 Antigravity 模型列表"
+    )[0]!;
+    expect(hasClass(refresh, "has-notice")).toBe(true);
+    (refresh.props.onClick as (event: { stopPropagation(): void }) => void)({
+      stopPropagation() {}
+    });
+    expect(picker.load).toHaveBeenCalledWith("refresh");
+    const tabs = findAll(menu, (node) => node.props.role === "tab");
+    const nativeTab = tabs.at(-1)!;
+    expect(nativeTab.props["aria-label"]).toBe("Antigravity");
+    expect(collectText(nativeTab)).not.toContain("原生智能体");
+    (nativeTab.props.onClick as () => void)();
+    await nextTick();
+    expect(
+      findAll(menu, (node) => hasClass(node, "model-picker-option")).map(
+        (node) => node.props["data-model-value"]
+      )
+    ).toEqual(["antigravity:synthetic"]);
+    const openaiTab = tabs.find(
+      (node) => node.props["aria-label"] === "OpenAI"
+    )!;
+    (openaiTab.props.onClick as () => void)();
+    await nextTick();
+    expect(
+      findAll(menu, (node) => node.props.role === "group").map(
+        (node) => node.props["aria-label"]
+      )
+    ).toEqual(["OpenAI"]);
+    const search = findAll(menu, (node) => node.props.type === "search")[0]!;
+    (search.props.onInput as (event: object) => void)({
+      target: { value: "antigravity" }
+    });
+    await nextTick();
+    const rows = findAll(menu, (node) => hasClass(node, "model-picker-option"));
+    expect(rows.map((node) => node.props["data-model-value"])).toEqual([
+      "antigravity:synthetic"
+    ]);
+    (rows[0]!.props.onClick as () => void)();
+    await nextTick();
+    expect(trigger.props.title).toBe("Antigravity · Synthetic Native · 超高");
+    expect(
+      findAll(menu, (node) => node.props["aria-label"] === "联网")
+    ).toHaveLength(0);
+    expect(
+      findAll(menu, (node) => hasClass(node, "model-picker-temp-option"))
+    ).toHaveLength(0);
+  });
+
+  it("keeps a disabled conversation's selection, then restores it when enabled or clears it on explicit replacement", async () => {
+    const { picker, enabled, selection, modelMissing } = antigravityFixture();
+    selection.value = { provider: "antigravity", model: "synthetic" };
+    enabled.value = false;
+    const { root, body, onSelectModel } = mountSelect({ antigravity: picker });
+    const trigger = root.querySelector(".conversation-model-config-trigger")!;
+    expect(collectText(trigger)).toBe("Antigravity 已关闭");
+    (trigger.props.onClick as () => void)();
+    await nextTick();
+    const menu = body.querySelector(".conversation-model-config-menu")!;
+    expect(
+      findAll(menu, (node) => node.props["aria-label"] === "Antigravity")
+    ).toHaveLength(0);
+    expect(picker.load).not.toHaveBeenCalled();
+    expect(selection.value?.model).toBe("synthetic");
+    enabled.value = true;
+    await nextTick();
+    expect(collectText(trigger)).toContain("Synthetic Native");
+    modelMissing.value = true;
+    await nextTick();
+    expect(collectText(trigger)).toContain("Antigravity · 模型已下线");
+    enabled.value = false;
+    await nextTick();
+    const regular = menu.querySelector(".model-picker-option")!;
+    (regular.props.onClick as () => void)();
+    expect(picker.clear).toHaveBeenCalledOnce();
+    expect(onSelectModel).toHaveBeenCalledOnce();
+    expect(selection.value).toBeUndefined();
+  });
+
+  it("shows the failed first pull as an unavailable option with a sign-in link", async () => {
+    const { picker, showLogin, goLogin } = antigravityFixture();
+    showLogin.value = true;
+    const { root, body } = mountSelect({ antigravity: picker });
+    (
+      root.querySelector(".conversation-model-config-trigger")!.props
+        .onClick as () => void
+    )();
+    await nextTick();
+    const item = body.querySelector(".model-picker-native-empty")!;
+    expect(collectText(item)).toContain("未登录 Google，无法获取模型");
+    expect(
+      findAll(item, (node) => node.props["aria-disabled"] === "true")
+    ).toHaveLength(1);
+    const link = item.querySelector(".model-picker-settings-link")!;
+    (link.props.onClick as (event: { stopPropagation(): void }) => void)({
+      stopPropagation() {}
+    });
+    expect(goLogin).toHaveBeenCalledOnce();
+  });
+
   it("opens on the active model's provider rail, searches across groups, favorites, and sets parameters directly", async () => {
     const ctx = mountSelect({ selectedModelId: "openai-gpt" });
     const trigger = findAll(

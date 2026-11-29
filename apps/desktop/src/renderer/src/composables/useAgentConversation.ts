@@ -158,6 +158,8 @@ export function useAgentConversation(
     webSearchEnabled: ctx.webSearchEnabled,
     configuredModels: ctx.configuredModels,
     selectedModelId: ctx.selectedModelId,
+    externalAgent: ctx.externalAgent,
+    selectExternalAgent: ctx.selectExternalAgent,
     runtime: ctx.runtime,
     conversationError: ctx.conversationError,
     pendingUserInput: ctx.userInput.request,

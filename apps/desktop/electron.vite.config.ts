@@ -67,6 +67,10 @@ export default defineConfig({
             appRoot,
             "src/extras/external-control/bridge-entry.ts"
           ),
+          "extras/antigravity/bridge-entry": resolve(
+            appRoot,
+            "src/extras/antigravity/bridge-entry.ts"
+          ),
           "utilities/conversation-storage/worker-entry": resolve(
             appRoot,
             "src/utilities/conversation-storage/worker-entry.ts"

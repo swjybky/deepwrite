@@ -1,3 +1,4 @@
+import type { useExternalAgentSelection } from "./external-agent-selection";
 import type { FollowUpQueueController } from "./follow-up-queue";
 import type { WriteApprovalItem } from "./write-approval";
 import type { ConversationPersistenceChanges } from "./persistence-changes";
@@ -34,6 +35,8 @@ export interface ConversationStorage {
 }
 export interface UseAgentConversationOptions {
   api: () => DeepWriteApi | undefined;
+  externalAgentWorkId?: string;
+  experimentalAntigravityEnabled?: () => boolean;
   contextCompactionBudgetTokens?: () => number;
   initialMessages?: ChatMessage[];
   idleTimeoutMs?: number;
@@ -150,7 +153,10 @@ export interface PendingSubagentTextDelta {
   createdAt: string;
   chunks: string[];
 }
-export interface AgentConversationController {
+export interface AgentConversationController extends Pick<
+  ReturnType<typeof useExternalAgentSelection>,
+  "externalAgent" | "selectExternalAgent"
+> {
   activeRunId: Readonly<Ref<string | null>>;
   messages: Ref<ChatMessage[]>;
   draft: Ref<string>;

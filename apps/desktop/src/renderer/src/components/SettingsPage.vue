@@ -51,6 +51,9 @@ const ExternalControlSettingsPanel = defineAsyncComponent(
 const ArchivedConversationsPanel = defineAsyncComponent(
   () => import("./ArchivedConversationsPanel.vue")
 );
+const AntigravitySettingsPanel = defineAsyncComponent(
+  () => import("./AntigravitySettingsPanel.vue")
+);
 
 const t = createScopedTranslator("components.settingsPage");
 
@@ -116,6 +119,7 @@ const emit = defineEmits<{
   updateShowInMenuBar: [enabled: boolean];
   updateTaskNotification: [enabled: boolean];
   updateExternalControlEnabled: [enabled: boolean];
+  updateExperimentalAntigravity: [enabled: boolean];
   updateUseNetworkProxy: [enabled: boolean];
   updateWorkspacePaneLayout: [layout: WorkspacePaneLayout];
   updateDefaultTextViewMode: [mode: TextViewMode];
@@ -227,7 +231,9 @@ async function selectCategory(id: string): Promise<void> {
 
     <main class="settings-content">
       <div class="settings-content-inner">
-        <h1 class="settings-title">{{ activeLabel }}</h1>
+        <h1 v-if="activeCategory !== 'antigravity'" class="settings-title">
+          {{ activeLabel }}
+        </h1>
 
         <ModelAnnouncementNotice
           v-if="activeCategory === 'custom-models'"
@@ -423,6 +429,11 @@ async function selectCategory(id: string): Promise<void> {
           @update-external-control-enabled="
             emit('updateExternalControlEnabled', $event)
           "
+        />
+
+        <AntigravitySettingsPanel
+          v-else-if="activeCategory === 'antigravity'"
+          @update-enabled="emit('updateExperimentalAntigravity', $event)"
         />
 
         <section v-else class="settings-group">

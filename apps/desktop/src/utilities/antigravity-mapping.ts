@@ -1,0 +1,331 @@
+import { lstat, mkdir, readFile, realpath, unlink } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { sha256Hex, writeFileAtomic } from "@deepwrite/shared/node";
+import {
+  AntigravityMappingPathSchema,
+  AntigravityWorkInputSchema,
+  parseSkillMarkdown,
+  type CommandEnvelope
+} from "@deepwrite/contracts";
+import type { FolderCatalogStore } from "./folder-catalog-store";
+
+type PrepareWork = Extract<
+  CommandEnvelope,
+  { type: "core.antigravity_prepare_work" }
+>["payload"];
+export interface ManifestEntry {
+  path: string;
+  kind: "fixed" | "material" | "skill";
+  sha256: string;
+  libraryId?: string;
+  entryId?: string;
+  baseRevision?: string;
+  libraryTitle?: string;
+  title?: string;
+}
+type Source = Omit<ManifestEntry, "sha256"> & { content: string };
+const hash = sha256Hex;
+
+export async function inspectMappingPath(path: string) {
+  try {
+    const stat = await lstat(path);
+    if (stat.isSymbolicLink())
+      throw new Error("Antigravity mapping cannot contain symbolic links.");
+    return stat;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+async function directory(path: string) {
+  await mkdir(path, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "EEXIST") throw error;
+  });
+  if (!(await inspectMappingPath(path))?.isDirectory())
+    throw new Error("Invalid Antigravity directory.");
+  return path;
+}
+
+export async function readMappedFile(path: string) {
+  const stat = await inspectMappingPath(path);
+  if (!stat) return undefined;
+  if (!stat.isFile() || stat.nlink !== 1 || stat.size > 16 * 1024 * 1024)
+    throw new Error("Invalid Antigravity mapping file.");
+  return readFile(path);
+}
+
+export async function mappingLocation(
+  root: string,
+  relativePath: string,
+  create: boolean
+) {
+  if (!AntigravityMappingPathSchema.safeParse(relativePath).success)
+    throw new Error("Invalid Antigravity manifest path.");
+  const parts = relativePath.split("/");
+  const fileName = parts.pop()!;
+  let current = root;
+  for (const part of parts) {
+    current = join(current, part);
+    if (create) await directory(current);
+    else {
+      const stat = await inspectMappingPath(current);
+      if (!stat) return undefined;
+      if (!stat.isDirectory())
+        throw new Error("Invalid Antigravity mapping directory.");
+    }
+  }
+  return join(current, fileName);
+}
+
+async function assertIsolatedAncestors(start: string) {
+  for (let parent = start; ; parent = dirname(parent)) {
+    if (
+      (await inspectMappingPath(join(parent, "AGENTS.md"))) ||
+      (await inspectMappingPath(join(parent, ".git")))
+    ) {
+      throw new Error(
+        "Antigravity profile cannot inherit external workspace rules."
+      );
+    }
+    if (dirname(parent) === parent) break;
+  }
+}
+
+export async function prepareAntigravityDirectories(profile: string) {
+  const profileRoot = await realpath(profile);
+  const root = await directory(join(profileRoot, "antigravity"));
+  const home = await directory(join(root, "home"));
+  const tmp = await directory(join(root, "tmp"));
+  const cwd = await directory(join(root, "catalog"));
+  await assertIsolatedAncestors(cwd);
+  const config = await directory(join(home, "config"));
+  const mcp = join(config, "mcp_config.json");
+  const emptyMcp = '{"mcpServers":{}}\n';
+  if ((await readMappedFile(mcp))?.toString("utf8") !== emptyMcp)
+    await writeFileAtomic(mcp, emptyMcp);
+  return { root, home, tmp, cwd };
+}
+
+const slug = (name: string, id: string, native = false) =>
+  `${
+    name
+      .toLowerCase()
+      .replace(native ? /[^a-z0-9]+/gu : /[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-|-$/gu, "")
+      .slice(0, 40) || "entry"
+  }-${hash(id).slice(0, 12)}`;
+export const SKILL_HEADER = /^(?:\uFEFF)?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/u;
+export function mappedLibraryContent(
+  kind: "material" | "skill",
+  path: string,
+  title: string,
+  content: string
+) {
+  if (kind === "material") return content;
+  const parsed = parseSkillMarkdown(content);
+  const name = path.split("/").at(-2)!;
+  const body = content.replace(SKILL_HEADER, "");
+  return `---\nname: ${name}\ndescription: ${JSON.stringify(parsed.valid ? parsed.description : title)}\n---\n${body}`;
+}
+const fixed = (path: string, content: string): Source => ({
+  path,
+  content,
+  kind: "fixed"
+});
+
+export async function readMappingFiles(
+  manifestPath: string,
+  workId: string
+): Promise<ManifestEntry[]> {
+  const raw = await readMappedFile(manifestPath);
+  if (!raw) return [];
+  const manifest = JSON.parse(raw.toString("utf8")) as {
+    version: number;
+    workId: string;
+    files: ManifestEntry[];
+  };
+  if (
+    manifest.version !== 1 ||
+    manifest.workId !== workId ||
+    !Array.isArray(manifest.files)
+  )
+    throw new Error("Invalid Antigravity manifest.");
+  return manifest.files;
+}
+
+export async function writeMappingFiles(
+  manifestPath: string,
+  workId: string,
+  files: ManifestEntry[],
+  previous: ManifestEntry[]
+) {
+  await writeFileAtomic(
+    manifestPath,
+    `${JSON.stringify({ version: 1, workId, files }, null, 2)}\n`
+  );
+  const retained = new Set(
+    files.filter(({ kind }) => kind !== "fixed").map(({ sha256 }) => sha256)
+  );
+  for (const old of previous) {
+    if (old.kind === "fixed" || retained.has(old.sha256)) continue;
+    const path = await basePath(manifestPath, old.sha256);
+    if (path)
+      await unlink(path).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+      });
+  }
+}
+
+function basePath(manifestPath: string, sha256: string, create = false) {
+  if (!/^[a-f0-9]{64}$/u.test(sha256))
+    throw new Error("Invalid Antigravity manifest hash.");
+  return mappingLocation(dirname(manifestPath), `bases/${sha256}.md`, create);
+}
+
+export async function readMappingBase(manifestPath: string, sha256: string) {
+  const path = await basePath(manifestPath, sha256);
+  const content = path ? await readMappedFile(path) : undefined;
+  return content && hash(content) === sha256
+    ? content.toString("utf8")
+    : undefined;
+}
+
+export async function writeMappingBase(
+  manifestPath: string,
+  sha256: string,
+  content: string
+) {
+  const path = (await basePath(manifestPath, sha256, true))!;
+  const existing = await readMappedFile(path);
+  if (!existing || hash(existing) !== sha256)
+    await writeFileAtomic(path, content);
+}
+
+export async function prepareAntigravityMapping(
+  profile: string,
+  input: PrepareWork,
+  catalog: Pick<FolderCatalogStore, "indexSnapshot" | "readDocument">
+) {
+  const { workId } = AntigravityWorkInputSchema.parse(input);
+  const index = await catalog.indexSnapshot();
+  const work = index.books.find((book) => book.id === workId);
+  if (!work || work.bookType !== "short")
+    throw new Error("Antigravity requires an existing short work.");
+  const { root, home, tmp } = await prepareAntigravityDirectories(profile);
+  const works = await directory(join(root, "works"));
+  await assertIsolatedAncestors(works);
+  const cwd = await directory(join(works, workId));
+  if (await inspectMappingPath(join(cwd, ".git")))
+    throw new Error("Antigravity mapping must not be a repository.");
+  const manifestPath = join(
+    await directory(join(cwd, ".deepwrite")),
+    "manifest.json"
+  );
+  const previous = await readMappingFiles(manifestPath, workId);
+  const members = input.members.map((member) => ({
+    ...member,
+    nativeName: slug(member.name, member.id, true)
+  }));
+  const roles = members
+    .map(({ name, nativeName }) => `- ${JSON.stringify(name)}: ${nativeName}`)
+    .join("\n");
+  const sources = [
+    fixed(
+      "AGENTS.md",
+      `${input.instructions}\n${roles ? `\nAvailable subagents (use the names after the colon as TypeName):\n${roles}\n` : ""}`
+    ),
+    fixed(
+      ".agents/rules/deepwrite.md",
+      `---\ntrigger: always_on\n---\n${input.rules}\n`
+    ),
+    ...members.map((member) => {
+      const name = member.nativeName;
+      return fixed(
+        `.agents/agents/${name}.md`,
+        `---\nname: ${name}\ndescription: ${JSON.stringify(member.description || member.name)}\nsubagent: true\nmainAgent: false\ntools: [read_file, edit_file, write_file]\n---\n${member.prompt}\n`
+      );
+    })
+  ];
+  const materialIds = new Set(
+    Object.values(work.linkedMaterialIdsByKind).flat()
+  );
+  const skillIds = new Set(Object.values(work.linkedSkillIdsByKind).flat());
+  for (const [kind, libraries, ids] of [
+    ["material", index.materials, materialIds],
+    ["skill", index.skills, skillIds]
+  ] as const) {
+    for (const library of libraries) {
+      if (!ids.has(library.id)) continue;
+      for (const entry of library.entries) {
+        const name = slug(
+          entry.title,
+          `${library.id}:${entry.id}`,
+          kind === "skill"
+        );
+        const path =
+          kind === "material"
+            ? `materials/${slug(library.title, library.id)}/${name}.md`
+            : `.agents/skills/${name}/SKILL.md`;
+        const doc = await catalog.readDocument({
+          target: "document",
+          projectId: library.id,
+          documentId: entry.id
+        });
+        sources.push({
+          path,
+          kind,
+          libraryId: library.id,
+          entryId: entry.id,
+          libraryTitle: library.title,
+          title: entry.title,
+          baseRevision: doc.revision,
+          content: mappedLibraryContent(kind, path, entry.title, doc.content)
+        });
+      }
+    }
+  }
+  const oldByPath = new Map(previous.map((entry) => [entry.path, entry]));
+  const files: ManifestEntry[] = [];
+  for (const { content, ...entry } of sources) {
+    const path = (await mappingLocation(cwd, entry.path, true))!;
+    const old = oldByPath.get(entry.path);
+    oldByPath.delete(entry.path);
+    const existing = await readMappedFile(path);
+    if (
+      entry.kind !== "fixed" &&
+      existing &&
+      (!old || hash(existing) !== old.sha256)
+    ) {
+      if (!old)
+        throw new Error("Antigravity copy collides with an untracked file.");
+      if (old.sha256 === hash(content))
+        await writeMappingBase(manifestPath, old.sha256, content);
+      files.push({ ...entry, ...old });
+      continue;
+    }
+    const sha256 = hash(content);
+    if (entry.kind !== "fixed")
+      await writeMappingBase(manifestPath, sha256, content);
+    if (!existing || hash(existing) !== sha256)
+      await writeFileAtomic(path, content);
+    files.push({ ...entry, sha256 });
+  }
+  for (const old of oldByPath.values()) {
+    const path = await mappingLocation(cwd, old.path, false);
+    if (!path) continue;
+    const existing = await readMappedFile(path);
+    if (!existing) continue;
+    if (old.kind === "fixed" || hash(existing) === old.sha256)
+      await unlink(path);
+    else files.push(old);
+  }
+  await writeMappingFiles(manifestPath, workId, files, previous);
+  return {
+    workId,
+    home,
+    tmp,
+    cwd,
+    sessionsFile: resolve(root, "sessions.json")
+  };
+}

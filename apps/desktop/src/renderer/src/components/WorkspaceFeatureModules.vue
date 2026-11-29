@@ -87,6 +87,7 @@ const emit = defineEmits<{
   updateShowInMenuBar: [enabled: boolean];
   updateTaskNotification: [enabled: boolean];
   updateExternalControlEnabled: [enabled: boolean];
+  updateExperimentalAntigravity: [enabled: boolean];
   updateUseNetworkProxy: [enabled: boolean];
   updateWorkspacePaneLayout: [layout: WorkspacePaneLayout];
   updateDefaultTextViewMode: [mode: TextViewMode];
@@ -193,6 +194,9 @@ const emit = defineEmits<{
     @update-task-notification="emit('updateTaskNotification', $event)"
     @update-external-control-enabled="
       emit('updateExternalControlEnabled', $event)
+    "
+    @update-experimental-antigravity="
+      emit('updateExperimentalAntigravity', $event)
     "
     @update-use-network-proxy="emit('updateUseNetworkProxy', $event)"
     @update-workspace-pane-layout="emit('updateWorkspacePaneLayout', $event)"

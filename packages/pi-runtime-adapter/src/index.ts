@@ -34,7 +34,14 @@ export type {
   MysteryQueryCommandEnvelope,
   MysteryWorkspaceToolSharedState
 } from "./mystery";
+export { buildAntigravityShortTools } from "./short-agent-tools/antigravity-tools";
+export { AsyncEventQueue } from "./kernel/async-event-queue";
+export {
+  renderWriteApprovalResults,
+  renderProposalSettlements
+} from "./write-approval";
 export type {
+  AgentUserInputRequester,
   AgentRunInput,
   AgentRuntimeEvent,
   AgentRuntime,

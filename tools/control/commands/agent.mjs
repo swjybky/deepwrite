@@ -13,6 +13,7 @@ import {
   waitForRun
 } from "../lib/agent.mjs";
 import { openControlSession } from "../lib/control-client.mjs";
+import { connectPage } from "../lib/browser.mjs";
 import { loadFixture } from "../lib/fixtures.mjs";
 import { problemsSince, writeMark } from "../lib/logs.mjs";
 import { readState } from "../lib/instance.mjs";
@@ -37,6 +38,50 @@ async function withSession(layout, action) {
     return await action(session);
   } finally {
     session.close();
+  }
+}
+
+export function verificationAgentSelection(values) {
+  const provider = values["external-agent"];
+  const model = values.model?.trim();
+  const thoughtLevel = values["thought-level"]?.trim();
+  if (
+    !provider &&
+    values.model === undefined &&
+    values["thought-level"] === undefined
+  )
+    return undefined;
+  if (
+    provider !== "antigravity" ||
+    !values.work ||
+    !model ||
+    model.length > 200 ||
+    (values["thought-level"] !== undefined &&
+      (!thoughtLevel || thoughtLevel.length > 80))
+  ) {
+    throw new CliError(
+      "cli.invalid_arguments",
+      "Antigravity 运行需要 --work、--external-agent antigravity 和 --model；可加 --thought-level。"
+    );
+  }
+  return { provider, model, ...(thoughtLevel ? { thoughtLevel } : {}) };
+}
+
+async function startVerificationRun(layout, input) {
+  const page = await connectPage(layout, { timeoutMs: 180_000 });
+  try {
+    const { value, exception } = await page.evaluate(
+      `window.deepwrite.antigravity.runForVerification(${JSON.stringify(input)})`
+    );
+    if (exception || !value?.runId) {
+      throw new CliError("app.ipc_failed", "Antigravity 运行没有启动。", {
+        details: { exception },
+        nextSteps: ["运行 pnpm -s ctl app ipc antigravity.status 查看模型"]
+      });
+    }
+    return value;
+  } finally {
+    await page.close();
   }
 }
 
@@ -173,6 +218,22 @@ export const agentCommands = {
           description:
             "normal 只用主智能体；team 用作品绑定的团队；省略时有团队就用团队"
         },
+        "external-agent": {
+          type: "string",
+          valueName: "antigravity",
+          description: "短篇使用 Antigravity 原生智能体"
+        },
+        model: {
+          type: "string",
+          valueName: "ACP 模型 id",
+          description:
+            "Antigravity 模型；用 app ipc antigravity.status 查看可用模型"
+        },
+        "thought-level": {
+          type: "string",
+          valueName: "档位",
+          description: "可选的 Antigravity 思考档位"
+        },
         session: {
           type: "string",
           valueName: "sessionId",
@@ -183,7 +244,8 @@ export const agentCommands = {
         timeout: RUN_TIMEOUT
       },
       examples: [
-        `pnpm -s ctl agent run --work book-1234abcd --new --mode normal --message "读取剧情设计，续写第一节两句"`
+        `pnpm -s ctl agent run --work book-1234abcd --new --mode normal --message "读取剧情设计，续写第一节两句"`,
+        `pnpm -s ctl agent run --work book-1234abcd --new --external-agent antigravity --model <ACP模型id> --message "续写两句"`
       ],
       output: {
         runId: "运行 id",
@@ -220,8 +282,9 @@ export const agentCommands = {
           );
         }
         const timeoutMs = secondsOption(values.timeout, "timeout", 600);
+        const externalAgent = verificationAgentSelection(values);
         return withSession(layout, async (session) => {
-          const started = await session.call("run_agent", {
+          const input = {
             ...(values.work
               ? { workId: values.work }
               : { libraryId: values.library }),
@@ -229,7 +292,10 @@ export const agentCommands = {
             ...(values.mode ? { mode: values.mode } : {}),
             ...(values.session ? { sessionId: values.session } : {}),
             ...(values.new ? { newConversation: true } : {})
-          });
+          };
+          const started = externalAgent
+            ? await startVerificationRun(layout, { ...input, externalAgent })
+            : await session.call("run_agent", input);
           if (values["no-wait"]) {
             return {
               data: started,

@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { createScopedTranslator } from "../i18n";
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import {
+  computed,
+  inject,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch
+} from "vue";
 import type {
   AcademicAgentId,
   AgentTeamRunMode,
@@ -35,6 +43,8 @@ import { useVoiceInput } from "../composables/useVoiceInput";
 import { useComposerQueue } from "../composables/useComposerQueue";
 import type { FollowUpQueueController } from "../composables/agent-conversation/follow-up-queue";
 import { useSettingsStore } from "../stores/settingsStore";
+import { ANTIGRAVITY_PICKER_CONTEXT } from "../composables/antigravityPickerContext";
+import { antigravityT } from "../composables/antigravityLabels";
 import AppIcon from "./AppIcon.vue";
 import PromptAttachmentList from "./PromptAttachmentList.vue";
 import AgentTeamModeSelect from "./AgentTeamModeSelect.vue";
@@ -138,6 +148,14 @@ const REFERENCE_TRIGGER_ICONS: Record<ComposerReferenceTrigger, IconName> = {
   "#": "brain"
 };
 
+const antigravity = inject(ANTIGRAVITY_PICKER_CONTEXT, undefined);
+const antigravityDisabled = computed(
+  () =>
+    props.agentWorkspaceType === "short" &&
+    Boolean(antigravity?.selection.value) &&
+    !antigravity?.enabled.value
+);
+
 const closeReferenceMenuHolder = { run() {} };
 const {
   attachmentInput,
@@ -175,13 +193,13 @@ const {
   handleKeydown
 } = useConversationComposer({
   draft: () => props.draft,
-  canSend: () => props.canSend,
-  canSendAttachments: () => props.canSendAttachments,
+  canSend: () => !antigravityDisabled.value && props.canSend,
+  canSendAttachments: () =>
+    !antigravityDisabled.value && props.canSendAttachments,
   responding: () => props.responding,
-  canQueue: () => props.followUps?.canQueue.value ?? false,
-  onSubmitBlocked: () => {
-    if (blockedByReview.value) notifyReviewBlocked();
-  },
+  canQueue: () =>
+    !antigravityDisabled.value && (props.followUps?.canQueue.value ?? false),
+  onSubmitBlocked: notifySendBlocked,
   runtimeAvailable: () => props.runtimeAvailable,
   libraryDomain: () => props.libraryDomain,
   availableSkills: () => props.availableSkills,
@@ -211,11 +229,15 @@ const blockedByReview = computed(
     hasContent.value &&
     pendingReviewCount.value > 0
 );
-const reviewBlockedText = computed(() =>
-  t("reviewBlocksSend", { count: pendingReviewCount.value })
+const sendBlockedText = computed(() =>
+  antigravityDisabled.value && hasContent.value
+    ? antigravityT("enableHelp")
+    : blockedByReview.value
+      ? t("reviewBlocksSend", { count: pendingReviewCount.value })
+      : ""
 );
-function notifyReviewBlocked(): void {
-  uiMessage.warning(reviewBlockedText.value);
+function notifySendBlocked(): void {
+  if (sendBlockedText.value) uiMessage.warning(sendBlockedText.value);
 }
 const {
   draggingFiles,
@@ -565,6 +587,7 @@ defineExpose({ focusInput });
               <ConversationModelConfigSelect
                 :selected-model-id="selectedModelId"
                 :model-options="modelOptions"
+                :enable-antigravity="agentWorkspaceType === 'short'"
                 :thinking-level="thinkingLevel"
                 :thinking-options="availableThinkingOptions"
                 :temperature="temperature"
@@ -645,20 +668,15 @@ defineExpose({ focusInput });
                 v-if="!responding || (followUps && hasContent)"
                 class="send-button"
                 type="button"
-                :class="{ 'is-blocked': blockedByReview }"
+                :class="{ 'is-blocked': sendBlockedText }"
                 :aria-label="responding ? t('queueMessage') : t('sendMessage')"
                 :aria-disabled="!canSubmit"
                 :title="
-                  blockedByReview
-                    ? reviewBlockedText
-                    : responding
-                      ? t('queueMessage')
-                      : undefined
+                  sendBlockedText ||
+                  (responding ? t('queueMessage') : undefined)
                 "
-                :disabled="!canSubmit && !blockedByReview"
-                @click="
-                  blockedByReview ? notifyReviewBlocked() : submitMessage()
-                "
+                :disabled="!canSubmit && !sendBlockedText"
+                @click="sendBlockedText ? notifySendBlocked() : submitMessage()"
               >
                 <AppIcon name="arrow-up" :size="18" />
               </button>

@@ -38,6 +38,7 @@ describe("general settings coordinator", () => {
   it("groups plain switches under the event names the settings page emits", () => {
     const { generalSwitchEvents } = harness().coordinator;
     expect(Object.keys(generalSwitchEvents).sort()).toEqual([
+      "updateExperimentalAntigravity",
       "updateExternalControlEnabled",
       "updateShowInMenuBar",
       "updateTaskNotification",
@@ -53,6 +54,49 @@ describe("general settings coordinator", () => {
     expect(test.api!.save).toHaveBeenLastCalledWith(
       expect.objectContaining({ externalControlEnabled: true })
     );
+  });
+
+  it("updates the experimental switch immediately and restores the saved value on failure", async () => {
+    const { coordinator, settings, api, warning } = harness();
+    const save = vi.mocked(api!.save);
+    await coordinator.load();
+    save.mockRejectedValueOnce({
+      code: "settings.disk_error",
+      message: "disk unavailable"
+    });
+
+    coordinator.generalSwitchEvents.updateExperimentalAntigravity(true);
+    expect(settings.value.experimentalAntigravity).toBe(true);
+    await coordinator.drain();
+
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ experimentalAntigravity: true })
+    );
+    expect(settings.value.experimentalAntigravity).toBe(false);
+    expect(warning).toHaveBeenCalledWith(
+      "Antigravity 开关未保存，已恢复原设置。"
+    );
+  });
+
+  it("keeps the newer switch choice when an older save fails", async () => {
+    const { coordinator, settings, api } = harness();
+    const save = vi.mocked(api!.save);
+    save.mockRejectedValueOnce(new Error("disk unavailable"));
+    save.mockImplementation(async (settings) => ({
+      persisted: true,
+      settings
+    }));
+    await coordinator.load();
+
+    coordinator.generalSwitchEvents.updateExperimentalAntigravity(true);
+    coordinator.generalSwitchEvents.updateExperimentalAntigravity(false);
+    coordinator.generalSwitchEvents.updateExperimentalAntigravity(true);
+    await coordinator.drain();
+
+    expect(settings.value.experimentalAntigravity).toBe(true);
+    expect(
+      save.mock.calls.map(([snapshot]) => snapshot.experimentalAntigravity)
+    ).toEqual([true, false, true]);
   });
 
   it("blocks strict close after an unsuccessful save and retries the same preferences", async () => {

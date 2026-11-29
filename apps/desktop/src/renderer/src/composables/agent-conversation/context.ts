@@ -20,6 +20,7 @@ import type {
 import { cloneMessage } from "./clone";
 import { parseAgentConversationPersistenceSnapshot } from "./persistence-snapshot";
 import { id } from "./shared";
+import { useExternalAgentSelection } from "./external-agent-selection";
 import type {
   AgentConversationPersistenceRecord,
   AgentConversationPersistenceSnapshot,
@@ -44,7 +45,9 @@ import {
 
 import type { ConversationPersistenceJournal } from "./persistence-journal";
 
-export interface AgentConversationState {
+export interface AgentConversationState extends ReturnType<
+  typeof useExternalAgentSelection
+> {
   messageMutations: TrackedMessages;
   options: UseAgentConversationOptions;
   storedEnvelope: AgentConversationPersistenceSnapshot | undefined;
@@ -148,13 +151,15 @@ export function createAgentConversationState(
     (storedActive?.messages ?? options.initialMessages ?? []).map(cloneMessage)
   );
   const messages = messageMutations.messages;
+  const sessionId = ref(storedActive?.sessionId ?? id("session"));
   return {
     options,
     messageMutations,
     storedEnvelope,
     messages,
     draft: ref(storedActive?.draft ?? ""),
-    sessionId: ref(storedActive?.sessionId ?? id("session")),
+    sessionId,
+    ...useExternalAgentSelection(sessionId, options.externalAgentWorkId),
     approvalMode: ref<AgentApprovalMode>(
       storedActive?.approvalMode ?? "auto-approve"
     ),

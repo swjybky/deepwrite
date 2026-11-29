@@ -1,3 +1,5 @@
+export * from "./bounded-myers-diff";
+
 export function nowIso(): string {
   return new Date().toISOString();
 }

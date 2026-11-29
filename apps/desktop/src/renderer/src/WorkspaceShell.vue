@@ -484,6 +484,8 @@ const conversationRuntimeRegistry = useConversationRuntimeRegistryCoordinator({
       api: () => deepwriteApi(),
       contextCompactionBudgetTokens: () =>
         generalSettings.value.contextCompaction.budgetTokens,
+      experimentalAntigravityEnabled: () =>
+        generalSettings.value.experimentalAntigravity,
       onContextWarning: (message) => uiMessage.warning(message),
       ...hooks
     }),
@@ -2638,6 +2640,7 @@ onBeforeUnmount(() => {
       @update:draft="updateComposerDraft"
       @new-conversation="featureHost.newConversation"
       @select-conversation="selectConversation"
+      @open-antigravity-settings="featureHost.openSettings('antigravity')"
       @send="sendMessage"
       @stop="stopGeneration"
       @suggestion="useSuggestion"

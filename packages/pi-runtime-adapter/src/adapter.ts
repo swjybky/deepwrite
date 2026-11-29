@@ -90,6 +90,12 @@ export class PiAgentRuntimeAdapter implements AgentRuntime {
     return { ...DEEPWRITE_FAUX_RUNTIME };
   }
 
+  waitForUserInput(
+    ...args: Parameters<AgentUserInputBroker["wait"]>
+  ): ReturnType<AgentUserInputBroker["wait"]> {
+    return this.userInputBroker.wait(...args);
+  }
+
   resolveUserInput(
     response: SessionUserInputResponsePayload
   ): SessionUserInputResponseAcceptedPayload {

@@ -12,6 +12,7 @@
 - **上下文**：上下文压缩。
 - **联网搜索**。
 - **外部智能体**（MCP）。
+- **实验性功能**：Antigravity 默认关闭；开启后可检测、下载和安装 CLI，连接 Google 账号并刷新短篇模型。登录与本机 Antigravity 共用账号。
 - **用量**。
 - **模型**：免费模型、自定义模型、新官方小站模型、语音模型、图片模型。
 - **各类智能体设置**：创作空间、技能库、素材库，以及更多功能里的智能体。
@@ -26,7 +27,8 @@
    - 分类「自定义模型」下按提供方分组，例如 DeepSeek 3 个模型、OpenAI 3 个模型。
    - 新增模型用「添加大模型」或「添加 JEV 模型」。
 4. 选择对话与扩展页用的模型：点模型按钮（如 `Deepseek-v4.1-flash · 深度`，或扩展页面右上角「模型设置」）会弹出三栏模型配置面板——左栏按收藏、全部与模型来源分类，中栏支持搜索与星标收藏，右栏直接选择思考等级、温度或联网开关；「官方小站」分组标题在有官方模型公告时会以单行小字展示最新模型公告（超出单行时省略，鼠标悬停显示完整内容；拉取不到或无公告时静默隐藏、不报错），右侧点击刷新图标可显式向官网重新拉取最新官方模型目录；创作空间还在底栏附带运行模式与正文修改权限。
-5. 离开设置页：点「返回应用」。
+5. 设置页左侧最下方「实验性功能」→「Antigravity」。打开「在短篇中使用 Antigravity」后，下方出现「运行环境」「Google 账号」「模型列表」。可搜索 Antigravity、反重力、ACP、Google 或 Gemini 找到入口。
+6. 离开设置页：点「返回应用」。
 
 ## 3. 前后端对应
 
@@ -38,6 +40,7 @@
   - `ConfigurationSettingsPanel.vue`
   - `BodyTextSettingsPanel.vue`
   - `MoreFeaturesSettingsPanel.vue`
+  - `AntigravitySettingsPanel.vue`、`AntigravityLoginDialog.vue`（按需加载），共用 `composables/useAntigravitySetup.ts` 的状态
   - `StorageSettingsPanel.vue`、`LocalBackupExportDialog.vue`、`LocalBackupImportDialog.vue`（`composables/useLocalBackup.ts`）
 - 输入框与公共模型弹层：`ConversationModelConfigSelect.vue`、`ModelPickerPanel.vue`、`ModelProviderIcon.vue`。
 
@@ -49,10 +52,12 @@
   - 各类智能体设置的 `*Agents.list` / `*Agents.save`
 - `preload/session-models-api.ts`：`models.list`、`models.save`、`models.test`、`models.cancelTest` 等。
 - `preload/local-backup-api.ts`：`localBackup.*`（本地备份盘点、导出、导入预览与应用）。
+- `preload/antigravity-api.ts`：`antigravity.setupState`、`antigravity.detect`、`antigravity.verifyAccount`、下载与安装、登录和目录操作；订阅 `antigravity.setupChanged` 更新状态。
 
 **Main**
 
 - 常规设置：`main/general-settings-store.ts`
+- Antigravity：`main/ipc/antigravity-commands.ts` → `main/antigravity-setup.ts`；目录和账号验证交给 `utilities/antigravity-acp.ts`。
 - 模型配置：
   - `main/model-config-store.ts`
   - `model-config-persistence.ts`
@@ -68,7 +73,7 @@
 
 | 文件 | 内容 |
 | --- | --- |
-| `general-settings.json` | 常规设置，含 `permissionMode`、`language`、`externalControlEnabled` |
+| `general-settings.json` | 常规设置，含 `permissionMode`、`language`、`externalControlEnabled`、`experimentalAntigravity` |
 | `models.json` | 模型列表、`defaultModelId`、加密密钥 `encryptedApiKeys` |
 | `appearance.json` | 外观 |
 | `web-search.json` | 联网搜索 |
@@ -95,6 +100,10 @@ pnpm -s ctl app ipc generalSettings.list
 pnpm -s ctl app ipc models.list          # 不含密钥，含 defaultModelId
 pnpm -s ctl agent models                 # 测试实例的模型清单与默认模型
 ```
+
+**实验性 Antigravity**
+
+在隔离实例打开「设置 → 实验性功能 → Antigravity」。先确认默认只显示开关，再打开并核对运行环境、账号和模型列表。用桩程序验证下载取消、失败重试、安装和登录分支；真实 Google 登录由用户本人操作。验证「检测」不改已保存的模型目录，「刷新」失败保留旧列表。用 `pnpm -s ctl app ipc antigravity.setupState` 读取状态，与界面比较；用 `ui screenshot` 记录各步骤。
 
 **切主题和字号**
 
