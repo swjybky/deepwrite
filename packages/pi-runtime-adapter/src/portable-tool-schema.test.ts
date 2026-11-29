@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { Type, normalizeContext } from "@earendil-works/pi-ai";
+import { normalizeContext } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import type {
   AgentProviderRuntimeConfig,
   WorkspaceRuntimeContext

@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  StringEnum,
-  Type,
-  normalizeContext,
-  type Context
-} from "@earendil-works/pi-ai";
+import { normalizeContext, type Context } from "@earendil-works/pi-ai";
+import { StringEnum } from "./string-enum";
+import { Type } from "typebox";
 import {
   assertProviderToolParameterSchema,
   enforceProviderToolSchemaCompatibility

@@ -1,5 +1,6 @@
 import type { AgentProviderRuntimeConfig } from "@deepwrite/contracts";
-import { Type, type Context } from "@earendil-works/pi-ai";
+import { type Context } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildProviderRuntime,

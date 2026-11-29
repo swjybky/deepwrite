@@ -148,7 +148,9 @@ describe("Ark Coding Plan capacities", () => {
 
   it("does not apply Coding Plan metadata or serialization to other providers", () => {
     const config = { ...configFor("custom"), modelId: "ark-code-latest" };
-    expect(buildProviderRuntime(config).model).not.toHaveProperty("compat");
+    expect(buildProviderRuntime(config).model.compat).toEqual({
+      supportsDeveloperRole: true
+    });
     expect(() => buildProviderRuntime({ ...config, baseUrl: "" })).toThrow(
       "请填写 API 地址"
     );

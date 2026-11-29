@@ -1,5 +1,9 @@
-import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import { Type, type Static } from "@earendil-works/pi-ai";
+import type {
+  AgentTool,
+  AgentToolParams,
+  AgentToolResult
+} from "@earendil-works/pi-agent-core";
+import { Type } from "typebox";
 import {
   SHORT_AGENT_SUBAGENT_SYSTEM_PROMPT_MAX_LENGTH,
   SUBAGENT_AUTHORING_OUTPUT_MODE_LABELS,
@@ -31,7 +35,7 @@ function defineTool<T extends ReturnType<typeof Type.Object>>(definition: {
   parameters: T;
   execute: (
     toolCallId: string,
-    params: Static<T>,
+    params: AgentToolParams<T>,
     signal?: AbortSignal
   ) => Promise<AgentToolResult<SubagentAuthoringToolResultDetails>>;
 }): AgentTool<T, SubagentAuthoringToolResultDetails> {

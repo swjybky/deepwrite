@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { StringEnum, Type } from "@earendil-works/pi-ai";
+import { StringEnum } from "./string-enum";
+import { Type } from "typebox";
 import {
   piStrictToolSampling,
   supportsPiStrictToolSchema

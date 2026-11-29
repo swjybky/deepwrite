@@ -3,7 +3,8 @@ import {
   queryAttachedMaterials
 } from "../material-catalog";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { StringEnum, Type } from "@earendil-works/pi-ai";
+import { StringEnum } from "../string-enum";
+import { Type } from "typebox";
 import { MATERIAL_KINDS } from "@deepwrite/contracts";
 import {
   LOAD_SKILL_NAME_PARAMETER,

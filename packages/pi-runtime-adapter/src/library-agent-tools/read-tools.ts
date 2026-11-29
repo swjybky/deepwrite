@@ -14,7 +14,8 @@ import {
   clampInteger,
   lineColumnAt
 } from "./shared";
-import { Type, StringEnum } from "@earendil-works/pi-ai";
+import { StringEnum } from "../string-enum";
+import { Type } from "typebox";
 
 export const MAX_SEARCH_QUERY_CHARACTERS = 600;
 

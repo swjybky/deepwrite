@@ -5,7 +5,10 @@ import {
   getBuiltinProviders
 } from "@earendil-works/pi-ai/providers/all";
 import { findLongestModelIdBoundaryMatch } from "./model-id-matching";
-import { findDeepWriteRuntimeModel } from "./runtime-model-catalog";
+import {
+  findDeepWriteRuntimeModel,
+  findLegacyCompletionsModel
+} from "./runtime-model-catalog";
 import { findVolcengineRuntimeModel } from "./volcengine-runtime";
 import { isGeminiOpenAIConfig } from "./gemini-openai";
 import { findSiteOfficialRuntimeModel } from "./site-official-model-catalog";
@@ -15,6 +18,11 @@ export function findProviderModel(
 ): Model<Api> | undefined {
   const official = findSiteOfficialRuntimeModel(config);
   if (official) return official;
+  const local = findDeepWriteRuntimeModel(config.modelId);
+  // Argon keeps DeepWrite's streaming cap; GPT-5 Chat must not match the reasoning GPT-5 prefix.
+  if (local?.id === "gemini-4-argon" || local?.id === "gpt-5-chat-latest") {
+    return local;
+  }
   const provider = getBuiltinProviders().find(
     (candidate) => candidate.toLowerCase() === config.provider.toLowerCase()
   );
@@ -25,10 +33,16 @@ export function findProviderModel(
     ) as Model<Api> | undefined;
     if (model) return model;
   }
-  const local =
+  const fallback =
     findVolcengineRuntimeModel(config) ??
-    findDeepWriteRuntimeModel(config.modelId);
-  if (local) return local;
+    (config.api === "openai-completions"
+      ? findLegacyCompletionsModel(
+          config.provider.toLowerCase(),
+          config.modelId
+        )
+      : undefined) ??
+    local;
+  if (fallback) return fallback;
 
   if (config.api === "google-generative-ai" || isGeminiOpenAIConfig(config)) {
     return findLongestModelIdBoundaryMatch(

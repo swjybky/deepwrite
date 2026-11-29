@@ -1,5 +1,9 @@
-import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import type { Static, TSchema } from "@earendil-works/pi-ai";
+import type {
+  AgentTool,
+  AgentToolParams,
+  AgentToolResult
+} from "@earendil-works/pi-agent-core";
+import type { TSchema } from "typebox";
 import { piStrictToolSampling } from "../pi-tool-schema";
 
 export function defineTool<T extends TSchema, Details>(definition: {
@@ -9,7 +13,7 @@ export function defineTool<T extends TSchema, Details>(definition: {
   parameters: T;
   execute: (
     toolCallId: string,
-    params: Static<T>,
+    params: AgentToolParams<T>,
     signal?: AbortSignal
   ) => Promise<AgentToolResult<Details>>;
   executionMode?: AgentTool["executionMode"];

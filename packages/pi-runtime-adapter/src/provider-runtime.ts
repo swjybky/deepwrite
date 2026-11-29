@@ -63,6 +63,30 @@ function providerStreams(
   return googleGenerativeAIApi();
 }
 
+function keepInitialResponsesToolsTopLevel(
+  model: Model<Api>,
+  context: Context
+): Model<Api> {
+  if (model.api !== "openai-responses") return model;
+  const responses = model as Model<"openai-responses">;
+  if (
+    !responses.compat?.supportsAdditionalTools ||
+    context.messages.some(
+      (message, index) =>
+        index > 0 &&
+        message.role === "system" &&
+        (message.toolsAdded?.length || message.toolsRemoved?.length)
+    )
+  ) {
+    return model;
+  }
+  // Pi 1.7 nests the initial tools as well; keep the previous shape for static tool sets.
+  return {
+    ...responses,
+    compat: { ...responses.compat, supportsAdditionalTools: false }
+  };
+}
+
 export function toPiThinkingLevel(
   level: ConfiguredThinkingLevel
 ): PiThinkingLevel {
@@ -133,16 +157,23 @@ export function buildProviderRuntime(
   const thinkingLevelMap: ThinkingLevelMap = {
     ...(builtin?.thinkingLevelMap ?? {})
   };
-  const compat =
+  const completionsCompat =
     config.api === "openai-completions"
-      ? resolveOpenAICompletionsCompat(config, builtin)
-      : config.api === "openai-responses" &&
-          config.supportsDeveloperRole !== undefined
-        ? {
-            ...(builtin?.api === "openai-responses" ? builtin.compat : {}),
-            supportsDeveloperRole: config.supportsDeveloperRole
-          }
-        : undefined;
+      ? resolveOpenAICompletionsCompat(config, builtin, baseUrl)
+      : undefined;
+  const compat =
+    config.api === "openai-responses"
+      ? {
+          ...(builtin?.api === "openai-responses"
+            ? (builtin as Model<"openai-responses">).compat
+            : {}),
+          // Keep reasoning.effort on the request rather than configuration_update items.
+          supportsMidConvoEffort: false,
+          ...(config.supportsDeveloperRole !== undefined
+            ? { supportsDeveloperRole: config.supportsDeveloperRole }
+            : {})
+        }
+      : completionsCompat;
   // Pi's Z.AI serializer emits `thinking: disabled` whenever reasoning is
   // absent, even when the catalog marks off as unsupported. GLM-5.3 rejects
   // that payload, so stale/off run settings must degrade to its lowest valid
@@ -150,7 +181,7 @@ export function buildProviderRuntime(
   const mandatoryZaiThinkingFallback =
     configuredThinkingLevel === "off" &&
     builtin?.thinkingLevelMap?.off === null &&
-    compat?.thinkingFormat === "zai"
+    completionsCompat?.thinkingFormat === "zai"
       ? "low"
       : undefined;
   if (configuredThinkingLevel && configuredThinkingLevel !== "off") {
@@ -212,16 +243,17 @@ export function buildProviderRuntime(
       openCodeHeaders || sessionHeaders
         ? { ...openCodeHeaders, ...sessionHeaders }
         : undefined;
+    const requestContext = normalizeContext(
+      applyProviderToolSchemaCompatibility(
+        enforceProviderToolSchemaCompatibility(context),
+        config.provider,
+        config.toolSchemaProfile,
+        compatibility.portableToolSchemaProfile
+      )
+    );
     return streams.streamSimple(
-      requestModel,
-      normalizeContext(
-        applyProviderToolSchemaCompatibility(
-          enforceProviderToolSchemaCompatibility(context),
-          config.provider,
-          config.toolSchemaProfile,
-          compatibility.portableToolSchemaProfile
-        )
-      ),
+      keepInitialResponsesToolsTopLevel(requestModel, requestContext),
+      requestContext,
       applyGoogleClaudeThinkingCompatibility(config.api, requestModel.id, {
         ...applyGeminiWritingSafetySettings(config, options ?? {}),
         ...(requestHeaders

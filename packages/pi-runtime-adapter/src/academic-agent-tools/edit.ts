@@ -15,7 +15,7 @@ import {
   type AcademicSectionFileKind
 } from "@deepwrite/contracts";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { StringEnum } from "@earendil-works/pi-ai";
+import { StringEnum } from "../string-enum";
 import { Type } from "typebox";
 import { literalUnion } from "../short-agent-tools/schema";
 import { appendWritingContentCounts } from "../writing-content-counts";

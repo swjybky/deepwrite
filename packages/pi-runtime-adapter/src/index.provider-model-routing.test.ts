@@ -3,7 +3,7 @@ import type {
   LongWorkspaceRuntimeContext
 } from "./index.test-support";
 import { vi } from "vitest";
-import { StringEnum } from "@earendil-works/pi-ai";
+import { StringEnum } from "./string-enum";
 import {
   DEFAULT_LONG_AGENT_PROFILES,
   PiAgentRuntimeAdapter,
@@ -200,8 +200,15 @@ describe("DeepWrite Pi runtime adapter: provider-model-routing", () => {
       baseUrl: "https://api.openai.com.example.test/v1"
     };
     expect(
-      buildProviderRuntime(knownNonReasoningConfig, 0.6, "off").model.reasoning
-    ).toBe(false);
+      buildProviderRuntime(knownNonReasoningConfig, 0.6, "off").model
+    ).toMatchObject({
+      reasoning: false,
+      contextWindow: 128_000,
+      maxTokens: 16_384,
+      input: ["text", "image"],
+      thinkingLevelMap: { off: null },
+      compat: { supportsStrictMode: true, supportsOpenAIGrammarTools: true }
+    });
   });
 
   it("uses the GPT-5.6 Sol capacity baseline when no model catalog matches", () => {
@@ -1064,6 +1071,93 @@ describe("DeepWrite Pi runtime adapter: provider-model-routing", () => {
     });
   });
 
+  it.each([
+    [
+      "custom",
+      "https://compat.example.test/v1",
+      "unknown-model",
+      undefined,
+      "developer"
+    ],
+    [
+      "custom",
+      "https://compat.example.test/v1",
+      "unknown-model",
+      false,
+      "system"
+    ],
+    [
+      "custom",
+      "https://api.together.xyz.example.test/v1",
+      "unknown-model",
+      undefined,
+      "system"
+    ],
+    [
+      "custom",
+      "https://api.deepseek.com.example.test/v1",
+      "unknown-model",
+      undefined,
+      "system"
+    ],
+    [
+      "cerebras",
+      "https://compat.example.test/v1",
+      "unknown-model",
+      undefined,
+      "system"
+    ],
+    [
+      "openrouter",
+      "https://compat.example.test/v1",
+      "other/unknown-model",
+      undefined,
+      "system"
+    ],
+    [
+      "openrouter",
+      "https://compat.example.test/v1",
+      "openai/unknown-model",
+      undefined,
+      "developer"
+    ],
+    [
+      "custom",
+      "https://openrouter.ai.example.test/v1",
+      "anthropic/unknown-model",
+      undefined,
+      "developer"
+    ]
+  ] as const)(
+    "keeps the legacy Completions role for %s at %s with request model %s and override %s",
+    async (provider, baseUrl, requestModelId, supportsDeveloperRole, role) => {
+      const payload = await captureThinkingPayload(
+        {
+          id: "compat-role",
+          label: "Compatible gateway",
+          provider,
+          modelId: "unknown-model",
+          requestModelId,
+          api: "openai-completions",
+          baseUrl,
+          reasoning: true,
+          ...(supportsDeveloperRole === undefined
+            ? {}
+            : { supportsDeveloperRole }),
+          defaultThinkingLevel: "high",
+          thinkingLevelOptions: ["high"],
+          temperatureOptions: [0.1, 0.7, 1],
+          apiKey: "test-only"
+        },
+        "high"
+      );
+      expect(payload.messages).toEqual([
+        expect.objectContaining({ role }),
+        expect.objectContaining({ role: "user" })
+      ]);
+    }
+  );
+
   it("uses the system role on openai-responses when developer messages are disabled", async () => {
     const config: AgentProviderRuntimeConfig = {
       id: "responses-no-developer",
@@ -1368,6 +1462,21 @@ describe("DeepWrite Pi runtime adapter: provider-model-routing", () => {
         "high"
       );
       expect(model.compat).toMatchObject({ supportsStrictMode: true });
+      if (config.provider === "opencode-go") {
+        expect(model.compat).toMatchObject({
+          thinkingFormat: "deepseek",
+          maxTokensField: "max_tokens",
+          supportsDeveloperRole: false
+        });
+        expect(model.thinkingLevelMap?.low).toBe("low");
+      } else if (config.provider === "qwen-token-plan") {
+        expect(model.compat).toMatchObject({
+          thinkingFormat: "qwen",
+          supportsDeveloperRole: false
+        });
+        expect(model.compat).not.toHaveProperty("maxTokensField", "max_tokens");
+        expect(model.thinkingLevelMap?.low).toBeNull();
+      }
       let payload: Record<string, unknown> | undefined;
       const stream = await streamFn(
         model,
@@ -1406,6 +1515,6 @@ describe("DeepWrite Pi runtime adapter: provider-model-routing", () => {
         undefined,
         "high"
       ).model.compat
-    ).toBeUndefined();
+    ).not.toHaveProperty("supportsStrictMode");
   });
 });

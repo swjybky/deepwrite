@@ -1,6 +1,10 @@
-import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
+import type {
+  AgentTool,
+  AgentToolParams,
+  AgentToolResult
+} from "@earendil-works/pi-agent-core";
 import { parseJsonWithRepair } from "@earendil-works/pi-ai";
-import { Type, type Static } from "typebox";
+import { Type } from "typebox";
 import {
   ACADEMIC_TERMINOLOGY_DOCUMENT_ID,
   ACADEMIC_THESIS_OVERVIEW_DOCUMENT_ID,
@@ -653,7 +657,7 @@ export function defineAcademicTool<
   parameters: T;
   execute: (
     toolCallId: string,
-    params: Static<T>,
+    params: AgentToolParams<T>,
     signal?: AbortSignal
   ) => Promise<AgentToolResult<AcademicToolDetails>>;
   executionMode?: AgentTool["executionMode"];
@@ -669,6 +673,6 @@ export function defineAcademicTool<
       : {})
   };
   tool.prepareArguments = (args) =>
-    prepareAcademicToolArguments(args) as Static<T>;
+    prepareAcademicToolArguments(args) as AgentToolParams<T>;
   return tool;
 }

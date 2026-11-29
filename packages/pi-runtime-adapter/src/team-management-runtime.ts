@@ -1,5 +1,5 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { Type, type Static } from "@earendil-works/pi-ai";
+import { Type, type Static } from "typebox";
 import {
   AGENT_TEAM_CHANGE_MAX_OPERATIONS,
   AGENT_TEAM_READ_MAX_MEMBERS,

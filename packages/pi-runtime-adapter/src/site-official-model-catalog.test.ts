@@ -2,7 +2,8 @@ import type {
   AgentProviderRuntimeConfig,
   ModelApi
 } from "@deepwrite/contracts";
-import { Type, type Tool } from "@earendil-works/pi-ai";
+import { type Tool } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import { describe, expect, it, vi } from "vitest";
 import { buildSkillDraftTools } from "./extras/tools/skill-draft";
 import { buildProviderRuntime } from "./provider-runtime";
@@ -175,8 +176,23 @@ describe("dedicated official-site runtime model catalog", () => {
       id: config.requestModelId,
       baseUrl: config.baseUrl,
       contextWindow: supplemental.contextWindow,
-      maxTokens: supplemental.maxTokens,
+      maxTokens: 65_536,
       thinkingLevelMap: supplemental.thinkingLevelMap
+    });
+    const native = { ...config, id: "argon-native", provider: "google" };
+    expect(buildProviderRuntime(native).model.maxTokens).toBe(65_536);
+    expect(
+      buildProviderRuntime({ ...native, maxTokens: 48_000 }).model.maxTokens
+    ).toBe(48_000);
+  });
+
+  it("keeps the selected effort in normal Claude gateway requests", async () => {
+    const config = configFor("claude-opus-5-5", "anthropic-messages");
+    const payload = await payloadFor(config, "xhigh");
+    expect(payload.messages).toContainEqual({
+      role: "system",
+      content: [],
+      output_config: { effort: "xhigh" }
     });
   });
 

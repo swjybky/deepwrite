@@ -1,10 +1,10 @@
 import type { AgentProviderRuntimeConfig } from "@deepwrite/contracts";
 import {
-  Type,
   normalizeContext,
   type Context,
   type ToolCall
 } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 import { describe, expect, it } from "vitest";
 import { buildProviderRuntime } from "./provider-runtime";

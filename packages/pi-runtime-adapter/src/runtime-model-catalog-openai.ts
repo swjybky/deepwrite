@@ -1,7 +1,34 @@
 import type { Model } from "@earendil-works/pi-ai";
 
-/** OpenAI metadata pending inclusion in the pinned PI model catalog. */
+/** OpenAI metadata missing from the pinned Pi model catalog. */
 export const OPENAI_RUNTIME_MODELS = [
+  {
+    id: "gpt-5-chat-latest",
+    name: "GPT-5 Chat Latest",
+    api: "openai-responses",
+    provider: "openai",
+    baseUrl: "https://api.openai.com/v1",
+    reasoning: false,
+    input: ["text", "image"],
+    cost: { input: 1.25, output: 10, cacheRead: 0.125, cacheWrite: 0 },
+    contextWindow: 128_000,
+    maxTokens: 16_384,
+    thinkingLevelMap: { off: null },
+    compat: { supportsStrictMode: true, supportsOpenAIGrammarTools: true },
+    inputLimits: {
+      maxRequestBytes: 536_870_912,
+      images: {
+        maxPerRequest: 1_500,
+        resize: {
+          maxWidth: 2_000,
+          maxHeight: 2_000,
+          maxBytes: 4_718_592,
+          jpegQuality: 80
+        }
+      }
+    },
+    type: "chat"
+  } satisfies Model<"openai-responses">,
   {
     // Core capabilities from PI's unreleased GPT-6 Astra catalog entry:
     // https://github.com/earendil-works/pi/commit/17de82d7bea18a6589677a9761baabc2060c9efb

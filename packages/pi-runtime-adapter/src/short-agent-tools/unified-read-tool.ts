@@ -1,6 +1,6 @@
 import { assertWritingDocumentAvailable } from "./settlement";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { StringEnum } from "@earendil-works/pi-ai";
+import { StringEnum } from "../string-enum";
 import { Type } from "typebox";
 import { defineTool } from "./schema";
 import {

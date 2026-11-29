@@ -1,5 +1,8 @@
 import type { Agent } from "@earendil-works/pi-agent-core";
-import type { ThinkingLevel as ProviderThinkingLevel } from "@earendil-works/pi-ai";
+import type {
+  Model,
+  ThinkingLevel as ProviderThinkingLevel
+} from "@earendil-works/pi-ai";
 import type {
   AgentProviderRuntimeConfig,
   AgentRuntimeRef,
@@ -9,7 +12,7 @@ import type {
   SessionUserInputResponseAcceptedPayload,
   SessionUserInputResponsePayload
 } from "@deepwrite/contracts";
-import { isJevModel } from "@deepwrite/contracts";
+import { isDeepWriteSiteOfficialModel, isJevModel } from "@deepwrite/contracts";
 import {
   ModelConnectionTestCancelledError,
   ModelConnectionTestTimeoutError,
@@ -155,8 +158,27 @@ export class PiAgentRuntimeAdapter implements AgentRuntime {
           }
         }
       );
+      const claude =
+        model.api === "anthropic-messages" &&
+        (config.provider.trim().toLowerCase() === "deepwrite-site" ||
+          isDeepWriteSiteOfficialModel(config))
+          ? (model as Model<"anthropic-messages">)
+          : undefined;
+      // Pi 1.7 uses a low top-level effort with per-message markers. Keep the gateway's probe high.
+      const useHighProbe =
+        claude?.compat?.supportsMidConvoEffort === true &&
+        claude.compat.forceAdaptiveThinking === true;
+      const probeModel = useHighProbe
+        ? {
+            ...claude,
+            compat: { ...claude.compat, supportsMidConvoEffort: false }
+          }
+        : model;
+      const probeThinkingLevel = useHighProbe
+        ? "high"
+        : configuredThinkingLevel;
       const stream = streamFn(
-        model,
+        probeModel,
         {
           systemPrompt: "You are a connection test. Reply with OK only.",
           messages: [{ role: "user", content: "OK", timestamp: Date.now() }]
@@ -165,11 +187,11 @@ export class PiAgentRuntimeAdapter implements AgentRuntime {
           ...(config.apiKey ? { apiKey: config.apiKey } : {}),
           maxTokens: 8,
           maxRetries: 0,
-          ...(configuredThinkingLevel === "off"
+          ...(probeThinkingLevel === "off"
             ? {}
             : {
                 reasoning: toPiThinkingLevel(
-                  configuredThinkingLevel
+                  probeThinkingLevel
                 ) as ProviderThinkingLevel
               }),
           timeoutMs,

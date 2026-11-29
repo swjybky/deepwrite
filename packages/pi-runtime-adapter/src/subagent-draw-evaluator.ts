@@ -1,6 +1,7 @@
 import { traceSubagentStream } from "./subagent-call-trace";
 import { Agent, type AgentTool } from "@earendil-works/pi-agent-core";
-import { Type, type Api, type Model, type Static } from "@earendil-works/pi-ai";
+import { type Api, type Model } from "@earendil-works/pi-ai";
+import { Type, type Static } from "typebox";
 import {
   DEFAULT_SUBAGENT_DRAW_EVALUATOR_PROMPT,
   type SubagentDrawSettings

@@ -179,7 +179,9 @@ exit 1
       probeAntigravityExecutable({
         HOME: join(root, "home"),
         AGY_ACP_FORCE_FILE_STORAGE: "1"
-      })(path)
+      })(path, 15_000)
     ).resolves.toEqual({ ...supported, version: "1.5.21" });
-  }
+  },
+  // Spawning the script can exceed the 3s default probe timeout on a loaded full run.
+  20_000
 );

@@ -1,6 +1,7 @@
 import { wrapUnboundCreation } from "./unbound-creation";
 import { buildLibraryStructureTools } from "./structure-tools";
-import { Type, StringEnum } from "@earendil-works/pi-ai";
+import { StringEnum } from "../string-enum";
+import { Type } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
   CommandEnvelopeSchema,

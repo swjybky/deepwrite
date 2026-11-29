@@ -1,5 +1,6 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { StringEnum, Type } from "@earendil-works/pi-ai";
+import { StringEnum } from "../string-enum";
+import { Type } from "typebox";
 import { defineTool, textResult } from "./shared";
 import { listScopeIdParameter, stageParameter, strictObject } from "./schemas";
 import { LONG_STAGE_ROOTS, type LongStage } from "./entity-registry";

@@ -381,6 +381,74 @@ const DEEPWRITE_RUNTIME_MODELS = [
   } satisfies Model<"openai-completions">
 ] as const;
 
+const DEEPSEEK_FLASH_CHANNEL_BASE = {
+  id: "deepseek-v4-flash",
+  name: "DeepSeek V4 Flash",
+  api: "openai-completions",
+  reasoning: true,
+  input: ["text"],
+  contextWindow: 1_000_000,
+  maxTokens: 384_000
+} satisfies Partial<Model<"openai-completions">>;
+
+// Pi 1.7 dropped these entries; neither gateway uses the native DeepSeek tool protocol.
+const DEEPSEEK_FLASH_CHANNELS = [
+  {
+    ...DEEPSEEK_FLASH_CHANNEL_BASE,
+    provider: "opencode-go",
+    baseUrl: "https://opencode.ai/zen/go/v1",
+    cost: { input: 0.15, output: 0.6, cacheRead: 0.003, cacheWrite: 0 },
+    compat: {
+      supportsStore: false,
+      supportsDeveloperRole: false,
+      supportsStrictMode: true,
+      maxTokensField: "max_tokens",
+      requiresReasoningContentOnAssistantMessages: true,
+      thinkingFormat: "deepseek"
+    },
+    thinkingLevelMap: {
+      minimal: null,
+      low: "low",
+      medium: null,
+      high: "high",
+      max: "max"
+    }
+  },
+  {
+    ...DEEPSEEK_FLASH_CHANNEL_BASE,
+    provider: "qwen-token-plan",
+    baseUrl:
+      "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    compat: {
+      supportsStore: false,
+      supportsDeveloperRole: false,
+      supportsStrictMode: true,
+      supportsReasoningEffort: true,
+      thinkingFormat: "qwen"
+    },
+    thinkingLevelMap: {
+      off: null,
+      minimal: null,
+      low: null,
+      medium: null,
+      high: "high",
+      xhigh: null,
+      max: "max"
+    }
+  }
+] satisfies Model<"openai-completions">[];
+
+export function findLegacyCompletionsModel(
+  provider: string,
+  modelId: string
+): Model<"openai-completions"> | undefined {
+  return findLongestModelIdBoundaryMatch(
+    DEEPSEEK_FLASH_CHANNELS.filter((model) => model.provider === provider),
+    modelId
+  );
+}
+
 export function findDeepWriteRuntimeModel(
   modelId: string
 ): Model<Api> | undefined {

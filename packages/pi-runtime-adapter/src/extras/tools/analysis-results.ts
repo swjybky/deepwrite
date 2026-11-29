@@ -1,5 +1,5 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { Type } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import {
   LONG_BOOK_ANALYSIS_MAX_NOTE_CHARACTERS,
   LONG_BOOK_ANALYSIS_MAX_RESULT_CHARACTERS,

@@ -1,5 +1,9 @@
-import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import { Type, type Static } from "typebox";
+import type {
+  AgentTool,
+  AgentToolParams,
+  AgentToolResult
+} from "@earendil-works/pi-agent-core";
+import { Type } from "typebox";
 import type { ShortWorkspaceToolDetails } from "./shared";
 
 export function literalUnion<T extends string>(
@@ -74,7 +78,7 @@ export function defineTool<
   parameters: T;
   execute: (
     toolCallId: string,
-    params: Static<T>,
+    params: AgentToolParams<T>,
     signal?: AbortSignal
   ) => Promise<AgentToolResult<ShortWorkspaceToolDetails>>;
   executionMode?: AgentTool["executionMode"];

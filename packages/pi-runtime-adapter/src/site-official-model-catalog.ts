@@ -73,10 +73,9 @@ export const SITE_OFFICIAL_MODEL_ROUTES: readonly SiteOfficialModelRoute[] = [
     completionsProfile: "gemini"
   },
   {
-    // Staged metadata; availability still comes from Main's remote catalog.
+    // Use DeepWrite's 64K streaming cap, not Pi's catalog default.
     id: "gemini-4-argon",
-    api: "google-generative-ai",
-    metadataProvider: "google"
+    api: "google-generative-ai"
   },
   {
     id: "glm-5.3-flash",

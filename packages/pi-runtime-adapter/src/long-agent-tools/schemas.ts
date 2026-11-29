@@ -1,4 +1,5 @@
-import { StringEnum, Type, type TSchema } from "@earendil-works/pi-ai";
+import { StringEnum } from "../string-enum";
+import { Type, type TSchema } from "typebox";
 import { LONG_STAGES, LONG_TOOL_DOCUMENTS } from "./entity-registry";
 
 export const STABLE_ID_SUFFIX_PATTERN =

@@ -1,4 +1,5 @@
-import type { Tool, TSchema } from "@earendil-works/pi-ai";
+import type { Tool } from "@earendil-works/pi-ai";
+import type { TSchema } from "typebox";
 import { isRecord } from "@deepwrite/shared";
 
 function isStrictCompatibleNode(value: unknown): boolean {

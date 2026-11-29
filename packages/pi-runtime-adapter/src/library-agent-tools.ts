@@ -10,7 +10,7 @@ import {
   resolveAttachedSkill,
   formatLoadSkillToolResult
 } from "./resolve-attached-skill";
-import { Type } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import {
   workspaceDomain,
   profileDomain,

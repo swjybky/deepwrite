@@ -3,8 +3,8 @@ packages:
   - packages/*
 
 catalog:
-  "@earendil-works/pi-agent-core": "1.1.0"
-  "@earendil-works/pi-ai": "1.1.0"
+  "@earendil-works/pi-agent-core": "1.7.0"
+  "@earendil-works/pi-ai": "1.7.0"
   "@eslint/js": "10.0.1"
   "@modelcontextprotocol/sdk": "1.32.2"
   "@types/markdown-it": "14.2.0"
@@ -58,6 +58,7 @@ allowBuilds:
   protobufjs: false
 
 minimumReleaseAgeExclude:
-  - "@earendil-works/pi-agent-core@1.1.0"
-  - "@earendil-works/pi-ai@1.1.0"
-  - "@earendil-works/pi-telemetry@1.1.0"
+  - "@earendil-works/pi-agent-core@1.7.0"
+  - "@earendil-works/pi-ai@1.7.0"
+  - "@earendil-works/pi-schema@1.7.0"
+  - "@earendil-works/pi-telemetry@1.7.0"

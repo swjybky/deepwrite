@@ -1,11 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import {
-  StringEnum,
-  Type,
-  type Static,
-  type TSchema
-} from "@earendil-works/pi-ai";
+import type {
+  AgentTool,
+  AgentToolParams,
+  AgentToolResult
+} from "@earendil-works/pi-agent-core";
+import { StringEnum } from "../string-enum";
+import { Type, type TSchema } from "typebox";
 import {
   MATERIAL_KINDS,
   MYSTERY_STAGES,
@@ -162,7 +162,7 @@ function defineMysteryTool<T extends TSchema>(definition: {
   parameters: T;
   execute: (
     toolCallId: string,
-    params: Static<T>,
+    params: AgentToolParams<T>,
     signal?: AbortSignal
   ) => Promise<AgentToolResult<MysteryAgentToolDetails>>;
 }): AgentTool<T, MysteryAgentToolDetails> {

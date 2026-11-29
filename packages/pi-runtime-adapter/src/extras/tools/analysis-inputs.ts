@@ -1,5 +1,9 @@
-import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import { Type, type Static } from "@earendil-works/pi-ai";
+import type {
+  AgentTool,
+  AgentToolParams,
+  AgentToolResult
+} from "@earendil-works/pi-agent-core";
+import { Type } from "typebox";
 import { piStrictToolSampling } from "../../pi-tool-schema";
 
 const READ_CHUNK_SIZE = 12_000;
@@ -29,7 +33,7 @@ export function defineStrictTool<
   parameters: T;
   execute: (
     toolCallId: string,
-    params: Static<T>
+    params: AgentToolParams<T>
   ) => Promise<AgentToolResult<Details>>;
 }): AgentTool<T, Details> {
   return {

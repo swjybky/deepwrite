@@ -12,7 +12,8 @@ import {
   normalizedName,
   stageLabel
 } from "./shared";
-import { Type, StringEnum } from "@earendil-works/pi-ai";
+import { StringEnum } from "../string-enum";
+import { Type } from "typebox";
 import {
   createShortWorkspaceContentRevision,
   parseSkillMarkdown,

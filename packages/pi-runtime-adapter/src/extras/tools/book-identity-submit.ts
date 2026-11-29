@@ -1,5 +1,5 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { Type } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import {
   BOOK_IDENTITY_CANDIDATE_JSON_SCHEMAS,
   BookIdentitySubmitInputSchema,

@@ -1,4 +1,5 @@
-import { StringEnum, Type } from "@earendil-works/pi-ai";
+import { StringEnum } from "./string-enum";
+import { Type } from "typebox";
 
 export const REPLACE_ALL_OVERWRITE_MODE = "replace_all";
 
