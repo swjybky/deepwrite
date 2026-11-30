@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { assertElectronLaunchAllowed } from "../../electron-launch-environment.mjs";
 import { openControlSession, readControlState } from "./control-client.mjs";
+import { launchdLabel, removeLaunchdJob, startLaunchdJob } from "./launchd.mjs";
 import { CliError } from "./output.mjs";
 import {
   DESKTOP_APP_DIR,
@@ -140,6 +141,28 @@ function viteUrlFrom(log) {
   return log.match(/https?:\/\/(?:localhost|127\.0\.0\.1):\d+\/?/u)?.[0];
 }
 
+async function spawnLauncher(layout, { program, env, logFile }) {
+  if (process.platform === "darwin") {
+    return startLaunchdJob(layout, {
+      program,
+      cwd: DESKTOP_APP_DIR,
+      env,
+      logFile
+    });
+  }
+  const output = openSync(logFile, "a");
+  const [command, ...args] = program;
+  const child = spawn(command, args, {
+    cwd: DESKTOP_APP_DIR,
+    env,
+    detached: true,
+    stdio: ["ignore", output, output]
+  });
+  closeSync(output);
+  child.unref();
+  return child.pid;
+}
+
 export async function startInstance(layout, { timeoutMs }) {
   if (process.platform === "win32") {
     throw new CliError(
@@ -208,7 +231,6 @@ export async function startInstance(layout, { timeoutMs }) {
     layout.logs,
     `dev-${startedAt.replace(/[:.]/gu, "-")}.log`
   );
-  const output = openSync(assertInsideTestEnvironment(layout, logFile), "a");
   const environment = {
     ...process.env,
     DEEPWRITE_DEV_USER_DATA: layout.profile,
@@ -216,26 +238,20 @@ export async function startInstance(layout, { timeoutMs }) {
     DEEPWRITE_TEST_ENV: "1"
   };
   delete environment.ELECTRON_RUN_AS_NODE;
-  const child = spawn(
-    process.execPath,
-    [
+  const launcherPid = await spawnLauncher(layout, {
+    program: [
+      process.execPath,
       LAUNCHER,
       "--remoteDebuggingPort",
       String(cdpPort),
       "--inspect",
       String(inspectPort)
     ],
-    {
-      cwd: DESKTOP_APP_DIR,
-      env: environment,
-      detached: true,
-      stdio: ["ignore", output, output]
-    }
-  );
-  closeSync(output);
-  child.unref();
+    env: environment,
+    logFile: assertInsideTestEnvironment(layout, logFile)
+  });
   const state = {
-    launcherPid: child.pid,
+    launcherPid,
     startedAt,
     cdpPort,
     inspectPort,
@@ -245,7 +261,7 @@ export async function startInstance(layout, { timeoutMs }) {
 
   const ready = await waitUntil(
     async () => {
-      if (!isAlive(child.pid)) return { exited: true };
+      if (!isAlive(launcherPid)) return { exited: true };
       const status = await instanceStatus(layout);
       return status.ready ? status : undefined;
     },
@@ -315,6 +331,7 @@ export async function stopInstance(layout, { timeoutMs = 30_000 } = {}) {
       await signal(launcherPid, "SIGKILL");
     }
   }
+  if (process.platform === "darwin") removeLaunchdJob(launchdLabel(layout));
   await rm(assertInsideTestEnvironment(layout, layout.stateFile), {
     force: true
   });
