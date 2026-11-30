@@ -14,6 +14,10 @@ import {
   type UseAgentConversationOptions
 } from "../useAgentConversation";
 import { historyItemFor } from "./conversation-history";
+import {
+  createDeferredApi,
+  longConversationContext
+} from "../useAgentConversation.test-support";
 
 const first: ExternalAgentSelection = {
   provider: "antigravity",
@@ -262,6 +266,72 @@ describe("Antigravity selection for new conversations", () => {
     } finally {
       scope.stop();
     }
+  });
+
+  it("keeps long choices per session and per book and restores sending without changing the saved team mode", async () => {
+    const deferred = createDeferredApi();
+    const context = {
+      ...longConversationContext(),
+      agentsMd: "Follow the existing chapter outline."
+    };
+    const scope = `long:${context.bookId}`;
+    let enabled = false;
+    const controller = createController(scope, {
+      api: () => deferred.api,
+      experimentalAntigravityEnabled: () => enabled
+    });
+    controller.selectExternalAgent(first);
+    const firstSession = sessionKey(controller);
+    controller.newConversation();
+    expect(controller.externalAgent.value).toEqual(first);
+    controller.selectExternalAgent(latest);
+    expect(storage.get(firstSession)).toBe(JSON.stringify(first));
+    const unrelated = createController("long:longbook_unrelated");
+    unrelated.newConversation();
+    expect(unrelated.externalAgent.value).toBeUndefined();
+    const shortWithLegacyId = createController(context.bookId);
+    shortWithLegacyId.newConversation();
+    expect(shortWithLegacyId.externalAgent.value).toBeUndefined();
+
+    controller.selectAgentTeamMode("team");
+    controller.draft.value = "Continue the current chapter";
+    await controller.sendLongMessage(context);
+    expect(deferred.prompts).toHaveLength(0);
+    expect(controller.draft.value).toBe("Continue the current chapter");
+    expect(controller.externalAgent.value).toEqual(latest);
+
+    enabled = true;
+    void controller.sendLongMessage(context);
+    await vi.waitFor(() => expect(deferred.prompts).toHaveLength(1));
+    expect(deferred.prompts[0]).toMatchObject({
+      externalAgent: latest,
+      agentTeamMode: "normal",
+      workspaceContext: { longWorkspace: context }
+    });
+    expect(deferred.prompts[0]).not.toHaveProperty("modelId");
+    expect(controller.agentTeamMode.value).toBe("team");
+  });
+
+  it("restores a long draft if Main reports that Antigravity was disabled during send", async () => {
+    const deferred = createDeferredApi();
+    const context = longConversationContext();
+    const controller = createController(`long:${context.bookId}`, {
+      api: () => deferred.api,
+      experimentalAntigravityEnabled: () => true
+    });
+    controller.selectExternalAgent(first);
+    controller.draft.value = "Draft kept on rejection";
+    const sent = controller.sendLongMessage(context);
+    await vi.waitFor(() => expect(deferred.prompts).toHaveLength(1));
+    deferred.rejectPrompt(
+      0,
+      Object.assign(new Error("Antigravity is off"), {
+        code: "antigravity.disabled"
+      })
+    );
+    await sent;
+    expect(controller.draft.value).toBe("Draft kept on rejection");
+    expect(controller.externalAgent.value).toEqual(first);
   });
 
   it("does not inherit a different work's selection", () => {

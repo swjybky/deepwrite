@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, assert, beforeEach, expect, it, vi } from "vitest";
 import { shortWorkspace } from "../../../../packages/pi-runtime-adapter/src/short-agent-tools.test-support";
+import { workspace as longWorkspaceFixture } from "../../../../packages/pi-runtime-adapter/src/long-agent-tools.test-support";
 import { prepareAntigravityMapping } from "../utilities/antigravity-mapping";
 import {
   catalogFixture,
@@ -26,9 +27,14 @@ import type { IpcCommandContext } from "./ipc/command-types";
 import { releaseConversationRun } from "./ipc/conversation-operation-guard";
 import { handleSessionCommands } from "./ipc/session-commands";
 import { setNativeLanguage } from "./native-i18n";
+import { LongAgentConfigStore } from "./long-agent-config-store";
 import { WorkspaceAgentConfigStore } from "./workspace-agent-config-store";
 
 const workspace = shortWorkspace();
+const longWorkspace = {
+  ...longWorkspaceFixture("long", "draft", "chapter_one"),
+  agentsMd: "Use the chapter continuity notes."
+};
 const mapping = {
   workId: workspace.id,
   cwd: "/test/antigravity/works/short-tool-test",
@@ -116,20 +122,28 @@ function commandContext(
     setup,
     request,
     requireWorkspaceAgentConfigStore: () => store,
+    requireLongAgentConfigStore: () => new LongAgentConfigStore(root),
     mainFrame: true,
     verificationAllowed: true,
     runForVerification: vi.fn(async () => undefined)
   };
 }
 
-function promptCommand(sessionId: string) {
+function promptCommand(
+  sessionId: string,
+  workType: "short" | "long" = "short"
+) {
   return CommandEnvelopeSchema.parse(
     createEnvelope(
       "session.prompt",
       {
         sessionId,
         message: "Update the mapped notes.",
-        workspaceContext: { shortWorkspace: workspace },
+        workspaceContext:
+          workType === "long"
+            ? { longWorkspace }
+            : { shortWorkspace: workspace },
+        ...(workType === "long" ? { agentTeamMode: "team" } : {}),
         externalAgent: selection
       },
       { id: "prompt_antigravity", context: { sessionId } }
@@ -263,7 +277,10 @@ it("refreshes the mapping with the current profile and prompt locale before each
     expect(requestCommand).toHaveBeenCalledTimes(2);
     const [core, prepare] = requestCommand.mock.calls[0]!;
     const [agent, prompt] = requestCommand.mock.calls[1]!;
-    assert(prepare.type === "core.antigravity_prepare_work");
+    assert(
+      prepare.type === "core.antigravity_prepare_work" &&
+        prepare.payload.workType === "short"
+    );
     assert(prompt.type === "agent.prompt");
     expect([core, agent]).toEqual(["core", "agent"]);
     expect(prepare.payload.workId).toBe(workspace.id);
@@ -291,6 +308,108 @@ it("refreshes the mapping with the current profile and prompt locale before each
   expect(request).not.toHaveBeenCalled();
 });
 
+it("starts a long Antigravity run with the current profile, scoped materials and no team", async () => {
+  const sessionId = "long_antigravity_session";
+  const runId = "long_antigravity_run";
+  const { setup } = setupFixture();
+  setup.setEnabled(true);
+  await setup.catalog("refresh");
+  setNativeLanguage("en-US", "en-US");
+  vi.spyOn(antigravity, "resolveAntigravityProxy").mockResolvedValue(undefined);
+  const longStore = new LongAgentConfigStore(root);
+  const { id, readAccess, welcomeShortcuts } = await longStore.resolve("long");
+  const systemPrompt = "Custom synthetic long instructions";
+  await longStore.save({
+    workspaceType: "long",
+    agents: [{ id, systemPrompt, readAccess, welcomeShortcuts }]
+  });
+  const longMapping = { ...mapping, workId: longWorkspace.bookId };
+  const requestCommand = vi.fn(
+    async (
+      _target: string,
+      command: CommandEnvelope
+    ): Promise<CommandResult> => {
+      let payload: unknown;
+      if (command.type === "catalog.queryMaterials") {
+        payload = { status: "ok", entries: [], total: 0, notices: [] };
+      } else if (command.type === "core.antigravity_prepare_work") {
+        payload = longMapping;
+      } else {
+        assert(command.type === "agent.prompt");
+        payload = {
+          sessionId,
+          runId,
+          runtime: {
+            mode: "provider",
+            provider: "antigravity",
+            model: model.id
+          },
+          acceptedAt: fetchedAt
+        };
+      }
+      return { status: "accepted", requestId: command.id, payload };
+    }
+  );
+  const requireAgentTeamConfigStore = vi.fn(() => {
+    throw new Error("Team lookup should not run");
+  });
+  const ctx = {
+    activeRuns: new Map(),
+    terminalRuns: new Set(),
+    pendingUsageContexts: new Map(),
+    supervisor: { requestCommand },
+    requireLongAgentConfigStore: () => longStore,
+    requireAgentTeamConfigStore,
+    antigravity: setup,
+    antigravityBridgeEntry: "/test/antigravity-bridge.js"
+  } as unknown as IpcCommandContext & {
+    antigravity: AntigravitySetup;
+    antigravityBridgeEntry: string;
+  };
+  const command = promptCommand(sessionId, "long");
+  await expect(handleSessionCommands(ctx, command)).resolves.toMatchObject({
+    status: "accepted"
+  });
+  const [query, prepare, prompt] = requestCommand.mock.calls.map(
+    ([, request]) => request
+  );
+  assert(query?.type === "catalog.queryMaterials");
+  assert(prepare?.type === "core.antigravity_prepare_work");
+  assert(prompt?.type === "agent.prompt");
+  const scope = {
+    bookType: "long",
+    bookId: longWorkspace.bookId,
+    stageId: "draft"
+  };
+  expect(query.payload).toMatchObject({ scope, mode: "list" });
+  expect(prepare.payload).toMatchObject({
+    workType: "long",
+    workId: longWorkspace.bookId,
+    instructions: expect.stringMatching(/^Custom synthetic long instructions/u),
+    rules: expect.stringContaining("single agent")
+  });
+  expect(prepare.payload).not.toHaveProperty("members");
+  expect(prompt.payload).toMatchObject({
+    externalAgent: selection,
+    antigravityRuntime: longMapping,
+    longAgentProfile: { systemPrompt },
+    workspaceContext: { longWorkspace, materialCatalog: { scope } }
+  });
+  for (const field of [
+    "subagentDefinitions",
+    "subagentRuntimeConfigs",
+    "runtimeConfig",
+    "webSearch"
+  ]) {
+    expect(prompt.payload).not.toHaveProperty(field);
+  }
+  expect(ctx.activeRuns.get(runId)).toMatchObject({
+    resourceId: longWorkspace.bookId,
+    materialScope: scope
+  });
+  expect(requireAgentTeamConfigStore).not.toHaveBeenCalled();
+});
+
 it("keeps the default off and rejects both send entry points before any local or network activity", async () => {
   const { setup, request, fetch, discover } = setupFixture();
   const ctx = {
@@ -312,6 +431,12 @@ it("keeps the default off and rejects both send entry points before any local or
   const options = commandContext(setup, request);
   await expect(
     handleSessionCommands(ctx, promptCommand("test_session"))
+  ).resolves.toMatchObject({
+    status: "rejected",
+    error: { code: "antigravity.disabled" }
+  });
+  await expect(
+    handleSessionCommands(ctx, promptCommand("test_long_session", "long"))
   ).resolves.toMatchObject({
     status: "rejected",
     error: { code: "antigravity.disabled" }
@@ -571,7 +696,10 @@ it.each([
     const catalog = new FolderCatalogStore({ userDataPath: root });
     await catalog.migrateSnapshot(snapshot);
     const request = vi.fn(async (_target: string, command: CommandEnvelope) => {
-      assert(command.type === "core.antigravity_prepare_work");
+      assert(
+        command.type === "core.antigravity_prepare_work" &&
+          command.payload.workType === "short"
+      );
       return {
         status: "accepted" as const,
         requestId: command.id,

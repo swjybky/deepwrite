@@ -6,6 +6,7 @@ import {
 } from "@deepwrite/contracts";
 import {
   AsyncEventQueue,
+  buildAntigravityLongTools,
   buildAntigravityShortTools,
   renderProposalSettlements,
   renderWriteApprovalResults,
@@ -81,6 +82,28 @@ function permitKey(name: string, args: unknown) {
 
 const mcpEnv = (name: string, value: string) => ({ name, value });
 
+function longPromptContext(input: AgentRunInput, english: boolean): string {
+  const work = input.workspaceContext?.longWorkspace;
+  if (!work) return "";
+  const chapter = work.navigation.chapterCards.find(
+    ({ id }) => id === work.activeChapterCardId
+  );
+  const volume = work.navigation.volumes.find(
+    ({ id }) => id === (chapter?.volumeId ?? work.plotFocus?.volumeId)
+  );
+  const location = [volume?.title, chapter?.title].filter(Boolean).join(" / ");
+  return [
+    location
+      ? `${english ? "Current location: " : "当前位置："}${location}`
+      : "",
+    work.agentsMd?.trim()
+      ? `${english ? "Work instructions" : "作品说明"} (AGENTS.md):\n${work.agentsMd.trim()}`
+      : ""
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 async function executeAntigravity(
   input: AgentRunInput,
   selection: NonNullable<AgentPromptCommandPayload["externalAgent"]>,
@@ -134,7 +157,10 @@ async function executeAntigravity(
       });
       return response;
     };
-    const tools = buildAntigravityShortTools(input, requestUserInput);
+    const shortTools = input.workspaceContext?.longWorkspace
+      ? undefined
+      : buildAntigravityShortTools(input, requestUserInput);
+    const tools = shortTools ?? buildAntigravityLongTools(input);
     const activeTools = new Set(
       tools.tools.map(({ name }) => `${DW_MCP_TOOL_PREFIX}${name}`)
     );
@@ -186,7 +212,7 @@ async function executeAntigravity(
               callSignal
             );
             if (callSignal.aborted) {
-              tools.settle([toolCallId]);
+              shortTools?.settle([toolCallId]);
               return signal.aborted ? abortResult() : timedOut();
             }
             const mapped = toRuntimeEvents(
@@ -207,7 +233,11 @@ async function executeAntigravity(
                 hasProposal = true;
               if (event.type !== "agent.tool_completed") emit(event);
             }
-            if (!hasProposal || input.writeApprovalMode === "auto-approve")
+            if (
+              !shortTools ||
+              !hasProposal ||
+              input.writeApprovalMode === "auto-approve"
+            )
               return { content: result.content };
             awaitingApproval = true;
             const response = await requestUserInput(
@@ -226,7 +256,7 @@ async function executeAntigravity(
               },
               callSignal
             );
-            tools.settle([toolCallId], response.writeApproval);
+            shortTools.settle([toolCallId], response.writeApproval);
             return mcpText(
               renderWriteApprovalResults(
                 response.writeApproval,
@@ -290,7 +320,8 @@ async function executeAntigravity(
       const reason = await antigravityPermissionReason(
         launch.cwd,
         tool,
-        activeTools
+        activeTools,
+        Boolean(shortTools)
       );
       if (signal.aborted || !prompting) return deny;
       if (reason) {
@@ -431,11 +462,13 @@ async function executeAntigravity(
       input.proposalSettlements,
       input.promptLocale
     );
+    const workspaceContext = longPromptContext(input, english);
     const prompt = [
       ...(history
         ? [{ type: "text", text: `Recent DeepWrite conversation:\n${history}` }]
         : []),
       ...(settlements ? [{ type: "text", text: settlements }] : []),
+      ...(workspaceContext ? [{ type: "text", text: workspaceContext }] : []),
       { type: "text", text: input.prompt },
       ...(input.attachments ?? []).map((attachment) =>
         attachment.kind === "image"

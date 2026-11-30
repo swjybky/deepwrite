@@ -68,6 +68,7 @@ interface LongMessageSendTarget {
   conversation: AgentConversationController;
   sessionId: string;
   draft: string;
+  externalAgent: AgentConversationController["externalAgent"]["value"];
   selectedModelId: string;
   thinkingLevel: ThinkingLevel;
   webSearchEnabled: boolean;
@@ -354,6 +355,7 @@ export function useLongConversationCoordinator(
       conversation,
       sessionId: conversation.sessionId.value,
       draft: conversation.draft.value,
+      externalAgent: conversation.externalAgent.value,
       selectedModelId: conversation.selectedModelId.value,
       thinkingLevel: conversation.thinkingLevel.value,
       webSearchEnabled: conversation.webSearchEnabled.value,
@@ -391,6 +393,7 @@ export function useLongConversationCoordinator(
       ) === target.fileId &&
       options.state.activeAgentProfile.value?.id === target.agentId &&
       target.conversation.sessionId.value === target.sessionId &&
+      target.conversation.externalAgent.value === target.externalAgent &&
       target.conversation.selectedModelId.value === target.selectedModelId &&
       target.conversation.thinkingLevel.value === target.thinkingLevel &&
       target.conversation.webSearchEnabled.value === target.webSearchEnabled &&

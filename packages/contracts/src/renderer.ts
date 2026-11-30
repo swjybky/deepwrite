@@ -671,7 +671,8 @@ export {
 export {
   PROPOSAL_SETTLEMENT_MAX_ITEMS,
   PROPOSAL_SETTLEMENT_TEXT_MAX_LENGTH,
-  PROPOSAL_SETTLEMENT_TITLE_MAX_LENGTH
+  PROPOSAL_SETTLEMENT_TITLE_MAX_LENGTH,
+  ProposalSettlementSchema
 } from "./session/proposal-settlements";
 
 export * from "./book-identity";

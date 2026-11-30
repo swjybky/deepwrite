@@ -34,9 +34,7 @@ const combined = computed(
     event.value?.payload.input.mode === "text_files_batch" &&
     Boolean(event.value.payload.input.preparation)
 );
-const manual = computed(
-  () => combined.value && props.item.approvalMode === "request-approval"
-);
+const manual = computed(() => props.item.approvalMode === "request-approval");
 const fileDiffs = computed(() =>
   combined.value && canDisplayContentFileDiff(props.item)
     ? longContentFileDiffs(props.item)
@@ -167,7 +165,7 @@ const statusMessage = computed(() => {
         @click="emit('reject')"
       >
         {{
-          combined
+          combined || manual
             ? proposalText("reject")
             : item.errorRetryable === false
               ? t("closeAndKeepFiles")

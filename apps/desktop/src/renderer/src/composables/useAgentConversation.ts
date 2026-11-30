@@ -182,6 +182,43 @@ export function useAgentConversation(
     listEditProposals: ctx.listEditProposals,
     upsertEditProposal: ctx.upsertEditProposal,
     updateEditProposal: ctx.updateEditProposal,
+    recordProposalOutcome(sessionId, runId, proposalId, settlement) {
+      if (!ctx.persistenceNotificationsEnabled) return;
+      const active = sessionId === ctx.sessionId.value;
+      const stored = active
+        ? undefined
+        : ctx.storedConversations.value.find(
+            (record) => record.sessionId === sessionId
+          );
+      const messages = active ? ctx.messages.value : stored?.messages;
+      const message = messages?.find(
+        (item) => item.role === "assistant" && item.runId === runId
+      );
+      if (!message) return;
+      const previous = message.proposalOutcomes;
+      const settledAt = ctx.nextConversationTimestamp();
+      const value = [
+        ...(previous ?? []).filter((item) => item.proposalId !== proposalId),
+        { ...settlement, proposalId, settledAt }
+      ];
+      message.proposalOutcomes = value;
+      if (stored) {
+        stored.updatedAt = settledAt;
+        ctx.persistenceMutationRevision += 1;
+        ctx.persistenceJournal.record(
+          {
+            type: "field",
+            message,
+            path: ["proposalOutcomes"],
+            previous,
+            value,
+            removed: false
+          },
+          sessionId
+        );
+        ctx.emitPersistenceSnapshot();
+      }
+    },
     handleEvent: ctx.handleEvent,
     submitUserInput: ctx.userInput.submit,
     sendMessage: ctx.sendMessage,

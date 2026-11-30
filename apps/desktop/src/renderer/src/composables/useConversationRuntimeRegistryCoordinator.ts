@@ -227,7 +227,9 @@ export function useConversationRuntimeRegistryCoordinator(
       ...history?.hooks,
       ...(scope.startsWith("book:")
         ? { externalAgentWorkId: scope.slice(5) }
-        : {}),
+        : scope.startsWith("long:")
+          ? { externalAgentWorkId: scope }
+          : {}),
       onPersistenceChange: scheduleConversation,
       ...(persistenceEnabled && options.store.flushPersistence
         ? {

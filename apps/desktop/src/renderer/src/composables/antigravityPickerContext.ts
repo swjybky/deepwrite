@@ -1,4 +1,5 @@
 import { computed, ref, watch, type InjectionKey } from "vue";
+import type { LongAgentId } from "@deepwrite/contracts";
 import { createScopedTranslator } from "../i18n";
 import type { PopupSelectOption } from "../types/popupSelect";
 import { uiMessage } from "../ui-feedback";
@@ -15,13 +16,16 @@ const reasoning = createScopedTranslator("workspace.conversationModelOptions");
 
 export function useAntigravityPicker(
   workId: () => string | undefined,
-  conversation: () => AgentConversationController,
+  conversation: () => AgentConversationController | null,
   featureEnabled: () => boolean,
-  goLogin: () => void = () => undefined
+  goLogin: () => void = () => undefined,
+  longAgentId: () => LongAgentId | undefined = () => undefined
 ) {
-  const enabled = computed(() => Boolean(workId() && featureEnabled()));
+  const enabled = computed(() =>
+    Boolean(workId() && conversation() && featureEnabled())
+  );
   const selection = computed(() =>
-    workId() ? conversation().externalAgent.value : undefined
+    workId() ? conversation()?.externalAgent.value : undefined
   );
   const { api, setup, loadCatalog } = useAntigravitySetup(() => enabled.value);
   const catalog = computed(() => setup.value?.catalog);
@@ -51,7 +55,7 @@ export function useAntigravityPicker(
       refreshing.value = false;
     }
   }
-  const sessionId = () => conversation().sessionId.value;
+  const sessionId = () => conversation()?.sessionId.value;
   watch(
     [enabled, workId, sessionId],
     ([active]) => {
@@ -60,7 +64,7 @@ export function useAntigravityPicker(
     { immediate: true }
   );
   watch(
-    [enabled, workId, sessionId],
+    [enabled, workId, sessionId, longAgentId],
     () => {
       generation += 1;
       preparing.value = false;
@@ -114,25 +118,38 @@ export function useAntigravityPicker(
   function clear() {
     generation += 1;
     preparing.value = false;
-    if (workId()) conversation().selectExternalAgent(undefined);
+    if (workId()) conversation()?.selectExternalAgent(undefined);
   }
 
   async function select(value: string) {
     const work = workId();
+    const controller = conversation();
+    const agentId = longAgentId();
     const option = catalog.value?.models.find(
       ({ id }) => antigravityOptionId(id) === value
     );
-    if (!enabled.value || !work || !option || !api || preparing.value) return;
+    if (
+      !enabled.value ||
+      !work ||
+      !controller ||
+      !option ||
+      !api ||
+      preparing.value
+    )
+      return;
     const generationAtStart = ++generation;
+    const preparedKey = JSON.stringify([work, agentId]);
     try {
-      if (preparedWork !== work) {
+      if (preparedWork !== preparedKey) {
         preparing.value = true;
-        await api.prepareWork(work);
-        preparedWork = work;
+        if (agentId) await api.prepareWork(work, agentId);
+        else await api.prepareWork(work);
+        preparedWork = preparedKey;
       }
-      if (generation !== generationAtStart || workId() !== work) return;
+      if (generation !== generationAtStart || controller !== conversation())
+        return;
       const level = selection.value?.thoughtLevel;
-      conversation().selectExternalAgent({
+      controller.selectExternalAgent({
         provider: "antigravity",
         model: option.id,
         ...(level && option.thoughtLevels.some(({ id }) => id === level)
@@ -153,7 +170,7 @@ export function useAntigravityPicker(
       selection.value &&
       thoughtOptions.value.some(({ value: option }) => option === value)
     )
-      conversation().selectExternalAgent({
+      conversation()?.selectExternalAgent({
         ...selection.value,
         thoughtLevel: value
       });

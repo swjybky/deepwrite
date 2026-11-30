@@ -221,7 +221,7 @@ export const agentCommands = {
         "external-agent": {
           type: "string",
           valueName: "antigravity",
-          description: "短篇使用 Antigravity 原生智能体"
+          description: "短篇和长篇使用 Antigravity 原生智能体"
         },
         model: {
           type: "string",

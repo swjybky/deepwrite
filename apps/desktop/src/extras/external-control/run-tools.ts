@@ -76,10 +76,10 @@ export async function runAgent(
   await ensureWindowReady(context);
   assertNoActiveRun(context, [input.workId ?? input.libraryId ?? ""]);
   const target = await resolveTarget(context, input);
-  if (externalAgent && target.kind !== "short")
+  if (externalAgent && target.kind !== "short" && target.kind !== "long")
     throw new ExternalControlError(
       "external.invalid_input",
-      "Antigravity 仅支持短篇作品。"
+      "Antigravity 仅支持短篇和长篇作品。"
     );
   return parseRun(
     await context.windowRequest({

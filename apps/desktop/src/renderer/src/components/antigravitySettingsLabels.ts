@@ -6,10 +6,10 @@ export const antigravitySettingsT = registerFeatureMessages(
     "zh-CN": {
       experimental: "实验性",
       intro:
-        "用 Google Antigravity 的原生智能体写短篇。需要 Antigravity CLI 和 Google 账号。",
+        "用 Google 的原生智能体写短篇和长篇。需要 Antigravity CLI 和 Google 账号。",
       enable: "启用",
-      useInShort: "在短篇中使用 Antigravity",
-      enableHint: "打开后，短篇的模型选择器会显示 Antigravity。",
+      useInFiction: "在短篇和长篇中使用 Antigravity",
+      enableHint: "在短篇和长篇的模型选择器中显示 Antigravity。",
       runtime: "运行环境",
       unknown: "尚未检测",
       detecting: "正在检测本机程序…",
@@ -69,10 +69,11 @@ export const antigravitySettingsT = registerFeatureMessages(
     "en-US": {
       experimental: "Experimental",
       intro:
-        "Write short stories with Google's native Antigravity agent. Requires the Antigravity CLI and a Google account.",
+        "Write fiction with Google's native agent. Requires the Antigravity CLI and a Google account.",
       enable: "Enable",
-      useInShort: "Use Antigravity in short stories",
-      enableHint: "Shows Antigravity in the short story model picker.",
+      useInFiction: "Use Antigravity in short and long fiction",
+      enableHint:
+        "Shows Antigravity in the model picker for short and long fiction.",
       runtime: "Runtime",
       unknown: "Not checked yet",
       detecting: "Looking for the CLI…",

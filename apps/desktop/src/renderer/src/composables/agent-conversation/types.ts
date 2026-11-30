@@ -14,6 +14,7 @@ import type {
   ModelConfig,
   ModelSettings,
   MysteryWorkspaceRuntimeContext,
+  ProposalSettlement,
   SystemEventEnvelope,
   ThinkingLevel,
   UserPromptAttachment,
@@ -205,6 +206,12 @@ export interface AgentConversationController extends Pick<
     proposalId: string,
     patch: Partial<AgentEditProposal>
   ): AgentEditProposal | undefined;
+  recordProposalOutcome(
+    sessionId: string,
+    runId: string,
+    proposalId: string,
+    settlement: ProposalSettlement
+  ): void;
   handleEvent(event: SystemEventEnvelope): void;
   submitUserInput(answers: AgentUserInputAnswer[]): Promise<boolean>;
   sendMessage(

@@ -1,6 +1,7 @@
 import {
   AgentEvaluationSnapshotSchema,
-  conversationSyncRemoteSchema
+  conversationSyncRemoteSchema,
+  ProposalSettlementSchema
 } from "@deepwrite/contracts/renderer";
 import type {
   AgentEditProposal,
@@ -233,6 +234,17 @@ export function parseStoredMessage(value: unknown): ChatMessage | undefined {
       return undefined;
     }
     message.editProposals = editProposals;
+  }
+
+  if (message.role === "assistant" && Array.isArray(value.proposalOutcomes)) {
+    const outcomes = value.proposalOutcomes.flatMap((outcome) => {
+      if (!isRecord(outcome)) return [];
+      const { proposalId, settledAt, ...settlement } = outcome;
+      if (typeof proposalId !== "string" || !validDate(settledAt)) return [];
+      const parsed = ProposalSettlementSchema.safeParse(settlement);
+      return parsed.success ? [{ ...parsed.data, proposalId, settledAt }] : [];
+    });
+    if (outcomes.length) message.proposalOutcomes = outcomes;
   }
 
   if (

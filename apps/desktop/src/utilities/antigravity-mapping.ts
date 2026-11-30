@@ -1,13 +1,22 @@
-import { lstat, mkdir, readFile, realpath, unlink } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  unlink
+} from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { sha256Hex, writeFileAtomic } from "@deepwrite/shared/node";
 import {
   AntigravityMappingPathSchema,
   AntigravityWorkInputSchema,
+  LongBookIdSchema,
   parseSkillMarkdown,
   type CommandEnvelope
 } from "@deepwrite/contracts";
 import type { FolderCatalogStore } from "./folder-catalog-store";
+import type { LongWorkspaceService } from "./long-workspace-service";
 
 type PrepareWork = Extract<
   CommandEnvelope,
@@ -202,9 +211,55 @@ export async function writeMappingBase(
     await writeFileAtomic(path, content);
 }
 
+async function prepareWorkDirectories(profile: string, workId: string) {
+  const { root, home, tmp } = await prepareAntigravityDirectories(profile);
+  const works = await directory(join(root, "works"));
+  await assertIsolatedAncestors(works);
+  const name = workId.replaceAll(":", "%3A");
+  const cwd = await directory(join(works, name));
+  if (!(await readdir(works)).includes(name))
+    throw new Error("Antigravity mapping collides with another work.");
+  if (await inspectMappingPath(join(cwd, ".git")))
+    throw new Error("Antigravity mapping must not be a repository.");
+  return {
+    workId,
+    home,
+    tmp,
+    cwd,
+    sessionsFile: resolve(root, "sessions.json")
+  };
+}
+
+const rulesFile = (rules: string) =>
+  fixed(
+    ".agents/rules/deepwrite.md",
+    `---\ntrigger: always_on\n---\n${rules}\n`
+  );
+
+export async function prepareAntigravityLongMapping(
+  profile: string,
+  input: Extract<PrepareWork, { workType: "long" }>,
+  catalog: Pick<LongWorkspaceService, "resolveProjectDirectory">
+) {
+  const workId = LongBookIdSchema.parse(input.workId);
+  await catalog.resolveProjectDirectory(workId);
+  const mapping = await prepareWorkDirectories(profile, workId);
+  if (await inspectMappingPath(join(mapping.cwd, ".deepwrite")))
+    throw new Error("Antigravity mapping collides with a short work.");
+  for (const { path, content } of [
+    fixed("AGENTS.md", `${input.instructions}\n`),
+    rulesFile(input.rules)
+  ]) {
+    const location = (await mappingLocation(mapping.cwd, path, true))!;
+    if ((await readMappedFile(location))?.toString("utf8") !== content)
+      await writeFileAtomic(location, content);
+  }
+  return mapping;
+}
+
 export async function prepareAntigravityMapping(
   profile: string,
-  input: PrepareWork,
+  input: Extract<PrepareWork, { workType: "short" }>,
   catalog: Pick<FolderCatalogStore, "indexSnapshot" | "readDocument">
 ) {
   const { workId } = AntigravityWorkInputSchema.parse(input);
@@ -212,12 +267,8 @@ export async function prepareAntigravityMapping(
   const work = index.books.find((book) => book.id === workId);
   if (!work || work.bookType !== "short")
     throw new Error("Antigravity requires an existing short work.");
-  const { root, home, tmp } = await prepareAntigravityDirectories(profile);
-  const works = await directory(join(root, "works"));
-  await assertIsolatedAncestors(works);
-  const cwd = await directory(join(works, workId));
-  if (await inspectMappingPath(join(cwd, ".git")))
-    throw new Error("Antigravity mapping must not be a repository.");
+  const mapping = await prepareWorkDirectories(profile, workId);
+  const { cwd } = mapping;
   const manifestPath = join(
     await directory(join(cwd, ".deepwrite")),
     "manifest.json"
@@ -235,10 +286,7 @@ export async function prepareAntigravityMapping(
       "AGENTS.md",
       `${input.instructions}\n${roles ? `\nAvailable subagents (use the names after the colon as TypeName):\n${roles}\n` : ""}`
     ),
-    fixed(
-      ".agents/rules/deepwrite.md",
-      `---\ntrigger: always_on\n---\n${input.rules}\n`
-    ),
+    rulesFile(input.rules),
     ...members.map((member) => {
       const name = member.nativeName;
       return fixed(
@@ -321,11 +369,5 @@ export async function prepareAntigravityMapping(
     else files.push(old);
   }
   await writeMappingFiles(manifestPath, workId, files, previous);
-  return {
-    workId,
-    home,
-    tmp,
-    cwd,
-    sessionsFile: resolve(root, "sessions.json")
-  };
+  return mapping;
 }

@@ -21,6 +21,8 @@
 3. 新建章节：展开分卷，点分卷行右侧的 `+`（按钮名「在<卷名>新增小节」）→「新建小节」弹窗，填小节名称，可选关联剧情点，点「确认新建」。
 4. 点章节进入编辑区写正文；对话区可以让长篇智能体按章写作。
 
+**Antigravity**：在「设置 → 实验性功能 → Antigravity」开启后，回到长篇，从对话区的「模型配置」选择 Antigravity 模型。它沿用本书当前智能体的提示词和章节上下文，以单智能体运行，不改变本书的团队配置。请求批准时，提案留在对话中审阅，不暂停本轮回复；批准后才保存，审阅结果会随下一轮消息告知智能体。
+
 ## 3. 前后端对应
 
 **Renderer**
@@ -56,6 +58,7 @@ Main 把 `long.*` 转给 Core 处理：
 
 - 长篇工具：`packages/pi-runtime-adapter/src/long-agent-tools/`
 - 提示词：`prompts-long*.ts`
+- Antigravity：`components/LongWorkspaceModule.vue` → 模型配置 → `session.prompt`。Core 只准备规则，不复制正文、素材或技能。`packages/pi-runtime-adapter/src/long-agent-tools/antigravity-tools.ts` 提供读、查、新建和编辑提案，以及 `query_linked_material_entries`、`load_skill`、`propose_continuity_commit`；没有副本回写。通用设置、模型目录和 CLI 参数见[创作空间智能体写作](workspace-agent.md)。
 
 **磁盘数据**
 

@@ -78,22 +78,23 @@
 - 读：经 Main 授权的只读桥读作品。
 - 写：接受提案后由 Core 落盘到 `workspace/books/<书名>/stages/...`，并处理版本冲突。
 
-**Antigravity（仅短篇）**
+**Antigravity（短篇与长篇）**
 
-- 先打开「设置 → 实验性功能 → Antigravity」（默认关闭）。回到短篇，在「模型配置 → 全部模型」或左栏的「Antigravity」分类里选择模型和思考等级，然后发送消息、审阅提案。
+- 先打开「设置 → 实验性功能 → Antigravity」（默认关闭）。回到短篇或长篇，在「模型配置 → 全部模型」或左栏的「Antigravity」分类里选择模型和思考等级，然后发送消息、审阅提案。
 - Antigravity 选择按对话保留；同一作品的新对话沿用该书最近一次选择，改选普通模型即清除。关闭开关后，选过的对话显示「Antigravity 已关闭」且不能发送；重新打开会恢复该选择。
-- `ConversationModelConfigSelect.vue`、`ModelPickerPanel.vue` → `composables/antigravityPickerContext.ts` → `window.deepwrite.antigravity.catalog({ mode })`、`prepareWork(workId)` → `main/ipc/antigravity-commands.ts`。切换对话只读目录，第一次打开菜单可拉取一次；之后用分组标题旁的刷新图标更新，失败保留旧列表。发送走 `session.prompt`，Main 校验开关和缓存目录后转给 `utilities/antigravity-run.ts`。
-- `utilities/antigravity-mapping.ts` 在 profile 的 `antigravity/works/<作品id>/` 准备规则、技能、素材和启用的团队成员，不复制作品文档、不建软链。正文只经本轮 MCP 工具读取或生成提案。请求批准时，审批结果会回到原生会话；等待超时则在后续轮次补报。会话关联保存在 `antigravity/sessions.json`。
-- 团队成员由 Antigravity 原生委派，提示词要求成员只处理映射目录内的素材和技能副本；成员不能调用 DeepWrite MCP。主智能体在委派时附上所需的正文或设定，收回结果后自行通过 DeepWrite 工具提交作品文档修改。ACP 1.5.17 实测日志：`test/2026-11-28-antigravity-short/acp-probe/run-team-{withmcp,nomcp,notools}.log`。
+- `ConversationModelConfigSelect.vue`、`ModelPickerPanel.vue` → `composables/antigravityPickerContext.ts` → `window.deepwrite.antigravity.catalog({ mode })`、`prepareWork(workId, longAgentId?)` → `main/ipc/antigravity-commands.ts`。切换对话只读目录，第一次打开菜单可拉取一次；之后用分组标题旁的刷新图标更新，失败保留旧列表。发送走 `session.prompt`，Main 校验开关和缓存目录后转给 `utilities/antigravity-run.ts`。
+- Core 通过 `utilities/antigravity-mapping.ts` 在 profile 的 `antigravity/works/<作品id>/` 准备规则，不复制作品文档、不建软链。正文只经本轮 MCP 工具读取或生成提案；会话关联保存在 `antigravity/sessions.json`，只恢复同作品、同对话的会话。
+- 短篇映射还会准备技能、素材和启用的团队成员。请求批准时，审批结果会回到原生会话；等待超时则在后续轮次补报。团队成员由 Antigravity 原生委派，提示词要求成员只处理映射目录内的素材和技能副本；成员不能调用 DeepWrite MCP。主智能体在委派时附上所需的正文或设定，收回结果后自行通过 DeepWrite 工具提交作品文档修改。ACP 1.5.17 实测日志：`test/2026-11-28-antigravity-short/acp-probe/run-team-{withmcp,nomcp,notools}.log`。
 - 在 [Antigravity 设置](settings-models.md) 中检测本机 CLI 或下载安装，独立检测 Google 账号；初次拉取因未登录失败时，模型分组提供「去登录」。需要代理时，先打开「设置 → 常规 → 网络代理」。团队成员的 DeepWrite 自定义模型、并行和抽卡设置不适用。
-- 运行结束后（包括失败或停止），有素材或技能副本改动时，对话末尾显示「Antigravity 副本改动」。每项列出来源库、增删行和其他绑定作品；可逐项或批量确认回写、放弃改动。来源版本变化时不覆盖，放弃可从来源重新同步副本。`AntigravityWritebackCard.vue` → `window.deepwrite.antigravity.mappingChanges(workId)` / `applyMappingWriteback(workId, entries)` → `utilities/antigravity-writeback.ts`。
+- 短篇运行结束后（包括失败或停止），有素材或技能副本改动时，对话末尾显示「Antigravity 副本改动」。每项列出来源库、增删行和其他绑定作品；可逐项或批量确认回写、放弃改动。来源版本变化时不覆盖，放弃可从来源重新同步副本。`AntigravityWritebackCard.vue` → `window.deepwrite.antigravity.mappingChanges(workId)` / `applyMappingWriteback(workId, entries)` → `utilities/antigravity-writeback.ts`。
+- 长篇只保留规则；通过 `query_linked_material_entries` 和 `load_skill` 只读使用本书关联资料，没有副本或回写卡。长篇以单智能体运行，切回普通模型后团队配置照旧。提案不会暂停本轮运行；客户端按审批模式保存，审阅结果随下一轮消息告知智能体。参见[长篇工作台](long-workspace.md)。
 
 **对话存储**
 
 - 位置：`profile/renderer-state/conversations.sqlite`，由 conversation-storage worker 写入。
 - 表：`scopes`、`sessions`、`messages`、`nodes`、`chunks`。
 - 作用域键：`conversation-history:<作品id>%3Achat`。
-- 工具参数与结果、提案状态都存在消息的 details 里：`toolCalls`、`editProposals`。
+- 工具参数、结果和提案状态存在消息里：`toolCalls`、`editProposals`。长篇 Antigravity 的连续性审阅结果也随对话保留。
 
 **相关设置**
 
@@ -123,9 +124,9 @@ pnpm -s ctl agent assert <runId> --tools "read,edit|write" --doc "第一节 · �
 pnpm -s ctl agent trace <runId> --full            # 查参数、结果、哪一步失败
 ```
 
-**Antigravity 界面回归**（待隔离实例验收）：打开短篇的模型菜单，确认首次拉取、手动刷新失败保留旧模型，以及首次拉取未登录时「去登录」打开正确设置页。选一个模型后关闭开关，确认按钮显示「Antigravity 已关闭」且发送不清空草稿；重新开启后核对原选择，再新建同书对话核对继承。
+**Antigravity 界面回归**（待隔离实例验收）：打开短篇和长篇的模型菜单，确认首次拉取、手动刷新失败保留旧模型，以及首次拉取未登录时「去登录」打开正确设置页。选一个模型后关闭开关，确认按钮显示「Antigravity 已关闭」且发送不清空草稿；重新开启后核对原选择，再新建同书对话核对继承。
 
-**Antigravity 接口路径**：只在短篇的隔离测试实例中使用。先在设置中开启功能并取得模型列表。`--model` 取目录返回的模型 `id`（非展示名称）；`--thought-level` 可省略，采用该模型默认档位。`--new`、`--session`、`--mode`、`--no-wait` 沿用普通运行。
+**Antigravity 接口路径**：只在隔离测试实例中使用。以下是短篇的验证示例；长篇用同一 `agent run` 命令传长篇作品 id，正文提案用 `edit`。先在设置中开启功能并取得模型列表。`--model` 取目录返回的模型 `id`（非展示名称）；`--thought-level` 可省略，采用该模型默认档位。`--new`、`--session`、`--mode`、`--no-wait` 沿用普通运行。
 
 ```bash
 pnpm -s ctl app ipc antigravity.catalog --args '[{"mode":"read"}]'

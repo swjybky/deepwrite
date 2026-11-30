@@ -1,6 +1,7 @@
 import {
   AntigravityMappingChangesSchema,
   AntigravityMappingResultSchema,
+  AntigravityPrepareWorkInputSchema,
   AntigravityWritebackInputSchema,
   AntigravityWritebackResultSchema,
   AntigravityLoginStartResultSchema,
@@ -122,9 +123,12 @@ export const antigravity: AntigravityApi = {
       )
     );
   },
-  async prepareWork(workId) {
+  async prepareWork(workId, longAgentId) {
     const id = browserId("cmd_antigravity_prepare_work");
-    const payload = AntigravityWorkInputSchema.parse({ workId });
+    const payload = AntigravityPrepareWorkInputSchema.parse({
+      workId,
+      longAgentId
+    });
     return AntigravityMappingResultSchema.parse(
       await invokeCommand(
         createEnvelope("antigravity.prepareWork", payload, { id })

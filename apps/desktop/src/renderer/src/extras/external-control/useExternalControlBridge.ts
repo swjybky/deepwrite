@@ -236,7 +236,10 @@ export function useExternalControlBridge(ports: ExternalControlBridgePorts) {
     await open(request.target);
     await waitForRestoredConversation();
     await waitUntilSettled(request.target);
-    const teamMode = await resolveTeamMode(request);
+    const teamMode =
+      request.target.kind === "long" && request.externalAgent
+        ? "normal"
+        : await resolveTeamMode(request);
     const conversation = ports.conversation();
     if (!conversation) {
       throw new BridgeFailure(

@@ -74,8 +74,11 @@ export function createPersistenceJournal(ctx: JournalContext) {
       (record) => record.sessionId === sessionId
     );
   }
-  function record(mutation?: MessageMutation): void {
-    const state = requireSession(ctx.sessionId.value);
+  function record(
+    mutation?: MessageMutation,
+    sessionId = ctx.sessionId.value
+  ): void {
+    const state = requireSession(sessionId);
     const revision = ctx.persistenceMutationRevision;
     state.metadataRevision = revision;
     if (mutation?.type === "structure") {

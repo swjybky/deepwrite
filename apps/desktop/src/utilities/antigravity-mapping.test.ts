@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { lstat, readdir, symlink, unlink, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  readdir,
+  realpath,
+  symlink,
+  unlink,
+  writeFile
+} from "node:fs/promises";
 import { createHash } from "node:crypto";
 import {
+  prepareAntigravityLongMapping,
   prepareAntigravityMapping,
   readMappingFiles
 } from "./antigravity-mapping";
+import { LongWorkspaceService } from "./long-workspace-service";
 import {
   antigravityMappingChanges,
   applyAntigravityMappingWriteback
@@ -32,6 +42,7 @@ async function fileContents(root: string): Promise<string[]> {
 }
 
 const input = {
+  workType: "short" as const,
   workId: "book-existing",
   instructions: "Synthetic system prompt",
   rules: "Use the workspace tools",
@@ -283,6 +294,95 @@ describe("Antigravity Core mapping", () => {
       await symlink(outside, join(cwd, file.path));
       await expect(apply(file.path)).rejects.toThrow("symbolic links");
       expect(await readFile(outside, "utf8")).toBe("untouched");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("writes only rules for registered long works and isolates each mapping", async () => {
+    const root = await realpath(await makeTemporaryRoot("dw-ag-map-long-"));
+    try {
+      const books = join(root, "books");
+      await mkdir(books);
+      const catalog = new LongWorkspaceService({ userDataPath: root });
+      const first = await catalog.create(books, {
+        title: "First fixture",
+        genre: "悬疑"
+      });
+      const second = await catalog.create(books, {
+        title: "Second fixture",
+        genre: "悬疑"
+      });
+      const bodyPath = join(
+        await catalog.resolveProjectDirectory(first.book.id),
+        first.book.workspaceIndex.chapters[0]!.body.path
+      );
+      await writeFile(bodyPath, "Unmapped synthetic prose");
+      const folderCatalog = new FolderCatalogStore({ userDataPath: root });
+      await folderCatalog.migrateSnapshot(catalogFixture());
+      const short = await prepareAntigravityMapping(root, input, folderCatalog);
+      const prepare = (workId: string, instructions: string) =>
+        prepareAntigravityLongMapping(
+          root,
+          {
+            workType: "long",
+            workId,
+            instructions,
+            rules: "Use the long workspace tools only"
+          },
+          catalog
+        );
+      const a = await prepare(first.book.id, "First work instructions");
+      const b = await prepare(second.book.id, "Second work instructions");
+      expect(a.cwd).toBe(join(root, "antigravity", "works", first.book.id));
+      expect(new Set([a.cwd, b.cwd, short.cwd]).size).toBe(3);
+      expect((await readdir(a.cwd)).sort()).toEqual([".agents", "AGENTS.md"]);
+      expect(await readdir(join(a.cwd, ".agents"))).toEqual(["rules"]);
+      expect(await readdir(join(a.cwd, ".agents", "rules"))).toEqual([
+        "deepwrite.md"
+      ]);
+      expect((await fileContents(a.cwd)).sort()).toEqual([
+        "---\ntrigger: always_on\n---\nUse the long workspace tools only\n",
+        "First work instructions\n"
+      ]);
+      expect(await readFile(join(b.cwd, "AGENTS.md"), "utf8")).toBe(
+        "Second work instructions\n"
+      );
+      expect(await readFile(bodyPath, "utf8")).toBe("Unmapped synthetic prose");
+      await expect(
+        antigravityMappingChanges(root, first.book.id, folderCatalog)
+      ).rejects.toThrow();
+      await expect(
+        prepareAntigravityMapping(
+          root,
+          { ...input, workId: first.book.id },
+          folderCatalog
+        )
+      ).rejects.toThrow();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects missing long works before creating a mapping", async () => {
+    const root = await realpath(await makeTemporaryRoot("dw-ag-missing-long-"));
+    try {
+      const catalog = new LongWorkspaceService({ userDataPath: root });
+      await expect(
+        prepareAntigravityLongMapping(
+          root,
+          {
+            workType: "long",
+            workId: "longbook_missing",
+            instructions: "Synthetic",
+            rules: "Synthetic"
+          },
+          catalog
+        )
+      ).rejects.toThrow(/不存在|未注册/u);
+      await expect(lstat(join(root, "antigravity"))).rejects.toMatchObject({
+        code: "ENOENT"
+      });
     } finally {
       await rm(root, { recursive: true, force: true });
     }

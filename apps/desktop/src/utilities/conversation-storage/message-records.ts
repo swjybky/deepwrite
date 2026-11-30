@@ -19,6 +19,7 @@ const DETAIL_FIELDS = new Set([
   "processingSteps",
   "subagentRuns",
   "editProposals",
+  "proposalOutcomes",
   "contextCompactions",
   "evaluationSnapshot"
 ]);

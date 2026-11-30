@@ -1,5 +1,6 @@
 import type { CommandEnvelope, CommandResult } from "@deepwrite/contracts";
 import {
+  prepareAntigravityLongWork,
   prepareAntigravityWork,
   type AntigravityUtilityRequest
 } from "../antigravity";
@@ -9,6 +10,7 @@ import {
   type AntigravitySetup
 } from "../antigravity-setup";
 import { nativeLocale } from "../native-i18n";
+import type { LongAgentConfigStore } from "../long-agent-config-store";
 import type { WorkspaceAgentConfigStore } from "../workspace-agent-config-store";
 import { rejectedResult } from "./errors";
 
@@ -20,6 +22,7 @@ type AntigravityCommandContext = {
   setup: AntigravitySetup;
   request: AntigravityUtilityRequest;
   requireWorkspaceAgentConfigStore: () => WorkspaceAgentConfigStore;
+  requireLongAgentConfigStore: () => LongAgentConfigStore;
   mainFrame: boolean;
   verificationAllowed: boolean;
   runForVerification: (input: VerificationInput) => Promise<unknown>;
@@ -49,6 +52,7 @@ export async function handleAntigravitySetupCommand(
     setup,
     request,
     requireWorkspaceAgentConfigStore,
+    requireLongAgentConfigStore,
     mainFrame,
     verificationAllowed,
     runForVerification
@@ -101,16 +105,28 @@ export async function handleAntigravitySetupCommand(
         return accepted(
           await setup.legacyStatus(command.payload.refresh === true)
         );
-      case "antigravity.prepareWork":
+      case "antigravity.prepareWork": {
         setup.requireEnabled();
+        const { workId, longAgentId } = command.payload;
         return accepted(
-          await prepareAntigravityWork(
-            request,
-            command.payload.workId,
-            await requireWorkspaceAgentConfigStore().resolve("short", "short"),
-            nativeLocale()
-          )
+          longAgentId
+            ? await prepareAntigravityLongWork(
+                request,
+                workId,
+                await requireLongAgentConfigStore().resolve(longAgentId),
+                nativeLocale()
+              )
+            : await prepareAntigravityWork(
+                request,
+                workId,
+                await requireWorkspaceAgentConfigStore().resolve(
+                  "short",
+                  "short"
+                ),
+                nativeLocale()
+              )
         );
+      }
       case "antigravity.runForVerification":
         setup.requireEnabled();
         if (!verificationAllowed || !mainFrame)

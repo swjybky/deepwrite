@@ -13,6 +13,7 @@ import { LongWorkspaceService } from "../../utilities/long-workspace-service";
 import { MysteryWorkspaceService } from "../../utilities/mystery-store";
 import type { CoreRequest } from "./core-client";
 import { searchText } from "./search-text";
+import { runAgent } from "./run-tools";
 import {
   callExternalControlTool,
   type ExternalControlAppState
@@ -222,6 +223,39 @@ describe("external read tools against real stores", () => {
     expect(long.works.map(({ id }) => id)).toEqual([longId]);
     const mysteryOnly = await call<Listing>("list_works", { type: "mystery" });
     expect(mysteryOnly.works.map(({ id }) => id)).toEqual([mysteryId]);
+  });
+
+  it("routes a long Antigravity verification request to the work's conversation", async () => {
+    const run = {
+      runId: "synthetic-agent-run",
+      status: "running",
+      reply: "",
+      changes: []
+    };
+    const windowRequest = vi.fn(async () => run);
+    const externalAgent = {
+      provider: "antigravity",
+      model: "synthetic-model"
+    } as const;
+    await expect(
+      runAgent(
+        {
+          ...state,
+          windowRequest,
+          trash: createTrashStore({ directory: () => join(root, "trash") }),
+          client: { name: "test-client" }
+        },
+        { workId: longId, message: "Read the chapter", newConversation: true },
+        externalAgent
+      )
+    ).resolves.toEqual(run);
+    expect(windowRequest).toHaveBeenCalledExactlyOnceWith({
+      action: "start_run",
+      target: { kind: "long", id: longId },
+      message: "Read the chapter",
+      newConversation: true,
+      externalAgent
+    });
   });
 
   it("describes a short work without its text", async () => {

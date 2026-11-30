@@ -6,6 +6,7 @@ import type {
   LongBookSummary,
   LongWorkspaceIndexSnapshot,
   LongWorkspaceRuntimeContext,
+  ProposalSettlementStatus,
   SystemEventEnvelope
 } from "@deepwrite/contracts";
 import { computed, nextTick, type Ref } from "vue";
@@ -86,6 +87,11 @@ export function useLongProposalRuntimeCoordinator(
     },
     prepareAutoApprove: prepareAutomaticProposal,
     onApplied: handleProposalApplied,
+    onRejected: (event) => recordOutcome(event, "rejected"),
+    onContinuityFinalizationFailed: (event) => {
+      recordOutcome(event, "failed");
+      return false;
+    },
     notifications
   });
   // A paused user-review run also waits for this queue; a rejected item
@@ -168,9 +174,24 @@ export function useLongProposalRuntimeCoordinator(
     return !disposed && refreshed;
   }
 
+  function recordOutcome(
+    event: LongWorkspaceProposalEvent,
+    status: ProposalSettlementStatus
+  ): void {
+    const { bookId, sessionId, runId, runtime, summary } = event.payload;
+    if (disposed || runtime.provider !== "antigravity") return;
+    for (const [, conversation] of bookConversationEntries(bookId)) {
+      conversation.recordProposalOutcome(sessionId, runId, event.id, {
+        title: clipWriteApprovalTitle(summary),
+        status
+      });
+    }
+  }
+
   async function handleProposalApplied(
     event: LongWorkspaceProposalEvent
   ): Promise<void> {
+    recordOutcome(event, "saved");
     await refreshWorkspaceAfterProposal(event.payload.bookId);
   }
 

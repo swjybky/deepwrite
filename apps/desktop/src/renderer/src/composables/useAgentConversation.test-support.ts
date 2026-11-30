@@ -29,6 +29,7 @@ import {
   longWorldbuildingItemContentPath,
   longWorldbuildingItemFileId,
   type DeepWriteApi,
+  type LongWorkspaceRuntimeContext,
   type ModelSettings,
   type SessionAbortCommandPayload,
   type SessionSteerCommandPayload,
@@ -55,6 +56,49 @@ const document: WorkspaceDocument = {
   format: "正文",
   content: "雨是在午夜以后落下来的。"
 };
+
+export function longConversationContext(): LongWorkspaceRuntimeContext {
+  const bookId = "longbook_conversation";
+  return {
+    bookId,
+    title: "Synthetic novel",
+    activeRoot: "draft",
+    activeAgentId: "long",
+    activeChapterCardId: "chapter_one",
+    navigation: {
+      bookId,
+      schemaVersion: 1,
+      updatedAt: "2026-07-26T12:00:00.000Z",
+      counts: {
+        worldbuildingCategories: 0,
+        characters: 0,
+        volumes: 1,
+        arcs: 0,
+        chapterCards: 1,
+        storyEvents: 0,
+        storyPlots: 0,
+        foreshadowingThreads: 0,
+        committedChapters: 0
+      },
+      worldbuilding: [],
+      characterTypes: [],
+      characters: [],
+      arcs: [],
+      volumes: [{ id: "volume_one", title: "Volume 1", order: 1 }],
+      chapterCards: [
+        {
+          id: "chapter_one",
+          volumeId: "volume_one",
+          primaryArcId: null,
+          title: "Chapter 1",
+          narrativeOrder: 1,
+          bodyStatus: "empty"
+        }
+      ],
+      committedThroughChapterId: null
+    }
+  };
+}
 
 const runtime = {
   provider: "deepwrite",

@@ -113,11 +113,15 @@ export const SessionPromptCommandPayloadSchema = z
     workspaceContext: WorkspaceRuntimeContextSchema.optional()
   })
   .superRefine((value, context) => {
-    if (value.externalAgent && !value.workspaceContext?.shortWorkspace) {
+    if (
+      value.externalAgent &&
+      !value.workspaceContext?.shortWorkspace &&
+      !value.workspaceContext?.longWorkspace
+    ) {
       context.addIssue({
         code: "custom",
         path: ["externalAgent"],
-        message: "Antigravity requires a short workspace."
+        message: "Antigravity requires a short or long workspace."
       });
     }
     if (
@@ -278,21 +282,22 @@ export const AgentPromptCommandPayloadSchema =
     compactionRuntimeConfig: AgentProviderRuntimeConfigSchema.optional()
   }).superRefine((value, context) => {
     const shortWorkspace = value.workspaceContext?.shortWorkspace;
+    const longWorkspace = value.workspaceContext?.longWorkspace;
     if (
       Boolean(value.externalAgent) !== Boolean(value.antigravityRuntime) ||
       (value.antigravityRuntime &&
-        (value.antigravityRuntime.workId !== shortWorkspace?.id ||
+        (value.antigravityRuntime.workId !==
+          (shortWorkspace?.id ?? longWorkspace?.bookId) ||
           value.runtimeConfig))
     ) {
       context.addIssue({
         code: "custom",
         path: ["antigravityRuntime"],
         message:
-          "Antigravity runtime must match the short workspace and cannot use a DeepWrite model."
+          "Antigravity runtime must match the active work and cannot use a DeepWrite model."
       });
     }
     const scriptWorkspace = value.workspaceContext?.scriptWorkspace;
-    const longWorkspace = value.workspaceContext?.longWorkspace;
     const academicWorkspace = value.workspaceContext?.academicWorkspace;
     const mysteryWorkspace = value.workspaceContext?.mysteryWorkspace;
     if (

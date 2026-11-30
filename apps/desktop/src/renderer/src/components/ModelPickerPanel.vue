@@ -69,6 +69,7 @@ const props = withDefaults(
     showFavorites?: boolean;
     active?: boolean;
     placeholder?: string;
+    footerHint?: string | undefined;
   }>(),
   {
     thinkingLevel: "off",
@@ -1028,9 +1029,12 @@ onBeforeUnmount(() => {
     </aside>
 
     <div
-      v-if="$slots.footer"
+      v-if="$slots.footer || footerHint"
       class="conversation-model-config-footer model-picker-footer"
     >
+      <span v-if="footerHint" class="model-picker-native-hint">{{
+        footerHint
+      }}</span>
       <slot name="footer" />
     </div>
 

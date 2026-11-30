@@ -15,6 +15,7 @@ import type {
   LongWorkspaceImpactConfirmation,
   LongWorkspaceOperationBatch,
   LongWorldbuildingFileChange,
+  ProposalSettlement,
   ShortWorkspaceStageId,
   SubagentDrawPhase,
   SubagentDrawRef,
@@ -420,6 +421,11 @@ export interface ChatContextCompaction {
   completedAt?: string;
 }
 
+export type RecordedProposalOutcome = ProposalSettlement & {
+  proposalId: string;
+  settledAt: string;
+};
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -443,6 +449,7 @@ export interface ChatMessage {
   subagentRuns?: AgentSubagentRun[];
   subagentDraws?: AgentSubagentDraw[];
   editProposals?: AgentEditProposal[];
+  proposalOutcomes?: RecordedProposalOutcome[];
   retry?: AgentRetryMetadata;
   contextCompactions?: ChatContextCompaction[];
   /** Present only for runs captured in the opt-in evaluation mode. */

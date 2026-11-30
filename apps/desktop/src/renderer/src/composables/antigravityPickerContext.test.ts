@@ -19,8 +19,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function pickerHarness(featureEnabled = false) {
-  const workId = ref<string | undefined>("work-a");
+function pickerHarness(featureEnabled = false, longWork = false) {
+  const workId = ref<string | undefined>(longWork ? "longbook_a" : "work-a");
   const preference = ref(featureEnabled);
   const conversation = useAgentConversation({ api: () => undefined });
   const goLogin = vi.fn();
@@ -30,7 +30,8 @@ function pickerHarness(featureEnabled = false) {
       () => workId.value,
       () => conversation,
       () => preference.value,
-      goLogin
+      goLogin,
+      () => (longWork ? "long" : undefined)
     )
   )!;
   cleanups.push(conversation.dispose, () => scope.stop());
@@ -76,6 +77,21 @@ describe("Antigravity picker catalog", () => {
     expect(antigravity.catalog).toHaveBeenCalledTimes(2);
     scope.stop();
     expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it("prepares the selected long work with its current agent", async () => {
+    const { antigravity } = stubAntigravityApi(ready);
+    const { picker, conversation } = pickerHarness(true, true);
+    await picker.load("auto");
+    await picker.select(`antigravity:${model.id}`);
+    expect(antigravity.prepareWork).toHaveBeenCalledExactlyOnceWith(
+      "longbook_a",
+      "long"
+    );
+    expect(conversation.externalAgent.value).toEqual({
+      provider: "antigravity",
+      model: model.id
+    });
   });
 
   it("requests auto on menu opens, then refreshes explicitly and keeps old models selectable on failure", async () => {

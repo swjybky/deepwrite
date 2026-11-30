@@ -1031,9 +1031,10 @@ export function useLongWorkspaceProposals(
       const combined =
         event.payload.input.mode === "text_files_batch" &&
         event.payload.input.preparation !== undefined;
-      const approvalMode = combined
-        ? (options.approvalModeForEvent?.(event) ?? "request-approval")
-        : "auto-approve";
+      const approvalMode =
+        combined || event.payload.runtime.provider === "antigravity"
+          ? (options.approvalModeForEvent?.(event) ?? "request-approval")
+          : "auto-approve";
       if (approvalMode === "auto-approve")
         pendingContinuityFinalizations.set(finalizationKey, event);
       const versionOrigin = combined
@@ -1051,12 +1052,18 @@ export function useLongWorkspaceProposals(
           event,
           approvalMode,
           ...(versionOrigin ? { versionOrigin } : {}),
-          status: combined ? "previewing" : "waiting"
+          status: combined
+            ? "previewing"
+            : approvalMode === "request-approval"
+              ? "ready"
+              : "waiting"
         }
       ]);
-      if (combined && approvalMode !== "auto-approve") {
-        const queued = currentItem(event.payload.bookId, event.id)!;
-        await previewMutation(combinedContinuityPreviewItem(queued)!);
+      if (approvalMode === "request-approval") {
+        if (combined) {
+          const queued = currentItem(event.payload.bookId, event.id)!;
+          await previewMutation(combinedContinuityPreviewItem(queued)!);
+        }
         return true;
       }
       await proposalApprovalQueue.enqueue(event.payload.bookId, () =>
@@ -1186,16 +1193,14 @@ export function useLongWorkspaceProposals(
     }
     if (item.event.type === "long.ledger_commit_proposal") {
       const combined = combinedContinuityPreviewItem(item);
-      if (combined) {
-        if (!item.preview || item.errorPhase === "preview") {
-          await previewMutation(combined);
-          if (currentItem(bookId, eventId)?.status !== "ready") return;
-        }
-        pendingContinuityFinalizations.set(
-          continuityFinalizationKey(item.event),
-          item.event
-        );
+      if (combined && (!item.preview || item.errorPhase === "preview")) {
+        await previewMutation(combined);
+        if (currentItem(bookId, eventId)?.status !== "ready") return;
       }
+      pendingContinuityFinalizations.set(
+        continuityFinalizationKey(item.event),
+        item.event
+      );
       await attemptContinuityFinalizations(bookId);
       return;
     }

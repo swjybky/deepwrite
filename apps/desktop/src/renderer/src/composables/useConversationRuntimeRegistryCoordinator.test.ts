@@ -344,7 +344,7 @@ describe("useConversationRuntimeRegistryCoordinator", () => {
     ).not.toBe(long);
     expect(test.controllers.size).toBe(4);
     expect(test.hooks.get(short)?.externalAgentWorkId).toBe("short-one");
-    expect(test.hooks.get(long)?.externalAgentWorkId).toBeUndefined();
+    expect(test.hooks.get(long)?.externalAgentWorkId).toBe("long:long-one");
   });
 
   it("creates once, applies runtime settings, and reuses controller identity", async () => {

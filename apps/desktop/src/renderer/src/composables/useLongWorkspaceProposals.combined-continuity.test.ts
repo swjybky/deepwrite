@@ -46,6 +46,28 @@ function combinedEvent() {
 }
 
 describe("combined continuity approvals", () => {
+  it("retains automatic archive behavior for an Antigravity run in auto-approve mode", async () => {
+    const h = harness(true, "auto-approve");
+    const event = textFilesLedgerEvent();
+    if (event.type !== "long.ledger_commit_proposal")
+      throw new Error("Expected ledger event");
+    const nativeEvent = {
+      ...event,
+      payload: {
+        ...event.payload,
+        runtime: {
+          provider: "antigravity",
+          model: "synthetic-model",
+          mode: "provider" as const
+        }
+      }
+    };
+    expect(await h.controller.handleEvent(nativeEvent)).toBe(true);
+    expect(h.commitChapter).toHaveBeenCalledOnce();
+    expect(h.controller.itemsForBook(proposalBase.bookId)[0]!.status).toBe(
+      "accepted"
+    );
+  });
   it("previews one card, waits for acceptance, and commits without a separate file write", async () => {
     const origin = {
       sessionId: "session_origin",

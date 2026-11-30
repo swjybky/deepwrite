@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { EnvelopeBaseSchema } from "./envelope";
+import { LongAgentIdSchema, type LongAgentId } from "./long-workspace/agents";
+import { LongBookIdSchema } from "./long-workspace/ids";
 
 export const ExternalAgentSelectionSchema = z.object({
   provider: z.literal("antigravity"),
@@ -189,10 +191,19 @@ export type AntigravityLoginStartResult = z.infer<
 >;
 
 export const AntigravityWorkInputSchema = z.object({
-  workId: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,159}$/u)
+  workId: z
+    .string()
+    .regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,159}$/u)
+    .refine((id) => !/^longbook_/iu.test(id))
 });
+const AntigravityLongWorkInputSchema = z.object({ workId: LongBookIdSchema });
+export const AntigravityPrepareWorkInputSchema = z.union([
+  AntigravityWorkInputSchema.extend({ longAgentId: z.undefined().optional() }),
+  AntigravityLongWorkInputSchema.extend({ longAgentId: LongAgentIdSchema })
+]);
 export const AntigravityMappingResultSchema = AntigravityWorkInputSchema.extend(
   {
+    workId: AntigravityWorkInputSchema.shape.workId.or(LongBookIdSchema),
     cwd: z.string().min(1),
     home: z.string().min(1),
     tmp: z.string().min(1),
@@ -397,7 +408,7 @@ export const AntigravityCommandSchemas = [
   }),
   EnvelopeBaseSchema.extend({
     type: z.literal("antigravity.prepareWork"),
-    payload: AntigravityWorkInputSchema
+    payload: AntigravityPrepareWorkInputSchema
   }),
   EnvelopeBaseSchema.extend({
     type: z.literal("antigravity.mappingChanges"),
@@ -409,18 +420,26 @@ export const AntigravityCommandSchemas = [
   }),
   EnvelopeBaseSchema.extend({
     type: z.literal("core.antigravity_prepare_work"),
-    payload: AntigravityWorkInputSchema.extend({
-      instructions: z.string().min(1),
-      rules: z.string().min(1),
-      members: z.array(
-        z.object({
-          id: z.string(),
-          name: z.string(),
-          description: z.string(),
-          prompt: z.string()
-        })
-      )
-    })
+    payload: z.discriminatedUnion("workType", [
+      AntigravityWorkInputSchema.extend({
+        workType: z.literal("short"),
+        instructions: z.string().min(1),
+        rules: z.string().min(1),
+        members: z.array(
+          z.object({
+            id: z.string(),
+            name: z.string(),
+            description: z.string(),
+            prompt: z.string()
+          })
+        )
+      }),
+      AntigravityLongWorkInputSchema.extend({
+        workType: z.literal("long"),
+        instructions: z.string().min(1),
+        rules: z.string().min(1)
+      }).strict()
+    ])
   }),
   EnvelopeBaseSchema.extend({
     type: z.literal("core.antigravity_prepare_runtime"),
@@ -458,7 +477,10 @@ export interface AntigravityApi {
   ): Promise<AntigravitySetupState>;
   onSetupChanged(listener: (state: AntigravitySetupState) => void): () => void;
   status(refresh?: boolean): Promise<AntigravityStatus>;
-  prepareWork(workId: string): Promise<AntigravityMappingResult>;
+  prepareWork(
+    workId: string,
+    longAgentId?: LongAgentId
+  ): Promise<AntigravityMappingResult>;
   runForVerification(
     input: import("./external-control/run-tools").AntigravityVerificationRunInput
   ): Promise<import("./external-control/run-tools").ExternalAgentRun>;

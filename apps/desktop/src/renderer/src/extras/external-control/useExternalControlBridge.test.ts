@@ -23,6 +23,7 @@ function harness(
   const hasPendingEditReview = ref(false);
   const overrideNextApprovalMode = vi.fn();
   const overrideNextAgentTeamMode = vi.fn();
+  const selectExternalAgent = vi.fn();
   const sentDrafts: string[] = [];
   const conversation = {
     messages,
@@ -35,6 +36,7 @@ function harness(
     hasPendingEditReview: computed(() => hasPendingEditReview.value),
     overrideNextApprovalMode,
     overrideNextAgentTeamMode,
+    selectExternalAgent,
     newConversation: vi.fn(async () => undefined),
     submitUserInput: vi.fn(async () => true),
     stopGeneration: vi.fn(async () => {
@@ -134,6 +136,7 @@ function harness(
     hasPendingEditReview,
     overrideNextApprovalMode,
     overrideNextAgentTeamMode,
+    selectExternalAgent,
     sentDrafts,
     respond,
     sendForTest,
@@ -275,6 +278,39 @@ describe("external control bridge", () => {
     await started;
     expect(test.sentDrafts).toEqual(["外部消息"]);
     test.dispose();
+  });
+
+  it("sends an explicit long Antigravity verification run without resolving a team", async () => {
+    const teamAvailable = vi.fn(() => false);
+    const test = harness({ teamAvailable });
+    const externalAgent = {
+      provider: "antigravity",
+      model: "synthetic"
+    } as const;
+    try {
+      const response = await test.ask({
+        action: "start_run",
+        target: { kind: "long", id: "longbook_1" },
+        mode: "team",
+        message: "Synthetic prompt",
+        newConversation: true,
+        externalAgent
+      });
+      expect(response).toMatchObject({
+        ok: true,
+        result: { mode: "normal", status: "completed" }
+      });
+      expect(test.selectExternalAgent).toHaveBeenCalledExactlyOnceWith(
+        externalAgent
+      );
+      expect(test.overrideNextAgentTeamMode.mock.calls).toEqual([
+        ["normal"],
+        [null]
+      ]);
+      expect(teamAvailable).not.toHaveBeenCalled();
+    } finally {
+      test.dispose();
+    }
   });
 
   it("reports a message that never left", async () => {

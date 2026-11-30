@@ -207,7 +207,8 @@ export async function sendMessage(
   if (!resolvedContext) return;
   const { contextSnapshot } = resolvedContext;
   const externalAgent =
-    !requestChatTask && contextSnapshot?.shortWorkspace
+    !requestChatTask &&
+    (contextSnapshot?.shortWorkspace || contextSnapshot?.longWorkspace)
       ? ctx.externalAgent.value
       : undefined;
   if (
@@ -328,7 +329,12 @@ export async function sendMessage(
               contextSnapshot?.scriptWorkspace ||
               contextSnapshot?.longWorkspace ||
               contextSnapshot?.academicWorkspace
-                ? { agentTeamMode: requestedAgentTeamMode }
+                ? {
+                    agentTeamMode:
+                      externalAgent && contextSnapshot?.longWorkspace
+                        ? "normal"
+                        : requestedAgentTeamMode
+                  }
                 : {}),
               ...(externalAgent
                 ? { externalAgent: { ...externalAgent } }
@@ -420,11 +426,16 @@ export async function sendMessage(
       discardPendingAssistantMessage(ctx, pendingAssistantId);
       return;
     }
+    const rejectionCode = getErrorCode(error);
     if (queued) queued.failed = true;
     else if (
-      ctx.unconfirmedUserMessageId === userMessage.id &&
-      !ctx.draft.value
+      !ctx.draft.value &&
+      (ctx.unconfirmedUserMessageId === userMessage.id ||
+        (!preparedRewrite &&
+          externalAgent &&
+          rejectionCode === "antigravity.disabled"))
     ) {
+      ctx.unconfirmedUserMessageId = userMessage.id;
       ctx.draft.value = content;
     }
     const failureHeadline = t(
@@ -434,7 +445,6 @@ export async function sendMessage(
     );
     // Main rejects with the concrete reason (e.g. a team member's unknown
     // model); the headline alone would hide it.
-    const rejectionCode = getErrorCode(error);
     const rejectionDetail =
       rejectionCode === "ipc.agent_command_failed"
         ? getErrorDetail(error)

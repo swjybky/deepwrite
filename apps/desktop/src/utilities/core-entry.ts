@@ -1,6 +1,7 @@
 import { withBookImageCommands } from "./book-images/commands";
 import {
   prepareAntigravityDirectories,
+  prepareAntigravityLongMapping,
   prepareAntigravityMapping
 } from "./antigravity-mapping";
 import {
@@ -179,7 +180,6 @@ async function handleCatalogCommand(
         payload: { cwd, home, tmp }
       };
     }
-    const catalogStore = await requireCatalogStore();
     if (
       command.type === "core.antigravity_prepare_work" ||
       command.type === "antigravity.mappingChanges" ||
@@ -188,12 +188,20 @@ async function handleCatalogCommand(
       const workId = command.payload.workId;
       const payload = await queueAntigravityMapping(workId, async () => {
         if (command.type === "core.antigravity_prepare_work") {
-          return prepareAntigravityMapping(
-            resolvedUserDataPath,
-            command.payload,
-            catalogStore
-          );
+          const input = command.payload;
+          return input.workType === "long"
+            ? prepareAntigravityLongMapping(
+                resolvedUserDataPath,
+                input,
+                longWorkspaceService
+              )
+            : prepareAntigravityMapping(
+                resolvedUserDataPath,
+                input,
+                await requireCatalogStore()
+              );
         }
+        const catalogStore = await requireCatalogStore();
         if (command.type === "antigravity.applyMappingWriteback") {
           return AntigravityWritebackResultSchema.parse(
             await applyAntigravityMappingWriteback(
@@ -220,6 +228,7 @@ async function handleCatalogCommand(
       });
       return { status: "accepted", requestId: command.id, payload };
     }
+    const catalogStore = await requireCatalogStore();
     if (
       (command.type === "catalog.createLibraryEntry" ||
         command.type === "catalog.saveLibraryEntry" ||

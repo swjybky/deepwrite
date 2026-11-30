@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import { provideBookImageContext } from "../composables/bookImageContext";
+import {
+  ANTIGRAVITY_PICKER_CONTEXT,
+  useAntigravityPicker
+} from "../composables/antigravityPickerContext";
+import { useSettingsStore } from "../stores/settingsStore";
 import { builtinAgentLabel } from "../i18n/builtinLabels";
 import { createScopedTranslator } from "../i18n";
-import { computed, watch } from "vue";
+import { computed, provide, watch } from "vue";
 import type {
   AgentTeamRunMode,
   LongArcId,
@@ -85,6 +90,7 @@ const emit = defineEmits<{
   collapseRight: [];
   newConversation: [];
   selectConversation: [sessionId: string];
+  openAntigravitySettings: [];
   send: [
     request: UserPromptAttachment[] | ConversationMessageRewriteRequest,
     completion?: (started: boolean) => void
@@ -175,6 +181,16 @@ const emit = defineEmits<{
     completion: (impact?: LongWorkspaceImpactConfirmation) => void
   ];
 }>();
+
+const settings = useSettingsStore();
+const antigravityPicker = useAntigravityPicker(
+  () => props.book?.id,
+  () => props.conversationController,
+  () => settings.generalSettings.experimentalAntigravity,
+  () => emit("openAntigravitySettings"),
+  () => props.agentProfile?.id
+);
+provide(ANTIGRAVITY_PICKER_CONTEXT, antigravityPicker);
 
 const conversationDraft = computed({
   get: () => props.conversationController?.draft.value ?? "",
@@ -326,11 +342,15 @@ function forwardPreviewMutation(
         :current-session-id="conversationController.sessionId.value"
         :responding="conversationController.isBusy.value"
         :can-send="
+          !antigravityPicker.preparing.value &&
           !sendPreflightPending &&
           sendContextReady &&
           conversationController.canSend.value
         "
-        :can-send-attachments="conversationController.canSendAttachments.value"
+        :can-send-attachments="
+          !antigravityPicker.preparing.value &&
+          conversationController.canSendAttachments.value
+        "
         :can-rewrite-history="canRewriteHistory"
         :submit-edited-message="submitEditedMessage"
         :can-stop="conversationController.canStop.value"

@@ -52,6 +52,7 @@ const props = withDefaults(
     closeOnModelSelect?: boolean | null;
     teamModeActive?: boolean;
     teamModeLabel?: string;
+    footerHint?: string | undefined;
     approvalModeIcon?: IconName | undefined;
     approvalModeLabel?: string;
   }>(),
@@ -206,7 +207,7 @@ function positionMenu(): void {
   const rect = trigger.value.getBoundingClientRect();
   const viewportMargin = 8;
   const gap = 6;
-  const hasFooter = Boolean(slots.footer);
+  const hasFooter = Boolean(slots.footer || props.footerHint);
   const { width: preferredWidth, height: preferredHeight } =
     resolveModelPickerSize({
       hasRightPane: hasRightPane.value,
@@ -451,6 +452,7 @@ defineExpose({ openMenu, closeMenu, trigger, open });
             :hides-web-search="activeExternal || hidesWebSearch"
             :responding="responding"
             :placeholder="placeholder"
+            :footer-hint="footerHint"
             @select-model="handleSelectModel"
             @select-thinking="emit('selectThinking', $event)"
             @select-external-thinking="antigravity?.selectThought($event)"

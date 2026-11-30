@@ -1,6 +1,7 @@
 import { acquireConversationOperation } from "./conversation-operation-guard";
 import { createId } from "@deepwrite/shared";
 import {
+  prepareAntigravityLongWork,
   prepareAntigravityWork,
   resolveAntigravityProxy
 } from "../antigravity";
@@ -254,40 +255,55 @@ export async function handleSessionCommands(
             command.payload.workspaceContext,
             ctx.requireAgentTeamConfigStore()
           );
-      const materialWorkspaceContext = externalAgent
-        ? undefined
-        : await prepareMaterialRunContext(
-            {
-              workspaceContext: command.payload.workspaceContext,
-              ...(agentProfile ? { agentProfile } : {}),
-              ...(longAgentProfile ? { longAgentProfile } : {}),
-              ...(academicAgentProfile ? { academicAgentProfile } : {}),
-              ...(mysteryAgentProfile ? { mysteryAgentProfile } : {}),
-              snapshotMode: process.env.DEEPWRITE_MATERIAL_SNAPSHOT_MODE === "1"
-            },
-            (query) => ctx.supervisor.requestCommand("core", query, 60_000)
-          );
+      const materialWorkspaceContext =
+        externalAgent && !longWorkspace
+          ? undefined
+          : await prepareMaterialRunContext(
+              {
+                workspaceContext: command.payload.workspaceContext,
+                ...(agentProfile ? { agentProfile } : {}),
+                ...(longAgentProfile ? { longAgentProfile } : {}),
+                ...(academicAgentProfile ? { academicAgentProfile } : {}),
+                ...(mysteryAgentProfile ? { mysteryAgentProfile } : {}),
+                snapshotMode:
+                  process.env.DEEPWRITE_MATERIAL_SNAPSHOT_MODE === "1"
+              },
+              (query) => ctx.supervisor.requestCommand("core", query, 60_000)
+            );
       let antigravityRuntime;
-      if (antigravity && shortWorkspace && agentProfile?.id === "short") {
+      if (antigravity) {
         if (!ctx.antigravityBridgeEntry)
           throw new Error("Antigravity bridge entry is unavailable.");
         const request = ctx.supervisor.requestCommand.bind(ctx.supervisor);
-        const teamMembers =
-          command.payload.agentTeamMode === "team"
-            ? await ctx
-                .requireAgentTeamConfigStore()
-                .resolve("short", agentProfile.id, shortWorkspace.id)
-            : undefined;
-        const proxyUrl = await resolveAntigravityProxy();
-        antigravityRuntime = {
-          ...(proxyUrl ? { proxyUrl } : {}),
-          ...(await prepareAntigravityWork(
+        let mapping;
+        if (longWorkspace && longAgentProfile) {
+          mapping = await prepareAntigravityLongWork(
+            request,
+            longWorkspace.bookId,
+            longAgentProfile,
+            promptLocale
+          );
+        } else if (shortWorkspace && agentProfile?.id === "short") {
+          const teamMembers =
+            command.payload.agentTeamMode === "team"
+              ? await ctx
+                  .requireAgentTeamConfigStore()
+                  .resolve("short", agentProfile.id, shortWorkspace.id)
+              : undefined;
+          mapping = await prepareAntigravityWork(
             request,
             shortWorkspace.id,
             agentProfile,
             promptLocale,
             teamMembers
-          )),
+          );
+        } else {
+          throw new Error("Antigravity requires an active short or long work.");
+        }
+        const proxyUrl = await resolveAntigravityProxy();
+        antigravityRuntime = {
+          ...mapping,
+          ...(proxyUrl ? { proxyUrl } : {}),
           executable: antigravity.executable,
           bridgeCommand: process.execPath,
           bridgeEntry: ctx.antigravityBridgeEntry

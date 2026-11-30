@@ -1,5 +1,10 @@
 import { compileClientRender } from "../../../test-utils/vueClientRender.mjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createPinia } from "pinia";
+import {
+  AgentTeamCatalogSnapshotSchema,
+  DEFAULT_LONG_AGENT_TEAM_SETTINGS
+} from "@deepwrite/contracts";
 import {
   computed,
   createRenderer,
@@ -21,6 +26,8 @@ import {
 } from "../composables/antigravityPickerContext";
 import { OFFICIAL_MODEL_REFRESH_CONTEXT_KEY } from "../composables/officialModelRefreshContext";
 import { resetFavoriteModelsForTest } from "../utils/favoriteModels";
+import { useSettingsStore } from "../stores/settingsStore";
+import ConversationComposer from "./ConversationComposer.vue";
 import type { ModelSelectOption } from "../utils/modelSelectOptions";
 import ConversationModelConfigSelect from "./ConversationModelConfigSelect.vue";
 
@@ -62,9 +69,45 @@ vi.mock("./ModelPickerPanel.vue", async (importOriginal) => {
   };
 });
 
-const CompiledSelect = Object.assign({}, ConversationModelConfigSelect, {
+vi.mock("./ConversationModelConfigSelect.vue", async (importOriginal) => {
+  const { default: select } =
+    await importOriginal<
+      typeof import("./ConversationModelConfigSelect.vue")
+    >();
+  return {
+    default: Object.assign({}, select, {
+      render: compileClientRender(
+        new URL("./ConversationModelConfigSelect.vue", import.meta.url)
+      )
+    })
+  };
+});
+vi.mock("./AgentTeamModeSelect.vue", async (importOriginal) => {
+  const { default: select } =
+    await importOriginal<typeof import("./AgentTeamModeSelect.vue")>();
+  return {
+    default: Object.assign({}, select, {
+      render: compileClientRender(
+        new URL("./AgentTeamModeSelect.vue", import.meta.url)
+      )
+    })
+  };
+});
+vi.mock("./PopupSelect.vue", async (importOriginal) => {
+  const { default: select } =
+    await importOriginal<typeof import("./PopupSelect.vue")>();
+  return {
+    default: Object.assign({}, select, {
+      render: compileClientRender(new URL("./PopupSelect.vue", import.meta.url))
+    })
+  };
+});
+vi.mock("./PromptAttachmentList.vue", () => ({ default: () => null }));
+vi.mock("./ComposerMoreSettings.vue", () => ({ default: () => null }));
+
+const CompiledComposer = Object.assign({}, ConversationComposer, {
   render: compileClientRender(
-    new URL("./ConversationModelConfigSelect.vue", import.meta.url)
+    new URL("./ConversationComposer.vue", import.meta.url)
   )
 });
 
@@ -376,7 +419,7 @@ function mountSelect(
   const app = renderer.createApp({
     render() {
       return h(
-        CompiledSelect,
+        ConversationModelConfigSelect,
         {
           selectedModelId: selectedModelId.value,
           enableAntigravity: Boolean(overrides.antigravity),
@@ -498,6 +541,98 @@ function antigravityFixture() {
 }
 
 describe("ConversationModelConfigSelect", () => {
+  it("shows the long Antigravity team hint without resetting the configured team mode", async () => {
+    const { picker, selection } = antigravityFixture();
+    selection.value = { provider: "antigravity", model: "synthetic" };
+    const { body, renderer } = createBodyAndGlobals();
+    const pinia = createPinia();
+    const settings = useSettingsStore(pinia);
+    const team = structuredClone(DEFAULT_LONG_AGENT_TEAM_SETTINGS);
+    const catalog = (enabled: boolean) =>
+      AgentTeamCatalogSnapshotSchema.parse({
+        enabledTeamIds: enabled ? { long: "test-team" } : {},
+        teams: [
+          {
+            id: "test-team",
+            name: "Test team",
+            workspaceType: "long",
+            settings: team
+          }
+        ]
+      });
+    settings.markLoaded("agentTeams", catalog(false));
+    const onSelectAgentTeamMode = vi.fn();
+    const root = new TestNode("root");
+    const app = renderer.createApp({
+      render: () =>
+        h(CompiledComposer, {
+          draft: "Synthetic draft",
+          responding: false,
+          canSend: true,
+          canSendAttachments: true,
+          canStop: false,
+          runtimeAvailable: true,
+          currentSessionId: "session_long",
+          messages: [],
+          messagesEmpty: false,
+          bookTitle: "Synthetic novel",
+          stageLabel: "Draft",
+          selectedModelId: "openai-gpt",
+          selectedModel: undefined,
+          thinkingLevel: "medium",
+          temperature: 0.7,
+          approvalMode: "request-approval",
+          agentTeamMode: "team",
+          agentId: "long",
+          agentWorkspaceType: "long",
+          agentBookId: "longbook_test",
+          libraryDomain: undefined,
+          availableSkills: [],
+          availableMaterials: [],
+          editorReferences: [],
+          modelOptions: sampleModels,
+          availableThinkingOptions: [],
+          webSearchEnabled: false,
+          webSearchAvailable: false,
+          webSearchDisabledReason: "",
+          showsTemperature: false,
+          temperatureSelectOptions: [],
+          approvalOptions: [],
+          approvalModeIcon: "file",
+          onSelectAgentTeamMode
+        })
+    });
+    app.use(pinia);
+    app.provide(ssrContextKey, { modules: new Set() });
+    app.provide(ANTIGRAVITY_PICKER_CONTEXT, picker);
+    app.mount(root);
+    cleanups.push(() => app.unmount());
+    const trigger = root.querySelector(".conversation-model-config-trigger")!;
+    (trigger.props.onClick as () => void)();
+    await nextTick();
+    const footer = body.querySelector(".model-picker-footer")!;
+    expect(collectText(footer)).toContain("Antigravity 暂不支持团队模式");
+    expect(onSelectAgentTeamMode).not.toHaveBeenCalled();
+
+    team.teams[0]!.subagents = [
+      {
+        id: "synthetic-member",
+        name: "Test reviewer",
+        description: "Review",
+        systemPrompt: "Check continuity",
+        enabled: true,
+        agentMode: "standard",
+        modelMode: "inherit"
+      }
+    ];
+    settings.markLoaded("agentTeams", catalog(true));
+    picker.clear();
+    await nextTick();
+    expect(collectText(footer)).not.toContain("Antigravity 暂不支持团队模式");
+    expect(collectText(footer)).toContain("团队模式");
+    expect(onSelectAgentTeamMode).not.toHaveBeenCalled();
+    expect(settings.agentTeamCatalog?.enabledTeamIds.long).toBe("test-team");
+  });
   it("shows a searchable native group in all models and as a separate rail entry", async () => {
     const { picker, notice } = antigravityFixture();
     notice.value = "Antigravity 已更新，模型列表可能已变化。";

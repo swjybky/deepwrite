@@ -2593,6 +2593,7 @@ onBeforeUnmount(() => {
       @collapse-right="rightCollapsed = true"
       @new-conversation="newLongConversation"
       @select-conversation="selectLongConversation"
+      @open-antigravity-settings="featureHost.openSettings('antigravity')"
       @send="sendLongMessage"
       @stop="stopLongGeneration"
       @suggestion="useLongSuggestion"

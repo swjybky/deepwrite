@@ -11,7 +11,9 @@ import {
 } from "./session/commands";
 import { shortWorkspaceRuntimeFixture } from "./index.test-support";
 import { DEFAULT_SHORT_WORKSPACE_AGENT_PROFILES } from "./workspace";
+import { DEFAULT_LONG_AGENT_PROFILES } from "./long-workspace";
 
+const setupTimestamp = "2026-11-29T08:00:00.000Z";
 const prompt = {
   sessionId: "session_1",
   message: "Write one sentence.",
@@ -120,7 +122,7 @@ describe("Antigravity setup contract", () => {
 });
 
 describe("Antigravity prompt contract", () => {
-  it("accepts only Antigravity in a short-story workspace", () => {
+  it("accepts Antigravity but not other providers or an unbound turn", () => {
     expect(SessionPromptCommandPayloadSchema.safeParse(prompt).success).toBe(
       true
     );
@@ -135,6 +137,89 @@ describe("Antigravity prompt contract", () => {
         SessionPromptCommandPayloadSchema.safeParse(candidate).success
       ).toBe(false);
     }
+  });
+
+  it("binds Antigravity to the active long book and rejects mapping members", () => {
+    const bookId = "longbook_fixture";
+    const antigravityRuntime = {
+      workId: bookId,
+      cwd: "/placeholder/work",
+      home: "/placeholder/home",
+      tmp: "/placeholder/tmp",
+      sessionsFile: "/placeholder/sessions.json",
+      executable: "/placeholder/agy",
+      bridgeCommand: "/placeholder/deepwrite",
+      bridgeEntry: "/placeholder/bridge.js"
+    };
+    const longPrompt = {
+      ...prompt,
+      workspaceContext: {
+        longWorkspace: {
+          bookId,
+          title: "Synthetic novel",
+          activeRoot: "draft",
+          activeAgentId: "long",
+          navigation: {
+            schemaVersion: 1,
+            bookId,
+            updatedAt: setupTimestamp,
+            counts: {
+              worldbuildingCategories: 0,
+              characters: 0,
+              volumes: 0,
+              arcs: 0,
+              chapterCards: 0,
+              storyEvents: 0,
+              foreshadowingThreads: 0,
+              committedChapters: 0
+            },
+            worldbuilding: [],
+            characters: [],
+            volumes: [],
+            arcs: [],
+            chapterCards: [],
+            committedThroughChapterId: null
+          }
+        }
+      }
+    };
+    const internal = {
+      ...longPrompt,
+      longAgentProfile: DEFAULT_LONG_AGENT_PROFILES[0],
+      antigravityRuntime
+    };
+    expect(
+      SessionPromptCommandPayloadSchema.safeParse(longPrompt).success
+    ).toBe(true);
+    expect(AgentPromptCommandPayloadSchema.safeParse(internal).success).toBe(
+      true
+    );
+    expect(
+      AgentPromptCommandPayloadSchema.safeParse({
+        ...internal,
+        antigravityRuntime: {
+          ...antigravityRuntime,
+          workId: prompt.workspaceContext.shortWorkspace.id
+        }
+      }).success
+    ).toBe(false);
+    const mapping = {
+      workId: bookId,
+      workType: "long",
+      instructions: "Synthetic",
+      rules: "No copies"
+    };
+    const mappingCommand = (payload: object) =>
+      CommandEnvelopeSchema.safeParse(
+        createEnvelope("core.antigravity_prepare_work", payload, {
+          id: "prepare"
+        })
+      );
+    expect(mappingCommand(mapping).success).toBe(true);
+    expect(mappingCommand({ ...mapping, members: [] }).success).toBe(false);
+    expect(
+      mappingCommand({ ...mapping, workType: "short", members: [] }).success
+    ).toBe(false);
   });
 
   it("requires the trusted utility launch metadata to belong to the same work", () => {

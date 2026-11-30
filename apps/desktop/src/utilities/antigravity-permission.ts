@@ -90,19 +90,20 @@ async function safeTree(
 export async function antigravityPermissionReason(
   cwd: string,
   rawTool: unknown,
-  activeMcpTools: ReadonlySet<string>
+  activeMcpTools: ReadonlySet<string>,
+  allowLibraryCopyEdits = true
 ): Promise<string | undefined> {
   const tool = record(rawTool);
   const name = typeof tool.name === "string" ? tool.name : "";
-  if (
-    name.startsWith(DW_MCP_TOOL_PREFIX) &&
-    activeMcpTools.has(name) &&
-    tool.kind === "other"
-  )
-    return undefined;
+  if (name.startsWith(DW_MCP_TOOL_PREFIX))
+    return activeMcpTools.has(name) && tool.kind === "other"
+      ? undefined
+      : "Tool not permitted";
   if (
     name === "run_command" ||
-    (tool.kind !== "read" && tool.kind !== "search" && tool.kind !== "edit")
+    (tool.kind !== "read" &&
+      tool.kind !== "search" &&
+      !(allowLibraryCopyEdits && tool.kind === "edit"))
   )
     return "Tool not permitted";
   const locations = Array.isArray(tool.locations)

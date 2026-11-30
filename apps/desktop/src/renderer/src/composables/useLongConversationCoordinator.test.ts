@@ -126,6 +126,8 @@ function controllerFixture() {
     }
   ]);
   const conversationError = ref<string | null>(null);
+  const externalAgent =
+    ref<AgentConversationController["externalAgent"]["value"]>();
   const selectedModelId = ref("model-one");
   const thinkingLevel = ref<"off" | "low" | "medium" | "high">("medium");
   const webSearchEnabled = ref(false);
@@ -185,6 +187,7 @@ function controllerFixture() {
     isBusy,
     canRewriteHistory,
     conversationError,
+    externalAgent,
     selectedModelId,
     thinkingLevel,
     webSearchEnabled,
@@ -211,6 +214,7 @@ function controllerFixture() {
   return {
     controller,
     draft,
+    externalAgent,
     canRewriteHistory,
     isBusy,
     newConversation,
@@ -840,20 +844,28 @@ describe("useLongConversationCoordinator", () => {
     );
   });
 
-  it("cancels after Catalog loading when the captured model changes", async () => {
-    const gate = deferred<boolean>();
-    const test = createHarness();
-    test.ensureDocumentsLoaded.mockImplementation(() => gate.promise);
-    const sending = test.coordinator.sendLongMessage();
-    await waitForCall(test.ensureDocumentsLoaded);
+  it.each(["regular", "native"])(
+    "cancels after Catalog loading when the captured model changes (%s)",
+    async (kind) => {
+      const gate = deferred<boolean>();
+      const test = createHarness();
+      test.ensureDocumentsLoaded.mockImplementation(() => gate.promise);
+      const sending = test.coordinator.sendLongMessage();
+      await waitForCall(test.ensureDocumentsLoaded);
 
-    test.conversation.selectedModelId.value = "model-two";
-    gate.resolve(true);
-    await sending;
+      if (kind === "native")
+        test.conversation.externalAgent.value = {
+          provider: "antigravity",
+          model: "synthetic"
+        };
+      else test.conversation.selectedModelId.value = "model-two";
+      gate.resolve(true);
+      await sending;
 
-    expect(test.hydratedSnapshot).not.toHaveBeenCalled();
-    expect(test.conversation.sendLongMessage).not.toHaveBeenCalled();
-  });
+      expect(test.hydratedSnapshot).not.toHaveBeenCalled();
+      expect(test.conversation.sendLongMessage).not.toHaveBeenCalled();
+    }
+  );
 
   it("disposal invalidates and drains an active preflight silently", async () => {
     const gate = deferred<boolean>();

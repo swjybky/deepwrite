@@ -6,6 +6,7 @@ export const antigravityT = registerFeatureMessages("antigravity", {
   "zh-CN": {
     nativeAgent: "原生智能体",
     disabled: "Antigravity 已关闭",
+    teamUnsupported: "Antigravity 暂不支持团队模式",
     enableHelp: "到 设置 → 实验性功能 打开，或改选其他模型。",
     saveFailed: "Antigravity 开关未保存，已恢复原设置。",
     modelMissing: "模型已下线",
@@ -36,6 +37,7 @@ export const antigravityT = registerFeatureMessages("antigravity", {
   "en-US": {
     nativeAgent: "Native agent",
     disabled: "Antigravity is off",
+    teamUnsupported: "Antigravity doesn’t support team mode yet",
     enableHelp:
       "Turn it on in Settings → Experimental features, or choose another model.",
     saveFailed:

@@ -316,13 +316,13 @@ const catalogError = computed(() => {
       <div class="settings-card">
         <label class="settings-item">
           <span class="settings-item-text">
-            <strong>{{ t("useInShort") }}</strong>
+            <strong>{{ t("useInFiction") }}</strong>
             <small>{{ t("enableHint") }}</small>
           </span>
           <AgentTeamSwitch
             :model-value="enabled"
             :disabled="!api || !settings.generalSettingsLoaded"
-            :label="t('useInShort')"
+            :label="t('useInFiction')"
             @update:model-value="emit('updateEnabled', $event)"
           />
         </label>

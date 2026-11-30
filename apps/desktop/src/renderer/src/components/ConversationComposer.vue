@@ -131,9 +131,27 @@ const emit = defineEmits<{
   selectAgentTeamMode: [mode: AgentTeamRunMode];
 }>();
 
+const antigravity = inject(ANTIGRAVITY_PICKER_CONTEXT, undefined);
+const enableAntigravity = computed(
+  () =>
+    props.agentWorkspaceType === "short" || props.agentWorkspaceType === "long"
+);
+const antigravitySelected = computed(
+  () => enableAntigravity.value && Boolean(antigravity?.selection.value)
+);
+const longAntigravitySelected = computed(
+  () => props.agentWorkspaceType === "long" && antigravitySelected.value
+);
+const antigravityDisabled = computed(
+  () => antigravitySelected.value && !antigravity?.enabled.value
+);
+
 // `#` lists the bound team's members, and only while team mode is on.
 const teamMemberOptions = computed(() =>
-  props.agentTeamMode === "team" && props.agentWorkspaceType && props.agentId
+  !longAntigravitySelected.value &&
+  props.agentTeamMode === "team" &&
+  props.agentWorkspaceType &&
+  props.agentId
     ? agentTeamMemberReferences(
         settingsStore.agentTeamCatalog,
         props.agentWorkspaceType,
@@ -147,14 +165,6 @@ const REFERENCE_TRIGGER_ICONS: Record<ComposerReferenceTrigger, IconName> = {
   "@": "archive",
   "#": "brain"
 };
-
-const antigravity = inject(ANTIGRAVITY_PICKER_CONTEXT, undefined);
-const antigravityDisabled = computed(
-  () =>
-    props.agentWorkspaceType === "short" &&
-    Boolean(antigravity?.selection.value) &&
-    !antigravity?.enabled.value
-);
 
 const closeReferenceMenuHolder = { run() {} };
 const {
@@ -254,6 +264,10 @@ const {
   closeReferenceMenu
 });
 
+function handleInputClick(event: MouseEvent): void {
+  updateActiveReference(event.target as HTMLTextAreaElement);
+}
+
 function updateReferenceMenuHeight(): void {
   if (!activeReference.value || !composerStack.value) return;
   const body = composerStack.value.closest(".conversation-body");
@@ -324,7 +338,7 @@ function handleApprovalChange(value: string | number): void {
 }
 
 const teamAvailability = computed(() =>
-  props.agentWorkspaceType && props.agentId
+  !longAntigravitySelected.value && props.agentWorkspaceType && props.agentId
     ? resolveAgentTeamModeAvailability({
         catalog: settingsStore.agentTeamCatalog,
         workspaceType: props.agentWorkspaceType,
@@ -554,7 +568,7 @@ defineExpose({ focusInput });
               !runtimeAvailable || voice.active.value || lockedWhileRunning
             "
             @blur="closeReferenceMenu"
-            @click="updateActiveReference($event.target as HTMLTextAreaElement)"
+            @click="handleInputClick"
             @input="handleInput"
             @keydown="handleKeydown"
             @paste="handleComposerPaste"
@@ -587,7 +601,7 @@ defineExpose({ focusInput });
               <ConversationModelConfigSelect
                 :selected-model-id="selectedModelId"
                 :model-options="modelOptions"
-                :enable-antigravity="agentWorkspaceType === 'short'"
+                :enable-antigravity="enableAntigravity"
                 :thinking-level="thinkingLevel"
                 :thinking-options="availableThinkingOptions"
                 :temperature="temperature"
@@ -598,11 +612,17 @@ defineExpose({ focusInput });
                 :web-search-disabled-reason="webSearchDisabledReason"
                 :responding="responding"
                 :team-mode-active="
+                  !longAntigravitySelected &&
                   Boolean(
                     agentWorkspaceType && agentId && agentTeamMode === 'team'
                   )
                 "
                 :team-mode-label="tTeam('teamMode')"
+                :footer-hint="
+                  longAntigravitySelected
+                    ? antigravityT('teamUnsupported')
+                    : undefined
+                "
                 :approval-mode-icon="approvalModeIcon"
                 :approval-mode-label="approvalModeLabel"
                 @select-model="emit('selectModel', $event)"
@@ -612,7 +632,9 @@ defineExpose({ focusInput });
               >
                 <template #footer>
                   <AgentTeamModeSelect
-                    v-if="agentWorkspaceType && agentId"
+                    v-if="
+                      !longAntigravitySelected && agentWorkspaceType && agentId
+                    "
                     :model-value="agentTeamMode"
                     :workspace-type="agentWorkspaceType"
                     :parent-agent-id="agentId"

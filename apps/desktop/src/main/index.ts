@@ -1524,6 +1524,7 @@ function registerIpc(): void {
             setup: antigravitySetup,
             request: supervisor.requestCommand.bind(supervisor),
             requireWorkspaceAgentConfigStore,
+            requireLongAgentConfigStore,
             mainFrame: event.senderFrame === event.sender.mainFrame,
             verificationAllowed: isTestEnvironment(app.isPackaged),
             runForVerification: externalControl.runForVerification

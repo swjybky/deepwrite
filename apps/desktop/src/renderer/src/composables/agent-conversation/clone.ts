@@ -155,6 +155,13 @@ export function cloneMessage(message: ChatMessage): ChatMessage {
       : {}),
     ...(message.editProposals
       ? { editProposals: message.editProposals.map(cloneEditProposal) }
+      : {}),
+    ...(message.proposalOutcomes
+      ? {
+          proposalOutcomes: message.proposalOutcomes.map((outcome) => ({
+            ...outcome
+          }))
+        }
       : {})
   };
 }

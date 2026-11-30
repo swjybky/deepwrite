@@ -113,6 +113,15 @@ export function collectProposalSettlements(
         items.push(toSettlement(proposal, status));
       }
     }
+    for (const {
+      proposalId: _id,
+      settledAt,
+      ...outcome
+    } of message.proposalOutcomes ?? []) {
+      if (time(settledAt) <= since) continue;
+      total += 1;
+      if (items.length < PROPOSAL_SETTLEMENT_MAX_ITEMS) items.push(outcome);
+    }
   }
   if (!items.length) return undefined;
   return {

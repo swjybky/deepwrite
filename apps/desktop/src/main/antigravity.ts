@@ -7,6 +7,7 @@ import {
   type AntigravityLaunch,
   type CommandEnvelope,
   type CommandResult,
+  type LongAgentProfile,
   type PromptLocale,
   type ShortWorkspaceAgentProfile,
   type ShortAgentSubagentDefinition
@@ -74,6 +75,17 @@ const mappingRules: Record<PromptLocale, string> = {
 - Do not run commands or access paths outside the mapped directory. Do not modify \`AGENTS.md\`, \`.agents/rules\`, \`.agents/agents\`, or \`.deepwrite\`.`
 };
 
+const longMappingRules: Record<PromptLocale, string> = {
+  "zh-CN": `- 只能用 deepwrite MCP 的 list、read、search 读取作品；用 create、edit 和 propose_continuity_commit 提交新建、修改和连续性提案。改前先完整读取目标，使用工具返回的标识与版本。
+- 工具返回的是提案，不是保存结果。未审批的改动只在本轮工具中可见；以后续审批结果为准。
+- 关联素材和技能只能通过 query_linked_material_entries 和 load_skill 只读使用。这里没有素材或技能副本。
+- 按单智能体模式工作。不运行命令，不直接写文件，不访问映射目录以外的路径。`,
+  "en-US": `- Use only the deepwrite MCP list, read, and search tools to read the work. Use create, edit, and propose_continuity_commit to propose changes. Read the full target before editing and use the identifiers and versions from the tools.
+- A tool result is a proposal, not a save. Pending changes are visible to the tools only in this turn; rely on the subsequent approval outcome.
+- Read linked materials and skills through query_linked_material_entries and load_skill. There are no local copies of either.
+- Work as a single agent. Do not run commands, write files directly, or access paths outside the mapped directory.`
+};
+
 const teamMappingRules: Record<PromptLocale, { main: string; member: string }> =
   {
     "zh-CN": {
@@ -100,6 +112,47 @@ export async function prepareAntigravityWork(
   const rules = teamMembers
     ? `${mappingRules[promptLocale]}\n- ${teamRules.main}`
     : mappingRules[promptLocale];
+  return requestAntigravityWork(request, profile.systemPrompt, promptLocale, {
+    ...work,
+    workType: "short",
+    rules,
+    members: (teamMembers ?? [])
+      .filter(({ enabled }) => enabled)
+      .map(({ id, name, description, systemPrompt }) => ({
+        id,
+        name,
+        description,
+        prompt: `${systemPrompt}\n\n${teamRules.member}`
+      }))
+  });
+}
+
+export function prepareAntigravityLongWork(
+  request: AntigravityUtilityRequest,
+  workId: string,
+  profile: LongAgentProfile,
+  promptLocale: PromptLocale
+) {
+  return requestAntigravityWork(request, profile.systemPrompt, promptLocale, {
+    workId,
+    workType: "long",
+    rules: longMappingRules[promptLocale]
+  });
+}
+
+type MappingInput = Extract<
+  CommandEnvelope,
+  { type: "core.antigravity_prepare_work" }
+>["payload"];
+
+async function requestAntigravityWork(
+  request: AntigravityUtilityRequest,
+  systemPrompt: string,
+  promptLocale: PromptLocale,
+  work:
+    | Omit<Extract<MappingInput, { workType: "short" }>, "instructions">
+    | Omit<Extract<MappingInput, { workType: "long" }>, "instructions">
+) {
   const title =
     promptLocale === "zh-CN"
       ? "Antigravity 文件规则"
@@ -108,16 +161,7 @@ export async function prepareAntigravityWork(
     "core",
     antigravityInternalCommand("core.antigravity_prepare_work", {
       ...work,
-      instructions: `${profile.systemPrompt}\n\n## ${title}\n${rules}`,
-      rules,
-      members: (teamMembers ?? [])
-        .filter(({ enabled }) => enabled)
-        .map(({ id, name, description, systemPrompt }) => ({
-          id,
-          name,
-          description,
-          prompt: `${systemPrompt}\n\n${teamRules.member}`
-        }))
+      instructions: `${systemPrompt}\n\n## ${title}\n${work.rules}`
     }),
     60_000
   );
