@@ -1,4 +1,5 @@
 export default {
+  dwPresetWorkbench: "DW 预设工作台",
   marketplace: "资源广场",
   skills: "技能",
   materials: "素材",

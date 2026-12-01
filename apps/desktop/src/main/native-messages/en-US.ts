@@ -44,6 +44,10 @@ export default {
     "The agent team JSON file must use UTF-8 encoding.",
   agentTeamConfigInvalidJson:
     "The agent team file is not valid JSON. Check its contents.",
+  chooseDwPreset: "Import DW Preset",
+  exportDwPreset: "Export DW Preset",
+  dwPresetFile: "DW Preset JSON",
+  dwPresetTooLarge: "The preset file exceeds the 1 MB limit.",
   installAgentTeam: "Import Agent Team",
   exportDocx: "Export Manuscript as DOCX",
   wordDocument: "Word Document",

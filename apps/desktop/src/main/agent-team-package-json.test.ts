@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  DwPresetSchema,
+  createDwPresetMember,
+  dwPresetMemberSystemPrompt,
   DEFAULT_AGENT_TEAM_SETTINGS,
   DEFAULT_LONG_AGENT_TEAM_SETTINGS,
   DEFAULT_SCRIPT_AGENT_TEAM_SETTINGS,
@@ -34,6 +37,53 @@ function shortTeam(): AgentTeamProfile {
   };
 }
 
+function presetTeam(): AgentTeamProfile {
+  const preset = DwPresetSchema.parse({
+    format: "deepwrite.dw-preset",
+    schemaVersion: 1,
+    id: "lantern-keeper",
+    name: "灯塔掌世者",
+    description: "",
+    version: 2,
+    persona: { name: "守灯人", prompt: "我守着这座城。", dialogue: [] },
+    groups: [
+      {
+        id: "style",
+        name: "文笔",
+        variants: Array.from({ length: 12 }, (_, index) => ({
+          id: `v${index}`,
+          name: `版本${index}`,
+          content: "灯".repeat(10_000)
+        }))
+      }
+    ],
+    modes: [
+      {
+        id: "plot",
+        name: "推演",
+        instruction: "",
+        requiredInputs: [],
+        selection: { style: "v0" }
+      }
+    ]
+  });
+  const source = shortTeam();
+  source.settings.teams[0]!.subagents.push({
+    id: "keeper",
+    name: "灯塔掌世者",
+    description: "组织世界",
+    systemPrompt: dwPresetMemberSystemPrompt(preset),
+    enabled: true,
+    agentMode: "pure-bare",
+    modelMode: "inherit",
+    dwPreset: {
+      ...createDwPresetMember(preset),
+      variantOverrides: { style: "v0" }
+    }
+  });
+  return source;
+}
+
 describe("agent team JSON files", () => {
   it("round-trips a readable export manifest, including UTF-8 BOMs", () => {
     const team = shortTeam();
@@ -52,6 +102,14 @@ describe("agent team JSON files", () => {
         Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), data])
       )
     ).toEqual(team);
+  });
+
+  it("carries a frozen DW preset copy through the JSON manifest unchanged", () => {
+    const source = presetTeam();
+    const restored = readAgentTeamPackageJson(
+      createAgentTeamPackageJson(source)
+    );
+    expect(restored).toEqual(source);
   });
 
   it.each([

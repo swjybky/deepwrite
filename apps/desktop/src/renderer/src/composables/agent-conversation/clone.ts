@@ -61,6 +61,17 @@ export function cloneSubagentRun(run: AgentSubagentRun): AgentSubagentRun {
         }
       : {}),
     ...(run.draw ? { draw: { ...run.draw } } : {}),
+    ...(run.dwPreset
+      ? {
+          dwPreset: {
+            ...run.dwPreset,
+            variants: run.dwPreset.variants.map((variant) => ({ ...variant })),
+            ...(run.dwPreset.warnings
+              ? { warnings: [...run.dwPreset.warnings] }
+              : {})
+          }
+        }
+      : {}),
     ...(run.modelCalls
       ? { modelCalls: run.modelCalls.map(stripModelCallSnapshot) }
       : {}),

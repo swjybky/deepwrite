@@ -21,6 +21,8 @@ export default {
   contextSettings: "Context",
   archived: "Archived",
   experimentalFeatures: "Experimental features",
+  dwPreset: "DW presets",
+  dwPresetKeywords: "DW preset persona parts modes sub-agent",
   archivedConversations: "Archived chats",
   archivedConversationsDescription:
     "Archived conversations are hidden from history. Restore or permanently delete them here.",

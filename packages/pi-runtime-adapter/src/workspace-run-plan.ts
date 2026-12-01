@@ -10,6 +10,7 @@ import { buildLocalThinking, buildLocalWritingResponse } from "./faux-local";
 import type { AgentRunPlan } from "./kernel/run-plan";
 import { libraryManagementParentPrompt } from "./library-management-runtime";
 import { teamManagementParentPrompt } from "./team-management-runtime";
+import { dwPresetParentPrompt } from "./prompts-dw-preset";
 import { resolvePortableToolSchemaProfile } from "./portable-tool-schema";
 import { buildLongRuntimeToolBoundary } from "./prompts-long";
 import {
@@ -100,6 +101,10 @@ export function planWorkspaceRun(
           ),
           libraryManagementParentPrompt(input),
           teamManagementParentPrompt(input),
+          dwPresetParentPrompt(
+            input,
+            tools.map((tool) => tool.name)
+          ),
           input.longAgentProfile && input.workspaceContext?.longWorkspace
             ? buildLongRuntimeToolBoundary(tools, input.promptLocale)
             : ""

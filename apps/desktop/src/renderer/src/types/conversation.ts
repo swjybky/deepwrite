@@ -19,6 +19,7 @@ import type {
   ShortWorkspaceStageId,
   SubagentDrawPhase,
   SubagentDrawRef,
+  SubagentDwPreset,
   SubagentDrawSelectedBy
 } from "@deepwrite/contracts";
 
@@ -352,6 +353,7 @@ export interface AgentSubagentRun {
   draw?: SubagentDrawRef;
   /** Set on a queued card whose member runs in draw mode. */
   drawCount?: number;
+  dwPreset?: SubagentDwPreset;
 }
 
 /** Whole-task state of a draw-mode task, keyed like `subagentTaskKey`. */

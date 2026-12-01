@@ -1,4 +1,5 @@
 export default {
+  dwPresetWorkbench: "DW preset workbench",
   marketplace: "Marketplace",
   skills: "Skills",
   materials: "Materials",

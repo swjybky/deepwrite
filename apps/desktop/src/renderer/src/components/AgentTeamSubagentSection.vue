@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useId } from "vue";
 import { createScopedTranslator } from "../i18n";
+import { dwPresetMemberT } from "./dwPresetMemberLabels";
 import AppIcon from "./AppIcon.vue";
 
 const t = createScopedTranslator("components.agentTeamSubagentSection");
@@ -14,9 +15,10 @@ defineProps<{
   limitReached: boolean;
   readOnly?: boolean;
   hideLoadFromSkill?: boolean;
+  showAddFromPreset?: boolean;
 }>();
 
-const emit = defineEmits<{ loadFromSkill: []; add: [] }>();
+const emit = defineEmits<{ loadFromSkill: []; addFromPreset: []; add: [] }>();
 const titleId = useId();
 </script>
 
@@ -40,6 +42,16 @@ const titleId = useId();
         >
           <AppIcon name="wand" :size="15" />
           {{ t("loadFromSkillLibrary") }}
+        </button>
+        <button
+          v-if="showAddFromPreset"
+          type="button"
+          class="secondary-button"
+          :disabled="disabled || limitReached"
+          @click="emit('addFromPreset')"
+        >
+          <AppIcon name="plus" :size="15" />
+          {{ dwPresetMemberT("addFromPreset") }}
         </button>
         <button
           type="button"

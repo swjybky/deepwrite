@@ -13,6 +13,7 @@ import { withLocalBackupCommands } from "./local-backup/commands";
 import { withDocumentVersionCommands } from "./document-versions/version-commands";
 import { withDecompositionCommands } from "./long-book-decomposition/commands";
 import { withBookIdentityCommands } from "./book-identity/commands";
+import { withDwPresetCommands } from "./dw-preset/commands";
 import { withLongMaterialPackCommands } from "./long-material-pack/commands";
 import { withLibraryPackageCommands } from "./library-package/commands";
 import { LongLedgerAuditError } from "./long-ledger-v4-audit";
@@ -905,7 +906,9 @@ bootUtility("core", {
                     requireCatalogStore,
                     longWorkspaceService,
                     withLongBookAnalysisSources(
-                      withShortBookAnalysisSources(handleCatalogCommand)
+                      withShortBookAnalysisSources(
+                        withDwPresetCommands(handleCatalogCommand)
+                      )
                     )
                   )
                 ),

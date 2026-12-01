@@ -52,7 +52,8 @@ export function toSubagentRuntimeEvents(
         payload: {
           ...base,
           task: progress.task,
-          ...(progress.batchTask ? { batchTask: progress.batchTask } : {})
+          ...(progress.batchTask ? { batchTask: progress.batchTask } : {}),
+          ...(progress.dwPreset ? { dwPreset: progress.dwPreset } : {})
         }
       }
     ];
@@ -81,7 +82,8 @@ export function toSubagentRuntimeEvents(
             ? { errorMessage: progress.errorMessage }
             : {}),
           ...(progress.usage ? { usage: progress.usage } : {}),
-          ...(progress.batchTask ? { batchTask: progress.batchTask } : {})
+          ...(progress.batchTask ? { batchTask: progress.batchTask } : {}),
+          ...(progress.dwPreset ? { dwPreset: progress.dwPreset } : {})
         }
       }
     ];

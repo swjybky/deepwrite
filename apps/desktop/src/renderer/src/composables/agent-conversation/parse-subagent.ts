@@ -11,6 +11,7 @@ import {
   parseStoredToolTrace
 } from "./parse-runtime";
 import { parseStoredDrawRef } from "./parse-subagent-draw";
+import { parseStoredDwPreset } from "./parse-subagent-dw-preset";
 import { isRecord } from "@deepwrite/shared";
 
 const t = createScopedTranslator("workspace.parseSubagent");
@@ -94,6 +95,7 @@ export function parseStoredSubagentRun(
   const restoredWhileRunning = value.status === "running";
   const batchTask = parseStoredBatchTask(value.batchTask);
   const draw = parseStoredDrawRef(value.draw);
+  const dwPreset = parseStoredDwPreset(value.dwPreset);
   const restoredAt = new Date().toISOString();
   const normalizedToolCalls = restoredWhileRunning
     ? toolCalls.map((toolCall) =>
@@ -148,6 +150,7 @@ export function parseStoredSubagentRun(
     ...(usage ? { usage } : {}),
     ...(batchTask ? { batchTask } : {}),
     ...(draw ? { draw } : {}),
+    ...(dwPreset ? { dwPreset } : {}),
     ...(Number.isSafeInteger(value.drawCount)
       ? { drawCount: value.drawCount as number }
       : {})

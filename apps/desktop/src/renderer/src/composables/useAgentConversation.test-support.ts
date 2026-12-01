@@ -312,6 +312,37 @@ function createDeferredApi(): {
         throw new Error("Version history is not used by conversation tests.");
       })
     },
+    dwPreset: {
+      list: vi.fn(async () => ({ presets: [], invalid: [] })),
+      listTrash: vi.fn(async () => ({ items: [] })),
+      restore: vi.fn(async () => {
+        throw new Error("DW presets are not used by conversation tests.");
+      }),
+      get: vi.fn(async () => {
+        throw new Error("DW presets are not used by conversation tests.");
+      }),
+      save: vi.fn(async () => {
+        throw new Error("DW presets are not used by conversation tests.");
+      }),
+      create: vi.fn(async () => {
+        throw new Error("DW presets are not used by conversation tests.");
+      }),
+      duplicate: vi.fn(async () => {
+        throw new Error("DW presets are not used by conversation tests.");
+      }),
+      delete: vi.fn(async () => {
+        throw new Error("DW presets are not used by conversation tests.");
+      }),
+      import: vi.fn(async () => ({ status: "cancelled" as const })),
+      export: vi.fn(async () => ({ status: "cancelled" as const })),
+      importPreset: vi.fn(async () => {
+        throw new Error("DW presets are not used by conversation tests.");
+      }),
+      testRun: vi.fn(async () => {
+        throw new Error("DW presets are not used by conversation tests.");
+      }),
+      cancelTestRun: vi.fn(async () => ({ cancelled: false }))
+    },
     libraryPackage: {
       exportPackage: vi.fn(async () => ({ status: "cancelled" as const })),
       chooseSource: vi.fn(async () => null),

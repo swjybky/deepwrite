@@ -1,6 +1,7 @@
 const FORBIDDEN_RENDERER_COMMAND_TYPES = new Set<string>([
   "bookImages.write",
   "bookImages.resolve",
+  "dwPreset.core",
   "bookIdentity.submitRound",
   "bookIdentity.readContext",
   "bookIdentity.appendRound",
@@ -27,6 +28,8 @@ const FORBIDDEN_RENDERER_COMMAND_TYPES = new Set<string>([
   "agent.steer",
   "agent.model_test",
   "agent.model_test_cancel",
+  "agent.dw_preset_test_run",
+  "agent.dw_preset_test_cancel",
   "agent.model_capacity",
   "catalog.createShortBookAtPath",
   "catalog.createScriptBookAtPath",

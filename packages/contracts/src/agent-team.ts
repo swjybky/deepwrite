@@ -10,6 +10,7 @@ import {
   ScriptWorkspaceAgentIdSchema,
   type ScriptWorkspaceAgentId
 } from "./script-workspace";
+import { DwPresetMemberSchema } from "./dw-preset-member";
 import {
   SHORT_AGENT_SUBAGENT_MODEL_ID_MAX_LENGTH,
   ShortAgentSubagentModelModeSchema,
@@ -82,9 +83,18 @@ export const ShortAgentSubagentDefinitionSchema = z
     thinkingLevel: ThinkingLevelSchema.optional(),
     temperature: TemperatureSchema.optional(),
     /** Older settings and packages omit it: draw mode off. */
-    draw: SubagentDrawSettingsSchema.optional()
+    draw: SubagentDrawSettingsSchema.optional(),
+    dwPreset: DwPresetMemberSchema.optional()
   })
-  .superRefine((value, context) => validateSubagentCustomModel(value, context));
+  .superRefine((value, context) => {
+    validateSubagentCustomModel(value, context);
+    if (value.dwPreset && value.agentMode !== "pure-bare")
+      context.addIssue({
+        code: "custom",
+        path: ["agentMode"],
+        message: "DW 预设成员必须使用纯净模式（无工具）。"
+      });
+  });
 export type ShortAgentSubagentDefinition = z.infer<
   typeof ShortAgentSubagentDefinitionSchema
 >;

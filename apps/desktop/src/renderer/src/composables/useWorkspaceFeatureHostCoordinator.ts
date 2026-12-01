@@ -2,7 +2,7 @@ import { formatError } from "../i18n/errors";
 import { createScopedTranslator } from "../i18n";
 import { watchFeatureErrors } from "./workspaceFeatureErrors";
 import type { MarketplaceSession } from "@deepwrite/contracts";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import type { DialogMode } from "../types/workspace";
 import type {
   ActiveFeature,
@@ -13,6 +13,8 @@ import { buildWorkspaceFeatureModule } from "./workspaceFeatureHostModule";
 import { useMarketplaceDisplayName } from "./useMarketplaceDisplayName";
 import { useWorkspaceDirectorySettings } from "./useWorkspaceDirectorySettings";
 import type { buildSettingsFeatureModule } from "./settingsFeatureModule";
+import { dwPresetLeaveGuard } from "../stores/dwPresetLeaveGuard";
+import { dwPresetWorkbenchTarget } from "../stores/dwPresetWorkbenchTarget";
 import { longMaterialPackLaunchBookId } from "../stores/longMaterialPackActivity";
 import { requireMarketplaceLogin } from "../stores/marketplaceLoginPrompt";
 
@@ -105,7 +107,10 @@ export function useWorkspaceFeatureHostCoordinator(
 
   async function canApplyNavigation(generation: number): Promise<boolean> {
     const saved = await options.actions.saveActiveEditorBeforeLeaving();
-    return saved && navigationIsCurrent(generation);
+    if (!saved) return false;
+    const leaveDwPreset = dwPresetLeaveGuard.value;
+    if (leaveDwPreset && !(await leaveDwPreset())) return false;
+    return navigationIsCurrent(generation);
   }
 
   function newConversation(): void {
@@ -303,6 +308,25 @@ export function useWorkspaceFeatureHostCoordinator(
     options.view.workspaceMain.value = "zhuque-detection";
   }
 
+  async function openDwPresetWorkbench(): Promise<void> {
+    if (
+      options.view.current.value === "workspace" &&
+      options.view.workspaceMain.value === "dw-preset-workbench"
+    )
+      return;
+    const generation = beginNavigation();
+    if (!(await canApplyNavigation(generation))) {
+      dwPresetWorkbenchTarget.value = null;
+      return;
+    }
+    options.view.workspaceMain.value = "dw-preset-workbench";
+    options.view.current.value = "workspace";
+  }
+
+  watch(dwPresetWorkbenchTarget, (id) => {
+    if (id) void openDwPresetWorkbench();
+  });
+
   function closeSettings(): void {
     beginNavigation();
     if (active) options.view.current.value = "workspace";
@@ -405,6 +429,7 @@ export function useWorkspaceFeatureHostCoordinator(
     openDeviceSync,
     openCloudBackup,
     openZhuqueDetection,
+    openDwPresetWorkbench,
     loadWorkspaceDirectory,
     chooseWorkspaceDirectory,
     resetWorkspaceDirectory,

@@ -26,6 +26,8 @@ export const loadCloudBackupPage = () =>
   import("../extras/cloud-backup/CloudBackupPage.vue");
 export const loadZhuqueDetectionPage = () =>
   import("../extras/zhuque-detection/ZhuqueDetectionPage.vue");
+export const loadDwPresetWorkbenchPage = () =>
+  import("../extras/dw-preset/DwPresetWorkbenchPage.vue");
 export const loadWorkspaceDirectoryFeature = () =>
   import("./WorkspaceDirectoryFeature.vue");
 export const loadWorkspaceFeatureModules = () =>

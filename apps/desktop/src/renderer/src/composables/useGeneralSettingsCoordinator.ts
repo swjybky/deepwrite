@@ -311,6 +311,11 @@ export function useGeneralSettingsCoordinator(
     queueSave();
   }
 
+  function updateExperimentalDwPreset(enabled: boolean): void {
+    applyLocalPatch({ experimentalDwPreset: enabled });
+    queueSave();
+  }
+
   function updateTaskNotification(enabled: boolean): void {
     applyLocalPatch({ taskNotification: enabled });
     queueSave();
@@ -398,6 +403,7 @@ export function useGeneralSettingsCoordinator(
       updateVersionHistoryEnabled,
       updateExternalControlEnabled,
       updateExperimentalAntigravity,
+      updateExperimentalDwPreset,
       updateShowInMenuBar,
       updateTaskNotification
     },

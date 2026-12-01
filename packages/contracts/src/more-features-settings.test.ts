@@ -9,7 +9,7 @@ import {
 } from "./more-features-settings";
 
 describe("more features settings", () => {
-  it("shows only the six default features in order, including older settings", () => {
+  it("shows only the seven default features in order, including older settings", () => {
     const { moreFeatures: _, ...legacy } = createDefaultGeneralSettings();
     const defaults = createDefaultMoreFeaturesSettings();
     expect(GeneralSettingsSchema.parse(legacy).moreFeatures).toEqual(defaults);
@@ -21,7 +21,8 @@ describe("more features settings", () => {
       "agent-team-marketplace",
       "short-book-analysis",
       "long-book-analysis",
-      "device-sync"
+      "device-sync",
+      "dw-preset-workbench"
     ]);
     expect(MoreFeaturesSettingsSchema.parse(defaults)).toEqual(defaults);
   });

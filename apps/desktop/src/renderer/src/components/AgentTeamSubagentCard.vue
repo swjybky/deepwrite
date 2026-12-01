@@ -4,6 +4,8 @@ import {
   type ShortAgentSubagentDefinition
 } from "@deepwrite/contracts/renderer";
 import { createScopedTranslator } from "../i18n";
+import { openPresetInWorkbench } from "../stores/dwPresetWorkbenchTarget";
+import { dwPresetMemberT } from "./dwPresetMemberLabels";
 import AgentTeamSwitch from "./AgentTeamSwitch.vue";
 import AppIcon from "./AppIcon.vue";
 import { SUBAGENT_AGENT_MODE_LABELS } from "./agentTeamSettingsMeta";
@@ -17,6 +19,7 @@ defineProps<{
   readOnly?: boolean;
   duplicateDisabled: boolean;
   modelSummary: string;
+  dwPresetEnabled?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -40,9 +43,20 @@ const emit = defineEmits<{
           <span v-if="!subagent.enabled" class="state-badge">{{
             t("disabled")
           }}</span>
-          <span v-if="subagent.agentMode !== 'standard'" class="model-badge">{{
-            SUBAGENT_AGENT_MODE_LABELS[subagent.agentMode]
+          <span v-if="subagent.dwPreset" class="model-badge">{{
+            dwPresetMemberT("dwPresetBadge", {
+              arg0: subagent.dwPreset.preset.persona.name,
+              arg1:
+                subagent.dwPreset.preset.modes.find(
+                  (mode) => mode.id === subagent.dwPreset?.defaultMode
+                )?.name ?? subagent.dwPreset.defaultMode
+            })
           }}</span>
+          <span
+            v-else-if="subagent.agentMode !== 'standard'"
+            class="model-badge"
+            >{{ SUBAGENT_AGENT_MODE_LABELS[subagent.agentMode] }}</span
+          >
           <span
             v-if="
               subagent.webSearchMode === 'on' &&
@@ -62,6 +76,11 @@ const emit = defineEmits<{
           subagent.description ||
           t("describeItsCapabilitiesSoThePrimaryAgentKnowsWhen")
         }}</span>
+        <span
+          v-if="subagent.dwPreset && !dwPresetEnabled"
+          class="subagent-description"
+          >{{ dwPresetMemberT("dwPresetDisabledNote") }}</span
+        >
       </div>
       <div class="subagent-controls">
         <AgentTeamSwitch
@@ -74,6 +93,16 @@ const emit = defineEmits<{
           @update:model-value="emit('toggle', $event)"
         />
         <div class="subagent-actions">
+          <button
+            v-if="subagent.dwPreset && dwPresetEnabled"
+            type="button"
+            class="icon-button"
+            :aria-label="dwPresetMemberT('openInWorkbench')"
+            :title="dwPresetMemberT('openInWorkbench')"
+            @click="openPresetInWorkbench(subagent.dwPreset.preset.id)"
+          >
+            <AppIcon name="external" :size="15" />
+          </button>
           <button
             v-if="readOnly"
             type="button"

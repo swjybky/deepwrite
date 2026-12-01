@@ -29,6 +29,8 @@ export default {
   standaloneChatAssistant: "Standalone chat assistant",
   modelTesting: "Model testing",
   modelConnectionTests: "Model connection tests",
+  dwPresetTestRun: "DW preset test run",
+  dwPresetWorkbench: "Preset workbench",
   other: "Other",
   uncategorizedModelCalls: "Uncategorized model calls"
 };

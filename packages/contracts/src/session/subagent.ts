@@ -170,9 +170,35 @@ export type SubagentPlannedPayload = z.infer<
   typeof SubagentPlannedPayloadSchema
 >;
 
+export const SUBAGENT_DW_PRESET_WORLD_SNAPSHOT_MAX_LENGTH = 30_000;
+export const SUBAGENT_DW_PRESET_TEXT_MAX_LENGTH = 100_000;
+
+export const SubagentDwPresetSchema = z.object({
+  presetName: z.string().max(200),
+  personaName: z.string().max(200),
+  modeName: z.string().max(200),
+  variants: z
+    .array(
+      z.object({
+        group: z.string().max(200),
+        variant: z.string().max(200).nullable()
+      })
+    )
+    .max(100),
+  world: z
+    .string()
+    .max(SUBAGENT_DW_PRESET_WORLD_SNAPSHOT_MAX_LENGTH + 200)
+    .optional(),
+  deduction: z.string().max(SUBAGENT_DW_PRESET_TEXT_MAX_LENGTH).optional(),
+  delivery: z.string().max(SUBAGENT_DW_PRESET_TEXT_MAX_LENGTH).optional(),
+  warnings: z.array(z.string().max(500)).max(10).optional()
+});
+export type SubagentDwPreset = z.infer<typeof SubagentDwPresetSchema>;
+
 export const SubagentStartedPayloadSchema = SubagentEventBaseSchema.extend({
   task: z.string().trim().min(1).max(20_000),
-  batchTask: SubagentBatchTaskSchema.optional()
+  batchTask: SubagentBatchTaskSchema.optional(),
+  dwPreset: SubagentDwPresetSchema.optional()
 });
 export type SubagentStartedPayload = z.infer<
   typeof SubagentStartedPayloadSchema
@@ -191,7 +217,8 @@ export const SubagentCompletedPayloadSchema = SubagentEventBaseSchema.extend({
   batchTask: SubagentBatchTaskSchema.optional(),
   summary: z.string().max(20_000),
   errorMessage: z.string().min(1).max(4_000).optional(),
-  usage: AgentUsageSchema.optional()
+  usage: AgentUsageSchema.optional(),
+  dwPreset: SubagentDwPresetSchema.optional()
 });
 export type SubagentCompletedPayload = z.infer<
   typeof SubagentCompletedPayloadSchema

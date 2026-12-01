@@ -39,6 +39,7 @@ import {
   MarketplacePage,
   MysteryWorkspaceModule,
   ZhuqueDetectionPage,
+  DwPresetWorkbenchPage,
   WorkspaceDirectoryFeature
 } from "./lazyAppComponents";
 import type { WorkspaceFeatureModule } from "./WorkspaceFeatureModules.types";
@@ -88,6 +89,8 @@ const emit = defineEmits<{
   updateTaskNotification: [enabled: boolean];
   updateExternalControlEnabled: [enabled: boolean];
   updateExperimentalAntigravity: [enabled: boolean];
+  updateExperimentalDwPreset: [enabled: boolean];
+  openDwPresetWorkbench: [];
   updateUseNetworkProxy: [enabled: boolean];
   updateWorkspacePaneLayout: [layout: WorkspacePaneLayout];
   updateDefaultTextViewMode: [mode: TextViewMode];
@@ -198,6 +201,8 @@ const emit = defineEmits<{
     @update-experimental-antigravity="
       emit('updateExperimentalAntigravity', $event)
     "
+    @update-experimental-dw-preset="emit('updateExperimentalDwPreset', $event)"
+    @open-dw-preset-workbench="emit('openDwPresetWorkbench')"
     @update-use-network-proxy="emit('updateUseNetworkProxy', $event)"
     @update-workspace-pane-layout="emit('updateWorkspacePaneLayout', $event)"
     @update-default-text-view-mode="emit('updateDefaultTextViewMode', $event)"
@@ -487,6 +492,17 @@ const emit = defineEmits<{
     </button>
     <ZhuqueDetectionPage />
   </main>
+
+  <WorkspaceFeatureFrame
+    v-else-if="module.kind === 'dw-preset-workbench'"
+    class="long-book-analysis-main-view"
+    :left-collapsed="leftCollapsed"
+    expand-button-class="long-book-analysis-expand-sidebar"
+    :label="t('dwPresetWorkbench')"
+    @expand-left="emit('expandLeft')"
+  >
+    <DwPresetWorkbenchPage :models="module.models" />
+  </WorkspaceFeatureFrame>
 
   <MysteryWorkspaceModule
     v-else-if="module.kind === 'mystery-workspace'"

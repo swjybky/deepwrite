@@ -16,7 +16,9 @@ describe("sidebar more features configuration", () => {
     const preferences = createDefaultMoreFeaturesSettings()
       .reverse()
       .map((entry) => ({ ...entry, visible: entry.id !== "chat-assistant" }));
-    const configured = configuredMoreFeatures(preferences);
+    const configured = configuredMoreFeatures(preferences, {
+      dwPresetEnabled: true
+    });
     expect(configured).toHaveLength(moreFeatures.length - 1);
     expect(configured.at(-1)).toMatchObject({
       id: "chat-assistant",
@@ -35,6 +37,22 @@ describe("sidebar more features configuration", () => {
         )
         .map(({ id }) => id)
     );
+  });
+
+  it("shows the DW preset workbench only while the experimental switch is on", () => {
+    const preferences = [
+      { id: "dw-preset-workbench", visible: true },
+      { id: "device-sync", visible: true }
+    ] as const;
+    expect(configuredMoreFeatures([...preferences])).toMatchObject([
+      { id: "device-sync" }
+    ]);
+    expect(
+      configuredMoreFeatures([...preferences], { dwPresetEnabled: true })
+    ).toMatchObject([
+      { id: "dw-preset-workbench", visible: true },
+      { id: "device-sync" }
+    ]);
   });
 
   it("omits cloud backup even when it was enabled in saved preferences", () => {

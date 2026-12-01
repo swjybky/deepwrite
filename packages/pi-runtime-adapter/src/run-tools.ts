@@ -23,6 +23,8 @@ import {
   buildLongWorkspaceTools,
   createLongWorkspaceToolSharedState
 } from "./long-agent-tools";
+import { longReferenceTargets } from "./long-agent-tools/reference-targets";
+import { writingReferenceTargets } from "./short-agent-tools/reference-targets";
 import {
   buildMysteryWorkspaceTools,
   createMysteryWorkspaceToolSharedState,
@@ -390,6 +392,29 @@ export function buildRunTools(
             : mysteryWorkspace && input.mysteryAgentProfile
               ? (listener) => buildMysteryTools(false, listener, webSearch)
               : (listener) => buildWritingTools(listener, webSearch),
+      listReferenceTargets: async (signal) =>
+        longWorkspace && input.longAgentProfile
+          ? longReferenceTargets(
+              {
+                workspace: longWorkspace,
+                profile: input.longAgentProfile,
+                sessionId: input.sessionId,
+                runId: input.runId,
+                ...(input.longCommandExecutor
+                  ? { executor: input.longCommandExecutor }
+                  : {}),
+                ...(longToolSharedState
+                  ? { sharedState: longToolSharedState }
+                  : {})
+              },
+              signal
+            )
+          : writingToolSharedState && (scriptWorkspace || shortWorkspace)
+            ? writingReferenceTargets(
+                (scriptWorkspace ?? shortWorkspace)!,
+                writingToolSharedState
+              )
+            : [],
       mainWebSearch: input.webSearchEnabled === true,
       ...(scriptWorkspace || shortWorkspace
         ? writingSubagentContext(input, writingToolSharedState)

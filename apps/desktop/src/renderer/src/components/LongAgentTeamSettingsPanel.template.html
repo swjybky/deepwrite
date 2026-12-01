@@ -35,7 +35,9 @@
     :disabled="formDisabled"
     :read-only="Boolean(readOnly)"
     :limit-reached="activeTeam.subagents.length >= LONG_AGENT_SUBAGENT_MAX_COUNT"
+    :show-add-from-preset="showAddFromPreset"
     @load-from-skill="openLoadFromSkill"
+    @add-from-preset="openAddFromPreset"
     @add="addSubagent()"
   >
     <AgentTeamSubagentCard
@@ -47,12 +49,34 @@
       :read-only="Boolean(readOnly)"
       :duplicate-disabled="activeTeam.subagents.length >= LONG_AGENT_SUBAGENT_MAX_COUNT"
       :model-summary="subagentModelSummary(definition)"
+      :dw-preset-enabled="dwPresetEnabled"
       @toggle="toggleSubagent(definition, $event)"
       @edit="editSubagent(definition.id)"
       @duplicate="duplicateSubagent(index)"
       @remove="removeSubagent(index)"
     >
+      <DwPresetMemberEditor
+        v-if="definition.dwPreset"
+        v-model:name="definition.name"
+        v-model:description="definition.description"
+        v-model:system-prompt="definition.systemPrompt"
+        v-model:draw="definition.draw"
+        v-model:dw-preset="definition.dwPreset"
+        :model-config="subagentModelConfig"
+        :subagent="definition"
+        :disabled="formDisabled"
+        :read-only="Boolean(readOnly)"
+        :model-options="modelOptions"
+        :thinking-options="thinkingOptionsFor(definition)"
+        :temperature-options="temperatureOptionsFor(definition)"
+        @set-model-mode="setModelMode(definition, $event)"
+        @set-model-id="setModelId(definition, $event)"
+        @set-thinking-level="setThinkingLevel(definition, $event)"
+        @set-temperature="setTemperature(definition, $event)"
+        @done="finishEditing"
+      />
       <AgentTeamSubagentEditor
+        v-else
         v-model:name="definition.name"
         v-model:description="definition.description"
         v-model:system-prompt="definition.systemPrompt"
@@ -84,6 +108,19 @@
     @discard="discardChanges"
   />
 </div>
+
+<AddDwPresetMemberDialog
+  v-if="!readOnly"
+  :open="addFromPresetOpen"
+  :parent-agent-label="parentAgentLabel"
+  :existing-subagent-names="
+    (activeTeam?.subagents ?? []).map((item) => item.name)
+  "
+  :model-config="subagentModelConfig"
+  :model-options="modelOptions"
+  @close="addFromPresetOpen = false"
+  @confirm="confirmAddFromPreset"
+/>
 
 <LoadSubagentFromSkillDialog
   v-if="!readOnly"

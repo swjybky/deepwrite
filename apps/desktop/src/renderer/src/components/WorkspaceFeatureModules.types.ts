@@ -129,6 +129,11 @@ export interface ZhuqueDetectionFeatureModule {
   kind: "zhuque-detection";
 }
 
+export interface DwPresetWorkbenchFeatureModule {
+  kind: "dw-preset-workbench";
+  models: readonly ModelConfig[];
+}
+
 export interface MysteryWorkspaceFeatureModule {
   kind: "mystery-workspace";
   bookId: string;
@@ -183,4 +188,5 @@ export type WorkspaceFeatureModule =
   | DeviceSyncFeatureModule
   | CloudBackupFeatureModule
   | ZhuqueDetectionFeatureModule
+  | DwPresetWorkbenchFeatureModule
   | MysteryWorkspaceFeatureModule;

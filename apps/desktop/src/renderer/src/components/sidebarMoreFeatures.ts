@@ -131,6 +131,16 @@ export const moreFeatures: Array<{
       return t("detectAIGeneratedText");
     },
     icon: "globe"
+  },
+  {
+    id: "dw-preset-workbench",
+    get label() {
+      return t("dwPresetWorkbench");
+    },
+    get description() {
+      return t("writePersonasPartsAndModesForDwPresets");
+    },
+    icon: "wand"
   }
 ];
 
@@ -138,7 +148,10 @@ const featureById = new Map(
   moreFeatures.map((feature) => [feature.id, feature])
 );
 
-export function configuredMoreFeatures(settings: MoreFeaturesSettings) {
+export function configuredMoreFeatures(
+  settings: MoreFeaturesSettings,
+  { dwPresetEnabled = false }: { dwPresetEnabled?: boolean } = {}
+) {
   const marketplaceVisible = settings.some(
     ({ id, visible }) =>
       (id === "skill-marketplace" || id === "agent-team-marketplace") && visible
@@ -146,6 +159,7 @@ export function configuredMoreFeatures(settings: MoreFeaturesSettings) {
   let marketplaceAdded = false;
   return settings.flatMap((preference) => {
     if (preference.id === "cloud-backup") return [];
+    if (preference.id === "dw-preset-workbench" && !dwPresetEnabled) return [];
     if (
       preference.id === "skill-marketplace" ||
       preference.id === "agent-team-marketplace"
@@ -160,6 +174,7 @@ export function configuredMoreFeatures(settings: MoreFeaturesSettings) {
         }
       ];
     }
-    return [{ ...preference, feature: featureById.get(preference.id)! }];
+    const feature = featureById.get(preference.id);
+    return feature ? [{ ...preference, feature }] : [];
   });
 }

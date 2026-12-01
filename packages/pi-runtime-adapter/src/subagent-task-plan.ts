@@ -5,6 +5,7 @@ import {
   SUBAGENT_TASK_BATCH_MAX_COUNT
 } from "@deepwrite/contracts";
 import { subagentDrawSettings } from "./subagent-mode";
+import { parseDwPresetCall } from "./subagent-dw-preset-world";
 import type {
   RuntimeSubagentDefinition,
   SubagentDrawPlan,
@@ -22,6 +23,9 @@ interface RawSubagentTask {
   depends_on?: unknown;
   library_id?: unknown;
   draw_variants?: unknown;
+  mode?: unknown;
+  variants?: unknown;
+  world?: unknown;
 }
 
 function stringArray(value: unknown, field: string, key: string): string[] {
@@ -154,13 +158,16 @@ export function planSubagentTasks(
       raw.draw_variants
     );
 
+    const dwPreset = parseDwPresetCall(raw, definition, key);
+
     return {
       index,
       key,
       definition,
       task,
       dependsOn: stringList(raw.depends_on, "depends_on", key),
-      ...(draw ? { draw } : {})
+      ...(draw ? { draw } : {}),
+      ...(dwPreset ? { dwPreset } : {})
     };
   });
 

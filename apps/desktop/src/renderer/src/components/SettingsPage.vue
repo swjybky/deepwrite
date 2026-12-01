@@ -54,6 +54,9 @@ const ArchivedConversationsPanel = defineAsyncComponent(
 const AntigravitySettingsPanel = defineAsyncComponent(
   () => import("./AntigravitySettingsPanel.vue")
 );
+const DwPresetSettingsPanel = defineAsyncComponent(
+  () => import("../extras/dw-preset/DwPresetSettingsPanel.vue")
+);
 
 const t = createScopedTranslator("components.settingsPage");
 
@@ -120,6 +123,8 @@ const emit = defineEmits<{
   updateTaskNotification: [enabled: boolean];
   updateExternalControlEnabled: [enabled: boolean];
   updateExperimentalAntigravity: [enabled: boolean];
+  updateExperimentalDwPreset: [enabled: boolean];
+  openDwPresetWorkbench: [];
   updateUseNetworkProxy: [enabled: boolean];
   updateWorkspacePaneLayout: [layout: WorkspacePaneLayout];
   updateDefaultTextViewMode: [mode: TextViewMode];
@@ -434,6 +439,12 @@ async function selectCategory(id: string): Promise<void> {
         <AntigravitySettingsPanel
           v-else-if="activeCategory === 'antigravity'"
           @update-enabled="emit('updateExperimentalAntigravity', $event)"
+        />
+
+        <DwPresetSettingsPanel
+          v-else-if="activeCategory === 'dw-preset'"
+          @update-enabled="emit('updateExperimentalDwPreset', $event)"
+          @open-workbench="emit('openDwPresetWorkbench')"
         />
 
         <section v-else class="settings-group">

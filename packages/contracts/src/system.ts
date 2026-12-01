@@ -15,6 +15,8 @@ import {
   BookIdentityUpdatedEventEnvelopeSchema,
   type BookIdentityUpdatedEventEnvelope
 } from "./book-identity/commands";
+import { DwPresetCommandSchemas } from "./dw-preset-commands";
+import { DwPresetTestRunCommandSchemas } from "./dw-preset-test-run";
 import { ImageModelCommandSchemas } from "./image-models/commands";
 import { WebSearchCommandSchemas } from "./web-search/commands";
 import { LibraryPackageCommandSchemas } from "./library-package/commands";
@@ -320,6 +322,8 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ...LocalBackupCommandSchemas,
   ...VoiceCommandSchemas,
   ...BookIdentityCommandSchemas,
+  ...DwPresetCommandSchemas,
+  ...DwPresetTestRunCommandSchemas,
   ...BookImagesCommandSchemas,
   ...LongMaterialCommandSchemas,
   ...LibraryPackageCommandSchemas,

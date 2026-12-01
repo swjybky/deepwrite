@@ -156,6 +156,14 @@ export const MODULE_META: Record<
       return t("modelConnectionTests");
     }
   },
+  "dw-preset-test": {
+    get label() {
+      return t("dwPresetTestRun");
+    },
+    get detail() {
+      return t("dwPresetWorkbench");
+    }
+  },
   unknown: {
     get label() {
       return t("other");

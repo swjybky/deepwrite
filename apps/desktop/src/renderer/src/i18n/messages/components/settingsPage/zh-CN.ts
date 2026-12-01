@@ -21,6 +21,8 @@ export default {
   contextSettings: "上下文",
   archived: "已归档",
   experimentalFeatures: "实验性功能",
+  dwPreset: "DW 预设",
+  dwPresetKeywords: "DW 预设 掌世者 部件 搭配 子智能体",
   archivedConversations: "已归档的聊天",
   archivedConversationsDescription:
     "归档的对话不会出现在历史列表中。你可以在这里恢复或永久删除。",

@@ -25,6 +25,8 @@ export default {
   standaloneChatAssistant: "独立聊天助手",
   modelTesting: "模型测试",
   modelConnectionTests: "模型连接测试",
+  dwPresetTestRun: "DW 预设试运行",
+  dwPresetWorkbench: "预设工作台",
   other: "其他",
   uncategorizedModelCalls: "未能归类的模型调用"
 };

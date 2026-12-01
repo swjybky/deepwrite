@@ -51,6 +51,7 @@ export type {
 export type { ExtrasAgentRunInput } from "./extras/run-plan";
 export { interceptToolCallStream } from "./tool-stream";
 export { PiAgentRuntimeAdapter } from "./adapter";
+export { runDwPresetTest } from "./subagent-dw-preset";
 export {
   ModelConnectionTestCancelledError,
   ModelConnectionTestTimeoutError

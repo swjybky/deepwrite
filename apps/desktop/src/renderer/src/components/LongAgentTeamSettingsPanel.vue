@@ -24,12 +24,19 @@ import AgentTeamSubagentCard from "./AgentTeamSubagentCard.vue";
 import AgentTeamSubagentEditor from "./AgentTeamSubagentEditor.vue";
 import AgentTeamSubagentSection from "./AgentTeamSubagentSection.vue";
 import LoadSubagentFromSkillDialog from "./LoadSubagentFromSkillDialog.vue";
+import AddDwPresetMemberDialog from "./AddDwPresetMemberDialog.vue";
+import DwPresetMemberEditor from "./DwPresetMemberEditor.vue";
 import {
   createCopiedSubagent,
   savedWebSearchField,
   validateAgentTeamDraft
 } from "./agentTeamSettingsEditorHelpers";
 import { savedDrawField } from "./agentTeamDrawDraft";
+import {
+  createDwPresetSubagent,
+  type DwPresetSubagentInput
+} from "./dwPresetMember";
+import { useDwPresetEnabled } from "./useDwPresetEnabled";
 import { useSubagentModelConfig } from "./useSubagentModelConfig";
 
 const t = createScopedTranslator("components.longAgentTeamSettingsPanel");
@@ -79,6 +86,11 @@ const { draftTeams, draftParallelSubagents, dirty, discardChanges } =
     onDirtyChange: (value) => emit("dirtyChange", value)
   });
 const loadFromSkillOpen = ref(false);
+const addFromPresetOpen = ref(false);
+const dwPresetEnabled = useDwPresetEnabled();
+const showAddFromPreset = computed(
+  () => dwPresetEnabled.value && !props.readOnly
+);
 let generatedIdSequence = 0;
 
 const formDisabled = computed(
@@ -184,6 +196,31 @@ function openLoadFromSkill(): void {
   loadFromSkillOpen.value = true;
 }
 
+function openAddFromPreset(): void {
+  const team = activeTeam.value;
+  if (!team || formDisabled.value || props.readOnly) return;
+  if (team.subagents.length >= LONG_AGENT_SUBAGENT_MAX_COUNT) {
+    uiMessage.warning(
+      t("eachNovelPrimaryAgentSupportsUpToValueSubagents", {
+        arg0: LONG_AGENT_SUBAGENT_MAX_COUNT
+      })
+    );
+    return;
+  }
+  addFromPresetOpen.value = true;
+}
+
+function confirmAddFromPreset(input: Omit<DwPresetSubagentInput, "id">): void {
+  const team = activeTeam.value;
+  if (!team || formDisabled.value || props.readOnly) return;
+  if (team.subagents.length >= LONG_AGENT_SUBAGENT_MAX_COUNT) return;
+  team.subagents.push(
+    createDwPresetSubagent({ ...input, id: nextSubagentId() })
+  );
+  addFromPresetOpen.value = false;
+  uiMessage.success(t("addedToThePrimaryAgentDraftSaveTheAgent"));
+}
+
 function closeLoadFromSkill(): void {
   if (props.authoringGenerating) return;
   loadFromSkillOpen.value = false;
@@ -249,6 +286,7 @@ function saveSettings(): void {
           agentMode: definition.agentMode ?? "standard",
           ...savedWebSearchField(definition.webSearchMode),
           ...savedDrawField(definition.draw),
+          ...(definition.dwPreset ? { dwPreset: definition.dwPreset } : {}),
           modelMode: definition.modelMode ?? "inherit",
           ...(definition.modelMode === "custom" && definition.modelId
             ? {
@@ -280,6 +318,11 @@ defineExpose({
   AgentTeamSubagentEditor,
   AgentTeamSubagentSection,
   draftParallelSubagents,
+  AddDwPresetMemberDialog,
+  DwPresetMemberEditor,
+  showAddFromPreset,
+  openAddFromPreset,
+  confirmAddFromPreset,
   LONG_AGENT_SUBAGENT_MAX_COUNT,
   LoadSubagentFromSkillDialog,
   PARENT_AGENT_DESCRIPTION,

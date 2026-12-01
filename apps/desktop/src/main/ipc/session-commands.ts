@@ -179,7 +179,10 @@ export async function handleSessionCommands(
                 resolveParallelSubagents: (workspaceType, bookId) =>
                   ctx
                     .requireAgentTeamConfigStore()
-                    .parallelSubagentsEnabled(workspaceType, bookId)
+                    .parallelSubagentsEnabled(workspaceType, bookId),
+                isDwPresetEnabled: async () =>
+                  (await ctx.requireGeneralSettingsStore().list()).settings
+                    .experimentalDwPreset
               }
             );
       // Search exists for the run when the user switched it on or a member asks

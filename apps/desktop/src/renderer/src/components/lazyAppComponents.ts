@@ -62,6 +62,9 @@ export const CloudBackupPage = lazyFeature((features) =>
 export const ZhuqueDetectionPage = lazyFeature((features) =>
   features.loadZhuqueDetectionPage()
 );
+export const DwPresetWorkbenchPage = lazyFeature((features) =>
+  features.loadDwPresetWorkbenchPage()
+);
 export const WorkspaceDirectoryFeature = lazyFeature((features) =>
   features.loadWorkspaceDirectoryFeature()
 );

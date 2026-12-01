@@ -1,4 +1,6 @@
 export default {
+  dwPresetWorkbench: "DW 预设",
+  writePersonasPartsAndModesForDwPresets: "编写掌世者、部件和搭配",
   marketplace: "资源广场",
   discoverSkillsAndTeams: "发现、安装与发布技能和智能体团队",
   chat: "聊天",

@@ -54,11 +54,13 @@ const props = defineProps<{
     | "cloud-backup"
     | "device-sync"
     | "zhuque-detection"
+    | "dw-preset-workbench"
     | undefined;
   marketplaceDisplayName?: string | undefined;
   marketplaceSignedIn?: boolean;
   longTreeActionsDisabled?: boolean;
   moreFeaturesSettings?: MoreFeaturesSettings;
+  dwPresetEnabled?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -72,6 +74,7 @@ const emit = defineEmits<{
   openCloudBackup: [];
   openDeviceSync: [];
   openZhuqueDetection: [];
+  openDwPresetWorkbench: [];
   openSettings: [category?: string];
   marketplaceSessionChange: [session: MarketplaceSession];
   marketplaceSignedOut: [session: MarketplaceSession];
@@ -166,7 +169,8 @@ const navItems: Array<{
 const moreExpanded = ref(false);
 const visibleMoreFeatures = computed(() =>
   configuredMoreFeatures(
-    props.moreFeaturesSettings ?? createDefaultMoreFeaturesSettings()
+    props.moreFeaturesSettings ?? createDefaultMoreFeaturesSettings(),
+    { dwPresetEnabled: props.dwPresetEnabled === true }
   )
     .filter(({ visible }) => visible)
     .map(({ feature }) => feature)
@@ -187,6 +191,7 @@ function activateMoreFeature(
     | "cloud-backup"
     | "device-sync"
     | "zhuque-detection"
+    | "dw-preset-workbench"
     | "runtime"
 ): void {
   if (id === "chat-assistant") {
@@ -239,6 +244,10 @@ function activateMoreFeature(
   }
   if (id === "zhuque-detection") {
     emit("openZhuqueDetection");
+    return;
+  }
+  if (id === "dw-preset-workbench") {
+    emit("openDwPresetWorkbench");
     return;
   }
   openSettings();

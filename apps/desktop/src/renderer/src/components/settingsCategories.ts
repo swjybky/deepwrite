@@ -210,6 +210,16 @@ export const settingsSections: SettingsSection[] = [
         label: "Antigravity",
         keywords: "反重力 Antigravity ACP Google Gemini",
         icon: "brain"
+      },
+      {
+        id: "dw-preset",
+        get label() {
+          return t("dwPreset");
+        },
+        get keywords() {
+          return t("dwPresetKeywords");
+        },
+        icon: "wand"
       }
     ]
   }

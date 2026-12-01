@@ -88,6 +88,7 @@ export function createCopiedSubagent(
   return {
     ...source,
     ...(draw ? { draw } : {}),
+    ...(source.dwPreset ? { dwPreset: structuredClone(source.dwPreset) } : {}),
     id: nextId,
     name: nextCopiedSubagentName(
       source.name,
@@ -220,7 +221,16 @@ export function agentTeamDraftSignature(
           custom && subagent.thinkingLevel === "off"
             ? (subagent.temperature ?? null)
             : null,
-          savedSubagentDraw(subagent.draw) ?? null
+          savedSubagentDraw(subagent.draw) ?? null,
+          subagent.dwPreset
+            ? [
+                subagent.dwPreset.hash,
+                subagent.dwPreset.defaultMode,
+                Object.entries(subagent.dwPreset.variantOverrides).sort(
+                  ([left], [right]) => (left < right ? -1 : 1)
+                )
+              ]
+            : null
         ];
       })
     ])

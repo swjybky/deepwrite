@@ -39,11 +39,22 @@ describe("general settings coordinator", () => {
     const { generalSwitchEvents } = harness().coordinator;
     expect(Object.keys(generalSwitchEvents).sort()).toEqual([
       "updateExperimentalAntigravity",
+      "updateExperimentalDwPreset",
       "updateExternalControlEnabled",
       "updateShowInMenuBar",
       "updateTaskNotification",
       "updateVersionHistoryEnabled"
     ]);
+  });
+
+  it("saves the DW preset switch with the other preferences", async () => {
+    const test = harness();
+    test.coordinator.generalSwitchEvents.updateExperimentalDwPreset(true);
+    expect(test.settings.value.experimentalDwPreset).toBe(true);
+    await test.coordinator.drain();
+    expect(test.api!.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ experimentalDwPreset: true })
+    );
   });
 
   it("saves the external control choice with the other preferences", async () => {

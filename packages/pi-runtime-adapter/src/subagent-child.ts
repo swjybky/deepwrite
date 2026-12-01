@@ -8,6 +8,7 @@ import {
 } from "@earendil-works/pi-agent-core";
 import type { AgentRuntimeRef, SubagentDrawRef } from "@deepwrite/contracts";
 import { runSubagentLifecycle } from "./subagent-lifecycle";
+import { runDwPresetTask } from "./subagent-dw-preset";
 import { waitForSubagentPreparation } from "./subagent-preparation";
 import { snapshotSubagentHistory } from "./subagent-history";
 import {
@@ -173,6 +174,9 @@ export async function runSubagentTask(
       : [];
   const base = progressBase(input, context);
   const emitProgress = emitter(context);
+  if (definition.dwPreset) {
+    return runDwPresetTask(input, context, base, emitProgress);
+  }
   emitProgress(
     { ...base, type: "started", task: request.task },
     `子智能体「${definition.name}」已开始执行。`

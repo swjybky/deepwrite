@@ -54,6 +54,7 @@ export function handleSubagentEvent(
           ));
   }
   if (event.type === "subagent.started") {
+    if (event.payload.dwPreset) run.dwPreset = event.payload.dwPreset;
     return;
   }
   if (event.type === "subagent.activity") {
@@ -191,6 +192,9 @@ export function handleSubagentEvent(
   );
   run.completedAt = event.timestamp;
   run.summary = event.payload.summary;
+  if (event.payload.dwPreset) {
+    run.dwPreset = { ...run.dwPreset, ...event.payload.dwPreset };
+  }
   if (event.payload.errorMessage !== undefined) {
     run.errorMessage = event.payload.errorMessage;
   } else {

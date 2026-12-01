@@ -1,5 +1,6 @@
 import { toRaw } from "vue";
 import { createScopedTranslator, locale } from "../i18n";
+import { dwPresetMemberT } from "./dwPresetMemberLabels";
 import type {
   AgentSubagentProcessingStep,
   AgentSubagentRun,
@@ -294,4 +295,31 @@ export function subagentUsageLabel(run: AgentSubagentRun): string | undefined {
   return run.usage
     ? `${run.usage.totalTokens.toLocaleString(locale.value)} tokens`
     : undefined;
+}
+
+export function subagentDwPresetSelection(
+  run: Pick<AgentSubagentRun, "dwPreset">
+): string | undefined {
+  const preset = run.dwPreset;
+  if (!preset) return undefined;
+  return [
+    preset.modeName,
+    ...preset.variants.map((variant) =>
+      variant.variant === null
+        ? dwPresetMemberT("dwPresetVariantOff", { arg0: variant.group })
+        : dwPresetMemberT("dwPresetVariant", {
+            arg0: variant.group,
+            arg1: variant.variant
+          })
+    )
+  ].join(" · ");
+}
+
+export function subagentDwPresetOutput(
+  run: Pick<AgentSubagentRun, "dwPreset">
+): { deduction: string; delivery: string } | undefined {
+  const preset = run.dwPreset;
+  return preset?.delivery === undefined
+    ? undefined
+    : { deduction: preset.deduction ?? "", delivery: preset.delivery };
 }

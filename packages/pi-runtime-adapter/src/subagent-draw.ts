@@ -78,7 +78,7 @@ function selectedSummary(
       ...(detail.reason ? [`理由：${detail.reason}`] : []),
       ...(detail.note ? [`用户附言：${detail.note}`] : [])
     ].join("\n"),
-    candidate.summary
+    candidate.result ?? candidate.summary
   ].join("\n\n");
 }
 
@@ -210,7 +210,8 @@ export async function runSubagentDrawTask(
             number: index + 1,
             index,
             subagentRunId: runIds[index]!,
-            summary: outcome.summary,
+            summary: outcome.delivery ?? outcome.summary,
+            ...(outcome.delivery ? { result: outcome.summary } : {}),
             ...(variant ? { variant } : {})
           }
         ]

@@ -68,6 +68,7 @@ export const GeneralSettingsSchema = z
     ),
     useNetworkProxy: z.boolean().default(false),
     experimentalAntigravity: z.boolean().default(false),
+    experimentalDwPreset: z.boolean().default(false),
     workspacePaneLayout: WorkspacePaneLayoutSchema.default("agent-editor"),
     defaultTextViewMode: TextViewModeSchema.default("edit"),
     bodyTextFormats: BodyTextFormatsSchema.default(
@@ -110,6 +111,7 @@ export function createDefaultGeneralSettings(): GeneralSettings {
     contextCompaction: createDefaultContextCompactionSettings(),
     useNetworkProxy: false,
     experimentalAntigravity: false,
+    experimentalDwPreset: false,
     workspacePaneLayout: "agent-editor",
     defaultTextViewMode: "edit",
     bodyTextFormats: createDefaultBodyTextFormats(),

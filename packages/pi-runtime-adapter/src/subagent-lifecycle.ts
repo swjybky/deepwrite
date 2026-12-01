@@ -1,6 +1,6 @@
 import type { Agent, AgentEvent } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, UserMessage } from "@earendil-works/pi-ai";
-import type { AgentRuntimeRef } from "@deepwrite/contracts";
+import type { AgentRuntimeRef, SubagentDwPreset } from "@deepwrite/contracts";
 import { runAgentWithTurnRetries } from "./agent-turn-retry";
 import { createWriteApprovalGate } from "./kernel/write-approval-gate";
 import {
@@ -32,9 +32,29 @@ import type {
   SubagentToolProgress
 } from "./subagent-types";
 import { normalizeUsage } from "./event-mapping";
+export type SubagentResultShape =
+  | {
+      ok: true;
+      summary: string;
+      delivery?: string;
+      dwPreset?: SubagentDwPreset;
+    }
+  | { ok: false; message: string; dwPreset?: SubagentDwPreset };
+
+export type SubagentLifecycleInput = Pick<
+  BuildSpawnSubagentToolInput,
+  | "promptLocale"
+  | "pausesForWriteApproval"
+  | "requestUserInput"
+  | "contextPolicy"
+  | "parentSessionId"
+  | "timeoutMs"
+  | "retryPolicy"
+>;
+
 export async function runSubagentLifecycle(
   child: Agent,
-  input: BuildSpawnSubagentToolInput,
+  input: SubagentLifecycleInput,
   progressBase: SubagentProgressBase,
   task: string,
   childRuntime: AgentRuntimeRef,
@@ -45,7 +65,8 @@ export async function runSubagentLifecycle(
    * A run that delivers its result through a terminating tool has no final
    * text reply; a returned string completes it with that summary instead.
    */
-  finalSummary?: () => string | undefined
+  finalSummary?: () => string | undefined,
+  shapeResult?: (text: string) => SubagentResultShape
 ): Promise<SubagentTaskOutcome> {
   const subagentRunId = progressBase.subagentRunId;
   const definition = { name: progressBase.name };
@@ -213,6 +234,7 @@ export async function runSubagentLifecycle(
   let status: "completed" | "error" | "aborted" = "completed";
   let errorMessage: string | undefined;
   let summary = "";
+  let shaped: SubagentResultShape | undefined;
   let timedOut = false;
   let timeout: NodeJS.Timeout | undefined;
   let running: Promise<PromptOutcome> | undefined;
@@ -422,10 +444,19 @@ export async function runSubagentLifecycle(
     errorMessage = undefined;
   }
   if (status === "completed") {
-    summary = (deliveredSummary ?? readAssistantText(terminalMessage!))
-      .trim()
-      .slice(0, SUBAGENT_SUMMARY_MAX_LENGTH);
-    if (!summary) {
+    const text = (
+      deliveredSummary ?? readAssistantText(terminalMessage!)
+    ).trim();
+    shaped = shapeResult && text ? shapeResult(text) : undefined;
+    if (shaped && !shaped.ok) {
+      status = "error";
+      errorMessage = shaped.message;
+    } else {
+      summary = shaped
+        ? shaped.summary
+        : text.slice(0, SUBAGENT_SUMMARY_MAX_LENGTH);
+    }
+    if (status === "completed" && !summary) {
       status = "error";
       errorMessage = replies.hadEmptyReplies()
         ? "子智能体连续返回空回复（没有正文或工具调用），没有生成可交接的摘要。"
@@ -451,7 +482,8 @@ export async function runSubagentLifecycle(
         status,
         summary,
         ...(errorMessage ? { errorMessage: errorMessage.slice(0, 4_000) } : {}),
-        ...(usage ? { usage } : {})
+        ...(usage ? { usage } : {}),
+        ...(shaped?.dwPreset ? { dwPreset: shaped.dwPreset } : {})
       },
       status === "completed"
         ? `子智能体「${definition.name}」已完成。`
@@ -459,7 +491,11 @@ export async function runSubagentLifecycle(
     );
     // Activity already retains the fragment in the UI. Include it in the
     // parent's tool result too, while leaving the terminal error unchanged.
-    return failureHandoff.forParent({ status, summary });
+    return failureHandoff.forParent({
+      status,
+      summary,
+      ...(shaped?.ok && shaped.delivery ? { delivery: shaped.delivery } : {})
+    });
   } finally {
     // Timeout/abort remains visible immediately. The parent tool still owns
     // this child until its model, tools and retry listeners really finish.

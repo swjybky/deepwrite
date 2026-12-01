@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import type {
-  AgentProviderRuntimeConfig,
-  ShortAgentSubagentDefinition
+import {
+  createBlankDwPreset,
+  createDwPresetMember,
+  type AgentProviderRuntimeConfig,
+  type ShortAgentSubagentDefinition
 } from "@deepwrite/contracts";
 import { resolveAgentTeamRuntime } from "./agent-team-run-mode";
 import { ModelNotFoundError } from "./model-config-errors";
@@ -30,7 +32,51 @@ const runtimeConfig: AgentProviderRuntimeConfig = {
   apiKey: "invalid-test-key"
 };
 
+const presetMember: ShortAgentSubagentDefinition = {
+  ...inheritedMember,
+  id: "keeper",
+  name: "掌世者",
+  agentMode: "pure-bare",
+  dwPreset: createDwPresetMember(
+    createBlankDwPreset({ id: "keeper-preset", name: "掌世者预设" })
+  )
+};
+
 describe("agent team run mode", () => {
+  it("hides DW preset members unless the experimental switch is on", async () => {
+    const run = (isDwPresetEnabled?: () => Promise<boolean>) =>
+      resolveAgentTeamRuntime(
+        "team",
+        { workspaceType: "short", parentAgentId: "short" },
+        {
+          resolveDefinitions: async () => [inheritedMember, presetMember],
+          resolveModel: async () => undefined,
+          ...(isDwPresetEnabled ? { isDwPresetEnabled } : {})
+        }
+      );
+    expect((await run()).subagentDefinitions).toEqual([inheritedMember]);
+    expect((await run(async () => false)).subagentDefinitions).toEqual([
+      inheritedMember
+    ]);
+    expect((await run(async () => true)).subagentDefinitions).toEqual([
+      inheritedMember,
+      presetMember
+    ]);
+  });
+
+  it("rejects team mode when only DW preset members remain and the switch is off", async () => {
+    await expect(
+      resolveAgentTeamRuntime(
+        "team",
+        { workspaceType: "short", parentAgentId: "short" },
+        {
+          resolveDefinitions: async () => [presetMember],
+          resolveModel: async () => undefined
+        }
+      )
+    ).rejects.toThrow("没有已启用且含可用成员的团队");
+  });
+
   it("does not resolve team configuration in normal mode", async () => {
     const resolveDefinitions = vi.fn(async () => [inheritedMember]);
     const resolveModel = vi.fn(async () => runtimeConfig);

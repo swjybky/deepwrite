@@ -60,6 +60,11 @@ import type { StorageSettingsService } from "./storage-settings-service";
 import { handleStorageSettingsCommands } from "./ipc/storage-settings-commands";
 import { createLocalBackupController } from "./ipc/local-backup-commands";
 import { isForbiddenRendererCommand } from "./ipc/forbidden-commands";
+import { handleDwPresetCommands } from "./ipc/dw-preset-commands";
+import {
+  cancelDwPresetTestInAgent,
+  handleDwPresetTestRunCommands
+} from "./ipc/dw-preset-test-run-commands";
 import { runStorageSmoke } from "./smoke-storage";
 import {
   recordUsageObservation,
@@ -338,6 +343,7 @@ const activeRuns = new Map<string, ActiveRun>();
 const terminalRuns = new Set<string>();
 const pendingUsageContexts = new Map<string, UsageRunContext>();
 const modelTestRegistry = new ModelTestRegistry();
+const dwPresetTestRegistry = new ModelTestRegistry();
 let smokeEventTap: ((event: SystemEventEnvelope) => void) | undefined;
 let mainWindow: BrowserWindow | undefined;
 let modelConfigStore: ModelConfigStore | undefined;
@@ -988,6 +994,11 @@ function createMainWindow(): BrowserWindow {
     voiceService?.cancelOwner(windowWebContentsId);
     imageService?.cancelOwner(windowWebContentsId);
     coverRenderService?.cancelOwner(windowWebContentsId);
+    void dwPresetTestRegistry
+      .cancelOwner(windowWebContentsId, (requestId) =>
+        cancelDwPresetTestInAgent(supervisor, requestId)
+      )
+      .catch(() => undefined);
     void modelTestRegistry
       .cancelOwner(windowWebContentsId, async (requestId) => {
         const cancelCommand = CommandEnvelopeSchema.parse(
@@ -2269,6 +2280,43 @@ function registerIpc(): void {
             safeErrorDetails(error)
           );
         }
+      }
+
+      if (command.type.startsWith("dwPreset.")) {
+        if (event.senderFrame !== event.sender.mainFrame)
+          return rejectedResult(
+            command.id,
+            "dw_preset.untrusted_frame",
+            "预设库操作仅允许从应用主界面发起。"
+          );
+        const testRunResult = await handleDwPresetTestRunCommands(
+          {
+            supervisor,
+            ownerId: event.sender.id,
+            registry: dwPresetTestRegistry,
+            isEnabled: async () =>
+              (await requireGeneralSettingsStore().list()).settings
+                .experimentalDwPreset === true,
+            resolveModel: (modelId) =>
+              requireModelConfigStore().resolve(modelId),
+            recordUsage: (record) => requireModelUsageStore().record(record)
+          },
+          command
+        );
+        if (testRunResult) return testRunResult;
+        const result = await handleDwPresetCommands(
+          {
+            supervisor,
+            window: mainWindow,
+            dialog,
+            documentsPath: app.getPath("documents"),
+            workspaceDirectory: async () =>
+              (await requireWorkspaceDirectoryStore().list()).path,
+            requireWorkspaceDirectory: requireSelectedWorkspaceDirectory
+          },
+          command
+        );
+        if (result) return result;
       }
 
       const libraryPackageResult = await handleLibraryPackageCommands(

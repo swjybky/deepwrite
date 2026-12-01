@@ -104,6 +104,11 @@ export function buildWorkspaceFeatureModule(
       return { kind: "cloud-backup" };
     case "zhuque-detection":
       return { kind: "zhuque-detection" };
+    case "dw-preset-workbench":
+      return {
+        kind: "dw-preset-workbench",
+        models: settingsStore.modelSettings?.models ?? []
+      };
     case "mystery-workspace": {
       const bookId = options.view.activeMysteryBookId.value;
       const resolveConversation = options.actions.resolveConversation;

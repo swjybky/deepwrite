@@ -8,6 +8,7 @@ import {
 } from "../types/conversation";
 import {
   subagentDuration,
+  subagentDwPresetSelection,
   subagentRetryProgress,
   subagentReviewHint,
   subagentStatusLabel,
@@ -86,6 +87,9 @@ function keyLabel(run: AgentSubagentRun): string | undefined {
             >{{ t("drawCountValue", { arg0: run.drawCount }) }}</span
           >
         </span>
+        <span v-if="subagentDwPresetSelection(run)" class="subagent-run-task">{{
+          subagentDwPresetSelection(run)
+        }}</span>
         <span class="subagent-run-task">{{ taskLine(run) }}</span>
       </span>
       <span class="subagent-run-meta" :aria-label="t('subtaskSummary')">

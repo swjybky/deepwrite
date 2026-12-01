@@ -36,6 +36,7 @@ describe("GeneralSettingsStore", () => {
       showContextUsage: true,
       useNetworkProxy: false,
       experimentalAntigravity: false,
+      experimentalDwPreset: false,
       defaultTextViewMode: "edit"
     });
   });
@@ -89,6 +90,24 @@ describe("GeneralSettingsStore", () => {
     expect(
       (await new GeneralSettingsStore(root).list()).settings
         .experimentalAntigravity
+    ).toBe(true);
+  });
+
+  it("defaults the DW preset switch off in legacy profiles and persists explicit opt-in", async () => {
+    const { root, store } = await createStore();
+    const { experimentalDwPreset: _, ...legacy } =
+      createDefaultGeneralSettings();
+    await mkdir(join(root, "config"));
+    await writeFile(
+      store.settingsPath,
+      JSON.stringify({ version: 2, ...legacy })
+    );
+    const { settings } = await store.list();
+    expect(settings.experimentalDwPreset).toBe(false);
+    await store.save({ ...settings, experimentalDwPreset: true });
+    expect(
+      (await new GeneralSettingsStore(root).list()).settings
+        .experimentalDwPreset
     ).toBe(true);
   });
 
@@ -223,6 +242,7 @@ describe("GeneralSettingsStore", () => {
         contextCompaction: createDefaultGeneralSettings().contextCompaction,
         useNetworkProxy: false,
         experimentalAntigravity: false,
+        experimentalDwPreset: false,
         workspacePaneLayout: "agent-editor",
         defaultTextViewMode: "edit",
         bodyTextFormats: createDefaultGeneralSettings().bodyTextFormats,

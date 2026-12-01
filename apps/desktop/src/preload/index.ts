@@ -12,6 +12,7 @@ import { voice } from "./voice-api";
 import { imageModels } from "./image-models-api";
 import { webSearch } from "./web-search-api";
 import { bookIdentity } from "./book-identity-api";
+import { dwPreset } from "./dw-preset-api";
 import { longMaterialPack } from "./long-material-pack-api";
 import { libraryPackage } from "./library-package-api";
 import { localBackup } from "./local-backup-api";
@@ -1200,6 +1201,7 @@ const api: DeepWriteApi = {
   externalControl,
   imageModels,
   webSearch,
+  dwPreset,
   bookIdentity,
   bookImages,
   longMaterialPack,

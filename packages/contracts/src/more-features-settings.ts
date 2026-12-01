@@ -14,7 +14,8 @@ export const MORE_FEATURE_IDS = [
   "style-comparison",
   "book-identity",
   "cloud-backup",
-  "zhuque-detection"
+  "zhuque-detection",
+  "dw-preset-workbench"
 ] as const;
 
 export const MoreFeatureIdSchema = z.enum(MORE_FEATURE_IDS);
@@ -36,7 +37,8 @@ export function createDefaultMoreFeaturesSettings(): MoreFeaturesSettings {
       id === "agent-team-marketplace" ||
       id === "short-book-analysis" ||
       id === "long-book-analysis" ||
-      id === "device-sync"
+      id === "device-sync" ||
+      id === "dw-preset-workbench"
   }));
 }
 

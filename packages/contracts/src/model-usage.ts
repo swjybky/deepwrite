@@ -29,6 +29,7 @@ export const MODEL_USAGE_MODULES = [
   "subagent-authoring",
   "assistant-chat",
   "model-test",
+  "dw-preset-test",
   "unknown"
 ] as const;
 export const ModelUsageModuleSchema = z.enum(MODEL_USAGE_MODULES);

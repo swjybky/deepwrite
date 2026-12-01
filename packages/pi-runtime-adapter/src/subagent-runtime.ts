@@ -1,4 +1,5 @@
 import {
+  describeDwPresetForRoster,
   SUBAGENT_CHILD_RUN_MAX_CONCURRENCY,
   SUBAGENT_DRAW_MAX_COUNT,
   SUBAGENT_DRAW_MIN_COUNT,
@@ -32,6 +33,7 @@ import {
   SUBAGENT_TASK_MAX_LENGTH
 } from "./subagent-task-plan";
 import { createSubagentWriteLock } from "./subagent-write-lock";
+import { DW_REF_PREFIX } from "./subagent-dw-preset-world";
 import type {
   BuildSpawnSubagentToolInput,
   RuntimeSubagentDefinition,
@@ -52,6 +54,48 @@ const STATUS_LABELS: Record<SubagentTaskOutcome["status"], string> = {
   aborted: "已中止",
   skipped: "已跳过"
 };
+
+const worldItems = (description: string) =>
+  Type.Optional(Type.Array(Type.String({ minLength: 1 }), { description }));
+
+function dwPresetParameters() {
+  return {
+    mode: Type.Optional(
+      Type.String({
+        minLength: 1,
+        maxLength: 120,
+        description:
+          "仅用于［DW 预设］成员：本次使用的搭配（名称或 id）。不填用成员的默认搭配。"
+      })
+    ),
+    variants: Type.Optional(
+      Type.Array(
+        Type.Object({
+          group: Type.String({ minLength: 1, maxLength: 120 }),
+          variant: Type.Union([Type.String({ maxLength: 120 }), Type.Null()])
+        }),
+        {
+          description:
+            "仅用于［DW 预设］成员：临时替换某组部件的版本。group 是部件组名或 id，variant 是版本名或 id，null 表示这次不用该组。没写的组按搭配和成员设置。"
+        }
+      )
+    ),
+    world: Type.Optional(
+      Type.Object(
+        {
+          rules: worldItems("世界规则。"),
+          characters: worldItems("本次涉及的人物。"),
+          entries: worldItems("本次涉及的条目（地点、势力、物品等）。"),
+          state: worldItems("当前进度：由你从作品现有文档里整理，可选。"),
+          previous: worldItems("前文。")
+        },
+        {
+          description: `仅用于［DW 预设］成员的世界包。每个字段是字符串数组，每项是一段文字，或引用 ${DW_REF_PREFIX}文档标题或素材名：运行时会读出原文交给成员，例如 ${DW_REF_PREFIX}人物设计、${DW_REF_PREFIX}第一节#tail=3000（只取末尾 3000 字）。标题须与作品里的文档标题完全一致，也可写已关联素材的名称；同名时会报错，按提示改。需要原文的地方用引用，不要转述。兼容写法：read 工具的内部定位（kind/id[/document]）。`
+        }
+      )
+    )
+  };
+}
 
 function spawnParameters(definitions: readonly RuntimeSubagentDefinition[]) {
   const taskKey = Type.String({
@@ -75,6 +119,9 @@ function spawnParameters(definitions: readonly RuntimeSubagentDefinition[]) {
         )
       }
     : {};
+  const dwPreset = definitions.some((definition) => definition.dwPreset)
+    ? dwPresetParameters()
+    : {};
   return Type.Object({
     tasks: Type.Array(
       Type.Object({
@@ -93,7 +140,8 @@ function spawnParameters(definitions: readonly RuntimeSubagentDefinition[]) {
         depends_on: Type.Optional(
           Type.Array(taskKey, { description: "必须先完成的任务 key。" })
         ),
-        ...drawVariants
+        ...drawVariants,
+        ...dwPreset
       }),
       // The count limit is checked at execution (planSubagentTasks): a schema
       // `maxItems` would reject the whole call before any task ran.
@@ -131,11 +179,19 @@ function spawnDescription(
           `带［按需抽卡］标记的成员由你决定每次抽几份：用户指明了份数或差异方向，就照用户的写；只说了份数，由你拟定互不相同、贴合任务的方向；用户没提但任务明显值得多试（标题、开头、关键段落的不同处理），可以自行决定份数，宁少勿多。用户要的份数超过 ${SUBAGENT_DRAW_MAX_COUNT}，按 ${SUBAGENT_DRAW_MAX_COUNT} 份执行，并在回复里告诉用户。draw_variants 写的是同一任务的不同处理方向（语气、节奏、视角、切入点、篇幅），不同的任务拆成多个 task；不要在 task 里要求成员给几个版本。`
         ]
       : []),
+    ...(definitions.some((definition) => definition.dwPreset)
+      ? [
+          "带［DW 预设］标记的成员只接受 world、mode、variants：world 是交给它的世界包，其余成员不接受这三个字段。"
+        ]
+      : []),
     "用户消息里写作 #成员名 的是点名：对应工作必须交给该成员，不要自己做或改派他人。",
     "可用子智能体：",
     ...definitions.map((definition) => {
       const draw = subagentDrawSettings(definition);
       const drawLabel = draw ? subagentDrawLabel(draw) : "";
+      if (definition.dwPreset) {
+        return `- ${definition.name} (${definition.id})${describeDwPresetForRoster(definition.dwPreset.preset, { defaultMode: definition.dwPreset.defaultMode })}${drawLabel}\n  ${definition.description}`;
+      }
       const label = subagentModeLabel(subagentAgentMode(definition));
       return `- ${definition.name} (${definition.id})${label ?? ""}${drawLabel}：${definition.description}`;
     })
@@ -154,13 +210,35 @@ function withoutLegacyWriteScope(tasks: unknown): unknown {
   });
 }
 
+function withListWorldFields(tasks: unknown): unknown {
+  if (!Array.isArray(tasks)) return tasks;
+  return tasks.map((task: unknown) => {
+    const world =
+      typeof task === "object" && task !== null
+        ? (task as { world?: unknown }).world
+        : undefined;
+    if (typeof world !== "object" || world === null) return task;
+    return {
+      ...(task as object),
+      world: Object.fromEntries(
+        Object.entries(world).map(([field, value]) => [
+          field,
+          typeof value === "string" ? [value] : value
+        ])
+      )
+    };
+  });
+}
+
 /** Older conversations called the tool with one flat task or `write_scope`. */
 function normalizeSpawnArguments(args: unknown): unknown {
   if (typeof args !== "object" || args === null) return args;
   if ("tasks" in args) {
     return {
       ...args,
-      tasks: withoutLegacyWriteScope((args as { tasks: unknown }).tasks)
+      tasks: withListWorldFields(
+        withoutLegacyWriteScope((args as { tasks: unknown }).tasks)
+      )
     };
   }
   const legacy = args as Record<string, unknown>;

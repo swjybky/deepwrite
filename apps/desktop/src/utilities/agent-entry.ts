@@ -18,6 +18,11 @@ import {
   createCoreCommandExecutor
 } from "./agent-run-input";
 import { handleAgentRunControl } from "./agent-run-control";
+import {
+  abortDwPresetTests,
+  cancelDwPresetTestCommand,
+  runDwPresetTestCommand
+} from "./agent-dw-preset-test";
 import { AgentModelTestRegistry } from "./agent-model-test-registry";
 import { AgentRunRegistry } from "./agent-run-registry";
 import { createDecompositionServices } from "./agent-decomposition-services";
@@ -138,6 +143,11 @@ bootUtility("agent", {
       };
     }
 
+    if (command.type === "agent.dw_preset_test_run")
+      return runDwPresetTestCommand(command);
+    if (command.type === "agent.dw_preset_test_cancel")
+      return cancelDwPresetTestCommand(command);
+
     if (command.type === "agent.model_capacity") {
       return {
         status: "accepted",
@@ -247,6 +257,7 @@ bootUtility("agent", {
   },
   onShutdown: async () => {
     modelTests.abortAll();
+    abortDwPresetTests();
     await runs.shutdown();
     closeAntigravityConnections();
   }

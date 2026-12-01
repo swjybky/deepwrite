@@ -115,6 +115,12 @@ export * from "./long-material-pack";
 export * from "./library-package";
 export * from "./image-models";
 export * from "./web-search";
+export * from "./dw-preset";
+export * from "./dw-preset-commands";
+export * from "./dw-preset-test-run";
+export * from "./dw-preset-compile";
+export * from "./dw-preset-member";
+export * from "./dw-preset-member-factory";
 export * from "./https-base-url";
 
 export * from "./library-organization";

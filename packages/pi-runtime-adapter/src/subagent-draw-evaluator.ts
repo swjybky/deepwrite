@@ -35,6 +35,7 @@ export interface DrawCandidate {
   index: number;
   subagentRunId: string;
   summary: string;
+  result?: string;
   /** The parent's requirement for this draw in auto-count mode. */
   variant?: string;
 }

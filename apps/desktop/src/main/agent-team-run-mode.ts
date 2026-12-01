@@ -41,6 +41,8 @@ export interface AgentTeamRunModeDependencies {
     workspaceType: AgentTeamWorkspaceType,
     bookId?: string
   ): Promise<boolean>;
+  /** Without it, or while the experimental switch is off, DW preset members do not exist at runtime. */
+  isDwPresetEnabled?(): Promise<boolean>;
 }
 
 export interface ResolvedAgentTeamRuntime {
@@ -63,11 +65,15 @@ export async function resolveAgentTeamRuntime(
     );
   }
 
-  const subagentDefinitions = await dependencies.resolveDefinitions(
+  const resolved = await dependencies.resolveDefinitions(
     target.workspaceType,
     target.parentAgentId,
     target.bookId
   );
+  const dwPresetEnabled = (await dependencies.isDwPresetEnabled?.()) === true;
+  const subagentDefinitions = dwPresetEnabled
+    ? resolved
+    : resolved.filter((definition) => !definition.dwPreset);
   if (subagentDefinitions.length === 0) {
     throw new Error(
       "当前智能体没有已启用且含可用成员的团队，请先在“智能体团队”中完成配置。"

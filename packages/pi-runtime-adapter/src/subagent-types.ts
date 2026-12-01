@@ -19,7 +19,8 @@ import type {
   ShortAgentSubagentDefinition,
   SubagentAgentMode,
   SubagentDrawRef,
-  SubagentDrawUpdatedPayload
+  SubagentDrawUpdatedPayload,
+  SubagentDwPreset
 } from "@deepwrite/contracts";
 import type { AgentUserInputRequester } from "./runtime-types";
 import type {
@@ -78,6 +79,25 @@ export interface SubagentDrawPlan {
   variants?: string[];
 }
 
+export const DW_WORLD_FIELDS = [
+  "rules",
+  "characters",
+  "entries",
+  "state",
+  "previous"
+] as const;
+export type DwWorldField = (typeof DW_WORLD_FIELDS)[number];
+
+export type DwWorldItem =
+  { kind: "text"; text: string } | { kind: "ref"; ref: string; tail?: number };
+
+export interface DwPresetTaskCall {
+  mode?: string;
+  /** A null variant means the group is not used this call. */
+  variants?: Record<string, string | null>;
+  world: Partial<Record<DwWorldField, DwWorldItem[]>>;
+}
+
 /** One validated entry of a `spawn_subagent` task list. */
 export interface SubagentTaskRequest {
   index: number;
@@ -90,6 +110,7 @@ export interface SubagentTaskRequest {
   exclusive?: boolean;
   /** Present when the task runs as a draw; otherwise one ordinary run. */
   draw?: SubagentDrawPlan;
+  dwPreset?: DwPresetTaskCall;
 }
 
 export type SubagentTaskStatus = "completed" | "error" | "aborted" | "skipped";
@@ -97,6 +118,7 @@ export type SubagentTaskStatus = "completed" | "error" | "aborted" | "skipped";
 export interface SubagentTaskOutcome {
   status: SubagentTaskStatus;
   summary: string;
+  delivery?: string;
 }
 
 export interface SubagentBatchTaskRef {
@@ -140,6 +162,7 @@ export type SubagentToolProgress =
   | (SubagentProgressBase & {
       type: "started";
       task: string;
+      dwPreset?: SubagentDwPreset;
     })
   | (SubagentProgressBase & {
       type: "activity";
@@ -151,6 +174,7 @@ export type SubagentToolProgress =
       summary: string;
       errorMessage?: string;
       usage?: AgentUsage;
+      dwPreset?: SubagentDwPreset;
     })
   | (SubagentProgressBase & {
       type: "usage_observed";
@@ -190,6 +214,11 @@ export function isSubagentToolProgressDetails(
     (value as { kind?: unknown }).kind === "subagent-progress" &&
     "progress" in value
   );
+}
+
+export interface DwReferenceTarget {
+  title: string;
+  locator: string;
 }
 
 export interface BuildSpawnSubagentToolInput {
@@ -237,6 +266,8 @@ export interface BuildSpawnSubagentToolInput {
       listener: (removedToolCallIds?: readonly string[]) => void
     ) => void
   ) => AgentTool[];
+  /** Titles the parent's work can be referenced by, with the read tool locator each one maps to. */
+  listReferenceTargets?: (signal?: AbortSignal) => Promise<DwReferenceTarget[]>;
   /** Whether the main agent has search; members in `inherit` mode follow it. */
   mainWebSearch?: boolean;
   prepareChild?: (
