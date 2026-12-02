@@ -44,7 +44,9 @@ import { useComposerQueue } from "../composables/useComposerQueue";
 import type { FollowUpQueueController } from "../composables/agent-conversation/follow-up-queue";
 import { useSettingsStore } from "../stores/settingsStore";
 import { ANTIGRAVITY_PICKER_CONTEXT } from "../composables/antigravityPickerContext";
+import { OFFICIAL_AGENT_PICKER_CONTEXT } from "../composables/officialAgentPickerContext";
 import { antigravityT } from "../composables/antigravityLabels";
+import { officialAgentT } from "../composables/officialAgentLabels";
 import AppIcon from "./AppIcon.vue";
 import PromptAttachmentList from "./PromptAttachmentList.vue";
 import AgentTeamModeSelect from "./AgentTeamModeSelect.vue";
@@ -132,26 +134,40 @@ const emit = defineEmits<{
 }>();
 
 const antigravity = inject(ANTIGRAVITY_PICKER_CONTEXT, undefined);
+const officialAgent = inject(OFFICIAL_AGENT_PICKER_CONTEXT, undefined);
 const enableAntigravity = computed(
   () =>
-    props.agentWorkspaceType === "short" || props.agentWorkspaceType === "long"
+    props.agentWorkspaceType === "short" ||
+    props.agentWorkspaceType === "script" ||
+    props.agentWorkspaceType === "long"
 );
 const antigravitySelected = computed(
-  () => enableAntigravity.value && Boolean(antigravity?.selection.value)
-);
-const longAntigravitySelected = computed(
-  () => props.agentWorkspaceType === "long" && antigravitySelected.value
+  () =>
+    enableAntigravity.value &&
+    antigravity?.selection.value?.provider === "antigravity"
 );
 const antigravityDisabled = computed(
   () => antigravitySelected.value && !antigravity?.enabled.value
 );
+const officialAgentSelected = computed(
+  () =>
+    enableAntigravity.value &&
+    officialAgent?.selection.value?.provider === "official-agent"
+);
+const officialAgentDisabled = computed(
+  () =>
+    officialAgentSelected.value &&
+    (!officialAgent?.enabled.value ||
+      !officialAgent.hasAvailableModels.value ||
+      officialAgent.modelMissing.value)
+);
+const externalAgentDisabled = computed(
+  () => antigravityDisabled.value || officialAgentDisabled.value
+);
 
 // `#` lists the bound team's members, and only while team mode is on.
 const teamMemberOptions = computed(() =>
-  !longAntigravitySelected.value &&
-  props.agentTeamMode === "team" &&
-  props.agentWorkspaceType &&
-  props.agentId
+  props.agentTeamMode === "team" && props.agentWorkspaceType && props.agentId
     ? agentTeamMemberReferences(
         settingsStore.agentTeamCatalog,
         props.agentWorkspaceType,
@@ -203,12 +219,12 @@ const {
   handleKeydown
 } = useConversationComposer({
   draft: () => props.draft,
-  canSend: () => !antigravityDisabled.value && props.canSend,
+  canSend: () => !externalAgentDisabled.value && props.canSend,
   canSendAttachments: () =>
-    !antigravityDisabled.value && props.canSendAttachments,
+    !externalAgentDisabled.value && props.canSendAttachments,
   responding: () => props.responding,
   canQueue: () =>
-    !antigravityDisabled.value && (props.followUps?.canQueue.value ?? false),
+    !externalAgentDisabled.value && (props.followUps?.canQueue.value ?? false),
   onSubmitBlocked: notifySendBlocked,
   runtimeAvailable: () => props.runtimeAvailable,
   libraryDomain: () => props.libraryDomain,
@@ -242,9 +258,11 @@ const blockedByReview = computed(
 const sendBlockedText = computed(() =>
   antigravityDisabled.value && hasContent.value
     ? antigravityT("enableHelp")
-    : blockedByReview.value
-      ? t("reviewBlocksSend", { count: pendingReviewCount.value })
-      : ""
+    : officialAgentDisabled.value && hasContent.value
+      ? officialAgentT("composerBlockedHint")
+      : blockedByReview.value
+        ? t("reviewBlocksSend", { count: pendingReviewCount.value })
+        : ""
 );
 function notifySendBlocked(): void {
   if (sendBlockedText.value) uiMessage.warning(sendBlockedText.value);
@@ -338,7 +356,7 @@ function handleApprovalChange(value: string | number): void {
 }
 
 const teamAvailability = computed(() =>
-  !longAntigravitySelected.value && props.agentWorkspaceType && props.agentId
+  props.agentWorkspaceType && props.agentId
     ? resolveAgentTeamModeAvailability({
         catalog: settingsStore.agentTeamCatalog,
         workspaceType: props.agentWorkspaceType,
@@ -612,17 +630,11 @@ defineExpose({ focusInput });
                 :web-search-disabled-reason="webSearchDisabledReason"
                 :responding="responding"
                 :team-mode-active="
-                  !longAntigravitySelected &&
                   Boolean(
                     agentWorkspaceType && agentId && agentTeamMode === 'team'
                   )
                 "
                 :team-mode-label="tTeam('teamMode')"
-                :footer-hint="
-                  longAntigravitySelected
-                    ? antigravityT('teamUnsupported')
-                    : undefined
-                "
                 :approval-mode-icon="approvalModeIcon"
                 :approval-mode-label="approvalModeLabel"
                 @select-model="emit('selectModel', $event)"
@@ -632,9 +644,7 @@ defineExpose({ focusInput });
               >
                 <template #footer>
                   <AgentTeamModeSelect
-                    v-if="
-                      !longAntigravitySelected && agentWorkspaceType && agentId
-                    "
+                    v-if="agentWorkspaceType && agentId"
                     :model-value="agentTeamMode"
                     :workspace-type="agentWorkspaceType"
                     :parent-agent-id="agentId"

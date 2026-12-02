@@ -17,6 +17,7 @@ import { longMaterialPack } from "./long-material-pack-api";
 import { libraryPackage } from "./library-package-api";
 import { localBackup } from "./local-backup-api";
 import { antigravity } from "./antigravity-api";
+import { officialAgent } from "./official-agent-api";
 import { mystery } from "./mystery-api";
 import { storageSettings } from "./storage-settings-api";
 import { versions } from "./document-versions-api";
@@ -1355,6 +1356,7 @@ const api: DeepWriteApi = {
   },
   localBackup,
   antigravity,
+  officialAgent,
   mystery,
   ...desktopEvents
 };

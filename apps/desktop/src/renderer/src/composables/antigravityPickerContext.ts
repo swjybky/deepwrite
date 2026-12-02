@@ -19,14 +19,16 @@ export function useAntigravityPicker(
   conversation: () => AgentConversationController | null,
   featureEnabled: () => boolean,
   goLogin: () => void = () => undefined,
-  longAgentId: () => LongAgentId | undefined = () => undefined
+  target: () => LongAgentId | "short" | "script" | undefined = () => undefined
 ) {
   const enabled = computed(() =>
     Boolean(workId() && conversation() && featureEnabled())
   );
-  const selection = computed(() =>
-    workId() ? conversation()?.externalAgent.value : undefined
-  );
+  const selection = computed(() => {
+    if (!workId()) return undefined;
+    const current = conversation()?.externalAgent.value;
+    return current?.provider === "antigravity" ? current : undefined;
+  });
   const { api, setup, loadCatalog } = useAntigravitySetup(() => enabled.value);
   const catalog = computed(() => setup.value?.catalog);
   const preparing = ref(false);
@@ -64,7 +66,7 @@ export function useAntigravityPicker(
     { immediate: true }
   );
   watch(
-    [enabled, workId, sessionId, longAgentId],
+    [enabled, workId, sessionId, target],
     () => {
       generation += 1;
       preparing.value = false;
@@ -118,13 +120,17 @@ export function useAntigravityPicker(
   function clear() {
     generation += 1;
     preparing.value = false;
-    if (workId()) conversation()?.selectExternalAgent(undefined);
+    if (!workId()) return;
+    const current = conversation()?.externalAgent.value;
+    if (!current || current.provider === "antigravity") {
+      conversation()?.selectExternalAgent(undefined);
+    }
   }
 
   async function select(value: string) {
     const work = workId();
     const controller = conversation();
-    const agentId = longAgentId();
+    const prepareTarget = target();
     const option = catalog.value?.models.find(
       ({ id }) => antigravityOptionId(id) === value
     );
@@ -138,11 +144,11 @@ export function useAntigravityPicker(
     )
       return;
     const generationAtStart = ++generation;
-    const preparedKey = JSON.stringify([work, agentId]);
+    const preparedKey = JSON.stringify([work, prepareTarget]);
     try {
       if (preparedWork !== preparedKey) {
         preparing.value = true;
-        if (agentId) await api.prepareWork(work, agentId);
+        if (prepareTarget) await api.prepareWork(work, prepareTarget);
         else await api.prepareWork(work);
         preparedWork = preparedKey;
       }

@@ -235,6 +235,7 @@ export interface DeepWriteApi extends TextContextMenuPreloadApi {
   libraryPackage: import("./library-package").LibraryPackageApi;
   localBackup?: import("./local-backup").LocalBackupApi;
   antigravity?: import("./antigravity").AntigravityApi;
+  officialAgent?: import("./official-agent").OfficialAgentApi;
   imageModels: import("./image-models").ImageModelsApi;
   webSearch: import("./web-search").WebSearchApi;
   dwPreset: import("./dw-preset-commands").DwPresetApi;

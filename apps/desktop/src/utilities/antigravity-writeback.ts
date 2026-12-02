@@ -1,8 +1,9 @@
 import { realpath, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  AntigravityWorkInputSchema,
+  AntigravityMappedWorkInputSchema,
   AntigravityWritebackInputSchema,
+  LongBookIdSchema,
   createShortWorkspaceContentRevision,
   readSkillMarkdownMetadata,
   type AntigravityMappingChange,
@@ -29,12 +30,15 @@ import {
   writeMappingFiles,
   type ManifestEntry
 } from "./antigravity-mapping";
+import type { LongWorkspaceService } from "./long-workspace-service";
 
 type Catalog = Pick<
   FolderCatalogStore,
   "indexSnapshot" | "readDocument" | "saveLibraryEntry"
 >;
-type RelatedBook = CatalogIndexBook | LongBookSummary | MysteryBookSummary;
+type LongWorks = Pick<LongWorkspaceService, "resolveProjectDirectory">;
+export type RelatedBook =
+  CatalogIndexBook | LongBookSummary | MysteryBookSummary;
 type Copy = ManifestEntry & {
   kind: "material" | "skill";
   baseRevision: string;
@@ -67,13 +71,24 @@ function isLibraryCopy(entry: ManifestEntry): entry is Copy {
   return true;
 }
 
-async function openMapping(profile: string, workId: string, catalog: Catalog) {
-  AntigravityWorkInputSchema.parse({ workId });
+async function openMapping(
+  profile: string,
+  workId: string,
+  catalog: Catalog,
+  long: LongWorks
+) {
+  AntigravityMappedWorkInputSchema.parse({ workId });
   const index = await catalog.indexSnapshot();
-  if (
-    !index.books.some((book) => book.id === workId && book.bookType === "short")
+  if (LongBookIdSchema.safeParse(workId).success)
+    await long.resolveProjectDirectory(workId);
+  else if (
+    !index.books.some(
+      (book) =>
+        book.id === workId &&
+        (book.bookType === "short" || book.bookType === "script")
+    )
   )
-    throw new Error("Antigravity requires an existing short work.");
+    throw new Error("Antigravity requires an existing short or script work.");
   const root = await realpath(profile);
   const relative = `antigravity/works/${workId}`;
   const cwd = join(root, relative);
@@ -98,10 +113,10 @@ async function readCopy(cwd: string, entry: Copy) {
   return { path, content: content.toString("utf8") };
 }
 
-async function readSource(
+export async function readSource(
   index: CatalogIndexSnapshot,
-  catalog: Catalog,
-  copy: Copy
+  catalog: Pick<FolderCatalogStore, "readDocument">,
+  copy: Pick<Copy, "kind" | "libraryId" | "entryId">
 ) {
   const library = (
     copy.kind === "material" ? index.materials : index.skills
@@ -122,7 +137,11 @@ async function readSource(
   return { library, entry, document };
 }
 
-function bindsLibrary(book: RelatedBook, kind: Copy["kind"], id: string) {
+export function bindsLibrary(
+  book: RelatedBook,
+  kind: Copy["kind"],
+  id: string
+) {
   if ("linkedMaterialIds" in book)
     return (
       kind === "material" ? book.linkedMaterialIds : book.linkedSkillIds
@@ -136,7 +155,7 @@ function bindsLibrary(book: RelatedBook, kind: Copy["kind"], id: string) {
     .includes(id);
 }
 
-function lineCounts(base: string, copy: string) {
+export function lineCounts(base: string, copy: string) {
   const lines = (text: string) =>
     text.match(/[^\n\r]*(?:\r\n|\r|\n)|[^\n\r]+$/gu) ?? [];
   const before = lines(base);
@@ -177,12 +196,14 @@ export async function antigravityMappingChanges(
   profile: string,
   workId: string,
   catalog: Catalog,
+  long: LongWorks,
   otherBooks: () => Promise<RelatedBook[]> = () => Promise.resolve([])
 ): Promise<AntigravityMappingChange[]> {
   const { index, cwd, manifestPath, files } = await openMapping(
     profile,
     workId,
-    catalog
+    catalog,
+    long
   );
   if (!manifestPath) return [];
   const changes: AntigravityMappingChange[] = [];
@@ -224,7 +245,7 @@ export async function antigravityMappingChanges(
   return changes;
 }
 
-function skillSourceContent(
+export function skillSourceContent(
   source: string,
   copy: string,
   previousCopy: string
@@ -253,14 +274,15 @@ function skillSourceContent(
 export async function applyAntigravityMappingWriteback(
   profile: string,
   input: unknown,
-  catalog: Catalog
+  catalog: Catalog,
+  long: LongWorks
 ): Promise<AntigravityWritebackResult> {
   const { workId, entries } = AntigravityWritebackInputSchema.parse(input);
   const {
     cwd,
     manifestPath,
     files: initialFiles
-  } = await openMapping(profile, workId, catalog);
+  } = await openMapping(profile, workId, catalog, long);
   let files = initialFiles;
   const copies = new Map(
     files.filter(isLibraryCopy).map((entry) => [entry.path, entry])

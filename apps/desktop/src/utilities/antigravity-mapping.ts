@@ -7,18 +7,24 @@ import {
   unlink
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { sha256Hex, writeFileAtomic } from "@deepwrite/shared/node";
+import {
+  sha256Hex,
+  writeFileAtomic,
+  writeJsonAtomic
+} from "@deepwrite/shared/node";
 import {
   AntigravityMappingPathSchema,
   AntigravityWorkInputSchema,
   LongBookIdSchema,
   parseSkillMarkdown,
-  type CommandEnvelope
+  type CatalogIndexSnapshot,
+  type CommandEnvelope,
+  type OfficialAgentMappingSource
 } from "@deepwrite/contracts";
 import type { FolderCatalogStore } from "./folder-catalog-store";
 import type { LongWorkspaceService } from "./long-workspace-service";
 
-type PrepareWork = Extract<
+export type PrepareWork = Extract<
   CommandEnvelope,
   { type: "core.antigravity_prepare_work" }
 >["payload"];
@@ -211,6 +217,27 @@ export async function writeMappingBase(
     await writeFileAtomic(path, content);
 }
 
+async function retireLegacyToolConfig(cwd: string) {
+  const path = await mappingLocation(
+    cwd,
+    ".agents/plugins/deepwrite/mcp_config.json",
+    false
+  );
+  if (!path) return;
+  const raw = await readMappedFile(path);
+  if (!raw) return;
+  const config = JSON.parse(raw.toString("utf8"));
+  const env = config?.mcpServers?.deepwrite?.env;
+  if (
+    env?.ELECTRON_RUN_AS_NODE === "1" &&
+    typeof env.DEEPWRITE_AG_MCP_SOCKET === "string" &&
+    typeof env.DEEPWRITE_AG_MCP_TOKEN_FILE === "string"
+  ) {
+    delete config.mcpServers.deepwrite;
+    await writeJsonAtomic(path, config);
+  }
+}
+
 async function prepareWorkDirectories(profile: string, workId: string) {
   const { root, home, tmp } = await prepareAntigravityDirectories(profile);
   const works = await directory(join(root, "works"));
@@ -236,44 +263,46 @@ const rulesFile = (rules: string) =>
     `---\ntrigger: always_on\n---\n${rules}\n`
   );
 
-export async function prepareAntigravityLongMapping(
-  profile: string,
-  input: Extract<PrepareWork, { workType: "long" }>,
-  catalog: Pick<LongWorkspaceService, "resolveProjectDirectory">
+/** Members with DeepWrite tools inherit the run's MCP server; DW presets run tool-free; the others read copies. */
+const memberTools = (mcp: boolean, tools?: "full" | "read" | "none") =>
+  tools === "none"
+    ? "tools: []"
+    : mcp
+      ? "inheritMcp: true\ntools: [read_file, edit_file, write_file]"
+      : "tools: [read_file]";
+
+async function mappedWork(
+  input: PrepareWork,
+  index: CatalogIndexSnapshot,
+  long: Pick<LongWorkspaceService, "open">
 ) {
-  const workId = LongBookIdSchema.parse(input.workId);
-  await catalog.resolveProjectDirectory(workId);
-  const mapping = await prepareWorkDirectories(profile, workId);
-  if (await inspectMappingPath(join(mapping.cwd, ".deepwrite")))
-    throw new Error("Antigravity mapping collides with a short work.");
-  for (const { path, content } of [
-    fixed("AGENTS.md", `${input.instructions}\n`),
-    rulesFile(input.rules)
-  ]) {
-    const location = (await mappingLocation(mapping.cwd, path, true))!;
-    if ((await readMappedFile(location))?.toString("utf8") !== content)
-      await writeFileAtomic(location, content);
+  if (input.workType === "long") {
+    const bookId = LongBookIdSchema.parse(input.workId);
+    const { book } = await long.open({ bookId });
+    return { workId: bookId, links: book };
   }
-  return mapping;
+  const { workId } = AntigravityWorkInputSchema.parse(input);
+  const work = index.books.find((book) => book.id === workId);
+  if (!work || work.bookType !== input.workType)
+    throw new Error(
+      input.workType === "script"
+        ? "Antigravity requires an existing script work."
+        : "Antigravity requires an existing short work."
+    );
+  return { workId, links: work };
 }
 
-export async function prepareAntigravityMapping(
-  profile: string,
-  input: Extract<PrepareWork, { workType: "short" }>,
-  catalog: Pick<FolderCatalogStore, "indexSnapshot" | "readDocument">
-) {
-  const { workId } = AntigravityWorkInputSchema.parse(input);
+export async function buildWorkMappingSources(
+  input: PrepareWork,
+  catalog: Pick<FolderCatalogStore, "indexSnapshot" | "readDocument">,
+  long: Pick<LongWorkspaceService, "open">
+): Promise<{
+  workId: string;
+  treeHash: string;
+  sources: OfficialAgentMappingSource[];
+}> {
   const index = await catalog.indexSnapshot();
-  const work = index.books.find((book) => book.id === workId);
-  if (!work || work.bookType !== "short")
-    throw new Error("Antigravity requires an existing short work.");
-  const mapping = await prepareWorkDirectories(profile, workId);
-  const { cwd } = mapping;
-  const manifestPath = join(
-    await directory(join(cwd, ".deepwrite")),
-    "manifest.json"
-  );
-  const previous = await readMappingFiles(manifestPath, workId);
+  const { workId, links } = await mappedWork(input, index, long);
   const members = input.members.map((member) => ({
     ...member,
     nativeName: slug(member.name, member.id, true)
@@ -281,7 +310,7 @@ export async function prepareAntigravityMapping(
   const roles = members
     .map(({ name, nativeName }) => `- ${JSON.stringify(name)}: ${nativeName}`)
     .join("\n");
-  const sources = [
+  const rawSources: Source[] = [
     fixed(
       "AGENTS.md",
       `${input.instructions}\n${roles ? `\nAvailable subagents (use the names after the colon as TypeName):\n${roles}\n` : ""}`
@@ -291,14 +320,14 @@ export async function prepareAntigravityMapping(
       const name = member.nativeName;
       return fixed(
         `.agents/agents/${name}.md`,
-        `---\nname: ${name}\ndescription: ${JSON.stringify(member.description || member.name)}\nsubagent: true\nmainAgent: false\ntools: [read_file, edit_file, write_file]\n---\n${member.prompt}\n`
+        `---\nname: ${name}\ndescription: ${JSON.stringify(member.description || member.name)}\nsubagent: true\nmainAgent: false\n${memberTools(member.mcp, member.tools)}\n---\n${member.prompt}\n`
       );
     })
   ];
   const materialIds = new Set(
-    Object.values(work.linkedMaterialIdsByKind).flat()
+    Object.values(links.linkedMaterialIdsByKind).flat()
   );
-  const skillIds = new Set(Object.values(work.linkedSkillIdsByKind).flat());
+  const skillIds = new Set(Object.values(links.linkedSkillIdsByKind).flat());
   for (const [kind, libraries, ids] of [
     ["material", index.materials, materialIds],
     ["skill", index.skills, skillIds]
@@ -320,7 +349,7 @@ export async function prepareAntigravityMapping(
           projectId: library.id,
           documentId: entry.id
         });
-        sources.push({
+        rawSources.push({
           path,
           kind,
           libraryId: library.id,
@@ -333,9 +362,62 @@ export async function prepareAntigravityMapping(
       }
     }
   }
+  const sorted: OfficialAgentMappingSource[] = rawSources
+    .map((source) => ({
+      ...source,
+      sha256: hash(source.content),
+      size: Buffer.byteLength(source.content, "utf8")
+    }))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const treeHash = hash(sorted.map((s) => `${s.path}\0${s.sha256}`).join("\n"));
+  return { workId, treeHash, sources: sorted };
+}
+
+export async function prepareAntigravityMapping(
+  profile: string,
+  input: PrepareWork,
+  catalog: Pick<FolderCatalogStore, "indexSnapshot" | "readDocument">,
+  long: Pick<LongWorkspaceService, "open">
+) {
+  const { workId, sources } = await buildWorkMappingSources(
+    input,
+    catalog,
+    long
+  );
+  const mapping = await prepareWorkDirectories(profile, workId);
+  const { cwd } = mapping;
+  // An interrupted older run can leave its bridge registered in this work.
+  await retireLegacyToolConfig(cwd).catch((error: unknown) => {
+    console.warn(
+      "Could not retire the old Antigravity tool configuration",
+      error
+    );
+  });
+  const manifestPath = join(
+    await directory(join(cwd, ".deepwrite")),
+    "manifest.json"
+  );
+  const previous = await readMappingFiles(manifestPath, workId);
   const oldByPath = new Map(previous.map((entry) => [entry.path, entry]));
   const files: ManifestEntry[] = [];
-  for (const { content, ...entry } of sources) {
+  for (const source of sources) {
+    const { content, sha256 } = source;
+    const entry: ManifestEntry = {
+      path: source.path,
+      kind: source.kind,
+      sha256,
+      ...(source.libraryId !== undefined
+        ? { libraryId: source.libraryId }
+        : {}),
+      ...(source.entryId !== undefined ? { entryId: source.entryId } : {}),
+      ...(source.baseRevision !== undefined
+        ? { baseRevision: source.baseRevision }
+        : {}),
+      ...(source.libraryTitle !== undefined
+        ? { libraryTitle: source.libraryTitle }
+        : {}),
+      ...(source.title !== undefined ? { title: source.title } : {})
+    };
     const path = (await mappingLocation(cwd, entry.path, true))!;
     const old = oldByPath.get(entry.path);
     oldByPath.delete(entry.path);
@@ -347,17 +429,16 @@ export async function prepareAntigravityMapping(
     ) {
       if (!old)
         throw new Error("Antigravity copy collides with an untracked file.");
-      if (old.sha256 === hash(content))
+      if (old.sha256 === sha256)
         await writeMappingBase(manifestPath, old.sha256, content);
       files.push({ ...entry, ...old });
       continue;
     }
-    const sha256 = hash(content);
     if (entry.kind !== "fixed")
       await writeMappingBase(manifestPath, sha256, content);
     if (!existing || hash(existing) !== sha256)
       await writeFileAtomic(path, content);
-    files.push({ ...entry, sha256 });
+    files.push(entry);
   }
   for (const old of oldByPath.values()) {
     const path = await mappingLocation(cwd, old.path, false);

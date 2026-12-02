@@ -700,6 +700,9 @@ export * from "./book-images";
 export type * from "./mystery";
 export type * from "./local-backup";
 export type * from "./antigravity";
+export type * from "./official-agent";
+export const DEFAULT_OFFICIAL_AGENT_GATEWAY_URL = "http://127.0.0.1:8787";
+export type { ExternalAgentSelection } from "./session/external-agent";
 export {
   LOCAL_BACKUP_FILE_EXTENSION,
   LOCAL_BACKUP_FORMAT_VERSION

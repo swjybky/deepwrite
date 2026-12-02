@@ -3,7 +3,10 @@ import {
   ModelCapacityResultSchema,
   ModelConnectionTestResultSchema,
   ModelTestCancelResultSchema,
+  OfficialAgentPingResultSchema,
+  OfficialAgentSyncWorkResultSchema,
   SessionPromptAcceptedPayloadSchema,
+  createEnvelope,
   type CommandResult,
   type ExtrasAgentRunSpec
 } from "@deepwrite/contracts";
@@ -12,7 +15,7 @@ import {
   ModelConnectionTestTimeoutError,
   PiAgentRuntimeAdapter
 } from "@deepwrite/pi-runtime-adapter";
-import { nowIso } from "@deepwrite/shared";
+import { createId, nowIso } from "@deepwrite/shared";
 import {
   createAgentRunInput,
   createCoreCommandExecutor
@@ -33,6 +36,25 @@ import {
   verifyAntigravityAccount
 } from "./antigravity-acp";
 import { runAntigravity } from "./antigravity-run";
+import { runOfficialAgent } from "./official-agent-run";
+import {
+  ackCloudWriteback,
+  discardCloudPaths,
+  syncWorkToGateway
+} from "./official-agent-sync";
+import {
+  closeOfficialAgentConnections,
+  getOfficialAgentClient,
+  pingOfficialAgent
+} from "./official-agent-ws";
+
+const externalAgentAdapters = {
+  antigravity: { run: runAntigravity, close: closeAntigravityConnections },
+  "official-agent": {
+    run: runOfficialAgent,
+    close: closeOfficialAgentConnections
+  }
+};
 
 /** A long project chat reads the book through the Core query bridge. */
 function readsLongProject({ task }: ExtrasAgentRunSpec): boolean {
@@ -67,6 +89,65 @@ bootUtility("agent", {
         status: "accepted",
         requestId: command.id,
         payload: await verifyAntigravityAccount(command.payload)
+      };
+    }
+    if (command.type === "agent.official_agent_sync") {
+      const client = getOfficialAgentClient(
+        command.payload.wsUrl,
+        command.payload.apiKey
+      );
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: OfficialAgentSyncWorkResultSchema.parse(
+          await syncWorkToGateway(client, {
+            workId: command.payload.workId,
+            treeHash: command.payload.treeHash,
+            sources: command.payload.sources
+          })
+        )
+      };
+    }
+    if (command.type === "agent.official_agent_writeback_ack") {
+      const client = getOfficialAgentClient(
+        command.payload.wsUrl,
+        command.payload.apiKey
+      );
+      if (command.payload.ackEntries.length > 0) {
+        await ackCloudWriteback(
+          client,
+          command.payload.workId,
+          command.payload.ackEntries
+        );
+      }
+      if (command.payload.discardPaths.length > 0) {
+        await discardCloudPaths(
+          client,
+          command.payload.workId,
+          command.payload.discardPaths
+        );
+      }
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: { ok: true }
+      };
+    }
+    if (command.type === "agent.official_agent_ping") {
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: OfficialAgentPingResultSchema.parse(
+          await pingOfficialAgent(command.payload.wsUrl, command.payload.apiKey)
+        )
+      };
+    }
+    if (command.type === "agent.official_agent_disconnect") {
+      await closeOfficialAgentConnections();
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: { ok: true }
       };
     }
     if (command.type === "agent.model_test") {
@@ -199,6 +280,10 @@ bootUtility("agent", {
       acceptedAt: nowIso(),
       runtime: runtimeRef
     });
+    const externalAgentRuntime =
+      command.type === "agent.prompt"
+        ? command.payload.externalAgentRuntime
+        : undefined;
     runs.stream(
       {
         runId,
@@ -234,14 +319,34 @@ bootUtility("agent", {
               ? { longCommandExecutor: createCoreCommandExecutor(context) }
               : {})
           })
-        : externalAgent && command.payload.antigravityRuntime
-          ? runAntigravity(
-              createAgentRunInput(command.payload, runId, signal, context),
-              externalAgent,
-              command.payload.antigravityRuntime,
-              runtimeRef,
-              runtime
-            )
+        : externalAgent && externalAgentRuntime
+          ? externalAgentRuntime.provider === "official-agent"
+            ? externalAgentAdapters["official-agent"].run(
+                createAgentRunInput(command.payload, runId, signal, context),
+                externalAgent,
+                externalAgentRuntime,
+                runtimeRef,
+                runtime,
+                (dirtyFiles) => {
+                  emitEvent(
+                    createEnvelope(
+                      "officialAgent.dirtyFilesUpdated",
+                      { workId: externalAgentRuntime.workId, dirtyFiles },
+                      {
+                        id: createId("evt"),
+                        correlationId: command.context.correlationId
+                      }
+                    )
+                  );
+                }
+              )
+            : externalAgentAdapters.antigravity.run(
+                createAgentRunInput(command.payload, runId, signal, context),
+                externalAgent,
+                externalAgentRuntime,
+                runtimeRef,
+                runtime
+              )
           : runtime.start(
               createAgentRunInput(command.payload, runId, signal, context)
             ),
@@ -259,6 +364,8 @@ bootUtility("agent", {
     modelTests.abortAll();
     abortDwPresetTests();
     await runs.shutdown();
-    closeAntigravityConnections();
+    await Promise.all(
+      Object.values(externalAgentAdapters).map((adapter) => adapter.close())
+    );
   }
 });

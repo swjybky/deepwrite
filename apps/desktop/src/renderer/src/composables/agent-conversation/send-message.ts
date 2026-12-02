@@ -130,7 +130,7 @@ export async function sendMessage(
   if (
     !chatTask &&
     ctx.options.externalAgentWorkId &&
-    ctx.externalAgent.value &&
+    ctx.externalAgent.value?.provider === "antigravity" &&
     !ctx.options.experimentalAntigravityEnabled?.()
   ) {
     ctx.conversationError.value = antigravityT("enableHelp");
@@ -139,7 +139,7 @@ export async function sendMessage(
   if (
     !chatTask &&
     ctx.options.externalAgentWorkId &&
-    ctx.externalAgent.value &&
+    ctx.externalAgent.value?.provider === "antigravity" &&
     antigravitySelectionMissing(ctx.externalAgent.value)
   ) {
     ctx.conversationError.value = antigravityT("model_missing");
@@ -208,7 +208,9 @@ export async function sendMessage(
   const { contextSnapshot } = resolvedContext;
   const externalAgent =
     !requestChatTask &&
-    (contextSnapshot?.shortWorkspace || contextSnapshot?.longWorkspace)
+    (contextSnapshot?.shortWorkspace ||
+      contextSnapshot?.scriptWorkspace ||
+      contextSnapshot?.longWorkspace)
       ? ctx.externalAgent.value
       : undefined;
   if (
@@ -329,12 +331,7 @@ export async function sendMessage(
               contextSnapshot?.scriptWorkspace ||
               contextSnapshot?.longWorkspace ||
               contextSnapshot?.academicWorkspace
-                ? {
-                    agentTeamMode:
-                      externalAgent && contextSnapshot?.longWorkspace
-                        ? "normal"
-                        : requestedAgentTeamMode
-                  }
+                ? { agentTeamMode: requestedAgentTeamMode }
                 : {}),
               ...(externalAgent
                 ? { externalAgent: { ...externalAgent } }
@@ -433,7 +430,8 @@ export async function sendMessage(
       (ctx.unconfirmedUserMessageId === userMessage.id ||
         (!preparedRewrite &&
           externalAgent &&
-          rejectionCode === "antigravity.disabled"))
+          (rejectionCode === "antigravity.disabled" ||
+            rejectionCode === "official_agent.not_configured")))
     ) {
       ctx.unconfirmedUserMessageId = userMessage.id;
       ctx.draft.value = content;

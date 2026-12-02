@@ -4,6 +4,11 @@ import {
   ANTIGRAVITY_PICKER_CONTEXT,
   useAntigravityPicker
 } from "../composables/antigravityPickerContext";
+import {
+  OFFICIAL_AGENT_PICKER_CONTEXT,
+  useOfficialAgentPicker
+} from "../composables/officialAgentPickerContext";
+import { useAntigravityWriteback } from "../composables/useAntigravityWriteback";
 import { useSettingsStore } from "../stores/settingsStore";
 import { builtinAgentLabel } from "../i18n/builtinLabels";
 import { createScopedTranslator } from "../i18n";
@@ -44,6 +49,7 @@ import type {
 import { LONG_WORKSPACE_ROOT_LABELS } from "../utils/longWorkspaceResourceTree";
 import { uiMessage } from "../ui-feedback";
 import AgentConversation from "./AgentConversation.vue";
+import AntigravityWritebackCard from "./AntigravityWritebackCard.vue";
 import AppIcon from "./AppIcon.vue";
 import LongWorkspaceEditor from "./LongWorkspaceEditor.vue";
 import LongWorkspaceLoading from "./LongWorkspaceLoading.vue";
@@ -191,6 +197,16 @@ const antigravityPicker = useAntigravityPicker(
   () => props.agentProfile?.id
 );
 provide(ANTIGRAVITY_PICKER_CONTEXT, antigravityPicker);
+const officialAgentPicker = useOfficialAgentPicker(
+  () => props.book?.id,
+  () => props.conversationController,
+  () => props.agentProfile?.id
+);
+provide(OFFICIAL_AGENT_PICKER_CONTEXT, officialAgentPicker);
+const writeback = useAntigravityWriteback(
+  () => props.book?.id,
+  () => props.conversationController?.sessionId.value ?? ""
+);
 
 const conversationDraft = computed({
   get: () => props.conversationController?.draft.value ?? "",
@@ -416,7 +432,17 @@ function forwardPreviewMutation(
         @locate-editor-reference="locateEditorReference"
         @submit-user-input="conversationController.submitUserInput($event)"
         @retry-write-approval="conversationController.retryWriteApproval()"
-      />
+      >
+        <template v-if="writeback.changes.value.length" #review>
+          <AntigravityWritebackCard
+            :changes="writeback.changes.value"
+            :disabled="
+              writeback.pending.value || conversationController.isBusy.value
+            "
+            @settle="writeback.settle"
+          />
+        </template>
+      </AgentConversation>
       <LongWorkspacePanePlaceholder v-else kind="agent" />
       <section
         v-if="refreshStatus?.error"

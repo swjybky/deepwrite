@@ -54,6 +54,9 @@ const ArchivedConversationsPanel = defineAsyncComponent(
 const AntigravitySettingsPanel = defineAsyncComponent(
   () => import("./AntigravitySettingsPanel.vue")
 );
+const SiteOfficialAgentPanel = defineAsyncComponent(
+  () => import("./SiteOfficialAgentPanel.vue")
+);
 const DwPresetSettingsPanel = defineAsyncComponent(
   () => import("../extras/dw-preset/DwPresetSettingsPanel.vue")
 );
@@ -361,6 +364,10 @@ async function selectCategory(id: string): Promise<void> {
           @set-model-enabled="
             emit('setSiteOfficialModelEnabled', $event.modelId, $event.enabled)
           "
+        />
+
+        <SiteOfficialAgentPanel
+          v-else-if="activeCategory === 'site-official-agent'"
         />
 
         <template v-else-if="activeCategory === 'general'">

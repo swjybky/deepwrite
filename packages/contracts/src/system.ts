@@ -52,6 +52,11 @@ import {
   AntigravitySetupChangedEventEnvelopeSchema
 } from "./antigravity";
 import {
+  OfficialAgentCommandSchemas,
+  OfficialAgentDirtyFilesEventEnvelopeSchema,
+  OfficialAgentStateChangedEventEnvelopeSchema
+} from "./official-agent";
+import {
   DecompositionCommandSchemas,
   LongBookSourceCommandSchemas
 } from "./long-book-decomposition/commands";
@@ -391,6 +396,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ...LongWorkspaceCommandSchemas,
   ...MysteryCommandSchemas,
   ...AntigravityCommandSchemas,
+  ...OfficialAgentCommandSchemas,
   SessionPromptCommandEnvelopeSchema,
   SessionAbortCommandEnvelopeSchema,
   SessionUserInputResponseCommandEnvelopeSchema,
@@ -521,6 +527,8 @@ export const SystemNotificationBlockedEventEnvelopeSchema =
 
 export const SystemEventEnvelopeSchema = z.discriminatedUnion("type", [
   AntigravitySetupChangedEventEnvelopeSchema,
+  OfficialAgentStateChangedEventEnvelopeSchema,
+  OfficialAgentDirtyFilesEventEnvelopeSchema,
   AgentTeamPromptSavedEventEnvelopeSchema,
   ExternalControlResourceChangedEventEnvelopeSchema,
   ExternalControlWindowRequestEventEnvelopeSchema,
@@ -588,6 +596,8 @@ export type SystemNotificationBlockedEventEnvelope = Envelope<
 >;
 export type SystemEventEnvelope =
   | z.infer<typeof AntigravitySetupChangedEventEnvelopeSchema>
+  | z.infer<typeof OfficialAgentStateChangedEventEnvelopeSchema>
+  | z.infer<typeof OfficialAgentDirtyFilesEventEnvelopeSchema>
   | z.infer<typeof AgentTeamPromptSavedEventEnvelopeSchema>
   | z.infer<typeof ExternalControlResourceChangedEventEnvelopeSchema>
   | z.infer<typeof ExternalControlWindowRequestEventEnvelopeSchema>

@@ -3,9 +3,15 @@ import { effectScope } from "vue";
 import type {
   AntigravitySetupState,
   DeepWriteApi,
-  ExternalAgentSelection
+  ExternalAgentSelection,
+  OfficialAgentConfigState
 } from "@deepwrite/contracts/renderer";
 import { useAntigravityPicker } from "../antigravityPickerContext";
+import {
+  OFFICIAL_AGENT_MODEL_GROUP,
+  officialAgentOptionId,
+  useOfficialAgentPicker
+} from "../officialAgentPickerContext";
 import { useAntigravitySetup } from "../useAntigravitySetup";
 import {
   useAgentConversation,
@@ -16,6 +22,7 @@ import {
 import { historyItemFor } from "./conversation-history";
 import {
   createDeferredApi,
+  createScriptWorkspaceDocuments,
   longConversationContext
 } from "../useAgentConversation.test-support";
 
@@ -305,7 +312,7 @@ describe("Antigravity selection for new conversations", () => {
     await vi.waitFor(() => expect(deferred.prompts).toHaveLength(1));
     expect(deferred.prompts[0]).toMatchObject({
       externalAgent: latest,
-      agentTeamMode: "normal",
+      agentTeamMode: "team",
       workspaceContext: { longWorkspace: context }
     });
     expect(deferred.prompts[0]).not.toHaveProperty("modelId");
@@ -334,6 +341,31 @@ describe("Antigravity selection for new conversations", () => {
     expect(controller.externalAgent.value).toEqual(first);
   });
 
+  it("sends the selected Antigravity model for script workspaces without a DeepWrite modelId", async () => {
+    const deferred = createDeferredApi();
+    const scriptDocuments = createScriptWorkspaceDocuments();
+    const activeDocument = scriptDocuments.find(
+      (candidate) => candidate.draftFileKind === "body"
+    )!;
+    const controller = createController(activeDocument.workspaceId!, {
+      api: () => deferred.api,
+      experimentalAntigravityEnabled: () => true
+    });
+    controller.selectExternalAgent(first);
+    controller.draft.value = "继续写第二场";
+    void controller.sendMessage(activeDocument, scriptDocuments);
+    await vi.waitFor(() => expect(deferred.prompts).toHaveLength(1));
+    expect(deferred.prompts[0]).toMatchObject({
+      externalAgent: first,
+      workspaceContext: {
+        scriptWorkspace: expect.objectContaining({
+          id: activeDocument.workspaceId
+        })
+      }
+    });
+    expect(deferred.prompts[0]).not.toHaveProperty("modelId");
+  });
+
   it("does not inherit a different work's selection", () => {
     storage.set(workKey, JSON.stringify(first));
     const controller = createController("work-b");
@@ -357,5 +389,171 @@ describe("Antigravity selection for new conversations", () => {
     expect(controller.externalAgent.value).toBeUndefined();
     expect(storage.has(sessionKey(controller))).toBe(false);
     expect(storage.get(originalKey)).toBe(JSON.stringify(latest));
+  });
+
+  it("persists and inherits official-agent selections alongside antigravity without cross-contamination", () => {
+    const cloudSelection: ExternalAgentSelection = {
+      provider: "official-agent",
+      model: "claude-opus-cloud",
+      thoughtLevel: "high"
+    };
+    const controller = createController("work-a");
+    controller.selectExternalAgent(cloudSelection);
+    expect(controller.externalAgent.value).toEqual(cloudSelection);
+    expect(storage.get(workKey)).toBe(JSON.stringify(cloudSelection));
+
+    controller.newConversation();
+    expect(controller.externalAgent.value).toEqual(cloudSelection);
+    expect(storage.get(sessionKey(controller))).toBe(
+      JSON.stringify(cloudSelection)
+    );
+  });
+
+  it("supports officialAgentPickerContext model filtering, thought switching, background sync, and coexistence with local Antigravity", async () => {
+    const cloudState: OfficialAgentConfigState = {
+      gatewayUrl: "http://127.0.0.1:8787",
+      hasApiKey: true,
+      keyName: "team-key",
+      quota: {
+        mode: "tokens",
+        unlimited: false,
+        limit: 100000,
+        used: 12000,
+        remaining: 88000
+      },
+      models: [
+        {
+          id: "cloud-gemini",
+          name: "Cloud Gemini Pro",
+          thoughtLevels: [
+            { id: "low", name: "Low" },
+            { id: "high", name: "High" }
+          ],
+          defaultThoughtLevel: "high"
+        },
+        {
+          id: "cloud-disabled",
+          name: "Cloud Disabled",
+          thoughtLevels: []
+        }
+      ],
+      disabledModelIds: ["cloud-disabled"],
+      modelsFetchedAt: "2026-12-01T00:00:00.000Z",
+      connectionStatus: "connected",
+      latencyMs: 24
+    };
+    const syncWork = vi.fn(async () => ({
+      workId: "work-a",
+      treeHash: "a".repeat(64),
+      status: "up_to_date" as const,
+      uploadedBlobs: 0,
+      dirtyPaths: []
+    }));
+    const refresh = vi.fn(async () => cloudState);
+    const getState = vi.fn(async () => cloudState);
+    let onStateChangedListener:
+      ((state: OfficialAgentConfigState) => void) | undefined;
+
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem,
+        removeItem: (key: string) => storage.delete(key)
+      },
+      deepwrite: {
+        officialAgent: {
+          getState,
+          refresh,
+          syncWork,
+          onStateChanged: (
+            listener: (state: OfficialAgentConfigState) => void
+          ) => {
+            onStateChangedListener = listener;
+            return () => {
+              onStateChangedListener = undefined;
+            };
+          }
+        }
+      }
+    });
+
+    const controller = createController("work-a");
+    const scope = effectScope();
+    try {
+      const antigravityPicker = scope.run(() =>
+        useAntigravityPicker(
+          () => "work-a",
+          () => controller,
+          () => false
+        )
+      )!;
+      const officialPicker = scope.run(() =>
+        useOfficialAgentPicker(
+          () => "work-a",
+          () => controller,
+          () => "short"
+        )
+      )!;
+
+      await vi.waitFor(() => expect(officialPicker.enabled.value).toBe(true));
+      expect(officialPicker.modelOptions.value).toEqual([
+        {
+          value: officialAgentOptionId("cloud-gemini"),
+          label: "Cloud Gemini Pro",
+          group: OFFICIAL_AGENT_MODEL_GROUP
+        }
+      ]);
+      await vi.waitFor(() =>
+        expect(syncWork).toHaveBeenCalledWith("work-a", "short")
+      );
+
+      syncWork.mockClear();
+      officialPicker.select(officialAgentOptionId("cloud-gemini"));
+      expect(controller.externalAgent.value).toEqual({
+        provider: "official-agent",
+        model: "cloud-gemini"
+      });
+      expect(officialPicker.selection.value).toEqual({
+        provider: "official-agent",
+        model: "cloud-gemini"
+      });
+      expect(antigravityPicker.selection.value).toBeUndefined();
+      expect(officialPicker.thoughtLevel.value).toBe("high");
+      expect(officialPicker.thoughtOptions.value.map((o) => o.value)).toEqual([
+        "low",
+        "high"
+      ]);
+      await vi.waitFor(() =>
+        expect(syncWork).toHaveBeenCalledWith("work-a", "short")
+      );
+
+      officialPicker.selectThought("low");
+      expect(controller.externalAgent.value).toEqual({
+        provider: "official-agent",
+        model: "cloud-gemini",
+        thoughtLevel: "low"
+      });
+      expect(officialPicker.thoughtLevel.value).toBe("low");
+
+      // Clearing Antigravity picker must not wipe an active official-agent selection.
+      antigravityPicker.clear();
+      expect(controller.externalAgent.value).toEqual({
+        provider: "official-agent",
+        model: "cloud-gemini",
+        thoughtLevel: "low"
+      });
+
+      // State push disabling the selected model flags modelMissing.
+      onStateChangedListener?.({
+        ...cloudState,
+        disabledModelIds: ["cloud-gemini", "cloud-disabled"]
+      });
+      expect(officialPicker.modelMissing.value).toBe(true);
+
+      officialPicker.clear();
+      expect(controller.externalAgent.value).toBeUndefined();
+    } finally {
+      scope.stop();
+    }
   });
 });

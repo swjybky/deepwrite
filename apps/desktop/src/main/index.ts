@@ -32,6 +32,12 @@ import { handleSessionCommands } from "./ipc/session-commands";
 import { fetchAntigravity } from "./antigravity";
 import { AntigravitySetup } from "./antigravity-setup";
 import { handleAntigravitySetupCommand } from "./ipc/antigravity-commands";
+import { OfficialAgentStore } from "./official-agent-store";
+import {
+  createOfficialAgentDebouncedSync,
+  handleOfficialAgentCommands,
+  syncOfficialAgentWork
+} from "./ipc/official-agent-commands";
 import { handleBookTemplateCommands } from "./ipc/book-template-commands";
 import { handleCatalogProjectCommands } from "./ipc/catalog-project-commands";
 import { handleMysteryCommands } from "./ipc/mystery-commands";
@@ -364,6 +370,29 @@ let mysteryAgentConfigStore: MysteryAgentConfigStore | undefined;
 let cachedAppearanceSettings: AppearanceSettings =
   createDefaultAppearanceSettings();
 let cachedGeneralSettings: GeneralSettings = createDefaultGeneralSettings();
+let officialAgentStore: OfficialAgentStore | undefined;
+let officialAgentStoreDir: string | undefined;
+let unsubscribeOfficialAgentStore: (() => void) | undefined;
+const officialAgentDebouncedSync = createOfficialAgentDebouncedSync(
+  async ({ workId, target }) => {
+    if (quitting || shutdownComplete) return;
+    const store = requireOfficialAgentStore();
+    if (!store.hasApiKeySync()) return;
+    await syncOfficialAgentWork(
+      {
+        store,
+        request: supervisor.requestCommand.bind(supervisor),
+        requireWorkspaceAgentConfigStore,
+        requireLongAgentConfigStore,
+        debouncedSync: officialAgentDebouncedSync
+      },
+      target === "short" || target === "script"
+        ? { workId, workType: target }
+        : { workId, longAgentId: target }
+    );
+  },
+  1_500
+);
 const antigravitySetup = new AntigravitySetup({
   userDataPath: app.getPath("userData"),
   allowTestOverrides: isTestEnvironment(app.isPackaged),
@@ -554,6 +583,7 @@ const gracefulShutdown = createGracefulShutdown({
     mainWindow?.close();
   },
   shutdownUtilities: async (installUpdate) => {
+    officialAgentDebouncedSync.cancel();
     await antigravitySetup.shutdown();
     await Promise.race([
       subagentCallJournal.close(),
@@ -730,6 +760,27 @@ function handleUtilityEvent(
   }
   if (validated.type === "agent.user_input_requested")
     teamPromptReviews.receive(validated.payload);
+  if (validated.type === "officialAgent.dirtyFilesUpdated") {
+    if (worker !== "agent") return;
+    const dirtyCommand = CommandEnvelopeSchema.parse(
+      createEnvelope("core.official_agent_record_dirty", validated.payload, {
+        id: createId("official_agent_dirty")
+      })
+    );
+    void supervisor
+      .requestCommand("core", dirtyCommand, 30_000)
+      .catch((error: unknown) => {
+        console.warn(
+          "DeepWrite failed to record official agent dirty files in Core:",
+          error
+        );
+      })
+      .finally(() => {
+        smokeEventTap?.(validated);
+        broadcastEvent(validated);
+      });
+    return;
+  }
   if (validated.type === "decomposition.job_settled") {
     // Only Core reports task state; Main turns it into a notification.
     if (worker === "core") taskNotifier.notifyJobEvent(validated);
@@ -1226,6 +1277,25 @@ function requireModelConfigStore(): ModelConfigStore {
   return modelConfigStore;
 }
 
+function requireOfficialAgentStore(): OfficialAgentStore {
+  const storeDir = configurationPath || app.getPath("userData");
+  if (!officialAgentStore || officialAgentStoreDir !== storeDir) {
+    unsubscribeOfficialAgentStore?.();
+    officialAgentStore = new OfficialAgentStore(storeDir);
+    officialAgentStoreDir = storeDir;
+    unsubscribeOfficialAgentStore = officialAgentStore.onChange((state) => {
+      broadcastEvent(
+        SystemEventEnvelopeSchema.parse(
+          createEnvelope("officialAgent.stateChanged", state, {
+            id: createId("evt_official_agent_state")
+          })
+        )
+      );
+    });
+  }
+  return officialAgentStore;
+}
+
 function requireModelUsageStore(): ModelUsageStore {
   if (!modelUsageStore) {
     throw new Error("模型用量存储尚未初始化。");
@@ -1517,7 +1587,11 @@ function registerIpc(): void {
         );
       }
 
-      if (isForbiddenRendererCommand(parsed.data.type)) {
+      if (
+        isForbiddenRendererCommand(parsed.data.type) ||
+        parsed.data.type.startsWith("core.official_agent_") ||
+        parsed.data.type.startsWith("agent.official_agent_")
+      ) {
         return rejectedResult(
           parsed.data.id,
           "ipc.forbidden_internal_command",
@@ -1539,6 +1613,24 @@ function registerIpc(): void {
             mainFrame: event.senderFrame === event.sender.mainFrame,
             verificationAllowed: isTestEnvironment(app.isPackaged),
             runForVerification: externalControl.runForVerification
+          },
+          command
+        );
+        if (result) return result;
+      }
+      if (command.type.startsWith("officialAgent.")) {
+        const result = await handleOfficialAgentCommands(
+          {
+            store: requireOfficialAgentStore(),
+            request: supervisor.requestCommand.bind(supervisor),
+            broadcastEvent,
+            activeRuns,
+            requireWorkspaceAgentConfigStore,
+            requireLongAgentConfigStore,
+            debouncedSync: officialAgentDebouncedSync,
+            fetch: electronRemoteFetch,
+            mainFrame: event.senderFrame === event.sender.mainFrame,
+            warn: (message, error) => console.warn(message, error)
           },
           command
         );
@@ -2709,6 +2801,23 @@ function registerIpc(): void {
               payload = CatalogLibraryGroupSchema.parse(result.payload);
               break;
           }
+          if (
+            command.type === "catalog.saveLibraryEntry" ||
+            command.type === "catalog.createLibraryEntry" ||
+            command.type === "catalog.removeLibraryEntry" ||
+            command.type === "catalog.updateBook"
+          ) {
+            if (officialAgentStore?.hasApiKeySync()) {
+              const active = officialAgentDebouncedSync.getActive();
+              if (
+                active &&
+                (command.type !== "catalog.updateBook" ||
+                  active.workId === command.payload.bookId)
+              ) {
+                officialAgentDebouncedSync.schedule();
+              }
+            }
+          }
           return { status: "accepted", requestId: command.id, payload };
         } catch (error: unknown) {
           const timedOut = error instanceof UtilityCommandTimeoutError;
@@ -3069,6 +3178,9 @@ function registerIpc(): void {
           antigravityBridgeEntry: fileURLToPath(
             new URL("./extras/antigravity/bridge-entry.js", import.meta.url)
           ),
+          officialAgent: requireOfficialAgentStore(),
+          onOfficialAgentWorkPrepared: ({ workId, target }) =>
+            officialAgentDebouncedSync.remember(workId, target),
           activeRuns,
           supervisor,
           pendingUsageContexts,
@@ -3273,6 +3385,7 @@ if (!hasSingleInstanceLock) {
       agentTeamMarketplaceClient,
       feedbackClient
     } = services);
+    requireOfficialAgentStore();
     storageSettingsService = createStorageSettingsService({
       locations: storageBootstrap!.locations,
       workspace: requireWorkspaceDirectoryStore,

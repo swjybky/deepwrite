@@ -4,6 +4,10 @@ import {
   ANTIGRAVITY_PICKER_CONTEXT,
   useAntigravityPicker
 } from "../composables/antigravityPickerContext";
+import {
+  OFFICIAL_AGENT_PICKER_CONTEXT,
+  useOfficialAgentPicker
+} from "../composables/officialAgentPickerContext";
 import { useAntigravityWriteback } from "../composables/useAntigravityWriteback";
 import { useSettingsStore } from "../stores/settingsStore";
 import AntigravityWritebackCard from "./AntigravityWritebackCard.vue";
@@ -99,20 +103,30 @@ const props = defineProps<{
   rightCollapsed: boolean;
 }>();
 
-const shortWorkId = () =>
-  props.conversationContext.agentWorkspaceType === "short"
-    ? props.conversationContext.agentBookId
+const writingWorkType = () =>
+  props.conversationContext.agentWorkspaceType === "short" ||
+  props.conversationContext.agentWorkspaceType === "script"
+    ? props.conversationContext.agentWorkspaceType
     : undefined;
+const writingWorkId = () =>
+  writingWorkType() ? props.conversationContext.agentBookId : undefined;
 const settings = useSettingsStore();
 const antigravityPicker = useAntigravityPicker(
-  shortWorkId,
+  writingWorkId,
   () => props.conversationController,
   () => settings.generalSettings.experimentalAntigravity,
-  () => emit("openAntigravitySettings")
+  () => emit("openAntigravitySettings"),
+  writingWorkType
 );
 provide(ANTIGRAVITY_PICKER_CONTEXT, antigravityPicker);
+const officialAgentPicker = useOfficialAgentPicker(
+  writingWorkId,
+  () => props.conversationController,
+  writingWorkType
+);
+provide(OFFICIAL_AGENT_PICKER_CONTEXT, officialAgentPicker);
 const writeback = useAntigravityWriteback(
-  shortWorkId,
+  writingWorkId,
   () => props.conversationController.sessionId.value
 );
 

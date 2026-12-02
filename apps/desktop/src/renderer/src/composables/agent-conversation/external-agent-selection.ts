@@ -12,7 +12,8 @@ function readSelection(key: string): ExternalAgentSelection | undefined {
     if (!raw) return undefined;
     const value = JSON.parse(raw) as Partial<ExternalAgentSelection> | null;
     if (
-      value?.provider !== "antigravity" ||
+      (value?.provider !== "antigravity" &&
+        value?.provider !== "official-agent") ||
       typeof value.model !== "string" ||
       !value.model ||
       value.model.length > 200

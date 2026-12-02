@@ -3,12 +3,17 @@ import {
   AntigravityMappingResultSchema,
   AntigravityWorkInputSchema,
   CommandEnvelopeSchema,
+  compileDwPresetFixed,
   createEnvelope,
+  resolveDwPresetSelection,
+  scriptScreenplayFormatRequirements,
   type AntigravityLaunch,
   type CommandEnvelope,
   type CommandResult,
+  type DwPresetWorldInput,
   type LongAgentProfile,
   type PromptLocale,
+  type ScriptWorkspaceAgentProfile,
   type ShortWorkspaceAgentProfile,
   type ShortAgentSubagentDefinition
 } from "@deepwrite/contracts";
@@ -66,78 +71,357 @@ export async function prepareAntigravityLaunch(
   return { ...directories, executable, ...(proxyUrl ? { proxyUrl } : {}) };
 }
 
-const mappingRules: Record<PromptLocale, string> = {
-  "zh-CN": `- 可以用原生读写工具直接编辑 \`materials/\` 和 \`.agents/skills/\` 下的副本。改完后，DeepWrite 会在对话末尾显示回写卡，由用户确认是否写回来源库；卡片会提示对其他作品的共享影响及版本冲突，冲突时不会覆盖来源。
-- 正文、剧情、人物等作品文档只能用 deepwrite MCP 的 read、edit、write 工具操作。改前先读目标，使用返回的标识和版本；提交提案不等于保存，以审批结果为准。
-- 不运行命令，不访问映射目录之外的路径，不修改 \`AGENTS.md\`、\`.agents/rules\`、\`.agents/agents\` 或 \`.deepwrite\`。`,
-  "en-US": `- Use native read and write tools to edit copies directly under \`materials/\` and \`.agents/skills/\`. DeepWrite shows a writeback card at the end of the conversation so the user can confirm whether to save back to the source library. The card flags effects on other works and revision conflicts; conflicting changes do not overwrite the source.
-- Use only the deepwrite MCP read, edit, and write tools for work documents such as manuscript, plot, and characters. Read the target before editing and use the returned identifiers and revisions. A proposal is not a save; rely on the approval outcome.
-- Do not run commands or access paths outside the mapped directory. Do not modify \`AGENTS.md\`, \`.agents/rules\`, \`.agents/agents\`, or \`.deepwrite\`.`
+const copyRules: Record<PromptLocale, string> = {
+  "zh-CN":
+    "- 可以用原生读写工具直接编辑 `materials/` 和 `.agents/skills/` 下的副本。改完后，DeepWrite 会在对话末尾显示回写卡，由用户确认是否写回来源库；卡片会提示对其他作品的共享影响及版本冲突，冲突时不会覆盖来源。",
+  "en-US":
+    "- Use native read and write tools to edit copies directly under `materials/` and `.agents/skills/`. DeepWrite shows a writeback card at the end of the conversation so the user can confirm whether to save back to the source library. The card flags effects on other works and revision conflicts; conflicting changes do not overwrite the source."
 };
 
-const longMappingRules: Record<PromptLocale, string> = {
-  "zh-CN": `- 只能用 deepwrite MCP 的 list、read、search 读取作品；用 create、edit 和 propose_continuity_commit 提交新建、修改和连续性提案。改前先完整读取目标，使用工具返回的标识与版本。
-- 工具返回的是提案，不是保存结果。未审批的改动只在本轮工具中可见；以后续审批结果为准。
-- 关联素材和技能只能通过 query_linked_material_entries 和 load_skill 只读使用。这里没有素材或技能副本。
-- 按单智能体模式工作。不运行命令，不直接写文件，不访问映射目录以外的路径。`,
-  "en-US": `- Use only the deepwrite MCP list, read, and search tools to read the work. Use create, edit, and propose_continuity_commit to propose changes. Read the full target before editing and use the identifiers and versions from the tools.
-- A tool result is a proposal, not a save. Pending changes are visible to the tools only in this turn; rely on the subsequent approval outcome.
-- Read linked materials and skills through query_linked_material_entries and load_skill. There are no local copies of either.
-- Work as a single agent. Do not run commands, write files directly, or access paths outside the mapped directory.`
+const documentRules: Record<
+  PromptLocale,
+  Record<"short" | "script" | "long", string>
+> = {
+  "zh-CN": {
+    short:
+      "- 正文、剧情、人物等作品文档只能用 deepwrite MCP 的 read、edit、write 工具操作。改前先读目标，使用返回的标识和版本；提交提案不等于保存，以审批结果为准。",
+    script:
+      "- 正文、剧情、人物等剧本作品文档只能用 deepwrite MCP 的 read、edit、write 工具操作。改前先读目标，使用返回的标识和版本；提交提案不等于保存，以审批结果为准。",
+    long: "- 作品文档只能用 deepwrite MCP 的 list、read、search 读取；用 create、edit 和 propose_continuity_commit 提交新建、修改和连续性提案。改前先完整读取目标，使用工具返回的标识与版本。工具返回的是提案，不是保存结果；未审批的改动只在本轮工具中可见，以后续审批结果为准。"
+  },
+  "en-US": {
+    short:
+      "- Use only the deepwrite MCP read, edit, and write tools for work documents such as manuscript, plot, and characters. Read the target before editing and use the returned identifiers and revisions. A proposal is not a save; rely on the approval outcome.",
+    script:
+      "- Use only the deepwrite MCP read, edit, and write tools for screenplay documents such as episodes, plot, and characters. Read the target before editing and use the returned identifiers and revisions. A proposal is not a save; rely on the approval outcome.",
+    long: "- Use only the deepwrite MCP list, read, and search tools to read work documents, and create, edit, and propose_continuity_commit to propose changes. Read the full target before editing and use the identifiers and versions from the tools. A tool result is a proposal, not a save; pending changes are visible to the tools only in this turn, so rely on the subsequent approval outcome."
+  }
 };
 
-const teamMappingRules: Record<PromptLocale, { main: string; member: string }> =
+const restrictionRules: Record<PromptLocale, string> = {
+  "zh-CN":
+    "- 不运行命令，不访问映射目录之外的路径，不修改 `AGENTS.md`、`.agents/rules`、`.agents/agents` 或 `.deepwrite`。",
+  "en-US":
+    "- Do not run commands or access paths outside the mapped directory. Do not modify `AGENTS.md`, `.agents/rules`, `.agents/agents`, or `.deepwrite`."
+};
+
+const replyRules: Record<PromptLocale, string> = {
+  "zh-CN":
+    "- 这是书籍创作项目，读者是写作者。回复时用作品里的名称称呼对象，如章节、人物、素材条目，尽量不出现文件路径、链接、代码、内部 ID 或工具名。",
+  "en-US":
+    "- This is a book-writing project for writers. In replies, refer to things by their names in the work, such as chapters, characters, and material entries, and avoid file paths, links, code, internal IDs, and tool names."
+};
+
+const teamRules: Record<
+  PromptLocale,
   {
-    "zh-CN": {
-      main: "子智能体不能使用 DeepWrite 工具；委派时把所需的作品文档内容附在委派说明里，作品文档的修改由你通过 DeepWrite 工具提交。",
-      member:
-        "你不能直接访问作品文档；所需正文或设定由主智能体在委派时附上。你只能读写映射目录里的素材、技能副本，并把结果交回主智能体。"
-    },
-    "en-US": {
-      main: "Subagents cannot use DeepWrite tools; include the needed work document content in the delegation prompt and submit changes to work documents yourself through DeepWrite tools.",
-      member:
-        "You cannot access work documents directly; the main agent will include the needed manuscript or story notes when delegating. Read and write only material and skill copies in the mapped directory, and return your results to the main agent."
-    }
-  };
+    single: string;
+    main: string;
+    withTools: string;
+    withoutTools: string;
+    memberTools: string;
+    memberNoTools: string;
+  }
+> = {
+  "zh-CN": {
+    single: "- 按单智能体模式工作，不定义或调用子智能体。",
+    main: "- 团队成员是原生子智能体，只委派下列成员，不定义新的子智能体。可用 DeepWrite 工具的成员会自行读取作品并提交提案，委派时说明任务和目标即可；不可用的成员不能访问作品文档，委派时把所需正文或设定附在委派说明里，由你通过 DeepWrite 工具提交它们交回的修改。成员：",
+    withTools: "可用 DeepWrite 工具",
+    withoutTools: "不可用 DeepWrite 工具，只交回结果",
+    memberTools:
+      "你可以用 DeepWrite 工具读取作品并提交提案：用 call_mcp_tool 调用，ServerName 填 deepwrite_work，ToolName 填规则里列出的工具名（如 read、edit）。也可以读写映射目录里的素材、技能副本。不运行命令。完成后把结果和已提交的提案交回主智能体。",
+    memberNoTools:
+      "你不能访问作品文档；所需正文或设定由主智能体在委派时附上。你只能读取映射目录里的素材、技能副本，只依据委派内容工作，把结果交回主智能体。"
+  },
+  "en-US": {
+    single: "- Work as a single agent. Do not define or invoke subagents.",
+    main: "- Team members are native subagents. Delegate only to the members below and do not define new subagents. Members with DeepWrite tools read the work and submit proposals themselves, so describe the task and goal when delegating. Members without them cannot access work documents: include the needed manuscript or story notes in the delegation prompt, and submit the changes they return yourself through DeepWrite tools. Members:",
+    withTools: "has DeepWrite tools",
+    withoutTools: "no DeepWrite tools; returns results only",
+    memberTools:
+      "You can use the DeepWrite tools to read the work and submit proposals: call them through call_mcp_tool with ServerName deepwrite_work and the tool name from the rules (such as read or edit) as ToolName. You may also read and write material and skill copies in the mapped directory. Do not run commands. When done, return your results and the proposals you submitted to the main agent.",
+    memberNoTools:
+      "You cannot access work documents; the main agent will include the needed manuscript or story notes when delegating. You may only read material and skill copies in the mapped directory. Work from the delegation and return your results to the main agent."
+  }
+};
 
-export async function prepareAntigravityWork(
-  request: AntigravityUtilityRequest,
-  workId: string,
-  profile: ShortWorkspaceAgentProfile,
+const dwPresetWorldInputLabels: Record<
+  PromptLocale,
+  Record<DwPresetWorldInput, string>
+> = {
+  "zh-CN": {
+    rules: "规则",
+    characters: "人物",
+    entries: "条目",
+    state: "世界状态",
+    previous: "前文"
+  },
+  "en-US": {
+    rules: "Rules",
+    characters: "Characters",
+    entries: "Entries",
+    state: "World state",
+    previous: "Previous text"
+  }
+};
+
+const dwPresetRules: Record<
+  PromptLocale,
+  {
+    roster: (modeName: string, required: string) => string;
+    noRequired: string;
+    separator: string;
+    delegation: string;
+  }
+> = {
+  "zh-CN": {
+    roster: (modeName, required) =>
+      `DW 预设·零工具（搭配「${modeName}」；必填世界包：${required}）；只看得到委派时交给它的〈世界〉与〈需求〉，返回 <推演> 和 <交付>`,
+    noRequired: "无必填",
+    separator: "、",
+    delegation: [
+      "- 委派 DW 预设成员（掌世者）时：",
+      "  - 它没有任何工具，看不到作品文档、素材和对话历史，也不支持 `@引用` 自动展开；你必须先用 DeepWrite 工具或读素材拿到本次涉及的最新原文，再把内容直接组织进委派说明里。",
+      "  - 每次调用实时组织世界包，不沿用以前交过的世界包。只挑本次推演涉及的规则、人物、条目、世界状态和前文；必填项必须提供；需要原文的地方贴原文，不要转述，不要塞大段拆解分析。按下面结构传入：",
+      "    〈世界〉",
+      "    ### 规则",
+      "    （本次涉及的规则原文，按需保留）",
+      "    ### 人物",
+      "    （本次涉及的人物设定，按需保留）",
+      "    ### 条目",
+      "    （本次涉及的设定条目，按需保留）",
+      "    ### 世界状态",
+      "    （当前时间点与局势，按需保留）",
+      "    ### 前文",
+      "    （紧接的前文原文，按需保留）",
+      "    〈/世界〉",
+      "",
+      "    〈需求〉",
+      "    写清本次要交付什么、篇幅要求，以及必须遵守的硬约束（例如不能提前揭示的信息）。不要写分条的剧情规划、场面安排、人物该怎么表现或结尾怎么收——这些是掌世者推演的内容。",
+      "    〈/需求〉",
+      "  - 拿到结果后：`<推演>` 供参考，`<交付>` 原样按原有流程通过 DeepWrite 工具提交提案，不要自行压缩、删改或润色；若篇幅或内容不合适，调整 `〈需求〉` 后重新委派，或告知写作者。"
+    ].join("\n")
+  },
+  "en-US": {
+    roster: (modeName, required) =>
+      `DW preset, no tools (mode "${modeName}"; required world inputs: ${required}); sees only the 〈世界〉 world pack and 〈需求〉 task you pass, and returns <推演> and <交付>`,
+    noRequired: "none",
+    separator: ", ",
+    delegation: [
+      '- When delegating to a DW preset member ("world keeper"):',
+      "  - It has no tools and cannot see work documents, materials, or conversation history, and `@ref` links are not auto-expanded. Read the relevant up-to-date source text yourself first through DeepWrite tools or material copies, then place it directly in the delegation prompt.",
+      "  - Build the world pack fresh for every call and never reuse an earlier one. Include only the rules, characters, entries, world state, and previous text relevant to this run; always include the mode's required sections; paste original text where it matters instead of paraphrasing, and omit long breakdowns. Use this structure:",
+      "    〈世界〉",
+      "    ### Rules",
+      "    (relevant rules, omit if unneeded)",
+      "    ### Characters",
+      "    (relevant characters, omit if unneeded)",
+      "    ### Entries",
+      "    (relevant entries, omit if unneeded)",
+      "    ### World state",
+      "    (current situation, omit if unneeded)",
+      "    ### Previous text",
+      "    (immediately preceding text, omit if unneeded)",
+      "    〈/世界〉",
+      "",
+      "    〈需求〉",
+      "    State clearly what to deliver, the target length, and any hard constraints (such as information that must not be revealed yet). Do not write itemized plot plans, scene arrangements, how characters should behave, or how to end—those belong to the world keeper's deduction.",
+      "    〈/需求〉",
+      "  - With the reply: treat `<推演>` as deduction notes and submit `<交付>` verbatim through DeepWrite proposals without compressing, cutting, or polishing it yourself. If the length or content is off, adjust `〈需求〉` and delegate again, or tell the writer."
+    ].join("\n")
+  }
+};
+
+export type ExternalAgentMappingWork =
+  | { workId: string; workType: "short" | "script" }
+  | { workId: string; workType: "long" };
+
+export interface ExternalAgentMappingMember {
+  id: string;
+  name: string;
+  description: string;
+  prompt: string;
+  mcp: boolean;
+  tools: "full" | "read" | "none";
+}
+
+export type ExternalAgentMappingPayload =
+  | {
+      workId: string;
+      workType: "short";
+      instructions: string;
+      rules: string;
+      members: ExternalAgentMappingMember[];
+    }
+  | {
+      workId: string;
+      workType: "script";
+      instructions: string;
+      rules: string;
+      members: ExternalAgentMappingMember[];
+    }
+  | {
+      workId: string;
+      workType: "long";
+      instructions: string;
+      rules: string;
+      members: ExternalAgentMappingMember[];
+    };
+
+/**
+ * Shared mapping instructions/rules/team-member builder for both local
+ * Antigravity and cloud Official Agent workspaces.
+ */
+export function buildExternalAgentMappingPayload(
+  work: ExternalAgentMappingWork,
+  mainPrompt: string,
   promptLocale: PromptLocale,
   teamMembers?: readonly ShortAgentSubagentDefinition[]
-) {
-  const work = AntigravityWorkInputSchema.parse({ workId });
-  const teamRules = teamMappingRules[promptLocale];
-  const rules = teamMembers
-    ? `${mappingRules[promptLocale]}\n- ${teamRules.main}`
-    : mappingRules[promptLocale];
-  return requestAntigravityWork(request, profile.systemPrompt, promptLocale, {
-    ...work,
-    workType: "short",
-    rules,
-    members: (teamMembers ?? [])
-      .filter(({ enabled }) => enabled)
-      .map(({ id, name, description, systemPrompt }) => ({
+): ExternalAgentMappingPayload {
+  const team = teamRules[promptLocale];
+  const presetText = dwPresetRules[promptLocale];
+  const worldLabels = dwPresetWorldInputLabels[promptLocale];
+  let hasDwPreset = false;
+  const members = (teamMembers ?? [])
+    .filter(({ enabled }) => enabled)
+    .map((member) => {
+      const { id, name, description, systemPrompt, agentMode, dwPreset } =
+        member;
+      if (dwPreset) {
+        hasDwPreset = true;
+        const selection = resolveDwPresetSelection(dwPreset.preset, {
+          memberDefaultMode: dwPreset.defaultMode,
+          memberOverrides: dwPreset.variantOverrides
+        });
+        if (!selection.ok) throw new Error(selection.error.message);
+        const compiled = compileDwPresetFixed(
+          dwPreset.preset,
+          selection.value,
+          {
+            locale: promptLocale,
+            dialogueMode: "system"
+          }
+        );
+        if (!compiled.ok) throw new Error(compiled.error.message);
+        const mode = dwPreset.preset.modes.find(
+          ({ id: modeId }) => modeId === selection.value.modeId
+        );
+        const required =
+          mode && mode.requiredInputs.length > 0
+            ? mode.requiredInputs
+                .map((input) => worldLabels[input])
+                .join(presetText.separator)
+            : presetText.noRequired;
+        return {
+          id,
+          name,
+          description,
+          prompt: compiled.value.system,
+          mcp: false,
+          tools: "none" as const,
+          rosterSummary: presetText.roster(selection.value.modeName, required)
+        };
+      }
+      const mcp = (agentMode ?? "standard") === "standard";
+      return {
         id,
         name,
         description,
-        prompt: `${systemPrompt}\n\n${teamRules.member}`
-      }))
-  });
+        prompt: `${systemPrompt}\n\n${mcp ? team.memberTools : team.memberNoTools}`,
+        mcp,
+        tools: mcp ? ("full" as const) : ("read" as const),
+        rosterSummary: mcp ? team.withTools : team.withoutTools
+      };
+    });
+  const roster = members.length
+    ? `\n${team.main}\n${members
+        .map(({ name, rosterSummary }) => `  - ${name}: ${rosterSummary}`)
+        .join("\n")}${hasDwPreset ? `\n${presetText.delegation}` : ""}`
+    : `\n${team.single}`;
+  const rules = `${copyRules[promptLocale]}\n${documentRules[promptLocale][work.workType]}\n${restrictionRules[promptLocale]}\n${replyRules[promptLocale]}${roster}`;
+  const title =
+    promptLocale === "zh-CN"
+      ? "Antigravity 文件规则"
+      : "Antigravity file rules";
+  const instructions = `${mainPrompt}\n\n## ${title}\n${rules}`;
+  const mappedMembers: ExternalAgentMappingMember[] = members.map(
+    ({ rosterSummary: _rosterSummary, ...mapped }) => mapped
+  );
+  const base = {
+    workId: work.workId,
+    instructions,
+    rules,
+    members: mappedMembers
+  };
+  if (work.workType === "long") {
+    return { ...base, workType: "long" };
+  }
+  if (work.workType === "script") {
+    return { ...base, workType: "script" };
+  }
+  return { ...base, workType: "short" };
+}
+
+/**
+ * Short, script, and long works map the same way. Enabled members become native
+ * subagents; DW preset members compile to zero-tool pure subagents, other
+ * pure-mode members read copies only, and standard members get the DeepWrite
+ * MCP tools. Members always use the main agent's model.
+ */
+function prepareMapping(
+  request: AntigravityUtilityRequest,
+  work: ExternalAgentMappingWork,
+  mainPrompt: string,
+  promptLocale: PromptLocale,
+  teamMembers: readonly ShortAgentSubagentDefinition[] | undefined
+) {
+  return requestAntigravityWork(
+    request,
+    buildExternalAgentMappingPayload(
+      work,
+      mainPrompt,
+      promptLocale,
+      teamMembers
+    )
+  );
+}
+
+export function prepareAntigravityWork(
+  request: AntigravityUtilityRequest,
+  workId: string,
+  profile: ShortWorkspaceAgentProfile | ScriptWorkspaceAgentProfile,
+  promptLocale: PromptLocale,
+  teamMembers?: readonly ShortAgentSubagentDefinition[],
+  workType: "short" | "script" = profile.id === "script" ? "script" : "short"
+) {
+  const work = AntigravityWorkInputSchema.parse({ workId });
+  const mainPrompt =
+    workType === "script"
+      ? `${profile.systemPrompt}\n\n${scriptScreenplayFormatRequirements(promptLocale).trim()}`
+      : profile.systemPrompt;
+  return prepareMapping(
+    request,
+    { ...work, workType },
+    mainPrompt,
+    promptLocale,
+    teamMembers
+  );
 }
 
 export function prepareAntigravityLongWork(
   request: AntigravityUtilityRequest,
   workId: string,
   profile: LongAgentProfile,
-  promptLocale: PromptLocale
+  promptLocale: PromptLocale,
+  teamMembers?: readonly ShortAgentSubagentDefinition[]
 ) {
-  return requestAntigravityWork(request, profile.systemPrompt, promptLocale, {
-    workId,
-    workType: "long",
-    rules: longMappingRules[promptLocale]
-  });
+  return prepareMapping(
+    request,
+    { workId, workType: "long" },
+    profile.systemPrompt,
+    promptLocale,
+    teamMembers
+  );
 }
 
 type MappingInput = Extract<
@@ -147,22 +431,11 @@ type MappingInput = Extract<
 
 async function requestAntigravityWork(
   request: AntigravityUtilityRequest,
-  systemPrompt: string,
-  promptLocale: PromptLocale,
-  work:
-    | Omit<Extract<MappingInput, { workType: "short" }>, "instructions">
-    | Omit<Extract<MappingInput, { workType: "long" }>, "instructions">
+  payload: MappingInput
 ) {
-  const title =
-    promptLocale === "zh-CN"
-      ? "Antigravity 文件规则"
-      : "Antigravity file rules";
   const result = await request(
     "core",
-    antigravityInternalCommand("core.antigravity_prepare_work", {
-      ...work,
-      instructions: `${systemPrompt}\n\n## ${title}\n${work.rules}`
-    }),
+    antigravityInternalCommand("core.antigravity_prepare_work", payload),
     60_000
   );
   if (result.status !== "accepted") throw new Error(result.error.message);

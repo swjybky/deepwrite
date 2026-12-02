@@ -24,6 +24,12 @@ import {
   ANTIGRAVITY_PICKER_CONTEXT,
   type useAntigravityPicker
 } from "../composables/antigravityPickerContext";
+import {
+  OFFICIAL_AGENT_MODEL_GROUP,
+  OFFICIAL_AGENT_PICKER_CONTEXT,
+  officialAgentOptionId,
+  type useOfficialAgentPicker
+} from "../composables/officialAgentPickerContext";
 import { OFFICIAL_MODEL_REFRESH_CONTEXT_KEY } from "../composables/officialModelRefreshContext";
 import { resetFavoriteModelsForTest } from "../utils/favoriteModels";
 import { useSettingsStore } from "../stores/settingsStore";
@@ -380,6 +386,7 @@ function mountSelect(
     webSearchAvailable?: boolean;
     withFooter?: boolean;
     antigravity?: ReturnType<typeof useAntigravityPicker>;
+    officialAgent?: ReturnType<typeof useOfficialAgentPicker>;
     officialRefresh?: {
       refreshing: Ref<boolean>;
       announcements?: Ref<readonly string[]>;
@@ -422,7 +429,9 @@ function mountSelect(
         ConversationModelConfigSelect,
         {
           selectedModelId: selectedModelId.value,
-          enableAntigravity: Boolean(overrides.antigravity),
+          enableAntigravity: Boolean(
+            overrides.antigravity || overrides.officialAgent
+          ),
           modelOptions: resolvedModelOptions.value,
           thinkingLevel: thinkingLevel.value,
           thinkingOptions: overrides.thinkingOptions ?? [
@@ -461,6 +470,8 @@ function mountSelect(
   app.provide(ssrContextKey, { modules: new Set() });
   if (overrides.antigravity)
     app.provide(ANTIGRAVITY_PICKER_CONTEXT, overrides.antigravity);
+  if (overrides.officialAgent)
+    app.provide(OFFICIAL_AGENT_PICKER_CONTEXT, overrides.officialAgent);
   if (overrides.officialRefresh) {
     const refreshContext = overrides.officialRefresh;
     app.provide(OFFICIAL_MODEL_REFRESH_CONTEXT_KEY, {
@@ -493,7 +504,8 @@ function mountSelect(
 
 function antigravityFixture() {
   const enabled = ref(true);
-  const selection = ref<ExternalAgentSelection>();
+  const selection =
+    ref<Extract<ExternalAgentSelection, { provider: "antigravity" }>>();
   const notice = ref("");
   const modelMissing = ref(false);
   const showLogin = ref(false);
@@ -540,8 +552,81 @@ function antigravityFixture() {
   };
 }
 
+function officialAgentFixture() {
+  const enabled = ref(true);
+  const selection =
+    ref<Extract<ExternalAgentSelection, { provider: "official-agent" }>>();
+  const modelMissing = ref(false);
+  const hasAvailableModels = ref(true);
+  const loading = ref(false);
+  const thoughtLevel = ref<string | undefined>("high");
+  const refresh = vi.fn(async () => {});
+  const picker: ReturnType<typeof useOfficialAgentPicker> = {
+    state: ref(undefined),
+    enabled: computed(() => enabled.value),
+    selection: computed(() => selection.value),
+    preparing: ref(false),
+    loading: computed(() => loading.value),
+    modelOptions: computed(() =>
+      enabled.value
+        ? hasAvailableModels.value
+          ? [
+              {
+                value: officialAgentOptionId("cloud-opus"),
+                label: "Cloud Opus",
+                group: OFFICIAL_AGENT_MODEL_GROUP
+              }
+            ]
+          : [
+              {
+                value: "official-agent:",
+                label: "暂无可用云端模型，请在设置中启用或刷新",
+                group: OFFICIAL_AGENT_MODEL_GROUP,
+                disabled: true
+              }
+            ]
+        : []
+    ),
+    modelMissing: computed(() => modelMissing.value),
+    hasAvailableModels: computed(() => hasAvailableModels.value),
+    thoughtOptions: computed(() => [
+      { value: "low", label: "低" },
+      { value: "high", label: "高" }
+    ]),
+    thoughtLevel: computed(() => thoughtLevel.value),
+    clear: vi.fn(() => {
+      selection.value = undefined;
+    }),
+    select: vi.fn((value: string) => {
+      const model = value.replace(/^official-agent:/u, "");
+      selection.value = {
+        provider: "official-agent",
+        model,
+        ...(thoughtLevel.value ? { thoughtLevel: thoughtLevel.value } : {})
+      };
+    }),
+    selectThought: vi.fn((level: string) => {
+      thoughtLevel.value = level;
+      if (selection.value) {
+        selection.value = { ...selection.value, thoughtLevel: level };
+      }
+    }),
+    refresh
+  };
+  return {
+    picker,
+    enabled,
+    selection,
+    modelMissing,
+    hasAvailableModels,
+    loading,
+    thoughtLevel,
+    refresh
+  };
+}
+
 describe("ConversationModelConfigSelect", () => {
-  it("shows the long Antigravity team hint without resetting the configured team mode", async () => {
+  it("keeps the long team selector while an Antigravity model is selected", async () => {
     const { picker, selection } = antigravityFixture();
     selection.value = { provider: "antigravity", model: "synthetic" };
     const { body, renderer } = createBodyAndGlobals();
@@ -560,7 +645,18 @@ describe("ConversationModelConfigSelect", () => {
           }
         ]
       });
-    settings.markLoaded("agentTeams", catalog(false));
+    team.teams[0]!.subagents = [
+      {
+        id: "synthetic-member",
+        name: "Test reviewer",
+        description: "Review",
+        systemPrompt: "Check continuity",
+        enabled: true,
+        agentMode: "standard",
+        modelMode: "inherit"
+      }
+    ];
+    settings.markLoaded("agentTeams", catalog(true));
     const onSelectAgentTeamMode = vi.fn();
     const root = new TestNode("root");
     const app = renderer.createApp({
@@ -611,24 +707,6 @@ describe("ConversationModelConfigSelect", () => {
     (trigger.props.onClick as () => void)();
     await nextTick();
     const footer = body.querySelector(".model-picker-footer")!;
-    expect(collectText(footer)).toContain("Antigravity 暂不支持团队模式");
-    expect(onSelectAgentTeamMode).not.toHaveBeenCalled();
-
-    team.teams[0]!.subagents = [
-      {
-        id: "synthetic-member",
-        name: "Test reviewer",
-        description: "Review",
-        systemPrompt: "Check continuity",
-        enabled: true,
-        agentMode: "standard",
-        modelMode: "inherit"
-      }
-    ];
-    settings.markLoaded("agentTeams", catalog(true));
-    picker.clear();
-    await nextTick();
-    expect(collectText(footer)).not.toContain("Antigravity 暂不支持团队模式");
     expect(collectText(footer)).toContain("团队模式");
     expect(onSelectAgentTeamMode).not.toHaveBeenCalled();
     expect(settings.agentTeamCatalog?.enabledTeamIds.long).toBe("test-team");
@@ -1511,4 +1589,153 @@ describe("ConversationModelConfigSelect", () => {
       )
     ).toHaveLength(1);
   });
+
+  it("coexists official-agent after official site models and local Antigravity at the bottom, dispatching selection and thinking independently", async () => {
+    const ag = antigravityFixture();
+    const cloud = officialAgentFixture();
+    const ctx = mountSelect({
+      antigravity: ag.picker,
+      officialAgent: cloud.picker
+    });
+
+    const trigger = rootTrigger(ctx.root);
+    (trigger.props.onClick as () => void)();
+    await nextTick();
+
+    const menu = ctx.body.querySelector(".conversation-model-config-menu")!;
+    const railTabs = findAll(menu, (node) => node.props.role === "tab");
+    expect(railTabs.map((node) => node.props["aria-label"])).toEqual([
+      "收藏",
+      "全部模型",
+      "官方小站",
+      "官方智能体",
+      "OpenAI",
+      "DeepSeek",
+      "Antigravity"
+    ]);
+
+    const groups = findAll(menu, (node) => node.props.role === "group");
+    expect(groups.map((node) => node.props["aria-label"])).toEqual([
+      "官方小站",
+      "官方智能体",
+      "OpenAI",
+      "DeepSeek",
+      "Antigravity"
+    ]);
+
+    const cloudGroup = groups[1]!;
+    expect(collectText(cloudGroup)).toContain("云端智能体");
+    const refreshBtn = findAll(
+      cloudGroup,
+      (node) => node.props["aria-label"] === "刷新官方智能体模型列表"
+    )[0]!;
+    (refreshBtn.props.onClick as (e: { stopPropagation(): void }) => void)({
+      stopPropagation() {}
+    });
+    expect(cloud.refresh).toHaveBeenCalledOnce();
+
+    const cloudOption = findAll(
+      cloudGroup,
+      (node) => node.props["data-model-value"] === "official-agent:cloud-opus"
+    )[0]!;
+    (cloudOption.props.onClick as () => void)();
+    await nextTick();
+
+    expect(ag.picker.clear).toHaveBeenCalledOnce();
+    expect(cloud.picker.select).toHaveBeenCalledWith(
+      "official-agent:cloud-opus"
+    );
+    expect(trigger.props.title).toBe("官方智能体 · Cloud Opus · 高");
+
+    const lowThought = findAll(
+      menu,
+      (node) =>
+        hasClass(node, "model-picker-param-option") &&
+        collectText(node).trim() === "低"
+    )[0]!;
+    (lowThought.props.onClick as () => void)();
+    await nextTick();
+    expect(cloud.picker.selectThought).toHaveBeenCalledWith("low");
+    expect(ag.picker.selectThought).not.toHaveBeenCalled();
+
+    // Selecting a regular model clears both external agent pickers.
+    const regularOption = findAll(
+      menu,
+      (node) => node.props["data-model-value"] === "openai-gpt"
+    )[0]!;
+    (regularOption.props.onClick as () => void)();
+    await nextTick();
+    expect(cloud.picker.clear).toHaveBeenCalledOnce();
+    expect(ctx.onSelectModel).toHaveBeenCalledWith("openai-gpt");
+  });
+
+  it("allows sending with official-agent while local Antigravity is off, and warns when official-agent is unconfigured", async () => {
+    const ag = antigravityFixture();
+    ag.enabled.value = false;
+    const cloud = officialAgentFixture();
+    cloud.selection.value = { provider: "official-agent", model: "cloud-opus" };
+
+    const { renderer } = createBodyAndGlobals();
+    const pinia = createPinia();
+    const onSend = vi.fn();
+    const root = new TestNode("root");
+    const app = renderer.createApp({
+      render: () =>
+        h(CompiledComposer, {
+          draft: "Hello cloud agent",
+          responding: false,
+          canSend: true,
+          canSendAttachments: true,
+          canStop: false,
+          runtimeAvailable: true,
+          currentSessionId: "session_short",
+          messages: [],
+          messagesEmpty: false,
+          bookTitle: "Short work",
+          stageLabel: "Draft",
+          selectedModelId: "openai-gpt",
+          selectedModel: undefined,
+          thinkingLevel: "medium",
+          temperature: 0.7,
+          approvalMode: "request-approval",
+          agentTeamMode: "normal",
+          agentId: "short",
+          agentWorkspaceType: "short",
+          agentBookId: "book_1",
+          libraryDomain: undefined,
+          availableSkills: [],
+          availableMaterials: [],
+          editorReferences: [],
+          modelOptions: sampleModels,
+          availableThinkingOptions: [],
+          webSearchEnabled: false,
+          webSearchAvailable: false,
+          webSearchDisabledReason: "",
+          showsTemperature: false,
+          temperatureSelectOptions: [],
+          approvalOptions: [],
+          approvalModeIcon: "file",
+          onSend
+        })
+    });
+    app.use(pinia);
+    app.provide(ssrContextKey, { modules: new Set() });
+    app.provide(ANTIGRAVITY_PICKER_CONTEXT, ag.picker);
+    app.provide(OFFICIAL_AGENT_PICKER_CONTEXT, cloud.picker);
+    app.mount(root);
+    cleanups.push(() => app.unmount());
+
+    const sendButton = root.querySelector(".send-button")!;
+    expect(sendButton.props["aria-disabled"]).toBe(false);
+    expect(sendButton.props.title).toBeUndefined();
+
+    cloud.enabled.value = false;
+    await nextTick();
+    expect(sendButton.props["aria-disabled"]).toBe(true);
+    expect(sendButton.props.title).toContain("官方智能体");
+  });
 });
+
+function rootTrigger(root: TestNode) {
+  return root.querySelector(".conversation-model-config-trigger")!;
+}

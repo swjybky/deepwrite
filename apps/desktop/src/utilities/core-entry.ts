@@ -1,7 +1,7 @@
 import { withBookImageCommands } from "./book-images/commands";
 import {
+  buildWorkMappingSources,
   prepareAntigravityDirectories,
-  prepareAntigravityLongMapping,
   prepareAntigravityMapping
 } from "./antigravity-mapping";
 import {
@@ -9,6 +9,7 @@ import {
   applyAntigravityMappingWriteback,
   queueAntigravityMapping
 } from "./antigravity-writeback";
+import { createOfficialAgentWritebackStore } from "./official-agent-writeback";
 import { withLocalBackupCommands } from "./local-backup/commands";
 import { withDocumentVersionCommands } from "./document-versions/version-commands";
 import { withDecompositionCommands } from "./long-book-decomposition/commands";
@@ -34,6 +35,8 @@ import { MaterialQueryService } from "./material-query-service";
 import {
   AntigravityMappingChangesSchema,
   AntigravityWritebackResultSchema,
+  OfficialAgentCoreWritebackResultSchema,
+  OfficialAgentMappingBundleSchema,
   SaveDocumentResultSchema,
   CatalogDraftSectionSchema,
   CreateDraftSectionsResultSchema,
@@ -112,6 +115,7 @@ const conversationRuntime = createCoreConversationRuntime(
   resolvedUserDataPath,
   import.meta.url
 );
+const officialAgentWriteback = createOfficialAgentWritebackStore();
 
 async function requireCatalogStore(): Promise<FolderCatalogStore> {
   if (!catalogStoreInitialization) {
@@ -189,18 +193,12 @@ async function handleCatalogCommand(
       const workId = command.payload.workId;
       const payload = await queueAntigravityMapping(workId, async () => {
         if (command.type === "core.antigravity_prepare_work") {
-          const input = command.payload;
-          return input.workType === "long"
-            ? prepareAntigravityLongMapping(
-                resolvedUserDataPath,
-                input,
-                longWorkspaceService
-              )
-            : prepareAntigravityMapping(
-                resolvedUserDataPath,
-                input,
-                await requireCatalogStore()
-              );
+          return prepareAntigravityMapping(
+            resolvedUserDataPath,
+            command.payload,
+            await requireCatalogStore(),
+            longWorkspaceService
+          );
         }
         const catalogStore = await requireCatalogStore();
         if (command.type === "antigravity.applyMappingWriteback") {
@@ -208,13 +206,64 @@ async function handleCatalogCommand(
             await applyAntigravityMappingWriteback(
               resolvedUserDataPath,
               command.payload,
-              catalogStore
+              catalogStore,
+              longWorkspaceService
             )
           );
         }
         return AntigravityMappingChangesSchema.parse(
           await antigravityMappingChanges(
             resolvedUserDataPath,
+            workId,
+            catalogStore,
+            longWorkspaceService,
+            async () => {
+              const [long, mystery] = await Promise.all([
+                longWorkspaceService.list(),
+                mysteryWorkspaceService.list()
+              ]);
+              return [...long.books, ...mystery.books];
+            }
+          )
+        );
+      });
+      return { status: "accepted", requestId: command.id, payload };
+    }
+    if (
+      command.type === "core.official_agent_mapping_sources" ||
+      command.type === "core.official_agent_record_dirty" ||
+      command.type === "core.official_agent_mapping_changes" ||
+      command.type === "core.official_agent_apply_writeback"
+    ) {
+      const workId = command.payload.workId;
+      const payload = await queueAntigravityMapping(workId, async () => {
+        if (command.type === "core.official_agent_record_dirty") {
+          officialAgentWriteback.recordDirtyFiles(
+            workId,
+            command.payload.dirtyFiles
+          );
+          return { recorded: command.payload.dirtyFiles.length };
+        }
+        const catalogStore = await requireCatalogStore();
+        if (command.type === "core.official_agent_mapping_sources") {
+          const bundle = await buildWorkMappingSources(
+            command.payload,
+            catalogStore,
+            longWorkspaceService
+          );
+          officialAgentWriteback.recordSources(bundle.workId, bundle.sources);
+          return OfficialAgentMappingBundleSchema.parse(bundle);
+        }
+        if (command.type === "core.official_agent_apply_writeback") {
+          return OfficialAgentCoreWritebackResultSchema.parse(
+            await officialAgentWriteback.applyWriteback(
+              command.payload,
+              catalogStore
+            )
+          );
+        }
+        return AntigravityMappingChangesSchema.parse(
+          await officialAgentWriteback.listChanges(
             workId,
             catalogStore,
             async () => {

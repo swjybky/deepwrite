@@ -14,7 +14,12 @@ import {
   ANTIGRAVITY_MODEL_GROUP,
   ANTIGRAVITY_PICKER_CONTEXT
 } from "../composables/antigravityPickerContext";
+import {
+  OFFICIAL_AGENT_MODEL_GROUP,
+  OFFICIAL_AGENT_PICKER_CONTEXT
+} from "../composables/officialAgentPickerContext";
 import { antigravityT } from "../composables/antigravityLabels";
+import { officialAgentT } from "../composables/officialAgentLabels";
 import { OFFICIAL_MODEL_REFRESH_CONTEXT_KEY } from "../composables/officialModelRefreshContext";
 import type { ModelSelectOption } from "../utils/modelSelectOptions";
 import type { PopupSelectOption } from "../types/popupSelect";
@@ -69,7 +74,6 @@ const props = withDefaults(
     showFavorites?: boolean;
     active?: boolean;
     placeholder?: string;
-    footerHint?: string | undefined;
   }>(),
   {
     thinkingLevel: "off",
@@ -206,6 +210,12 @@ const antigravityRefreshLabel = computed(() =>
     antigravityPicker?.loading.value ? "refreshing" : "refreshModels"
   )
 );
+const officialAgentPicker = inject(OFFICIAL_AGENT_PICKER_CONTEXT, null);
+const officialAgentRefreshLabel = computed(() =>
+  officialAgentPicker?.loading.value
+    ? officialAgentT("refreshingCloudModels")
+    : officialAgentT("refreshCloudModels")
+);
 const officialModelRefresh = inject(OFFICIAL_MODEL_REFRESH_CONTEXT_KEY, null);
 const isOfficialRefreshing = computed(() =>
   Boolean(officialModelRefresh?.refreshing.value)
@@ -281,7 +291,12 @@ function canRefreshGroup(group: ModelGroup): boolean {
 }
 
 function showGroupHeader(group: ModelGroup): boolean {
-  if (group.key === ANTIGRAVITY_MODEL_GROUP.key) return true;
+  if (
+    group.key === ANTIGRAVITY_MODEL_GROUP.key ||
+    group.key === OFFICIAL_AGENT_MODEL_GROUP.key
+  ) {
+    return true;
+  }
   if (group.key === GROUP_OFFICIAL) {
     return officialAnnouncementText.value.length > 0 || canRefreshGroup(group);
   }
@@ -797,6 +812,11 @@ onBeforeUnmount(() => {
                 class="model-picker-native-label"
                 >{{ antigravityT("nativeAgent") }}</span
               >
+              <span
+                v-else-if="group.key === OFFICIAL_AGENT_MODEL_GROUP.key"
+                class="model-picker-native-label"
+                >{{ officialAgentT("cloudAgentBadge") }}</span
+              >
               <button
                 v-if="canRefreshGroup(group)"
                 type="button"
@@ -807,6 +827,22 @@ onBeforeUnmount(() => {
                 :aria-label="officialRefreshLabel"
                 :title="officialRefreshLabel"
                 @click.stop="handleRefreshOfficial"
+              >
+                <AppIcon name="refresh" :size="12" />
+              </button>
+              <button
+                v-if="
+                  group.key === OFFICIAL_AGENT_MODEL_GROUP.key &&
+                  officialAgentPicker
+                "
+                type="button"
+                class="model-picker-group-refresh"
+                :class="{ 'is-refreshing': officialAgentPicker.loading.value }"
+                :disabled="officialAgentPicker.loading.value"
+                :aria-busy="officialAgentPicker.loading.value"
+                :aria-label="officialAgentRefreshLabel"
+                :title="officialAgentRefreshLabel"
+                @click.stop="officialAgentPicker.refresh()"
               >
                 <AppIcon name="refresh" :size="12" />
               </button>
@@ -864,6 +900,14 @@ onBeforeUnmount(() => {
                   {{ antigravityT("goLogin") }}
                 </button>
               </div>
+              <div
+                v-else-if="option.value === 'official-agent:'"
+                class="model-picker-native-empty"
+              >
+                <span role="option" aria-disabled="true">{{
+                  option.label
+                }}</span>
+              </div>
               <button
                 v-else
                 type="button"
@@ -878,7 +922,10 @@ onBeforeUnmount(() => {
                 @mouseenter="highlightedId = option.value"
               >
                 <AppIcon
-                  v-if="group.key === ANTIGRAVITY_MODEL_GROUP.key"
+                  v-if="
+                    group.key === ANTIGRAVITY_MODEL_GROUP.key ||
+                    group.key === OFFICIAL_AGENT_MODEL_GROUP.key
+                  "
                   class="model-picker-option-icon"
                   name="sparkles"
                   :size="14"
@@ -906,8 +953,8 @@ onBeforeUnmount(() => {
                 v-if="
                   showFavorites &&
                   option.value !== '' &&
-                  (group.key !== ANTIGRAVITY_MODEL_GROUP.key ||
-                    option.value !== 'antigravity:')
+                  option.value !== 'antigravity:' &&
+                  option.value !== 'official-agent:'
                 "
                 type="button"
                 class="model-picker-star"
@@ -1029,12 +1076,9 @@ onBeforeUnmount(() => {
     </aside>
 
     <div
-      v-if="$slots.footer || footerHint"
+      v-if="$slots.footer"
       class="conversation-model-config-footer model-picker-footer"
     >
-      <span v-if="footerHint" class="model-picker-native-hint">{{
-        footerHint
-      }}</span>
       <slot name="footer" />
     </div>
 

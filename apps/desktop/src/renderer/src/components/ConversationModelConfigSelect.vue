@@ -25,7 +25,13 @@ import {
   ANTIGRAVITY_PICKER_CONTEXT,
   antigravityOptionId
 } from "../composables/antigravityPickerContext";
+import {
+  OFFICIAL_AGENT_MODEL_GROUP,
+  OFFICIAL_AGENT_PICKER_CONTEXT,
+  officialAgentOptionId
+} from "../composables/officialAgentPickerContext";
 import { antigravityT } from "../composables/antigravityLabels";
+import { officialAgentT } from "../composables/officialAgentLabels";
 import { modelPickerT as t } from "./modelPickerLabels";
 
 const props = withDefaults(
@@ -52,7 +58,6 @@ const props = withDefaults(
     closeOnModelSelect?: boolean | null;
     teamModeActive?: boolean;
     teamModeLabel?: string;
-    footerHint?: string | undefined;
     approvalModeIcon?: IconName | undefined;
     approvalModeLabel?: string;
   }>(),
@@ -96,25 +101,67 @@ const menuStyle = ref<CSSProperties>({});
 const menuId = createId("conversation-model-config");
 
 const pickerContext = inject(ANTIGRAVITY_PICKER_CONTEXT, undefined);
+const officialAgentContext = inject(OFFICIAL_AGENT_PICKER_CONTEXT, undefined);
 const picker = computed(() =>
   props.enableAntigravity ? pickerContext : undefined
+);
+const officialPicker = computed(() =>
+  props.enableAntigravity ? officialAgentContext : undefined
 );
 const antigravity = computed(() =>
   picker.value?.enabled.value ? picker.value : undefined
 );
-const external = computed(() => picker.value?.selection.value);
+const officialAgent = computed(() =>
+  officialPicker.value?.enabled.value ? officialPicker.value : undefined
+);
+const antigravitySelection = computed(() => picker.value?.selection.value);
+const officialAgentSelection = computed(
+  () => officialPicker.value?.selection.value
+);
+const external = computed(
+  () => officialAgentSelection.value ?? antigravitySelection.value
+);
 const activeExternal = computed(() =>
-  Boolean(external.value && antigravity.value)
+  Boolean(
+    (officialAgentSelection.value && officialAgent.value) ||
+    (antigravitySelection.value && antigravity.value)
+  )
 );
-const displayedOptions = computed(() => [
-  ...props.modelOptions,
-  ...(antigravity.value?.modelOptions.value ?? [])
-]);
-const displayedModelId = computed(() =>
-  external.value
-    ? antigravityOptionId(external.value.model)
-    : props.selectedModelId
-);
+const displayedOptions = computed(() => {
+  const officialAgentOptions = officialAgent.value?.modelOptions.value ?? [];
+  const antigravityOptions = antigravity.value?.modelOptions.value ?? [];
+  if (officialAgentOptions.length === 0) {
+    return [...props.modelOptions, ...antigravityOptions];
+  }
+  let insertIndex = -1;
+  for (let index = 0; index < props.modelOptions.length; index += 1) {
+    if (props.modelOptions[index]?.group?.key === "official") {
+      insertIndex = index + 1;
+    }
+  }
+  if (insertIndex >= 0) {
+    return [
+      ...props.modelOptions.slice(0, insertIndex),
+      ...officialAgentOptions,
+      ...props.modelOptions.slice(insertIndex),
+      ...antigravityOptions
+    ];
+  }
+  return [
+    ...officialAgentOptions,
+    ...props.modelOptions,
+    ...antigravityOptions
+  ];
+});
+const displayedModelId = computed(() => {
+  if (officialAgentSelection.value) {
+    return officialAgentOptionId(officialAgentSelection.value.model);
+  }
+  if (antigravitySelection.value) {
+    return antigravityOptionId(antigravitySelection.value.model);
+  }
+  return props.selectedModelId;
+});
 const selectedOption = computed(() =>
   displayedOptions.value.find(
     (option) => String(option.value) === displayedModelId.value
@@ -135,15 +182,21 @@ const selectedModelAttr = computed(() => {
 });
 
 const selectedModelLabel = computed(() => {
-  if (!external.value)
-    return (
-      selectedOption.value?.label ?? (props.placeholder || t("selectModel"))
-    );
-  if (!antigravity.value) return antigravityT("disabled");
-  const name = antigravity.value.modelMissing.value
-    ? antigravityT("modelMissing")
-    : (selectedOption.value?.label ?? external.value.model);
-  return `${ANTIGRAVITY_MODEL_GROUP.label} · ${name}`;
+  if (officialAgentSelection.value) {
+    if (!officialAgent.value) return officialAgentT("notConfiguredPicker");
+    const name = officialAgent.value.modelMissing.value
+      ? officialAgentT("modelUnavailablePicker")
+      : (selectedOption.value?.label ?? officialAgentSelection.value.model);
+    return `${OFFICIAL_AGENT_MODEL_GROUP.label} · ${name}`;
+  }
+  if (antigravitySelection.value) {
+    if (!antigravity.value) return antigravityT("disabled");
+    const name = antigravity.value.modelMissing.value
+      ? antigravityT("modelMissing")
+      : (selectedOption.value?.label ?? antigravitySelection.value.model);
+    return `${ANTIGRAVITY_MODEL_GROUP.label} · ${name}`;
+  }
+  return selectedOption.value?.label ?? (props.placeholder || t("selectModel"));
 });
 
 const thinkingLabel = computed(
@@ -171,7 +224,17 @@ const hasRightPane = computed(
 );
 
 const activeParameterLabel = computed(() => {
-  if (external.value && antigravity.value) {
+  if (officialAgentSelection.value && officialAgent.value) {
+    const level = officialAgent.value.thoughtLevel.value;
+    return (
+      officialAgent.value.thoughtOptions.value.find(
+        ({ value }) => value === level
+      )?.label ??
+      level ??
+      ""
+    );
+  }
+  if (antigravitySelection.value && antigravity.value) {
     const level = antigravity.value.thoughtLevel.value;
     return (
       antigravity.value.thoughtOptions.value.find(
@@ -185,6 +248,22 @@ const activeParameterLabel = computed(() => {
   return props.showsTemperature
     ? t("temperatureValue", { arg0: temperatureLabel.value })
     : thinkingLabel.value;
+});
+
+const activeExternalThinking = computed(() => {
+  if (officialAgentSelection.value && officialAgent.value) {
+    return {
+      selected: officialAgent.value.thoughtLevel.value,
+      options: officialAgent.value.thoughtOptions.value
+    };
+  }
+  if (antigravitySelection.value && antigravity.value) {
+    return {
+      selected: antigravity.value.thoughtLevel.value,
+      options: antigravity.value.thoughtOptions.value
+    };
+  }
+  return undefined;
 });
 
 const triggerTitle = computed(() =>
@@ -207,7 +286,7 @@ function positionMenu(): void {
   const rect = trigger.value.getBoundingClientRect();
   const viewportMargin = 8;
   const gap = 6;
-  const hasFooter = Boolean(slots.footer || props.footerHint);
+  const hasFooter = Boolean(slots.footer);
   const { width: preferredWidth, height: preferredHeight } =
     resolveModelPickerSize({
       hasRightPane: hasRightPane.value,
@@ -271,16 +350,35 @@ function toggleMenu(): void {
 
 function handleSelectModel(modelId: string): void {
   if (
+    officialAgent.value?.modelOptions.value.some(
+      ({ value }) => value === modelId
+    )
+  ) {
+    picker.value?.clear();
+    officialAgent.value.select(modelId);
+    return;
+  }
+  if (
     antigravity.value?.modelOptions.value.some(({ value }) => value === modelId)
   ) {
+    officialPicker.value?.clear();
     void antigravity.value.select(modelId);
     return;
   }
   picker.value?.clear();
+  officialPicker.value?.clear();
   emit("selectModel", modelId);
   if (shouldCloseOnModelSelect.value) {
     closeMenu(true);
   }
+}
+
+function handleSelectExternalThinking(level: string): void {
+  if (officialAgentSelection.value && officialAgent.value) {
+    officialAgent.value.selectThought(level);
+    return;
+  }
+  antigravity.value?.selectThought(level);
 }
 
 function handleTriggerKeydown(event: KeyboardEvent): void {
@@ -434,14 +532,7 @@ defineExpose({ openMenu, closeMenu, trigger, open });
             :selected-model-id="displayedModelId"
             :model-options="displayedOptions"
             :thinking-level="thinkingLevel"
-            :external-thinking="
-              external && antigravity
-                ? {
-                    selected: antigravity.thoughtLevel.value,
-                    options: antigravity.thoughtOptions.value
-                  }
-                : undefined
-            "
+            :external-thinking="activeExternalThinking"
             :thinking-options="thinkingOptions"
             :temperature="temperature"
             :temperature-options="temperatureOptions"
@@ -452,10 +543,9 @@ defineExpose({ openMenu, closeMenu, trigger, open });
             :hides-web-search="activeExternal || hidesWebSearch"
             :responding="responding"
             :placeholder="placeholder"
-            :footer-hint="footerHint"
             @select-model="handleSelectModel"
             @select-thinking="emit('selectThinking', $event)"
-            @select-external-thinking="antigravity?.selectThought($event)"
+            @select-external-thinking="handleSelectExternalThinking"
             @select-temperature="emit('selectTemperature', $event)"
             @toggle-web-search="emit('toggleWebSearch', $event)"
           >
