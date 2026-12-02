@@ -10,6 +10,13 @@ import {
   ExternalSearchTextInputSchema
 } from "./read-tools";
 import {
+  ExternalListPresetsInputSchema,
+  ExternalManagePresetInputSchema,
+  ExternalManageTeamPresetMemberInputSchema,
+  ExternalPresetTestInputSchema,
+  ExternalSavePresetInputSchema
+} from "./preset-tools";
+import {
   ExternalAgentRunInputSchema,
   ExternalAnswerAgentQuestionInputSchema,
   ExternalOpenInAppInputSchema,
@@ -218,6 +225,46 @@ export const EXTERNAL_CONTROL_TOOLS: readonly ExternalControlToolDefinition[] =
       annotations: WRITE
     },
     {
+      name: "manage_team_preset_member",
+      title: "Manage a team's DW preset members",
+      description:
+        "Adds a DW preset from the preset library to a short, script, murder-mystery or long-form team as a member that holds a frozen copy, refreshes a member's copy to the library's latest version, or sets its default mode and variant overrides. Takes effect immediately. Remove a member with save_agent_team. Needs the DW preset feature enabled in DeepWrite.",
+      inputSchema: ExternalManageTeamPresetMemberInputSchema,
+      annotations: WRITE
+    },
+    {
+      name: "list_presets",
+      title: "List DW presets",
+      description:
+        "Lists the DW presets in the preset library, plus files that could not be read. Pass presetId to also get that preset's full content (persona, part groups with their variants, modes, samples) and its revision. Needs the DW preset feature enabled in DeepWrite.",
+      inputSchema: ExternalListPresetsInputSchema,
+      annotations: READ_ONLY
+    },
+    {
+      name: "save_preset",
+      title: "Save a DW preset",
+      description:
+        "Replaces one preset's whole content, immediately and without review. Read it with list_presets and presetId first, then pass its revision as baseRevision; external.stale_revision means it changed, so read it again. Teams keep their own copies until manage_team_preset_member updates them.",
+      inputSchema: ExternalSavePresetInputSchema,
+      annotations: WRITE
+    },
+    {
+      name: "manage_preset",
+      title: "Manage DW presets",
+      description:
+        "Creates, duplicates, imports or deletes a DW preset. Takes effect immediately. Delete moves it to the preset trash, which list_trash shows and restore_trash_item brings back.",
+      inputSchema: ExternalManagePresetInputSchema,
+      annotations: WRITE
+    },
+    {
+      name: "preset_test",
+      title: "Trial-run a DW preset",
+      description:
+        "Runs a saved preset once against a world pack with a real model, as the preset workbench's test run does, and changes nothing. start returns testId without waiting; poll get until status is no longer running, then read result.deduction and result.delivery. stop cancels.",
+      inputSchema: ExternalPresetTestInputSchema,
+      annotations: WRITE
+    },
+    {
       name: "open_in_app",
       title: "Open in DeepWrite",
       description:
@@ -268,7 +315,7 @@ export const EXTERNAL_CONTROL_TOOLS: readonly ExternalControlToolDefinition[] =
       name: "list_trash",
       title: "List deleted items",
       description:
-        "Lists what external agents have deleted and can still be restored.",
+        "Lists what external agents have deleted and can still be restored, plus the DW presets in the preset trash.",
       inputSchema: ExternalListTrashInputSchema,
       annotations: READ_ONLY
     },
@@ -276,7 +323,7 @@ export const EXTERNAL_CONTROL_TOOLS: readonly ExternalControlToolDefinition[] =
       name: "restore_trash_item",
       title: "Restore a deleted item",
       description:
-        "Brings back a deleted section, entry, agent team, work or library. Restored sections, entries and teams come back as new items with new ids.",
+        "Brings back a deleted section, entry, agent team, work, library or DW preset. Restored sections, entries and teams come back as new items with new ids; a preset keeps its id unless another preset took it.",
       inputSchema: ExternalRestoreTrashItemInputSchema,
       annotations: WRITE
     }

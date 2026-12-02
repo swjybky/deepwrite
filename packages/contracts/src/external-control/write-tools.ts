@@ -247,10 +247,10 @@ export const ExternalListTrashResultSchema = z
       z
         .object({
           trashId: IdSchema,
-          kind: z.enum(["section", "entry", "team", "project"]),
+          kind: z.enum(["section", "entry", "team", "project", "preset"]),
           title: z.string().min(1),
           deletedAt: z.string().datetime(),
-          /** Null for projects, whose folders are never removed. */
+          /** Null for projects and presets, which never expire. */
           expiresAt: z.string().datetime().nullable()
         })
         .strict()

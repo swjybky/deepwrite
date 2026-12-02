@@ -120,7 +120,7 @@ export const ExternalControlResourceChangedEventEnvelopeSchema =
     type: z.literal("externalControl.resource_changed"),
     payload: z
       .object({
-        domain: z.enum(["work", "library", "agent_team"]),
+        domain: z.enum(["work", "library", "agent_team", "preset"]),
         resourceId: z.string().min(1).max(512)
       })
       .strict()

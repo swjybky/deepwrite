@@ -164,7 +164,11 @@ export function registerWorkspaceSystemEventRoutes(
       dependencies.navigateToWorkspaceStage(event);
     }),
     center.subscribe("externalControl.resource_changed", (event) => {
-      if (event.payload.domain === "agent_team") return;
+      if (
+        event.payload.domain === "agent_team" ||
+        event.payload.domain === "preset"
+      )
+        return;
       void dependencies
         .refreshAfterExternalChange?.()
         .catch((error) => dependencies.onAsyncError(error, event));

@@ -21,7 +21,12 @@ import {
   type ExternalListAgentTeamsInput,
   type ExternalListLibrariesInput,
   type ExternalListWorksInput,
+  type ExternalListPresetsInput,
   type ExternalManageAgentTeamInput,
+  type ExternalManagePresetInput,
+  type ExternalManageTeamPresetMemberInput,
+  type ExternalPresetTestInput,
+  type ExternalSavePresetInput,
   type ExternalManageDocumentInput,
   type ExternalManageEntryInput,
   type ExternalManageLibraryInput,
@@ -49,9 +54,16 @@ import {
   runAgent,
   stopAgentRun
 } from "./run-tools";
+import {
+  listPresets,
+  managePreset,
+  presetTest,
+  savePreset
+} from "./preset-tools";
 import { searchText } from "./search-text";
 import { manageDocument } from "./section-write-tools";
 import { listAgentTeams } from "./team-read-tools";
+import { manageTeamPresetMember } from "./team-preset-member-tools";
 import { manageAgentTeam, saveAgentTeam } from "./team-write-tools";
 import { listTrash, restoreTrashItem } from "./trash-tools";
 import type { TrashStore } from "./trash-store";
@@ -165,6 +177,19 @@ export async function callExternalControlTool(
         return saveAgentTeam(mutation, input<ExternalSaveAgentTeamInput>());
       case "manage_agent_team":
         return manageAgentTeam(mutation, input<ExternalManageAgentTeamInput>());
+      case "manage_team_preset_member":
+        return manageTeamPresetMember(
+          mutation,
+          input<ExternalManageTeamPresetMemberInput>()
+        );
+      case "list_presets":
+        return listPresets(mutation, input<ExternalListPresetsInput>());
+      case "save_preset":
+        return savePreset(mutation, input<ExternalSavePresetInput>());
+      case "manage_preset":
+        return managePreset(mutation, input<ExternalManagePresetInput>());
+      case "preset_test":
+        return presetTest(mutation, input<ExternalPresetTestInput>());
       case "open_in_app":
         return openInApp(mutation, input<ExternalOpenInAppInput>());
       case "run_agent":
@@ -198,6 +223,7 @@ export async function callExternalControlTool(
   const concurrent =
     tool.annotations.readOnlyHint ||
     ["answer_agent_question", "stop_agent_run"].includes(tool.name) ||
+    (tool.name === "preset_test" && rawArguments.action !== "start") ||
     (tool.name === "restart_app" && rawArguments.force === true);
   return concurrent ? dispatch() : queueExternalOperation(state, dispatch);
 }

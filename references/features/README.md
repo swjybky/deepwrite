@@ -28,7 +28,7 @@ pnpm -s ctl ui reload            # 页面空白或状态错乱时（多半是热
 | 设置与模型配置 | 审批模式、外观、联网、外部智能体，以及免费、官方小站、自定义模型 | [settings-models.md](settings-models.md) |
 | 导出 | 正文导出为 DOCX、TXT、EPUB、Markdown，剧本杀资料包，资料库 ZIP | [export.md](export.md) |
 | 双端同步 | 经自己的 WebDAV 网盘与手机端接续写作 | [device-sync.md](device-sync.md) |
-| 外部控制（MCP） | 外部智能体经控制端点使用 25 个白名单工具操作 App | [external-control.md](external-control.md) |
+| 外部控制（MCP） | 外部智能体经控制端点使用 30 个白名单工具操作 App | [external-control.md](external-control.md) |
 | 更多功能 | 聊天助手、资源广场、拆书分析等扩展智能体与工具页，以及默认隐藏的扩展功能 | [more-features.md](more-features.md) |
 
 尚未单独成页：剧本作品（与短篇共用一套代码，差异写在 [new-book.md](new-book.md) 和 [workspace-agent.md](workspace-agent.md) 里）、整书拆解、长篇转素材库、书名·简介·封面、云端备份、版本历史、语音与图片模型。

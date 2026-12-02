@@ -11,10 +11,12 @@ import {
   SCRIPT_AGENT_SUBAGENT_MAX_COUNT,
   SCRIPT_WORKSPACE_AGENT_IDS,
   SHORT_WORKSPACE_AGENT_IDS,
+  createDwPresetSubagent,
   type AcademicAgentId,
   type AcademicAgentTeamSettings,
   type AcademicAgentTeamSettingsInput,
   type AgentTeamWorkspaceType,
+  type DwPresetSubagentInput,
   type WorkspaceAgentTeamSettings,
   type WorkspaceAgentTeamSettingsInput,
   type ModelConfig,
@@ -56,10 +58,6 @@ import {
 } from "./agentTeamSettingsEditorHelpers";
 import { clonedDrawField, savedDrawField } from "./agentTeamDrawDraft";
 import { savedWebSearchField } from "./agentTeamSettingsEditorHelpers";
-import {
-  createDwPresetSubagent,
-  type DwPresetSubagentInput
-} from "./dwPresetMember";
 import { useDwPresetEnabled } from "./useDwPresetEnabled";
 import { useSubagentModelConfig } from "./useSubagentModelConfig";
 

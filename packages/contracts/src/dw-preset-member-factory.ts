@@ -1,3 +1,7 @@
+import {
+  SHORT_AGENT_SUBAGENT_NAME_MAX_LENGTH,
+  type ShortAgentSubagentDefinition
+} from "./agent-team";
 import type { DwPreset } from "./dw-preset";
 import type { DwPresetMember } from "./dw-preset-member";
 
@@ -107,4 +111,85 @@ export function dwPresetMemberSystemPrompt(
   preset: Pick<DwPreset, "name" | "version">
 ): string {
   return `DW 预设成员：${preset.name} v${preset.version}。运行时使用预设编译出的提示词。`;
+}
+
+export interface DwPresetMemberUpdate {
+  member: DwPresetMember;
+  defaultModeReset: boolean;
+  droppedOverrides: string[];
+}
+
+export function updateDwPresetMember(
+  member: DwPresetMember,
+  latest: DwPreset
+): DwPresetMemberUpdate {
+  const defaultModeReset = !latest.modes.some(
+    (mode) => mode.id === member.defaultMode
+  );
+  const variantOverrides: DwPresetMember["variantOverrides"] = {};
+  const droppedOverrides: string[] = [];
+  for (const [groupId, variantId] of Object.entries(member.variantOverrides)) {
+    const group = latest.groups.find(({ id }) => id === groupId);
+    const valid =
+      group !== undefined &&
+      (variantId === null || group.variants.some(({ id }) => id === variantId));
+    if (valid) variantOverrides[groupId] = variantId;
+    else
+      droppedOverrides.push(
+        member.preset.groups.find(({ id }) => id === groupId)?.name ?? groupId
+      );
+  }
+  return {
+    member: {
+      preset: latest,
+      hash: hashDwPreset(latest),
+      defaultMode: defaultModeReset ? latest.modes[0]!.id : member.defaultMode,
+      variantOverrides
+    },
+    defaultModeReset,
+    droppedOverrides
+  };
+}
+
+export interface DwPresetSubagentInput {
+  id: string;
+  name: string;
+  description: string;
+  preset: DwPreset;
+  defaultMode: string;
+  variantOverrides: DwPresetMember["variantOverrides"];
+  model: Pick<
+    ShortAgentSubagentDefinition,
+    "modelMode" | "modelId" | "thinkingLevel" | "temperature"
+  >;
+}
+
+export function createDwPresetSubagent(
+  input: DwPresetSubagentInput
+): ShortAgentSubagentDefinition {
+  const { model } = input;
+  return {
+    id: input.id,
+    name: input.name.trim().slice(0, SHORT_AGENT_SUBAGENT_NAME_MAX_LENGTH),
+    description: input.description.trim(),
+    systemPrompt: dwPresetMemberSystemPrompt(input.preset),
+    enabled: true,
+    agentMode: "pure-bare",
+    modelMode: model.modelMode,
+    ...(model.modelMode === "custom" && model.modelId
+      ? {
+          modelId: model.modelId,
+          ...(model.thinkingLevel !== undefined
+            ? { thinkingLevel: model.thinkingLevel }
+            : {}),
+          ...(model.thinkingLevel === "off" && model.temperature !== undefined
+            ? { temperature: model.temperature }
+            : {})
+        }
+      : {}),
+    dwPreset: {
+      ...createDwPresetMember(input.preset, input.defaultMode),
+      variantOverrides: input.variantOverrides
+    }
+  };
 }

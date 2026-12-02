@@ -7,6 +7,8 @@ import {
   getDefaultLongAgentProfile,
   LONG_AGENT_SUBAGENT_MAX_COUNT,
   SHORT_AGENT_SUBAGENT_NAME_MAX_LENGTH,
+  createDwPresetSubagent,
+  type DwPresetSubagentInput,
   type LongAgentId,
   type LongAgentTeamSettings,
   type LongAgentTeamSettingsInput,
@@ -32,10 +34,6 @@ import {
   validateAgentTeamDraft
 } from "./agentTeamSettingsEditorHelpers";
 import { savedDrawField } from "./agentTeamDrawDraft";
-import {
-  createDwPresetSubagent,
-  type DwPresetSubagentInput
-} from "./dwPresetMember";
 import { useDwPresetEnabled } from "./useDwPresetEnabled";
 import { useSubagentModelConfig } from "./useSubagentModelConfig";
 

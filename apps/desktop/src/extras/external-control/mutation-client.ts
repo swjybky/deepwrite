@@ -2,7 +2,8 @@ import {
   createEnvelope,
   type AgentTeamCatalogSnapshot,
   type CommandEnvelope,
-  type CommandResult
+  type CommandResult,
+  type GeneralSettings
 } from "@deepwrite/contracts";
 import type {
   ExternalControlClient,
@@ -28,6 +29,7 @@ export interface MutationContext {
   ensureWindow?(): Promise<boolean>;
   windowRequest(request: ExternalWindowRequest): Promise<unknown>;
   agentTeams(): Promise<AgentTeamCatalogSnapshot>;
+  generalSettings(): GeneralSettings;
   broadcastChange(change: ExternalControlResourceChange): void;
   trash: TrashStore;
   client: ExternalControlClient;
@@ -37,7 +39,8 @@ const STALE_CODES = new Set([
   "catalog.conflict",
   "long.document_conflict",
   "mystery.conflict",
-  "mystery.document_changed"
+  "mystery.document_changed",
+  "dwPreset.conflict"
 ]);
 const GENERIC_REFUSAL = "DeepWrite 拒绝了这次操作。请确认目标和参数后重试。";
 
@@ -67,7 +70,7 @@ function mappedFailure(code: string, message: string): ExternalControlError {
       "内容已被修改，这次写入没有生效。请重新读取后，基于最新内容再写一次。"
     );
   }
-  if (code === "mystery.not_found") {
+  if (code === "mystery.not_found" || code === "dwPreset.not_found") {
     return new ExternalControlError(
       "external.not_found",
       message && !/[/\\]/u.test(message) ? message : GENERIC_REFUSAL

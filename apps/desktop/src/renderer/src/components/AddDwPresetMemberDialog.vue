@@ -3,6 +3,7 @@ import {
   SHORT_AGENT_SUBAGENT_DESCRIPTION_MAX_LENGTH,
   SHORT_AGENT_SUBAGENT_NAME_MAX_LENGTH,
   type DwPreset,
+  type DwPresetSubagentInput,
   type DwPresetSummary
 } from "@deepwrite/contracts/renderer";
 import {
@@ -23,7 +24,6 @@ import DwPresetSelectionFields from "./DwPresetSelectionFields.vue";
 import PopupSelect, { type PopupSelectOption } from "./PopupSelect.vue";
 import SubagentModelField from "./SubagentModelField.vue";
 import { nextCopiedSubagentName } from "./agentTeamSettingsEditorHelpers";
-import type { DwPresetSubagentInput } from "./dwPresetMember";
 import type { SubagentModelConfig } from "./useSubagentModelConfig";
 
 const t = dwPresetMemberT;

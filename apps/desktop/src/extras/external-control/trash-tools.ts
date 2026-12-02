@@ -16,6 +16,11 @@ import {
   type ExternalTrashRecord
 } from "@deepwrite/contracts/external-control";
 import { readCore } from "./core-client";
+import {
+  PRESET_TRASH_PREFIX,
+  listPresetTrash,
+  restorePresetTrash
+} from "./preset-tools";
 import { ExternalControlError } from "./errors";
 import {
   assertNoActiveRun,
@@ -36,13 +41,16 @@ const FOLDER_MISSING =
 export async function listTrash(context: MutationContext) {
   const records = await context.trash.list();
   return ExternalListTrashResultSchema.parse({
-    items: records.map((record) => ({
-      trashId: record.id,
-      kind: record.kind,
-      title: record.title,
-      deletedAt: record.deletedAt,
-      expiresAt: trashExpiry(record)
-    }))
+    items: [
+      ...records.map((record) => ({
+        trashId: record.id,
+        kind: record.kind,
+        title: record.title,
+        deletedAt: record.deletedAt,
+        expiresAt: trashExpiry(record)
+      })),
+      ...(await listPresetTrash(context))
+    ]
   });
 }
 
@@ -200,6 +208,8 @@ export async function restoreTrashItem(
   input: ExternalRestoreTrashItemInput
 ): Promise<ExternalMutationResult> {
   assertNoActiveRun(context);
+  if (input.trashId.startsWith(PRESET_TRASH_PREFIX))
+    return restorePresetTrash(context, input.trashId);
   const record = await context.trash.get(input.trashId);
   if (!record) {
     throw new ExternalControlError(

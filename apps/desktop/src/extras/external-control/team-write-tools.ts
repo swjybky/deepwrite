@@ -26,7 +26,7 @@ function teamNotFound(): ExternalControlError {
   );
 }
 
-async function requireTeam(
+export async function requireTeam(
   context: MutationContext,
   teamId: string
 ): Promise<AgentTeamProfile> {
@@ -106,7 +106,7 @@ export async function availableTeamName(
   }
 }
 
-function assertWritableTeam(team: AgentTeamProfile): void {
+export function assertWritableTeam(team: AgentTeamProfile): void {
   if (team.isBuiltin || isBuiltinAgentTeamId(team.id)) {
     throw new ExternalControlError(
       "external.invalid_input",

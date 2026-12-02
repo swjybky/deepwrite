@@ -7,6 +7,7 @@ import {
 } from "@deepwrite/contracts/renderer";
 import { computed, onScopeDispose, ref, shallowRef, watch } from "vue";
 import { deepwriteApi } from "../../api/deepwrite";
+import { systemEventCenter } from "../../events/systemEventCenter";
 import { getErrorPayload } from "../../i18n/errors";
 import { dwPresetLeaveGuard } from "../../stores/dwPresetLeaveGuard";
 import {
@@ -282,6 +283,19 @@ export function useDwPresetWorkbench() {
   onScopeDispose(() => {
     dwPresetLeaveGuard.value = null;
   });
+
+  // External agents change the library behind the workbench's back.
+  onScopeDispose(
+    systemEventCenter.subscribe("externalControl.resource_changed", (event) => {
+      if (event.payload.domain !== "preset") return;
+      void refresh().then(() => {
+        const id = selectedId.value;
+        if (id !== event.payload.resourceId || dirty.value) return;
+        if (summaries.value.some((summary) => summary.id === id)) void open(id);
+        else install(null);
+      });
+    })
+  );
 
   void refresh();
 

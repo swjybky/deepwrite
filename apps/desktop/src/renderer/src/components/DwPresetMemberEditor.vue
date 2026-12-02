@@ -3,6 +3,7 @@ import {
   SHORT_AGENT_SUBAGENT_DESCRIPTION_MAX_LENGTH,
   SHORT_AGENT_SUBAGENT_NAME_MAX_LENGTH,
   dwPresetMemberSystemPrompt,
+  updateDwPresetMember,
   type DwPreset,
   type DwPresetMember,
   type ShortAgentSubagentDefinition,
@@ -23,7 +24,6 @@ import SubagentModelField from "./SubagentModelField.vue";
 import {
   diffDwPresets,
   hasNewerDwPreset,
-  updateDwPresetMember,
   type DwPresetDiff,
   type DwPresetDiffItem
 } from "./dwPresetMember";

@@ -19,6 +19,7 @@ DeepWrite is a desktop writing app. These tools operate the user's running copy.
 - Read: `list_works`, `get_work`, `read_document` (one page at a time; continue with `nextOffset` until it is null), `list_libraries`, `get_library`, `read_entry`, `search_text` (one work or library), `list_agent_teams` (pass `teamId` for full settings), `list_trash`.
 - Write: `write_document`, `write_entry`, `manage_work`, `manage_document`, `manage_library`, `manage_entry`, `manage_agent_team`, `save_agent_team` (replaces a whole team; pass its `revision` as `baseRevision`), `restore_trash_item`.
 - App and agent: `get_app_status`, `open_in_app`, `run_agent`, `get_agent_run`, `answer_agent_question`, `stop_agent_run`, `restart_app`.
+- DW presets: `list_presets` (pass `presetId` for full content and `revision`), `save_preset`, `manage_preset`, `preset_test`, `manage_team_preset_member`.
 
 ## Choose how to do the work
 
@@ -49,9 +50,17 @@ DeepWrite is a desktop writing app. These tools operate the user's running copy.
 - In short stories and screenplays, the State document stores character, plot, emotional or other continuity notes. Read or edit it using the document id returned by the work directory.
 - A standalone `![description](images/filename.png)` or `.jpg` line references an illustration relative to the work's root folder. Preserve existing image references when editing; these tools cannot insert or upload images.
 
+## DW presets
+
+A DW preset is one JSON object (`format: "deepwrite.dw-preset"`, `schemaVersion: 1`) in the preset library: a `persona` (name, prompt and an optional dialogue that ends with the persona), part `groups` whose `variants` hold the text, `modes` that pick one variant (or `null`) per group via `selection` and list their `requiredInputs` (`rules`, `characters`, `entries`, `state`, `previous`), and optional `samples` that hold a test world. These tools need the user to have turned on DW presets in DeepWrite (Settings → DW 预设); otherwise they fail with `external.invalid_input` saying so.
+
+- Edit: read with `list_presets` and `presetId`, change the object, then `save_preset` with its `revision` as `baseRevision`. Ids may only use letters, digits, `_` and `-`. `manage_preset` creates, duplicates, imports (an object you wrote; a taken id or name gets renamed) or deletes.
+- Try: `preset_test` with `action: "start"`, a `presetId`, optional `mode` and `variants`, and a world (`sample` names a saved sample; `world.task` is required otherwise). It calls a real model and changes nothing. Poll `action: "get"` until `status` is not `running`; read `result.deduction` and `result.delivery`.
+- Team members: `manage_team_preset_member` with `action: "add"` copies a library preset into a short, script, murder-mystery or long-form team as a member. Members keep their own frozen copy: after `save_preset`, call `action: "update"` on each member that should follow, and report `defaultModeReset` and `droppedOverrides` to the user. `action: "configure"` changes the default mode and variant overrides. Find member ids with `list_agent_teams` and `teamId` (members with a `dwPreset` field); remove one with `save_agent_team`.
+
 ## Deleting
 
-Deleted sections, entries and agent teams stay in the trash for 30 days. Deleted works and libraries only leave the list, and their folders stay on disk. Use `list_trash` and `restore_trash_item` to bring them back. Restored sections, entries and teams get new ids.
+Deleted sections, entries and agent teams stay in the trash for 30 days. Deleted works and libraries only leave the list, and their folders stay on disk. Deleted DW presets go to the preset library's own trash and do not expire. Use `list_trash` and `restore_trash_item` to bring them back. Restored sections, entries and teams get new ids.
 
 ## Running DeepWrite's agent
 

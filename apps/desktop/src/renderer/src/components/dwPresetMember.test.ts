@@ -4,15 +4,12 @@ import {
   DEFAULT_AGENT_TEAM_SETTINGS,
   WorkspaceAgentTeamSettingsInputSchema,
   createDwPresetMember,
+  createDwPresetSubagent,
   hashDwPreset,
+  updateDwPresetMember,
   type DwPreset
 } from "@deepwrite/contracts/renderer";
-import {
-  createDwPresetSubagent,
-  diffDwPresets,
-  hasNewerDwPreset,
-  updateDwPresetMember
-} from "./dwPresetMember";
+import { diffDwPresets, hasNewerDwPreset } from "./dwPresetMember";
 
 function preset(overrides: Partial<DwPreset> = {}): DwPreset {
   return DwPresetSchema.parse({
