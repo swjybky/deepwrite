@@ -57,6 +57,8 @@ interface EditorViewportSnapshot {
 
 const DOCUMENT_PAGE_CHARACTERS = 256 * 1024;
 const AUTO_SAVE_DELAY_MS = 800;
+export const SELECTION_PREFETCH_DELAY_MS = 250;
+export const MAX_CLEAN_CACHED_DOCUMENTS = 20;
 
 export function useLongEditorDocumentSession(options: {
   props: {
@@ -107,6 +109,8 @@ export function useLongEditorDocumentSession(options: {
     fileId: string
   ) => void;
   persistRecoveryForKey: (key: string) => void;
+  selectionPrefetchDelayMs?: number;
+  maxCleanCachedDocuments?: number;
 }): {
   heldSelectionFile: Ref<LongWorkspaceSelectionFile | null>;
   workspaceSavePending: Ref<boolean>;
@@ -142,13 +146,22 @@ export function useLongEditorDocumentSession(options: {
   const manualSaving = ref(false);
   const requestClockByFile = new Map<string, number>();
   const inflightDocumentLoads = new Map<string, Promise<void>>();
+  const documentAccessOrder = new Map<string, number>();
   const documentLoadQueue = createLongDocumentLoadQueue();
+  const selectionPrefetchDelayMs =
+    options.selectionPrefetchDelayMs ?? SELECTION_PREFETCH_DELAY_MS;
+  const maxCleanCachedDocuments = Math.max(
+    1,
+    options.maxCleanCachedDocuments ?? MAX_CLEAN_CACHED_DOCUMENTS
+  );
+  let accessClock = 0;
   let requestClock = 0;
   let activeSavePromise: Promise<boolean> | null = null;
   let pendingSaveViewport: EditorViewportSnapshot | null = null;
   let completedSaveViewport: EditorViewportSnapshot | null = null;
   let worldbuildingPrefetchRequest = 0;
   let selectionPrefetchRequest = 0;
+  let selectionPrefetchTimer: ReturnType<typeof setTimeout> | undefined;
   let deferredSelectedReload: {
     bookId: string;
     fileId: LongFileId;
@@ -192,7 +205,58 @@ export function useLongEditorDocumentSession(options: {
     return Boolean(state?.loadError && !state.loaded && !state.content);
   });
 
+  function touchDocumentAccess(key: string): void {
+    documentAccessOrder.set(key, ++accessClock);
+  }
+
+  function evictCleanDocumentStatesIfNeeded(): void {
+    const docs = documentStates.value;
+    const protectedKeys = new Set<string>();
+    const activeFile = options.currentSelectionFile.value;
+    if (activeFile) protectedKeys.add(stateKey(activeFile.file.id));
+    if (heldSelectionFile.value) {
+      protectedKeys.add(stateKey(heldSelectionFile.value.file.id));
+    }
+    for (const file of props.selection?.files ?? []) {
+      protectedKeys.add(stateKey(file.file.id));
+    }
+
+    let cleanCount = 0;
+    const evictable: Array<{ key: string; order: number }> = [];
+    for (const key in docs) {
+      const state = docs[key];
+      if (!state) continue;
+      const dirty = state.loaded && state.content !== state.savedContent;
+      if (
+        dirty ||
+        state.loading ||
+        state.saving ||
+        inflightDocumentLoads.has(key)
+      ) {
+        continue;
+      }
+      cleanCount += 1;
+      if (!protectedKeys.has(key)) {
+        evictable.push({ key, order: documentAccessOrder.get(key) ?? 0 });
+      }
+    }
+    if (cleanCount <= maxCleanCachedDocuments || !evictable.length) return;
+
+    evictable.sort((a, b) => a.order - b.order);
+    const excess = cleanCount - maxCleanCachedDocuments;
+    const toRemove = evictable.slice(0, excess);
+    if (!toRemove.length) return;
+    const nextDocs = { ...docs };
+    for (const { key } of toRemove) {
+      delete nextDocs[key];
+      documentAccessOrder.delete(key);
+      requestClockByFile.delete(key);
+    }
+    documentStates.value = nextDocs;
+  }
+
   function replaceDocumentState(key: string, state: LongDocumentState): void {
+    touchDocumentAccess(key);
     documentStates.value = {
       ...documentStates.value,
       [key]: state
@@ -510,6 +574,7 @@ export function useLongEditorDocumentSession(options: {
         if (inflightDocumentLoads.get(key) === loadPromise) {
           inflightDocumentLoads.delete(key);
         }
+        evictCleanDocumentStatesIfNeeded();
       }
     })();
     inflightDocumentLoads.set(key, loadPromise);
@@ -544,6 +609,15 @@ export function useLongEditorDocumentSession(options: {
     );
   }
 
+  function cancelSelectionPrefetch(): void {
+    if (selectionPrefetchTimer !== undefined) {
+      clearTimeout(selectionPrefetchTimer);
+      selectionPrefetchTimer = undefined;
+    }
+    selectionPrefetchRequest += 1;
+    documentLoadQueue.cancelPrefetch();
+  }
+
   async function prefetchActiveSelectionFiles(): Promise<void> {
     // Worldbuilding list has its own prefetch. Avoid unbounded sibling character
     // prefetches: only warm the files belonging to the active selection.
@@ -554,7 +628,17 @@ export function useLongEditorDocumentSession(options: {
     const bookId = props.bookId;
     const selectionKey = selection.key;
     const characterId = selection.characterId ?? null;
-    const files = [...selection.files];
+    const selectedFileId = options.currentSelectionFile.value?.file.id;
+    const files = selection.files.filter((file) => {
+      if (file.file.id === selectedFileId) return false;
+      const existing = documentStates.value[stateKey(file.file.id, bookId)];
+      return !(
+        existing &&
+        existing.loaded &&
+        existing.file.updatedAt === file.file.updatedAt
+      );
+    });
+    if (!files.length) return;
     await documentLoadQueue.prefetch(
       files.map((file) => async () => {
         if (
@@ -622,6 +706,7 @@ export function useLongEditorDocumentSession(options: {
         loaded: true,
         loadError: null
       });
+      evictCleanDocumentStatesIfNeeded();
       emit("saved", result);
       if (
         props.bookId === bookId &&
@@ -832,19 +917,41 @@ export function useLongEditorDocumentSession(options: {
     )
       return;
     const bookId = props.bookId;
-    const hasDirtyChanges =
-      Object.entries(documentStates.value).some(
-        ([key, state]) =>
-          key.startsWith(`${bookId}\u0000`) &&
-          state.loaded &&
-          state.content !== state.savedContent
-      ) ||
-      Object.values(options.volumeOutlineDrafts.value).some(
-        (draft) => draft.content !== draft.savedContent
-      ) ||
-      Object.values(options.plotPointSummaryDrafts.value).some(
-        (draft) => draft.content !== draft.savedContent
-      );
+    const prefix = `${bookId}\u0000`;
+    let hasDirtyChanges = false;
+    const docs = documentStates.value;
+    for (const key in docs) {
+      const state = docs[key];
+      if (
+        state &&
+        key.startsWith(prefix) &&
+        state.loaded &&
+        state.content !== state.savedContent
+      ) {
+        hasDirtyChanges = true;
+        break;
+      }
+    }
+    if (!hasDirtyChanges) {
+      const volumes = options.volumeOutlineDrafts.value;
+      for (const key in volumes) {
+        const draft = volumes[key];
+        if (draft && draft.content !== draft.savedContent) {
+          hasDirtyChanges = true;
+          break;
+        }
+      }
+    }
+    if (!hasDirtyChanges) {
+      const plots = options.plotPointSummaryDrafts.value;
+      for (const key in plots) {
+        const draft = plots[key];
+        if (draft && draft.content !== draft.savedContent) {
+          hasDirtyChanges = true;
+          break;
+        }
+      }
+    }
     if (!hasDirtyChanges) return;
     autoSaveTimer = setTimeout(() => {
       autoSaveTimer = undefined;
@@ -864,30 +971,76 @@ export function useLongEditorDocumentSession(options: {
     }, AUTO_SAVE_DELAY_MS);
   }
 
+  let dirtyWatchGeneration = 0;
+  let lastWatchedBookId = "";
+  const lastWatchedContents = new Map<string, string>();
   watch(
-    () => [
-      props.bookId,
-      ...Object.entries(documentStates.value)
-        .filter(
-          ([key, state]) =>
-            key.startsWith(`${props.bookId}\u0000`) && state.loaded
-        )
-        .flatMap(([key, state]) => [key, state.content]),
-      ...Object.entries(options.volumeOutlineDrafts.value).flatMap(
-        ([key, draft]) => [key, draft.content]
-      ),
-      ...Object.entries(options.plotPointSummaryDrafts.value).flatMap(
-        ([key, draft]) => [key, draft.content]
-      )
-    ],
-    (next, previous) => {
-      if (
-        previous &&
-        next.length === previous.length &&
-        next.every((value, index) => value === previous[index])
-      ) {
-        return;
+    () => {
+      const bookId = props.bookId;
+      const prefix = `${bookId}\u0000`;
+      let changed = bookId !== lastWatchedBookId;
+      let activeCount = 0;
+      const docs = documentStates.value;
+      for (const key in docs) {
+        const state = docs[key];
+        if (!state || !state.loaded || !key.startsWith(prefix)) continue;
+        activeCount += 1;
+        const content = state.content;
+        if (lastWatchedContents.get(key) !== content) {
+          lastWatchedContents.set(key, content);
+          changed = true;
+        }
       }
+      const volumes = options.volumeOutlineDrafts.value;
+      for (const key in volumes) {
+        const draft = volumes[key];
+        if (!draft) continue;
+        const vKey = `\u0001v:${key}`;
+        activeCount += 1;
+        const content = draft.content;
+        if (lastWatchedContents.get(vKey) !== content) {
+          lastWatchedContents.set(vKey, content);
+          changed = true;
+        }
+      }
+      const plots = options.plotPointSummaryDrafts.value;
+      for (const key in plots) {
+        const draft = plots[key];
+        if (!draft) continue;
+        const pKey = `\u0001p:${key}`;
+        activeCount += 1;
+        const content = draft.content;
+        if (lastWatchedContents.get(pKey) !== content) {
+          lastWatchedContents.set(pKey, content);
+          changed = true;
+        }
+      }
+      if (
+        activeCount !== lastWatchedContents.size ||
+        bookId !== lastWatchedBookId
+      ) {
+        lastWatchedBookId = bookId;
+        lastWatchedContents.clear();
+        for (const key in docs) {
+          const state = docs[key];
+          if (state && state.loaded && key.startsWith(prefix)) {
+            lastWatchedContents.set(key, state.content);
+          }
+        }
+        for (const key in volumes) {
+          const draft = volumes[key];
+          if (draft) lastWatchedContents.set(`\u0001v:${key}`, draft.content);
+        }
+        for (const key in plots) {
+          const draft = plots[key];
+          if (draft) lastWatchedContents.set(`\u0001p:${key}`, draft.content);
+        }
+        changed = true;
+      }
+      if (changed) dirtyWatchGeneration += 1;
+      return dirtyWatchGeneration;
+    },
+    () => {
       scheduleAutoSave();
     },
     { immediate: true }
@@ -976,7 +1129,25 @@ export function useLongEditorDocumentSession(options: {
       ] as const,
     () => {
       if (options.currentIsWorldbuildingList.value) return;
-      void prefetchActiveSelectionFiles();
+      cancelSelectionPrefetch();
+      if (selectionPrefetchDelayMs <= 0) {
+        void prefetchActiveSelectionFiles();
+        return;
+      }
+      const scheduledBookId = props.bookId;
+      const scheduledKey = props.selection?.key;
+      selectionPrefetchTimer = setTimeout(() => {
+        selectionPrefetchTimer = undefined;
+        if (
+          disposed ||
+          options.currentIsWorldbuildingList.value ||
+          props.bookId !== scheduledBookId ||
+          props.selection?.key !== scheduledKey
+        ) {
+          return;
+        }
+        void prefetchActiveSelectionFiles();
+      }, selectionPrefetchDelayMs);
     },
     { immediate: true }
   );
@@ -1012,6 +1183,7 @@ export function useLongEditorDocumentSession(options: {
       const selectedKey = selectedFile
         ? stateKey(selectedFile.file.id)
         : undefined;
+      if (selectedKey) touchDocumentAccess(selectedKey);
       const requestBefore = selectedKey
         ? requestClockByFile.get(selectedKey)
         : undefined;
@@ -1035,12 +1207,13 @@ export function useLongEditorDocumentSession(options: {
   onBeforeUnmount(() => {
     disposed = true;
     deferredSelectedReload = null;
+    cancelSelectionPrefetch();
     documentLoadQueue.dispose();
     cancelAutoSave();
     worldbuildingPrefetchRequest += 1;
-    selectionPrefetchRequest += 1;
     requestClockByFile.clear();
     inflightDocumentLoads.clear();
+    documentAccessOrder.clear();
   });
 
   watch(

@@ -1,6 +1,8 @@
 import { formatError } from "../i18n/errors";
 import { createScopedTranslator } from "../i18n";
 import {
+  applyLongDocumentWriteToIndex,
+  applyLongDocumentWriteToSummary,
   type LongBookSummary,
   type LongWorkspaceIndexSnapshot,
   type LongWriteDocumentResult
@@ -156,15 +158,76 @@ export function useLongWorkspaceRefreshCoordinator(
     }
   }
 
+  function applyIncrementalDocumentSave(
+    result: LongWriteDocumentResult
+  ): boolean {
+    if (!result.indexPatch) return false;
+    if (
+      options.isDisposed() ||
+      state.activeBookId.value !== result.bookId ||
+      savedDocumentRefreshes.has(result.bookId)
+    ) {
+      return false;
+    }
+    const currentIndex = state.workspaceIndex.value;
+    const currentSummary = state.activeBookSummary.value;
+    if (
+      !currentIndex ||
+      currentIndex.bookId !== result.bookId ||
+      !currentSummary ||
+      currentSummary.id !== result.bookId
+    ) {
+      return false;
+    }
+    const nextIndex = applyLongDocumentWriteToIndex(
+      currentIndex,
+      result.file,
+      result.indexPatch
+    );
+    if (!nextIndex) return false;
+
+    const nextSummary = applyLongDocumentWriteToSummary(
+      currentSummary,
+      result.indexPatch
+    );
+    state.workspaceIndex.value = nextIndex;
+    state.longBooks.value = replaceLongBookSummary(
+      state.longBooks.value,
+      nextSummary
+    );
+
+    const currentSelection = state.selection.value;
+    if (currentSelection) {
+      const fileIndex = currentSelection.files.findIndex(
+        ({ file }) => file.id === result.file.id
+      );
+      if (fileIndex !== -1) {
+        const nextFiles = currentSelection.files.slice();
+        nextFiles[fileIndex] = {
+          ...nextFiles[fileIndex]!,
+          file: result.file
+        };
+        state.selection.value = {
+          ...currentSelection,
+          files: nextFiles
+        };
+      }
+    }
+    state.refreshStatus.value = null;
+    return true;
+  }
+
   /**
-   * A document write cannot change structure, so its follow-up refresh is
-   * passive: publishing `pending` would make the editor read-only mid-sentence
-   * after every auto-save. Saves that land while one is in flight coalesce
-   * into a single trailing read instead of queueing a Core read per save.
+   * A document write cannot change structure. When the backend returns a
+   * matching indexPatch, apply it locally in O(1) without pulling the full
+   * workspaceIndex over IPC. Otherwise fall back to a coalesced passive read.
    */
   async function handleDocumentSaved(
     result: LongWriteDocumentResult
   ): Promise<void> {
+    if (applyIncrementalDocumentSave(result)) {
+      return;
+    }
     const bookId = result.bookId;
     const inflight = savedDocumentRefreshes.get(bookId);
     if (inflight) {

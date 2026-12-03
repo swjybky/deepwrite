@@ -11,18 +11,18 @@ import { optionalUiStorage } from "../utils/uiStorage";
 const t = createScopedTranslator("workspace.longEditorRecovery");
 
 export const RECOVERY_STORAGE_PREFIX = "deepwrite:long-editor-recovery:v1:";
-export const RECOVERY_WRITE_DEBOUNCE_MS = 300;
+export const RECOVERY_WRITE_DEBOUNCE_MS = 1200;
 export const RECOVERY_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 export const RECOVERY_MAX_RECORD_CHARACTERS = 4 * 1024 * 1024;
 export const RECOVERY_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 export interface LongEditorRecoveryRecord {
-  schemaVersion: 2;
+  schemaVersion: 2 | 3;
   bookId: string;
   fileId: LongFileId;
   filePath: string;
   content: string;
-  savedContent: string;
+  savedContent?: string;
   timestamp: number;
 }
 
@@ -112,14 +112,20 @@ export function useLongEditorRecovery(options: {
         Omit<LongEditorRecoveryRecord, "schemaVersion">
       > & { schemaVersion?: number };
       const now = Date.now();
+      const isLegacySchema =
+        value.schemaVersion === 1 || value.schemaVersion === 2;
+      const isSlimSchema = value.schemaVersion === 3;
       if (
-        (value.schemaVersion !== 1 && value.schemaVersion !== 2) ||
+        (!isLegacySchema && !isSlimSchema) ||
         value.bookId !== expectedBookId ||
         value.fileId !== expectedFileId ||
         typeof value.filePath !== "string" ||
         value.filePath.length > 4096 ||
         typeof value.content !== "string" ||
-        typeof value.savedContent !== "string" ||
+        (isLegacySchema && typeof value.savedContent !== "string") ||
+        (isSlimSchema &&
+          value.savedContent !== undefined &&
+          typeof value.savedContent !== "string") ||
         typeof value.timestamp !== "number" ||
         !Number.isFinite(value.timestamp) ||
         value.timestamp <= 0 ||
@@ -129,12 +135,14 @@ export function useLongEditorRecovery(options: {
         return null;
       }
       return {
-        schemaVersion: 2,
+        schemaVersion: isSlimSchema ? 3 : 2,
         bookId: value.bookId,
         fileId: value.fileId,
         filePath: value.filePath,
         content: value.content,
-        savedContent: value.savedContent,
+        ...(value.savedContent !== undefined
+          ? { savedContent: value.savedContent }
+          : {}),
         timestamp: value.timestamp
       };
     } catch {
@@ -177,18 +185,14 @@ export function useLongEditorRecovery(options: {
     }
 
     const record: LongEditorRecoveryRecord = {
-      schemaVersion: 2,
+      schemaVersion: 3,
       bookId: state.bookId,
       fileId: state.file.id,
       filePath: state.file.path,
       content: state.content,
-      savedContent: state.savedContent,
       timestamp: Date.now()
     };
-    if (
-      state.content.length + state.savedContent.length >
-      RECOVERY_MAX_RECORD_CHARACTERS - 16 * 1024
-    ) {
+    if (state.content.length > RECOVERY_MAX_RECORD_CHARACTERS - 16 * 1024) {
       removeStoredRecovery(state.bookId, state.file.id);
       warnRecoveryWriteFailure(key, t("thisNovelFileIsTooLargeToSaveA"));
       return;

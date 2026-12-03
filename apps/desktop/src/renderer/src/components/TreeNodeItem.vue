@@ -26,7 +26,10 @@ import { createLongTreeItemBoundaries } from "../utils/longTreeItemBoundaries";
 import BookActionMenu from "./BookActionMenu.vue";
 import LibraryGroupActionMenu from "./LibraryGroupActionMenu.vue";
 import { useTreeNodeDisclosure } from "../composables/useTreeNodeDisclosure";
-import { SIDEBAR_SELECTION_ACTIVE } from "../composables/sidebarSelectionContext";
+import {
+  SIDEBAR_SELECTION_ACTIVE,
+  SIDEBAR_TREE_SELECTION
+} from "../composables/sidebarSelectionContext";
 import { isPinnableCatalogNode } from "../utils/pinnedResources";
 import {
   mysteryWorkspaceNavigation,
@@ -52,7 +55,7 @@ defineOptions({ name: "TreeNodeItem" });
 const props = defineProps<{
   node: ResourceTreeNode;
   depth: number;
-  selectedId: string;
+  selectedId?: string | undefined;
   pinnable?: boolean;
   pinned?: boolean;
   pinnedIds?: string[] | undefined;
@@ -97,11 +100,20 @@ const emit = defineEmits<{
   ];
 }>();
 
-const { open } = useTreeNodeDisclosure(
-  () => props.node,
-  () => props.selectedId,
-  { selectionActive: inject(SIDEBAR_SELECTION_ACTIVE, ref(true)) }
-);
+const EMPTY_LONG_TREE_ITEM_BOUNDARIES: ReadonlyMap<
+  string,
+  { first: boolean; last: boolean }
+> = new Map();
+
+const injectedSelection = inject(SIDEBAR_TREE_SELECTION, undefined);
+const effectiveSelectedId = (): string =>
+  props.selectedId ?? injectedSelection?.selectedId.value ?? "";
+const isSelected = computed(() => effectiveSelectedId() === props.node.id);
+
+const { open } = useTreeNodeDisclosure(() => props.node, effectiveSelectedId, {
+  selectionActive: inject(SIDEBAR_SELECTION_ACTIVE, ref(true)),
+  treeSelection: props.selectedId === undefined ? injectedSelection : undefined
+});
 const ACTION_MENU_GAP = 3;
 const ACTION_MENU_EDGE_GAP = 8;
 const actionMenuOpen = ref(false);
@@ -110,169 +122,111 @@ const actionArea = ref<HTMLElement | null>(null);
 const actionMenu = ref<HTMLElement | null>(null);
 const actionMenuOpensUpward = ref(false);
 let unregisterTreeNodeActionListeners: (() => void) | undefined;
-const libraryDomain = computed<"skill" | "material" | undefined>(() =>
-  props.resourceDomain === "skill" || props.resourceDomain === "material"
-    ? props.resourceDomain
-    : undefined
-);
-const canPasteLibraryEntry = computed(
-  () =>
-    libraryDomain.value !== undefined &&
-    props.libraryEntryClipboardDomain === libraryDomain.value
-);
-const hasLibraryAction = computed(
-  () =>
-    libraryDomain.value !== undefined &&
-    ((props.node.catalogNodeType === "library" && !props.node.missing) ||
-      (props.node.catalogNodeType === "document" &&
-        Boolean(props.node.catalogEntryId)))
-);
-const hasGroupAction = computed(
-  () =>
-    libraryDomain.value !== undefined &&
-    props.node.catalogNodeType === "group" &&
-    Boolean(props.node.groupId)
-);
-const hasBookAction = computed(
-  () =>
-    props.resourceDomain === "creation" && props.node.catalogNodeType === "book"
-);
-const hasLongBookAction = computed(
-  () =>
-    props.resourceDomain === "creation" &&
-    props.node.catalogNodeType === "long-book" &&
-    props.node.workspaceType === "long" &&
-    Boolean(props.node.longBookId)
-);
-const hasMysteryBookAction = computed(
-  () =>
-    props.resourceDomain === "creation" &&
-    props.node.catalogNodeType === "mystery-book"
-);
-const hasUnifiedBookMenu = computed(
-  () =>
-    hasBookAction.value || hasLongBookAction.value || hasMysteryBookAction.value
-);
+
+const nodeMeta = computed(() => {
+  const node = props.node;
+  const domain = props.resourceDomain;
+  const isCreation = domain === "creation";
+  const libraryDomain: "skill" | "material" | undefined =
+    domain === "skill" || domain === "material" ? domain : undefined;
+  const isLong = isCreation && node.workspaceType === "long";
+  const hasLibraryAction =
+    libraryDomain !== undefined &&
+    ((node.catalogNodeType === "library" && !node.missing) ||
+      (node.catalogNodeType === "document" && Boolean(node.catalogEntryId)));
+  const hasGroupAction =
+    libraryDomain !== undefined &&
+    node.catalogNodeType === "group" &&
+    Boolean(node.groupId);
+  const hasBookAction = isCreation && node.catalogNodeType === "book";
+  const hasLongBookAction =
+    isLong && node.catalogNodeType === "long-book" && Boolean(node.longBookId);
+  const hasMysteryBookAction =
+    isCreation && node.catalogNodeType === "mystery-book";
+  const hasUnifiedBookMenu =
+    hasBookAction || hasLongBookAction || hasMysteryBookAction;
+  const isExpertDraftParent =
+    isCreation &&
+    node.stageCategoryId === "draft" &&
+    !node.expertSectionId &&
+    !node.academicCollection;
+  const isAcademicCardsCollection =
+    isCreation && node.academicCollection?.kind === "reference-cards";
+  const isAcademicManuscriptRoot =
+    isCreation && node.academicCollection?.kind === "manuscript-root";
+  const isAcademicChapter = isCreation && Boolean(node.academicChapterItem);
+  const isAcademicCard = isCreation && Boolean(node.academicCardItem);
+  const isAcademicSection = isCreation && Boolean(node.academicSectionItem);
+  const isAcademicMenu =
+    isAcademicCardsCollection ||
+    isAcademicManuscriptRoot ||
+    isAcademicChapter ||
+    isAcademicCard ||
+    isAcademicSection;
+  const isLongDraftVolume = isLong && Boolean(node.longDraftVolumeId);
+  const isLongDraftSection =
+    isLong &&
+    node.longWorkspaceSelection?.root === "draft" &&
+    Boolean(node.longWorkspaceSelection?.chapterCardId);
+  const isLongTreeCollection = isLong && Boolean(node.longTreeCollection);
+  const isLongTreeItem = isLong && Boolean(node.longTreeItem);
+  const isLongLedgerCommit = isLong && Boolean(node.longLedgerCommit);
+  const isExpertDraftSection =
+    isCreation && Boolean(node.expertSectionId) && !node.academicSectionItem;
+  const isCharacterDirectory = isCreation && node.characterDirectory === true;
+  const isCharacterItem = isCreation && Boolean(node.characterItemId);
+  const hasActionMenu =
+    Boolean(props.pinnable) ||
+    hasLibraryAction ||
+    hasGroupAction ||
+    hasUnifiedBookMenu ||
+    (isCreation && Boolean(node.mysteryItem)) ||
+    isAcademicMenu ||
+    isLongLedgerCommit ||
+    isLongTreeItem ||
+    isLongDraftSection ||
+    isExpertDraftSection ||
+    isCharacterItem;
+  const hasNodeAction =
+    hasActionMenu ||
+    Boolean(node.mysteryCollection) ||
+    isLongTreeCollection ||
+    isLongDraftVolume ||
+    isExpertDraftParent ||
+    isCharacterDirectory;
+  const canDragLibraryEntry =
+    libraryDomain !== undefined &&
+    node.catalogNodeType === "document" &&
+    Boolean(node.libraryId && node.catalogEntryId) &&
+    !node.readOnly &&
+    !node.unavailable;
+  return {
+    libraryDomain,
+    hasLongBookAction,
+    hasMysteryBookAction,
+    hasUnifiedBookMenu,
+    isExpertDraftParent,
+    isAcademicMenu,
+    isLongDraftVolume,
+    isLongDraftSection,
+    isLongTreeCollection,
+    isLongTreeItem,
+    isLongLedgerCommit,
+    isExpertDraftSection,
+    isCharacterDirectory,
+    isCharacterItem,
+    hasActionMenu,
+    hasNodeAction,
+    canDragLibraryEntry
+  };
+});
+
 const mysteryBusy = computed(() => {
+  if (!nodeMeta.value.hasMysteryBookAction) return false;
   const port = mysteryWorkspaceNavigation.value;
-  return (
-    hasMysteryBookAction.value &&
-    (!port || port.bookId() !== props.node.mysteryBookId || port.busy())
-  );
+  return !port || port.bookId() !== props.node.mysteryBookId || port.busy();
 });
 const mysteryRemovalOpen = ref(false);
-const isExpertDraftParent = computed(
-  () =>
-    props.resourceDomain === "creation" &&
-    props.node.stageCategoryId === "draft" &&
-    !props.node.expertSectionId &&
-    !props.node.academicCollection
-);
-const isAcademicCardsCollection = computed(
-  () =>
-    props.resourceDomain === "creation" &&
-    props.node.academicCollection?.kind === "reference-cards"
-);
-const isAcademicManuscriptRoot = computed(
-  () =>
-    props.resourceDomain === "creation" &&
-    props.node.academicCollection?.kind === "manuscript-root"
-);
-const isAcademicChapter = computed(
-  () =>
-    props.resourceDomain === "creation" &&
-    Boolean(props.node.academicChapterItem)
-);
-const isAcademicCard = computed(
-  () =>
-    props.resourceDomain === "creation" && Boolean(props.node.academicCardItem)
-);
-const isAcademicSection = computed(
-  () =>
-    props.resourceDomain === "creation" &&
-    Boolean(props.node.academicSectionItem)
-);
-const isLongDraftVolume = computed(
-  () =>
-    props.resourceDomain === "creation" &&
-    props.node.workspaceType === "long" &&
-    Boolean(props.node.longDraftVolumeId)
-);
-const isLongDraftSection = computed(
-  () =>
-    props.resourceDomain === "creation" &&
-    props.node.workspaceType === "long" &&
-    props.node.longWorkspaceSelection?.root === "draft" &&
-    Boolean(props.node.longWorkspaceSelection?.chapterCardId)
-);
-const isLongTreeCollection = computed(
-  () =>
-    props.resourceDomain === "creation" &&
-    props.node.workspaceType === "long" &&
-    Boolean(props.node.longTreeCollection)
-);
-const isLongTreeItem = computed(
-  () =>
-    props.resourceDomain === "creation" &&
-    props.node.workspaceType === "long" &&
-    Boolean(props.node.longTreeItem)
-);
-const isLongLedgerCommit = computed(
-  () =>
-    props.resourceDomain === "creation" &&
-    props.node.workspaceType === "long" &&
-    Boolean(props.node.longLedgerCommit)
-);
-const isExpertDraftSection = computed(
-  () =>
-    props.resourceDomain === "creation" &&
-    Boolean(props.node.expertSectionId) &&
-    !props.node.academicSectionItem
-);
-const isCharacterDirectory = computed(
-  () =>
-    props.resourceDomain === "creation" &&
-    props.node.characterDirectory === true
-);
-const isCharacterItem = computed(
-  () =>
-    props.resourceDomain === "creation" && Boolean(props.node.characterItemId)
-);
-const hasActionMenu = computed(
-  () =>
-    Boolean(props.pinnable) ||
-    hasLibraryAction.value ||
-    hasGroupAction.value ||
-    hasUnifiedBookMenu.value ||
-    (props.resourceDomain === "creation" && Boolean(props.node.mysteryItem)) ||
-    isAcademicCardsCollection.value ||
-    isAcademicManuscriptRoot.value ||
-    isAcademicChapter.value ||
-    isAcademicCard.value ||
-    isAcademicSection.value ||
-    isLongLedgerCommit.value ||
-    isLongTreeItem.value ||
-    isLongDraftSection.value ||
-    isExpertDraftSection.value ||
-    isCharacterItem.value
-);
-const hasNodeAction = computed(
-  () =>
-    hasActionMenu.value ||
-    Boolean(props.node.mysteryCollection) ||
-    isLongTreeCollection.value ||
-    isLongDraftVolume.value ||
-    isExpertDraftParent.value ||
-    isCharacterDirectory.value
-);
-const canDragLibraryEntry = computed(
-  () =>
-    libraryDomain.value !== undefined &&
-    props.node.catalogNodeType === "document" &&
-    Boolean(props.node.libraryId && props.node.catalogEntryId) &&
-    !props.node.readOnly &&
-    !props.node.unavailable
-);
 const dragPayload = ref<{
   domain: "skill" | "material";
   sourceLibraryId: string;
@@ -283,7 +237,9 @@ const draftUnitLabel = computed(() =>
   props.node.workspaceType === "script" ? t("episode") : t("section")
 );
 const longTreeItemBoundaries = computed(() =>
-  createLongTreeItemBoundaries(props.node.children ?? [])
+  props.node.children?.length
+    ? createLongTreeItemBoundaries(props.node.children)
+    : EMPTY_LONG_TREE_ITEM_BOUNDARIES
 );
 
 function activate(): void {
@@ -360,7 +316,7 @@ function activateBookAction(action: LongBookResourceNodeAction): void {
   actionArea.value?.querySelector("button")?.focus({ preventScroll: true });
   actionMenuOpen.value = false;
   const node = props.node;
-  if (hasMysteryBookAction.value && node.mysteryBookId) {
+  if (nodeMeta.value.hasMysteryBookAction && node.mysteryBookId) {
     if (node.unavailable || node.missing) {
       mysteryRemovalOpen.value = true;
     } else if (action === "duplicate") {
@@ -368,7 +324,7 @@ function activateBookAction(action: LongBookResourceNodeAction): void {
     } else {
       openMysteryWorkspaceDialog(node.mysteryBookId, { kind: action });
     }
-  } else if (hasLongBookAction.value) {
+  } else if (nodeMeta.value.hasLongBookAction) {
     emit("longBookAction", {
       action,
       node: node as LongBookResourceNodeActionPayload["node"]
@@ -381,7 +337,7 @@ function activateBookAction(action: LongBookResourceNodeAction): void {
 }
 
 function activateResourceNodeAction(action: CatalogResourceNodeAction): void {
-  const domain = libraryDomain.value;
+  const domain = nodeMeta.value.libraryDomain;
   if (!domain) return;
   if (action === "export-library" || action === "export-group") {
     actionArea.value?.querySelector("button")?.focus({ preventScroll: true });
@@ -391,7 +347,7 @@ function activateResourceNodeAction(action: CatalogResourceNodeAction): void {
 }
 
 function startLibraryEntryDrag(event: DragEvent): void {
-  const domain = libraryDomain.value;
+  const domain = nodeMeta.value.libraryDomain;
   if (!domain || !props.node.libraryId || !props.node.catalogEntryId) return;
   dragPayload.value = {
     domain,
@@ -419,7 +375,7 @@ function readLibraryEntryDrag(event: DragEvent): {
       event.dataTransfer?.getData("application/x-deepwrite-library-entry") ?? ""
     ) as typeof dragPayload.value;
     return value &&
-      value.domain === libraryDomain.value &&
+      value.domain === nodeMeta.value.libraryDomain &&
       value.sourceLibraryId &&
       value.entryId
       ? value
@@ -431,7 +387,7 @@ function readLibraryEntryDrag(event: DragEvent): {
 
 function handleLibraryEntryDragOver(event: DragEvent): void {
   const source = readLibraryEntryDrag(event);
-  const domain = libraryDomain.value;
+  const domain = nodeMeta.value.libraryDomain;
   const targetLibraryId =
     props.node.catalogNodeType === "library"
       ? props.node.libraryId
@@ -462,7 +418,7 @@ function clearLibraryEntryDropTarget(): void {
 
 function dropLibraryEntry(event: DragEvent): void {
   const source = readLibraryEntryDrag(event);
-  const domain = libraryDomain.value;
+  const domain = nodeMeta.value.libraryDomain;
   const targetLibraryId =
     props.node.catalogNodeType === "library"
       ? props.node.libraryId
@@ -555,7 +511,7 @@ function characterItemAction(
 }
 
 onMounted(() => {
-  if (!hasActionMenu.value) {
+  if (!nodeMeta.value.hasActionMenu) {
     return;
   }
   unregisterTreeNodeActionListeners = registerTreeNodeActionListeners({
@@ -580,9 +536,9 @@ onBeforeUnmount(() => {
     <button
       class="tree-row"
       :class="{
-        'is-selected': selectedId === node.id,
+        'is-selected': isSelected,
         'is-muted': node.muted,
-        'has-node-action': hasNodeAction,
+        'has-node-action': nodeMeta.hasNodeAction,
         'is-library-entry-drop-target': isDropTarget
       }"
       :style="{ '--tree-depth': depth }"
@@ -602,7 +558,7 @@ onBeforeUnmount(() => {
           category: node.categoryTag ? ` · ${node.categoryTag}` : ''
         })
       "
-      :draggable="canDragLibraryEntry || creationBookDraggable"
+      :draggable="nodeMeta.canDragLibraryEntry || creationBookDraggable"
       @click="activate"
       @dragstart="startLibraryEntryDrag"
       @dragover="handleLibraryEntryDragOver"
@@ -632,27 +588,27 @@ onBeforeUnmount(() => {
     <div
       v-if="
         node.mysteryCollection ||
-        isLongTreeCollection ||
-        isLongDraftVolume ||
-        isExpertDraftParent ||
-        isCharacterDirectory
+        nodeMeta.isLongTreeCollection ||
+        nodeMeta.isLongDraftVolume ||
+        nodeMeta.isExpertDraftParent ||
+        nodeMeta.isCharacterDirectory
       "
       class="tree-node-action-area"
     >
       <button
         class="tree-node-action"
         type="button"
-        :disabled="isLongTreeCollection && longTreeActionsDisabled"
+        :disabled="nodeMeta.isLongTreeCollection && longTreeActionsDisabled"
         :aria-label="
           node.mysteryCollection
             ? t('addEntryToValue', { arg0: node.label })
-            : isCharacterDirectory
+            : nodeMeta.isCharacterDirectory
               ? t('newCharacterEntry')
-              : isLongTreeCollection
+              : nodeMeta.isLongTreeCollection
                 ? t('addEntryToValue', {
                     arg0: node.label
                   })
-                : isLongDraftVolume
+                : nodeMeta.isLongDraftVolume
                   ? t('addSectionToValue', {
                       arg0: node.label
                     })
@@ -664,11 +620,11 @@ onBeforeUnmount(() => {
         :title="
           node.mysteryCollection
             ? t('addEntry')
-            : isCharacterDirectory
+            : nodeMeta.isCharacterDirectory
               ? t('newCharacterEntry')
-              : isLongTreeCollection
+              : nodeMeta.isLongTreeCollection
                 ? t('addEntry')
-                : isLongDraftVolume
+                : nodeMeta.isLongDraftVolume
                   ? t('addSection')
                   : t('newValue', {
                       arg0: draftUnitLabel
@@ -677,11 +633,11 @@ onBeforeUnmount(() => {
         @click.stop="
           node.mysteryCollection
             ? createMysteryItem()
-            : isCharacterDirectory
+            : nodeMeta.isCharacterDirectory
               ? createCharacterItem()
-              : isLongTreeCollection
+              : nodeMeta.isLongTreeCollection
                 ? createLongTreeItem()
-                : isLongDraftVolume
+                : nodeMeta.isLongDraftVolume
                   ? createLongDraftSection()
                   : createExpertSection()
         "
@@ -691,7 +647,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div
-      v-else-if="hasActionMenu"
+      v-else-if="nodeMeta.hasActionMenu"
       ref="actionArea"
       class="tree-node-action-area"
       :class="{ 'is-menu-open': actionMenuOpen }"
@@ -700,7 +656,7 @@ onBeforeUnmount(() => {
         class="tree-node-action"
         :class="{ 'is-active': actionMenuOpen }"
         type="button"
-        :disabled="isLongTreeItem && longTreeActionsDisabled"
+        :disabled="nodeMeta.isLongTreeItem && longTreeActionsDisabled"
         :aria-label="t('moreActionsForValue', { arg0: node.label })"
         :aria-expanded="actionMenuOpen"
         aria-haspopup="menu"
@@ -717,7 +673,7 @@ onBeforeUnmount(() => {
         role="menu"
       >
         <button
-          v-if="pinnable && !hasUnifiedBookMenu"
+          v-if="pinnable && !nodeMeta.hasUnifiedBookMenu"
           class="tree-node-action-menu-item"
           type="button"
           role="menuitem"
@@ -726,7 +682,7 @@ onBeforeUnmount(() => {
           <AppIcon name="pin" :size="16" />
           <span>{{ pinned ? t("unpin") : t("pinned") }}</span>
         </button>
-        <template v-if="isLongLedgerCommit">
+        <template v-if="nodeMeta.isLongLedgerCommit">
           <button
             class="tree-node-action-menu-item is-danger"
             type="button"
@@ -749,7 +705,7 @@ onBeforeUnmount(() => {
             }}</span>
           </button>
         </template>
-        <template v-else-if="isLongTreeItem">
+        <template v-else-if="nodeMeta.isLongTreeItem">
           <button
             class="tree-node-action-menu-item"
             type="button"
@@ -779,7 +735,7 @@ onBeforeUnmount(() => {
             <span>{{ t("delete") }}</span>
           </button>
         </template>
-        <template v-else-if="isLongDraftSection">
+        <template v-else-if="nodeMeta.isLongDraftSection">
           <button
             class="tree-node-action-menu-item"
             type="button"
@@ -808,7 +764,7 @@ onBeforeUnmount(() => {
             <span>{{ t("delete") }}</span>
           </button>
         </template>
-        <template v-else-if="isExpertDraftSection">
+        <template v-else-if="nodeMeta.isExpertDraftSection">
           <button
             class="tree-node-action-menu-item"
             type="button"
@@ -841,7 +797,7 @@ onBeforeUnmount(() => {
             }}</span>
           </button>
         </template>
-        <template v-else-if="isCharacterItem">
+        <template v-else-if="nodeMeta.isCharacterItem">
           <button
             class="tree-node-action-menu-item"
             type="button"
@@ -878,22 +834,17 @@ onBeforeUnmount(() => {
           </button>
         </template>
         <AcademicTreeNodeMenuItems
-          v-else-if="
-            isAcademicCardsCollection ||
-            isAcademicManuscriptRoot ||
-            isAcademicChapter ||
-            isAcademicCard ||
-            isAcademicSection
-          "
+          v-else-if="nodeMeta.isAcademicMenu"
           :node="node"
           :resource-domain="resourceDomain"
           @close="actionMenuOpen = false"
         />
         <BookActionMenu
-          v-else-if="hasUnifiedBookMenu"
+          v-else-if="nodeMeta.hasUnifiedBookMenu"
           :unavailable="node.unavailable || node.missing"
           :pending="
-            mysteryBusy || (hasLongBookAction && longTreeActionsDisabled)
+            mysteryBusy ||
+            (nodeMeta.hasLongBookAction && longTreeActionsDisabled)
           "
           :pinned="pinned"
           @action="activateBookAction"
@@ -906,7 +857,9 @@ onBeforeUnmount(() => {
           @close="actionMenuOpen = false"
         />
         <template
-          v-else-if="node.catalogNodeType === 'library' && libraryDomain"
+          v-else-if="
+            node.catalogNodeType === 'library' && nodeMeta.libraryDomain
+          "
         >
           <button
             v-if="!node.readOnly && !node.unavailable"
@@ -949,7 +902,9 @@ onBeforeUnmount(() => {
           </button>
           <button
             v-if="
-              libraryDomain === 'skill' && !node.readOnly && !node.unavailable
+              nodeMeta.libraryDomain === 'skill' &&
+              !node.readOnly &&
+              !node.unavailable
             "
             class="tree-node-action-menu-item"
             type="button"
@@ -960,7 +915,11 @@ onBeforeUnmount(() => {
             <span>{{ t("loadFromOtherSkills") }}</span>
           </button>
           <button
-            v-if="!node.readOnly && !node.unavailable && canPasteLibraryEntry"
+            v-if="
+              !node.readOnly &&
+              !node.unavailable &&
+              libraryEntryClipboardDomain === nodeMeta.libraryDomain
+            "
             class="tree-node-action-menu-item"
             type="button"
             role="menuitem"
@@ -996,7 +955,7 @@ onBeforeUnmount(() => {
           </button>
         </template>
         <LibraryGroupActionMenu
-          v-else-if="node.catalogNodeType === 'group' && libraryDomain"
+          v-else-if="node.catalogNodeType === 'group' && nodeMeta.libraryDomain"
           :unavailable="node.unavailable ?? false"
           :read-only="node.readOnly ?? false"
           @action="activateResourceNodeAction"
@@ -1005,7 +964,7 @@ onBeforeUnmount(() => {
           v-else-if="
             node.catalogNodeType === 'document' &&
             node.catalogEntryId &&
-            libraryDomain
+            nodeMeta.libraryDomain
           "
         >
           <button
@@ -1020,12 +979,12 @@ onBeforeUnmount(() => {
           <LibraryEntryOrganizationMenu
             @open-change="organizationDialogOpen = $event"
             v-if="!node.readOnly && node.libraryId && node.catalogEntryId"
-            :domain="libraryDomain"
+            :domain="nodeMeta.libraryDomain"
             :library-id="node.libraryId"
             :entry-id="node.catalogEntryId"
             @organize="
               emit('resourceNodeAction', {
-                domain: libraryDomain,
+                domain: nodeMeta.libraryDomain,
                 action: 'organize-entries',
                 node,
                 organizationOperation: $event
@@ -1067,7 +1026,7 @@ onBeforeUnmount(() => {
         :key="child.id"
         :node="child"
         :depth="depth + 1"
-        :selected-id="selectedId"
+        :selected-id="props.selectedId"
         :resource-domain="resourceDomain"
         :library-entry-clipboard-domain="libraryEntryClipboardDomain"
         :pinnable="isPinnableCatalogNode(child)"

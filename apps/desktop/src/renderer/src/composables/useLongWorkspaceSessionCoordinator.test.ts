@@ -499,6 +499,53 @@ describe("long workspace session coordinator", () => {
     expect(harness.api.getWorkspaceIndex).toHaveBeenCalledTimes(3);
   });
 
+  it("applies indexPatch locally on document save without calling getWorkspaceIndex", async () => {
+    const harness = createHarness();
+    const bookLine = {
+      id: "file_long-book-line" as LongFileId,
+      path: "long/plot/book-line.md",
+      updatedAt: NOW
+    };
+    const initialIndex = {
+      ...index("longbook_a", 1),
+      bookLine
+    };
+    const initialSummary = summary("longbook_a", 1);
+    harness.store.publishBook(initialSummary, initialIndex);
+
+    const updatedAt = "2026-08-14T08:05:00.000Z";
+    const patchedFile = {
+      ...bookLine,
+      updatedAt
+    };
+    const nextSummary = {
+      ...initialSummary,
+      updatedAt,
+      navigation: {
+        ...initialSummary.navigation,
+        updatedAt
+      }
+    };
+
+    await harness.coordinator.handleDocumentSaved({
+      bookId: "longbook_a",
+      file: patchedFile,
+      summary: nextSummary,
+      indexPatch: { updatedAt }
+    });
+
+    expect(harness.api.getWorkspaceIndex).not.toHaveBeenCalled();
+    expect(harness.refs.workspaceIndex.value?.updatedAt).toBe(updatedAt);
+    expect(harness.refs.workspaceIndex.value?.bookLine.updatedAt).toBe(
+      updatedAt
+    );
+    expect(
+      harness.refs.longBooks.value.find(({ id }) => id === "longbook_a")
+        ?.updatedAt
+    ).toBe(updatedAt);
+    expect(harness.refs.activeRefreshStatus.value).toBeNull();
+  });
+
   it("invalidates and clears the active session before selecting a fallback", async () => {
     const harness = createHarness();
     harness.store.publishBook(summary("longbook_a"), index("longbook_a"));

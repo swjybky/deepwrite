@@ -61,8 +61,21 @@ function tokenizer(allowImages: boolean): MarkdownIt {
   return markdown;
 }
 
-function parser(allowImages: boolean): MarkdownParser {
-  return new MarkdownParser(schema, tokenizer(allowImages), {
+function createParserPair(allowImages: boolean): {
+  parser: MarkdownParser;
+  parseWithTokens(original: string): { document: Node; tokens: Token[] };
+} {
+  const md = tokenizer(allowImages);
+  let capturedTokens: Token[] | null = null;
+  const originalParse = md.parse.bind(md);
+  md.parse = (src: string, env: unknown): Token[] => {
+    const tokens = originalParse(src, env);
+    if (capturedTokens !== null) {
+      capturedTokens = tokens;
+    }
+    return tokens;
+  };
+  const mdParser = new MarkdownParser(schema, md, {
     ...defaultMarkdownParser.tokens,
     image: {
       node: "image",
@@ -96,8 +109,37 @@ function parser(allowImages: boolean): MarkdownParser {
     },
     softbreak: { node: "hard_break" }
   });
+  return {
+    parser: mdParser,
+    parseWithTokens(original: string) {
+      capturedTokens = [];
+      try {
+        const document = mdParser.parse(original);
+        const tokens = capturedTokens;
+        return { document, tokens };
+      } finally {
+        capturedTokens = null;
+      }
+    }
+  };
 }
-export const richMarkdownParsers = { book: parser(true), plain: parser(false) };
+
+const bookParserPair = createParserPair(true);
+const plainParserPair = createParserPair(false);
+
+export const richMarkdownParsers = {
+  book: bookParserPair.parser,
+  plain: plainParserPair.parser
+};
+
+export function parseRichMarkdownWithTokens(
+  original: string,
+  allowImages: boolean
+): { document: Node; tokens: Token[] } {
+  return (allowImages ? bookParserPair : plainParserPair).parseWithTokens(
+    original
+  );
+}
 
 export const richMarkdownSerializer = new MarkdownSerializer(
   {

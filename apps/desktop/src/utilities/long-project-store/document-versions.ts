@@ -1,7 +1,6 @@
 import {
   LONG_DOCUMENT_MAX_BYTES,
   LongWriteDocumentResultSchema,
-  listLongWorkspaceFiles,
   type LongWriteDocumentResult
 } from "@deepwrite/contracts";
 import { DocumentVersionStore } from "../document-versions/version-store";
@@ -57,13 +56,11 @@ export async function withLongDocumentVersions<T>(
           { fileId, content, expectedUpdatedAt },
           { expectedSha256, afterCommit }
         );
-        const reference = listLongWorkspaceFiles(
-          written.book.workspaceIndex
-        ).find(({ file: candidate }) => candidate.id === fileId)?.file;
         return LongWriteDocumentResultSchema.parse({
           bookId,
-          file: reference,
-          summary: written.summary
+          file: written.file,
+          summary: written.summary,
+          indexPatch: written.indexPatch
         });
       }
     );

@@ -1214,16 +1214,6 @@ const {
 const characterCount = ref(
   countDocumentCharacters(currentVisibleContent.value)
 );
-let countedVisibleContent = currentVisibleContent.value;
-watch(
-  currentVisibleContent,
-  (nextContent) => {
-    if (nextContent === countedVisibleContent) return;
-    countedVisibleContent = nextContent;
-    characterCount.value = countDocumentCharacters(nextContent);
-  },
-  { flush: "post" }
-);
 
 const historyHost = { updateVisibleContent };
 
@@ -1237,6 +1227,7 @@ const {
   handleEditorCompositionEnd,
   recordProgrammaticChange,
   updateVisibleCharacterCount,
+  syncVisibleCharacterCount,
   undo,
   redo,
   updateCurrentContent
@@ -1260,6 +1251,14 @@ const {
   clearRecoveryRecordForKey,
   scheduleRecoveryWrite
 });
+
+watch(
+  currentVisibleContent,
+  (nextContent) => {
+    syncVisibleCharacterCount(nextContent);
+  },
+  { flush: "post" }
+);
 
 const resolveImage = useBookImageResolver();
 const imageInsertion = useBookImageInsertion({

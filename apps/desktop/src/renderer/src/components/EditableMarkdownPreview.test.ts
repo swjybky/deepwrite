@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { EditorState, TextSelection } from "prosemirror-state";
+import {
+  buildHeadingDecorations,
+  transactionTouchesHeading
+} from "../utils/richMarkdown/editor";
 import { RichMarkdownSource } from "../utils/richMarkdown/source";
 import {
   richMarkdownParsers,
@@ -160,5 +164,33 @@ describe("structured preview document", () => {
     const join = EditorState.create({ doc: split.doc }).tr.join(position + 1);
     source.track(join);
     expect(source.serialize(join.doc)).toBe(markdown);
+  });
+
+  it("skips heading decoration rebuilds on body edits and rebuilds when a heading changes", () => {
+    const source = new RichMarkdownSource(
+      "# 第一章\n\n第一段正文\n\n## 第一节\n\n第二段正文",
+      true
+    );
+    const initialState = EditorState.create({ doc: source.document });
+    const initialDecos = buildHeadingDecorations(initialState.doc, true);
+    expect(initialDecos.find()).toHaveLength(2);
+
+    const bodyPos = source.position(
+      initialState.doc,
+      source.original.indexOf("第一段") + 2
+    );
+    const bodyTr = initialState.tr.insertText("补充", bodyPos);
+    expect(
+      transactionTouchesHeading(bodyTr, initialState.doc, bodyTr.doc)
+    ).toBe(false);
+
+    const headingPos = source.position(
+      initialState.doc,
+      source.original.indexOf("第一节") + 1
+    );
+    const headingTr = initialState.tr.insertText("新", headingPos);
+    expect(
+      transactionTouchesHeading(headingTr, initialState.doc, headingTr.doc)
+    ).toBe(true);
   });
 });

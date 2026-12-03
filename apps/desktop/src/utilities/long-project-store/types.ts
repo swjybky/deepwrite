@@ -12,7 +12,8 @@ import {
   type LongWorkspaceIndexSnapshot,
   type LongWorkspaceOperationBatch,
   type LongWorkspaceOperationResult,
-  type LongWriteChapterInput
+  type LongWriteChapterInput,
+  type LongWriteDocumentIndexPatch
 } from "@deepwrite/contracts";
 import type {
   CreateWriteClawLongImportPlanOptions,
@@ -184,6 +185,7 @@ export class LongDocumentConflictError extends Error {
 }
 
 export interface WriteLongDocumentInput {
+  bookId?: string;
   fileId: string;
   content: string;
   expectedUpdatedAt?: string;
@@ -191,6 +193,8 @@ export interface WriteLongDocumentInput {
 
 export interface WriteLongDocumentResult extends OpenedLongBook {
   fileId: string;
+  file: LongWorkspaceFileReference;
+  indexPatch: LongWriteDocumentIndexPatch;
 }
 
 export interface ApplyLongWorkspaceOperationsInput {

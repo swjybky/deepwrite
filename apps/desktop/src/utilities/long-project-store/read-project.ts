@@ -14,6 +14,46 @@ import {
 const MAX_CACHED_PROJECTS = 4;
 const MAX_CACHE_COST = 64 * 1024 * 1024;
 
+export function evictProjectReadCache(
+  ctx: LongProjectStoreContext,
+  directory: string
+): void {
+  const existing = ctx.projectReadCache.get(directory);
+  if (!existing) return;
+  ctx.projectReadCache.delete(directory);
+  ctx.projectReadCacheCost = Math.max(
+    0,
+    ctx.projectReadCacheCost - existing.cost
+  );
+}
+
+export function putProjectReadCache(
+  ctx: LongProjectStoreContext,
+  directory: string,
+  loaded: LoadedLongProject
+): void {
+  evictProjectReadCache(ctx, directory);
+  // Include parsed objects, navigation metadata and descriptors in the bound,
+  // as well as the raw UTF-8 buffers and UTF-16 JSON strings.
+  const cost =
+    (loaded.indexDisk.size + loaded.manifestDisk.size) * 12 +
+    loaded.files.size * 256;
+  if (cost > MAX_CACHE_COST) return;
+  ctx.projectReadCache.set(directory, { loaded, cost });
+  ctx.projectReadCacheCost += cost;
+  while (
+    ctx.projectReadCache.size > MAX_CACHED_PROJECTS ||
+    ctx.projectReadCacheCost > MAX_CACHE_COST
+  ) {
+    const oldest = ctx.projectReadCache.entries().next().value!;
+    ctx.projectReadCache.delete(oldest[0]);
+    ctx.projectReadCacheCost = Math.max(
+      0,
+      ctx.projectReadCacheCost - oldest[1].cost
+    );
+  }
+}
+
 /** Called inside the project queue; callers must not mutate the snapshot. */
 export async function loadProjectForRead(
   ctx: LongProjectStoreContext,
@@ -46,22 +86,6 @@ export async function loadProjectForRead(
     }
   }
   const loaded = await loadProject(ctx, directory);
-  // Include parsed objects, navigation metadata and descriptors in the bound,
-  // as well as the raw UTF-8 buffers and UTF-16 JSON strings.
-  const cost =
-    (loaded.indexDisk.size + loaded.manifestDisk.size) * 12 +
-    loaded.files.size * 256;
-  if (cost <= MAX_CACHE_COST) {
-    ctx.projectReadCache.set(directory, { loaded, cost });
-    ctx.projectReadCacheCost += cost;
-    while (
-      ctx.projectReadCache.size > MAX_CACHED_PROJECTS ||
-      ctx.projectReadCacheCost > MAX_CACHE_COST
-    ) {
-      const oldest = ctx.projectReadCache.entries().next().value!;
-      ctx.projectReadCache.delete(oldest[0]);
-      ctx.projectReadCacheCost -= oldest[1].cost;
-    }
-  }
+  putProjectReadCache(ctx, directory, loaded);
   return loaded;
 }

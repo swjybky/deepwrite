@@ -55,6 +55,7 @@ export function useLongEditorHistory(options: {
     nextContent: string,
     nonWhitespaceDelta?: number
   ) => void;
+  syncVisibleCharacterCount: (nextContent: string) => void;
   restoreEditorHistory: (result: TextHistoryRestoreResult) => Promise<void>;
   undo: () => void;
   redo: () => void;
@@ -63,8 +64,8 @@ export function useLongEditorHistory(options: {
 } {
   const textHistory = createBoundedTextHistory();
   const historyVersion = ref(0);
-  let lastCountHadImageSyntax =
-    options.currentVisibleContent.value.includes("![");
+  let countedVisibleContent = options.currentVisibleContent.value;
+  let lastCountHadImageSyntax = countedVisibleContent.includes("![");
   let pendingEditorInput: {
     selectionBefore: TextSelectionRange;
     inputType: string;
@@ -238,18 +239,27 @@ export function useLongEditorHistory(options: {
     return result?.nonWhitespaceDelta;
   }
 
+  function syncVisibleCharacterCount(nextContent: string): void {
+    if (nextContent === countedVisibleContent) return;
+    countedVisibleContent = nextContent;
+    lastCountHadImageSyntax = nextContent.includes("![");
+    options.characterCount.value = countDocumentCharacters(nextContent);
+  }
+
   function updateVisibleCharacterCount(
     nextContent: string,
     nonWhitespaceDelta?: number
   ): void {
     if (options.currentVisibleContent.value !== nextContent) return;
+    const hasImageSyntax = nextContent.includes("![");
     options.characterCount.value =
       nonWhitespaceDelta === undefined ||
       lastCountHadImageSyntax ||
-      nextContent.includes("![")
+      hasImageSyntax
         ? countDocumentCharacters(nextContent)
         : Math.max(0, options.characterCount.value + nonWhitespaceDelta);
-    lastCountHadImageSyntax = nextContent.includes("![");
+    countedVisibleContent = nextContent;
+    lastCountHadImageSyntax = hasImageSyntax;
   }
 
   async function restoreEditorHistory(
@@ -299,6 +309,7 @@ export function useLongEditorHistory(options: {
     handleEditorCompositionEnd,
     recordProgrammaticChange,
     updateVisibleCharacterCount,
+    syncVisibleCharacterCount,
     restoreEditorHistory,
     undo,
     redo,

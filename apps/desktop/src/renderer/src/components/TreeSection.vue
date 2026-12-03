@@ -19,13 +19,16 @@ import AppIcon from "./AppIcon.vue";
 import TreeNodeItem from "./TreeNodeItem.vue";
 import { useCreationBookDrag } from "../composables/useCreationBookDrag";
 import { useTreeNodeDisclosure } from "../composables/useTreeNodeDisclosure";
-import { SIDEBAR_SELECTION_ACTIVE } from "../composables/sidebarSelectionContext";
+import {
+  SIDEBAR_SELECTION_ACTIVE,
+  SIDEBAR_TREE_SELECTION
+} from "../composables/sidebarSelectionContext";
 
 const t = createScopedTranslator("components.treeSection");
 
 const props = defineProps<{
   section: ResourceTreeSection;
-  selectedId: string;
+  selectedId?: string | undefined;
   pinnedIds?: string[];
   libraryEntryClipboardDomain?: "skill" | "material" | undefined;
   longTreeActionsDisabled?: boolean;
@@ -62,16 +65,19 @@ const emit = defineEmits<{
   ];
 }>();
 
+const injectedSelection = inject(SIDEBAR_TREE_SELECTION, undefined);
 const { open } = useTreeNodeDisclosure(
   () => ({
     id: props.section.id,
     label: props.section.label,
     children: props.section.nodes
   }),
-  () => props.selectedId,
+  () => props.selectedId ?? injectedSelection?.selectedId.value ?? "",
   {
     initialOpen: true,
-    selectionActive: inject(SIDEBAR_SELECTION_ACTIVE, ref(true))
+    selectionActive: inject(SIDEBAR_SELECTION_ACTIVE, ref(true)),
+    treeSelection:
+      props.selectedId === undefined ? injectedSelection : undefined
   }
 );
 const collapsed = computed({
@@ -273,7 +279,7 @@ onBeforeUnmount(() => {
         :key="node.id"
         :node="node"
         :depth="0"
-        :selected-id="selectedId"
+        :selected-id="props.selectedId"
         :pinnable="isPinnableCatalogNode(node)"
         :pinned="pinnedIds?.includes(node.id) ?? false"
         :pinned-ids="pinnedIds"

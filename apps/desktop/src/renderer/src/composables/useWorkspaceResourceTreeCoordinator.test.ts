@@ -491,4 +491,25 @@ describe("useWorkspaceResourceTreeCoordinator", () => {
     harness.synchronizeSelectedLongResourceForLayout("longbook_tree");
     expect(harness.selectedResourceId.value).toBe(preferredId);
   });
+
+  it("keeps resourceTreeLookup stable when only long-book updatedAt changes", () => {
+    const initial = bookSummary("longbook_stable");
+    const harness = createHarness({
+      projection: projection(),
+      longBooks: [initial]
+    });
+    const firstLookup = harness.resourceTreeLookup.value;
+
+    harness.longBooks.value = [
+      {
+        ...initial,
+        updatedAt: "2026-08-15T09:00:00.000Z",
+        navigation: {
+          ...initial.navigation,
+          updatedAt: "2026-08-15T09:00:00.000Z"
+        }
+      }
+    ];
+    expect(harness.resourceTreeLookup.value).toBe(firstLookup);
+  });
 });

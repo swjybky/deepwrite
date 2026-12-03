@@ -10,6 +10,7 @@ const REVEAL_ATTEMPTS = 8;
 export function useSidebarSelectionReveal(options: {
   selectedId(): string;
   sections(): readonly ResourceTreeSection[];
+  hasResourceId?: (resourceId: string) => boolean;
   selectionActive: Readonly<Ref<boolean>>;
   scroller: Readonly<Ref<HTMLElement | null>>;
 }) {
@@ -67,9 +68,13 @@ export function useSidebarSelectionReveal(options: {
         wasActive &&
         previousId &&
         previousId !== selectedId &&
-        !options
-          .sections()
-          .some(({ nodes }) => resourceTreeContainsResource(nodes, previousId))
+        !(options.hasResourceId
+          ? options.hasResourceId(previousId)
+          : options
+              .sections()
+              .some(({ nodes }) =>
+                resourceTreeContainsResource(nodes, previousId)
+              ))
       )
         return;
       await revealSelection(

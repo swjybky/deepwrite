@@ -32,7 +32,7 @@ import SidebarProfileMenu from "./SidebarProfileMenu.vue";
 import { createTransientScrollbarController } from "../utils/transientScrollbar";
 import { useSidebarSelectionReveal } from "../composables/useSidebarSelectionReveal";
 import { SIDEBAR_SELECTION_ACTIVE } from "../composables/sidebarSelectionContext";
-import { resourceTreeOwnerId } from "../utils/resourceTreeLookup";
+import { createResourceTreeOwnerIndex } from "../utils/resourceTreeLookup";
 
 const identityT = createScopedTranslator("extras.bookIdentity");
 const packT = createScopedTranslator("extras.longMaterialPack");
@@ -119,15 +119,18 @@ const selectionActive = computed(
   () => props.activePrimaryFeature === undefined
 );
 provide(SIDEBAR_SELECTION_ACTIVE, selectionActive);
-const visibleSelectedId = computed(() =>
-  resourceTreeOwnerId(
-    props.sections.flatMap(({ nodes }) => nodes),
+const sectionOwnerIndex = computed(() =>
+  createResourceTreeOwnerIndex(props.sections)
+);
+const visibleSelectedId = computed(
+  () =>
+    sectionOwnerIndex.value.ownerIdByResourceId.get(props.selectedId) ??
     props.selectedId
-  )
 );
 const { revealSelection, preferCenteredReveal } = useSidebarSelectionReveal({
   selectedId: () => visibleSelectedId.value,
   sections: () => props.sections,
+  hasResourceId: (id) => sectionOwnerIndex.value.nodeIds.has(id),
   selectionActive,
   scroller: sidebarScroll
 });

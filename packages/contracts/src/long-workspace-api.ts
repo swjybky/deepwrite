@@ -15,8 +15,10 @@ import {
   LongBookMetadataSchema,
   LongBookSummarySchema,
   LongLinkedResourceStageScopesSchema,
+  LongChapterBodyStatusSchema,
   LongChapterCardIdSchema,
   LongFileIdSchema,
+  LongLedgerCommitIdSchema,
   LongProjectRelativePathSchema,
   LongWorkspaceFileReferenceSchema,
   LongWorkspaceIndexSnapshotSchema,
@@ -650,11 +652,35 @@ export type LongWriteDocumentInput = z.infer<
   typeof LongWriteDocumentInputSchema
 >;
 
+export const LongWriteDocumentIndexPatchSchema = z
+  .object({
+    updatedAt: z.string().datetime(),
+    chapterBodyStatus: z
+      .object({
+        chapterCardId: LongChapterCardIdSchema,
+        bodyStatus: LongChapterBodyStatusSchema
+      })
+      .strict()
+      .optional(),
+    ledgerCommitChangedChapters: z
+      .object({
+        commitId: LongLedgerCommitIdSchema,
+        changedChapterIds: z.array(LongChapterCardIdSchema)
+      })
+      .strict()
+      .optional()
+  })
+  .strict();
+export type LongWriteDocumentIndexPatch = z.infer<
+  typeof LongWriteDocumentIndexPatchSchema
+>;
+
 export const LongWriteDocumentResultSchema = z
   .object({
     bookId: LongBookIdSchema,
     file: LongWorkspaceFileReferenceSchema,
-    summary: LongBookSummarySchema
+    summary: LongBookSummarySchema,
+    indexPatch: LongWriteDocumentIndexPatchSchema.optional()
   })
   .strict();
 export type LongWriteDocumentResult = z.infer<

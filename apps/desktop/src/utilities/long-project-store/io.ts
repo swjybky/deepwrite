@@ -165,6 +165,109 @@ export async function secureTextFileMetadataMatches(
   );
 }
 
+/** Verifies an existing store file is safe to overwrite without reading its body. */
+export async function assertSecureExistingFile(
+  projectDirectory: string,
+  relativePath: string,
+  maxBytes: number
+): Promise<void> {
+  validateStoreFilePath(relativePath);
+  const target = resolve(projectDirectory, relativePath);
+  assertContained(projectDirectory, target);
+  await validateParentDirectories(projectDirectory, dirname(target));
+  const label = `长篇项目文件 ${relativePath}`;
+  let handle: Awaited<ReturnType<typeof open>>;
+  try {
+    handle = await open(target, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+  } catch (error: unknown) {
+    if (isNodeError(error, "ELOOP")) {
+      throw new Error(`${label}不能是符号链接。`);
+    }
+    throw error;
+  }
+  try {
+    const info = await handle.stat({ bigint: true });
+    if (!info.isFile() || info.nlink !== 1n) {
+      throw new Error(`${label}必须是无硬链接的普通文件。`);
+    }
+    if (info.size > BigInt(maxBytes)) {
+      throw new Error(`${label}超过大小限制。`);
+    }
+    const pathInfo = await lstat(target, { bigint: true });
+    if (pathInfo.isSymbolicLink()) {
+      throw new Error(`${label}不能是符号链接。`);
+    }
+    const canonical = await realpath(target);
+    assertContained(projectDirectory, canonical);
+    if (pathInfo.dev !== info.dev || pathInfo.ino !== info.ino) {
+      throw new Error(`${label}在读取期间发生替换。`);
+    }
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
+ * Captures disk metadata for a file just written by this process without
+ * re-reading its bytes. Returns null if an unexpected concurrent change is
+ * detected so callers can evict cached state safely.
+ */
+export async function statCommittedSecureTextFile(
+  projectDirectory: string,
+  relativePath: string,
+  maxBytes: number,
+  content: string,
+  bytes: Buffer
+): Promise<SecureTextFile | null> {
+  validateStoreFilePath(relativePath);
+  const target = resolve(projectDirectory, relativePath);
+  assertContained(projectDirectory, target);
+  await validateParentDirectories(projectDirectory, dirname(target));
+  let handle: Awaited<ReturnType<typeof open>>;
+  try {
+    handle = await open(target, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+  } catch {
+    return null;
+  }
+  try {
+    const info = await handle.stat({ bigint: true });
+    if (
+      !info.isFile() ||
+      info.nlink !== 1n ||
+      info.size > BigInt(maxBytes) ||
+      info.size !== BigInt(bytes.byteLength)
+    ) {
+      return null;
+    }
+    const canonical = await realpath(target);
+    assertContained(projectDirectory, canonical);
+    const pathInfo = await lstat(target, { bigint: true });
+    if (
+      pathInfo.isSymbolicLink() ||
+      pathInfo.dev !== info.dev ||
+      pathInfo.ino !== info.ino ||
+      pathInfo.nlink !== info.nlink ||
+      pathInfo.size !== info.size ||
+      pathInfo.mtimeNs !== info.mtimeNs ||
+      pathInfo.ctimeNs !== info.ctimeNs
+    ) {
+      return null;
+    }
+    return {
+      content,
+      bytes,
+      sha256: sha256Hex(bytes),
+      updatedAt: info.mtime.toISOString(),
+      identity: projectTransactionFileIdentity(info),
+      size: Number(info.size),
+      mtimeNs: info.mtimeNs,
+      ctimeNs: info.ctimeNs
+    };
+  } finally {
+    await handle.close();
+  }
+}
+
 export type NoFollowFileMetadata = Pick<
   SecureTextFile,
   "identity" | "size" | "mtimeNs" | "ctimeNs"

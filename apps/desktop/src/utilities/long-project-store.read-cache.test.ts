@@ -191,4 +191,53 @@ describe("LongProjectStore read snapshots", () => {
       })
     ).rejects.toThrow(/符号链接|普通文件/u);
   });
+
+  it("refreshes projectReadCache in place on writeDocument and preserves isolation on conflict", async () => {
+    const { projectStore, created } = await createFixture(
+      "write-in-place-cache"
+    );
+    const files = firstChapterFiles(created.book);
+    await projectStore.readDocument(created.projectDirectory, {
+      fileId: files.body.id
+    });
+
+    const diskReads = vi.spyOn(io, "readSecureTextFile");
+    const written = await projectStore.writeDocument(created.projectDirectory, {
+      fileId: files.body.id,
+      content: "增量写入后的正文",
+      expectedUpdatedAt: files.body.updatedAt
+    });
+    expect(written.file.id).toBe(files.body.id);
+    expect(written.indexPatch.chapterBodyStatus).toEqual({
+      chapterCardId: created.book.workspaceIndex.plot.chapterCards[0]!.id,
+      bodyStatus: "written"
+    });
+    const writeReadPaths = diskReads.mock.calls.map(([, path]) => path);
+    expect(writeReadPaths).not.toContain("deepwrite.json");
+    expect(writeReadPaths).not.toContain(LONG_WORKSPACE_INDEX_PATH);
+    expect(writeReadPaths).not.toContain(files.body.path);
+
+    diskReads.mockClear();
+    const reread = await projectStore.readDocument(created.projectDirectory, {
+      fileId: files.body.id
+    });
+    expect(reread.content).toBe("增量写入后的正文");
+    const postWriteReadPaths = diskReads.mock.calls.map(([, path]) => path);
+    expect(postWriteReadPaths).not.toContain("deepwrite.json");
+    expect(postWriteReadPaths).not.toContain(LONG_WORKSPACE_INDEX_PATH);
+
+    await expect(
+      projectStore.writeDocument(created.projectDirectory, {
+        fileId: files.body.id,
+        content: "过期的冲突写入",
+        expectedUpdatedAt: "2020-01-01T00:00:00.000Z"
+      })
+    ).rejects.toThrow(/已被修改|重新读取/u);
+
+    const afterConflict = await projectStore.readDocument(
+      created.projectDirectory,
+      { fileId: files.body.id }
+    );
+    expect(afterConflict.content).toBe("增量写入后的正文");
+  });
 });

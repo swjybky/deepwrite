@@ -5,23 +5,38 @@ import {
   LONG_WORKSPACE_INDEX_PATH,
   LongFileIdSchema,
   LongProjectManifestSchema,
+  LongTimestampSchema,
   LongWorkspaceIndexSnapshotSchema,
-  longAgentsMdCharacterCount
+  applyLongDocumentWriteToIndex,
+  applyLongDocumentWriteToSummary,
+  longAgentsMdCharacterCount,
+  type LongBook,
+  type LongWriteDocumentIndexPatch
 } from "@deepwrite/contracts";
 import { sliceAgentsMdContent, tryReadAgentsMdFile } from "./agents-md";
 import { documentVersionCurrent } from "../document-versions/version-store";
 import { DocumentVersionError } from "../document-versions/version-errors";
-import { loadIndexedFile, sliceIndexedUnicodeCodePointPage } from "./cache";
+import {
+  removeDocumentReadCacheEntry,
+  sliceIndexedUnicodeCodePointPage
+} from "./cache";
 import { assertDirectlyMutableDocument } from "./integrity";
 import {
+  assertSecureExistingFile,
   boundedPositiveInteger,
   commitLongProjectTransaction,
   nonnegativeInteger,
-  secureDirectory
+  readSecureTextFile,
+  secureDirectory,
+  statCommittedSecureTextFile
 } from "./io";
 import { loadProject } from "./load-project";
-import { loadProjectForRead } from "./read-project";
-import { updateChapterBodyStatus } from "./paths";
+import {
+  evictProjectReadCache,
+  loadProjectForRead,
+  putProjectReadCache
+} from "./read-project";
+import { requireIndexedFileDescriptor } from "./paths";
 import { loadPublicPagedIndexedFile } from "./public-file-read";
 import { encodeUtf8Strict } from "./utf8";
 import type { LongProjectStoreContext } from "./store-context";
@@ -29,8 +44,11 @@ import {
   DEFAULT_READ_PAGE_CHARACTERS,
   MANIFEST_PATH,
   MAX_DOCUMENT_BYTES,
+  MAX_INDEX_BYTES,
   MAX_LEDGER_RECORD_BYTES,
+  MAX_MANIFEST_BYTES,
   MAX_READ_PAGE_CHARACTERS,
+  type LoadedLongProject,
   type OpenedLongBook,
   type ReadLongDocumentInput,
   type ReadLongDocumentResult,
@@ -41,6 +59,7 @@ import {
   type WriteLongDocumentResult
 } from "./types";
 import { toJsonFileText } from "@deepwrite/shared";
+import { sha256Hex } from "@deepwrite/shared/node";
 
 export async function openBook(
   ctx: LongProjectStoreContext,
@@ -247,6 +266,53 @@ export async function writeDocument(
   );
 }
 
+function buildDocumentWriteIndexPatch(
+  loaded: LoadedLongProject,
+  fileId: string,
+  content: string,
+  contentBytes: Buffer,
+  timestamp: string
+): LongWriteDocumentIndexPatch {
+  const patch: LongWriteDocumentIndexPatch = { updatedAt: timestamp };
+  const chapter = loaded.index.chapters.find(({ body }) => body.id === fileId);
+  if (!chapter) return patch;
+
+  const nextBodyStatus = content.trim() ? "written" : "empty";
+  if (chapter.bodyStatus !== nextBodyStatus) {
+    patch.chapterBodyStatus = {
+      chapterCardId: chapter.chapterCardId,
+      bodyStatus: nextBodyStatus
+    };
+  }
+
+  const commit = loaded.index.ledger.commits.find(
+    ({ id }) => id === chapter.commitId
+  );
+  const evidence = commit?.bodyEvidence?.find(
+    ({ chapterCardId }) => chapterCardId === chapter.chapterCardId
+  );
+  if (!commit || !evidence) return patch;
+
+  const previousChanged = commit.changedChapterIds ?? [];
+  const nextChanged = new Set(previousChanged);
+  if (evidence.sha256 === sha256Hex(contentBytes)) {
+    nextChanged.delete(chapter.chapterCardId);
+  } else {
+    nextChanged.add(chapter.chapterCardId);
+  }
+  const nextChangedList = [...nextChanged];
+  if (
+    nextChangedList.length !== previousChanged.length ||
+    nextChangedList.some((id, idx) => id !== previousChanged[idx])
+  ) {
+    patch.ledgerCommitChangedChapters = {
+      commitId: commit.id,
+      changedChapterIds: nextChangedList
+    };
+  }
+  return patch;
+}
+
 /** Internal entry for a version restore already holding the project queue. */
 export async function writeDocumentLocked(
   ctx: LongProjectStoreContext,
@@ -257,49 +323,82 @@ export async function writeDocumentLocked(
     afterCommit: (before: string) => Promise<void>;
   }
 ): Promise<WriteLongDocumentResult> {
-  const loaded = await loadProject(ctx, canonical);
+  // Reuse the warm read snapshot without mutating it so failed writes cannot
+  // poison projectReadCache.
+  const loaded = await loadProjectForRead(ctx, canonical);
+  if (input.bookId !== undefined && input.bookId !== loaded.manifest.id) {
+    throw new Error("长篇项目标识与注册信息不一致。");
+  }
   const fileId = LongFileIdSchema.parse(input.fileId);
   assertDirectlyMutableDocument(loaded.index, fileId);
-  // Before loadIndexedFile, which replaces this index time with the mtime;
-  // readDocument reports the index time, so that is what callers send back.
+  const descriptor = requireIndexedFileDescriptor(loaded, fileId);
   if (
     input.expectedUpdatedAt !== undefined &&
-    input.expectedUpdatedAt !== loaded.files.get(fileId)?.reference.updatedAt
+    input.expectedUpdatedAt !== descriptor.reference.updatedAt
   ) {
     throw new LongDocumentConflictError();
   }
-  const file = await loadIndexedFile(loaded, fileId);
-  if (
-    versionRestore &&
-    documentVersionCurrent(file.disk.content).sha256 !==
-      versionRestore.expectedSha256
-  ) {
-    throw new DocumentVersionError("version.conflict", "当前内容已变化。");
-  }
-  if (file.kind !== "markdown") {
+  if (descriptor.kind !== "markdown") {
     throw new Error("第一阶段只允许通过 writeDocument 写入 Markdown 文件。");
   }
+
+  let beforeContent: string | undefined;
+  let beforeSha256: string | undefined;
+  if (versionRestore) {
+    const disk = await readSecureTextFile(
+      loaded.projectDirectory,
+      descriptor.reference.path,
+      MAX_DOCUMENT_BYTES
+    );
+    if (
+      documentVersionCurrent(disk.content).sha256 !==
+      versionRestore.expectedSha256
+    ) {
+      throw new DocumentVersionError("version.conflict", "当前内容已变化。");
+    }
+    beforeContent = disk.content;
+    beforeSha256 = disk.sha256;
+  } else {
+    await assertSecureExistingFile(
+      loaded.projectDirectory,
+      descriptor.reference.path,
+      MAX_DOCUMENT_BYTES
+    );
+  }
+
   const nextBytes = encodeUtf8Strict(input.content);
   if (nextBytes.byteLength > MAX_DOCUMENT_BYTES) {
     throw new Error("长篇 Markdown 文件超过 32 MiB 限制。");
   }
-  const timestamp = ctx.timestamp();
-  file.reference.updatedAt = timestamp;
-  updateChapterBodyStatus(loaded.index, file.reference.id, input.content);
-
-  const nextIndex = LongWorkspaceIndexSnapshotSchema.parse({
-    ...loaded.index,
+  const timestamp = LongTimestampSchema.parse(ctx.timestamp());
+  const nextFileRef = {
+    ...descriptor.reference,
     updatedAt: timestamp
-  });
+  };
+  const indexPatch = buildDocumentWriteIndexPatch(
+    loaded,
+    fileId,
+    input.content,
+    nextBytes,
+    timestamp
+  );
+  const nextIndex = applyLongDocumentWriteToIndex(
+    loaded.index,
+    nextFileRef,
+    indexPatch
+  );
+  if (!nextIndex) {
+    throw new Error(`长篇项目中不存在文件 ID：${fileId}`);
+  }
   const indexContent = toJsonFileText(nextIndex);
-  const nextManifest = LongProjectManifestSchema.parse({
+  const nextManifest = {
     ...loaded.manifest,
     updatedAt: timestamp,
     workspaceIndexFile: {
       ...loaded.manifest.workspaceIndexFile,
       updatedAt: timestamp
     }
-  });
+  };
   const manifestContent = toJsonFileText(nextManifest);
 
   await commitLongProjectTransaction(
@@ -307,9 +406,11 @@ export async function writeDocumentLocked(
       projectRoot: loaded.projectDirectory,
       operations: [
         {
-          path: file.reference.path,
+          path: descriptor.reference.path,
           content: input.content,
-          ...(versionRestore ? { expectedSha256: file.disk.sha256 } : {})
+          ...(versionRestore && beforeSha256 !== undefined
+            ? { expectedSha256: beforeSha256 }
+            : {})
         },
         { path: LONG_WORKSPACE_INDEX_PATH, content: indexContent },
         { path: MANIFEST_PATH, content: manifestContent }
@@ -317,15 +418,72 @@ export async function writeDocumentLocked(
       maxFileBytes: MAX_LEDGER_RECORD_BYTES
     },
     versionRestore
-      ? () => versionRestore.afterCommit(file.disk.content)
+      ? () => versionRestore.afterCommit(beforeContent!)
       : undefined,
     Boolean(versionRestore)
   );
 
-  const next = await loadProject(ctx, loaded.projectDirectory);
+  const documentCacheKey = `${loaded.projectDirectory}\u0000${descriptor.reference.path}`;
+  const cachedDocument = ctx.documentReadCache.get(documentCacheKey);
+  if (cachedDocument) {
+    removeDocumentReadCacheEntry(ctx, documentCacheKey, cachedDocument);
+  }
+
+  const nextBook: LongBook = {
+    ...loaded.book,
+    updatedAt: timestamp,
+    workspaceIndex: nextIndex
+  };
+  const nextSummary = applyLongDocumentWriteToSummary(
+    loaded.summary,
+    indexPatch
+  );
+
+  const indexBytes = Buffer.from(indexContent, "utf8");
+  const manifestBytes = Buffer.from(manifestContent, "utf8");
+  const [nextManifestDisk, nextIndexDisk] = await Promise.all([
+    statCommittedSecureTextFile(
+      loaded.projectDirectory,
+      MANIFEST_PATH,
+      MAX_MANIFEST_BYTES,
+      manifestContent,
+      manifestBytes
+    ),
+    statCommittedSecureTextFile(
+      loaded.projectDirectory,
+      LONG_WORKSPACE_INDEX_PATH,
+      MAX_INDEX_BYTES,
+      indexContent,
+      indexBytes
+    )
+  ]);
+
+  if (nextManifestDisk && nextIndexDisk) {
+    const nextFiles = new Map(loaded.files);
+    nextFiles.set(fileId, {
+      reference: nextFileRef,
+      kind: descriptor.kind,
+      disk: null
+    });
+    putProjectReadCache(ctx, canonical, {
+      projectDirectory: loaded.projectDirectory,
+      manifest: nextManifest,
+      manifestDisk: nextManifestDisk,
+      index: nextIndex,
+      indexDisk: nextIndexDisk,
+      files: nextFiles,
+      book: nextBook,
+      summary: nextSummary
+    });
+  } else {
+    evictProjectReadCache(ctx, canonical);
+  }
+
   return {
-    book: next.book,
-    summary: next.summary,
-    fileId
+    book: nextBook,
+    summary: nextSummary,
+    fileId,
+    file: nextFileRef,
+    indexPatch
   };
 }

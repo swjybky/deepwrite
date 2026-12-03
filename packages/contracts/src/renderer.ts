@@ -138,6 +138,10 @@ export {
   latestCommittedContinuityChapter,
   isLongChapterContinuityReadOnly
 } from "./long-workspace/latest-continuity";
+export {
+  applyLongDocumentWriteToIndex,
+  applyLongDocumentWriteToSummary
+} from "./long-workspace/write-document-patch";
 export type * from "./long-material-pack";
 export type * from "./library-package";
 export {

@@ -1,9 +1,11 @@
 import { computed, ref, watch, type Ref } from "vue";
 import type { ResourceTreeNode } from "../types/workspace";
 import {
+  isResourceDescendantOf,
   isWorkspaceBookNode,
   resourceTreeContainsResource
 } from "../utils/resourceTreeLookup";
+import type { SidebarTreeSelectionContext } from "./sidebarSelectionContext";
 
 export function useTreeNodeDisclosure(
   node: () => ResourceTreeNode,
@@ -11,6 +13,7 @@ export function useTreeNodeDisclosure(
   options: {
     initialOpen?: boolean;
     selectionActive?: Readonly<Ref<boolean>>;
+    treeSelection?: SidebarTreeSelectionContext | undefined;
   } = {}
 ) {
   const disclosed = ref(options.initialOpen ?? false);
@@ -22,25 +25,29 @@ export function useTreeNodeDisclosure(
       disclosed.value = value;
     }
   });
+  const hasChildren = computed(() => Boolean(node().children?.length));
   const containsSelection = computed(() => {
+    if (!hasChildren.value) return false;
     const current = node();
     const selection = selectedId();
-    return Boolean(
-      selection &&
-      current.children?.length &&
-      ((current.selectableBranch && current.id === selection) ||
-        resourceTreeContainsResource(current.children, selection))
-    );
+    if (!selection) return false;
+    if (current.selectableBranch && current.id === selection) return true;
+    if (options.treeSelection) {
+      return options.treeSelection.selectedAncestorIds.value.has(current.id);
+    }
+    return resourceTreeContainsResource(current.children ?? [], selection);
   });
   let selectionWasContained = false;
 
   watch(
     [
-      selectedId,
+      () => (hasChildren.value ? selectedId() : ""),
       containsSelection,
-      () => options.selectionActive?.value ?? true
+      () =>
+        hasChildren.value ? (options.selectionActive?.value ?? true) : false
     ],
     ([selection, contains, active], [previousSelection, , wasActive]) => {
+      if (!hasChildren.value) return;
       const current = node();
       if (
         !contains &&
@@ -51,13 +58,26 @@ export function useTreeNodeDisclosure(
         disclosed.value = false;
         openedBySelection = false;
       }
+      const hasDescendant = (candidateId: string): boolean => {
+        if (options.treeSelection) {
+          return isResourceDescendantOf(
+            options.treeSelection.parentIdByResourceId.value,
+            current.id,
+            candidateId
+          );
+        }
+        return resourceTreeContainsResource(
+          current.children ?? [],
+          candidateId
+        );
+      };
       const replacingRemovedSelection = Boolean(
         wasActive &&
         selectionWasContained &&
         previousSelection &&
         selection !== previousSelection &&
         previousSelection !== current.id &&
-        !resourceTreeContainsResource(current.children ?? [], previousSelection)
+        !hasDescendant(previousSelection)
       );
       const collapsingSelectedBranch = Boolean(
         wasActive &&
@@ -65,7 +85,7 @@ export function useTreeNodeDisclosure(
         current.selectableBranch &&
         selection === current.id &&
         previousSelection &&
-        resourceTreeContainsResource(current.children ?? [], previousSelection)
+        hasDescendant(previousSelection)
       );
       // The refreshed tree can publish before its fallback selection. Remember
       // membership until the selection changes so a manual collapse survives.

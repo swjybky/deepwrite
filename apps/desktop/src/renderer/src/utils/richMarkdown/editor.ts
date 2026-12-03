@@ -44,6 +44,83 @@ function sourceEdit(before: string, after: string): MarkdownSourceEdit {
   }
   return { start, end, text: after.slice(start, afterEnd) };
 }
+const HEADING_DECO_REFRESH_META = "rich-markdown-refresh-headings";
+
+export function buildHeadingDecorations(
+  doc: import("prosemirror-model").Node,
+  annotateHeadings: boolean
+): DecorationSet {
+  if (!annotateHeadings) return DecorationSet.empty;
+  const decos: Decoration[] = [];
+  let heading = 0;
+  doc.forEach((node, position) => {
+    if (node.type.name === "heading") {
+      decos.push(
+        Decoration.node(position, position + node.nodeSize, {
+          "data-markdown-heading-index": String(heading++)
+        })
+      );
+    }
+  });
+  return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty;
+}
+
+export function transactionTouchesHeading(
+  transaction: Transaction,
+  oldDoc: import("prosemirror-model").Node,
+  newDoc: import("prosemirror-model").Node
+): boolean {
+  const maps = transaction.mapping.maps;
+  let oldStart = Infinity;
+  let oldEnd = -1;
+  let newStart = Infinity;
+  let newEnd = -1;
+  for (let i = 0; i < maps.length; i += 1) {
+    const stepMap = maps[i]!;
+    const toOld = i > 0 ? transaction.mapping.slice(0, i).invert() : null;
+    const toNew = i + 1 < maps.length ? transaction.mapping.slice(i + 1) : null;
+    stepMap.forEach((oStart, oEnd, nStart, nEnd) => {
+      const os = toOld ? toOld.map(oStart, -1) : oStart;
+      const oe = toOld ? toOld.map(oEnd, 1) : oEnd;
+      const ns = toNew ? toNew.map(nStart, -1) : nStart;
+      const ne = toNew ? toNew.map(nEnd, 1) : nEnd;
+      if (os < oldStart) oldStart = os;
+      if (oe > oldEnd) oldEnd = oe;
+      if (ns < newStart) newStart = ns;
+      if (ne > newEnd) newEnd = ne;
+    });
+  }
+  const hasHeadingInRange = (
+    doc: import("prosemirror-model").Node,
+    from: number,
+    to: number
+  ): boolean => {
+    if (to < 0 || from === Infinity || !doc.childCount) return false;
+    const clampedFrom = Math.max(0, Math.min(doc.content.size, from));
+    const clampedTo = Math.max(clampedFrom, Math.min(doc.content.size, to));
+    const resolvedFrom = doc.resolve(clampedFrom);
+    const resolvedTo = doc.resolve(clampedTo);
+    const startIdx = Math.max(
+      0,
+      resolvedFrom.depth === 0
+        ? resolvedFrom.index(0) - 1
+        : resolvedFrom.index(0)
+    );
+    const endIdx = Math.min(
+      doc.childCount - 1,
+      resolvedTo.depth === 0 ? resolvedTo.index(0) : resolvedTo.index(0)
+    );
+    for (let idx = startIdx; idx <= endIdx; idx += 1) {
+      if (doc.child(idx).type.name === "heading") return true;
+    }
+    return false;
+  };
+  return (
+    hasHeadingInRange(oldDoc, oldStart, oldEnd) ||
+    hasHeadingInRange(newDoc, newStart, newEnd)
+  );
+}
+
 export function createRichMarkdownEditor(
   host: HTMLElement,
   root: HTMLElement,
@@ -62,18 +139,18 @@ export function createRichMarkdownEditor(
   } | null = null;
   let compositionTimer: ReturnType<typeof setTimeout> | undefined;
   let destroyed = false;
-  let view: EditorView;
   const composition = useEditorComposition({
     onChange: (value) => options.composing(value)
   });
   function selection() {
+    const currentSelection = view.state.selection;
+    if (currentSelection.empty) {
+      const point = source.offset(view.state.doc, currentSelection.from);
+      return { start: point, end: point };
+    }
     return {
-      start: source.offset(view.state.doc, view.state.selection.from),
-      end: source.offset(
-        view.state.doc,
-        view.state.selection.to,
-        !view.state.selection.empty
-      )
+      start: source.offset(view.state.doc, currentSelection.from),
+      end: source.offset(view.state.doc, currentSelection.to, true)
     };
   }
   function commit() {
@@ -118,23 +195,9 @@ export function createRichMarkdownEditor(
     return { dom: figure };
   }
   function decorations(current: EditorState) {
-    let heading = 0;
-    return DecorationSet.create(
+    return buildHeadingDecorations(
       current.doc,
-      source.blocks(current.doc).map((block) => {
-        const attributes: Record<string, string> = {
-          class: "editable-markdown-block",
-          "data-src-start": String(block.start),
-          "data-src-end": String(block.end)
-        };
-        if (options.annotateHeadings && block.node.type.name === "heading")
-          attributes["data-markdown-heading-index"] = String(heading++);
-        return Decoration.node(
-          block.position,
-          block.position + block.node.nodeSize,
-          attributes
-        );
-      })
+      Boolean(options.annotateHeadings)
     );
   }
   function state(document = source.document) {
@@ -166,8 +229,23 @@ export function createRichMarkdownEditor(
           },
           state: {
             init: (_config, current) => decorations(current),
-            apply: (transaction, previous, _old, current) =>
-              transaction.docChanged ? decorations(current) : previous
+            apply: (transaction, previous, oldState, current) => {
+              if (transaction.getMeta(HEADING_DECO_REFRESH_META)) {
+                return decorations(current);
+              }
+              if (!transaction.docChanged) return previous;
+              if (!options.annotateHeadings) return DecorationSet.empty;
+              if (
+                transactionTouchesHeading(
+                  transaction,
+                  oldState.doc,
+                  current.doc
+                )
+              ) {
+                return decorations(current);
+              }
+              return previous.map(transaction.mapping, current.doc);
+            }
           },
           props: {
             decorations(current) {
@@ -270,7 +348,7 @@ export function createRichMarkdownEditor(
       }
     });
   }
-  view = createView();
+  const view = createView();
   const release = registerRichMarkdownEditor(root, {
     selection,
     select(start, end, focus = true) {
@@ -288,6 +366,9 @@ export function createRichMarkdownEditor(
   });
   return {
     update(next: RichMarkdownOptions) {
+      const prevEditable = options.editable;
+      const prevLabel = options.label;
+      const prevAnnotateHeadings = Boolean(options.annotateHeadings);
       const changedDocument = next.documentKey !== options.documentKey;
       const reset =
         changedDocument ||
@@ -318,19 +399,24 @@ export function createRichMarkdownEditor(
             )
           );
         }
-        if (changedDocument) {
-          view.destroy();
-          view = createView();
-        } else view.updateState(nextState);
+        view.updateState(nextState);
+      } else if (Boolean(next.annotateHeadings) !== prevAnnotateHeadings) {
+        view.updateState(
+          view.state.apply(
+            view.state.tr.setMeta(HEADING_DECO_REFRESH_META, true)
+          )
+        );
       }
-      view.setProps({
-        editable: () => options.editable,
-        attributes: {
-          class: "editable-markdown-document",
-          "aria-label": options.label,
-          spellcheck: "false"
-        }
-      });
+      if (next.editable !== prevEditable || next.label !== prevLabel) {
+        view.setProps({
+          editable: () => options.editable,
+          attributes: {
+            class: "editable-markdown-document",
+            "aria-label": options.label,
+            spellcheck: "false"
+          }
+        });
+      }
     },
     destroy() {
       destroyed = true;

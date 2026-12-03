@@ -18,3 +18,4 @@ export * from "./long-workspace/book";
 export * from "./long-workspace/latest-continuity";
 export * from "./long-workspace/workspace-files";
 export * from "./long-workspace/foreshadowing-markdown";
+export * from "./long-workspace/write-document-patch";

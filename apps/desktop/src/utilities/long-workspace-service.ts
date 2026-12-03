@@ -9,7 +9,6 @@ import {
   LongRestoreOperationsResultSchema,
   LongApplyLegacySyncAtPathInputSchema,
   LongApplyLegacySyncResultSchema,
-  LongBookSummarySchema,
   LongCommitChapterInputSchema,
   LongCommitChapterResultSchema,
   LongDeleteLedgerCommitInputSchema,
@@ -70,7 +69,6 @@ import {
   type LongSearchInput,
   type LongSearchResult,
   type LongUpdateBindingsInput,
-  type LongWorkspaceFileReference,
   type LongWorkspaceIndexResult,
   type LongIndexedFile,
   type LongWriteChapterInput,
@@ -495,24 +493,32 @@ export class LongWorkspaceService {
     input: LongWriteDocumentInput
   ): Promise<LongWriteDocumentResult> {
     const parsed = LongWriteDocumentInputSchema.parse(input);
-    const opened = await this.openProject(parsed);
-    const written = await this.store.writeDocument(opened.projectDirectory, {
+    const projectDirectory = await this.catalog.resolveProjectDirectory(
+      parsed.bookId
+    );
+    const written = await this.store.writeDocument(projectDirectory, {
+      bookId: parsed.bookId,
       fileId: parsed.fileId,
       content: parsed.content,
       ...(parsed.expectedUpdatedAt
         ? { expectedUpdatedAt: parsed.expectedUpdatedAt }
         : {})
     });
-    await this.updateCatalogSummaryBestEffort(
-      parsed.bookId,
-      written.summary,
-      "write-document"
-    );
-    const file = findWorkspaceFile(written.book.workspaceIndex, written.fileId);
+    // Only rewrite the registry summary when navigation actually changed; pure
+    // content edits leave navigation intact and catalog.list() self-heals
+    // updatedAt from deepwrite.json via the warm project read cache.
+    if (written.indexPatch.chapterBodyStatus !== undefined) {
+      await this.updateCatalogSummaryBestEffort(
+        parsed.bookId,
+        written.summary,
+        "write-document"
+      );
+    }
     return LongWriteDocumentResultSchema.parse({
       bookId: parsed.bookId,
-      file,
-      summary: LongBookSummarySchema.parse(written.summary)
+      file: written.file,
+      summary: written.summary,
+      indexPatch: written.indexPatch
     });
   }
 
@@ -732,52 +738,6 @@ function normalizeCreateInput(
       other: [...(input.linkedSkillIdsByKind?.other ?? [])]
     }
   };
-}
-
-function allWorkspaceFiles(
-  index: LongWorkspaceIndexResult["workspaceIndex"]
-): LongWorkspaceFileReference[] {
-  return [
-    index.bookLine,
-    ...index.worldbuilding.flatMap((category) =>
-      category.format === "text"
-        ? [category.file]
-        : [
-            ...(category.overview ? [category.overview] : []),
-            ...category.items.map(({ file }) => file)
-          ]
-    ),
-    ...(index.characterOverview ? [index.characterOverview] : []),
-    ...index.characterFiles.flatMap((entry) => [
-      entry.coreProfile,
-      entry.relationships
-    ]),
-    ...index.chapters.flatMap((entry) => [
-      entry.body,
-      entry.card,
-      entry.characterState,
-      entry.handoff,
-      entry.foreshadowingChanges,
-      ...(entry.worldReveals ? [entry.worldReveals] : []),
-      ...entry.characterContinuity.flatMap((continuity) => [
-        continuity.currentState,
-        continuity.history
-      ])
-    ]),
-    ...index.plot.storyPlots.map(({ file }) => file),
-    ...index.ledger.commits.map(({ recordFile }) => recordFile)
-  ];
-}
-
-function findWorkspaceFile(
-  index: LongWorkspaceIndexResult["workspaceIndex"],
-  fileId: string
-): LongWorkspaceFileReference {
-  const file = allWorkspaceFiles(index).find(
-    (candidate) => candidate.id === fileId
-  );
-  if (!file) throw new Error(`长篇文件不存在：${fileId}`);
-  return file;
 }
 
 interface SearchCursorContext {

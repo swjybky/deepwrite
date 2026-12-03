@@ -1,10 +1,6 @@
-import type { Node } from "prosemirror-model";
-import {
-  EditorState,
-  TextSelection,
-  type Transaction
-} from "prosemirror-state";
-import { richMarkdownParsers, serializeRichBlock } from "./markdown";
+import { Fragment, Slice, type Node } from "prosemirror-model";
+import { TextSelection, type Transaction } from "prosemirror-state";
+import { parseRichMarkdownWithTokens, serializeRichBlock } from "./markdown";
 import {
   imageTailParagraphPosition,
   withImageTailParagraph
@@ -27,31 +23,84 @@ interface OriginalBlock {
   text: string;
 }
 
+function findBlockByPosition(
+  blocks: readonly RichMarkdownBlock[],
+  position: number,
+  end: boolean
+): RichMarkdownBlock | undefined {
+  let low = 0;
+  let high = blocks.length - 1;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    const entry = blocks[mid]!;
+    const entryEnd = entry.position + entry.node.nodeSize;
+    if (end) {
+      if (position <= entry.position) {
+        high = mid - 1;
+      } else if (position > entryEnd) {
+        low = mid + 1;
+      } else {
+        return entry;
+      }
+    } else if (position < entry.position) {
+      high = mid - 1;
+    } else if (position >= entryEnd) {
+      low = mid + 1;
+    } else {
+      return entry;
+    }
+  }
+  return blocks.at(-1);
+}
+
+function findBlockByOffset(
+  blocks: readonly RichMarkdownBlock[],
+  offset: number
+): RichMarkdownBlock | undefined {
+  let low = 0;
+  let high = blocks.length - 1;
+  let match: RichMarkdownBlock | undefined;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    const entry = blocks[mid]!;
+    if (offset <= entry.end) {
+      match = entry;
+      high = mid - 1;
+    } else {
+      low = mid + 1;
+    }
+  }
+  return match ?? blocks.at(-1);
+}
+
 /** Untouched nodes retain their original Markdown, including unsupported literal text. */
 export class RichMarkdownSource {
   readonly document: Node;
   private originals = new WeakMap<Node, OriginalBlock>();
   private origins = new WeakMap<Node, OriginalBlock>();
+  private serializedBlocks = new WeakMap<Node, string>();
   private alignments = new WeakMap<
     Node,
     { canonical: string; operations: DiffOperation[] | undefined }
   >();
+  private cachedBlocksDoc: Node | null = null;
+  private cachedBlocks: RichMarkdownBlock[] = [];
+  private cachedSerializedDoc: Node | null = null;
+  private cachedSerialized = "";
   private prefix = "";
   private suffix = "";
   constructor(
     readonly original: string,
     images: boolean
   ) {
-    const parser = images
-      ? richMarkdownParsers.book
-      : richMarkdownParsers.plain;
-    this.document = withImageTailParagraph(parser.parse(original));
+    const { document, tokens } = parseRichMarkdownWithTokens(original, images);
+    this.document = withImageTailParagraph(document);
     const offsets = [0];
     for (let index = 0; index < original.length; index += 1)
       if (original[index] === "\n") offsets.push(index + 1);
     const ranges: { start: number; end: number }[] = [];
     let depth = 0;
-    for (const token of parser.tokenizer.parse(original, {})) {
+    for (const token of tokens) {
       if (depth === 0 && token.map && token.nesting >= 0) {
         const start = offsets[token.map[0]] ?? original.length;
         let end = offsets[token.map[1]] ?? original.length;
@@ -74,34 +123,100 @@ export class RichMarkdownSource {
     this.prefix = original.slice(0, ranges[0]?.start ?? 0);
     this.suffix = original.slice(ranges.at(-1)?.end ?? original.length);
   }
+  private serializeNode(node: Node): string {
+    let text = this.serializedBlocks.get(node);
+    if (text === undefined) {
+      text = serializeRichBlock(node);
+      this.serializedBlocks.set(node, text);
+    }
+    return text;
+  }
   /** Carry source boundaries through splits/joins, without reusing changed text. */
   track(transaction: Transaction): void {
-    const blocks: Node[] = [];
-    transaction.doc.forEach((node) => blocks.push(node));
+    const maps = transaction.mapping.maps;
+    if (!maps.length) return;
+    const before = transaction.before;
+    const beforeChildCount = before.childCount;
+    if (!beforeChildCount) return;
+
+    let touchedStart = Infinity;
+    let touchedEnd = -1;
+    for (let index = maps.length - 1; index >= 0; index -= 1) {
+      const stepMap = maps[index]!;
+      const inv =
+        index > 0 ? transaction.mapping.slice(0, index).invert() : null;
+      stepMap.forEach((oldStart, oldEnd) => {
+        const mappedStart = inv ? inv.map(oldStart, -1) : oldStart;
+        const mappedEnd = inv ? inv.map(oldEnd, 1) : oldEnd;
+        if (mappedStart < touchedStart) touchedStart = mappedStart;
+        if (mappedEnd > touchedEnd) touchedEnd = mappedEnd;
+      });
+    }
+    if (touchedEnd < 0 || touchedStart === Infinity) return;
+
+    const clampedStart = Math.max(
+      0,
+      Math.min(before.content.size, touchedStart)
+    );
+    const clampedEnd = Math.max(
+      clampedStart,
+      Math.min(before.content.size, touchedEnd)
+    );
+    const resolvedStart = before.resolve(clampedStart);
+    let startIndex = resolvedStart.index(0);
+    let position =
+      resolvedStart.depth > 0 ? resolvedStart.before(1) : resolvedStart.pos;
+    if (startIndex >= beforeChildCount) {
+      startIndex = beforeChildCount - 1;
+      position -= before.child(startIndex).nodeSize;
+    }
+    if (startIndex > 0) {
+      startIndex -= 1;
+      position -= before.child(startIndex).nodeSize;
+    }
+    const resolvedEnd = before.resolve(clampedEnd);
+    const endIndex = Math.min(beforeChildCount - 1, resolvedEnd.index(0) + 1);
+
     const mapped = new Map<number, OriginalBlock>();
-    transaction.before.forEach((node, position) => {
+    for (let index = startIndex; index <= endIndex; index += 1) {
+      const node = before.child(index);
+      const nodeSize = node.nodeSize;
       const origin = this.originals.get(node) ?? this.origins.get(node);
-      if (!origin) return;
-      const start = transaction.mapping.map(position, 1);
-      const end = transaction.mapping.map(position + node.nodeSize, -1);
-      if (end <= start) return;
-      const from = transaction.doc.resolve(start).index(0);
-      const to = transaction.doc.resolve(end);
-      const last = to.index(0) - (to.depth === 0 ? 1 : 0);
-      for (let index = from; index <= last; index += 1) {
-        const previous = mapped.get(index);
-        mapped.set(
-          index,
-          previous
-            ? { ...previous, last: origin.last, end: origin.end }
-            : origin
-        );
+      if (origin) {
+        const start = transaction.mapping.map(position, 1);
+        const end = transaction.mapping.map(position + nodeSize, -1);
+        if (end > start) {
+          const from = transaction.doc.resolve(start).index(0);
+          const to = transaction.doc.resolve(end);
+          const last = to.index(0) - (to.depth === 0 ? 1 : 0);
+          for (let target = from; target <= last; target += 1) {
+            const previous = mapped.get(target);
+            mapped.set(
+              target,
+              previous
+                ? { ...previous, last: origin.last, end: origin.end }
+                : origin
+            );
+          }
+        }
       }
-    });
-    for (const [index, origin] of mapped)
-      this.origins.set(blocks[index]!, origin);
+      position += nodeSize;
+    }
+    for (const [index, origin] of mapped) {
+      const targetNode = transaction.doc.child(index);
+      if (!this.originals.has(targetNode)) {
+        this.origins.set(targetNode, origin);
+      }
+    }
+    if (this.cachedBlocksDoc === transaction.doc) {
+      this.cachedBlocksDoc = null;
+    }
+    if (this.cachedSerializedDoc === transaction.doc) {
+      this.cachedSerializedDoc = null;
+    }
   }
   blocks(document: Node): RichMarkdownBlock[] {
+    if (this.cachedBlocksDoc === document) return this.cachedBlocks;
     const result: RichMarkdownBlock[] = [];
     let previous: OriginalBlock | undefined;
     let offset = this.prefix.length;
@@ -120,7 +235,7 @@ export class RichMarkdownSource {
           : "\n\n"
         : this.prefix;
       if (result.length) offset += before.length;
-      const text = original?.text ?? serializeRichBlock(node);
+      const text = original?.text ?? this.serializeNode(node);
       result.push({
         node,
         position,
@@ -132,46 +247,52 @@ export class RichMarkdownSource {
       offset += text.length;
       previous = origin;
     });
+    this.cachedBlocksDoc = document;
+    this.cachedBlocks = result;
     return result;
   }
   serialize(document: Node): string {
-    if (document.eq(this.document)) return this.original;
+    if (document === this.document) return this.original;
+    if (this.cachedSerializedDoc === document) return this.cachedSerialized;
+    if (document.eq(this.document)) {
+      this.cachedSerializedDoc = document;
+      this.cachedSerialized = this.original;
+      return this.original;
+    }
     const blocks = this.blocks(document);
-    if (blocks.length === 1 && !blocks[0]!.text) return "";
-    return (
-      blocks.map((block) => block.before + block.text).join("") + this.suffix
-    );
+    const result =
+      blocks.length === 1 && !blocks[0]!.text
+        ? ""
+        : blocks.map((block) => block.before + block.text).join("") +
+          this.suffix;
+    this.cachedSerializedDoc = document;
+    this.cachedSerialized = result;
+    return result;
   }
   offset(document: Node, position: number, end = false): number {
     const blocks = this.blocks(document);
-    const block =
-      blocks.find((entry) =>
-        end
-          ? position > entry.position &&
-            position <= entry.position + entry.node.nodeSize
-          : position >= entry.position &&
-            position < entry.position + entry.node.nodeSize
-      ) ?? blocks.at(-1);
+    const block = findBlockByPosition(blocks, position, end);
     if (!block) return 0;
     if (block.node.isAtom || position <= block.position)
       return end ? block.end : block.start;
     if (position >= block.position + block.node.nodeSize) return block.end;
-    if (!document.resolve(position).parent.inlineContent) {
-      const nearby = TextSelection.near(
-        document.resolve(position),
-        end ? -1 : 1
-      ).from;
+    const resolved = document.resolve(position);
+    if (!resolved.parent.inlineContent) {
+      const nearby = TextSelection.near(resolved, end ? -1 : 1).from;
       return nearby !== position
         ? this.offset(document, nearby, end)
         : block.start;
     }
     const marker = "\ufdd0";
-    const transaction = EditorState.create({ doc: document }).tr.insertText(
-      marker,
-      position
-    );
-    const node = transaction.doc.child(document.resolve(position).index(0));
-    const marked = serializeRichBlock(node);
+    const localDoc = document.type.create(null, block.node);
+    const localPos = position - block.position;
+    const marks = localDoc.resolve(localPos).marks();
+    const markedNode = localDoc.replace(
+      localPos,
+      localPos,
+      new Slice(Fragment.from(document.type.schema.text(marker, marks)), 0, 0)
+    ).firstChild!;
+    const marked = serializeRichBlock(markedNode);
     const point = marked.indexOf(marker);
     const canonical = marked.replace(marker, "");
     if (canonical === block.text) return block.start + point;
@@ -222,7 +343,7 @@ export class RichMarkdownSource {
       tail.position === imageTailParagraphPosition(document) &&
       offset >= tail.start
         ? tail
-        : (blocks.find((entry) => offset <= entry.end) ?? tail);
+        : findBlockByOffset(blocks, offset);
     if (!block) return 0;
     let closest = block.position,
       distance = Infinity;

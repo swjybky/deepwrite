@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { uiStorage } from "../utils/uiStorage";
 import { createScopedTranslator } from "../i18n";
-import { computed, ref } from "vue";
+import { computed, provide, ref } from "vue";
 import type {
   BookResourceDialogMode,
   CatalogLibraryEntryDragPayload,
@@ -25,6 +25,11 @@ import {
   parsePinnedResourceIds,
   PINNED_RESOURCE_STORAGE_KEY
 } from "../utils/pinnedResources";
+import { SIDEBAR_TREE_SELECTION } from "../composables/sidebarSelectionContext";
+import {
+  collectAncestorResourceIds,
+  createResourceTreeParentIndex
+} from "../utils/resourceTreeLookup";
 import AppIcon from "./AppIcon.vue";
 import TreeNodeItem from "./TreeNodeItem.vue";
 import TreeSection from "./TreeSection.vue";
@@ -107,6 +112,21 @@ const resourceDomainsByNodeId = computed(
       )
     )
 );
+const selectedIdRef = computed(() => props.selectedId);
+const parentIdByResourceId = computed(() =>
+  createResourceTreeParentIndex(
+    unpinnedSections.value,
+    pinnedResourceNodes.value
+  )
+);
+const selectedAncestorIds = computed(() =>
+  collectAncestorResourceIds(parentIdByResourceId.value, props.selectedId)
+);
+provide(SIDEBAR_TREE_SELECTION, {
+  selectedId: selectedIdRef,
+  selectedAncestorIds,
+  parentIdByResourceId
+});
 
 function toggleResourcePin(node: ResourceTreeNode): void {
   const pinned = pinnedResourceIds.value.includes(node.id);
@@ -169,7 +189,6 @@ const sidebarOrderDrag = useSidebarOrderDrag({
           :key="node.id"
           :node="node"
           :depth="0"
-          :selected-id="selectedId"
           pinnable
           pinned
           :pinned-ids="pinnedResourceIds"
@@ -211,7 +230,6 @@ const sidebarOrderDrag = useSidebarOrderDrag({
       v-for="section in unpinnedSections"
       :key="section.id"
       :section="section"
-      :selected-id="selectedId"
       :long-tree-actions-disabled="longTreeActionsDisabled"
       :pinned-ids="pinnedResourceIds"
       :library-entry-clipboard-domain="libraryEntryClipboardDomain"

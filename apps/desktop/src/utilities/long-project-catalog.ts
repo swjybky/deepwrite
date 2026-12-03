@@ -77,6 +77,14 @@ export class LongProjectCatalog {
   private readonly removeDirectory: (path: string) => Promise<void>;
   private readonly lockHooks: LongProjectCatalogOptions["lockHooks"];
   private writeChain: Promise<void> = Promise.resolve();
+  private readRegistryCache: {
+    dev: bigint;
+    ino: bigint;
+    size: bigint;
+    mtimeNs: bigint;
+    ctimeNs: bigint;
+    registry: LongProjectRegistry;
+  } | null = null;
 
   constructor(options: LongProjectCatalogOptions) {
     const root = options.userDataPath.trim();
@@ -505,15 +513,34 @@ export class LongProjectCatalog {
   }
 
   private async readRegistryForRead(): Promise<LongProjectRegistry> {
-    const primary = await readOptionalText(this.registryPath);
+    const metadata = await statOptionalRegistryFile(this.registryPath);
+    if (
+      metadata &&
+      this.readRegistryCache &&
+      this.readRegistryCache.dev === metadata.dev &&
+      this.readRegistryCache.ino === metadata.ino &&
+      this.readRegistryCache.size === metadata.size &&
+      this.readRegistryCache.mtimeNs === metadata.mtimeNs &&
+      this.readRegistryCache.ctimeNs === metadata.ctimeNs
+    ) {
+      return this.readRegistryCache.registry;
+    }
+    const primary = await readOptionalTextWithMetadata(this.registryPath);
     if (primary !== undefined) {
       try {
-        const parsed = parseReadableRegistry(JSON.parse(primary));
-        if (!parsed.changed) return parsed.registry;
+        const parsed = parseReadableRegistry(JSON.parse(primary.text));
+        if (!parsed.changed) {
+          this.readRegistryCache = {
+            ...primary.metadata,
+            registry: parsed.registry
+          };
+          return parsed.registry;
+        }
       } catch {
         // Repair below, re-reading under the lock before writing any copies.
       }
     }
+    this.readRegistryCache = null;
     return await this.mutate(() => this.readRegistry());
   }
 
@@ -561,6 +588,7 @@ export class LongProjectCatalog {
   }
 
   private async writeRegistry(registry: LongProjectRegistry): Promise<void> {
+    this.readRegistryCache = null;
     const parsed = parseRegistry(registry);
     await writeLongProjectRegistry(this.registryPath, parsed);
     await writeLongProjectRegistry(this.registryBackupPath, parsed).catch(
@@ -743,26 +771,42 @@ async function writeLongProjectRegistry(
   }
 }
 
-async function readOptionalText(path: string): Promise<string | undefined> {
+interface RegistryFileMetadata {
+  dev: bigint;
+  ino: bigint;
+  size: bigint;
+  mtimeNs: bigint;
+  ctimeNs: bigint;
+}
+
+async function statOptionalRegistryFile(
+  path: string
+): Promise<RegistryFileMetadata | undefined> {
   let handle: Awaited<ReturnType<typeof open>> | undefined;
   try {
     await assertSafeOptionalRegistryFile(path);
     handle = await open(path, constants.O_RDONLY | O_NOFOLLOW);
-    const details = await handle.stat();
-    const pathDetails = await lstat(path);
+    const details = await handle.stat({ bigint: true });
+    const pathDetails = await lstat(path, { bigint: true });
     if (
       !pathDetails.isFile() ||
       pathDetails.isSymbolicLink() ||
-      pathDetails.nlink !== 1 ||
+      pathDetails.nlink !== 1n ||
       pathDetails.dev !== details.dev ||
       pathDetails.ino !== details.ino ||
       !details.isFile() ||
-      details.nlink !== 1 ||
-      details.size > MAX_REGISTRY_BYTES
+      details.nlink !== 1n ||
+      details.size > BigInt(MAX_REGISTRY_BYTES)
     ) {
       throw new Error("长篇项目注册表不是安全的普通文件。");
     }
-    return await handle.readFile({ encoding: "utf8" });
+    return {
+      dev: details.dev,
+      ino: details.ino,
+      size: details.size,
+      mtimeNs: details.mtimeNs,
+      ctimeNs: details.ctimeNs
+    };
   } catch (error: unknown) {
     if (isMissingPathError(error)) return undefined;
     if (
@@ -776,6 +820,57 @@ async function readOptionalText(path: string): Promise<string | undefined> {
   } finally {
     await handle?.close().catch(() => undefined);
   }
+}
+
+async function readOptionalTextWithMetadata(
+  path: string
+): Promise<{ text: string; metadata: RegistryFileMetadata } | undefined> {
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
+  try {
+    await assertSafeOptionalRegistryFile(path);
+    handle = await open(path, constants.O_RDONLY | O_NOFOLLOW);
+    const details = await handle.stat({ bigint: true });
+    const pathDetails = await lstat(path, { bigint: true });
+    if (
+      !pathDetails.isFile() ||
+      pathDetails.isSymbolicLink() ||
+      pathDetails.nlink !== 1n ||
+      pathDetails.dev !== details.dev ||
+      pathDetails.ino !== details.ino ||
+      !details.isFile() ||
+      details.nlink !== 1n ||
+      details.size > BigInt(MAX_REGISTRY_BYTES)
+    ) {
+      throw new Error("长篇项目注册表不是安全的普通文件。");
+    }
+    const text = await handle.readFile({ encoding: "utf8" });
+    return {
+      text,
+      metadata: {
+        dev: details.dev,
+        ino: details.ino,
+        size: details.size,
+        mtimeNs: details.mtimeNs,
+        ctimeNs: details.ctimeNs
+      }
+    };
+  } catch (error: unknown) {
+    if (isMissingPathError(error)) return undefined;
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      (error.code === "ELOOP" || error.code === "EMLINK")
+    ) {
+      throw new Error("长篇项目注册表不能是符号链接或硬链接。");
+    }
+    throw error;
+  } finally {
+    await handle?.close().catch(() => undefined);
+  }
+}
+
+async function readOptionalText(path: string): Promise<string | undefined> {
+  return (await readOptionalTextWithMetadata(path))?.text;
 }
 
 async function ensureSafeRegistryDirectory(path: string): Promise<void> {

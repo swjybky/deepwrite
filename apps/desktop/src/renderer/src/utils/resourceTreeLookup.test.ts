@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { ResourceTreeNode, ResourceTreeSection } from "../types/workspace";
 import {
+  collectAncestorResourceIds,
   createResourceTreeLookup,
+  createResourceTreeOwnerIndex,
+  createResourceTreeParentIndex,
+  isResourceDescendantOf,
   resourceTreeOwnerId
 } from "./resourceTreeLookup";
 
@@ -99,5 +103,33 @@ describe("resource tree lookup", () => {
     expect(resourceTreeOwnerId(nodes, "character-item")).toBe("character-item");
     expect(resourceTreeOwnerId(nodes, "unknown")).toBe("unknown");
     expect(resourceTreeOwnerId(nodes, "")).toBe("");
+
+    const parentIndex = createResourceTreeParentIndex([
+      { id: "creation", label: "创作空间", icon: "book", nodes }
+    ]);
+    expect(parentIndex.get("character-item")).toBe("character-directory");
+    expect(parentIndex.get("character-directory")).toBe("book");
+    expect(parentIndex.get("book")).toBe("creation");
+    expect([
+      ...collectAncestorResourceIds(parentIndex, "character-item")
+    ]).toEqual(["character-directory", "book", "creation"]);
+    expect(isResourceDescendantOf(parentIndex, "book", "character-item")).toBe(
+      true
+    );
+    expect(isResourceDescendantOf(parentIndex, "character-item", "book")).toBe(
+      false
+    );
+
+    const ownerIndex = createResourceTreeOwnerIndex([
+      { id: "creation", label: "创作空间", icon: "book", nodes }
+    ]);
+    expect(ownerIndex.ownerIdByResourceId.get("overview-document")).toBe(
+      "character-directory"
+    );
+    expect(ownerIndex.ownerIdByResourceId.get("character-item")).toBe(
+      "character-item"
+    );
+    expect(ownerIndex.nodeIds.has("character-item")).toBe(true);
+    expect(ownerIndex.nodeIds.has("overview-document")).toBe(false);
   });
 });

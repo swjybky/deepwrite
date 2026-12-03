@@ -108,7 +108,10 @@ export function useWorkspaceResourceTreeCoordinator(
   );
 
   const longNavigationCache = createLongWorkspaceNavigationCache();
-  const longBookResourceNodes = computed<ResourceTreeNode[]>(() => {
+  const longBookResourceNodes = computed<ResourceTreeNode[]>((previous) => {
+    const previousById = new Map(
+      (previous ?? []).map((node) => [node.id, node] as const)
+    );
     const availableIds = new Set(options.longBooks.value.map(({ id }) => id));
     longNavigationCache.retain(availableIds);
     const unavailable = new Map(
@@ -116,46 +119,83 @@ export function useWorkspaceResourceTreeCoordinator(
         .filter(({ bookId }) => !availableIds.has(bookId))
         .map((diagnostic) => [diagnostic.bookId, diagnostic] as const)
     );
-    return [
+    const novelBadge = t("catalogWorkspace.novel");
+    const nextNodes: ResourceTreeNode[] = [
       ...options.longBooks.value.map((book) => {
         const workspaceIndex =
           book.id === options.activeLongBookId.value
             ? options.activeLongWorkspaceIndex.value
             : null;
+        const id = longBookResourceId(book.id);
+        const children = longNavigationCache.project(
+          book,
+          workspaceIndex,
+          locale.value,
+          i18n.global.messages.value[locale.value]
+        );
+        const prev = previousById.get(id);
+        if (
+          prev &&
+          !prev.unavailable &&
+          !prev.muted &&
+          prev.label === book.title &&
+          prev.badge === novelBadge &&
+          prev.children === children
+        ) {
+          return prev;
+        }
         return {
-          id: longBookResourceId(book.id),
+          id,
           label: book.title,
           icon: "book" as const,
-          badge: t("catalogWorkspace.novel"),
+          badge: novelBadge,
           workspaceType: "long" as const,
           longBookId: book.id,
           catalogNodeType: "long-book" as const,
           selectableBranch: true,
-          children: longNavigationCache.project(
-            book,
-            workspaceIndex,
-            locale.value,
-            i18n.global.messages.value[locale.value]
-          )
+          children
         };
       }),
-      ...[...unavailable.values()].map((diagnostic) => ({
-        id: longBookResourceId(diagnostic.bookId),
-        label: t("workspaceResourceTreeCoordinator.unavailableNovel", {
+      ...[...unavailable.values()].map((diagnostic) => {
+        const id = longBookResourceId(diagnostic.bookId);
+        const label = t("workspaceResourceTreeCoordinator.unavailableNovel", {
           bookId: diagnostic.bookId
-        }),
-        icon: "book" as const,
-        badge:
+        });
+        const badge =
           diagnostic.code === "invalid"
             ? t("workspaceResourceTreeCoordinator.novelFailedToReadProject")
-            : t("workspaceResourceTreeCoordinator.novelTemporarilyUnavailable"),
-        workspaceType: "long" as const,
-        longBookId: diagnostic.bookId,
-        catalogNodeType: "long-book" as const,
-        unavailable: true,
-        muted: true
-      }))
+            : t("workspaceResourceTreeCoordinator.novelTemporarilyUnavailable");
+        const prev = previousById.get(id);
+        if (
+          prev &&
+          prev.unavailable &&
+          prev.muted &&
+          prev.label === label &&
+          prev.badge === badge
+        ) {
+          return prev;
+        }
+        return {
+          id,
+          label,
+          icon: "book" as const,
+          badge,
+          workspaceType: "long" as const,
+          longBookId: diagnostic.bookId,
+          catalogNodeType: "long-book" as const,
+          unavailable: true,
+          muted: true
+        };
+      })
     ];
+    if (
+      previous &&
+      previous.length === nextNodes.length &&
+      nextNodes.every((node, index) => node === previous[index])
+    ) {
+      return previous;
+    }
+    return nextNodes;
   });
 
   const mysteryTreeBuilder =
