@@ -1,9 +1,13 @@
 import {
   CommandEnvelopeSchema,
+  createDwPresetSubagent,
   createEnvelope,
+  DW_PRESET_FORMAT,
+  DW_PRESET_SCHEMA_VERSION,
   type AntigravitySetupState,
   type CommandEnvelope,
-  type CommandResult
+  type CommandResult,
+  type DwPreset
 } from "@deepwrite/contracts";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -289,6 +293,8 @@ it("refreshes the mapping with the current profile and prompt locale before each
     expect(instructions.endsWith(rules)).toBe(true);
     expect(instructions).not.toMatch(/委派时|delegation prompt/u);
     expect(prepare.payload.members).toEqual([]);
+    expect(rules).toMatch(/按单智能体模式工作|Work as a single agent/u);
+    expect(rules).toMatch(/尽量不出现文件路径|avoid file paths/u);
     for (const term of [
       "materials/",
       ".agents/skills/",
@@ -301,14 +307,14 @@ it("refreshes the mapping with the current profile and prompt locale before each
     ])
       expect(rules).toContain(term);
     expect(prompt.payload.promptLocale).toBe(locale);
-    expect(prompt.payload.antigravityRuntime).toMatchObject(mapping);
+    expect(prompt.payload.externalAgentRuntime).toMatchObject(mapping);
     ctx.activeRuns.delete(runId);
     releaseConversationRun(ctx.activeRuns, sessionId, prompt.id);
   }
   expect(request).not.toHaveBeenCalled();
 });
 
-it("starts a long Antigravity run with the current profile, scoped materials and no team", async () => {
+it("starts a long Antigravity run with the current profile, scoped materials and the bound team", async () => {
   const sessionId = "long_antigravity_session";
   const runId = "long_antigravity_run";
   const { setup } = setupFixture();
@@ -350,9 +356,27 @@ it("starts a long Antigravity run with the current profile, scoped materials and
       return { status: "accepted", requestId: command.id, payload };
     }
   );
-  const requireAgentTeamConfigStore = vi.fn(() => {
-    throw new Error("Team lookup should not run");
-  });
+  const resolveTeam = vi.fn(async () => [
+    {
+      id: "chapter_writer",
+      name: "Chapter writer",
+      description: "Writes chapters",
+      systemPrompt: "Write the chapter",
+      enabled: true,
+      agentMode: "standard",
+      modelMode: "inherit"
+    },
+    {
+      id: "draft_reviewer",
+      name: "Draft reviewer",
+      description: "Reviews drafts",
+      systemPrompt: "Review the draft",
+      enabled: true,
+      agentMode: "pure-read",
+      modelMode: "inherit"
+    }
+  ]);
+  const requireAgentTeamConfigStore = () => ({ resolve: resolveTeam });
   const ctx = {
     activeRuns: new Map(),
     terminalRuns: new Set(),
@@ -386,12 +410,20 @@ it("starts a long Antigravity run with the current profile, scoped materials and
     workType: "long",
     workId: longWorkspace.bookId,
     instructions: expect.stringMatching(/^Custom synthetic long instructions/u),
-    rules: expect.stringContaining("single agent")
+    rules: expect.stringContaining("propose_continuity_commit"),
+    members: [
+      expect.objectContaining({ id: "chapter_writer", mcp: true }),
+      expect.objectContaining({ id: "draft_reviewer", mcp: false })
+    ]
   });
-  expect(prepare.payload).not.toHaveProperty("members");
+  expect(resolveTeam).toHaveBeenCalledWith("long", id, longWorkspace.bookId);
+  assert(prepare.payload.workType === "long");
+  expect(prepare.payload.rules).toContain(
+    "Draft reviewer: no DeepWrite tools; returns results only"
+  );
   expect(prompt.payload).toMatchObject({
     externalAgent: selection,
-    antigravityRuntime: longMapping,
+    externalAgentRuntime: longMapping,
     longAgentProfile: { systemPrompt },
     workspaceContext: { longWorkspace, materialCatalog: { scope } }
   });
@@ -407,7 +439,6 @@ it("starts a long Antigravity run with the current profile, scoped materials and
     resourceId: longWorkspace.bookId,
     materialScope: scope
   });
-  expect(requireAgentTeamConfigStore).not.toHaveBeenCalled();
 });
 
 it("keeps the default off and rejects both send entry points before any local or network activity", async () => {
@@ -676,20 +707,24 @@ it("marks program changes and runtime model rejection without replacing the cata
 it.each([
   {
     locale: "zh-CN",
-    delegation: "委派时把所需的作品文档内容附在委派说明里",
-    memberNote:
-      "你不能直接访问作品文档；所需正文或设定由主智能体在委派时附上。你只能读写映射目录里的素材、技能副本，并把结果交回主智能体。"
+    delegation: "委派时把所需正文或设定附在委派说明里",
+    withTools:
+      "你可以用 DeepWrite 工具读取作品并提交提案：用 call_mcp_tool 调用，ServerName 填 deepwrite_work，ToolName 填规则里列出的工具名（如 read、edit）。也可以读写映射目录里的素材、技能副本。不运行命令。完成后把结果和已提交的提案交回主智能体。",
+    withoutTools:
+      "你不能访问作品文档；所需正文或设定由主智能体在委派时附上。你只能读取映射目录里的素材、技能副本，只依据委派内容工作，把结果交回主智能体。"
   },
   {
     locale: "en-US",
     delegation:
-      "include the needed work document content in the delegation prompt",
-    memberNote:
-      "You cannot access work documents directly; the main agent will include the needed manuscript or story notes when delegating. Read and write only material and skill copies in the mapped directory, and return your results to the main agent."
+      "include the needed manuscript or story notes in the delegation prompt",
+    withTools:
+      "You can use the DeepWrite tools to read the work and submit proposals: call them through call_mcp_tool with ServerName deepwrite_work and the tool name from the rules (such as read or edit) as ToolName. You may also read and write material and skill copies in the mapped directory. Do not run commands. When done, return your results and the proposals you submitted to the main agent.",
+    withoutTools:
+      "You cannot access work documents; the main agent will include the needed manuscript or story notes when delegating. You may only read material and skill copies in the mapped directory. Work from the delegation and return your results to the main agent."
   }
 ] as const)(
   "writes localized team instructions and member files ($locale)",
-  async ({ locale, delegation, memberNote }) => {
+  async ({ locale, delegation, withTools, withoutTools }) => {
     const profile = await store.resolve("short", "short");
     const snapshot = catalogFixture();
     const workId = snapshot.books[0]!.id;
@@ -703,7 +738,14 @@ it.each([
       return {
         status: "accepted" as const,
         requestId: command.id,
-        payload: await prepareAntigravityMapping(root, command.payload, catalog)
+        payload: await prepareAntigravityMapping(
+          root,
+          command.payload,
+          catalog,
+          {
+            open: () => Promise.reject(new Error("Not a long work"))
+          }
+        )
       };
     });
     const member = {
@@ -715,22 +757,43 @@ it.each([
       agentMode: "standard",
       modelMode: "inherit"
     } as const;
+    const pure = {
+      ...member,
+      id: "member-2",
+      name: "Synthetic Researcher",
+      systemPrompt: "Collect facts",
+      agentMode: "pure-bare"
+    } as const;
     const { cwd } = await antigravity.prepareAntigravityWork(
       request,
       workId,
       profile,
       locale,
-      [member]
+      [member, pure]
     );
     const agentsDir = join(cwd, ".agents", "agents");
     const agents = await readdir(agentsDir);
-    expect(agents).toHaveLength(1);
-    const memberFile = await readFile(join(agentsDir, agents[0]!), "utf8");
-    expect(memberFile).toContain("tools: [read_file, edit_file, write_file]\n");
-    expect(memberFile).not.toMatch(/mcp_|run_command/u);
-    expect(memberFile).toContain(
-      `---\n${member.systemPrompt}\n\n${memberNote}\n`
+    expect(agents).toHaveLength(2);
+    const files = await Promise.all(
+      agents.map((name) => readFile(join(agentsDir, name), "utf8"))
     );
+    const memberFile = files.find((file) =>
+      file.includes(member.systemPrompt)
+    )!;
+    const pureFile = files.find((file) => file.includes(pure.systemPrompt))!;
+    expect(memberFile).toContain(
+      "inheritMcp: true\ntools: [read_file, edit_file, write_file]\n"
+    );
+    expect(memberFile).toContain(
+      `---\n${member.systemPrompt}\n\n${withTools}\n`
+    );
+    expect(pureFile).toContain("\ntools: [read_file]\n");
+    expect(pureFile).not.toContain("inheritMcp");
+    expect(pureFile).toContain(
+      `---\n${pure.systemPrompt}\n\n${withoutTools}\n`
+    );
+    for (const file of files)
+      expect(file).not.toMatch(/mcp_deepwrite|run_command/u);
 
     const readInstructions = () =>
       Promise.all([
@@ -739,10 +802,10 @@ it.each([
       ]);
     const [instructions, rules] = await readInstructions();
     expect(instructions).toContain(delegation);
-    expect(instructions).toContain(
-      `${JSON.stringify(member.name)}: ${agents[0]!.replace(/\.md$/u, "")}`
-    );
     expect(rules).toContain(delegation);
+    expect(rules).toContain(`  - ${pure.name}: `);
+    expect(rules).toMatch(/不定义新的子智能体|do not define new subagents/u);
+    expect(rules).not.toMatch(/按单智能体模式工作|Work as a single agent/u);
     await antigravity.prepareAntigravityWork(
       request,
       workId,
@@ -752,12 +815,402 @@ it.each([
     );
     expect(await readdir(agentsDir)).toEqual([]);
     expect(
-      (await readInstructions()).every((file) => file.includes(delegation))
-    ).toBe(true);
-
-    await antigravity.prepareAntigravityWork(request, workId, profile, locale);
-    expect(
-      (await readInstructions()).every((file) => !file.includes(delegation))
+      (await readInstructions()).every(
+        (file) =>
+          !file.includes(delegation) &&
+          /按单智能体模式工作|Work as a single agent/u.test(file)
+      )
     ).toBe(true);
   }
 );
+
+it("prepares and runs script works with the saved script profile and screenplay format rules", async () => {
+  const { agents } = await store.list("script");
+  const { id, welcomeShortcuts, readAccess } = agents[0]!;
+  await store.save({
+    workspaceType: "script",
+    agents: [
+      {
+        id,
+        systemPrompt: "自定义剧本主提示词",
+        welcomeShortcuts,
+        readAccess
+      }
+    ]
+  });
+  const scriptWorkspace = {
+    ...workspace,
+    id: "script-tool-test",
+    activeAgentId: "script" as const
+  };
+  const scriptMapping = { ...mapping, workId: scriptWorkspace.id };
+  const prepareCommand = CommandEnvelopeSchema.parse(
+    createEnvelope(
+      "antigravity.prepareWork",
+      { workId: scriptWorkspace.id, workType: "script" },
+      { id: "prepare_antigravity_script" }
+    )
+  );
+  const { setup } = setupFixture();
+  setup.setEnabled(true);
+  await setup.catalog("refresh");
+  vi.spyOn(antigravity, "resolveAntigravityProxy").mockResolvedValue(undefined);
+  const prepareRequest = vi.fn(
+    async (_target: string, command: CommandEnvelope) => ({
+      status: "accepted" as const,
+      requestId: command.id,
+      payload: scriptMapping
+    })
+  );
+  await expect(
+    handleAntigravitySetupCommand(
+      commandContext(setup, prepareRequest),
+      prepareCommand
+    )
+  ).resolves.toEqual({
+    status: "accepted",
+    requestId: prepareCommand.id,
+    payload: scriptMapping
+  });
+  expect(prepareRequest).toHaveBeenCalledExactlyOnceWith(
+    "core",
+    expect.objectContaining({
+      type: "core.antigravity_prepare_work",
+      payload: expect.objectContaining({
+        workId: scriptWorkspace.id,
+        workType: "script",
+        instructions: expect.stringMatching(
+          /^自定义剧本主提示词[\s\S]*剧本正文必须严格遵守以下格式/u
+        ),
+        rules: expect.stringContaining("剧本作品文档")
+      })
+    }),
+    60_000
+  );
+
+  const sessionId = "antigravity_script_session";
+  const runId = "antigravity_script_run";
+  const requestCommand = vi.fn(
+    async (
+      _target: string,
+      command: CommandEnvelope
+    ): Promise<CommandResult> => {
+      if (command.type === "core.antigravity_prepare_work") {
+        return {
+          status: "accepted",
+          requestId: command.id,
+          payload: scriptMapping
+        };
+      }
+      assert(command.type === "agent.prompt");
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: {
+          sessionId,
+          runId,
+          runtime: {
+            mode: "provider",
+            provider: "antigravity",
+            model: model.id
+          },
+          acceptedAt: "2026-11-28T00:00:00.000Z"
+        }
+      };
+    }
+  );
+  const ctx = {
+    activeRuns: new Map(),
+    terminalRuns: new Set(),
+    pendingUsageContexts: new Map(),
+    supervisor: { requestCommand },
+    requireWorkspaceAgentConfigStore: () => store,
+    antigravity: setup,
+    antigravityBridgeEntry: "/test/antigravity-bridge.js"
+  } as unknown as IpcCommandContext & {
+    antigravity: AntigravitySetup;
+    antigravityBridgeEntry: string;
+  };
+  const prompt = CommandEnvelopeSchema.parse(
+    createEnvelope(
+      "session.prompt",
+      {
+        sessionId,
+        message: "续写第一集开场",
+        workspaceContext: { scriptWorkspace },
+        externalAgent: selection
+      },
+      { id: "prompt_antigravity_script", context: { sessionId } }
+    )
+  );
+  await expect(handleSessionCommands(ctx, prompt)).resolves.toMatchObject({
+    status: "accepted"
+  });
+  expect(requestCommand).toHaveBeenCalledTimes(2);
+  const [, corePrepare] = requestCommand.mock.calls[0]!;
+  const [, agentPrompt] = requestCommand.mock.calls[1]!;
+  assert(
+    corePrepare.type === "core.antigravity_prepare_work" &&
+      corePrepare.payload.workType === "script"
+  );
+  assert(agentPrompt.type === "agent.prompt");
+  expect(agentPrompt.payload.scriptAgentProfile?.id).toBe("script");
+  expect(agentPrompt.payload.externalAgentRuntime).toMatchObject(scriptMapping);
+});
+
+const syntheticDwPreset: DwPreset = {
+  format: DW_PRESET_FORMAT,
+  schemaVersion: DW_PRESET_SCHEMA_VERSION,
+  id: "preset_keeper",
+  name: "掌世者预设",
+  description: "用于推演与写作的合成预设",
+  version: 2,
+  persona: {
+    name: "掌世者",
+    prompt: "你只忠于世界自身的逻辑与人物动机。",
+    dialogue: [
+      { speaker: "user", text: "你如何看待剧情反转？" },
+      { speaker: "persona", text: "反转必须长在既定事实里。" }
+    ]
+  },
+  groups: [
+    {
+      id: "style",
+      name: "文风",
+      variants: [
+        { id: "cold", name: "冷峻", content: "多用短句与客观白描。" },
+        { id: "warm", name: "温润", content: "注重感官细节与留白。" }
+      ]
+    }
+  ],
+  modes: [
+    {
+      id: "prose",
+      name: "正文写作",
+      selection: { style: "cold" },
+      requiredInputs: ["rules", "characters"],
+      instruction: "根据世界包与需求直接写出当前场景正文。"
+    },
+    {
+      id: "outline",
+      name: "剧情推演",
+      selection: { style: "warm" },
+      requiredInputs: ["state"],
+      instruction: "给出下一阶段的推进脉络。"
+    }
+  ],
+  samples: []
+};
+
+it.each([
+  {
+    locale: "zh-CN",
+    dialogueHeading: "## 示范对话",
+    boundary: "【DW 预设运行边界】",
+    rosterFragment:
+      "DW 预设·零工具（搭配「正文写作」；必填世界包：规则、人物）",
+    delegationFragment: "委派 DW 预设成员（掌世者）时：",
+    worldHeading: "### 规则"
+  },
+  {
+    locale: "en-US",
+    dialogueHeading: "## Example dialogue",
+    boundary: "[DW Preset Runtime Boundary]",
+    rosterFragment:
+      'DW preset, no tools (mode "正文写作"; required world inputs: Rules, Characters)',
+    delegationFragment:
+      'When delegating to a DW preset member ("world keeper"):',
+    worldHeading: "### Rules"
+  }
+] as const)(
+  "compiles DW preset members into zero-tool pure subagents with delegation rules ($locale)",
+  async ({
+    locale,
+    dialogueHeading,
+    boundary,
+    rosterFragment,
+    delegationFragment,
+    worldHeading
+  }) => {
+    const profile = await store.resolve("short", "short");
+    const snapshot = catalogFixture();
+    const workId = snapshot.books[0]!.id;
+    const catalog = new FolderCatalogStore({ userDataPath: root });
+    await catalog.migrateSnapshot(snapshot);
+    const request = vi.fn(async (_target: string, command: CommandEnvelope) => {
+      assert(
+        command.type === "core.antigravity_prepare_work" &&
+          command.payload.workType === "short"
+      );
+      return {
+        status: "accepted" as const,
+        requestId: command.id,
+        payload: await prepareAntigravityMapping(
+          root,
+          command.payload,
+          catalog,
+          { open: () => Promise.reject(new Error("Not a long work")) }
+        )
+      };
+    });
+    const presetMember = createDwPresetSubagent({
+      id: "member_preset",
+      name: "掌世写作官",
+      description: "基于世界包推演并交付场景正文",
+      preset: syntheticDwPreset,
+      defaultMode: "prose",
+      variantOverrides: { style: "warm" },
+      model: { modelMode: "inherit" }
+    });
+    const { cwd } = await antigravity.prepareAntigravityWork(
+      request,
+      workId,
+      profile,
+      locale,
+      [presetMember]
+    );
+    const agentsDir = join(cwd, ".agents", "agents");
+    const agents = await readdir(agentsDir);
+    expect(agents).toHaveLength(1);
+    const memberFile = await readFile(join(agentsDir, agents[0]!), "utf8");
+    expect(memberFile).toContain("\ntools: []\n");
+    expect(memberFile).not.toContain("inheritMcp");
+    expect(memberFile).not.toContain("read_file");
+    expect(memberFile).not.toContain("运行时使用预设编译出的提示词");
+    expect(memberFile).not.toContain("素材、技能副本");
+    expect(memberFile).toContain(syntheticDwPreset.persona.prompt);
+    expect(memberFile).toContain(dialogueHeading);
+    expect(memberFile).toContain("反转必须长在既定事实里。");
+    expect(memberFile).toContain("注重感官细节与留白。");
+    expect(memberFile).not.toContain("多用短句与客观白描。");
+    expect(memberFile).toContain("根据世界包与需求直接写出当前场景正文。");
+    expect(memberFile).toContain(boundary);
+    expect(memberFile).toContain("<推演>");
+    expect(memberFile).toContain("<交付>");
+
+    const instructions = await readFile(join(cwd, "AGENTS.md"), "utf8");
+    const rules = await readFile(
+      join(cwd, ".agents", "rules", "deepwrite.md"),
+      "utf8"
+    );
+    for (const file of [instructions, rules]) {
+      expect(file).toContain(rosterFragment);
+      expect(file).toContain(delegationFragment);
+      expect(file).toContain("〈世界〉");
+      expect(file).toContain(worldHeading);
+      expect(file).toContain("〈需求〉");
+    }
+  }
+);
+
+it("gates DW preset team members behind experimentalDwPreset when launching Antigravity", async () => {
+  const { setup } = setupFixture();
+  setup.setEnabled(true);
+  await setup.catalog("refresh");
+  vi.spyOn(antigravity, "resolveAntigravityProxy").mockResolvedValue(undefined);
+  const presetMember = createDwPresetSubagent({
+    id: "member_preset",
+    name: "掌世写作官",
+    description: "基于世界包推演并交付场景正文",
+    preset: syntheticDwPreset,
+    defaultMode: "prose",
+    variantOverrides: {},
+    model: { modelMode: "inherit" }
+  });
+  const normalMember = {
+    id: "member_plain",
+    name: "Plain Reviewer",
+    description: "Checks continuity",
+    systemPrompt: "Check continuity",
+    enabled: true,
+    agentMode: "standard" as const,
+    modelMode: "inherit" as const
+  };
+  let experimentalDwPreset = false;
+  const preparedMembers: Array<
+    Array<{ id: string; tools: string | undefined }>
+  > = [];
+  const requestCommand = vi.fn(
+    async (
+      _target: string,
+      command: CommandEnvelope
+    ): Promise<CommandResult> => {
+      if (command.type === "core.antigravity_prepare_work") {
+        preparedMembers.push(
+          command.payload.members.map(({ id, tools }) => ({ id, tools }))
+        );
+        return {
+          status: "accepted",
+          requestId: command.id,
+          payload: mapping
+        };
+      }
+      assert(command.type === "agent.prompt");
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: {
+          sessionId: command.payload.sessionId,
+          runId: `run_${preparedMembers.length}`,
+          runtime: {
+            mode: "provider",
+            provider: "antigravity",
+            model: model.id
+          },
+          acceptedAt: "2026-11-28T00:00:00.000Z"
+        }
+      };
+    }
+  );
+  const ctx = {
+    activeRuns: new Map(),
+    terminalRuns: new Set(),
+    pendingUsageContexts: new Map(),
+    supervisor: { requestCommand },
+    requireWorkspaceAgentConfigStore: () => store,
+    requireAgentTeamConfigStore: () => ({
+      resolve: async () => [normalMember, presetMember]
+    }),
+    requireGeneralSettingsStore: () => ({
+      list: async () => ({ settings: { experimentalDwPreset } })
+    }),
+    antigravity: setup,
+    antigravityBridgeEntry: "/test/antigravity-bridge.js"
+  } as unknown as IpcCommandContext & {
+    antigravity: AntigravitySetup;
+    antigravityBridgeEntry: string;
+  };
+  const sendTeamPrompt = (sessionId: string) =>
+    handleSessionCommands(
+      ctx,
+      CommandEnvelopeSchema.parse(
+        createEnvelope(
+          "session.prompt",
+          {
+            sessionId,
+            message: "开始写作",
+            agentTeamMode: "team",
+            workspaceContext: { shortWorkspace: workspace },
+            externalAgent: selection
+          },
+          { id: `prompt_${sessionId}`, context: { sessionId } }
+        )
+      )
+    );
+
+  await expect(sendTeamPrompt("ag_preset_off")).resolves.toMatchObject({
+    status: "accepted"
+  });
+  experimentalDwPreset = true;
+  await expect(sendTeamPrompt("ag_preset_on")).resolves.toMatchObject({
+    status: "accepted"
+  });
+
+  expect(preparedMembers).toEqual([
+    [{ id: "member_plain", tools: "full" }],
+    [
+      { id: "member_plain", tools: "full" },
+      { id: "member_preset", tools: "none" }
+    ]
+  ]);
+});

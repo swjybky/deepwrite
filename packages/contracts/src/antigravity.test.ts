@@ -10,6 +10,7 @@ import {
   SessionPromptCommandPayloadSchema
 } from "./session/commands";
 import { shortWorkspaceRuntimeFixture } from "./index.test-support";
+import { DEFAULT_SCRIPT_WORKSPACE_AGENT_PROFILES } from "./script-agent-settings";
 import { DEFAULT_SHORT_WORKSPACE_AGENT_PROFILES } from "./workspace";
 import { DEFAULT_LONG_AGENT_PROFILES } from "./long-workspace";
 
@@ -139,9 +140,10 @@ describe("Antigravity prompt contract", () => {
     }
   });
 
-  it("binds Antigravity to the active long book and rejects mapping members", () => {
+  it("binds Antigravity to the active long book and accepts mapped members", () => {
     const bookId = "longbook_fixture";
-    const antigravityRuntime = {
+    const externalAgentRuntime = {
+      provider: "antigravity",
       workId: bookId,
       cwd: "/placeholder/work",
       home: "/placeholder/home",
@@ -186,7 +188,7 @@ describe("Antigravity prompt contract", () => {
     const internal = {
       ...longPrompt,
       longAgentProfile: DEFAULT_LONG_AGENT_PROFILES[0],
-      antigravityRuntime
+      externalAgentRuntime
     };
     expect(
       SessionPromptCommandPayloadSchema.safeParse(longPrompt).success
@@ -197,8 +199,8 @@ describe("Antigravity prompt contract", () => {
     expect(
       AgentPromptCommandPayloadSchema.safeParse({
         ...internal,
-        antigravityRuntime: {
-          ...antigravityRuntime,
+        externalAgentRuntime: {
+          ...externalAgentRuntime,
           workId: prompt.workspaceContext.shortWorkspace.id
         }
       }).success
@@ -207,7 +209,8 @@ describe("Antigravity prompt contract", () => {
       workId: bookId,
       workType: "long",
       instructions: "Synthetic",
-      rules: "No copies"
+      rules: "Synthetic rules",
+      members: []
     };
     const mappingCommand = (payload: object) =>
       CommandEnvelopeSchema.safeParse(
@@ -215,8 +218,42 @@ describe("Antigravity prompt contract", () => {
           id: "prepare"
         })
       );
+    const member = {
+      id: "reviewer",
+      name: "Reviewer",
+      description: "Checks facts",
+      prompt: "Synthetic role",
+      mcp: true
+    };
     expect(mappingCommand(mapping).success).toBe(true);
-    expect(mappingCommand({ ...mapping, members: [] }).success).toBe(false);
+    expect(mappingCommand({ ...mapping, members: [member] }).success).toBe(
+      true
+    );
+    expect(
+      mappingCommand({
+        ...mapping,
+        members: [{ ...member, mcp: false, tools: "none" }]
+      }).success
+    ).toBe(true);
+    expect(
+      mappingCommand({
+        ...mapping,
+        members: [{ ...member, tools: "invalid" }]
+      }).success
+    ).toBe(false);
+    const { mcp: _mcp, ...withoutMcp } = member;
+    expect(mappingCommand({ ...mapping, members: [withoutMcp] }).success).toBe(
+      false
+    );
+    expect(
+      CommandEnvelopeSchema.safeParse(
+        createEnvelope(
+          "antigravity.mappingChanges",
+          { workId: bookId },
+          { id: "changes" }
+        )
+      ).success
+    ).toBe(true);
     expect(
       mappingCommand({ ...mapping, workType: "short", members: [] }).success
     ).toBe(false);
@@ -227,7 +264,8 @@ describe("Antigravity prompt contract", () => {
       ...prompt,
       agentProfile: DEFAULT_SHORT_WORKSPACE_AGENT_PROFILES[0]
     };
-    const antigravityRuntime = {
+    const externalAgentRuntime = {
+      provider: "antigravity",
       workId: prompt.workspaceContext.shortWorkspace.id,
       cwd: "/placeholder/work",
       home: "/placeholder/home",
@@ -243,14 +281,78 @@ describe("Antigravity prompt contract", () => {
     expect(
       AgentPromptCommandPayloadSchema.safeParse({
         ...internalPrompt,
-        antigravityRuntime
+        externalAgentRuntime
       }).success
     ).toBe(true);
     expect(
       AgentPromptCommandPayloadSchema.safeParse({
         ...internalPrompt,
-        antigravityRuntime: { ...antigravityRuntime, workId: "book_other" }
+        externalAgentRuntime: { ...externalAgentRuntime, workId: "book_other" }
       }).success
     ).toBe(false);
+  });
+
+  it("accepts script workspace prompts, preparation, and mapping commands", () => {
+    const scriptWorkspace = {
+      ...shortWorkspaceRuntimeFixture(),
+      id: "script_fixture",
+      activeAgentId: "script" as const
+    };
+    const scriptPrompt = {
+      ...prompt,
+      workspaceContext: { scriptWorkspace }
+    };
+    const externalAgentRuntime = {
+      provider: "antigravity" as const,
+      workId: scriptWorkspace.id,
+      cwd: "/placeholder/work",
+      home: "/placeholder/home",
+      tmp: "/placeholder/tmp",
+      sessionsFile: "/placeholder/sessions.json",
+      executable: "/placeholder/agy",
+      bridgeCommand: "/placeholder/deepwrite",
+      bridgeEntry: "/placeholder/bridge.js"
+    };
+    expect(
+      SessionPromptCommandPayloadSchema.safeParse(scriptPrompt).success
+    ).toBe(true);
+    expect(
+      AgentPromptCommandPayloadSchema.safeParse({
+        ...scriptPrompt,
+        scriptAgentProfile: DEFAULT_SCRIPT_WORKSPACE_AGENT_PROFILES[0],
+        externalAgentRuntime
+      }).success
+    ).toBe(true);
+    expect(
+      AgentPromptCommandPayloadSchema.safeParse({
+        ...scriptPrompt,
+        scriptAgentProfile: DEFAULT_SCRIPT_WORKSPACE_AGENT_PROFILES[0],
+        externalAgentRuntime: { ...externalAgentRuntime, workId: "book_other" }
+      }).success
+    ).toBe(false);
+    expect(
+      CommandEnvelopeSchema.safeParse(
+        createEnvelope(
+          "antigravity.prepareWork",
+          { workId: scriptWorkspace.id, workType: "script" },
+          { id: "prepare_script" }
+        )
+      ).success
+    ).toBe(true);
+    expect(
+      CommandEnvelopeSchema.safeParse(
+        createEnvelope(
+          "core.antigravity_prepare_work",
+          {
+            workId: scriptWorkspace.id,
+            workType: "script",
+            instructions: "Synthetic script prompt",
+            rules: "Synthetic rules",
+            members: []
+          },
+          { id: "core_prepare_script" }
+        )
+      ).success
+    ).toBe(true);
   });
 });

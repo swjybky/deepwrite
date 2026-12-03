@@ -3,15 +3,6 @@ import { EnvelopeBaseSchema } from "./envelope";
 import { LongAgentIdSchema, type LongAgentId } from "./long-workspace/agents";
 import { LongBookIdSchema } from "./long-workspace/ids";
 
-export const ExternalAgentSelectionSchema = z.object({
-  provider: z.literal("antigravity"),
-  model: z.string().trim().min(1).max(200),
-  thoughtLevel: z.string().trim().min(1).max(80).optional()
-});
-export type ExternalAgentSelection = z.infer<
-  typeof ExternalAgentSelectionSchema
->;
-
 const OptionSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1)
@@ -197,19 +188,33 @@ export const AntigravityWorkInputSchema = z.object({
     .refine((id) => !/^longbook_/iu.test(id))
 });
 const AntigravityLongWorkInputSchema = z.object({ workId: LongBookIdSchema });
+/** A short, script, or long work, for the mapping operations all three share. */
+export const AntigravityMappedWorkInputSchema = z.object({
+  workId: AntigravityWorkInputSchema.shape.workId.or(LongBookIdSchema)
+});
+/** A team member mapped to a native subagent; `mcp` gives it the DeepWrite tools. */
+const AntigravityTeamMemberSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  prompt: z.string(),
+  mcp: z.boolean(),
+  tools: z.enum(["full", "read", "none"]).optional()
+});
 export const AntigravityPrepareWorkInputSchema = z.union([
-  AntigravityWorkInputSchema.extend({ longAgentId: z.undefined().optional() }),
+  AntigravityWorkInputSchema.extend({
+    workType: z.enum(["short", "script"]).optional(),
+    longAgentId: z.undefined().optional()
+  }),
   AntigravityLongWorkInputSchema.extend({ longAgentId: LongAgentIdSchema })
 ]);
-export const AntigravityMappingResultSchema = AntigravityWorkInputSchema.extend(
-  {
-    workId: AntigravityWorkInputSchema.shape.workId.or(LongBookIdSchema),
+export const AntigravityMappingResultSchema =
+  AntigravityMappedWorkInputSchema.extend({
     cwd: z.string().min(1),
     home: z.string().min(1),
     tmp: z.string().min(1),
     sessionsFile: z.string().min(1)
-  }
-);
+  });
 export type AntigravityMappingResult = z.infer<
   typeof AntigravityMappingResultSchema
 >;
@@ -239,7 +244,7 @@ const WritebackEntrySchema = z.object({
 });
 export type AntigravityWritebackEntry = z.infer<typeof WritebackEntrySchema>;
 export const AntigravityWritebackInputSchema =
-  AntigravityWorkInputSchema.extend({
+  AntigravityMappedWorkInputSchema.extend({
     entries: z
       .array(WritebackEntrySchema)
       .min(1)
@@ -315,7 +320,7 @@ export function createAntigravityProcessEnvironment(
     ...Object.fromEntries(
       Object.entries(base).filter(
         ([key]) =>
-          !/^(?:(?:GEMINI|GOOGLE|AGY|ANTIGRAVITY)_|(?:BROWSER|ELECTRON_RUN_AS_NODE|NODE_OPTIONS|TMPDIR|TMP|TEMP)$)/iu.test(
+          !/^(?:(?:GEMINI|GOOGLE|AGY|ANTIGRAVITY|DEEPWRITE_AG_MCP)_|(?:BROWSER|ELECTRON_RUN_AS_NODE|NODE_OPTIONS|TMPDIR|TMP|TEMP)$)/iu.test(
             key
           )
       )
@@ -412,7 +417,7 @@ export const AntigravityCommandSchemas = [
   }),
   EnvelopeBaseSchema.extend({
     type: z.literal("antigravity.mappingChanges"),
-    payload: AntigravityWorkInputSchema
+    payload: AntigravityMappedWorkInputSchema
   }),
   EnvelopeBaseSchema.extend({
     type: z.literal("antigravity.applyMappingWriteback"),
@@ -425,19 +430,19 @@ export const AntigravityCommandSchemas = [
         workType: z.literal("short"),
         instructions: z.string().min(1),
         rules: z.string().min(1),
-        members: z.array(
-          z.object({
-            id: z.string(),
-            name: z.string(),
-            description: z.string(),
-            prompt: z.string()
-          })
-        )
+        members: z.array(AntigravityTeamMemberSchema)
+      }),
+      AntigravityWorkInputSchema.extend({
+        workType: z.literal("script"),
+        instructions: z.string().min(1),
+        rules: z.string().min(1),
+        members: z.array(AntigravityTeamMemberSchema)
       }),
       AntigravityLongWorkInputSchema.extend({
         workType: z.literal("long"),
         instructions: z.string().min(1),
-        rules: z.string().min(1)
+        rules: z.string().min(1),
+        members: z.array(AntigravityTeamMemberSchema)
       }).strict()
     ])
   }),
@@ -479,7 +484,7 @@ export interface AntigravityApi {
   status(refresh?: boolean): Promise<AntigravityStatus>;
   prepareWork(
     workId: string,
-    longAgentId?: LongAgentId
+    target?: LongAgentId | "short" | "script"
   ): Promise<AntigravityMappingResult>;
   runForVerification(
     input: import("./external-control/run-tools").AntigravityVerificationRunInput

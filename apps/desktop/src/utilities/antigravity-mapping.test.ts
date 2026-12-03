@@ -10,7 +10,6 @@ import {
 } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import {
-  prepareAntigravityLongMapping,
   prepareAntigravityMapping,
   readMappingFiles
 } from "./antigravity-mapping";
@@ -41,6 +40,11 @@ async function fileContents(root: string): Promise<string[]> {
   return result;
 }
 
+const unusedLong = {
+  open: () => Promise.reject(new Error("Not a long work")),
+  resolveProjectDirectory: () => Promise.reject(new Error("Not a long work"))
+};
+
 const input = {
   workType: "short" as const,
   workId: "book-existing",
@@ -51,7 +55,8 @@ const input = {
       id: "member-1",
       name: "Synthetic Reviewer",
       description: "Review the draft",
-      prompt: "Check continuity"
+      prompt: "Check continuity",
+      mcp: false
     }
   ]
 };
@@ -67,7 +72,8 @@ describe("Antigravity Core mapping", () => {
       const { cwd } = await prepareAntigravityMapping(
         join(root, "profile"),
         input,
-        store
+        store,
+        unusedLong
       );
       const files = await fileContents(cwd);
       expect(files.join("\n")).not.toContain("门外一直在下雨");
@@ -107,7 +113,8 @@ describe("Antigravity Core mapping", () => {
       await prepareAntigravityMapping(
         join(root, "profile"),
         { ...input, members: [] },
-        store
+        store,
+        unusedLong
       );
       expect(await readFile(join(cwd, material.path), "utf8")).toBe(
         "Edited mapping copy"
@@ -115,6 +122,46 @@ describe("Antigravity Core mapping", () => {
       expect((await fileContents(cwd)).join("\n")).not.toMatch(
         /保持短句和悬念|Check continuity/u
       );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("retires an interrupted legacy run without removing the plugin directory or other servers", async () => {
+    const root = await makeTemporaryRoot("dw-ag-legacy-");
+    try {
+      const profile = join(root, "profile");
+      const store = new FolderCatalogStore({ userDataPath: profile });
+      await store.migrateSnapshot(catalogFixture());
+      const { cwd } = await prepareAntigravityMapping(
+        profile,
+        input,
+        store,
+        unusedLong
+      );
+      const dir = join(cwd, ".agents", "plugins", "deepwrite");
+      const file = join(dir, "mcp_config.json");
+      await mkdir(dir, { recursive: true });
+      const other = { command: "synthetic" };
+      await writeFile(
+        file,
+        JSON.stringify({
+          mcpServers: {
+            other,
+            deepwrite: {
+              env: {
+                ELECTRON_RUN_AS_NODE: "1",
+                DEEPWRITE_AG_MCP_SOCKET: "synthetic",
+                DEEPWRITE_AG_MCP_TOKEN_FILE: "expired.token"
+              }
+            }
+          }
+        })
+      );
+      await prepareAntigravityMapping(profile, input, store, unusedLong);
+      expect(JSON.parse(await readFile(file, "utf8"))).toEqual({
+        mcpServers: { other }
+      });
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -132,7 +179,12 @@ describe("Antigravity Core mapping", () => {
       source.materials[0]!.entries[0]!.body = "first\nsecond\nthird\n";
       const store = new FolderCatalogStore({ userDataPath: root });
       await store.migrateSnapshot(source);
-      const { cwd } = await prepareAntigravityMapping(root, input, store);
+      const { cwd } = await prepareAntigravityMapping(
+        root,
+        input,
+        store,
+        unusedLong
+      );
       const manifestPath = join(cwd, ".deepwrite", "manifest.json");
       const before = await readMappingFiles(manifestPath, input.workId);
       const material = before.find(({ kind }) => kind === "material")!;
@@ -146,7 +198,7 @@ describe("Antigravity Core mapping", () => {
       const changed = "first\nreplace\nthird\nfourth\n";
       await writeFile(copyPath, changed);
       expect(
-        await antigravityMappingChanges(root, input.workId, store)
+        await antigravityMappingChanges(root, input.workId, store, unusedLong)
       ).toEqual([
         {
           path: material.path,
@@ -171,13 +223,14 @@ describe("Antigravity Core mapping", () => {
         content: current
       });
       expect(
-        await antigravityMappingChanges(root, input.workId, store)
+        await antigravityMappingChanges(root, input.workId, store, unusedLong)
       ).toMatchObject([{ additions: 2, deletions: 1, conflict: true }]);
       const apply = (action: "apply" | "discard") =>
         applyAntigravityMappingWriteback(
           root,
           { workId: input.workId, entries: [{ path: material.path, action }] },
-          store
+          store,
+          unusedLong
         );
       expect(await apply("apply")).toEqual([
         { path: material.path, status: "conflict" }
@@ -199,7 +252,7 @@ describe("Antigravity Core mapping", () => {
         sha256: createHash("sha256").update(current).digest("hex")
       });
       expect(
-        await antigravityMappingChanges(root, input.workId, store)
+        await antigravityMappingChanges(root, input.workId, store, unusedLong)
       ).toEqual([]);
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -214,7 +267,12 @@ describe("Antigravity Core mapping", () => {
         "---\nname: DeepWrite name\ndescription: help\ncustom: keep\n---\nBefore\n";
       const store = new FolderCatalogStore({ userDataPath: root });
       await store.migrateSnapshot(source);
-      const { cwd } = await prepareAntigravityMapping(root, input, store);
+      const { cwd } = await prepareAntigravityMapping(
+        root,
+        input,
+        store,
+        unusedLong
+      );
       const manifestPath = join(cwd, ".deepwrite", "manifest.json");
       const copies = (
         await readMappingFiles(manifestPath, input.workId)
@@ -236,7 +294,8 @@ describe("Antigravity Core mapping", () => {
             workId: input.workId,
             entries: copies.map(({ path }) => ({ path, action: "apply" }))
           },
-          store
+          store,
+          unusedLong
         )
       ).toEqual(
         copies.map(({ path, libraryId }) => ({
@@ -263,7 +322,7 @@ describe("Antigravity Core mapping", () => {
         ).toBe(document.revision);
       }
       expect(
-        await antigravityMappingChanges(root, input.workId, store)
+        await antigravityMappingChanges(root, input.workId, store, unusedLong)
       ).toEqual([]);
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -275,7 +334,12 @@ describe("Antigravity Core mapping", () => {
     try {
       const store = new FolderCatalogStore({ userDataPath: root });
       await store.migrateSnapshot(catalogFixture());
-      const { cwd } = await prepareAntigravityMapping(root, input, store);
+      const { cwd } = await prepareAntigravityMapping(
+        root,
+        input,
+        store,
+        unusedLong
+      );
       const manifestPath = join(cwd, ".deepwrite", "manifest.json");
       const file = (await readMappingFiles(manifestPath, input.workId)).find(
         ({ kind }) => kind === "material"
@@ -284,7 +348,8 @@ describe("Antigravity Core mapping", () => {
         applyAntigravityMappingWriteback(
           root,
           { workId: input.workId, entries: [{ path, action: "discard" }] },
-          store
+          store,
+          unusedLong
         );
       await expect(apply("materials/x/../../outside.md")).rejects.toThrow();
       await expect(apply("C:\\outside.md")).rejects.toThrow();
@@ -299,64 +364,131 @@ describe("Antigravity Core mapping", () => {
     }
   });
 
-  it("writes only rules for registered long works and isolates each mapping", async () => {
+  it("maps long works like short works, with copies, members and cleanup", async () => {
     const root = await realpath(await makeTemporaryRoot("dw-ag-map-long-"));
     try {
       const books = join(root, "books");
       await mkdir(books);
-      const catalog = new LongWorkspaceService({ userDataPath: root });
-      const first = await catalog.create(books, {
+      const long = new LongWorkspaceService({ userDataPath: root });
+      const first = await long.create(books, {
         title: "First fixture",
         genre: "悬疑"
       });
-      const second = await catalog.create(books, {
+      const second = await long.create(books, {
         title: "Second fixture",
         genre: "悬疑"
       });
+      await long.updateBindings({
+        bookId: first.book.id,
+        linkedMaterialIdsByKind: { character: ["material-existing"] },
+        linkedSkillIdsByKind: {}
+      });
       const bodyPath = join(
-        await catalog.resolveProjectDirectory(first.book.id),
+        await long.resolveProjectDirectory(first.book.id),
         first.book.workspaceIndex.chapters[0]!.body.path
       );
       await writeFile(bodyPath, "Unmapped synthetic prose");
       const folderCatalog = new FolderCatalogStore({ userDataPath: root });
       await folderCatalog.migrateSnapshot(catalogFixture());
-      const short = await prepareAntigravityMapping(root, input, folderCatalog);
-      const prepare = (workId: string, instructions: string) =>
-        prepareAntigravityLongMapping(
+      const short = await prepareAntigravityMapping(
+        root,
+        input,
+        folderCatalog,
+        long
+      );
+      const members = [
+        {
+          id: "writer",
+          name: "Chapter Writer",
+          description: "Writes chapters",
+          prompt: "Write the chapter",
+          mcp: true
+        },
+        {
+          id: "reviewer",
+          name: "Draft Reviewer",
+          description: "Reviews drafts",
+          prompt: "Review the draft",
+          mcp: false
+        }
+      ];
+      const prepare = (workId: string, team: typeof members) =>
+        prepareAntigravityMapping(
           root,
           {
             workType: "long",
             workId,
-            instructions,
-            rules: "Use the long workspace tools only"
+            instructions: `${workId} instructions`,
+            rules: "Use the long workspace tools",
+            members: team
           },
-          catalog
+          folderCatalog,
+          long
         );
-      const a = await prepare(first.book.id, "First work instructions");
-      const b = await prepare(second.book.id, "Second work instructions");
+      const a = await prepare(first.book.id, members);
+      const b = await prepare(second.book.id, []);
       expect(a.cwd).toBe(join(root, "antigravity", "works", first.book.id));
       expect(new Set([a.cwd, b.cwd, short.cwd]).size).toBe(3);
-      expect((await readdir(a.cwd)).sort()).toEqual([".agents", "AGENTS.md"]);
-      expect(await readdir(join(a.cwd, ".agents"))).toEqual(["rules"]);
-      expect(await readdir(join(a.cwd, ".agents", "rules"))).toEqual([
-        "deepwrite.md"
+      expect((await readdir(a.cwd)).sort()).toEqual([
+        ".agents",
+        ".deepwrite",
+        "AGENTS.md",
+        "materials"
       ]);
-      expect((await fileContents(a.cwd)).sort()).toEqual([
-        "---\ntrigger: always_on\n---\nUse the long workspace tools only\n",
-        "First work instructions\n"
-      ]);
-      expect(await readFile(join(b.cwd, "AGENTS.md"), "utf8")).toBe(
-        "Second work instructions\n"
+      const files = await fileContents(a.cwd);
+      expect(files).toContain("守夜人从不在白天出现。");
+      const agents = join(a.cwd, ".agents", "agents");
+      const definitions = await Promise.all(
+        (await readdir(agents)).map((name) =>
+          readFile(join(agents, name), "utf8")
+        )
       );
+      const writer = definitions.find((file) =>
+        file.includes("Write the chapter")
+      )!;
+      const reviewer = definitions.find((file) =>
+        file.includes("Review the draft")
+      )!;
+      expect(writer).toContain("inheritMcp: true");
+      expect(reviewer).not.toContain("inheritMcp");
+      expect(reviewer).toContain("tools: [read_file]");
+      expect(await readFile(join(a.cwd, "AGENTS.md"), "utf8")).toContain(
+        `"Chapter Writer": ${writer.match(/^name: (.+)$/mu)![1]}`
+      );
+      expect(await readdir(b.cwd)).not.toContain("materials");
       expect(await readFile(bodyPath, "utf8")).toBe("Unmapped synthetic prose");
-      await expect(
-        antigravityMappingChanges(root, first.book.id, folderCatalog)
-      ).rejects.toThrow();
+
+      const manifest = await readMappingFiles(
+        join(a.cwd, ".deepwrite", "manifest.json"),
+        first.book.id
+      );
+      const material = manifest.find(({ kind }) => kind === "material")!;
+      await writeFile(join(a.cwd, material.path), "Edited long copy");
+      expect(
+        await antigravityMappingChanges(
+          root,
+          first.book.id,
+          folderCatalog,
+          long
+        )
+      ).toEqual([
+        expect.objectContaining({
+          path: material.path,
+          libraryId: "material-existing"
+        })
+      ]);
+
+      await prepare(first.book.id, []);
+      expect(await readdir(agents)).toEqual([]);
+      expect(await readFile(join(a.cwd, material.path), "utf8")).toBe(
+        "Edited long copy"
+      );
       await expect(
         prepareAntigravityMapping(
           root,
           { ...input, workId: first.book.id },
-          folderCatalog
+          folderCatalog,
+          long
         )
       ).rejects.toThrow();
     } finally {
@@ -367,17 +499,21 @@ describe("Antigravity Core mapping", () => {
   it("rejects missing long works before creating a mapping", async () => {
     const root = await realpath(await makeTemporaryRoot("dw-ag-missing-long-"));
     try {
-      const catalog = new LongWorkspaceService({ userDataPath: root });
+      const long = new LongWorkspaceService({ userDataPath: root });
+      const folderCatalog = new FolderCatalogStore({ userDataPath: root });
+      await folderCatalog.migrateSnapshot(catalogFixture());
       await expect(
-        prepareAntigravityLongMapping(
+        prepareAntigravityMapping(
           root,
           {
             workType: "long",
             workId: "longbook_missing",
             instructions: "Synthetic",
-            rules: "Synthetic"
+            rules: "Synthetic",
+            members: []
           },
-          catalog
+          folderCatalog,
+          long
         )
       ).rejects.toThrow(/不存在|未注册/u);
       await expect(lstat(join(root, "antigravity"))).rejects.toMatchObject({
@@ -388,19 +524,95 @@ describe("Antigravity Core mapping", () => {
     }
   });
 
-  it("does not prepare a screenplay", async () => {
-    const root = await makeTemporaryRoot("dw-ag-map-");
+  it("rejects preparing a screenplay with short workType, and maps/writes back a screenplay with script workType", async () => {
+    const root = await makeTemporaryRoot("dw-ag-script-map-");
     try {
       const source = catalogFixture();
       source.books[0]!.bookType = "script";
       const store = new FolderCatalogStore({ userDataPath: root });
       await store.migrateSnapshot(source);
       await expect(
-        prepareAntigravityMapping(root, input, store)
+        prepareAntigravityMapping(root, input, store, unusedLong)
       ).rejects.toThrow("existing short work");
       await expect(lstat(join(root, "antigravity"))).rejects.toMatchObject({
         code: "ENOENT"
       });
+      const { cwd } = await prepareAntigravityMapping(
+        root,
+        { ...input, workType: "script" },
+        store,
+        unusedLong
+      );
+      const manifest = await readMappingFiles(
+        join(cwd, ".deepwrite", "manifest.json"),
+        input.workId
+      );
+      const material = manifest.find(({ kind }) => kind === "material")!;
+      await writeFile(join(cwd, material.path), "Updated script material copy");
+      const changes = await antigravityMappingChanges(
+        root,
+        input.workId,
+        store,
+        unusedLong
+      );
+      expect(changes).toEqual([
+        expect.objectContaining({
+          path: material.path,
+          libraryId: "material-existing",
+          conflict: false
+        })
+      ]);
+      const writeback = await applyAntigravityMappingWriteback(
+        root,
+        {
+          workId: input.workId,
+          entries: [{ path: material.path, action: "apply" }]
+        },
+        store,
+        unusedLong
+      );
+      expect(writeback).toEqual([
+        {
+          path: material.path,
+          status: "applied",
+          libraryId: "material-existing"
+        }
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("writes empty tools list without inheritMcp for zero-tool members", async () => {
+    const root = await makeTemporaryRoot("dw-ag-map-zero-");
+    try {
+      const store = new FolderCatalogStore({ userDataPath: root });
+      await store.migrateSnapshot(catalogFixture());
+      const { cwd } = await prepareAntigravityMapping(
+        root,
+        {
+          ...input,
+          members: [
+            {
+              id: "preset-1",
+              name: "World Keeper",
+              description: "Pure preset writer",
+              prompt: "Compiled preset prompt",
+              mcp: false,
+              tools: "none"
+            }
+          ]
+        },
+        store,
+        unusedLong
+      );
+      const agentsDir = join(cwd, ".agents", "agents");
+      const [fileName] = await readdir(agentsDir);
+      const content = await readFile(join(agentsDir, fileName!), "utf8");
+      expect(content).toContain("\ntools: []\n");
+      expect(content).not.toContain("inheritMcp");
+      expect(content).not.toContain("read_file");
+      expect(content).toContain("---\nCompiled preset prompt\n");
     } finally {
       await rm(root, { recursive: true, force: true });
     }
