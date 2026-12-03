@@ -46,25 +46,21 @@ export const DwPresetListResultSchema = z
   .strict();
 export type DwPresetListResult = z.infer<typeof DwPresetListResultSchema>;
 
-export const DwPresetIdInputSchema = z
-  .object({ id: DwPresetIdSchema })
-  .strict();
-export type DwPresetIdInput = z.infer<typeof DwPresetIdInputSchema>;
+const DwPresetIdInputSchema = z.object({ id: DwPresetIdSchema }).strict();
+type DwPresetIdInput = z.infer<typeof DwPresetIdInputSchema>;
 
-export const DwPresetSaveInputSchema = z
-  .object({ preset: DwPresetSchema })
-  .strict();
-export type DwPresetSaveInput = z.infer<typeof DwPresetSaveInputSchema>;
+const DwPresetSaveInputSchema = z.object({ preset: DwPresetSchema }).strict();
+type DwPresetSaveInput = z.infer<typeof DwPresetSaveInputSchema>;
 
-export const DwPresetCreateInputSchema = z
+const DwPresetCreateInputSchema = z
   .object({ name: DwPresetNameSchema })
   .strict();
-export type DwPresetCreateInput = z.infer<typeof DwPresetCreateInputSchema>;
+type DwPresetCreateInput = z.infer<typeof DwPresetCreateInputSchema>;
 
 export const DwPresetDeleteResultSchema = z
   .object({ id: DwPresetIdSchema })
   .strict();
-export type DwPresetDeleteResult = z.infer<typeof DwPresetDeleteResultSchema>;
+type DwPresetDeleteResult = z.infer<typeof DwPresetDeleteResultSchema>;
 
 export const DwPresetImportedSchema = z
   .object({
@@ -74,11 +70,11 @@ export const DwPresetImportedSchema = z
   .strict();
 export type DwPresetImported = z.infer<typeof DwPresetImportedSchema>;
 
-export const DwPresetTrashFileNameSchema = z
+const DwPresetTrashFileNameSchema = z
   .string()
   .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.\d{10,}\.json$/u);
 
-export const DwPresetTrashItemSchema = z
+const DwPresetTrashItemSchema = z
   .object({
     fileName: DwPresetTrashFileNameSchema,
     id: DwPresetIdSchema,
@@ -91,18 +87,18 @@ export type DwPresetTrashItem = z.infer<typeof DwPresetTrashItemSchema>;
 export const DwPresetTrashResultSchema = z
   .object({ items: z.array(DwPresetTrashItemSchema) })
   .strict();
-export type DwPresetTrashResult = z.infer<typeof DwPresetTrashResultSchema>;
+type DwPresetTrashResult = z.infer<typeof DwPresetTrashResultSchema>;
 
-export const DwPresetRestoreInputSchema = z
+const DwPresetRestoreInputSchema = z
   .object({ fileName: DwPresetTrashFileNameSchema })
   .strict();
-export type DwPresetRestoreInput = z.infer<typeof DwPresetRestoreInputSchema>;
+type DwPresetRestoreInput = z.infer<typeof DwPresetRestoreInputSchema>;
 
 export const DwPresetImportResultSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("cancelled") }).strict(),
   DwPresetImportedSchema.extend({ status: z.literal("imported") }).strict()
 ]);
-export type DwPresetImportResult = z.infer<typeof DwPresetImportResultSchema>;
+type DwPresetImportResult = z.infer<typeof DwPresetImportResultSchema>;
 
 export const DwPresetExportResultSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("cancelled") }).strict(),
@@ -113,9 +109,9 @@ export const DwPresetExportResultSchema = z.discriminatedUnion("status", [
     })
     .strict()
 ]);
-export type DwPresetExportResult = z.infer<typeof DwPresetExportResultSchema>;
+type DwPresetExportResult = z.infer<typeof DwPresetExportResultSchema>;
 
-export const DwPresetCoreInputSchema = z
+const DwPresetCoreInputSchema = z
   .object({
     directory: z.string().min(1).max(4096),
     operation: z.discriminatedUnion("type", [
@@ -156,7 +152,7 @@ const envelope = <T extends string, S extends z.ZodType>(type: T, payload: S) =>
 
 const EmptyPayloadSchema = z.object({}).strict();
 
-export const DwPresetPublicCommandSchemas = [
+const DwPresetPublicCommandSchemas = [
   envelope("dwPreset.list", EmptyPayloadSchema),
   envelope("dwPreset.get", DwPresetIdInputSchema),
   envelope("dwPreset.save", DwPresetSaveInputSchema),
@@ -169,9 +165,6 @@ export const DwPresetPublicCommandSchemas = [
   envelope("dwPreset.importPreset", DwPresetSaveInputSchema),
   envelope("dwPreset.export", DwPresetIdInputSchema)
 ] as const;
-
-/** Main → Core only; Main rejects this from the Renderer. */
-export const DW_PRESET_INTERNAL_COMMAND_TYPES = ["dwPreset.core"] as const;
 
 export const DwPresetCommandSchemas = [
   ...DwPresetPublicCommandSchemas,

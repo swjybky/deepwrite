@@ -11,8 +11,8 @@ import {
   SUBAGENT_DRAW_VARIANT_MAX_LENGTH
 } from "../subagent-settings";
 
-export const AGENT_USER_INPUT_MAX_QUESTIONS = 3;
-export const AGENT_USER_INPUT_MAX_OPTIONS = 5;
+const AGENT_USER_INPUT_MAX_QUESTIONS = 3;
+const AGENT_USER_INPUT_MAX_OPTIONS = 5;
 
 export const AgentUserInputSourceSchema = z.enum([
   "ask_user_question",
@@ -25,16 +25,15 @@ export const AgentUserInputSourceSchema = z.enum([
 ]);
 export type AgentUserInputSource = z.infer<typeof AgentUserInputSourceSchema>;
 
-export const AgentUserInputOptionSchema = z
+const AgentUserInputOptionSchema = z
   .object({
     id: z.string().trim().min(1).max(80),
     label: z.string().trim().min(1).max(120),
     description: z.string().trim().min(1).max(500).optional()
   })
   .strict();
-export type AgentUserInputOption = z.infer<typeof AgentUserInputOptionSchema>;
 
-export const AgentUserInputQuestionSchema = z
+const AgentUserInputQuestionSchema = z
   .object({
     id: z.string().trim().min(1).max(80),
     question: z.string().trim().min(1).max(1_000),
@@ -122,7 +121,7 @@ export const SUBAGENT_DRAW_QUESTION_ID = "draw";
 /** Option id the user picks to adopt none of the candidates. */
 export const SUBAGENT_DRAW_REJECT_OPTION_ID = "reject";
 
-export const AgentUserInputDrawCandidateSchema = z
+const AgentUserInputDrawCandidateSchema = z
   .object({
     /** `c1`…`c10`, echoed in `selectedOptionIds`. */
     id: z.string().regex(/^c(?:[1-9]|10)$/),
@@ -180,7 +179,7 @@ export {
  * In user-review mode the run pauses after a step whose tool calls formed
  * proposals, until the user settled every proposal of those calls.
  */
-export const AgentUserInputWriteApprovalSchema = z
+const AgentUserInputWriteApprovalSchema = z
   .object({
     toolCallIds: z
       .array(z.string().min(1))
@@ -193,7 +192,7 @@ export type AgentUserInputWriteApproval = z.infer<
 >;
 
 /** Outcome of one paused-for proposal; `edited` means the user's version was saved. */
-export const AgentWriteApprovalResultSchema = ProposalSettlementSchema.extend({
+const AgentWriteApprovalResultSchema = ProposalSettlementSchema.extend({
   toolCallIds: z
     .array(z.string().min(1))
     .max(WRITE_APPROVAL_MAX_TOOL_CALLS)
@@ -206,7 +205,7 @@ export type AgentWriteApprovalResult = z.infer<
   typeof AgentWriteApprovalResultSchema
 >;
 
-export const AgentWriteApprovalResponseSchema = z
+const AgentWriteApprovalResponseSchema = z
   .object({
     items: z
       .array(AgentWriteApprovalResultSchema)

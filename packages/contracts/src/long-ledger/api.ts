@@ -25,7 +25,7 @@ import { LongLedgerCommitRecordSchema } from "./record";
 import { DocumentVersionOriginSchema } from "../document-version-origin";
 import { LongWorkspaceOperationBatchSchema } from "../long-workspace-operations";
 
-export const LongContinuityCommitPreparationSchema = z
+const LongContinuityCommitPreparationSchema = z
   .object({
     commitId: LongLedgerCommitIdSchema,
     versionOrigin: DocumentVersionOriginSchema.optional(),
@@ -59,10 +59,9 @@ export type LongContinuityCommitPreparation = z.infer<
   typeof LongContinuityCommitPreparationSchema
 >;
 
-export const LongChapterFileWriteSchema = z
+const LongChapterFileWriteSchema = z
   .object({ content: LedgerContentSchema })
   .strict();
-export type LongChapterFileWrite = z.infer<typeof LongChapterFileWriteSchema>;
 
 export const LongWriteChapterInputSchema = z
   .object({
@@ -85,7 +84,7 @@ export type LongWriteChapterResult = z.infer<
   typeof LongWriteChapterResultSchema
 >;
 
-export const LongCommitExecutionDecisionInputSchema = z
+const LongCommitExecutionDecisionInputSchema = z
   .object({
     status: z.enum(["committed", "missed"]),
     note: RequiredLedgerEvidenceNoteSchema
@@ -187,7 +186,7 @@ const LongStructuredCommitChapterInputSchema = z
     }
   });
 
-export const LongTextFilesCommitChapterInputSchema = z
+const LongTextFilesCommitChapterInputSchema = z
   .object({
     mode: z.literal("text_files"),
     bookId: LongBookIdSchema,

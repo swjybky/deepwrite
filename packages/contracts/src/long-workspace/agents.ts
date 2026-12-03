@@ -22,8 +22,7 @@ export {
 export const LongWorkspaceRootSchema = z.enum(LONG_WORKSPACE_ROOTS);
 export type LongWorkspaceRoot = z.infer<typeof LongWorkspaceRootSchema>;
 
-export const LongAgentCapabilitySchema = z.enum(LONG_AGENT_CAPABILITIES);
-export type LongAgentCapability = z.infer<typeof LongAgentCapabilitySchema>;
+const LongAgentCapabilitySchema = z.enum(LONG_AGENT_CAPABILITIES);
 
 function uniqueEnumValuesSchema<T extends string>(
   schema: z.ZodType<T>,
@@ -65,7 +64,7 @@ export const LongAgentReadAccessSchema = z
   .strict();
 export type LongAgentReadAccess = z.infer<typeof LongAgentReadAccessSchema>;
 
-export const LongAgentWriteAccessSchema = z
+const LongAgentWriteAccessSchema = z
   .object({
     workspaceRoots: uniqueEnumValuesSchema(
       LongWorkspaceRootSchema,
@@ -79,7 +78,6 @@ export const LongAgentWriteAccessSchema = z
     )
   })
   .strict();
-export type LongAgentWriteAccess = z.infer<typeof LongAgentWriteAccessSchema>;
 
 export const LongAgentProfileSchema = z
   .object({
@@ -116,5 +114,3 @@ export const LongAgentProfileSchema = z
     });
   });
 export type LongAgentProfile = z.infer<typeof LongAgentProfileSchema>;
-
-export const LONG_AGENT_ID = "long" as const satisfies LongAgentId;

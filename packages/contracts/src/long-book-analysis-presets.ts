@@ -9,7 +9,7 @@ import {
   SkillKindSchema,
   SkillStageIdSchema
 } from "./catalog";
-export const LongBookAnalysisOutputSchema = z.discriminatedUnion("domain", [
+const LongBookAnalysisOutputSchema = z.discriminatedUnion("domain", [
   z.object({
     domain: z.literal("material"),
     kind: MaterialKindSchema,

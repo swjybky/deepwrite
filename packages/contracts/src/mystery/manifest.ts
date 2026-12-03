@@ -9,13 +9,11 @@ import {
 import { createShortWorkspaceContentRevision } from "../workspace";
 
 export const MYSTERY_DOCUMENT_MAX_CHARACTERS = 500_000;
-export const MYSTERY_DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
 export const MYSTERY_AGENTS_MD_MAX_CHARACTERS = 20_000;
 export const MYSTERY_MAX_ROLES = 32;
 export const MYSTERY_MAX_ACTS = 24;
 export const MYSTERY_MAX_CLUE_ROUNDS = 24;
 export const MYSTERY_MAX_TRUTH_DOCS = 32;
-export const MYSTERY_EXPORT_MAX_CHARACTERS = 64 * 1024 * 1024;
 
 export const MYSTERY_BOOK_GENRES = [
   "硬核推理",
@@ -26,10 +24,9 @@ export const MYSTERY_BOOK_GENRES = [
   "其他"
 ] as const;
 export const MysteryBookGenreSchema = z.enum(MYSTERY_BOOK_GENRES);
-export type MysteryBookGenre = z.infer<typeof MysteryBookGenreSchema>;
 
-export const MYSTERY_NARRATIVE_PERSONS = ["second", "first"] as const;
-export const MysteryNarrativePersonSchema = z.enum(MYSTERY_NARRATIVE_PERSONS);
+const MYSTERY_NARRATIVE_PERSONS = ["second", "first"] as const;
+const MysteryNarrativePersonSchema = z.enum(MYSTERY_NARRATIVE_PERSONS);
 export type MysteryNarrativePerson = z.infer<
   typeof MysteryNarrativePersonSchema
 >;
@@ -44,19 +41,15 @@ export const MYSTERY_STAGES = [
 export const MysteryStageIdSchema = z.enum(MYSTERY_STAGES);
 export type MysteryStageId = z.infer<typeof MysteryStageIdSchema>;
 
-export const MYSTERY_BUILTIN_TRUTH_DOC_IDS = [
+const MYSTERY_BUILTIN_TRUTH_DOC_IDS = [
   "overview",
   "core_truth",
   "timeline_dispatch"
 ] as const;
-export const MysteryBuiltinTruthDocIdSchema = z.enum(
-  MYSTERY_BUILTIN_TRUTH_DOC_IDS
-);
-export type MysteryBuiltinTruthDocId = z.infer<
-  typeof MysteryBuiltinTruthDocIdSchema
->;
+const _MysteryBuiltinTruthDocIdSchema = z.enum(MYSTERY_BUILTIN_TRUTH_DOC_IDS);
+type MysteryBuiltinTruthDocId = z.infer<typeof _MysteryBuiltinTruthDocIdSchema>;
 
-export const MYSTERY_BUILTIN_TRUTH_DOC_TITLES: Record<
+const MYSTERY_BUILTIN_TRUTH_DOC_TITLES: Record<
   MysteryBuiltinTruthDocId,
   string
 > = {
@@ -74,10 +67,8 @@ export const MysteryIdSchema = z
     message:
       "Mystery ids may contain only letters, numbers, dots, underscores, and hyphens."
   });
-export type MysteryId = z.infer<typeof MysteryIdSchema>;
 
 export const MysteryBookIdSchema = CatalogIdSchema;
-export type MysteryBookId = z.infer<typeof MysteryBookIdSchema>;
 
 export const MysteryRevisionSchema = z.string().regex(/^v1:\d+:[0-9a-f]{8}$/u);
 
@@ -89,9 +80,8 @@ export const MysteryBoardSpecSchema = z
     summary: z.string().max(2_000).default("")
   })
   .strict();
-export type MysteryBoardSpec = z.infer<typeof MysteryBoardSpecSchema>;
 
-export const MysteryTruthDocEntrySchema = z
+const MysteryTruthDocEntrySchema = z
   .object({
     id: MysteryIdSchema,
     title: CatalogTitleSchema,
@@ -99,9 +89,9 @@ export const MysteryTruthDocEntrySchema = z
     builtin: z.boolean()
   })
   .strict();
-export type MysteryTruthDocEntry = z.infer<typeof MysteryTruthDocEntrySchema>;
+type MysteryTruthDocEntry = z.infer<typeof MysteryTruthDocEntrySchema>;
 
-export const MysteryRoleEntrySchema = z
+const MysteryRoleEntrySchema = z
   .object({
     id: MysteryIdSchema,
     name: CatalogTitleSchema,
@@ -109,25 +99,22 @@ export const MysteryRoleEntrySchema = z
     order: z.number().int().positive()
   })
   .strict();
-export type MysteryRoleEntry = z.infer<typeof MysteryRoleEntrySchema>;
 
-export const MysteryActEntrySchema = z
+const MysteryActEntrySchema = z
   .object({
     id: MysteryIdSchema,
     title: CatalogTitleSchema,
     order: z.number().int().positive()
   })
   .strict();
-export type MysteryActEntry = z.infer<typeof MysteryActEntrySchema>;
 
-export const MysteryClueRoundEntrySchema = z
+const MysteryClueRoundEntrySchema = z
   .object({
     id: MysteryIdSchema,
     title: CatalogTitleSchema,
     order: z.number().int().positive()
   })
   .strict();
-export type MysteryClueRoundEntry = z.infer<typeof MysteryClueRoundEntrySchema>;
 
 const UniqueLibraryIdListSchema = z
   .array(CatalogIdSchema)
@@ -258,16 +245,16 @@ export type MysteryProjectDiagnostic = z.infer<
   typeof MysteryProjectDiagnosticSchema
 >;
 
-export const MysteryDocumentStatsSchema = z
+const MysteryDocumentStatsSchema = z
   .object({
     charCount: z.number().int().nonnegative(),
     revision: MysteryRevisionSchema,
     updatedAt: TimestampSchema
   })
   .strict();
-export type MysteryDocumentStats = z.infer<typeof MysteryDocumentStatsSchema>;
+type MysteryDocumentStats = z.infer<typeof MysteryDocumentStatsSchema>;
 
-export const MysteryActMatrixCellSchema = z
+const MysteryActMatrixCellSchema = z
   .object({
     roleId: MysteryIdSchema,
     actId: MysteryIdSchema,
@@ -277,28 +264,23 @@ export const MysteryActMatrixCellSchema = z
     bodyRevision: MysteryRevisionSchema
   })
   .strict();
-export type MysteryActMatrixCell = z.infer<typeof MysteryActMatrixCellSchema>;
 
-export const MysteryRoleIndexItemSchema = MysteryRoleEntrySchema.extend({
+const MysteryRoleIndexItemSchema = MysteryRoleEntrySchema.extend({
   profileChars: z.number().int().nonnegative(),
   pitchChars: z.number().int().nonnegative(),
   profileRevision: MysteryRevisionSchema,
   pitchRevision: MysteryRevisionSchema
 }).strict();
-export type MysteryRoleIndexItem = z.infer<typeof MysteryRoleIndexItemSchema>;
 
-export const MysteryTruthDocIndexItemSchema = MysteryTruthDocEntrySchema.extend(
-  {
-    charCount: z.number().int().nonnegative(),
-    revision: MysteryRevisionSchema
-  }
-).strict();
+const MysteryTruthDocIndexItemSchema = MysteryTruthDocEntrySchema.extend({
+  charCount: z.number().int().nonnegative(),
+  revision: MysteryRevisionSchema
+}).strict();
 
-export const MysteryClueRoundIndexItemSchema =
-  MysteryClueRoundEntrySchema.extend({
-    charCount: z.number().int().nonnegative(),
-    revision: MysteryRevisionSchema
-  }).strict();
+const MysteryClueRoundIndexItemSchema = MysteryClueRoundEntrySchema.extend({
+  charCount: z.number().int().nonnegative(),
+  revision: MysteryRevisionSchema
+}).strict();
 
 export const MysteryWorkspaceIndexSnapshotSchema = z
   .object({

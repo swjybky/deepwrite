@@ -2,7 +2,7 @@ import { z } from "zod";
 import { DECOMPOSITION_DEFAULT_CONCURRENCY } from "./limits";
 
 const range = z.tuple([z.number(), z.number()]);
-export const DecompositionEstimateSchema = z.object({
+const DecompositionEstimateSchema = z.object({
   chapters: z.number().int().positive(),
   characters: z.number().int().positive(),
   chunks: z.number().int().positive(),

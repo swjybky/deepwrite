@@ -31,104 +31,95 @@ import {
 } from "./long-ledger";
 import { LongResolveConflictsCommandEnvelopeSchema } from "./long-project-recovery";
 import { LongRestoreOperationsCommandEnvelopeSchema } from "./long-workspace-restore";
-export const LongCreateBookCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+const LongCreateBookCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
   type: z.literal("long.createBook"),
   payload: CreateLongBookInputSchema
 });
-export const LongCreateBookAtPathCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("long.createBookAtPath"),
-    payload: CreateLongBookAtPathInputSchema
-  });
-export const LongDuplicateBookCommandEnvelopeSchema = EnvelopeBaseSchema.extend(
-  {
-    type: z.literal("long.duplicateBook"),
-    payload: LongDuplicateBookInputSchema
-  }
-);
-export const LongChooseLegacySyncSourceCommandEnvelopeSchema =
+const LongCreateBookAtPathCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("long.createBookAtPath"),
+  payload: CreateLongBookAtPathInputSchema
+});
+const LongDuplicateBookCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("long.duplicateBook"),
+  payload: LongDuplicateBookInputSchema
+});
+const LongChooseLegacySyncSourceCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("long.chooseLegacySyncSource"),
     payload: z.object({}).strict()
   });
-export const LongPreviewLegacySyncAtPathCommandEnvelopeSchema =
+const LongPreviewLegacySyncAtPathCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("long.previewLegacySyncAtPath"),
     payload: LongPreviewLegacySyncAtPathInputSchema
   });
-export const LongApplyLegacySyncCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("long.applyLegacySync"),
-    payload: LongApplyLegacySyncInputSchema
-  });
-export const LongApplyLegacySyncAtPathCommandEnvelopeSchema =
+const LongApplyLegacySyncCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("long.applyLegacySync"),
+  payload: LongApplyLegacySyncInputSchema
+});
+const LongApplyLegacySyncAtPathCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("long.applyLegacySyncAtPath"),
     payload: LongApplyLegacySyncAtPathInputSchema
   });
-export const LongImportPortableCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("long.importPortable"),
-    payload: z.object({}).strict()
-  });
-export const LongImportPortableAtPathCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
+const LongImportPortableCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("long.importPortable"),
+  payload: z.object({}).strict()
+});
+const LongImportPortableAtPathCommandEnvelopeSchema = EnvelopeBaseSchema.extend(
+  {
     type: z.literal("long.importPortableAtPath"),
     payload: LongImportPortableAtPathInputSchema
-  });
-export const LongChooseContinuationImportSourceCommandEnvelopeSchema =
+  }
+);
+const LongChooseContinuationImportSourceCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("long.chooseContinuationImportSource"),
     payload: z.object({}).strict()
   });
-export const LongPreviewContinuationImportAtPathCommandEnvelopeSchema =
+const LongPreviewContinuationImportAtPathCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("long.previewContinuationImportAtPath"),
     payload: LongPreviewContinuationImportAtPathInputSchema
   });
-export const LongImportContinuationCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("long.importContinuation"),
-    payload: LongImportContinuationInputSchema
-  });
-export const LongImportContinuationAtPathCommandEnvelopeSchema =
+const LongImportContinuationCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("long.importContinuation"),
+  payload: LongImportContinuationInputSchema
+});
+const LongImportContinuationAtPathCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("long.importContinuationAtPath"),
     payload: LongImportContinuationAtPathInputSchema
   });
-export const LongListBooksCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+const LongListBooksCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
   type: z.literal("long.list"),
   payload: z.object({}).strict()
 });
-export const LongOpenBookCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+const LongOpenBookCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
   type: z.literal("long.open"),
   payload: LongOpenBookInputSchema
 });
-export const LongRenameBookCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+const LongRenameBookCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
   type: z.literal("long.rename"),
   payload: LongRenameBookInputSchema
 });
-export const LongUpdateBindingsCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("long.updateBindings"),
-    payload: LongUpdateBindingsInputSchema
-  });
-export const LongOpenBookAtPathCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("long.openAtPath"),
-    payload: LongOpenBookAtPathInputSchema
-  });
-export const LongOpenExistingBookCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("long.openExisting"),
-    payload: z.object({}).strict()
-  });
-export const LongUnregisterBookCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("long.unregister"),
-    payload: LongRemoveBookInputSchema
-  });
-export const LongDeleteBookCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+const LongUpdateBindingsCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("long.updateBindings"),
+  payload: LongUpdateBindingsInputSchema
+});
+const LongOpenBookAtPathCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("long.openAtPath"),
+  payload: LongOpenBookAtPathInputSchema
+});
+const LongOpenExistingBookCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("long.openExisting"),
+  payload: z.object({}).strict()
+});
+const LongUnregisterBookCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("long.unregister"),
+  payload: LongRemoveBookInputSchema
+});
+const LongDeleteBookCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
   type: z.literal("long.delete"),
   payload: LongRemoveBookInputSchema
 });
@@ -145,47 +136,38 @@ export const LongSearchCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
   type: z.literal("long.search"),
   payload: LongSearchInputSchema
 });
-export const LongWriteDocumentCommandEnvelopeSchema = EnvelopeBaseSchema.extend(
-  {
-    type: z.literal("long.writeDocument"),
-    payload: LongWriteDocumentInputSchema
-  }
-);
-export const LongReadAgentsMdCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+const LongWriteDocumentCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("long.writeDocument"),
+  payload: LongWriteDocumentInputSchema
+});
+const LongReadAgentsMdCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
   type: z.literal("long.readAgentsMd"),
   payload: LongReadAgentsMdInputSchema
 });
-export const LongWriteAgentsMdCommandEnvelopeSchema = EnvelopeBaseSchema.extend(
-  {
-    type: z.literal("long.writeAgentsMd"),
-    payload: LongWriteAgentsMdInputSchema
-  }
-);
-export const LongPreviewOperationsCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("long.previewOperations"),
-    payload: LongPreviewOperationsInputSchema
-  });
-export const LongApplyOperationsCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("long.applyOperations"),
-    payload: LongApplyOperationsInputSchema
-  });
-export const LongWriteChapterCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+const LongWriteAgentsMdCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("long.writeAgentsMd"),
+  payload: LongWriteAgentsMdInputSchema
+});
+const LongPreviewOperationsCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("long.previewOperations"),
+  payload: LongPreviewOperationsInputSchema
+});
+const LongApplyOperationsCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("long.applyOperations"),
+  payload: LongApplyOperationsInputSchema
+});
+const LongWriteChapterCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
   type: z.literal("long.writeChapter"),
   payload: LongWriteChapterInputSchema
 });
-export const LongCommitChapterCommandEnvelopeSchema = EnvelopeBaseSchema.extend(
-  {
-    type: z.literal("long.commitChapter"),
-    payload: LongCommitChapterInputSchema
-  }
-);
-export const LongDeleteLedgerCommitCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("long.deleteLedgerCommit"),
-    payload: LongDeleteLedgerCommitInputSchema
-  });
+const LongCommitChapterCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("long.commitChapter"),
+  payload: LongCommitChapterInputSchema
+});
+const LongDeleteLedgerCommitCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("long.deleteLedgerCommit"),
+  payload: LongDeleteLedgerCommitInputSchema
+});
 export const LongWorkspaceCommandSchemas = [
   LongResolveConflictsCommandEnvelopeSchema,
   LongCreateBookCommandEnvelopeSchema,

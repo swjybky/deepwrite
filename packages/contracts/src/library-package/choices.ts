@@ -16,7 +16,7 @@ import {
 } from "./resolve";
 
 /** Same budget Core enforces for one library project's content. */
-export const LIBRARY_PACKAGE_MAX_LIBRARY_BYTES = 128 * 1024 * 1024;
+const LIBRARY_PACKAGE_MAX_LIBRARY_BYTES = 128 * 1024 * 1024;
 
 function utf8Length(text: string): number {
   let length = 0;
@@ -83,7 +83,7 @@ export function previewLibraryPackage(
   };
 }
 
-export interface LibraryPackageResolvedLibrary {
+interface LibraryPackageResolvedLibrary {
   title: string;
   kind: string;
   customTag?: string;

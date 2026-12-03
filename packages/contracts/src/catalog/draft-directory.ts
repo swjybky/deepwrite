@@ -32,7 +32,7 @@ const CATALOG_DRAFT_DOCUMENT_ID_PREFIX = "draft-section:";
 const CATALOG_DRAFT_BODY_SUFFIX = ":body";
 const CATALOG_DRAFT_CHARACTER_STATE_SUFFIX = ":character-state";
 
-export type CatalogDraftFileKind = "body" | "character-state";
+type CatalogDraftFileKind = "body" | "character-state";
 
 /**
  * Inverse of {@link catalogDraftBodyDocumentId} /

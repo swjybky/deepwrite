@@ -42,7 +42,7 @@ export const CatalogLegacyImportSchema = z.object({
 });
 export type CatalogLegacyImport = z.infer<typeof CatalogLegacyImportSchema>;
 
-export const CatalogProjectDiagnosticSchema = z.object({
+const CatalogProjectDiagnosticSchema = z.object({
   projectId: CatalogIdSchema,
   kind: CatalogProjectKindSchema,
   code: z.enum(["unavailable", "invalid"]),
@@ -52,7 +52,7 @@ export type CatalogProjectDiagnostic = z.infer<
   typeof CatalogProjectDiagnosticSchema
 >;
 
-export const CatalogDraftRecoveryEntrySchema = z.object({
+const CatalogDraftRecoveryEntrySchema = z.object({
   title: z.string(),
   content: z.string(),
   dirty: z.literal(true),
@@ -60,10 +60,7 @@ export const CatalogDraftRecoveryEntrySchema = z.object({
   baseRevision: z.string().min(1).optional(),
   baseProjectRevision: z.number().int().nonnegative().optional()
 });
-export type CatalogDraftRecoveryEntry = z.infer<
-  typeof CatalogDraftRecoveryEntrySchema
->;
-export const CatalogDraftRecoveryKeySchema = z.string().min(1).max(32_768);
+const CatalogDraftRecoveryKeySchema = z.string().min(1).max(32_768);
 export const CatalogDraftRecoverySchema = z.record(
   CatalogDraftRecoveryKeySchema,
   CatalogDraftRecoveryEntrySchema
@@ -72,9 +69,6 @@ export type CatalogDraftRecovery = z.infer<typeof CatalogDraftRecoverySchema>;
 export const CatalogDraftRecoverySaveResultSchema = z.object({
   saved: z.literal(true)
 });
-export type CatalogDraftRecoverySaveResult = z.infer<
-  typeof CatalogDraftRecoverySaveResultSchema
->;
 
 function migrateCatalogSnapshotCreativePlotStages(value: unknown): unknown {
   if (!value || typeof value !== "object") {
@@ -213,7 +207,6 @@ export const CatalogIndexDocumentSchema = z
     updatedAt: TimestampSchema
   })
   .strict();
-export type CatalogIndexDocument = z.infer<typeof CatalogIndexDocumentSchema>;
 
 const CatalogIndexDraftSectionSchema = z
   .object({
@@ -254,7 +247,7 @@ export const CatalogIndexBookSchema = z.discriminatedUnion("bookType", [
 ]);
 export type CatalogIndexBook = z.infer<typeof CatalogIndexBookSchema>;
 
-export const CatalogIndexMaterialEntrySchema = MaterialEntrySchema.extend({
+const CatalogIndexMaterialEntrySchema = MaterialEntrySchema.extend({
   body: z.literal(""),
   contentBytes: CatalogContentBytesSchema,
   contentStamp: CatalogContentStampSchema
@@ -267,7 +260,7 @@ export const CatalogIndexMaterialLibrarySchema = MaterialLibrarySchema.extend({
   entries: z.array(CatalogIndexMaterialEntrySchema)
 }).strict();
 
-export const CatalogIndexSkillEntrySchema = SkillEntrySchema.extend({
+const CatalogIndexSkillEntrySchema = SkillEntrySchema.extend({
   body: z.literal(""),
   contentBytes: CatalogContentBytesSchema,
   contentStamp: CatalogContentStampSchema
@@ -280,7 +273,7 @@ export const CatalogIndexSkillLibrarySchema = SkillLibrarySchema.extend({
   entries: z.array(CatalogIndexSkillEntrySchema)
 }).strict();
 
-export const CatalogIndexSnapshotObjectSchema = z
+const CatalogIndexSnapshotObjectSchema = z
   .object({
     schemaVersion: z.literal(1),
     revision: z.number().int().nonnegative(),

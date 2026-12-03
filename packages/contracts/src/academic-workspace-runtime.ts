@@ -44,7 +44,7 @@ export function isProvisionalAcademicSectionId(id: string): boolean {
   return id.startsWith(PROVISIONAL_ACADEMIC_SECTION_ID_PREFIX);
 }
 
-export const AcademicRuntimeDocumentMetricsSchema = z
+const AcademicRuntimeDocumentMetricsSchema = z
   .object({
     id: z.string().trim().min(1).max(240),
     title: z.string().trim().min(1).max(256),
@@ -53,11 +53,8 @@ export const AcademicRuntimeDocumentMetricsSchema = z
     content: z.string().max(SHORT_WORKSPACE_FILE_MAX_CHARACTERS).optional()
   })
   .strict();
-export type AcademicRuntimeDocumentMetrics = z.infer<
-  typeof AcademicRuntimeDocumentMetricsSchema
->;
 
-export const AcademicRuntimeReferenceCardSummarySchema = z
+const AcademicRuntimeReferenceCardSummarySchema = z
   .object({
     id: z.string().trim().min(1).max(160),
     citeKey: AcademicCiteKeySchema,
@@ -73,11 +70,8 @@ export const AcademicRuntimeReferenceCardSummarySchema = z
     content: z.string().max(SHORT_WORKSPACE_FILE_MAX_CHARACTERS).optional()
   })
   .strict();
-export type AcademicRuntimeReferenceCardSummary = z.infer<
-  typeof AcademicRuntimeReferenceCardSummarySchema
->;
 
-export const AcademicRuntimeFrameworkStageSummarySchema = z
+const AcademicRuntimeFrameworkStageSummarySchema = z
   .object({
     id: z.string().trim().min(1).max(160),
     title: z
@@ -95,22 +89,16 @@ export const AcademicRuntimeFrameworkStageSummarySchema = z
     document: AcademicRuntimeDocumentMetricsSchema
   })
   .strict();
-export type AcademicRuntimeFrameworkStageSummary = z.infer<
-  typeof AcademicRuntimeFrameworkStageSummarySchema
->;
 
-export const AcademicRuntimeChapterSummarySchema = z
+const AcademicRuntimeChapterSummarySchema = z
   .object({
     id: z.string().trim().min(1).max(160),
     title: z.string().trim().min(1).max(ACADEMIC_CHAPTER_TITLE_MAX_LENGTH),
     order: z.number().int().positive()
   })
   .strict();
-export type AcademicRuntimeChapterSummary = z.infer<
-  typeof AcademicRuntimeChapterSummarySchema
->;
 
-export const AcademicRuntimeSectionSummarySchema = z
+const AcademicRuntimeSectionSummarySchema = z
   .object({
     id: z.string().trim().min(1).max(160),
     chapterId: z.string().trim().min(1).max(160).optional(),
@@ -125,11 +113,8 @@ export const AcademicRuntimeSectionSummarySchema = z
     state: AcademicRuntimeDocumentMetricsSchema
   })
   .strict();
-export type AcademicRuntimeSectionSummary = z.infer<
-  typeof AcademicRuntimeSectionSummarySchema
->;
 
-export const AcademicActiveTargetSchema = z
+const AcademicActiveTargetSchema = z
   .object({
     zone: z.enum(["foundation", "framework", "manuscript"]),
     kind: z.enum([

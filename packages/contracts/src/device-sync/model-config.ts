@@ -14,7 +14,7 @@ import type { SyncItem } from "./schemas";
 import { stableSyncJson } from "./value";
 
 /** Custom model ids only; managed `deepwrite-*` models never travel between devices. */
-export const SYNC_MODEL_ID_PATTERN = /^(?!deepwrite-)[A-Za-z0-9_-]{1,120}$/;
+const SYNC_MODEL_ID_PATTERN = /^(?!deepwrite-)[A-Za-z0-9_-]{1,120}$/;
 export const SYNC_MODEL_FILE = "deepwrite.json";
 /** Optional second file of a model item; the only place an API key travels. */
 export const SYNC_MODEL_SECRET_FILE = "secret.json";

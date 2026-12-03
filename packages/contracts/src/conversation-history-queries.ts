@@ -15,7 +15,7 @@ const ByteBudgetSchema = z
   .min(1024)
   .max(CONVERSATION_HISTORY_PAGE_BYTES);
 
-export const ConversationHistoryDetailReferenceSchema = z
+const ConversationHistoryDetailReferenceSchema = z
   .object({
     path: ConversationHistoryPathSchema.or(z.tuple([])),
     /** UTF-8 JSON size, or a UTF-8 size upper bound for a text stream. */
@@ -88,7 +88,7 @@ export const ConversationHistoryMessagesQuerySchema =
     maxBytes: ByteBudgetSchema.default(CONVERSATION_HISTORY_PAGE_BYTES)
   }).strict();
 
-export const ConversationHistoryMessageSchema = z
+const ConversationHistoryMessageSchema = z
   .object({
     messageId: ConversationHistoryIdSchema,
     position: RevisionSchema,

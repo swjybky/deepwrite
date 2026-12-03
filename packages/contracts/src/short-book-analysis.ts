@@ -1,9 +1,7 @@
 export * from "./short-book-analysis-presets";
 import { z } from "zod";
 import { LongBookAnalysisResultSchema } from "./long-book-analysis";
-
-export const SHORT_BOOK_ANALYSIS_MAX_BOOKS = 10;
-export const SHORT_BOOK_ANALYSIS_MAX_TEXT = 2_000_000;
+const SHORT_BOOK_ANALYSIS_MAX_TEXT = 2_000_000;
 export const SHORT_BOOK_ANALYSIS_MAX_FILE_BYTES = 25 * 1024 * 1024;
 const Id = z
   .string()
@@ -21,10 +19,11 @@ export const ShortBookAnalysisSourceSchema =
     kind: z.enum(["file", "paste"]),
     importedAt: z.string().datetime()
   });
-export const ShortBookAnalysisSourceSummarySchema =
-  ShortBookAnalysisSourceSchema.omit({ text: true }).extend({
-    characterCount: z.number().int().positive()
-  });
+const ShortBookAnalysisSourceSummarySchema = ShortBookAnalysisSourceSchema.omit(
+  { text: true }
+).extend({
+  characterCount: z.number().int().positive()
+});
 export const ShortBookAnalysisSourcesSchema = z
   .array(ShortBookAnalysisSourceSchema)
   .max(10);
@@ -44,7 +43,7 @@ export const ShortBookAnalysisRuntimeContextSchema = z
         message: "不能重复选择同一本书。"
       });
   });
-export const ShortBookAnalysisResultSchema = LongBookAnalysisResultSchema;
+const _ShortBookAnalysisResultSchema = LongBookAnalysisResultSchema;
 export type ShortBookAnalysisSource = z.infer<
   typeof ShortBookAnalysisSourceSchema
 >;
@@ -58,7 +57,7 @@ export type ShortBookAnalysisRuntimeContext = z.infer<
   typeof ShortBookAnalysisRuntimeContextSchema
 >;
 export type ShortBookAnalysisResult = z.infer<
-  typeof ShortBookAnalysisResultSchema
+  typeof _ShortBookAnalysisResultSchema
 >;
 export interface ShortBookAnalysisApi {
   chooseSources(): Promise<ShortBookAnalysisSource[] | null>;

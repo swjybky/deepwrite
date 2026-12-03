@@ -37,11 +37,13 @@ export {
   resolveAppearanceUiFontStack
 } from "./renderer-primitives";
 
-export const AppearanceModeSchema = z.enum(["system", "light", "dark"]);
+const AppearanceModeSchema = z.enum(["system", "light", "dark"]);
 export type AppearanceMode = z.infer<typeof AppearanceModeSchema>;
 
-export const AppearanceColorSchemeSchema = z.enum(["light", "dark"]);
-export type AppearanceColorScheme = z.infer<typeof AppearanceColorSchemeSchema>;
+const _AppearanceColorSchemeSchema = z.enum(["light", "dark"]);
+export type AppearanceColorScheme = z.infer<
+  typeof _AppearanceColorSchemeSchema
+>;
 
 export const AppearanceCustomFontIdSchema = z
   .string()
@@ -50,7 +52,7 @@ export type AppearanceCustomFontId = z.infer<
   typeof AppearanceCustomFontIdSchema
 >;
 
-export const AppearanceCustomFontFormatSchema = z.enum(["ttf", "otf"]);
+const AppearanceCustomFontFormatSchema = z.enum(["ttf", "otf"]);
 export type AppearanceCustomFontFormat = z.infer<
   typeof AppearanceCustomFontFormatSchema
 >;
@@ -81,7 +83,7 @@ export type AppearanceFontCatalogSnapshot = z.infer<
   typeof AppearanceFontCatalogSnapshotSchema
 >;
 
-export const AppearanceFontInstallFailureCodeSchema = z.enum([
+const AppearanceFontInstallFailureCodeSchema = z.enum([
   "not_regular_file",
   "unsupported_format",
   "invalid_font",
@@ -89,11 +91,8 @@ export const AppearanceFontInstallFailureCodeSchema = z.enum([
   "catalog_limit",
   "read_failed"
 ]);
-export type AppearanceFontInstallFailureCode = z.infer<
-  typeof AppearanceFontInstallFailureCodeSchema
->;
 
-export const AppearanceFontInstallFailureSchema = z.object({
+const AppearanceFontInstallFailureSchema = z.object({
   displayName: z
     .string()
     .trim()
@@ -122,11 +121,11 @@ export type AppearanceFontInstallResult = z.infer<
   typeof AppearanceFontInstallResultSchema
 >;
 
-export const AppearanceUiFontFamilySchema = z.enum(APPEARANCE_UI_FONT_FAMILIES);
+const AppearanceUiFontFamilySchema = z.enum(APPEARANCE_UI_FONT_FAMILIES);
 export type AppearanceUiFontFamily = z.infer<
   typeof AppearanceUiFontFamilySchema
 >;
-export const AppearanceUiFontSelectionSchema = z.union([
+const AppearanceUiFontSelectionSchema = z.union([
   AppearanceUiFontFamilySchema,
   AppearanceCustomFontIdSchema
 ]);
@@ -134,13 +133,13 @@ export type AppearanceUiFontSelection = z.infer<
   typeof AppearanceUiFontSelectionSchema
 >;
 
-export const AppearanceEditorFontFamilySchema = z.enum(
+const AppearanceEditorFontFamilySchema = z.enum(
   APPEARANCE_EDITOR_FONT_FAMILIES
 );
 export type AppearanceEditorFontFamily = z.infer<
   typeof AppearanceEditorFontFamilySchema
 >;
-export const AppearanceEditorFontSelectionSchema = z.union([
+const AppearanceEditorFontSelectionSchema = z.union([
   AppearanceEditorFontFamilySchema,
   AppearanceCustomFontIdSchema
 ]);
@@ -168,7 +167,7 @@ function fontSizeSchema(limits: { min: number; max: number }) {
     .transform((value) => Math.round(value * 2) / 2);
 }
 
-export const AppearanceThemeConfigSchema = z.object({
+const AppearanceThemeConfigSchema = z.object({
   preset: z.string().trim().min(1),
   accent: HexColorSchema,
   background: HexColorSchema,

@@ -46,19 +46,19 @@ export interface LibraryPackageExportSource {
   }[];
 }
 
-export interface LibraryPackageLayoutOptions {
+interface LibraryPackageLayoutOptions {
   locale: LibraryPackageLocale;
   generator: string;
   exportedAt: string;
 }
 
-export interface LibraryPackageFile {
+interface LibraryPackageFile {
   /** Path inside the archive, starting with the package's root folder. */
   path: string;
   content: string;
 }
 
-export interface LibraryPackageLayout {
+interface LibraryPackageLayout {
   rootName: string;
   files: LibraryPackageFile[];
   libraryCount: number;

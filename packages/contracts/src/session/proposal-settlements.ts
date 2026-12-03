@@ -14,7 +14,7 @@ export {
  * Final client-side outcome of one agent write proposal. `reverted` means the
  * proposal was saved and the user later restored the previous content.
  */
-export const ProposalSettlementStatusSchema = z.enum([
+const ProposalSettlementStatusSchema = z.enum([
   "saved",
   "rejected",
   "conflict",

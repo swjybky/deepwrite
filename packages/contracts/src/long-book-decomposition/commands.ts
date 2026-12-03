@@ -25,7 +25,7 @@ import { DecompositionRegistryDataSchema } from "./registry";
 import { DecompositionTargetSelectionSchema } from "./target";
 import { DecompositionUsageSchema } from "./usage-schema";
 
-export const DecompositionModelsInputSchema = z
+const DecompositionModelsInputSchema = z
   .object({
     reading: DecompositionModelSelectionSchema,
     integration: DecompositionModelSelectionSchema,
@@ -72,18 +72,18 @@ export const UpdateDecompositionModelsInputSchema = z.object({
 export type UpdateDecompositionModelsInput = z.infer<
   typeof UpdateDecompositionModelsInputSchema
 >;
-export const DecompositionJobActionSchema = z.object({
+const DecompositionJobActionSchema = z.object({
   jobId: DecompositionIdSchema
 });
 /** A failed creation can still have a durable task that the UI must reconnect. */
 export const DecompositionCommandRecoverySchema = z.object({
   jobId: DecompositionIdSchema
 });
-export const DecompositionUnitActionSchema = z.object({
+const DecompositionUnitActionSchema = z.object({
   jobId: DecompositionIdSchema,
   unitId: DecompositionIdSchema
 });
-export const DecompositionControlInputSchema = z.object({
+const DecompositionControlInputSchema = z.object({
   jobId: DecompositionIdSchema,
   action: z.enum([
     "advance",
@@ -106,7 +106,7 @@ export const DecompositionControlInputSchema = z.object({
 export type DecompositionControlInput = z.infer<
   typeof DecompositionControlInputSchema
 >;
-export const DecompositionSubmitInputSchema = z
+const DecompositionSubmitInputSchema = z
   .object({
     jobId: DecompositionIdSchema,
     outputVersion: z.number().int().positive(),
@@ -133,7 +133,7 @@ export const DecompositionTopicPlanInputSchema = z
 export type DecompositionTopicPlanInput = z.infer<
   typeof DecompositionTopicPlanInputSchema
 >;
-export const DecompositionSaveRegistryInputSchema = z.object({
+const DecompositionSaveRegistryInputSchema = z.object({
   jobId: DecompositionIdSchema,
   baseRevision: z.number().int().positive(),
   registry: DecompositionRegistryDataSchema,
@@ -175,7 +175,7 @@ export const LongBookSourceCommandSchemas = [
     })
   )
 ] as const;
-export const DecompositionPublicCommandSchemas = [
+const DecompositionPublicCommandSchemas = [
   envelope(
     "longBookDecomposition.createJob",
     CreateDecompositionJobInputSchema
@@ -195,7 +195,7 @@ export const DecompositionPublicCommandSchemas = [
   envelope("longBookDecomposition.listResults", DecompositionJobActionSchema),
   envelope("longBookDecomposition.readUnit", DecompositionUnitActionSchema)
 ] as const;
-export const DecompositionInternalCommandSchemas = [
+const DecompositionInternalCommandSchemas = [
   envelope(
     "longBookDecomposition.coreCreate",
     z.object({

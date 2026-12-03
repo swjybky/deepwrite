@@ -11,7 +11,7 @@ import {
   availableExportPath,
   writeExportFileAtomically
 } from "./export-file-paths";
-import { createZip } from "./zip-writer";
+import { createZip } from "@deepwrite/shared/node";
 
 export interface LibraryPackageExportOptions {
   window: BrowserWindow;

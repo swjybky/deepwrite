@@ -26,7 +26,6 @@ export const LONG_MATERIAL_LIBRARY_NAMES: Record<MaterialKind, string> = {
 export const LongMaterialPackIdSchema = z
   .string()
   .regex(/^lmpack_[a-z0-9]{8,64}$/u);
-export type LongMaterialPackId = z.infer<typeof LongMaterialPackIdSchema>;
 
 /** Stable per-pack key of one generated entry, e.g. `character:<id>`. */
 export const LongMaterialEntryKeySchema = z

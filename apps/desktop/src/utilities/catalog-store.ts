@@ -2,65 +2,28 @@ import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { writeJsonAtomic } from "@deepwrite/shared/node";
+import { isRecord } from "@deepwrite/shared";
 import {
-  createCatalogId,
-  reorderItemsByAnchor,
-  isRecord
-} from "@deepwrite/shared";
-import {
-  CreativeBookSchema,
-  type CreativeBook,
-  BookSchema,
-  CatalogDocumentSchema,
   CatalogSnapshotSchema,
-  CreateScriptBookInputSchema,
-  CreateShortBookInputSchema,
-  DeleteBookInputSchema,
   MATERIAL_KINDS,
   MATERIAL_STAGE_IDS,
   MaterialLibraryKindSchema,
   MaterialStageIdSchema,
-  MutateCharacterStructureInputSchema,
-  MutatePlotStructureInputSchema,
-  SaveDocumentInputSchema,
   SKILL_KINDS,
   SKILL_STAGE_IDS,
-  ScriptBookSchema,
-  ShortBookSchema,
   SkillKindSchema,
   SkillStageIdSchema,
-  UpdateBookInputSchema,
-  createDefaultBookPlotStages,
-  createDefaultBookCharacterStructure,
   createDefaultCreativePlotStages,
-  isBuiltinCreativePlotStageId,
-  createCatalogDraftDirectory,
-  createScriptCatalogDraftDirectory,
-  type Book,
-  type CatalogDocument,
   type CatalogSnapshot,
-  type CreateScriptBookInput,
-  type CreateShortBookInput,
-  type DeleteBookResult,
   type LibraryType,
-  type LinkedMaterialIdsByKind,
-  type LinkedMaterialIdsByKindInput,
-  type LinkedSkillIdsByKind,
-  type LinkedSkillIdsByKindInput,
   type MaterialEntry,
   type MaterialLibrary,
   type MaterialLibraryGroup,
   type MaterialStageId,
-  type MutateCharacterStructureInput,
-  type MutatePlotStructureInput,
-  type SaveDocumentInput,
-  type ScriptBook,
-  type ShortBook,
   type SkillEntry,
   type SkillLibrary,
   type SkillLibraryGroup,
-  type SkillStageId,
-  type UpdateBookInput
+  type SkillStageId
 } from "@deepwrite/contracts";
 
 const LEGACY_MATERIALS_FILE = "materials.json";
@@ -102,43 +65,6 @@ const SKILL_STAGE_SOURCES: Record<SkillStageId, readonly string[]> = {
   ],
   expert_section_writer: ["expert_section_writer"]
 };
-
-const DEFAULT_SHORT_DOCUMENTS = [
-  ["character_design", "人物设计"],
-  ["worldbuilding", "世界观"],
-  ["plot_design", "剧情设计"],
-  ["intro_design", "导语设计"],
-  ["plot_refine", "剧情细化"],
-  ["narrative_perspective", "叙事视角"],
-  ["outline", "大纲"]
-] as const;
-
-const DEFAULT_SCRIPT_DOCUMENTS = [
-  ["character_design", "人物设计"],
-  ["worldbuilding", "世界观"],
-  ["plot_design", "剧情设计"],
-  ["intro_design", "导语设计"],
-  ["plot_refine", "剧情细化"],
-  ["narrative_perspective", "叙事视角"],
-  ["outline", "大纲"]
-] as const;
-
-const DRAFT_CHARACTER_STATE_TITLE_SUFFIX = " · 状态";
-const CATALOG_TITLE_MAX_LENGTH = 256;
-
-function draftCharacterStateTitle(sectionTitle: string): string {
-  return `${sectionTitle.slice(
-    0,
-    CATALOG_TITLE_MAX_LENGTH - DRAFT_CHARACTER_STATE_TITLE_SUFFIX.length
-  )}${DRAFT_CHARACTER_STATE_TITLE_SUFFIX}`;
-}
-
-function isReservedDraftDocumentId(documentId: string): boolean {
-  return (
-    documentId.startsWith("draft-section:") &&
-    (documentId.endsWith(":body") || documentId.endsWith(":character-state"))
-  );
-}
 
 function asRecord(value: unknown): Record<string, unknown> {
   return isRecord(value) ? value : {};
@@ -1131,34 +1057,6 @@ async function importMissingLegacySources(
   });
 }
 
-function emptyLinkedMaterialIds(): LinkedMaterialIdsByKind {
-  return { character: [], gimmick: [], plot: [], draft: [], other: [] };
-}
-
-function emptyLinkedSkillIds(): LinkedSkillIdsByKind {
-  return { general: [], plot: [], style: [], other: [] };
-}
-
-function normalizeLinkedMaterialIds(
-  raw: LinkedMaterialIdsByKindInput | undefined
-): LinkedMaterialIdsByKind {
-  const next = emptyLinkedMaterialIds();
-  for (const kind of MATERIAL_KINDS) {
-    next[kind] = [...new Set(raw?.[kind] ?? [])];
-  }
-  return next;
-}
-
-function normalizeLinkedSkillIds(
-  raw: LinkedSkillIdsByKindInput | undefined
-): LinkedSkillIdsByKind {
-  const next = emptyLinkedSkillIds();
-  for (const kind of SKILL_KINDS) {
-    next[kind] = [...new Set(raw?.[kind] ?? [])];
-  }
-  return next;
-}
-
 function assertCatalogReferences(snapshot: CatalogSnapshot): void {
   const materials = new Map(
     snapshot.materials.map((material) => [material.id, material])
@@ -1222,21 +1120,6 @@ function assertCatalogReferences(snapshot: CatalogSnapshot): void {
   }
 }
 
-function createDefaultDocuments(
-  bookType: Book["bookType"],
-  now: string
-): CatalogDocument[] {
-  const definitions =
-    bookType === "script" ? DEFAULT_SCRIPT_DOCUMENTS : DEFAULT_SHORT_DOCUMENTS;
-  return definitions.map(([id, title]) => ({
-    id,
-    title,
-    content: "",
-    createdAt: now,
-    updatedAt: now
-  }));
-}
-
 function mergeLegacyCreativePlotStages(
   ...groups: ReadonlyArray<
     | ReadonlyArray<{ id: string; title: string; description: string }>
@@ -1261,14 +1144,6 @@ function mergeLegacyCreativePlotStages(
   return [...definitions.values()];
 }
 
-function defaultDocumentTitle(documentId: string): string {
-  return (
-    [...DEFAULT_SHORT_DOCUMENTS, ...DEFAULT_SCRIPT_DOCUMENTS].find(
-      ([id]) => id === documentId
-    )?.[1] ?? documentId
-  );
-}
-
 export interface CatalogStoreOptions {
   userDataPath: string;
   legacyDataRoot?: string;
@@ -1276,13 +1151,16 @@ export interface CatalogStoreOptions {
   now?: () => string;
 }
 
+/**
+ * Legacy single-file catalog reader used strictly for one-time migration into
+ * FolderCatalogStore when `catalog-registry.json` does not exist yet.
+ */
 export class CatalogStore {
   readonly catalogPath: string;
   private readonly legacyDataRoots: string[];
   private readonly now: () => string;
   private snapshotValue: CatalogSnapshot | undefined;
   private initialization: Promise<CatalogSnapshot> | undefined;
-  private writeChain: Promise<void> = Promise.resolve();
 
   constructor(options: CatalogStoreOptions) {
     const userDataPath = options.userDataPath.trim();
@@ -1300,592 +1178,7 @@ export class CatalogStore {
   }
 
   async snapshot(): Promise<CatalogSnapshot> {
-    await this.writeChain;
     return structuredClone(await this.load());
-  }
-
-  async createShortBook(rawInput: CreateShortBookInput): Promise<ShortBook> {
-    const input = CreateShortBookInputSchema.parse(rawInput);
-    const id = createCatalogId("book");
-    const now = this.now();
-    const book = ShortBookSchema.parse({
-      id,
-      title: input.title,
-      bookType: "short",
-      genre: input.genre,
-      status: "editing",
-      linkedMaterialIdsByKind: normalizeLinkedMaterialIds(
-        input.linkedMaterialIdsByKind
-      ),
-      linkedSkillIdsByKind: normalizeLinkedSkillIds(input.linkedSkillIdsByKind),
-      characterStructure: createDefaultBookCharacterStructure(),
-      plotStages: createDefaultBookPlotStages(
-        input.defaultPlotStageIds
-          ? { enabledStageIds: input.defaultPlotStageIds }
-          : undefined
-      ),
-      documents: createDefaultDocuments("short", now),
-      draft: createCatalogDraftDirectory(now),
-      createdAt: now,
-      updatedAt: now
-    });
-    const next = await this.commit((draft) => {
-      draft.creativePlotStages = mergeLegacyCreativePlotStages(
-        draft.creativePlotStages,
-        book.plotStages
-      );
-      draft.books.push(book);
-      return true;
-    });
-    return ShortBookSchema.parse(
-      structuredClone(next.books.find((candidate) => candidate.id === id)!)
-    );
-  }
-
-  async createScriptBook(rawInput: CreateScriptBookInput): Promise<ScriptBook> {
-    const input = CreateScriptBookInputSchema.parse(rawInput);
-    const id = createCatalogId("book");
-    const now = this.now();
-    const book = ScriptBookSchema.parse({
-      id,
-      title: input.title,
-      bookType: "script",
-      genre: input.genre,
-      status: "editing",
-      linkedMaterialIdsByKind: normalizeLinkedMaterialIds(
-        input.linkedMaterialIdsByKind
-      ),
-      linkedSkillIdsByKind: normalizeLinkedSkillIds(input.linkedSkillIdsByKind),
-      characterStructure: createDefaultBookCharacterStructure(),
-      plotStages: createDefaultBookPlotStages(),
-      documents: createDefaultDocuments("script", now),
-      draft: createScriptCatalogDraftDirectory(now),
-      createdAt: now,
-      updatedAt: now
-    });
-    const next = await this.commit((draft) => {
-      draft.creativePlotStages = mergeLegacyCreativePlotStages(
-        draft.creativePlotStages,
-        book.plotStages
-      );
-      draft.books.push(book);
-      return true;
-    });
-    return ScriptBookSchema.parse(
-      structuredClone(next.books.find((candidate) => candidate.id === id)!)
-    );
-  }
-
-  async updateBook(rawInput: UpdateBookInput): Promise<Book> {
-    const input = UpdateBookInputSchema.parse(rawInput);
-    const next = await this.commit((draft) => {
-      const book = draft.books.find(
-        (candidate) => candidate.id === input.bookId
-      );
-      if (!book) {
-        throw new Error("书籍不存在或已被删除。");
-      }
-      if (input.title !== undefined) {
-        book.title = input.title;
-      }
-      if (input.status !== undefined) {
-        book.status = input.status;
-      }
-      if (book.bookType === "academic") {
-        if (input.subtype !== undefined) {
-          book.subtype = input.subtype;
-        }
-        if (input.citationStyle !== undefined) {
-          book.citationStyle = input.citationStyle;
-        }
-        if (input.linkedMaterialIds !== undefined) {
-          book.linkedMaterialIds = [...new Set(input.linkedMaterialIds)];
-        }
-        if (input.linkedSkillIds !== undefined) {
-          book.linkedSkillIds = [...new Set(input.linkedSkillIds)];
-        }
-      } else {
-        if (input.genre !== undefined) {
-          book.genre = input.genre;
-        }
-        if (input.linkedMaterialIdsByKind !== undefined) {
-          book.linkedMaterialIdsByKind = normalizeLinkedMaterialIds(
-            input.linkedMaterialIdsByKind
-          );
-        }
-        if (input.linkedSkillIdsByKind !== undefined) {
-          book.linkedSkillIdsByKind = normalizeLinkedSkillIds(
-            input.linkedSkillIdsByKind
-          );
-        }
-      }
-      book.updatedAt = this.now();
-      return true;
-    });
-    return BookSchema.parse(
-      structuredClone(
-        next.books.find((candidate) => candidate.id === input.bookId)!
-      )
-    );
-  }
-
-  async mutatePlotStructure(
-    rawInput: MutatePlotStructureInput
-  ): Promise<CreativeBook> {
-    const input = MutatePlotStructureInputSchema.parse(rawInput);
-    const next = await this.commit((draft) => {
-      const book = draft.books.find(
-        (candidate) => candidate.id === input.bookId
-      );
-      if (!book) throw new Error("书籍不存在或已被删除。");
-      if (book.bookType === "academic") {
-        throw new Error("学术作品不支持剧情结构操作。");
-      }
-      const now = this.now();
-      const mutation = input.mutation;
-      draft.creativePlotStages = mergeLegacyCreativePlotStages(
-        draft.creativePlotStages,
-        draft.books.flatMap((candidate) =>
-          candidate.bookType === "academic" ? [] : candidate.plotStages
-        )
-      );
-      if (
-        mutation.type === "move" ||
-        mutation.type === "reorder" ||
-        mutation.type === "setEnabled"
-      ) {
-        const index = book.plotStages.findIndex(
-          (stage) => stage.id === mutation.stageId
-        );
-        if (index < 0) throw new Error("剧情结构项不存在或已被删除。");
-        if (mutation.type === "move") {
-          const target = mutation.direction === "up" ? index - 1 : index + 1;
-          if (target >= 0 && target < book.plotStages.length) {
-            [book.plotStages[index], book.plotStages[target]] = [
-              book.plotStages[target]!,
-              book.plotStages[index]!
-            ];
-          }
-        } else if (mutation.type === "reorder") {
-          if (!book.plotStages.some(({ id }) => id === mutation.anchorId)) {
-            throw new Error("目标剧情结构项不存在或已被删除。");
-          }
-          const reordered = reorderItemsByAnchor(
-            book.plotStages,
-            mutation.stageId,
-            mutation.anchorId,
-            mutation.position
-          );
-          if (!reordered.moved) return false;
-          book.plotStages = reordered.items;
-        } else {
-          if (
-            !mutation.enabled &&
-            !book.plotStages.some(
-              (stage, stageIndex) => stageIndex !== index && stage.enabled
-            )
-          ) {
-            throw new Error("至少需要保留一个启用的剧情结构项。");
-          }
-          book.plotStages[index] = {
-            ...book.plotStages[index]!,
-            enabled: mutation.enabled
-          };
-        }
-        book.updatedAt = now;
-        return true;
-      }
-      if (mutation.type === "create") {
-        const title = mutation.title.trim();
-        const description = mutation.description.trim();
-        const existingDefinition = mutation.stageId
-          ? draft.creativePlotStages.find(({ id }) => id === mutation.stageId)
-          : undefined;
-        if (existingDefinition) {
-          if (
-            !input.force ||
-            existingDefinition.title !== title ||
-            existingDefinition.description !== description
-          ) {
-            throw new Error(
-              `剧情结构标识“${mutation.stageId}”已用于其他创建请求。`
-            );
-          }
-          const existingStage = book.plotStages.find(
-            ({ id }) => id === mutation.stageId
-          );
-          const existingDocument = book.documents.find(
-            ({ id }) => id === mutation.stageId
-          );
-          if (!existingStage || !existingDocument) {
-            throw new Error("剧情结构创建记录不完整，无法安全重放本次创建。");
-          }
-          if (
-            existingStage.title !== title ||
-            existingStage.description !== description ||
-            existingDocument.title !== title
-          ) {
-            throw new Error(
-              "剧情结构创建记录与本次创建意图不一致，无法安全重放。"
-            );
-          }
-          return false;
-        }
-        if (draft.creativePlotStages.length >= 32) {
-          throw new Error("剧情结构最多只能创建 32 项。");
-        }
-        if (
-          draft.creativePlotStages.some(
-            (stage) =>
-              stage.title.toLocaleLowerCase() === title.toLocaleLowerCase()
-          )
-        ) {
-          throw new Error(`剧情结构“${title}”已经存在。`);
-        }
-        const ids = new Set(
-          draft.books.flatMap((candidate) =>
-            candidate.documents.map((document) => document.id)
-          )
-        );
-        if (mutation.stageId && ids.has(mutation.stageId)) {
-          throw new Error(
-            `剧情结构标识“${mutation.stageId}”已被其他文件占用。`
-          );
-        }
-        let stageId = mutation.stageId ?? createCatalogId("plot-stage");
-        while (!mutation.stageId && ids.has(stageId)) {
-          stageId = createCatalogId("plot-stage");
-        }
-        const definition = {
-          id: stageId,
-          title,
-          description
-        };
-        draft.creativePlotStages.push(definition);
-        for (const candidate of draft.books) {
-          if (candidate.bookType === "academic") continue;
-          if (candidate.plotStages.some((stage) => stage.id === stageId)) {
-            continue;
-          }
-          candidate.plotStages.push({
-            ...definition,
-            enabled: candidate.id === input.bookId
-          });
-          candidate.documents.push({
-            id: stageId,
-            title,
-            content: "",
-            createdAt: now,
-            updatedAt: now
-          });
-          candidate.updatedAt = now;
-        }
-      } else if (mutation.type === "update") {
-        const globalIndex = draft.creativePlotStages.findIndex(
-          (stage) => stage.id === mutation.stageId
-        );
-        if (globalIndex < 0) throw new Error("剧情结构项不存在或已被删除。");
-        if (
-          draft.creativePlotStages.some(
-            (candidate, candidateIndex) =>
-              candidateIndex !== globalIndex &&
-              candidate.title.toLocaleLowerCase() ===
-                mutation.title.toLocaleLowerCase()
-          )
-        ) {
-          throw new Error(`剧情结构“${mutation.title}”已经存在。`);
-        }
-        draft.creativePlotStages[globalIndex] = {
-          id: mutation.stageId,
-          title: mutation.title,
-          description: mutation.description
-        };
-        for (const candidate of draft.books) {
-          if (candidate.bookType === "academic") continue;
-          const stage = candidate.plotStages.find(
-            (item) => item.id === mutation.stageId
-          );
-          const document = candidate.documents.find(
-            ({ id }) => id === mutation.stageId
-          );
-          if (!stage || !document) continue;
-          stage.title = mutation.title;
-          stage.description = mutation.description;
-          document.title = mutation.title;
-          document.updatedAt = now;
-          candidate.updatedAt = now;
-        }
-      } else {
-        if (isBuiltinCreativePlotStageId(mutation.stageId)) {
-          throw new Error("默认剧情结构不可删除。");
-        }
-        if (draft.creativePlotStages.length === 1) {
-          throw new Error("至少需要保留一个剧情结构项。");
-        }
-        draft.creativePlotStages = draft.creativePlotStages.filter(
-          (stage) => stage.id !== mutation.stageId
-        );
-        for (const candidate of draft.books) {
-          if (candidate.bookType === "academic") continue;
-          const index = candidate.plotStages.findIndex(
-            (stage) => stage.id === mutation.stageId
-          );
-          if (index < 0) continue;
-          if (
-            !candidate.plotStages.some(
-              (stage, stageIndex) => stageIndex !== index && stage.enabled
-            )
-          ) {
-            throw new Error(
-              `作品“${candidate.title}”至少需要保留一个启用的剧情结构项，请先启用其他阶段再删除。`
-            );
-          }
-          candidate.plotStages.splice(index, 1);
-          candidate.documents = candidate.documents.filter(
-            ({ id }) => id !== mutation.stageId
-          );
-          candidate.updatedAt = now;
-        }
-      }
-      return true;
-    });
-    return CreativeBookSchema.parse(
-      structuredClone(next.books.find((book) => book.id === input.bookId)!)
-    );
-  }
-
-  async mutateCharacterStructure(
-    rawInput: MutateCharacterStructureInput
-  ): Promise<CreativeBook> {
-    const input = MutateCharacterStructureInputSchema.parse(rawInput);
-    const next = await this.commit((draft) => {
-      const book = draft.books.find(({ id }) => id === input.bookId);
-      if (!book) throw new Error("书籍不存在或已被删除。");
-      if (book.bookType === "academic") {
-        throw new Error("学术作品不支持人物结构操作。");
-      }
-      const now = this.now();
-      const overview = book.documents.find(
-        ({ id }) => id === "character_design"
-      );
-      if (!overview) throw new Error("人物结构缺少人物概览文件。");
-      const mutation = input.mutation;
-      if (mutation.type === "setFormat") {
-        if (book.characterStructure.format === mutation.format) return false;
-        if (mutation.format === "list") {
-          const items = [];
-          if (overview.content.trim()) {
-            const id = createCatalogId("character");
-            book.documents.push({
-              id,
-              title: "人物设定",
-              content: overview.content,
-              createdAt: now,
-              updatedAt: now
-            });
-            items.push({ id, title: "人物设定", order: 1 });
-            overview.content = "";
-            overview.updatedAt = now;
-          }
-          overview.title = "概览";
-          overview.updatedAt = now;
-          book.characterStructure = { format: "list", items };
-        } else {
-          if (book.characterStructure.format !== "list") return false;
-          const sections: string[] = [];
-          if (overview.content.trim()) {
-            sections.push(`# 概览\n\n${overview.content.trim()}`);
-          }
-          for (const item of [...book.characterStructure.items].sort(
-            (left, right) => left.order - right.order
-          )) {
-            const document = book.documents.find(({ id }) => id === item.id);
-            if (!document) throw new Error(`人物条目 ${item.id} 缺少文件。`);
-            sections.push(
-              `# ${item.title}\n\n${document.content.trim()}`.trim()
-            );
-          }
-          const ids = new Set(
-            book.characterStructure.items.map(({ id }) => id)
-          );
-          book.documents = book.documents.filter(({ id }) => !ids.has(id));
-          overview.content = sections.join("\n\n").trim();
-          overview.title = "人物设计";
-          overview.updatedAt = now;
-          book.characterStructure = createDefaultBookCharacterStructure();
-        }
-      } else {
-        if (book.characterStructure.format !== "list") {
-          throw new Error("人物条目操作仅适用于条目样式。");
-        }
-        const items = [...book.characterStructure.items]
-          .sort((left, right) => left.order - right.order)
-          .map((item) => ({ ...item }));
-        if (mutation.type === "createItem") {
-          if (
-            items.some(
-              ({ title }) =>
-                title.toLocaleLowerCase() === mutation.title.toLocaleLowerCase()
-            )
-          ) {
-            throw new Error(`人物条目“${mutation.title}”已存在。`);
-          }
-          const id = mutation.itemId ?? createCatalogId("character");
-          if (book.documents.some((document) => document.id === id)) {
-            throw new Error("人物条目标识已存在。");
-          }
-          items.push({ id, title: mutation.title, order: items.length + 1 });
-          book.documents.push({
-            id,
-            title: mutation.title,
-            content: "",
-            createdAt: now,
-            updatedAt: now
-          });
-        } else {
-          const index = items.findIndex(({ id }) => id === mutation.itemId);
-          if (index < 0) throw new Error("人物条目已删除或不存在。");
-          if (mutation.type === "updateItem") {
-            items[index] = { ...items[index]!, title: mutation.title };
-            const document = book.documents.find(
-              ({ id }) => id === mutation.itemId
-            );
-            if (!document) throw new Error("人物条目文件不存在。");
-            document.title = mutation.title;
-            document.updatedAt = now;
-          } else if (mutation.type === "moveItem") {
-            const target = mutation.direction === "up" ? index - 1 : index + 1;
-            if (target < 0 || target >= items.length) {
-              throw new Error("人物条目已经位于列表边界。");
-            }
-            [items[index], items[target]] = [items[target]!, items[index]!];
-          } else if (mutation.type === "reorderItem") {
-            if (!items.some(({ id }) => id === mutation.anchorId)) {
-              throw new Error("目标人物条目已删除或不存在。");
-            }
-            const reordered = reorderItemsByAnchor(
-              items,
-              mutation.itemId,
-              mutation.anchorId,
-              mutation.position
-            );
-            if (!reordered.moved) return false;
-            items.splice(0, items.length, ...reordered.items);
-          } else {
-            items.splice(index, 1);
-            book.documents = book.documents.filter(
-              ({ id }) => id !== mutation.itemId
-            );
-          }
-        }
-        book.characterStructure = {
-          format: "list",
-          items: items.map((item, index) => ({ ...item, order: index + 1 }))
-        };
-      }
-      book.updatedAt = now;
-      return true;
-    });
-    return CreativeBookSchema.parse(
-      structuredClone(next.books.find(({ id }) => id === input.bookId)!)
-    );
-  }
-
-  async deleteBook(rawInput: { bookId: string }): Promise<DeleteBookResult> {
-    const input = DeleteBookInputSchema.parse(rawInput);
-    let deleted = false;
-    await this.commit((draft) => {
-      const nextBooks = draft.books.filter((book) => book.id !== input.bookId);
-      deleted = nextBooks.length !== draft.books.length;
-      if (deleted) {
-        draft.books = nextBooks;
-      }
-      return deleted;
-    });
-    return { bookId: input.bookId, deleted };
-  }
-
-  async saveDocument(rawInput: SaveDocumentInput): Promise<CatalogDocument> {
-    const input = SaveDocumentInputSchema.parse(rawInput);
-    const next = await this.commit((draft) => {
-      const book = draft.books.find(
-        (candidate) => candidate.id === input.bookId
-      );
-      if (!book) {
-        throw new Error("书籍不存在或已被删除。");
-      }
-      if (book.bookType === "academic") {
-        throw new Error("学术作品请通过文件夹存储保存文档。");
-      }
-      const now = this.now();
-      const existing = book.documents.find(
-        (document) => document.id === input.documentId
-      );
-      if (existing) {
-        existing.content = input.content;
-        if (input.title !== undefined) {
-          existing.title = input.title;
-        }
-        existing.updatedAt = now;
-      } else {
-        const section = book.draft.sections.find(
-          (candidate) =>
-            candidate.body.id === input.documentId ||
-            candidate.characterState.id === input.documentId
-        );
-        if (section?.body.id === input.documentId) {
-          const sectionTitle = input.title ?? section.title;
-          section.title = sectionTitle;
-          section.body.title = sectionTitle;
-          section.body.content = input.content;
-          section.body.updatedAt = now;
-          section.characterState.title = draftCharacterStateTitle(sectionTitle);
-          section.updatedAt = now;
-          book.draft.updatedAt = now;
-        } else if (section?.characterState.id === input.documentId) {
-          section.characterState.title = draftCharacterStateTitle(
-            section.title
-          );
-          section.characterState.content = input.content;
-          section.characterState.updatedAt = now;
-          section.updatedAt = now;
-          book.draft.updatedAt = now;
-        } else {
-          if (isReservedDraftDocumentId(input.documentId)) {
-            throw new Error("该正文小节已删除或不存在。");
-          }
-          if (input.documentId === "draft") {
-            throw new Error(
-              "正文现在是小节文件夹，不能再按单一 draft 文档整篇覆盖。"
-            );
-          }
-          book.documents.push(
-            CatalogDocumentSchema.parse({
-              id: input.documentId,
-              title: input.title ?? defaultDocumentTitle(input.documentId),
-              content: input.content,
-              createdAt: now,
-              updatedAt: now
-            })
-          );
-        }
-      }
-      book.updatedAt = now;
-      return true;
-    });
-    const book = next.books.find((candidate) => candidate.id === input.bookId)!;
-    if (book.bookType === "academic") {
-      throw new Error("学术作品请通过文件夹存储保存文档。");
-    }
-    const saved =
-      book.documents.find((document) => document.id === input.documentId) ??
-      book.draft.sections
-        .flatMap((section) => [section.body, section.characterState])
-        .find((document) => document.id === input.documentId);
-    if (!saved) {
-      throw new Error("正文文件保存后未能重新读取。");
-    }
-    return structuredClone(saved);
   }
 
   private async load(): Promise<CatalogSnapshot> {
@@ -1929,33 +1222,5 @@ export class CatalogStore {
     assertCatalogReferences(snapshot);
     this.snapshotValue = snapshot;
     return snapshot;
-  }
-
-  private async commit(
-    mutate: (draft: CatalogSnapshot) => boolean
-  ): Promise<CatalogSnapshot> {
-    let committed: CatalogSnapshot | undefined;
-    const operation = this.writeChain.then(async () => {
-      const current = await this.load();
-      const draft = structuredClone(current);
-      const changed = mutate(draft);
-      if (!changed) {
-        committed = current;
-        return;
-      }
-      draft.revision = current.revision + 1;
-      draft.updatedAt = this.now();
-      const validated = CatalogSnapshotSchema.parse(draft);
-      assertCatalogReferences(validated);
-      await writeJsonAtomic(this.catalogPath, validated);
-      this.snapshotValue = validated;
-      committed = validated;
-    });
-    this.writeChain = operation.then(
-      () => undefined,
-      () => undefined
-    );
-    await operation;
-    return committed!;
   }
 }

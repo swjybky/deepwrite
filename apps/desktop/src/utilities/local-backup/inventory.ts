@@ -56,6 +56,9 @@ export interface DiscoveredFileEntry {
   relativePath: string;
   fullPath: string;
   sizeBytes: number;
+  mtimeMs: number;
+  ctimeMs: number;
+  ino: number;
 }
 
 export interface DiscoveredBackupProject {
@@ -325,7 +328,10 @@ export async function collectSafeProjectFiles(
       files.push({
         relativePath,
         fullPath,
-        sizeBytes: info.size
+        sizeBytes: info.size,
+        mtimeMs: info.mtimeMs,
+        ctimeMs: info.ctimeMs,
+        ino: info.ino
       });
     }
   }
@@ -339,6 +345,47 @@ export async function collectSafeProjectFiles(
         : 0
   );
   return { files, rawBytes, realRoot };
+}
+
+export async function verifyProjectDirectoryMatchesCapture(
+  projectDirectory: string,
+  capturedFiles: readonly DiscoveredFileEntry[],
+  capturedHash: string,
+  allRegisteredRealRoots: ReadonlySet<string>
+): Promise<boolean> {
+  const collected = await collectSafeProjectFiles(
+    projectDirectory,
+    allRegisteredRealRoots
+  );
+  if (
+    collected.files.length === capturedFiles.length &&
+    collected.files.every((file, index) => {
+      const prev = capturedFiles[index]!;
+      return (
+        file.relativePath === prev.relativePath &&
+        file.sizeBytes === prev.sizeBytes &&
+        file.mtimeMs === prev.mtimeMs &&
+        file.ctimeMs === prev.ctimeMs &&
+        file.ino === prev.ino
+      );
+    })
+  ) {
+    return true;
+  }
+  const digests: Array<{
+    relativePath: string;
+    sizeBytes: number;
+    sha256: string;
+  }> = [];
+  for (const file of collected.files) {
+    const bytes = await readFile(file.fullPath);
+    digests.push({
+      relativePath: file.relativePath,
+      sizeBytes: bytes.byteLength,
+      sha256: sha256Hex(bytes)
+    });
+  }
+  return computeProjectHashFromDigests(digests).hash === capturedHash;
 }
 
 export async function hashProjectDirectoryOnDisk(

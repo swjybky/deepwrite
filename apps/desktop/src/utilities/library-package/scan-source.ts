@@ -8,7 +8,7 @@ import {
   type LibraryPackageSourceKind,
   type LibraryPackageSourceTree
 } from "@deepwrite/contracts";
-import { openLegacyZipArchive } from "../legacy-zip";
+import { openZipFileBuffer } from "@deepwrite/shared/node";
 
 const MAX_TEXT_BYTES = 32 * 1024 * 1024;
 const MAX_TOTAL_TEXT_BYTES = 512 * 1024 * 1024;
@@ -109,7 +109,7 @@ class SourceCollector {
 async function scanZip(
   sourcePath: string
 ): Promise<ScannedLibraryPackageSource> {
-  const archive = await openLegacyZipArchive(sourcePath, "压缩包");
+  const archive = await openZipFileBuffer(sourcePath, "压缩包");
   const collector = new SourceCollector();
   for (const name of archive.entryNames) {
     if (name.split("/").some(ignoredSegment)) continue;

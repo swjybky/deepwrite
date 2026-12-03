@@ -33,10 +33,10 @@ import {
 } from "./import-transaction";
 import {
   collectRegisteredRealRoots,
-  computeProjectFilesHash,
+  computeProjectHashFromDigests,
   discoverExportableProjects,
   getLocalBackupInventory,
-  hashProjectDirectoryOnDisk
+  verifyProjectDirectoryMatchesCapture
 } from "./inventory";
 import {
   BACKUP_MANIFEST_FILENAME,
@@ -52,7 +52,7 @@ import {
 } from "./zip-archive";
 import type { FolderCatalogStore } from "../folder-catalog-store";
 import type { LongWorkspaceService } from "../long-workspace-service";
-import { isNodeError } from "@deepwrite/shared/node";
+import { isNodeError, sha256Hex } from "@deepwrite/shared/node";
 
 export interface ExportSnapshotHooks {
   beforeReadProject?: (index: number, key: string) => void | Promise<void>;
@@ -179,7 +179,11 @@ export async function exportLocalBackupAtPath(options: {
     }
     await options.exportHooks?.beforeReadProject?.(projectIndex, project.key);
     const prefix = backupItemArchivePrefix(project.kind, project.id);
-    const loadedFiles: Array<{ relativePath: string; bytes: Buffer }> = [];
+    const digests: Array<{
+      relativePath: string;
+      sizeBytes: number;
+      sha256: string;
+    }> = [];
     const filesMap = new Map<string, Buffer>();
     for (const entry of project.files) {
       let bytes: Buffer;
@@ -194,16 +198,22 @@ export async function exportLocalBackupAtPath(options: {
         }
         throw error;
       }
-      loadedFiles.push({ relativePath: entry.relativePath, bytes });
+      const sha256 = sha256Hex(bytes);
+      digests.push({
+        relativePath: entry.relativePath,
+        sizeBytes: bytes.byteLength,
+        sha256
+      });
       filesMap.set(entry.relativePath, bytes);
       const archivePath = `${prefix}${entry.relativePath}`;
       itemFileMeta.set(archivePath, [project.key, entry.relativePath]);
       archiveEntries.push({
         archivePath,
-        readBytes: async () => bytes
+        readBytes: async () => bytes,
+        sha256
       });
     }
-    const computed = computeProjectFilesHash(loadedFiles);
+    const computed = computeProjectHashFromDigests(digests);
     const meta: LocalBackupManifestItem = {
       kind: project.kind,
       id: project.id,
@@ -251,11 +261,13 @@ export async function exportLocalBackupAtPath(options: {
   const realRoots = await collectRegisteredRealRoots(registries);
   for (const captured of capturedProjectFiles) {
     try {
-      const current = await hashProjectDirectoryOnDisk(
+      const unchanged = await verifyProjectDirectoryMatchesCapture(
         captured.project.projectDirectory,
+        captured.project.files,
+        captured.hash,
         realRoots
       );
-      if (current.hash !== captured.hash) {
+      if (!unchanged) {
         throw new LocalBackupError(
           "local_backup.target_changed",
           `导出过程中项目「${captured.project.title}」内容发生变化，已中止导出以保证备份快照一致，请重试。`

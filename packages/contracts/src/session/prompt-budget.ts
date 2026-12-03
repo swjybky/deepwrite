@@ -3,7 +3,7 @@ import { ESTIMATED_IMAGE_TOKENS, estimateTextTokens } from "../token-estimate";
 import type { UserPromptAttachment } from "./attachments";
 import { DEFAULT_CONTEXT_COMPACTION_BUDGET_TOKENS } from "./context-compaction-defaults";
 
-export interface ConversationPromptInput {
+interface ConversationPromptInput {
   message: string;
   attachments?: readonly UserPromptAttachment[] | undefined;
 }

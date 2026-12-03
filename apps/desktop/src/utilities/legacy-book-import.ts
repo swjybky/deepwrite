@@ -3,7 +3,7 @@ import type {
   LinkedSkillIdsByKind,
   ShortBookGenre
 } from "@deepwrite/contracts";
-import { openLegacyZipArchive } from "./legacy-zip";
+import { openZipFileBuffer } from "@deepwrite/shared/node";
 import { isRecord } from "@deepwrite/shared";
 
 const MAX_IMPORTED_CONTENT_BYTES = 128 * 1024 * 1024;
@@ -253,7 +253,7 @@ export function normalizeLegacyBook(
 export async function readLegacyBookArchive(
   path: string
 ): Promise<ImportedLegacyBook> {
-  const archive = await openLegacyZipArchive(path, "旧版书籍压缩包");
+  const archive = await openZipFileBuffer(path, "旧版书籍压缩包");
   let book = archive.readJsonObject("book.json");
   if (!book) {
     const metadata = archive.readJsonObject("metadata.json");

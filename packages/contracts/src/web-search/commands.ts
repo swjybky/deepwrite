@@ -50,14 +50,14 @@ export const WebSearchTestResultSchema = z
   .strict();
 export type WebSearchTestResult = z.infer<typeof WebSearchTestResultSchema>;
 
-export const WebSearchSetEnabledInputSchema = z
+const WebSearchSetEnabledInputSchema = z
   .object({ enabled: z.boolean() })
   .strict();
 export type WebSearchSetEnabledInput = z.infer<
   typeof WebSearchSetEnabledInputSchema
 >;
 
-export const WebSearchListKeyImportCandidatesInputSchema = z
+const WebSearchListKeyImportCandidatesInputSchema = z
   .object({ providerId: WebSearchProviderIdSchema })
   .strict();
 export type WebSearchListKeyImportCandidatesInput = z.infer<
@@ -65,7 +65,7 @@ export type WebSearchListKeyImportCandidatesInput = z.infer<
 >;
 
 /** One distinct key; several models sharing it are listed together. */
-export const WebSearchKeyImportCandidateSchema = z
+const WebSearchKeyImportCandidateSchema = z
   .object({
     sourceModelId: ModelIdSchema,
     /** Last four characters like `…a1b2`; empty when the key is too short. */
@@ -95,7 +95,7 @@ export type WebSearchKeyImportCandidates = z.infer<
   typeof WebSearchKeyImportCandidatesSchema
 >;
 
-export const WebSearchImportKeyInputSchema = z
+const WebSearchImportKeyInputSchema = z
   .object({
     providerId: WebSearchProviderIdSchema,
     sourceModelId: ModelIdSchema

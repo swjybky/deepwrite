@@ -7,7 +7,7 @@ import type {
 } from "./plan";
 
 /** Entry files an import reads; the manifest is read as JSON separately. */
-export const LIBRARY_PACKAGE_TEXT_EXTENSIONS = [".md", ".markdown", ".txt"];
+const LIBRARY_PACKAGE_TEXT_EXTENSIONS = [".md", ".markdown", ".txt"];
 
 const README_NAMES = new Set(
   ["_说明.md", "_说明.txt", "_readme.md", "_readme.txt"].map((name) =>

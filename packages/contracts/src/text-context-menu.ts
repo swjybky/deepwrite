@@ -6,7 +6,7 @@ export const TEXT_CONTEXT_MENU_EVENT_CHANNEL =
 export const TEXT_CONTEXT_MENU_COMMAND_CHANNEL =
   "deepwrite:text-context-menu:command";
 
-export const TextContextMenuActionSchema = z.enum([
+const TextContextMenuActionSchema = z.enum([
   "undo",
   "redo",
   "cut",
@@ -19,7 +19,7 @@ export const TextContextMenuActionSchema = z.enum([
 ]);
 export type TextContextMenuAction = z.infer<typeof TextContextMenuActionSchema>;
 
-export const TextContextMenuContextSchema = z
+const TextContextMenuContextSchema = z
   .object({
     kind: z.enum(["editable", "readonly", "selection", "none"]),
     password: z.boolean(),

@@ -30,7 +30,7 @@ export type LongBookAnalysisChapter = z.infer<
   typeof LongBookAnalysisChapterSchema
 >;
 
-export const LongBookAnalysisDiagnosticSchema = z.object({
+const LongBookAnalysisDiagnosticSchema = z.object({
   code: z.string().trim().min(1).max(120),
   message: z.string().trim().min(1).max(1_000),
   sourceName: z.string().trim().min(1).max(1_024).optional()
@@ -99,9 +99,6 @@ export const LongBookAnalysisSavedSourceIdSchema = z
   .min(1)
   .max(120)
   .regex(/^[a-z0-9_-]+$/iu);
-export type LongBookAnalysisSavedSourceId = z.infer<
-  typeof LongBookAnalysisSavedSourceIdSchema
->;
 
 export const LongBookAnalysisSavedSourceSummarySchema = z.object({
   id: LongBookAnalysisSavedSourceIdSchema,

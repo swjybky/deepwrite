@@ -31,7 +31,7 @@ export function splitGimmick(bookLine: string): {
   };
 }
 
-export function volumeRange(
+function volumeRange(
   source: LongMaterialSource,
   predicate: (chapter: LongMaterialSource["chapters"][number]) => boolean
 ): string {

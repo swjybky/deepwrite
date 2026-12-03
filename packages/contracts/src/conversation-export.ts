@@ -18,15 +18,12 @@ export const ConversationExportBeginSchema = z
       .regex(/^[^/\\\0]+$/)
   })
   .strict();
-export const ConversationExportBeginResultSchema = z.discriminatedUnion(
-  "canceled",
-  [
-    z.object({ canceled: z.literal(true) }).strict(),
-    z.object({ canceled: z.literal(false), token: TokenSchema }).strict()
-  ]
-);
+const ConversationExportBeginResultSchema = z.discriminatedUnion("canceled", [
+  z.object({ canceled: z.literal(true) }).strict(),
+  z.object({ canceled: z.literal(false), token: TokenSchema }).strict()
+]);
 /** Internal Main-to-Core authorization. Renderer must never dispatch this command. */
-export const ConversationExportPrepareSchema = z
+const ConversationExportPrepareSchema = z
   .object({
     token: TokenSchema,
     filePath: z
@@ -52,22 +49,22 @@ export const ConversationExportAppendSchema = z
       )
   })
   .strict();
-export const ConversationExportFinishSchema = z
+const ConversationExportFinishSchema = z
   .object({ token: TokenSchema, seq: SequenceSchema })
   .strict();
 export const ConversationExportTokenSchema = z
   .object({ token: TokenSchema })
   .strict();
-export const ConversationExportProgressSchema = z
+const ConversationExportProgressSchema = z
   .object({ nextSeq: SequenceSchema, bytes: z.number().int().nonnegative() })
   .strict();
-export const ConversationExportFinishedSchema = z
+const ConversationExportFinishedSchema = z
   .object({
     fileName: z.string().min(1),
     bytes: z.number().int().nonnegative()
   })
   .strict();
-export const ConversationExportCanceledSchema = z
+const ConversationExportCanceledSchema = z
   .object({ canceled: z.literal(true) })
   .strict();
 
@@ -100,18 +97,12 @@ export const ConversationExportResultSchemas = {
   "conversationExport.finish": ConversationExportFinishedSchema,
   "conversationExport.cancel": ConversationExportCanceledSchema
 } as const;
-export type ConversationExportBegin = z.infer<
-  typeof ConversationExportBeginSchema
->;
+type ConversationExportBegin = z.infer<typeof ConversationExportBeginSchema>;
 export type ConversationExportBeginResult = z.infer<
   typeof ConversationExportBeginResultSchema
 >;
-export type ConversationExportAppend = z.infer<
-  typeof ConversationExportAppendSchema
->;
-export type ConversationExportFinish = z.infer<
-  typeof ConversationExportFinishSchema
->;
+type ConversationExportAppend = z.infer<typeof ConversationExportAppendSchema>;
+type ConversationExportFinish = z.infer<typeof ConversationExportFinishSchema>;
 export type ConversationExportProgress = z.infer<
   typeof ConversationExportProgressSchema
 >;

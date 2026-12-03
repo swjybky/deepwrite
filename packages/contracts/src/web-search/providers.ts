@@ -34,7 +34,7 @@ export interface WebSearchKeyImportRule {
   baseUrlHosts: readonly string[];
 }
 
-export interface WebSearchProviderDescriptor {
+interface WebSearchProviderDescriptor {
   id: WebSearchProviderId;
   /** Default service address; a saved profile may select a compatible endpoint. */
   defaultBaseUrl: string;

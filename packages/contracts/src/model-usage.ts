@@ -35,17 +35,15 @@ export const MODEL_USAGE_MODULES = [
 export const ModelUsageModuleSchema = z.enum(MODEL_USAGE_MODULES);
 export type ModelUsageModule = z.infer<typeof ModelUsageModuleSchema>;
 
-export const MODEL_USAGE_ACTORS = [
+const MODEL_USAGE_ACTORS = [
   "main-agent",
   "subagent",
   "connection-test"
 ] as const;
-export const ModelUsageActorSchema = z.enum(MODEL_USAGE_ACTORS);
-export type ModelUsageActor = z.infer<typeof ModelUsageActorSchema>;
+const ModelUsageActorSchema = z.enum(MODEL_USAGE_ACTORS);
 
-export const MODEL_USAGE_STATUSES = ["completed", "error", "aborted"] as const;
-export const ModelUsageStatusSchema = z.enum(MODEL_USAGE_STATUSES);
-export type ModelUsageStatus = z.infer<typeof ModelUsageStatusSchema>;
+const MODEL_USAGE_STATUSES = ["completed", "error", "aborted"] as const;
+const ModelUsageStatusSchema = z.enum(MODEL_USAGE_STATUSES);
 
 /**
  * A non-secret point-in-time model descriptor. This remains available after a
@@ -118,35 +116,27 @@ export type ModelUsageTrendGranularity = z.infer<
   typeof ModelUsageTrendGranularitySchema
 >;
 
-export const ModelUsageTrendPointSchema = z.object({
+const ModelUsageTrendPointSchema = z.object({
   bucketStart: z.string().datetime(),
   totals: ModelUsageTotalsSchema
 });
-export type ModelUsageTrendPoint = z.infer<typeof ModelUsageTrendPointSchema>;
 
-export const ModelUsageRecentCallSchema = ModelUsageRecordSchema.omit({
+const ModelUsageRecentCallSchema = ModelUsageRecordSchema.omit({
   id: true
 });
-export type ModelUsageRecentCall = z.infer<typeof ModelUsageRecentCallSchema>;
 
-export const ModelUsageModelSummarySchema = z.object({
+const ModelUsageModelSummarySchema = z.object({
   model: ModelUsageModelSnapshotSchema,
   status: z.enum(["current", "historical", "faux"]),
   totals: ModelUsageTotalsSchema,
   firstUsedAt: z.string().datetime().optional(),
   lastUsedAt: z.string().datetime().optional()
 });
-export type ModelUsageModelSummary = z.infer<
-  typeof ModelUsageModelSummarySchema
->;
 
-export const ModelUsageModuleSummarySchema = z.object({
+const ModelUsageModuleSummarySchema = z.object({
   module: ModelUsageModuleSchema,
   totals: ModelUsageTotalsSchema
 });
-export type ModelUsageModuleSummary = z.infer<
-  typeof ModelUsageModuleSummarySchema
->;
 
 export const ModelUsageDashboardSchema = z.object({
   generatedAt: z.string().datetime(),

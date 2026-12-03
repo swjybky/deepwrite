@@ -3,7 +3,7 @@ import { EnvelopeBaseSchema } from "./envelope";
 
 export const WINDOW_FRAME_COMMAND_CHANNEL = "deepwrite:window-frame:command";
 export const WINDOW_FRAME_EVENT_CHANNEL = "deepwrite:window-frame:event";
-export const WindowFrameActionSchema = z.enum([
+const WindowFrameActionSchema = z.enum([
   "state",
   "minimize",
   "toggleMaximize",
@@ -16,7 +16,7 @@ export const WindowFrameCommandSchema = EnvelopeBaseSchema.extend({
   type: z.literal("windowFrame.command"),
   payload: z.object({ action: WindowFrameActionSchema }).strict()
 });
-export const WindowFrameStateSchema = z
+const WindowFrameStateSchema = z
   .object({
     customTitlebar: z.boolean(),
     maximized: z.boolean(),

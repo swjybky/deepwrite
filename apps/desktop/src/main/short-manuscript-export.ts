@@ -1,6 +1,9 @@
 import { nativeText } from "./native-i18n";
+import {
+  ensureManuscriptExtension,
+  sanitizeManuscriptFileName
+} from "./manuscript-export-common";
 import { writeFile } from "node:fs/promises";
-import { extname } from "node:path";
 import { dialog, type BrowserWindow, type SaveDialogOptions } from "electron";
 import {
   ExportShortManuscriptInputSchema,
@@ -76,29 +79,22 @@ function buildShortMarkdown(
 }
 
 export function safeManuscriptFileName(title: string): string {
-  const safe = Array.from(
-    title
-      .replace(/[<>:"/\\|?*\u0000-\u001f]/gu, " ")
-      .replace(/\s+/gu, " ")
-      .trim()
-      .replace(/[. ]+$/gu, "")
-  )
-    .slice(0, 80)
-    .join("");
-  return safe || "短篇正文";
+  return sanitizeManuscriptFileName(title, {
+    fallback: "短篇正文",
+    maxLength: 80
+  });
 }
 
 function ensureFormatExtension(
   filePath: string,
   format: ShortManuscriptExportFormat
 ): string {
-  const current = extname(filePath).toLowerCase();
-  const desired = `.${format}`;
-  if (current === desired) return filePath;
-  if ([".docx", ".txt", ".epub", ".md"].includes(current)) {
-    return `${filePath.slice(0, -current.length)}${desired}`;
-  }
-  return `${filePath}${desired}`;
+  return ensureManuscriptExtension(filePath, format, [
+    ".docx",
+    ".txt",
+    ".epub",
+    ".md"
+  ]);
 }
 
 function formatDialog(): Record<

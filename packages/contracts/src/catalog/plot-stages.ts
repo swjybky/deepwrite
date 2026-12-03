@@ -58,7 +58,7 @@ export const CreativePlotStagesSchema = z
   .superRefine(refineUniqueCreativePlotStages);
 
 /** Per-book binding: definition is global; order + enabled are book-local. */
-export const BookPlotStageSchema = z
+const BookPlotStageSchema = z
   .object({
     id: CreativePlotStageIdSchema,
     title: z.string().trim().min(1).max(120),
@@ -89,7 +89,7 @@ export {
   createDefaultCreativePlotStages
 } from "../renderer-primitives";
 
-export const BUILTIN_CREATIVE_PLOT_STAGE_IDS = new Set<string>(
+const BUILTIN_CREATIVE_PLOT_STAGE_IDS = new Set<string>(
   DEFAULT_CREATIVE_PLOT_STAGES.map((stage) => stage.id)
 );
 
@@ -126,10 +126,4 @@ export function toCreativePlotStage(stage: BookPlotStage): CreativePlotStage {
     title: stage.title,
     description: stage.description
   };
-}
-
-export function enabledCreativePlotStages(
-  stages: readonly BookPlotStage[]
-): CreativePlotStage[] {
-  return stages.filter((stage) => stage.enabled).map(toCreativePlotStage);
 }

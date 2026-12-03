@@ -5,14 +5,14 @@ import { HttpsBaseUrlSchema } from "./https-base-url";
 export const VOICE_MAX_DURATION_MS = 600_000;
 // Ten minutes of 16 kHz mono PCM16 WAV is about 25.6 million base64 characters.
 export const VOICE_MAX_BASE64_LENGTH = 26_000_000;
-export const VoiceProfileIdSchema = z.enum([
+const VoiceProfileIdSchema = z.enum([
   "mimo-token-plan",
   "mimo-api",
   "aliyun-token-plan",
   "aliyun-api"
 ]);
 export type VoiceProfileId = z.infer<typeof VoiceProfileIdSchema>;
-export const VoiceLanguageSchema = z.enum(["auto", "zh", "en"]);
+const VoiceLanguageSchema = z.enum(["auto", "zh", "en"]);
 export type VoiceLanguage = z.infer<typeof VoiceLanguageSchema>;
 
 const ProfileFields = {
@@ -20,14 +20,13 @@ const ProfileFields = {
   baseUrl: HttpsBaseUrlSchema,
   model: z.string().trim().min(1).max(160)
 };
-export const VoiceProfileSchema = z
+const VoiceProfileSchema = z
   .object({
     ...ProfileFields,
     hasApiKey: z.boolean()
   })
   .strict();
-export type VoiceProfile = z.infer<typeof VoiceProfileSchema>;
-export const VoiceProfileInputSchema = z
+const VoiceProfileInputSchema = z
   .object({
     ...ProfileFields,
     apiKey: z.string().trim().max(4096).optional(),
@@ -62,7 +61,7 @@ export const VoiceSettingsInputSchema = z
   .strict();
 export type VoiceSettingsInput = z.infer<typeof VoiceSettingsInputSchema>;
 
-export const VOICE_PROFILE_DEFAULTS = [
+const VOICE_PROFILE_DEFAULTS = [
   {
     id: "mimo-token-plan",
     baseUrl: "https://token-plan-cn.xiaomimimo.com/v1",
@@ -96,7 +95,7 @@ export function createDefaultVoiceSettings(): VoiceSettings {
   };
 }
 
-export const VoiceRequestIdSchema = z
+const VoiceRequestIdSchema = z
   .string()
   .min(1)
   .max(160)
@@ -114,7 +113,7 @@ export const VoiceTranscribeInputSchema = z
   })
   .strict();
 export type VoiceTranscribeInput = z.infer<typeof VoiceTranscribeInputSchema>;
-export const VoiceCancelInputSchema = z
+const VoiceCancelInputSchema = z
   .object({ requestId: VoiceRequestIdSchema })
   .strict();
 export const VoiceUsageRecordSchema = z
@@ -140,10 +139,6 @@ export const VoiceTranscribeResultSchema = z
   })
   .strict();
 export type VoiceTranscribeResult = z.infer<typeof VoiceTranscribeResultSchema>;
-export const VoiceMicrophoneAccessSchema = z.boolean();
-export const VoiceCancelResultSchema = z
-  .object({ cancelled: z.boolean() })
-  .strict();
 
 export const VoiceCommandSchemas = [
   EnvelopeBaseSchema.extend({

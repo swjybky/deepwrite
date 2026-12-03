@@ -36,10 +36,10 @@ const Base64Pattern = /^[A-Za-z0-9+/]+={0,2}$/u;
 const RemoteIdSchema = z.string().trim().min(1).max(128);
 const TimestampSchema = z.string().datetime({ offset: true });
 
-export const FeedbackTagSchema = z.enum(["bug", "feature"]);
+const FeedbackTagSchema = z.enum(["bug", "feature"]);
 export type FeedbackTag = z.infer<typeof FeedbackTagSchema>;
 
-export const FeedbackStatusSchema = z.enum(["open", "processing", "done"]);
+const FeedbackStatusSchema = z.enum(["open", "processing", "done"]);
 export type FeedbackStatus = z.infer<typeof FeedbackStatusSchema>;
 
 export const FeedbackSubmitInputSchema = z
@@ -83,14 +83,13 @@ export const FeedbackImageTargetSchema = z
   .strict();
 export type FeedbackImageTarget = z.infer<typeof FeedbackImageTargetSchema>;
 
-export const FeedbackImageInfoSchema = z
+const FeedbackImageInfoSchema = z
   .object({
     id: RemoteIdSchema,
     contentType: z.string().min(1).max(64),
     byteSize: z.number().int().nonnegative()
   })
   .strict();
-export type FeedbackImageInfo = z.infer<typeof FeedbackImageInfoSchema>;
 
 export const FeedbackItemSchema = z
   .object({
@@ -151,4 +150,3 @@ export const FeedbackIpcRequestSchema = z.discriminatedUnion("operation", [
     .strict(),
   z.object({ operation: z.literal("captureWindow") }).strict()
 ]);
-export type FeedbackIpcRequest = z.infer<typeof FeedbackIpcRequestSchema>;

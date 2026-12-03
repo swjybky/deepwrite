@@ -76,7 +76,7 @@ export const LongAgentSettingsSchema = z
   });
 export type LongAgentSettings = z.infer<typeof LongAgentSettingsSchema>;
 
-export const LongAgentSettingsInputAgentSchema = z
+const LongAgentSettingsInputAgentSchema = z
   .object({
     id: LongAgentIdSchema,
     systemPrompt: LongAgentProfileSchema.shape.systemPrompt,
@@ -142,13 +142,3 @@ export const LongAgentsResetCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
     })
     .strict()
 });
-
-export type LongAgentsListCommandEnvelope = z.infer<
-  typeof LongAgentsListCommandEnvelopeSchema
->;
-export type LongAgentsSaveCommandEnvelope = z.infer<
-  typeof LongAgentsSaveCommandEnvelopeSchema
->;
-export type LongAgentsResetCommandEnvelope = z.infer<
-  typeof LongAgentsResetCommandEnvelopeSchema
->;

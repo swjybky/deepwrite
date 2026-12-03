@@ -70,7 +70,7 @@ export const ExtrasAgentOutputSchema = z.discriminatedUnion("kind", [
 ]);
 export type ExtrasAgentOutput = z.infer<typeof ExtrasAgentOutputSchema>;
 
-export const ExtrasAgentOutputUpdatedPayloadSchema = z.object({
+const ExtrasAgentOutputUpdatedPayloadSchema = z.object({
   sessionId: z.string().min(1),
   runId: z.string().min(1),
   agentId: ExtrasAgentIdSchema,
@@ -80,7 +80,7 @@ export const ExtrasAgentOutputUpdatedPayloadSchema = z.object({
   output: ExtrasAgentOutputSchema,
   runtime: AgentRuntimeRefSchema
 });
-export type ExtrasAgentOutputUpdatedPayload = z.infer<
+type ExtrasAgentOutputUpdatedPayload = z.infer<
   typeof ExtrasAgentOutputUpdatedPayloadSchema
 >;
 

@@ -51,6 +51,7 @@ interface DesktopServiceOptions {
   busy: () => boolean;
   installUpdate: () => void;
   confirmUpdateInstall: () => Promise<boolean>;
+  cloudBackupWorkerPath?: string;
 }
 
 /** Construction has no network dependency; optional refreshes start separately. */
@@ -156,7 +157,8 @@ export function createDesktopServices(options: DesktopServiceOptions) {
       userDataPath,
       workspaceDirectory,
       command,
-      marketplaceClient.fetchBackup.bind(marketplaceClient)
+      marketplaceClient.fetchBackup.bind(marketplaceClient),
+      options.cloudBackupWorkerPath
     ),
     deviceSyncService: createDesktopDeviceSync(userDataPath, {
       workspaceDirectory,

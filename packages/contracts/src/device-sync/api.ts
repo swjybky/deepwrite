@@ -10,10 +10,10 @@ import {
 } from "./schemas";
 import type { SyncApi } from "./types";
 
-export const syncResolutionSchema = z
+const syncResolutionSchema = z
   .object({ token: z.string().min(1), item: syncItemSchema.nullable() })
   .strict();
-export const syncAdoptionSchema = z
+const syncAdoptionSchema = z
   .object({
     side: z.enum(["local", "remote"]),
     keys: z.array(z.string().min(1).max(1024)).min(1)
@@ -62,7 +62,7 @@ export const syncRequestSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("cancel") }).strict(),
   z.object({ operation: z.literal("restore"), historyId: z.string() }).strict()
 ]);
-export const syncStatusSchema = z
+const syncStatusSchema = z
   .object({
     config: syncConfigSchema.nullable(),
     credentialSaved: z.boolean(),

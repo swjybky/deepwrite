@@ -14,7 +14,7 @@ export const IMAGE_PRESET_IDS = [
 ] as const;
 export const ImagePresetIdSchema = z.enum(IMAGE_PRESET_IDS);
 export type ImagePresetId = z.infer<typeof ImagePresetIdSchema>;
-export interface ImageModelPreset {
+interface ImageModelPreset {
   id: ImagePresetId;
   label: string;
   protocol: "openai-images" | "dashscope-async" | "minimax-images";

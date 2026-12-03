@@ -10,7 +10,7 @@ export const BUILT_IN_REASONING_LEVELS = [
 ] as const;
 export type BuiltInReasoningLevel = (typeof BUILT_IN_REASONING_LEVELS)[number];
 
-export const ReasoningLevelSchema = z
+const ReasoningLevelSchema = z
   .string()
   .trim()
   .min(1)
@@ -53,7 +53,6 @@ export const ThinkingLevelOptionsSchema = z
 export type ThinkingLevelOptions = z.infer<typeof ThinkingLevelOptionsSchema>;
 
 export const TemperatureSchema = z.number().finite().min(0).max(2);
-export type Temperature = z.infer<typeof TemperatureSchema>;
 
 export const TemperatureOptionsSchema = z
   .tuple([TemperatureSchema, TemperatureSchema, TemperatureSchema])
@@ -80,13 +79,12 @@ export const ToolSchemaProfileSchema = z.enum(["native", "portable"]);
 export type ToolSchemaProfile = z.infer<typeof ToolSchemaProfileSchema>;
 
 export const ModelManagedBySchema = z.enum(["deepwrite-free"]);
-export type ModelManagedBy = z.infer<typeof ModelManagedBySchema>;
 
 /**
  * Distinguishes text-generation models from JEV scoring/judgment models.
  * Absent or unknown values resolve to llm so existing configs stay compatible.
  */
-export const MODEL_KINDS = ["llm", "jev"] as const;
+const MODEL_KINDS = ["llm", "jev"] as const;
 export const ModelKindSchema = z.enum(MODEL_KINDS);
 export type ModelKind = z.infer<typeof ModelKindSchema>;
 
@@ -113,14 +111,12 @@ export const ModelContextWindowSchema = z
   .int()
   .min(MODEL_CONTEXT_WINDOW_MIN)
   .max(MODEL_CONTEXT_WINDOW_MAX);
-export type ModelContextWindow = z.infer<typeof ModelContextWindowSchema>;
 
 export const ModelMaxTokensSchema = z
   .number()
   .int()
   .min(MODEL_MAX_TOKENS_MIN)
   .max(MODEL_MAX_TOKENS_MAX);
-export type ModelMaxTokens = z.infer<typeof ModelMaxTokensSchema>;
 
 const ModelIdentitySchema = z
   .object({

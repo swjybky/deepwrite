@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AgentEventIdentitySchema } from "./agent-event-identity";
 
-export const AgentEvaluationToolConfigurationSchema = z.object({
+const AgentEvaluationToolConfigurationSchema = z.object({
   name: z.string().trim().min(1),
   label: z.string().trim().min(1).optional(),
   description: z.string(),
@@ -12,7 +12,7 @@ export type AgentEvaluationToolConfiguration = z.infer<
   typeof AgentEvaluationToolConfigurationSchema
 >;
 
-export const AgentEvaluationHistoryMessageSchema = z.object({
+const AgentEvaluationHistoryMessageSchema = z.object({
   role: z.enum(["user", "assistant", "tool"]),
   text: z.string().max(8_000),
   toolName: z.string().trim().min(1).optional(),

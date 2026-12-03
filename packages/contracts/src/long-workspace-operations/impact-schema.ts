@@ -29,7 +29,7 @@ const DocumentWriteProposalBaseShape = {
   reason: z.string().trim().min(1).max(1_000)
 } as const;
 
-export const LongDocumentWriteProposalSchema = z.discriminatedUnion("mode", [
+const LongDocumentWriteProposalSchema = z.discriminatedUnion("mode", [
   z
     .object({
       ...DocumentWriteProposalBaseShape,
@@ -52,11 +52,10 @@ export type LongDocumentWriteProposal = z.infer<
   typeof LongDocumentWriteProposalSchema
 >;
 
-export const LongWorkspaceEntityIdSchema = z.union([
+const LongWorkspaceEntityIdSchema = z.union([
   LongStableIdSchema,
   LongCharacterTypeIdSchema
 ]);
-export type LongWorkspaceEntityId = z.infer<typeof LongWorkspaceEntityIdSchema>;
 
 export const LongWorkspaceImpactSummarySchema = z
   .object({
@@ -79,7 +78,7 @@ export type LongWorkspaceImpactSummary = z.infer<
   typeof LongWorkspaceImpactSummarySchema
 >;
 
-export const LongWorkspaceFileIntentSchema = z.discriminatedUnion("action", [
+const LongWorkspaceFileIntentSchema = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("create"),
@@ -99,7 +98,7 @@ export type LongWorkspaceFileIntent = z.infer<
   typeof LongWorkspaceFileIntentSchema
 >;
 
-export const LONG_WORKSPACE_ENTITY_KINDS = [
+const LONG_WORKSPACE_ENTITY_KINDS = [
   "worldbuilding-category",
   "worldbuilding-item",
   "character-type",
@@ -114,14 +113,12 @@ export const LONG_WORKSPACE_ENTITY_KINDS = [
   "foreshadowing-thread",
   "foreshadowing-beat"
 ] as const;
-export const LongWorkspaceEntityKindSchema = z.enum(
-  LONG_WORKSPACE_ENTITY_KINDS
-);
+const LongWorkspaceEntityKindSchema = z.enum(LONG_WORKSPACE_ENTITY_KINDS);
 export type LongWorkspaceEntityKind = z.infer<
   typeof LongWorkspaceEntityKindSchema
 >;
 
-export const LongWorkspaceEntitySnapshotSchema = z.record(z.string(), z.json());
+const LongWorkspaceEntitySnapshotSchema = z.record(z.string(), z.json());
 export type LongWorkspaceEntitySnapshot = z.infer<
   typeof LongWorkspaceEntitySnapshotSchema
 >;
@@ -130,7 +127,7 @@ const LongWorkspaceEntityChangeBaseShape = {
   id: LongWorkspaceEntityIdSchema
 } as const;
 
-export const LongWorkspaceEntityChangeSchema = z.discriminatedUnion("action", [
+const LongWorkspaceEntityChangeSchema = z.discriminatedUnion("action", [
   z
     .object({
       ...LongWorkspaceEntityChangeBaseShape,
@@ -160,7 +157,7 @@ export type LongWorkspaceEntityChange = z.infer<
   typeof LongWorkspaceEntityChangeSchema
 >;
 
-export const LONG_WORKSPACE_RELATIONSHIP_KINDS = [
+const LONG_WORKSPACE_RELATIONSHIP_KINDS = [
   "worldbuilding-category-item",
   "character-type-member",
   "arc-volume",
@@ -188,7 +185,7 @@ export const LONG_WORKSPACE_RELATIONSHIP_KINDS = [
   "ledger-state",
   "continuity-projection"
 ] as const;
-export const LongWorkspaceRelationshipKindSchema = z.enum(
+const LongWorkspaceRelationshipKindSchema = z.enum(
   LONG_WORKSPACE_RELATIONSHIP_KINDS
 );
 export type LongWorkspaceRelationshipKind = z.infer<
@@ -200,7 +197,7 @@ export type LongWorkspaceRelationshipKind = z.infer<
  * identities rather than persisted entity ids, so the 160-character stable-id
  * ceiling would force truncation and make exact confirmations ambiguous.
  */
-export const LongWorkspaceRelationshipIdSchema = z.union([
+const LongWorkspaceRelationshipIdSchema = z.union([
   LongStableIdSchema,
   z
     .string()
@@ -212,44 +209,38 @@ export const LongWorkspaceRelationshipIdSchema = z.union([
       "Relationship impact ids must use a safe relation_ identity."
     )
 ]);
-export type LongWorkspaceRelationshipId = z.infer<
-  typeof LongWorkspaceRelationshipIdSchema
->;
 
 const LongWorkspaceRelationshipChangeBaseShape = {
   kind: LongWorkspaceRelationshipKindSchema,
   id: LongWorkspaceRelationshipIdSchema
 } as const;
 
-export const LongWorkspaceRelationshipChangeSchema = z.discriminatedUnion(
-  "action",
-  [
-    z
-      .object({
-        ...LongWorkspaceRelationshipChangeBaseShape,
-        action: z.literal("create"),
-        before: z.null(),
-        after: LongWorkspaceEntitySnapshotSchema
-      })
-      .strict(),
-    z
-      .object({
-        ...LongWorkspaceRelationshipChangeBaseShape,
-        action: z.literal("update"),
-        before: LongWorkspaceEntitySnapshotSchema,
-        after: LongWorkspaceEntitySnapshotSchema
-      })
-      .strict(),
-    z
-      .object({
-        ...LongWorkspaceRelationshipChangeBaseShape,
-        action: z.literal("delete"),
-        before: LongWorkspaceEntitySnapshotSchema,
-        after: z.null()
-      })
-      .strict()
-  ]
-);
+const LongWorkspaceRelationshipChangeSchema = z.discriminatedUnion("action", [
+  z
+    .object({
+      ...LongWorkspaceRelationshipChangeBaseShape,
+      action: z.literal("create"),
+      before: z.null(),
+      after: LongWorkspaceEntitySnapshotSchema
+    })
+    .strict(),
+  z
+    .object({
+      ...LongWorkspaceRelationshipChangeBaseShape,
+      action: z.literal("update"),
+      before: LongWorkspaceEntitySnapshotSchema,
+      after: LongWorkspaceEntitySnapshotSchema
+    })
+    .strict(),
+  z
+    .object({
+      ...LongWorkspaceRelationshipChangeBaseShape,
+      action: z.literal("delete"),
+      before: LongWorkspaceEntitySnapshotSchema,
+      after: z.null()
+    })
+    .strict()
+]);
 export type LongWorkspaceRelationshipChange = z.infer<
   typeof LongWorkspaceRelationshipChangeSchema
 >;
@@ -325,7 +316,7 @@ export type LongWorkspaceOperationResult = z.infer<
   typeof LongWorkspaceOperationResultSchema
 >;
 
-export const LONG_WORKSPACE_OPERATION_ERROR_CODES = [
+const LONG_WORKSPACE_OPERATION_ERROR_CODES = [
   "not_found",
   "already_exists",
   "invalid_reference",
@@ -339,11 +330,11 @@ export const LONG_WORKSPACE_OPERATION_ERROR_CODES = [
   "restore_conflict",
   "restore_unavailable"
 ] as const;
-export const LongWorkspaceOperationErrorCodeSchema = z.enum(
+const _LongWorkspaceOperationErrorCodeSchema = z.enum(
   LONG_WORKSPACE_OPERATION_ERROR_CODES
 );
 export type LongWorkspaceOperationErrorCode = z.infer<
-  typeof LongWorkspaceOperationErrorCodeSchema
+  typeof _LongWorkspaceOperationErrorCodeSchema
 >;
 
 export class LongWorkspaceOperationError extends Error {

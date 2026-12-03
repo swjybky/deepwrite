@@ -1,5 +1,5 @@
 import { z } from "zod";
-export const LONG_BOOK_ANALYSIS_MAX_PRESETS = 50;
+const LONG_BOOK_ANALYSIS_MAX_PRESETS = 50;
 // Allows the three required built-ins to be restored for legacy configurations
 // that already reached the user-facing preset limit without them.
 export const LONG_BOOK_ANALYSIS_MAX_PERSISTED_PRESETS =

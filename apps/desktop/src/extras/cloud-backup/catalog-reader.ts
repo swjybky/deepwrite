@@ -134,6 +134,57 @@ async function loadProject(
   };
 }
 
+async function hasAnyBackupFile(projectDirectory: string): Promise<boolean> {
+  const root = resolve(projectDirectory);
+
+  async function walk(directory: string): Promise<boolean> {
+    let entries;
+    try {
+      entries = await readdir(directory, { withFileTypes: true });
+    } catch {
+      return false;
+    }
+    for (const entry of entries) {
+      if (
+        SKIP_NAMES.has(entry.name) ||
+        entry.name.startsWith(".deepwrite-project-")
+      ) {
+        continue;
+      }
+      const fullPath = join(directory, entry.name);
+      if (fullPath === join(root, ".deepwrite", "versions")) continue;
+      let info;
+      try {
+        info = await lstat(fullPath);
+      } catch {
+        continue;
+      }
+      if (info.isSymbolicLink()) continue;
+      if (info.isFile()) return true;
+      if (info.isDirectory() && (await walk(fullPath))) return true;
+    }
+    return false;
+  }
+
+  return walk(root);
+}
+
+/** Lightweight project count for `cloudBackup.status()` without reading files or hashing. */
+export async function countLocalBackupProjects(
+  registrations: readonly BackupProjectRegistration[]
+): Promise<number> {
+  const checks = await Promise.all(
+    registrations.map(({ projectDirectory }) =>
+      hasAnyBackupFile(projectDirectory)
+    )
+  );
+  let count = 0;
+  for (const present of checks) {
+    if (present) count += 1;
+  }
+  return count;
+}
+
 export async function listLocalBackupProjects(
   registrations: readonly BackupProjectRegistration[]
 ): Promise<LocalBackupProject[]> {

@@ -14,7 +14,7 @@ export const DecompositionBeatTypeSchema = z.enum([
   "reveal",
   "payoff"
 ]);
-export const DecompositionChapterReadingSchema = z.object({
+const DecompositionChapterReadingSchema = z.object({
   chapterId: DecompositionIdSchema,
   order,
   title: z.string().min(1).max(256),

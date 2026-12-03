@@ -16,7 +16,7 @@ export const MaterialReadScopeSchema = z
   .strict();
 export type MaterialReadScope = z.infer<typeof MaterialReadScopeSchema>;
 
-export const MaterialCatalogEntrySchema = z
+const MaterialCatalogEntrySchema = z
   .object({
     id: z.string().min(1).max(1200),
     title: z.string().min(1).max(240),

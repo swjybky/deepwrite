@@ -76,16 +76,13 @@ export type ModelSettingsInput = z.infer<typeof ModelSettingsInputSchema>;
  * Kept local to the model-test contract to avoid a `models -> session -> models`
  * dependency cycle. Its shape intentionally matches `AgentUsage`.
  */
-export const ModelConnectionTestUsageSchema = z.object({
+const ModelConnectionTestUsageSchema = z.object({
   inputTokens: z.number().int().nonnegative(),
   outputTokens: z.number().int().nonnegative(),
   cacheReadTokens: z.number().int().nonnegative(),
   cacheWriteTokens: z.number().int().nonnegative(),
   totalTokens: z.number().int().nonnegative()
 });
-export type ModelConnectionTestUsage = z.infer<
-  typeof ModelConnectionTestUsageSchema
->;
 
 export const ModelConnectionTestResultSchema = z.object({
   modelId: z.string().min(1),
@@ -131,14 +128,14 @@ export const ModelsSaveCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
   payload: ModelSettingsInputSchema
 });
 
-export const ModelTestRequestIdSchema = z
+const ModelTestRequestIdSchema = z
   .string()
   .trim()
   .min(1)
   .max(120)
   .regex(/^[a-zA-Z0-9_-]+$/u);
 
-export const ModelTestCancelInputSchema = z
+const ModelTestCancelInputSchema = z
   .object({
     requestId: ModelTestRequestIdSchema
   })
@@ -178,7 +175,7 @@ export const ModelsResolveCapacityCommandEnvelopeSchema =
     payload: z.object({ model: ModelConfigInputSchema })
   });
 
-export const RemoteModelListInputSchema = z.object({
+const RemoteModelListInputSchema = z.object({
   id: z.string().trim().min(1).max(120).optional(),
   provider: z.string().trim().min(1).max(120),
   api: ModelApiSchema,

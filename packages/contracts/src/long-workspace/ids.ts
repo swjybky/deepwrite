@@ -2,8 +2,8 @@ import { z } from "zod";
 
 import { LongTimestampSchema } from "./primitives";
 
-export const LONG_WORKSPACE_SCHEMA_VERSION = 1 as const;
-export const LONG_PROJECT_MANIFEST_SCHEMA_VERSION = 1 as const;
+const LONG_WORKSPACE_SCHEMA_VERSION = 1 as const;
+const LONG_PROJECT_MANIFEST_SCHEMA_VERSION = 1 as const;
 export const LONG_WORKSPACE_INDEX_PATH = "long/index.json" as const;
 export const LONG_AGENTS_MD_PATH = "AGENTS.md" as const;
 export const LONG_AGENTS_MD_MAX_CHARACTERS = 10_000;
@@ -126,16 +126,10 @@ export function longAgentsMdCharacterCount(content: string): number {
 export const LongWorkspaceSchemaVersionSchema = z.literal(
   LONG_WORKSPACE_SCHEMA_VERSION
 );
-export type LongWorkspaceSchemaVersion = z.infer<
-  typeof LongWorkspaceSchemaVersionSchema
->;
 
 export const LongProjectManifestSchemaVersionSchema = z.literal(
   LONG_PROJECT_MANIFEST_SCHEMA_VERSION
 );
-export type LongProjectManifestSchemaVersion = z.infer<
-  typeof LongProjectManifestSchemaVersionSchema
->;
 
 /**
  * Long-form ids are opaque and stable. Display names and mutable ordering must
@@ -150,7 +144,6 @@ export const LongStableIdSchema = z
     /^[a-z][a-z0-9-]*_[A-Za-z0-9](?:[A-Za-z0-9._:-]*[A-Za-z0-9])?$/,
     "Long-form ids must be opaque, prefixed stable ids."
   );
-export type LongStableId = z.infer<typeof LongStableIdSchema>;
 
 function stableIdWithPrefix(prefix: string) {
   return LongStableIdSchema.refine((value) => value.startsWith(`${prefix}_`), {
@@ -159,11 +152,7 @@ function stableIdWithPrefix(prefix: string) {
 }
 
 export const LongBookIdSchema = stableIdWithPrefix("longbook");
-export type LongBookId = z.infer<typeof LongBookIdSchema>;
 export const LongWorldbuildingCategoryIdSchema = stableIdWithPrefix("world");
-export type LongWorldbuildingCategoryId = z.infer<
-  typeof LongWorldbuildingCategoryIdSchema
->;
 export const LongWorldbuildingItemIdSchema = stableIdWithPrefix("worlditem");
 export type LongWorldbuildingItemId = z.infer<
   typeof LongWorldbuildingItemIdSchema
@@ -171,9 +160,6 @@ export type LongWorldbuildingItemId = z.infer<
 export const LongCharacterIdSchema = stableIdWithPrefix("character");
 export type LongCharacterId = z.infer<typeof LongCharacterIdSchema>;
 export const LongCustomCharacterTypeIdSchema = stableIdWithPrefix("chartype");
-export type LongCustomCharacterTypeId = z.infer<
-  typeof LongCustomCharacterTypeIdSchema
->;
 export const LongVolumeIdSchema = stableIdWithPrefix("volume");
 export type LongVolumeId = z.infer<typeof LongVolumeIdSchema>;
 export const LongArcIdSchema = stableIdWithPrefix("arc");
@@ -181,30 +167,15 @@ export type LongArcId = z.infer<typeof LongArcIdSchema>;
 export const LongChapterCardIdSchema = stableIdWithPrefix("chapter");
 export type LongChapterCardId = z.infer<typeof LongChapterCardIdSchema>;
 export const LongStoryEventIdSchema = stableIdWithPrefix("event");
-export type LongStoryEventId = z.infer<typeof LongStoryEventIdSchema>;
 /** Plot-point-bound story plot entries shown in the「故事情节」tab. */
 export const LongStoryPlotIdSchema = stableIdWithPrefix("storyplot");
-export type LongStoryPlotId = z.infer<typeof LongStoryPlotIdSchema>;
 export const LongEventConnectionIdSchema = stableIdWithPrefix("connection");
-export type LongEventConnectionId = z.infer<typeof LongEventConnectionIdSchema>;
 export const LongNarrativePlacementIdSchema = stableIdWithPrefix("placement");
-export type LongNarrativePlacementId = z.infer<
-  typeof LongNarrativePlacementIdSchema
->;
 export const LongForeshadowingIdSchema = stableIdWithPrefix("foreshadow");
-export type LongForeshadowingId = z.infer<typeof LongForeshadowingIdSchema>;
 export const LongForeshadowingBeatIdSchema = stableIdWithPrefix("beat");
-export type LongForeshadowingBeatId = z.infer<
-  typeof LongForeshadowingBeatIdSchema
->;
 export const LongLedgerCommitIdSchema = stableIdWithPrefix("commit");
-export type LongLedgerCommitId = z.infer<typeof LongLedgerCommitIdSchema>;
 export const LongContinuityFactIdSchema = stableIdWithPrefix("fact");
-export type LongContinuityFactId = z.infer<typeof LongContinuityFactIdSchema>;
 export const LongContinuityOpenLoopIdSchema = stableIdWithPrefix("loop");
-export type LongContinuityOpenLoopId = z.infer<
-  typeof LongContinuityOpenLoopIdSchema
->;
 export const LongFileIdSchema = stableIdWithPrefix("file");
 export type LongFileId = z.infer<typeof LongFileIdSchema>;
 
@@ -236,9 +207,6 @@ export const LongProjectRelativePathSchema = z
     message:
       "Long-form project paths must be safe relative Markdown or JSON paths."
   });
-export type LongProjectRelativePath = z.infer<
-  typeof LongProjectRelativePathSchema
->;
 
 export const LongWorkspaceFileReferenceSchema = z
   .object({
@@ -268,7 +236,6 @@ export const LongJsonFileReferenceSchema =
       message: "This long-form file must use a .json path."
     }
   );
-export type LongJsonFileReference = z.infer<typeof LongJsonFileReferenceSchema>;
 
 export function longWorldbuildingFileId(categoryId: string): string {
   return `file_${categoryId}:content`;
@@ -286,14 +253,6 @@ export const LONG_CHARACTER_OVERVIEW_FILE_ID =
   "file_characters:overview" as const;
 export const LONG_CHARACTER_OVERVIEW_PATH =
   "long/characters/overview.md" as const;
-
-export function longCharacterOverviewFileId(): string {
-  return LONG_CHARACTER_OVERVIEW_FILE_ID;
-}
-
-export function longCharacterOverviewContentPath(): string {
-  return LONG_CHARACTER_OVERVIEW_PATH;
-}
 
 export function longCharacterCoreProfileFileId(characterId: string): string {
   return `file_${characterId}:core-profile`;

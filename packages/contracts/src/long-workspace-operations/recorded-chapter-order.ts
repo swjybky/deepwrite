@@ -39,7 +39,7 @@ function recordedChapterSlots(
   return slots;
 }
 
-export function longChapterOrderMovesRecordedChapters(
+function longChapterOrderMovesRecordedChapters(
   recorded: ReadonlySet<string>,
   beforeIds: readonly string[],
   afterIds: readonly string[]

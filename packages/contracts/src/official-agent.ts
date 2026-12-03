@@ -1,7 +1,6 @@
 import { z } from "zod";
 import {
   AntigravityMappedWorkInputSchema,
-  AntigravityMappingChangesSchema,
   AntigravityMappingPathSchema,
   AntigravityModelSchema,
   AntigravityPrepareWorkInputSchema,
@@ -18,7 +17,7 @@ import { LongBookIdSchema } from "./long-workspace/ids";
 
 export const DEFAULT_OFFICIAL_AGENT_GATEWAY_URL = "http://127.0.0.1:8787";
 
-export const OfficialAgentSha256Schema = z.string().regex(/^[a-f0-9]{64}$/u);
+const OfficialAgentSha256Schema = z.string().regex(/^[a-f0-9]{64}$/u);
 
 export const OfficialAgentModelSchema = AntigravityModelSchema;
 export type OfficialAgentModel = z.infer<typeof OfficialAgentModelSchema>;
@@ -32,7 +31,7 @@ export const OfficialAgentQuotaSchema = z.object({
 });
 export type OfficialAgentQuota = z.infer<typeof OfficialAgentQuotaSchema>;
 
-export const OfficialAgentConnectionStatusSchema = z.enum([
+const OfficialAgentConnectionStatusSchema = z.enum([
   "disconnected",
   "connecting",
   "connected",
@@ -71,7 +70,7 @@ export type OfficialAgentDirtyFile = z.infer<
   typeof OfficialAgentDirtyFileSchema
 >;
 
-export const OfficialAgentMappingSourceSchema = z.object({
+const OfficialAgentMappingSourceSchema = z.object({
   path: AntigravityMappingPathSchema,
   kind: z.enum(["fixed", "material", "skill"]),
   sha256: OfficialAgentSha256Schema,
@@ -105,7 +104,6 @@ export const OfficialAgentRuntimeSchema =
     treeHash: OfficialAgentSha256Schema,
     sources: z.array(OfficialAgentMappingSourceSchema).max(5000)
   });
-export type OfficialAgentRuntime = z.infer<typeof OfficialAgentRuntimeSchema>;
 
 export const OfficialAgentSyncWorkResultSchema = z.object({
   workId: AntigravityMappedWorkInputSchema.shape.workId,
@@ -156,7 +154,7 @@ const OfficialAgentTeamMemberSchema = z.object({
 
 const EmptyPayload = z.strictObject({});
 
-export const OfficialAgentSaveConfigInputSchema = z.object({
+const OfficialAgentSaveConfigInputSchema = z.object({
   gatewayUrl: z.string().trim().url().optional(),
   apiKey: z.string().trim().min(1).max(16_000).optional()
 });
@@ -164,7 +162,7 @@ export type OfficialAgentSaveConfigInput = z.infer<
   typeof OfficialAgentSaveConfigInputSchema
 >;
 
-export const OfficialAgentSetModelEnabledInputSchema = z.object({
+const OfficialAgentSetModelEnabledInputSchema = z.object({
   modelId: z.string().trim().min(1).max(200),
   enabled: z.boolean()
 });
@@ -298,9 +296,6 @@ export const OfficialAgentCommandSchemas = [
     payload: EmptyPayload
   })
 ] as const;
-
-export const OfficialAgentMappingChangesResultSchema =
-  AntigravityMappingChangesSchema;
 
 export interface OfficialAgentApi {
   getState(): Promise<OfficialAgentConfigState>;

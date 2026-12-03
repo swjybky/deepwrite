@@ -23,7 +23,7 @@ export const DW_PRESET_WORLD_INPUTS = [
   "state",
   "previous"
 ] as const;
-export const DwPresetWorldInputSchema = z.enum(DW_PRESET_WORLD_INPUTS);
+const DwPresetWorldInputSchema = z.enum(DW_PRESET_WORLD_INPUTS);
 export type DwPresetWorldInput = z.infer<typeof DwPresetWorldInputSchema>;
 
 const limit = DW_PRESET_LIMITS;
@@ -49,7 +49,7 @@ const textSchema = (label: string) =>
       `${label}不能超过 ${limit.textCharacters.toLocaleString("en-US")} 个字符。`
     );
 
-export const DwPresetDialogueTurnSchema = z
+const DwPresetDialogueTurnSchema = z
   .object({
     speaker: z.enum(["user", "persona"]),
     text: z
@@ -63,7 +63,7 @@ export const DwPresetDialogueTurnSchema = z
   .strict();
 export type DwPresetDialogueTurn = z.infer<typeof DwPresetDialogueTurnSchema>;
 
-export const DwPresetPersonaSchema = z
+const DwPresetPersonaSchema = z
   .object({
     name: z
       .string()
@@ -81,9 +81,8 @@ export const DwPresetPersonaSchema = z
       )
   })
   .strict();
-export type DwPresetPersona = z.infer<typeof DwPresetPersonaSchema>;
 
-export const DwPresetVariantSchema = z
+const DwPresetVariantSchema = z
   .object({
     id: DwPresetIdSchema,
     name: DwPresetNameSchema,
@@ -92,7 +91,7 @@ export const DwPresetVariantSchema = z
   .strict();
 export type DwPresetVariant = z.infer<typeof DwPresetVariantSchema>;
 
-export const DwPresetGroupSchema = z
+const DwPresetGroupSchema = z
   .object({
     id: DwPresetIdSchema,
     name: DwPresetNameSchema,
@@ -106,7 +105,7 @@ export const DwPresetGroupSchema = z
   .strict();
 export type DwPresetGroup = z.infer<typeof DwPresetGroupSchema>;
 
-export const DwPresetModeSchema = z
+const DwPresetModeSchema = z
   .object({
     id: DwPresetIdSchema,
     name: DwPresetNameSchema,
@@ -130,7 +129,7 @@ export type DwPresetMode = z.infer<typeof DwPresetModeSchema>;
 
 const sampleText = z.string().max(limit.textCharacters).default("");
 
-export const DwPresetSampleSchema = z
+const DwPresetSampleSchema = z
   .object({
     name: DwPresetNameSchema,
     rules: sampleText,
@@ -237,7 +236,7 @@ export const DwPresetSchema = z
   });
 export type DwPreset = z.infer<typeof DwPresetSchema>;
 
-export const DW_PRESET_BLANK_GROUPS = [
+const DW_PRESET_BLANK_GROUPS = [
   { id: "world", name: "世界运转法" },
   { id: "chapter", name: "成章法" },
   { id: "style", name: "文笔" },

@@ -16,6 +16,24 @@ export type MarkdownMetadataEditResult =
       message: string;
     };
 
+export function computeFrontmatterEndOffset(
+  content: string,
+  closingLineIndex: number
+): number {
+  const originalLines = content.match(/[^\n]*(?:\n|$)/g) ?? [];
+  return originalLines.slice(0, closingLineIndex + 1).join("").length;
+}
+
+export function sliceFrontmatterBlock(
+  content: string
+): { header: string[]; closingLineIndex: number } | undefined {
+  const lines = content.split(/\r?\n/);
+  if (lines[0] !== "---") return undefined;
+  const closingLineIndex = lines.indexOf("---", 1);
+  if (closingLineIndex < 0) return undefined;
+  return { header: lines.slice(1, closingLineIndex), closingLineIndex };
+}
+
 /** Callers validate the header and serialize values using their own format rules. */
 export function writeMarkdownMetadataFields(
   content: string,

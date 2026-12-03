@@ -11,7 +11,7 @@ import {
 export const DW_PRESET_FIXED_MAX_CHARACTERS = 60_000;
 export const DW_PRESET_WORLD_PACK_MAX_CHARACTERS = 80_000;
 
-export const DW_PRESET_BOUNDARY_TITLE = "【DW 预设运行边界】";
+const DW_PRESET_BOUNDARY_TITLE = "【DW 预设运行边界】";
 
 export type DwPresetLocale = "zh-CN" | "en-US";
 
@@ -29,7 +29,7 @@ export interface DwPresetError {
   message: string;
 }
 
-export type DwPresetResult<T> =
+type DwPresetResult<T> =
   { ok: true; value: T } | { ok: false; error: DwPresetError };
 
 const fail = (
@@ -55,15 +55,13 @@ export type DwPresetWorldPack = z.infer<typeof DwPresetWorldPackSchema>;
 const isBlank = (text: string | undefined): boolean =>
   text === undefined || text.trim() === "";
 
-export function countDwPresetWorldPackCharacters(
-  pack: DwPresetWorldPack
-): number {
+function countDwPresetWorldPackCharacters(pack: DwPresetWorldPack): number {
   let total = pack.task.length;
   for (const key of DW_PRESET_WORLD_INPUTS) total += pack[key]?.length ?? 0;
   return total;
 }
 
-export function validateDwPresetWorldPack(
+function validateDwPresetWorldPack(
   mode: Pick<DwPresetMode, "name" | "requiredInputs">,
   pack: DwPresetWorldPack
 ): DwPresetResult<null> {
@@ -83,16 +81,16 @@ export function validateDwPresetWorldPack(
   return { ok: true, value: null };
 }
 
-export type DwPresetSelectionSource = "call" | "member" | "mode" | "none";
+type DwPresetSelectionSource = "call" | "member" | "mode" | "none";
 
-export interface DwPresetSelectionInput {
+interface DwPresetSelectionInput {
   mode?: string;
   memberDefaultMode?: string;
   memberOverrides?: Record<string, string | null>;
   callVariants?: Record<string, string | null>;
 }
 
-export interface DwPresetGroupSelection {
+interface DwPresetGroupSelection {
   groupId: string;
   groupName: string;
   variantId: string | null;
@@ -204,7 +202,7 @@ export function resolveDwPresetSelection(
   };
 }
 
-export type DwPresetSegmentKind =
+type DwPresetSegmentKind =
   "persona" | "variant" | "mode" | "boundary" | "dialogue" | "world" | "task";
 
 export interface DwPresetSegment {
@@ -215,12 +213,12 @@ export interface DwPresetSegment {
   characters: number;
 }
 
-export interface DwPresetMessage {
+interface DwPresetMessage {
   role: "user" | "assistant";
   content: string;
 }
 
-export interface DwPresetCompileOptions {
+interface DwPresetCompileOptions {
   locale?: DwPresetLocale;
   dialogueMode?: "messages" | "system";
 }
@@ -461,7 +459,7 @@ export interface DwPresetOutputValue {
   delivery: string;
 }
 
-export type DwPresetParseResult =
+type DwPresetParseResult =
   | { ok: true; value: DwPresetOutputValue; warnings: string[] }
   | {
       ok: false;
@@ -519,11 +517,11 @@ export function parseDwPresetOutput(text: string): DwPresetParseResult {
   };
 }
 
-export interface DwPresetRosterDefaults {
+interface DwPresetRosterDefaults {
   defaultMode?: string;
 }
 
-export const DW_PRESET_ROSTER_LABEL =
+const DW_PRESET_ROSTER_LABEL =
   "［DW 预设·无工具：只看得到 world 世界包；返回推演和交付］";
 
 export function describeDwPresetForRoster(

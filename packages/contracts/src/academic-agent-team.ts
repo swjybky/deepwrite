@@ -66,14 +66,13 @@ function validateCompleteAcademicAgentTeams(
   }
 }
 
-export const AcademicAgentTeamSchema = z.object({
+const AcademicAgentTeamSchema = z.object({
   parentAgentId: AcademicAgentIdSchema,
   subagents: z
     .array(ShortAgentSubagentDefinitionSchema)
     .max(ACADEMIC_AGENT_SUBAGENT_MAX_COUNT)
     .superRefine(validateUniqueAcademicSubagents)
 });
-export type AcademicAgentTeam = z.infer<typeof AcademicAgentTeamSchema>;
 
 export const AcademicAgentTeamSettingsSchema = z
   .object({

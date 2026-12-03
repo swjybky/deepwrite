@@ -92,54 +92,15 @@ export const CreateLongBookAtPathInputSchema = z
     input: CreateLongBookInputSchema
   })
   .strict();
-export type CreateLongBookAtPathInput = z.infer<
-  typeof CreateLongBookAtPathInputSchema
->;
 
-export const LongImportWriteClawAtPathInputSchema = z
-  .object({
-    parentDirectory: z.string().trim().min(1),
-    sourcePath: z.string().trim().min(1)
-  })
-  .strict();
-export type LongImportWriteClawAtPathInput = z.infer<
-  typeof LongImportWriteClawAtPathInputSchema
->;
-
-export const LongImportWriteClawResultSchema = z
-  .object({
-    book: LongBookSchema,
-    summary: LongBookSummarySchema,
-    sourceKind: z.enum(["write-claw-zip", "long-workspace-json", "book-json"]),
-    legacySchemaVersion: z.number().int().nonnegative(),
-    committedChapterPolicy: z.enum([
-      "written-uncommitted",
-      "legacy-checkpoints"
-    ]),
-    warnings: z.array(z.string().trim().min(1).max(4_000)).max(10_000)
-  })
-  .strict()
-  .superRefine((value, context) => {
-    if (value.book.id !== value.summary.id) {
-      context.addIssue({
-        code: "custom",
-        path: ["summary", "id"],
-        message: "Imported long book and summary must share the same id."
-      });
-    }
-  });
-export type LongImportWriteClawResult = z.infer<
-  typeof LongImportWriteClawResultSchema
->;
-
-export const LongLegacySyncModuleSchema = z.enum([
+const LongLegacySyncModuleSchema = z.enum([
   "worldbuilding",
   "characters",
   "plot"
 ]);
 export type LongLegacySyncModule = z.infer<typeof LongLegacySyncModuleSchema>;
 
-export const LongLegacySyncCountsSchema = z
+const LongLegacySyncCountsSchema = z
   .object({
     worldbuilding: z.number().int().nonnegative(),
     characters: z.number().int().nonnegative(),
@@ -242,9 +203,6 @@ export const LongImportPortableAtPathInputSchema = z
     sourcePath: z.string().trim().min(1)
   })
   .strict();
-export type LongImportPortableAtPathInput = z.infer<
-  typeof LongImportPortableAtPathInputSchema
->;
 
 export const LongImportPortableResultSchema = z
   .object({
@@ -267,7 +225,7 @@ export type LongImportPortableResult = z.infer<
   typeof LongImportPortableResultSchema
 >;
 
-export const LongContinuationImportEncodingSchema = z.enum([
+const LongContinuationImportEncodingSchema = z.enum([
   "utf-8",
   "utf-16le",
   "utf-16be",
@@ -277,7 +235,7 @@ export type LongContinuationImportEncoding = z.infer<
   typeof LongContinuationImportEncodingSchema
 >;
 
-export const LongContinuationImportChapterPreviewSchema = z
+const LongContinuationImportChapterPreviewSchema = z
   .object({
     sourceName: z.string().trim().min(1).max(1_024),
     title: z.string().trim().min(1).max(256),
@@ -286,11 +244,8 @@ export const LongContinuationImportChapterPreviewSchema = z
     encoding: LongContinuationImportEncodingSchema
   })
   .strict();
-export type LongContinuationImportChapterPreview = z.infer<
-  typeof LongContinuationImportChapterPreviewSchema
->;
 
-export const LongContinuationImportVolumePreviewSchema = z
+const LongContinuationImportVolumePreviewSchema = z
   .object({
     sourceName: z.string().trim().min(1).max(1_024),
     title: z.string().trim().min(1).max(256),
@@ -301,9 +256,6 @@ export const LongContinuationImportVolumePreviewSchema = z
       .max(100_000)
   })
   .strict();
-export type LongContinuationImportVolumePreview = z.infer<
-  typeof LongContinuationImportVolumePreviewSchema
->;
 
 export const LongContinuationImportScanSchema = z
   .object({
@@ -367,9 +319,6 @@ export type LongChooseContinuationImportSourceResult = z.infer<
 export const LongPreviewContinuationImportAtPathInputSchema = z
   .object({ sourcePath: z.string().trim().min(1) })
   .strict();
-export type LongPreviewContinuationImportAtPathInput = z.infer<
-  typeof LongPreviewContinuationImportAtPathInputSchema
->;
 
 export const LongPreviewContinuationImportAtPathResultSchema =
   LongContinuationImportScanSchema.extend({
@@ -488,9 +437,6 @@ export const LongOpenBookAtPathInputSchema = z
     projectDirectory: z.string().trim().min(1)
   })
   .strict();
-export type LongOpenBookAtPathInput = z.infer<
-  typeof LongOpenBookAtPathInputSchema
->;
 
 export const LongRemoveBookInputSchema = z
   .object({
@@ -586,7 +532,7 @@ export type LongReadDocumentResult = z.infer<
   typeof LongReadDocumentResultSchema
 >;
 
-export const LONG_SEARCH_SCOPES = [
+const LONG_SEARCH_SCOPES = [
   "all",
   "worldbuilding",
   "character_design",
@@ -594,8 +540,7 @@ export const LONG_SEARCH_SCOPES = [
   "draft",
   "continuity_ledger"
 ] as const;
-export const LongSearchScopeSchema = z.enum(LONG_SEARCH_SCOPES);
-export type LongSearchScope = z.infer<typeof LongSearchScopeSchema>;
+const LongSearchScopeSchema = z.enum(LONG_SEARCH_SCOPES);
 
 export const LongSearchInputSchema = z
   .object({
@@ -609,7 +554,7 @@ export const LongSearchInputSchema = z
   .strict();
 export type LongSearchInput = z.infer<typeof LongSearchInputSchema>;
 
-export const LongSearchHitSchema = z
+const LongSearchHitSchema = z
   .object({
     fileId: LongFileIdSchema,
     path: LongProjectRelativePathSchema,
@@ -652,7 +597,7 @@ export type LongWriteDocumentInput = z.infer<
   typeof LongWriteDocumentInputSchema
 >;
 
-export const LongWriteDocumentIndexPatchSchema = z
+const LongWriteDocumentIndexPatchSchema = z
   .object({
     updatedAt: z.string().datetime(),
     chapterBodyStatus: z

@@ -13,7 +13,7 @@ import { LongMaterialGuideSubmissionSchema } from "./guide";
 const Sha256Schema = z.string().regex(/^[a-f0-9]{64}$/u);
 const TimestampSchema = z.string().datetime();
 
-export const LongMaterialLibraryIdsSchema = z
+const LongMaterialLibraryIdsSchema = z
   .object({
     character: CatalogIdSchema,
     gimmick: CatalogIdSchema,
@@ -27,7 +27,7 @@ export type LongMaterialLibraryIds = z.infer<
 >;
 
 /** What this feature last wrote to one entry; content stays in the library. */
-export const LongMaterialRecordEntrySchema = z
+const LongMaterialRecordEntrySchema = z
   .object({
     entryId: CatalogIdSchema,
     libraryId: CatalogIdSchema,
@@ -108,9 +108,7 @@ export const LONG_MATERIAL_ENTRY_STATUSES = [
   "stale",
   "deleted"
 ] as const;
-export const LongMaterialEntryStatusSchema = z.enum(
-  LONG_MATERIAL_ENTRY_STATUSES
-);
+const LongMaterialEntryStatusSchema = z.enum(LONG_MATERIAL_ENTRY_STATUSES);
 export type LongMaterialEntryStatus = z.infer<
   typeof LongMaterialEntryStatusSchema
 >;

@@ -4,28 +4,28 @@ import { ChatAssistantProjectRefSchema } from "./chat-assistant-base";
 import { EnvelopeBaseSchema } from "./envelope";
 import { SHORT_WORKSPACE_FILE_MAX_CHARACTERS } from "./expert-draft";
 
-export const ACADEMIC_MANUSCRIPT_EXPORT_FORMATS = ["docx", "md"] as const;
-export const AcademicManuscriptExportFormatSchema = z.enum(
+const ACADEMIC_MANUSCRIPT_EXPORT_FORMATS = ["docx", "md"] as const;
+const AcademicManuscriptExportFormatSchema = z.enum(
   ACADEMIC_MANUSCRIPT_EXPORT_FORMATS
 );
 export type AcademicManuscriptExportFormat = z.infer<
   typeof AcademicManuscriptExportFormatSchema
 >;
 
-export const ACADEMIC_MANUSCRIPT_IMAGE_MODES = [
+const ACADEMIC_MANUSCRIPT_IMAGE_MODES = [
   "assets_folder",
   "single_file"
 ] as const;
-export const AcademicManuscriptImageModeSchema = z.enum(
+const AcademicManuscriptImageModeSchema = z.enum(
   ACADEMIC_MANUSCRIPT_IMAGE_MODES
 );
 export type AcademicManuscriptImageMode = z.infer<
   typeof AcademicManuscriptImageModeSchema
 >;
 
-export const ACADEMIC_MANUSCRIPT_EXPORT_MAX_CHARACTERS = 128 * 1024 * 1024;
+const ACADEMIC_MANUSCRIPT_EXPORT_MAX_CHARACTERS = 128 * 1024 * 1024;
 
-export const AcademicManuscriptExportItemSchema = z
+const AcademicManuscriptExportItemSchema = z
   .object({
     chapterId: z.string().trim().min(1).max(512).optional(),
     chapterTitle: z.string().trim().min(1).max(256).optional(),
@@ -33,9 +33,6 @@ export const AcademicManuscriptExportItemSchema = z
     content: z.string().max(SHORT_WORKSPACE_FILE_MAX_CHARACTERS)
   })
   .strict();
-export type AcademicManuscriptExportItem = z.infer<
-  typeof AcademicManuscriptExportItemSchema
->;
 
 export const ExportAcademicManuscriptInputSchema = z
   .object({
@@ -94,6 +91,3 @@ export const ExportAcademicManuscriptCommandEnvelopeSchema =
     type: z.literal("manuscript.exportAcademic"),
     payload: ExportAcademicManuscriptInputSchema
   });
-export type ExportAcademicManuscriptCommandEnvelope = z.infer<
-  typeof ExportAcademicManuscriptCommandEnvelopeSchema
->;

@@ -1,31 +1,21 @@
-import {
-  CommandEnvelopeSchema,
-  createEnvelope,
-  type BookImageBookRef,
-  type CommandEnvelope,
-  type CommandResult
-} from "@deepwrite/contracts";
-import { createId } from "@deepwrite/shared";
+import type { BookImageBookRef } from "@deepwrite/contracts";
+import { sendCoreCommand, type CoreCommandExecutor } from "../core-client";
 
-export type BookImageCore = (
-  command: CommandEnvelope
-) => Promise<CommandResult>;
-export async function bookImageCore(
+export type BookImageCore = CoreCommandExecutor;
+
+export function bookImageCore(
   core: BookImageCore,
   type: "bookImages.write" | "bookImages.resolve",
   payload: unknown,
   book: BookImageBookRef
 ): Promise<unknown> {
-  const id = createId("cmd_book_image_core");
-  const result = await core(
-    CommandEnvelopeSchema.parse(
-      createEnvelope(type, payload, {
-        id,
-        correlationId: id,
-        context: { resourceId: book.projectId }
-      })
-    )
-  );
-  if (result.status === "rejected") throw result.error;
-  return result.payload;
+  return sendCoreCommand(core, {
+    idPrefix: "cmd_book_image_core",
+    type,
+    payload,
+    resourceId: book.projectId,
+    onRejected: (error) => {
+      throw error;
+    }
+  });
 }

@@ -9,8 +9,8 @@ const MarketplaceTimestampSchema = z.string().datetime();
 
 export const MARKETPLACE_CONTENT_MAX_CHARACTERS = 100_000;
 
-export const MARKETPLACE_CONTENT_TYPES = ["group", "library", "skill"] as const;
-export const MarketplaceContentTypeSchema = z.enum(MARKETPLACE_CONTENT_TYPES);
+const MARKETPLACE_CONTENT_TYPES = ["group", "library", "skill"] as const;
+const MarketplaceContentTypeSchema = z.enum(MARKETPLACE_CONTENT_TYPES);
 export type MarketplaceContentType = z.infer<
   typeof MarketplaceContentTypeSchema
 >;
@@ -33,7 +33,7 @@ export const MarketplaceStatusSchema = z.enum([
 ]);
 export type MarketplaceStatus = z.infer<typeof MarketplaceStatusSchema>;
 
-export const MarketplaceSkillKindSchema = z.enum([
+const MarketplaceSkillKindSchema = z.enum([
   "general",
   "plot",
   "style",
@@ -41,12 +41,12 @@ export const MarketplaceSkillKindSchema = z.enum([
 ]);
 export type MarketplaceSkillKind = z.infer<typeof MarketplaceSkillKindSchema>;
 
-export const MarketplaceLibraryTypeSchema = z.enum(["short", "long", "script"]);
+const MarketplaceLibraryTypeSchema = z.enum(["short", "long", "script"]);
 export type MarketplaceLibraryType = z.infer<
   typeof MarketplaceLibraryTypeSchema
 >;
 
-export const MarketplaceSkillStageSchema = z.enum([
+const MarketplaceSkillStageSchema = z.enum([
   "character_design",
   "plot_design",
   "outline",
@@ -199,7 +199,7 @@ const MarketplaceDetailBaseSchema = z.object({
   updatedAt: MarketplaceTimestampSchema
 });
 
-export const MarketplaceSkillDetailSchema = MarketplaceDetailBaseSchema.extend({
+const MarketplaceSkillDetailSchema = MarketplaceDetailBaseSchema.extend({
   contentType: z.literal("skill"),
   stageId: MarketplaceSkillStageSchema,
   kind: MarketplaceSkillKindSchema.optional(),
@@ -210,24 +210,17 @@ export type MarketplaceSkillDetail = z.infer<
   typeof MarketplaceSkillDetailSchema
 >;
 
-export const MarketplaceLibraryDetailSchema =
-  MarketplaceDetailBaseSchema.extend({
-    contentType: z.literal("library"),
-    kind: MarketplaceSkillKindSchema,
-    libraryType: MarketplaceLibraryTypeSchema,
-    skills: z.array(MarketplaceSkillDetailSchema).max(4_096)
-  }).strict();
-export type MarketplaceLibraryDetail = z.infer<
-  typeof MarketplaceLibraryDetailSchema
->;
+const MarketplaceLibraryDetailSchema = MarketplaceDetailBaseSchema.extend({
+  contentType: z.literal("library"),
+  kind: MarketplaceSkillKindSchema,
+  libraryType: MarketplaceLibraryTypeSchema,
+  skills: z.array(MarketplaceSkillDetailSchema).max(4_096)
+}).strict();
 
-export const MarketplaceGroupDetailSchema = MarketplaceDetailBaseSchema.extend({
+const MarketplaceGroupDetailSchema = MarketplaceDetailBaseSchema.extend({
   contentType: z.literal("group"),
   items: z.array(MarketplaceContentSummarySchema).max(200)
 }).strict();
-export type MarketplaceGroupDetail = z.infer<
-  typeof MarketplaceGroupDetailSchema
->;
 
 export const MarketplaceContentDetailSchema = z.discriminatedUnion(
   "contentType",
@@ -241,7 +234,7 @@ export type MarketplaceContentDetail = z.infer<
   typeof MarketplaceContentDetailSchema
 >;
 
-export const MarketplacePublishEntrySchema = z
+const MarketplacePublishEntrySchema = z
   .object({
     stageId: MarketplaceSkillStageSchema,
     title: MarketplaceTitleSchema,
@@ -257,16 +250,15 @@ const MarketplacePublishBaseSchema = z.object({
   overview: z.string().max(MARKETPLACE_CONTENT_MAX_CHARACTERS)
 });
 
-export const MarketplacePublishSkillInputSchema =
-  MarketplacePublishBaseSchema.extend({
-    contentType: z.literal("skill"),
-    stageId: MarketplaceSkillStageSchema,
-    kind: MarketplaceSkillKindSchema.optional(),
-    libraryType: MarketplaceLibraryTypeSchema,
-    content: z.string().min(1).max(MARKETPLACE_CONTENT_MAX_CHARACTERS)
-  }).strict();
+const MarketplacePublishSkillInputSchema = MarketplacePublishBaseSchema.extend({
+  contentType: z.literal("skill"),
+  stageId: MarketplaceSkillStageSchema,
+  kind: MarketplaceSkillKindSchema.optional(),
+  libraryType: MarketplaceLibraryTypeSchema,
+  content: z.string().min(1).max(MARKETPLACE_CONTENT_MAX_CHARACTERS)
+}).strict();
 
-export const MarketplacePublishLibraryInputSchema =
+const MarketplacePublishLibraryInputSchema =
   MarketplacePublishBaseSchema.extend({
     contentType: z.literal("library"),
     kind: MarketplaceSkillKindSchema,
@@ -274,7 +266,7 @@ export const MarketplacePublishLibraryInputSchema =
     entries: z.array(MarketplacePublishEntrySchema).min(1).max(4_096)
   }).strict();
 
-export const MarketplacePublishGroupLibrarySchema =
+const MarketplacePublishGroupLibrarySchema =
   MarketplacePublishLibraryInputSchema.omit({
     contentType: true
   });
@@ -302,7 +294,7 @@ const MarketplacePublishLocalGroupInputSchema =
     libraries: z.array(MarketplacePublishGroupLibrarySchema).min(1).max(4)
   }).strict();
 
-export const MarketplacePublishGroupInputSchema = z.union([
+const MarketplacePublishGroupInputSchema = z.union([
   MarketplacePublishLocalGroupInputSchema,
   MarketplacePublishGroupReferencesInputSchema
 ]);
@@ -358,7 +350,7 @@ export const MarketplaceSourceSchema = z
   .strict();
 export type MarketplaceSource = z.infer<typeof MarketplaceSourceSchema>;
 
-export const MarketplaceInstallEntrySchema = z
+const MarketplaceInstallEntrySchema = z
   .object({
     marketplaceSkillId: MarketplaceIdSchema,
     title: MarketplaceTitleSchema,
@@ -366,11 +358,8 @@ export const MarketplaceInstallEntrySchema = z
     content: z.string().max(MARKETPLACE_CONTENT_MAX_CHARACTERS)
   })
   .strict();
-export type MarketplaceInstallEntry = z.infer<
-  typeof MarketplaceInstallEntrySchema
->;
 
-export const MarketplaceInstallBucketSchema = z
+const MarketplaceInstallBucketSchema = z
   .object({
     kind: MarketplaceSkillKindSchema,
     libraryType: MarketplaceLibraryTypeSchema,

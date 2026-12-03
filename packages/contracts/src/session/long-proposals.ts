@@ -21,7 +21,7 @@ const LongProposalBasePayloadSchema = z.object({
   runtime: AgentRuntimeRefSchema
 });
 
-export const LONG_MUTATION_REVIEW_TARGET_KINDS = [
+const LONG_MUTATION_REVIEW_TARGET_KINDS = [
   "worldbuilding_category",
   "worldbuilding_item",
   "character",
@@ -38,14 +38,14 @@ export const LONG_MUTATION_REVIEW_TARGET_KINDS = [
   "foreshadowing_beat",
   "continuity_file"
 ] as const;
-export const LongMutationReviewTargetKindSchema = z.enum(
+const LongMutationReviewTargetKindSchema = z.enum(
   LONG_MUTATION_REVIEW_TARGET_KINDS
 );
 export type LongMutationReviewTargetKind = z.infer<
   typeof LongMutationReviewTargetKindSchema
 >;
 
-export const LongMutationContentChangeSchema = z
+const LongMutationContentChangeSchema = z
   .object({
     fileId: LongFileIdSchema.optional(),
     filePath: LongProjectRelativePathSchema.optional(),
@@ -130,21 +130,16 @@ export const LONG_CHARACTER_DOCUMENTS = [
   "core_profile",
   "relationships"
 ] as const;
-export const LongCharacterDocumentSchema = z.enum(LONG_CHARACTER_DOCUMENTS);
-export type LongCharacterDocument = z.infer<typeof LongCharacterDocumentSchema>;
 
 /** Stage-level overview is proposed alongside character file changes. */
 export const LONG_CHARACTER_OVERVIEW_CHANGE_ID = "characters_overview" as const;
-export const LONG_CHARACTER_FILE_CHANGE_DOCUMENTS = [
+const LONG_CHARACTER_FILE_CHANGE_DOCUMENTS = [
   ...LONG_CHARACTER_DOCUMENTS,
   "overview"
 ] as const;
-export const LongCharacterFileChangeDocumentSchema = z.enum(
+const LongCharacterFileChangeDocumentSchema = z.enum(
   LONG_CHARACTER_FILE_CHANGE_DOCUMENTS
 );
-export type LongCharacterFileChangeDocument = z.infer<
-  typeof LongCharacterFileChangeDocumentSchema
->;
 
 export const LongCharacterFileChangeSchema = z
   .object({
@@ -215,7 +210,7 @@ export type LongCharacterFileProposalPayload = z.infer<
   typeof LongCharacterFileProposalPayloadSchema
 >;
 
-export const LONG_CONTINUITY_FILE_ROLES = [
+const LONG_CONTINUITY_FILE_ROLES = [
   "foreshadowing_changes",
   "world_reveals",
   "character_current_state",
@@ -223,12 +218,12 @@ export const LONG_CONTINUITY_FILE_ROLES = [
   "chapter_end_state",
   "handoff"
 ] as const;
-export const LongContinuityFileRoleSchema = z.enum(LONG_CONTINUITY_FILE_ROLES);
+const LongContinuityFileRoleSchema = z.enum(LONG_CONTINUITY_FILE_ROLES);
 export type LongContinuityFileRole = z.infer<
   typeof LongContinuityFileRoleSchema
 >;
 
-export const LongContinuityFileChangeSchema = z
+const LongContinuityFileChangeSchema = z
   .object({
     chapterCardId: LongChapterCardIdSchema,
     role: LongContinuityFileRoleSchema,

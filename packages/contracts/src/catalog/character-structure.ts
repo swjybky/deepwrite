@@ -14,7 +14,7 @@ export const LEGACY_BOOK_CHARACTER_OVERVIEW_TITLE = "人物概览" as const;
 export const BookCharacterFormatSchema = z.enum(["text", "list"]);
 export type BookCharacterFormat = z.infer<typeof BookCharacterFormatSchema>;
 
-export const BookCharacterItemSchema = z
+const BookCharacterItemSchema = z
   .object({
     id: CatalogIdSchema.refine(
       (value) =>
@@ -25,7 +25,6 @@ export const BookCharacterItemSchema = z
     order: z.number().int().positive()
   })
   .strict();
-export type BookCharacterItem = z.infer<typeof BookCharacterItemSchema>;
 
 export const BookCharacterStructureSchema = z.discriminatedUnion("format", [
   z.object({ format: z.literal("text") }).strict(),

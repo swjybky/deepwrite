@@ -5,8 +5,7 @@ import {
 } from "./builtin-agent-metadata";
 import type {
   AcademicAgentId,
-  AcademicAgentProfile,
-  AcademicAgentSettings
+  AcademicAgentProfile
 } from "./academic-agent-settings";
 
 export const DEFAULT_ACADEMIC_AGENT_PROFILES: readonly AcademicAgentProfile[] =
@@ -31,15 +30,3 @@ export function getDefaultAcademicAgentProfile(
     DEFAULT_ACADEMIC_AGENT_PROFILES[0]!
   );
 }
-
-export const DEFAULT_ACADEMIC_AGENT_SETTINGS: AcademicAgentSettings = {
-  workspaceType: "academic",
-  agents: DEFAULT_ACADEMIC_AGENT_PROFILES.map((profile) => ({
-    ...profile,
-    welcomeShortcuts: [
-      profile.welcomeShortcuts[0],
-      profile.welcomeShortcuts[1],
-      profile.welcomeShortcuts[2]
-    ]
-  }))
-};

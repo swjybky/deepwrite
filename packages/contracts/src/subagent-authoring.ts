@@ -17,7 +17,7 @@ export const SUBAGENT_AUTHORING_SKILL_BODY_MAX_LENGTH = 20_000;
  * wizard has to be baked into the generated system prompt. The runtime context
  * therefore carries the full skill bodies rather than references.
  */
-export const SubagentAuthoringSkillSnapshotSchema = z.object({
+const SubagentAuthoringSkillSnapshotSchema = z.object({
   id: z.string().trim().min(1).max(240),
   libraryId: z.string().trim().min(1).max(512).optional(),
   entryId: z.string().trim().min(1).max(512).optional(),
@@ -25,17 +25,14 @@ export const SubagentAuthoringSkillSnapshotSchema = z.object({
   libraryTitle: z.string().trim().min(1).max(240),
   body: z.string().max(SUBAGENT_AUTHORING_SKILL_BODY_MAX_LENGTH)
 });
-export type SubagentAuthoringSkillSnapshot = z.infer<
-  typeof SubagentAuthoringSkillSnapshotSchema
->;
 
 /**
  * How the generated subagent is expected to deliver its work. This is a
  * generation-time choice only: it shapes the system prompt the wizard writes
  * and is never persisted alongside the subagent definition.
  */
-export const SUBAGENT_AUTHORING_OUTPUT_MODES = ["write", "handoff"] as const;
-export const SubagentAuthoringOutputModeSchema = z.enum(
+const SUBAGENT_AUTHORING_OUTPUT_MODES = ["write", "handoff"] as const;
+const SubagentAuthoringOutputModeSchema = z.enum(
   SUBAGENT_AUTHORING_OUTPUT_MODES
 );
 export type SubagentAuthoringOutputMode = z.infer<
@@ -50,7 +47,7 @@ export const SUBAGENT_AUTHORING_OUTPUT_MODE_LABELS: Record<
   handoff: "只交回结论"
 };
 
-export const SubagentAuthoringParentAgentIdSchema = z.union([
+const SubagentAuthoringParentAgentIdSchema = z.union([
   WorkspaceAgentIdSchema,
   LongAgentIdSchema,
   AcademicAgentIdSchema

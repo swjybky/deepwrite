@@ -149,7 +149,7 @@ export const DecompositionAssetPartSchema = z.discriminatedUnion("kind", [
 export type DecompositionAssetPart = z.infer<
   typeof DecompositionAssetPartSchema
 >;
-export const DecompositionReviewSchema = z.object({
+const DecompositionReviewSchema = z.object({
   domain: z.enum(["character", "world", "plot", "continuity", "style"]),
   issues: z
     .array(
@@ -164,7 +164,6 @@ export const DecompositionReviewSchema = z.object({
     )
     .max(1000)
 });
-export type DecompositionReview = z.infer<typeof DecompositionReviewSchema>;
 export const DecompositionSubmissionDataSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("reading"),
@@ -191,10 +190,6 @@ export const DecompositionSubmissionDataSchema = z.discriminatedUnion("kind", [
 export type DecompositionSubmissionData = z.infer<
   typeof DecompositionSubmissionDataSchema
 >;
-
-export const DecompositionSubmissionJsonSchema = z.toJSONSchema(
-  DecompositionSubmissionDataSchema
-);
 
 /** PI result tools use equivalent enums for literals at every schema depth. */
 function toolJsonSchema(schema: z.ZodType) {

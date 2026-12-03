@@ -12,7 +12,7 @@ export const EnvelopeContextSchema = z.object({
   runId: z.string().min(1).optional(),
   resourceId: z.string().min(1).optional()
 });
-export type EnvelopeContext = z.infer<typeof EnvelopeContextSchema>;
+type EnvelopeContext = z.infer<typeof EnvelopeContextSchema>;
 
 export const EnvelopeBaseSchema = z.object({
   protocolVersion: z.literal(PROTOCOL_VERSION),
@@ -31,7 +31,7 @@ export interface Envelope<TPayload, TType extends string = string> {
   context: EnvelopeContext;
 }
 
-export interface EnvelopeOptions {
+interface EnvelopeOptions {
   id: string;
   timestamp?: string;
   correlationId?: string;

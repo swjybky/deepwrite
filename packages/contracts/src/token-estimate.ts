@@ -1,5 +1,5 @@
 /** Per-character token weights for a rough, tokenizer-free estimate. */
-export interface TextTokenWeights {
+interface TextTokenWeights {
   /** Weight for code points above ASCII (CJK, full-width punctuation…). */
   nonAscii: number;
   ascii: number;
@@ -9,7 +9,7 @@ export interface TextTokenWeights {
  * Close to common tokenizers for Chinese prose (about one token per Han
  * character) and to the usual four characters per token for Latin text.
  */
-export const DEFAULT_TEXT_TOKEN_WEIGHTS: TextTokenWeights = {
+const DEFAULT_TEXT_TOKEN_WEIGHTS: TextTokenWeights = {
   nonAscii: 1,
   ascii: 0.25
 };

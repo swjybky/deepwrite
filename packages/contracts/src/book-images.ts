@@ -19,7 +19,7 @@ export const BookImagePathSchema = z
     "Invalid book image path."
   );
 export type BookImageReference = { path: string; alt: string };
-export const BookImageReferenceSchema = z
+const BookImageReferenceSchema = z
   .object({
     path: BookImagePathSchema,
     alt: z
@@ -28,7 +28,7 @@ export const BookImageReferenceSchema = z
       .regex(/^[^\]\n]*$/u)
   })
   .strict();
-export const BookImageErrorCodeSchema = z.enum([
+const BookImageErrorCodeSchema = z.enum([
   "book_image.unsupported_format",
   "book_image.too_large",
   "book_image.invalid_dimensions",
@@ -36,7 +36,7 @@ export const BookImageErrorCodeSchema = z.enum([
   "book_image.export_too_large"
 ]);
 export type BookImageErrorCode = z.infer<typeof BookImageErrorCodeSchema>;
-export const BookImageBookRefSchema = z.union([
+const BookImageBookRefSchema = z.union([
   ChatAssistantProjectRefSchema,
   z
     .object({

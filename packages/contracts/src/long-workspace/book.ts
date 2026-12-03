@@ -64,11 +64,6 @@ export type LongLinkedResourceStageScopes = z.infer<
   typeof LongLinkedResourceStageScopesSchema
 >;
 
-export const EMPTY_LONG_LINKED_RESOURCE_STAGE_SCOPES = {
-  materials: {},
-  skills: {}
-} as const satisfies LongLinkedResourceStageScopes;
-
 const LongBookSharedShape = {
   id: LongBookIdSchema,
   title: LongTitleSchema,
@@ -160,7 +155,7 @@ export function createLongBookSummary(book: LongBook): LongBookSummary {
   });
 }
 
-export const LongWorkspaceIndexFileReferenceSchema =
+const LongWorkspaceIndexFileReferenceSchema =
   LongJsonFileReferenceSchema.superRefine((file, context) => {
     if (file.id !== LONG_WORKSPACE_INDEX_FILE_ID) {
       context.addIssue({
@@ -177,9 +172,6 @@ export const LongWorkspaceIndexFileReferenceSchema =
       });
     }
   });
-export type LongWorkspaceIndexFileReference = z.infer<
-  typeof LongWorkspaceIndexFileReferenceSchema
->;
 
 /**
  * The physical long-book manifest stays intentionally small. Structure and

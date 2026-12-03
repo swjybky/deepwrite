@@ -4,7 +4,7 @@ import { ConversationCheckpointSchema } from "./context-compaction-state";
 export * from "./context-compaction-defaults";
 export * from "./context-compaction-state";
 
-export const AgentContextCompactionReasonSchema = z.enum([
+const AgentContextCompactionReasonSchema = z.enum([
   /** The context passed the working budget before a reply. */
   "threshold",
   /** The provider rejected the request as too long. */
@@ -20,7 +20,7 @@ export type AgentContextCompactionReason = z.infer<
   typeof AgentContextCompactionReasonSchema
 >;
 
-export const AgentContextCompactionLevelSchema = z.enum([
+const AgentContextCompactionLevelSchema = z.enum([
   /** Old tool output, snapshots and prose bodies were replaced by stubs. */
   "prune",
   /** Older turns were summarized into a checkpoint. */

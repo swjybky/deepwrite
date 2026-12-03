@@ -1,4 +1,3 @@
-export { ExternalRunRecoverySchema } from "./external-control/run-tools";
 export type { ExternalControlOverview } from "./external-control/commands";
 export type {
   ExternalAgentRun,
@@ -11,7 +10,6 @@ export type {
 export {
   BUILTIN_AGENT_METADATA,
   DEFAULT_ACADEMIC_AGENT_WELCOME_SHORTCUTS,
-  DEFAULT_LONG_AGENT_WELCOME_SHORTCUTS,
   DEFAULT_MYSTERY_AGENT_WELCOME_SHORTCUTS
 } from "./builtin-agent-metadata";
 export { ErrorPayloadSchema } from "./error-payload";
@@ -28,9 +26,7 @@ export type * from "./appearance";
 export type * from "./voice";
 export {
   createDefaultVoiceSettings,
-  VOICE_PROFILE_DEFAULTS,
   VOICE_MAX_DURATION_MS,
-  VOICE_MAX_BASE64_LENGTH,
   VoiceSettingsInputSchema
 } from "./voice";
 export type * from "./app-alert";
@@ -49,9 +45,7 @@ export type * from "./general-settings";
 export type * from "./more-features-settings";
 export type * from "./storage-settings";
 export {
-  StorageLocationSchema,
   StorageSettingsSnapshotSchema,
-  StorageDirectoryKindSchema,
   StorageChangeResultSchema
 } from "./storage-settings";
 export type * from "./body-text-format";
@@ -70,18 +64,7 @@ export {
   AcademicAgentTeamSettingsInputSchema
 } from "./academic-agent-team";
 export {
-  ACADEMIC_BATCH_CREATE_MAX_ITEMS,
-  ACADEMIC_CHAPTER_TITLE_MAX_LENGTH,
-  ACADEMIC_FRAMEWORK_STAGE_DESCRIPTION_MAX_LENGTH,
-  ACADEMIC_FRAMEWORK_STAGE_TITLE_MAX_LENGTH,
-  ACADEMIC_REFERENCE_CARD_TITLE_MAX_LENGTH,
-  ACADEMIC_SECTION_TITLE_MAX_LENGTH,
-  ACADEMIC_SECTION_WORD_COUNT_MAX_LENGTH,
   AcademicWorkspaceRuntimeContextSchema,
-  PROVISIONAL_ACADEMIC_CARD_ID_PREFIX,
-  PROVISIONAL_ACADEMIC_CHAPTER_ID_PREFIX,
-  PROVISIONAL_ACADEMIC_SECTION_ID_PREFIX,
-  PROVISIONAL_ACADEMIC_STAGE_ID_PREFIX,
   isProvisionalAcademicCardId,
   isProvisionalAcademicChapterId,
   isProvisionalAcademicSectionId,
@@ -92,10 +75,7 @@ export type * from "./long-agent-settings";
 export type * from "./long-agent-team";
 export type * from "./long-book-analysis";
 export type * from "./long-book-decomposition";
-export {
-  DEFAULT_DECOMPOSITION_PROFILE,
-  LongBookDecompositionProfileSchema
-} from "./long-book-decomposition/profile";
+export { DEFAULT_DECOMPOSITION_PROFILE } from "./long-book-decomposition/profile";
 export {
   splitDecompositionChunks,
   decompositionInputBudget,
@@ -199,7 +179,6 @@ export type * from "./workspace-directory";
 export type * from "./writing-context";
 
 export {
-  CHAT_ASSISTANT_ROLEPLAY_PROMPT_SUFFIX,
   CHAT_ASSISTANT_PROJECT_PROMPT_MAX_LENGTH,
   chatAssistantProjectKey
 } from "./chat-assistant-base";
@@ -226,8 +205,6 @@ export {
   APPEARANCE_CUSTOM_FONT_DISPLAY_NAME_MAX_LENGTH,
   APPEARANCE_CUSTOM_FONT_MAX_COUNT,
   APPEARANCE_CUSTOM_FONT_MAX_FILE_BYTES,
-  APPEARANCE_CUSTOM_FONT_MAX_FILES_PER_INSTALL,
-  APPEARANCE_CUSTOM_FONT_MAX_TOTAL_BYTES,
   APPEARANCE_FONT_SIZE_LIMITS,
   appearanceCustomFontCssFamily,
   appearanceCustomFontSourceUrl,
@@ -240,17 +217,10 @@ export {
   resolveAppearanceUiFontStack
 } from "./renderer-primitives";
 export {
-  AppearanceCustomFontFormatSchema,
-  AppearanceCustomFontIdSchema,
-  AppearanceCustomFontSchema,
-  AppearanceEditorFontFamilySchema,
-  AppearanceEditorFontSelectionSchema,
   AppearanceFontCatalogSnapshotSchema,
   AppearanceFontInstallResultSchema,
   AppearanceFontRemoveResultSchema,
-  AppearanceSettingsSchema,
-  AppearanceUiFontFamilySchema,
-  AppearanceUiFontSelectionSchema
+  AppearanceSettingsSchema
 } from "./appearance";
 export {
   DEFAULT_AGENT_TEAM_SETTINGS,
@@ -274,7 +244,6 @@ export {
 } from "./agent-team";
 export {
   DRAW_JEV_SCORE_CRITERIA,
-  DRAW_JEV_SCORE_INSTRUCTIONS,
   DRAW_JEV_SCORE_QUESTION_ID,
   buildDrawJevScoreInstructions,
   buildDrawJevScoreQuestion,
@@ -285,12 +254,7 @@ export {
 } from "./jev-systemone";
 export {
   AGENT_TEAM_PROFILE_NAME_MAX_LENGTH,
-  AgentTeamCatalogSnapshotSchema,
-  AgentTeamProfileCreateInputSchema,
-  AgentTeamProfileRenameInputSchema,
-  AgentTeamProfileSaveInputSchema,
-  AgentTeamProfileSetEnabledInputSchema,
-  AgentTeamProfileTargetInputSchema
+  AgentTeamCatalogSnapshotSchema
 } from "./agent-team-catalog";
 export {
   activeAgentTeamMembers,
@@ -323,26 +287,17 @@ export {
 export {
   ACADEMIC_BOOK_SUBTYPES,
   ACADEMIC_CITE_KEY_MAX_LENGTH,
-  ACADEMIC_FOUNDATION_DOCUMENT_IDS,
   ACADEMIC_FRAMEWORK_STAGE_MAX_COUNT,
-  ACADEMIC_MAX_CHAPTERS,
-  ACADEMIC_MAX_REFERENCE_CARDS,
-  ACADEMIC_MAX_SECTIONS,
   ACADEMIC_REFERENCE_CARD_TYPES,
-  ACADEMIC_SECTION_FILE_KINDS,
   ACADEMIC_TERMINOLOGY_DOCUMENT_ID,
   ACADEMIC_TERMINOLOGY_TITLE,
   ACADEMIC_THESIS_OVERVIEW_DOCUMENT_ID,
   ACADEMIC_THESIS_OVERVIEW_TITLE,
-  AcademicBookSubtypeSchema,
   AcademicCiteKeySchema,
-  AcademicReferenceCardTypeSchema,
-  AcademicSectionFileKindSchema,
   DEFAULT_ACADEMIC_FRAMEWORK_STAGES,
   createAcademicCardDocumentId,
   createAcademicSectionDocumentId,
   createDefaultAcademicFrameworkStages,
-  enabledAcademicFrameworkStages,
   getAcademicSubtypePreset,
   isBuiltinAcademicFrameworkStageId,
   parseAcademicCardDocumentId,
@@ -350,7 +305,6 @@ export {
 } from "./academic-book";
 export {
   ACADEMIC_CITATION_STYLES,
-  AcademicCitationStyleSchema,
   academicCitationStyleRequirements
 } from "./academic-citation-style";
 export {
@@ -364,16 +318,12 @@ export {
 } from "./renderer-primitives";
 export {
   LIBRARY_CUSTOM_TAG_MAX_LENGTH,
-  LibraryCustomTagSchema,
-  MATERIAL_PRESET_TAGS,
   MaterialStageIdSchema,
   SCRIPT_BOOK_GENRES,
   SHORT_BOOK_GENRES,
-  SKILL_PRESET_TAGS,
   ScriptBookGenreSchema,
   ShortBookGenreSchema,
   SkillStageIdSchema,
-  extractLegacyGroupMemberIds,
   flattenMaterialIdsByKind,
   flattenSkillIdsByKind,
   materialIdsToByKind,
@@ -403,12 +353,10 @@ export {
   maxTextAttachmentCharactersForBudget,
   MORE_FEATURE_IDS,
   createDefaultMoreFeaturesSettings,
-  EDITOR_TOOLBAR_BUTTON_IDS,
   EDITOR_TOOLBAR_AI_PROMPT_MAX_ITEMS,
   EDITOR_TOOLBAR_AI_PROMPT_NAME_MAX_LENGTH,
   EDITOR_TOOLBAR_AI_PROMPT_CONTENT_MAX_LENGTH,
   createDefaultEditorToolbarVisibility,
-  createDefaultEditorToolbarSettings,
   DEFAULT_LIBRARY_AGENT_PROFILES,
   LIBRARY_AGENT_DOMAINS,
   LIBRARY_AGENT_ENTRY_MAX_CHARACTERS,
@@ -419,10 +367,6 @@ export {
   DEFAULT_LONG_AGENT_SETTINGS
 } from "./renderer-primitives";
 export { MoreFeaturesSettingsSchema } from "./more-features-settings";
-export {
-  EditorToolbarSettingsSchema,
-  EditorToolbarAiPromptSchema
-} from "./editor-toolbar";
 export {
   DEFAULT_LIBRARY_AGENT_SETTINGS,
   DEFAULT_MATERIAL_LIBRARY_AGENT_SKILLS,
@@ -437,16 +381,10 @@ export {
 export {
   LONG_BOOK_ANALYSIS_DEFAULT_CONTEXT_WINDOW,
   LONG_BOOK_ANALYSIS_MAX_CHAPTER_CHARACTERS,
-  LONG_BOOK_ANALYSIS_MAX_NOTE_CHARACTERS,
-  LONG_BOOK_ANALYSIS_MAX_PRESETS,
-  LONG_BOOK_ANALYSIS_MAX_PROMPT_CHARACTERS,
   LONG_BOOK_ANALYSIS_MAX_SELECTED_CHAPTERS,
   LongBookAnalysisChapterSchema,
-  LongBookAnalysisPresetSchema,
   LongBookAnalysisResultSchema,
   LongBookAnalysisSavedSourceCatalogSchema,
-  LongBookAnalysisSavedSourceIdSchema,
-  LongBookAnalysisSavedSourceSummarySchema,
   LongBookAnalysisSourceSchema
 } from "./long-book-analysis";
 export {
@@ -455,16 +393,10 @@ export {
   longCommitInputCheckpointChapterId
 } from "./long-ledger";
 export {
-  LONG_CHARACTER_CORE_FOCUS_MAX_CHARACTERS,
-  LONG_CHARACTER_FOCUS_MAX_CHARACTERS,
-  LONG_CHARACTER_OVERVIEW_FOCUS_MAX_CHARACTERS,
-  LONG_DOCUMENT_PAGE_MAX_CHARACTERS,
   LONG_FORESHADOWING_DIRECTORY_MAX_ENTRIES,
   LONG_WORLDBUILDING_DIRECTORY_MAX_CATEGORIES,
   LONG_WORLDBUILDING_DIRECTORY_MAX_ITEMS,
-  LONG_WORLDBUILDING_DIRECTORY_MAX_ITEMS_PER_CATEGORY,
-  LONG_WORLDBUILDING_FOCUS_MAX_CHARACTERS,
-  LONG_WORLDBUILDING_OVERVIEW_FOCUS_MAX_CHARACTERS
+  LONG_WORLDBUILDING_DIRECTORY_MAX_ITEMS_PER_CATEGORY
 } from "./long-workspace-limits";
 export { LONG_BOOK_GENRES, LongBookGenreSchema } from "./long-book-genres";
 export { LongWorkspaceRuntimeContextSchema } from "./long-workspace-runtime/context";
@@ -472,7 +404,6 @@ export {
   LongWorkspaceImpactConfirmationSchema,
   LongWorkspaceOperationBatchSchema,
   createLongChapterPrimaryArcOperation,
-  longRecordedChapterIds,
   longVolumeChapterOrderMovesRecordedChapters,
   applyLongWorkspaceOperations,
   previewLongWorkspaceOperations
@@ -485,7 +416,6 @@ export { MARKETPLACE_CONTENT_MAX_CHARACTERS } from "./marketplace";
 export {
   DEFAULT_LONG_AGENT_PROFILES,
   DEFAULT_LONG_CHARACTER_TYPES,
-  LONG_WORKSPACE_ROOTS,
   createEmptyLongMarkdownFileReference,
   createLongWorkspaceNavigationSnapshot,
   getDefaultLongAgentProfile,
@@ -504,7 +434,6 @@ export {
   LongWorkspaceIndexSnapshotSchema,
   LongWorldbuildingListCategorySchema,
   LongWorldbuildingTextCategorySchema,
-  EMPTY_LONG_LINKED_RESOURCE_STAGE_SCOPES,
   longChapterBodyFileId,
   longChapterCardFileId,
   longChapterCharacterStateFileId,
@@ -546,7 +475,6 @@ export {
   PROMPT_ATTACHMENT_MAX_ITEMS,
   PROMPT_IMAGE_ATTACHMENTS_MAX_BYTES,
   PROMPT_IMAGE_ATTACHMENT_MAX_BYTES,
-  PROMPT_TEXT_ATTACHMENTS_MAX_CONTENT_LENGTH,
   PROMPT_TEXT_ATTACHMENT_DEFAULT_CONTENT_LENGTH,
   PROMPT_TEXT_ATTACHMENT_MAX_CONTENT_LENGTH
 } from "./renderer-primitives";
@@ -563,17 +491,12 @@ export { AgentEvaluationSnapshotSchema } from "./session/evaluation";
 export { stripModelCallSnapshot } from "./session/model-call-strip";
 export {
   CONTEXT_COMPACTION_BUDGET_MAX_TOKENS,
-  CONTEXT_COMPACTION_BUDGET_MIN_TOKENS,
-  CONTEXT_COMPACTION_INSTRUCTIONS_MAX_LENGTH,
-  DEFAULT_CONTEXT_COMPACTION_BUDGET_TOKENS,
-  createDefaultContextCompactionSettings
+  CONTEXT_COMPACTION_INSTRUCTIONS_MAX_LENGTH
 } from "./session/context-compaction-defaults";
 export { ConversationCheckpointSchema } from "./session/context-compaction-state";
 export {
-  LONG_MUTATION_REVIEW_TARGET_KINDS,
   LongChapterBodyChangeSchema,
   LongCharacterFileChangeSchema,
-  LongMutationContentChangeSchema,
   LongMutationReviewSchema,
   LongWorldbuildingFileChangeSchema
 } from "./session/long-proposals";
@@ -582,7 +505,6 @@ export {
   SUBAGENT_DRAW_QUESTION_ID,
   SUBAGENT_DRAW_REJECT_OPTION_ID
 } from "./session/user-input";
-export { SESSION_STEER_MAX_PER_RUN } from "./session/steering";
 export {
   PromptImageAttachmentSchema,
   PromptTextAttachmentSchema
@@ -594,7 +516,6 @@ export {
 } from "./skill-markdown-edit";
 export {
   SUBAGENT_AUTHORING_MAX_SKILLS,
-  SUBAGENT_AUTHORING_OUTPUT_MODE_LABELS,
   SUBAGENT_AUTHORING_SKILL_BODY_MAX_LENGTH,
   SubagentAuthoringDraftSchema
 } from "./subagent-authoring";
@@ -608,7 +529,6 @@ export {
 } from "./renderer-primitives";
 export {
   SHORT_WORKSPACE_AGENT_IDS,
-  SHORT_WORKSPACE_CONVERSATION_LANE_IDS,
   SHORT_WORKSPACE_STAGE_IDS,
   SHORT_WORKSPACE_TEXT_STAGE_IDS,
   ShortWorkspaceAgentSettingsInputSchema,
@@ -616,8 +536,7 @@ export {
   createExpertDraftDirectoryRevision,
   plotStructureCreationStageId,
   isProvisionalExpertDraftSectionId,
-  resolveShortWorkspaceConversationLaneIdForStage,
-  resolveShortWorkspacePhaseId
+  resolveShortWorkspaceConversationLaneIdForStage
 } from "./workspace";
 export {
   WRITING_CONTEXT_MAX_CHARACTERS,
@@ -637,19 +556,12 @@ export { LibraryManagementScopeSchema } from "./library-management-scope";
 export type * from "./device-sync";
 export { syncRequestSchema } from "./device-sync/api";
 export { syncIssueSchema } from "./device-sync/schemas";
-export {
-  syncConfigSchema,
-  syncJoinCodeSchema
-} from "./device-sync/connection-schemas";
-export { syncVersionPreview, resolveSyncVersion } from "./device-sync/preview";
 export { conversationSyncRemoteSchema } from "./device-sync/conversation-remote";
 export { conversationHistoryKeyFor } from "./renderer-primitives";
-export { bookConversationLogicalKey } from "./renderer-state-key";
 
 export type * from "./conversation-history";
 export {
   CONVERSATION_HISTORY_PAGE_BYTES,
-  CONVERSATION_HISTORY_BATCH_BYTES,
   CONVERSATION_HISTORY_TEXT_CHUNK_SIZE
 } from "./conversation-history-limits";
 export { conversationHistoryJsonBytes } from "./conversation-history-json-size";
@@ -722,10 +634,6 @@ export type * from "./antigravity";
 export type * from "./official-agent";
 export const DEFAULT_OFFICIAL_AGENT_GATEWAY_URL = "http://127.0.0.1:8787";
 export type { ExternalAgentSelection } from "./session/external-agent";
-export {
-  LOCAL_BACKUP_FILE_EXTENSION,
-  LOCAL_BACKUP_FORMAT_VERSION
-} from "./local-backup";
 export { getDefaultMysteryAgentProfile } from "./mystery/agent-defaults";
 export {
   MYSTERY_AGENT_IDS,
@@ -736,40 +644,21 @@ export { mysteryDocumentTargetKey } from "./renderer-primitives";
 export {
   MYSTERY_AGENTS_MD_MAX_CHARACTERS,
   MYSTERY_BOOK_GENRES,
-  MYSTERY_BUILTIN_TRUTH_DOC_IDS,
-  MYSTERY_BUILTIN_TRUTH_DOC_TITLES,
   MYSTERY_MAX_ACTS,
   MYSTERY_MAX_CLUE_ROUNDS,
   MYSTERY_MAX_ROLES,
   MYSTERY_MAX_TRUTH_DOCS,
-  MYSTERY_NARRATIVE_PERSONS,
-  MYSTERY_STAGES,
   MysteryBoardSpecSchema,
   MysteryBookGenreSchema,
-  MysteryBookIdSchema,
-  MysteryNarrativePersonSchema,
   buildEmptyMysteryWorkspaceIndex,
   createDefaultMysteryTruthDocuments,
   isMysteryPlayerVisibleTarget,
-  mysteryCharCount,
   mysteryDocumentRelativePath,
-  mysteryStageForTarget,
-  mysteryTextRevision
+  mysteryStageForTarget
 } from "./mystery/manifest";
 export {
-  MYSTERY_EXPORT_FORMATS,
-  MYSTERY_PLAYER_SCRIPT_LAYOUTS,
-  MysteryExportBundleInputSchema,
-  MysteryOperationBatchSchema,
   mysteryDocumentTitle,
   mysteryDocumentExistsInManifest,
   previewMysteryWorkspaceOperations
 } from "./mystery/operations";
-export {
-  MysteryFileChangeSchema,
-  MysteryMutationProposalPayloadSchema
-} from "./mystery/proposals";
-export {
-  MysteryWorkspaceFocusSchema,
-  MysteryWorkspaceRuntimeContextSchema
-} from "./mystery/runtime-context";
+export { MysteryWorkspaceRuntimeContextSchema } from "./mystery/runtime-context";

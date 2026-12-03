@@ -6,10 +6,8 @@ export const DECOMPOSITION_MAX_CHARACTERS =
   LONG_BOOK_ANALYSIS_MAX_TOTAL_CHARACTERS;
 export const DECOMPOSITION_MAX_CHUNK_CHAPTERS = 20;
 export const DECOMPOSITION_MAX_CHUNK_TOKENS = 60_000;
-export const DECOMPOSITION_WORK_PACKAGE_SIZE = 20;
 export const DECOMPOSITION_QUERY_CHARACTERS = 12_000;
 export const DECOMPOSITION_MIN_CONTEXT_WINDOW = 16_000;
-export const DECOMPOSITION_MAX_ATTEMPTS = 3;
 /**
  * Child runs carry their evidence from the first request, so they compact
  * only near the window: a share of the model window, never a fixed size.
@@ -60,5 +58,3 @@ export const DecompositionRunPhaseSchema = z.enum([
   "integrate",
   "review"
 ]);
-export type DecompositionPhase = z.infer<typeof DecompositionPhaseSchema>;
-export type DecompositionRunPhase = z.infer<typeof DecompositionRunPhaseSchema>;

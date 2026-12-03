@@ -10,7 +10,7 @@ export const LOCAL_BACKUP_MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024;
 export const LOCAL_BACKUP_MAX_ENTRY_BYTES = 64 * 1024 * 1024;
 export const LOCAL_BACKUP_MAX_ENTRIES = 65_534;
 
-export const LocalBackupItemKindSchema = z.enum([
+const LocalBackupItemKindSchema = z.enum([
   "book",
   "long-book",
   "mystery-book",
@@ -21,7 +21,7 @@ export const LocalBackupItemKindSchema = z.enum([
 ]);
 export type LocalBackupItemKind = z.infer<typeof LocalBackupItemKindSchema>;
 
-export const LocalBackupWorkSubtypeSchema = z.enum([
+const LocalBackupWorkSubtypeSchema = z.enum([
   "short",
   "script",
   "long",
@@ -32,7 +32,7 @@ export type LocalBackupWorkSubtype = z.infer<
   typeof LocalBackupWorkSubtypeSchema
 >;
 
-export const LocalBackupConflictPolicySchema = z.enum(["keep_both", "replace"]);
+const LocalBackupConflictPolicySchema = z.enum(["keep_both", "replace"]);
 export type LocalBackupConflictPolicy = z.infer<
   typeof LocalBackupConflictPolicySchema
 >;
@@ -40,7 +40,7 @@ export type LocalBackupConflictPolicy = z.infer<
 export const LocalBackupPlatformSchema = z.enum(["darwin", "win32", "linux"]);
 export type LocalBackupPlatform = z.infer<typeof LocalBackupPlatformSchema>;
 
-export const LocalBackupErrorCodeSchema = z.enum([
+const _LocalBackupErrorCodeSchema = z.enum([
   "local_backup.busy",
   "local_backup.workspace_required",
   "local_backup.insufficient_space",
@@ -55,9 +55,9 @@ export const LocalBackupErrorCodeSchema = z.enum([
   "local_backup.test_only",
   "local_backup.operation_failed"
 ]);
-export type LocalBackupErrorCode = z.infer<typeof LocalBackupErrorCodeSchema>;
+export type LocalBackupErrorCode = z.infer<typeof _LocalBackupErrorCodeSchema>;
 
-export const LocalBackupInventoryItemSchema = z
+const LocalBackupInventoryItemSchema = z
   .object({
     key: z.string().min(1).max(600),
     kind: LocalBackupItemKindSchema,
@@ -92,7 +92,7 @@ export type LocalBackupInventorySnapshot = z.infer<
   typeof LocalBackupInventorySnapshotSchema
 >;
 
-export const LocalBackupManifestItemSchema = z
+const LocalBackupManifestItemSchema = z
   .object({
     kind: LocalBackupItemKindSchema,
     id: z.string().min(1).max(512),
@@ -125,7 +125,7 @@ export const LocalBackupManifestSchema = z
   .strict();
 export type LocalBackupManifest = z.infer<typeof LocalBackupManifestSchema>;
 
-export const LocalBackupPreviewStatusSchema = z.enum([
+const LocalBackupPreviewStatusSchema = z.enum([
   "new",
   "conflict_same_id",
   "identical",
@@ -135,7 +135,7 @@ export type LocalBackupPreviewStatus = z.infer<
   typeof LocalBackupPreviewStatusSchema
 >;
 
-export const LocalBackupPreviewItemSchema = z
+const LocalBackupPreviewItemSchema = z
   .object({
     key: z.string().min(1).max(600),
     kind: LocalBackupItemKindSchema,
@@ -152,7 +152,7 @@ export type LocalBackupPreviewItem = z.infer<
   typeof LocalBackupPreviewItemSchema
 >;
 
-export const LocalBackupImportPreviewSummarySchema = z
+const LocalBackupImportPreviewSummarySchema = z
   .object({
     fileName: z.string().min(1),
     sourcePlatform: LocalBackupPlatformSchema,
@@ -166,9 +166,6 @@ export const LocalBackupImportPreviewSummarySchema = z
     items: z.array(LocalBackupPreviewItemSchema)
   })
   .strict();
-export type LocalBackupImportPreviewSummary = z.infer<
-  typeof LocalBackupImportPreviewSummarySchema
->;
 
 export const LocalBackupImportPreviewSchema =
   LocalBackupImportPreviewSummarySchema.extend({
@@ -189,12 +186,12 @@ export type LocalBackupCorePreviewResult = z.infer<
   typeof LocalBackupCorePreviewResultSchema
 >;
 
-export const LocalBackupExportPackageInputSchema = z
+const LocalBackupExportPackageInputSchema = z
   .object({
     selectedKeys: z.array(z.string().min(1).max(600)).min(1).max(10_000)
   })
   .strict();
-export type LocalBackupExportPackageInput = z.infer<
+type LocalBackupExportPackageInput = z.infer<
   typeof LocalBackupExportPackageInputSchema
 >;
 
@@ -209,14 +206,11 @@ export type LocalBackupExportResult = z.infer<
   typeof LocalBackupExportResultSchema
 >;
 
-export const LocalBackupOpenExportFolderInputSchema = z
+const LocalBackupOpenExportFolderInputSchema = z
   .object({
     filePath: z.string().min(1)
   })
   .strict();
-export type LocalBackupOpenExportFolderInput = z.infer<
-  typeof LocalBackupOpenExportFolderInputSchema
->;
 
 export const LocalBackupOpenExportFolderResultSchema = z
   .object({
@@ -229,7 +223,7 @@ export const LocalBackupCancelExportResultSchema = z
     canceled: z.boolean()
   })
   .strict();
-export type LocalBackupCancelExportResult = z.infer<
+type LocalBackupCancelExportResult = z.infer<
   typeof LocalBackupCancelExportResultSchema
 >;
 
@@ -241,7 +235,7 @@ export const LocalBackupApplyImportInputSchema = z
     confirmReplace: z.boolean().optional()
   })
   .strict();
-export type LocalBackupApplyImportInput = z.infer<
+type LocalBackupApplyImportInput = z.infer<
   typeof LocalBackupApplyImportInputSchema
 >;
 
@@ -259,14 +253,11 @@ export type LocalBackupImportResult = z.infer<
   typeof LocalBackupImportResultSchema
 >;
 
-export const LocalBackupDiscardPreviewInputSchema = z
+const LocalBackupDiscardPreviewInputSchema = z
   .object({
     previewId: z.string().min(1)
   })
   .strict();
-export type LocalBackupDiscardPreviewInput = z.infer<
-  typeof LocalBackupDiscardPreviewInputSchema
->;
 
 export const LocalBackupDiscardPreviewResultSchema = z
   .object({
@@ -274,13 +265,13 @@ export const LocalBackupDiscardPreviewResultSchema = z
   })
   .strict();
 
-export const LocalBackupSetTestDialogPathsInputSchema = z
+const LocalBackupSetTestDialogPathsInputSchema = z
   .object({
     savePath: z.string().min(1).nullable().optional(),
     openPath: z.string().min(1).nullable().optional()
   })
   .strict();
-export type LocalBackupSetTestDialogPathsInput = z.infer<
+type LocalBackupSetTestDialogPathsInput = z.infer<
   typeof LocalBackupSetTestDialogPathsInputSchema
 >;
 
@@ -293,9 +284,6 @@ export const LocalBackupCoreExportAtPathInputSchema = z
     platform: LocalBackupPlatformSchema
   })
   .strict();
-export type LocalBackupCoreExportAtPathInput = z.infer<
-  typeof LocalBackupCoreExportAtPathInputSchema
->;
 
 export const LocalBackupCoreCancelExportInputSchema = z
   .object({
@@ -323,79 +311,78 @@ export type LocalBackupCoreApplyImportAtPathInput = z.infer<
   typeof LocalBackupCoreApplyImportAtPathInputSchema
 >;
 
-export const LocalBackupGetInventoryCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("localBackup.getInventory"),
-    payload: z.object({}).strict()
-  });
+const LocalBackupGetInventoryCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("localBackup.getInventory"),
+  payload: z.object({}).strict()
+});
 
-export const LocalBackupExportPackageCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
+const LocalBackupExportPackageCommandEnvelopeSchema = EnvelopeBaseSchema.extend(
+  {
     type: z.literal("localBackup.exportPackage"),
     payload: LocalBackupExportPackageInputSchema
-  });
+  }
+);
 
-export const LocalBackupCancelExportCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("localBackup.cancelExport"),
-    payload: z.object({}).strict()
-  });
+const LocalBackupCancelExportCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("localBackup.cancelExport"),
+  payload: z.object({}).strict()
+});
 
-export const LocalBackupOpenExportFolderCommandEnvelopeSchema =
+const LocalBackupOpenExportFolderCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("localBackup.openExportFolder"),
     payload: LocalBackupOpenExportFolderInputSchema
   });
 
-export const LocalBackupChooseImportPackageCommandEnvelopeSchema =
+const LocalBackupChooseImportPackageCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("localBackup.chooseImportPackage"),
     payload: z.object({}).strict()
   });
 
-export const LocalBackupApplyImportCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("localBackup.applyImport"),
-    payload: LocalBackupApplyImportInputSchema
-  });
+const LocalBackupApplyImportCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("localBackup.applyImport"),
+  payload: LocalBackupApplyImportInputSchema
+});
 
-export const LocalBackupDiscardImportPreviewCommandEnvelopeSchema =
+const LocalBackupDiscardImportPreviewCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("localBackup.discardImportPreview"),
     payload: LocalBackupDiscardPreviewInputSchema
   });
 
-export const LocalBackupSetTestDialogPathsCommandEnvelopeSchema =
+const LocalBackupSetTestDialogPathsCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("localBackup.setTestDialogPaths"),
     payload: LocalBackupSetTestDialogPathsInputSchema
   });
 
-export const LocalBackupCoreInventoryCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
+const LocalBackupCoreInventoryCommandEnvelopeSchema = EnvelopeBaseSchema.extend(
+  {
     type: z.literal("localBackup.coreInventory"),
     payload: z.object({}).strict()
-  });
+  }
+);
 
-export const LocalBackupCoreExportAtPathCommandEnvelopeSchema =
+const LocalBackupCoreExportAtPathCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("localBackup.coreExportAtPath"),
     payload: LocalBackupCoreExportAtPathInputSchema
   });
 
-export const LocalBackupCoreCancelExportCommandEnvelopeSchema =
+const LocalBackupCoreCancelExportCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("localBackup.coreCancelExport"),
     payload: LocalBackupCoreCancelExportInputSchema
   });
 
-export const LocalBackupCorePreviewImportAtPathCommandEnvelopeSchema =
+const LocalBackupCorePreviewImportAtPathCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("localBackup.corePreviewImportAtPath"),
     payload: LocalBackupCorePreviewImportAtPathInputSchema
   });
 
-export const LocalBackupCoreApplyImportAtPathCommandEnvelopeSchema =
+const LocalBackupCoreApplyImportAtPathCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("localBackup.coreApplyImportAtPath"),
     payload: LocalBackupCoreApplyImportAtPathInputSchema

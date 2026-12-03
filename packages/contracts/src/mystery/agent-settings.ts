@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MATERIAL_KINDS, SKILL_KINDS } from "../catalog";
+import { MATERIAL_KINDS } from "../catalog";
 import { EnvelopeBaseSchema } from "../envelope";
 
 export const MYSTERY_AGENT_IDS = ["mystery"] as const;
@@ -29,7 +29,6 @@ export const MysteryAgentProfileSchema = z
 export type MysteryAgentProfile = z.infer<typeof MysteryAgentProfileSchema>;
 
 export const MYSTERY_AGENT_DEFAULT_MATERIAL_KINDS = [...MATERIAL_KINDS];
-export const MYSTERY_AGENT_DEFAULT_SKILL_KINDS = [...SKILL_KINDS];
 
 export const MysteryAgentSettingsSchema = z
   .object({
@@ -39,7 +38,7 @@ export const MysteryAgentSettingsSchema = z
   .strict();
 export type MysteryAgentSettings = z.infer<typeof MysteryAgentSettingsSchema>;
 
-export const MysteryAgentSettingsInputAgentSchema = z
+const MysteryAgentSettingsInputAgentSchema = z
   .object({
     id: MysteryAgentIdSchema,
     systemPrompt: MysteryAgentProfileSchema.shape.systemPrompt,

@@ -78,7 +78,6 @@ import {
   ListBackupProjectsResultSchema
 } from "@deepwrite/contracts";
 import { existsSync } from "node:fs";
-import { CatalogStore } from "./catalog-store";
 import {
   FolderCatalogAcademicCiteKeyConflictError,
   FolderCatalogConflictError,
@@ -95,11 +94,6 @@ if (!userDataPath) {
 }
 const resolvedUserDataPath = userDataPath;
 
-const legacyDataRoots = legacyDataRootsFromEnvironment();
-const legacyCatalogStore = new CatalogStore({
-  userDataPath: resolvedUserDataPath,
-  ...(legacyDataRoots.length > 0 ? { legacyDataRoots } : {})
-});
 let materialQueryService: MaterialQueryService | undefined;
 let catalogStoreInitialization: Promise<FolderCatalogStore> | undefined;
 const draftRecoveryStore = new FolderCatalogStore({
@@ -128,6 +122,12 @@ async function requireCatalogStore(): Promise<FolderCatalogStore> {
         await existingFolderStore.indexSnapshot();
         return existingFolderStore;
       }
+      const legacyDataRoots = legacyDataRootsFromEnvironment();
+      const { CatalogStore } = await import("./catalog-store");
+      const legacyCatalogStore = new CatalogStore({
+        userDataPath: resolvedUserDataPath,
+        ...(legacyDataRoots.length > 0 ? { legacyDataRoots } : {})
+      });
       const legacySnapshot = await legacyCatalogStore.snapshot();
       const folderStore = new FolderCatalogStore({
         userDataPath: resolvedUserDataPath,

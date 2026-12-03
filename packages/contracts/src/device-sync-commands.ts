@@ -4,7 +4,6 @@ import { EnvelopeBaseSchema } from "./envelope";
 import {
   syncItemSchema,
   syncRequestSchema,
-  syncResponseSchema,
   syncKindSchema,
   syncIdSchema,
   syncHashSchema,
@@ -114,11 +113,6 @@ export const DeviceSyncLongRegistrySchema = z
 export const DeviceSyncTitleSchema = z
   .object({ title: z.string() })
   .passthrough();
-
-export const DeviceSyncIpcResultSchema = z.discriminatedUnion("ok", [
-  z.object({ ok: z.literal(true), value: syncResponseSchema }).strict(),
-  z.object({ ok: z.literal(false), message: z.string() }).strict()
-]);
 
 export const DeviceSyncInitializationReceiptSchema = z
   .object({

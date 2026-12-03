@@ -24,7 +24,7 @@ import {
 import { LongTimestampSchema, LongTitleSchema } from "./primitives";
 import { LongWorldbuildingFormatSchema } from "./worldbuilding";
 
-export const LongWorkspaceNavigationCountsSchema = z
+const LongWorkspaceNavigationCountsSchema = z
   .object({
     worldbuildingCategories: z.number().int().nonnegative(),
     characters: z.number().int().nonnegative(),
@@ -37,9 +37,6 @@ export const LongWorkspaceNavigationCountsSchema = z
     committedChapters: z.number().int().nonnegative()
   })
   .strict();
-export type LongWorkspaceNavigationCounts = z.infer<
-  typeof LongWorkspaceNavigationCountsSchema
->;
 
 const LongWorldbuildingNavigationEntrySchema = z
   .object({

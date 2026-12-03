@@ -3,7 +3,7 @@ import { EnvelopeBaseSchema } from "./envelope";
 
 export const WRITING_CONTEXT_PATH = "AGENTS.md" as const;
 export const WRITING_CONTEXT_MAX_CHARACTERS = 10_000;
-export const WritingContextWorkspaceTypeSchema = z.enum([
+const WritingContextWorkspaceTypeSchema = z.enum([
   "short",
   "script",
   "academic"

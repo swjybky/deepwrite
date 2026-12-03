@@ -9,15 +9,15 @@ import {
 
 export const WEB_SEARCH_PER_RUN_CALL_LIMIT_MIN = 1;
 export const WEB_SEARCH_PER_RUN_CALL_LIMIT_MAX = 100;
-export const WEB_SEARCH_DEFAULT_PER_RUN_CALL_LIMIT = 20;
+const WEB_SEARCH_DEFAULT_PER_RUN_CALL_LIMIT = 20;
 export const WEB_SEARCH_API_KEY_MAX_LENGTH = 16_000;
 /** Hard ceiling of a runtime config, above every provider's own cap. */
-export const WEB_SEARCH_RUNTIME_MAX_RESULTS = 50;
+const WEB_SEARCH_RUNTIME_MAX_RESULTS = 50;
 
 const ModelIdSchema = z.string().trim().min(1).max(120);
 
 /** Where the saved key came from; informational, never grants anything. */
-export const WebSearchKeySourceSchema = z.discriminatedUnion("kind", [
+const WebSearchKeySourceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("manual") }),
   z.object({
     kind: z.literal("model"),
@@ -88,15 +88,12 @@ function profileSchema<Extra extends z.ZodRawShape>(extra: Extra) {
 }
 
 export const WebSearchProfileParamsSchema = profileSchema({});
-export type WebSearchProfileParams = z.infer<
-  typeof WebSearchProfileParamsSchema
->;
 
 /**
  * Profile as saved on disk: no key material and no derived fields. Lenient on
  * unknown fields, so a file written by a newer version still opens.
  */
-export const WebSearchStoredProfileSchema = z.discriminatedUnion("providerId", [
+const WebSearchStoredProfileSchema = z.discriminatedUnion("providerId", [
   z.object({
     ...paramsShape("deepseek"),
     keySource: WebSearchKeySourceSchema.optional()
@@ -150,17 +147,15 @@ export type WebSearchStoredProfile = z.infer<
   typeof WebSearchStoredProfileSchema
 >;
 
-export const WebSearchProfileSchema = profileSchema({
+const WebSearchProfileSchema = profileSchema({
   hasApiKey: z.boolean(),
   keySource: WebSearchKeySourceSchema.optional()
 });
-export type WebSearchProfile = z.infer<typeof WebSearchProfileSchema>;
 
 export const WebSearchProfileInputSchema = profileSchema({
   apiKey: z.string().trim().max(WEB_SEARCH_API_KEY_MAX_LENGTH).optional(),
   clearApiKey: z.boolean().optional()
 });
-export type WebSearchProfileInput = z.infer<typeof WebSearchProfileInputSchema>;
 
 const PerRunCallLimitSchema = z
   .number()

@@ -80,7 +80,7 @@ export const DecompositionModelSelectionSchema = z.object({
 export type DecompositionModelSelection = z.infer<
   typeof DecompositionModelSelectionSchema
 >;
-export const DecompositionResolvedModelSchema =
+const DecompositionResolvedModelSchema =
   DecompositionModelSelectionSchema.extend({
     contextWindow: z.number().int().min(16_000),
     maxTokens: z.number().int().positive().optional()
@@ -214,9 +214,6 @@ export const DecompositionResolvedInputSchema =
   });
 export type DecompositionTaskInput = z.infer<
   typeof DecompositionTaskInputSchema
->;
-export type DecompositionResolvedInput = z.infer<
-  typeof DecompositionResolvedInputSchema
 >;
 
 /**

@@ -3,6 +3,35 @@ import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { toJsonFileText } from "./index";
 
+export {
+  ZIP_CENTRAL_DIRECTORY_SIGNATURE,
+  ZIP_END_OF_CENTRAL_DIRECTORY_SIGNATURE,
+  ZIP_LOCAL_FILE_SIGNATURE,
+  ZIP_UTF8_FILENAME_FLAG,
+  crc32,
+  createStoredZip,
+  createZip,
+  createZipAsync,
+  decodeZipEntryName,
+  openZipBuffer,
+  openZipFile,
+  openZipFileBuffer,
+  readZip,
+  readZipAsync,
+  writeZipFile,
+  type CreateZipOptions,
+  type OpenZipFileOptions,
+  type ParsedZipEntry,
+  type ReadZipOptions,
+  type WriteZipFileOptions,
+  type ZipBufferArchive,
+  type ZipEntry,
+  type ZipErrorFactory,
+  type ZipErrorKind,
+  type ZipFileReader,
+  type ZipFileWriteEntry
+} from "./zip";
+
 export const STORAGE_BOOTSTRAP_OWNER_FILE = "deepwrite-bootstrap-owner.json";
 
 export function resolveStorageBootstrapLockRoot(

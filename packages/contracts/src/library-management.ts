@@ -12,7 +12,7 @@ import {
 
 import { BuiltinSubagentSettingSchema } from "./builtin-subagents";
 
-export const LibraryManagementCandidateSchema = z
+const LibraryManagementCandidateSchema = z
   .object({
     libraryId: z.string().min(1).max(512),
     domain: LibraryAgentDomainSchema,
@@ -40,7 +40,7 @@ const OrganizeOperationSchema = LibraryStructureOperationSchema.refine(
 );
 
 /** What the work-scoped tools ask for; the target library is always bound. */
-export const LibraryManagementRequestSchema = z.discriminatedUnion("kind", [
+const LibraryManagementRequestSchema = z.discriminatedUnion("kind", [
   /** Entry list without text; no entry-count or size cap of a snapshot. */
   z
     .object({
@@ -117,7 +117,7 @@ export type LibraryManagementQueryInput = z.input<
   typeof LibraryManagementQueryInputSchema
 >;
 
-export const LibraryManagementDirectorySchema = z
+const LibraryManagementDirectorySchema = z
   .object({
     libraryId: Id,
     title: z.string().min(1).max(256),
@@ -140,11 +140,8 @@ export const LibraryManagementDirectorySchema = z
     nextOffset: z.number().int().positive().optional()
   })
   .strict();
-export type LibraryManagementDirectory = z.infer<
-  typeof LibraryManagementDirectorySchema
->;
 
-export const LibraryManagementDocumentSchema = z
+const LibraryManagementDocumentSchema = z
   .object({
     target: z.enum(["entry", "overview"]),
     entryId: Id.optional(),
@@ -162,7 +159,7 @@ export type LibraryManagementDocument = z.infer<
   typeof LibraryManagementDocumentSchema
 >;
 
-export const LibraryManagementSearchResultSchema = z
+const LibraryManagementSearchResultSchema = z
   .object({
     entries: z
       .array(

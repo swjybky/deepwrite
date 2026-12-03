@@ -52,9 +52,6 @@ export const CreateMysteryBookAtPathInputSchema = z
     input: CreateMysteryBookInputSchema
   })
   .strict();
-export type CreateMysteryBookAtPathInput = z.infer<
-  typeof CreateMysteryBookAtPathInputSchema
->;
 
 export const MysteryOpenBookInputSchema = z
   .object({ bookId: MysteryBookIdSchema })
@@ -64,9 +61,6 @@ export type MysteryOpenBookInput = z.infer<typeof MysteryOpenBookInputSchema>;
 export const MysteryOpenBookAtPathInputSchema = z
   .object({ projectDirectory: z.string().trim().min(1) })
   .strict();
-export type MysteryOpenBookAtPathInput = z.infer<
-  typeof MysteryOpenBookAtPathInputSchema
->;
 
 export const MysteryRenameBookInputSchema = z
   .object({

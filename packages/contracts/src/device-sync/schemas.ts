@@ -24,14 +24,11 @@ export const syncItemSchema = z
     files: z.record(syncPathSchema, z.string())
   })
   .strict();
-export const syncClockSchema = z.record(
-  syncIdSchema,
-  z.number().int().nonnegative()
-);
-export const syncFileRefSchema = z
+const syncClockSchema = z.record(syncIdSchema, z.number().int().nonnegative());
+const syncFileRefSchema = z
   .object({ hash: syncHashSchema, pack: syncHashSchema })
   .strict();
-export const syncRevisionSchema = z
+const syncRevisionSchema = z
   .object({
     kind: syncKindSchema,
     id: z.string().min(1).max(512),
@@ -75,13 +72,13 @@ export const syncHeadSchema = z
     sequence: z.number().int().positive()
   })
   .strict();
-export const syncBaselineSchema = z
+const syncBaselineSchema = z
   .object({
     revision: syncRevisionSchema,
     item: syncItemSchema.nullable()
   })
   .strict();
-export const syncHistorySchema = z
+const syncHistorySchema = z
   .object({
     id: syncIdSchema,
     key: z.string(),

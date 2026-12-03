@@ -85,7 +85,7 @@ export type AgentThinkingDeltaPayload = z.infer<
   typeof AgentThinkingDeltaPayloadSchema
 >;
 
-export const AgentUsageObservationStatusSchema = z.enum([
+const AgentUsageObservationStatusSchema = z.enum([
   "completed",
   "error",
   "aborted"

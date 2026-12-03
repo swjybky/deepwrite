@@ -1,13 +1,12 @@
 import type {
-  LibraryType,
   MaterialLibraryKind,
   MaterialStageId,
   SkillKind,
   SkillStageId
 } from "../catalog";
 
-export const LIBRARY_PACKAGE_LOCALES = ["zh-CN", "en-US"] as const;
-export type LibraryPackageLocale = (typeof LIBRARY_PACKAGE_LOCALES)[number];
+const _LIBRARY_PACKAGE_LOCALES = ["zh-CN", "en-US"] as const;
+export type LibraryPackageLocale = (typeof _LIBRARY_PACKAGE_LOCALES)[number];
 
 type Localized = Readonly<Record<LibraryPackageLocale, string>>;
 
@@ -53,12 +52,6 @@ export const SKILL_KIND_NAMES: Readonly<Record<SkillKind, Localized>> = {
   plot: { "zh-CN": "剧情设计技能库", "en-US": "Plot design skill library" },
   style: { "zh-CN": "文风写作技能库", "en-US": "Writing style skill library" },
   other: { "zh-CN": "其他技能库", "en-US": "Other skill library" }
-};
-
-export const LIBRARY_TYPE_NAMES: Readonly<Record<LibraryType, Localized>> = {
-  short: { "zh-CN": "短篇", "en-US": "Short story" },
-  long: { "zh-CN": "长篇", "en-US": "Novel" },
-  script: { "zh-CN": "剧本", "en-US": "Screenplay" }
 };
 
 /** Extra folder names recognised on import, beyond both locales' names. */
@@ -142,16 +135,6 @@ const SKILL_KIND_KEYWORDS: readonly (readonly [
   ["style", ["文风", "风格", "style"]],
   ["other", ["其他", "other"]]
 ];
-
-/** Guesses a library kind from its folder name; undefined when no keyword. */
-export function kindFromLibraryName(
-  domain: "material",
-  name: string
-): Exclude<MaterialLibraryKind, "mixed"> | undefined;
-export function kindFromLibraryName(
-  domain: "skill",
-  name: string
-): Exclude<SkillKind, "general"> | undefined;
 export function kindFromLibraryName(
   domain: "material" | "skill",
   name: string

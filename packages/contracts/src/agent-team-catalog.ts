@@ -87,7 +87,7 @@ export const AgentTeamProfileSchema = z.discriminatedUnion("workspaceType", [
 ]);
 export type AgentTeamProfile = z.infer<typeof AgentTeamProfileSchema>;
 
-export const EnabledAgentTeamIdsSchema = z
+const EnabledAgentTeamIdsSchema = z
   .object({
     short: AgentTeamProfileIdSchema.optional(),
     script: AgentTeamProfileIdSchema.optional(),
@@ -230,9 +230,6 @@ export const AgentTeamPackageManifestSchema = z
     team: AgentTeamProfileSchema
   })
   .strict();
-export type AgentTeamPackageManifest = z.infer<
-  typeof AgentTeamPackageManifestSchema
->;
 
 export const AgentTeamPackageExportResultSchema = z.discriminatedUnion(
   "status",

@@ -1,6 +1,6 @@
 import type { LongWorkspaceIndexSnapshot } from "../long-workspace";
 
-export interface LongChapterMutationViolation {
+interface LongChapterMutationViolation {
   code: "not_found";
   message: string;
 }

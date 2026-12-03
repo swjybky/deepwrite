@@ -26,7 +26,7 @@ export {
   maxTextAttachmentCharactersForBudget
 } from "./renderer-primitives";
 
-export const GeneralPermissionModeSchema = z.enum([
+const GeneralPermissionModeSchema = z.enum([
   "request-approval",
   "auto-approve"
 ]);
@@ -35,10 +35,7 @@ export type GeneralPermissionMode = z.infer<typeof GeneralPermissionModeSchema>;
 export const AppLanguageSchema = z.enum(["auto", "zh-CN", "en-US"]);
 export type AppLanguage = z.infer<typeof AppLanguageSchema>;
 
-export const WorkspacePaneLayoutSchema = z.enum([
-  "agent-editor",
-  "editor-agent"
-]);
+const WorkspacePaneLayoutSchema = z.enum(["agent-editor", "editor-agent"]);
 export type WorkspacePaneLayout = z.infer<typeof WorkspacePaneLayoutSchema>;
 
 export const TextViewModeSchema = z.enum(["edit", "preview"]);
@@ -110,10 +107,6 @@ export const GeneralSettingsSaveCommandEnvelopeSchema =
     type: z.literal("generalSettings.save"),
     payload: GeneralSettingsSchema
   });
-
-export const OpenNotificationSettingsResultSchema = z
-  .object({ opened: z.literal(true) })
-  .strict();
 
 /** Main alone decides the destination, so no URL crosses this boundary. */
 export const GeneralSettingsOpenNotificationSettingsCommandEnvelopeSchema =

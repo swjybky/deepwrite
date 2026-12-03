@@ -1,4 +1,6 @@
 import {
+  computeFrontmatterEndOffset,
+  sliceFrontmatterBlock,
   writeMarkdownMetadataFields,
   type MarkdownMetadataEditResult,
   type MarkdownMetadataFields
@@ -8,14 +10,13 @@ import {
 export function readSkillMarkdownMetadata(
   content: string
 ): Partial<MarkdownMetadataFields> {
-  const lines = content.split(/\r?\n/);
-  const end = lines.indexOf("---", 1);
-  if (lines[0] !== "---" || end < 0) return {};
+  const block = sliceFrontmatterBlock(content);
+  if (!block) return {};
   const fields: Partial<MarkdownMetadataFields> = {};
   for (const key of ["name", "description"] as const) {
-    const line = lines
-      .slice(1, end)
-      .find((value) => new RegExp(`^${key}\\s*:`).test(value));
+    const line = block.header.find((value) =>
+      new RegExp(`^${key}\\s*:`).test(value)
+    );
     if (line !== undefined)
       fields[key] = line.slice(line.indexOf(":") + 1).trim();
   }
@@ -65,9 +66,7 @@ export function updateSkillMarkdownMetadata(
       header.some((line) => /^[A-Za-z_][\w-]*\s*:/.test(line)) ||
       header.every((line) => !line.trim() || line.trimStart().startsWith("#"))
     )
-      headerEnd = (content.match(/[^\n]*(?:\n|$)/g) ?? [])
-        .slice(0, end + 1)
-        .join("").length;
+      headerEnd = computeFrontmatterEndOffset(content, end);
   } else if (content.startsWith("\uFEFF---")) {
     return {
       updated: false,

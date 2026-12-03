@@ -24,14 +24,14 @@ export const DraftSectionChangeSchema = z.discriminatedUnion("field", [
 ]);
 export type DraftSectionChange = z.infer<typeof DraftSectionChangeSchema>;
 
-export const ExpertDraftSectionSchema = z.object({
+const ExpertDraftSectionSchema = z.object({
   id: DraftSectionIdSchema,
   title: DraftSectionTitleSchema,
   wordCountRequirement: z.string().max(1_000),
   body: z.string().max(SHORT_WORKSPACE_FILE_MAX_CHARACTERS),
   characterState: z.string().max(SHORT_WORKSPACE_FILE_MAX_CHARACTERS)
 });
-export type ExpertDraftSection = z.infer<typeof ExpertDraftSectionSchema>;
+type ExpertDraftSection = z.infer<typeof ExpertDraftSectionSchema>;
 
 export const ExpertDraftSchema = z
   .object({

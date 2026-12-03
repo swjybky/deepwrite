@@ -7,7 +7,7 @@ import { CloudBackupService } from "./service";
 import type { CloudBackupObjectStore } from "./api-client";
 import { CLOUD_BACKUP_QUOTA_BYTES } from "@deepwrite/contracts";
 import { packBackupSnapshot, snapshotObjectKeys } from "./packager";
-import { createZip, readZip } from "./zip";
+import { createZip, readZip } from "@deepwrite/shared/node";
 import { restoreBackupFiles } from "../../utilities/backup-restore";
 import { listBackupProjectRegistrations } from "../../utilities/backup-inventory";
 

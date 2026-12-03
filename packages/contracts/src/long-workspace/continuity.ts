@@ -37,9 +37,6 @@ export const LongChapterCharacterContinuityFileIndexEntrySchema = z
     history: LongMarkdownFileReferenceSchema
   })
   .strict();
-export type LongChapterCharacterContinuityFileIndexEntry = z.infer<
-  typeof LongChapterCharacterContinuityFileIndexEntrySchema
->;
 
 const LongChapterFileIndexEntryObjectSchema = z
   .object({
@@ -203,11 +200,8 @@ export const LongChapterFileIndexEntrySchema =
       }
     });
   });
-export type LongChapterFileIndexEntry = z.infer<
-  typeof LongChapterFileIndexEntrySchema
->;
 
-export const LONG_CONTINUITY_DOMAINS = [
+const LONG_CONTINUITY_DOMAINS = [
   "character",
   "relationship",
   "world",
@@ -225,9 +219,6 @@ export const LongContinuityFactFieldSchema = z
   .refine((value) => !/[\r\n\0]/u.test(value), {
     message: "Continuity fact fields must use one safe line."
   });
-export type LongContinuityFactField = z.infer<
-  typeof LongContinuityFactFieldSchema
->;
 
 const LongContinuityEvidenceSchema = z.string().trim().min(1).max(4_000);
 const LongContinuityFactValueSchema = z.string().trim().min(1).max(200_000);
@@ -244,7 +235,7 @@ export const LongContinuityFactSchema = z
     evidence: LongContinuityEvidenceSchema
   })
   .strict();
-export type LongContinuityFact = z.infer<typeof LongContinuityFactSchema>;
+type LongContinuityFact = z.infer<typeof LongContinuityFactSchema>;
 
 function continuityFactKey(
   value: Pick<LongContinuityFact, "domain" | "subjectId" | "field">
@@ -252,7 +243,7 @@ function continuityFactKey(
   return `${value.domain}\0${value.subjectId}\0${value.field.normalize("NFC")}`;
 }
 
-export const LongContinuityFactListSchema = z
+const LongContinuityFactListSchema = z
   .array(LongContinuityFactSchema)
   .max(200_000)
   .superRefine((facts, context) => {
@@ -280,7 +271,7 @@ export const LongContinuityFactListSchema = z
     });
   });
 
-export const LONG_CONTINUITY_AUDIENCE_TYPES = [
+const LONG_CONTINUITY_AUDIENCE_TYPES = [
   "reader",
   "character",
   "faction"
@@ -288,11 +279,8 @@ export const LONG_CONTINUITY_AUDIENCE_TYPES = [
 export const LongContinuityAudienceTypeSchema = z.enum(
   LONG_CONTINUITY_AUDIENCE_TYPES
 );
-export type LongContinuityAudienceType = z.infer<
-  typeof LongContinuityAudienceTypeSchema
->;
 
-export const LONG_CONTINUITY_KNOWLEDGE_LEVELS = [
+const LONG_CONTINUITY_KNOWLEDGE_LEVELS = [
   "unknown",
   "suspects",
   "believes",
@@ -302,9 +290,6 @@ export const LONG_CONTINUITY_KNOWLEDGE_LEVELS = [
 export const LongContinuityKnowledgeLevelSchema = z.enum(
   LONG_CONTINUITY_KNOWLEDGE_LEVELS
 );
-export type LongContinuityKnowledgeLevel = z.infer<
-  typeof LongContinuityKnowledgeLevelSchema
->;
 
 export const LongContinuityKnowledgeSchema = z
   .object({
@@ -340,9 +325,7 @@ export const LongContinuityKnowledgeSchema = z
       });
     }
   });
-export type LongContinuityKnowledge = z.infer<
-  typeof LongContinuityKnowledgeSchema
->;
+type LongContinuityKnowledge = z.infer<typeof LongContinuityKnowledgeSchema>;
 
 function continuityKnowledgeKey(
   value: Pick<LongContinuityKnowledge, "factId" | "audienceType" | "audienceId">
@@ -350,7 +333,7 @@ function continuityKnowledgeKey(
   return `${value.factId}\0${value.audienceType}\0${value.audienceId ?? ""}`;
 }
 
-export const LongContinuityKnowledgeListSchema = z
+const LongContinuityKnowledgeListSchema = z
   .array(LongContinuityKnowledgeSchema)
   .max(400_000)
   .superRefine((entries, context) => {
@@ -368,7 +351,7 @@ export const LongContinuityKnowledgeListSchema = z
     });
   });
 
-export const LONG_CONTINUITY_OPEN_LOOP_KINDS = [
+const LONG_CONTINUITY_OPEN_LOOP_KINDS = [
   "character",
   "relationship",
   "world",
@@ -380,11 +363,8 @@ export const LONG_CONTINUITY_OPEN_LOOP_KINDS = [
 export const LongContinuityOpenLoopKindSchema = z.enum(
   LONG_CONTINUITY_OPEN_LOOP_KINDS
 );
-export type LongContinuityOpenLoopKind = z.infer<
-  typeof LongContinuityOpenLoopKindSchema
->;
 
-export const LONG_CONTINUITY_OPEN_LOOP_STATUSES = [
+const LONG_CONTINUITY_OPEN_LOOP_STATUSES = [
   "open",
   "progressing",
   "resolved",
@@ -393,9 +373,6 @@ export const LONG_CONTINUITY_OPEN_LOOP_STATUSES = [
 export const LongContinuityOpenLoopStatusSchema = z.enum(
   LONG_CONTINUITY_OPEN_LOOP_STATUSES
 );
-export type LongContinuityOpenLoopStatus = z.infer<
-  typeof LongContinuityOpenLoopStatusSchema
->;
 
 export const LongContinuityOpenLoopSchema = z
   .object({
@@ -410,11 +387,8 @@ export const LongContinuityOpenLoopSchema = z
     evidence: LongContinuityEvidenceSchema
   })
   .strict();
-export type LongContinuityOpenLoop = z.infer<
-  typeof LongContinuityOpenLoopSchema
->;
 
-export const LongContinuityOpenLoopListSchema = z
+const LongContinuityOpenLoopListSchema = z
   .array(LongContinuityOpenLoopSchema)
   .max(200_000)
   .superRefine((loops, context) => {
@@ -476,14 +450,10 @@ export const LongContinuityHandoffSchema = z
   .strict();
 export type LongContinuityHandoff = z.infer<typeof LongContinuityHandoffSchema>;
 
-export const LongContinuityLatestHandoffSchema =
-  LongContinuityHandoffSchema.extend({
-    chapterCardId: LongChapterCardIdSchema,
-    commitId: LongLedgerCommitIdSchema
-  });
-export type LongContinuityLatestHandoff = z.infer<
-  typeof LongContinuityLatestHandoffSchema
->;
+const LongContinuityLatestHandoffSchema = LongContinuityHandoffSchema.extend({
+  chapterCardId: LongChapterCardIdSchema,
+  commitId: LongLedgerCommitIdSchema
+});
 
 export const LongContinuityProjectionSchema = z
   .object({
@@ -549,4 +519,3 @@ export const LongLedgerCommitIndexSchema = z
     )
   })
   .strict();
-export type LongLedgerCommitIndex = z.infer<typeof LongLedgerCommitIndexSchema>;

@@ -1806,20 +1806,49 @@ function registerIpc(): void {
         }
       }
 
-      if (command.type === "manuscript.exportShort") {
+      if (
+        command.type === "manuscript.exportShort" ||
+        command.type === "manuscript.exportLong" ||
+        command.type === "manuscript.exportAcademic"
+      ) {
+        const loader = createBookImageExportLoader((coreCommand) =>
+          supervisor.requestCommand("core", coreCommand, 0)
+        );
+        const fallbackMessage =
+          command.type === "manuscript.exportShort"
+            ? "导出正文失败。"
+            : command.type === "manuscript.exportLong"
+              ? "导出长篇失败。"
+              : "导出学术稿件失败。";
         try {
+          const payload =
+            command.type === "manuscript.exportShort"
+              ? ExportShortManuscriptResultSchema.parse(
+                  await exportShortManuscript(
+                    mainWindow,
+                    command.payload,
+                    loader
+                  )
+                )
+              : command.type === "manuscript.exportLong"
+                ? ExportLongManuscriptResultSchema.parse(
+                    await exportLongManuscript(
+                      mainWindow,
+                      command.payload,
+                      loader
+                    )
+                  )
+                : ExportAcademicManuscriptResultSchema.parse(
+                    await exportAcademicManuscript(
+                      mainWindow,
+                      command.payload,
+                      loader
+                    )
+                  );
           return {
             status: "accepted",
             requestId: command.id,
-            payload: ExportShortManuscriptResultSchema.parse(
-              await exportShortManuscript(
-                mainWindow,
-                command.payload,
-                createBookImageExportLoader((coreCommand) =>
-                  supervisor.requestCommand("core", coreCommand, 0)
-                )
-              )
-            )
+            payload
           };
         } catch (error: unknown) {
           return rejectedResult(
@@ -1827,61 +1856,7 @@ function registerIpc(): void {
             error instanceof BookImageError
               ? error.code
               : "manuscript.export_failed",
-            error instanceof Error ? error.message : "导出正文失败。",
-            safeErrorDetails(error)
-          );
-        }
-      }
-
-      if (command.type === "manuscript.exportLong") {
-        try {
-          return {
-            status: "accepted",
-            requestId: command.id,
-            payload: ExportLongManuscriptResultSchema.parse(
-              await exportLongManuscript(
-                mainWindow,
-                command.payload,
-                createBookImageExportLoader((coreCommand) =>
-                  supervisor.requestCommand("core", coreCommand, 0)
-                )
-              )
-            )
-          };
-        } catch (error: unknown) {
-          return rejectedResult(
-            command.id,
-            error instanceof BookImageError
-              ? error.code
-              : "manuscript.export_failed",
-            error instanceof Error ? error.message : "导出长篇失败。",
-            safeErrorDetails(error)
-          );
-        }
-      }
-
-      if (command.type === "manuscript.exportAcademic") {
-        try {
-          return {
-            status: "accepted",
-            requestId: command.id,
-            payload: ExportAcademicManuscriptResultSchema.parse(
-              await exportAcademicManuscript(
-                mainWindow,
-                command.payload,
-                createBookImageExportLoader((coreCommand) =>
-                  supervisor.requestCommand("core", coreCommand, 0)
-                )
-              )
-            )
-          };
-        } catch (error: unknown) {
-          return rejectedResult(
-            command.id,
-            error instanceof BookImageError
-              ? error.code
-              : "manuscript.export_failed",
-            error instanceof Error ? error.message : "导出学术稿件失败。",
+            error instanceof Error ? error.message : fallbackMessage,
             safeErrorDetails(error)
           );
         }
@@ -2855,29 +2830,6 @@ function registerIpc(): void {
         return modelCommandResult;
       }
 
-      if (command.type === "workspaceAgents.list") {
-        try {
-          return {
-            status: "accepted",
-            requestId: command.id,
-            payload: WorkspaceAgentSettingsSchema.parse(
-              await requireWorkspaceAgentConfigStore().list(
-                command.payload.workspaceType
-              )
-            )
-          };
-        } catch (error: unknown) {
-          return rejectedResult(
-            command.id,
-            "workspace_agents.list_failed",
-            error instanceof Error
-              ? error.message
-              : "加载创作空间智能体设置失败。",
-            safeErrorDetails(error)
-          );
-        }
-      }
-
       const teamResult = await handleAgentTeamCommands(
         {
           requireAgentTeamConfigStore,
@@ -2888,231 +2840,156 @@ function registerIpc(): void {
         command
       );
       if (teamResult) return teamResult;
-      if (command.type === "workspaceAgents.save") {
+
+      const agentConfigHandler:
+        | {
+            errorCode: string;
+            fallback: string;
+            run: () => Promise<unknown>;
+          }
+        | undefined =
+        command.type === "workspaceAgents.list"
+          ? {
+              errorCode: "workspace_agents.list_failed",
+              fallback: "加载创作空间智能体设置失败。",
+              run: async () =>
+                WorkspaceAgentSettingsSchema.parse(
+                  await requireWorkspaceAgentConfigStore().list(
+                    command.payload.workspaceType
+                  )
+                )
+            }
+          : command.type === "workspaceAgents.save"
+            ? {
+                errorCode: "workspace_agents.save_failed",
+                fallback: "保存创作空间智能体设置失败。",
+                run: async () =>
+                  WorkspaceAgentSettingsSchema.parse(
+                    await requireWorkspaceAgentConfigStore().save(
+                      command.payload
+                    )
+                  )
+              }
+            : command.type === "workspaceAgents.reset"
+              ? {
+                  errorCode: "workspace_agents.reset_failed",
+                  fallback: "恢复创作空间默认设置失败。",
+                  run: async () =>
+                    WorkspaceAgentSettingsSchema.parse(
+                      await requireWorkspaceAgentConfigStore().reset(
+                        command.payload.workspaceType,
+                        command.payload.agentId
+                      )
+                    )
+                }
+              : command.type === "longAgents.list"
+                ? {
+                    errorCode: "long_agents.list_failed",
+                    fallback: "加载长篇智能体设置失败。",
+                    run: async () =>
+                      LongAgentSettingsSchema.parse(
+                        await requireLongAgentConfigStore().list()
+                      )
+                  }
+                : command.type === "longAgents.save"
+                  ? {
+                      errorCode: "long_agents.save_failed",
+                      fallback: "保存长篇智能体设置失败。",
+                      run: async () =>
+                        LongAgentSettingsSchema.parse(
+                          await requireLongAgentConfigStore().save(
+                            command.payload
+                          )
+                        )
+                    }
+                  : command.type === "longAgents.reset"
+                    ? {
+                        errorCode: "long_agents.reset_failed",
+                        fallback: "恢复长篇智能体默认设置失败。",
+                        run: async () =>
+                          LongAgentSettingsSchema.parse(
+                            await requireLongAgentConfigStore().reset(
+                              command.payload.agentId
+                            )
+                          )
+                      }
+                    : command.type === "academicAgents.list"
+                      ? {
+                          errorCode: "academic_agents.list_failed",
+                          fallback: "加载学术智能体设置失败。",
+                          run: async () =>
+                            AcademicAgentSettingsSchema.parse(
+                              await requireAcademicAgentConfigStore().list()
+                            )
+                        }
+                      : command.type === "academicAgents.save"
+                        ? {
+                            errorCode: "academic_agents.save_failed",
+                            fallback: "保存学术智能体设置失败。",
+                            run: async () =>
+                              AcademicAgentSettingsSchema.parse(
+                                await requireAcademicAgentConfigStore().save(
+                                  command.payload
+                                )
+                              )
+                          }
+                        : command.type === "academicAgents.reset"
+                          ? {
+                              errorCode: "academic_agents.reset_failed",
+                              fallback: "恢复学术智能体默认设置失败。",
+                              run: async () =>
+                                AcademicAgentSettingsSchema.parse(
+                                  await requireAcademicAgentConfigStore().reset(
+                                    command.payload.agentId
+                                  )
+                                )
+                            }
+                          : command.type === "libraryAgents.list"
+                            ? {
+                                errorCode: "library_agents.list_failed",
+                                fallback: "加载资料库智能体设置失败。",
+                                run: async () =>
+                                  LibraryAgentSettingsSchema.parse(
+                                    await requireLibraryAgentConfigStore().list()
+                                  )
+                              }
+                            : command.type === "libraryAgents.save"
+                              ? {
+                                  errorCode: "library_agents.save_failed",
+                                  fallback: "保存资料库智能体设置失败。",
+                                  run: async () =>
+                                    LibraryAgentSettingsSchema.parse(
+                                      await requireLibraryAgentConfigStore().save(
+                                        command.payload
+                                      )
+                                    )
+                                }
+                              : command.type === "libraryAgents.reset"
+                                ? {
+                                    errorCode: "library_agents.reset_failed",
+                                    fallback: "恢复资料库智能体默认设置失败。",
+                                    run: async () =>
+                                      LibraryAgentSettingsSchema.parse(
+                                        await requireLibraryAgentConfigStore().reset(
+                                          command.payload.domain
+                                        )
+                                      )
+                                  }
+                                : undefined;
+      if (agentConfigHandler) {
         try {
           return {
             status: "accepted",
             requestId: command.id,
-            payload: WorkspaceAgentSettingsSchema.parse(
-              await requireWorkspaceAgentConfigStore().save(command.payload)
-            )
+            payload: await agentConfigHandler.run()
           };
         } catch (error: unknown) {
           return rejectedResult(
             command.id,
-            "workspace_agents.save_failed",
+            agentConfigHandler.errorCode,
             error instanceof Error
               ? error.message
-              : "保存创作空间智能体设置失败。",
-            safeErrorDetails(error)
-          );
-        }
-      }
-
-      if (command.type === "workspaceAgents.reset") {
-        try {
-          return {
-            status: "accepted",
-            requestId: command.id,
-            payload: WorkspaceAgentSettingsSchema.parse(
-              await requireWorkspaceAgentConfigStore().reset(
-                command.payload.workspaceType,
-                command.payload.agentId
-              )
-            )
-          };
-        } catch (error: unknown) {
-          return rejectedResult(
-            command.id,
-            "workspace_agents.reset_failed",
-            error instanceof Error
-              ? error.message
-              : "恢复创作空间默认设置失败。",
-            safeErrorDetails(error)
-          );
-        }
-      }
-
-      if (command.type === "longAgents.list") {
-        try {
-          return {
-            status: "accepted",
-            requestId: command.id,
-            payload: LongAgentSettingsSchema.parse(
-              await requireLongAgentConfigStore().list()
-            )
-          };
-        } catch (error: unknown) {
-          return rejectedResult(
-            command.id,
-            "long_agents.list_failed",
-            error instanceof Error ? error.message : "加载长篇智能体设置失败。",
-            safeErrorDetails(error)
-          );
-        }
-      }
-
-      if (command.type === "longAgents.save") {
-        try {
-          return {
-            status: "accepted",
-            requestId: command.id,
-            payload: LongAgentSettingsSchema.parse(
-              await requireLongAgentConfigStore().save(command.payload)
-            )
-          };
-        } catch (error: unknown) {
-          return rejectedResult(
-            command.id,
-            "long_agents.save_failed",
-            error instanceof Error ? error.message : "保存长篇智能体设置失败。",
-            safeErrorDetails(error)
-          );
-        }
-      }
-
-      if (command.type === "longAgents.reset") {
-        try {
-          return {
-            status: "accepted",
-            requestId: command.id,
-            payload: LongAgentSettingsSchema.parse(
-              await requireLongAgentConfigStore().reset(command.payload.agentId)
-            )
-          };
-        } catch (error: unknown) {
-          return rejectedResult(
-            command.id,
-            "long_agents.reset_failed",
-            error instanceof Error
-              ? error.message
-              : "恢复长篇智能体默认设置失败。",
-            safeErrorDetails(error)
-          );
-        }
-      }
-
-      if (command.type === "academicAgents.list") {
-        try {
-          return {
-            status: "accepted",
-            requestId: command.id,
-            payload: AcademicAgentSettingsSchema.parse(
-              await requireAcademicAgentConfigStore().list()
-            )
-          };
-        } catch (error: unknown) {
-          return rejectedResult(
-            command.id,
-            "academic_agents.list_failed",
-            error instanceof Error ? error.message : "加载学术智能体设置失败。",
-            safeErrorDetails(error)
-          );
-        }
-      }
-
-      if (command.type === "academicAgents.save") {
-        try {
-          return {
-            status: "accepted",
-            requestId: command.id,
-            payload: AcademicAgentSettingsSchema.parse(
-              await requireAcademicAgentConfigStore().save(command.payload)
-            )
-          };
-        } catch (error: unknown) {
-          return rejectedResult(
-            command.id,
-            "academic_agents.save_failed",
-            error instanceof Error ? error.message : "保存学术智能体设置失败。",
-            safeErrorDetails(error)
-          );
-        }
-      }
-
-      if (command.type === "academicAgents.reset") {
-        try {
-          return {
-            status: "accepted",
-            requestId: command.id,
-            payload: AcademicAgentSettingsSchema.parse(
-              await requireAcademicAgentConfigStore().reset(
-                command.payload.agentId
-              )
-            )
-          };
-        } catch (error: unknown) {
-          return rejectedResult(
-            command.id,
-            "academic_agents.reset_failed",
-            error instanceof Error
-              ? error.message
-              : "恢复学术智能体默认设置失败。",
-            safeErrorDetails(error)
-          );
-        }
-      }
-
-      if (command.type === "libraryAgents.list") {
-        try {
-          return {
-            status: "accepted",
-            requestId: command.id,
-            payload: LibraryAgentSettingsSchema.parse(
-              await requireLibraryAgentConfigStore().list()
-            )
-          };
-        } catch (error: unknown) {
-          return rejectedResult(
-            command.id,
-            "library_agents.list_failed",
-            error instanceof Error
-              ? error.message
-              : "加载资料库智能体设置失败。",
-            safeErrorDetails(error)
-          );
-        }
-      }
-
-      if (command.type === "libraryAgents.save") {
-        try {
-          return {
-            status: "accepted",
-            requestId: command.id,
-            payload: LibraryAgentSettingsSchema.parse(
-              await requireLibraryAgentConfigStore().save(command.payload)
-            )
-          };
-        } catch (error: unknown) {
-          return rejectedResult(
-            command.id,
-            "library_agents.save_failed",
-            error instanceof Error
-              ? error.message
-              : "保存资料库智能体设置失败。",
-            safeErrorDetails(error)
-          );
-        }
-      }
-
-      if (command.type === "libraryAgents.reset") {
-        try {
-          return {
-            status: "accepted",
-            requestId: command.id,
-            payload: LibraryAgentSettingsSchema.parse(
-              await requireLibraryAgentConfigStore().reset(
-                command.payload.domain
-              )
-            )
-          };
-        } catch (error: unknown) {
-          return rejectedResult(
-            command.id,
-            "library_agents.reset_failed",
-            error instanceof Error
-              ? error.message
-              : "恢复资料库智能体默认设置失败。",
+              : agentConfigHandler.fallback,
             safeErrorDetails(error)
           );
         }
@@ -3358,6 +3235,9 @@ if (!hasSingleInstanceLock) {
         appVersion: app.getVersion(),
         command: (command) => supervisor.requestCommand("core", command, 0),
         busy: () => activeRuns.size > 0,
+        cloudBackupWorkerPath: fileURLToPath(
+          new URL("./extras/cloud-backup/worker-entry.js", import.meta.url)
+        ),
         installUpdate: () => beginGracefulShutdown({ installUpdate: true }),
         confirmUpdateInstall: () => confirmUpdateInstall(mainWindow)
       })

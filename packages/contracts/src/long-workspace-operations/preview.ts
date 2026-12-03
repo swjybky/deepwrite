@@ -30,7 +30,7 @@ import {
   orderedChapterIds
 } from "./state";
 
-export function applyDocumentWriteProposals(
+function applyDocumentWriteProposals(
   state: MutationState,
   proposals: readonly LongDocumentWriteProposal[]
 ): LongDocumentWriteProposal[] {
@@ -115,7 +115,7 @@ export function impactSummary(
   });
 }
 
-export function formatSchemaIssues(error: z.ZodError): string {
+function formatSchemaIssues(error: z.ZodError): string {
   return error.issues
     .slice(0, 8)
     .map(
@@ -125,7 +125,7 @@ export function formatSchemaIssues(error: z.ZodError): string {
     .join("; ");
 }
 
-export function simulateLongWorkspaceOperations(
+function simulateLongWorkspaceOperations(
   snapshotInput: LongWorkspaceIndexSnapshot,
   batchInput: LongWorkspaceOperationBatchInput
 ): LongWorkspaceOperationResult {
@@ -235,7 +235,7 @@ export function simulateLongWorkspaceOperations(
   });
 }
 
-export function impactConfirmationsMatch(
+function impactConfirmationsMatch(
   expected: LongWorkspaceImpactConfirmation,
   actual: LongWorkspaceImpactConfirmation
 ): boolean {

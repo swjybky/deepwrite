@@ -2,7 +2,7 @@ import type { SyncItem, SyncMetadata, SyncRevision } from "./schemas";
 import { clockIncludes, sameSyncContent, syncEqual } from "./value";
 
 /** Restorable versions kept per work; every snapshot holds a full copy of the work. */
-export const SYNC_HISTORY_VERSIONS_PER_ITEM = 1;
+const SYNC_HISTORY_VERSIONS_PER_ITEM = 1;
 
 /**
  * Keeps one restorable version per work: the newest that differs from the work's current version, since that is

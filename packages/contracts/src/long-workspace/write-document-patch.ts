@@ -2,7 +2,7 @@ import type { LongBookSummary } from "./book";
 import type { LongChapterBodyStatus, LongWorkspaceFileReference } from "./ids";
 import type { LongWorkspaceIndexSnapshot } from "./index-validation";
 
-export interface LongDocumentWriteIndexPatch {
+interface LongDocumentWriteIndexPatch {
   updatedAt: string;
   chapterBodyStatus?:
     | {

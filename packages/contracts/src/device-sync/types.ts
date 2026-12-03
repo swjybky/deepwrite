@@ -13,7 +13,7 @@ import type {
   SyncSpace
 } from "./schemas";
 
-export type SyncPhase =
+type SyncPhase =
   | "idle"
   | "saving"
   | "checking"
@@ -56,7 +56,7 @@ export interface SyncResolution {
   token: string;
   item: SyncItem | null;
 }
-export interface SyncDevice {
+interface SyncDevice {
   id: string;
   name: string;
   updatedAt: string;

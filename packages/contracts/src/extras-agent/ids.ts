@@ -27,7 +27,7 @@ export type ExtrasAgentId = z.infer<typeof ExtrasAgentIdSchema>;
  * message and history, and the Agent Utility keeps the conversation cached.
  * The other agents run one self-contained task per run.
  */
-export const EXTRAS_CONVERSATION_AGENT_IDS = [
+const EXTRAS_CONVERSATION_AGENT_IDS = [
   "chat-normal",
   "chat-project",
   "chat-roleplay"
@@ -43,8 +43,7 @@ export const EXTRAS_WEB_SEARCH_AGENT_IDS = [
   "chat-normal",
   "chat-project"
 ] as const satisfies readonly ExtrasAgentId[];
-export type ExtrasWebSearchAgentId =
-  (typeof EXTRAS_WEB_SEARCH_AGENT_IDS)[number];
+type ExtrasWebSearchAgentId = (typeof EXTRAS_WEB_SEARCH_AGENT_IDS)[number];
 
 export function extrasAgentUsesWebSearch(
   agentId: ExtrasAgentId

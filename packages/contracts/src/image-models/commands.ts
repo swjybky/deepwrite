@@ -26,11 +26,8 @@ export const ImageModelTestResultSchema = z
   })
   .strict();
 export type ImageModelTestResult = z.infer<typeof ImageModelTestResultSchema>;
-export const ImageModelCancelInputSchema = z
+const ImageModelCancelInputSchema = z
   .object({ requestId: BookIdentityIdSchema })
-  .strict();
-export const ImageModelCancelResultSchema = z
-  .object({ cancelled: z.boolean() })
   .strict();
 const envelope = <T extends string, S extends z.ZodType>(type: T, payload: S) =>
   EnvelopeBaseSchema.extend({ type: z.literal(type), payload });
@@ -41,4 +38,3 @@ export const ImageModelCommandSchemas = [
   envelope("imageModels.test", ImageModelTestInputSchema),
   envelope("imageModels.cancel", ImageModelCancelInputSchema)
 ] as const;
-export const ImageModelsCommandSchemas = ImageModelCommandSchemas;

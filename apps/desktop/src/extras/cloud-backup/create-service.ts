@@ -15,7 +15,8 @@ export function createCloudBackupFeature(
   userDataPath: string,
   getWorkspaceDirectory: () => Promise<string | null>,
   execute: (command: CommandEnvelope) => Promise<CommandResult>,
-  fetchBackup: typeof fetch
+  fetchBackup: typeof fetch,
+  workerPath?: string
 ): CloudBackupService {
   const register = async (
     type:
@@ -56,6 +57,8 @@ export function createCloudBackupFeature(
           await register("catalog.listBackupProjects", {})
         ).projects
     },
-    config ? new DeepwriteApiObjectStore(config, fetchBackup) : null
+    config ? new DeepwriteApiObjectStore(config, fetchBackup) : null,
+    undefined,
+    workerPath ? { workerPath } : {}
   );
 }

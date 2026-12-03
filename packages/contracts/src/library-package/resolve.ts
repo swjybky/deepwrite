@@ -13,7 +13,7 @@ import {
   type LibraryPackageDomain
 } from "./manifest";
 
-export const LIBRARY_PACKAGE_MATERIAL_KINDS = [
+const LIBRARY_PACKAGE_MATERIAL_KINDS = [
   "character",
   "gimmick",
   "plot",
@@ -82,7 +82,7 @@ export function resolveLibraryPackageStage(
   }
 }
 
-export type LibraryPackageGroupProblem = "empty" | "tooMany" | "duplicateKind";
+type LibraryPackageGroupProblem = "empty" | "tooMany" | "duplicateKind";
 
 /**
  * Validates that selected libraries can form a group and produces display/order

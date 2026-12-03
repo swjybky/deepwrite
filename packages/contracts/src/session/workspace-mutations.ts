@@ -8,107 +8,104 @@ import {
 import { ShortWorkspaceStageIdSchema } from "../workspace";
 import { AgentRuntimeRefSchema } from "./agent-event-identity";
 
-export const WorkspaceEditorMutationTargetSchema = z.discriminatedUnion(
-  "kind",
-  [
-    z.object({
-      kind: z.literal("expert-draft-file"),
-      documentId: z.string().trim().min(1).max(4_096),
-      sectionId: z.string().trim().min(1).max(120),
-      fileKind: z.enum(["body", "characterState"])
-    }),
-    z.object({
-      kind: z.literal("expert-draft-section-creation"),
-      sections: z
-        .array(
-          z.object({
-            title: z.string().trim().min(1).max(240),
-            wordCountRequirement: z.string().max(1_000),
-            provisionalSectionId: z.string().trim().min(1).max(120),
-            bodyContent: z
-              .string()
-              .max(SHORT_WORKSPACE_FILE_MAX_CHARACTERS)
-              .optional(),
-            characterStateContent: z
-              .string()
-              .max(SHORT_WORKSPACE_FILE_MAX_CHARACTERS)
-              .optional()
-          })
-        )
-        .min(1)
-        .max(100),
-      afterSectionId: z.string().trim().min(1).max(120).optional()
-    }),
-    z.object({
-      kind: z.literal("expert-draft-section-rename"),
-      change: DraftSectionChangeSchema.optional(),
-      sectionId: z.string().trim().min(1).max(120),
-      previousTitle: z.string().trim().min(1).max(240),
-      title: z.string().trim().min(1).max(240)
-    }),
-    z.object({
-      kind: z.literal("expert-draft-section-deletion"),
-      sectionId: z.string().trim().min(1).max(120),
-      title: z.string().trim().min(1).max(240)
-    }),
-    z.object({
-      kind: z.literal("character-file"),
-      documentId: z.string().trim().min(1).max(4_096),
-      itemId: z.string().trim().min(1).max(512).optional()
-    }),
-    z.object({
-      kind: z.literal("character-structure"),
-      initialContent: z
-        .string()
-        .max(SHORT_WORKSPACE_FILE_MAX_CHARACTERS)
-        .optional(),
-      mutation: z.discriminatedUnion("type", [
+const WorkspaceEditorMutationTargetSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("expert-draft-file"),
+    documentId: z.string().trim().min(1).max(4_096),
+    sectionId: z.string().trim().min(1).max(120),
+    fileKind: z.enum(["body", "characterState"])
+  }),
+  z.object({
+    kind: z.literal("expert-draft-section-creation"),
+    sections: z
+      .array(
         z.object({
-          type: z.literal("createItem"),
-          title: z.string().trim().min(1).max(256),
-          provisionalItemId: z.string().trim().min(1).max(512)
-        }),
-        z.object({
-          type: z.literal("updateItem"),
-          itemId: z.string().trim().min(1).max(512),
-          previousTitle: z.string().trim().min(1).max(256),
-          title: z.string().trim().min(1).max(256)
-        }),
-        z.object({
-          type: z.literal("moveItem"),
-          itemId: z.string().trim().min(1).max(512),
-          direction: z.enum(["up", "down"]),
-          title: z.string().trim().min(1).max(256)
-        }),
-        z.object({
-          type: z.literal("deleteItem"),
-          itemId: z.string().trim().min(1).max(512),
-          title: z.string().trim().min(1).max(256),
-          deletedText: z.string().max(SHORT_WORKSPACE_FILE_MAX_CHARACTERS)
+          title: z.string().trim().min(1).max(240),
+          wordCountRequirement: z.string().max(1_000),
+          provisionalSectionId: z.string().trim().min(1).max(120),
+          bodyContent: z
+            .string()
+            .max(SHORT_WORKSPACE_FILE_MAX_CHARACTERS)
+            .optional(),
+          characterStateContent: z
+            .string()
+            .max(SHORT_WORKSPACE_FILE_MAX_CHARACTERS)
+            .optional()
         })
-      ])
-    }),
-    z.object({
-      kind: z.literal("plot-structure"),
-      mutation: z.discriminatedUnion("type", [
-        z.object({
-          type: z.literal("create"),
-          title: z.string().trim().min(1).max(120),
-          description: z.string().trim().min(1).max(20_000),
-          provisionalStageId: ShortWorkspaceStageIdSchema,
-          content: z.string().max(SHORT_WORKSPACE_FILE_MAX_CHARACTERS)
-        }),
-        z.object({
-          type: z.literal("update"),
-          stageId: ShortWorkspaceStageIdSchema,
-          previousTitle: z.string().trim().min(1).max(120),
-          title: z.string().trim().min(1).max(120),
-          description: z.string().trim().min(1).max(20_000)
-        })
-      ])
-    })
-  ]
-);
+      )
+      .min(1)
+      .max(100),
+    afterSectionId: z.string().trim().min(1).max(120).optional()
+  }),
+  z.object({
+    kind: z.literal("expert-draft-section-rename"),
+    change: DraftSectionChangeSchema.optional(),
+    sectionId: z.string().trim().min(1).max(120),
+    previousTitle: z.string().trim().min(1).max(240),
+    title: z.string().trim().min(1).max(240)
+  }),
+  z.object({
+    kind: z.literal("expert-draft-section-deletion"),
+    sectionId: z.string().trim().min(1).max(120),
+    title: z.string().trim().min(1).max(240)
+  }),
+  z.object({
+    kind: z.literal("character-file"),
+    documentId: z.string().trim().min(1).max(4_096),
+    itemId: z.string().trim().min(1).max(512).optional()
+  }),
+  z.object({
+    kind: z.literal("character-structure"),
+    initialContent: z
+      .string()
+      .max(SHORT_WORKSPACE_FILE_MAX_CHARACTERS)
+      .optional(),
+    mutation: z.discriminatedUnion("type", [
+      z.object({
+        type: z.literal("createItem"),
+        title: z.string().trim().min(1).max(256),
+        provisionalItemId: z.string().trim().min(1).max(512)
+      }),
+      z.object({
+        type: z.literal("updateItem"),
+        itemId: z.string().trim().min(1).max(512),
+        previousTitle: z.string().trim().min(1).max(256),
+        title: z.string().trim().min(1).max(256)
+      }),
+      z.object({
+        type: z.literal("moveItem"),
+        itemId: z.string().trim().min(1).max(512),
+        direction: z.enum(["up", "down"]),
+        title: z.string().trim().min(1).max(256)
+      }),
+      z.object({
+        type: z.literal("deleteItem"),
+        itemId: z.string().trim().min(1).max(512),
+        title: z.string().trim().min(1).max(256),
+        deletedText: z.string().max(SHORT_WORKSPACE_FILE_MAX_CHARACTERS)
+      })
+    ])
+  }),
+  z.object({
+    kind: z.literal("plot-structure"),
+    mutation: z.discriminatedUnion("type", [
+      z.object({
+        type: z.literal("create"),
+        title: z.string().trim().min(1).max(120),
+        description: z.string().trim().min(1).max(20_000),
+        provisionalStageId: ShortWorkspaceStageIdSchema,
+        content: z.string().max(SHORT_WORKSPACE_FILE_MAX_CHARACTERS)
+      }),
+      z.object({
+        type: z.literal("update"),
+        stageId: ShortWorkspaceStageIdSchema,
+        previousTitle: z.string().trim().min(1).max(120),
+        title: z.string().trim().min(1).max(120),
+        description: z.string().trim().min(1).max(20_000)
+      })
+    ])
+  })
+]);
 export type WorkspaceEditorMutationTarget = z.infer<
   typeof WorkspaceEditorMutationTargetSchema
 >;

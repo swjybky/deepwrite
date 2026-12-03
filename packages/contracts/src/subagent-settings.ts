@@ -112,7 +112,7 @@ export const DEFAULT_SUBAGENT_DRAW_EVALUATOR_PROMPT = [
   "理由要具体，指出选中的候选胜在哪里，不要泛泛而谈。"
 ].join("\n");
 
-export const SubagentDrawSelectionSchema = z.enum(["manual", "auto"]);
+const SubagentDrawSelectionSchema = z.enum(["manual", "auto"]);
 export type SubagentDrawSelection = z.infer<typeof SubagentDrawSelectionSchema>;
 
 /**
@@ -120,11 +120,10 @@ export type SubagentDrawSelection = z.infer<typeof SubagentDrawSelectionSchema>;
  * decide per task: one draw for each requirement it lists, up to
  * `SUBAGENT_DRAW_MAX_COUNT`, and a single ordinary run when it lists none.
  */
-export const SubagentDrawCountModeSchema = z.enum(["fixed", "auto"]);
-export type SubagentDrawCountMode = z.infer<typeof SubagentDrawCountModeSchema>;
+const SubagentDrawCountModeSchema = z.enum(["fixed", "auto"]);
 
 /** How auto draw selection judges candidates. Absent means large-model eval. */
-export const SubagentDrawEvaluationMethodSchema = z.enum(["llm", "jev"]);
+const SubagentDrawEvaluationMethodSchema = z.enum(["llm", "jev"]);
 export type SubagentDrawEvaluationMethod = z.infer<
   typeof SubagentDrawEvaluationMethodSchema
 >;
@@ -158,7 +157,7 @@ function validateDrawEvaluator(
   validateSubagentCustomModel(value, context);
 }
 
-export const SubagentDrawEvaluatorSchema = z
+const SubagentDrawEvaluatorSchema = z
   .object({
     /** Absent: `DEFAULT_SUBAGENT_DRAW_EVALUATOR_PROMPT`. */
     prompt: z

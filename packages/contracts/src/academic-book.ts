@@ -98,17 +98,11 @@ export const AcademicCiteKeySchema = z
     /^[A-Za-z0-9_:-]+$/u,
     "CiteKey may contain only letters, numbers, underscores, colons, and hyphens."
   );
-export type AcademicCiteKey = z.infer<typeof AcademicCiteKeySchema>;
 
 export const ACADEMIC_THESIS_OVERVIEW_DOCUMENT_ID = "thesis_overview" as const;
 export const ACADEMIC_TERMINOLOGY_DOCUMENT_ID = "terminology" as const;
 export const ACADEMIC_THESIS_OVERVIEW_TITLE = "研究立意与核心贡献" as const;
 export const ACADEMIC_TERMINOLOGY_TITLE = "术语与符号表" as const;
-
-export const ACADEMIC_FOUNDATION_DOCUMENT_IDS = [
-  ACADEMIC_THESIS_OVERVIEW_DOCUMENT_ID,
-  ACADEMIC_TERMINOLOGY_DOCUMENT_ID
-] as const;
 
 export const ACADEMIC_SECTION_FILE_KINDS = ["brief", "body", "state"] as const;
 export const AcademicSectionFileKindSchema = z.enum(
@@ -190,11 +184,8 @@ export const AcademicFrameworkStageIdSchema = z
       message: "Academic framework stage ids cannot use reserved document ids."
     }
   );
-export type AcademicFrameworkStageId = z.infer<
-  typeof AcademicFrameworkStageIdSchema
->;
 
-export const AcademicFrameworkStageSchema = z
+const AcademicFrameworkStageSchema = z
   .object({
     id: AcademicFrameworkStageIdSchema,
     title: z.string().trim().min(1).max(120),
@@ -272,7 +263,7 @@ export const DEFAULT_ACADEMIC_FRAMEWORK_STAGES = [
   }
 ] as const satisfies readonly AcademicFrameworkStage[];
 
-export const BUILTIN_ACADEMIC_FRAMEWORK_STAGE_IDS = new Set<string>(
+const BUILTIN_ACADEMIC_FRAMEWORK_STAGE_IDS = new Set<string>(
   DEFAULT_ACADEMIC_FRAMEWORK_STAGES.map((stage) => stage.id)
 );
 
@@ -280,19 +271,19 @@ export function isBuiltinAcademicFrameworkStageId(stageId: string): boolean {
   return BUILTIN_ACADEMIC_FRAMEWORK_STAGE_IDS.has(stageId);
 }
 
-export interface AcademicPresetSectionSpec {
+interface AcademicPresetSectionSpec {
   id: string;
   chapterId?: string | undefined;
   title: string;
   wordCountRequirement?: string | undefined;
 }
 
-export interface AcademicPresetChapterSpec {
+interface AcademicPresetChapterSpec {
   id: string;
   title: string;
 }
 
-export interface AcademicSubtypePreset {
+interface AcademicSubtypePreset {
   subtype: AcademicBookSubtype;
   defaultCitationStyle: AcademicCitationStyle;
   enabledStageIds: readonly string[];
@@ -497,13 +488,7 @@ export function createDefaultAcademicFrameworkStages(options?: {
   return stages;
 }
 
-export function enabledAcademicFrameworkStages(
-  stages: readonly AcademicFrameworkStage[]
-): AcademicFrameworkStage[] {
-  return stages.filter((stage) => stage.enabled);
-}
-
-export const AcademicReferenceCardSchema = z
+const AcademicReferenceCardSchema = z
   .object({
     id: CatalogIdSchema,
     citeKey: AcademicCiteKeySchema,
@@ -532,7 +517,7 @@ export const AcademicReferenceCardSchema = z
   });
 export type AcademicReferenceCard = z.infer<typeof AcademicReferenceCardSchema>;
 
-export const AcademicReferenceCardManifestSchema = z
+const AcademicReferenceCardManifestSchema = z
   .object({
     id: CatalogIdSchema,
     citeKey: AcademicCiteKeySchema,
@@ -563,7 +548,7 @@ export type AcademicReferenceCardManifest = z.infer<
   typeof AcademicReferenceCardManifestSchema
 >;
 
-export const CatalogIndexAcademicReferenceCardSchema = z
+const CatalogIndexAcademicReferenceCardSchema = z
   .object({
     id: CatalogIdSchema,
     citeKey: AcademicCiteKeySchema,
@@ -574,18 +559,14 @@ export const CatalogIndexAcademicReferenceCardSchema = z
     updatedAt: TimestampSchema
   })
   .strict();
-export type CatalogIndexAcademicReferenceCard = z.infer<
-  typeof CatalogIndexAcademicReferenceCardSchema
->;
 
-export const AcademicFoundationSchema = z.object({
+const AcademicFoundationSchema = z.object({
   thesisOverview: AcademicDocumentSchema,
   terminology: AcademicDocumentSchema,
   cards: z.array(AcademicReferenceCardSchema).max(ACADEMIC_MAX_REFERENCE_CARDS)
 });
-export type AcademicFoundation = z.infer<typeof AcademicFoundationSchema>;
 
-export const AcademicFoundationManifestSchema = z
+const AcademicFoundationManifestSchema = z
   .object({
     thesisOverview: AcademicDocumentManifestSchema,
     terminology: AcademicDocumentManifestSchema,
@@ -594,11 +575,11 @@ export const AcademicFoundationManifestSchema = z
       .max(ACADEMIC_MAX_REFERENCE_CARDS)
   })
   .strict();
-export type AcademicFoundationManifest = z.infer<
+type AcademicFoundationManifest = z.infer<
   typeof AcademicFoundationManifestSchema
 >;
 
-export const CatalogIndexAcademicFoundationSchema = z
+const CatalogIndexAcademicFoundationSchema = z
   .object({
     thesisOverview: AcademicIndexDocumentSchema,
     terminology: AcademicIndexDocumentSchema,
@@ -608,7 +589,7 @@ export const CatalogIndexAcademicFoundationSchema = z
   })
   .strict();
 
-export const AcademicManuscriptChapterSchema = z
+const AcademicManuscriptChapterSchema = z
   .object({
     id: CatalogIdSchema,
     title: CatalogTitleSchema,
@@ -616,14 +597,11 @@ export const AcademicManuscriptChapterSchema = z
     updatedAt: TimestampSchema
   })
   .strict();
-export type AcademicManuscriptChapter = z.infer<
-  typeof AcademicManuscriptChapterSchema
->;
 
 const AcademicSectionIdSchema = z.string().trim().min(1).max(120);
 const AcademicSectionTitleSchema = z.string().trim().min(1).max(240);
 
-export const AcademicManuscriptSectionSchema = z
+const AcademicManuscriptSectionSchema = z
   .object({
     id: AcademicSectionIdSchema,
     chapterId: CatalogIdSchema.optional(),
@@ -652,7 +630,7 @@ export type AcademicManuscriptSection = z.infer<
   typeof AcademicManuscriptSectionSchema
 >;
 
-export const AcademicManuscriptSectionManifestSchema = z
+const AcademicManuscriptSectionManifestSchema = z
   .object({
     id: AcademicSectionIdSchema,
     chapterId: CatalogIdSchema.optional(),
@@ -691,7 +669,7 @@ export type AcademicManuscriptSectionManifest = z.infer<
   typeof AcademicManuscriptSectionManifestSchema
 >;
 
-export const CatalogIndexAcademicManuscriptSectionSchema = z
+const CatalogIndexAcademicManuscriptSectionSchema = z
   .object({
     id: AcademicSectionIdSchema,
     chapterId: CatalogIdSchema.optional(),
@@ -704,20 +682,16 @@ export const CatalogIndexAcademicManuscriptSectionSchema = z
     updatedAt: TimestampSchema
   })
   .strict();
-export type CatalogIndexAcademicManuscriptSection = z.infer<
-  typeof CatalogIndexAcademicManuscriptSectionSchema
->;
 
-export const AcademicManuscriptSchema = z.object({
+const AcademicManuscriptSchema = z.object({
   chapters: z.array(AcademicManuscriptChapterSchema).max(ACADEMIC_MAX_CHAPTERS),
   sections: z
     .array(AcademicManuscriptSectionSchema)
     .min(1)
     .max(ACADEMIC_MAX_SECTIONS)
 });
-export type AcademicManuscript = z.infer<typeof AcademicManuscriptSchema>;
 
-export const AcademicManuscriptManifestSchema = z
+const AcademicManuscriptManifestSchema = z
   .object({
     chapters: z
       .array(AcademicManuscriptChapterSchema)
@@ -728,11 +702,11 @@ export const AcademicManuscriptManifestSchema = z
       .max(ACADEMIC_MAX_SECTIONS)
   })
   .strict();
-export type AcademicManuscriptManifest = z.infer<
+type AcademicManuscriptManifest = z.infer<
   typeof AcademicManuscriptManifestSchema
 >;
 
-export const CatalogIndexAcademicManuscriptSchema = z
+const CatalogIndexAcademicManuscriptSchema = z
   .object({
     chapters: z
       .array(AcademicManuscriptChapterSchema)
@@ -978,9 +952,6 @@ export const CatalogIndexAcademicBookSchema = CurrentAcademicBookSchema.extend({
   documents: z.array(AcademicIndexDocumentSchema),
   manuscript: CatalogIndexAcademicManuscriptSchema
 }).strict();
-export type CatalogIndexAcademicBook = z.infer<
-  typeof CatalogIndexAcademicBookSchema
->;
 
 export const CreateAcademicBookInputSchema = z.object({
   title: CatalogTitleSchema,
@@ -1005,11 +976,8 @@ export const CreateAcademicBookAtPathInputSchema = z.object({
   parentDirectory: z.string().trim().min(1),
   input: CreateAcademicBookInputSchema
 });
-export type CreateAcademicBookAtPathInput = z.infer<
-  typeof CreateAcademicBookAtPathInputSchema
->;
 
-export const AcademicFrameworkMutationSchema = z.discriminatedUnion("type", [
+const AcademicFrameworkMutationSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("create"),
@@ -1156,7 +1124,7 @@ export type DeleteAcademicReferenceCardResult = z.infer<
   typeof DeleteAcademicReferenceCardResultSchema
 >;
 
-export const AcademicManuscriptMutationSchema = z.discriminatedUnion("type", [
+const AcademicManuscriptMutationSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("create-chapter"),

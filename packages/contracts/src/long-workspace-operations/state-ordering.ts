@@ -6,13 +6,13 @@ import {
   type MutationState
 } from "./mutation-state";
 
-export function volumeOrderMap(
+function volumeOrderMap(
   workspace: LongWorkspaceIndexSnapshot
 ): Map<string, number> {
   return new Map(workspace.plot.volumes.map(({ id, order }) => [id, order]));
 }
 
-export function chapterOrderMap(
+function chapterOrderMap(
   workspace: LongWorkspaceIndexSnapshot
 ): Map<string, number> {
   const volumes = volumeOrderMap(workspace);
@@ -186,35 +186,6 @@ export function orderedChapterIds(
         left.narrativeOrder - right.narrativeOrder
     )
     .map(({ id }) => id);
-}
-
-export function orderedIdsByOrder<T extends { id: string }>(
-  values: readonly T[],
-  order: (value: T) => number
-): string[] {
-  return [...values]
-    .sort((left, right) => order(left) - order(right))
-    .map(({ id }) => id);
-}
-
-export function idsByGroupAndOrder<T extends { id: string }>(
-  values: readonly T[],
-  group: (value: T) => string,
-  order: (value: T) => number
-): Map<string, string[]> {
-  const grouped = new Map<string, T[]>();
-  values.forEach((value) => {
-    const key = group(value);
-    const entries = grouped.get(key) ?? [];
-    entries.push(value);
-    grouped.set(key, entries);
-  });
-  return new Map(
-    [...grouped.entries()].map(([key, entries]) => [
-      key,
-      orderedIdsByOrder(entries, order)
-    ])
-  );
 }
 
 export function assertNewEntityId(

@@ -16,21 +16,18 @@ export const ACADEMIC_AGENT_IDS = ["academic"] as const;
 export const AcademicAgentIdSchema = z.enum(ACADEMIC_AGENT_IDS);
 export type AcademicAgentId = z.infer<typeof AcademicAgentIdSchema>;
 
-export const ACADEMIC_AGENT_WELCOME_SHORTCUT_MAX_LENGTH = 120;
+const ACADEMIC_AGENT_WELCOME_SHORTCUT_MAX_LENGTH = 120;
 const AcademicWelcomeShortcutItemSchema = z
   .string()
   .trim()
   .min(1)
   .max(ACADEMIC_AGENT_WELCOME_SHORTCUT_MAX_LENGTH);
 
-export const AcademicAgentWelcomeShortcutsSchema = z.tuple([
+const AcademicAgentWelcomeShortcutsSchema = z.tuple([
   AcademicWelcomeShortcutItemSchema,
   AcademicWelcomeShortcutItemSchema,
   AcademicWelcomeShortcutItemSchema
 ]);
-export type AcademicAgentWelcomeShortcuts = z.infer<
-  typeof AcademicAgentWelcomeShortcutsSchema
->;
 
 export const AcademicAgentProfileSchema = z
   .object({
@@ -115,7 +112,7 @@ export const AcademicAgentSettingsSchema = z
   });
 export type AcademicAgentSettings = z.infer<typeof AcademicAgentSettingsSchema>;
 
-export const AcademicAgentSettingsInputAgentSchema = z
+const AcademicAgentSettingsInputAgentSchema = z
   .object({
     id: AcademicAgentIdSchema,
     systemPrompt: AcademicAgentProfileSchema.shape.systemPrompt,
@@ -163,18 +160,12 @@ export const AcademicAgentsListCommandEnvelopeSchema =
     type: z.literal("academicAgents.list"),
     payload: z.object({}).strict()
   });
-export type AcademicAgentsListCommandEnvelope = z.infer<
-  typeof AcademicAgentsListCommandEnvelopeSchema
->;
 
 export const AcademicAgentsSaveCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("academicAgents.save"),
     payload: AcademicAgentSettingsInputSchema
   });
-export type AcademicAgentsSaveCommandEnvelope = z.infer<
-  typeof AcademicAgentsSaveCommandEnvelopeSchema
->;
 
 export const AcademicAgentsResetCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
@@ -185,6 +176,3 @@ export const AcademicAgentsResetCommandEnvelopeSchema =
       })
       .strict()
   });
-export type AcademicAgentsResetCommandEnvelope = z.infer<
-  typeof AcademicAgentsResetCommandEnvelopeSchema
->;

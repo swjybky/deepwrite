@@ -22,21 +22,21 @@ export interface LongMaterialSourceCharacter {
   currentState: string;
 }
 
-export interface LongMaterialSourceWorldCategory {
+interface LongMaterialSourceWorldCategory {
   id: string;
   title: string;
   overview: string;
   items: { id: string; title: string; content: string }[];
 }
 
-export interface LongMaterialSourceVolume {
+interface LongMaterialSourceVolume {
   id: string;
   number: number;
   title: string;
   summary: string;
 }
 
-export interface LongMaterialSourceArc {
+interface LongMaterialSourceArc {
   id: string;
   volumeId: string;
   title: string;
@@ -45,7 +45,7 @@ export interface LongMaterialSourceArc {
   storyPlots: { title: string; content: string }[];
 }
 
-export interface LongMaterialSourceChapter {
+interface LongMaterialSourceChapter {
   id: string;
   number: number;
   volumeId: string;
@@ -55,7 +55,7 @@ export interface LongMaterialSourceChapter {
   written: boolean;
 }
 
-export interface LongMaterialSourceForeshadowing {
+interface LongMaterialSourceForeshadowing {
   title: string;
   coreQuestion: string;
   hiddenTruth: string;
@@ -71,7 +71,7 @@ export interface LongMaterialSourceForeshadowing {
   }[];
 }
 
-export interface LongMaterialSourceEvent {
+interface LongMaterialSourceEvent {
   title: string;
   summary: string;
   time: string;
@@ -80,14 +80,14 @@ export interface LongMaterialSourceEvent {
   characters: string[];
 }
 
-export interface LongMaterialSourceSample {
+interface LongMaterialSourceSample {
   chapterId: string;
   number: number;
   title: string;
   body: string;
 }
 
-export interface LongMaterialSourceTopic {
+interface LongMaterialSourceTopic {
   key: string;
   kind: Exclude<MaterialKind, "gimmick" | "other">;
   stageId: MaterialStageId;

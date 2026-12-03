@@ -18,7 +18,7 @@ import { AgentRuntimeRefSchema } from "./agent-event-identity";
 
 const ContentRevisionSchema = z.string().regex(/^v1:\d+:[0-9a-f]{8}$/);
 
-export const AcademicDocumentEditTargetSchema = z
+const AcademicDocumentEditTargetSchema = z
   .object({
     kind: z.literal("document-edit"),
     objectKind: z.enum([
@@ -50,7 +50,7 @@ export const AcademicDocumentEditTargetSchema = z
   })
   .strict();
 
-export const AcademicReferenceCardCreateItemSchema = z
+const AcademicReferenceCardCreateItemSchema = z
   .object({
     provisionalCardId: z.string().trim().min(1).max(160),
     citeKey: AcademicCiteKeySchema,
@@ -64,7 +64,7 @@ export const AcademicReferenceCardCreateItemSchema = z
   })
   .strict();
 
-export const AcademicReferenceCardCreateTargetSchema = z
+const AcademicReferenceCardCreateTargetSchema = z
   .object({
     kind: z.literal("reference-card-create"),
     cards: z
@@ -74,7 +74,7 @@ export const AcademicReferenceCardCreateTargetSchema = z
   })
   .strict();
 
-export const AcademicReferenceCardDeleteTargetSchema = z
+const AcademicReferenceCardDeleteTargetSchema = z
   .object({
     kind: z.literal("reference-card-delete"),
     cardId: z.string().trim().min(1).max(160),
@@ -84,7 +84,7 @@ export const AcademicReferenceCardDeleteTargetSchema = z
   })
   .strict();
 
-export const AcademicFrameworkStageMutationTargetSchema = z
+const AcademicFrameworkStageMutationTargetSchema = z
   .object({
     kind: z.literal("framework-stage-mutation"),
     mutation: z.discriminatedUnion("type", [
@@ -152,7 +152,7 @@ export const AcademicFrameworkStageMutationTargetSchema = z
   })
   .strict();
 
-export const AcademicChapterMutationTargetSchema = z
+const AcademicChapterMutationTargetSchema = z
   .object({
     kind: z.literal("chapter-mutation"),
     mutation: z.discriminatedUnion("type", [
@@ -207,7 +207,7 @@ export const AcademicChapterMutationTargetSchema = z
   })
   .strict();
 
-export const AcademicSectionCreateItemSchema = z
+const AcademicSectionCreateItemSchema = z
   .object({
     provisionalSectionId: z.string().trim().min(1).max(160),
     title: z.string().trim().min(1).max(ACADEMIC_SECTION_TITLE_MAX_LENGTH),
@@ -226,7 +226,7 @@ export const AcademicSectionCreateItemSchema = z
   })
   .strict();
 
-export const AcademicSectionMutationTargetSchema = z
+const AcademicSectionMutationTargetSchema = z
   .object({
     kind: z.literal("section-mutation"),
     mutation: z.discriminatedUnion("type", [

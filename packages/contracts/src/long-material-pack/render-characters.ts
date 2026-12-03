@@ -43,7 +43,7 @@ function characterLength(character: LongMaterialSourceCharacter): number {
 }
 
 /** Characters that get an entry of their own; the rest share group entries. */
-export function soloCharacters(
+function soloCharacters(
   source: LongMaterialSource,
   options: LongMaterialPackOptions
 ): Set<string> {

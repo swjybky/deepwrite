@@ -10,14 +10,14 @@ import {
   BookCoverCandidateSchema
 } from "./candidates";
 
-export const BookIdentityRequestSchema = z
+const BookIdentityRequestSchema = z
   .object({
     candidateCount: z.number().int().min(1).max(20),
     brief: z.string().max(2000).optional(),
     seedCandidateIds: z.array(BookIdentityIdSchema).max(5).default([])
   })
   .strict();
-export const BookIdentityCoverRequestSchema = BookIdentityRequestSchema.extend({
+const BookIdentityCoverRequestSchema = BookIdentityRequestSchema.extend({
   candidateCount: z.number().int().min(1).max(6),
   imagesPerCandidate: z.number().int().min(1).max(4),
   aspectRatio: CoverAspectRatioSchema,
@@ -40,7 +40,7 @@ const roundBase = {
     .strict()
     .optional()
 };
-export const BookIdentityTitleRoundSchema = z
+const BookIdentityTitleRoundSchema = z
   .object({
     ...roundBase,
     field: z.literal("title"),
@@ -48,7 +48,7 @@ export const BookIdentityTitleRoundSchema = z
     candidates: z.array(BookTitleCandidateSchema).max(2000)
   })
   .strict();
-export const BookIdentitySynopsisRoundSchema = z
+const BookIdentitySynopsisRoundSchema = z
   .object({
     ...roundBase,
     field: z.literal("synopsis"),

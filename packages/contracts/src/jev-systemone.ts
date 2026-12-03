@@ -12,13 +12,13 @@ export const DRAW_JEV_SCORE_CRITERIA = [
 
 export const DRAW_JEV_SCORE_QUESTION_ID = "candidate_quality";
 
-export const DRAW_JEV_SCORE_INSTRUCTIONS =
+const DRAW_JEV_SCORE_INSTRUCTIONS =
   "请根据原任务要求，评价这份候选结果的整体质量。先核对是否满足硬性约束（格式、字数、视角、必须包含或不得出现的内容），再比较完成度、内容质量与文字表达；几份都不理想时，给问题相对最少的一份更高分。";
 
 export const JEV_SYSTEMONE_TIMEOUT_MS = 60_000;
 export const JEV_SYSTEMONE_MAX_ATTEMPTS = 2;
 
-export const JevSystemOneScoreQuestionSchema = z
+const JevSystemOneScoreQuestionSchema = z
   .object({
     type: z.literal("score"),
     instructions: z.union([
@@ -47,7 +47,7 @@ export const JevSystemOneRequestSchema = z
   .strict();
 export type JevSystemOneRequest = z.infer<typeof JevSystemOneRequestSchema>;
 
-export const JevSystemOneScoreAnswerSchema = z
+const JevSystemOneScoreAnswerSchema = z
   .object({
     type: z.literal("score"),
     score: z.number().finite(),
@@ -74,13 +74,6 @@ export const JevSystemOneResponseSchema = z
   })
   .passthrough();
 export type JevSystemOneResponse = z.infer<typeof JevSystemOneResponseSchema>;
-
-/**
- * Jev (TypeSafe System One) request limits from the official docs: 64k tokens
- * per request (state + all questions) and 32k per question (state + one
- * question). Jev has no temperature, reasoning, max-output or tool params.
- */
-export const JEV_REQUEST_TOKEN_LIMIT = 64_000;
 export const JEV_QUESTION_TOKEN_LIMIT = 32_000;
 /**
  * Character budget for one scoring `state`. Chinese prose can approach one

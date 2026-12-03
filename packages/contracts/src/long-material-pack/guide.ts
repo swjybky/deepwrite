@@ -74,9 +74,6 @@ export const LongMaterialGuideTaskInputSchema = z
     packId: LongMaterialPackIdSchema
   })
   .strict();
-export type LongMaterialGuideTaskInput = z.infer<
-  typeof LongMaterialGuideTaskInputSchema
->;
 
 export const LongMaterialGuideEvidenceSchema = z
   .object({
@@ -93,6 +90,3 @@ export const LongMaterialGuideResolvedInputSchema =
   LongMaterialGuideTaskInputSchema.extend(
     LongMaterialGuideEvidenceSchema.shape
   );
-export type LongMaterialGuideResolvedInput = z.infer<
-  typeof LongMaterialGuideResolvedInputSchema
->;

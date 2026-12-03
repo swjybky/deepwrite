@@ -58,9 +58,6 @@ export const BookIdentityDesignContextSchema = z
       .max(5)
   })
   .strict();
-export type BookIdentityDesignContext = z.infer<
-  typeof BookIdentityDesignContextSchema
->;
 const resolved = {
   roundId: BookIdentityIdSchema,
   bookSnapshot: z.union([BookSchema, LongBookSummarySchema]),
@@ -92,7 +89,3 @@ export const BookCoverDesignResolvedInputSchema =
     imageCapability: ImageModelCapabilitySchema,
     titleRenderingFallback: z.boolean().optional()
   }).refine(matchingBookSnapshot, snapshotMismatch);
-export type BookIdentityTaskInput =
-  | z.infer<typeof BookTitleDesignTaskInputSchema>
-  | z.infer<typeof BookSynopsisDesignTaskInputSchema>
-  | z.infer<typeof BookCoverDesignTaskInputSchema>;

@@ -54,7 +54,7 @@ export const PromptTextAttachmentSchema = PromptAttachmentBaseSchema.extend({
 });
 export type PromptTextAttachment = z.infer<typeof PromptTextAttachmentSchema>;
 
-export const PromptImageMediaTypeSchema = z.enum([
+const PromptImageMediaTypeSchema = z.enum([
   "image/png",
   "image/jpeg",
   "image/webp",
@@ -94,9 +94,8 @@ export const PromptImageAttachmentSchema = PromptAttachmentBaseSchema.extend({
     });
   }
 });
-export type PromptImageAttachment = z.infer<typeof PromptImageAttachmentSchema>;
 
-export const UserPromptAttachmentSchema = z.discriminatedUnion("kind", [
+const UserPromptAttachmentSchema = z.discriminatedUnion("kind", [
   PromptTextAttachmentSchema,
   PromptImageAttachmentSchema
 ]);

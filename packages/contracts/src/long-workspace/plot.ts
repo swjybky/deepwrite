@@ -93,9 +93,8 @@ export const LongChapterCardSchema = z
     narrativeOrder: z.number().int().positive()
   })
   .strict();
-export type LongChapterCard = z.infer<typeof LongChapterCardSchema>;
 
-export const LongStoryTimeModeSchema = z.enum([
+const LongStoryTimeModeSchema = z.enum([
   "exact",
   "relative",
   "sequence",
@@ -144,9 +143,8 @@ export const LongStoryPlotSchema = z
       });
     }
   });
-export type LongStoryPlot = z.infer<typeof LongStoryPlotSchema>;
 
-export const LONG_EVENT_CONNECTION_TYPES = [
+const LONG_EVENT_CONNECTION_TYPES = [
   "before",
   "same_time",
   "overlaps",
@@ -154,9 +152,7 @@ export const LONG_EVENT_CONNECTION_TYPES = [
   "enables",
   "conceals"
 ] as const;
-export const LongEventConnectionTypeSchema = z.enum(
-  LONG_EVENT_CONNECTION_TYPES
-);
+const LongEventConnectionTypeSchema = z.enum(LONG_EVENT_CONNECTION_TYPES);
 export type LongEventConnectionType = z.infer<
   typeof LongEventConnectionTypeSchema
 >;
@@ -181,7 +177,7 @@ export const LongEventConnectionSchema = z
   });
 export type LongEventConnection = z.infer<typeof LongEventConnectionSchema>;
 
-export const LONG_NARRATIVE_MODES = [
+const LONG_NARRATIVE_MODES = [
   "scene",
   "flashback",
   "retelling",
@@ -191,15 +187,10 @@ export const LONG_NARRATIVE_MODES = [
   "dream",
   "prophecy"
 ] as const;
-export const LongNarrativeModeSchema = z.enum(LONG_NARRATIVE_MODES);
+const LongNarrativeModeSchema = z.enum(LONG_NARRATIVE_MODES);
 export type LongNarrativeMode = z.infer<typeof LongNarrativeModeSchema>;
 
-export const LongDisclosureLevelSchema = z.enum([
-  "hint",
-  "partial",
-  "full",
-  "false"
-]);
+const LongDisclosureLevelSchema = z.enum(["hint", "partial", "full", "false"]);
 export type LongDisclosureLevel = z.infer<typeof LongDisclosureLevelSchema>;
 
 export const LongExecutionStatusSchema = z.enum([
@@ -243,7 +234,7 @@ export type LongNarrativePlacement = z.infer<
   typeof LongNarrativePlacementSchema
 >;
 
-export const LONG_FORESHADOWING_BEAT_TYPES = [
+const LONG_FORESHADOWING_BEAT_TYPES = [
   "source",
   "plant",
   "reinforce",
@@ -253,14 +244,12 @@ export const LONG_FORESHADOWING_BEAT_TYPES = [
   "payoff",
   "aftermath"
 ] as const;
-export const LongForeshadowingBeatTypeSchema = z.enum(
-  LONG_FORESHADOWING_BEAT_TYPES
-);
+const LongForeshadowingBeatTypeSchema = z.enum(LONG_FORESHADOWING_BEAT_TYPES);
 export type LongForeshadowingBeatType = z.infer<
   typeof LongForeshadowingBeatTypeSchema
 >;
 
-export const LONG_FORESHADOWING_SPANS = [
+const LONG_FORESHADOWING_SPANS = [
   "local",
   "within_volume",
   "cross_volume"
@@ -379,4 +368,3 @@ export const LongPlotIndexSchema = z
     foreshadowing: z.array(LongForeshadowingSchema).max(100_000)
   })
   .strict();
-export type LongPlotIndex = z.infer<typeof LongPlotIndexSchema>;

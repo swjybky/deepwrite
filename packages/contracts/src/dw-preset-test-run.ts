@@ -12,7 +12,7 @@ export const DW_PRESET_TEST_RAW_MAX_CHARACTERS = 20_000;
 
 const RequestIdSchema = z.string().trim().min(1).max(120);
 
-export const DwPresetTestRunInputSchema = z
+const DwPresetTestRunInputSchema = z
   .object({
     requestId: RequestIdSchema,
     preset: DwPresetSchema,
@@ -26,7 +26,7 @@ export const DwPresetTestRunInputSchema = z
   .strict();
 export type DwPresetTestRunInput = z.infer<typeof DwPresetTestRunInputSchema>;
 
-export const DwPresetTestRunCancelInputSchema = z
+const DwPresetTestRunCancelInputSchema = z
   .object({ requestId: RequestIdSchema })
   .strict();
 export type DwPresetTestRunCancelInput = z.infer<
@@ -66,14 +66,9 @@ export type AgentDwPresetTestRunPayload = z.infer<
 const envelope = <T extends string, S extends z.ZodType>(type: T, payload: S) =>
   EnvelopeBaseSchema.extend({ type: z.literal(type), payload });
 
-export const DwPresetTestRunPublicCommandSchemas = [
+const DwPresetTestRunPublicCommandSchemas = [
   envelope("dwPreset.testRun", DwPresetTestRunInputSchema),
   envelope("dwPreset.cancelTestRun", DwPresetTestRunCancelInputSchema)
-] as const;
-
-export const DW_PRESET_TEST_RUN_INTERNAL_COMMAND_TYPES = [
-  "agent.dw_preset_test_run",
-  "agent.dw_preset_test_cancel"
 ] as const;
 
 export const DwPresetTestRunCommandSchemas = [

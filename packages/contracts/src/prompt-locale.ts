@@ -3,7 +3,6 @@ import { PROMPT_LOCALES } from "./prompt-locale-constants";
 export {
   DEFAULT_PROMPT_LOCALE,
   PROMPT_LOCALES,
-  localizedText,
   type LocalizedText,
   type PromptLocale
 } from "./prompt-locale-constants";

@@ -16,8 +16,8 @@ import {
   SUBAGENT_TASK_BATCH_MAX_COUNT
 } from "../agent-team";
 
-export const SUBAGENT_TASK_KEY_MAX_LENGTH = 40;
-export const SubagentTaskKeySchema = z
+const SUBAGENT_TASK_KEY_MAX_LENGTH = 40;
+const SubagentTaskKeySchema = z
   .string()
   .min(1)
   .max(SUBAGENT_TASK_KEY_MAX_LENGTH)
@@ -27,7 +27,7 @@ export const SubagentTaskKeySchema = z
  * Position of a child inside one `spawn_subagent` task list. `dependsOn`
  * includes dependencies the scheduler added for overlapping write scopes.
  */
-export const SubagentBatchTaskSchema = z.object({
+const SubagentBatchTaskSchema = z.object({
   index: z
     .number()
     .int()
@@ -68,7 +68,7 @@ export const SubagentDrawRefSchema = z.discriminatedUnion("role", [
 ]);
 export type SubagentDrawRef = z.infer<typeof SubagentDrawRefSchema>;
 
-export const SubagentEventBaseSchema = z.object({
+const SubagentEventBaseSchema = z.object({
   sessionId: z.string().min(1),
   runId: z.string().min(1),
   parentToolCallId: z.string().min(1),
@@ -78,9 +78,8 @@ export const SubagentEventBaseSchema = z.object({
   runtime: AgentRuntimeRefSchema,
   draw: SubagentDrawRefSchema.optional()
 });
-export type SubagentEventBase = z.infer<typeof SubagentEventBaseSchema>;
 
-export const ModelCallInputSummarySchema = z.object({
+const ModelCallInputSummarySchema = z.object({
   systemPromptChars: z.number().int().nonnegative(),
   messageCount: z.number().int().nonnegative(),
   toolCount: z.number().int().nonnegative(),
@@ -112,7 +111,6 @@ export const ModelCallTraceSchema = z.object({
   usage: AgentUsageSchema.optional(),
   inputSummary: ModelCallInputSummarySchema.optional()
 });
-export type ModelCallTrace = z.infer<typeof ModelCallTraceSchema>;
 
 export const SubagentActivitySchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("model_call"), call: ModelCallTraceSchema }),
@@ -147,7 +145,7 @@ export const SubagentActivitySchema = z.discriminatedUnion("type", [
 export type SubagentActivity = z.infer<typeof SubagentActivitySchema>;
 
 /** One task of a multi-task call, known before any child starts. */
-export const SubagentPlannedTaskSchema = SubagentBatchTaskSchema.extend({
+const SubagentPlannedTaskSchema = SubagentBatchTaskSchema.extend({
   subagentId: z.string().min(1).max(120),
   name: z.string().trim().min(1).max(80),
   task: z.string().trim().min(1).max(20_000),
@@ -173,7 +171,7 @@ export type SubagentPlannedPayload = z.infer<
 export const SUBAGENT_DW_PRESET_WORLD_SNAPSHOT_MAX_LENGTH = 30_000;
 export const SUBAGENT_DW_PRESET_TEXT_MAX_LENGTH = 100_000;
 
-export const SubagentDwPresetSchema = z.object({
+const SubagentDwPresetSchema = z.object({
   presetName: z.string().max(200),
   personaName: z.string().max(200),
   modeName: z.string().max(200),
@@ -224,7 +222,7 @@ export type SubagentCompletedPayload = z.infer<
   typeof SubagentCompletedPayloadSchema
 >;
 
-export const SubagentDrawPhaseSchema = z.enum([
+const SubagentDrawPhaseSchema = z.enum([
   "selecting",
   "evaluating",
   "selected",
@@ -233,7 +231,7 @@ export const SubagentDrawPhaseSchema = z.enum([
 ]);
 export type SubagentDrawPhase = z.infer<typeof SubagentDrawPhaseSchema>;
 
-export const SubagentDrawSelectedBySchema = z.enum([
+const SubagentDrawSelectedBySchema = z.enum([
   "user",
   "evaluator",
   "only-success"

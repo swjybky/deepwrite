@@ -9,13 +9,12 @@ import {
   type LongAgentId
 } from "./long-workspace";
 
-export const LongAgentTeamSchema = z
+const LongAgentTeamSchema = z
   .object({
     parentAgentId: LongAgentIdSchema,
     subagents: LongAgentSubagentDefinitionsSchema
   })
   .strict();
-export type LongAgentTeam = z.infer<typeof LongAgentTeamSchema>;
 
 function validateCompleteLongAgentTeams(
   teams: readonly { parentAgentId: LongAgentId }[],

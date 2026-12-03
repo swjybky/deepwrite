@@ -11,7 +11,7 @@ export const ACADEMIC_CITATION_STYLES = [
 export const AcademicCitationStyleSchema = z.enum(ACADEMIC_CITATION_STYLES);
 export type AcademicCitationStyle = z.infer<typeof AcademicCitationStyleSchema>;
 
-export type AcademicCitationStyleLocale = "zh-CN" | "en-US";
+type AcademicCitationStyleLocale = "zh-CN" | "en-US";
 
 export function academicCitationStyleRequirements(
   style: AcademicCitationStyle,

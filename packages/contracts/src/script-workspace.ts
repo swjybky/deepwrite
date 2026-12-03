@@ -11,14 +11,12 @@ import {
 } from "./expert-draft";
 import { WRITING_CONTEXT_MAX_CHARACTERS } from "./writing-context";
 
-export const SCRIPT_WORKSPACE_FILE_MAX_CHARACTERS =
+const SCRIPT_WORKSPACE_FILE_MAX_CHARACTERS =
   SHORT_WORKSPACE_FILE_MAX_CHARACTERS;
 
-export const CREATIVE_WORKSPACE_TYPES = ["short", "script"] as const;
+const CREATIVE_WORKSPACE_TYPES = ["short", "script"] as const;
 export const WorkspaceTypeSchema = z.enum(CREATIVE_WORKSPACE_TYPES);
 export type WorkspaceType = z.infer<typeof WorkspaceTypeSchema>;
-export const CreativeWorkspaceTypeSchema = WorkspaceTypeSchema;
-export type CreativeWorkspaceType = WorkspaceType;
 
 export const SCRIPT_WORKSPACE_STAGE_IDS = [
   "character_design",
@@ -42,20 +40,17 @@ export const SCRIPT_WORKSPACE_TEXT_STAGE_IDS = [
   "outline"
 ] as const;
 
-export const ScriptWorkspaceStageIdSchema = z.union([
+const ScriptWorkspaceStageIdSchema = z.union([
   z.literal("character_design"),
   z.literal("draft"),
   CreativePlotStageIdSchema
 ]);
 export type ScriptWorkspaceStageId =
   "character_design" | "draft" | CreativePlotStageId;
-export const ScriptWorkspaceTextStageIdSchema = z.union([
+const ScriptWorkspaceTextStageIdSchema = z.union([
   z.literal("character_design"),
   CreativePlotStageIdSchema
 ]);
-export type ScriptWorkspaceTextStageId = z.infer<
-  typeof ScriptWorkspaceTextStageIdSchema
->;
 
 export const SCRIPT_WORKSPACE_AGENT_IDS = ["script"] as const;
 
@@ -64,16 +59,16 @@ export const SCRIPT_WORKSPACE_AGENT_IDS = ["script"] as const;
  * accepted at persistence boundaries and must never be exposed as live parent
  * agent identities again.
  */
-export const SCRIPT_WORKSPACE_CONVERSATION_LANE_IDS = [
+const SCRIPT_WORKSPACE_CONVERSATION_LANE_IDS = [
   "character_design",
   "plot_design",
   "expert_draft_coordinator"
 ] as const;
 
-export const ScriptWorkspaceConversationLaneIdSchema = z.enum(
+const ScriptWorkspaceConversationLaneIdSchema = z.enum(
   SCRIPT_WORKSPACE_CONVERSATION_LANE_IDS
 );
-export type ScriptWorkspaceConversationLaneId = z.infer<
+type ScriptWorkspaceConversationLaneId = z.infer<
   typeof ScriptWorkspaceConversationLaneIdSchema
 >;
 
@@ -93,24 +88,6 @@ export function resolveScriptWorkspaceConversationLaneIdForStage(
   return "plot_design";
 }
 
-export const SCRIPT_WORKSPACE_PHASE_IDS = [
-  "character",
-  "plot",
-  "draft"
-] as const;
-export const ScriptWorkspacePhaseIdSchema = z.enum(SCRIPT_WORKSPACE_PHASE_IDS);
-export type ScriptWorkspacePhaseId = z.infer<
-  typeof ScriptWorkspacePhaseIdSchema
->;
-
-export function resolveScriptWorkspacePhaseId(
-  stageId: ScriptWorkspaceStageId
-): ScriptWorkspacePhaseId {
-  if (stageId === "character_design") return "character";
-  if (stageId === "draft") return "draft";
-  return "plot";
-}
-
 export const SCRIPT_MATERIAL_KINDS = [
   "character",
   "gimmick",
@@ -119,7 +96,6 @@ export const SCRIPT_MATERIAL_KINDS = [
   "other"
 ] as const;
 export const ScriptMaterialKindSchema = z.enum(SCRIPT_MATERIAL_KINDS);
-export type ScriptMaterialKind = z.infer<typeof ScriptMaterialKindSchema>;
 
 export const SCRIPT_SKILL_KINDS = [
   "general",
@@ -128,9 +104,8 @@ export const SCRIPT_SKILL_KINDS = [
   "other"
 ] as const;
 export const ScriptSkillKindSchema = z.enum(SCRIPT_SKILL_KINDS);
-export type ScriptSkillKind = z.infer<typeof ScriptSkillKindSchema>;
 
-export const ScriptWorkspaceStageSnapshotSchema = z
+const ScriptWorkspaceStageSnapshotSchema = z
   .object({
     stageId: ScriptWorkspaceTextStageIdSchema,
     title: z.string().trim().min(1).max(240),
@@ -165,9 +140,6 @@ export const ScriptWorkspaceStageSnapshotSchema = z
       });
     }
   });
-export type ScriptWorkspaceStageSnapshot = z.infer<
-  typeof ScriptWorkspaceStageSnapshotSchema
->;
 
 const ScriptCharacterItemSnapshotSchema = z
   .object({

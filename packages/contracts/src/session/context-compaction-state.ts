@@ -10,7 +10,7 @@ import {
 const ContextReferenceSchema = z.string().trim().min(1).max(300);
 
 /** Business references tracked by the runtime, never by the summary model. */
-export const ContextCheckpointRefsSchema = z.object({
+const ContextCheckpointRefsSchema = z.object({
   /** Objects the agent read in full (`kind:id` or titles). */
   read: z.array(ContextReferenceSchema).max(300).default([]),
   /** Objects the agent proposed to create, change or delete. */

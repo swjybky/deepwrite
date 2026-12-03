@@ -25,7 +25,7 @@ import { sortedUniqueIdArray } from "./schema-helpers";
 export const LONG_WORKSPACE_DELETED_LATEST_HANDOFF_SUMMARY =
   "最近一次连续性归档已删除，请依据当前剩余记录继续创作。";
 
-export const LongWorkspaceLedgerFactKeySchema = z
+const LongWorkspaceLedgerFactKeySchema = z
   .object({
     domain: LongContinuityDomainSchema,
     subjectId: LongStableIdSchema,
@@ -36,7 +36,7 @@ export type LongWorkspaceLedgerFactKey = z.infer<
   typeof LongWorkspaceLedgerFactKeySchema
 >;
 
-export const LongWorkspaceLedgerKnowledgeKeySchema = z
+const LongWorkspaceLedgerKnowledgeKeySchema = z
   .object({
     factId: LongContinuityFactIdSchema,
     audienceType: LongContinuityAudienceTypeSchema,

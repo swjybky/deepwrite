@@ -89,7 +89,6 @@ import {
   DuplicateCatalogProjectAtPathInputSchema,
   DuplicateCatalogProjectInputSchema,
   ExternalLibrarySourceKindSchema,
-  ImportLegacyBookAtPathInputSchema,
   ImportLibraryEntriesInputSchema,
   MoveDraftSectionInputSchema,
   MoveLibraryEntryInputSchema,
@@ -117,7 +116,7 @@ export * from "./catalog/mutations";
 export * from "./academic-citation-style";
 export * from "./academic-book";
 
-export const BookProjectDocumentManifestSchema = z
+const BookProjectDocumentManifestSchema = z
   .object({
     id: CatalogIdSchema,
     title: CatalogTitleSchema,
@@ -130,7 +129,7 @@ export type BookProjectDocumentManifest = z.infer<
   typeof BookProjectDocumentManifestSchema
 >;
 
-export const MaterialProjectEntryManifestSchema = z
+const MaterialProjectEntryManifestSchema = z
   .object({
     id: CatalogIdSchema,
     stageId: MaterialStageIdSchema,
@@ -140,11 +139,8 @@ export const MaterialProjectEntryManifestSchema = z
     updatedAt: TimestampSchema
   })
   .strict();
-export type MaterialProjectEntryManifest = z.infer<
-  typeof MaterialProjectEntryManifestSchema
->;
 
-export const SkillProjectEntryManifestSchema = z
+const SkillProjectEntryManifestSchema = z
   .object({
     id: CatalogIdSchema,
     stageId: SkillStageIdSchema,
@@ -158,11 +154,8 @@ export const SkillProjectEntryManifestSchema = z
     sourceSkillEntryId: CatalogIdSchema.optional()
   })
   .strict();
-export type SkillProjectEntryManifest = z.infer<
-  typeof SkillProjectEntryManifestSchema
->;
 
-export const CatalogProjectManifestBaseSchema = z
+const CatalogProjectManifestBaseSchema = z
   .object({
     schemaVersion: z.literal(1),
     revision: z.number().int().nonnegative(),
@@ -249,7 +242,7 @@ export type BookProjectDraftSectionManifest = z.infer<
   typeof BookProjectDraftSectionManifestSchema
 >;
 
-export const BookProjectDraftDirectoryManifestSchema = z
+const BookProjectDraftDirectoryManifestSchema = z
   .object({
     id: z.literal(CATALOG_DRAFT_DIRECTORY_ID),
     title: CatalogTitleSchema,
@@ -285,7 +278,7 @@ export const BookProjectDraftDirectoryManifestSchema = z
       });
     }
   });
-export type BookProjectDraftDirectoryManifest = z.infer<
+type BookProjectDraftDirectoryManifest = z.infer<
   typeof BookProjectDraftDirectoryManifestSchema
 >;
 
@@ -326,7 +319,7 @@ const V2ScriptBookProjectManifestObjectSchema = z
   })
   .strict();
 
-export const V2BookProjectManifestSchema = z
+const V2BookProjectManifestSchema = z
   .discriminatedUnion("bookType", [
     V2ShortBookProjectManifestObjectSchema,
     V2ScriptBookProjectManifestObjectSchema
@@ -356,7 +349,7 @@ const V3ScriptBookProjectManifestObjectSchema = z
   })
   .strict();
 
-export const V3BookProjectManifestSchema = z
+const V3BookProjectManifestSchema = z
   .preprocess(
     migrateBookPlotStageEnabled,
     z.discriminatedUnion("bookType", [
@@ -472,20 +465,6 @@ function preprocessBookProjectManifestPlotStages(value: unknown): unknown {
   );
 }
 
-export const CurrentShortBookProjectManifestSchema = z
-  .preprocess(
-    preprocessBookProjectManifestPlotStages,
-    CurrentShortBookProjectManifestObjectSchema
-  )
-  .superRefine((manifest, context) => {
-    validateUniqueBookManifestFiles(manifest, context);
-    validateCharacterStructureManifestFiles(manifest, context);
-    validatePlotStageManifestFiles(manifest, context);
-  });
-export type CurrentShortBookProjectManifest = z.infer<
-  typeof CurrentShortBookProjectManifestSchema
->;
-
 export const ScriptBookProjectManifestSchema = z
   .preprocess(
     preprocessBookProjectManifestPlotStages,
@@ -496,12 +475,6 @@ export const ScriptBookProjectManifestSchema = z
     validateCharacterStructureManifestFiles(manifest, context);
     validatePlotStageManifestFiles(manifest, context);
   });
-export const CurrentScriptBookProjectManifestSchema =
-  ScriptBookProjectManifestSchema;
-export type ScriptBookProjectManifest = z.infer<
-  typeof ScriptBookProjectManifestSchema
->;
-export type CurrentScriptBookProjectManifest = ScriptBookProjectManifest;
 
 export const CurrentBookProjectManifestSchema = z
   .preprocess(
@@ -674,12 +647,6 @@ export const CatalogOpenProjectCommandEnvelopeSchema =
     payload: CatalogOpenProjectInputSchema
   });
 
-export const CatalogImportLegacyBookCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("catalog.importLegacyBook"),
-    payload: z.object({})
-  });
-
 export const CatalogCreateShortBookAtPathCommandEnvelopeSchema =
   /* @__PURE__ */ createBookCreationEnvelope(
     "catalog.createShortBookAtPath",
@@ -720,12 +687,6 @@ export const CatalogRestoreBackupFilesCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("catalog.restoreBackupFiles"),
     payload: RestoreBackupFilesInputSchema
-  });
-
-export const CatalogImportLegacyBookAtPathCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("catalog.importLegacyBookAtPath"),
-    payload: ImportLegacyBookAtPathInputSchema
   });
 
 export const CatalogUpdateBookCommandEnvelopeSchema = EnvelopeBaseSchema.extend(
@@ -936,6 +897,3 @@ export const CatalogCommandEnvelopeSchema =
     CatalogImportLibraryEntriesCommandEnvelopeSchema,
     CatalogWriteWritingContextCommandEnvelopeSchema
   ]);
-export type CatalogCommandEnvelope = z.infer<
-  typeof CatalogCommandEnvelopeSchema
->;

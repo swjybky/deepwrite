@@ -372,7 +372,7 @@ export type ScriptBook = z.infer<typeof ScriptBookSchema>;
 export const CreativeBookSchema = z.union([ShortBookSchema, ScriptBookSchema]);
 export type CreativeBook = z.infer<typeof CreativeBookSchema>;
 
-export const CurrentBookSchema = z.discriminatedUnion("bookType", [
+const CurrentBookSchema = z.discriminatedUnion("bookType", [
   CurrentShortBookSchema,
   CurrentScriptBookSchema,
   CurrentAcademicBookSchema

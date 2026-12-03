@@ -59,7 +59,7 @@ export type LongMaterialSourceStats = z.infer<
   typeof LongMaterialSourceStatsSchema
 >;
 
-export const LongMaterialLibraryPreviewSchema = z
+const LongMaterialLibraryPreviewSchema = z
   .object({
     kind: MaterialKindSchema,
     title: z.string().min(1).max(256),
@@ -68,11 +68,8 @@ export const LongMaterialLibraryPreviewSchema = z
     entries: z.array(LongMaterialEntryViewSchema).max(4096)
   })
   .strict();
-export type LongMaterialLibraryPreview = z.infer<
-  typeof LongMaterialLibraryPreviewSchema
->;
 
-export const LongMaterialStatusCountsSchema = z
+const LongMaterialStatusCountsSchema = z
   .object(
     Object.fromEntries(
       LONG_MATERIAL_ENTRY_STATUSES.map((status) => [status, Count])

@@ -15,8 +15,6 @@ export const LONG_BUILTIN_CHARACTER_TYPE_IDS = [
   "minor_supporting",
   "passerby"
 ] as const;
-/** @deprecated Use LONG_BUILTIN_CHARACTER_TYPE_IDS. */
-export const LONG_CHARACTER_GROUPS = LONG_BUILTIN_CHARACTER_TYPE_IDS;
 export const LongCharacterTypeIdSchema = z.union([
   z.enum(LONG_BUILTIN_CHARACTER_TYPE_IDS),
   LongCustomCharacterTypeIdSchema
@@ -38,7 +36,7 @@ export type LongCharacterType = z.infer<typeof LongCharacterTypeSchema>;
 export { DEFAULT_LONG_CHARACTER_TYPES } from "../renderer-primitives";
 
 export const LONG_CHARACTER_ALIAS_LIMIT = 64;
-export const LONG_CHARACTER_ALIAS_MAX_LENGTH = 120;
+const LONG_CHARACTER_ALIAS_MAX_LENGTH = 120;
 
 /**
  * The aliases a long character can hold, taken in the given order: trimmed,
@@ -88,7 +86,6 @@ export const LongCharacterSchema = z
     aliases: UniqueAliasListSchema
   })
   .strict();
-export type LongCharacter = z.infer<typeof LongCharacterSchema>;
 
 const LongCharacterFileIndexEntryObjectSchema = z
   .object({
@@ -124,6 +121,3 @@ export const LongCharacterFileIndexEntrySchema = z.preprocess((value) => {
   } = value as Record<string, unknown>;
   return current;
 }, LongCharacterFileIndexEntryObjectSchema);
-export type LongCharacterFileIndexEntry = z.infer<
-  typeof LongCharacterFileIndexEntrySchema
->;

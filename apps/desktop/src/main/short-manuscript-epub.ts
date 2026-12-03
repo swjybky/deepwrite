@@ -3,7 +3,7 @@ import {
   ExportShortManuscriptInputSchema,
   type ExportShortManuscriptInput
 } from "@deepwrite/contracts";
-import { createStoredZip, type ZipEntry } from "./zip-writer";
+import { createStoredZip, type ZipEntry } from "@deepwrite/shared/node";
 import {
   normalizeText,
   xmlEscape,

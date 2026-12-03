@@ -9,8 +9,8 @@ import {
   LongWorldbuildingItemLayoutSchema
 } from "../long-workspace";
 export const OperationTimestampSchema = z.string().datetime();
-export const OperationTextSchema = z.string().max(200_000);
-export const OperationShortTextSchema = z.string().max(4_000);
+const OperationTextSchema = z.string().max(200_000);
+const OperationShortTextSchema = z.string().max(4_000);
 export const OperationTitleSchema = z.string().trim().min(1).max(256);
 
 export const LongProvisionalIdSchema = z
@@ -22,7 +22,6 @@ export const LongProvisionalIdSchema = z
     /^provisional_[A-Za-z0-9](?:[A-Za-z0-9._:-]*[A-Za-z0-9])?$/,
     "Provisional ids must use the provisional_ prefix."
   );
-export type LongProvisionalId = z.infer<typeof LongProvisionalIdSchema>;
 
 export const OptionalProvisionalIdShape = {
   provisionalId: LongProvisionalIdSchema.optional()

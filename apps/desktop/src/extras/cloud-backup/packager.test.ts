@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { hashProjectFiles, type LocalBackupProject } from "./catalog-reader";
 import { diffBackupItems } from "./diff";
 import { packBackupSnapshot, readBackupSnapshot } from "./packager";
-import * as zip from "./zip";
+import * as sharedNode from "@deepwrite/shared/node";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -35,7 +35,7 @@ function snapshot() {
 
 it("decodes a multi-project archive once and validates the selected projects", () => {
   const packed = snapshot();
-  const decode = vi.spyOn(zip, "readZip");
+  const decode = vi.spyOn(sharedNode, "readZip");
   const projects = readBackupSnapshot(
     packed.zip,
     packed.manifest,
@@ -52,10 +52,11 @@ it("decodes a multi-project archive once and validates the selected projects", (
 
 it("rejects a same-size archive with different content in a later project", () => {
   const packed = snapshot();
-  const files = zip.readZip(packed.zip);
+  const files = sharedNode.readZip(packed.zip);
   files.set("items/book/book_second/body.md", Buffer.from("xyz"));
-  const changed = zip.createZip(
-    [...files].map(([name, data]) => ({ name, data }))
+  const changed = sharedNode.createZip(
+    [...files].map(([name, data]) => ({ name, data })),
+    { allowEmpty: true, normalizeSlashes: true }
   );
   expect(changed.length).toBe(packed.zip.length);
 

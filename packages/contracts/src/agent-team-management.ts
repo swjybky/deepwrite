@@ -46,15 +46,12 @@ const PromptSchema = z
 /** Every member field except the prompt, as the team list shows it. */
 const { systemPrompt: _prompt, ...memberSummaryShape } =
   ShortAgentSubagentDefinitionSchema.shape;
-export const AgentTeamMemberSummarySchema = z.object({
+const AgentTeamMemberSummarySchema = z.object({
   ...memberSummaryShape,
   parentAgentId: ParentAgentIdSchema
 });
-export type AgentTeamMemberSummary = z.infer<
-  typeof AgentTeamMemberSummarySchema
->;
 
-export const AgentTeamModelChoiceSchema = z
+const AgentTeamModelChoiceSchema = z
   .object({
     id: z.string().min(1).max(SHORT_AGENT_SUBAGENT_MODEL_ID_MAX_LENGTH),
     label: z.string().min(1).max(240),
@@ -85,9 +82,8 @@ export const ActiveAgentTeamListSchema = z
     models: z.array(AgentTeamModelChoiceSchema).max(500)
   })
   .strict();
-export type ActiveAgentTeamList = z.infer<typeof ActiveAgentTeamListSchema>;
 
-export const AgentTeamMemberTargetSchema = z
+const AgentTeamMemberTargetSchema = z
   .object({ parentAgentId: ParentAgentIdSchema, memberId: MemberIdSchema })
   .strict();
 
@@ -117,9 +113,6 @@ export const AgentTeamMembersReadResultSchema = z
     )
   })
   .strict();
-export type AgentTeamMembersReadResult = z.infer<
-  typeof AgentTeamMembersReadResultSchema
->;
 
 const MemberFieldsSchema = z
   .object({
@@ -180,7 +173,7 @@ const RemoveMemberSchema = z.strictObject({
 });
 
 /** Main turns these operations into exact member before/after values. */
-export const AgentTeamChangeOperationSchema = z.discriminatedUnion("action", [
+const AgentTeamChangeOperationSchema = z.discriminatedUnion("action", [
   UpdateMemberSchema,
   AddMemberSchema,
   RemoveMemberSchema,
@@ -261,7 +254,7 @@ export type AgentTeamChangePreviewInput = z.infer<
 
 const MemberDefinitionSchema = ShortAgentSubagentDefinitionSchema;
 /** One reviewed member: absent before means added, absent after removed. */
-export const AgentTeamMemberChangeSchema = z
+const AgentTeamMemberChangeSchema = z
   .object({
     parentAgentId: ParentAgentIdSchema,
     memberId: MemberIdSchema,
@@ -270,7 +263,6 @@ export const AgentTeamMemberChangeSchema = z
   })
   .strict()
   .refine((value) => value.before || value.after, "Empty member change.");
-export type AgentTeamMemberChange = z.infer<typeof AgentTeamMemberChangeSchema>;
 
 /** The exact change saved on acceptance; Main re-checks it against consent. */
 export const AgentTeamChangeSchema = z

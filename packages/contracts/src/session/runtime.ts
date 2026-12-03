@@ -68,9 +68,7 @@ export const ActiveResourceSnapshotSchema = z
       });
     }
   });
-export type ActiveResourceSnapshot = z.infer<
-  typeof ActiveResourceSnapshotSchema
->;
+type ActiveResourceSnapshot = z.infer<typeof ActiveResourceSnapshotSchema>;
 
 interface ComparableTextSnapshot {
   content: string;
@@ -120,11 +118,10 @@ const AttachedContextSnapshotBaseSchema = z.object({
   content: z.string().max(ATTACHED_CONTEXT_MAX_CONTENT_LENGTH)
 });
 
-export const AttachedSkillSnapshotSchema =
-  AttachedContextSnapshotBaseSchema.extend({
-    source: z.literal("attached-skill"),
-    kind: ShortSkillKindSchema.optional()
-  });
+const AttachedSkillSnapshotSchema = AttachedContextSnapshotBaseSchema.extend({
+  source: z.literal("attached-skill"),
+  kind: ShortSkillKindSchema.optional()
+});
 
 export const AttachedMaterialSnapshotSchema =
   AttachedContextSnapshotBaseSchema.extend({
@@ -132,14 +129,6 @@ export const AttachedMaterialSnapshotSchema =
     metadata: MaterialMetadataSchema.optional(),
     kind: ShortMaterialKindSchema.optional()
   });
-
-export const AttachedContextSnapshotSchema = z.discriminatedUnion("source", [
-  AttachedSkillSnapshotSchema,
-  AttachedMaterialSnapshotSchema
-]);
-export type AttachedContextSnapshot = z.infer<
-  typeof AttachedContextSnapshotSchema
->;
 
 export const WorkspaceRuntimeContextSchema = z
   .object({

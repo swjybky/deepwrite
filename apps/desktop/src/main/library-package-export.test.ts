@@ -16,7 +16,7 @@ import {
   availableExportPath,
   writeExportFileAtomically
 } from "./export-file-paths";
-import { createZip } from "./zip-writer";
+import { createZip } from "@deepwrite/shared/node";
 
 const NOW = "2026-10-09T08:00:00.000Z";
 const roots: string[] = [];

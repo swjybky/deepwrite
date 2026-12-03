@@ -3,8 +3,6 @@ import { z } from "zod";
 export const CatalogIdSchema = z.string().trim().min(1).max(512);
 export const CatalogTitleSchema = z.string().trim().min(1).max(256);
 export const TimestampSchema = z.string().datetime();
-
-export const CATALOG_PROJECT_MANIFEST_FILENAME = "deepwrite.json" as const;
 import {
   MATERIAL_KINDS,
   MATERIAL_STAGE_IDS,
@@ -32,7 +30,7 @@ export type CatalogLibraryProjectDomain = z.infer<
   typeof CatalogLibraryProjectDomainSchema
 >;
 
-export const CATALOG_PROJECT_KINDS = [
+const CATALOG_PROJECT_KINDS = [
   "deepwrite.book",
   "deepwrite.material-library",
   "deepwrite.skill-library",
@@ -40,7 +38,6 @@ export const CATALOG_PROJECT_KINDS = [
   "deepwrite.skill-group"
 ] as const;
 export const CatalogProjectKindSchema = z.enum(CATALOG_PROJECT_KINDS);
-export type CatalogProjectKind = z.infer<typeof CatalogProjectKindSchema>;
 
 export function isRelativeMarkdownPath(value: string): boolean {
   if (
@@ -67,9 +64,6 @@ export const CatalogProjectContentPathSchema = z
   .refine(isRelativeMarkdownPath, {
     message: "Catalog project content paths must be relative Markdown paths."
   });
-export type CatalogProjectContentPath = z.infer<
-  typeof CatalogProjectContentPathSchema
->;
 
 export function uniqueIds(values: readonly string[]): boolean {
   return new Set(values).size === values.length;
@@ -92,7 +86,6 @@ export type ShortBookGenre = z.infer<typeof ShortBookGenreSchema>;
 /** Kept separate so script genres can evolve without changing short books. */
 export const SCRIPT_BOOK_GENRES = [...SHORT_BOOK_GENRES] as const;
 export const ScriptBookGenreSchema = z.enum(SCRIPT_BOOK_GENRES);
-export type ScriptBookGenre = z.infer<typeof ScriptBookGenreSchema>;
 
 export const MaterialKindSchema = z.enum(MATERIAL_KINDS);
 export type MaterialKind = z.infer<typeof MaterialKindSchema>;
@@ -109,19 +102,6 @@ export const LibraryCustomTagSchema = z
   .trim()
   .min(1)
   .max(LIBRARY_CUSTOM_TAG_MAX_LENGTH);
-export type LibraryCustomTag = z.infer<typeof LibraryCustomTagSchema>;
-
-export const MATERIAL_PRESET_TAGS = [
-  "文献",
-  "数据",
-  "设定",
-  "案例",
-  "其他"
-] as const;
-export type MaterialPresetTag = (typeof MATERIAL_PRESET_TAGS)[number];
-
-export const SKILL_PRESET_TAGS = ["通用", "论证", "规范", "其他"] as const;
-export type SkillPresetTag = (typeof SKILL_PRESET_TAGS)[number];
 
 export const MATERIAL_GROUP_LEGACY_SLOTS = [
   "character",
@@ -228,7 +208,7 @@ export const LinkedMaterialIdsByKindInputSchema = z.object({
   draft: UniqueIdListSchema.optional(),
   other: UniqueIdListSchema.optional()
 });
-export type LinkedMaterialIdsByKindInput = z.infer<
+type LinkedMaterialIdsByKindInput = z.infer<
   typeof LinkedMaterialIdsByKindInputSchema
 >;
 
@@ -246,7 +226,7 @@ export const LinkedSkillIdsByKindInputSchema = z.object({
   style: UniqueIdListSchema.optional(),
   other: UniqueIdListSchema.optional()
 });
-export type LinkedSkillIdsByKindInput = z.infer<
+type LinkedSkillIdsByKindInput = z.infer<
   typeof LinkedSkillIdsByKindInputSchema
 >;
 

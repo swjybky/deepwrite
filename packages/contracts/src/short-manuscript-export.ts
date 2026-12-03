@@ -3,28 +3,20 @@ import { z } from "zod";
 import { EnvelopeBaseSchema } from "./envelope";
 import { SHORT_WORKSPACE_FILE_MAX_CHARACTERS } from "./expert-draft";
 
-export const SHORT_MANUSCRIPT_EXPORT_FORMATS = [
-  "docx",
-  "txt",
-  "epub",
-  "md"
-] as const;
-export const ShortManuscriptExportFormatSchema = z.enum(
+const SHORT_MANUSCRIPT_EXPORT_FORMATS = ["docx", "txt", "epub", "md"] as const;
+const ShortManuscriptExportFormatSchema = z.enum(
   SHORT_MANUSCRIPT_EXPORT_FORMATS
 );
 export type ShortManuscriptExportFormat = z.infer<
   typeof ShortManuscriptExportFormatSchema
 >;
 
-export const SHORT_MANUSCRIPT_EXPORT_MAX_CHARACTERS = 64 * 1024 * 1024;
+const SHORT_MANUSCRIPT_EXPORT_MAX_CHARACTERS = 64 * 1024 * 1024;
 
-export const ShortManuscriptExportSectionSchema = z.object({
+const ShortManuscriptExportSectionSchema = z.object({
   title: z.string().trim().min(1).max(240),
   content: z.string().max(SHORT_WORKSPACE_FILE_MAX_CHARACTERS)
 });
-export type ShortManuscriptExportSection = z.infer<
-  typeof ShortManuscriptExportSectionSchema
->;
 
 export const ExportShortManuscriptInputSchema = z
   .object({
@@ -70,6 +62,3 @@ export const ExportShortManuscriptCommandEnvelopeSchema =
     type: z.literal("manuscript.exportShort"),
     payload: ExportShortManuscriptInputSchema
   });
-export type ExportShortManuscriptCommandEnvelope = z.infer<
-  typeof ExportShortManuscriptCommandEnvelopeSchema
->;

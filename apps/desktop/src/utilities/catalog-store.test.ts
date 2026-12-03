@@ -3,9 +3,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  CatalogSnapshotSchema,
   CreativeBookSchema,
-  catalogDraftBodyDocumentId
+  ShortBookSchema,
+  createCatalogDraftDirectory,
+  createDefaultBookCharacterStructure,
+  createDefaultBookPlotStages
 } from "@deepwrite/contracts";
 import { CatalogStore } from "./catalog-store";
 
@@ -360,26 +362,61 @@ describe("CatalogStore", () => {
       legacyDataRoot: firstRoot,
       now: tickingClock()
     });
-    const book = await firstStore.createShortBook({
-      title: "必须保留的短篇",
-      genre: "追妻",
-      linkedMaterialIdsByKind: { character: ["material-existing"] }
-    });
-    await firstStore.saveDocument({
-      bookId: book.id,
-      documentId: catalogDraftBodyDocumentId("section-1"),
-      content: "必须保留的书稿"
-    });
-
-    const legacyCatalog = JSON.parse(
-      await readFile(firstStore.catalogPath, "utf8")
-    ) as {
-      legacyImport?: { sourceRoots?: string[] };
-    };
-    if (legacyCatalog.legacyImport) {
-      delete legacyCatalog.legacyImport.sourceRoots;
+    const initial = await firstStore.snapshot();
+    const bookNow = "2026-07-18T10:00:02.000Z";
+    const draft = createCatalogDraftDirectory(bookNow);
+    const sectionOne = draft.sections.find(({ id }) => id === "section-1");
+    if (!sectionOne) {
+      throw new Error("Expected default draft section-1");
     }
-    await writeJson(firstStore.catalogPath, legacyCatalog);
+    sectionOne.body.content = "必须保留的书稿";
+    const plotStages = createDefaultBookPlotStages();
+    const book = ShortBookSchema.parse({
+      id: "book-preserved",
+      title: "必须保留的短篇",
+      bookType: "short",
+      genre: "追妻",
+      status: "editing",
+      linkedMaterialIdsByKind: {
+        character: ["material-existing"],
+        gimmick: [],
+        plot: [],
+        draft: [],
+        other: []
+      },
+      linkedSkillIdsByKind: {
+        general: [],
+        plot: [],
+        style: [],
+        other: []
+      },
+      plotStages,
+      characterStructure: createDefaultBookCharacterStructure(),
+      documents: [
+        {
+          id: "character_design",
+          title: "人物设计",
+          content: "",
+          createdAt: bookNow,
+          updatedAt: bookNow
+        },
+        ...plotStages.map(({ id, title }) => ({
+          id,
+          title,
+          content: "",
+          createdAt: bookNow,
+          updatedAt: bookNow
+        }))
+      ],
+      draft,
+      createdAt: bookNow,
+      updatedAt: bookNow
+    });
+    initial.books.push(book);
+    if (initial.legacyImport) {
+      delete initial.legacyImport.sourceRoots;
+    }
+    await writeJson(firstStore.catalogPath, initial);
     await writeJson(join(firstRoot, "materials.json"), {
       materials: [
         existingMaterial,
@@ -488,406 +525,5 @@ describe("CatalogStore", () => {
     expect(await readFile(supplementedStore.catalogPath, "utf8")).toBe(
       supplementedText
     );
-  });
-
-  it("persists book bindings and documents through atomic catalog updates", async () => {
-    const root = await makeTemporaryRoot("deepwrite-catalog-mutations-");
-    const userDataPath = join(root, "target-user-data");
-    const legacyDataRoot = join(root, "legacy", ".data");
-    await writeJson(join(legacyDataRoot, "materials.json"), {
-      materials: [
-        {
-          id: "material-character",
-          title: "人物库",
-          material_type: "short",
-          material_kind: "character",
-          stages: { character: "人物" }
-        },
-        {
-          id: "material-long",
-          title: "长篇剧情库",
-          material_type: "long",
-          material_kind: "plot",
-          stages: { pacing: "剧情" }
-        }
-      ]
-    });
-    await writeJson(join(legacyDataRoot, "skills.json"), {
-      skills: [
-        {
-          id: "skill-general",
-          title: "通用技能",
-          skill_type: "short",
-          skill_kind: "general",
-          stages: { outline: "整理大纲" }
-        }
-      ]
-    });
-    await writeJson(join(legacyDataRoot, "preferences.json"), {});
-    const store = new CatalogStore({
-      userDataPath,
-      legacyDataRoot,
-      now: tickingClock()
-    });
-
-    const book = await store.createShortBook({
-      title: "第一本短篇",
-      genre: "世情",
-      linkedMaterialIdsByKind: { character: ["material-character"] },
-      linkedSkillIdsByKind: { general: ["skill-general"] }
-    });
-    expect(book.documents).toHaveLength(7);
-    expect(book.draft.sections).toHaveLength(2);
-    expect(book.linkedMaterialIdsByKind.character).toEqual([
-      "material-character"
-    ]);
-
-    const document = await store.saveDocument({
-      bookId: book.id,
-      documentId: catalogDraftBodyDocumentId("section-1"),
-      content: "第一章正文"
-    });
-    expect(document).toMatchObject({
-      id: catalogDraftBodyDocumentId("section-1"),
-      content: "第一章正文"
-    });
-
-    const updated = await store.updateBook({
-      bookId: book.id,
-      title: "改名后的短篇",
-      status: "completed",
-      linkedMaterialIdsByKind: {},
-      linkedSkillIdsByKind: {}
-    });
-    expect(updated).toMatchObject({
-      title: "改名后的短篇",
-      status: "completed"
-    });
-    expect(
-      CreativeBookSchema.parse(updated).linkedMaterialIdsByKind.character
-    ).toEqual([]);
-
-    const persisted = await new CatalogStore({
-      userDataPath,
-      legacyDataRoot,
-      now: tickingClock()
-    }).snapshot();
-    expect(
-      CreativeBookSchema.parse(persisted.books[0]).draft.sections.find(
-        ({ id }) => id === "section-1"
-      )?.body.content
-    ).toBe("第一章正文");
-    expect(() => CatalogSnapshotSchema.parse(persisted)).not.toThrow();
-
-    expect(await store.deleteBook({ bookId: book.id })).toEqual({
-      bookId: book.id,
-      deleted: true
-    });
-    expect(await store.deleteBook({ bookId: book.id })).toEqual({
-      bookId: book.id,
-      deleted: false
-    });
-    expect((await store.snapshot()).books).toEqual([]);
-  });
-
-  it("rejects cross-kind bindings but allows shared libraries across writing types", async () => {
-    const root = await makeTemporaryRoot("deepwrite-catalog-validation-");
-    const userDataPath = join(root, "target-user-data");
-    const legacyDataRoot = join(root, "legacy", ".data");
-    await writeJson(join(legacyDataRoot, "materials.json"), {
-      materials: [
-        {
-          id: "material-character",
-          title: "人物库",
-          material_type: "short",
-          material_kind: "character",
-          stages: { character: "人物" }
-        },
-        {
-          id: "material-long-plot",
-          title: "长篇剧情库",
-          material_type: "long",
-          material_kind: "plot",
-          stages: { pacing: "剧情" }
-        }
-      ]
-    });
-    await writeJson(join(legacyDataRoot, "skills.json"), { skills: [] });
-    await writeJson(join(legacyDataRoot, "preferences.json"), {});
-    const store = new CatalogStore({
-      userDataPath,
-      legacyDataRoot,
-      now: tickingClock()
-    });
-    const before = await store.snapshot();
-
-    await expect(
-      store.createShortBook({
-        title: "缺失素材",
-        genre: "其他",
-        linkedMaterialIdsByKind: { plot: ["missing-material"] }
-      })
-    ).rejects.toThrow(/不存在的素材库/u);
-    const sharedLibraryBook = await store.createShortBook({
-      title: "共用长篇来源素材与跨桶自由关联",
-      genre: "其他",
-      linkedMaterialIdsByKind: {
-        plot: ["material-long-plot", "material-character"]
-      }
-    });
-
-    const after = await store.snapshot();
-    expect(after.revision).toBe(before.revision + 1);
-    expect(after.books).toEqual([
-      expect.objectContaining({ id: sharedLibraryBook.id })
-    ]);
-  });
-
-  it("persists screenplay defaults and validates screenplay library bindings", async () => {
-    const root = await makeTemporaryRoot("deepwrite-catalog-script-");
-    const userDataPath = join(root, "target-user-data");
-    const legacyDataRoot = join(root, "legacy", ".data");
-    await writeJson(join(legacyDataRoot, "materials.json"), {
-      materials: [
-        {
-          id: "material-script-plot",
-          title: "剧本剧情素材",
-          material_type: "script",
-          material_kind: "plot",
-          stages: { pacing: "剧本剧情" }
-        },
-        {
-          id: "material-short-plot",
-          title: "短篇剧情素材",
-          material_type: "short",
-          material_kind: "plot",
-          stages: { pacing: "短篇剧情" }
-        }
-      ]
-    });
-    await writeJson(join(legacyDataRoot, "skills.json"), { skills: [] });
-    await writeJson(join(legacyDataRoot, "preferences.json"), {});
-    const store = new CatalogStore({
-      userDataPath,
-      legacyDataRoot,
-      now: tickingClock()
-    });
-
-    const script = await store.createScriptBook({
-      title: "第一部剧本",
-      genre: "悬疑",
-      linkedMaterialIdsByKind: { plot: ["material-script-plot"] }
-    });
-    expect(script.bookType).toBe("script");
-    expect(script.documents.map(({ id }) => id)).toEqual([
-      "character_design",
-      "worldbuilding",
-      "plot_design",
-      "intro_design",
-      "plot_refine",
-      "narrative_perspective",
-      "outline"
-    ]);
-    expect(script.draft.sections).toMatchObject([
-      { id: "episode-1", title: "第一集" }
-    ]);
-    expect(script.draft.sections.some(({ title }) => title === "导语")).toBe(
-      false
-    );
-
-    const sharedLibraryScript = await store.createScriptBook({
-      title: "绑定短篇来源素材",
-      genre: "其他",
-      linkedMaterialIdsByKind: { plot: ["material-short-plot"] }
-    });
-    const reloaded = await new CatalogStore({
-      userDataPath,
-      legacyDataRoot,
-      now: tickingClock()
-    }).snapshot();
-    expect(reloaded.books).toHaveLength(2);
-    expect(reloaded.books[0]).toMatchObject({
-      id: script.id,
-      bookType: "script",
-      draft: { sections: [{ id: "episode-1", title: "第一集" }] }
-    });
-    expect(reloaded.books[1]).toMatchObject({
-      id: sharedLibraryScript.id,
-      bookType: "script",
-      linkedMaterialIdsByKind: { plot: ["material-short-plot"] }
-    });
-  });
-
-  it("mutates dynamic plot stages without changing their stable document ids", async () => {
-    const root = await makeTemporaryRoot("deepwrite-catalog-plot-structure-");
-    const store = new CatalogStore({
-      userDataPath: join(root, "user-data"),
-      now: tickingClock()
-    });
-    const created = await store.createShortBook({
-      title: "动态剧情",
-      genre: "悬疑"
-    });
-    const withStage = await store.mutatePlotStructure({
-      bookId: created.id,
-      baseProjectRevision: 0,
-      mutation: {
-        type: "create",
-        title: "反转校验",
-        description: "核对证据链。"
-      }
-    });
-    const stage = withStage.plotStages.at(-1)!;
-    expect(stage.id).toMatch(/^plot-stage-/u);
-    expect(withStage.documents.find(({ id }) => id === stage.id)).toMatchObject(
-      {
-        title: "反转校验",
-        content: ""
-      }
-    );
-
-    const updated = await store.mutatePlotStructure({
-      bookId: created.id,
-      baseProjectRevision: 0,
-      mutation: {
-        type: "update",
-        stageId: stage.id,
-        title: "反转与证据",
-        description: "核对反转证据链和人物知情边界。"
-      }
-    });
-    expect(updated.plotStages.at(-1)).toMatchObject({
-      id: stage.id,
-      title: "反转与证据"
-    });
-    expect(updated.documents.find(({ id }) => id === stage.id)?.id).toBe(
-      stage.id
-    );
-
-    const moved = await store.mutatePlotStructure({
-      bookId: created.id,
-      baseProjectRevision: 0,
-      mutation: { type: "move", stageId: stage.id, direction: "up" }
-    });
-    expect(moved.plotStages.at(-2)?.id).toBe(stage.id);
-    const deleted = await store.mutatePlotStructure({
-      bookId: created.id,
-      baseProjectRevision: 0,
-      mutation: { type: "delete", stageId: stage.id }
-    });
-    expect(deleted.plotStages.some(({ id }) => id === stage.id)).toBe(false);
-    expect(deleted.documents.some(({ id }) => id === stage.id)).toBe(false);
-
-    await expect(
-      store.mutatePlotStructure({
-        bookId: created.id,
-        baseProjectRevision: 0,
-        mutation: {
-          type: "create",
-          title: "剧情设计",
-          description: "重名。"
-        }
-      })
-    ).rejects.toThrow(/已经存在/u);
-
-    await expect(
-      store.mutatePlotStructure({
-        bookId: created.id,
-        baseProjectRevision: 0,
-        mutation: { type: "delete", stageId: "plot_design" }
-      })
-    ).rejects.toThrow(/默认剧情结构不可删除/u);
-
-    const toggled = await store.mutatePlotStructure({
-      bookId: created.id,
-      baseProjectRevision: 0,
-      mutation: {
-        type: "setEnabled",
-        stageId: "outline",
-        enabled: true
-      }
-    });
-    expect(toggled.plotStages.find(({ id }) => id === "outline")?.enabled).toBe(
-      true
-    );
-    expect(
-      toggled.plotStages.filter((stage) => stage.enabled).map(({ id }) => id)
-    ).toEqual(["plot_design", "intro_design", "plot_refine", "outline"]);
-
-    await expect(
-      store.mutatePlotStructure({
-        bookId: created.id,
-        baseProjectRevision: 0,
-        mutation: {
-          type: "setEnabled",
-          stageId: "plot_design",
-          enabled: false
-        }
-      })
-    ).resolves.toMatchObject({
-      plotStages: expect.arrayContaining([
-        expect.objectContaining({ id: "plot_design", enabled: false })
-      ])
-    });
-  });
-
-  it("reorders plot stages and list character items by anchor", async () => {
-    const root = await makeTemporaryRoot("deepwrite-catalog-anchor-reorder-");
-    const store = new CatalogStore({
-      userDataPath: join(root, "user-data"),
-      now: tickingClock()
-    });
-    const created = await store.createShortBook({
-      title: "旧版锚点顺序",
-      genre: "悬疑"
-    });
-    const initialStages = created.plotStages.map(({ id }) => id);
-    const reorderedPlot = await store.mutatePlotStructure({
-      bookId: created.id,
-      baseProjectRevision: 0,
-      mutation: {
-        type: "reorder",
-        stageId: initialStages.at(-1)!,
-        anchorId: initialStages[0]!,
-        position: "before"
-      }
-    });
-    expect(reorderedPlot.plotStages[0]?.id).toBe(initialStages.at(-1)!);
-
-    await store.mutateCharacterStructure({
-      bookId: created.id,
-      baseProjectRevision: 0,
-      mutation: { type: "setFormat", format: "list" }
-    });
-    await store.mutateCharacterStructure({
-      bookId: created.id,
-      baseProjectRevision: 0,
-      mutation: { type: "createItem", itemId: "legacy-char-1", title: "甲" }
-    });
-    await store.mutateCharacterStructure({
-      bookId: created.id,
-      baseProjectRevision: 0,
-      mutation: { type: "createItem", itemId: "legacy-char-2", title: "乙" }
-    });
-    await store.mutateCharacterStructure({
-      bookId: created.id,
-      baseProjectRevision: 0,
-      mutation: { type: "createItem", itemId: "legacy-char-3", title: "丙" }
-    });
-    const reorderedChar = await store.mutateCharacterStructure({
-      bookId: created.id,
-      baseProjectRevision: 0,
-      mutation: {
-        type: "reorderItem",
-        itemId: "legacy-char-3",
-        anchorId: "legacy-char-1",
-        position: "after"
-      }
-    });
-    expect(
-      reorderedChar.characterStructure.format === "list"
-        ? reorderedChar.characterStructure.items.map(({ id }) => id)
-        : []
-    ).toEqual(["legacy-char-1", "legacy-char-3", "legacy-char-2"]);
   });
 });

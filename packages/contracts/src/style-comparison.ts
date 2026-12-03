@@ -7,15 +7,12 @@ export const StyleComparisonInputSchema = z.object({
   referenceText: z.string().trim().min(1).max(STYLE_COMPARISON_TEXT_LIMIT),
   comparisonText: z.string().trim().min(1).max(STYLE_COMPARISON_TEXT_LIMIT)
 });
-export type StyleComparisonInput = z.infer<typeof StyleComparisonInputSchema>;
+type StyleComparisonInput = z.infer<typeof StyleComparisonInputSchema>;
 
 export const StyleComparisonRuntimeContextSchema =
   StyleComparisonInputSchema.extend({
     jobId: z.string().trim().min(1).max(120)
   });
-export type StyleComparisonRuntimeContext = z.infer<
-  typeof StyleComparisonRuntimeContextSchema
->;
 
 /**
  * Conservative estimate; the samples are never truncated to fit. An empty

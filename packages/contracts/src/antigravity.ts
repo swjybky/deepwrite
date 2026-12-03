@@ -13,7 +13,7 @@ export const AntigravityModelSchema = OptionSchema.extend({
 });
 export type AntigravityModel = z.infer<typeof AntigravityModelSchema>;
 
-export const AntigravityFailureReasonSchema = z.enum([
+const AntigravityFailureReasonSchema = z.enum([
   "timeout",
   "acp_error",
   "no_models",
@@ -45,7 +45,7 @@ export const AntigravityStatusSchema = z.discriminatedUnion("state", [
 ]);
 export type AntigravityStatus = z.infer<typeof AntigravityStatusSchema>;
 
-export const AntigravitySourceSchema = z.enum(["managed", "local"]);
+const AntigravitySourceSchema = z.enum(["managed", "local"]);
 export const AntigravityVersionSchema = z
   .string()
   .max(32)
@@ -80,7 +80,7 @@ export const AntigravityAccountRecordSchema = z.object({
 export type AntigravityAccountRecord = z.infer<
   typeof AntigravityAccountRecordSchema
 >;
-export const AntigravityLoginFailureSchema = z.enum([
+const AntigravityLoginFailureSchema = z.enum([
   "subscription_required",
   "access_denied",
   "network",
@@ -166,19 +166,19 @@ export const AntigravitySetupChangedEventEnvelopeSchema =
     payload: AntigravitySetupStateSchema
   });
 
-export const AntigravityCatalogInputSchema = z.strictObject({
+const AntigravityCatalogInputSchema = z.strictObject({
   mode: z.enum(["read", "auto", "refresh"])
 });
 const LoginInputSchema = z.strictObject({ loginId: LoginIdSchema });
 const LoginSubmitInputSchema = LoginInputSchema.extend({
   code: z.string().max(8192)
 });
-export const AntigravityLoginStartResultSchema = LoginInputSchema.extend({
+const _AntigravityLoginStartResultSchema = LoginInputSchema.extend({
   url: z.url(),
   needsCode: z.boolean()
 });
 export type AntigravityLoginStartResult = z.infer<
-  typeof AntigravityLoginStartResultSchema
+  typeof _AntigravityLoginStartResultSchema
 >;
 
 export const AntigravityWorkInputSchema = z.object({
@@ -215,9 +215,7 @@ export const AntigravityMappingResultSchema =
     tmp: z.string().min(1),
     sessionsFile: z.string().min(1)
   });
-export type AntigravityMappingResult = z.infer<
-  typeof AntigravityMappingResultSchema
->;
+type AntigravityMappingResult = z.infer<typeof AntigravityMappingResultSchema>;
 const ProxyUrlSchema = z.string().min(1).optional();
 export const AntigravityRuntimeSchema = AntigravityMappingResultSchema.extend({
   proxyUrl: ProxyUrlSchema,
@@ -355,7 +353,7 @@ export function createAntigravityProcessEnvironment(
 }
 
 const EmptyPayload = z.strictObject({});
-export const AntigravitySetupCommandSchemas = [
+const AntigravitySetupCommandSchemas = [
   EnvelopeBaseSchema.extend({
     type: z.literal("antigravity.setupState"),
     payload: EmptyPayload

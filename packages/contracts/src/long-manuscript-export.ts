@@ -2,20 +2,20 @@ import { ChatAssistantProjectRefSchema } from "./chat-assistant-base";
 import { z } from "zod";
 import { EnvelopeBaseSchema } from "./envelope";
 
-export const LONG_MANUSCRIPT_EXPORT_SECTIONS = [
+const LONG_MANUSCRIPT_EXPORT_SECTIONS = [
   "worldbuilding",
   "characters",
   "plot",
   "manuscript"
 ] as const;
-export const LongManuscriptExportSectionSchema = z.enum(
+const LongManuscriptExportSectionSchema = z.enum(
   LONG_MANUSCRIPT_EXPORT_SECTIONS
 );
 export type LongManuscriptExportSection = z.infer<
   typeof LongManuscriptExportSectionSchema
 >;
 
-export const LongManuscriptExportModeSchema = z.enum([
+const LongManuscriptExportModeSchema = z.enum([
   "folder",
   "single-file",
   "single-txt"
@@ -24,12 +24,12 @@ export type LongManuscriptExportMode = z.infer<
   typeof LongManuscriptExportModeSchema
 >;
 
-export const LongManuscriptExportFormatSchema = z.enum(["txt", "md"]);
+const LongManuscriptExportFormatSchema = z.enum(["txt", "md"]);
 export type LongManuscriptExportFormat = z.infer<
   typeof LongManuscriptExportFormatSchema
 >;
 
-export const LongManuscriptExportFileSchema = z
+const LongManuscriptExportFileSchema = z
   .object({
     path: z.array(z.string().trim().min(1).max(256)).min(2).max(8),
     content: z.string().max(2_000_000)
@@ -39,7 +39,7 @@ export type LongManuscriptExportFile = z.infer<
   typeof LongManuscriptExportFileSchema
 >;
 
-export const LONG_MANUSCRIPT_EXPORT_MAX_CHARACTERS = 256 * 1024 * 1024;
+const LONG_MANUSCRIPT_EXPORT_MAX_CHARACTERS = 256 * 1024 * 1024;
 
 export const ExportLongManuscriptInputSchema = z
   .object({

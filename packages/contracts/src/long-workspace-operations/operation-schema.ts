@@ -3,10 +3,7 @@ import { LongWorkspaceStoryOperationSchemas } from "./operation-schema-story";
 import { LongWorkspaceVolumeChapterOperationSchemas } from "./operation-schema-volume-chapter";
 import { LongWorkspaceWorldCharacterOperationSchemas } from "./operation-schema-world-character";
 
-export {
-  LongProvisionalIdSchema,
-  type LongProvisionalId
-} from "./schema-helpers";
+export { LongProvisionalIdSchema } from "./schema-helpers";
 
 export const LongWorkspaceOperationSchema = z.discriminatedUnion("type", [
   ...LongWorkspaceWorldCharacterOperationSchemas,

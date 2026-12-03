@@ -7,10 +7,3 @@ export const DEFAULT_PROMPT_LOCALE: PromptLocale = "zh-CN";
 
 /** One text per prompt language. */
 export type LocalizedText = Readonly<Record<PromptLocale, string>>;
-
-export function localizedText(
-  text: LocalizedText,
-  locale: PromptLocale | undefined
-): string {
-  return text[locale ?? DEFAULT_PROMPT_LOCALE];
-}

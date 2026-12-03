@@ -8,14 +8,14 @@ export {
   createDefaultMoreFeaturesSettings
 } from "./renderer-primitives";
 
-export const MoreFeatureIdSchema = z.enum(MORE_FEATURE_IDS);
+const MoreFeatureIdSchema = z.enum(MORE_FEATURE_IDS);
 export type MoreFeatureId = z.infer<typeof MoreFeatureIdSchema>;
 
 const MoreFeaturePreferenceSchema = z.object({
   id: MoreFeatureIdSchema,
   visible: z.boolean()
 });
-export type MoreFeaturePreference = z.infer<typeof MoreFeaturePreferenceSchema>;
+type MoreFeaturePreference = z.infer<typeof MoreFeaturePreferenceSchema>;
 export type MoreFeaturesSettings = MoreFeaturePreference[];
 
 export const MoreFeaturesSettingsSchema = z

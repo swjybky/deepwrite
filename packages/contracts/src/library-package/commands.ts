@@ -17,12 +17,12 @@ const PathSchema = z.string().min(1).max(4096);
 const PreviewIdSchema = z.string().trim().min(1).max(200);
 const KeySchema = z.string().min(1).max(64);
 
-export const LibraryPackageSourceKindSchema = z.enum(["zip", "directory"]);
+const LibraryPackageSourceKindSchema = z.enum(["zip", "directory"]);
 export type LibraryPackageSourceKind = z.infer<
   typeof LibraryPackageSourceKindSchema
 >;
 
-export const LibraryPackageTargetSchema = z
+const LibraryPackageTargetSchema = z
   .object({ type: z.enum(["library", "group"]), id: CatalogIdSchema })
   .strict();
 
@@ -65,7 +65,7 @@ export const LibraryPackageExportSourceSchema = z.object({
     .max(LIBRARY_PACKAGE_MAX_LIBRARIES)
 });
 
-export const ChooseLibraryPackageSourceInputSchema = z
+const ChooseLibraryPackageSourceInputSchema = z
   .object({
     domain: LibraryPackageDomainSchema,
     sourceKind: LibraryPackageSourceKindSchema
@@ -77,7 +77,7 @@ export type ChooseLibraryPackageSourceInput = z.infer<
 
 const SkipReasonSchema = z.enum(LIBRARY_PACKAGE_SKIP_REASONS);
 
-export const LibraryPackagePreviewLibrarySchema = z.object({
+const LibraryPackagePreviewLibrarySchema = z.object({
   key: KeySchema,
   title: CatalogTitleSchema,
   kind: z.string().min(1).max(40),
@@ -101,7 +101,7 @@ export type LibraryPackagePreviewLibrary = z.infer<
   typeof LibraryPackagePreviewLibrarySchema
 >;
 
-export const LibraryPackagePreviewSchema = z.object({
+const LibraryPackagePreviewSchema = z.object({
   sourceName: z.string().min(1).max(1024),
   sourceKind: LibraryPackageSourceKindSchema,
   recognition: z.enum(["package", "folder"]),
@@ -129,7 +129,7 @@ export const LibraryPackagePreviewSchema = z.object({
 });
 export type LibraryPackagePreview = z.infer<typeof LibraryPackagePreviewSchema>;
 
-export const PreviewLibraryPackageAtPathInputSchema = z
+const PreviewLibraryPackageAtPathInputSchema = z
   .object({
     sourcePath: PathSchema,
     sourceKind: LibraryPackageSourceKindSchema,
@@ -150,7 +150,7 @@ export type ChooseLibraryPackageSourceResult = z.infer<
   typeof ChooseLibraryPackageSourceResultSchema
 >;
 
-export const LibraryPackageImportChoicesSchema = z
+const LibraryPackageImportChoicesSchema = z
   .object({
     libraries: z
       .array(
@@ -174,7 +174,7 @@ export type LibraryPackageImportChoices = z.infer<
   typeof LibraryPackageImportChoicesSchema
 >;
 
-export const ImportLibraryPackageInputSchema = z
+const ImportLibraryPackageInputSchema = z
   .object({
     previewId: PreviewIdSchema,
     choices: LibraryPackageImportChoicesSchema
@@ -184,7 +184,7 @@ export type ImportLibraryPackageInput = z.infer<
   typeof ImportLibraryPackageInputSchema
 >;
 
-export const ImportLibraryPackageAtPathInputSchema = z
+const ImportLibraryPackageAtPathInputSchema = z
   .object({
     sourcePath: PathSchema,
     sourceKind: LibraryPackageSourceKindSchema,
@@ -194,9 +194,6 @@ export const ImportLibraryPackageAtPathInputSchema = z
     parents: z.object({ library: PathSchema, group: PathSchema }).strict()
   })
   .strict();
-export type ImportLibraryPackageAtPathInput = z.infer<
-  typeof ImportLibraryPackageAtPathInputSchema
->;
 
 export const ImportLibraryPackageResultSchema = z.object({
   domain: LibraryPackageDomainSchema,
@@ -211,7 +208,7 @@ export type ImportLibraryPackageResult = z.infer<
   typeof ImportLibraryPackageResultSchema
 >;
 
-export const DiscardLibraryPackagePreviewInputSchema = z
+const DiscardLibraryPackagePreviewInputSchema = z
   .object({ previewId: PreviewIdSchema })
   .strict();
 export const DiscardLibraryPackagePreviewResultSchema = z.object({
@@ -221,7 +218,7 @@ export const DiscardLibraryPackagePreviewResultSchema = z.object({
 const envelope = <T extends string, S extends z.ZodType>(type: T, payload: S) =>
   EnvelopeBaseSchema.extend({ type: z.literal(type), payload });
 
-export const LibraryPackagePublicCommandSchemas = [
+const LibraryPackagePublicCommandSchemas = [
   envelope("catalog.exportLibraryPackage", ExportLibraryPackageInputSchema),
   envelope(
     "catalog.chooseLibraryPackageSource",
@@ -232,13 +229,6 @@ export const LibraryPackagePublicCommandSchemas = [
     "catalog.discardLibraryPackagePreview",
     DiscardLibraryPackagePreviewInputSchema
   )
-] as const;
-
-/** Main → Core only; Main rejects these from the Renderer. */
-export const LIBRARY_PACKAGE_INTERNAL_COMMAND_TYPES = [
-  "catalog.readLibraryPackageSource",
-  "catalog.previewLibraryPackageAtPath",
-  "catalog.importLibraryPackageAtPath"
 ] as const;
 
 export const LibraryPackageCommandSchemas = [

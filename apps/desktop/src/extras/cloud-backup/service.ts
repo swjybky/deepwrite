@@ -11,13 +11,11 @@ import {
   type RestoreBackupFilesResult
 } from "@deepwrite/contracts";
 import { catalogGroupDomain, catalogOpenDomain } from "./apply";
-import { listLocalBackupProjects, toManifestItems } from "./catalog-reader";
+import { countLocalBackupProjects } from "./catalog-reader";
 import { backupItemKey, countChanges, diffBackupItems } from "./diff";
 import { CloudBackupIdentityStore, formatMachineKey } from "./identity";
 import type { CloudBackupObjectStore } from "./api-client";
 import {
-  readBackupSnapshot,
-  packBackupSnapshot,
   parseSnapshotManifest,
   snapshotObjectKeys,
   type CloudBackupSnapshotManifest
@@ -27,6 +25,7 @@ import {
   CloudBackupPreviewStore,
   type StoredBackupPreview
 } from "./previews";
+import { CloudBackupWorkerClient } from "./worker-client";
 
 export interface CloudBackupServiceHooks {
   getWorkspaceDirectory(): Promise<string | null>;
@@ -41,22 +40,29 @@ export interface CloudBackupServiceHooks {
   listRegisteredProjects(): Promise<BackupProjectRegistration[]>;
 }
 
+export interface CloudBackupServiceOptions {
+  workerPath?: string;
+}
+
 export class CloudBackupService {
   private readonly identity: CloudBackupIdentityStore;
   private readonly previews = new CloudBackupPreviewStore();
+  private readonly worker: CloudBackupWorkerClient;
 
   constructor(
     private readonly userDataPath: string,
     private readonly hooks: CloudBackupServiceHooks,
     private readonly store: CloudBackupObjectStore | null = null,
-    private readonly now: () => Date = () => new Date()
+    private readonly now: () => Date = () => new Date(),
+    options: CloudBackupServiceOptions = {}
   ) {
     this.identity = new CloudBackupIdentityStore(userDataPath);
+    this.worker = new CloudBackupWorkerClient(options.workerPath);
   }
 
   async status(): Promise<CloudBackupStatus> {
     const machineKey = await this.identity.getOrCreate(() => this.isoNow());
-    const local = await listLocalBackupProjects(
+    const localItemCount = await countLocalBackupProjects(
       await this.hooks.listRegisteredProjects()
     );
     const remote = this.store
@@ -67,7 +73,7 @@ export class CloudBackupService {
       machineKey,
       quotaBytes: CLOUD_BACKUP_QUOTA_BYTES,
       usedBytes: remote?.sizeBytes ?? 0,
-      localItemCount: local.length,
+      localItemCount,
       remoteItemCount: remote?.items.length ?? 0,
       lastBackupAt: remote?.updatedAt ?? null
     });
@@ -76,10 +82,12 @@ export class CloudBackupService {
   async previewBackup(): Promise<CloudBackupPreview> {
     this.requireStore();
     const machineKey = await this.identity.getOrCreate(() => this.isoNow());
-    const local = await listLocalBackupProjects(
-      await this.hooks.listRegisteredProjects()
+    const registrations = await this.hooks.listRegisteredProjects();
+    const packed = await this.worker.packBackup(
+      registrations,
+      machineKey,
+      this.isoNow()
     );
-    const packed = packBackupSnapshot(machineKey, this.isoNow(), local);
     const remote = await this.readRemoteManifest(machineKey);
     const changes = diffBackupItems(
       "upload",
@@ -126,10 +134,9 @@ export class CloudBackupService {
     if (!remote) {
       throw new Error("未找到该密钥的云端备份。");
     }
-    const local = await listLocalBackupProjects(
+    const localItems = await this.worker.scanLocalManifestItems(
       await this.hooks.listRegisteredProjects()
     );
-    const localItems = toManifestItems(local);
     const changes = diffBackupItems("download", localItems, remote.items);
     return this.previews.remember({
       direction: "download",
@@ -154,29 +161,27 @@ export class CloudBackupService {
     if (!zip) {
       throw new Error("云端备份文件不存在或已被删除。");
     }
-    const local = await listLocalBackupProjects(
-      await this.hooks.listRegisteredProjects()
+    const registrations = await this.hooks.listRegisteredProjects();
+    const unpacked = await this.worker.unpackRestore(
+      registrations,
+      zip,
+      preview.remote,
+      preview.changes
     );
-    assertRestorePreviewLocalCurrent(preview, toManifestItems(local));
-    const projects = readBackupSnapshot(zip, preview.remote, preview.changes);
-    const localByKey = new Map(
-      local.map((project) => [backupItemKey(project), project])
-    );
+    assertRestorePreviewLocalCurrent(preview, unpacked.localItems);
+    const projects = new Map(unpacked.projects);
+    const localDirectoryByKey = new Map(unpacked.localDirectories);
     const now = this.isoNow();
     for (const change of preview.changes) {
       if (change.change !== "add" && change.change !== "overwrite") continue;
       const key = backupItemKey(change);
-      const files = projects.get(key)!;
-      const existing = localByKey.get(key);
-      const encoded = files.map((file) => ({
-        relativePath: file.relativePath,
-        contentBase64: file.data.toString("base64")
-      }));
-      if (existing) {
+      const encoded = projects.get(key)!;
+      const existingDirectory = localDirectoryByKey.get(key);
+      if (existingDirectory) {
         await this.hooks.restoreFiles({
           target: {
             mode: "replace",
-            projectDirectory: existing.projectDirectory
+            projectDirectory: existingDirectory
           },
           files: encoded
         });
@@ -200,6 +205,10 @@ export class CloudBackupService {
       sizeBytes: preview.totalBytes,
       updatedAt: preview.remote?.updatedAt ?? now
     });
+  }
+
+  async close(): Promise<void> {
+    await this.worker.close();
   }
 
   private async registerRestoredProject(

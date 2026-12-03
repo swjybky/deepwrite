@@ -9,13 +9,12 @@ import {
   type MysteryAgentId
 } from "./agent-settings";
 
-export const MysteryAgentTeamSchema = z
+const MysteryAgentTeamSchema = z
   .object({
     parentAgentId: MysteryAgentIdSchema,
     subagents: ShortAgentSubagentDefinitionsSchema
   })
   .strict();
-export type MysteryAgentTeam = z.infer<typeof MysteryAgentTeamSchema>;
 
 function validateCompleteMysteryAgentTeams(
   teams: readonly { parentAgentId: MysteryAgentId }[],

@@ -20,4 +20,3 @@ export const LONG_BOOK_GENRES = [
  * a custom genre, so the wire contract deliberately accepts any short label.
  */
 export const LongBookGenreSchema = z.string().trim().min(1).max(120);
-export type LongBookGenre = z.infer<typeof LongBookGenreSchema>;

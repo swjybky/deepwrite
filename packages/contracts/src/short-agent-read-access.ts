@@ -8,11 +8,9 @@ export const SHORT_MATERIAL_KINDS = [
   "other"
 ] as const;
 export const ShortMaterialKindSchema = z.enum(SHORT_MATERIAL_KINDS);
-export type ShortMaterialKind = z.infer<typeof ShortMaterialKindSchema>;
 
 export const SHORT_SKILL_KINDS = ["general", "plot", "style", "other"] as const;
 export const ShortSkillKindSchema = z.enum(SHORT_SKILL_KINDS);
-export type ShortSkillKind = z.infer<typeof ShortSkillKindSchema>;
 
 const UniqueShortMaterialKindsSchema = z
   .array(ShortMaterialKindSchema)
@@ -52,8 +50,4 @@ export const ShortAgentReadAccessSchema = z
   .strict();
 export type ShortAgentReadAccess = z.infer<typeof ShortAgentReadAccessSchema>;
 
-import { DEFAULT_SHORT_AGENT_READ_ACCESS } from "./renderer-primitives";
 export { DEFAULT_SHORT_AGENT_READ_ACCESS } from "./renderer-primitives";
-
-export const DEFAULT_SHORT_WORKSPACE_AGENT_READ_ACCESS =
-  DEFAULT_SHORT_AGENT_READ_ACCESS;

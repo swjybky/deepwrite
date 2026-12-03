@@ -2,7 +2,7 @@ import { z } from "zod";
 import { EnvelopeBaseSchema } from "./envelope";
 import type { WorkspaceDirectorySettings } from "./workspace-directory";
 
-export const StorageLocationSchema = z
+const StorageLocationSchema = z
   .object({
     path: z.string().min(1),
     defaultPath: z.string().min(1),
@@ -11,7 +11,7 @@ export const StorageLocationSchema = z
   .strict();
 export type StorageLocation = z.infer<typeof StorageLocationSchema>;
 
-export const ConversationCompactionPhaseSchema = z.enum([
+const ConversationCompactionPhaseSchema = z.enum([
   "idle",
   "skipped_new",
   "needed",
@@ -27,7 +27,7 @@ export type ConversationCompactionPhase = z.infer<
   typeof ConversationCompactionPhaseSchema
 >;
 
-export const ConversationCompactionFailureCodeSchema = z.enum([
+const ConversationCompactionFailureCodeSchema = z.enum([
   "none",
   "disk_full",
   "database_locked",
@@ -82,16 +82,16 @@ export type StorageSettingsSnapshot = z.infer<
   typeof StorageSettingsSnapshotSchema
 >;
 
-export const StorageDirectoryKindSchema = z.enum(["user-data", "workspace"]);
+const StorageDirectoryKindSchema = z.enum(["user-data", "workspace"]);
 export type StorageDirectoryKind = z.infer<typeof StorageDirectoryKindSchema>;
 
 export const StorageChangeResultSchema = z
   .object({ restarting: z.boolean() })
   .strict();
-export type StorageChangeResult = z.infer<typeof StorageChangeResultSchema>;
+type StorageChangeResult = z.infer<typeof StorageChangeResultSchema>;
 
 /** Stable reasons Main reports for rejected storage changes; Renderer translates by code. */
-export const StorageSettingsErrorCodeSchema = z.enum([
+const _StorageSettingsErrorCodeSchema = z.enum([
   "storage_settings.busy",
   "storage_settings.invalid_directory",
   "storage_settings.unresolvable_path",
@@ -103,53 +103,49 @@ export const StorageSettingsErrorCodeSchema = z.enum([
   "storage_settings.open_failed"
 ]);
 export type StorageSettingsErrorCode = z.infer<
-  typeof StorageSettingsErrorCodeSchema
+  typeof _StorageSettingsErrorCodeSchema
 >;
 
-export const StorageOpenDirectoryInputSchema = z
+const StorageOpenDirectoryInputSchema = z
   .object({ kind: StorageDirectoryKindSchema })
   .strict();
-export const StorageOpenDirectoryResultSchema = z
-  .object({ opened: z.literal(true) })
-  .strict();
 
-export const StorageSettingsGetCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("storageSettings.get"),
-    payload: z.object({}).strict()
-  });
+const StorageSettingsGetCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("storageSettings.get"),
+  payload: z.object({}).strict()
+});
 
-export const StorageSettingsChooseUserDataCommandEnvelopeSchema =
+const StorageSettingsChooseUserDataCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("storageSettings.chooseUserData"),
     payload: z.object({}).strict()
   });
 
-export const StorageSettingsResetUserDataCommandEnvelopeSchema =
+const StorageSettingsResetUserDataCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("storageSettings.resetUserData"),
     payload: z.object({}).strict()
   });
 
-export const StorageSettingsResetWorkspaceDirectoryCommandEnvelopeSchema =
+const StorageSettingsResetWorkspaceDirectoryCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("storageSettings.resetWorkspaceDirectory"),
     payload: z.object({}).strict()
   });
 
-export const StorageSettingsOpenDirectoryCommandEnvelopeSchema =
+const StorageSettingsOpenDirectoryCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("storageSettings.openDirectory"),
     payload: StorageOpenDirectoryInputSchema
   });
 
-export const StorageSettingsCompactConversationsCommandEnvelopeSchema =
+const StorageSettingsCompactConversationsCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("storageSettings.compactConversations"),
     payload: z.object({}).strict()
   });
 
-export const StorageSettingsReleaseConversationBackupCommandEnvelopeSchema =
+const StorageSettingsReleaseConversationBackupCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("storageSettings.releaseConversationBackup"),
     payload: z.object({}).strict()

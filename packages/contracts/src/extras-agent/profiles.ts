@@ -41,7 +41,7 @@ export type StyleComparisonProfile = z.infer<
   typeof StyleComparisonProfileSchema
 >;
 
-export const LONG_MATERIAL_GUIDE_FOCUS_LIMIT = 8_000;
+const LONG_MATERIAL_GUIDE_FOCUS_LIMIT = 8_000;
 /** The prompt is the user's focus note; the run boundary stays fixed. */
 export const LongMaterialGuideProfileSchema = PromptProfileBaseSchema.extend({
   systemPrompt: z.string().trim().max(LONG_MATERIAL_GUIDE_FOCUS_LIMIT)
@@ -55,7 +55,7 @@ export type LongMaterialGuideProfile = z.infer<
  * plus feature options such as the library an analysis result is saved to.
  * Tools and the non-editable run boundary stay in the agent definition.
  */
-export const EXTRAS_AGENT_PROFILE_SCHEMAS = {
+const _EXTRAS_AGENT_PROFILE_SCHEMAS = {
   "book-title-design": BookTitleDesignProfileSchema,
   "book-synopsis-design": BookSynopsisDesignProfileSchema,
   "book-cover-design": BookCoverDesignProfileSchema,
@@ -70,9 +70,9 @@ export const EXTRAS_AGENT_PROFILE_SCHEMAS = {
   "chat-roleplay": ChatRoleplayProfileSchema
 } as const;
 export type ExtrasAgentProfile<A extends ExtrasAgentId = ExtrasAgentId> =
-  z.infer<(typeof EXTRAS_AGENT_PROFILE_SCHEMAS)[A]>;
+  z.infer<(typeof _EXTRAS_AGENT_PROFILE_SCHEMAS)[A]>;
 
-export const EXTRAS_AGENT_MAX_PROFILES: Record<ExtrasAgentId, number> = {
+const EXTRAS_AGENT_MAX_PROFILES: Record<ExtrasAgentId, number> = {
   "book-title-design": 20,
   "book-synopsis-design": 20,
   "book-cover-design": 20,
@@ -238,6 +238,3 @@ export const ExtrasAgentSettingsResetInputSchema = z.object({
   profileId: ExtrasAgentProfileIdSchema.optional(),
   previewOnly: z.boolean().optional()
 });
-export type ExtrasAgentSettingsResetInput = z.infer<
-  typeof ExtrasAgentSettingsResetInputSchema
->;

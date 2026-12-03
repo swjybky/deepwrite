@@ -12,7 +12,7 @@ export * from "./long-book-analysis-limits";
 export * from "./long-book-analysis-presets";
 export * from "./long-book-analysis-sources";
 export * from "./long-book-analysis-commands";
-export const LongBookAnalysisSegmentSchema = z.object({
+const LongBookAnalysisSegmentSchema = z.object({
   id: LongBookAnalysisIdSchema,
   chapterId: LongBookAnalysisIdSchema,
   chapterOrder: z
@@ -30,7 +30,7 @@ export type LongBookAnalysisSegment = z.infer<
   typeof LongBookAnalysisSegmentSchema
 >;
 
-export const LongBookAnalysisNoteSchema = z
+const LongBookAnalysisNoteSchema = z
   .object({
     id: LongBookAnalysisIdSchema,
     label: z.string().trim().min(1).max(256),
@@ -127,6 +127,3 @@ export type LongBookAnalysisResult = z.infer<
 export const LongBookAnalysisNoteWriteSchema = z.object({
   text: z.string().trim().min(1).max(LONG_BOOK_ANALYSIS_MAX_NOTE_CHARACTERS)
 });
-export type LongBookAnalysisNoteWrite = z.infer<
-  typeof LongBookAnalysisNoteWriteSchema
->;

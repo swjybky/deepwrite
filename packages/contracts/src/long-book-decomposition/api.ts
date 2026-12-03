@@ -10,7 +10,7 @@ import { LongBookDecompositionJobSchema } from "./job";
 import { DecompositionContentRefSchema } from "./target";
 import { DECOMPOSITION_MAX_CHAPTERS } from "./limits";
 import { DecompositionRecordSchema } from "./records";
-export const DecompositionResultsSchema = z.array(
+const _DecompositionResultsSchema = z.array(
   z.object({
     unitId: z.string(),
     status: z.string(),
@@ -19,21 +19,23 @@ export const DecompositionResultsSchema = z.array(
   })
 );
 /** One unit's task-local record(s); a reading chunk returns its chapters. */
-export const DecompositionUnitViewSchema = z.object({
+const _DecompositionUnitViewSchema = z.object({
   unitId: z.string(),
   records: z.array(DecompositionRecordSchema).max(100),
   refs: z.array(DecompositionContentRefSchema)
 });
-export type DecompositionUnitView = z.infer<typeof DecompositionUnitViewSchema>;
-export const DecompositionJobsSchema = z
+export type DecompositionUnitView = z.infer<
+  typeof _DecompositionUnitViewSchema
+>;
+const _DecompositionJobsSchema = z
   .array(LongBookDecompositionJobSchema)
   .max(DECOMPOSITION_MAX_CHAPTERS);
-export type DecompositionResults = z.infer<typeof DecompositionResultsSchema>;
+type DecompositionResults = z.infer<typeof _DecompositionResultsSchema>;
 export interface LongBookDecompositionApi {
   createJob(
     input: CreateDecompositionJobInput
   ): Promise<z.infer<typeof LongBookDecompositionJobSchema>>;
-  listJobs(): Promise<z.infer<typeof DecompositionJobsSchema>>;
+  listJobs(): Promise<z.infer<typeof _DecompositionJobsSchema>>;
   getJob(
     jobId: string
   ): Promise<z.infer<typeof LongBookDecompositionJobSchema>>;

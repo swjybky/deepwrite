@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { DECOMPOSITION_MAX_CHAPTERS, DecompositionIdSchema } from "./limits";
 
-export const DecompositionCharacterTierSchema = z.enum([
+const DecompositionCharacterTierSchema = z.enum([
   "protagonist",
   "major_supporting",
   "minor_supporting",

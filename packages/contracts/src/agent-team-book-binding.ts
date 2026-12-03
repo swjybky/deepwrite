@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ActiveAgentTeams } from "./renderer-primitives";
 
-export const AGENT_TEAM_BOOK_BINDING_MAX_TEAMS = 20;
+const AGENT_TEAM_BOOK_BINDING_MAX_TEAMS = 20;
 
 export const AgentTeamProfileIdSchema = z
   .string()
@@ -14,7 +14,6 @@ export const LinkedAgentTeamIdsSchema = z
   .array(AgentTeamProfileIdSchema)
   .max(AGENT_TEAM_BOOK_BINDING_MAX_TEAMS)
   .refine((ids) => new Set(ids).size === ids.length, "绑定的团队不能重复");
-export type LinkedAgentTeamIds = z.infer<typeof LinkedAgentTeamIdsSchema>;
 
 export const AgentTeamBookIdSchema = z.string().trim().min(1).max(512);
 

@@ -70,14 +70,11 @@ const bookCreationSchemaFields = {
   skillLinks: LinkedSkillIdsByKindInputSchema
 };
 
-export const DeleteCatalogProjectDomainSchema = z.enum([
+const DeleteCatalogProjectDomainSchema = z.enum([
   ...CATALOG_PROJECT_DOMAINS,
   "material-group",
   "skill-group"
 ]);
-export type DeleteCatalogProjectDomain = z.infer<
-  typeof DeleteCatalogProjectDomainSchema
->;
 
 export const CatalogReadDocumentInputSchema = z.discriminatedUnion("target", [
   z
@@ -146,21 +143,12 @@ export type CreateScriptBookInput = z.infer<typeof CreateScriptBookInputSchema>;
 export const CatalogOpenProjectInputSchema = z.object({
   domain: CatalogProjectDomainSchema
 });
-export type CatalogOpenProjectInput = z.infer<
-  typeof CatalogOpenProjectInputSchema
->;
 
 export const CreateShortBookAtPathInputSchema =
   /* @__PURE__ */ createBookAtPathSchema(CreateShortBookInputSchema);
-export type CreateShortBookAtPathInput = z.infer<
-  typeof CreateShortBookAtPathInputSchema
->;
 
 export const CreateScriptBookAtPathInputSchema =
   /* @__PURE__ */ createBookAtPathSchema(CreateScriptBookInputSchema);
-export type CreateScriptBookAtPathInput = z.infer<
-  typeof CreateScriptBookAtPathInputSchema
->;
 
 /** Main hands a downloaded backup to Core, which alone writes project folders. */
 export const RestoreBackupFilesInputSchema = z.object({
@@ -202,9 +190,6 @@ export const OpenCatalogProjectAtPathInputSchema = z.object({
   projectDirectory: z.string().trim().min(1),
   domain: CatalogProjectDomainSchema
 });
-export type OpenCatalogProjectAtPathInput = z.infer<
-  typeof OpenCatalogProjectAtPathInputSchema
->;
 
 export const CatalogOpenProjectResultSchema = z.object({
   domain: CatalogProjectDomainSchema,
@@ -213,14 +198,6 @@ export const CatalogOpenProjectResultSchema = z.object({
 });
 export type CatalogOpenProjectResult = z.infer<
   typeof CatalogOpenProjectResultSchema
->;
-
-export const ImportLegacyBookAtPathInputSchema = z.object({
-  archivePath: z.string().trim().min(1),
-  parentDirectory: z.string().trim().min(1)
-});
-export type ImportLegacyBookAtPathInput = z.infer<
-  typeof ImportLegacyBookAtPathInputSchema
 >;
 
 export const UpdateBookInputSchema = z
@@ -249,7 +226,7 @@ export const UpdateBookInputSchema = z
   );
 export type UpdateBookInput = z.infer<typeof UpdateBookInputSchema>;
 
-export const PlotStructureMutationSchema = z.discriminatedUnion("type", [
+const PlotStructureMutationSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("create"),
@@ -326,7 +303,6 @@ export type MutateCharacterStructureInput = z.infer<
 export const DeleteBookInputSchema = z.object({
   bookId: CatalogIdSchema
 });
-export type DeleteBookInput = z.infer<typeof DeleteBookInputSchema>;
 
 export const DeleteBookResultSchema = z.object({
   bookId: CatalogIdSchema,
@@ -370,7 +346,7 @@ export type CreateDraftSectionInput = z.infer<
   typeof CreateDraftSectionInputSchema
 >;
 
-export const CreateDraftSectionsSectionInputSchema = z
+const CreateDraftSectionsSectionInputSchema = z
   .object({
     clientSectionId: DraftSectionIdSchema,
     title: DraftSectionTitleSchema.optional(),
@@ -382,9 +358,6 @@ export const CreateDraftSectionsSectionInputSchema = z
     wordCountRequirement: z.string().max(1_000).optional()
   })
   .strict();
-export type CreateDraftSectionsSectionInput = z.infer<
-  typeof CreateDraftSectionsSectionInputSchema
->;
 
 export const CreateDraftSectionsInputSchema = z
   .object({
@@ -593,9 +566,6 @@ export const CreateLibraryAtPathInputSchema = z.discriminatedUnion("domain", [
     parentDirectory: LibraryParentDirectorySchema
   })
 ]);
-export type CreateLibraryAtPathInput = z.infer<
-  typeof CreateLibraryAtPathInputSchema
->;
 
 function migrateGroupMutationInput(value: unknown): unknown {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
@@ -663,11 +633,8 @@ export const CreateLibraryGroupAtPathInputSchema = z.object({
   parentDirectory: z.string().trim().min(1),
   input: CreateLibraryGroupInputSchema
 });
-export type CreateLibraryGroupAtPathInput = z.infer<
-  typeof CreateLibraryGroupAtPathInputSchema
->;
 
-export const CreateMaterialLibraryEntryInputSchema = z.object({
+const CreateMaterialLibraryEntryInputSchema = z.object({
   domain: z.literal("material"),
   libraryId: CatalogIdSchema,
   managementScope: LibraryManagementScopeSchema.optional(),
@@ -678,7 +645,7 @@ export const CreateMaterialLibraryEntryInputSchema = z.object({
   force: z.boolean().optional()
 });
 
-export const CreateSkillLibraryEntryInputSchema = z.object({
+const CreateSkillLibraryEntryInputSchema = z.object({
   domain: z.literal("skill"),
   libraryId: CatalogIdSchema,
   managementScope: LibraryManagementScopeSchema.optional(),
@@ -702,15 +669,12 @@ export type ExternalLibrarySourceKind = z.infer<
   typeof ExternalLibrarySourceKindSchema
 >;
 
-export const ExternalLibraryCandidateSchema = z.object({
+const ExternalLibraryCandidateSchema = z.object({
   id: CatalogIdSchema,
   title: CatalogTitleSchema,
   sourceName: z.string().trim().min(1).max(512),
   content: z.string()
 });
-export type ExternalLibraryCandidate = z.infer<
-  typeof ExternalLibraryCandidateSchema
->;
 
 export const ExternalLibrarySelectionResultSchema = z.object({
   candidates: z
@@ -791,14 +755,11 @@ export type MoveLibraryEntryResult = z.infer<
   typeof MoveLibraryEntryResultSchema
 >;
 
-export const UnregisterCatalogProjectDomainSchema = z.enum([
+const UnregisterCatalogProjectDomainSchema = z.enum([
   ...CATALOG_PROJECT_DOMAINS,
   "material-group",
   "skill-group"
 ]);
-export type UnregisterCatalogProjectDomain = z.infer<
-  typeof UnregisterCatalogProjectDomainSchema
->;
 
 export const UnregisterCatalogProjectInputSchema = z.object({
   domain: UnregisterCatalogProjectDomainSchema,
@@ -836,16 +797,13 @@ export type DeleteCatalogProjectResult = z.infer<
   typeof DeleteCatalogProjectResultSchema
 >;
 
-export const DuplicateCatalogProjectDomainSchema = z.enum([
+const DuplicateCatalogProjectDomainSchema = z.enum([
   "book",
   "material",
   "skill",
   "material-group",
   "skill-group"
 ]);
-export type DuplicateCatalogProjectDomain = z.infer<
-  typeof DuplicateCatalogProjectDomainSchema
->;
 
 export const DuplicateCatalogProjectInputSchema = z.object({
   domain: DuplicateCatalogProjectDomainSchema,
@@ -855,7 +813,7 @@ export type DuplicateCatalogProjectInput = z.infer<
   typeof DuplicateCatalogProjectInputSchema
 >;
 
-export const DuplicateCatalogProjectTargetParentsSchema = z
+const DuplicateCatalogProjectTargetParentsSchema = z
   .object({
     materialLibrary: z.string().trim().min(1).optional(),
     materialGroup: z.string().trim().min(1).optional(),
@@ -863,9 +821,6 @@ export const DuplicateCatalogProjectTargetParentsSchema = z
     skillGroup: z.string().trim().min(1).optional()
   })
   .strict();
-export type DuplicateCatalogProjectTargetParents = z.infer<
-  typeof DuplicateCatalogProjectTargetParentsSchema
->;
 
 export const DuplicateCatalogProjectAtPathInputSchema = z
   .object({
@@ -874,9 +829,6 @@ export const DuplicateCatalogProjectAtPathInputSchema = z
     targetParents: DuplicateCatalogProjectTargetParentsSchema
   })
   .strict();
-export type DuplicateCatalogProjectAtPathInput = z.infer<
-  typeof DuplicateCatalogProjectAtPathInputSchema
->;
 
 export const DuplicateCatalogProjectResultSchema = z.object({
   sourceProjectId: CatalogIdSchema,

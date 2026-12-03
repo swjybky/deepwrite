@@ -1,4 +1,5 @@
 import { availableExportPath } from "./export-file-paths";
+import { sanitizeManuscriptFileName } from "./manuscript-export-common";
 import { nativeText } from "./native-i18n";
 import type { BrowserWindow } from "electron";
 import { dialog } from "electron";
@@ -24,21 +25,12 @@ import {
   writeMarkdownWithAssets
 } from "./manuscript-markdown";
 
-const WINDOWS_RESERVED_NAMES =
-  /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/iu;
-
 export function safeLongExportName(label: string, fallback = "未命名"): string {
-  const safe = Array.from(
-    label
-      .replace(/[<>:"/\\|?*\u0000-\u001f]/gu, " ")
-      .replace(/\s+/gu, " ")
-      .trim()
-      .replace(/[. ]+$/gu, "")
-  )
-    .slice(0, 120)
-    .join("");
-  if (!safe || WINDOWS_RESERVED_NAMES.test(safe)) return fallback;
-  return safe;
+  return sanitizeManuscriptFileName(label, {
+    fallback,
+    maxLength: 120,
+    avoidWindowsReserved: true
+  });
 }
 
 export async function writeLongManuscriptExport(

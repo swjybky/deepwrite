@@ -67,30 +67,24 @@ export const ShortBookTemplateDraftSchema = z
     genre: ShortBookGenreSchema
   })
   .strict();
-export type ShortBookTemplateDraft = z.infer<
-  typeof ShortBookTemplateDraftSchema
->;
 
-export const ScriptBookTemplateDraftSchema = z
+const ScriptBookTemplateDraftSchema = z
   .object({
     ...shape,
     workspaceType: z.literal("script"),
     genre: ScriptBookGenreSchema
   })
   .strict();
-export type ScriptBookTemplateDraft = z.infer<
-  typeof ScriptBookTemplateDraftSchema
->;
 
 export const BookTemplateDraftSchema = z.discriminatedUnion("workspaceType", [
   ShortBookTemplateDraftSchema,
   ScriptBookTemplateDraftSchema,
   AcademicBookTemplateDraftSchema
 ]);
-export const BookTemplateSchema = z
+const BookTemplateSchema = z
   .object({ id: CatalogIdSchema, configuration: BookTemplateDraftSchema })
   .strict();
-export const BookTemplateListSchema = z.array(BookTemplateSchema);
+const BookTemplateListSchema = z.array(BookTemplateSchema);
 export const BookTemplateDiskSchema = z.object({
   version: z.literal(1),
   templates: BookTemplateListSchema
@@ -101,17 +95,15 @@ export const SaveBookTemplateInputSchema = z
     configuration: BookTemplateDraftSchema
   })
   .strict();
-export const BookTemplateTargetSchema = z
-  .object({ id: CatalogIdSchema })
-  .strict();
+const BookTemplateTargetSchema = z.object({ id: CatalogIdSchema }).strict();
 export const CreateBookFromTemplateInputSchema = z
   .object({ templateId: CatalogIdSchema, title: CatalogTitleSchema })
   .strict();
-export const BookTemplateDeletedSchema = z.object({ deleted: z.literal(true) });
+const _BookTemplateDeletedSchema = z.object({ deleted: z.literal(true) });
 export type BookTemplate = z.infer<typeof BookTemplateSchema>;
 export type BookTemplateDraft = z.infer<typeof BookTemplateDraftSchema>;
 export type SaveBookTemplateInput = z.infer<typeof SaveBookTemplateInputSchema>;
-export type CreateBookFromTemplateInput = z.infer<
+type CreateBookFromTemplateInput = z.infer<
   typeof CreateBookFromTemplateInputSchema
 >;
 export interface BookTemplatesApi {

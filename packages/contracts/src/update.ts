@@ -27,7 +27,7 @@ export const UpdateManifestSchema = z.object({
 });
 export type UpdateManifest = z.infer<typeof UpdateManifestSchema>;
 
-export const UpdateStatusSchema = z.enum([
+const UpdateStatusSchema = z.enum([
   "idle",
   "checking",
   "available",
@@ -38,7 +38,6 @@ export const UpdateStatusSchema = z.enum([
   "error",
   "unsupported"
 ]);
-export type UpdateStatus = z.infer<typeof UpdateStatusSchema>;
 
 export const UpdateStateSchema = z.object({
   status: UpdateStatusSchema,

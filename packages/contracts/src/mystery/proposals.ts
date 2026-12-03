@@ -8,7 +8,7 @@ import {
 } from "./manifest";
 import { MysteryOperationBatchSchema } from "./operations";
 
-export const MysteryFileChangeSchema = z
+const MysteryFileChangeSchema = z
   .object({
     targetKey: z.string().min(1).max(240),
     target: MysteryDocumentTargetSchema,

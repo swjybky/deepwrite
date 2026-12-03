@@ -11,7 +11,7 @@ export const SiteOfficialQuotaSchema = z.object({
 });
 export type SiteOfficialQuota = z.infer<typeof SiteOfficialQuotaSchema>;
 
-export const ModelsSaveSiteOfficialTokenCommandEnvelopeSchema =
+const ModelsSaveSiteOfficialTokenCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("models.saveSiteOfficialToken"),
     payload: z.object({
@@ -19,25 +19,25 @@ export const ModelsSaveSiteOfficialTokenCommandEnvelopeSchema =
     })
   });
 
-export const ModelsClearSiteOfficialTokenCommandEnvelopeSchema =
+const ModelsClearSiteOfficialTokenCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("models.clearSiteOfficialToken"),
     payload: z.object({})
   });
 
-export const ModelsRefreshSiteOfficialCommandEnvelopeSchema =
+const ModelsRefreshSiteOfficialCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("models.refreshSiteOfficial"),
     payload: z.object({})
   });
 
-export const ModelsQuerySiteOfficialQuotaCommandEnvelopeSchema =
+const ModelsQuerySiteOfficialQuotaCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("models.querySiteOfficialQuota"),
     payload: z.object({})
   });
 
-export const ModelsSetSiteOfficialModelEnabledCommandEnvelopeSchema =
+const ModelsSetSiteOfficialModelEnabledCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("models.setSiteOfficialModelEnabled"),
     payload: z.object({
@@ -46,7 +46,7 @@ export const ModelsSetSiteOfficialModelEnabledCommandEnvelopeSchema =
     })
   });
 
-export const SiteOfficialQuotaMergeInputSchema = z.object({
+const SiteOfficialQuotaMergeInputSchema = z.object({
   sourceKey: z.string().trim().min(1).max(1_024),
   targetRevision: z.string().uuid()
 });
@@ -63,7 +63,7 @@ export type SiteOfficialQuotaMergeResult = z.infer<
   typeof SiteOfficialQuotaMergeResultSchema
 >;
 
-export const ModelsMergeSiteOfficialQuotaCommandEnvelopeSchema =
+const ModelsMergeSiteOfficialQuotaCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("models.mergeSiteOfficialQuota"),
     payload: SiteOfficialQuotaMergeInputSchema

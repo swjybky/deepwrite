@@ -17,8 +17,7 @@ import {
   SubagentAgentModeSchema,
   SubagentWebSearchModeSchema,
   SubagentDrawSettingsSchema,
-  validateSubagentCustomModel,
-  type ShortAgentSubagentModelMode
+  validateSubagentCustomModel
 } from "./subagent-settings";
 
 export * from "./subagent-settings";
@@ -136,15 +135,9 @@ export const ShortAgentSubagentDefinitionsSchema = z
   .array(ShortAgentSubagentDefinitionSchema)
   .max(SHORT_AGENT_SUBAGENT_MAX_COUNT)
   .superRefine(validateUniqueSubagents);
-
-/** Script aliases are intentionally separate so their shape can diverge later. */
-export const ScriptAgentSubagentModelModeSchema =
-  ShortAgentSubagentModelModeSchema;
-export type ScriptAgentSubagentModelMode = ShortAgentSubagentModelMode;
-export const ScriptAgentSubagentDefinitionSchema =
-  ShortAgentSubagentDefinitionSchema;
+const ScriptAgentSubagentDefinitionSchema = ShortAgentSubagentDefinitionSchema;
 export type ScriptAgentSubagentDefinition = ShortAgentSubagentDefinition;
-export const ScriptAgentSubagentDefinitionsSchema = z
+const ScriptAgentSubagentDefinitionsSchema = z
   .array(ScriptAgentSubagentDefinitionSchema)
   .max(SCRIPT_AGENT_SUBAGENT_MAX_COUNT)
   .superRefine(validateUniqueSubagents);
@@ -153,11 +146,10 @@ export const LongAgentSubagentDefinitionsSchema = z
   .max(LONG_AGENT_SUBAGENT_MAX_COUNT)
   .superRefine(validateUniqueSubagents);
 
-export const AgentTeamSchema = z.object({
+const AgentTeamSchema = z.object({
   parentAgentId: ShortWorkspaceAgentIdSchema,
   subagents: ShortAgentSubagentDefinitionsSchema
 });
-export type AgentTeam = z.infer<typeof AgentTeamSchema>;
 
 function validateCompleteAgentTeams(
   teams: readonly { parentAgentId: ShortWorkspaceAgentId }[],
@@ -196,9 +188,6 @@ export const AgentTeamSettingsSchema = z
 export type AgentTeamSettings = z.infer<typeof AgentTeamSettingsSchema>;
 
 export const AgentTeamSettingsInputSchema = AgentTeamSettingsSchema;
-export type AgentTeamSettingsInput = z.infer<
-  typeof AgentTeamSettingsInputSchema
->;
 
 export const DEFAULT_AGENT_TEAM_SETTINGS: AgentTeamSettings = {
   workspaceType: "short",
@@ -209,11 +198,10 @@ export const DEFAULT_AGENT_TEAM_SETTINGS: AgentTeamSettings = {
   }))
 };
 
-export const ScriptAgentTeamSchema = z.object({
+const ScriptAgentTeamSchema = z.object({
   parentAgentId: ScriptWorkspaceAgentIdSchema,
   subagents: ScriptAgentSubagentDefinitionsSchema
 });
-export type ScriptAgentTeam = z.infer<typeof ScriptAgentTeamSchema>;
 
 function validateCompleteScriptAgentTeams(
   teams: readonly { parentAgentId: ScriptWorkspaceAgentId }[],
@@ -256,9 +244,6 @@ export type ScriptAgentTeamSettings = z.infer<
 >;
 
 export const ScriptAgentTeamSettingsInputSchema = ScriptAgentTeamSettingsSchema;
-export type ScriptAgentTeamSettingsInput = z.infer<
-  typeof ScriptAgentTeamSettingsInputSchema
->;
 
 export const WorkspaceAgentTeamSettingsSchema = z.discriminatedUnion(
   "workspaceType",

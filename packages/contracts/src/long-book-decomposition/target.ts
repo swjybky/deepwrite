@@ -18,9 +18,6 @@ export const DecompositionTargetSelectionSchema = z.union([
     groupId: DecompositionIdSchema
   })
 ]);
-export type DecompositionTargetSelection = z.infer<
-  typeof DecompositionTargetSelectionSchema
->;
 const state = z.enum(["ready", "writing", "completed", "missing", "conflict"]);
 export const DecompositionTargetSchema = z
   .discriminatedUnion("kind", [

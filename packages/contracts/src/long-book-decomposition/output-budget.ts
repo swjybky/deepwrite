@@ -24,7 +24,7 @@ const REASONING_SHARE: Record<string, number> = {
 /** Custom levels are unknown, so they reason like `high`. */
 const CUSTOM_REASONING_SHARE = 0.6;
 /** Response limit assumed when the model configuration has none. */
-export const DECOMPOSITION_DEFAULT_MAX_TOKENS = 4096;
+const DECOMPOSITION_DEFAULT_MAX_TOKENS = 4096;
 /**
  * Upper bound of one call's visible output whatever the configuration says:
  * providers often enforce less than the configured limit, and very long
@@ -65,7 +65,7 @@ const ITEM_TOKENS = {
   reviewIssue: 250,
   styleExcerpt: 350
 } as const;
-export type DecompositionOutputItem = keyof typeof ITEM_TOKENS;
+type DecompositionOutputItem = keyof typeof ITEM_TOKENS;
 
 /** Items of one kind that fit in one call, leaving room for the rest of it. */
 export function decompositionBatchLimit(

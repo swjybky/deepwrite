@@ -17,10 +17,10 @@ import {
   BookIdentityCoverRoundSchema
 } from "./record";
 
-export const BookIdentityBookInputSchema = z
+const BookIdentityBookInputSchema = z
   .object({ book: ChatAssistantProjectRefSchema })
   .strict();
-export const BookIdentityAddManualCandidateInputSchema = z.discriminatedUnion(
+const BookIdentityAddManualCandidateInputSchema = z.discriminatedUnion(
   "field",
   [
     BookIdentityBookInputSchema.extend({
@@ -40,7 +40,7 @@ const target = BookIdentityBookInputSchema.extend({
   roundId: BookIdentityIdSchema,
   candidateId: BookIdentityIdSchema
 });
-export const BookIdentityCandidatePatchSchema = z
+const BookIdentityCandidatePatchSchema = z
   .object({
     starred: z.boolean().optional(),
     title: z.string().trim().min(1).max(120).optional(),
@@ -66,13 +66,13 @@ export const BookIdentityCandidatePatchSchema = z
   })
   .strict()
   .refine((patch) => Object.keys(patch).length > 0, "请提供要修改的候选字段。");
-export const BookIdentityUpdateCandidateInputSchema = target.extend({
+const BookIdentityUpdateCandidateInputSchema = target.extend({
   patch: BookIdentityCandidatePatchSchema
 });
 export type BookIdentityUpdateCandidateInput = z.infer<
   typeof BookIdentityUpdateCandidateInputSchema
 >;
-export const BookIdentityAdoptInputSchema = target
+const BookIdentityAdoptInputSchema = target
   .extend({
     field: BookIdentityFieldSchema,
     imageId: BookIdentityIdSchema.optional()
@@ -84,25 +84,23 @@ export const BookIdentityAdoptInputSchema = target
 export type BookIdentityAdoptInput = z.infer<
   typeof BookIdentityAdoptInputSchema
 >;
-export const BookIdentityClearAdoptionInputSchema =
-  BookIdentityBookInputSchema.extend({ field: BookIdentityFieldSchema });
-export const BookIdentityDeleteRoundInputSchema =
-  BookIdentityBookInputSchema.extend({ roundId: BookIdentityIdSchema });
-export const BookIdentityPruneRoundsInputSchema =
-  BookIdentityClearAdoptionInputSchema;
-export const BookIdentityRenderCoverInputSchema = target.extend({
+const BookIdentityClearAdoptionInputSchema = BookIdentityBookInputSchema.extend(
+  { field: BookIdentityFieldSchema }
+);
+const BookIdentityDeleteRoundInputSchema = BookIdentityBookInputSchema.extend({
+  roundId: BookIdentityIdSchema
+});
+const BookIdentityPruneRoundsInputSchema = BookIdentityClearAdoptionInputSchema;
+const BookIdentityRenderCoverInputSchema = target.extend({
   requestId: BookIdentityIdSchema
 });
 export type BookIdentityRenderCoverInput = z.infer<
   typeof BookIdentityRenderCoverInputSchema
 >;
-export const BookIdentityCancelRenderInputSchema = z
+const BookIdentityCancelRenderInputSchema = z
   .object({ requestId: BookIdentityIdSchema })
   .strict();
-export const BookIdentityCancelRenderResultSchema = z
-  .object({ cancelled: z.boolean() })
-  .strict();
-export const BookIdentitySaveComposedCoverInputSchema = target.extend({
+const BookIdentitySaveComposedCoverInputSchema = target.extend({
   imageId: BookIdentityIdSchema,
   layout: CoverLayoutSchema,
   pngBase64: z
@@ -130,9 +128,6 @@ export const BookIdentityExportCoverInputSchema =
 export type BookIdentityExportCoverInput = z.infer<
   typeof BookIdentityExportCoverInputSchema
 >;
-export const BookIdentityExportCoverResultSchema = z
-  .object({ cancelled: z.boolean(), path: z.string().max(4096).optional() })
-  .strict();
 export const BookIdentitySubmitInputSchema = z.discriminatedUnion("field", [
   z
     .object({
@@ -162,13 +157,13 @@ export const BookIdentitySubmitInputSchema = z.discriminatedUnion("field", [
 export type BookIdentitySubmitInput = z.infer<
   typeof BookIdentitySubmitInputSchema
 >;
-export const BookIdentityReadContextInputSchema =
-  BookIdentityBookInputSchema.extend({
-    seedCandidateIds: z.array(BookIdentityIdSchema).max(5).optional()
-  });
-export const BookIdentityAppendRoundInputSchema =
-  BookIdentityBookInputSchema.extend({ round: BookIdentityRoundSchema });
-export const BookIdentityReadCandidateInputSchema = target;
+const BookIdentityReadContextInputSchema = BookIdentityBookInputSchema.extend({
+  seedCandidateIds: z.array(BookIdentityIdSchema).max(5).optional()
+});
+const BookIdentityAppendRoundInputSchema = BookIdentityBookInputSchema.extend({
+  round: BookIdentityRoundSchema
+});
+const BookIdentityReadCandidateInputSchema = target;
 export const BookIdentityReadCandidateResultSchema = z
   .object({
     record: BookIdentityRecordSchema,
@@ -176,7 +171,7 @@ export const BookIdentityReadCandidateResultSchema = z
     candidate: BookCoverCandidateSchema
   })
   .strict();
-export const BookIdentityWriteCoverAssetInputSchema = target.extend({
+const BookIdentityWriteCoverAssetInputSchema = target.extend({
   imageId: BookIdentityIdSchema.optional(),
   image: z
     .object({
@@ -195,9 +190,6 @@ export const BookIdentityWriteCoverAssetInputSchema = target.extend({
     })
     .strict()
 });
-export type BookIdentityWriteCoverAssetInput = z.infer<
-  typeof BookIdentityWriteCoverAssetInputSchema
->;
 export const BookIdentityResolveCoverAssetInputSchema =
   BookIdentityBookInputSchema.extend({
     file: z.union([z.literal("cover.png"), CoverAssetFileSchema])
@@ -215,7 +207,7 @@ export const BookIdentityResolveCoverAssetResultSchema = z
   .strict();
 const envelope = <T extends string, S extends z.ZodType>(type: T, payload: S) =>
   EnvelopeBaseSchema.extend({ type: z.literal(type), payload });
-export const BookIdentityPublicCommandSchemas = [
+const BookIdentityPublicCommandSchemas = [
   envelope("bookIdentity.get", BookIdentityBookInputSchema),
   envelope("bookIdentity.inheritBook", BookIdentityBookInputSchema),
   envelope(
@@ -238,7 +230,7 @@ export const BookIdentityPublicCommandSchemas = [
   ),
   envelope("bookIdentity.exportCover", BookIdentityExportCoverInputSchema)
 ] as const;
-export const BookIdentityInternalCommandSchemas = [
+const BookIdentityInternalCommandSchemas = [
   envelope("bookIdentity.submitRound", BookIdentitySubmitInputSchema),
   envelope("bookIdentity.readContext", BookIdentityReadContextInputSchema),
   envelope("bookIdentity.appendRound", BookIdentityAppendRoundInputSchema),
@@ -260,7 +252,7 @@ export const BookIdentityCommandSchemas = [
   ...BookIdentityPublicCommandSchemas,
   ...BookIdentityInternalCommandSchemas
 ] as const;
-export const BookIdentityUpdatedPayloadSchema = z
+const BookIdentityUpdatedPayloadSchema = z
   .object({
     bookKey: z.string().min(1).max(600),
     revision: z.number().int().nonnegative()

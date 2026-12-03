@@ -122,13 +122,6 @@ export type BookTitleCandidateInput = z.infer<
 export type BookSynopsisCandidateInput = z.infer<
   typeof BookSynopsisCandidateInputSchema
 >;
-export type BookCoverCandidateInput = z.infer<
-  typeof BookCoverCandidateInputSchema
->;
-
-export type TitleCandidate = BookTitleCandidate;
-export type SynopsisCandidate = BookSynopsisCandidate;
-export type CoverCandidate = BookCoverCandidate;
 
 export const BOOK_IDENTITY_CANDIDATE_JSON_SCHEMAS = {
   title: z.toJSONSchema(BookTitleCandidateInputSchema),

@@ -10,13 +10,12 @@ import {
 } from "./manifest";
 import { MysteryAgentIdSchema } from "./agent-settings";
 
-export const MysteryWorkspaceFocusSchema = z
+const MysteryWorkspaceFocusSchema = z
   .object({
     stage: MysteryStageIdSchema,
     target: MysteryDocumentTargetSchema.optional()
   })
   .strict();
-export type MysteryWorkspaceFocus = z.infer<typeof MysteryWorkspaceFocusSchema>;
 
 export const MysteryWorkspaceRuntimeContextSchema = z
   .object({

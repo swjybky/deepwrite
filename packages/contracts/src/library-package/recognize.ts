@@ -32,7 +32,7 @@ import {
 import { stageForFolderName } from "./labels";
 import { isLibraryPackageKind, kindFromStageHints } from "./resolve";
 
-export type LibraryPackageErrorCode = "newerFormat" | "noTextFiles";
+type LibraryPackageErrorCode = "newerFormat" | "noTextFiles";
 
 export class LibraryPackageError extends Error {
   constructor(readonly code: LibraryPackageErrorCode) {

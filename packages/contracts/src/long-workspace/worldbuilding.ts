@@ -64,7 +64,6 @@ export const LongWorldbuildingItemSchema = z
       });
     }
   });
-export type LongWorldbuildingItem = z.infer<typeof LongWorldbuildingItemSchema>;
 
 const LongWorldbuildingCategorySharedShape = {
   id: LongWorldbuildingCategoryIdSchema,
@@ -128,9 +127,6 @@ export const LongWorldbuildingListCategorySchema = z
       paths.add(item.file.path);
     });
   });
-export type LongWorldbuildingListCategory = z.infer<
-  typeof LongWorldbuildingListCategorySchema
->;
 
 export const LongWorldbuildingTextCategorySchema = z
   .object({
@@ -149,9 +145,6 @@ export const LongWorldbuildingTextCategorySchema = z
       });
     }
   });
-export type LongWorldbuildingTextCategory = z.infer<
-  typeof LongWorldbuildingTextCategorySchema
->;
 
 export const LongWorldbuildingCategorySchema = z.discriminatedUnion("format", [
   LongWorldbuildingListCategorySchema,

@@ -6,11 +6,17 @@ import {
   type CloudBackupItem,
   type CloudBackupItemKind
 } from "@deepwrite/contracts";
-import { createZip, readZip, type ZipEntryInput } from "./zip";
+import { formatBytes } from "@deepwrite/shared";
+import {
+  createZip,
+  createZipAsync,
+  readZip,
+  readZipAsync,
+  type ZipEntry
+} from "@deepwrite/shared/node";
 import type { LocalBackupProject } from "./catalog-reader";
 import { hashProjectFiles, toManifestItems } from "./catalog-reader";
 import { backupItemKey } from "./diff";
-import { formatBytes } from "@deepwrite/shared";
 
 export interface CloudBackupSnapshotManifest {
   version: typeof CLOUD_BACKUP_MANIFEST_VERSION;
@@ -42,12 +48,10 @@ export function itemArchivePrefix(
   return `items/${kind}/${id}/`;
 }
 
-export function packBackupSnapshot(
-  machineKey: string,
-  updatedAt: string,
+function buildSnapshotEntries(
   projects: readonly LocalBackupProject[]
-): { manifest: CloudBackupSnapshotManifest; zip: Buffer } {
-  const entries: ZipEntryInput[] = [];
+): ZipEntry[] {
+  const entries: ZipEntry[] = [];
   for (const project of projects) {
     const prefix = itemArchivePrefix(project.kind, project.id);
     for (const file of project.files) {
@@ -57,7 +61,15 @@ export function packBackupSnapshot(
       });
     }
   }
-  const zip = createZip(entries);
+  return entries;
+}
+
+function finalizePackedSnapshot(
+  machineKey: string,
+  updatedAt: string,
+  projects: readonly LocalBackupProject[],
+  zip: Buffer
+): { manifest: CloudBackupSnapshotManifest; zip: Buffer } {
   if (zip.length > CLOUD_BACKUP_QUOTA_BYTES) {
     throw new Error(
       `备份体积 ${formatBytes(zip.length)} 已超过当前 ${formatBytes(CLOUD_BACKUP_QUOTA_BYTES)} 上限。`
@@ -73,6 +85,30 @@ export function packBackupSnapshot(
     },
     zip
   };
+}
+
+export function packBackupSnapshot(
+  machineKey: string,
+  updatedAt: string,
+  projects: readonly LocalBackupProject[]
+): { manifest: CloudBackupSnapshotManifest; zip: Buffer } {
+  const zip = createZip(buildSnapshotEntries(projects), {
+    allowEmpty: true,
+    normalizeSlashes: true
+  });
+  return finalizePackedSnapshot(machineKey, updatedAt, projects, zip);
+}
+
+export async function packBackupSnapshotAsync(
+  machineKey: string,
+  updatedAt: string,
+  projects: readonly LocalBackupProject[]
+): Promise<{ manifest: CloudBackupSnapshotManifest; zip: Buffer }> {
+  const zip = await createZipAsync(buildSnapshotEntries(projects), {
+    allowEmpty: true,
+    normalizeSlashes: true
+  });
+  return finalizePackedSnapshot(machineKey, updatedAt, projects, zip);
 }
 
 export function parseSnapshotManifest(
@@ -123,16 +159,11 @@ function extractProjectFiles(
   return files;
 }
 
-/** Decode once and validate every selected project before the first local write. */
-export function readBackupSnapshot(
-  zip: Buffer,
-  manifest: CloudBackupSnapshotManifest | null,
+function validateAndCollectProjects(
+  entries: ReadonlyMap<string, Buffer>,
+  manifest: CloudBackupSnapshotManifest,
   changes: readonly CloudBackupChange[]
 ): Map<string, Array<{ relativePath: string; data: Buffer }>> {
-  if (!manifest || zip.length !== manifest.sizeBytes) {
-    throw new Error("云端备份文件与预览不一致，请重新预览后再同步。");
-  }
-  const entries = readZip(zip);
   const items = new Map(
     manifest.items.map((item) => [backupItemKey(item), item])
   );
@@ -159,4 +190,29 @@ export function readBackupSnapshot(
     projects.set(key, files);
   }
   return projects;
+}
+
+/** Decode once and validate every selected project before the first local write. */
+export function readBackupSnapshot(
+  zip: Buffer,
+  manifest: CloudBackupSnapshotManifest | null,
+  changes: readonly CloudBackupChange[]
+): Map<string, Array<{ relativePath: string; data: Buffer }>> {
+  if (!manifest || zip.length !== manifest.sizeBytes) {
+    throw new Error("云端备份文件与预览不一致，请重新预览后再同步。");
+  }
+  const entries = readZip(zip);
+  return validateAndCollectProjects(entries, manifest, changes);
+}
+
+export async function readBackupSnapshotAsync(
+  zip: Buffer,
+  manifest: CloudBackupSnapshotManifest | null,
+  changes: readonly CloudBackupChange[]
+): Promise<Map<string, Array<{ relativePath: string; data: Buffer }>>> {
+  if (!manifest || zip.length !== manifest.sizeBytes) {
+    throw new Error("云端备份文件与预览不一致，请重新预览后再同步。");
+  }
+  const entries = await readZipAsync(zip);
+  return validateAndCollectProjects(entries, manifest, changes);
 }

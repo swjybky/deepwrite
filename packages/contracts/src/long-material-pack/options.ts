@@ -6,7 +6,7 @@ import {
   LONG_MATERIAL_SECTIONS
 } from "./constants";
 
-export const LongMaterialSectionSchema = z.enum(LONG_MATERIAL_SECTIONS);
+const LongMaterialSectionSchema = z.enum(LONG_MATERIAL_SECTIONS);
 
 export const LongMaterialPackOptionsSchema = z
   .object({
@@ -35,7 +35,7 @@ export type LongMaterialPackOptions = z.infer<
   typeof LongMaterialPackOptionsSchema
 >;
 
-export const LongMaterialPackTargetSchema = z.discriminatedUnion("action", [
+const LongMaterialPackTargetSchema = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("create"),
@@ -46,9 +46,6 @@ export const LongMaterialPackTargetSchema = z.discriminatedUnion("action", [
     .object({ action: z.literal("update"), packId: LongMaterialPackIdSchema })
     .strict()
 ]);
-export type LongMaterialPackTarget = z.infer<
-  typeof LongMaterialPackTargetSchema
->;
 
 export const LongMaterialPackRequestSchema = z
   .object({

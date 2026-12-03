@@ -36,7 +36,7 @@ import {
 } from "./catalog";
 import { EnvelopeBaseSchema } from "./envelope";
 
-export const LIBRARY_AGENT_SKILL_MAX_CONTENT_LENGTH = 20_000;
+const LIBRARY_AGENT_SKILL_MAX_CONTENT_LENGTH = 20_000;
 
 export const LibraryAgentDomainSchema = z.enum(LIBRARY_AGENT_DOMAINS);
 export type LibraryAgentDomain = z.infer<typeof LibraryAgentDomainSchema>;
@@ -49,7 +49,7 @@ const LibraryAgentSystemPromptSchema = z
     message: "System prompt must contain non-whitespace text."
   });
 
-export const LIBRARY_AGENT_SKILL_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const LIBRARY_AGENT_SKILL_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 export const LibraryAgentSkillSchema = z.object({
   id: z.string().trim().regex(LIBRARY_AGENT_SKILL_ID_PATTERN),
@@ -91,7 +91,7 @@ const UniqueLibraryAgentSkillsSchema = z
     });
   });
 
-export const LibraryAgentReadAccessSchema = z.object({
+const LibraryAgentReadAccessSchema = z.object({
   skills: UniqueLibraryAgentSkillsSchema
 });
 export type LibraryAgentReadAccess = z.infer<
@@ -143,7 +143,7 @@ export const LibraryAgentSettingsSchema = z
   );
 export type LibraryAgentSettings = z.infer<typeof LibraryAgentSettingsSchema>;
 
-export const LibraryAgentSettingsInputAgentSchema = z.object({
+const LibraryAgentSettingsInputAgentSchema = z.object({
   domain: LibraryAgentDomainSchema,
   systemPrompt: LibraryAgentSystemPromptSchema,
   readAccess: LibraryAgentReadAccessSchema
@@ -222,24 +222,24 @@ const LibraryAgentEntrySnapshotBaseSchema = z
     }
   });
 
-export const MaterialLibraryAgentEntrySnapshotSchema =
+const MaterialLibraryAgentEntrySnapshotSchema =
   LibraryAgentEntrySnapshotBaseSchema.extend({
     stageId: MaterialStageIdSchema
   });
-export const SkillLibraryAgentEntrySnapshotSchema =
+const SkillLibraryAgentEntrySnapshotSchema =
   LibraryAgentEntrySnapshotBaseSchema.extend({
     stageId: SkillStageIdSchema
   });
-export type MaterialLibraryAgentEntrySnapshot = z.infer<
+type MaterialLibraryAgentEntrySnapshot = z.infer<
   typeof MaterialLibraryAgentEntrySnapshotSchema
 >;
-export type SkillLibraryAgentEntrySnapshot = z.infer<
+type SkillLibraryAgentEntrySnapshot = z.infer<
   typeof SkillLibraryAgentEntrySnapshotSchema
 >;
 export type LibraryAgentEntrySnapshot =
   MaterialLibraryAgentEntrySnapshot | SkillLibraryAgentEntrySnapshot;
 
-export const LibraryAgentReadableLibrarySchema = z.object({
+const LibraryAgentReadableLibrarySchema = z.object({
   libraryId: z.string().trim().min(1).max(512),
   title: z.string().trim().min(1).max(256),
   kind: z.string().trim().min(1).max(64),
@@ -443,16 +443,6 @@ export const LibraryAgentsResetCommandEnvelopeSchema =
     type: z.literal("libraryAgents.reset"),
     payload: z.object({ domain: LibraryAgentDomainSchema.optional() })
   });
-
-export type LibraryAgentsListCommandEnvelope = z.infer<
-  typeof LibraryAgentsListCommandEnvelopeSchema
->;
-export type LibraryAgentsSaveCommandEnvelope = z.infer<
-  typeof LibraryAgentsSaveCommandEnvelopeSchema
->;
-export type LibraryAgentsResetCommandEnvelope = z.infer<
-  typeof LibraryAgentsResetCommandEnvelopeSchema
->;
 
 export const CatalogReadLibraryAgentLibraryCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({

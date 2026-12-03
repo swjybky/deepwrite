@@ -8,10 +8,7 @@ import { LongTimestampSchema } from "./long-workspace/primitives";
  * proposal can be undone later. Core owns the stored snapshot; callers only
  * hold its id.
  */
-export const LongRestorePointIdSchema = z
-  .string()
-  .regex(/^restore_[0-9a-z]{8,64}$/u);
-export type LongRestorePointId = z.infer<typeof LongRestorePointIdSchema>;
+const LongRestorePointIdSchema = z.string().regex(/^restore_[0-9a-z]{8,64}$/u);
 
 export const LongRestorePointSchema = z
   .object({

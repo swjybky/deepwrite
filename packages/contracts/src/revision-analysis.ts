@@ -6,7 +6,7 @@ const text = z
   .string()
   .max(REVISION_TEXT_LIMIT)
   .refine((v) => Boolean(v.trim()), "请粘贴正文。");
-export const RevisionChangeSchema = z.object({
+const RevisionChangeSchema = z.object({
   id: z.string().min(1).max(120),
   before: z.string().max(REVISION_TEXT_LIMIT),
   after: z.string().max(REVISION_TEXT_LIMIT),

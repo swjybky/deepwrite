@@ -12,7 +12,7 @@ import {
 
 export * from "./chat-assistant-base";
 
-export const ChatAssistantSoftwareContextSchema = z
+const ChatAssistantSoftwareContextSchema = z
   .object({
     name: z.literal("DeepWrite"),
     version: z.string().trim().min(1).max(64),
@@ -22,12 +22,9 @@ export const ChatAssistantSoftwareContextSchema = z
     timezone: z.string().trim().min(1).max(120)
   })
   .strict();
-export type ChatAssistantSoftwareContext = z.infer<
-  typeof ChatAssistantSoftwareContextSchema
->;
 
 /** A deliberately redacted model descriptor exposed to the assistant. */
-export const ChatAssistantModelConfigSchema = z
+const ChatAssistantModelConfigSchema = z
   .object({
     id: z.string().trim().min(1).max(120),
     label: z.string().trim().min(1).max(120),
@@ -47,19 +44,8 @@ export const ChatAssistantModelConfigSchema = z
     cache: z.number().finite().nonnegative().optional()
   })
   .strict();
-export type ChatAssistantModelConfig = z.infer<
-  typeof ChatAssistantModelConfigSchema
->;
 
-export const ChatAssistantUsagePeriodSchema = z.enum([
-  "today",
-  "7d",
-  "30d",
-  "all"
-]);
-export type ChatAssistantUsagePeriod = z.infer<
-  typeof ChatAssistantUsagePeriodSchema
->;
+const ChatAssistantUsagePeriodSchema = z.enum(["today", "7d", "30d", "all"]);
 
 /**
  * What the chat agents may know about the app: software facts, catalog and

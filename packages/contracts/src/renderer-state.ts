@@ -47,16 +47,11 @@ export type RendererStateLoadResult = z.infer<
 export const RendererStateMutationResultSchema = z
   .object({ ok: z.literal(true) })
   .strict();
-export type RendererStateMutationResult = z.infer<
-  typeof RendererStateMutationResultSchema
->;
 
-export const RendererStateLoadCommandEnvelopeSchema = EnvelopeBaseSchema.extend(
-  {
-    type: z.literal("rendererState.load"),
-    payload: z.object({ key: RendererStateKeySchema }).strict()
-  }
-);
+const RendererStateLoadCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("rendererState.load"),
+  payload: z.object({ key: RendererStateKeySchema }).strict()
+});
 
 export const RendererStateSaveCommandEnvelopeSchema = EnvelopeBaseSchema.extend(
   {
@@ -65,16 +60,15 @@ export const RendererStateSaveCommandEnvelopeSchema = EnvelopeBaseSchema.extend(
   }
 );
 
-export const RendererStateRemoveCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("rendererState.remove"),
-    payload: z.object({ key: RendererStateKeySchema }).strict()
-  });
+const RendererStateRemoveCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("rendererState.remove"),
+  payload: z.object({ key: RendererStateKeySchema }).strict()
+});
 
 export const RendererStateHistoryKeysResultSchema = z.array(
   RendererStateKeySchema
 );
-export const RendererStateListHistoryKeysCommandEnvelopeSchema =
+const RendererStateListHistoryKeysCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("rendererState.listHistoryKeys"),
     payload: z.object({}).strict()
@@ -120,7 +114,7 @@ export type RendererStateHistoryMigration = z.infer<
 export const RendererStateMigrationResultSchema = z
   .object({ ok: z.boolean() })
   .strict();
-export const RendererStateMigrateHistoryCommandEnvelopeSchema =
+const RendererStateMigrateHistoryCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("rendererState.migrateHistory"),
     payload: RendererStateHistoryMigrationSchema
@@ -140,13 +134,12 @@ export interface ConversationPersistenceApi {
   remove(key: string): Promise<void>;
 }
 
-export const RendererStateFlushReadyCommandEnvelopeSchema =
-  EnvelopeBaseSchema.extend({
-    type: z.literal("rendererState.flushReady"),
-    payload: z.object({ enabled: z.boolean() }).strict()
-  });
+const RendererStateFlushReadyCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("rendererState.flushReady"),
+  payload: z.object({ enabled: z.boolean() }).strict()
+});
 
-export const RendererStateFlushCompletedCommandEnvelopeSchema =
+const RendererStateFlushCompletedCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("rendererState.flushCompleted"),
     payload: z
@@ -166,19 +159,19 @@ export const RendererStateCompactionUpdatedEventEnvelopeSchema =
     payload: z.object({ status: ConversationCompactionStatusSchema }).strict()
   });
 
-export const RendererStateCompactionStatusCommandEnvelopeSchema =
+const RendererStateCompactionStatusCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("rendererState.compactionStatus"),
     payload: z.object({}).strict()
   });
 
-export const RendererStateCompactConversationsCommandEnvelopeSchema =
+const RendererStateCompactConversationsCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("rendererState.compactConversations"),
     payload: z.object({ force: z.boolean().optional() }).strict()
   });
 
-export const RendererStateReleaseCompactionBackupCommandEnvelopeSchema =
+const RendererStateReleaseCompactionBackupCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("rendererState.releaseCompactionBackup"),
     payload: z.object({}).strict()

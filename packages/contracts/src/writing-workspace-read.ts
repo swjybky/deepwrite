@@ -18,7 +18,7 @@ const scope = {
   bookType: z.enum(["short", "script", "academic"])
 };
 
-export const WritingReadQuerySchema = z.discriminatedUnion("mode", [
+const WritingReadQuerySchema = z.discriminatedUnion("mode", [
   z
     .object({
       mode: z.literal("index"),
@@ -133,7 +133,7 @@ export const AcademicWritingIndexSchema = z.object({
 });
 export type AcademicWritingIndex = z.infer<typeof AcademicWritingIndexSchema>;
 
-export const WritingSearchMatchKindSchema = z.enum([
+const WritingSearchMatchKindSchema = z.enum([
   "thesis_overview",
   "terminology",
   "reference_card",
@@ -149,7 +149,7 @@ export type WritingSearchMatchKind = z.infer<
   typeof WritingSearchMatchKindSchema
 >;
 
-export const WritingSearchMatchSchema = z.object({
+const WritingSearchMatchSchema = z.object({
   kind: WritingSearchMatchKindSchema,
   objectId: id,
   documentId: id,

@@ -81,7 +81,7 @@ export const AgentSteerCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
   payload: SessionSteerCommandPayloadSchema
 }).superRefine(validateSteerCommandContext);
 
-export const SteeringAttachmentSummarySchema = z.object({
+const SteeringAttachmentSummarySchema = z.object({
   id: z.string().min(1).max(120),
   name: z.string().trim().min(1).max(240),
   kind: z.literal("text"),
@@ -94,16 +94,15 @@ export type SteeringAttachmentSummary = z.infer<
 >;
 
 /** The steering message entered the run's context before a model call. */
-export const AgentSteeringDeliveredPayloadSchema =
-  AgentEventIdentitySchema.extend({
-    steerId: SteerIdSchema,
-    content: z.string().min(1).max(SESSION_PROMPT_MAX_MESSAGE_LENGTH),
-    attachments: z
-      .array(SteeringAttachmentSummarySchema)
-      .max(PROMPT_ATTACHMENT_MAX_ITEMS)
-      .optional(),
-    deliveredAt: z.string().datetime()
-  });
+const AgentSteeringDeliveredPayloadSchema = AgentEventIdentitySchema.extend({
+  steerId: SteerIdSchema,
+  content: z.string().min(1).max(SESSION_PROMPT_MAX_MESSAGE_LENGTH),
+  attachments: z
+    .array(SteeringAttachmentSummarySchema)
+    .max(PROMPT_ATTACHMENT_MAX_ITEMS)
+    .optional(),
+  deliveredAt: z.string().datetime()
+});
 export type AgentSteeringDeliveredPayload = z.infer<
   typeof AgentSteeringDeliveredPayloadSchema
 >;

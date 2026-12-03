@@ -113,7 +113,7 @@ export function dwPresetMemberSystemPrompt(
   return `DW 预设成员：${preset.name} v${preset.version}。运行时使用预设编译出的提示词。`;
 }
 
-export interface DwPresetMemberUpdate {
+interface DwPresetMemberUpdate {
   member: DwPresetMember;
   defaultModeReset: boolean;
   droppedOverrides: string[];

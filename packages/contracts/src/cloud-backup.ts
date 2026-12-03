@@ -5,7 +5,7 @@ export const CLOUD_BACKUP_IPC_CHANNEL = "deepwrite:cloud-backup" as const;
 export const CLOUD_BACKUP_QUOTA_BYTES = 100 * 1024 * 1024;
 export const CLOUD_BACKUP_MANIFEST_VERSION = 1 as const;
 
-export const CLOUD_BACKUP_ITEM_KINDS = [
+const CLOUD_BACKUP_ITEM_KINDS = [
   "book",
   "long-book",
   "material-library",
@@ -16,17 +16,11 @@ export const CLOUD_BACKUP_ITEM_KINDS = [
 export const CloudBackupItemKindSchema = z.enum(CLOUD_BACKUP_ITEM_KINDS);
 export type CloudBackupItemKind = z.infer<typeof CloudBackupItemKindSchema>;
 
-export const CLOUD_BACKUP_CHANGE_KINDS = [
-  "add",
-  "overwrite",
-  "keep",
-  "drop"
-] as const;
-export const CloudBackupChangeKindSchema = z.enum(CLOUD_BACKUP_CHANGE_KINDS);
-export type CloudBackupChangeKind = z.infer<typeof CloudBackupChangeKindSchema>;
+const CLOUD_BACKUP_CHANGE_KINDS = ["add", "overwrite", "keep", "drop"] as const;
+const CloudBackupChangeKindSchema = z.enum(CLOUD_BACKUP_CHANGE_KINDS);
 
-export const CLOUD_BACKUP_DIRECTIONS = ["upload", "download"] as const;
-export const CloudBackupDirectionSchema = z.enum(CLOUD_BACKUP_DIRECTIONS);
+const CLOUD_BACKUP_DIRECTIONS = ["upload", "download"] as const;
+const CloudBackupDirectionSchema = z.enum(CLOUD_BACKUP_DIRECTIONS);
 export type CloudBackupDirection = z.infer<typeof CloudBackupDirectionSchema>;
 
 export const CloudBackupMachineKeySchema = z
@@ -36,7 +30,6 @@ export const CloudBackupMachineKeySchema = z
     /^DW-[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}$/u,
     "备份密钥格式无效。"
   );
-export type CloudBackupMachineKey = z.infer<typeof CloudBackupMachineKeySchema>;
 
 export const CloudBackupItemSchema = z
   .object({
@@ -49,7 +42,7 @@ export const CloudBackupItemSchema = z
   .strict();
 export type CloudBackupItem = z.infer<typeof CloudBackupItemSchema>;
 
-export const CloudBackupChangeSchema = z
+const CloudBackupChangeSchema = z
   .object({
     kind: CloudBackupItemKindSchema,
     change: CloudBackupChangeKindSchema,
@@ -126,7 +119,7 @@ export const CloudBackupIpcRequestSchema = z.discriminatedUnion("operation", [
 export type CloudBackupIpcRequest = z.infer<typeof CloudBackupIpcRequestSchema>;
 
 /** A project Core has registered, so Main can pack it without reading Core's registries. */
-export const BackupProjectRegistrationSchema = z.object({
+const BackupProjectRegistrationSchema = z.object({
   kind: CloudBackupItemKindSchema,
   id: z.string().min(1),
   projectDirectory: z.string().min(1)

@@ -41,10 +41,8 @@ export const DocumentVersionTargetSchema = z.discriminatedUnion("workspace", [
 ]);
 export type DocumentVersionTarget = z.infer<typeof DocumentVersionTargetSchema>;
 
-export const DocumentVersionIdSchema = z
-  .string()
-  .regex(/^v[1-9]\d*-[0-9a-f]{8}$/u);
-export const DocumentVersionCurrentSchema = z
+const DocumentVersionIdSchema = z.string().regex(/^v[1-9]\d*-[0-9a-f]{8}$/u);
+const DocumentVersionCurrentSchema = z
   .object({
     sha256: z.string().regex(/^[0-9a-f]{64}$/u),
     charCount: z.number().int().nonnegative()
@@ -104,7 +102,7 @@ export const DocumentVersionIndexSchema = z
   .strict();
 export type DocumentVersionIndex = z.infer<typeof DocumentVersionIndexSchema>;
 
-export const ListDocumentVersionsInputSchema = z
+const ListDocumentVersionsInputSchema = z
   .object({ target: DocumentVersionTargetSchema })
   .strict();
 export type ListDocumentVersionsInput = z.infer<
@@ -120,17 +118,14 @@ export type ListDocumentVersionsResult = z.infer<
   typeof ListDocumentVersionsResultSchema
 >;
 
-export const ReadDocumentVersionInputSchema =
-  ListDocumentVersionsInputSchema.extend({
-    versionId: DocumentVersionIdSchema
-  }).strict();
-export type ReadDocumentVersionInput = z.infer<
-  typeof ReadDocumentVersionInputSchema
->;
+const ReadDocumentVersionInputSchema = ListDocumentVersionsInputSchema.extend({
+  versionId: DocumentVersionIdSchema
+}).strict();
+type ReadDocumentVersionInput = z.infer<typeof ReadDocumentVersionInputSchema>;
 export const ReadDocumentVersionResultSchema = z
   .object({ version: DocumentVersionSummarySchema, content: z.string() })
   .strict();
-export type ReadDocumentVersionResult = z.infer<
+type ReadDocumentVersionResult = z.infer<
   typeof ReadDocumentVersionResultSchema
 >;
 
@@ -204,10 +199,3 @@ export const DocumentVersionCommandEnvelopeSchema = z.discriminatedUnion(
 export type DocumentVersionCommandEnvelope = z.infer<
   typeof DocumentVersionCommandEnvelopeSchema
 >;
-
-export const DOCUMENT_VERSION_ERROR_CODES = [
-  "version.unavailable",
-  "version.conflict",
-  "version.busy",
-  "version.disabled"
-] as const;

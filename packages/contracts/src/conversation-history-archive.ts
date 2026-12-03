@@ -5,7 +5,7 @@ import {
 } from "./conversation-history-mutations";
 import { ConversationHistorySessionSchema } from "./conversation-history-queries";
 
-export const ConversationHistoryArchiveCursorSchema = z
+const ConversationHistoryArchiveCursorSchema = z
   .object({
     updatedAt: z.string().max(1024),
     key: ConversationHistoryKeySchema,

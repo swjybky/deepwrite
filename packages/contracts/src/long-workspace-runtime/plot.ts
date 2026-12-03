@@ -10,14 +10,14 @@ import {
 } from "../long-workspace";
 import { LONG_FORESHADOWING_DIRECTORY_MAX_ENTRIES } from "../long-workspace-limits";
 
-export const LONG_PLOT_FOCUS_SECTIONS = [
+const LONG_PLOT_FOCUS_SECTIONS = [
   "book_line",
   "plot_point",
   "chapter_card",
   "foreshadowing"
 ] as const;
 
-export const LongForeshadowingDirectoryEntrySchema = z
+const LongForeshadowingDirectoryEntrySchema = z
   .object({
     foreshadowingId: LongForeshadowingIdSchema,
     title: z.string().trim().min(1).max(256),
@@ -27,7 +27,7 @@ export const LongForeshadowingDirectoryEntrySchema = z
   })
   .strict();
 
-export const LongForeshadowingDirectorySnapshotSchema = z
+const LongForeshadowingDirectorySnapshotSchema = z
   .object({
     totalCount: z.number().int().nonnegative().max(100_000),
     omittedCount: z.number().int().nonnegative().max(100_000),

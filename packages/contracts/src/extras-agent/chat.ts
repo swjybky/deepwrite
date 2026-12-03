@@ -25,7 +25,6 @@ export const ChatNormalProfileSchema = z.object({
   builtin: z.boolean().optional(),
   systemPrompt: ChatPromptSchema
 });
-export type ChatNormalProfile = z.infer<typeof ChatNormalProfileSchema>;
 
 export const CHAT_PROJECT_DEFAULT_PROFILE_ID = "default";
 export const ChatProjectProfileIdSchema = z.string().trim().min(1).max(600);

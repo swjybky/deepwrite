@@ -5,9 +5,7 @@ import {
   BookIdentityIdSchema
 } from "../book-identity/limits";
 import { ImagePresetIdSchema } from "./presets";
-
-export const IMAGE_MODEL_MAX_PROFILES = 12;
-export const ImageModelProfileSchema = z
+const ImageModelProfileSchema = z
   .object({
     id: BookIdentityIdSchema,
     presetId: ImagePresetIdSchema,
@@ -21,7 +19,7 @@ export const ImageModelProfileSchema = z
   })
   .strict();
 export type ImageModelProfile = z.infer<typeof ImageModelProfileSchema>;
-export const ImageModelProfileInputSchema = ImageModelProfileSchema.omit({
+const ImageModelProfileInputSchema = ImageModelProfileSchema.omit({
   hasApiKey: true
 }).extend({
   id: BookIdentityIdSchema.optional(),

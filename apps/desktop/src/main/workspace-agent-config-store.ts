@@ -109,57 +109,23 @@ export class WorkspaceAgentConfigStore {
     rawInput: WorkspaceAgentSettingsInput
   ): Promise<WorkspaceAgentSettings> {
     const input = WorkspaceAgentSettingsInputSchema.parse(rawInput);
-    let saved: WorkspaceAgentSettings | undefined;
-    const operation = this.writeChain.then(() =>
-      withConfigurationLock(this.shortSettingsPath, async () => {
-        if (input.workspaceType === "script") {
-          const baseline = input.baseAgents;
-          const normalized: ScriptWorkspaceAgentSettingsInput = {
-            workspaceType: "script",
-            agents: input.agents.map((agent) => ({
-              ...agent,
-              welcomeShortcuts: cloneScriptWelcomeShortcuts(
-                agent.welcomeShortcuts
-              ),
-              readAccess: cloneScriptReadAccess(agent.readAccess)
-            }))
-          };
-          const current = baseline ? await this.readScriptInput() : normalized;
-          const next = baseline
-            ? {
-                workspaceType: "script" as const,
-                agents: mergeSettingsById(
-                  current.agents,
-                  normalized.agents,
-                  baseline,
-                  (agent) => agent.id
-                )
-              }
-            : normalized;
-          await this.writeScriptInput(next);
-          saved = toPublicScriptWorkspaceAgentSettings(next);
-          return;
-        }
-        const normalized: ShortWorkspaceAgentSettingsInput = {
-          workspaceType: "short",
-          defaultPlotStageIds: [...input.defaultPlotStageIds],
+    return this.runWrite(async () => {
+      if (input.workspaceType === "script") {
+        const baseline = input.baseAgents;
+        const normalized: ScriptWorkspaceAgentSettingsInput = {
+          workspaceType: "script",
           agents: input.agents.map((agent) => ({
             ...agent,
-            welcomeShortcuts: cloneWelcomeShortcuts(agent.welcomeShortcuts),
-            readAccess: cloneReadAccess(agent.readAccess)
+            welcomeShortcuts: cloneScriptWelcomeShortcuts(
+              agent.welcomeShortcuts
+            ),
+            readAccess: cloneScriptReadAccess(agent.readAccess)
           }))
         };
-        const baseline = input.baseAgents;
-        const current = baseline ? await this.readInput() : normalized;
+        const current = baseline ? await this.readScriptInput() : normalized;
         const next = baseline
           ? {
-              workspaceType: "short" as const,
-              defaultPlotStageIds: sameSettingsValue(
-                normalized.defaultPlotStageIds,
-                input.baseDefaultPlotStageIds
-              )
-                ? current.defaultPlotStageIds
-                : normalized.defaultPlotStageIds,
+              workspaceType: "script" as const,
               agents: mergeSettingsById(
                 current.agents,
                 normalized.agents,
@@ -168,16 +134,40 @@ export class WorkspaceAgentConfigStore {
               )
             }
           : normalized;
-        await this.writeInput(next);
-        saved = toPublicShortWorkspaceAgentSettings(next);
-      })
-    );
-    this.writeChain = operation.then(
-      () => undefined,
-      () => undefined
-    );
-    await operation;
-    return saved!;
+        await this.writeScriptInput(next);
+        return toPublicScriptWorkspaceAgentSettings(next);
+      }
+      const normalized: ShortWorkspaceAgentSettingsInput = {
+        workspaceType: "short",
+        defaultPlotStageIds: [...input.defaultPlotStageIds],
+        agents: input.agents.map((agent) => ({
+          ...agent,
+          welcomeShortcuts: cloneWelcomeShortcuts(agent.welcomeShortcuts),
+          readAccess: cloneReadAccess(agent.readAccess)
+        }))
+      };
+      const baseline = input.baseAgents;
+      const current = baseline ? await this.readInput() : normalized;
+      const next = baseline
+        ? {
+            workspaceType: "short" as const,
+            defaultPlotStageIds: sameSettingsValue(
+              normalized.defaultPlotStageIds,
+              input.baseDefaultPlotStageIds
+            )
+              ? current.defaultPlotStageIds
+              : normalized.defaultPlotStageIds,
+            agents: mergeSettingsById(
+              current.agents,
+              normalized.agents,
+              baseline,
+              (agent) => agent.id
+            )
+          }
+        : normalized;
+      await this.writeInput(next);
+      return toPublicShortWorkspaceAgentSettings(next);
+    });
   }
 
   async reset(): Promise<ShortWorkspaceAgentSettings>;
@@ -206,68 +196,52 @@ export class WorkspaceAgentConfigStore {
       workspaceTypeOrAgentId === "short" || workspaceTypeOrAgentId === "script"
         ? rawAgentId
         : workspaceTypeOrAgentId;
-    let saved: WorkspaceAgentSettings | undefined;
-    const operation = this.writeChain.then(() =>
-      withConfigurationLock(this.shortSettingsPath, async () => {
-        if (workspaceType === "script") {
-          const scriptAgentId = agentId as ScriptWorkspaceAgentId | undefined;
-          const next = scriptAgentId
-            ? await this.readScriptInput()
-            : scriptDefaultsAsInput();
-          if (scriptAgentId) {
-            const builtin = defaultScriptProfile(scriptAgentId);
-            const index = next.agents.findIndex(
-              (agent) => agent.id === scriptAgentId
-            );
-            const replacement = {
-              id: builtin.id,
-              systemPrompt: builtin.systemPrompt,
-              welcomeShortcuts: cloneScriptWelcomeShortcuts(
-                builtin.welcomeShortcuts
-              ),
-              readAccess: cloneScriptReadAccess(builtin.readAccess)
-            };
-            if (index >= 0) {
-              next.agents[index] = replacement;
-            } else {
-              next.agents.push(replacement);
-            }
-          }
-          const validated = ScriptWorkspaceAgentSettingsInputSchema.parse(next);
-          await this.writeScriptInput(validated);
-          saved = toPublicScriptWorkspaceAgentSettings(validated);
-          return;
-        }
-        const shortAgentId = agentId as ShortWorkspaceAgentId | undefined;
-        const next = shortAgentId ? await this.readInput() : defaultsAsInput();
-        if (shortAgentId) {
-          const builtin = defaultProfile(shortAgentId);
+    return this.runWrite(async () => {
+      if (workspaceType === "script") {
+        const scriptAgentId = agentId as ScriptWorkspaceAgentId | undefined;
+        const next = scriptAgentId
+          ? await this.readScriptInput()
+          : scriptDefaultsAsInput();
+        if (scriptAgentId) {
+          const builtin = defaultScriptProfile(scriptAgentId);
           const index = next.agents.findIndex(
-            (agent) => agent.id === shortAgentId
+            (agent) => agent.id === scriptAgentId
           );
           const replacement = {
             id: builtin.id,
             systemPrompt: builtin.systemPrompt,
-            welcomeShortcuts: cloneWelcomeShortcuts(builtin.welcomeShortcuts),
-            readAccess: cloneReadAccess(builtin.readAccess)
+            welcomeShortcuts: cloneScriptWelcomeShortcuts(
+              builtin.welcomeShortcuts
+            ),
+            readAccess: cloneScriptReadAccess(builtin.readAccess)
           };
-          if (index >= 0) {
-            next.agents[index] = replacement;
-          } else {
-            next.agents.push(replacement);
-          }
+          if (index >= 0) next.agents[index] = replacement;
+          else next.agents.push(replacement);
         }
-        const validated = ShortWorkspaceAgentSettingsInputSchema.parse(next);
-        await this.writeInput(validated);
-        saved = toPublicShortWorkspaceAgentSettings(validated);
-      })
-    );
-    this.writeChain = operation.then(
-      () => undefined,
-      () => undefined
-    );
-    await operation;
-    return saved!;
+        const validated = ScriptWorkspaceAgentSettingsInputSchema.parse(next);
+        await this.writeScriptInput(validated);
+        return toPublicScriptWorkspaceAgentSettings(validated);
+      }
+      const shortAgentId = agentId as ShortWorkspaceAgentId | undefined;
+      const next = shortAgentId ? await this.readInput() : defaultsAsInput();
+      if (shortAgentId) {
+        const builtin = defaultProfile(shortAgentId);
+        const index = next.agents.findIndex(
+          (agent) => agent.id === shortAgentId
+        );
+        const replacement = {
+          id: builtin.id,
+          systemPrompt: builtin.systemPrompt,
+          welcomeShortcuts: cloneWelcomeShortcuts(builtin.welcomeShortcuts),
+          readAccess: cloneReadAccess(builtin.readAccess)
+        };
+        if (index >= 0) next.agents[index] = replacement;
+        else next.agents.push(replacement);
+      }
+      const validated = ShortWorkspaceAgentSettingsInputSchema.parse(next);
+      await this.writeInput(validated);
+      return toPublicShortWorkspaceAgentSettings(validated);
+    });
   }
 
   async resolveForStage(
@@ -369,6 +343,23 @@ export class WorkspaceAgentConfigStore {
       return defaultProfile(shortAgentId);
     }
     return cloneProfile(profile);
+  }
+
+  private async runWrite<TResult>(
+    fn: () => Promise<TResult>
+  ): Promise<TResult> {
+    let result: TResult | undefined;
+    const operation = this.writeChain.then(() =>
+      withConfigurationLock(this.shortSettingsPath, async () => {
+        result = await fn();
+      })
+    );
+    this.writeChain = operation.then(
+      () => undefined,
+      () => undefined
+    );
+    await operation;
+    return result!;
   }
 
   private async readInput(): Promise<ShortWorkspaceAgentSettingsInput> {

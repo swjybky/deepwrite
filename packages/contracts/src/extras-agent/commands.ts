@@ -23,13 +23,13 @@ function matchesPayloadSession(
   }
 }
 
-export const ExtrasAgentRunCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+const ExtrasAgentRunCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
   type: z.literal("extrasAgent.run"),
   payload: ExtrasAgentRunRequestSchema
 }).superRefine(matchesPayloadSession);
 
 /** Main -> Agent Utility only; Renderer requests are rejected by Main. */
-export const AgentExtrasRunCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+const AgentExtrasRunCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
   type: z.literal("agent.extras_run"),
   payload: ExtrasAgentRunSpecSchema
 }).superRefine(matchesPayloadSession);

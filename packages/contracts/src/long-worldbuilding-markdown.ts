@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { LongWorldbuildingItemIdSchema } from "./long-workspace";
 
-export const LONG_WORLDBUILDING_LIST_HEADER =
+const LONG_WORLDBUILDING_LIST_HEADER =
   "<!-- deepwrite-worldbuilding-list:v1 -->" as const;
 const ITEM_MARKER_PREFIX = "<!-- deepwrite-world-item:";
 const ITEM_MARKER_PATTERN =
   /^<!-- deepwrite-world-item:(worlditem_[A-Za-z0-9](?:[A-Za-z0-9._:-]*[A-Za-z0-9])?) -->$/u;
 
-export const LongWorldbuildingMarkdownItemSchema = z
+const LongWorldbuildingMarkdownItemSchema = z
   .object({
     id: LongWorldbuildingItemIdSchema,
     title: z
@@ -31,11 +31,11 @@ export const LongWorldbuildingMarkdownItemSchema = z
       });
     }
   });
-export type LongWorldbuildingMarkdownItem = z.infer<
+type LongWorldbuildingMarkdownItem = z.infer<
   typeof LongWorldbuildingMarkdownItemSchema
 >;
 
-export const LongWorldbuildingMarkdownListSchema = z
+const LongWorldbuildingMarkdownListSchema = z
   .array(LongWorldbuildingMarkdownItemSchema)
   .max(10_000)
   .superRefine((items, context) => {
@@ -51,7 +51,7 @@ export const LongWorldbuildingMarkdownListSchema = z
       seen.add(item.id);
     });
   });
-export type LongWorldbuildingMarkdownList = z.infer<
+type LongWorldbuildingMarkdownList = z.infer<
   typeof LongWorldbuildingMarkdownListSchema
 >;
 

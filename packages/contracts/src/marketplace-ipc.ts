@@ -144,4 +144,3 @@ export const MarketplaceIpcRequestSchema = z.discriminatedUnion("operation", [
     })
     .strict()
 ]);
-export type MarketplaceIpcRequest = z.infer<typeof MarketplaceIpcRequestSchema>;

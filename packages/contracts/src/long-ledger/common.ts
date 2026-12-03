@@ -27,11 +27,11 @@ import {
 export const LedgerTimestampSchema = z.string().datetime();
 export const LedgerContentSchema = z.string().max(16 * 1024 * 1024);
 export const LedgerCommitMessageSchema = z.string().trim().max(4_000);
-export const LedgerSummaryTextSchema = z.string().trim().max(200_000);
-export const LedgerEvidenceNoteSchema = z.string().trim().max(4_000);
+const LedgerSummaryTextSchema = z.string().trim().max(200_000);
+const LedgerEvidenceNoteSchema = z.string().trim().max(4_000);
 export const RequiredLedgerCommitMessageSchema =
   LedgerCommitMessageSchema.min(1);
-export const RequiredLedgerSummaryTextSchema = LedgerSummaryTextSchema.min(1);
+const RequiredLedgerSummaryTextSchema = LedgerSummaryTextSchema.min(1);
 export const RequiredLedgerEvidenceNoteSchema = LedgerEvidenceNoteSchema.min(1);
 
 export const LongChapterSummarySchema = z
@@ -66,15 +66,12 @@ export const LongRequiredChapterSummarySchema = z
   })
   .strict();
 
-export const LongLedgerExecutionDecisionSchema = z
+const LongLedgerExecutionDecisionSchema = z
   .object({
     status: LongExecutionStatusSchema,
     commitId: LongLedgerCommitIdSchema.nullable()
   })
   .strict();
-export type LongLedgerExecutionDecision = z.infer<
-  typeof LongLedgerExecutionDecisionSchema
->;
 
 export const LongLedgerPlacementChangeSchema = z
   .object({
@@ -83,9 +80,6 @@ export const LongLedgerPlacementChangeSchema = z
     note: LedgerEvidenceNoteSchema.default("")
   })
   .strict();
-export type LongLedgerPlacementChange = z.infer<
-  typeof LongLedgerPlacementChangeSchema
->;
 
 export const LongLedgerForeshadowingBeatChangeSchema = z
   .object({
@@ -95,9 +89,6 @@ export const LongLedgerForeshadowingBeatChangeSchema = z
     note: LedgerEvidenceNoteSchema.default("")
   })
   .strict();
-export type LongLedgerForeshadowingBeatChange = z.infer<
-  typeof LongLedgerForeshadowingBeatChangeSchema
->;
 
 export const LongLedgerForeshadowingThreadChangeSchema = z
   .object({
@@ -105,19 +96,13 @@ export const LongLedgerForeshadowingThreadChangeSchema = z
     after: LongForeshadowingStatusSchema
   })
   .strict();
-export type LongLedgerForeshadowingThreadChange = z.infer<
-  typeof LongLedgerForeshadowingThreadChangeSchema
->;
 
-export const LongLedgerContinuityFileAuditSchema = z
+const LongLedgerContinuityFileAuditSchema = z
   .object({
     fileId: LongFileIdSchema,
     path: LongProjectRelativePathSchema
   })
   .strict();
-export type LongLedgerContinuityFileAudit = z.infer<
-  typeof LongLedgerContinuityFileAuditSchema
->;
 
 export const LongLedgerContinuityFilesAuditSchema = z
   .array(LongLedgerContinuityFileAuditSchema)
@@ -148,33 +133,17 @@ export const LongLedgerContinuityFilesAuditSchema = z
       paths.add(portablePath);
     });
   });
-export type LongLedgerContinuityFilesAudit = z.infer<
-  typeof LongLedgerContinuityFilesAuditSchema
->;
 
-export const LongLedgerCoverageStatusSchema = z.enum([
+const LongLedgerCoverageStatusSchema = z.enum([
   "changed",
   "unchanged",
   "not_applicable"
 ]);
-export type LongLedgerCoverageStatus = z.infer<
-  typeof LongLedgerCoverageStatusSchema
->;
 
-export const LongLedgerCoverageItemSchema = z
+const LongLedgerCoverageItemSchema = z
   .object({
     status: LongLedgerCoverageStatusSchema,
     note: LedgerEvidenceNoteSchema
-  })
-  .strict();
-export type LongLedgerCoverageItem = z.infer<
-  typeof LongLedgerCoverageItemSchema
->;
-
-export const LongRequiredLedgerCoverageItemSchema = z
-  .object({
-    status: LongLedgerCoverageStatusSchema,
-    note: RequiredLedgerEvidenceNoteSchema
   })
   .strict();
 
@@ -188,18 +157,7 @@ export const LongLedgerCoverageSchema = z
     openLoops: LongLedgerCoverageItemSchema
   })
   .strict();
-export type LongLedgerCoverage = z.infer<typeof LongLedgerCoverageSchema>;
-
-export const LongRequiredLedgerCoverageSchema = z
-  .object({
-    character: LongRequiredLedgerCoverageItemSchema,
-    plot: LongRequiredLedgerCoverageItemSchema,
-    foreshadowing: LongRequiredLedgerCoverageItemSchema,
-    world: LongRequiredLedgerCoverageItemSchema,
-    knowledge: LongRequiredLedgerCoverageItemSchema,
-    openLoops: LongRequiredLedgerCoverageItemSchema
-  })
-  .strict();
+type LongLedgerCoverage = z.infer<typeof LongLedgerCoverageSchema>;
 
 export const EMPTY_LONG_LEDGER_COVERAGE: LongLedgerCoverage = {
   character: { status: "not_applicable", note: "" },
@@ -228,19 +186,7 @@ export const LongLedgerChapterOutputsSchema = z
     ])
   })
   .strict();
-export type LongLedgerChapterOutputs = z.infer<
-  typeof LongLedgerChapterOutputsSchema
->;
-
-export const LongRequiredLedgerChapterOutputsSchema = z
-  .object({
-    characterState: RequiredLedgerSummaryTextSchema,
-    handoff: LongContinuityHandoffSchema
-  })
-  .strict();
-export type LongRequiredLedgerChapterOutputs = z.infer<
-  typeof LongRequiredLedgerChapterOutputsSchema
->;
+type LongLedgerChapterOutputs = z.infer<typeof LongLedgerChapterOutputsSchema>;
 
 export const EMPTY_LONG_LEDGER_CHAPTER_OUTPUTS: LongLedgerChapterOutputs = {
   characterState: "",
@@ -262,9 +208,6 @@ export const LongLedgerFactMutationSchema = z
     evidence: RequiredLedgerEvidenceNoteSchema
   })
   .strict();
-export type LongLedgerFactMutation = z.infer<
-  typeof LongLedgerFactMutationSchema
->;
 
 export const LongLedgerKnowledgeMutationSchema = z
   .object({
@@ -298,9 +241,6 @@ export const LongLedgerKnowledgeMutationSchema = z
       });
     }
   });
-export type LongLedgerKnowledgeMutation = z.infer<
-  typeof LongLedgerKnowledgeMutationSchema
->;
 
 export const LongLedgerOpenLoopMutationSchema = z
   .object({
@@ -313,25 +253,15 @@ export const LongLedgerOpenLoopMutationSchema = z
     evidence: RequiredLedgerEvidenceNoteSchema
   })
   .strict();
-export type LongLedgerOpenLoopMutation = z.infer<
-  typeof LongLedgerOpenLoopMutationSchema
->;
 
 export const LongLedgerFactChangeSchema = z
   .object({ after: LongContinuityFactSchema })
   .strict();
-export type LongLedgerFactChange = z.infer<typeof LongLedgerFactChangeSchema>;
 
 export const LongLedgerKnowledgeChangeSchema = z
   .object({ after: LongContinuityKnowledgeSchema })
   .strict();
-export type LongLedgerKnowledgeChange = z.infer<
-  typeof LongLedgerKnowledgeChangeSchema
->;
 
 export const LongLedgerOpenLoopChangeSchema = z
   .object({ after: LongContinuityOpenLoopSchema })
   .strict();
-export type LongLedgerOpenLoopChange = z.infer<
-  typeof LongLedgerOpenLoopChangeSchema
->;

@@ -15,10 +15,12 @@ export {
   createDefaultEditorToolbarVisibility
 } from "./renderer-primitives";
 
-export const EditorToolbarButtonIdSchema = z.enum(EDITOR_TOOLBAR_BUTTON_IDS);
-export type EditorToolbarButtonId = z.infer<typeof EditorToolbarButtonIdSchema>;
+const _EditorToolbarButtonIdSchema = z.enum(EDITOR_TOOLBAR_BUTTON_IDS);
+export type EditorToolbarButtonId = z.infer<
+  typeof _EditorToolbarButtonIdSchema
+>;
 
-export const EditorToolbarVisibilitySchema = z.object({
+const EditorToolbarVisibilitySchema = z.object({
   edit: z.boolean().default(true),
   preview: z.boolean().default(true),
   undo: z.boolean().default(true),
@@ -34,12 +36,12 @@ export type EditorToolbarVisibility = z.infer<
   typeof EditorToolbarVisibilitySchema
 >;
 
-export const EditorToolbarAiActionModeSchema = z.enum(["send", "fill"]);
+const EditorToolbarAiActionModeSchema = z.enum(["send", "fill"]);
 export type EditorToolbarAiActionMode = z.infer<
   typeof EditorToolbarAiActionModeSchema
 >;
 
-export const EditorToolbarAiPromptSchema = z.object({
+const EditorToolbarAiPromptSchema = z.object({
   id: z.string().trim().min(1).max(120),
   name: z.string().trim().min(1).max(EDITOR_TOOLBAR_AI_PROMPT_NAME_MAX_LENGTH),
   prompt: z

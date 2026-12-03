@@ -1,3 +1,5 @@
+import { computeFrontmatterEndOffset } from "./markdown-metadata-edit";
+
 export const MATERIAL_NAME_PREVIEW_LENGTH = 80;
 export const MATERIAL_DESCRIPTION_PREVIEW_LENGTH = 160;
 
@@ -8,10 +10,9 @@ export const MATERIAL_METADATA_AUTHORING_GUIDANCE =
 export const MATERIAL_METADATA_AUTHORING_GUIDANCE_EN =
   "When creating a material, a Markdown header wrapped in --- with optional single-line name and description fields is recommended at the top of the entry, stating what the material is and where it applies, followed by the material body. Neither field is mandatory: older materials without the header can still be read and edited, so never refuse a task or rewrite old materials in bulk just to add it. Library overviews do not take this header, and writes still go through the usual preview and proposal flow.";
 
-export type MaterialMetadataState =
-  "configured" | "partial" | "legacy" | "malformed";
+type MaterialMetadataState = "configured" | "partial" | "legacy" | "malformed";
 
-export interface MaterialMarkdownResult {
+interface MaterialMarkdownResult {
   state: MaterialMetadataState;
   name?: string;
   description?: string;
@@ -113,8 +114,7 @@ export function parseMaterialMarkdown(content: string): MaterialMarkdownResult {
     }
   }
   // Find the original offset so CRLF and BOM are preserved by editing helpers.
-  const originalLines = content.match(/[^\n]*(?:\n|$)/g) ?? [];
-  const headerEnd = originalLines.slice(0, end + 1).join("").length;
+  const headerEnd = computeFrontmatterEndOffset(content, end);
   return {
     ...fields,
     state: issues.length

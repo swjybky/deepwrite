@@ -38,7 +38,7 @@ export { renderGuideEntries, renderLibraryOverview } from "./render-guide";
 export { containsInternalId } from "./markdown";
 export { splitGimmick } from "./render-plot";
 
-export interface LongMaterialPlanInput {
+interface LongMaterialPlanInput {
   source: LongMaterialSource;
   options: LongMaterialPackOptions;
   libraryTitles: Readonly<Record<MaterialKind, string>>;
@@ -48,7 +48,7 @@ export interface LongMaterialPlanInput {
   guide?: LongMaterialGuideSubmission;
 }
 
-export interface LongMaterialPlan {
+interface LongMaterialPlan {
   /** Every entry, base and enhanced, in library order. */
   entries: LongMaterialPlannedEntry[];
   chaptersPerEntry: number;

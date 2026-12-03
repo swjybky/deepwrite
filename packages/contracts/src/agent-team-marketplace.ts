@@ -42,11 +42,8 @@ export const AgentTeamMarketplaceSettingsSchema = z.discriminatedUnion(
     AcademicAgentTeamSettingsSchema
   ]
 );
-export type AgentTeamMarketplaceSettings = z.infer<
-  typeof AgentTeamMarketplaceSettingsSchema
->;
 
-export const AgentTeamMarketplaceSortSchema = z.enum([
+const AgentTeamMarketplaceSortSchema = z.enum([
   "latest",
   "popular",
   "downloads",

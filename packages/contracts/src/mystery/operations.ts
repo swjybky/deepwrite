@@ -28,7 +28,7 @@ import {
   type MysteryWorkspaceIndexSnapshot
 } from "./manifest";
 
-export type MysteryOperationErrorCode =
+type MysteryOperationErrorCode =
   | "not_found"
   | "already_exists"
   | "builtin_protected"
@@ -49,14 +49,14 @@ export class MysteryWorkspaceOperationError extends Error {
   }
 }
 
-export const MysteryReorderAnchorSchema = z
+const MysteryReorderAnchorSchema = z
   .object({
     anchorId: MysteryIdSchema,
     position: z.enum(["before", "after"])
   })
   .strict();
 
-export const MysteryOperationSchema = z.discriminatedUnion("type", [
+const MysteryOperationSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("boardSpec.update"),
@@ -182,7 +182,7 @@ export const MysteryOperationSchema = z.discriminatedUnion("type", [
 ]);
 export type MysteryOperation = z.infer<typeof MysteryOperationSchema>;
 
-export const MysteryDocumentWriteSchema = z
+const MysteryDocumentWriteSchema = z
   .object({
     target: MysteryDocumentTargetSchema,
     content: z.string().max(MYSTERY_DOCUMENT_MAX_CHARACTERS),
@@ -213,7 +213,7 @@ export const MysteryOperationBatchSchema = z
   });
 export type MysteryOperationBatch = z.infer<typeof MysteryOperationBatchSchema>;
 
-export const MysteryDeletedDocumentSnapshotSchema = z
+const MysteryDeletedDocumentSnapshotSchema = z
   .object({
     target: MysteryDocumentTargetSchema,
     content: z.string().max(MYSTERY_DOCUMENT_MAX_CHARACTERS)
@@ -269,7 +269,7 @@ export type MysteryRestoreOperationsResult = z.infer<
   typeof MysteryRestoreOperationsResultSchema
 >;
 
-export const MysterySearchHitSchema = z
+const MysterySearchHitSchema = z
   .object({
     target: MysteryDocumentTargetSchema,
     targetKey: z.string().min(1).max(240),
@@ -303,20 +303,11 @@ export const MysterySearchResultSchema = z
   .strict();
 export type MysterySearchResult = z.infer<typeof MysterySearchResultSchema>;
 
-export const MYSTERY_EXPORT_FORMATS = ["md", "docx"] as const;
-export const MysteryExportFormatSchema = z.enum(MYSTERY_EXPORT_FORMATS);
-export type MysteryExportFormat = z.infer<typeof MysteryExportFormatSchema>;
+const MYSTERY_EXPORT_FORMATS = ["md", "docx"] as const;
+const MysteryExportFormatSchema = z.enum(MYSTERY_EXPORT_FORMATS);
 
-export const MYSTERY_PLAYER_SCRIPT_LAYOUTS = [
-  "by-role",
-  "by-role-act"
-] as const;
-export const MysteryPlayerScriptLayoutSchema = z.enum(
-  MYSTERY_PLAYER_SCRIPT_LAYOUTS
-);
-export type MysteryPlayerScriptLayout = z.infer<
-  typeof MysteryPlayerScriptLayoutSchema
->;
+const MYSTERY_PLAYER_SCRIPT_LAYOUTS = ["by-role", "by-role-act"] as const;
+const MysteryPlayerScriptLayoutSchema = z.enum(MYSTERY_PLAYER_SCRIPT_LAYOUTS);
 
 export const MysteryExportBundleInputSchema = z
   .object({
@@ -511,7 +502,7 @@ export function mysteryDocumentTitle(
   }
 }
 
-export interface MysteryPreviewContext {
+interface MysteryPreviewContext {
   manifest: MysteryBookManifest;
   workspaceIndex: MysteryWorkspaceIndexSnapshot;
   structureChanges: string[];
@@ -1033,7 +1024,7 @@ export function previewMysteryWorkspaceOperations(
   };
 }
 
-export function findTargetRevision(
+function findTargetRevision(
   index: MysteryWorkspaceIndexSnapshot,
   target: MysteryDocumentTarget
 ): string | undefined {

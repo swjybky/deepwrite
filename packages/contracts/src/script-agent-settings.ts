@@ -1,4 +1,3 @@
-import { DEFAULT_SCRIPT_AGENT_READ_ACCESS } from "./renderer-primitives";
 export {
   DEFAULT_SCRIPT_AGENT_READ_ACCESS,
   DEFAULT_SCRIPT_AGENT_WELCOME_SHORTCUTS,
@@ -15,7 +14,6 @@ import {
   ScriptWorkspaceAgentIdSchema,
   type ScriptWorkspaceAgentId
 } from "./script-workspace";
-import { DEFAULT_SCRIPT_SYSTEM_PROMPT } from "./writing-agent-prompts";
 import type { PromptLocale } from "./prompt-locale";
 
 export { DEFAULT_SCRIPT_SYSTEM_PROMPT } from "./writing-agent-prompts";
@@ -31,7 +29,7 @@ export const SCRIPT_SCREENPLAY_FORMAT_REQUIREMENTS = `剧本正文必须严格�
 `;
 
 /** English counterpart of {@link SCRIPT_SCREENPLAY_FORMAT_REQUIREMENTS}. */
-export const SCRIPT_SCREENPLAY_FORMAT_REQUIREMENTS_EN = `Screenplay pages must follow this format exactly:
+const SCRIPT_SCREENPLAY_FORMAT_REQUIREMENTS_EN = `Screenplay pages must follow this format exactly:
 - Scene headings use "N. INT./EXT. LOCATION - TIME" (in a Chinese screenplay: "序号. 内景/外景 地点 - 时间"). Start a new scene whenever the location or time changes.
 - Action and visual description go on their own lines starting with "△", and describe only what the camera can show.
 - Dialogue starts with the character's name; performance directions go in parentheses after the name.
@@ -47,11 +45,6 @@ export function scriptScreenplayFormatRequirements(
     ? SCRIPT_SCREENPLAY_FORMAT_REQUIREMENTS_EN
     : SCRIPT_SCREENPLAY_FORMAT_REQUIREMENTS;
 }
-
-export const DEFAULT_SCRIPT_WORKSPACE_AGENT_SYSTEM_PROMPTS: Record<
-  ScriptWorkspaceAgentId,
-  string
-> = { script: DEFAULT_SCRIPT_SYSTEM_PROMPT };
 
 function uniqueEnumValuesSchema<T extends string>(
   schema: z.ZodType<T>,
@@ -93,9 +86,6 @@ export const ScriptAgentReadAccessSchema = z
   .strict();
 export type ScriptAgentReadAccess = z.infer<typeof ScriptAgentReadAccessSchema>;
 
-export const DEFAULT_SCRIPT_WORKSPACE_AGENT_READ_ACCESS =
-  DEFAULT_SCRIPT_AGENT_READ_ACCESS;
-
 const ScriptSystemPromptSchema = z
   .string()
   .min(1)
@@ -104,8 +94,8 @@ const ScriptSystemPromptSchema = z
     message: "System prompt must contain non-whitespace text."
   });
 
-export const SCRIPT_AGENT_WELCOME_SHORTCUT_MAX_LENGTH = 120;
-export const ScriptAgentWelcomeShortcutsSchema = z.tuple([
+const SCRIPT_AGENT_WELCOME_SHORTCUT_MAX_LENGTH = 120;
+const ScriptAgentWelcomeShortcutsSchema = z.tuple([
   z.string().trim().min(1).max(SCRIPT_AGENT_WELCOME_SHORTCUT_MAX_LENGTH),
   z.string().trim().min(1).max(SCRIPT_AGENT_WELCOME_SHORTCUT_MAX_LENGTH),
   z.string().trim().min(1).max(SCRIPT_AGENT_WELCOME_SHORTCUT_MAX_LENGTH)
@@ -156,15 +146,12 @@ export type ScriptWorkspaceAgentSettings = z.infer<
   typeof ScriptWorkspaceAgentSettingsSchema
 >;
 
-export const ScriptWorkspaceAgentSettingsInputAgentSchema = z.object({
+const ScriptWorkspaceAgentSettingsInputAgentSchema = z.object({
   id: ScriptWorkspaceAgentIdSchema,
   systemPrompt: ScriptSystemPromptSchema,
   welcomeShortcuts: ScriptAgentWelcomeShortcutsSchema,
   readAccess: ScriptAgentReadAccessSchema
 });
-export type ScriptWorkspaceAgentSettingsInputAgent = z.infer<
-  typeof ScriptWorkspaceAgentSettingsInputAgentSchema
->;
 
 export const ScriptWorkspaceAgentSettingsInputSchema = z
   .object({

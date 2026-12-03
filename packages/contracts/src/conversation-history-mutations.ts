@@ -39,7 +39,7 @@ export const ConversationHistoryPathSchema = z
   .min(1)
   .max(80);
 
-export const ConversationHistoryChangeSchema = z.discriminatedUnion("op", [
+const ConversationHistoryChangeSchema = z.discriminatedUnion("op", [
   z
     .object({
       op: z.literal("set"),
@@ -62,7 +62,7 @@ export type ConversationHistoryChange = z.infer<
   typeof ConversationHistoryChangeSchema
 >;
 
-export const ConversationHistoryOperationSchema = z.discriminatedUnion("type", [
+const ConversationHistoryOperationSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("moveMessage"),
