@@ -12,6 +12,7 @@ export function createConversationViewportAnchor(options: {
 }) {
   let anchor: ViewportAnchor | undefined;
   let signature = "";
+  let lastClientWidth: number | undefined;
   let frame: number | undefined;
   let remainingFrames = 0;
   let attached: HTMLElement | undefined;
@@ -60,11 +61,38 @@ export function createConversationViewportAnchor(options: {
   }
 
   function capture(id: string, top: number): void {
+    if (!signature) {
+      signature = layoutSignature();
+      lastClientWidth = options.container()?.clientWidth;
+    }
     if (!remainingFrames) anchor = { id, top };
   }
 
   function resize(): void {
+    const container = options.container();
+    if (!container) return;
+    // During tail-following, content height grows on every streamed block.
+    // Avoid getComputedStyle on each growth; only reflow width changes need
+    // immediate tail restoration, and fontSize is resampled once unlocked.
+    if (options.followsTail()) {
+      const width = container.clientWidth;
+      if (lastClientWidth !== undefined && width !== lastClientWidth) {
+        lastClientWidth = width;
+        signature = "";
+        remainingFrames = 3;
+        restore();
+        settle();
+        return;
+      }
+      lastClientWidth = width;
+      if (remainingFrames) {
+        restore();
+        settle();
+      }
+      return;
+    }
     const next = layoutSignature();
+    lastClientWidth = container.clientWidth;
     if (signature && next !== signature) remainingFrames = 3;
     signature = next;
     if (remainingFrames) {
@@ -83,7 +111,8 @@ export function createConversationViewportAnchor(options: {
       attached = container;
       cancel();
     }
-    signature = layoutSignature();
+    lastClientWidth = container?.clientWidth;
+    signature = options.followsTail() ? "" : layoutSignature();
   }
 
   function dispose(): void {

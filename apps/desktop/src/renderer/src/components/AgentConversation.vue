@@ -194,7 +194,8 @@ const {
   followsConversationTail,
   lockConversationTailForCurrentResponse,
   handleConversationWheel,
-  handleConversationScroll
+  handleConversationScroll,
+  scheduleConversationTailFollow
 } = useConversationScrollFollow({
   messages: () => props.messages,
   responding: () => props.responding,
@@ -241,6 +242,7 @@ const {
   scroller,
   messageList,
   followsTail: () => followsConversationTail.value,
+  onTailContentResize: scheduleConversationTailFollow,
   beforeNavigate: () => {
     lockConversationTailForCurrentResponse();
     followsConversationTail.value = false;

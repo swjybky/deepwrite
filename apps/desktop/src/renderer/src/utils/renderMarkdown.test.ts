@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { renderMarkdown, renderMarkdownBlocks } from "./renderMarkdown";
+import {
+  createIncrementalMarkdownRenderer,
+  renderMarkdown,
+  renderMarkdownBlocks
+} from "./renderMarkdown";
 
 describe("renderMarkdown", () => {
   it("renders common answer formatting", () => {
@@ -143,5 +147,66 @@ describe("Markdown blocks and book image rendering", () => {
     expect(
       Array.from(cache.keys()).some((key) => key.endsWith("\0第一段"))
     ).toBe(false);
+  });
+
+  it("matches full renderMarkdownBlocks at every single streamed character across block boundaries", () => {
+    const sample = [
+      "# 主标题",
+      "",
+      "第一段包含**加粗**、`行内代码`和[链接](https://example.com)。",
+      "第二行继续同一段。",
+      "",
+      "```ts",
+      "const value = 1;",
+      "console.log(value);",
+      "```",
+      "",
+      "| 列一 | 列二 |",
+      "| :--- | ---: |",
+      "| A | 1 |",
+      "| B | 2 |",
+      "C | 3",
+      "",
+      "- 第一项",
+      "- 第二项",
+      "- 第三项",
+      "",
+      "1. 有序一",
+      "2. 有序二",
+      "",
+      "> 引用第一行",
+      "> 引用第二行",
+      "",
+      "---",
+      "",
+      "结尾段落。"
+    ].join("\n");
+
+    const incremental = createIncrementalMarkdownRenderer({
+      annotateHeadings: true
+    });
+    for (let length = 1; length <= sample.length; length += 1) {
+      const prefix = sample.slice(0, length);
+      const actual = incremental.update(prefix);
+      const expected = renderMarkdownBlocks(prefix, { annotateHeadings: true });
+      expect(actual, `mismatch at length ${length}`).toEqual(expected);
+    }
+
+    // Non-append edit falls back cleanly and remains exact.
+    const edited = sample.replace("第一段包含", "修改后包含");
+    expect(incremental.update(edited)).toEqual(
+      renderMarkdownBlocks(edited, { annotateHeadings: true })
+    );
+    expect(incremental.update("")).toEqual([]);
+  });
+
+  it("matches full renderMarkdownBlocks across CRLF streamed boundaries", () => {
+    const sample =
+      "## 标题\r\n\r\n段落一\r\n段落二\r\n\r\n```js\r\nreturn 1;\r\n```\r\n\r\n- 列表一\r\n- 列表二";
+    const incremental = createIncrementalMarkdownRenderer();
+    for (let length = 1; length <= sample.length; length += 1) {
+      const prefix = sample.slice(0, length);
+      expect(incremental.update(prefix)).toEqual(renderMarkdownBlocks(prefix));
+    }
   });
 });

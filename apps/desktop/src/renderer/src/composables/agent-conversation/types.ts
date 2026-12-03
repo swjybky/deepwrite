@@ -137,10 +137,28 @@ export type AgentTextDeltaEventEnvelope = Extract<
     type: "agent.message_delta" | "agent.thinking_delta";
   }
 >;
+export type ToolCallStreamEventEnvelope = Extract<
+  SystemEventEnvelope,
+  {
+    type: "tool.call_stream";
+  }
+>;
 export interface PendingAgentTextDelta {
   type: AgentTextDeltaEventEnvelope["type"];
   runId: string;
   messageId: string;
+  runtime: AgentRuntimeRef;
+  eventId: string;
+  createdAt: string;
+  chunks: string[];
+}
+export interface PendingToolCallStream {
+  runId: string;
+  streamId: string;
+  toolCallId?: string;
+  toolName?: string;
+  phase: "start" | "delta" | "end";
+  args?: unknown;
   runtime: AgentRuntimeRef;
   eventId: string;
   createdAt: string;

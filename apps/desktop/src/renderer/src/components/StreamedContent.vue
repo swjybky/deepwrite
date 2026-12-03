@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import MessageMarkdown from "./MessageMarkdown.vue";
 import StreamingMarkdown from "./StreamingMarkdown.vue";
 import StreamingText from "./StreamingText.vue";
 
@@ -24,10 +23,5 @@ const usePlainText = computed(
 
 <template>
   <StreamingText v-if="usePlainText" :content="content" />
-  <StreamingMarkdown
-    v-else-if="streaming"
-    :content="content"
-    :streaming="streaming"
-  />
-  <MessageMarkdown v-else :content="content" />
+  <StreamingMarkdown v-else :content="content" :streaming="streaming" />
 </template>

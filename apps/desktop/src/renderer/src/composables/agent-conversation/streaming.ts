@@ -5,15 +5,18 @@ import type {
 } from "./types";
 import { STREAM_PRESENTATION_FALLBACK_MS } from "./shared";
 import { flushPendingSubagentTextDeltas } from "./subagent-text-deltas";
+import { applyToolCallStream } from "./tool-events";
 
 type StreamingContext = Pick<
   AgentConversationContext,
   | "streamPresentationFrame"
   | "streamPresentationFallbackTimer"
   | "ensureAssistantMessage"
+  | "ensureActivityMessage"
   | "messageMutations"
   | "clearStreamPresentationSchedule"
   | "pendingAgentTextDelta"
+  | "pendingToolCallStreams"
   | "pendingSubagentTextDeltas"
   | "applyAgentTextDelta"
   | "flushPendingAgentTextDelta"
@@ -77,8 +80,14 @@ export function flushPendingAgentTextDelta(ctx: StreamingContext): void {
   ctx.clearStreamPresentationSchedule();
   const pending = ctx.pendingAgentTextDelta;
   ctx.pendingAgentTextDelta = undefined;
+  const pendingTools = ctx.pendingToolCallStreams.length
+    ? ctx.pendingToolCallStreams.splice(0)
+    : undefined;
   const apply = (): void => {
     if (pending) ctx.applyAgentTextDelta(pending);
+    if (pendingTools) {
+      for (const tool of pendingTools) applyToolCallStream(ctx, tool);
+    }
     flushPendingSubagentTextDeltas(ctx);
   };
   if (ctx.runPersistenceBatch) ctx.runPersistenceBatch(apply);
@@ -121,6 +130,7 @@ export function queueAgentTextDelta(
   const { runId, messageId, runtime: eventRuntime, delta } = event.payload;
   const pending = ctx.pendingAgentTextDelta;
   const sharesPendingStep =
+    ctx.pendingToolCallStreams.length === 0 &&
     pending?.type === event.type &&
     pending.runId === runId &&
     pending.messageId === messageId;

@@ -1281,4 +1281,107 @@ describe("agent conversation controller: streaming-and-tools", () => {
     expect(message?.content).toBe("这是最后一段返回信息。");
     controller.dispose();
   });
+
+  it("coalesces rapid tool.call_stream deltas into one animation frame and preserves ordering", async () => {
+    const scheduledFrames = new Map<number, (timestamp: number) => void>();
+    let nextFrameId = 1;
+    const requestFrame = vi.fn((callback: (timestamp: number) => void) => {
+      const id = nextFrameId++;
+      scheduledFrames.set(id, callback);
+      return id;
+    });
+    const cancelFrame = vi.fn((id: number) => {
+      scheduledFrames.delete(id);
+    });
+    vi.stubGlobal("requestAnimationFrame", requestFrame);
+    vi.stubGlobal("cancelAnimationFrame", cancelFrame);
+
+    const onPersistenceChange = vi.fn();
+    const deferred = createDeferredApi();
+    const controller = useAgentConversation({
+      api: () => deferred.api,
+      idleTimeoutMs: 10_000,
+      onPersistenceChange
+    });
+    controller.draft.value = "流式写章节";
+    const sessionId = controller.sessionId.value;
+    const runId = "run_tool_coalesce";
+    const sending = controller.sendMessage(document);
+    deferred.resolveAccepted(0, {
+      sessionId,
+      runId,
+      acceptedAt: new Date().toISOString(),
+      runtime
+    });
+    await sending;
+    onPersistenceChange.mockClear();
+
+    controller.handleEvent(
+      createEnvelope(
+        "agent.message_delta",
+        { sessionId, runId, messageId: "m_tc", delta: "准备写入：", runtime },
+        eventOptions(sessionId, runId, "evt_tc_msg_1")
+      )
+    );
+    controller.handleEvent(
+      createEnvelope(
+        "tool.call_stream",
+        {
+          sessionId,
+          runId,
+          streamId: "s_tc",
+          toolCallId: "t_tc",
+          toolName: "write_draft_section",
+          phase: "start" as const,
+          argumentsDelta: '{"text":"',
+          runtime
+        },
+        eventOptions(sessionId, runId, "evt_tc_start")
+      )
+    );
+    for (let index = 0; index < 40; index += 1) {
+      controller.handleEvent(
+        createEnvelope(
+          "tool.call_stream",
+          {
+            sessionId,
+            runId,
+            streamId: "s_tc",
+            toolCallId: "t_tc",
+            toolName: "write_draft_section",
+            phase: "delta" as const,
+            argumentsDelta: `片段${index},`,
+            runtime
+          },
+          eventOptions(sessionId, runId, `evt_tc_delta_${index}`)
+        )
+      );
+    }
+
+    // Preceding text was settled at the step boundary; all 41 tool events wait for 1 frame.
+    expect(controller.messages.value.at(-1)?.content).toBe("准备写入：");
+    expect(controller.messages.value.at(-1)?.toolCalls ?? []).toEqual([]);
+    expect(scheduledFrames.size).toBe(1);
+    onPersistenceChange.mockClear();
+
+    for (const [id, callback] of [...scheduledFrames.entries()]) {
+      scheduledFrames.delete(id);
+      callback(16);
+    }
+    expect(onPersistenceChange).toHaveBeenCalledTimes(1);
+    const expectedArgs =
+      '{"text":"' +
+      Array.from({ length: 40 }, (_, index) => `片段${index},`).join("");
+    expect(controller.messages.value.at(-1)?.toolCalls?.[0]).toMatchObject({
+      id: "t_tc",
+      status: "preparing",
+      argumentsText: expectedArgs
+    });
+    expect(
+      controller.messages.value
+        .at(-1)
+        ?.processingSteps?.map((step) => step.type)
+    ).toEqual(["response", "tool"]);
+    controller.dispose();
+  });
 });

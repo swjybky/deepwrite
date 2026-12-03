@@ -106,6 +106,7 @@ export function useConversationScrollFollow(options: {
 
   watch(
     () => {
+      if (!followsConversationTail.value) return "";
       const message = options.messages().at(-1);
       return [
         options.messages().length,
@@ -147,13 +148,11 @@ export function useConversationScrollFollow(options: {
         options.pendingMessageIds?.().join(",") ?? ""
       ].join("|");
     },
-    async () => {
-      if (!followsConversationTail.value) {
-        return;
-      }
-      await nextTick();
+    () => {
+      if (!followsConversationTail.value) return;
       scheduleConversationTailFollow();
-    }
+    },
+    { flush: "post" }
   );
 
   onMounted(async () => {

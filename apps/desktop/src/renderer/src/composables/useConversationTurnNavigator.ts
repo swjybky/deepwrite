@@ -1,10 +1,11 @@
-import { createScopedTranslator } from "../i18n";
+import { createScopedTranslator, locale } from "../i18n";
 import {
   computed,
   nextTick,
   onBeforeUnmount,
   onMounted,
   ref,
+  toRaw,
   watch,
   type Ref
 } from "vue";
@@ -27,7 +28,21 @@ interface ConversationTurnNavigatorOptions {
   messageList: Ref<HTMLElement | undefined>;
   beforeNavigate: () => void;
   followsTail?: () => boolean;
+  onTailContentResize?: () => void;
 }
+
+const COMPACT_SOURCE_LIMIT = 2_400;
+
+interface CachedTurnSummary {
+  prefix: string;
+  attachmentKey: string;
+  locale: string;
+  maxLength: number;
+  hasText: boolean;
+  text: string;
+}
+
+const turnSummaryCache = new WeakMap<object, CachedTurnSummary>();
 
 function compactConversationText(
   content: string,
@@ -35,7 +50,7 @@ function compactConversationText(
   maxLength: number
 ): string {
   const compact = content
-    .slice(0, 2_400)
+    .slice(0, COMPACT_SOURCE_LIMIT)
     .replace(/```[\s\S]*?```/g, t("builtins.codeExcerpt"))
     .replace(/!\[[^\]]*]\([^)]*\)/g, t("builtins.image"))
     .replace(/\[([^\]]+)]\([^)]*\)/g, "$1")
@@ -44,6 +59,57 @@ function compactConversationText(
     .trim();
   const text = compact || fallback;
   return text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
+}
+
+function attachmentKeyFor(message: ChatMessage): string {
+  const attachments = message.attachments;
+  if (!attachments?.length) return "";
+  let key = "";
+  for (let index = 0; index < attachments.length; index += 1) {
+    const name = attachments[index]?.name;
+    if (name) key = key ? `${key}\0${name}` : name;
+  }
+  return key;
+}
+
+function cachedTurnText(
+  message: ChatMessage,
+  maxLength: number,
+  computeFallback?: () => string
+): { hasText: boolean; text: string } {
+  const content = message.content;
+  const prefix =
+    content.length > COMPACT_SOURCE_LIMIT
+      ? content.slice(0, COMPACT_SOURCE_LIMIT)
+      : content;
+  const raw = toRaw(message);
+  const currentLocale = locale.value;
+  const attachmentKey = computeFallback ? attachmentKeyFor(message) : "";
+  const cached = turnSummaryCache.get(raw);
+  if (
+    cached &&
+    cached.prefix === prefix &&
+    cached.attachmentKey === attachmentKey &&
+    cached.locale === currentLocale &&
+    cached.maxLength === maxLength
+  ) {
+    return { hasText: cached.hasText, text: cached.text };
+  }
+  const hasText = /\S/.test(content);
+  const fallback = !hasText && computeFallback ? computeFallback() : "";
+  const text =
+    hasText || computeFallback
+      ? compactConversationText(prefix, fallback, maxLength)
+      : "";
+  turnSummaryCache.set(raw, {
+    prefix,
+    attachmentKey,
+    locale: currentLocale,
+    maxLength,
+    hasText,
+    text
+  });
+  return { hasText, text };
 }
 
 function promptFallback(message: ChatMessage): string {
@@ -68,42 +134,68 @@ export function buildConversationTurns(
       pendingTurn = {
         id: message.id,
         number: turns.length + 1,
-        prompt: compactConversationText(
-          message.content,
-          promptFallback(message),
-          72
-        ),
+        prompt: cachedTurnText(message, 72, () => promptFallback(message)).text,
         response: undefined
       };
       turns.push(pendingTurn);
-    } else if (
-      pendingTurn &&
-      message.role === "assistant" &&
-      /\S/.test(message.content)
-    ) {
-      pendingTurn.response = compactConversationText(message.content, "", 132);
-      pendingTurn = undefined;
+    } else if (pendingTurn && message.role === "assistant") {
+      const response = cachedTurnText(message, 132);
+      if (response.hasText) {
+        pendingTurn.response = response.text;
+        pendingTurn = undefined;
+      }
     }
   }
   return turns;
+}
+
+function sameTurns(
+  left: readonly ConversationTurn[],
+  right: readonly ConversationTurn[]
+): boolean {
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    const a = left[index]!;
+    const b = right[index]!;
+    if (
+      a.id !== b.id ||
+      a.number !== b.number ||
+      a.prompt !== b.prompt ||
+      a.response !== b.response
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function useConversationTurnNavigator(
   options: ConversationTurnNavigatorOptions
 ) {
   const activeTurnId = ref<string | null>(null);
-  const turns = computed(() => buildConversationTurns(options.messages()));
+  const followsTail = () => options.followsTail?.() ?? false;
+  const turns = computed<ConversationTurn[]>((previous) => {
+    const next = buildConversationTurns(options.messages());
+    return previous && sameTurns(previous, next) ? previous : next;
+  });
   let updateFrame: number | undefined;
   let resizeObserver: ResizeObserver | undefined;
   const viewportAnchor = createConversationViewportAnchor({
     container: () => options.scroller.value,
     element: (id) => messageElements.get(id),
-    followsTail: () => options.followsTail?.() ?? false,
+    followsTail,
     onSettled: scheduleActiveTurnUpdate
   });
 
   const messageElements = new Map<string, HTMLElement>();
   let turnElements: HTMLElement[] = [];
+
+  function syncTailActiveTurn(): void {
+    const lastTurnId = turns.value.at(-1)?.id ?? null;
+    if (activeTurnId.value !== lastTurnId) {
+      activeTurnId.value = lastTurnId;
+    }
+  }
 
   function rebuildElementIndex(): void {
     messageElements.clear();
@@ -121,6 +213,10 @@ export function useConversationTurnNavigator(
   }
 
   function updateActiveTurn(): void {
+    if (followsTail()) {
+      syncTailActiveTurn();
+      return;
+    }
     const container = options.scroller.value;
     if (!container || !turnElements.length) {
       activeTurnId.value = null;
@@ -149,6 +245,14 @@ export function useConversationTurnNavigator(
   }
 
   function scheduleActiveTurnUpdate(): void {
+    if (followsTail()) {
+      if (updateFrame !== undefined) {
+        globalThis.cancelAnimationFrame(updateFrame);
+        updateFrame = undefined;
+      }
+      syncTailActiveTurn();
+      return;
+    }
     if (updateFrame !== undefined) return;
     updateFrame = globalThis.requestAnimationFrame(() => {
       updateFrame = undefined;
@@ -184,6 +288,11 @@ export function useConversationTurnNavigator(
 
   function handleResize(): void {
     viewportAnchor.resize();
+    if (followsTail()) {
+      syncTailActiveTurn();
+      options.onTailContentResize?.();
+      return;
+    }
     scheduleActiveTurnUpdate();
   }
 

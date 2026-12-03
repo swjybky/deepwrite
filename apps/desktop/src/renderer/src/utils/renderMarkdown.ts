@@ -188,10 +188,19 @@ export interface MarkdownBlock {
   html: string;
 }
 
-export function renderMarkdownBlocks(
+export interface IncrementalMarkdownRenderer {
+  update(source: string): readonly MarkdownBlock[];
+  reset(): void;
+}
+
+const INCREMENTAL_CACHE_LIMIT = 128;
+
+function renderMarkdownBlocksInternal(
   source: string,
-  options: RenderMarkdownOptions = {}
-): MarkdownBlock[] {
+  options: RenderMarkdownOptions,
+  headingStartIndex: number,
+  pruneCache: boolean
+): { blocks: MarkdownBlock[]; headingCount: number } {
   const lines = source.split(/\r?\n/);
   const offsets: number[] = [];
   let offset = 0;
@@ -200,10 +209,10 @@ export function renderMarkdownBlocks(
     offset += line.length + (source[offset + line.length] === "\r" ? 2 : 1);
   }
   const blocks: MarkdownBlock[] = [];
-  const usedCacheKeys = new Set<string>();
+  const usedCacheKeys = pruneCache ? new Set<string>() : undefined;
   let paragraphStart = -1;
   let index = 0;
-  let headingIndex = 0;
+  let headingIndex = headingStartIndex;
 
   function push(
     kind: MarkdownBlockKind,
@@ -216,11 +225,19 @@ export function renderMarkdownBlocks(
     const last = Math.min(after - 1, lines.length - 1);
     const end = (offsets[last] ?? source.length) + (lines[last]?.length ?? 0);
     const key = `${kind}\0${suffix}\0${source.slice(start, end)}`;
-    usedCacheKeys.add(key);
+    usedCacheKeys?.add(key);
     let html = options.blockHtmlCache?.get(key);
     if (html === undefined) {
       html = render();
-      options.blockHtmlCache?.set(key, html);
+      if (options.blockHtmlCache) {
+        if (
+          !pruneCache &&
+          options.blockHtmlCache.size >= INCREMENTAL_CACHE_LIMIT
+        ) {
+          options.blockHtmlCache.clear();
+        }
+        options.blockHtmlCache.set(key, html);
+      }
     }
     blocks.push({ start, end, kind, html });
   }
@@ -355,12 +372,128 @@ export function renderMarkdownBlocks(
     index += 1;
   }
   flushParagraph();
-  if (options.blockHtmlCache) {
+  if (options.blockHtmlCache && usedCacheKeys) {
     for (const key of options.blockHtmlCache.keys()) {
       if (!usedCacheKeys.has(key)) options.blockHtmlCache.delete(key);
     }
   }
-  return blocks;
+  return { blocks, headingCount: headingIndex - headingStartIndex };
+}
+
+export function renderMarkdownBlocks(
+  source: string,
+  options: RenderMarkdownOptions = {}
+): MarkdownBlock[] {
+  return renderMarkdownBlocksInternal(source, options, 0, true).blocks;
+}
+
+/**
+ * Incrementally parses append-only streamed Markdown by freezing finalized
+ * leading blocks and re-parsing only the active tail, while keeping a shared
+ * blockHtmlCache for non-append edits.
+ */
+export function createIncrementalMarkdownRenderer(
+  options: Omit<RenderMarkdownOptions, "blockHtmlCache"> = {}
+): IncrementalMarkdownRenderer {
+  const blockHtmlCache = new Map<string, string>();
+  const committedBlocks: MarkdownBlock[] = [];
+  let committedEnd = 0;
+  let committedPrefix = "";
+  let committedHeadings = 0;
+  let lastSource: string | undefined;
+  let lastBlocks: MarkdownBlock[] = [];
+
+  function reset(): void {
+    committedBlocks.length = 0;
+    committedEnd = 0;
+    committedPrefix = "";
+    committedHeadings = 0;
+    lastSource = undefined;
+    lastBlocks = [];
+    blockHtmlCache.clear();
+  }
+
+  function update(source: string): readonly MarkdownBlock[] {
+    if (source === lastSource) return lastBlocks;
+    if (!source) {
+      committedBlocks.length = 0;
+      committedEnd = 0;
+      committedPrefix = "";
+      committedHeadings = 0;
+      lastSource = source;
+      lastBlocks = [];
+      blockHtmlCache.clear();
+      return lastBlocks;
+    }
+
+    const isAppend =
+      committedEnd > 0 &&
+      source.length >= committedEnd &&
+      source.startsWith(committedPrefix);
+    if (!isAppend) {
+      committedBlocks.length = 0;
+      committedEnd = 0;
+      committedPrefix = "";
+      committedHeadings = 0;
+    }
+
+    const tailSource = committedEnd > 0 ? source.slice(committedEnd) : source;
+    const { blocks: rawTailBlocks } = renderMarkdownBlocksInternal(
+      tailSource,
+      { ...options, blockHtmlCache },
+      committedHeadings,
+      committedEnd === 0
+    );
+    const tailBlocks =
+      committedEnd > 0
+        ? rawTailBlocks.map((block) => ({
+            ...block,
+            start: block.start + committedEnd,
+            end: block.end + committedEnd
+          }))
+        : rawTailBlocks;
+
+    // A table or list without a blank line after it can absorb the next line
+    // once more characters arrive (e.g. a pipe or list marker). Only freeze up
+    // to a boundary that future appended characters cannot merge across.
+    let commitCount = 0;
+    for (
+      let candidate = tailBlocks.length - 1;
+      candidate >= 1;
+      candidate -= 1
+    ) {
+      const previous = tailBlocks[candidate - 1]!;
+      const next = tailBlocks[candidate]!;
+      const isolated =
+        (previous.kind !== "table" && previous.kind !== "list") ||
+        tailBlocks.length - candidate >= 2 ||
+        /\n[ \t]*\r?\n/.test(source.slice(previous.end, next.start));
+      if (isolated) {
+        commitCount = candidate;
+        break;
+      }
+    }
+
+    if (commitCount > 0) {
+      for (let i = 0; i < commitCount; i += 1) {
+        const block = tailBlocks[i]!;
+        committedBlocks.push(block);
+        if (block.kind === "heading") committedHeadings += 1;
+      }
+      committedEnd = tailBlocks[commitCount]!.start;
+      committedPrefix = source.slice(0, committedEnd);
+    }
+
+    const remainingTail =
+      commitCount > 0 ? tailBlocks.slice(commitCount) : tailBlocks;
+    lastSource = source;
+    lastBlocks = committedBlocks.length
+      ? [...committedBlocks, ...remainingTail]
+      : remainingTail;
+    return lastBlocks;
+  }
+
+  return { update, reset };
 }
 
 export function renderMarkdown(

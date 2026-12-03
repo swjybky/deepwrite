@@ -57,11 +57,12 @@ export function isSubagentEvent(
   );
 }
 
-/** Parent or child text that is held until the next frame. */
+/** Parent text, tool argument stream, or child text held until the next frame. */
 export function isStreamedTextDelta(event: SystemEventEnvelope): boolean {
   if (
     event.type === "agent.message_delta" ||
-    event.type === "agent.thinking_delta"
+    event.type === "agent.thinking_delta" ||
+    event.type === "tool.call_stream"
   ) {
     return true;
   }

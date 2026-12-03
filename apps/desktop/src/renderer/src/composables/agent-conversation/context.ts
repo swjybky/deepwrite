@@ -27,6 +27,7 @@ import type {
   AgentTurnCheckpoint,
   PendingAgentTextDelta,
   PendingSubagentTextDelta,
+  PendingToolCallStream,
   SubagentTurnCheckpoint,
   UseAgentConversationOptions
 } from "./types";
@@ -107,6 +108,8 @@ export interface AgentConversationState extends ReturnType<
   persistenceEmitHold: number;
   persistenceEmitPending: boolean;
   pendingAgentTextDelta: PendingAgentTextDelta | undefined;
+  /** Coalesced tool argument deltas held until the next frame. */
+  pendingToolCallStreams: PendingToolCallStream[];
   /** Keyed by parent run and child run. */
   pendingSubagentTextDeltas: Map<string, PendingSubagentTextDelta>;
   streamPresentationFrame: number | undefined;
@@ -259,6 +262,7 @@ export function createAgentConversationState(
     persistenceEmitHold: 0,
     persistenceEmitPending: false,
     pendingAgentTextDelta: undefined,
+    pendingToolCallStreams: [],
     pendingSubagentTextDeltas: new Map(),
     streamPresentationFrame: undefined,
     streamPresentationFallbackTimer: undefined,

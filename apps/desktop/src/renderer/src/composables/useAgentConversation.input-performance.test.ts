@@ -186,4 +186,81 @@ describe("conversation draft input performance", () => {
       store.$dispose();
     }
   });
+
+  it("keeps conversation history stable during streaming tail updates and updates timestamp on completion", () => {
+    const baseTime = "2026-09-07T00:00:00.000Z";
+    const storedConversations = Array.from({ length: 30 }, (_, index) => ({
+      sessionId: `old-session-${index}`,
+      messages: [
+        {
+          id: `u-${index}`,
+          role: "user" as const,
+          content: `历史问题 ${index}`,
+          createdAt: baseTime
+        }
+      ],
+      draft: "",
+      approvalMode: "auto-approve" as const,
+      createdAt: baseTime,
+      updatedAt: new Date(Date.parse(baseTime) + index * 60_000).toISOString(),
+      temperature: 0.7
+    }));
+    const controller = useAgentConversation({
+      api: () => undefined,
+      initialPersistenceSnapshot: {
+        version: 1,
+        activeSessionId: "active-session",
+        conversations: [
+          ...storedConversations,
+          {
+            sessionId: "active-session",
+            messages: [
+              {
+                id: "u-active",
+                role: "user" as const,
+                content: "流式性能测试",
+                createdAt: baseTime
+              },
+              {
+                id: "a-active",
+                role: "assistant" as const,
+                status: "streaming" as const,
+                content: "足够长的前缀文本用于填满七十六字预览窗口。".repeat(4),
+                createdAt: baseTime
+              }
+            ],
+            draft: "",
+            approvalMode: "auto-approve" as const,
+            createdAt: baseTime,
+            updatedAt: "2026-09-08T00:00:00.000Z",
+            temperature: 0.7
+          }
+        ]
+      }
+    });
+    try {
+      const initialHistory = controller.history.value;
+      expect(initialHistory[0]?.sessionId).toBe("active-session");
+      const dateParseSpy = vi.spyOn(Date, "parse");
+      const activeMessage = controller.messages.value.at(-1)!;
+
+      for (let i = 0; i < 40; i += 1) {
+        activeMessage.content += "继续输出长篇正文内容。";
+        expect(controller.history.value).toBe(initialHistory);
+      }
+      expect(dateParseSpy).not.toHaveBeenCalled();
+
+      activeMessage.status = "completed";
+      const completedHistory = controller.history.value;
+      expect(completedHistory).not.toBe(initialHistory);
+      expect(completedHistory[0]?.sessionId).toBe("active-session");
+      expect(completedHistory[0]?.updatedAt).not.toBe(
+        initialHistory[0]?.updatedAt
+      );
+      expect(dateParseSpy).toHaveBeenCalledTimes(1);
+      dateParseSpy.mockRestore();
+    } finally {
+      controller.dispose();
+    }
+  });
 });
