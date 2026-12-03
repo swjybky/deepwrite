@@ -4,6 +4,7 @@ import {
   createEnvelope,
   TEXT_CONTEXT_MENU_COMMAND_CHANNEL,
   TEXT_CONTEXT_MENU_EVENT_CHANNEL,
+  TextContextMenuCommandSchema,
   type TextContextMenuCommand
 } from "@deepwrite/contracts";
 import { textContextMenu } from "../preload/text-context-menu-api";
@@ -12,8 +13,8 @@ vi.mock("electron", () => ({
   ipcRenderer: { on: vi.fn(), removeListener: vi.fn(), send: vi.fn() }
 }));
 
-describe("text menu preload validation", () => {
-  it("validates outgoing replies and rejects arbitrary payloads", () => {
+describe("text menu preload bridge", () => {
+  it("forwards outgoing replies for Main-boundary schema validation", () => {
     const command = createEnvelope(
       "textContextMenu.reply",
       { phase: "cancel" as const },
@@ -24,15 +25,15 @@ describe("text menu preload validation", () => {
       TEXT_CONTEXT_MENU_COMMAND_CHANNEL,
       command
     );
-    expect(() =>
-      textContextMenu.reply({
+    expect(TextContextMenuCommandSchema.safeParse(command).success).toBe(true);
+    expect(
+      TextContextMenuCommandSchema.safeParse({
         ...command,
         protocolVersion: 99
-      } as unknown as TextContextMenuCommand)
-    ).toThrow();
-    expect(ipcRenderer.send).toHaveBeenCalledTimes(1);
+      } as unknown as TextContextMenuCommand).success
+    ).toBe(false);
   });
-  it("filters invalid inbound events and removes subscriptions", () => {
+  it("filters malformed inbound events and removes subscriptions", () => {
     const listener = vi.fn();
     const dispose = textContextMenu.subscribe(listener);
     const handler = vi.mocked(ipcRenderer.on).mock.lastCall![1];

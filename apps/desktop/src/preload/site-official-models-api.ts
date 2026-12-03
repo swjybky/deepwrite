@@ -1,13 +1,10 @@
-import {
-  ModelSettingsSchema,
-  SiteOfficialQuotaSchema,
-  SiteOfficialQuotaMergeInputSchema,
-  SiteOfficialQuotaMergeResultSchema,
-  createEnvelope,
-  type ModelSettings,
-  type SiteOfficialQuotaMergeInput
+import type {
+  ModelSettings,
+  SiteOfficialQuota,
+  SiteOfficialQuotaMergeInput,
+  SiteOfficialQuotaMergeResult
 } from "@deepwrite/contracts";
-import { browserId, invokeCommand } from "./invoke";
+import { callCommand } from "./command";
 
 export async function saveSiteOfficialModelToken(
   rawApiKey: string
@@ -16,85 +13,37 @@ export async function saveSiteOfficialModelToken(
   if (!apiKey || apiKey.length > 16_000) {
     throw new Error("请输入有效的官方小站模型密钥。");
   }
-  const id = browserId("cmd_models_save_site_official_token");
-  return ModelSettingsSchema.parse(
-    await invokeCommand<ModelSettings>(
-      createEnvelope(
-        "models.saveSiteOfficialToken",
-        { apiKey },
-        { id, correlationId: id }
-      )
-    )
-  );
+  return callCommand<ModelSettings>("models.saveSiteOfficialToken", { apiKey });
 }
 
-export async function clearSiteOfficialModelToken(): Promise<ModelSettings> {
-  const id = browserId("cmd_models_clear_site_official_token");
-  return ModelSettingsSchema.parse(
-    await invokeCommand<ModelSettings>(
-      createEnvelope(
-        "models.clearSiteOfficialToken",
-        {},
-        { id, correlationId: id }
-      )
-    )
-  );
+export function clearSiteOfficialModelToken(): Promise<ModelSettings> {
+  return callCommand<ModelSettings>("models.clearSiteOfficialToken");
 }
 
-export async function refreshSiteOfficialModels(): Promise<ModelSettings> {
-  const id = browserId("cmd_models_refresh_site_official");
-  return ModelSettingsSchema.parse(
-    await invokeCommand<ModelSettings>(
-      createEnvelope(
-        "models.refreshSiteOfficial",
-        {},
-        { id, correlationId: id }
-      )
-    )
-  );
+export function refreshSiteOfficialModels(): Promise<ModelSettings> {
+  return callCommand<ModelSettings>("models.refreshSiteOfficial");
 }
 
-export async function querySiteOfficialQuota() {
-  const id = browserId("cmd_models_query_site_official_quota");
-  return SiteOfficialQuotaSchema.parse(
-    await invokeCommand(
-      createEnvelope(
-        "models.querySiteOfficialQuota",
-        {},
-        { id, correlationId: id }
-      )
-    )
-  );
+export function querySiteOfficialQuota(): Promise<SiteOfficialQuota> {
+  return callCommand<SiteOfficialQuota>("models.querySiteOfficialQuota");
 }
 
-export async function setSiteOfficialModelEnabled(
+export function setSiteOfficialModelEnabled(
   modelId: string,
   enabled: boolean
 ): Promise<ModelSettings> {
-  const id = browserId("cmd_models_set_site_official_enabled");
-  return ModelSettingsSchema.parse(
-    await invokeCommand<ModelSettings>(
-      createEnvelope(
-        "models.setSiteOfficialModelEnabled",
-        { modelId, enabled },
-        { id, correlationId: id }
-      )
-    )
-  );
+  return callCommand<ModelSettings>("models.setSiteOfficialModelEnabled", {
+    modelId,
+    enabled
+  });
 }
 
-export async function mergeSiteOfficialQuota(
-  rawInput: SiteOfficialQuotaMergeInput
-) {
-  const input = SiteOfficialQuotaMergeInputSchema.parse(rawInput);
-  const id = browserId("cmd_models_merge_site_official_quota");
-  return SiteOfficialQuotaMergeResultSchema.parse(
-    await invokeCommand(
-      createEnvelope("models.mergeSiteOfficialQuota", input, {
-        id,
-        correlationId: id
-      })
-    )
+export function mergeSiteOfficialQuota(
+  input: SiteOfficialQuotaMergeInput
+): Promise<SiteOfficialQuotaMergeResult> {
+  return callCommand<SiteOfficialQuotaMergeResult>(
+    "models.mergeSiteOfficialQuota",
+    input
   );
 }
 

@@ -1,6 +1,10 @@
 import { z } from "zod";
+import {
+  PROTOCOL_VERSION,
+  createEnvelope as createRawEnvelope
+} from "./preload";
 
-export const PROTOCOL_VERSION = 1 as const;
+export { PROTOCOL_VERSION };
 
 export const EnvelopeContextSchema = z.object({
   correlationId: z.string().min(1),
@@ -39,22 +43,5 @@ export function createEnvelope<TType extends string, TPayload>(
   payload: TPayload,
   options: EnvelopeOptions
 ): Envelope<TPayload, TType> {
-  return {
-    protocolVersion: PROTOCOL_VERSION,
-    id: options.id,
-    type,
-    timestamp: options.timestamp ?? new Date().toISOString(),
-    payload,
-    context: {
-      correlationId:
-        options.context?.correlationId ?? options.correlationId ?? options.id,
-      ...(options.context?.sessionId
-        ? { sessionId: options.context.sessionId }
-        : {}),
-      ...(options.context?.runId ? { runId: options.context.runId } : {}),
-      ...(options.context?.resourceId
-        ? { resourceId: options.context.resourceId }
-        : {})
-    }
-  };
+  return createRawEnvelope(type, payload, options) as Envelope<TPayload, TType>;
 }

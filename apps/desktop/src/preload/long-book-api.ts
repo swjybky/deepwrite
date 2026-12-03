@@ -1,225 +1,114 @@
-import {
-  CreateLongBookInputSchema,
-  LongApplyLegacySyncInputSchema,
-  LongApplyLegacySyncResultSchema,
-  LongChooseContinuationImportSourceResultSchema,
-  LongChooseLegacySyncSourceResultSchema,
-  LongDuplicateBookInputSchema,
-  LongImportContinuationInputSchema,
-  LongImportContinuationResultSchema,
-  LongImportPortableResultSchema,
-  LongListBooksResultSchema,
-  LongOpenBookInputSchema,
-  LongOpenBookResultSchema,
-  LongRemoveBookInputSchema,
-  LongRemoveBookResultSchema,
-  LongRenameBookInputSchema,
-  LongUpdateBindingsInputSchema,
-  createEnvelope,
-  type CreateLongBookInput,
-  type LongApplyLegacySyncInput,
-  type LongApplyLegacySyncResult,
-  type LongChooseContinuationImportSourceResult,
-  type LongChooseLegacySyncSourceResult,
-  type LongDuplicateBookInput,
-  type LongImportContinuationInput,
-  type LongImportContinuationResult,
-  type LongImportPortableResult,
-  type LongListBooksResult,
-  type LongOpenBookInput,
-  type LongOpenBookResult,
-  type LongRemoveBookInput,
-  type LongRemoveBookResult,
-  type LongRenameBookInput,
-  type LongUpdateBindingsInput
+import type {
+  CreateLongBookInput,
+  LongApplyLegacySyncInput,
+  LongApplyLegacySyncResult,
+  LongChooseContinuationImportSourceResult,
+  LongChooseLegacySyncSourceResult,
+  LongDuplicateBookInput,
+  LongImportContinuationInput,
+  LongImportContinuationResult,
+  LongImportPortableResult,
+  LongListBooksResult,
+  LongOpenBookInput,
+  LongOpenBookResult,
+  LongRemoveBookInput,
+  LongRemoveBookResult,
+  LongRenameBookInput,
+  LongUpdateBindingsInput
 } from "@deepwrite/contracts";
+import { callCommand } from "./command";
 
-import { browserId, invokeCommand } from "./invoke";
-
-export async function listLongBooks(): Promise<LongListBooksResult> {
-  const id = browserId("cmd_long_list");
-  return LongListBooksResultSchema.parse(
-    await invokeCommand<LongListBooksResult>(
-      createEnvelope("long.list", {}, { id, correlationId: id })
-    )
-  );
+export function listLongBooks(): Promise<LongListBooksResult> {
+  return callCommand<LongListBooksResult>("long.list");
 }
-export async function createLongBook(
-  rawInput: CreateLongBookInput
+
+export function createLongBook(
+  input: CreateLongBookInput
 ): Promise<LongOpenBookResult | null> {
-  const input = CreateLongBookInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_create");
-  return LongOpenBookResultSchema.nullable().parse(
-    await invokeCommand<LongOpenBookResult | null>(
-      createEnvelope("long.createBook", input, { id, correlationId: id })
-    )
-  );
+  return callCommand<LongOpenBookResult | null>("long.createBook", input);
 }
-export async function duplicateLongBook(
-  rawInput: LongDuplicateBookInput
+
+export function duplicateLongBook(
+  input: LongDuplicateBookInput
 ): Promise<LongOpenBookResult> {
-  const input = LongDuplicateBookInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_duplicate");
-  return LongOpenBookResultSchema.parse(
-    await invokeCommand<LongOpenBookResult>(
-      createEnvelope("long.duplicateBook", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+  return callCommand<LongOpenBookResult>("long.duplicateBook", input, {
+    resourceId: input.bookId
+  });
 }
-export async function updateLongBookBindings(
-  rawInput: LongUpdateBindingsInput
+
+export function updateLongBookBindings(
+  input: LongUpdateBindingsInput
 ): Promise<LongOpenBookResult> {
-  const input = LongUpdateBindingsInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_update_bindings");
-  return LongOpenBookResultSchema.parse(
-    await invokeCommand<LongOpenBookResult>(
-      createEnvelope("long.updateBindings", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+  return callCommand<LongOpenBookResult>("long.updateBindings", input, {
+    resourceId: input.bookId
+  });
 }
-export async function renameLongBook(
-  rawInput: LongRenameBookInput
+
+export function renameLongBook(
+  input: LongRenameBookInput
 ): Promise<LongOpenBookResult> {
-  const input = LongRenameBookInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_rename");
-  return LongOpenBookResultSchema.parse(
-    await invokeCommand<LongOpenBookResult>(
-      createEnvelope("long.rename", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
+  return callCommand<LongOpenBookResult>("long.rename", input, {
+    resourceId: input.bookId
+  });
+}
+
+export function chooseLegacySyncSource(): Promise<LongChooseLegacySyncSourceResult | null> {
+  return callCommand<LongChooseLegacySyncSourceResult | null>(
+    "long.chooseLegacySyncSource"
   );
 }
 
-export async function chooseLegacySyncSource(): Promise<LongChooseLegacySyncSourceResult | null> {
-  const id = browserId("cmd_long_choose_legacy_sync");
-  return LongChooseLegacySyncSourceResultSchema.nullable().parse(
-    await invokeCommand<LongChooseLegacySyncSourceResult | null>(
-      createEnvelope(
-        "long.chooseLegacySyncSource",
-        {},
-        { id, correlationId: id }
-      )
-    )
-  );
-}
-
-export async function applyLegacySync(
-  rawInput: LongApplyLegacySyncInput
+export function applyLegacySync(
+  input: LongApplyLegacySyncInput
 ): Promise<LongApplyLegacySyncResult> {
-  const input = LongApplyLegacySyncInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_apply_legacy_sync");
-  return LongApplyLegacySyncResultSchema.parse(
-    await invokeCommand<LongApplyLegacySyncResult>(
-      createEnvelope("long.applyLegacySync", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
+  return callCommand<LongApplyLegacySyncResult>("long.applyLegacySync", input, {
+    resourceId: input.bookId
+  });
+}
+
+export function chooseContinuationImportSource(): Promise<LongChooseContinuationImportSourceResult | null> {
+  return callCommand<LongChooseContinuationImportSourceResult | null>(
+    "long.chooseContinuationImportSource"
   );
 }
 
-export async function chooseContinuationImportSource(): Promise<LongChooseContinuationImportSourceResult | null> {
-  const id = browserId("cmd_long_choose_continuation_import");
-  return LongChooseContinuationImportSourceResultSchema.nullable().parse(
-    await invokeCommand<LongChooseContinuationImportSourceResult | null>(
-      createEnvelope(
-        "long.chooseContinuationImportSource",
-        {},
-        { id, correlationId: id }
-      )
-    )
-  );
-}
-
-export async function importContinuationLongBook(
-  rawInput: LongImportContinuationInput
+export function importContinuationLongBook(
+  input: LongImportContinuationInput
 ): Promise<LongImportContinuationResult | null> {
-  const input = LongImportContinuationInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_import_continuation");
-  return LongImportContinuationResultSchema.nullable().parse(
-    await invokeCommand<LongImportContinuationResult | null>(
-      createEnvelope("long.importContinuation", input, {
-        id,
-        correlationId: id
-      })
-    )
+  return callCommand<LongImportContinuationResult | null>(
+    "long.importContinuation",
+    input
   );
 }
 
-export async function importPortableLongBook(): Promise<LongImportPortableResult | null> {
-  const id = browserId("cmd_long_import_portable");
-  return LongImportPortableResultSchema.nullable().parse(
-    await invokeCommand<LongImportPortableResult | null>(
-      createEnvelope("long.importPortable", {}, { id, correlationId: id })
-    )
-  );
+export function importPortableLongBook(): Promise<LongImportPortableResult | null> {
+  return callCommand<LongImportPortableResult | null>("long.importPortable");
 }
 
-export async function openLongBook(
-  rawInput: LongOpenBookInput
+export function openLongBook(
+  input: LongOpenBookInput
 ): Promise<LongOpenBookResult> {
-  const input = LongOpenBookInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_open");
-  return LongOpenBookResultSchema.parse(
-    await invokeCommand<LongOpenBookResult>(
-      createEnvelope("long.open", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+  return callCommand<LongOpenBookResult>("long.open", input, {
+    resourceId: input.bookId
+  });
 }
 
-export async function openExistingLongBook(): Promise<LongOpenBookResult | null> {
-  const id = browserId("cmd_long_open_existing");
-  return LongOpenBookResultSchema.nullable().parse(
-    await invokeCommand<LongOpenBookResult | null>(
-      createEnvelope("long.openExisting", {}, { id, correlationId: id })
-    )
-  );
+export function openExistingLongBook(): Promise<LongOpenBookResult | null> {
+  return callCommand<LongOpenBookResult | null>("long.openExisting");
 }
 
-export async function unregisterLongBook(
-  rawInput: LongRemoveBookInput
+export function unregisterLongBook(
+  input: LongRemoveBookInput
 ): Promise<LongRemoveBookResult> {
-  const input = LongRemoveBookInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_unregister");
-  return LongRemoveBookResultSchema.parse(
-    await invokeCommand<LongRemoveBookResult>(
-      createEnvelope("long.unregister", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+  return callCommand<LongRemoveBookResult>("long.unregister", input, {
+    resourceId: input.bookId
+  });
 }
 
-export async function deleteLongBook(
-  rawInput: LongRemoveBookInput
+export function deleteLongBook(
+  input: LongRemoveBookInput
 ): Promise<LongRemoveBookResult> {
-  const input = LongRemoveBookInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_delete");
-  return LongRemoveBookResultSchema.parse(
-    await invokeCommand<LongRemoveBookResult>(
-      createEnvelope("long.delete", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+  return callCommand<LongRemoveBookResult>("long.delete", input, {
+    resourceId: input.bookId
+  });
 }

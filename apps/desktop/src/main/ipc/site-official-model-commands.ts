@@ -8,6 +8,7 @@ import {
 } from "./site-official-operation";
 import {
   ModelSettingsSchema,
+  SiteOfficialQuotaMergeResultSchema,
   isDeepWriteSiteOfficialModel,
   type CommandEnvelope,
   type CommandResult,
@@ -184,10 +185,10 @@ export async function handleSiteOfficialModelCommands(
       return {
         status: "accepted",
         requestId: command.id,
-        payload: {
+        payload: SiteOfficialQuotaMergeResultSchema.parse({
           ...result,
           quota: { ...result.quota, targetRevision: state.revision }
-        }
+        })
       };
     } catch (error: unknown) {
       return rejectSiteOfficialOperation(command, error);

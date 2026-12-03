@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  ListDocumentVersionsInput,
-  RestoreDocumentVersionInput
+import {
+  CommandEnvelopeSchema,
+  type ListDocumentVersionsInput,
+  type RestoreDocumentVersionInput
 } from "@deepwrite/contracts";
 
 vi.mock("../preload/invoke", () => ({
@@ -30,29 +31,34 @@ const mockedInvoke = vi.mocked(invokeCommand);
 describe("document versions Preload API", () => {
   beforeEach(() => mockedInvoke.mockReset());
 
-  it("validates targets and restore hashes before IPC", async () => {
-    await expect(
-      versions.list({
-        target: { workspace: "catalog", bookId: "book-a" }
-      } as ListDocumentVersionsInput)
-    ).rejects.toThrow();
-    await expect(
-      versions.restore({
-        target,
-        versionId: "v1-1234abcd",
-        expectedCurrentSha256: "invalid"
-      } as RestoreDocumentVersionInput)
-    ).rejects.toThrow();
-    expect(mockedInvoke).not.toHaveBeenCalled();
+  it("rejects invalid targets and restore hashes at the Main boundary", async () => {
+    mockedInvoke.mockResolvedValue({});
+    await versions.list({
+      target: { workspace: "catalog", bookId: "book-a" }
+    } as ListDocumentVersionsInput);
+    expect(
+      CommandEnvelopeSchema.safeParse(mockedInvoke.mock.lastCall?.[0]).success
+    ).toBe(false);
+
+    await versions.restore({
+      target,
+      versionId: "v1-1234abcd",
+      expectedCurrentSha256: "invalid"
+    } as RestoreDocumentVersionInput);
+    expect(
+      CommandEnvelopeSchema.safeParse(mockedInvoke.mock.lastCall?.[0]).success
+    ).toBe(false);
   });
 
-  it("routes validated requests through the Envelope and validates replies", async () => {
+  it("routes valid requests through the Envelope with resourceId context", async () => {
     mockedInvoke.mockResolvedValueOnce({ versions: [version], current });
     await expect(versions.list({ target })).resolves.toEqual({
       versions: [version],
       current
     });
-    expect(mockedInvoke).toHaveBeenLastCalledWith(
+    const listEnvelope = mockedInvoke.mock.lastCall?.[0];
+    expect(CommandEnvelopeSchema.safeParse(listEnvelope).success).toBe(true);
+    expect(listEnvelope).toEqual(
       expect.objectContaining({
         type: "versions.list",
         payload: { target },
@@ -63,6 +69,10 @@ describe("document versions Preload API", () => {
     await expect(
       versions.read({ target, versionId: version.id })
     ).resolves.toEqual({ version, content: "text" });
+    expect(
+      CommandEnvelopeSchema.safeParse(mockedInvoke.mock.lastCall?.[0]).success
+    ).toBe(true);
+
     mockedInvoke.mockResolvedValueOnce({
       workspace: "catalog",
       version: null,
@@ -87,18 +97,8 @@ describe("document versions Preload API", () => {
       version: null,
       document: { content: "text" }
     });
-    for (const method of [
-      () => versions.list({ target }),
-      () => versions.read({ target, versionId: version.id }),
-      () =>
-        versions.restore({
-          target,
-          versionId: version.id,
-          expectedCurrentSha256: current.sha256
-        })
-    ]) {
-      mockedInvoke.mockResolvedValueOnce({});
-      await expect(method()).rejects.toThrow();
-    }
+    expect(
+      CommandEnvelopeSchema.safeParse(mockedInvoke.mock.lastCall?.[0]).success
+    ).toBe(true);
   });
 });

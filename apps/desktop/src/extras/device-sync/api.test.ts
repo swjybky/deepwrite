@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DEVICE_SYNC_IPC_CHANNEL } from "@deepwrite/contracts";
+import {
+  DEVICE_SYNC_IPC_CHANNEL,
+  DeviceSyncRequestEnvelopeSchema
+} from "@deepwrite/contracts";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("electron", () => ({ ipcRenderer: { invoke } }));
 import { deviceSync } from "../../preload/device-sync-api";
 
-describe("device sync preload boundary", () => {
+describe("device sync preload and Main contract boundary", () => {
   beforeEach(() => invoke.mockReset());
 
-  it("validates requests and unwraps a validated response", async () => {
+  it("forwards requests and unwraps responses", async () => {
     invoke.mockResolvedValue({ ok: true, value: { kind: "cancelled" } });
     await expect(deviceSync.request({ operation: "cancel" })).resolves.toEqual({
       kind: "cancelled"
@@ -30,7 +33,7 @@ describe("device sync preload boundary", () => {
   });
 
   it.each(["remote", "local"] as const)(
-    "passes a selected %s version through the validated IPC envelope",
+    "passes a selected %s version through the IPC envelope",
     async (side) => {
       invoke.mockResolvedValue({ ok: true, value: { kind: "cancelled" } });
       const input = {
@@ -42,10 +45,14 @@ describe("device sync preload boundary", () => {
         DEVICE_SYNC_IPC_CHANNEL,
         expect.objectContaining({ payload: input })
       );
+      expect(
+        DeviceSyncRequestEnvelopeSchema.safeParse(invoke.mock.lastCall?.[1])
+          .success
+      ).toBe(true);
     }
   );
 
-  it("validates initialization preview and confirmation at the preload boundary", async () => {
+  it("forwards initialization preview and confirmation and rejects invalid tokens at Main", async () => {
     const preview = {
       token: "preview_test",
       deviceId: "phone_test",
@@ -75,21 +82,23 @@ describe("device sync preload boundary", () => {
         payload: { operation: "initialize", token: preview.token }
       })
     );
-    invoke.mockClear();
-    await expect(
-      deviceSync.request({ operation: "initialize", token: "" })
-    ).rejects.toThrow();
-    expect(invoke).not.toHaveBeenCalled();
+    await deviceSync.request({ operation: "initialize", token: "" });
+    expect(
+      DeviceSyncRequestEnvelopeSchema.safeParse(invoke.mock.lastCall?.[1])
+        .success
+    ).toBe(false);
   });
 
-  it("rejects an empty adoption scope before sending IPC", async () => {
-    await expect(
-      deviceSync.request({
-        operation: "sync",
-        adoption: { side: "remote", keys: [] }
-      })
-    ).rejects.toThrow();
-    expect(invoke).not.toHaveBeenCalled();
+  it("rejects an empty adoption scope at the Main boundary", async () => {
+    invoke.mockResolvedValue({ ok: true, value: { kind: "cancelled" } });
+    await deviceSync.request({
+      operation: "sync",
+      adoption: { side: "remote", keys: [] }
+    });
+    expect(
+      DeviceSyncRequestEnvelopeSchema.safeParse(invoke.mock.lastCall?.[1])
+        .success
+    ).toBe(false);
   });
 
   it.each([
@@ -108,7 +117,7 @@ describe("device sync preload boundary", () => {
     }
   );
 
-  it("sanitizes rejected IPC errors and malformed remote values", async () => {
+  it("sanitizes rejected IPC errors and malformed envelopes", async () => {
     invoke.mockRejectedValue(
       new Error(
         "https://invalid-user:invalid-password@example.test/dav?token=invalid-test-token"
@@ -121,7 +130,7 @@ describe("device sync preload boundary", () => {
     expect(String(error)).not.toMatch(
       /example\.test|invalid-password|invalid-test-token/
     );
-    invoke.mockResolvedValue({ ok: true, value: { kind: "unrecognized" } });
+    invoke.mockResolvedValue(null);
     await expect(deviceSync.request({ operation: "status" })).rejects.toThrow();
   });
 });

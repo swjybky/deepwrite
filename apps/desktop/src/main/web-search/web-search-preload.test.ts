@@ -1,4 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  CommandEnvelopeSchema,
+  WebSearchKeyImportCandidatesSchema,
+  WebSearchSettingsSchema,
+  WebSearchTestResultSchema
+} from "@deepwrite/contracts";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("../../preload/invoke", () => ({
@@ -14,18 +20,40 @@ const settings = {
   profiles: [{ providerId: "deepseek", maxResults: 8, hasApiKey: true }]
 };
 
-describe("web search preload validation", () => {
+describe("web search preload and Main contract boundary", () => {
   beforeEach(() => invoke.mockReset());
 
-  it("rejects secret-bearing settings responses", async () => {
-    invoke.mockResolvedValue({
-      ...settings,
-      profiles: [{ ...settings.profiles[0], apiKey: "invalid-placeholder" }]
-    });
-    await expect(webSearch.getSettings()).rejects.toThrow();
+  it("rejects secret-bearing settings responses at the Main contract schema", () => {
+    expect(
+      WebSearchSettingsSchema.safeParse({
+        ...settings,
+        profiles: [{ ...settings.profiles[0], apiKey: "invalid-placeholder" }]
+      }).success
+    ).toBe(false);
+    expect(
+      WebSearchKeyImportCandidatesSchema.safeParse({
+        hasCurrentKey: false,
+        candidates: [
+          {
+            sourceModelId: "m_chat",
+            keyHint: "…a1b2",
+            models: [{ id: "m_chat", label: "模型" }],
+            matchesCurrentKey: false,
+            apiKey: "invalid-placeholder"
+          }
+        ]
+      }).success
+    ).toBe(false);
+    expect(
+      WebSearchTestResultSchema.safeParse({
+        resultCount: 1,
+        elapsedMs: 5,
+        samples: [{ title: "结果", url: "javascript:alert(1)" }]
+      }).success
+    ).toBe(false);
   });
 
-  it("sends validated settings and returns only public fields", async () => {
+  it("sends valid settings and returns public fields", async () => {
     invoke.mockResolvedValue(settings);
     const saved = await webSearch.saveSettings({
       enabled: true,
@@ -35,63 +63,48 @@ describe("web search preload validation", () => {
         { providerId: "deepseek", maxResults: 8, apiKey: "invalid-test-key" }
       ]
     });
-    expect(invoke.mock.calls[0]![0]).toMatchObject({
-      type: "webSearch.saveSettings"
-    });
+    const sent = invoke.mock.calls[0]![0];
+    expect(CommandEnvelopeSchema.safeParse(sent).success).toBe(true);
+    expect(sent).toMatchObject({ type: "webSearch.saveSettings" });
     expect(saved.profiles[0]).not.toHaveProperty("apiKey");
   });
 
-  it("rejects invalid requests before IPC", async () => {
-    await expect(
-      webSearch.saveSettings({
-        enabled: true,
-        activeProviderId: "deepseek",
-        perRunCallLimit: 500,
-        profiles: []
-      })
-    ).rejects.toThrow();
-    await expect(
-      webSearch.test({ providerId: "deepseek", query: " " })
-    ).rejects.toThrow();
-    await expect(
-      webSearch.importKey({
-        providerId: "unknown",
-        sourceModelId: "m"
-      } as never)
-    ).rejects.toThrow();
-    expect(invoke).not.toHaveBeenCalled();
+  it("rejects invalid requests at the Main boundary", async () => {
+    invoke.mockResolvedValue(settings);
+    await webSearch.saveSettings({
+      enabled: true,
+      activeProviderId: "deepseek",
+      perRunCallLimit: 500,
+      profiles: []
+    });
+    expect(
+      CommandEnvelopeSchema.safeParse(invoke.mock.lastCall?.[0]).success
+    ).toBe(false);
+
+    await webSearch.test({ providerId: "deepseek", query: " " });
+    expect(
+      CommandEnvelopeSchema.safeParse(invoke.mock.lastCall?.[0]).success
+    ).toBe(false);
+
+    await webSearch.importKey({
+      providerId: "unknown",
+      sourceModelId: "m"
+    } as never);
+    expect(
+      CommandEnvelopeSchema.safeParse(invoke.mock.lastCall?.[0]).success
+    ).toBe(false);
   });
 
-  it("validates each reply shape", async () => {
-    invoke.mockResolvedValue({
-      resultCount: 1,
-      elapsedMs: 5,
-      samples: [{ title: "结果", url: "javascript:alert(1)" }]
-    });
-    await expect(webSearch.test({ providerId: "deepseek" })).rejects.toThrow();
-
-    invoke.mockResolvedValue({
-      hasCurrentKey: false,
-      candidates: [
-        {
-          sourceModelId: "m_chat",
-          keyHint: "…a1b2",
-          models: [{ id: "m_chat", label: "模型" }],
-          matchesCurrentKey: false,
-          apiKey: "invalid-placeholder"
-        }
-      ]
-    });
-    await expect(
-      webSearch.listKeyImportCandidates({ providerId: "deepseek" })
-    ).rejects.toThrow();
-
+  it("routes setEnabled and importKey commands with valid envelopes", async () => {
     invoke.mockResolvedValue(settings);
     await webSearch.setEnabled({ enabled: false });
     await webSearch.importKey({ providerId: "deepseek", sourceModelId: "m" });
-    // The first two replies were rejected only after their commands went out.
-    expect(
-      invoke.mock.calls.slice(-2).map(([command]) => command.type)
-    ).toEqual(["webSearch.setEnabled", "webSearch.importKey"]);
+    expect(invoke.mock.calls.map(([command]) => command.type)).toEqual([
+      "webSearch.setEnabled",
+      "webSearch.importKey"
+    ]);
+    for (const [command] of invoke.mock.calls) {
+      expect(CommandEnvelopeSchema.safeParse(command).success).toBe(true);
+    }
   });
 });

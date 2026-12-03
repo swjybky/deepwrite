@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createDefaultAppearanceSettings } from "@deepwrite/contracts";
+import {
+  CommandEnvelopeSchema,
+  createDefaultAppearanceSettings
+} from "@deepwrite/contracts";
 
 vi.mock("../preload/invoke", () => ({
   browserId: (prefix: string) => `${prefix}_test`,
@@ -101,10 +104,17 @@ describe("appearance preload API", () => {
     ]);
   });
 
-  it("rejects invalid font ids before invoking main", async () => {
-    await expect(
-      removeAppearanceFont("font_invalid" as typeof FONT_ID)
-    ).rejects.toThrow();
-    expect(mockedInvokeCommand).not.toHaveBeenCalled();
+  it("forwards remove font id for Main-boundary validation", async () => {
+    mockedInvokeCommand.mockResolvedValueOnce({
+      removed: false,
+      catalog: { fonts: [] },
+      appearance: {
+        persisted: true,
+        settings: createDefaultAppearanceSettings()
+      }
+    });
+    await removeAppearanceFont("font_invalid" as typeof FONT_ID);
+    const sent = mockedInvokeCommand.mock.lastCall?.[0];
+    expect(CommandEnvelopeSchema.safeParse(sent).success).toBe(false);
   });
 });

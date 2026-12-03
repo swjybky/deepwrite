@@ -1,56 +1,42 @@
-import { conversationHistory } from "./conversation-history-api";
-import {
-  IPC_EVENT_CHANNEL,
-  RendererStateFlushRequestedEventEnvelopeSchema,
-  RendererStateKeySchema,
-  RendererStateLoadResultSchema,
-  RendererStateMutationResultSchema,
-  RendererStateHistoryKeysResultSchema,
-  RendererStateHistoryMigrationSchema,
-  RendererStateMigrationResultSchema,
-  createEnvelope,
-  type ConversationPersistenceApi
-} from "@deepwrite/contracts";
 import { ipcRenderer } from "electron";
-import { browserId, invokeCommand } from "./invoke";
+import type {
+  ConversationPersistenceApi,
+  RendererStateLoadResult
+} from "@deepwrite/contracts";
+import { IPC_EVENT_CHANNEL } from "@deepwrite/contracts/preload";
+import { callCommand, callVoidCommand } from "./command";
+import { conversationHistory } from "./conversation-history-api";
 
 async function loadConversationPersistence(
-  rawKey: string
+  key: string
 ): Promise<unknown | undefined> {
-  const key = RendererStateKeySchema.parse(rawKey);
-  const id = browserId("cmd_renderer_state_load");
-  const result = RendererStateLoadResultSchema.parse(
-    await invokeCommand(
-      createEnvelope("rendererState.load", { key }, { id, correlationId: id })
-    )
+  const result = await callCommand<RendererStateLoadResult>(
+    "rendererState.load",
+    { key },
+    undefined,
+    "cmd_renderer_state_load"
   );
   return result.found ? result.value : undefined;
 }
 
-async function saveConversationPersistence(
-  rawKey: string,
+function saveConversationPersistence(
+  key: string,
   value: unknown
 ): Promise<void> {
-  const key = RendererStateKeySchema.parse(rawKey);
-  const id = browserId("cmd_renderer_state_save");
-  RendererStateMutationResultSchema.parse(
-    await invokeCommand(
-      createEnvelope(
-        "rendererState.save",
-        { key, value },
-        { id, correlationId: id }
-      )
-    )
+  return callVoidCommand(
+    "rendererState.save",
+    { key, value },
+    undefined,
+    "cmd_renderer_state_save"
   );
 }
 
-async function removeConversationPersistence(rawKey: string): Promise<void> {
-  const key = RendererStateKeySchema.parse(rawKey);
-  const id = browserId("cmd_renderer_state_remove");
-  RendererStateMutationResultSchema.parse(
-    await invokeCommand(
-      createEnvelope("rendererState.remove", { key }, { id, correlationId: id })
-    )
+function removeConversationPersistence(key: string): Promise<void> {
+  return callVoidCommand(
+    "rendererState.remove",
+    { key },
+    undefined,
+    "cmd_renderer_state_remove"
   );
 }
 
@@ -58,44 +44,39 @@ export const conversationPersistence: ConversationPersistenceApi = {
   history: conversationHistory,
   onBeforeClose(handler) {
     const listener = (_event: Electron.IpcRendererEvent, value: unknown) => {
-      const parsed =
-        RendererStateFlushRequestedEventEnvelopeSchema.safeParse(value);
-      if (!parsed.success) return;
+      if (
+        !value ||
+        typeof value !== "object" ||
+        (value as { type?: unknown }).type !== "rendererState.flushRequested" ||
+        typeof (value as { id?: unknown }).id !== "string"
+      ) {
+        return;
+      }
+      const requestId = (value as { id: string }).id;
       void Promise.resolve()
         .then(handler)
         .then(
           () => true,
           () => false
         )
-        .then(async (ok) => {
-          const id = browserId("cmd_renderer_state_flushed");
-          RendererStateMutationResultSchema.parse(
-            await invokeCommand(
-              createEnvelope(
-                "rendererState.flushCompleted",
-                {
-                  requestId: parsed.data.id,
-                  ok
-                },
-                { id, correlationId: id }
-              )
-            )
-          );
-        })
+        .then((ok) =>
+          callVoidCommand(
+            "rendererState.flushCompleted",
+            { requestId, ok },
+            undefined,
+            "cmd_renderer_state_flushed"
+          )
+        )
         .catch(() => undefined);
     };
     ipcRenderer.on(IPC_EVENT_CHANNEL, listener);
     function setReady(enabled: boolean): void {
-      const id = browserId("cmd_renderer_state_flush_ready");
-      void invokeCommand(
-        createEnvelope(
-          "rendererState.flushReady",
-          { enabled },
-          { id, correlationId: id }
-        )
-      )
-        .then((result) => RendererStateMutationResultSchema.parse(result))
-        .catch(() => undefined);
+      void callVoidCommand(
+        "rendererState.flushReady",
+        { enabled },
+        undefined,
+        "cmd_renderer_state_flush_ready"
+      ).catch(() => undefined);
     }
     setReady(true);
     return () => {
@@ -107,28 +88,19 @@ export const conversationPersistence: ConversationPersistenceApi = {
   save: saveConversationPersistence,
   remove: removeConversationPersistence,
   async migrateHistory(input) {
-    const payload = RendererStateHistoryMigrationSchema.parse(input);
-    const id = browserId("cmd_renderer_state_migrate_history");
-    const result = RendererStateMigrationResultSchema.parse(
-      await invokeCommand(
-        createEnvelope("rendererState.migrateHistory", payload, {
-          id,
-          correlationId: id
-        })
-      )
+    const result = await callCommand<{ ok: boolean }>(
+      "rendererState.migrateHistory",
+      input,
+      undefined,
+      "cmd_renderer_state_migrate_history"
     );
     return result.ok;
   },
-  async listHistoryKeys() {
-    const id = browserId("cmd_renderer_state_list_history");
-    return RendererStateHistoryKeysResultSchema.parse(
-      await invokeCommand(
-        createEnvelope(
-          "rendererState.listHistoryKeys",
-          {},
-          { id, correlationId: id }
-        )
-      )
-    );
-  }
+  listHistoryKeys: () =>
+    callCommand(
+      "rendererState.listHistoryKeys",
+      {},
+      undefined,
+      "cmd_renderer_state_list_history"
+    )
 };

@@ -87,6 +87,14 @@ export class ModelConfigPersistence {
   }
 
   async read(): Promise<ModelConfigState> {
+    const { state } = await this.readWithStatus();
+    return state;
+  }
+
+  async readWithStatus(): Promise<{
+    state: ModelConfigState;
+    needsMigrationWrite: boolean;
+  }> {
     const raw = await readJson(this.path);
     if (isRecord(raw) && raw.version === 3) {
       if (
@@ -96,15 +104,22 @@ export class ModelConfigPersistence {
         )
       )
         throw new Error("模型配置中的加密密钥数据损坏，无法读取。");
+      const settings = normalizeDiskModelSettings({ ...raw, version: 2 });
+      const secrets = removeRetiredOfficialSecrets(
+        {
+          version: 1,
+          encryptedApiKeys: raw.encryptedApiKeys as Record<string, string>
+        },
+        raw
+      );
+      const retiredChanged =
+        Object.keys(secrets.encryptedApiKeys).length !==
+          Object.keys(raw.encryptedApiKeys).length ||
+        (Array.isArray(raw.models) &&
+          raw.models.length !== settings.models.length);
       return {
-        settings: normalizeDiskModelSettings({ ...raw, version: 2 }),
-        secrets: removeRetiredOfficialSecrets(
-          {
-            version: 1,
-            encryptedApiKeys: raw.encryptedApiKeys as Record<string, string>
-          },
-          raw
-        )
+        state: { settings, secrets },
+        needsMigrationWrite: retiredChanged
       };
     }
     if (
@@ -114,11 +129,14 @@ export class ModelConfigPersistence {
       throw new Error("模型配置版本不受支持，无法读取。");
     }
     return {
-      settings: normalizeDiskModelSettings(raw),
-      secrets: removeRetiredOfficialSecrets(
-        legacySecrets(await readJson(this.legacySecretsPath)),
-        raw
-      )
+      state: {
+        settings: normalizeDiskModelSettings(raw),
+        secrets: removeRetiredOfficialSecrets(
+          legacySecrets(await readJson(this.legacySecretsPath)),
+          raw
+        )
+      },
+      needsMigrationWrite: true
     };
   }
 

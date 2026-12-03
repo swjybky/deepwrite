@@ -1,133 +1,80 @@
-import {
-  BookIdentityBookInputSchema,
-  BookIdentityAddManualCandidateInputSchema,
-  BookIdentityUpdateCandidateInputSchema,
-  BookIdentityAdoptInputSchema,
-  BookIdentityClearAdoptionInputSchema,
-  BookIdentityDeleteRoundInputSchema,
-  BookIdentityPruneRoundsInputSchema,
-  BookIdentityRenderCoverInputSchema,
-  BookIdentityCancelRenderInputSchema,
-  BookIdentityCancelRenderResultSchema,
-  BookIdentitySaveComposedCoverInputSchema,
-  BookIdentityExportCoverInputSchema,
-  BookIdentityExportCoverResultSchema,
-  BookIdentityRecordSchema,
-  BookCoverCandidateSchema,
-  createEnvelope,
-  CommandEnvelopeSchema,
-  type BookIdentityApi,
-  type CommandEnvelope
-} from "@deepwrite/contracts";
-import { browserId, invokeCommand } from "./invoke";
-
-async function identityInvoke(
-  type: CommandEnvelope["type"],
-  payload: unknown
-): Promise<unknown> {
-  const id = browserId("cmd_book_identity");
-  return invokeCommand(
-    CommandEnvelopeSchema.parse(
-      createEnvelope(type, payload, { id, correlationId: id })
-    )
-  );
-}
+import type { BookIdentityApi } from "@deepwrite/contracts";
+import { callCommand, callVoidCommand } from "./command";
 
 export const bookIdentity: BookIdentityApi = {
-  async get(input) {
-    return BookIdentityRecordSchema.parse(
-      await identityInvoke(
-        "bookIdentity.get",
-        BookIdentityBookInputSchema.parse(input)
-      )
-    );
-  },
-  async inheritBook(input) {
-    return BookIdentityRecordSchema.parse(
-      await identityInvoke(
-        "bookIdentity.inheritBook",
-        BookIdentityBookInputSchema.parse(input)
-      )
-    );
-  },
-  async addManualCandidate(input) {
-    return BookIdentityRecordSchema.parse(
-      await identityInvoke(
-        "bookIdentity.addManualCandidate",
-        BookIdentityAddManualCandidateInputSchema.parse(input)
-      )
-    );
-  },
-  async updateCandidate(input) {
-    return BookIdentityRecordSchema.parse(
-      await identityInvoke(
-        "bookIdentity.updateCandidate",
-        BookIdentityUpdateCandidateInputSchema.parse(input)
-      )
-    );
-  },
-  async adopt(input) {
-    return BookIdentityRecordSchema.parse(
-      await identityInvoke(
-        "bookIdentity.adopt",
-        BookIdentityAdoptInputSchema.parse(input)
-      )
-    );
-  },
-  async clearAdoption(input) {
-    return BookIdentityRecordSchema.parse(
-      await identityInvoke(
-        "bookIdentity.clearAdoption",
-        BookIdentityClearAdoptionInputSchema.parse(input)
-      )
-    );
-  },
-  async deleteRound(input) {
-    return BookIdentityRecordSchema.parse(
-      await identityInvoke(
-        "bookIdentity.deleteRound",
-        BookIdentityDeleteRoundInputSchema.parse(input)
-      )
-    );
-  },
-  async pruneRounds(input) {
-    return BookIdentityRecordSchema.parse(
-      await identityInvoke(
-        "bookIdentity.pruneRounds",
-        BookIdentityPruneRoundsInputSchema.parse(input)
-      )
-    );
-  },
-  async renderCover(input) {
-    return BookCoverCandidateSchema.parse(
-      await identityInvoke(
-        "bookIdentity.renderCover",
-        BookIdentityRenderCoverInputSchema.parse(input)
-      )
-    );
-  },
-  async cancelRender(input) {
-    BookIdentityCancelRenderResultSchema.parse(
-      await identityInvoke(
-        "bookIdentity.cancelRender",
-        BookIdentityCancelRenderInputSchema.parse(input)
-      )
-    );
-  },
-  async saveComposedCover(input) {
-    return BookIdentityRecordSchema.parse(
-      await identityInvoke(
-        "bookIdentity.saveComposedCover",
-        BookIdentitySaveComposedCoverInputSchema.parse(input)
-      )
-    );
-  },
+  get: (input) =>
+    callCommand("bookIdentity.get", input, undefined, "cmd_book_identity"),
+  inheritBook: (input) =>
+    callCommand(
+      "bookIdentity.inheritBook",
+      input,
+      undefined,
+      "cmd_book_identity"
+    ),
+  addManualCandidate: (input) =>
+    callCommand(
+      "bookIdentity.addManualCandidate",
+      input,
+      undefined,
+      "cmd_book_identity"
+    ),
+  updateCandidate: (input) =>
+    callCommand(
+      "bookIdentity.updateCandidate",
+      input,
+      undefined,
+      "cmd_book_identity"
+    ),
+  adopt: (input) =>
+    callCommand("bookIdentity.adopt", input, undefined, "cmd_book_identity"),
+  clearAdoption: (input) =>
+    callCommand(
+      "bookIdentity.clearAdoption",
+      input,
+      undefined,
+      "cmd_book_identity"
+    ),
+  deleteRound: (input) =>
+    callCommand(
+      "bookIdentity.deleteRound",
+      input,
+      undefined,
+      "cmd_book_identity"
+    ),
+  pruneRounds: (input) =>
+    callCommand(
+      "bookIdentity.pruneRounds",
+      input,
+      undefined,
+      "cmd_book_identity"
+    ),
+  renderCover: (input) =>
+    callCommand(
+      "bookIdentity.renderCover",
+      input,
+      undefined,
+      "cmd_book_identity"
+    ),
+  cancelRender: (input) =>
+    callVoidCommand(
+      "bookIdentity.cancelRender",
+      input,
+      undefined,
+      "cmd_book_identity"
+    ),
+  saveComposedCover: (input) =>
+    callCommand(
+      "bookIdentity.saveComposedCover",
+      input,
+      undefined,
+      "cmd_book_identity"
+    ),
   async exportCover(input) {
-    const result = BookIdentityExportCoverResultSchema.parse(
-      await identityInvoke(
-        "bookIdentity.exportCover",
-        BookIdentityExportCoverInputSchema.parse(input)
-      )
+    const result = await callCommand<{ cancelled: boolean; path?: string }>(
+      "bookIdentity.exportCover",
+      input,
+      undefined,
+      "cmd_book_identity"
     );
     return {
       cancelled: result.cancelled,

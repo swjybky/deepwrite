@@ -9,15 +9,77 @@ import {
   type UtilityHealthPayload,
   type UtilityInternalCommandRequestMessage,
   type UtilityInternalCommandTarget,
+  type UtilityOutboundMessage,
   type UtilityWorkerName
 } from "@deepwrite/contracts";
-import { createId, nowIso } from "@deepwrite/shared";
+import { createId, isRecord, nowIso } from "@deepwrite/shared";
 import { rejectedResult } from "./ipc/errors";
 import { UTILITY_ENTRY_NAMES } from "./utility-entry-names";
 
 type WorkerStatus = UtilityHealthPayload["status"];
 
 const MAX_PENDING_INTERNAL_COMMANDS = 32;
+const STRICT_INTERNAL_IPC = process.env.DEEPWRITE_STRICT_INTERNAL_IPC === "1";
+
+function parseOutboundMessage(
+  raw: unknown
+): UtilityOutboundMessage | undefined {
+  if (STRICT_INTERNAL_IPC) {
+    const parsed = UtilityOutboundMessageSchema.safeParse(raw);
+    return parsed.success ? parsed.data : undefined;
+  }
+  if (
+    !isRecord(raw) ||
+    typeof raw.kind !== "string" ||
+    typeof raw.worker !== "string"
+  ) {
+    return undefined;
+  }
+  switch (raw.kind) {
+    case "utility.ready":
+      return typeof raw.pid === "number" && typeof raw.startedAt === "string"
+        ? (raw as UtilityOutboundMessage)
+        : undefined;
+    case "utility.heartbeat":
+      return typeof raw.timestamp === "string"
+        ? (raw as UtilityOutboundMessage)
+        : undefined;
+    case "utility.health":
+      return typeof raw.requestId === "string" && isRecord(raw.payload)
+        ? (raw as UtilityOutboundMessage)
+        : undefined;
+    case "utility.shutdown_ack":
+      return typeof raw.requestId === "string"
+        ? (raw as UtilityOutboundMessage)
+        : undefined;
+    case "utility.command.result":
+      return typeof raw.requestId === "string" &&
+        isRecord(raw.result) &&
+        (raw.result.status === "accepted" ||
+          raw.result.status === "rejected") &&
+        typeof raw.result.requestId === "string"
+        ? (raw as UtilityOutboundMessage)
+        : undefined;
+    case "utility.command.event":
+      return typeof raw.requestId === "string" &&
+        isRecord(raw.event) &&
+        typeof raw.event.type === "string"
+        ? (raw as UtilityOutboundMessage)
+        : undefined;
+    case "utility.internal.command.request":
+      return typeof raw.requestId === "string" &&
+        typeof raw.parentRequestId === "string" &&
+        typeof raw.target === "string" &&
+        typeof raw.timeoutMs === "number" &&
+        isRecord(raw.command) &&
+        typeof raw.command.id === "string" &&
+        typeof raw.command.type === "string"
+        ? (raw as UtilityOutboundMessage)
+        : undefined;
+    default:
+      return undefined;
+  }
+}
 
 export class UtilityCommandTimeoutError extends Error {
   constructor(message: string) {
@@ -269,15 +331,18 @@ class UtilityWorker {
       return false;
     }
     try {
+      const payload = {
+        kind: "utility.internal.command.result" as const,
+        worker: "agent" as const,
+        target,
+        requestId,
+        parentRequestId,
+        result
+      };
       child.postMessage(
-        UtilityInternalCommandResultMessageSchema.parse({
-          kind: "utility.internal.command.result",
-          worker: "agent",
-          target,
-          requestId,
-          parentRequestId,
-          result
-        })
+        STRICT_INTERNAL_IPC
+          ? UtilityInternalCommandResultMessageSchema.parse(payload)
+          : payload
       );
       return true;
     } catch {
@@ -341,8 +406,8 @@ class UtilityWorker {
   }
 
   private handleMessage(rawMessage: unknown): void {
-    const parsed = UtilityOutboundMessageSchema.safeParse(rawMessage);
-    if (!parsed.success) {
+    const message = parseOutboundMessage(rawMessage);
+    if (!message) {
       const raw = rawMessage as Record<string, unknown> | null;
       const requestId =
         raw && typeof raw.requestId === "string" ? raw.requestId : undefined;
@@ -363,7 +428,6 @@ class UtilityWorker {
       return;
     }
 
-    const message = parsed.data;
     if (message.worker !== this.name) {
       return;
     }

@@ -1,60 +1,34 @@
-import {
-  ChooseLibraryPackageSourceInputSchema,
-  ChooseLibraryPackageSourceResultSchema,
-  CommandEnvelopeSchema,
-  DiscardLibraryPackagePreviewInputSchema,
-  ExportLibraryPackageInputSchema,
-  ExportLibraryPackageResultSchema,
-  ImportLibraryPackageInputSchema,
-  ImportLibraryPackageResultSchema,
-  createEnvelope,
-  type CommandEnvelope,
-  type LibraryPackageApi
-} from "@deepwrite/contracts";
-import { browserId, invokeCommand } from "./invoke";
+import type { LibraryPackageApi } from "@deepwrite/contracts";
+import { callCommand, callVoidCommand } from "./command";
 
-async function packageInvoke(
-  type: CommandEnvelope["type"],
-  payload: unknown
-): Promise<unknown> {
-  const id = browserId("cmd_library_package");
-  return invokeCommand(
-    CommandEnvelopeSchema.parse(
-      createEnvelope(type, payload, { id, correlationId: id })
-    )
-  );
-}
-
-/** 素材包/技能包: each request and response is validated on both sides. */
+/** 素材包/技能包: main validates requests and responses on the IPC boundary. */
 export const libraryPackage: LibraryPackageApi = {
-  async exportPackage(input) {
-    return ExportLibraryPackageResultSchema.parse(
-      await packageInvoke(
-        "catalog.exportLibraryPackage",
-        ExportLibraryPackageInputSchema.parse(input)
-      )
-    );
-  },
-  async chooseSource(input) {
-    return ChooseLibraryPackageSourceResultSchema.nullable().parse(
-      await packageInvoke(
-        "catalog.chooseLibraryPackageSource",
-        ChooseLibraryPackageSourceInputSchema.parse(input)
-      )
-    );
-  },
-  async importPackage(input) {
-    return ImportLibraryPackageResultSchema.parse(
-      await packageInvoke(
-        "catalog.importLibraryPackage",
-        ImportLibraryPackageInputSchema.parse(input)
-      )
-    );
-  },
-  async discardPreview(input) {
-    await packageInvoke(
+  exportPackage: (input) =>
+    callCommand(
+      "catalog.exportLibraryPackage",
+      input,
+      undefined,
+      "cmd_library_package"
+    ),
+  chooseSource: (input) =>
+    callCommand(
+      "catalog.chooseLibraryPackageSource",
+      input,
+      undefined,
+      "cmd_library_package"
+    ),
+  importPackage: (input) =>
+    callCommand(
+      "catalog.importLibraryPackage",
+      input,
+      undefined,
+      "cmd_library_package"
+    ),
+  discardPreview: (input) =>
+    callVoidCommand(
       "catalog.discardLibraryPackagePreview",
-      DiscardLibraryPackagePreviewInputSchema.parse(input)
-    );
-  }
+      input,
+      undefined,
+      "cmd_library_package"
+    )
 };

@@ -1,105 +1,56 @@
-import {
-  type LongBookAnalysisSavedSourceCatalog,
-  LongBookAnalysisSavedSourceCatalogSchema,
-  LongBookAnalysisSavedSourceIdSchema,
-  type LongBookAnalysisSource,
-  type LongBookAnalysisSourceKind,
-  LongBookAnalysisSourceKindSchema,
-  LongBookAnalysisSourceSchema,
-  createEnvelope
+import type {
+  ConfirmLongBookSourceInput,
+  DecompositionSourceConfirmation,
+  LongBookAnalysisSavedSourceCatalog,
+  LongBookAnalysisSource,
+  LongBookAnalysisSourceKind,
+  SaveLongBookSourceInput
 } from "@deepwrite/contracts";
-import {
-  SaveLongBookSourceInputSchema,
-  ConfirmLongBookSourceInputSchema,
-  DecompositionSourceConfirmationSchema,
-  type SaveLongBookSourceInput,
-  type ConfirmLongBookSourceInput
-} from "@deepwrite/contracts";
-import { browserId, invokeCommand } from "./invoke";
-export async function chooseLongBookAnalysisSource(
-  rawKind: LongBookAnalysisSourceKind
+import { callCommand } from "./command";
+
+export function chooseLongBookAnalysisSource(
+  kind: LongBookAnalysisSourceKind
 ): Promise<LongBookAnalysisSource | null> {
-  const kind = LongBookAnalysisSourceKindSchema.parse(rawKind);
-  const id = browserId("cmd_long_book_analysis_choose_source");
-  return LongBookAnalysisSourceSchema.nullable().parse(
-    await invokeCommand<LongBookAnalysisSource | null>(
-      createEnvelope(
-        "longBookAnalysis.chooseSource",
-        { kind },
-        { id, correlationId: id }
-      )
-    )
+  return callCommand<LongBookAnalysisSource | null>(
+    "longBookAnalysis.chooseSource",
+    { kind }
   );
 }
 
-export async function listLongBookAnalysisSources(): Promise<LongBookAnalysisSavedSourceCatalog> {
-  const id = browserId("cmd_long_book_analysis_sources_list");
-  return LongBookAnalysisSavedSourceCatalogSchema.parse(
-    await invokeCommand<LongBookAnalysisSavedSourceCatalog>(
-      createEnvelope(
-        "longBookAnalysis.listSources",
-        {},
-        { id, correlationId: id }
-      )
-    )
+export function listLongBookAnalysisSources(): Promise<LongBookAnalysisSavedSourceCatalog> {
+  return callCommand<LongBookAnalysisSavedSourceCatalog>(
+    "longBookAnalysis.listSources"
   );
 }
 
-export async function loadLongBookAnalysisSource(
-  rawSourceId: string
+export function loadLongBookAnalysisSource(
+  sourceId: string
 ): Promise<LongBookAnalysisSource> {
-  const sourceId = LongBookAnalysisSavedSourceIdSchema.parse(rawSourceId);
-  const id = browserId("cmd_long_book_analysis_source_load");
-  return LongBookAnalysisSourceSchema.parse(
-    await invokeCommand<LongBookAnalysisSource>(
-      createEnvelope(
-        "longBookAnalysis.loadSource",
-        { sourceId },
-        { id, correlationId: id }
-      )
-    )
-  );
+  return callCommand<LongBookAnalysisSource>("longBookAnalysis.loadSource", {
+    sourceId
+  });
 }
 
-export async function deleteLongBookAnalysisSource(
-  rawSourceId: string
+export function deleteLongBookAnalysisSource(
+  sourceId: string
 ): Promise<string> {
-  const sourceId = LongBookAnalysisSavedSourceIdSchema.parse(rawSourceId);
-  const id = browserId("cmd_long_book_analysis_source_delete");
-  return LongBookAnalysisSavedSourceIdSchema.parse(
-    await invokeCommand<string>(
-      createEnvelope(
-        "longBookAnalysis.deleteSource",
-        { sourceId },
-        { id, correlationId: id }
-      )
-    )
+  return callCommand<string>("longBookAnalysis.deleteSource", { sourceId });
+}
+
+export function saveLongBookAnalysisSource(
+  input: SaveLongBookSourceInput
+): Promise<LongBookAnalysisSource> {
+  return callCommand<LongBookAnalysisSource>(
+    "longBookAnalysis.saveSource",
+    input
   );
 }
 
-export async function saveLongBookAnalysisSource(raw: SaveLongBookSourceInput) {
-  const id = browserId("cmd_long_book_source_save");
-  return LongBookAnalysisSourceSchema.parse(
-    await invokeCommand(
-      createEnvelope(
-        "longBookAnalysis.saveSource",
-        SaveLongBookSourceInputSchema.parse(raw),
-        { id, correlationId: id }
-      )
-    )
-  );
-}
-export async function confirmLongBookAnalysisSource(
-  raw: ConfirmLongBookSourceInput
-) {
-  const id = browserId("cmd_long_book_source_confirm");
-  return DecompositionSourceConfirmationSchema.parse(
-    await invokeCommand(
-      createEnvelope(
-        "longBookAnalysis.confirmSource",
-        ConfirmLongBookSourceInputSchema.parse(raw),
-        { id, correlationId: id }
-      )
-    )
+export function confirmLongBookAnalysisSource(
+  input: ConfirmLongBookSourceInput
+): Promise<DecompositionSourceConfirmation> {
+  return callCommand<DecompositionSourceConfirmation>(
+    "longBookAnalysis.confirmSource",
+    input
   );
 }

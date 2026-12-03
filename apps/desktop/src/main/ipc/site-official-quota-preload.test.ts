@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { CommandEnvelopeSchema } from "@deepwrite/contracts";
+import {
+  CommandEnvelopeSchema,
+  SiteOfficialQuotaMergeResultSchema
+} from "@deepwrite/contracts";
 import { mergeSiteOfficialQuota } from "../../preload/site-official-models-api";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -21,8 +24,8 @@ const result = {
   }
 };
 
-describe("quota merge preload boundary", () => {
-  it("validates both directions and strips unknown payload fields", async () => {
+describe("quota merge preload and Main contract boundary", () => {
+  it("routes merge command cleanly and strips unknown response fields at the Main schema", async () => {
     invoke.mockImplementationOnce(async (_channel, raw) => {
       const command = CommandEnvelopeSchema.parse(raw);
       expect(command.type).toBe("models.mergeSiteOfficialQuota");
@@ -30,29 +33,37 @@ describe("quota merge preload boundary", () => {
       return {
         status: "accepted",
         requestId: command.id,
-        payload: { ...result, source_key: input.sourceKey }
+        payload: SiteOfficialQuotaMergeResultSchema.parse({
+          ...result,
+          source_key: input.sourceKey
+        })
       };
     });
     expect(await mergeSiteOfficialQuota(input)).toEqual(result);
   });
 
-  it("does not send invalid source or target confirmation", async () => {
-    invoke.mockClear();
-    await expect(
-      mergeSiteOfficialQuota({ ...input, sourceKey: " " })
-    ).rejects.toThrow();
-    await expect(
-      mergeSiteOfficialQuota({ ...input, targetRevision: "invalid" })
-    ).rejects.toThrow();
-    expect(invoke).not.toHaveBeenCalled();
-  });
-
-  it("rejects malformed accepted responses instead of reporting success", async () => {
-    invoke.mockImplementationOnce(async (_channel, command) => ({
+  it("rejects invalid source or target confirmation at the Main boundary", async () => {
+    invoke.mockImplementation(async (_channel, command) => ({
       status: "accepted",
       requestId: command.id,
-      payload: { ...result, sourceRevoked: false }
+      payload: result
     }));
-    await expect(mergeSiteOfficialQuota(input)).rejects.toThrow();
+    await mergeSiteOfficialQuota({ ...input, sourceKey: " " });
+    expect(
+      CommandEnvelopeSchema.safeParse(invoke.mock.lastCall?.[1]).success
+    ).toBe(false);
+    await mergeSiteOfficialQuota({ ...input, targetRevision: "invalid" });
+    expect(
+      CommandEnvelopeSchema.safeParse(invoke.mock.lastCall?.[1]).success
+    ).toBe(false);
+  });
+
+  it("rejects malformed accepted responses at the Main contract schema", () => {
+    expect(
+      SiteOfficialQuotaMergeResultSchema.safeParse({
+        ...result,
+        sourceRevoked: false
+      }).success
+    ).toBe(false);
   });
 });

@@ -1,166 +1,42 @@
 import { ipcRenderer } from "electron";
-import * as C from "@deepwrite/contracts";
-const invokeMarketplace = (request: unknown): Promise<unknown> =>
-  ipcRenderer.invoke(
-    C.MARKETPLACE_IPC_CHANNEL,
-    C.MarketplaceIpcRequestSchema.parse(request)
-  );
-export const marketplace: C.DeepWriteApi["marketplace"] = {
-  async sendEmailCode(input) {
-    return C.MarketplaceEmailCodeResultSchema.parse(
-      await invokeMarketplace({
-        operation: "sendEmailCode",
-        input: C.MarketplaceEmailCodeInputSchema.parse(input)
-      })
-    );
+import type { DeepWriteApi } from "@deepwrite/contracts";
+import { MARKETPLACE_IPC_CHANNEL } from "@deepwrite/contracts/preload";
+
+const invokeMarketplace = <T>(request: unknown): Promise<T> =>
+  ipcRenderer.invoke(MARKETPLACE_IPC_CHANNEL, request) as Promise<T>;
+
+export const marketplace: DeepWriteApi["marketplace"] = {
+  sendEmailCode: (input) =>
+    invokeMarketplace({ operation: "sendEmailCode", input }),
+  bindEmail: (input) => invokeMarketplace({ operation: "bindEmail", input }),
+  session: () => invokeMarketplace({ operation: "session" }),
+  register: (input) => invokeMarketplace({ operation: "register", input }),
+  login: (input) => invokeMarketplace({ operation: "login", input }),
+  loginWithEmailCode: (input) =>
+    invokeMarketplace({ operation: "loginWithEmailCode", input }),
+  async resetPassword(input) {
+    await invokeMarketplace({ operation: "resetPassword", input });
   },
-  async bindEmail(input) {
-    return C.MarketplaceSessionSchema.parse(
-      await invokeMarketplace({
-        operation: "bindEmail",
-        input: C.MarketplaceBindEmailInputSchema.parse(input)
-      })
-    );
+  logout: () => invokeMarketplace({ operation: "logout" }),
+  list: (filter = {}) => invokeMarketplace({ operation: "list", filter }),
+  detail: (ref) => invokeMarketplace({ operation: "detail", ref }),
+  listMine: (filter = {}) =>
+    invokeMarketplace({ operation: "listMine", filter }),
+  myDetail: (ref) => invokeMarketplace({ operation: "myDetail", ref }),
+  publish: (input) => invokeMarketplace({ operation: "publish", input }),
+  update: (input) => invokeMarketplace({ operation: "update", input }),
+  setEnabled: (input) => invokeMarketplace({ operation: "setEnabled", input }),
+  async delete(ref) {
+    await invokeMarketplace({ operation: "delete", ref });
   },
-  async session() {
-    return C.MarketplaceSessionSchema.parse(
-      await invokeMarketplace({ operation: "session" })
-    );
-  },
-  async register(input: C.MarketplaceRegisterInput) {
-    return C.MarketplaceSessionSchema.parse(
-      await invokeMarketplace({
-        operation: "register",
-        input: C.MarketplaceRegisterInputSchema.parse(input)
-      })
-    );
-  },
-  async login(input: C.MarketplaceLoginInput) {
-    return C.MarketplaceSessionSchema.parse(
-      await invokeMarketplace({
-        operation: "login",
-        input: C.MarketplaceLoginInputSchema.parse(input)
-      })
-    );
-  },
-  async loginWithEmailCode(input: C.MarketplaceEmailLoginInput) {
-    return C.MarketplaceSessionSchema.parse(
-      await invokeMarketplace({
-        operation: "loginWithEmailCode",
-        input: C.MarketplaceEmailLoginInputSchema.parse(input)
-      })
-    );
-  },
-  async resetPassword(input: C.MarketplacePasswordResetInput) {
-    await invokeMarketplace({
-      operation: "resetPassword",
-      input: C.MarketplacePasswordResetInputSchema.parse(input)
-    });
-  },
-  async logout() {
-    return C.MarketplaceSessionSchema.parse(
-      await invokeMarketplace({ operation: "logout" })
-    );
-  },
-  async list(filter: C.MarketplaceListFilter = {}) {
-    return C.MarketplaceContentPageSchema.parse(
-      await invokeMarketplace({
-        operation: "list",
-        filter: C.MarketplaceListFilterSchema.parse(filter)
-      })
-    );
-  },
-  async detail(ref: C.MarketplaceContentRef) {
-    return C.MarketplaceContentDetailSchema.parse(
-      await invokeMarketplace({
-        operation: "detail",
-        ref: C.MarketplaceContentRefSchema.parse(ref)
-      })
-    );
-  },
-  async listMine(filter: C.MarketplaceListFilter = {}) {
-    return C.MarketplaceContentPageSchema.parse(
-      await invokeMarketplace({
-        operation: "listMine",
-        filter: C.MarketplaceListFilterSchema.parse(filter)
-      })
-    );
-  },
-  async myDetail(ref: C.MarketplaceContentRef) {
-    return C.MarketplaceContentDetailSchema.parse(
-      await invokeMarketplace({
-        operation: "myDetail",
-        ref: C.MarketplaceContentRefSchema.parse(ref)
-      })
-    );
-  },
-  async publish(input: C.MarketplacePublishInput) {
-    return C.MarketplaceContentDetailSchema.parse(
-      await invokeMarketplace({
-        operation: "publish",
-        input: C.MarketplacePublishInputSchema.parse(input)
-      })
-    );
-  },
-  async update(input: C.MarketplaceUpdateInput) {
-    return C.MarketplaceContentDetailSchema.parse(
-      await invokeMarketplace({
-        operation: "update",
-        input: C.MarketplaceUpdateInputSchema.parse(input)
-      })
-    );
-  },
-  async setEnabled(input: C.MarketplaceSetEnabledInput) {
-    return C.MarketplaceContentSummarySchema.parse(
-      await invokeMarketplace({
-        operation: "setEnabled",
-        input: C.MarketplaceSetEnabledInputSchema.parse(input)
-      })
-    );
-  },
-  async delete(ref: C.MarketplaceContentRef) {
-    await invokeMarketplace({
-      operation: "delete",
-      ref: C.MarketplaceContentRefSchema.parse(ref)
-    });
-  },
-  async like(input: C.MarketplaceLikeInput) {
-    return C.MarketplaceLikeResultSchema.parse(
-      await invokeMarketplace({
-        operation: "like",
-        input: C.MarketplaceLikeInputSchema.parse(input)
-      })
-    );
-  },
-  async previewInstall(ref: C.MarketplaceContentRef) {
-    return C.MarketplaceInstallPreviewSchema.parse(
-      await invokeMarketplace({
-        operation: "previewInstall",
-        ref: C.MarketplaceContentRefSchema.parse(ref)
-      })
-    );
-  },
-  async install(input: C.MarketplaceInstallInput) {
-    return C.MarketplaceInstallResultSchema.parse(
-      await invokeMarketplace({
-        operation: "install",
-        input: C.MarketplaceInstallInputSchema.parse(input)
-      })
-    );
-  },
-  async listMaterials(filter: C.MarketplaceMaterialFilter = {}) {
-    return C.MarketplaceMaterialListSchema.parse(
-      await invokeMarketplace({ operation: "listMaterials", filter })
-    );
-  },
-  async materialDetail(id: string) {
-    return C.MarketplaceMaterialDetailSchema.parse(
-      await invokeMarketplace({ operation: "materialDetail", id })
-    );
-  },
-  async installMaterial(ref: C.MarketplaceMaterialRef) {
-    return C.MarketplaceMaterialInstallResultSchema.parse(
-      await invokeMarketplace({ operation: "installMaterial", ref })
-    );
-  }
+  like: (input) => invokeMarketplace({ operation: "like", input }),
+  previewInstall: (ref) =>
+    invokeMarketplace({ operation: "previewInstall", ref }),
+  install: (input) => invokeMarketplace({ operation: "install", input }),
+  listMaterials: (filter = {}) =>
+    invokeMarketplace({ operation: "listMaterials", filter }),
+  materialDetail: (id) =>
+    invokeMarketplace({ operation: "materialDetail", id }),
+  installMaterial: (ref) =>
+    invokeMarketplace({ operation: "installMaterial", ref })
 };

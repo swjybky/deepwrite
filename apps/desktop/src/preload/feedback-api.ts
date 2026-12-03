@@ -1,31 +1,13 @@
 import { ipcRenderer } from "electron";
-import * as C from "@deepwrite/contracts";
+import type { DeepWriteApi } from "@deepwrite/contracts";
+import { FEEDBACK_IPC_CHANNEL } from "@deepwrite/contracts/preload";
 
-const invokeFeedback = (request: unknown): Promise<unknown> =>
-  ipcRenderer.invoke(
-    C.FEEDBACK_IPC_CHANNEL,
-    C.FeedbackIpcRequestSchema.parse(request)
-  );
+const invokeFeedback = <TResult>(request: unknown): Promise<TResult> =>
+  ipcRenderer.invoke(FEEDBACK_IPC_CHANNEL, request) as Promise<TResult>;
 
-export const feedback: C.DeepWriteApi["feedback"] = {
-  async list(filter = {}) {
-    return C.FeedbackPageSchema.parse(
-      await invokeFeedback({ operation: "list", filter })
-    );
-  },
-  async submit(input) {
-    return C.FeedbackItemSchema.parse(
-      await invokeFeedback({ operation: "submit", input })
-    );
-  },
-  async image(target) {
-    return C.FeedbackImageSchema.parse(
-      await invokeFeedback({ operation: "image", target })
-    );
-  },
-  async captureWindow() {
-    return C.FeedbackImageSchema.parse(
-      await invokeFeedback({ operation: "captureWindow" })
-    );
-  }
+export const feedback: DeepWriteApi["feedback"] = {
+  list: (filter = {}) => invokeFeedback({ operation: "list", filter }),
+  submit: (input) => invokeFeedback({ operation: "submit", input }),
+  image: (target) => invokeFeedback({ operation: "image", target }),
+  captureWindow: () => invokeFeedback({ operation: "captureWindow" })
 };

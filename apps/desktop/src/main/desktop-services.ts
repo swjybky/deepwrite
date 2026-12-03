@@ -1,7 +1,7 @@
 import {
+  CatalogIndexSnapshotSchema,
   CatalogInstallMarketplaceSkillContentResultSchema,
   MarketplaceMaterialInstallResultSchema,
-  CatalogSnapshotSchema,
   CommandEnvelopeSchema,
   createEnvelope,
   type CommandEnvelope,
@@ -84,14 +84,14 @@ export function createDesktopServices(options: DesktopServiceOptions) {
       ? { fetcher: readOnlyOnlineFetch(electronRemoteFetch) }
       : {}),
     loadCatalogSnapshot: async () => {
-      const id = createId("cmd_marketplace_snapshot");
+      const id = createId("cmd_marketplace_index");
       const result = await command(
         CommandEnvelopeSchema.parse(
-          createEnvelope("catalog.snapshot", {}, { id, correlationId: id })
+          createEnvelope("catalog.index", {}, { id, correlationId: id })
         )
       );
       if (result.status === "rejected") throw new Error(result.error.message);
-      return CatalogSnapshotSchema.parse(result.payload);
+      return CatalogIndexSnapshotSchema.parse(result.payload);
     },
     installPackage: async (input) => {
       const id = createId("cmd_marketplace_install");

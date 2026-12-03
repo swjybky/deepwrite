@@ -1,40 +1,33 @@
-import {
-  ExtrasAgentIdSchema,
-  ExtrasAgentSettingsResetInputSchema,
-  ExtrasAgentRunRequestSchema,
-  ExtrasAgentSettingsInputSchema,
-  ExtrasAgentSettingsSchema,
-  SessionPromptAcceptedPayloadSchema,
-  createEnvelope,
-  type ExtrasAgentApi,
-  type ExtrasAgentId,
-  type ExtrasAgentSettingsOf,
-  type SessionPromptAcceptedPayload
+import type {
+  ExtrasAgentApi,
+  ExtrasAgentId,
+  ExtrasAgentSettings,
+  ExtrasAgentSettingsOf,
+  SessionPromptAcceptedPayload
 } from "@deepwrite/contracts";
-import { browserId, invokeCommand } from "./invoke";
+import { callCommand } from "./command";
 
 function settingsOf<A extends ExtrasAgentId>(
   agentId: A,
-  raw: unknown
+  settings: ExtrasAgentSettings
 ): ExtrasAgentSettingsOf<A> {
-  const settings = ExtrasAgentSettingsSchema.parse(raw);
-  if (settings.agentId !== agentId) {
+  if (
+    !settings ||
+    typeof settings !== "object" ||
+    settings.agentId !== agentId
+  ) {
     throw new Error("Extras agent settings do not match the request.");
   }
   return settings as ExtrasAgentSettingsOf<A>;
 }
 
 export const extrasAgentApi: ExtrasAgentApi = {
-  async run(rawRequest) {
-    const request = ExtrasAgentRunRequestSchema.parse(rawRequest);
-    const id = browserId("cmd_extras_agent_run");
-    const accepted = SessionPromptAcceptedPayloadSchema.parse(
-      await invokeCommand<SessionPromptAcceptedPayload>(
-        createEnvelope("extrasAgent.run", request, {
-          id,
-          context: { correlationId: id, sessionId: request.sessionId }
-        })
-      )
+  async run(request) {
+    const accepted = await callCommand<SessionPromptAcceptedPayload>(
+      "extrasAgent.run",
+      request,
+      { sessionId: request.sessionId },
+      "cmd_extras_agent_run"
     );
     if (accepted.sessionId !== request.sessionId) {
       throw new Error(
@@ -44,47 +37,36 @@ export const extrasAgentApi: ExtrasAgentApi = {
     return accepted;
   },
   profiles: {
-    async list(rawAgentId) {
-      const agentId = ExtrasAgentIdSchema.parse(rawAgentId);
-      const id = browserId("cmd_extras_agent_profiles_list");
+    async list(agentId) {
       return settingsOf(
-        rawAgentId,
-        await invokeCommand(
-          createEnvelope(
-            "extrasAgentConfig.list",
-            { agentId },
-            { id, correlationId: id }
-          )
+        agentId,
+        await callCommand<ExtrasAgentSettings>(
+          "extrasAgentConfig.list",
+          { agentId },
+          undefined,
+          "cmd_extras_agent_profiles_list"
         )
       );
     },
-    async save(rawInput) {
-      const input = ExtrasAgentSettingsInputSchema.parse(rawInput);
-      const id = browserId("cmd_extras_agent_profiles_save");
+    async save(input) {
       return settingsOf(
-        rawInput.agentId,
-        await invokeCommand(
-          createEnvelope("extrasAgentConfig.save", input, {
-            id,
-            correlationId: id
-          })
+        input.agentId,
+        await callCommand<ExtrasAgentSettings>(
+          "extrasAgentConfig.save",
+          input,
+          undefined,
+          "cmd_extras_agent_profiles_save"
         )
       );
     },
-    async reset(rawAgentId, rawProfileId, previewOnly) {
-      const input = ExtrasAgentSettingsResetInputSchema.parse({
-        agentId: rawAgentId,
-        profileId: rawProfileId,
-        previewOnly
-      });
-      const id = browserId("cmd_extras_agent_profiles_reset");
+    async reset(agentId, profileId, previewOnly) {
       return settingsOf(
-        rawAgentId,
-        await invokeCommand(
-          createEnvelope("extrasAgentConfig.reset", input, {
-            id,
-            correlationId: id
-          })
+        agentId,
+        await callCommand<ExtrasAgentSettings>(
+          "extrasAgentConfig.reset",
+          { agentId, profileId, previewOnly },
+          undefined,
+          "cmd_extras_agent_profiles_reset"
         )
       );
     }

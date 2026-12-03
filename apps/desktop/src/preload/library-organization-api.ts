@@ -1,66 +1,53 @@
-import {
-  LibraryStructureRequestSchema,
-  LibraryStructurePlanSchema,
-  LibraryStructureResultSchema,
-  type LibraryStructureRequest,
-  type LibraryStructurePlan
+import type {
+  CreateUnboundEntryInput,
+  CreateUnboundEntryResult,
+  LibraryOrganization,
+  LibraryStructurePlan,
+  LibraryStructureRequest,
+  ReorderLibraryInput
 } from "@deepwrite/contracts";
-import {
-  CreateUnboundEntryInputSchema,
-  CreateUnboundEntryResultSchema,
-  type CreateUnboundEntryInput
-} from "@deepwrite/contracts";
-import {
-  createEnvelope,
-  ReorderLibraryInputSchema,
-  LibraryOrganizationSchema,
-  type ReorderLibraryInput
-} from "@deepwrite/contracts";
-import { browserId, invokeCommand } from "./invoke";
-export async function reorderLibrary(raw: ReorderLibraryInput) {
-  const input = ReorderLibraryInputSchema.parse(raw);
-  const id = browserId("cmd_catalog_reorder_library");
-  return LibraryOrganizationSchema.parse(
-    await invokeCommand(
-      createEnvelope("catalog.reorderLibrary", input, { id, correlationId: id })
-    )
+import { callCommand } from "./command";
+
+export function reorderLibrary(
+  input: ReorderLibraryInput
+): Promise<LibraryOrganization> {
+  return callCommand<LibraryOrganization>(
+    "catalog.reorderLibrary",
+    input,
+    undefined,
+    "cmd_catalog_reorder_library"
   );
 }
 
-export async function createUnboundEntry(raw: CreateUnboundEntryInput) {
-  const input = CreateUnboundEntryInputSchema.parse(raw);
-  const id = browserId("cmd_catalog_unbound_entry");
-  return CreateUnboundEntryResultSchema.parse(
-    await invokeCommand(
-      createEnvelope("catalog.createUnboundEntry", input, {
-        id,
-        correlationId: id
-      })
-    )
+export function createUnboundEntry(
+  input: CreateUnboundEntryInput
+): Promise<CreateUnboundEntryResult> {
+  return callCommand<CreateUnboundEntryResult>(
+    "catalog.createUnboundEntry",
+    input,
+    undefined,
+    "cmd_catalog_unbound_entry"
   );
 }
 
-export async function previewLibraryStructure(raw: LibraryStructureRequest) {
-  const input = LibraryStructureRequestSchema.parse(raw);
-  const id = browserId("cmd_library_preview");
-  return LibraryStructurePlanSchema.parse(
-    await invokeCommand(
-      createEnvelope("catalog.previewLibraryStructure", input, {
-        id,
-        correlationId: id
-      })
-    )
+export function previewLibraryStructure(
+  input: LibraryStructureRequest
+): Promise<LibraryStructurePlan> {
+  return callCommand<LibraryStructurePlan>(
+    "catalog.previewLibraryStructure",
+    input,
+    undefined,
+    "cmd_library_preview"
   );
 }
-export async function applyLibraryStructure(raw: LibraryStructurePlan) {
-  const input = LibraryStructurePlanSchema.parse(raw);
-  const id = browserId("cmd_library_apply");
-  return LibraryStructureResultSchema.parse(
-    await invokeCommand(
-      createEnvelope("catalog.applyLibraryStructure", input, {
-        id,
-        correlationId: id
-      })
-    )
+
+export function applyLibraryStructure(
+  input: LibraryStructurePlan
+): Promise<{ requestId: string; applied: true }> {
+  return callCommand<{ requestId: string; applied: true }>(
+    "catalog.applyLibraryStructure",
+    input,
+    undefined,
+    "cmd_library_apply"
   );
 }

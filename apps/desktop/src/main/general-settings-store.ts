@@ -1,5 +1,5 @@
 import { withConfigurationLock } from "./configuration-lock";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import {
   GeneralSettingsSchema,
@@ -47,20 +47,47 @@ interface DiskGeneralSettings extends Omit<
 export class GeneralSettingsStore {
   readonly settingsPath: string;
   private writeChain: Promise<void> = Promise.resolve();
+  private pendingWrites = 0;
+  private cached:
+    { fingerprint: string; snapshot: GeneralSettingsSnapshot } | undefined;
 
   constructor(userDataPath: string) {
     this.settingsPath = join(userDataPath, "config", "general-settings.json");
   }
 
+  private async statFingerprint(): Promise<string> {
+    try {
+      const info = await stat(this.settingsPath, { bigint: true });
+      return `${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
+    } catch (error: unknown) {
+      if (isNodeError(error, "ENOENT")) return "ENOENT";
+      throw error;
+    }
+  }
+
   async list(): Promise<GeneralSettingsSnapshot> {
+    if (this.pendingWrites > 0) {
+      await this.writeChain;
+    }
+    const fingerprint = await this.statFingerprint();
+    if (this.cached && this.cached.fingerprint === fingerprint) {
+      return structuredClone(this.cached.snapshot);
+    }
     const operation = this.writeChain.then(() =>
-      withConfigurationLock(this.settingsPath, () => this.readSettings())
+      withConfigurationLock(this.settingsPath, async () => {
+        const snapshot = await this.readSettings();
+        this.cached = {
+          fingerprint: await this.statFingerprint(),
+          snapshot
+        };
+        return snapshot;
+      })
     );
     this.writeChain = operation.then(
       () => undefined,
       () => undefined
     );
-    return operation;
+    return structuredClone(await operation);
   }
 
   private async readSettings(): Promise<GeneralSettingsSnapshot> {
@@ -135,6 +162,7 @@ export class GeneralSettingsStore {
   async save(rawInput: GeneralSettings): Promise<GeneralSettingsSnapshot> {
     const settings = GeneralSettingsSchema.parse(rawInput);
     let saved: GeneralSettingsSnapshot | undefined;
+    this.pendingWrites += 1;
     const operation = this.writeChain.then(() =>
       withConfigurationLock(this.settingsPath, async () => {
         const disk: DiskGeneralSettings = {
@@ -146,13 +174,21 @@ export class GeneralSettingsStore {
           persisted: true,
           settings
         });
+        this.cached = {
+          fingerprint: await this.statFingerprint(),
+          snapshot: saved
+        };
       })
     );
     this.writeChain = operation.then(
       () => undefined,
       () => undefined
     );
-    await operation;
-    return saved!;
+    try {
+      await operation;
+    } finally {
+      this.pendingWrites -= 1;
+    }
+    return structuredClone(saved!);
   }
 }

@@ -1,24 +1,17 @@
-import {
-  LongResolveConflictsInputSchema,
-  LongResolveConflictsResultSchema,
-  createEnvelope,
-  type LongResolveConflictsInput,
-  type LongResolveConflictsResult
+import type {
+  LongResolveConflictsInput,
+  LongResolveConflictsResult
 } from "@deepwrite/contracts";
-import { browserId, invokeCommand } from "./invoke";
+import { callCommand } from "./command";
 
-export async function resolveLongConflicts(
-  rawInput: LongResolveConflictsInput
+export function resolveLongConflicts(
+  input: LongResolveConflictsInput
 ): Promise<LongResolveConflictsResult> {
-  const input = LongResolveConflictsInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_resolve_conflicts");
-  return LongResolveConflictsResultSchema.parse(
-    await invokeCommand<LongResolveConflictsResult>(
-      createEnvelope("long.resolveConflicts", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
+  return callCommand<LongResolveConflictsResult>(
+    "long.resolveConflicts",
+    input,
+    {
+      resourceId: input.bookId
+    }
   );
 }

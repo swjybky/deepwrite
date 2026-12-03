@@ -125,7 +125,14 @@ export function registerDeviceSyncIpc(
       const main = window();
       if (!main || main.isDestroyed() || event.sender !== main.webContents)
         throw new Error("无效的同步请求来源。");
-      const input = DeviceSyncRequestEnvelopeSchema.parse(raw);
+      const parsed = DeviceSyncRequestEnvelopeSchema.safeParse(raw);
+      if (!parsed.success) {
+        return {
+          ok: false,
+          message: "请填写有效的 HTTPS 地址、账号和同步目录。"
+        };
+      }
+      const input = parsed.data;
       const api = service();
       if (!api) throw new Error("同步尚未初始化。");
       if (

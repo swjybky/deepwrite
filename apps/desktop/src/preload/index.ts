@@ -41,208 +41,114 @@ import {
   saveBuiltinSubagents
 } from "./agent-teams-api";
 import { contextBridge, ipcRenderer } from "electron";
+import type {
+  AcademicAgentId,
+  AcademicAgentSettings,
+  AcademicAgentSettingsInput,
+  AcademicBook,
+  AppAlertSnapshot,
+  Book,
+  CatalogDraftRecovery,
+  CatalogDraftSection,
+  CatalogIndexSnapshot,
+  CatalogLibrary,
+  CatalogLibraryEntry,
+  CatalogLibraryGroup,
+  CatalogOpenProjectResult,
+  CatalogProjectDomain,
+  CatalogReadDocumentInput,
+  CatalogReadDocumentResult,
+  CatalogSnapshot,
+  CreateAcademicBookInput,
+  CreateAcademicReferenceCardInput,
+  CreateAcademicReferenceCardResult,
+  CreateDraftSectionInput,
+  CreateDraftSectionsInput,
+  CreateDraftSectionsResult,
+  CreateLibraryEntryInput,
+  CreateLibraryGroupInput,
+  CreateLibraryInput,
+  CreateScriptBookInput,
+  CreateShortBookInput,
+  CreativeBook,
+  DeepWriteApi,
+  DeleteAcademicReferenceCardInput,
+  DeleteAcademicReferenceCardResult,
+  DeleteBookResult,
+  DeleteCatalogProjectInput,
+  DeleteCatalogProjectResult,
+  DeleteDraftSectionInput,
+  DeleteDraftSectionResult,
+  DuplicateCatalogProjectInput,
+  DuplicateCatalogProjectResult,
+  ExportAcademicManuscriptInput,
+  ExportAcademicManuscriptResult,
+  ExportLongManuscriptInput,
+  ExportLongManuscriptResult,
+  ExportShortManuscriptInput,
+  ExportShortManuscriptResult,
+  ExternalLibrarySelectionResult,
+  ExternalLibrarySourceKind,
+  GeneralSettings,
+  GeneralSettingsSnapshot,
+  ImportLibraryEntriesInput,
+  ImportLibraryEntriesResult,
+  LibraryAgentDomain,
+  LibraryAgentSettings,
+  LibraryAgentSettingsInput,
+  LongAgentId,
+  LongAgentSettings,
+  LongAgentSettingsInput,
+  MoveDraftSectionInput,
+  MoveDraftSectionResult,
+  MoveLibraryEntryInput,
+  MoveLibraryEntryResult,
+  MutateAcademicFrameworkInput,
+  MutateAcademicManuscriptInput,
+  MutateAcademicManuscriptResult,
+  MutateCharacterStructureInput,
+  MutatePlotStructureInput,
+  ReadWritingContextInput,
+  ReadWritingContextResult,
+  RemoveLibraryEntryInput,
+  RemoveLibraryEntryResult,
+  SaveDocumentInput,
+  SaveDocumentResult,
+  SaveLibraryEntryInput,
+  ScriptBook,
+  ScriptWorkspaceAgentId,
+  ScriptWorkspaceAgentSettings,
+  ScriptWorkspaceAgentSettingsInput,
+  ShortBook,
+  ShortWorkspaceAgentId,
+  ShortWorkspaceAgentSettings,
+  ShortWorkspaceAgentSettingsInput,
+  SystemHealthPayload,
+  UnregisterCatalogProjectInput,
+  UnregisterCatalogProjectResult,
+  UpdateAcademicReferenceCardInput,
+  UpdateAcademicReferenceCardResult,
+  UpdateBookInput,
+  UpdateLibraryGroupInput,
+  UpdateLibraryInput,
+  UpdateState,
+  WorkspaceAgentSettings,
+  WorkspaceAgentSettingsInput,
+  WorkspaceDirectorySettings,
+  WorkspaceType,
+  WriteWritingContextInput,
+  WriteWritingContextResult
+} from "@deepwrite/contracts";
 import {
-  AcademicAgentIdSchema,
-  AcademicAgentSettingsInputSchema,
-  AcademicAgentSettingsSchema,
-  AcademicBookSchema,
-  type AcademicAgentId,
-  type AcademicAgentSettings,
-  type AcademicAgentSettingsInput,
-  BookSchema,
-  CreateAcademicBookInputSchema,
-  CreateAcademicReferenceCardInputSchema,
-  CreateAcademicReferenceCardResultSchema,
-  CreativeBookSchema,
-  DeleteAcademicReferenceCardInputSchema,
-  DeleteAcademicReferenceCardResultSchema,
-  MutateAcademicFrameworkInputSchema,
-  MutateAcademicManuscriptInputSchema,
-  MutateAcademicManuscriptResultSchema,
-  UpdateAcademicReferenceCardInputSchema,
-  UpdateAcademicReferenceCardResultSchema,
-  type AcademicBook,
-  type CreateAcademicBookInput,
-  type CreateAcademicReferenceCardInput,
-  type CreateAcademicReferenceCardResult,
-  type CreativeBook,
-  type DeleteAcademicReferenceCardInput,
-  type DeleteAcademicReferenceCardResult,
-  type MutateAcademicFrameworkInput,
-  type MutateAcademicManuscriptInput,
-  type MutateAcademicManuscriptResult,
-  type UpdateAcademicReferenceCardInput,
-  type UpdateAcademicReferenceCardResult,
-  SaveDocumentResultSchema,
-  CatalogDraftSectionSchema,
-  CatalogDraftRecoverySaveResultSchema,
-  CatalogDraftRecoverySchema,
-  CatalogLibrarySchema,
-  CatalogLibraryGroupSchema,
-  CatalogLibraryEntrySchema,
-  CatalogOpenProjectResultSchema,
-  CatalogProjectDomainSchema,
-  CatalogIndexSnapshotSchema,
-  CatalogReadDocumentInputSchema,
-  CatalogReadDocumentResultSchema,
-  ReadWritingContextInputSchema,
-  ReadWritingContextResultSchema,
-  CatalogSnapshotSchema,
-  CreateLibraryEntryInputSchema,
-  CreateDraftSectionInputSchema,
-  CreateDraftSectionsInputSchema,
-  CreateDraftSectionsResultSchema,
-  CreateLibraryGroupInputSchema,
-  CreateLibraryInputSchema,
-  UpdateLibraryInputSchema,
-  CreateScriptBookInputSchema,
-  CreateShortBookInputSchema,
-  DeleteCatalogProjectInputSchema,
-  DeleteCatalogProjectResultSchema,
-  DeleteBookInputSchema,
-  DeleteBookResultSchema,
-  DeleteDraftSectionInputSchema,
-  DeleteDraftSectionResultSchema,
-  MoveDraftSectionInputSchema,
-  MoveDraftSectionResultSchema,
-  DuplicateCatalogProjectInputSchema,
-  DuplicateCatalogProjectResultSchema,
-  ExportAcademicManuscriptInputSchema,
-  ExportAcademicManuscriptResultSchema,
-  ExportLongManuscriptInputSchema,
-  ExportLongManuscriptResultSchema,
-  ExportShortManuscriptInputSchema,
-  ExportShortManuscriptResultSchema,
-  ExternalLibrarySelectionResultSchema,
-  ExternalLibrarySourceKindSchema,
-  ImportLibraryEntriesInputSchema,
-  ImportLibraryEntriesResultSchema,
-  GeneralSettingsSchema,
-  GeneralSettingsSnapshotSchema,
-  OpenNotificationSettingsResultSchema,
+  APP_ALERT_ACKNOWLEDGE_DESKTOP_CHANNEL,
+  APP_ALERT_GET_CHANNEL,
   UPDATE_CHECK_CHANNEL,
   UPDATE_DOWNLOAD_CHANNEL,
   UPDATE_GET_STATE_CHANNEL,
   UPDATE_INSTALL_CHANNEL,
-  UPDATE_STATE_EVENT_CHANNEL,
-  UpdateStateSchema,
-  LibraryAgentDomainSchema,
-  LibraryAgentSettingsInputSchema,
-  LibraryAgentSettingsSchema,
-  LongAgentIdSchema,
-  LongAgentSettingsInputSchema,
-  LongAgentSettingsSchema,
-  MutateCharacterStructureInputSchema,
-  MutatePlotStructureInputSchema,
-  RemoveLibraryEntryInputSchema,
-  RemoveLibraryEntryResultSchema,
-  MoveLibraryEntryInputSchema,
-  MoveLibraryEntryResultSchema,
-  SaveDocumentInputSchema,
-  SaveLibraryEntryInputSchema,
-  ScriptBookSchema,
-  ScriptWorkspaceAgentIdSchema,
-  ShortBookSchema,
-  ShortWorkspaceAgentIdSchema,
-  SystemHealthPayloadSchema,
-  UnregisterCatalogProjectInputSchema,
-  UnregisterCatalogProjectResultSchema,
-  WorkspaceDirectorySettingsSchema,
-  APP_ALERT_ACKNOWLEDGE_DESKTOP_CHANNEL,
-  APP_ALERT_GET_CHANNEL,
-  AppAlertDesktopRevisionSchema,
-  AppAlertSnapshotSchema,
-  UpdateBookInputSchema,
-  UpdateLibraryGroupInputSchema,
-  WorkspaceAgentSettingsInputSchema,
-  WorkspaceAgentSettingsSchema,
-  WorkspaceTypeSchema,
-  WriteWritingContextInputSchema,
-  WriteWritingContextResultSchema,
-  createEnvelope,
-  type Book,
-  type CatalogDraftSection,
-  type CatalogDraftRecovery,
-  type CatalogLibrary,
-  type CatalogLibraryGroup,
-  type CatalogLibraryEntry,
-  type CatalogOpenProjectResult,
-  type CatalogProjectDomain,
-  type CatalogIndexSnapshot,
-  type CatalogReadDocumentInput,
-  type CatalogReadDocumentResult,
-  type ReadWritingContextInput,
-  type ReadWritingContextResult,
-  type CatalogSnapshot,
-  type CreateLibraryEntryInput,
-  type CreateDraftSectionInput,
-  type CreateDraftSectionsInput,
-  type CreateDraftSectionsResult,
-  type CreateLibraryGroupInput,
-  type CreateLibraryInput,
-  type UpdateLibraryInput,
-  type CreateScriptBookInput,
-  type CreateShortBookInput,
-  type DeepWriteApi,
-  type DeleteCatalogProjectInput,
-  type DeleteCatalogProjectResult,
-  type DeleteBookResult,
-  type DeleteDraftSectionInput,
-  type DeleteDraftSectionResult,
-  type MoveDraftSectionInput,
-  type MoveDraftSectionResult,
-  type DuplicateCatalogProjectInput,
-  type DuplicateCatalogProjectResult,
-  type ExportAcademicManuscriptInput,
-  type ExportAcademicManuscriptResult,
-  type ExportLongManuscriptInput,
-  type ExportLongManuscriptResult,
-  type ExportShortManuscriptInput,
-  type ExportShortManuscriptResult,
-  type ExternalLibrarySelectionResult,
-  type ExternalLibrarySourceKind,
-  type ImportLibraryEntriesInput,
-  type ImportLibraryEntriesResult,
-  type GeneralSettings,
-  type GeneralSettingsSnapshot,
-  type LongAgentId,
-  type LongAgentSettings,
-  type LongAgentSettingsInput,
-  type LibraryAgentDomain,
-  type LibraryAgentSettings,
-  type LibraryAgentSettingsInput,
-  type MutateCharacterStructureInput,
-  type MutatePlotStructureInput,
-  type RemoveLibraryEntryInput,
-  type RemoveLibraryEntryResult,
-  type MoveLibraryEntryInput,
-  type MoveLibraryEntryResult,
-  type SaveDocumentInput,
-  type SaveDocumentResult,
-  type SaveLibraryEntryInput,
-  type ScriptBook,
-  type ScriptWorkspaceAgentId,
-  type ScriptWorkspaceAgentSettings,
-  type ScriptWorkspaceAgentSettingsInput,
-  type ShortBook,
-  type ShortWorkspaceAgentId,
-  type ShortWorkspaceAgentSettings,
-  type ShortWorkspaceAgentSettingsInput,
-  type SystemHealthPayload,
-  type UnregisterCatalogProjectInput,
-  type UnregisterCatalogProjectResult,
-  type UpdateBookInput,
-  type UpdateLibraryGroupInput,
-  type UpdateState,
-  type WriteWritingContextInput,
-  type WriteWritingContextResult,
-  type WorkspaceDirectorySettings,
-  type WorkspaceAgentSettings,
-  type WorkspaceAgentSettingsInput,
-  type WorkspaceType,
-  type AppAlertSnapshot
-} from "@deepwrite/contracts";
-import { browserId, invokeCommand } from "./invoke";
+  UPDATE_STATE_EVENT_CHANNEL
+} from "@deepwrite/contracts/preload";
+import { callCommand, callVoidCommand } from "./command";
 import { appearance } from "./appearance-api";
 import { long } from "./long-api";
 import {
@@ -257,944 +163,495 @@ import { marketplace } from "./marketplace-api";
 import { agentTeamMarketplace } from "./agent-team-marketplace-api";
 import { feedback } from "./feedback-api";
 
-async function getHealth(): Promise<SystemHealthPayload> {
-  const id = browserId("cmd_health");
-  return SystemHealthPayloadSchema.parse(
-    await invokeCommand<SystemHealthPayload>(
-      createEnvelope("system.health", {}, { id, correlationId: id })
-    )
-  );
+function getHealth(): Promise<SystemHealthPayload> {
+  return callCommand<SystemHealthPayload>("system.health");
 }
 
-async function getUpdateState(): Promise<UpdateState> {
-  return UpdateStateSchema.parse(
-    await ipcRenderer.invoke(UPDATE_GET_STATE_CHANNEL)
-  );
+function getUpdateState(): Promise<UpdateState> {
+  return ipcRenderer.invoke(UPDATE_GET_STATE_CHANNEL) as Promise<UpdateState>;
 }
 
-async function checkForUpdates(): Promise<UpdateState> {
-  return UpdateStateSchema.parse(
-    await ipcRenderer.invoke(UPDATE_CHECK_CHANNEL)
-  );
+function checkForUpdates(): Promise<UpdateState> {
+  return ipcRenderer.invoke(UPDATE_CHECK_CHANNEL) as Promise<UpdateState>;
 }
 
-async function downloadUpdate(): Promise<UpdateState> {
-  return UpdateStateSchema.parse(
-    await ipcRenderer.invoke(UPDATE_DOWNLOAD_CHANNEL)
-  );
+function downloadUpdate(): Promise<UpdateState> {
+  return ipcRenderer.invoke(UPDATE_DOWNLOAD_CHANNEL) as Promise<UpdateState>;
 }
 
 async function installUpdate(): Promise<void> {
   await ipcRenderer.invoke(UPDATE_INSTALL_CHANNEL);
 }
 
-async function getAppAlerts(): Promise<AppAlertSnapshot> {
-  return AppAlertSnapshotSchema.parse(
-    await ipcRenderer.invoke(APP_ALERT_GET_CHANNEL)
-  );
+function getAppAlerts(): Promise<AppAlertSnapshot> {
+  return ipcRenderer.invoke(APP_ALERT_GET_CHANNEL) as Promise<AppAlertSnapshot>;
 }
 
-async function acknowledgeDesktopAlert(rawRevision: string): Promise<void> {
-  const revision = AppAlertDesktopRevisionSchema.parse(rawRevision);
+async function acknowledgeDesktopAlert(revision: string): Promise<void> {
   await ipcRenderer.invoke(APP_ALERT_ACKNOWLEDGE_DESKTOP_CHANNEL, revision);
 }
 
-async function getCatalogSnapshot(): Promise<CatalogSnapshot> {
-  const id = browserId("cmd_catalog_snapshot");
-  return CatalogSnapshotSchema.parse(
-    await invokeCommand<CatalogSnapshot>(
-      createEnvelope("catalog.snapshot", {}, { id, correlationId: id })
-    )
-  );
+function getCatalogSnapshot(): Promise<CatalogSnapshot> {
+  return callCommand<CatalogSnapshot>("catalog.snapshot");
 }
 
-async function getCatalogIndex(): Promise<CatalogIndexSnapshot> {
-  const id = browserId("cmd_catalog_index");
-  return CatalogIndexSnapshotSchema.parse(
-    await invokeCommand<CatalogIndexSnapshot>(
-      createEnvelope("catalog.index", {}, { id, correlationId: id })
-    )
-  );
+function getCatalogIndex(): Promise<CatalogIndexSnapshot> {
+  return callCommand<CatalogIndexSnapshot>("catalog.index");
 }
 
-async function readCatalogDocument(
-  rawInput: CatalogReadDocumentInput
+function readCatalogDocument(
+  input: CatalogReadDocumentInput
 ): Promise<CatalogReadDocumentResult> {
-  const input = CatalogReadDocumentInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_read_document");
-  return CatalogReadDocumentResultSchema.parse(
-    await invokeCommand<CatalogReadDocumentResult>(
-      createEnvelope("catalog.readDocument", input, {
-        id,
-        correlationId: id
-      })
-    )
-  );
+  return callCommand<CatalogReadDocumentResult>("catalog.readDocument", input);
 }
 
-async function readWritingContext(
-  rawInput: ReadWritingContextInput
+function readWritingContext(
+  input: ReadWritingContextInput
 ): Promise<ReadWritingContextResult> {
-  const input = ReadWritingContextInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_read_writing_context");
-  return ReadWritingContextResultSchema.parse(
-    await invokeCommand<ReadWritingContextResult>(
-      createEnvelope("catalog.readWritingContext", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
+  return callCommand<ReadWritingContextResult>(
+    "catalog.readWritingContext",
+    input,
+    { resourceId: input.bookId }
   );
 }
 
-async function writeWritingContext(
-  rawInput: WriteWritingContextInput
+function writeWritingContext(
+  input: WriteWritingContextInput
 ): Promise<WriteWritingContextResult> {
-  const input = WriteWritingContextInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_write_writing_context");
-  return WriteWritingContextResultSchema.parse(
-    await invokeCommand<WriteWritingContextResult>(
-      createEnvelope("catalog.writeWritingContext", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
+  return callCommand<WriteWritingContextResult>(
+    "catalog.writeWritingContext",
+    input,
+    { resourceId: input.bookId }
   );
 }
 
-async function loadDraftRecovery(): Promise<CatalogDraftRecovery> {
-  const id = browserId("cmd_catalog_load_draft_recovery");
-  return CatalogDraftRecoverySchema.parse(
-    await invokeCommand<CatalogDraftRecovery>(
-      createEnvelope("catalog.loadDraftRecovery", {}, { id, correlationId: id })
-    )
-  );
+function loadDraftRecovery(): Promise<CatalogDraftRecovery> {
+  return callCommand<CatalogDraftRecovery>("catalog.loadDraftRecovery");
 }
 
-async function saveDraftRecovery(
-  rawDrafts: CatalogDraftRecovery
-): Promise<void> {
-  const drafts = CatalogDraftRecoverySchema.parse(rawDrafts);
-  const id = browserId("cmd_catalog_save_draft_recovery");
-  CatalogDraftRecoverySaveResultSchema.parse(
-    await invokeCommand(
-      createEnvelope(
-        "catalog.saveDraftRecovery",
-        { drafts },
-        { id, correlationId: id }
-      )
-    )
-  );
+function saveDraftRecovery(drafts: CatalogDraftRecovery): Promise<void> {
+  return callVoidCommand("catalog.saveDraftRecovery", { drafts });
 }
 
-async function createShortBook(
-  rawInput: CreateShortBookInput
+function createShortBook(
+  input: CreateShortBookInput
 ): Promise<ShortBook | null> {
-  const input = CreateShortBookInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_create_book");
-  return ShortBookSchema.nullable().parse(
-    await invokeCommand<ShortBook | null>(
-      createEnvelope("catalog.createShortBook", input, {
-        id,
-        correlationId: id
-      })
-    )
-  );
+  return callCommand<ShortBook | null>("catalog.createShortBook", input);
 }
 
-async function createScriptBook(
-  rawInput: CreateScriptBookInput
+function createScriptBook(
+  input: CreateScriptBookInput
 ): Promise<ScriptBook | null> {
-  const input = CreateScriptBookInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_create_script_book");
-  return ScriptBookSchema.nullable().parse(
-    await invokeCommand<ScriptBook | null>(
-      createEnvelope("catalog.createScriptBook", input, {
-        id,
-        correlationId: id
-      })
-    )
-  );
+  return callCommand<ScriptBook | null>("catalog.createScriptBook", input);
 }
 
-async function createAcademicBook(
-  rawInput: CreateAcademicBookInput
+function createAcademicBook(
+  input: CreateAcademicBookInput
 ): Promise<AcademicBook | null> {
-  const input = CreateAcademicBookInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_create_academic_book");
-  return AcademicBookSchema.nullable().parse(
-    await invokeCommand<AcademicBook | null>(
-      createEnvelope("catalog.createAcademicBook", input, {
-        id,
-        correlationId: id
-      })
-    )
-  );
+  return callCommand<AcademicBook | null>("catalog.createAcademicBook", input);
 }
 
-async function createLibrary(
-  rawInput: CreateLibraryInput
+function createLibrary(
+  input: CreateLibraryInput
 ): Promise<CatalogLibrary | null> {
-  const input = CreateLibraryInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_create_library");
-  return CatalogLibrarySchema.nullable().parse(
-    await invokeCommand<CatalogLibrary | null>(
-      createEnvelope("catalog.createLibrary", input, {
-        id,
-        correlationId: id
-      })
-    )
-  );
+  return callCommand<CatalogLibrary | null>("catalog.createLibrary", input);
 }
 
-async function createLibraryGroup(
-  rawInput: CreateLibraryGroupInput
+function createLibraryGroup(
+  input: CreateLibraryGroupInput
 ): Promise<CatalogLibraryGroup | null> {
-  const input = CreateLibraryGroupInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_create_library_group");
-  return CatalogLibraryGroupSchema.nullable().parse(
-    await invokeCommand<CatalogLibraryGroup | null>(
-      createEnvelope("catalog.createLibraryGroup", input, {
-        id,
-        correlationId: id
-      })
-    )
+  return callCommand<CatalogLibraryGroup | null>(
+    "catalog.createLibraryGroup",
+    input
   );
 }
 
-async function openProject(
-  rawDomain: CatalogProjectDomain
+function openProject(
+  domain: CatalogProjectDomain
 ): Promise<CatalogOpenProjectResult | null> {
-  const domain = CatalogProjectDomainSchema.parse(rawDomain);
-  const id = browserId("cmd_catalog_open_project");
-  return CatalogOpenProjectResultSchema.nullable().parse(
-    await invokeCommand<CatalogOpenProjectResult | null>(
-      createEnvelope(
-        "catalog.openProject",
-        { domain },
-        {
-          id,
-          correlationId: id
-        }
-      )
-    )
-  );
+  return callCommand<CatalogOpenProjectResult | null>("catalog.openProject", {
+    domain
+  });
 }
 
-async function updateBook(rawInput: UpdateBookInput): Promise<Book> {
-  const input = UpdateBookInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_update_book");
-  return BookSchema.parse(
-    await invokeCommand<Book>(
-      createEnvelope("catalog.updateBook", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+function updateBook(input: UpdateBookInput): Promise<Book> {
+  return callCommand<Book>("catalog.updateBook", input, {
+    resourceId: input.bookId
+  });
 }
 
-async function mutatePlotStructure(
-  rawInput: MutatePlotStructureInput
+function mutatePlotStructure(
+  input: MutatePlotStructureInput
 ): Promise<CreativeBook> {
-  const input = MutatePlotStructureInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_mutate_plot_structure");
-  return CreativeBookSchema.parse(
-    await invokeCommand<CreativeBook>(
-      createEnvelope("catalog.mutatePlotStructure", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+  return callCommand<CreativeBook>("catalog.mutatePlotStructure", input, {
+    resourceId: input.bookId
+  });
 }
 
-async function mutateCharacterStructure(
-  rawInput: MutateCharacterStructureInput
+function mutateCharacterStructure(
+  input: MutateCharacterStructureInput
 ): Promise<CreativeBook> {
-  const input = MutateCharacterStructureInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_mutate_character_structure");
-  return CreativeBookSchema.parse(
-    await invokeCommand<CreativeBook>(
-      createEnvelope("catalog.mutateCharacterStructure", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+  return callCommand<CreativeBook>("catalog.mutateCharacterStructure", input, {
+    resourceId: input.bookId
+  });
 }
 
-async function mutateAcademicFramework(
-  rawInput: MutateAcademicFrameworkInput
+function mutateAcademicFramework(
+  input: MutateAcademicFrameworkInput
 ): Promise<AcademicBook> {
-  const input = MutateAcademicFrameworkInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_mutate_academic_framework");
-  return AcademicBookSchema.parse(
-    await invokeCommand<AcademicBook>(
-      createEnvelope("catalog.mutateAcademicFramework", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+  return callCommand<AcademicBook>("catalog.mutateAcademicFramework", input, {
+    resourceId: input.bookId
+  });
 }
 
-async function createAcademicReferenceCard(
-  rawInput: CreateAcademicReferenceCardInput
+function createAcademicReferenceCard(
+  input: CreateAcademicReferenceCardInput
 ): Promise<CreateAcademicReferenceCardResult> {
-  const input = CreateAcademicReferenceCardInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_create_academic_card");
-  return CreateAcademicReferenceCardResultSchema.parse(
-    await invokeCommand<CreateAcademicReferenceCardResult>(
-      createEnvelope("catalog.createAcademicReferenceCard", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
+  return callCommand<CreateAcademicReferenceCardResult>(
+    "catalog.createAcademicReferenceCard",
+    input,
+    { resourceId: input.bookId }
   );
 }
 
-async function updateAcademicReferenceCard(
-  rawInput: UpdateAcademicReferenceCardInput
+function updateAcademicReferenceCard(
+  input: UpdateAcademicReferenceCardInput
 ): Promise<UpdateAcademicReferenceCardResult> {
-  const input = UpdateAcademicReferenceCardInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_update_academic_card");
-  return UpdateAcademicReferenceCardResultSchema.parse(
-    await invokeCommand<UpdateAcademicReferenceCardResult>(
-      createEnvelope("catalog.updateAcademicReferenceCard", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
+  return callCommand<UpdateAcademicReferenceCardResult>(
+    "catalog.updateAcademicReferenceCard",
+    input,
+    { resourceId: input.bookId }
   );
 }
 
-async function deleteAcademicReferenceCard(
-  rawInput: DeleteAcademicReferenceCardInput
+function deleteAcademicReferenceCard(
+  input: DeleteAcademicReferenceCardInput
 ): Promise<DeleteAcademicReferenceCardResult> {
-  const input = DeleteAcademicReferenceCardInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_delete_academic_card");
-  return DeleteAcademicReferenceCardResultSchema.parse(
-    await invokeCommand<DeleteAcademicReferenceCardResult>(
-      createEnvelope("catalog.deleteAcademicReferenceCard", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
+  return callCommand<DeleteAcademicReferenceCardResult>(
+    "catalog.deleteAcademicReferenceCard",
+    input,
+    { resourceId: input.bookId }
   );
 }
 
-async function mutateAcademicManuscript(
-  rawInput: MutateAcademicManuscriptInput
+function mutateAcademicManuscript(
+  input: MutateAcademicManuscriptInput
 ): Promise<MutateAcademicManuscriptResult> {
-  const input = MutateAcademicManuscriptInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_mutate_academic_manuscript");
-  return MutateAcademicManuscriptResultSchema.parse(
-    await invokeCommand<MutateAcademicManuscriptResult>(
-      createEnvelope("catalog.mutateAcademicManuscript", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
+  return callCommand<MutateAcademicManuscriptResult>(
+    "catalog.mutateAcademicManuscript",
+    input,
+    { resourceId: input.bookId }
   );
 }
 
-async function updateLibraryGroup(
-  rawInput: UpdateLibraryGroupInput
+function updateLibraryGroup(
+  input: UpdateLibraryGroupInput
 ): Promise<CatalogLibraryGroup> {
-  const input = UpdateLibraryGroupInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_update_library_group");
-  return CatalogLibraryGroupSchema.parse(
-    await invokeCommand<CatalogLibraryGroup>(
-      createEnvelope("catalog.updateLibraryGroup", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.groupId }
-      })
-    )
+  return callCommand<CatalogLibraryGroup>("catalog.updateLibraryGroup", input, {
+    resourceId: input.groupId
+  });
+}
+
+function deleteBook(bookId: string): Promise<DeleteBookResult> {
+  return callCommand<DeleteBookResult>(
+    "catalog.deleteBook",
+    { bookId },
+    { resourceId: bookId }
   );
 }
 
-async function deleteBook(bookId: string): Promise<DeleteBookResult> {
-  const input = DeleteBookInputSchema.parse({ bookId });
-  const id = browserId("cmd_catalog_delete_book");
-  return DeleteBookResultSchema.parse(
-    await invokeCommand<DeleteBookResult>(
-      createEnvelope("catalog.deleteBook", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+function saveDocument(input: SaveDocumentInput): Promise<SaveDocumentResult> {
+  return callCommand<SaveDocumentResult>("catalog.saveDocument", input, {
+    resourceId: input.bookId
+  });
 }
 
-async function saveDocument(
-  rawInput: SaveDocumentInput
-): Promise<SaveDocumentResult> {
-  const input = SaveDocumentInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_save_document");
-  return SaveDocumentResultSchema.parse(
-    await invokeCommand<SaveDocumentResult>(
-      createEnvelope("catalog.saveDocument", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
-}
-
-async function createDraftSection(
-  rawInput: CreateDraftSectionInput
+function createDraftSection(
+  input: CreateDraftSectionInput
 ): Promise<CatalogDraftSection> {
-  const input = CreateDraftSectionInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_create_draft_section");
-  return CatalogDraftSectionSchema.parse(
-    await invokeCommand<CatalogDraftSection>(
-      createEnvelope("catalog.createDraftSection", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+  return callCommand<CatalogDraftSection>("catalog.createDraftSection", input, {
+    resourceId: input.bookId
+  });
 }
 
-async function createDraftSections(
-  rawInput: CreateDraftSectionsInput
+function createDraftSections(
+  input: CreateDraftSectionsInput
 ): Promise<CreateDraftSectionsResult> {
-  const input = CreateDraftSectionsInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_create_draft_sections");
-  return CreateDraftSectionsResultSchema.parse(
-    await invokeCommand<CreateDraftSectionsResult>(
-      createEnvelope("catalog.createDraftSections", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
+  return callCommand<CreateDraftSectionsResult>(
+    "catalog.createDraftSections",
+    input,
+    { resourceId: input.bookId }
   );
 }
 
-async function deleteDraftSection(
-  rawInput: DeleteDraftSectionInput
+function deleteDraftSection(
+  input: DeleteDraftSectionInput
 ): Promise<DeleteDraftSectionResult> {
-  const input = DeleteDraftSectionInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_delete_draft_section");
-  return DeleteDraftSectionResultSchema.parse(
-    await invokeCommand<DeleteDraftSectionResult>(
-      createEnvelope("catalog.deleteDraftSection", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
+  return callCommand<DeleteDraftSectionResult>(
+    "catalog.deleteDraftSection",
+    input,
+    { resourceId: input.bookId }
   );
 }
 
-async function moveDraftSection(
-  rawInput: MoveDraftSectionInput
+function moveDraftSection(
+  input: MoveDraftSectionInput
 ): Promise<MoveDraftSectionResult> {
-  const input = MoveDraftSectionInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_move_draft_section");
-  return MoveDraftSectionResultSchema.parse(
-    await invokeCommand<MoveDraftSectionResult>(
-      createEnvelope("catalog.moveDraftSection", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
+  return callCommand<MoveDraftSectionResult>(
+    "catalog.moveDraftSection",
+    input,
+    { resourceId: input.bookId }
   );
 }
 
-async function saveLibraryEntry(
-  rawInput: SaveLibraryEntryInput
+function saveLibraryEntry(
+  input: SaveLibraryEntryInput
 ): Promise<CatalogLibraryEntry> {
-  const input = SaveLibraryEntryInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_save_library_entry");
-  return CatalogLibraryEntrySchema.parse(
-    await invokeCommand<CatalogLibraryEntry>(
-      createEnvelope("catalog.saveLibraryEntry", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.libraryId }
-      })
-    )
-  );
+  return callCommand<CatalogLibraryEntry>("catalog.saveLibraryEntry", input, {
+    resourceId: input.libraryId
+  });
 }
 
-async function createLibraryEntry(
-  rawInput: CreateLibraryEntryInput
+function createLibraryEntry(
+  input: CreateLibraryEntryInput
 ): Promise<CatalogLibraryEntry> {
-  const input = CreateLibraryEntryInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_create_library_entry");
-  return CatalogLibraryEntrySchema.parse(
-    await invokeCommand<CatalogLibraryEntry>(
-      createEnvelope("catalog.createLibraryEntry", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.libraryId }
-      })
-    )
-  );
+  return callCommand<CatalogLibraryEntry>("catalog.createLibraryEntry", input, {
+    resourceId: input.libraryId
+  });
 }
 
-async function chooseExternalLibraryEntries(
-  rawSourceKind: ExternalLibrarySourceKind
+function chooseExternalLibraryEntries(
+  sourceKind: ExternalLibrarySourceKind
 ): Promise<ExternalLibrarySelectionResult | null> {
-  const sourceKind = ExternalLibrarySourceKindSchema.parse(rawSourceKind);
-  const id = browserId("cmd_catalog_choose_external_library_entries");
-  const result = await invokeCommand<ExternalLibrarySelectionResult | null>(
-    createEnvelope(
-      "catalog.chooseExternalLibraryEntries",
-      { sourceKind },
-      { id, correlationId: id }
-    )
+  return callCommand<ExternalLibrarySelectionResult | null>(
+    "catalog.chooseExternalLibraryEntries",
+    { sourceKind }
   );
-  return result === null
-    ? null
-    : ExternalLibrarySelectionResultSchema.parse(result);
 }
 
-async function importLibraryEntries(
-  rawInput: ImportLibraryEntriesInput
+function importLibraryEntries(
+  input: ImportLibraryEntriesInput
 ): Promise<ImportLibraryEntriesResult> {
-  const input = ImportLibraryEntriesInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_import_library_entries");
-  return ImportLibraryEntriesResultSchema.parse(
-    await invokeCommand<ImportLibraryEntriesResult>(
-      createEnvelope("catalog.importLibraryEntries", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.libraryId }
-      })
-    )
+  return callCommand<ImportLibraryEntriesResult>(
+    "catalog.importLibraryEntries",
+    input,
+    { resourceId: input.libraryId }
   );
 }
 
-async function updateLibrary(
-  rawInput: UpdateLibraryInput
-): Promise<CatalogLibrary> {
-  const input = UpdateLibraryInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_update_library");
-  return CatalogLibrarySchema.parse(
-    await invokeCommand<CatalogLibrary>(
-      createEnvelope("catalog.updateLibrary", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.libraryId }
-      })
-    )
-  );
+function updateLibrary(input: UpdateLibraryInput): Promise<CatalogLibrary> {
+  return callCommand<CatalogLibrary>("catalog.updateLibrary", input, {
+    resourceId: input.libraryId
+  });
 }
 
-async function removeLibraryEntry(
-  rawInput: RemoveLibraryEntryInput
+function removeLibraryEntry(
+  input: RemoveLibraryEntryInput
 ): Promise<RemoveLibraryEntryResult> {
-  const input = RemoveLibraryEntryInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_remove_library_entry");
-  return RemoveLibraryEntryResultSchema.parse(
-    await invokeCommand<RemoveLibraryEntryResult>(
-      createEnvelope("catalog.removeLibraryEntry", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.libraryId }
-      })
-    )
+  return callCommand<RemoveLibraryEntryResult>(
+    "catalog.removeLibraryEntry",
+    input,
+    { resourceId: input.libraryId }
   );
 }
 
-async function moveLibraryEntry(
-  rawInput: MoveLibraryEntryInput
+function moveLibraryEntry(
+  input: MoveLibraryEntryInput
 ): Promise<MoveLibraryEntryResult> {
-  const input = MoveLibraryEntryInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_move_library_entry");
-  return MoveLibraryEntryResultSchema.parse(
-    await invokeCommand<MoveLibraryEntryResult>(
-      createEnvelope("catalog.moveLibraryEntry", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.targetLibraryId }
-      })
-    )
+  return callCommand<MoveLibraryEntryResult>(
+    "catalog.moveLibraryEntry",
+    input,
+    { resourceId: input.targetLibraryId }
   );
 }
 
-async function unregisterProject(
-  rawInput: UnregisterCatalogProjectInput
+function unregisterProject(
+  input: UnregisterCatalogProjectInput
 ): Promise<UnregisterCatalogProjectResult> {
-  const input = UnregisterCatalogProjectInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_unregister_project");
-  return UnregisterCatalogProjectResultSchema.parse(
-    await invokeCommand<UnregisterCatalogProjectResult>(
-      createEnvelope("catalog.unregisterProject", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.projectId }
-      })
-    )
+  return callCommand<UnregisterCatalogProjectResult>(
+    "catalog.unregisterProject",
+    input,
+    { resourceId: input.projectId }
   );
 }
 
-async function deleteProject(
-  rawInput: DeleteCatalogProjectInput
+function deleteProject(
+  input: DeleteCatalogProjectInput
 ): Promise<DeleteCatalogProjectResult> {
-  const input = DeleteCatalogProjectInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_delete_project");
-  return DeleteCatalogProjectResultSchema.parse(
-    await invokeCommand<DeleteCatalogProjectResult>(
-      createEnvelope("catalog.deleteProject", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.projectId }
-      })
-    )
+  return callCommand<DeleteCatalogProjectResult>(
+    "catalog.deleteProject",
+    input,
+    { resourceId: input.projectId }
   );
 }
 
-async function duplicateProject(
-  rawInput: DuplicateCatalogProjectInput
+function duplicateProject(
+  input: DuplicateCatalogProjectInput
 ): Promise<DuplicateCatalogProjectResult | null> {
-  const input = DuplicateCatalogProjectInputSchema.parse(rawInput);
-  const id = browserId("cmd_catalog_duplicate_project");
-  const result = await invokeCommand<DuplicateCatalogProjectResult | null>(
-    createEnvelope("catalog.duplicateProject", input, {
-      id,
-      correlationId: id,
-      context: { resourceId: input.projectId }
-    })
+  return callCommand<DuplicateCatalogProjectResult | null>(
+    "catalog.duplicateProject",
+    input,
+    { resourceId: input.projectId }
   );
-  return result === null
-    ? null
-    : DuplicateCatalogProjectResultSchema.parse(result);
 }
 
-async function listWorkspaceAgents(
+function listWorkspaceAgents(
   workspaceType: "short"
 ): Promise<ShortWorkspaceAgentSettings>;
-async function listWorkspaceAgents(
+function listWorkspaceAgents(
   workspaceType: "script"
 ): Promise<ScriptWorkspaceAgentSettings>;
-async function listWorkspaceAgents(
-  rawWorkspaceType: WorkspaceType
+function listWorkspaceAgents(
+  workspaceType: WorkspaceType
 ): Promise<WorkspaceAgentSettings>;
-async function listWorkspaceAgents(
-  rawWorkspaceType: WorkspaceType
+function listWorkspaceAgents(
+  workspaceType: WorkspaceType
 ): Promise<WorkspaceAgentSettings> {
-  const workspaceType = WorkspaceTypeSchema.parse(rawWorkspaceType);
-  const id = browserId("cmd_workspace_agents_list");
-  return WorkspaceAgentSettingsSchema.parse(
-    await invokeCommand<WorkspaceAgentSettings>(
-      createEnvelope(
-        "workspaceAgents.list",
-        { workspaceType },
-        { id, correlationId: id }
-      )
-    )
-  );
+  return callCommand<WorkspaceAgentSettings>("workspaceAgents.list", {
+    workspaceType
+  });
 }
 
-async function listLongAgents(): Promise<LongAgentSettings> {
-  const id = browserId("cmd_long_agents_list");
-  return LongAgentSettingsSchema.parse(
-    await invokeCommand<LongAgentSettings>(
-      createEnvelope("longAgents.list", {}, { id, correlationId: id })
-    )
-  );
+function listLongAgents(): Promise<LongAgentSettings> {
+  return callCommand<LongAgentSettings>("longAgents.list");
 }
 
-async function saveLongAgents(
-  rawSettings: LongAgentSettingsInput
+function saveLongAgents(
+  settings: LongAgentSettingsInput
 ): Promise<LongAgentSettings> {
-  const settings = LongAgentSettingsInputSchema.parse(rawSettings);
-  const id = browserId("cmd_long_agents_save");
-  return LongAgentSettingsSchema.parse(
-    await invokeCommand<LongAgentSettings>(
-      createEnvelope("longAgents.save", settings, {
-        id,
-        correlationId: id
-      })
-    )
+  return callCommand<LongAgentSettings>("longAgents.save", settings);
+}
+
+function resetLongAgents(rawAgentId?: LongAgentId): Promise<LongAgentSettings> {
+  return callCommand<LongAgentSettings>(
+    "longAgents.reset",
+    rawAgentId ? { agentId: rawAgentId } : {}
   );
 }
 
-async function resetLongAgents(
-  rawAgentId?: LongAgentId
-): Promise<LongAgentSettings> {
-  const agentId = rawAgentId ? LongAgentIdSchema.parse(rawAgentId) : undefined;
-  const id = browserId("cmd_long_agents_reset");
-  return LongAgentSettingsSchema.parse(
-    await invokeCommand<LongAgentSettings>(
-      createEnvelope(
-        "longAgents.reset",
-        { ...(agentId ? { agentId } : {}) },
-        { id, correlationId: id }
-      )
-    )
-  );
+function listAcademicAgents(): Promise<AcademicAgentSettings> {
+  return callCommand<AcademicAgentSettings>("academicAgents.list");
 }
 
-async function listAcademicAgents(): Promise<AcademicAgentSettings> {
-  const id = browserId("cmd_academic_agents_list");
-  return AcademicAgentSettingsSchema.parse(
-    await invokeCommand<AcademicAgentSettings>(
-      createEnvelope("academicAgents.list", {}, { id, correlationId: id })
-    )
-  );
-}
-
-async function saveAcademicAgents(
-  rawSettings: AcademicAgentSettingsInput
+function saveAcademicAgents(
+  settings: AcademicAgentSettingsInput
 ): Promise<AcademicAgentSettings> {
-  const settings = AcademicAgentSettingsInputSchema.parse(rawSettings);
-  const id = browserId("cmd_academic_agents_save");
-  return AcademicAgentSettingsSchema.parse(
-    await invokeCommand<AcademicAgentSettings>(
-      createEnvelope("academicAgents.save", settings, {
-        id,
-        correlationId: id
-      })
-    )
-  );
+  return callCommand<AcademicAgentSettings>("academicAgents.save", settings);
 }
 
-async function resetAcademicAgents(
+function resetAcademicAgents(
   rawAgentId?: AcademicAgentId
 ): Promise<AcademicAgentSettings> {
-  const agentId = rawAgentId
-    ? AcademicAgentIdSchema.parse(rawAgentId)
-    : undefined;
-  const id = browserId("cmd_academic_agents_reset");
-  return AcademicAgentSettingsSchema.parse(
-    await invokeCommand<AcademicAgentSettings>(
-      createEnvelope(
-        "academicAgents.reset",
-        { ...(agentId ? { agentId } : {}) },
-        { id, correlationId: id }
-      )
-    )
+  return callCommand<AcademicAgentSettings>(
+    "academicAgents.reset",
+    rawAgentId ? { agentId: rawAgentId } : {}
   );
 }
 
-async function saveWorkspaceAgents(
-  rawSettings: ShortWorkspaceAgentSettingsInput
+function saveWorkspaceAgents(
+  settings: ShortWorkspaceAgentSettingsInput
 ): Promise<ShortWorkspaceAgentSettings>;
-async function saveWorkspaceAgents(
-  rawSettings: ScriptWorkspaceAgentSettingsInput
+function saveWorkspaceAgents(
+  settings: ScriptWorkspaceAgentSettingsInput
 ): Promise<ScriptWorkspaceAgentSettings>;
-async function saveWorkspaceAgents(
-  rawSettings: WorkspaceAgentSettingsInput
+function saveWorkspaceAgents(
+  settings: WorkspaceAgentSettingsInput
 ): Promise<WorkspaceAgentSettings>;
-async function saveWorkspaceAgents(
-  rawSettings: WorkspaceAgentSettingsInput
+function saveWorkspaceAgents(
+  settings: WorkspaceAgentSettingsInput
 ): Promise<WorkspaceAgentSettings> {
-  const settings = WorkspaceAgentSettingsInputSchema.parse(rawSettings);
-  const id = browserId("cmd_workspace_agents_save");
-  return WorkspaceAgentSettingsSchema.parse(
-    await invokeCommand<WorkspaceAgentSettings>(
-      createEnvelope("workspaceAgents.save", settings, {
-        id,
-        correlationId: id
-      })
-    )
-  );
+  return callCommand<WorkspaceAgentSettings>("workspaceAgents.save", settings);
 }
 
-async function resetWorkspaceAgents(
+function resetWorkspaceAgents(
   workspaceType: "short",
   rawAgentId?: ShortWorkspaceAgentId
 ): Promise<ShortWorkspaceAgentSettings>;
-async function resetWorkspaceAgents(
+function resetWorkspaceAgents(
   workspaceType: "script",
   rawAgentId?: ScriptWorkspaceAgentId
 ): Promise<ScriptWorkspaceAgentSettings>;
-async function resetWorkspaceAgents(
-  rawWorkspaceType: WorkspaceType,
+function resetWorkspaceAgents(
+  workspaceType: WorkspaceType,
   rawAgentId?: ShortWorkspaceAgentId | ScriptWorkspaceAgentId
 ): Promise<WorkspaceAgentSettings>;
-async function resetWorkspaceAgents(
-  rawWorkspaceType: WorkspaceType,
+function resetWorkspaceAgents(
+  workspaceType: WorkspaceType,
   rawAgentId?: ShortWorkspaceAgentId | ScriptWorkspaceAgentId
 ): Promise<WorkspaceAgentSettings> {
-  const workspaceType = WorkspaceTypeSchema.parse(rawWorkspaceType);
-  const agentId = rawAgentId
-    ? workspaceType === "script"
-      ? ScriptWorkspaceAgentIdSchema.parse(rawAgentId)
-      : ShortWorkspaceAgentIdSchema.parse(rawAgentId)
-    : undefined;
-  const id = browserId("cmd_workspace_agents_reset");
-  const payload =
-    workspaceType === "script"
-      ? {
-          workspaceType,
-          ...(agentId
-            ? { agentId: ScriptWorkspaceAgentIdSchema.parse(agentId) }
-            : {})
-        }
-      : {
-          workspaceType,
-          ...(agentId
-            ? { agentId: ShortWorkspaceAgentIdSchema.parse(agentId) }
-            : {})
-        };
-  return WorkspaceAgentSettingsSchema.parse(
-    await invokeCommand<WorkspaceAgentSettings>(
-      createEnvelope("workspaceAgents.reset", payload, {
-        id,
-        correlationId: id
-      })
-    )
-  );
+  return callCommand<WorkspaceAgentSettings>("workspaceAgents.reset", {
+    workspaceType,
+    ...(rawAgentId ? { agentId: rawAgentId } : {})
+  });
 }
 
-async function listLibraryAgents(): Promise<LibraryAgentSettings> {
-  const id = browserId("cmd_library_agents_list");
-  return LibraryAgentSettingsSchema.parse(
-    await invokeCommand<LibraryAgentSettings>(
-      createEnvelope("libraryAgents.list", {}, { id, correlationId: id })
-    )
-  );
+function listLibraryAgents(): Promise<LibraryAgentSettings> {
+  return callCommand<LibraryAgentSettings>("libraryAgents.list");
 }
 
-async function saveLibraryAgents(
-  rawSettings: LibraryAgentSettingsInput
+function saveLibraryAgents(
+  settings: LibraryAgentSettingsInput
 ): Promise<LibraryAgentSettings> {
-  const settings = LibraryAgentSettingsInputSchema.parse(rawSettings);
-  const id = browserId("cmd_library_agents_save");
-  return LibraryAgentSettingsSchema.parse(
-    await invokeCommand<LibraryAgentSettings>(
-      createEnvelope("libraryAgents.save", settings, { id, correlationId: id })
-    )
-  );
+  return callCommand<LibraryAgentSettings>("libraryAgents.save", settings);
 }
 
-async function resetLibraryAgents(
+function resetLibraryAgents(
   rawDomain?: LibraryAgentDomain
 ): Promise<LibraryAgentSettings> {
-  const domain = rawDomain
-    ? LibraryAgentDomainSchema.parse(rawDomain)
-    : undefined;
-  const id = browserId("cmd_library_agents_reset");
-  return LibraryAgentSettingsSchema.parse(
-    await invokeCommand<LibraryAgentSettings>(
-      createEnvelope(
-        "libraryAgents.reset",
-        { ...(domain ? { domain } : {}) },
-        { id, correlationId: id }
-      )
-    )
+  return callCommand<LibraryAgentSettings>(
+    "libraryAgents.reset",
+    rawDomain ? { domain: rawDomain } : {}
   );
 }
 
-async function listWorkspaceDirectory(): Promise<WorkspaceDirectorySettings> {
-  const id = browserId("cmd_workspace_directory_list");
-  return WorkspaceDirectorySettingsSchema.parse(
-    await invokeCommand<WorkspaceDirectorySettings>(
-      createEnvelope("workspaceDirectory.list", {}, { id, correlationId: id })
-    )
+function listWorkspaceDirectory(): Promise<WorkspaceDirectorySettings> {
+  return callCommand<WorkspaceDirectorySettings>("workspaceDirectory.list");
+}
+
+function chooseWorkspaceDirectory(): Promise<WorkspaceDirectorySettings | null> {
+  return callCommand<WorkspaceDirectorySettings | null>(
+    "workspaceDirectory.choose"
   );
 }
 
-async function chooseWorkspaceDirectory(): Promise<WorkspaceDirectorySettings | null> {
-  const id = browserId("cmd_workspace_directory_choose");
-  return WorkspaceDirectorySettingsSchema.nullable().parse(
-    await invokeCommand<WorkspaceDirectorySettings | null>(
-      createEnvelope("workspaceDirectory.choose", {}, { id, correlationId: id })
-    )
-  );
+function listGeneralSettings(): Promise<GeneralSettingsSnapshot> {
+  return callCommand<GeneralSettingsSnapshot>("generalSettings.list");
 }
 
-async function listGeneralSettings(): Promise<GeneralSettingsSnapshot> {
-  const id = browserId("cmd_general_settings_list");
-  return GeneralSettingsSnapshotSchema.parse(
-    await invokeCommand<GeneralSettingsSnapshot>(
-      createEnvelope("generalSettings.list", {}, { id, correlationId: id })
-    )
-  );
-}
-
-async function saveGeneralSettings(
-  rawSettings: GeneralSettings
+function saveGeneralSettings(
+  settings: GeneralSettings
 ): Promise<GeneralSettingsSnapshot> {
-  const settings = GeneralSettingsSchema.parse(rawSettings);
-  const id = browserId("cmd_general_settings_save");
-  return GeneralSettingsSnapshotSchema.parse(
-    await invokeCommand<GeneralSettingsSnapshot>(
-      createEnvelope("generalSettings.save", settings, {
-        id,
-        correlationId: id
-      })
-    )
-  );
+  return callCommand<GeneralSettingsSnapshot>("generalSettings.save", settings);
 }
 
-async function openNotificationSettings(): Promise<void> {
-  const id = browserId("cmd_general_settings_open_notification_settings");
-  OpenNotificationSettingsResultSchema.parse(
-    await invokeCommand(
-      createEnvelope(
-        "generalSettings.openNotificationSettings",
-        {},
-        { id, correlationId: id }
-      )
-    )
-  );
+function openNotificationSettings(): Promise<void> {
+  return callVoidCommand("generalSettings.openNotificationSettings");
 }
 
-async function exportAcademicManuscript(
-  rawInput: ExportAcademicManuscriptInput
+function exportAcademicManuscript(
+  input: ExportAcademicManuscriptInput
 ): Promise<ExportAcademicManuscriptResult> {
-  const input = ExportAcademicManuscriptInputSchema.parse(rawInput);
-  const id = browserId("cmd_manuscript_export_academic");
-  return ExportAcademicManuscriptResultSchema.parse(
-    await invokeCommand<ExportAcademicManuscriptResult>(
-      createEnvelope("manuscript.exportAcademic", input, {
-        id,
-        correlationId: id
-      })
-    )
+  return callCommand<ExportAcademicManuscriptResult>(
+    "manuscript.exportAcademic",
+    input
   );
 }
 
-async function exportShortManuscript(
-  rawInput: ExportShortManuscriptInput
+function exportShortManuscript(
+  input: ExportShortManuscriptInput
 ): Promise<ExportShortManuscriptResult> {
-  const input = ExportShortManuscriptInputSchema.parse(rawInput);
-  const id = browserId("cmd_manuscript_export_short");
-  return ExportShortManuscriptResultSchema.parse(
-    await invokeCommand<ExportShortManuscriptResult>(
-      createEnvelope("manuscript.exportShort", input, {
-        id,
-        correlationId: id
-      })
-    )
+  return callCommand<ExportShortManuscriptResult>(
+    "manuscript.exportShort",
+    input
   );
 }
 
-async function exportLongManuscript(
-  rawInput: ExportLongManuscriptInput
+function exportLongManuscript(
+  input: ExportLongManuscriptInput
 ): Promise<ExportLongManuscriptResult> {
-  const input = ExportLongManuscriptInputSchema.parse(rawInput);
-  const id = browserId("cmd_manuscript_export_long");
-  return ExportLongManuscriptResultSchema.parse(
-    await invokeCommand<ExportLongManuscriptResult>(
-      createEnvelope("manuscript.exportLong", input, {
-        id,
-        correlationId: id
-      })
-    )
+  return callCommand<ExportLongManuscriptResult>(
+    "manuscript.exportLong",
+    input
   );
 }
 
@@ -1226,12 +683,11 @@ const api: DeepWriteApi = {
         _event: Electron.IpcRendererEvent,
         rawState: unknown
       ): void => {
-        const parsed = UpdateStateSchema.safeParse(rawState);
-        if (!parsed.success) {
+        if (!rawState || typeof rawState !== "object") {
           console.warn("DeepWrite discarded an invalid update state event.");
           return;
         }
-        listener(parsed.data);
+        listener(rawState as UpdateState);
       };
       ipcRenderer.on(UPDATE_STATE_EVENT_CHANNEL, handler);
       return () =>

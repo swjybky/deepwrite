@@ -36,15 +36,4 @@ export interface SyncInitializationWorkspacePort {
   ): Promise<void>;
 }
 
-export const SYNC_INITIALIZATION_ERRORS = [
-  "请先选择另一台已上传数据的设备。",
-  "来源设备没有可下载的作品或资料，未清除本机数据。",
-  "远端还有未合并的版本，请先在来源设备完成同步后重试。",
-  "远端作品不完整或不兼容，请先在来源设备更新并重新上传。",
-  "远端作品绑定的资料不完整，请先在来源设备同步全部作品和资料库。",
-  "初始化预览已过期，请重新下载预览。",
-  "远端数据已更新，请重新下载预览后确认。",
-  "本机数据已变化，请重新下载预览后确认。",
-  "本机初始化尚未完成，请重启应用恢复。",
-  "当前环境不支持初始化本机。"
-] as const;
+export { SYNC_INITIALIZATION_ERRORS } from "../preload";

@@ -6,15 +6,65 @@ import {
   type CommandEnvelope,
   type CommandResult,
   type SystemEventEnvelope,
+  type UtilityInboundMessage,
   type UtilityInternalCommandTarget,
   type UtilityWorkerName
 } from "@deepwrite/contracts";
-import { createId } from "@deepwrite/shared";
+import { createId, isRecord } from "@deepwrite/shared";
 import { createUtilityLifecycle } from "./utility-lifecycle";
 
 const DEFAULT_INTERNAL_COMMAND_TIMEOUT_MS = 60_000;
 const INTERNAL_COMMAND_RESPONSE_GRACE_MS = 250;
 const MAX_PENDING_INTERNAL_COMMANDS = 32;
+const STRICT_INTERNAL_IPC = process.env.DEEPWRITE_STRICT_INTERNAL_IPC === "1";
+
+function isCommandResultShape(value: unknown): value is CommandResult {
+  return (
+    isRecord(value) &&
+    (value.status === "accepted" || value.status === "rejected") &&
+    typeof value.requestId === "string" &&
+    value.requestId.length > 0
+  );
+}
+
+function parseInboundMessage(raw: unknown): UtilityInboundMessage | undefined {
+  if (STRICT_INTERNAL_IPC) {
+    const parsed = UtilityInboundMessageSchema.safeParse(raw);
+    return parsed.success ? parsed.data : undefined;
+  }
+  if (!isRecord(raw) || typeof raw.kind !== "string") {
+    return undefined;
+  }
+  if (typeof raw.requestId !== "string" || raw.requestId.length === 0) {
+    return undefined;
+  }
+  switch (raw.kind) {
+    case "utility.health.request":
+    case "utility.shutdown":
+      return raw as UtilityInboundMessage;
+    case "utility.command.request":
+      if (
+        !isRecord(raw.command) ||
+        typeof raw.command.id !== "string" ||
+        typeof raw.command.type !== "string"
+      ) {
+        return undefined;
+      }
+      return raw as UtilityInboundMessage;
+    case "utility.internal.command.result":
+      if (
+        typeof raw.worker !== "string" ||
+        typeof raw.target !== "string" ||
+        typeof raw.parentRequestId !== "string" ||
+        !isCommandResultShape(raw.result)
+      ) {
+        return undefined;
+      }
+      return raw as UtilityInboundMessage;
+    default:
+      return undefined;
+  }
+}
 
 export interface UtilityInternalCommandOptions {
   timeoutMs?: number;
@@ -91,7 +141,11 @@ export function bootUtility(
   const pendingInternalCommands = new Map<string, PendingInternalCommand>();
 
   const post = (message: unknown): void => {
-    port.postMessage(UtilityOutboundMessageSchema.parse(message));
+    port.postMessage(
+      STRICT_INTERNAL_IPC
+        ? UtilityOutboundMessageSchema.parse(message)
+        : message
+    );
   };
 
   const lifecycle = createUtilityLifecycle(worker, {
@@ -265,37 +319,39 @@ export function bootUtility(
         kind: "utility.command.event",
         worker,
         requestId,
-        event: SystemEventEnvelopeSchema.parse(event)
+        event: STRICT_INTERNAL_IPC
+          ? SystemEventEnvelopeSchema.parse(event)
+          : event
       });
     };
 
     try {
-      const result = CommandResultSchema.parse(
-        options.commandHandler
-          ? await options.commandHandler(command, emitEvent, {
-              worker,
-              requestId,
-              requestInternalCommand: (
+      const rawResult: CommandResult = options.commandHandler
+        ? await options.commandHandler(command, emitEvent, {
+            worker,
+            requestId,
+            requestInternalCommand: (target, internalCommand, requestOptions) =>
+              requestInternalCommand(
+                requestId,
                 target,
                 internalCommand,
                 requestOptions
-              ) =>
-                requestInternalCommand(
-                  requestId,
-                  target,
-                  internalCommand,
-                  requestOptions
-                )
-            })
-          : {
-              status: "rejected",
-              requestId: command.id,
-              error: {
-                code: "utility.unsupported_command",
-                message: `${worker} utility does not handle ${command.type}.`
-              }
+              )
+          })
+        : {
+            status: "rejected",
+            requestId: command.id,
+            error: {
+              code: "utility.unsupported_command",
+              message: `${worker} utility does not handle ${command.type}.`
             }
-      );
+          };
+      const result = STRICT_INTERNAL_IPC
+        ? CommandResultSchema.parse(rawResult)
+        : rawResult;
+      if (!isCommandResultShape(result)) {
+        throw new Error("Utility command handler returned an invalid result.");
+      }
 
       if (result.requestId !== command.id) {
         throw new Error(
@@ -322,13 +378,10 @@ export function bootUtility(
 
   port.on("message", (message: unknown) => {
     const raw = unwrapMessage(message);
-    const parsed = UtilityInboundMessageSchema.safeParse(raw);
+    const inbound = parseInboundMessage(raw);
 
-    if (!parsed.success) {
-      const record =
-        typeof raw === "object" && raw !== null
-          ? (raw as Record<string, unknown>)
-          : undefined;
+    if (!inbound) {
+      const record = isRecord(raw) ? raw : undefined;
       const requestId = record?.requestId;
       if (
         record?.kind === "utility.command.request" &&
@@ -343,8 +396,6 @@ export function bootUtility(
       }
       return;
     }
-
-    const inbound = parsed.data;
     if (inbound.kind === "utility.internal.command.result") {
       if (worker !== inbound.worker) {
         return;

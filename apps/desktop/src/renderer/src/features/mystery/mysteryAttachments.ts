@@ -91,52 +91,96 @@ export async function resolveMysteryAttachedLibraries(
   ) {
     return { attachedSkills: [], attachedMaterials: [] };
   }
-  const snapshot = await api.catalog.snapshot();
+  const index = await api.catalog.index();
 
-  const attachedSkills: AttachedSkills = [];
-  const skillById = new Map(snapshot.skills.map((lib) => [lib.id, lib]));
+  const skillById = new Map(index.skills.map((lib) => [lib.id, lib]));
+  const skillCandidates: Array<{
+    lib: CatalogIndexSnapshot["skills"][number];
+    entry: CatalogIndexSnapshot["skills"][number]["entries"][number];
+  }> = [];
   for (const libId of manifest.linkedSkillIds) {
     const lib = skillById.get(libId);
     if (!lib) continue;
     for (const entry of lib.entries) {
-      if (!entry.body.trim()) continue;
-      attachedSkills.push({
-        id: `skill:${lib.id}:${entry.id}`,
-        title: `${lib.title} · ${entry.title}`,
-        content: entry.body.slice(0, MAX_ATTACHMENT_BODY),
-        source: "attached-skill",
-        kind: lib.skillKind
-      });
-      if (attachedSkills.length >= ATTACHED_CONTEXT_MAX_ITEMS) break;
+      if (entry.contentBytes <= 0) continue;
+      skillCandidates.push({ lib, entry });
     }
-    if (attachedSkills.length >= ATTACHED_CONTEXT_MAX_ITEMS) break;
   }
 
-  const attachedMaterials: AttachedMaterials = [];
-  const matById = new Map(snapshot.materials.map((lib) => [lib.id, lib]));
+  const matById = new Map(index.materials.map((lib) => [lib.id, lib]));
+  const materialCandidates: Array<{
+    lib: CatalogIndexSnapshot["materials"][number];
+    entry: CatalogIndexSnapshot["materials"][number]["entries"][number];
+  }> = [];
   for (const libId of manifest.linkedMaterialIds) {
     const lib = matById.get(libId);
     if (!lib) continue;
     for (const entry of lib.entries) {
-      if (!entry.body.trim() || isOnDemandMaterial(entry.body)) continue;
-      const parsed = parseMaterialMarkdown(entry.body);
-      const metadata = resolveMaterialMetadata({
-        id: entry.id,
-        title: entry.title,
-        content: parsed.body
-      });
-      attachedMaterials.push({
-        id: `material:${lib.id}:${entry.id}`,
-        title: `${lib.title} · ${entry.title}`,
-        content: entry.body.slice(0, MAX_ATTACHMENT_BODY),
-        metadata,
-        source: "attached-material",
-        kind:
-          MATERIAL_STAGE_KINDS[entry.stageId] ??
-          (lib.materialKind === "mixed" ? "other" : lib.materialKind)
-      });
-      if (attachedMaterials.length >= ATTACHED_CONTEXT_MAX_ITEMS) break;
+      if (entry.contentBytes <= 0) continue;
+      materialCandidates.push({ lib, entry });
     }
+  }
+
+  const attachedSkills: AttachedSkills = [];
+  const attachedMaterials: AttachedMaterials = [];
+
+  const [skillDocs, materialDocs] = await Promise.all([
+    Promise.all(
+      skillCandidates.map(({ lib, entry }) =>
+        api.catalog
+          .readDocument({
+            projectId: lib.id,
+            target: "document",
+            documentId: entry.id
+          })
+          .then((doc) => ({ lib, entry, body: doc.content }))
+          .catch(() => null)
+      )
+    ),
+    Promise.all(
+      materialCandidates.map(({ lib, entry }) =>
+        api.catalog
+          .readDocument({
+            projectId: lib.id,
+            target: "document",
+            documentId: entry.id
+          })
+          .then((doc) => ({ lib, entry, body: doc.content }))
+          .catch(() => null)
+      )
+    )
+  ]);
+
+  for (const item of skillDocs) {
+    if (!item || !item.body.trim()) continue;
+    attachedSkills.push({
+      id: `skill:${item.lib.id}:${item.entry.id}`,
+      title: `${item.lib.title} · ${item.entry.title}`,
+      content: item.body.slice(0, MAX_ATTACHMENT_BODY),
+      source: "attached-skill",
+      kind: item.lib.skillKind
+    });
+    if (attachedSkills.length >= ATTACHED_CONTEXT_MAX_ITEMS) break;
+  }
+
+  for (const item of materialDocs) {
+    if (!item || !item.body.trim() || isOnDemandMaterial(item.body)) continue;
+    const parsed = parseMaterialMarkdown(item.body);
+    const metadata = resolveMaterialMetadata({
+      id: item.entry.id,
+      title: item.entry.title,
+      content: parsed.body
+    });
+    attachedMaterials.push({
+      id: `material:${item.lib.id}:${item.entry.id}`,
+      title: `${item.lib.title} · ${item.entry.title}`,
+      content: item.body.slice(0, MAX_ATTACHMENT_BODY),
+      metadata,
+      source: "attached-material",
+      kind:
+        MATERIAL_STAGE_KINDS[item.entry.stageId] ??
+        (item.lib.materialKind === "mixed" ? "other" : item.lib.materialKind)
+    });
     if (attachedMaterials.length >= ATTACHED_CONTEXT_MAX_ITEMS) break;
   }
 

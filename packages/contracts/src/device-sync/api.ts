@@ -1,8 +1,5 @@
 import { syncDisplayTextSchema } from "./display-text";
-import {
-  SYNC_INITIALIZATION_ERRORS,
-  syncInitializationPreviewSchema
-} from "./initialization";
+import { syncInitializationPreviewSchema } from "./initialization";
 import { syncIdSchema } from "./schemas";
 import { z } from "zod";
 import {
@@ -202,70 +199,4 @@ export async function dispatchSyncRequest(
       return { kind: "cancelled" };
   }
 }
-export function syncErrorMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : "";
-  const allowed = [
-    ...SYNC_INITIALIZATION_ERRORS,
-    "请先选择本机工作目录。",
-    "网盘账号或应用密码不正确。",
-    "没有访问该同步目录的权限。",
-    "服务器不支持所需的 WebDAV 操作。",
-    "文件超过网盘允许的大小。",
-    "网盘请求过于频繁，请稍后重试。",
-    "网盘空间不足，请清理后重试。",
-    "连接网盘超时，请重试。",
-    "无法连接网盘，请检查网络和服务器地址。",
-    "无法解析网盘服务器地址，请检查地址和 DNS 设置。",
-    "网盘安全证书验证失败，请检查服务器证书和系统时间。",
-    "无法通过代理连接网盘，请检查系统代理设置。",
-    "网盘连接被拒绝或中断，请检查网络后重试。",
-    "网盘重定向地址不安全，请填写服务商提供的 HTTPS WebDAV 直连地址。",
-    "网盘重定向次数过多，请检查服务器地址。",
-    "网盘读写验证失败。",
-    "同步已取消。",
-    "请填写有效的 HTTPS 地址、账号和同步目录。",
-    "请先连接网盘。",
-    "请先建立或加入同步空间。",
-    "请填写应用密码。",
-    "请在连接设置中重新填写应用密码。",
-    "同步正在进行，请稍候。",
-    "作品正在生成或保存，请完成后再同步。",
-    "正文保存失败，请先保存后同步。",
-    "正文已发生新修改，请重新同步。",
-    "同步恢复计划已暂停并保留，请重新同步。",
-    "作品文件数量超过同步上限，请减少单个作品的文件后重试。",
-    "作品缺少索引引用的文件，请在来源设备更新应用并重新上传。",
-    "长篇 manifest 与工作区索引的 book id 不一致。",
-    "长篇 manifest 与工作区索引的更新时间不一致。",
-    "请先连接并选择同步空间。",
-    "修改连接请重新验证网盘。",
-    "设备同步记录损坏，请从历史恢复。",
-    "设备同步记录无法验证。",
-    "服务器未返回有效的 WebDAV 目录。",
-    "网盘目录不完整。",
-    "网盘目录部分读取失败。",
-    "网盘目录缺少文件路径。",
-    "网盘返回了目录以外的路径。",
-    "网盘目录路径无效。",
-    "网盘目录编码无效。",
-    "网盘分页重复，未使用不完整目录。",
-    "网盘目录可能被截断，未使用不完整列表。",
-    "网盘分页地址无效。",
-    "网盘目录分页过多。",
-    "同步文件超过安全读取限制。",
-    "系统安全存储不可用。"
-  ];
-  return allowed.includes(message) ||
-    /^网盘请求失败（[1-5]\d{2}），请稍后重试。$/.test(message) ||
-    /^远端设备（[^）\r\n]{1,160}）还有未合并的版本，请先在(?:来源设备|电脑端)完成同步后重试，或选择忽略其他设备继续初始化。$/.test(
-      message
-    ) ||
-    /^远端作品不完整或不兼容（[^）\r\n]{1,120}），请先在(?:来源设备|来源电脑)更新并重新上传。$/.test(
-      message
-    ) ||
-    /^远端作品不完整或不兼容（[^）\r\n]{1,120}）：[^：\r\n]{1,160}$/.test(
-      message
-    )
-    ? message
-    : "同步未完成，请检查连接、作品保存状态后重试。";
-}
+export { syncErrorMessage } from "../preload";

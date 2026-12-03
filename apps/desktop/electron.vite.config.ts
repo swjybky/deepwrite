@@ -15,6 +15,10 @@ const aliases = {
     workspaceRoot,
     "packages/contracts/src/external-control/index.ts"
   ),
+  "@deepwrite/contracts/preload": resolve(
+    workspaceRoot,
+    "packages/contracts/src/preload.ts"
+  ),
   "@deepwrite/contracts": resolve(
     workspaceRoot,
     "packages/contracts/src/index.ts"

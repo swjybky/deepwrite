@@ -1,53 +1,17 @@
 import { ipcRenderer } from "electron";
-import {
-  CLOUD_BACKUP_IPC_CHANNEL,
-  CloudBackupApplyResultSchema,
-  CloudBackupIpcRequestSchema,
-  CloudBackupPreviewSchema,
-  CloudBackupStatusSchema
-} from "@deepwrite/contracts";
+import type { DeepWriteApi } from "@deepwrite/contracts";
+import { CLOUD_BACKUP_IPC_CHANNEL } from "@deepwrite/contracts/preload";
 
-async function invokeCloudBackup(rawRequest: unknown): Promise<unknown> {
-  const request = CloudBackupIpcRequestSchema.parse(rawRequest);
-  return ipcRenderer.invoke(
-    CLOUD_BACKUP_IPC_CHANNEL,
-    request
-  ) as Promise<unknown>;
-}
+const invokeCloudBackup = <TResult>(request: unknown): Promise<TResult> =>
+  ipcRenderer.invoke(CLOUD_BACKUP_IPC_CHANNEL, request) as Promise<TResult>;
 
-export const cloudBackup = {
-  async status() {
-    return CloudBackupStatusSchema.parse(
-      await invokeCloudBackup({ operation: "status" })
-    );
-  },
-  async previewBackup() {
-    return CloudBackupPreviewSchema.parse(
-      await invokeCloudBackup({ operation: "previewBackup" })
-    );
-  },
-  async applyBackup(previewId: string) {
-    return CloudBackupApplyResultSchema.parse(
-      await invokeCloudBackup({
-        operation: "applyBackup",
-        previewId
-      })
-    );
-  },
-  async previewRestore(machineKey: string) {
-    return CloudBackupPreviewSchema.parse(
-      await invokeCloudBackup({
-        operation: "previewRestore",
-        machineKey
-      })
-    );
-  },
-  async applyRestore(previewId: string) {
-    return CloudBackupApplyResultSchema.parse(
-      await invokeCloudBackup({
-        operation: "applyRestore",
-        previewId
-      })
-    );
-  }
+export const cloudBackup: DeepWriteApi["cloudBackup"] = {
+  status: () => invokeCloudBackup({ operation: "status" }),
+  previewBackup: () => invokeCloudBackup({ operation: "previewBackup" }),
+  applyBackup: (previewId) =>
+    invokeCloudBackup({ operation: "applyBackup", previewId }),
+  previewRestore: (machineKey) =>
+    invokeCloudBackup({ operation: "previewRestore", machineKey }),
+  applyRestore: (previewId) =>
+    invokeCloudBackup({ operation: "applyRestore", previewId })
 };

@@ -1,245 +1,139 @@
-import {
-  LongApplyOperationsInputSchema,
-  LongApplyOperationsResultSchema,
-  LongCommitChapterInputSchema,
-  LongCommitChapterResultSchema,
-  LongDeleteLedgerCommitInputSchema,
-  LongDeleteLedgerCommitResultSchema,
-  LongOpenBookInputSchema,
-  LongPreviewOperationsInputSchema,
-  LongPreviewOperationsResultSchema,
-  LongReadAgentsMdInputSchema,
-  LongReadAgentsMdResultSchema,
-  LongReadDocumentInputSchema,
-  LongReadDocumentResultSchema,
-  LongRestoreOperationsInputSchema,
-  LongRestoreOperationsResultSchema,
-  LongSearchInputSchema,
-  LongSearchResultSchema,
-  LongWorkspaceIndexResultSchema,
-  LongWriteAgentsMdInputSchema,
-  LongWriteAgentsMdResultSchema,
-  LongWriteChapterInputSchema,
-  LongWriteChapterResultSchema,
-  LongWriteDocumentInputSchema,
-  LongWriteDocumentResultSchema,
-  createEnvelope,
-  type LongApplyOperationsInput,
-  type LongApplyOperationsResult,
-  type LongRestoreOperationsInput,
-  type LongRestoreOperationsResult,
-  type LongCommitChapterInput,
-  type LongCommitChapterResult,
-  type LongDeleteLedgerCommitInput,
-  type LongDeleteLedgerCommitResult,
-  type LongOpenBookInput,
-  type LongPreviewOperationsInput,
-  type LongPreviewOperationsResult,
-  type LongReadAgentsMdInput,
-  type LongReadAgentsMdResult,
-  type LongReadDocumentInput,
-  type LongReadDocumentResult,
-  type LongSearchInput,
-  type LongSearchResult,
-  type LongWorkspaceIndexResult,
-  type LongWriteAgentsMdInput,
-  type LongWriteAgentsMdResult,
-  type LongWriteChapterInput,
-  type LongWriteChapterResult,
-  type LongWriteDocumentInput,
-  type LongWriteDocumentResult
+import type {
+  LongApplyOperationsInput,
+  LongApplyOperationsResult,
+  LongCommitChapterInput,
+  LongCommitChapterResult,
+  LongDeleteLedgerCommitInput,
+  LongDeleteLedgerCommitResult,
+  LongOpenBookInput,
+  LongPreviewOperationsInput,
+  LongPreviewOperationsResult,
+  LongReadAgentsMdInput,
+  LongReadAgentsMdResult,
+  LongReadDocumentInput,
+  LongReadDocumentResult,
+  LongRestoreOperationsInput,
+  LongRestoreOperationsResult,
+  LongSearchInput,
+  LongSearchResult,
+  LongWorkspaceIndexResult,
+  LongWriteAgentsMdInput,
+  LongWriteAgentsMdResult,
+  LongWriteChapterInput,
+  LongWriteChapterResult,
+  LongWriteDocumentInput,
+  LongWriteDocumentResult
 } from "@deepwrite/contracts";
+import { callCommand } from "./command";
 
-import { browserId, invokeCommand } from "./invoke";
-
-export async function getLongWorkspaceIndex(
-  rawInput: LongOpenBookInput
+export function getLongWorkspaceIndex(
+  input: LongOpenBookInput
 ): Promise<LongWorkspaceIndexResult> {
-  const input = LongOpenBookInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_index");
-  return LongWorkspaceIndexResultSchema.parse(
-    await invokeCommand<LongWorkspaceIndexResult>(
-      createEnvelope("long.getWorkspaceIndex", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
+  return callCommand<LongWorkspaceIndexResult>(
+    "long.getWorkspaceIndex",
+    input,
+    {
+      resourceId: input.bookId
+    }
   );
 }
 
-export async function readLongDocument(
-  rawInput: LongReadDocumentInput
+export function readLongDocument(
+  input: LongReadDocumentInput
 ): Promise<LongReadDocumentResult> {
-  const input = LongReadDocumentInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_read");
-  return LongReadDocumentResultSchema.parse(
-    await invokeCommand<LongReadDocumentResult>(
-      createEnvelope("long.readDocument", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+  return callCommand<LongReadDocumentResult>("long.readDocument", input, {
+    resourceId: input.bookId
+  });
 }
 
-export async function writeLongDocument(
-  rawInput: LongWriteDocumentInput
+export function writeLongDocument(
+  input: LongWriteDocumentInput
 ): Promise<LongWriteDocumentResult> {
-  const input = LongWriteDocumentInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_write");
-  return LongWriteDocumentResultSchema.parse(
-    await invokeCommand<LongWriteDocumentResult>(
-      createEnvelope("long.writeDocument", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+  return callCommand<LongWriteDocumentResult>("long.writeDocument", input, {
+    resourceId: input.bookId
+  });
 }
 
-export async function readLongAgentsMd(
-  rawInput: LongReadAgentsMdInput
+export function readLongAgentsMd(
+  input: LongReadAgentsMdInput
 ): Promise<LongReadAgentsMdResult> {
-  const input = LongReadAgentsMdInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_read_agents_md");
-  return LongReadAgentsMdResultSchema.parse(
-    await invokeCommand<LongReadAgentsMdResult>(
-      createEnvelope("long.readAgentsMd", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+  return callCommand<LongReadAgentsMdResult>("long.readAgentsMd", input, {
+    resourceId: input.bookId
+  });
 }
 
-export async function writeLongAgentsMd(
-  rawInput: LongWriteAgentsMdInput
+export function writeLongAgentsMd(
+  input: LongWriteAgentsMdInput
 ): Promise<LongWriteAgentsMdResult> {
-  const input = LongWriteAgentsMdInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_write_agents_md");
-  return LongWriteAgentsMdResultSchema.parse(
-    await invokeCommand<LongWriteAgentsMdResult>(
-      createEnvelope("long.writeAgentsMd", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+  return callCommand<LongWriteAgentsMdResult>("long.writeAgentsMd", input, {
+    resourceId: input.bookId
+  });
 }
 
-export async function previewLongOperations(
-  rawInput: LongPreviewOperationsInput
+export function previewLongOperations(
+  input: LongPreviewOperationsInput
 ): Promise<LongPreviewOperationsResult> {
-  const input = LongPreviewOperationsInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_preview_operations");
-  return LongPreviewOperationsResultSchema.parse(
-    await invokeCommand<LongPreviewOperationsResult>(
-      createEnvelope("long.previewOperations", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
+  return callCommand<LongPreviewOperationsResult>(
+    "long.previewOperations",
+    input,
+    {
+      resourceId: input.bookId
+    }
   );
 }
 
-export async function applyLongOperations(
-  rawInput: LongApplyOperationsInput
+export function applyLongOperations(
+  input: LongApplyOperationsInput
 ): Promise<LongApplyOperationsResult> {
-  const input = LongApplyOperationsInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_apply_operations");
-  return LongApplyOperationsResultSchema.parse(
-    await invokeCommand<LongApplyOperationsResult>(
-      createEnvelope("long.applyOperations", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+  return callCommand<LongApplyOperationsResult>("long.applyOperations", input, {
+    resourceId: input.bookId
+  });
 }
 
-export async function restoreLongOperations(
-  rawInput: LongRestoreOperationsInput
+export function restoreLongOperations(
+  input: LongRestoreOperationsInput
 ): Promise<LongRestoreOperationsResult> {
-  const input = LongRestoreOperationsInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_restore_operations");
-  return LongRestoreOperationsResultSchema.parse(
-    await invokeCommand<LongRestoreOperationsResult>(
-      createEnvelope("long.restoreOperations", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
+  return callCommand<LongRestoreOperationsResult>(
+    "long.restoreOperations",
+    input,
+    {
+      resourceId: input.bookId
+    }
   );
 }
 
-export async function writeLongChapter(
-  rawInput: LongWriteChapterInput
+export function writeLongChapter(
+  input: LongWriteChapterInput
 ): Promise<LongWriteChapterResult> {
-  const input = LongWriteChapterInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_write_chapter");
-  return LongWriteChapterResultSchema.parse(
-    await invokeCommand<LongWriteChapterResult>(
-      createEnvelope("long.writeChapter", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+  return callCommand<LongWriteChapterResult>("long.writeChapter", input, {
+    resourceId: input.bookId
+  });
 }
 
-export async function commitLongChapter(
-  rawInput: LongCommitChapterInput
+export function commitLongChapter(
+  input: LongCommitChapterInput
 ): Promise<LongCommitChapterResult> {
-  const input = LongCommitChapterInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_commit_chapter");
-  return LongCommitChapterResultSchema.parse(
-    await invokeCommand<LongCommitChapterResult>(
-      createEnvelope("long.commitChapter", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+  return callCommand<LongCommitChapterResult>("long.commitChapter", input, {
+    resourceId: input.bookId
+  });
 }
 
-export async function deleteLongLedgerCommit(
-  rawInput: LongDeleteLedgerCommitInput
+export function deleteLongLedgerCommit(
+  input: LongDeleteLedgerCommitInput
 ): Promise<LongDeleteLedgerCommitResult> {
-  const input = LongDeleteLedgerCommitInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_delete_ledger_commit");
-  return LongDeleteLedgerCommitResultSchema.parse(
-    await invokeCommand<LongDeleteLedgerCommitResult>(
-      createEnvelope("long.deleteLedgerCommit", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
+  return callCommand<LongDeleteLedgerCommitResult>(
+    "long.deleteLedgerCommit",
+    input,
+    {
+      resourceId: input.bookId
+    }
   );
 }
 
-export async function searchLongDocuments(
-  rawInput: LongSearchInput
+export function searchLongDocuments(
+  input: LongSearchInput
 ): Promise<LongSearchResult> {
-  const input = LongSearchInputSchema.parse(rawInput);
-  const id = browserId("cmd_long_search");
-  return LongSearchResultSchema.parse(
-    await invokeCommand<LongSearchResult>(
-      createEnvelope("long.search", input, {
-        id,
-        correlationId: id,
-        context: { resourceId: input.bookId }
-      })
-    )
-  );
+  return callCommand<LongSearchResult>("long.search", input, {
+    resourceId: input.bookId
+  });
 }

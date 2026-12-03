@@ -1,64 +1,39 @@
-import { siteOfficialModelsApi } from "./site-official-models-api";
-import {
-  ModelCapacityResultSchema,
-  ModelConfigInputSchema,
-  ModelConnectionTestResultSchema,
-  ModelSettingsInputSchema,
-  ModelSettingsSchema,
-  ModelTestCancelInputSchema,
-  ModelTestCancelResultSchema,
-  ModelTestRequestIdSchema,
-  ModelUsageDashboardSchema,
-  ModelUsageQueryInputSchema,
-  RemoteModelListInputSchema,
-  RemoteModelListResultSchema,
-  SessionAbortAcceptedPayloadSchema,
-  SessionAbortCommandPayloadSchema,
-  SessionUserInputResponseAcceptedPayloadSchema,
-  SessionUserInputResponsePayloadSchema,
-  SessionPromptAcceptedPayloadSchema,
-  SessionPromptCommandPayloadSchema,
-  createEnvelope,
-  type DeepWriteApi,
-  type ModelCapacityResult,
-  type ModelConfigInput,
-  type ModelConnectionTestResult,
-  type ModelSettings,
-  type ModelSettingsInput,
-  type ModelTestCancelInput,
-  type ModelTestCancelResult,
-  type ModelUsageDashboard,
-  type ModelUsageQueryInput,
-  type RemoteModelListInput,
-  type RemoteModelListResult,
-  type SessionAbortAcceptedPayload,
-  type SessionAbortCommandPayload,
-  type SessionUserInputResponseAcceptedPayload,
-  type SessionUserInputResponsePayload,
-  type SessionPromptAcceptedPayload,
-  type SessionPromptCommandPayload
+import type {
+  DeepWriteApi,
+  ModelCapacityResult,
+  ModelConfigInput,
+  ModelConnectionTestResult,
+  ModelSettings,
+  ModelSettingsInput,
+  ModelTestCancelInput,
+  ModelTestCancelResult,
+  ModelUsageDashboard,
+  ModelUsageQueryInput,
+  RemoteModelListInput,
+  RemoteModelListResult,
+  SessionAbortAcceptedPayload,
+  SessionAbortCommandPayload,
+  SessionPromptAcceptedPayload,
+  SessionPromptCommandPayload,
+  SessionUserInputResponseAcceptedPayload,
+  SessionUserInputResponsePayload
 } from "@deepwrite/contracts";
-
-import { browserId, invokeCommand } from "./invoke";
+import { callCommand } from "./command";
 import { steer } from "./session-steer-api";
+import { siteOfficialModelsApi } from "./site-official-models-api";
 
 export async function prompt(
-  rawPayload: SessionPromptCommandPayload
+  payload: SessionPromptCommandPayload
 ): Promise<SessionPromptAcceptedPayload> {
-  const payload = SessionPromptCommandPayloadSchema.parse(rawPayload);
-  const id = browserId("cmd_prompt");
   const resourceId = payload.workspaceContext?.activeResource?.id;
-  const accepted = SessionPromptAcceptedPayloadSchema.parse(
-    await invokeCommand<SessionPromptAcceptedPayload>(
-      createEnvelope("session.prompt", payload, {
-        id,
-        context: {
-          correlationId: id,
-          sessionId: payload.sessionId,
-          ...(resourceId ? { resourceId } : {})
-        }
-      })
-    )
+  const accepted = await callCommand<SessionPromptAcceptedPayload>(
+    "session.prompt",
+    payload,
+    {
+      sessionId: payload.sessionId,
+      ...(resourceId ? { resourceId } : {})
+    },
+    "cmd_prompt"
   );
   if (accepted.sessionId !== payload.sessionId) {
     throw new Error(
@@ -68,161 +43,91 @@ export async function prompt(
   return accepted;
 }
 
-export async function abort(
-  rawPayload: SessionAbortCommandPayload
+export function abort(
+  payload: SessionAbortCommandPayload
 ): Promise<SessionAbortAcceptedPayload> {
-  const payload = SessionAbortCommandPayloadSchema.parse(rawPayload);
-  const id = browserId("cmd_abort");
-  return SessionAbortAcceptedPayloadSchema.parse(
-    await invokeCommand<SessionAbortAcceptedPayload>(
-      createEnvelope("session.abort", payload, {
-        id,
-        context: {
-          correlationId: id,
-          sessionId: payload.sessionId,
-          runId: payload.runId
-        }
-      })
-    )
+  return callCommand<SessionAbortAcceptedPayload>(
+    "session.abort",
+    payload,
+    {
+      sessionId: payload.sessionId,
+      runId: payload.runId
+    },
+    "cmd_abort"
   );
 }
 
-export async function submitUserInput(
-  rawPayload: SessionUserInputResponsePayload
+export function submitUserInput(
+  payload: SessionUserInputResponsePayload
 ): Promise<SessionUserInputResponseAcceptedPayload> {
-  const payload = SessionUserInputResponsePayloadSchema.parse(rawPayload);
-  const id = browserId("cmd_user_input");
-  return SessionUserInputResponseAcceptedPayloadSchema.parse(
-    await invokeCommand<SessionUserInputResponseAcceptedPayload>(
-      createEnvelope("session.user_input_response", payload, {
-        id,
-        context: {
-          correlationId: id,
-          sessionId: payload.sessionId,
-          runId: payload.runId
-        }
-      })
-    )
+  return callCommand<SessionUserInputResponseAcceptedPayload>(
+    "session.user_input_response",
+    payload,
+    {
+      sessionId: payload.sessionId,
+      runId: payload.runId
+    },
+    "cmd_user_input"
   );
 }
 
-export async function listModels(): Promise<ModelSettings> {
-  const id = browserId("cmd_models_list");
-  return ModelSettingsSchema.parse(
-    await invokeCommand<ModelSettings>(
-      createEnvelope("models.list", {}, { id, correlationId: id })
-    )
-  );
+export function listModels(): Promise<ModelSettings> {
+  return callCommand<ModelSettings>("models.list");
 }
 
-export async function refreshFreeModels(): Promise<ModelSettings> {
-  const id = browserId("cmd_models_refresh_free");
-  return ModelSettingsSchema.parse(
-    await invokeCommand<ModelSettings>(
-      createEnvelope("models.refreshFree", {}, { id, correlationId: id })
-    )
-  );
+export function refreshFreeModels(): Promise<ModelSettings> {
+  return callCommand<ModelSettings>("models.refreshFree");
 }
 
-export async function setFreeModelEnabled(
+export function setFreeModelEnabled(
   modelId: string,
   enabled: boolean
 ): Promise<ModelSettings> {
-  const id = browserId("cmd_models_set_free_enabled");
-  return ModelSettingsSchema.parse(
-    await invokeCommand<ModelSettings>(
-      createEnvelope(
-        "models.setFreeModelEnabled",
-        { modelId, enabled },
-        { id, correlationId: id }
-      )
-    )
-  );
+  return callCommand<ModelSettings>("models.setFreeModelEnabled", {
+    modelId,
+    enabled
+  });
 }
 
-export async function saveModels(
-  rawSettings: ModelSettingsInput
+export function saveModels(
+  settings: ModelSettingsInput
 ): Promise<ModelSettings> {
-  const settings = ModelSettingsInputSchema.parse(rawSettings);
-  const id = browserId("cmd_models_save");
-  return ModelSettingsSchema.parse(
-    await invokeCommand<ModelSettings>(
-      createEnvelope("models.save", settings, { id, correlationId: id })
-    )
-  );
+  return callCommand<ModelSettings>("models.save", settings);
 }
 
-export async function testModel(
-  rawModel: ModelConfigInput,
+export function testModel(
+  model: ModelConfigInput,
   options?: { requestId?: string }
 ): Promise<ModelConnectionTestResult> {
-  const model = ModelConfigInputSchema.parse(rawModel);
-  const requestId =
-    options?.requestId !== undefined
-      ? ModelTestRequestIdSchema.parse(options.requestId)
-      : undefined;
-  const id = browserId("cmd_models_test");
-  return ModelConnectionTestResultSchema.parse(
-    await invokeCommand<ModelConnectionTestResult>(
-      createEnvelope(
-        "models.test",
-        { model, ...(requestId !== undefined ? { requestId } : {}) },
-        { id, correlationId: id }
-      )
-    )
-  );
+  const requestId = options?.requestId;
+  return callCommand<ModelConnectionTestResult>("models.test", {
+    model,
+    ...(requestId !== undefined ? { requestId } : {})
+  });
 }
 
-export async function cancelModelTest(
-  rawInput: ModelTestCancelInput
+export function cancelModelTest(
+  input: ModelTestCancelInput
 ): Promise<ModelTestCancelResult> {
-  const input = ModelTestCancelInputSchema.parse(rawInput);
-  const id = browserId("cmd_models_cancel_test");
-  return ModelTestCancelResultSchema.parse(
-    await invokeCommand<ModelTestCancelResult>(
-      createEnvelope("models.cancelTest", input, { id, correlationId: id })
-    )
-  );
+  return callCommand<ModelTestCancelResult>("models.cancelTest", input);
 }
 
-export async function resolveModelCapacity(
-  rawModel: ModelConfigInput
+export function resolveModelCapacity(
+  model: ModelConfigInput
 ): Promise<ModelCapacityResult> {
-  const model = ModelConfigInputSchema.parse(rawModel);
-  const id = browserId("cmd_models_resolve_capacity");
-  return ModelCapacityResultSchema.parse(
-    await invokeCommand<ModelCapacityResult>(
-      createEnvelope(
-        "models.resolveCapacity",
-        { model },
-        { id, correlationId: id }
-      )
-    )
-  );
+  return callCommand<ModelCapacityResult>("models.resolveCapacity", { model });
 }
 
-export async function listRemoteModels(
-  rawInput: RemoteModelListInput
+export function listRemoteModels(
+  input: RemoteModelListInput
 ): Promise<RemoteModelListResult> {
-  const input = RemoteModelListInputSchema.parse(rawInput);
-  const id = browserId("cmd_models_list_remote");
-  return RemoteModelListResultSchema.parse(
-    await invokeCommand<RemoteModelListResult>(
-      createEnvelope("models.listRemote", input, { id, correlationId: id })
-    )
-  );
+  return callCommand<RemoteModelListResult>("models.listRemote", input);
 }
 
-export async function queryModelUsage(
+export function queryModelUsage(
   rawInput: ModelUsageQueryInput = {}
 ): Promise<ModelUsageDashboard> {
-  const input = ModelUsageQueryInputSchema.parse(rawInput);
-  const id = browserId("cmd_model_usage_query");
-  return ModelUsageDashboardSchema.parse(
-    await invokeCommand<ModelUsageDashboard>(
-      createEnvelope("modelUsage.query", input, { id, correlationId: id })
-    )
-  );
+  return callCommand<ModelUsageDashboard>("modelUsage.query", rawInput);
 }
 
 export const session: DeepWriteApi["session"] = {

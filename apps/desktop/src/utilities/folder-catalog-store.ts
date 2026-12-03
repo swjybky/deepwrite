@@ -395,7 +395,23 @@ export class FolderCatalogStore {
     >()
   };
   private readonly mutationScope = new AsyncLocalStorage<boolean>();
-  private writeChain: Promise<void> = Promise.resolve();
+  private activeReaders = 0;
+  private writerActive = false;
+  private readonly writerWaiters: Array<() => void> = [];
+  private readonly readerWaiters: Array<() => void> = [];
+  private writeGeneration = 0;
+  private cachedIndexSnapshot:
+    | {
+        generation: number;
+        registryStamp: string;
+        projectStamps: Array<{
+          manifestPath: string;
+          manifestStamp: string;
+          fileStamps: Array<{ path: string; stamp: string }>;
+        }>;
+        snapshot: CatalogIndexSnapshot;
+      }
+    | undefined;
 
   constructor(options: FolderCatalogStoreOptions) {
     const userDataPath = options.userDataPath.trim();
@@ -743,8 +759,11 @@ export class FolderCatalogStore {
 
   async indexSnapshot(): Promise<CatalogIndexSnapshot> {
     return await this.readAfterWrites(async () => {
+      const generation = this.writeGeneration;
+      const cached = await this.tryCachedIndexSnapshot(generation);
+      if (cached) return cached;
       const registry = await this.ensureRegistry();
-      return await this.aggregateIndexSnapshot(registry);
+      return await this.aggregateIndexSnapshot(registry, generation);
     });
   }
 
@@ -5431,6 +5450,8 @@ export class FolderCatalogStore {
     expectedResourceId?: string
   ): Promise<{
     projectDirectory: string;
+    manifestPath: string;
+    manifestBytes: number;
     manifest: FolderCatalogProjectManifest;
   }> {
     const projectDirectory = await secureProjectRoot(rawProjectDirectory);
@@ -5459,20 +5480,24 @@ export class FolderCatalogStore {
     ) {
       throw new Error("项目标识与注册信息不一致。");
     }
-    return { projectDirectory, manifest };
+    return {
+      projectDirectory,
+      manifestPath,
+      manifestBytes: Buffer.byteLength(text, "utf8"),
+      manifest
+    };
   }
 
   private async isRegisteredProjectReadable(
     project: RegistryProject
   ): Promise<boolean> {
     try {
-      const { projectDirectory, manifest } =
+      const { projectDirectory, manifest, manifestBytes } =
         await this.readManifestWithoutContent(
           project.projectDirectory,
           kindForDomain(project.domain),
           project.id
         );
-      const manifestBytes = Buffer.byteLength(JSON.stringify(manifest), "utf8");
       if (manifestBytes >= this.maxProjectContentBytes) {
         return false;
       }
@@ -5847,8 +5872,52 @@ export class FolderCatalogStore {
     });
   }
 
+  private async statFileStamp(filePath: string): Promise<string | undefined> {
+    try {
+      const info = await stat(filePath, { bigint: true });
+      return `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async tryCachedIndexSnapshot(
+    generation: number
+  ): Promise<CatalogIndexSnapshot | undefined> {
+    const cached = this.cachedIndexSnapshot;
+    if (!cached || cached.generation !== generation) return undefined;
+    const registryStamp = await this.statFileStamp(this.registryPath);
+    if (!registryStamp || registryStamp !== cached.registryStamp) {
+      this.cachedIndexSnapshot = undefined;
+      return undefined;
+    }
+    let valid = true;
+    await mapWithConcurrency(cached.projectStamps, 4, async (entry) => {
+      if (!valid) return;
+      const manifestStamp = await this.statFileStamp(entry.manifestPath);
+      if (manifestStamp !== entry.manifestStamp) {
+        valid = false;
+        return;
+      }
+      for (const file of entry.fileStamps) {
+        if (!valid) return;
+        const stamp = await this.statFileStamp(file.path);
+        if (stamp !== file.stamp) {
+          valid = false;
+          return;
+        }
+      }
+    });
+    if (!valid) {
+      this.cachedIndexSnapshot = undefined;
+      return undefined;
+    }
+    return cached.snapshot;
+  }
+
   private async aggregateIndexSnapshot(
-    registry: FolderCatalogRegistry
+    registry: FolderCatalogRegistry,
+    generation?: number
   ): Promise<CatalogIndexSnapshot> {
     const books: CatalogIndexSnapshot["books"] = [];
     const materials: CatalogIndexSnapshot["materials"] = [];
@@ -5857,66 +5926,101 @@ export class FolderCatalogStore {
     const skillGroups: CatalogIndexSnapshot["skillGroups"] = [];
     const projectDiagnostics: CatalogProjectDiagnostic[] = [];
 
-    for (const project of registry.projects) {
-      try {
-        const { projectDirectory, manifest } =
-          await this.readManifestWithoutContent(
-            project.projectDirectory,
-            kindForDomain(project.domain),
-            project.id
+    const results = await mapWithConcurrency(
+      registry.projects,
+      4,
+      async (project) => {
+        try {
+          const { projectDirectory, manifestPath, manifestBytes, manifest } =
+            await this.readManifestWithoutContent(
+              project.projectDirectory,
+              kindForDomain(project.domain),
+              project.id
+            );
+          if (manifestBytes >= this.maxProjectContentBytes) {
+            throw new Error(
+              `项目 manifest 超过 ${this.maxProjectContentBytes} 字节项目预算。`
+            );
+          }
+          const manifestStamp = await this.statFileStamp(manifestPath);
+          const fileStamps: Array<{ path: string; stamp: string }> = [];
+          const contentMetadataById = await inspectProjectMarkdownMetadata(
+            projectDirectory,
+            manifest,
+            this.maxMarkdownBytes,
+            this.maxProjectContentBytes - manifestBytes,
+            fileStamps
           );
-        const manifestBytes = Buffer.byteLength(
-          JSON.stringify(manifest),
-          "utf8"
-        );
-        if (manifestBytes >= this.maxProjectContentBytes) {
-          throw new Error(
-            `项目 manifest 超过 ${this.maxProjectContentBytes} 字节项目预算。`
+          const resource = indexResourceFromManifest(
+            manifest,
+            contentMetadataById
           );
+          return {
+            ok: true as const,
+            domain: project.domain,
+            resource,
+            stamp: manifestStamp
+              ? { manifestPath, manifestStamp, fileStamps }
+              : undefined
+          };
+        } catch (error: unknown) {
+          return {
+            ok: false as const,
+            diagnostic: {
+              projectId: project.id,
+              kind: kindForDomain(project.domain),
+              code:
+                isNodeError(error, "ENOENT") || isNodeError(error, "ENOTDIR")
+                  ? ("unavailable" as const)
+                  : ("invalid" as const),
+              message:
+                error instanceof Error ? error.message : "本地项目无法读取。"
+            }
+          };
         }
-        const contentMetadataById = await inspectProjectMarkdownMetadata(
-          projectDirectory,
-          manifest,
-          this.maxMarkdownBytes,
-          this.maxProjectContentBytes - manifestBytes
-        );
-        const resource = indexResourceFromManifest(
-          manifest,
-          contentMetadataById
-        );
-        switch (project.domain) {
-          case "book":
-            books.push(resource as CatalogIndexSnapshot["books"][number]);
-            break;
-          case "material-library":
-            materials.push(
-              resource as CatalogIndexSnapshot["materials"][number]
-            );
-            break;
-          case "material-group":
-            materialGroups.push(
-              resource as CatalogIndexSnapshot["materialGroups"][number]
-            );
-            break;
-          case "skill-library":
-            skills.push(resource as CatalogIndexSnapshot["skills"][number]);
-            break;
-          case "skill-group":
-            skillGroups.push(
-              resource as CatalogIndexSnapshot["skillGroups"][number]
-            );
-            break;
-        }
-      } catch (error: unknown) {
-        projectDiagnostics.push({
-          projectId: project.id,
-          kind: kindForDomain(project.domain),
-          code:
-            isNodeError(error, "ENOENT") || isNodeError(error, "ENOTDIR")
-              ? "unavailable"
-              : "invalid",
-          message: error instanceof Error ? error.message : "本地项目无法读取。"
-        });
+      }
+    );
+
+    const projectStamps: Array<{
+      manifestPath: string;
+      manifestStamp: string;
+      fileStamps: Array<{ path: string; stamp: string }>;
+    }> = [];
+    let allStamped = true;
+
+    for (const item of results) {
+      if (!item.ok) {
+        projectDiagnostics.push(item.diagnostic);
+        allStamped = false;
+        continue;
+      }
+      if (item.stamp) {
+        projectStamps.push(item.stamp);
+      } else {
+        allStamped = false;
+      }
+      switch (item.domain) {
+        case "book":
+          books.push(item.resource as CatalogIndexSnapshot["books"][number]);
+          break;
+        case "material-library":
+          materials.push(
+            item.resource as CatalogIndexSnapshot["materials"][number]
+          );
+          break;
+        case "material-group":
+          materialGroups.push(
+            item.resource as CatalogIndexSnapshot["materialGroups"][number]
+          );
+          break;
+        case "skill-library":
+          skills.push(item.resource as CatalogIndexSnapshot["skills"][number]);
+          break;
+        case "skill-group":
+          skillGroups.push(
+            item.resource as CatalogIndexSnapshot["skillGroups"][number]
+          );
+          break;
       }
     }
 
@@ -5939,7 +6043,7 @@ export class FolderCatalogStore {
         ? { isUnbound: true }
         : {})
     }));
-    return CatalogIndexSnapshotSchema.parse({
+    const snapshot = CatalogIndexSnapshotSchema.parse({
       schemaVersion: 1,
       revision: registry.revision,
       libraryOrganization: registry.libraryOrganization,
@@ -5963,41 +6067,101 @@ export class FolderCatalogStore {
         : { legacyImport: registry.legacyImport }),
       ...(projectDiagnostics.length ? { projectDiagnostics } : {})
     });
+    if (
+      generation !== undefined &&
+      this.writeGeneration === generation &&
+      allStamped &&
+      projectDiagnostics.length === 0
+    ) {
+      const registryStamp = await this.statFileStamp(this.registryPath);
+      if (registryStamp) {
+        this.cachedIndexSnapshot = {
+          generation,
+          registryStamp,
+          projectStamps,
+          snapshot
+        };
+      }
+    }
+    return snapshot;
+  }
+
+  private async acquireWriteLock(): Promise<void> {
+    if (!this.writerActive && this.activeReaders === 0) {
+      this.writerActive = true;
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      this.writerWaiters.push(resolve);
+    });
+  }
+
+  private releaseWriteLock(): void {
+    this.writerActive = false;
+    const nextWriter = this.writerWaiters.shift();
+    if (nextWriter) {
+      this.writerActive = true;
+      nextWriter();
+      return;
+    }
+    if (this.readerWaiters.length > 0) {
+      const readers = this.readerWaiters.splice(0);
+      this.activeReaders += readers.length;
+      for (const resume of readers) resume();
+    }
+  }
+
+  private async acquireReadLock(): Promise<void> {
+    if (!this.writerActive && this.writerWaiters.length === 0) {
+      this.activeReaders += 1;
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      this.readerWaiters.push(resolve);
+    });
+  }
+
+  private releaseReadLock(): void {
+    this.activeReaders -= 1;
+    if (
+      this.activeReaders === 0 &&
+      !this.writerActive &&
+      this.writerWaiters.length > 0
+    ) {
+      const nextWriter = this.writerWaiters.shift()!;
+      this.writerActive = true;
+      nextWriter();
+    }
   }
 
   private async mutate<Result>(
     operation: () => Promise<Result>
   ): Promise<Result> {
     if (this.mutationScope.getStore()) return operation();
-    let result: Result | undefined;
-    let failure: unknown;
-    const pending = this.writeChain.then(() =>
-      this.mutationScope.run(true, async () => {
-        try {
-          result = await operation();
-        } catch (error: unknown) {
-          failure = error;
-        }
-      })
-    );
-    this.writeChain = pending.then(
-      () => undefined,
-      () => undefined
-    );
-    await pending;
-    if (failure !== undefined) {
-      throw failure;
+    await this.acquireWriteLock();
+    this.writeGeneration += 1;
+    this.cachedIndexSnapshot = undefined;
+    try {
+      return await this.mutationScope.run(true, operation);
+    } finally {
+      this.writeGeneration += 1;
+      this.cachedIndexSnapshot = undefined;
+      this.releaseWriteLock();
     }
-    return result!;
   }
 
   private async readAfterWrites<Result>(
     operation: () => Promise<Result>
   ): Promise<Result> {
-    // Queue reads behind writes as well. Merely awaiting the current promise
-    // leaves a gap in which another caller can start a multi-file commit and a
-    // snapshot can observe Markdown and its manifest at different revisions.
-    return await this.mutate(operation);
+    // Allow concurrent reads while still draining behind any pending/active write
+    // so no read observes Markdown and its manifest at different revisions.
+    if (this.mutationScope.getStore()) return operation();
+    await this.acquireReadLock();
+    try {
+      return await operation();
+    } finally {
+      this.releaseReadLock();
+    }
   }
 }
 
@@ -6630,11 +6794,33 @@ async function assertManifestContentFilesUnique(
  * counts power the metadata-only index and the inode identity check prevents
  * aliases from making two manifest entries point at the same file.
  */
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  const count = Math.min(limit, items.length);
+  await Promise.all(
+    Array.from({ length: count }, async () => {
+      while (cursor < items.length) {
+        const index = cursor;
+        cursor += 1;
+        results[index] = await worker(items[index]!, index);
+      }
+    })
+  );
+  return results;
+}
+
 async function inspectProjectMarkdownMetadata(
   projectDirectory: string,
   manifest: FolderCatalogProjectManifest,
   maxMarkdownBytes: number,
-  maxProjectContentBytes: number
+  maxProjectContentBytes: number,
+  collectedStamps?: Array<{ path: string; stamp: string }>
 ): Promise<ReadonlyMap<string, CatalogContentMetadata>> {
   const items = manifestContentItems(manifest);
   const identities = new Set<string>();
@@ -6667,6 +6853,12 @@ async function inspectProjectMarkdownMetadata(
       );
     }
     identities.add(identity);
+    if (collectedStamps) {
+      collectedStamps.push({
+        path: actualPath,
+        stamp: `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`
+      });
+    }
     contentMetadataById.set(item.id, {
       contentBytes: Number(info.size),
       contentStamp: `fs-v1:${info.size}:${info.mtimeNs}:${info.ctimeNs}`

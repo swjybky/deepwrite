@@ -1,143 +1,50 @@
-import {
-  DwPresetDeleteResultSchema,
-  DwPresetExportResultSchema,
-  DwPresetIdInputSchema,
-  DwPresetImportResultSchema,
-  DwPresetListResultSchema,
-  DwPresetImportedSchema,
-  DwPresetRestoreInputSchema,
-  DwPresetTrashResultSchema,
-  DwPresetCreateInputSchema,
-  DwPresetSaveInputSchema,
-  DwPresetSchema,
-  DwPresetTestRunCancelInputSchema,
-  DwPresetTestRunCancelResultSchema,
-  DwPresetTestRunInputSchema,
-  DwPresetTestRunResultSchema,
-  createEnvelope,
-  type DwPresetApi
-} from "@deepwrite/contracts";
-import { browserId, invokeCommand } from "./invoke";
+import type { DwPresetApi } from "@deepwrite/contracts";
+import { callCommand } from "./command";
 
 export const dwPreset: DwPresetApi = {
-  async list() {
-    const id = browserId("cmd_dw_preset_list");
-    return DwPresetListResultSchema.parse(
-      await invokeCommand(
-        createEnvelope("dwPreset.list", {}, { id, correlationId: id })
-      )
-    );
-  },
-  async get(rawInput) {
-    const input = DwPresetIdInputSchema.parse(rawInput);
-    const id = browserId("cmd_dw_preset_get");
-    return DwPresetSchema.parse(
-      await invokeCommand(
-        createEnvelope("dwPreset.get", input, { id, correlationId: id })
-      )
-    );
-  },
-  async save(rawInput) {
-    const input = DwPresetSaveInputSchema.parse(rawInput);
-    const id = browserId("cmd_dw_preset_save");
-    return DwPresetSchema.parse(
-      await invokeCommand(
-        createEnvelope("dwPreset.save", input, { id, correlationId: id })
-      )
-    );
-  },
-  async create(rawInput) {
-    const input = DwPresetCreateInputSchema.parse(rawInput);
-    const id = browserId("cmd_dw_preset_create");
-    return DwPresetSchema.parse(
-      await invokeCommand(
-        createEnvelope("dwPreset.create", input, { id, correlationId: id })
-      )
-    );
-  },
-  async duplicate(rawInput) {
-    const input = DwPresetIdInputSchema.parse(rawInput);
-    const id = browserId("cmd_dw_preset_duplicate");
-    return DwPresetSchema.parse(
-      await invokeCommand(
-        createEnvelope("dwPreset.duplicate", input, { id, correlationId: id })
-      )
-    );
-  },
-  async delete(rawInput) {
-    const input = DwPresetIdInputSchema.parse(rawInput);
-    const id = browserId("cmd_dw_preset_delete");
-    return DwPresetDeleteResultSchema.parse(
-      await invokeCommand(
-        createEnvelope("dwPreset.delete", input, { id, correlationId: id })
-      )
-    );
-  },
-  async listTrash() {
-    const id = browserId("cmd_dw_preset_list_trash");
-    return DwPresetTrashResultSchema.parse(
-      await invokeCommand(
-        createEnvelope("dwPreset.listTrash", {}, { id, correlationId: id })
-      )
-    );
-  },
-  async restore(rawInput) {
-    const input = DwPresetRestoreInputSchema.parse(rawInput);
-    const id = browserId("cmd_dw_preset_restore");
-    return DwPresetImportedSchema.parse(
-      await invokeCommand(
-        createEnvelope("dwPreset.restore", input, { id, correlationId: id })
-      )
-    );
-  },
-  async import() {
-    const id = browserId("cmd_dw_preset_import");
-    return DwPresetImportResultSchema.parse(
-      await invokeCommand(
-        createEnvelope("dwPreset.import", {}, { id, correlationId: id })
-      )
-    );
-  },
-  async importPreset(rawInput) {
-    const input = DwPresetSaveInputSchema.parse(rawInput);
-    const id = browserId("cmd_dw_preset_import_preset");
-    return DwPresetImportedSchema.parse(
-      await invokeCommand(
-        createEnvelope("dwPreset.importPreset", input, {
-          id,
-          correlationId: id
-        })
-      )
-    );
-  },
-  async testRun(rawInput) {
-    const input = DwPresetTestRunInputSchema.parse(rawInput);
-    const id = browserId("cmd_dw_preset_test_run");
-    return DwPresetTestRunResultSchema.parse(
-      await invokeCommand(
-        createEnvelope("dwPreset.testRun", input, { id, correlationId: id })
-      )
-    );
-  },
-  async cancelTestRun(rawInput) {
-    const input = DwPresetTestRunCancelInputSchema.parse(rawInput);
-    const id = browserId("cmd_dw_preset_cancel_test_run");
-    return DwPresetTestRunCancelResultSchema.parse(
-      await invokeCommand(
-        createEnvelope("dwPreset.cancelTestRun", input, {
-          id,
-          correlationId: id
-        })
-      )
-    );
-  },
-  async export(rawInput) {
-    const input = DwPresetIdInputSchema.parse(rawInput);
-    const id = browserId("cmd_dw_preset_export");
-    return DwPresetExportResultSchema.parse(
-      await invokeCommand(
-        createEnvelope("dwPreset.export", input, { id, correlationId: id })
-      )
-    );
-  }
+  list: () => callCommand("dwPreset.list", {}, undefined, "cmd_dw_preset_list"),
+  get: (input) =>
+    callCommand("dwPreset.get", input, undefined, "cmd_dw_preset_get"),
+  save: (input) =>
+    callCommand("dwPreset.save", input, undefined, "cmd_dw_preset_save"),
+  create: (input) =>
+    callCommand("dwPreset.create", input, undefined, "cmd_dw_preset_create"),
+  duplicate: (input) =>
+    callCommand(
+      "dwPreset.duplicate",
+      input,
+      undefined,
+      "cmd_dw_preset_duplicate"
+    ),
+  delete: (input) =>
+    callCommand("dwPreset.delete", input, undefined, "cmd_dw_preset_delete"),
+  listTrash: () =>
+    callCommand(
+      "dwPreset.listTrash",
+      {},
+      undefined,
+      "cmd_dw_preset_list_trash"
+    ),
+  restore: (input) =>
+    callCommand("dwPreset.restore", input, undefined, "cmd_dw_preset_restore"),
+  import: () =>
+    callCommand("dwPreset.import", {}, undefined, "cmd_dw_preset_import"),
+  importPreset: (input) =>
+    callCommand(
+      "dwPreset.importPreset",
+      input,
+      undefined,
+      "cmd_dw_preset_import_preset"
+    ),
+  testRun: (input) =>
+    callCommand("dwPreset.testRun", input, undefined, "cmd_dw_preset_test_run"),
+  cancelTestRun: (input) =>
+    callCommand(
+      "dwPreset.cancelTestRun",
+      input,
+      undefined,
+      "cmd_dw_preset_cancel_test_run"
+    ),
+  export: (input) =>
+    callCommand("dwPreset.export", input, undefined, "cmd_dw_preset_export")
 };

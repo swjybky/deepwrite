@@ -1,4 +1,5 @@
 import {
+  CatalogIndexSnapshotSchema,
   CatalogInstallMarketplaceSkillContentResultSchema,
   CatalogSnapshotSchema,
   MarketplaceContentRefSchema,
@@ -16,6 +17,7 @@ import {
   MarketplacePublishInputSchema,
   MarketplaceSetEnabledInputSchema,
   MarketplaceUpdateInputSchema,
+  type CatalogIndexSnapshot,
   type CatalogSnapshot,
   type MarketplaceContentDetail,
   type MarketplaceContentPage,
@@ -63,7 +65,7 @@ export type { MarketplaceClientOptions } from "./marketplace-client-options";
 export { MarketplaceClientError } from "./marketplace-response";
 export class MarketplaceClient extends MarketplaceAccountClient {
   private readonly loadCatalogSnapshot:
-    (() => Promise<CatalogSnapshot>) | undefined;
+    (() => Promise<CatalogIndexSnapshot | CatalogSnapshot>) | undefined;
   private readonly installCatalogPackage:
     MarketplaceClientOptions["installPackage"] | undefined;
   private readonly installMaterialToCatalog: MarketplaceClientOptions["installMaterial"];
@@ -267,8 +269,12 @@ export class MarketplaceClient extends MarketplaceAccountClient {
     const parsed = MarketplaceContentRefSchema.parse(ref);
     const detail = await this.detail(parsed);
     const installPackage = await this.buildInstallPackage(detail);
-    const snapshot = this.loadCatalogSnapshot
-      ? CatalogSnapshotSchema.parse(await this.loadCatalogSnapshot())
+    const rawSnapshot = this.loadCatalogSnapshot
+      ? await this.loadCatalogSnapshot()
+      : undefined;
+    const snapshot = rawSnapshot
+      ? (CatalogIndexSnapshotSchema.safeParse(rawSnapshot).data ??
+        CatalogSnapshotSchema.parse(rawSnapshot))
       : undefined;
     const alreadyInstalled = snapshot
       ? this.hasInstalledVersion(snapshot, parsed, detail.version)
@@ -414,12 +420,12 @@ export class MarketplaceClient extends MarketplaceAccountClient {
   }
 
   private hasInstalledVersion(
-    snapshot: CatalogSnapshot,
+    snapshot: CatalogIndexSnapshot | CatalogSnapshot,
     ref: MarketplaceContentRef,
     version: number
   ): boolean {
     const matches = (
-      source: CatalogSnapshot["skills"][number]["marketplaceSource"]
+      source: CatalogIndexSnapshot["skills"][number]["marketplaceSource"]
     ) =>
       source?.contentType === ref.contentType &&
       source.contentId === ref.id &&

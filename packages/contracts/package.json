@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./external-control": "./src/external-control/index.ts",
+    "./preload": "./src/preload.ts",
     "./renderer": "./src/renderer.ts",
     "./system": "./src/system.ts"
   },

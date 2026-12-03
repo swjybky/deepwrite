@@ -1,4 +1,5 @@
 import {
+  type CatalogIndexSnapshot,
   type CatalogInstallMarketplaceSkillContentResult,
   type CatalogSnapshot,
   type MarketplaceInstallPackage,
@@ -28,7 +29,7 @@ export interface MarketplaceClientOptions {
   fetcher?: MarketplaceFetcher;
   secureStorage?: SecureStorageLike;
   now?: () => number;
-  loadCatalogSnapshot?: () => Promise<CatalogSnapshot>;
+  loadCatalogSnapshot?: () => Promise<CatalogIndexSnapshot | CatalogSnapshot>;
   installPackage?: (
     input: MarketplaceInstallPackage
   ) => Promise<CatalogInstallMarketplaceSkillContentResult>;

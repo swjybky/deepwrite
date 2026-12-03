@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { StorageDirectoryKind } from "@deepwrite/contracts";
+import {
+  CommandEnvelopeSchema,
+  type StorageDirectoryKind
+} from "@deepwrite/contracts";
 
 vi.mock("../preload/invoke", () => ({
   browserId: (prefix: string) => `${prefix}_test`,
@@ -32,11 +35,9 @@ describe("storage settings preload API", () => {
     expect(mockedInvokeCommand).toHaveBeenCalledWith(
       expect.objectContaining({ type: "storageSettings.get", payload: {} })
     );
-    mockedInvokeCommand.mockResolvedValue({ userData: snapshot.userData });
-    await expect(storageSettings.get()).rejects.toThrow();
   });
 
-  it("preserves cancellation and restart outcomes and validates all change replies", async () => {
+  it("preserves cancellation and restart outcomes across change commands", async () => {
     mockedInvokeCommand
       .mockResolvedValueOnce({ restarting: false })
       .mockResolvedValueOnce({ restarting: true })
@@ -57,33 +58,32 @@ describe("storage settings preload API", () => {
       "storageSettings.resetUserData",
       "storageSettings.resetWorkspaceDirectory"
     ]);
-    mockedInvokeCommand.mockResolvedValue({});
-    await expect(storageSettings.chooseUserData()).rejects.toThrow();
-    await expect(storageSettings.resetUserData()).rejects.toThrow();
-    await expect(storageSettings.resetWorkspaceDirectory()).rejects.toThrow();
   });
 
-  it("rejects arbitrary paths before IPC and invalid open acknowledgments", async () => {
-    await expect(
-      storageSettings.openDirectory("/arbitrary/path" as StorageDirectoryKind)
-    ).rejects.toThrow();
-    expect(mockedInvokeCommand).not.toHaveBeenCalled();
-
+  it("forwards openDirectory envelopes and rejects arbitrary paths at the Main boundary", async () => {
     mockedInvokeCommand.mockResolvedValue({ opened: true });
+    await storageSettings.openDirectory(
+      "/arbitrary/path" as StorageDirectoryKind
+    );
+    expect(
+      CommandEnvelopeSchema.safeParse(mockedInvokeCommand.mock.lastCall?.[0])
+        .success
+    ).toBe(false);
+
     await expect(
       storageSettings.openDirectory("workspace")
     ).resolves.toBeUndefined();
-    expect(mockedInvokeCommand).toHaveBeenCalledWith(
+    const validEnvelope = mockedInvokeCommand.mock.lastCall?.[0];
+    expect(validEnvelope).toEqual(
       expect.objectContaining({
         type: "storageSettings.openDirectory",
         payload: { kind: "workspace" }
       })
     );
-    mockedInvokeCommand.mockResolvedValue({ opened: false });
-    await expect(storageSettings.openDirectory("user-data")).rejects.toThrow();
+    expect(CommandEnvelopeSchema.safeParse(validEnvelope).success).toBe(true);
   });
 
-  it("validates compaction and backup release replies", async () => {
+  it("forwards compaction and backup release commands", async () => {
     const compacted = {
       phase: "completed_with_backup" as const,
       legacyCallsFound: 0,

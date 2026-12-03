@@ -1,4 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  CommandEnvelopeSchema,
+  ImageModelSettingsSchema,
+  ImageModelTestResultSchema
+} from "@deepwrite/contracts";
+
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("../../preload/invoke", () => ({
   invokeCommand: invoke,
@@ -7,37 +13,47 @@ vi.mock("../../preload/invoke", () => ({
 import { imageModels } from "../../preload/image-models-api";
 import { bookIdentity } from "../../preload/book-identity-api";
 
-describe("image and identity preload validation", () => {
+describe("image and identity preload and Main contract boundary", () => {
   beforeEach(() => invoke.mockReset());
 
-  it("rejects secret-bearing settings responses", async () => {
-    invoke.mockResolvedValue({
-      activeProfileId: null,
-      profiles: [],
-      apiKey: "invalid-placeholder"
-    });
-    await expect(imageModels.getSettings()).rejects.toThrow();
-  });
-
-  it("rejects invalid HTTPS endpoints before IPC", async () => {
-    await expect(
-      imageModels.saveSettings({
+  it("rejects secret-bearing settings responses at the Main contract schema", () => {
+    expect(
+      ImageModelSettingsSchema.safeParse({
         activeProfileId: null,
-        profiles: [
-          {
-            name: "test",
-            presetId: "openai-compatible",
-            baseUrl: "http://image.example.test/v1",
-            model: "invalid-test-model",
-            defaultAspectRatio: "1:1"
-          }
-        ]
-      })
-    ).rejects.toThrow();
-    expect(invoke).not.toHaveBeenCalled();
+        profiles: [],
+        apiKey: "invalid-placeholder"
+      }).success
+    ).toBe(false);
+    expect(
+      ImageModelTestResultSchema.safeParse({
+        requestId: "request_test",
+        previewDataUrl: "https://signed.example.test/image.png",
+        width: 600,
+        height: 800
+      }).success
+    ).toBe(false);
   });
 
-  it("validates a MiniMax configuration in both directions through the existing API", async () => {
+  it("rejects invalid HTTPS endpoints at the Main boundary", async () => {
+    invoke.mockResolvedValue({ activeProfileId: null, profiles: [] });
+    await imageModels.saveSettings({
+      activeProfileId: null,
+      profiles: [
+        {
+          name: "test",
+          presetId: "openai-compatible",
+          baseUrl: "http://image.example.test/v1",
+          model: "invalid-test-model",
+          defaultAspectRatio: "1:1"
+        }
+      ]
+    });
+    expect(
+      CommandEnvelopeSchema.safeParse(invoke.mock.lastCall?.[0]).success
+    ).toBe(false);
+  });
+
+  it("sends a valid MiniMax configuration through the existing API", async () => {
     const profile = {
       id: "img_test",
       name: "MiniMax test",
@@ -55,9 +71,9 @@ describe("image and identity preload validation", () => {
       activeProfileId: profile.id,
       profiles: [{ ...profile, apiKey: "invalid-test-image-key" }]
     });
-    expect(invoke.mock.calls[0]![0].payload.profiles[0].presetId).toBe(
-      "minimax-image"
-    );
+    const sent = invoke.mock.calls[0]![0];
+    expect(CommandEnvelopeSchema.safeParse(sent).success).toBe(true);
+    expect(sent.payload.profiles[0].presetId).toBe("minimax-image");
     expect(saved.profiles[0]).toMatchObject({
       presetId: "minimax-image",
       hasApiKey: true
@@ -65,35 +81,29 @@ describe("image and identity preload validation", () => {
     expect(saved.profiles[0]).not.toHaveProperty("apiKey");
   });
 
-  it("validates image previews and cancellation replies", async () => {
-    invoke.mockResolvedValue({
-      requestId: "request_test",
-      previewDataUrl: "https://signed.example.test/image.png",
-      width: 600,
-      height: 800
-    });
-    await expect(
-      imageModels.test({
-        requestId: "request_test",
-        profileId: "img_test",
-        prompt: "无字底图",
-        aspectRatio: "3:4"
-      })
-    ).rejects.toThrow();
+  it("routes cancellation commands cleanly", async () => {
     invoke.mockResolvedValue({ cancelled: true });
-    await imageModels.cancel({ requestId: "request_test" });
-    await bookIdentity.cancelRender({ requestId: "request_test" });
+    await expect(
+      imageModels.cancel({ requestId: "request_test" })
+    ).resolves.toBeUndefined();
+    await expect(
+      bookIdentity.cancelRender({ requestId: "request_test" })
+    ).resolves.toBeUndefined();
     expect(invoke.mock.calls.at(-1)![0].type).toBe("bookIdentity.cancelRender");
+    expect(
+      CommandEnvelopeSchema.safeParse(invoke.mock.calls.at(-1)![0]).success
+    ).toBe(true);
   });
 
-  it("rejects inconsistent export references", async () => {
-    await expect(
-      bookIdentity.exportCover({
-        book: { projectType: "short", projectId: "book_test" },
-        size: "original",
-        imageId: "img_test"
-      })
-    ).rejects.toThrow();
-    expect(invoke).not.toHaveBeenCalled();
+  it("rejects inconsistent export references at the Main boundary", async () => {
+    invoke.mockResolvedValue({ cancelled: true });
+    await bookIdentity.exportCover({
+      book: { projectType: "short", projectId: "book_test" },
+      size: "original",
+      imageId: "img_test"
+    });
+    expect(
+      CommandEnvelopeSchema.safeParse(invoke.mock.lastCall?.[0]).success
+    ).toBe(false);
   });
 });

@@ -245,34 +245,36 @@ export async function handleSessionCommands(
           : {}
       );
       ctx.pendingUsageContexts.set(command.context.correlationId, usageContext);
-      const libraryManagement = externalAgent
-        ? undefined
-        : await prepareLibraryManagementRunContext(
-            command.payload.workspaceContext,
-            ctx.requireAgentTeamConfigStore(),
-            (query) => ctx.supervisor.requestCommand("core", query, 60_000)
-          );
-      const teamManagement = externalAgent
-        ? undefined
-        : await prepareTeamManagementRunContext(
-            command.payload.workspaceContext,
-            ctx.requireAgentTeamConfigStore()
-          );
-      const materialWorkspaceContext =
-        externalAgent && !longWorkspace
-          ? undefined
-          : await prepareMaterialRunContext(
-              {
-                workspaceContext: command.payload.workspaceContext,
-                ...(agentProfile ? { agentProfile } : {}),
-                ...(longAgentProfile ? { longAgentProfile } : {}),
-                ...(academicAgentProfile ? { academicAgentProfile } : {}),
-                ...(mysteryAgentProfile ? { mysteryAgentProfile } : {}),
-                snapshotMode:
-                  process.env.DEEPWRITE_MATERIAL_SNAPSHOT_MODE === "1"
-              },
-              (query) => ctx.supervisor.requestCommand("core", query, 60_000)
-            );
+      const [libraryManagement, teamManagement, materialWorkspaceContext] =
+        await Promise.all([
+          externalAgent
+            ? Promise.resolve(undefined)
+            : prepareLibraryManagementRunContext(
+                command.payload.workspaceContext,
+                ctx.requireAgentTeamConfigStore(),
+                (query) => ctx.supervisor.requestCommand("core", query, 60_000)
+              ),
+          externalAgent
+            ? Promise.resolve(undefined)
+            : prepareTeamManagementRunContext(
+                command.payload.workspaceContext,
+                ctx.requireAgentTeamConfigStore()
+              ),
+          externalAgent && !longWorkspace
+            ? Promise.resolve(undefined)
+            : prepareMaterialRunContext(
+                {
+                  workspaceContext: command.payload.workspaceContext,
+                  ...(agentProfile ? { agentProfile } : {}),
+                  ...(longAgentProfile ? { longAgentProfile } : {}),
+                  ...(academicAgentProfile ? { academicAgentProfile } : {}),
+                  ...(mysteryAgentProfile ? { mysteryAgentProfile } : {}),
+                  snapshotMode:
+                    process.env.DEEPWRITE_MATERIAL_SNAPSHOT_MODE === "1"
+                },
+                (query) => ctx.supervisor.requestCommand("core", query, 60_000)
+              )
+        ]);
       let antigravityRuntime;
       if (antigravity) {
         if (!ctx.antigravityBridgeEntry)

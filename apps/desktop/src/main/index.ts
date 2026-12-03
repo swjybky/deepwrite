@@ -119,6 +119,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  BookImagesPickResultSchema,
   BookSchema,
   SaveDocumentResultSchema,
   CatalogDraftSectionSchema,
@@ -722,6 +723,8 @@ function rememberTerminalRun(runId: string): void {
   }
 }
 
+const STRICT_INTERNAL_IPC = process.env.DEEPWRITE_STRICT_INTERNAL_IPC === "1";
+
 function handleUtilityEvent(
   event: SystemEventEnvelope,
   worker: UtilityWorkerName
@@ -731,9 +734,9 @@ function handleUtilityEvent(
     return;
   }
 
-  const validated = SystemEventEnvelopeSchema.parse(
-    event
-  ) as SystemEventEnvelope;
+  const validated = STRICT_INTERNAL_IPC
+    ? (SystemEventEnvelopeSchema.parse(event) as SystemEventEnvelope)
+    : event;
   let forwardedEvent: SystemEventEnvelope = validated;
   if (
     validated.type === "subagent.activity" &&
@@ -1786,10 +1789,10 @@ function registerIpc(): void {
           return {
             status: "accepted",
             requestId: command.id,
-            payload: await pickBookImages(
-              mainWindow,
-              command.payload,
-              (coreCommand) => supervisor.requestCommand("core", coreCommand, 0)
+            payload: BookImagesPickResultSchema.parse(
+              await pickBookImages(mainWindow, command.payload, (coreCommand) =>
+                supervisor.requestCommand("core", coreCommand, 0)
+              )
             )
           };
         } catch (error) {

@@ -1,29 +1,20 @@
-import {
-  SessionSteerAcceptedPayloadSchema,
-  SessionSteerCommandPayloadSchema,
-  createEnvelope,
-  type SessionSteerAcceptedPayload,
-  type SessionSteerCommandPayload
+import type {
+  SessionSteerAcceptedPayload,
+  SessionSteerCommandPayload
 } from "@deepwrite/contracts";
-
-import { browserId, invokeCommand } from "./invoke";
+import { callCommand } from "./command";
 
 export async function steer(
-  rawPayload: SessionSteerCommandPayload
+  payload: SessionSteerCommandPayload
 ): Promise<SessionSteerAcceptedPayload> {
-  const payload = SessionSteerCommandPayloadSchema.parse(rawPayload);
-  const id = browserId("cmd_steer");
-  const accepted = SessionSteerAcceptedPayloadSchema.parse(
-    await invokeCommand<SessionSteerAcceptedPayload>(
-      createEnvelope("session.steer", payload, {
-        id,
-        context: {
-          correlationId: id,
-          sessionId: payload.sessionId,
-          runId: payload.runId
-        }
-      })
-    )
+  const accepted = await callCommand<SessionSteerAcceptedPayload>(
+    "session.steer",
+    payload,
+    {
+      sessionId: payload.sessionId,
+      runId: payload.runId
+    },
+    "cmd_steer"
   );
   if (
     accepted.sessionId !== payload.sessionId ||

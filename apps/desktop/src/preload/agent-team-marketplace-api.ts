@@ -1,59 +1,33 @@
 import { ipcRenderer } from "electron";
-import * as C from "@deepwrite/contracts";
+import type { DeepWriteApi } from "@deepwrite/contracts";
+import { AGENT_TEAM_MARKETPLACE_IPC_CHANNEL } from "@deepwrite/contracts/preload";
 
-const invokeAgentTeamMarketplace = (request: unknown): Promise<unknown> =>
+const invokeAgentTeamMarketplace = <TResult>(
+  request: unknown
+): Promise<TResult> =>
   ipcRenderer.invoke(
-    C.AGENT_TEAM_MARKETPLACE_IPC_CHANNEL,
-    C.AgentTeamMarketplaceIpcRequestSchema.parse(request)
-  );
+    AGENT_TEAM_MARKETPLACE_IPC_CHANNEL,
+    request
+  ) as Promise<TResult>;
 
-export const agentTeamMarketplace: C.DeepWriteApi["agentTeamMarketplace"] = {
-  async list(filter = {}) {
-    return C.AgentTeamMarketplacePageSchema.parse(
-      await invokeAgentTeamMarketplace({ operation: "list", filter })
-    );
-  },
-  async listMine(filter = {}) {
-    return C.AgentTeamMarketplacePageSchema.parse(
-      await invokeAgentTeamMarketplace({ operation: "listMine", filter })
-    );
-  },
-  async detail(target) {
-    return C.AgentTeamMarketplaceDetailSchema.parse(
-      await invokeAgentTeamMarketplace({ operation: "detail", target })
-    );
-  },
-  async myDetail(target) {
-    return C.AgentTeamMarketplaceDetailSchema.parse(
-      await invokeAgentTeamMarketplace({ operation: "myDetail", target })
-    );
-  },
-  async publish(input) {
-    return C.AgentTeamMarketplaceDetailSchema.parse(
-      await invokeAgentTeamMarketplace({ operation: "publish", input })
-    );
-  },
-  async update(input) {
-    return C.AgentTeamMarketplaceDetailSchema.parse(
-      await invokeAgentTeamMarketplace({ operation: "update", input })
-    );
-  },
-  async setEnabled(input) {
-    return C.AgentTeamMarketplaceSummarySchema.parse(
-      await invokeAgentTeamMarketplace({ operation: "setEnabled", input })
-    );
-  },
+export const agentTeamMarketplace: DeepWriteApi["agentTeamMarketplace"] = {
+  list: (filter = {}) =>
+    invokeAgentTeamMarketplace({ operation: "list", filter }),
+  listMine: (filter = {}) =>
+    invokeAgentTeamMarketplace({ operation: "listMine", filter }),
+  detail: (target) =>
+    invokeAgentTeamMarketplace({ operation: "detail", target }),
+  myDetail: (target) =>
+    invokeAgentTeamMarketplace({ operation: "myDetail", target }),
+  publish: (input) =>
+    invokeAgentTeamMarketplace({ operation: "publish", input }),
+  update: (input) => invokeAgentTeamMarketplace({ operation: "update", input }),
+  setEnabled: (input) =>
+    invokeAgentTeamMarketplace({ operation: "setEnabled", input }),
   async delete(target) {
     await invokeAgentTeamMarketplace({ operation: "delete", target });
   },
-  async like(input) {
-    return C.AgentTeamMarketplaceLikeResultSchema.parse(
-      await invokeAgentTeamMarketplace({ operation: "like", input })
-    );
-  },
-  async install(target) {
-    return C.AgentTeamMarketplaceInstallResultSchema.parse(
-      await invokeAgentTeamMarketplace({ operation: "install", target })
-    );
-  }
+  like: (input) => invokeAgentTeamMarketplace({ operation: "like", input }),
+  install: (target) =>
+    invokeAgentTeamMarketplace({ operation: "install", target })
 };

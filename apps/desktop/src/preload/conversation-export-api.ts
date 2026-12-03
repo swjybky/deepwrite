@@ -1,63 +1,33 @@
-import {
-  ConversationExportBeginSchema,
-  ConversationExportBeginResultSchema,
-  ConversationExportAppendSchema,
-  ConversationExportFinishSchema,
-  ConversationExportTokenSchema,
-  ConversationExportProgressSchema,
-  ConversationExportFinishedSchema,
-  ConversationExportCanceledSchema,
-  createEnvelope,
-  type ConversationExportApi
-} from "@deepwrite/contracts";
-import { browserId, invokeCommand } from "./invoke";
-function identity() {
-  const id = browserId("cmd_conversation_export");
-  return { id, correlationId: id };
-}
+import type { ConversationExportApi } from "@deepwrite/contracts";
+import { callCommand, callVoidCommand } from "./command";
+
 export const conversationExport: ConversationExportApi = {
-  async begin(input) {
-    return ConversationExportBeginResultSchema.parse(
-      await invokeCommand(
-        createEnvelope(
-          "conversationExport.begin",
-          ConversationExportBeginSchema.parse(input),
-          identity()
-        )
-      )
-    );
-  },
-  async append(input) {
-    return ConversationExportProgressSchema.parse(
-      await invokeCommand(
-        createEnvelope(
-          "conversationExport.append",
-          ConversationExportAppendSchema.parse(input),
-          identity()
-        )
-      )
-    );
-  },
-  async finish(input) {
-    return ConversationExportFinishedSchema.parse(
-      await invokeCommand(
-        createEnvelope(
-          "conversationExport.finish",
-          ConversationExportFinishSchema.parse(input),
-          identity()
-        )
-      )
-    );
-  },
-  async cancel(input) {
-    ConversationExportCanceledSchema.parse(
-      await invokeCommand(
-        createEnvelope(
-          "conversationExport.cancel",
-          ConversationExportTokenSchema.parse(input),
-          identity()
-        )
-      )
-    );
-  }
+  begin: (input) =>
+    callCommand(
+      "conversationExport.begin",
+      input,
+      undefined,
+      "cmd_conversation_export"
+    ),
+  append: (input) =>
+    callCommand(
+      "conversationExport.append",
+      input,
+      undefined,
+      "cmd_conversation_export"
+    ),
+  finish: (input) =>
+    callCommand(
+      "conversationExport.finish",
+      input,
+      undefined,
+      "cmd_conversation_export"
+    ),
+  cancel: (input) =>
+    callVoidCommand(
+      "conversationExport.cancel",
+      input,
+      undefined,
+      "cmd_conversation_export"
+    )
 };

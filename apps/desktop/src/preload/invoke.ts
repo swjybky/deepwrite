@@ -1,9 +1,6 @@
 import { ipcRenderer } from "electron";
-import {
-  CommandResultSchema,
-  IPC_COMMAND_CHANNEL,
-  type CommandEnvelope
-} from "@deepwrite/contracts";
+import type { CommandEnvelope, CommandResult } from "@deepwrite/contracts";
+import { IPC_COMMAND_CHANNEL } from "@deepwrite/contracts/preload";
 import { createId } from "@deepwrite/shared";
 
 export function browserId(prefix: string): string {
@@ -14,9 +11,18 @@ export async function invokeCommand<TPayload>(
   command: CommandEnvelope
 ): Promise<TPayload> {
   const expectedRequestId = command.id;
-  const result = CommandResultSchema.parse(
-    await ipcRenderer.invoke(IPC_COMMAND_CHANNEL, command)
-  );
+  const result = (await ipcRenderer.invoke(
+    IPC_COMMAND_CHANNEL,
+    command
+  )) as CommandResult;
+  if (
+    !result ||
+    typeof result !== "object" ||
+    (result.status !== "accepted" && result.status !== "rejected") ||
+    typeof result.requestId !== "string"
+  ) {
+    throw new Error("IPC returned an invalid command result.");
+  }
   if (result.requestId !== expectedRequestId) {
     // Prefer the real rejection reason when main returned requestId "unknown"
     // (or another mismatched id) for an invalid/untrusted command.
