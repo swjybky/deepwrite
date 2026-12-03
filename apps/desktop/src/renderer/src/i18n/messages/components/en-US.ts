@@ -73,6 +73,7 @@ import createLongVolumeDialog from "./createLongVolumeDialog/en-US";
 import createLongWorldbuildingItemDialog from "./createLongWorldbuildingItemDialog/en-US";
 import deleteExpertSectionDialog from "./deleteExpertSectionDialog/en-US";
 import deleteLongDraftSectionDialog from "./deleteLongDraftSectionDialog/en-US";
+import editorAiQuickPromptPopover from "./editorAiQuickPromptPopover/en-US";
 import editorDocumentMetadata from "./editorDocumentMetadata/en-US";
 import editorEntrySearchRow from "./editorEntrySearchRow/en-US";
 import editorFindReplacePanel from "./editorFindReplacePanel/en-US";
@@ -263,6 +264,7 @@ export default {
   createLongWorldbuildingItemDialog,
   deleteExpertSectionDialog,
   deleteLongDraftSectionDialog,
+  editorAiQuickPromptPopover,
   editorDocumentMetadata,
   editorEntrySearchRow,
   editorFindReplacePanel,

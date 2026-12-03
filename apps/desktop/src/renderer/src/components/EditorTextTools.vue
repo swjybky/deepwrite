@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { computed } from "vue";
+import type { EditorToolbarVisibility } from "@deepwrite/contracts";
 import { createScopedTranslator } from "../i18n";
 import AppIcon from "./AppIcon.vue";
 
 const t = createScopedTranslator("components.editorTextTools");
 
-defineProps<{
+const props = defineProps<{
   canUndo: boolean;
   canRedo: boolean;
   disabled?: boolean;
@@ -14,6 +16,7 @@ defineProps<{
   formatVisible?: boolean;
   formatDisabled?: boolean;
   formatLabel?: string | undefined;
+  visibility?: Partial<EditorToolbarVisibility> | undefined;
 }>();
 const emit = defineEmits<{
   undo: [];
@@ -22,10 +25,22 @@ const emit = defineEmits<{
   format: [];
   versions: [];
 }>();
+
+const showUndo = computed(() => props.visibility?.undo ?? true);
+const showRedo = computed(() => props.visibility?.redo ?? true);
+const showFind = computed(() => props.visibility?.find ?? true);
+const showReplace = computed(() => props.visibility?.replace ?? true);
+const showVersions = computed(
+  () => Boolean(props.versionVisible) && (props.visibility?.versions ?? true)
+);
+const showFormat = computed(
+  () => Boolean(props.formatVisible) && (props.visibility?.format ?? true)
+);
 </script>
 
 <template>
   <button
+    v-if="showUndo"
     class="text-tool-button"
     type="button"
     :aria-label="t('undo')"
@@ -37,6 +52,7 @@ const emit = defineEmits<{
     <AppIcon name="undo" :size="16" />
   </button>
   <button
+    v-if="showRedo"
     class="text-tool-button"
     type="button"
     :aria-label="t('redo')"
@@ -48,6 +64,7 @@ const emit = defineEmits<{
     <AppIcon name="redo" :size="16" />
   </button>
   <button
+    v-if="showFind"
     class="text-tool-button"
     :class="{ 'is-active': findPanelOpen && findPanelMode === 'find' }"
     type="button"
@@ -61,6 +78,7 @@ const emit = defineEmits<{
     <AppIcon name="search" :size="16" />
   </button>
   <button
+    v-if="showReplace"
     class="text-tool-button"
     :class="{ 'is-active': findPanelOpen && findPanelMode === 'replace' }"
     type="button"
@@ -74,7 +92,7 @@ const emit = defineEmits<{
     <AppIcon name="replace" :size="16" />
   </button>
   <button
-    v-if="versionVisible"
+    v-if="showVersions"
     class="text-tool-button"
     type="button"
     :aria-label="t('versions')"
@@ -85,7 +103,7 @@ const emit = defineEmits<{
     <AppIcon name="history" :size="16" />
   </button>
   <button
-    v-if="formatVisible"
+    v-if="showFormat"
     class="text-tool-button"
     type="button"
     :aria-label="formatLabel ?? t('formatManuscript')"

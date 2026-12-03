@@ -248,6 +248,9 @@ const {
 });
 
 const composer = ref<{ focusInput: () => void }>();
+defineExpose({
+  focusInput: () => composer.value?.focusInput()
+});
 const welcomeContent = computed(() =>
   resolveAgentWelcome(
     props.agentId,

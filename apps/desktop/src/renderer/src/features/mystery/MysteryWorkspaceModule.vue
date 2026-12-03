@@ -33,6 +33,7 @@ import AgentConversation from "../../components/AgentConversation.vue";
 import { OPEN_WORKSPACE_RESOURCE } from "../../composables/composerContextNavigationContext";
 import { createConversationHistorySelection } from "../../composables/conversationHistorySelection";
 import { usePendingEditorReferences } from "../../composables/usePendingEditorReferences";
+import { useEditorAiQuickPromptAction } from "../../composables/useEditorAiQuickPromptAction";
 import { provideBookImageContext } from "../../composables/bookImageContext";
 import type { AgentConversationController } from "../../composables/useAgentConversation";
 import { createScopedTranslator } from "../../i18n";
@@ -77,6 +78,10 @@ const props = defineProps<{
   paneLayout: WorkspacePaneLayout;
   runtimeAvailable: boolean;
   onBookRemoved?: (() => void) | undefined;
+}>();
+
+const emit = defineEmits<{
+  openBodyTextSettings: [];
 }>();
 
 let active = true;
@@ -173,6 +178,17 @@ const agentProfile = ref<MysteryAgentProfile>(
 const conversationController = computed(() =>
   props.conversationForKey(mysteryConversationKey(props.bookId), "mystery")
 );
+const conversationRef = ref<{ focusInput?: () => void } | null>(null);
+const { triggerAiPrompt } = useEditorAiQuickPromptAction({
+  conversation: () => conversationController.value,
+  paneLayout: () => props.paneLayout,
+  rightCollapsed: () => rightCollapsed.value,
+  expandConversationPane: () => layoutStore.setPaneCollapsed("right", false),
+  focusComposer: () => conversationRef.value?.focusInput?.(),
+  send: () => {
+    void handleSend([]);
+  }
+});
 const tConversation = createScopedTranslator(
   "workspace.shortConversationCoordinator"
 );
@@ -622,6 +638,7 @@ onScopeDispose(
   <template v-else>
     <AgentConversation
       v-if="paneLayout === 'agent-editor' || !rightCollapsed"
+      ref="conversationRef"
       :draft="conversationController.draft.value"
       :messages="conversationController.messages.value"
       :conversation-history="conversationController.history.value"
@@ -710,6 +727,8 @@ onScopeDispose(
       @open-resource="openEditorResource"
       @expand-left="layoutStore.setPaneCollapsed('left', false)"
       @toggle-right="layoutStore.togglePane('right')"
+      @trigger-ai-prompt="triggerAiPrompt"
+      @open-body-text-settings="emit('openBodyTextSettings')"
     />
     <MysteryEditorPane
       v-else-if="paneLayout === 'editor-agent' || !rightCollapsed"
@@ -734,6 +753,8 @@ onScopeDispose(
       @insert-selection="insertEditorReference"
       @expand-left="layoutStore.setPaneCollapsed('left', false)"
       @toggle-right="layoutStore.togglePane('right')"
+      @trigger-ai-prompt="triggerAiPrompt"
+      @open-body-text-settings="emit('openBodyTextSettings')"
     />
 
     <WorkspacePaneResizer />

@@ -395,4 +395,76 @@ describe("general settings coordinator", () => {
       expect.objectContaining({ showContextUsage: false })
     );
   });
+
+  it("validates, persists, and preserves concurrent editor toolbar updates during load and failure recovery", async () => {
+    const pending = deferred<{
+      persisted: boolean;
+      settings: GeneralSettings;
+    }>();
+    const save = vi.fn(async (value: GeneralSettings) => ({
+      persisted: true,
+      settings: value
+    }));
+    const api = {
+      list: vi.fn(() => pending.promise),
+      save
+    };
+    const { coordinator, settings, warning } = harness({ api });
+
+    const loading = coordinator.load();
+    const customToolbar = {
+      visibility: {
+        ...createDefaultGeneralSettings().editorToolbar.visibility,
+        replace: false,
+        outline: false
+      },
+      aiPrompts: [
+        {
+          id: "editor-ai-prompt_1",
+          name: "  Polish prose  ",
+          prompt: "  Tighten pacing in this scene.  ",
+          mode: "send" as const
+        }
+      ]
+    };
+    coordinator.updateEditorToolbar(customToolbar);
+    expect(settings.value.editorToolbar.aiPrompts[0]).toEqual({
+      id: "editor-ai-prompt_1",
+      name: "Polish prose",
+      prompt: "Tighten pacing in this scene.",
+      mode: "send"
+    });
+    expect(save).not.toHaveBeenCalled();
+
+    pending.resolve({
+      persisted: true,
+      settings: {
+        ...createDefaultGeneralSettings(),
+        defaultTextViewMode: "preview"
+      }
+    });
+    await loading;
+    await coordinator.drain();
+
+    expect(settings.value.defaultTextViewMode).toBe("preview");
+    expect(settings.value.editorToolbar.visibility.replace).toBe(false);
+    expect(settings.value.editorToolbar.visibility.outline).toBe(false);
+    expect(save).toHaveBeenCalledTimes(1);
+
+    save.mockRejectedValueOnce(new Error("disk unavailable"));
+    coordinator.updateEditorToolbar({
+      visibility: {
+        ...settings.value.editorToolbar.visibility,
+        find: false
+      },
+      aiPrompts: []
+    });
+    await coordinator.drain();
+
+    expect(settings.value.editorToolbar.visibility.find).toBe(true);
+    expect(settings.value.editorToolbar.aiPrompts).toHaveLength(1);
+    expect(warning).toHaveBeenCalledWith(
+      "正文工具栏配置保存失败，已恢复为上次保存的设置：disk unavailable"
+    );
+  });
 });

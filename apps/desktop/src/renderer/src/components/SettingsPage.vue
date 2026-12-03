@@ -7,6 +7,7 @@ import {
   type BodyTextFormats,
   type BodyTextFormatChange,
   type CreativePlotStage,
+  type EditorToolbarSettings,
   type GeneralPermissionMode,
   type LibraryAgentDomain,
   type LibraryAgentSettings,
@@ -81,6 +82,7 @@ const props = defineProps<{
   workspacePaneLayout: WorkspacePaneLayout;
   defaultTextViewMode: TextViewMode;
   bodyTextFormats: BodyTextFormats;
+  editorToolbar: EditorToolbarSettings;
   moreFeaturesSettings: MoreFeaturesSettings;
   workspaceAgentSettings: readonly WorkspaceAgentSettings[];
   creativePlotStages: readonly CreativePlotStage[];
@@ -132,6 +134,7 @@ const emit = defineEmits<{
   updateWorkspacePaneLayout: [layout: WorkspacePaneLayout];
   updateDefaultTextViewMode: [mode: TextViewMode];
   updateBodyTextFormat: [change: BodyTextFormatChange];
+  updateEditorToolbar: [settings: EditorToolbarSettings];
   updateMoreFeatures: [settings: MoreFeaturesSettings];
   saveWorkspaceAgents: [settings: WorkspaceAgentSettingsInput];
   retryLongAgents: [];
@@ -399,10 +402,12 @@ async function selectCategory(id: string): Promise<void> {
           v-else-if="activeCategory === 'body-text'"
           :default-text-view-mode="defaultTextViewMode"
           :body-text-formats="bodyTextFormats"
+          :editor-toolbar="editorToolbar"
           @update-default-text-view-mode="
             emit('updateDefaultTextViewMode', $event)
           "
           @update-body-text-format="emit('updateBodyTextFormat', $event)"
+          @update-editor-toolbar="emit('updateEditorToolbar', $event)"
         />
 
         <ConfigurationSettingsPanel

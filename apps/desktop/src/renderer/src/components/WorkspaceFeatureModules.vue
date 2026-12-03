@@ -10,6 +10,7 @@ import type {
   AppLanguage,
   ContextCompactionSettings,
   BodyTextFormatChange,
+  EditorToolbarSettings,
   GeneralPermissionMode,
   LibraryAgentDomain,
   LibraryAgentSettingsInput,
@@ -65,6 +66,7 @@ const emit = defineEmits<{
     book: import("@deepwrite/contracts").ChatAssistantProjectRef
   ];
   openImageSettings: [];
+  openBodyTextSettings: [];
   createIdentityBook: [];
   openDecompositionRef: [
     ref: import("@deepwrite/contracts").DecompositionContentRef
@@ -95,6 +97,7 @@ const emit = defineEmits<{
   updateWorkspacePaneLayout: [layout: WorkspacePaneLayout];
   updateDefaultTextViewMode: [mode: TextViewMode];
   updateBodyTextFormat: [change: BodyTextFormatChange];
+  updateEditorToolbar: [settings: EditorToolbarSettings];
   updateMoreFeatures: [settings: MoreFeaturesSettings];
   saveWorkspaceAgents: [settings: WorkspaceAgentSettingsInput];
   retryLongAgents: [];
@@ -153,6 +156,7 @@ const emit = defineEmits<{
     :workspace-pane-layout="module.workspacePaneLayout"
     :default-text-view-mode="module.defaultTextViewMode"
     :body-text-formats="module.bodyTextFormats"
+    :editor-toolbar="module.editorToolbar"
     :more-features-settings="module.moreFeaturesSettings"
     :workspace-agent-settings="module.workspaceAgentSettings"
     :creative-plot-stages="module.creativePlotStages"
@@ -207,6 +211,7 @@ const emit = defineEmits<{
     @update-workspace-pane-layout="emit('updateWorkspacePaneLayout', $event)"
     @update-default-text-view-mode="emit('updateDefaultTextViewMode', $event)"
     @update-body-text-format="emit('updateBodyTextFormat', $event)"
+    @update-editor-toolbar="emit('updateEditorToolbar', $event)"
     @update-more-features="emit('updateMoreFeatures', $event)"
     @save-workspace-agents="emit('saveWorkspaceAgents', $event)"
     @retry-long-agents="emit('retryLongAgents')"
@@ -514,5 +519,6 @@ const emit = defineEmits<{
     :pane-layout="module.paneLayout"
     :runtime-available="module.runtimeAvailable"
     :on-book-removed="module.onBookRemoved"
+    @open-body-text-settings="emit('openBodyTextSettings')"
   />
 </template>

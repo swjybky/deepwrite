@@ -58,6 +58,9 @@ export const settingsSections: SettingsSection[] = [
         get label() {
           return t("manuscriptText");
         },
+        get keywords() {
+          return t("manuscriptTextKeywords");
+        },
         icon: "wand"
       },
       {

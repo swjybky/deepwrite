@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { deepwriteApi } from "../../api/deepwrite";
 import type {
+  EditorToolbarAiPrompt,
   MysteryBookManifest,
   MysteryDocumentTarget,
   RestoreDocumentVersionResult,
@@ -50,6 +51,8 @@ const emit = defineEmits<{
   insertSelection: [reference: EditorTextReference];
   expandLeft: [];
   toggleRight: [];
+  triggerAiPrompt: [prompt: EditorToolbarAiPrompt];
+  openBodyTextSettings: [];
 }>();
 
 const document = computed<WorkspaceDocument>(() => {
@@ -141,6 +144,8 @@ async function searchEntries(query: string) {
     @select-entry-search-result="emit('openResource', $event)"
     @collapse="emit('toggleRight')"
     @toggle-right="emit('toggleRight')"
+    @trigger-ai-prompt="emit('triggerAiPrompt', $event)"
+    @open-body-text-settings="emit('openBodyTextSettings')"
   >
     <template v-if="leftCollapsed && !rightPane" #toolbar-start>
       <button

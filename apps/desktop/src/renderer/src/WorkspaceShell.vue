@@ -326,6 +326,7 @@ const {
   updateAutoSave: updateEditorAutoSave,
   updateDefaultTextViewMode,
   updateBodyTextFormat,
+  updateEditorToolbar,
   updateMoreFeatures,
   updateLanguage: updateAppLanguage,
   updatePermissionMode,
@@ -2446,6 +2447,7 @@ onBeforeUnmount(() => {
     @update-workspace-pane-layout="updateWorkspacePaneLayout"
     @update-default-text-view-mode="updateDefaultTextViewMode"
     @update-body-text-format="updateBodyTextFormat"
+    @update-editor-toolbar="updateEditorToolbar"
     @update-more-features="updateMoreFeatures"
     @save-workspace-agents="saveWorkspaceAgentSettings"
     @retry-long-agents="loadLongAgentSettings"
@@ -2553,6 +2555,7 @@ onBeforeUnmount(() => {
       @refresh-catalog="loadCatalogSnapshot"
       @open-identity-book="openIdentityBook"
       @open-image-settings="featureHost.openSettings('image-models')"
+      @open-body-text-settings="featureHost.openSettings('body-text')"
       @create-identity-book="featureHost.showConversation"
       @open-decomposition-ref="decompositionWorkspace.openRef"
       @open-decomposition-target="decompositionWorkspace.openTarget"
@@ -2597,6 +2600,7 @@ onBeforeUnmount(() => {
       @new-conversation="newLongConversation"
       @select-conversation="selectLongConversation"
       @open-antigravity-settings="featureHost.openSettings('antigravity')"
+      @open-body-text-settings="featureHost.openSettings('body-text')"
       @send="sendLongMessage"
       @stop="stopLongGeneration"
       @suggestion="useLongSuggestion"
@@ -2645,6 +2649,7 @@ onBeforeUnmount(() => {
       @new-conversation="featureHost.newConversation"
       @select-conversation="selectConversation"
       @open-antigravity-settings="featureHost.openSettings('antigravity')"
+      @open-body-text-settings="featureHost.openSettings('body-text')"
       @send="sendMessage"
       @stop="stopGeneration"
       @suggestion="useSuggestion"

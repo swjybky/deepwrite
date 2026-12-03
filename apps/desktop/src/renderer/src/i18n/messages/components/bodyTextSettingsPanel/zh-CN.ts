@@ -16,5 +16,60 @@ export default {
   selectDefaultTextMode: "选择默认文本模式",
   appliedWhenYouChooseFormatManuscriptInTheToolbar:
     "点击正文工具栏的“一键规范格式”时应用。短篇和剧本会规范当前作品的全部正文；长篇只规范当前正文并可撤销。缩进两字使用两个全角空格。",
-  selectValue: "选择{arg0}"
+  selectValue: "选择{arg0}",
+  toolbarCustomization: "按钮定制",
+  toolbarCustomizationDescription:
+    "自定义正文编辑器顶部工具栏中显示的按钮。仅控制显示或隐藏，不改变按钮顺序。",
+  restoreToolbarDefaults: "恢复默认",
+  showToolbarButton: "显示「{name}」按钮",
+  toolbarButtonEditName: "编辑",
+  toolbarButtonEditDescription: "切换到源码编辑模式",
+  toolbarButtonPreviewName: "预览",
+  toolbarButtonPreviewDescription: "切换到所见即所得排版预览模式",
+  toolbarButtonUndoName: "撤销",
+  toolbarButtonUndoDescription: "撤销最近一次正文编辑",
+  toolbarButtonRedoName: "重做",
+  toolbarButtonRedoDescription: "恢复上一步撤销的正文编辑",
+  toolbarButtonFindName: "查找",
+  toolbarButtonFindDescription: "在当前正文或作品条目中查找内容",
+  toolbarButtonReplaceName: "替换",
+  toolbarButtonReplaceDescription: "查找并替换当前正文中的文本",
+  toolbarButtonVersionsName: "版本记录",
+  toolbarButtonVersionsDescription:
+    "查看与回退正文历史版本（需在常规设置中开启版本控制后出现）",
+  toolbarButtonFormatName: "一键规范格式",
+  toolbarButtonFormatDescription:
+    "按上方规范整理段落格式（仅在支持规范格式的正文文稿中出现）",
+  toolbarButtonOutlineName: "目录",
+  toolbarButtonOutlineDescription: "快速跳转文稿标题（仅在预览模式下出现）",
+  toolbarButtonAiQuickPromptsName: "AI 快捷指令",
+  toolbarButtonAiQuickPromptsDescription:
+    "展开自定义的通用 AI 快捷指令菜单，一键发送或填入对话输入框",
+  aiQuickPromptsTitle: "AI 快捷指令",
+  aiQuickPromptsDescription:
+    "维护常用的通用 AI 提示词，在所有创作空间的正文工具栏中一键调用。",
+  addAiPrompt: "新增指令",
+  aiPromptLimitReached: "最多可添加 {max} 条 AI 快捷指令。",
+  aiPromptEmpty:
+    "还没有配置 AI 快捷指令。点击右上角“新增指令”即可添加常用提示词。",
+  aiPromptModeSend: "直接发送给 AI",
+  aiPromptModeFill: "仅填入 AI 输入框",
+  aiPromptModeSendHint: "点击指令后直接作为消息发送给当前对话的 AI",
+  aiPromptModeFillHint: "点击指令后填入对话输入框并聚焦，方便补充后再发送",
+  editAiPrompt: "编辑",
+  deleteAiPrompt: "删除",
+  editAiPromptNamed: "编辑指令「{name}」",
+  deleteAiPromptNamed: "删除指令「{name}」",
+  aiPromptFormCreateTitle: "新增 AI 快捷指令",
+  aiPromptFormEditTitle: "编辑 AI 快捷指令",
+  aiPromptNameLabel: "指令名称",
+  aiPromptNamePlaceholder: "例如：润色当前章节、检查剧情漏洞",
+  aiPromptModeLabel: "触发方式",
+  aiPromptContentLabel: "自定义提示词 / 话术",
+  aiPromptContentPlaceholder:
+    "输入点击该指令时要发送或填入 AI 对话框的完整提示词…",
+  aiPromptValidationNameRequired: "请先输入指令名称。",
+  aiPromptValidationContentRequired: "请先输入自定义提示词内容。",
+  cancel: "取消",
+  save: "保存"
 };

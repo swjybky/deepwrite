@@ -26,6 +26,7 @@ export function buildSettingsFeatureModule(
     workspacePaneLayout: settingsStore.generalSettings.workspacePaneLayout,
     defaultTextViewMode: settingsStore.generalSettings.defaultTextViewMode,
     bodyTextFormats: settingsStore.generalSettings.bodyTextFormats,
+    editorToolbar: settingsStore.generalSettings.editorToolbar,
     moreFeaturesSettings: settingsStore.generalSettings.moreFeatures,
     workspaceAgentSettings: settingsStore.workspaceAgentSettings,
     creativePlotStages: options.catalogSnapshot.value?.creativePlotStages ?? [],

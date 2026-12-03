@@ -6,6 +6,7 @@ import type {
   CatalogSnapshot,
   ContextCompactionSettings,
   CreativePlotStage,
+  EditorToolbarSettings,
   GeneralPermissionMode,
   LibraryAgentSettings,
   LongAgentSettings,
@@ -43,6 +44,7 @@ export interface SettingsFeatureModule {
   workspacePaneLayout: WorkspacePaneLayout;
   defaultTextViewMode: TextViewMode;
   bodyTextFormats: BodyTextFormats;
+  editorToolbar: EditorToolbarSettings;
   moreFeaturesSettings: MoreFeaturesSettings;
   workspaceAgentSettings: readonly WorkspaceAgentSettings[];
   creativePlotStages: readonly CreativePlotStage[];

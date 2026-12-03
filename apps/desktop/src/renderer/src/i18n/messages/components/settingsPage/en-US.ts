@@ -16,6 +16,8 @@ export default {
   storageUserDataHistoryDefaultLocationWorkspaceFolder:
     "Storage backup migrate export import transfer user data history default location workspace folder",
   manuscriptText: "Manuscript text",
+  manuscriptTextKeywords:
+    "Manuscript text default display format toolbar button customization visibility AI quick prompts",
   appearance: "Appearance",
   voiceSettings: "Voice models",
   contextSettings: "Context",

@@ -59,6 +59,10 @@ export default {
     "More features settings could not be saved. The last saved visibility and order have been restored.",
   moreFeaturesSaveFailedDetail:
     "More features settings could not be saved. The last saved visibility and order have been restored: {message}",
+  editorToolbarSaveFailed:
+    "Editor toolbar settings could not be saved. The last saved settings have been restored.",
+  editorToolbarSaveFailedDetail:
+    "Editor toolbar settings could not be saved. The last saved settings have been restored: {message}",
   saveFailed:
     "General settings are active for this session, but could not be saved locally.",
   loadFailed: "Could not load general settings. Using defaults.",

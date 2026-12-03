@@ -10,6 +10,7 @@ import {
   watch
 } from "vue";
 import {
+  type EditorToolbarAiPrompt,
   type LongArcId,
   type LongChapterCardId,
   type LongCharacterId,
@@ -62,7 +63,9 @@ import {
 } from "../utils/bookImageInsertion";
 import { useBookImageResolver } from "../composables/bookImageContext";
 import { useBookImageInsertion } from "../composables/useBookImageInsertion";
+import EditorAiQuickPromptPopover from "./EditorAiQuickPromptPopover.vue";
 import PreviewOutlinePopover from "./PreviewOutlinePopover.vue";
+import { useSettingsStore } from "../stores/settingsStore";
 import {
   useLongEditorDeleteDialogs,
   type LongNavigationDeleteTarget
@@ -183,7 +186,50 @@ const emit = defineEmits<{
     batch: LongWorkspaceOperationBatch,
     completion: (impact?: LongWorkspaceImpactConfirmation) => void
   ];
+  triggerAiPrompt: [prompt: EditorToolbarAiPrompt];
+  openBodyTextSettings: [];
 }>();
+
+const settingsStore = useSettingsStore();
+const toolbarSettings = computed(
+  () => settingsStore.generalSettings.editorToolbar
+);
+const toolbarVisibility = computed(() => toolbarSettings.value.visibility);
+const toolbarAiPrompts = computed(() => toolbarSettings.value.aiPrompts);
+const hasToolbarViewTabs = computed(
+  () => toolbarVisibility.value.edit || toolbarVisibility.value.preview
+);
+const showMainOutlineTool = computed(
+  () =>
+    viewMode.value === "preview" &&
+    canUseTextTools.value &&
+    toolbarVisibility.value.outline
+);
+const hasMainTextTools = computed(
+  () =>
+    toolbarVisibility.value.undo ||
+    toolbarVisibility.value.redo ||
+    toolbarVisibility.value.find ||
+    toolbarVisibility.value.replace ||
+    (versionVisible.value && toolbarVisibility.value.versions) ||
+    (bodyFormatVisible.value && toolbarVisibility.value.format) ||
+    showMainOutlineTool.value ||
+    toolbarVisibility.value.aiQuickPrompts
+);
+const showStoryPlotOutlineTool = computed(
+  () => viewMode.value === "preview" && toolbarVisibility.value.outline
+);
+const hasStoryPlotTextTools = computed(
+  () =>
+    toolbarVisibility.value.undo ||
+    toolbarVisibility.value.redo ||
+    toolbarVisibility.value.find ||
+    toolbarVisibility.value.replace ||
+    (versionVisible.value && toolbarVisibility.value.versions) ||
+    (bodyFormatVisible.value && toolbarVisibility.value.format) ||
+    showStoryPlotOutlineTool.value ||
+    toolbarVisibility.value.aiQuickPrompts
+);
 
 const documentStates = ref<Record<string, LongDocumentState>>({});
 const volumeOutlineDrafts = ref<Record<string, LongVolumeOutlineDraft>>({});
@@ -1895,9 +1941,20 @@ onBeforeUnmount(() => {
             class="editor-toolbar-actions"
             @wheel="handleHorizontalOverflowWheel"
           >
-            <span v-if="showRelatedFileTabs" class="toolbar-separator" />
-            <div class="view-tabs" role="tablist" :aria-label="t('textView')">
+            <span
+              v-if="
+                showRelatedFileTabs && (hasToolbarViewTabs || hasMainTextTools)
+              "
+              class="toolbar-separator"
+            />
+            <div
+              v-if="hasToolbarViewTabs"
+              class="view-tabs"
+              role="tablist"
+              :aria-label="t('textView')"
+            >
               <button
+                v-if="toolbarVisibility.edit"
                 type="button"
                 role="tab"
                 :aria-selected="viewMode === 'edit'"
@@ -1908,6 +1965,7 @@ onBeforeUnmount(() => {
                 {{ t("edit") }}
               </button>
               <button
+                v-if="toolbarVisibility.preview"
                 type="button"
                 role="tab"
                 :aria-selected="viewMode === 'preview'"
@@ -1918,8 +1976,12 @@ onBeforeUnmount(() => {
                 {{ t("preview") }}
               </button>
             </div>
-            <span class="toolbar-separator" />
+            <span
+              v-if="hasToolbarViewTabs && hasMainTextTools"
+              class="toolbar-separator"
+            />
             <div
+              v-if="hasMainTextTools"
               class="long-editor-text-tools"
               role="group"
               :aria-label="t('textActions')"
@@ -1933,6 +1995,7 @@ onBeforeUnmount(() => {
                 :version-visible="versionVisible"
                 :format-visible="bodyFormatVisible"
                 :format-disabled="bodyFormatDisabled"
+                :visibility="toolbarVisibility"
                 @undo="undo"
                 @redo="redo"
                 @toggle-find="toggleFindPanel"
@@ -1940,13 +2003,19 @@ onBeforeUnmount(() => {
                 @versions="versionOpen = true"
               />
               <PreviewOutlinePopover
-                v-if="viewMode === 'preview' && canUseTextTools"
+                v-if="showMainOutlineTool"
                 icon-only
                 :content="currentVisibleContent"
                 :preview-element="documentPreview"
                 :document-key="
                   currentSelectionFile?.file.id ?? selection?.key ?? ''
                 "
+              />
+              <EditorAiQuickPromptPopover
+                v-if="toolbarVisibility.aiQuickPrompts"
+                :prompts="toolbarAiPrompts"
+                @select="emit('triggerAiPrompt', $event)"
+                @open-settings="emit('openBodyTextSettings')"
               />
             </div>
           </div>
@@ -2124,13 +2193,20 @@ onBeforeUnmount(() => {
                   :aria-label="t('storyEventName')"
                   @change="updateStoryPlotTitle(currentStoryPlot.id, $event)"
                 />
-                <div class="long-story-plot-text-toolbar">
+                <div
+                  v-if="
+                    hasToolbarViewTabs || hasStoryPlotTextTools || findPanelOpen
+                  "
+                  class="long-story-plot-text-toolbar"
+                >
                   <div
+                    v-if="hasToolbarViewTabs"
                     class="view-tabs"
                     role="tablist"
                     :aria-label="t('textView')"
                   >
                     <button
+                      v-if="toolbarVisibility.edit"
                       type="button"
                       role="tab"
                       :aria-selected="viewMode === 'edit'"
@@ -2141,6 +2217,7 @@ onBeforeUnmount(() => {
                       {{ t("edit") }}
                     </button>
                     <button
+                      v-if="toolbarVisibility.preview"
                       type="button"
                       role="tab"
                       :aria-selected="viewMode === 'preview'"
@@ -2151,8 +2228,12 @@ onBeforeUnmount(() => {
                       {{ t("preview") }}
                     </button>
                   </div>
-                  <span class="toolbar-separator" />
+                  <span
+                    v-if="hasToolbarViewTabs && hasStoryPlotTextTools"
+                    class="toolbar-separator"
+                  />
                   <div
+                    v-if="hasStoryPlotTextTools || findPanelOpen"
                     class="long-editor-text-tools"
                     role="group"
                     :aria-label="t('textActions')"
@@ -2166,6 +2247,7 @@ onBeforeUnmount(() => {
                       :version-visible="versionVisible"
                       :format-visible="bodyFormatVisible"
                       :format-disabled="bodyFormatDisabled"
+                      :visibility="toolbarVisibility"
                       @undo="undo"
                       @redo="redo"
                       @toggle-find="toggleFindPanel"
@@ -2173,11 +2255,17 @@ onBeforeUnmount(() => {
                       @versions="versionOpen = true"
                     />
                     <PreviewOutlinePopover
-                      v-if="viewMode === 'preview'"
+                      v-if="showStoryPlotOutlineTool"
                       icon-only
                       :content="currentVisibleContent"
                       :preview-element="documentPreview"
                       :document-key="currentStoryPlot.id"
+                    />
+                    <EditorAiQuickPromptPopover
+                      v-if="toolbarVisibility.aiQuickPrompts"
+                      :prompts="toolbarAiPrompts"
+                      @select="emit('triggerAiPrompt', $event)"
+                      @open-settings="emit('openBodyTextSettings')"
                     />
 
                     <LongEditorFindReplaceBar

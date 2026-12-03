@@ -16,6 +16,7 @@ import {
   CATALOG_LIBRARY_ENTRY_MAX_CHARACTERS,
   CATALOG_LIBRARY_OVERVIEW_MAX_CHARACTERS,
   type BodyTextKind,
+  type EditorToolbarAiPrompt,
   type TextViewMode
 } from "@deepwrite/contracts";
 import type {
@@ -89,7 +90,9 @@ import {
   useBookImageResolver
 } from "../composables/bookImageContext";
 import { useBookImageInsertion } from "../composables/useBookImageInsertion";
+import EditorAiQuickPromptPopover from "./EditorAiQuickPromptPopover.vue";
 import PreviewOutlinePopover from "./PreviewOutlinePopover.vue";
+import { useSettingsStore } from "../stores/settingsStore";
 import { AcademicReferenceCardBar } from "./lazyAppComponents";
 import { academicTreeT } from "./academic/academicTreeLabels";
 
@@ -146,7 +149,33 @@ const emit = defineEmits<{
   selectDraftFile: [fileKind: DraftFileKind];
   selectEntrySearchResult: [documentId: string];
   prepareEntrySearch: [];
+  triggerAiPrompt: [prompt: EditorToolbarAiPrompt];
+  openBodyTextSettings: [];
 }>();
+
+const settingsStore = useSettingsStore();
+const toolbarSettings = computed(
+  () => settingsStore.generalSettings.editorToolbar
+);
+const toolbarVisibility = computed(() => toolbarSettings.value.visibility);
+const toolbarAiPrompts = computed(() => toolbarSettings.value.aiPrompts);
+const hasViewTabs = computed(
+  () => toolbarVisibility.value.edit || toolbarVisibility.value.preview
+);
+const showOutlineTool = computed(
+  () => viewMode.value === "preview" && toolbarVisibility.value.outline
+);
+const hasTextTools = computed(
+  () =>
+    toolbarVisibility.value.undo ||
+    toolbarVisibility.value.redo ||
+    toolbarVisibility.value.find ||
+    toolbarVisibility.value.replace ||
+    (versionVisible.value && toolbarVisibility.value.versions) ||
+    (bodyFormatVisible.value && toolbarVisibility.value.format) ||
+    showOutlineTool.value ||
+    toolbarVisibility.value.aiQuickPrompts
+);
 
 const bookImageContext = useBookImageContext();
 function countEditorCharacters(value: string): number {
@@ -881,11 +910,20 @@ onBeforeUnmount(() => {
       >
         <slot name="toolbar-start" />
         <span
-          v-if="showDraftFileTabs || $slots['related-files']"
+          v-if="
+            (showDraftFileTabs || $slots['related-files']) &&
+            (hasViewTabs || hasTextTools)
+          "
           class="toolbar-separator"
         />
-        <div class="view-tabs" role="tablist" :aria-label="t('textView')">
+        <div
+          v-if="hasViewTabs"
+          class="view-tabs"
+          role="tablist"
+          :aria-label="t('textView')"
+        >
           <button
+            v-if="toolbarVisibility.edit"
             type="button"
             role="tab"
             :aria-selected="viewMode === 'edit'"
@@ -895,6 +933,7 @@ onBeforeUnmount(() => {
             {{ t("edit") }}
           </button>
           <button
+            v-if="toolbarVisibility.preview"
             type="button"
             role="tab"
             :aria-selected="viewMode === 'preview'"
@@ -904,8 +943,9 @@ onBeforeUnmount(() => {
             {{ t("preview") }}
           </button>
         </div>
-        <span class="toolbar-separator" />
+        <span v-if="hasViewTabs && hasTextTools" class="toolbar-separator" />
         <div
+          v-if="hasTextTools"
           class="editor-text-tools"
           role="group"
           :aria-label="t('textActions')"
@@ -924,6 +964,7 @@ onBeforeUnmount(() => {
                 ? t('formatAllManuscriptBodies')
                 : undefined
             "
+            :visibility="toolbarVisibility"
             @undo="undo"
             @redo="redo"
             @toggle-find="toggleFindPanel"
@@ -931,11 +972,17 @@ onBeforeUnmount(() => {
             @versions="versionOpen = true"
           />
           <PreviewOutlinePopover
-            v-if="viewMode === 'preview'"
+            v-if="showOutlineTool"
             icon-only
             :content="content"
             :preview-element="documentPreview"
             :document-key="activeScrollMemoryKey"
+          />
+          <EditorAiQuickPromptPopover
+            v-if="toolbarVisibility.aiQuickPrompts"
+            :prompts="toolbarAiPrompts"
+            @select="emit('triggerAiPrompt', $event)"
+            @open-settings="emit('openBodyTextSettings')"
           />
         </div>
       </div>

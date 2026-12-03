@@ -16,6 +16,8 @@ export default {
   storageUserDataHistoryDefaultLocationWorkspaceFolder:
     "存储 备份 迁移 导出 导入 换机 用户数据 历史记录 默认位置 工作目录",
   manuscriptText: "正文文本",
+  manuscriptTextKeywords:
+    "正文文本 默认显示 一键规范格式 按钮定制 工具栏 显示 隐藏 AI 快捷指令 提示词",
   appearance: "外观",
   voiceSettings: "语音模型",
   contextSettings: "上下文",

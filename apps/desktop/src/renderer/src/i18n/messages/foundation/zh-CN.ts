@@ -49,6 +49,9 @@ export default {
     "更多功能配置保存失败，已恢复为上次保存的显示与顺序。",
   moreFeaturesSaveFailedDetail:
     "更多功能配置保存失败，已恢复为上次保存的显示与顺序：{message}",
+  editorToolbarSaveFailed: "正文工具栏配置保存失败，已恢复为上次保存的设置。",
+  editorToolbarSaveFailedDetail:
+    "正文工具栏配置保存失败，已恢复为上次保存的设置：{message}",
   saveFailed: "常规设置已在本次运行中生效，但暂时无法写入本机",
   loadFailed: "加载常规设置失败，已使用默认设置",
   autoSaveFailed: "自动保存设置已生效，但暂时无法写入本机配置",

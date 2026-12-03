@@ -10,9 +10,11 @@ import {
 } from "../composables/officialAgentPickerContext";
 import { useAntigravityWriteback } from "../composables/useAntigravityWriteback";
 import { useSettingsStore } from "../stores/settingsStore";
+import { useLayoutStore } from "../stores/layoutStore";
+import { useEditorAiQuickPromptAction } from "../composables/useEditorAiQuickPromptAction";
 import { builtinAgentLabel } from "../i18n/builtinLabels";
 import { createScopedTranslator } from "../i18n";
-import { computed, provide, watch } from "vue";
+import { computed, provide, ref, watch } from "vue";
 import type {
   AgentTeamRunMode,
   LongArcId,
@@ -97,6 +99,7 @@ const emit = defineEmits<{
   newConversation: [];
   selectConversation: [sessionId: string];
   openAntigravitySettings: [];
+  openBodyTextSettings: [];
   send: [
     request: UserPromptAttachment[] | ConversationMessageRewriteRequest,
     completion?: (started: boolean) => void
@@ -189,6 +192,8 @@ const emit = defineEmits<{
 }>();
 
 const settings = useSettingsStore();
+const layoutStore = useLayoutStore();
+const conversationRef = ref<{ focusInput?: () => void } | null>(null);
 const antigravityPicker = useAntigravityPicker(
   () => props.book?.id,
   () => props.conversationController,
@@ -331,6 +336,22 @@ function forwardPreviewMutation(
 ): void {
   emit("previewMutation", batch, completion);
 }
+
+const { triggerAiPrompt } = useEditorAiQuickPromptAction({
+  conversation: () => props.conversationController,
+  paneLayout: () => props.paneLayout,
+  rightCollapsed: () => props.rightCollapsed,
+  expandConversationPane: () => layoutStore.setPaneCollapsed("right", false),
+  focusComposer: () => conversationRef.value?.focusInput?.(),
+  setDraft: (value) => emit("update:draft", value),
+  preparing: () =>
+    antigravityPicker.preparing.value || props.sendPreflightPending,
+  canSend: () =>
+    !antigravityPicker.preparing.value &&
+    !props.sendPreflightPending &&
+    props.sendContextReady,
+  send: () => emit("send", [])
+});
 </script>
 
 <template>
@@ -351,6 +372,7 @@ function forwardPreviewMutation(
       </button>
       <AgentConversation
         v-if="conversationController && agentProfile"
+        ref="conversationRef"
         class="long-agent-conversation"
         v-model:draft="conversationDraft"
         :messages="conversationController.messages.value"
@@ -491,6 +513,8 @@ function forwardPreviewMutation(
         @save-plot-point-content="forwardSavePlotPointContent"
         @preview-mutation="forwardPreviewMutation"
         @mutation="forwardMutation"
+        @trigger-ai-prompt="triggerAiPrompt"
+        @open-body-text-settings="emit('openBodyTextSettings')"
       />
     </div>
     <LongWorkspacePanePlaceholder

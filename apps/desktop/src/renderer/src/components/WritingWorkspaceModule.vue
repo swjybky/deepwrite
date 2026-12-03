@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { provide } from "vue";
+import { provide, ref } from "vue";
 import {
   ANTIGRAVITY_PICKER_CONTEXT,
   useAntigravityPicker
@@ -10,6 +10,8 @@ import {
 } from "../composables/officialAgentPickerContext";
 import { useAntigravityWriteback } from "../composables/useAntigravityWriteback";
 import { useSettingsStore } from "../stores/settingsStore";
+import { useLayoutStore } from "../stores/layoutStore";
+import { useEditorAiQuickPromptAction } from "../composables/useEditorAiQuickPromptAction";
 import AntigravityWritebackCard from "./AntigravityWritebackCard.vue";
 import { provideBookImageContext } from "../composables/bookImageContext";
 import type {
@@ -152,6 +154,7 @@ const emit = defineEmits<{
   newConversation: [];
   selectConversation: [sessionId: string];
   openAntigravitySettings: [];
+  openBodyTextSettings: [];
   send: [attachments: UserPromptAttachment[]];
   stop: [];
   suggestion: [value: string];
@@ -186,11 +189,25 @@ const emit = defineEmits<{
 }>();
 
 const ownsAcademicDialogHost = useAcademicDialogHostClaim();
+const layoutStore = useLayoutStore();
+const conversationRef = ref<{ focusInput?: () => void } | null>(null);
+const { triggerAiPrompt } = useEditorAiQuickPromptAction({
+  conversation: () => props.conversationController,
+  paneLayout: () => props.paneLayout,
+  rightCollapsed: () => props.rightCollapsed,
+  expandConversationPane: () => layoutStore.setPaneCollapsed("right", false),
+  focusComposer: () => conversationRef.value?.focusInput?.(),
+  setDraft: (value) => emit("update:draft", value),
+  preparing: () => antigravityPicker.preparing.value,
+  canSend: () => !antigravityPicker.preparing.value,
+  send: () => emit("send", [])
+});
 </script>
 
 <template>
   <AgentConversation
     v-if="paneLayout === 'agent-editor' || !rightCollapsed"
+    ref="conversationRef"
     v-bind="conversationContext"
     :right-pane="paneLayout === 'editor-agent'"
     :messages="conversationController.messages.value"
@@ -272,6 +289,8 @@ const ownsAcademicDialogHost = useAcademicDialogHostClaim();
     @select-draft-file="emit('selectDraftFile', $event)"
     @select-entry-search-result="emit('selectEntrySearchResult', $event)"
     @prepare-entry-search="emit('prepareEntrySearch')"
+    @trigger-ai-prompt="triggerAiPrompt"
+    @open-body-text-settings="emit('openBodyTextSettings')"
   />
 
   <WorkspacePaneResizer />

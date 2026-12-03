@@ -1,6 +1,7 @@
 import {
   type BodyTextFormatChange,
   type DeepWriteApi,
+  type EditorToolbarSettings,
   type GeneralPermissionMode,
   type GeneralSettings,
   type MoreFeaturesSettings,
@@ -9,6 +10,7 @@ import {
 } from "@deepwrite/contracts";
 import {
   createDefaultGeneralSettings,
+  EditorToolbarSettingsSchema,
   MoreFeaturesSettingsSchema,
   maxTextAttachmentCharactersForBudget
 } from "@deepwrite/contracts/renderer";
@@ -79,11 +81,14 @@ export function useGeneralSettingsCoordinator(
   let saveRequestedWhileLoading = false;
   let localPatch: Partial<GeneralSettings> = {};
   let bodyTextPatch: Partial<GeneralSettings["bodyTextFormats"]> = {};
+  let savedEditorToolbar = options.settings.value.editorToolbar;
   let savedMoreFeatures = options.settings.value.moreFeatures;
   let savedTaskNotification = options.settings.value.taskNotification;
   let savedVersionHistoryEnabled = options.settings.value.versionHistoryEnabled;
   let savedExperimentalAntigravity =
     options.settings.value.experimentalAntigravity;
+  let editorToolbarRevision = 0;
+  let savedEditorToolbarRevision = 0;
   let moreFeaturesRevision = 0;
   let savedMoreFeaturesRevision = 0;
   let saveRevision = 0;
@@ -102,6 +107,7 @@ export function useGeneralSettingsCoordinator(
     const api = options.api();
     if (!api || disposed) return;
     const snapshot = { ...options.settings.value };
+    const toolbarRevision = editorToolbarRevision;
     const featureRevision = moreFeaturesRevision;
     const revision = ++saveRevision;
     const operation = saveChain
@@ -111,8 +117,13 @@ export function useGeneralSettingsCoordinator(
         savedTaskNotification = saved.settings.taskNotification;
         savedVersionHistoryEnabled = saved.settings.versionHistoryEnabled;
         savedExperimentalAntigravity = saved.settings.experimentalAntigravity;
+        savedEditorToolbar = saved.settings.editorToolbar;
+        savedEditorToolbarRevision = toolbarRevision;
         savedMoreFeatures = saved.settings.moreFeatures;
         savedMoreFeaturesRevision = featureRevision;
+        if (toolbarRevision > 0 && revision === saveRevision) {
+          applyLocalPatch({ editorToolbar: savedEditorToolbar });
+        }
         if (featureRevision > 0 && revision === saveRevision) {
           applyLocalPatch({ moreFeatures: savedMoreFeatures });
         }
@@ -163,6 +174,13 @@ export function useGeneralSettingsCoordinator(
           applyLocalPatch({ taskNotification: savedTaskNotification });
         }
       }
+      const restoredEditorToolbar =
+        revision === saveRevision &&
+        toolbarRevision > savedEditorToolbarRevision;
+      if (restoredEditorToolbar) {
+        applyLocalPatch({ editorToolbar: savedEditorToolbar });
+        savedEditorToolbarRevision = toolbarRevision;
+      }
       const restoredMoreFeatures =
         revision === saveRevision &&
         featureRevision > savedMoreFeaturesRevision;
@@ -175,19 +193,23 @@ export function useGeneralSettingsCoordinator(
           ? antigravityT("saveFailed")
           : error instanceof Error
             ? t(
-                restoredMoreFeatures
-                  ? "moreFeaturesSaveFailedDetail"
-                  : notificationSaveFailed
-                    ? "taskNotificationSaveFailedDetail"
-                    : "saveFailedDetail",
+                restoredEditorToolbar
+                  ? "editorToolbarSaveFailedDetail"
+                  : restoredMoreFeatures
+                    ? "moreFeaturesSaveFailedDetail"
+                    : notificationSaveFailed
+                      ? "taskNotificationSaveFailedDetail"
+                      : "saveFailedDetail",
                 { message: error.message }
               )
             : t(
-                restoredMoreFeatures
-                  ? "moreFeaturesSaveFailed"
-                  : notificationSaveFailed
-                    ? "taskNotificationSaveFailed"
-                    : "saveFailed"
+                restoredEditorToolbar
+                  ? "editorToolbarSaveFailed"
+                  : restoredMoreFeatures
+                    ? "moreFeaturesSaveFailed"
+                    : notificationSaveFailed
+                      ? "taskNotificationSaveFailed"
+                      : "saveFailed"
               )
       );
     });
@@ -225,6 +247,7 @@ export function useGeneralSettingsCoordinator(
       const settings = shouldPersistLegacyAutoSave
         ? { ...snapshot.settings, autoSave: true }
         : snapshot.settings;
+      savedEditorToolbar = settings.editorToolbar;
       savedMoreFeatures = settings.moreFeatures;
       savedTaskNotification = settings.taskNotification;
       savedVersionHistoryEnabled = settings.versionHistoryEnabled;
@@ -364,6 +387,14 @@ export function useGeneralSettingsCoordinator(
     queueSave();
   }
 
+  function updateEditorToolbar(editorToolbar: EditorToolbarSettings): void {
+    editorToolbarRevision += 1;
+    applyLocalPatch({
+      editorToolbar: EditorToolbarSettingsSchema.parse(editorToolbar)
+    });
+    queueSave();
+  }
+
   function updateMoreFeatures(moreFeatures: MoreFeaturesSettings): void {
     moreFeaturesRevision += 1;
     applyLocalPatch({
@@ -410,6 +441,7 @@ export function useGeneralSettingsCoordinator(
     updateAutoSave,
     updateDefaultTextViewMode,
     updateBodyTextFormat,
+    updateEditorToolbar,
     updateMoreFeatures,
     updateLanguage,
     updatePermissionMode,
