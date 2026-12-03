@@ -602,7 +602,11 @@ export const CatalogLoadDraftRecoveryCommandEnvelopeSchema =
 export const CatalogSaveDraftRecoveryCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("catalog.saveDraftRecovery"),
-    payload: z.object({ drafts: CatalogDraftRecoverySchema })
+    payload: z.object({
+      drafts: CatalogDraftRecoverySchema,
+      incremental: z.boolean().optional(),
+      removedIds: z.array(CatalogIdSchema).optional()
+    })
   });
 
 export const CatalogCreateShortBookCommandEnvelopeSchema =

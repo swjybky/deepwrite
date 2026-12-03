@@ -30,6 +30,13 @@ const emit = defineEmits<{
   ];
 }>();
 const editingChapterCardId = ref(props.chapterCardId);
+watch(
+  () => props.chapterCardId,
+  (nextChapterCardId) => {
+    editingChapterCardId.value = nextChapterCardId;
+  },
+  { flush: "sync" }
+);
 const binding = useLongChapterPlotBinding({
   bookId: () => props.bookId,
   chapterCardId: () => editingChapterCardId.value,

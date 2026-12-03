@@ -152,17 +152,45 @@ function sliceCodePoints(
   offset = 0,
   limit?: number
 ): { slice: string; totalCharacters: number; hasMore: boolean } {
-  const chars = Array.from(content);
-  const totalCharacters = chars.length;
-  const safeOffset = Math.min(offset, totalCharacters);
+  const len = content.length;
+  const startTarget = Math.max(0, offset);
+  const endTarget =
+    limit === undefined
+      ? Number.POSITIVE_INFINITY
+      : startTarget + Math.max(0, limit);
+  let cpCount = 0;
+  let sliceStart = len;
+  let sliceEnd = len;
+  for (let i = 0; i < len;) {
+    if (cpCount === startTarget) sliceStart = i;
+    const code = content.charCodeAt(i);
+    const step =
+      code >= 0xd800 &&
+      code <= 0xdbff &&
+      i + 1 < len &&
+      content.charCodeAt(i + 1) >= 0xdc00 &&
+      content.charCodeAt(i + 1) <= 0xdfff
+        ? 2
+        : 1;
+    cpCount += 1;
+    i += step;
+    if (cpCount === endTarget) sliceEnd = i;
+  }
+  if (startTarget >= cpCount) {
+    sliceStart = len;
+    sliceEnd = len;
+  } else if (endTarget >= cpCount) {
+    sliceEnd = len;
+  }
+  const safeOffset = Math.min(startTarget, cpCount);
   const end =
     limit === undefined
-      ? totalCharacters
-      : Math.min(totalCharacters, safeOffset + limit);
+      ? cpCount
+      : Math.min(cpCount, safeOffset + Math.max(0, limit));
   return {
-    slice: chars.slice(safeOffset, end).join(""),
-    totalCharacters,
-    hasMore: end < totalCharacters
+    slice: sliceStart < sliceEnd ? content.slice(sliceStart, sliceEnd) : "",
+    totalCharacters: cpCount,
+    hasMore: end < cpCount
   };
 }
 
@@ -1163,6 +1191,7 @@ export class MysteryProjectStore {
       const hits: MysterySearchHit[] = [];
       let totalHits = 0;
       for (const target of targets) {
+        if (hits.length >= input.limit) break;
         const file = await this.readOptionalText(
           root,
           mysteryDocumentRelativePath(target)
@@ -1171,17 +1200,15 @@ export class MysteryProjectStore {
         const matched = buildSearchSnippet(file.content, input.query);
         if (matched.count === 0) continue;
         totalHits += 1;
-        if (hits.length < input.limit) {
-          hits.push({
-            target,
-            targetKey: mysteryDocumentTargetKey(target),
-            stage: mysteryStageForTarget(target),
-            title: mysteryDocumentTitle(manifest, target),
-            playerVisible: isMysteryPlayerVisibleTarget(target),
-            snippet: matched.snippet,
-            matchCount: matched.count
-          });
-        }
+        hits.push({
+          target,
+          targetKey: mysteryDocumentTargetKey(target),
+          stage: mysteryStageForTarget(target),
+          title: mysteryDocumentTitle(manifest, target),
+          playerVisible: isMysteryPlayerVisibleTarget(target),
+          snippet: matched.snippet,
+          matchCount: matched.count
+        });
       }
       return MysterySearchResultSchema.parse({
         bookId: manifest.id,

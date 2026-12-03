@@ -147,41 +147,72 @@ export class MaterialQueryService {
       );
     const matches: MaterialCatalogEntry[] = [];
     const onDemandLibraries = new Set<string>();
-    for (const candidate of candidates) {
-      try {
-        if (input.mode === "search" && input.query?.trim()) {
-          const { content, cached } = await this.read(candidate);
+    const start = input.cursor ?? 0;
+    const end = start + input.limit;
+    const searchQuery = input.mode === "search" ? input.query?.trim() : "";
+    if (searchQuery) {
+      const batchSize = 4;
+      for (
+        let i = 0;
+        i < candidates.length && matches.length <= end;
+        i += batchSize
+      ) {
+        const batch = candidates.slice(i, i + batchSize);
+        const results = await Promise.all(
+          batch.map(async (candidate) => {
+            try {
+              return {
+                ok: true as const,
+                candidate,
+                data: await this.read(candidate)
+              };
+            } catch {
+              return { ok: false as const, candidate };
+            }
+          })
+        );
+        for (const result of results) {
+          if (matches.length > end) break;
+          if (!result.ok) {
+            if (notices.length < 20)
+              notices.push(
+                `素材「${result.candidate.title}」暂时无法读取，请刷新后重试。`
+              );
+            continue;
+          }
+          const { content, cached } = result.data;
           if (
             cached.hasBody &&
             [
               content,
-              candidate.title,
+              result.candidate.title,
               cached.configuredName ?? "",
               cached.entry.metadata.description
-            ].some((text) => text.includes(input.query!.trim()))
+            ].some((text) => text.includes(searchQuery))
           ) {
-            const start = Math.max(
-              0,
-              content.indexOf(input.query!.trim()) - 40
-            );
+            const snippetStart = Math.max(0, content.indexOf(searchQuery) - 40);
             matches.push({
               ...cached.entry,
               matchSnippet: materialPreview(
-                content.slice(start, start + 220),
+                content.slice(snippetStart, snippetStart + 220),
                 220
               )
             });
           }
-        } else {
+        }
+      }
+    } else {
+      for (const candidate of candidates) {
+        try {
           const cached = await this.indexed(candidate);
           if (cached.readOnDemand) onDemandLibraries.add(candidate.libraryId);
           else if (cached.hasBody) matches.push(cached.entry);
+        } catch {
+          if (notices.length < 20)
+            notices.push(
+              `素材「${candidate.title}」暂时无法读取，请刷新后重试。`
+            );
         }
-      } catch {
-        if (notices.length < 20)
-          notices.push(
-            `素材「${candidate.title}」暂时无法读取，请刷新后重试。`
-          );
       }
     }
     // One library introduction replaces any number of hidden chapter entries.
@@ -197,8 +228,6 @@ export class MaterialQueryService {
           );
       }
     }
-    const start = input.cursor ?? 0;
-    const end = start + input.limit;
     return MaterialQueryResultSchema.parse({
       status: "ok",
       entries: matches.slice(start, end),

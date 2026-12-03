@@ -64,7 +64,7 @@ describe("draft recovery persistence", () => {
     await persistence.flush();
     saveDraftRecovery.mockImplementationOnce(() => pending.promise);
     drafts.value = { chapter: draft("尚未确认保存的正文") };
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(800);
     let finished = false;
     const closing = persistence.flush({ strict: true });
     const result = expect(closing).rejects.toThrow("草稿尚未保存");
@@ -82,7 +82,8 @@ describe("draft recovery persistence", () => {
     expect(saveDraftRecovery).toHaveBeenLastCalledWith(
       expect.objectContaining({
         chapter: expect.objectContaining({ content: "尚未确认保存的正文正文" })
-      })
+      }),
+      { incremental: true }
     );
   });
 
@@ -137,8 +138,16 @@ describe("draft recovery persistence", () => {
 
     expect(drafts.value.shared?.title).toBe("窗口内较新");
     expect(drafts.value.diskOnly?.title).toBe("磁盘独有");
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(799);
+    expect(saveDraftRecovery).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
     expect(saveDraftRecovery).toHaveBeenCalledOnce();
+    expect(saveDraftRecovery).toHaveBeenLastCalledWith(
+      {
+        shared: expect.objectContaining({ title: "窗口内较新" })
+      },
+      { incremental: true }
+    );
   });
 
   it("does not replace or persist live drafts after a recovery read failure", async () => {
@@ -170,7 +179,6 @@ describe("draft recovery persistence", () => {
     const firstSave = deferred<void>();
     const saveDraftRecovery = vi
       .fn()
-      .mockResolvedValueOnce(undefined)
       .mockImplementationOnce(() => firstSave.promise)
       .mockResolvedValueOnce(undefined);
     const drafts = shallowRef<Record<string, EditorDraftState>>({});
@@ -188,12 +196,12 @@ describe("draft recovery persistence", () => {
     saveDraftRecovery.mockClear();
 
     drafts.value = { chapter: draft("版本 A") };
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(800);
     expect(saveDraftRecovery).toHaveBeenCalledOnce();
     expect(saveDraftRecovery.mock.calls[0]?.[0].chapter?.title).toBe("版本 A");
 
     drafts.value = { chapter: draft("版本 B") };
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(800);
     expect(saveDraftRecovery).toHaveBeenCalledOnce();
 
     firstSave.resolve();
@@ -203,11 +211,54 @@ describe("draft recovery persistence", () => {
     expect(saveDraftRecovery.mock.calls[1]?.[0].chapter?.title).toBe("版本 B");
   });
 
+  it("sends only changed dirty drafts and removed ids incrementally", async () => {
+    const saveDraftRecovery = vi.fn(async () => undefined);
+    const drafts = shallowRef<Record<string, EditorDraftState>>({});
+    const persistence = useDraftRecoveryPersistence({
+      drafts,
+      api: () => ({
+        loadDraftRecovery: async () => ({
+          unchanged: recovery("未修改草稿")
+        }),
+        saveDraftRecovery
+      }),
+      warning: vi.fn(),
+      now: () => NOW
+    });
+
+    await persistence.load();
+    await persistence.flush();
+    expect(saveDraftRecovery).not.toHaveBeenCalled();
+
+    drafts.value = {
+      ...drafts.value,
+      edited: draft("新增草稿")
+    };
+    await vi.advanceTimersByTimeAsync(800);
+    expect(saveDraftRecovery).toHaveBeenCalledOnce();
+    expect(saveDraftRecovery).toHaveBeenLastCalledWith(
+      {
+        edited: expect.objectContaining({ title: "新增草稿" })
+      },
+      { incremental: true }
+    );
+
+    drafts.value = {
+      unchanged: drafts.value.unchanged!,
+      edited: { ...drafts.value.edited!, dirty: false }
+    };
+    await vi.advanceTimersByTimeAsync(800);
+    expect(saveDraftRecovery).toHaveBeenCalledTimes(2);
+    expect(saveDraftRecovery).toHaveBeenLastCalledWith(
+      {},
+      { incremental: true, removedIds: ["edited"] }
+    );
+  });
+
   it("shares an in-flight flush between before-unload and disposal", async () => {
     const pendingSave = deferred<void>();
     const saveDraftRecovery = vi
       .fn()
-      .mockResolvedValueOnce(undefined)
       .mockImplementationOnce(() => pendingSave.promise);
     const drafts = shallowRef<Record<string, EditorDraftState>>({});
     const persistence = useDraftRecoveryPersistence({

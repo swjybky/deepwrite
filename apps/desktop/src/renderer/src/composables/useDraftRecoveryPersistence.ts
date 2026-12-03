@@ -10,9 +10,17 @@ import {
 
 const t = createScopedTranslator("workspace");
 
+export interface DraftRecoverySaveOptions {
+  incremental?: boolean;
+  removedIds?: readonly string[];
+}
+
 export interface DraftRecoveryApi {
   loadDraftRecovery(): Promise<CatalogDraftRecovery>;
-  saveDraftRecovery(drafts: CatalogDraftRecovery): Promise<void>;
+  saveDraftRecovery(
+    drafts: CatalogDraftRecovery,
+    options?: DraftRecoverySaveOptions
+  ): Promise<void>;
 }
 
 export interface DraftRecoveryPersistenceOptions {
@@ -36,7 +44,21 @@ export interface DraftRecoveryPersistence {
   dispose(): Promise<void>;
 }
 
-const DEFAULT_DEBOUNCE_MS = 250;
+const DEFAULT_DEBOUNCE_MS = 800;
+
+function sameRecoveryEntry(
+  left: CatalogDraftRecovery[string] | undefined,
+  right: CatalogDraftRecovery[string]
+): boolean {
+  return (
+    left !== undefined &&
+    left.title === right.title &&
+    left.content === right.content &&
+    left.recoveryUpdatedAt === right.recoveryUpdatedAt &&
+    left.baseRevision === right.baseRevision &&
+    left.baseProjectRevision === right.baseProjectRevision
+  );
+}
 
 function loadWarning(error: unknown): string {
   return error instanceof Error
@@ -72,6 +94,7 @@ export function useDraftRecoveryPersistence(
   let lastFailedRevision = -1;
   let disposing = false;
   let disposed = false;
+  const persistedDrafts = new Map<string, CatalogDraftRecovery[string]>();
 
   function cancelTimer(): void {
     if (timer === undefined) return;
@@ -125,6 +148,12 @@ export function useDraftRecoveryPersistence(
           {},
           clock
         );
+        persistedDrafts.clear();
+        for (const [id, entry] of Object.entries(coreDrafts)) {
+          if (entry.dirty) {
+            persistedDrafts.set(id, entry);
+          }
+        }
         const liveDrafts = dirtyDraftRecovery(options.drafts.value);
         const mergedDrafts = mergeRecoveredEditorDrafts(
           coreDrafts,
@@ -154,16 +183,51 @@ export function useDraftRecoveryPersistence(
     }
   }
 
+  function collectIncrementalDelta(
+    current: Readonly<Record<string, EditorDraftState>>
+  ): { upsert: CatalogDraftRecovery; removedIds: string[] } {
+    const dirty = dirtyDraftRecovery(current);
+    const upsert: CatalogDraftRecovery = {};
+    const removedIds: string[] = [];
+    for (const [id, entry] of Object.entries(dirty)) {
+      if (!sameRecoveryEntry(persistedDrafts.get(id), entry)) {
+        upsert[id] = entry;
+      }
+    }
+    for (const id of persistedDrafts.keys()) {
+      if (!dirty[id]) removedIds.push(id);
+    }
+    return { upsert, removedIds };
+  }
+
   async function drain(): Promise<void> {
     while (!disposed && phase.value === "ready") {
       const targetRevision = revision;
       if (targetRevision <= persistedRevision) return;
       const api = options.api();
       if (!api) return;
-      const snapshot = dirtyDraftRecovery(options.drafts.value);
+      const { upsert, removedIds } = collectIncrementalDelta(
+        options.drafts.value
+      );
+      if (Object.keys(upsert).length === 0 && removedIds.length === 0) {
+        persistedRevision = targetRevision;
+        lastFailedRevision = -1;
+        warningShown = false;
+        notifyPendingFailure = false;
+        continue;
+      }
 
       try {
-        await api.saveDraftRecovery(snapshot);
+        await api.saveDraftRecovery(upsert, {
+          incremental: true,
+          ...(removedIds.length ? { removedIds } : {})
+        });
+        for (const [id, entry] of Object.entries(upsert)) {
+          persistedDrafts.set(id, entry);
+        }
+        for (const id of removedIds) {
+          persistedDrafts.delete(id);
+        }
         persistedRevision = targetRevision;
         lastFailedRevision = -1;
         warningShown = false;

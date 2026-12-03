@@ -187,18 +187,18 @@ export function trackExternalRun(
       }
     }
     if (target) {
-      const identity: ExternalRunRecovery = {
-        runId,
-        sessionId,
-        assistantId: assistant.id,
-        target,
-        lastStatus: snapshot.status,
-        ...(mode ? { mode } : {}),
-        ...(internalRunId ? { internalRunId } : {})
-      };
-      const nextKey = JSON.stringify(identity);
+      const nextKey = `${snapshot.status}\0${internalRunId ?? ""}`;
       if (nextKey !== identityKey) {
         identityKey = nextKey;
+        const identity: ExternalRunRecovery = {
+          runId,
+          sessionId,
+          assistantId: assistant.id,
+          target,
+          lastStatus: snapshot.status,
+          ...(mode ? { mode } : {}),
+          ...(internalRunId ? { internalRunId } : {})
+        };
         options.onIdentity?.(identity);
       }
     }
@@ -217,17 +217,39 @@ export function trackExternalRun(
     );
   }
 
-  stopWatching = watch(
-    [
-      conversation.messages,
-      conversation.activeRunId,
-      conversation.sessionId,
-      conversation.isBusy,
-      conversation.pendingUserInput
-    ],
-    refresh,
-    { deep: true }
-  );
+  function trackedStateSignature(): string {
+    const messages = conversation.messages.value;
+    const effectiveRunId = internalRunId ?? assistant.runId;
+    let replySummary = "";
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const message = messages[i]!;
+      if (message.role !== "assistant") continue;
+      const matchesRun = effectiveRunId
+        ? message.runId === effectiveRunId || message.id === assistant.id
+        : message.id === assistant.id;
+      if (!matchesRun) continue;
+      let proposalSummary = "";
+      if (message.editProposals?.length) {
+        for (const proposal of message.editProposals) {
+          proposalSummary += `|${proposal.id}:${proposal.status}:${proposal.approvalMode ?? ""}:${proposal.generation ?? 1}`;
+        }
+      }
+      replySummary += `;${message.id}:${message.runId ?? ""}:${message.status ?? ""}:${message.errorMessage ?? ""}${proposalSummary}`;
+    }
+    const pendingInput = conversation.pendingUserInput.value;
+    return [
+      conversation.sessionId.value,
+      conversation.activeRunId.value ?? "",
+      conversation.isBusy.value ? "1" : "0",
+      pendingInput
+        ? `${pendingInput.source}:${pendingInput.questions.length}`
+        : "",
+      String(messages.length),
+      replySummary
+    ].join("\0");
+  }
+
+  stopWatching = watch(trackedStateSignature, refresh);
   refresh();
   return {
     conversation,

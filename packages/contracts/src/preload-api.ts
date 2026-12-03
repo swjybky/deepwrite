@@ -366,7 +366,10 @@ export interface DeepWriteApi extends TextContextMenuPreloadApi {
     reorderLibrary(input: ReorderLibraryInput): Promise<LibraryOrganization>;
     snapshot(): Promise<CatalogSnapshot>;
     loadDraftRecovery(): Promise<CatalogDraftRecovery>;
-    saveDraftRecovery(drafts: CatalogDraftRecovery): Promise<void>;
+    saveDraftRecovery(
+      drafts: CatalogDraftRecovery,
+      options?: { incremental?: boolean; removedIds?: readonly string[] }
+    ): Promise<void>;
     createShortBook(input: CreateShortBookInput): Promise<ShortBook | null>;
     createScriptBook(input: CreateScriptBookInput): Promise<ScriptBook | null>;
     createAcademicBook(

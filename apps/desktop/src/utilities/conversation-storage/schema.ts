@@ -79,6 +79,8 @@ export function openConversationDatabase(path: string): DatabaseSync {
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = FULL;
       PRAGMA foreign_keys = ON;
+      PRAGMA temp_store = MEMORY;
+      PRAGMA cache_size = -16000;
       CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);
       INSERT INTO schema_version SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM schema_version);
       CREATE TABLE IF NOT EXISTS scopes (

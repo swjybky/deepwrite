@@ -39,7 +39,7 @@ export interface WorkspaceResourceTreeStorage {
 
 export interface WorkspaceResourceTreeCoordinatorOptions {
   catalogProjection: Readonly<Ref<CatalogWorkspaceProjection | null>>;
-  fallbackSections: readonly ResourceTreeSection[];
+  fallbackSections?: readonly ResourceTreeSection[];
   longBooks: Readonly<Ref<readonly LongBookSummary[]>>;
   longCatalogDiagnostics: Readonly<Ref<readonly LongCatalogDiagnostic[]>>;
   activeLongBookId: Readonly<Ref<string | null>>;
@@ -83,11 +83,27 @@ function readStoredPreferences(
 export function useWorkspaceResourceTreeCoordinator(
   options: WorkspaceResourceTreeCoordinatorOptions
 ) {
-  const emptyResourceSections: ResourceTreeSection[] =
-    options.fallbackSections.map((section) => ({
-      ...section,
-      nodes: []
-    }));
+  const emptyResourceSections: ResourceTreeSection[] = (
+    options.fallbackSections ?? [
+      { id: "creation", label: "", icon: "book", nodes: [] },
+      { id: "skill", label: "", icon: "library", nodes: [] },
+      { id: "material", label: "", icon: "archive", nodes: [] }
+    ]
+  ).map((section) => ({
+    ...section,
+    ...(section.label
+      ? {}
+      : {
+          get label() {
+            return section.id === "creation"
+              ? t("emptyWorkspaceDocument.workspace")
+              : section.id === "skill"
+                ? t("catalogWorkspace.skillLibrary")
+                : t("catalogWorkspace.materialLibrary");
+          }
+        }),
+    nodes: []
+  }));
   const serializedBookResourcePreferences = ref<string | null>(
     readStoredPreferences(options.storage)
   );

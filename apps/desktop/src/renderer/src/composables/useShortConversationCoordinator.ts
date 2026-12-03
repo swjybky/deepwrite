@@ -128,6 +128,7 @@ export interface ShortConversationCoordinatorOptions {
     activeAgentDocument: Readonly<Ref<WorkspaceDocument>>;
     activePromptDocument: Readonly<Ref<WorkspaceDocument>>;
     liveWorkspaceDocuments: Readonly<Ref<WorkspaceDocument[]>>;
+    snapshotLiveWorkspaceDocuments?: () => WorkspaceDocument[];
     pendingEditorReferences: Readonly<Ref<EditorTextReference[]>>;
     leftCollapsed: Readonly<Ref<boolean>>;
     rightCollapsed: Readonly<Ref<boolean>>;
@@ -680,7 +681,9 @@ export function useShortConversationCoordinator(
         if (!contextReady) return;
 
         const contextSnapshot = options.resource.hydratedCatalogSnapshot();
-        const liveDocuments = options.resource.liveWorkspaceDocuments.value;
+        const liveDocuments =
+          options.resource.snapshotLiveWorkspaceDocuments?.() ??
+          options.resource.liveWorkspaceDocuments.value;
         const agentDocument = options.resource.activeAgentDocument.value;
         const workspaceId =
           options.resource.activePromptDocument.value.workspaceId;

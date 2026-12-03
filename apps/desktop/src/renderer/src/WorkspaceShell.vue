@@ -84,7 +84,6 @@ import { useChatAssistant } from "./features/chat-assistant/useChatAssistant";
 import { uiMessage } from "./ui-feedback";
 import { prepareLibraryProjects } from "./composables/libraryProjectPreparation";
 import { useExternalControlBridge } from "./extras/external-control/useExternalControlBridge";
-import { resourceSections } from "./data/demoWorkspace";
 import { EMPTY_WORKSPACE_DOCUMENT } from "./data/emptyWorkspaceDocument";
 import {
   MATERIAL_STAGE_LABELS,
@@ -113,6 +112,7 @@ import {
   editorEntrySearchDocuments,
   editorEntrySearchSources
 } from "./utils/editorEntrySearch";
+import { searchLocalEditorEntries } from "./composables/useEditorEntrySearch";
 import {
   resolveAgentActivityDescriptor,
   resolveAgentActivityNavigationNode,
@@ -528,7 +528,6 @@ const {
   updateBookPreference
 } = useWorkspaceResourceTreeCoordinator({
   catalogProjection,
-  fallbackSections: resourceSections,
   longBooks,
   longCatalogDiagnostics,
   activeLongBookId,
@@ -762,6 +761,7 @@ function updateLongWorkspaceEditorPort(
 
 const {
   activeAgentDocument,
+  activeBaseDocument,
   activeCharacterItemTabs,
   activeDocument,
   activeEditorDraft,
@@ -805,7 +805,8 @@ const {
   selectLongEntrySearchResult,
   selectResource,
   shortCatalogContextDocuments,
-  showEditorDeleteSection
+  showEditorDeleteSection,
+  snapshotLiveWorkspaceDocuments
 } = useWorkspaceResourceNavigation({
   state: {
     selectedResourceId,
@@ -850,7 +851,7 @@ const {
 });
 longWorkspacePresentation.bindEditor({
   selectedResourceId,
-  activeDocument,
+  activeDocument: activeBaseDocument,
   activeAgentDocument,
   promptDocumentForResourceId
 });
@@ -1546,6 +1547,7 @@ const {
     activeAgentDocument,
     activePromptDocument,
     liveWorkspaceDocuments,
+    snapshotLiveWorkspaceDocuments,
     pendingEditorReferences,
     leftCollapsed,
     rightCollapsed,
@@ -1688,18 +1690,22 @@ const catalogManuscriptFormatting = useCatalogManuscriptFormatting({
   stage: stageEditorDrafts,
   scheduleAutoSave: scheduleEditorAutoSave
 });
-const activeEditorEntrySearchItems = computed(() =>
-  editorEntrySearchSources(liveWorkspaceDocuments.value, activeDocument.value)
-);
+async function searchEditorEntries(query: string) {
+  return searchLocalEditorEntries(
+    editorEntrySearchSources(
+      snapshotLiveWorkspaceDocuments(),
+      activeBaseDocument.value
+    ),
+    query
+  );
+}
 const writingEditorViewModel = computed(() => ({
-  document: activeDocument.value,
   resourceId: selectedResourceId.value,
-  draftState: activeEditorDraft.value,
   locateReference: editorReferenceNavigation.value,
   locked: editorLocked.value,
   lockedLabel: editorLockedLabel.value,
   saving: editorSaving.value,
-  manualSaving: manualSavingDocumentIds.value.has(activeDocument.value.id),
+  manualSaving: manualSavingDocumentIds.value.has(activeBaseDocument.value.id),
   formatAllPending: catalogManuscriptFormatting.pending.value,
   autoSaveEnabled: editorAutoSaveEnabled.value,
   defaultViewMode: generalSettings.value.defaultTextViewMode,
@@ -1712,7 +1718,7 @@ const writingEditorViewModel = computed(() => ({
   showDeleteSection: showEditorDeleteSection.value,
   canDeleteSection: canDeleteEditorSection.value,
   deleteSectionLabel: editorDeleteSectionLabel.value,
-  entrySearchItems: activeEditorEntrySearchItems.value
+  searchEntries: searchEditorEntries
 }));
 function prepareLibraryProjectsForDuplicate(
   libraryIds: ReadonlySet<string>,
@@ -1963,9 +1969,7 @@ function stageEditorDrafts(
     content: string;
   }[]
 ): void {
-  const persistedById = new Map(
-    documents.value.map((document) => [document.id, document])
-  );
+  const persistedById = documentById.value;
   const nextDrafts = { ...editorDrafts.value };
   for (const payload of payloads) {
     const persisted = persistedById.get(payload.id);
@@ -2643,6 +2647,8 @@ onBeforeUnmount(() => {
       :conversation-controller="activeConversation"
       :conversation-context="writingConversationContext"
       :editor="writingEditorViewModel"
+      :editor-document="activeDocument"
+      :editor-draft-state="activeEditorDraft"
       :right-collapsed="rightCollapsed"
       :pane-layout="generalSettings.workspacePaneLayout"
       @update:draft="updateComposerDraft"

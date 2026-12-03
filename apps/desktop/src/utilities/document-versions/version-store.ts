@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { lstat, readdir, rename, unlink } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { TextDecoder } from "node:util";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { join } from "node:path";
+import { promisify, TextDecoder } from "node:util";
+import { gunzip, gzip } from "node:zlib";
 import { randomHex8 } from "@deepwrite/shared";
 import {
   DOCUMENT_VERSION_LIMIT,
@@ -31,12 +31,25 @@ import { isNodeError } from "@deepwrite/shared/node";
 const MAX_INDEX_BYTES = 256 * 1024;
 const StoredIndexSchema = DocumentVersionIndexSchema;
 type StoredIndex = DocumentVersionIndex;
+const gzipAsync = promisify(gzip);
+const gunzipAsync = promisify(gunzip);
 
 export function documentVersionCurrent(
   content: string
 ): DocumentVersionCurrent {
   let charCount = 0;
-  for (const _character of content) charCount += 1;
+  for (let i = 0; i < content.length;) {
+    const code = content.charCodeAt(i);
+    i +=
+      code >= 0xd800 &&
+      code <= 0xdbff &&
+      i + 1 < content.length &&
+      content.charCodeAt(i + 1) >= 0xdc00 &&
+      content.charCodeAt(i + 1) <= 0xdfff
+        ? 2
+        : 1;
+    charCount += 1;
+  }
   return {
     sha256: createHash("sha256").update(content, "utf8").digest("hex"),
     charCount
@@ -158,7 +171,9 @@ export class DocumentVersionStore {
         this.maxBytes + 64 * 1024
       );
       if (!bytes) throw new Error("Missing version.");
-      const plain = gunzipSync(bytes, { maxOutputLength: this.maxBytes });
+      const plain = await gunzipAsync(bytes, {
+        maxOutputLength: this.maxBytes
+      });
       const content = new TextDecoder("utf-8", { fatal: true }).decode(plain);
       const current = documentVersionCurrent(content);
       if (
@@ -220,21 +235,43 @@ export class DocumentVersionStore {
     }
     const index = await this.load(true);
     const latest = index.versions.at(-1);
-    const content = latest
-      ? await this.readContent(latest).catch(() => undefined)
+    let latestAvailable = false;
+    if (latest) {
+      const info = await lstat(
+        join(this.directory, `${latest.id}.md.gz`)
+      ).catch(() => undefined);
+      latestAvailable = Boolean(
+        info && info.isFile() && !info.isSymbolicLink()
+      );
+    }
+    const beforeCurrent = before ? documentVersionCurrent(before) : undefined;
+    const afterCurrent = after
+      ? after === before
+        ? beforeCurrent
+        : documentVersionCurrent(after)
       : undefined;
     const actions = planDocumentVersionCapture({
       before,
       after,
+      ...(beforeCurrent ? { beforeCurrent } : {}),
+      ...(afterCurrent ? { afterCurrent } : {}),
       ...source,
-      ...(latest && content !== undefined
-        ? { latest: { ...latest, content } }
+      ...(latest && latestAvailable
+        ? {
+            latest: {
+              kind: latest.kind,
+              origin: latest.origin,
+              sha256: latest.sha256,
+              charCount: latest.charCount
+            }
+          }
         : {})
     });
     if (!actions.length) return null;
     await this.secureDirectory(true);
     let result: DocumentVersionSummary | null = null;
     for (const action of actions) result = await this.apply(index, action);
+    await syncDirectory(this.directory);
     index.versions = index.versions.slice(-DOCUMENT_VERSION_LIMIT);
     const serialized = `${JSON.stringify(StoredIndexSchema.parse(index), null, 2)}\n`;
     if (Buffer.byteLength(serialized, "utf8") > MAX_INDEX_BYTES)
@@ -273,7 +310,7 @@ export class DocumentVersionStore {
       kind: action.kind,
       createdAt: previous?.createdAt ?? timestamp,
       updatedAt: timestamp,
-      ...documentVersionCurrent(action.content),
+      ...(action.current ?? documentVersionCurrent(action.content)),
       ...(action.origin ? { origin: action.origin } : {}),
       ...(action.reason ? { reason: action.reason } : {}),
       ...(action.restoredFromSeq
@@ -282,9 +319,8 @@ export class DocumentVersionStore {
     });
     await writeDurableNewFile(
       join(this.directory, `${version.id}.md.gz`),
-      gzipSync(Buffer.from(action.content, "utf8"))
+      await gzipAsync(Buffer.from(action.content, "utf8"))
     );
-    await syncDirectory(dirname(join(this.directory, `${version.id}.md.gz`)));
     index.versions.push(version);
     return version;
   }

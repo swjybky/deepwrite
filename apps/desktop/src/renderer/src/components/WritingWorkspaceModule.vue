@@ -73,9 +73,7 @@ type WritingConversationContext = Readonly<
 type WritingEditorViewModel = Readonly<
   Pick<
     RightEditorPanePublicProps,
-    | "document"
     | "resourceId"
-    | "draftState"
     | "locateReference"
     | "locked"
     | "lockedLabel"
@@ -93,7 +91,7 @@ type WritingEditorViewModel = Readonly<
     | "showDeleteSection"
     | "canDeleteSection"
     | "deleteSectionLabel"
-    | "entrySearchItems"
+    | "searchEntries"
   >
 >;
 
@@ -101,6 +99,8 @@ const props = defineProps<{
   conversationController: AgentConversationController;
   conversationContext: WritingConversationContext;
   editor: WritingEditorViewModel;
+  editorDocument: RightEditorPanePublicProps["document"];
+  editorDraftState: RightEditorPanePublicProps["draftState"];
   paneLayout: WorkspacePaneLayout;
   rightCollapsed: boolean;
 }>();
@@ -133,7 +133,7 @@ const writeback = useAntigravityWriteback(
 );
 
 provideBookImageContext(() => {
-  const document = props.editor.document;
+  const document = props.editorDocument;
   return document.domain === "creation" &&
     document.workspaceType &&
     document.workspaceId
@@ -274,6 +274,8 @@ const { triggerAiPrompt } = useEditorAiQuickPromptAction({
   <RightEditorPane
     v-if="paneLayout === 'editor-agent' || !rightCollapsed"
     v-bind="editor"
+    :document="editorDocument"
+    :draft-state="editorDraftState"
     :right-pane="paneLayout === 'agent-editor'"
     :right-pane-collapsed="rightCollapsed"
     @collapse="emit('collapse')"

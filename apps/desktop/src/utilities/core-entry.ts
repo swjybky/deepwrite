@@ -169,7 +169,10 @@ async function handleCatalogCommand(
       };
     }
     if (command.type === "catalog.saveDraftRecovery") {
-      await draftRecoveryStore.saveDraftRecovery(command.payload.drafts);
+      await draftRecoveryStore.saveDraftRecovery(command.payload.drafts, {
+        incremental: command.payload.incremental,
+        removedIds: command.payload.removedIds
+      });
       return {
         status: "accepted",
         requestId: command.id,

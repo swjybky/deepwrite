@@ -20,8 +20,9 @@ const props = defineProps<{
 const rootElement = ref<HTMLElement | null>(null);
 const overlayStyle = ref<Record<string, string>>({});
 const contentStyle = ref<Record<string, string>>({});
+const isActive = computed(() => props.visible && props.matches.length > 0);
 const segments = computed(() =>
-  props.visible
+  isActive.value
     ? buildEditorSearchHighlightSegments(
         props.content,
         props.matches,
@@ -32,10 +33,15 @@ const segments = computed(() =>
 
 let editor: HTMLTextAreaElement | null = null;
 let resizeObserver: ResizeObserver | null = null;
+let cachedTypographyStyle: Record<string, string> = {};
 
-function syncOverlay(): void {
-  if (!editor || !props.visible || !props.matches.length) return;
-  const style = globalThis.getComputedStyle(editor);
+function syncOverlayLayout(refreshTypography: boolean): void {
+  if (!editor || !isActive.value) return;
+  if (refreshTypography) {
+    cachedTypographyStyle = textareaTypographyStyle(
+      globalThis.getComputedStyle(editor)
+    );
+  }
   overlayStyle.value = {
     top: `${editor.offsetTop + editor.clientTop}px`,
     left: `${editor.offsetLeft + editor.clientLeft}px`,
@@ -43,44 +49,58 @@ function syncOverlay(): void {
     height: `${editor.clientHeight}px`
   };
   contentStyle.value = {
-    ...textareaTypographyStyle(style),
+    ...cachedTypographyStyle,
     width: `${editor.scrollWidth}px`,
     minHeight: `${editor.scrollHeight}px`,
     transform: `translate(${-editor.scrollLeft}px, ${-editor.scrollTop}px)`
   };
 }
 
+function handleResize(): void {
+  syncOverlayLayout(true);
+}
+
+function handleScroll(): void {
+  syncOverlayLayout(false);
+}
+
 function bindEditor(): void {
-  const nextEditor =
-    props.visible && props.matches.length
-      ? (rootElement.value?.querySelector<HTMLTextAreaElement>("textarea") ??
-        null)
-      : null;
+  const nextEditor = isActive.value
+    ? (rootElement.value?.querySelector<HTMLTextAreaElement>("textarea") ??
+      null)
+    : null;
   if (nextEditor === editor) {
-    syncOverlay();
+    if (editor) syncOverlayLayout(true);
     return;
   }
 
-  editor?.removeEventListener("scroll", syncOverlay);
+  editor?.removeEventListener("scroll", handleScroll);
   resizeObserver?.disconnect();
+  resizeObserver = null;
   editor = nextEditor;
   if (!editor) return;
-  editor.addEventListener("scroll", syncOverlay, { passive: true });
+  editor.addEventListener("scroll", handleScroll, { passive: true });
   if (typeof ResizeObserver !== "undefined") {
-    resizeObserver = new ResizeObserver(syncOverlay);
+    resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(editor);
   }
-  syncOverlay();
+  syncOverlayLayout(true);
 }
 
-onMounted(() => void nextTick(bindEditor));
+onMounted(() => {
+  if (isActive.value) void nextTick(bindEditor);
+});
+watch(isActive, () => void nextTick(bindEditor), { flush: "post" });
 watch(
-  () => [props.content, props.visible, props.matches] as const,
-  () => void nextTick(bindEditor),
+  () => props.content,
+  () => {
+    if (!isActive.value) return;
+    void nextTick(() => syncOverlayLayout(false));
+  },
   { flush: "post" }
 );
 onBeforeUnmount(() => {
-  editor?.removeEventListener("scroll", syncOverlay);
+  editor?.removeEventListener("scroll", handleScroll);
   resizeObserver?.disconnect();
 });
 </script>

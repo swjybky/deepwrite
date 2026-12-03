@@ -229,8 +229,17 @@ function loadDraftRecovery(): Promise<CatalogDraftRecovery> {
   return callCommand<CatalogDraftRecovery>("catalog.loadDraftRecovery");
 }
 
-function saveDraftRecovery(drafts: CatalogDraftRecovery): Promise<void> {
-  return callVoidCommand("catalog.saveDraftRecovery", { drafts });
+function saveDraftRecovery(
+  drafts: CatalogDraftRecovery,
+  options?: { incremental?: boolean; removedIds?: readonly string[] }
+): Promise<void> {
+  return callVoidCommand("catalog.saveDraftRecovery", {
+    drafts,
+    ...(options?.incremental ? { incremental: true } : {}),
+    ...(options?.removedIds?.length
+      ? { removedIds: [...options.removedIds] }
+      : {})
+  });
 }
 
 function createShortBook(

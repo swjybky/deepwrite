@@ -43,6 +43,7 @@ export function createLibraryProposalStager(
   const { notifications: uiMessage } = context;
   const { findCatalogLibrary } = context.catalog;
   const {
+    drafts: editorDrafts,
     liveDocuments: liveWorkspaceDocuments,
     rememberWorkspaceMutationEvent
   } = context.editor;
@@ -114,6 +115,12 @@ export function createLibraryProposalStager(
           document.libraryId === overviewPayload.libraryId &&
           document.catalogLibraryField === "overview"
       );
+    }
+    if (target) {
+      const draft = editorDrafts?.value[target.id];
+      if (draft) {
+        target = { ...target, title: draft.title, content: draft.content };
+      }
     }
     if (
       libraryReadOnly ||

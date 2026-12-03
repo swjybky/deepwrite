@@ -2055,7 +2055,6 @@ onBeforeUnmount(() => {
 
       <LongChapterPlotBinding
         v-if="showChapterPlotBinding && workspaceIndex && currentChapterCard"
-        :key="`${bookId}:${currentChapterCard.id}`"
         ref="chapterPlotBinding"
         :book-id="bookId"
         :chapter-card-id="currentChapterCard.id"

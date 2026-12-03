@@ -9,7 +9,7 @@ import type {
   LongWorkspaceRuntimeContext
 } from "@deepwrite/contracts";
 import { PROMPT_ATTACHMENT_MAX_ITEMS } from "@deepwrite/contracts";
-import { computed, watch, type Ref } from "vue";
+import { computed, shallowRef, watch, type Ref } from "vue";
 import {
   resolveDraftSectionProjection,
   resolveDraftSectionResourceId,
@@ -31,7 +31,6 @@ import type {
   ResourceTreeSection,
   WorkspaceDocument
 } from "../types/workspace";
-import { buildLibraryAgentWorkspaceContext } from "../utils/libraryAgentContext";
 import { activeAgentDocumentForSelection } from "../utils/agentRunPreferences";
 import { useBookPanePreferenceKey } from "./useBookPanePreferenceKey";
 import type { ResourceTreeLookup } from "../utils/resourceTreeLookup";
@@ -400,12 +399,15 @@ export function useWorkspaceResourceCoordinator(
     };
   }
 
-  const activeDocument = computed<WorkspaceDocument>(() => {
-    const source =
+  const activeBaseDocument = computed<WorkspaceDocument>(
+    () =>
       documentForResourceId(state.selectedResourceId.value) ??
-      options.emptyDocument;
-    return liveDocument(source);
-  });
+      options.emptyDocument
+  );
+
+  const activeDocument = computed<WorkspaceDocument>(() =>
+    liveDocument(activeBaseDocument.value)
+  );
 
   const stopActiveDocumentLoad = watch(
     () => {
@@ -426,7 +428,7 @@ export function useWorkspaceResourceCoordinator(
   );
 
   const activeEditorDraft = computed<EditorDraftState | undefined>(
-    () => state.editorDrafts.value[activeDocument.value.id]
+    () => state.editorDrafts.value[activeBaseDocument.value.id]
   );
   const activeExpertSectionTabs = computed(() => {
     const directory = draftDirectoryForResourceId(
@@ -438,10 +440,10 @@ export function useWorkspaceResourceCoordinator(
     }));
   });
   const activeExpertSectionId = computed(
-    () => activeDocument.value.expertSectionId
+    () => activeBaseDocument.value.expertSectionId
   );
   const activeCharacterItemTabs = computed(() => {
-    const document = activeDocument.value;
+    const document = activeBaseDocument.value;
     if (
       document.domain !== "creation" ||
       document.stageId !== "character_design" ||
@@ -490,7 +492,7 @@ export function useWorkspaceResourceCoordinator(
   );
   const activeEditorSectionId = computed(() =>
     activeCharacterItemTabs.value.length
-      ? activeDocument.value.id
+      ? activeBaseDocument.value.id
       : activeExpertSectionId.value
   );
   const editorShowsCharacterItemTabs = computed(
@@ -500,9 +502,9 @@ export function useWorkspaceResourceCoordinator(
     () =>
       !editorShowsCharacterItemTabs.value &&
       activeExpertSectionTabs.value.length > 0 &&
-      (activeDocument.value.workspaceType === "short" ||
-        activeDocument.value.workspaceType === "academic") &&
-      activeDocument.value.stageId === "draft"
+      (activeBaseDocument.value.workspaceType === "short" ||
+        activeBaseDocument.value.workspaceType === "academic") &&
+      activeBaseDocument.value.stageId === "draft"
   );
   const showEditorDeleteSection = computed(
     () =>
@@ -511,8 +513,8 @@ export function useWorkspaceResourceCoordinator(
   const canCreateEditorSection = computed(() => {
     if (editorShowsCharacterItemTabs.value) {
       return (
-        activeDocument.value.workspaceType === "short" ||
-        activeDocument.value.workspaceType === "script"
+        activeBaseDocument.value.workspaceType === "short" ||
+        activeBaseDocument.value.workspaceType === "script"
       );
     }
     return editorShowsExpertSectionTabs.value;
@@ -520,8 +522,8 @@ export function useWorkspaceResourceCoordinator(
   const canDeleteEditorSection = computed(() => {
     if (editorShowsCharacterItemTabs.value) {
       return (
-        activeDocument.value.characterFileKind === "item" &&
-        Boolean(activeDocument.value.characterItemId)
+        activeBaseDocument.value.characterFileKind === "item" &&
+        Boolean(activeBaseDocument.value.characterItemId)
       );
     }
     if (editorShowsExpertSectionTabs.value) {
@@ -562,19 +564,62 @@ export function useWorkspaceResourceCoordinator(
     )
   );
   const activeRightPanePreferenceKey = useBookPanePreferenceKey({
-    document: activeDocument,
+    document: activeBaseDocument,
     longWorkspaceActive: longNavigation.workspaceActive,
     longBookId: longNavigation.activeBookId,
     mysteryBookId: options.mysteryNavigation?.activeBookId
   });
-  const liveWorkspaceDocuments = computed<WorkspaceDocument[]>(() =>
-    state.documents.value.map((document) => {
-      const live = state.editorDrafts.value[document.id];
+  // Only track title changes from drafts so body keystrokes do not clone all documents.
+  const draftTitleOverrides = shallowRef<Record<string, string>>({});
+  const stopDraftTitleWatch = watch(
+    state.editorDrafts,
+    (drafts) => {
+      const previous = draftTitleOverrides.value;
+      const previousCount = Object.keys(previous).length;
+      let nextCount = 0;
+      let changed = false;
+      for (const [id, draft] of Object.entries(drafts)) {
+        nextCount += 1;
+        if (previous[id] !== draft.title) {
+          changed = true;
+        }
+      }
+      if (!changed && nextCount === previousCount) {
+        return;
+      }
+      const next: Record<string, string> = {};
+      for (const [id, draft] of Object.entries(drafts)) {
+        next[id] = draft.title;
+      }
+      draftTitleOverrides.value = next;
+    },
+    { immediate: true, flush: "sync" }
+  );
+  const liveWorkspaceDocuments = computed<WorkspaceDocument[]>(() => {
+    const titles = draftTitleOverrides.value;
+    if (Object.keys(titles).length === 0) return state.documents.value;
+    let anyChanged = false;
+    const mapped = state.documents.value.map((document) => {
+      const liveTitle = titles[document.id];
+      if (liveTitle === undefined || liveTitle === document.title) {
+        return document;
+      }
+      anyChanged = true;
+      return { ...document, title: liveTitle };
+    });
+    return anyChanged ? mapped : state.documents.value;
+  });
+
+  function snapshotLiveWorkspaceDocuments(): WorkspaceDocument[] {
+    const drafts = state.editorDrafts.value;
+    if (Object.keys(drafts).length === 0) return state.documents.value;
+    return state.documents.value.map((document) => {
+      const live = drafts[document.id];
       return live
         ? { ...document, title: live.title, content: live.content }
         : document;
-    })
-  );
+    });
+  }
 
   function shortCatalogContextDocuments(): WorkspaceDocument[] {
     const workspaceId = activePromptDocument.value.workspaceId;
@@ -606,18 +651,11 @@ export function useWorkspaceResourceCoordinator(
   function hydratedCatalogSnapshot(): CatalogSnapshot | null {
     return catalog.loader.contextSnapshot(
       catalog.snapshot.value,
-      liveWorkspaceDocuments.value
+      snapshotLiveWorkspaceDocuments()
     );
   }
-  const activeLibraryAgentContext = computed(() =>
-    buildLibraryAgentWorkspaceContext(
-      catalog.snapshot.value,
-      activeAgentDocument.value,
-      liveWorkspaceDocuments.value
-    )
-  );
   const activeLibraryBoundToBook = computed(() => {
-    const document = activeDocument.value;
+    const document = activeBaseDocument.value;
     const workspaceId = activePromptDocument.value.workspaceId;
     if (!document.libraryId || !workspaceId || document.domain === "creation") {
       return false;
@@ -1056,11 +1094,13 @@ export function useWorkspaceResourceCoordinator(
     disposed = true;
     navigationRequestId += 1;
     stopActiveDocumentLoad();
+    stopDraftTitleWatch();
     stopSelectionReconciliation();
   }
 
   return {
     activeAgentDocument,
+    activeBaseDocument,
     activeCharacterItemTabs,
     activeDocument,
     activeEditorDraft,
@@ -1068,7 +1108,6 @@ export function useWorkspaceResourceCoordinator(
     activeEditorSectionTabs,
     activeExpertSectionId,
     activeExpertSectionTabs,
-    activeLibraryAgentContext,
     activeLibraryBoundToBook,
     activePromptDocument,
     activeRightPanePreferenceKey,
@@ -1105,6 +1144,7 @@ export function useWorkspaceResourceCoordinator(
     selectExpertSection,
     selectResource,
     shortCatalogContextDocuments,
-    showEditorDeleteSection
+    showEditorDeleteSection,
+    snapshotLiveWorkspaceDocuments
   };
 }

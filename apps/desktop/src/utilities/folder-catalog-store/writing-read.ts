@@ -67,8 +67,9 @@ async function executeWritingSearch(
   const needle = queryText.trim();
   const needleLower = needle.toLocaleLowerCase("en-US");
   const maxMatches = limit ?? 30;
-  const allMatches: WritingSearchMatch[] = [];
+  const matches: WritingSearchMatch[] = [];
   for (const target of targets) {
+    if (matches.length >= maxMatches) break;
     const content = target.path
       ? await readMarkdown(target.path)
       : (target.inlineContent ?? "");
@@ -80,7 +81,7 @@ async function executeWritingSearch(
       : false;
     const bodyMatch = buildSnippet(content, needleLower);
     if (!bodyMatch && !titleHit && !keyHit) continue;
-    allMatches.push({
+    matches.push({
       kind: target.kind,
       objectId: target.objectId,
       documentId: target.documentId,
@@ -96,8 +97,8 @@ async function executeWritingSearch(
   return {
     mode: "search",
     query: needle,
-    totalMatches: allMatches.length,
-    matches: allMatches.slice(0, maxMatches)
+    totalMatches: matches.length,
+    matches
   };
 }
 

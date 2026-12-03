@@ -36,15 +36,7 @@ export const DEFAULT_SHORT_DOCUMENTS = [
   ["outline", "大纲"]
 ] as const;
 
-export const DEFAULT_SCRIPT_DOCUMENTS = [
-  ["character_design", "人物设计"],
-  ["worldbuilding", "世界观"],
-  ["plot_design", "剧情设计"],
-  ["intro_design", "导语设计"],
-  ["plot_refine", "剧情细化"],
-  ["narrative_perspective", "叙事视角"],
-  ["outline", "大纲"]
-] as const;
+export const DEFAULT_SCRIPT_DOCUMENTS = DEFAULT_SHORT_DOCUMENTS;
 
 export function linkedMaterialIdsFromInput(
   value:
@@ -73,23 +65,34 @@ export function linkedSkillIdsFromInput(
   };
 }
 
-export function createNewShortBook(
+export function createNewCreativeBook(
+  bookType: "short",
   input: CreateShortBookInput,
   now: string
-): ShortBook {
-  return ShortBookSchema.parse({
+): ShortBook;
+export function createNewCreativeBook(
+  bookType: "script",
+  input: CreateScriptBookInput,
+  now: string
+): ScriptBook;
+export function createNewCreativeBook(
+  bookType: "short" | "script",
+  input: CreateShortBookInput | CreateScriptBookInput,
+  now: string
+): ShortBook | ScriptBook {
+  const data = {
     id: createCatalogId("book"),
     title: input.title,
-    bookType: "short",
+    bookType,
     genre: input.genre,
-    status: "editing",
+    status: "editing" as const,
     linkedMaterialIdsByKind: linkedMaterialIdsFromInput(
       input.linkedMaterialIdsByKind
     ),
     linkedSkillIdsByKind: linkedSkillIdsFromInput(input.linkedSkillIdsByKind),
     characterStructure:
       input.characterFormat === "list"
-        ? { format: "list", items: [] }
+        ? { format: "list" as const, items: [] }
         : createDefaultBookCharacterStructure(),
     plotStages: createDefaultBookPlotStages(),
     documents: DEFAULT_SHORT_DOCUMENTS.map(([id, title]) => ({
@@ -102,45 +105,32 @@ export function createNewShortBook(
       createdAt: now,
       updatedAt: now
     })),
-    draft: createCatalogDraftDirectory(now),
+    draft:
+      bookType === "script"
+        ? createScriptCatalogDraftDirectory(now)
+        : createCatalogDraftDirectory(now),
     createdAt: now,
     updatedAt: now
-  });
+  };
+  return bookType === "script"
+    ? ScriptBookSchema.parse(data)
+    : ShortBookSchema.parse(data);
 }
+
+export function createNewShortBook(
+  input: CreateShortBookInput,
+  now: string
+): ShortBook {
+  return createNewCreativeBook("short", input, now);
+}
+
 export function createNewScriptBook(
   input: CreateScriptBookInput,
   now: string
 ): ScriptBook {
-  return ScriptBookSchema.parse({
-    id: createCatalogId("book"),
-    title: input.title,
-    bookType: "script",
-    genre: input.genre,
-    status: "editing",
-    linkedMaterialIdsByKind: linkedMaterialIdsFromInput(
-      input.linkedMaterialIdsByKind
-    ),
-    linkedSkillIdsByKind: linkedSkillIdsFromInput(input.linkedSkillIdsByKind),
-    characterStructure:
-      input.characterFormat === "list"
-        ? { format: "list", items: [] }
-        : createDefaultBookCharacterStructure(),
-    plotStages: createDefaultBookPlotStages(),
-    documents: DEFAULT_SCRIPT_DOCUMENTS.map(([id, title]) => ({
-      id,
-      title:
-        id === "character_design" && input.characterFormat === "list"
-          ? "概览"
-          : title,
-      content: "",
-      createdAt: now,
-      updatedAt: now
-    })),
-    draft: createScriptCatalogDraftDirectory(now),
-    createdAt: now,
-    updatedAt: now
-  });
+  return createNewCreativeBook("script", input, now);
 }
+
 export function createInitialAcademicBook(
   input: CreateAcademicBookInput,
   now: string
@@ -150,6 +140,13 @@ export function createInitialAcademicBook(
   const frameworkStages = createDefaultAcademicFrameworkStages({
     subtype: input.subtype,
     enabledStageIds: input.defaultFrameworkStageIds
+  });
+  const blankDoc = (id: string, title: string) => ({
+    id,
+    title,
+    content: "",
+    createdAt: now,
+    updatedAt: now
   });
   return AcademicBookSchema.parse({
     id: createCatalogId("book"),
@@ -161,30 +158,18 @@ export function createInitialAcademicBook(
     linkedMaterialIds: [...(input.linkedMaterialIds ?? [])],
     linkedSkillIds: [...(input.linkedSkillIds ?? [])],
     foundation: {
-      thesisOverview: {
-        id: ACADEMIC_THESIS_OVERVIEW_DOCUMENT_ID,
-        title: ACADEMIC_THESIS_OVERVIEW_TITLE,
-        content: "",
-        createdAt: now,
-        updatedAt: now
-      },
-      terminology: {
-        id: ACADEMIC_TERMINOLOGY_DOCUMENT_ID,
-        title: ACADEMIC_TERMINOLOGY_TITLE,
-        content: "",
-        createdAt: now,
-        updatedAt: now
-      },
+      thesisOverview: blankDoc(
+        ACADEMIC_THESIS_OVERVIEW_DOCUMENT_ID,
+        ACADEMIC_THESIS_OVERVIEW_TITLE
+      ),
+      terminology: blankDoc(
+        ACADEMIC_TERMINOLOGY_DOCUMENT_ID,
+        ACADEMIC_TERMINOLOGY_TITLE
+      ),
       cards: []
     },
     frameworkStages,
-    documents: frameworkStages.map((stage) => ({
-      id: stage.id,
-      title: stage.title,
-      content: "",
-      createdAt: now,
-      updatedAt: now
-    })),
+    documents: frameworkStages.map((stage) => blankDoc(stage.id, stage.title)),
     manuscript: {
       chapters: preset.chapters.map((chapter) => ({
         id: chapter.id,
@@ -197,27 +182,18 @@ export function createInitialAcademicBook(
         ...(section.chapterId ? { chapterId: section.chapterId } : {}),
         title: section.title,
         wordCountRequirement: section.wordCountRequirement ?? "",
-        brief: {
-          id: createAcademicSectionDocumentId(section.id, "brief"),
-          title: `${section.title} · 写作指引`,
-          content: "",
-          createdAt: now,
-          updatedAt: now
-        },
-        body: {
-          id: createAcademicSectionDocumentId(section.id, "body"),
-          title: section.title,
-          content: "",
-          createdAt: now,
-          updatedAt: now
-        },
-        state: {
-          id: createAcademicSectionDocumentId(section.id, "state"),
-          title: `${section.title} · 节末状态`,
-          content: "",
-          createdAt: now,
-          updatedAt: now
-        },
+        brief: blankDoc(
+          createAcademicSectionDocumentId(section.id, "brief"),
+          `${section.title} · 写作指引`
+        ),
+        body: blankDoc(
+          createAcademicSectionDocumentId(section.id, "body"),
+          section.title
+        ),
+        state: blankDoc(
+          createAcademicSectionDocumentId(section.id, "state"),
+          `${section.title} · 节末状态`
+        ),
         createdAt: now,
         updatedAt: now
       }))

@@ -113,12 +113,42 @@ function usesEditProposalSurface(item: LongWorkspaceProposalItem): boolean {
   return isStructureProposalItem(item) || isContentFileProposalItem(item);
 }
 
+const EMPTY_DIFF_STATS = { additions: 0, deletions: 0, hunks: 0 } as const;
+
+const proposalDiffCache = computed(() => {
+  const byId = new Map<
+    string,
+    {
+      stats: ReturnType<typeof contentProposalDiffStats>;
+      showsDiff: boolean;
+      diffs: ReturnType<typeof longContentFileDiffs>;
+    }
+  >();
+  for (const item of props.items) {
+    if (!isContentFileProposalItem(item) || !canDisplayContentFileDiff(item)) {
+      continue;
+    }
+    const diffs = longContentFileDiffs(item);
+    const stats = contentProposalDiffStats(item);
+    byId.set(item.event.id, {
+      stats,
+      showsDiff: stats.hunks > 0,
+      diffs
+    });
+  }
+  return byId;
+});
+
+function cachedDiffStats(item: LongWorkspaceProposalItem) {
+  return proposalDiffCache.value.get(item.event.id)?.stats ?? EMPTY_DIFF_STATS;
+}
+
 function showsContentDiff(item: LongWorkspaceProposalItem): boolean {
-  return (
-    isContentFileProposalItem(item) &&
-    canDisplayContentFileDiff(item) &&
-    contentProposalDiffStats(item).hunks > 0
-  );
+  return proposalDiffCache.value.get(item.event.id)?.showsDiff ?? false;
+}
+
+function cachedContentFileDiffs(item: LongWorkspaceProposalItem) {
+  return proposalDiffCache.value.get(item.event.id)?.diffs ?? [];
 }
 
 function structureProposalStatusMessage(
@@ -251,16 +281,16 @@ function diffLineMark(type: "context" | "addition" | "deletion"): string {
               class="edit-proposal-stats"
               :aria-label="
                 t('valueLinesAddedValueLinesRemoved', {
-                  arg0: contentProposalDiffStats(item).additions,
-                  arg1: contentProposalDiffStats(item).deletions
+                  arg0: cachedDiffStats(item).additions,
+                  arg1: cachedDiffStats(item).deletions
                 })
               "
             >
               <span class="is-addition">
-                +{{ contentProposalDiffStats(item).additions }}
+                +{{ cachedDiffStats(item).additions }}
               </span>
               <span class="is-deletion">
-                −{{ contentProposalDiffStats(item).deletions }}
+                −{{ cachedDiffStats(item).deletions }}
               </span>
             </div>
           </header>
@@ -293,7 +323,7 @@ function diffLineMark(type: "context" | "addition" | "deletion"): string {
               <small>
                 {{
                   t("changeBlocksMessage", {
-                    arg0: contentProposalDiffStats(item).hunks ?? ""
+                    arg0: cachedDiffStats(item).hunks ?? ""
                   })
                 }}
               </small>
@@ -301,12 +331,12 @@ function diffLineMark(type: "context" | "addition" | "deletion"): string {
             </summary>
             <div class="edit-diff-content">
               <section
-                v-for="card in longContentFileDiffs(item)"
+                v-for="card in cachedContentFileDiffs(item)"
                 :key="card.file.fileId"
                 class="long-edit-diff-file"
               >
                 <div
-                  v-if="longContentFileDiffs(item).length > 1"
+                  v-if="cachedContentFileDiffs(item).length > 1"
                   class="long-edit-diff-file-label"
                 >
                   {{ contentFileTitle(item, card.file, workspaceIndex) }}
