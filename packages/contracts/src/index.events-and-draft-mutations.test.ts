@@ -550,7 +550,7 @@ describe("DeepWrite desktop contracts: events-and-draft-mutations", () => {
       UtilityOutboundMessageSchema.safeParse({
         kind: "utility.internal.command.request",
         worker: "core",
-        target: "tool",
+        target: "core",
         requestId: "internal_request_wrong_source",
         parentRequestId: "request_1",
         timeoutMs: 5_000,

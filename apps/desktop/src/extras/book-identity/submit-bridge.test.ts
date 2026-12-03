@@ -132,7 +132,7 @@ describe("book identity submission bridge", () => {
     if (mismatch === "parent")
       f.context.message.parentRequestId = "prompt_other";
     if (mismatch === "session") command.context.sessionId = "session_other";
-    if (mismatch === "route") f.context.source = "tool";
+    if (mismatch === "route") f.context.source = "core";
     expect(authorizeMainInternalCommand(f.context, f.runs)).not.toBe(true);
     expect(
       await handleBookIdentitySubmission(f.context, f.runs, f.core)

@@ -397,6 +397,12 @@ export class ConversationDatabase extends ConversationQueries {
     return false;
   }
 
+  hasQueuedChunks(): boolean {
+    return Boolean(
+      this.sql.get("SELECT 1 FROM chunk_collection_queue LIMIT 1").get()
+    );
+  }
+
   /** Bounded idle maintenance. Soft-deleted sessions retain all referenced content. */
   collectUnreferencedChunks(limit = 128): number {
     const removed = Number(

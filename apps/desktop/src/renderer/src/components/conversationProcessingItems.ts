@@ -1,3 +1,4 @@
+import { toRaw } from "vue";
 import type {
   AgentProcessingStep,
   AgentSubagentRun,
@@ -27,6 +28,59 @@ export type ProcessingItem =
       createdAt: string;
     }
   | Extract<AgentProcessingStep, { type: "user_note" }>;
+
+type ToolProcessingItem = Extract<ProcessingItem, { type: "tool" }>;
+type CompactionProcessingItem = Extract<ProcessingItem, { type: "compaction" }>;
+
+const toolItemByStep = new WeakMap<object, ToolProcessingItem>();
+const compactionItemByStep = new WeakMap<object, CompactionProcessingItem>();
+
+function cachedToolItem(
+  step: object,
+  id: string,
+  tool: AgentToolTrace,
+  createdAt: string
+): ToolProcessingItem {
+  const key = toRaw(step);
+  const cached = toolItemByStep.get(key);
+  if (
+    cached &&
+    cached.id === id &&
+    cached.tool === tool &&
+    cached.createdAt === createdAt
+  ) {
+    return cached;
+  }
+  const item: ToolProcessingItem = { id, type: "tool", tool, createdAt };
+  toolItemByStep.set(key, item);
+  return item;
+}
+
+function cachedCompactionItem(
+  step: object,
+  id: string,
+  compaction: ChatContextCompaction,
+  createdAt: string
+): CompactionProcessingItem {
+  const key = toRaw(step);
+  const cached = compactionItemByStep.get(key);
+  if (
+    cached &&
+    cached.id === id &&
+    cached.compaction === compaction &&
+    cached.createdAt === createdAt
+  ) {
+    return cached;
+  }
+  const item: CompactionProcessingItem = {
+    id,
+    type: "compaction",
+    compaction,
+    createdAt
+  };
+  compactionItemByStep.set(key, item);
+  return item;
+}
 
 function subagentItem(
   toolCallId: string,
@@ -68,7 +122,12 @@ export function processingItems(message: ChatMessage): ProcessingItem[] {
   );
   const placedCompactions = new Set<string>();
 
-  function appendTool(toolCallId: string, id: string, createdAt: string): void {
+  function appendTool(
+    toolCallId: string,
+    id: string,
+    createdAt: string,
+    stepKey?: object
+  ): void {
     const group = runs.get(toolCallId);
     if (group) {
       if (!placedRuns.has(toolCallId)) {
@@ -78,26 +137,29 @@ export function processingItems(message: ChatMessage): ProcessingItem[] {
       return;
     }
     const tool = tools.get(toolCallId);
-    if (tool) items.push({ id, type: "tool", tool, createdAt });
+    if (tool) {
+      items.push(
+        stepKey
+          ? cachedToolItem(stepKey, id, tool, createdAt)
+          : { id, type: "tool", tool, createdAt }
+      );
+    }
   }
 
   if (message.processingSteps?.length) {
     for (const step of message.processingSteps) {
       if (step.type === "tool") {
-        appendTool(step.toolCallId, step.id, step.createdAt);
+        appendTool(step.toolCallId, step.id, step.createdAt, step);
       } else if (step.type === "compaction") {
         const compaction = compactions.get(step.compactionId);
         if (compaction && !placedCompactions.has(compaction.id)) {
-          items.push({
-            id: step.id,
-            type: "compaction",
-            compaction,
-            createdAt: step.createdAt
-          });
+          items.push(
+            cachedCompactionItem(step, step.id, compaction, step.createdAt)
+          );
           placedCompactions.add(compaction.id);
         }
       } else {
-        items.push({ ...step });
+        items.push(step);
       }
     }
   } else {
@@ -110,7 +172,7 @@ export function processingItems(message: ChatMessage): ProcessingItem[] {
       });
     }
     for (const tool of message.toolCalls ?? []) {
-      appendTool(tool.id, `${message.id}_${tool.id}`, tool.requestedAt);
+      appendTool(tool.id, `${message.id}_${tool.id}`, tool.requestedAt, tool);
     }
   }
 

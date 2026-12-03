@@ -8,6 +8,15 @@ import { validDate } from "./shared";
 import { parseStoredMessage } from "./parse";
 import { isRecord } from "@deepwrite/shared";
 
+const parsedPersistenceRecords =
+  new WeakSet<AgentConversationPersistenceRecord>();
+
+export function isParsedPersistenceRecord(
+  record: AgentConversationPersistenceRecord
+): boolean {
+  return parsedPersistenceRecords.has(record);
+}
+
 /** Destructive migration is allowed only when every original record is readable. */
 export function isCompletePersistenceSnapshot(value: unknown): boolean {
   return (
@@ -44,7 +53,7 @@ export function parsePersistenceRecord(
     .map(parseStoredMessage)
     .filter((message): message is ChatMessage => message !== undefined);
   if (messages.length !== value.messages.length) return undefined;
-  return {
+  const parsed: AgentConversationPersistenceRecord = {
     sessionId: value.sessionId,
     messages,
     draft: typeof value.draft === "string" ? value.draft : "",
@@ -60,6 +69,8 @@ export function parsePersistenceRecord(
         ? value.temperature
         : 0.7
   };
+  parsedPersistenceRecords.add(parsed);
+  return parsed;
 }
 
 export function parseAgentConversationPersistenceSnapshot(

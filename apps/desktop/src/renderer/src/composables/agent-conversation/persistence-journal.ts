@@ -269,6 +269,27 @@ export function createPersistenceJournal(ctx: JournalContext) {
     sessions.clear();
     captures.clear();
   }
+  function sessionHasPendingChanges(
+    state: SessionChanges | undefined
+  ): boolean {
+    return Boolean(
+      state &&
+      (state.baseline ||
+        state.fields.length > 0 ||
+        state.replacements.size > 0 ||
+        state.structureRevision !== undefined ||
+        state.metadataRevision >= 0)
+    );
+  }
+  function hasPendingChanges(sessionId?: string): boolean {
+    if (sessionId !== undefined) {
+      return sessionHasPendingChanges(sessions.get(sessionId));
+    }
+    for (const state of sessions.values()) {
+      if (sessionHasPendingChanges(state)) return true;
+    }
+    return false;
+  }
   function hasChangesAfter(sessionId: string, revision: number): boolean {
     const state = sessions.get(sessionId);
     return Boolean(
@@ -290,6 +311,7 @@ export function createPersistenceJournal(ctx: JournalContext) {
     initializeBaseline,
     initializeSessionBaseline,
     forgetSession,
+    hasPendingChanges,
     hasChangesAfter,
     registerLocalSession,
     diagnostics() {

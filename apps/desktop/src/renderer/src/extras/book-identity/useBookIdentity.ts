@@ -1,5 +1,12 @@
 import { identityApi } from "./book-identity-utils";
-import { computed, onBeforeUnmount, ref, watch, type Ref } from "vue";
+import {
+  computed,
+  onBeforeUnmount,
+  ref,
+  shallowRef,
+  watch,
+  type Ref
+} from "vue";
 import {
   chatAssistantProjectKey,
   type BookIdentityRecord,
@@ -18,7 +25,7 @@ import { uiConfirm } from "../../ui-confirm";
 export function useBookIdentity(
   book: Readonly<Ref<ChatAssistantProjectRef | null>>
 ) {
-  const record = ref<BookIdentityRecord | null>(null);
+  const record = shallowRef<BookIdentityRecord | null>(null);
   const loading = ref(false),
     saving = ref(false),
     ignored = ref(false);

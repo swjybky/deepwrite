@@ -1,6 +1,6 @@
 import { getErrorCode } from "../i18n/errors";
 import { createScopedTranslator } from "../i18n";
-import { ref, type Ref } from "vue";
+import { shallowRef, type Ref } from "vue";
 import {
   LongMutationProposalEventEnvelopeSchema,
   LongWorkspaceOperationBatchSchema,
@@ -401,7 +401,8 @@ export function useLongWorkspaceProposals(
   options: UseLongWorkspaceProposalsOptions
 ): LongWorkspaceProposalController {
   const queues =
-    options.queues ?? ref<Record<string, LongWorkspaceProposalItem[]>>({});
+    options.queues ??
+    shallowRef<Record<string, LongWorkspaceProposalItem[]>>({});
   const handledEventIds = new Set<string>();
   const handledProposalKeys = new Set<string>();
   const discardedBookIds = new Set<string>();

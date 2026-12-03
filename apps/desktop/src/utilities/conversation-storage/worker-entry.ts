@@ -26,6 +26,7 @@ import {
 } from "./legacy-snapshot-compaction";
 import { initializeConversationStorage } from "./worker-startup";
 import { describeStorageFailure } from "./storage-failure";
+import { createStorageMaintenanceScheduler } from "./maintenance-scheduler";
 
 if (!parentPort)
   throw new Error("Conversation storage must run in a Core-owned worker.");
@@ -93,6 +94,7 @@ async function startWorker(): Promise<void> {
       releaseSwapGate?.();
       releaseSwapGate = undefined;
       swapGate = undefined;
+      maintenance.onReopened();
       return reopened;
     },
     setWriteBlocked: (reason) => {
@@ -102,6 +104,14 @@ async function startWorker(): Promise<void> {
       port.postMessage({ kind: "compaction.updated", status });
     }
   };
+
+  const maintenance = createStorageMaintenanceScheduler({
+    canRun: () => !swapGate && !writeBlockedReason,
+    hasQueuedChunks: () => database.hasQueuedChunks(),
+    collectUnreferencedChunks: (limit) =>
+      database.collectUnreferencedChunks(limit),
+    checkpoint: () => database.checkpoint()
+  });
 
   port.on(
     "message",
@@ -229,6 +239,7 @@ async function startWorker(): Promise<void> {
             );
             break;
           case "close":
+            maintenance.stop();
             if (activeCompaction) {
               await activeCompaction.catch(() => undefined);
             }
@@ -238,6 +249,12 @@ async function startWorker(): Promise<void> {
             return;
           default:
             throw new Error("Unsupported conversation storage request.");
+        }
+        if (
+          WRITE_METHODS.has(request.method) ||
+          request.method === "compactConversations"
+        ) {
+          maintenance.onWriteCompleted();
         }
         port.postMessage({ id: request.id, result });
       } catch (error) {
@@ -249,26 +266,7 @@ async function startWorker(): Promise<void> {
     }
   );
   port.postMessage({ kind: "ready" });
-
-  // Maintenance runs only between requests and never removes referenced user content.
-  const collection = setInterval(() => {
-    if (swapGate || writeBlockedReason) return;
-    try {
-      database.collectUnreferencedChunks(128);
-    } catch {
-      /* A later write reports actionable storage errors. */
-    }
-  }, 1000);
-  collection.unref();
-  const checkpoint = setInterval(() => {
-    if (swapGate || writeBlockedReason) return;
-    try {
-      database.checkpoint();
-    } catch {
-      /* Retry the next bounded maintenance pass. */
-    }
-  }, 30_000);
-  checkpoint.unref();
+  maintenance.scheduleChunkCollection();
 }
 
 await startWorker();

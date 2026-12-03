@@ -103,6 +103,12 @@ const { groups, canDefer } = useConversationContentGroups({
   enabled: () => props.deferHistoryRendering,
   pinnedIds: () => pinnedIds.value
 });
+function groupEditingId(messages: readonly ChatMessage[]): string | null {
+  const editing = editingMessageId.value;
+  if (!editing) return null;
+  return messages.some((message) => message.id === editing) ? editing : null;
+}
+
 function setConversationScroller(element: unknown): void {
   scroller.value = element instanceof HTMLElement ? element : undefined;
   props.setScroller(element);
@@ -148,6 +154,17 @@ const { handleConversationContextMenu } = useConversationSelectionInsertion({
       <div
         v-for="group in groups"
         :key="group.id"
+        v-memo="[
+          group,
+          canDefer(group),
+          groupEditingId(group.messages),
+          responding,
+          canRewriteHistory,
+          submitEditedMessage,
+          allowLiveEditReview,
+          longProposalItems,
+          longWorkspaceIndex
+        ]"
         class="conversation-message-group"
         :class="{
           'is-defer-eligible': group.eligible,

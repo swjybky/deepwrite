@@ -285,16 +285,16 @@ describe("UtilitySupervisor internal command bridge", () => {
   });
 
   it("rejects a target timeout and ignores a late result", async () => {
-    createSupervisor({ tool: ["system.health"] });
+    createSupervisor({ core: ["system.health"] });
     const command = createEnvelope(
       "system.health",
       {},
       { id: "internal_timeout" }
     );
 
-    dispatchInternalRequest("tool", command, `bridge_${command.id}`, 5);
+    dispatchInternalRequest("core", command, `bridge_${command.id}`, 5);
     const targetRequest = processes
-      .get("tool")!
+      .get("core")!
       .posted.find(
         (message) =>
           (message as { kind?: string }).kind === "utility.command.request"
@@ -321,9 +321,9 @@ describe("UtilitySupervisor internal command bridge", () => {
       })
     );
 
-    processes.get("tool")!.dispatch({
+    processes.get("core")!.dispatch({
       kind: "utility.command.result",
-      worker: "tool",
+      worker: "core",
       requestId: targetRequest!.requestId,
       result: {
         status: "accepted",
@@ -369,7 +369,7 @@ describe("UtilitySupervisor internal command bridge", () => {
     );
   });
 
-  it("cancels bridges, stops Agent first, then stops Tool and Core", async () => {
+  it("cancels bridges, stops Agent first, then stops Core", async () => {
     const supervisor = createSupervisor({ core: ["system.health"] });
     const command = createEnvelope(
       "system.health",
@@ -380,6 +380,7 @@ describe("UtilitySupervisor internal command bridge", () => {
 
     await supervisor.shutdownAll();
 
+    expect(processes.size).toBe(2);
     expect(processes.get("agent")!.posted).toContainEqual(
       expect.objectContaining({
         kind: "utility.internal.command.result",
@@ -393,10 +394,8 @@ describe("UtilitySupervisor internal command bridge", () => {
       })
     );
     const agentShutdownIndex = activity.indexOf("agent:utility.shutdown");
-    const toolShutdownIndex = activity.indexOf("tool:utility.shutdown");
     const coreShutdownIndex = activity.indexOf("core:utility.shutdown");
     expect(agentShutdownIndex).toBeGreaterThanOrEqual(0);
-    expect(toolShutdownIndex).toBeGreaterThan(agentShutdownIndex);
     expect(coreShutdownIndex).toBeGreaterThan(agentShutdownIndex);
   });
 });

@@ -243,7 +243,7 @@ describe("Main internal command authorizer", () => {
     expect(
       authorizeMainInternalCommand(
         authorizationContext(queryCommand("long.search"), {
-          source: "tool"
+          source: "core"
         }),
         acceptedRun()
       )

@@ -36,9 +36,14 @@ let closed = false;
 let loginId: string | undefined;
 let cancelledId: string | undefined;
 let unsubscribe: (() => void) | undefined;
+let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
 let previousFocus: HTMLElement | undefined;
 
 function stopWatching() {
+  if (cleanupTimer !== undefined) {
+    clearTimeout(cleanupTimer);
+    cleanupTimer = undefined;
+  }
   unsubscribe?.();
   unsubscribe = undefined;
 }
@@ -216,6 +221,11 @@ onBeforeUnmount(() => {
   if (!closed) {
     closed = true;
     cancelOwnedAttempt();
+  }
+  if (!starting || loginId) {
+    stopWatching();
+  } else if (unsubscribe && cleanupTimer === undefined) {
+    cleanupTimer = setTimeout(stopWatching, 60_000);
   }
   void nextTick(() => previousFocus?.focus({ preventScroll: true }));
 });

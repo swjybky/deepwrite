@@ -30,6 +30,8 @@ import type { AgentConversationController } from "../composables/useAgentConvers
 
 const t = createScopedTranslator("workspace");
 
+export const MAX_CACHED_CONTROLLERS = 8;
+
 export interface DisposeConversationStoreOptions {
   flush?: boolean;
   clearControllerPersistence?: boolean;
@@ -42,6 +44,8 @@ export const useConversationStore = defineStore("conversation", () => {
   );
   const scopesByKey = shallowRef<Map<string, string>>(new Map());
   const checkpointWatchers = new Map<string, () => void>();
+  const controllerAccessOrder = new Map<string, number>();
+  let controllerAccessSequence = 0;
   const controllerRegistryRevision = ref(0);
 
   const persistence = createConversationPersistenceState(async (flush) => {
@@ -110,6 +114,49 @@ export const useConversationStore = defineStore("conversation", () => {
     triggerRef(target);
   }
 
+  function touchController(key: string): void {
+    controllerAccessSequence += 1;
+    controllerAccessOrder.set(key, controllerAccessSequence);
+  }
+
+  function isControllerProtected(
+    key: string,
+    controller: AgentConversationController,
+    protectedKey?: string
+  ): boolean {
+    if (key === protectedKey) return true;
+    if (controller.isBusy?.value || controller.activeRunId?.value) {
+      return true;
+    }
+    if (controller.hasPendingEditReview?.value) return true;
+    if (controller.draft?.value?.trim().length) return true;
+    if (
+      persistence.hasPendingPersistence(conversationHistoryPersistenceKey(key))
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  function evictInactiveControllers(
+    protectedKey?: string,
+    maxControllers = MAX_CACHED_CONTROLLERS
+  ): void {
+    if (!persistence.hasPersistenceAdapter()) return;
+    if (controllers.value.size <= maxControllers) return;
+    const evictable: Array<{ key: string; order: number }> = [];
+    for (const [key, controller] of controllers.value) {
+      if (isControllerProtected(key, controller, protectedKey)) continue;
+      evictable.push({ key, order: controllerAccessOrder.get(key) ?? 0 });
+    }
+    const excess = controllers.value.size - maxControllers;
+    if (!evictable.length || excess <= 0) return;
+    evictable.sort((left, right) => left.order - right.order);
+    for (const { key } of evictable.slice(0, excess)) {
+      removeController(key, { dispose: true, clearPersistence: false });
+    }
+  }
+
   function registerController(
     key: string,
     scope: string,
@@ -131,6 +178,7 @@ export const useConversationStore = defineStore("conversation", () => {
     }
     replaceMapEntry(controllers, normalizedKey, markRaw(controller));
     replaceMapEntry(scopesByKey, normalizedKey, normalizedScope);
+    touchController(normalizedKey);
     checkpointWatchers.set(
       normalizedKey,
       watchConversationCheckpoints(controller, () =>
@@ -141,13 +189,16 @@ export const useConversationStore = defineStore("conversation", () => {
     if (options.applyPreferences !== false) {
       applyGlobalPreferences(controller, normalizedScope);
     }
+    evictInactiveControllers(normalizedKey);
     return controller;
   }
 
   function controllerForKey(
     key: string
   ): AgentConversationController | undefined {
-    return controllers.value.get(key);
+    const controller = controllers.value.get(key);
+    if (controller) touchController(key);
+    return controller;
   }
 
   function scopeForKey(key: string): string | undefined {
@@ -181,6 +232,7 @@ export const useConversationStore = defineStore("conversation", () => {
     if (!controller) return undefined;
     checkpointWatchers.get(key)?.();
     checkpointWatchers.delete(key);
+    controllerAccessOrder.delete(key);
     deleteMapEntry(controllers, key);
     deleteMapEntry(scopesByKey, key);
     controllerRegistryRevision.value += 1;
@@ -200,6 +252,7 @@ export const useConversationStore = defineStore("conversation", () => {
     const existing = [...controllers.value.values()];
     for (const stop of checkpointWatchers.values()) stop();
     checkpointWatchers.clear();
+    controllerAccessOrder.clear();
     controllers.value.clear();
     scopesByKey.value.clear();
     triggerRef(controllers);

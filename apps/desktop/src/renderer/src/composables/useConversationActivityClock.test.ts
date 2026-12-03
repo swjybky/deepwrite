@@ -27,4 +27,32 @@ describe("conversation activity clock", () => {
     scope.stop();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("shares a single 1s interval across multiple active clocks", async () => {
+    vi.useFakeTimers();
+    const a = ref(true);
+    const b = ref(true);
+    const c = ref(true);
+    const scope = effectScope();
+    const clocks = scope.run(() => [
+      useConversationActivityClock(() => a.value),
+      useConversationActivityClock(() => b.value),
+      useConversationActivityClock(() => c.value)
+    ])!;
+    expect(vi.getTimerCount()).toBe(1);
+    const start = clocks[0]!.value;
+    vi.advanceTimersByTime(2_000);
+    expect(clocks[0]!.value).toBe(start + 2_000);
+    expect(clocks[1]!.value).toBe(start + 2_000);
+    expect(clocks[2]!.value).toBe(start + 2_000);
+
+    a.value = false;
+    b.value = false;
+    await nextTick();
+    expect(vi.getTimerCount()).toBe(1);
+    c.value = false;
+    await nextTick();
+    expect(vi.getTimerCount()).toBe(0);
+    scope.stop();
+  });
 });

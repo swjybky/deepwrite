@@ -1,5 +1,12 @@
 import { t } from "../i18n";
-import { computed, nextTick, reactive, readonly, watch } from "vue";
+import {
+  computed,
+  effectScope,
+  nextTick,
+  reactive,
+  readonly,
+  watch
+} from "vue";
 import {
   APPEARANCE_FONT_SIZE_LIMITS,
   createDefaultAppearanceSettings,
@@ -340,9 +347,7 @@ function handleWindowResize(): void {
   if (!hydrated || state.startupWindowSize === null) return;
   const nextSize = readWindowOuterSize();
   if (nextSize) {
-    suppressPersist = true;
     state.startupWindowSize = nextSize;
-    suppressPersist = false;
   }
   pendingWindowSizeCapture = true;
   persist();
@@ -379,9 +384,7 @@ function queueDesktopPersist(
         state.startupWindowSize !== null &&
         snapshot?.settings?.startupWindowSize
       ) {
-        suppressPersist = true;
         state.startupWindowSize = snapshot.settings.startupWindowSize;
-        suppressPersist = false;
       }
       persistFailed = false;
       clearLegacyStorage();
@@ -527,15 +530,24 @@ function initialize(): void {
   initialized = true;
   media.addEventListener("change", handleSystemSchemeChange);
   window.addEventListener?.("resize", handleWindowResize);
-  watch(
-    state,
-    () => {
-      if (suppressPersist) return;
-      applyToDocument();
-      persist();
-    },
-    { deep: true, flush: "sync" }
-  );
+  effectScope(true).run(() => {
+    watch(
+      () => [
+        state.mode,
+        state.systemScheme,
+        state.uiFontFamily,
+        state.editorFontFamily,
+        state.light,
+        state.dark
+      ],
+      () => {
+        if (suppressPersist) return;
+        applyToDocument();
+        persist();
+      },
+      { deep: true, flush: "sync" }
+    );
+  });
   applyToDocument();
   hydratePromise = hydrateFromDesktop();
 }
@@ -617,9 +629,7 @@ async function saveStartupWindowSize(capture: boolean): Promise<void> {
   const snapshot = await api.save(settings, {
     captureCurrentWindowSize: capture
   });
-  suppressPersist = true;
   state.startupWindowSize = snapshot.settings.startupWindowSize;
-  suppressPersist = false;
 }
 
 export function useAppearance() {

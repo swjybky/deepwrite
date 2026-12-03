@@ -1,18 +1,10 @@
-const identities = new WeakMap<object, number>();
-let nextIdentity = 0;
 export function createMessageLocation(
   target: object,
   parent?: MessageLocation,
   key?: string | number
 ): MessageLocation {
-  let identity = identities.get(target);
-  if (identity === undefined) {
-    identity = ++nextIdentity;
-    identities.set(target, identity);
-  }
   return {
     target,
-    lineage: `${parent?.lineage ?? ""}/${identity}:${key ?? ""}`,
     ...(parent ? { parent } : {}),
     ...(key !== undefined ? { key } : {})
   };
@@ -20,7 +12,6 @@ export function createMessageLocation(
 
 export interface MessageLocation {
   target: object;
-  lineage: string;
   parent?: MessageLocation;
   key?: string | number;
 }

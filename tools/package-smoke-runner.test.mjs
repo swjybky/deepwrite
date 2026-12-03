@@ -9,7 +9,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 function summary() {
   return {
-    health: { status: "ok", workers: ["core", "agent", "tool"] },
+    health: { status: "ok", workers: ["core", "agent"] },
     agent: { status: "ok", runtime: { mode: "local-faux" }, completed: true },
     bookTemplates: { status: "ok", created: 4 },
     conversation: {

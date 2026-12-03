@@ -543,8 +543,7 @@ export class UtilitySupervisor {
 
     this.workers = new Map([
       ["core", makeWorker("core")],
-      ["agent", makeWorker("agent")],
-      ["tool", makeWorker("tool")]
+      ["agent", makeWorker("agent")]
     ]);
   }
 
@@ -603,10 +602,7 @@ export class UtilitySupervisor {
       "Utility supervisor is shutting down."
     );
     await this.workers.get("agent")?.shutdown(1800);
-    await Promise.all([
-      this.workers.get("tool")?.shutdown(1800),
-      this.workers.get("core")?.shutdown(30_000)
-    ]);
+    await this.workers.get("core")?.shutdown(30_000);
   }
 
   async restartWorker(name: UtilityWorkerName, reason: string): Promise<void> {

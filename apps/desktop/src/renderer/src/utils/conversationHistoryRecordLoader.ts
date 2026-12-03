@@ -5,6 +5,7 @@ import type {
   ConversationHistoryRecord,
   ConversationHistorySession
 } from "@deepwrite/contracts";
+import { CONVERSATION_HISTORY_PAGE_BYTES } from "@deepwrite/contracts/renderer";
 import type {
   HistoryDetailTarget,
   ConversationHistoryReadSession
@@ -85,26 +86,33 @@ export async function loadConversationHistoryRecord(
     ));
   if (!session || (session.deleted && !options.allowDeleted))
     throw new Error(t("thisConversationNoLongerExistsOrHasBeenDeleted"));
-  // Empty histories need only the lightweight index. Load the page/detail
-  // reader after a real session has been found, or on explicit history selection.
-  const { createConversationHistoryReader } =
-    await import("../composables/conversation-history-reader");
   if (options.signal?.aborted) throw new HistoryReadCancelledError();
-  const reader = createConversationHistoryReader(api).openSession(
-    key,
-    sessionId,
-    session.revision
-  );
+  let reader: ConversationHistoryReadSession | undefined;
+  async function getDetailReader(): Promise<ConversationHistoryReadSession> {
+    if (reader) return reader;
+    const { createConversationHistoryReader } =
+      await import("../composables/conversation-history-reader");
+    if (options.signal?.aborted) throw new HistoryReadCancelledError();
+    reader = createConversationHistoryReader(api).openSession(
+      key,
+      sessionId,
+      session!.revision
+    );
+    return reader;
+  }
   try {
-    const metadata = clonePersistenceRecord(session.metadata);
-    for (const reference of session.metadataDetails ?? []) {
+    const metadataDetails = session.metadataDetails ?? [];
+    const metadata = metadataDetails.length
+      ? clonePersistenceRecord(session.metadata)
+      : session.metadata;
+    for (const reference of metadataDetails) {
       if (
         reference.path.length &&
         !RECORD_FIELDS.has(String(reference.path[0]))
       )
         continue;
       const value = await materializeForActiveController(
-        reader,
+        await getDetailReader(),
         { ...reference, kind: "metadata" },
         options.signal
       );
@@ -122,15 +130,30 @@ export async function loadConversationHistoryRecord(
     const messages: ConversationHistoryRecord[] = [];
     let afterPosition: number | undefined;
     for (;;) {
-      const page = await reader.readMessages(
-        { afterPosition, limit: 100 },
-        options.signal
+      if (options.signal?.aborted) throw new HistoryReadCancelledError();
+      const page = await awaitHistoryResponse(
+        api.messages({
+          afterPosition,
+          limit: 100,
+          key,
+          sessionId,
+          maxBytes: CONVERSATION_HISTORY_PAGE_BYTES
+        }),
+        [options.signal]
       );
+      if (options.signal?.aborted) throw new HistoryReadCancelledError();
+      if (
+        page.revision !== session.revision ||
+        page.generation !== session.generation
+      )
+        throw new HistoryReadConflictError(session.revision, page.revision);
       for (const message of page.messages) {
-        let value = clonePersistenceRecord(message.value);
+        let value = message.details.length
+          ? clonePersistenceRecord(message.value)
+          : (message.value as ConversationHistoryRecord);
         for (const reference of message.details) {
           const detail = await materializeForActiveController(
-            reader,
+            await getDetailReader(),
             {
               ...reference,
               path: [...reference.path],
@@ -157,20 +180,6 @@ export async function loadConversationHistoryRecord(
         throw new Error(t("theHistoryPaginationCursorDidNotAdvance"));
       afterPosition = page.nextPosition;
     }
-    const confirmed = await awaitHistoryResponse(
-      api.session({ key, sessionId, maxBytes: 4096 }),
-      [options.signal]
-    );
-    if (
-      !confirmed ||
-      confirmed.revision !== session.revision ||
-      confirmed.generation !== session.generation ||
-      (confirmed.deleted && !options.allowDeleted)
-    )
-      throw new HistoryReadConflictError(
-        session.revision,
-        confirmed?.revision ?? -1
-      );
     if (messages.length !== session.messageCount)
       throw new Error(
         t("historyMessageCountValidationFailedTheCurrentConversationHas")
@@ -182,6 +191,6 @@ export async function loadConversationHistoryRecord(
       throw new Error(t("conversationHistoryCouldNotBeFullyReadTheOriginal"));
     return record;
   } finally {
-    reader.dispose();
+    reader?.dispose();
   }
 }

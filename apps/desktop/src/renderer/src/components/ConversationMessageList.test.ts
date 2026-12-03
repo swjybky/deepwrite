@@ -65,4 +65,18 @@ describe("ConversationMessageList deferred group classes", () => {
       expect([...cls]).toEqual(["conversation-message-group"]);
     }
   });
+
+  it("enables deferred rendering once messages reach the 64-message threshold", async () => {
+    const html = await renderList(makeMessages(64));
+    const groups = extractGroupClassSets(html);
+
+    expect(groups).toHaveLength(4);
+    for (const cls of groups) {
+      expect([...cls].sort()).toEqual([
+        "conversation-message-group",
+        "is-defer-eligible",
+        "is-deferred"
+      ]);
+    }
+  });
 });

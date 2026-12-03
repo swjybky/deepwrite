@@ -292,7 +292,7 @@ import {
 export const IPC_COMMAND_CHANNEL = "deepwrite:command";
 export const IPC_EVENT_CHANNEL = "deepwrite:event";
 
-export const UtilityWorkerNameSchema = z.enum(["core", "agent", "tool"]);
+export const UtilityWorkerNameSchema = z.enum(["core", "agent"]);
 export type UtilityWorkerName = z.infer<typeof UtilityWorkerNameSchema>;
 
 export const UtilityHealthPayloadSchema = z.object({

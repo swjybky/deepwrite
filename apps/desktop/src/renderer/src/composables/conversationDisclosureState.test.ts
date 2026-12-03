@@ -50,4 +50,34 @@ describe("conversation disclosure state", () => {
     expect(open!.value).toBe(true);
     unmount();
   });
+
+  it("evicts older sessions beyond the LRU cap when switching conversations", () => {
+    const sessionId = ref("session-1");
+    let open: WritableComputedRef<boolean>;
+    const Detail = defineComponent({
+      setup() {
+        open = useConversationDisclosure(() => "tool-1");
+        return () => null;
+      }
+    });
+    const Parent = defineComponent({
+      setup() {
+        provideConversationDisclosureState(() => sessionId.value);
+        return () => h(Detail);
+      }
+    });
+    const unmount = mountConversationTestComponent(Parent);
+    open!.value = true;
+    sessionId.value = "session-2";
+    open!.value = true;
+    sessionId.value = "session-3";
+    open!.value = true;
+
+    // session-2 and session-3 remain within the 2-session LRU cap, while session-1 was cleaned up.
+    sessionId.value = "session-2";
+    expect(open!.value).toBe(true);
+    sessionId.value = "session-1";
+    expect(open!.value).toBe(false);
+    unmount();
+  });
 });

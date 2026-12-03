@@ -454,4 +454,37 @@ describe("conversation store", () => {
     });
     await disposeCurrent();
   });
+
+  it("evicts oldest idle controllers beyond the LRU cap without evicting running, draft, or pending ones", async () => {
+    const store = useConversationStore();
+    const disposePersistence = store.configurePersistenceAdapter({
+      load: async () => undefined,
+      save: async () => undefined
+    });
+    const created: Array<ReturnType<typeof controller>> = [];
+    for (let index = 0; index < 10; index += 1) {
+      const item = Object.assign(controller(`book:${index}`), {
+        activeRunId: ref<string | null>(index === 0 ? "run-active" : null),
+        hasPendingEditReview: ref(index === 1),
+        draft: ref(index === 2 ? "unsent draft" : "")
+      });
+      created.push(item);
+      store.registerController(`book:${index}`, `scope:${index}`, item);
+    }
+
+    // Running (0), pending review (1), and draft (2) must survive; idle oldest (3, 4) are evicted.
+    expect(store.controllerCount).toBe(8);
+    expect(store.controllerForKey("book:0")).toBe(created[0]);
+    expect(store.controllerForKey("book:1")).toBe(created[1]);
+    expect(store.controllerForKey("book:2")).toBe(created[2]);
+    expect(store.controllerForKey("book:3")).toBeUndefined();
+    expect(store.controllerForKey("book:4")).toBeUndefined();
+    expect(created[3]!.dispose).toHaveBeenCalledWith({
+      clearPersistence: false
+    });
+    expect(created[4]!.dispose).toHaveBeenCalledWith({
+      clearPersistence: false
+    });
+    await disposePersistence();
+  });
 });

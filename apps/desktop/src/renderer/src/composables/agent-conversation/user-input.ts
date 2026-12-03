@@ -1,6 +1,6 @@
 import { formatError } from "../../i18n/errors";
 import { createScopedTranslator } from "../../i18n";
-import { ref, type Ref } from "vue";
+import { ref, shallowRef, type Ref } from "vue";
 import { jsonClone } from "@deepwrite/shared";
 import type {
   AgentUserInputAnswer,
@@ -40,7 +40,7 @@ export function createAgentUserInputController(options: {
   onResume(runId: string): void;
   onError(message: string): void;
 }): AgentUserInputController {
-  const request = ref<AgentUserInputRequestedPayload | null>(null);
+  const request = shallowRef<AgentUserInputRequestedPayload | null>(null);
   const submitting = ref(false);
   let inFlight: AgentUserInputRequestedPayload | null = null;
 

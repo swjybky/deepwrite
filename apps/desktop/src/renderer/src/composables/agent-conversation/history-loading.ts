@@ -1,6 +1,10 @@
 import { createScopedTranslator } from "../../i18n";
 import { cloneMessage } from "./clone";
 import type { AgentConversationContext } from "./context";
+import {
+  evictStoredConversations,
+  touchStoredConversation
+} from "./persistence-history";
 import type {
   AgentConversationHistorySnapshot,
   AgentConversationPersistenceRecord
@@ -14,6 +18,9 @@ type HistoryLoadingContext = Pick<
   | "historyOperationPending"
   | "remoteHistoryItems"
   | "storedConversations"
+  | "storedConversationRecency"
+  | "storedConversationSequence"
+  | "deferredPersistenceSessions"
   | "isBusy"
   | "sessionId"
   | "messages"
@@ -38,7 +45,11 @@ export async function validateHistoryRecord(
   record: AgentConversationPersistenceRecord,
   sessionId: string
 ) {
-  const { parsePersistenceRecord } = await import("./persistence-snapshot");
+  const { isParsedPersistenceRecord, parsePersistenceRecord } =
+    await import("./persistence-snapshot");
+  if (isParsedPersistenceRecord(record) && record.sessionId === sessionId) {
+    return record;
+  }
   const parsed = parsePersistenceRecord(record);
   if (!parsed || parsed.sessionId !== sessionId)
     throw new Error(
@@ -50,11 +61,14 @@ export async function validateHistoryRecord(
 /** Applies a fully loaded record while callers suppress journal mutation recording. */
 export function applyHistoryRecord(
   ctx: HistoryLoadingContext,
-  record: AgentConversationPersistenceRecord
+  record: AgentConversationPersistenceRecord,
+  options: { takeOwnership?: boolean } = {}
 ) {
   ctx.resetTransientConversationState();
   ctx.sessionId.value = record.sessionId;
-  ctx.messageMutations.replaceLoaded(record.messages.map(cloneMessage));
+  ctx.messageMutations.replaceLoaded(
+    options.takeOwnership ? record.messages : record.messages.map(cloneMessage)
+  );
   ctx.draft.value = record.draft;
   ctx.approvalMode.value = record.approvalMode;
   ctx.temperature.value = record.temperature;
@@ -64,6 +78,7 @@ export function applyHistoryRecord(
     ctx.conversationClock,
     Date.parse(record.updatedAt)
   );
+  touchStoredConversation(ctx, record.sessionId);
 }
 
 export function createHistoryLoader(ctx: HistoryLoadingContext) {
@@ -88,7 +103,9 @@ export function createHistoryLoader(ctx: HistoryLoadingContext) {
       ),
       record
     ];
+    touchStoredConversation(ctx, record.sessionId);
     ctx.persistenceJournal.initializeSessionBaseline(record.sessionId);
+    evictStoredConversations(ctx);
   }
   async function openConversation(sessionId: string): Promise<boolean> {
     if (sessionId === ctx.sessionId.value) return true;
@@ -97,20 +114,28 @@ export function createHistoryLoader(ctx: HistoryLoadingContext) {
     const epoch = ++ctx.epoch;
     ctx.historyOperationPending.value = true;
     try {
-      await ctx.options.flushPersistence?.({ allowDeferred: true });
+      if (ctx.persistenceJournal.hasPendingChanges()) {
+        await ctx.options.flushPersistence?.({ allowDeferred: true });
+      }
+      const revisionAfterPreFlush = ctx.persistenceMutationRevision;
       const record = await loadRecord(sessionId);
       // A draft can still be edited while the read is pending. Save it before departure.
-      await ctx.options.flushPersistence?.({ allowDeferred: true });
+      if (
+        ctx.persistenceMutationRevision !== revisionAfterPreFlush &&
+        ctx.persistenceJournal.hasPendingChanges()
+      ) {
+        await ctx.options.flushPersistence?.({ allowDeferred: true });
+      }
       if (!ctx.persistenceNotificationsEnabled || ctx.epoch !== epoch)
         return false;
-      if (
-        !ctx.storedConversations.value.some(
-          (value) => value.sessionId === sessionId
-        )
-      )
-        installRecord(record);
+      const freshlyLoaded = !ctx.storedConversations.value.some(
+        (value) => value.sessionId === sessionId
+      );
+      if (freshlyLoaded) installRecord(record);
       ctx.historyOperationPending.value = false;
-      return ctx.selectConversation(sessionId);
+      return ctx.selectConversation(sessionId, {
+        takeOwnership: freshlyLoaded
+      });
     } finally {
       ctx.historyOperationPending.value = false;
     }
@@ -142,7 +167,7 @@ export function createHistoryLoader(ctx: HistoryLoadingContext) {
     ctx.applyingPersistenceSnapshot = true;
     try {
       ctx.storedConversations.value = record ? [record] : [];
-      if (record) applyHistoryRecord(ctx, record);
+      if (record) applyHistoryRecord(ctx, record, { takeOwnership: true });
       else ctx.sessionId.value = snapshot.activeSessionId;
       ctx.persistenceJournal.initializeBaseline();
     } finally {

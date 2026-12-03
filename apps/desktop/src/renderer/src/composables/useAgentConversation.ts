@@ -5,6 +5,7 @@ import {
 import { createPersistenceJournal } from "./agent-conversation/persistence-journal";
 import { createHistoryLoader } from "./agent-conversation/history-loading";
 import { createHistoryManagement } from "./agent-conversation/history-management";
+import { evictStoredConversations } from "./agent-conversation/persistence-history";
 import { computed } from "vue";
 import { createConversationStopper } from "./agent-conversation/run-stopping";
 import {
@@ -251,7 +252,10 @@ export function useAgentConversation(
         ctx.deferredPersistenceSessions.value
       );
     },
-    acknowledgePersistenceChanges: ctx.persistenceJournal.acknowledge,
+    acknowledgePersistenceChanges(revision) {
+      ctx.persistenceJournal.acknowledge(revision);
+      evictStoredConversations(ctx);
+    },
     initializePersistenceBaseline: ctx.persistenceJournal.initializeBaseline,
     restorePersistenceSnapshot: ctx.restorePersistenceSnapshot,
     holdPersistenceEmits: ctx.holdPersistenceEmits,

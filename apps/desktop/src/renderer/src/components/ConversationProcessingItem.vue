@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { createScopedTranslator, locale } from "../i18n";
 import type { AgentEditProposal, AgentToolTrace } from "../types/conversation";
 import type { LongWorkspaceIndexSnapshot } from "@deepwrite/contracts";
@@ -73,6 +74,30 @@ function writeToolFallback(tool: AgentToolTrace): string {
 function detailId(id: string): string {
   return props.detailIdPrefix ? `${props.detailIdPrefix}:${id}` : id;
 }
+
+const currentToolWriteText = computed(() =>
+  props.item.type === "tool" && isWriteTool(props.item.tool)
+    ? writeToolText(props.item.tool)
+    : ""
+);
+
+const currentToolPayload = computed(() =>
+  props.item.type === "tool" && !isWriteTool(props.item.tool)
+    ? formatToolPayload(visibleToolArguments(props.item.tool))
+    : ""
+);
+
+const toolGroupEntries = computed(() =>
+  props.item.type === "tool-group"
+    ? props.item.tools.map((tool) => ({
+        tool,
+        icon: toolIcon(tool),
+        label: toolLabel(tool),
+        detail: toolDetail(tool),
+        payload: formatToolPayload(visibleToolArguments(tool))
+      }))
+    : []
+);
 </script>
 
 <template>
@@ -146,7 +171,7 @@ function detailId(id: string): string {
           }}</small>
           <small>{{
             t("charactersMessage", {
-              arg0: writeToolText(item.tool).length.toLocaleString(locale) ?? ""
+              arg0: currentToolWriteText.length.toLocaleString(locale) ?? ""
             })
           }}</small>
         </div>
@@ -155,11 +180,11 @@ function detailId(id: string): string {
           :class="{
             'is-streaming': streaming && item.tool.status === 'preparing'
           }"
-          >{{ writeToolText(item.tool) || writeToolFallback(item.tool) }}</pre>
+          >{{ currentToolWriteText || writeToolFallback(item.tool) }}</pre>
       </div>
-      <div v-else-if="formatToolPayload(visibleToolArguments(item.tool))">
+      <div v-else-if="currentToolPayload">
         <span>{{ t("arguments") }}</span>
-        <pre>{{ formatToolPayload(visibleToolArguments(item.tool)) }}</pre>
+        <pre>{{ currentToolPayload }}</pre>
       </div>
       <div v-if="item.tool.resultSummary">
         <span>{{ t("result") }}</span>
@@ -217,33 +242,35 @@ function detailId(id: string): string {
       :aria-label="t('toolCalls')"
     >
       <ConversationDetails
-        v-for="tool in item.tools"
-        :key="tool.id"
-        :detail-id="detailId(tool.id)"
+        v-for="entry in toolGroupEntries"
+        :key="entry.tool.id"
+        :detail-id="detailId(entry.tool.id)"
         class="processing-live-item processing-live-tool tool-call-list-item"
       >
         <template #summary>
-          <div class="tool-trace" :class="`is-${tool.status}`">
-            <AppIcon :name="toolIcon(tool)" :size="17" />
+          <div class="tool-trace" :class="`is-${entry.tool.status}`">
+            <AppIcon :name="entry.icon" :size="17" />
             <div>
-              <strong>{{ toolLabel(tool) }}</strong>
-              <span v-if="toolDetail(tool)">{{ toolDetail(tool) }}</span>
+              <strong>{{ entry.label }}</strong>
+              <span v-if="entry.detail">{{ entry.detail }}</span>
             </div>
           </div>
           <AppIcon name="chevron" :size="13" />
         </template>
         <div class="processing-live-body tool-detail">
-          <div v-if="formatToolPayload(visibleToolArguments(tool))">
+          <div v-if="entry.payload">
             <span>{{ t("arguments") }}</span>
-            <pre>{{ formatToolPayload(visibleToolArguments(tool)) }}</pre>
+            <pre>{{ entry.payload }}</pre>
           </div>
-          <div v-if="tool.resultSummary">
+          <div v-if="entry.tool.resultSummary">
             <span>{{ t("result") }}</span>
             <WebSearchSources
-              v-if="hasWebSources(tool) && tool.status === 'completed'"
-              :summary="tool.resultSummary"
+              v-if="
+                hasWebSources(entry.tool) && entry.tool.status === 'completed'
+              "
+              :summary="entry.tool.resultSummary"
             />
-            <p v-else>{{ tool.resultSummary }}</p>
+            <p v-else>{{ entry.tool.resultSummary }}</p>
           </div>
         </div>
       </ConversationDetails>

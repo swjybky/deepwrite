@@ -4,7 +4,10 @@ import { computed } from "vue";
 import type { LongWorkspaceIndexSnapshot } from "@deepwrite/contracts";
 import type { LongWorkspaceProposalItem } from "../composables/useLongWorkspaceProposals";
 import type { ChatMessage } from "../types/conversation";
-import { conversationTimelineBlocks } from "./conversationTimelineBlocks";
+import {
+  conversationTimelineBlocks,
+  type ConversationTimelineBlock
+} from "./conversationTimelineBlocks";
 import {
   processingLabel,
   processingSpanLabel
@@ -32,8 +35,8 @@ const props = withDefaults(
   }
 );
 
-const blocks = computed(() =>
-  conversationTimelineBlocks(props.message, props.longProposalItems)
+const blocks = computed<ConversationTimelineBlock[]>((previous) =>
+  conversationTimelineBlocks(props.message, props.longProposalItems, previous)
 );
 
 const emit = defineEmits<{

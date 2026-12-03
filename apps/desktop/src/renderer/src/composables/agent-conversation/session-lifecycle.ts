@@ -2,6 +2,10 @@ import { createScopedTranslator } from "../../i18n";
 import type { AgentConversationContext } from "./context";
 import { cloneMessage } from "./clone";
 import { finalizeUnfinishedMessageTools } from "./attempt-state";
+import {
+  evictStoredConversations,
+  touchStoredConversation
+} from "./persistence-history";
 import { id } from "./shared";
 
 const t = createScopedTranslator("workspace.sessionLifecycle");
@@ -44,7 +48,12 @@ type SessionLifecycleContext = Pick<
   | "currentCreatedAt"
   | "currentUpdatedAt"
   | "isBusy"
+  | "options"
   | "storedConversations"
+  | "storedConversationRecency"
+  | "storedConversationSequence"
+  | "remoteHistoryItems"
+  | "deferredPersistenceSessions"
   | "historyOperationPending"
   | "persistenceJournal"
 >;
@@ -120,11 +129,13 @@ export function newConversation(ctx: SessionLifecycleContext): void {
     ctx.draft.value = "";
     ctx.currentCreatedAt.value = timestamp;
     ctx.currentUpdatedAt.value = timestamp;
+    evictStoredConversations(ctx);
   });
 }
 export function selectConversation(
   ctx: SessionLifecycleContext,
-  nextSessionId: string
+  nextSessionId: string,
+  options: { takeOwnership?: boolean } = {}
 ): boolean {
   if (nextSessionId === ctx.sessionId.value) return true;
   if (ctx.isBusy.value) return false;
@@ -133,8 +144,23 @@ export function selectConversation(
   // be restored without an owning run.
   let selected = false;
   ctx.runPersistenceBatch(() => {
+    const outgoingId = ctx.sessionId.value;
+    const hadStreaming = ctx.messages.value.some(
+      (message) => message.status === "streaming"
+    );
     ctx.stopStreamingMessages();
-    ctx.storeCurrentConversation();
+    const outgoingStored = ctx.storedConversations.value.some(
+      (conversation) => conversation.sessionId === outgoingId
+    );
+    if (
+      hadStreaming ||
+      !outgoingStored ||
+      ctx.persistenceJournal.hasPendingChanges(outgoingId)
+    ) {
+      ctx.storeCurrentConversation();
+    } else {
+      touchStoredConversation(ctx, outgoingId);
+    }
     const selectedConversation = ctx.storedConversations.value.find(
       (conversation) => conversation.sessionId === nextSessionId
     );
@@ -142,11 +168,15 @@ export function selectConversation(
     ctx.resetTransientConversationState();
     ctx.sessionId.value = selectedConversation.sessionId;
     ctx.messageMutations.replaceLoaded(
-      selectedConversation.messages.map(cloneMessage)
+      options.takeOwnership
+        ? selectedConversation.messages
+        : selectedConversation.messages.map(cloneMessage)
     );
     ctx.draft.value = selectedConversation.draft;
     ctx.currentCreatedAt.value = selectedConversation.createdAt;
     ctx.currentUpdatedAt.value = selectedConversation.updatedAt;
+    touchStoredConversation(ctx, selectedConversation.sessionId);
+    evictStoredConversations(ctx);
     selected = true;
   });
   return selected;

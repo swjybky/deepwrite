@@ -138,7 +138,7 @@ describe("utility runtime internal command bridge", () => {
 
   it("retains SIGTERM shutdown for the supervisor kill fallback", async () => {
     const onShutdown = vi.fn();
-    bootUtility("tool", { onShutdown });
+    bootUtility("core", { onShutdown });
     deliverSignal("SIGTERM");
     await flushMicrotasks();
     expect(onShutdown).toHaveBeenCalledOnce();
@@ -252,7 +252,7 @@ describe("utility runtime internal command bridge", () => {
         status: "accepted",
         requestId: command.id,
         payload: await context!.requestInternalCommand(
-          "tool",
+          "core",
           internalCommand,
           { timeoutMs: 10 }
         )

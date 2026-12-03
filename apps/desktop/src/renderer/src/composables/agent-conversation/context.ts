@@ -68,6 +68,8 @@ export interface AgentConversationState extends ReturnType<
   pendingUserInput: Ref<AgentUserInputRequestedPayload | null>;
   submittingUserInput: Ref<boolean>;
   storedConversations: ShallowRef<AgentConversationPersistenceRecord[]>;
+  storedConversationRecency: Map<string, number>;
+  storedConversationSequence: number;
   remoteHistoryItems: ShallowRef<ConversationHistoryItem[]>;
   historyOperationPending: Ref<boolean>;
   deferredPersistenceSessions: ShallowRef<ReadonlySet<string>>;
@@ -207,12 +209,12 @@ export function createAgentConversationState(
     agentTeamMode: ref<AgentTeamRunMode>("team"),
     webSearchEnabled: ref(false),
     temperature: ref(storedActive?.temperature ?? 0.7),
-    configuredModels: ref<ModelConfig[]>([]),
+    configuredModels: shallowRef<ModelConfig[]>([]),
     defaultModelId: ref(""),
     selectedModelId: ref(""),
-    runtime: ref<AgentRuntimeRef | null>(null),
+    runtime: shallowRef<AgentRuntimeRef | null>(null),
     conversationError: ref<string | null>(null),
-    pendingUserInput: ref<AgentUserInputRequestedPayload | null>(null),
+    pendingUserInput: shallowRef<AgentUserInputRequestedPayload | null>(null),
     submittingUserInput: ref(false),
     storedConversations: shallowRef<AgentConversationPersistenceRecord[]>(
       (storedEnvelope?.conversations ?? []).map((conversation) => ({
@@ -220,6 +222,8 @@ export function createAgentConversationState(
         messages: conversation.messages.map(cloneMessage)
       }))
     ),
+    storedConversationRecency: new Map<string, number>(),
+    storedConversationSequence: 0,
     remoteHistoryItems: shallowRef<ConversationHistoryItem[]>([]),
     historyOperationPending: ref(false),
     deferredPersistenceSessions: shallowRef<ReadonlySet<string>>(new Set()),

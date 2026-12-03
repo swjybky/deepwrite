@@ -1,14 +1,6 @@
 <script setup lang="ts">
 import { createScopedTranslator } from "../i18n";
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  ref,
-  useId,
-  watch
-} from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 import type { ModelConfig } from "@deepwrite/contracts";
 import { useContextWindowUsage } from "../composables/useContextWindowUsage";
 import type { ChatMessage } from "../types/conversation";
@@ -137,6 +129,19 @@ function handleViewportChange(): void {
   if (tooltipOpen.value) void updateTooltipPosition();
 }
 
+let viewportListening = false;
+function setViewportListeners(active: boolean): void {
+  if (typeof window === "undefined" || viewportListening === active) return;
+  viewportListening = active;
+  if (active) {
+    window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("scroll", handleViewportChange, true);
+  } else {
+    window.removeEventListener("resize", handleViewportChange);
+    window.removeEventListener("scroll", handleViewportChange, true);
+  }
+}
+
 watch(
   () => [
     tooltipOpen.value,
@@ -145,6 +150,7 @@ watch(
     usedTokens.value
   ],
   () => {
+    setViewportListeners(tooltipOpen.value);
     if (!tooltipOpen.value) {
       tooltipPosition.value.visibility = "hidden";
       return;
@@ -153,14 +159,8 @@ watch(
   }
 );
 
-onMounted(() => {
-  window.addEventListener("resize", handleViewportChange);
-  window.addEventListener("scroll", handleViewportChange, true);
-});
-
 onBeforeUnmount(() => {
-  window.removeEventListener("resize", handleViewportChange);
-  window.removeEventListener("scroll", handleViewportChange, true);
+  setViewportListeners(false);
 });
 </script>
 

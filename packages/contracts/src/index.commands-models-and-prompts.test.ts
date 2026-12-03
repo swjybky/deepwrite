@@ -74,8 +74,8 @@ describe("DeepWrite desktop contracts: commands-models-and-prompts", () => {
     ).toMatchObject({ status: "saved" });
   });
 
-  it("accepts three healthy utility workers", () => {
-    const workers = ["core", "agent", "tool"].map((name, index) => ({
+  it("accepts healthy utility workers", () => {
+    const workers = ["core", "agent"].map((name, index) => ({
       name,
       status: "ok",
       pid: 1000 + index,
@@ -88,7 +88,7 @@ describe("DeepWrite desktop contracts: commands-models-and-prompts", () => {
         checkedAt: new Date().toISOString(),
         workers
       }).workers
-    ).toHaveLength(3);
+    ).toHaveLength(2);
   });
 
   it("accepts a prompt with a matching session and live editor snapshot", () => {

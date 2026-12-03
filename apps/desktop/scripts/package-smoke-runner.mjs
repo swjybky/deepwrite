@@ -18,7 +18,7 @@ export function validateSmokeSummary(
     );
   if (
     summary.health?.status !== "ok" ||
-    summary.health?.workers?.length !== 3 ||
+    summary.health?.workers?.length !== 2 ||
     summary.bookTemplates?.status !== "ok" ||
     summary.bookTemplates?.created !== 4 ||
     summary.agent?.status !== "ok" ||

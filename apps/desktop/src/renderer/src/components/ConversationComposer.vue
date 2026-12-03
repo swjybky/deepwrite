@@ -1,14 +1,6 @@
 <script setup lang="ts">
 import { createScopedTranslator } from "../i18n";
-import {
-  computed,
-  inject,
-  nextTick,
-  onMounted,
-  onUnmounted,
-  ref,
-  watch
-} from "vue";
+import { computed, inject, nextTick, onUnmounted, ref, watch } from "vue";
 import type {
   AcademicAgentId,
   AgentTeamRunMode,
@@ -297,18 +289,32 @@ function updateReferenceMenuHeight(): void {
   );
 }
 
-watch(activeReference, (reference) => {
-  if (reference) void nextTick(updateReferenceMenuHeight);
-});
+let referenceViewportListening = false;
+function setReferenceViewportListeners(active: boolean): void {
+  if (typeof window === "undefined" || referenceViewportListening === active) {
+    return;
+  }
+  referenceViewportListening = active;
+  if (active) {
+    window.addEventListener("resize", updateReferenceMenuHeight);
+    window.addEventListener("scroll", updateReferenceMenuHeight, true);
+  } else {
+    window.removeEventListener("resize", updateReferenceMenuHeight);
+    window.removeEventListener("scroll", updateReferenceMenuHeight, true);
+  }
+}
 
-onMounted(() => {
-  window.addEventListener("resize", updateReferenceMenuHeight);
-  window.addEventListener("scroll", updateReferenceMenuHeight, true);
-});
+watch(
+  activeReference,
+  (reference) => {
+    setReferenceViewportListeners(Boolean(reference));
+    if (reference) void nextTick(updateReferenceMenuHeight);
+  },
+  { immediate: true }
+);
 
 onUnmounted(() => {
-  window.removeEventListener("resize", updateReferenceMenuHeight);
-  window.removeEventListener("scroll", updateReferenceMenuHeight, true);
+  setReferenceViewportListeners(false);
 });
 
 const voice = useVoiceInput({

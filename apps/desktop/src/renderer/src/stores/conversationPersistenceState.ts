@@ -174,6 +174,8 @@ export function createConversationPersistenceState(
     persistenceBusy,
     persistenceProgress,
     configurePersistenceAdapter,
+    hasPersistenceAdapter: () => persistenceAdapter !== null,
+    hasPendingPersistence: queue.hasPending,
     isPersistenceAdapter: (adapter: ConversationPersistenceAdapter | null) =>
       persistenceAdapter === adapter,
     schedulePersistence,

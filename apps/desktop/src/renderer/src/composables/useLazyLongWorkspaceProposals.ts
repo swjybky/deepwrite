@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { shallowRef } from "vue";
 import type { SystemEventEnvelope } from "@deepwrite/contracts";
 import type {
   LongWorkspaceProposalController,
@@ -32,7 +32,7 @@ export function useLazyLongWorkspaceProposals(
   loadModule: () => Promise<LongWorkspaceProposalsModule> = () =>
     import("./useLongWorkspaceProposals")
 ): LongWorkspaceProposalController & { dispose(): void } {
-  const queues = ref<Record<string, LongWorkspaceProposalItem[]>>({});
+  const queues = shallowRef<Record<string, LongWorkspaceProposalItem[]>>({});
   const discardedBooks = new Set<string>();
   const bookGenerations = new Map<string, number>();
   const quarantinedSessions = new Map<

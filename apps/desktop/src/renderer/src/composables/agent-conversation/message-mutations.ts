@@ -33,16 +33,20 @@ export interface TrackedMessages {
   subscribe(listener: (mutation: MessageMutation) => void): () => void;
 }
 
+function toArrayIndex(key: string): string | number {
+  const first = key.charCodeAt(0);
+  if (first < 48 || first > 57) return key;
+  const num = Number(key);
+  return Number.isInteger(num) && num >= 0 && String(num) === key ? num : key;
+}
+
 /** Track writes as they happen, without subscribing to or walking old payloads.
  * Vue still owns presentation reactivity; these lazy proxies only journal the
  * changed path. Public nested mutations remain observable for existing callers.
  */
 export function createTrackedMessages(initial: ChatMessage[]): TrackedMessages {
   const listeners = new Set<(mutation: MessageMutation) => void>();
-  const proxyByRaw = new WeakMap<
-    object,
-    WeakMap<object, Map<string, { lineage: string; proxy: object }>>
-  >();
+  const messageProxyByRaw = new WeakMap<ChatMessage, ChatMessage>();
   let replacingLoaded = false;
   let pendingAppend: { target: object; key: string; text: string } | undefined;
   let indexedMessages: Map<string, ChatMessage> | undefined;
@@ -52,48 +56,67 @@ export function createTrackedMessages(initial: ChatMessage[]): TrackedMessages {
   };
   const unwrap = unwrapMessageValue;
 
+  function wrapMessageRoot(rawMessage: ChatMessage): ChatMessage {
+    const cached = messageProxyByRaw.get(rawMessage);
+    if (cached) return cached;
+    const proxy = wrap(
+      rawMessage,
+      rawMessage,
+      createMessageLocation(rawMessage)
+    ) as ChatMessage;
+    messageProxyByRaw.set(rawMessage, proxy);
+    return proxy;
+  }
+
   function wrap(
     target: object,
     message?: ChatMessage,
-    path: (string | number)[] = [],
     location?: MessageLocation
   ): object {
-    const cacheKey = JSON.stringify(path);
-    const owner = message ?? target;
-    const lineage = location?.lineage ?? "root";
-    const owners =
-      proxyByRaw.get(target) ??
-      new WeakMap<object, Map<string, { lineage: string; proxy: object }>>();
-    const cache =
-      owners.get(owner) ??
-      new Map<string, { lineage: string; proxy: object }>();
-    const cached = cache.get(cacheKey);
-    if (cached?.lineage === lineage) return cached.proxy;
+    const isArray = Array.isArray(target);
+    const isMessageRoot = Boolean(message && !location?.parent);
+    let childProxies: Map<string, { raw: object; proxy: object }> | undefined;
+
     const proxy = new Proxy(target, {
       get(source, key, receiver) {
         const value = Reflect.get(source, key, receiver);
         if (
-          !value ||
           typeof value !== "object" ||
+          value === null ||
           typeof key === "symbol" ||
-          key.startsWith("__v_")
+          (key.charCodeAt(0) === 95 && key.startsWith("__v_"))
         )
           return value;
-        const part =
-          Array.isArray(source) && /^\d+$/.test(key) ? Number(key) : key;
-        return message
-          ? wrap(
-              unwrap(value) as object,
-              message,
-              [...path, part],
-              createMessageLocation(unwrap(value) as object, location!, part)
-            )
-          : wrap(
-              unwrap(value) as ChatMessage,
-              unwrap(value) as ChatMessage,
-              [],
-              createMessageLocation(unwrap(value) as object)
-            );
+        if (!message) {
+          const cachedRoot = messageProxyByRaw.get(value as ChatMessage);
+          if (cachedRoot) return cachedRoot;
+          const rawMessage = unwrap(value) as ChatMessage;
+          return wrapMessageRoot(rawMessage);
+        }
+        const cached = childProxies?.get(key);
+        if (cached) {
+          if (cached.raw === value) return cached.proxy;
+          const raw = unwrap(value) as object;
+          if (cached.raw === raw) return cached.proxy;
+          const part = isArray ? toArrayIndex(key) : key;
+          const nextProxy = wrap(
+            raw,
+            message,
+            createMessageLocation(raw, location!, part)
+          );
+          cached.raw = raw;
+          cached.proxy = nextProxy;
+          return nextProxy;
+        }
+        const raw = unwrap(value) as object;
+        const part = isArray ? toArrayIndex(key) : key;
+        const nextProxy = wrap(
+          raw,
+          message,
+          createMessageLocation(raw, location!, part)
+        );
+        (childProxies ??= new Map()).set(key, { raw, proxy: nextProxy });
+        return nextProxy;
       },
       set(source, key, value) {
         const previous = Reflect.get(source, key);
@@ -101,7 +124,11 @@ export function createTrackedMessages(initial: ChatMessage[]): TrackedMessages {
         if (Object.is(previous, next)) return true;
         const applied = Reflect.set(source, key, next);
         if (!applied || typeof key === "symbol") return applied;
-        if (!message || (path.length === 0 && key === "id")) {
+        if (childProxies) {
+          if (key === "length" && isArray) childProxies.clear();
+          else childProxies.delete(key);
+        }
+        if (!message || (isMessageRoot && key === "id")) {
           const replaced =
             message ??
             (previous &&
@@ -119,19 +146,18 @@ export function createTrackedMessages(initial: ChatMessage[]): TrackedMessages {
           if (unwrap(findById(message.id)) !== message) return true;
           const currentPath = resolveMessageLocation(location!, unwrap);
           if (!currentPath) return true;
-          const part =
-            Array.isArray(source) && /^\d+$/.test(key) ? Number(key) : key;
+          const part = isArray ? toArrayIndex(key) : key;
           // Array truncation is represented as replacement of that array; its
           // synthetic length property is not part of the JSON document.
           notify({
             type: "field",
             message,
             path:
-              key === "length" && Array.isArray(source)
+              key === "length" && isArray
                 ? currentPath
                 : [...currentPath, part],
             previous,
-            value: key === "length" && Array.isArray(source) ? source : next,
+            value: key === "length" && isArray ? source : next,
             removed: next === undefined,
             ...(pendingAppend?.target === source &&
             pendingAppend.key === key &&
@@ -147,18 +173,17 @@ export function createTrackedMessages(initial: ChatMessage[]): TrackedMessages {
         const previous = Reflect.get(source, key);
         if (!Reflect.deleteProperty(source, key)) return false;
         if (typeof key === "symbol") return true;
+        childProxies?.delete(key);
         if (!message) notify({ type: "structure" });
         else {
           if (unwrap(findById(message.id)) !== message) return true;
           const currentPath = resolveMessageLocation(location!, unwrap);
           if (!currentPath) return true;
+          const part = isArray ? toArrayIndex(key) : key;
           notify({
             type: "field",
             message,
-            path: [
-              ...currentPath,
-              Array.isArray(source) && /^\d+$/.test(key) ? Number(key) : key
-            ],
+            path: [...currentPath, part],
             previous,
             value: undefined,
             removed: true
@@ -168,9 +193,6 @@ export function createTrackedMessages(initial: ChatMessage[]): TrackedMessages {
       }
     });
     rawByProxy.set(proxy, target);
-    cache.set(cacheKey, { lineage, proxy });
-    owners.set(owner, cache);
-    proxyByRaw.set(target, owners);
     return proxy;
   }
 
