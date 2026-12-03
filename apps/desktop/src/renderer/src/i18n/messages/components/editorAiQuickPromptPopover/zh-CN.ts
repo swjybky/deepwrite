@@ -1,11 +1,7 @@
 export default {
   title: "AI 快捷指令",
   openMenu: "打开 AI 快捷指令菜单",
-  manage: "管理",
-  managePrompts: "管理 AI 快捷指令",
   promptList: "AI 快捷指令列表",
-  modeSendShort: "直接发送",
-  modeFillShort: "填入输入框",
   emptyDescription:
     "还没有配置 AI 快捷指令，可在正文文本设置中添加常用提示词。",
   goToSettings: "前往设置添加",

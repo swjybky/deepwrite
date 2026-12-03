@@ -40,25 +40,28 @@ function positionCard(): void {
   const triggerRect = trigger.value.getBoundingClientRect();
   const viewportMargin = 8;
   const gap = 7;
-  const availableWidth = Math.max(240, window.innerWidth - viewportMargin * 2);
-  const width = Math.min(340, availableWidth);
+  const isEmpty = props.prompts.length === 0;
+  const availableWidth = Math.max(148, window.innerWidth - viewportMargin * 2);
+  const maxWidth = Math.min(isEmpty ? 260 : 240, availableWidth);
+  const renderedWidth = isEmpty
+    ? Math.min(248, availableWidth)
+    : Math.min(maxWidth, Math.max(148, card.value.offsetWidth));
   const spaceBelow = Math.max(
     0,
     window.innerHeight - triggerRect.bottom - gap - viewportMargin
   );
   const spaceAbove = Math.max(0, triggerRect.top - gap - viewportMargin);
-  const estimatedHeight = Math.min(
-    400,
-    64 + Math.max(1, props.prompts.length) * 58
-  );
+  const estimatedHeight = isEmpty
+    ? 148
+    : Math.min(320, 10 + props.prompts.length * 34);
   const opensUpward =
-    spaceBelow < Math.min(estimatedHeight, 190) && spaceAbove > spaceBelow;
+    spaceBelow < Math.min(estimatedHeight, 160) && spaceAbove > spaceBelow;
   const availableHeight = opensUpward ? spaceAbove : spaceBelow;
-  const maxHeight = Math.max(132, Math.min(400, availableHeight));
+  const maxHeight = Math.max(112, Math.min(320, availableHeight));
   const renderedHeight = Math.min(card.value.scrollHeight, maxHeight);
   const left = Math.min(
-    Math.max(viewportMargin, triggerRect.right - width),
-    window.innerWidth - width - viewportMargin
+    Math.max(viewportMargin, triggerRect.right - renderedWidth),
+    window.innerWidth - renderedWidth - viewportMargin
   );
   const top = opensUpward
     ? triggerRect.top - gap - renderedHeight
@@ -67,7 +70,7 @@ function positionCard(): void {
   cardStyle.value = {
     top: `${Math.max(viewportMargin, top)}px`,
     left: `${left}px`,
-    width: `${width}px`,
+    maxWidth: `${maxWidth}px`,
     maxHeight: `${maxHeight}px`,
     transformOrigin: opensUpward ? "bottom right" : "top right"
   };
@@ -201,24 +204,12 @@ onBeforeUnmount(() => {
           :id="cardId"
           ref="card"
           class="ai-quick-prompt-card"
+          :class="{ 'is-empty': prompts.length === 0 }"
           :style="cardStyle"
           role="dialog"
           :aria-label="t('title')"
           @keydown="handleCardKeydown"
         >
-          <header class="ai-quick-prompt-heading">
-            <strong>{{ t("title") }}</strong>
-            <button
-              type="button"
-              class="ai-quick-prompt-manage"
-              :aria-label="t('managePrompts')"
-              @click="openSettings"
-            >
-              <AppIcon name="settings" :size="13" />
-              <span>{{ t("manage") }}</span>
-            </button>
-          </header>
-
           <div
             v-if="prompts.length > 0"
             class="ai-quick-prompt-list"
@@ -235,22 +226,7 @@ onBeforeUnmount(() => {
               :title="item.prompt"
               @click="selectPrompt(item)"
             >
-              <span class="ai-quick-prompt-item-top">
-                <span class="ai-quick-prompt-item-name">{{ item.name }}</span>
-                <span
-                  class="ai-quick-prompt-item-mode"
-                  :class="`is-${item.mode}`"
-                >
-                  {{
-                    item.mode === "fill"
-                      ? t("modeFillShort")
-                      : t("modeSendShort")
-                  }}
-                </span>
-              </span>
-              <span class="ai-quick-prompt-item-preview">{{
-                item.prompt
-              }}</span>
+              <span class="ai-quick-prompt-item-name">{{ item.name }}</span>
             </button>
           </div>
 
@@ -312,64 +288,31 @@ onBeforeUnmount(() => {
 .ai-quick-prompt-card {
   position: fixed;
   z-index: 1050;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: 148px;
   overflow: hidden;
   border: 1px solid var(--theme-line);
-  border-radius: 14px;
+  border-radius: 10px;
   background: color-mix(in srgb, var(--surface-raised) 96%, transparent);
   color: var(--text-primary);
   box-shadow:
-    0 18px 46px color-mix(in srgb, var(--theme-foreground) 16%, transparent),
-    0 3px 10px color-mix(in srgb, var(--theme-foreground) 10%, transparent);
+    0 14px 36px color-mix(in srgb, var(--theme-foreground) 14%, transparent),
+    0 2px 8px color-mix(in srgb, var(--theme-foreground) 9%, transparent);
   backdrop-filter: blur(18px) saturate(1.15);
   font-family: var(--ui-font);
 }
 
-.ai-quick-prompt-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--theme-line-soft);
-}
-
-.ai-quick-prompt-heading strong {
-  font-size: 0.785714rem;
-  font-weight: 650;
-}
-
-.ai-quick-prompt-manage {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 7px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: var(--ui-font);
-  font-size: 0.714286rem;
-  cursor: pointer;
-}
-
-.ai-quick-prompt-manage:hover {
-  background: var(--surface-hover);
-  color: var(--text-primary);
-}
-
-.ai-quick-prompt-manage:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+.ai-quick-prompt-card.is-empty {
+  width: 248px;
 }
 
 .ai-quick-prompt-list {
   overflow-x: hidden;
   overflow-y: auto;
   min-height: 0;
-  padding: 6px;
+  padding: 5px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -377,12 +320,12 @@ onBeforeUnmount(() => {
 
 .ai-quick-prompt-item {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  align-items: center;
   width: 100%;
-  padding: 8px 10px;
+  min-height: 32px;
+  padding: 6px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   outline: 0;
   background: transparent;
   color: var(--text-primary);
@@ -401,46 +344,16 @@ onBeforeUnmount(() => {
     color-mix(in srgb, var(--accent) 40%, var(--theme-line));
 }
 
-.ai-quick-prompt-item-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
 .ai-quick-prompt-item-name {
+  display: block;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.785714rem;
-  font-weight: 590;
-  color: var(--text-primary);
-}
-
-.ai-quick-prompt-item-mode {
-  flex: none;
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 0.642857rem;
-  font-weight: 550;
-  background: var(--surface-muted);
-  color: var(--text-secondary);
-}
-
-.ai-quick-prompt-item-mode.is-send {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
-}
-
-.ai-quick-prompt-item-preview {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.714286rem;
+  font-size: 0.928571rem;
+  font-weight: 500;
   line-height: 1.35;
-  color: var(--text-tertiary);
+  color: var(--text-primary);
 }
 
 .ai-quick-prompt-empty {

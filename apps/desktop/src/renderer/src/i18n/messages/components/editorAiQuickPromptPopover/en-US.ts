@@ -1,11 +1,7 @@
 export default {
   title: "AI quick prompts",
   openMenu: "Open AI quick prompts menu",
-  manage: "Manage",
-  managePrompts: "Manage AI quick prompts",
   promptList: "AI quick prompts list",
-  modeSendShort: "Send now",
-  modeFillShort: "Fill input",
   emptyDescription:
     "No AI quick prompts configured yet. Add reusable prompts in Manuscript text settings.",
   goToSettings: "Add in settings",
