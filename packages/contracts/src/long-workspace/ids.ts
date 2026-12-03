@@ -303,13 +303,12 @@ export function longCharacterRelationshipsFileId(characterId: string): string {
   return `file_${characterId}:relationships`;
 }
 
-export function longCharacterCurrentStateFileId(characterId: string): string {
-  return `file_${characterId}:current-state`;
-}
-
-export function longCharacterHistoryFileId(characterId: string): string {
-  return `file_${characterId}:history`;
-}
+export {
+  createEmptyLongMarkdownFileReference,
+  longCharacterCurrentStateFileId,
+  longCharacterFilePath,
+  longCharacterHistoryFileId
+} from "../renderer-primitives";
 
 export function longStoryPlotBodyFileId(storyPlotId: string): string {
   return `file_${storyPlotId}:body`;
@@ -379,14 +378,6 @@ export function longWorldbuildingItemContentPath(
   return `long/worldbuilding/${categoryId}/items/${itemId}.md`;
 }
 
-export function longCharacterFilePath(
-  characterId: string,
-  filename:
-    "core-profile.md" | "relationships.md" | "current-state.md" | "history.md"
-): string {
-  return `long/characters/${characterId}/${filename}`;
-}
-
 export function longChapterFilePath(
   chapterCardId: string,
   filename: "body.md" | "card.md" | "character-state.md" | "handoff.md"
@@ -414,18 +405,6 @@ export function longStoryPlotFilePath(
   filename: "body.md" = "body.md"
 ): string {
   return `long/story-plots/${storyPlotId}/${filename}`;
-}
-
-export function createEmptyLongMarkdownFileReference(
-  id: string,
-  path: string,
-  updatedAt: string
-): LongMarkdownFileReference {
-  return LongMarkdownFileReferenceSchema.parse({
-    id,
-    path,
-    updatedAt
-  });
 }
 
 export const LONG_BOOK_LINE_FILE_ID = "file_long-book-line" as const;

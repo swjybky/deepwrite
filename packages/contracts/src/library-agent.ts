@@ -1,10 +1,22 @@
-import { BUILTIN_AGENT_METADATA } from "./builtin-agent-metadata";
 import {
-  DEFAULT_MATERIAL_LIBRARY_AGENT_SKILLS,
-  DEFAULT_SKILL_LIBRARY_AGENT_SKILLS,
-  DEFAULT_MATERIAL_LIBRARY_AGENT_SYSTEM_PROMPT,
-  DEFAULT_SKILL_LIBRARY_AGENT_SYSTEM_PROMPT
-} from "./library-agent-defaults";
+  DEFAULT_LIBRARY_AGENT_PROFILES,
+  LIBRARY_AGENT_DOMAINS,
+  LIBRARY_AGENT_ENTRY_MAX_CHARACTERS,
+  LIBRARY_AGENT_MAX_ENTRIES,
+  LIBRARY_AGENT_MAX_SKILLS,
+  LIBRARY_AGENT_OVERVIEW_MAX_CHARACTERS,
+  LIBRARY_AGENT_TOTAL_SNAPSHOT_MAX_CHARACTERS
+} from "./renderer-primitives";
+export {
+  DEFAULT_LIBRARY_AGENT_PROFILES,
+  DEFAULT_LIBRARY_AGENT_READ_ACCESS,
+  LIBRARY_AGENT_DOMAINS,
+  LIBRARY_AGENT_ENTRY_MAX_CHARACTERS,
+  LIBRARY_AGENT_MAX_ENTRIES,
+  LIBRARY_AGENT_MAX_SKILLS,
+  LIBRARY_AGENT_OVERVIEW_MAX_CHARACTERS,
+  LIBRARY_AGENT_TOTAL_SNAPSHOT_MAX_CHARACTERS
+} from "./renderer-primitives";
 export {
   DEFAULT_MATERIAL_LIBRARY_AGENT_SKILLS,
   DEFAULT_SKILL_LIBRARY_AGENT_SKILLS,
@@ -26,16 +38,8 @@ import { EnvelopeBaseSchema } from "./envelope";
 
 export const LIBRARY_AGENT_SKILL_MAX_CONTENT_LENGTH = 20_000;
 
-export const LIBRARY_AGENT_DOMAINS = ["material", "skill"] as const;
 export const LibraryAgentDomainSchema = z.enum(LIBRARY_AGENT_DOMAINS);
 export type LibraryAgentDomain = z.infer<typeof LibraryAgentDomainSchema>;
-
-export const LIBRARY_AGENT_MAX_ENTRIES = 128;
-/** Hard cap for library-agent overview snapshots and writes. */
-export const LIBRARY_AGENT_OVERVIEW_MAX_CHARACTERS = 100_000;
-/** Hard cap for library-agent entry snapshots and writes. */
-export const LIBRARY_AGENT_ENTRY_MAX_CHARACTERS = 100_000;
-export const LIBRARY_AGENT_TOTAL_SNAPSHOT_MAX_CHARACTERS = 320_000;
 
 const LibraryAgentSystemPromptSchema = z
   .string()
@@ -46,7 +50,6 @@ const LibraryAgentSystemPromptSchema = z
   });
 
 export const LIBRARY_AGENT_SKILL_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-export const LIBRARY_AGENT_MAX_SKILLS = 32;
 
 export const LibraryAgentSkillSchema = z.object({
   id: z.string().trim().regex(LIBRARY_AGENT_SKILL_ID_PATTERN),
@@ -95,19 +98,6 @@ export type LibraryAgentReadAccess = z.infer<
   typeof LibraryAgentReadAccessSchema
 >;
 
-/** Configured skills are attached for load_skill; they are not tied to catalog skill libraries. */
-export const DEFAULT_LIBRARY_AGENT_READ_ACCESS: Record<
-  LibraryAgentDomain,
-  LibraryAgentReadAccess
-> = {
-  material: {
-    skills: [...DEFAULT_MATERIAL_LIBRARY_AGENT_SKILLS]
-  },
-  skill: {
-    skills: [...DEFAULT_SKILL_LIBRARY_AGENT_SKILLS]
-  }
-};
-
 export const LibraryAgentProfileSchema = z.object({
   domain: LibraryAgentDomainSchema,
   label: z.string().trim().min(1).max(120),
@@ -116,25 +106,6 @@ export const LibraryAgentProfileSchema = z.object({
   readAccess: LibraryAgentReadAccessSchema
 });
 export type LibraryAgentProfile = z.infer<typeof LibraryAgentProfileSchema>;
-
-export const DEFAULT_LIBRARY_AGENT_PROFILES: readonly LibraryAgentProfile[] = [
-  {
-    domain: "material",
-    ...BUILTIN_AGENT_METADATA.material,
-    systemPrompt: DEFAULT_MATERIAL_LIBRARY_AGENT_SYSTEM_PROMPT,
-    readAccess: {
-      skills: [...DEFAULT_LIBRARY_AGENT_READ_ACCESS.material.skills]
-    }
-  },
-  {
-    domain: "skill",
-    ...BUILTIN_AGENT_METADATA.skill,
-    systemPrompt: DEFAULT_SKILL_LIBRARY_AGENT_SYSTEM_PROMPT,
-    readAccess: {
-      skills: [...DEFAULT_LIBRARY_AGENT_READ_ACCESS.skill.skills]
-    }
-  }
-];
 
 function validateCompleteLibraryAgentSet(
   agents: readonly { domain: LibraryAgentDomain }[],

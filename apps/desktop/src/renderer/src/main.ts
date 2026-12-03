@@ -2,12 +2,19 @@ import { installNativeTextContextMenu } from "./composables/nativeTextContextMen
 import { createPinia } from "pinia";
 import { createApp } from "vue";
 import App from "./App.vue";
-import { i18n, setAppLanguage } from "./i18n";
-import { loadMessageCatalogs } from "./i18n/load-messages";
+import {
+  i18n,
+  locale,
+  registerLocaleCatalogLoader,
+  setAppLanguage
+} from "./i18n";
+import { ensureMessageCatalogLoaded } from "./i18n/load-messages";
 import StartupFailure from "./i18n/StartupFailure.vue";
 import { initializeAppLanguage } from "./i18n/bootstrap";
 import { deepwriteApi } from "./api/deepwrite";
 import "./styles.css";
+
+registerLocaleCatalogLoader(ensureMessageCatalogLoaded);
 
 const platform = /Mac|Macintosh/.test(navigator.userAgent) ? "darwin" : "other";
 document.documentElement.dataset.platform = platform;
@@ -21,14 +28,12 @@ if (textContextMenu) {
 async function mountApplication(): Promise<void> {
   setAppLanguage("auto", navigator.language);
   try {
-    await Promise.all([
-      initializeAppLanguage(
-        deepwriteApi()?.generalSettings,
-        navigator.language,
-        document.documentElement
-      ),
-      loadMessageCatalogs()
-    ]);
+    await initializeAppLanguage(
+      deepwriteApi()?.generalSettings,
+      navigator.language,
+      document.documentElement
+    );
+    await ensureMessageCatalogLoaded(locale.value);
     createApp(App).use(createPinia()).use(i18n).mount("#app");
   } catch (error) {
     console.error("Application language initialization failed.", error);

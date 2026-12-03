@@ -82,11 +82,8 @@ export type ScriptWorkspaceAgentId = z.infer<
   typeof ScriptWorkspaceAgentIdSchema
 >;
 
-export function resolveScriptWorkspaceAgentIdForStage(
-  _stageId: ScriptWorkspaceStageId
-): ScriptWorkspaceAgentId {
-  return "script";
-}
+import { resolveScriptWorkspaceAgentIdForStage } from "./renderer-primitives";
+export { resolveScriptWorkspaceAgentIdForStage } from "./renderer-primitives";
 
 export function resolveScriptWorkspaceConversationLaneIdForStage(
   stageId: ScriptWorkspaceStageId

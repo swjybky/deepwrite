@@ -1,9 +1,5 @@
 import { t } from "../i18n";
 import type { ConversationPersistenceApi } from "@deepwrite/contracts";
-import {
-  mergeAgentConversationPersistenceSnapshots,
-  isCompletePersistenceSnapshot
-} from "../composables/agent-conversation/persistence-snapshot";
 import { migrateBookConversationHistory } from "./bookConversationMigration";
 import { saveConversationEnvelope } from "./conversationEnvelopeSave";
 import {
@@ -26,12 +22,14 @@ export function createBookConversationPreparation(
   const preparations = new Map<string, Preparation>();
   const preserveOnSave = new Set<string>();
 
-  function requireReadableHistory(key: string, value: unknown): void {
-    if (
-      key.startsWith(HISTORY_PREFIX) &&
-      value !== undefined &&
-      !isCompletePersistenceSnapshot(value)
-    ) {
+  async function requireReadableHistory(
+    key: string,
+    value: unknown
+  ): Promise<void> {
+    if (!key.startsWith(HISTORY_PREFIX) || value === undefined) return;
+    const { isCompletePersistenceSnapshot } =
+      await import("../composables/agent-conversation/persistence-snapshot");
+    if (!isCompletePersistenceSnapshot(value)) {
       throw new Error(
         t(
           "workspace.bookConversationPreparation.historyCouldNotBeFullyReadTheOriginalRecords"
@@ -79,7 +77,7 @@ export function createBookConversationPreparation(
     if (state?.failed && state.snapshot !== undefined) return state.snapshot;
     try {
       const value = await api.load(key);
-      requireReadableHistory(key, value);
+      await requireReadableHistory(key, value);
       if (!state?.failed) preserveOnSave.delete(key);
       return value;
     } catch (error) {
@@ -97,7 +95,9 @@ export function createBookConversationPreparation(
     // Retry the disk read on every save until a successful hydration has delivered
     // these records to the controller. One successful save alone cannot clear this guard.
     const stored = await api.load(key);
-    requireReadableHistory(key, stored);
+    await requireReadableHistory(key, stored);
+    const { mergeAgentConversationPersistenceSnapshots } =
+      await import("../composables/agent-conversation/persistence-snapshot");
     return mergeAgentConversationPersistenceSnapshots(value, [stored]) ?? value;
   }
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { decompositionT } from "./messages";
 import { computed, ref, watch } from "vue";
 import { createId, jsonClone } from "@deepwrite/shared";
 import type {
@@ -7,8 +8,7 @@ import type {
   LongBookDecompositionProfile
 } from "@deepwrite/contracts/renderer";
 import PopupSelect from "../../components/PopupSelect.vue";
-import { createScopedTranslator } from "../../i18n";
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 const props = defineProps<{
   registry: DecompositionRegistry;
   profile: LongBookDecompositionProfile;

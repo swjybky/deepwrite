@@ -20,7 +20,7 @@ import {
 } from "./parse-runtime";
 import { parseStoredSubagentRun } from "./parse-subagent";
 import { parseStoredSubagentDraw } from "./parse-subagent-draw";
-import { parseStoredContextCompactions } from "./context-compaction";
+import { parseStoredContextCompactions } from "./parse-context-compaction";
 import { isRecord } from "@deepwrite/shared";
 function parseStoredAttachments(
   values: readonly unknown[]

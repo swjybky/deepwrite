@@ -1,13 +1,13 @@
 <script setup lang="ts">
+import { deviceSyncT } from "./messages";
 import { syncIssueText, syncIssueTitle } from "./displayText";
-import { createScopedTranslator } from "../../i18n";
 import type {
   SyncAdoptionSide,
   SyncIssue
 } from "@deepwrite/contracts/renderer";
 import SyncAdoptionButtons from "./SyncAdoptionButtons.vue";
 
-const t = createScopedTranslator("extras.deviceSync");
+const t = deviceSyncT;
 defineProps<{ issue: SyncIssue; pending: boolean }>();
 const emit = defineEmits<{ resolve: [side: SyncAdoptionSide] }>();
 </script>

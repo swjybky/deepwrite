@@ -53,13 +53,7 @@ export const CatalogReorderLibraryCommandEnvelopeSchema =
   });
 
 /** Preserve known order, remove stale ids, append new items in their default order. */
-export function reconcileLibraryOrder(
-  ids: readonly string[],
-  order: readonly string[]
-): string[] {
-  const available = new Set(ids);
-  return [...new Set([...order.filter((id) => available.has(id)), ...ids])];
-}
+export { reconcileLibraryOrder } from "./renderer-primitives";
 export function reorderLibraryIds(
   ids: readonly string[],
   input: Pick<ReorderLibraryInput, "id" | "anchorId" | "position">

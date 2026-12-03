@@ -18,8 +18,8 @@ import type {
   ConversationHistoryItem
 } from "../../types/conversation";
 import { cloneMessage } from "./clone";
-import { parseAgentConversationPersistenceSnapshot } from "./persistence-snapshot";
-import { id } from "./shared";
+import { isRecord } from "@deepwrite/shared";
+import { id, validDate } from "./shared";
 import { useExternalAgentSelection } from "./external-agent-selection";
 import type {
   AgentConversationPersistenceRecord,
@@ -131,10 +131,47 @@ export type AgentConversationContext = AgentConversationState &
     hasPendingEditReview: ComputedRef<boolean>;
   };
 
+function normalizeInitialPersistenceSnapshot(
+  value: unknown
+): AgentConversationPersistenceSnapshot | undefined {
+  if (
+    !isRecord(value) ||
+    value.version !== 1 ||
+    typeof value.activeSessionId !== "string" ||
+    !Array.isArray(value.conversations)
+  ) {
+    return undefined;
+  }
+  const conversations = value.conversations.filter(
+    (record): record is AgentConversationPersistenceRecord =>
+      isRecord(record) &&
+      typeof record.sessionId === "string" &&
+      Array.isArray(record.messages) &&
+      validDate(record.createdAt) &&
+      validDate(record.updatedAt)
+  );
+  if (!conversations.length && value.conversations.length > 0) {
+    return undefined;
+  }
+  const sorted = [...conversations].sort(
+    (left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt)
+  );
+  const activeSessionId = sorted.some(
+    (conversation) => conversation.sessionId === value.activeSessionId
+  )
+    ? value.activeSessionId
+    : (sorted[0]?.sessionId ?? value.activeSessionId);
+  return {
+    version: 1,
+    activeSessionId,
+    conversations: sorted
+  };
+}
+
 export function createAgentConversationState(
   options: UseAgentConversationOptions
 ): AgentConversationState {
-  const storedEnvelope = parseAgentConversationPersistenceSnapshot(
+  const storedEnvelope = normalizeInitialPersistenceSnapshot(
     options.initialPersistenceSnapshot
   );
   const storedActive = storedEnvelope?.conversations.find(

@@ -1,3 +1,4 @@
+import { decompositionT } from "./messages";
 import { afterEach, expect, it, vi } from "vitest";
 import { createSSRApp, shallowRef } from "vue";
 import { renderToString } from "vue/server-renderer";
@@ -8,11 +9,10 @@ import {
 } from "@deepwrite/contracts/renderer";
 import { runEvent } from "../agent-runtime/extrasAgent.test-support";
 import { decompositionEngineFixture as fixture } from "./engine.test-support";
-import { createScopedTranslator } from "../../i18n";
 import DecompositionProgress from "./DecompositionProgress.vue";
 import type { LongBookDecompositionController } from "./useLongBookDecomposition";
 
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 afterEach(() => vi.restoreAllMocks());
 
 function makeIntegrateJob(

@@ -1,8 +1,9 @@
 import { createScopedTranslator } from "../i18n";
 import { computed, reactive, readonly } from "vue";
 import {
-  AppearanceCustomFontIdSchema,
-  AppearanceFontCatalogSnapshotSchema,
+  APPEARANCE_CUSTOM_FONT_DISPLAY_NAME_MAX_LENGTH,
+  APPEARANCE_CUSTOM_FONT_MAX_COUNT,
+  APPEARANCE_CUSTOM_FONT_MAX_FILE_BYTES,
   appearanceCustomFontCssFamily,
   isAppearanceCustomFontId,
   type AppearanceCustomFont,
@@ -12,6 +13,7 @@ import {
   type AppearanceFontInstallResult,
   type AppearanceFontRemoveResult
 } from "@deepwrite/contracts/renderer";
+import { isRecord } from "@deepwrite/shared";
 import {
   AppearanceFontRuntime,
   createBrowserAppearanceFontRuntime
@@ -56,8 +58,55 @@ function browserRuntime(): AppearanceFontRuntime {
   return runtime;
 }
 
+function parseCustomFontId(rawId: string): AppearanceCustomFontId {
+  if (!isAppearanceCustomFontId(rawId)) {
+    throw new Error(`Invalid appearance custom font id: ${rawId}`);
+  }
+  return rawId;
+}
+
+function parseFontCatalogSnapshot(
+  snapshot: AppearanceFontCatalogSnapshot
+): AppearanceFontCatalogSnapshot {
+  if (
+    !isRecord(snapshot) ||
+    !Array.isArray(snapshot.fonts) ||
+    snapshot.fonts.length > APPEARANCE_CUSTOM_FONT_MAX_COUNT
+  ) {
+    throw new Error("Invalid appearance font catalog snapshot.");
+  }
+  const fonts: AppearanceCustomFont[] = snapshot.fonts.map((font) => {
+    if (!isRecord(font) || !isAppearanceCustomFontId(font.id)) {
+      throw new Error("Invalid appearance custom font entry.");
+    }
+    const displayName =
+      typeof font.displayName === "string" ? font.displayName.trim() : "";
+    if (
+      !displayName ||
+      displayName.length > APPEARANCE_CUSTOM_FONT_DISPLAY_NAME_MAX_LENGTH ||
+      (font.format !== "ttf" && font.format !== "otf") ||
+      typeof font.byteSize !== "number" ||
+      !Number.isInteger(font.byteSize) ||
+      font.byteSize <= 0 ||
+      font.byteSize > APPEARANCE_CUSTOM_FONT_MAX_FILE_BYTES ||
+      typeof font.installedAt !== "string" ||
+      !Number.isFinite(Date.parse(font.installedAt))
+    ) {
+      throw new Error("Invalid appearance custom font entry.");
+    }
+    return {
+      id: font.id,
+      displayName,
+      format: font.format,
+      byteSize: font.byteSize,
+      installedAt: font.installedAt
+    };
+  });
+  return { fonts };
+}
+
 function replaceCatalog(snapshot: AppearanceFontCatalogSnapshot): void {
-  const parsed = AppearanceFontCatalogSnapshotSchema.parse(snapshot);
+  const parsed = parseFontCatalogSnapshot(snapshot);
   const catalogIds = new Set(parsed.fonts.map((font) => font.id));
   state.unavailableIds.splice(
     0,
@@ -96,7 +145,7 @@ export function hydrateAppearanceFontCatalog(): Promise<boolean> {
 }
 
 export async function ensureAppearanceFontLoaded(rawId: string): Promise<void> {
-  const id = AppearanceCustomFontIdSchema.parse(rawId);
+  const id = parseCustomFontId(rawId);
   if (!state.fonts.some((font) => font.id === id)) {
     throw new Error(`Custom font is missing from the catalog: ${id}`);
   }
@@ -177,7 +226,7 @@ export async function installAppearanceFonts(): Promise<AppearanceFontInstallOut
 export async function removeAppearanceFont(
   rawId: string
 ): Promise<AppearanceFontRemoveResult> {
-  const id = AppearanceCustomFontIdSchema.parse(rawId);
+  const id = parseCustomFontId(rawId);
   const api = deepwriteApi()?.appearance.fonts;
   if (!api) throw new Error(t("fontDeletionIsNotAvailableInThisEnvironment"));
   if (!state.removingIds.includes(id)) state.removingIds.push(id);

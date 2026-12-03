@@ -15,7 +15,6 @@ import {
   LongCharacterGroupSchema,
   LongCharacterTypeSchema
 } from "./characters";
-import type { LongWorkspaceIndexSnapshot } from "./index-validation";
 import {
   addIssue,
   groupOrderedEntries,
@@ -310,72 +309,4 @@ export type LongWorkspaceNavigationSnapshot = z.infer<
   typeof LongWorkspaceNavigationSnapshotSchema
 >;
 
-export function createLongWorkspaceNavigationSnapshot(
-  workspace: LongWorkspaceIndexSnapshot
-): LongWorkspaceNavigationSnapshot {
-  const chapterByCardId = new Map<
-    LongWorkspaceIndexSnapshot["chapters"][number]["chapterCardId"],
-    LongWorkspaceIndexSnapshot["chapters"][number]
-  >();
-  for (const chapter of workspace.chapters) {
-    const chapterCardId = chapter.chapterCardId;
-    if (!chapterByCardId.has(chapterCardId)) {
-      chapterByCardId.set(chapterCardId, chapter);
-    }
-  }
-
-  return LongWorkspaceNavigationSnapshotSchema.parse({
-    schemaVersion: workspace.schemaVersion,
-    bookId: workspace.bookId,
-    updatedAt: workspace.updatedAt,
-    counts: {
-      worldbuildingCategories: workspace.worldbuilding.length,
-      characters: workspace.characters.length,
-      volumes: workspace.plot.volumes.length,
-      arcs: workspace.plot.arcs.length,
-      chapterCards: workspace.plot.chapterCards.length,
-      storyEvents: workspace.plot.storyEvents.length,
-      storyPlots: workspace.plot.storyPlots.length,
-      foreshadowingThreads: workspace.plot.foreshadowing.length,
-      committedChapters: workspace.chapters.filter(
-        ({ commitId }) => commitId !== null
-      ).length
-    },
-    worldbuilding: workspace.worldbuilding.map(
-      ({ id, title, order, format }) => ({ id, title, order, format })
-    ),
-    characterTypes: workspace.characterTypes.map(({ id, title, order }) => ({
-      id,
-      title,
-      order
-    })),
-    characters: workspace.characters.map(({ id, name, group, order }) => ({
-      id,
-      name,
-      group,
-      order
-    })),
-    volumes: workspace.plot.volumes.map(({ id, title, order }) => ({
-      id,
-      title,
-      order
-    })),
-    arcs: workspace.plot.arcs.map(({ id, volumeId, title, order }) => ({
-      id,
-      volumeId,
-      title,
-      order
-    })),
-    chapterCards: workspace.plot.chapterCards.map(
-      ({ id, volumeId, primaryArcId, title, narrativeOrder }) => ({
-        id,
-        volumeId,
-        primaryArcId,
-        title,
-        narrativeOrder,
-        bodyStatus: chapterByCardId.get(id)?.bodyStatus ?? "empty"
-      })
-    ),
-    committedThroughChapterId: workspace.ledger.committedThroughChapterId
-  });
-}
+export { createLongWorkspaceNavigationSnapshot } from "../renderer-primitives";

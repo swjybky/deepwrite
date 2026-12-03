@@ -2,32 +2,23 @@ import { z } from "zod";
 import { ChatAssistantProjectRefSchema } from "./chat-assistant-base";
 import { EnvelopeBaseSchema } from "./envelope";
 
+import { BOOK_IMAGE_PATH_PATTERN } from "./renderer-primitives";
+export { isBookImagePath, parseBookImageLine } from "./renderer-primitives";
+
 export const BOOK_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 export const BOOK_IMAGE_MAX_DIMENSION = 8192;
 export const BOOK_IMAGE_MAX_SELECTION = 10;
 export const BOOK_IMAGE_EXPORT_MAX_BYTES = 512 * 1024 * 1024;
 
 // References are always relative to the book root, never the Markdown file.
-const imagePathPattern = /^images\/[^/\\\s)]{1,120}\.(?:png|jpe?g)$/u;
 export const BookImagePathSchema = z
   .string()
-  .regex(imagePathPattern)
+  .regex(BOOK_IMAGE_PATH_PATTERN)
   .refine(
     (path) => !/[\u0000-\u001f\u007f]/u.test(path) && !path.includes(".."),
     "Invalid book image path."
   );
 export type BookImageReference = { path: string; alt: string };
-export function parseBookImageLine(
-  line: string
-): BookImageReference | undefined {
-  const match =
-    /^!\[([^\]\n]{0,200})\]\((images\/[^/\\\s)]{1,120}\.(?:png|jpe?g))\)$/u.exec(
-      line.trim()
-    );
-  if (!match || !BookImagePathSchema.safeParse(match[2]).success)
-    return undefined;
-  return { path: match[2]!, alt: match[1]! };
-}
 export const BookImageReferenceSchema = z
   .object({
     path: BookImagePathSchema,

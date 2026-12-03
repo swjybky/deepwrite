@@ -114,16 +114,8 @@ export type LongLedgerCommitIndexEntry = z.infer<
   typeof LongLedgerCommitIndexEntrySchema
 >;
 
-export function longLedgerCommitChapterIds(
-  entry: Pick<
-    LongLedgerCommitIndexEntry,
-    "mode" | "chapterCardId" | "chapterCardIds"
-  >
-): string[] {
-  return entry.mode === "text_files_batch" && entry.chapterCardIds
-    ? [...entry.chapterCardIds]
-    : [entry.chapterCardId];
-}
+import { longLedgerCommitChapterIds } from "../renderer-primitives";
+export { longLedgerCommitChapterIds } from "../renderer-primitives";
 
 export function longLedgerCommitCheckpointChapterId(
   entry: Pick<

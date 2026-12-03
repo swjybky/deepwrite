@@ -1,7 +1,6 @@
 import { createScopedTranslator } from "../../i18n";
 import { cloneMessage } from "./clone";
 import type { AgentConversationContext } from "./context";
-import { parsePersistenceRecord } from "./persistence-snapshot";
 import type {
   AgentConversationHistorySnapshot,
   AgentConversationPersistenceRecord
@@ -35,10 +34,11 @@ type HistoryLoadingContext = Pick<
   | "storedEnvelope"
 >;
 
-export function validateHistoryRecord(
+export async function validateHistoryRecord(
   record: AgentConversationPersistenceRecord,
   sessionId: string
 ) {
+  const { parsePersistenceRecord } = await import("./persistence-snapshot");
   const parsed = parsePersistenceRecord(record);
   if (!parsed || parsed.sessionId !== sessionId)
     throw new Error(
@@ -76,7 +76,7 @@ export function createHistoryLoader(ctx: HistoryLoadingContext) {
       throw new Error(
         t("theCurrentStorageDoesNotSupportLoadingThisConversation")
       );
-    return validateHistoryRecord(
+    return await validateHistoryRecord(
       await ctx.options.loadHistoryRecord(sessionId),
       sessionId
     );
@@ -119,7 +119,7 @@ export function createHistoryLoader(ctx: HistoryLoadingContext) {
     snapshot: AgentConversationHistorySnapshot
   ): Promise<boolean> {
     const record = snapshot.active
-      ? validateHistoryRecord(snapshot.active, snapshot.activeSessionId)
+      ? await validateHistoryRecord(snapshot.active, snapshot.activeSessionId)
       : undefined;
     if (
       !record &&

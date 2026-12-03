@@ -35,12 +35,7 @@ export const LongCharacterTypeSchema = z
   .strict();
 export type LongCharacterType = z.infer<typeof LongCharacterTypeSchema>;
 
-export const DEFAULT_LONG_CHARACTER_TYPES: readonly LongCharacterType[] = [
-  { id: "protagonist", title: "主角", order: 1 },
-  { id: "major_supporting", title: "主要配角", order: 2 },
-  { id: "minor_supporting", title: "次要配角", order: 3 },
-  { id: "passerby", title: "路人", order: 4 }
-];
+export { DEFAULT_LONG_CHARACTER_TYPES } from "../renderer-primitives";
 
 export const LONG_CHARACTER_ALIAS_LIMIT = 64;
 export const LONG_CHARACTER_ALIAS_MAX_LENGTH = 120;

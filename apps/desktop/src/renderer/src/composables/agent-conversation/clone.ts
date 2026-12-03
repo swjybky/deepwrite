@@ -1,9 +1,8 @@
 import { unwrapMessageValue } from "./message-mutations";
 import { toRaw } from "vue";
-import {
-  AgentEvaluationSnapshotSchema,
-  stripModelCallSnapshot
-} from "@deepwrite/contracts/renderer";
+import { stripModelCallSnapshot } from "@deepwrite/contracts/renderer";
+import type { AgentEvaluationSnapshot } from "@deepwrite/contracts";
+import { isRecord, jsonClone } from "@deepwrite/shared";
 import type {
   AgentEditProposal,
   AgentSubagentRun,
@@ -11,7 +10,6 @@ import type {
   AgentTextDiffLine,
   ChatMessage
 } from "../../types/conversation";
-import { jsonClone } from "@deepwrite/shared";
 
 export function cloneTextDiffLine(line: AgentTextDiffLine): AgentTextDiffLine {
   line = toRaw(line);
@@ -88,15 +86,111 @@ export function cloneJsonValue(value: unknown): unknown {
   }
 }
 
+const EVALUATION_HISTORY_ROLES = new Set(["user", "assistant", "tool"]);
+
+export function parseAgentEvaluationSnapshot(
+  value: unknown
+): AgentEvaluationSnapshot | undefined {
+  if (!isRecord(value) || value.schemaVersion !== 1) return undefined;
+  if (
+    typeof value.capturedAt !== "string" ||
+    !Number.isFinite(Date.parse(value.capturedAt)) ||
+    typeof value.systemPrompt !== "string" ||
+    !isRecord(value.runtimeContext) ||
+    (value.runtimeContext.kind !== "initial-session-context" &&
+      value.runtimeContext.kind !== "turn-context") ||
+    typeof value.runtimeContext.text !== "string" ||
+    !Array.isArray(value.tools)
+  ) {
+    return undefined;
+  }
+  const tools: AgentEvaluationSnapshot["tools"] = [];
+  for (const rawTool of value.tools) {
+    if (!isRecord(rawTool) || typeof rawTool.description !== "string") {
+      return undefined;
+    }
+    const name = typeof rawTool.name === "string" ? rawTool.name.trim() : "";
+    if (!name) return undefined;
+    const label =
+      rawTool.label === undefined
+        ? undefined
+        : typeof rawTool.label === "string"
+          ? rawTool.label.trim()
+          : "";
+    if (rawTool.label !== undefined && !label) return undefined;
+    const executionMode =
+      rawTool.executionMode === undefined
+        ? undefined
+        : typeof rawTool.executionMode === "string"
+          ? rawTool.executionMode.trim()
+          : "";
+    if (rawTool.executionMode !== undefined && !executionMode) return undefined;
+    tools.push({
+      name,
+      description: rawTool.description,
+      inputSchema: rawTool.inputSchema,
+      ...(label !== undefined ? { label } : {}),
+      ...(executionMode !== undefined ? { executionMode } : {})
+    });
+  }
+  let conversationHistory:
+    NonNullable<AgentEvaluationSnapshot["conversationHistory"]> | undefined;
+  if (value.conversationHistory !== undefined) {
+    if (!Array.isArray(value.conversationHistory)) return undefined;
+    conversationHistory = [];
+    for (const rawItem of value.conversationHistory) {
+      if (
+        !isRecord(rawItem) ||
+        typeof rawItem.role !== "string" ||
+        !EVALUATION_HISTORY_ROLES.has(rawItem.role) ||
+        typeof rawItem.text !== "string" ||
+        rawItem.text.length > 8_000 ||
+        (rawItem.isError !== undefined && typeof rawItem.isError !== "boolean")
+      ) {
+        return undefined;
+      }
+      const toolName =
+        rawItem.toolName === undefined
+          ? undefined
+          : typeof rawItem.toolName === "string"
+            ? rawItem.toolName.trim()
+            : "";
+      if (rawItem.toolName !== undefined && !toolName) return undefined;
+      const toolCallId =
+        rawItem.toolCallId === undefined
+          ? undefined
+          : typeof rawItem.toolCallId === "string"
+            ? rawItem.toolCallId.trim()
+            : "";
+      if (rawItem.toolCallId !== undefined && !toolCallId) return undefined;
+      conversationHistory.push({
+        role: rawItem.role as "user" | "assistant" | "tool",
+        text: rawItem.text,
+        ...(toolName !== undefined ? { toolName } : {}),
+        ...(toolCallId !== undefined ? { toolCallId } : {}),
+        ...(rawItem.isError !== undefined ? { isError: rawItem.isError } : {})
+      });
+    }
+  }
+  return {
+    schemaVersion: 1,
+    capturedAt: value.capturedAt,
+    systemPrompt: value.systemPrompt,
+    runtimeContext: {
+      kind: value.runtimeContext.kind,
+      text: value.runtimeContext.text
+    },
+    tools,
+    ...(conversationHistory !== undefined ? { conversationHistory } : {})
+  };
+}
+
 export function cloneEvaluationSnapshot(
   snapshot: ChatMessage["evaluationSnapshot"]
 ): ChatMessage["evaluationSnapshot"] | undefined {
   if (!snapshot) return undefined;
   try {
-    const parsed = AgentEvaluationSnapshotSchema.safeParse(
-      cloneJsonValue(toRaw(snapshot))
-    );
-    return parsed.success ? parsed.data : undefined;
+    return parseAgentEvaluationSnapshot(cloneJsonValue(toRaw(snapshot)));
   } catch {
     return undefined;
   }

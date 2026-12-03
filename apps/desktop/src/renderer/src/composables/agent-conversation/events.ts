@@ -3,7 +3,7 @@ import { formatModelProviderError } from "../../i18n/errors";
 import { handleToolEvent } from "./tool-events";
 import type { AgentConversationContext } from "./context";
 import type { SystemEventEnvelope } from "@deepwrite/contracts";
-import { AgentEvaluationSnapshotSchema } from "@deepwrite/contracts/renderer";
+import { parseAgentEvaluationSnapshot } from "./clone";
 import { finalizeUnfinishedMessageTools } from "./attempt-state";
 import { rememberBounded } from "./shared";
 import {
@@ -180,11 +180,11 @@ export function handleEvent(
       event.timestamp
     );
     if (message) {
-      const parsedEvaluation = AgentEvaluationSnapshotSchema.safeParse(
+      const parsedEvaluation = parseAgentEvaluationSnapshot(
         event.payload.snapshot
       );
-      if (parsedEvaluation.success) {
-        message.evaluationSnapshot = parsedEvaluation.data;
+      if (parsedEvaluation) {
+        message.evaluationSnapshot = parsedEvaluation;
       }
     }
     return;

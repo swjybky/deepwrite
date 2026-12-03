@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { createScopedTranslator, locale } from "../../i18n";
+import { deviceSyncT } from "./messages";
+import { locale } from "../../i18n";
 import { computed } from "vue";
 import { Translation as I18nT } from "vue-i18n";
 import type { SyncRequest, SyncStatus } from "@deepwrite/contracts/renderer";
@@ -9,7 +10,7 @@ import SyncProgressPanel from "./SyncProgressPanel.vue";
 import { syncProgressPresentation } from "./progressPresentation";
 import "./sync-status-card.css";
 
-const t = createScopedTranslator("extras.deviceSync");
+const t = deviceSyncT;
 const props = defineProps<{ status: SyncStatus; pending: boolean }>();
 const emit = defineEmits<{ request: [input: SyncRequest] }>();
 const view = computed(() => syncPresentation(props.status));

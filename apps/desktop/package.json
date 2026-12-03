@@ -14,9 +14,6 @@
     "presmoke": "node ../../tools/ensure-electron-runtime.mjs",
     "smoke": "node scripts/electron-smoke.mjs"
   },
-  "dependencies": {
-    "qrcode": "catalog:"
-  },
   "devDependencies": {
     "@deepwrite/contracts": "workspace:*",
     "@deepwrite/pi-runtime-adapter": "workspace:*",
@@ -31,7 +28,6 @@
     "electron-updater": "catalog:",
     "electron-vite": "catalog:",
     "markdown-it": "catalog:",
-    "naive-ui": "catalog:",
     "pdfjs-dist": "catalog:",
     "pinia": "catalog:",
     "prosemirror-commands": "catalog:",
@@ -43,6 +39,7 @@
     "prosemirror-state": "catalog:",
     "prosemirror-tables": "catalog:",
     "prosemirror-view": "catalog:",
+    "qrcode": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vue": "catalog:",

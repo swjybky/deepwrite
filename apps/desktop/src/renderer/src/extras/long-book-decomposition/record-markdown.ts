@@ -1,10 +1,10 @@
+import { decompositionT } from "./messages";
 import {
   decompositionAssetProse,
   type DecompositionRecord,
   type LongBookDecompositionProfile
 } from "@deepwrite/contracts/renderer";
-import { createScopedTranslator } from "../../i18n";
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 
 type Data = DecompositionRecord["data"];
 const list = (items: string[]) => items.map((item) => `- ${item}`).join("\n");

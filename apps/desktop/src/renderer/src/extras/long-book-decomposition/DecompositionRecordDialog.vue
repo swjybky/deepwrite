@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { decompositionT } from "./messages";
 import { formatError } from "../../i18n/errors";
 import { computed, onMounted, ref, shallowRef, useId } from "vue";
 import type {
@@ -6,13 +7,12 @@ import type {
   DecompositionUnitView
 } from "@deepwrite/contracts/renderer";
 import MarkdownContent from "../../components/MarkdownContent.vue";
-import { createScopedTranslator } from "../../i18n";
 import { getErrorPayload } from "../../i18n/errors";
 import { uiMessage } from "../../ui-feedback";
 import { decompositionDialogKeydown } from "./dialog-keys";
 import { decompositionRecordMarkdown } from "./record-markdown";
 import type { LongBookDecompositionController } from "./useLongBookDecomposition";
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 const props = defineProps<{
   controller: LongBookDecompositionController;
   unitId: string;

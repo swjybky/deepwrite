@@ -181,7 +181,7 @@ export function createHistoryManagement(
     ctx.historyOperationPending.value = true;
     try {
       await ctx.options.flushPersistence?.({ allowDeferred: true });
-      const record = validateHistoryRecord(
+      const record = await validateHistoryRecord(
         await backend.restore(sessionId),
         sessionId
       );

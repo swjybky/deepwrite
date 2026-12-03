@@ -3,7 +3,9 @@ import {
   builtinAgentLabel,
   builtinAgentDescription
 } from "../i18n/builtinLabels";
-import { createScopedTranslator } from "../i18n";
+import { registerFeatureMessages } from "../i18n";
+import longAgentSettingsPanelZh from "../i18n/messages/components/longAgentSettingsPanel/zh-CN";
+import longAgentSettingsPanelEn from "../i18n/messages/components/longAgentSettingsPanel/en-US";
 import {
   DEFAULT_LONG_AGENT_SETTINGS,
   LONG_AGENT_IDS,
@@ -20,7 +22,10 @@ import {
 import { computed, ref, watch } from "vue";
 import { uiMessage } from "../ui-feedback";
 
-const t = createScopedTranslator("components.longAgentSettingsPanel");
+const t = registerFeatureMessages("components.longAgentSettingsPanel", {
+  "zh-CN": longAgentSettingsPanelZh,
+  "en-US": longAgentSettingsPanelEn
+});
 
 interface ReadOption<T extends string> {
   id: T;

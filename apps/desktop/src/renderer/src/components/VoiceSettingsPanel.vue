@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { deepwriteApi } from "../api/deepwrite";
-import { createScopedTranslator } from "../i18n";
+import { registerFeatureMessages } from "../i18n";
+import voiceSettingsPanelZh from "../i18n/messages/components/voiceSettingsPanel/zh-CN";
+import voiceSettingsPanelEn from "../i18n/messages/components/voiceSettingsPanel/en-US";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import AppIcon from "./AppIcon.vue";
 import PopupSelect from "./PopupSelect.vue";
@@ -15,7 +17,10 @@ import {
 } from "../composables/voiceSettingsOptions";
 import { uiMessage } from "../ui-feedback";
 
-const t = createScopedTranslator("components.voiceSettingsPanel");
+const t = registerFeatureMessages("components.voiceSettingsPanel", {
+  "zh-CN": voiceSettingsPanelZh,
+  "en-US": voiceSettingsPanelEn
+});
 
 const props = defineProps<{ runtimeAvailable: boolean }>();
 const configuration = useVoiceSettings({

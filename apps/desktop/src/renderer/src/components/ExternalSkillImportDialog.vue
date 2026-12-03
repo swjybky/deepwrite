@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { createScopedTranslator } from "../i18n";
+import { registerFeatureMessages } from "../i18n";
+import externalSkillImportDialogZh from "../i18n/messages/components/externalSkillImportDialog/zh-CN";
+import externalSkillImportDialogEn from "../i18n/messages/components/externalSkillImportDialog/en-US";
 import {
   CATALOG_PROJECT_MAX_CONTENT_ITEMS,
   type CatalogLibrary,
@@ -10,7 +12,10 @@ import { computed, ref, watch } from "vue";
 import AppIcon from "./AppIcon.vue";
 import PopupSelect from "./PopupSelect.vue";
 
-const t = createScopedTranslator("components.externalSkillImportDialog");
+const t = registerFeatureMessages("components.externalSkillImportDialog", {
+  "zh-CN": externalSkillImportDialogZh,
+  "en-US": externalSkillImportDialogEn
+});
 
 const props = defineProps<{
   open: boolean;

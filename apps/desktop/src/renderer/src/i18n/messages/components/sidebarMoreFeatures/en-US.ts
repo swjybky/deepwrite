@@ -30,5 +30,8 @@ export default {
   cloudBackup: "Cloud backup",
   backUpTheWorkspaceAndReferences: "Back up the workspace and references",
   aITextDetection: "AI text detection",
-  detectAIGeneratedText: "Detect AI-generated text"
+  detectAIGeneratedText: "Detect AI-generated text",
+  longBookDecompositionTitle: "Whole Novel Decomposition",
+  longBookDecompositionDescription:
+    "Read chapter by chapter, confirm the registry, and save finished characters, plot and worldbuilding into a novel in the writing workspace. Reading notes, registries and reviews stay with the task."
 };

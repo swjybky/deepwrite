@@ -1,8 +1,8 @@
 import {
-  ErrorPayloadSchema,
   getModelContentBlockReason,
   isUnsupportedDeveloperRoleError
 } from "@deepwrite/contracts/renderer";
+import { isRecord } from "@deepwrite/shared";
 import type { ErrorPayload } from "@deepwrite/contracts";
 import type { TranslationKey } from "./messages";
 import { locale, t } from "./index";
@@ -46,8 +46,18 @@ const errorKeys: Readonly<Record<string, TranslationKey>> = {
 
 /** Diagnostics stay on the rejected payload; presentation never parses translated prose. */
 export function getErrorPayload(error: unknown): ErrorPayload | undefined {
-  const parsed = ErrorPayloadSchema.safeParse(error);
-  return parsed.success ? parsed.data : undefined;
+  if (!isRecord(error)) return undefined;
+  const { code, message, details } = error;
+  if (
+    typeof code !== "string" ||
+    code.length === 0 ||
+    typeof message !== "string" ||
+    message.length === 0 ||
+    (details !== undefined && !isRecord(details))
+  ) {
+    return undefined;
+  }
+  return details === undefined ? { code, message } : { code, message, details };
 }
 
 export function getErrorCode(error: unknown): string | undefined {

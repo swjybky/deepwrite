@@ -19,10 +19,4 @@ export interface BodyTextFormatChange {
   kind: BodyTextKind;
   format: BodyTextFormat;
 }
-export function createDefaultBodyTextFormats(): BodyTextFormats {
-  return {
-    short: "flush-spaced",
-    script: "flush-spaced",
-    long: "flush-spaced"
-  };
-}
+export { createDefaultBodyTextFormats } from "./renderer-primitives";

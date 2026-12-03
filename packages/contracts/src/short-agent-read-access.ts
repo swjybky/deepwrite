@@ -52,15 +52,8 @@ export const ShortAgentReadAccessSchema = z
   .strict();
 export type ShortAgentReadAccess = z.infer<typeof ShortAgentReadAccessSchema>;
 
-export const DEFAULT_SHORT_AGENT_READ_ACCESS: Record<
-  "short",
-  ShortAgentReadAccess
-> = {
-  short: {
-    material: ["character", "gimmick", "plot", "draft", "other"],
-    skill: ["general", "plot", "style", "other"]
-  }
-};
+import { DEFAULT_SHORT_AGENT_READ_ACCESS } from "./renderer-primitives";
+export { DEFAULT_SHORT_AGENT_READ_ACCESS } from "./renderer-primitives";
 
 export const DEFAULT_SHORT_WORKSPACE_AGENT_READ_ACCESS =
   DEFAULT_SHORT_AGENT_READ_ACCESS;

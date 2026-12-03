@@ -9,7 +9,7 @@ import type {
 import AppIcon from "../../components/AppIcon.vue";
 import MarketplaceAuthForm from "../../components/MarketplaceAuthForm.vue";
 import MarketplaceBindEmail from "../../components/MarketplaceBindEmail.vue";
-import { createScopedTranslator } from "../../i18n";
+import { teamPlazaT } from "./teamPlazaLabels";
 import TeamPlazaBrowse from "./TeamPlazaBrowse.vue";
 import TeamPlazaDetail from "./TeamPlazaDetail.vue";
 import TeamPlazaMine from "./TeamPlazaMine.vue";
@@ -17,7 +17,7 @@ import TeamPlazaPublish from "./TeamPlazaPublish.vue";
 import { useTeamPlaza, type TeamPlazaTab } from "./useTeamPlaza";
 import { useTeamPlazaPublish } from "./useTeamPlazaPublish";
 
-const t = createScopedTranslator("extras.agentTeamMarketplace");
+const t = teamPlazaT;
 
 const props = defineProps<{
   catalog: AgentTeamCatalogSnapshot | null;

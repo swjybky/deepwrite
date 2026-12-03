@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { createScopedTranslator } from "../../i18n";
+import { teamPlazaT } from "./teamPlazaLabels";
 
-const t = createScopedTranslator("extras.agentTeamMarketplace");
+const t = teamPlazaT;
 
 const props = defineProps<{
   page: number;

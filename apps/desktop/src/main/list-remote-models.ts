@@ -1,5 +1,5 @@
 import type { ModelApi, RemoteModelListItem } from "@deepwrite/contracts";
-import { createOpenCodeRequestHeaders } from "@deepwrite/pi-runtime-adapter";
+import { createOpenCodeRequestHeaders } from "@deepwrite/pi-runtime-adapter/main";
 import { electronRemoteFetch } from "./electron-remote-fetch";
 import { describeModelNetworkError } from "./model-network-error";
 export { parseRemoteModelList } from "./remote-model-list-parser";

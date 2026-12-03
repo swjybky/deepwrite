@@ -2,9 +2,14 @@ import { i18nResourcesPlugin } from "./scripts/i18n-resources";
 import { resolve } from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "electron-vite";
-import { dependencies } from "./package.json";
+import desktopPackage from "./package.json";
 import { keepDevServerUntilElectronExits } from "./scripts/dev-server-lifecycle";
 import { UTILITY_ENTRY_NAMES } from "./src/main/utility-entry-names";
+
+const runtimeDependencies = Object.keys(
+  (desktopPackage as { dependencies?: Record<string, string> }).dependencies ??
+    {}
+);
 
 const workspaceRoot = resolve(__dirname, "../..");
 const appRoot = resolve(__dirname);
@@ -22,6 +27,10 @@ const aliases = {
   "@deepwrite/contracts": resolve(
     workspaceRoot,
     "packages/contracts/src/index.ts"
+  ),
+  "@deepwrite/pi-runtime-adapter/main": resolve(
+    workspaceRoot,
+    "packages/pi-runtime-adapter/src/main.ts"
   ),
   "@deepwrite/pi-runtime-adapter": resolve(
     workspaceRoot,
@@ -64,7 +73,7 @@ export default defineConfig({
     resolve: { alias: aliases },
     build: {
       rollupOptions: {
-        external: ["electron", ...Object.keys(dependencies)],
+        external: ["electron", ...runtimeDependencies],
         input: {
           index: resolve(appRoot, "src/main/index.ts"),
           "extras/external-control/bridge-entry": resolve(
@@ -97,7 +106,7 @@ export default defineConfig({
     resolve: { alias: aliases },
     build: {
       rollupOptions: {
-        external: ["electron", ...Object.keys(dependencies)],
+        external: ["electron", ...runtimeDependencies],
         input: { index: resolve(appRoot, "src/preload/index.ts") },
         output: { format: "cjs", entryFileNames: "[name].js" }
       }
@@ -153,6 +162,11 @@ export default defineConfig({
               {
                 name: "qr-code",
                 test: /node_modules[\\/](?:qrcode|dijkstrajs)[\\/]/
+              },
+              {
+                name: "contracts-primitives",
+                includeDependenciesRecursively: false,
+                test: /[\\/]packages[\\/](?:shared[\\/]src[\\/]|contracts[\\/]src[\\/](?:renderer-primitives|builtin-agent-metadata|prompt-locale-constants|library-agent-defaults|writing-agent-prompts|agent-prompts[\\/]long|conversation-history-limits|conversation-history-json-size|long-workspace-limits|long-workspace[\\/]latest-continuity|material-stages|material-context-policy|material-markdown|model-provider-errors|skill-markdown|token-estimate|update-version|session[\\/](?:history-limits|prompt-limits|context-compaction-defaults|prompt-budget|model-call-strip)))(?:\.ts)?$/
               }
             ]
           }

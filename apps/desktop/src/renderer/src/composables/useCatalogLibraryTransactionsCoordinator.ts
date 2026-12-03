@@ -3,8 +3,8 @@ import { reorderCatalogLibrary } from "./reorderCatalogLibrary";
 import { formatError } from "../i18n/errors";
 import { createScopedTranslator } from "../i18n";
 import {
-  MaterialStageIdSchema,
-  SkillStageIdSchema,
+  MATERIAL_STAGE_IDS,
+  SKILL_STAGE_IDS,
   createShortWorkspaceContentRevision,
   type CatalogIndexSnapshot,
   type CatalogLibrary,
@@ -694,15 +694,13 @@ export function useCatalogLibraryTransactionsCoordinator(
       entry?.stageId ??
       document?.stageCategoryId ??
       (domain === "material" ? "other" : "draft");
-    const materialStage = MaterialStageIdSchema.safeParse(stageIdRaw);
-    const skillStage = SkillStageIdSchema.safeParse(stageIdRaw);
     const stageId =
       domain === "material"
-        ? materialStage.success
-          ? materialStage.data
+        ? (MATERIAL_STAGE_IDS as readonly string[]).includes(stageIdRaw)
+          ? (stageIdRaw as MaterialStageId)
           : ("other" as MaterialStageId)
-        : skillStage.success
-          ? skillStage.data
+        : (SKILL_STAGE_IDS as readonly string[]).includes(stageIdRaw)
+          ? (stageIdRaw as SkillStageId)
           : ("draft" as SkillStageId);
     return {
       domain,
@@ -720,9 +718,10 @@ export function useCatalogLibraryTransactionsCoordinator(
     stageId: MaterialStageId | SkillStageId,
     materialKind: MaterialLibraryKind | undefined
   ): MaterialStageId {
-    const parsed = MaterialStageIdSchema.safeParse(stageId);
-    const candidate = parsed.success
-      ? parsed.data
+    const candidate = (MATERIAL_STAGE_IDS as readonly string[]).includes(
+      stageId
+    )
+      ? (stageId as MaterialStageId)
       : ("other" as MaterialStageId);
     const allowed = MATERIAL_KIND_ALLOWED_STAGES[materialKind ?? "mixed"];
     if (allowed.includes(candidate)) return candidate;
@@ -850,7 +849,18 @@ export function useCatalogLibraryTransactionsCoordinator(
               libraryId,
               title: clipboard.title,
               content: clipboard.content,
-              stageId: SkillStageIdSchema.parse(clipboard.stageId),
+              stageId: (() => {
+                if (
+                  !(SKILL_STAGE_IDS as readonly string[]).includes(
+                    clipboard.stageId
+                  )
+                ) {
+                  throw new Error(
+                    `Invalid skill stageId: ${clipboard.stageId}`
+                  );
+                }
+                return clipboard.stageId as SkillStageId;
+              })(),
               ...(baseProjectRevision === undefined
                 ? {}
                 : { baseProjectRevision })

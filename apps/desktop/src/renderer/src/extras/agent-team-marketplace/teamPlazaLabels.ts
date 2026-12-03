@@ -4,9 +4,18 @@ import type {
   SubagentAgentMode
 } from "@deepwrite/contracts";
 import { academicAgentT } from "../../components/academic/academicAgentLabels";
-import { createScopedTranslator } from "../../i18n";
+import { registerFeatureMessages } from "../../i18n";
+import agentTeamMarketplaceZh from "../../i18n/messages/extras/agent-team-marketplace/zh-CN";
+import agentTeamMarketplaceEn from "../../i18n/messages/extras/agent-team-marketplace/en-US";
 
-const t = createScopedTranslator("extras.agentTeamMarketplace");
+export const teamPlazaT = registerFeatureMessages(
+  "extras.agentTeamMarketplace",
+  {
+    "zh-CN": agentTeamMarketplaceZh,
+    "en-US": agentTeamMarketplaceEn
+  }
+);
+const t = teamPlazaT;
 
 export function workspaceTypeLabel(type: AgentTeamWorkspaceType): string {
   return type === "short"

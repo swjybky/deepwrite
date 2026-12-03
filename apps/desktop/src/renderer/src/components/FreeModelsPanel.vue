@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { createScopedTranslator } from "../i18n";
+import { registerFeatureMessages } from "../i18n";
+import freeModelsPanelZh from "../i18n/messages/components/freeModelsPanel/zh-CN";
+import freeModelsPanelEn from "../i18n/messages/components/freeModelsPanel/en-US";
 import { computed } from "vue";
 import type {
   ModelConfig,
@@ -17,7 +19,10 @@ import {
   type ModelTestStateEntry
 } from "../utils/modelTestState";
 
-const t = createScopedTranslator("components.freeModelsPanel");
+const t = registerFeatureMessages("components.freeModelsPanel", {
+  "zh-CN": freeModelsPanelZh,
+  "en-US": freeModelsPanelEn
+});
 
 const props = withDefaults(
   defineProps<{

@@ -10,26 +10,21 @@ import {
 import { EnvelopeBaseSchema } from "./envelope";
 import { ContextCompactionSettingsSchema } from "./session/context-compaction-state";
 import { createDefaultContextCompactionSettings } from "./session/context-compaction-defaults";
-import { conversationPromptTokenLimit } from "./session/prompt-budget";
 import {
   createDefaultMoreFeaturesSettings,
   MoreFeaturesSettingsSchema
 } from "./more-features-settings";
 import {
   PROMPT_TEXT_ATTACHMENT_DEFAULT_CONTENT_LENGTH,
-  PROMPT_TEXT_ATTACHMENT_MAX_CONTENT_LENGTH,
-  PROMPT_TEXT_ATTACHMENTS_MAX_CONTENT_LENGTH
+  PROMPT_TEXT_ATTACHMENT_MAX_CONTENT_LENGTH
 } from "./session/attachments";
 
 /** Chinese prose is estimated at roughly one token per character. */
-export function maxTextAttachmentCharactersForBudget(
-  budgetTokens: number
-): number {
-  return Math.min(
-    PROMPT_TEXT_ATTACHMENTS_MAX_CONTENT_LENGTH,
-    conversationPromptTokenLimit(budgetTokens)
-  );
-}
+import { maxTextAttachmentCharactersForBudget } from "./renderer-primitives";
+export {
+  createDefaultGeneralSettings,
+  maxTextAttachmentCharactersForBudget
+} from "./renderer-primitives";
 
 export const GeneralPermissionModeSchema = z.enum([
   "request-approval",
@@ -103,29 +98,6 @@ export const GeneralSettingsSnapshotSchema = z.object({
 export type GeneralSettingsSnapshot = z.infer<
   typeof GeneralSettingsSnapshotSchema
 >;
-
-export function createDefaultGeneralSettings(): GeneralSettings {
-  return {
-    permissionMode: "auto-approve",
-    autoSave: true,
-    versionHistoryEnabled: false,
-    language: "auto",
-    showInMenuBar: true,
-    taskNotification: false,
-    externalControlEnabled: false,
-    showContextUsage: true,
-    textAttachmentMaxCharacters: PROMPT_TEXT_ATTACHMENT_DEFAULT_CONTENT_LENGTH,
-    contextCompaction: createDefaultContextCompactionSettings(),
-    useNetworkProxy: false,
-    experimentalAntigravity: false,
-    experimentalDwPreset: false,
-    workspacePaneLayout: "agent-editor",
-    defaultTextViewMode: "edit",
-    bodyTextFormats: createDefaultBodyTextFormats(),
-    editorToolbar: createDefaultEditorToolbarSettings(),
-    moreFeatures: createDefaultMoreFeaturesSettings()
-  };
-}
 
 export const GeneralSettingsListCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({

@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { decompositionT } from "./messages";
 import { computed } from "vue";
-import { createScopedTranslator, locale } from "../../i18n";
+import { locale } from "../../i18n";
 import { normalizeChapterRange } from "./range-input";
 import type { LongBookDecompositionController } from "./useLongBookDecomposition";
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 const props = defineProps<{
   controller: Pick<
     LongBookDecompositionController,

@@ -1,7 +1,7 @@
 import { t } from "../i18n";
 import {
   PROMPT_TEXT_ATTACHMENT_DEFAULT_CONTENT_LENGTH,
-  PromptTextAttachmentSchema,
+  PROMPT_TEXT_ATTACHMENT_MAX_CONTENT_LENGTH,
   type UserPromptAttachment
 } from "@deepwrite/contracts";
 import type { EditorTextReference } from "../types/conversation";
@@ -173,17 +173,26 @@ export function createEditorReferenceAttachment(
   reference: EditorTextReference,
   maxCharacters = PROMPT_TEXT_ATTACHMENT_DEFAULT_CONTENT_LENGTH
 ): UserPromptAttachment {
-  const content = reference.text.slice(0, maxCharacters);
+  const limit = Math.min(
+    maxCharacters,
+    PROMPT_TEXT_ATTACHMENT_MAX_CONTENT_LENGTH
+  );
+  const content = reference.text.slice(0, limit);
   const truncated = content.length < reference.text.length;
-  return PromptTextAttachmentSchema.parse({
-    id: `editor_reference_${reference.id}`.slice(0, 120),
+  const id = `editor_reference_${reference.id}`.slice(0, 120);
+  const name = reference.label.slice(0, 240).trim();
+  if (!id || !name) {
+    throw new Error("Editor text reference attachment requires id and name.");
+  }
+  return {
+    id,
     kind: "text",
-    name: reference.label.slice(0, 240),
+    name,
     mediaType: "text/plain; source=editor-selection",
     size: new TextEncoder().encode(content).byteLength,
     content,
     ...(truncated
       ? { truncated: true, originalLength: reference.text.length }
       : {})
-  });
+  };
 }

@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import type { AgentTeamMarketplaceSummary } from "@deepwrite/contracts";
 import AgentTeamSwitch from "../../components/AgentTeamSwitch.vue";
-import { createScopedTranslator } from "../../i18n";
 import TeamPlazaPagination from "./TeamPlazaPagination.vue";
-import { statusLabel, workspaceTypeLabel } from "./teamPlazaLabels";
+import { teamPlazaT, statusLabel, workspaceTypeLabel } from "./teamPlazaLabels";
 import { TEAM_PLAZA_PAGE_SIZE, type TeamPlazaController } from "./useTeamPlaza";
 
-const t = createScopedTranslator("extras.agentTeamMarketplace");
+const t = teamPlazaT;
 
 defineProps<{ plaza: TeamPlazaController }>();
 const emit = defineEmits<{

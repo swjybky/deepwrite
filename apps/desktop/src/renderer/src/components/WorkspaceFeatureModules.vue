@@ -52,8 +52,8 @@ import {
 } from "./workspaceFeatureModuleAuthoring";
 
 const t = createScopedTranslator("components.workspaceFeatureModules");
+const moreFeaturesT = createScopedTranslator("components.sidebarMoreFeatures");
 const identityT = createScopedTranslator("extras.bookIdentity");
-const decompositionT = createScopedTranslator("extras.longBookDecomposition");
 const packT = createScopedTranslator("extras.longMaterialPack");
 
 defineProps<{
@@ -400,7 +400,7 @@ const emit = defineEmits<{
     class="long-book-analysis-main-view"
     :left-collapsed="leftCollapsed"
     expand-button-class="long-book-analysis-expand-sidebar"
-    :label="decompositionT('title')"
+    :label="moreFeaturesT('longBookDecompositionTitle')"
     @expand-left="emit('expandLeft')"
   >
     <LongBookDecompositionPage

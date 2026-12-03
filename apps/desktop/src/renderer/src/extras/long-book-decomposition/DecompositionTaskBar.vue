@@ -1,12 +1,12 @@
 <script setup lang="ts">
+import { decompositionT } from "./messages";
 import { computed } from "vue";
 import type { CatalogSnapshot } from "@deepwrite/contracts/renderer";
 import AppIcon from "../../components/AppIcon.vue";
 import PopupSelect from "../../components/PopupSelect.vue";
-import { createScopedTranslator } from "../../i18n";
 import { decompositionJobOption } from "./job-option";
 import type { LongBookDecompositionController } from "./useLongBookDecomposition";
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 const props = defineProps<{
   controller: Pick<LongBookDecompositionController, "job" | "jobs" | "books">;
   catalog: CatalogSnapshot | null;

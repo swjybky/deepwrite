@@ -2,7 +2,7 @@ import type {
   DeepWriteApi,
   WorkspaceRuntimeContext
 } from "@deepwrite/contracts";
-import { LibraryAgentWorkspaceSnapshotSchema } from "@deepwrite/contracts/renderer";
+import { jsonClone } from "@deepwrite/shared";
 import type { WorkspaceDocument } from "../../types/workspace";
 import type { WorkspaceContextAttachments } from "./types";
 import type { AgentConversationContext } from "./context";
@@ -73,8 +73,7 @@ export function preparePromptContext(
   }
   if (!contextOverride && attachments.libraryWorkspace) {
     if (!contextSnapshot) return;
-    contextSnapshot.libraryWorkspace =
-      LibraryAgentWorkspaceSnapshotSchema.parse(attachments.libraryWorkspace);
+    contextSnapshot.libraryWorkspace = jsonClone(attachments.libraryWorkspace);
   }
   if (
     !contextOverride &&

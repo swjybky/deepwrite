@@ -166,10 +166,15 @@ export const AgentUserInputDrawSchema = z
 export type AgentUserInputDraw = z.infer<typeof AgentUserInputDrawSchema>;
 
 /** Question id of a write approval wait; answered with text `settled`. */
-export const WRITE_APPROVAL_QUESTION_ID = "write_approval";
-export const WRITE_APPROVAL_MAX_TOOL_CALLS = 64;
-/** User-edited text is echoed to the agent up to this length. */
-export const WRITE_APPROVAL_EDITED_TEXT_MAX_LENGTH = 20_000;
+import {
+  WRITE_APPROVAL_EDITED_TEXT_MAX_LENGTH,
+  WRITE_APPROVAL_MAX_TOOL_CALLS
+} from "../renderer-primitives";
+export {
+  WRITE_APPROVAL_EDITED_TEXT_MAX_LENGTH,
+  WRITE_APPROVAL_MAX_TOOL_CALLS,
+  WRITE_APPROVAL_QUESTION_ID
+} from "../renderer-primitives";
 
 /**
  * In user-review mode the run pauses after a step whose tool calls formed

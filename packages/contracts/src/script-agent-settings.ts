@@ -1,4 +1,10 @@
-import { BUILTIN_AGENT_METADATA } from "./builtin-agent-metadata";
+import { DEFAULT_SCRIPT_AGENT_READ_ACCESS } from "./renderer-primitives";
+export {
+  DEFAULT_SCRIPT_AGENT_READ_ACCESS,
+  DEFAULT_SCRIPT_AGENT_WELCOME_SHORTCUTS,
+  DEFAULT_SCRIPT_WORKSPACE_AGENT_PROFILES,
+  DEFAULT_SCRIPT_WORKSPACE_AGENT_SETTINGS
+} from "./renderer-primitives";
 import { z } from "zod";
 import {
   SCRIPT_MATERIAL_KINDS,
@@ -87,16 +93,6 @@ export const ScriptAgentReadAccessSchema = z
   .strict();
 export type ScriptAgentReadAccess = z.infer<typeof ScriptAgentReadAccessSchema>;
 
-export const DEFAULT_SCRIPT_AGENT_READ_ACCESS: Record<
-  ScriptWorkspaceAgentId,
-  ScriptAgentReadAccess
-> = {
-  script: {
-    material: ["character", "gimmick", "plot", "draft", "other"],
-    skill: ["general", "plot", "style", "other"]
-  }
-};
-
 export const DEFAULT_SCRIPT_WORKSPACE_AGENT_READ_ACCESS =
   DEFAULT_SCRIPT_AGENT_READ_ACCESS;
 
@@ -118,17 +114,6 @@ export type ScriptAgentWelcomeShortcuts = z.infer<
   typeof ScriptAgentWelcomeShortcutsSchema
 >;
 
-export const DEFAULT_SCRIPT_AGENT_WELCOME_SHORTCUTS = {
-  script: [
-    "根据当前阶段继续完成剧本",
-    "检查人物、剧情和前后集是否一致",
-    "读取相关资料并给出可直接写回的成稿"
-  ]
-} as const satisfies Record<
-  ScriptWorkspaceAgentId,
-  ScriptAgentWelcomeShortcuts
->;
-
 export const ScriptWorkspaceAgentProfileSchema = z.object({
   id: ScriptWorkspaceAgentIdSchema,
   label: z.string().trim().min(1).max(120),
@@ -140,17 +125,6 @@ export const ScriptWorkspaceAgentProfileSchema = z.object({
 export type ScriptWorkspaceAgentProfile = z.infer<
   typeof ScriptWorkspaceAgentProfileSchema
 >;
-
-export const DEFAULT_SCRIPT_WORKSPACE_AGENT_PROFILES: readonly ScriptWorkspaceAgentProfile[] =
-  [
-    {
-      id: "script",
-      ...BUILTIN_AGENT_METADATA.script,
-      systemPrompt: DEFAULT_SCRIPT_SYSTEM_PROMPT,
-      welcomeShortcuts: [...DEFAULT_SCRIPT_AGENT_WELCOME_SHORTCUTS.script],
-      readAccess: DEFAULT_SCRIPT_AGENT_READ_ACCESS.script
-    }
-  ];
 
 function validateCompleteScriptAgentSet(
   agents: readonly { id: ScriptWorkspaceAgentId }[],
@@ -211,9 +185,3 @@ export const ScriptWorkspaceAgentSettingsInputSchema = z
 export type ScriptWorkspaceAgentSettingsInput = z.infer<
   typeof ScriptWorkspaceAgentSettingsInputSchema
 >;
-
-export const DEFAULT_SCRIPT_WORKSPACE_AGENT_SETTINGS: ScriptWorkspaceAgentSettings =
-  {
-    workspaceType: "script",
-    agents: [...DEFAULT_SCRIPT_WORKSPACE_AGENT_PROFILES]
-  };

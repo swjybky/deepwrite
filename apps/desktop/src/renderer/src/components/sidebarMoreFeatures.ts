@@ -4,7 +4,6 @@ import type { MoreFeatureId, MoreFeaturesSettings } from "@deepwrite/contracts";
 
 const t = createScopedTranslator("components.sidebarMoreFeatures");
 const identityT = createScopedTranslator("extras.bookIdentity");
-const decompositionT = createScopedTranslator("extras.longBookDecomposition");
 const packT = createScopedTranslator("extras.longMaterialPack");
 export const moreFeatures: Array<{
   id: MoreFeatureId;
@@ -65,10 +64,10 @@ export const moreFeatures: Array<{
   {
     id: "long-book-decomposition",
     get label() {
-      return decompositionT("title");
+      return t("longBookDecompositionTitle");
     },
     get description() {
-      return decompositionT("description");
+      return t("longBookDecompositionDescription");
     },
     icon: "book"
   },

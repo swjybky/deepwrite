@@ -1,9 +1,7 @@
 import { t } from "../i18n";
 import { computed, nextTick, reactive, readonly, watch } from "vue";
 import {
-  AppearanceEditorFontSelectionSchema,
-  AppearanceSettingsSchema,
-  AppearanceUiFontSelectionSchema,
+  APPEARANCE_FONT_SIZE_LIMITS,
   createDefaultAppearanceSettings,
   isAppearanceCustomFontId,
   type AppearanceColorScheme,
@@ -13,6 +11,7 @@ import {
   type AppearanceThemeConfig,
   type AppearanceUiFontSelection
 } from "@deepwrite/contracts/renderer";
+import { isRecord } from "@deepwrite/shared";
 import {
   applyAppearanceThemeToDocument,
   defaultAppearanceTheme,
@@ -51,8 +50,160 @@ const PERSIST_DEBOUNCE_MS = 300;
 let uiFontSelectionIntent = 0;
 let editorFontSelectionIntent = 0;
 
+const UI_FONT_FAMILIES = new Set<string>(["system", "sans", "yuan"]);
+const EDITOR_FONT_FAMILIES = new Set<string>([
+  "song",
+  "kai",
+  "fangsong",
+  "sans",
+  "yuan"
+]);
+const HEX_COLOR_PATTERN = /^#[\da-f]{6}$/iu;
+
+function parseUiFontSelection(
+  value: unknown
+): AppearanceUiFontSelection | undefined {
+  if (typeof value !== "string") return undefined;
+  if (UI_FONT_FAMILIES.has(value) || isAppearanceCustomFontId(value)) {
+    return value as AppearanceUiFontSelection;
+  }
+  return undefined;
+}
+
+function parseEditorFontSelection(
+  value: unknown
+): AppearanceEditorFontSelection | undefined {
+  if (typeof value !== "string") return undefined;
+  if (EDITOR_FONT_FAMILIES.has(value) || isAppearanceCustomFontId(value)) {
+    return value as AppearanceEditorFontSelection;
+  }
+  return undefined;
+}
+
+function parseHexColor(value: unknown): string | undefined {
+  return typeof value === "string" && HEX_COLOR_PATTERN.test(value)
+    ? value.toUpperCase()
+    : undefined;
+}
+
+function parseFontSize(
+  value: unknown,
+  limits: { min: number; max: number }
+): number | undefined {
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    value < limits.min ||
+    value > limits.max
+  ) {
+    return undefined;
+  }
+  return Math.round(value * 2) / 2;
+}
+
+function parseThemeConfig(value: unknown): AppearanceThemeConfig | undefined {
+  if (!isRecord(value)) return undefined;
+  const preset = typeof value.preset === "string" ? value.preset.trim() : "";
+  const accent = parseHexColor(value.accent);
+  const background = parseHexColor(value.background);
+  const foreground = parseHexColor(value.foreground);
+  const uiFontSize = parseFontSize(
+    value.uiFontSize,
+    APPEARANCE_FONT_SIZE_LIMITS.uiFontSize
+  );
+  const editorFontSize =
+    value.editorFontSize === undefined
+      ? 15
+      : parseFontSize(
+          value.editorFontSize,
+          APPEARANCE_FONT_SIZE_LIMITS.editorFontSize
+        );
+  const codeFontSize = parseFontSize(
+    value.codeFontSize,
+    APPEARANCE_FONT_SIZE_LIMITS.codeFontSize
+  );
+  if (
+    !preset ||
+    !accent ||
+    !background ||
+    !foreground ||
+    uiFontSize === undefined ||
+    editorFontSize === undefined ||
+    codeFontSize === undefined ||
+    typeof value.translucentSidebar !== "boolean"
+  ) {
+    return undefined;
+  }
+  return {
+    preset,
+    accent,
+    background,
+    foreground,
+    uiFontSize,
+    editorFontSize,
+    codeFontSize,
+    translucentSidebar: value.translucentSidebar
+  };
+}
+
+function parseAppearanceSettings(
+  value: unknown
+): AppearanceSettings | undefined {
+  if (!isRecord(value)) return undefined;
+  if (
+    value.mode !== "system" &&
+    value.mode !== "light" &&
+    value.mode !== "dark"
+  ) {
+    return undefined;
+  }
+  const light = parseThemeConfig(value.light);
+  const dark = parseThemeConfig(value.dark);
+  if (!light || !dark) return undefined;
+  const defaults = createDefaultAppearanceSettings();
+  const uiFontFamily =
+    value.uiFontFamily === undefined
+      ? defaults.uiFontFamily
+      : parseUiFontSelection(value.uiFontFamily);
+  const editorFontFamily =
+    value.editorFontFamily === undefined
+      ? defaults.editorFontFamily
+      : parseEditorFontSelection(value.editorFontFamily);
+  if (!uiFontFamily || !editorFontFamily) return undefined;
+  let startupWindowSize: AppearanceSettings["startupWindowSize"];
+  if (value.startupWindowSize === null) {
+    startupWindowSize = null;
+  } else if (value.startupWindowSize !== undefined) {
+    if (
+      !isRecord(value.startupWindowSize) ||
+      typeof value.startupWindowSize.width !== "number" ||
+      !Number.isInteger(value.startupWindowSize.width) ||
+      value.startupWindowSize.width <= 0 ||
+      value.startupWindowSize.width > 32768 ||
+      typeof value.startupWindowSize.height !== "number" ||
+      !Number.isInteger(value.startupWindowSize.height) ||
+      value.startupWindowSize.height <= 0 ||
+      value.startupWindowSize.height > 32768
+    ) {
+      return undefined;
+    }
+    startupWindowSize = {
+      width: value.startupWindowSize.width,
+      height: value.startupWindowSize.height
+    };
+  }
+  return {
+    ...(startupWindowSize !== undefined ? { startupWindowSize } : {}),
+    mode: value.mode,
+    light,
+    dark,
+    uiFontFamily,
+    editorFontFamily
+  };
+}
+
 function captureSettings(): AppearanceSettings {
-  return AppearanceSettingsSchema.parse({
+  const parsed = parseAppearanceSettings({
     startupWindowSize: state.startupWindowSize,
     mode: state.mode,
     light: state.light,
@@ -60,6 +211,8 @@ function captureSettings(): AppearanceSettings {
     uiFontFamily: state.uiFontFamily,
     editorFontFamily: state.editorFontFamily
   });
+  if (!parsed) throw new Error("Invalid appearance settings.");
+  return parsed;
 }
 
 function applySettings(settings: AppearanceSettings): void {
@@ -90,7 +243,7 @@ function readLegacyStoredState(systemScheme: ColorScheme): AppearanceState {
     const raw = uiStorage().getItem(LEGACY_STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<AppearanceSettings>;
-    const settings = AppearanceSettingsSchema.safeParse({
+    const settings = parseAppearanceSettings({
       startupWindowSize: parsed.startupWindowSize,
       mode: parsed.mode,
       light: parsed.light,
@@ -98,15 +251,15 @@ function readLegacyStoredState(systemScheme: ColorScheme): AppearanceState {
       uiFontFamily: parsed.uiFontFamily,
       editorFontFamily: parsed.editorFontFamily
     });
-    if (settings.success) {
+    if (settings) {
       return {
-        startupWindowSize: settings.data.startupWindowSize,
-        mode: settings.data.mode,
+        startupWindowSize: settings.startupWindowSize,
+        mode: settings.mode,
         systemScheme,
-        light: settings.data.light,
-        dark: settings.data.dark,
-        uiFontFamily: settings.data.uiFontFamily,
-        editorFontFamily: settings.data.editorFontFamily
+        light: settings.light,
+        dark: settings.dark,
+        uiFontFamily: settings.uiFontFamily,
+        editorFontFamily: settings.editorFontFamily
       };
     }
     return {
@@ -296,11 +449,13 @@ async function normalizeLoadedFontSelections(
       editorFontFamily = defaults.editorFontFamily;
     }
   }
-  return AppearanceSettingsSchema.parse({
+  const parsed = parseAppearanceSettings({
     ...settings,
     uiFontFamily,
     editorFontFamily
   });
+  if (!parsed) throw new Error("Invalid appearance settings.");
+  return parsed;
 }
 
 function fontSelectionsChanged(
@@ -344,11 +499,11 @@ async function hydrateFromDesktop(): Promise<void> {
     if (!snapshot.persisted) {
       const legacyRaw = uiStorage().getItem(LEGACY_STORAGE_KEY);
       if (legacyRaw) {
-        const legacy = AppearanceSettingsSchema.safeParse(
+        const legacy = parseAppearanceSettings(
           JSON.parse(legacyRaw) as unknown
         );
-        if (legacy.success) {
-          const normalized = await normalizeLoadedFontSelections(legacy.data);
+        if (legacy) {
+          const normalized = await normalizeLoadedFontSelections(legacy);
           applySettings(normalized);
           await api.save(normalized);
           clearLegacyStorage();
@@ -397,38 +552,36 @@ function sanitizeUiFontFamily(
   value: unknown,
   fallback: AppearanceUiFontSelection
 ): AppearanceUiFontSelection {
-  const parsed = AppearanceUiFontSelectionSchema.safeParse(value);
-  return parsed.success ? parsed.data : fallback;
+  return parseUiFontSelection(value) ?? fallback;
 }
 
 function sanitizeEditorFontFamily(
   value: unknown,
   fallback: AppearanceEditorFontSelection
 ): AppearanceEditorFontSelection {
-  const parsed = AppearanceEditorFontSelectionSchema.safeParse(value);
-  return parsed.success ? parsed.data : fallback;
+  return parseEditorFontSelection(value) ?? fallback;
 }
 
 export async function setUiFontFamily(family: string): Promise<void> {
   const intent = ++uiFontSelectionIntent;
-  const parsed = AppearanceUiFontSelectionSchema.safeParse(family);
-  if (!parsed.success || parsed.data === state.uiFontFamily) return;
-  if (isAppearanceCustomFontId(parsed.data)) {
-    await ensureAppearanceFontLoaded(parsed.data);
+  const parsed = parseUiFontSelection(family);
+  if (!parsed || parsed === state.uiFontFamily) return;
+  if (isAppearanceCustomFontId(parsed)) {
+    await ensureAppearanceFontLoaded(parsed);
   }
   if (intent !== uiFontSelectionIntent) return;
-  state.uiFontFamily = parsed.data;
+  state.uiFontFamily = parsed;
 }
 
 export async function setEditorFontFamily(family: string): Promise<void> {
   const intent = ++editorFontSelectionIntent;
-  const parsed = AppearanceEditorFontSelectionSchema.safeParse(family);
-  if (!parsed.success || parsed.data === state.editorFontFamily) return;
-  if (isAppearanceCustomFontId(parsed.data)) {
-    await ensureAppearanceFontLoaded(parsed.data);
+  const parsed = parseEditorFontSelection(family);
+  if (!parsed || parsed === state.editorFontFamily) return;
+  if (isAppearanceCustomFontId(parsed)) {
+    await ensureAppearanceFontLoaded(parsed);
   }
   if (intent !== editorFontSelectionIntent) return;
-  state.editorFontFamily = parsed.data;
+  state.editorFontFamily = parsed;
 }
 
 export function updateTheme(

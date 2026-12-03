@@ -2,10 +2,9 @@
 import { reactive } from "vue";
 import { activeSubagentDraw } from "@deepwrite/contracts/renderer";
 import type { ShortAgentSubagentDefinition } from "@deepwrite/contracts";
-import { createScopedTranslator } from "../../i18n";
-import { agentModeLabel } from "./teamPlazaLabels";
+import { teamPlazaT, agentModeLabel } from "./teamPlazaLabels";
 
-const t = createScopedTranslator("extras.agentTeamMarketplace");
+const t = teamPlazaT;
 
 defineProps<{ members: readonly ShortAgentSubagentDefinition[] }>();
 

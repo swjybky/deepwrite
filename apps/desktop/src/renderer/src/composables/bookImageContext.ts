@@ -1,5 +1,5 @@
 import type { BookImageBookRef } from "@deepwrite/contracts";
-import { BookImagePathSchema } from "@deepwrite/contracts/renderer";
+import { isBookImagePath } from "@deepwrite/contracts/renderer";
 import { computed, inject, provide, type InjectionKey, type Ref } from "vue";
 
 export interface BookImageContext {
@@ -27,7 +27,7 @@ export function resolveBookImageUrl(
   context: BookImageContext,
   path: string
 ): string | undefined {
-  if (!BookImagePathSchema.safeParse(path).success) return undefined;
+  if (!isBookImagePath(path)) return undefined;
   const { projectType, projectId } = context.book;
   return `deepwrite-book-image://asset/${projectType}/${encodeURIComponent(projectId)}/${encodeURIComponent(path.slice("images/".length))}`;
 }

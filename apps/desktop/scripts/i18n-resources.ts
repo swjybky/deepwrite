@@ -145,13 +145,18 @@ export function i18nResourcesPlugin(messagesDirectory: string): Plugin {
       const messages = await catalog();
       for (const path of watchedPaths) this.addWatchFile(path);
       const entries = locales.map((language) => {
+        const localeMessages = messages[language];
         const url = development
           ? JSON.stringify(`/@deepwrite-locales/${language}.json`)
-          : `import.meta.ROLLUP_FILE_URL_${this.emitFile({ type: "asset", fileName: `locales/${language}.json`, source: JSON.stringify(messages[language]) })}`;
+          : `import.meta.ROLLUP_FILE_URL_${this.emitFile({ type: "asset", fileName: `locales/${language}.json`, source: JSON.stringify(localeMessages) })}`;
         const schema = createHash("sha256")
-          .update(messageCatalogKeys(messages[language]).join("\n"))
+          .update(messageCatalogKeys(localeMessages).join("\n"))
           .digest("hex");
-        return `${JSON.stringify(language)}: { url: ${url}, schema: ${JSON.stringify(schema)} }`;
+        const sections =
+          localeMessages && typeof localeMessages === "object"
+            ? Object.keys(localeMessages)
+            : [];
+        return `${JSON.stringify(language)}: { url: ${url}, schema: ${JSON.stringify(schema)}, sections: ${JSON.stringify(sections)} }`;
       });
       return `export default { ${entries.join(",")} };`;
     },

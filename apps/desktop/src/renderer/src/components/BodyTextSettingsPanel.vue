@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
 import { createId } from "@deepwrite/shared";
-import { createScopedTranslator } from "../i18n";
+import { registerFeatureMessages } from "../i18n";
+import bodyTextSettingsPanelZh from "../i18n/messages/components/bodyTextSettingsPanel/zh-CN";
+import bodyTextSettingsPanelEn from "../i18n/messages/components/bodyTextSettingsPanel/en-US";
 import type {
   BodyTextFormat,
   BodyTextFormats,
@@ -24,7 +26,10 @@ import AgentTeamSwitch from "./AgentTeamSwitch.vue";
 import AppIcon from "./AppIcon.vue";
 import PopupSelect from "./PopupSelect.vue";
 
-const t = createScopedTranslator("components.bodyTextSettingsPanel");
+const t = registerFeatureMessages("components.bodyTextSettingsPanel", {
+  "zh-CN": bodyTextSettingsPanelZh,
+  "en-US": bodyTextSettingsPanelEn
+});
 
 const props = defineProps<{
   defaultTextViewMode: TextViewMode;

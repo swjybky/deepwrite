@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import { decompositionT } from "./messages";
 import AppIcon from "../../components/AppIcon.vue";
-import { createScopedTranslator } from "../../i18n";
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 defineProps<{ disabled?: boolean }>();
 defineEmits<{ click: [] }>();
 </script>

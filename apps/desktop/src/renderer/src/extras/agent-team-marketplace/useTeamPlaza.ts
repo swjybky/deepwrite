@@ -9,11 +9,11 @@ import type {
   DeepWriteApi,
   MarketplaceSession
 } from "@deepwrite/contracts";
-import { createScopedTranslator } from "../../i18n";
+import { teamPlazaT } from "./teamPlazaLabels";
 import { uiMessage } from "../../ui-feedback";
 import { marketplaceAccountError } from "../../utils/marketplaceAccountError";
 
-const t = createScopedTranslator("extras.agentTeamMarketplace");
+const t = teamPlazaT;
 
 export const TEAM_PLAZA_PAGE_SIZE = 24;
 export type TeamPlazaTab = "browse" | "mine" | "publish";

@@ -4,11 +4,10 @@ import type {
   AgentTeamMarketplaceDetail,
   ShortAgentSubagentDefinition
 } from "@deepwrite/contracts";
-import { createScopedTranslator } from "../../i18n";
 import TeamPlazaMemberList from "./TeamPlazaMemberList.vue";
-import { workspaceTypeLabel } from "./teamPlazaLabels";
+import { teamPlazaT, workspaceTypeLabel } from "./teamPlazaLabels";
 
-const t = createScopedTranslator("extras.agentTeamMarketplace");
+const t = teamPlazaT;
 
 const props = defineProps<{
   detail: AgentTeamMarketplaceDetail;

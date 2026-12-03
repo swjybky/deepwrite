@@ -1,8 +1,4 @@
 import type { ConversationPersistenceApi } from "@deepwrite/contracts";
-import {
-  mergeAgentConversationPersistenceSnapshots,
-  isCompletePersistenceSnapshot
-} from "../composables/agent-conversation/persistence-snapshot";
 import type { ConversationPersistenceAdapter } from "../stores/conversationPersistenceTypes";
 import {
   MODEL_SELECTION_PERSISTENCE_KEY,
@@ -95,6 +91,10 @@ async function migrateLegacyConversationEntry(
   raw: string
 ): Promise<boolean> {
   const legacyValue = parseJsonValue(raw);
+  const {
+    isCompletePersistenceSnapshot,
+    mergeAgentConversationPersistenceSnapshots
+  } = await import("../composables/agent-conversation/persistence-snapshot");
   if (!isCompletePersistenceSnapshot(legacyValue)) return false;
   const current = await api.load(persistenceKey);
   if (current !== undefined && !isCompletePersistenceSnapshot(current))
@@ -262,6 +262,8 @@ export async function migrateConversationHistoryKey(
   const legacy = await adapter.load(fromKey);
   if (!legacy) return;
   const current = await adapter.load(toKey);
+  const { mergeAgentConversationPersistenceSnapshots } =
+    await import("../composables/agent-conversation/persistence-snapshot");
   const merged = mergeAgentConversationPersistenceSnapshots(current, [legacy]);
   if (!merged) return;
   if (!sameJsonValue(current, merged)) {

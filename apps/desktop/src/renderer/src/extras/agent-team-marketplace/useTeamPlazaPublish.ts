@@ -8,14 +8,13 @@ import type {
   AgentTeamMarketplaceSummary,
   ShortAgentSubagentDefinition
 } from "@deepwrite/contracts";
-import { createScopedTranslator } from "../../i18n";
 import { uiMessage } from "../../ui-feedback";
 import { marketplaceAccountError } from "../../utils/marketplaceAccountError";
 import type { PopupSelectOption } from "../../types/popupSelect";
 import type { TeamPlazaApi } from "./useTeamPlaza";
-import { workspaceTypeLabel } from "./teamPlazaLabels";
+import { teamPlazaT, workspaceTypeLabel } from "./teamPlazaLabels";
 
-const t = createScopedTranslator("extras.agentTeamMarketplace");
+const t = teamPlazaT;
 
 export interface TeamPlazaPublishOptions {
   api(): TeamPlazaApi | undefined;

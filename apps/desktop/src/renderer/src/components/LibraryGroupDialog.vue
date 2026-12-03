@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { deepwriteApi } from "../api/deepwrite";
 import { formatError } from "../i18n/errors";
-import { createScopedTranslator } from "../i18n";
+import { registerFeatureMessages } from "../i18n";
+import libraryGroupDialogZh from "../i18n/messages/components/libraryGroupDialog/zh-CN";
+import libraryGroupDialogEn from "../i18n/messages/components/libraryGroupDialog/en-US";
 import {
   computed,
   nextTick,
@@ -25,7 +27,10 @@ import {
   sharingT
 } from "./librarySharingLabels";
 
-const t = createScopedTranslator("components.libraryGroupDialog");
+const t = registerFeatureMessages("components.libraryGroupDialog", {
+  "zh-CN": libraryGroupDialogZh,
+  "en-US": libraryGroupDialogEn
+});
 
 type LibraryDomain = "material" | "skill";
 

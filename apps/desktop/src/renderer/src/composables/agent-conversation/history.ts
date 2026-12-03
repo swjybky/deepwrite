@@ -3,12 +3,13 @@ import type {
   ConversationCheckpoint,
   SessionConversationHistoryMessage
 } from "@deepwrite/contracts";
+import { toRaw } from "vue";
 import {
-  ConversationCheckpointSchema,
   SESSION_CONVERSATION_HISTORY_MAX_MESSAGES,
   SESSION_CONVERSATION_HISTORY_MAX_MESSAGE_LENGTH,
   SESSION_CONVERSATION_HISTORY_MAX_CONTENT_LENGTH
 } from "@deepwrite/contracts/renderer";
+import { jsonClone } from "@deepwrite/shared";
 import type { ChatMessage } from "../../types/conversation";
 import { latestConversationCheckpoint } from "./context-compaction";
 import { steeringNotes } from "./steering-notes";
@@ -91,9 +92,9 @@ export function buildConversationRestore(
   return located
     ? {
         history,
-        // Parsing copies the reactive checkpoint (including nested refs) before
+        // Copying detaches the reactive checkpoint (including nested refs) before
         // it crosses contextBridge on the next turn.
-        checkpoint: ConversationCheckpointSchema.parse(located.checkpoint)
+        checkpoint: jsonClone(toRaw(located.checkpoint))
       }
     : { history };
 }

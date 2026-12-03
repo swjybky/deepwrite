@@ -4,7 +4,7 @@ import {
   createEnvelope,
   type WebSearchProviderId
 } from "@deepwrite/contracts";
-import type { WebSearchFailureKind } from "@deepwrite/pi-runtime-adapter";
+import type { WebSearchFailureKind } from "@deepwrite/pi-runtime-adapter/main";
 
 const { netFetch } = vi.hoisted(() => ({ netFetch: vi.fn() }));
 vi.mock("electron", () => ({ net: { fetch: netFetch } }));
@@ -103,7 +103,7 @@ describe("testWebSearch", () => {
 describe("webSearchTestFailure", () => {
   it("covers every failure kind and leaves other errors for the generic message", async () => {
     const { WebSearchProviderError } =
-      await import("@deepwrite/pi-runtime-adapter");
+      await import("@deepwrite/pi-runtime-adapter/main");
     const kinds: WebSearchFailureKind[] = [
       "auth",
       "balance",

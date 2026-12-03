@@ -1,10 +1,6 @@
 import { createScopedTranslator } from "../i18n";
 import type { ConversationPersistenceApi } from "@deepwrite/contracts";
 import {
-  mergeAgentConversationPersistenceSnapshots,
-  isCompletePersistenceSnapshot
-} from "../composables/agent-conversation/persistence-snapshot";
-import {
   conversationHistoryPersistenceKey,
   HISTORY_PREFIX
 } from "./conversationPersistenceKeys";
@@ -89,6 +85,10 @@ export async function migrateBookConversationHistory(
     await api.history.mergeScopes({ key, sources });
     return;
   }
+  const {
+    isCompletePersistenceSnapshot,
+    mergeAgentConversationPersistenceSnapshots
+  } = await import("../composables/agent-conversation/persistence-snapshot");
   const values: unknown[] = [];
   const migratedKeys: string[] = [];
   for (const source of sources) {

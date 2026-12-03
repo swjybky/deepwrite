@@ -1,3 +1,4 @@
+import { decompositionT } from "./messages";
 import { afterEach, expect, it, vi } from "vitest";
 import { createSSRApp, shallowRef } from "vue";
 import { renderToString } from "vue/server-renderer";
@@ -10,11 +11,10 @@ import {
   decompositionEngineFixture as fixture,
   model
 } from "./engine.test-support";
-import { createScopedTranslator } from "../../i18n";
 import DecompositionProgress from "./DecompositionProgress.vue";
 import type { LongBookDecompositionController } from "./useLongBookDecomposition";
 
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 afterEach(() => vi.restoreAllMocks());
 
 function fail(f: ReturnType<typeof fixture>, child = false) {

@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { decompositionT } from "./messages";
 import { nextTick, ref, useId } from "vue";
-import { createScopedTranslator } from "../../i18n";
 import { decompositionDialogKeydown } from "./dialog-keys";
 
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 const open = ref(false);
 const trigger = ref<HTMLButtonElement | null>(null);
 const closeButton = ref<HTMLButtonElement | null>(null);

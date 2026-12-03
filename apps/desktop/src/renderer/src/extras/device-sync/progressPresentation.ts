@@ -1,9 +1,9 @@
+import { deviceSyncT } from "./messages";
 import { syncProgressText } from "./displayText";
-import { createScopedTranslator } from "../../i18n";
 import type { SyncStatus } from "@deepwrite/contracts/renderer";
 import { syncPresentation } from "./presentation";
 
-const t = createScopedTranslator("extras.deviceSync");
+const t = deviceSyncT;
 
 export function syncProgressPresentation(status: SyncStatus, pending: boolean) {
   const view = syncPresentation(status);

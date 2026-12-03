@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { formatError } from "../i18n/errors";
-import { createScopedTranslator } from "../i18n";
+import { createScopedTranslator, registerFeatureMessages } from "../i18n";
+import longStructureManagerZh from "../i18n/messages/components/longStructureManager/zh-CN";
+import longStructureManagerEn from "../i18n/messages/components/longStructureManager/en-US";
 import { computed, reactive, ref } from "vue";
 import type {
   LongWorkspaceIndexSnapshot,
@@ -44,7 +46,10 @@ import WritingContextPanel, {
   type WritingContextSaveCompletion
 } from "./WritingContextPanel.vue";
 
-const t = createScopedTranslator("components.longStructureManager");
+const t = registerFeatureMessages("components.longStructureManager", {
+  "zh-CN": longStructureManagerZh,
+  "en-US": longStructureManagerEn
+});
 const actionT = createScopedTranslator("components.longBookActionMenu");
 const contextT = createScopedTranslator("components.writingContextPanel");
 const bookT = createScopedTranslator("components.createBookDialog");

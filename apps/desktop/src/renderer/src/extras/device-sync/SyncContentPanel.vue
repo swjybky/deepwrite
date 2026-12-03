@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { deviceSyncT } from "./messages";
 import { createScopedTranslator } from "../../i18n";
 import { computed } from "vue";
 import type { SyncKind, SyncStatus } from "@deepwrite/contracts/renderer";
 import SyncContentGroup from "./SyncContentGroup.vue";
 
-const t = createScopedTranslator("extras");
+const extrasT = createScopedTranslator("extras");
+const t = deviceSyncT;
 
 const props = defineProps<{
   items: SyncStatus["items"];
@@ -22,31 +24,31 @@ const categories: {
   {
     id: "workspace",
     get title() {
-      return t("cloudBackup.workspace");
+      return extrasT("cloudBackup.workspace");
     },
     kinds: ["book", "long-book"]
   },
   {
     id: "skill",
     get title() {
-      return t("cloudBackup.skillLibrary");
+      return extrasT("cloudBackup.skillLibrary");
     },
     kinds: ["skill-library", "skill-group"]
   },
   {
     id: "material",
     get title() {
-      return t("cloudBackup.materialLibrary");
+      return extrasT("cloudBackup.materialLibrary");
     },
     kinds: ["material-library", "material-group"]
   },
   {
     id: "model",
     get title() {
-      return t("deviceSync.modelConfig");
+      return t("modelConfig");
     },
     get note() {
-      return t("deviceSync.modelConfigNote");
+      return t("modelConfigNote");
     },
     kinds: ["model-config"]
   }
@@ -63,8 +65,8 @@ const groups = computed(() =>
 
 <template>
   <section class="sync-card sync-content-panel">
-    <h2>{{ t("deviceSync.syncContents") }}</h2>
-    <p>{{ t("deviceSync.scopeDescription") }}</p>
+    <h2>{{ t("syncContents") }}</h2>
+    <p>{{ t("scopeDescription") }}</p>
     <SyncContentGroup
       v-for="group in groups"
       :key="group.id"

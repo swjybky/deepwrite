@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { deepwriteApi } from "../api/deepwrite";
 import { formatError } from "../i18n/errors";
-import { createScopedTranslator } from "../i18n";
+import { registerFeatureMessages } from "../i18n";
+import skillMarketplacePageZh from "../i18n/messages/components/skillMarketplacePage/zh-CN";
+import skillMarketplacePageEn from "../i18n/messages/components/skillMarketplacePage/en-US";
 import { computed, onMounted, ref, watch } from "vue";
 import {
   MARKETPLACE_CONTENT_MAX_CHARACTERS,
@@ -41,7 +43,10 @@ import {
   type MarketplacePublishDocumentReader
 } from "../utils/marketplacePublishContent";
 
-const t = createScopedTranslator("components.skillMarketplacePage");
+const t = registerFeatureMessages("components.skillMarketplacePage", {
+  "zh-CN": skillMarketplacePageZh,
+  "en-US": skillMarketplacePageEn
+});
 
 const props = defineProps<{
   active: boolean;

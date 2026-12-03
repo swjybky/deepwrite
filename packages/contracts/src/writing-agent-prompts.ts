@@ -1,6 +1,6 @@
 import { SCRIPT_AGENT_SYSTEM_PROMPTS } from "./agent-prompts/script";
 import { SHORT_AGENT_SYSTEM_PROMPTS } from "./agent-prompts/short";
-import { DEFAULT_PROMPT_LOCALE } from "./prompt-locale";
+import { DEFAULT_PROMPT_LOCALE } from "./prompt-locale-constants";
 
 /**
  * Built-in role prompts of the short-form and screenplay agents in the default

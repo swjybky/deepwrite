@@ -31,11 +31,6 @@ export type {
   UseAgentConversationOptions,
   WorkspaceContextAttachments
 } from "./agent-conversation/types";
-export {
-  parseAgentConversationPersistenceSnapshot,
-  mergeAgentConversationPersistenceSnapshots,
-  mergeStoredConversationHistories
-} from "./agent-conversation/persistence-snapshot";
 
 export function useAgentConversation(
   options: UseAgentConversationOptions

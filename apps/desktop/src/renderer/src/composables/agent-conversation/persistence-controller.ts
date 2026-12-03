@@ -4,8 +4,6 @@ import {
   capturePersistenceSnapshot as captureConversationHistory,
   storeCurrentConversation as storeConversationHistory
 } from "./persistence-history";
-import { preserveLoadedConversations } from "./deferred-history";
-import { parseAgentConversationPersistenceSnapshot } from "./persistence-snapshot";
 import type { AgentConversationPersistenceSnapshot } from "./types";
 
 type PersistenceControllerContext = Pick<
@@ -141,9 +139,11 @@ export async function restorePersistenceSnapshot(
   ctx: PersistenceControllerContext,
   snapshot: unknown
 ): Promise<boolean> {
+  const expectedRevision = ctx.persistenceMutationRevision;
+  const { parseAgentConversationPersistenceSnapshot } =
+    await import("./persistence-snapshot");
   const parsed = parseAgentConversationPersistenceSnapshot(snapshot);
   if (!parsed) return false;
-  const expectedRevision = ctx.persistenceMutationRevision;
   // Yield once so edits made while an asynchronously loaded snapshot is
   // being handed to the controller win over the older persisted state.
   await Promise.resolve();
@@ -162,6 +162,7 @@ export async function restorePersistenceSnapshot(
       ctx.sessionId.value,
       ...ctx.storedConversations.value.map((record) => record.sessionId)
     ]);
+    const { preserveLoadedConversations } = await import("./deferred-history");
     ctx.storedConversations.value = preserveLoadedConversations(
       ctx.capturePersistenceSnapshot(),
       parsed

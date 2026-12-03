@@ -105,8 +105,14 @@ function matchesActiveResourceContent(
   );
 }
 
-export const ATTACHED_CONTEXT_MAX_ITEMS = 64;
-export const ATTACHED_CONTEXT_MAX_CONTENT_LENGTH = 100_000;
+import {
+  ATTACHED_CONTEXT_MAX_CONTENT_LENGTH,
+  ATTACHED_CONTEXT_MAX_ITEMS
+} from "../renderer-primitives";
+export {
+  ATTACHED_CONTEXT_MAX_CONTENT_LENGTH,
+  ATTACHED_CONTEXT_MAX_ITEMS
+} from "../renderer-primitives";
 
 const AttachedContextSnapshotBaseSchema = z.object({
   id: z.string().min(1),

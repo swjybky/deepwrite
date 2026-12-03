@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { createScopedTranslator } from "../../i18n";
+import { deviceSyncT } from "./messages";
 import { computed, ref } from "vue";
 import type {
   SyncAdoptionSide,
@@ -8,7 +8,7 @@ import type {
 import { syncPresentation } from "./presentation";
 import SyncAdoptionButtons from "./SyncAdoptionButtons.vue";
 
-const t = createScopedTranslator("extras.deviceSync");
+const t = deviceSyncT;
 const props = withDefaults(
   defineProps<{ status: SyncStatus; pending?: boolean }>(),
   { pending: false }

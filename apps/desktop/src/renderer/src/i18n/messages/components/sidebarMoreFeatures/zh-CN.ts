@@ -22,5 +22,8 @@ export default {
   cloudBackup: "云端备份",
   backUpTheWorkspaceAndReferences: "备份创作空间和资料",
   aITextDetection: "朱雀检测",
-  detectAIGeneratedText: "检测文本中的 AI 生成内容"
+  detectAIGeneratedText: "检测文本中的 AI 生成内容",
+  longBookDecompositionTitle: "长篇整书拆解",
+  longBookDecompositionDescription:
+    "逐章通读、确认名册，把人物、剧情、世界观等成品写入创作空间的长篇；通读记录、名册与审校记录只保存在任务里。"
 };

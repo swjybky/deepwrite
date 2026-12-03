@@ -1,6 +1,7 @@
 import type { AppLanguage } from "@deepwrite/contracts";
 import { createI18n } from "vue-i18n";
 import { resolveAppLocale } from "../../../localization/locale";
+export { resolveAppLocale } from "../../../localization/locale";
 import type { MessageSchema, TranslationKey } from "./messages";
 import type { AppLocale } from "../../../localization/locale";
 import foundationZh from "./messages/foundation/zh-CN";
@@ -18,10 +19,10 @@ export const i18n = createI18n({
 });
 
 type FeatureCatalog = Record<string, string>;
-const featureCatalogs: {
-  scope: string;
-  catalogs: Partial<Record<AppLocale, FeatureCatalog>>;
-}[] = [];
+const featureCatalogs = new Map<
+  string,
+  Partial<Record<AppLocale, FeatureCatalog>>
+>();
 
 function mergeFeatureCatalog(
   language: AppLocale,
@@ -34,13 +35,39 @@ function mergeFeatureCatalog(
   i18n.global.mergeLocaleMessage(language, nested as never);
 }
 
+const loadedCatalogLocales = new Set<AppLocale>();
+type LocaleCatalogLoader = (language: AppLocale) => Promise<void>;
+let localeCatalogLoader: LocaleCatalogLoader | undefined;
+
+export function registerLocaleCatalogLoader(
+  loader: LocaleCatalogLoader | undefined
+): void {
+  localeCatalogLoader = loader;
+}
+
+export function isMessageCatalogLoaded(language: AppLocale): boolean {
+  return loadedCatalogLocales.has(language);
+}
+
+export function resetLoadedMessageCatalogs(): void {
+  loadedCatalogLocales.clear();
+}
+
+export function ensureLocaleLoaded(language: AppLocale): Promise<void> {
+  if (loadedCatalogLocales.has(language) || !localeCatalogLoader) {
+    return Promise.resolve();
+  }
+  return localeCatalogLoader(language);
+}
+
 export function registerMessageCatalog(
   language: AppLocale,
   messages: MessageSchema
 ): void {
   i18n.global.setLocaleMessage(language, messages);
+  loadedCatalogLocales.add(language);
   // Replacing the catalog must not drop strings a loaded feature added.
-  for (const { scope, catalogs } of featureCatalogs) {
+  for (const [scope, catalogs] of featureCatalogs) {
     const feature = catalogs[language];
     if (feature) mergeFeatureCatalog(language, scope, feature);
   }
@@ -55,12 +82,15 @@ export function registerFeatureMessages<M extends FeatureCatalog>(
   scope: string,
   catalogs: Record<AppLocale, M>
 ): (key: keyof M & string, params?: Record<string, string | number>) => string {
-  featureCatalogs.push({ scope, catalogs });
-  for (const [language, messages] of Object.entries(catalogs) as [
-    AppLocale,
-    M
-  ][])
-    mergeFeatureCatalog(language, scope, messages);
+  const alreadyRegistered = featureCatalogs.get(scope);
+  if (alreadyRegistered !== catalogs) {
+    featureCatalogs.set(scope, catalogs);
+    for (const [language, messages] of Object.entries(catalogs) as [
+      AppLocale,
+      M
+    ][])
+      mergeFeatureCatalog(language, scope, messages);
+  }
   return (key, params) =>
     params
       ? i18n.global.t(`${scope}.${key}`, params)

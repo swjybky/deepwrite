@@ -2,7 +2,7 @@ import {
   MATERIAL_LIBRARY_AGENT_SYSTEM_PROMPTS,
   SKILL_LIBRARY_AGENT_SYSTEM_PROMPTS
 } from "./agent-prompts/library";
-import { DEFAULT_PROMPT_LOCALE } from "./prompt-locale";
+import { DEFAULT_PROMPT_LOCALE } from "./prompt-locale-constants";
 
 export const DEFAULT_SKILL_LIBRARY_AGENT_SKILLS = [
   {

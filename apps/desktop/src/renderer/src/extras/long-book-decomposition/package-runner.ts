@@ -1,3 +1,4 @@
+import { decompositionT } from "./messages";
 import {
   decompositionTaskUnitIds,
   getModelContentBlockReason,
@@ -8,10 +9,9 @@ import {
 import { startExtrasAgentTask } from "../agent-runtime/extrasAgentTask";
 import type { createSubagentRunTracker } from "../agent-runtime/subagentRunTracker";
 import { getErrorPayload } from "../../i18n/errors";
-import { createScopedTranslator } from "../../i18n";
 import { formatError } from "../../i18n/errors";
 
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 
 export const decompositionFailureMessage = (cause: unknown): string =>
   getErrorPayload(cause)?.message ??

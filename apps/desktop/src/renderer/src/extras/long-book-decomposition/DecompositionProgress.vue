@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { decompositionT } from "./messages";
 import { computed, ref, watch } from "vue";
 import {
   decompositionUsageLimit,
@@ -13,14 +14,14 @@ import {
   type ModelConfig
 } from "@deepwrite/contracts/renderer";
 import AppIcon from "../../components/AppIcon.vue";
-import { createScopedTranslator, locale } from "../../i18n";
+import { locale } from "../../i18n";
 import { formatModelProviderError } from "../../i18n/errors";
 import DecompositionDialog from "./DecompositionDialog.vue";
 import DecompositionModelField from "./DecompositionModelField.vue";
 import DecompositionSubtaskBoard from "./DecompositionSubtaskBoard.vue";
 import { decompositionUnitLabel } from "./unit-label";
 import type { LongBookDecompositionController } from "./useLongBookDecomposition";
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 const PAGE_SIZE = 100;
 type UnitFilter = "all" | "failed" | "unfinished" | "skipped" | "done";
 const UNIT_FILTERS: readonly UnitFilter[] = [

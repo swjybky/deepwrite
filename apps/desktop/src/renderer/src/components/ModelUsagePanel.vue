@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { createScopedTranslator } from "../i18n";
+import { registerFeatureMessages } from "../i18n";
+import modelUsagePanelZh from "../i18n/messages/components/modelUsagePanel/zh-CN";
+import modelUsagePanelEn from "../i18n/messages/components/modelUsagePanel/en-US";
 import type {
   ModelUsageDashboard,
   ModelUsageQueryInput
@@ -8,7 +10,10 @@ import AppIcon from "./AppIcon.vue";
 import ModelAnnouncementNotice from "./ModelAnnouncementNotice.vue";
 import { useModelUsagePanel } from "../composables/useModelUsagePanel";
 
-const t = createScopedTranslator("components.modelUsagePanel");
+const t = registerFeatureMessages("components.modelUsagePanel", {
+  "zh-CN": modelUsagePanelZh,
+  "en-US": modelUsagePanelEn
+});
 
 const props = defineProps<{
   dashboard: ModelUsageDashboard | null;

@@ -92,6 +92,19 @@ export function jsonClone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
+/** Formats a 1-based section index into Chinese numerals (1..99), falling back to digits. */
+export function chineseSectionNumber(value: number): string {
+  const digits = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+  if (value <= 10) return value === 10 ? "十" : digits[value]!;
+  if (value < 20) return `十${digits[value - 10]}`;
+  if (value < 100) {
+    const tens = Math.floor(value / 10);
+    const ones = value % 10;
+    return `${digits[tens]}十${ones ? digits[ones] : ""}`;
+  }
+  return String(value);
+}
+
 /** Encodes a Date into DOS date/time integers clamped to the ZIP specification range. */
 export function zipDateTime(date: Date): { date: number; time: number } {
   const year = Math.min(2107, Math.max(1980, date.getFullYear()));

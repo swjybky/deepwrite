@@ -11,7 +11,9 @@ import {
   type SubagentDrawSettings
 } from "@deepwrite/contracts/renderer";
 import { computed, watch } from "vue";
-import { createScopedTranslator } from "../i18n";
+import { registerFeatureMessages } from "../i18n";
+import subagentDrawFieldZh from "../i18n/messages/components/subagentDrawField/zh-CN";
+import subagentDrawFieldEn from "../i18n/messages/components/subagentDrawField/en-US";
 import AgentTeamSegmented from "./AgentTeamSegmented.vue";
 import AgentTeamSwitch from "./AgentTeamSwitch.vue";
 import ConversationModelConfigSelect from "./ConversationModelConfigSelect.vue";
@@ -20,7 +22,10 @@ import SubagentModelField from "./SubagentModelField.vue";
 import { newSubagentDraw } from "./agentTeamDrawDraft";
 import type { SubagentModelConfig } from "./useSubagentModelConfig";
 
-const t = createScopedTranslator("components.subagentDrawField");
+const t = registerFeatureMessages("components.subagentDrawField", {
+  "zh-CN": subagentDrawFieldZh,
+  "en-US": subagentDrawFieldEn
+});
 
 const draw = defineModel<SubagentDrawSettings | undefined>({
   required: true

@@ -17,7 +17,6 @@ import agentTeamParallelSwitch from "./agentTeamParallelSwitch/zh-CN";
 import agentTeamSaveBar from "./agentTeamSaveBar/zh-CN";
 import agentTeamSettingsEditorHelpers from "./agentTeamSettingsEditorHelpers/zh-CN";
 import agentTeamSettingsMeta from "./agentTeamSettingsMeta/zh-CN";
-import agentTeamSettingsPanel from "./agentTeamSettingsPanel/zh-CN";
 import agentTeamSubagentCard from "./agentTeamSubagentCard/zh-CN";
 import agentTeamSubagentEditor from "./agentTeamSubagentEditor/zh-CN";
 import agentTeamSubagentSection from "./agentTeamSubagentSection/zh-CN";
@@ -29,12 +28,9 @@ import appearanceThemeSettings from "./appearanceThemeSettings/zh-CN";
 import approvalDiscardButton from "./approvalDiscardButton/zh-CN";
 import approvalDiscardPresentation from "./approvalDiscardPresentation/zh-CN";
 import authorSupportDialog from "./authorSupportDialog/zh-CN";
-import bodyTextSettingsPanel from "./bodyTextSettingsPanel/zh-CN";
 import bookAgentTeamBindings from "./bookAgentTeamBindings/zh-CN";
 import bookLibraryBindings from "./bookLibraryBindings/zh-CN";
 import bookResourceDialog from "./bookResourceDialog/zh-CN";
-import bookTemplateEditor from "./bookTemplateEditor/zh-CN";
-import bookTemplateSettings from "./bookTemplateSettings/zh-CN";
 import bookTransferDialog from "./bookTransferDialog/zh-CN";
 import builtinSubagentSettings from "./builtinSubagentSettings/zh-CN";
 import catalogEditorFooterMeta from "./catalogEditorFooterMeta/zh-CN";
@@ -80,21 +76,15 @@ import editorFindReplacePanel from "./editorFindReplacePanel/zh-CN";
 import editorPaneToggle from "./editorPaneToggle/zh-CN";
 import editorTextTools from "./editorTextTools/zh-CN";
 import exportLongManuscriptChapterList from "./exportLongManuscriptChapterList/zh-CN";
-import exportLongManuscriptDialog from "./exportLongManuscriptDialog/zh-CN";
 import exportShortManuscriptDialog from "./exportShortManuscriptDialog/zh-CN";
-import externalSkillImportDialog from "./externalSkillImportDialog/zh-CN";
 import importLibraryPackageDialog from "./importLibraryPackageDialog/zh-CN";
 import freeModelPresentation from "./freeModelPresentation/zh-CN";
-import freeModelsPanel from "./freeModelsPanel/zh-CN";
 import leftSidebar from "./leftSidebar/zh-CN";
-import libraryAgentSettingsPanel from "./libraryAgentSettingsPanel/zh-CN";
 import libraryEntryMoveDialog from "./libraryEntryMoveDialog/zh-CN";
-import libraryGroupDialog from "./libraryGroupDialog/zh-CN";
 import libraryMetadataPopover from "./libraryMetadataPopover/zh-CN";
 import libraryProjectDialog from "./libraryProjectDialog/zh-CN";
 import libraryRemovalDialog from "./libraryRemovalDialog/zh-CN";
 import loadSubagentFromSkillDialog from "./loadSubagentFromSkillDialog/zh-CN";
-import longAgentSettingsPanel from "./longAgentSettingsPanel/zh-CN";
 import longAgentTeamSettingsPanel from "./longAgentTeamSettingsPanel/zh-CN";
 import longBookActionMenu from "./longBookActionMenu/zh-CN";
 import longBookRemovalDialog from "./longBookRemovalDialog/zh-CN";
@@ -107,16 +97,13 @@ import longEditorDeleteDialogs from "./longEditorDeleteDialogs/zh-CN";
 import longEditorFindReplaceBar from "./longEditorFindReplaceBar/zh-CN";
 import longEditorFooterMeta from "./longEditorFooterMeta/zh-CN";
 import longForeshadowingDeleteDialog from "./longForeshadowingDeleteDialog/zh-CN";
-import longForeshadowingWorkspace from "./longForeshadowingWorkspace/zh-CN";
 import longImpactConfirmationDetails from "./longImpactConfirmationDetails/zh-CN";
 import longLedgerFinalizationCard from "./longLedgerFinalizationCard/zh-CN";
 import longLegacySyncDialog from "./longLegacySyncDialog/zh-CN";
 import longManuscriptEditor from "./longManuscriptEditor/zh-CN";
 import longPlotStoryListPane from "./longPlotStoryListPane/zh-CN";
-import longProposalImpactDetails from "./longProposalImpactDetails/zh-CN";
 import longProposalReview from "./longProposalReview/zh-CN";
 import longStructureDeleteDialog from "./longStructureDeleteDialog/zh-CN";
-import longStructureManager from "./longStructureManager/zh-CN";
 import longWorkspaceEditor from "./longWorkspaceEditor/zh-CN";
 import longWorkspaceLoading from "./longWorkspaceLoading/zh-CN";
 import longWorkspaceModule from "./longWorkspaceModule/zh-CN";
@@ -135,7 +122,6 @@ import modelProviderPresets from "./modelProviderPresets/zh-CN";
 import modelSettingsDraft from "./modelSettingsDraft/zh-CN";
 import modelSettingsFeature from "./modelSettingsFeature/zh-CN";
 import modelUsageModuleMeta from "./modelUsageModuleMeta/zh-CN";
-import modelUsagePanel from "./modelUsagePanel/zh-CN";
 import plotStructureDialog from "./plotStructureDialog/zh-CN";
 import popupSelect from "./popupSelect/zh-CN";
 import previewOutlinePopover from "./previewOutlinePopover/zh-CN";
@@ -150,7 +136,6 @@ import sidebarProfileMenu from "./sidebarProfileMenu/zh-CN";
 import sidebarResourceList from "./sidebarResourceList/zh-CN";
 import siteOfficialModelsPanel from "./siteOfficialModelsPanel/zh-CN";
 import siteOfficialQuotaMergeDialog from "./siteOfficialQuotaMergeDialog/zh-CN";
-import skillMarketplacePage from "./skillMarketplacePage/zh-CN";
 import skillMetadataEditor from "./skillMetadataEditor/zh-CN";
 import skillTreeSelect from "./skillTreeSelect/zh-CN";
 import startupAlertDialog from "./startupAlertDialog/zh-CN";
@@ -160,7 +145,6 @@ import subagentDrawPicker from "./subagentDrawPicker/zh-CN";
 import subagentAuthoringDraftFields from "./subagentAuthoringDraftFields/zh-CN";
 import subagentAuthoringGenerateControls from "./subagentAuthoringGenerateControls/zh-CN";
 import subagentAuthoringOutputModeField from "./subagentAuthoringOutputModeField/zh-CN";
-import subagentDrawField from "./subagentDrawField/zh-CN";
 import subagentModeField from "./subagentModeField/zh-CN";
 import subagentWebSearchField from "./subagentWebSearchField/zh-CN";
 import subagentModelField from "./subagentModelField/zh-CN";
@@ -174,12 +158,10 @@ import usePlotStructureDialog from "./usePlotStructureDialog/zh-CN";
 import versionUpdateDialog from "./versionUpdateDialog/zh-CN";
 import voiceInputBar from "./voiceInputBar/zh-CN";
 import voiceProfileFields from "./voiceProfileFields/zh-CN";
-import voiceSettingsPanel from "./voiceSettingsPanel/zh-CN";
 import voiceUsagePanel from "./voiceUsagePanel/zh-CN";
 import windowFrame from "./windowFrame/zh-CN";
 import windowHelpDialog from "./windowHelpDialog/zh-CN";
 import windowMenuBar from "./windowMenuBar/zh-CN";
-import workspaceAgentProfileForm from "./workspaceAgentProfileForm/zh-CN";
 import workspaceDialogLayer from "./workspaceDialogLayer/zh-CN";
 import workspaceDirectoryFeature from "./workspaceDirectoryFeature/zh-CN";
 import workspaceFeatureFrame from "./workspaceFeatureFrame/zh-CN";
@@ -208,7 +190,6 @@ export default {
   agentTeamSaveBar,
   agentTeamSettingsEditorHelpers,
   agentTeamSettingsMeta,
-  agentTeamSettingsPanel,
   agentTeamSubagentCard,
   agentTeamSubagentEditor,
   agentTeamSubagentSection,
@@ -220,12 +201,9 @@ export default {
   approvalDiscardButton,
   approvalDiscardPresentation,
   authorSupportDialog,
-  bodyTextSettingsPanel,
   bookAgentTeamBindings,
   bookLibraryBindings,
   bookResourceDialog,
-  bookTemplateEditor,
-  bookTemplateSettings,
   bookTransferDialog,
   builtinSubagentSettings,
   catalogEditorFooterMeta,
@@ -271,21 +249,15 @@ export default {
   editorPaneToggle,
   editorTextTools,
   exportLongManuscriptChapterList,
-  exportLongManuscriptDialog,
   exportShortManuscriptDialog,
-  externalSkillImportDialog,
   importLibraryPackageDialog,
   freeModelPresentation,
-  freeModelsPanel,
   leftSidebar,
-  libraryAgentSettingsPanel,
   libraryEntryMoveDialog,
-  libraryGroupDialog,
   libraryMetadataPopover,
   libraryProjectDialog,
   libraryRemovalDialog,
   loadSubagentFromSkillDialog,
-  longAgentSettingsPanel,
   longAgentTeamSettingsPanel,
   longBookActionMenu,
   longBookRemovalDialog,
@@ -298,16 +270,13 @@ export default {
   longEditorFindReplaceBar,
   longEditorFooterMeta,
   longForeshadowingDeleteDialog,
-  longForeshadowingWorkspace,
   longImpactConfirmationDetails,
   longLedgerFinalizationCard,
   longLegacySyncDialog,
   longManuscriptEditor,
   longPlotStoryListPane,
-  longProposalImpactDetails,
   longProposalReview,
   longStructureDeleteDialog,
-  longStructureManager,
   longWorkspaceEditor,
   longWorkspaceLoading,
   longWorkspaceModule,
@@ -326,7 +295,6 @@ export default {
   modelSettingsDraft,
   modelSettingsFeature,
   modelUsageModuleMeta,
-  modelUsagePanel,
   plotStructureDialog,
   popupSelect,
   previewOutlinePopover,
@@ -341,7 +309,6 @@ export default {
   sidebarResourceList,
   siteOfficialModelsPanel,
   siteOfficialQuotaMergeDialog,
-  skillMarketplacePage,
   skillMetadataEditor,
   skillTreeSelect,
   startupAlertDialog,
@@ -349,7 +316,6 @@ export default {
   subagentAuthoringDraftFields,
   subagentAuthoringGenerateControls,
   subagentAuthoringOutputModeField,
-  subagentDrawField,
   subagentDrawGroup,
   subagentDrawPicker,
   subagentModeField,
@@ -365,12 +331,10 @@ export default {
   versionUpdateDialog,
   voiceInputBar,
   voiceProfileFields,
-  voiceSettingsPanel,
   voiceUsagePanel,
   windowFrame,
   windowHelpDialog,
   windowMenuBar,
-  workspaceAgentProfileForm,
   workspaceDialogLayer,
   workspaceDirectoryFeature,
   workspaceFeatureFrame,

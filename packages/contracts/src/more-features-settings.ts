@@ -1,22 +1,12 @@
 import { z } from "zod";
-
-/** Newly introduced features are appended for existing users. */
-export const MORE_FEATURE_IDS = [
-  "chat-assistant",
-  "skill-marketplace",
-  "agent-team-marketplace",
-  "short-book-analysis",
-  "long-book-analysis",
-  "device-sync",
-  "long-book-decomposition",
-  "long-material-pack",
-  "revision-analysis",
-  "style-comparison",
-  "book-identity",
-  "cloud-backup",
-  "zhuque-detection",
-  "dw-preset-workbench"
-] as const;
+import {
+  MORE_FEATURE_IDS,
+  createDefaultMoreFeaturesSettings
+} from "./renderer-primitives";
+export {
+  MORE_FEATURE_IDS,
+  createDefaultMoreFeaturesSettings
+} from "./renderer-primitives";
 
 export const MoreFeatureIdSchema = z.enum(MORE_FEATURE_IDS);
 export type MoreFeatureId = z.infer<typeof MoreFeatureIdSchema>;
@@ -27,20 +17,6 @@ const MoreFeaturePreferenceSchema = z.object({
 });
 export type MoreFeaturePreference = z.infer<typeof MoreFeaturePreferenceSchema>;
 export type MoreFeaturesSettings = MoreFeaturePreference[];
-
-export function createDefaultMoreFeaturesSettings(): MoreFeaturesSettings {
-  return MORE_FEATURE_IDS.map((id) => ({
-    id,
-    visible:
-      id === "chat-assistant" ||
-      id === "skill-marketplace" ||
-      id === "agent-team-marketplace" ||
-      id === "short-book-analysis" ||
-      id === "long-book-analysis" ||
-      id === "device-sync" ||
-      id === "dw-preset-workbench"
-  }));
-}
 
 export const MoreFeaturesSettingsSchema = z
   .array(MoreFeaturePreferenceSchema)

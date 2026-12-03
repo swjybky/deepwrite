@@ -9,13 +9,25 @@ import {
   type WorkspacePaneLayout
 } from "@deepwrite/contracts";
 import {
+  EDITOR_TOOLBAR_AI_PROMPT_CONTENT_MAX_LENGTH,
+  EDITOR_TOOLBAR_AI_PROMPT_MAX_ITEMS,
+  EDITOR_TOOLBAR_AI_PROMPT_NAME_MAX_LENGTH,
+  MORE_FEATURE_IDS,
+  createDefaultEditorToolbarVisibility,
   createDefaultGeneralSettings,
-  EditorToolbarSettingsSchema,
-  MoreFeaturesSettingsSchema,
+  createDefaultMoreFeaturesSettings,
   maxTextAttachmentCharactersForBudget
 } from "@deepwrite/contracts/renderer";
+import { isRecord } from "@deepwrite/shared";
 import type { Ref } from "vue";
-import { locale, setAppLanguage, createScopedTranslator } from "../i18n";
+import {
+  createScopedTranslator,
+  ensureLocaleLoaded,
+  isMessageCatalogLoaded,
+  locale,
+  resolveAppLocale,
+  setAppLanguage
+} from "../i18n";
 import { takeInitialGeneralSettings } from "../i18n/bootstrap";
 import { saveGeneralPreferences } from "../utils/generalPreferences";
 import { formatError } from "../i18n/errors";
@@ -51,6 +63,109 @@ export interface GeneralSettingsCoordinatorOptions {
   cancelAutoSave(): void;
   resumeAutomaticAgentEdits(): void;
   notifications: GeneralSettingsNotifications;
+}
+
+function parseEditorToolbarSettings(value: unknown): EditorToolbarSettings {
+  if (!isRecord(value)) {
+    throw new Error("Invalid editor toolbar settings.");
+  }
+  const defaults = createDefaultEditorToolbarVisibility();
+  const rawVisibility = value.visibility;
+  const visibility =
+    rawVisibility === undefined
+      ? defaults
+      : (() => {
+          if (!isRecord(rawVisibility)) {
+            throw new Error("Invalid editor toolbar visibility.");
+          }
+          const next = { ...defaults };
+          for (const key of Object.keys(defaults) as Array<
+            keyof typeof defaults
+          >) {
+            const flag = rawVisibility[key];
+            if (flag === undefined) continue;
+            if (typeof flag !== "boolean") {
+              throw new Error(`Invalid editor toolbar visibility flag: ${key}`);
+            }
+            next[key] = flag;
+          }
+          return next;
+        })();
+  const rawPrompts = value.aiPrompts;
+  const aiPrompts =
+    rawPrompts === undefined
+      ? []
+      : (() => {
+          if (
+            !Array.isArray(rawPrompts) ||
+            rawPrompts.length > EDITOR_TOOLBAR_AI_PROMPT_MAX_ITEMS
+          ) {
+            throw new Error("Invalid editor toolbar AI prompts.");
+          }
+          const seen = new Set<string>();
+          return rawPrompts.map((item) => {
+            if (!isRecord(item)) {
+              throw new Error("Invalid editor toolbar AI prompt.");
+            }
+            const id = typeof item.id === "string" ? item.id.trim() : "";
+            const name = typeof item.name === "string" ? item.name.trim() : "";
+            const prompt =
+              typeof item.prompt === "string" ? item.prompt.trim() : "";
+            const mode: "send" | "fill" =
+              item.mode === undefined
+                ? "send"
+                : item.mode === "send" || item.mode === "fill"
+                  ? item.mode
+                  : (() => {
+                      throw new Error("Invalid editor toolbar AI prompt.");
+                    })();
+            if (
+              !id ||
+              id.length > 120 ||
+              !name ||
+              name.length > EDITOR_TOOLBAR_AI_PROMPT_NAME_MAX_LENGTH ||
+              !prompt ||
+              prompt.length > EDITOR_TOOLBAR_AI_PROMPT_CONTENT_MAX_LENGTH ||
+              seen.has(id)
+            ) {
+              throw new Error("Invalid editor toolbar AI prompt.");
+            }
+            seen.add(id);
+            return { id, name, prompt, mode };
+          });
+        })();
+  return { visibility, aiPrompts };
+}
+
+function parseMoreFeaturesSettings(value: unknown): MoreFeaturesSettings {
+  if (!Array.isArray(value) || value.length > MORE_FEATURE_IDS.length) {
+    throw new Error("Invalid more features settings.");
+  }
+  const allowed = new Set<string>(MORE_FEATURE_IDS);
+  const configured = new Set<string>();
+  const preferences: MoreFeaturesSettings = [];
+  for (const item of value) {
+    if (
+      !isRecord(item) ||
+      typeof item.id !== "string" ||
+      !allowed.has(item.id) ||
+      typeof item.visible !== "boolean" ||
+      configured.has(item.id)
+    ) {
+      throw new Error("Invalid more features preference.");
+    }
+    configured.add(item.id);
+    preferences.push({
+      id: item.id as MoreFeaturesSettings[number]["id"],
+      visible: item.visible
+    });
+  }
+  return [
+    ...preferences,
+    ...createDefaultMoreFeaturesSettings().filter(
+      ({ id }) => !configured.has(id)
+    )
+  ];
 }
 
 function capTextAttachmentLimit(settings: GeneralSettings): GeneralSettings {
@@ -93,10 +208,27 @@ export function useGeneralSettingsCoordinator(
   let savedMoreFeaturesRevision = 0;
   let saveRevision = 0;
 
+  let languageApplyToken = 0;
+
   function applyLanguage(language: GeneralSettings["language"]): void {
-    setAppLanguage(language, options.browserLanguage());
-    options.documentRoot.lang = locale.value;
-    options.documentRoot.dataset.appLanguage = language;
+    const browserLocale = options.browserLanguage();
+    const targetLocale = resolveAppLocale(language, browserLocale);
+    const token = ++languageApplyToken;
+    const commit = (): void => {
+      if (disposed || token !== languageApplyToken) return;
+      setAppLanguage(language, browserLocale);
+      options.documentRoot.lang = locale.value;
+      options.documentRoot.dataset.appLanguage = language;
+    };
+    if (isMessageCatalogLoaded(targetLocale)) {
+      commit();
+      return;
+    }
+    void ensureLocaleLoaded(targetLocale)
+      .then(commit)
+      .catch((error: unknown) => {
+        console.error("Failed to load application language catalog.", error);
+      });
   }
 
   function queueSave(): void {
@@ -390,7 +522,7 @@ export function useGeneralSettingsCoordinator(
   function updateEditorToolbar(editorToolbar: EditorToolbarSettings): void {
     editorToolbarRevision += 1;
     applyLocalPatch({
-      editorToolbar: EditorToolbarSettingsSchema.parse(editorToolbar)
+      editorToolbar: parseEditorToolbarSettings(editorToolbar)
     });
     queueSave();
   }
@@ -398,7 +530,7 @@ export function useGeneralSettingsCoordinator(
   function updateMoreFeatures(moreFeatures: MoreFeaturesSettings): void {
     moreFeaturesRevision += 1;
     applyLocalPatch({
-      moreFeatures: MoreFeaturesSettingsSchema.parse(moreFeatures)
+      moreFeatures: parseMoreFeaturesSettings(moreFeatures)
     });
     queueSave();
   }

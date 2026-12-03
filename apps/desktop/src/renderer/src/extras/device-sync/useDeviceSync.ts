@@ -1,6 +1,6 @@
+import { deviceSyncT } from "./messages";
 import { syncProgressText } from "./displayText";
 import { formatError } from "../../i18n/errors";
-import { createScopedTranslator } from "../../i18n";
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import {
   syncRequestSchema,
@@ -12,7 +12,7 @@ import { uiMessage } from "../../ui-feedback";
 import { useSyncScope } from "./useSyncScope";
 import { deepwriteApi } from "../../api/deepwrite";
 
-const t = createScopedTranslator("extras.deviceSync");
+const t = deviceSyncT;
 /** Operations that report progress while they run; any other one returns its status when done. */
 const PROGRESS_OPERATIONS = new Set<SyncRequest["operation"]>([
   "sync",

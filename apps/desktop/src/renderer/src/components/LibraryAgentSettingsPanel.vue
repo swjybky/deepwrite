@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { createScopedTranslator } from "../i18n";
+import { registerFeatureMessages } from "../i18n";
+import libraryAgentSettingsPanelZh from "../i18n/messages/components/libraryAgentSettingsPanel/zh-CN";
+import libraryAgentSettingsPanelEn from "../i18n/messages/components/libraryAgentSettingsPanel/en-US";
 import {
   LIBRARY_AGENT_MAX_SKILLS,
   type LibraryAgentDomain,
@@ -11,7 +13,10 @@ import { computed, ref, watch } from "vue";
 import { uiMessage } from "../ui-feedback";
 import AppIcon from "./AppIcon.vue";
 
-const t = createScopedTranslator("components.libraryAgentSettingsPanel");
+const t = registerFeatureMessages("components.libraryAgentSettingsPanel", {
+  "zh-CN": libraryAgentSettingsPanelZh,
+  "en-US": libraryAgentSettingsPanelEn
+});
 
 type SettingsTabId = "system-prompt" | "available-skills";
 type EditableAgent = LibraryAgentSettingsInput["agents"][number];

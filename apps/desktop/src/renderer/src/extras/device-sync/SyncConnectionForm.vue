@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { createScopedTranslator } from "../../i18n";
+import { deviceSyncT } from "./messages";
 import { ref } from "vue";
 import type {
   SyncConfig,
@@ -9,7 +9,7 @@ import type {
 } from "@deepwrite/contracts/renderer";
 import PopupSelect from "../../components/PopupSelect.vue";
 
-const t = createScopedTranslator("extras.deviceSync");
+const t = deviceSyncT;
 const props = defineProps<{
   config: SyncConfig | null;
   pending: boolean;

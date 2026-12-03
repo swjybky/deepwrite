@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { decompositionT } from "./messages";
 import {
   computed,
   nextTick,
@@ -26,7 +27,7 @@ import { isTargetInPanel } from "../../utils/panelFocus";
 import "../analysis-ui/analysis-model-settings.css";
 import "./decomposition-models.css";
 
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 const tRoot = createScopedTranslator("extras");
 
 const props = withDefaults(

@@ -90,38 +90,13 @@ export const MODEL_KINDS = ["llm", "jev"] as const;
 export const ModelKindSchema = z.enum(MODEL_KINDS);
 export type ModelKind = z.infer<typeof ModelKindSchema>;
 
-export function resolveModelKind(model: {
-  modelKind?: ModelKind | undefined;
-}): ModelKind {
-  return model.modelKind === "jev" ? "jev" : "llm";
-}
-
-export function isJevModel(model: {
-  modelKind?: ModelKind | undefined;
-}): boolean {
-  return resolveModelKind(model) === "jev";
-}
-
-export function isTextGenerationModel(model: {
-  modelKind?: ModelKind | undefined;
-}): boolean {
-  return resolveModelKind(model) === "llm";
-}
-
-export const DEEPWRITE_SITE_OFFICIAL_MODEL_ID_PREFIX =
-  "deepwrite-site-official-";
-
-export function isDeepWriteSiteOfficialModel(
-  model: string | { id: string } | { configId: string }
-): boolean {
-  const id =
-    typeof model === "string"
-      ? model
-      : "id" in model
-        ? model.id
-        : model.configId;
-  return id.startsWith(DEEPWRITE_SITE_OFFICIAL_MODEL_ID_PREFIX);
-}
+export {
+  DEEPWRITE_SITE_OFFICIAL_MODEL_ID_PREFIX,
+  isDeepWriteSiteOfficialModel,
+  isJevModel,
+  isTextGenerationModel,
+  resolveModelKind
+} from "./renderer-primitives";
 
 /** Fallback context window for custom models that are not in the runtime catalog. */
 export const DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW = 272_000;

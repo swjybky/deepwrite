@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { formatError } from "../i18n/errors";
-import { createScopedTranslator } from "../i18n";
+import { registerFeatureMessages } from "../i18n";
+import longForeshadowingWorkspaceZh from "../i18n/messages/components/longForeshadowingWorkspace/zh-CN";
+import longForeshadowingWorkspaceEn from "../i18n/messages/components/longForeshadowingWorkspace/en-US";
 import { computed, nextTick, reactive, ref, watch } from "vue";
 import { useDialogKeyboard } from "../composables/useDialogKeyboard";
 import type {
@@ -25,7 +27,10 @@ import PopupSelect, {
   type PopupSelectValue
 } from "./PopupSelect.vue";
 
-const t = createScopedTranslator("components.longForeshadowingWorkspace");
+const t = registerFeatureMessages("components.longForeshadowingWorkspace", {
+  "zh-CN": longForeshadowingWorkspaceZh,
+  "en-US": longForeshadowingWorkspaceEn
+});
 
 type WorkspaceMode = "overview" | "volume" | "plotPoint";
 type PlannedSpan = "local" | "within_volume" | "cross_volume";

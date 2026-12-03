@@ -358,28 +358,7 @@ export const MysteryDocumentTargetSchema = z.discriminatedUnion("kind", [
 ]);
 export type MysteryDocumentTarget = z.infer<typeof MysteryDocumentTargetSchema>;
 
-export function mysteryDocumentTargetKey(
-  target: MysteryDocumentTarget
-): string {
-  switch (target.kind) {
-    case "agents_md":
-      return "agents_md";
-    case "truth_doc":
-      return `truth_doc:${target.docId}`;
-    case "character_relations":
-      return "character_relations";
-    case "role":
-      return `role:${target.roleId}:${target.document}`;
-    case "player_act":
-      return `player_act:${target.roleId}:${target.actId}:${target.document}`;
-    case "clue_round":
-      return `clue_round:${target.roundId}`;
-    case "public_doc":
-      return `public_doc:${target.docId}`;
-    case "dm_manual":
-      return "dm_manual";
-  }
-}
+export { mysteryDocumentTargetKey } from "../renderer-primitives";
 
 export function mysteryDocumentRelativePath(
   target: MysteryDocumentTarget

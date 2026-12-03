@@ -39,6 +39,9 @@ import {
 } from "@deepwrite/contracts";
 import {
   mergeAgentConversationPersistenceSnapshots,
+  parseAgentConversationPersistenceSnapshot
+} from "./agent-conversation/persistence-snapshot";
+import {
   useAgentConversation,
   type AgentConversationPersistenceRecord,
   type AgentConversationPersistenceSnapshot,
@@ -1033,7 +1036,9 @@ function createMemoryStorage(): {
   return {
     options(key) {
       return {
-        initialPersistenceSnapshot: structuredClone(values.get(key)),
+        initialPersistenceSnapshot: parseAgentConversationPersistenceSnapshot(
+          structuredClone(values.get(key))
+        ),
         onPersistenceSnapshot(snapshot) {
           values.set(key, structuredClone(snapshot));
         },

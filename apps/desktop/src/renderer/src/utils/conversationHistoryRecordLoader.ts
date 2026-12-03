@@ -10,7 +10,6 @@ import type {
   ConversationHistoryReadSession
 } from "../composables/conversation-history-reader";
 import { clonePersistenceRecord } from "../composables/agent-conversation/persistence-changes";
-import { parsePersistenceRecord } from "../composables/agent-conversation/persistence-snapshot";
 import { awaitHistoryResponse } from "../composables/conversation-history-reader/cancellation";
 import {
   HistoryReadCancelledError,
@@ -176,6 +175,8 @@ export async function loadConversationHistoryRecord(
       throw new Error(
         t("historyMessageCountValidationFailedTheCurrentConversationHas")
       );
+    const { parsePersistenceRecord } =
+      await import("../composables/agent-conversation/persistence-snapshot");
     const record = parsePersistenceRecord({ ...metadata, sessionId, messages });
     if (!record)
       throw new Error(t("conversationHistoryCouldNotBeFullyReadTheOriginal"));

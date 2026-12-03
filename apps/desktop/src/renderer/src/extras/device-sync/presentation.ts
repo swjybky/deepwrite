@@ -1,7 +1,7 @@
-import { createScopedTranslator } from "../../i18n";
+import { deviceSyncT } from "./messages";
 import type { SyncStatus } from "@deepwrite/contracts/renderer";
 
-const t = createScopedTranslator("extras.deviceSync");
+const t = deviceSyncT;
 
 export function syncPresentation(status: SyncStatus) {
   const included = status.items.filter((item) => item.included);

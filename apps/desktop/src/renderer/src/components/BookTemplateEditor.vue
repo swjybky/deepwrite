@@ -2,7 +2,9 @@
 import { plotStageLabel } from "../i18n/plotStageLabels";
 import { formatError } from "../i18n/errors";
 import { genreLabel } from "./catalogLabels";
-import { createScopedTranslator } from "../i18n";
+import { registerFeatureMessages } from "../i18n";
+import bookTemplateEditorZh from "../i18n/messages/components/bookTemplateEditor/zh-CN";
+import bookTemplateEditorEn from "../i18n/messages/components/bookTemplateEditor/en-US";
 import { computed, reactive, ref, toRaw } from "vue";
 import {
   ACADEMIC_BOOK_SUBTYPES,
@@ -38,7 +40,10 @@ import { bookTemplateReferenceError } from "../utils/bookTemplateReferences";
 import { useSettingsStore } from "../stores/settingsStore";
 import { uiMessage } from "../ui-feedback";
 
-const t = createScopedTranslator("components.bookTemplateEditor");
+const t = registerFeatureMessages("components.bookTemplateEditor", {
+  "zh-CN": bookTemplateEditorZh,
+  "en-US": bookTemplateEditorEn
+});
 const props = defineProps<{
   workspaceType: "short" | "script" | "academic";
   template?: BookTemplate | undefined;

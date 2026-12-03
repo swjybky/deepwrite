@@ -4,13 +4,18 @@ import {
   academicCitationStyleLabel,
   academicSubtypeLabel
 } from "./academic/academicTreeLabels";
-import { createScopedTranslator } from "../i18n";
+import { registerFeatureMessages } from "../i18n";
+import bookTemplateSettingsZh from "../i18n/messages/components/bookTemplateSettings/zh-CN";
+import bookTemplateSettingsEn from "../i18n/messages/components/bookTemplateSettings/en-US";
 import { computed, ref } from "vue";
 import type { BookTemplate, SaveBookTemplateInput } from "@deepwrite/contracts";
 import BookTemplateEditor from "./BookTemplateEditor.vue";
 import { useBookTemplates } from "../composables/useBookTemplates";
 
-const t = createScopedTranslator("components.bookTemplateSettings");
+const t = registerFeatureMessages("components.bookTemplateSettings", {
+  "zh-CN": bookTemplateSettingsZh,
+  "en-US": bookTemplateSettingsEn
+});
 const props = defineProps<{
   workspaceType: "short" | "script" | "academic";
   defaultStageIds: readonly string[];

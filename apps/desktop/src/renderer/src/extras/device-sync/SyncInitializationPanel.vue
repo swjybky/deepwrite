@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { deviceSyncT } from "./messages";
 import { createScopedTranslator, locale } from "../../i18n";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type {
@@ -9,7 +10,8 @@ import type {
 } from "@deepwrite/contracts/renderer";
 import PopupSelect from "../../components/PopupSelect.vue";
 
-const t = createScopedTranslator("extras");
+const extrasT = createScopedTranslator("extras");
+const t = deviceSyncT;
 
 const props = defineProps<{
   status: SyncStatus;
@@ -76,48 +78,44 @@ async function initialize() {
 </script>
 
 <template>
-  <section class="sync-card" :aria-label="t('deviceSync.initializeFromRemote')">
-    <h2>{{ t("deviceSync.initializeDevice") }}</h2>
-    <p>{{ t("deviceSync.initializeDescription") }}</p>
-    <p>{{ t("deviceSync.initializeSteps") }}</p>
-    <p>{{ t("deviceSync.initializeConsequences") }}</p>
+  <section class="sync-card" :aria-label="t('initializeFromRemote')">
+    <h2>{{ t("initializeDevice") }}</h2>
+    <p>{{ t("initializeDescription") }}</p>
+    <p>{{ t("initializeSteps") }}</p>
+    <p>{{ t("initializeConsequences") }}</p>
     <label class="sync-initialization-source">
-      <span>{{ t("deviceSync.sourceDevice") }}</span>
+      <span>{{ t("sourceDevice") }}</span>
       <PopupSelect
         :model-value="source?.id ?? ''"
         :options="choices"
-        :accessible-label="t('deviceSync.initializationSource')"
+        :accessible-label="t('initializationSource')"
         :disabled="pending || !sources.length"
-        :placeholder="t('deviceSync.noOtherDevices')"
+        :placeholder="t('noOtherDevices')"
         @update:model-value="selected = String($event)"
       />
     </label>
     <p v-if="source">
       {{
-        t("deviceSync.lastUpload", {
+        t("lastUpload", {
           date: new Date(source.updatedAt).toLocaleString(locale)
         })
       }}
     </p>
-    <p v-else>{{ t("deviceSync.noRemoteUploads") }}</p>
+    <p v-else>{{ t("noRemoteUploads") }}</p>
     <div class="sync-actions">
       <button
         class="sync-button secondary"
         :disabled="pending"
         @click="request({ operation: 'check' })"
       >
-        {{ t("deviceSync.checkRemoteUpdates") }}
+        {{ t("checkRemoteUpdates") }}
       </button>
       <button
         class="sync-button"
         :disabled="pending || !source"
         @click="download(false)"
       >
-        {{
-          preview
-            ? t("deviceSync.downloadPreviewAgain")
-            : t("deviceSync.downloadPreview")
-        }}
+        {{ preview ? t("downloadPreviewAgain") : t("downloadPreview") }}
       </button>
     </div>
     <section
@@ -125,7 +123,7 @@ async function initialize() {
       class="sync-initialization-preview"
       role="alert"
     >
-      <h3>{{ t("deviceSync.initializationFailedTitle") }}</h3>
+      <h3>{{ t("initializationFailedTitle") }}</h3>
       <p>{{ error }}</p>
       <button
         v-if="canForceIgnore"
@@ -133,7 +131,7 @@ async function initialize() {
         :disabled="pending"
         @click="download(true)"
       >
-        {{ t("deviceSync.ignoreOtherDevicesPreview") }}
+        {{ t("ignoreOtherDevicesPreview") }}
       </button>
     </section>
     <section
@@ -141,10 +139,10 @@ async function initialize() {
       class="sync-initialization-preview"
       aria-live="polite"
     >
-      <h3>{{ t("deviceSync.remoteVerified") }}</h3>
+      <h3>{{ t("remoteVerified") }}</h3>
       <p>
         {{
-          t("deviceSync.sourceSummary", {
+          t("sourceSummary", {
             device: preview.deviceName,
             date: new Date(preview.remoteUpdatedAt).toLocaleString(locale)
           })
@@ -152,7 +150,7 @@ async function initialize() {
       </p>
       <p>
         {{
-          t("deviceSync.replacementSummary", {
+          t("replacementSummary", {
             local: preview.localItemCount,
             remote: preview.itemCount,
             files: preview.fileCount
@@ -161,7 +159,7 @@ async function initialize() {
       </p>
       <p v-if="preview.ignoredDevices?.length">
         {{
-          t("deviceSync.ignoredDevicesSummary", {
+          t("ignoredDevicesSummary", {
             devices: preview.ignoredDevices.join("、"),
             device: preview.deviceName
           })
@@ -169,14 +167,14 @@ async function initialize() {
       </p>
       <p v-if="preview.skippedUnsupportedCount">
         {{
-          t("deviceSync.skippedUnsupportedSummary", {
+          t("skippedUnsupportedSummary", {
             count: preview.skippedUnsupportedCount
           })
         }}
       </p>
-      <p>{{ t("deviceSync.uploadedVersionOnly") }}</p>
+      <p>{{ t("uploadedVersionOnly") }}</p>
       <button class="sync-button" :disabled="pending" @click="confirm">
-        {{ t("deviceSync.initializeWithVersion") }}
+        {{ t("initializeWithVersion") }}
       </button>
     </section>
     <dialog
@@ -185,27 +183,27 @@ async function initialize() {
       aria-labelledby="sync-initialization-title"
     >
       <h2 id="sync-initialization-title">
-        {{ t("deviceSync.replaceLocalContents") }}
+        {{ t("replaceLocalContents") }}
       </h2>
       <p>
         {{
-          t("deviceSync.replaceConfirmation", {
+          t("replaceConfirmation", {
             device: preview?.deviceName ?? "",
             count: preview?.itemCount ?? 0
           })
         }}
       </p>
-      <p>{{ t("deviceSync.recoveryPreserved") }}</p>
+      <p>{{ t("recoveryPreserved") }}</p>
       <div class="sync-actions">
         <button
           class="sync-button secondary"
           autofocus
           @click="dialog?.close()"
         >
-          {{ t("cloudBackup.cancel") }}
+          {{ extrasT("cloudBackup.cancel") }}
         </button>
         <button class="sync-button" :disabled="pending" @click="initialize">
-          {{ t("deviceSync.confirmInitialize") }}
+          {{ t("confirmInitialize") }}
         </button>
       </div>
     </dialog>

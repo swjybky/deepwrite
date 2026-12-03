@@ -6,16 +6,15 @@ import type {
 } from "@deepwrite/contracts";
 import AppIcon from "../../components/AppIcon.vue";
 import PopupSelect from "../../components/PopupSelect.vue";
-import { createScopedTranslator } from "../../i18n";
 import type {
   PopupSelectOption,
   PopupSelectValue
 } from "../../types/popupSelect";
 import TeamPlazaPagination from "./TeamPlazaPagination.vue";
-import { workspaceTypeLabel } from "./teamPlazaLabels";
+import { teamPlazaT, workspaceTypeLabel } from "./teamPlazaLabels";
 import { TEAM_PLAZA_PAGE_SIZE, type TeamPlazaController } from "./useTeamPlaza";
 
-const t = createScopedTranslator("extras.agentTeamMarketplace");
+const t = teamPlazaT;
 
 const props = defineProps<{ plaza: TeamPlazaController }>();
 

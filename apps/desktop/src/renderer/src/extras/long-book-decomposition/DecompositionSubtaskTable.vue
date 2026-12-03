@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { decompositionT } from "./messages";
 import { computed } from "vue";
 import {
   DECOMPOSITION_DEFAULT_CONCURRENCY,
@@ -11,7 +12,7 @@ import {
   subagentDuration,
   subagentRetryStatus
 } from "../../components/subagentRunPresentation";
-import { createScopedTranslator, locale } from "../../i18n";
+import { locale } from "../../i18n";
 import { formatModelProviderError } from "../../i18n/errors";
 import {
   SUBTASK_GROUPS,
@@ -20,7 +21,7 @@ import {
 } from "./subtask-board";
 import { decompositionUnitLabel } from "./unit-label";
 
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 const props = defineProps<{
   rows: readonly SubtaskRow[];
   job: LongBookDecompositionJob;

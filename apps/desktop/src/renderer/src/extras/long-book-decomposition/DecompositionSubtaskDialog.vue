@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { decompositionT } from "./messages";
 import { computed, onMounted, ref, useId } from "vue";
 import type {
   DecompositionRegistry,
@@ -11,12 +12,11 @@ import {
   subagentStatusLabel,
   subagentUsageLabel
 } from "../../components/subagentRunPresentation";
-import { createScopedTranslator } from "../../i18n";
 import type { AgentSubagentRun } from "../../types/conversation";
 import { decompositionDialogKeydown } from "./dialog-keys";
 import { decompositionUnitLabel } from "./unit-label";
 
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 const props = defineProps<{
   run: AgentSubagentRun;
   unitIds: readonly string[];

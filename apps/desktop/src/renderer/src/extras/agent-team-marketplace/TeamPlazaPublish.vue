@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { AGENT_TEAM_MARKETPLACE_OVERVIEW_MAX_LENGTH } from "@deepwrite/contracts/renderer";
 import PopupSelect from "../../components/PopupSelect.vue";
-import { createScopedTranslator } from "../../i18n";
+import { teamPlazaT } from "./teamPlazaLabels";
 import TeamPlazaMemberList from "./TeamPlazaMemberList.vue";
 import type { TeamPlazaPublishController } from "./useTeamPlazaPublish";
 
-const t = createScopedTranslator("extras.agentTeamMarketplace");
+const t = teamPlazaT;
 
 const props = defineProps<{
   form: TeamPlazaPublishController;

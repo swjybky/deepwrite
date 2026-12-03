@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { EnvelopeBaseSchema } from "./envelope";
 import {
-  DEFAULT_LONG_AGENT_PROFILES,
   LONG_AGENT_IDS,
   LongAgentIdSchema,
   LongAgentProfileSchema,
@@ -123,13 +122,7 @@ export type LongAgentSettingsInput = z.infer<
   typeof LongAgentSettingsInputSchema
 >;
 
-export const DEFAULT_LONG_AGENT_SETTINGS: LongAgentSettings =
-  LongAgentSettingsSchema.parse({
-    workspaceType: "long",
-    agents: DEFAULT_LONG_AGENT_PROFILES.map((profile) =>
-      structuredClone(profile)
-    )
-  });
+export { DEFAULT_LONG_AGENT_SETTINGS } from "./renderer-primitives";
 
 export const LongAgentsListCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
   type: z.literal("longAgents.list"),

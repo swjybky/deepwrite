@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { syncText } from "./displayText";
+import { deviceSyncT } from "./messages";
 import { createScopedTranslator, locale } from "../../i18n";
 import { ref } from "vue";
 import QRCode from "qrcode/lib/browser.js";
@@ -15,7 +16,8 @@ import SyncContentPanel from "./SyncContentPanel.vue";
 import { uiMessage } from "../../ui-feedback";
 import "./device-sync.css";
 
-const t = createScopedTranslator("extras");
+const extrasT = createScopedTranslator("extras");
+const t = deviceSyncT;
 const props = defineProps<{
   prepareSync(): Promise<boolean>;
   refreshSync(): Promise<void>;
@@ -37,37 +39,37 @@ const tabs = [
   {
     id: "overview",
     get label() {
-      return t("deviceSync.pendingSync");
+      return t("pendingSync");
     }
   },
   {
     id: "content",
     get label() {
-      return t("deviceSync.syncScope");
+      return t("syncScope");
     }
   },
   {
     id: "devices",
     get label() {
-      return t("deviceSync.devices");
+      return t("devices");
     }
   },
   {
     id: "history",
     get label() {
-      return t("deviceSync.historyRecovery");
+      return t("historyRecovery");
     }
   },
   {
     id: "initialization",
     get label() {
-      return t("deviceSync.initializeFromRemote");
+      return t("initializeFromRemote");
     }
   },
   {
     id: "connection",
     get label() {
-      return t("deviceSync.connectionSettings");
+      return t("connectionSettings");
     }
   }
 ];
@@ -81,7 +83,7 @@ async function connectPhone() {
       errorCorrectionLevel: "M"
     });
   } catch {
-    uiMessage.error(t("deviceSync.connectionCodeFailed"));
+    uiMessage.error(t("connectionCodeFailed"));
   }
 }
 async function restore() {
@@ -92,12 +94,12 @@ async function restore() {
 }
 </script>
 <template>
-  <section class="device-sync-page" :aria-label="t('deviceSync.deviceSync')">
+  <section class="device-sync-page" :aria-label="t('deviceSync')">
     <header class="sync-page-heading">
       <div>
-        <p class="sync-eyebrow">{{ t("deviceSync.syncEyebrow") }}</p>
-        <h1>{{ t("deviceSync.deviceSync") }}</h1>
-        <p>{{ t("deviceSync.syncDescription") }}</p>
+        <p class="sync-eyebrow">{{ t("syncEyebrow") }}</p>
+        <h1>{{ t("deviceSync") }}</h1>
+        <p>{{ t("syncDescription") }}</p>
       </div>
       <button
         v-if="status?.config?.spaceId"
@@ -105,7 +107,7 @@ async function restore() {
         :disabled="pending"
         @click="connectPhone"
       >
-        {{ t("deviceSync.connectPhone") }}
+        {{ t("connectPhone") }}
       </button>
     </header>
     <button
@@ -114,27 +116,23 @@ async function restore() {
       @click="tab = 'overview'"
     >
       <AppIcon name="arrow-left" />
-      <span>{{ t("deviceSync.backToSync") }}</span>
+      <span>{{ t("backToSync") }}</span>
     </button>
     <section
       v-if="!status"
       class="sync-card"
       :aria-busy="initialLoading"
-      :aria-label="t('deviceSync.readSyncStatus')"
+      :aria-label="t('readSyncStatus')"
     >
       <p role="status">
-        {{
-          initialLoading
-            ? t("deviceSync.loadingSyncStatus")
-            : t("deviceSync.statusNotLoaded")
-        }}
+        {{ initialLoading ? t("loadingSyncStatus") : t("statusNotLoaded") }}
       </p>
       <button
         v-if="!initialLoading"
         class="sync-button secondary"
         @click="loadInitialStatus"
       >
-        {{ t("deviceSync.reload") }}
+        {{ t("reload") }}
       </button>
     </section>
     <SyncConnectionForm
@@ -146,7 +144,7 @@ async function restore() {
     />
     <template v-else>
       <SyncStatusCard :status="status" :pending="pending" @request="run" />
-      <nav class="sync-tabs" :aria-label="t('deviceSync.syncPages')">
+      <nav class="sync-tabs" :aria-label="t('syncPages')">
         <button
           v-for="entry in tabs"
           :key="entry.id"
@@ -161,14 +159,14 @@ async function restore() {
           v-if="status.issues.some((entry) => entry.reason === 'unsupported')"
           class="sync-card"
         >
-          <h2>{{ t("deviceSync.localWorksUnavailable") }}</h2>
-          <p>{{ t("deviceSync.initializeHelp") }}</p>
+          <h2>{{ t("localWorksUnavailable") }}</h2>
+          <p>{{ t("initializeHelp") }}</p>
           <button
             class="sync-button secondary"
             :disabled="pending"
             @click="tab = 'initialization'"
           >
-            {{ t("deviceSync.initializeFromRemote") }}
+            {{ t("initializeFromRemote") }}
           </button>
         </section>
         <SyncChangesPanel
@@ -210,13 +208,13 @@ async function restore() {
         @toggle-many="scope.toggle"
       />
       <section v-if="tab === 'devices'" class="sync-card">
-        <h2>{{ t("deviceSync.connectedDevices") }}</h2>
+        <h2>{{ t("connectedDevices") }}</h2>
         <p>
           {{
-            t("deviceSync.deviceStatusAsOf", {
+            t("deviceStatusAsOf", {
               date: status.lastCheckedAt
                 ? new Date(status.lastCheckedAt).toLocaleString(locale)
-                : t("deviceSync.notChecked")
+                : t("notChecked")
             })
           }}
         </p>
@@ -227,14 +225,12 @@ async function restore() {
         >
           <strong
             >{{ device.name
-            }}{{
-              device.id === status.deviceId ? t("deviceSync.thisDevice") : ""
-            }}</strong
+            }}{{ device.id === status.deviceId ? t("thisDevice") : "" }}</strong
           ><span
             >{{
               device.receivedCurrent
-                ? t("deviceSync.latestRetrieved")
-                : t("deviceSync.retrievalUnconfirmed")
+                ? t("latestRetrieved")
+                : t("retrievalUnconfirmed")
             }}<small>{{
               new Date(device.updatedAt).toLocaleString(locale)
             }}</small></span
@@ -242,8 +238,8 @@ async function restore() {
         </div>
       </section>
       <section v-if="tab === 'history'" class="sync-card">
-        <h2>{{ t("deviceSync.historyRecovery") }}</h2>
-        <p>{{ t("deviceSync.restoreDescription") }}</p>
+        <h2>{{ t("historyRecovery") }}</h2>
+        <p>{{ t("restoreDescription") }}</p>
         <div
           v-for="entry in status.history"
           :key="entry.id"
@@ -264,26 +260,21 @@ async function restore() {
             :disabled="pending || !entry.canRestore"
             @click="restoring = entry"
           >
-            {{ t("deviceSync.restoreVersion") }}
+            {{ t("restoreVersion") }}
           </button>
         </div>
       </section>
     </template>
     <section v-if="qr" class="sync-card sync-pairing">
       <div>
-        <h2>{{ t("deviceSync.scanConnectionCode") }}</h2>
-        <p>{{ t("deviceSync.scanInstructions") }}</p>
-        <p>{{ t("deviceSync.codeContainsNoPassword") }}</p>
+        <h2>{{ t("scanConnectionCode") }}</h2>
+        <p>{{ t("scanInstructions") }}</p>
+        <p>{{ t("codeContainsNoPassword") }}</p>
         <button class="sync-button quiet" @click="qr = ''">
-          {{ t("deviceSync.hideConnectionCode") }}
+          {{ t("hideConnectionCode") }}
         </button>
       </div>
-      <img
-        :src="qr"
-        width="256"
-        height="256"
-        :alt="t('deviceSync.connectionQrCode')"
-      />
+      <img :src="qr" width="256" height="256" :alt="t('connectionQrCode')" />
     </section>
     <div
       v-if="restoring"
@@ -294,21 +285,21 @@ async function restore() {
         class="sync-card"
         role="dialog"
         aria-modal="true"
-        :aria-label="t('deviceSync.restoreLocally')"
+        :aria-label="t('restoreLocally')"
       >
-        <h2>{{ t("deviceSync.restoreLocally") }}</h2>
+        <h2>{{ t("restoreLocally") }}</h2>
         <p>
           {{
-            t("deviceSync.restoreConfirmation", {
+            t("restoreConfirmation", {
               title: restoring.title
             })
           }}
         </p>
         <div class="sync-tabs">
           <button class="sync-button secondary" @click="restoring = null">
-            {{ t("cloudBackup.cancel") }}</button
+            {{ extrasT("cloudBackup.cancel") }}</button
           ><button class="sync-button" @click="restore">
-            {{ t("deviceSync.restore") }}
+            {{ t("restore") }}
           </button>
         </div>
       </section>

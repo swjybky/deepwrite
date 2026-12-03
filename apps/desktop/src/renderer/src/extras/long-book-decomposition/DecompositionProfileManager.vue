@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { decompositionT } from "./messages";
 import { nextTick, ref, useId, watch } from "vue";
 import { createId } from "@deepwrite/shared";
 import type { LongBookDecompositionProfile } from "@deepwrite/contracts/renderer";
@@ -8,7 +9,7 @@ import { createScopedTranslator } from "../../i18n";
 import { formatError } from "../../i18n/errors";
 import { uiMessage } from "../../ui-feedback";
 import type { LongBookDecompositionController } from "./useLongBookDecomposition";
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 const common = createScopedTranslator("extras.longBookAnalysis");
 const MAX_PROFILES = 20;
 const MAX_CATEGORIES = 20;

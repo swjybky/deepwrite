@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { createScopedTranslator } from "../i18n";
+import { registerFeatureMessages } from "../i18n";
+import workspaceAgentProfileFormZh from "../i18n/messages/components/workspaceAgentProfileForm/zh-CN";
+import workspaceAgentProfileFormEn from "../i18n/messages/components/workspaceAgentProfileForm/en-US";
 
-const t = createScopedTranslator("components.workspaceAgentProfileForm");
+const t = registerFeatureMessages("components.workspaceAgentProfileForm", {
+  "zh-CN": workspaceAgentProfileFormZh,
+  "en-US": workspaceAgentProfileFormEn
+});
 interface EditableProfile {
   systemPrompt: string;
   welcomeShortcuts: readonly string[];

@@ -1,9 +1,9 @@
+import { decompositionT } from "./messages";
 import type {
   LongBookDecompositionJob,
   DecompositionRegistry
 } from "@deepwrite/contracts/renderer";
-import { createScopedTranslator } from "../../i18n";
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 
 export function decompositionUnitLabel(
   job: LongBookDecompositionJob,

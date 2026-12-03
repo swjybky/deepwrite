@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { createScopedTranslator } from "../../i18n";
+import { deviceSyncT } from "./messages";
 import type { SyncAdoptionSide } from "@deepwrite/contracts/renderer";
 
-const t = createScopedTranslator("extras.deviceSync");
+const t = deviceSyncT;
 defineProps<{ pending: boolean; all?: boolean; title?: string }>();
 const emit = defineEmits<{ resolve: [side: SyncAdoptionSide] }>();
 </script>

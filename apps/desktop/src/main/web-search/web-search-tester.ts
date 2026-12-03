@@ -2,7 +2,7 @@ import {
   WebSearchProviderError,
   testWebSearchProvider,
   type WebSearchFailureKind
-} from "@deepwrite/pi-runtime-adapter";
+} from "@deepwrite/pi-runtime-adapter/main";
 import { electronRemoteFetch } from "../electron-remote-fetch";
 import { SafeWebSearchError } from "./web-search-errors";
 import type { WebSearchTester } from "./web-search-service";

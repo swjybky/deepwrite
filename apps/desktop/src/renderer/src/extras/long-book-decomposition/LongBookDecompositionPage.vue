@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { decompositionT } from "./messages";
 import { formatError } from "../../i18n/errors";
 import { ref, watch, onMounted } from "vue";
 import type {
@@ -25,7 +26,6 @@ import DecompositionRecordDialog from "./DecompositionRecordDialog.vue";
 import DecompositionRefreshButton from "./DecompositionRefreshButton.vue";
 import DecompositionNotice from "./DecompositionNotice.vue";
 import type { LongBookDecompositionController } from "./useLongBookDecomposition";
-import { createScopedTranslator } from "../../i18n";
 import { getErrorPayload } from "../../i18n/errors";
 import { uiMessage } from "../../ui-feedback";
 import "../long-book-analysis/long-book-analysis.css";
@@ -34,7 +34,7 @@ import "./decomposition-models.css";
 import "./decomposition-tables.css";
 import "./decomposition-subtasks.css";
 import { syncDecompositionChapterRange } from "./range-input";
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 const props = defineProps<{
   controller: LongBookDecompositionController;
   models: readonly ModelConfig[];

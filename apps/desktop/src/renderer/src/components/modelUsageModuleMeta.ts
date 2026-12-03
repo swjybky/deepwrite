@@ -4,8 +4,8 @@ import { mysteryLabels } from "../features/mystery/mysterySharedLabels";
 import type { ModelUsageModule } from "@deepwrite/contracts";
 
 const t = createScopedTranslator("components.modelUsageModuleMeta");
+const moreFeaturesT = createScopedTranslator("components.sidebarMoreFeatures");
 const identityT = createScopedTranslator("extras.bookIdentity");
-const decompositionT = createScopedTranslator("extras.longBookDecomposition");
 const packT = createScopedTranslator("extras.longMaterialPack");
 
 export const MODULE_META: Record<
@@ -22,10 +22,10 @@ export const MODULE_META: Record<
   },
   "long-book-decomposition": {
     get label() {
-      return decompositionT("title");
+      return moreFeaturesT("longBookDecompositionTitle");
     },
     get detail() {
-      return decompositionT("description");
+      return moreFeaturesT("longBookDecompositionDescription");
     }
   },
   "long-material-pack": {

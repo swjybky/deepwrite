@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { deepwriteApi } from "../api/deepwrite";
-import { createScopedTranslator } from "../i18n";
+import { createScopedTranslator, registerFeatureMessages } from "../i18n";
+import exportLongManuscriptDialogZh from "../i18n/messages/components/exportLongManuscriptDialog/zh-CN";
+import exportLongManuscriptDialogEn from "../i18n/messages/components/exportLongManuscriptDialog/en-US";
 import { computed, ref, watch } from "vue";
 import type {
   LongManuscriptExportFormat,
@@ -20,7 +22,10 @@ import ExportOptionCards, {
 } from "./export/ExportOptionCards.vue";
 import ExportChecklist from "./export/ExportChecklist.vue";
 
-const t = createScopedTranslator("components.exportLongManuscriptDialog");
+const t = registerFeatureMessages("components.exportLongManuscriptDialog", {
+  "zh-CN": exportLongManuscriptDialogZh,
+  "en-US": exportLongManuscriptDialogEn
+});
 const chapterT = createScopedTranslator(
   "components.exportLongManuscriptChapterList"
 );

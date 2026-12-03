@@ -1,8 +1,17 @@
-import { BUILTIN_AGENT_METADATA } from "./builtin-agent-metadata";
 import {
-  ShortAgentReadAccessSchema,
-  DEFAULT_SHORT_AGENT_READ_ACCESS
-} from "./short-agent-read-access";
+  SHORT_DEFAULT_PLOT_STAGE_IDS,
+  createShortWorkspaceContentRevision,
+  resolveShortWorkspaceAgentIdForStage
+} from "./renderer-primitives";
+export {
+  DEFAULT_SHORT_AGENT_WELCOME_SHORTCUTS,
+  DEFAULT_SHORT_WORKSPACE_AGENT_PROFILES,
+  DEFAULT_SHORT_WORKSPACE_AGENT_SETTINGS,
+  SHORT_DEFAULT_PLOT_STAGE_IDS,
+  createShortWorkspaceContentRevision,
+  resolveShortWorkspaceAgentIdForStage
+} from "./renderer-primitives";
+import { ShortAgentReadAccessSchema } from "./short-agent-read-access";
 export * from "./short-agent-read-access";
 import { z } from "zod";
 import {
@@ -42,11 +51,6 @@ export const SHORT_WORKSPACE_STAGE_IDS = [
   "draft"
 ] as const;
 
-export const SHORT_DEFAULT_PLOT_STAGE_IDS = [
-  "plot_design",
-  "intro_design",
-  "plot_refine"
-] as const;
 export const ShortDefaultPlotStageIdSchema = CreativePlotStageIdSchema;
 export const ShortDefaultPlotStageIdsSchema = z
   .array(ShortDefaultPlotStageIdSchema)
@@ -107,12 +111,6 @@ export type ShortWorkspaceConversationLaneId = z.infer<
 export const ShortWorkspaceAgentIdSchema = z.enum(SHORT_WORKSPACE_AGENT_IDS);
 export type ShortWorkspaceAgentId = z.infer<typeof ShortWorkspaceAgentIdSchema>;
 
-export function resolveShortWorkspaceAgentIdForStage(
-  _stageId: ShortWorkspaceStageId
-): ShortWorkspaceAgentId {
-  return "short";
-}
-
 export function resolveShortWorkspaceConversationLaneIdForStage(
   stageId: ShortWorkspaceStageId
 ): ShortWorkspaceConversationLaneId {
@@ -135,15 +133,6 @@ export function resolveShortWorkspacePhaseId(
   if (stageId === "character_design") return "character";
   if (stageId === "draft") return "draft";
   return "plot";
-}
-
-export function createShortWorkspaceContentRevision(content: string): string {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < content.length; index += 1) {
-    hash ^= content.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return `v1:${content.length}:${(hash >>> 0).toString(16).padStart(8, "0")}`;
 }
 
 /** Provisional section ids allocated in-run before catalog create lands. */
@@ -605,14 +594,6 @@ export type ShortAgentWelcomeShortcuts = z.infer<
   typeof ShortAgentWelcomeShortcutsSchema
 >;
 
-export const DEFAULT_SHORT_AGENT_WELCOME_SHORTCUTS = {
-  short: [
-    "根据当前阶段继续完善作品",
-    "检查当前内容与前后阶段是否一致",
-    "读取相关资料并给出可直接写回的成稿"
-  ]
-} as const satisfies Record<ShortWorkspaceAgentId, ShortAgentWelcomeShortcuts>;
-
 export const ShortWorkspaceAgentProfileSchema = z.object({
   id: ShortWorkspaceAgentIdSchema,
   label: z.string().trim().min(1).max(120),
@@ -624,17 +605,6 @@ export const ShortWorkspaceAgentProfileSchema = z.object({
 export type ShortWorkspaceAgentProfile = z.infer<
   typeof ShortWorkspaceAgentProfileSchema
 >;
-
-export const DEFAULT_SHORT_WORKSPACE_AGENT_PROFILES: readonly ShortWorkspaceAgentProfile[] =
-  [
-    {
-      id: "short",
-      ...BUILTIN_AGENT_METADATA.short,
-      systemPrompt: DEFAULT_SHORT_SYSTEM_PROMPT,
-      welcomeShortcuts: [...DEFAULT_SHORT_AGENT_WELCOME_SHORTCUTS.short],
-      readAccess: DEFAULT_SHORT_AGENT_READ_ACCESS.short
-    }
-  ];
 
 function validateCompleteAgentSet(
   agents: readonly { id: ShortWorkspaceAgentId }[],
@@ -701,13 +671,6 @@ export const ShortWorkspaceAgentSettingsInputSchema = z
 export type ShortWorkspaceAgentSettingsInput = z.infer<
   typeof ShortWorkspaceAgentSettingsInputSchema
 >;
-
-export const DEFAULT_SHORT_WORKSPACE_AGENT_SETTINGS: ShortWorkspaceAgentSettings =
-  {
-    workspaceType: "short",
-    defaultPlotStageIds: [...SHORT_DEFAULT_PLOT_STAGE_IDS],
-    agents: [...DEFAULT_SHORT_WORKSPACE_AGENT_PROFILES]
-  };
 
 /** Shared unions for callers that handle both isolated creative workspaces. */
 export const WorkspaceAgentIdSchema = z.union([

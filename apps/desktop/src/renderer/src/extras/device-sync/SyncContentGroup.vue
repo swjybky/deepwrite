@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { createScopedTranslator } from "../../i18n";
+import { deviceSyncT } from "./messages";
 import { computed, nextTick, ref, useId } from "vue";
 import AppIcon from "../../components/AppIcon.vue";
 import type { SyncScopeRow } from "./presentation";
 
-const t = createScopedTranslator("extras");
+const t = deviceSyncT;
 
 const props = defineProps<{
   title: string;
@@ -25,11 +25,11 @@ const allIncluded = computed(
 );
 const partlyIncluded = computed(() => included.value > 0 && !allIncluded.value);
 function itemStatus(item: SyncScopeRow): string {
-  if (!item.included) return t("deviceSync.syncPaused");
-  if (item.dirty && item.remoteDirty) return t("deviceSync.bothChanged");
-  if (item.dirty) return t("deviceSync.awaitingUpload");
-  if (item.remoteDirty) return t("deviceSync.awaitingDownload");
-  return t("deviceSync.synced");
+  if (!item.included) return t("syncPaused");
+  if (item.dirty && item.remoteDirty) return t("bothChanged");
+  if (item.dirty) return t("awaitingUpload");
+  if (item.remoteDirty) return t("awaitingDownload");
+  return t("synced");
 }
 // A native checkbox flips itself on click. Report the request, then pin the DOM back to
 // the data once the parent has updated it, so a rejected change never stays on screen.
@@ -65,10 +65,7 @@ function changeAll(event: Event) {
           :aria-expanded="expanded"
           :aria-controls="listId"
           :aria-label="
-            t(
-              expanded ? 'deviceSync.collapseGroup' : 'deviceSync.expandGroup',
-              { category: title }
-            )
+            t(expanded ? 'collapseGroup' : 'expandGroup', { category: title })
           "
           @click="expanded = !expanded"
         >
@@ -79,7 +76,7 @@ function changeAll(event: Event) {
         </button>
       </h3>
       <span class="sync-content-count">{{
-        t("deviceSync.enabledCount", {
+        t("enabledCount", {
           enabled: included,
           total: items.length
         })
@@ -90,10 +87,10 @@ function changeAll(event: Event) {
           :checked="allIncluded"
           :indeterminate="partlyIncluded"
           :disabled="!items.length"
-          :aria-label="t('deviceSync.selectAllGroup', { category: title })"
+          :aria-label="t('selectAllGroup', { category: title })"
           @change="changeAll"
         />
-        <span>{{ t("deviceSync.selectAll") }}</span>
+        <span>{{ t("selectAll") }}</span>
       </label>
     </header>
     <div v-show="expanded" :id="listId" class="sync-content-body">
@@ -106,12 +103,12 @@ function changeAll(event: Event) {
         <input
           type="checkbox"
           :checked="item.included"
-          :aria-label="t('deviceSync.syncItem', { title: item.title })"
+          :aria-label="t('syncItem', { title: item.title })"
           @change="changeItem(item.key, $event)"
         />
       </label>
       <p v-if="!items.length" class="sync-content-empty">
-        {{ t("deviceSync.noSyncableContent", { category: title }) }}
+        {{ t("noSyncableContent", { category: title }) }}
       </p>
     </div>
   </section>

@@ -1,3 +1,4 @@
+import { decompositionT } from "./messages";
 import { expect, it, vi } from "vitest";
 import { createSSRApp } from "vue";
 import { renderToString } from "vue/server-renderer";
@@ -9,7 +10,6 @@ import {
 } from "@deepwrite/contracts/renderer";
 import { useLongBookDecomposition } from "./useLongBookDecomposition";
 import DecompositionProgress from "./DecompositionProgress.vue";
-import { createScopedTranslator } from "../../i18n";
 
 it("创建超时后工作台保留原任务入口，点击继续恢复原任务而不重新创建", async () => {
   const now = new Date().toISOString();
@@ -159,9 +159,7 @@ it("创建超时后工作台保留原任务入口，点击继续恢复原任务�
         disabled: false
       })
     );
-    const resume = createScopedTranslator("extras.longBookDecomposition")(
-      "resume"
-    );
+    const resume = decompositionT("resume");
     expect(html).toMatch(
       new RegExp(`<button[^>]*>\\s*${resume}\\s*</button>`, "u")
     );

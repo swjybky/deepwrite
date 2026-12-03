@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../types/conversation";
-import {
-  applyContextCompactionEvent,
-  parseStoredContextCompactions
-} from "../composables/agent-conversation/context-compaction";
+import { parseStoredContextCompactions } from "../composables/agent-conversation/parse-context-compaction";
+import { applyContextCompactionEvent } from "../composables/agent-conversation/context-compaction";
 import { parseStoredMessage } from "../composables/agent-conversation/parse-message";
 import {
   processingLabel,

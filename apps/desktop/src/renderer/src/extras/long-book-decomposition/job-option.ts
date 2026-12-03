@@ -1,11 +1,12 @@
+import { decompositionT } from "./messages";
 import type {
   CatalogSnapshot,
   LongBookSummary,
   LongBookDecompositionJob
 } from "@deepwrite/contracts/renderer";
-import { createScopedTranslator, locale } from "../../i18n";
+import { locale } from "../../i18n";
 
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 /** Name the actual destination so two runs of the same source remain distinguishable. */
 export function decompositionJobOption(
   job: LongBookDecompositionJob,

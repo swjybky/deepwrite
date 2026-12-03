@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { SESSION_CONVERSATION_HISTORY_MAX_MESSAGE_LENGTH } from "@deepwrite/contracts/renderer";
 import type { ChatMessage } from "../../types/conversation";
+import { parseStoredContextCompactions } from "./parse-context-compaction";
 import {
   applyContextCompactionEvent,
-  latestConversationCheckpoint,
-  parseStoredContextCompactions
+  latestConversationCheckpoint
 } from "./context-compaction";
 import { buildConversationRestore } from "./history";
 import { createTrackedMessages } from "./message-mutations";

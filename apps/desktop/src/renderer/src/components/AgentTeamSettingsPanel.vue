@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { removeDraftSubagent } from "./useAgentTeamDraft";
-import { createScopedTranslator } from "../i18n";
+import { registerFeatureMessages } from "../i18n";
+import agentTeamSettingsPanelZh from "../i18n/messages/components/agentTeamSettingsPanel/zh-CN";
+import agentTeamSettingsPanelEn from "../i18n/messages/components/agentTeamSettingsPanel/en-US";
 import {
   ACADEMIC_AGENT_IDS,
   ACADEMIC_AGENT_SUBAGENT_MAX_COUNT,
@@ -61,7 +63,10 @@ import { savedWebSearchField } from "./agentTeamSettingsEditorHelpers";
 import { useDwPresetEnabled } from "./useDwPresetEnabled";
 import { useSubagentModelConfig } from "./useSubagentModelConfig";
 
-const t = createScopedTranslator("components.agentTeamSettingsPanel");
+const t = registerFeatureMessages("components.agentTeamSettingsPanel", {
+  "zh-CN": agentTeamSettingsPanelZh,
+  "en-US": agentTeamSettingsPanelEn
+});
 
 const props = defineProps<{
   workspaceType?: AgentTeamWorkspaceType;

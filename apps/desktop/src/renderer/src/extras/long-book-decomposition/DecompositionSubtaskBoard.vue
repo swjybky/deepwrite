@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import { decompositionT } from "./messages";
 import { computed, ref, watch } from "vue";
 import ConversationRunClock from "../../components/ConversationRunClock.vue";
-import { createScopedTranslator } from "../../i18n";
 import type { TrackedSubagentPackage } from "../agent-runtime/subagentRunTracker";
 import DecompositionSubtaskDialog from "./DecompositionSubtaskDialog.vue";
 import DecompositionSubtaskTable from "./DecompositionSubtaskTable.vue";
@@ -13,7 +13,7 @@ import {
 } from "./subtask-board";
 import type { LongBookDecompositionController } from "./useLongBookDecomposition";
 
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 const FILTERS: readonly SubtaskFilter[] = [
   "all",
   "running",

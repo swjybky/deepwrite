@@ -1,9 +1,14 @@
 import { z } from "zod";
-
-/** Upper bounds for the settlement digest carried by one `session.prompt`. */
-export const PROPOSAL_SETTLEMENT_MAX_ITEMS = 40;
-export const PROPOSAL_SETTLEMENT_TITLE_MAX_LENGTH = 240;
-export const PROPOSAL_SETTLEMENT_TEXT_MAX_LENGTH = 300;
+import {
+  PROPOSAL_SETTLEMENT_MAX_ITEMS,
+  PROPOSAL_SETTLEMENT_TEXT_MAX_LENGTH,
+  PROPOSAL_SETTLEMENT_TITLE_MAX_LENGTH
+} from "../renderer-primitives";
+export {
+  PROPOSAL_SETTLEMENT_MAX_ITEMS,
+  PROPOSAL_SETTLEMENT_TEXT_MAX_LENGTH,
+  PROPOSAL_SETTLEMENT_TITLE_MAX_LENGTH
+} from "../renderer-primitives";
 
 /**
  * Final client-side outcome of one agent write proposal. `reverted` means the

@@ -27,25 +27,55 @@ import {
   type WorkspaceAgentSettingsInput
 } from "@deepwrite/contracts";
 import AppIcon from "./AppIcon.vue";
-import AppearanceSettingsPanel from "./AppearanceSettingsPanel.vue";
-import FreeModelsPanel from "./FreeModelsPanel.vue";
-import BodyTextSettingsPanel from "./BodyTextSettingsPanel.vue";
-import ConfigurationSettingsPanel from "./ConfigurationSettingsPanel.vue";
 import GeneralSettingsPanel from "./GeneralSettingsPanel.vue";
-import StorageSettingsPanel from "./StorageSettingsPanel.vue";
-import LibraryAgentSettingsPanel from "./LibraryAgentSettingsPanel.vue";
-import ModelSettingsFeature from "./ModelSettingsFeature.vue";
-import ModelAnnouncementNotice from "./ModelAnnouncementNotice.vue";
-import ModelUsagePanel from "./ModelUsagePanel.vue";
-import ShortAgentSettingsPanel from "./ShortAgentSettingsPanel.vue";
-import SiteOfficialModelsPanel from "./SiteOfficialModelsPanel.vue";
-import ImageModelSettingsPanel from "./ImageModelSettingsPanel.vue";
-import VoiceSettingsPanel from "./VoiceSettingsPanel.vue";
-import WebSearchSettingsPanel from "./WebSearchSettingsPanel.vue";
-import MoreFeaturesSettingsPanel from "./MoreFeaturesSettingsPanel.vue";
 import { settingsSections as sections } from "./settingsCategories";
 import type { ModelTestStateEntry } from "../utils/modelTestState";
 
+const AppearanceSettingsPanel = defineAsyncComponent(
+  () => import("./AppearanceSettingsPanel.vue")
+);
+const FreeModelsPanel = defineAsyncComponent(
+  () => import("./FreeModelsPanel.vue")
+);
+const BodyTextSettingsPanel = defineAsyncComponent(
+  () => import("./BodyTextSettingsPanel.vue")
+);
+const ConfigurationSettingsPanel = defineAsyncComponent(
+  () => import("./ConfigurationSettingsPanel.vue")
+);
+const StorageSettingsPanel = defineAsyncComponent(
+  () => import("./StorageSettingsPanel.vue")
+);
+const LibraryAgentSettingsPanel = defineAsyncComponent(
+  () => import("./LibraryAgentSettingsPanel.vue")
+);
+const ModelSettingsFeature = defineAsyncComponent(
+  () => import("./ModelSettingsFeature.vue")
+);
+const ModelAnnouncementNotice = defineAsyncComponent(
+  () => import("./ModelAnnouncementNotice.vue")
+);
+const ModelUsagePanel = defineAsyncComponent(
+  () => import("./ModelUsagePanel.vue")
+);
+const ShortAgentSettingsPanel = defineAsyncComponent(
+  () => import("./ShortAgentSettingsPanel.vue")
+);
+const SiteOfficialModelsPanel = defineAsyncComponent(
+  () => import("./SiteOfficialModelsPanel.vue")
+);
+const ImageModelSettingsPanel = defineAsyncComponent(
+  () => import("./ImageModelSettingsPanel.vue")
+);
+const VoiceSettingsPanel = defineAsyncComponent(
+  () => import("./VoiceSettingsPanel.vue")
+);
+const WebSearchSettingsPanel = defineAsyncComponent(
+  () => import("./WebSearchSettingsPanel.vue")
+);
+const MoreFeaturesSettingsPanel = defineAsyncComponent(
+  () => import("./MoreFeaturesSettingsPanel.vue")
+);
 const ExternalControlSettingsPanel = defineAsyncComponent(
   () => import("../extras/external-control/ExternalControlSettingsPanel.vue")
 );

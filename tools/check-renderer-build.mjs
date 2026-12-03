@@ -15,7 +15,9 @@ const APP_READY_APPLICATION_JS_BUDGET_BYTES = 1_260_000;
 const I18N_RUNTIME_JS_BUDGET_BYTES = 60_000;
 const APP_READY_JS_BUDGET_BYTES =
   APP_READY_APPLICATION_JS_BUDGET_BYTES + I18N_RUNTIME_JS_BUDGET_BYTES;
-// Includes library organization, preset editors, and model/search settings.
+// Startup loads only the active locale before mount; bound both the worst-case
+// single-locale startup payload and the combined shipped locale catalog size.
+const APP_READY_SINGLE_LOCALE_DATA_BUDGET_BYTES = 350_000;
 const APP_READY_LANGUAGE_DATA_BUDGET_BYTES = 845_000;
 const APP_READY_BASELINE_BYTES = 2_504_722;
 
@@ -132,21 +134,50 @@ console.log(
     `(${reductionPercent.toFixed(1)}% below baseline).`
 );
 
-// Language dictionaries are parsed as data before mount. Report them explicitly
-// so moving data out of JavaScript never hides the total startup payload.
-const localeResources = await measureJavaScript(
-  ["zh-CN", "en-US"].map((locale) =>
-    join(rendererOut, "locales", `${locale}.json`)
-  )
+// Only the active locale dictionary is parsed before mount; the secondary
+// locale loads lazily on language switch. Report both startup (worst-case
+// single locale) and combined sizes so moving data out of JavaScript never
+// hides startup payload growth.
+const localeEntries = await Promise.all(
+  ["zh-CN", "en-US"].map(async (locale) => ({
+    locale,
+    ...(await measureJavaScript([
+      join(rendererOut, "locales", `${locale}.json`)
+    ]))
+  }))
 );
+const startupLocale = localeEntries.reduce((largest, entry) =>
+  entry.rawBytes > largest.rawBytes ? entry : largest
+);
+const localeResources = {
+  rawBytes: localeEntries.reduce((total, entry) => total + entry.rawBytes, 0),
+  gzipBytes: localeEntries.reduce((total, entry) => total + entry.gzipBytes, 0)
+};
 console.log(
-  `Renderer language data: ${localeResources.rawBytes.toLocaleString("en-US")} B raw / ${localeResources.gzipBytes.toLocaleString("en-US")} B gzip; total app-ready JS + language data ${(appReady.rawBytes + localeResources.rawBytes).toLocaleString("en-US")} B raw.`
+  `Renderer startup language data (${startupLocale.locale} max single locale): ${startupLocale.rawBytes.toLocaleString("en-US")} B raw / ${startupLocale.gzipBytes.toLocaleString("en-US")} B gzip; ` +
+    `combined locales ${localeResources.rawBytes.toLocaleString("en-US")} B raw / ${localeResources.gzipBytes.toLocaleString("en-US")} B gzip; ` +
+    `total app-ready JS + startup language data ${(appReady.rawBytes + startupLocale.rawBytes).toLocaleString("en-US")} B raw.`
 );
-if (localeResources.rawBytes >= APP_READY_LANGUAGE_DATA_BUDGET_BYTES) {
+if (startupLocale.rawBytes >= APP_READY_SINGLE_LOCALE_DATA_BUDGET_BYTES) {
   console.error(
-    `Renderer language data exceeds its ${APP_READY_LANGUAGE_DATA_BUDGET_BYTES.toLocaleString("en-US")} B budget.`
+    `Renderer startup single-locale language data (${startupLocale.locale}) exceeds its ${APP_READY_SINGLE_LOCALE_DATA_BUDGET_BYTES.toLocaleString("en-US")} B budget.`
   );
   process.exit(1);
+}
+if (localeResources.rawBytes >= APP_READY_LANGUAGE_DATA_BUDGET_BYTES) {
+  console.error(
+    `Renderer combined language data exceeds its ${APP_READY_LANGUAGE_DATA_BUDGET_BYTES.toLocaleString("en-US")} B budget.`
+  );
+  process.exit(1);
+}
+
+const zodRuntimePaths = appReadyPaths.filter((path) =>
+  /^schemas-[^/]+\.js$/.test(basename(path))
+);
+if (zodRuntimePaths.length > 0) {
+  throw new Error(
+    `Unexpected Zod schema runtime in the Renderer startup graph: ${zodRuntimePaths.map((path) => basename(path)).join(", ")}`
+  );
 }
 
 const i18nRuntimePaths = appReadyPaths.filter((path) =>
@@ -174,10 +205,10 @@ if (i18nRuntime.rawBytes >= I18N_RUNTIME_JS_BUDGET_BYTES) {
     "Renderer internationalization runtime exceeds its 60,000 B budget."
   );
 }
-const totalStartupBytes = appReady.rawBytes + localeResources.rawBytes;
+const totalStartupBytes = appReady.rawBytes + startupLocale.rawBytes;
 if (
   totalStartupBytes >=
-  APP_READY_JS_BUDGET_BYTES + APP_READY_LANGUAGE_DATA_BUDGET_BYTES
+  APP_READY_JS_BUDGET_BYTES + APP_READY_SINGLE_LOCALE_DATA_BUDGET_BYTES
 ) {
   throw new Error(
     "Renderer total startup code and language data exceed their combined budget."

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { decompositionT } from "./messages";
 import { computed, ref } from "vue";
 import {
   DECOMPOSITION_DEFAULT_CONCURRENCY,
@@ -8,10 +9,9 @@ import {
 } from "@deepwrite/contracts/renderer";
 import DecompositionModelField from "./DecompositionModelField.vue";
 import PopupSelect from "../../components/PopupSelect.vue";
-import { createScopedTranslator } from "../../i18n";
 import DecompositionEstimate from "./DecompositionEstimate.vue";
 import type { LongBookDecompositionController } from "./useLongBookDecomposition";
-const t = createScopedTranslator("extras.longBookDecomposition");
+const t = decompositionT;
 const props = defineProps<{
   controller: LongBookDecompositionController;
   models: readonly ModelConfig[];

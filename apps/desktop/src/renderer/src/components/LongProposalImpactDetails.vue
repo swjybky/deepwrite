@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { createScopedTranslator } from "../i18n";
+import { registerFeatureMessages } from "../i18n";
+import longProposalImpactDetailsZh from "../i18n/messages/components/longProposalImpactDetails/zh-CN";
+import longProposalImpactDetailsEn from "../i18n/messages/components/longProposalImpactDetails/en-US";
 import { computed } from "vue";
 import type {
   LongWorkspaceEntityChange,
@@ -12,7 +14,10 @@ import { longCharacterFiles } from "../utils/longCharacterFiles";
 import { formatLongImpactSnapshot } from "../utils/longProposalChangePresentation";
 import { longWorldbuildingFiles } from "../utils/longWorldbuildingFiles";
 
-const t = createScopedTranslator("components.longProposalImpactDetails");
+const t = registerFeatureMessages("components.longProposalImpactDetails", {
+  "zh-CN": longProposalImpactDetailsZh,
+  "en-US": longProposalImpactDetailsEn
+});
 
 const props = defineProps<{
   item: LongWorkspaceProposalItem;
