@@ -55,6 +55,7 @@ export {
   StorageChangeResultSchema
 } from "./storage-settings";
 export type * from "./body-text-format";
+export type * from "./editor-toolbar";
 export type * from "./library-agent";
 export type * from "./academic-agent-settings";
 export type * from "./academic-agent-team";
@@ -396,6 +397,16 @@ export {
   MoreFeaturesSettingsSchema,
   createDefaultMoreFeaturesSettings
 } from "./more-features-settings";
+export {
+  EDITOR_TOOLBAR_BUTTON_IDS,
+  EDITOR_TOOLBAR_AI_PROMPT_MAX_ITEMS,
+  EDITOR_TOOLBAR_AI_PROMPT_NAME_MAX_LENGTH,
+  EDITOR_TOOLBAR_AI_PROMPT_CONTENT_MAX_LENGTH,
+  EditorToolbarSettingsSchema,
+  EditorToolbarAiPromptSchema,
+  createDefaultEditorToolbarVisibility,
+  createDefaultEditorToolbarSettings
+} from "./editor-toolbar";
 export {
   DEFAULT_LIBRARY_AGENT_PROFILES,
   DEFAULT_LIBRARY_AGENT_SETTINGS,

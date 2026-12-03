@@ -246,6 +246,7 @@ describe("GeneralSettingsStore", () => {
         workspacePaneLayout: "agent-editor",
         defaultTextViewMode: "edit",
         bodyTextFormats: createDefaultGeneralSettings().bodyTextFormats,
+        editorToolbar: createDefaultGeneralSettings().editorToolbar,
         moreFeatures: createDefaultGeneralSettings().moreFeatures
       }
     });
@@ -410,6 +411,55 @@ describe("GeneralSettingsStore", () => {
       persisted: false,
       settings: createDefaultGeneralSettings()
     });
+  });
+
+  it("defaults editorToolbar in legacy profiles and persists custom visibility and AI prompts across restart", async () => {
+    const { root, store } = await createStore();
+    const { editorToolbar: _, ...legacy } = createDefaultGeneralSettings();
+    await mkdir(join(root, "config"));
+    await writeFile(
+      store.settingsPath,
+      JSON.stringify({ version: 2, ...legacy })
+    );
+
+    const loaded = await store.list();
+    expect(loaded.persisted).toBe(true);
+    expect(loaded.settings.editorToolbar).toEqual(
+      createDefaultGeneralSettings().editorToolbar
+    );
+
+    const updated = {
+      ...loaded.settings,
+      editorToolbar: {
+        visibility: {
+          ...loaded.settings.editorToolbar.visibility,
+          replace: false,
+          outline: false,
+          versions: false
+        },
+        aiPrompts: [
+          {
+            id: "editor-ai-prompt-1",
+            name: "Polish prose",
+            prompt:
+              "Please polish the current chapter prose without changing plot.",
+            mode: "send" as const
+          },
+          {
+            id: "editor-ai-prompt-2",
+            name: "Continue scene",
+            prompt:
+              "Continue from the last paragraph with focus on sensory detail.",
+            mode: "fill" as const
+          }
+        ]
+      }
+    };
+
+    await store.save(updated);
+    expect((await new GeneralSettingsStore(root).list()).settings).toEqual(
+      updated
+    );
   });
 
   it("migrates the removed full-access option to auto approval", async () => {

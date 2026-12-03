@@ -36,6 +36,7 @@ export * from "./agent-prompts";
 export * from "./more-features-settings";
 export * from "./storage-settings";
 export * from "./body-text-format";
+export * from "./editor-toolbar";
 export * from "./library-agent";
 export * from "./long-agent-settings";
 export * from "./long-agent-team";

@@ -17,6 +17,7 @@ interface DiskGeneralSettings extends Omit<
   | "externalControlEnabled"
   | "defaultTextViewMode"
   | "bodyTextFormats"
+  | "editorToolbar"
   | "showContextUsage"
   | "textAttachmentMaxCharacters"
   | "contextCompaction"
@@ -31,6 +32,7 @@ interface DiskGeneralSettings extends Omit<
   taskNotification?: boolean;
   externalControlEnabled?: boolean;
   bodyTextFormats?: GeneralSettings["bodyTextFormats"];
+  editorToolbar?: GeneralSettings["editorToolbar"];
   defaultTextViewMode?: GeneralSettings["defaultTextViewMode"];
   showContextUsage?: boolean;
   textAttachmentMaxCharacters?: number;
@@ -99,6 +101,7 @@ export class GeneralSettingsStore {
         workspacePaneLayout: candidate.workspacePaneLayout,
         defaultTextViewMode: candidate.defaultTextViewMode,
         bodyTextFormats: candidate.bodyTextFormats,
+        editorToolbar: candidate.editorToolbar,
         moreFeatures: candidate.moreFeatures,
         versionHistoryEnabled: candidate.versionHistoryEnabled
       });

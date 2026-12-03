@@ -3,6 +3,10 @@ import {
   BodyTextFormatsSchema,
   createDefaultBodyTextFormats
 } from "./body-text-format";
+import {
+  EditorToolbarSettingsSchema,
+  createDefaultEditorToolbarSettings
+} from "./editor-toolbar";
 import { EnvelopeBaseSchema } from "./envelope";
 import { ContextCompactionSettingsSchema } from "./session/context-compaction-state";
 import { createDefaultContextCompactionSettings } from "./session/context-compaction-defaults";
@@ -74,6 +78,9 @@ export const GeneralSettingsSchema = z
     bodyTextFormats: BodyTextFormatsSchema.default(
       createDefaultBodyTextFormats
     ),
+    editorToolbar: EditorToolbarSettingsSchema.default(
+      createDefaultEditorToolbarSettings
+    ),
     moreFeatures: MoreFeaturesSettingsSchema.default(
       createDefaultMoreFeaturesSettings
     )
@@ -115,6 +122,7 @@ export function createDefaultGeneralSettings(): GeneralSettings {
     workspacePaneLayout: "agent-editor",
     defaultTextViewMode: "edit",
     bodyTextFormats: createDefaultBodyTextFormats(),
+    editorToolbar: createDefaultEditorToolbarSettings(),
     moreFeatures: createDefaultMoreFeaturesSettings()
   };
 }
