@@ -1,0 +1,767 @@
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { createId } from "@deepwrite/shared";
+import type {
+  LongReadDocumentResult,
+  LongWorkspaceFileReference,
+  LongWriteDocumentResult,
+  MysteryBookSummary
+} from "@deepwrite/contracts";
+import { deepwriteApi } from "../api/deepwrite";
+import { createScopedTranslator } from "../i18n";
+import { formatError, getErrorCode } from "../i18n/errors";
+import { uiMessage } from "../ui-feedback";
+import { resolveWorkspaceDocumentTitle } from "../utils/fixedWorkspaceDocumentTitle";
+import type { EditorDraftState, WorkspaceDocument } from "../types/workspace";
+import { resolveLongWorkspaceApi } from "../types/longWorkspace";
+import type { FloatingDocumentWindow } from "./floatingDocuments";
+import {
+  floatingDocumentSync,
+  longSyncKey,
+  mysterySyncKey,
+  type FloatingDocumentSync
+} from "./floatingDocumentSync";
+import type { EditorCompositionChange } from "./useEditorComposition";
+import type { FloatingDocumentInitialSeed } from "./useFloatingDocuments";
+
+const AUTO_SAVE_DELAY_MS = 800;
+const LONG_READ_PAGE_CHARACTERS = 256 * 1024;
+
+export interface FloatingCatalogHostPort {
+  getDocument(documentId: string): WorkspaceDocument | undefined;
+  getDraft(documentId: string): EditorDraftState | undefined;
+  isSaving(documentId: string): boolean;
+  isLocked(document: WorkspaceDocument): boolean;
+  ensureLoaded(document: WorkspaceDocument): Promise<WorkspaceDocument>;
+  onLiveChange(payload: { id: string; title: string; content: string }): void;
+  onCompositionChange(change: EditorCompositionChange): void;
+  saveNow(payload: { id: string; title: string; content: string }): void;
+  flushAutoSave(documentId: string): Promise<void>;
+}
+
+export interface FloatingLongHostPort {
+  isBookLocked(bookId: string): boolean;
+  onDocumentSaved(result: LongWriteDocumentResult): Promise<void>;
+}
+
+export interface FloatingMysteryHostPort {
+  isBookLocked(bookId: string): boolean;
+  onDocumentSaved(bookId: string, summary?: MysteryBookSummary): Promise<void>;
+}
+
+export interface UseFloatingDocumentSessionOptions {
+  window: () => FloatingDocumentWindow;
+  autoSaveEnabled: () => boolean;
+  initialSeed?: FloatingDocumentInitialSeed | undefined;
+  catalogHost: FloatingCatalogHostPort;
+  longHost: FloatingLongHostPort;
+  mysteryHost: FloatingMysteryHostPort;
+  isComposing: () => boolean;
+  resetComposition: () => void;
+  onExternalContentReplaced: () => void;
+  sync?: FloatingDocumentSync | undefined;
+}
+
+export function useFloatingDocumentSession(
+  options: UseFloatingDocumentSessionOptions
+) {
+  const t = createScopedTranslator("components.floatingDocument");
+  const sync = options.sync ?? floatingDocumentSync;
+  const senderId = createId("float-session");
+  const win = options.window();
+  const source = win.source;
+
+  const localContent = ref(options.initialSeed?.content ?? "");
+  const savedContent = ref(
+    options.initialSeed?.savedContent ?? options.initialSeed?.content ?? ""
+  );
+  const loaded = ref(
+    source.kind === "catalog" ? true : Boolean(options.initialSeed?.loaded)
+  );
+  const loading = ref(false);
+  const saving = ref(false);
+  const loadError = ref<string | null>(null);
+  const currentLongFile = ref<LongWorkspaceFileReference | undefined>(
+    options.initialSeed?.file
+  );
+  const mysteryRevision = ref<string | undefined>(
+    options.initialSeed?.revision
+  );
+
+  let disposed = false;
+  let autoSaveTimer: ReturnType<typeof setTimeout> | undefined;
+  let activePersistPromise: Promise<boolean> | null = null;
+  let unsubscribeSync: (() => void) | undefined;
+
+  const catalogDocument = computed(() =>
+    source.kind === "catalog"
+      ? options.catalogHost.getDocument(source.documentId)
+      : undefined
+  );
+  const catalogDraft = computed(() =>
+    source.kind === "catalog"
+      ? options.catalogHost.getDraft(source.documentId)
+      : undefined
+  );
+
+  const displayTitle = computed(() => {
+    const currentWin = options.window();
+    if (source.kind === "catalog") {
+      const doc = catalogDocument.value;
+      if (doc) {
+        return (
+          resolveWorkspaceDocumentTitle(doc, catalogDraft.value?.title) ||
+          t("untitled")
+        );
+      }
+    }
+    return currentWin.title || t("untitled");
+  });
+
+  const displaySubtitle = computed(() => {
+    const currentWin = options.window();
+    if (source.kind === "catalog") {
+      const doc = catalogDocument.value;
+      if (doc) {
+        return doc.path.length > 1
+          ? doc.path.slice(0, -1).join(" / ")
+          : doc.eyebrow;
+      }
+    }
+    return currentWin.subtitle;
+  });
+
+  const catalogResolvedContent = computed(() => {
+    if (source.kind !== "catalog") return "";
+    return (
+      catalogDraft.value?.content ??
+      catalogDocument.value?.content ??
+      options.initialSeed?.content ??
+      ""
+    );
+  });
+
+  const isLocked = computed(() => {
+    if (source.kind === "catalog") {
+      const doc = catalogDocument.value;
+      return !doc || options.catalogHost.isLocked(doc);
+    }
+    if (source.kind === "long") {
+      return options.longHost.isBookLocked(source.bookId);
+    }
+    return options.mysteryHost.isBookLocked(source.bookId);
+  });
+
+  const effectiveReadOnly = computed(() => {
+    const currentWin = options.window();
+    return Boolean(
+      currentWin.readOnly ||
+      isLocked.value ||
+      loading.value ||
+      !loaded.value ||
+      Boolean(loadError.value)
+    );
+  });
+
+  const isDirty = computed(() => {
+    if (source.kind === "catalog") {
+      return Boolean(catalogDraft.value?.dirty);
+    }
+    return loaded.value && localContent.value !== savedContent.value;
+  });
+
+  const isSaving = computed(() => {
+    if (source.kind === "catalog") {
+      return options.catalogHost.isSaving(source.documentId);
+    }
+    return saving.value;
+  });
+
+  function cancelAutoSave(): void {
+    if (autoSaveTimer !== undefined) {
+      clearTimeout(autoSaveTimer);
+      autoSaveTimer = undefined;
+    }
+  }
+
+  function scheduleAutoSave(): void {
+    cancelAutoSave();
+    if (
+      disposed ||
+      source.kind === "catalog" ||
+      !options.autoSaveEnabled() ||
+      effectiveReadOnly.value ||
+      options.isComposing() ||
+      !isDirty.value
+    ) {
+      return;
+    }
+    autoSaveTimer = setTimeout(() => {
+      autoSaveTimer = undefined;
+      void persistDocument(false);
+    }, AUTO_SAVE_DELAY_MS);
+  }
+
+  function assertSameLongReadSnapshot(
+    first: LongReadDocumentResult,
+    next: LongReadDocumentResult
+  ): void {
+    if (
+      first.file.id !== next.file.id ||
+      first.file.updatedAt !== next.file.updatedAt ||
+      first.totalCharacters !== next.totalCharacters
+    ) {
+      throw new Error(t("loadFailed"));
+    }
+  }
+
+  async function loadLongFromDisk(): Promise<void> {
+    if (source.kind !== "long") return;
+    const api = resolveLongWorkspaceApi();
+    if (!api) {
+      loadError.value = t("loadFailed");
+      return;
+    }
+    loading.value = true;
+    loadError.value = null;
+    try {
+      let offset = 0;
+      const chunks: string[] = [];
+      let firstPage: LongReadDocumentResult | undefined;
+      while (true) {
+        const page = await api.readDocument({
+          bookId: source.bookId,
+          fileId: source.fileId,
+          offset,
+          maxCharacters: LONG_READ_PAGE_CHARACTERS
+        });
+        if (disposed) return;
+        if (firstPage) {
+          assertSameLongReadSnapshot(firstPage, page);
+        } else {
+          firstPage = page;
+        }
+        chunks.push(page.content);
+        if (page.nextOffset === null) break;
+        if (page.nextOffset <= offset) {
+          throw new Error(t("loadFailed"));
+        }
+        offset = page.nextOffset;
+      }
+      if (!firstPage || disposed) return;
+      const content = chunks.join("");
+      const key = longSyncKey(source.bookId, source.fileId);
+      const latestPeer = sync.getLongSnapshot(key);
+      if (latestPeer?.loaded) {
+        localContent.value = latestPeer.content;
+        savedContent.value = latestPeer.savedContent;
+        currentLongFile.value = latestPeer.file ?? firstPage.file;
+      } else {
+        localContent.value = content;
+        savedContent.value = content;
+        currentLongFile.value = firstPage.file;
+        sync.publishLongLoaded({
+          key,
+          senderId,
+          bookId: source.bookId,
+          fileId: source.fileId,
+          content,
+          savedContent: content,
+          file: firstPage.file
+        });
+      }
+      loaded.value = true;
+    } catch (error: unknown) {
+      if (!disposed) {
+        loadError.value = formatError(error, t("loadFailed"));
+      }
+    } finally {
+      if (!disposed) loading.value = false;
+    }
+  }
+
+  async function loadMysteryFromDisk(): Promise<void> {
+    if (source.kind !== "mystery") return;
+    const api = deepwriteApi()?.mystery;
+    if (!api) {
+      loadError.value = t("loadFailed");
+      return;
+    }
+    loading.value = true;
+    loadError.value = null;
+    try {
+      const read =
+        source.target.kind === "agents_md"
+          ? await api.readAgentsMd({ bookId: source.bookId })
+          : await api.readDocument({
+              bookId: source.bookId,
+              target: { ...source.target }
+            });
+      if (disposed) return;
+      const key = mysterySyncKey(source.bookId, source.target);
+      const latestPeer = sync.getMysterySnapshot(key);
+      if (latestPeer?.loaded && latestPeer.revision) {
+        localContent.value = latestPeer.content;
+        savedContent.value = latestPeer.savedContent;
+        mysteryRevision.value = latestPeer.revision;
+      } else {
+        localContent.value = read.content;
+        savedContent.value = read.content;
+        mysteryRevision.value = read.revision;
+        sync.publishMysteryLoaded({
+          key,
+          senderId,
+          bookId: source.bookId,
+          target: source.target,
+          content: read.content,
+          savedContent: read.content,
+          revision: read.revision
+        });
+      }
+      loaded.value = true;
+    } catch (error: unknown) {
+      if (!disposed) {
+        loadError.value = formatError(error, t("loadFailed"));
+      }
+    } finally {
+      if (!disposed) loading.value = false;
+    }
+  }
+
+  async function ensureLoaded(): Promise<void> {
+    if (source.kind === "catalog") {
+      const doc = catalogDocument.value;
+      if (!doc) return;
+      if (doc.catalogContentLoaded === false) {
+        loading.value = true;
+        loadError.value = null;
+        try {
+          const loadedDoc = await options.catalogHost.ensureLoaded(doc);
+          if (!disposed) {
+            localContent.value =
+              catalogDraft.value?.content ?? loadedDoc.content;
+            loaded.value = true;
+          }
+        } catch (error: unknown) {
+          if (!disposed) {
+            loadError.value = formatError(error, t("loadFailed"));
+          }
+        } finally {
+          if (!disposed) loading.value = false;
+        }
+      } else {
+        localContent.value = catalogResolvedContent.value;
+        loaded.value = true;
+      }
+      return;
+    }
+
+    if (source.kind === "long") {
+      const key = longSyncKey(source.bookId, source.fileId);
+      const snapshot = sync.getLongSnapshot(key);
+      if (snapshot?.loaded) {
+        localContent.value = snapshot.content;
+        savedContent.value = snapshot.savedContent;
+        currentLongFile.value = snapshot.file ?? currentLongFile.value;
+        loaded.value = true;
+        return;
+      }
+      if (options.initialSeed?.loaded) {
+        loaded.value = true;
+        sync.publishLongLoaded({
+          key,
+          senderId,
+          bookId: source.bookId,
+          fileId: source.fileId,
+          content: localContent.value,
+          savedContent: savedContent.value,
+          file: currentLongFile.value
+        });
+        return;
+      }
+      await loadLongFromDisk();
+      return;
+    }
+
+    const key = mysterySyncKey(source.bookId, source.target);
+    const snapshot = sync.getMysterySnapshot(key);
+    if (snapshot?.loaded && snapshot.revision) {
+      localContent.value = snapshot.content;
+      savedContent.value = snapshot.savedContent;
+      mysteryRevision.value = snapshot.revision;
+      loaded.value = true;
+      return;
+    }
+    if (options.initialSeed?.loaded && options.initialSeed.revision) {
+      loaded.value = true;
+      sync.publishMysteryLoaded({
+        key,
+        senderId,
+        bookId: source.bookId,
+        target: source.target,
+        content: localContent.value,
+        savedContent: savedContent.value,
+        revision: options.initialSeed.revision
+      });
+      return;
+    }
+    await loadMysteryFromDisk();
+  }
+
+  async function persistLongDocument(
+    announceSuccess: boolean
+  ): Promise<boolean> {
+    if (source.kind !== "long") return false;
+    if (disposed || effectiveReadOnly.value || options.isComposing()) {
+      return false;
+    }
+    if (!isDirty.value) return true;
+    const api = resolveLongWorkspaceApi();
+    if (!api) return false;
+    cancelAutoSave();
+    const key = longSyncKey(source.bookId, source.fileId);
+    const submittedContent = localContent.value;
+    saving.value = true;
+    try {
+      let writtenResult: LongWriteDocumentResult | undefined;
+      let skipped = false;
+      await sync.serializeLongWrite(key, async () => {
+        const latestSync = sync.getLongSnapshot(key);
+        const latestSaved = latestSync?.savedContent ?? savedContent.value;
+        if (submittedContent === latestSaved) {
+          savedContent.value = latestSaved;
+          if (latestSync?.file) currentLongFile.value = latestSync.file;
+          skipped = true;
+          return;
+        }
+        const result = await api.writeDocument({
+          bookId: source.bookId,
+          fileId: source.fileId,
+          content: submittedContent
+        });
+        writtenResult = result;
+        savedContent.value = submittedContent;
+        currentLongFile.value = result.file;
+        sync.publishLongSaved({
+          key,
+          senderId,
+          bookId: source.bookId,
+          fileId: source.fileId,
+          content: submittedContent,
+          result
+        });
+      });
+      if (writtenResult) {
+        await options.longHost.onDocumentSaved(writtenResult);
+      }
+      if (announceSuccess && !skipped) {
+        uiMessage.success(t("saveSuccess", { title: displayTitle.value }));
+      }
+      return !isDirty.value;
+    } catch (error: unknown) {
+      uiMessage.error(formatError(error, t("saveFailed")));
+      return false;
+    } finally {
+      saving.value = false;
+      if (!disposed && options.autoSaveEnabled() && isDirty.value) {
+        scheduleAutoSave();
+      }
+    }
+  }
+
+  async function persistMysteryDocument(
+    announceSuccess: boolean
+  ): Promise<boolean> {
+    if (source.kind !== "mystery") return false;
+    if (disposed || effectiveReadOnly.value || options.isComposing()) {
+      return false;
+    }
+    if (!isDirty.value) return true;
+    const api = deepwriteApi()?.mystery;
+    if (!api || mysteryRevision.value === undefined) return false;
+    cancelAutoSave();
+    const key = mysterySyncKey(source.bookId, source.target);
+    const submittedContent = localContent.value;
+    saving.value = true;
+    try {
+      let savedSummary: MysteryBookSummary | undefined;
+      let didWrite = false;
+      await sync.serializeMysteryWrite(key, async () => {
+        const latestSync = sync.getMysterySnapshot(key);
+        const latestSaved = latestSync?.savedContent ?? savedContent.value;
+        const latestRevision = latestSync?.revision || mysteryRevision.value;
+        if (!latestRevision) return;
+        if (submittedContent === latestSaved) {
+          savedContent.value = latestSaved;
+          mysteryRevision.value = latestRevision;
+          return;
+        }
+        const input = {
+          bookId: source.bookId,
+          content: submittedContent,
+          expectedRevision: latestRevision
+        };
+        const result =
+          source.target.kind === "agents_md"
+            ? await api.writeAgentsMd(input)
+            : await api.writeDocument({
+                ...input,
+                target: { ...source.target }
+              });
+        mysteryRevision.value = result.revision;
+        savedContent.value = submittedContent;
+        savedSummary = "summary" in result ? result.summary : undefined;
+        didWrite = true;
+        sync.publishMysterySaved({
+          key,
+          senderId,
+          bookId: source.bookId,
+          target: source.target,
+          content: submittedContent,
+          revision: result.revision,
+          summary: savedSummary
+        });
+      });
+      if (didWrite) {
+        await options.mysteryHost.onDocumentSaved(source.bookId, savedSummary);
+      }
+      if (announceSuccess && didWrite) {
+        uiMessage.success(t("saveSuccess", { title: displayTitle.value }));
+      }
+      return !isDirty.value;
+    } catch (error: unknown) {
+      if (getErrorCode(error) === "mystery.conflict") {
+        uiMessage.error(t("saveConflict"));
+      } else {
+        uiMessage.error(formatError(error, t("saveFailed")));
+      }
+      return false;
+    } finally {
+      saving.value = false;
+      if (!disposed && options.autoSaveEnabled() && isDirty.value) {
+        scheduleAutoSave();
+      }
+    }
+  }
+
+  function persistDocument(announceSuccess: boolean): Promise<boolean> {
+    if (source.kind === "catalog") {
+      if (effectiveReadOnly.value || isSaving.value || !isDirty.value) {
+        return Promise.resolve(false);
+      }
+      options.catalogHost.saveNow({
+        id: source.documentId,
+        title: displayTitle.value,
+        content: localContent.value
+      });
+      return Promise.resolve(true);
+    }
+    if (activePersistPromise) return activePersistPromise;
+    const task = (
+      source.kind === "long"
+        ? persistLongDocument(announceSuccess)
+        : persistMysteryDocument(announceSuccess)
+    ).finally(() => {
+      if (activePersistPromise === task) {
+        activePersistPromise = null;
+      }
+    });
+    activePersistPromise = task;
+    return task;
+  }
+
+  function saveNow(): void {
+    void persistDocument(true);
+  }
+
+  async function flushBeforeClose(): Promise<void> {
+    options.resetComposition();
+    if (source.kind === "catalog") {
+      if (
+        options.autoSaveEnabled() &&
+        !effectiveReadOnly.value &&
+        isDirty.value
+      ) {
+        await options.catalogHost.flushAutoSave(source.documentId);
+      }
+      return;
+    }
+    if (activePersistPromise) {
+      await activePersistPromise;
+    }
+    if (
+      options.autoSaveEnabled() &&
+      !effectiveReadOnly.value &&
+      isDirty.value
+    ) {
+      await persistDocument(false);
+    }
+  }
+
+  function applyContentUpdate(nextContent: string): void {
+    if (effectiveReadOnly.value || localContent.value === nextContent) return;
+    localContent.value = nextContent;
+    if (source.kind === "catalog") {
+      if (!options.isComposing()) {
+        options.catalogHost.onLiveChange({
+          id: source.documentId,
+          title: displayTitle.value,
+          content: nextContent
+        });
+      }
+      return;
+    }
+    if (source.kind === "long") {
+      sync.publishLongLive({
+        key: longSyncKey(source.bookId, source.fileId),
+        senderId,
+        bookId: source.bookId,
+        fileId: source.fileId,
+        content: nextContent
+      });
+      scheduleAutoSave();
+      return;
+    }
+    sync.publishMysteryLive({
+      key: mysterySyncKey(source.bookId, source.target),
+      senderId,
+      bookId: source.bookId,
+      target: source.target,
+      content: nextContent
+    });
+    scheduleAutoSave();
+  }
+
+  function handleCompositionChange(composing: boolean): void {
+    if (source.kind === "catalog") {
+      options.catalogHost.onCompositionChange({
+        id: source.documentId,
+        composing
+      });
+      return;
+    }
+    if (composing) {
+      cancelAutoSave();
+    } else if (options.autoSaveEnabled() && isDirty.value) {
+      scheduleAutoSave();
+    }
+  }
+
+  if (source.kind === "catalog") {
+    watch(
+      catalogResolvedContent,
+      (resolved) => {
+        if (options.isComposing()) return;
+        if (localContent.value !== resolved) {
+          localContent.value = resolved;
+          options.onExternalContentReplaced();
+        }
+      },
+      { immediate: true }
+    );
+  } else if (source.kind === "long") {
+    unsubscribeSync = sync.subscribeLong(
+      longSyncKey(source.bookId, source.fileId),
+      senderId,
+      (event) => {
+        if (event.type === "live") {
+          loaded.value = true;
+          if (!options.isComposing() && localContent.value !== event.content) {
+            localContent.value = event.content;
+            options.onExternalContentReplaced();
+          }
+          scheduleAutoSave();
+        } else if (event.type === "saved") {
+          savedContent.value = event.content;
+          if (event.result?.file) currentLongFile.value = event.result.file;
+          if (!loaded.value) {
+            loaded.value = true;
+            localContent.value = event.content;
+          }
+          if (localContent.value === savedContent.value) {
+            cancelAutoSave();
+          }
+        } else if (event.type === "loaded") {
+          loaded.value = true;
+          savedContent.value = event.savedContent;
+          if (event.file) currentLongFile.value = event.file;
+          if (!options.isComposing() && localContent.value !== event.content) {
+            localContent.value = event.content;
+            options.onExternalContentReplaced();
+          }
+        }
+      }
+    );
+  } else {
+    unsubscribeSync = sync.subscribeMystery(
+      mysterySyncKey(source.bookId, source.target),
+      senderId,
+      (event) => {
+        if (event.type === "live") {
+          loaded.value = true;
+          if (!options.isComposing() && localContent.value !== event.content) {
+            localContent.value = event.content;
+            options.onExternalContentReplaced();
+          }
+          scheduleAutoSave();
+        } else if (event.type === "saved") {
+          savedContent.value = event.content;
+          mysteryRevision.value = event.revision;
+          if (!loaded.value) {
+            loaded.value = true;
+            localContent.value = event.content;
+          }
+          if (localContent.value === savedContent.value) {
+            cancelAutoSave();
+          }
+        } else if (event.type === "loaded") {
+          loaded.value = true;
+          savedContent.value = event.savedContent;
+          mysteryRevision.value = event.revision;
+          if (!options.isComposing() && localContent.value !== event.content) {
+            localContent.value = event.content;
+            options.onExternalContentReplaced();
+          }
+        }
+      }
+    );
+  }
+
+  watch(
+    () => [options.autoSaveEnabled(), effectiveReadOnly.value] as const,
+    ([autoSave]) => {
+      if (!autoSave) {
+        cancelAutoSave();
+      } else {
+        scheduleAutoSave();
+      }
+    }
+  );
+
+  onMounted(() => {
+    void ensureLoaded();
+  });
+
+  onBeforeUnmount(() => {
+    disposed = true;
+    cancelAutoSave();
+    unsubscribeSync?.();
+    unsubscribeSync = undefined;
+  });
+
+  return {
+    content: localContent,
+    displayTitle,
+    displaySubtitle,
+    loaded,
+    loading,
+    loadError,
+    effectiveReadOnly,
+    isDirty,
+    isSaving,
+    reload: ensureLoaded,
+    applyContentUpdate,
+    handleCompositionChange,
+    saveNow,
+    flushBeforeClose
+  };
+}

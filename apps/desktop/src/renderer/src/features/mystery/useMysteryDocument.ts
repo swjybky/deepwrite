@@ -4,8 +4,22 @@ import type {
   MysteryDocumentTarget
 } from "@deepwrite/contracts";
 import { mysteryDocumentTargetKey } from "@deepwrite/contracts/renderer";
-import { computed, onScopeDispose, ref, shallowRef, watch } from "vue";
+import {
+  computed,
+  getCurrentInstance,
+  onMounted,
+  onScopeDispose,
+  ref,
+  shallowRef,
+  watch
+} from "vue";
+import { createId } from "@deepwrite/shared";
 
+import {
+  floatingDocumentSync,
+  mysterySyncKey,
+  type FloatingDocumentSync
+} from "../../composables/floatingDocumentSync";
 import { getErrorCode } from "../../i18n/errors";
 
 export function useMysteryDocument(options: {
@@ -17,6 +31,7 @@ export function useMysteryDocument(options: {
   refreshBook(bookId: string, summary?: MysteryBookSummary): Promise<void>;
   onLoadError(error: unknown): void;
   onSaveError(error: unknown): void;
+  sync?: FloatingDocumentSync;
 }) {
   const docContent = ref("");
   const savedContent = ref("");
@@ -30,6 +45,11 @@ export function useMysteryDocument(options: {
     revision: string;
   } | null>(null);
   const docDirty = computed(() => docContent.value !== savedContent.value);
+  const sync = options.sync ?? floatingDocumentSync;
+  const syncSenderId = createId("mystery-editor");
+  let canSubscribeSync = getCurrentInstance() === null;
+  let activeSyncKey: string | undefined;
+  let unsubscribeSync: (() => void) | undefined;
   let revision: string | undefined;
   let loadClock = 0;
   let editClock = 0;
@@ -40,6 +60,79 @@ export function useMysteryDocument(options: {
   const documentKey = (bookId = options.bookId(), target = options.target()) =>
     JSON.stringify([bookId, mysteryDocumentTargetKey(target)]);
   const docReady = computed(() => loadedKey.value === documentKey());
+
+  if (!canSubscribeSync) {
+    onMounted(() => {
+      if (disposed) return;
+      canSubscribeSync = true;
+      if (docReady.value && revision !== undefined) {
+        const bookId = options.bookId();
+        const target = options.target();
+        const syncKey = ensureSyncSubscription(bookId, target);
+        sync.publishMysteryLoaded({
+          key: syncKey,
+          senderId: syncSenderId,
+          bookId,
+          target,
+          content: docContent.value,
+          savedContent: savedContent.value,
+          revision
+        });
+      }
+    });
+  }
+
+  function releaseSyncSubscription(): void {
+    unsubscribeSync?.();
+    unsubscribeSync = undefined;
+    activeSyncKey = undefined;
+  }
+
+  function ensureSyncSubscription(
+    bookId: string,
+    target: MysteryDocumentTarget
+  ): string {
+    const syncKey = mysterySyncKey(bookId, target);
+    if (disposed || !canSubscribeSync) {
+      return syncKey;
+    }
+    if (activeSyncKey === syncKey && unsubscribeSync) {
+      return syncKey;
+    }
+    releaseSyncSubscription();
+    activeSyncKey = syncKey;
+    const expectedKey = documentKey(bookId, target);
+    unsubscribeSync = sync.subscribeMystery(syncKey, syncSenderId, (event) => {
+      if (disposed || !docReady.value || expectedKey !== documentKey()) return;
+      if (event.type === "live") {
+        if (docContent.value !== event.content) {
+          editClock += 1;
+          docContent.value = event.content;
+          scheduleSave();
+        }
+        return;
+      }
+      if (event.type === "saved") {
+        savedContent.value = event.content;
+        revision = event.revision;
+        conflict.value = null;
+        if (docContent.value === savedContent.value) {
+          clearTimeout(saveTimer);
+        }
+        return;
+      }
+      if (event.type === "loaded") {
+        savedContent.value = event.savedContent;
+        revision = event.revision;
+        conflict.value = null;
+        if (docContent.value !== event.content) {
+          editClock += 1;
+          docContent.value = event.content;
+        }
+      }
+    });
+    return syncKey;
+  }
 
   function readTarget(
     api: NonNullable<DeepWriteApi["mystery"]>,
@@ -79,11 +172,31 @@ export function useMysteryDocument(options: {
       )
         return false;
       if (key !== documentKey()) options.selectTarget?.(target);
+      const syncKey = ensureSyncSubscription(bookId, target);
+      const peerSnapshot = sync.getMysterySnapshot(syncKey);
+      const preservePeerDraft =
+        !discardDraft &&
+        sync.hasOtherMysterySubscribers(syncKey, syncSenderId) &&
+        Boolean(
+          peerSnapshot?.loaded &&
+          peerSnapshot.content !== peerSnapshot.savedContent
+        );
+      const nextContent =
+        preservePeerDraft && peerSnapshot ? peerSnapshot.content : read.content;
       loadedKey.value = key;
       conflict.value = null;
-      docContent.value = read.content;
+      docContent.value = nextContent;
       savedContent.value = read.content;
       revision = read.revision;
+      sync.publishMysteryLoaded({
+        key: syncKey,
+        senderId: syncSenderId,
+        bookId,
+        target,
+        content: nextContent,
+        savedContent: read.content,
+        revision: read.revision
+      });
       return true;
     } catch (error: unknown) {
       if (request === loadClock && bookId === options.bookId())
@@ -119,19 +232,54 @@ export function useMysteryDocument(options: {
     if (!api || !docReady.value || revision === undefined) return false;
 
     const content = docContent.value;
-    const input = { bookId, content, expectedRevision: revision };
+    const syncKey = ensureSyncSubscription(bookId, target);
     try {
-      const result =
-        target.kind === "agents_md"
-          ? await api.writeAgentsMd(input)
-          : await api.writeDocument({ ...input, target });
+      let wroteSummary: MysteryBookSummary | undefined;
+      let skipped = false;
+      await sync.serializeMysteryWrite(syncKey, async () => {
+        if (disposed || key !== documentKey()) return;
+        const peerSnapshot = sync.getMysterySnapshot(syncKey);
+        const latestRevision =
+          peerSnapshot?.loaded && peerSnapshot.revision
+            ? peerSnapshot.revision
+            : revision;
+        const latestSaved =
+          peerSnapshot?.loaded && peerSnapshot.savedContent === content
+            ? peerSnapshot.savedContent
+            : savedContent.value;
+        if (latestSaved === content && latestRevision) {
+          savedContent.value = content;
+          revision = latestRevision;
+          skipped = true;
+          return;
+        }
+        const input = {
+          bookId,
+          content,
+          expectedRevision: latestRevision!
+        };
+        const result =
+          target.kind === "agents_md"
+            ? await api.writeAgentsMd(input)
+            : await api.writeDocument({ ...input, target });
+        if (disposed || key !== documentKey()) return;
+        savedContent.value = content;
+        revision = result.revision;
+        wroteSummary = "summary" in result ? result.summary : undefined;
+        sync.publishMysterySaved({
+          key: syncKey,
+          senderId: syncSenderId,
+          bookId,
+          target,
+          content,
+          revision: result.revision,
+          summary: wroteSummary
+        });
+      });
       if (disposed || key !== documentKey()) return false;
-      savedContent.value = content;
-      revision = result.revision;
-      await options.refreshBook(
-        bookId,
-        "summary" in result ? result.summary : undefined
-      );
+      if (!skipped) {
+        await options.refreshBook(bookId, wroteSummary);
+      }
       return !disposed && key === documentKey();
     } catch (error: unknown) {
       if (disposed || key !== documentKey()) return false;
@@ -198,6 +346,18 @@ export function useMysteryDocument(options: {
     revision = shown.revision;
     savedContent.value = shown.content;
     conflict.value = null;
+    const bookId = options.bookId();
+    const target = { ...options.target() };
+    const syncKey = ensureSyncSubscription(bookId, target);
+    sync.publishMysteryLoaded({
+      key: syncKey,
+      senderId: syncSenderId,
+      bookId,
+      target,
+      content: docContent.value,
+      savedContent: shown.content,
+      revision: shown.revision
+    });
     await flushDocument();
   }
 
@@ -205,6 +365,16 @@ export function useMysteryDocument(options: {
     if (!docReady.value || content === docContent.value) return;
     editClock += 1;
     docContent.value = content;
+    const bookId = options.bookId();
+    const target = options.target();
+    const syncKey = ensureSyncSubscription(bookId, target);
+    sync.publishMysteryLive({
+      key: syncKey,
+      senderId: syncSenderId,
+      bookId,
+      target,
+      content
+    });
     scheduleSave();
   }
 
@@ -214,6 +384,7 @@ export function useMysteryDocument(options: {
     disposed = true;
     loadClock += 1;
     clearTimeout(saveTimer);
+    releaseSyncSubscription();
   });
 
   return {

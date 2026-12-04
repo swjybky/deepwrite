@@ -135,6 +135,7 @@ async function searchEntries(query: string) {
     :right-pane-collapsed="rightPaneCollapsed"
     :locate-reference="locateReference"
     :versioning="versioning"
+    :floating-source="{ kind: 'mystery', bookId: manifest.id, target }"
     :body-format-kind="playerBody ? 'script' : undefined"
     :search-entries="searchEntries"
     @save="saveDocument()"

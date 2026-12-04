@@ -77,6 +77,7 @@ import editorPaneToggle from "./editorPaneToggle/en-US";
 import editorTextTools from "./editorTextTools/en-US";
 import exportLongManuscriptChapterList from "./exportLongManuscriptChapterList/en-US";
 import exportShortManuscriptDialog from "./exportShortManuscriptDialog/en-US";
+import floatingDocument from "./floatingDocument/en-US";
 import importLibraryPackageDialog from "./importLibraryPackageDialog/en-US";
 import freeModelPresentation from "./freeModelPresentation/en-US";
 import leftSidebar from "./leftSidebar/en-US";
@@ -250,6 +251,7 @@ export default {
   editorTextTools,
   exportLongManuscriptChapterList,
   exportShortManuscriptDialog,
+  floatingDocument,
   importLibraryPackageDialog,
   freeModelPresentation,
   leftSidebar,

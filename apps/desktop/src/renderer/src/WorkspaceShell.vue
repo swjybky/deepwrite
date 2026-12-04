@@ -19,11 +19,13 @@ import {
 import { storeToRefs } from "pinia";
 import type { GeneralPermissionMode } from "@deepwrite/contracts";
 import { createShortWorkspaceContentRevision } from "@deepwrite/contracts";
+import { mysteryDocumentExistsInManifest } from "@deepwrite/contracts/renderer";
 import type {
   BookTransferAction,
   BookTransferDialogMode
 } from "./components/BookTransferDialog.vue";
 import { bookBindingsTarget } from "./stores/bookBindingsDialog";
+import FloatingDocumentsLayer from "./components/FloatingDocumentsLayer.vue";
 import LeftSidebar from "./components/LeftSidebar.vue";
 import ToastHost from "./components/ToastHost.vue";
 import ConfirmHost from "./components/ConfirmHost.vue";
@@ -55,6 +57,15 @@ import {
 } from "./composables/useCatalogLibraryTransactionsCoordinator";
 import { useDraftRecoveryPersistence } from "./composables/useDraftRecoveryPersistence";
 import { useEditorAutoSaveCoordinator } from "./composables/useEditorAutoSaveCoordinator";
+import {
+  FLOATING_DOCUMENTS_PORT,
+  useFloatingDocuments
+} from "./composables/useFloatingDocuments";
+import type {
+  FloatingCatalogHostPort,
+  FloatingLongHostPort,
+  FloatingMysteryHostPort
+} from "./composables/useFloatingDocumentSession";
 import { useGeneralSettingsCoordinator } from "./composables/useGeneralSettingsCoordinator";
 import { useWorkspaceLifecycleCoordinator } from "./composables/useWorkspaceLifecycleCoordinator";
 import { useLazySubagentAuthoringController } from "./composables/useLazyFeatureControllers";
@@ -104,6 +115,7 @@ import type {
 } from "./types/workspace";
 import {
   longBookResourceId,
+  replaceLongBookSummary,
   resolveLongWorkspaceApi
 } from "./types/longWorkspace";
 import { createConversationPersistenceAdapter } from "./utils/conversationPersistence";
@@ -289,6 +301,7 @@ const {
   cancel: cancelEditorAutoSave,
   dispose: disposeEditorAutoSave,
   drain: drainEditorSaves,
+  flush: flushEditorAutoSave,
   manualSavingDocumentIds,
   schedule: scheduleEditorAutoSave,
   scheduleDirty: scheduleDirtyEditorDraftsForAutoSave,
@@ -464,6 +477,7 @@ const conversationPersistenceAdapter = createConversationPersistenceAdapter(
   {
     storage: uiStorage(),
     beforeClose: async () => {
+      await floatingDocuments.flushAll();
       if (!(await mysteryBridge.navigationPort.saveActiveEditorBeforeLeaving()))
         throw new Error(t("couldNotSaveEditorDraft"));
       await drainEditorSaves();
@@ -1672,6 +1686,83 @@ provide(OFFICIAL_MODEL_REFRESH_CONTEXT_KEY, {
   announcements: computed(() => settingsStore.modelAlertMessages),
   refresh: refreshSiteOfficialModelCatalog
 });
+const floatingDocuments = useFloatingDocuments();
+provide(FLOATING_DOCUMENTS_PORT, floatingDocuments.port);
+const floatingCatalogHost: FloatingCatalogHostPort = {
+  getDocument: (documentId) => documentById.value.get(documentId),
+  getDraft: (documentId) => editorDrafts.value[documentId],
+  isSaving: (documentId) =>
+    savingDocumentIds.value.has(documentId) ||
+    manualSavingDocumentIds.value.has(documentId),
+  isLocked: (document) =>
+    acceptingAgentEditDocumentIds.value.has(document.id) ||
+    (document.workspaceId !== undefined &&
+      acceptingAgentEditWorkspaceIds.value.has(document.workspaceId)),
+  ensureLoaded: (document) => ensureCatalogDocumentLoaded(document),
+  onLiveChange: (payload) => handleLiveDocumentChange(payload),
+  onCompositionChange: (change) => setEditorComposing(change),
+  saveNow: (payload) => applyDocument(payload),
+  flushAutoSave: (documentId) => flushEditorAutoSave(documentId)
+};
+const floatingLongHost: FloatingLongHostPort = {
+  isBookLocked: (bookId) =>
+    activeLongBookId.value === bookId && longEditorLocked.value,
+  async onDocumentSaved(result) {
+    if (activeLongBookId.value === result.bookId) {
+      await handleLongDocumentSaved(result);
+    } else {
+      longBooks.value = replaceLongBookSummary(longBooks.value, result.summary);
+    }
+  }
+};
+const floatingMysteryHost: FloatingMysteryHostPort = {
+  isBookLocked: (bookId) =>
+    mysteryBridge.activeBookId.value === bookId &&
+    mysteryBridge.openLoading.value,
+  onDocumentSaved: (bookId, summary) =>
+    mysteryBridge.handleDocumentSaved(bookId, summary)
+};
+watch(
+  () => [catalogProjection.value, documentById.value] as const,
+  ([projection, docsById]) => {
+    if (!projection) return;
+    floatingDocuments.closeWhere(
+      (win) =>
+        win.source.kind === "catalog" && !docsById.has(win.source.documentId)
+    );
+  }
+);
+watch(longBooks, (nextBooks, previousBooks) => {
+  if (!previousBooks?.length) return;
+  const nextIds = new Set(nextBooks.map((book) => book.id));
+  const removedIds = new Set(
+    previousBooks.map((book) => book.id).filter((id) => !nextIds.has(id))
+  );
+  if (removedIds.size === 0) return;
+  floatingDocuments.closeWhere(
+    (win) => win.source.kind === "long" && removedIds.has(win.source.bookId)
+  );
+});
+watch(mysteryBridge.books, (nextBooks, previousBooks) => {
+  if (!previousBooks?.length) return;
+  const nextIds = new Set(nextBooks.map((book) => book.id));
+  const removedIds = new Set(
+    previousBooks.map((book) => book.id).filter((id) => !nextIds.has(id))
+  );
+  if (removedIds.size === 0) return;
+  floatingDocuments.closeWhere(
+    (win) => win.source.kind === "mystery" && removedIds.has(win.source.bookId)
+  );
+});
+watch(mysteryBridge.activeBook, (book) => {
+  if (!book) return;
+  floatingDocuments.closeWhere(
+    (win) =>
+      win.source.kind === "mystery" &&
+      win.source.bookId === book.id &&
+      !mysteryDocumentExistsInManifest(book, win.source.target)
+  );
+});
 const catalogManuscriptFormatting = useCatalogManuscriptFormatting({
   documents,
   drafts: editorDrafts,
@@ -2409,7 +2500,8 @@ const workspaceLifecycle = useWorkspaceLifecycleCoordinator({
     disposeConversationPersistence,
     () => disposeAnalysisFeatures(),
     decompositionWorkspace.dispose,
-    () => subagentAuthoringFeature.dispose()
+    () => subagentAuthoringFeature.dispose(),
+    () => floatingDocuments.dispose()
   ],
   onError(error, operation) {
     console.error(`DeepWrite workspace lifecycle ${operation} failed:`, error);
@@ -2704,6 +2796,19 @@ onBeforeUnmount(() => {
   </div>
 
   <Teleport to="body">
+    <FloatingDocumentsLayer
+      :windows="floatingDocuments.windows.value"
+      :highlighted-key="floatingDocuments.highlightedKey.value"
+      :auto-save-enabled="editorAutoSaveEnabled"
+      :consume-initial-seed="floatingDocuments.consumeInitialSeed"
+      :register-flush-handler="floatingDocuments.registerFlushHandler"
+      :catalog-host="floatingCatalogHost"
+      :long-host="floatingLongHost"
+      :mystery-host="floatingMysteryHost"
+      @focus="floatingDocuments.focusFloating"
+      @close="floatingDocuments.closeFloating"
+      @update-rect="floatingDocuments.updateRect"
+    />
     <ChatAssistantOverlay
       v-if="chatAssistant.visible.value"
       active

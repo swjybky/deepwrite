@@ -96,6 +96,9 @@ import PreviewOutlinePopover from "./PreviewOutlinePopover.vue";
 import { useSettingsStore } from "../stores/settingsStore";
 import { AcademicReferenceCardBar } from "./lazyAppComponents";
 import { academicTreeT } from "./academic/academicTreeLabels";
+import { EMPTY_WORKSPACE_DOCUMENT } from "../data/emptyWorkspaceDocument";
+import type { FloatingDocumentSource } from "../composables/floatingDocuments";
+import { injectFloatingDocumentsPort } from "../composables/useFloatingDocuments";
 
 const t = createScopedTranslator("components.rightEditorPane");
 
@@ -134,6 +137,7 @@ const props = defineProps<{
   bodyFormatKind?: BodyTextKind | undefined;
   searchEntries?(query: string): Promise<readonly EditorEntrySearchResult[]>;
   versioning?: EditorDocumentVersionPort | undefined;
+  floatingSource?: FloatingDocumentSource | null | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -166,6 +170,31 @@ const hasViewTabs = computed(
 const showOutlineTool = computed(
   () => viewMode.value === "preview" && toolbarVisibility.value.outline
 );
+const floatingDocuments = injectFloatingDocumentsPort();
+const resolvedFloatingSource = computed<FloatingDocumentSource | null>(() => {
+  if (props.floatingSource !== undefined) {
+    return props.floatingSource;
+  }
+  if (!props.document.id || props.document.id === EMPTY_WORKSPACE_DOCUMENT.id) {
+    return null;
+  }
+  return { kind: "catalog", documentId: props.document.id };
+});
+const floatVisible = computed(() =>
+  Boolean(floatingDocuments && resolvedFloatingSource.value)
+);
+const floatActive = computed(() =>
+  Boolean(
+    resolvedFloatingSource.value &&
+    floatingDocuments?.isFloating(resolvedFloatingSource.value)
+  )
+);
+const floatDisabled = computed(() =>
+  Boolean(
+    props.document.catalogContentLoaded === false ||
+    (props.document.workspaceType === "mystery" && props.locked)
+  )
+);
 const hasTextTools = computed(
   () =>
     toolbarVisibility.value.undo ||
@@ -174,6 +203,7 @@ const hasTextTools = computed(
     toolbarVisibility.value.replace ||
     (versionVisible.value && toolbarVisibility.value.versions) ||
     (bodyFormatVisible.value && toolbarVisibility.value.format) ||
+    (floatVisible.value && toolbarVisibility.value.float) ||
     showOutlineTool.value ||
     toolbarVisibility.value.aiQuickPrompts
 );
@@ -554,6 +584,25 @@ function handleFormatBody(): void {
     return;
   }
   void formatBody();
+}
+
+function handleFloatDocument(): void {
+  const source = resolvedFloatingSource.value;
+  if (!source || !floatingDocuments || floatDisabled.value) return;
+  floatingDocuments.openFloating({
+    source,
+    title: title.value,
+    subtitle:
+      props.document.path.length > 1
+        ? props.document.path.slice(0, -1).join(" / ")
+        : props.document.eyebrow,
+    readOnly: Boolean(props.document.readOnly),
+    initialSeed: {
+      content: content.value,
+      savedContent: props.draftState?.dirty ? undefined : content.value,
+      loaded: props.document.catalogContentLoaded !== false
+    }
+  });
 }
 
 function applyLibraryMetadata(nextContent: string): void {
@@ -976,12 +1025,16 @@ onBeforeUnmount(() => {
                 ? t('formatAllManuscriptBodies')
                 : undefined
             "
+            :float-visible="floatVisible"
+            :float-active="floatActive"
+            :float-disabled="floatDisabled"
             :visibility="toolbarVisibility"
             @undo="undo"
             @redo="redo"
             @toggle-find="toggleFindPanel"
             @format="handleFormatBody"
             @versions="versionOpen = true"
+            @float="handleFloatDocument"
           />
           <PreviewOutlinePopover
             v-if="showOutlineTool"

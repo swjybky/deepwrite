@@ -47,6 +47,9 @@ export default {
   toolbarButtonAiQuickPromptsName: "AI 快捷指令",
   toolbarButtonAiQuickPromptsDescription:
     "展开自定义的通用 AI 快捷指令菜单，一键发送或填入对话输入框",
+  toolbarButtonFloatName: "悬浮",
+  toolbarButtonFloatDescription:
+    "将当前文档以软件内可编辑浮窗的形式悬浮显示，便于对照阅读与编辑",
   aiQuickPromptsTitle: "AI 快捷指令",
   aiQuickPromptsDescription:
     "维护常用的通用 AI 提示词，在所有创作空间的正文工具栏中一键调用。",

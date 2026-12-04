@@ -99,6 +99,37 @@ describe("general settings contracts", () => {
     expect(TextViewModeSchema.safeParse("reader").success).toBe(false);
   });
 
+  it("defaults editorToolbar.visibility.float to true for legacy configs and preserves explicit false", () => {
+    const defaults = createDefaultGeneralSettings();
+    expect(defaults.editorToolbar.visibility.float).toBe(true);
+
+    const legacyVisibility: Record<string, boolean> = {
+      ...defaults.editorToolbar.visibility
+    };
+    delete legacyVisibility.float;
+
+    const parsedLegacy = GeneralSettingsSchema.parse({
+      ...defaults,
+      editorToolbar: {
+        ...defaults.editorToolbar,
+        visibility: legacyVisibility
+      }
+    });
+    expect(parsedLegacy.editorToolbar.visibility.float).toBe(true);
+
+    const parsedHidden = GeneralSettingsSchema.parse({
+      ...defaults,
+      editorToolbar: {
+        ...defaults.editorToolbar,
+        visibility: {
+          ...defaults.editorToolbar.visibility,
+          float: false
+        }
+      }
+    });
+    expect(parsedHidden.editorToolbar.visibility.float).toBe(false);
+  });
+
   it("reconciles default text view mode with editor toolbar edit/preview visibility", () => {
     const defaults = createDefaultGeneralSettings();
     expect(

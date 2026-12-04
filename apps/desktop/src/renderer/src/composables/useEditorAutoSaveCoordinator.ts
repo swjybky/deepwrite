@@ -223,6 +223,23 @@ export function useEditorAutoSaveCoordinator(
     await saveChain;
   }
 
+  async function flush(documentId: string): Promise<void> {
+    if (
+      disposed ||
+      !options.enabled.value ||
+      composingDocumentIds.has(documentId)
+    ) {
+      return;
+    }
+    clearTimer(documentId);
+    if (!options.drafts.value[documentId]?.dirty) {
+      await saveChain;
+      return;
+    }
+    enqueue(() => run(documentId));
+    await saveChain;
+  }
+
   async function dispose(): Promise<void> {
     if (disposed) return;
     disposed = true;
@@ -237,6 +254,7 @@ export function useEditorAutoSaveCoordinator(
     cancel,
     dispose,
     drain,
+    flush,
     manualSavingDocumentIds,
     schedule,
     scheduleDirty,

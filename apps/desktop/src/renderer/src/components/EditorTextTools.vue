@@ -16,6 +16,9 @@ const props = defineProps<{
   formatVisible?: boolean;
   formatDisabled?: boolean;
   formatLabel?: string | undefined;
+  floatVisible?: boolean;
+  floatActive?: boolean;
+  floatDisabled?: boolean;
   visibility?: Partial<EditorToolbarVisibility> | undefined;
 }>();
 const emit = defineEmits<{
@@ -24,6 +27,7 @@ const emit = defineEmits<{
   toggleFind: [mode: "find" | "replace"];
   format: [];
   versions: [];
+  float: [];
 }>();
 
 const showUndo = computed(() => props.visibility?.undo ?? true);
@@ -35,6 +39,9 @@ const showVersions = computed(
 );
 const showFormat = computed(
   () => Boolean(props.formatVisible) && (props.visibility?.format ?? true)
+);
+const showFloat = computed(
+  () => Boolean(props.floatVisible) && (props.visibility?.float ?? true)
 );
 </script>
 
@@ -113,6 +120,22 @@ const showFormat = computed(
     @click="emit('format')"
   >
     <AppIcon name="wand" :size="16" />
+  </button>
+  <button
+    v-if="showFloat"
+    class="text-tool-button"
+    :class="{ 'is-active': floatActive }"
+    type="button"
+    :aria-label="t('floatDocument')"
+    :title="
+      floatActive ? t('focusFloatingDocument') : t('floatCurrentDocument')
+    "
+    :aria-pressed="Boolean(floatActive)"
+    :disabled="floatDisabled"
+    @mousedown.prevent
+    @click="emit('float')"
+  >
+    <AppIcon name="float-window" :size="16" />
   </button>
 </template>
 

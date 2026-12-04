@@ -55,6 +55,9 @@ export default {
   toolbarButtonAiQuickPromptsName: "AI quick prompts",
   toolbarButtonAiQuickPromptsDescription:
     "Open your custom AI quick prompt menu to send or prefill prompts in one click",
+  toolbarButtonFloatName: "Float",
+  toolbarButtonFloatDescription:
+    "Open the current document in an editable floating window for side-by-side reference",
   aiQuickPromptsTitle: "AI quick prompts",
   aiQuickPromptsDescription:
     "Manage reusable AI prompts available from the manuscript editor toolbar across all writing workspaces.",

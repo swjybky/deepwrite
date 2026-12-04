@@ -224,6 +224,16 @@ const toolbarButtons: ToolbarButtonDescriptor[] = [
     get description() {
       return t("toolbarButtonAiQuickPromptsDescription");
     }
+  },
+  {
+    id: "float",
+    icon: "float-window",
+    get label() {
+      return t("toolbarButtonFloatName");
+    },
+    get description() {
+      return t("toolbarButtonFloatDescription");
+    }
   }
 ];
 

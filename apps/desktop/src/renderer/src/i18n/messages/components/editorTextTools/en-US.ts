@@ -8,5 +8,8 @@ export default {
   findCtrlF: "Find (⌘/Ctrl+F)",
   replace: "Replace",
   replaceFCtrlH: "Replace (⌘⌥F / Ctrl+H)",
-  formatManuscript: "Format manuscript"
+  formatManuscript: "Format manuscript",
+  floatDocument: "Float",
+  floatCurrentDocument: "Open current document in a floating window",
+  focusFloatingDocument: "Bring floating window to front"
 };

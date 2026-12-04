@@ -1,9 +1,12 @@
 import { formatError } from "../i18n/errors";
 import { createScopedTranslator } from "../i18n";
+import { createId } from "@deepwrite/shared";
 import {
   computed,
+  getCurrentInstance,
   nextTick,
   onBeforeUnmount,
+  onMounted,
   ref,
   watch,
   type ComputedRef,
@@ -26,6 +29,10 @@ import {
 } from "../types/longWorkspace";
 import type { LongEditorRecoveryRecord } from "./useLongEditorRecovery";
 import { createLongDocumentLoadQueue } from "./longDocumentLoadQueue";
+import {
+  floatingDocumentSync,
+  type FloatingDocumentSync
+} from "./floatingDocumentSync";
 
 const t = createScopedTranslator("workspace.longEditorDocumentSession");
 
@@ -109,6 +116,9 @@ export function useLongEditorDocumentSession(options: {
     fileId: string
   ) => void;
   persistRecoveryForKey: (key: string) => void;
+  scheduleRecoveryWrite?: (key: string) => void;
+  onExternalContentChange?: (key: string) => void;
+  sync?: FloatingDocumentSync;
   selectionPrefetchDelayMs?: number;
   maxCleanCachedDocuments?: number;
 }): {
@@ -138,9 +148,33 @@ export function useLongEditorDocumentSession(options: {
   ) => Promise<boolean>;
   saveCurrentDocument: () => Promise<void>;
   saveAllChanges: () => Promise<boolean>;
+  notifyContentEdited: (key: string) => void;
 } {
   const { props, emit } = options;
   const { documentStates } = options;
+  const sync = options.sync ?? floatingDocumentSync;
+  const syncSenderId = createId("long-editor-session");
+  const syncSubscriptions = new Map<string, () => void>();
+  let canSubscribeSync = getCurrentInstance() === null;
+  if (!canSubscribeSync) {
+    onMounted(() => {
+      if (disposed) return;
+      canSubscribeSync = true;
+      for (const [key, state] of Object.entries(documentStates.value)) {
+        if (!state?.loaded) continue;
+        ensureSyncSubscription(key);
+        sync.publishLongLoaded({
+          key,
+          senderId: syncSenderId,
+          bookId: state.bookId,
+          fileId: state.file.id,
+          content: state.content,
+          savedContent: state.savedContent,
+          file: state.file
+        });
+      }
+    });
+  }
   const heldSelectionFile = ref<LongWorkspaceSelectionFile | null>(null);
   const workspaceSavePending = ref(false);
   const manualSaving = ref(false);
@@ -170,6 +204,84 @@ export function useLongEditorDocumentSession(options: {
 
   function stateKey(fileId: string, bookId = props.bookId): string {
     return `${bookId}\u0000${fileId}`;
+  }
+
+  function ensureSyncSubscription(key: string): void {
+    if (disposed || !canSubscribeSync || syncSubscriptions.has(key)) return;
+    const unsubscribe = sync.subscribeLong(key, syncSenderId, (event) => {
+      const state = documentStates.value[key];
+      if (!state) return;
+      if (event.type === "live") {
+        if (!state.loaded || state.content === event.content) return;
+        state.content = event.content;
+        if (state.content === state.savedContent) {
+          options.clearRecoveryRecordForKey(key, state.bookId, state.file.id);
+        } else if (options.scheduleRecoveryWrite) {
+          options.scheduleRecoveryWrite(key);
+        } else {
+          options.persistRecoveryForKey(key);
+        }
+        options.onExternalContentChange?.(key);
+        return;
+      }
+      if (event.type === "saved") {
+        replaceDocumentState(key, {
+          ...state,
+          file: event.result?.file ?? state.file,
+          savedContent: event.content,
+          saving: false,
+          loaded: true,
+          loadError: null
+        });
+        if (state.content === event.content) {
+          options.clearRecoveryRecordForKey(
+            key,
+            state.bookId,
+            event.result?.file.id ?? state.file.id
+          );
+        } else {
+          options.persistRecoveryForKey(key);
+        }
+        return;
+      }
+      if (
+        event.type === "loaded" &&
+        state.loaded &&
+        state.content === state.savedContent &&
+        state.content !== event.content
+      ) {
+        replaceDocumentState(key, {
+          ...state,
+          file: event.file ?? state.file,
+          content: event.content,
+          savedContent: event.savedContent,
+          loading: false,
+          loadError: null
+        });
+        options.onExternalContentChange?.(key);
+      }
+    });
+    syncSubscriptions.set(key, unsubscribe);
+  }
+
+  function releaseSyncSubscription(key: string): void {
+    const unsubscribe = syncSubscriptions.get(key);
+    if (!unsubscribe) return;
+    syncSubscriptions.delete(key);
+    unsubscribe();
+  }
+
+  function notifyContentEdited(key: string): void {
+    const state = documentStates.value[key];
+    if (!state || !state.loaded) return;
+    ensureSyncSubscription(key);
+    sync.publishLongLive({
+      key,
+      senderId: syncSenderId,
+      bookId: state.bookId,
+      fileId: state.file.id,
+      content: state.content
+    });
   }
 
   const currentState = computed<LongDocumentState | undefined>(() => {
@@ -251,6 +363,7 @@ export function useLongEditorDocumentSession(options: {
       delete nextDocs[key];
       documentAccessOrder.delete(key);
       requestClockByFile.delete(key);
+      releaseSyncSubscription(key);
     }
     documentStates.value = nextDocs;
   }
@@ -431,6 +544,7 @@ export function useLongEditorDocumentSession(options: {
     if (selectedFile.inlineContent !== undefined) {
       const key = stateKey(selectedFile.file.id, bookId);
       const content = selectedFile.inlineContent;
+      ensureSyncSubscription(key);
       replaceDocumentState(key, {
         bookId,
         file: selectedFile.file,
@@ -440,6 +554,15 @@ export function useLongEditorDocumentSession(options: {
         saving: false,
         loaded: true,
         loadError: null
+      });
+      sync.publishLongLoaded({
+        key,
+        senderId: syncSenderId,
+        bookId,
+        fileId: selectedFile.file.id,
+        content,
+        savedContent: content,
+        file: selectedFile.file
       });
       return;
     }
@@ -526,8 +649,23 @@ export function useLongEditorDocumentSession(options: {
         const recovery = editable
           ? options.readRecoveryRecord(bookId, firstPage.file.id)
           : null;
+        ensureSyncSubscription(key);
+        const peerSnapshot = sync.getLongSnapshot(key);
+        const usePeerDraft =
+          !force &&
+          !recovery &&
+          editable &&
+          sync.hasOtherLongSubscribers(key, syncSenderId) &&
+          Boolean(
+            peerSnapshot?.loaded &&
+            peerSnapshot.content !== peerSnapshot.savedContent
+          );
         const recoveredContent =
-          recovery && recovery.content !== content ? recovery.content : content;
+          recovery && recovery.content !== content
+            ? recovery.content
+            : usePeerDraft && peerSnapshot
+              ? peerSnapshot.content
+              : content;
         replaceDocumentState(key, {
           bookId,
           file: firstPage.file,
@@ -537,6 +675,15 @@ export function useLongEditorDocumentSession(options: {
           saving: false,
           loaded: true,
           loadError: null
+        });
+        sync.publishLongLoaded({
+          key,
+          senderId: syncSenderId,
+          bookId,
+          fileId: firstPage.file.id,
+          content: recoveredContent,
+          savedContent: content,
+          file: firstPage.file
         });
         if (recovery?.content === content) {
           options.clearRecoveryRecordForKey(key, bookId, firstPage.file.id);
@@ -689,38 +836,75 @@ export function useLongEditorDocumentSession(options: {
 
     const bookId = state.bookId;
     const submittedContent = state.content;
+    ensureSyncSubscription(key);
     replaceDocumentState(key, { ...state, saving: true });
     try {
-      const result = await api.writeDocument({
-        bookId,
-        fileId: state.file.id,
-        content: submittedContent
-      });
-      const latest = documentStates.value[key];
-      if (!latest) return false;
-      replaceDocumentState(key, {
-        ...latest,
-        file: result.file,
-        savedContent: submittedContent,
-        saving: false,
-        loaded: true,
-        loadError: null
-      });
-      evictCleanDocumentStatesIfNeeded();
-      emit("saved", result);
-      if (
-        props.bookId === bookId &&
-        !props.selection?.key.startsWith("chapter:") &&
-        options.currentSelectionFile.value?.file.id === result.file.id
-      ) {
-        emit("contextChange", {
+      let wroteResult: LongWriteDocumentResult | undefined;
+      let skippedBecauseAlreadySaved = false;
+      await sync.serializeLongWrite(key, async () => {
+        const peerSnapshot = sync.getLongSnapshot(key);
+        const latestBeforeWrite = documentStates.value[key];
+        const latestSaved =
+          peerSnapshot?.loaded && peerSnapshot.savedContent === submittedContent
+            ? peerSnapshot.savedContent
+            : latestBeforeWrite?.savedContent;
+        if (latestSaved === submittedContent) {
+          skippedBecauseAlreadySaved = true;
+          if (latestBeforeWrite) {
+            replaceDocumentState(key, {
+              ...latestBeforeWrite,
+              file: peerSnapshot?.file ?? latestBeforeWrite.file,
+              savedContent: submittedContent,
+              saving: false,
+              loaded: true,
+              loadError: null
+            });
+          }
+          return;
+        }
+        const result = await api.writeDocument({
           bookId,
-          fileId: result.file.id
+          fileId: state.file.id,
+          content: submittedContent
         });
+        wroteResult = result;
+        const latest = documentStates.value[key];
+        if (!latest) return;
+        replaceDocumentState(key, {
+          ...latest,
+          file: result.file,
+          savedContent: submittedContent,
+          saving: false,
+          loaded: true,
+          loadError: null
+        });
+        sync.publishLongSaved({
+          key,
+          senderId: syncSenderId,
+          bookId,
+          fileId: state.file.id,
+          content: submittedContent,
+          result
+        });
+      });
+      if (!documentStates.value[key]) return false;
+      evictCleanDocumentStatesIfNeeded();
+      if (wroteResult && !skippedBecauseAlreadySaved) {
+        emit("saved", wroteResult);
+        if (
+          props.bookId === bookId &&
+          !props.selection?.key.startsWith("chapter:") &&
+          options.currentSelectionFile.value?.file.id === wroteResult.file.id
+        ) {
+          emit("contextChange", {
+            bookId,
+            fileId: wroteResult.file.id
+          });
+        }
       }
       const savedState = documentStates.value[key];
       if (savedState?.content === savedState?.savedContent) {
-        options.clearRecoveryRecordForKey(key, bookId, result.file.id);
+        options.clearRecoveryRecordForKey(key, bookId, savedState.file.id);
       } else if (savedState) {
         options.persistRecoveryForKey(key);
       }
@@ -1210,6 +1394,10 @@ export function useLongEditorDocumentSession(options: {
     cancelSelectionPrefetch();
     documentLoadQueue.dispose();
     cancelAutoSave();
+    for (const unsubscribe of syncSubscriptions.values()) {
+      unsubscribe();
+    }
+    syncSubscriptions.clear();
     worldbuildingPrefetchRequest += 1;
     requestClockByFile.clear();
     inflightDocumentLoads.clear();
@@ -1255,6 +1443,7 @@ export function useLongEditorDocumentSession(options: {
     ensureDocumentsLoaded,
     saveDocumentState,
     saveCurrentDocument,
-    saveAllChanges
+    saveAllChanges,
+    notifyContentEdited
   };
 }

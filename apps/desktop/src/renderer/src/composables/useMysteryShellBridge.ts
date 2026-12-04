@@ -2,6 +2,7 @@ import { storeToRefs } from "pinia";
 import { computed, nextTick, onScopeDispose, ref, type Ref } from "vue";
 import type {
   CreateMysteryBookInput,
+  MysteryBookSummary,
   MysteryStageId,
   SystemEventEnvelope
 } from "@deepwrite/contracts";
@@ -232,6 +233,12 @@ export function useMysteryShellBridge(options: MysteryShellBridgeOptions) {
     mutationPending,
     activeConversation,
     sendReady,
+    async handleDocumentSaved(bookId: string, summary?: MysteryBookSummary) {
+      if (summary) store.upsertSummary(summary);
+      if (store.activeBookId === bookId) {
+        await store.refreshActiveBook(bookId);
+      }
+    },
     externalControlPorts,
     treePorts: {
       mysteryBooks: books,

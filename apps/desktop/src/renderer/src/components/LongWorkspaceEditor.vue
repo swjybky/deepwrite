@@ -94,6 +94,8 @@ import {
 import { useTextViewMode } from "../composables/useTextViewMode";
 import { useLongEntryReorder } from "../composables/useLongEntryReorder";
 import { vLongPressReorder } from "../directives/longPressReorder";
+import type { FloatingDocumentSource } from "../composables/floatingDocuments";
+import { injectFloatingDocumentsPort } from "../composables/useFloatingDocuments";
 
 const DocumentVersionDialog = defineAsyncComponent(
   () => import("./DocumentVersionDialog.vue")
@@ -205,6 +207,65 @@ const showMainOutlineTool = computed(
     canUseTextTools.value &&
     toolbarVisibility.value.outline
 );
+const floatingDocuments = injectFloatingDocumentsPort();
+const floatingSource = computed<FloatingDocumentSource | null>(() => {
+  const file = currentSelectionFile.value;
+  if (
+    !floatingDocuments ||
+    !canUseTextTools.value ||
+    !file ||
+    currentIsStructuredText.value ||
+    currentIsForeshadowingView.value ||
+    !isEditableLongFile(file.file)
+  ) {
+    return null;
+  }
+  return {
+    kind: "long",
+    bookId: props.bookId,
+    fileId: file.file.id
+  };
+});
+const floatVisible = computed(() => Boolean(floatingSource.value));
+const floatActive = computed(() =>
+  Boolean(
+    floatingSource.value && floatingDocuments?.isFloating(floatingSource.value)
+  )
+);
+const floatDisabled = computed(
+  () => isDocumentContentBusy.value || !currentState.value?.loaded
+);
+function handleFloatDocument(): void {
+  const source = floatingSource.value;
+  const file = currentSelectionFile.value;
+  const state = currentState.value;
+  if (!source || !file || !state?.loaded || !floatingDocuments) return;
+  const docTitle =
+    currentIsPlotPointStoryline.value && currentStoryPlot.value
+      ? currentStoryPlot.value.title
+      : currentDocumentTitle.value;
+  const breadcrumbs = props.selection?.breadcrumbs ?? [];
+  const subtitleParts =
+    file.label && file.label !== docTitle
+      ? [...breadcrumbs, file.label]
+      : breadcrumbs;
+  floatingDocuments.openFloating({
+    source,
+    title: docTitle,
+    subtitle: subtitleParts.join(" / "),
+    readOnly: Boolean(
+      file.readOnly ||
+      file.inlineContent !== undefined ||
+      !isEditableLongFile(file.file)
+    ),
+    initialSeed: {
+      content: state.content,
+      savedContent: state.savedContent,
+      loaded: state.loaded,
+      file: state.file
+    }
+  });
+}
 const hasMainTextTools = computed(
   () =>
     toolbarVisibility.value.undo ||
@@ -213,6 +274,7 @@ const hasMainTextTools = computed(
     toolbarVisibility.value.replace ||
     (versionVisible.value && toolbarVisibility.value.versions) ||
     (bodyFormatVisible.value && toolbarVisibility.value.format) ||
+    (floatVisible.value && toolbarVisibility.value.float) ||
     showMainOutlineTool.value ||
     toolbarVisibility.value.aiQuickPrompts
 );
@@ -227,6 +289,7 @@ const hasStoryPlotTextTools = computed(
     toolbarVisibility.value.replace ||
     (versionVisible.value && toolbarVisibility.value.versions) ||
     (bodyFormatVisible.value && toolbarVisibility.value.format) ||
+    (floatVisible.value && toolbarVisibility.value.float) ||
     showStoryPlotOutlineTool.value ||
     toolbarVisibility.value.aiQuickPrompts
 );
@@ -1084,6 +1147,8 @@ const entryNavigation = computed(() => ({
   storyPlot: previewEntryOrder("storyPlot", currentStoryPlots.value)
 }));
 
+let resetHistoryFromSession: () => void = () => {};
+
 const {
   workspaceSavePending,
   manualSaving,
@@ -1096,7 +1161,8 @@ const {
   loadSelectedDocument,
   ensureDocumentsLoaded,
   saveCurrentDocument,
-  saveAllChanges
+  saveAllChanges,
+  notifyContentEdited
 } = useLongEditorDocumentSession({
   props,
   emit,
@@ -1121,7 +1187,16 @@ const {
   savePlotPointContent,
   readRecoveryRecord,
   clearRecoveryRecordForKey,
-  persistRecoveryForKey
+  persistRecoveryForKey,
+  scheduleRecoveryWrite,
+  onExternalContentChange: (key) => {
+    if (
+      currentSelectionFile.value &&
+      stateKey(currentSelectionFile.value.file.id) === key
+    ) {
+      resetHistoryFromSession();
+    }
+  }
 });
 const {
   visible: versionVisible,
@@ -1251,8 +1326,10 @@ const {
   updateVisibleContent: (content) => historyHost.updateVisibleContent(content),
   scrollEditorToRange: (input, start) => revealTextareaOffset(input, start),
   clearRecoveryRecordForKey,
-  scheduleRecoveryWrite
+  scheduleRecoveryWrite,
+  onContentEdited: notifyContentEdited
 });
+resetHistoryFromSession = resetEditorHistory;
 
 watch(
   currentVisibleContent,
@@ -2003,12 +2080,16 @@ onBeforeUnmount(() => {
                 :version-visible="versionVisible"
                 :format-visible="bodyFormatVisible"
                 :format-disabled="bodyFormatDisabled"
+                :float-visible="floatVisible"
+                :float-active="floatActive"
+                :float-disabled="floatDisabled"
                 :visibility="toolbarVisibility"
                 @undo="undo"
                 @redo="redo"
                 @toggle-find="toggleFindPanel"
                 @format="formatBody"
                 @versions="versionOpen = true"
+                @float="handleFloatDocument"
               />
               <PreviewOutlinePopover
                 v-if="showMainOutlineTool"
@@ -2254,12 +2335,16 @@ onBeforeUnmount(() => {
                       :version-visible="versionVisible"
                       :format-visible="bodyFormatVisible"
                       :format-disabled="bodyFormatDisabled"
+                      :float-visible="floatVisible"
+                      :float-active="floatActive"
+                      :float-disabled="floatDisabled"
                       :visibility="toolbarVisibility"
                       @undo="undo"
                       @redo="redo"
                       @toggle-find="toggleFindPanel"
                       @format="formatBody"
                       @versions="versionOpen = true"
+                      @float="handleFloatDocument"
                     />
                     <PreviewOutlinePopover
                       v-if="showStoryPlotOutlineTool"

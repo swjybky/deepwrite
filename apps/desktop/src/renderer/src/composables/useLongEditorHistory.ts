@@ -35,6 +35,7 @@ export function useLongEditorHistory(options: {
     fileId: string
   ) => void;
   scheduleRecoveryWrite: (key: string) => void;
+  onContentEdited?: (key: string) => void;
 }): {
   textHistory: ReturnType<typeof createBoundedTextHistory>;
   historyVersion: Ref<number>;
@@ -133,6 +134,7 @@ export function useLongEditorHistory(options: {
     } else {
       options.scheduleRecoveryWrite(key);
     }
+    options.onContentEdited?.(key);
   }
 
   function handleEditorBeforeInput(event: InputEvent): void {

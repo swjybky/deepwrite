@@ -414,4 +414,43 @@ describe("editor auto-save coordinator", () => {
     await disposing;
     expect(disposed).toBe(true);
   });
+
+  it("flushes a pending dirty document immediately without waiting for debounce", async () => {
+    vi.useFakeTimers();
+    let clearFirstDraft = () => {};
+    const { coordinator, drafts, persist } = harness(
+      vi.fn(async () => {
+        clearFirstDraft();
+        return "saved" as const;
+      }),
+      { debounceMs: 800 }
+    );
+    clearFirstDraft = () => {
+      const next = { ...drafts.value };
+      delete next.first;
+      drafts.value = next;
+    };
+    drafts.value = {
+      ...drafts.value,
+      second: draft("第二份草稿")
+    };
+    coordinator.schedule("first");
+    coordinator.schedule("second");
+
+    await coordinator.flush("first");
+
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(persist).toHaveBeenCalledWith(
+      {
+        id: "first",
+        title: "测试标题",
+        content: "草稿 A"
+      },
+      false
+    );
+    expect(drafts.value.first).toBeUndefined();
+    expect(drafts.value.second?.dirty).toBe(true);
+
+    await coordinator.dispose();
+  });
 });

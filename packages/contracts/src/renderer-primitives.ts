@@ -364,7 +364,8 @@ export const EDITOR_TOOLBAR_BUTTON_IDS = [
   "versions",
   "format",
   "outline",
-  "aiQuickPrompts"
+  "aiQuickPrompts",
+  "float"
 ] as const;
 
 export const EDITOR_TOOLBAR_AI_PROMPT_MAX_ITEMS = 50;
@@ -382,7 +383,8 @@ export function createDefaultEditorToolbarVisibility(): EditorToolbarVisibility 
     versions: true,
     format: true,
     outline: true,
-    aiQuickPrompts: true
+    aiQuickPrompts: true,
+    float: true
   };
 }
 

@@ -16,6 +16,7 @@ export type IconName =
   | "edit"
   | "external"
   | "file"
+  | "float-window"
   | "folder"
   | "globe"
   | "grid"

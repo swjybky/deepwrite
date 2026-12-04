@@ -77,6 +77,7 @@ import editorPaneToggle from "./editorPaneToggle/zh-CN";
 import editorTextTools from "./editorTextTools/zh-CN";
 import exportLongManuscriptChapterList from "./exportLongManuscriptChapterList/zh-CN";
 import exportShortManuscriptDialog from "./exportShortManuscriptDialog/zh-CN";
+import floatingDocument from "./floatingDocument/zh-CN";
 import importLibraryPackageDialog from "./importLibraryPackageDialog/zh-CN";
 import freeModelPresentation from "./freeModelPresentation/zh-CN";
 import leftSidebar from "./leftSidebar/zh-CN";
@@ -250,6 +251,7 @@ export default {
   editorTextTools,
   exportLongManuscriptChapterList,
   exportShortManuscriptDialog,
+  floatingDocument,
   importLibraryPackageDialog,
   freeModelPresentation,
   leftSidebar,
