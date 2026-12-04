@@ -1,6 +1,6 @@
 {
   "name": "@deepwrite/desktop",
-  "version": "1.9.2",
+  "version": "1.9.8",
   "description": "DeepWrite local desktop writing client",
   "private": true,
   "type": "module",
