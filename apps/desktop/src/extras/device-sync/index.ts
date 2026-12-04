@@ -10,6 +10,7 @@ import {
   DeviceSyncWorkspaceCommandEnvelopeSchema,
   createEnvelope,
   dispatchSyncRequest,
+  isBuiltinSyncItem,
   syncErrorMessage,
   syncResponseSchema,
   type CommandEnvelope,
@@ -94,6 +95,7 @@ export function createDesktopDeviceSync(
         validate: async (item) => {
           await request({ operation: "validate", item });
         },
+        supportsItem: (item) => !isBuiltinSyncItem(item),
         recover: async () => {
           await initialization.recover();
         },

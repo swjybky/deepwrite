@@ -2,6 +2,7 @@ import { syncIssueMessage } from "../localization/sync-display-text";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  isBuiltinCatalogProjectId,
   syncItemSchema,
   syncKey,
   DeviceSyncTitleSchema,
@@ -35,6 +36,7 @@ export async function syncRegistrations(userDataPath: string) {
   if (catalog)
     for (const entry of DeviceSyncCatalogRegistrySchema.parse(catalog)
       .projects) {
+      if (isBuiltinCatalogProjectId(entry.id)) continue;
       result.push({
         id: entry.id,
         kind: entry.domain,

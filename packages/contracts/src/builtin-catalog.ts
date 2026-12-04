@@ -40,6 +40,15 @@ const builtinSkillLibraryIdSet = new Set<string>(BUILTIN_SKILL_LIBRARY_IDS);
 const builtinSkillGroupIdSet = new Set<string>(BUILTIN_SKILL_GROUP_IDS);
 const builtinAgentTeamIdSet = new Set<string>(BUILTIN_AGENT_TEAM_IDS);
 
+export function isBuiltinCatalogLibraryId(
+  domain: "material" | "skill",
+  id: string
+): boolean {
+  return domain === "material"
+    ? builtinMaterialLibraryIdSet.has(id)
+    : builtinSkillLibraryIdSet.has(id);
+}
+
 export function isBuiltinCatalogProjectId(id: string): boolean {
   return (
     builtinMaterialLibraryIdSet.has(id) ||

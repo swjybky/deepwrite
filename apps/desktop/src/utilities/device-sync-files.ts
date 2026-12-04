@@ -8,6 +8,7 @@ import {
   assertLongProjectIndexMetadata,
   assertProjectSyncItem,
   checkedSyncItem,
+  isBuiltinSyncItem,
   safeSyncFile,
   type ProjectSyncItem,
   SyncItemValidationError,
@@ -81,6 +82,8 @@ export function validateDesktopSyncItem(
   assertProjectSyncItem(raw);
   assertDeviceSyncFileCount(Object.keys(raw.files).length);
   const item = checkedSyncItem(raw);
+  if (isBuiltinSyncItem(item))
+    throw new Error("内置资料库和分组不作为用户项目同步。");
   const decoded: unknown = JSON.parse(item.files["deepwrite.json"] ?? "null");
   const manifest =
     item.kind === "book"

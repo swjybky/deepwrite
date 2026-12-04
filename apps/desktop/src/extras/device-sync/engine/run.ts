@@ -224,6 +224,20 @@ export async function runSync(
         plan.candidates[0]?.revision ??
         metadata.baselines[key]?.revision;
       if (!identity) continue;
+      if (
+        initial === null &&
+        plan.item &&
+        options.workspace.supportsItem?.(plan.item) === false
+      ) {
+        const matched = plan.candidates.find((entry) =>
+          sameSyncContent(entry.item, plan.item)
+        )?.revision;
+        if (matched) {
+          published[key] = matched;
+          accepted[key] = { revision: matched, item: null };
+          continue;
+        }
+      }
       if (plan.item)
         await options.workspace.validate(checkedSyncItem(plan.item));
       const dependencyIssue = syncDependencyIssue({
