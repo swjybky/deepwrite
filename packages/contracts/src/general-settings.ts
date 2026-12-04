@@ -20,7 +20,10 @@ import {
 } from "./session/attachments";
 
 /** Chinese prose is estimated at roughly one token per character. */
-import { maxTextAttachmentCharactersForBudget } from "./renderer-primitives";
+import {
+  maxTextAttachmentCharactersForBudget,
+  resolveEffectiveTextViewMode
+} from "./renderer-primitives";
 export {
   createDefaultGeneralSettings,
   maxTextAttachmentCharactersForBudget
@@ -79,6 +82,10 @@ export const GeneralSettingsSchema = z
   })
   .transform((settings) => ({
     ...settings,
+    defaultTextViewMode: resolveEffectiveTextViewMode(
+      settings.defaultTextViewMode,
+      settings.editorToolbar.visibility
+    ),
     textAttachmentMaxCharacters: Math.min(
       settings.textAttachmentMaxCharacters,
       maxTextAttachmentCharactersForBudget(

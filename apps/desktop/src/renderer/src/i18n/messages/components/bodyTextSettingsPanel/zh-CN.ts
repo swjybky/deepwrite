@@ -22,6 +22,8 @@ export default {
     "自定义正文编辑器顶部工具栏中显示的按钮。仅控制显示或隐藏，不改变按钮顺序。",
   restoreToolbarDefaults: "恢复默认",
   showToolbarButton: "显示「{name}」按钮",
+  toolbarModeKeepOneVisibleHint: "至少保留一个视图按钮",
+  defaultTextModeOptionHiddenHint: "对应工具栏按钮已隐藏，请先在下方重新显示",
   toolbarButtonEditName: "编辑",
   toolbarButtonEditDescription: "切换到源码编辑模式",
   toolbarButtonPreviewName: "预览",

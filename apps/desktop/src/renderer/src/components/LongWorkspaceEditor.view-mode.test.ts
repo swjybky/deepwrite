@@ -18,6 +18,7 @@ import type {
   TextViewMode
 } from "@deepwrite/contracts";
 import type { LongWorkspaceSelection } from "../types/longWorkspace";
+import { useSettingsStore } from "../stores/settingsStore";
 import LongWorkspaceEditor from "./LongWorkspaceEditor.vue";
 
 const renderer = createRenderer({
@@ -145,7 +146,9 @@ async function setupEditor(defaultViewMode: TextViewMode = "preview") {
         })
     })
   );
-  app.use(createPinia());
+  const pinia = createPinia();
+  app.use(pinia);
+  const settingsStore = useSettingsStore(pinia);
   app.provide(ssrContextKey, {});
   app.mount({});
   apps.push(app);
@@ -164,7 +167,15 @@ async function setupEditor(defaultViewMode: TextViewMode = "preview") {
     state.updateCurrentContent(content);
   }
 
-  return { props, state, edit, readDocument, writeDocument, refreshFile };
+  return {
+    props,
+    state,
+    settingsStore,
+    edit,
+    readDocument,
+    writeDocument,
+    refreshFile
+  };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -386,6 +397,69 @@ describe("long editor view mode across document refreshes", () => {
     props.selection = selection("file-chapter-1", true);
     await nextTick();
 
+    expect(state.viewMode).toBe("preview");
+  });
+
+  it("switches active view mode when edit or preview toolbar button is hidden and keeps read-only preview", async () => {
+    const { props, state, settingsStore } = await setupEditor("edit");
+    expect(state.viewMode).toBe("edit");
+
+    settingsStore.generalSettings = {
+      ...settingsStore.generalSettings,
+      editorToolbar: {
+        ...settingsStore.generalSettings.editorToolbar,
+        visibility: {
+          ...settingsStore.generalSettings.editorToolbar.visibility,
+          edit: false,
+          preview: true
+        }
+      }
+    };
+    await nextTick();
+    expect(state.viewMode).toBe("preview");
+
+    settingsStore.generalSettings = {
+      ...settingsStore.generalSettings,
+      editorToolbar: {
+        ...settingsStore.generalSettings.editorToolbar,
+        visibility: {
+          ...settingsStore.generalSettings.editorToolbar.visibility,
+          edit: true,
+          preview: false
+        }
+      }
+    };
+    await nextTick();
+    expect(state.viewMode).toBe("edit");
+
+    props.selection = selection("file-read-only", true);
+    await nextTick();
+    expect(state.viewMode).toBe("preview");
+
+    settingsStore.generalSettings = {
+      ...settingsStore.generalSettings,
+      editorToolbar: {
+        ...settingsStore.generalSettings.editorToolbar,
+        visibility: {
+          ...settingsStore.generalSettings.editorToolbar.visibility,
+          edit: true,
+          preview: true
+        }
+      }
+    };
+    await nextTick();
+    settingsStore.generalSettings = {
+      ...settingsStore.generalSettings,
+      editorToolbar: {
+        ...settingsStore.generalSettings.editorToolbar,
+        visibility: {
+          ...settingsStore.generalSettings.editorToolbar.visibility,
+          edit: true,
+          preview: false
+        }
+      }
+    };
+    await nextTick();
     expect(state.viewMode).toBe("preview");
   });
 });

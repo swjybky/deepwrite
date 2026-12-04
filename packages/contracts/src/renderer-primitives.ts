@@ -39,10 +39,11 @@ import type { BodyTextFormats } from "./body-text-format";
 import type { BookImageReference } from "./book-images";
 import type { CreativePlotStage } from "./catalog/plot-stages";
 import type {
+  EditorToolbarButtonId,
   EditorToolbarSettings,
   EditorToolbarVisibility
 } from "./editor-toolbar";
-import type { GeneralSettings } from "./general-settings";
+import type { GeneralSettings, TextViewMode } from "./general-settings";
 import type {
   LibraryAgentDomain,
   LibraryAgentProfile,
@@ -383,6 +384,37 @@ export function createDefaultEditorToolbarVisibility(): EditorToolbarVisibility 
     outline: true,
     aiQuickPrompts: true
   };
+}
+
+export function normalizeEditorToolbarVisibility(
+  visibility: EditorToolbarVisibility,
+  preferredMode: TextViewMode = "edit"
+): EditorToolbarVisibility {
+  if (visibility.edit || visibility.preview) {
+    return { ...visibility };
+  }
+  return preferredMode === "preview"
+    ? { ...visibility, preview: true }
+    : { ...visibility, edit: true };
+}
+
+export function resolveEffectiveTextViewMode(
+  mode: TextViewMode,
+  visibility: Pick<EditorToolbarVisibility, "edit" | "preview">
+): TextViewMode {
+  if (visibility.edit && !visibility.preview) return "edit";
+  if (!visibility.edit && visibility.preview) return "preview";
+  if (!visibility.edit && !visibility.preview) return "edit";
+  return mode;
+}
+
+export function isEditorToolbarButtonHideLocked(
+  visibility: Pick<EditorToolbarVisibility, "edit" | "preview">,
+  id: EditorToolbarButtonId
+): boolean {
+  if (id === "edit") return visibility.edit && !visibility.preview;
+  if (id === "preview") return visibility.preview && !visibility.edit;
+  return false;
 }
 
 export function createDefaultEditorToolbarSettings(): EditorToolbarSettings {

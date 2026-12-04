@@ -4,7 +4,8 @@ import {
   EDITOR_TOOLBAR_AI_PROMPT_MAX_ITEMS,
   EDITOR_TOOLBAR_AI_PROMPT_NAME_MAX_LENGTH,
   EDITOR_TOOLBAR_BUTTON_IDS,
-  createDefaultEditorToolbarVisibility
+  createDefaultEditorToolbarVisibility,
+  normalizeEditorToolbarVisibility
 } from "./renderer-primitives";
 export {
   EDITOR_TOOLBAR_AI_PROMPT_CONTENT_MAX_LENGTH,
@@ -12,7 +13,10 @@ export {
   EDITOR_TOOLBAR_AI_PROMPT_NAME_MAX_LENGTH,
   EDITOR_TOOLBAR_BUTTON_IDS,
   createDefaultEditorToolbarSettings,
-  createDefaultEditorToolbarVisibility
+  createDefaultEditorToolbarVisibility,
+  isEditorToolbarButtonHideLocked,
+  normalizeEditorToolbarVisibility,
+  resolveEffectiveTextViewMode
 } from "./renderer-primitives";
 
 const _EditorToolbarButtonIdSchema = z.enum(EDITOR_TOOLBAR_BUTTON_IDS);
@@ -20,7 +24,7 @@ export type EditorToolbarButtonId = z.infer<
   typeof _EditorToolbarButtonIdSchema
 >;
 
-const EditorToolbarVisibilitySchema = z.object({
+const RawEditorToolbarVisibilitySchema = z.object({
   edit: z.boolean().default(true),
   preview: z.boolean().default(true),
   undo: z.boolean().default(true),
@@ -33,8 +37,13 @@ const EditorToolbarVisibilitySchema = z.object({
   aiQuickPrompts: z.boolean().default(true)
 });
 export type EditorToolbarVisibility = z.infer<
-  typeof EditorToolbarVisibilitySchema
+  typeof RawEditorToolbarVisibilitySchema
 >;
+
+const EditorToolbarVisibilitySchema =
+  RawEditorToolbarVisibilitySchema.transform((visibility) =>
+    normalizeEditorToolbarVisibility(visibility)
+  );
 
 const EditorToolbarAiActionModeSchema = z.enum(["send", "fill"]);
 export type EditorToolbarAiActionMode = z.infer<

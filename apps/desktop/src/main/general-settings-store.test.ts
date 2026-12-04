@@ -486,4 +486,99 @@ describe("GeneralSettingsStore", () => {
       }
     });
   });
+
+  it("reconciles persisted defaultTextViewMode and edit/preview toolbar visibility on load and save", async () => {
+    const { root, store } = await createStore();
+    const defaults = createDefaultGeneralSettings();
+    await mkdir(join(root, "config"));
+
+    await writeFile(
+      store.settingsPath,
+      JSON.stringify({
+        version: 2,
+        ...defaults,
+        defaultTextViewMode: "edit",
+        editorToolbar: {
+          ...defaults.editorToolbar,
+          visibility: {
+            ...defaults.editorToolbar.visibility,
+            edit: false,
+            preview: true
+          }
+        }
+      })
+    );
+    expect((await store.list()).settings).toMatchObject({
+      defaultTextViewMode: "preview",
+      editorToolbar: {
+        visibility: expect.objectContaining({ edit: false, preview: true })
+      }
+    });
+
+    await writeFile(
+      store.settingsPath,
+      JSON.stringify({
+        version: 2,
+        ...defaults,
+        defaultTextViewMode: "preview",
+        editorToolbar: {
+          ...defaults.editorToolbar,
+          visibility: {
+            ...defaults.editorToolbar.visibility,
+            edit: true,
+            preview: false
+          }
+        }
+      })
+    );
+    expect(
+      (await new GeneralSettingsStore(root).list()).settings
+    ).toMatchObject({
+      defaultTextViewMode: "edit",
+      editorToolbar: {
+        visibility: expect.objectContaining({ edit: true, preview: false })
+      }
+    });
+
+    const bothHidden = {
+      ...defaults,
+      defaultTextViewMode: "preview" as const,
+      editorToolbar: {
+        ...defaults.editorToolbar,
+        visibility: {
+          ...defaults.editorToolbar.visibility,
+          edit: false,
+          preview: false
+        }
+      }
+    };
+    await writeFile(
+      store.settingsPath,
+      JSON.stringify({ version: 2, ...bothHidden })
+    );
+    expect(
+      (await new GeneralSettingsStore(root).list()).settings
+    ).toMatchObject({
+      defaultTextViewMode: "edit",
+      editorToolbar: {
+        visibility: expect.objectContaining({ edit: true, preview: false })
+      }
+    });
+
+    const saved = await store.save(bothHidden);
+    expect(saved.settings).toMatchObject({
+      defaultTextViewMode: "edit",
+      editorToolbar: {
+        visibility: expect.objectContaining({ edit: true, preview: false })
+      }
+    });
+    expect(
+      (await new GeneralSettingsStore(root).list()).settings
+    ).toMatchObject({
+      defaultTextViewMode: "edit",
+      editorToolbar: {
+        visibility: expect.objectContaining({ edit: true, preview: false })
+      }
+    });
+  });
 });

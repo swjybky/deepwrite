@@ -19,6 +19,7 @@ import {
   type EditorToolbarAiPrompt,
   type TextViewMode
 } from "@deepwrite/contracts";
+import { resolveEffectiveTextViewMode } from "@deepwrite/contracts/renderer";
 import type {
   EditorTextReference,
   EditorTextReferenceNavigation
@@ -223,7 +224,8 @@ const {
   insert: (reference) => emit("insertSelection", reference)
 });
 const { resetToDefault, setViewMode, viewMode } = useTextViewMode({
-  defaultMode: () => props.defaultViewMode
+  defaultMode: () => props.defaultViewMode,
+  visibility: () => toolbarVisibility.value
 });
 const {
   findPanelElement,
@@ -760,16 +762,26 @@ function handleDocumentScroll(event: Event): void {
 }
 
 function selectViewMode(view: EditorScrollView): void {
-  if (view === viewMode.value) return;
+  const nextView = resolveEffectiveTextViewMode(view, toolbarVisibility.value);
+  if (nextView === viewMode.value) return;
   rememberCurrentDocumentScroll();
-  setViewMode(view);
+  setViewMode(nextView);
   closeSelectionAction();
-  void restoreDocumentScroll(activeScrollMemoryKey.value, view);
+  void restoreDocumentScroll(activeScrollMemoryKey.value, nextView);
 }
 
 watch(
   () => props.defaultViewMode,
   (mode) => selectViewMode(mode)
+);
+
+watch(
+  () =>
+    [toolbarVisibility.value.edit, toolbarVisibility.value.preview] as const,
+  () =>
+    selectViewMode(
+      resolveEffectiveTextViewMode(viewMode.value, toolbarVisibility.value)
+    )
 );
 
 watch(

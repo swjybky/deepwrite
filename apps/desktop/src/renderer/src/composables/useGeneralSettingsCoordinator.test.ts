@@ -467,4 +467,78 @@ describe("general settings coordinator", () => {
       "正文工具栏配置保存失败，已恢复为上次保存的设置：disk unavailable"
     );
   });
+
+  it("syncs defaultTextViewMode, keeps at least one view button visible, and rolls back both on save failure", async () => {
+    const save = vi.fn(async (value: GeneralSettings) => ({
+      persisted: true,
+      settings: value
+    }));
+    const api = {
+      list: vi.fn(async () => ({
+        persisted: true,
+        settings: createDefaultGeneralSettings()
+      })),
+      save
+    };
+    const { coordinator, settings } = harness({ api });
+    await coordinator.load();
+
+    // Hiding edit switches defaultTextViewMode to preview
+    coordinator.updateEditorToolbar({
+      ...settings.value.editorToolbar,
+      visibility: {
+        ...settings.value.editorToolbar.visibility,
+        edit: false
+      }
+    });
+    expect(settings.value.editorToolbar.visibility.edit).toBe(false);
+    expect(settings.value.editorToolbar.visibility.preview).toBe(true);
+    expect(settings.value.defaultTextViewMode).toBe("preview");
+    await coordinator.drain();
+
+    // Attempting to hide both keeps the currently visible preview button
+    coordinator.updateEditorToolbar({
+      ...settings.value.editorToolbar,
+      visibility: {
+        ...settings.value.editorToolbar.visibility,
+        edit: false,
+        preview: false
+      }
+    });
+    expect(settings.value.editorToolbar.visibility.edit).toBe(false);
+    expect(settings.value.editorToolbar.visibility.preview).toBe(true);
+    expect(settings.value.defaultTextViewMode).toBe("preview");
+    await coordinator.drain();
+
+    // Re-showing edit then hiding preview switches defaultTextViewMode back to edit
+    coordinator.updateEditorToolbar({
+      ...settings.value.editorToolbar,
+      visibility: {
+        ...settings.value.editorToolbar.visibility,
+        edit: true,
+        preview: false
+      }
+    });
+    expect(settings.value.editorToolbar.visibility.edit).toBe(true);
+    expect(settings.value.editorToolbar.visibility.preview).toBe(false);
+    expect(settings.value.defaultTextViewMode).toBe("edit");
+    await coordinator.drain();
+
+    // Save failure while hiding edit rolls back both editorToolbar and defaultTextViewMode
+    save.mockRejectedValueOnce(new Error("disk unavailable"));
+    coordinator.updateEditorToolbar({
+      ...settings.value.editorToolbar,
+      visibility: {
+        ...settings.value.editorToolbar.visibility,
+        edit: false,
+        preview: true
+      }
+    });
+    expect(settings.value.defaultTextViewMode).toBe("preview");
+    await coordinator.drain();
+
+    expect(settings.value.editorToolbar.visibility.edit).toBe(true);
+    expect(settings.value.editorToolbar.visibility.preview).toBe(false);
+    expect(settings.value.defaultTextViewMode).toBe("edit");
+  });
 });

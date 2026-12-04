@@ -24,4 +24,29 @@ describe("useTextViewMode", () => {
     expect(controller.resetToDefault(true)).toBe("preview");
     expect(controller.viewMode.value).toBe("preview");
   });
+
+  it("reconciles initial, manual, reset, and visibility-changed modes with toolbar visibility", () => {
+    let visibility = { edit: false, preview: true };
+    const controller = useTextViewMode({
+      defaultMode: () => "edit",
+      visibility: () => visibility
+    });
+
+    expect(controller.viewMode.value).toBe("preview");
+    controller.setViewMode("edit");
+    expect(controller.viewMode.value).toBe("preview");
+    expect(controller.resetToDefault()).toBe("preview");
+
+    visibility = { edit: true, preview: false };
+    expect(controller.reconcileWithVisibility()).toBe("edit");
+    expect(controller.viewMode.value).toBe("edit");
+    controller.setViewMode("preview");
+    expect(controller.viewMode.value).toBe("edit");
+
+    // Read-only files stay in preview even when the preview button is hidden
+    expect(controller.reconcileWithVisibility(true)).toBe("preview");
+    expect(controller.viewMode.value).toBe("preview");
+    expect(controller.resetToDefault(true)).toBe("preview");
+    expect(controller.viewMode.value).toBe("preview");
+  });
 });

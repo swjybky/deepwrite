@@ -26,6 +26,9 @@ export default {
     "Choose which buttons appear in the manuscript editor toolbar. Only visibility changes; button order stays fixed.",
   restoreToolbarDefaults: "Restore defaults",
   showToolbarButton: "Show “{name}” button",
+  toolbarModeKeepOneVisibleHint: "Keep at least one view button",
+  defaultTextModeOptionHiddenHint:
+    "This toolbar button is hidden. Show it below first.",
   toolbarButtonEditName: "Edit",
   toolbarButtonEditDescription: "Switch to source editing mode",
   toolbarButtonPreviewName: "Preview",

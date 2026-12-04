@@ -19,7 +19,10 @@ import {
   EDITOR_TOOLBAR_AI_PROMPT_CONTENT_MAX_LENGTH,
   EDITOR_TOOLBAR_AI_PROMPT_MAX_ITEMS,
   EDITOR_TOOLBAR_AI_PROMPT_NAME_MAX_LENGTH,
-  createDefaultEditorToolbarVisibility
+  createDefaultEditorToolbarVisibility,
+  isEditorToolbarButtonHideLocked,
+  normalizeEditorToolbarVisibility,
+  resolveEffectiveTextViewMode
 } from "@deepwrite/contracts/renderer";
 import type { IconName } from "../types/workspace";
 import AgentTeamSwitch from "./AgentTeamSwitch.vue";
@@ -42,20 +45,31 @@ const emit = defineEmits<{
   updateEditorToolbar: [settings: EditorToolbarSettings];
 }>();
 
-const textViewModeOptions = [
+const effectiveDefaultTextViewMode = computed(() =>
+  resolveEffectiveTextViewMode(
+    props.defaultTextViewMode,
+    props.editorToolbar.visibility
+  )
+);
+
+const textViewModeOptions = computed(() => [
   {
     value: "edit",
-    get label() {
-      return t("edit");
-    }
+    label: t("edit"),
+    disabled: !props.editorToolbar.visibility.edit,
+    ...(!props.editorToolbar.visibility.edit
+      ? { title: t("defaultTextModeOptionHiddenHint") }
+      : {})
   },
   {
     value: "preview",
-    get label() {
-      return t("preview");
-    }
+    label: t("preview"),
+    disabled: !props.editorToolbar.visibility.preview,
+    ...(!props.editorToolbar.visibility.preview
+      ? { title: t("defaultTextModeOptionHiddenHint") }
+      : {})
   }
-];
+]);
 const formatOptions: { value: BodyTextFormat; label: string }[] = [
   {
     value: "flush-compact",
@@ -255,12 +269,20 @@ function emitToolbarUpdate(next: EditorToolbarSettings): void {
   emit("updateEditorToolbar", next);
 }
 
+function isButtonHideLocked(id: EditorToolbarButtonId): boolean {
+  return isEditorToolbarButtonHideLocked(props.editorToolbar.visibility, id);
+}
+
 function setButtonVisible(id: EditorToolbarButtonId, visible: boolean): void {
+  if (!visible && isButtonHideLocked(id)) return;
   emitToolbarUpdate({
-    visibility: {
-      ...props.editorToolbar.visibility,
-      [id]: visible
-    },
+    visibility: normalizeEditorToolbarVisibility(
+      {
+        ...props.editorToolbar.visibility,
+        [id]: visible
+      },
+      props.defaultTextViewMode
+    ),
     aiPrompts: props.editorToolbar.aiPrompts
   });
 }
@@ -390,7 +412,7 @@ function modeLabel(mode: EditorToolbarAiActionMode): string {
         >
         <PopupSelect
           class="body-text-select"
-          :model-value="defaultTextViewMode"
+          :model-value="effectiveDefaultTextViewMode"
           :options="textViewModeOptions"
           :accessible-label="t('selectDefaultTextMode')"
           align="end"
@@ -473,9 +495,23 @@ function modeLabel(mode: EditorToolbarAiActionMode): string {
           <strong>{{ button.label }}</strong>
           <small>{{ button.description }}</small>
         </span>
-        <span class="toolbar-button-toggle">
+        <span
+          class="toolbar-button-toggle"
+          :title="
+            isButtonHideLocked(button.id)
+              ? t('toolbarModeKeepOneVisibleHint')
+              : undefined
+          "
+        >
+          <span
+            v-if="isButtonHideLocked(button.id)"
+            class="toolbar-button-lock-hint"
+          >
+            {{ t("toolbarModeKeepOneVisibleHint") }}
+          </span>
           <AgentTeamSwitch
             :model-value="editorToolbar.visibility[button.id]"
+            :disabled="isButtonHideLocked(button.id)"
             :label="t('showToolbarButton', { name: button.label })"
             @update:model-value="setButtonVisible(button.id, $event)"
           />
@@ -709,8 +745,14 @@ function modeLabel(mode: EditorToolbarAiActionMode): string {
 .toolbar-button-toggle {
   display: flex;
   align-items: center;
+  gap: 10px;
   flex: none;
   margin-left: auto;
+}
+.toolbar-button-lock-hint {
+  color: var(--text-tertiary);
+  font-size: 0.821429rem;
+  white-space: nowrap;
 }
 .ai-prompt-form-card {
   padding: 18px;

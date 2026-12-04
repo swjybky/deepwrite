@@ -16,7 +16,9 @@ import {
   createDefaultEditorToolbarVisibility,
   createDefaultGeneralSettings,
   createDefaultMoreFeaturesSettings,
-  maxTextAttachmentCharactersForBudget
+  maxTextAttachmentCharactersForBudget,
+  normalizeEditorToolbarVisibility,
+  resolveEffectiveTextViewMode
 } from "@deepwrite/contracts/renderer";
 import { isRecord } from "@deepwrite/shared";
 import type { Ref } from "vue";
@@ -65,7 +67,10 @@ export interface GeneralSettingsCoordinatorOptions {
   notifications: GeneralSettingsNotifications;
 }
 
-function parseEditorToolbarSettings(value: unknown): EditorToolbarSettings {
+function parseEditorToolbarSettings(
+  value: unknown,
+  preferredMode: TextViewMode = "edit"
+): EditorToolbarSettings {
   if (!isRecord(value)) {
     throw new Error("Invalid editor toolbar settings.");
   }
@@ -134,7 +139,10 @@ function parseEditorToolbarSettings(value: unknown): EditorToolbarSettings {
             return { id, name, prompt, mode };
           });
         })();
-  return { visibility, aiPrompts };
+  return {
+    visibility: normalizeEditorToolbarVisibility(visibility, preferredMode),
+    aiPrompts
+  };
 }
 
 function parseMoreFeaturesSettings(value: unknown): MoreFeaturesSettings {
@@ -180,6 +188,32 @@ function capTextAttachmentLimit(settings: GeneralSettings): GeneralSettings {
   };
 }
 
+function normalizeTextViewSettings(settings: GeneralSettings): GeneralSettings {
+  const visibility = normalizeEditorToolbarVisibility(
+    settings.editorToolbar.visibility,
+    settings.defaultTextViewMode
+  );
+  const defaultTextViewMode = resolveEffectiveTextViewMode(
+    settings.defaultTextViewMode,
+    visibility
+  );
+  if (
+    defaultTextViewMode === settings.defaultTextViewMode &&
+    visibility.edit === settings.editorToolbar.visibility.edit &&
+    visibility.preview === settings.editorToolbar.visibility.preview
+  ) {
+    return settings;
+  }
+  return {
+    ...settings,
+    defaultTextViewMode,
+    editorToolbar: {
+      ...settings.editorToolbar,
+      visibility
+    }
+  };
+}
+
 /** Owns general-setting initialization, serialized persistence, and side effects. */
 export function useGeneralSettingsCoordinator(
   options: GeneralSettingsCoordinatorOptions
@@ -196,6 +230,7 @@ export function useGeneralSettingsCoordinator(
   let saveRequestedWhileLoading = false;
   let localPatch: Partial<GeneralSettings> = {};
   let bodyTextPatch: Partial<GeneralSettings["bodyTextFormats"]> = {};
+  let savedDefaultTextViewMode = options.settings.value.defaultTextViewMode;
   let savedEditorToolbar = options.settings.value.editorToolbar;
   let savedMoreFeatures = options.settings.value.moreFeatures;
   let savedTaskNotification = options.settings.value.taskNotification;
@@ -249,12 +284,16 @@ export function useGeneralSettingsCoordinator(
         savedTaskNotification = saved.settings.taskNotification;
         savedVersionHistoryEnabled = saved.settings.versionHistoryEnabled;
         savedExperimentalAntigravity = saved.settings.experimentalAntigravity;
+        savedDefaultTextViewMode = saved.settings.defaultTextViewMode;
         savedEditorToolbar = saved.settings.editorToolbar;
         savedEditorToolbarRevision = toolbarRevision;
         savedMoreFeatures = saved.settings.moreFeatures;
         savedMoreFeaturesRevision = featureRevision;
         if (toolbarRevision > 0 && revision === saveRevision) {
-          applyLocalPatch({ editorToolbar: savedEditorToolbar });
+          applyLocalPatch({
+            editorToolbar: savedEditorToolbar,
+            defaultTextViewMode: savedDefaultTextViewMode
+          });
         }
         if (featureRevision > 0 && revision === saveRevision) {
           applyLocalPatch({ moreFeatures: savedMoreFeatures });
@@ -310,7 +349,10 @@ export function useGeneralSettingsCoordinator(
         revision === saveRevision &&
         toolbarRevision > savedEditorToolbarRevision;
       if (restoredEditorToolbar) {
-        applyLocalPatch({ editorToolbar: savedEditorToolbar });
+        applyLocalPatch({
+          editorToolbar: savedEditorToolbar,
+          defaultTextViewMode: savedDefaultTextViewMode
+        });
         savedEditorToolbarRevision = toolbarRevision;
       }
       const restoredMoreFeatures =
@@ -355,11 +397,28 @@ export function useGeneralSettingsCoordinator(
       patch.textAttachmentMaxCharacters !== undefined
         ? capTextAttachmentLimit(next)
         : next;
+    const normalized =
+      patch.editorToolbar !== undefined ||
+      patch.defaultTextViewMode !== undefined
+        ? normalizeTextViewSettings(bounded)
+        : bounded;
     if (patch.textAttachmentMaxCharacters !== undefined) {
       localPatch.textAttachmentMaxCharacters =
-        bounded.textAttachmentMaxCharacters;
+        normalized.textAttachmentMaxCharacters;
     }
-    options.settings.value = bounded;
+    if (
+      patch.defaultTextViewMode !== undefined ||
+      normalized.defaultTextViewMode !== bounded.defaultTextViewMode
+    ) {
+      localPatch.defaultTextViewMode = normalized.defaultTextViewMode;
+    }
+    if (
+      patch.editorToolbar !== undefined ||
+      normalized.editorToolbar !== bounded.editorToolbar
+    ) {
+      localPatch.editorToolbar = normalized.editorToolbar;
+    }
+    options.settings.value = normalized;
   }
 
   async function load(): Promise<void> {
@@ -379,6 +438,7 @@ export function useGeneralSettingsCoordinator(
       const settings = shouldPersistLegacyAutoSave
         ? { ...snapshot.settings, autoSave: true }
         : snapshot.settings;
+      savedDefaultTextViewMode = settings.defaultTextViewMode;
       savedEditorToolbar = settings.editorToolbar;
       savedMoreFeatures = settings.moreFeatures;
       savedTaskNotification = settings.taskNotification;
@@ -388,11 +448,13 @@ export function useGeneralSettingsCoordinator(
         loading = false;
         return;
       }
-      const effectiveSettings = capTextAttachmentLimit({
-        ...settings,
-        ...localPatch,
-        bodyTextFormats: { ...settings.bodyTextFormats, ...bodyTextPatch }
-      });
+      const effectiveSettings = normalizeTextViewSettings(
+        capTextAttachmentLimit({
+          ...settings,
+          ...localPatch,
+          bodyTextFormats: { ...settings.bodyTextFormats, ...bodyTextPatch }
+        })
+      );
       const shouldSave =
         shouldPersistLegacyAutoSave || saveRequestedWhileLoading;
       loading = false;
@@ -522,7 +584,10 @@ export function useGeneralSettingsCoordinator(
   function updateEditorToolbar(editorToolbar: EditorToolbarSettings): void {
     editorToolbarRevision += 1;
     applyLocalPatch({
-      editorToolbar: parseEditorToolbarSettings(editorToolbar)
+      editorToolbar: parseEditorToolbarSettings(
+        editorToolbar,
+        options.settings.value.defaultTextViewMode
+      )
     });
     queueSave();
   }

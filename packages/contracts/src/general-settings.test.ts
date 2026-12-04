@@ -98,4 +98,67 @@ describe("general settings contracts", () => {
     expect(TextViewModeSchema.parse("preview")).toBe("preview");
     expect(TextViewModeSchema.safeParse("reader").success).toBe(false);
   });
+
+  it("reconciles default text view mode with editor toolbar edit/preview visibility", () => {
+    const defaults = createDefaultGeneralSettings();
+    expect(
+      GeneralSettingsSchema.parse({
+        ...defaults,
+        defaultTextViewMode: "edit",
+        editorToolbar: {
+          ...defaults.editorToolbar,
+          visibility: {
+            ...defaults.editorToolbar.visibility,
+            edit: false,
+            preview: true
+          }
+        }
+      })
+    ).toMatchObject({
+      defaultTextViewMode: "preview",
+      editorToolbar: {
+        visibility: expect.objectContaining({ edit: false, preview: true })
+      }
+    });
+
+    expect(
+      GeneralSettingsSchema.parse({
+        ...defaults,
+        defaultTextViewMode: "preview",
+        editorToolbar: {
+          ...defaults.editorToolbar,
+          visibility: {
+            ...defaults.editorToolbar.visibility,
+            edit: true,
+            preview: false
+          }
+        }
+      })
+    ).toMatchObject({
+      defaultTextViewMode: "edit",
+      editorToolbar: {
+        visibility: expect.objectContaining({ edit: true, preview: false })
+      }
+    });
+
+    expect(
+      GeneralSettingsSchema.parse({
+        ...defaults,
+        defaultTextViewMode: "preview",
+        editorToolbar: {
+          ...defaults.editorToolbar,
+          visibility: {
+            ...defaults.editorToolbar.visibility,
+            edit: false,
+            preview: false
+          }
+        }
+      })
+    ).toMatchObject({
+      defaultTextViewMode: "edit",
+      editorToolbar: {
+        visibility: expect.objectContaining({ edit: true, preview: false })
+      }
+    });
+  });
 });

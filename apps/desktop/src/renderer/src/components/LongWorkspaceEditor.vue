@@ -238,9 +238,11 @@ const pendingWorldbuildingDeleteId = ref<string | null>(null);
 const editorInput = ref<HTMLTextAreaElement | null>(null);
 const editorComposition = useEditorComposition();
 const documentPreview = ref<HTMLElement | null>(null);
-const { resetToDefault, setViewMode, viewMode } = useTextViewMode({
-  defaultMode: () => props.defaultViewMode
-});
+const { reconcileWithVisibility, resetToDefault, setViewMode, viewMode } =
+  useTextViewMode({
+    defaultMode: () => props.defaultViewMode,
+    visibility: () => toolbarVisibility.value
+  });
 function setEditorInputElement(element: HTMLTextAreaElement | null): void {
   editorInput.value = element;
 }
@@ -1586,6 +1588,13 @@ watch(
 watch(
   () => props.defaultViewMode,
   () => resetToDefault(Boolean(currentSelectionFile.value?.readOnly)),
+  { flush: "sync" }
+);
+
+watch(
+  () =>
+    [toolbarVisibility.value.edit, toolbarVisibility.value.preview] as const,
+  () => reconcileWithVisibility(Boolean(currentSelectionFile.value?.readOnly)),
   { flush: "sync" }
 );
 
