@@ -98,26 +98,16 @@ afterEach(() => {
 });
 
 describe("DW preset workbench page", () => {
-  it("lists the library, edits a preset as a draft and saves it with its loaded version", async () => {
+  it("opens the first preset, edits it as a draft and saves it with its loaded version", async () => {
     const api = stubApi();
     const view = mountAntigravityView(() => h(Page));
     cleanups.push(view.unmount);
     await settle();
     await settle();
+    await settle();
 
     expect(view.root.content).toContain("冷面掌世者");
-    expect(view.root.content).toContain("broken.json");
-    expect(view.root.content).toContain("选择左侧的预设");
-
-    view.root
-      .find(
-        (node) =>
-          node.tag === "button" &&
-          String(node.attrs.class).includes("dw-library-item")
-      )!
-      .click();
-    await settle();
-    await settle();
+    expect(view.root.content).toContain("无法读取1");
     expect(api.get).toHaveBeenCalledWith({ id: "cold" });
     expect(view.root.content).toContain("冷面掌世者v3");
     expect(view.root.content).toContain("所有修改已保存");
@@ -162,7 +152,7 @@ describe("DW preset workbench page", () => {
     expect(dwPresetWorkbenchTarget.value).toBeNull();
   });
 
-  it("says so when the requested preset is not in the library", async () => {
+  it("says so when the requested preset is missing and opens the first one instead", async () => {
     const api = stubApi();
     const warning = vi.spyOn(uiMessage, "warning").mockReturnValue(0);
     dwPresetWorkbenchTarget.value = "ghost";
@@ -171,7 +161,7 @@ describe("DW preset workbench page", () => {
     await settle();
     await settle();
     await settle();
-    expect(api.get).not.toHaveBeenCalled();
+    expect(api.get).toHaveBeenCalledExactlyOnceWith({ id: "cold" });
     expect(warning).toHaveBeenCalledWith(
       expect.stringContaining("另存到预设库")
     );

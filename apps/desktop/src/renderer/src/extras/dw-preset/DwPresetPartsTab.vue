@@ -5,6 +5,7 @@ import AppIcon from "../../components/AppIcon.vue";
 import PopupSelect from "../../components/PopupSelect.vue";
 import { uiConfirm } from "../../ui-confirm";
 import { uiMessage } from "../../ui-feedback";
+import DwPresetDialog from "./DwPresetDialog.vue";
 import {
   addGroup,
   addVariant,
@@ -18,13 +19,15 @@ import {
   removeVariant,
   renameGroup,
   updateVariant,
-  eventValue
+  eventValue,
+  type DwPresetPartFocus
 } from "./dwPresetDraft";
 import { dwPresetT as t } from "./dwPresetLabels";
 
 const props = defineProps<{
   preset: DwPreset;
   others: readonly DwPresetSummary[];
+  focus: DwPresetPartFocus | null;
   loadPreset: (id: string) => Promise<DwPreset | null>;
 }>();
 const emit = defineEmits<{ change: [preset: DwPreset] }>();
@@ -41,6 +44,8 @@ const guideLabels = {
 const selectedGroupId = ref<string | null>(props.preset.groups[0]?.id ?? null);
 const selectedVariantId = ref<string | null>(null);
 const copyOpen = ref(false);
+const collapsed = ref(new Set<string>());
+const guideOpen = ref(false);
 const sourceId = ref("");
 const source = ref<DwPreset | null>(null);
 const sourceGroupId = ref("");
@@ -75,17 +80,56 @@ watch(
   () => {
     selectedGroupId.value = props.preset.groups[0]?.id ?? null;
     selectedVariantId.value = null;
+    collapsed.value = new Set();
     closeCopy();
   }
 );
+
+// The guide helps most before anything is written; afterwards it is noise.
+watch(
+  () => group.value?.id,
+  () => {
+    guideOpen.value = !group.value?.variants.some(({ content }) =>
+      content.trim()
+    );
+  },
+  { immediate: true }
+);
+
+watch(
+  () => props.focus,
+  (focus) => {
+    if (!focus) return;
+    if (focus.variantId) selectVariant(focus.groupId, focus.variantId);
+    else selectGroup(focus.groupId);
+  },
+  { immediate: true }
+);
+
+function isExpanded(id: string): boolean {
+  return !collapsed.value.has(id);
+}
+
+function toggleGroup(id: string): void {
+  const next = new Set(collapsed.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  collapsed.value = next;
+}
 
 function selectGroup(id: string): void {
   if (selectedGroupId.value !== id) selectedVariantId.value = null;
   selectedGroupId.value = id;
   closeCopy();
+  if (collapsed.value.has(id)) {
+    const next = new Set(collapsed.value);
+    next.delete(id);
+    collapsed.value = next;
+  }
 }
 
 function selectVariant(groupId: string, variantId: string): void {
+  if (selectedGroupId.value !== groupId) closeCopy();
   selectedGroupId.value = groupId;
   selectedVariantId.value = variantId;
 }
@@ -207,7 +251,7 @@ function copyFromSource(): void {
         <span class="dw-count">{{ preset.groups.length }}</span>
         <button
           type="button"
-          class="dw-small-button"
+          class="dw-button"
           :disabled="!canAddGroup(preset)"
           :title="t('addGroup')"
           @click="createGroup"
@@ -218,23 +262,42 @@ function copyFromSource(): void {
       <p class="dw-nav-hint">{{ t("partsHint") }}</p>
       <p v-if="!preset.groups.length" class="dw-empty">{{ t("noGroups") }}</p>
       <ol class="dw-tree">
-        <li v-for="(item, index) in preset.groups" :key="item.id">
-          <button
-            type="button"
-            class="dw-tree-group"
-            :class="{ 'is-active': item.id === group?.id }"
-            :aria-current="
-              item.id === group?.id && !item.variants.length
-                ? 'true'
-                : undefined
-            "
-            @click="selectGroup(item.id)"
-          >
-            <span class="dw-tree-index">{{ index + 1 }}</span>
-            <span class="dw-tree-name">{{ item.name }}</span>
-            <span class="dw-count">{{ item.variants.length }}</span>
-          </button>
-          <ul class="dw-tree-variants">
+        <li
+          v-for="(item, index) in preset.groups"
+          :key="item.id"
+          class="dw-tree-node"
+          :class="{ 'is-active': item.id === group?.id }"
+        >
+          <div class="dw-tree-row">
+            <button
+              type="button"
+              class="dw-tree-caret"
+              :class="{ 'is-open': isExpanded(item.id) }"
+              :aria-expanded="isExpanded(item.id)"
+              :aria-label="
+                isExpanded(item.id)
+                  ? t('collapseGroup', { name: item.name })
+                  : t('expandGroup', { name: item.name })
+              "
+              @click="toggleGroup(item.id)"
+            >
+              <AppIcon name="chevron" :size="11" />
+            </button>
+            <button
+              type="button"
+              class="dw-tree-group"
+              :aria-current="
+                item.id === group?.id && !variant ? 'true' : undefined
+              "
+              :title="item.name"
+              @click="selectGroup(item.id)"
+            >
+              <span class="dw-tree-index">{{ index + 1 }}</span>
+              <span class="dw-tree-name">{{ item.name }}</span>
+              <span class="dw-count">{{ item.variants.length }}</span>
+            </button>
+          </div>
+          <ul v-if="isExpanded(item.id)" class="dw-tree-variants">
             <li v-for="entry in item.variants" :key="entry.id">
               <button
                 type="button"
@@ -270,31 +333,44 @@ function copyFromSource(): void {
       <button
         type="button"
         class="dw-nav-foot"
-        :disabled="!group || !others.length || !canAddVariant(group)"
-        :aria-expanded="copyOpen"
-        @click="copyOpen ? closeCopy() : (copyOpen = true)"
+        :disabled="!group || !canAddVariant(group)"
+        @click="copyOpen = true"
       >
         <AppIcon name="copy" :size="14" />{{ t("copyFromPreset") }}
       </button>
     </nav>
 
-    <section v-if="group" class="dw-split-main">
-      <div class="dw-detail-head">
-        <label class="dw-field dw-detail-name">
-          <span class="dw-label">{{ t("groupName") }}</span>
-          <input
-            class="dw-input"
-            type="text"
-            :value="group.name"
-            @input="
-              emit('change', renameGroup(preset, group.id, eventValue($event)))
-            "
-          />
-        </label>
+    <section v-if="group" class="dw-split-main dw-parts-main">
+      <div class="dw-context-bar">
+        <input
+          class="dw-title-input"
+          type="text"
+          :value="group.name"
+          :aria-label="t('groupName')"
+          :title="t('groupName')"
+          @input="
+            emit('change', renameGroup(preset, group.id, eventValue($event)))
+          "
+        />
+        <span class="dw-count dw-nowrap">{{
+          t("groupVersions", { count: group.variants.length })
+        }}</span>
         <span class="dw-row-actions">
           <button
+            v-if="guide"
             type="button"
-            class="dw-square-button"
+            class="dw-icon-button dw-help-button"
+            :class="{ 'is-on': guideOpen }"
+            :aria-expanded="guideOpen"
+            :aria-label="t('toggleGuide', { name: group.name })"
+            :title="t('toggleGuide', { name: group.name })"
+            @click="guideOpen = !guideOpen"
+          >
+            ?
+          </button>
+          <button
+            type="button"
+            class="dw-icon-button"
             :disabled="preset.groups[0]?.id === group.id"
             :aria-label="t('moveGroupUp', { name: group.name })"
             :title="t('moveUp')"
@@ -304,7 +380,7 @@ function copyFromSource(): void {
           </button>
           <button
             type="button"
-            class="dw-square-button is-down"
+            class="dw-icon-button is-down"
             :disabled="preset.groups.at(-1)?.id === group.id"
             :aria-label="t('moveGroupDown', { name: group.name })"
             :title="t('moveDown')"
@@ -314,7 +390,7 @@ function copyFromSource(): void {
           </button>
           <button
             type="button"
-            class="dw-square-button is-danger"
+            class="dw-icon-button is-danger"
             :aria-label="t('deleteGroup', { name: group.name })"
             :title="t('deleteGroup', { name: group.name })"
             @click="deleteGroup(group.id, group.name)"
@@ -324,49 +400,14 @@ function copyFromSource(): void {
         </span>
       </div>
 
-      <p v-if="guide" class="dw-guide">
+      <p v-if="guide && guideOpen" class="dw-guide">
         <strong>{{ t("guideLead", { name: group.name }) }}</strong>
         {{ guide }}
       </p>
 
-      <div v-if="copyOpen" class="dw-copy-panel">
-        <PopupSelect
-          :model-value="sourceId"
-          :options="sourceOptions"
-          :placeholder="t('chooseSourcePreset')"
-          :accessible-label="t('chooseSourcePreset')"
-          @update:model-value="chooseSource(String($event))"
-        />
-        <PopupSelect
-          :model-value="sourceGroupId"
-          :options="sourceGroupOptions"
-          :disabled="!source"
-          :placeholder="t('chooseSourceGroup')"
-          :accessible-label="t('chooseSourceGroup')"
-          @update:model-value="chooseSourceGroup(String($event))"
-        />
-        <PopupSelect
-          :model-value="sourceVariantId"
-          :options="sourceVariantOptions"
-          :disabled="!sourceVariantOptions.length"
-          :placeholder="t('chooseSourceVariant')"
-          :accessible-label="t('chooseSourceVariant')"
-          @update:model-value="sourceVariantId = String($event)"
-        />
-        <button
-          type="button"
-          class="dw-primary-button"
-          :disabled="!sourceVariant"
-          @click="copyFromSource"
-        >
-          {{ t("copyToGroup", { name: group.name }) }}
-        </button>
-        <button type="button" @click="closeCopy">{{ t("cancel") }}</button>
-      </div>
-
       <template v-if="variant">
-        <div class="dw-detail-head">
-          <label class="dw-field dw-detail-name">
+        <div class="dw-variant-bar">
+          <label class="dw-field dw-variant-name">
             <span class="dw-label">{{ t("variantName") }}</span>
             <input
               class="dw-input"
@@ -382,10 +423,21 @@ function copyFromSource(): void {
               "
             />
           </label>
+          <div class="dw-used-in">
+            <span class="dw-label">{{ t("usedInModes") }}</span>
+            <span class="dw-used-in-list">
+              <span v-for="mode in usedBy" :key="mode.id" class="dw-pill">{{
+                mode.name
+              }}</span>
+              <span v-if="!usedBy.length" class="dw-muted">{{
+                t("unusedVariant")
+              }}</span>
+            </span>
+          </div>
           <span class="dw-row-actions">
             <button
               type="button"
-              class="dw-small-button"
+              class="dw-button"
               :disabled="!canAddVariant(group)"
               @click="duplicateVariant"
             >
@@ -393,7 +445,7 @@ function copyFromSource(): void {
             </button>
             <button
               type="button"
-              class="dw-square-button is-danger"
+              class="dw-icon-button is-danger"
               :aria-label="t('deleteVariant', { name: variant.name })"
               :title="t('deleteVariant', { name: variant.name })"
               @click="deleteVariant"
@@ -402,15 +454,6 @@ function copyFromSource(): void {
             </button>
           </span>
         </div>
-        <p class="dw-used-in">
-          <span>{{ t("usedInModes") }}</span>
-          <span v-for="mode in usedBy" :key="mode.id" class="dw-pill">{{
-            mode.name
-          }}</span>
-          <span v-if="!usedBy.length" class="dw-muted">{{
-            t("unusedVariant")
-          }}</span>
-        </p>
         <label class="dw-field dw-grow">
           <span class="dw-label">
             {{ t("variantContent") }}
@@ -432,18 +475,117 @@ function copyFromSource(): void {
       </template>
       <div v-else class="dw-empty-state">
         <p class="dw-empty">{{ t("noVariantsHint", { name: group.name }) }}</p>
-        <button
-          type="button"
-          class="dw-small-button"
-          :disabled="!canAddVariant(group)"
-          @click="createVariant(group.id)"
-        >
-          <AppIcon name="plus" :size="14" />{{ t("addVariant") }}
-        </button>
+        <span class="dw-row-actions">
+          <button
+            type="button"
+            class="dw-primary-button"
+            :disabled="!canAddVariant(group)"
+            @click="createVariant(group.id)"
+          >
+            <AppIcon name="plus" :size="14" />{{ t("addVariant") }}
+          </button>
+          <button
+            type="button"
+            class="dw-button"
+            :disabled="!canAddVariant(group)"
+            @click="copyOpen = true"
+          >
+            <AppIcon name="copy" :size="14" />{{ t("copyFromPreset") }}
+          </button>
+        </span>
       </div>
     </section>
     <section v-else class="dw-split-main">
-      <p class="dw-empty">{{ t("noGroups") }}</p>
+      <div class="dw-empty-state">
+        <p class="dw-empty">{{ t("noGroups") }}</p>
+        <button
+          type="button"
+          class="dw-primary-button"
+          :disabled="!canAddGroup(preset)"
+          @click="createGroup"
+        >
+          <AppIcon name="plus" :size="14" />{{ t("addGroup") }}
+        </button>
+      </div>
     </section>
+
+    <DwPresetDialog
+      v-if="copyOpen && group"
+      :title="t('copyFromPreset')"
+      :lede="t('copyDialogLede', { name: group.name })"
+      :width="560"
+      @close="closeCopy"
+    >
+      <p v-if="!others.length" class="dw-dialog-empty">
+        {{ t("noOtherPresets") }}
+      </p>
+      <div v-else class="dw-dialog-form">
+        <label class="dw-dialog-field">
+          <span>{{ t("chooseSourcePreset") }}</span>
+          <PopupSelect
+            :model-value="sourceId"
+            :options="sourceOptions"
+            :placeholder="t('chooseSourcePreset')"
+            :accessible-label="t('chooseSourcePreset')"
+            :menu-z-index="1200"
+            @update:model-value="chooseSource(String($event))"
+          />
+        </label>
+        <div class="dw-dialog-row">
+          <label class="dw-dialog-field">
+            <span>{{ t("chooseSourceGroup") }}</span>
+            <PopupSelect
+              :model-value="sourceGroupId"
+              :options="sourceGroupOptions"
+              :disabled="!source"
+              :placeholder="t('chooseSourceGroup')"
+              :accessible-label="t('chooseSourceGroup')"
+              :menu-z-index="1200"
+              @update:model-value="chooseSourceGroup(String($event))"
+            />
+          </label>
+          <label class="dw-dialog-field">
+            <span>{{ t("chooseSourceVariant") }}</span>
+            <PopupSelect
+              :model-value="sourceVariantId"
+              :options="sourceVariantOptions"
+              :disabled="!sourceVariantOptions.length"
+              :placeholder="t('chooseSourceVariant')"
+              :accessible-label="t('chooseSourceVariant')"
+              :menu-z-index="1200"
+              @update:model-value="sourceVariantId = String($event)"
+            />
+          </label>
+        </div>
+        <div v-if="sourceVariant" class="dw-dialog-field">
+          <span>
+            {{ t("copyPreview") }}
+            <small class="dw-count">{{
+              countLabel(sourceVariant.content)
+            }}</small>
+          </span>
+          <pre class="dw-pre">{{
+            sourceVariant.content || t("previewEmpty")
+          }}</pre>
+        </div>
+      </div>
+      <template #actions>
+        <button
+          type="button"
+          class="dialog-secondary-button"
+          @click="closeCopy"
+        >
+          {{ t("cancel") }}
+        </button>
+        <button
+          type="button"
+          class="dialog-primary-button"
+          :disabled="!sourceVariant"
+          @click="copyFromSource"
+        >
+          {{ t("copyToGroup", { name: group.name }) }}
+        </button>
+      </template>
+    </DwPresetDialog>
   </div>
 </template>

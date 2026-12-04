@@ -144,12 +144,20 @@ export function useDwPresetWorkbench() {
     }
   }
 
-  async function createPreset(name: string): Promise<boolean> {
+  async function createPreset(
+    name: string,
+    description = ""
+  ): Promise<boolean> {
     if (!api || !(await confirmLeave())) return false;
     let created = false;
     await guarded(async () => {
       try {
-        install(await api.create({ name }));
+        const blank = await api.create({ name });
+        install(
+          description
+            ? await api.save({ preset: { ...blank, description } })
+            : blank
+        );
         created = true;
         await refresh();
       } catch (error: unknown) {
@@ -191,6 +199,7 @@ export function useDwPresetWorkbench() {
       }
       await refresh();
     });
+    await openFirst();
   }
 
   async function importFile(): Promise<void> {
@@ -262,9 +271,17 @@ export function useDwPresetWorkbench() {
     draft.value = preset;
   }
 
+  /** An empty editor is a dead end; land on the first preset instead. */
+  async function openFirst(): Promise<void> {
+    const first = summaries.value[0];
+    if (!selectedId.value && first && !dwPresetWorkbenchTarget.value)
+      await open(first.id);
+  }
+
   async function openRequested(): Promise<void> {
+    if (!loaded.value) return;
     const id = dwPresetWorkbenchTarget.value;
-    if (!id || !loaded.value) return;
+    if (!id) return openFirst();
     dwPresetWorkbenchTarget.value = null;
     const requested = resolveRequestedPreset(summaries.value, id);
     if (requested.kind === "open") await select(requested.id);
@@ -292,7 +309,10 @@ export function useDwPresetWorkbench() {
         const id = selectedId.value;
         if (id !== event.payload.resourceId || dirty.value) return;
         if (summaries.value.some((summary) => summary.id === id)) void open(id);
-        else install(null);
+        else {
+          install(null);
+          void openFirst();
+        }
       });
     })
   );

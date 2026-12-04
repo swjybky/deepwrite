@@ -4,9 +4,8 @@ import {
   type DwPreset,
   type DwPresetDialogueTurn
 } from "@deepwrite/contracts/renderer";
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import AppIcon from "../../components/AppIcon.vue";
-import PopupSelect from "../../components/PopupSelect.vue";
 import {
   addDialogueTurn,
   countLabel,
@@ -22,10 +21,18 @@ const emit = defineEmits<{ change: [preset: DwPreset] }>();
 
 const limits = DW_PRESET_LIMITS;
 const dialogue = computed(() => props.preset.persona.dialogue);
-const speakers = computed(() => [
-  { value: "user", label: t("speakerUser") },
-  { value: "persona", label: t("speakerPersona") }
-]);
+/** Which half shows when the tab is too narrow for both side by side. */
+const pane = ref<"prompt" | "dialogue">("prompt");
+
+function speakerName(speaker: DwPresetDialogueTurn["speaker"]): string {
+  return speaker === "persona" ? t("speakerPersona") : t("speakerUser");
+}
+
+function otherSpeaker(
+  speaker: DwPresetDialogueTurn["speaker"]
+): DwPresetDialogueTurn["speaker"] {
+  return speaker === "persona" ? "user" : "persona";
+}
 
 function patchPersona(patch: Partial<DwPreset["persona"]>): void {
   emit("change", {
@@ -49,10 +56,6 @@ function replaceTurn(
   );
 }
 
-function speakerOf(value: string | number): DwPresetDialogueTurn["speaker"] {
-  return value === "persona" ? "persona" : "user";
-}
-
 function moveTurn(index: number, delta: -1 | 1): void {
   emit(
     "change",
@@ -72,7 +75,32 @@ function removeTurn(index: number): void {
 </script>
 
 <template>
-  <div class="dw-persona">
+  <div class="dw-persona" :data-pane="pane">
+    <div
+      class="dw-segmented dw-persona-switch"
+      role="tablist"
+      :aria-label="t('personaPanes')"
+    >
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="pane === 'prompt'"
+        :class="{ 'is-selected': pane === 'prompt' }"
+        @click="pane = 'prompt'"
+      >
+        {{ t("panePrompt") }}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="pane === 'dialogue'"
+        :class="{ 'is-selected': pane === 'dialogue' }"
+        @click="pane = 'dialogue'"
+      >
+        {{ t("paneDialogue", { count: dialogue.length }) }}
+      </button>
+    </div>
+
     <div class="dw-persona-main">
       <label class="dw-field dw-persona-name">
         <span class="dw-label">{{ t("personaName") }}</span>
@@ -85,13 +113,13 @@ function removeTurn(index: number): void {
         />
       </label>
 
-      <label class="dw-field">
+      <label class="dw-field dw-grow">
         <span class="dw-label">
           {{ t("personaPrompt") }}
           <span class="dw-count">{{ countLabel(preset.persona.prompt) }}</span>
         </span>
         <textarea
-          class="dw-textarea dw-persona-prompt"
+          class="dw-textarea dw-fill-textarea"
           :value="preset.persona.prompt"
           :placeholder="t('personaPromptHint')"
           @input="patchPersona({ prompt: eventValue($event) })"
@@ -99,7 +127,7 @@ function removeTurn(index: number): void {
       </label>
     </div>
 
-    <section class="dw-section dw-dialogue">
+    <section class="dw-dialogue">
       <header class="dw-section-head">
         <div>
           <h3>{{ t("dialogueTitle") }}</h3>
@@ -121,18 +149,27 @@ function removeTurn(index: number): void {
           :class="turn.speaker === 'persona' ? 'is-persona' : 'is-user'"
         >
           <div class="dw-turn-head">
-            <PopupSelect
-              :model-value="turn.speaker"
-              :options="speakers"
-              :accessible-label="t('speaker')"
-              variant="compact"
-              size="small"
-              @update:model-value="
-                replaceTurn(index, {
-                  speaker: speakerOf($event)
+            <button
+              type="button"
+              class="dw-speaker"
+              :aria-label="
+                t('switchSpeaker', {
+                  name: speakerName(otherSpeaker(turn.speaker))
                 })
               "
-            />
+              :title="
+                t('switchSpeaker', {
+                  name: speakerName(otherSpeaker(turn.speaker))
+                })
+              "
+              @click="
+                replaceTurn(index, { speaker: otherSpeaker(turn.speaker) })
+              "
+            >
+              <span class="dw-speaker-dot" aria-hidden="true" />
+              {{ speakerName(turn.speaker) }}
+              <AppIcon name="refresh" :size="12" />
+            </button>
             <span class="dw-count">{{ countLabel(turn.text) }}</span>
             <span class="dw-row-actions">
               <button
@@ -167,14 +204,10 @@ function removeTurn(index: number): void {
             </span>
           </div>
           <textarea
-            class="dw-textarea"
+            class="dw-textarea dw-autosize"
             :value="turn.text"
             :aria-label="t('turnText')"
-            @input="
-              replaceTurn(index, {
-                text: eventValue($event)
-              })
-            "
+            @input="replaceTurn(index, { text: eventValue($event) })"
           />
         </li>
       </ol>

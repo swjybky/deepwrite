@@ -12,6 +12,13 @@ import { createCatalogId } from "@deepwrite/shared";
 
 export type DwPresetTab = "persona" | "parts" | "modes" | "test" | "info";
 
+/** A request from another tab to show one group (and version) in Parts. */
+export interface DwPresetPartFocus {
+  groupId: string;
+  variantId: string | null;
+  nonce: number;
+}
+
 type IdFactory = (prefix: string) => string;
 
 const GUIDED_GROUPS = [
