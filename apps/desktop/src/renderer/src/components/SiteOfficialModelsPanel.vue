@@ -273,7 +273,6 @@ function quotaSummary(): string {
           <small>
             {{ model.provider }} · {{ model.modelId }} · {{ model.api }}
           </small>
-          <small>{{ model.baseUrl }}</small>
           <small>
             {{
               t("inputOutputCachePerMillionTokensMessage", {

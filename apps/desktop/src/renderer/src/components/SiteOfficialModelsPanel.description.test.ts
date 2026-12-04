@@ -74,4 +74,11 @@ describe("site model descriptions", () => {
       );
     }
   );
+
+  it("hides the official site model baseUrl from the rendered card", async () => {
+    const html = await renderPanel("适合日常写作");
+    expect(html).toContain("Writer");
+    expect(html).toContain("deepwrite-site · writer · openai-completions");
+    expect(html).not.toContain("https://gateway.example.test/v1");
+  });
 });
