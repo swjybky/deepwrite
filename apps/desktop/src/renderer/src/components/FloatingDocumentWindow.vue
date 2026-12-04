@@ -142,17 +142,30 @@ const characterCount = computed(() =>
     : countNonWhitespaceCharacters(session.content.value)
 );
 
-const statusBadge = computed(() => {
+type FloatingFooterStatusKind = "readonly" | "saving" | "unsaved" | "saved";
+
+interface FloatingFooterStatus {
+  kind: FloatingFooterStatusKind;
+  label: string;
+}
+
+const footerStatus = computed<FloatingFooterStatus>(() => {
   if (session.effectiveReadOnly.value) {
-    return { kind: "readonly" as const, label: t("readOnly") };
+    return { kind: "readonly", label: t("readOnly") };
   }
   if (session.isSaving.value) {
-    return { kind: "saving" as const, label: t("saving") };
+    return { kind: "saving", label: t("saving") };
   }
   if (session.isDirty.value) {
-    return { kind: "unsaved" as const, label: t("unsaved") };
+    return {
+      kind: "unsaved",
+      label: props.autoSaveEnabled ? t("unsaved") : t("unsavedManual")
+    };
   }
-  return { kind: "saved" as const, label: t("saved") };
+  return {
+    kind: "saved",
+    label: props.autoSaveEnabled ? t("autoSaveSaved") : t("manualSaved")
+  };
 });
 
 const windowStyle = computed<CSSProperties>(() => ({
@@ -584,9 +597,6 @@ onBeforeUnmount(() => {
           {{ session.displaySubtitle.value }}
         </span>
       </div>
-      <span class="floating-window-status" :class="`is-${statusBadge.kind}`">
-        {{ statusBadge.label }}
-      </span>
       <div
         class="floating-view-tabs"
         role="tablist"
@@ -680,16 +690,28 @@ onBeforeUnmount(() => {
     </div>
 
     <footer class="floating-window-footer">
-      <span class="floating-window-count">
-        {{ t("characters", { count: characterCount.toLocaleString(locale) }) }}
-      </span>
-      <span class="floating-window-autosave">
-        {{ autoSaveEnabled ? t("autoSaveOn") : t("autoSaveOff") }}
-      </span>
+      <div class="floating-window-footer-meta">
+        <span class="floating-window-count">
+          {{
+            t("characters", { count: characterCount.toLocaleString(locale) })
+          }}
+        </span>
+        <span class="floating-window-footer-sep" aria-hidden="true">·</span>
+        <span
+          class="floating-window-save-status"
+          :class="`is-${footerStatus.kind}`"
+          :title="footerStatus.label"
+          role="status"
+          aria-live="polite"
+        >
+          {{ footerStatus.label }}
+        </span>
+      </div>
       <button
         v-if="!autoSaveEnabled && !session.effectiveReadOnly.value"
         type="button"
         class="floating-window-save"
+        :title="t('saveNowTitle')"
         :disabled="session.isSaving.value || !session.isDirty.value"
         @mousedown.prevent
         @click="session.saveNow()"
@@ -799,39 +821,6 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-.floating-window-status {
-  flex: none;
-  padding: 2px 7px;
-  border-radius: 999px;
-  border: 1px solid var(--theme-line);
-  font-size: 0.678571rem;
-  line-height: 1.3;
-  white-space: nowrap;
-}
-
-.floating-window-status.is-saved {
-  border-color: color-mix(in srgb, var(--success) 30%, var(--theme-line));
-  background: var(--success-soft);
-  color: var(--success);
-}
-
-.floating-window-status.is-unsaved {
-  border-color: color-mix(in srgb, var(--warning) 35%, var(--theme-line));
-  background: var(--warning-soft);
-  color: var(--warning);
-}
-
-.floating-window-status.is-saving {
-  border-color: color-mix(in srgb, var(--accent) 35%, var(--theme-line));
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.floating-window-status.is-readonly {
-  background: var(--surface-raised);
-  color: var(--text-tertiary);
-}
-
 .floating-view-tabs {
   display: flex;
   flex: none;
@@ -876,7 +865,8 @@ onBeforeUnmount(() => {
 }
 
 .floating-window-close:focus-visible,
-.floating-view-tabs button:focus-visible {
+.floating-view-tabs button:focus-visible,
+.floating-window-save:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -959,38 +949,61 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 10px;
   min-width: 0;
-  min-height: 32px;
-  padding: 4px 18px 4px 12px;
+  min-height: 36px;
+  padding: 4px 18px 4px 13px;
   border-top: 1px solid var(--theme-line-soft);
   background: var(--surface-muted);
   color: var(--text-tertiary);
   font-size: 0.678571rem;
 }
 
-.floating-window-count {
+.floating-window-footer-meta {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  gap: 6px;
+}
+
+.floating-window-count,
+.floating-window-footer-sep {
   flex: none;
   white-space: nowrap;
 }
 
-.floating-window-autosave {
-  flex: 1 1 auto;
+.floating-window-save-status {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: color 140ms ease;
+}
+
+.floating-window-save-status.is-readonly {
+  color: var(--text-secondary);
+}
+
+.floating-window-save-status.is-unsaved {
+  color: var(--warning);
+}
+
+.floating-window-save-status.is-saving {
+  color: var(--accent);
 }
 
 .floating-window-save {
   display: inline-flex;
   align-items: center;
   flex: none;
-  gap: 4px;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 5px;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
   background: var(--neutral-solid);
   color: var(--accent-contrast, #ffffff);
-  font-size: 0.678571rem;
+  font-size: 0.714286rem;
   cursor: pointer;
 }
 
