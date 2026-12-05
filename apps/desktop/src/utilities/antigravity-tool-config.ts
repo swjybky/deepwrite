@@ -3,6 +3,10 @@ import { toJsonFileText } from "@deepwrite/shared";
 import { writeFileAtomic } from "@deepwrite/shared/node";
 import type { ExternalAgentRuntime } from "@deepwrite/contracts";
 import { mappingLocation, readMappedFile } from "./antigravity-mapping";
+import {
+  buildAntigravityHooksConfig,
+  formatAntigravityReadFileHookCommand
+} from "./antigravity-read-file";
 
 let configWrite = Promise.resolve();
 
@@ -15,12 +19,12 @@ export function prepareAntigravityToolDirectory({
   "home" | "bridgeCommand" | "bridgeEntry"
 >) {
   const ready = configWrite.then(async () => {
-    const path = (await mappingLocation(
+    const mcpPath = (await mappingLocation(
       home,
       "writing-tools/.agents/mcp_config.json",
       true
     ))!;
-    const config = toJsonFileText({
+    const mcpConfig = toJsonFileText({
       mcpServers: {
         deepwrite_work: {
           command: bridgeCommand,
@@ -29,8 +33,21 @@ export function prepareAntigravityToolDirectory({
         }
       }
     });
-    if ((await readMappedFile(path))?.toString("utf8") !== config)
-      await writeFileAtomic(path, config);
+    if ((await readMappedFile(mcpPath))?.toString("utf8") !== mcpConfig)
+      await writeFileAtomic(mcpPath, mcpConfig);
+
+    const hooksPath = (await mappingLocation(
+      home,
+      "writing-tools/.agents/hooks.json",
+      true
+    ))!;
+    const hooksConfig = toJsonFileText(
+      buildAntigravityHooksConfig(
+        formatAntigravityReadFileHookCommand(bridgeCommand, bridgeEntry)
+      )
+    );
+    if ((await readMappedFile(hooksPath))?.toString("utf8") !== hooksConfig)
+      await writeFileAtomic(hooksPath, hooksConfig);
   });
   configWrite = ready.catch(() => undefined);
   return ready.then(() => join(home, "writing-tools"));

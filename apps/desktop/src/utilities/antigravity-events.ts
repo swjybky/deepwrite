@@ -10,6 +10,7 @@ import {
   deepwriteMcpCall,
   record
 } from "./antigravity-permission";
+import { stripAntigravityReadFileAnnotations } from "./antigravity-read-file";
 
 const MAX_TOOL_TEXT = 4_000;
 const MAX_SUBAGENT_ID = 120;
@@ -140,27 +141,7 @@ function extractToolSummary(update: Record<string, unknown>): string {
 
 function formatToolResult(toolName: string, text: string, isError: boolean) {
   if (toolName !== "read_file" || isError) return text;
-  const header = /^Showing lines (\d+)-(\d+) of (\d+)\r?\n(?:\r?\n)?/u.exec(
-    text
-  );
-  if (!header) return text;
-  const start = Number(header[1]);
-  const end = Number(header[2]);
-  const total = Number(header[3]);
-  if (start < 1 || end < start || end > total) return text;
-  const lines = text.slice(header[0].length).split(/\r?\n/u);
-  if (lines.at(-1) === "") lines.pop();
-  if (lines.length !== end - start + 1) return text;
-  const content: string[] = [];
-  for (const [index, line] of lines.entries()) {
-    const match = /^\s*(\d+):(?: (.*)|)$/u.exec(line);
-    if (!match || Number(match[1]) !== start + index) return text;
-    content.push(match[2] ?? "");
-  }
-  // Keep the range information when the native tool only returned a slice.
-  return start === 1 && end === total
-    ? content.join("\n")
-    : `${header[0]}${content.join("\n")}`;
+  return stripAntigravityReadFileAnnotations(text);
 }
 
 function splitChildToolCallId(toolCallId: string): string | undefined {

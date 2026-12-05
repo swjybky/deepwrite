@@ -67,6 +67,12 @@ describe("Antigravity ACP updates", () => {
     [
       "read_file",
       "completed",
+      "Partial read (lines 1-60 of 60). Showing bytes 0-46078 of 63581 in this line range, truncated at the 46080-byte limit.\n1: alpha\n2: beta",
+      "Partial read (lines 1-60 of 60). Showing bytes 0-46078 of 63581 in this line range, truncated at the 46080-byte limit.\nalpha\nbeta"
+    ],
+    [
+      "read_file",
+      "completed",
       "Showing lines 1-2 of 2\n1: alpha\n3: beta",
       "Showing lines 1-2 of 2\n1: alpha\n3: beta"
     ],

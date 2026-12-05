@@ -23,6 +23,7 @@ import {
 } from "../../../../packages/pi-runtime-adapter/src/long-agent-tools.test-support";
 import { AcpTimeoutError, type AcpConnection } from "./antigravity-acp";
 import { openAntigravityMcp } from "./antigravity-mcp";
+import { formatAntigravityReadFileHookCommand } from "./antigravity-read-file";
 import { runAntigravity } from "./antigravity-run";
 
 const { acpInitialize, acpLaunch, acpRequests, answerPrompt, notify } =
@@ -262,6 +263,7 @@ it("reuses a static tool configuration and gives each writing process its own co
   const { launch, run } = fixture();
   const tools = join(launch.home, "writing-tools");
   const file = join(tools, ".agents", "mcp_config.json");
+  const hooksFile = join(tools, ".agents", "hooks.json");
   const endpoints = ["first", "second", "third"];
   for (const id of endpoints) {
     vi.mocked(openAntigravityMcp).mockResolvedValueOnce({
@@ -288,9 +290,30 @@ it("reuses a static tool configuration and gives each writing process its own co
       }
     }
   });
+  expect(JSON.parse(await readFile(hooksFile, "utf8"))).toEqual({
+    "deepwrite-clean-read-file": {
+      PostToolUse: [
+        {
+          matcher: "read_file",
+          hooks: [
+            {
+              type: "command",
+              command: formatAntigravityReadFileHookCommand(
+                launch.bridgeCommand,
+                launch.bridgeEntry
+              ),
+              timeout: 5
+            }
+          ]
+        }
+      ]
+    }
+  });
   await utimes(file, 1, 1);
+  await utimes(hooksFile, 1, 1);
   await run({ sessionId: "b" });
   expect((await stat(file)).mtimeMs).toBe(1000);
+  expect((await stat(hooksFile)).mtimeMs).toBe(1000);
   for (const id of endpoints)
     expect(acpLaunch).toHaveBeenCalledWith(launch, {
       toolDirectory: tools,
