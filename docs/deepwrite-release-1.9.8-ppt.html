@@ -1,0 +1,2702 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DeepWrite 1.9.8 · 版本更新发布演示</title>
+    <style>
+      :root {
+        --paper: #f4f1e8;
+        --paper-warm: #ede8dc;
+        --vellum: #fffcf6;
+        --ink: #1c3129;
+        --ink-soft: #31483f;
+        --quiet: #59665d;
+        --muted: #849087;
+        --line: rgba(28, 49, 41, 0.13);
+        --line-strong: rgba(28, 49, 41, 0.24);
+        --wash: rgba(28, 49, 41, 0.045);
+        --sage: #4e6e58;
+        --sage-soft: rgba(78, 110, 88, 0.12);
+        --seal: #c1592e;
+        --seal-soft: rgba(193, 89, 46, 0.11);
+        --gold-warm: #d88a63;
+        --shadow-stage:
+          0 24px 60px -24px rgba(20, 34, 28, 0.18),
+          0 4px 16px -4px rgba(20, 34, 28, 0.06);
+        --shadow-card: 0 8px 24px -12px rgba(20, 34, 28, 0.12);
+        --shadow-float: 0 18px 36px -14px rgba(15, 28, 22, 0.22);
+        --serif:
+          "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC",
+          Georgia, "Times New Roman", serif;
+        --sans:
+          "PingFang SC", "Inter", "Hiragino Sans GB", "Microsoft YaHei",
+          sans-serif;
+        --mono:
+          "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, monospace;
+        --stage-w: min(1280px, calc((100vh - 84px) * 16 / 9), 96vw);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-synthesis: none;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100vh;
+        background:
+          radial-gradient(
+            circle at 12% 14%,
+            rgba(78, 110, 88, 0.08),
+            transparent 42%
+          ),
+          radial-gradient(
+            circle at 88% 82%,
+            rgba(193, 89, 46, 0.07),
+            transparent 46%
+          ),
+          #e8e4d8;
+      }
+
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 16px 20px 14px;
+      }
+
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+
+      button:focus-visible {
+        outline: 2px solid var(--sage);
+        outline-offset: 2px;
+      }
+
+      button:disabled {
+        opacity: 0.34;
+        cursor: default;
+      }
+
+      .presentation {
+        width: var(--stage-w);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .presentation:fullscreen {
+        width: 100vw;
+        height: 100vh;
+        padding: 18px;
+        justify-content: center;
+        background: #14221c;
+        --stage-w: min(calc((100vh - 36px) * 16 / 9), calc(100vw - 36px));
+      }
+
+      .stage {
+        position: relative;
+        width: var(--stage-w);
+        aspect-ratio: 16 / 9;
+        background: var(--paper);
+        border: 1px solid var(--line-strong);
+        border-radius: 20px;
+        box-shadow: var(--shadow-stage);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+
+      /* 宣纸轻纹理与柔光叠层 */
+      .stage::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background:
+          radial-gradient(
+            ellipse 60% 50% at 8% 6%,
+            rgba(78, 110, 88, 0.075),
+            transparent 70%
+          ),
+          radial-gradient(
+            ellipse 55% 48% at 92% 94%,
+            rgba(193, 89, 46, 0.065),
+            transparent 72%
+          );
+        z-index: 0;
+      }
+
+      .paper-grain {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        opacity: 0.028;
+        mix-blend-mode: multiply;
+        z-index: 0;
+      }
+
+      /* 极简书卷边线装饰 */
+      .stage-inner-frame {
+        position: absolute;
+        inset: 12px;
+        border: 1px solid rgba(28, 49, 41, 0.065);
+        border-radius: 13px;
+        pointer-events: none;
+        z-index: 1;
+      }
+
+      .frame {
+        position: relative;
+        z-index: 2;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        padding: clamp(18px, 2.3vw, 28px) clamp(24px, 3vw, 40px)
+          clamp(14px, 1.8vw, 22px);
+        min-height: 0;
+      }
+
+      /* 顶栏 */
+      .topline {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: clamp(8px, 1.1vw, 13px);
+        border-bottom: 1px solid var(--line);
+        flex-shrink: 0;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .brand-mark {
+        width: 26px;
+        height: 26px;
+        border-radius: 7px;
+        flex-shrink: 0;
+      }
+
+      .brand-name {
+        font-family: var(--serif);
+        font-size: clamp(15px, 1.35vw, 18px);
+        font-weight: 700;
+        letter-spacing: -0.2px;
+      }
+
+      .brand-edition {
+        font-size: 11px;
+        letter-spacing: 1.2px;
+        color: var(--quiet);
+        padding-left: 10px;
+        border-left: 1px solid var(--line);
+      }
+
+      .top-meta {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .top-chapter {
+        font-size: 11px;
+        letter-spacing: 1.4px;
+        color: var(--quiet);
+        text-transform: uppercase;
+      }
+
+      .progress-track {
+        width: 78px;
+        height: 3px;
+        background: rgba(28, 49, 41, 0.1);
+        border-radius: 999px;
+        overflow: hidden;
+      }
+
+      .progress-fill {
+        height: 100%;
+        width: 12.5%;
+        background: linear-gradient(90deg, var(--sage), var(--seal));
+        border-radius: 999px;
+        transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      /* 主舞台区域 */
+      .content {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        align-items: center;
+        padding: clamp(14px, 1.8vw, 24px) 0;
+        position: relative;
+      }
+
+      /* 底栏 */
+      .footline {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding-top: clamp(8px, 1vw, 12px);
+        border-top: 1px solid var(--line);
+        font-size: 11.5px;
+        color: var(--quiet);
+        flex-shrink: 0;
+      }
+
+      .foot-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .seal-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 2px;
+        background: var(--seal);
+        flex-shrink: 0;
+      }
+
+      .footline strong {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .page-count {
+        font-family: var(--serif);
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+        letter-spacing: 2px;
+        color: var(--ink-soft);
+      }
+
+      /* 动效：仅在翻页时触发轻柔位移，首帧即清晰可见 */
+      @keyframes riseIn {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .presentation.is-navigating .anim-item {
+        animation: riseIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+
+      .presentation.is-navigating .anim-d1 {
+        animation-delay: 40ms;
+      }
+      .presentation.is-navigating .anim-d2 {
+        animation-delay: 80ms;
+      }
+      .presentation.is-navigating .anim-d3 {
+        animation-delay: 120ms;
+      }
+      .presentation.is-navigating .anim-d4 {
+        animation-delay: 160ms;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .anim-item {
+          animation: none;
+        }
+        .progress-fill {
+          transition: none;
+        }
+      }
+
+      /* 公共排印组件 */
+      .kicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0 0 10px;
+        font-size: 11.5px;
+        letter-spacing: 1.8px;
+        text-transform: uppercase;
+        color: var(--quiet);
+      }
+
+      .kicker::before {
+        content: "";
+        width: 22px;
+        height: 1.5px;
+        background: var(--seal);
+        flex-shrink: 0;
+      }
+
+      .slide-h1 {
+        margin: 0;
+        font-family: var(--serif);
+        font-size: clamp(25px, 2.6vw, 35px);
+        font-weight: 700;
+        line-height: 1.24;
+        letter-spacing: -0.5px;
+        color: var(--ink);
+      }
+
+      .slide-sub {
+        margin: 8px 0 0;
+        font-size: clamp(13px, 1.1vw, 15px);
+        line-height: 1.6;
+        color: var(--quiet);
+      }
+
+      /* ================= Slide 1: Cover ================= */
+      .content.is-cover {
+        grid-template-columns: 0.94fr 1.06fr;
+        gap: clamp(24px, 3.6vw, 54px);
+      }
+
+      .cover-left {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+
+      .cover-version-wrap {
+        display: flex;
+        align-items: flex-end;
+        gap: 16px;
+        margin-top: 2px;
+      }
+
+      .cover-version {
+        margin: 0;
+        font-family: var(--serif);
+        font-size: clamp(66px, 7.6vw, 108px);
+        font-weight: 700;
+        line-height: 0.92;
+        letter-spacing: -4px;
+        font-variant-numeric: tabular-nums;
+        color: var(--ink);
+      }
+
+      .cover-seal {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 5px 9px;
+        margin-bottom: 10px;
+        border: 1.5px solid var(--seal);
+        border-radius: 5px;
+        color: var(--seal);
+        font-family: var(--serif);
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        background: rgba(193, 89, 46, 0.05);
+      }
+
+      .cover-rule {
+        display: flex;
+        gap: 8px;
+        margin: 18px 0 14px;
+      }
+
+      .cover-rule i {
+        display: block;
+        height: 3px;
+        border-radius: 999px;
+        background: var(--sage);
+        width: 58px;
+      }
+
+      .cover-rule i + i {
+        background: var(--seal);
+        width: 22px;
+      }
+
+      .cover-slogan {
+        margin: 0;
+        font-family: var(--serif);
+        font-size: clamp(20px, 1.85vw, 26px);
+        font-weight: 600;
+        line-height: 1.38;
+        color: var(--ink);
+      }
+
+      .cover-desc {
+        margin: 10px 0 0;
+        font-size: clamp(13px, 1.05vw, 14.5px);
+        line-height: 1.7;
+        color: var(--quiet);
+        max-width: 30em;
+      }
+
+      .cover-meta-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 20px;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 11px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 500;
+        background: var(--vellum);
+        border: 1px solid var(--line);
+        color: var(--ink-soft);
+      }
+
+      .pill.is-accent {
+        border-color: rgba(193, 89, 46, 0.3);
+        background: var(--seal-soft);
+        color: var(--seal);
+      }
+
+      .cover-toc {
+        background: var(--vellum);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: clamp(16px, 2vw, 24px);
+        box-shadow: var(--shadow-card);
+      }
+
+      .toc-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        padding-bottom: 10px;
+        margin-bottom: 6px;
+        border-bottom: 1.5px solid var(--ink);
+      }
+
+      .toc-head h2 {
+        margin: 0;
+        font-family: var(--serif);
+        font-size: 16px;
+        font-weight: 700;
+      }
+
+      .toc-head span {
+        font-size: 11px;
+        letter-spacing: 1.5px;
+        color: var(--quiet);
+      }
+
+      .toc-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+      }
+
+      .toc-row {
+        display: grid;
+        grid-template-columns: 34px 1fr auto;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: clamp(8px, 0.95vw, 12px) 10px;
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        background: transparent;
+        text-align: left;
+        border-radius: 8px;
+        transition:
+          background-color 150ms ease,
+          transform 150ms ease;
+      }
+
+      .toc-list li:last-child .toc-row {
+        border-bottom: 0;
+      }
+
+      .toc-row:hover {
+        background: var(--wash);
+        transform: translateX(3px);
+      }
+
+      .toc-num {
+        font-family: var(--serif);
+        font-size: 17px;
+        font-weight: 700;
+        color: var(--seal);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .toc-main {
+        display: grid;
+        gap: 2px;
+      }
+
+      .toc-main strong {
+        font-size: clamp(13.5px, 1.15vw, 15px);
+        font-weight: 650;
+        color: var(--ink);
+      }
+
+      .toc-main span {
+        font-size: 11.5px;
+        color: var(--quiet);
+      }
+
+      .toc-arrow {
+        font-size: 13px;
+        color: var(--sage);
+      }
+
+      /* ================= Slide 2: Overview Bento ================= */
+      .content.is-overview {
+        grid-template-rows: auto 1fr;
+        align-items: stretch;
+        align-content: center;
+        gap: clamp(14px, 1.6vw, 20px);
+      }
+
+      .overview-header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 20px;
+      }
+
+      .bento-wrap {
+        display: grid;
+        grid-template-rows: 1fr auto;
+        gap: clamp(10px, 1.2vw, 14px);
+        min-height: 0;
+      }
+
+      .bento-top {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: clamp(10px, 1.2vw, 14px);
+      }
+
+      .bento-card {
+        position: relative;
+        background: var(--vellum);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: clamp(14px, 1.6vw, 20px) clamp(16px, 1.8vw, 22px);
+        text-align: left;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 8px;
+        overflow: hidden;
+        transition:
+          border-color 150ms ease,
+          transform 150ms ease,
+          box-shadow 150ms ease;
+      }
+
+      .bento-card:hover {
+        border-color: var(--sage);
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-card);
+      }
+
+      .bento-card.is-hero {
+        background: var(--ink);
+        color: var(--paper);
+        border-color: var(--ink);
+      }
+
+      .bento-card.is-hero:hover {
+        border-color: var(--seal);
+      }
+
+      .bento-watermark {
+        position: absolute;
+        right: 16px;
+        bottom: -8px;
+        font-family: var(--serif);
+        font-size: 62px;
+        font-weight: 700;
+        line-height: 1;
+        color: rgba(28, 49, 41, 0.055);
+        pointer-events: none;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .bento-card.is-hero .bento-watermark {
+        color: rgba(244, 241, 232, 0.075);
+      }
+
+      .bento-top-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .bento-tag {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 9px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 600;
+        background: var(--sage-soft);
+        color: var(--sage);
+      }
+
+      .bento-card.is-hero .bento-tag {
+        background: rgba(216, 138, 99, 0.2);
+        color: #efb292;
+      }
+
+      .bento-tag.is-seal {
+        background: var(--seal-soft);
+        color: var(--seal);
+      }
+
+      .bento-card h3 {
+        margin: 0;
+        font-family: var(--serif);
+        font-size: clamp(16px, 1.4vw, 20px);
+        font-weight: 700;
+        line-height: 1.32;
+      }
+
+      .bento-card p {
+        margin: 0;
+        font-size: clamp(12px, 1vw, 13.5px);
+        line-height: 1.55;
+        color: var(--quiet);
+        max-width: 90%;
+      }
+
+      .bento-card.is-hero p {
+        color: rgba(244, 241, 232, 0.76);
+      }
+
+      .bento-base {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        background: var(--paper-warm);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 12px 18px;
+        text-align: left;
+        transition:
+          border-color 150ms ease,
+          background-color 150ms ease;
+      }
+
+      .bento-base:hover {
+        border-color: var(--sage);
+        background: var(--vellum);
+      }
+
+      .bento-base-left {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-width: 0;
+      }
+
+      .bento-base-num {
+        font-family: var(--serif);
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--seal);
+      }
+
+      .bento-base-text {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .bento-base-text strong {
+        font-family: var(--serif);
+        font-size: 15px;
+        font-weight: 700;
+      }
+
+      .bento-base-text span {
+        font-size: 12.5px;
+        color: var(--quiet);
+      }
+
+      /* ================= Feature Split Slides (03 - 06) ================= */
+      .content.is-split {
+        grid-template-columns: 1.02fr 0.98fr;
+        gap: clamp(22px, 3vw, 44px);
+        align-items: center;
+      }
+
+      .split-copy {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+
+      .section-watermark {
+        position: absolute;
+        top: -36px;
+        right: 4px;
+        font-family: var(--serif);
+        font-size: clamp(72px, 7.2vw, 102px);
+        font-weight: 700;
+        line-height: 1;
+        color: rgba(28, 49, 41, 0.055);
+        pointer-events: none;
+        user-select: none;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .points-list {
+        list-style: none;
+        margin: clamp(14px, 1.7vw, 22px) 0 0;
+        padding: 0;
+        display: grid;
+        gap: clamp(9px, 1vw, 13px);
+      }
+
+      .point-item {
+        display: grid;
+        grid-template-columns: 28px 1fr;
+        gap: 12px;
+        align-items: start;
+        padding: clamp(10px, 1.1vw, 13px) clamp(12px, 1.3vw, 16px);
+        background: var(--vellum);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+
+      .point-num {
+        width: 26px;
+        height: 26px;
+        border-radius: 7px;
+        display: grid;
+        place-items: center;
+        background: var(--sage-soft);
+        color: var(--sage);
+        font-family: var(--serif);
+        font-size: 12.5px;
+        font-weight: 700;
+        margin-top: 1px;
+      }
+
+      .point-item strong {
+        display: block;
+        font-size: clamp(13.5px, 1.1vw, 14.8px);
+        font-weight: 650;
+        color: var(--ink);
+        margin-bottom: 3px;
+      }
+
+      .point-item span {
+        display: block;
+        font-size: clamp(12px, 0.98vw, 13px);
+        line-height: 1.55;
+        color: var(--quiet);
+      }
+
+      .split-visual {
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      /* Visual 1: Antigravity & Official Cloud Dark Artwork */
+      .art-dark-panel {
+        width: 100%;
+        background:
+          radial-gradient(
+            circle at 90% 10%,
+            rgba(216, 138, 99, 0.2),
+            transparent 48%
+          ),
+          radial-gradient(
+            circle at 12% 90%,
+            rgba(78, 110, 88, 0.28),
+            transparent 52%
+          ),
+          var(--ink);
+        color: var(--paper);
+        border-radius: 18px;
+        padding: clamp(18px, 2vw, 26px);
+        box-shadow: var(--shadow-float);
+        display: grid;
+        gap: 14px;
+      }
+
+      .art-panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11px;
+        letter-spacing: 1.3px;
+        color: rgba(244, 241, 232, 0.65);
+        text-transform: uppercase;
+      }
+
+      .art-badge-live {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: rgba(78, 110, 88, 0.38);
+        color: #cfe3d4;
+        font-size: 11px;
+        letter-spacing: 0.3px;
+        text-transform: none;
+      }
+
+      .art-badge-live::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #84cf99;
+      }
+
+      .track-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+
+      .track-card {
+        background: rgba(255, 252, 246, 0.065);
+        border: 1px solid rgba(244, 241, 232, 0.14);
+        border-radius: 13px;
+        padding: 14px;
+        display: grid;
+        gap: 9px;
+      }
+
+      .track-card.is-warm {
+        border-color: rgba(216, 138, 99, 0.36);
+        background: rgba(216, 138, 99, 0.09);
+      }
+
+      .track-title {
+        font-family: var(--serif);
+        font-size: 15px;
+        font-weight: 700;
+        color: #fffcf6;
+      }
+
+      .track-sub {
+        font-size: 11.5px;
+        color: rgba(244, 241, 232, 0.68);
+        line-height: 1.45;
+      }
+
+      .meter-row {
+        display: grid;
+        gap: 4px;
+      }
+
+      .meter-label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        color: rgba(244, 241, 232, 0.8);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .meter-bar {
+        height: 5px;
+        border-radius: 999px;
+        background: rgba(244, 241, 232, 0.14);
+        overflow: hidden;
+      }
+
+      .meter-bar i {
+        display: block;
+        height: 100%;
+        border-radius: 999px;
+        background: #84cf99;
+      }
+
+      .meter-bar i.is-warm {
+        background: var(--gold-warm);
+      }
+
+      .art-converge {
+        background: rgba(255, 252, 246, 0.08);
+        border: 1px dashed rgba(244, 241, 232, 0.25);
+        border-radius: 12px;
+        padding: 11px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .art-converge-label {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #fffcf6;
+      }
+
+      .art-converge-sub {
+        font-size: 11px;
+        color: rgba(244, 241, 232, 0.7);
+      }
+
+      .space-chips {
+        display: flex;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .space-chip {
+        padding: 3px 9px;
+        border-radius: 6px;
+        background: rgba(244, 241, 232, 0.13);
+        font-size: 11px;
+        color: #fffcf6;
+      }
+
+      /* Visual 2: DW Preset Modular Architecture */
+      .art-preset-board {
+        width: 100%;
+        background: var(--vellum);
+        border: 1px solid var(--line-strong);
+        border-radius: 18px;
+        padding: clamp(16px, 1.9vw, 24px);
+        box-shadow: var(--shadow-float);
+        display: grid;
+        gap: 12px;
+      }
+
+      .preset-core {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 15px;
+        border-radius: 12px;
+        background: var(--ink);
+        color: var(--paper);
+      }
+
+      .preset-core-title {
+        font-family: var(--serif);
+        font-size: 15.5px;
+        font-weight: 700;
+      }
+
+      .preset-core-sub {
+        font-size: 11.5px;
+        color: rgba(244, 241, 232, 0.72);
+        margin-top: 2px;
+      }
+
+      .preset-file-chip {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        padding: 4px 8px;
+        border-radius: 6px;
+        background: rgba(244, 241, 232, 0.13);
+        color: #efb292;
+        flex-shrink: 0;
+      }
+
+      .preset-parts-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+      }
+
+      .part-box {
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 10px;
+        display: grid;
+        gap: 6px;
+      }
+
+      .part-box-title {
+        font-size: 11px;
+        font-weight: 650;
+        color: var(--quiet);
+      }
+
+      .variant-pill {
+        padding: 4px 7px;
+        border-radius: 6px;
+        font-size: 11px;
+        background: var(--vellum);
+        border: 1px solid var(--line);
+        color: var(--ink-soft);
+      }
+
+      .variant-pill.is-active {
+        background: var(--sage-soft);
+        border-color: rgba(78, 110, 88, 0.4);
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .preset-mode-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 12px;
+        border-radius: 10px;
+        background: var(--paper-warm);
+        border: 1px solid var(--line);
+      }
+
+      .mode-pills {
+        display: flex;
+        gap: 6px;
+      }
+
+      .mode-pill {
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 600;
+        background: var(--vellum);
+        border: 1px solid var(--line);
+        color: var(--quiet);
+      }
+
+      .mode-pill.is-selected {
+        background: var(--seal);
+        border-color: var(--seal);
+        color: #fffcf6;
+      }
+
+      .preset-output {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      .output-card {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 10px 12px;
+        background: #fff;
+      }
+
+      .output-card b {
+        display: block;
+        font-family: var(--serif);
+        font-size: 12.5px;
+        color: var(--seal);
+        margin-bottom: 3px;
+      }
+
+      .output-card span {
+        font-size: 11.5px;
+        line-height: 1.45;
+        color: var(--quiet);
+      }
+
+      /* Visual 3: Floating Document Windows Mockup */
+      .art-float-stage {
+        position: relative;
+        width: 100%;
+        height: clamp(290px, 31vw, 370px);
+        background: var(--paper-warm);
+        border: 1px solid var(--line-strong);
+        border-radius: 18px;
+        padding: 16px;
+        overflow: hidden;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+      }
+
+      .bg-manuscript {
+        width: 72%;
+        height: 100%;
+        background: rgba(255, 252, 246, 0.75);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 14px 16px;
+        display: grid;
+        align-content: start;
+        gap: 9px;
+        opacity: 0.72;
+      }
+
+      .bg-manuscript-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--line);
+        font-size: 11px;
+        color: var(--quiet);
+      }
+
+      .mock-float-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 8px;
+        border-radius: 6px;
+        background: var(--seal-soft);
+        color: var(--seal);
+        font-weight: 600;
+        font-size: 10.5px;
+      }
+
+      .skeleton-line {
+        height: 8px;
+        border-radius: 999px;
+        background: rgba(28, 49, 41, 0.09);
+      }
+
+      .float-win-back {
+        position: absolute;
+        top: 18px;
+        right: 16px;
+        width: 52%;
+        background: var(--vellum);
+        border: 1px solid var(--line-strong);
+        border-radius: 12px;
+        box-shadow: var(--shadow-card);
+        padding: 10px 12px;
+        display: grid;
+        gap: 6px;
+      }
+
+      .float-win-front {
+        position: absolute;
+        right: 26px;
+        bottom: 16px;
+        width: 68%;
+        background: #ffffff;
+        border: 1.5px solid rgba(78, 110, 88, 0.45);
+        border-radius: 14px;
+        box-shadow: var(--shadow-float);
+        overflow: hidden;
+        display: grid;
+      }
+
+      .float-titlebar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 9px 12px;
+        background: var(--paper);
+        border-bottom: 1px solid var(--line);
+        font-size: 11.5px;
+      }
+
+      .float-title-left {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-weight: 650;
+        color: var(--ink);
+      }
+
+      .float-mode-switch {
+        display: inline-flex;
+        background: var(--paper-warm);
+        border-radius: 6px;
+        padding: 2px;
+        font-size: 10.5px;
+      }
+
+      .float-mode-switch span {
+        padding: 2px 7px;
+        border-radius: 4px;
+        color: var(--quiet);
+      }
+
+      .float-mode-switch span.is-on {
+        background: var(--vellum);
+        color: var(--ink);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      }
+
+      .float-body {
+        padding: 12px 14px;
+        font-family: var(--serif);
+        font-size: 12.5px;
+        line-height: 1.7;
+        color: var(--ink-soft);
+      }
+
+      .float-cursor {
+        display: inline-block;
+        width: 1.5px;
+        height: 13px;
+        background: var(--seal);
+        vertical-align: -2px;
+        margin-left: 2px;
+      }
+
+      .float-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 7px 12px;
+        background: var(--paper);
+        border-top: 1px solid var(--line);
+        font-size: 10.5px;
+        color: var(--quiet);
+      }
+
+      .float-status-ok {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        color: var(--sage);
+        font-weight: 600;
+      }
+
+      .float-status-ok::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--sage);
+      }
+
+      /* Visual 4: Toolbar Customization & Quick AI Prompts */
+      .art-toolbar-board {
+        width: 100%;
+        background: var(--vellum);
+        border: 1px solid var(--line-strong);
+        border-radius: 18px;
+        padding: clamp(16px, 1.9vw, 22px);
+        box-shadow: var(--shadow-float);
+        display: grid;
+        gap: 12px;
+      }
+
+      .mock-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 10px;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        font-size: 11.5px;
+      }
+
+      .mock-tb-group {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-wrap: wrap;
+      }
+
+      .tb-btn {
+        padding: 4px 8px;
+        border-radius: 6px;
+        background: var(--vellum);
+        border: 1px solid var(--line);
+        color: var(--ink-soft);
+      }
+
+      .tb-btn.is-ai {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: #fffcf6;
+        font-weight: 600;
+      }
+
+      .tb-btn.is-dim {
+        opacity: 0.36;
+        border-style: dashed;
+      }
+
+      .mock-popover {
+        background: #ffffff;
+        border: 1px solid var(--line-strong);
+        border-radius: 12px;
+        padding: 10px;
+        box-shadow: var(--shadow-card);
+        display: grid;
+        gap: 7px;
+      }
+
+      .popover-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11px;
+        color: var(--quiet);
+        padding: 0 4px 4px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .prompt-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 7px 10px;
+        border-radius: 8px;
+        background: var(--paper);
+      }
+
+      .prompt-row strong {
+        font-size: 12.5px;
+        color: var(--ink);
+      }
+
+      .prompt-mode {
+        font-size: 10.5px;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: 999px;
+      }
+
+      .prompt-mode.is-send {
+        background: var(--seal-soft);
+        color: var(--seal);
+      }
+
+      .prompt-mode.is-fill {
+        background: var(--sage-soft);
+        color: var(--sage);
+      }
+
+      .tb-toggles-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding-top: 2px;
+      }
+
+      .tb-toggle-chip {
+        font-size: 11px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: var(--paper);
+        color: var(--ink-soft);
+      }
+
+      .tb-toggle-chip.is-off {
+        color: var(--muted);
+        text-decoration: line-through;
+        background: transparent;
+      }
+
+      /* ================= Slide 7: Fixes & Perf ================= */
+      .content.is-fixes {
+        grid-template-rows: auto 1fr;
+        align-items: stretch;
+        align-content: center;
+        gap: clamp(14px, 1.6vw, 20px);
+      }
+
+      .fixes-columns {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: clamp(14px, 1.8vw, 22px);
+        min-height: 0;
+      }
+
+      .fixes-panel {
+        background: var(--vellum);
+        border: 1px solid var(--line);
+        border-radius: 15px;
+        padding: clamp(14px, 1.6vw, 20px);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .fixes-panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 9px;
+        border-bottom: 1.5px solid var(--ink);
+      }
+
+      .fixes-panel-head h2 {
+        margin: 0;
+        font-family: var(--serif);
+        font-size: 16.5px;
+        font-weight: 700;
+      }
+
+      .fixes-panel-head span {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--sage);
+      }
+
+      .fix-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 9px;
+      }
+
+      .fixes-panel-note {
+        margin-top: auto;
+        padding-top: 8px;
+        border-top: 1px dashed var(--line);
+        font-size: 11.5px;
+        color: var(--quiet);
+      }
+
+      .fix-row {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        align-items: baseline;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: 9px;
+        background: var(--paper);
+      }
+
+      .fix-badge {
+        font-size: 11px;
+        font-weight: 650;
+        padding: 2px 8px;
+        border-radius: 5px;
+        background: var(--sage-soft);
+        color: var(--sage);
+        white-space: nowrap;
+      }
+
+      .fix-badge.is-seal {
+        background: var(--seal-soft);
+        color: var(--seal);
+      }
+
+      .fix-row span {
+        font-size: clamp(12px, 0.98vw, 13px);
+        line-height: 1.48;
+        color: var(--ink-soft);
+      }
+
+      /* ================= Slide 8: Ending ================= */
+      .content.is-ending {
+        place-items: center;
+        text-align: center;
+      }
+
+      .ending-inner {
+        position: relative;
+        max-width: 760px;
+        display: grid;
+        justify-items: center;
+        gap: 14px;
+      }
+
+      .ending-watermark {
+        font-family: var(--serif);
+        font-size: clamp(84px, 9.5vw, 132px);
+        font-weight: 700;
+        line-height: 0.9;
+        letter-spacing: -5px;
+        color: rgba(28, 49, 41, 0.08);
+        user-select: none;
+      }
+
+      .ending-title {
+        margin: -22px 0 0;
+        font-family: var(--serif);
+        font-size: clamp(28px, 3.1vw, 42px);
+        font-weight: 700;
+        line-height: 1.25;
+        color: var(--ink);
+      }
+
+      .ending-sub {
+        margin: 0;
+        font-size: 14.5px;
+        color: var(--quiet);
+        line-height: 1.65;
+      }
+
+      .ending-recap {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 4px;
+      }
+
+      .ending-pill {
+        padding: 6px 13px;
+        border-radius: 999px;
+        background: var(--vellum);
+        border: 1px solid var(--line);
+        font-size: 12.5px;
+        font-weight: 550;
+        color: var(--ink);
+      }
+
+      .ending-upgrade {
+        margin-top: 6px;
+        padding: 10px 18px;
+        border-radius: 999px;
+        background: var(--sage-soft);
+        border: 1px solid rgba(78, 110, 88, 0.28);
+        font-size: 12.5px;
+        color: var(--ink-soft);
+      }
+
+      .ending-back-btn {
+        margin-top: 4px;
+        padding: 8px 18px;
+        border-radius: 999px;
+        border: 1px solid var(--line-strong);
+        background: var(--vellum);
+        font-size: 12.5px;
+        font-weight: 600;
+        transition:
+          background-color 140ms ease,
+          border-color 140ms ease;
+      }
+
+      .ending-back-btn:hover {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: var(--paper);
+      }
+
+      /* ================= 底部录屏控制条 & 讲稿 ================= */
+      .controls {
+        width: var(--stage-w);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 2px 4px;
+      }
+
+      .control-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .nav-btn {
+        border: 1px solid var(--line-strong);
+        background: var(--vellum);
+        border-radius: 8px;
+        padding: 5px 11px;
+        font-size: 12px;
+        color: var(--ink);
+        transition:
+          background-color 140ms ease,
+          border-color 140ms ease;
+      }
+
+      .nav-btn:hover:not(:disabled) {
+        background: var(--paper-warm);
+        border-color: var(--ink-soft);
+      }
+
+      .dots {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding: 0 4px;
+      }
+
+      .dot {
+        width: 8px;
+        height: 8px;
+        padding: 0;
+        border: 0;
+        border-radius: 999px;
+        background: rgba(28, 49, 41, 0.2);
+        transition:
+          width 160ms ease,
+          background-color 160ms ease;
+      }
+
+      .dot[aria-current="step"] {
+        width: 22px;
+        background: var(--seal);
+      }
+
+      .notes {
+        width: var(--stage-w);
+        padding: 11px 16px;
+        border-radius: 12px;
+        border: 1px solid var(--line-strong);
+        background: var(--vellum);
+        font-size: 12.5px;
+        line-height: 1.6;
+        color: var(--ink-soft);
+      }
+
+      .notes[hidden] {
+        display: none;
+      }
+
+      .notes-label {
+        font-size: 11px;
+        font-weight: 650;
+        color: var(--seal);
+        margin-bottom: 3px;
+      }
+
+      .presentation.is-recording .controls,
+      .presentation.is-recording .notes {
+        display: none;
+      }
+
+      .announcement-live {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+
+      dialog.overview-dialog {
+        width: min(820px, calc(100% - 24px));
+        border: 1px solid var(--line-strong);
+        border-radius: 16px;
+        background: var(--paper);
+        color: var(--ink);
+        padding: 18px 20px;
+        box-shadow: var(--shadow-float);
+      }
+
+      dialog.overview-dialog::backdrop {
+        background: rgba(20, 34, 28, 0.48);
+      }
+
+      .overview-dialog-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 14px;
+      }
+
+      .overview-dialog-head h2 {
+        margin: 0;
+        font-family: var(--serif);
+        font-size: 16.5px;
+      }
+
+      .overview-dialog-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 10px;
+      }
+
+      .overview-item {
+        display: grid;
+        gap: 4px;
+        text-align: left;
+        padding: 11px 12px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: var(--vellum);
+      }
+
+      .overview-item[aria-current="step"] {
+        border-color: var(--seal);
+        background: var(--seal-soft);
+      }
+
+      .overview-item-num {
+        font-family: var(--serif);
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--seal);
+      }
+
+      .overview-item-name {
+        font-size: 12.5px;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+
+      @media print {
+        body {
+          padding: 0;
+          background: var(--paper);
+        }
+        .controls,
+        .notes,
+        dialog {
+          display: none !important;
+        }
+        .stage {
+          box-shadow: none;
+          border: 0;
+          border-radius: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="presentation" id="presentation" aria-label="DeepWrite 1.9.8 版本更新演示">
+      <section class="stage" aria-roledescription="幻灯片" aria-label="版本更新内容">
+        <!-- 宣纸纹理滤镜 -->
+        <svg class="paper-grain" aria-hidden="true">
+          <filter id="dw-grain">
+            <feTurbulence
+              type="fractalNoise"
+              baseFrequency="0.82"
+              numOctaves="3"
+              stitchTiles="stitch"
+            />
+          </filter>
+          <rect width="100%" height="100%" filter="url(#dw-grain)" />
+        </svg>
+        <div class="stage-inner-frame" aria-hidden="true"></div>
+
+        <div class="frame">
+          <header class="topline">
+            <div class="brand">
+              <svg
+                class="brand-mark"
+                viewBox="0 0 32 32"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+              >
+                <rect width="32" height="32" rx="8" fill="#1C3129" />
+                <path
+                  d="M9 10.5C9 9.67 9.67 9 10.5 9H17.5C21.09 9 23.5 11.41 23.5 15.5C23.5 19.59 21.09 22 17.5 22H10.5C9.67 22 9 21.33 9 20.5V10.5Z"
+                  stroke="#F4F1E8"
+                  stroke-width="2"
+                />
+                <path
+                  d="M13 13.5H17.5M13 17.5H16"
+                  stroke="#C1592E"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <span class="brand-name">DeepWrite</span>
+              <span class="brand-edition">1.9.8 · 基于 1.9.2</span>
+            </div>
+            <div class="top-meta">
+              <span class="top-chapter" id="top-chapter">Release Overview</span>
+              <div class="progress-track" aria-hidden="true">
+                <div class="progress-fill" id="progress-fill"></div>
+              </div>
+            </div>
+          </header>
+
+          <div class="content" id="slide-content"></div>
+
+          <footer class="footline">
+            <div class="foot-left">
+              <span class="seal-dot" aria-hidden="true"></span>
+              <strong id="foot-pillar">发布会封面</strong>
+              <span>·</span>
+              <span id="foot-label">结构化更新导览</span>
+            </div>
+            <div class="page-count" id="page-count">01 / 08</div>
+          </footer>
+        </div>
+      </section>
+
+      <nav class="controls" aria-label="幻灯片控制">
+        <div class="control-group">
+          <button class="nav-btn" type="button" id="prev-btn">← 上一页</button>
+          <div class="dots" id="dots" role="tablist" aria-label="页码切换"></div>
+          <button class="nav-btn" type="button" id="next-btn">下一页 →</button>
+        </div>
+        <div class="control-group">
+          <button class="nav-btn" type="button" id="overview-btn">目录 (O)</button>
+          <button class="nav-btn" type="button" id="notes-btn" aria-expanded="false">
+            讲稿 (N)
+          </button>
+          <button class="nav-btn" type="button" id="clean-btn">纯净录屏 (H)</button>
+          <button class="nav-btn" type="button" id="fullscreen-btn">全屏 (F)</button>
+        </div>
+      </nav>
+
+      <aside class="notes" id="speaker-notes" hidden>
+        <div class="notes-label">录屏讲解提词（仅自己可见，全屏或按 H 自动隐藏）</div>
+        <div id="notes-text"></div>
+      </aside>
+
+      <p class="announcement-live" id="announcement" aria-live="polite"></p>
+    </main>
+
+    <dialog class="overview-dialog" id="overview-dialog" aria-labelledby="overview-title">
+      <div class="overview-dialog-head">
+        <h2 id="overview-title">DeepWrite 1.9.8 演示目录（共 8 页）</h2>
+        <button class="nav-btn" type="button" id="close-overview">关闭</button>
+      </div>
+      <div class="overview-dialog-grid" id="overview-grid"></div>
+    </dialog>
+
+    <script>
+      const RELEASE_VERSION = "1.9.8";
+
+      const slides = [
+        {
+          type: "cover",
+          chapter: "Release Overview",
+          pillar: "发布会封面",
+          label: "v1.9.2 → v1.9.8 结构化更新总览",
+          toc: "封面总览",
+          note: "【开场 15 秒】欢迎来到 DeepWrite 1.9.8 更新说明。这次从 1.9.2 一路走来，核心只围绕四件大事和一轮底层打磨：用最少的钱用上顶尖写作模型、DW 预设让剧情与文笔成倍提升、利好手搓的悬浮窗口、懒人福音的定制快捷按钮，最后还有全链路提速与修复。"
+        },
+        {
+          type: "overview",
+          chapter: "Architecture",
+          pillar: "更新结构总览",
+          label: "四大核心进化 + 底层提速修复",
+          toc: "结构总览",
+          note: "【结构铺垫 20 秒】先用这张总览图带大家过一遍本次更新的骨架，后面会逐页配合软件实机演示。点击任意卡片可以直接跳转对应页面。"
+        },
+        {
+          type: "split",
+          num: "01",
+          chapter: "Models & Quota",
+          pillar: "01 · 反重力与云端额度",
+          label: "最少的钱，用世界最顶尖的写作模型",
+          toc: "反重力与云端额度",
+          kicker: "Model & Cost Breakthrough",
+          title: "最少的钱，用世界最顶尖的写作模型",
+          subtitle: "本地反重力（Antigravity）默认开启 + 官方云端智能体通道双轨并进。",
+          points: [
+            {
+              title: "本地 Antigravity 原生接入（默认开启）",
+              body: "覆盖短篇、剧本与长篇，设置页内置 5 小时 / 周剩余额度实时查看与代理适配。"
+            },
+            {
+              title: "官方智能体云端通道",
+              body: "官方小站单把密钥同时打通模型与智能体，支持模型余额单向划转美元总账，倍率透明可控。"
+            },
+            {
+              title: "正文零落云端盘",
+              body: "作品正文与设定留在本地，云端仅通过反向 MCP 按需读取协作与发起改稿审批。"
+            }
+          ],
+          visual: "antigravity",
+          note: "【实机演示切换点】讲完要点后，切到软件「设置 → 实验性功能 → Antigravity」展示已默认开启及 5h/周额度面板；再展示「设置 → 模型与用量 → 官方智能体」的多节点选择与 CNY→USD 划转；最后在创作空间模型选择器里切出模型。"
+        },
+        {
+          type: "split",
+          num: "02",
+          chapter: "DW Presets",
+          pillar: "02 · DW 预设体系",
+          label: "剧情设计，成文表达能力成倍提升",
+          toc: "DW 预设体系",
+          kicker: "Persona & Modular Parts",
+          title: "剧情设计，成文表达能力成倍提升",
+          subtitle: "「掌世者」人设搭配可替换部件组，告别百条开关与变量迷宫。",
+          points: [
+            {
+              title: "掌世者 + 模块化部件自由搭配",
+              body: "单文件 JSON 预设，分离掌世者人设与文笔、世界运转法、成章法等多版本部件。"
+            },
+            {
+              title: "全新 DW 预设工作台（默认开启）",
+              body: "「更多功能」直接进入重构后的工作台，支持版本对比、复制与一键试运行。"
+            },
+            {
+              title: "一键装配团队子智能体",
+              body: "智能体团队支持「按预设添加」，主智能体按需组织世界包调度推演剧情与成文。"
+            }
+          ],
+          visual: "preset",
+          note: "【实机演示切换点】切到软件「更多功能 → DW 预设工作台」，依次点击掌世者、部件版本切换、搭配模式与试运行结果（〈推演〉与〈交付〉两段）；再到团队设置演示「按预设添加」。"
+        },
+        {
+          type: "split",
+          num: "03",
+          chapter: "Floating Window",
+          pillar: "03 · 悬浮文档窗口",
+          label: "利好手搓与惊喜 · 悬浮功能",
+          toc: "悬浮文档窗口",
+          kicker: "Handcraft & Multi-View",
+          title: "利好手搓与惊喜 · 悬浮功能",
+          subtitle: "对照大纲写正文、边看人设边手搓，再也不用反复切页。",
+          points: [
+            {
+              title: "工具栏一键悬浮",
+              body: "任意正文、大纲或设定文档均可直接悬浮为软件内独立窗口，多文档同屏对照。"
+            },
+            {
+              title: "自由拖拽与编辑 / 预览双模式",
+              body: "支持拖拽定位、八向调整窗口大小，编辑态手搓与预览态对照一键切换。"
+            },
+            {
+              title: "底栏统一保存状态",
+              body: "与主编辑器双向实时同步，底栏统一显示字数、自动保存状态与磁盘冲突保护。"
+            }
+          ],
+          visual: "floating",
+          note: "【实机演示切换点】在软件编辑器顶部工具栏点击「悬浮」按钮，把大纲或人物设定浮出来拖到一旁，切到正文再悬浮一个或直接对着写，展示底栏同步字数和保存状态。"
+        },
+        {
+          type: "split",
+          num: "04",
+          chapter: "Quick Toolbar",
+          pillar: "04 · 定制快捷按钮",
+          label: "懒癌玩家的福音 · 定制快捷按钮",
+          toc: "定制快捷按钮",
+          kicker: "Effortless Workflow",
+          title: "懒癌玩家的福音 · 定制快捷按钮",
+          subtitle: "顶栏按钮按需显隐，常用 AI 提示词一键直达。",
+          points: [
+            {
+              title: "正文工具栏自由精简",
+              body: "在正文文本设置中按需勾选显示或隐藏工具栏按钮，保持专注清爽的顶栏布局。"
+            },
+            {
+              title: "自定义 AI 快捷指令菜单",
+              body: "把润色、查剧情漏洞、按人设扩写等高频指令收进工具栏下拉菜单，全空间复用。"
+            },
+            {
+              title: "直发与填入两种触发模式",
+              body: "支持点击后直接发送给 AI，或仅填入对话输入框微调后再发，懒癌写作效率拉满。"
+            }
+          ],
+          visual: "toolbar",
+          note: "【实机演示切换点】打开软件「设置 → 正文文本 → 按钮定制 & AI 快捷指令」，演示隐藏多余按钮并新增一条快捷指令；回到写作页工具栏点击「AI 快捷指令」一键触发。"
+        },
+        {
+          type: "fixes",
+          chapter: "Polish & Fixes",
+          pillar: "05 · 更多修复与提速",
+          label: "看不见的底盘打磨同样扎实",
+          toc: "更多修复与提速",
+          note: "【收束前交代 20 秒】除了四个大更新，1.9.2 到 1.9.8 还做了一轮从 Preload 到渲染器的全链路提速和细节修复，打开软件和跑 AI 对话会明显更跟手。"
+        },
+        {
+          type: "ending",
+          chapter: "Summary",
+          pillar: "结语与升级",
+          label: "DeepWrite 1.9.8 更新就绪",
+          toc: "结语总结",
+          note: "【结尾 10 秒】以上就是 DeepWrite 1.9.8 的全部更新。Antigravity 和 DW 预设都已默认开启，直接覆盖升级就能立刻体验，祝大家创作愉快！"
+        }
+      ];
+
+      const overviewBlocks = [
+        {
+          num: "01",
+          tag: "核心更新 · 默认开启",
+          tagClass: "",
+          hero: true,
+          slideIndex: 2,
+          title: "反重力与云端额度",
+          desc: "最少的钱用世界最顶尖的写作模型：本地 Antigravity 额度可视 + 官方智能体云端通道。"
+        },
+        {
+          num: "02",
+          tag: "写作跃升 · 默认开启",
+          tagClass: "is-seal",
+          hero: false,
+          slideIndex: 3,
+          title: "DW 预设体系",
+          desc: "掌世者与模块化部件自由搭配，全新工作台与团队装配，剧情设计、成文表达成倍提升。"
+        },
+        {
+          num: "03",
+          tag: "手搓利器",
+          tagClass: "",
+          hero: false,
+          slideIndex: 4,
+          title: "悬浮文档窗口",
+          desc: "工具栏一键悬浮，自由拖拽缩放、编辑/预览双态与底栏实时同步，对照手搓不切页。"
+        },
+        {
+          num: "04",
+          tag: "效率捷径",
+          tagClass: "is-seal",
+          hero: false,
+          slideIndex: 5,
+          title: "定制快捷按钮",
+          desc: "工具栏按钮按需显隐，自定义 AI 快捷指令支持一键直发或填入输入框。"
+        }
+      ];
+
+      const perfItems = [
+        {
+          badge: "启动 -95%",
+          seal: true,
+          text: "Preload 体积缩减 95%（1.1 MB → 54 KB），启动解耦，冷启动更轻快"
+        },
+        {
+          badge: "流式渲染",
+          seal: false,
+          text: "AI 输出微批处理 + 增量 Markdown 渲染，长对话告别每帧布局抖动"
+        },
+        {
+          badge: "长篇热路径",
+          seal: false,
+          text: "长篇目录树选章、ProseMirror 编辑与增量自动保存全面加速"
+        },
+        {
+          badge: "缓存与内核",
+          seal: false,
+          text: "对话缓存上限控制 + 事件驱动 SQLite 维护，写入让路不卡顿"
+        }
+      ];
+
+      const fixItems = [
+        {
+          badge: "设备同步",
+          seal: true,
+          text: "自动跳过内置目录依赖与实体，彻底避免跨端无谓同步冲突"
+        },
+        {
+          badge: "视图按钮",
+          seal: false,
+          text: "工具栏至少保留一个视图按钮，编辑 / 预览状态多端精准同步"
+        },
+        {
+          badge: "找回密码",
+          seal: false,
+          text: "邮箱登录支持验证码自助重置忘记密码"
+        },
+        {
+          badge: "引擎升级",
+          seal: false,
+          text: "Pi 运行时升级至 1.7，保持各模型供应商兼容"
+        },
+        {
+          badge: "细节补齐",
+          seal: false,
+          text: "官方小站模型卡隐藏 baseUrl；补齐推理模式历史切换保护"
+        }
+      ];
+
+      const presentation = document.getElementById("presentation");
+      const content = document.getElementById("slide-content");
+      const dots = document.getElementById("dots");
+      const prevBtn = document.getElementById("prev-btn");
+      const nextBtn = document.getElementById("next-btn");
+      const overviewBtn = document.getElementById("overview-btn");
+      const closeOverviewBtn = document.getElementById("close-overview");
+      const overviewDialog = document.getElementById("overview-dialog");
+      const overviewGrid = document.getElementById("overview-grid");
+      const notesBtn = document.getElementById("notes-btn");
+      const notesEl = document.getElementById("speaker-notes");
+      const notesText = document.getElementById("notes-text");
+      const cleanBtn = document.getElementById("clean-btn");
+      const fullscreenBtn = document.getElementById("fullscreen-btn");
+      const topChapter = document.getElementById("top-chapter");
+      const footPillar = document.getElementById("foot-pillar");
+      const footLabel = document.getElementById("foot-label");
+      const pageCount = document.getElementById("page-count");
+      const progressFill = document.getElementById("progress-fill");
+      const announcement = document.getElementById("announcement");
+
+      let current = 0;
+      let recordingBeforeFullscreen = false;
+
+      function pad(n) {
+        return String(n).padStart(2, "0");
+      }
+
+      function escapeText(value) {
+        return String(value)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;");
+      }
+
+      function renderCover() {
+        const tocSlides = slides.filter(
+          (s) => s.type === "split" || s.type === "fixes"
+        );
+        return `
+          <div class="cover-left anim-item">
+            <p class="kicker">Release Notes · v1.9.2 → v${escapeText(RELEASE_VERSION)}</p>
+            <div class="cover-version-wrap">
+              <h1 class="cover-version">${escapeText(RELEASE_VERSION)}</h1>
+              <span class="cover-seal">新版发布</span>
+            </div>
+            <div class="cover-rule" aria-hidden="true"><i></i><i></i></div>
+            <p class="cover-slogan">更强模型 · 更高上限 · 更顺手搓</p>
+            <p class="cover-desc">反重力额度打通顶尖写作模型，DW 预设让剧情与文笔成倍提升，加上悬浮窗与定制快捷按钮，全面提速更稳更跟手。</p>
+            <div class="cover-meta-pills">
+              <span class="pill is-accent">Antigravity · DW 预设现已默认开启</span>
+              <span class="pill">4 大核心更新 + 底层提速修复</span>
+            </div>
+          </div>
+
+          <div class="cover-toc anim-item anim-d2">
+            <div class="toc-head">
+              <h2>更新结构一览</h2>
+              <span>01 — 05</span>
+            </div>
+            <ol class="toc-list">
+              ${tocSlides
+                .map((s) => {
+                  const targetIdx = slides.indexOf(s);
+                  const num = s.num || "05";
+                  const brief =
+                    s.type === "fixes"
+                      ? "启动提速 95% · 流式防掉帧 · 同步与体验修复"
+                      : s.label;
+                  return `
+                    <li>
+                      <button class="toc-row" type="button" data-slide-target="${targetIdx}">
+                        <span class="toc-num">${num}</span>
+                        <span class="toc-main">
+                          <strong>${escapeText(s.toc)}</strong>
+                          <span>${escapeText(brief)}</span>
+                        </span>
+                        <span class="toc-arrow" aria-hidden="true">↗</span>
+                      </button>
+                    </li>`;
+                })
+                .join("")}
+            </ol>
+          </div>`;
+      }
+
+      function renderOverview() {
+        return `
+          <div class="overview-header anim-item">
+            <div>
+              <p class="kicker">Update Structure · 四大重点 + 底层打磨</p>
+              <h1 class="slide-h1">这一次，把「写得好」与「写得爽」一起拉满</h1>
+            </div>
+          </div>
+          <div class="bento-wrap">
+            <div class="bento-top">
+              ${overviewBlocks
+                .map(
+                  (b, i) => `
+                  <button class="bento-card ${b.hero ? "is-hero" : ""} anim-item anim-d${i + 1}" type="button" data-slide-target="${b.slideIndex}">
+                    <span class="bento-watermark" aria-hidden="true">${b.num}</span>
+                    <div class="bento-top-row">
+                      <span class="bento-tag ${b.tagClass}">${escapeText(b.tag)}</span>
+                      <span style="font-size:12px;opacity:0.7;">↗</span>
+                    </div>
+                    <div>
+                      <h3>${escapeText(b.title)}</h3>
+                      <p style="margin-top:6px;">${escapeText(b.desc)}</p>
+                    </div>
+                  </button>`
+                )
+                .join("")}
+            </div>
+            <button class="bento-base anim-item anim-d4" type="button" data-slide-target="6">
+              <div class="bento-base-left">
+                <span class="bento-base-num">05</span>
+                <div class="bento-base-text">
+                  <strong>更多修复与全链路提速</strong>
+                  <span>Preload 瘦身 95% · 增量流式渲染 · 长篇热路径优化 · 设备同步/密码找回/视图同步修复</span>
+                </div>
+              </div>
+              <span style="font-size:13px;color:var(--sage);">查看详情 ↗</span>
+            </button>
+          </div>`;
+      }
+
+      function renderVisual(kind) {
+        if (kind === "antigravity") {
+          return `
+            <div class="art-dark-panel anim-item anim-d2">
+              <div class="art-panel-head">
+                <span>Dual-Track Writing Model Hub</span>
+                <span class="art-badge-live">已默认开启</span>
+              </div>
+              <div class="track-grid">
+                <div class="track-card">
+                  <div class="track-title">本地 Antigravity</div>
+                  <div class="track-sub">直连本地 CLI · 实时透视账号周期额度与系统代理</div>
+                  <div class="meter-row">
+                    <div class="meter-label"><span>5 小时剩余额度</span><span>92%</span></div>
+                    <div class="meter-bar"><i style="width:92%"></i></div>
+                  </div>
+                  <div class="meter-row">
+                    <div class="meter-label"><span>每周剩余额度</span><span>84%</span></div>
+                    <div class="meter-bar"><i style="width:84%"></i></div>
+                  </div>
+                </div>
+                <div class="track-card is-warm">
+                  <div class="track-title">官方智能体 · 云端</div>
+                  <div class="track-sub">官方小站单把密钥复用 · 多节点低成本</div>
+                  <div class="meter-row">
+                    <div class="meter-label"><span>模型余额 → 美元总账</span><span>CNY → USD</span></div>
+                    <div class="meter-bar"><i class="is-warm" style="width:76%"></i></div>
+                  </div>
+                  <div class="meter-row">
+                    <div class="meter-label"><span>正文盘保护</span><span>本地零上传</span></div>
+                    <div class="meter-bar"><i style="width:100%"></i></div>
+                  </div>
+                </div>
+              </div>
+              <div class="art-converge">
+                <div>
+                  <div class="art-converge-label">反向 MCP 协作 · 改稿统一走本地提案卡</div>
+                  <div class="art-converge-sub">顶尖写作模型低成本调度，作品主权留在本地</div>
+                </div>
+                <div class="space-chips">
+                  <span class="space-chip">短篇</span>
+                  <span class="space-chip">剧本</span>
+                  <span class="space-chip">长篇</span>
+                </div>
+              </div>
+            </div>`;
+        }
+
+        if (kind === "preset") {
+          return `
+            <div class="art-preset-board anim-item anim-d2">
+              <div class="preset-core">
+                <div>
+                  <div class="preset-core-title">掌世者人设（核心信念与优先级）</div>
+                  <div class="preset-core-sub">以人物立场而非命令清单推演世界</div>
+                </div>
+                <span class="preset-file-chip">preset.json</span>
+              </div>
+              <div class="preset-parts-grid">
+                <div class="part-box">
+                  <div class="part-box-title">文笔部件组</div>
+                  <div class="variant-pill is-active">✓ 冷白描</div>
+                  <div class="variant-pill">半句情话</div>
+                </div>
+                <div class="part-box">
+                  <div class="part-box-title">世界运转法</div>
+                  <div class="variant-pill is-active">✓ 严苛因果</div>
+                  <div class="variant-pill">日常暗涌</div>
+                </div>
+                <div class="part-box">
+                  <div class="part-box-title">成章法</div>
+                  <div class="variant-pill is-active">✓ 单局面留悬</div>
+                  <div class="variant-pill">双线交错</div>
+                </div>
+              </div>
+              <div class="preset-mode-bar">
+                <span style="font-size:11.5px;font-weight:600;color:var(--ink-soft);">搭配模式 · 一键试运行</span>
+                <div class="mode-pills">
+                  <span class="mode-pill is-selected">推演剧情</span>
+                  <span class="mode-pill">写正文</span>
+                </div>
+              </div>
+              <div class="preset-output">
+                <div class="output-card">
+                  <b>〈推演〉 冲突与转折</b>
+                  <span>主智能体精选世界包输入，只读推演不污染正文。</span>
+                </div>
+                <div class="output-card">
+                  <b>〈交付〉 剧情 / 正文</b>
+                  <span>两段结构化交付，支持「按预设添加」进团队。</span>
+                </div>
+              </div>
+            </div>`;
+        }
+
+        if (kind === "floating") {
+          return `
+            <div class="art-float-stage anim-item anim-d2" aria-label="悬浮文档窗口示意图">
+              <div class="bg-manuscript">
+                <div class="bg-manuscript-head">
+                  <span>主编辑器 · 第十二章 夜渡</span>
+                  <span class="mock-float-btn">❐ 悬浮</span>
+                </div>
+                <div class="skeleton-line" style="width:92%"></div>
+                <div class="skeleton-line" style="width:78%"></div>
+                <div class="skeleton-line" style="width:86%"></div>
+                <div class="skeleton-line" style="width:60%"></div>
+                <div class="skeleton-line" style="width:88%"></div>
+                <div class="skeleton-line" style="width:72%"></div>
+              </div>
+
+              <div class="float-win-back">
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:650;">
+                  <span>人物小传 · 沈砚</span>
+                  <span style="color:var(--sage);font-size:10px;">预览态</span>
+                </div>
+                <div class="skeleton-line" style="width:90%"></div>
+                <div class="skeleton-line" style="width:68%"></div>
+                <div class="skeleton-line" style="width:82%"></div>
+              </div>
+
+              <div class="float-win-front">
+                <div class="float-titlebar">
+                  <span class="float-title-left">
+                    <span style="color:var(--seal);">❐</span>
+                    <span>浮窗 · 卷二细纲草稿</span>
+                  </span>
+                  <div class="float-mode-switch">
+                    <span class="is-on">编辑</span>
+                    <span>预览</span>
+                  </div>
+                </div>
+                <div class="float-body">
+                  雨势压低了渡口灯火，他将半枚铜符推过桌沿：「这一局不必等天亮。」<span class="float-cursor"></span>
+                </div>
+                <div class="float-footer">
+                  <span>1,284 字</span>
+                  <span class="float-status-ok">自动保存开启 · 已保存</span>
+                </div>
+              </div>
+            </div>`;
+        }
+
+        return `
+          <div class="art-toolbar-board anim-item anim-d2" aria-label="工具栏定制与AI快捷指令示意图">
+            <div class="mock-toolbar">
+              <div class="mock-tb-group">
+                <span class="tb-btn">编辑</span>
+                <span class="tb-btn">预览</span>
+                <span class="tb-btn is-dim">格式</span>
+                <span class="tb-btn">悬浮</span>
+              </div>
+              <div class="mock-tb-group">
+                <span class="tb-btn is-ai">✦ AI 快捷指令 ▾</span>
+              </div>
+            </div>
+
+            <div class="mock-popover">
+              <div class="popover-head">
+                <span>通用 AI 快捷指令（全空间复用）</span>
+                <span>最多 12 条</span>
+              </div>
+              <div class="prompt-row">
+                <strong>润色当前章节</strong>
+                <span class="prompt-mode is-send">直接发送给 AI</span>
+              </div>
+              <div class="prompt-row">
+                <strong>检查剧情漏洞与时间线</strong>
+                <span class="prompt-mode is-send">直接发送给 AI</span>
+              </div>
+              <div class="prompt-row">
+                <strong>按人物口吻扩写对白</strong>
+                <span class="prompt-mode is-fill">仅填入输入框</span>
+              </div>
+            </div>
+
+            <div class="tb-toggles-strip">
+              <span class="tb-toggle-chip">✓ 编辑 / 预览</span>
+              <span class="tb-toggle-chip">✓ 悬浮</span>
+              <span class="tb-toggle-chip">✓ AI 快捷指令</span>
+              <span class="tb-toggle-chip is-off">一键规范格式</span>
+              <span class="tb-toggle-chip is-off">版本记录</span>
+            </div>
+          </div>`;
+      }
+
+      function renderSplit(slide) {
+        return `
+          <div class="split-copy">
+            <span class="section-watermark" aria-hidden="true">${slide.num}</span>
+            <p class="kicker anim-item">${escapeText(slide.kicker)}</p>
+            <h1 class="slide-h1 anim-item anim-d1">${escapeText(slide.title)}</h1>
+            <p class="slide-sub anim-item anim-d1">${escapeText(slide.subtitle)}</p>
+            <ul class="points-list">
+              ${slide.points
+                .map(
+                  (pt, idx) => `
+                  <li class="point-item anim-item anim-d${idx + 2}">
+                    <span class="point-num">${idx + 1}</span>
+                    <div>
+                      <strong>${escapeText(pt.title)}</strong>
+                      <span>${escapeText(pt.body)}</span>
+                    </div>
+                  </li>`
+                )
+                .join("")}
+            </ul>
+          </div>
+          <div class="split-visual">
+            ${renderVisual(slide.visual)}
+          </div>`;
+      }
+
+      function renderFixes() {
+        return `
+          <div class="overview-header anim-item">
+            <div>
+              <p class="kicker">Performance & Reliability · 05</p>
+              <h1 class="slide-h1">更多修复 · 看不见的打磨同样扎实</h1>
+            </div>
+          </div>
+          <div class="fixes-columns">
+            <section class="fixes-panel anim-item anim-d1">
+              <div class="fixes-panel-head">
+                <h2>全链路性能提速</h2>
+                <span>更轻快 · 零卡顿</span>
+              </div>
+              <ul class="fix-list">
+                ${perfItems
+                  .map(
+                    (item) => `
+                    <li class="fix-row">
+                      <span class="fix-badge ${item.seal ? "is-seal" : ""}">${escapeText(item.badge)}</span>
+                      <span>${escapeText(item.text)}</span>
+                    </li>`
+                  )
+                  .join("")}
+              </ul>
+              <div class="fixes-panel-note">涵盖 Preload 边界精简、渲染器增量排版与核心存储异步化。</div>
+            </section>
+            <section class="fixes-panel anim-item anim-d2">
+              <div class="fixes-panel-head">
+                <h2>关键修复与体验补齐</h2>
+                <span>更稳妥 · 细节到位</span>
+              </div>
+              <ul class="fix-list">
+                ${fixItems
+                  .map(
+                    (item) => `
+                    <li class="fix-row">
+                      <span class="fix-badge ${item.seal ? "is-seal" : ""}">${escapeText(item.badge)}</span>
+                      <span>${escapeText(item.text)}</span>
+                    </li>`
+                  )
+                  .join("")}
+              </ul>
+            </section>
+          </div>`;
+      }
+
+      function renderEnding() {
+        return `
+          <div class="ending-inner anim-item">
+            <div class="ending-watermark" aria-hidden="true">${escapeText(RELEASE_VERSION)}</div>
+            <h1 class="ending-title">更强模型 · 更高上限 · 更顺手搓</h1>
+            <p class="ending-sub">从 v1.9.2 到 v1.9.8，一次兼顾模型性价比、预设创作力与日常手搓手感的完整升级。</p>
+            <div class="ending-recap">
+              <span class="ending-pill">01 · 反重力额度</span>
+              <span class="ending-pill">02 · DW 预设</span>
+              <span class="ending-pill">03 · 悬浮窗口</span>
+              <span class="ending-pill">04 · 快捷按钮</span>
+              <span class="ending-pill">05 · 提速修复</span>
+            </div>
+            <div class="ending-upgrade">
+              Antigravity 与 DW 预设已默认开启 · 直接覆盖安装即可，现有作品与密钥无损保留
+            </div>
+            <button class="ending-back-btn" type="button" data-slide-target="0">返回封面总览</button>
+          </div>`;
+      }
+
+      function render(index, updateHash = true, animate = true) {
+        const clamped = Math.max(0, Math.min(slides.length - 1, index));
+        current = clamped;
+        const slide = slides[clamped];
+
+        presentation.classList.toggle("is-navigating", animate);
+
+        if (slide.type === "cover") {
+          content.className = "content is-cover";
+          content.innerHTML = renderCover();
+        } else if (slide.type === "overview") {
+          content.className = "content is-overview";
+          content.innerHTML = renderOverview();
+        } else if (slide.type === "split") {
+          content.className = "content is-split";
+          content.innerHTML = renderSplit(slide);
+        } else if (slide.type === "fixes") {
+          content.className = "content is-fixes";
+          content.innerHTML = renderFixes();
+        } else {
+          content.className = "content is-ending";
+          content.innerHTML = renderEnding();
+        }
+
+        topChapter.textContent = slide.chapter;
+        footPillar.textContent = slide.pillar;
+        footLabel.textContent = slide.label;
+        pageCount.textContent = `${pad(clamped + 1)} / ${pad(slides.length)}`;
+        progressFill.style.width = `${Math.round(((clamped + 1) / slides.length) * 100)}%`;
+
+        prevBtn.disabled = clamped === 0;
+        nextBtn.disabled = clamped === slides.length - 1;
+        notesText.textContent = slide.note || "";
+        announcement.textContent = `第 ${clamped + 1} 页，共 ${slides.length} 页：${slide.label}`;
+
+        dots.querySelectorAll(".dot").forEach((dot, i) => {
+          dot.setAttribute("aria-current", i === clamped ? "step" : "false");
+        });
+
+        overviewGrid.querySelectorAll(".overview-item").forEach((item, i) => {
+          item.setAttribute("aria-current", i === clamped ? "step" : "false");
+        });
+
+        if (updateHash) {
+          history.replaceState(null, "", `#slide-${clamped + 1}`);
+        }
+      }
+
+      function openOverview() {
+        if (typeof overviewDialog.showModal === "function") {
+          overviewDialog.showModal();
+        } else {
+          overviewDialog.setAttribute("open", "");
+        }
+      }
+
+      function closeOverview() {
+        if (typeof overviewDialog.close === "function") {
+          overviewDialog.close();
+        } else {
+          overviewDialog.removeAttribute("open");
+        }
+      }
+
+      function toggleNotes() {
+        const isHidden = notesEl.hasAttribute("hidden");
+        if (isHidden) {
+          notesEl.removeAttribute("hidden");
+          notesBtn.setAttribute("aria-expanded", "true");
+        } else {
+          notesEl.setAttribute("hidden", "");
+          notesBtn.setAttribute("aria-expanded", "false");
+        }
+      }
+
+      function toggleRecordingMode() {
+        presentation.classList.toggle("is-recording");
+      }
+
+      async function toggleFullscreen() {
+        try {
+          if (document.fullscreenElement) {
+            await document.exitFullscreen();
+          } else {
+            recordingBeforeFullscreen =
+              presentation.classList.contains("is-recording");
+            await presentation.requestFullscreen();
+          }
+        } catch {
+          announcement.textContent =
+            "当前内嵌视图不支持全屏，可在独立浏览器打开该 HTML 后按 F 进入全屏。";
+        }
+      }
+
+      slides.forEach((slide, index) => {
+        const dot = document.createElement("button");
+        dot.type = "button";
+        dot.className = "dot";
+        dot.setAttribute("aria-label", `第 ${index + 1} 页：${slide.toc}`);
+        dot.addEventListener("click", () => render(index));
+        dots.append(dot);
+
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "overview-item";
+        item.innerHTML = `<span class="overview-item-num">${pad(index + 1)}</span><span class="overview-item-name">${escapeText(slide.toc)}</span>`;
+        item.addEventListener("click", () => {
+          render(index);
+          closeOverview();
+        });
+        overviewGrid.append(item);
+      });
+
+      content.addEventListener("click", (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target) return;
+        const slideBtn = target.closest("[data-slide-target]");
+        if (slideBtn) {
+          render(Number(slideBtn.getAttribute("data-slide-target")));
+        }
+      });
+
+      prevBtn.addEventListener("click", () => render(current - 1));
+      nextBtn.addEventListener("click", () => render(current + 1));
+      overviewBtn.addEventListener("click", openOverview);
+      closeOverviewBtn.addEventListener("click", closeOverview);
+      notesBtn.addEventListener("click", toggleNotes);
+      cleanBtn.addEventListener("click", toggleRecordingMode);
+      fullscreenBtn.addEventListener("click", () => void toggleFullscreen());
+
+      overviewDialog.addEventListener("click", (event) => {
+        if (event.target === overviewDialog) closeOverview();
+      });
+
+      document.addEventListener("fullscreenchange", () => {
+        presentation.classList.toggle(
+          "is-recording",
+          Boolean(document.fullscreenElement) || recordingBeforeFullscreen
+        );
+      });
+
+      window.addEventListener("hashchange", () => {
+        const match = /^#slide-(\d+)$/.exec(location.hash);
+        if (match) render(Number(match[1]) - 1, false);
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          (event.target instanceof Element &&
+            event.target.closest(
+              "input, textarea, select, [contenteditable='true']"
+            ))
+        ) {
+          return;
+        }
+        if (overviewDialog.open) {
+          if (event.key === "Escape") closeOverview();
+          return;
+        }
+        const key = event.key.toLowerCase();
+        if (["arrowright", "arrowdown", "pagedown", " "].includes(key)) {
+          event.preventDefault();
+          render(current + 1);
+        } else if (["arrowleft", "arrowup", "pageup"].includes(key)) {
+          event.preventDefault();
+          render(current - 1);
+        } else if (key === "home") {
+          event.preventDefault();
+          render(0);
+        } else if (key === "end") {
+          event.preventDefault();
+          render(slides.length - 1);
+        } else if (/^[1-8]$/.test(key)) {
+          event.preventDefault();
+          render(Number(key) - 1);
+        } else if (key === "o") {
+          event.preventDefault();
+          openOverview();
+        } else if (key === "n") {
+          event.preventDefault();
+          toggleNotes();
+        } else if (key === "h") {
+          event.preventDefault();
+          toggleRecordingMode();
+        } else if (key === "f") {
+          event.preventDefault();
+          void toggleFullscreen();
+        }
+      });
+
+      const initialMatch = /^#slide-(\d+)$/.exec(location.hash);
+      render(initialMatch ? Number(initialMatch[1]) - 1 : 0, false, false);
+    </script>
+  </body>
+</html>
