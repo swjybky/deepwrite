@@ -60,7 +60,8 @@ export function uniqueIdArray<T extends string>(
 
 export const WorldbuildingUpdatePatchSchema = nonEmptyPatch({
   title: OperationTitleSchema.optional(),
-  format: z.enum(["list", "text"]).optional()
+  format: z.enum(["list", "text"]).optional(),
+  enabled: z.boolean().optional()
 });
 export const FeatureSettingsUpdatePatchSchema = nonEmptyPatch({
   worldbuildingItemLayout: LongWorldbuildingItemLayoutSchema.optional(),
@@ -73,7 +74,8 @@ export const CharacterUpdatePatchSchema = nonEmptyPatch({
   aliases: z.array(z.string().trim().min(1).max(120)).max(64).optional()
 });
 export const CharacterTypeUpdatePatchSchema = nonEmptyPatch({
-  title: OperationTitleSchema.optional()
+  title: OperationTitleSchema.optional(),
+  enabled: z.boolean().optional()
 });
 export const VolumeUpdatePatchSchema = nonEmptyPatch({
   title: OperationTitleSchema.optional(),

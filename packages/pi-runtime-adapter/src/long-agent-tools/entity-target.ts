@@ -8,6 +8,10 @@ import {
   type LongStage
 } from "./entity-registry";
 import { longEntityRecord } from "./entity-records";
+import {
+  assertCharacterEnabled,
+  assertWorldbuildingCategoryEnabled
+} from "./shared";
 
 /** An entity addressed without any document dimension, used by `delete`. */
 export interface LongEntityTarget {
@@ -32,6 +36,7 @@ export function resolveLongEntityTarget(
       (candidate) => candidate.id === id
     );
     if (!category) throw new Error(`世界观分类 ${id} 不存在。`);
+    assertWorldbuildingCategoryEnabled(category);
     return {
       ...base,
       stage: "worldbuilding",
@@ -44,6 +49,7 @@ export function resolveLongEntityTarget(
       if (category.format !== "list") continue;
       const item = category.items.find((candidate) => candidate.id === id);
       if (item) {
+        assertWorldbuildingCategoryEnabled(category);
         return {
           ...base,
           stage: "worldbuilding",
@@ -57,6 +63,7 @@ export function resolveLongEntityTarget(
   if (kind === "character") {
     const character = index.characters.find((candidate) => candidate.id === id);
     if (!character) throw new Error(`人物 ${id} 不存在。`);
+    assertCharacterEnabled(index, character);
     return { ...base, stage: "character", title: character.name };
   }
   if (kind === "character_overview") {

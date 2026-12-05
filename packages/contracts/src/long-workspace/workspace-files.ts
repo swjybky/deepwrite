@@ -1,6 +1,9 @@
 import type { LongWorkspaceRoot } from "./agents";
 import type { LongWorkspaceFileReference } from "./ids";
 import type { LongWorkspaceIndexSnapshot } from "./index-validation";
+import { isLongStructureEnabled } from "../renderer-primitives";
+
+export { isLongStructureEnabled };
 
 export interface LongIndexedFile {
   file: LongWorkspaceFileReference;
@@ -8,13 +11,118 @@ export interface LongIndexedFile {
   title: string;
 }
 
-/** Every text file of a long-form work, titled for people and agents. */
+export interface ListLongWorkspaceFilesOptions {
+  includeDisabled?: boolean;
+}
+
+export function enabledLongWorldbuildingCategories<
+  T extends { enabled?: boolean | undefined }
+>(categories: readonly T[]): T[] {
+  return categories.filter((category) => isLongStructureEnabled(category));
+}
+
+export function enabledLongCharacterTypes<
+  T extends { enabled?: boolean | undefined }
+>(characterTypes: readonly T[]): T[] {
+  return characterTypes.filter((type) => isLongStructureEnabled(type));
+}
+
+export function isLongWorldbuildingCategoryEnabled(
+  workspace: Pick<LongWorkspaceIndexSnapshot, "worldbuilding">,
+  categoryId: string
+): boolean {
+  const category = workspace.worldbuilding.find(({ id }) => id === categoryId);
+  return category ? isLongStructureEnabled(category) : false;
+}
+
+export function isLongCharacterTypeEnabled(
+  workspace: Pick<LongWorkspaceIndexSnapshot, "characterTypes">,
+  characterTypeId: string
+): boolean {
+  const characterType = workspace.characterTypes.find(
+    ({ id }) => id === characterTypeId
+  );
+  return characterType ? isLongStructureEnabled(characterType) : false;
+}
+
+export function isLongCharacterEnabled(
+  workspace: Pick<LongWorkspaceIndexSnapshot, "characterTypes" | "characters">,
+  characterId: string
+): boolean {
+  const character = workspace.characters.find(({ id }) => id === characterId);
+  if (!character) return false;
+  return isLongCharacterTypeEnabled(workspace, character.group);
+}
+
+/**
+ * Checks whether a workspace file belongs to an enabled structure. Files that
+ * do not belong to a disabled worldbuilding category or disabled character
+ * type remain enabled.
+ */
+export function isLongFileEnabledInWorkspace(
+  index: LongWorkspaceIndexSnapshot,
+  fileId: string
+): boolean {
+  for (const category of index.worldbuilding) {
+    const matches =
+      category.format === "text"
+        ? category.file.id === fileId
+        : category.overview?.id === fileId ||
+          category.items.some((item) => item.file.id === fileId);
+    if (matches) {
+      return isLongStructureEnabled(category);
+    }
+  }
+  const enabledTypeIds = new Set(
+    enabledLongCharacterTypes(index.characterTypes).map(({ id }) => id)
+  );
+  const characterGroupById = new Map(
+    index.characters.map((character) => [character.id, character.group])
+  );
+  for (const entry of index.characterFiles) {
+    if (entry.coreProfile.id === fileId || entry.relationships.id === fileId) {
+      const group = characterGroupById.get(entry.characterId);
+      return group === undefined || enabledTypeIds.has(group);
+    }
+  }
+  for (const chapter of index.chapters) {
+    for (const continuity of chapter.characterContinuity) {
+      if (
+        continuity.currentState.id === fileId ||
+        continuity.history.id === fileId
+      ) {
+        const group = characterGroupById.get(continuity.characterId);
+        return group === undefined || enabledTypeIds.has(group);
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * Text files of a long-form work, titled for people and agents. Excludes files
+ * belonging to disabled worldbuilding categories or disabled character types
+ * unless `includeDisabled` is explicitly set.
+ */
 export function listLongWorkspaceFiles(
-  index: LongWorkspaceIndexSnapshot
+  index: LongWorkspaceIndexSnapshot,
+  options?: ListLongWorkspaceFilesOptions
 ): LongIndexedFile[] {
+  const includeDisabled = options?.includeDisabled === true;
   const characterById = new Map(
     index.characters.map((character) => [character.id, character])
   );
+  const enabledTypeIds = new Set(
+    enabledLongCharacterTypes(index.characterTypes).map(({ id }) => id)
+  );
+  const isCharacterVisible = (characterId: string): boolean => {
+    if (includeDisabled) return true;
+    const group = characterById.get(characterId)?.group;
+    return group === undefined || enabledTypeIds.has(group);
+  };
+  const visibleWorldbuilding = includeDisabled
+    ? index.worldbuilding
+    : enabledLongWorldbuildingCategories(index.worldbuilding);
   const chapterById = new Map(
     index.plot.chapterCards.map((chapter) => [chapter.id, chapter])
   );
@@ -24,7 +132,7 @@ export function listLongWorkspaceFiles(
       root: "plot_design",
       title: "全书主线"
     },
-    ...index.worldbuilding.flatMap((category) =>
+    ...visibleWorldbuilding.flatMap((category) =>
       category.format === "text"
         ? [
             {
@@ -60,6 +168,7 @@ export function listLongWorkspaceFiles(
         ]
       : []),
     ...index.characterFiles.flatMap((entry) => {
+      if (!isCharacterVisible(entry.characterId)) return [];
       const title =
         characterById.get(entry.characterId)?.name ?? entry.characterId;
       return [
@@ -114,6 +223,7 @@ export function listLongWorkspaceFiles(
             ]
           : []),
         ...entry.characterContinuity.flatMap((continuity) => {
+          if (!isCharacterVisible(continuity.characterId)) return [];
           const characterTitle =
             characterById.get(continuity.characterId)?.name ??
             continuity.characterId;

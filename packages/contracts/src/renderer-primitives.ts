@@ -941,6 +941,12 @@ export function longLedgerCommitChapterIds(
     : [entry.chapterCardId];
 }
 
+export function isLongStructureEnabled(
+  entry: { enabled?: boolean | undefined } | null | undefined
+): boolean {
+  return entry?.enabled !== false;
+}
+
 export function createLongWorkspaceNavigationSnapshot(
   workspace: LongWorkspaceIndexSnapshot
 ): LongWorkspaceNavigationSnapshot {
@@ -973,13 +979,22 @@ export function createLongWorkspaceNavigationSnapshot(
       ).length
     },
     worldbuilding: workspace.worldbuilding.map(
-      ({ id, title, order, format }) => ({ id, title, order, format })
+      ({ id, title, order, format, enabled }) => ({
+        id,
+        title,
+        order,
+        format,
+        ...(enabled === undefined ? {} : { enabled })
+      })
     ),
-    characterTypes: workspace.characterTypes.map(({ id, title, order }) => ({
-      id,
-      title,
-      order
-    })),
+    characterTypes: workspace.characterTypes.map(
+      ({ id, title, order, enabled }) => ({
+        id,
+        title,
+        order,
+        ...(enabled === undefined ? {} : { enabled })
+      })
+    ),
     characters: workspace.characters.map(({ id, name, group, order }) => ({
       id,
       name,

@@ -12,6 +12,7 @@ import {
   LONG_DOCUMENT_LABELS,
   type LongCharacterDocumentKey
 } from "./entity-registry";
+import { assertCharacterEnabled } from "./shared";
 import type { LongDocumentTarget } from "./target";
 
 export function resolveCharacterDocument(
@@ -24,6 +25,7 @@ export function resolveCharacterDocument(
     (entry) => entry.characterId === characterId
   );
   if (!character || !files) throw new Error(`人物 ${characterId} 不存在。`);
+  assertCharacterEnabled(index, character);
 
   let file: LongWorkspaceFileReference;
   let readOnly = false;

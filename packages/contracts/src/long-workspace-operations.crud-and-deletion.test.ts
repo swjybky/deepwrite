@@ -16,6 +16,7 @@ import {
   longChapterContinuityFilePath,
   longChapterWorldRevealsFileId,
   longLedgerCommitFileId,
+  longWorldbuildingFileId,
   longWorldbuildingOverviewContentPath,
   longWorldbuildingOverviewFileId,
   previewLongWorkspaceOperations,
@@ -526,5 +527,119 @@ describe("long workspace operation engine: crud-and-deletion", () => {
       )?.primaryArcId
     ).toBeNull();
     expect(committedResult.snapshot.chapters[0]!.commitId).toBe("commit_first");
+  });
+
+  it("toggles enabled on worldbuilding categories and character types and preserves it across format conversion", () => {
+    const source = applyLongWorkspaceOperations(
+      workspace(),
+      LongWorkspaceOperationBatchSchema.parse({
+        updatedAt: later,
+        operations: [
+          {
+            type: "worldbuilding.create",
+            category: {
+              id: "world_rules",
+              title: "世界规则",
+              order: 1,
+              format: "text",
+              contentAuthority: "markdown",
+              file: file(
+                longWorldbuildingFileId("world_rules"),
+                "long/worldbuilding/rules.md",
+                later
+              )
+            }
+          }
+        ]
+      })
+    ).snapshot;
+
+    const disabled = applyLongWorkspaceOperations(
+      source,
+      LongWorkspaceOperationBatchSchema.parse({
+        updatedAt: later,
+        operations: [
+          {
+            type: "worldbuilding.update",
+            id: "world_rules",
+            patch: { enabled: false }
+          },
+          {
+            type: "characterType.update",
+            id: "protagonist",
+            patch: { enabled: false }
+          }
+        ]
+      })
+    );
+    expect(
+      disabled.snapshot.worldbuilding.find(({ id }) => id === "world_rules")
+        ?.enabled
+    ).toBe(false);
+    expect(
+      disabled.snapshot.characterTypes.find(({ id }) => id === "protagonist")
+        ?.enabled
+    ).toBe(false);
+
+    const convertToListBatch = LongWorkspaceOperationBatchSchema.parse({
+      updatedAt: later,
+      operations: [
+        {
+          type: "worldbuilding.update",
+          id: "world_rules",
+          patch: { format: "list" }
+        }
+      ]
+    });
+    const convertToListPreview = previewLongWorkspaceOperations(
+      disabled.snapshot,
+      convertToListBatch
+    );
+    const convertedToList = applyLongWorkspaceOperations(disabled.snapshot, {
+      ...convertToListBatch,
+      expectedImpact: convertToListPreview.confirmation
+    });
+    expect(
+      convertedToList.snapshot.worldbuilding.find(
+        ({ id }) => id === "world_rules"
+      )
+    ).toMatchObject({
+      format: "list",
+      enabled: false
+    });
+
+    const convertBackBatch = LongWorkspaceOperationBatchSchema.parse({
+      updatedAt: later,
+      operations: [
+        {
+          type: "worldbuilding.update",
+          id: "world_rules",
+          patch: { format: "text", enabled: true }
+        },
+        {
+          type: "characterType.update",
+          id: "protagonist",
+          patch: { enabled: true }
+        }
+      ]
+    });
+    const convertBackPreview = previewLongWorkspaceOperations(
+      convertedToList.snapshot,
+      convertBackBatch
+    );
+    const reenabled = applyLongWorkspaceOperations(convertedToList.snapshot, {
+      ...convertBackBatch,
+      expectedImpact: convertBackPreview.confirmation
+    });
+    expect(
+      reenabled.snapshot.worldbuilding.find(({ id }) => id === "world_rules")
+    ).toMatchObject({
+      format: "text",
+      enabled: true
+    });
+    expect(
+      reenabled.snapshot.characterTypes.find(({ id }) => id === "protagonist")
+        ?.enabled
+    ).toBe(true);
   });
 });

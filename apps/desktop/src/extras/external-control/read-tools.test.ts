@@ -1,4 +1,12 @@
-import { createDefaultGeneralSettings } from "@deepwrite/contracts";
+import {
+  createDefaultGeneralSettings,
+  createEmptyLongMarkdownFileReference,
+  longCharacterCoreProfileFileId,
+  longCharacterFilePath,
+  longCharacterRelationshipsFileId,
+  longWorldbuildingContentPath,
+  longWorldbuildingFileId
+} from "@deepwrite/contracts";
 import type {
   AgentTeamCatalogSnapshot,
   CommandEnvelope,
@@ -69,6 +77,7 @@ describe("external read tools against real stores", () => {
   let shortId: string;
   let bodyId: string;
   let longId: string;
+  let longService: LongWorkspaceService;
   let mysteryId: string;
   let materialId: string;
   let materialEntryId: string;
@@ -87,6 +96,7 @@ describe("external read tools against real stores", () => {
     const userDataPath = join(root, "user-data");
     const store = new FolderCatalogStore({ userDataPath });
     const long = new LongWorkspaceService({ userDataPath });
+    longService = long;
     const mystery = new MysteryWorkspaceService({ userDataPath });
     const books = join(root, "books");
 
@@ -533,5 +543,133 @@ describe("external read tools against real stores", () => {
       call("get_library", { libraryId: materialId })
     ]);
     expect(JSON.stringify(outputs)).not.toContain(root);
+  });
+
+  it("hides and blocks disabled long worldbuilding and character files until re-enabled", async () => {
+    const opened = await longService.open({ bookId: longId });
+    const updatedAt = "2026-08-05T11:00:00.000Z";
+    const worldFile = createEmptyLongMarkdownFileReference(
+      longWorldbuildingFileId("world_ext_disabled"),
+      longWorldbuildingContentPath("world_ext_disabled"),
+      updatedAt
+    );
+    const charId = "character_ext_disabled";
+    const charCore = createEmptyLongMarkdownFileReference(
+      longCharacterCoreProfileFileId(charId),
+      longCharacterFilePath(charId, "core-profile.md"),
+      updatedAt
+    );
+    const charRel = createEmptyLongMarkdownFileReference(
+      longCharacterRelationshipsFileId(charId),
+      longCharacterFilePath(charId, "relationships.md"),
+      updatedAt
+    );
+
+    await longService.applyOperations({
+      bookId: longId,
+      batch: {
+        updatedAt,
+        operations: [
+          {
+            type: "worldbuilding.create",
+            category: {
+              id: "world_ext_disabled",
+              title: "外部禁区",
+              order: opened.book.workspaceIndex.worldbuilding.length + 1,
+              enabled: false,
+              format: "text",
+              contentAuthority: "markdown",
+              file: worldFile
+            }
+          },
+          {
+            type: "characterType.update",
+            id: "passerby",
+            patch: { enabled: false }
+          },
+          {
+            type: "character.create",
+            character: {
+              id: charId,
+              name: "路人甲",
+              group: "passerby",
+              order: 1,
+              aliases: []
+            },
+            files: {
+              characterId: charId,
+              coreProfile: charCore,
+              relationships: charRel
+            }
+          }
+        ],
+        documentWrites: []
+      }
+    });
+    await longService.writeDocument({
+      bookId: longId,
+      fileId: worldFile.id,
+      content: "外部禁区秘闻。"
+    });
+    await longService.writeDocument({
+      bookId: longId,
+      fileId: charCore.id,
+      content: "路人甲秘闻。"
+    });
+
+    const disabledWork = await call<WorkDetail>("get_work", { workId: longId });
+    const disabledDocIds = new Set(disabledWork.documents.map(({ id }) => id));
+    expect(disabledDocIds.has(worldFile.id)).toBe(false);
+    expect(disabledDocIds.has(charCore.id)).toBe(false);
+    expect(disabledDocIds.has(charRel.id)).toBe(false);
+
+    await expect(
+      call("read_document", { workId: longId, documentId: worldFile.id })
+    ).rejects.toMatchObject({ code: "external.not_found" });
+    await expect(
+      call("read_document", { workId: longId, documentId: charCore.id })
+    ).rejects.toMatchObject({ code: "external.not_found" });
+
+    const disabledSearch = await call<Hits>("search_text", {
+      workId: longId,
+      query: "秘闻"
+    });
+    expect(disabledSearch.hits).toEqual([]);
+
+    await longService.applyOperations({
+      bookId: longId,
+      batch: {
+        updatedAt: "2026-08-05T11:01:00.000Z",
+        operations: [
+          {
+            type: "worldbuilding.update",
+            id: "world_ext_disabled",
+            patch: { enabled: true }
+          },
+          {
+            type: "characterType.update",
+            id: "passerby",
+            patch: { enabled: true }
+          }
+        ],
+        documentWrites: []
+      }
+    });
+
+    const enabledWork = await call<WorkDetail>("get_work", { workId: longId });
+    const enabledDocIds = new Set(enabledWork.documents.map(({ id }) => id));
+    expect(enabledDocIds.has(worldFile.id)).toBe(true);
+    expect(enabledDocIds.has(charCore.id)).toBe(true);
+
+    const worldPage = await call<Page>("read_document", {
+      workId: longId,
+      documentId: worldFile.id
+    });
+    expect(worldPage.content).toBe("外部禁区秘闻。");
+    const charPage = await call<Page>("read_document", {
+      workId: longId,
+      documentId: charCore.id
+    });
+    expect(charPage.content).toBe("路人甲秘闻。");
   });
 });

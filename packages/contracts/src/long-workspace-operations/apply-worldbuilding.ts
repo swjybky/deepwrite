@@ -92,6 +92,10 @@ export function applyWorldbuildingOperation(
         "Worldbuilding category"
       );
       const category = workspace.worldbuilding[categoryIndex]!;
+      const nextEnabled =
+        operation.patch.enabled !== undefined
+          ? operation.patch.enabled
+          : category.enabled;
       if (
         operation.patch.format !== undefined &&
         operation.patch.format !== category.format
@@ -128,6 +132,7 @@ export function applyWorldbuildingOperation(
             id: category.id,
             title,
             order: category.order,
+            ...(nextEnabled === undefined ? {} : { enabled: nextEnabled }),
             format: "text",
             contentAuthority: "markdown",
             file
@@ -175,6 +180,7 @@ export function applyWorldbuildingOperation(
             id: category.id,
             title,
             order: category.order,
+            ...(nextEnabled === undefined ? {} : { enabled: nextEnabled }),
             format: "list",
             contentAuthority: "files",
             overview,
@@ -188,8 +194,13 @@ export function applyWorldbuildingOperation(
             ]
           };
         }
-      } else if (operation.patch.title !== undefined) {
-        category.title = operation.patch.title;
+      } else {
+        if (operation.patch.title !== undefined) {
+          category.title = operation.patch.title;
+        }
+        if (operation.patch.enabled !== undefined) {
+          category.enabled = operation.patch.enabled;
+        }
       }
       markUpdated(state, operation.id);
       break;

@@ -2,6 +2,8 @@ import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { createHash } from "node:crypto";
 import {
   LongWorkspaceOperationError,
+  isLongCharacterEnabled,
+  isLongStructureEnabled,
   previewLongWorkspaceOperations,
   type CommandResult,
   type LongWorkspaceIndexSnapshot,
@@ -126,4 +128,49 @@ export function allocateStableId(
     if (!occupied.has(id)) return id;
   }
   throw new Error(`Unable to allocate a stable ${prefix} id.`);
+}
+
+export function assertWorldbuildingCategoryEnabled(
+  category: Pick<
+    LongWorkspaceIndexSnapshot["worldbuilding"][number],
+    "title" | "enabled"
+  >
+): void {
+  if (!isLongStructureEnabled(category)) {
+    throw new Error(
+      `世界观分类《${category.title}》已关闭，当前不对智能体开放。`
+    );
+  }
+}
+
+export function assertCharacterTypeEnabled(
+  characterType: Pick<
+    LongWorkspaceIndexSnapshot["characterTypes"][number],
+    "title" | "enabled"
+  >
+): void {
+  if (!isLongStructureEnabled(characterType)) {
+    throw new Error(
+      `人物类型《${characterType.title}》已关闭，当前不对智能体开放。`
+    );
+  }
+}
+
+export function assertCharacterEnabled(
+  index: Pick<LongWorkspaceIndexSnapshot, "characterTypes" | "characters">,
+  character: Pick<
+    LongWorkspaceIndexSnapshot["characters"][number],
+    "id" | "name" | "group"
+  >
+): void {
+  if (!isLongCharacterEnabled(index, character.id)) {
+    const characterType = index.characterTypes.find(
+      ({ id }) => id === character.group
+    );
+    throw new Error(
+      characterType
+        ? `人物《${character.name}》所属的人物类型《${characterType.title}》已关闭，当前不对智能体开放。`
+        : `人物《${character.name}》所属的人物类型已关闭，当前不对智能体开放。`
+    );
+  }
 }

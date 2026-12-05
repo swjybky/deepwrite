@@ -1,4 +1,8 @@
-import type { LongWorkspaceIndexSnapshot } from "@deepwrite/contracts";
+import {
+  enabledLongWorldbuildingCategories,
+  isLongCharacterEnabled,
+  type LongWorkspaceIndexSnapshot
+} from "@deepwrite/contracts";
 
 export interface SearchTarget {
   id: string;
@@ -13,7 +17,9 @@ export function longSearchTargets(
   targets.set(index.bookLine.id, { id: "book_line" });
   if (index.characterOverview)
     targets.set(index.characterOverview.id, { id: "character_overview" });
-  for (const category of index.worldbuilding) {
+  for (const category of enabledLongWorldbuildingCategories(
+    index.worldbuilding
+  )) {
     if (category.format === "text")
       targets.set(category.file.id, { id: category.id });
     else {
@@ -24,6 +30,7 @@ export function longSearchTargets(
     }
   }
   for (const character of index.characterFiles) {
+    if (!isLongCharacterEnabled(index, character.characterId)) continue;
     targets.set(character.coreProfile.id, {
       id: character.characterId,
       document: "core_profile"
@@ -47,6 +54,7 @@ export function longSearchTargets(
       if (file) targets.set(file.id, { id: chapter.chapterCardId, document });
     }
     for (const character of chapter.characterContinuity) {
+      if (!isLongCharacterEnabled(index, character.characterId)) continue;
       targets.set(character.currentState.id, {
         id: character.characterId,
         document: "current_state",

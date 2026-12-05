@@ -662,4 +662,34 @@ describe("useLongWorkspacePresentationCoordinator", () => {
     expect(coordinator.editorLocked.value).toBe(false);
     expect(coordinator.editorSaving.value).toBe(true);
   });
+
+  it("filters disabled worldbuilding categories out of activeLongRuntimeContext.worldbuildingDirectory", () => {
+    const { coordinator, activeIndex, contextReady } = createHarness();
+    const baseIndex = workspaceIndex();
+    activeIndex.value = LongWorkspaceIndexSnapshotSchema.parse({
+      ...baseIndex,
+      worldbuilding: [
+        ...baseIndex.worldbuilding,
+        {
+          id: "world_disabled",
+          title: "已关闭类别",
+          order: 2,
+          enabled: false,
+          format: "text",
+          contentAuthority: "markdown",
+          file: file(
+            longWorldbuildingFileId("world_disabled"),
+            "long/worldbuilding/disabled.md"
+          )
+        }
+      ]
+    });
+    contextReady.value = true;
+
+    expect(
+      coordinator.activeLongRuntimeContext.value?.worldbuildingDirectory?.categories.map(
+        ({ categoryId }) => categoryId
+      )
+    ).toEqual(["world_rules"]);
+  });
 });

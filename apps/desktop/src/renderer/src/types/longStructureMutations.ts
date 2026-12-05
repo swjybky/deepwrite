@@ -39,6 +39,7 @@ import {
   type LongWorldbuildingFormat,
   type LongWorldbuildingItemLayout
 } from "@deepwrite/contracts";
+import { isLongStructureEnabled } from "@deepwrite/contracts/renderer";
 import { createId as createSharedId } from "@deepwrite/shared";
 
 type OperationOf<T extends LongWorkspaceOperation["type"]> = Extract<
@@ -61,6 +62,7 @@ export interface CreateLongWorldbuildingInput {
 export interface UpdateLongWorldbuildingInput {
   title?: string;
   format?: LongWorldbuildingFormat;
+  enabled?: boolean;
 }
 
 export interface CreateLongCharacterInput {
@@ -74,7 +76,8 @@ export interface CreateLongCharacterTypeInput {
 }
 
 export interface UpdateLongCharacterTypeInput {
-  title: string;
+  title?: string;
+  enabled?: boolean;
 }
 
 export interface UpdateLongCharacterInput {
@@ -852,11 +855,33 @@ export function createLongStructureMutationBuilder(
     },
 
     updateWorldbuilding(id, input) {
-      const patch: OperationOf<"worldbuilding.update">["patch"] = {
-        ...(input.title !== undefined ? { title: input.title.trim() } : {}),
-        ...(input.format !== undefined ? { format: input.format } : {})
+      const current = worldbuilding(id);
+      const trimmedTitle = input.title?.trim();
+      const patch: Partial<OperationOf<"worldbuilding.update">["patch"]> = {
+        ...(trimmedTitle !== undefined &&
+        (!current ||
+          trimmedTitle !== current.title ||
+          (input.format === undefined && input.enabled === undefined))
+          ? { title: trimmedTitle }
+          : {}),
+        ...(input.format !== undefined &&
+        (!current || input.format !== current.format)
+          ? { format: input.format }
+          : {}),
+        ...(input.enabled !== undefined &&
+        (!current || input.enabled !== isLongStructureEnabled(current))
+          ? { enabled: input.enabled }
+          : {})
       };
-      return batch([{ type: "worldbuilding.update", id, patch }]);
+      return batch([
+        Object.keys(patch).length > 0
+          ? ({
+              type: "worldbuilding.update",
+              id,
+              patch
+            } as OperationOf<"worldbuilding.update">)
+          : undefined
+      ]);
     },
 
     reorderWorldbuilding(id, direction) {
@@ -951,13 +976,27 @@ export function createLongStructureMutationBuilder(
     },
 
     updateCharacterType(id, input) {
-      assertPresent(characterType(id), "Character type");
+      const current = characterType(id);
+      assertPresent(current, "Character type");
+      const trimmedTitle = input.title?.trim();
+      const patch: Partial<OperationOf<"characterType.update">["patch"]> = {
+        ...(trimmedTitle !== undefined &&
+        (trimmedTitle !== current.title || input.enabled === undefined)
+          ? { title: trimmedTitle }
+          : {}),
+        ...(input.enabled !== undefined &&
+        input.enabled !== isLongStructureEnabled(current)
+          ? { enabled: input.enabled }
+          : {})
+      };
       return batch([
-        {
-          type: "characterType.update",
-          id,
-          patch: { title: input.title.trim() }
-        }
+        Object.keys(patch).length > 0
+          ? ({
+              type: "characterType.update",
+              id,
+              patch
+            } as OperationOf<"characterType.update">)
+          : undefined
       ]);
     },
 

@@ -587,4 +587,189 @@ describe("LongWorkspaceService", () => {
       content: "世界突然变得透明。"
     });
   });
+
+  it("skips disabled worldbuilding categories and character types during search and restores them when re-enabled", async () => {
+    const root = await realpath(
+      await mkdtemp(join(tmpdir(), "deepwrite-long-search-disabled-"))
+    );
+    const service = new LongWorkspaceService({
+      userDataPath: join(root, "user-data"),
+      now: () => "2026-08-05T10:00:00.000Z"
+    });
+    const created = await service.create(root, {
+      title: "结构开关检索",
+      genre: "科幻"
+    });
+    const bookId = created.book.id;
+    const chapter = created.book.workspaceIndex.chapters[0]!;
+    const updatedAt = "2026-08-05T10:01:00.000Z";
+    const worldFile = createEmptyLongMarkdownFileReference(
+      longWorldbuildingFileId("world_secret"),
+      longWorldbuildingContentPath("world_secret"),
+      updatedAt
+    );
+    const characterId = "character_hidden_search";
+    const charCore = createEmptyLongMarkdownFileReference(
+      longCharacterCoreProfileFileId(characterId),
+      longCharacterFilePath(characterId, "core-profile.md"),
+      updatedAt
+    );
+    const charRel = createEmptyLongMarkdownFileReference(
+      longCharacterRelationshipsFileId(characterId),
+      longCharacterFilePath(characterId, "relationships.md"),
+      updatedAt
+    );
+    const charState = createEmptyLongMarkdownFileReference(
+      longChapterCharacterCurrentStateFileId(
+        chapter.chapterCardId,
+        characterId
+      ),
+      longChapterCharacterContinuityFilePath(
+        chapter.chapterCardId,
+        characterId,
+        "current-state.md"
+      ),
+      updatedAt
+    );
+    const charHistory = createEmptyLongMarkdownFileReference(
+      longChapterCharacterHistoryFileId(chapter.chapterCardId, characterId),
+      longChapterCharacterContinuityFilePath(
+        chapter.chapterCardId,
+        characterId,
+        "history.md"
+      ),
+      updatedAt
+    );
+
+    await service.applyOperations({
+      bookId,
+      batch: {
+        updatedAt,
+        operations: [
+          {
+            type: "worldbuilding.create",
+            category: {
+              id: "world_secret",
+              title: "隐秘规则",
+              order: created.book.workspaceIndex.worldbuilding.length + 1,
+              format: "text",
+              contentAuthority: "markdown",
+              file: worldFile
+            }
+          },
+          {
+            type: "character.create",
+            character: {
+              id: characterId,
+              name: "隐匿配角",
+              group: "major_supporting",
+              order: 1,
+              aliases: []
+            },
+            files: {
+              characterId,
+              coreProfile: charCore,
+              relationships: charRel
+            }
+          },
+          {
+            type: "chapterContinuity.character.create",
+            chapterCardId: chapter.chapterCardId,
+            characterId,
+            currentState: charState,
+            history: charHistory
+          }
+        ],
+        documentWrites: []
+      }
+    });
+
+    await service.writeDocument({
+      bookId,
+      fileId: chapter.body.id,
+      content: "星海密匙出现在第一章正文。"
+    });
+    await service.writeDocument({
+      bookId,
+      fileId: worldFile.id,
+      content: "星海密匙来自古代规则。"
+    });
+    await service.writeDocument({
+      bookId,
+      fileId: charCore.id,
+      content: "星海密匙的守护者档案。"
+    });
+    await service.writeDocument({
+      bookId,
+      fileId: charState.id,
+      content: "星海密匙当前在隐匿配角手中。"
+    });
+
+    await service.applyOperations({
+      bookId,
+      batch: {
+        updatedAt: "2026-08-05T10:02:00.000Z",
+        operations: [
+          {
+            type: "worldbuilding.update",
+            id: "world_secret",
+            patch: { enabled: false }
+          },
+          {
+            type: "characterType.update",
+            id: "major_supporting",
+            patch: { enabled: false }
+          }
+        ],
+        documentWrites: []
+      }
+    });
+
+    const disabledSearch = await service.search({
+      bookId,
+      query: "星海密匙",
+      scope: "all",
+      limit: 20,
+      maxSnippetCharacters: 100
+    });
+    expect(disabledSearch.hits.map((hit) => hit.fileId)).toEqual([
+      chapter.body.id
+    ]);
+
+    await service.applyOperations({
+      bookId,
+      batch: {
+        updatedAt: "2026-08-05T10:03:00.000Z",
+        operations: [
+          {
+            type: "worldbuilding.update",
+            id: "world_secret",
+            patch: { enabled: true }
+          },
+          {
+            type: "characterType.update",
+            id: "major_supporting",
+            patch: { enabled: true }
+          }
+        ],
+        documentWrites: []
+      }
+    });
+
+    const reenabledSearch = await service.search({
+      bookId,
+      query: "星海密匙",
+      scope: "all",
+      limit: 20,
+      maxSnippetCharacters: 100
+    });
+    expect(reenabledSearch.hits.map((hit) => hit.fileId)).toEqual(
+      expect.arrayContaining([
+        chapter.body.id,
+        worldFile.id,
+        charCore.id,
+        charState.id
+      ])
+    );
+  });
 });

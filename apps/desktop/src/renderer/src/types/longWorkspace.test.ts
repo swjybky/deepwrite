@@ -417,4 +417,148 @@ describe("long workspace chapter navigation", () => {
       }
     ]);
   });
+
+  it("returns undefined when reconciling disabled worldbuilding categories, character types, or characters in disabled types", () => {
+    const { summary, workspaceIndex } = fixture(null);
+    workspaceIndex.worldbuilding = [
+      {
+        id: "world_rules",
+        title: "世界规则",
+        order: 1,
+        enabled: false,
+        format: "text",
+        contentAuthority: "markdown",
+        file: file(
+          "file_world_rules",
+          "long/worldbuilding/world_rules/content.md"
+        )
+      },
+      {
+        id: "world_history",
+        title: "历史",
+        order: 2,
+        enabled: true,
+        format: "text",
+        contentAuthority: "markdown",
+        file: file(
+          "file_world_history",
+          "long/worldbuilding/world_history/content.md"
+        )
+      }
+    ] as typeof workspaceIndex.worldbuilding;
+    workspaceIndex.characterTypes = [
+      { id: "protagonist", title: "主角", order: 1, enabled: true },
+      { id: "supporting", title: "配角", order: 2, enabled: false }
+    ];
+    summary.navigation.characters = [
+      {
+        id: "character_lead",
+        name: "沈文佳",
+        group: "protagonist",
+        order: 1
+      },
+      {
+        id: "character_side",
+        name: "闻川",
+        group: "supporting",
+        order: 1
+      }
+    ] as typeof summary.navigation.characters;
+    workspaceIndex.characterFiles = [
+      {
+        characterId: "character_lead",
+        coreProfile: file(
+          "file_lead:core",
+          "long/characters/character_lead/core-profile.md"
+        ),
+        relationships: file(
+          "file_lead:rel",
+          "long/characters/character_lead/relationships.md"
+        )
+      },
+      {
+        characterId: "character_side",
+        coreProfile: file(
+          "file_side:core",
+          "long/characters/character_side/core-profile.md"
+        ),
+        relationships: file(
+          "file_side:rel",
+          "long/characters/character_side/relationships.md"
+        )
+      }
+    ] as typeof workspaceIndex.characterFiles;
+
+    expect(
+      reconcileLongWorkspaceSelection(summary, workspaceIndex, {
+        key: "worldbuilding:world_rules",
+        root: "worldbuilding",
+        title: "世界规则",
+        breadcrumbs: [],
+        files: [],
+        preferredRole: "content"
+      })
+    ).toBeUndefined();
+
+    expect(
+      reconcileLongWorkspaceSelection(summary, workspaceIndex, {
+        key: "worldbuilding:world_history",
+        root: "worldbuilding",
+        title: "历史",
+        breadcrumbs: [],
+        files: [],
+        preferredRole: "content"
+      })
+    ).toMatchObject({ key: "worldbuilding:world_history", title: "历史" });
+
+    expect(
+      reconcileLongWorkspaceSelection(summary, workspaceIndex, {
+        key: "character-group:supporting",
+        root: "character_design",
+        characterGroup: "supporting",
+        title: "配角",
+        breadcrumbs: [],
+        files: [],
+        preferredRole: "core-profile"
+      })
+    ).toBeUndefined();
+
+    expect(
+      reconcileLongWorkspaceSelection(summary, workspaceIndex, {
+        key: "character-group:protagonist",
+        root: "character_design",
+        characterGroup: "protagonist",
+        title: "主角",
+        breadcrumbs: [],
+        files: [],
+        preferredRole: "core-profile"
+      })
+    ).toMatchObject({ key: "character-group:protagonist" });
+
+    expect(
+      reconcileLongWorkspaceSelection(summary, workspaceIndex, {
+        key: "character:character_side",
+        root: "character_design",
+        characterGroup: "supporting",
+        characterId: "character_side",
+        title: "闻川",
+        breadcrumbs: [],
+        files: [],
+        preferredRole: "core-profile"
+      })
+    ).toBeUndefined();
+
+    expect(
+      reconcileLongWorkspaceSelection(summary, workspaceIndex, {
+        key: "character:character_lead",
+        root: "character_design",
+        characterGroup: "protagonist",
+        characterId: "character_lead",
+        title: "沈文佳",
+        breadcrumbs: [],
+        files: [],
+        preferredRole: "core-profile"
+      })
+    ).toMatchObject({ key: "character:character_lead", title: "沈文佳" });
+  });
 });

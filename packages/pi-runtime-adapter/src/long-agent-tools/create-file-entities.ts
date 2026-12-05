@@ -15,7 +15,12 @@ import {
   longWorldbuildingItemContentPath,
   longWorldbuildingItemFileId
 } from "@deepwrite/contracts";
-import { allocateStableId, maxOrder } from "./shared";
+import {
+  allocateStableId,
+  assertCharacterTypeEnabled,
+  assertWorldbuildingCategoryEnabled,
+  maxOrder
+} from "./shared";
 import {
   createChange,
   newLongFile,
@@ -32,7 +37,11 @@ export function createWorldbuildingItem(
   const category = input.index.worldbuilding.find(
     ({ id }) => id === categoryId
   );
-  if (!category || category.format !== "list") {
+  if (!category) {
+    throw new Error("世界观条目只能建在已有的列表型分类下。");
+  }
+  assertWorldbuildingCategoryEnabled(category);
+  if (category.format !== "list") {
     throw new Error("世界观条目只能建在已有的列表型分类下。");
   }
   const id = allocateStableId(input.index, "worlditem", input.idSeed);
@@ -74,9 +83,13 @@ export function createWorldbuildingItem(
 export function createCharacter(input: LongCreateInput): LongCreateResult {
   const name = requireMeta(input.meta.name, "name");
   const typeId = requireMeta(input.meta.type_id, "type_id");
-  if (!input.index.characterTypes.some(({ id }) => id === typeId)) {
+  const characterType = input.index.characterTypes.find(
+    ({ id }) => id === typeId
+  );
+  if (!characterType) {
     throw new Error(`人物类型 ${typeId} 不存在。`);
   }
+  assertCharacterTypeEnabled(characterType);
   const id = allocateStableId(input.index, "character", input.idSeed);
   const coreProfile = newLongFile(
     longCharacterCoreProfileFileId(id),

@@ -1,6 +1,9 @@
 import {
   LONG_WORLDBUILDING_DIRECTORY_MAX_ITEMS,
   LONG_WORLDBUILDING_DIRECTORY_MAX_ITEMS_PER_CATEGORY,
+  enabledLongCharacterTypes,
+  enabledLongWorldbuildingCategories,
+  isLongStructureEnabled,
   type LongWorkspaceRuntimeContext
 } from "@deepwrite/contracts";
 
@@ -9,7 +12,9 @@ const LONG_CHARACTER_DIRECTORY_LIMIT_PER_TYPE = 50;
 export function renderLongWorldbuildingScopeDirectory(
   navigation: LongWorkspaceRuntimeContext["navigation"]
 ): string {
-  const categories = [...navigation.worldbuilding].sort(
+  const categories = enabledLongWorldbuildingCategories(
+    navigation.worldbuilding
+  ).sort(
     (left, right) => left.order - right.order || left.id.localeCompare(right.id)
   );
   return categories.length
@@ -25,7 +30,7 @@ export function renderLongWorldbuildingScopeDirectory(
 export function renderLongCharacterTypeDirectory(
   navigation: LongWorkspaceRuntimeContext["navigation"]
 ): string {
-  const types = [...navigation.characterTypes].sort(
+  const types = enabledLongCharacterTypes(navigation.characterTypes).sort(
     (left, right) => left.order - right.order || left.id.localeCompare(right.id)
   );
   return types.length
@@ -44,7 +49,14 @@ export function renderLongWorldbuildingDirectory(
   directory: LongWorkspaceRuntimeContext["worldbuildingDirectory"],
   navigation: LongWorkspaceRuntimeContext["navigation"]
 ): string {
-  const categories = directory?.categories ?? [];
+  const disabledCategoryIds = new Set(
+    navigation.worldbuilding
+      .filter((category) => !isLongStructureEnabled(category))
+      .map(({ id }) => id)
+  );
+  const categories = (directory?.categories ?? []).filter(
+    (category) => !disabledCategoryIds.has(category.categoryId)
+  );
   let remaining = LONG_WORLDBUILDING_DIRECTORY_MAX_ITEMS;
   const lines = categories.flatMap((category) => {
     if (category.format === "text") {
@@ -77,7 +89,9 @@ export function renderLongWorldbuildingDirectory(
   const includedCategoryIds = new Set(
     categories.map(({ categoryId }) => categoryId)
   );
-  const omittedCategories = navigation.worldbuilding
+  const omittedCategories = enabledLongWorldbuildingCategories(
+    navigation.worldbuilding
+  )
     .filter(({ id }) => !includedCategoryIds.has(id))
     .sort(
       (left, right) =>
@@ -94,10 +108,12 @@ export function renderLongWorldbuildingDirectory(
 export function renderLongCharacterDirectory(
   navigation: LongWorkspaceRuntimeContext["navigation"]
 ): string {
-  const types = [...navigation.characterTypes].sort(
+  const types = enabledLongCharacterTypes(navigation.characterTypes).sort(
     (left, right) => left.order - right.order || left.id.localeCompare(right.id)
   );
-  const knownTypeIds = new Set(types.map((characterType) => characterType.id));
+  const knownTypeIds = new Set(
+    navigation.characterTypes.map((characterType) => characterType.id)
+  );
   const extraGroups = [
     ...new Set(
       navigation.characters

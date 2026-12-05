@@ -1,5 +1,11 @@
 import {
   createDefaultGeneralSettings,
+  createEmptyLongMarkdownFileReference,
+  longCharacterCoreProfileFileId,
+  longCharacterFilePath,
+  longCharacterRelationshipsFileId,
+  longWorldbuildingContentPath,
+  longWorldbuildingFileId,
   type CommandEnvelope,
   type CommandResult
 } from "@deepwrite/contracts";
@@ -397,6 +403,171 @@ describe("external write tools against real stores", () => {
     });
     expect(after.content).toBe("全书主线");
     expect(after.revision).toBe(written.revision);
+  });
+
+  it("refuses writing disabled long worldbuilding and character files until re-enabled", async () => {
+    const opened = await long.open({ bookId: longId });
+    const updatedAt = "2026-08-05T12:00:00.000Z";
+    const worldFile = createEmptyLongMarkdownFileReference(
+      longWorldbuildingFileId("world_write_guard"),
+      longWorldbuildingContentPath("world_write_guard"),
+      updatedAt
+    );
+    const charId = "character_write_guard";
+    const charCore = createEmptyLongMarkdownFileReference(
+      longCharacterCoreProfileFileId(charId),
+      longCharacterFilePath(charId, "core-profile.md"),
+      updatedAt
+    );
+    const charRel = createEmptyLongMarkdownFileReference(
+      longCharacterRelationshipsFileId(charId),
+      longCharacterFilePath(charId, "relationships.md"),
+      updatedAt
+    );
+
+    await long.applyOperations({
+      bookId: longId,
+      batch: {
+        updatedAt,
+        operations: [
+          {
+            type: "worldbuilding.create",
+            category: {
+              id: "world_write_guard",
+              title: "写入护栏分类",
+              order: opened.book.workspaceIndex.worldbuilding.length + 1,
+              format: "text",
+              contentAuthority: "markdown",
+              file: worldFile
+            }
+          },
+          {
+            type: "character.create",
+            character: {
+              id: charId,
+              name: "写入护栏人物",
+              group: "passerby",
+              order: 1,
+              aliases: []
+            },
+            files: {
+              characterId: charId,
+              coreProfile: charCore,
+              relationships: charRel
+            }
+          }
+        ],
+        documentWrites: []
+      }
+    });
+
+    const initialWorld = await call<Page>("read_document", {
+      workId: longId,
+      documentId: worldFile.id
+    });
+    const initialChar = await call<Page>("read_document", {
+      workId: longId,
+      documentId: charCore.id
+    });
+
+    await long.applyOperations({
+      bookId: longId,
+      batch: {
+        updatedAt: "2026-08-05T12:01:00.000Z",
+        operations: [
+          {
+            type: "worldbuilding.update",
+            id: "world_write_guard",
+            patch: { enabled: false }
+          },
+          {
+            type: "characterType.update",
+            id: "passerby",
+            patch: { enabled: false }
+          }
+        ],
+        documentWrites: []
+      }
+    });
+
+    await expect(
+      call("write_document", {
+        workId: longId,
+        documentId: worldFile.id,
+        content: "不应写入的世界观",
+        baseRevision: initialWorld.revision
+      })
+    ).rejects.toMatchObject({ code: "external.not_found" });
+    await expect(
+      call("write_document", {
+        workId: longId,
+        documentId: charCore.id,
+        content: "不应写入的人物档案",
+        baseRevision: initialChar.revision
+      })
+    ).rejects.toMatchObject({ code: "external.not_found" });
+    expect(broadcast).not.toHaveBeenCalled();
+
+    await long.applyOperations({
+      bookId: longId,
+      batch: {
+        updatedAt: "2026-08-05T12:02:00.000Z",
+        operations: [
+          {
+            type: "worldbuilding.update",
+            id: "world_write_guard",
+            patch: { enabled: true }
+          },
+          {
+            type: "characterType.update",
+            id: "passerby",
+            patch: { enabled: true }
+          }
+        ],
+        documentWrites: []
+      }
+    });
+
+    const restoredWorld = await call<Page>("read_document", {
+      workId: longId,
+      documentId: worldFile.id
+    });
+    expect(restoredWorld.content).toBe("");
+    const restoredChar = await call<Page>("read_document", {
+      workId: longId,
+      documentId: charCore.id
+    });
+    expect(restoredChar.content).toBe("");
+
+    await call("write_document", {
+      workId: longId,
+      documentId: worldFile.id,
+      content: "重新开启后写入的世界观",
+      baseRevision: restoredWorld.revision
+    });
+    await call("write_document", {
+      workId: longId,
+      documentId: charCore.id,
+      content: "重新开启后写入的人物档案",
+      baseRevision: restoredChar.revision
+    });
+
+    expect(
+      (
+        await call<Page>("read_document", {
+          workId: longId,
+          documentId: worldFile.id
+        })
+      ).content
+    ).toBe("重新开启后写入的世界观");
+    expect(
+      (
+        await call<Page>("read_document", {
+          workId: longId,
+          documentId: charCore.id
+        })
+      ).content
+    ).toBe("重新开启后写入的人物档案");
   });
 
   it("changes nothing while an agent is running, but still reads", async () => {

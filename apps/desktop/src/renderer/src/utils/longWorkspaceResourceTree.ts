@@ -5,6 +5,7 @@ import type {
   LongWorkspaceIndexSnapshot,
   LongWorkspaceRoot
 } from "@deepwrite/contracts";
+import { isLongStructureEnabled } from "@deepwrite/contracts/renderer";
 import type { ResourceTreeNode } from "../types/workspace";
 import { projectLongWorkspaceContinuityTree } from "./longWorkspaceContinuityTree";
 import { createLongWorkspaceTreeNode } from "./longWorkspaceTreeNode";
@@ -176,8 +177,20 @@ export function projectLongWorkspaceNavigation(
       "longWorkspaceResourceTree.showsWorldRevelationsFromTheMostRecentlyCommittedChapter"
     )
   });
+  const enabledWorldbuilding = book.navigation.worldbuilding.filter(
+    isLongStructureEnabled
+  );
+  const enabledCharacterTypes = book.navigation.characterTypes.filter(
+    isLongStructureEnabled
+  );
+  const enabledCharacterTypeIds = new Set(
+    enabledCharacterTypes.map(({ id }) => id)
+  );
+  const enabledCharacterCount = book.navigation.characters.filter((character) =>
+    enabledCharacterTypeIds.has(character.group)
+  ).length;
   const worldChildren = [
-    ...[...book.navigation.worldbuilding]
+    ...[...enabledWorldbuilding]
       .sort((left, right) => left.order - right.order)
       .flatMap((category) => {
         const baseSelection: LongWorkspaceSelection = {
@@ -294,7 +307,7 @@ export function projectLongWorkspaceNavigation(
       "longWorkspaceResourceTree.characterDesignOverviewASummaryOfAllCharactersTo"
     )
   });
-  const characterGroupChildren = [...book.navigation.characterTypes]
+  const characterGroupChildren = [...enabledCharacterTypes]
     .sort((left, right) => left.order - right.order)
     .map((group) => {
       const groupLabel = longCharacterGroupLabel(
@@ -574,7 +587,7 @@ export function projectLongWorkspaceNavigation(
   return [
     node(createLongRootSelection(book, "worldbuilding"), {
       icon: "globe",
-      badge: String(counts.worldbuildingCategories),
+      badge: String(enabledWorldbuilding.length),
       children: worldChildren
     }),
     // The character root opens the overview; groups are its only children.
@@ -585,7 +598,7 @@ export function projectLongWorkspaceNavigation(
         nodeKey: "root:character_design",
         icon: "user",
         label: LONG_WORKSPACE_ROOT_LABELS.character_design,
-        badge: String(counts.characters),
+        badge: String(enabledCharacterCount),
         children: characterGroupChildren,
         selectableBranch: true
       }

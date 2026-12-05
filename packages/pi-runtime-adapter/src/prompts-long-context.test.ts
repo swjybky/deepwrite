@@ -134,4 +134,103 @@ describe("long workspace context on every turn", () => {
     expect(rendered).toContain("另有 1 项未进入固定上下文");
     expect(rendered).toContain("scope_id=world_rules");
   });
+
+  it("omits disabled worldbuilding categories, character types, characters, and focuses from prompt context", () => {
+    const current = context("worldbuilding");
+    current.navigation.worldbuilding = [
+      {
+        id: "world_rules",
+        title: "世界规则",
+        order: 1,
+        format: "text",
+        enabled: false
+      },
+      {
+        id: "world_magic",
+        title: "魔法体系",
+        order: 2,
+        format: "list",
+        enabled: false
+      },
+      {
+        id: "world_history",
+        title: "编年史",
+        order: 3,
+        format: "text",
+        enabled: true
+      }
+    ];
+    current.worldbuildingDirectory = {
+      categories: [
+        {
+          categoryId: "world_rules",
+          title: "世界规则",
+          order: 1,
+          format: "text"
+        },
+        {
+          categoryId: "world_magic",
+          title: "魔法体系",
+          order: 2,
+          format: "list",
+          itemCount: 1,
+          omittedItemCount: 0,
+          items: [
+            {
+              itemId: "worlditem_secret",
+              title: "禁术",
+              order: 1
+            }
+          ]
+        },
+        {
+          categoryId: "world_history",
+          title: "编年史",
+          order: 3,
+          format: "text"
+        }
+      ],
+      omittedCategoryCount: 0
+    };
+    current.navigation.characterTypes = [
+      { id: "protagonist", title: "主角", order: 1, enabled: false },
+      { id: "major_supporting", title: "重要配角", order: 2, enabled: true }
+    ];
+    current.navigation.characters = [
+      { id: "character_alice", name: "林岚", group: "protagonist", order: 1 },
+      {
+        id: "character_bob",
+        name: "周沉",
+        group: "major_supporting",
+        order: 1
+      }
+    ];
+
+    const fixed = buildLongFixedContextLines(current).join("\n");
+    const followUp = buildLongFollowUpContextLines(current).join("\n");
+
+    for (const rendered of [fixed, followUp]) {
+      expect(rendered).toContain("world_history");
+      expect(rendered).toContain("编年史");
+      expect(rendered).not.toContain("world_rules");
+      expect(rendered).not.toContain("世界规则");
+      expect(rendered).not.toContain("world_magic");
+      expect(rendered).not.toContain("worlditem_secret");
+      expect(rendered).not.toContain("禁术");
+      expect(rendered).toContain("type_id=major_supporting");
+      expect(rendered).not.toContain("type_id=protagonist");
+      expect(rendered).not.toContain("character_alice");
+      expect(rendered).not.toContain("林岚");
+    }
+    expect(fixed).toContain("character_bob");
+    expect(fixed).toContain("周沉");
+
+    const charContext = context("character_design");
+    charContext.navigation.characterTypes = current.navigation.characterTypes;
+    charContext.navigation.characters = current.navigation.characters;
+    const charPosition = renderLongCurrentPosition(charContext);
+    expect(charPosition).toContain("未选中人物文档");
+    expect(charPosition).not.toContain("character_alice");
+    expect(charPosition).not.toContain("林岚");
+  });
 });

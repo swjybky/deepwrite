@@ -32,7 +32,10 @@ import {
 } from "./longIndexedChapter";
 export { nextWritableLongChapterId } from "./longIndexedChapter";
 import { createLongContinuitySelection } from "./longContinuitySelection";
-import { latestCommittedContinuityChapter } from "@deepwrite/contracts/renderer";
+import {
+  isLongStructureEnabled,
+  latestCommittedContinuityChapter
+} from "@deepwrite/contracts/renderer";
 import { deepwriteApi } from "../api/deepwrite";
 
 const t = createScopedTranslator("workspace.selection");
@@ -805,7 +808,7 @@ export function reconcileLongWorkspaceSelection(
     const category = workspaceIndex.worldbuilding.find(
       ({ id }) => id === selection.key.slice("worldbuilding:".length)
     );
-    if (!category) return undefined;
+    if (!category || !isLongStructureEnabled(category)) return undefined;
     const requestedItemId = selection.worldbuildingItemId;
     const requestedItem =
       category.format === "list" && requestedItemId
@@ -895,7 +898,7 @@ export function reconcileLongWorkspaceSelection(
     const group = workspaceIndex.characterTypes.find(
       ({ id }) => id === groupId
     );
-    if (!group) return undefined;
+    if (!group || !isLongStructureEnabled(group)) return undefined;
     return preserveRequestedLongFile(
       createLongCharacterGroupSelection(
         summary,
@@ -912,10 +915,19 @@ export function reconcileLongWorkspaceSelection(
     const character = summary.navigation.characters.find(
       ({ id }) => id === characterId
     );
+    const group = character
+      ? workspaceIndex.characterTypes?.find(({ id }) => id === character.group)
+      : undefined;
     const entry = workspaceIndex.characterFiles.find(
       (candidate) => candidate.characterId === characterId
     );
-    if (!character || !entry) return undefined;
+    if (
+      !character ||
+      !entry ||
+      (group !== undefined && !isLongStructureEnabled(group))
+    ) {
+      return undefined;
+    }
     const latestMappedChapter = latestCommittedContinuityChapter(
       workspaceIndex,
       (chapter) =>

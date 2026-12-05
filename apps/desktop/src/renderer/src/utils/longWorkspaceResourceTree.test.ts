@@ -531,4 +531,82 @@ describe("long workspace resource-tree projection", () => {
       assertPermissions("章节记录");
     }
   );
+
+  it("hides disabled worldbuilding categories and character types, updates root badges, and restores when re-enabled", () => {
+    const summary = summaryFixture();
+    summary.navigation.worldbuilding.push({
+      id: "world_history",
+      title: "历史",
+      order: 2,
+      format: "text"
+    });
+    summary.navigation.counts.worldbuildingCategories = 2;
+
+    const index = indexFixture();
+    index.worldbuilding.push({
+      id: "world_history",
+      title: "历史",
+      order: 2,
+      format: "text",
+      contentAuthority: "markdown",
+      file: file(
+        "file_world_history:content",
+        "long/worldbuilding/world_history/content.md"
+      )
+    });
+
+    // Disable one worldbuilding category and one character type
+    summary.navigation.worldbuilding[0]!.enabled = false;
+    index.worldbuilding[0]!.enabled = false;
+    summary.navigation.characterTypes[0]!.enabled = false; // supporting (2 characters)
+    index.characterTypes[0]!.enabled = false;
+
+    const disabledRoots = projectLongWorkspaceNavigation(summary, index);
+    const disabledWorld = disabledRoots.find(({ label }) => label === "世界观");
+    expect(disabledWorld?.badge).toBe("1");
+    expect(disabledWorld?.children?.map(({ label }) => label)).toEqual([
+      "历史",
+      "世界观揭露"
+    ]);
+
+    const disabledCharacters = disabledRoots.find(
+      ({ label }) => label === "人物设计"
+    );
+    expect(disabledCharacters?.badge).toBe("1");
+    expect(
+      disabledCharacters?.children?.map(({ label, badge }) => ({
+        label,
+        badge
+      }))
+    ).toEqual([{ label: "主角", badge: "1" }]);
+
+    // Re-enable both
+    summary.navigation.worldbuilding[0]!.enabled = true;
+    index.worldbuilding[0]!.enabled = true;
+    summary.navigation.characterTypes[0]!.enabled = true;
+    index.characterTypes[0]!.enabled = true;
+
+    const restoredRoots = projectLongWorkspaceNavigation(summary, index);
+    const restoredWorld = restoredRoots.find(({ label }) => label === "世界观");
+    expect(restoredWorld?.badge).toBe("2");
+    expect(restoredWorld?.children?.map(({ label }) => label)).toEqual([
+      "地理",
+      "历史",
+      "世界观揭露"
+    ]);
+
+    const restoredCharacters = restoredRoots.find(
+      ({ label }) => label === "人物设计"
+    );
+    expect(restoredCharacters?.badge).toBe("3");
+    expect(
+      restoredCharacters?.children?.map(({ label, badge }) => ({
+        label,
+        badge
+      }))
+    ).toEqual([
+      { label: "主角", badge: "1" },
+      { label: "配角", badge: "2" }
+    ]);
+  });
 });

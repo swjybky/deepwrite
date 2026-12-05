@@ -8,6 +8,11 @@ import {
   wrongStage
 } from "./list-shared";
 import { longEntityKindForId } from "./entity-registry";
+import {
+  assertCharacterEnabled,
+  assertCharacterTypeEnabled,
+  assertWorldbuildingCategoryEnabled
+} from "./shared";
 
 export function worldbuildingScopeLines(
   index: LongWorkspaceIndexSnapshot,
@@ -15,6 +20,7 @@ export function worldbuildingScopeLines(
 ): string[] {
   const category = index.worldbuilding.find(({ id }) => id === scopeId);
   if (category) {
+    assertWorldbuildingCategoryEnabled(category);
     if (category.format === "text") {
       return [
         listScopeHeader("worldbuilding", category.title, category.id),
@@ -33,13 +39,13 @@ export function worldbuildingScopeLines(
       nextReadLine("read(id=<worlditem_id>)")
     ];
   }
-  if (
-    index.worldbuilding.some(
-      (candidate) =>
-        candidate.format === "list" &&
-        candidate.items.some(({ id }) => id === scopeId)
-    )
-  ) {
+  const itemCategory = index.worldbuilding.find(
+    (candidate) =>
+      candidate.format === "list" &&
+      candidate.items.some(({ id }) => id === scopeId)
+  );
+  if (itemCategory) {
+    assertWorldbuildingCategoryEnabled(itemCategory);
     leafScope(scopeId, `read(id=${scopeId})`);
   }
   const kind = longEntityKindForId(scopeId);
@@ -63,6 +69,7 @@ export function characterScopeLines(
 ): string[] {
   const type = index.characterTypes.find(({ id }) => id === scopeId);
   if (type) {
+    assertCharacterTypeEnabled(type);
     const members = index.characters
       .filter(({ group }) => group === type.id)
       .sort(
@@ -84,7 +91,9 @@ export function characterScopeLines(
   if (scopeId === "character_overview") {
     leafScope(scopeId, "read(id=character_overview)");
   }
-  if (index.characters.some(({ id }) => id === scopeId)) {
+  const character = index.characters.find(({ id }) => id === scopeId);
+  if (character) {
+    assertCharacterEnabled(index, character);
     leafScope(scopeId, `read(id=${scopeId}, document=<人物文档>)`);
   }
   const kind = longEntityKindForId(scopeId);

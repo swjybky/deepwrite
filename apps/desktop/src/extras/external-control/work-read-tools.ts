@@ -10,6 +10,7 @@ import {
   MysteryReadAgentsMdResultSchema,
   MysteryReadDocumentResultSchema,
   MysteryWorkspaceIndexResultSchema,
+  isLongFileEnabledInWorkspace,
   listLongWorkspaceFiles,
   longLedgerCommitChapterIds,
   mysteryDocumentRelativePath,
@@ -34,7 +35,8 @@ import { readCore, type CoreRequest } from "./core-client";
 import { pageText } from "./document-page";
 import { ExternalControlError } from "./errors";
 
-const DOCUMENT_NOT_FOUND = "找不到这个文档。请用 get_work 重新确认文档 ID。";
+export const DOCUMENT_NOT_FOUND =
+  "找不到这个文档。请用 get_work 重新确认文档 ID。";
 
 export function isLongWorkId(id: string): boolean {
   return LongBookIdSchema.safeParse(id).success;
@@ -576,27 +578,28 @@ export async function readDocument(
     });
   }
   if (isLongWorkId(workId)) {
-    const [page, { workspaceIndex }] = await Promise.all([
-      readCore(
-        core,
-        "long.readDocument",
-        {
-          bookId: workId,
-          fileId: documentId,
-          offset: input.offset ?? 0,
-          maxCharacters: input.maxCharacters ?? EXTERNAL_DEFAULT_PAGE_CHARACTERS
-        },
-        LongReadDocumentResultSchema,
-        DOCUMENT_NOT_FOUND
-      ),
-      readCore(
-        core,
-        "long.getWorkspaceIndex",
-        { bookId: workId },
-        LongWorkspaceIndexResultSchema,
-        DOCUMENT_NOT_FOUND
-      )
-    ]);
+    const { workspaceIndex } = await readCore(
+      core,
+      "long.getWorkspaceIndex",
+      { bookId: workId },
+      LongWorkspaceIndexResultSchema,
+      DOCUMENT_NOT_FOUND
+    );
+    if (!isLongFileEnabledInWorkspace(workspaceIndex, documentId)) {
+      throw new ExternalControlError("external.not_found", DOCUMENT_NOT_FOUND);
+    }
+    const page = await readCore(
+      core,
+      "long.readDocument",
+      {
+        bookId: workId,
+        fileId: documentId,
+        offset: input.offset ?? 0,
+        maxCharacters: input.maxCharacters ?? EXTERNAL_DEFAULT_PAGE_CHARACTERS
+      },
+      LongReadDocumentResultSchema,
+      DOCUMENT_NOT_FOUND
+    );
     const indexed = listLongWorkspaceFiles(workspaceIndex).find(
       ({ file }) => file.id === page.file.id
     );

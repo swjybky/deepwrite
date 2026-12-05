@@ -21,9 +21,14 @@ import {
   WorkspaceTypeSchema,
   createLongBookSummary,
   createLongWorkspaceNavigationSnapshot,
+  isLongFileEnabledInWorkspace,
+  listLongWorkspaceFiles,
   longAgentsMdCharacterCount,
   longChapterBodyFileId,
   longChapterCardFileId,
+  longChapterCharacterContinuityFilePath,
+  longChapterCharacterCurrentStateFileId,
+  longChapterCharacterHistoryFileId,
   longChapterContinuityFilePath,
   longChapterForeshadowingChangesFileId,
   longChapterCharacterStateFileId,
@@ -34,6 +39,10 @@ import {
   longCharacterRelationshipsFileId,
   longLedgerCommitFileId,
   longWorldbuildingFileId,
+  longWorldbuildingItemContentPath,
+  longWorldbuildingItemFileId,
+  longWorldbuildingOverviewContentPath,
+  longWorldbuildingOverviewFileId,
   resolveLongAgentIdForRoot
 } from "./index";
 import { resolveLongAgentIdForRoot as rendererResolveLongAgentIdForRoot } from "./renderer";
@@ -1032,5 +1041,186 @@ describe("independent long-form workspace contracts", () => {
     }
     expect(systemPrompt).not.toContain("bookId");
     expect(systemPrompt).not.toContain("file_id");
+  });
+
+  it("propagates structure enabled flags to navigation and filters disabled workspace files", () => {
+    const base = workspaceIndex();
+    const magicOverview = file(
+      longWorldbuildingOverviewFileId("world_magic"),
+      longWorldbuildingOverviewContentPath("world_magic")
+    );
+    const magicItemFile = file(
+      longWorldbuildingItemFileId("worlditem_spell"),
+      longWorldbuildingItemContentPath("world_magic", "worlditem_spell")
+    );
+    const aliceCurrentState = file(
+      longChapterCharacterCurrentStateFileId("chapter_one", "character_alice"),
+      longChapterCharacterContinuityFilePath(
+        "chapter_one",
+        "character_alice",
+        "current-state.md"
+      )
+    );
+    const aliceHistory = file(
+      longChapterCharacterHistoryFileId("chapter_one", "character_alice"),
+      longChapterCharacterContinuityFilePath(
+        "chapter_one",
+        "character_alice",
+        "history.md"
+      )
+    );
+    const bobCoreProfile = file(
+      longCharacterCoreProfileFileId("character_bob"),
+      "long/characters/bob/core-profile.md"
+    );
+    const bobRelationships = file(
+      longCharacterRelationshipsFileId("character_bob"),
+      "long/characters/bob/relationships.md"
+    );
+    const bobCurrentState = file(
+      longChapterCharacterCurrentStateFileId("chapter_one", "character_bob"),
+      longChapterCharacterContinuityFilePath(
+        "chapter_one",
+        "character_bob",
+        "current-state.md"
+      )
+    );
+    const bobHistory = file(
+      longChapterCharacterHistoryFileId("chapter_one", "character_bob"),
+      longChapterCharacterContinuityFilePath(
+        "chapter_one",
+        "character_bob",
+        "history.md"
+      )
+    );
+    const snapshot = LongWorkspaceIndexSnapshotSchema.parse({
+      ...base,
+      worldbuilding: [
+        {
+          ...base.worldbuilding[0]!,
+          enabled: false
+        },
+        {
+          id: "world_magic",
+          title: "魔法体系",
+          order: 2,
+          enabled: false,
+          format: "list",
+          contentAuthority: "files",
+          overview: magicOverview,
+          items: [
+            {
+              id: "worlditem_spell",
+              title: "咒语",
+              order: 1,
+              file: magicItemFile
+            }
+          ]
+        },
+        {
+          id: "world_history",
+          title: "编年史",
+          order: 3,
+          enabled: true,
+          format: "text",
+          contentAuthority: "markdown",
+          file: file(
+            longWorldbuildingFileId("world_history"),
+            "long/worldbuilding/history.md"
+          )
+        }
+      ],
+      characterTypes: [
+        { id: "protagonist", title: "主角", order: 1, enabled: false },
+        { id: "major_supporting", title: "重要配角", order: 2, enabled: true }
+      ],
+      characters: [
+        base.characters[0]!,
+        {
+          id: "character_bob",
+          name: "周沉",
+          group: "major_supporting",
+          order: 1,
+          aliases: []
+        }
+      ],
+      characterFiles: [
+        base.characterFiles[0]!,
+        {
+          characterId: "character_bob",
+          coreProfile: bobCoreProfile,
+          relationships: bobRelationships
+        }
+      ],
+      chapters: [
+        {
+          ...base.chapters[0]!,
+          characterContinuity: [
+            {
+              characterId: "character_alice",
+              currentState: aliceCurrentState,
+              history: aliceHistory
+            },
+            {
+              characterId: "character_bob",
+              currentState: bobCurrentState,
+              history: bobHistory
+            }
+          ]
+        },
+        base.chapters[1]!
+      ]
+    });
+
+    const navigation = createLongWorkspaceNavigationSnapshot(snapshot);
+    expect(
+      navigation.worldbuilding.map(({ id, enabled }) => ({ id, enabled }))
+    ).toEqual([
+      { id: "world_rules", enabled: false },
+      { id: "world_magic", enabled: false },
+      { id: "world_history", enabled: true }
+    ]);
+    expect(
+      navigation.characterTypes.map(({ id, enabled }) => ({ id, enabled }))
+    ).toEqual([
+      { id: "protagonist", enabled: false },
+      { id: "major_supporting", enabled: true }
+    ]);
+
+    const disabledFileIds = [
+      longWorldbuildingFileId("world_rules"),
+      magicOverview.id,
+      magicItemFile.id,
+      longCharacterCoreProfileFileId("character_alice"),
+      longCharacterRelationshipsFileId("character_alice"),
+      aliceCurrentState.id,
+      aliceHistory.id
+    ];
+    const enabledFileIds = [
+      longWorldbuildingFileId("world_history"),
+      bobCoreProfile.id,
+      bobRelationships.id,
+      bobCurrentState.id,
+      bobHistory.id
+    ];
+
+    const visibleIds = new Set(
+      listLongWorkspaceFiles(snapshot).map(({ file }) => file.id)
+    );
+    const allIds = new Set(
+      listLongWorkspaceFiles(snapshot, { includeDisabled: true }).map(
+        ({ file }) => file.id
+      )
+    );
+
+    for (const fileId of disabledFileIds) {
+      expect(visibleIds.has(fileId)).toBe(false);
+      expect(allIds.has(fileId)).toBe(true);
+      expect(isLongFileEnabledInWorkspace(snapshot, fileId)).toBe(false);
+    }
+    for (const fileId of enabledFileIds) {
+      expect(visibleIds.has(fileId)).toBe(true);
+      expect(isLongFileEnabledInWorkspace(snapshot, fileId)).toBe(true);
+    }
   });
 });

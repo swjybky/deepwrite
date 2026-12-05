@@ -422,6 +422,7 @@ export {
   createEmptyLongMarkdownFileReference,
   createLongWorkspaceNavigationSnapshot,
   getDefaultLongAgentProfile,
+  isLongStructureEnabled,
   longCharacterCurrentStateFileId,
   longCharacterFilePath,
   longCharacterHistoryFileId,

@@ -14,6 +14,7 @@ import {
   type LongCreateInput,
   type LongCreateResult
 } from "./create-support";
+import { assertCharacterEnabled } from "./shared";
 import type { LongDocumentTarget } from "./target";
 
 type ContinuityDocument =
@@ -112,6 +113,7 @@ function createCharacterContinuity(input: LongCreateInput): LongCreateResult {
   const characterId = requireMeta(input.meta.character_id, "character_id");
   const character = input.index.characters.find(({ id }) => id === characterId);
   if (!character) throw new Error(`人物 ${characterId} 不存在。`);
+  assertCharacterEnabled(input.index, character);
   const identity = { id: characterId, name: character.name };
   const targetFor = (
     file: LongWorkspaceFileReference,

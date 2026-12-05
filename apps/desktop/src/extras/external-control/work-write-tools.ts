@@ -1,6 +1,7 @@
 import {
   DuplicateCatalogProjectResultSchema,
   ExternalControlLocateProjectResultSchema,
+  LongWorkspaceIndexResultSchema,
   LongWriteDocumentResultSchema,
   MYSTERY_BOOK_GENRES,
   MysteryBookGenreSchema,
@@ -10,7 +11,8 @@ import {
   SCRIPT_BOOK_GENRES,
   SaveDocumentResultSchema,
   ScriptBookGenreSchema,
-  createShortWorkspaceContentRevision
+  createShortWorkspaceContentRevision,
+  isLongFileEnabledInWorkspace
 } from "@deepwrite/contracts";
 import {
   ExternalMutationResultSchema,
@@ -29,6 +31,7 @@ import {
   type MutationContext
 } from "./mutation-client";
 import {
+  DOCUMENT_NOT_FOUND,
   getWork,
   isLongWorkId,
   isMysteryWorkId,
@@ -91,6 +94,16 @@ export async function writeDocument(
     return ExternalMutationResultSchema.parse({ id: documentId, revision });
   }
   if (isLongWorkId(workId)) {
+    const { workspaceIndex } = await readCore(
+      context.core,
+      "long.getWorkspaceIndex",
+      { bookId: workId },
+      LongWorkspaceIndexResultSchema,
+      "找不到这部作品。请用 list_works 重新确认作品 ID。"
+    );
+    if (!isLongFileEnabledInWorkspace(workspaceIndex, documentId)) {
+      throw new ExternalControlError("external.not_found", DOCUMENT_NOT_FOUND);
+    }
     await assertLongEditorSaved(context, workId);
     const written = await runCommand(
       context,

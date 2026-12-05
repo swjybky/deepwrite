@@ -48,6 +48,7 @@ function navigationKey(
           settings: index.featureSettings,
           world: index.worldbuilding.map((category) => [
             category.id,
+            category.enabled,
             category.format,
             category.format === "list"
               ? category.items.map(({ id, title, order }) => [id, title, order])
@@ -55,6 +56,10 @@ function navigationKey(
             category.format === "list"
               ? category.overview?.id
               : category.file.id
+          ]),
+          characterTypes: index.characterTypes.map(({ id, enabled }) => [
+            id,
+            enabled
           ]),
           characters: index.characterFiles.map(
             ({ characterId }) => characterId

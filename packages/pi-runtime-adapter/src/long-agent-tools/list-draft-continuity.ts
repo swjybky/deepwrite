@@ -1,6 +1,10 @@
-import type { LongWorkspaceIndexSnapshot } from "@deepwrite/contracts";
+import {
+  isLongCharacterEnabled,
+  type LongWorkspaceIndexSnapshot
+} from "@deepwrite/contracts";
 import { orderedLongChapterCards } from "./chapter-ordering";
 import { longEntityKindForId } from "./entity-registry";
+import { assertCharacterEnabled } from "./shared";
 import {
   beatTypeLabel,
   bodyStatusLabel,
@@ -116,6 +120,9 @@ function chapterContinuityScopeLines(
       .filter((beat) => resolvedBeatChapterId(index, beat) === chapter.id)
       .map((beat) => ({ beat, thread }))
   );
+  const visibleCharacterContinuity = files.characterContinuity.filter(
+    ({ characterId }) => isLongCharacterEnabled(index, characterId)
+  );
   return [
     listScopeHeader("continuity", chapter.title, chapter.id),
     `状态：正文 ${bodyStatusLabel(files.bodyStatus)}；连续记录 ${continuityStatus(index, files.commitId)}。`,
@@ -124,8 +131,8 @@ function chapterContinuityScopeLines(
       (document) =>
         `- ${document}；read(id="${chapter.id}", document="${document.split(" ")[0]}")`
     ),
-    countLine(files.characterContinuity.length, "名连续性人物"),
-    ...files.characterContinuity.map(
+    countLine(visibleCharacterContinuity.length, "名连续性人物"),
+    ...visibleCharacterContinuity.map(
       ({ characterId }) =>
         `- ${characterId} ${characterName(index, characterId)}（current_state、history）`
     ),
@@ -190,6 +197,7 @@ export function continuityScopeLines(
 
   const character = index.characters.find(({ id }) => id === scopeId);
   if (character) {
+    assertCharacterEnabled(index, character);
     const chapterIds = new Set(
       index.chapters
         .filter(({ characterContinuity }) =>

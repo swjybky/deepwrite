@@ -28,7 +28,8 @@ export const LongCharacterTypeSchema = z
   .object({
     id: LongCharacterTypeIdSchema,
     title: LongTitleSchema,
-    order: z.number().int().positive()
+    order: z.number().int().positive(),
+    enabled: z.boolean().optional()
   })
   .strict();
 export type LongCharacterType = z.infer<typeof LongCharacterTypeSchema>;

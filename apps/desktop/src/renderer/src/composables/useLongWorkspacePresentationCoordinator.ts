@@ -15,6 +15,7 @@ import {
   type LongWorkspaceIndexSnapshot,
   type LongWorkspaceRuntimeContext
 } from "@deepwrite/contracts";
+import { isLongStructureEnabled } from "@deepwrite/contracts/renderer";
 import { computed, shallowRef, type ComputedRef, type Ref } from "vue";
 import type {
   LongWorkspaceFileContext,
@@ -239,7 +240,7 @@ export function useLongWorkspacePresentationCoordinator(
           : {}),
         navigation: summary.navigation,
         worldbuildingDirectory: buildLongWorldbuildingDirectorySnapshot(
-          workspaceIndex.worldbuilding
+          workspaceIndex.worldbuilding.filter(isLongStructureEnabled)
         )
       };
     }

@@ -1,4 +1,7 @@
-import type { LongWorkspaceRuntimeContext } from "@deepwrite/contracts";
+import {
+  isLongStructureEnabled,
+  type LongWorkspaceRuntimeContext
+} from "@deepwrite/contracts";
 import { renderLongPlotFocus } from "./prompts-long-navigation";
 
 function worldbuildingPosition(
@@ -12,12 +15,18 @@ function worldbuildingPosition(
       ? entry.categoryId === focus.categoryId
       : entry.title === focus.categoryTitle
   );
+  const navCategory = workspace.navigation.worldbuilding.find((entry) =>
+    focus.categoryId
+      ? entry.id === focus.categoryId
+      : category?.categoryId
+        ? entry.id === category.categoryId
+        : entry.title === focus.categoryTitle
+  );
+  if (navCategory && !isLongStructureEnabled(navCategory)) {
+    return ["未选中世界观文档；需要时按分类目录定位后调用 read 读取。"];
+  }
   const categoryId =
-    focus.categoryId ??
-    category?.categoryId ??
-    workspace.navigation.worldbuilding.find(
-      ({ title }) => title === focus.categoryTitle
-    )?.id;
+    focus.categoryId ?? category?.categoryId ?? navCategory?.id;
   const itemId =
     focus.currentStage.kind === "item"
       ? (focus.currentStage.itemId ??
@@ -63,6 +72,12 @@ function characterPosition(workspace: LongWorkspaceRuntimeContext): string[] {
   );
   const id = focus.characterId ?? character?.id;
   const typeId = focus.group ?? character?.group;
+  const navType = typeId
+    ? workspace.navigation.characterTypes.find(({ id }) => id === typeId)
+    : undefined;
+  if (navType && !isLongStructureEnabled(navType)) {
+    return ["未选中人物文档；需要时按人物类型目录定位后调用 read 读取。"];
+  }
   const document = focus.currentDocument.kind;
   const ids = [
     id ? `id=${id}` : "",

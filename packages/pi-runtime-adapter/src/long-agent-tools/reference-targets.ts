@@ -1,3 +1,7 @@
+import {
+  enabledLongWorldbuildingCategories,
+  isLongCharacterEnabled
+} from "@deepwrite/contracts";
 import type { DwReferenceTarget } from "../subagent-types";
 import { createLongToolContext } from "./context";
 import type { BuildLongWorkspaceToolsInput } from "./index";
@@ -14,19 +18,23 @@ export async function longReferenceTargets(
     ...(index.characterOverview
       ? [{ title: "人物概览", locator: "character_overview" }]
       : []),
-    ...index.worldbuilding.flatMap((category) => [
-      { title: category.title, locator: category.id },
-      ...(category.format === "list"
-        ? category.items.map((item) => ({
-            title: item.title,
-            locator: item.id
-          }))
-        : [])
-    ]),
-    ...index.characters.map((character) => ({
-      title: character.name,
-      locator: `${character.id}/core_profile`
-    })),
+    ...enabledLongWorldbuildingCategories(index.worldbuilding).flatMap(
+      (category) => [
+        { title: category.title, locator: category.id },
+        ...(category.format === "list"
+          ? category.items.map((item) => ({
+              title: item.title,
+              locator: item.id
+            }))
+          : [])
+      ]
+    ),
+    ...index.characters
+      .filter((character) => isLongCharacterEnabled(index, character.id))
+      .map((character) => ({
+        title: character.name,
+        locator: `${character.id}/core_profile`
+      })),
     ...index.plot.volumes.map(({ id, title }) => ({ title, locator: id })),
     ...index.plot.arcs.map(({ id, title }) => ({ title, locator: id })),
     ...index.plot.storyPlots.map(({ id, title }) => ({ title, locator: id })),

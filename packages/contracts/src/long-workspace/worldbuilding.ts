@@ -68,7 +68,8 @@ export const LongWorldbuildingItemSchema = z
 const LongWorldbuildingCategorySharedShape = {
   id: LongWorldbuildingCategoryIdSchema,
   title: LongTitleSchema,
-  order: z.number().int().positive()
+  order: z.number().int().positive(),
+  enabled: z.boolean().optional()
 };
 
 export const LongWorldbuildingListCategorySchema = z

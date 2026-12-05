@@ -23,6 +23,10 @@ import {
   type LongEntityRecord
 } from "./entity-records";
 import { resolveCharacterDocument } from "./target-character";
+import {
+  assertCharacterEnabled,
+  assertWorldbuildingCategoryEnabled
+} from "./shared";
 
 export interface LongTargetInput {
   id: string;
@@ -119,6 +123,13 @@ function resolveChapterDocument(
     );
   }
 
+  const character = characterId
+    ? index.characters.find(({ id }) => id === characterId)
+    : undefined;
+  if (character) {
+    assertCharacterEnabled(index, character);
+  }
+
   let file: LongWorkspaceFileReference | null;
   if (document === "card") file = files.card;
   else if (document === "body") file = files.body;
@@ -178,6 +189,7 @@ function resolveWorldbuildingTarget(
       (candidate) => candidate.id === id
     );
     if (!category) fail(`世界观分类 ${id} 不存在。`);
+    assertWorldbuildingCategoryEnabled(category);
     if (category.format === "text") {
       return {
         addressing: "document",
@@ -206,6 +218,7 @@ function resolveWorldbuildingTarget(
     if (category.format !== "list") continue;
     const item = category.items.find((candidate) => candidate.id === id);
     if (item) {
+      assertWorldbuildingCategoryEnabled(category);
       return {
         addressing: "document",
         kind: "worldbuilding_item",

@@ -1068,4 +1068,59 @@ describe("long structure mutation builder", () => {
       ).not.toThrow();
     }
   });
+
+  it("builds minimal patches for worldbuilding and characterType enabled toggles and rejects empty patches", () => {
+    const workspace = snapshot();
+    const mutations = createLongStructureMutationBuilder(workspace, {
+      now: () => later
+    });
+
+    const disableWorld = mutations.updateWorldbuilding("world_history", {
+      enabled: false
+    });
+    expect(disableWorld.operations).toEqual([
+      {
+        type: "worldbuilding.update",
+        id: "world_history",
+        patch: { enabled: false }
+      }
+    ]);
+    expect(() =>
+      previewLongWorkspaceOperations(workspace, disableWorld)
+    ).not.toThrow();
+
+    const renameWorldOnly = mutations.updateWorldbuilding("world_history", {
+      title: "编年史",
+      format: "text"
+    });
+    expect(renameWorldOnly.operations).toEqual([
+      {
+        type: "worldbuilding.update",
+        id: "world_history",
+        patch: { title: "编年史" }
+      }
+    ]);
+
+    expect(() => mutations.updateWorldbuilding("world_history", {})).toThrow(
+      "at least one change"
+    );
+
+    const disableCharacterType = mutations.updateCharacterType("protagonist", {
+      enabled: false
+    });
+    expect(disableCharacterType.operations).toEqual([
+      {
+        type: "characterType.update",
+        id: "protagonist",
+        patch: { enabled: false }
+      }
+    ]);
+    expect(() =>
+      previewLongWorkspaceOperations(workspace, disableCharacterType)
+    ).not.toThrow();
+
+    expect(() => mutations.updateCharacterType("protagonist", {})).toThrow(
+      "at least one change"
+    );
+  });
 });

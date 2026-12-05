@@ -43,7 +43,8 @@ const LongWorldbuildingNavigationEntrySchema = z
     id: LongWorldbuildingCategoryIdSchema,
     title: LongTitleSchema,
     order: z.number().int().positive(),
-    format: LongWorldbuildingFormatSchema
+    format: LongWorldbuildingFormatSchema,
+    enabled: z.boolean().optional()
   })
   .strict();
 const LongCharacterNavigationEntrySchema = z
