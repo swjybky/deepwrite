@@ -28,6 +28,77 @@ function events(
 }
 
 describe("Antigravity ACP updates", () => {
+  it("displays native read_file content without its line annotations", () => {
+    const { map, output } = events();
+    const content = "---\nname: example\n\n2: literal text";
+    map.update({
+      sessionUpdate: "tool_call",
+      toolCallId: "native_read",
+      name: "read_file",
+      rawInput: { Path: ".agents/skills/example/SKILL.md" }
+    });
+    map.update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "native_read",
+      status: "completed",
+      content: [
+        {
+          type: "content",
+          content: {
+            type: "text",
+            text: "Showing lines 1-4 of 4\n1: ---\n2: name: example\n3: \n4: 2: literal text"
+          }
+        }
+      ]
+    });
+    expect(
+      output.find((event) => event.type === "agent.tool_completed")?.payload
+    ).toMatchObject({ toolName: "read_file", resultSummary: content });
+  });
+
+  it.each([
+    ["read_file", "completed", "1: literal source", "1: literal source"],
+    [
+      "read_file",
+      "completed",
+      "Showing lines 4-5 of 8\n\n4: alpha\n5: beta\n",
+      "Showing lines 4-5 of 8\n\nalpha\nbeta"
+    ],
+    [
+      "read_file",
+      "completed",
+      "Showing lines 1-2 of 2\n1: alpha\n3: beta",
+      "Showing lines 1-2 of 2\n1: alpha\n3: beta"
+    ],
+    [
+      "read_file",
+      "failed",
+      "Showing lines 1-1 of 1\n1: alpha",
+      "Showing lines 1-1 of 1\n1: alpha"
+    ],
+    [
+      "mcp_deepwrite_read",
+      "completed",
+      "Showing lines 1-1 of 1\n1: alpha",
+      "Showing lines 1-1 of 1\n1: alpha"
+    ]
+  ])(
+    "preserves meaningful content for %s (%s)",
+    (name, status, text, expected) => {
+      const { map, output } = events();
+      map.update({ sessionUpdate: "tool_call", toolCallId: "read", name });
+      map.update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "read",
+        status,
+        content: [{ type: "content", content: { type: "text", text } }]
+      });
+      expect(
+        output.find((event) => event.type === "agent.tool_completed")?.payload
+      ).toMatchObject({ resultSummary: expected });
+    }
+  );
+
   it("shows the DeepWrite tool behind the MCP dispatcher", () => {
     const { map, output } = events();
     map.start();
@@ -293,7 +364,7 @@ describe("Antigravity ACP updates", () => {
     map.subagentToolCompleted(
       "conv-child-1",
       "conv-child-1:step_2_0",
-      "1: Beacon Seven",
+      "Showing lines 1-1 of 1\n1: 1: Beacon Seven",
       false
     );
     map.subagentThinking("conv-child-1", "先核对伏笔时间线");
