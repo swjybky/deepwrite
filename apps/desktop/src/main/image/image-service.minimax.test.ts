@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createEnvelope } from "@deepwrite/contracts";
+import { createEnvelope, IMAGE_MODEL_PRESETS } from "@deepwrite/contracts";
 import { ImageService } from "./image-service";
 import { handleImageCommands } from "./image-commands";
 import type { ImageFetcher } from "./image-http";
@@ -53,14 +53,14 @@ const success = (data = { image_base64: [IMAGE_PNG.toString("base64")] }) =>
     base_resp: { status_code: 0, status_msg: "success" }
   });
 
-async function setup(fetcher: ImageFetcher, timeoutMs = 5000) {
+async function setup(fetcher: ImageFetcher, timeoutMs?: number) {
   const root = await mkdtemp(join(tmpdir(), "deepwrite-image-minimax-"));
   roots.push(root);
   const service = new ImageService(root, {
     fetcher,
     secureStorage: testSecureStorage,
     decoder: testImageDecoder,
-    timeoutMs
+    ...(timeoutMs === undefined ? {} : { timeoutMs })
   });
   await service.saveSettings(settings());
   return service;
@@ -307,6 +307,90 @@ describe("MiniMax image generation", () => {
       expect((await service.getUsage())[0]).toMatchObject({
         images: 0,
         status: "cancelled"
+      });
+    }
+  );
+});
+
+describe("MiniMax H3 image generation", () => {
+  const preset = IMAGE_MODEL_PRESETS["minimax-h3"];
+
+  async function setupH3(
+    fetcher: ImageFetcher,
+    model = preset.model,
+    baseUrl = preset.baseUrl
+  ) {
+    const service = await setup(fetcher);
+    const config = imageSettingsInput();
+    Object.assign(config.profiles[0]!, { presetId: preset.id, model, baseUrl });
+    await service.saveSettings(config);
+    return service;
+  }
+
+  it.each([
+    ["MiniMax-H3-Image", "https://api.minimax.io/v1"],
+    ["MiniMax-H3-Image-Highspeed", "https://api.minimax.cn/v1"]
+  ])("generates a preview with %s", async (model, baseUrl) => {
+    const fetcher = vi.fn<ImageFetcher>().mockResolvedValue(
+      Response.json({
+        data: [{ b64_json: IMAGE_PNG.toString("base64"), size: "1600x2848" }]
+      })
+    );
+    const service = await setupH3(fetcher, model, baseUrl);
+    const timer = vi.spyOn(globalThis, "setTimeout");
+    try {
+      const result = await service.test(input, 7);
+      expect(result.previewDataUrl).toMatch(/^data:image\/jpeg;base64,/u);
+      expect(timer).toHaveBeenCalledWith(expect.any(Function), 600_000);
+    } finally {
+      timer.mockRestore();
+    }
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const [url, request] = fetcher.mock.calls[0]!;
+    expect(url).toBe(baseUrl + "/images/generations");
+    expect(request?.method).toBe("POST");
+    expect(request?.headers).toMatchObject({
+      Authorization: "Bearer " + INVALID_IMAGE_KEY
+    });
+    expect(JSON.parse(String(request?.body))).toEqual({
+      model,
+      prompt: input.prompt,
+      n: 1,
+      size: "1600x2848",
+      response_format: "b64_json"
+    });
+  });
+
+  it.each([200, 429, 500])(
+    "reports H3 failures without replaying a request (HTTP %i)",
+    async (status) => {
+      const error = { code: "1027", message: input.prompt };
+      const fetcher = vi.fn<ImageFetcher>().mockResolvedValue(
+        Response.json(
+          status === 200
+            ? { data: [{ error }] }
+            : {
+                type: "error",
+                error: { type: "server_error", message: input.prompt }
+              },
+          { status }
+        )
+      );
+      const service = await setupH3(fetcher);
+      const result = await handleImageCommands(
+        createEnvelope("imageModels.test", input, { id: input.requestId }),
+        service,
+        7
+      );
+      expect(result).toMatchObject({
+        status: "rejected",
+        error: { code: "image.operation_failed" }
+      });
+      expect(JSON.stringify(result)).not.toContain(input.prompt);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect((await service.getUsage())[0]).toMatchObject({
+        status: "failed",
+        images: 0
       });
     }
   );

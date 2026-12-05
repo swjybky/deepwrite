@@ -10,6 +10,7 @@ export const IMAGE_PRESET_IDS = [
   "siliconflow",
   "zhipu-cogview",
   "minimax-image",
+  "minimax-h3",
   "openai-compatible"
 ] as const;
 export const ImagePresetIdSchema = z.enum(IMAGE_PRESET_IDS);
@@ -30,6 +31,8 @@ interface ImageModelPreset {
   supportsWatermark: boolean;
   supportsQuality: boolean;
   maxPromptCharacters?: number;
+  timeoutMs?: number;
+  retryTransientErrors?: boolean;
 }
 const sizes = {
   "3:4": "1728x2304",
@@ -136,6 +139,24 @@ export const IMAGE_MODEL_PRESETS: Record<ImagePresetId, ImageModelPreset> = {
     supportsWatermark: true,
     supportsQuality: false,
     maxPromptCharacters: 1500
+  },
+  "minimax-h3": {
+    id: "minimax-h3",
+    label: "MiniMax · H3 Image",
+    protocol: "openai-images",
+    variant: "openai",
+    baseUrl: "https://api.minimax.io/v1",
+    model: "MiniMax-H3-Image",
+    aspectRatios: sizes,
+    maxImagesPerRequest: 1,
+    promptLanguage: "en",
+    rendersCjkText: false,
+    supportsNegativePrompt: false,
+    supportsWatermark: false,
+    supportsQuality: false,
+    timeoutMs: 600_000,
+    // Replaying a generation can incur a second charge.
+    retryTransientErrors: false
   },
   "openai-compatible": {
     id: "openai-compatible",
