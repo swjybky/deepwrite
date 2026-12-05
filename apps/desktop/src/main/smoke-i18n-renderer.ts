@@ -61,10 +61,23 @@ export async function i18nSmokeInRenderer(
       label
     );
     button.click();
-    await until(
-      () => select(".settings-title")?.textContent?.trim() === label,
-      label
-    );
+    await until(() => {
+      const active = select(
+        ".settings-category.is-active"
+      )?.textContent?.trim();
+      const title = select(".settings-title")
+        ?.textContent?.replace(/\s+/g, " ")
+        .trim();
+      return (
+        active === label &&
+        Boolean(
+          title &&
+          (title === label ||
+            title.startsWith(`${label} `) ||
+            (title.startsWith(label) && Boolean(select(".settings-title > *"))))
+        )
+      );
+    }, label);
     await pause();
   }
   async function openGeneral() {
