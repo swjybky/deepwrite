@@ -128,6 +128,7 @@ export default defineConfig(
     ".agents/**",
     ".codex/**",
     ".claude/**",
+    ".pi/**",
     "test/**"
   ]),
   {
@@ -184,13 +185,6 @@ export default defineConfig(
   },
   {
     files: ["apps/desktop/src/renderer/**/*.{js,ts,vue}"],
-    languageOptions: {
-      globals: globals.browser
-    }
-  },
-  {
-    // Serialized and run inside the app window by the verification CLI.
-    files: ["tools/control/lib/page-helper.mjs"],
     languageOptions: {
       globals: globals.browser
     }

@@ -1,6 +1,7 @@
 .agents/
 .codex/
 .claude/
+.pi/
 .git/
 **/node_modules/
 **/out/

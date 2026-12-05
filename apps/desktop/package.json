@@ -10,9 +10,7 @@
     "dev": "node ../../tools/run-desktop-dev.mjs",
     "build": "electron-vite build && node ../../tools/check-renderer-build.mjs",
     "prepreview": "node ../../tools/ensure-electron-runtime.mjs",
-    "preview": "node ../../tools/run-desktop-preview.mjs",
-    "presmoke": "node ../../tools/ensure-electron-runtime.mjs",
-    "smoke": "node scripts/electron-smoke.mjs"
+    "preview": "node ../../tools/run-desktop-preview.mjs"
   },
   "devDependencies": {
     "@deepwrite/contracts": "workspace:*",

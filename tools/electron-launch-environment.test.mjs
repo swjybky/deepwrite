@@ -36,16 +36,7 @@ describe("Electron launch environment", () => {
     ["tools/run-desktop-preview.mjs"],
     ["tools/run-test-package.mjs", "mac", "arm64"],
     ["tools/run-test-package.mjs", "desktop"],
-    ["apps/desktop/scripts/verify-test-package.mjs", "mac", "arm64"],
-    ["apps/desktop/scripts/electron-smoke.mjs"],
-    ["apps/desktop/scripts/electron-conversation-smoke.mjs"],
-    ["apps/desktop/scripts/electron-preload-error-smoke.mjs"],
-    ["apps/desktop/scripts/electron-storage-smoke.mjs"],
-    ["apps/desktop/scripts/electron-shutdown-smoke.mjs"],
-    ["apps/desktop/scripts/conversation-vue-probe.mjs"],
-    ["apps/desktop/scripts/analysis-page-probe.mjs"],
-    ["apps/desktop/scripts/revision-analysis-probe.mjs"],
-    ["apps/desktop/scripts/short-book-analysis-probe.mjs"]
+    ["apps/desktop/scripts/verify-test-package.mjs", "mac", "arm64"]
   ];
 
   it.runIf(process.platform === "darwin").each(launchers)(

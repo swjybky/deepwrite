@@ -1,49 +1,79 @@
-# DeepWrite 仓库约定
+# AGENTS.md
 
-本文件是开发入口，只写行为准则、开发阶段和跨功能的边界。其他信息各有出处，用到时再读：
+DeepWrite 是基于 Electron + Vue 3 + TypeScript 的桌面端创作应用（Main + Preload + Renderer + Utility 进程）。本文件定义仓库级开发约定、架构硬约束与验证方式，所有智能体在本仓库工作时均需遵守。
 
-| 文件 | 用处 |
-| --- | --- |
-| `references/features/README.md` | 功能地图：每个功能的用户路径、前后端代码位置和验证命令 |
-| `DESIGN.md`（细则在 `design/`） | 界面设计规范：颜色、布局和各类控件的样式，保证页面风格统一 |
-| `rules/README.md` | 自动检查规则及其来历 |
+## 仓库结构
 
-## 开发阶段
+包管理器为 `pnpm`（Node `>=24`，pnpm `>=11`），monorepo 目录如下：
 
-按改动大小自行判断做哪些阶段。简单改动直接改，做最小验证，在回复里说明即可。
+- `apps/desktop/` — Electron 桌面主应用
+  - `src/main/` — 主进程（窗口、存储、IPC、核心服务）
+  - `src/preload/` — Preload 桥接层
+  - `src/renderer/` — Vue 3 + Naive UI + Pinia + ProseMirror 界面层
+  - `src/utilities/` — Electron Utility 进程（智能体运行时等后台执行）
+  - `src/localization/` — 国际化文案资源
+  - `src/extras/` — 附加模块
+- `packages/contracts/` — 跨进程 IPC / 协议契约与渲染层允许引入的类型
+- `packages/shared/` — 跨进程共享纯逻辑与工具（Node 专用部分在 `@deepwrite/shared/node`）
+- `packages/pi-runtime-adapter/` — Pi 智能体运行时适配层
+- `tools/` — 开发与验证工具（`dwtest/`、`verify-fast.mjs`、`check-renderer-boundary.mjs`、`check-i18n.mjs` 等）
+- `docs/` — 设计方案与验证速查（详见 `docs/verification.md`）
+- `website/` — 官网相关代码
 
-- **理解：**在功能地图里找到相关功能页，再看代码。大功能先和用户对齐方案。
-- **实现：**守住下方边界。涉及页面或样式改动时，先读 `DESIGN.md` 和 `design/` 里对应控件的规范，复用已有的变量、全局类和组件，并对照相似页面，保证样式统一。
-- **检查：**按 `.agents/skills/verify/SKILL.md` 跑统一检查，全部通过才算完成。
-- **验证：**用验证 CLI（`pnpm -s ctl help`）在隔离测试实例上按功能页实测。改智能体或工具时用真实模型；改功能入口或名称时更新功能页。界面改动要截图记录从入口到实际结果的完整流程，样式改动要做前后对比。截图存档到 `test/`，回复里直接展示有代表性的截图。
+## 开发方式
 
-## 启动环境
+- **分支与提交**：主分支为 `main`。默认直接在当前工作分支修改、验证后提交；仅在多智能体并行修改同一批文件或需要稳定代码基线隔离时使用 git worktree，用完清理。
+- **提交信息**：沿用仓库 Conventional Commits 英文写法（`feat:` / `fix:` / `chore:` / `test:` / `docs:`），简明说明改了什么。
+- **本地保护规则**：`.githooks/pre-push` 保护 `tavern` 分支及酒馆预设相关文件仅留本地，禁止推送到远程。
+- **不可逆操作**：推送到远程、强推、发版、删除用户正式数据前必须先向用户确认。
 
-- **快速启动：**用户说“快速启动”“启动测试环境”或想自己点点看时，依次运行 `pnpm -s ctl env start` 和 `pnpm -s ctl env show`，把测试窗口显示到前台。用户要现成的作品时，再运行 `pnpm -s ctl data load short,long,libraries`。报错时按输出里的 `nextSteps` 处理，例如 `env.not_seeded` 先运行 `env seed`。完成后告诉用户窗口已就绪，并说明这里的数据与正式数据隔离、用完运行 `pnpm -s ctl env stop` 关闭。
-- **开发环境：**用户说“启动开发环境”时，在仓库根目录运行 `pnpm dev`。
-- 智能体自己验证时只用测试实例，不碰开发者的开发版和数据。
+## 架构与代码硬约束
 
-## 行为准则
+1. **渲染进程边界（`pnpm lint:boundary`）**
+   - `apps/desktop/src/renderer/` 禁止引入 `electron`、`node:*`、`@deepwrite/shared/node`、Node 内置模块（`fs`/`path`/`os`/`child_process`/`net`/`http` 等）、SQLite 以及 `pi-agent-core` / `pi-ai` / `pi-runtime-adapter`。
+   - 渲染层访问主进程或后台能力必须经由 `src/preload/` 与 `packages/contracts/`。
+2. **国际化约束（`pnpm lint:i18n`）**
+   - `apps/desktop/src/renderer/src/` 下的 `.vue` 与 `.template.html` 禁止硬编码中文文本及展示属性（`title`、`placeholder`、`aria-label`、`label`、`description`、`empty-text` 等），用户可见文案统一接入 `vue-i18n` 与 `apps/desktop/src/localization/`。
+3. **代码质量与跨平台**
+   - ESLint 零警告（`eslint . --max-warnings=0`），格式以 Prettier 为准。
+   - CI 同时跑 Ubuntu 与 Windows（`.github/workflows/verify.yml`），路径、换行与测试必须保持跨平台兼容。
 
-- **先想清楚：**说明影响实现的假设与取舍；有多种理解时列出差异，关键问题先问；有更简单的方案就提出。
-- **简单优先：**只写解决当前问题的必要代码，不加未要求的功能、配置、一次性抽象，也不处理不可能发生的错误。
-- **精准修改：**每行改动都对应当前请求，遵循现有风格，不顺手改相邻代码、注释或格式。删除本次改动造成的无用代码；原有的无用代码只指出，不删。
-- **目标驱动：**先定可验证的成功标准，验证通过才算完成；受阻时说明未完成项，不把未验证的结果报告为成功。
+## 验证
 
-## 酒馆分支仅限本地
+遵循 **「日常快轨 + 合并/发版全量轨」**（完整说明见 `docs/verification.md`）：
 
-`tavern` 分支及其酒馆预设代码不得以任何方式上传远程，包括推送、改名推送、合并、拣选和 PR。推送前核对分支与提交，一旦涉及就停止。
+### 日常改动（默认）
 
-## 跨功能边界
+1. **增量代码快检（秒级）**：
+   - `pnpm verify:fast` — 并行检查未提交改动的 Prettier、ESLint、边界/i18n 守卫、增量 Typecheck 与匹配单测。
+   - 改动公共模块时加 `--related`；仅做静态与类型检查时加 `--no-tests`；检查最近提交用 `--base HEAD~1`。
+   - 日常小改动**不要**默认跑耗时数分钟的全量 `pnpm verify`。
+2. **真实桌面验收**：
+   - 按 `.agents/skills/verify-deepwrite/SKILL.md` 使用 `pnpm -s dwtest` 驱动隔离桌面实例（数据在 `~/.deepwrite-verify/envs/<env>/`，`electron-vite dev` 自动热更新），只验证受影响功能页路径并留证（截图、控制接口核对、`dwtest logs --errors`）。
+   - **禁止**驱动、停止或改动开发者的 `pnpm dev` 实例或正式版数据。
 
-- 新能力放进现有分层（`apps/desktop/src/` 下的 main、preload、utilities、renderer、extras，以及 `packages/`），不另建平行的应用、协议或打包入口。
-- 跨进程只走 contracts 的 Envelope 命令与事件。改契约按 contracts → Preload → Main 路由 → Utility 的顺序。凭据和模型密钥只留在 Main 和 Agent。
-- 作品文件和路径注册表只由 Core 写入。智能体改稿通过 proposal 交给 Core 落盘。
-- 改 Electron 入口或安装包文件清单时，运行对应的冒烟脚本。
+### 合并主干 / 大重构 / 发版前
 
-## 代码质量
+- `pnpm verify` — 全量格式化检查、lint、typecheck、1,100+ 单测与生产构建（也可交由 CI `.github/workflows/verify.yml`）。
+- `/maintain-verification-skill` — 全量桌面功能巡检与验证技能维护。
+- `pnpm pack:test:<目标>` — 安装包打包与冒烟（`mac:arm64` / `win:x64` / `linux:x64` 等）。
 
-- 文件明显承担多项职责时再按职责拆分，不为凑行数造转发层。
-- 默认不写注释，只写代码表达不了的“为什么”，一两句为限。代码改了，同步更新或删掉失效的注释。
-- 遇到 `DEEPWRITE_ELECTRON_SANDBOX` 时，不在沙盒内重试或绕过，注明桌面验收受阻。
-- 测试数据用合成地址和无效的占位凭据。发现泄露先移除，再轮换凭据。
+### 测试编写边界
+
+- **优先用 `dwtest` 真实验收**：界面交互、弹窗、表单、主题、智能体流程、本地备份等用户可见行为；不为简单 UI 粘合代码补脆弱 mock 单测，也不新增独立于 `dwtest` 的临时 Electron 探测脚本。
+- **优先写 Vitest 单测**：纯逻辑算法、数据持久化与迁移、同步引擎、并发/事务锁、跨进程协议与跨平台路径/编码边界。
+
+## 项目内置技能与多工具接入
+
+项目规范与技能只维护一份真源，跨工具通过原生发现或软链共享，避免分叉：
+
+- **规范真源**：`AGENTS.md`（Antigravity、Codex、Pi 原生读取；`CLAUDE.md -> AGENTS.md` 供 Claude Code 读取）。
+- **技能真源**：`.agents/skills/`（Antigravity、Codex、Pi 原生读取；`.claude/skills -> ../.agents/skills` 与 `.pi/skills -> ../.agents/skills` 通过软链同步）。
+
+当前内置技能：
+
+- `.agents/skills/ccs-mode/SKILL.md` — 个人开发工作风格与任务剧本（`/ccs-mode`）
+- `.agents/skills/automate-me/SKILL.md` — 基于历史会话整理或更新个人 `-mode` 技能
+- `.agents/skills/verify-deepwrite/SKILL.md` — 隔离桌面实例操作与留证验收
+- `.agents/skills/maintain-verification-skill/SKILL.md` — 维护验证技能与全量桌面巡检
+- `.agents/skills/create-verification-skill/SKILL.md` — 创建或演进项目验证技能

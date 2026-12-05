@@ -1,0 +1,49 @@
+# 素材库与技能库
+
+最近实测：2026-12-02，新建素材库、新建技能库、新增并编辑条目、绑定到作品、复制内置库全部用 dwtest 实测过。
+
+素材库存放人设、设定、案例等参考资料，技能库存放写作方法。每个库是工作目录下的一个文件夹，条目是 Markdown 文件。库可以绑定到作品，作品的智能体就能查素材、加载技能。出厂自带只读的内置库，带「内置」标签。
+
+## Sub-features
+
+- `library-create-material` 从「素材库新建或导入」菜单新建素材库，选分类。
+- `library-create-skill` 从「技能库新建或导入」菜单新建技能库（默认分类「通用」）。
+- `library-entry-add` 菜单「新增条目」给库加条目，在编辑器写入正文并自动保存。
+- `library-bind` 作品「更多操作」→「绑定」把库绑到作品，控制接口读回绑定 ID。
+- `library-builtin-readonly` 内置库菜单只有「置顶」「复制」「导出」，点「复制」生成可编辑副本（`…copy1`）。
+
+## How to get to it (user POV)
+
+- 左侧栏「素材库」标题右边的「+」（可访问名「素材库新建或导入」），菜单六项：新增条目、新建素材库、新建分组、打开已存在素材库、导入素材包…、从文件或文件夹导入素材。
+- 左侧栏「技能库」标题右边的「+」（「技能库新建或导入」）。
+- 作品行的「<书名>更多操作」→「绑定」。
+
+## Driving it with dwtest
+
+Preconditions:
+
+- 基线状态，公告已关闭。
+- 素材库列表里没有「港口人物」。
+
+- **打标记。** `pnpm -s dwtest logs mark before-library`。
+- **打开菜单。** 运行 `pnpm -s dwtest ui click --role button --name 素材库新建或导入`。`pnpm -s dwtest ui snapshot --role menu` 列出六个 `menuitem`。
+- **打开弹窗。** 运行 `pnpm -s dwtest ui click --role menuitem --name 新建素材库`，再 `pnpm -s dwtest ui wait --role dialog --name 新建素材库`。弹窗有 `textbox "素材库名称"`、`combobox "素材库分类"`（默认「文献」）、「取消」「创建素材库」。
+- **填写。** 运行 `pnpm -s dwtest ui fill --dialog --role textbox --name 素材库名称 --value 港口人物`、`pnpm -s dwtest ui click --dialog --role combobox --name 素材库分类`、`pnpm -s dwtest ui click --role option --name 人设`。
+- **证据（前）。** `pnpm -s dwtest ui screenshot --out <日期>-libraries/1-dialog.png`。
+- **创建。** 运行 `pnpm -s dwtest ui click --dialog --role button --name 创建素材库`，再 `pnpm -s dwtest ui wait --role dialog --name 新建素材库 --gone`。
+- **证据（后）。** `pnpm -s dwtest ui snapshot --role list --name 素材库下的内容 --out <日期>-libraries/2-sidebar.aria.txt`，里面有 `button "港口人物 · 人设"`。
+- **第二视角（素材库）。** `pnpm -s dwtest app call list_libraries` 有 `title: "港口人物"`、`domain: "material"`、`kind: "character"`、`entryCount: 0`；磁盘上 `~/.deepwrite-verify/envs/default/workspace/materials/` 下多出这个库。
+- **新建技能库。** 运行 `pnpm -s dwtest ui click --role button --name 技能库新建或导入`、`pnpm -s dwtest ui click --role menuitem --name 新建技能库`、`pnpm -s dwtest ui fill --dialog --role textbox --name 技能库名称 --value 悬疑技法库`、`pnpm -s dwtest ui click --dialog --role button --name 创建技能库`、`pnpm -s dwtest ui wait --role dialog --name 新建技能库 --gone`（默认分类「通用」）。
+- **新增并编辑条目。** 运行 `pnpm -s dwtest ui click --role button --name 技能库新建或导入`、`pnpm -s dwtest ui click --role menuitem --name 新增条目`、`pnpm -s dwtest ui fill --dialog --role textbox --name 条目名称 --value 反转设计法`、`pnpm -s dwtest ui click --dialog --role combobox --name 所属库`、`pnpm -s dwtest ui click --role option --name 悬疑技法库`、`pnpm -s dwtest ui click --dialog --role button --name 创建条目`、`pnpm -s dwtest ui wait --role dialog --name 新建条目 --gone`。随后用 `pnpm -s dwtest ui fill --role textbox --name 文本内容编辑器 --value "先埋三条真假交错的伏笔，结尾反转。"` 写入正文并等 1.5 秒自动保存。截图保存至 `<日期>-libraries/3-skill-entry.png`。
+- **绑定到作品。** 运行 `pnpm -s dwtest ui click --role button --name <书名>更多操作`、`pnpm -s dwtest ui click --role menuitem --name 绑定`、`pnpm -s dwtest ui click --dialog --role checkbox --name 悬疑技法库`、`pnpm -s dwtest ui click --dialog --role button --name 保存 --exact`、`pnpm -s dwtest ui wait --role dialog --name 绑定 --gone`。第二视角：`pnpm -s dwtest app call get_work --args '{"workId":"<id>"}'` 的 `linkedSkillLibraryIds` 含新技能库 `id`。
+- **复制内置库。** 运行 `pnpm -s dwtest ui click --role button --name 基础长篇团队操作技能库更多操作`，`ui snapshot --role menu` 只列出「置顶」「复制」「导出」三项（无删除/重命名）。点 `ui click --role menuitem --name 复制`，`ui snapshot --role list --name 技能库下的内容 --out <日期>-libraries/4-skills-sidebar.aria.txt` 与 `app call list_libraries` 中出现副本 `基础长篇团队操作技能库copy1`。
+- **日志。** `pnpm -s dwtest logs --errors --since before-library` 为 `clean: true`。
+
+## Gotchas
+
+- 分类下拉与「所属库」下拉的选项列表都弹在弹窗外，选 `option` 不要加 `--dialog`。
+- 「新增条目」弹窗里的「所属库」默认是「暂不放入库」，如果不手动选库，条目会变成未入库的独立条目而不是放进目标库。
+- 技能条目的正文格式校验要求首行有 frontmatter `---`；输入纯文本时编辑区顶部会提示 `技能格式错误 · 首行缺少 ---`，但仍会正常自动保存。
+- 建好后对话区会切到「素材库管理智能体」或「技能库管理智能体」，绑定变成这个库；接着验证作品功能前，先在侧栏点开作品。
+- 分类显示名和控制接口的 `kind` 不同：「人设」对应 `character`，「通用」对应 `general`。
+- `list_libraries` 也列出内置库（`id` 以 `builtin-` 开头），按标题找新库。

@@ -237,7 +237,7 @@ describe("long-book analysis source reader", () => {
   it("recovers the misrecognized line from the imported sample-15ch-clean.txt across merge, split, and downstream chunking", async () => {
     const samplePath = resolve(
       process.cwd(),
-      "test/2026-11-26-chapter-merge-loss/sample-15ch-clean.txt"
+      "apps/desktop/src/extras/agents/sources/fixtures/sample-15ch-clean.txt"
     );
     const raw = await readFile(samplePath, "utf8");
     const parsed = parseLongBookAnalysisTxt(raw, "sample-15ch-clean.txt");

@@ -1,0 +1,334 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { chromium } from "playwright-core";
+import { readState } from "./instance.mjs";
+import { CliError } from "./output.mjs";
+import { evidencePath, insideEnv } from "./paths.mjs";
+import { fetchJson, isAlive } from "./processes.mjs";
+
+const notRunning = (message, details) =>
+  new CliError("ui.unavailable", message, {
+    nextSteps: [
+      "运行 pnpm -s dwtest env doctor",
+      "没在运行时运行 pnpm -s dwtest env start"
+    ],
+    ...(details ? { details } : {})
+  });
+
+/** Closing a connectOverCDP browser only disconnects; the app keeps running. */
+async function connect(layout, timeoutMs) {
+  const state = await readState(layout);
+  if (!state?.cdpPort || !isAlive(state.launcherPid)) {
+    throw notRunning("测试实例没在运行。");
+  }
+  let browser;
+  try {
+    browser = await chromium.connectOverCDP(
+      `http://127.0.0.1:${state.cdpPort}`,
+      {
+        timeout: timeoutMs
+      }
+    );
+  } catch (error) {
+    throw notRunning("连不上测试实例的调试端口。", {
+      reason: error.message.split("\n")[0]
+    });
+  }
+  const page = browser
+    .contexts()
+    .flatMap((context) => context.pages())
+    .find((candidate) => !candidate.url().startsWith("devtools://"));
+  if (!page) {
+    await browser.close();
+    throw notRunning("调试端口上没有应用窗口。");
+  }
+  page.setDefaultTimeout(timeoutMs);
+  return { browser, page, state };
+}
+
+/** Accessible handles first: role + name, then label, text, placeholder. */
+export function locate(page, options) {
+  const scope = options.dialog ? page.getByRole("dialog").last() : page;
+  const exact = Boolean(options.exact);
+  let locator;
+  if (options.role) {
+    locator = scope.getByRole(options.role, {
+      ...(options.name !== undefined ? { name: options.name } : {}),
+      exact
+    });
+  } else if (options.label) {
+    locator = scope.getByLabel(options.label, { exact });
+  } else if (options.text) {
+    locator = scope.getByText(options.text, { exact });
+  } else if (options.placeholder) {
+    locator = scope.getByPlaceholder(options.placeholder, { exact });
+  } else {
+    return undefined;
+  }
+  return options.nth === undefined ? locator : locator.nth(Number(options.nth));
+}
+
+function requireLocator(page, options) {
+  const locator = locate(page, options);
+  if (!locator) {
+    throw new CliError("cli.missing_target", "缺少定位参数。", {
+      nextSteps: ["用 --role R --name N，或 --label / --text / --placeholder"]
+    });
+  }
+  return locator;
+}
+
+function describeTarget(options) {
+  return Object.fromEntries(
+    ["dialog", "role", "name", "label", "text", "placeholder", "nth", "exact"]
+      .filter((key) => options[key] !== undefined)
+      .map((key) => [key, options[key]])
+  );
+}
+
+function translate(error, options) {
+  const message = error.message.split("\n")[0];
+  if (/strict mode violation/u.test(error.message)) {
+    return new CliError("ui.ambiguous", "定位到多个元素。", {
+      nextSteps: ["加 --dialog 限定在弹窗里，或加 --exact / --nth <序号>"],
+      details: { target: describeTarget(options), reason: message }
+    });
+  }
+  if (error.name === "TimeoutError") {
+    return new CliError("ui.timeout", "等待元素超时。", {
+      exitCode: 1,
+      nextSteps: [
+        "运行 pnpm -s dwtest ui snapshot 看当前界面上有什么",
+        "被弹层挡住时先关闭弹层"
+      ],
+      details: { target: describeTarget(options), reason: message }
+    });
+  }
+  return error;
+}
+
+async function save(layout, out, data) {
+  const path = evidencePath(layout, out);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, data);
+  return path;
+}
+
+/** Runs an expression in Main through the Node inspector; returns its value. */
+async function evaluateInMain(inspectPort, expression, timeoutMs) {
+  const targets = await fetchJson(`http://127.0.0.1:${inspectPort}/json/list`);
+  const url = Array.isArray(targets)
+    ? targets[0]?.webSocketDebuggerUrl
+    : undefined;
+  if (!url) return undefined;
+  const socket = new WebSocket(url);
+  try {
+    await new Promise((resolve, reject) => {
+      socket.addEventListener("open", resolve, { once: true });
+      socket.addEventListener("error", reject, { once: true });
+    });
+    const reply = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("timeout")), timeoutMs);
+      socket.addEventListener("message", (event) => {
+        const message = JSON.parse(String(event.data));
+        if (message.id !== 1) return;
+        clearTimeout(timer);
+        resolve(message);
+      });
+      socket.send(
+        JSON.stringify({
+          id: 1,
+          method: "Runtime.evaluate",
+          params: {
+            // `require` comes from the inspector's command-line API; Main is ESM.
+            expression,
+            includeCommandLineAPI: true,
+            awaitPromise: true,
+            returnByValue: true
+          }
+        })
+      );
+    });
+    return reply.result?.result?.value;
+  } catch {
+    return undefined;
+  } finally {
+    socket.close();
+  }
+}
+
+const VISIBLE_WINDOW = `require("electron").BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.isVisible())`;
+
+/** Main's capturePage works even when macOS stopped painting the window. */
+async function captureInMain(inspectPort, timeoutMs) {
+  const value = await evaluateInMain(
+    inspectPort,
+    `(async () => {
+      const win = ${VISIBLE_WINDOW};
+      if (!win) throw new Error("no visible window");
+      const image = await win.webContents.capturePage(undefined, { stayHidden: true });
+      return image.toPNG().toString("base64");
+    })()`,
+    timeoutMs
+  );
+  return typeof value === "string" ? Buffer.from(value, "base64") : undefined;
+}
+
+export function resolveBackupDialogPaths(layout, options) {
+  if (options.clear) {
+    return { savePath: null, openPath: null };
+  }
+  const payload = {};
+  if (options.save !== undefined) {
+    payload.savePath = insideEnv(
+      layout,
+      resolve(layout.envRoot, String(options.save))
+    );
+  }
+  if (options.open !== undefined) {
+    payload.openPath = insideEnv(
+      layout,
+      resolve(layout.envRoot, String(options.open))
+    );
+  }
+  if (Object.keys(payload).length === 0) {
+    throw new CliError(
+      "cli.missing_args",
+      "backup-paths 需要 --save <路径>、--open <路径> 或 --clear。",
+      {
+        nextSteps: [
+          "例如：pnpm -s dwtest ui backup-paths --save backups/test.dwbackup.zip"
+        ]
+      }
+    );
+  }
+  return payload;
+}
+
+export async function runUi(layout, command, options) {
+  const timeoutMs = Number(options.timeout ?? 15_000);
+  const { browser, page, state } = await connect(layout, timeoutMs);
+  try {
+    const target = describeTarget(options);
+    switch (command) {
+      case "click":
+        await requireLocator(page, options).click();
+        return { clicked: target };
+      case "fill":
+        if (options.value === undefined) {
+          throw new CliError("cli.missing_value", "fill 需要 --value。");
+        }
+        await requireLocator(page, options).fill(String(options.value));
+        return { filled: target, value: options.value };
+      case "press": {
+        const key = options._[0];
+        if (!key)
+          throw new CliError(
+            "cli.missing_key",
+            "press 需要按键，例如 Meta+n。"
+          );
+        const locator = locate(page, options);
+        await (locator ? locator.press(key) : page.keyboard.press(key));
+        return { pressed: key, ...(locator ? { on: target } : {}) };
+      }
+      case "wait": {
+        const state = options.gone ? "hidden" : "visible";
+        await requireLocator(page, options).first().waitFor({ state });
+        return { waited: target, state };
+      }
+      case "text": {
+        const locator = locate(page, options) ?? page.locator("body");
+        const text = await locator.first().innerText();
+        const max = Number(options.max ?? 4_000);
+        return { text: text.slice(0, max), truncated: text.length > max };
+      }
+      case "snapshot": {
+        const locator = locate(page, options) ?? page.locator("body");
+        const snapshot = await locator.first().ariaSnapshot();
+        if (options.out) {
+          return { path: await save(layout, options.out, snapshot) };
+        }
+        return { snapshot: snapshot.split("\n") };
+      }
+      case "screenshot": {
+        if (!options.out) {
+          throw new CliError(
+            "cli.missing_out",
+            "screenshot 需要 --out <证据目录下的相对路径>.png。"
+          );
+        }
+        const locator = locate(page, options);
+        const image = locator
+          ? await locator.first().screenshot()
+          : ((await captureInMain(state.inspectPort, timeoutMs)) ??
+            (await page.screenshot()));
+        return { path: await save(layout, options.out, image) };
+      }
+      case "resize": {
+        const width = Number(options.width);
+        const height = Number(options.height);
+        if (!(width >= 400) || !(height >= 300)) {
+          throw new CliError(
+            "cli.missing_args",
+            "resize 需要 --width 和 --height（窗口内容区像素）。",
+            {
+              nextSteps: [
+                "例如：pnpm -s dwtest ui resize --width 1200 --height 800"
+              ]
+            }
+          );
+        }
+        const size = await evaluateInMain(
+          state.inspectPort,
+          `(() => {
+            const win = ${VISIBLE_WINDOW};
+            if (!win) return null;
+            if (win.isMaximized()) win.unmaximize();
+            // Small screens lower the minimum below 1120; emulate that.
+            const [minWidth, minHeight] = win.getMinimumSize();
+            win.setMinimumSize(Math.min(minWidth, ${width}), Math.min(minHeight, ${height}));
+            win.setContentSize(${width}, ${height});
+            return win.getContentSize();
+          })()`,
+          timeoutMs
+        );
+        if (!Array.isArray(size)) {
+          throw new CliError("ui.resize_failed", "没有找到可见窗口。");
+        }
+        await page.waitForTimeout(300);
+        return { contentSize: { width: size[0], height: size[1] } };
+      }
+      case "reload":
+        await page.reload({ waitUntil: "domcontentloaded" });
+        return { reloaded: page.url() };
+      case "backup-paths": {
+        const payload = resolveBackupDialogPaths(layout, options);
+        if (payload.savePath) {
+          await mkdir(dirname(payload.savePath), { recursive: true });
+        }
+        await page.evaluate(async (input) => {
+          const api = globalThis.deepwrite?.localBackup?.setTestDialogPaths;
+          if (typeof api !== "function") {
+            throw new Error(
+              "window.deepwrite.localBackup.setTestDialogPaths 不可用"
+            );
+          }
+          await api(input);
+        }, payload);
+        return { backupPaths: payload };
+      }
+      default:
+        throw new CliError(
+          "cli.unknown_command",
+          `未知的 ui 命令：${command}`,
+          {
+            nextSteps: ["运行 pnpm -s dwtest help"]
+          }
+        );
+    }
+  } catch (error) {
+    throw translate(error, options);
+  } finally {
+    await browser.close();
+  }
+}

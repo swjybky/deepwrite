@@ -1,0 +1,51 @@
+# 更多功能
+
+最近实测：2026-12-02，全程用 dwtest 驱动。
+
+侧栏「更多功能」收纳独立聊天助手、资源广场、拆书分析、双端同步与可按需开启的 6 项扩展工具（长篇整书拆解、长篇转素材库、修改分析、文风比对、书名·简介·封面、朱雀检测）；底部「配置更多功能」直达设置页，可开关显示与排序并一键恢复默认。旧版「云端备份」已无界面入口。
+
+## Sub-features
+
+- `more-default-items` 展开「更多功能」并打开默认显示的独立聊天助手、短篇拆书分析、长篇拆书分析与双端同步页。
+- `more-marketplace-auth` 未登录状态下点击「资源广场」弹出账号登录框（`verified-unreachable`，需已登录 DeepWrite 账号）。
+- `more-device-sync` 「双端同步」展示网盘连接表单（验证界面渲染，不提交真实凭据）。
+- `more-configure-hidden` 通过「配置更多功能」在设置里用 `switch "显示<标题>"` 开启隐藏项、逐项验证页面渲染，并用「恢复默认」还原。
+
+## How to get to it (user POV)
+
+- 左侧栏主要功能区点「更多功能」展开子菜单。
+- 点击任意条目打开对应页面（其中「聊天」以浮动窗口打开）。
+- 子菜单底部点「启用其他功能」（可访问名「配置更多功能」），或直接进入「设置 → 更多功能」管理显隐与顺序。
+
+## Driving it with dwtest
+
+Preconditions:
+
+- 基线状态（见 README），公告已关闭。
+
+- **打标记。** `pnpm -s dwtest logs mark before-more`。
+- **展开更多功能。** 运行 `pnpm -s dwtest ui click --role button --name 更多功能 --exact`。截图保存至 `<日期>-more-features/1-more-menu.png`。默认列出：聊天、资源广场、短篇拆书分析、长篇拆书分析、双端同步（开启 DW 预设实验开关时多出 DW 预设）与「配置更多功能」。
+- **独立聊天助手。** 运行 `pnpm -s dwtest ui click --role button --name 打开独立聊天助手`，`ui snapshot` 出现浮动 `dialog "独立聊天助手"`；点 `pnpm -s dwtest ui click --role button --name 最小化聊天助手` 收起。
+- **资源广场（未登录边界）。** 运行 `pnpm -s dwtest ui click --role button --name 发现、安装与发布技能和智能体团队`，弹出 `dialog "登录 DeepWrite 账号"`；按 `Escape` 或点弹窗「关闭」退出（不登录真实账号）。
+- **默认主视图项。** 依次按描述子串点击并核对右侧 `main` 出现（不点「开始分析」等真实模型调用按钮）：
+  - `pnpm -s dwtest ui click --role button --name "整篇分析，支持最多 10 本联合提炼"` → `main "短篇拆书分析"`
+  - `pnpm -s dwtest ui click --role button --name "分批提炼长篇剧情、人物与文风"` → `main "长篇拆书分析"`
+  - `pnpm -s dwtest ui click --role button --name "使用自己的网盘接续写作"` → `main "双端同步"`（含网盘服务、账号、应用密码、高级设置、连接并继续；截图保存至 `<日期>-more-features/2-device-sync.png`）
+- **开启并核对 6 个隐藏项。** 运行 `pnpm -s dwtest ui click --role button --name 配置更多功能`，截图保存至 `<日期>-more-features/3-more-settings.png`。依次开启 6 个开关：`显示长篇整书拆解`、`显示长篇转素材库`、`显示修改分析`、`显示文风比对`、`显示书名·简介·封面`、`显示朱雀检测`。点 `返回应用`，重新点 `更多功能 --exact`，依次按描述子串点击并核对右侧 `main`：
+  - `把长篇转成方便主智能体仿写的素材库` → `main "长篇转素材库"`
+  - `从文稿修改中学习可复用技能` → `main "修改分析"`
+  - `比较两份文本的文风与相似度` → `main "文风比对"`
+  - `读取作品内容，批量设计书名、简介与封面` → `main "书名·简介·封面"`
+  - `检测文本中的 AI 生成内容` → `main "朱雀检测"`（内嵌外网 `iframe`，不提交检测）
+  - `逐章通读、确认名册` → `main "长篇整书拆解"`
+  截图保存至 `<日期>-more-features/4-hidden-enabled.png`。
+- **恢复默认。** 运行 `pnpm -s dwtest ui click --role button --name 配置更多功能`、`pnpm -s dwtest ui click --role button --name 恢复默认`、`pnpm -s dwtest ui click --role button --name 返回应用`。
+- **日志。** `pnpm -s dwtest logs --errors --since before-more` 为 `clean: true`。
+
+## Gotchas
+
+- 侧栏「更多功能」必须加 `--exact`，否则会同时匹配「配置更多功能」。
+- 从设置页点「返回应用」后，侧栏「更多功能」会恢复折叠状态，必须重新点一次 `更多功能 --exact`。
+- 「聊天」打开的是 `dialog "独立聊天助手"` 而不是替换主视图；不最小化它会遮挡界面。
+- 测试实例未登录，点「资源广场」会弹登录框并挡住后续点击；双端同步与朱雀检测依赖外网服务，日常巡检不得输入真实网盘凭据或触发真实模型分析。
+- `general-settings.json` 中仍有 `cloud-backup` 配置项，但界面已无云端备份入口。

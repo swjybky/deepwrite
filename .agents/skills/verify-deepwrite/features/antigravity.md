@@ -1,0 +1,35 @@
+# Antigravity 集成
+
+最近实测：2026-12-02，全程用 dwtest 驱动。
+
+用户在「设置 → Antigravity」开启实验开关后，DeepWrite 会读取本机 Antigravity CLI 状态、登录态和可用模型列表，并在创作空间的「模型配置」弹窗中增加「Antigravity」来源页签与原生智能体模型分组。
+
+## Sub-features
+
+- `antigravity-enable` 在「设置 → Antigravity」开启「在短篇、剧本和长篇中使用 Antigravity」，展示本机 CLI 版本、登录状态与可用模型数。
+- `antigravity-model-tab` 返回短篇/剧本/长篇作品打开「模型配置」，核对「Antigravity」来源页签与「Antigravity 原生智能体」模型列表。
+
+## How to get to it (user POV)
+
+- 「作 作者」→「设置」→「Antigravity」→ 开启开关「在短篇、剧本和长篇中使用 Antigravity」。
+- 返回应用，打开短篇、剧本或长篇文档，点对话底部「模型配置」→ 选「Antigravity」页签。
+
+## Driving it with dwtest
+
+Preconditions:
+
+- 基线状态（见 README），公告已关闭；本机已安装并登录 Antigravity CLI（本机环境如缺失，该页将只显示未安装/未登录提示）。
+- 至少有一部短篇、剧本或长篇作品已打开文档。
+
+- **打标记。** `pnpm -s dwtest logs mark before-agy`。
+- **开启实验开关并只读核对状态。** 运行 `pnpm -s dwtest ui click --role button --name "作 作者"`、`pnpm -s dwtest ui click --role menuitem --name 设置`、`pnpm -s dwtest ui click --role button --name Antigravity`、`pnpm -s dwtest ui click --role switch --name "在短篇、剧本和长篇中使用 Antigravity"`（若未勾选）。`ui snapshot` 可见 CLI 已安装版本（如 `1.5.17`）、登录状态「已登录」与可用模型数量（如 8 个）。截图保存至 `<日期>-antigravity/`。
+- **在模型选择器中核对 Antigravity 页签。** 运行 `pnpm -s dwtest ui click --role button --name 返回应用`，打开短篇作品「导语」(`--exact`) 或剧本作品文档，运行 `pnpm -s dwtest ui click --role button --name 模型配置`。截图保存至 `<日期>-antigravity/2-model-selector.png`。点击 `pnpm -s dwtest ui click --dialog --role tab --name Antigravity`，保存 `ui snapshot --dialog --out <日期>-antigravity/3-antigravity-tab.aria.txt`，可见 `group "Antigravity"`（Antigravity 原生智能体）下的全部可用模型。按 `Escape` 关闭。
+- **第二视角核对配置。** 检查 `~/.deepwrite-verify/envs/default/profile/config/general-settings.json` 中 `experimentalAntigravity: true`。
+- **收尾恢复。** 回到「设置 → Antigravity」关闭开关，避免残留实验状态。
+- **日志。** `pnpm -s dwtest logs --errors --since before-agy` 为 `clean: true`。
+
+## Gotchas
+
+- 设置页中的「检测」「重新登录」「在 DeepWrite 中安装」「检查更新」均涉及本机 CLI 安装、登录态或外部网络操作，验证时**不要点击**。
+- Antigravity 仅对短篇、剧本和长篇生效，模型选择器需先点开短篇、剧本或长篇文档再打开「模型配置」。
+- 如果测试机未安装或未登录 Antigravity CLI，可用模型列表为空，属于外部环境前置条件缺失（需在报告中注明）。

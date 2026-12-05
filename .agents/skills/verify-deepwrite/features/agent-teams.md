@@ -1,0 +1,51 @@
+# 智能体团队
+
+最近实测：2026-12-02，全程用 dwtest 驱动。
+
+用户在「智能体团队」管理按创作类型划分的多智能体团队：新建团队、配置子智能体（或启用 DW 预设时「按预设添加」）、启用或将团队绑定到指定作品，并在作品对话的「模型配置」中切到「团队模式」使用。
+
+## Sub-features
+
+- `team-create` 侧栏进入「智能体团队」，新建指定创作类型的团队并自动进入详情页。
+- `team-subagent-add` 在团队详情页新增子智能体、填写名称/能力说明/系统提示词并保存。
+- `team-add-from-preset` 开启 DW 预设实验开关后，团队详情页提供「按预设添加」入口。
+- `team-bind-work` 作品「更多操作」→「绑定」→「团队」勾选团队并保存，写入绑定配置。
+- `team-mode-switch` 对话区「模型配置」→「选择智能体运行模式」切换「普通模式」/「团队模式」。
+- `team-cleanup-control` 通过控制接口 `manage_agent_team` 清理测试团队。
+
+## How to get to it (user POV)
+
+- 左侧栏主要功能区点「智能体团队」。
+- 作品行点「<书名>更多操作」→「绑定」→ 左侧栏点「团队」。
+- 作品对话区底部点「模型配置」→ 下拉「选择智能体运行模式」。
+- 外部控制接口：`list_agent_teams`、`save_agent_team`、`manage_agent_team`。
+
+## Driving it with dwtest
+
+Preconditions:
+
+- 基线状态（见 README），公告已关闭；至少有一部短篇作品（如「导出验证」）。
+- 若要验证「按预设添加」，需先按 [DW 预设](./dw-preset.md) 开启实验开关。
+
+- **打标记。** `pnpm -s dwtest logs mark before-agent-teams`。
+- **打开团队页并新建。** 运行 `pnpm -s dwtest ui click --role button --name 智能体团队 --exact`、`pnpm -s dwtest ui click --role button --name 新建团队`。弹窗「新建智能体团队」中运行 `pnpm -s dwtest ui fill --dialog --role textbox --name 团队名称 --value 测试验证团队`（默认类型「短篇」），截图保存至 `<日期>-agent-teams/1-new-team-dialog.png`。
+- **确认创建。** 运行 `pnpm -s dwtest ui click --dialog --role button --name 确认 --exact`、`pnpm -s dwtest ui wait --role dialog --name 新建智能体团队 --gone`。界面自动进入「测试验证团队」详情页。
+- **核对按预设添加（可选）。** 开启 DW 预设时，点 `pnpm -s dwtest ui click --role button --name 按预设添加` 可打开 `dialog "按预设添加"`，查看「选择预设」下拉后按 `Escape` 关闭。
+- **新增子智能体并保存。** 运行 `pnpm -s dwtest ui click --role button --name 新增子智能体`，依次填写：
+  - `pnpm -s dwtest ui fill --role textbox --name 名称 --exact --value 审阅助手`
+  - `pnpm -s dwtest ui fill --role textbox --name 能力说明 --value 负责检查剧情连续性`
+  - `pnpm -s dwtest ui fill --role textbox --name 系统提示词 --value 你负责检查人物设定和剧情前后一致性。`
+  然后运行 `pnpm -s dwtest ui click --role button --name 保存智能体团队`、`pnpm -s dwtest ui wait --text 所有更改已保存`。截图保存至 `<日期>-agent-teams/2-team-saved.png`，并保存 `ui snapshot --role main --name 智能体团队 --out <日期>-agent-teams/2-team-saved.aria.txt`。
+- **第二视角核对团队。** `pnpm -s dwtest app call list_agent_teams` 返回数组中含 `name: "测试验证团队"`、`type: "short"`，记下 `id`。
+- **绑定到作品。** 运行 `pnpm -s dwtest ui click --role button --name 导出验证更多操作`、`pnpm -s dwtest ui click --role menuitem --name 绑定`、`pnpm -s dwtest ui click --dialog --role button --name 团队`、`pnpm -s dwtest ui click --dialog --role checkbox --name 测试验证团队`、`pnpm -s dwtest ui click --dialog --role button --name 保存 --exact`、`pnpm -s dwtest ui wait --role dialog --name 绑定 --gone`。核对 `~/.deepwrite-verify/envs/default/profile/config/agent-team-book-bindings.json` 中对应 `workId` 包含该团队 `id`。
+- **切换团队模式。** 点开作品文档（如「导语」`--exact`），运行 `pnpm -s dwtest ui click --role button --name 模型配置`、`pnpm -s dwtest ui click --dialog --role combobox --name 选择智能体运行模式`、`pnpm -s dwtest ui click --role option --name 团队模式`。截图保存至 `<日期>-agent-teams/3-team-mode.png`。测完切回「普通模式」并按 `Escape`。
+- **清理测试团队。** 运行 `pnpm -s dwtest app call manage_agent_team --args '{"action":"delete","teamId":"<teamId>"}'`（若团队已启用，先 `action: "disable"` 再 `delete`）。
+- **日志。** `pnpm -s dwtest logs --errors --since before-agent-teams` 为 `clean: true`。
+
+## Gotchas
+
+- 侧栏「智能体团队」必须加 `--exact`，避免匹配设置或其他区域的同类文字；弹窗「确认」「保存」与表单「名称」也要加 `--exact`。
+- 状态提示「所有更改已保存」是 `status` 元素的文本内容而非可访问名，用 `ui wait --text 所有更改已保存`，不要用 `--role status --name 所有更改已保存`。
+- `list_agent_teams` 不接受 `workType` 字段，直接无参调用即可。
+- DW 预设开关打开后，团队详情页按钮名称是「按预设添加」（不是「从预设添加」）。
+- 「选择智能体运行模式」的下拉选项弹在弹窗外，选 `option` 时不要加 `--dialog`。
