@@ -49,11 +49,35 @@
   border: 1px solid var(--theme-line-soft);
   border-radius: 10px;
   background: var(--surface-main);
-  transition: border-color 120ms ease;
+  user-select: none;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+.book-bindings-card:not(.is-active) {
+  cursor: pointer;
+}
+.book-bindings-card:not(.is-active):hover {
+  border-color: var(--theme-line);
+  background: color-mix(
+    in srgb,
+    var(--surface-main) 55%,
+    var(--surface-raised)
+  );
+  box-shadow: 0 2px 6px
+    color-mix(in srgb, var(--theme-foreground) 5%, transparent);
 }
 .book-bindings-card.is-active {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--theme-line));
+  background: color-mix(in srgb, var(--accent-soft) 58%, var(--surface-main));
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--accent) 10%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.book-bindings-card:has(> .book-bindings-card-head:focus-visible) {
+  outline: 2px solid color-mix(in srgb, var(--focus) 55%, transparent);
+  outline-offset: 1px;
 }
 .book-bindings-card-head {
   display: flex;
@@ -61,19 +85,30 @@
   gap: 7px;
   width: 100%;
   min-height: 38px;
-  padding: 6px 10px;
+  padding: 7px 10px 6px;
   border-radius: 9px;
   background: transparent;
   color: var(--text-primary);
   font-size: 0.857143rem;
   font-weight: 600;
   text-align: start;
+  cursor: pointer;
+}
+.book-bindings-card-head:focus-visible {
+  outline: none;
 }
 .book-bindings-card-head > svg {
   flex: none;
+  color: var(--text-secondary);
+  transition:
+    color 140ms ease,
+    transform 140ms ease;
 }
-.book-bindings-card-head:hover {
-  background: var(--surface-hover);
+.book-bindings-card:not(.is-active):hover .book-bindings-card-head > svg {
+  color: var(--text-primary);
+}
+.book-bindings-card.is-active .book-bindings-card-head > svg {
+  color: var(--accent);
 }
 .book-bindings-card-label {
   flex: 1;
@@ -86,14 +121,22 @@
   min-width: 20px;
   padding: 1px 7px;
   border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-contrast);
+  background: var(--accent-soft);
+  color: color-mix(in srgb, var(--accent) 80%, var(--text-primary));
   font-size: 0.714286rem;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: center;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+.book-bindings-card.is-active .book-bindings-count:not(.is-empty) {
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 .book-bindings-count.is-empty {
-  background: var(--surface-hover);
+  background: color-mix(in srgb, var(--theme-foreground) 7%, transparent);
   color: var(--text-tertiary);
 }
 .book-bindings-dirty {
@@ -107,6 +150,10 @@
   flex: none;
   color: var(--text-tertiary);
 }
+.book-bindings-card:not(.is-active):hover .book-bindings-card-chevron {
+  color: var(--text-secondary);
+  transform: translateX(1px);
+}
 .book-bindings-card.is-active .book-bindings-card-chevron {
   color: var(--accent);
 }
@@ -115,7 +162,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   margin: 0;
-  padding: 0 6px 6px;
+  padding: 0 6px 7px;
   list-style: none;
 }
 .book-bindings-items li {
@@ -129,9 +176,18 @@
   border-radius: 6px;
   color: var(--text-primary);
   font-size: 0.857143rem;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 140ms ease;
+}
+.book-bindings-card.is-active .book-bindings-items li {
+  cursor: default;
 }
 .book-bindings-items li:hover {
-  background: var(--surface-hover);
+  background: color-mix(in srgb, var(--theme-foreground) 5%, transparent);
+}
+.book-bindings-card.is-active .book-bindings-items li:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .book-bindings-item-icon {
   flex: none;
@@ -149,6 +205,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: inherit;
 }
 .book-bindings-item-tooltip {
   position: fixed;
@@ -181,11 +238,26 @@
   border-radius: 50%;
   background: transparent;
   color: var(--text-tertiary);
+  opacity: 0.72;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    opacity 140ms ease;
+}
+.book-bindings-items li:hover button,
+.book-bindings-items button:focus-visible {
+  opacity: 1;
+  color: var(--text-secondary);
 }
 .book-bindings-items button:hover,
 .book-bindings-items button:focus-visible {
-  background: var(--surface-selected);
-  color: var(--text-primary);
+  opacity: 1;
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+  color: color-mix(in srgb, var(--danger) 84%, var(--text-primary));
+}
+.book-bindings-items button:active {
+  background: color-mix(in srgb, var(--danger) 22%, transparent);
 }
 .book-bindings-card-empty {
   margin: 0;
@@ -193,6 +265,11 @@
   color: var(--text-tertiary);
   font-size: 0.785714rem;
   line-height: 1.5;
+  cursor: pointer;
+  user-select: none;
+}
+.book-bindings-card.is-active .book-bindings-card-empty {
+  cursor: default;
 }
 .book-bindings-editor {
   display: flex;

@@ -80,6 +80,12 @@ const previousFocus = document.activeElement as HTMLElement | null;
 const overflowingBindingKey = ref<string | null>(null);
 let bindingTitleObserver: ResizeObserver | undefined;
 
+function selectSectionFromCard(event: MouseEvent, section: Section): void {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest("button")) return;
+  active.value = section;
+}
+
 function hideBindingName(): void {
   bindingTitleObserver?.disconnect();
   bindingTitleObserver = undefined;
@@ -551,6 +557,7 @@ onBeforeUnmount(() => {
                 :key="id"
                 class="book-bindings-card"
                 :class="{ 'is-active': active === id }"
+                @click="selectSectionFromCard($event, id)"
               >
                 <button
                   :id="`book-bindings-tab-${id}`"
