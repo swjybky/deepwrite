@@ -148,6 +148,8 @@ export interface LongWorkspaceSelection {
  * already happened even though the refreshed snapshot is unavailable.
  */
 export interface LongStructureMutationCompletion {
+  /** Present for context saves; other structure operations use their own revisions. */
+  expectedRevision?: string;
   succeed(): void;
   fail(message?: string, changedImpact?: LongWorkspaceImpactConfirmation): void;
   appliedButRefreshFailed(message?: string): void;

@@ -372,6 +372,32 @@ describe("useShortBookLifecycleCoordinator", () => {
     expect(stale.notifications.warning).toHaveBeenCalledTimes(1);
   });
 
+  it("refuses a same-domain binding change observed while preparing a short-book save", async () => {
+    const harness = createHarness({ mode: "bind" });
+    harness.coordinator.openBookBindings(harness.target);
+    harness.prepareBookMutation.mockImplementationOnce(async () => {
+      const changed = fixtureBook("book-1", 5);
+      if (changed.bookType === "academic") throw new Error("incorrect fixture");
+      changed.linkedSkillIdsByKind.general = ["external-skill"];
+      harness.books.set("book-1", changed);
+      return true;
+    });
+    await expect(
+      bookBindingsTarget.value?.saveLibrary({
+        domain: "skill",
+        ids: ["local-skill"],
+        linksByKind: {
+          general: ["local-skill"],
+          plot: [],
+          style: [],
+          other: []
+        }
+      })
+    ).rejects.toThrow();
+    expect(harness.apiMocks.updateBook).not.toHaveBeenCalled();
+    await harness.coordinator.dispose();
+  });
+
   it("keeps a newer binding dialog when an older update completes", async () => {
     const harness = createHarness({ mode: "bind" });
     const update = deferred<Book>();

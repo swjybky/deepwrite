@@ -344,7 +344,8 @@ export class LongWorkspaceService {
         style: [...(parsed.linkedSkillIdsByKind.style ?? [])],
         other: [...(parsed.linkedSkillIdsByKind.other ?? [])]
       },
-      linkedResourceStageScopes: parsed.linkedResourceStageScopes
+      linkedResourceStageScopes: parsed.linkedResourceStageScopes,
+      expectedUpdatedAt: parsed.expectedUpdatedAt
     });
     await this.updateCatalogSummaryBestEffort(
       parsed.bookId,
@@ -420,7 +421,11 @@ export class LongWorkspaceService {
   ): Promise<LongWriteAgentsMdResult> {
     const parsed = LongWriteAgentsMdInputSchema.parse(input);
     const opened = await this.openProject(parsed);
-    await this.store.writeAgentsMd(opened.projectDirectory, parsed.content);
+    await this.store.writeAgentsMd(
+      opened.projectDirectory,
+      parsed.content,
+      parsed.expectedRevision
+    );
     return LongWriteAgentsMdResultSchema.parse({
       bookId: parsed.bookId
     });

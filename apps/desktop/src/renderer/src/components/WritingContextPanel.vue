@@ -6,6 +6,7 @@ import {
   MYSTERY_AGENTS_MD_MAX_CHARACTERS,
   WRITING_CONTEXT_MAX_CHARACTERS,
   writingContextCharacterCount,
+  createShortWorkspaceContentRevision,
   type WritingContextWorkspaceType
 } from "@deepwrite/contracts/renderer";
 import { uiMessage } from "../ui-feedback";
@@ -13,6 +14,7 @@ import { uiMessage } from "../ui-feedback";
 const t = createScopedTranslator("components.writingContextPanel");
 
 export interface WritingContextSaveCompletion {
+  expectedRevision?: string;
   succeed(): void;
   fail(): void;
 }
@@ -44,6 +46,18 @@ const count = computed(() =>
     : writingContextCharacterCount(draft.value)
 );
 const dirty = computed(() => draft.value !== saved.value);
+const externallyChanged = computed(
+  () =>
+    !isMystery.value &&
+    dirty.value &&
+    props.content !== null &&
+    props.content !== saved.value
+);
+function discardDraftAndReload(): void {
+  if (!externallyChanged.value || props.pending || props.loading) return;
+  draft.value = props.content ?? "";
+  saved.value = draft.value;
+}
 const contextLabels = {
   academic: "academicContext",
   mystery: "mysteryContext",
@@ -83,6 +97,11 @@ async function flushIfNeeded(): Promise<boolean> {
   const content = draft.value;
   saving = new Promise<boolean>((resolve) => {
     emit("save", content, {
+      ...(isMystery.value
+        ? {}
+        : {
+            expectedRevision: createShortWorkspaceContentRevision(saved.value)
+          }),
       succeed: () => {
         saved.value = content;
         resolve(true);
@@ -112,6 +131,17 @@ defineExpose({ flushIfNeeded });
       :disabled="pending"
       spellcheck="false"
     />
+    <p v-if="externallyChanged" class="writing-context-footer" role="status">
+      <span>{{ t("contextChangedElsewhere") }}</span>
+      <button
+        class="dialog-secondary-button"
+        type="button"
+        :disabled="loading || pending"
+        @click="discardDraftAndReload"
+      >
+        {{ t("discardDraftAndReload") }}
+      </button>
+    </p>
     <footer class="writing-context-footer">
       <span>{{
         t("unsavedChangesAreSavedAutomaticallyWhenSwitchingTabsOr")

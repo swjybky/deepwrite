@@ -157,8 +157,17 @@ export class LongProjectStore {
     return await readAgentsMd(this.context, projectDirectory);
   }
 
-  async writeAgentsMd(projectDirectory: string, content: string) {
-    return await writeAgentsMd(this.context, projectDirectory, content);
+  async writeAgentsMd(
+    projectDirectory: string,
+    content: string,
+    expectedRevision?: string
+  ) {
+    return await writeAgentsMd(
+      this.context,
+      projectDirectory,
+      content,
+      expectedRevision
+    );
   }
 
   async search(projectDirectory: string, input: SearchLongProjectInput) {

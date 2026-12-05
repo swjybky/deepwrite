@@ -6,8 +6,9 @@ import {
   bookBindingsTarget,
   type BookBindingsTarget
 } from "../stores/bookBindingsDialog";
-import { formatError } from "../i18n/errors";
+import { formatError, getErrorCode } from "../i18n/errors";
 import { createScopedTranslator } from "../i18n";
+import { createShortWorkspaceContentRevision } from "@deepwrite/contracts";
 import type {
   CreateLongBookInput,
   LongImportContinuationInput,
@@ -15,6 +16,7 @@ import type {
   LongOpenBookResult
 } from "@deepwrite/contracts";
 import type { Ref } from "vue";
+import { systemEventCenter } from "../events/systemEventCenter";
 
 import type { LongBookResourceNodeActionPayload } from "../types/workspace";
 import {
@@ -807,6 +809,10 @@ export function useLongBookLifecycleCoordinator(
       )
         return;
 
+      const baseline = {
+        material: JSON.stringify(summary.linkedMaterialIdsByKind),
+        skill: JSON.stringify(summary.linkedSkillIdsByKind)
+      };
       const binding: BookBindingsTarget = {
         bookId,
         title: summary.title,
@@ -838,8 +844,20 @@ export function useLongBookLifecycleCoordinator(
               latest?.id !== bookId
             )
               return false;
+            const currentLinks =
+              change.domain === "material"
+                ? latest.linkedMaterialIdsByKind
+                : latest.linkedSkillIdsByKind;
+            if (JSON.stringify(currentLinks) !== baseline[change.domain]) {
+              throw new Error(
+                t(
+                  "shortBookLifecycleCoordinator.theBookSLibraryLinksWereUpdatedElsewhereAnd"
+                )
+              );
+            }
             const updated = await api.updateBindings({
               bookId,
+              expectedUpdatedAt: latest.updatedAt,
               linkedMaterialIdsByKind:
                 change.domain === "material"
                   ? change.linksByKind
@@ -853,6 +871,11 @@ export function useLongBookLifecycleCoordinator(
                 skills: {}
               }
             });
+            baseline[change.domain] = JSON.stringify(
+              change.domain === "material"
+                ? updated.summary.linkedMaterialIdsByKind
+                : updated.summary.linkedSkillIdsByKind
+            );
             if (leaseIsCurrent(lease)) {
               publishOpenedBookResult(updated);
               await catalog.loadBookList({ force: true });
@@ -868,6 +891,65 @@ export function useLongBookLifecycleCoordinator(
       bookBindingsTarget.value = binding;
     });
   }
+
+  let contextRequestEpoch = 0;
+  let contextTruncated = false;
+  async function loadLongAgentsMd(
+    bookId: string,
+    dialogRequestId: number
+  ): Promise<void> {
+    const requestEpoch = ++contextRequestEpoch;
+    const current = () =>
+      dialogRequestIsCurrent(dialogRequestId) &&
+      state.structureDialogOpen.value &&
+      state.activeBookId.value === bookId &&
+      requestEpoch === contextRequestEpoch;
+    state.structureAgentsMdPending.value = true;
+    const api = options.api();
+    if (!api) {
+      state.structureAgentsMdPending.value = false;
+      uiMessage.warning(
+        t(
+          "longConversationCoordinator.theNovelWorkspaceIsNotConnectedInThisEnvironment"
+        )
+      );
+      return;
+    }
+    try {
+      const result = await api.readAgentsMd({ bookId });
+      if (current()) {
+        state.structureAgentsMd.value = result.content;
+        contextTruncated = result.truncated;
+      }
+    } catch (error: unknown) {
+      if (!current()) return;
+      uiMessage.warning(
+        error instanceof Error
+          ? t("longBookLifecycleCoordinator.failedToReadNovelContext", {
+              message: error.message
+            })
+          : t(
+              "longBookLifecycleCoordinator.failedToReadNovelContextPleaseTryAgain"
+            )
+      );
+      state.structureAgentsMd.value ??= "";
+    } finally {
+      if (current()) state.structureAgentsMdPending.value = false;
+    }
+  }
+
+  const unsubscribeExternalChange = systemEventCenter.subscribe(
+    "externalControl.resource_changed",
+    ({ payload }) => {
+      if (
+        payload.domain === "work" &&
+        state.structureDialogOpen.value &&
+        state.activeBookId.value === payload.resourceId
+      ) {
+        void loadLongAgentsMd(payload.resourceId, dialogRequestEpoch);
+      }
+    }
+  );
 
   function openStructureDialog(
     payload: LongBookResourceNodeActionPayload
@@ -898,38 +980,9 @@ export function useLongBookLifecycleCoordinator(
       ) {
         state.structureAgentsMdPending.value = true;
         state.structureAgentsMd.value = null;
+        contextTruncated = false;
         state.structureDialogOpen.value = true;
-        const api = options.api();
-        if (!api) {
-          state.structureAgentsMdPending.value = false;
-          uiMessage.warning(
-            t(
-              "longConversationCoordinator.theNovelWorkspaceIsNotConnectedInThisEnvironment"
-            )
-          );
-          return;
-        }
-        try {
-          const result = await api.readAgentsMd({ bookId });
-          if (!dialogRequestIsCurrent(requestId)) return;
-          state.structureAgentsMd.value = result.content;
-        } catch (error: unknown) {
-          if (!dialogRequestIsCurrent(requestId)) return;
-          uiMessage.warning(
-            error instanceof Error
-              ? t("longBookLifecycleCoordinator.failedToReadNovelContext", {
-                  message: error.message
-                })
-              : t(
-                  "longBookLifecycleCoordinator.failedToReadNovelContextPleaseTryAgain"
-                )
-          );
-          state.structureAgentsMd.value = "";
-        } finally {
-          if (dialogRequestIsCurrent(requestId)) {
-            state.structureAgentsMdPending.value = false;
-          }
-        }
+        await loadLongAgentsMd(bookId, requestId);
       }
     });
   }
@@ -1149,8 +1202,20 @@ export function useLongBookLifecycleCoordinator(
       return;
     }
     try {
-      await api.writeAgentsMd({ bookId, content });
+      const expectedRevision =
+        contextTruncated &&
+        state.structureAgentsMd.value !== null &&
+        completion.expectedRevision ===
+          createShortWorkspaceContentRevision(state.structureAgentsMd.value)
+          ? undefined
+          : completion.expectedRevision;
+      await api.writeAgentsMd({
+        bookId,
+        content,
+        ...(expectedRevision === undefined ? {} : { expectedRevision })
+      });
       state.structureAgentsMd.value = content;
+      contextTruncated = false;
       completion.succeed();
     } catch (error: unknown) {
       const message = formatError(
@@ -1161,6 +1226,13 @@ export function useLongBookLifecycleCoordinator(
       );
       uiMessage.error(message);
       completion.fail(message);
+      if (
+        getErrorCode(error) === "long.document_conflict" &&
+        state.activeBookId.value === bookId &&
+        state.structureDialogOpen.value
+      ) {
+        await loadLongAgentsMd(bookId, dialogRequestEpoch);
+      }
     }
   }
 
@@ -1174,6 +1246,7 @@ export function useLongBookLifecycleCoordinator(
     if (disposePromise) return disposePromise;
     if (disposed) return;
     disposed = true;
+    unsubscribeExternalChange();
     cancelDialogRequests();
     if (bookBindingsTarget.value === bindingsTarget)
       bookBindingsTarget.value = null;

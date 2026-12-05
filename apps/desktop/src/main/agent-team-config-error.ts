@@ -8,3 +8,10 @@ export function invalidAgentTeamConfig(issue?: {
     }`
   );
 }
+
+export class AgentTeamBindingConflictError extends Error {
+  constructor() {
+    super("书籍绑定的团队已被修改，请重新读取后再更新。");
+    this.name = "AgentTeamBindingConflictError";
+  }
+}

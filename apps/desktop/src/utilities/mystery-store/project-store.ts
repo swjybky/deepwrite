@@ -798,13 +798,20 @@ export class MysteryProjectStore {
     projectDirectory: string,
     bookId: string,
     linkedMaterialIds: string[],
-    linkedSkillIds: string[]
+    linkedSkillIds: string[],
+    expectedRevision?: number
   ): Promise<MysteryOpenBookResult> {
     const root = await secureDirectory(projectDirectory, "剧本杀项目目录");
     await this.runExclusive(root, async () => {
       const { manifest, manifestSha256 } = await this.loadManifestLocked(root);
       if (manifest.id !== bookId) {
         throw new Error("剧本杀项目标识与注册信息不一致。");
+      }
+      if (
+        expectedRevision !== undefined &&
+        manifest.revision !== expectedRevision
+      ) {
+        throw new MysteryDocumentConflictError();
       }
       const nextManifest = MysteryBookManifestSchema.parse({
         ...manifest,

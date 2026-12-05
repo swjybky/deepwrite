@@ -405,7 +405,8 @@ export const LongUpdateBindingsInputSchema = z
     bookId: LongBookIdSchema,
     linkedMaterialIdsByKind: LongLinkedMaterialIdsByKindInputSchema,
     linkedSkillIdsByKind: LongLinkedSkillIdsByKindInputSchema,
-    linkedResourceStageScopes: LongLinkedResourceStageScopesSchema.optional()
+    linkedResourceStageScopes: LongLinkedResourceStageScopesSchema.optional(),
+    expectedUpdatedAt: z.string().datetime().optional()
   })
   .strict();
 export type LongUpdateBindingsInput = z.infer<
@@ -670,7 +671,8 @@ export type LongReadAgentsMdResult = z.infer<
 export const LongWriteAgentsMdInputSchema = z
   .object({
     bookId: LongBookIdSchema,
-    content: z.string().max(LONG_AGENTS_MD_MAX_CHARACTERS * 2)
+    content: z.string().max(LONG_AGENTS_MD_MAX_CHARACTERS * 2),
+    expectedRevision: z.string().min(1).max(256).optional()
   })
   .strict()
   .superRefine((value, context) => {

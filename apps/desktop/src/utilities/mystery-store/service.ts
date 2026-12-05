@@ -79,6 +79,7 @@ export class MysteryWorkspaceService {
     bookId: string;
     linkedMaterialIds: string[];
     linkedSkillIds: string[];
+    expectedRevision?: number | undefined;
   }) {
     const input = MysteryUpdateBindingsInputSchema.parse(rawInput);
     const dir = await this.catalog.resolveProjectDirectory(input.bookId);
@@ -86,7 +87,8 @@ export class MysteryWorkspaceService {
       dir,
       input.bookId,
       input.linkedMaterialIds,
-      input.linkedSkillIds
+      input.linkedSkillIds,
+      input.expectedRevision
     );
     await this.catalog.updateSummary(input.bookId, opened.summary);
     return opened;

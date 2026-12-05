@@ -11,6 +11,9 @@ export default {
   saving: "保存中…",
   saveContext: "保存上下文",
   readingContext: "正在读取上下文…",
+  contextChangedElsewhere:
+    "上下文已在其他位置更新。当前草稿仍被保留，请先复制需要保留的内容，再重新加载。",
+  discardDraftAndReload: "放弃草稿并重新加载",
   contextReadFailed: "读取上下文失败。",
   retryReadingContext: "重新读取上下文",
   valueContent: "{arg0}内容",

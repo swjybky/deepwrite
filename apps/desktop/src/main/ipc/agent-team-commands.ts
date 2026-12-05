@@ -1,3 +1,4 @@
+import { AgentTeamBindingConflictError } from "../agent-team-config-error";
 import {
   AgentTeamCatalogSnapshotSchema,
   AgentTeamPackageExportResultSchema,
@@ -123,7 +124,9 @@ export async function handleAgentTeamCommands(
     } catch (error: unknown) {
       return rejectedResult(
         command.id,
-        "agent_teams.save_failed",
+        error instanceof AgentTeamBindingConflictError
+          ? "agent_teams.conflict"
+          : "agent_teams.save_failed",
         error instanceof Error ? error.message : "保存智能体团队设置失败。",
         safeErrorDetails(error)
       );

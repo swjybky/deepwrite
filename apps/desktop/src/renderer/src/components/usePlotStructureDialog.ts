@@ -9,6 +9,7 @@ import {
 } from "@deepwrite/contracts/renderer";
 import { uiMessage } from "../ui-feedback";
 import type { PopupSelectValue } from "./PopupSelect.vue";
+import type { WritingContextSaveCompletion } from "./WritingContextPanel.vue";
 
 const t = createScopedTranslator("components.usePlotStructureDialog");
 
@@ -42,7 +43,7 @@ export type PlotStructureDialogEmit = {
   (
     event: "saveWritingContext",
     content: string,
-    completion: PlotStructureMutationCompletion
+    completion: WritingContextSaveCompletion
   ): void;
 };
 
@@ -297,7 +298,7 @@ export function usePlotStructureDialog(
 
   function saveWritingContext(
     content: string,
-    completion: PlotStructureMutationCompletion
+    completion: WritingContextSaveCompletion
   ): void {
     emit("saveWritingContext", content, completion);
   }

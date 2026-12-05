@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from "vue";
+import { computed, onScopeDispose, reactive, ref, watch } from "vue";
+import { systemEventCenter } from "../../events/systemEventCenter";
 import {
   ACADEMIC_BOOK_SUBTYPES,
   ACADEMIC_CITATION_STYLES,
   ACADEMIC_FRAMEWORK_STAGE_MAX_COUNT,
   isBuiltinAcademicFrameworkStageId,
+  createShortWorkspaceContentRevision,
   type AcademicBookSubtype,
   type AcademicCitationStyle
 } from "@deepwrite/contracts/renderer";
@@ -84,6 +86,8 @@ const writingContext = ref<string | null>(null);
 const writingContextLoading = ref(false);
 const writingContextLoadFailed = ref(false);
 const writingContextSaving = ref(false);
+let contextRequestEpoch = 0;
+let contextTruncated = false;
 
 const stageFormOpen = ref(false);
 const stageFormMode = ref<"create" | "edit">("create");
@@ -172,19 +176,43 @@ const settingsDirty = computed(
       draftCitationStyle.value !== book.value?.citationStyle)
 );
 
-async function ensureContextLoaded(): Promise<void> {
-  if (writingContext.value !== null || writingContextLoading.value) return;
+async function ensureContextLoaded(force = false): Promise<void> {
+  if (!force && (writingContext.value !== null || writingContextLoading.value))
+    return;
+  const requestEpoch = ++contextRequestEpoch;
   writingContextLoading.value = true;
   writingContextLoadFailed.value = false;
   try {
-    writingContext.value = await loadAcademicWritingContext(props.bookId);
+    const result = await loadAcademicWritingContext(props.bookId);
+    if (requestEpoch === contextRequestEpoch) {
+      writingContext.value = result?.content ?? null;
+      contextTruncated = result?.truncated ?? false;
+    }
   } catch (error: unknown) {
-    writingContextLoadFailed.value = true;
-    uiMessage.error(formatError(error, contextT("contextReadFailed")));
+    if (requestEpoch === contextRequestEpoch) {
+      writingContextLoadFailed.value = writingContext.value === null;
+      uiMessage.error(formatError(error, contextT("contextReadFailed")));
+    }
   } finally {
-    writingContextLoading.value = false;
+    if (requestEpoch === contextRequestEpoch)
+      writingContextLoading.value = false;
   }
 }
+
+onScopeDispose(
+  systemEventCenter.subscribe(
+    "externalControl.resource_changed",
+    ({ payload }) => {
+      if (
+        payload.domain === "work" &&
+        payload.resourceId === props.bookId &&
+        (writingContext.value !== null || activeTab.value === "context")
+      ) {
+        void ensureContextLoaded(true);
+      }
+    }
+  )
+);
 
 watch(
   activeTab,
@@ -390,12 +418,25 @@ async function handleSaveWritingContext(
 ): Promise<void> {
   writingContextSaving.value = true;
   try {
-    const ok = await saveAcademicWritingContext(props.bookId, content);
+    const expectedRevision =
+      contextTruncated &&
+      writingContext.value !== null &&
+      completion.expectedRevision ===
+        createShortWorkspaceContentRevision(writingContext.value)
+        ? undefined
+        : completion.expectedRevision;
+    const ok = await saveAcademicWritingContext(
+      props.bookId,
+      content,
+      expectedRevision
+    );
     if (ok) {
       writingContext.value = content;
+      contextTruncated = false;
       completion.succeed();
     } else {
       completion.fail();
+      await ensureContextLoaded(true);
     }
   } finally {
     writingContextSaving.value = false;
@@ -529,7 +570,7 @@ function closeChild(): void {
       v-else-if="writingContextLoadFailed"
       type="button"
       class="dialog-secondary-button"
-      @click="ensureContextLoaded"
+      @click="ensureContextLoaded()"
     >
       {{ contextT("retryReadingContext") }}
     </button>

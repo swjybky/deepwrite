@@ -1,11 +1,16 @@
 import { createScopedTranslator } from "../i18n";
-import type { DeepWriteApi } from "@deepwrite/contracts/renderer";
-import { ref, watch, type Ref } from "vue";
-import { formatError } from "../i18n/errors";
+import {
+  createShortWorkspaceContentRevision,
+  type DeepWriteApi
+} from "@deepwrite/contracts/renderer";
+import { getCurrentScope, onScopeDispose, ref, watch, type Ref } from "vue";
+import { systemEventCenter } from "../events/systemEventCenter";
+import { formatError, getErrorCode } from "../i18n/errors";
 
 const t = createScopedTranslator("workspace.writingContextCoordinator");
 
 export interface WritingContextMutationCompletion {
+  expectedRevision?: string;
   succeed(): void;
   fail(): void;
 }
@@ -28,6 +33,7 @@ export function useWritingContextCoordinator(
   const loading = ref(false);
   const pending = ref(false);
   let requestEpoch = 0;
+  let truncated = false;
 
   async function load(bookId: string): Promise<void> {
     const api = options.api();
@@ -41,10 +47,10 @@ export function useWritingContextCoordinator(
       const result = await api.readWritingContext({ bookId });
       if (epoch === requestEpoch && options.bookId.value === bookId) {
         content.value = result.content;
+        truncated = result.truncated;
       }
     } catch (error: unknown) {
       if (epoch === requestEpoch && options.bookId.value === bookId) {
-        content.value = null;
         options.notifications.error(
           formatError(error, t("failedToReadProjectContext"))
         );
@@ -59,11 +65,25 @@ export function useWritingContextCoordinator(
     (bookId) => {
       requestEpoch += 1;
       content.value = null;
+      truncated = false;
       loading.value = false;
       if (bookId) void load(bookId);
     },
     { immediate: true }
   );
+
+  const unsubscribe = systemEventCenter.subscribe(
+    "externalControl.resource_changed",
+    ({ payload }) => {
+      if (
+        payload.domain === "work" &&
+        payload.resourceId === options.bookId.value
+      ) {
+        void load(payload.resourceId);
+      }
+    }
+  );
+  if (getCurrentScope()) onScopeDispose(unsubscribe);
 
   async function save(
     nextContent: string,
@@ -77,8 +97,23 @@ export function useWritingContextCoordinator(
     }
     pending.value = true;
     try {
-      await api.writeWritingContext({ bookId, content: nextContent });
-      if (options.bookId.value === bookId) content.value = nextContent;
+      // A known truncated context can still be repaired in the desktop UI.
+      const expectedRevision =
+        truncated &&
+        content.value !== null &&
+        completion.expectedRevision ===
+          createShortWorkspaceContentRevision(content.value)
+          ? undefined
+          : completion.expectedRevision;
+      await api.writeWritingContext({
+        bookId,
+        content: nextContent,
+        ...(expectedRevision === undefined ? {} : { expectedRevision })
+      });
+      if (options.bookId.value === bookId) {
+        content.value = nextContent;
+        truncated = false;
+      }
       options.notifications.success(t("projectContextSaved"));
       completion.succeed();
     } catch (error: unknown) {
@@ -86,6 +121,12 @@ export function useWritingContextCoordinator(
         formatError(error, t("failedToSaveProjectContext"))
       );
       completion.fail();
+      if (
+        getErrorCode(error) === "catalog.conflict" &&
+        options.bookId.value === bookId
+      ) {
+        await load(bookId);
+      }
     } finally {
       pending.value = false;
     }

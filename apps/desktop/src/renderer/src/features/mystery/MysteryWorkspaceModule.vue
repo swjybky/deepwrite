@@ -493,10 +493,17 @@ async function handleReorderItem(item: {
 }
 
 let binding: BookBindingsTarget | undefined;
+const bindingT = createScopedTranslator(
+  "workspace.shortBookLifecycleCoordinator"
+);
 
 function openBindings(): void {
   const book = manifest.value;
   if (!book || book.id !== props.bookId) return;
+  const baseline = {
+    material: JSON.stringify(book.linkedMaterialIds),
+    skill: JSON.stringify(book.linkedSkillIds)
+  };
   binding = {
     bookId: book.id,
     title: book.title,
@@ -505,8 +512,18 @@ function openBindings(): void {
     initialMaterialIds: book.linkedMaterialIds,
     saveLibrary: (change) =>
       mutateBook(async (api, latest) => {
+        const currentLinks =
+          change.domain === "material"
+            ? latest.linkedMaterialIds
+            : latest.linkedSkillIds;
+        if (JSON.stringify(currentLinks) !== baseline[change.domain]) {
+          throw new Error(
+            bindingT("theBookSLibraryLinksWereUpdatedElsewhereAnd")
+          );
+        }
         const result = await api.updateBindings({
           bookId: book.id,
+          expectedRevision: latest.revision,
           linkedMaterialIds: [
             ...(change.domain === "material"
               ? change.ids
@@ -516,6 +533,11 @@ function openBindings(): void {
             ...(change.domain === "skill" ? change.ids : latest.linkedSkillIds)
           ]
         });
+        baseline[change.domain] = JSON.stringify(
+          change.domain === "material"
+            ? result.book.linkedMaterialIds
+            : result.book.linkedSkillIds
+        );
         mysteryStore.applyWorkspaceResult(result);
       })
   };

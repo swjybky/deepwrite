@@ -170,10 +170,11 @@ async function duplicateSection(
 }
 
 /** The copy is written first: a failed delete only leaves a spare copy. */
-async function deleteSection(
+export async function deleteSection(
   context: MutationContext,
   book: Exclude<CatalogIndexBook, { bookType: "academic" }>,
-  sectionId: string
+  sectionId: string,
+  baseProjectRevision?: number
 ): Promise<ExternalMutationResult> {
   const section = findShortOrScriptSection(book, sectionId);
   const [body, characterState] = await Promise.all([
@@ -194,7 +195,11 @@ async function deleteSection(
     const { deleted } = await runCommand(
       context,
       "catalog.deleteDraftSection",
-      { bookId: book.id, sectionId },
+      {
+        bookId: book.id,
+        sectionId,
+        ...(baseProjectRevision === undefined ? {} : { baseProjectRevision })
+      },
       DeleteDraftSectionResultSchema
     );
     if (!deleted)

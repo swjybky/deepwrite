@@ -37,7 +37,11 @@ export interface MutationContext {
 
 const STALE_CODES = new Set([
   "catalog.conflict",
+  "agent_teams.conflict",
   "long.document_conflict",
+  "long.operation.impact_mismatch",
+  "long.operation.restore_conflict",
+  "long.operation.document_changed",
   "mystery.conflict",
   "mystery.document_changed",
   "dwPreset.conflict"

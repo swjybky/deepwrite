@@ -596,6 +596,9 @@ function saveAgentsMd(
   const requestId = ++mutationClock;
   pendingMutation.value = { id: requestId, surface: "agents" };
   emit("saveAgentsMd", content, {
+    ...(completion.expectedRevision === undefined
+      ? {}
+      : { expectedRevision: completion.expectedRevision }),
     succeed: () => {
       finishMutation(requestId, "succeeded");
       completion.succeed();

@@ -111,12 +111,13 @@ const saved = shallowReactive<Record<Section, readonly string[]>>({
 });
 const teamIds = ref<string[]>([]);
 watch(
-  loaded,
-  (ready) => {
+  [loaded, () => catalog.value?.bookBindings?.[props.target.bookId]],
+  ([ready, ids]) => {
     if (!ready) return;
-    const ids = [...(catalog.value?.bookBindings?.[props.target.bookId] ?? [])];
-    saved.team = ids;
-    teamIds.value = ids;
+    const next = [...(ids ?? [])];
+    if (dirty("team") && !sameOrderedIds(teamIds.value, next)) return;
+    saved.team = next;
+    teamIds.value = next;
   },
   { immediate: true }
 );
@@ -137,8 +138,19 @@ function idsFor(section: Section): readonly string[] {
     : selection.selectedFlatMaterialIds();
 }
 
+function sameOrderedIds(
+  left: readonly string[],
+  right: readonly string[]
+): boolean {
+  return (
+    left.length === right.length &&
+    left.every((id, index) => id === right[index])
+  );
+}
+
 function dirty(section: Section): boolean {
   const ids = idsFor(section);
+  if (section === "team") return !sameOrderedIds(ids, saved.team);
   return (
     ids.length !== saved[section].length ||
     ids.some((id) => !saved[section].includes(id))
@@ -442,6 +454,7 @@ async function save(): Promise<void> {
     .map(({ id }) => ({
       id,
       ids: [...idsFor(id)],
+      expectedIds: [...saved[id]],
       library:
         id === "skill"
           ? {
@@ -458,7 +471,7 @@ async function save(): Promise<void> {
             : undefined
     }));
   try {
-    for (const { id, ids, library } of changes) {
+    for (const { id, ids, expectedIds, library } of changes) {
       if (bookBindingsTarget.value !== target) return;
       try {
         if (library) {
@@ -468,7 +481,8 @@ async function save(): Promise<void> {
           await saveBookAgentTeamBinding({
             bookId,
             workspaceType,
-            teamIds: ids
+            teamIds: ids,
+            expectedTeamIds: expectedIds
           });
         }
         saved[id] = ids;

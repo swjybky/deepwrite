@@ -123,6 +123,7 @@ export interface UpdateLongBookBindingsInput {
   linkedMaterialIdsByKind: LongProjectManifest["linkedMaterialIdsByKind"];
   linkedSkillIdsByKind: LongProjectManifest["linkedSkillIdsByKind"];
   linkedResourceStageScopes?: LongProjectManifest["linkedResourceStageScopes"];
+  expectedUpdatedAt?: string | undefined;
 }
 
 export interface RenameLongBookInput {

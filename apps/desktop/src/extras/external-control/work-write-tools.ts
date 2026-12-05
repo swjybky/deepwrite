@@ -40,7 +40,7 @@ function changed(context: MutationContext, workId: string): void {
 }
 
 /** The long editor saves without a revision, so it would undo this write. */
-async function assertLongEditorSaved(
+export async function assertLongEditorSaved(
   context: MutationContext,
   bookId: string
 ): Promise<void> {

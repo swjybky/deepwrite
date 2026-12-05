@@ -637,6 +637,22 @@ export function useShortBookLifecycleCoordinator(
       return;
     }
     let revision = target.projectRevision;
+    const linksRevision = (book: Book, domain: "material" | "skill") =>
+      JSON.stringify(
+        book.bookType === "academic"
+          ? domain === "material"
+            ? book.linkedMaterialIds
+            : book.linkedSkillIds
+          : domain === "material"
+            ? book.linkedMaterialIdsByKind
+            : book.linkedSkillIdsByKind
+      );
+    const baseline = catalogBook
+      ? {
+          material: linksRevision(catalogBook, "material"),
+          skill: linksRevision(catalogBook, "skill")
+        }
+      : undefined;
     const binding: BookBindingsTarget = {
       bookId: target.bookId,
       title: target.label,
@@ -680,6 +696,17 @@ export function useShortBookLifecycleCoordinator(
           }
           const authoritativeBook = catalog.book(target.bookId);
           if (authoritativeBook?.projectRevision === undefined) return false;
+          if (
+            baseline &&
+            linksRevision(authoritativeBook, payload.domain) !==
+              baseline[payload.domain]
+          ) {
+            throw new Error(
+              t(
+                "shortBookLifecycleCoordinator.theBookSLibraryLinksWereUpdatedElsewhereAnd"
+              )
+            );
+          }
           try {
             const updated = await api!.updateBook({
               bookId: target.bookId,
@@ -693,6 +720,8 @@ export function useShortBookLifecycleCoordinator(
                   : { linkedMaterialIdsByKind: payload.linksByKind })
             });
             revision = updated.projectRevision;
+            if (baseline)
+              baseline[payload.domain] = linksRevision(updated, payload.domain);
           } catch (error: unknown) {
             if (catalog.isConflict(error)) await refreshAfterDurableMutation();
             throw error;

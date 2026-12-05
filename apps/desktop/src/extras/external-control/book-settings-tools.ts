@@ -1,0 +1,414 @@
+import {
+  AgentTeamCatalogSnapshotSchema,
+  BookSchema,
+  LongListBooksResultSchema,
+  LongOpenBookResultSchema,
+  LongReadAgentsMdResultSchema,
+  LongWorkspaceIndexResultSchema,
+  LongWriteAgentsMdInputSchema,
+  LongWriteAgentsMdResultSchema,
+  MysteryListBooksResultSchema,
+  MysteryOpenBookResultSchema,
+  MysteryReadAgentsMdResultSchema,
+  MysteryWriteAgentsMdInputSchema,
+  MysteryWriteAgentsMdResultSchema,
+  ReadWritingContextResultSchema,
+  WriteWritingContextInputSchema,
+  WriteWritingContextResultSchema,
+  activeAgentTeams,
+  createShortWorkspaceContentRevision,
+  flattenMaterialIdsByKind,
+  flattenSkillIdsByKind,
+  materialIdsToByKind,
+  skillIdsToByKind,
+  type AgentTeamCatalogSnapshot,
+  type CatalogIndexBook,
+  type CatalogIndexSnapshot,
+  type LongBookMetadata,
+  type MysteryBookSummary
+} from "@deepwrite/contracts";
+import {
+  ExternalWorkBindingsSchema,
+  ExternalWorkContextSchema,
+  type ExternalGetWorkBindingsInput,
+  type ExternalGetWorkContextInput,
+  type ExternalUpdateWorkBindingsInput,
+  type ExternalUpdateWorkContextInput,
+  type ExternalWorkBindings,
+  type ExternalWorkContext
+} from "@deepwrite/contracts/external-control";
+import { createHash } from "node:crypto";
+import { readCore } from "./core-client";
+import { ExternalControlError } from "./errors";
+import {
+  assertNoActiveRun,
+  runCommand,
+  type MutationContext
+} from "./mutation-client";
+import {
+  isLongWorkId,
+  isMysteryWorkId,
+  readCatalogIndex
+} from "./work-read-tools";
+
+const NOT_FOUND = "找不到这部作品。请用 list_works 重新确认作品 ID。";
+
+function staleRevision(): never {
+  throw new ExternalControlError(
+    "external.stale_revision",
+    "书籍设置已被修改，请重新读取后再更新。"
+  );
+}
+
+export async function getWorkContext(
+  context: MutationContext,
+  { workId }: ExternalGetWorkContextInput
+): Promise<ExternalWorkContext> {
+  const core = context.core;
+  if (isMysteryWorkId(workId)) {
+    const { content, revision } = await readCore(
+      core,
+      "mystery.readAgentsMd",
+      { bookId: workId },
+      MysteryReadAgentsMdResultSchema,
+      NOT_FOUND
+    );
+    return ExternalWorkContextSchema.parse({
+      workId,
+      type: "mystery",
+      content,
+      truncated: false,
+      revision
+    });
+  }
+  if (isLongWorkId(workId)) {
+    const { content, truncated } = await readCore(
+      core,
+      "long.readAgentsMd",
+      { bookId: workId },
+      LongReadAgentsMdResultSchema,
+      NOT_FOUND
+    );
+    return ExternalWorkContextSchema.parse({
+      workId,
+      type: "long",
+      content,
+      truncated,
+      revision: createShortWorkspaceContentRevision(content)
+    });
+  }
+  const { workspaceType, content, truncated } = await readCore(
+    core,
+    "catalog.readWritingContext",
+    { bookId: workId },
+    ReadWritingContextResultSchema,
+    NOT_FOUND
+  );
+  return ExternalWorkContextSchema.parse({
+    workId,
+    type: workspaceType,
+    content,
+    truncated,
+    revision: createShortWorkspaceContentRevision(content)
+  });
+}
+
+function validateContextInput(
+  schema: { safeParse(input: unknown): { success: boolean } },
+  payload: unknown
+) {
+  if (!schema.safeParse(payload).success) {
+    throw new ExternalControlError(
+      "external.invalid_input",
+      "上下文内容超过当前书型允许的长度，或 revision 不合法。"
+    );
+  }
+}
+
+export async function updateWorkContext(
+  context: MutationContext,
+  { workId, content, baseRevision }: ExternalUpdateWorkContextInput
+): Promise<ExternalWorkContext> {
+  assertNoActiveRun(context, [workId]);
+  const previous = await getWorkContext(context, { workId });
+  if (previous.revision !== baseRevision) staleRevision();
+  if (previous.truncated) {
+    throw new ExternalControlError(
+      "external.invalid_input",
+      "当前书籍上下文已截断，不能安全覆盖。请先在 DeepWrite 中整理完整内容。"
+    );
+  }
+  const payload = { bookId: workId, content, expectedRevision: baseRevision };
+  assertNoActiveRun(context, [workId]);
+  if (previous.type === "mystery") {
+    validateContextInput(MysteryWriteAgentsMdInputSchema, payload);
+    await runCommand(
+      context,
+      "mystery.writeAgentsMd",
+      payload,
+      MysteryWriteAgentsMdResultSchema
+    );
+  } else if (previous.type === "long") {
+    validateContextInput(LongWriteAgentsMdInputSchema, payload);
+    await runCommand(
+      context,
+      "long.writeAgentsMd",
+      payload,
+      LongWriteAgentsMdResultSchema
+    );
+  } else {
+    validateContextInput(WriteWritingContextInputSchema, payload);
+    await runCommand(
+      context,
+      "catalog.writeWritingContext",
+      payload,
+      WriteWritingContextResultSchema
+    );
+  }
+  context.broadcastChange({ domain: "work", resourceId: workId });
+  return getWorkContext(context, { workId });
+}
+
+type BindingBook =
+  | CatalogIndexBook
+  | LongBookMetadata
+  | (MysteryBookSummary & { bookType: "mystery" });
+
+async function readBindingBook(
+  context: MutationContext,
+  workId: string,
+  index: CatalogIndexSnapshot
+): Promise<BindingBook> {
+  if (isLongWorkId(workId)) {
+    const { metadata } = await readCore(
+      context.core,
+      "long.getWorkspaceIndex",
+      { bookId: workId },
+      LongWorkspaceIndexResultSchema,
+      NOT_FOUND
+    );
+    if (metadata) return metadata;
+    const { books } = await readCore(
+      context.core,
+      "long.list",
+      {},
+      LongListBooksResultSchema
+    );
+    const book = books.find(({ id }) => id === workId);
+    if (book) return book;
+  } else if (isMysteryWorkId(workId)) {
+    const { books } = await readCore(
+      context.core,
+      "mystery.list",
+      {},
+      MysteryListBooksResultSchema
+    );
+    const book = books.find(({ id }) => id === workId);
+    if (book) return { ...book, bookType: "mystery" };
+  } else {
+    const book = index.books.find(({ id }) => id === workId);
+    if (book) return book;
+  }
+  throw new ExternalControlError("external.not_found", NOT_FOUND);
+}
+
+function bindingProjection(
+  book: BindingBook,
+  teams: AgentTeamCatalogSnapshot
+): ExternalWorkBindings {
+  const flat = book.bookType === "academic" || book.bookType === "mystery";
+  const libraries = flat
+    ? {
+        linkedMaterialLibraryIds: book.linkedMaterialIds,
+        linkedSkillLibraryIds: book.linkedSkillIds
+      }
+    : {
+        linkedMaterialLibraryIds: flattenMaterialIdsByKind(
+          book.linkedMaterialIdsByKind
+        ),
+        linkedSkillLibraryIds: flattenSkillIdsByKind(book.linkedSkillIdsByKind),
+        linkedMaterialIdsByKind: book.linkedMaterialIdsByKind,
+        linkedSkillIdsByKind: book.linkedSkillIdsByKind
+      };
+  const active = activeAgentTeams(teams, book.bookType, book.id);
+  const result = {
+    workId: book.id,
+    type: book.bookType,
+    ...libraries,
+    ...(book.bookType === "long" && book.linkedResourceStageScopes
+      ? { linkedResourceStageScopes: book.linkedResourceStageScopes }
+      : {}),
+    teamIds: teams.bookBindings?.[book.id] ?? [],
+    effectiveTeamIds: active.teams.map(({ id }) => id),
+    teamSource: active.source
+  };
+  return ExternalWorkBindingsSchema.parse({
+    ...result,
+    revision: createHash("sha256").update(JSON.stringify(result)).digest("hex")
+  });
+}
+
+async function bindingState(context: MutationContext, workId: string) {
+  const index = await readCatalogIndex(context.core);
+  const [book, teams] = await Promise.all([
+    readBindingBook(context, workId, index),
+    context.agentTeams()
+  ]);
+  const bindings = bindingProjection(book, teams);
+  return { index, book, teams, bindings };
+}
+
+export async function getWorkBindings(
+  context: MutationContext,
+  { workId }: ExternalGetWorkBindingsInput
+): Promise<ExternalWorkBindings> {
+  return (await bindingState(context, workId)).bindings;
+}
+
+function assertLibraryIds(
+  ids: readonly string[] | undefined,
+  libraries: readonly { id: string; isUnbound?: boolean | undefined }[],
+  domain: string
+): void {
+  if (!ids) return;
+  const available = new Set(
+    libraries.filter((item) => !item.isUnbound).map(({ id }) => id)
+  );
+  if (ids.some((id) => !available.has(id))) {
+    throw new ExternalControlError(
+      "external.invalid_input",
+      `包含无效或不可绑定的${domain}库 ID。请用 list_libraries 确认。`
+    );
+  }
+}
+
+export async function updateWorkBindings(
+  context: MutationContext,
+  input: ExternalUpdateWorkBindingsInput
+): Promise<ExternalWorkBindings> {
+  const {
+    workId,
+    baseRevision,
+    linkedMaterialLibraryIds,
+    linkedSkillLibraryIds,
+    teamIds
+  } = input;
+  assertNoActiveRun(context, [workId]);
+  const { index, book, teams, bindings } = await bindingState(context, workId);
+  if (bindings.revision !== baseRevision) staleRevision();
+
+  if (teamIds !== undefined) {
+    if (
+      teamIds.some(
+        (id) =>
+          !teams.teams.some(
+            (team) => team.id === id && team.workspaceType === book.bookType
+          )
+      )
+    ) {
+      throw new ExternalControlError(
+        "external.invalid_input",
+        "包含不存在或书型不匹配的团队 ID。请用 list_agent_teams 确认。"
+      );
+    }
+    assertNoActiveRun(context, [workId]);
+    await runCommand(
+      context,
+      "agentTeams.setBookBinding",
+      {
+        bookId: workId,
+        workspaceType: book.bookType,
+        teamIds,
+        expectedTeamIds: bindings.teamIds
+      },
+      AgentTeamCatalogSnapshotSchema
+    );
+    context.broadcastChange({ domain: "agent_team", resourceId: workId });
+    return getWorkBindings(context, { workId });
+  }
+
+  assertLibraryIds(linkedMaterialLibraryIds, index.materials, "素材");
+  assertLibraryIds(linkedSkillLibraryIds, index.skills, "技能");
+  assertNoActiveRun(context, [workId]);
+  const linkedMaterialIds =
+    linkedMaterialLibraryIds ?? bindings.linkedMaterialLibraryIds;
+  const linkedSkillIds =
+    linkedSkillLibraryIds ?? bindings.linkedSkillLibraryIds;
+  if (book.bookType === "mystery") {
+    await runCommand(
+      context,
+      "mystery.updateBindings",
+      {
+        bookId: workId,
+        linkedMaterialIds,
+        linkedSkillIds,
+        expectedRevision: book.revision
+      },
+      MysteryOpenBookResultSchema
+    );
+  } else if (book.bookType === "academic") {
+    await runCommand(
+      context,
+      "catalog.updateBook",
+      {
+        bookId: workId,
+        baseProjectRevision: book.projectRevision,
+        ...(linkedMaterialLibraryIds === undefined
+          ? {}
+          : { linkedMaterialIds }),
+        ...(linkedSkillLibraryIds === undefined ? {} : { linkedSkillIds })
+      },
+      BookSchema
+    );
+  } else {
+    const materialLinks =
+      linkedMaterialLibraryIds === undefined
+        ? book.linkedMaterialIdsByKind
+        : materialIdsToByKind(
+            linkedMaterialIds,
+            index.materials,
+            book.linkedMaterialIdsByKind
+          );
+    const skillLinks =
+      linkedSkillLibraryIds === undefined
+        ? book.linkedSkillIdsByKind
+        : skillIdsToByKind(
+            linkedSkillIds,
+            index.skills,
+            book.linkedSkillIdsByKind
+          );
+    if (book.bookType === "long") {
+      const scopes = book.linkedResourceStageScopes;
+      await runCommand(
+        context,
+        "long.updateBindings",
+        {
+          bookId: workId,
+          linkedMaterialIdsByKind: materialLinks,
+          linkedSkillIdsByKind: skillLinks,
+          expectedUpdatedAt: book.updatedAt,
+          ...(scopes ? { linkedResourceStageScopes: scopes } : {})
+        },
+        LongOpenBookResultSchema
+      );
+    } else {
+      await runCommand(
+        context,
+        "catalog.updateBook",
+        {
+          bookId: workId,
+          baseProjectRevision: book.projectRevision,
+          ...(linkedMaterialLibraryIds === undefined
+            ? {}
+            : { linkedMaterialIdsByKind: materialLinks }),
+          ...(linkedSkillLibraryIds === undefined
+            ? {}
+            : { linkedSkillIdsByKind: skillLinks })
+        },
+        BookSchema
+      );
+    }
+  }
+  context.broadcastChange({ domain: "work", resourceId: workId });
+  return getWorkBindings(context, { workId });
+}

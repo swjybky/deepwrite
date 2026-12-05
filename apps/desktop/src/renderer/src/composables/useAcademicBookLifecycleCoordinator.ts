@@ -396,23 +396,25 @@ export async function executeAcademicManuscriptMutation(
   return result === true;
 }
 
-export async function loadAcademicWritingContext(
-  bookId: string
-): Promise<string | null> {
+export async function loadAcademicWritingContext(bookId: string) {
   const api = resolveCatalogApi();
   if (!api) return null;
-  const response = await api.readWritingContext({ bookId });
-  return response.content;
+  return api.readWritingContext({ bookId });
 }
 
 export async function saveAcademicWritingContext(
   bookId: string,
-  content: string
+  content: string,
+  expectedRevision?: string
 ): Promise<boolean> {
   const api = resolveCatalogApi();
   if (!api) return false;
   try {
-    await api.writeWritingContext({ bookId, content });
+    await api.writeWritingContext({
+      bookId,
+      content,
+      ...(expectedRevision === undefined ? {} : { expectedRevision })
+    });
     return true;
   } catch (error: unknown) {
     uiMessage.error(formatError(error, academicT("settingsSaveFailed")));

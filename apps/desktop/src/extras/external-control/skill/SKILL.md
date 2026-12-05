@@ -19,12 +19,25 @@ DeepWrite is a desktop writing app. These tools operate the user's running copy.
 - Read: `list_works`, `get_work`, `read_document` (one page at a time; continue with `nextOffset` until it is null), `list_libraries`, `get_library`, `read_entry`, `search_text` (one work or library), `list_agent_teams` (pass `teamId` for full settings), `list_trash`.
 - Write: `write_document`, `write_entry`, `manage_work`, `manage_document`, `manage_library`, `manage_entry`, `manage_agent_team`, `save_agent_team` (replaces a whole team; pass its `revision` as `baseRevision`), `restore_trash_item`.
 - App and agent: `get_app_status`, `open_in_app`, `run_agent`, `get_agent_run`, `answer_agent_question`, `stop_agent_run`, `restart_app`.
+- Work structure: `get_catalog_structure`, `manage_catalog_structure`, `get_long_structure`, `preview_long_structure`, `manage_long_structure`, `restore_long_structure`.
+- Work settings: `get_work_context`, `update_work_context`, `get_work_bindings`, `update_work_bindings`.
 - DW presets: `list_presets` (pass `presetId` for full content and `revision`), `save_preset`, `manage_preset`, `preset_test`, `manage_team_preset_member`.
 
 ## Choose how to do the work
 
 - **Do it yourself** with `write_document`, `write_entry` and the `manage_*` tools when the change is specific and you already know the text.
-- **Hand it to DeepWrite's agent** with `run_agent` for creative or academic drafting that should use the user's models, agent team and project context. Adding, moving or deleting long-form chapters or murder-mystery stages/roles/acts/clue rounds can only be done this way (or in the workspace), because `manage_document` covers short, script and academic works only.
+- **Hand it to DeepWrite's agent** with `run_agent` for creative or academic drafting that should use the user's models, agent team and project context. Murder-mystery stages/roles/acts/clue rounds can only be changed this way (or in the workspace). Use the structure tools below for short, script and long-form works; `manage_document` remains available for short, script and academic manuscript sections.
+
+## Structure management
+
+- Short stories and scripts: use `get_catalog_structure({workId})` to read plot stages, character structure, manuscript sections and `projectRevision`. Call `manage_catalog_structure` with that revision as `baseProjectRevision`, a `domain` (`plot`, `character`, or `draft`) and a domain `mutation`. The returned revision is the basis for the next edit. For example, create a manuscript section with `{"type":"createSection","title":"Opening"}` in the draft domain; rename or delete it using the returned section id.
+- Plot definitions and order are shared across all short and script works. Only stage enablement is per-work. Ask the author before modifying shared definitions. Plot and character deletions and destructive character format conversion require `confirmDelete: true`; these are permanent and do not use the external trash. Draft section deletion returns a `trashId` for `restore_trash_item`.
+- Long-form works: `get_long_structure({workId})` returns the structured workspace index, including stable volume, arc, chapter, worldbuilding, character and plot node ids. Create an ordered array of domain `operations` (see the MCP input schema) and pass it with `workId` to `preview_long_structure`. Inspect the impact before applying. Call `manage_long_structure` with the same operations, the preview's `updatedAt` and `preview.confirmation` as `expectedImpact`. Do not guess or edit the confirmation. For instance, create a volume with `{"type":"volume.create","volume":{"id":"volume_new","title":"New volume","order":2,"summary":""}}` (use the next available order and a new id). For a chapter, include its chapter card and canonical project-relative file references as specified by the operation schema. If the impact changes, preview and review again. When the result contains a `restorePoint`, its id can be passed as `restorePointId` to `restore_long_structure` on that work. Later conflicting changes prevent restoration.
+
+## Book-level context and resource bindings
+
+- `get_work_context({workId})` reads the book's writing context (AGENTS.md). Use `update_work_context({workId,baseRevision,content})` to replace it; the revision must come from the latest read. Do not overwrite truncated context.
+- `get_work_bindings({workId})` reads the current library and team assignments. Use `list_libraries` and `list_agent_teams` to locate compatible ids. Pass the current `revision` as `baseRevision` to `update_work_bindings`, and supply only the binding lists that should change. An empty list clears that binding; omitting it leaves it unchanged. To add or remove a single id, edit the returned list and submit the resulting replacement. Change team bindings separately from library bindings. Clearing explicit team bindings returns to the work type's enabled default team, if any.
 
 ## Academic works (`type: "academic"`)
 
@@ -73,7 +86,7 @@ Deleted sections, entries and agent teams stay in the trash for 30 days. Deleted
 7. `waiting_for_user`: the user has to act in DeepWrite. Tell them and keep polling. Automatic edits still saving after the reply keep the run `running`.
 8. `failed` with an `error` naming documents means those edits were not saved, for example because the document changed on disk. `changes` leaves them out. Read those documents again before redoing the step.
 
-The agent's edits save automatically. One exception: the plot structure is shared by every short story and screenplay, so a run that wants to add or change it stops at `waiting_for_input` with a confirmation question. Allow it only if the user asked you to change the plot structure; otherwise ask the user.
+The built-in agent's edits save automatically. One exception: the plot structure is shared by every short story and screenplay, so a run that wants to add or change it stops at `waiting_for_input` with a confirmation question. Allow it only if the user asked you to change the plot structure; otherwise ask the user.
 
 ## When the tools fail
 

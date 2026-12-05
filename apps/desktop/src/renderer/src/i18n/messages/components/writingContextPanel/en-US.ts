@@ -12,6 +12,9 @@ export default {
   saving: "Saving…",
   saveContext: "Save context",
   readingContext: "Reading context…",
+  contextChangedElsewhere:
+    "The context was changed elsewhere. Your draft is still here; copy any text you need to keep before reloading.",
+  discardDraftAndReload: "Discard draft and reload",
   contextReadFailed: "Could not read the context.",
   retryReadingContext: "Retry reading context",
   valueContent: "{arg0} content",

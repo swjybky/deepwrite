@@ -1,4 +1,9 @@
 import { bookBindingsTarget } from "../stores/bookBindingsDialog";
+import {
+  createEnvelope,
+  createShortWorkspaceContentRevision
+} from "@deepwrite/contracts";
+import { systemEventCenter } from "../events/systemEventCenter";
 import type {
   ExportLongManuscriptInput,
   LongBookSummary,
@@ -445,6 +450,7 @@ describe("useLongBookLifecycleCoordinator", () => {
 
     expect(updateBindings).toHaveBeenCalledWith({
       bookId: BOOK_A,
+      expectedUpdatedAt: NOW,
       linkedMaterialIdsByKind: bookSummary(BOOK_A, 9).linkedMaterialIdsByKind,
       linkedSkillIdsByKind: {
         general: ["skill-new"],
@@ -456,6 +462,33 @@ describe("useLongBookLifecycleCoordinator", () => {
     });
     await test.coordinator.dispose();
     expect(bookBindingsTarget.value).toBeNull();
+  });
+
+  it("refuses to overwrite a binding changed externally while the dialog is open", async () => {
+    const test = createHarness();
+    await test.coordinator.handleLongBookAction(bookAction("bind"));
+    vi.mocked(test.session.refreshActiveWorkspace).mockImplementationOnce(
+      async () => {
+        const latest = bookSummary(BOOK_A, 9);
+        latest.linkedSkillIdsByKind.general = ["external-skill"];
+        test.state.longBooks.value = [latest];
+        return true;
+      }
+    );
+    await expect(
+      bookBindingsTarget.value?.saveLibrary({
+        domain: "skill",
+        ids: ["local-skill"],
+        linksByKind: {
+          general: ["local-skill"],
+          plot: [],
+          style: [],
+          other: []
+        }
+      })
+    ).rejects.toThrow();
+    expect(test.api.updateBindings).not.toHaveBeenCalled();
+    await test.coordinator.dispose();
   });
 
   it.each(["delete", "unregister"] as const)(
@@ -720,6 +753,69 @@ describe("useLongBookLifecycleCoordinator", () => {
 
     expect(test.state.structureDialogOpen.value).toBe(true);
     expect(test.session.openBook).not.toHaveBeenCalled();
+  });
+
+  it("refreshes open context on an external change but keeps the draft's original CAS base", async () => {
+    const test = createHarness();
+    await test.coordinator.handleLongBookAction(bookAction("manage-structure"));
+    vi.mocked(test.api.readAgentsMd).mockResolvedValueOnce({
+      bookId: BOOK_A,
+      content: "external update",
+      truncated: false
+    });
+    systemEventCenter.publish(
+      createEnvelope(
+        "externalControl.resource_changed",
+        { domain: "work" as const, resourceId: BOOK_A },
+        { id: "context-event" }
+      )
+    );
+    await flushMicrotasks();
+    expect(test.state.structureAgentsMd.value).toBe("external update");
+    const expectedRevision =
+      createShortWorkspaceContentRevision("# 长篇上下文");
+    vi.mocked(test.api.writeAgentsMd).mockRejectedValueOnce(
+      new Error("stale context")
+    );
+    const completion = {
+      expectedRevision,
+      succeed: vi.fn(),
+      fail: vi.fn(),
+      appliedButRefreshFailed: vi.fn()
+    };
+    await test.coordinator.saveLongAgentsMd("my draft", completion);
+    expect(test.api.writeAgentsMd).toHaveBeenCalledWith({
+      bookId: BOOK_A,
+      content: "my draft",
+      expectedRevision
+    });
+    expect(completion.fail).toHaveBeenCalledOnce();
+    expect(completion.succeed).not.toHaveBeenCalled();
+    expect(test.state.structureAgentsMd.value).toBe("external update");
+    await test.coordinator.dispose();
+  });
+
+  it("allows a known truncated context to be repaired in the desktop dialog", async () => {
+    const test = createHarness();
+    vi.mocked(test.api.readAgentsMd).mockResolvedValueOnce({
+      bookId: BOOK_A,
+      content: "truncated",
+      truncated: true
+    });
+    await test.coordinator.handleLongBookAction(bookAction("manage-structure"));
+    const completion = {
+      expectedRevision: createShortWorkspaceContentRevision("truncated"),
+      succeed: vi.fn(),
+      fail: vi.fn(),
+      appliedButRefreshFailed: vi.fn()
+    };
+    await test.coordinator.saveLongAgentsMd("repaired", completion);
+    expect(test.api.writeAgentsMd).toHaveBeenCalledWith({
+      bookId: BOOK_A,
+      content: "repaired"
+    });
+    expect(completion.succeed).toHaveBeenCalledOnce();
+    await test.coordinator.dispose();
   });
 
   it("loads AGENTS.md when opening structure management and saves it without a structure mutation", async () => {

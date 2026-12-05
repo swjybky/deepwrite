@@ -986,6 +986,19 @@ export class FolderCatalogStore {
         projectDirectory,
         input.bookId
       );
+      if (input.expectedRevision !== undefined) {
+        const current = await readOrCreateWritingContext(
+          projectDirectory,
+          manifest.bookType
+        );
+        const revision = createShortWorkspaceContentRevision(current.content);
+        if (current.truncated || revision !== input.expectedRevision) {
+          throw new FolderCatalogConflictError(
+            input.expectedRevision,
+            revision
+          );
+        }
+      }
       await writeWritingContextFile(projectDirectory, input.content);
       return WriteWritingContextResultSchema.parse({
         bookId: input.bookId,

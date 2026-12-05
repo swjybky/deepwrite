@@ -22,17 +22,21 @@ const component = Object.assign({}, BookBindingsDialog, {
 const { saveTeam, toastError, teamCatalog, snapshot } = vi.hoisted(() => ({
   saveTeam: vi.fn(),
   toastError: vi.fn(),
-  teamCatalog: { value: null as unknown },
+  teamCatalog: {
+    value: null as unknown,
+    mounted: undefined as { value: unknown } | undefined
+  },
   snapshot: { value: {} as unknown }
 }));
 vi.mock("../composables/useBookAgentTeamBinding", async () => {
   const { ref } = await import("vue");
   return {
     saveBookAgentTeamBinding: saveTeam,
-    useBookAgentTeamCatalog: () => ({
-      catalog: ref(teamCatalog.value),
-      loaded: ref(true)
-    })
+    useBookAgentTeamCatalog: () => {
+      const catalog = ref(teamCatalog.value);
+      teamCatalog.mounted = catalog;
+      return { catalog, loaded: ref(true) };
+    }
   };
 });
 vi.mock("../ui-feedback", () => ({
@@ -152,6 +156,7 @@ function invoke(node: Node, name: string) {
 afterEach(() => {
   bookBindingsTarget.value = null;
   teamCatalog.value = null;
+  teamCatalog.mounted = undefined;
   snapshot.value = null;
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -248,6 +253,85 @@ it("lists every binding at once and unbinds from the overview", async () => {
     expect(saveTeam).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ bookId: "book-1", teamIds: [] })
     );
+  } finally {
+    app.unmount();
+  }
+});
+
+it("refreshes a clean team binding and saves with its latest observed ids", async () => {
+  const teams = [
+    { id: "t1", name: "团队甲", workspaceType: "short" },
+    { id: "t2", name: "团队乙", workspaceType: "short" }
+  ];
+  teamCatalog.value = {
+    teams,
+    enabledTeamIds: {},
+    bookBindings: { "book-1": ["t1"] }
+  };
+  const { app, element } = mount();
+  try {
+    element("aria-label", "解除绑定 团队甲");
+    teamCatalog.mounted!.value = {
+      teams,
+      enabledTeamIds: {},
+      bookBindings: { "book-1": ["t2"] }
+    };
+    await nextTick();
+    expect(
+      find(body, (node) => node.props["aria-label"] === "解除绑定 团队甲")
+    ).toBeUndefined();
+    expect(element("type", "submit").props.disabled).toBe(true);
+    invoke(element("aria-label", "解除绑定 团队乙"), "onClick");
+    await nextTick();
+    await invoke(element("class", "book-bindings-form"), "onSubmit");
+    expect(saveTeam).toHaveBeenCalledExactlyOnceWith({
+      bookId: "book-1",
+      workspaceType: "short",
+      teamIds: [],
+      expectedTeamIds: ["t2"]
+    });
+  } finally {
+    app.unmount();
+  }
+});
+
+it("keeps dirty team edits when an external binding update arrives and submits the original CAS base", async () => {
+  const teams = [
+    { id: "t1", name: "团队甲", workspaceType: "short" },
+    { id: "t2", name: "团队乙", workspaceType: "short" },
+    { id: "t3", name: "团队丙", workspaceType: "short" }
+  ];
+  teamCatalog.value = {
+    teams,
+    enabledTeamIds: {},
+    bookBindings: { "book-1": ["t1"] }
+  };
+  const { app, element, checkbox } = mount();
+  try {
+    invoke(element("id", "book-bindings-tab-team"), "onClick");
+    await nextTick();
+    invoke(checkbox("团队乙"), "onChange");
+    await nextTick();
+    teamCatalog.mounted!.value = {
+      teams,
+      enabledTeamIds: {},
+      bookBindings: { "book-1": ["t3"] }
+    };
+    await nextTick();
+    expect(checkbox("团队甲").props.checked).toBe(true);
+    expect(checkbox("团队乙").props.checked).toBe(true);
+    expect(checkbox("团队丙").props.checked).toBe(false);
+    saveTeam.mockRejectedValueOnce(new Error("binding conflict"));
+    await invoke(element("class", "book-bindings-form"), "onSubmit");
+    expect(saveTeam).toHaveBeenCalledExactlyOnceWith({
+      bookId: "book-1",
+      workspaceType: "short",
+      teamIds: ["t1", "t2"],
+      expectedTeamIds: ["t1"]
+    });
+    expect(bookBindingsTarget.value).not.toBeNull();
+    expect(checkbox("团队乙").props.checked).toBe(true);
+    expect(toastError).toHaveBeenCalled();
   } finally {
     app.unmount();
   }

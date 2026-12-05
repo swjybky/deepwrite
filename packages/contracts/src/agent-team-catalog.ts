@@ -197,7 +197,8 @@ export const AgentTeamBookBindingInputSchema = z
     bookId: AgentTeamBookIdSchema,
     workspaceType: AgentTeamWorkspaceTypeSchema,
     /** Empty removes the binding and returns the book to the enabled team. */
-    teamIds: LinkedAgentTeamIdsSchema
+    teamIds: LinkedAgentTeamIdsSchema,
+    expectedTeamIds: LinkedAgentTeamIdsSchema.optional()
   })
   .strict();
 export type AgentTeamBookBindingInput = z.infer<

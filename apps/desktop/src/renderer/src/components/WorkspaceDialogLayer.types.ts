@@ -1,3 +1,4 @@
+import type { WritingContextSaveCompletion } from "./WritingContextPanel.vue";
 import type { LibraryPackageExportDialogState } from "../composables/useLibraryPackageCoordinator";
 import type {
   Book,
@@ -410,7 +411,10 @@ export interface WorkspaceDialogLayerEmits {
     mutation: CharacterStructureMutation,
     completion: DialogMutationCompletion
   ];
-  saveWritingContext: [content: string, completion: DialogMutationCompletion];
+  saveWritingContext: [
+    content: string,
+    completion: WritingContextSaveCompletion
+  ];
   closeCharacterItem: [];
   submitCharacterItem: [title: string];
   closeExportShort: [];

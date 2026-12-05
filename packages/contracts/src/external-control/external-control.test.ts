@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { createEnvelope } from "../envelope";
 import {
   EXTERNAL_CONTROL_PROTOCOL_VERSION,
@@ -26,6 +27,56 @@ describe("external control tools", () => {
       // Several MCP clients reject top-level unions in tool schemas.
       expect(schema).not.toHaveProperty("oneOf");
       expect(schema).not.toHaveProperty("anyOf");
+    }
+  });
+
+  it("keeps existing MCP input JSON schemas when serializing the new domain schemas", () => {
+    const added = new Set([
+      "get_catalog_structure",
+      "manage_catalog_structure",
+      "get_long_structure",
+      "preview_long_structure",
+      "manage_long_structure",
+      "restore_long_structure",
+      "get_work_context",
+      "update_work_context",
+      "get_work_bindings",
+      "update_work_bindings"
+    ]);
+    for (const tool of EXTERNAL_CONTROL_TOOLS.filter(
+      ({ name }) => !added.has(name)
+    )) {
+      const { $schema: _draft, ...previous } = z.toJSONSchema(tool.inputSchema);
+      expect(externalControlToolInputJsonSchema(tool)).toEqual({
+        ...previous,
+        type: "object"
+      });
+    }
+  });
+
+  it("exposes book structure and settings with the correct read/write policy", () => {
+    for (const name of [
+      "get_catalog_structure",
+      "get_long_structure",
+      "preview_long_structure",
+      "get_work_context",
+      "get_work_bindings"
+    ]) {
+      expect(findExternalControlTool(name)?.annotations.readOnlyHint).toBe(
+        true
+      );
+    }
+    for (const name of [
+      "manage_catalog_structure",
+      "manage_long_structure",
+      "restore_long_structure",
+      "update_work_context",
+      "update_work_bindings"
+    ]) {
+      expect(findExternalControlTool(name)?.annotations).toMatchObject({
+        readOnlyHint: false,
+        idempotentHint: false
+      });
     }
   });
 

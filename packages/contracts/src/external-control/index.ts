@@ -6,3 +6,6 @@ export * from "./read-tools";
 export * from "./run-tools";
 export * from "./tools";
 export * from "./write-tools";
+export * from "./catalog-structure-tools";
+export * from "./long-structure-tools";
+export * from "./book-settings-tools";

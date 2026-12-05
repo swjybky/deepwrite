@@ -142,7 +142,8 @@ export type ReadWritingContextResult = z.infer<
 export const WriteWritingContextInputSchema = z
   .object({
     bookId: WritingContextBookIdSchema,
-    content: z.string().max(WRITING_CONTEXT_MAX_CHARACTERS * 2)
+    content: z.string().max(WRITING_CONTEXT_MAX_CHARACTERS * 2),
+    expectedRevision: z.string().min(1).max(256).optional()
   })
   .strict()
   .superRefine((value, context) => {

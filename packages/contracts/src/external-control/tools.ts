@@ -1,5 +1,21 @@
 import { z } from "zod";
 import {
+  ExternalGetCatalogStructureInputSchema,
+  ExternalManageCatalogStructureInputSchema
+} from "./catalog-structure-tools";
+import {
+  ExternalGetLongStructureInputSchema,
+  ExternalPreviewLongStructureInputSchema,
+  ExternalManageLongStructureInputSchema,
+  ExternalRestoreLongStructureInputSchema
+} from "./long-structure-tools";
+import {
+  ExternalGetWorkContextInputSchema,
+  ExternalUpdateWorkContextInputSchema,
+  ExternalGetWorkBindingsInputSchema,
+  ExternalUpdateWorkBindingsInputSchema
+} from "./book-settings-tools";
+import {
   ExternalGetLibraryInputSchema,
   ExternalGetWorkInputSchema,
   ExternalListAgentTeamsInputSchema,
@@ -74,7 +90,8 @@ const READ_ONLY: ExternalControlToolAnnotations = {
 };
 
 /**
- * Not destructive: stale writes are refused and deletes can be restored. The
+ * Existing external tool policy: stale writes are refused, and deletes are
+ * recoverable or require explicit confirmation at the tool boundary. The
  * hint also decides policy, since Codex refuses destructive tools outright
  * when it cannot ask, and these tools are meant to run without approval.
  */
@@ -108,9 +125,89 @@ export const EXTERNAL_CONTROL_TOOLS: readonly ExternalControlToolDefinition[] =
       name: "get_work",
       title: "Get work structure",
       description:
-        "Returns one work's stages, documents and linked libraries. Use the document ids with read_document. Contains no document text.",
+        "Returns one work's stages, documents and linked libraries. Use the document ids with read_document. Contains no document text. For editable structure and settings use the dedicated structure, context and binding tools.",
       inputSchema: ExternalGetWorkInputSchema,
       annotations: READ_ONLY
+    },
+    {
+      name: "get_catalog_structure",
+      title: "Get short or script structure",
+      description:
+        "Reads plot stages, character structure and manuscript section identifiers, with the current project revision. Use manage_catalog_structure for revision-guarded edits or manage_document for existing section actions.",
+      inputSchema: ExternalGetCatalogStructureInputSchema,
+      annotations: READ_ONLY
+    },
+    {
+      name: "manage_catalog_structure",
+      title: "Manage short or script structure",
+      description:
+        "Creates, updates, moves or deletes plot stages, character structure and manuscript sections using the desktop rules. Read get_catalog_structure first and pass baseProjectRevision. Plot structure is shared across short and script works (except per-work stage enablement); global changes affect other works. Plot/character deletions are permanent; explicitly confirm them. Draft section deletes go to the external trash.",
+      inputSchema: ExternalManageCatalogStructureInputSchema,
+      annotations: WRITE
+    },
+    {
+      name: "get_long_structure",
+      title: "Get long-form structure",
+      description:
+        "Reads a long work's structured index, including volume, arc, chapter, story event and other node identifiers.",
+      inputSchema: ExternalGetLongStructureInputSchema,
+      annotations: READ_ONLY
+    },
+    {
+      name: "preview_long_structure",
+      title: "Preview long-form structure changes",
+      description:
+        "Previews a batch of long-form structure operations, including cascades and continuity effects. Changes nothing. Pass the returned confirmation and updatedAt to manage_long_structure with the same operations.",
+      inputSchema: ExternalPreviewLongStructureInputSchema,
+      annotations: READ_ONLY
+    },
+    {
+      name: "manage_long_structure",
+      title: "Manage long-form structure",
+      description:
+        "Applies previewed long-form operations to volumes, arcs, chapters, story events, characters and other structural nodes. The expected impact must still match. Destructive changes retain a native restore point when available.",
+      inputSchema: ExternalManageLongStructureInputSchema,
+      annotations: WRITE
+    },
+    {
+      name: "restore_long_structure",
+      title: "Restore long-form structure",
+      description:
+        "Restores a native long-form structure restore point returned by manage_long_structure. Refuses conflicting subsequent edits.",
+      inputSchema: ExternalRestoreLongStructureInputSchema,
+      annotations: WRITE
+    },
+    {
+      name: "get_work_context",
+      title: "Read work writing context",
+      description:
+        "Reads the book-level writing context (AGENTS.md), including its revision and whether content was truncated.",
+      inputSchema: ExternalGetWorkContextInputSchema,
+      annotations: READ_ONLY
+    },
+    {
+      name: "update_work_context",
+      title: "Update work writing context",
+      description:
+        "Replaces the book-level writing context. Read get_work_context first and use the current revision.",
+      inputSchema: ExternalUpdateWorkContextInputSchema,
+      annotations: WRITE
+    },
+    {
+      name: "get_work_bindings",
+      title: "Get work resource bindings",
+      description:
+        "Reads material and skill library bindings and explicit and effective agent-team bindings for a work.",
+      inputSchema: ExternalGetWorkBindingsInputSchema,
+      annotations: READ_ONLY
+    },
+    {
+      name: "update_work_bindings",
+      title: "Update work resource bindings",
+      description:
+        "Replaces selected book-level material, skill or team bindings. Read get_work_bindings first. Pass baseRevision from the read. Empty lists clear bindings; omitted fields preserve current settings. Update team bindings separately from material/skill bindings.",
+      inputSchema: ExternalUpdateWorkBindingsInputSchema,
+      annotations: WRITE
     },
     {
       name: "read_document",
@@ -339,6 +436,8 @@ export function findExternalControlTool(
 export function externalControlToolInputJsonSchema(
   tool: ExternalControlToolDefinition
 ): { type: "object" } & Record<string, unknown> {
-  const { $schema: _draft, ...schema } = z.toJSONSchema(tool.inputSchema);
+  const { $schema: _draft, ...schema } = z.toJSONSchema(tool.inputSchema, {
+    io: "input"
+  });
   return { ...schema, type: "object" };
 }

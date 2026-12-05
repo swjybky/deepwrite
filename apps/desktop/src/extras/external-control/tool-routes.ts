@@ -16,6 +16,16 @@ import {
   type ExternalRestartAppResult,
   type ExternalRunAgentInput,
   type ExternalWindowRequest,
+  type ExternalGetCatalogStructureInput,
+  type ExternalManageCatalogStructureInput,
+  type ExternalGetLongStructureInput,
+  type ExternalPreviewLongStructureInput,
+  type ExternalManageLongStructureInput,
+  type ExternalRestoreLongStructureInput,
+  type ExternalGetWorkContextInput,
+  type ExternalUpdateWorkContextInput,
+  type ExternalGetWorkBindingsInput,
+  type ExternalUpdateWorkBindingsInput,
   type ExternalGetLibraryInput,
   type ExternalGetWorkInput,
   type ExternalListAgentTeamsInput,
@@ -61,6 +71,22 @@ import {
   savePreset
 } from "./preset-tools";
 import { searchText } from "./search-text";
+import {
+  getCatalogStructure,
+  manageCatalogStructure
+} from "./catalog-structure-tools";
+import {
+  getLongStructure,
+  previewLongStructure,
+  manageLongStructure,
+  restoreLongStructure
+} from "./long-structure-tools";
+import {
+  getWorkContext,
+  updateWorkContext,
+  getWorkBindings,
+  updateWorkBindings
+} from "./book-settings-tools";
 import { manageDocument } from "./section-write-tools";
 import { listAgentTeams } from "./team-read-tools";
 import { manageTeamPresetMember } from "./team-preset-member-tools";
@@ -146,6 +172,50 @@ export async function callExternalControlTool(
         return listWorks(state.core, input<ExternalListWorksInput>());
       case "get_work":
         return getWork(state.core, input<ExternalGetWorkInput>());
+      case "get_catalog_structure":
+        return getCatalogStructure(
+          mutation,
+          input<ExternalGetCatalogStructureInput>()
+        );
+      case "manage_catalog_structure":
+        return manageCatalogStructure(
+          mutation,
+          input<ExternalManageCatalogStructureInput>()
+        );
+      case "get_long_structure":
+        return getLongStructure(
+          mutation,
+          input<ExternalGetLongStructureInput>()
+        );
+      case "preview_long_structure":
+        return previewLongStructure(
+          mutation,
+          input<ExternalPreviewLongStructureInput>()
+        );
+      case "manage_long_structure":
+        return manageLongStructure(
+          mutation,
+          input<ExternalManageLongStructureInput>()
+        );
+      case "restore_long_structure":
+        return restoreLongStructure(
+          mutation,
+          input<ExternalRestoreLongStructureInput>()
+        );
+      case "get_work_context":
+        return getWorkContext(mutation, input<ExternalGetWorkContextInput>());
+      case "update_work_context":
+        return updateWorkContext(
+          mutation,
+          input<ExternalUpdateWorkContextInput>()
+        );
+      case "get_work_bindings":
+        return getWorkBindings(mutation, input<ExternalGetWorkBindingsInput>());
+      case "update_work_bindings":
+        return updateWorkBindings(
+          mutation,
+          input<ExternalUpdateWorkBindingsInput>()
+        );
       case "read_document":
         return readDocument(state.core, input<ExternalReadDocumentInput>());
       case "search_text":

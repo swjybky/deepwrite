@@ -1,3 +1,4 @@
+import { AgentTeamBindingConflictError } from "./agent-team-config-error";
 import { withConfigurationLock } from "./configuration-lock";
 import {
   BuiltinSubagentSettingsSchema,
@@ -420,6 +421,13 @@ export class AgentTeamConfigStore {
   ): Promise<AgentTeamCatalogSnapshot> {
     const input = AgentTeamBookBindingInputSchema.parse(rawInput);
     return this.updateBookBindings((bindings, snapshot) => {
+      if (
+        input.expectedTeamIds !== undefined &&
+        JSON.stringify(bindings[input.bookId] ?? []) !==
+          JSON.stringify(input.expectedTeamIds)
+      ) {
+        throw new AgentTeamBindingConflictError();
+      }
       for (const teamId of input.teamIds) {
         if (
           this.requireTeam(snapshot, teamId).workspaceType !==

@@ -10,6 +10,7 @@ import {
   applyLongDocumentWriteToIndex,
   applyLongDocumentWriteToSummary,
   longAgentsMdCharacterCount,
+  createShortWorkspaceContentRevision,
   type LongBook,
   type LongWriteDocumentIndexPatch
 } from "@deepwrite/contracts";
@@ -97,6 +98,12 @@ export async function updateBindings(
   const canonical = await secureDirectory(projectDirectory, "长篇项目目录");
   return await ctx.runExclusive(canonical, async () => {
     const loaded = await loadProject(ctx, canonical);
+    if (
+      input.expectedUpdatedAt !== undefined &&
+      loaded.manifest.updatedAt !== input.expectedUpdatedAt
+    ) {
+      throw new LongDocumentConflictError();
+    }
     const timestamp = ctx.timestamp();
     const nextIndex = LongWorkspaceIndexSnapshotSchema.parse({
       ...loaded.index,
@@ -230,7 +237,8 @@ export async function readAgentsMd(
 export async function writeAgentsMd(
   ctx: LongProjectStoreContext,
   projectDirectory: string,
-  content: string
+  content: string,
+  expectedRevision?: string
 ): Promise<void> {
   const canonical = await secureDirectory(projectDirectory, "长篇项目目录");
   return await ctx.runExclusive(canonical, async () => {
@@ -241,13 +249,25 @@ export async function writeAgentsMd(
       );
     }
     const existing = await tryReadAgentsMdFile(canonical);
+    if (expectedRevision !== undefined) {
+      const current = sliceAgentsMdContent(
+        existing?.content ?? DEFAULT_LONG_AGENTS_MD
+      );
+      if (
+        current.truncated ||
+        createShortWorkspaceContentRevision(current.content) !==
+          expectedRevision
+      ) {
+        throw new LongDocumentConflictError();
+      }
+    }
     await commitLongProjectTransaction({
       projectRoot: canonical,
       operations: [
         {
           path: LONG_AGENTS_MD_PATH,
           content,
-          ...(existing ? {} : { expectedSha256: null })
+          expectedSha256: existing ? existing.sha256 : null
         }
       ],
       maxFileBytes: MAX_LEDGER_RECORD_BYTES

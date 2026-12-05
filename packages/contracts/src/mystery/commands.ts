@@ -76,7 +76,8 @@ export const MysteryUpdateBindingsInputSchema = z
   .object({
     bookId: MysteryBookIdSchema,
     linkedMaterialIds: UniqueLibraryIdListSchema,
-    linkedSkillIds: UniqueLibraryIdListSchema
+    linkedSkillIds: UniqueLibraryIdListSchema,
+    expectedRevision: z.number().int().nonnegative().optional()
   })
   .strict();
 export type MysteryUpdateBindingsInput = z.infer<

@@ -1,6 +1,6 @@
 # 外部智能体与回收站
 
-最近实测：2026-12-02，全程用 dwtest 驱动。
+最近实测：2026-12-05（新增 MCP 结构、上下文、绑定工具，dwtest 隔离实例及 MCP stdio 桥接）；设置和回收站界面路径于 2026-12-02 实测。
 
 用户在「设置 → 外部智能体」管理本机 MCP 接入：开关外部控制权限、查看各客户端接入命令、管理已允许的智能体列表（支持撤销）、查看外部智能体操作日志，以及在「回收站」恢复外部智能体删除的作品、资料库或团队。
 
@@ -9,6 +9,8 @@
 - `external-panel-inspect` 打开「设置 → 外部智能体」，核对总开关、7 个客户端接入方式标签、已允许列表与最近操作记录。
 - `external-revoke-client` 对非 `deepwrite-dwtest` 的已允许客户端点击「撤销」，列表与 `external-control.json` 同步移除。
 - `external-trash-restore` 外部智能体通过 `manage_work` 删除作品后，在「回收站」点「恢复」，作品回到列表且从 `list_trash` 消失。
+- `external-work-structure` 外部 MCP 读写短篇、剧本、长篇结构，校验全局剧情阶段、版本冲突、长篇影响确认和恢复。
+- `external-work-settings` 外部 MCP 读写书籍上下文及素材、技能、团队绑定，并核对保存与界面刷新。
 - `external-approval-native` 新外部客户端首次接入的系统原生批准框（`verified-unreachable`，会弹在用户屏幕上且默认拒绝）。
 
 ## How to get to it (user POV)
@@ -16,7 +18,7 @@
 - 「作 作者」→「设置」→「外部智能体」。
 - 在「已允许的智能体」右侧点「撤销」移除客户端授权。
 - 在「回收站」对应条目的右侧点「恢复」还原被外部智能体删除的项目。
-- 外部控制接口：`list_trash`、`restore_trash_item`。
+- 外部控制接口：`list_trash`、`restore_trash_item`，以及新增的作品结构、上下文及绑定工具（无需点 UI）。
 
 ## Driving it with dwtest
 
@@ -33,6 +35,10 @@ Preconditions:
 - **从回收站恢复作品。** 找到「回收站测试」对应的「恢复」按钮（位于首项时为 `--nth 0`），运行 `pnpm -s dwtest ui click --role button --name 恢复 --nth 0`。截图保存至 `<日期>-external-control/2-after-restore.png`，保存 `ui snapshot --role main --nth 1 --out <日期>-external-control/2-after-restore.aria.txt`。
 - **第二视角核对恢复。** `pnpm -s dwtest app call list_trash` 不再包含「回收站测试」；`pnpm -s dwtest app call list_works` 重新列出 `title: "回收站测试"`。
 - **验证撤销客户端（使用测试桩客户端）。** 若需测撤销，先在 `~/.deepwrite-verify/envs/default/profile/config/external-control.json` 的 `clients` 末尾追加一个假客户端（如 `probe-client`），在设置里切到其他分类再切回「外部智能体」刷新列表，对 `probe-client` 对应的「撤销」按钮（`--nth 1`）点击后，核对界面与 `external-control.json` 中该项消失，且 `dwtest app call get_app_status` 仍正常。
+- **外部结构变更。** 对隔离实例的短篇/剧本调用 `get_catalog_structure`，记录 `projectRevision`，以 `manage_catalog_structure` 的 `domain: "draft", mutation: {type: "createSection", title: "MCP新建小节"}` 创建小节；用返回的小节 id、最新 revision 改名及删除，删除结果的 `trashId` 可恢复。剧情阶段 `domain: "plot"` 的定义变更影响所有短篇、剧本，删除需 `confirmDelete: true`。第二视角检查 `get_work` 和创作空间侧栏。
+- **长篇结构变更。** 先对长篇调用 `get_long_structure`，取卷、章等 id。将操作数组传给 `preview_long_structure`，核对影响后以同一数组、`updatedAt` 和 `expectedImpact: preview.confirmation` 调 `manage_long_structure`。例如 `{type: "volume.create", volume: {id: "volume_mcp", title: "MCP新卷", order: 2, summary: ""}}`（order 使用当前卷数 + 1）。删除操作返回恢复点时可调 `restore_long_structure`。展开侧栏正文、分卷，核对卷章标题与磁盘文档。
+- **书籍上下文和绑定。** 调用 `get_work_context`，以返回 revision 调用 `update_work_context` 写入测试内容，再次读取并核对书籍目录的 `AGENTS.md`。调用 `get_work_bindings`，从 `list_libraries`、`list_agent_teams` 选择 id，以 `update_work_bindings` 和最新 revision 替换相应 `linkedMaterialLibraryIds`、`linkedSkillLibraryIds` 或单独的 `teamIds`；空列表解绑。第二视角通过 `get_work` 和书籍绑定详情核对。旧 revision、跨类型团队和错误库 id 应被拒绝。
+- **并发刷新。** 打开测试短篇的「管理 → 短篇上下文」，先通过外部工具更新，确认面板直接显示新内容。再输入未保存草稿并从外部更新，草稿仍在，单击「保存上下文」不会覆盖外部版本；通过「放弃草稿并重新加载」显示最新文本。打开「绑定」面板时从外部解绑及重绑团队，核对「团队」数量与项实时更新。
 - **日志。** `pnpm -s dwtest logs --errors --since before-external` 为 `clean: true`。
 
 ## Gotchas

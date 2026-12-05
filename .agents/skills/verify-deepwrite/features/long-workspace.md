@@ -37,4 +37,4 @@ Preconditions:
 - 长篇正文编辑器的输入框可访问名随章名变化，格式为 `<章名>正文`（如 `第一章正文`），不是短篇的 `文本内容编辑器`。
 - 新建分卷和新小节的确认按钮名称都是「确认新建」，必须加 `--dialog --exact`。
 - 自动保存防抖约 800ms，填完正文后至少等待 1 秒再读控制接口或磁盘。
-- 外部控制接口的 `manage_document` 不支持直接新增/删除长篇结构化文档（参数会被拒绝），核对长篇请用 `get_work` 和 `read_document`。
+- 外部控制接口的旧 `manage_document` 仍不支持长篇结构化文档。新增长篇结构变更须通过 `get_long_structure`、`preview_long_structure`、`manage_long_structure`，具体步骤见 [外部智能体与回收站](./external-control.md)。长篇正文仍用 `read_document`/ `write_document`。
