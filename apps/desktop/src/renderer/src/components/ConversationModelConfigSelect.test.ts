@@ -109,7 +109,6 @@ vi.mock("./PopupSelect.vue", async (importOriginal) => {
   };
 });
 vi.mock("./PromptAttachmentList.vue", () => ({ default: () => null }));
-vi.mock("./ComposerMoreSettings.vue", () => ({ default: () => null }));
 
 const CompiledComposer = Object.assign({}, ConversationComposer, {
   render: compileClientRender(

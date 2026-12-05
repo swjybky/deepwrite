@@ -225,6 +225,12 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
+@container composer (max-width: 24rem) {
+  .context-compaction-pending {
+    display: none;
+  }
+}
+
 .context-compaction-panel {
   position: fixed;
   z-index: 1600;

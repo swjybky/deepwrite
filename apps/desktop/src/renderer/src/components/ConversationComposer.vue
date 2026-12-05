@@ -50,7 +50,6 @@ import ContextWindowIndicator from "./ContextWindowIndicator.vue";
 import ConversationModelConfigSelect from "./ConversationModelConfigSelect.vue";
 import PopupSelect from "./PopupSelect.vue";
 import ComposerContextBar from "./ComposerContextBar.vue";
-import ComposerMoreSettings from "./ComposerMoreSettings.vue";
 import ComposerQueuedMessages from "./ComposerQueuedMessages.vue";
 import OfficialAgentQueueBanner from "./OfficialAgentQueueBanner.vue";
 import VoiceInputBar from "./VoiceInputBar.vue";
@@ -427,13 +426,6 @@ watch(
   { immediate: true }
 );
 
-const hasMoreToolbarItems = computed(
-  () =>
-    settingsStore.generalSettings.showContextUsage ||
-    (settingsStore.generalSettings.contextCompaction.showManualButton &&
-      !props.messagesEmpty)
-);
-
 const approvalModeLabel = computed(
   () =>
     props.approvalOptions.find((option) => option.value === props.approvalMode)
@@ -728,21 +720,19 @@ defineExpose({ focusInput });
               </ConversationModelConfigSelect>
             </div>
             <div class="composer-actions">
-              <ComposerMoreSettings v-if="hasMoreToolbarItems">
-                <ContextWindowIndicator
-                  v-if="settingsStore.generalSettings.showContextUsage"
-                  :messages="messages"
-                  :model="selectedModel"
-                />
-                <ContextCompactionButton
-                  v-if="
-                    settingsStore.generalSettings.contextCompaction
-                      .showManualButton && !messagesEmpty
-                  "
-                  :session-id="currentSessionId"
-                  :disabled="responding"
-                />
-              </ComposerMoreSettings>
+              <ContextWindowIndicator
+                v-if="settingsStore.generalSettings.showContextUsage"
+                :messages="messages"
+                :model="selectedModel"
+              />
+              <ContextCompactionButton
+                v-if="
+                  settingsStore.generalSettings.contextCompaction
+                    .showManualButton && !messagesEmpty
+                "
+                :session-id="currentSessionId"
+                :disabled="responding"
+              />
               <button
                 class="round-tool-button"
                 type="button"
