@@ -10,7 +10,16 @@ export default {
   worldbuildingCategory: "Worldbuilding category",
   featureSettings: "Feature settings",
   worldbuildingEntryLayout: "Worldbuilding entry layout",
+  entryListValueItems: "{arg0} entries",
+  singleDocumentNote: "Single continuous document",
   continuousTextValueCharacters: "Continuous text · {arg0} characters",
+  enable: "Enable",
+  disable: "Disable",
+  toggleStructureLabel: "{action} {name}",
+  disabledTag: "Disabled",
+  readOnlyTag: "Read-only",
+  migrationEvidenceReadOnlyNote:
+    "Read-only migration evidence preserved for reference.",
   newCharacterType: "New character type",
   editCharacterType: "Edit character type",
   newWorldbuildingCategory: "New worldbuilding category",
@@ -37,14 +46,14 @@ export default {
   noWorldbuildingCategoriesYetCreateTheFirstOne:
     "No worldbuilding categories yet. Create the first one.",
   characterTypesManageCategoriesOnlyCharacterContentAlwaysUses:
-    "Character types manage categories only. Character content always uses continuous text.",
+    "Enabled state applies to this book. Disabled character types are hidden from the resource tree and the agent, and restore when re-enabled. Character types manage categories only; character content always uses continuous text.",
   creationGeneratesStableIDsAndAllMatchingEmptyFile:
     "Creation generates stable IDs and all matching empty file references.",
   readOnlyMigrationEvidence: " · Read-only migration evidence",
   reorderingChangesOnlyTheDisplayOrderOfCharacterTypes:
     "Reordering changes only the display order of character types. Characters retain both core profile and relationship documents.",
   reorderingChangesOnlyTheDisplayOrderOfWorldbuildingCategories:
-    "Reordering changes only the display order of worldbuilding categories. Existing content is preserved.",
+    "Enabled state applies to this book. Disabled categories are hidden from the resource tree and the agent, and restore when re-enabled. Reordering changes display order only.",
   chooseTheLayoutForOverviewsAndEntriesInList:
     "Choose the layout for overviews and entries in list-style worldbuilding categories. The left tree nests them under their category.",
   selectWorldbuildingEntryLayout: "Select worldbuilding entry layout",

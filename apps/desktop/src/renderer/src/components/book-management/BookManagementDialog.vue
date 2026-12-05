@@ -1,10 +1,14 @@
 <script lang="ts">
+import type { IconName } from "../../types/workspace";
+
 export interface BookManagementSection<Id extends string = string> {
   id: Id;
   group: "structure" | "settings" | "context";
   label: string;
   title?: string;
   description?: string;
+  icon?: IconName;
+  badge?: string | number | undefined;
 }
 </script>
 
@@ -31,6 +35,16 @@ const dialog = ref<HTMLElement>();
 const content = ref<HTMLElement>();
 let trigger: HTMLElement | null = null;
 let childTrigger: HTMLElement | null = null;
+
+const DEFAULT_GROUP_ICON: Record<BookManagementSection["group"], IconName> = {
+  structure: "list",
+  settings: "settings",
+  context: "file"
+};
+
+function sectionIcon(section: BookManagementSection<Id>): IconName {
+  return section.icon ?? DEFAULT_GROUP_ICON[section.group];
+}
 
 const groups = computed(() =>
   (["structure", "settings", "context"] as const)
@@ -75,12 +89,16 @@ function handleKeys(event: KeyboardEvent): void {
   const element = modal();
   if (
     !element ||
-    (event.target as HTMLElement)?.closest?.(".popup-select-menu")
+    (event.target as HTMLElement)?.closest?.(".popup-select-menu") ||
+    (event.target as HTMLElement)?.closest?.(".book-management-row-menu")
   )
     return;
-  if (event.key === "Escape" && !props.childOpen) {
-    event.preventDefault();
-    emit("close");
+  if (event.key === "Escape") {
+    if (document.querySelector(".book-management-row-menu")) return;
+    if (!props.childOpen) {
+      event.preventDefault();
+      emit("close");
+    }
   }
   if (event.key !== "Tab") return;
   const items = focusable(element);
@@ -209,15 +227,31 @@ onBeforeUnmount(restoreTrigger);
               :key="group.id"
               class="book-management-nav-group"
             >
-              <strong>{{ group.label }}</strong>
+              <span class="book-management-nav-group-title">{{
+                group.label
+              }}</span>
               <button
                 v-for="section in group.sections"
                 :key="section.id"
+                class="book-management-nav-item"
                 type="button"
                 :aria-current="section.id === active || undefined"
                 @click="emit('select', section.id)"
               >
-                {{ section.label }}
+                <AppIcon
+                  :name="sectionIcon(section)"
+                  :size="15"
+                  class="book-management-nav-icon"
+                />
+                <span class="book-management-nav-label">{{
+                  section.label
+                }}</span>
+                <span
+                  v-if="section.badge !== undefined && section.badge !== ''"
+                  class="book-management-nav-badge"
+                >
+                  {{ section.badge }}
+                </span>
               </button>
             </div>
           </nav>

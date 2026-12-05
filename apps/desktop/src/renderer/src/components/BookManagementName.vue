@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { createScopedTranslator } from "../i18n";
+import AppIcon from "./AppIcon.vue";
 
 const t = createScopedTranslator("components.longBookActionMenu");
 
@@ -12,15 +13,21 @@ const emit = defineEmits<{ rename: [] }>();
 
 <template>
   <div class="book-management-name">
-    <span>{{ t("bookTitle") }}</span>
-    <strong :title="title">{{ title }}</strong>
+    <span class="book-management-name-meta">
+      <AppIcon name="book" :size="14" class="book-management-name-icon" />
+      <span>{{ t("bookTitle") }}</span>
+    </span>
+    <strong class="book-management-name-value" :title="title">{{
+      title
+    }}</strong>
     <button
-      class="dialog-secondary-button"
+      class="dialog-secondary-button book-management-name-action"
       type="button"
       :disabled="pending"
       @click="emit('rename')"
     >
-      {{ t("rename") }}
+      <AppIcon name="edit" :size="13" />
+      <span>{{ t("rename") }}</span>
     </button>
   </div>
 </template>
@@ -30,16 +37,45 @@ const emit = defineEmits<{ rename: [] }>();
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
-  padding: 8px 22px;
+  gap: 10px 12px;
+  padding: 9px 22px;
   border-bottom: 1px solid var(--theme-line-soft);
+  background: color-mix(in srgb, var(--surface-muted) 65%, var(--surface-main));
   color: var(--text-secondary);
   font-size: 0.857143rem;
 }
-.book-management-name > strong {
+
+.book-management-name-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-tertiary);
+  font-size: 0.785714rem;
+  font-weight: 560;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.book-management-name-icon {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.book-management-name-value {
   overflow: hidden;
   color: var(--text-primary);
+  font-size: 0.928571rem;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.book-management-name-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 0.785714rem;
 }
 </style>

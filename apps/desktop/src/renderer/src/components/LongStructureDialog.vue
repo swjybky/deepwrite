@@ -10,6 +10,7 @@ import type {
   LongWorldbuildingFormat,
   LongWorldbuildingItemLayout
 } from "@deepwrite/contracts";
+import { isLongStructureEnabled } from "@deepwrite/contracts/renderer";
 import { uiMessage } from "../ui-feedback";
 import {
   useLongStructureDeleteConfirmation,
@@ -37,6 +38,7 @@ import LongImpactConfirmationDetails from "./LongImpactConfirmationDetails.vue";
 import LongStructureDeleteDialog from "./LongStructureDeleteDialog.vue";
 import LongWorldbuildingSyncDialog from "./LongWorldbuildingSyncDialog.vue";
 
+import AgentTeamSwitch from "./AgentTeamSwitch.vue";
 import BookManagementRowActions from "./book-management/BookManagementRowActions.vue";
 import BookManagementChildDialog from "./book-management/BookManagementChildDialog.vue";
 import BookManagementDialog, {
@@ -59,7 +61,10 @@ type BookManagementAction = "rename" | "sync-legacy" | "resolve-conflicts";
 type StructurePanel =
   "worldbuilding" | "characterTypes" | "features" | "agents";
 
-type ManagerRow = LongStructureDeleteRow;
+interface ManagerRow extends LongStructureDeleteRow {
+  enabled: boolean;
+  formatTag?: string;
+}
 
 interface StructureDraft {
   id: string | null;
@@ -141,6 +146,10 @@ const sections = computed<BookManagementSection<StructurePanel>[]>(() => [
   {
     id: "worldbuilding",
     group: "structure",
+    icon: "globe",
+    badge: props.snapshot
+      ? `${enabledWorldbuildingCount.value}/${worldbuildingRows.value.length}`
+      : undefined,
     label: t("worldbuildingCategory"),
     description: t(
       "reorderingChangesOnlyTheDisplayOrderOfWorldbuildingCategories"
@@ -149,6 +158,10 @@ const sections = computed<BookManagementSection<StructurePanel>[]>(() => [
   {
     id: "characterTypes",
     group: "structure",
+    icon: "user",
+    badge: props.snapshot
+      ? `${enabledCharacterTypeCount.value}/${characterTypeRows.value.length}`
+      : undefined,
     label: t("characterType"),
     description: t(
       "characterTypesManageCategoriesOnlyCharacterContentAlwaysUses"
@@ -157,12 +170,14 @@ const sections = computed<BookManagementSection<StructurePanel>[]>(() => [
   {
     id: "features",
     group: "settings",
+    icon: "settings",
     label: t("featureSettings"),
     description: t("featureSettingsDescription")
   },
   {
     id: "agents",
     group: "context",
+    icon: "file",
     label: contextT("novelContext"),
     description: t(
       "describeTheRolesOfWorldbuildingCharactersPlotPointsManuscript"
@@ -246,13 +261,25 @@ const {
 const worldbuildingRows = computed<ManagerRow[]>(() =>
   [...(props.snapshot?.worldbuilding ?? [])]
     .sort((left, right) => left.order - right.order)
-    .map((category) => ({
-      kind: "worldbuilding" as const,
-      id: category.id,
-      title: category.title,
-      detail: category.format === "list" ? t("entryList") : t("continuousText"),
-      readOnly: isLongMigrationEvidenceCategoryId(category.id)
-    }))
+    .map((category) => {
+      const readOnly = isLongMigrationEvidenceCategoryId(category.id);
+      const formatTag =
+        category.format === "list" ? t("entryList") : t("continuousText");
+      const detail = readOnly
+        ? t("migrationEvidenceReadOnlyNote")
+        : category.format === "list"
+          ? t("entryListValueItems", { arg0: category.items.length })
+          : t("singleDocumentNote");
+      return {
+        kind: "worldbuilding" as const,
+        id: category.id,
+        title: category.title,
+        detail,
+        formatTag,
+        enabled: isLongStructureEnabled(category),
+        readOnly
+      };
+    })
 );
 
 const characterTypeRows = computed<ManagerRow[]>(() =>
@@ -267,9 +294,16 @@ const characterTypeRows = computed<ManagerRow[]>(() =>
         kind: "characterType" as const,
         id: characterType.id,
         title: characterType.title,
-        detail: t("continuousTextValueCharacters", { arg0: count })
+        detail: t("continuousTextValueCharacters", { arg0: count }),
+        enabled: isLongStructureEnabled(characterType)
       };
     })
+);
+const enabledWorldbuildingCount = computed(
+  () => worldbuildingRows.value.filter((row) => row.enabled).length
+);
+const enabledCharacterTypeCount = computed(
+  () => characterTypeRows.value.filter((row) => row.enabled).length
 );
 const rows = computed(() =>
   activePanel.value === "worldbuilding"
@@ -585,6 +619,15 @@ function reorder(row: ManagerRow, direction: LongOrderDirection): void {
   );
 }
 
+function toggleRowEnabled(row: ManagerRow, enabled: boolean): void {
+  if (enabled === row.enabled) return;
+  emitMutation((builder) =>
+    row.kind === "characterType"
+      ? builder.updateCharacterType(row.id, { enabled })
+      : builder.updateWorldbuilding(row.id, { enabled })
+  );
+}
+
 function saveAgentsMd(
   content: string,
   completion: WritingContextSaveCompletion
@@ -688,14 +731,43 @@ function saveAgentsMd(
       </div>
 
       <ol v-else class="book-management-list">
-        <li v-for="row in rows" :key="row.id" class="book-management-row">
+        <li
+          v-for="row in rows"
+          :key="row.id"
+          class="book-management-row"
+          :class="{ 'is-disabled-structure': !row.enabled }"
+        >
+          <AgentTeamSwitch
+            :model-value="row.enabled"
+            :disabled="mutationLocked"
+            :label="
+              t('toggleStructureLabel', {
+                action: row.enabled ? t('disable') : t('enable'),
+                name: row.title
+              })
+            "
+            @update:model-value="toggleRowEnabled(row, $event)"
+          />
           <div class="book-management-copy">
-            <strong :title="row.title">{{ row.title }}</strong>
-            <span>
-              {{ row.detail
-              }}{{ row.readOnly ? t("readOnlyMigrationEvidence") : "" }}
-            </span>
-            <code>{{ row.id }}</code>
+            <div class="book-management-title-row">
+              <strong :title="row.title">{{ row.title }}</strong>
+              <span v-if="row.formatTag" class="book-management-label">
+                {{ row.formatTag }}
+              </span>
+              <span
+                v-if="row.readOnly"
+                class="book-management-label is-readonly-pill"
+              >
+                {{ t("readOnlyTag") }}
+              </span>
+              <span
+                v-if="!row.enabled"
+                class="book-management-label is-disabled-pill"
+              >
+                {{ t("disabledTag") }}
+              </span>
+            </div>
+            <span>{{ row.detail }}</span>
           </div>
           <BookManagementRowActions
             :title="row.title"

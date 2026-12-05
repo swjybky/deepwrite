@@ -19,7 +19,7 @@
 
 .book-management-dialog > header {
   align-items: center;
-  padding: 12px 22px;
+  padding: 13px 22px;
 }
 
 .book-management-dialog > header h2,
@@ -31,16 +31,17 @@
 .book-management-layout {
   display: grid;
   flex: 1;
-  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-columns: 224px minmax(0, 1fr);
   min-height: 0;
 }
 
 .book-management-nav {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 0;
+  min-height: 0;
   overflow: auto;
-  padding: 16px 12px;
+  padding: 14px 12px 16px;
   border-inline-end: 1px solid var(--theme-line-soft);
   background: var(--surface-muted);
 }
@@ -50,48 +51,124 @@
   gap: 3px;
 }
 
-.book-management-nav-group strong {
-  padding: 0 9px 3px;
-  color: var(--text-secondary);
-  font-size: 0.75rem;
+.book-management-nav-group + .book-management-nav-group {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--theme-line-soft);
 }
 
-.book-management-nav button {
-  min-height: 32px;
-  padding: 5px 9px;
-  border: 0;
-  border-radius: 7px;
+.book-management-nav-group-title {
+  padding: 0 10px 5px;
+  color: var(--text-tertiary);
+  font-size: 0.714286rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.book-management-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-secondary);
   font-size: 0.857143rem;
+  font-weight: 520;
   text-align: start;
   cursor: pointer;
+  user-select: none;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
 }
 
-.book-management-nav button:hover {
-  background: var(--surface-hover);
-}
-
-.book-management-nav button[aria-current="true"] {
-  background: var(--accent-soft);
+.book-management-nav-item:hover {
+  background: color-mix(in srgb, var(--theme-foreground) 5%, transparent);
   color: var(--text-primary);
-  font-weight: 650;
+}
+
+.book-management-nav-item:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--focus) 55%, transparent);
+  outline-offset: 1px;
+}
+
+.book-management-nav-item[aria-current="true"] {
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--theme-line));
+  background: color-mix(in srgb, var(--accent-soft) 64%, var(--surface-main));
+  color: var(--text-primary);
+  font-weight: 620;
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--accent) 10%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.book-management-nav-icon {
+  flex: none;
+  color: var(--text-tertiary);
+  transition: color 140ms ease;
+}
+
+.book-management-nav-item:hover .book-management-nav-icon {
+  color: var(--text-primary);
+}
+
+.book-management-nav-item[aria-current="true"] .book-management-nav-icon {
+  color: var(--accent);
+}
+
+.book-management-nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-management-nav-badge {
+  flex: none;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--theme-foreground) 7%, transparent);
+  color: var(--text-secondary);
+  font-size: 0.714286rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  text-align: center;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.book-management-nav-item[aria-current="true"] .book-management-nav-badge {
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 
 .book-management-section {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  background: var(--surface-main);
 }
 
 .book-management-section-header {
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 10px 16px;
-  padding: 16px 22px 12px;
+  gap: 12px 16px;
+  padding: 18px 24px 14px;
   border-bottom: 1px solid var(--theme-line-soft);
 }
 
@@ -101,21 +178,25 @@
 }
 
 .book-management-section-header h3 {
-  font-size: 1.14rem;
+  color: var(--text-primary);
+  font-size: 1.071429rem;
+  font-weight: 650;
+  line-height: 1.35;
 }
 
 .book-management-section-header p {
   margin-top: 4px;
   color: var(--text-secondary);
   font-size: 0.857143rem;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 .book-management-section-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
-  gap: 7px;
+  gap: 8px;
   margin-inline-start: auto;
 }
 
@@ -127,14 +208,14 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 16px 22px;
+  padding: 18px 24px 22px;
 }
 
 .dialog-actions.book-management-footer {
   flex: none;
   flex-wrap: wrap;
   margin: 0;
-  padding: 9px 22px;
+  padding: 10px 22px;
   border-top: 1px solid var(--theme-line-soft);
 }
 
@@ -142,9 +223,13 @@
 .book-management-settings {
   margin: 0;
   padding: 0;
+  overflow: hidden;
   border: 1px solid var(--theme-line-soft);
-  border-radius: 10px;
-  background: var(--surface-raised);
+  border-radius: 11px;
+  background: var(--surface-main);
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--theme-foreground) 4%, transparent),
+    0 4px 12px color-mix(in srgb, var(--theme-foreground) 3%, transparent);
   list-style: none;
 }
 
@@ -153,7 +238,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 12px;
+  padding: 12px 14px;
+  transition: background-color 140ms ease;
 }
 
 .book-management-row + .book-management-row,
@@ -162,14 +248,27 @@
 }
 
 .book-management-row:hover {
-  background: var(--surface-hover);
+  background: color-mix(in srgb, var(--theme-foreground) 3%, transparent);
+}
+
+.book-management-row.is-disabled-structure .book-management-copy {
+  opacity: 0.56;
 }
 
 .book-management-copy {
   display: grid;
   flex: 1;
   min-width: 0;
-  gap: 3px;
+  gap: 4px;
+  transition: opacity 140ms ease;
+}
+
+.book-management-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .book-management-copy strong,
@@ -179,10 +278,19 @@
   white-space: nowrap;
 }
 
+.book-management-title-row > strong {
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 0.928571rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .book-management-copy > span,
 .book-management-note {
   color: var(--text-secondary);
   font-size: 0.857143rem;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
@@ -196,42 +304,144 @@
   gap: 6px;
 }
 
-.book-management-dialog .book-management-copy code,
-.book-management-label {
+.book-management-dialog .book-management-copy code {
   color: var(--text-tertiary);
   font-size: 0.714286rem;
-}
-
-.book-management-copy code {
   font-family: var(--code-font);
 }
 
 .book-management-label {
+  display: inline-flex;
   flex: none;
-  padding: 0 4px;
+  align-items: center;
+  padding: 1px 7px;
   border: 1px solid var(--theme-line-soft);
-  border-radius: 4px;
+  border-radius: 999px;
   background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 0.714286rem;
+  font-weight: 560;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.book-management-label.is-disabled-pill {
+  border-color: color-mix(in srgb, var(--theme-line) 75%, transparent);
+  background: color-mix(in srgb, var(--theme-foreground) 6%, transparent);
+  color: var(--text-tertiary);
+}
+
+.book-management-label.is-readonly-pill {
+  border-color: color-mix(in srgb, var(--warning) 35%, var(--theme-line-soft));
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface-muted));
+  color: var(--text-secondary);
 }
 
 .book-management-row-actions {
   display: flex;
   flex: none;
-  gap: 2px;
+  align-items: center;
 }
 
-.book-management-row-actions .icon-button {
-  width: max(24px, 2.285714rem);
-  height: max(24px, 2.285714rem);
+.book-management-more-button {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  color: var(--text-secondary);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
-.book-management-row-actions svg {
-  width: 1.142857rem;
-  height: 1.142857rem;
+.book-management-more-button:hover:not(:disabled),
+.book-management-more-button.is-open {
+  background: var(--surface-hover);
+  color: var(--text-primary);
 }
 
-.book-management-row-actions .icon-button:last-child:hover:not(:disabled) {
+.book-management-row-menu {
+  position: fixed;
+  z-index: 2350;
+  min-width: 144px;
+  padding: 5px;
+  border: 1px solid var(--theme-line);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  box-shadow:
+    0 12px 30px color-mix(in srgb, var(--theme-foreground) 14%, transparent),
+    0 2px 6px color-mix(in srgb, var(--theme-foreground) 8%, transparent);
+  visibility: hidden;
+  outline: none;
+}
+
+.book-management-row-menu.is-positioned {
+  visibility: visible;
+}
+
+.book-management-row-menu-item {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.857143rem;
+  font-weight: 540;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.book-management-row-menu-item > svg {
+  color: var(--text-secondary);
+}
+
+.book-management-row-menu-item:hover:not(:disabled),
+.book-management-row-menu-item:focus-visible:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.book-management-row-menu-item:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.book-management-row-menu-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--theme-line-soft);
+}
+
+.book-management-row-menu-item.is-danger {
+  color: var(--danger);
+}
+
+.book-management-row-menu-item.is-danger > svg {
+  color: var(--danger);
+}
+
+.book-management-row-menu-item.is-danger:hover:not(:disabled),
+.book-management-row-menu-item.is-danger:focus-visible:not(:disabled) {
+  background: var(--danger-soft);
   color: var(--danger-text);
+}
+
+html[data-theme="dark"]
+  .book-management-row-menu-item.is-danger:hover:not(:disabled),
+html[data-theme="dark"]
+  .book-management-row-menu-item.is-danger:focus-visible:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 16%, var(--surface-hover));
 }
 
 .book-management-move-down {

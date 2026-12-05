@@ -109,24 +109,31 @@ const stageOrderDrag = useRowOrderDrag<string>(
   }
 );
 const contextT = createScopedTranslator("components.writingContextPanel");
+const enabledStageCount = computed(
+  () => rows.value.filter((stage) => stage.enabled).length
+);
 const sections = computed<
   BookManagementSection<typeof activeStructureTab.value>[]
 >(() => [
   {
     id: "character",
     group: "structure",
+    icon: "user",
     label: t("characterStructure"),
     description: t("chooseContinuousCharacterTextOrAnOverviewWithIndividual")
   },
   {
     id: "plot",
     group: "structure",
+    icon: "outline",
+    badge: `${enabledStageCount.value}/${rows.value.length}`,
     label: t("plotStructureLabel"),
     description: t("namesAndNotesApplyGloballyEnabledStateAndOrder")
   },
   {
     id: "context",
     group: "context",
+    icon: "file",
     label: contextT(
       props.book?.bookType === "script"
         ? "screenplayContext"
@@ -208,6 +215,7 @@ async function openRename(): Promise<void> {
           v-for="(stage, index) in rows"
           :key="stage.id"
           class="book-management-row plot-structure-stage"
+          :class="{ 'is-disabled-structure': !stage.enabled }"
           :data-plot-stage-id="stage.id"
         >
           <AgentTeamSwitch
@@ -222,19 +230,24 @@ async function openRename(): Promise<void> {
             @update:model-value="toggleEnabled(stage.id, $event)"
           />
           <div class="book-management-copy">
-            <strong :title="plotStageLabel(stage)">{{
-              plotStageLabel(stage)
-            }}</strong>
-            <span>{{ stage.description }}</span>
-            <div class="book-management-meta">
-              <code :title="stage.id">{{ stage.id }}</code>
+            <div class="book-management-title-row">
+              <strong :title="plotStageLabel(stage)">{{
+                plotStageLabel(stage)
+              }}</strong>
               <span
                 v-if="isBuiltinCreativePlotStageId(stage.id)"
                 class="book-management-label"
               >
                 {{ t("default") }}
               </span>
+              <span
+                v-if="!stage.enabled"
+                class="book-management-label is-disabled-pill"
+              >
+                {{ t("disabledTag") }}
+              </span>
             </div>
+            <span>{{ stage.description }}</span>
           </div>
           <BookManagementRowActions
             :title="plotStageLabel(stage)"

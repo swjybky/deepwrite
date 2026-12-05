@@ -9,7 +9,15 @@ export default {
   worldbuildingCategory: "世界观类别",
   featureSettings: "功能设置",
   worldbuildingEntryLayout: "世界观条目样式",
+  entryListValueItems: "共 {arg0} 项条目",
+  singleDocumentNote: "单篇连续文本",
   continuousTextValueCharacters: "连续文本 · {arg0} 人",
+  enable: "启用",
+  disable: "关闭",
+  toggleStructureLabel: "{action}{name}",
+  disabledTag: "已关闭",
+  readOnlyTag: "只读",
+  migrationEvidenceReadOnlyNote: "迁移证据为只读资料，保留历史对照。",
   newCharacterType: "新建人物类型",
   editCharacterType: "编辑人物类型",
   newWorldbuildingCategory: "新建世界观类别",
@@ -33,14 +41,14 @@ export default {
   noWorldbuildingCategoriesYetCreateTheFirstOne:
     "还没有世界观类别，可先创建第一项。",
   characterTypesManageCategoriesOnlyCharacterContentAlwaysUses:
-    "人物类型只管理分类，人物内容始终使用连续文本。",
+    "启用开关按本书生效，关闭后不在资源树显示也不对智能体开放，重新开启后恢复。人物类型只管理分类，人物内容始终使用连续文本。",
   creationGeneratesStableIDsAndAllMatchingEmptyFile:
     "创建后会生成完整稳定 ID，并带齐对应的空文件引用。",
   readOnlyMigrationEvidence: " · 迁移证据只读",
   reorderingChangesOnlyTheDisplayOrderOfCharacterTypes:
     "排序只调整人物类型的展示顺序；人物仍保留核心档案和人物关系两份文本文档。",
   reorderingChangesOnlyTheDisplayOrderOfWorldbuildingCategories:
-    "排序只调整世界观类别的展示顺序，不会改动分类中的现有内容。",
+    "启用开关按本书生效，关闭后不在资源树显示也不对智能体开放，重新开启后恢复。排序只调整展示顺序，不会改动分类中的现有内容。",
   chooseTheLayoutForOverviewsAndEntriesInList:
     "选择列表型世界观类别中的概览与条目如何排列。 左侧树形结构会把概览与条目放到世界观类别下方。",
   selectWorldbuildingEntryLayout: "选择世界观条目样式",

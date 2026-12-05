@@ -180,10 +180,15 @@ defineExpose({ flushIfNeeded });
   flex: 1;
   min-height: 0;
   margin: 0;
-  border: 1px solid var(--theme-line);
-  border-radius: 9px;
-  padding: 12px;
-  background: var(--surface-raised);
+  border: 1px solid var(--theme-line-soft);
+  border-radius: 11px;
+  padding: 14px 16px;
+  background: var(--surface-main);
+  box-shadow: 0 1px 2px
+    color-mix(in srgb, var(--theme-foreground) 4%, transparent);
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .writing-context-panel textarea {
@@ -192,6 +197,10 @@ defineExpose({ flushIfNeeded });
   color: var(--text-primary);
   font: inherit;
   line-height: 1.65;
+}
+
+.writing-context-panel textarea:hover:not(:disabled) {
+  border-color: var(--theme-line);
 }
 
 .writing-context-panel textarea:focus {
@@ -203,6 +212,7 @@ defineExpose({ flushIfNeeded });
 .writing-context-loading {
   display: grid;
   place-items: center;
+  color: var(--text-secondary);
 }
 
 .writing-context-footer {
@@ -210,6 +220,8 @@ defineExpose({ flushIfNeeded });
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
+  margin: 0;
+  padding-top: 2px;
   color: var(--text-secondary);
   font-size: 0.785714rem;
 }
@@ -219,10 +231,16 @@ defineExpose({ flushIfNeeded });
 }
 
 .writing-context-footer strong {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .writing-context-footer .is-over-limit {
+  background: var(--danger-soft);
   color: var(--danger-text);
 }
 </style>
