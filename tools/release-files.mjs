@@ -2,6 +2,24 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat } from "node:fs/promises";
 
+export async function forEachReleaseFile(files, operation) {
+  const pending = files.values();
+  let failure;
+  async function worker() {
+    while (!failure) {
+      const next = pending.next();
+      if (next.done) return;
+      try {
+        await operation(next.value);
+      } catch (error) {
+        failure ??= { error };
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(3, files.length) }, worker));
+  if (failure) throw failure.error;
+}
+
 export async function inspectReleaseFile(path) {
   const info = await lstat(path);
   if (!info.isFile() || info.size === 0) {

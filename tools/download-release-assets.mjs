@@ -5,7 +5,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { pathToFileURL } from "node:url";
 import { UpdateManifestSchema } from "../packages/contracts/src/update.ts";
-import { inspectReleaseFile } from "./release-files.mjs";
+import { forEachReleaseFile, inspectReleaseFile } from "./release-files.mjs";
 
 export function resolvePublishedTag(manifest, requested) {
   const value = UpdateManifestSchema.parse(manifest);
@@ -55,6 +55,7 @@ export async function downloadReleaseAssets({
       !/^[\w.-]+$/.test(asset.name) ||
       seen.has(asset.name) ||
       !/^sha256:[a-f\d]{64}$/.test(asset.digest ?? "") ||
+      !Number.isSafeInteger(asset.size) ||
       asset.size <= 0 ||
       asset.state !== "uploaded" ||
       url.origin !== "https://github.com" ||
@@ -64,7 +65,7 @@ export async function downloadReleaseAssets({
     seen.add(asset.name);
   }
   await mkdir(directory, { recursive: true });
-  for (const asset of release.assets) {
+  await forEachReleaseFile(release.assets, async (asset) => {
     const response = await fetcher(asset.browser_download_url, {
       signal: AbortSignal.timeout(300_000)
     });
@@ -78,7 +79,7 @@ export async function downloadReleaseAssets({
     const file = await inspectReleaseFile(path);
     if (file.size !== asset.size || `sha256:${file.sha256}` !== asset.digest)
       throw new Error(`Release 附件下载校验失败：${asset.name}`);
-  }
+  });
   return release.assets.length;
 }
 

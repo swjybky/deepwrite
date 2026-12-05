@@ -126,6 +126,59 @@ describe("R2 release publication", () => {
     expect(f.puts).toHaveLength(count);
   });
 
+  it.each([false, true])(
+    "checks up to three uploads before staging manifests (failed check: %s)",
+    async (failCheck) => {
+      const f = await fixture();
+      const installer = f.release.files.find(
+        (file) => file.name === "installer.exe"
+      );
+      const manifest = f.release.files.find(
+        (file) => file.name === "latest.yml"
+      );
+      const installers = Array.from({ length: 5 }, (_, index) => ({
+        ...installer,
+        name: `installer-${index}.exe`
+      }));
+      f.release.files = [manifest, ...installers];
+      const gate = Promise.withResolvers();
+      const checked = [];
+      const original = f.request.getMockImplementation();
+      f.request.mockImplementation(async (method, key, options) => {
+        if (method === "HEAD" && key.endsWith(".exe") && f.objects.has(key)) {
+          checked.push(key);
+          if (failCheck && checked.length === 1)
+            return new Response(null, { status: 404 });
+          await gate.promise;
+        }
+        return original(method, key, options);
+      });
+      const failed = vi.fn();
+      const result = uploadR2Release(f.request, f.release).catch(failed);
+      try {
+        await vi.waitFor(() => expect(checked).toHaveLength(3));
+        expect(f.puts).toHaveLength(3);
+        expect(failed).not.toHaveBeenCalled();
+        expect(f.objects.has(`${f.release.prefix}/latest.yml`)).toBe(false);
+      } finally {
+        gate.resolve();
+        await result;
+      }
+      if (failCheck) {
+        expect(failed).toHaveBeenCalledWith(
+          expect.objectContaining({
+            message: expect.stringContaining("上传后不存在")
+          })
+        );
+        expect(f.puts).toHaveLength(3);
+      } else {
+        expect(failed).not.toHaveBeenCalled();
+        expect(checked).toHaveLength(5);
+        expect(f.puts.at(-1).key).toBe(`${f.release.prefix}/latest.yml`);
+      }
+    }
+  );
+
   it("keeps the active release during upload, then deletes it only after activation", async () => {
     const f = await fixture();
     f.objects.set("update.json", {

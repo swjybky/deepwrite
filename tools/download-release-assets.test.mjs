@@ -56,7 +56,45 @@ it("verifies downloaded bytes without passing repository credentials to asset ho
   expect(f.fetcher.mock.calls[1][1].headers).toBeUndefined();
 });
 
-it.each(["draft", "prerelease", "path", "digest", "host", "duplicate"])(
+it("stops scheduling after a failure and waits for the other two downloads to finish", async () => {
+  const f = await fixture();
+  const template = f.release.assets[0];
+  f.release.assets = Array.from({ length: 5 }, (_, index) => ({
+    ...template,
+    name: `file-${index}`,
+    browser_download_url: template.browser_download_url.replace(
+      template.name,
+      `file-${index}`
+    )
+  }));
+  const gate = Promise.withResolvers();
+  const started = [];
+  f.fetcher.mockImplementation(async (url) => {
+    const index = started.push(url);
+    if (index === 1) return new Response(null, { status: 503 });
+    await gate.promise;
+    return new Response(f.bytes);
+  });
+  const failed = vi.fn();
+  const result = f.invoke().catch(failed);
+  try {
+    await vi.waitFor(() => expect(started).toHaveLength(3));
+    expect(failed).not.toHaveBeenCalled();
+  } finally {
+    gate.resolve();
+    await result;
+  }
+  expect(started).toHaveLength(3);
+  expect(failed).toHaveBeenCalledWith(
+    expect.objectContaining({
+      message: expect.stringContaining("503")
+    })
+  );
+  for (const name of ["file-1", "file-2"])
+    expect(await readFile(join(f.directory, name), "utf8")).toBe(f.bytes);
+});
+
+it.each(["draft", "prerelease", "path", "digest", "host", "duplicate", "size"])(
   "rejects invalid release %s before downloading files",
   async (kind) => {
     const f = await fixture();
@@ -67,6 +105,7 @@ it.each(["draft", "prerelease", "path", "digest", "host", "duplicate"])(
       f.release.assets[0].browser_download_url =
         "https://example.test/file.exe";
     if (kind === "duplicate") f.release.assets.push({ ...f.release.assets[0] });
+    if (kind === "size") delete f.release.assets[0].size;
     await expect(f.invoke()).rejects.toThrow();
     expect(f.fetcher).toHaveBeenCalledTimes(1);
   }

@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import aws4 from "aws4";
 import { UpdateManifestSchema } from "../packages/contracts/src/update.ts";
 import { compareVersions } from "../packages/contracts/src/update-version.ts";
-import { inspectReleaseFile } from "./release-files.mjs";
+import { forEachReleaseFile, inspectReleaseFile } from "./release-files.mjs";
 import { cleanupR2Storage, prepareR2Upload } from "./r2-storage.mjs";
 
 const desktopRequire = createRequire(
@@ -18,6 +18,7 @@ const yaml = createRequire(desktopRequire.resolve("electron-builder"))(
 );
 const immutableCache = "public, max-age=31536000, immutable";
 const pointerCache = "no-store";
+const isUpdateManifest = (file) => /^latest.*\.yml$/.test(file.name);
 
 export function readR2Config(source) {
   let config;
@@ -129,7 +130,7 @@ export async function loadR2Release(directory, manifestPath, tag, publicUrl) {
       ...(await inspectReleaseFile(join(directory, name)))
     });
   }
-  const metadata = files.filter((file) => /^latest.*\.yml$/.test(file.name));
+  const metadata = files.filter(isUpdateManifest);
   if (!metadata.length) throw new Error("R2 发布目录缺少更新清单。");
   for (const file of metadata) {
     const info = yaml.load(await readFile(file.path, "utf8"));
@@ -155,9 +156,9 @@ export async function loadR2Release(directory, manifestPath, tag, publicUrl) {
 
 export async function uploadR2Release(request, release) {
   await prepareR2Upload(request, release);
-  for (const file of release.files) {
+  async function uploadFile(file) {
     const key = `${release.prefix}/${file.name}`;
-    if (await inspectRemote(request, key, file)) continue;
+    if (await inspectRemote(request, key, file)) return;
     const response = await request("PUT", key, {
       body: createReadStream(file.path),
       size: file.size,
@@ -178,13 +179,18 @@ export async function uploadR2Release(request, release) {
     if (!(await inspectRemote(request, key, file)))
       throw new Error(`R2 文件上传后不存在：${file.name}`);
   }
+  await forEachReleaseFile(
+    release.files.filter((file) => !isUpdateManifest(file)),
+    uploadFile
+  );
+  await forEachReleaseFile(release.files.filter(isUpdateManifest), uploadFile);
 }
 
 export async function activateR2Release(request, release) {
-  for (const file of release.files) {
+  await forEachReleaseFile(release.files, async (file) => {
     if (!(await inspectRemote(request, `${release.prefix}/${file.name}`, file)))
       throw new Error("R2 安装包尚未全部上传，拒绝更新版本指针。");
-  }
+  });
   const current = await request("GET", "update.json");
   let condition = { "if-none-match": "*" };
   if (current.ok) {
