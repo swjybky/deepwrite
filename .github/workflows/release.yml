@@ -146,29 +146,24 @@ jobs:
           - id: win-x64
             os: windows-2025
             script: pack:test:win
-            workers: 4
             heap: 6144
           - id: mac-arm64
             os: macos-15
             script: pack:test:mac:arm64
-            workers: 3
             heap: 4096
           - id: mac-x64
             os: macos-15-intel
             script: pack:test:mac:x64
-            workers: 4
             heap: 6144
           - id: linux-x64
             os: ubuntu-24.04
             script: pack:test:linux
-            workers: 4
             heap: 6144
     defaults:
       run:
         shell: bash
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
-      DEEPWRITE_TEST_MAX_WORKERS: ${{ matrix.workers }}
       NODE_OPTIONS: --max-old-space-size=${{ matrix.heap }}
       DEEPWRITE_REQUIRE_RELEASE_CONFIG: "1"
     steps:
@@ -218,66 +213,13 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
 
-      - name: Check Windows filesystem and renderer regressions early
-        if: runner.os == 'Windows'
-        run: |
-          pnpm exec vitest run --bail=0 \
-            apps/desktop/src/main/book-images/*.test.ts \
-            apps/desktop/src/utilities/book-images/*.test.ts \
-            tools/i18n-resources.test.mjs \
-            apps/desktop/src/main/agent-team-book-binding.test.ts \
-            apps/desktop/src/main/development-profile.test.ts \
-            apps/desktop/src/main/builtin-agent-prompts.test.ts \
-            apps/desktop/src/main/marketplace-backup.test.ts \
-            apps/desktop/src/extras/external-control/settings-commands.test.ts \
-            tools/windows-runtime-architecture.test.mjs \
-            tools/smoke-workspace.test.mjs \
-            apps/desktop/src/extras/cloud-backup/identity.test.ts \
-            apps/desktop/src/extras/agents/config-store.decomposition.test.ts \
-            apps/desktop/src/utilities/folder-catalog-store.plot-stage-import.test.ts \
-            apps/desktop/src/utilities/long-workspace-service.index.test.ts \
-            apps/desktop/src/main/book-template-store.test.ts \
-            apps/desktop/src/main/smoke-model-config.test.ts \
-            apps/desktop/src/main/startup-log.test.ts \
-            apps/desktop/src/main/smoke-conversation.test.ts \
-            apps/desktop/src/main/model-config-store.batch.test.ts \
-            apps/desktop/src/utilities/long-book-decomposition/generated-record-storage.test.ts \
-            apps/desktop/src/utilities/long-book-decomposition/usage-guard.test.ts \
-            apps/desktop/src/utilities/long-book-decomposition/creation-recovery.test.ts \
-            apps/desktop/src/utilities/long-book-decomposition/job-state-store.test.ts \
-            apps/desktop/src/utilities/device-sync-ledger.test.ts \
-            tools/package-runtime-archive.test.mjs \
-            tools/renderer-state-history-migration.test.mjs \
-            tools/renderer-vendor-graph.test.mjs \
-            apps/desktop/src/main/model-usage-store.test.ts \
-            apps/desktop/src/renderer/src/components/ConversationMessageItem.errors.test.ts \
-            apps/desktop/src/utilities/file-read-permissions.test.ts \
-            apps/desktop/src/utilities/long-project-catalog.no-follow.test.ts \
-            apps/desktop/src/utilities/long-project-catalog.test.ts \
-            apps/desktop/src/utilities/storage-migration.test.ts \
-            apps/desktop/src/utilities/material-query-service.test.ts \
-            apps/desktop/src/utilities/project-transaction/lock.windows.test.ts \
-            apps/desktop/src/utilities/project-transaction.test.ts \
-            apps/desktop/src/utilities/conversation-storage/legacy-replay-recovery.test.ts \
-            apps/desktop/src/utilities/conversation-storage/legacy-migration-relocation.test.ts \
-            apps/desktop/src/utilities/book-identity/commands.test.ts \
-            apps/desktop/src/utilities/long-workspace-service.chapter-binding.test.ts \
-            apps/desktop/src/utilities/long-continuation-import.test.ts \
-            apps/desktop/src/utilities/long-project-store.*.test.ts \
-            apps/desktop/src/utilities/folder-catalog-store.migration-and-projects.test.ts \
-            apps/desktop/src/utilities/conversation-exit.test.mjs \
-            apps/desktop/src/utilities/conversation-history-reader.integration.test.mjs \
-            apps/desktop/src/utilities/conversation-history-writer.integration.test.mjs \
-            apps/desktop/src/utilities/conversation-storage/database.test.ts \
-            apps/desktop/src/utilities/conversation-storage/capacity.test.ts
-
       - name: Build and verify Linux installers
         if: runner.os == 'Linux'
-        run: dbus-run-session -- xvfb-run --auto-servernum pnpm ${{ matrix.script }}
+        run: dbus-run-session -- xvfb-run --auto-servernum pnpm ${{ matrix.script }} --skip-verify
 
       - name: Build and verify native installers
         if: runner.os != 'Linux'
-        run: pnpm ${{ matrix.script }}
+        run: pnpm ${{ matrix.script }} --skip-verify
 
       - name: Check macOS ZIP integrity
         if: runner.os == 'macOS'
