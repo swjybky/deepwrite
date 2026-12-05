@@ -21,13 +21,12 @@ const releaseDir = join(appDir, "release");
 const [targetPlatform, targetArch] = process.argv.slice(2);
 
 if (!(
-  (targetPlatform === "mac" &&
-    (targetArch === "arm64" || targetArch === "x64")) ||
+  (targetPlatform === "mac" && targetArch === "arm64") ||
   (targetPlatform === "linux" && targetArch === "x64") ||
   (targetPlatform === "win" && (targetArch === "x64" || targetArch === "arm64"))
 )) {
   console.error(
-    "Usage: node scripts/verify-test-package.mjs <linux x64|mac arm64|mac x64|win x64|win arm64>"
+    "Usage: node scripts/verify-test-package.mjs <linux x64|mac arm64|win x64|win arm64>"
   );
   process.exit(1);
 }
@@ -38,12 +37,8 @@ const hostCanRunTarget =
   (targetPlatform === "win" &&
     process.platform === "win32" &&
     process.arch === targetArch);
-const skipMacX64Smoke =
-  process.env.DEEPWRITE_SKIP_MAC_X64_SMOKE === "1" &&
-  targetPlatform === "mac" &&
-  targetArch === "x64";
 
-if (hostCanRunTarget && !skipMacX64Smoke) assertElectronLaunchAllowed();
+if (hostCanRunTarget) assertElectronLaunchAllowed();
 
 const packageJson = JSON.parse(
   await readFile(join(appDir, "package.json"), "utf8")
@@ -77,11 +72,7 @@ if (targetPlatform === "mac") {
     );
   }
 
-  const appBundle = join(
-    releaseDir,
-    targetArch === "arm64" ? "mac-arm64" : "mac",
-    "DeepWrite.app"
-  );
+  const appBundle = join(releaseDir, "mac-arm64", "DeepWrite.app");
   await stat(appBundle);
 
   const signatureVerification = spawnSync(
@@ -120,9 +111,7 @@ if (targetPlatform === "mac") {
 const unpackedDirectory = join(
   releaseDir,
   targetPlatform === "mac"
-    ? targetArch === "arm64"
-      ? "mac-arm64"
-      : "mac"
+    ? "mac-arm64"
     : targetPlatform === "win"
       ? targetArch === "arm64"
         ? "win-arm64-unpacked"
@@ -143,9 +132,9 @@ console.log(
   `PACKAGE_RUNTIME_FILES_OK entries=${inventory.entries} checkedModules=${inventory.checkedModules}`
 );
 
-if (!hostCanRunTarget || skipMacX64Smoke) {
+if (!hostCanRunTarget) {
   console.log(
-    `PACKAGE_SMOKE_SKIPPED target=${targetPlatform}-${targetArch} host=${process.platform}-${process.arch} reason=${skipMacX64Smoke ? "requested" : "host"} artifact=${artifact}`
+    `PACKAGE_SMOKE_SKIPPED target=${targetPlatform}-${targetArch} host=${process.platform}-${process.arch} reason=host artifact=${artifact}`
   );
   process.exit(0);
 }
@@ -154,7 +143,7 @@ let executable =
   targetPlatform === "mac"
     ? join(
         releaseDir,
-        targetArch === "arm64" ? "mac-arm64" : "mac",
+        "mac-arm64",
         "DeepWrite.app",
         "Contents",
         "MacOS",

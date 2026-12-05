@@ -32,7 +32,7 @@ DeepWrite 采用 **「日常快轨（快检 + 真实验收）+ 合并/发布全�
 | :--- | :--- | :--- |
 | 全量代码与单测门禁 | `pnpm verify` / `.github/workflows/verify.yml` | Ubuntu + Windows 双平台全量 format、lint、并行 typecheck、1,100+ Vitest、build + 启动体积预算 |
 | 全量桌面功能巡检 | `/maintain-verification-skill` | 源码审计 + 15 个功能页真实桌面巡检 |
-| 多端安装包与打包冒烟 | `pnpm pack:test:<目标>` / `.github/workflows/release.yml` | win-x64 / mac-arm64 / mac-x64 / linux-x64 打包、完整性校验与打包产物冒烟 |
+| 多端安装包与打包冒烟 | `pnpm pack:test:<目标>` / `.github/workflows/release.yml` | win-x64 / mac-arm64 / linux-x64 打包、完整性校验与打包产物冒烟 |
 
 ## 测试编写边界
 

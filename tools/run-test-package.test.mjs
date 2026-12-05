@@ -8,37 +8,20 @@ function selected(args) {
 }
 
 describe("test package target selection", () => {
-  it("selects both Mac architectures and Windows in one desktop batch", () => {
-    expect(selected(["desktop"])).toEqual([
-      "buildMacArm64",
-      "buildMacX64",
-      "buildWinX64"
-    ]);
+  it("selects Mac ARM and Windows x64 in one desktop batch", () => {
+    expect(selected(["desktop"])).toEqual(["buildMacArm64", "buildWinX64"]);
   });
 
   it("retains Linux in the all-platform batch", () => {
     expect(selected(["all"])).toEqual([
       "buildLinuxX64",
       "buildMacArm64",
-      "buildMacX64",
-      "buildWinX64"
-    ]);
-  });
-
-  it("selects Mac ARM and Windows x64 without building Mac Intel", () => {
-    expect(selected(["desktop", "arm64"])).toEqual([
-      "buildMacArm64",
       "buildWinX64"
     ]);
   });
 
   it.each([
-    [
-      ["mac", "all"],
-      ["buildMacArm64", "buildMacX64"]
-    ],
     [["mac", "arm64"], ["buildMacArm64"]],
-    [["mac", "x64"], ["buildMacX64"]],
     [["win", "x64"], ["buildWinX64"]],
     [["win", "arm64"], ["buildWinArm64"]],
     [["linux", "x64"], ["buildLinuxX64"]]
@@ -48,7 +31,10 @@ describe("test package target selection", () => {
 
   it.each([
     { args: [] },
+    { args: ["desktop", "arm64"] },
     { args: ["desktop", "x64"] },
+    { args: ["mac", "x64"] },
+    { args: ["mac", "all"] },
     { args: ["win", "ia32"] },
     { args: ["win", "arm64", "extra"] },
     { args: ["mac"] },

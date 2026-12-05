@@ -41,11 +41,6 @@ async function fixture() {
   const groups = [
     ["win-x64", "latest.yml", [windowsName]],
     [
-      "mac-x64",
-      "latest-mac.yml",
-      [`${prefix}mac-x64-test.zip`, `${prefix}mac-x64-test.dmg`]
-    ],
-    [
       "mac-arm64",
       "latest-mac.yml",
       [`${prefix}mac-arm64-test.zip`, `${prefix}mac-arm64-test.dmg`]
@@ -102,26 +97,24 @@ async function changeManifest(path, change) {
 }
 
 describe("release asset preparation", () => {
-  it("merges both Mac architectures and provides hashes for every upload", async () => {
+  it("verifies three-platform installers and provides hashes for every upload", async () => {
     const { input, output } = await fixture();
     const names = await prepareReleaseAssets(input, output, version);
-    expect(names).toHaveLength(16);
+    expect(names).toHaveLength(13);
     expect(names).toContain(`${prefix}linux-x86_64-test.rpm`);
     expect(names).toContain(`${prefix}linux-x64-test.pkg.tar.zst`);
     const manifest = yaml.load(
       await readFile(join(output, "latest-mac.yml"), "utf8")
     );
     expect(manifest.files.map((entry) => entry.url)).toEqual([
-      `${prefix}mac-x64-test.zip`,
-      `${prefix}mac-x64-test.dmg`,
       `${prefix}mac-arm64-test.zip`,
       `${prefix}mac-arm64-test.dmg`
     ]);
-    expect(manifest.path).toBe(`${prefix}mac-x64-test.zip`);
+    expect(manifest.path).toBe(`${prefix}mac-arm64-test.zip`);
     const checksums = (await readFile(join(output, "SHA256SUMS.txt"), "utf8"))
       .trim()
       .split("\n");
-    expect(checksums).toHaveLength(15);
+    expect(checksums).toHaveLength(12);
     for (const line of checksums) {
       const [hash, name] = line.split("  ");
       expect(hash).toBe(

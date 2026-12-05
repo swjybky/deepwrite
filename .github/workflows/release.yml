@@ -105,7 +105,7 @@ jobs:
                 !['push', 'workflow_dispatch'].includes(run.event)) {
               throw new Error('Installer run does not match the released source.');
             }
-            const platforms = ['win-x64', 'mac-arm64', 'mac-x64', 'linux-x64'];
+            const platforms = ['win-x64', 'mac-arm64', 'linux-x64'];
             const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
               ...options, filter: 'latest', per_page: 100
             });
@@ -151,10 +151,6 @@ jobs:
             os: macos-15
             script: pack:test:mac:arm64
             heap: 4096
-          - id: mac-x64
-            os: macos-15-intel
-            script: pack:test:mac:x64
-            heap: 6144
           - id: linux-x64
             os: ubuntu-24.04
             script: pack:test:linux
@@ -286,7 +282,7 @@ jobs:
           run-id: ${{ needs.prepare.outputs.reuse_run_id || github.run_id }}
           github-token: ${{ github.token }}
 
-      - name: Verify checksums and merge macOS update manifests
+      - name: Verify checksums and update manifests
         run: |
           node --input-type=module <<'NODE'
           import { prepareReleaseAssets } from './tools/prepare-release-assets.mjs';

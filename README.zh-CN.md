@@ -86,7 +86,6 @@ DeepWrite 支持：
 | --- | --- |
 | Windows x64 | `DeepWrite-<version>-win-x64-test.exe` |
 | macOS Apple Silicon | `DeepWrite-<version>-mac-arm64-test.dmg` |
-| macOS Intel | `DeepWrite-<version>-mac-x64-test.dmg` |
 
 Windows 用户运行 `.exe` 并按安装向导完成安装。
 
@@ -105,7 +104,7 @@ macOS 用户打开 `.dmg`，将 DeepWrite 拖入“应用程序”文件夹。�
 
 - Node.js 24 或更高版本
 - pnpm 11 或更高版本
-- Windows x64，或 macOS Apple Silicon / Intel
+- Windows x64，或 macOS Apple Silicon
 
 ```bash
 git clone https://github.com/swjybky/deepwrite.git
@@ -137,8 +136,7 @@ pnpm pack:test             # 当前主机支持的全部测试包
 pnpm pack:test:linux       # Linux x64：AppImage、DEB、RPM、Arch
 pnpm pack:test:win         # Windows x64
 pnpm pack:test:mac:arm64   # macOS Apple Silicon
-pnpm pack:test:mac:x64     # macOS Intel
-pnpm pack:test:mac         # 两种 macOS 架构
+pnpm pack:test:mac         # macOS Apple Silicon（同 pack:test:mac:arm64）
 ```
 
 产物保存在 `apps/desktop/release/`。打包流程会先执行完整校验和生产构建，再生成并验证安装包。
@@ -156,13 +154,13 @@ Linux 各格式统一使用 `pnpm pack:test:linux`。Ubuntu/Debian 构建机除�
 3. 执行 `git tag v1.6.6` 和 `git push origin v1.6.6` 创建并推送标签，无需手动创建 Release。
 4. 在 **Actions → Build and publish tagged release** 查看进度。所有平台通过后，工作流会将安装包、blockmap、更新清单和 `SHA256SUMS.txt` 上传至草稿，核对完整后自动公开 Release。
 
-工作流使用 Windows x64、macOS Apple Silicon、macOS Intel 和 Linux x64 的原生 runner，产物包括 Windows EXE、两种 Mac 架构的 DMG / ZIP、Linux AppImage / DEB / RPM / Arch（`.pkg.tar.zst`）。各平台沿用 `pnpm pack:test:*` 完成格式、类型、lint、测试、构建及包内首次启动和重新打开验收；Mac 还会检查 DMG、ad-hoc 签名和 ZIP。发布前校验文件大小与 SHA-512，并合并两个架构的 `latest-mac.yml`。构建产物在 Actions 中保留 14 天。
+工作流使用 Windows x64、macOS Apple Silicon 和 Linux x64 的原生 runner，产物包括 Windows EXE、macOS Apple Silicon DMG / ZIP、Linux AppImage / DEB / RPM / Arch（`.pkg.tar.zst`）。各平台沿用 `pnpm pack:test:*` 完成格式、类型、lint、测试、构建及包内首次启动和重新打开验收；Mac 还会检查 DMG、ad-hoc 签名和 ZIP。发布前校验文件大小、SHA-512 与更新清单。构建产物在 Actions 中保留 14 天。
 
 只有发布任务通过仓库自动提供的 `GITHUB_TOKEN` 获得 `contents: write`，构建任务保持只读，无需另建个人访问令牌。仓库须允许运行 Actions 和这些工作流使用的 Action。Windows 包沿用未签名配置，macOS 沿用 ad-hoc 签名且不进行 Apple 公证。
 
 失败时在原运行中选择 **Re-run failed jobs**，复用已成功的平台产物并继续本轮草稿上传。重试会跳过大小和 SHA-256 相同的附件；只清理本轮私有草稿中未完成的空附件后重传，不覆盖不同内容的同名文件、已有公开 Release 或其他运行的草稿。上传失败时草稿保持私有。若标签没有触发记录，可在工作流的 **Run workflow** 中选择 `main`，填入已有标签补跑，源码始终取自标签对应的提交。发布说明自动生成。GitHub 按语义版本选择 Latest，旧标签晚完成也不会顶替新版本。
 
-若四个平台均通过、仅最后发布失败，可在 **Actions → Build and publish tagged release → Run workflow** 选择 `main`，填入原标签，并将 `reuse_run_id` 设为原运行编号。恢复前会核对源码提交、各平台验收结果和完整未过期的产物，再接续原运行的草稿。恢复使用所选工作流版本的发布工具，标签仍指向安装包源码，不重新构建安装包。
+若三个平台均通过、仅最后发布失败，可在 **Actions → Build and publish tagged release → Run workflow** 选择 `main`，填入原标签，并将 `reuse_run_id` 设为原运行编号。恢复前会核对源码提交、各平台验收结果和完整未过期的产物，再接续原运行的草稿。恢复使用所选工作流版本的发布工具，标签仍指向安装包源码，不重新构建安装包。
 
 新构建会保留以实际检出的安装包源码提交命名的 `release-source-<commit>` 产物，因此从 `main` 手动构建旧标签也能恢复。旧版标签推送任务仍可凭匹配的标签与提交恢复；缺少来源记录的历史手动任务须重新构建一次，其触发分支提交无法证明安装包源码。已有来源记录与目标提交不符、冲突、为空或过期时会拒绝恢复。
 
