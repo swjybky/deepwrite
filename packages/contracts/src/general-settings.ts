@@ -66,8 +66,8 @@ export const GeneralSettingsSchema = z
       createDefaultContextCompactionSettings
     ),
     useNetworkProxy: z.boolean().default(false),
-    experimentalAntigravity: z.boolean().default(false),
-    experimentalDwPreset: z.boolean().default(false),
+    experimentalAntigravity: z.boolean().default(true),
+    experimentalDwPreset: z.boolean().default(true),
     workspacePaneLayout: WorkspacePaneLayoutSchema.default("agent-editor"),
     defaultTextViewMode: TextViewModeSchema.default("edit"),
     bodyTextFormats: BodyTextFormatsSchema.default(

@@ -138,6 +138,8 @@ describe("external control academic works integration", () => {
         return long.list();
       case "mystery.list":
         return { books: [], diagnostics: [] };
+      case "dwPreset.listTrash":
+        return { items: [] };
       default:
         throw new Error(`unexpected command ${command.type}`);
     }

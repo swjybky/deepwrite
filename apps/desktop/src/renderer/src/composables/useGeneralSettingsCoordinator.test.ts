@@ -49,11 +49,11 @@ describe("general settings coordinator", () => {
 
   it("saves the DW preset switch with the other preferences", async () => {
     const test = harness();
-    test.coordinator.generalSwitchEvents.updateExperimentalDwPreset(true);
-    expect(test.settings.value.experimentalDwPreset).toBe(true);
+    test.coordinator.generalSwitchEvents.updateExperimentalDwPreset(false);
+    expect(test.settings.value.experimentalDwPreset).toBe(false);
     await test.coordinator.drain();
     expect(test.api!.save).toHaveBeenLastCalledWith(
-      expect.objectContaining({ experimentalDwPreset: true })
+      expect.objectContaining({ experimentalDwPreset: false })
     );
   });
 
@@ -76,14 +76,14 @@ describe("general settings coordinator", () => {
       message: "disk unavailable"
     });
 
-    coordinator.generalSwitchEvents.updateExperimentalAntigravity(true);
-    expect(settings.value.experimentalAntigravity).toBe(true);
+    coordinator.generalSwitchEvents.updateExperimentalAntigravity(false);
+    expect(settings.value.experimentalAntigravity).toBe(false);
     await coordinator.drain();
 
     expect(save).toHaveBeenCalledWith(
-      expect.objectContaining({ experimentalAntigravity: true })
+      expect.objectContaining({ experimentalAntigravity: false })
     );
-    expect(settings.value.experimentalAntigravity).toBe(false);
+    expect(settings.value.experimentalAntigravity).toBe(true);
     expect(warning).toHaveBeenCalledWith(
       "Antigravity 开关未保存，已恢复原设置。"
     );
@@ -99,15 +99,15 @@ describe("general settings coordinator", () => {
     }));
     await coordinator.load();
 
-    coordinator.generalSwitchEvents.updateExperimentalAntigravity(true);
     coordinator.generalSwitchEvents.updateExperimentalAntigravity(false);
     coordinator.generalSwitchEvents.updateExperimentalAntigravity(true);
+    coordinator.generalSwitchEvents.updateExperimentalAntigravity(false);
     await coordinator.drain();
 
-    expect(settings.value.experimentalAntigravity).toBe(true);
+    expect(settings.value.experimentalAntigravity).toBe(false);
     expect(
       save.mock.calls.map(([snapshot]) => snapshot.experimentalAntigravity)
-    ).toEqual([true, false, true]);
+    ).toEqual([false, true, false]);
   });
 
   it("blocks strict close after an unsuccessful save and retries the same preferences", async () => {

@@ -35,8 +35,8 @@ describe("GeneralSettingsStore", () => {
       autoSave: true,
       showContextUsage: true,
       useNetworkProxy: false,
-      experimentalAntigravity: false,
-      experimentalDwPreset: false,
+      experimentalAntigravity: true,
+      experimentalDwPreset: true,
       defaultTextViewMode: "edit"
     });
   });
@@ -75,7 +75,7 @@ describe("GeneralSettingsStore", () => {
     ).toEqual({ version: 2, ...settings });
   });
 
-  it("defaults Antigravity off in legacy profiles and persists explicit opt-in", async () => {
+  it("defaults Antigravity on in legacy profiles and persists explicit opt-out", async () => {
     const { root, store } = await createStore();
     const { experimentalAntigravity: _, ...legacy } =
       createDefaultGeneralSettings();
@@ -85,15 +85,15 @@ describe("GeneralSettingsStore", () => {
       JSON.stringify({ version: 2, ...legacy })
     );
     const { settings } = await store.list();
-    expect(settings.experimentalAntigravity).toBe(false);
-    await store.save({ ...settings, experimentalAntigravity: true });
+    expect(settings.experimentalAntigravity).toBe(true);
+    await store.save({ ...settings, experimentalAntigravity: false });
     expect(
       (await new GeneralSettingsStore(root).list()).settings
         .experimentalAntigravity
-    ).toBe(true);
+    ).toBe(false);
   });
 
-  it("defaults the DW preset switch off in legacy profiles and persists explicit opt-in", async () => {
+  it("defaults the DW preset switch on in legacy profiles and persists explicit opt-out", async () => {
     const { root, store } = await createStore();
     const { experimentalDwPreset: _, ...legacy } =
       createDefaultGeneralSettings();
@@ -103,12 +103,12 @@ describe("GeneralSettingsStore", () => {
       JSON.stringify({ version: 2, ...legacy })
     );
     const { settings } = await store.list();
-    expect(settings.experimentalDwPreset).toBe(false);
-    await store.save({ ...settings, experimentalDwPreset: true });
+    expect(settings.experimentalDwPreset).toBe(true);
+    await store.save({ ...settings, experimentalDwPreset: false });
     expect(
       (await new GeneralSettingsStore(root).list()).settings
         .experimentalDwPreset
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("defaults the manual compaction button to hidden for older settings and saves its choice", async () => {
@@ -241,8 +241,8 @@ describe("GeneralSettingsStore", () => {
         textAttachmentMaxCharacters: 100_000,
         contextCompaction: createDefaultGeneralSettings().contextCompaction,
         useNetworkProxy: false,
-        experimentalAntigravity: false,
-        experimentalDwPreset: false,
+        experimentalAntigravity: true,
+        experimentalDwPreset: true,
         workspacePaneLayout: "agent-editor",
         defaultTextViewMode: "edit",
         bodyTextFormats: createDefaultGeneralSettings().bodyTextFormats,

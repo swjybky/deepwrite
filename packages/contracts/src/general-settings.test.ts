@@ -32,6 +32,34 @@ describe("general settings contracts", () => {
     });
   });
 
+  it("enables both experimental features by default and preserves explicit opt-out", () => {
+    const defaults = createDefaultGeneralSettings();
+    expect(defaults).toMatchObject({
+      experimentalAntigravity: true,
+      experimentalDwPreset: true
+    });
+
+    const {
+      experimentalAntigravity: _,
+      experimentalDwPreset: __,
+      ...legacy
+    } = defaults;
+    expect(GeneralSettingsSchema.parse(legacy)).toMatchObject({
+      experimentalAntigravity: true,
+      experimentalDwPreset: true
+    });
+    expect(
+      GeneralSettingsSchema.parse({
+        ...legacy,
+        experimentalAntigravity: false,
+        experimentalDwPreset: false
+      })
+    ).toMatchObject({
+      experimentalAntigravity: false,
+      experimentalDwPreset: false
+    });
+  });
+
   it("leaves task notifications off until the user turns them on", () => {
     expect(createDefaultGeneralSettings().taskNotification).toBe(false);
     expect(createDefaultGeneralSettings().externalControlEnabled).toBe(false);

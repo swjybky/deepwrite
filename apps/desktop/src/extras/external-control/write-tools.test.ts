@@ -224,6 +224,8 @@ describe("external write tools against real stores", () => {
         return teams.delete(command.payload);
       case "agentTeams.save":
         return teams.save(command.payload);
+      case "dwPreset.listTrash":
+        return { items: [] };
       default:
         throw new Error(`unexpected command ${command.type}`);
     }
