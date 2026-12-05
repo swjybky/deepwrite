@@ -71,9 +71,11 @@ export async function imageJson(
   url: string,
   init: RequestInit,
   fetcher: ImageFetcher,
-  signal: AbortSignal
+  signal: AbortSignal,
+  { retryTransientErrors = true } = {}
 ): Promise<Record<string, unknown>> {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  const attempts = retryTransientErrors ? 2 : 1;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     abortImage(signal);
     let response: Response;
     try {
@@ -82,7 +84,10 @@ export async function imageJson(
       abortImage(signal);
       throw new SafeImageError("图片服务连接失败，请检查接口地址和网络。");
     }
-    if ((response.status === 429 || response.status >= 500) && attempt === 0) {
+    if (
+      (response.status === 429 || response.status >= 500) &&
+      attempt + 1 < attempts
+    ) {
       await response.body?.cancel();
       await imageDelay(1_000, signal);
       continue;
