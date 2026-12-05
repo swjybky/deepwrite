@@ -212,10 +212,7 @@ export async function i18nSmokeInRenderer(
     (node) => node.textContent!.trim()
   );
   ensure(settings.length >= 14, "settings categories missing");
-  ensure(
-    settings.includes("Official site models"),
-    "official-site settings missing"
-  );
+  ensure(settings.includes("Official site"), "official-site settings missing");
   ensure(
     !settings.some((label) => /legacy official/iu.test(label)),
     "retired official-site settings are still visible"
@@ -240,7 +237,7 @@ export async function i18nSmokeInRenderer(
   );
   for (const label of settings) {
     await settingsCategory(label);
-    if (label === "Official site models") {
+    if (label === "Official site") {
       await until(() => select(".site-models-panel"), "official-site panel");
     }
     layout();
