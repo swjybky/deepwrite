@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import type { LongWorkspaceIndexSnapshot } from "@deepwrite/contracts";
 import { createScopedTranslator } from "../i18n";
+import AppIcon from "./AppIcon.vue";
 
 const t = createScopedTranslator("components.longChapterPlotBinding");
 const props = defineProps<{
@@ -32,7 +33,9 @@ const label = computed(
     :title="`${t('primaryPlotPoint')}：${label}`"
     @click="emit('edit')"
   >
-    {{ label }}
+    <AppIcon name="history" :size="13" class="chapter-plot-chip-icon" />
+    <span class="chapter-plot-chip-label">{{ label }}</span>
+    <AppIcon name="chevron" :size="12" class="chapter-plot-chip-caret" />
   </button>
   <span
     v-else-if="chapter"
@@ -40,39 +43,79 @@ const label = computed(
     :class="{ 'is-unlinked': !chapter.primaryArcId }"
     :title="`${t('primaryPlotPoint')}：${label}`"
   >
-    {{ label }}
+    <AppIcon name="history" :size="13" class="chapter-plot-chip-icon" />
+    <span class="chapter-plot-chip-label">{{ label }}</span>
   </span>
 </template>
 
 <style scoped>
 .chapter-plot-chip {
-  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
-  max-width: min(45%, 18rem);
-  padding: 2px 0 5px;
-  overflow: hidden;
-  border: 0;
-  background: transparent;
+  max-width: 100%;
+  min-height: 26px;
+  padding: 3px 10px 3px 8px;
+  border: 1px solid var(--theme-line-soft);
+  border-radius: 7px;
+  background: var(--surface-muted);
   color: var(--text-secondary);
   font: inherit;
-  font-size: 0.82rem;
+  font-size: 0.785714rem;
   line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: left;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
 }
+
+.chapter-plot-chip-icon,
+.chapter-plot-chip-caret {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  transition: color 140ms ease;
+}
+
+.chapter-plot-chip-label {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .chapter-plot-chip.is-unlinked {
+  border-style: dashed;
+  border-color: var(--theme-line);
+  background: transparent;
   color: var(--text-tertiary);
 }
+
 button.chapter-plot-chip {
   cursor: pointer;
-  text-decoration: underline;
-  text-decoration-color: var(--text-tertiary);
-  text-underline-offset: 3px;
 }
+
 button.chapter-plot-chip:hover:not(:disabled) {
+  border-color: var(--theme-line);
+  background: var(--surface-hover);
   color: var(--text-primary);
-  text-decoration-color: currentColor;
 }
+
+button.chapter-plot-chip:hover:not(:disabled) .chapter-plot-chip-icon,
+button.chapter-plot-chip:hover:not(:disabled) .chapter-plot-chip-caret {
+  color: var(--text-secondary);
+}
+
+button.chapter-plot-chip.is-unlinked:hover:not(:disabled) {
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+}
+
+button.chapter-plot-chip:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 1px;
+}
+
 button.chapter-plot-chip:disabled {
   cursor: default;
   opacity: 0.5;

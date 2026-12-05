@@ -1119,6 +1119,20 @@ const {
   stateKey
 });
 
+function updateStructureTitleDraft(event: Event): void {
+  const input = event.currentTarget;
+  if (
+    input instanceof HTMLInputElement ||
+    input instanceof HTMLTextAreaElement
+  ) {
+    const sanitized = input.value.replace(/[\r\n]+/g, " ");
+    if (sanitized !== input.value) {
+      input.value = sanitized;
+    }
+    structureTitleDraft.value = sanitized;
+  }
+}
+
 const { binding: entryReorder, preview: previewEntryOrder } =
   useLongEntryReorder({
     props,
@@ -2606,17 +2620,24 @@ onBeforeUnmount(() => {
                 @change="saveCharacterName"
                 @keydown="handleCharacterNameKeydown"
               />
-              <input
+              <div
                 v-else-if="currentStructureTitleTarget"
-                v-model="structureTitleDraft"
-                class="long-document-title-input"
-                :readonly="currentStructureTitleReadOnly"
-                maxlength="256"
-                autocomplete="off"
-                :aria-label="currentStructureTitleTarget.inputLabel"
-                @change="saveStructureTitle"
-                @keydown="handleStructureTitleKeydown"
-              />
+                class="long-document-title-field"
+                :data-value="structureTitleDraft"
+              >
+                <textarea
+                  :value="structureTitleDraft"
+                  rows="1"
+                  class="long-document-title-input"
+                  :readonly="currentStructureTitleReadOnly"
+                  maxlength="256"
+                  autocomplete="off"
+                  :aria-label="currentStructureTitleTarget.inputLabel"
+                  @input="updateStructureTitleDraft"
+                  @change="saveStructureTitle"
+                  @keydown="handleStructureTitleKeydown"
+                />
+              </div>
               <h1 v-else class="long-document-title">
                 {{ currentDocumentTitle }}
               </h1>
@@ -3184,44 +3205,66 @@ onBeforeUnmount(() => {
   background: var(--surface-raised);
 }
 
+.long-document-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 14px;
+  padding: 0 var(--long-document-inline-padding);
+}
+
+.long-document-title-field {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+}
+
+.long-document-title-field::after,
 .long-document-title-input,
 .long-document-title {
   width: 100%;
-  padding: 0 var(--long-document-inline-padding);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
   border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--text-primary);
   font-family: var(--editor-font);
   font-size: clamp(1.71429rem, 2.2vw, 2.42857rem);
   font-weight: 600;
   line-height: 1.28;
   letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
-.long-document-heading {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  margin-bottom: 13px;
+.long-document-title-field::after,
+.long-document-title-field > .long-document-title-input {
+  grid-area: 1 / 1;
+  white-space: pre-wrap;
 }
 
-.long-document-heading > .long-document-title-input,
-.long-document-heading > .long-document-title {
-  flex: 1 1 0;
-  min-width: 0;
-  margin: 0;
+.long-document-title-field::after {
+  content: attr(data-value) "\200b";
+  visibility: hidden;
+  pointer-events: none;
 }
 
-.long-document-heading
-  > :not(.long-document-title-input, .long-document-title) {
-  margin-right: var(--long-document-inline-padding);
+.long-document-title-input,
+.long-document-title {
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.long-document-title-input {
+  resize: none;
+  overflow: hidden;
+  border-radius: 4px;
 }
 
 .long-document-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .long-document-title-input[readonly] {
@@ -3430,19 +3473,10 @@ onBeforeUnmount(() => {
     --long-document-inline-padding: clamp(14px, 4cqw, 20px);
   }
 
-  .long-document-heading {
-    flex-wrap: wrap;
-    row-gap: 6px;
-  }
-
-  .long-document-heading
-    > :not(.long-document-title-input, .long-document-title) {
-    margin-left: var(--long-document-inline-padding);
-  }
-
+  .long-document-title-field::after,
   .long-document-title-input,
   .long-document-title {
-    font-size: clamp(1.45rem, 7cqw, 2rem);
+    font-size: clamp(1.45rem, 6.2cqw, 1.95rem);
   }
 }
 

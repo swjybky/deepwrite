@@ -800,8 +800,13 @@ export function useLongEditorStructureSelection(options: {
 
   function handleStructureTitleKeydown(event: KeyboardEvent): void {
     const input = event.currentTarget;
-    if (!(input instanceof HTMLInputElement)) return;
+    if (!(
+      input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement
+    )) {
+      return;
+    }
     if (event.key === "Enter") {
+      if (event.isComposing) return;
       event.preventDefault();
       input.blur();
       return;
