@@ -154,6 +154,8 @@ export function handleTurnStarted(
     message.status = "streaming";
     message.runtime = { ...eventRuntime };
     message.processingStartedAt ??= event.timestamp;
+    delete message.connecting;
+    message.modelTurnStartedAt = event.timestamp;
   }
 }
 export function handleRetryScheduled(

@@ -167,6 +167,26 @@ export type AgentRuntimeEvent =
       };
     }
   | {
+      type: "agent.queue_status";
+      runId: string;
+      sessionId: string;
+      payload: {
+        status: "queued" | "dequeued" | "cancelled";
+        hostId?: string;
+        hostName?: string;
+        position?: number;
+        queueLength?: number;
+        maxConcurrentRuns?: number;
+        activeRuns?: number;
+        estimatedWaitSeconds?: number;
+        queueTimeoutSeconds?: number;
+        queuedAt?: string;
+        reason?: string;
+        message?: string;
+        runtime?: AgentRuntimeRef;
+      };
+    }
+  | {
       type: "agent.context_compaction";
       runId: string;
       sessionId: string;
@@ -202,6 +222,7 @@ export type AgentRuntimeEvent =
         thinking?: string;
         stopReason?: string;
         usage?: AgentUsage;
+        costUsdMicros?: number;
         runtime: AgentRuntimeRef;
       };
     }

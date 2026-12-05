@@ -237,6 +237,8 @@ export function useGeneralSettingsCoordinator(
   let savedVersionHistoryEnabled = options.settings.value.versionHistoryEnabled;
   let savedExperimentalAntigravity =
     options.settings.value.experimentalAntigravity;
+  let savedExperimentalAntigravitySystemProxy =
+    options.settings.value.experimentalAntigravitySystemProxy;
   let editorToolbarRevision = 0;
   let savedEditorToolbarRevision = 0;
   let moreFeaturesRevision = 0;
@@ -284,6 +286,8 @@ export function useGeneralSettingsCoordinator(
         savedTaskNotification = saved.settings.taskNotification;
         savedVersionHistoryEnabled = saved.settings.versionHistoryEnabled;
         savedExperimentalAntigravity = saved.settings.experimentalAntigravity;
+        savedExperimentalAntigravitySystemProxy =
+          saved.settings.experimentalAntigravitySystemProxy;
         savedDefaultTextViewMode = saved.settings.defaultTextViewMode;
         savedEditorToolbar = saved.settings.editorToolbar;
         savedEditorToolbarRevision = toolbarRevision;
@@ -303,7 +307,9 @@ export function useGeneralSettingsCoordinator(
           applyLocalPatch({
             taskNotification: savedTaskNotification,
             versionHistoryEnabled: savedVersionHistoryEnabled,
-            experimentalAntigravity: savedExperimentalAntigravity
+            experimentalAntigravity: savedExperimentalAntigravity,
+            experimentalAntigravitySystemProxy:
+              savedExperimentalAntigravitySystemProxy
           });
         }
       });
@@ -311,10 +317,14 @@ export function useGeneralSettingsCoordinator(
       saveFailed = true;
       const antigravitySaveFailed =
         revision === saveRevision &&
-        snapshot.experimentalAntigravity !== savedExperimentalAntigravity;
+        (snapshot.experimentalAntigravity !== savedExperimentalAntigravity ||
+          snapshot.experimentalAntigravitySystemProxy !==
+            savedExperimentalAntigravitySystemProxy);
       if (antigravitySaveFailed)
         applyLocalPatch({
-          experimentalAntigravity: savedExperimentalAntigravity
+          experimentalAntigravity: savedExperimentalAntigravity,
+          experimentalAntigravitySystemProxy:
+            savedExperimentalAntigravitySystemProxy
         });
       const versionSaveFailed =
         snapshot.versionHistoryEnabled !== savedVersionHistoryEnabled;
@@ -444,6 +454,8 @@ export function useGeneralSettingsCoordinator(
       savedTaskNotification = settings.taskNotification;
       savedVersionHistoryEnabled = settings.versionHistoryEnabled;
       savedExperimentalAntigravity = settings.experimentalAntigravity;
+      savedExperimentalAntigravitySystemProxy =
+        settings.experimentalAntigravitySystemProxy;
       if (disposed) {
         loading = false;
         return;
@@ -525,6 +537,11 @@ export function useGeneralSettingsCoordinator(
 
   function updateExperimentalAntigravity(enabled: boolean): void {
     applyLocalPatch({ experimentalAntigravity: enabled });
+    queueSave();
+  }
+
+  function updateExperimentalAntigravitySystemProxy(enabled: boolean): void {
+    applyLocalPatch({ experimentalAntigravitySystemProxy: enabled });
     queueSave();
   }
 
@@ -631,6 +648,7 @@ export function useGeneralSettingsCoordinator(
       updateVersionHistoryEnabled,
       updateExternalControlEnabled,
       updateExperimentalAntigravity,
+      updateExperimentalAntigravitySystemProxy,
       updateExperimentalDwPreset,
       updateShowInMenuBar,
       updateTaskNotification

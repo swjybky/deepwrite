@@ -67,6 +67,7 @@ export const GeneralSettingsSchema = z
     ),
     useNetworkProxy: z.boolean().default(false),
     experimentalAntigravity: z.boolean().default(true),
+    experimentalAntigravitySystemProxy: z.boolean().default(true),
     experimentalDwPreset: z.boolean().default(true),
     workspacePaneLayout: WorkspacePaneLayoutSchema.default("agent-editor"),
     defaultTextViewMode: TextViewModeSchema.default("edit"),

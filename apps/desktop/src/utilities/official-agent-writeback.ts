@@ -46,6 +46,26 @@ interface WorkWritebackState {
   dirtyFiles: Map<string, OfficialAgentDirtyFile>;
 }
 
+function hasWritebackBase(
+  entry: TrackedSource,
+  dirty: OfficialAgentDirtyFile,
+  source: Awaited<ReturnType<typeof readSource>>
+): source is NonNullable<typeof source> {
+  return (
+    source !== undefined &&
+    dirty.baseSha256 === entry.sha256 &&
+    source.document.revision === entry.baseRevision &&
+    sha256Hex(
+      mappedLibraryContent(
+        entry.kind,
+        entry.path,
+        source.entry.title,
+        source.document.content
+      )
+    ) === entry.sha256
+  );
+}
+
 function isTrackedSource(
   source: OfficialAgentMappingSource
 ): source is OfficialAgentMappingSource & {
@@ -151,7 +171,7 @@ export class OfficialAgentWritebackStore {
         entryId: entry.entryId,
         title: source?.entry.title ?? entry.title ?? entry.entryId,
         ...lineCounts(entry.content, dirty.content),
-        conflict: source?.document.revision !== entry.baseRevision,
+        conflict: !hasWritebackBase(entry, dirty, source),
         readOnly: source?.library.isBuiltin === true,
         sharedWorks: allBooks
           .filter(
@@ -194,7 +214,7 @@ export class OfficialAgentWritebackStore {
         entry
       );
       if (action === "apply") {
-        if (!source || source.document.revision !== entry.baseRevision) {
+        if (!hasWritebackBase(entry, dirty, source)) {
           results.push({ path, status: "conflict" });
           continue;
         }

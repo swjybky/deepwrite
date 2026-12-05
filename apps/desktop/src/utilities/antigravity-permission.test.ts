@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   antigravityPermissionReason,
+  deepwriteMcpCall,
   permissionOutcome
 } from "./antigravity-permission";
 
@@ -22,8 +23,14 @@ beforeEach(async () => {
   cwd = join(parent, "work-a");
   await mkdir(join(cwd, "materials"), { recursive: true });
   await mkdir(join(cwd, ".agents", "skills"), { recursive: true });
+  await mkdir(join(cwd, ".agents", "rules"), { recursive: true });
   await mkdir(join(parent, "work-b"));
   await writeFile(join(cwd, "materials", "note.md"), "Synthetic note");
+  await writeFile(join(cwd, "materials", "INDEX.md"), "# Mapped Materials");
+  await writeFile(
+    join(cwd, ".agents", "rules", "materials.md"),
+    "---\ntrigger: always_on\n---\n"
+  );
 });
 afterEach(async () => {
   await rm(parent, { recursive: true, force: true });
@@ -34,6 +41,15 @@ describe("Antigravity permission gate", () => {
   it("allows read/search and new edits within the allowed mapping folders", async () => {
     expect(
       await gate({ kind: "read", rawInput: { Path: "materials/note.md" } })
+    ).toBeUndefined();
+    expect(
+      await gate({ kind: "read", rawInput: { Path: "materials/INDEX.md" } })
+    ).toBeUndefined();
+    expect(
+      await gate({
+        kind: "read",
+        rawInput: { Path: ".agents/rules/materials.md" }
+      })
     ).toBeUndefined();
     expect(
       await gate({ kind: "search", rawInput: { SearchDirectory: "materials" } })
@@ -120,8 +136,10 @@ describe("Antigravity permission gate", () => {
       { kind: "read", rawInput: { Query: "note" } },
       ...[
         "AGENTS.md",
+        "materials/INDEX.md",
         ".deepwrite/manifest.json",
         ".agents/rules/deepwrite.md",
+        ".agents/rules/materials.md",
         ".agents/agents/writer.md"
       ].map((Path) => ({ kind: "edit", rawInput: { Path } }))
     ])
@@ -132,5 +150,37 @@ describe("Antigravity permission gate", () => {
     expect(
       permissionOutcome([{ kind: "reject_once", optionId: "deny" }], false)
     ).toEqual({ outcome: { outcome: "selected", optionId: "deny" } });
+  });
+
+  it("lets subagents call registered DeepWrite tools through the MCP dispatcher", async () => {
+    const dispatched = (input: object) => ({
+      kind: "other",
+      name: "call_mcp_tool",
+      toolCallId: "child:call_3",
+      rawInput: input
+    });
+    const read = dispatched({
+      ServerName: "deepwrite_work",
+      ToolName: "read",
+      Arguments: '{"documentId":"plot"}'
+    });
+    expect(await gate(read)).toBeUndefined();
+    expect(deepwriteMcpCall(read)).toEqual({
+      name: "read",
+      args: { documentId: "plot" }
+    });
+    expect(
+      deepwriteMcpCall({
+        kind: "other",
+        name: "mcp_deepwrite_read",
+        args: { documentId: "plot" }
+      })
+    ).toEqual({ name: "read", args: { documentId: "plot" } });
+    for (const input of [
+      { ServerName: "other", ToolName: "read", Arguments: {} },
+      { ServerName: "deepwrite", ToolName: "unregistered", Arguments: {} },
+      { ServerName: "deepwrite", ToolName: "read", Arguments: "{" }
+    ])
+      expect(await gate(dispatched(input))).toBeTruthy();
   });
 });

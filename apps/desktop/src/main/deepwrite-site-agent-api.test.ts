@@ -1,0 +1,388 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  OfficialAgentSessionTokenCache,
+  SESSION_TOKEN_REFRESH_MARGIN_MS,
+  deepWriteSiteAgentBaseUrl,
+  deleteSiteAgentHostProject,
+  fetchSiteAgentOverview,
+  listSiteAgentHostProjects,
+  listSiteAgentTransfers,
+  previewCnyToUsdMicros,
+  setSiteAgentPreferredHost,
+  transferSiteAgentQuota,
+  type SiteAgentFetcher
+} from "./deepwrite-site-agent-api";
+import { OfficialAgentConfigError } from "./official-agent-store";
+
+const BASE_URL = "https://api.deepwrite.test";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" }
+  });
+}
+
+describe("deepwrite-site-agent-api", () => {
+  it("resolves /v1/site/agent base URL cleanly from root or /v1 base", () => {
+    expect(deepWriteSiteAgentBaseUrl("https://api.deepwrite.test")).toBe(
+      "https://api.deepwrite.test/v1/site/agent"
+    );
+    expect(deepWriteSiteAgentBaseUrl("https://api.deepwrite.test/v1/")).toBe(
+      "https://api.deepwrite.test/v1/site/agent"
+    );
+  });
+
+  it("matches exact BigInt floor conversion for CNY -> USD micro-USD math", () => {
+    // 36 CNY / 7.2 = exactly 5.000000 USD
+    expect(previewCnyToUsdMicros("36", 7_200_000)).toBe(5_000_000n);
+    // 1 CNY / 7.2 = 0.13888888... -> floors to 138888 micro-USD
+    expect(previewCnyToUsdMicros("1", 7_200_000)).toBe(138_888n);
+    expect(previewCnyToUsdMicros("0", 7_200_000)).toBeNull();
+    expect(previewCnyToUsdMicros("-5", 7_200_000)).toBeNull();
+    expect(previewCnyToUsdMicros("1.1234567", 7_200_000)).toBeNull();
+  });
+
+  it("maps overview, transfer, transfers list, host preference, and project endpoints verbatim", async () => {
+    const requests: Array<{ method: string; path: string; body?: unknown }> =
+      [];
+    const fetcher: SiteAgentFetcher = async (input, init) => {
+      const url = new URL(input);
+      requests.push({
+        method: init?.method ?? "GET",
+        path: `${url.pathname}${url.search}`,
+        ...(init?.body ? { body: JSON.parse(String(init.body)) } : {})
+      });
+      if (url.pathname === "/v1/site/agent/overview") {
+        return jsonResponse({
+          data: {
+            queried_at: "2026-12-03T12:00:00Z",
+            tenant_id: "key_1",
+            key_name: "主力 Key",
+            model_quota: {
+              currency: "CNY",
+              status: "active",
+              unlimited: false,
+              total: "100",
+              used: "20",
+              remaining: "80"
+            },
+            agent_wallet: {
+              currency: "USD",
+              status: "active",
+              total_credited: "5",
+              used: "1",
+              reserved: "0.2",
+              available: "3.8",
+              debt: "0",
+              last_selected_host_id: "ah_hk01"
+            },
+            transfer_policy: {
+              enabled: true,
+              cny_per_usd: "7.2",
+              cny_per_usd_micros: 7_200_000,
+              min_transfer_cny: "1",
+              max_transfer_cny: "10000",
+              min_start_balance_usd: "0.01"
+            },
+            hosts: []
+          }
+        });
+      }
+      if (url.pathname === "/v1/site/agent/transfer") {
+        return jsonResponse({
+          data: {
+            transfer_id: "atr_1",
+            idempotency_key: "idem_1",
+            cny_deducted: "7.2",
+            usd_credited: "1",
+            cny_per_usd: "7.2",
+            model_quota: {
+              currency: "CNY",
+              status: "active",
+              unlimited: false,
+              total: "92.8",
+              used: "20",
+              remaining: "72.8"
+            },
+            agent_wallet: {
+              currency: "USD",
+              status: "active",
+              total_credited: "6",
+              used: "1",
+              reserved: "0.2",
+              available: "4.8",
+              debt: "0",
+              last_selected_host_id: "ah_hk01"
+            }
+          }
+        });
+      }
+      if (url.pathname === "/v1/site/agent/transfers") {
+        return jsonResponse({
+          data: {
+            items: [
+              {
+                transfer_id: "atr_1",
+                idempotency_key: "idem_1",
+                cny_deducted: "7.2",
+                cny_micros: 7_200_000,
+                usd_credited: "1",
+                usd_micros: 1_000_000,
+                cny_per_usd: "7.2",
+                created_at: "2026-12-03T12:01:00.000Z"
+              }
+            ],
+            next_before: null
+          }
+        });
+      }
+      if (url.pathname === "/v1/site/agent/preferences/host") {
+        return jsonResponse({ data: { host_id: "ah_hk01" } });
+      }
+      if (url.pathname === "/v1/site/agent/hosts/ah_hk01/projects") {
+        return jsonResponse({
+          data: {
+            host_id: "ah_hk01",
+            current_count: 1,
+            max_projects_per_user: 5,
+            projects: [
+              {
+                work_id: "work-1",
+                storage_bytes: 2048,
+                last_synced_at: "2026-12-03T12:00:00Z",
+                active_run: false
+              }
+            ]
+          }
+        });
+      }
+      if (url.pathname === "/v1/site/agent/hosts/ah_hk01/projects/work-1") {
+        return jsonResponse({
+          data: {
+            deleted: true,
+            work_id: "work-1",
+            current_count: 0,
+            max_projects_per_user: 5
+          }
+        });
+      }
+      return jsonResponse({ error: { code: "not_found" } }, 404);
+    };
+
+    const { overview } = await fetchSiteAgentOverview("dw_sk_1", {
+      fetcher,
+      baseUrl: BASE_URL
+    });
+    expect(overview.agentWallet.available).toBe("3.8");
+
+    const transferred = await transferSiteAgentQuota(
+      "dw_sk_1",
+      { amountCny: "7.2", idempotencyKey: "idem_1" },
+      { fetcher, baseUrl: BASE_URL }
+    );
+    expect(transferred.usdCredited).toBe("1");
+
+    const history = await listSiteAgentTransfers(
+      "dw_sk_1",
+      { limit: 10 },
+      { fetcher, baseUrl: BASE_URL }
+    );
+    expect(history.items).toHaveLength(1);
+
+    const pref = await setSiteAgentPreferredHost("dw_sk_1", "ah_hk01", {
+      fetcher,
+      baseUrl: BASE_URL
+    });
+    expect(pref.hostId).toBe("ah_hk01");
+
+    const listed = await listSiteAgentHostProjects("dw_sk_1", "ah_hk01", {
+      fetcher,
+      baseUrl: BASE_URL
+    });
+    expect(listed.currentCount).toBe(1);
+
+    const deleted = await deleteSiteAgentHostProject(
+      "dw_sk_1",
+      "ah_hk01",
+      "work-1",
+      { fetcher, baseUrl: BASE_URL }
+    );
+    expect(deleted.deleted).toBe(true);
+    expect(deleted.currentCount).toBe(0);
+
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "GET /v1/site/agent/overview",
+      "POST /v1/site/agent/transfer",
+      "GET /v1/site/agent/transfers?limit=10",
+      "PUT /v1/site/agent/preferences/host",
+      "GET /v1/site/agent/hosts/ah_hk01/projects",
+      "DELETE /v1/site/agent/hosts/ah_hk01/projects/work-1"
+    ]);
+  });
+
+  it("caches dwgt_v1 tickets, coalesces concurrent requests, and renews within 120s of expiry", async () => {
+    let nowMs = Date.parse("2026-12-03T12:00:00Z");
+    let issuedCount = 0;
+    const fetcher = vi.fn<SiteAgentFetcher>(async () => {
+      issuedCount += 1;
+      return jsonResponse({
+        data: {
+          host_id: "ah_hk01",
+          host_name: "香港 01",
+          ws_url: "wss://hk01.example.test/v1/ws",
+          token: `dwgt_v1.p${issuedCount}.sig`,
+          expires_at: new Date(nowMs + 15 * 60_000).toISOString(),
+          max_tenant_concurrent_runs: 2,
+          max_projects_per_user: 5,
+          queue_timeout_seconds: 300
+        }
+      });
+    });
+
+    const cache = new OfficialAgentSessionTokenCache(() => nowMs);
+    const [t1, t2] = await Promise.all([
+      cache.getOrIssue("dw_sk_1", "ah_hk01", { fetcher, baseUrl: BASE_URL }),
+      cache.getOrIssue("dw_sk_1", "ah_hk01", { fetcher, baseUrl: BASE_URL })
+    ]);
+    expect(t1.token).toBe("dwgt_v1.p1.sig");
+    expect(t2.token).toBe("dwgt_v1.p1.sig");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    // Still fresh (> 120s remaining) -> cache hit
+    nowMs += 10 * 60_000;
+    const t3 = await cache.getOrIssue("dw_sk_1", "ah_hk01", {
+      fetcher,
+      baseUrl: BASE_URL
+    });
+    expect(t3.token).toBe("dwgt_v1.p1.sig");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    // Enter < 120s renewal window -> automatically renews
+    nowMs += 5 * 60_000 - SESSION_TOKEN_REFRESH_MARGIN_MS + 1_000;
+    const t4 = await cache.getOrIssue("dw_sk_1", "ah_hk01", {
+      fetcher,
+      baseUrl: BASE_URL
+    });
+    expect(t4.token).toBe("dwgt_v1.p2.sig");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    // API key change invalidates previous key's ticket automatically
+    const t5 = await cache.getOrIssue("dw_sk_other", "ah_hk01", {
+      fetcher,
+      baseUrl: BASE_URL
+    });
+    expect(t5.token).toBe("dwgt_v1.p3.sig");
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it("normalizes host models when thoughtLevels is omitted by the server", async () => {
+    const fetcher: SiteAgentFetcher = async () =>
+      jsonResponse({
+        data: {
+          queried_at: "2026-12-04T08:00:00Z",
+          tenant_id: "key_1",
+          key_name: "主力 Key",
+          model_quota: {
+            currency: "CNY",
+            status: "active",
+            unlimited: false,
+            total: "45",
+            used: "12",
+            remaining: "33"
+          },
+          agent_wallet: {
+            currency: "USD",
+            status: "active",
+            total_credited: "0",
+            used: "0",
+            reserved: "0",
+            available: "0",
+            debt: "0",
+            last_selected_host_id: "ah_us01"
+          },
+          transfer_policy: {
+            enabled: true,
+            cny_per_usd: "7.2",
+            cny_per_usd_micros: 7_200_000,
+            min_transfer_cny: "1",
+            max_transfer_cny: "10000",
+            min_start_balance_usd: "0.01"
+          },
+          hosts: [
+            {
+              id: "ah_us01",
+              name: "美国节点001",
+              region: "US001",
+              description: "US host",
+              public_ws_url: "ws://38.55.133.112:8787/v1/ws",
+              health_status: "online",
+              maintenance_mode: false,
+              selectable: true,
+              active_runs: 0,
+              max_concurrent_runs: 20,
+              queued_runs: 0,
+              max_queue_size: 50,
+              max_tenant_concurrent_runs: 3,
+              queue_timeout_seconds: 300,
+              max_projects_per_user: 14,
+              models: [
+                {
+                  id: "gemini-4-neon",
+                  name: "Gemini 4 Neon",
+                  thoughtLevels: [{ id: "high", name: "High" }],
+                  defaultThoughtLevel: "high",
+                  priced: true
+                },
+                {
+                  id: "gemini-pro-orchestrator-neon",
+                  name: "Orchestrator (Neon)",
+                  priced: true
+                }
+              ]
+            }
+          ]
+        }
+      });
+
+    const { overview } = await fetchSiteAgentOverview("dw_sk_1", {
+      fetcher,
+      baseUrl: BASE_URL
+    });
+    expect(overview.hosts[0]?.models).toEqual([
+      {
+        id: "gemini-4-neon",
+        name: "Gemini 4 Neon",
+        thoughtLevels: [{ id: "high", name: "High" }],
+        defaultThoughtLevel: "high",
+        priced: true
+      },
+      {
+        id: "gemini-pro-orchestrator-neon",
+        name: "Orchestrator (Neon)",
+        thoughtLevels: [],
+        priced: true
+      }
+    ]);
+  });
+
+  it("maps structured error codes cleanly to OfficialAgentConfigError", async () => {
+    const fetcher: SiteAgentFetcher = async () =>
+      jsonResponse(
+        { error: { code: "insufficient_model_balance", message: "余额不足" } },
+        409
+      );
+
+    await expect(
+      transferSiteAgentQuota(
+        "dw_sk_1",
+        { amountCny: "50", idempotencyKey: "k1" },
+        { fetcher, baseUrl: BASE_URL }
+      )
+    ).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof OfficialAgentConfigError &&
+        err.code === "insufficient_model_balance"
+    );
+  });
+});

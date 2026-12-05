@@ -68,6 +68,14 @@ export function expireIdleConversation(
   )
     return undefined;
 
+  if (
+    state.stopping.value &&
+    state.runtime.value?.provider === "official-agent"
+  ) {
+    // Only the gateway can settle an already submitted cloud run.
+    return undefined;
+  }
+
   const message = t(
     "workspace.idleTimeout.theAgentHasNotReturnedNewEventsForAn"
   );

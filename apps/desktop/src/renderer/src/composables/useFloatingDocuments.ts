@@ -6,7 +6,10 @@ import {
   type InjectionKey,
   type Ref
 } from "vue";
-import type { LongWorkspaceFileReference } from "@deepwrite/contracts";
+import type {
+  LongWorkspaceFileReference,
+  RendererCloseBlockReason
+} from "@deepwrite/contracts";
 import { createScopedTranslator } from "../i18n";
 import { uiMessage } from "../ui-feedback";
 import {
@@ -23,6 +26,22 @@ import {
   type FloatingViewportSize,
   type OpenFloatingDocumentResult
 } from "./floatingDocuments";
+
+export type FloatingSaveResult = "saved" | "conflict" | "failed" | "changed";
+export type FloatingCloseResult =
+  FloatingSaveResult | "discarded" | "cancelled";
+
+export function canCloseFloatingDocument(
+  result: FloatingCloseResult
+): result is "saved" | "discarded" {
+  return result === "saved" || result === "discarded";
+}
+
+export interface FloatingCloseGuard {
+  flushBeforeClose(): Promise<FloatingCloseResult>;
+  hasPendingChanges(): boolean;
+  retainDraftForRemovedSource(): boolean;
+}
 
 export interface FloatingDocumentInitialSeed {
   content?: string | undefined;
@@ -73,7 +92,8 @@ export function useFloatingDocuments(
   const windows = shallowRef<FloatingDocumentWindow[]>([]);
   const highlightedKey = ref<string | null>(null);
   const initialSeeds = new Map<string, FloatingDocumentInitialSeed>();
-  const flushHandlers = new Map<string, () => Promise<void>>();
+  const flushHandlers = new Map<string, FloatingCloseGuard>();
+  const removedBeforeMount = new Set<string>();
   let highlightTimer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
 
@@ -145,7 +165,9 @@ export function useFloatingDocuments(
   }
 
   function closeFloating(key: string): void {
+    if (flushHandlers.get(key)?.hasPendingChanges()) return;
     initialSeeds.delete(key);
+    removedBeforeMount.delete(key);
     flushHandlers.delete(key);
     if (highlightedKey.value === key) {
       clearHighlightTimer();
@@ -159,7 +181,9 @@ export function useFloatingDocuments(
   ): void {
     const toClose = windows.value.filter(predicate);
     for (const win of toClose) {
-      closeFloating(win.key);
+      const guard = flushHandlers.get(win.key);
+      if (!guard) removedBeforeMount.add(win.key);
+      else if (!guard.retainDraftForRemovedSource()) closeFloating(win.key);
     }
   }
 
@@ -173,9 +197,14 @@ export function useFloatingDocuments(
 
   function registerFlushHandler(
     key: string,
-    handler: () => Promise<void>
+    handler: FloatingCloseGuard
   ): () => void {
     flushHandlers.set(key, handler);
+    if (
+      removedBeforeMount.delete(key) &&
+      !handler.retainDraftForRemovedSource()
+    )
+      closeFloating(key);
     return () => {
       if (flushHandlers.get(key) === handler) {
         flushHandlers.delete(key);
@@ -183,8 +212,25 @@ export function useFloatingDocuments(
     };
   }
 
-  async function flushAll(): Promise<void> {
-    await Promise.allSettled([...flushHandlers.values()].map((fn) => fn()));
+  async function flushAll(): Promise<RendererCloseBlockReason | undefined> {
+    for (const [key, guard] of flushHandlers) {
+      const result = await guard.flushBeforeClose();
+      if (!canCloseFloatingDocument(result)) {
+        focusFloating(key);
+        return result;
+      }
+    }
+    return pendingCloseReason();
+  }
+
+  function pendingCloseReason(): "changed" | undefined {
+    for (const [key, guard] of flushHandlers) {
+      if (guard.hasPendingChanges()) {
+        focusFloating(key);
+        return "changed";
+      }
+    }
+    return undefined;
   }
 
   function handleWindowResize(): void {
@@ -205,6 +251,7 @@ export function useFloatingDocuments(
     }
     initialSeeds.clear();
     flushHandlers.clear();
+    removedBeforeMount.clear();
   }
 
   onBeforeUnmount(dispose);
@@ -232,6 +279,7 @@ export function useFloatingDocuments(
     consumeInitialSeed,
     registerFlushHandler,
     flushAll,
+    pendingCloseReason,
     dispose
   };
 }

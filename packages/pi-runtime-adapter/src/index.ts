@@ -36,6 +36,7 @@ export type {
 } from "./mystery";
 export { buildAntigravityShortTools } from "./short-agent-tools/antigravity-tools";
 export { buildAntigravityLongTools } from "./long-agent-tools/antigravity-tools";
+export { createExternalAgentWritingTools } from "./external-agent-writing-tools";
 export { AsyncEventQueue } from "./kernel/async-event-queue";
 export {
   renderWriteApprovalResults,

@@ -1,5 +1,8 @@
 import { createScopedTranslator } from "../i18n";
-import { conversationHistoryKeyFor } from "@deepwrite/contracts/renderer";
+import {
+  conversationHistoryKeyFor,
+  type RendererBeforeCloseHandler
+} from "@deepwrite/contracts/renderer";
 
 const t = createScopedTranslator("workspace.conversationStore");
 export const HISTORY_PREFIX = "conversation-history:";
@@ -19,7 +22,7 @@ export type ConversationLegacyStorage = Pick<
 
 export interface ConversationPersistenceAdapterOptions {
   storage?: ConversationLegacyStorage;
-  beforeClose?(): Promise<void>;
+  beforeClose?: RendererBeforeCloseHandler;
 }
 
 /**

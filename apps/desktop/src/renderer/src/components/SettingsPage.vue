@@ -85,9 +85,6 @@ const ArchivedConversationsPanel = defineAsyncComponent(
 const AntigravitySettingsPanel = defineAsyncComponent(
   () => import("./AntigravitySettingsPanel.vue")
 );
-const SiteOfficialAgentPanel = defineAsyncComponent(
-  () => import("./SiteOfficialAgentPanel.vue")
-);
 const DwPresetSettingsPanel = defineAsyncComponent(
   () => import("../extras/dw-preset/DwPresetSettingsPanel.vue")
 );
@@ -158,6 +155,7 @@ const emit = defineEmits<{
   updateTaskNotification: [enabled: boolean];
   updateExternalControlEnabled: [enabled: boolean];
   updateExperimentalAntigravity: [enabled: boolean];
+  updateExperimentalAntigravitySystemProxy: [enabled: boolean];
   updateExperimentalDwPreset: [enabled: boolean];
   openDwPresetWorkbench: [];
   updateUseNetworkProxy: [enabled: boolean];
@@ -184,11 +182,21 @@ const emit = defineEmits<{
   refreshFreeModels: [];
   setFreeModelEnabled: [modelId: string, enabled: boolean];
 }>();
-const activeCategory = ref(props.initialCategory ?? "general");
+const initialOfficialSiteTab = ref<"models" | "agent">(
+  props.initialCategory === "site-official-agent" ? "agent" : "models"
+);
+const activeCategory = ref(
+  props.initialCategory === "site-official-agent"
+    ? "site-official-models"
+    : (props.initialCategory ?? "general")
+);
 const searchQuery = ref("");
 
 onMounted(() => {
   if (activeCategory.value === "custom-models") emit("loadModels");
+  if (activeCategory.value === "site-official-models") {
+    emit("loadSiteOfficialModels");
+  }
 });
 
 const visibleSections = computed(() => {
@@ -217,10 +225,17 @@ const activeLabel = computed(() => {
 });
 
 async function selectCategory(id: string): Promise<void> {
+  if (id === "site-official-agent") {
+    initialOfficialSiteTab.value = "agent";
+    emit("loadSiteOfficialModels");
+    activeCategory.value = "site-official-models";
+    return;
+  }
   if (id === "custom-models") {
     emit("loadModels");
   }
   if (id === "site-official-models") {
+    initialOfficialSiteTab.value = "models";
     emit("loadSiteOfficialModels");
   }
   activeCategory.value = id;
@@ -389,6 +404,7 @@ async function selectCategory(id: string): Promise<void> {
           :quota="siteOfficialQuota"
           :testing-model-id="testingModelId"
           :model-test-states="modelTestStates ?? {}"
+          :initial-tab="initialOfficialSiteTab"
           @test="emit('testModel', $event)"
           @cancel-test="emit('cancelTestModel', $event)"
           @save-token="emit('saveSiteOfficialToken', $event)"
@@ -397,10 +413,6 @@ async function selectCategory(id: string): Promise<void> {
           @set-model-enabled="
             emit('setSiteOfficialModelEnabled', $event.modelId, $event.enabled)
           "
-        />
-
-        <SiteOfficialAgentPanel
-          v-else-if="activeCategory === 'site-official-agent'"
         />
 
         <template v-else-if="activeCategory === 'general'">
@@ -481,6 +493,9 @@ async function selectCategory(id: string): Promise<void> {
         <AntigravitySettingsPanel
           v-else-if="activeCategory === 'antigravity'"
           @update-enabled="emit('updateExperimentalAntigravity', $event)"
+          @update-use-system-proxy="
+            emit('updateExperimentalAntigravitySystemProxy', $event)
+          "
         />
 
         <DwPresetSettingsPanel

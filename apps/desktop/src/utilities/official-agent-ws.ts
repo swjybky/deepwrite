@@ -1,11 +1,8 @@
+import type { OfficialAgentCredentialScope } from "@deepwrite/contracts";
 import { zstdCompressSync } from "node:zlib";
 import {
-  OfficialAgentModelSchema,
   OfficialAgentPingResultSchema,
-  OfficialAgentQuotaSchema,
-  type OfficialAgentModel,
-  type OfficialAgentPingResult,
-  type OfficialAgentQuota
+  type OfficialAgentPingResult
 } from "@deepwrite/contracts";
 import { record } from "./antigravity-permission";
 
@@ -16,6 +13,7 @@ const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
 const MAX_MISSED_HEARTBEATS = 3;
 const INITIAL_RECONNECT_DELAY_MS = 1_000;
 const MAX_RECONNECT_DELAY_MS = 15_000;
+export const WS_TOKEN_REFRESH_MARGIN_MS = 120_000;
 
 export type OfficialAgentCloudFrame =
   | {
@@ -59,11 +57,15 @@ export type OfficialAgentCloudFrame =
       seq?: number;
       op:
         | "start"
+        | "queued"
+        | "queue_updated"
         | "started"
         | "attach"
         | "attached"
         | "cancel"
+        | "cancelled"
         | "notice"
+        | "subagent"
         | "finished"
         | "error";
       payload: Record<string, unknown>;
@@ -90,11 +92,34 @@ export interface OfficialAgentBlobPayload {
 }
 
 export interface OfficialAgentAuthInfo {
+  hostId?: string;
   tenantId: string;
   keyName: string;
   maxConcurrentRuns: number;
-  quota?: OfficialAgentQuota;
+  maxTenantConcurrentRuns?: number;
+  maxProjectsPerUser?: number;
+  queueTimeoutSeconds?: number;
   heartbeatIntervalMs: number;
+}
+
+export interface OfficialAgentRefreshedTicket {
+  wsUrl?: string;
+  token: string;
+  expiresAt: string;
+}
+
+export type OfficialAgentTokenRefresher = (
+  hostId: string
+) => Promise<OfficialAgentRefreshedTicket>;
+
+export interface OfficialAgentWsClientOptions {
+  scope?: OfficialAgentCredentialScope;
+  hostId: string;
+  wsUrl: string;
+  token: string;
+  tokenExpiresAt: string;
+  refreshToken?: OfficialAgentTokenRefresher | undefined;
+  now?: (() => number) | undefined;
 }
 
 export type OfficialAgentRunFrame = Extract<
@@ -107,21 +132,28 @@ export type OfficialAgentRunFrameHandler = (
 ) => void;
 
 export class OfficialAgentAuthError extends Error {
-  readonly code = "auth_error";
+  readonly code: string;
 
-  constructor(message: string) {
+  constructor(message: string, code = "auth_error") {
     super(message);
     this.name = "OfficialAgentAuthError";
+    this.code = code;
   }
 }
 
 export class OfficialAgentProtocolError extends Error {
   readonly code: string;
+  readonly details?: Record<string, unknown> | undefined;
 
-  constructor(message: string, code = "protocol_error") {
+  constructor(
+    message: string,
+    code = "protocol_error",
+    details?: Record<string, unknown>
+  ) {
     super(message);
     this.name = "OfficialAgentProtocolError";
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -134,6 +166,7 @@ interface PendingRequest {
 
 interface RunSubscription {
   handler: OfficialAgentRunFrameHandler;
+  cancelRequested: boolean;
   lastSeq: number;
 }
 
@@ -165,40 +198,6 @@ export function encodeOfficialAgentBlobBatchFrame(
   const payload =
     encoding === "zstd" ? Buffer.from(zstdCompressSync(rawBody)) : rawBody;
   return Buffer.concat([lenPrefix, headerBytes, payload]);
-}
-
-function parseQuota(raw: unknown): OfficialAgentQuota | undefined {
-  const obj = record(raw);
-  if (Object.keys(obj).length === 0) return undefined;
-  const unlimited =
-    typeof obj.unlimited === "boolean"
-      ? obj.unlimited
-      : obj.mode === "unlimited";
-  const normalized = {
-    mode:
-      obj.mode === "unlimited" ||
-      obj.mode === "tokens" ||
-      obj.mode === "requests"
-        ? obj.mode
-        : unlimited
-          ? "unlimited"
-          : "tokens",
-    unlimited,
-    limit:
-      obj.limit === null || typeof obj.limit === "number" ? obj.limit : null,
-    used: typeof obj.used === "number" ? obj.used : 0,
-    remaining:
-      obj.remaining === null || typeof obj.remaining === "number"
-        ? obj.remaining
-        : null
-  };
-  const parsed = OfficialAgentQuotaSchema.safeParse(normalized);
-  return parsed.success ? parsed.data : undefined;
-}
-
-function parseModels(raw: unknown): OfficialAgentModel[] | undefined {
-  const parsed = OfficialAgentModelSchema.array().safeParse(raw);
-  return parsed.success ? parsed.data : undefined;
 }
 
 function parseIncomingFrame(raw: string): OfficialAgentCloudFrame | null {
@@ -274,7 +273,24 @@ function parseIncomingFrame(raw: string): OfficialAgentCloudFrame | null {
   return null;
 }
 
+function positiveInt(value: unknown): number | undefined {
+  return typeof value === "number" &&
+    Number.isFinite(value) &&
+    Number.isInteger(value) &&
+    value > 0
+    ? value
+    : undefined;
+}
+
 export class OfficialAgentWsClient {
+  readonly hostId: string;
+  private readonly scope: OfficialAgentCredentialScope | undefined;
+  private wsUrlValue: string;
+  private tokenValue: string;
+  private tokenExpiresAtValue: string;
+  private refreshTokenFn?: OfficialAgentTokenRefresher | undefined;
+  private readonly now: () => number;
+
   private ws: WebSocket | null = null;
   private authenticated = false;
   private closed = false;
@@ -292,10 +308,41 @@ export class OfficialAgentWsClient {
   private reconnectTimer: NodeJS.Timeout | null = null;
   private reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS;
 
-  constructor(
-    readonly wsUrl: string,
-    readonly apiKey: string
-  ) {}
+  constructor(options: OfficialAgentWsClientOptions) {
+    this.hostId = options.hostId;
+    this.scope = options.scope;
+    this.wsUrlValue = options.wsUrl;
+    this.tokenValue = options.token;
+    this.tokenExpiresAtValue = options.tokenExpiresAt;
+    this.refreshTokenFn = options.refreshToken;
+    this.now = options.now ?? (() => Date.now());
+  }
+
+  get wsUrl(): string {
+    return this.wsUrlValue;
+  }
+
+  get token(): string {
+    return this.tokenValue;
+  }
+
+  get tokenExpiresAt(): string {
+    return this.tokenExpiresAtValue;
+  }
+
+  updateCredentials(
+    next: Partial<
+      Pick<
+        OfficialAgentWsClientOptions,
+        "wsUrl" | "token" | "tokenExpiresAt" | "refreshToken"
+      >
+    >
+  ): void {
+    if (next.wsUrl) this.wsUrlValue = next.wsUrl;
+    if (next.token) this.tokenValue = next.token;
+    if (next.tokenExpiresAt) this.tokenExpiresAtValue = next.tokenExpiresAt;
+    if (next.refreshToken) this.refreshTokenFn = next.refreshToken;
+  }
 
   isClosed(): boolean {
     return this.closed;
@@ -307,6 +354,24 @@ export class OfficialAgentWsClient {
 
   getLastRttMs(): number | undefined {
     return this.lastRttMs;
+  }
+
+  private tokenNeedsRefresh(): boolean {
+    const expiresMs = Date.parse(this.tokenExpiresAtValue);
+    if (!Number.isFinite(expiresMs)) return true;
+    return expiresMs - this.now() < WS_TOKEN_REFRESH_MARGIN_MS;
+  }
+
+  private async renewToken(): Promise<boolean> {
+    if (!this.refreshTokenFn) return false;
+    const renewed = await this.refreshTokenFn(this.hostId);
+    if (!renewed.token) return false;
+    this.tokenValue = renewed.token;
+    this.tokenExpiresAtValue = renewed.expiresAt;
+    if (renewed.wsUrl) {
+      this.wsUrlValue = renewed.wsUrl;
+    }
+    return true;
   }
 
   async ensureConnected(): Promise<OfficialAgentAuthInfo> {
@@ -332,10 +397,48 @@ export class OfficialAgentWsClient {
       return this.connectPromise;
     }
     this.authFailed = false;
-    this.connectPromise = this.openAndAuthenticate().finally(() => {
+    this.connectPromise = this.connectWithTokenRenewal().finally(() => {
       this.connectPromise = null;
     });
     return this.connectPromise;
+  }
+
+  private async connectWithTokenRenewal(): Promise<OfficialAgentAuthInfo> {
+    let renewedBeforeConnect = false;
+    if (this.tokenNeedsRefresh() && this.refreshTokenFn) {
+      try {
+        renewedBeforeConnect = await this.renewToken();
+      } catch {
+        // Proceed with current token; gateway will answer token_expired if truly expired.
+      }
+    }
+
+    try {
+      return await this.openAndAuthenticate();
+    } catch (error) {
+      if (
+        error instanceof OfficialAgentAuthError &&
+        error.code === "token_expired" &&
+        this.refreshTokenFn &&
+        !renewedBeforeConnect &&
+        !this.closed
+      ) {
+        this.authFailed = false;
+        await this.renewToken();
+        try {
+          return await this.openAndAuthenticate();
+        } catch (retryError) {
+          if (retryError instanceof OfficialAgentAuthError) {
+            this.authFailed = true;
+          }
+          throw retryError;
+        }
+      }
+      if (error instanceof OfficialAgentAuthError) {
+        this.authFailed = true;
+      }
+      throw error;
+    }
   }
 
   private openAndAuthenticate(): Promise<OfficialAgentAuthInfo> {
@@ -362,7 +465,7 @@ export class OfficialAgentWsClient {
 
       let ws: WebSocket;
       try {
-        ws = new globalThis.WebSocket(this.wsUrl);
+        ws = new globalThis.WebSocket(this.wsUrlValue);
         ws.binaryType = "arraybuffer";
       } catch (error) {
         reject(
@@ -380,6 +483,7 @@ export class OfficialAgentWsClient {
       this.authenticated = false;
       const authReqId = this.allocateId("auth");
       let settled = false;
+      let opened = false;
 
       const finishReject = (error: Error) => {
         if (settled) return;
@@ -399,6 +503,26 @@ export class OfficialAgentWsClient {
 
       const finishResolve = (info: OfficialAgentAuthInfo) => {
         if (settled) return;
+        const previous = this.authInfo;
+        if (
+          (this.scope &&
+            (info.tenantId !== this.scope.tenantId ||
+              (info.hostId && info.hostId !== this.hostId))) ||
+          (this.runs.size &&
+            previous &&
+            (!info.tenantId ||
+              info.tenantId !== previous.tenantId ||
+              (info.hostId ?? this.hostId) !==
+                (previous.hostId ?? this.hostId)))
+        ) {
+          const error = new OfficialAgentAuthError(
+            "The gateway returned a different session identity.",
+            "identity_changed"
+          );
+          finishReject(error);
+          this.notifyRunsOfFatalError(error.code, error.message);
+          return;
+        }
         settled = true;
         clearTimeout(authTimer);
         this.authenticated = true;
@@ -412,6 +536,15 @@ export class OfficialAgentWsClient {
       };
 
       const authTimer = setTimeout(() => {
+        if (!opened) {
+          finishReject(
+            new OfficialAgentProtocolError(
+              "Official Agent WebSocket connection timed out. Check your network or proxy settings.",
+              "connect_timeout"
+            )
+          );
+          return;
+        }
         finishReject(
           new OfficialAgentProtocolError(
             "Official Agent authentication timed out.",
@@ -421,6 +554,7 @@ export class OfficialAgentWsClient {
       }, AUTH_TIMEOUT_MS);
 
       ws.addEventListener("open", () => {
+        opened = true;
         if (this.closed || this.ws !== ws) {
           finishReject(
             new OfficialAgentProtocolError("Connection cancelled.", "closed")
@@ -433,7 +567,7 @@ export class OfficialAgentWsClient {
           id: authReqId,
           op: "auth",
           payload: {
-            apiKey: this.apiKey,
+            token: this.tokenValue,
             clientVersion: OFFICIAL_AGENT_CLIENT_VERSION,
             protocolVersion: OFFICIAL_AGENT_PROTOCOL_VERSION
           }
@@ -461,14 +595,26 @@ export class OfficialAgentWsClient {
             frame.op === "auth.ok" &&
             (!frame.id || frame.id === authReqId)
           ) {
-            const quota = parseQuota(frame.payload.quota);
             const heartbeatIntervalMs =
               typeof frame.payload.heartbeatIntervalMs === "number" &&
               Number.isFinite(frame.payload.heartbeatIntervalMs) &&
               frame.payload.heartbeatIntervalMs > 0
                 ? Math.floor(frame.payload.heartbeatIntervalMs)
                 : DEFAULT_HEARTBEAT_INTERVAL_MS;
+            const maxTenantConcurrentRuns = positiveInt(
+              frame.payload.maxTenantConcurrentRuns
+            );
+            const maxProjectsPerUser = positiveInt(
+              frame.payload.maxProjectsPerUser
+            );
+            const queueTimeoutSeconds = positiveInt(
+              frame.payload.queueTimeoutSeconds
+            );
             const info: OfficialAgentAuthInfo = {
+              ...(typeof frame.payload.hostId === "string" &&
+              frame.payload.hostId
+                ? { hostId: frame.payload.hostId }
+                : {}),
               tenantId:
                 typeof frame.payload.tenantId === "string"
                   ? frame.payload.tenantId
@@ -478,11 +624,18 @@ export class OfficialAgentWsClient {
                   ? frame.payload.keyName
                   : "",
               maxConcurrentRuns:
-                typeof frame.payload.maxConcurrentRuns === "number" &&
-                frame.payload.maxConcurrentRuns > 0
-                  ? Math.floor(frame.payload.maxConcurrentRuns)
-                  : 1,
-              ...(quota ? { quota } : {}),
+                positiveInt(frame.payload.maxConcurrentRuns) ??
+                maxTenantConcurrentRuns ??
+                1,
+              ...(maxTenantConcurrentRuns !== undefined
+                ? { maxTenantConcurrentRuns }
+                : {}),
+              ...(maxProjectsPerUser !== undefined
+                ? { maxProjectsPerUser }
+                : {}),
+              ...(queueTimeoutSeconds !== undefined
+                ? { queueTimeoutSeconds }
+                : {}),
               heartbeatIntervalMs
             };
             finishResolve(info);
@@ -493,12 +646,18 @@ export class OfficialAgentWsClient {
             frame.op === "auth.error" &&
             (!frame.id || frame.id === authReqId)
           ) {
-            this.authFailed = true;
+            const code =
+              typeof frame.payload.code === "string" && frame.payload.code
+                ? frame.payload.code
+                : "auth_error";
+            if (code !== "token_expired") {
+              this.authFailed = true;
+            }
             const message =
               typeof frame.payload.message === "string" && frame.payload.message
                 ? frame.payload.message
                 : "Official Agent authentication failed.";
-            finishReject(new OfficialAgentAuthError(message));
+            finishReject(new OfficialAgentAuthError(message, code));
             return;
           }
         }
@@ -641,7 +800,8 @@ export class OfficialAgentWsClient {
       if (this.closed || this.authFailed) return;
       void this.ensureConnected().catch((error: unknown) => {
         if (error instanceof OfficialAgentAuthError) {
-          this.notifyRunsOfFatalError("auth_failed", error.message);
+          this.authFailed = true;
+          this.notifyRunsOfFatalError(error.code, error.message);
           return;
         }
         if (!this.closed && !this.authFailed) {
@@ -663,6 +823,7 @@ export class OfficialAgentWsClient {
         op: "attach",
         payload: { lastSeq: entry.lastSeq }
       });
+      if (entry.cancelRequested) this.sendRunCancel(runId);
     }
   }
 
@@ -686,14 +847,18 @@ export class OfficialAgentWsClient {
           clearTimeout(pending.timer);
           this.pending.delete(frame.id);
           if (frame.op === "error" || frame.op === "auth.error") {
+            const code =
+              typeof frame.payload.code === "string" && frame.payload.code
+                ? frame.payload.code
+                : frame.op;
             const message =
               typeof frame.payload.message === "string" && frame.payload.message
                 ? frame.payload.message
                 : `Gateway control error (${frame.op}).`;
             pending.reject(
               frame.op === "auth.error"
-                ? new OfficialAgentAuthError(message)
-                : new OfficialAgentProtocolError(message, frame.op)
+                ? new OfficialAgentAuthError(message, code)
+                : new OfficialAgentProtocolError(message, code)
             );
           } else {
             pending.resolve(frame.payload);
@@ -726,11 +891,28 @@ export class OfficialAgentWsClient {
       clearTimeout(pending.timer);
       this.pending.delete(frame.id);
       if (frame.op === "error") {
+        const code =
+          typeof frame.payload.code === "string" && frame.payload.code
+            ? frame.payload.code
+            : "sync_error";
         const message =
           typeof frame.payload.message === "string" && frame.payload.message
             ? frame.payload.message
             : "Gateway sync error.";
-        pending.reject(new OfficialAgentProtocolError(message, "sync_error"));
+        const details: Record<string, unknown> = {};
+        if (typeof frame.payload.currentCount === "number") {
+          details.currentCount = frame.payload.currentCount;
+        }
+        if (typeof frame.payload.maxProjectsPerUser === "number") {
+          details.maxProjectsPerUser = frame.payload.maxProjectsPerUser;
+        }
+        pending.reject(
+          new OfficialAgentProtocolError(
+            message,
+            code,
+            Object.keys(details).length > 0 ? details : undefined
+          )
+        );
       } else {
         pending.resolve(frame.payload);
       }
@@ -892,10 +1074,29 @@ export class OfficialAgentWsClient {
     runId: string,
     handler: OfficialAgentRunFrameHandler
   ): () => void {
-    this.runs.set(runId, { handler, lastSeq: 0 });
+    this.runs.set(runId, { handler, lastSeq: 0, cancelRequested: false });
     return () => {
       this.unregisterRun(runId);
     };
+  }
+
+  cancelRun(runId: string): void {
+    const entry = this.runs.get(runId);
+    if (!entry || entry.cancelRequested) return;
+    // A successful send can still be lost before the gateway commits it.
+    entry.cancelRequested = true;
+    this.sendRunCancel(runId);
+  }
+
+  private sendRunCancel(runId: string): void {
+    const sent = this.sendFrame({
+      v: OFFICIAL_AGENT_PROTOCOL_VERSION,
+      ch: "run",
+      runId,
+      op: "cancel",
+      payload: {}
+    });
+    if (!sent && this.authenticated) this.forceReconnect();
   }
 
   unregisterRun(runId: string): void {
@@ -951,22 +1152,31 @@ let activePoolEntry: { key: string; client: OfficialAgentWsClient } | null =
   null;
 
 export function getOfficialAgentClient(
-  wsUrl: string,
-  apiKey: string
+  options: OfficialAgentWsClientOptions
 ): OfficialAgentWsClient {
-  const key = `${wsUrl}\0${apiKey}`;
+  const key = JSON.stringify([
+    options.scope?.credentialGeneration,
+    options.scope?.tenantId,
+    options.hostId,
+    options.wsUrl
+  ]);
   if (
     activePoolEntry &&
     activePoolEntry.key === key &&
     !activePoolEntry.client.isClosed()
   ) {
+    activePoolEntry.client.updateCredentials({
+      token: options.token,
+      tokenExpiresAt: options.tokenExpiresAt,
+      refreshToken: options.refreshToken
+    });
     return activePoolEntry.client;
   }
   if (activePoolEntry) {
     activePoolEntry.client.close();
     activePoolEntry = null;
   }
-  const client = new OfficialAgentWsClient(wsUrl, apiKey);
+  const client = new OfficialAgentWsClient(options);
   activePoolEntry = { key, client };
   return client;
 }
@@ -979,40 +1189,30 @@ export async function closeOfficialAgentConnections(): Promise<void> {
 }
 
 export async function pingOfficialAgent(
-  wsUrl: string,
-  apiKey: string
+  options: OfficialAgentWsClientOptions
 ): Promise<OfficialAgentPingResult> {
-  const client = getOfficialAgentClient(wsUrl, apiKey);
+  const client = getOfficialAgentClient(options);
   const auth = await client.ensureConnected();
   const startedAt = performance.now();
   await client.requestCtrl("ping", { ts: Date.now() }, 10_000);
   const latencyMs = Math.max(0, Math.round(performance.now() - startedAt));
 
-  let models: OfficialAgentModel[] | undefined;
-  try {
-    const catalogPayload = await client.requestCtrl("catalog", {}, 10_000);
-    models = parseModels(catalogPayload.models);
-  } catch {
-    // Keep ping result usable even if catalog is temporarily unavailable.
-  }
-
-  let quota = auth.quota;
-  try {
-    const quotaPayload = await client.requestCtrl("quota", {}, 10_000);
-    quota = parseQuota(quotaPayload.quota) ?? quota;
-  } catch {
-    // Fall back to quota received in ctrl.auth.ok.
-  }
-
   return OfficialAgentPingResultSchema.parse({
     ok: true,
     latencyMs,
+    ...(auth.hostId ? { hostId: auth.hostId } : { hostId: options.hostId }),
     ...(auth.tenantId ? { tenantId: auth.tenantId } : {}),
     ...(auth.keyName ? { keyName: auth.keyName } : {}),
-    ...(auth.maxConcurrentRuns > 0
-      ? { maxConcurrentRuns: auth.maxConcurrentRuns }
+    ...(auth.maxTenantConcurrentRuns
+      ? { maxTenantConcurrentRuns: auth.maxTenantConcurrentRuns }
+      : auth.maxConcurrentRuns > 0
+        ? { maxTenantConcurrentRuns: auth.maxConcurrentRuns }
+        : {}),
+    ...(auth.maxProjectsPerUser
+      ? { maxProjectsPerUser: auth.maxProjectsPerUser }
       : {}),
-    ...(quota ? { quota } : {}),
-    ...(models ? { models } : {})
+    ...(auth.queueTimeoutSeconds
+      ? { queueTimeoutSeconds: auth.queueTimeoutSeconds }
+      : {})
   });
 }

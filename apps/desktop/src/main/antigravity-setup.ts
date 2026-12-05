@@ -5,11 +5,13 @@ import {
   AntigravityCatalogResultSchema,
   AntigravitySetupStateSchema,
   type AntigravityAccountRecord,
+  type AntigravityAccountVerificationResult,
   type AntigravityApi,
   type AntigravityCatalogRecord,
   type AntigravityFailureReason,
   type AntigravitySetupState,
   type AntigravityStatus,
+  type AntigravityUsageResult,
   type ExternalAgentSelection
 } from "@deepwrite/contracts";
 import { readJsonIfExists, writeJsonAtomic } from "@deepwrite/shared/node";
@@ -17,9 +19,11 @@ import { join } from "node:path";
 import {
   antigravityInternalCommand,
   prepareAntigravityLaunch,
+  resolveAntigravityProxy,
   type AntigravityUtilityRequest
 } from "./antigravity";
 import {
+  probeAntigravityExecutable,
   resolveAntigravityExecutable,
   type AntigravityDetection
 } from "./antigravity-executable";
@@ -28,17 +32,26 @@ import {
   type AntigravityInstallOptions
 } from "./antigravity-install";
 import { AntigravityLogin } from "./antigravity-login";
+import { queryAntigravityUsage } from "./antigravity-usage";
 import { UtilityCommandTimeoutError } from "./supervisor";
+import { readAntigravityAccountEmail } from "../utilities/antigravity-account-email";
 
 type Catalog = AntigravityCatalogRecord;
 type Account = AntigravityAccountRecord;
 type CatalogMode = Parameters<AntigravityApi["catalog"]>[0]["mode"];
-type InstallerOptions = Omit<AntigravityInstallOptions, "changed" | "busy">;
+type InstallerOptions = Omit<
+  AntigravityInstallOptions,
+  "changed" | "busy" | "resolveProxy" | "useSystemProxy"
+>;
 
 type SetupOptions = InstallerOptions & {
   request: AntigravityUtilityRequest;
   resolveProxy?: () => Promise<string | undefined>;
   discover?: () => Promise<AntigravityDetection>;
+  queryUsage?: (
+    executable: string,
+    proxyUrl?: string
+  ) => Promise<AntigravityUsageResult>;
   hasRun: () => boolean;
   changed: (state: AntigravitySetupState) => void;
   loginProcess?: Omit<
@@ -69,6 +82,7 @@ export class AntigravitySetup {
   private loading: Promise<void> | undefined;
   private loaded = false;
   private isEnabled = false;
+  private systemProxyEnabled = true;
   private executable: AntigravityDetection | undefined;
   private detecting: Promise<void> | undefined;
   private savedCatalog: Catalog | undefined;
@@ -76,6 +90,7 @@ export class AntigravitySetup {
   private lastRefreshError: AntigravitySetupState["catalog"]["lastRefreshError"];
   private modelMissing = false;
   private refreshing: Promise<void> | undefined;
+  private fetchingUsage: Promise<AntigravityUsageResult> | undefined;
   private account: Account = { state: "unknown" };
   private accountWrites = Promise.resolve();
   private verifying = false;
@@ -97,6 +112,8 @@ export class AntigravitySetup {
     this.now = options.now ?? Date.now;
     this.installer = new AntigravityInstaller({
       ...options,
+      resolveProxy: () => this.resolveProxy(),
+      useSystemProxy: () => this.useSystemProxy,
       changed: () => this.publish(),
       busy: () =>
         this.runActive ||
@@ -111,6 +128,16 @@ export class AntigravitySetup {
 
   get enabled() {
     return this.isEnabled;
+  }
+  get useSystemProxy() {
+    return this.systemProxyEnabled;
+  }
+  setUseSystemProxy(enabled: boolean) {
+    this.systemProxyEnabled = enabled;
+  }
+  async resolveProxy(): Promise<string | undefined> {
+    if (!this.systemProxyEnabled) return undefined;
+    return (this.options.resolveProxy ?? resolveAntigravityProxy)();
   }
   private get runActive() {
     return this.startingRuns > 0 || this.options.hasRun();
@@ -127,6 +154,7 @@ export class AntigravitySetup {
     } else {
       this.detecting = undefined;
       this.executable = undefined;
+      this.fetchingUsage = undefined;
       void this.shutdown();
       this.publish();
     }
@@ -142,18 +170,27 @@ export class AntigravitySetup {
   }
 
   private async load() {
-    this.loading ??= Promise.all([
-      readJsonIfExists(this.catalogPath).catch(() => undefined),
-      readJsonIfExists(this.accountPath).catch(() => undefined),
-      this.installer.restore()
-    ]).then(([catalog, account]) => {
+    this.loading ??= (async () => {
+      const [catalog, account] = await Promise.all([
+        readJsonIfExists(this.catalogPath).catch(() => undefined),
+        readJsonIfExists(this.accountPath).catch(() => undefined),
+        this.installer.restore()
+      ]);
       this.savedCatalog =
         AntigravityCatalogRecordSchema.safeParse(catalog).data;
-      this.account = AntigravityAccountRecordSchema.safeParse(account).data ?? {
-        state: "unknown"
+      const parsedAccount = AntigravityAccountRecordSchema.safeParse(account)
+        .data ?? {
+        state: "unknown" as const
       };
+      if (parsedAccount.state === "signed_in" && !parsedAccount.email) {
+        const email = await readAntigravityAccountEmail(
+          join(this.options.userDataPath, "antigravity", "home")
+        ).catch(() => undefined);
+        if (email) parsedAccount.email = email;
+      }
+      this.account = parsedAccount;
       this.loaded = true;
-    });
+    })();
     await this.loading;
   }
 
@@ -188,19 +225,24 @@ export class AntigravitySetup {
           }
         : { state: detected?.state ?? "unknown" };
     const notice = this.catalogNotice();
+    const accountState: AntigravitySetupState["account"]["state"] =
+      this.verifying || this.login.state?.phase === "verifying"
+        ? "checking"
+        : executable.state === "missing" || executable.state === "too_old"
+          ? "unsupported"
+          : this.account.state;
+    const { email: accountEmail, ...accountRest } = this.account;
     return AntigravitySetupStateSchema.parse({
       enabled: this.enabled,
       platformSupported: this.installer.platformSupported,
       executable,
       install: this.installer.state,
       account: {
-        ...this.account,
-        state:
-          this.verifying || this.login.state?.phase === "verifying"
-            ? "checking"
-            : executable.state === "missing" || executable.state === "too_old"
-              ? "unsupported"
-              : this.account.state
+        ...accountRest,
+        state: accountState,
+        ...(accountState === "signed_in" && accountEmail
+          ? { email: accountEmail }
+          : {})
       },
       catalog: {
         models: this.savedCatalog?.models ?? [],
@@ -253,7 +295,12 @@ export class AntigravitySetup {
               resolveAntigravityExecutable(
                 this.options.userDataPath,
                 this.options,
-                this.options.probe
+                this.options.probe ??
+                  probeAntigravityExecutable(this.options.env, {
+                    platform: this.options.platform,
+                    resolveProxy: () => this.resolveProxy(),
+                    useSystemProxy: () => this.useSystemProxy
+                  })
               )
           )
           .catch(() => ({ state: "missing" as const }));
@@ -280,7 +327,8 @@ export class AntigravitySetup {
     const launch = await prepareAntigravityLaunch(
       this.options.request,
       executable,
-      this.options.resolveProxy
+      () => this.resolveProxy(),
+      this.useSystemProxy
     );
     this.requireEnabled();
     const result = await this.options.request(
@@ -301,15 +349,26 @@ export class AntigravitySetup {
 
   private saveAccount(
     state: Account["state"],
-    lastVerifiedAt?: string,
-    lastLoginAt?: string
+    options: {
+      lastVerifiedAt?: string;
+      lastLoginAt?: string;
+      email?: string | null;
+    } = {}
   ) {
     const saved = this.accountWrites.then(async () => {
-      const account = {
-        ...this.account,
+      const { email: previousEmail, ...rest } = this.account;
+      const nextEmail =
+        options.email === undefined
+          ? previousEmail
+          : (options.email ?? undefined);
+      const account: Account = {
+        ...rest,
         state,
-        ...(lastVerifiedAt ? { lastVerifiedAt } : {}),
-        ...(lastLoginAt ? { lastLoginAt } : {})
+        ...(options.lastVerifiedAt
+          ? { lastVerifiedAt: options.lastVerifiedAt }
+          : {}),
+        ...(options.lastLoginAt ? { lastLoginAt: options.lastLoginAt } : {}),
+        ...(nextEmail ? { email: nextEmail } : {})
       };
       await writeJsonAtomic(this.accountPath, account, {
         directoryMode: 0o700
@@ -322,14 +381,13 @@ export class AntigravitySetup {
 
   private async verify(
     executable: string
-  ): Promise<AntigravityFailureReason | undefined> {
+  ): Promise<AntigravityAccountVerificationResult> {
     try {
-      const result = AntigravityAccountVerificationResultSchema.parse(
+      return AntigravityAccountVerificationResultSchema.parse(
         await this.queryAgent(executable, "agent.antigravity_verify_account")
       );
-      return result.state === "failed" ? result.reason : undefined;
     } catch (error) {
-      return this.queryFailure(error);
+      return { state: "failed", reason: this.queryFailure(error) };
     }
   }
 
@@ -350,19 +408,25 @@ export class AntigravitySetup {
     this.verifying = true;
     this.publish();
     try {
-      const failure = await this.verify(executable.path);
+      const result = await this.verify(executable.path);
       if (this.enabled) {
-        if (!failure || failure === "sign_in_required")
+        if (result.state === "verified") {
+          await this.saveAccount("signed_in", {
+            lastVerifiedAt: this.timestamp(),
+            email: result.email ?? null
+          });
+        } else if (result.reason === "sign_in_required") {
+          await this.saveAccount("signed_out", {
+            lastVerifiedAt: this.timestamp(),
+            email: null
+          });
+        } else {
           await this.saveAccount(
-            failure ? "signed_out" : "signed_in",
-            this.timestamp()
-          );
-        else
-          await this.saveAccount(
-            failure === "timeout" || failure === "network"
+            result.reason === "timeout" || result.reason === "network"
               ? "unreachable"
               : "unknown"
           );
+        }
       }
     } finally {
       this.verifying = false;
@@ -422,9 +486,10 @@ export class AntigravitySetup {
       if (result.state === "failed") {
         fail(result.reason);
         if (result.reason === "sign_in_required")
-          await this.saveAccount("signed_out", this.timestamp()).catch(
-            () => undefined
-          );
+          await this.saveAccount("signed_out", {
+            lastVerifiedAt: this.timestamp(),
+            email: null
+          }).catch(() => undefined);
         return;
       }
       const { version, source, fingerprint } = executable;
@@ -440,7 +505,10 @@ export class AntigravitySetup {
       this.savedCatalog = catalog;
       this.lastRefreshError = undefined;
       this.modelMissing = false;
-      await this.saveAccount("signed_in", fetchedAt).catch(() => undefined);
+      await this.saveAccount("signed_in", {
+        lastVerifiedAt: fetchedAt,
+        email: result.email ?? null
+      }).catch(() => undefined);
     } catch (error) {
       if (this.enabled) fail(this.queryFailure(error));
     }
@@ -463,6 +531,39 @@ export class AntigravitySetup {
           ? "acp_error"
           : reason
     };
+  }
+
+  async usage(): Promise<AntigravityUsageResult> {
+    this.requireEnabled();
+    await this.load();
+    if (this.detecting) await this.detecting;
+    else if (!this.executable) await this.detectExecutable();
+    this.requireEnabled();
+    if (this.fetchingUsage) return this.fetchingUsage;
+    const executable = this.executable;
+    if (!executable || executable.state === "missing")
+      return { state: "failed", reason: "not_installed" };
+    if (executable.state === "too_old")
+      return { state: "failed", reason: "unsupported" };
+    const request = (async () => {
+      const useSystemProxy = this.useSystemProxy;
+      const proxyUrl = await this.resolveProxy();
+      const query =
+        this.options.queryUsage ??
+        ((path: string, resolvedProxy?: string) =>
+          queryAntigravityUsage(path, {
+            env: this.options.env,
+            platform: this.options.platform,
+            proxyUrl: resolvedProxy,
+            useSystemProxy,
+            now: this.now
+          }));
+      return query(executable.path, proxyUrl);
+    })().finally(() => {
+      if (this.fetchingUsage === request) this.fetchingUsage = undefined;
+    });
+    this.fetchingUsage = request;
+    return request;
   }
 
   async checkUpdate() {
@@ -528,12 +629,17 @@ export class AntigravitySetup {
         prepareAntigravityLaunch(
           this.options.request,
           executable.path,
-          this.options.resolveProxy
+          () => this.resolveProxy(),
+          this.useSystemProxy
         ),
       verify: () => this.verify(executable.path),
-      saveVerified: () => {
+      saveVerified: (email) => {
         const at = this.timestamp();
-        return this.saveAccount("signed_in", at, at);
+        return this.saveAccount("signed_in", {
+          lastVerifiedAt: at,
+          lastLoginAt: at,
+          email: email ?? null
+        });
       }
     });
   }
@@ -593,7 +699,12 @@ export class AntigravitySetup {
       this.publish();
     } else if (code === "antigravity.sign_in_required") {
       void this.load()
-        .then(() => this.saveAccount("signed_out", this.timestamp()))
+        .then(() =>
+          this.saveAccount("signed_out", {
+            lastVerifiedAt: this.timestamp(),
+            email: null
+          })
+        )
         .then(
           () => this.publish(),
           () => undefined

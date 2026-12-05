@@ -4,6 +4,10 @@ export default {
   connectionInterruptedRetryingValueInValueS:
     "Connection interrupted. Retrying {arg1} in {arg0}s",
   processed: "Processed",
+  connectingToAntigravityWaitedValueS:
+    "Connecting to Antigravity · Waited {arg0}s",
+  connectingToCloudAntigravityWaitedValueS:
+    "Connecting to Cloud Antigravity · Waited {arg0}s",
   modelQueuedWaitedValueS: "Model queued · Waited {arg0}s",
   processedForValueSeconds: "Processed for {arg0}s",
   processedForValueMinutesValueSeconds: "Processed for {arg0}m {arg1}s"

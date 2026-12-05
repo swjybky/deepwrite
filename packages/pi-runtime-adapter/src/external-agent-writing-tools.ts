@@ -1,0 +1,92 @@
+import {
+  WRITE_APPROVAL_QUESTION_ID,
+  type AgentRuntimeRef
+} from "@deepwrite/contracts";
+import { toRuntimeEvents } from "./event-mapping";
+import { buildAntigravityLongTools } from "./long-agent-tools/antigravity-tools";
+import type {
+  AgentRunInput,
+  AgentRuntimeEvent,
+  AgentUserInputRequester
+} from "./runtime-types";
+import { buildAntigravityShortTools } from "./short-agent-tools/antigravity-tools";
+import { renderWriteApprovalResults } from "./write-approval";
+
+export function createExternalAgentWritingTools(
+  input: AgentRunInput,
+  runtime: AgentRuntimeRef,
+  requestUserInput: AgentUserInputRequester,
+  emit: (event: AgentRuntimeEvent) => void
+) {
+  const short = input.workspaceContext?.longWorkspace
+    ? undefined
+    : buildAntigravityShortTools(input, requestUserInput);
+  const workspace = short ?? buildAntigravityLongTools(input);
+  const ids = { runId: input.runId, sessionId: input.sessionId };
+  return {
+    tools: workspace.tools,
+    async execute(
+      name: string,
+      toolCallId: string,
+      args: unknown,
+      signal: AbortSignal,
+      onWaitForApproval?: () => void
+    ) {
+      signal.throwIfAborted();
+      const result = await workspace.execute(name, toolCallId, args, signal);
+      if (signal.aborted) {
+        short?.settle([toolCallId]);
+        signal.throwIfAborted();
+      }
+      const events = toRuntimeEvents(
+        {
+          type: "tool_execution_end",
+          toolName: name,
+          toolCallId,
+          isError: false,
+          result
+        },
+        ids,
+        runtime,
+        `${input.runId}_assistant`
+      );
+      for (const event of events) emit(event);
+      if (
+        !short ||
+        input.writeApprovalMode === "auto-approve" ||
+        !events.some((event) => event.type === "workspace.editor_mutation")
+      )
+        return { content: result.content };
+      onWaitForApproval?.();
+      const response = await requestUserInput(
+        {
+          toolCallId,
+          source: "write_approval",
+          questions: [
+            {
+              id: WRITE_APPROVAL_QUESTION_ID,
+              question:
+                input.promptLocale === "en-US"
+                  ? "Waiting for review of these changes."
+                  : "等待用户审批本步修改。"
+            }
+          ],
+          writeApproval: { toolCallIds: [toolCallId] }
+        },
+        signal
+      );
+      short.settle([toolCallId], response.writeApproval);
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: renderWriteApprovalResults(
+              response.writeApproval,
+              input.promptLocale
+            )
+          }
+        ]
+      };
+    }
+  };
+}

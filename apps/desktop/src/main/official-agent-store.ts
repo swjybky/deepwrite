@@ -1,31 +1,50 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { safeStorage } from "electron";
 import {
-  DEFAULT_OFFICIAL_AGENT_GATEWAY_URL,
   OfficialAgentConfigStateSchema,
-  OfficialAgentModelSchema,
-  OfficialAgentQuotaSchema,
+  OfficialAgentHostSchema,
+  OfficialAgentModelQuotaSummarySchema,
+  OfficialAgentTransferPolicySchema,
+  OfficialAgentWalletSchema,
+  OfficialAgentWorkHostBindingSchema,
   type OfficialAgentConfigState,
   type OfficialAgentConnectionStatus,
+  type OfficialAgentHost,
   type OfficialAgentModel,
-  type OfficialAgentQuota
+  type OfficialAgentModelQuotaSummary,
+  type OfficialAgentOverview,
+  type OfficialAgentSelectedHostUnavailableReason,
+  type OfficialAgentTransferPolicy,
+  type OfficialAgentWallet,
+  type OfficialAgentWorkHostBinding
 } from "@deepwrite/contracts";
-import { isRecord } from "@deepwrite/shared";
+import { isRecord, nowIso } from "@deepwrite/shared";
 import { isNodeError, writeJsonAtomic } from "@deepwrite/shared/node";
 
 export type OfficialAgentErrorCode =
-  | "encryption_unavailable"
-  | "invalid_gateway_url"
+  | "missing_site_api_key"
   | "invalid_api_key"
-  | "missing_api_key"
-  | "decrypt_failed"
+  | "no_host_selected"
+  | "host_not_found"
+  | "host_disabled"
+  | "host_maintenance"
+  | "host_offline"
   | "model_disabled"
   | "work_busy"
   | "work_required"
-  | "gateway_unreachable"
-  | "gateway_auth_failed"
-  | "gateway_request_failed"
+  | "transfer_disabled"
+  | "invalid_amount"
+  | "below_min_transfer"
+  | "above_max_transfer"
+  | "unlimited_key_not_transferable"
+  | "insufficient_model_balance"
+  | "key_in_use"
+  | "idempotency_conflict"
+  | "project_in_use"
+  | "invalid_work_id"
+  | "host_proxy_failed"
+  | "session_token_failed"
+  | "site_unavailable"
   | "untrusted_frame"
   | "operation_failed";
 
@@ -39,113 +58,51 @@ export class OfficialAgentConfigError extends Error {
   }
 }
 
-export interface OfficialAgentSecureStorage {
-  isEncryptionAvailable(): boolean;
-  encryptString(plainText: string): Buffer;
-  decryptString(encrypted: Buffer): string;
-}
-
-export interface OfficialAgentStoreOptions {
-  secureStorage?: OfficialAgentSecureStorage;
-  defaultGatewayUrl?: string;
-}
-
 export interface OfficialAgentSnapshotPatch {
-  gatewayUrl?: string;
+  selectedHostId?: string | null;
+  selectedHostUnavailableReason?:
+    OfficialAgentSelectedHostUnavailableReason | undefined;
   disabledModelIds?: string[];
-  models?: OfficialAgentModel[];
-  modelsFetchedAt?: string | undefined;
-  quota?: OfficialAgentQuota | null;
-  quotaQueriedAt?: string | undefined;
+  workHostBindings?: Record<string, OfficialAgentWorkHostBinding>;
   keyName?: string | undefined;
   tenantId?: string | undefined;
-  maxConcurrentRuns?: number | undefined;
+  modelQuota?: OfficialAgentModelQuotaSummary | null;
+  wallet?: OfficialAgentWallet | null;
+  transferPolicy?: OfficialAgentTransferPolicy | null;
+  hosts?: OfficialAgentHost[];
+  overviewFetchedAt?: string | undefined;
   connectionStatus?: OfficialAgentConnectionStatus;
   latencyMs?: number | undefined;
   lastError?: string | undefined;
 }
 
-interface OfficialAgentDiskRecord {
-  version: 1;
-  gatewayUrl: string;
-  encryptedApiKey?: string;
+interface OfficialAgentDiskRecordV2 {
+  version: 2;
+  selectedHostId: string | null;
+  workHostBindings: Record<string, OfficialAgentWorkHostBinding>;
   disabledModelIds: string[];
-  models: OfficialAgentModel[];
-  modelsFetchedAt?: string;
-  quota: OfficialAgentQuota | null;
-  quotaQueriedAt?: string;
-  keyName?: string;
-  tenantId?: string;
-  maxConcurrentRuns?: number;
+  keyName?: string | undefined;
+  tenantId?: string | undefined;
+  modelQuota: OfficialAgentModelQuotaSummary | null;
+  wallet: OfficialAgentWallet | null;
+  transferPolicy: OfficialAgentTransferPolicy | null;
+  hosts: OfficialAgentHost[];
+  overviewFetchedAt?: string | undefined;
 }
 
 interface OfficialAgentRuntimeState {
+  hasSiteApiKey: boolean;
+  selectedHostUnavailableReason?:
+    OfficialAgentSelectedHostUnavailableReason | undefined;
   connectionStatus: OfficialAgentConnectionStatus;
   latencyMs?: number | undefined;
   lastError?: string | undefined;
 }
 
-const DECRYPT_FAILED_MESSAGE =
-  "已保存的官方智能体 API Key 无法解密，请重新输入并保存。";
-const ENCRYPTION_UNAVAILABLE_READ_MESSAGE =
-  "当前系统安全存储不可用，无法读取已保存的官方智能体 API Key，请检查系统密钥链后重新保存。";
-
-function parseIsoTimestamp(value: unknown): string | undefined {
-  if (typeof value !== "string" || !value.trim()) return undefined;
-  return Number.isNaN(Date.parse(value)) ? undefined : value;
-}
-
-function parseModels(value: unknown): OfficialAgentModel[] {
-  if (!Array.isArray(value)) return [];
-  const models: OfficialAgentModel[] = [];
-  for (const item of value) {
-    const parsed = OfficialAgentModelSchema.safeParse(item);
-    if (parsed.success) models.push(parsed.data);
-  }
-  return models;
-}
-
-function parseQuota(value: unknown): OfficialAgentQuota | null {
-  if (value === null || value === undefined) return null;
-  const parsed = OfficialAgentQuotaSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
-export function normalizeOfficialAgentGatewayUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim();
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    throw new OfficialAgentConfigError(
-      "invalid_gateway_url",
-      "官方智能体网关地址无效，请填写 http:// 或 https:// 开头的有效地址。"
-    );
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new OfficialAgentConfigError(
-      "invalid_gateway_url",
-      "官方智能体网关地址仅支持 http:// 或 https:// 协议。"
-    );
-  }
-  return trimmed.replace(/\/+$/u, "");
-}
-
-export function defaultOfficialAgentGatewayUrl(): string {
-  const configured =
-    process.env.DEEPWRITE_OFFICIAL_AGENT_GATEWAY_URL?.trim() ||
-    DEFAULT_OFFICIAL_AGENT_GATEWAY_URL;
-  try {
-    return normalizeOfficialAgentGatewayUrl(configured);
-  } catch {
-    return DEFAULT_OFFICIAL_AGENT_GATEWAY_URL;
-  }
-}
-
-export function officialAgentWsUrl(gatewayUrl: string): string {
-  const normalized = normalizeOfficialAgentGatewayUrl(gatewayUrl);
-  const wsBase = normalized.replace(/^http(s?):\/\//iu, "ws$1://");
-  return `${wsBase}/v1/ws`;
+export interface ResolvedOfficialAgentHostSelection {
+  selectedHostId: string | null;
+  unavailableReason?: OfficialAgentSelectedHostUnavailableReason;
+  shouldPersistPreferredHost: boolean;
 }
 
 function dedupeStrings(values: readonly string[]): string[] {
@@ -160,46 +117,149 @@ function dedupeStrings(values: readonly string[]): string[] {
   return result;
 }
 
+function parseIsoTimestamp(value: unknown): string | undefined {
+  if (typeof value !== "string" || !value.trim()) return undefined;
+  return Number.isNaN(Date.parse(value)) ? undefined : value;
+}
+
+function parseHosts(value: unknown): OfficialAgentHost[] {
+  if (!Array.isArray(value)) return [];
+  const hosts: OfficialAgentHost[] = [];
+  for (const item of value) {
+    const parsed = OfficialAgentHostSchema.safeParse(item);
+    if (parsed.success) hosts.push(parsed.data);
+  }
+  return hosts;
+}
+
+function parseWorkHostBindings(
+  value: unknown
+): Record<string, OfficialAgentWorkHostBinding> {
+  if (!isRecord(value)) return {};
+  const result: Record<string, OfficialAgentWorkHostBinding> = {};
+  for (const [workId, rawBinding] of Object.entries(value)) {
+    const trimmedWorkId = workId.trim();
+    if (!trimmedWorkId) continue;
+    const parsed = OfficialAgentWorkHostBindingSchema.safeParse(rawBinding);
+    if (parsed.success) {
+      result[trimmedWorkId] = parsed.data;
+    }
+  }
+  return result;
+}
+
+function unavailableReasonForHost(
+  host: OfficialAgentHost
+): OfficialAgentSelectedHostUnavailableReason | undefined {
+  if (host.selectable) return undefined;
+  return host.maintenanceMode ? "maintenance" : "offline";
+}
+
+/**
+ * Resolves the active host according to Section 5.6 priority:
+ * 1. Local remembered `selectedHostId` (kept with unavailableReason if offline/maintenance;
+ *    never silently switched away so user doesn't lose track of per-host cloud sessions).
+ * 2. Server remembered `lastSelectedHostId` when local has no selection (or local host was removed).
+ * 3. First `selectable === true` host in order, auto-persisting preference.
+ */
+export function resolveOfficialAgentHostSelection(
+  localSelectedHostId: string | null,
+  serverLastSelectedHostId: string | null,
+  hosts: readonly OfficialAgentHost[]
+): ResolvedOfficialAgentHostSelection {
+  const findHost = (id: string | null) =>
+    id ? hosts.find((host) => host.id === id) : undefined;
+  const firstSelectable = hosts.find((host) => host.selectable);
+
+  if (localSelectedHostId) {
+    const localHost = findHost(localSelectedHostId);
+    if (localHost) {
+      const reason = unavailableReasonForHost(localHost);
+      return {
+        selectedHostId: localHost.id,
+        ...(reason ? { unavailableReason: reason } : {}),
+        shouldPersistPreferredHost: false
+      };
+    }
+    const serverHost = findHost(serverLastSelectedHostId);
+    if (serverHost?.selectable) {
+      return {
+        selectedHostId: serverHost.id,
+        shouldPersistPreferredHost: false
+      };
+    }
+    if (firstSelectable) {
+      return {
+        selectedHostId: firstSelectable.id,
+        shouldPersistPreferredHost: true
+      };
+    }
+    return {
+      selectedHostId: localSelectedHostId,
+      unavailableReason: "missing",
+      shouldPersistPreferredHost: false
+    };
+  }
+
+  if (serverLastSelectedHostId) {
+    const serverHost = findHost(serverLastSelectedHostId);
+    if (serverHost) {
+      const reason = unavailableReasonForHost(serverHost);
+      return {
+        selectedHostId: serverHost.id,
+        ...(reason ? { unavailableReason: reason } : {}),
+        shouldPersistPreferredHost: false
+      };
+    }
+  }
+
+  if (firstSelectable) {
+    return {
+      selectedHostId: firstSelectable.id,
+      shouldPersistPreferredHost: true
+    };
+  }
+
+  return {
+    selectedHostId: null,
+    shouldPersistPreferredHost: false
+  };
+}
+
 export class OfficialAgentStore {
   private readonly filePath: string;
-  private readonly secureStorage: OfficialAgentSecureStorage;
-  private readonly fallbackGatewayUrl: string;
   private readonly listeners = new Set<
     (state: OfficialAgentConfigState) => void
   >();
   private writeChain: Promise<void> = Promise.resolve();
   private loaded = false;
-  private keyUnreadable = false;
-  private disk: OfficialAgentDiskRecord;
+  private migratedFromLegacy = false;
+  private disk: OfficialAgentDiskRecordV2;
   private runtime: OfficialAgentRuntimeState = {
+    hasSiteApiKey: false,
     connectionStatus: "disconnected"
   };
 
-  constructor(userDataPath: string, options: OfficialAgentStoreOptions = {}) {
+  constructor(userDataPath: string) {
     this.filePath = join(userDataPath, "official-agent.json");
-    this.secureStorage = options.secureStorage ?? safeStorage;
-    this.fallbackGatewayUrl = options.defaultGatewayUrl
-      ? normalizeOfficialAgentGatewayUrl(options.defaultGatewayUrl)
-      : defaultOfficialAgentGatewayUrl();
-    this.disk = {
-      version: 1,
-      gatewayUrl: this.fallbackGatewayUrl,
-      disabledModelIds: [],
-      models: [],
-      quota: null
-    };
+    this.disk = this.defaultDisk();
   }
 
   get path(): string {
     return this.filePath;
   }
 
-  isEncryptionAvailable(): boolean {
-    try {
-      return this.secureStorage.isEncryptionAvailable();
-    } catch {
-      return false;
-    }
+  private defaultDisk(): OfficialAgentDiskRecordV2 {
+    return {
+      version: 2,
+      selectedHostId: null,
+      workHostBindings: {},
+      disabledModelIds: [],
+      modelQuota: null,
+      wallet: null,
+      transferPolicy: null,
+      hosts: []
+    };
   }
 
   private ensureLoadedSync(): void {
@@ -211,19 +271,7 @@ export class OfficialAgentStore {
       if (!isRecord(rawJson)) {
         return;
       }
-      let gatewayUrl = this.fallbackGatewayUrl;
-      if (typeof rawJson.gatewayUrl === "string") {
-        try {
-          gatewayUrl = normalizeOfficialAgentGatewayUrl(rawJson.gatewayUrl);
-        } catch {
-          gatewayUrl = this.fallbackGatewayUrl;
-        }
-      }
-      const encryptedApiKey =
-        typeof rawJson.encryptedApiKey === "string" &&
-        rawJson.encryptedApiKey.length > 0
-          ? rawJson.encryptedApiKey
-          : undefined;
+
       const disabledModelIds = Array.isArray(rawJson.disabledModelIds)
         ? dedupeStrings(
             rawJson.disabledModelIds.filter(
@@ -231,10 +279,48 @@ export class OfficialAgentStore {
             )
           )
         : [];
-      const models = parseModels(rawJson.models);
-      const modelsFetchedAt = parseIsoTimestamp(rawJson.modelsFetchedAt);
-      const quota = parseQuota(rawJson.quota);
-      const quotaQueriedAt = parseIsoTimestamp(rawJson.quotaQueriedAt);
+
+      const isLegacyV1 =
+        rawJson.version !== 2 ||
+        "gatewayUrl" in rawJson ||
+        "encryptedApiKey" in rawJson ||
+        "quota" in rawJson;
+
+      if (rawJson.version !== 2) {
+        // Smooth upgrade from v1 (direct gatewayUrl + separate encryptedApiKey):
+        // preserve disabledModelIds, drop legacy gateway credentials & cached models.
+        this.disk = {
+          version: 2,
+          selectedHostId:
+            typeof rawJson.selectedHostId === "string" &&
+            rawJson.selectedHostId.trim()
+              ? rawJson.selectedHostId.trim()
+              : null,
+          workHostBindings: parseWorkHostBindings(rawJson.workHostBindings),
+          disabledModelIds,
+          modelQuota: null,
+          wallet: null,
+          transferPolicy: null,
+          hosts: []
+        };
+        this.migratedFromLegacy = true;
+        return;
+      }
+
+      const selectedHostId =
+        typeof rawJson.selectedHostId === "string" &&
+        rawJson.selectedHostId.trim()
+          ? rawJson.selectedHostId.trim()
+          : null;
+      const workHostBindings = parseWorkHostBindings(rawJson.workHostBindings);
+      const hosts = parseHosts(rawJson.hosts);
+      const modelQuotaParsed = OfficialAgentModelQuotaSummarySchema.safeParse(
+        rawJson.modelQuota
+      );
+      const walletParsed = OfficialAgentWalletSchema.safeParse(rawJson.wallet);
+      const transferPolicyParsed = OfficialAgentTransferPolicySchema.safeParse(
+        rawJson.transferPolicy
+      );
       const keyName =
         typeof rawJson.keyName === "string" && rawJson.keyName.length > 0
           ? rawJson.keyName
@@ -243,27 +329,36 @@ export class OfficialAgentStore {
         typeof rawJson.tenantId === "string" && rawJson.tenantId.length > 0
           ? rawJson.tenantId
           : undefined;
-      const maxConcurrentRuns =
-        typeof rawJson.maxConcurrentRuns === "number" &&
-        Number.isInteger(rawJson.maxConcurrentRuns) &&
-        rawJson.maxConcurrentRuns > 0
-          ? rawJson.maxConcurrentRuns
-          : undefined;
+      const overviewFetchedAt = parseIsoTimestamp(rawJson.overviewFetchedAt);
+
       this.disk = {
-        version: 1,
-        gatewayUrl,
-        ...(encryptedApiKey ? { encryptedApiKey } : {}),
+        version: 2,
+        selectedHostId,
+        workHostBindings,
         disabledModelIds,
-        models,
-        ...(modelsFetchedAt ? { modelsFetchedAt } : {}),
-        quota,
-        ...(quotaQueriedAt ? { quotaQueriedAt } : {}),
         ...(keyName ? { keyName } : {}),
         ...(tenantId ? { tenantId } : {}),
-        ...(maxConcurrentRuns ? { maxConcurrentRuns } : {})
+        modelQuota: modelQuotaParsed.success ? modelQuotaParsed.data : null,
+        wallet: walletParsed.success ? walletParsed.data : null,
+        transferPolicy: transferPolicyParsed.success
+          ? transferPolicyParsed.data
+          : null,
+        hosts,
+        ...(overviewFetchedAt ? { overviewFetchedAt } : {})
       };
-      if (this.disk.encryptedApiKey) {
-        this.verifyStoredKeyReadable();
+
+      if (isLegacyV1) {
+        this.migratedFromLegacy = true;
+      }
+
+      if (selectedHostId && hosts.length > 0) {
+        const match = hosts.find((host) => host.id === selectedHostId);
+        if (!match) {
+          this.runtime.selectedHostUnavailableReason = "missing";
+        } else {
+          this.runtime.selectedHostUnavailableReason =
+            unavailableReasonForHost(match);
+        }
       }
     } catch (error) {
       if (isNodeError(error, "ENOENT")) return;
@@ -271,55 +366,36 @@ export class OfficialAgentStore {
     }
   }
 
-  private verifyStoredKeyReadable(): string | undefined {
-    const encrypted = this.disk.encryptedApiKey;
-    if (!encrypted) {
-      this.keyUnreadable = false;
-      return undefined;
-    }
-    if (!this.isEncryptionAvailable()) {
-      this.keyUnreadable = true;
-      this.runtime.connectionStatus = "disconnected";
-      this.runtime.lastError = ENCRYPTION_UNAVAILABLE_READ_MESSAGE;
-      return undefined;
-    }
-    try {
-      const decrypted = this.secureStorage
-        .decryptString(Buffer.from(encrypted, "base64"))
-        .trim();
-      if (!decrypted) {
-        this.keyUnreadable = true;
-        this.runtime.connectionStatus = "disconnected";
-        this.runtime.lastError = DECRYPT_FAILED_MESSAGE;
-        return undefined;
-      }
-      this.keyUnreadable = false;
-      return decrypted;
-    } catch {
-      this.keyUnreadable = true;
-      this.runtime.connectionStatus = "disconnected";
-      this.runtime.lastError = DECRYPT_FAILED_MESSAGE;
-      return undefined;
-    }
+  private deriveSelectedHostModels(): OfficialAgentModel[] {
+    if (!this.disk.selectedHostId) return [];
+    const selectedHost = this.disk.hosts.find(
+      (host) => host.id === this.disk.selectedHostId
+    );
+    if (!selectedHost || !selectedHost.selectable) return [];
+    return selectedHost.models;
   }
 
   private buildState(): OfficialAgentConfigState {
     return OfficialAgentConfigStateSchema.parse({
-      gatewayUrl: this.disk.gatewayUrl,
-      hasApiKey: Boolean(this.disk.encryptedApiKey) && !this.keyUnreadable,
+      hasSiteApiKey: this.runtime.hasSiteApiKey,
       ...(this.disk.keyName ? { keyName: this.disk.keyName } : {}),
       ...(this.disk.tenantId ? { tenantId: this.disk.tenantId } : {}),
-      ...(this.disk.maxConcurrentRuns
-        ? { maxConcurrentRuns: this.disk.maxConcurrentRuns }
+      modelQuota: this.disk.modelQuota,
+      wallet: this.disk.wallet,
+      transferPolicy: this.disk.transferPolicy,
+      hosts: this.disk.hosts,
+      selectedHostId: this.disk.selectedHostId,
+      ...(this.runtime.selectedHostUnavailableReason
+        ? {
+            selectedHostUnavailableReason:
+              this.runtime.selectedHostUnavailableReason
+          }
         : {}),
-      quota: this.disk.quota,
-      ...(this.disk.quotaQueriedAt
-        ? { quotaQueriedAt: this.disk.quotaQueriedAt }
-        : {}),
-      models: this.disk.models,
+      workHostBindings: this.disk.workHostBindings,
+      models: this.deriveSelectedHostModels(),
       disabledModelIds: this.disk.disabledModelIds,
-      ...(this.disk.modelsFetchedAt
-        ? { modelsFetchedAt: this.disk.modelsFetchedAt }
+      ...(this.disk.overviewFetchedAt
+        ? { overviewFetchedAt: this.disk.overviewFetchedAt }
         : {}),
       connectionStatus: this.runtime.connectionStatus,
       ...(this.runtime.latencyMs !== undefined
@@ -341,7 +417,7 @@ export class OfficialAgentStore {
     return state;
   }
 
-  private enqueueWrite(task: () => Promise<OfficialAgentConfigState>) {
+  private enqueueWrite<T>(task: () => Promise<T>): Promise<T> {
     const result = this.writeChain.then(task, task);
     this.writeChain = result.then(
       () => undefined,
@@ -350,9 +426,12 @@ export class OfficialAgentStore {
     return result;
   }
 
-  private async persistDisk(nextDisk: OfficialAgentDiskRecord): Promise<void> {
+  private async persistDisk(
+    nextDisk: OfficialAgentDiskRecordV2
+  ): Promise<void> {
     await writeJsonAtomic(this.filePath, nextDisk, { mode: 0o600 });
     this.disk = nextDisk;
+    this.migratedFromLegacy = false;
   }
 
   getStateSync(): OfficialAgentConfigState {
@@ -360,101 +439,176 @@ export class OfficialAgentStore {
     return this.buildState();
   }
 
-  hasApiKeySync(): boolean {
+  setHasSiteApiKeySync(hasSiteApiKey: boolean): OfficialAgentConfigState {
     this.ensureLoadedSync();
-    return Boolean(this.disk.encryptedApiKey) && !this.keyUnreadable;
+    if (this.runtime.hasSiteApiKey !== hasSiteApiKey) {
+      this.runtime.hasSiteApiKey = hasSiteApiKey;
+      return this.emitChange();
+    }
+    return this.buildState();
   }
 
   async getState(): Promise<OfficialAgentConfigState> {
     await this.writeChain;
     this.ensureLoadedSync();
+    if (this.migratedFromLegacy) {
+      return this.enqueueWrite(async () => {
+        if (this.migratedFromLegacy) {
+          await this.persistDisk(this.disk);
+        }
+        return this.buildState();
+      });
+    }
     return this.buildState();
   }
 
-  async resolveApiKey(): Promise<string | undefined> {
-    await this.writeChain;
-    this.ensureLoadedSync();
-    const hadUnreadable = this.keyUnreadable;
-    const prevError = this.runtime.lastError;
-    const decrypted = this.verifyStoredKeyReadable();
-    if (
-      this.keyUnreadable !== hadUnreadable ||
-      this.runtime.lastError !== prevError
-    ) {
-      this.emitChange();
-    }
-    return decrypted;
-  }
-
-  async saveGatewayUrl(url: string): Promise<OfficialAgentConfigState> {
-    const normalized = normalizeOfficialAgentGatewayUrl(url);
+  async applyOverview(
+    overview: OfficialAgentOverview,
+    options: { latencyMs?: number; assertCurrent?: () => void } = {}
+  ): Promise<{
+    state: OfficialAgentConfigState;
+    shouldPersistPreferredHost: boolean;
+  }> {
     return this.enqueueWrite(async () => {
       this.ensureLoadedSync();
-      const nextDisk: OfficialAgentDiskRecord = {
+      options.assertCurrent?.();
+      const tenantChanged =
+        !!this.disk.tenantId && this.disk.tenantId !== overview.tenantId;
+      const resolved = resolveOfficialAgentHostSelection(
+        tenantChanged ? null : this.disk.selectedHostId,
+        overview.agentWallet.lastSelectedHostId,
+        overview.hosts
+      );
+      const nextDisk: OfficialAgentDiskRecordV2 = {
         ...this.disk,
-        gatewayUrl: normalized
+        version: 2,
+        selectedHostId: resolved.selectedHostId,
+        workHostBindings: tenantChanged ? {} : this.disk.workHostBindings,
+        tenantId: overview.tenantId,
+        keyName: overview.keyName || undefined,
+        modelQuota: overview.modelQuota,
+        wallet: overview.agentWallet,
+        transferPolicy: overview.transferPolicy,
+        hosts: overview.hosts,
+        overviewFetchedAt: overview.queriedAt
       };
       await this.persistDisk(nextDisk);
-      return this.emitChange();
+      this.runtime = {
+        hasSiteApiKey: true,
+        selectedHostUnavailableReason: resolved.unavailableReason,
+        connectionStatus:
+          resolved.selectedHostId && !resolved.unavailableReason
+            ? "connected"
+            : "disconnected",
+        latencyMs: options.latencyMs,
+        lastError: undefined
+      };
+      return {
+        state: this.emitChange(),
+        shouldPersistPreferredHost: resolved.shouldPersistPreferredHost
+      };
     });
   }
 
-  async saveApiKey(apiKey: string): Promise<OfficialAgentConfigState> {
-    const trimmed = apiKey.trim();
+  async selectHost(hostId: string): Promise<OfficialAgentConfigState> {
+    const trimmed = hostId.trim();
     if (!trimmed) {
       throw new OfficialAgentConfigError(
-        "invalid_api_key",
-        "请输入有效的官方智能体 API Key。"
-      );
-    }
-    if (!this.isEncryptionAvailable()) {
-      throw new OfficialAgentConfigError(
-        "encryption_unavailable",
-        "当前系统安全存储不可用，DeepWrite 不会把官方智能体 API Key 以明文写入磁盘。"
-      );
-    }
-    let encryptedApiKey: string;
-    try {
-      encryptedApiKey = this.secureStorage
-        .encryptString(trimmed)
-        .toString("base64");
-    } catch {
-      throw new OfficialAgentConfigError(
-        "encryption_unavailable",
-        "使用系统安全存储加密官方智能体 API Key 失败，未写入磁盘。"
+        "no_host_selected",
+        "请选择有效的云端智能体节点。"
       );
     }
     return this.enqueueWrite(async () => {
       this.ensureLoadedSync();
-      const nextDisk: OfficialAgentDiskRecord = {
+      const host = this.disk.hosts.find((item) => item.id === trimmed);
+      const unavailableReason = host
+        ? unavailableReasonForHost(host)
+        : undefined;
+      const nextWallet = this.disk.wallet
+        ? { ...this.disk.wallet, lastSelectedHostId: trimmed }
+        : null;
+      const nextDisk: OfficialAgentDiskRecordV2 = {
         ...this.disk,
-        encryptedApiKey
+        version: 2,
+        selectedHostId: trimmed,
+        wallet: nextWallet
       };
       await this.persistDisk(nextDisk);
-      this.keyUnreadable = false;
+      this.runtime.selectedHostUnavailableReason = unavailableReason;
+      this.runtime.connectionStatus =
+        host && host.selectable ? "connected" : "disconnected";
       this.runtime.lastError = undefined;
       return this.emitChange();
     });
   }
 
-  async clearApiKey(): Promise<OfficialAgentConfigState> {
+  async recordWorkHostBinding(
+    workId: string,
+    hostId: string,
+    assertCurrent?: () => void
+  ): Promise<OfficialAgentConfigState> {
+    const trimmedWork = workId.trim();
+    const trimmedHost = hostId.trim();
+    if (!trimmedWork || !trimmedHost) {
+      return this.getState();
+    }
     return this.enqueueWrite(async () => {
       this.ensureLoadedSync();
-      const {
-        encryptedApiKey: _encryptedApiKey,
-        keyName: _keyName,
-        tenantId: _tenantId,
-        maxConcurrentRuns: _maxConcurrentRuns,
-        quotaQueriedAt: _quotaQueriedAt,
-        ...rest
-      } = this.disk;
-      const nextDisk: OfficialAgentDiskRecord = {
-        ...rest,
-        quota: null
+      assertCurrent?.();
+      const existing = this.disk.workHostBindings[trimmedWork];
+      if (existing?.hostId === trimmedHost) {
+        return this.buildState();
+      }
+      const nextDisk: OfficialAgentDiskRecordV2 = {
+        ...this.disk,
+        version: 2,
+        workHostBindings: {
+          ...this.disk.workHostBindings,
+          [trimmedWork]: {
+            hostId: trimmedHost,
+            boundAt: nowIso()
+          }
+        }
       };
       await this.persistDisk(nextDisk);
-      this.keyUnreadable = false;
+      return this.emitChange();
+    });
+  }
+
+  async applyTransferBalances(
+    modelQuota: OfficialAgentModelQuotaSummary,
+    wallet: OfficialAgentWallet
+  ): Promise<OfficialAgentConfigState> {
+    return this.enqueueWrite(async () => {
+      this.ensureLoadedSync();
+      const nextDisk: OfficialAgentDiskRecordV2 = {
+        ...this.disk,
+        version: 2,
+        modelQuota,
+        wallet
+      };
+      await this.persistDisk(nextDisk);
+      this.runtime.lastError = undefined;
+      return this.emitChange();
+    });
+  }
+
+  async clearSiteAccountState(): Promise<OfficialAgentConfigState> {
+    return this.enqueueWrite(async () => {
+      this.ensureLoadedSync();
+      const nextDisk: OfficialAgentDiskRecordV2 = {
+        version: 2,
+        selectedHostId: null,
+        workHostBindings: {},
+        disabledModelIds: this.disk.disabledModelIds,
+        modelQuota: null,
+        wallet: null,
+        transferPolicy: null,
+        hosts: []
+      };
+      await this.persistDisk(nextDisk);
       this.runtime = {
+        hasSiteApiKey: false,
         connectionStatus: "disconnected"
       };
       return this.emitChange();
@@ -480,8 +634,9 @@ export class OfficialAgentStore {
       } else {
         nextDisabled.add(trimmed);
       }
-      const nextDisk: OfficialAgentDiskRecord = {
+      const nextDisk: OfficialAgentDiskRecordV2 = {
         ...this.disk,
+        version: 2,
         disabledModelIds: [...nextDisabled]
       };
       await this.persistDisk(nextDisk);
@@ -494,45 +649,24 @@ export class OfficialAgentStore {
   ): Promise<OfficialAgentConfigState> {
     return this.enqueueWrite(async () => {
       this.ensureLoadedSync();
-      let diskDirty = false;
-      const nextDisk: OfficialAgentDiskRecord = { ...this.disk };
+      let diskDirty = this.migratedFromLegacy;
+      const nextDisk: OfficialAgentDiskRecordV2 = {
+        ...this.disk,
+        version: 2
+      };
 
-      if (patch.gatewayUrl !== undefined) {
-        nextDisk.gatewayUrl = normalizeOfficialAgentGatewayUrl(
-          patch.gatewayUrl
-        );
+      if (patch.selectedHostId !== undefined) {
+        nextDisk.selectedHostId = patch.selectedHostId;
         diskDirty = true;
       }
       if (patch.disabledModelIds !== undefined) {
         nextDisk.disabledModelIds = dedupeStrings(patch.disabledModelIds);
         diskDirty = true;
       }
-      if (patch.models !== undefined) {
-        nextDisk.models = patch.models.map((model) =>
-          OfficialAgentModelSchema.parse(model)
+      if (patch.workHostBindings !== undefined) {
+        nextDisk.workHostBindings = parseWorkHostBindings(
+          patch.workHostBindings
         );
-        diskDirty = true;
-      }
-      if ("modelsFetchedAt" in patch) {
-        if (patch.modelsFetchedAt) {
-          nextDisk.modelsFetchedAt = patch.modelsFetchedAt;
-        } else {
-          delete nextDisk.modelsFetchedAt;
-        }
-        diskDirty = true;
-      }
-      if ("quota" in patch) {
-        nextDisk.quota = patch.quota
-          ? OfficialAgentQuotaSchema.parse(patch.quota)
-          : null;
-        diskDirty = true;
-      }
-      if ("quotaQueriedAt" in patch) {
-        if (patch.quotaQueriedAt) {
-          nextDisk.quotaQueriedAt = patch.quotaQueriedAt;
-        } else {
-          delete nextDisk.quotaQueriedAt;
-        }
         diskDirty = true;
       }
       if ("keyName" in patch) {
@@ -551,14 +685,35 @@ export class OfficialAgentStore {
         }
         diskDirty = true;
       }
-      if ("maxConcurrentRuns" in patch) {
-        if (
-          typeof patch.maxConcurrentRuns === "number" &&
-          patch.maxConcurrentRuns > 0
-        ) {
-          nextDisk.maxConcurrentRuns = Math.round(patch.maxConcurrentRuns);
+      if ("modelQuota" in patch) {
+        nextDisk.modelQuota = patch.modelQuota
+          ? OfficialAgentModelQuotaSummarySchema.parse(patch.modelQuota)
+          : null;
+        diskDirty = true;
+      }
+      if ("wallet" in patch) {
+        nextDisk.wallet = patch.wallet
+          ? OfficialAgentWalletSchema.parse(patch.wallet)
+          : null;
+        diskDirty = true;
+      }
+      if ("transferPolicy" in patch) {
+        nextDisk.transferPolicy = patch.transferPolicy
+          ? OfficialAgentTransferPolicySchema.parse(patch.transferPolicy)
+          : null;
+        diskDirty = true;
+      }
+      if (patch.hosts !== undefined) {
+        nextDisk.hosts = patch.hosts.map((host) =>
+          OfficialAgentHostSchema.parse(host)
+        );
+        diskDirty = true;
+      }
+      if ("overviewFetchedAt" in patch) {
+        if (patch.overviewFetchedAt) {
+          nextDisk.overviewFetchedAt = patch.overviewFetchedAt;
         } else {
-          delete nextDisk.maxConcurrentRuns;
+          delete nextDisk.overviewFetchedAt;
         }
         diskDirty = true;
       }
@@ -567,6 +722,10 @@ export class OfficialAgentStore {
         await this.persistDisk(nextDisk);
       }
 
+      if ("selectedHostUnavailableReason" in patch) {
+        this.runtime.selectedHostUnavailableReason =
+          patch.selectedHostUnavailableReason;
+      }
       if (patch.connectionStatus !== undefined) {
         this.runtime.connectionStatus = patch.connectionStatus;
       }

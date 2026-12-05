@@ -30,7 +30,7 @@ watch(
 function keydown(event: KeyboardEvent): void {
   if (event.key === "Escape") {
     event.stopPropagation();
-    settleUiConfirm(false);
+    settleUiConfirm("cancel");
     return;
   }
   trapFocus(event, dialog.value);
@@ -41,7 +41,7 @@ function keydown(event: KeyboardEvent): void {
     <div
       v-if="uiConfirmRequest"
       class="ui-confirm-backdrop"
-      @mousedown.self="settleUiConfirm(false)"
+      @mousedown.self="settleUiConfirm('cancel')"
       @keydown="keydown"
     >
       <section
@@ -57,14 +57,21 @@ function keydown(event: KeyboardEvent): void {
           <button
             ref="cancelButton"
             type="button"
-            @click="settleUiConfirm(false)"
+            @click="settleUiConfirm('cancel')"
           >
             {{ t("cancel") }}
           </button>
           <button
+            v-if="uiConfirmRequest.alternativeLabel"
+            type="button"
+            @click="settleUiConfirm('alternative')"
+          >
+            {{ uiConfirmRequest.alternativeLabel }}
+          </button>
+          <button
             :class="{ 'is-danger': uiConfirmRequest.danger }"
             type="button"
-            @click="settleUiConfirm(true)"
+            @click="settleUiConfirm('confirm')"
           >
             {{ uiConfirmRequest.confirmLabel ?? t("confirm") }}
           </button>

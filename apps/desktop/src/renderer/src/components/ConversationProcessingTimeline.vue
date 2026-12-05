@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { t } from "../i18n";
-import { computed } from "vue";
+import { computed, inject } from "vue";
+import { OFFICIAL_AGENT_PICKER_CONTEXT } from "../composables/officialAgentPickerContext";
 import type { LongWorkspaceIndexSnapshot } from "@deepwrite/contracts";
 import type { LongWorkspaceProposalItem } from "../composables/useLongWorkspaceProposals";
 import type { ChatMessage } from "../types/conversation";
@@ -35,6 +36,7 @@ const props = withDefaults(
   }
 );
 
+const officialAgent = inject(OFFICIAL_AGENT_PICKER_CONTEXT, undefined);
 const blocks = computed<ConversationTimelineBlock[]>((previous) =>
   conversationTimelineBlocks(props.message, props.longProposalItems, previous)
 );
@@ -63,12 +65,26 @@ const emit = defineEmits<{
       class="processing-live-list"
       :aria-label="t('components.conversationProcessingTimeline.execution')"
     >
-      <div class="processing-live-status" aria-live="off">
+      <div
+        class="processing-live-status"
+        :aria-live="
+          message.runId &&
+          message.runId === officialAgent?.pendingRemoteStopRunId.value
+            ? 'polite'
+            : 'off'
+        "
+      >
         <ConversationRunClock
           v-slot="{ now }"
           :active="message.status === 'streaming' || Boolean(message.retry)"
         >
-          {{ processingLabel(message, now) }}
+          {{
+            processingLabel(
+              message,
+              now,
+              officialAgent?.pendingRemoteStopRunId.value
+            )
+          }}
         </ConversationRunClock>
       </div>
       <template v-for="item in block.items" :key="item.id">

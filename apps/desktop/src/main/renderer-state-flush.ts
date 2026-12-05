@@ -2,9 +2,19 @@ import {
   createEnvelope,
   IPC_EVENT_CHANNEL,
   type CommandEnvelope,
-  type CommandResult
+  type CommandResult,
+  type RendererCloseBlockReason
 } from "@deepwrite/contracts";
 import { createId } from "@deepwrite/shared";
+
+const closeDiagnostics = {
+  cancelled: "用户取消关闭窗口。",
+  changed: "保存期间文档又有更改，已取消关闭窗口。",
+  conflict: "文档版本冲突，已取消关闭窗口。",
+  failed: "对话尚未保存，已取消关闭窗口。"
+} satisfies Record<RendererCloseBlockReason, string>;
+
+export class RendererCloseCancelled extends Error {}
 
 interface FlushWindow {
   isDestroyed(): boolean;
@@ -42,11 +52,17 @@ export function createRendererStateFlushCoordinator(timeoutMs = 65_000) {
     } else if (command.type === "rendererState.flushCompleted") {
       const flush = pending.get(senderId);
       if (flush?.requestId === command.payload.requestId) {
-        flush.finish(
-          command.payload.ok
-            ? undefined
-            : new Error("对话尚未保存，已取消关闭窗口。")
-        );
+        if (command.payload.ok) {
+          flush.finish();
+        } else {
+          const reason = command.payload.reason ?? "failed";
+          const message = closeDiagnostics[reason];
+          flush.finish(
+            reason === "cancelled"
+              ? new RendererCloseCancelled(message)
+              : new Error(message)
+          );
+        }
       }
     } else {
       return undefined;

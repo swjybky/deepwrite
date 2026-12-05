@@ -1,7 +1,8 @@
 import type {
   AntigravityApi,
   AntigravitySetupCommand,
-  AntigravitySetupState
+  AntigravitySetupState,
+  AntigravityUsageResult
 } from "@deepwrite/contracts";
 import { callCommand } from "./command";
 import { desktopEvents } from "./desktop-events-api";
@@ -43,6 +44,13 @@ export const antigravity: AntigravityApi = {
       { refresh },
       undefined,
       "cmd_antigravity_status"
+    ),
+  usage: () =>
+    callCommand<AntigravityUsageResult>(
+      "antigravity.usage",
+      {},
+      undefined,
+      "cmd_antigravity_usage"
     ),
   prepareWork: (workId, target) =>
     callCommand(

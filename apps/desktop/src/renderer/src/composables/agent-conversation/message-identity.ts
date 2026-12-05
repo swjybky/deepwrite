@@ -11,6 +11,10 @@ type MessageIdentityContext = Pick<
   "runMessageIds" | "messages" | "failProtocol" | "messageMutations"
 >;
 
+function isConnectingExternalProvider(provider: string | undefined): boolean {
+  return provider === "antigravity" || provider === "official-agent";
+}
+
 function isUnclaimedPendingAssistant(message: ChatMessage): boolean {
   return (
     message.role === "assistant" &&
@@ -21,7 +25,8 @@ function isUnclaimedPendingAssistant(message: ChatMessage): boolean {
 }
 
 export function createPendingAssistantMessage(
-  ctx: Pick<MessageIdentityContext, "messages" | "messageMutations">
+  ctx: Pick<MessageIdentityContext, "messages" | "messageMutations">,
+  pendingRuntime?: AgentRuntimeRef
 ): ChatMessage {
   discardPendingAssistantMessage(ctx);
   const createdAt = new Date().toISOString();
@@ -33,6 +38,14 @@ export function createPendingAssistantMessage(
     status: "streaming",
     activityOnly: true,
     processingStartedAt: createdAt,
+    ...(pendingRuntime
+      ? {
+          runtime: { ...pendingRuntime },
+          ...(isConnectingExternalProvider(pendingRuntime.provider)
+            ? { connecting: true }
+            : {})
+        }
+      : {}),
     toolCalls: [],
     processingSteps: []
   };
@@ -76,7 +89,15 @@ export function claimPendingActivityPlaceholder(
   ) {
     pending.id = preferredId;
   }
-  if (eventRuntime) pending.runtime = eventRuntime;
+  if (eventRuntime) {
+    pending.runtime = eventRuntime;
+    if (
+      isConnectingExternalProvider(eventRuntime.provider) &&
+      pending.activityOnly
+    ) {
+      pending.connecting = true;
+    }
+  }
   ctx.runMessageIds.set(runId, pending.id);
   return pending;
 }

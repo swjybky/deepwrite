@@ -22,6 +22,8 @@ type SessionLifecycleContext = Pick<
   | "stopping"
   | "runtime"
   | "conversationError"
+  | "officialAgentQueueStatus"
+  | "officialAgentErrorAction"
   | "handledEventIds"
   | "finishedRunIds"
   | "runMessageIds"
@@ -76,6 +78,8 @@ export function resetTransientConversationState(
   ctx.activeRunId.value = null;
   ctx.runtime.value = null;
   ctx.conversationError.value = null;
+  ctx.officialAgentQueueStatus.value = null;
+  ctx.officialAgentErrorAction.value = null;
   ctx.handledEventIds.clear();
   ctx.finishedRunIds.clear();
   ctx.runMessageIds.clear();

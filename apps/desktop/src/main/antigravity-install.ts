@@ -65,6 +65,8 @@ export type AntigravityInstallOptions = AntigravityHostOptions & {
   changed: () => void;
   busy: () => boolean;
   probe?: AntigravityProbe;
+  resolveProxy?: () => Promise<string | undefined>;
+  useSystemProxy?: () => boolean;
   exec?: (path: string, args: string[]) => Promise<unknown>;
   now?: () => number;
 };
@@ -124,7 +126,13 @@ export class AntigravityInstaller {
     this.downloads = join(this.root, "downloads");
     this.extension = platform === "win32" ? "exe" : "tar.gz";
     this.now = options.now ?? Date.now;
-    this.probe = options.probe ?? probeAntigravityExecutable(env);
+    this.probe =
+      options.probe ??
+      probeAntigravityExecutable(env, {
+        platform,
+        resolveProxy: options.resolveProxy,
+        useSystemProxy: options.useSystemProxy
+      });
     this.exec =
       options.exec ??
       ((path, args) =>

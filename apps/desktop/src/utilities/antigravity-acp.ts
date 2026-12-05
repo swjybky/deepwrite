@@ -4,14 +4,18 @@ import {
   type ChildProcessWithoutNullStreams
 } from "node:child_process";
 import { createInterface } from "node:readline";
+import { promisify } from "node:util";
 import {
   AntigravityAccountVerificationResultSchema,
   AntigravityCatalogResultSchema,
   createAntigravityProcessEnvironment,
+  type AntigravityAccountVerificationResult,
   type AntigravityFailureReason,
   type AntigravityLaunch,
-  type AntigravityModel
+  type AntigravityModel,
+  type AntigravityProcessEnvironmentOptions
 } from "@deepwrite/contracts";
+import { readAntigravityAccountEmail } from "./antigravity-account-email";
 import { record } from "./antigravity-permission";
 
 type Pending = {
@@ -19,9 +23,18 @@ type Pending = {
   reject(error: Error): void;
 };
 const connections = new Set<AcpConnection>();
+const execFileAsync = promisify(execFile);
 export const ACP_SESSION_TIMEOUT = 60_000;
 
-class AcpTimeoutError extends Error {}
+export class AcpTimeoutError extends Error {
+  readonly method: string;
+
+  constructor(method: string) {
+    super(`Antigravity ${method} timed out.`);
+    this.name = "AcpTimeoutError";
+    this.method = method;
+  }
+}
 class AcpSpawnError extends Error {}
 
 function isNetworkDiagnostic(line: string) {
@@ -51,13 +64,13 @@ export class AcpRequestError extends Error {
 export function antigravityEnvironment(
   tmp: string,
   base = process.env,
-  proxyUrl?: string
+  proxy?: string | AntigravityProcessEnvironmentOptions
 ): NodeJS.ProcessEnv {
   return createAntigravityProcessEnvironment(
     base,
     tmp,
     process.platform === "win32",
-    proxyUrl
+    proxy
   );
 }
 
@@ -66,12 +79,27 @@ export class AcpConnection {
   private readonly waiting = new Map<number, Pending>();
   private nextId = 0;
   private closed = false;
+  private readonly exited: Promise<void>;
+  private stopping = Promise.resolve();
   networkFailure = false;
   private failure: Error = new Error("Antigravity connection closed.");
   onUpdate?: (params: Record<string, unknown>) => void;
   onPermission?: (params: Record<string, unknown>) => Promise<unknown>;
 
-  constructor({ executable, home, cwd, tmp, proxyUrl }: AntigravityLaunch) {
+  get pid(): number | undefined {
+    return this.child.pid;
+  }
+
+  constructor(
+    { executable, home, cwd, tmp, proxyUrl, useSystemProxy }: AntigravityLaunch,
+    writing?: {
+      toolDirectory: string;
+      env: {
+        DEEPWRITE_AG_MCP_SOCKET: string;
+        DEEPWRITE_AG_MCP_TOKEN_FILE: string;
+      };
+    }
+  ) {
     this.child = spawn(
       executable,
       [
@@ -79,11 +107,18 @@ export class AcpConnection {
         `--gemini-dir=${home}`,
         "--app-data-dir=antigravity-acp",
         "--disable-telemetry",
-        "--sandbox"
+        "--sandbox",
+        ...(writing ? [`--add-dir=${writing.toolDirectory}`] : [])
       ],
       {
         cwd,
-        env: antigravityEnvironment(tmp, process.env, proxyUrl),
+        env: {
+          ...antigravityEnvironment(tmp, process.env, {
+            proxyUrl,
+            useSystemProxy
+          }),
+          ...writing?.env
+        },
         detached: process.platform !== "win32",
         windowsHide: true
       }
@@ -100,18 +135,23 @@ export class AcpConnection {
     this.child.once("error", () =>
       this.close(new AcpSpawnError("Could not launch Antigravity."))
     );
-    this.child.once("close", () => this.close());
+    this.exited = new Promise<void>((resolve) => {
+      this.child.once("close", () => {
+        resolve();
+        void this.close();
+      });
+    });
     const output = createInterface({
       input: this.child.stdout,
       crlfDelay: Infinity
     });
     output.on("line", (line) => {
-      if (line.length > 16 * 1024 * 1024) return this.close();
+      if (line.length > 16 * 1024 * 1024) return void this.close();
       let message: Record<string, unknown>;
       try {
         message = record(JSON.parse(line));
       } catch {
-        return this.close();
+        return void this.close();
       }
       if (message.jsonrpc !== "2.0") return;
       if (typeof message.method === "string") {
@@ -196,7 +236,7 @@ export class AcpConnection {
         timeout > 0
           ? setTimeout(() => {
               cleanup();
-              reject(new AcpTimeoutError(`Antigravity ${method} timed out.`));
+              reject(new AcpTimeoutError(method));
             }, timeout)
           : undefined;
       this.waiting.set(id, {
@@ -215,25 +255,45 @@ export class AcpConnection {
   }
 
   close(failure = this.failure) {
-    if (this.closed) return;
+    if (this.closed) return this.stopping;
     this.failure = failure;
     this.closed = true;
-    connections.delete(this);
     for (const pending of this.waiting.values()) pending.reject(this.failure);
-    this.child.stdin.destroy();
-    this.child.stdout.destroy();
-    this.child.stderr.destroy();
-    const pid = this.child.pid;
+    this.stopping = this.terminateProcess()
+      .catch((error: unknown) => {
+        console.warn("Could not stop the Antigravity process", error);
+      })
+      .finally(() => {
+        this.child.stdin.destroy();
+        this.child.stdout.destroy();
+        this.child.stderr.destroy();
+        connections.delete(this);
+      });
+    return this.stopping;
+  }
+
+  private async terminateProcess() {
+    const { pid } = this.child;
     if (!pid) return;
     if (process.platform === "win32") {
-      execFile(
-        "taskkill.exe",
-        ["/pid", String(pid), "/T", "/F"],
-        { windowsHide: true },
-        () => {
-          this.child.kill();
+      if (this.child.exitCode === null && this.child.signalCode === null) {
+        // Keep stdin open until taskkill can identify the whole tree.
+        try {
+          await execFileAsync(
+            "taskkill.exe",
+            ["/pid", String(pid), "/T", "/F"],
+            {
+              windowsHide: true,
+              timeout: 5_000
+            }
+          );
+        } catch (error) {
+          if (this.child.exitCode === null && this.child.signalCode === null) {
+            console.warn("Could not stop the Antigravity process tree", error);
+            this.child.kill();
+          }
         }
-      );
+      }
     } else {
       try {
         process.kill(-pid, "SIGKILL");
@@ -241,6 +301,21 @@ export class AcpConnection {
         if ((error as NodeJS.ErrnoException).code !== "ESRCH")
           this.child.kill("SIGKILL");
       }
+    }
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        this.exited,
+        new Promise<void>((_, reject) => {
+          timer = setTimeout(
+            () =>
+              reject(new Error("Antigravity process did not exit in time.")),
+            5_000
+          );
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 }
@@ -312,16 +387,24 @@ function acpFailure(error: unknown, acp: AcpConnection | undefined) {
 
 export async function verifyAntigravityAccount(
   input: AntigravityLaunch
-): Promise<typeof AntigravityAccountVerificationResultSchema._output> {
+): Promise<AntigravityAccountVerificationResult> {
   let acp: AcpConnection | undefined;
   try {
+    const startedAt = Date.now();
     acp = new AcpConnection(input);
     await openAcpSession(acp, input.cwd, AbortSignal.timeout(75_000));
-    return { state: "verified" };
+    const email = await readAntigravityAccountEmail(input.home, {
+      pid: acp.pid,
+      startedAt
+    });
+    return AntigravityAccountVerificationResultSchema.parse({
+      state: "verified",
+      ...(email ? { email } : {})
+    });
   } catch (error) {
     return acpFailure(error, acp);
   } finally {
-    acp?.close();
+    await acp?.close();
   }
 }
 
@@ -330,6 +413,7 @@ export async function readAntigravityCatalog(
 ): Promise<typeof AntigravityCatalogResultSchema._output> {
   let acp: AcpConnection | undefined;
   try {
+    const startedAt = Date.now();
     acp = new AcpConnection(input);
     const signal = AbortSignal.timeout(100_000);
     const { session, sessionId } = await openAcpSession(acp, input.cwd, signal);
@@ -366,17 +450,22 @@ export async function readAntigravityCatalog(
       .request("session/close", { sessionId }, { timeout: 1_000 })
       .catch(() => undefined);
     if (choices.length === 0) return failed("no_models");
+    const email = await readAntigravityAccountEmail(input.home, {
+      pid: acp.pid,
+      startedAt
+    });
     return AntigravityCatalogResultSchema.parse({
       state: "ready",
-      models: choices
+      models: choices,
+      ...(email ? { email } : {})
     });
   } catch (error) {
     return acpFailure(error, acp);
   } finally {
-    acp?.close();
+    await acp?.close();
   }
 }
 
 export function closeAntigravityConnections() {
-  for (const connection of connections) connection.close();
+  return Promise.all([...connections].map((connection) => connection.close()));
 }

@@ -63,9 +63,12 @@ export type AntigravityCatalogRecord = z.infer<
   typeof AntigravityCatalogRecordSchema
 >;
 
+export const AntigravityAccountEmailSchema = z.string().trim().email().max(320);
+
 const AccountTimes = {
   lastVerifiedAt: z.iso.datetime().optional(),
-  lastLoginAt: z.iso.datetime().optional()
+  lastLoginAt: z.iso.datetime().optional(),
+  email: AntigravityAccountEmailSchema.optional()
 };
 export const AntigravityAccountRecordSchema = z.object({
   state: z.enum([
@@ -208,17 +211,28 @@ export const AntigravityPrepareWorkInputSchema = z.union([
   }),
   AntigravityLongWorkInputSchema.extend({ longAgentId: LongAgentIdSchema })
 ]);
+export const AntigravityMappedSubagentSchema = z.object({
+  id: z.string().min(1).max(120),
+  name: z.string().trim().min(1).max(80),
+  nativeName: z.string().min(1).max(120)
+});
+export type AntigravityMappedSubagent = z.infer<
+  typeof AntigravityMappedSubagentSchema
+>;
 export const AntigravityMappingResultSchema =
   AntigravityMappedWorkInputSchema.extend({
     cwd: z.string().min(1),
     home: z.string().min(1),
     tmp: z.string().min(1),
-    sessionsFile: z.string().min(1)
+    sessionsFile: z.string().min(1),
+    subagents: z.array(AntigravityMappedSubagentSchema).optional()
   });
 type AntigravityMappingResult = z.infer<typeof AntigravityMappingResultSchema>;
 const ProxyUrlSchema = z.string().min(1).optional();
+const UseSystemProxySchema = z.boolean().optional();
 export const AntigravityRuntimeSchema = AntigravityMappingResultSchema.extend({
   proxyUrl: ProxyUrlSchema,
+  useSystemProxy: UseSystemProxySchema,
   executable: z.string().min(1),
   bridgeCommand: z.string().min(1),
   bridgeEntry: z.string().min(1)
@@ -291,61 +305,148 @@ const AcpFailureSchema = z.object({
 export const AntigravityCatalogResultSchema = z.discriminatedUnion("state", [
   z.object({
     state: z.literal("ready"),
-    models: z.array(AntigravityModelSchema).min(1)
+    models: z.array(AntigravityModelSchema).min(1),
+    email: AntigravityAccountEmailSchema.optional()
   }),
   AcpFailureSchema
 ]);
 export const AntigravityAccountVerificationResultSchema = z.discriminatedUnion(
   "state",
-  [z.object({ state: z.literal("verified") }), AcpFailureSchema]
+  [
+    z.object({
+      state: z.literal("verified"),
+      email: AntigravityAccountEmailSchema.optional()
+    }),
+    AcpFailureSchema
+  ]
 );
+export type AntigravityAccountVerificationResult = z.infer<
+  typeof AntigravityAccountVerificationResultSchema
+>;
+export const AntigravityUsageBucketSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  window: z.string().min(1).optional(),
+  description: z.string().min(1).optional(),
+  remainingFraction: z.number().min(0).max(1),
+  resetAt: z.iso.datetime().optional()
+});
+export type AntigravityUsageBucket = z.infer<
+  typeof AntigravityUsageBucketSchema
+>;
+
+export const AntigravityUsageGroupSchema = z.object({
+  name: z.string().min(1),
+  description: z.string().min(1).optional(),
+  buckets: z.array(AntigravityUsageBucketSchema)
+});
+export type AntigravityUsageGroup = z.infer<typeof AntigravityUsageGroupSchema>;
+
+export const AntigravityUsageFailureReasonSchema = z.enum([
+  "not_installed",
+  "unsupported",
+  "sign_in_required",
+  "timeout",
+  "network",
+  "parse_failed",
+  "command_failed"
+]);
+export type AntigravityUsageFailureReason = z.infer<
+  typeof AntigravityUsageFailureReasonSchema
+>;
+
+export const AntigravityUsageResultSchema = z.discriminatedUnion("state", [
+  z.object({
+    state: z.literal("ready"),
+    fetchedAt: z.iso.datetime(),
+    description: z.string().min(1).optional(),
+    groups: z.array(AntigravityUsageGroupSchema)
+  }),
+  z.object({
+    state: z.literal("failed"),
+    reason: AntigravityUsageFailureReasonSchema
+  })
+]);
+export type AntigravityUsageResult = z.infer<
+  typeof AntigravityUsageResultSchema
+>;
+
 export const AntigravityDirectoriesSchema = AntigravityMappingResultSchema.omit(
-  { workId: true, sessionsFile: true }
+  { workId: true, sessionsFile: true, subagents: true }
 );
 const AntigravityLaunchSchema = AntigravityDirectoriesSchema.extend({
   executable: z.string().min(1),
-  proxyUrl: ProxyUrlSchema
+  proxyUrl: ProxyUrlSchema,
+  useSystemProxy: UseSystemProxySchema
 });
 export type AntigravityLaunch = z.infer<typeof AntigravityLaunchSchema>;
+
+export interface AntigravityProcessEnvironmentOptions {
+  proxyUrl?: string | undefined;
+  useSystemProxy?: boolean | undefined;
+}
+
+const ANTIGRAVITY_PROXY_ENV_PATTERN =
+  /^(?:(?:HTTP|HTTPS|ALL|SOCKS)_PROXY|NODE_USE_ENV_PROXY)$/iu;
+const ANTIGRAVITY_OVERRIDE_PROXY_ENV_PATTERN = /^(?:HTTP|HTTPS|ALL)_PROXY$/iu;
 
 export function createAntigravityProcessEnvironment(
   base: Record<string, string | undefined>,
   tmp: string,
   windows: boolean,
-  proxyUrl?: string
+  proxy?: string | AntigravityProcessEnvironmentOptions
 ): Record<string, string | undefined> {
-  const env = {
-    ...Object.fromEntries(
-      Object.entries(base).filter(
-        ([key]) =>
-          !/^(?:(?:GEMINI|GOOGLE|AGY|ANTIGRAVITY|DEEPWRITE_AG_MCP)_|(?:BROWSER|ELECTRON_RUN_AS_NODE|NODE_OPTIONS|TMPDIR|TMP|TEMP)$)/iu.test(
-            key
-          )
+  const useSystemProxy =
+    typeof proxy === "string" ? true : (proxy?.useSystemProxy ?? true);
+  const rawProxyUrl = useSystemProxy
+    ? typeof proxy === "string"
+      ? proxy
+      : proxy?.proxyUrl
+    : undefined;
+  const proxyUrl = rawProxyUrl?.trim() || undefined;
+  const existingBypass: string[] = [];
+  const filteredEntries: [string, string | undefined][] = [];
+  for (const [key, value] of Object.entries(base)) {
+    if (/^no_proxy$/iu.test(key)) {
+      if (value) {
+        existingBypass.push(
+          ...value
+            .split(",")
+            .map((entry) => entry.trim())
+            .filter(Boolean)
+        );
+      }
+      continue;
+    }
+    if (
+      /^(?:(?:GEMINI|GOOGLE|AGY|ANTIGRAVITY|DEEPWRITE_AG_MCP)_|(?:BROWSER|ELECTRON_RUN_AS_NODE|NODE_OPTIONS|TMPDIR|TMP|TEMP)$)/iu.test(
+        key
       )
-    ),
+    ) {
+      continue;
+    }
+    if (!useSystemProxy && ANTIGRAVITY_PROXY_ENV_PATTERN.test(key)) {
+      continue;
+    }
+    if (proxyUrl && ANTIGRAVITY_OVERRIDE_PROXY_ENV_PATTERN.test(key)) {
+      continue;
+    }
+    filteredEntries.push([key, value]);
+  }
+  const env = {
+    ...Object.fromEntries(filteredEntries),
     TMPDIR: tmp,
     ...(windows ? { TMP: tmp, TEMP: tmp } : {}),
     AGY_CLI_DISABLE_AUTO_UPDATE: "true"
   } as Record<string, string | undefined>;
   if (proxyUrl) {
     for (const name of ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"]) {
-      const lower = name.toLowerCase();
-      if (env[name] === undefined && env[lower] === undefined) {
-        env[name] = proxyUrl;
-        env[lower] = proxyUrl;
-      }
+      env[name] = proxyUrl;
+      env[name.toLowerCase()] = proxyUrl;
     }
   }
   const bypass = [
-    ...new Set(
-      [
-        ...(env.NO_PROXY ?? "").split(","),
-        ...(env.no_proxy ?? "").split(","),
-        "localhost",
-        "127.0.0.1",
-        "::1"
-      ].filter(Boolean)
-    )
+    ...new Set([...existingBypass, "localhost", "127.0.0.1", "::1"])
   ].join(",");
   env.NO_PROXY = bypass;
   env.no_proxy = bypass;
@@ -408,6 +509,10 @@ export const AntigravityCommandSchemas = [
   EnvelopeBaseSchema.extend({
     type: z.literal("antigravity.status"),
     payload: z.strictObject({ refresh: z.boolean().optional() })
+  }),
+  EnvelopeBaseSchema.extend({
+    type: z.literal("antigravity.usage"),
+    payload: EmptyPayload
   }),
   EnvelopeBaseSchema.extend({
     type: z.literal("antigravity.prepareWork"),
@@ -480,6 +585,7 @@ export interface AntigravityApi {
   ): Promise<AntigravitySetupState>;
   onSetupChanged(listener: (state: AntigravitySetupState) => void): () => void;
   status(refresh?: boolean): Promise<AntigravityStatus>;
+  usage(): Promise<AntigravityUsageResult>;
   prepareWork(
     workId: string,
     target?: LongAgentId | "short" | "script"

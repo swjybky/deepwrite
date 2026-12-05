@@ -25,6 +25,8 @@ import type {
   AgentConversationPersistenceRecord,
   AgentConversationPersistenceSnapshot,
   AgentTurnCheckpoint,
+  OfficialAgentErrorAction,
+  OfficialAgentQueueState,
   PendingAgentTextDelta,
   PendingSubagentTextDelta,
   PendingToolCallStream,
@@ -65,6 +67,8 @@ export interface AgentConversationState extends ReturnType<
   selectedModelId: Ref<string>;
   runtime: Ref<AgentRuntimeRef | null>;
   conversationError: Ref<string | null>;
+  officialAgentQueueStatus: Ref<OfficialAgentQueueState | null>;
+  officialAgentErrorAction: Ref<OfficialAgentErrorAction | null>;
   pendingUserInput: Ref<AgentUserInputRequestedPayload | null>;
   submittingUserInput: Ref<boolean>;
   storedConversations: ShallowRef<AgentConversationPersistenceRecord[]>;
@@ -214,6 +218,8 @@ export function createAgentConversationState(
     selectedModelId: ref(""),
     runtime: shallowRef<AgentRuntimeRef | null>(null),
     conversationError: ref<string | null>(null),
+    officialAgentQueueStatus: ref<OfficialAgentQueueState | null>(null),
+    officialAgentErrorAction: ref<OfficialAgentErrorAction | null>(null),
     pendingUserInput: shallowRef<AgentUserInputRequestedPayload | null>(null),
     submittingUserInput: ref(false),
     storedConversations: shallowRef<AgentConversationPersistenceRecord[]>(

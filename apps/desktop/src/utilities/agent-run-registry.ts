@@ -252,7 +252,10 @@ export class AgentRunRegistry {
   private readonly streams = new Set<Promise<void>>();
   private readonly terminalRuns = new Set<string>();
   private readonly sessionRuns = new Map<string, string>();
-  private readonly controllers = new Map<string, AbortController>();
+  private readonly controllers = new Map<
+    string,
+    { controller: AbortController; remote: boolean }
+  >();
   private readonly extrasRuns = new Set<string>();
 
   activeRun(sessionId: string): string | undefined {
@@ -292,22 +295,25 @@ export class AgentRunRegistry {
 
   begin(
     sessionId: string,
-    extras: boolean
+    extras: boolean,
+    remote = false
   ): { runId: string; signal: AbortSignal } {
     const runId = createId("run");
     const controller = new AbortController();
     this.sessionRuns.set(sessionId, runId);
-    this.controllers.set(runId, controller);
+    this.controllers.set(runId, { controller, remote });
     if (extras) this.extrasRuns.add(runId);
     return { runId, signal: controller.signal };
   }
 
-  /** Aborts the session's active run; false when it is not that run. */
-  abort(sessionId: string, runId: string): boolean {
-    const controller = this.controllers.get(runId);
-    if (this.sessionRuns.get(sessionId) !== runId || !controller) return false;
-    controller.abort();
-    return true;
+  abort(
+    sessionId: string,
+    runId: string
+  ): boolean | "pendingRemoteConfirmation" {
+    const run = this.controllers.get(runId);
+    if (this.sessionRuns.get(sessionId) !== runId || !run) return false;
+    run.controller.abort();
+    return run.remote ? "pendingRemoteConfirmation" : true;
   }
 
   stream(
@@ -406,7 +412,7 @@ export class AgentRunRegistry {
   }
 
   async shutdown(): Promise<void> {
-    for (const controller of this.controllers.values()) {
+    for (const { controller } of this.controllers.values()) {
       controller.abort();
     }
     if (this.streams.size === 0) {

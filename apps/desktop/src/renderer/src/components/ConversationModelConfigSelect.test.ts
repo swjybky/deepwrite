@@ -563,8 +563,16 @@ function officialAgentFixture() {
   const refresh = vi.fn(async () => {});
   const picker: ReturnType<typeof useOfficialAgentPicker> = {
     state: ref(undefined),
+    hosts: computed(() => []),
+    selectedHost: computed(() => null),
+    selectedHostUnavailableReason: computed(() => undefined),
     enabled: computed(() => enabled.value),
+    visibleInPicker: computed(() => enabled.value),
     selection: computed(() => selection.value),
+    queueStatus: computed(() => null),
+    stopping: computed(() => false),
+    pendingRemoteStopRunId: computed(() => null),
+    errorAction: computed(() => null),
     preparing: ref(false),
     loading: computed(() => loading.value),
     modelOptions: computed(() =>
@@ -611,7 +619,9 @@ function officialAgentFixture() {
         selection.value = { ...selection.value, thoughtLevel: level };
       }
     }),
-    refresh
+    selectHost: vi.fn(async () => {}),
+    refresh,
+    openSettings: undefined
   };
   return {
     picker,
@@ -1627,7 +1637,7 @@ describe("ConversationModelConfigSelect", () => {
     expect(collectText(cloudGroup)).toContain("云端智能体");
     const refreshBtn = findAll(
       cloudGroup,
-      (node) => node.props["aria-label"] === "刷新官方智能体模型列表"
+      (node) => node.props["aria-label"] === "刷新官方智能体状态与模型列表"
     )[0]!;
     (refreshBtn.props.onClick as (e: { stopPropagation(): void }) => void)({
       stopPropagation() {}
@@ -1732,7 +1742,7 @@ describe("ConversationModelConfigSelect", () => {
     cloud.enabled.value = false;
     await nextTick();
     expect(sendButton.props["aria-disabled"]).toBe(true);
-    expect(sendButton.props.title).toContain("官方智能体");
+    expect(sendButton.props.title).toContain("官方小站");
   });
 });
 

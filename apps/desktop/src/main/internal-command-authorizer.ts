@@ -39,7 +39,8 @@ export const AGENT_CORE_QUERY_COMMANDS = [
   "longBookDecomposition.query",
   "longBookDecomposition.submitUnit",
   "longBookDecomposition.planTopic",
-  "bookIdentity.submitRound"
+  "bookIdentity.submitRound",
+  "officialAgent.refreshSessionToken"
 ] as const;
 
 const LONG_QUERY_COMMAND_TYPES = new Set<string>(
@@ -98,6 +99,9 @@ export function authorizeMainInternalCommand(
       "main.invalid_bridge_route",
       "Only Agent-to-Core internal commands are authorized."
     );
+  }
+  if (message.command.type === "officialAgent.refreshSessionToken") {
+    return { authorized: true };
   }
   if (message.command.type === "catalog.readWritingWorkspace") {
     const command = message.command;

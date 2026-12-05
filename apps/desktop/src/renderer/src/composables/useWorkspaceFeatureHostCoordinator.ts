@@ -211,7 +211,10 @@ export function useWorkspaceFeatureHostCoordinator(
     options.view.settingsInitialCategory.value = initialCategory;
     options.view.current.value = "settings";
     if (!options.api()) return;
-    if (initialCategory === "site-official-models") {
+    if (
+      initialCategory === "site-official-models" ||
+      initialCategory === "site-official-agent"
+    ) {
       issueBackground(options.loaders.loadSiteOfficialModels);
     } else if (!settingsStore.modelSettings) {
       issueBackground(options.loaders.loadModelSettings);

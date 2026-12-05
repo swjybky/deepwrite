@@ -62,7 +62,10 @@ import type { LongWorkspaceIndexSnapshot } from "./long-workspace/index-validati
 import type { LongWorkspaceNavigationSnapshot } from "./long-workspace/navigation";
 import type { ModelKind } from "./model-configuration";
 import type { MoreFeaturesSettings } from "./more-features-settings";
-import type { MysteryDocumentTarget } from "./mystery/manifest";
+import type {
+  MysteryBookManifest,
+  MysteryDocumentTarget
+} from "./mystery/manifest";
 import type {
   ScriptAgentReadAccess,
   ScriptAgentWelcomeShortcuts,
@@ -487,6 +490,7 @@ export function createDefaultGeneralSettings(): GeneralSettings {
     contextCompaction: createDefaultContextCompactionSettings(),
     useNetworkProxy: false,
     experimentalAntigravity: true,
+    experimentalAntigravitySystemProxy: true,
     experimentalDwPreset: true,
     workspacePaneLayout: "agent-editor",
     defaultTextViewMode: "edit",
@@ -1008,6 +1012,33 @@ export function createLongWorkspaceNavigationSnapshot(
 }
 
 // --- Mystery ---
+export function mysteryDocumentExistsInManifest(
+  manifest: Pick<
+    MysteryBookManifest,
+    "truthDocuments" | "roles" | "acts" | "clueRounds"
+  >,
+  target: MysteryDocumentTarget
+): boolean {
+  switch (target.kind) {
+    case "agents_md":
+    case "character_relations":
+    case "public_doc":
+    case "dm_manual":
+      return true;
+    case "truth_doc":
+      return manifest.truthDocuments.some((doc) => doc.id === target.docId);
+    case "role":
+      return manifest.roles.some((role) => role.id === target.roleId);
+    case "player_act":
+      return (
+        manifest.roles.some((role) => role.id === target.roleId) &&
+        manifest.acts.some((act) => act.id === target.actId)
+      );
+    case "clue_round":
+      return manifest.clueRounds.some((round) => round.id === target.roundId);
+  }
+}
+
 export function mysteryDocumentTargetKey(
   target: MysteryDocumentTarget
 ): string {

@@ -185,3 +185,52 @@ exit 1
   // Spawning the script can exceed the 3s default probe timeout on a loaded full run.
   20_000
 );
+
+it.skipIf(process.platform === "win32")(
+  "injects resolved system proxy during probing when enabled and strips inherited proxy when disabled",
+  async () => {
+    const path = join(root, "probe-proxy");
+    await mkdir(join(root, "home-proxy"));
+    await writeFile(
+      path,
+      `#!/bin/sh
+if [ "$1" = --version ]; then
+  if [ "$EXPECT_PROXY" = "on" ]; then
+    [ "$HTTPS_PROXY" = "http://127.0.0.1:7890" ] && [ "$http_proxy" = "http://127.0.0.1:7890" ] || exit 1
+  else
+    [ -z "$HTTPS_PROXY" ] && [ -z "$https_proxy" ] && [ -z "$HTTP_PROXY" ] && [ -z "$ALL_PROXY" ] || exit 1
+  fi
+  echo 'Antigravity CLI 1.5.21'
+  exit 0
+fi
+if [ "$1" = acp ] && [ "$2" = --help ]; then echo 'Usage: antigravity acp --login'; exit 0; fi
+exit 1
+`,
+      { mode: 0o700 }
+    );
+    const resolveProxy = vi.fn(async () => "http://127.0.0.1:7890");
+    await expect(
+      probeAntigravityExecutable(
+        { HOME: join(root, "home-proxy"), EXPECT_PROXY: "on" },
+        { resolveProxy, useSystemProxy: true }
+      )(path, 15_000)
+    ).resolves.toEqual({ ...supported, version: "1.5.21" });
+    expect(resolveProxy).toHaveBeenCalledOnce();
+
+    resolveProxy.mockClear();
+    await expect(
+      probeAntigravityExecutable(
+        {
+          HOME: join(root, "home-proxy"),
+          EXPECT_PROXY: "off",
+          HTTP_PROXY: "http://inherited:7890",
+          https_proxy: "http://inherited:7890",
+          ALL_PROXY: "socks5h://inherited:7891"
+        },
+        { resolveProxy, useSystemProxy: false }
+      )(path, 15_000)
+    ).resolves.toEqual({ ...supported, version: "1.5.21" });
+    expect(resolveProxy).not.toHaveBeenCalled();
+  },
+  20_000
+);

@@ -14,6 +14,12 @@ export default {
   loading: "Loading document...",
   loadFailed: "Could not load document",
   retry: "Retry",
+  removedDraft:
+    "The source document for “{title}” is no longer available. Cancel to copy the draft, or discard the changes.",
+  closePrompt: "Save changes to “{title}” before closing?",
+  discard: "Discard changes",
+  closeBlocked:
+    "The floating document still has unsaved changes. Closing was cancelled.",
   saveNow: "Save",
   saveNowTitle: "Save now (⌘/Ctrl+S)",
   saveSuccess: "Saved “{title}”",

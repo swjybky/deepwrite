@@ -1,10 +1,18 @@
 import type {
   OfficialAgentConfigState,
-  OfficialAgentSaveConfigInput
+  OfficialAgentDeleteHostProjectResult,
+  OfficialAgentHost,
+  OfficialAgentHostProjectsResult,
+  OfficialAgentListTransfersInput,
+  OfficialAgentTransferList,
+  OfficialAgentTransferResult
 } from "@deepwrite/contracts/renderer";
 import { computed, ref, shallowRef, watch } from "vue";
 import { deepwriteApi } from "../api/deepwrite";
+import { useSettingsStore } from "../stores/settingsStore";
 import { uiMessage } from "../ui-feedback";
+import { submitOfficialAgentTransfer } from "../utils/officialAgentTransfer";
+import { formatCnyAmount, formatUsdAmount } from "../utils/officialAgentMoney";
 
 const state = shallowRef<OfficialAgentConfigState>();
 let subscribers = 0;
@@ -26,6 +34,12 @@ function errorReason(cause: unknown, fallback: string): string {
   return fallback;
 }
 
+function parseOptionalNumber(raw: string | null | undefined): number | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 type ToastTranslator = (
   key: string,
   params?: Record<string, string | number>
@@ -36,17 +50,27 @@ export function useOfficialAgentSetup(
   toastT?: ToastTranslator
 ) {
   const api = deepwriteApi()?.officialAgent;
-  const saving = ref(false);
   const refreshing = ref(false);
+  const selectingHostId = ref<string | null>(null);
+  const transferring = ref(false);
   const testing = ref(false);
   const togglingModelId = ref<string | null>(null);
   const busy = computed(
     () =>
-      saving.value ||
       refreshing.value ||
+      selectingHostId.value !== null ||
+      transferring.value ||
       testing.value ||
       togglingModelId.value !== null
   );
+  const selectedHost = computed<OfficialAgentHost | null>(() => {
+    const current = state.value;
+    if (!current?.selectedHostId) return null;
+    return (
+      current.hosts.find((host) => host.id === current.selectedHostId) ?? null
+    );
+  });
+
   const msg = (key: string, params?: Record<string, string | number>) =>
     toastT ? toastT(key, params) : key;
 
@@ -60,6 +84,35 @@ export function useOfficialAgentSetup(
     return next;
   }
 
+  function syncSettingsStoreModelQuota(
+    modelQuota: OfficialAgentTransferResult["modelQuota"],
+    queriedAt = new Date().toISOString()
+  ): void {
+    try {
+      const settingsStore = useSettingsStore();
+      const current = settingsStore.siteOfficialQuota;
+      const used = parseOptionalNumber(modelQuota.used) ?? current?.used ?? 0;
+      const remaining = modelQuota.unlimited
+        ? null
+        : parseOptionalNumber(modelQuota.remaining);
+      const total = modelQuota.unlimited
+        ? null
+        : parseOptionalNumber(modelQuota.total);
+      settingsStore.siteOfficialQuota = {
+        queriedAt,
+        used,
+        remaining,
+        total,
+        unlimited: modelQuota.unlimited,
+        ...(current?.targetRevision
+          ? { targetRevision: current.targetRevision }
+          : {})
+      };
+    } catch {
+      // Pinia store may not be mounted in isolated unit tests.
+    }
+  }
+
   watch(
     active,
     (enabled, _, onCleanup) => {
@@ -68,7 +121,13 @@ export function useOfficialAgentSetup(
       const isFirstSubscriber = subscribers === 1;
       unsubscribe ??= api.onStateChanged(publish);
       if (isFirstSubscriber || !state.value) {
-        void request(() => api.getState()).catch(() => undefined);
+        void request(() => api.getState())
+          .then((loaded) => {
+            if (loaded.hasSiteApiKey && !loaded.overviewFetchedAt) {
+              void request(() => api.getOverview()).catch(() => undefined);
+            }
+          })
+          .catch(() => undefined);
       }
       onCleanup(() => {
         if (--subscribers !== 0) return;
@@ -81,61 +140,19 @@ export function useOfficialAgentSetup(
     { immediate: true }
   );
 
-  async function saveConfig(
-    input: OfficialAgentSaveConfigInput
-  ): Promise<OfficialAgentConfigState | undefined> {
-    if (!api || busy.value) return undefined;
-    saving.value = true;
-    try {
-      const next = await request(() => api.saveConfig(input));
-      if (toastT) {
-        if (next.connectionStatus === "error" && next.lastError) {
-          uiMessage.warning(msg("saveFailed", { reason: next.lastError }));
-        } else {
-          uiMessage.success(msg("configSaved"));
-        }
-      }
-      return next;
-    } catch (cause) {
-      if (toastT) {
-        uiMessage.error(
-          msg("saveFailed", { reason: errorReason(cause, msg("unknownError")) })
-        );
-      }
-      return undefined;
-    } finally {
-      saving.value = false;
-    }
-  }
-
-  async function clearApiKey(): Promise<OfficialAgentConfigState | undefined> {
-    if (!api || busy.value) return undefined;
-    saving.value = true;
-    try {
-      const next = await request(() => api.clearApiKey());
-      if (toastT) uiMessage.success(msg("keyCleared"));
-      return next;
-    } catch (cause) {
-      if (toastT) {
-        uiMessage.error(
-          msg("clearFailed", {
-            reason: errorReason(cause, msg("unknownError"))
-          })
-        );
-      }
-      return undefined;
-    } finally {
-      saving.value = false;
-    }
-  }
-
   async function refresh(options?: {
     silent?: boolean;
   }): Promise<OfficialAgentConfigState | undefined> {
-    if (!api || busy.value) return undefined;
+    if (!api || refreshing.value) return undefined;
     refreshing.value = true;
     try {
-      const next = await request(() => api.refresh());
+      const next = await request(() => api.getOverview());
+      if (next.modelQuota) {
+        syncSettingsStoreModelQuota(
+          next.modelQuota,
+          next.overviewFetchedAt ?? new Date().toISOString()
+        );
+      }
       if (!options?.silent && toastT) {
         if (next.connectionStatus === "error" && next.lastError) {
           uiMessage.error(msg("refreshFailed", { reason: next.lastError }));
@@ -158,13 +175,100 @@ export function useOfficialAgentSetup(
     }
   }
 
-  async function testConnection(): Promise<
-    OfficialAgentConfigState | undefined
-  > {
+  async function selectHost(
+    hostId: string
+  ): Promise<OfficialAgentConfigState | undefined> {
+    if (!api || busy.value) return undefined;
+    selectingHostId.value = hostId;
+    try {
+      const next = await request(() => api.selectHost(hostId));
+      const matched = next.hosts.find((host) => host.id === hostId);
+      if (toastT) {
+        uiMessage.success(
+          msg("hostSelectedToast", { name: matched?.name ?? hostId })
+        );
+      }
+      return next;
+    } catch (cause) {
+      if (toastT) {
+        uiMessage.error(
+          msg("hostSelectFailed", {
+            reason: errorReason(cause, msg("unknownError"))
+          })
+        );
+      }
+      return undefined;
+    } finally {
+      selectingHostId.value = null;
+    }
+  }
+
+  async function transferQuota(
+    amountCny: string
+  ): Promise<OfficialAgentTransferResult | undefined> {
+    const tenantId = state.value?.tenantId;
+    if (!api || !tenantId || transferring.value) return undefined;
+    transferring.value = true;
+    try {
+      const result = await submitOfficialAgentTransfer(
+        tenantId,
+        amountCny,
+        (input) => api.transferQuota(input)
+      );
+      if (state.value?.tenantId === tenantId)
+        syncSettingsStoreModelQuota(result.modelQuota);
+      if (toastT) {
+        uiMessage.success(
+          msg("transferSucceeded", {
+            cny: formatCnyAmount(result.cnyDeducted),
+            usd: formatUsdAmount(result.usdCredited)
+          })
+        );
+      }
+      return result;
+    } catch (cause) {
+      if (toastT) {
+        uiMessage.error(
+          msg("transferFailed", {
+            reason: errorReason(cause, msg("unknownError"))
+          })
+        );
+      }
+      return undefined;
+    } finally {
+      transferring.value = false;
+    }
+  }
+
+  async function listTransfers(
+    input?: OfficialAgentListTransfersInput
+  ): Promise<OfficialAgentTransferList | undefined> {
+    if (!api) return undefined;
+    return api.listTransfers(input);
+  }
+
+  async function listHostProjects(
+    hostId: string
+  ): Promise<OfficialAgentHostProjectsResult | undefined> {
+    if (!api) return undefined;
+    return api.listHostProjects(hostId);
+  }
+
+  async function deleteHostProject(
+    hostId: string,
+    workId: string
+  ): Promise<OfficialAgentDeleteHostProjectResult | undefined> {
+    if (!api) return undefined;
+    return api.deleteHostProject(hostId, workId);
+  }
+
+  async function testConnection(
+    hostId?: string
+  ): Promise<OfficialAgentConfigState | undefined> {
     if (!api || busy.value) return undefined;
     testing.value = true;
     try {
-      const next = await request(() => api.testConnection());
+      const next = await request(() => api.testConnection(hostId));
       if (toastT) {
         if (next.connectionStatus === "connected") {
           uiMessage.success(
@@ -222,14 +326,19 @@ export function useOfficialAgentSetup(
   return {
     api,
     state,
+    selectedHost,
     busy,
-    saving,
     refreshing,
+    selectingHostId,
+    transferring,
     testing,
     togglingModelId,
-    saveConfig,
-    clearApiKey,
     refresh,
+    selectHost,
+    transferQuota,
+    listTransfers,
+    listHostProjects,
+    deleteHostProject,
     testConnection,
     setModelEnabled
   };

@@ -49,6 +49,7 @@ import { conversationRuntimeRegistryStorePort } from "./composables/conversation
 import { useConversationRuntimeRegistryCoordinator } from "./composables/useConversationRuntimeRegistryCoordinator";
 import { AGENT_ACTIVITY_CONTEXT_KEY } from "./composables/agentActivityContext";
 import { OFFICIAL_MODEL_REFRESH_CONTEXT_KEY } from "./composables/officialModelRefreshContext";
+import { OFFICIAL_AGENT_OPEN_SETTINGS_KEY } from "./composables/officialAgentPickerContext";
 import { useAgentActivityCoordinator } from "./composables/useAgentActivityCoordinator";
 import { useCurrentAgentActivityView } from "./composables/useCurrentAgentActivityView";
 import {
@@ -477,7 +478,8 @@ const conversationPersistenceAdapter = createConversationPersistenceAdapter(
   {
     storage: uiStorage(),
     beforeClose: async () => {
-      await floatingDocuments.flushAll();
+      const blocked = await floatingDocuments.flushAll();
+      if (blocked) return blocked;
       if (!(await mysteryBridge.navigationPort.saveActiveEditorBeforeLeaving()))
         throw new Error(t("couldNotSaveEditorDraft"));
       await drainEditorSaves();
@@ -486,6 +488,7 @@ const conversationPersistenceAdapter = createConversationPersistenceAdapter(
       await draftRecoveryPersistence.flush({ strict: true });
       // The Main store serializes this read after any pending directory write.
       await deepwriteApi()?.workspaceDirectory.list();
+      return floatingDocuments.pendingCloseReason();
     }
   }
 );
@@ -1686,6 +1689,9 @@ provide(OFFICIAL_MODEL_REFRESH_CONTEXT_KEY, {
   announcements: computed(() => settingsStore.modelAlertMessages),
   refresh: refreshSiteOfficialModelCatalog
 });
+provide(OFFICIAL_AGENT_OPEN_SETTINGS_KEY, () => {
+  void featureHost.openSettings("site-official-agent");
+});
 const floatingDocuments = useFloatingDocuments();
 provide(FLOATING_DOCUMENTS_PORT, floatingDocuments.port);
 const floatingCatalogHost: FloatingCatalogHostPort = {
@@ -1701,7 +1707,19 @@ const floatingCatalogHost: FloatingCatalogHostPort = {
   ensureLoaded: (document) => ensureCatalogDocumentLoaded(document),
   onLiveChange: (payload) => handleLiveDocumentChange(payload),
   onCompositionChange: (change) => setEditorComposing(change),
-  saveNow: (payload) => applyDocument(payload),
+  async saveNow(payload) {
+    applyDocument(payload);
+    await drainEditorSaves();
+  },
+  drainSaves: drainEditorSaves,
+  discardDraft(documentId) {
+    cancelEditorAutoSave(documentId);
+    const next = { ...editorDrafts.value };
+    delete next[documentId];
+    editorDrafts.value = next;
+    if (saveConflict.value?.documentId === documentId) keepSaveConflictDraft();
+  },
+  isConflicted: (documentId) => saveConflict.value?.documentId === documentId,
   flushAutoSave: (documentId) => flushEditorAutoSave(documentId)
 };
 const floatingLongHost: FloatingLongHostPort = {

@@ -120,11 +120,23 @@ const RendererStateMigrateHistoryCommandEnvelopeSchema =
     payload: RendererStateHistoryMigrationSchema
   });
 
+const RendererCloseBlockReasonSchema = z.enum([
+  "cancelled",
+  "conflict",
+  "changed",
+  "failed"
+]);
+export type RendererCloseBlockReason = z.infer<
+  typeof RendererCloseBlockReasonSchema
+>;
+export type RendererBeforeCloseHandler =
+  () => Promise<void | RendererCloseBlockReason>;
+
 export interface ConversationPersistenceApi {
   /** Incremental, paginated durable history; legacy load/save remain migration-only. */
   history?: ConversationHistoryApi;
-  /** The handler resolves only after pending conversation writes reach Core. */
-  onBeforeClose?(handler: () => Promise<void>): () => void;
+  /** Resolves with no value after durable writes, or a reason to keep the window open. */
+  onBeforeClose?(handler: RendererBeforeCloseHandler): () => void;
   /** Available in clients supporting book-level history migration. */
   listHistoryKeys?(): Promise<string[]>;
   /** Atomically replaces unchanged sources; false means a concurrent edit won. */
@@ -142,9 +154,18 @@ const RendererStateFlushReadyCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
 const RendererStateFlushCompletedCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("rendererState.flushCompleted"),
-    payload: z
-      .object({ requestId: z.string().min(1).max(120), ok: z.boolean() })
-      .strict()
+    payload: z.discriminatedUnion("ok", [
+      z
+        .object({ requestId: z.string().min(1).max(120), ok: z.literal(true) })
+        .strict(),
+      z
+        .object({
+          requestId: z.string().min(1).max(120),
+          ok: z.literal(false),
+          reason: RendererCloseBlockReasonSchema.optional()
+        })
+        .strict()
+    ])
   });
 
 export const RendererStateFlushRequestedEventEnvelopeSchema =

@@ -105,26 +105,39 @@ export async function handleAntigravitySetupCommand(
         return accepted(
           await setup.legacyStatus(command.payload.refresh === true)
         );
+      case "antigravity.usage":
+        return accepted(await setup.usage());
       case "antigravity.prepareWork": {
         setup.requireEnabled();
         const { workId, longAgentId } = command.payload;
+        if (longAgentId) {
+          return accepted(
+            await prepareAntigravityLongWork(
+              request,
+              workId,
+              await requireLongAgentConfigStore().resolve(longAgentId),
+              nativeLocale()
+            )
+          );
+        }
+        const workType = command.payload.workType ?? "short";
         return accepted(
-          longAgentId
-            ? await prepareAntigravityLongWork(
-                request,
-                workId,
-                await requireLongAgentConfigStore().resolve(longAgentId),
-                nativeLocale()
-              )
-            : await prepareAntigravityWork(
-                request,
-                workId,
-                await requireWorkspaceAgentConfigStore().resolve(
+          await prepareAntigravityWork(
+            request,
+            workId,
+            workType === "script"
+              ? await requireWorkspaceAgentConfigStore().resolve(
+                  "script",
+                  "script"
+                )
+              : await requireWorkspaceAgentConfigStore().resolve(
                   "short",
                   "short"
                 ),
-                nativeLocale()
-              )
+            nativeLocale(),
+            undefined,
+            workType
+          )
         );
       }
       case "antigravity.runForVerification":

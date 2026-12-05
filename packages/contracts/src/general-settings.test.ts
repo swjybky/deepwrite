@@ -18,6 +18,9 @@ describe("general settings contracts", () => {
     expect(createDefaultGeneralSettings().defaultTextViewMode).toBe("edit");
     expect(createDefaultGeneralSettings().useNetworkProxy).toBe(false);
     expect(
+      createDefaultGeneralSettings().experimentalAntigravitySystemProxy
+    ).toBe(true);
+    expect(
       GeneralSettingsSchema.parse({
         permissionMode: "request-approval",
         autoSave: false,
@@ -27,9 +30,16 @@ describe("general settings contracts", () => {
     ).toMatchObject({
       showContextUsage: true,
       useNetworkProxy: false,
+      experimentalAntigravitySystemProxy: true,
       workspacePaneLayout: "agent-editor",
       defaultTextViewMode: "edit"
     });
+    expect(
+      GeneralSettingsSchema.parse({
+        ...createDefaultGeneralSettings(),
+        experimentalAntigravitySystemProxy: false
+      }).experimentalAntigravitySystemProxy
+    ).toBe(false);
   });
 
   it("enables both experimental features by default and preserves explicit opt-out", () => {

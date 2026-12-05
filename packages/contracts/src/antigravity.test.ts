@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  AntigravityAccountEmailSchema,
+  AntigravityAccountRecordSchema,
+  AntigravityAccountVerificationResultSchema,
+  AntigravityCatalogResultSchema,
   AntigravityStatusSchema,
-  AntigravitySetupStateSchema
+  AntigravitySetupStateSchema,
+  AntigravityUsageResultSchema,
+  createAntigravityProcessEnvironment
 } from "./antigravity";
 import { createEnvelope } from "./envelope";
 import { CommandEnvelopeSchema, SystemEventEnvelopeSchema } from "./system";
@@ -119,6 +125,182 @@ describe("Antigravity setup contract", () => {
         executable: "/synthetic/path"
       })
     ).toEqual({ state: "ready", version: "1.5.20", models });
+  });
+
+  it("validates optional Google account email across setup, record, verification, and catalog schemas while stripping private fields", () => {
+    const validEmail = "writer.test+agy@example.com";
+    expect(AntigravityAccountEmailSchema.parse(`  ${validEmail}  `)).toBe(
+      validEmail
+    );
+    expect(
+      AntigravityAccountRecordSchema.parse({
+        state: "signed_in",
+        lastVerifiedAt: setupTimestamp,
+        email: ` ${validEmail} `,
+        token: "secret-should-strip"
+      })
+    ).toEqual({
+      state: "signed_in",
+      lastVerifiedAt: setupTimestamp,
+      email: validEmail
+    });
+    expect(
+      AntigravitySetupStateSchema.parse({
+        ...setup,
+        account: {
+          state: "signed_in",
+          lastVerifiedAt: setupTimestamp,
+          email: validEmail,
+          keyringSecret: "secret-should-strip"
+        }
+      }).account
+    ).toEqual({
+      state: "signed_in",
+      lastVerifiedAt: setupTimestamp,
+      email: validEmail
+    });
+    expect(
+      AntigravityAccountVerificationResultSchema.parse({
+        state: "verified",
+        email: validEmail,
+        rawLog: "secret-should-strip"
+      })
+    ).toEqual({
+      state: "verified",
+      email: validEmail
+    });
+    expect(
+      AntigravityAccountVerificationResultSchema.parse({
+        state: "verified"
+      })
+    ).toEqual({ state: "verified" });
+    const models = [
+      { id: "synthetic", name: "Synthetic model", thoughtLevels: [] }
+    ];
+    expect(
+      AntigravityCatalogResultSchema.parse({
+        state: "ready",
+        models,
+        email: validEmail,
+        oauthToken: "secret-should-strip"
+      })
+    ).toEqual({
+      state: "ready",
+      models,
+      email: validEmail
+    });
+
+    for (const badEmail of [
+      "",
+      "   ",
+      "not-an-email",
+      "@example.com",
+      `${"a".repeat(310)}@example.com`
+    ]) {
+      expect(AntigravityAccountEmailSchema.safeParse(badEmail).success).toBe(
+        false
+      );
+      expect(
+        AntigravityAccountRecordSchema.safeParse({
+          state: "signed_in",
+          email: badEmail
+        }).success
+      ).toBe(false);
+      expect(
+        AntigravitySetupStateSchema.safeParse({
+          ...setup,
+          account: { state: "signed_in", email: badEmail }
+        }).success
+      ).toBe(false);
+      expect(
+        AntigravityAccountVerificationResultSchema.safeParse({
+          state: "verified",
+          email: badEmail
+        }).success
+      ).toBe(false);
+      expect(
+        AntigravityCatalogResultSchema.safeParse({
+          state: "ready",
+          models,
+          email: badEmail
+        }).success
+      ).toBe(false);
+    }
+  });
+
+  it("validates antigravity.usage command envelopes and usage result payloads", () => {
+    expect(
+      CommandEnvelopeSchema.safeParse(
+        createEnvelope("antigravity.usage", {}, { id: "usage_cmd" })
+      ).success
+    ).toBe(true);
+    expect(
+      CommandEnvelopeSchema.safeParse(
+        createEnvelope(
+          "antigravity.usage",
+          { unexpected: true },
+          { id: "usage_bad" }
+        )
+      ).success
+    ).toBe(false);
+
+    const ready = {
+      state: "ready",
+      fetchedAt: setupTimestamp,
+      description: "Within each group, models share limits.",
+      groups: [
+        {
+          name: "Gemini Models",
+          description: "Models within this group: Gemini 4 Neon",
+          buckets: [
+            {
+              id: "gemini-weekly",
+              name: "Weekly Limit Remaining",
+              window: "weekly",
+              description: "Refreshes in 4 days.",
+              remainingFraction: 0.65,
+              resetAt: "2026-12-08T06:06:31.000Z"
+            },
+            {
+              id: "gemini-5h",
+              name: "Five Hour Limit Remaining",
+              window: "5h",
+              remainingFraction: 1
+            }
+          ]
+        }
+      ]
+    };
+    expect(AntigravityUsageResultSchema.parse(ready)).toEqual(ready);
+    expect(
+      AntigravityUsageResultSchema.safeParse({
+        state: "failed",
+        reason: "sign_in_required"
+      }).success
+    ).toBe(true);
+    expect(
+      AntigravityUsageResultSchema.safeParse({
+        state: "failed",
+        reason: "unknown_reason"
+      }).success
+    ).toBe(false);
+    expect(
+      AntigravityUsageResultSchema.safeParse({
+        ...ready,
+        groups: [
+          {
+            name: "Gemini Models",
+            buckets: [
+              {
+                id: "gemini-weekly",
+                name: "Weekly Limit Remaining",
+                remainingFraction: 1.5
+              }
+            ]
+          }
+        ]
+      }).success
+    ).toBe(false);
   });
 });
 
@@ -354,5 +536,118 @@ describe("Antigravity prompt contract", () => {
         )
       ).success
     ).toBe(true);
+  });
+});
+
+describe("createAntigravityProcessEnvironment", () => {
+  it("overrides stale inherited proxy variables with freshly resolved system proxy and normalizes NO_PROXY on Windows and macOS", () => {
+    const proxyUrl = "http://127.0.0.1:7890";
+    const winEnv = createAntigravityProcessEnvironment(
+      {
+        PATH: "C:\\Windows\\System32",
+        Https_Proxy: "http://stale.example:8443",
+        HTTP_PROXY: "http://stale.example:8080",
+        http_proxy: "http://stale.example:8080",
+        all_proxy: "socks5h://stale.example:1080",
+        No_Proxy: "corp.local, 10.0.0.0/8 "
+      },
+      "C:\\Temp\\agy",
+      true,
+      { proxyUrl, useSystemProxy: true }
+    );
+    expect(winEnv).toEqual({
+      PATH: "C:\\Windows\\System32",
+      HTTPS_PROXY: proxyUrl,
+      https_proxy: proxyUrl,
+      HTTP_PROXY: proxyUrl,
+      http_proxy: proxyUrl,
+      ALL_PROXY: proxyUrl,
+      all_proxy: proxyUrl,
+      NO_PROXY: "corp.local,10.0.0.0/8,localhost,127.0.0.1,::1",
+      no_proxy: "corp.local,10.0.0.0/8,localhost,127.0.0.1,::1",
+      TMPDIR: "C:\\Temp\\agy",
+      TMP: "C:\\Temp\\agy",
+      TEMP: "C:\\Temp\\agy",
+      AGY_CLI_DISABLE_AUTO_UPDATE: "true"
+    });
+    expect(winEnv).not.toHaveProperty("No_Proxy");
+    expect(winEnv).not.toHaveProperty("Https_Proxy");
+
+    const macEnv = createAntigravityProcessEnvironment(
+      {
+        PATH: "/usr/bin",
+        HTTPS_PROXY: "http://127.0.0.1:17890",
+        https_proxy: "http://127.0.0.1:17890",
+        HTTP_PROXY: "http://127.0.0.1:17890",
+        ALL_PROXY: "http://127.0.0.1:17890"
+      },
+      "/tmp/agy",
+      false,
+      { proxyUrl: "socks5h://127.0.0.1:7891", useSystemProxy: true }
+    );
+    expect(macEnv).toEqual({
+      PATH: "/usr/bin",
+      HTTPS_PROXY: "socks5h://127.0.0.1:7891",
+      https_proxy: "socks5h://127.0.0.1:7891",
+      HTTP_PROXY: "socks5h://127.0.0.1:7891",
+      http_proxy: "socks5h://127.0.0.1:7891",
+      ALL_PROXY: "socks5h://127.0.0.1:7891",
+      all_proxy: "socks5h://127.0.0.1:7891",
+      NO_PROXY: "localhost,127.0.0.1,::1",
+      no_proxy: "localhost,127.0.0.1,::1",
+      TMPDIR: "/tmp/agy",
+      AGY_CLI_DISABLE_AUTO_UPDATE: "true"
+    });
+  });
+
+  it("keeps inherited proxy variables when useSystemProxy is true and resolved proxyUrl is empty", () => {
+    const env = createAntigravityProcessEnvironment(
+      {
+        PATH: "/usr/bin",
+        HTTPS_PROXY: "http://127.0.0.1:17891",
+        http_proxy: "http://127.0.0.1:17891"
+      },
+      "/tmp/agy",
+      false,
+      { proxyUrl: "   ", useSystemProxy: true }
+    );
+    expect(env).toEqual({
+      PATH: "/usr/bin",
+      HTTPS_PROXY: "http://127.0.0.1:17891",
+      http_proxy: "http://127.0.0.1:17891",
+      TMPDIR: "/tmp/agy",
+      AGY_CLI_DISABLE_AUTO_UPDATE: "true",
+      NO_PROXY: "localhost,127.0.0.1,::1",
+      no_proxy: "localhost,127.0.0.1,::1"
+    });
+  });
+
+  it("strips inherited proxy variables and skips injection when useSystemProxy is false", () => {
+    const env = createAntigravityProcessEnvironment(
+      {
+        PATH: "/usr/bin",
+        HTTP_PROXY: "http://inherited:7890",
+        http_proxy: "http://inherited:7890",
+        Http_Proxy: "http://inherited:7890",
+        HTTPS_PROXY: "http://inherited:7890",
+        https_proxy: "http://inherited:7890",
+        ALL_PROXY: "socks5h://inherited:7891",
+        all_proxy: "socks5h://inherited:7891",
+        SOCKS_PROXY: "socks5h://inherited:7891",
+        socks_proxy: "socks5h://inherited:7891",
+        NODE_USE_ENV_PROXY: "1",
+        No_Proxy: "internal.test"
+      },
+      "/tmp/agy",
+      false,
+      { proxyUrl: "http://127.0.0.1:9999", useSystemProxy: false }
+    );
+    expect(env).toEqual({
+      PATH: "/usr/bin",
+      TMPDIR: "/tmp/agy",
+      AGY_CLI_DISABLE_AUTO_UPDATE: "true",
+      NO_PROXY: "internal.test,localhost,127.0.0.1,::1",
+      no_proxy: "internal.test,localhost,127.0.0.1,::1"
+    });
   });
 });

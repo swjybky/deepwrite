@@ -1,9 +1,15 @@
 <script setup lang="ts">
+import type {
+  AntigravityUsageBucket,
+  AntigravityUsageFailureReason,
+  AntigravityUsageResult
+} from "@deepwrite/contracts";
 import { formatBytes } from "@deepwrite/shared";
 import {
   computed,
   defineAsyncComponent,
   onMounted,
+  onUnmounted,
   reactive,
   ref,
   watch
@@ -24,11 +30,17 @@ import { antigravitySettingsT as t } from "./antigravitySettingsLabels";
 const AntigravityLoginDialog = defineAsyncComponent(
   () => import("./AntigravityLoginDialog.vue")
 );
-const emit = defineEmits<{ updateEnabled: [value: boolean] }>();
+const emit = defineEmits<{
+  updateEnabled: [value: boolean];
+  updateUseSystemProxy: [value: boolean];
+}>();
 const settings = useSettingsStore();
 const { api, setup, request, loadCatalog } = useAntigravitySetup();
 const enabled = computed(
   () => settings.generalSettings.experimentalAntigravity
+);
+const useSystemProxy = computed(
+  () => settings.generalSettings.experimentalAntigravitySystemProxy
 );
 const active = computed(() => enabled.value && setup.value?.enabled === true);
 const loginOpen = ref(false);
@@ -245,6 +257,11 @@ const accountState = computed(() => account.value?.state ?? "unknown");
 const accountChecking = computed(
   () => pending.has("verifyAccount") || accountState.value === "checking"
 );
+const accountEmail = computed(() =>
+  !accountChecking.value && accountState.value === "signed_in"
+    ? account.value?.email
+    : undefined
+);
 const accountReady = computed(
   () => executableState.value === "ready" && !accountNeedsUpdate.value
 );
@@ -302,6 +319,125 @@ const catalogError = computed(() => {
   }
   return antigravityRefreshFailure(antigravityT(error.reason), fetchedAt.value);
 });
+
+const usageData = ref<Extract<
+  AntigravityUsageResult,
+  { state: "ready" }
+> | null>(null);
+const usageError = ref<AntigravityUsageFailureReason | null>(null);
+const usageLoading = ref(false);
+let usageAutoRequested = false;
+let usageRequestSeq = 0;
+
+const usageFailureKeys = {
+  not_installed: "quotaNotInstalled",
+  unsupported: "quotaUnsupported",
+  sign_in_required: "quotaSignInRequired",
+  timeout: "quotaTimeout",
+  network: "quotaNetwork",
+  parse_failed: "quotaParseFailed",
+  command_failed: "quotaCommandFailed"
+} as const satisfies Record<AntigravityUsageFailureReason, string>;
+
+const usageErrorTone = computed(() =>
+  usageError.value === "sign_in_required" ||
+  usageError.value === "not_installed" ||
+  usageError.value === "unsupported"
+    ? "warning"
+    : "danger"
+);
+
+const usageErrorText = computed(() => {
+  if (!usageError.value) return "";
+  const reason = t(usageFailureKeys[usageError.value]);
+  return usageData.value
+    ? t("quotaKept", {
+        reason,
+        time: antigravityTime(usageData.value.fetchedAt)
+      })
+    : t("quotaFailed", { reason });
+});
+
+const MODELS_PREFIX = /^Models within this group:\s*/iu;
+
+function quotaGroupSubtitle(description?: string) {
+  if (!description) return "";
+  if (MODELS_PREFIX.test(description)) {
+    const models = description.replace(MODELS_PREFIX, "").trim();
+    return models ? t("quotaGroupModels", { models }) : "";
+  }
+  return description;
+}
+
+function quotaPercent(fraction: number) {
+  return Math.round(Math.min(1, Math.max(0, fraction)) * 100);
+}
+
+function quotaBucketTone(fraction: number) {
+  const percent = quotaPercent(fraction);
+  if (percent < 20) return "danger";
+  if (percent < 50) return "warning";
+  return "success";
+}
+
+function quotaBucketLabel(bucket: AntigravityUsageBucket) {
+  if (bucket.window === "weekly") return t("quotaWindowWeekly");
+  if (bucket.window === "5h") return t("quotaWindow5h");
+  return bucket.name;
+}
+
+function quotaBucketDetail(bucket: AntigravityUsageBucket) {
+  if (bucket.resetAt)
+    return t("quotaResetAt", { time: antigravityTime(bucket.resetAt) });
+  if (bucket.remainingFraction >= 1) return t("quotaFull");
+  return bucket.description ?? "";
+}
+
+async function refreshUsage() {
+  if (!api || !active.value || usageLoading.value) return;
+  const seq = ++usageRequestSeq;
+  usageLoading.value = true;
+  try {
+    const result = await api.usage();
+    if (seq !== usageRequestSeq) return;
+    if (result.state === "ready") {
+      usageData.value = result;
+      usageError.value = null;
+    } else {
+      usageError.value = result.reason;
+    }
+  } catch (cause) {
+    if (seq !== usageRequestSeq) return;
+    usageError.value = "command_failed";
+    uiMessage.error(antigravityErrorText(cause));
+  } finally {
+    if (seq === usageRequestSeq) usageLoading.value = false;
+  }
+}
+
+watch(
+  [active, executableState, accountState],
+  ([isActive, execState, accState]) => {
+    if (!isActive) {
+      usageAutoRequested = false;
+      usageRequestSeq += 1;
+      usageData.value = null;
+      usageError.value = null;
+      usageLoading.value = false;
+      return;
+    }
+    if (usageAutoRequested) return;
+    if (execState === "ready" && accState !== "signed_out") {
+      usageAutoRequested = true;
+      void refreshUsage();
+    }
+  },
+  { immediate: true }
+);
+
+onUnmounted(() => {
+  usageRequestSeq += 1;
+});
 </script>
 
 <template>
@@ -330,6 +466,24 @@ const catalogError = computed(() => {
     </section>
 
     <template v-if="enabled">
+      <section class="settings-group">
+        <h2 class="settings-group-title">{{ t("networkSection") }}</h2>
+        <div class="settings-card">
+          <label class="settings-item">
+            <span class="settings-item-text">
+              <strong>{{ t("systemProxy") }}</strong>
+              <small>{{ t("systemProxyHint") }}</small>
+            </span>
+            <AgentTeamSwitch
+              :model-value="useSystemProxy"
+              :disabled="!api || !settings.generalSettingsLoaded"
+              :label="t('systemProxy')"
+              @update:model-value="emit('updateUseSystemProxy', $event)"
+            />
+          </label>
+        </div>
+      </section>
+
       <section class="settings-group">
         <h2 class="settings-group-title">{{ t("runtime") }}</h2>
         <div class="settings-card">
@@ -476,6 +630,12 @@ const catalogError = computed(() => {
                 aria-live="polite"
                 >{{ accountLabel }}</small
               >
+              <small
+                v-if="accountEmail"
+                class="antigravity-account-email"
+                :title="accountEmail"
+                >{{ t("signedInEmail", { email: accountEmail }) }}</small
+              >
             </div>
             <div class="antigravity-actions">
               <button
@@ -547,6 +707,116 @@ const catalogError = computed(() => {
               </button>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section class="settings-group">
+        <h2 class="settings-group-title">{{ t("quota") }}</h2>
+        <div class="settings-card">
+          <div class="settings-item antigravity-row">
+            <div class="settings-item-text" aria-live="polite">
+              <strong>{{ t("quotaTitle") }}</strong>
+              <small v-if="usageLoading">{{ t("quotaRefreshing") }}</small>
+              <small v-else-if="usageData && !usageErrorText">{{
+                t("quotaUpdatedAt", {
+                  time: antigravityTime(usageData.fetchedAt)
+                })
+              }}</small>
+              <small v-else-if="!usageData && !usageErrorText">{{
+                executableState === "missing"
+                  ? t("quotaNotInstalled")
+                  : executableState === "too_old"
+                    ? t("quotaUnsupported")
+                    : t("quotaIdle")
+              }}</small>
+              <small
+                v-if="usageErrorText"
+                class="antigravity-status"
+                :data-tone="usageErrorTone"
+                >{{ usageErrorText }}</small
+              >
+            </div>
+            <div class="antigravity-actions">
+              <button
+                type="button"
+                class="dialog-secondary-button"
+                :disabled="
+                  !active ||
+                  usageLoading ||
+                  detecting ||
+                  installing ||
+                  loginBusy ||
+                  executableState === 'missing' ||
+                  executableState === 'too_old'
+                "
+                @click="refreshUsage"
+              >
+                {{ t(usageLoading ? "quotaRefreshing" : "quotaRefresh") }}
+              </button>
+            </div>
+          </div>
+
+          <template v-if="usageData">
+            <div
+              v-for="group in usageData.groups"
+              :key="group.name"
+              class="settings-item antigravity-quota-group"
+            >
+              <div class="antigravity-quota-group-header">
+                <strong>{{ group.name }}</strong>
+                <small v-if="quotaGroupSubtitle(group.description)">{{
+                  quotaGroupSubtitle(group.description)
+                }}</small>
+              </div>
+              <div class="antigravity-quota-buckets">
+                <div
+                  v-for="bucket in group.buckets"
+                  :key="bucket.id"
+                  class="antigravity-quota-bucket"
+                >
+                  <div class="antigravity-quota-bucket-head">
+                    <span class="antigravity-quota-bucket-name">{{
+                      quotaBucketLabel(bucket)
+                    }}</span>
+                    <span
+                      class="antigravity-quota-percent"
+                      :data-tone="quotaBucketTone(bucket.remainingFraction)"
+                      >{{ quotaPercent(bucket.remainingFraction) }}%</span
+                    >
+                  </div>
+                  <div
+                    class="antigravity-quota-track"
+                    role="progressbar"
+                    :aria-valuenow="quotaPercent(bucket.remainingFraction)"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    :aria-label="`${group.name} - ${quotaBucketLabel(bucket)}`"
+                  >
+                    <div
+                      class="antigravity-quota-fill"
+                      :data-tone="quotaBucketTone(bucket.remainingFraction)"
+                      :style="{
+                        width: `${quotaPercent(bucket.remainingFraction)}%`
+                      }"
+                    />
+                  </div>
+                  <small
+                    v-if="quotaBucketDetail(bucket)"
+                    class="antigravity-quota-detail"
+                    >{{ quotaBucketDetail(bucket) }}</small
+                  >
+                </div>
+              </div>
+            </div>
+            <div
+              v-if="usageData.groups.length === 0"
+              class="settings-item antigravity-row"
+            >
+              <div class="settings-item-text">
+                <small>{{ t("quotaEmpty") }}</small>
+              </div>
+            </div>
+          </template>
         </div>
       </section>
 
@@ -669,6 +939,12 @@ const catalogError = computed(() => {
   background: var(--danger);
 }
 
+.antigravity-account-email {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .antigravity-row code {
   display: inline-block;
   max-width: 100%;
@@ -698,5 +974,110 @@ const catalogError = computed(() => {
 .antigravity-row progress::-webkit-progress-value {
   border-radius: 2px;
   background: var(--accent);
+}
+
+.antigravity-quota-group {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  cursor: default;
+}
+
+.antigravity-quota-group-header {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.antigravity-quota-group-header strong {
+  color: var(--text-primary);
+  font-size: 0.964286rem;
+  font-weight: 590;
+}
+
+.antigravity-quota-group-header small {
+  color: var(--text-secondary);
+  font-size: 0.857143rem;
+  line-height: 1.45;
+}
+
+.antigravity-quota-buckets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.antigravity-quota-bucket {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 13px;
+  border: 1px solid var(--theme-line-soft);
+  border-radius: 9px;
+  background: var(--surface-muted);
+}
+
+.antigravity-quota-bucket-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.antigravity-quota-bucket-name {
+  color: var(--text-primary);
+  font-size: 0.892857rem;
+  font-weight: 550;
+}
+
+.antigravity-quota-percent {
+  font-size: 0.928571rem;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+}
+
+.antigravity-quota-percent[data-tone="success"] {
+  color: var(--success);
+}
+
+.antigravity-quota-percent[data-tone="warning"] {
+  color: var(--warning);
+}
+
+.antigravity-quota-percent[data-tone="danger"] {
+  color: var(--danger);
+}
+
+.antigravity-quota-track {
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-selected);
+}
+
+.antigravity-quota-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 160ms ease;
+}
+
+.antigravity-quota-fill[data-tone="success"] {
+  background: var(--success);
+}
+
+.antigravity-quota-fill[data-tone="warning"] {
+  background: var(--warning);
+}
+
+.antigravity-quota-fill[data-tone="danger"] {
+  background: var(--danger);
+}
+
+.antigravity-quota-detail {
+  color: var(--text-secondary);
+  font-size: 0.821429rem;
+  line-height: 1.4;
 }
 </style>

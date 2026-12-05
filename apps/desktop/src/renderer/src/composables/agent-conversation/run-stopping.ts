@@ -1,5 +1,5 @@
 import { t } from "../../i18n";
-import type { Ref } from "vue";
+import { ref, watch, type Ref } from "vue";
 import type { DeepWriteApi } from "@deepwrite/contracts";
 
 interface StopContext {
@@ -10,9 +10,9 @@ interface StopContext {
   stopping: Ref<boolean>;
   flushText(): void;
   stopped(runId: string): void;
+  wasStopped(runId: string): boolean;
 }
 
-/** An acknowledged abort is authoritative even if the terminal event is lost. */
 export function createConversationStopper(context: StopContext) {
   const {
     api: resolveApi,
@@ -24,7 +24,8 @@ export function createConversationStopper(context: StopContext) {
     stopped
   } = context;
   let pending: { runId: string; task: Promise<boolean> } | undefined;
-  return function stopGeneration(): Promise<boolean> {
+  const pendingRemoteStopRunId = ref<string | null>(null);
+  function stopGeneration(): Promise<boolean> {
     flushText();
     const api = resolveApi();
     const runId = activeRunId.value;
@@ -47,6 +48,19 @@ export function createConversationStopper(context: StopContext) {
             )
           );
         }
+        if (accepted.pendingRemoteConfirmation) {
+          if (ownsRun()) {
+            pendingRemoteStopRunId.value = runId;
+            await new Promise<void>((resolve) => {
+              watch(activeRunId, () => resolve(), { once: true });
+            });
+          }
+          return (
+            getEpoch() === epoch &&
+            currentSessionId.value === sessionId &&
+            context.wasStopped(runId)
+          );
+        }
         if (ownsRun()) stopped(runId);
         return true;
       } catch (error: unknown) {
@@ -54,10 +68,13 @@ export function createConversationStopper(context: StopContext) {
         stopping.value = false;
         throw error;
       } finally {
+        if (pendingRemoteStopRunId.value === runId)
+          pendingRemoteStopRunId.value = null;
         if (pending?.task === task) pending = undefined;
       }
     });
     pending = { runId, task };
     return task;
-  };
+  }
+  return { stopGeneration, pendingRemoteStopRunId };
 }

@@ -3,7 +3,10 @@ import type {
   FloatingDocumentRect,
   FloatingDocumentWindow as FloatingDocumentWindowState
 } from "../composables/floatingDocuments";
-import type { FloatingDocumentInitialSeed } from "../composables/useFloatingDocuments";
+import type {
+  FloatingCloseGuard,
+  FloatingDocumentInitialSeed
+} from "../composables/useFloatingDocuments";
 import type {
   FloatingCatalogHostPort,
   FloatingLongHostPort,
@@ -18,7 +21,7 @@ defineProps<{
   consumeInitialSeed: (key: string) => FloatingDocumentInitialSeed | undefined;
   registerFlushHandler: (
     key: string,
-    handler: () => Promise<void>
+    handler: FloatingCloseGuard
   ) => () => void;
   catalogHost: FloatingCatalogHostPort;
   longHost: FloatingLongHostPort;

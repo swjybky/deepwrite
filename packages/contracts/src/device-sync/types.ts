@@ -108,7 +108,7 @@ export interface SyncWorkspacePort {
     next: SyncItem | null
   ): Promise<void>;
   validate(item: SyncItem): Promise<void>;
-  supportsItem?(item: SyncItem): boolean;
+  supportsItem?(item: Pick<SyncItem, "kind" | "id">): boolean;
   recover(): Promise<void>;
 }
 export interface SyncMetadataStore {

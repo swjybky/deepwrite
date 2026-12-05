@@ -16,7 +16,7 @@ export interface ModelSyncPort {
 
 const MODEL_KEY_PREFIX = "model-config:";
 
-function isModelItem(item: SyncItem): boolean {
+function isModelItem(item: Pick<SyncItem, "kind">): boolean {
   return item.kind === "model-config";
 }
 

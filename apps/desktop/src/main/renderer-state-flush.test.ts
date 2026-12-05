@@ -134,6 +134,48 @@ describe("conversation flush before close", () => {
     await timeout;
   });
 
+  it("ignores a late decision from a timed-out close while a new close is waiting", async () => {
+    vi.useFakeTimers();
+    const coordinator = createRendererStateFlushCoordinator(1_000);
+    const window = {
+      isDestroyed: () => false,
+      webContents: { id: 7, send: vi.fn() }
+    };
+    coordinator.handleCommand(
+      7,
+      createEnvelope(
+        "rendererState.flushReady",
+        { enabled: true },
+        { id: "ready" }
+      )
+    );
+    const first = expect(coordinator.request(window)).rejects.toThrow("超时");
+    await vi.advanceTimersByTimeAsync(1_000);
+    await first;
+    const second = coordinator.request(window);
+    const acknowledged = vi.fn();
+    void second.then(acknowledged);
+    const requests = window.webContents.send.mock.calls.map(
+      ([, event]) => (event as { id: string }).id
+    );
+    function confirm(requestId: string) {
+      coordinator.handleCommand(
+        7,
+        createEnvelope(
+          "rendererState.flushCompleted",
+          { requestId, ok: true },
+          { id: "done" }
+        )
+      );
+    }
+    confirm(requests[0]!);
+    await Promise.resolve();
+    expect(acknowledged).not.toHaveBeenCalled();
+    confirm(requests[1]!);
+    await second;
+    expect(acknowledged).toHaveBeenCalledOnce();
+  });
+
   it("lets a window close only after its final write and permits retry after failure", async () => {
     let listener!: (event: { preventDefault(): void }) => void;
     const window = {

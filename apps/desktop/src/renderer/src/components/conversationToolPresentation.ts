@@ -1,3 +1,4 @@
+import { officialAgentT } from "../composables/officialAgentLabels";
 import { createScopedTranslator } from "../i18n";
 import { remoteEditProposals } from "./conversationRemoteCards";
 import type {
@@ -312,7 +313,17 @@ export function hasFirstModelOutput(message: ChatMessage): boolean {
 
 export const MODEL_QUEUE_LABEL_DELAY_MS = 10_000;
 
-export function processingLabel(message: ChatMessage, now: number): string {
+export function processingLabel(
+  message: ChatMessage,
+  now: number,
+  pendingRemoteStopRunId?: string | null
+): string {
+  if (
+    pendingRemoteStopRunId &&
+    message.runId === pendingRemoteStopRunId &&
+    message.status === "streaming"
+  )
+    return officialAgentT("pendingRemoteStop");
   const retryLabel = retryStatusLabel(message, now);
   if (retryLabel) return retryLabel;
   const start = Date.parse(message.processingStartedAt ?? message.createdAt);
@@ -327,10 +338,29 @@ export function processingLabel(message: ChatMessage, now: number): string {
   const seconds = Math.max(1, Math.ceil((end - start) / 1_000));
   if (
     message.status === "streaming" &&
-    end - start >= MODEL_QUEUE_LABEL_DELAY_MS &&
+    message.connecting &&
     !hasFirstModelOutput(message)
   ) {
-    return t("modelQueuedWaitedValueS", { arg0: seconds });
+    return t(
+      message.runtime?.provider === "official-agent"
+        ? "connectingToCloudAntigravityWaitedValueS"
+        : "connectingToAntigravityWaitedValueS",
+      { arg0: seconds }
+    );
+  }
+  const queueStart = Date.parse(
+    message.modelTurnStartedAt ??
+      message.processingStartedAt ??
+      message.createdAt
+  );
+  if (
+    message.status === "streaming" &&
+    Number.isFinite(queueStart) &&
+    end - queueStart >= MODEL_QUEUE_LABEL_DELAY_MS &&
+    !hasFirstModelOutput(message)
+  ) {
+    const queueSeconds = Math.max(1, Math.ceil((end - queueStart) / 1_000));
+    return t("modelQueuedWaitedValueS", { arg0: queueSeconds });
   }
   return processedForSeconds(seconds);
 }

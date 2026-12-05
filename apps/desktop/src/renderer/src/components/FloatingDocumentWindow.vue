@@ -23,7 +23,11 @@ import {
   type FloatingViewportSize
 } from "../composables/floatingDocuments";
 import { useEditorComposition } from "../composables/useEditorComposition";
-import type { FloatingDocumentInitialSeed } from "../composables/useFloatingDocuments";
+import {
+  canCloseFloatingDocument,
+  type FloatingCloseGuard,
+  type FloatingDocumentInitialSeed
+} from "../composables/useFloatingDocuments";
 import {
   useFloatingDocumentSession,
   type FloatingCatalogHostPort,
@@ -59,7 +63,7 @@ const props = defineProps<{
   longHost: FloatingLongHostPort;
   mysteryHost: FloatingMysteryHostPort;
   registerFlushHandler?:
-    ((key: string, handler: () => Promise<void>) => () => void) | undefined;
+    ((key: string, handler: FloatingCloseGuard) => () => void) | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -123,17 +127,13 @@ const session = useFloatingDocumentSession({
   longHost: props.longHost,
   mysteryHost: props.mysteryHost,
   isComposing: () => editorComposition.isComposing.value,
-  resetComposition: () => editorComposition.reset(),
   onExternalContentReplaced: resetEditorHistory
 });
 
 let unregisterFlush: (() => void) | undefined;
 
 onMounted(() => {
-  unregisterFlush = props.registerFlushHandler?.(
-    props.window.key,
-    session.flushBeforeClose
-  );
+  unregisterFlush = props.registerFlushHandler?.(props.window.key, session);
 });
 
 const characterCount = computed(() =>
@@ -353,10 +353,11 @@ async function requestClose(): Promise<void> {
   if (closing.value) return;
   closing.value = true;
   try {
-    await session.flushBeforeClose();
+    const result = await session.flushBeforeClose();
+    if (canCloseFloatingDocument(result) && !session.hasPendingChanges())
+      emit("close");
   } finally {
     closing.value = false;
-    emit("close");
   }
 }
 

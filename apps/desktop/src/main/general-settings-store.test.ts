@@ -36,6 +36,7 @@ describe("GeneralSettingsStore", () => {
       showContextUsage: true,
       useNetworkProxy: false,
       experimentalAntigravity: true,
+      experimentalAntigravitySystemProxy: true,
       experimentalDwPreset: true,
       defaultTextViewMode: "edit"
     });
@@ -90,6 +91,27 @@ describe("GeneralSettingsStore", () => {
     expect(
       (await new GeneralSettingsStore(root).list()).settings
         .experimentalAntigravity
+    ).toBe(false);
+  });
+
+  it("defaults Antigravity system proxy on in legacy profiles and persists explicit opt-out", async () => {
+    const { root, store } = await createStore();
+    const { experimentalAntigravitySystemProxy: _, ...legacy } =
+      createDefaultGeneralSettings();
+    await mkdir(join(root, "config"));
+    await writeFile(
+      store.settingsPath,
+      JSON.stringify({ version: 2, ...legacy })
+    );
+    const { settings } = await store.list();
+    expect(settings.experimentalAntigravitySystemProxy).toBe(true);
+    await store.save({
+      ...settings,
+      experimentalAntigravitySystemProxy: false
+    });
+    expect(
+      (await new GeneralSettingsStore(root).list()).settings
+        .experimentalAntigravitySystemProxy
     ).toBe(false);
   });
 
@@ -242,6 +264,7 @@ describe("GeneralSettingsStore", () => {
         contextCompaction: createDefaultGeneralSettings().contextCompaction,
         useNetworkProxy: false,
         experimentalAntigravity: true,
+        experimentalAntigravitySystemProxy: true,
         experimentalDwPreset: true,
         workspacePaneLayout: "agent-editor",
         defaultTextViewMode: "edit",

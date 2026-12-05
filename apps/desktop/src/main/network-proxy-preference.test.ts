@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const isReady = vi.fn(() => true);
 const setProxy = vi.fn(async (): Promise<void> => undefined);
 const closeAllConnections = vi.fn(async () => undefined);
+const resolveProxy = vi.fn(async () => "DIRECT");
 
 vi.mock("electron", () => ({
   app: { isReady },
   session: {
-    defaultSession: { setProxy, closeAllConnections }
+    defaultSession: { setProxy, closeAllConnections, resolveProxy }
   }
 }));
 
@@ -19,6 +20,7 @@ beforeEach(async () => {
   isReady.mockReturnValue(true);
   setProxy.mockResolvedValue(undefined);
   closeAllConnections.mockResolvedValue(undefined);
+  resolveProxy.mockResolvedValue("DIRECT");
   preference = await import("./network-proxy-preference");
 });
 
@@ -96,5 +98,43 @@ describe("applyNetworkProxyPreference", () => {
     await preference.waitForNetworkProxyPreference();
     expect(setProxy).toHaveBeenCalledTimes(2);
     expect(closeAllConnections).toHaveBeenCalledOnce();
+  });
+
+  it("populates Node proxy env from OS system proxy when enabled without shell proxy vars", async () => {
+    const saved = {
+      HTTP_PROXY: process.env.HTTP_PROXY,
+      HTTPS_PROXY: process.env.HTTPS_PROXY,
+      http_proxy: process.env.http_proxy,
+      https_proxy: process.env.https_proxy,
+      ALL_PROXY: process.env.ALL_PROXY,
+      all_proxy: process.env.all_proxy,
+      SOCKS_PROXY: process.env.SOCKS_PROXY,
+      socks_proxy: process.env.socks_proxy,
+      NODE_USE_ENV_PROXY: process.env.NODE_USE_ENV_PROXY
+    };
+    try {
+      for (const key of Object.keys(saved)) {
+        delete process.env[key];
+      }
+      vi.resetModules();
+      resolveProxy.mockResolvedValue("PROXY 127.0.0.1:17891");
+      preference = await import("./network-proxy-preference");
+
+      preference.applyNetworkProxyPreference(true);
+      await preference.waitForNetworkProxyPreference();
+      expect(process.env.HTTP_PROXY).toBe("http://127.0.0.1:17891");
+      expect(process.env.HTTPS_PROXY).toBe("http://127.0.0.1:17891");
+      expect(process.env.NODE_USE_ENV_PROXY).toBe("1");
+
+      preference.applyNetworkProxyPreference(false);
+      await preference.waitForNetworkProxyPreference();
+      expect(process.env.HTTP_PROXY).toBeUndefined();
+      expect(process.env.NODE_USE_ENV_PROXY).toBeUndefined();
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
   });
 });

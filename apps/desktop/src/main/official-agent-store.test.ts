@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,78 +7,171 @@ import {
   createEnvelope,
   type CommandEnvelope,
   type CommandResult,
-  type OfficialAgentConfigState,
-  type OfficialAgentModel,
-  type OfficialAgentQuota,
+  type OfficialAgentHost,
   type SystemEventEnvelope
 } from "@deepwrite/contracts";
-
-vi.mock("electron", () => ({
-  safeStorage: {
-    isEncryptionAvailable: () => false,
-    encryptString: () => Buffer.alloc(0),
-    decryptString: () => ""
-  }
-}));
-
+import {
+  OfficialAgentSessionTokenCache,
+  type SiteAgentFetcher
+} from "./deepwrite-site-agent-api";
 import { externalAgentHosts } from "./ipc/external-agent-hosts";
 import {
-  createOfficialAgentDebouncedSync,
   handleOfficialAgentCommands,
-  type OfficialAgentCommandContext,
-  type OfficialAgentFetcher
+  createOfficialAgentDebouncedSync,
+  clearOfficialAgentAccount,
+  resolveOfficialAgentSessionTicket,
+  syncOfficialAgentWork,
+  type OfficialAgentCommandContext
 } from "./ipc/official-agent-commands";
 import {
-  OfficialAgentConfigError,
   OfficialAgentStore,
-  normalizeOfficialAgentGatewayUrl,
-  officialAgentWsUrl,
-  type OfficialAgentSecureStorage
+  resolveOfficialAgentHostSelection
 } from "./official-agent-store";
 
-const SAMPLE_MODELS: OfficialAgentModel[] = [
-  {
-    id: "claude-sonnet-4-6",
-    name: "Claude Sonnet 4.6",
-    thoughtLevels: [
-      { id: "low", name: "Low" },
-      { id: "high", name: "High" }
-    ],
-    defaultThoughtLevel: "high"
-  },
-  {
-    id: "gemini-2.5-pro",
-    name: "Gemini 2.5 Pro",
-    thoughtLevels: []
-  }
-];
-
-const SAMPLE_QUOTA: OfficialAgentQuota = {
-  mode: "requests",
-  unlimited: false,
-  limit: 100,
-  used: 12,
-  remaining: 88
-};
-
+const SITE_API_BASE = "https://site.example.test";
 const SHA_A = "a".repeat(64);
-const SHA_B = "b".repeat(64);
 
-function createMockSecureStorage(
-  overrides: Partial<OfficialAgentSecureStorage> = {}
-): OfficialAgentSecureStorage {
+function makeHost(
+  overrides: Partial<OfficialAgentHost> = {}
+): OfficialAgentHost {
   return {
-    isEncryptionAvailable: () => true,
-    encryptString: (plainText: string) =>
-      Buffer.from(`enc::${plainText}`, "utf8"),
-    decryptString: (encrypted: Buffer) => {
-      const text = encrypted.toString("utf8");
-      if (!text.startsWith("enc::")) {
-        throw new Error("corrupt ciphertext");
+    id: "ah_hk01",
+    name: "香港节点 01",
+    region: "HK",
+    description: "主力低延迟节点",
+    publicWsUrl: "wss://hk01.example.test/v1/ws",
+    healthStatus: "online",
+    maintenanceMode: false,
+    selectable: true,
+    activeRuns: 2,
+    maxConcurrentRuns: 10,
+    queuedRuns: 0,
+    maxQueueSize: 50,
+    maxTenantConcurrentRuns: 2,
+    queueTimeoutSeconds: 300,
+    maxProjectsPerUser: 5,
+    models: [
+      {
+        id: "claude-sonnet-4-5",
+        name: "Claude Sonnet 4.5",
+        thoughtLevels: [
+          { id: "low", name: "Low" },
+          { id: "high", name: "High" }
+        ],
+        defaultThoughtLevel: "high",
+        pricingUsdPerMillion: {
+          input: "3",
+          output: "15",
+          cacheRead: "0.3",
+          cacheWrite: "3.75"
+        },
+        priced: true
       }
-      return text.slice(5);
-    },
+    ],
     ...overrides
+  };
+}
+
+function makeOverviewApiPayload(overrides: Record<string, unknown> = {}) {
+  return {
+    data: {
+      queried_at: "2026-12-03T12:00:00Z",
+      tenant_id: "key_01H",
+      key_name: "主力小站密钥",
+      model_quota: {
+        currency: "CNY",
+        status: "active",
+        unlimited: false,
+        total: "100.00",
+        used: "25.50",
+        remaining: "74.50",
+        target_revision: "rev_1"
+      },
+      agent_wallet: {
+        currency: "USD",
+        status: "active",
+        total_credited: "10.000000",
+        used: "2.345000",
+        reserved: "0.200000",
+        available: "7.455000",
+        debt: "0",
+        last_selected_host_id: "ah_sg01"
+      },
+      transfer_policy: {
+        enabled: true,
+        cny_per_usd: "7.2",
+        cny_per_usd_micros: 7_200_000,
+        min_transfer_cny: "1",
+        max_transfer_cny: "10000",
+        min_start_balance_usd: "0.01"
+      },
+      hosts: [
+        {
+          id: "ah_hk01",
+          name: "香港节点 01",
+          region: "HK",
+          description: "低延迟节点",
+          public_ws_url: "wss://hk01.example.test/v1/ws",
+          health_status: "online",
+          maintenance_mode: false,
+          selectable: true,
+          active_runs: 1,
+          max_concurrent_runs: 10,
+          queued_runs: 0,
+          max_queue_size: 50,
+          max_tenant_concurrent_runs: 2,
+          queue_timeout_seconds: 300,
+          max_projects_per_user: 5,
+          models: [
+            {
+              id: "claude-sonnet-4-5",
+              name: "Claude Sonnet 4.5",
+              thoughtLevels: [{ id: "high", name: "High" }],
+              defaultThoughtLevel: "high",
+              pricing_usd_per_million: {
+                input: "3",
+                output: "15",
+                cache_read: "0.3",
+                cache_write: "3.75"
+              },
+              priced: true
+            }
+          ]
+        },
+        {
+          id: "ah_sg01",
+          name: "新加坡节点 01",
+          region: "SG",
+          description: "备用节点",
+          public_ws_url: "wss://sg01.example.test/v1/ws",
+          health_status: "online",
+          maintenance_mode: false,
+          selectable: true,
+          active_runs: 0,
+          max_concurrent_runs: 10,
+          queued_runs: 0,
+          max_queue_size: 50,
+          max_tenant_concurrent_runs: 2,
+          queue_timeout_seconds: 300,
+          max_projects_per_user: 5,
+          models: [
+            {
+              id: "gemini-2.5-pro",
+              name: "Gemini 2.5 Pro",
+              thoughtLevels: [],
+              pricing_usd_per_million: {
+                input: "1.25",
+                output: "10",
+                cache_read: "0.31",
+                cache_write: "0"
+              },
+              priced: true
+            }
+          ]
+        }
+      ],
+      ...overrides
+    }
   };
 }
 
@@ -95,11 +188,69 @@ function makeCommand(type: string, payload: object = {}): CommandEnvelope {
   );
 }
 
-describe("OfficialAgentStore and IPC coordinator", () => {
+describe("resolveOfficialAgentHostSelection", () => {
+  const hkOnline = makeHost({ id: "ah_hk01", selectable: true });
+  const sgOffline = makeHost({
+    id: "ah_sg01",
+    name: "新加坡 01",
+    healthStatus: "offline",
+    selectable: false
+  });
+  const jpMaint = makeHost({
+    id: "ah_jp01",
+    name: "日本 01",
+    maintenanceMode: true,
+    selectable: false
+  });
+
+  it("keeps local remembered host even when offline or in maintenance without silent switch", () => {
+    expect(
+      resolveOfficialAgentHostSelection("ah_sg01", "ah_hk01", [
+        hkOnline,
+        sgOffline
+      ])
+    ).toEqual({
+      selectedHostId: "ah_sg01",
+      unavailableReason: "offline",
+      shouldPersistPreferredHost: false
+    });
+
+    expect(
+      resolveOfficialAgentHostSelection("ah_jp01", "ah_hk01", [
+        hkOnline,
+        jpMaint
+      ])
+    ).toEqual({
+      selectedHostId: "ah_jp01",
+      unavailableReason: "maintenance",
+      shouldPersistPreferredHost: false
+    });
+  });
+
+  it("inherits server lastSelectedHostId when local selection is empty", () => {
+    expect(
+      resolveOfficialAgentHostSelection(null, "ah_hk01", [sgOffline, hkOnline])
+    ).toEqual({
+      selectedHostId: "ah_hk01",
+      shouldPersistPreferredHost: false
+    });
+  });
+
+  it("auto-selects first selectable host and flags preference persist when none remembered", () => {
+    expect(
+      resolveOfficialAgentHostSelection(null, null, [sgOffline, hkOnline])
+    ).toEqual({
+      selectedHostId: "ah_hk01",
+      shouldPersistPreferredHost: true
+    });
+  });
+});
+
+describe("OfficialAgentStore v2 migration and IPC commands", () => {
   let tempDir: string;
 
   beforeEach(async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "deepwrite-official-agent-"));
+    tempDir = await mkdtemp(join(tmpdir(), "deepwrite-official-agent-v2-"));
   });
 
   afterEach(async () => {
@@ -107,601 +258,432 @@ describe("OfficialAgentStore and IPC coordinator", () => {
     await rm(tempDir, { recursive: true, force: true });
   });
 
-  it("encrypts API key via safeStorage, never writes plaintext, and reloads cleanly", async () => {
-    const secureStorage = createMockSecureStorage();
-    const store = new OfficialAgentStore(tempDir, { secureStorage });
-    const events: OfficialAgentConfigState[] = [];
-    const unsubscribe = store.onChange((state) => events.push(state));
-
-    const saved = await store.saveApiKey("dwag_live_secret_12345");
-    expect(saved.hasApiKey).toBe(true);
-    expect(JSON.stringify(saved)).not.toContain("dwag_live_secret_12345");
-    expect(events).toHaveLength(1);
-
-    const diskContent = await readFile(
+  it("smoothly migrates legacy v1 official-agent.json to v2 without errors", async () => {
+    const legacyRecord = {
+      version: 1,
+      gatewayUrl: "http://legacy-gateway.local:8787",
+      encryptedApiKey: "base64_legacy_key_blob",
+      disabledModelIds: ["claude-sonnet-4-5", "claude-sonnet-4-5"],
+      models: [{ id: "old-model", name: "Old", thoughtLevels: [] }],
+      quota: {
+        mode: "requests",
+        unlimited: false,
+        limit: 100,
+        used: 5,
+        remaining: 95
+      }
+    };
+    await writeFile(
       join(tempDir, "official-agent.json"),
+      JSON.stringify(legacyRecord, null, 2),
       "utf8"
     );
-    expect(diskContent).not.toContain("dwag_live_secret_12345");
-    expect(diskContent).toContain("encryptedApiKey");
 
-    const reloaded = new OfficialAgentStore(tempDir, { secureStorage });
-    expect((await reloaded.getState()).hasApiKey).toBe(true);
-    expect(await reloaded.resolveApiKey()).toBe("dwag_live_secret_12345");
-    unsubscribe();
+    const store = new OfficialAgentStore(tempDir);
+    const state = await store.getState();
+
+    expect(state.hasSiteApiKey).toBe(false);
+    expect(state.disabledModelIds).toEqual(["claude-sonnet-4-5"]);
+    expect(state.hosts).toEqual([]);
+    expect(state.selectedHostId).toBeNull();
+    expect(state.lastError).toBeUndefined();
+
+    const migratedDisk = JSON.parse(
+      await readFile(join(tempDir, "official-agent.json"), "utf8")
+    ) as Record<string, unknown>;
+    expect(migratedDisk.version).toBe(2);
+    expect("gatewayUrl" in migratedDisk).toBe(false);
+    expect("encryptedApiKey" in migratedDisk).toBe(false);
+    expect("quota" in migratedDisk).toBe(false);
+    expect(migratedDisk.disabledModelIds).toEqual(["claude-sonnet-4-5"]);
   });
 
-  it("refuses plaintext persistence when safeStorage encryption is unavailable", async () => {
-    const secureStorage = createMockSecureStorage({
-      isEncryptionAvailable: () => false
-    });
-    const store = new OfficialAgentStore(tempDir, { secureStorage });
-
-    await expect(store.saveApiKey("dwag_live_secret_999")).rejects.toThrow(
-      OfficialAgentConfigError
-    );
-    await expect(
-      store.saveApiKey("dwag_live_secret_999")
-    ).rejects.toMatchObject({ code: "encryption_unavailable" });
-    expect((await store.getState()).hasApiKey).toBe(false);
-  });
-
-  it("treats decryption failure as missing API key with a re-save prompt", async () => {
-    const writer = new OfficialAgentStore(tempDir, {
-      secureStorage: createMockSecureStorage()
-    });
-    await writer.saveApiKey("dwag_live_secret_abc");
-
-    const brokenReader = new OfficialAgentStore(tempDir, {
-      secureStorage: createMockSecureStorage({
-        decryptString: () => {
-          throw new Error("keychain changed");
-        }
-      })
-    });
-
-    const apiKey = await brokenReader.resolveApiKey();
-    expect(apiKey).toBeUndefined();
-    const state = await brokenReader.getState();
-    expect(state.hasApiKey).toBe(false);
-    expect(state.lastError).toContain("重新");
-  });
-
-  it("normalizes gatewayUrl and converts HTTP(S) to WS(S) /v1/ws", () => {
-    expect(normalizeOfficialAgentGatewayUrl("http://127.0.0.1:8787///")).toBe(
-      "http://127.0.0.1:8787"
-    );
-    expect(officialAgentWsUrl("http://127.0.0.1:8787/")).toBe(
-      "ws://127.0.0.1:8787/v1/ws"
-    );
-    expect(officialAgentWsUrl("https://agent.deepwrite.cn/gw/")).toBe(
-      "wss://agent.deepwrite.cn/gw/v1/ws"
-    );
-    expect(() => officialAgentWsUrl("ftp://example.com")).toThrow(
-      OfficialAgentConfigError
-    );
-  });
-
-  it("validates /v1/me/quota and /v1/public/models on saveConfig and preserves old config on failure", async () => {
-    const secureStorage = createMockSecureStorage();
-    const store = new OfficialAgentStore(tempDir, { secureStorage });
-    const sentCommands: Array<{ target: string; command: CommandEnvelope }> =
+  it("loads overview via DeepwriteApi, remembers selected host across restart, and transfers quota", async () => {
+    const store = new OfficialAgentStore(tempDir);
+    const tokenCache = new OfficialAgentSessionTokenCache();
+    const sentInternal: Array<{ worker: string; command: CommandEnvelope }> =
       [];
-    const fetchMock = vi.fn<OfficialAgentFetcher>(async (url, init) => {
-      if (url === "https://gw.example.com/v1/me/quota") {
-        const auth = new Headers(init?.headers).get("Authorization");
-        if (auth === "Bearer dwag_live_good") {
-          return jsonResponse({
-            tenantId: "tenant_1",
-            name: "Pro Key",
-            maxConcurrentRuns: 3,
-            quota: SAMPLE_QUOTA
-          });
-        }
-        return jsonResponse({ error: "Invalid official agent API key." }, 401);
+    const fetchMock = vi.fn<SiteAgentFetcher>(async (input, init) => {
+      const url = new URL(input);
+      if (url.pathname === "/v1/site/agent/overview") {
+        expect(new Headers(init?.headers).get("Authorization")).toBe(
+          "Bearer dw_sk_unified"
+        );
+        return jsonResponse(makeOverviewApiPayload());
       }
-      if (url === "https://gw.example.com/v1/public/models") {
-        return jsonResponse({ models: SAMPLE_MODELS });
+      if (
+        url.pathname === "/v1/site/agent/preferences/host" &&
+        init?.method === "PUT"
+      ) {
+        return jsonResponse({ data: { host_id: "ah_hk01" } });
       }
-      if (url === "https://bad.example.com/v1/me/quota") {
-        return jsonResponse({ error: "unauthorized" }, 401);
+      if (
+        url.pathname === "/v1/site/agent/transfer" &&
+        init?.method === "POST"
+      ) {
+        return jsonResponse({
+          data: {
+            transfer_id: "atr_001",
+            idempotency_key: "idem_1",
+            cny_deducted: "36",
+            usd_credited: "5",
+            cny_per_usd: "7.2",
+            model_quota: {
+              currency: "CNY",
+              status: "active",
+              unlimited: false,
+              total: "64",
+              used: "25.5",
+              remaining: "38.5"
+            },
+            agent_wallet: {
+              currency: "USD",
+              status: "active",
+              total_credited: "15.000000",
+              used: "2.345000",
+              reserved: "0.200000",
+              available: "12.455000",
+              debt: "0",
+              last_selected_host_id: "ah_hk01"
+            }
+          }
+        });
       }
-      throw new Error(`unexpected url: ${url}`);
+      if (
+        url.pathname === "/v1/site/agent/hosts/ah_hk01/projects/work-busy" &&
+        init?.method === "DELETE"
+      ) {
+        return jsonResponse(
+          {
+            error: {
+              code: "project_in_use",
+              message: "该作品正在执行云端智能体任务，请先取消后再清理"
+            }
+          },
+          409
+        );
+      }
+      return jsonResponse({ error: { code: "not_found" } }, 404);
     });
 
     const ctx: OfficialAgentCommandContext = {
       store,
-      request: async (target, command) => {
-        sentCommands.push({ target, command });
+      tokenCache,
+      resolveSiteApiKey: async () => "dw_sk_unified",
+      request: async (worker, command): Promise<CommandResult> => {
+        sentInternal.push({ worker, command });
         return {
           status: "accepted",
           requestId: command.id,
           payload: { ok: true }
         };
       },
-      broadcastEvent: vi.fn(),
+      broadcastEvent: (_event: SystemEventEnvelope) => undefined,
       activeRuns: new Map(),
-      requireWorkspaceAgentConfigStore: () => {
-        throw new Error("not used");
-      },
-      requireLongAgentConfigStore: () => {
-        throw new Error("not used");
-      },
-      fetch: fetchMock
+      requireWorkspaceAgentConfigStore: () => ({}) as never,
+      requireLongAgentConfigStore: () => ({}) as never,
+      fetch: fetchMock,
+      siteApiBaseUrl: SITE_API_BASE
     };
 
-    const okResult = await handleOfficialAgentCommands(
+    const overviewRes = await handleOfficialAgentCommands(
       ctx,
-      makeCommand("officialAgent.saveConfig", {
-        gatewayUrl: "https://gw.example.com/",
-        apiKey: "dwag_live_good"
-      })
+      makeCommand("officialAgent.getOverview")
     );
-    expect(okResult?.status).toBe("accepted");
-    if (okResult?.status === "accepted") {
-      const state = okResult.payload as OfficialAgentConfigState;
-      expect(state.gatewayUrl).toBe("https://gw.example.com");
-      expect(state.hasApiKey).toBe(true);
-      expect(state.keyName).toBe("Pro Key");
-      expect(state.tenantId).toBe("tenant_1");
-      expect(state.maxConcurrentRuns).toBe(3);
-      expect(state.quota).toEqual(SAMPLE_QUOTA);
-      expect(state.models).toEqual(SAMPLE_MODELS);
-      expect(state.connectionStatus).toBe("connected");
-    }
-    expect(
-      sentCommands.some(
-        ({ target, command }) =>
-          target === "agent" &&
-          command.type === "agent.official_agent_disconnect"
-      )
-    ).toBe(true);
-
-    // Invalid key must be rejected WITHOUT overwriting the saved gatewayUrl or API key.
-    const badResult = await handleOfficialAgentCommands(
-      ctx,
-      makeCommand("officialAgent.saveConfig", {
-        gatewayUrl: "https://bad.example.com",
-        apiKey: "dwag_live_wrong"
-      })
-    );
-    expect(badResult?.status).toBe("rejected");
-    if (badResult?.status === "rejected") {
-      expect(badResult.error.code).toBe("officialAgent.gateway_auth_failed");
-    }
-    const preserved = await store.getState();
-    expect(preserved.gatewayUrl).toBe("https://gw.example.com");
-    expect(await store.resolveApiKey()).toBe("dwag_live_good");
-
-    // clearApiKey resets quota/key metadata and disconnects agent.
-    sentCommands.length = 0;
-    const clearResult = await handleOfficialAgentCommands(
-      ctx,
-      makeCommand("officialAgent.clearApiKey", {})
-    );
-    expect(clearResult?.status).toBe("accepted");
-    const afterClear = await store.getState();
-    expect(afterClear.hasApiKey).toBe(false);
-    expect(afterClear.quota).toBeNull();
-    expect(afterClear.keyName).toBeUndefined();
-    expect(afterClear.tenantId).toBeUndefined();
-    expect(afterClear.connectionStatus).toBe("disconnected");
-    expect(
-      sentCommands.some(
-        ({ target, command }) =>
-          target === "agent" &&
-          command.type === "agent.official_agent_disconnect"
-      )
-    ).toBe(true);
-  });
-
-  it("toggles disabledModelIds via setModelEnabled and enforces it in externalAgentHosts", async () => {
-    const store = new OfficialAgentStore(tempDir, {
-      secureStorage: createMockSecureStorage()
-    });
-    await store.saveApiKey("dwag_live_active");
-
-    const ctx: OfficialAgentCommandContext = {
-      store,
-      request: async (_target, command) => ({
-        status: "accepted",
-        requestId: command.id,
-        payload: { ok: true }
-      }),
-      broadcastEvent: vi.fn(),
-      activeRuns: new Map(),
-      requireWorkspaceAgentConfigStore: () => {
-        throw new Error("not used");
-      },
-      requireLongAgentConfigStore: () => {
-        throw new Error("not used");
-      }
-    };
-
-    const disabledRes = await handleOfficialAgentCommands(
-      ctx,
-      makeCommand("officialAgent.setModelEnabled", {
-        modelId: "claude-sonnet-4-6",
-        enabled: false
-      })
-    );
-    expect(disabledRes?.status).toBe("accepted");
-    expect((await store.getState()).disabledModelIds).toEqual([
-      "claude-sonnet-4-6"
+    expect(overviewRes?.status).toBe("accepted");
+    // Inherits server last_selected_host_id = ah_sg01
+    expect(store.getStateSync().selectedHostId).toBe("ah_sg01");
+    expect(store.getStateSync().models.map((m) => m.id)).toEqual([
+      "gemini-2.5-pro"
     ]);
 
-    const host = externalAgentHosts["official-agent"](
-      {
-        officialAgent: store,
-        supervisor: {
-          requestCommand: vi.fn()
-        } as unknown as OfficialAgentCommandContext["request"] & {
-          requestCommand: OfficialAgentCommandContext["request"];
-        } as never,
-        requireAgentTeamConfigStore: () => {
-          throw new Error("not used");
-        }
-      },
-      { provider: "official-agent", model: "claude-sonnet-4-6" }
-    );
-    expect(() => host.requireEnabled()).toThrow(OfficialAgentConfigError);
-
-    await handleOfficialAgentCommands(
+    // Switch host to ah_hk01 -> disconnects old WS and remembers locally
+    const selectRes = await handleOfficialAgentCommands(
       ctx,
-      makeCommand("officialAgent.setModelEnabled", {
-        modelId: "claude-sonnet-4-6",
-        enabled: true
+      makeCommand("officialAgent.selectHost", { hostId: "ah_hk01" })
+    );
+    expect(selectRes?.status).toBe("accepted");
+    expect(
+      sentInternal.some(
+        (entry) => entry.command.type === "agent.official_agent_disconnect"
+      )
+    ).toBe(true);
+    expect(store.getStateSync().selectedHostId).toBe("ah_hk01");
+    expect(store.getStateSync().models.map((m) => m.id)).toEqual([
+      "claude-sonnet-4-5"
+    ]);
+
+    // Restarting store restores remembered host ah_hk01
+    const restartedStore = new OfficialAgentStore(tempDir);
+    expect((await restartedStore.getState()).selectedHostId).toBe("ah_hk01");
+
+    // Transfer CNY -> USD updates store balances
+    const transferRes = await handleOfficialAgentCommands(
+      ctx,
+      makeCommand("officialAgent.transferQuota", {
+        tenantId: "key_01H",
+        amountCny: "36",
+        idempotencyKey: "idem_1"
       })
     );
-    expect((await store.getState()).disabledModelIds).toEqual([]);
-    expect(() => host.requireEnabled()).not.toThrow();
+    expect(transferRes?.status).toBe("accepted");
+    expect(store.getStateSync().wallet?.available).toBe("12.455000");
+    expect(store.getStateSync().modelQuota?.remaining).toBe("38.5");
+
+    const wrongTenant = await handleOfficialAgentCommands(
+      ctx,
+      makeCommand("officialAgent.transferQuota", {
+        tenantId: "signed-out-tenant",
+        amountCny: "36",
+        idempotencyKey: "stale-dialog"
+      })
+    );
+    expect(wrongTenant?.status).toBe("rejected");
+    expect(
+      fetchMock.mock.calls.filter(([url]) => url.endsWith("/transfer"))
+    ).toHaveLength(1);
+
+    // 409 active project deletion rejects with unified official_agent.project_in_use code
+    const deleteRes = await handleOfficialAgentCommands(
+      ctx,
+      makeCommand("officialAgent.deleteHostProject", {
+        hostId: "ah_hk01",
+        workId: "work-busy"
+      })
+    );
+    expect(deleteRes?.status).toBe("rejected");
+    if (deleteRes?.status === "rejected") {
+      expect(deleteRes.error.code).toBe("official_agent.project_in_use");
+    }
   });
 
-  it("tests connection via WSS agent.official_agent_ping with key and via HTTP /health without key", async () => {
-    const store = new OfficialAgentStore(tempDir, {
-      secureStorage: createMockSecureStorage(),
-      defaultGatewayUrl: "https://gw.example.com"
-    });
-    const requests: CommandEnvelope[] = [];
-    const fetchMock = vi.fn<OfficialAgentFetcher>(async (url) => {
-      if (url === "https://gw.example.com/health") {
-        return jsonResponse({ status: "ok" });
-      }
-      if (url === "https://gw.example.com/v1/public/models") {
-        return jsonResponse({ models: SAMPLE_MODELS });
-      }
-      return jsonResponse({ error: "not found" }, 404);
-    });
-
-    const ctx: OfficialAgentCommandContext = {
-      store,
-      request: async (_target, command): Promise<CommandResult> => {
-        requests.push(command);
-        if (command.type === "agent.official_agent_ping") {
-          return {
-            status: "accepted",
-            requestId: command.id,
-            payload: {
-              ok: true,
-              latencyMs: 42,
-              tenantId: "tenant_ws",
-              keyName: "WS Key",
-              maxConcurrentRuns: 4,
-              quota: SAMPLE_QUOTA,
-              models: SAMPLE_MODELS
-            }
-          };
-        }
-        return { status: "accepted", requestId: command.id, payload: {} };
-      },
-      broadcastEvent: vi.fn(),
-      activeRuns: new Map(),
-      requireWorkspaceAgentConfigStore: () => {
-        throw new Error("not used");
-      },
-      requireLongAgentConfigStore: () => {
-        throw new Error("not used");
-      },
-      fetch: fetchMock
-    };
-
-    // Without API key: HTTP /health + /v1/public/models -> disconnected
-    const noKeyRes = await handleOfficialAgentCommands(
-      ctx,
-      makeCommand("officialAgent.testConnection", {})
-    );
-    expect(noKeyRes?.status).toBe("accepted");
-    if (noKeyRes?.status === "accepted") {
-      const state = noKeyRes.payload as OfficialAgentConfigState;
-      expect(state.connectionStatus).toBe("disconnected");
-      expect(state.models).toEqual(SAMPLE_MODELS);
-      expect(typeof state.latencyMs).toBe("number");
-    }
-    expect(requests).toHaveLength(0);
-
-    // With API key: WSS agent.official_agent_ping -> connected + RTT + quota/models
-    await store.saveApiKey("dwag_live_ws_key");
-    const withKeyRes = await handleOfficialAgentCommands(
-      ctx,
-      makeCommand("officialAgent.testConnection", {})
-    );
-    expect(withKeyRes?.status).toBe("accepted");
-    if (withKeyRes?.status === "accepted") {
-      const state = withKeyRes.payload as OfficialAgentConfigState;
-      expect(state.connectionStatus).toBe("connected");
-      expect(state.latencyMs).toBe(42);
-      expect(state.tenantId).toBe("tenant_ws");
-      expect(state.keyName).toBe("WS Key");
-      expect(state.quota).toEqual(SAMPLE_QUOTA);
-    }
-    expect(requests).toHaveLength(1);
-    expect(requests[0]?.type).toBe("agent.official_agent_ping");
-    if (requests[0]?.type === "agent.official_agent_ping") {
-      expect(requests[0].payload).toEqual({
-        wsUrl: "wss://gw.example.com/v1/ws",
-        apiKey: "dwag_live_ws_key"
+  it("revokes queued and in-flight pre-sync and ticket refresh when accounts switch on the same host", async () => {
+    const store = new OfficialAgentStore(tempDir);
+    const tokenCache = new OfficialAgentSessionTokenCache();
+    function deferred() {
+      let resolve!: () => void;
+      const promise = new Promise<void>((done) => {
+        resolve = done;
       });
+      return { resolve, promise };
     }
-  });
-
-  it("coordinates applyMappingWriteback with Core, Agent writeback ack, and library resource_changed broadcast", async () => {
-    const store = new OfficialAgentStore(tempDir, {
-      secureStorage: createMockSecureStorage(),
-      defaultGatewayUrl: "http://127.0.0.1:8787"
-    });
-    await store.saveApiKey("dwag_live_wb_key");
-
-    const dispatched: Array<{ target: string; command: CommandEnvelope }> = [];
-    const broadcasted: SystemEventEnvelope[] = [];
-    const activeRuns = new Map();
-
+    const mappingStarted = deferred();
+    const mappingReady = deferred();
+    const syncDone = deferred();
+    const warn = vi.fn();
+    let key = "account-A";
+    const uploaded: string[] = [];
+    const debouncedSync = createOfficialAgentDebouncedSync(
+      async (active) => {
+        try {
+          await syncOfficialAgentWork(
+            ctx,
+            { workId: active.workId, workType: "short" },
+            active
+          );
+        } finally {
+          syncDone.resolve();
+        }
+      },
+      1,
+      warn
+    );
     const ctx: OfficialAgentCommandContext = {
       store,
-      request: async (target, command): Promise<CommandResult> => {
-        dispatched.push({ target, command });
-        if (command.type === "core.official_agent_apply_writeback") {
+      tokenCache,
+      debouncedSync,
+      siteApiBaseUrl: SITE_API_BASE,
+      resolveSiteApiKey: async () => key,
+      requireWorkspaceAgentConfigStore: () =>
+        ({ resolve: async () => ({ systemPrompt: "write" }) }) as never,
+      requireLongAgentConfigStore: () => ({}) as never,
+      activeRuns: new Map(),
+      broadcastEvent: () => undefined,
+      fetch: async () =>
+        jsonResponse({
+          data: {
+            host_id: "shared-host",
+            ws_url: "wss://shared.test/ws",
+            token: "dwgt_v1.test.sig",
+            expires_at: new Date(Date.now() + 600_000).toISOString()
+          }
+        }),
+      request: async (service, command) => {
+        if (service === "core") {
+          mappingStarted.resolve();
+          await mappingReady.promise;
           return {
             status: "accepted",
             requestId: command.id,
-            payload: {
-              results: [
-                {
-                  path: "materials/world/entry.md",
-                  status: "applied",
-                  libraryId: "lib_world",
-                  entryId: "entry_1"
-                },
-                {
-                  path: "materials/world/discarded.md",
-                  status: "discarded",
-                  libraryId: "lib_world",
-                  entryId: "entry_2"
-                }
-              ],
-              ackEntries: [{ path: "materials/world/entry.md", sha256: SHA_A }],
-              discardPaths: ["materials/world/discarded.md"]
-            }
+            payload: { workId: "work-A", treeHash: SHA_A, sources: [] }
           };
         }
+        if (command.type === "agent.official_agent_disconnect")
+          return { status: "accepted", requestId: command.id, payload: {} };
+        uploaded.push(key);
         return {
           status: "accepted",
           requestId: command.id,
-          payload: { ok: true }
+          payload: {
+            workId: "work-A",
+            treeHash: SHA_A,
+            status: "committed",
+            uploadedBlobs: 0,
+            dirtyPaths: []
+          }
         };
-      },
-      broadcastEvent: (event) => broadcasted.push(event),
-      activeRuns,
-      requireWorkspaceAgentConfigStore: () => {
-        throw new Error("not used");
-      },
-      requireLongAgentConfigStore: () => {
-        throw new Error("not used");
       }
     };
-
-    // Busy workId is rejected with officialAgent.work_busy
-    activeRuns.set("run_1", {
-      sessionId: "sess_1",
-      correlationId: "corr_1",
-      accepted: true,
-      externalResourceIds: ["book_1"],
-      runtime: { mode: "provider" }
+    await store.updateSnapshot({
+      tenantId: "tenant-A",
+      selectedHostId: "shared-host"
     });
-    const busyRes = await handleOfficialAgentCommands(
-      ctx,
-      makeCommand("officialAgent.applyMappingWriteback", {
-        workId: "book_1",
-        entries: [{ path: "materials/world/entry.md", action: "apply" }]
-      })
-    );
-    expect(busyRes?.status).toBe("rejected");
-    if (busyRes?.status === "rejected") {
-      expect(busyRes.error.code).toBe("officialAgent.work_busy");
-    }
-
-    // Once idle, applies writeback, sends agent.official_agent_writeback_ack, and broadcasts library change
-    activeRuns.clear();
-    const res = await handleOfficialAgentCommands(
-      ctx,
-      makeCommand("officialAgent.applyMappingWriteback", {
-        workId: "book_1",
-        entries: [
-          { path: "materials/world/entry.md", action: "apply" },
-          { path: "materials/world/discarded.md", action: "discard" }
-        ]
-      })
-    );
-    expect(res?.status).toBe("accepted");
-    expect(dispatched).toHaveLength(2);
-    expect(dispatched[0]?.target).toBe("core");
-    expect(dispatched[0]?.command.type).toBe(
-      "core.official_agent_apply_writeback"
-    );
-    expect(dispatched[1]?.target).toBe("agent");
-    expect(dispatched[1]?.command.type).toBe(
-      "agent.official_agent_writeback_ack"
-    );
-    if (dispatched[1]?.command.type === "agent.official_agent_writeback_ack") {
-      expect(dispatched[1].command.payload).toEqual({
-        wsUrl: "ws://127.0.0.1:8787/v1/ws",
-        apiKey: "dwag_live_wb_key",
-        workId: "book_1",
-        ackEntries: [{ path: "materials/world/entry.md", sha256: SHA_A }],
-        discardPaths: ["materials/world/discarded.md"]
-      });
-    }
-    expect(broadcasted).toHaveLength(1);
-    expect(broadcasted[0]?.type).toBe("externalControl.resource_changed");
-    if (broadcasted[0]?.type === "externalControl.resource_changed") {
-      expect(broadcasted[0].payload).toEqual({
-        domain: "library",
-        resourceId: "lib_world"
-      });
-    }
+    const { scope } = await resolveOfficialAgentSessionTicket(ctx);
+    debouncedSync.remember({
+      workId: "work-A",
+      target: "short",
+      hostId: "shared-host",
+      scope
+    });
+    debouncedSync.schedule();
+    await mappingStarted.promise;
+    debouncedSync.schedule();
+    key = "account-B";
+    await clearOfficialAgentAccount(ctx);
+    await store.updateSnapshot({
+      tenantId: "tenant-B",
+      selectedHostId: "shared-host"
+    });
+    await expect(
+      resolveOfficialAgentSessionTicket(ctx, { hostId: "shared-host", scope })
+    ).rejects.toThrow();
+    mappingReady.resolve();
+    await syncDone.promise;
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+    expect(debouncedSync.getActive()).toBeUndefined();
+    expect(uploaded).toEqual([]);
+    expect(store.getStateSync().workHostBindings).toEqual({});
+    await syncOfficialAgentWork(ctx, { workId: "work-A", workType: "short" });
+    expect(uploaded).toEqual(["account-B"]);
+    expect(debouncedSync.getActive()?.scope.tenantId).toBe("tenant-B");
   });
 
-  it("coalesces rapid edits via createOfficialAgentDebouncedSync", async () => {
-    vi.useFakeTimers();
-    const calls: Array<{ workId: string; target: string }> = [];
-    const warn = vi.fn();
-    const debounced = createOfficialAgentDebouncedSync(
-      async (work) => {
-        calls.push(work);
-      },
-      1_500,
-      warn
-    );
+  it("prepares managed runtime with dwgt_v1 ticket and rejects unconfigured/offline hosts with official_agent.* codes", async () => {
+    const store = new OfficialAgentStore(tempDir);
+    const tokenCache = new OfficialAgentSessionTokenCache();
 
-    debounced.remember("book_1", "short");
-    debounced.schedule();
-    await vi.advanceTimersByTimeAsync(800);
-    debounced.schedule();
-    await vi.advanceTimersByTimeAsync(800);
-    expect(calls).toHaveLength(0);
-
-    await vi.advanceTimersByTimeAsync(700);
-    expect(calls).toEqual([{ workId: "book_1", target: "short" }]);
-
-    // Cancellation prevents execution
-    debounced.schedule();
-    debounced.cancel();
-    await vi.advanceTimersByTimeAsync(2_000);
-    expect(calls).toHaveLength(1);
-    expect(warn).not.toHaveBeenCalled();
-
-    // Sync failures are logged as warnings without unhandled rejections
-    const failing = createOfficialAgentDebouncedSync(
-      async () => {
-        throw new Error("gateway offline");
-      },
-      1_500,
-      warn
-    );
-    failing.remember("book_2", "script");
-    failing.schedule();
-    await vi.advanceTimersByTimeAsync(1_500);
-    expect(warn).toHaveBeenCalledTimes(1);
-  });
-
-  it("prepares official-agent runtime via Core mapping sources without touching Antigravity", async () => {
-    const store = new OfficialAgentStore(tempDir, {
-      secureStorage: createMockSecureStorage(),
-      defaultGatewayUrl: "https://gw.example.com"
-    });
-    await store.saveApiKey("dwag_live_run_key");
-
-    const coreRequests: CommandEnvelope[] = [];
-    const preparedWorks: Array<{ workId: string; target: string }> = [];
-    const host = externalAgentHosts["official-agent"](
+    const hostAdapter = externalAgentHosts["official-agent"](
       {
-        officialAgent: store,
-        onOfficialAgentWorkPrepared: (work) => preparedWorks.push(work),
         supervisor: {
-          requestCommand: async (
-            _target: "core" | "agent",
-            command: CommandEnvelope
-          ): Promise<CommandResult> => {
-            coreRequests.push(command);
-            return {
-              status: "accepted",
-              requestId: command.id,
-              payload: {
-                workId: "book_short_1",
-                treeHash: SHA_B,
-                sources: [
-                  {
-                    path: "AGENTS.md",
-                    kind: "fixed",
-                    sha256: SHA_A,
-                    size: 10,
-                    content: "# AGENTS"
-                  }
-                ]
-              }
-            };
-          }
+          requestCommand: async () => ({
+            status: "accepted",
+            requestId: "req_1",
+            payload: { workId: "work-1", treeHash: SHA_A, sources: [] }
+          })
         } as never,
         requireAgentTeamConfigStore: () =>
-          ({
-            resolve: async () => []
-          }) as never
+          ({ resolve: async () => [] }) as never,
+        officialAgent: store,
+        officialAgentTokenCache: tokenCache,
+        resolveSiteOfficialApiKey: async () => "dw_sk_unified",
+        officialAgentSiteApiBaseUrl: SITE_API_BASE,
+        officialAgentFetch: async () =>
+          jsonResponse({
+            data: {
+              host_id: "ah_hk01",
+              host_name: "香港节点 01",
+              ws_url: "wss://hk01.example.test/v1/ws",
+              token: "dwgt_v1.payload.sig",
+              expires_at: new Date(Date.now() + 15 * 60_000).toISOString(),
+              max_tenant_concurrent_runs: 2,
+              max_projects_per_user: 5,
+              queue_timeout_seconds: 300
+            }
+          })
       },
-      { provider: "official-agent", model: "claude-sonnet-4-6" }
+      { provider: "official-agent", model: "claude-sonnet-4-5" }
     );
 
-    host.requireEnabled();
-    const started = await host.beginRun();
-    const runtime = await started.prepareRuntime(
+    // Without key -> missing_site_api_key
+    expect(() => hostAdapter.requireEnabled()).toThrow();
+    const rejected = hostAdapter.rejected(
+      "cmd_1",
+      (() => {
+        try {
+          hostAdapter.requireEnabled();
+        } catch (err) {
+          return err;
+        }
+        return null;
+      })()
+    );
+    expect(rejected.status).toBe("rejected");
+    if (rejected.status === "rejected") {
+      expect(rejected.error.code).toBe("official_agent.missing_site_api_key");
+    }
+
+    // Apply overview & run beginRun -> produces dwgt_v1 runtime without apiKey/gatewayUrl
+    await store.applyOverview({
+      queriedAt: "2026-12-03T12:00:00Z",
+      tenantId: "key_01H",
+      keyName: "主力 Key",
+      modelQuota: {
+        currency: "CNY",
+        status: "active",
+        unlimited: false,
+        total: "100",
+        used: "0",
+        remaining: "100"
+      },
+      agentWallet: {
+        currency: "USD",
+        status: "active",
+        totalCredited: "10",
+        used: "0",
+        reserved: "0",
+        available: "10",
+        debt: "0",
+        lastSelectedHostId: "ah_hk01"
+      },
+      transferPolicy: {
+        enabled: true,
+        cnyPerUsd: "7.2",
+        cnyPerUsdMicros: 7_200_000,
+        minTransferCny: "1",
+        maxTransferCny: "10000",
+        minStartBalanceUsd: "0.01"
+      },
+      hosts: [makeHost()]
+    });
+
+    const begun = await hostAdapter.beginRun();
+    const runtime = await begun.prepareRuntime(
       {
-        sessionId: "sess_1",
-        prompt: "帮我润色开头",
+        sessionId: "sess-1",
+        message: "hello",
+        history: [],
+        model: {},
         workspaceContext: {
           shortWorkspace: {
-            id: "book_short_1",
-            title: "测试短篇",
-            genre: "都市",
-            summary: "",
-            characters: [],
-            plot: [],
-            manuscript: "",
-            activeTab: "manuscript",
-            materialLibraries: [],
-            skillLibraries: [],
-            worldLibraries: []
+            id: "work-1",
+            title: "短篇",
+            genre: "悬疑",
+            documents: []
           } as never
         }
       } as never,
       "zh-CN",
-      {
-        id: "short",
-        name: "短篇助手",
-        systemPrompt: "你是短篇小说助手。"
-      } as never,
+      { id: "short", systemPrompt: "sys" } as never,
       undefined
     );
 
-    expect(coreRequests).toHaveLength(1);
-    expect(coreRequests[0]?.type).toBe("core.official_agent_mapping_sources");
-    expect(runtime).toEqual({
-      provider: "official-agent",
-      workId: "book_short_1",
-      gatewayUrl: "https://gw.example.com",
-      wsUrl: "wss://gw.example.com/v1/ws",
-      apiKey: "dwag_live_run_key",
-      treeHash: SHA_B,
-      sources: [
-        {
-          path: "AGENTS.md",
-          kind: "fixed",
-          sha256: SHA_A,
-          size: 10,
-          content: "# AGENTS"
-        }
-      ]
-    });
-    expect(preparedWorks).toEqual([
-      { workId: "book_short_1", target: "short" }
-    ]);
-    started.release();
+    expect(runtime.provider).toBe("official-agent");
+    if (runtime.provider === "official-agent") {
+      expect(runtime.hostId).toBe("ah_hk01");
+      expect(runtime.wsUrl).toBe("wss://hk01.example.test/v1/ws");
+      expect(runtime.token).toBe("dwgt_v1.payload.sig");
+      expect("apiKey" in runtime).toBe(false);
+      expect("gatewayUrl" in runtime).toBe(false);
+    }
   });
 });

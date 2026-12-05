@@ -12,6 +12,7 @@ import {
   AgentErrorPayloadSchema,
   AgentMessageCompletedPayloadSchema,
   AgentMessageDeltaPayloadSchema,
+  AgentQueueStatusPayloadSchema,
   AgentRetryScheduledPayloadSchema,
   AgentThinkingDeltaPayloadSchema,
   AgentToolCallStreamPayloadSchema,
@@ -23,6 +24,7 @@ import {
   type AgentErrorPayload,
   type AgentMessageCompletedPayload,
   type AgentMessageDeltaPayload,
+  type AgentQueueStatusPayload,
   type AgentRetryScheduledPayload,
   type AgentThinkingDeltaPayload,
   type AgentToolCallStreamPayload,
@@ -101,6 +103,11 @@ export const AgentRetryScheduledEventEnvelopeSchema = EnvelopeBaseSchema.extend(
     payload: AgentRetryScheduledPayloadSchema
   }
 ).superRefine(validateAgentEventContext);
+
+export const AgentQueueStatusEventEnvelopeSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("agent.queue_status"),
+  payload: AgentQueueStatusPayloadSchema
+}).superRefine(validateAgentEventContext);
 
 export const AgentContextCompactionEventEnvelopeSchema =
   EnvelopeBaseSchema.extend({
@@ -289,6 +296,10 @@ export type AgentTurnStartedEventEnvelope = Envelope<
 export type AgentRetryScheduledEventEnvelope = Envelope<
   AgentRetryScheduledPayload,
   "agent.retry_scheduled"
+>;
+export type AgentQueueStatusEventEnvelope = Envelope<
+  AgentQueueStatusPayload,
+  "agent.queue_status"
 >;
 export type AgentContextCompactionEventEnvelope = Envelope<
   AgentContextCompactionPayload,

@@ -128,13 +128,20 @@ export function useAgentConversation(
       ctx.emitPersistenceSnapshot();
     }
   );
-  ctx.stopGeneration = createConversationStopper({
+  const { stopGeneration, pendingRemoteStopRunId } = createConversationStopper({
     api: options.api,
     epoch: () => ctx.epoch,
     sessionId: ctx.sessionId,
     activeRunId: ctx.activeRunId,
     stopping: ctx.stopping,
     flushText: ctx.flushPendingAgentTextDelta,
+    wasStopped: (runId) =>
+      ctx.messages.value.some(
+        (message) =>
+          message.role === "assistant" &&
+          message.runId === runId &&
+          message.status === "stopped"
+      ),
     stopped: (runId) =>
       ctx.runPersistenceBatch(() => {
         ctx.markRunStopped(runId, ctx.runtime.value ?? undefined);
@@ -142,7 +149,9 @@ export function useAgentConversation(
         ctx.finishRun(runId);
       })
   });
+  ctx.stopGeneration = stopGeneration;
   return {
+    pendingRemoteStopRunId,
     activeRunId: ctx.activeRunId,
     messages: ctx.messages,
     draft: ctx.draft,
@@ -158,6 +167,9 @@ export function useAgentConversation(
     selectExternalAgent: ctx.selectExternalAgent,
     runtime: ctx.runtime,
     conversationError: ctx.conversationError,
+    officialAgentQueueStatus: ctx.officialAgentQueueStatus,
+    officialAgentErrorAction: ctx.officialAgentErrorAction,
+    stopping: ctx.stopping,
     pendingUserInput: ctx.userInput.request,
     submittingUserInput: ctx.userInput.submitting,
     writeApprovalItems: writeApproval.items,
@@ -299,6 +311,8 @@ export function useAgentConversation(
       ctx.seenTurnIds.clear();
       ctx.seenSubagentTurnIds.clear();
       ctx.stopping.value = false;
+      ctx.officialAgentQueueStatus.value = null;
+      ctx.officialAgentErrorAction.value = null;
       ctx.userInput.clear();
       ctx.clearIdleTimer();
     }

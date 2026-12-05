@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import { createConnection } from "node:net";
 
 const endpoint = process.env.DEEPWRITE_AG_MCP_SOCKET;
-const token = process.env.DEEPWRITE_AG_MCP_TOKEN;
-delete process.env.DEEPWRITE_AG_MCP_TOKEN;
+const tokenFile = process.env.DEEPWRITE_AG_MCP_TOKEN_FILE;
+const token = tokenFile ? readFileSync(tokenFile, "utf8") : undefined;
 if (!endpoint || !token)
   throw new Error("DeepWrite Antigravity bridge requires an active run.");
 

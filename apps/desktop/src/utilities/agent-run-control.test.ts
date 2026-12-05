@@ -20,7 +20,34 @@ function steerCommand(sessionId: string, runId: string) {
   );
 }
 
-describe("agent run control: steering", () => {
+describe("agent run control", () => {
+  it("acknowledges a cloud stop as pending and keeps the session occupied", () => {
+    const runs = new AgentRunRegistry();
+    const { runId, signal } = runs.begin("session", false, true);
+    const command = CommandEnvelopeSchema.parse(
+      createEnvelope(
+        "agent.abort",
+        { sessionId: "session", runId },
+        {
+          id: "command_abort",
+          context: {
+            correlationId: "command_abort",
+            sessionId: "session",
+            runId
+          }
+        }
+      )
+    );
+    expect(
+      handleAgentRunControl(command, runs, new PiAgentRuntimeAdapter())
+    ).toMatchObject({
+      status: "accepted",
+      payload: { sessionId: "session", runId, pendingRemoteConfirmation: true }
+    });
+    expect(signal.aborted).toBe(true);
+    expect(runs.activeRun("session")).toBe(runId);
+  });
+
   it("hands a steer for the session's active run to the runtime", () => {
     const runs = new AgentRunRegistry();
     const { runId } = runs.begin("session", false);

@@ -37,6 +37,34 @@ export function disableNodeHttpProxyEnv(
   return cleared;
 }
 
+const HTTP_PROXY_ENV_KEYS = [
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "http_proxy",
+  "https_proxy"
+] as const;
+
+export function hasNodeHttpProxyEnv(
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  return HTTP_PROXY_ENV_KEYS.some((key) => Boolean(env[key]?.trim()));
+}
+
+export function applyResolvedNodeHttpProxyUrl(
+  proxyUrl: string,
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  const trimmed = proxyUrl.trim();
+  if (!/^https?:\/\//iu.test(trimmed)) return false;
+  if (!hasNodeHttpProxyEnv(env)) {
+    for (const key of HTTP_PROXY_ENV_KEYS) {
+      env[key] = trimmed;
+    }
+  }
+  env.NODE_USE_ENV_PROXY = "1";
+  return true;
+}
+
 export function restoreNodeHttpProxyEnv(
   captured: CapturedNodeHttpProxyEnv,
   env: NodeJS.ProcessEnv = process.env
@@ -46,6 +74,9 @@ export function restoreNodeHttpProxyEnv(
     const value = captured[key];
     if (value === undefined) continue;
     env[key] = value;
+  }
+  if (hasNodeHttpProxyEnv(env) && env.NODE_USE_ENV_PROXY === undefined) {
+    env.NODE_USE_ENV_PROXY = "1";
   }
 }
 

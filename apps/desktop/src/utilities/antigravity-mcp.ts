@@ -3,6 +3,7 @@ import { chmod, unlink } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { writeFileAtomic } from "@deepwrite/shared/node";
 import { record } from "./antigravity-permission";
 
 export interface AntigravityMcpTool {
@@ -34,6 +35,8 @@ export async function openAntigravityMcp(options: {
       ? `\\\\.\\pipe\\deepwrite-antigravity-${id}`
       : join(options.tmp, `dw-${id}`);
   const token = randomBytes(32).toString("hex");
+  // The bridge reads the token from outside the mapping, so config files hold no secret.
+  const tokenFile = join(options.tmp, `dw-${id}.token`);
   const clients = new Set<Socket>();
   let closed = false;
   const server = createServer((socket) => {
@@ -147,6 +150,7 @@ export async function openAntigravityMcp(options: {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     if (process.platform !== "win32")
       await unlink(endpoint).catch(() => undefined);
+    await unlink(tokenFile).catch(() => undefined);
   };
   try {
     await new Promise<void>((resolve, reject) => {
@@ -160,9 +164,10 @@ export async function openAntigravityMcp(options: {
       });
     });
     if (process.platform !== "win32") await chmod(endpoint, 0o600);
+    await writeFileAtomic(tokenFile, token);
   } catch (error) {
     await close();
     throw error;
   }
-  return { endpoint, token, close };
+  return { endpoint, token, tokenFile, close };
 }

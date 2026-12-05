@@ -1,6 +1,7 @@
 import { withBookImageCommands } from "./book-images/commands";
 import {
   buildWorkMappingSources,
+  mappedSubagents,
   prepareAntigravityDirectories,
   prepareAntigravityMapping
 } from "./antigravity-mapping";
@@ -254,8 +255,12 @@ async function handleCatalogCommand(
             catalogStore,
             longWorkspaceService
           );
+          const subagents = mappedSubagents(command.payload.members);
           officialAgentWriteback.recordSources(bundle.workId, bundle.sources);
-          return OfficialAgentMappingBundleSchema.parse(bundle);
+          return OfficialAgentMappingBundleSchema.parse({
+            ...bundle,
+            ...(subagents.length > 0 ? { subagents } : {})
+          });
         }
         if (command.type === "core.official_agent_apply_writeback") {
           return OfficialAgentCoreWritebackResultSchema.parse(

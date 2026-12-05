@@ -599,7 +599,9 @@ function handleFloatDocument(): void {
     readOnly: Boolean(props.document.readOnly),
     initialSeed: {
       content: content.value,
-      savedContent: props.draftState?.dirty ? undefined : content.value,
+      savedContent: props.draftState?.dirty
+        ? props.document.content
+        : content.value,
       loaded: props.document.catalogContentLoaded !== false
     }
   });

@@ -8,7 +8,18 @@ import { i18nResourcesPlugin } from "../apps/desktop/scripts/i18n-resources";
 import { messageCatalogKeys } from "../apps/desktop/src/localization/message-catalog";
 import { messages } from "../apps/desktop/src/renderer/src/i18n/messages";
 
+import { assertStartupLocaleBudget } from "./renderer-locale-budget.mjs";
+
 describe("language data assets", () => {
+  it("accepts a single startup locale below 450 KB and rejects the limit", () => {
+    expect(() =>
+      assertStartupLocaleBudget({ locale: "en-US", rawBytes: 449_999 })
+    ).not.toThrow();
+    expect(() =>
+      assertStartupLocaleBudget({ locale: "en-US", rawBytes: 450_000 })
+    ).toThrow("450,000 B");
+  });
+
   it("emits exact catalogs as separate assets with a validated schema", async () => {
     const plugin = i18nResourcesPlugin(
       resolve("apps/desktop/src/renderer/src/i18n/messages")
@@ -30,6 +41,10 @@ describe("language data assets", () => {
     for (const [index, language] of ["zh-CN", "en-US"].entries()) {
       const asset = assets[index];
       expect(asset.fileName).toBe(`locales/${language}.json`);
+      assertStartupLocaleBudget({
+        locale: language,
+        rawBytes: Buffer.byteLength(asset.source)
+      });
       expect(JSON.parse(asset.source)).toEqual(messages[language]);
       const signature = createHash("sha256")
         .update(messageCatalogKeys(messages[language]).join("\n"))

@@ -210,7 +210,7 @@ export function createConversationPersistenceAdapter(
           onBeforeClose: (handler: () => Promise<void>) =>
             api.onBeforeClose!(async () => {
               await handler();
-              await options.beforeClose?.();
+              return options.beforeClose?.();
             })
         }
       : {}),

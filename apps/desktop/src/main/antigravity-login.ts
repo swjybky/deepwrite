@@ -1,6 +1,6 @@
 import {
   createAntigravityProcessEnvironment,
-  type AntigravityFailureReason,
+  type AntigravityAccountVerificationResult,
   type AntigravityLaunch,
   type AntigravityLoginFailure,
   type AntigravityLoginStartResult,
@@ -123,7 +123,10 @@ function launchLogin(input: AntigravityLaunch): Child {
           process.env,
           input.tmp,
           process.platform === "win32",
-          input.proxyUrl
+          {
+            proxyUrl: input.proxyUrl,
+            useSystemProxy: input.useSystemProxy
+          }
         ),
         SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0"
       },
@@ -168,8 +171,8 @@ type Attempt = {
 
 export type AntigravityLoginOperations = {
   prepare: () => Promise<AntigravityLaunch>;
-  verify: () => Promise<AntigravityFailureReason | undefined>;
-  saveVerified: () => Promise<void>;
+  verify: () => Promise<AntigravityAccountVerificationResult>;
+  saveVerified: (email?: string) => Promise<void>;
 };
 
 type LoginOptions = {
@@ -291,18 +294,20 @@ export class AntigravityLogin {
     }
     this.update({ id: attempt.id, phase: "verifying" });
     try {
-      const failure = await operations.verify();
+      const verification = await operations.verify();
       if (this.attempt !== attempt) return;
-      if (failure) {
+      if (verification.state === "failed") {
         this.finish(
           attempt,
-          failure === "timeout" || failure === "network" ? "network" : "failed"
+          verification.reason === "timeout" || verification.reason === "network"
+            ? "network"
+            : "failed"
         );
         return;
       }
       attempt.committing = true;
       clearTimeout(attempt.timeout);
-      await operations.saveVerified();
+      await operations.saveVerified(verification.email);
       this.finish(attempt);
     } catch {
       this.finish(attempt, "failed");

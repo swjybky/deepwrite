@@ -19,8 +19,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function pickerHarness(featureEnabled = false, longWork = false) {
-  const workId = ref<string | undefined>(longWork ? "longbook_a" : "work-a");
+function pickerHarness(
+  featureEnabled = false,
+  mode: "short" | "script" | "long" = "short"
+) {
+  const workId = ref<string | undefined>(
+    mode === "long" ? "longbook_a" : mode === "script" ? "script-a" : "work-a"
+  );
   const preference = ref(featureEnabled);
   const conversation = useAgentConversation({ api: () => undefined });
   const goLogin = vi.fn();
@@ -31,7 +36,8 @@ function pickerHarness(featureEnabled = false, longWork = false) {
       () => conversation,
       () => preference.value,
       goLogin,
-      () => (longWork ? "long" : undefined)
+      () =>
+        mode === "long" ? "long" : mode === "script" ? "script" : undefined
     )
   )!;
   cleanups.push(conversation.dispose, () => scope.stop());
@@ -81,12 +87,27 @@ describe("Antigravity picker catalog", () => {
 
   it("prepares the selected long work with its current agent", async () => {
     const { antigravity } = stubAntigravityApi(ready);
-    const { picker, conversation } = pickerHarness(true, true);
+    const { picker, conversation } = pickerHarness(true, "long");
     await picker.load("auto");
     await picker.select(`antigravity:${model.id}`);
     expect(antigravity.prepareWork).toHaveBeenCalledExactlyOnceWith(
       "longbook_a",
       "long"
+    );
+    expect(conversation.externalAgent.value).toEqual({
+      provider: "antigravity",
+      model: model.id
+    });
+  });
+
+  it("prepares the selected script work with script workType", async () => {
+    const { antigravity } = stubAntigravityApi(ready);
+    const { picker, conversation } = pickerHarness(true, "script");
+    await picker.load("auto");
+    await picker.select(`antigravity:${model.id}`);
+    expect(antigravity.prepareWork).toHaveBeenCalledExactlyOnceWith(
+      "script-a",
+      "script"
     );
     expect(conversation.externalAgent.value).toEqual({
       provider: "antigravity",

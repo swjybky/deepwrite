@@ -10,6 +10,8 @@ import {
 } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import {
+  ANTIGRAVITY_MATERIAL_INDEX_PATH,
+  ANTIGRAVITY_MATERIAL_RULE_PATH,
   prepareAntigravityMapping,
   readMappingFiles
 } from "./antigravity-mapping";
@@ -588,7 +590,7 @@ describe("Antigravity Core mapping", () => {
     try {
       const store = new FolderCatalogStore({ userDataPath: root });
       await store.migrateSnapshot(catalogFixture());
-      const { cwd } = await prepareAntigravityMapping(
+      const { cwd, subagents } = await prepareAntigravityMapping(
         root,
         {
           ...input,
@@ -613,6 +615,122 @@ describe("Antigravity Core mapping", () => {
       expect(content).not.toContain("inheritMcp");
       expect(content).not.toContain("read_file");
       expect(content).toContain("---\nCompiled preset prompt\n");
+      expect(subagents).toEqual([
+        {
+          id: "preset-1",
+          name: "World Keeper",
+          nativeName: fileName!.replace(/\.md$/u, "")
+        }
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("generates always-on material rules and a read-only materials/INDEX.md with exact paths, and cleans up when unbound", async () => {
+    const root = await makeTemporaryRoot("dw-ag-map-index-");
+    try {
+      const store = new FolderCatalogStore({ userDataPath: root });
+      await store.migrateSnapshot(catalogFixture());
+      const { cwd } = await prepareAntigravityMapping(
+        root,
+        input,
+        store,
+        unusedLong
+      );
+      const manifest = await readMappingFiles(
+        join(cwd, ".deepwrite", "manifest.json"),
+        input.workId
+      );
+      const material = manifest.find(({ kind }) => kind === "material")!;
+      const indexEntry = manifest.find(
+        ({ path }) => path === ANTIGRAVITY_MATERIAL_INDEX_PATH
+      );
+      const ruleEntry = manifest.find(
+        ({ path }) => path === ANTIGRAVITY_MATERIAL_RULE_PATH
+      );
+      expect(indexEntry?.kind).toBe("fixed");
+      expect(ruleEntry?.kind).toBe("fixed");
+
+      const ruleContent = await readFile(
+        join(cwd, ANTIGRAVITY_MATERIAL_RULE_PATH),
+        "utf8"
+      );
+      expect(ruleContent).toContain("trigger: always_on");
+      expect(ruleContent).toContain("人物素材");
+      expect(ruleContent).toContain("守夜人");
+      expect(ruleContent).toContain(`\`${material.path}\``);
+      expect(ruleContent).toContain("守夜人从不在白天出现。");
+      expect(ruleContent).toContain(ANTIGRAVITY_MATERIAL_INDEX_PATH);
+      expect(ruleContent).toContain("never call `read_file` on `materials`");
+
+      const indexContent = await readFile(
+        join(cwd, ANTIGRAVITY_MATERIAL_INDEX_PATH),
+        "utf8"
+      );
+      expect(indexContent).toContain("Total bound material entries: 1");
+      expect(indexContent).toContain(`\`${material.path}\``);
+      expect(
+        await antigravityMappingChanges(root, input.workId, store, unusedLong)
+      ).toEqual([]);
+
+      const book = asCreativeBook((await store.indexSnapshot()).books[0]);
+      await store.updateBook({
+        bookId: book.id,
+        baseProjectRevision: book.projectRevision,
+        linkedMaterialIdsByKind: { character: [] }
+      });
+      await prepareAntigravityMapping(root, input, store, unusedLong);
+      await expect(
+        lstat(join(cwd, ANTIGRAVITY_MATERIAL_INDEX_PATH))
+      ).rejects.toMatchObject({ code: "ENOENT" });
+      const emptyRule = await readFile(
+        join(cwd, ANTIGRAVITY_MATERIAL_RULE_PATH),
+        "utf8"
+      );
+      expect(emptyRule).toContain("No material libraries are currently bound");
+      expect(emptyRule).not.toContain(material.path);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("caps inline material rules under 10 KB for large libraries while keeping materials/INDEX.md complete", async () => {
+    const root = await makeTemporaryRoot("dw-ag-map-large-index-");
+    try {
+      const source = catalogFixture();
+      const baseEntry = source.materials[0]!.entries[0]!;
+      source.materials[0]!.entries = Array.from({ length: 150 }, (_, idx) => ({
+        ...baseEntry,
+        id: `entry-${String(idx + 1).padStart(3, "0")}`,
+        title: `分类梗库条目-${String(idx + 1).padStart(3, "0")}-较长标题测试`,
+        body: `这是第 ${idx + 1} 条素材正文内容，用于验证超长素材列表下规则预算截断与完整索引保留。`
+      }));
+      const store = new FolderCatalogStore({ userDataPath: root });
+      await store.migrateSnapshot(source);
+      const { cwd } = await prepareAntigravityMapping(
+        root,
+        input,
+        store,
+        unusedLong
+      );
+      const ruleContent = await readFile(
+        join(cwd, ANTIGRAVITY_MATERIAL_RULE_PATH),
+        "utf8"
+      );
+      expect(Buffer.byteLength(ruleContent, "utf8")).toBeLessThanOrEqual(
+        10_000
+      );
+      expect(ruleContent).toContain("more material entries omitted here");
+      expect(ruleContent).toContain(ANTIGRAVITY_MATERIAL_INDEX_PATH);
+
+      const indexContent = await readFile(
+        join(cwd, ANTIGRAVITY_MATERIAL_INDEX_PATH),
+        "utf8"
+      );
+      expect(indexContent).toContain("Total bound material entries: 150");
+      expect(indexContent).toContain("分类梗库条目-001-较长标题测试");
+      expect(indexContent).toContain("分类梗库条目-150-较长标题测试");
     } finally {
       await rm(root, { recursive: true, force: true });
     }

@@ -9,6 +9,7 @@ import type {
 import { deepwriteApi } from "../api/deepwrite";
 import { createScopedTranslator } from "../i18n";
 import { formatError, getErrorCode } from "../i18n/errors";
+import { uiConfirm, uiConfirmChoice } from "../ui-confirm";
 import { uiMessage } from "../ui-feedback";
 import { resolveWorkspaceDocumentTitle } from "../utils/fixedWorkspaceDocumentTitle";
 import type { EditorDraftState, WorkspaceDocument } from "../types/workspace";
@@ -21,7 +22,11 @@ import {
   type FloatingDocumentSync
 } from "./floatingDocumentSync";
 import type { EditorCompositionChange } from "./useEditorComposition";
-import type { FloatingDocumentInitialSeed } from "./useFloatingDocuments";
+import type {
+  FloatingCloseResult,
+  FloatingDocumentInitialSeed,
+  FloatingSaveResult
+} from "./useFloatingDocuments";
 
 const AUTO_SAVE_DELAY_MS = 800;
 const LONG_READ_PAGE_CHARACTERS = 256 * 1024;
@@ -34,7 +39,14 @@ export interface FloatingCatalogHostPort {
   ensureLoaded(document: WorkspaceDocument): Promise<WorkspaceDocument>;
   onLiveChange(payload: { id: string; title: string; content: string }): void;
   onCompositionChange(change: EditorCompositionChange): void;
-  saveNow(payload: { id: string; title: string; content: string }): void;
+  saveNow(payload: {
+    id: string;
+    title: string;
+    content: string;
+  }): Promise<void>;
+  drainSaves(): Promise<void>;
+  discardDraft(documentId: string): void;
+  isConflicted(documentId: string): boolean;
   flushAutoSave(documentId: string): Promise<void>;
 }
 
@@ -56,7 +68,6 @@ export interface UseFloatingDocumentSessionOptions {
   longHost: FloatingLongHostPort;
   mysteryHost: FloatingMysteryHostPort;
   isComposing: () => boolean;
-  resetComposition: () => void;
   onExternalContentReplaced: () => void;
   sync?: FloatingDocumentSync | undefined;
 }
@@ -77,6 +88,8 @@ export function useFloatingDocumentSession(
   const loaded = ref(
     source.kind === "catalog" ? true : Boolean(options.initialSeed?.loaded)
   );
+  const removedDraft = ref<"retained" | "discarded">();
+  let lastCatalogDraft: EditorDraftState | undefined;
   const loading = ref(false);
   const saving = ref(false);
   const loadError = ref<string | null>(null);
@@ -89,7 +102,8 @@ export function useFloatingDocumentSession(
 
   let disposed = false;
   let autoSaveTimer: ReturnType<typeof setTimeout> | undefined;
-  let activePersistPromise: Promise<boolean> | null = null;
+  let activePersistPromise: Promise<FloatingSaveResult> | null = null;
+  let pendingClose: Promise<FloatingCloseResult> | undefined;
   let unsubscribeSync: (() => void) | undefined;
 
   const catalogDocument = computed(() =>
@@ -154,6 +168,7 @@ export function useFloatingDocumentSession(
   const effectiveReadOnly = computed(() => {
     const currentWin = options.window();
     return Boolean(
+      removedDraft.value ||
       currentWin.readOnly ||
       isLocked.value ||
       loading.value ||
@@ -163,8 +178,13 @@ export function useFloatingDocumentSession(
   });
 
   const isDirty = computed(() => {
+    if (removedDraft.value) return removedDraft.value === "retained";
     if (source.kind === "catalog") {
-      return Boolean(catalogDraft.value?.dirty);
+      return Boolean(
+        catalogDraft.value?.dirty ||
+        (!catalogDocument.value &&
+          (lastCatalogDraft || localContent.value !== savedContent.value))
+      );
     }
     return loaded.value && localContent.value !== savedContent.value;
   });
@@ -234,7 +254,7 @@ export function useFloatingDocumentSession(
           offset,
           maxCharacters: LONG_READ_PAGE_CHARACTERS
         });
-        if (disposed) return;
+        if (disposed || removedDraft.value) return;
         if (firstPage) {
           assertSameLongReadSnapshot(firstPage, page);
         } else {
@@ -247,7 +267,7 @@ export function useFloatingDocumentSession(
         }
         offset = page.nextOffset;
       }
-      if (!firstPage || disposed) return;
+      if (!firstPage || disposed || removedDraft.value) return;
       const content = chunks.join("");
       const key = longSyncKey(source.bookId, source.fileId);
       const latestPeer = sync.getLongSnapshot(key);
@@ -296,7 +316,7 @@ export function useFloatingDocumentSession(
               bookId: source.bookId,
               target: { ...source.target }
             });
-      if (disposed) return;
+      if (disposed || removedDraft.value) return;
       const key = mysterySyncKey(source.bookId, source.target);
       const latestPeer = sync.getMysterySnapshot(key);
       if (latestPeer?.loaded && latestPeer.revision) {
@@ -336,7 +356,7 @@ export function useFloatingDocumentSession(
         loadError.value = null;
         try {
           const loadedDoc = await options.catalogHost.ensureLoaded(doc);
-          if (!disposed) {
+          if (!disposed && !removedDraft.value) {
             localContent.value =
               catalogDraft.value?.content ?? loadedDoc.content;
             loaded.value = true;
@@ -409,14 +429,14 @@ export function useFloatingDocumentSession(
 
   async function persistLongDocument(
     announceSuccess: boolean
-  ): Promise<boolean> {
-    if (source.kind !== "long") return false;
+  ): Promise<FloatingSaveResult> {
+    if (source.kind !== "long") return "failed";
     if (disposed || effectiveReadOnly.value || options.isComposing()) {
-      return false;
+      return "failed";
     }
-    if (!isDirty.value) return true;
+    if (!isDirty.value) return "saved";
     const api = resolveLongWorkspaceApi();
-    if (!api) return false;
+    if (!api) return "failed";
     cancelAutoSave();
     const key = longSyncKey(source.bookId, source.fileId);
     const submittedContent = localContent.value;
@@ -425,6 +445,7 @@ export function useFloatingDocumentSession(
       let writtenResult: LongWriteDocumentResult | undefined;
       let skipped = false;
       await sync.serializeLongWrite(key, async () => {
+        if (removedDraft.value) return;
         const latestSync = sync.getLongSnapshot(key);
         const latestSaved = latestSync?.savedContent ?? savedContent.value;
         if (submittedContent === latestSaved) {
@@ -456,28 +477,29 @@ export function useFloatingDocumentSession(
       if (announceSuccess && !skipped) {
         uiMessage.success(t("saveSuccess", { title: displayTitle.value }));
       }
-      return !isDirty.value;
+      if (isDirty.value) {
+        scheduleAutoSave();
+        return "changed";
+      }
+      return "saved";
     } catch (error: unknown) {
       uiMessage.error(formatError(error, t("saveFailed")));
-      return false;
+      return "failed";
     } finally {
       saving.value = false;
-      if (!disposed && options.autoSaveEnabled() && isDirty.value) {
-        scheduleAutoSave();
-      }
     }
   }
 
   async function persistMysteryDocument(
     announceSuccess: boolean
-  ): Promise<boolean> {
-    if (source.kind !== "mystery") return false;
+  ): Promise<FloatingSaveResult> {
+    if (source.kind !== "mystery") return "failed";
     if (disposed || effectiveReadOnly.value || options.isComposing()) {
-      return false;
+      return "failed";
     }
-    if (!isDirty.value) return true;
+    if (!isDirty.value) return "saved";
     const api = deepwriteApi()?.mystery;
-    if (!api || mysteryRevision.value === undefined) return false;
+    if (!api || mysteryRevision.value === undefined) return "failed";
     cancelAutoSave();
     const key = mysterySyncKey(source.bookId, source.target);
     const submittedContent = localContent.value;
@@ -486,6 +508,7 @@ export function useFloatingDocumentSession(
       let savedSummary: MysteryBookSummary | undefined;
       let didWrite = false;
       await sync.serializeMysteryWrite(key, async () => {
+        if (removedDraft.value) return;
         const latestSync = sync.getMysterySnapshot(key);
         const latestSaved = latestSync?.savedContent ?? savedContent.value;
         const latestRevision = latestSync?.revision || mysteryRevision.value;
@@ -527,78 +550,162 @@ export function useFloatingDocumentSession(
       if (announceSuccess && didWrite) {
         uiMessage.success(t("saveSuccess", { title: displayTitle.value }));
       }
-      return !isDirty.value;
+      if (isDirty.value) {
+        scheduleAutoSave();
+        return "changed";
+      }
+      return "saved";
     } catch (error: unknown) {
       if (getErrorCode(error) === "mystery.conflict") {
         uiMessage.error(t("saveConflict"));
-      } else {
-        uiMessage.error(formatError(error, t("saveFailed")));
+        return "conflict";
       }
-      return false;
+      uiMessage.error(formatError(error, t("saveFailed")));
+      return "failed";
     } finally {
       saving.value = false;
-      if (!disposed && options.autoSaveEnabled() && isDirty.value) {
-        scheduleAutoSave();
-      }
     }
   }
 
-  function persistDocument(announceSuccess: boolean): Promise<boolean> {
-    if (source.kind === "catalog") {
-      if (effectiveReadOnly.value || isSaving.value || !isDirty.value) {
-        return Promise.resolve(false);
-      }
-      options.catalogHost.saveNow({
+  async function persistCatalogDocument(
+    announceSuccess: boolean
+  ): Promise<FloatingSaveResult> {
+    if (source.kind !== "catalog") return "failed";
+    await options.catalogHost.drainSaves();
+    if (!isDirty.value) return "saved";
+    if (effectiveReadOnly.value || options.isComposing()) return "failed";
+    if (announceSuccess || !options.autoSaveEnabled()) {
+      await options.catalogHost.saveNow({
         id: source.documentId,
-        title: displayTitle.value,
-        content: localContent.value
+        title: catalogDraft.value?.title ?? displayTitle.value,
+        content: catalogDraft.value?.content ?? localContent.value
       });
-      return Promise.resolve(true);
+    } else {
+      await options.catalogHost.flushAutoSave(source.documentId);
     }
+    if (!isDirty.value) return "saved";
+    return options.catalogHost.isConflicted(source.documentId)
+      ? "conflict"
+      : "failed";
+  }
+
+  function persistDocument(
+    announceSuccess: boolean
+  ): Promise<FloatingSaveResult> {
     if (activePersistPromise) return activePersistPromise;
-    const task = (
-      source.kind === "long"
-        ? persistLongDocument(announceSuccess)
-        : persistMysteryDocument(announceSuccess)
-    ).finally(() => {
-      if (activePersistPromise === task) {
-        activePersistPromise = null;
-      }
+    const persist =
+      source.kind === "catalog"
+        ? persistCatalogDocument
+        : source.kind === "long"
+          ? persistLongDocument
+          : persistMysteryDocument;
+    activePersistPromise = persist(announceSuccess).finally(() => {
+      activePersistPromise = null;
     });
-    activePersistPromise = task;
-    return task;
+    return activePersistPromise;
   }
 
   function saveNow(): void {
     void persistDocument(true);
   }
 
-  async function flushBeforeClose(): Promise<void> {
-    options.resetComposition();
-    if (source.kind === "catalog") {
-      if (
-        options.autoSaveEnabled() &&
-        !effectiveReadOnly.value &&
-        isDirty.value
-      ) {
-        await options.catalogHost.flushAutoSave(source.documentId);
-      }
-      return;
-    }
+  function hasPendingChanges(): boolean {
+    return (
+      isDirty.value ||
+      options.isComposing() ||
+      isSaving.value ||
+      activePersistPromise !== null
+    );
+  }
+
+  function retainDraftForRemovedSource(): boolean {
+    if (removedDraft.value) return removedDraft.value === "retained";
+    if (!hasPendingChanges()) return false;
+    cancelAutoSave();
+    const draft = catalogDraft.value ?? lastCatalogDraft;
+    if (draft?.dirty) localContent.value = draft.content;
+    removedDraft.value = "retained";
+    return true;
+  }
+
+  async function prepareToClose(): Promise<FloatingCloseResult> {
+    if (options.isComposing()) return "changed";
+    cancelAutoSave();
     if (activePersistPromise) {
-      await activePersistPromise;
+      const result = await activePersistPromise;
+      if (result === "failed" || result === "conflict") return result;
     }
-    if (
-      options.autoSaveEnabled() &&
-      !effectiveReadOnly.value &&
-      isDirty.value
-    ) {
-      await persistDocument(false);
+    if (source.kind === "catalog") await options.catalogHost.drainSaves();
+    if (!isDirty.value) return "saved";
+    if (removedDraft.value === "retained") {
+      const discard = await uiConfirm({
+        message: t("removedDraft", { title: displayTitle.value }),
+        confirmLabel: t("discard"),
+        danger: true
+      });
+      if (!discard) return "cancelled";
+      if (source.kind === "catalog" && !catalogDocument.value) {
+        options.catalogHost.discardDraft(source.documentId);
+      }
+      localContent.value = savedContent.value;
+      removedDraft.value = "discarded";
+      return "discarded";
     }
+
+    if (!options.autoSaveEnabled()) {
+      const content = localContent.value;
+      const draft = catalogDraft.value;
+      const choice = await uiConfirmChoice({
+        message: t("closePrompt", { title: displayTitle.value }),
+        confirmLabel: t("saveNow"),
+        alternativeLabel: t("discard")
+      });
+      if (choice === "cancel" || disposed) return "cancelled";
+      if (removedDraft.value) return "changed";
+      if (choice === "alternative") {
+        // The decision covers the version shown when the question opened.
+        if (
+          options.isComposing() ||
+          isSaving.value ||
+          localContent.value !== content ||
+          catalogDraft.value !== draft
+        )
+          return "changed";
+        if (source.kind === "catalog") {
+          options.catalogHost.discardDraft(source.documentId);
+        } else {
+          publishContent(savedContent.value);
+          cancelAutoSave();
+        }
+        return "discarded";
+      }
+    }
+    return persistDocument(false);
+  }
+
+  function flushBeforeClose(): Promise<FloatingCloseResult> {
+    pendingClose ??= prepareToClose()
+      .then((result) => {
+        if (result === "changed" || result === "failed")
+          uiMessage.warning(t("closeBlocked"));
+        return result;
+      })
+      .catch((error: unknown): FloatingCloseResult => {
+        uiMessage.error(formatError(error, t("saveFailed")));
+        return "failed";
+      })
+      .finally(() => {
+        pendingClose = undefined;
+      });
+    return pendingClose;
   }
 
   function applyContentUpdate(nextContent: string): void {
     if (effectiveReadOnly.value || localContent.value === nextContent) return;
+    publishContent(nextContent);
+  }
+
+  function publishContent(nextContent: string): void {
     localContent.value = nextContent;
     if (source.kind === "catalog") {
       if (!options.isComposing()) {
@@ -647,10 +754,20 @@ export function useFloatingDocumentSession(
   }
 
   if (source.kind === "catalog") {
+    // Catalog reconciliation can remove the document and its draft in the same tick.
     watch(
-      catalogResolvedContent,
-      (resolved) => {
-        if (options.isComposing()) return;
+      catalogDraft,
+      (draft) => {
+        if (draft) lastCatalogDraft = draft.dirty ? draft : undefined;
+      },
+      { flush: "sync", immediate: true }
+    );
+    watch(
+      [catalogResolvedContent, catalogDocument, catalogDraft],
+      ([resolved, doc, draft]) => {
+        if (removedDraft.value || !doc || options.isComposing()) return;
+        lastCatalogDraft = draft?.dirty ? draft : undefined;
+        savedContent.value = doc.content;
         if (localContent.value !== resolved) {
           localContent.value = resolved;
           options.onExternalContentReplaced();
@@ -663,6 +780,7 @@ export function useFloatingDocumentSession(
       longSyncKey(source.bookId, source.fileId),
       senderId,
       (event) => {
+        if (removedDraft.value) return;
         if (event.type === "live") {
           loaded.value = true;
           if (!options.isComposing() && localContent.value !== event.content) {
@@ -696,6 +814,7 @@ export function useFloatingDocumentSession(
       mysterySyncKey(source.bookId, source.target),
       senderId,
       (event) => {
+        if (removedDraft.value) return;
         if (event.type === "live") {
           loaded.value = true;
           if (!options.isComposing() && localContent.value !== event.content) {
@@ -762,6 +881,8 @@ export function useFloatingDocumentSession(
     applyContentUpdate,
     handleCompositionChange,
     saveNow,
+    hasPendingChanges,
+    retainDraftForRemovedSource,
     flushBeforeClose
   };
 }

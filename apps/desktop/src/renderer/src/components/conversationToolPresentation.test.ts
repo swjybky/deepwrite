@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ensureLocaleLoaded, locale } from "../i18n";
 import type {
   AgentEditProposal,
   AgentToolTrace,
@@ -8,6 +9,7 @@ import {
   approvalItemsForMessage,
   hasWebSources,
   isWebFetchTool,
+  MODEL_QUEUE_LABEL_DELAY_MS,
   processingDisplayItems,
   processingItems,
   processingLabel,
@@ -339,5 +341,171 @@ describe("web fetch tool presentation", () => {
     expect(
       toolDetail(fetchPage("error", "该网页被服务的安全策略拒绝读取。"))
     ).toContain("安全策略");
+  });
+});
+
+describe("processingLabel connecting vs model queued", () => {
+  it("labels only the live run whose stop is awaiting remote confirmation", async () => {
+    const startMs = Date.parse(startedAt);
+    const message: ChatMessage = {
+      id: "reply",
+      role: "assistant",
+      content: "",
+      runId: "current",
+      createdAt: startedAt,
+      status: "streaming"
+    };
+    const now = startMs + 13_000;
+    expect(processingLabel(message, now, "other")).toBe(
+      "模型排队中 · 已等待 13s"
+    );
+    expect(processingLabel(message, now, "current")).toBe(
+      "已请求停止，等待云端确认"
+    );
+    const previousLocale = locale.value;
+    try {
+      await ensureLocaleLoaded("en-US");
+      locale.value = "en-US";
+      expect(processingLabel(message, now, "current")).toBe(
+        "Stop requested. Waiting for cloud confirmation"
+      );
+    } finally {
+      locale.value = previousLocale;
+    }
+  });
+
+  it("shows connecting label instead of model queued while Antigravity session is connecting (zh-CN & en-US)", async () => {
+    const startMs = Date.parse(startedAt);
+    const connectingMessage: ChatMessage = {
+      id: "assistant_ag_1",
+      role: "assistant",
+      content: "",
+      createdAt: startedAt,
+      processingStartedAt: startedAt,
+      status: "streaming",
+      connecting: true,
+      runtime: {
+        provider: "antigravity",
+        model: "gemini-4-neon",
+        mode: "provider"
+      }
+    };
+
+    expect(processingLabel(connectingMessage, startMs + 3_000)).toBe(
+      "正在连接 Antigravity · 已等待 3s"
+    );
+    expect(
+      processingLabel(
+        connectingMessage,
+        startMs + MODEL_QUEUE_LABEL_DELAY_MS + 5_000
+      )
+    ).toBe("正在连接 Antigravity · 已等待 15s");
+
+    const previousLocale = locale.value;
+    try {
+      await ensureLocaleLoaded("en-US");
+      locale.value = "en-US";
+      expect(
+        processingLabel(
+          connectingMessage,
+          startMs + MODEL_QUEUE_LABEL_DELAY_MS + 5_000
+        )
+      ).toBe("Connecting to Antigravity · Waited 15s");
+    } finally {
+      locale.value = previousLocale;
+    }
+  });
+
+  it("shows cloud connecting label for official-agent while connecting (zh-CN & en-US)", async () => {
+    const startMs = Date.parse(startedAt);
+    const connectingMessage: ChatMessage = {
+      id: "assistant_official_1",
+      role: "assistant",
+      content: "",
+      createdAt: startedAt,
+      processingStartedAt: startedAt,
+      status: "streaming",
+      connecting: true,
+      runtime: {
+        provider: "official-agent",
+        model: "gemini-4-neon",
+        mode: "provider"
+      }
+    };
+
+    expect(processingLabel(connectingMessage, startMs + 4_000)).toBe(
+      "正在连接云端 Antigravity · 已等待 4s"
+    );
+    expect(
+      processingLabel(
+        connectingMessage,
+        startMs + MODEL_QUEUE_LABEL_DELAY_MS + 5_000
+      )
+    ).toBe("正在连接云端 Antigravity · 已等待 15s");
+
+    const previousLocale = locale.value;
+    try {
+      await ensureLocaleLoaded("en-US");
+      locale.value = "en-US";
+      expect(processingLabel(connectingMessage, startMs + 4_000)).toBe(
+        "Connecting to Cloud Antigravity · Waited 4s"
+      );
+    } finally {
+      locale.value = previousLocale;
+    }
+  });
+
+  it("switches to processed and then model queued only after the model turn starts without first output", async () => {
+    const startMs = Date.parse(startedAt);
+    const turnStartedAt = new Date(startMs + 12_000).toISOString();
+    const message: ChatMessage = {
+      id: "assistant_ag_2",
+      role: "assistant",
+      content: "",
+      createdAt: startedAt,
+      processingStartedAt: startedAt,
+      modelTurnStartedAt: turnStartedAt,
+      status: "streaming",
+      runtime: {
+        provider: "antigravity",
+        model: "gemini-4-neon",
+        mode: "provider"
+      }
+    };
+
+    // 4s after session/new completed: total elapsed is 16s, but model wait is only 4s (< 10s).
+    expect(processingLabel(message, startMs + 16_000)).toBe("已处理 16秒");
+    // 10s after session/new completed with still no first output: now report model queued.
+    expect(processingLabel(message, startMs + 22_000)).toBe(
+      "模型排队中 · 已等待 10s"
+    );
+
+    const previousLocale = locale.value;
+    try {
+      await ensureLocaleLoaded("en-US");
+      locale.value = "en-US";
+      expect(processingLabel(message, startMs + 22_000)).toBe(
+        "Model queued · Waited 10s"
+      );
+    } finally {
+      locale.value = previousLocale;
+    }
+  });
+
+  it("reports model queued after 10s without output for non-connecting runs", () => {
+    const startMs = Date.parse(startedAt);
+    const message: ChatMessage = {
+      id: "assistant_regular_1",
+      role: "assistant",
+      content: "",
+      createdAt: startedAt,
+      processingStartedAt: startedAt,
+      status: "streaming"
+    };
+
+    expect(processingLabel(message, startMs + 9_000)).toBe("已处理 9秒");
+    expect(processingLabel(message, startMs + MODEL_QUEUE_LABEL_DELAY_MS)).toBe(
+      "模型排队中 · 已等待 10s"
+    );
   });
 });

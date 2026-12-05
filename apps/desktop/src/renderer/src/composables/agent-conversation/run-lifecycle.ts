@@ -41,6 +41,8 @@ type RunLifecycleContext = Pick<
   | "submitting"
   | "stopping"
   | "conversationError"
+  | "officialAgentQueueStatus"
+  | "officialAgentErrorAction"
   | "markRunError"
   | "invalidateAttemptForRun"
   | "options"
@@ -122,6 +124,7 @@ export function markRunError(
   }
   message.status = "error";
   message.errorMessage = messageText;
+  delete message.connecting;
   const completedAt = new Date().toISOString();
   ctx.finalizeRunningSubagents(message, "error", completedAt, messageText);
   finalizeUnfinishedMessageTools(message, completedAt, messageText);
@@ -160,6 +163,7 @@ export function markRunStopped(
     ctx.runMessageIds.set(runId, message.id);
   }
   message.status = "stopped";
+  delete message.connecting;
   const completedAt = new Date().toISOString();
   ctx.finalizeRunningSubagents(
     message,
@@ -254,6 +258,9 @@ export function failProtocol(
   ctx.submitting.value = false;
   ctx.stopping.value = false;
   ctx.conversationError.value = messageText;
+  if (ctx.officialAgentQueueStatus.value?.runId === runId) {
+    ctx.officialAgentQueueStatus.value = null;
+  }
   ctx.userInput.clear(runId);
   ctx.clearIdleTimer();
 }
@@ -262,6 +269,9 @@ export function finishRun(ctx: RunLifecycleContext, runId: string): void {
   rememberBounded(ctx.finishedRunIds, runId);
   if (ctx.activeRunId.value === runId) {
     ctx.activeRunId.value = null;
+  }
+  if (ctx.officialAgentQueueStatus.value?.runId === runId) {
+    ctx.officialAgentQueueStatus.value = null;
   }
   ctx.submitting.value = false;
   ctx.stopping.value = false;

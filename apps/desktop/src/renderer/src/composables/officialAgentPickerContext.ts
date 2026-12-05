@@ -1,5 +1,8 @@
 import { computed, ref, watch, type InjectionKey } from "vue";
-import type { LongAgentId } from "@deepwrite/contracts/renderer";
+import type {
+  LongAgentId,
+  OfficialAgentHost
+} from "@deepwrite/contracts/renderer";
 import { createScopedTranslator } from "../i18n";
 import type { PopupSelectOption } from "../types/popupSelect";
 import { useOfficialAgentSetup } from "./useOfficialAgentSetup";
@@ -21,18 +24,34 @@ export const officialAgentOptionId = (model: string) =>
 export function useOfficialAgentPicker(
   workId: () => string | undefined,
   conversation: () => AgentConversationController | null,
-  target: () => LongAgentId | "short" | "script" | undefined = () => undefined
+  target: () => LongAgentId | "short" | "script" | undefined = () => undefined,
+  openAgentSettings?: () => void
 ) {
   const hasContext = computed(() => Boolean(workId() && conversation()));
   const {
     api,
     state,
+    selectedHost,
     refreshing,
-    refresh: refreshSetup
+    refresh: refreshSetup,
+    selectHost: selectHostSetup
   } = useOfficialAgentSetup(() => hasContext.value);
 
+  const hasSiteApiKey = computed(() => Boolean(state.value?.hasSiteApiKey));
+  const selectedHostUnavailableReason = computed(
+    () => state.value?.selectedHostUnavailableReason
+  );
+  const hosts = computed<OfficialAgentHost[]>(() => state.value?.hosts ?? []);
   const enabled = computed(() =>
-    Boolean(hasContext.value && state.value?.hasApiKey)
+    Boolean(
+      hasContext.value &&
+      hasSiteApiKey.value &&
+      state.value?.selectedHostId &&
+      !selectedHostUnavailableReason.value
+    )
+  );
+  const visibleInPicker = computed(() =>
+    Boolean(hasContext.value && hasSiteApiKey.value)
   );
   const selection = computed(() => {
     if (!workId()) return undefined;
@@ -58,8 +77,9 @@ export function useOfficialAgentPicker(
   async function syncWorkInBackground(force = false): Promise<void> {
     const work = workId();
     const syncTarget = target();
-    if (!enabled.value || !work || !api) return;
-    const syncKey = JSON.stringify([work, syncTarget ?? null]);
+    const hostId = state.value?.selectedHostId;
+    if (!enabled.value || !work || !hostId || !api) return;
+    const syncKey = JSON.stringify([work, syncTarget ?? null, hostId]);
     if (!force && lastSyncedKey === syncKey) return;
     const generationAtStart = ++syncGeneration;
     preparing.value = true;
@@ -78,7 +98,14 @@ export function useOfficialAgentPicker(
 
   const sessionId = () => conversation()?.sessionId.value;
   watch(
-    [enabled, workId, sessionId, target, () => Boolean(selection.value)],
+    [
+      enabled,
+      workId,
+      sessionId,
+      target,
+      () => state.value?.selectedHostId,
+      () => Boolean(selection.value)
+    ],
     ([isEnabled, work]) => {
       if (!isEnabled || !work) {
         lastSyncedKey = undefined;
@@ -92,7 +119,17 @@ export function useOfficialAgentPicker(
   );
 
   const modelOptions = computed<PopupSelectOption[]>(() => {
-    if (!enabled.value) return [];
+    if (!visibleInPicker.value) return [];
+    if (selectedHostUnavailableReason.value || !state.value?.selectedHostId) {
+      return [
+        {
+          value: "official-agent:",
+          label: panelT("hostUnavailablePicker"),
+          group: OFFICIAL_AGENT_MODEL_GROUP,
+          disabled: true
+        }
+      ];
+    }
     if (availableModels.value.length) {
       return availableModels.value.map(({ id, name }) => ({
         value: officialAgentOptionId(id),
@@ -117,10 +154,11 @@ export function useOfficialAgentPicker(
   const modelMissing = computed(() =>
     Boolean(
       selection.value &&
-      state.value?.hasApiKey &&
+      hasSiteApiKey.value &&
       !selectedModel.value &&
-      (state.value.modelsFetchedAt ||
-        state.value.models.length > 0 ||
+      (state.value?.overviewFetchedAt ||
+        (state.value?.models.length ?? 0) > 0 ||
+        selectedHostUnavailableReason.value ||
         disabledSet.value.has(selection.value.model))
     )
   );
@@ -187,15 +225,38 @@ export function useOfficialAgentPicker(
     }
   }
 
+  async function selectHost(hostId: string): Promise<void> {
+    await selectHostSetup(hostId);
+  }
+
   async function refresh(): Promise<void> {
-    if (!enabled.value) return;
+    if (!visibleInPicker.value) return;
     await refreshSetup({ silent: false });
   }
 
+  const queueStatus = computed(
+    () => conversation()?.officialAgentQueueStatus.value ?? null
+  );
+  const pendingRemoteStopRunId = computed(
+    () => conversation()?.pendingRemoteStopRunId.value ?? null
+  );
+  const stopping = computed(() => Boolean(conversation()?.stopping.value));
+  const errorAction = computed(
+    () => conversation()?.officialAgentErrorAction.value ?? null
+  );
+
   return {
     state,
+    hosts,
+    selectedHost,
+    selectedHostUnavailableReason,
     enabled,
+    visibleInPicker,
     selection,
+    queueStatus,
+    stopping,
+    pendingRemoteStopRunId,
+    errorAction,
     preparing,
     loading,
     modelOptions,
@@ -206,10 +267,15 @@ export function useOfficialAgentPicker(
     clear,
     select,
     selectThought,
-    refresh
+    selectHost,
+    refresh,
+    openSettings: openAgentSettings
   };
 }
 
 export const OFFICIAL_AGENT_PICKER_CONTEXT: InjectionKey<
   ReturnType<typeof useOfficialAgentPicker>
 > = Symbol("OfficialAgentPicker");
+
+export const OFFICIAL_AGENT_OPEN_SETTINGS_KEY: InjectionKey<() => void> =
+  Symbol("OfficialAgentOpenSettings");

@@ -1,16 +1,13 @@
 import { lstat, readFile } from "node:fs/promises";
 import {
-  WRITE_APPROVAL_QUESTION_ID,
   type AgentPromptCommandPayload,
-  type AgentRuntimeRef
+  type AgentRuntimeRef,
+  type ExternalAgentRuntime
 } from "@deepwrite/contracts";
 import {
   AsyncEventQueue,
-  buildAntigravityLongTools,
-  buildAntigravityShortTools,
+  createExternalAgentWritingTools,
   renderProposalSettlements,
-  renderWriteApprovalResults,
-  toRuntimeEvents,
   type AgentRunInput,
   type AgentRuntimeEvent,
   type AgentUserInputRequester,
@@ -21,21 +18,38 @@ import { writeJsonAtomic } from "@deepwrite/shared/node";
 import {
   AcpConnection,
   AcpRequestError,
+  AcpTimeoutError,
   ACP_SESSION_TIMEOUT,
   antigravityConfigOptions
 } from "./antigravity-acp";
+import { prepareAntigravityToolDirectory } from "./antigravity-tool-config";
 import { createAntigravityEvents } from "./antigravity-events";
+import { createAntigravitySubagentObserver } from "./antigravity-subagent-observer";
 import { mcpText, openAntigravityMcp } from "./antigravity-mcp";
 import {
   antigravityPermissionReason,
   DW_MCP_TOOL_PREFIX,
+  deepwriteMcpCall,
   permissionOutcome,
   record
 } from "./antigravity-permission";
 
-type Runtime = NonNullable<AgentPromptCommandPayload["antigravityRuntime"]>;
+type Runtime = Extract<ExternalAgentRuntime, { provider: "antigravity" }>;
 type Session = { workId: string; acpSessionId: string; updatedAt: string };
 type Broker = Pick<PiAgentRuntimeAdapter, "waitForUserInput">;
+type AntigravityRunStage =
+  | "prepare"
+  | "initialize"
+  | "session_resume"
+  | "session_new"
+  | "session_configure"
+  | "session_prompt";
+const CONNECT_STAGES = new Set<AntigravityRunStage>([
+  "prepare",
+  "initialize",
+  "session_resume",
+  "session_new"
+]);
 const APPROVAL_WINDOW = 150_000;
 class AntigravityModelMissingError extends Error {}
 
@@ -80,8 +94,6 @@ function permitKey(name: string, args: unknown) {
   )}`;
 }
 
-const mcpEnv = (name: string, value: string) => ({ name, value });
-
 function longPromptContext(input: AgentRunInput, english: boolean): string {
   const work = input.workspaceContext?.longWorkspace;
   if (!work) return "";
@@ -113,7 +125,12 @@ async function executeAntigravity(
   emit: (event: AgentRuntimeEvent) => void
 ) {
   const ids = { runId: input.runId, sessionId: input.sessionId };
-  const events = createAntigravityEvents(ids, runtime, emit);
+  const events = createAntigravityEvents(
+    ids,
+    runtime,
+    emit,
+    launch.subagents ? { subagents: launch.subagents } : undefined
+  );
   const english = input.promptLocale === "en-US";
   const lifecycle = new AbortController();
   const signal = input.signal
@@ -123,10 +140,14 @@ async function executeAntigravity(
     mcpText(english ? "Run cancelled." : "已取消本轮运行。", true);
   let acp: AcpConnection | undefined;
   let mcp: Awaited<ReturnType<typeof openAntigravityMcp>> | undefined;
+  let subagentObserver:
+    ReturnType<typeof createAntigravitySubagentObserver> | undefined;
   let sessionId: string | undefined;
   let cancelTimer: NodeJS.Timeout | undefined;
   let prompting = false;
   let approvals = 0;
+  let stage: AntigravityRunStage = "prepare";
+  let resumeFallbackNotice: string | undefined;
   let stop:
     { result: Record<string, unknown> } | { message: string; code: string };
   const cancel = () => {
@@ -138,7 +159,6 @@ async function executeAntigravity(
     cancelTimer = setTimeout(() => acp?.close(), 10_000);
   };
   input.signal?.addEventListener("abort", cancel, { once: true });
-  events.start();
   try {
     signal.throwIfAborted();
     const requestUserInput: AgentUserInputRequester = (
@@ -157,10 +177,19 @@ async function executeAntigravity(
       });
       return response;
     };
-    const shortTools = input.workspaceContext?.longWorkspace
-      ? undefined
-      : buildAntigravityShortTools(input, requestUserInput);
-    const tools = shortTools ?? buildAntigravityLongTools(input);
+    const tools = createExternalAgentWritingTools(
+      input,
+      runtime,
+      requestUserInput,
+      (event) => {
+        if (event.type === "agent.tool_completed")
+          events.toolResult(
+            event.payload.toolCallId,
+            event.payload.resultSummary
+          );
+        else emit(event);
+      }
+    );
     const activeTools = new Set(
       tools.tools.map(({ name }) => `${DW_MCP_TOOL_PREFIX}${name}`)
     );
@@ -205,63 +234,14 @@ async function executeAntigravity(
           if (deadline.aborted)
             return mcpText("Tool timed out before execution.", true);
           try {
-            const result = await tools.execute(
+            return await tools.execute(
               name,
               toolCallId,
               normalizedArguments(rawArgs),
-              callSignal
-            );
-            if (callSignal.aborted) {
-              shortTools?.settle([toolCallId]);
-              return signal.aborted ? abortResult() : timedOut();
-            }
-            const mapped = toRuntimeEvents(
-              {
-                type: "tool_execution_end",
-                toolName: name,
-                toolCallId,
-                isError: false,
-                result
-              },
-              ids,
-              runtime,
-              `${input.runId}_assistant`
-            );
-            let hasProposal = false;
-            for (const event of mapped) {
-              if (event.type === "workspace.editor_mutation")
-                hasProposal = true;
-              if (event.type !== "agent.tool_completed") emit(event);
-            }
-            if (
-              !shortTools ||
-              !hasProposal ||
-              input.writeApprovalMode === "auto-approve"
-            )
-              return { content: result.content };
-            awaitingApproval = true;
-            const response = await requestUserInput(
-              {
-                toolCallId,
-                source: "write_approval",
-                questions: [
-                  {
-                    id: WRITE_APPROVAL_QUESTION_ID,
-                    question: english
-                      ? "Waiting for review of these changes."
-                      : "等待用户审批本步修改。"
-                  }
-                ],
-                writeApproval: { toolCallIds: [toolCallId] }
-              },
-              callSignal
-            );
-            shortTools.settle([toolCallId], response.writeApproval);
-            return mcpText(
-              renderWriteApprovalResults(
-                response.writeApproval,
-                input.promptLocale
-              )
+              callSignal,
+              () => {
+                awaitingApproval = true;
+              }
             );
           } catch (error) {
             if (signal.aborted) return abortResult();
@@ -298,14 +278,28 @@ async function executeAntigravity(
       }
     });
     signal.throwIfAborted();
-    acp = new AcpConnection(launch);
+    const toolDirectory = await prepareAntigravityToolDirectory(launch);
+    signal.throwIfAborted();
+    const bridgeEnv = {
+      DEEPWRITE_AG_MCP_SOCKET: mcp.endpoint,
+      DEEPWRITE_AG_MCP_TOKEN_FILE: mcp.tokenFile
+    };
+    acp = new AcpConnection(launch, { toolDirectory, env: bridgeEnv });
     acp.onUpdate = (params) => {
-      if (prompting && params.sessionId === sessionId && !signal.aborted)
+      if (prompting && params.sessionId === sessionId && !signal.aborted) {
         events.update(params.update);
+        const update = record(params.update);
+        if (
+          (update.sessionUpdate === "tool_call" ||
+            update.sessionUpdate === "tool_call_update") &&
+          (update.name === "invoke_subagent" || update.name === "send_message")
+        ) {
+          void subagentObserver?.pollNow();
+        }
+      }
     };
     acp.onPermission = async (params) => {
       const tool = record(params.toolCall);
-      const name = typeof tool.name === "string" ? tool.name : "";
       const toolCallId = tool.toolCallId;
       const deny = permissionOutcome(params.options, false);
       if (
@@ -317,11 +311,13 @@ async function executeAntigravity(
       )
         return deny;
       permissionIds.add(toolCallId);
+      if (toolCallId.includes(":")) {
+        await subagentObserver?.pollNow();
+      }
       const reason = await antigravityPermissionReason(
         launch.cwd,
         tool,
-        activeTools,
-        Boolean(shortTools)
+        activeTools
       );
       if (signal.aborted || !prompting) return deny;
       if (reason) {
@@ -330,11 +326,9 @@ async function executeAntigravity(
       }
       const allow = permissionOutcome(params.options, true);
       if (allow.outcome.outcome !== "selected") return deny;
-      if (activeTools.has(name)) {
-        const key = permitKey(
-          name.slice(DW_MCP_TOOL_PREFIX.length),
-          tool.rawInput ?? tool.args
-        );
+      const call = deepwriteMcpCall(tool);
+      if (call) {
+        const key = permitKey(call.name, call.args);
         if (permits.has(key)) {
           events.denied(
             tool,
@@ -349,6 +343,7 @@ async function executeAntigravity(
       }
       return allow;
     };
+    stage = "initialize";
     const initialize = await acp.initialize(signal);
     if (initialize.protocolVersion !== 1)
       throw new Error("Antigravity ACP protocol is not supported.");
@@ -359,11 +354,7 @@ async function executeAntigravity(
           name: "deepwrite",
           command: launch.bridgeCommand,
           args: [launch.bridgeEntry],
-          env: [
-            mcpEnv("ELECTRON_RUN_AS_NODE", "1"),
-            mcpEnv("DEEPWRITE_AG_MCP_SOCKET", mcp.endpoint),
-            mcpEnv("DEEPWRITE_AG_MCP_TOKEN", mcp.token)
-          ]
+          env: [{ name: "ELECTRON_RUN_AS_NODE", value: "1" }]
         }
       ]
     };
@@ -377,6 +368,7 @@ async function executeAntigravity(
         : undefined;
     if (priorId && input.conversationHistoryMode !== "replace") {
       try {
+        stage = "session_resume";
         const establish = await acp.request(
           "session/resume",
           { ...params, sessionId: priorId },
@@ -393,15 +385,14 @@ async function executeAntigravity(
           signal.aborted
         )
           throw error;
-        events.notice(
-          english
-            ? "Could not resume Antigravity. Starting a new session with recent DeepWrite history."
-            : "无法恢复 Antigravity 会话，已用最近的对话记录重新开始。"
-        );
+        resumeFallbackNotice = english
+          ? "Could not resume Antigravity. Starting a new session with recent DeepWrite history."
+          : "无法恢复 Antigravity 会话，已用最近的对话记录重新开始。";
       }
     }
     const restored = Boolean(sessionId);
     if (!sessionId) {
+      stage = "session_new";
       const establish = await acp.request("session/new", params, {
         signal,
         timeout: ACP_SESSION_TIMEOUT
@@ -410,6 +401,7 @@ async function executeAntigravity(
         throw new Error("Antigravity returned no session ID.");
       sessionId = establish.sessionId;
     }
+    stage = "session_configure";
     await acp.request(
       "session/set_mode",
       { sessionId, modeId: "default" },
@@ -481,7 +473,20 @@ async function executeAntigravity(
       )
     ];
     signal.throwIfAborted();
+    subagentObserver = createAntigravitySubagentObserver({
+      home: launch.home,
+      parentSessionId: sessionId,
+      sink: events
+    });
+    await subagentObserver.captureBaseline();
+    signal.throwIfAborted();
+    events.start();
+    if (resumeFallbackNotice) {
+      events.notice(resumeFallbackNotice);
+    }
     prompting = true;
+    stage = "session_prompt";
+    subagentObserver.start();
     stop = {
       result: await acp.request(
         "session/prompt",
@@ -490,6 +495,29 @@ async function executeAntigravity(
       )
     };
   } catch (error) {
+    if (!input.signal?.aborted) {
+      console.warn("Antigravity turn failed", {
+        stage,
+        errorName: error instanceof Error ? error.name : typeof error,
+        ...(error instanceof AcpTimeoutError
+          ? { method: error.method }
+          : error instanceof AcpRequestError
+            ? { reason: error.reason }
+            : {}),
+        networkFailure: Boolean(acp?.networkFailure),
+        message: error instanceof Error ? error.message : String(error)
+      });
+    }
+    const isTimeout =
+      error instanceof AcpTimeoutError ||
+      (error instanceof Error && error.name === "TimeoutError");
+    const isConnectTimeout =
+      isTimeout &&
+      (CONNECT_STAGES.has(stage) ||
+        (error instanceof AcpTimeoutError &&
+          (error.method === "initialize" ||
+            error.method === "session/new" ||
+            error.method === "session/resume")));
     if (error instanceof AntigravityModelMissingError) {
       stop = {
         code: "antigravity.model_missing",
@@ -506,6 +534,17 @@ async function executeAntigravity(
         message: english
           ? "Sign in to Google in Antigravity settings before trying again."
           : "请在 Antigravity 设置中登录 Google 后重试。"
+      };
+    } else if (isTimeout) {
+      stop = {
+        code: "antigravity.network",
+        message: isConnectTimeout
+          ? english
+            ? "Connecting to Antigravity timed out. Check your network or the Antigravity System proxy setting."
+            : "连接 Antigravity 超时，请检查网络或设置中的 Antigravity 系统代理。"
+          : english
+            ? "Antigravity timed out. Check your network or the Antigravity System proxy setting and try again."
+            : "Antigravity 响应超时，请检查网络或 Antigravity 系统代理后重试。"
       };
     } else if (
       acp?.networkFailure ||
@@ -529,9 +568,14 @@ async function executeAntigravity(
     prompting = false;
     input.signal?.removeEventListener("abort", cancel);
     clearTimeout(cancelTimer);
+    await subagentObserver?.stopAndFlush();
     lifecycle.abort();
-    await mcp?.close();
-    acp?.close();
+    try {
+      await mcp?.close();
+    } catch (error) {
+      console.warn("Antigravity MCP cleanup failed", error);
+    }
+    await acp?.close();
   }
   if (input.signal?.aborted)
     events.finish({
@@ -550,8 +594,16 @@ export async function* runAntigravity(
   broker: Broker
 ): AsyncIterable<AgentRuntimeEvent> {
   const queue = new AsyncEventQueue<AgentRuntimeEvent>();
+  // A consumer that stops reading (for example after an invalid event) must
+  // also stop the native turn, or it keeps calling DeepWrite tools unseen.
+  const abandoned = new AbortController();
   const run = executeAntigravity(
-    input,
+    {
+      ...input,
+      signal: input.signal
+        ? AbortSignal.any([input.signal, abandoned.signal])
+        : abandoned.signal
+    },
     selection,
     launch,
     runtime,
@@ -562,6 +614,10 @@ export async function* runAntigravity(
     () => queue.close(),
     () => queue.close()
   );
-  yield* queue;
+  try {
+    yield* queue;
+  } finally {
+    abandoned.abort();
+  }
   await run;
 }

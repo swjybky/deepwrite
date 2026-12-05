@@ -635,7 +635,6 @@ export type * from "./mystery";
 export type * from "./local-backup";
 export type * from "./antigravity";
 export type * from "./official-agent";
-export const DEFAULT_OFFICIAL_AGENT_GATEWAY_URL = "http://127.0.0.1:8787";
 export type { ExternalAgentSelection } from "./session/external-agent";
 export { getDefaultMysteryAgentProfile } from "./mystery/agent-defaults";
 export {
@@ -643,7 +642,10 @@ export {
   MysteryAgentSettingsInputSchema
 } from "./mystery/agent-settings";
 export { MysteryAgentTeamSettingsSchema } from "./mystery/agent-team";
-export { mysteryDocumentTargetKey } from "./renderer-primitives";
+export {
+  mysteryDocumentExistsInManifest,
+  mysteryDocumentTargetKey
+} from "./renderer-primitives";
 export {
   MYSTERY_AGENTS_MD_MAX_CHARACTERS,
   MYSTERY_BOOK_GENRES,
@@ -661,7 +663,6 @@ export {
 } from "./mystery/manifest";
 export {
   mysteryDocumentTitle,
-  mysteryDocumentExistsInManifest,
   previewMysteryWorkspaceOperations
 } from "./mystery/operations";
 export { MysteryWorkspaceRuntimeContextSchema } from "./mystery/runtime-context";

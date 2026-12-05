@@ -273,6 +273,8 @@ export function cloneMessage(message: ChatMessage): ChatMessage {
 
 export function cloneMessageForPersistence(message: ChatMessage): ChatMessage {
   const cloned = cloneMessage(message);
+  delete cloned.connecting;
+  delete cloned.modelTurnStartedAt;
   // Durable conversation history is an observation log. `streaming` only
   // exists in the live UI; restore already treats it as stopped.
   if (cloned.status === "streaming") {

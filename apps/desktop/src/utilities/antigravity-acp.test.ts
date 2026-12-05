@@ -1,8 +1,23 @@
 import { expect, it } from "vitest";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { once } from "node:events";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  utimes,
+  writeFile
+} from "node:fs/promises";
+import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  parseAntigravityAccountEmailFromLog,
+  readAntigravityAccountEmail
+} from "./antigravity-account-email";
+import {
+  AcpConnection,
   antigravityEnvironment,
   readAntigravityCatalog,
   verifyAntigravityAccount
@@ -14,6 +29,8 @@ it("removes provider environment and uses the isolated temp directory", () => {
       PATH: "/synthetic/bin",
       GEMINI_HOME: "/not-used",
       GOOGLE_TOKEN: "invalid",
+      DEEPWRITE_AG_MCP_SOCKET: "stale",
+      DEEPWRITE_AG_MCP_TOKEN_FILE: "stale.token",
       AGY_FLAG: "1",
       AGY_CLI_DISABLE_AUTO_UPDATE: "false",
       AGY_ACP_FORCE_FILE_STORAGE: "1",
@@ -35,19 +52,22 @@ it("removes provider environment and uses the isolated temp directory", () => {
   });
 });
 
-it("uses PAC only for proxy variables not already configured and preserves credential text", () => {
+it("overrides inherited proxy variables with freshly resolved proxyUrl and preserves credential text", () => {
   const proxyUrl = "http://user:fake%3Apass@proxy.example:8123";
   expect(
     antigravityEnvironment(
       "/tmp",
       {
-        https_proxy: "http://override.example:5000",
+        https_proxy: "http://stale.example:5000",
+        HTTP_PROXY: "http://stale.example:5000",
+        All_Proxy: "socks5h://stale.example:5001",
         NO_PROXY: "local.example,localhost"
       },
       proxyUrl
     )
   ).toMatchObject({
-    https_proxy: "http://override.example:5000",
+    HTTPS_PROXY: proxyUrl,
+    https_proxy: proxyUrl,
     HTTP_PROXY: proxyUrl,
     http_proxy: proxyUrl,
     ALL_PROXY: proxyUrl,
@@ -57,7 +77,10 @@ it("uses PAC only for proxy variables not already configured and preserves crede
   });
   expect(
     antigravityEnvironment("/tmp", { https_proxy: "" }, proxyUrl)
-  ).not.toHaveProperty("HTTPS_PROXY");
+  ).toMatchObject({
+    HTTPS_PROXY: proxyUrl,
+    https_proxy: proxyUrl
+  });
 });
 
 it("reports a subprocess spawn failure without exposing the executable or error", async () => {
@@ -72,17 +95,55 @@ it("reports a subprocess spawn failure without exposing the executable or error"
   ).toEqual({ state: "failed", reason: "spawn_failed" });
 });
 
-it.skipIf(process.platform === "win32")(
-  "uses ACP once per catalog and discovers thought levels for each actual model",
-  async () => {
-    const cwd = await mkdtemp(join(await realpath(tmpdir()), "dw-fake-acp-"));
-    try {
-      const executable = join(cwd, "synthetic-acp");
-      await writeFile(
-        executable,
-        `#!/usr/bin/env node
-const readline = require('node:readline');
-const cli = process.argv.slice(2);
+it("waits for the ACP process tree to stop before close resolves", async () => {
+  const cwd = await mkdtemp(join(await realpath(tmpdir()), "dw-acp-tree-"));
+  let acp: AcpConnection | undefined;
+  try {
+    await writeFile(
+      join(cwd, "listener.cjs"),
+      `
+const server = require('node:net').createServer(socket => socket.end());
+server.listen(0, '127.0.0.1', () => process.send(server.address().port));
+setTimeout(() => process.exit(), 15000).unref();
+`
+    );
+    await writeFile(
+      join(cwd, "acp"),
+      `
+require('node:readline').createInterface({ input: process.stdin }).once('line', line => {
+  const child = require('node:child_process').fork('listener.cjs', [], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+  child.once('message', port => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: JSON.parse(line).id, result: { port } }) + '\\n'));
+});
+`
+    );
+    acp = new AcpConnection({
+      executable: process.execPath,
+      home: cwd,
+      cwd,
+      tmp: cwd
+    });
+    const { port } = await acp.initialize();
+    const socket = createConnection(Number(port), "127.0.0.1");
+    await once(socket, "connect");
+    socket.destroy();
+    await Promise.all([acp.close(), acp.close()]);
+    const stopped = createConnection(Number(port), "127.0.0.1");
+    await expect(once(stopped, "connect")).rejects.toMatchObject({
+      code: "ECONNREFUSED"
+    });
+  } finally {
+    await acp?.close();
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+it("uses ACP once per catalog and discovers thought levels for each actual model", async () => {
+  const cwd = await mkdtemp(join(await realpath(tmpdir()), "dw-fake-acp-"));
+  try {
+    await writeFile(
+      join(cwd, "acp"),
+      `const readline = require('node:readline');
+const cli = [require('node:path').basename(process.argv[1]), ...process.argv.slice(2)];
 if (!cli.includes('acp') || !cli.includes('--gemini-dir=' + process.cwd()) || !cli.includes('--app-data-dir=antigravity-acp') || !cli.includes('--sandbox')) process.exit(1);
 const configOptions = (model) => [
   { id: 'model', type: 'select', currentValue: model, options: [{ value: 'first', name: 'First' }, { value: 'second', name: 'Second' }] },
@@ -98,33 +159,36 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   else process.exit(1);
   process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\\n');
 });
-`,
-        { mode: 0o700 }
-      );
-      expect(
-        await readAntigravityCatalog({ executable, cwd, home: cwd, tmp: cwd })
-      ).toEqual({
-        state: "ready",
-        models: [
-          {
-            id: "first",
-            name: "First",
-            defaultThoughtLevel: "low",
-            thoughtLevels: [{ id: "low", name: "Low" }]
-          },
-          {
-            id: "second",
-            name: "Second",
-            defaultThoughtLevel: "xhigh",
-            thoughtLevels: [{ id: "xhigh", name: "Extra High" }]
-          }
-        ]
-      });
-    } finally {
-      await rm(cwd, { recursive: true, force: true });
-    }
+`
+    );
+    expect(
+      await readAntigravityCatalog({
+        executable: process.execPath,
+        cwd,
+        home: cwd,
+        tmp: cwd
+      })
+    ).toEqual({
+      state: "ready",
+      models: [
+        {
+          id: "first",
+          name: "First",
+          defaultThoughtLevel: "low",
+          thoughtLevels: [{ id: "low", name: "Low" }]
+        },
+        {
+          id: "second",
+          name: "Second",
+          defaultThoughtLevel: "xhigh",
+          thoughtLevels: [{ id: "xhigh", name: "Extra High" }]
+        }
+      ]
+    });
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
   }
-);
+});
 
 it.skipIf(process.platform === "win32").each([
   [{ code: -32000, message: "Synthetic auth failure" }, "sign_in_required"],
@@ -177,3 +241,206 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     }
   }
 );
+
+it("parses Google account emails from ACP log lines and degrades safely on empty, invalid, or missing logs", async () => {
+  expect(
+    parseAntigravityAccountEmailFromLog(
+      [
+        "2026-12-04T09:00:00Z INFO applyAuthResult: email=first@example.com, authMethod=oauth, quotaProject=p1",
+        "2026-12-04T09:01:00Z INFO OAuth: authenticated successfully as second@example.com"
+      ].join("\n")
+    )
+  ).toBe("second@example.com");
+
+  expect(
+    parseAntigravityAccountEmailFromLog(
+      [
+        "2026-12-04T09:00:00Z INFO applyAuthResult: email=valid@example.com, authMethod=oauth, quotaProject=p1",
+        "2026-12-04T09:01:00Z INFO applyAuthResult: email=, authMethod=oauth, quotaProject=",
+        "2026-12-04T09:02:00Z INFO OAuth: authenticated successfully as not-an-email"
+      ].join("\n")
+    )
+  ).toBe("valid@example.com");
+
+  expect(
+    parseAntigravityAccountEmailFromLog(
+      [
+        "INFO applyAuthResult: email=, authMethod=oauth, quotaProject=",
+        "INFO OAuth: authenticated successfully as invalid-email"
+      ].join("\n")
+    )
+  ).toBeUndefined();
+
+  const home = await mkdtemp(join(await realpath(tmpdir()), "dw-acp-email-"));
+  try {
+    await expect(readAntigravityAccountEmail(home)).resolves.toBeUndefined();
+
+    const logDir = join(home, "antigravity-acp", "log");
+    await mkdir(logDir, { recursive: true });
+
+    const baseTime = 1_700_000_000_000;
+    const oldLog = join(logDir, "acp-server-100-111.log");
+    const newLogA = join(logDir, "acp-server-200-222.log");
+    const newLogB = join(logDir, "acp-server-201-222.log");
+    await writeFile(
+      oldLog,
+      "INFO OAuth: authenticated successfully as older@example.com\n"
+    );
+    await writeFile(
+      newLogA,
+      "INFO applyAuthResult: email=, authMethod=oauth\n"
+    );
+    await writeFile(
+      newLogB,
+      "INFO applyAuthResult: email=newest@example.com, authMethod=oauth, quotaProject=p2\n"
+    );
+    await utimes(
+      oldLog,
+      new Date(baseTime + 10_000),
+      new Date(baseTime + 10_000)
+    );
+    await utimes(
+      newLogA,
+      new Date(baseTime + 20_000),
+      new Date(baseTime + 20_000)
+    );
+    await utimes(
+      newLogB,
+      new Date(baseTime + 20_000),
+      new Date(baseTime + 20_000)
+    );
+
+    // Startup backfill mode: checks only the newest mtime (tie-broken by filename descending), never traversing oldLog.
+    await expect(readAntigravityAccountEmail(home)).resolves.toBe(
+      "newest@example.com"
+    );
+    await writeFile(newLogB, "INFO OAuth: authenticated successfully as bad\n");
+    await utimes(
+      newLogB,
+      new Date(baseTime + 20_000),
+      new Date(baseTime + 20_000)
+    );
+    await expect(readAntigravityAccountEmail(home)).resolves.toBeUndefined();
+
+    // PID match prefers the newest file ending in -<pid>.log, and falls back to startedAt when absent.
+    await writeFile(
+      oldLog,
+      "INFO OAuth: authenticated successfully as pid-old@example.com\n"
+    );
+    const pidNewest = join(logDir, "acp-server-300-111.log");
+    await writeFile(
+      pidNewest,
+      "INFO OAuth: authenticated successfully as pid-new@example.com\n"
+    );
+    await utimes(
+      oldLog,
+      new Date(baseTime + 10_000),
+      new Date(baseTime + 10_000)
+    );
+    await utimes(
+      pidNewest,
+      new Date(baseTime + 30_000),
+      new Date(baseTime + 30_000)
+    );
+    await expect(
+      readAntigravityAccountEmail(home, {
+        pid: 111,
+        startedAt: baseTime + 50_000
+      })
+    ).resolves.toBe("pid-new@example.com");
+
+    const startedFallback = join(logDir, "acp-server-fallback.log");
+    await writeFile(
+      startedFallback,
+      "INFO applyAuthResult: email=fallback@example.com, authMethod=oauth\n"
+    );
+    await utimes(
+      startedFallback,
+      new Date(baseTime + 49_000),
+      new Date(baseTime + 49_000)
+    );
+    await expect(
+      readAntigravityAccountEmail(home, {
+        pid: 999999,
+        startedAt: baseTime + 50_000
+      })
+    ).resolves.toBe("fallback@example.com");
+
+    // Large log (> 1 MiB): safely reads first 512 KiB without throwing.
+    const bigLog = join(logDir, "acp-server-999-888.log");
+    await writeFile(
+      bigLog,
+      `INFO OAuth: authenticated successfully as large@example.com\n${"x".repeat(1100 * 1024)}\n`
+    );
+    await utimes(
+      bigLog,
+      new Date(baseTime + 90_000),
+      new Date(baseTime + 90_000)
+    );
+    await expect(readAntigravityAccountEmail(home)).resolves.toBe(
+      "large@example.com"
+    );
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+it("attaches Google account email from the spawned ACP server log in verifyAntigravityAccount and readAntigravityCatalog", async () => {
+  const cwd = await mkdtemp(join(await realpath(tmpdir()), "dw-acp-mail-run-"));
+  try {
+    await writeFile(
+      join(cwd, "acp"),
+      `const fs = require('node:fs');
+const path = require('node:path');
+const readline = require('node:readline');
+const logDir = path.join(process.cwd(), 'antigravity-acp', 'log');
+fs.mkdirSync(logDir, { recursive: true });
+const configOptions = [
+  { id: 'model', type: 'select', currentValue: 'first', options: [{ value: 'first', name: 'First' }] },
+  { id: 'thought_level', type: 'select', currentValue: 'low', options: [{ value: 'low', name: 'Low' }] }
+];
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method } = JSON.parse(line);
+  if (method === 'initialize') {
+    fs.writeFileSync(
+      path.join(logDir, 'acp-server-test-' + process.pid + '.log'),
+      '2026-12-04T09:00:00Z INFO OAuth: authenticated successfully as first@example.com\\n' +
+      '2026-12-04T09:00:01Z INFO applyAuthResult: email=active@example.com, authMethod=oauth, quotaProject=p1\\n'
+    );
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { protocolVersion: 1 } }) + '\\n');
+    return;
+  }
+  if (method === 'session/new') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { sessionId: 's1', configOptions } }) + '\\n');
+    return;
+  }
+  process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: {} }) + '\\n');
+});
+`
+    );
+    const input = {
+      executable: process.execPath,
+      cwd,
+      home: cwd,
+      tmp: cwd
+    };
+    await expect(verifyAntigravityAccount(input)).resolves.toEqual({
+      state: "verified",
+      email: "active@example.com"
+    });
+    await expect(readAntigravityCatalog(input)).resolves.toEqual({
+      state: "ready",
+      email: "active@example.com",
+      models: [
+        {
+          id: "first",
+          name: "First",
+          defaultThoughtLevel: "low",
+          thoughtLevels: [{ id: "low", name: "Low" }]
+        }
+      ]
+    });
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});

@@ -62,6 +62,18 @@ export function toEventEnvelope(
     );
   }
 
+  if (event.type === "agent.queue_status") {
+    return createEnvelope(
+      "agent.queue_status",
+      {
+        sessionId: event.sessionId,
+        runId: event.runId,
+        ...event.payload
+      },
+      { id: createId("evt"), context }
+    );
+  }
+
   if (event.type === "agent.context_compaction") {
     return createEnvelope(
       "agent.context_compaction",
@@ -112,7 +124,10 @@ export function toEventEnvelope(
         ...(event.payload.stopReason
           ? { stopReason: event.payload.stopReason }
           : {}),
-        ...(event.payload.usage ? { usage: event.payload.usage } : {})
+        ...(event.payload.usage ? { usage: event.payload.usage } : {}),
+        ...(event.payload.costUsdMicros !== undefined
+          ? { costUsdMicros: event.payload.costUsdMicros }
+          : {})
       },
       { id: createId("evt"), context }
     );

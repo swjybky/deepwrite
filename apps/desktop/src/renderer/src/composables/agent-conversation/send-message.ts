@@ -43,6 +43,8 @@ type SendMessageContext = Pick<
   | "messages"
   | "draft"
   | "conversationError"
+  | "officialAgentQueueStatus"
+  | "officialAgentErrorAction"
   | "isBusy"
   | "hasPendingEditReview"
   | "deferredPersistenceSessions"
@@ -240,24 +242,38 @@ export async function sendMessage(
       : {}),
     status: "completed"
   };
+  const pendingRuntime =
+    externalAgent?.provider === "antigravity" ||
+    externalAgent?.provider === "official-agent"
+      ? {
+          provider: externalAgent.provider,
+          model: externalAgent.model,
+          mode: "provider" as const
+        }
+      : undefined;
   let pendingAssistantId: string | undefined;
   if (preparedRewrite) {
     ctx.runPersistenceBatch(() => {
       ctx.messages.value.splice(preparedRewrite.targetIndex);
       ctx.messages.value.push(userMessage);
-      pendingAssistantId = createPendingAssistantMessage(ctx).id;
+      pendingAssistantId = createPendingAssistantMessage(
+        ctx,
+        pendingRuntime
+      ).id;
     });
     ctx.sessionsRequiringHistoryReplacement.add(sendSessionId);
   } else {
     if (persistenceRetryIndex >= 0)
       ctx.messages.value.splice(persistenceRetryIndex, 1, userMessage);
     else ctx.messages.value.push(userMessage);
-    pendingAssistantId = createPendingAssistantMessage(ctx).id;
+    pendingAssistantId = createPendingAssistantMessage(ctx, pendingRuntime).id;
     if (queued) queued.markSent();
     else ctx.draft.value = "";
   }
   ctx.unconfirmedUserMessageId = userMessage.id;
   ctx.conversationError.value = null;
+  ctx.officialAgentErrorAction.value = null;
+  ctx.officialAgentQueueStatus.value = null;
   ctx.pendingAttemptId.value = attemptId;
   ctx.approvalModeByAttempt.set(
     attemptId,
@@ -431,10 +447,13 @@ export async function sendMessage(
         (!preparedRewrite &&
           externalAgent &&
           (rejectionCode === "antigravity.disabled" ||
-            rejectionCode === "official_agent.not_configured")))
+            rejectionCode?.startsWith("official_agent."))))
     ) {
       ctx.unconfirmedUserMessageId = userMessage.id;
       ctx.draft.value = content;
+    }
+    if (rejectionCode?.startsWith("official_agent.")) {
+      ctx.officialAgentErrorAction.value = "agent_settings";
     }
     const failureHeadline = t(
       savedBeforeSending

@@ -1,4 +1,8 @@
 import { assertRendererVendorGraph } from "./renderer-vendor-graph.mjs";
+import {
+  APP_READY_SINGLE_LOCALE_DATA_BUDGET_BYTES,
+  assertStartupLocaleBudget
+} from "./renderer-locale-budget.mjs";
 import { gzipSync } from "node:zlib";
 import { access, readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join, normalize } from "node:path";
@@ -17,7 +21,6 @@ const APP_READY_JS_BUDGET_BYTES =
   APP_READY_APPLICATION_JS_BUDGET_BYTES + I18N_RUNTIME_JS_BUDGET_BYTES;
 // Startup loads only the active locale before mount; bound both the worst-case
 // single-locale startup payload and the combined shipped locale catalog size.
-const APP_READY_SINGLE_LOCALE_DATA_BUDGET_BYTES = 350_000;
 const APP_READY_LANGUAGE_DATA_BUDGET_BYTES = 845_000;
 const APP_READY_BASELINE_BYTES = 2_504_722;
 
@@ -158,12 +161,7 @@ console.log(
     `combined locales ${localeResources.rawBytes.toLocaleString("en-US")} B raw / ${localeResources.gzipBytes.toLocaleString("en-US")} B gzip; ` +
     `total app-ready JS + startup language data ${(appReady.rawBytes + startupLocale.rawBytes).toLocaleString("en-US")} B raw.`
 );
-if (startupLocale.rawBytes >= APP_READY_SINGLE_LOCALE_DATA_BUDGET_BYTES) {
-  console.error(
-    `Renderer startup single-locale language data (${startupLocale.locale}) exceeds its ${APP_READY_SINGLE_LOCALE_DATA_BUDGET_BYTES.toLocaleString("en-US")} B budget.`
-  );
-  process.exit(1);
-}
+assertStartupLocaleBudget(startupLocale);
 if (localeResources.rawBytes >= APP_READY_LANGUAGE_DATA_BUDGET_BYTES) {
   console.error(
     `Renderer combined language data exceeds its ${APP_READY_LANGUAGE_DATA_BUDGET_BYTES.toLocaleString("en-US")} B budget.`

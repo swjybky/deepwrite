@@ -78,8 +78,15 @@ export function compareAntigravityVersions(a: string, b: string) {
   return 0;
 }
 
+export type AntigravityProbeOptions = {
+  platform?: NodeJS.Platform | undefined;
+  resolveProxy?: (() => Promise<string | undefined>) | undefined;
+  useSystemProxy?: boolean | (() => boolean) | undefined;
+};
+
 export function probeAntigravityExecutable(
-  env = process.env
+  env = process.env,
+  options: AntigravityProbeOptions = {}
 ): AntigravityProbe {
   return async (path, timeout = 3_000) => {
     if (!isAbsolute(path)) return undefined;
@@ -89,16 +96,25 @@ export function probeAntigravityExecutable(
     } catch {
       return undefined;
     }
+    const useSystemProxy =
+      typeof options.useSystemProxy === "function"
+        ? options.useSystemProxy()
+        : (options.useSystemProxy ?? true);
+    const proxyUrl = useSystemProxy
+      ? await options.resolveProxy?.().catch(() => undefined)
+      : undefined;
+    const processEnv = createAntigravityProcessEnvironment(
+      env,
+      tmpdir(),
+      (options.platform ?? process.platform) === "win32",
+      { proxyUrl, useSystemProxy }
+    );
     const output = (args: string[]) =>
       exec(path, args, {
         timeout,
         maxBuffer: 128_000,
         windowsHide: true,
-        env: createAntigravityProcessEnvironment(
-          env,
-          tmpdir(),
-          process.platform === "win32"
-        )
+        env: processEnv
       }).then(
         ({ stdout, stderr }) => `${stdout}\n${stderr}`,
         () => ""

@@ -3,7 +3,9 @@ import { Check } from "typebox/value";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { AgentRunInput, AgentUserInputRequester } from "../runtime-types";
 import {
+  buildScriptWorkspaceTools,
   buildShortWorkspaceTools,
+  createScriptWorkspaceToolSharedState,
   createShortWorkspaceToolSharedState
 } from "./index";
 import { createWritingReader } from "./core-reader";
@@ -14,29 +16,60 @@ export function buildAntigravityShortTools(
   input: AgentRunInput,
   requestUserInput: AgentUserInputRequester
 ) {
-  const workspace = input.workspaceContext?.shortWorkspace;
-  const profile = input.agentProfile;
+  const shortWorkspace = input.workspaceContext?.shortWorkspace;
+  const scriptWorkspace = input.workspaceContext?.scriptWorkspace;
+  const isScript = Boolean(scriptWorkspace);
+  const workspace = scriptWorkspace ?? shortWorkspace;
+  const profile = isScript ? input.scriptAgentProfile : input.agentProfile;
   if (!workspace || !profile || !input.writingCommandExecutor)
     throw new Error(
-      "Antigravity requires an authorized short workspace reader."
+      isScript
+        ? "Antigravity requires an authorized script workspace reader."
+        : "Antigravity requires an authorized short workspace reader."
     );
-  const sharedState = createShortWorkspaceToolSharedState(workspace);
-  const [read, edit] = buildShortWorkspaceTools({
-    workspace,
-    profile,
-    promptLocale: input.promptLocale,
-    writeApprovalMode: input.writeApprovalMode ?? "request-approval",
-    writingReader: createWritingReader(input, workspace.id, "short"),
-    requestUserInput,
-    sharedState,
-    includeAskUserQuestion: false
-  }).filter(({ name }) => name === "read" || name === "edit");
-  if (!read || !edit) throw new Error("Short workspace tools are unavailable.");
+  const sharedState = isScript
+    ? createScriptWorkspaceToolSharedState(scriptWorkspace!)
+    : createShortWorkspaceToolSharedState(shortWorkspace!);
+  const workspaceTools = isScript
+    ? buildScriptWorkspaceTools({
+        workspace: scriptWorkspace!,
+        profile: input.scriptAgentProfile!,
+        promptLocale: input.promptLocale,
+        writeApprovalMode: input.writeApprovalMode ?? "request-approval",
+        writingReader: createWritingReader(
+          input,
+          scriptWorkspace!.id,
+          "script"
+        ),
+        requestUserInput,
+        sharedState,
+        includeAskUserQuestion: false
+      })
+    : buildShortWorkspaceTools({
+        workspace: shortWorkspace!,
+        profile: input.agentProfile!,
+        promptLocale: input.promptLocale,
+        writeApprovalMode: input.writeApprovalMode ?? "request-approval",
+        writingReader: createWritingReader(input, shortWorkspace!.id, "short"),
+        requestUserInput,
+        sharedState,
+        includeAskUserQuestion: false
+      });
+  const [read, edit] = workspaceTools.filter(
+    ({ name }) => name === "read" || name === "edit"
+  );
+  if (!read || !edit)
+    throw new Error(
+      isScript
+        ? "Script workspace tools are unavailable."
+        : "Short workspace tools are unavailable."
+    );
+  const workLabel = isScript ? "script" : "short";
   const list: AgentTool = {
     ...read,
     name: "list",
     label: "List workspace",
-    description: "List the short work's stable document identifiers.",
+    description: `List the ${workLabel} work's stable document identifiers.`,
     parameters: Type.Object({}, { additionalProperties: false }),
     execute: (id, _args, signal) =>
       read.execute(id, { kind: "workspace", id: "workspace" }, signal)
@@ -45,8 +78,7 @@ export function buildAntigravityShortTools(
     ...read,
     name: "search",
     label: "Search a document",
-    description:
-      "Find exact text in a single short work document. First use list for its stable identifier.",
+    description: `Find exact text in a single ${workLabel} work document. First use list for its stable identifier.`,
     parameters: Type.Object(
       {
         kind: Type.String(),
@@ -69,7 +101,7 @@ export function buildAntigravityShortTools(
       };
       const readArgs = { ...target, offset: target.offset ?? 0, limit: 50_000 };
       if (!Check(read.parameters, readArgs))
-        throw new Error("Invalid short work document.");
+        throw new Error(`Invalid ${workLabel} work document.`);
       const result = await read.execute(id, readArgs, signal);
       const matches = result.content
         .flatMap((part) =>

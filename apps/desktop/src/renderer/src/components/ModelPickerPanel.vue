@@ -16,6 +16,7 @@ import {
 } from "../composables/antigravityPickerContext";
 import {
   OFFICIAL_AGENT_MODEL_GROUP,
+  OFFICIAL_AGENT_OPEN_SETTINGS_KEY,
   OFFICIAL_AGENT_PICKER_CONTEXT
 } from "../composables/officialAgentPickerContext";
 import { antigravityT } from "../composables/antigravityLabels";
@@ -211,6 +212,13 @@ const antigravityRefreshLabel = computed(() =>
   )
 );
 const officialAgentPicker = inject(OFFICIAL_AGENT_PICKER_CONTEXT, null);
+const openOfficialAgentSettings = inject(
+  OFFICIAL_AGENT_OPEN_SETTINGS_KEY,
+  null
+);
+const officialAgentHostBadge = computed(
+  () => officialAgentPicker?.selectedHost.value?.name ?? ""
+);
 const officialAgentRefreshLabel = computed(() =>
   officialAgentPicker?.loading.value
     ? officialAgentT("refreshingCloudModels")
@@ -815,8 +823,21 @@ onBeforeUnmount(() => {
               <span
                 v-else-if="group.key === OFFICIAL_AGENT_MODEL_GROUP.key"
                 class="model-picker-native-label"
-                >{{ officialAgentT("cloudAgentBadge") }}</span
+                >{{
+                  officialAgentHostBadge || officialAgentT("cloudAgentBadge")
+                }}</span
               >
+              <button
+                v-if="
+                  group.key === OFFICIAL_AGENT_MODEL_GROUP.key &&
+                  openOfficialAgentSettings
+                "
+                type="button"
+                class="model-picker-host-switch"
+                @click.stop="openOfficialAgentSettings()"
+              >
+                {{ officialAgentT("switchHostAction") }}
+              </button>
               <button
                 v-if="canRefreshGroup(group)"
                 type="button"

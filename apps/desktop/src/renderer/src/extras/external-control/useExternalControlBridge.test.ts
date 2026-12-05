@@ -280,8 +280,8 @@ describe("external control bridge", () => {
     test.dispose();
   });
 
-  it("sends an explicit long Antigravity verification run without resolving a team", async () => {
-    const teamAvailable = vi.fn(() => false);
+  it("sends a long Antigravity run with the team like other models", async () => {
+    const teamAvailable = vi.fn(() => true);
     const test = harness({ teamAvailable });
     const externalAgent = {
       provider: "antigravity",
@@ -298,16 +298,16 @@ describe("external control bridge", () => {
       });
       expect(response).toMatchObject({
         ok: true,
-        result: { mode: "normal", status: "completed" }
+        result: { mode: "team", status: "completed" }
       });
       expect(test.selectExternalAgent).toHaveBeenCalledExactlyOnceWith(
         externalAgent
       );
       expect(test.overrideNextAgentTeamMode.mock.calls).toEqual([
-        ["normal"],
+        ["team"],
         [null]
       ]);
-      expect(teamAvailable).not.toHaveBeenCalled();
+      expect(teamAvailable).toHaveBeenCalled();
     } finally {
       test.dispose();
     }

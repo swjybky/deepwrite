@@ -757,4 +757,58 @@ describe("agent conversation controller: failures-retries-and-timeouts", () => {
       controller.dispose();
     }
   });
+
+  it("marks Antigravity runs as connecting until agent.turn_started arrives", async () => {
+    const deferred = createDeferredApi();
+    const controller = useAgentConversation({
+      api: () => deferred.api,
+      idleTimeoutMs: 10_000
+    });
+    controller.draft.value = "测试 Antigravity 建连阶段";
+    const sessionId = controller.sessionId.value;
+    const runId = "run_ag_connect";
+    const agRuntime = {
+      provider: "antigravity",
+      model: "gemini-4-neon",
+      mode: "provider" as const
+    };
+    const sending = controller.sendMessage(document);
+    deferred.resolveAccepted(0, {
+      sessionId,
+      runId,
+      acceptedAt: "2026-01-01T00:00:00.000Z",
+      runtime: agRuntime
+    });
+    await sending;
+
+    const pending = controller.messages.value.at(-1);
+    expect(pending?.status).toBe("streaming");
+    expect(pending?.connecting).toBe(true);
+    expect(pending?.modelTurnStartedAt).toBeUndefined();
+
+    const turnStartedAt = "2026-01-01T00:00:12.000Z";
+    controller.handleEvent(
+      createEnvelope(
+        "agent.turn_started",
+        {
+          sessionId,
+          runId,
+          messageId: `${runId}_assistant`,
+          turnId: `${runId}:antigravity`,
+          attempt: 1,
+          maxAttempts: 1,
+          runtime: agRuntime
+        },
+        {
+          ...eventOptions(sessionId, runId, "evt_ag_turn_started"),
+          timestamp: turnStartedAt
+        }
+      )
+    );
+
+    const started = controller.messages.value.at(-1);
+    expect(started?.connecting).toBeUndefined();
+    expect(started?.modelTurnStartedAt).toBe(turnStartedAt);
+    controller.dispose();
+  });
 });

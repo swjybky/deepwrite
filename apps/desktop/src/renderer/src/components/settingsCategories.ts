@@ -1,5 +1,4 @@
 import { createScopedTranslator } from "../i18n";
-import { officialAgentT } from "../composables/officialAgentLabels";
 
 const imageT = createScopedTranslator("components.imageModelSettings");
 const webSearchT = createScopedTranslator("components.webSearchSettings");
@@ -131,17 +130,10 @@ export const settingsSections: SettingsSection[] = [
         get label() {
           return t("officialSiteModels");
         },
-        icon: "model"
-      },
-      {
-        id: "site-official-agent",
-        get label() {
-          return officialAgentT("title");
-        },
         get keywords() {
-          return officialAgentT("searchKeywords");
+          return t("officialSiteKeywords");
         },
-        icon: "sparkles"
+        icon: "model"
       },
       {
         id: "voice",

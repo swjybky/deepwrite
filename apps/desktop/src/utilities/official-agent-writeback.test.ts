@@ -76,6 +76,8 @@ describe("Official Agent Core mapping & writeback", () => {
       expect(kinds).toEqual(new Set(["fixed", "material", "skill"]));
       expect(paths).toContain("AGENTS.md");
       expect(paths).toContain(".agents/rules/deepwrite.md");
+      expect(paths).toContain(".agents/rules/materials.md");
+      expect(paths).toContain("materials/INDEX.md");
       expect(paths.filter((p) => p.startsWith(".agents/agents/")).length).toBe(
         2
       );
@@ -253,6 +255,58 @@ describe("Official Agent Core mapping & writeback", () => {
       // Empty dirtyFiles clears pending changes
       writeback.recordDirtyFiles(bundle.workId, []);
       expect(await writeback.listChanges(bundle.workId, store)).toEqual([]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("retains both versions when a fresh mapping and a cloud edit have different base hashes", async () => {
+    const root = await makeTemporaryRoot("dw-oa-fork-");
+    try {
+      const store = new FolderCatalogStore({ userDataPath: root });
+      await store.migrateSnapshot(catalogFixture());
+      const { sources, workId } = await buildWorkMappingSources(
+        baseInput,
+        store,
+        unusedLong
+      );
+      const material = sources.find((source) => source.kind === "material")!;
+      const writeback = createOfficialAgentWritebackStore();
+      writeback.recordSources(workId, sources);
+      const dirty = {
+        path: material.path,
+        baseSha256: sha256("previous shared version"),
+        newSha256: sha256("cloud edit"),
+        content: "cloud edit"
+      };
+      writeback.recordDirtyFiles(workId, [dirty]);
+
+      expect(await writeback.listChanges(workId, store)).toMatchObject([
+        { path: material.path, conflict: true }
+      ]);
+      expect(
+        await writeback.applyWriteback(
+          {
+            workId,
+            entries: [{ path: material.path, action: "apply" }]
+          },
+          store
+        )
+      ).toEqual({
+        results: [{ path: material.path, status: "conflict" }],
+        ackEntries: [],
+        discardPaths: []
+      });
+      expect(
+        (
+          await store.readDocument({
+            target: "document",
+            projectId: material.libraryId!,
+            documentId: material.entryId!
+          })
+        ).content
+      ).toBe(material.content);
+      expect(await writeback.listChanges(workId, store)).toHaveLength(1);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

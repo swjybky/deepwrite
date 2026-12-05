@@ -128,7 +128,9 @@ const activeExternal = computed(() =>
   )
 );
 const displayedOptions = computed(() => {
-  const officialAgentOptions = officialAgent.value?.modelOptions.value ?? [];
+  const officialAgentOptions = officialPicker.value?.visibleInPicker.value
+    ? officialPicker.value.modelOptions.value
+    : [];
   const antigravityOptions = antigravity.value?.modelOptions.value ?? [];
   if (officialAgentOptions.length === 0) {
     return [...props.modelOptions, ...antigravityOptions];

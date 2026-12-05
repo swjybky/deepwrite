@@ -36,7 +36,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mountSettings(enabled = false) {
+function mountSettings(enabled = false, useSystemProxy = true) {
   let setVisible: ((value: boolean) => void) | undefined;
   const disconnect = vi.fn();
   vi.stubGlobal(
@@ -53,7 +53,8 @@ function mountSettings(enabled = false) {
   const store = useSettingsStore(pinia);
   store.markLoaded("general", {
     ...store.generalSettings,
-    experimentalAntigravity: enabled
+    experimentalAntigravity: enabled,
+    experimentalAntigravitySystemProxy: useSystemProxy
   });
   const setEnabled = vi.fn((value: boolean) => {
     store.generalSettings = {
@@ -61,14 +62,25 @@ function mountSettings(enabled = false) {
       experimentalAntigravity: value
     };
   });
+  const setUseSystemProxy = vi.fn((value: boolean) => {
+    store.generalSettings = {
+      ...store.generalSettings,
+      experimentalAntigravitySystemProxy: value
+    };
+  });
   const view = mountAntigravityView(
-    () => h(Panel, { onUpdateEnabled: setEnabled }),
+    () =>
+      h(Panel, {
+        onUpdateEnabled: setEnabled,
+        onUpdateUseSystemProxy: setUseSystemProxy
+      }),
     pinia
   );
   cleanups.push(view.unmount);
   return {
     ...view,
     setEnabled,
+    setUseSystemProxy,
     setVisible: (value: boolean) => setVisible?.(value),
     disconnect
   };
@@ -192,5 +204,174 @@ describe("Antigravity settings", () => {
     root.button("重新下载")!.click();
     expect(antigravity.download).toHaveBeenCalledTimes(2);
     expect(antigravity.install).toHaveBeenCalledOnce();
+  });
+
+  it("auto-loads account quota, renders groups/buckets cleanly, refreshes manually, and preserves previous data on failure", async () => {
+    const initialUsage = {
+      state: "ready" as const,
+      fetchedAt,
+      groups: [
+        {
+          name: "Gemini Models",
+          description:
+            "Models within this group: Gemini 4 Neon, Gemini 4 Carbon",
+          buckets: [
+            {
+              id: "gemini-weekly",
+              name: "Weekly Limit Remaining",
+              window: "weekly",
+              remainingFraction: 0.652,
+              resetAt: "2026-12-08T06:06:31.000Z"
+            },
+            {
+              id: "gemini-5h",
+              name: "Five Hour Limit Remaining",
+              window: "5h",
+              remainingFraction: 1
+            }
+          ]
+        }
+      ]
+    };
+    const { antigravity } = stubAntigravityApi(antigravityState());
+    antigravity.usage.mockResolvedValueOnce(initialUsage);
+
+    const { root } = mountSettings(true);
+    await settle();
+
+    expect(antigravity.usage).toHaveBeenCalledOnce();
+    expect(root.content).toContain("账号额度");
+    expect(root.content).toContain("Gemini Models");
+    expect(root.content).toContain("包含模型：Gemini 4 Neon, Gemini 4 Carbon");
+    expect(root.content).toContain("每周剩余额度");
+    expect(root.content).toContain("65%");
+    expect(root.content).toContain("5 小时剩余额度");
+    expect(root.content).toContain("100%");
+    expect(root.content).toContain("当前满额，尚未开始周期");
+    expect(root.content).not.toContain("1970");
+
+    // Manual refresh fails with timeout -> shows kept message while preserving groups.
+    const pendingRefresh = deferred<
+      | { state: "ready"; fetchedAt: string; groups: [] }
+      | { state: "failed"; reason: "timeout" }
+    >();
+    antigravity.usage.mockReturnValueOnce(pendingRefresh.promise);
+    root.button("刷新额度")!.click();
+    await nextTick();
+    expect(root.content).toContain("正在获取额度…");
+    pendingRefresh.resolve({ state: "failed", reason: "timeout" });
+    await settle();
+
+    expect(antigravity.usage).toHaveBeenCalledTimes(2);
+    expect(root.content).toContain("获取额度超时，请稍后重试");
+    expect(root.content).toContain("以下为");
+    expect(root.content).toContain("Gemini Models");
+    expect(root.content).toContain("65%");
+  });
+
+  it("shows localized sign_in_required failure when initial quota fetch fails", async () => {
+    const { antigravity } = stubAntigravityApi(antigravityState());
+    antigravity.usage.mockResolvedValueOnce({
+      state: "failed",
+      reason: "sign_in_required"
+    });
+
+    const { root } = mountSettings(true);
+    await settle();
+
+    expect(antigravity.usage).toHaveBeenCalledOnce();
+    expect(root.content).toContain(
+      "获取额度失败：尚未登录 Antigravity，请先登录 Google 账号。"
+    );
+  });
+
+  it("renders the system proxy switch enabled by default and emits updates when toggled", async () => {
+    stubAntigravityApi(antigravityState());
+    const view = mountSettings(true);
+    await settle();
+
+    expect(view.root.content).toContain("系统代理");
+    const proxySwitch = view.root.find(
+      (node) =>
+        node.attrs.role === "switch" && node.attrs["aria-label"] === "系统代理"
+    )!;
+    expect(proxySwitch).toBeTruthy();
+    expect(proxySwitch.attrs.checked).toBe(true);
+
+    (proxySwitch.attrs.onChange as (event: unknown) => void)({
+      target: { checked: false }
+    });
+    await nextTick();
+    expect(view.setUseSystemProxy).toHaveBeenCalledWith(false);
+    expect(proxySwitch.attrs.checked).toBe(false);
+  });
+
+  it("displays the Google email when signed in with an email and degrades cleanly when missing or signed out", async () => {
+    const signedInWithEmail = antigravityState({
+      account: {
+        state: "signed_in",
+        lastVerifiedAt: fetchedAt,
+        email: "writer@example.com"
+      }
+    });
+    const { publish } = stubAntigravityApi(signedInWithEmail);
+    const { root } = mountSettings(true);
+    await settle();
+
+    const emailNode = root.find(
+      (node) => node.attrs.class === "antigravity-account-email"
+    );
+    expect(emailNode?.content).toBe("当前邮箱：writer@example.com");
+    expect(emailNode?.attrs.title).toBe("writer@example.com");
+    expect(root.button("检测")).toBeTruthy();
+    expect(root.button("重新登录")).toBeTruthy();
+
+    // Checking state suppresses email display while verification is running.
+    publish(
+      antigravityState({
+        account: {
+          state: "checking",
+          lastVerifiedAt: fetchedAt,
+          email: "writer@example.com"
+        }
+      })
+    );
+    await nextTick();
+    expect(
+      root.find((node) => node.attrs.class === "antigravity-account-email")
+    ).toBeUndefined();
+    expect(root.content).not.toContain("writer@example.com");
+
+    // Signed in without email degrades gracefully while keeping check and relogin actions.
+    publish(
+      antigravityState({
+        account: {
+          state: "signed_in",
+          lastVerifiedAt: fetchedAt
+        }
+      })
+    );
+    await nextTick();
+    expect(
+      root.find((node) => node.attrs.class === "antigravity-account-email")
+    ).toBeUndefined();
+    expect(root.content).not.toContain("当前邮箱");
+    expect(root.button("检测")).toBeTruthy();
+    expect(root.button("重新登录")).toBeTruthy();
+
+    // Signed out hides email and shows login button.
+    publish(
+      antigravityState({
+        account: {
+          state: "signed_out"
+        }
+      })
+    );
+    await nextTick();
+    expect(
+      root.find((node) => node.attrs.class === "antigravity-account-email")
+    ).toBeUndefined();
+    expect(root.content).toContain("未登录");
+    expect(root.button("登录 Google")).toBeTruthy();
   });
 });

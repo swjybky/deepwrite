@@ -32,7 +32,11 @@ export function handleAgentRunControl(
   runtime: PiAgentRuntimeAdapter
 ): CommandResult | undefined {
   if (command.type === "agent.abort") {
-    if (!runs.abort(command.payload.sessionId, command.payload.runId)) {
+    const outcome = runs.abort(
+      command.payload.sessionId,
+      command.payload.runId
+    );
+    if (!outcome) {
       return rejected(
         command,
         "agent.run_not_active",
@@ -45,7 +49,10 @@ export function handleAgentRunControl(
       payload: SessionAbortAcceptedPayloadSchema.parse({
         sessionId: command.payload.sessionId,
         runId: command.payload.runId,
-        abortedAt: nowIso()
+        abortedAt: nowIso(),
+        ...(outcome === "pendingRemoteConfirmation"
+          ? { pendingRemoteConfirmation: true }
+          : {})
       })
     };
   }

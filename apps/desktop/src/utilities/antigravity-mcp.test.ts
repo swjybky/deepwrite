@@ -9,22 +9,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { mcpText, openAntigravityMcp } from "./antigravity-mcp";
 
-it("bridges stdio to the per-run MCP service and rejects invalid, cancelled, and revoked credentials", async () => {
-  const tmp = await mkdtemp(join(tmpdir(), "dw-mcp-"));
-  const controller = new AbortController();
-  const call = vi.fn(async () => mcpText("Synthetic response"));
-  const service = await openAntigravityMcp({
-    tmp,
-    signal: controller.signal,
-    tools: [
-      {
-        name: "read",
-        description: "Read this work",
-        inputSchema: { type: "object" }
-      }
-    ],
-    call
-  });
+function connectBridge(service: { endpoint: string; tokenFile: string }) {
   const worker = spawn(
     process.execPath,
     [
@@ -36,7 +21,7 @@ it("bridges stdio to the per-run MCP service and rejects invalid, cancelled, and
       env: {
         ...process.env,
         DEEPWRITE_AG_MCP_SOCKET: service.endpoint,
-        DEEPWRITE_AG_MCP_TOKEN: service.token
+        DEEPWRITE_AG_MCP_TOKEN_FILE: service.tokenFile
       },
       stdio: ["pipe", "pipe", "pipe"]
     }
@@ -55,6 +40,28 @@ it("bridges stdio to the per-run MCP service and rejects invalid, cancelled, and
       result: unknown;
     };
   };
+  return { worker, rpc };
+}
+
+const tools = [
+  {
+    name: "read",
+    description: "Read this work",
+    inputSchema: { type: "object" }
+  }
+];
+
+it("bridges stdio to the per-run MCP service and rejects invalid, cancelled, and revoked credentials", async () => {
+  const tmp = await mkdtemp(join(tmpdir(), "dw-mcp-"));
+  const controller = new AbortController();
+  const call = vi.fn(async () => mcpText("Synthetic response"));
+  const service = await openAntigravityMcp({
+    tmp,
+    signal: controller.signal,
+    tools,
+    call
+  });
+  const { worker, rpc } = connectBridge(service);
   try {
     if (process.platform !== "win32")
       expect((await stat(service.endpoint)).mode & 0o777).toBe(0o600);
@@ -88,6 +95,45 @@ it("bridges stdio to the per-run MCP service and rejects invalid, cancelled, and
   } finally {
     worker.kill();
     await service.close();
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+it("keeps the second bridge usable when the first run is cancelled in the same directory", async () => {
+  const tmp = await mkdtemp(join(tmpdir(), "dw-mcp-"));
+  const controller = new AbortController();
+  const first = await openAntigravityMcp({
+    tmp,
+    tools,
+    signal: controller.signal,
+    call: async () => mcpText("first")
+  });
+  const second = await openAntigravityMcp({
+    tmp,
+    tools,
+    signal: new AbortController().signal,
+    call: async () => mcpText("second")
+  });
+  const bridge = connectBridge(second);
+  try {
+    expect(first.token).not.toBe(second.token);
+    const wrong = createConnection(second.endpoint);
+    await once(wrong, "connect");
+    const rejected = once(wrong, "close");
+    wrong.write(`${first.token}\n`);
+    await rejected;
+    await bridge.rpc(1, "initialize", {});
+    controller.abort();
+    await first.close();
+    await expect(stat(first.tokenFile)).rejects.toMatchObject({
+      code: "ENOENT"
+    });
+    expect(await bridge.rpc(2, "tools/call", { name: "read" })).toMatchObject({
+      result: mcpText("second")
+    });
+  } finally {
+    bridge.worker.kill();
+    await Promise.all([first.close(), second.close()]);
     await rm(tmp, { recursive: true, force: true });
   }
 });

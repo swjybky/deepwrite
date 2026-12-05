@@ -180,12 +180,12 @@ export async function prepareSyncInitialization(
       ...syncProgressTitle("downloadingSource", { title: revision.title })
     };
     try {
-      const item = await remote.item(metadata.config.spaceId, revision);
-      if (item && options.workspace.supportsItem?.(item) === false) {
-        skippedUnsupportedCount++;
+      if (options.workspace.supportsItem?.(revision) === false) {
+        if (revision.files) skippedUnsupportedCount++;
         baselines[key] = { revision, item: null };
         continue;
       }
+      const item = await remote.item(metadata.config.spaceId, revision);
       if (item) {
         await options.workspace.validate(item);
         items.push(item);
@@ -226,6 +226,12 @@ export async function prepareSyncInitialization(
   for (const { commit } of devices) {
     if (commit.deviceId === source.commit.deviceId) continue;
     for (const [key, revision] of Object.entries(commit.items)) {
+      if (options.workspace.supportsItem?.(revision) === false) {
+        // Replacing local works must not supersede a library this client hides.
+        if (!baselines[key] && commit.deviceId === metadata.deviceId)
+          baselines[key] = { revision, item: null };
+        continue;
+      }
       const baseline = baselines[key];
       const includeDivergent =
         commit.deviceId === metadata.deviceId ||

@@ -10,23 +10,27 @@ import type {
 } from "@deepwrite/contracts";
 import {
   prepareAntigravityLongWork,
-  prepareAntigravityWork,
-  resolveAntigravityProxy
+  prepareAntigravityWork
 } from "../antigravity";
 import {
   AntigravitySetupError,
   type AntigravitySetup
 } from "../antigravity-setup";
+import type {
+  OfficialAgentSessionTokenCache,
+  SiteAgentFetcher
+} from "../deepwrite-site-agent-api";
 import {
   OfficialAgentConfigError,
-  officialAgentWsUrl,
   type OfficialAgentStore
 } from "../official-agent-store";
 import { rejectedAntigravityCommand } from "./antigravity-commands";
 import type { IpcCommandContext } from "./command-types";
 import {
+  assertOfficialAgentScope,
   prepareOfficialAgentMappingBundle,
   rejectedOfficialAgentCommand,
+  resolveOfficialAgentSessionTicket,
   type OfficialAgentActiveWork
 } from "./official-agent-commands";
 
@@ -37,8 +41,13 @@ export type ExternalAgentHostContext = Pick<
   Partial<Pick<IpcCommandContext, "requireGeneralSettingsStore">> & {
     antigravity?: AntigravitySetup;
     antigravityBridgeEntry?: string;
-    officialAgent?: OfficialAgentStore;
-    onOfficialAgentWorkPrepared?: (work: OfficialAgentActiveWork) => void;
+    officialAgent?: OfficialAgentStore | undefined;
+    officialAgentTokenCache?: OfficialAgentSessionTokenCache | undefined;
+    resolveSiteOfficialApiKey?: (() => Promise<string | undefined>) | undefined;
+    officialAgentFetch?: SiteAgentFetcher | undefined;
+    officialAgentSiteApiBaseUrl?: string | undefined;
+    onOfficialAgentWorkPrepared?:
+      ((work: OfficialAgentActiveWork) => void) | undefined;
   };
 
 async function resolveAntigravityTeamMembers(
@@ -60,6 +69,7 @@ async function resolveAntigravityTeamMembers(
 
 async function prepareAntigravityRuntime(
   ctx: ExternalAgentHostContext,
+  setup: AntigravitySetup,
   executable: string,
   payload: SessionPromptCommandPayload,
   locale: PromptLocale,
@@ -117,10 +127,12 @@ async function prepareAntigravityRuntime(
       "Antigravity requires an active short, script, or long work."
     );
   }
-  const proxyUrl = await resolveAntigravityProxy();
+  const useSystemProxy = setup.useSystemProxy;
+  const proxyUrl = await setup.resolveProxy();
   return {
     ...mapping,
     provider: "antigravity",
+    useSystemProxy,
     ...(proxyUrl ? { proxyUrl } : {}),
     executable,
     bridgeCommand: process.execPath,
@@ -141,11 +153,16 @@ export const externalAgentHosts = {
     return {
       requireEnabled: requireSetup,
       async beginRun() {
-        const { executable, release } =
-          await requireSetup().beginRun(selection);
+        const setup = requireSetup();
+        const { executable, release } = await setup.beginRun(selection);
         return {
           release,
-          prepareRuntime: prepareAntigravityRuntime.bind(null, ctx, executable)
+          prepareRuntime: prepareAntigravityRuntime.bind(
+            null,
+            ctx,
+            setup,
+            executable
+          )
         };
       },
       rejected: rejectedAntigravityCommand
@@ -156,17 +173,39 @@ export const externalAgentHosts = {
     selection: ExternalAgentSelection
   ) {
     function requireStore(): OfficialAgentStore {
-      if (!ctx.officialAgent) {
+      if (
+        !ctx.officialAgent ||
+        !ctx.officialAgentTokenCache ||
+        !ctx.resolveSiteOfficialApiKey
+      ) {
         throw new OfficialAgentConfigError(
-          "missing_api_key",
+          "missing_site_api_key",
           "官方智能体尚未初始化，请重启应用后重试。"
         );
       }
       const state = ctx.officialAgent.getStateSync();
-      if (!state.hasApiKey) {
+      if (!state.hasSiteApiKey) {
         throw new OfficialAgentConfigError(
-          "missing_api_key",
-          state.lastError || "请先在设置中配置官方智能体 API Key。"
+          "missing_site_api_key",
+          state.lastError || "请先在「官方小站」配置官方小站 API Key。"
+        );
+      }
+      if (!state.selectedHostId) {
+        throw new OfficialAgentConfigError(
+          "no_host_selected",
+          "请先在「官方小站 → 智能体」选择一个可用服务节点。"
+        );
+      }
+      if (state.selectedHostUnavailableReason === "maintenance") {
+        throw new OfficialAgentConfigError(
+          "host_maintenance",
+          "当前所选云端节点正在维护中，请在「官方小站 → 智能体」切换其他节点。"
+        );
+      }
+      if (state.selectedHostUnavailableReason === "offline") {
+        throw new OfficialAgentConfigError(
+          "host_offline",
+          "当前所选云端节点暂时离线，请在「官方小站 → 智能体」切换其他节点。"
         );
       }
       if (state.disabledModelIds.includes(selection.model)) {
@@ -181,17 +220,16 @@ export const externalAgentHosts = {
       requireEnabled: requireStore,
       async beginRun() {
         const store = requireStore();
-        const apiKey = await store.resolveApiKey();
-        if (!apiKey) {
-          const state = await store.getState();
-          throw new OfficialAgentConfigError(
-            "missing_api_key",
-            state.lastError || "请先在设置中配置官方智能体 API Key。"
-          );
-        }
-        const state = await store.getState();
-        const gatewayUrl = state.gatewayUrl;
-        const wsUrl = officialAgentWsUrl(gatewayUrl);
+        const ticketContext = {
+          store,
+          tokenCache: ctx.officialAgentTokenCache!,
+          resolveSiteApiKey: ctx.resolveSiteOfficialApiKey!,
+          fetch: ctx.officialAgentFetch,
+          siteApiBaseUrl: ctx.officialAgentSiteApiBaseUrl
+        };
+        const ticket = await resolveOfficialAgentSessionTicket(ticketContext);
+        const assertCurrent = () =>
+          assertOfficialAgentScope(ticketContext, ticket.scope, ticket.hostId);
         return {
           release: () => undefined,
           async prepareRuntime(
@@ -203,21 +241,40 @@ export const externalAgentHosts = {
               | undefined,
             longProfile: LongAgentProfile | undefined
           ): Promise<ExternalAgentRuntime> {
-            const bundle = await prepareOfficialAgentMappingBundle(
+            const { bundle, target } = await prepareOfficialAgentMappingBundle(
               ctx,
               payload,
               locale,
               shortProfile,
               longProfile
             );
+            await store.recordWorkHostBinding(
+              bundle.workId,
+              ticket.hostId,
+              assertCurrent
+            );
+            assertCurrent();
+            ctx.onOfficialAgentWorkPrepared?.({
+              workId: bundle.workId,
+              target,
+              scope: ticket.scope,
+              hostId: ticket.hostId
+            });
             return {
               provider: "official-agent",
               workId: bundle.workId,
-              gatewayUrl,
-              wsUrl,
-              apiKey,
+              hostId: ticket.hostId,
+              scope: ticket.scope,
+              hostName: ticket.hostName,
+              wsUrl: ticket.wsUrl,
+              token: ticket.token,
+              tokenExpiresAt: ticket.expiresAt,
+              queueTimeoutSeconds: ticket.queueTimeoutSeconds,
               treeHash: bundle.treeHash,
-              sources: bundle.sources
+              sources: bundle.sources,
+              ...(bundle.subagents?.length
+                ? { subagents: bundle.subagents }
+                : {})
             };
           }
         };

@@ -23,6 +23,7 @@ interface DiskGeneralSettings extends Omit<
   | "contextCompaction"
   | "useNetworkProxy"
   | "experimentalAntigravity"
+  | "experimentalAntigravitySystemProxy"
   | "experimentalDwPreset"
   | "moreFeatures"
   | "versionHistoryEnabled"
@@ -39,6 +40,7 @@ interface DiskGeneralSettings extends Omit<
   contextCompaction?: GeneralSettings["contextCompaction"];
   useNetworkProxy?: boolean;
   experimentalAntigravity?: boolean;
+  experimentalAntigravitySystemProxy?: boolean;
   experimentalDwPreset?: boolean;
   moreFeatures?: GeneralSettings["moreFeatures"];
   versionHistoryEnabled?: boolean;
@@ -124,6 +126,8 @@ export class GeneralSettingsStore {
         contextCompaction: candidate.contextCompaction,
         useNetworkProxy: candidate.useNetworkProxy,
         experimentalAntigravity: candidate.experimentalAntigravity,
+        experimentalAntigravitySystemProxy:
+          candidate.experimentalAntigravitySystemProxy,
         experimentalDwPreset: candidate.experimentalDwPreset,
         workspacePaneLayout: candidate.workspacePaneLayout,
         defaultTextViewMode: candidate.defaultTextViewMode,

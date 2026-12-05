@@ -4,10 +4,18 @@ import { desktopEvents } from "./desktop-events-api";
 
 export const officialAgent: OfficialAgentApi = {
   getState: () => callCommand("officialAgent.getState"),
-  saveConfig: (input) => callCommand("officialAgent.saveConfig", input),
-  clearApiKey: () => callCommand("officialAgent.clearApiKey"),
+  getOverview: () => callCommand("officialAgent.getOverview"),
   refresh: () => callCommand("officialAgent.refresh"),
-  testConnection: () => callCommand("officialAgent.testConnection"),
+  selectHost: (hostId) => callCommand("officialAgent.selectHost", { hostId }),
+  transferQuota: (input) => callCommand("officialAgent.transferQuota", input),
+  listTransfers: (input = {}) =>
+    callCommand("officialAgent.listTransfers", input),
+  listHostProjects: (hostId) =>
+    callCommand("officialAgent.listHostProjects", { hostId }),
+  deleteHostProject: (hostId, workId) =>
+    callCommand("officialAgent.deleteHostProject", { hostId, workId }),
+  testConnection: (hostId) =>
+    callCommand("officialAgent.testConnection", hostId ? { hostId } : {}),
   setModelEnabled: (modelId, enabled) =>
     callCommand("officialAgent.setModelEnabled", { modelId, enabled }),
   syncWork: (workId, target) => {

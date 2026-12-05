@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { mysteryDocumentExistsInManifest } from "../renderer-primitives";
 import {
   CatalogIdSchema,
   CatalogTitleSchema,
@@ -427,33 +428,6 @@ function normalizeOrders<T extends { order: number }>(items: T[]): T[] {
   return [...items]
     .sort((a, b) => a.order - b.order)
     .map((item, position) => ({ ...item, order: position + 1 }));
-}
-
-export function mysteryDocumentExistsInManifest(
-  manifest: Pick<
-    MysteryBookManifest,
-    "truthDocuments" | "roles" | "acts" | "clueRounds"
-  >,
-  target: MysteryDocumentTarget
-): boolean {
-  switch (target.kind) {
-    case "agents_md":
-    case "character_relations":
-    case "public_doc":
-    case "dm_manual":
-      return true;
-    case "truth_doc":
-      return manifest.truthDocuments.some((doc) => doc.id === target.docId);
-    case "role":
-      return manifest.roles.some((role) => role.id === target.roleId);
-    case "player_act":
-      return (
-        manifest.roles.some((role) => role.id === target.roleId) &&
-        manifest.acts.some((act) => act.id === target.actId)
-      );
-    case "clue_round":
-      return manifest.clueRounds.some((round) => round.id === target.roundId);
-  }
 }
 
 export function mysteryDocumentTitle(
@@ -1136,4 +1110,4 @@ function applyWriteToIndex(
   }
 }
 
-export { isMysteryPlayerVisibleTarget };
+export { isMysteryPlayerVisibleTarget, mysteryDocumentExistsInManifest };

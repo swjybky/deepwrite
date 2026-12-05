@@ -4,6 +4,8 @@ import {
   ModelConnectionTestResultSchema,
   ModelTestCancelResultSchema,
   OfficialAgentPingResultSchema,
+  OfficialAgentSessionTokenSchema,
+  type OfficialAgentCredentialScope,
   OfficialAgentSyncWorkResultSchema,
   SessionPromptAcceptedPayloadSchema,
   createEnvelope,
@@ -45,8 +47,40 @@ import {
 import {
   closeOfficialAgentConnections,
   getOfficialAgentClient,
-  pingOfficialAgent
+  pingOfficialAgent,
+  type OfficialAgentTokenRefresher
 } from "./official-agent-ws";
+import type { UtilityCommandHandlerContext } from "./runtime";
+
+function createOfficialAgentTokenRefresher(
+  context: UtilityCommandHandlerContext | undefined,
+  scope: OfficialAgentCredentialScope
+): OfficialAgentTokenRefresher | undefined {
+  if (!context) return undefined;
+  return async (hostId: string) => {
+    const result = await context.requestInternalCommand(
+      "core",
+      createEnvelope(
+        "officialAgent.refreshSessionToken",
+        { hostId, scope, forceRefresh: true },
+        { id: createId("official_agent_ticket") }
+      ),
+      { timeoutMs: 15_000 }
+    );
+    if (result.status !== "accepted") {
+      throw new Error(
+        result.error.message ||
+          "Failed to refresh Official Agent session token."
+      );
+    }
+    const ticket = OfficialAgentSessionTokenSchema.parse(result.payload);
+    return {
+      wsUrl: ticket.wsUrl,
+      token: ticket.token,
+      expiresAt: ticket.expiresAt
+    };
+  };
+}
 
 const externalAgentAdapters = {
   antigravity: { run: runAntigravity, close: closeAntigravityConnections },
@@ -92,10 +126,17 @@ bootUtility("agent", {
       };
     }
     if (command.type === "agent.official_agent_sync") {
-      const client = getOfficialAgentClient(
-        command.payload.wsUrl,
-        command.payload.apiKey
-      );
+      const client = getOfficialAgentClient({
+        scope: command.payload.scope,
+        hostId: command.payload.hostId,
+        wsUrl: command.payload.wsUrl,
+        token: command.payload.token,
+        tokenExpiresAt: command.payload.tokenExpiresAt,
+        refreshToken: createOfficialAgentTokenRefresher(
+          context,
+          command.payload.scope
+        )
+      });
       return {
         status: "accepted",
         requestId: command.id,
@@ -109,10 +150,17 @@ bootUtility("agent", {
       };
     }
     if (command.type === "agent.official_agent_writeback_ack") {
-      const client = getOfficialAgentClient(
-        command.payload.wsUrl,
-        command.payload.apiKey
-      );
+      const client = getOfficialAgentClient({
+        scope: command.payload.scope,
+        hostId: command.payload.hostId,
+        wsUrl: command.payload.wsUrl,
+        token: command.payload.token,
+        tokenExpiresAt: command.payload.tokenExpiresAt,
+        refreshToken: createOfficialAgentTokenRefresher(
+          context,
+          command.payload.scope
+        )
+      });
       if (command.payload.ackEntries.length > 0) {
         await ackCloudWriteback(
           client,
@@ -138,7 +186,17 @@ bootUtility("agent", {
         status: "accepted",
         requestId: command.id,
         payload: OfficialAgentPingResultSchema.parse(
-          await pingOfficialAgent(command.payload.wsUrl, command.payload.apiKey)
+          await pingOfficialAgent({
+            scope: command.payload.scope,
+            hostId: command.payload.hostId,
+            wsUrl: command.payload.wsUrl,
+            token: command.payload.token,
+            tokenExpiresAt: command.payload.tokenExpiresAt,
+            refreshToken: createOfficialAgentTokenRefresher(
+              context,
+              command.payload.scope
+            )
+          })
         )
       };
     }
@@ -262,11 +320,15 @@ bootUtility("agent", {
       return { status: "rejected", requestId: command.id, error: rejection };
     }
 
-    const { runId, signal } = runs.begin(command.payload.sessionId, extras);
     const externalAgent =
       command.type === "agent.prompt"
         ? command.payload.externalAgent
         : undefined;
+    const { runId, signal } = runs.begin(
+      command.payload.sessionId,
+      extras,
+      externalAgent?.provider === "official-agent"
+    );
     const runtimeRef = externalAgent
       ? {
           provider: externalAgent.provider,
@@ -338,7 +400,11 @@ bootUtility("agent", {
                       }
                     )
                   );
-                }
+                },
+                createOfficialAgentTokenRefresher(
+                  context,
+                  externalAgentRuntime.scope
+                )
               )
             : externalAgentAdapters.antigravity.run(
                 createAgentRunInput(command.payload, runId, signal, context),

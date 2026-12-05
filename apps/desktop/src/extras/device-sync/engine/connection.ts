@@ -13,7 +13,20 @@ export async function loadSyncMetadata(
 ): Promise<SyncMetadata> {
   // The store validates what it reads from disk; parsing again would copy the whole state per read.
   const stored = await options.metadata.read();
-  if (stored) return stored;
+  if (stored) {
+    // Older clients synchronized built-in libraries. Keep their published revision
+    // while adopting the same local baseline as a fresh client that skips them.
+    const migrated = Object.entries(stored.baselines).filter(
+      ([, baseline]) =>
+        baseline.item &&
+        options.workspace.supportsItem?.(baseline.item) === false
+    );
+    if (!migrated.length) return stored;
+    const baselines = { ...stored.baselines };
+    for (const [key, { revision }] of migrated)
+      baselines[key] = { revision, item: null };
+    return { ...stored, baselines };
+  }
   const value: SyncMetadata = {
     schemaVersion: 1,
     deviceId: options.runtime.id(),

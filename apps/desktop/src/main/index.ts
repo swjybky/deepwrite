@@ -25,6 +25,7 @@ import {
   LibraryStructureResultSchema,
   MutateAcademicManuscriptResultSchema,
   UpdateAcademicReferenceCardResultSchema,
+  isDeepWriteSiteOfficialModel,
   stripModelCallSnapshot
 } from "@deepwrite/contracts";
 import { nativeMessages, nativeText, setNativeLanguage } from "./native-i18n";
@@ -32,10 +33,15 @@ import { handleSessionCommands } from "./ipc/session-commands";
 import { fetchAntigravity } from "./antigravity";
 import { AntigravitySetup } from "./antigravity-setup";
 import { handleAntigravitySetupCommand } from "./ipc/antigravity-commands";
+import { OfficialAgentSessionTokenCache } from "./deepwrite-site-agent-api";
 import { OfficialAgentStore } from "./official-agent-store";
 import {
   createOfficialAgentDebouncedSync,
+  clearOfficialAgentAccount,
   handleOfficialAgentCommands,
+  refreshOfficialAgentOverview,
+  rejectedOfficialAgentCommand,
+  resolveOfficialAgentSessionTicket,
   syncOfficialAgentWork
 } from "./ipc/official-agent-commands";
 import { handleBookTemplateCommands } from "./ipc/book-template-commands";
@@ -85,7 +91,10 @@ import {
   releaseConversationRuns
 } from "./ipc/conversation-operation-guard";
 import { releaseDrainedAgentRun } from "./ipc/agent-run-drain";
-import { createRendererStateFlushCoordinator } from "./renderer-state-flush";
+import {
+  createRendererStateFlushCoordinator,
+  RendererCloseCancelled
+} from "./renderer-state-flush";
 import {
   DEVELOPMENT_CONTROL_DIRECTORY_ENV,
   EXTERNAL_CONTROL_LAUNCH_FLAG,
@@ -233,8 +242,11 @@ import {
 import { resolveContextCompactionRun } from "./context-compaction-run";
 import { ModelConfigStore } from "./model-config-store";
 import { electronRemoteFetch } from "./electron-remote-fetch";
-import { isTestEnvironment, readOnlyOnlineFetch } from "./test-environment";
-import { applyNetworkProxyPreference } from "./network-proxy-preference";
+import { isTestEnvironment } from "./test-environment";
+import {
+  applyNetworkProxyPreference,
+  waitForNetworkProxyPreference
+} from "./network-proxy-preference";
 import { listRemoteModels } from "./list-remote-models";
 import { ModelUsageStore } from "./model-usage-store";
 import { SoftwareTokenUsageReporter } from "./software-token-usage-reporter";
@@ -374,30 +386,72 @@ let cachedGeneralSettings: GeneralSettings = createDefaultGeneralSettings();
 let officialAgentStore: OfficialAgentStore | undefined;
 let officialAgentStoreDir: string | undefined;
 let unsubscribeOfficialAgentStore: (() => void) | undefined;
+const officialAgentTokenCache = new OfficialAgentSessionTokenCache();
+
+function isLoopbackHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function resolveOfficialAgentSiteApiBaseUrl(): string | undefined {
+  if (!isTestEnvironment(app.isPackaged)) return undefined;
+  const override = process.env.DEEPWRITE_SITE_AGENT_API_BASE_URL?.trim();
+  if (!override || !isLoopbackHttpUrl(override)) return undefined;
+  return override;
+}
+
+async function resolveSiteOfficialApiKey(): Promise<string | undefined> {
+  if (!modelConfigStore) return undefined;
+  const current = await modelConfigStore.list();
+  const configured = current.models.find(
+    (model) => isDeepWriteSiteOfficialModel(model) && model.hasApiKey
+  );
+  if (!configured) return undefined;
+  const resolved = await modelConfigStore.resolveDraftApiKey({
+    id: configured.id
+  });
+  return resolved?.trim() || undefined;
+}
+
 const officialAgentDebouncedSync = createOfficialAgentDebouncedSync(
-  async ({ workId, target }) => {
+  async (work) => {
+    const { workId, target } = work;
     if (quitting || shutdownComplete) return;
     const store = requireOfficialAgentStore();
-    if (!store.hasApiKeySync()) return;
+    const state = store.getStateSync();
+    if (!state.hasSiteApiKey || !state.selectedHostId) return;
     await syncOfficialAgentWork(
       {
         store,
+        tokenCache: officialAgentTokenCache,
+        resolveSiteApiKey: resolveSiteOfficialApiKey,
         request: supervisor.requestCommand.bind(supervisor),
         requireWorkspaceAgentConfigStore,
         requireLongAgentConfigStore,
-        debouncedSync: officialAgentDebouncedSync
+        debouncedSync: officialAgentDebouncedSync,
+        fetch: electronRemoteFetch,
+        siteApiBaseUrl: resolveOfficialAgentSiteApiBaseUrl()
       },
       target === "short" || target === "script"
         ? { workId, workType: target }
-        : { workId, longAgentId: target }
+        : { workId, longAgentId: target },
+      work
     );
   },
   1_500
 );
-const antigravitySetup = new AntigravitySetup({
+const antigravitySetup: AntigravitySetup = new AntigravitySetup({
   userDataPath: app.getPath("userData"),
   allowTestOverrides: isTestEnvironment(app.isPackaged),
-  fetch: fetchAntigravity,
+  fetch: (url, init) =>
+    fetchAntigravity(url, init, antigravitySetup.useSystemProxy),
   request: (target, command, timeout) =>
     supervisor.requestCommand(target, command, timeout),
   hasRun: () =>
@@ -504,6 +558,7 @@ let bookTemplateStore: BookTemplateStore | undefined;
 let storageSettingsService: StorageSettingsService | undefined;
 let quitting = false;
 let shutdownComplete = false;
+let quitWindowCloseAuthorized = false;
 let externalRestartPending = false;
 let externalRestartForce = false;
 let menuBarTray: Tray | undefined;
@@ -572,6 +627,7 @@ const gracefulShutdown = createGracefulShutdown({
         rendererStateFlush.request(mainWindow),
         new Promise<void>((resolve) => setTimeout(resolve, 5_000))
       ]).catch(() => undefined);
+      quitWindowCloseAuthorized = true;
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.close();
         if (!mainWindow.isDestroyed()) mainWindow.destroy();
@@ -581,6 +637,7 @@ const gracefulShutdown = createGracefulShutdown({
     // Storage migration already awaited this flush before accepting the IPC request.
     if (!storageSettingsService?.restartPending)
       await rendererStateFlush.request(mainWindow);
+    quitWindowCloseAuthorized = true;
     mainWindow?.close();
   },
   shutdownUtilities: async (installUpdate) => {
@@ -615,6 +672,7 @@ const gracefulShutdown = createGracefulShutdown({
   },
   cancel(error) {
     quitting = false;
+    quitWindowCloseAuthorized = false;
     externalRestartPending = false;
     externalRestartForce = false;
     if (storageSettingsService?.restartPending) {
@@ -624,6 +682,7 @@ const gracefulShutdown = createGracefulShutdown({
         nativeText("migrationCancelledDetail")
       );
     }
+    if (error instanceof RendererCloseCancelled) return;
     console.warn(
       "DeepWrite shutdown was canceled before conversations were saved:",
       error
@@ -649,6 +708,7 @@ type AgentEventEnvelope = Extract<
       | "agent.evaluation_snapshot"
       | "agent.turn_started"
       | "agent.retry_scheduled"
+      | "agent.queue_status"
       | "agent.context_compaction"
       | "agent.message_delta"
       | "agent.thinking_delta"
@@ -683,6 +743,7 @@ function isAgentEvent(event: SystemEventEnvelope): event is AgentEventEnvelope {
     event.type === "agent.evaluation_snapshot" ||
     event.type === "agent.turn_started" ||
     event.type === "agent.retry_scheduled" ||
+    event.type === "agent.queue_status" ||
     event.type === "agent.context_compaction" ||
     event.type === "agent.message_delta" ||
     event.type === "agent.thinking_delta" ||
@@ -859,10 +920,10 @@ function handleUtilityEvent(
         activeRun?.correlationId ?? validated.context.correlationId
       );
     } else if (
-      // A plan or draw update always follows its tool request, so it never
-      // opens a run.
+      // A plan, draw update, or queue status never opens a run on its own.
       validated.type !== "subagent.planned" &&
       validated.type !== "subagent.draw_updated" &&
+      validated.type !== "agent.queue_status" &&
       !terminalRuns.has(runId) &&
       !activeRuns.has(runId)
     ) {
@@ -964,27 +1025,55 @@ const supervisor: UtilitySupervisor = new UtilitySupervisor({
   },
   internalCommandAuthorize: (context) =>
     authorizeMainInternalCommand(context, activeRuns),
-  internalCommandHandle: async (context) =>
-    (await handleTeamManagementCommand(
-      context,
-      activeRuns,
-      requireAgentTeamConfigStore,
-      (teamId) => {
-        broadcastEvent(
-          SystemEventEnvelopeSchema.parse(
-            createEnvelope(
-              "agentTeams.prompt_saved",
-              { teamId },
-              { id: createId("evt") }
-            )
-          )
+  internalCommandHandle: async (context) => {
+    if (context.message.command.type === "officialAgent.refreshSessionToken") {
+      try {
+        const ticket = await resolveOfficialAgentSessionTicket(
+          {
+            store: requireOfficialAgentStore(),
+            tokenCache: officialAgentTokenCache,
+            resolveSiteApiKey: resolveSiteOfficialApiKey,
+            fetch: electronRemoteFetch,
+            siteApiBaseUrl: resolveOfficialAgentSiteApiBaseUrl()
+          },
+          {
+            hostId: context.message.command.payload.hostId,
+            scope: context.message.command.payload.scope,
+            forceRefresh: context.message.command.payload.forceRefresh ?? true
+          }
         );
-      },
-      async () => teamModelChoices(await requireModelConfigStore().list())
-    )) ??
-    handleBookIdentitySubmission(context, activeRuns, (command) =>
-      supervisor.requestCommand("core", command, 60_000)
-    )
+        return {
+          status: "accepted",
+          requestId: context.message.command.id,
+          payload: ticket
+        };
+      } catch (error) {
+        return rejectedOfficialAgentCommand(context.message.command.id, error);
+      }
+    }
+    return (
+      (await handleTeamManagementCommand(
+        context,
+        activeRuns,
+        requireAgentTeamConfigStore,
+        (teamId) => {
+          broadcastEvent(
+            SystemEventEnvelopeSchema.parse(
+              createEnvelope(
+                "agentTeams.prompt_saved",
+                { teamId },
+                { id: createId("evt") }
+              )
+            )
+          );
+        },
+        async () => teamModelChoices(await requireModelConfigStore().list())
+      )) ??
+      handleBookIdentitySubmission(context, activeRuns, (command) =>
+        supervisor.requestCommand("core", command, 60_000)
+      )
+    );
+  }
 });
 
 function isMainWindowRendererReady(): boolean {
@@ -1096,10 +1185,14 @@ function createMainWindow(): BrowserWindow {
   });
   guardConversationWindowClose(window, {
     skip: () =>
-      quitting || shutdownComplete || cachedGeneralSettings.showInMenuBar,
+      quitWindowCloseAuthorized ||
+      shutdownComplete ||
+      (!quitting && cachedGeneralSettings.showInMenuBar),
     flush: () => rendererStateFlush.request(window),
-    onError: (error) =>
-      console.warn("DeepWrite window close was canceled:", error)
+    onError: (error) => {
+      if (!(error instanceof RendererCloseCancelled))
+        console.warn("DeepWrite window close was canceled:", error);
+    }
   });
   window.webContents.on("did-start-loading", () =>
     rendererStateFlush.reset(windowWebContentsId)
@@ -1235,9 +1328,16 @@ function syncGeneralSettings(settings: GeneralSettings): void {
   setNativeLanguage(settings.language, app.getLocale());
   syncMenuBarTray();
   applyNetworkProxyPreference(settings.useNetworkProxy);
+  antigravitySetup.setUseSystemProxy(
+    settings.experimentalAntigravitySystemProxy
+  );
   antigravitySetup.setEnabled(settings.experimentalAntigravity);
   if (shouldRestartAgent) {
-    void supervisor.restartWorker("agent", "network-proxy-preference");
+    void waitForNetworkProxyPreference()
+      .catch(() => undefined)
+      .then(() =>
+        supervisor.restartWorker("agent", "network-proxy-preference")
+      );
   }
 }
 
@@ -1625,6 +1725,8 @@ function registerIpc(): void {
         const result = await handleOfficialAgentCommands(
           {
             store: requireOfficialAgentStore(),
+            tokenCache: officialAgentTokenCache,
+            resolveSiteApiKey: resolveSiteOfficialApiKey,
             request: supervisor.requestCommand.bind(supervisor),
             broadcastEvent,
             activeRuns,
@@ -1632,6 +1734,7 @@ function registerIpc(): void {
             requireLongAgentConfigStore,
             debouncedSync: officialAgentDebouncedSync,
             fetch: electronRemoteFetch,
+            siteApiBaseUrl: resolveOfficialAgentSiteApiBaseUrl(),
             mainFrame: event.senderFrame === event.sender.mainFrame,
             warn: (message, error) => console.warn(message, error)
           },
@@ -2785,7 +2888,7 @@ function registerIpc(): void {
             command.type === "catalog.removeLibraryEntry" ||
             command.type === "catalog.updateBook"
           ) {
-            if (officialAgentStore?.hasApiKeySync()) {
+            if (officialAgentStore?.getStateSync().hasSiteApiKey) {
               const active = officialAgentDebouncedSync.getActive();
               if (
                 active &&
@@ -2812,14 +2915,19 @@ function registerIpc(): void {
         }
       }
 
+      const mayChangeSiteKey =
+        command.type === "models.save" ||
+        command.type === "models.saveSiteOfficialToken" ||
+        command.type === "models.clearSiteOfficialToken";
+      const previousSiteKey = mayChangeSiteKey
+        ? await resolveSiteOfficialApiKey().catch(() => undefined)
+        : undefined;
       const modelCommandResult = await handleModelCommands(
         {
           requireModelConfigStore,
           requireModelUsageStore,
           listRemoteModels,
-          remoteFetch: isTestEnvironment(app.isPackaged)
-            ? readOnlyOnlineFetch(electronRemoteFetch)
-            : electronRemoteFetch,
+          remoteFetch: electronRemoteFetch,
           supervisor,
           ownerId: event.sender.id,
           modelTestRegistry
@@ -2827,6 +2935,35 @@ function registerIpc(): void {
         command
       );
       if (modelCommandResult) {
+        const currentSiteKey = mayChangeSiteKey
+          ? await resolveSiteOfficialApiKey().catch(() => undefined)
+          : undefined;
+        if (previousSiteKey !== currentSiteKey) {
+          const store = requireOfficialAgentStore();
+          await clearOfficialAgentAccount({
+            store,
+            tokenCache: officialAgentTokenCache,
+            debouncedSync: officialAgentDebouncedSync,
+            request: supervisor.requestCommand.bind(supervisor),
+            warn: (message, error) => console.warn(message, error)
+          });
+          if (currentSiteKey) {
+            store.setHasSiteApiKeySync(true);
+            void refreshOfficialAgentOverview({
+              store,
+              tokenCache: officialAgentTokenCache,
+              resolveSiteApiKey: resolveSiteOfficialApiKey,
+              fetch: electronRemoteFetch,
+              siteApiBaseUrl: resolveOfficialAgentSiteApiBaseUrl(),
+              warn: (message, error) => console.warn(message, error)
+            }).catch((error: unknown) => {
+              console.warn(
+                "DeepWrite failed to refresh official agent overview after saving official site key:",
+                error
+              );
+            });
+          }
+        }
         return modelCommandResult;
       }
 
@@ -3059,8 +3196,12 @@ function registerIpc(): void {
             new URL("./extras/antigravity/bridge-entry.js", import.meta.url)
           ),
           officialAgent: requireOfficialAgentStore(),
-          onOfficialAgentWorkPrepared: ({ workId, target }) =>
-            officialAgentDebouncedSync.remember(workId, target),
+          officialAgentTokenCache,
+          resolveSiteOfficialApiKey,
+          officialAgentFetch: electronRemoteFetch,
+          officialAgentSiteApiBaseUrl: resolveOfficialAgentSiteApiBaseUrl(),
+          onOfficialAgentWorkPrepared: (work) =>
+            officialAgentDebouncedSync.remember(work),
           activeRuns,
           supervisor,
           pendingUsageContexts,
@@ -3268,7 +3409,14 @@ if (!hasSingleInstanceLock) {
       agentTeamMarketplaceClient,
       feedbackClient
     } = services);
-    requireOfficialAgentStore();
+    const initializedOfficialAgentStore = requireOfficialAgentStore();
+    void resolveSiteOfficialApiKey()
+      .then((key) => {
+        initializedOfficialAgentStore.setHasSiteApiKeySync(Boolean(key));
+      })
+      .catch(() => {
+        // Ignore startup key probe errors; officialAgent.getState will re-check.
+      });
     storageSettingsService = createStorageSettingsService({
       locations: storageBootstrap!.locations,
       workspace: requireWorkspaceDirectoryStore,
@@ -3320,6 +3468,7 @@ if (!hasSingleInstanceLock) {
       syncGeneralSettings(
         (await services.generalSettingsStore.list()).settings
       );
+      await waitForNetworkProxyPreference().catch(() => undefined);
     });
     refreshDesktopServices(services, desktopStartup.log);
     updateService.subscribe((state) => {

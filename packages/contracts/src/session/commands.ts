@@ -7,9 +7,9 @@ import {
 } from "../agent-team";
 import { EnvelopeBaseSchema } from "../envelope";
 import {
-  AntigravityRuntimeSchema,
+  ExternalAgentRuntimeSchema,
   ExternalAgentSelectionSchema
-} from "../antigravity";
+} from "./external-agent";
 import { PromptLocaleSchema } from "../prompt-locale";
 import { AcademicAgentProfileSchema } from "../academic-agent-settings";
 import { LibraryAgentProfileSchema } from "../library-agent";
@@ -56,7 +56,7 @@ import {
 } from "./history-limits";
 export * from "./history-limits";
 
-export const SessionConversationHistoryMessageSchema = z.object({
+const SessionConversationHistoryMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
   content: z
     .string()
@@ -116,12 +116,13 @@ export const SessionPromptCommandPayloadSchema = z
     if (
       value.externalAgent &&
       !value.workspaceContext?.shortWorkspace &&
+      !value.workspaceContext?.scriptWorkspace &&
       !value.workspaceContext?.longWorkspace
     ) {
       context.addIssue({
         code: "custom",
         path: ["externalAgent"],
-        message: "Antigravity requires a short or long workspace."
+        message: "Antigravity requires a short, script, or long workspace."
       });
     }
     if (
@@ -175,7 +176,7 @@ export const SessionPromptCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
   }
 });
 
-export const SessionAbortCommandPayloadSchema = z.object({
+const SessionAbortCommandPayloadSchema = z.object({
   sessionId: z.string().min(1),
   runId: z.string().min(1)
 });
@@ -185,7 +186,8 @@ export type SessionAbortCommandPayload = z.infer<
 
 export const SessionAbortAcceptedPayloadSchema =
   SessionAbortCommandPayloadSchema.extend({
-    abortedAt: z.string().datetime()
+    abortedAt: z.string().datetime(),
+    pendingRemoteConfirmation: z.literal(true).optional()
   });
 export type SessionAbortAcceptedPayload = z.infer<
   typeof SessionAbortAcceptedPayloadSchema
@@ -251,7 +253,7 @@ export const SessionUserInputResponseCommandEnvelopeSchema =
 export const AgentPromptCommandPayloadSchema =
   SessionPromptCommandPayloadSchema.extend({
     runtimeConfig: AgentProviderRuntimeConfigSchema.optional(),
-    antigravityRuntime: AntigravityRuntimeSchema.optional(),
+    externalAgentRuntime: ExternalAgentRuntimeSchema.optional(),
     /** Main-resolved language of the system prompt; absent means Chinese. */
     promptLocale: PromptLocaleSchema.optional(),
     /**
@@ -282,22 +284,24 @@ export const AgentPromptCommandPayloadSchema =
     compactionRuntimeConfig: AgentProviderRuntimeConfigSchema.optional()
   }).superRefine((value, context) => {
     const shortWorkspace = value.workspaceContext?.shortWorkspace;
+    const scriptWorkspace = value.workspaceContext?.scriptWorkspace;
     const longWorkspace = value.workspaceContext?.longWorkspace;
     if (
-      Boolean(value.externalAgent) !== Boolean(value.antigravityRuntime) ||
-      (value.antigravityRuntime &&
-        (value.antigravityRuntime.workId !==
-          (shortWorkspace?.id ?? longWorkspace?.bookId) ||
+      value.externalAgent?.provider !== value.externalAgentRuntime?.provider ||
+      (value.externalAgentRuntime &&
+        (value.externalAgentRuntime.workId !==
+          (shortWorkspace?.id ??
+            scriptWorkspace?.id ??
+            longWorkspace?.bookId) ||
           value.runtimeConfig))
     ) {
       context.addIssue({
         code: "custom",
-        path: ["antigravityRuntime"],
+        path: ["externalAgentRuntime"],
         message:
-          "Antigravity runtime must match the active work and cannot use a DeepWrite model."
+          "External agent runtime must match the active work and cannot use a DeepWrite model."
       });
     }
-    const scriptWorkspace = value.workspaceContext?.scriptWorkspace;
     const academicWorkspace = value.workspaceContext?.academicWorkspace;
     const mysteryWorkspace = value.workspaceContext?.mysteryWorkspace;
     if (

@@ -1,4 +1,13 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  utimes,
+  writeFile
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
@@ -12,32 +21,39 @@ import {
   profile,
   workspace
 } from "../../../../packages/pi-runtime-adapter/src/long-agent-tools.test-support";
-import type { AcpConnection } from "./antigravity-acp";
+import { AcpTimeoutError, type AcpConnection } from "./antigravity-acp";
 import { openAntigravityMcp } from "./antigravity-mcp";
 import { runAntigravity } from "./antigravity-run";
 
-const { acpRequests, answerPrompt, notify } = vi.hoisted(() => ({
-  acpRequests: vi.fn<(method: string, params: object) => void>(),
-  answerPrompt:
-    vi.fn<
-      (
-        connection: Pick<AcpConnection, "onPermission">,
-        params: object
-      ) => Promise<{ stopReason: string }>
-    >(),
-  notify: vi.fn()
-}));
+const { acpInitialize, acpLaunch, acpRequests, answerPrompt, notify } =
+  vi.hoisted(() => ({
+    acpInitialize: vi.fn<() => Promise<{ protocolVersion: number }>>(),
+    acpLaunch: vi.fn(),
+    acpRequests: vi.fn<(method: string, params: object) => unknown>(),
+    answerPrompt:
+      vi.fn<
+        (
+          connection: Pick<AcpConnection, "onPermission">,
+          params: object
+        ) => Promise<{ stopReason: string }>
+      >(),
+    notify: vi.fn()
+  }));
 
 vi.mock("./antigravity-acp", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./antigravity-acp")>()),
   AcpConnection: class {
+    constructor(...args: ConstructorParameters<typeof AcpConnection>) {
+      acpLaunch(...args);
+    }
     onPermission?: NonNullable<AcpConnection["onPermission"]>;
     notify = notify;
     async initialize() {
-      return { protocolVersion: 1 };
+      return acpInitialize();
     }
     async request(method: string, params: object) {
-      acpRequests(method, params);
+      const override = acpRequests(method, params);
+      if (override !== undefined) return override;
       if (method === "session/prompt") return answerPrompt(this, params);
       if (method === "session/set_config_option") {
         return {
@@ -58,6 +74,7 @@ vi.mock("./antigravity-mcp", async (importOriginal) => ({
   openAntigravityMcp: vi.fn(async () => ({
     endpoint: "synthetic-endpoint",
     token: "synthetic-token",
+    tokenFile: "synthetic-token-file",
     close: async () => {}
   }))
 }));
@@ -65,6 +82,8 @@ vi.mock("./antigravity-mcp", async (importOriginal) => ({
 let root: string;
 beforeEach(async () => {
   vi.clearAllMocks();
+  acpInitialize.mockResolvedValue({ protocolVersion: 1 });
+  acpRequests.mockReset();
   answerPrompt.mockResolvedValue({ stopReason: "end_turn" });
   root = await mkdtemp(join(tmpdir(), "dw-ag-long-run-"));
 });
@@ -91,6 +110,7 @@ function fixture() {
     longCommandExecutor
   };
   const launch = {
+    provider: "antigravity" as const,
     workId: longWorkspace.bookId,
     cwd: root,
     tmp: root,
@@ -121,7 +141,16 @@ function fixture() {
       events.push(event);
     return events;
   }
-  return { input, launch, body, original, longCommandExecutor, broker, run };
+  return {
+    input,
+    launch,
+    selection,
+    body,
+    original,
+    longCommandExecutor,
+    broker,
+    run
+  };
 }
 
 it.each(["request-approval", "auto-approve"] as const)(
@@ -229,6 +258,93 @@ it.each(["request-approval", "auto-approve"] as const)(
   }
 );
 
+it("reuses a static tool configuration and gives each writing process its own connection", async () => {
+  const { launch, run } = fixture();
+  const tools = join(launch.home, "writing-tools");
+  const file = join(tools, ".agents", "mcp_config.json");
+  const endpoints = ["first", "second", "third"];
+  for (const id of endpoints) {
+    vi.mocked(openAntigravityMcp).mockResolvedValueOnce({
+      endpoint: id,
+      token: "synthetic",
+      tokenFile: id + ".token",
+      close: async () => {}
+    });
+  }
+  const traces = await Promise.all([
+    run({ sessionId: "a" }),
+    run({ sessionId: "b" })
+  ]);
+  expect(traces.map((events) => events.at(-1)?.type)).toEqual([
+    "agent.completed",
+    "agent.completed"
+  ]);
+  expect(JSON.parse(await readFile(file, "utf8"))).toEqual({
+    mcpServers: {
+      deepwrite_work: {
+        command: launch.bridgeCommand,
+        args: [launch.bridgeEntry],
+        env: { ELECTRON_RUN_AS_NODE: "1" }
+      }
+    }
+  });
+  await utimes(file, 1, 1);
+  await run({ sessionId: "b" });
+  expect((await stat(file)).mtimeMs).toBe(1000);
+  for (const id of endpoints)
+    expect(acpLaunch).toHaveBeenCalledWith(launch, {
+      toolDirectory: tools,
+      env: {
+        DEEPWRITE_AG_MCP_SOCKET: id,
+        DEEPWRITE_AG_MCP_TOKEN_FILE: id + ".token"
+      }
+    });
+  expect(acpRequests).toHaveBeenCalledWith("session/new", {
+    cwd: launch.cwd,
+    mcpServers: [
+      {
+        name: "deepwrite",
+        command: launch.bridgeCommand,
+        args: [launch.bridgeEntry],
+        env: [{ name: "ELECTRON_RUN_AS_NODE", value: "1" }]
+      }
+    ]
+  });
+  expect(existsSync(join(launch.cwd, ".agents", "plugins", "deepwrite"))).toBe(
+    false
+  );
+});
+
+it.each([true, false])(
+  "preserves the original turn result when cleanup fails (prompt success %s)",
+  async (success) => {
+    const { run } = fixture();
+    if (!success)
+      answerPrompt.mockRejectedValueOnce(new Error("Synthetic prompt failure"));
+    const busy = Object.assign(new Error("synthetic busy"), { code: "EBUSY" });
+    vi.mocked(openAntigravityMcp).mockResolvedValueOnce({
+      endpoint: "synthetic",
+      token: "synthetic",
+      tokenFile: "synthetic.token",
+      close: async () => {
+        throw busy;
+      }
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const terminal = (await run()).at(-1);
+      expect(terminal).toMatchObject(
+        success
+          ? { type: "agent.completed" }
+          : { type: "agent.error", payload: { code: "antigravity.run_failed" } }
+      );
+      expect(warn).toHaveBeenCalledWith("Antigravity MCP cleanup failed", busy);
+    } finally {
+      warn.mockRestore();
+    }
+  }
+);
+
 it("resumes an ACP session only for the matching work and DeepWrite session", async () => {
   const { input, launch, run } = fixture();
   await writeFile(
@@ -260,4 +376,267 @@ it("resumes an ACP session only for the matching work and DeepWrite session", as
   expect(
     acpRequests.mock.calls.some(([method]) => method === "session/resume")
   ).toBe(false);
+});
+
+it("cancels the native turn when DeepWrite stops reading its events", async () => {
+  const f = fixture();
+  let release!: () => void;
+  answerPrompt.mockImplementationOnce(
+    (connection) =>
+      new Promise((resolve) => {
+        release = () => resolve({ stopReason: "cancelled" });
+        (connection as Pick<AcpConnection, "onUpdate">).onUpdate!({
+          sessionId: "native-long",
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "Story" }
+          }
+        });
+      })
+  );
+  notify.mockImplementationOnce(() => release());
+  for await (const event of runAntigravity(
+    f.input,
+    f.selection,
+    f.launch,
+    { ...f.selection, mode: "provider" },
+    f.broker
+  ))
+    if (event.type === "agent.delta") break;
+  expect(notify).toHaveBeenCalledWith("session/cancel", {
+    sessionId: "native-long"
+  });
+});
+
+it("streams Antigravity subagent lifecycle, tools, and completion from ACP and brain state", async () => {
+  const f = fixture();
+  const brain = join(f.launch.home, "antigravity-acp", "brain");
+  const parentId = "native-long";
+  const childId = "child-sub-1";
+  answerPrompt.mockImplementationOnce(async (connection) => {
+    const onUpdate = (connection as Pick<AcpConnection, "onUpdate">).onUpdate!;
+    onUpdate({
+      sessionId: parentId,
+      update: {
+        sessionUpdate: "tool_call",
+        toolCallId: "call_sub_1",
+        name: "invoke_subagent",
+        args: {
+          TypeName: "entry-1234567890ab",
+          Role: "Critic",
+          Prompt: "检查灯塔段落"
+        },
+        status: "in_progress"
+      }
+    });
+    await mkdir(join(brain, parentId, ".system_generated", "subagents"), {
+      recursive: true
+    });
+    await mkdir(join(brain, parentId, ".system_generated", "messages"), {
+      recursive: true
+    });
+    await mkdir(join(brain, childId, ".system_generated", "messages"), {
+      recursive: true
+    });
+    await mkdir(join(brain, childId, ".system_generated", "logs"), {
+      recursive: true
+    });
+    await writeFile(
+      join(
+        brain,
+        parentId,
+        ".system_generated",
+        "subagents",
+        `${childId}.json`
+      ),
+      JSON.stringify({
+        conversationId: childId,
+        subagentDescriptor: { typeName: "entry-1234567890ab", role: "Critic" },
+        state: "SUBAGENT_STATE_ALIVE"
+      })
+    );
+    await writeFile(
+      join(brain, childId, ".system_generated", "messages", "m1.json"),
+      JSON.stringify({
+        id: "m1",
+        sender: parentId,
+        recipient: childId,
+        timestamp: "2026-12-04T01:00:01Z",
+        content: "检查灯塔段落",
+        sourceMetadata: {
+          tool: { toolCall: { id: "call_sub_1", name: "invoke_subagent" } }
+        }
+      })
+    );
+    onUpdate({
+      sessionId: parentId,
+      update: {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call_sub_1",
+        name: "invoke_subagent",
+        status: "completed"
+      }
+    });
+    await writeFile(
+      join(brain, childId, ".system_generated", "logs", "transcript.jsonl"),
+      `${[
+        {
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          input_tokens: 400,
+          output_tokens: 60,
+          thinking: "正在阅读灯塔段落",
+          tool_calls: [
+            { name: "read_file", args: { Path: '"materials/note.md"' } }
+          ]
+        },
+        {
+          step_index: 2,
+          type: "GENERIC",
+          status: "DONE",
+          content: "1: Beacon Seven"
+        }
+      ]
+        .map((line) => JSON.stringify(line))
+        .join("\n")}\n`
+    );
+    await writeFile(
+      join(brain, parentId, ".system_generated", "messages", "reply.json"),
+      JSON.stringify({
+        id: "reply",
+        sender: childId,
+        recipient: parentId,
+        timestamp: "2026-12-04T01:00:05Z",
+        content: "灯塔段落检查完毕，无逻辑漏洞。"
+      })
+    );
+    return { stopReason: "end_turn" };
+  });
+
+  const events: AgentRuntimeEvent[] = [];
+  for await (const event of runAntigravity(
+    f.input,
+    f.selection,
+    {
+      ...f.launch,
+      subagents: [
+        {
+          id: "member-critic",
+          name: "剧情审稿员",
+          nativeName: "entry-1234567890ab"
+        }
+      ]
+    },
+    { ...f.selection, mode: "provider" },
+    f.broker
+  )) {
+    events.push(event);
+  }
+
+  expect(events.find((e) => e.type === "subagent.started")).toMatchObject({
+    payload: {
+      parentToolCallId: "call_sub_1",
+      subagentId: "member-critic",
+      name: "剧情审稿员",
+      task: "检查灯塔段落"
+    }
+  });
+  expect(
+    events.some(
+      (e) =>
+        e.type === "subagent.activity" &&
+        e.payload.activity.type === "tool_completed" &&
+        e.payload.activity.toolName === "read_file"
+    )
+  ).toBe(true);
+  expect(events.find((e) => e.type === "subagent.completed")).toMatchObject({
+    payload: {
+      parentToolCallId: "call_sub_1",
+      status: "completed",
+      summary: "灯塔段落检查完毕，无逻辑漏洞。",
+      usage: { inputTokens: 400, outputTokens: 60, totalTokens: 460 }
+    }
+  });
+  expect(events.at(-1)?.type).toBe("agent.completed");
+});
+
+it("classifies initialize and session/new AcpTimeoutError as network timeout, logs diagnostics, and delays turn_started until connected", async () => {
+  const { run } = fixture();
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  try {
+    acpInitialize.mockRejectedValueOnce(new AcpTimeoutError("initialize"));
+    const initEvents = await run({ promptLocale: "zh-CN" });
+    expect(initEvents.some((e) => e.type === "agent.turn_started")).toBe(false);
+    expect(initEvents.at(-1)).toMatchObject({
+      type: "agent.error",
+      payload: {
+        code: "antigravity.network",
+        message:
+          "连接 Antigravity 超时，请检查网络或设置中的 Antigravity 系统代理。"
+      }
+    });
+    expect(warn).toHaveBeenCalledWith(
+      "Antigravity turn failed",
+      expect.objectContaining({
+        stage: "initialize",
+        errorName: "AcpTimeoutError",
+        method: "initialize"
+      })
+    );
+
+    warn.mockClear();
+    acpRequests.mockImplementation((method) => {
+      if (method === "session/new") {
+        return Promise.reject(new AcpTimeoutError("session/new"));
+      }
+      return undefined;
+    });
+    const sessionEvents = await run({ promptLocale: "en-US" });
+    expect(sessionEvents.some((e) => e.type === "agent.turn_started")).toBe(
+      false
+    );
+    expect(sessionEvents.at(-1)).toMatchObject({
+      type: "agent.error",
+      payload: {
+        code: "antigravity.network",
+        message:
+          "Connecting to Antigravity timed out. Check your network or the Antigravity System proxy setting."
+      }
+    });
+    expect(warn).toHaveBeenCalledWith(
+      "Antigravity turn failed",
+      expect.objectContaining({
+        stage: "session_new",
+        errorName: "AcpTimeoutError",
+        method: "session/new"
+      })
+    );
+
+    warn.mockClear();
+    acpRequests.mockReset();
+    answerPrompt.mockRejectedValueOnce(new AcpTimeoutError("session/prompt"));
+    const promptTimeoutEvents = await run({ promptLocale: "zh-CN" });
+    expect(
+      promptTimeoutEvents.some((e) => e.type === "agent.turn_started")
+    ).toBe(true);
+    expect(promptTimeoutEvents.at(-1)).toMatchObject({
+      type: "agent.error",
+      payload: {
+        code: "antigravity.network",
+        message:
+          "Antigravity 响应超时，请检查网络或 Antigravity 系统代理后重试。"
+      }
+    });
+    expect(warn).toHaveBeenCalledWith(
+      "Antigravity turn failed",
+      expect.objectContaining({
+        stage: "session_prompt",
+        errorName: "AcpTimeoutError",
+        method: "session/prompt"
+      })
+    );
+  } finally {
+    warn.mockRestore();
+  }
 });

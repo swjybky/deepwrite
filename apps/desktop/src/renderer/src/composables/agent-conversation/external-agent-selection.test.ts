@@ -411,16 +411,71 @@ describe("Antigravity selection for new conversations", () => {
 
   it("supports officialAgentPickerContext model filtering, thought switching, background sync, and coexistence with local Antigravity", async () => {
     const cloudState: OfficialAgentConfigState = {
-      gatewayUrl: "http://127.0.0.1:8787",
-      hasApiKey: true,
+      hasSiteApiKey: true,
       keyName: "team-key",
-      quota: {
-        mode: "tokens",
+      modelQuota: {
+        currency: "CNY",
+        status: "active",
         unlimited: false,
-        limit: 100000,
-        used: 12000,
-        remaining: 88000
+        total: "100",
+        used: "12",
+        remaining: "88"
       },
+      wallet: {
+        currency: "USD",
+        status: "active",
+        totalCredited: "10",
+        used: "1",
+        reserved: "0",
+        available: "9",
+        debt: "0",
+        lastSelectedHostId: "ah_hk01"
+      },
+      transferPolicy: {
+        enabled: true,
+        cnyPerUsd: "7.2",
+        cnyPerUsdMicros: 7_200_000,
+        minTransferCny: "1",
+        maxTransferCny: "10000",
+        minStartBalanceUsd: "0.01"
+      },
+      hosts: [
+        {
+          id: "ah_hk01",
+          name: "香港节点 01",
+          region: "HK",
+          description: "低延迟节点",
+          publicWsUrl: "wss://hk01.example.test/v1/ws",
+          healthStatus: "online",
+          maintenanceMode: false,
+          selectable: true,
+          activeRuns: 1,
+          maxConcurrentRuns: 10,
+          queuedRuns: 0,
+          maxQueueSize: 50,
+          maxTenantConcurrentRuns: 2,
+          queueTimeoutSeconds: 300,
+          maxProjectsPerUser: 5,
+          models: [
+            {
+              id: "cloud-gemini",
+              name: "Cloud Gemini Pro",
+              thoughtLevels: [
+                { id: "low", name: "Low" },
+                { id: "high", name: "High" }
+              ],
+              defaultThoughtLevel: "high"
+            },
+            {
+              id: "cloud-disabled",
+              name: "Cloud Disabled",
+              thoughtLevels: []
+            }
+          ]
+        }
+      ],
+      selectedHostId: "ah_hk01",
+      workHostBindings: {},
       models: [
         {
           id: "cloud-gemini",
@@ -438,7 +493,7 @@ describe("Antigravity selection for new conversations", () => {
         }
       ],
       disabledModelIds: ["cloud-disabled"],
-      modelsFetchedAt: "2026-12-01T00:00:00.000Z",
+      overviewFetchedAt: "2026-12-01T00:00:00.000Z",
       connectionStatus: "connected",
       latencyMs: 24
     };

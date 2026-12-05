@@ -15,6 +15,7 @@ import { applyContextCompactionEvent } from "./context-compaction";
 import { COMPACTION_IDLE_BACKSTOP_MS } from "./idle-timeout";
 import { appendSteeringNote } from "./steering-notes";
 import { uiMessage } from "../../ui-feedback";
+import { officialAgentT } from "../officialAgentLabels";
 import {
   completedIdleCompactionTokens,
   contextTokensFromUsage
@@ -53,6 +54,8 @@ type EventsContext = Pick<
   | "finishRun"
   | "markRunStopped"
   | "conversationError"
+  | "officialAgentQueueStatus"
+  | "officialAgentErrorAction"
   | "markRunError"
   | "followUps"
 > &
@@ -122,6 +125,14 @@ export function handleEvent(
   rememberBounded(ctx.handledEventIds, event.id);
   if (!lateSubagentEvent && !lateEvaluationSnapshot) {
     ctx.submitting.value = false;
+    const queueMinTimeoutMs =
+      event.type === "agent.queue_status" && event.payload.status === "queued"
+        ? ((event.payload.queueTimeoutSeconds ??
+            ctx.officialAgentQueueStatus.value?.queueTimeoutSeconds ??
+            300) +
+            60) *
+          1_000
+        : undefined;
     ctx.scheduleIdleTimeout({
       expectedEpoch: ctx.epoch,
       expectedSessionId: ctx.sessionId.value,
@@ -129,7 +140,9 @@ export function handleEvent(
       ...(event.type === "agent.context_compaction" &&
       event.payload.phase === "started"
         ? { minTimeoutMs: COMPACTION_IDLE_BACKSTOP_MS }
-        : {})
+        : queueMinTimeoutMs !== undefined
+          ? { minTimeoutMs: queueMinTimeoutMs }
+          : {})
     });
   }
   if (!isStreamedTextDelta(event)) {
@@ -165,11 +178,48 @@ export function handleEvent(
     ctx.followUps.markDelivered(event.payload.steerId);
     return;
   }
+  if (event.type === "agent.queue_status") {
+    if (event.payload.status === "queued") {
+      const prev =
+        ctx.officialAgentQueueStatus.value?.runId === runId
+          ? ctx.officialAgentQueueStatus.value
+          : null;
+      ctx.officialAgentQueueStatus.value = {
+        runId,
+        hostId: event.payload.hostId ?? prev?.hostId,
+        hostName: event.payload.hostName ?? prev?.hostName,
+        position: event.payload.position ?? prev?.position ?? 1,
+        queueLength: event.payload.queueLength ?? prev?.queueLength ?? 1,
+        maxConcurrentRuns:
+          event.payload.maxConcurrentRuns ?? prev?.maxConcurrentRuns,
+        activeRuns: event.payload.activeRuns ?? prev?.activeRuns,
+        estimatedWaitSeconds: event.payload.estimatedWaitSeconds,
+        queueTimeoutSeconds:
+          event.payload.queueTimeoutSeconds ?? prev?.queueTimeoutSeconds ?? 300,
+        queuedAt: event.payload.queuedAt ?? prev?.queuedAt ?? event.timestamp
+      };
+    } else if (event.payload.status === "dequeued") {
+      if (ctx.officialAgentQueueStatus.value?.runId === runId) {
+        ctx.officialAgentQueueStatus.value = null;
+      }
+    } else if (event.payload.status === "cancelled") {
+      if (ctx.officialAgentQueueStatus.value?.runId === runId) {
+        ctx.officialAgentQueueStatus.value = null;
+      }
+      if (event.payload.reason === "user_cancelled") {
+        uiMessage.info(officialAgentT("queueCancelledNotice"));
+      }
+    }
+    return;
+  }
   if (
     event.type === "agent.message_delta" ||
     event.type === "agent.thinking_delta" ||
     event.type === "agent.message_completed"
   ) {
+    if (ctx.officialAgentQueueStatus.value?.runId === runId) {
+      ctx.officialAgentQueueStatus.value = null;
+    }
     ctx.userInput.clearSubmitted(runId);
   }
   if (event.type === "agent.evaluation_snapshot") {
@@ -349,17 +399,34 @@ export function handleEvent(
         contextTokensFromUsage(event.payload.usage) ??
         0;
     }
+    ctx.officialAgentErrorAction.value = null;
     ctx.finishRun(runId);
     return;
   }
   if (event.type !== "agent.error") {
     return;
   }
+  if (ctx.officialAgentQueueStatus.value?.runId === runId) {
+    ctx.officialAgentQueueStatus.value = null;
+  }
   if (event.payload.code === "pi_agent.aborted") {
     ctx.markRunStopped(runId, event.payload.runtime);
     ctx.conversationError.value = null;
+    ctx.officialAgentErrorAction.value = null;
     ctx.finishRun(runId);
     return;
+  }
+  if (
+    event.payload.code === "official_agent.insufficient_balance" ||
+    event.payload.code === "official_agent.quota_exceeded"
+  ) {
+    ctx.officialAgentErrorAction.value = "transfer";
+  } else if (event.payload.code === "official_agent.project_limit_exceeded") {
+    ctx.officialAgentErrorAction.value = "projects";
+  } else if (event.payload.code.startsWith("official_agent.")) {
+    ctx.officialAgentErrorAction.value = "agent_settings";
+  } else {
+    ctx.officialAgentErrorAction.value = null;
   }
   ctx.markRunError(runId, event.payload.message, event.payload.runtime);
   ctx.conversationError.value = formatModelProviderError(event.payload.message);

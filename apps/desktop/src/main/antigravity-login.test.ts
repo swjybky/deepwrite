@@ -1,3 +1,4 @@
+import type { AntigravityAccountVerificationResult } from "@deepwrite/contracts";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,8 +33,12 @@ function fixture() {
     home: "/synthetic/home",
     tmp: "/synthetic/temp"
   }));
-  const verify = vi.fn(async () => undefined);
-  const saveVerified = vi.fn(async () => undefined);
+  const verify = vi.fn(
+    async (): Promise<AntigravityAccountVerificationResult> => ({
+      state: "verified"
+    })
+  );
+  const saveVerified = vi.fn(async (_email?: string) => undefined);
   return {
     login,
     child,
@@ -182,8 +187,8 @@ it("does not save an account if login is cancelled during verification", async (
   let verified!: () => void;
   operations.verify.mockImplementationOnce(
     () =>
-      new Promise<undefined>((resolve) => {
-        verified = () => resolve(undefined);
+      new Promise<AntigravityAccountVerificationResult>((resolve) => {
+        verified = () => resolve({ state: "verified" });
       })
   );
   const pending = login.start(operations);
@@ -199,50 +204,48 @@ it("does not save an account if login is cancelled during verification", async (
   expect(login.active).toBe(false);
 });
 
-it.skipIf(process.platform === "win32")(
-  "launches the CLI with the isolated home and sends the synthetic code only over stdin",
-  async () => {
-    const dir = await mkdtemp(join(tmpdir(), "dw-ag-login-process-"));
-    const login = new AntigravityLogin({ changed: () => undefined });
-    try {
-      const executable = join(dir, "synthetic-login");
-      await writeFile(
-        executable,
-        `#!/usr/bin/env node
-const cwd = process.cwd();
-const args = process.argv.slice(2);
+it("launches the CLI with the isolated home and sends the synthetic code only over stdin", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "dw-ag-login-process-"));
+  const login = new AntigravityLogin({ changed: () => undefined });
+  try {
+    await writeFile(
+      join(dir, "acp"),
+      `const cwd = process.cwd();
+const args = [require('node:path').basename(process.argv[1]), ...process.argv.slice(2)];
 if (JSON.stringify(args) !== JSON.stringify(['acp', '--gemini-dir=' + cwd, '--app-data-dir=antigravity-acp', '--login'])) process.exit(1);
 if (process.env.SSH_CONNECTION !== '127.0.0.1 0 127.0.0.1 0' || process.env.AGY_CLI_DISABLE_AUTO_UPDATE !== 'true' || process.env.AGY_ACP_FORCE_FILE_STORAGE) process.exit(1);
 process.stdout.write(${JSON.stringify(`${googleLoginLink()}\n`)});
 require('node:readline').createInterface({ input: process.stdin }).once('line', (line) => process.exit(line === ${JSON.stringify(exampleCode)} ? 0 : 1));
-`,
-        { mode: 0o700 }
-      );
-      const verify = vi.fn(async () => undefined);
-      const saveVerified = vi.fn(async () => undefined);
-      const realDir = await import("node:fs/promises").then(({ realpath }) =>
-        realpath(dir)
-      );
-      const started = await login.start({
-        prepare: async () => ({
-          executable,
-          cwd: realDir,
-          home: realDir,
-          tmp: realDir
-        }),
-        verify,
-        saveVerified
-      });
-      login.submit(started.loginId, exampleCode);
-      await vi.waitFor(() => expect(login.active).toBe(false));
-      expect(verify).toHaveBeenCalledOnce();
-      expect(saveVerified).toHaveBeenCalledOnce();
-    } finally {
-      login.cancel();
-      await rm(dir, { recursive: true, force: true });
-    }
+`
+    );
+    const verify = vi.fn(
+      async (): Promise<AntigravityAccountVerificationResult> => ({
+        state: "verified"
+      })
+    );
+    const saveVerified = vi.fn(async (_email?: string) => undefined);
+    const realDir = await import("node:fs/promises").then(({ realpath }) =>
+      realpath(dir)
+    );
+    const started = await login.start({
+      prepare: async () => ({
+        executable: process.execPath,
+        cwd: realDir,
+        home: realDir,
+        tmp: realDir
+      }),
+      verify,
+      saveVerified
+    });
+    login.submit(started.loginId, exampleCode);
+    await vi.waitFor(() => expect(login.active).toBe(false));
+    expect(verify).toHaveBeenCalledOnce();
+    expect(saveVerified).toHaveBeenCalledOnce();
+  } finally {
+    login.cancel();
+    await rm(dir, { recursive: true, force: true });
   }
-);
+});
 
 it.each([
   ["SUBSCRIPTION_REQUIRED", "subscription_required"],
@@ -265,3 +268,42 @@ it.each([
     expect(JSON.stringify(login.state)).not.toContain(exampleCode);
   }
 );
+
+it("forwards verified Google email to saveVerified after login and fails without saving when verification fails", async () => {
+  const verifiedFixture = fixture();
+  verifiedFixture.operations.verify.mockResolvedValueOnce({
+    state: "verified",
+    email: "signedin@example.com"
+  });
+  const started = verifiedFixture.login.start(verifiedFixture.operations);
+  await Promise.resolve();
+  verifiedFixture.child.stdout.write(
+    `${googleLoginLink("http://127.0.0.1:1567/")}\n`
+  );
+  await started;
+  verifiedFixture.child.emit("close", 0);
+  await vi.waitFor(() => expect(verifiedFixture.login.active).toBe(false));
+  expect(
+    verifiedFixture.operations.saveVerified
+  ).toHaveBeenCalledExactlyOnceWith("signedin@example.com");
+
+  const failedFixture = fixture();
+  failedFixture.operations.verify.mockResolvedValueOnce({
+    state: "failed",
+    reason: "network"
+  });
+  const failedStart = failedFixture.login.start(failedFixture.operations);
+  await Promise.resolve();
+  failedFixture.child.stdout.write(
+    `${googleLoginLink("http://127.0.0.1:1567/")}\n`
+  );
+  await failedStart;
+  failedFixture.child.emit("close", 0);
+  await vi.waitFor(() => expect(failedFixture.login.active).toBe(false));
+  expect(failedFixture.operations.saveVerified).not.toHaveBeenCalled();
+  expect(failedFixture.login.state).toEqual({
+    id: expect.any(String),
+    phase: "failed",
+    error: "network"
+  });
+});

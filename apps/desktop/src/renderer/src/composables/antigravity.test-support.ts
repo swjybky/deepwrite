@@ -69,7 +69,12 @@ export function stubAntigravityApi(initial = antigravityState()) {
     download: vi.fn<AntigravityApi["download"]>(async () => state),
     cancelDownload: vi.fn<AntigravityApi["cancelDownload"]>(async () => state),
     install: vi.fn<AntigravityApi["install"]>(async () => state),
-    verifyAccount: vi.fn<AntigravityApi["verifyAccount"]>(async () => state)
+    verifyAccount: vi.fn<AntigravityApi["verifyAccount"]>(async () => state),
+    usage: vi.fn<AntigravityApi["usage"]>(async () => ({
+      state: "ready",
+      fetchedAt,
+      groups: []
+    }))
   };
   const localStorage = {
     getItem: vi.fn(),

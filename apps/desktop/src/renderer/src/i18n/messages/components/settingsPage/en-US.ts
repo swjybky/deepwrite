@@ -10,7 +10,9 @@ export default {
   usage: "Usage",
   freeModels: "Free models",
   customModelSettings: "Custom models",
-  officialSiteModels: "Official site models",
+  officialSiteModels: "Official site",
+  officialSiteKeywords:
+    "official site models agent cloud node host usd balance transfer key",
   personal: "Personal",
   general: "General",
   storageUserDataHistoryDefaultLocationWorkspaceFolder:

@@ -36,7 +36,10 @@ import { useComposerQueue } from "../composables/useComposerQueue";
 import type { FollowUpQueueController } from "../composables/agent-conversation/follow-up-queue";
 import { useSettingsStore } from "../stores/settingsStore";
 import { ANTIGRAVITY_PICKER_CONTEXT } from "../composables/antigravityPickerContext";
-import { OFFICIAL_AGENT_PICKER_CONTEXT } from "../composables/officialAgentPickerContext";
+import {
+  OFFICIAL_AGENT_OPEN_SETTINGS_KEY,
+  OFFICIAL_AGENT_PICKER_CONTEXT
+} from "../composables/officialAgentPickerContext";
 import { antigravityT } from "../composables/antigravityLabels";
 import { officialAgentT } from "../composables/officialAgentLabels";
 import AppIcon from "./AppIcon.vue";
@@ -49,6 +52,7 @@ import PopupSelect from "./PopupSelect.vue";
 import ComposerContextBar from "./ComposerContextBar.vue";
 import ComposerMoreSettings from "./ComposerMoreSettings.vue";
 import ComposerQueuedMessages from "./ComposerQueuedMessages.vue";
+import OfficialAgentQueueBanner from "./OfficialAgentQueueBanner.vue";
 import VoiceInputBar from "./VoiceInputBar.vue";
 
 const t = createScopedTranslator("components.conversationComposer");
@@ -127,6 +131,33 @@ const emit = defineEmits<{
 
 const antigravity = inject(ANTIGRAVITY_PICKER_CONTEXT, undefined);
 const officialAgent = inject(OFFICIAL_AGENT_PICKER_CONTEXT, undefined);
+const openOfficialAgentSettings = inject(
+  OFFICIAL_AGENT_OPEN_SETTINGS_KEY,
+  undefined
+);
+const stopButtonLabel = computed(() =>
+  officialAgent?.pendingRemoteStopRunId.value
+    ? officialAgentT("pendingRemoteStop")
+    : t("stopGeneration")
+);
+const officialAgentQueue = computed(
+  () => officialAgent?.queueStatus.value ?? null
+);
+const officialAgentErrorAction = computed(
+  () => officialAgent?.errorAction.value ?? null
+);
+const officialAgentErrorActionLabel = computed(() => {
+  if (officialAgentErrorAction.value === "transfer") {
+    return officialAgentT("openQuotaTransfer");
+  }
+  if (officialAgentErrorAction.value === "projects") {
+    return officialAgentT("openProjectsCleanup");
+  }
+  if (officialAgentErrorAction.value === "agent_settings") {
+    return officialAgentT("goToOfficialSiteAgent");
+  }
+  return "";
+});
 const enableAntigravity = computed(
   () =>
     props.agentWorkspaceType === "short" ||
@@ -490,6 +521,26 @@ defineExpose({ focusInput });
         </div>
       </div>
 
+      <OfficialAgentQueueBanner
+        v-if="
+          officialAgentQueue && !officialAgent?.pendingRemoteStopRunId.value
+        "
+        :queue="officialAgentQueue"
+        :cancelling="officialAgent?.stopping.value"
+        @cancel="emit('stop')"
+      />
+      <div
+        v-else-if="officialAgentErrorAction && openOfficialAgentSettings"
+        class="official-agent-error-action-bar"
+      >
+        <button
+          type="button"
+          class="official-agent-error-action-btn"
+          @click="openOfficialAgentSettings()"
+        >
+          {{ officialAgentErrorActionLabel }}
+        </button>
+      </div>
       <ComposerQueuedMessages
         v-if="followUps?.waitingItems.value.length"
         :items="followUps.waitingItems.value"
@@ -722,8 +773,8 @@ defineExpose({ focusInput });
                 v-else
                 class="send-button stop-button"
                 type="button"
-                :aria-label="t('stopGeneration')"
-                :title="t('stopGeneration')"
+                :aria-label="stopButtonLabel"
+                :title="stopButtonLabel"
                 :disabled="!canStop"
                 @click="emit('stop')"
               >
@@ -736,3 +787,28 @@ defineExpose({ focusInput });
     </div>
   </footer>
 </template>
+
+<style scoped>
+.official-agent-error-action-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+
+.official-agent-error-action-btn {
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--theme-line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-raised));
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.official-agent-error-action-btn:hover {
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface-raised));
+}
+</style>

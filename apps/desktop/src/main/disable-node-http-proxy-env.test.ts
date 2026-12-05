@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyNodeHttpProxyEnv,
+  applyResolvedNodeHttpProxyUrl,
   captureNodeHttpProxyEnv,
   disableNodeHttpProxyEnv,
   envWithoutNodeHttpProxy
@@ -38,7 +39,7 @@ describe("disableNodeHttpProxyEnv", () => {
     });
   });
 
-  it("restores a captured proxy when the user enables network proxy", () => {
+  it("restores a captured proxy and enables NODE_USE_ENV_PROXY when the user enables network proxy", () => {
     const env: NodeJS.ProcessEnv = {
       HTTP_PROXY: "http://127.0.0.1:17891",
       PATH: "/usr/bin"
@@ -46,8 +47,24 @@ describe("disableNodeHttpProxyEnv", () => {
     const captured = captureNodeHttpProxyEnv(env);
     applyNodeHttpProxyEnv(false, captured, env);
     expect(env.HTTP_PROXY).toBeUndefined();
+    expect(env.NODE_USE_ENV_PROXY).toBeUndefined();
     applyNodeHttpProxyEnv(true, captured, env);
     expect(env.HTTP_PROXY).toBe("http://127.0.0.1:17891");
+    expect(env.NODE_USE_ENV_PROXY).toBe("1");
+  });
+
+  it("applies resolved OS HTTP proxy URLs for Node workers while ignoring non-HTTP proxies", () => {
+    const env: NodeJS.ProcessEnv = { PATH: "/usr/bin" };
+    expect(
+      applyResolvedNodeHttpProxyUrl("socks5h://127.0.0.1:17891", env)
+    ).toBe(false);
+    expect(env.HTTP_PROXY).toBeUndefined();
+    expect(applyResolvedNodeHttpProxyUrl("http://127.0.0.1:17891", env)).toBe(
+      true
+    );
+    expect(env.HTTP_PROXY).toBe("http://127.0.0.1:17891");
+    expect(env.HTTPS_PROXY).toBe("http://127.0.0.1:17891");
+    expect(env.NODE_USE_ENV_PROXY).toBe("1");
   });
 
   it("copies process env for utility workers without proxy keys", () => {

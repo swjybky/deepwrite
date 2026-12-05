@@ -14,6 +14,11 @@ export default {
   loading: "正在读取文档...",
   loadFailed: "读取文档失败",
   retry: "重试",
+  removedDraft:
+    "「{title}」的原文档已移除。你可以取消并复制浮窗中的草稿，或放弃修改。",
+  closePrompt: "「{title}」有未保存的修改。关闭前要保存吗？",
+  discard: "放弃修改",
+  closeBlocked: "浮窗中仍有未保存的修改，已取消关闭。",
   saveNow: "保存",
   saveNowTitle: "立即保存（⌘/Ctrl+S）",
   saveSuccess: "已保存「{title}」",

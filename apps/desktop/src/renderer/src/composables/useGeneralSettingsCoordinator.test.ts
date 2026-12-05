@@ -39,6 +39,7 @@ describe("general settings coordinator", () => {
     const { generalSwitchEvents } = harness().coordinator;
     expect(Object.keys(generalSwitchEvents).sort()).toEqual([
       "updateExperimentalAntigravity",
+      "updateExperimentalAntigravitySystemProxy",
       "updateExperimentalDwPreset",
       "updateExternalControlEnabled",
       "updateShowInMenuBar",
@@ -84,6 +85,40 @@ describe("general settings coordinator", () => {
       expect.objectContaining({ experimentalAntigravity: false })
     );
     expect(settings.value.experimentalAntigravity).toBe(true);
+    expect(warning).toHaveBeenCalledWith(
+      "Antigravity 开关未保存，已恢复原设置。"
+    );
+  });
+
+  it("saves the Antigravity system proxy toggle and restores the saved value on failure", async () => {
+    const { coordinator, settings, api, warning } = harness();
+    const save = vi.mocked(api!.save);
+    save.mockImplementation(async (snapshot) => ({
+      persisted: true,
+      settings: snapshot
+    }));
+    await coordinator.load();
+    expect(settings.value.experimentalAntigravitySystemProxy).toBe(true);
+
+    coordinator.generalSwitchEvents.updateExperimentalAntigravitySystemProxy(
+      false
+    );
+    expect(settings.value.experimentalAntigravitySystemProxy).toBe(false);
+    await coordinator.drain();
+    expect(save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ experimentalAntigravitySystemProxy: false })
+    );
+
+    save.mockRejectedValueOnce({
+      code: "settings.disk_error",
+      message: "disk unavailable"
+    });
+    coordinator.generalSwitchEvents.updateExperimentalAntigravitySystemProxy(
+      true
+    );
+    expect(settings.value.experimentalAntigravitySystemProxy).toBe(true);
+    await coordinator.drain();
+    expect(settings.value.experimentalAntigravitySystemProxy).toBe(false);
     expect(warning).toHaveBeenCalledWith(
       "Antigravity 开关未保存，已恢复原设置。"
     );

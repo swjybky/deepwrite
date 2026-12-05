@@ -9,7 +9,14 @@ import {
   type CommandResult,
   type DwPreset
 } from "@deepwrite/contracts";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, assert, beforeEach, expect, it, vi } from "vitest";
@@ -21,6 +28,7 @@ import {
   FolderCatalogStore
 } from "../utilities/folder-catalog-store.test-support";
 import * as antigravity from "./antigravity";
+import type { AntigravityDetection } from "./antigravity-executable";
 import {
   fakeLoginProcess,
   googleLoginLink
@@ -67,7 +75,9 @@ function setupFixture(
     supportsLogin: true,
     source: "local" as const
   };
-  const discover = vi.fn(async () => executable);
+  const discover = vi.fn<() => Promise<AntigravityDetection>>(
+    async () => executable
+  );
   const catalog = vi.fn(async (): Promise<unknown> => ({
     state: "ready",
     models: [model]
@@ -297,6 +307,7 @@ it("refreshes the mapping with the current profile and prompt locale before each
     expect(rules).toMatch(/尽量不出现文件路径|avoid file paths/u);
     for (const term of [
       "materials/",
+      "materials/INDEX.md",
       ".agents/skills/",
       writeback,
       "deepwrite MCP",
@@ -709,18 +720,18 @@ it.each([
     locale: "zh-CN",
     delegation: "委派时把所需正文或设定附在委派说明里",
     withTools:
-      "你可以用 DeepWrite 工具读取作品并提交提案：用 call_mcp_tool 调用，ServerName 填 deepwrite_work，ToolName 填规则里列出的工具名（如 read、edit）。也可以读写映射目录里的素材、技能副本。不运行命令。完成后把结果和已提交的提案交回主智能体。",
+      "你可以用 DeepWrite 工具读取作品并提交提案：用 call_mcp_tool 调用，ServerName 填 deepwrite_work，ToolName 填规则里列出的工具名（如 read、edit）。也可以按具体文件路径读写映射目录里的素材、技能副本（无目录浏览工具，禁止对目录调用 read_file；素材具体路径见自动加载的素材索引规则或用 read_file 读取 materials/INDEX.md）。不运行命令。完成后把结果和已提交的提案交回主智能体。",
     withoutTools:
-      "你不能访问作品文档；所需正文或设定由主智能体在委派时附上。你只能读取映射目录里的素材、技能副本，只依据委派内容工作，把结果交回主智能体。"
+      "你不能访问作品文档；所需正文或设定由主智能体在委派时附上。你只能用 read_file 按具体文件路径读取映射目录里的素材、技能副本（无目录浏览工具，禁止对目录调用 read_file；素材具体路径见自动加载的素材索引规则或用 read_file 读取 materials/INDEX.md），只依据委派内容工作，把结果交回主智能体。"
   },
   {
     locale: "en-US",
     delegation:
       "include the needed manuscript or story notes in the delegation prompt",
     withTools:
-      "You can use the DeepWrite tools to read the work and submit proposals: call them through call_mcp_tool with ServerName deepwrite_work and the tool name from the rules (such as read or edit) as ToolName. You may also read and write material and skill copies in the mapped directory. Do not run commands. When done, return your results and the proposals you submitted to the main agent.",
+      "You can use the DeepWrite tools to read the work and submit proposals: call them through call_mcp_tool with ServerName deepwrite_work and the tool name from the rules (such as read or edit) as ToolName. You may also read and write material and skill copies in the mapped directory by exact file path (there is no directory-listing tool—never call read_file on a directory; check the auto-loaded material index rule or read materials/INDEX.md for exact paths). Do not run commands. When done, return your results and the proposals you submitted to the main agent.",
     withoutTools:
-      "You cannot access work documents; the main agent will include the needed manuscript or story notes when delegating. You may only read material and skill copies in the mapped directory. Work from the delegation and return your results to the main agent."
+      "You cannot access work documents; the main agent will include the needed manuscript or story notes when delegating. You may only read material and skill copies in the mapped directory with read_file by exact file path (there is no directory-listing tool—never call read_file on a directory; check the auto-loaded material index rule or read materials/INDEX.md for exact paths). Work from the delegation and return your results to the main agent."
   }
 ] as const)(
   "writes localized team instructions and member files ($locale)",
@@ -1213,4 +1224,398 @@ it("gates DW preset team members behind experimentalDwPreset when launching Anti
       { id: "member_preset", tools: "none" }
     ]
   ]);
+});
+
+it("handles antigravity.usage across disabled, missing, too_old, and concurrent ready queries", async () => {
+  const usageCommand = CommandEnvelopeSchema.parse(
+    createEnvelope("antigravity.usage", {}, { id: "cmd_usage" })
+  );
+
+  // Disabled rejects cleanly via IPC handler.
+  const disabled = setupFixture();
+  await expect(
+    handleAntigravitySetupCommand(
+      commandContext(disabled.setup, disabled.request),
+      usageCommand
+    )
+  ).resolves.toMatchObject({
+    status: "rejected",
+    error: { code: "antigravity.disabled" }
+  });
+
+  // Missing executable -> not_installed
+  const missing = setupFixture({
+    discover: vi.fn(async () => ({ state: "missing" as const })),
+    queryUsage: vi.fn()
+  });
+  missing.setup.setEnabled(true);
+  await expect(missing.setup.usage()).resolves.toEqual({
+    state: "failed",
+    reason: "not_installed"
+  });
+
+  // Too old executable -> unsupported
+  const tooOld = setupFixture({
+    discover: vi.fn(async () => ({
+      state: "too_old" as const,
+      path: join(root, "old-agy"),
+      fingerprint: "c".repeat(64),
+      version: "1.4.0",
+      supportsLogin: false,
+      source: "local" as const
+    })),
+    queryUsage: vi.fn()
+  });
+  tooOld.setup.setEnabled(true);
+  await expect(tooOld.setup.usage()).resolves.toEqual({
+    state: "failed",
+    reason: "unsupported"
+  });
+
+  // Ready executable -> queries once and deduplicates concurrent callers.
+  let resolveUsage!: (value: {
+    state: "ready";
+    fetchedAt: string;
+    groups: [];
+  }) => void;
+  const queryUsage = vi.fn(
+    () =>
+      new Promise<{ state: "ready"; fetchedAt: string; groups: [] }>(
+        (resolve) => {
+          resolveUsage = resolve;
+        }
+      )
+  );
+  const ready = setupFixture({
+    queryUsage,
+    resolveProxy: async () => "http://127.0.0.1:7890"
+  });
+  ready.setup.setEnabled(true);
+  const first = handleAntigravitySetupCommand(
+    commandContext(ready.setup, ready.request),
+    usageCommand
+  );
+  const second = ready.setup.usage();
+  await vi.waitFor(() => expect(queryUsage).toHaveBeenCalledOnce());
+  expect(queryUsage).toHaveBeenCalledWith(
+    ready.executable.path,
+    "http://127.0.0.1:7890"
+  );
+  const payload = { state: "ready" as const, fetchedAt, groups: [] as [] };
+  resolveUsage(payload);
+  await expect(first).resolves.toEqual({
+    status: "accepted",
+    requestId: usageCommand.id,
+    payload
+  });
+  await expect(second).resolves.toEqual(payload);
+});
+
+it("toggles system proxy resolution across catalog, account verification, usage, login, and ACP runs", async () => {
+  const resolveProxy = vi.fn(async () => "http://127.0.0.1:7890");
+  const queryUsage = vi.fn(async () => ({
+    state: "ready" as const,
+    fetchedAt,
+    groups: [] as []
+  }));
+  const child = fakeLoginProcess();
+  const launchLogin = vi.fn(() => child);
+  const { setup, request } = setupFixture({
+    resolveProxy,
+    queryUsage,
+    loginProcess: { launch: launchLogin, terminate: vi.fn() }
+  });
+  expect(setup.useSystemProxy).toBe(true);
+  setup.setEnabled(true);
+
+  // Enabled: catalog, verifyAccount, usage, login, and ACP run all receive resolved proxy + useSystemProxy: true.
+  await setup.catalog("refresh");
+  await setup.verifyAccount();
+  await setup.usage();
+  const loginPromise = setup.startLogin();
+  await vi.waitFor(() => expect(launchLogin).toHaveBeenCalledOnce());
+  child.stderr.write(`${googleLoginLink()}\n`);
+  const started = await loginPromise;
+  setup.cancelLogin(started.loginId);
+
+  const catalogCommand = request.mock.calls.find(
+    ([, command]) => command.type === "agent.antigravity_catalog"
+  )?.[1];
+  const verifyCommand = request.mock.calls.find(
+    ([, command]) => command.type === "agent.antigravity_verify_account"
+  )?.[1];
+  assert(catalogCommand?.type === "agent.antigravity_catalog");
+  assert(verifyCommand?.type === "agent.antigravity_verify_account");
+  expect(catalogCommand.payload).toMatchObject({
+    proxyUrl: "http://127.0.0.1:7890",
+    useSystemProxy: true
+  });
+  expect(verifyCommand.payload).toMatchObject({
+    proxyUrl: "http://127.0.0.1:7890",
+    useSystemProxy: true
+  });
+  expect(queryUsage).toHaveBeenLastCalledWith(
+    expect.any(String),
+    "http://127.0.0.1:7890"
+  );
+  expect(launchLogin).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      proxyUrl: "http://127.0.0.1:7890",
+      useSystemProxy: true
+    })
+  );
+
+  // Disabled: resolveProxy is not called and all entry points pass useSystemProxy: false without proxyUrl.
+  setup.setUseSystemProxy(false);
+  expect(setup.useSystemProxy).toBe(false);
+  resolveProxy.mockClear();
+  request.mockClear();
+  queryUsage.mockClear();
+  launchLogin.mockClear();
+
+  await setup.catalog("refresh");
+  await setup.verifyAccount();
+  await setup.usage();
+  const child2 = fakeLoginProcess();
+  launchLogin.mockReturnValueOnce(child2);
+  const loginPromise2 = setup.startLogin();
+  await vi.waitFor(() => expect(launchLogin).toHaveBeenCalledOnce());
+  child2.stderr.write(`${googleLoginLink()}\n`);
+  const started2 = await loginPromise2;
+  setup.cancelLogin(started2.loginId);
+
+  expect(resolveProxy).not.toHaveBeenCalled();
+  const catalogOff = request.mock.calls.find(
+    ([, command]) => command.type === "agent.antigravity_catalog"
+  )?.[1];
+  const verifyOff = request.mock.calls.find(
+    ([, command]) => command.type === "agent.antigravity_verify_account"
+  )?.[1];
+  assert(catalogOff?.type === "agent.antigravity_catalog");
+  assert(verifyOff?.type === "agent.antigravity_verify_account");
+  expect(catalogOff.payload.useSystemProxy).toBe(false);
+  expect(catalogOff.payload.proxyUrl).toBeUndefined();
+  expect(verifyOff.payload.useSystemProxy).toBe(false);
+  expect(verifyOff.payload.proxyUrl).toBeUndefined();
+  expect(queryUsage).toHaveBeenLastCalledWith(expect.any(String), undefined);
+  expect(launchLogin).toHaveBeenLastCalledWith(
+    expect.objectContaining({ useSystemProxy: false })
+  );
+  expect(
+    (launchLogin.mock.calls[0] as unknown as [{ proxyUrl?: string }])[0]
+      ?.proxyUrl
+  ).toBeUndefined();
+
+  // ACP run via handleSessionCommands reflects useSystemProxy toggle.
+  const requestCommand = vi.fn(
+    async (
+      _target: string,
+      command: CommandEnvelope
+    ): Promise<CommandResult> => {
+      if (command.type === "core.antigravity_prepare_work") {
+        return { status: "accepted", requestId: command.id, payload: mapping };
+      }
+      assert(command.type === "agent.prompt");
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: {
+          sessionId: "proxy_session",
+          runId: "proxy_run",
+          runtime: {
+            mode: "provider",
+            provider: "antigravity",
+            model: model.id
+          },
+          acceptedAt: fetchedAt
+        }
+      };
+    }
+  );
+  const ctx = {
+    activeRuns: new Map(),
+    terminalRuns: new Set(),
+    pendingUsageContexts: new Map(),
+    supervisor: { requestCommand },
+    requireWorkspaceAgentConfigStore: () => store,
+    requireGeneralSettingsStore: () => ({
+      list: async () => ({
+        persisted: true,
+        settings: { experimentalDwPreset: false }
+      })
+    }),
+    antigravity: setup,
+    antigravityBridgeEntry: "/synthetic/bridge.js"
+  } as unknown as IpcCommandContext & { antigravity: AntigravitySetup };
+
+  const runPrompt = (id: string) =>
+    handleSessionCommands(
+      ctx,
+      CommandEnvelopeSchema.parse(
+        createEnvelope(
+          "session.prompt",
+          {
+            sessionId: "proxy_session",
+            message: "Ping",
+            externalAgent: selection,
+            workspaceContext: { shortWorkspace: workspace }
+          },
+          { id, context: { sessionId: "proxy_session" } }
+        )
+      )
+    );
+
+  await runPrompt("prompt_proxy_off");
+  const promptOff = requestCommand.mock.calls.find(
+    ([, command]) => command.type === "agent.prompt"
+  )?.[1];
+  assert(promptOff?.type === "agent.prompt");
+  expect(promptOff.payload.externalAgentRuntime).toMatchObject({
+    provider: "antigravity",
+    useSystemProxy: false
+  });
+  expect(
+    promptOff.payload.externalAgentRuntime?.provider === "antigravity"
+      ? promptOff.payload.externalAgentRuntime.proxyUrl
+      : undefined
+  ).toBeUndefined();
+  expect(resolveProxy).not.toHaveBeenCalled();
+
+  ctx.activeRuns.delete("proxy_run");
+  releaseConversationRun(ctx.activeRuns, "proxy_session", promptOff.id);
+  requestCommand.mockClear();
+  setup.setUseSystemProxy(true);
+  await runPrompt("prompt_proxy_on");
+  const promptOn = requestCommand.mock.calls.find(
+    ([, command]) => command.type === "agent.prompt"
+  )?.[1];
+  assert(promptOn?.type === "agent.prompt");
+  expect(promptOn.payload.externalAgentRuntime).toMatchObject({
+    provider: "antigravity",
+    useSystemProxy: true,
+    proxyUrl: "http://127.0.0.1:7890"
+  });
+  expect(resolveProxy).toHaveBeenCalledOnce();
+});
+
+it("persists, refreshes, clears, and safely backfills the Google account email without exposing it outside signed_in snapshots", async () => {
+  const child = fakeLoginProcess();
+  const launch = vi.fn(() => child);
+  const { setup, verify, catalog, discover, executable, request, events } =
+    setupFixture({
+      loginProcess: { launch, terminate: vi.fn() }
+    });
+  setup.setEnabled(true);
+  await setup.detect();
+
+  // verifyAccount saves verified email and refreshes it when changed.
+  verify.mockResolvedValueOnce({
+    state: "verified",
+    email: "first@example.com"
+  });
+  await expect(setup.verifyAccount()).resolves.toMatchObject({
+    account: { state: "signed_in", email: "first@example.com" }
+  });
+  // While verifying, checking snapshot must not expose the previous email.
+  const checkingEvent = events.find(
+    (event) => event.account.state === "checking"
+  );
+  expect(checkingEvent).toBeDefined();
+  expect(checkingEvent?.account.email).toBeUndefined();
+
+  verify.mockResolvedValueOnce({
+    state: "verified",
+    email: "second@example.com"
+  });
+  await expect(setup.verifyAccount()).resolves.toMatchObject({
+    account: { state: "signed_in", email: "second@example.com" }
+  });
+
+  // Unsupported executable state hides email in snapshot while keeping disk record intact.
+  discover.mockResolvedValueOnce({ state: "missing" });
+  await expect(setup.detect()).resolves.toMatchObject({
+    account: { state: "unsupported" }
+  });
+  expect((await setup.setupState()).account.email).toBeUndefined();
+  discover.mockResolvedValueOnce(executable);
+  await expect(setup.detect()).resolves.toMatchObject({
+    account: { state: "signed_in", email: "second@example.com" }
+  });
+
+  // Transient failure sets unreachable/unknown and preserves saved email on disk, without exposing it in snapshot.
+  verify.mockResolvedValueOnce({ state: "failed", reason: "network" });
+  const unreachableState = await setup.verifyAccount();
+  expect(unreachableState.account.state).toBe("unreachable");
+  expect(unreachableState.account.email).toBeUndefined();
+  const accountAfterNetworkFail = JSON.parse(
+    await readFile(join(root, "antigravity", "account.json"), "utf8")
+  );
+  expect(accountAfterNetworkFail.email).toBe("second@example.com");
+
+  // sign_in_required clears email both on disk and in snapshots.
+  verify.mockResolvedValueOnce({
+    state: "failed",
+    reason: "sign_in_required"
+  });
+  const signedOutState = await setup.verifyAccount();
+  expect(signedOutState.account.state).toBe("signed_out");
+  expect(signedOutState.account.email).toBeUndefined();
+  const accountAfterSignOut = JSON.parse(
+    await readFile(join(root, "antigravity", "account.json"), "utf8")
+  );
+  expect(accountAfterSignOut.email).toBeUndefined();
+
+  // Completing login saves the newly verified email.
+  verify.mockResolvedValueOnce({
+    state: "verified",
+    email: "relogin@example.com"
+  });
+  const loginPending = setup.startLogin();
+  await vi.waitFor(() => expect(launch).toHaveBeenCalledOnce());
+  child.stdout.write(`${googleLoginLink("http://127.0.0.1:1567/")}\n`);
+  await loginPending;
+  child.emit("close", 0);
+  await vi.waitFor(async () =>
+    expect((await setup.setupState()).loginActive).toBe(false)
+  );
+  await expect(setup.setupState()).resolves.toMatchObject({
+    account: { state: "signed_in", email: "relogin@example.com" }
+  });
+
+  // Catalog refresh updates email; runFailed(sign_in_required) clears it.
+  catalog.mockResolvedValueOnce({
+    state: "ready",
+    models: [model],
+    email: "catalog@example.com"
+  });
+  await expect(setup.catalog("refresh")).resolves.toMatchObject({
+    account: { state: "signed_in", email: "catalog@example.com" }
+  });
+  setup.runFailed("antigravity.sign_in_required");
+  await vi.waitFor(async () =>
+    expect((await setup.setupState()).account.state).toBe("signed_out")
+  );
+  expect((await setup.setupState()).account.email).toBeUndefined();
+
+  // load() backfills legacy signed_in account.json from ACP logs without network or disk writes.
+  const accountFile = join(root, "antigravity", "account.json");
+  const legacyJson = JSON.stringify({
+    state: "signed_in",
+    lastVerifiedAt: fetchedAt
+  });
+  await writeFile(accountFile, legacyJson);
+  const logDir = join(root, "antigravity", "home", "antigravity-acp", "log");
+  await mkdir(logDir, { recursive: true });
+  await writeFile(
+    join(logDir, "acp-server-legacy.log"),
+    "INFO applyAuthResult: email=backfilled@example.com, authMethod=oauth\n"
+  );
+  request.mockClear();
+  const restarted = setupFixture();
+  await expect(restarted.setup.setupState()).resolves.toMatchObject({
+    account: { state: "signed_in", email: "backfilled@example.com" }
+  });
+  expect(restarted.request).not.toHaveBeenCalled();
+  expect(restarted.fetch).not.toHaveBeenCalled();
+  expect(await readFile(accountFile, "utf8")).toBe(legacyJson);
 });

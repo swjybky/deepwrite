@@ -1,0 +1,88 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const partitions = new Map<
+  string,
+  {
+    setProxy: ReturnType<typeof vi.fn>;
+    resolveProxy: ReturnType<typeof vi.fn>;
+    fetch: ReturnType<typeof vi.fn>;
+  }
+>();
+
+const defaultSession = {
+  setProxy: vi.fn(),
+  resolveProxy: vi.fn(),
+  fetch: vi.fn(),
+  closeAllConnections: vi.fn()
+};
+
+const fromPartition = vi.fn((partition: string) => {
+  let target = partitions.get(partition);
+  if (!target) {
+    target = {
+      setProxy: vi.fn(async () => undefined),
+      resolveProxy: vi.fn(async () => "PROXY 127.0.0.1:7890"),
+      fetch: vi.fn(async () => new Response("ok"))
+    };
+    partitions.set(partition, target);
+  }
+  return target;
+});
+
+vi.mock("electron", () => ({
+  app: { isReady: () => true },
+  session: {
+    defaultSession,
+    fromPartition
+  }
+}));
+
+describe("Antigravity dedicated Electron proxy sessions", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+    partitions.clear();
+  });
+
+  it("resolves OS system proxy via dedicated system partition without touching defaultSession", async () => {
+    const { resolveAntigravityProxy } = await import("./antigravity");
+
+    await expect(resolveAntigravityProxy(true)).resolves.toBe(
+      "http://127.0.0.1:7890"
+    );
+    expect(fromPartition).toHaveBeenCalledWith("antigravity-system-proxy");
+    const systemSession = partitions.get("antigravity-system-proxy");
+    expect(systemSession?.setProxy).toHaveBeenCalledWith({ mode: "system" });
+    expect(defaultSession.resolveProxy).not.toHaveBeenCalled();
+    expect(defaultSession.setProxy).not.toHaveBeenCalled();
+  });
+
+  it("skips OS system proxy resolution when useSystemProxy is false", async () => {
+    const { resolveAntigravityProxy } = await import("./antigravity");
+
+    await expect(resolveAntigravityProxy(false)).resolves.toBeUndefined();
+    expect(fromPartition).not.toHaveBeenCalled();
+    expect(defaultSession.resolveProxy).not.toHaveBeenCalled();
+  });
+
+  it("routes fetchAntigravity through system or direct partition independently of defaultSession", async () => {
+    const { fetchAntigravity } = await import("./antigravity");
+
+    await fetchAntigravity("https://example.test/manifest.json", {}, true);
+    await fetchAntigravity("https://example.test/manifest.json", {}, false);
+
+    const systemSession = partitions.get("antigravity-system-proxy");
+    const directSession = partitions.get("antigravity-direct");
+    expect(systemSession?.setProxy).toHaveBeenCalledWith({ mode: "system" });
+    expect(systemSession?.fetch).toHaveBeenCalledWith(
+      "https://example.test/manifest.json",
+      { credentials: "omit" }
+    );
+    expect(directSession?.setProxy).toHaveBeenCalledWith({ mode: "direct" });
+    expect(directSession?.fetch).toHaveBeenCalledWith(
+      "https://example.test/manifest.json",
+      { credentials: "omit" }
+    );
+    expect(defaultSession.fetch).not.toHaveBeenCalled();
+  });
+});

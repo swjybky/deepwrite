@@ -68,6 +68,22 @@ export interface UseAgentConversationOptions {
   onPersistenceError?: () => void;
   onContextWarning?: (message: string) => void;
 }
+export interface OfficialAgentQueueState {
+  runId: string;
+  hostId?: string | undefined;
+  hostName?: string | undefined;
+  position: number;
+  queueLength: number;
+  maxConcurrentRuns?: number | undefined;
+  activeRuns?: number | undefined;
+  estimatedWaitSeconds?: number | undefined;
+  queueTimeoutSeconds?: number | undefined;
+  queuedAt: string;
+}
+
+export type OfficialAgentErrorAction =
+  "transfer" | "projects" | "agent_settings";
+
 export interface AgentRunSettings {
   selectedModelId: string;
   thinkingLevel: ThinkingLevel;
@@ -189,6 +205,10 @@ export interface AgentConversationController extends Pick<
   selectedModelId: Ref<string>;
   runtime: Ref<AgentRuntimeRef | null>;
   conversationError: Ref<string | null>;
+  officialAgentQueueStatus: Ref<OfficialAgentQueueState | null>;
+  officialAgentErrorAction: Ref<OfficialAgentErrorAction | null>;
+  stopping: Ref<boolean>;
+  pendingRemoteStopRunId: Readonly<Ref<string | null>>;
   pendingUserInput: Ref<AgentUserInputRequestedPayload | null>;
   submittingUserInput: Ref<boolean>;
   /** Proposals a paused user-review run waits for; null when not paused. */

@@ -91,6 +91,7 @@ const emit = defineEmits<{
   updateTaskNotification: [enabled: boolean];
   updateExternalControlEnabled: [enabled: boolean];
   updateExperimentalAntigravity: [enabled: boolean];
+  updateExperimentalAntigravitySystemProxy: [enabled: boolean];
   updateExperimentalDwPreset: [enabled: boolean];
   openDwPresetWorkbench: [];
   updateUseNetworkProxy: [enabled: boolean];
@@ -204,6 +205,9 @@ const emit = defineEmits<{
     "
     @update-experimental-antigravity="
       emit('updateExperimentalAntigravity', $event)
+    "
+    @update-experimental-antigravity-system-proxy="
+      emit('updateExperimentalAntigravitySystemProxy', $event)
     "
     @update-experimental-dw-preset="emit('updateExperimentalDwPreset', $event)"
     @open-dw-preset-workbench="emit('openDwPresetWorkbench')"

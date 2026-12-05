@@ -1,3 +1,4 @@
+import type { RendererBeforeCloseHandler } from "@deepwrite/contracts/renderer";
 import { describe, expect, it, vi } from "vitest";
 import {
   MODEL_SELECTION_PERSISTENCE_KEY,
@@ -83,7 +84,7 @@ function memoryApi(initial: Record<string, unknown> = {}) {
 
 describe("conversation persistence adapter", () => {
   it("acknowledges close only after conversations and workspace writes both complete", async () => {
-    let close!: () => Promise<void>;
+    let close!: RendererBeforeCloseHandler;
     let finish!: () => void;
     const pending = new Promise<void>((resolve) => {
       finish = resolve;
@@ -119,8 +120,24 @@ describe("conversation persistence adapter", () => {
     expect(acknowledged).toBe(true);
   });
 
+  it("forwards the explicit user decision across the close callback", async () => {
+    let close!: RendererBeforeCloseHandler;
+    const adapter = createConversationPersistenceAdapter(
+      {
+        ...memoryApi(),
+        onBeforeClose(handler) {
+          close = handler;
+          return () => undefined;
+        }
+      },
+      { beforeClose: async () => "cancelled" }
+    );
+    adapter!.onBeforeClose!(async () => undefined);
+    await expect(close()).resolves.toBe("cancelled");
+  });
+
   it("rejects the existing close handshake when a workspace flush fails", async () => {
-    let close!: () => Promise<void>;
+    let close!: RendererBeforeCloseHandler;
     const adapter = createConversationPersistenceAdapter(
       {
         ...memoryApi(),

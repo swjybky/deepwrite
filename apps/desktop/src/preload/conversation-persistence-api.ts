@@ -56,13 +56,14 @@ export const conversationPersistence: ConversationPersistenceApi = {
       void Promise.resolve()
         .then(handler)
         .then(
-          () => true,
-          () => false
+          (reason) =>
+            reason === undefined ? { ok: true } : { ok: false, reason },
+          () => ({ ok: false, reason: "failed" })
         )
-        .then((ok) =>
+        .then((result) =>
           callVoidCommand(
             "rendererState.flushCompleted",
-            { requestId, ok },
+            { requestId, ...result },
             undefined,
             "cmd_renderer_state_flushed"
           )

@@ -9,6 +9,11 @@ import type {
 } from "@deepwrite/contracts";
 import { createRenderer, defineComponent, h, nextTick, ref } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { settleUiConfirm, uiConfirmRequest } from "../ui-confirm";
+import {
+  useFloatingDocuments,
+  canCloseFloatingDocument
+} from "./useFloatingDocuments";
 import type { EditorDraftState, WorkspaceDocument } from "../types/workspace";
 import {
   FLOATING_WINDOW_DEFAULT_HEIGHT,
@@ -61,6 +66,21 @@ function mountSession(options: UseFloatingDocumentSessionOptions) {
   };
 }
 
+function mountFloatingWindows() {
+  let windows!: ReturnType<typeof useFloatingDocuments>;
+  const root = { type: "root" };
+  const owner = defineComponent({
+    setup() {
+      windows = useFloatingDocuments({
+        viewport: () => ({ width: 1280, height: 800 })
+      });
+      return () => h("div");
+    }
+  });
+  render(h(owner), root as never);
+  return { windows, unmount: () => render(null, root as never) };
+}
+
 function makeCatalogHost(overrides: Partial<FloatingCatalogHostPort> = {}) {
   const docs = ref<Record<string, WorkspaceDocument>>({
     "doc-1": {
@@ -88,7 +108,17 @@ function makeCatalogHost(overrides: Partial<FloatingCatalogHostPort> = {}) {
       };
     }
   );
-  const flushAutoSave = vi.fn(async () => {});
+  const flushAutoSave = vi.fn(async (id: string) => {
+    const draft = drafts.value[id];
+    const document = docs.value[id];
+    if (draft && document) {
+      docs.value = {
+        ...docs.value,
+        [id]: { ...document, title: draft.title, content: draft.content }
+      };
+      drafts.value = { ...drafts.value, [id]: { ...draft, dirty: false } };
+    }
+  });
   const host: FloatingCatalogHostPort = {
     getDocument: (id) => docs.value[id],
     getDraft: (id) => drafts.value[id],
@@ -97,7 +127,10 @@ function makeCatalogHost(overrides: Partial<FloatingCatalogHostPort> = {}) {
     ensureLoaded: async (doc) => doc,
     onLiveChange,
     onCompositionChange: vi.fn(),
-    saveNow: vi.fn(),
+    saveNow: vi.fn(async () => {}),
+    drainSaves: async () => {},
+    discardDraft: vi.fn(),
+    isConflicted: () => false,
     flushAutoSave,
     ...overrides
   };
@@ -118,6 +151,7 @@ const originalWindow = globalThis.window;
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   if (originalWindow === undefined) {
     Reflect.deleteProperty(globalThis, "window");
   } else {
@@ -129,7 +163,228 @@ afterEach(() => {
   }
 });
 
+function mysteryFixture(autoSave: boolean) {
+  const target: MysteryDocumentTarget = {
+    kind: "truth_doc",
+    docId: "core_truth"
+  };
+  const bookId = "mystery-guard";
+  const key = mysterySyncKey(bookId, target);
+  const sync = createFloatingDocumentSync();
+  let disk = { content: "original", revision: "rev1" };
+  const write = vi.fn(
+    async ({
+      content,
+      expectedRevision
+    }: {
+      content: string;
+      expectedRevision: string;
+    }) => {
+      if (expectedRevision !== disk.revision)
+        throw { code: "mystery.conflict", message: "conflict" };
+      disk = { content, revision: "rev2" };
+      return { revision: disk.revision };
+    }
+  );
+  vi.stubGlobal("window", {
+    deepwrite: {
+      mystery: { writeDocument: write, readDocument: async () => disk }
+    },
+    addEventListener: noop,
+    removeEventListener: noop
+  });
+  const win: FloatingDocumentWindow = {
+    key,
+    source: { kind: "mystery", bookId, target },
+    title: "Truth",
+    subtitle: "",
+    readOnly: false,
+    rect: { x: 0, y: 0, width: 400, height: 400 },
+    zIndex: 80
+  };
+  function open() {
+    return mountSession({
+      window: () => win,
+      autoSaveEnabled: () => autoSave,
+      isComposing: () => false,
+      onExternalContentReplaced: noop,
+      longHost: noopLongHost,
+      mysteryHost: noopMysteryHost,
+      catalogHost: makeCatalogHost().host,
+      sync
+    });
+  }
+  return {
+    open,
+    write,
+    key,
+    sync,
+    disk: () => disk,
+    externalWrite() {
+      disk = { content: "external", revision: "rev2" };
+    }
+  };
+}
+
 describe("useFloatingDocumentSession", () => {
+  it.each(["confirm", "alternative"] as const)(
+    "keeps manual drafts until an explicit %s decision and reopens from disk",
+    async (decision) => {
+      const f = mysteryFixture(false);
+      const view = f.open();
+      await nextTick();
+      view.session.applyContentUpdate("latest draft");
+      const first = view.session.flushBeforeClose();
+      expect(view.session.flushBeforeClose()).toBe(first);
+      expect(uiConfirmRequest.value?.alternativeLabel).toBeTruthy();
+      settleUiConfirm("cancel");
+      expect(await first).toBe("cancelled");
+      expect(view.session.content.value).toBe("latest draft");
+      expect(f.write).not.toHaveBeenCalled();
+
+      const second = view.session.flushBeforeClose();
+      settleUiConfirm(decision);
+      const result = await second;
+      expect(result).toBe(decision === "confirm" ? "saved" : "discarded");
+      expect(canCloseFloatingDocument(result)).toBe(true);
+      expect(view.session.hasPendingChanges()).toBe(false);
+      expect(f.write).toHaveBeenCalledTimes(decision === "confirm" ? 1 : 0);
+      view.unmount();
+      expect(f.sync.getMysterySnapshot(f.key)).toBeUndefined();
+      const reopened = f.open();
+      await nextTick();
+      expect(reopened.session.content.value).toBe(
+        decision === "confirm" ? "latest draft" : "original"
+      );
+      reopened.unmount();
+    }
+  );
+
+  it.each(["conflict", "failed"] as const)(
+    "keeps the last draft editable and rejects application exit on %s",
+    async (failure) => {
+      const f = mysteryFixture(true);
+      const view = f.open();
+      await nextTick();
+      view.session.applyContentUpdate("latest draft");
+      if (failure === "conflict") f.externalWrite();
+      else f.write.mockRejectedValue(new Error("disk full"));
+
+      const result = await view.session.flushBeforeClose();
+      expect(result).toBe(failure);
+      expect(canCloseFloatingDocument(result)).toBe(false);
+      const { windows, unmount } = mountFloatingWindows();
+      windows.registerFlushHandler(f.key, view.session);
+      try {
+        await expect(windows.flushAll()).resolves.toBe(failure);
+        expect(view.session.isDirty.value).toBe(true);
+        expect(f.sync.getMysterySnapshot(f.key)?.content).toBe("latest draft");
+        expect(f.disk().content).toBe(
+          failure === "conflict" ? "external" : "original"
+        );
+        view.session.applyContentUpdate("still editable");
+        expect(view.session.content.value).toBe("still editable");
+      } finally {
+        unmount();
+        view.unmount();
+      }
+    }
+  );
+
+  it("blocks closing when input changes before the save acknowledgement", async () => {
+    const f = mysteryFixture(true);
+    const view = f.open();
+    await nextTick();
+    view.session.applyContentUpdate("submitted");
+    let acknowledge!: () => void;
+    f.write.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => {
+        acknowledge = resolve;
+      });
+      return { revision: "rev2" };
+    });
+    const closing = view.session.flushBeforeClose();
+    await vi.waitFor(() => expect(f.write).toHaveBeenCalledOnce());
+    view.session.applyContentUpdate("newer");
+    acknowledge();
+    expect(await closing).toBe("changed");
+    expect(view.session.content.value).toBe("newer");
+    expect(view.session.hasPendingChanges()).toBe(true);
+    view.unmount();
+  });
+
+  it.each([true, false])(
+    "preserves a removed catalog document after its host also drops the draft (autosave %s)",
+    async (autoSave) => {
+      const { host, docs, drafts } = makeCatalogHost();
+      const { windows, unmount } = mountFloatingWindows();
+      const opened = windows.openFloating({
+        source: { kind: "catalog", documentId: "doc-1" },
+        title: "draft"
+      });
+      if (opened.status !== "opened")
+        throw new Error("expected floating document");
+      const view = mountSession({
+        window: () => opened.window,
+        autoSaveEnabled: () => autoSave,
+        isComposing: () => false,
+        onExternalContentReplaced: noop,
+        longHost: noopLongHost,
+        mysteryHost: noopMysteryHost,
+        catalogHost: host
+      });
+      windows.registerFlushHandler(opened.window.key, view.session);
+      await nextTick();
+      view.session.applyContentUpdate("copy this draft");
+      // A catalog reload prunes the host draft and the resource together.
+      drafts.value = {};
+      docs.value = {};
+      windows.closeWhere(() => true);
+      await nextTick();
+      expect(windows.windows.value).toHaveLength(1);
+      expect(view.session.content.value).toBe("copy this draft");
+      expect(view.session.effectiveReadOnly.value).toBe(true);
+      const cancel = view.session.flushBeforeClose();
+      await vi.waitFor(() => expect(uiConfirmRequest.value).toBeTruthy());
+      settleUiConfirm("cancel");
+      expect(await cancel).toBe("cancelled");
+      windows.closeFloating(opened.window.key);
+      expect(windows.windows.value).toHaveLength(1);
+      const discard = view.session.flushBeforeClose();
+      await vi.waitFor(() => expect(uiConfirmRequest.value).toBeTruthy());
+      settleUiConfirm("confirm");
+      expect(await discard).toBe("discarded");
+      windows.closeFloating(opened.window.key);
+      expect(windows.windows.value).toHaveLength(0);
+      expect(host.saveNow).not.toHaveBeenCalled();
+      expect(host.flushAutoSave).not.toHaveBeenCalled();
+      view.unmount();
+      unmount();
+    }
+  );
+
+  it("closes an unmodified removed source when its view registers", async () => {
+    const f = mysteryFixture(true);
+    const view = f.open();
+    const { windows, unmount } = mountFloatingWindows();
+    const opened = windows.openFloating({
+      source: {
+        kind: "mystery",
+        bookId: "mystery-guard",
+        target: { kind: "truth_doc", docId: "core_truth" }
+      },
+      title: "Truth"
+    });
+    if (opened.status !== "opened")
+      throw new Error("expected floating document");
+    windows.closeWhere(() => true);
+    windows.registerFlushHandler(opened.window.key, view.session);
+    expect(windows.windows.value).toHaveLength(0);
+    expect(uiConfirmRequest.value).toBeNull();
+    view.unmount();
+    unmount();
+  });
+
   it("keeps catalog document synced bidirectionally with drafts and flushes on close", async () => {
     const { host, drafts, onLiveChange, flushAutoSave } = makeCatalogHost();
     const externalReplaced = vi.fn();
@@ -155,7 +410,6 @@ describe("useFloatingDocumentSession", () => {
       longHost: noopLongHost,
       mysteryHost: noopMysteryHost,
       isComposing: () => false,
-      resetComposition: noop,
       onExternalContentReplaced: externalReplaced
     });
 
@@ -181,7 +435,7 @@ describe("useFloatingDocumentSession", () => {
       expect(mounted.session.content.value).toBe("主编辑器继续输入");
       expect(externalReplaced).toHaveBeenCalled();
 
-      await mounted.session.flushBeforeClose();
+      expect(await mounted.session.flushBeforeClose()).toBe("saved");
       expect(flushAutoSave).toHaveBeenCalledWith("doc-1");
     } finally {
       mounted.unmount();
@@ -260,7 +514,6 @@ describe("useFloatingDocumentSession", () => {
       longHost: { isBookLocked: () => false, onDocumentSaved },
       mysteryHost: noopMysteryHost,
       isComposing: () => false,
-      resetComposition: noop,
       onExternalContentReplaced: noop,
       sync
     });
@@ -378,7 +631,6 @@ describe("useFloatingDocumentSession", () => {
       longHost: noopLongHost,
       mysteryHost: { isBookLocked: () => false, onDocumentSaved },
       isComposing: () => false,
-      resetComposition: noop,
       onExternalContentReplaced: noop,
       sync
     });

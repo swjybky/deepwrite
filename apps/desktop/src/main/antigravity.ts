@@ -18,9 +18,9 @@ import {
   type ShortAgentSubagentDefinition
 } from "@deepwrite/contracts";
 import { createId } from "@deepwrite/shared";
-import { session } from "electron";
-import { antigravityProxyUrl } from "./antigravity-proxy";
-import { waitForNetworkProxyPreference } from "./network-proxy-preference";
+import { session, type Session } from "electron";
+import { resolveAntigravitySystemProxyUrl } from "./antigravity-proxy";
+import { getCapturedNodeHttpProxyEnv } from "./network-proxy-preference";
 
 export type AntigravityUtilityRequest = (
   target: "core" | "agent",
@@ -34,30 +34,60 @@ export function antigravityInternalCommand(type: string, payload: object) {
   );
 }
 
-export async function resolveAntigravityProxy() {
-  await waitForNetworkProxyPreference().catch(() => undefined);
-  const proxies = await Promise.all(
-    [
-      "https://daily-cloudcode-pa.googleapis.com",
-      "https://generativelanguage.googleapis.com"
-    ].map((url) =>
-      session.defaultSession
-        .resolveProxy(url)
-        .then(antigravityProxyUrl, () => undefined)
-    )
-  );
-  return proxies.find(Boolean);
+const ANTIGRAVITY_SESSION_PARTITIONS = {
+  system: "antigravity-system-proxy",
+  direct: "antigravity-direct"
+} as const;
+
+const antigravitySessions = new Map<
+  keyof typeof ANTIGRAVITY_SESSION_PARTITIONS,
+  Promise<Session>
+>();
+
+function getAntigravitySession(
+  mode: keyof typeof ANTIGRAVITY_SESSION_PARTITIONS
+): Promise<Session> {
+  const cached = antigravitySessions.get(mode);
+  if (cached) return cached;
+  const pending = (async () => {
+    const target = session.fromPartition(ANTIGRAVITY_SESSION_PARTITIONS[mode]);
+    await target.setProxy({ mode });
+    return target;
+  })();
+  antigravitySessions.set(mode, pending);
+  void pending.catch(() => {
+    if (antigravitySessions.get(mode) === pending) {
+      antigravitySessions.delete(mode);
+    }
+  });
+  return pending;
 }
 
-export async function fetchAntigravity(url: string, init: RequestInit) {
-  await waitForNetworkProxyPreference().catch(() => undefined);
-  return session.defaultSession.fetch(url, { ...init, credentials: "omit" });
+export async function resolveAntigravityProxy(useSystemProxy = true) {
+  if (!useSystemProxy) return undefined;
+  const target = await getAntigravitySession("system").catch(() => undefined);
+  return resolveAntigravitySystemProxyUrl(
+    target ? (url) => target.resolveProxy(url) : async () => "",
+    getCapturedNodeHttpProxyEnv()
+  );
+}
+
+export async function fetchAntigravity(
+  url: string,
+  init: RequestInit,
+  useSystemProxy = true
+) {
+  const target = await getAntigravitySession(
+    useSystemProxy ? "system" : "direct"
+  );
+  return target.fetch(url, { ...init, credentials: "omit" });
 }
 
 export async function prepareAntigravityLaunch(
   request: AntigravityUtilityRequest,
   executable: string,
-  resolveProxy = resolveAntigravityProxy
+  resolveProxy = resolveAntigravityProxy,
+  useSystemProxy = true
 ): Promise<AntigravityLaunch> {
   const prepared = await request(
     "core",
@@ -67,15 +97,20 @@ export async function prepareAntigravityLaunch(
   if (prepared.status !== "accepted")
     throw new Error("Antigravity runtime preparation failed.");
   const directories = AntigravityDirectoriesSchema.parse(prepared.payload);
-  const proxyUrl = await resolveProxy();
-  return { ...directories, executable, ...(proxyUrl ? { proxyUrl } : {}) };
+  const proxyUrl = useSystemProxy ? await resolveProxy() : undefined;
+  return {
+    ...directories,
+    executable,
+    useSystemProxy,
+    ...(proxyUrl ? { proxyUrl } : {})
+  };
 }
 
 const copyRules: Record<PromptLocale, string> = {
   "zh-CN":
-    "- 可以用原生读写工具直接编辑 `materials/` 和 `.agents/skills/` 下的副本。改完后，DeepWrite 会在对话末尾显示回写卡，由用户确认是否写回来源库；卡片会提示对其他作品的共享影响及版本冲突，冲突时不会覆盖来源。",
+    "- 已关联素材已映射到 `materials/`，具体条目与精确路径见自动加载的素材索引规则及只读索引 `materials/INDEX.md`。没有目录浏览工具，禁止对 `materials` 等目录调用 `read_file`；请直接按索引中的具体文件路径用原生读写工具读取或编辑 `materials/` 和 `.agents/skills/` 下的副本。改完后，DeepWrite 会在对话末尾显示回写卡，由用户确认是否写回来源库；卡片会提示对其他作品的共享影响及版本冲突，冲突时不会覆盖来源。",
   "en-US":
-    "- Use native read and write tools to edit copies directly under `materials/` and `.agents/skills/`. DeepWrite shows a writeback card at the end of the conversation so the user can confirm whether to save back to the source library. The card flags effects on other works and revision conflicts; conflicting changes do not overwrite the source."
+    "- Bound materials are mapped under `materials/`; exact file paths are listed in the auto-loaded material index rule and the read-only `materials/INDEX.md`. There is no directory-listing tool—never call `read_file` on `materials` or any directory. Use native read and write tools on exact file paths to read or edit copies under `materials/` and `.agents/skills/`. DeepWrite shows a writeback card at the end of the conversation so the user can confirm whether to save back to the source library. The card flags effects on other works and revision conflicts; conflicting changes do not overwrite the source."
 };
 
 const documentRules: Record<
@@ -100,9 +135,9 @@ const documentRules: Record<
 
 const restrictionRules: Record<PromptLocale, string> = {
   "zh-CN":
-    "- 不运行命令，不访问映射目录之外的路径，不修改 `AGENTS.md`、`.agents/rules`、`.agents/agents` 或 `.deepwrite`。",
+    "- 不运行命令，不访问映射目录之外的路径，不修改 `AGENTS.md`、`materials/INDEX.md`、`.agents/rules`、`.agents/agents` 或 `.deepwrite`。",
   "en-US":
-    "- Do not run commands or access paths outside the mapped directory. Do not modify `AGENTS.md`, `.agents/rules`, `.agents/agents`, or `.deepwrite`."
+    "- Do not run commands or access paths outside the mapped directory. Do not modify `AGENTS.md`, `materials/INDEX.md`, `.agents/rules`, `.agents/agents`, or `.deepwrite`."
 };
 
 const replyRules: Record<PromptLocale, string> = {
@@ -129,9 +164,9 @@ const teamRules: Record<
     withTools: "可用 DeepWrite 工具",
     withoutTools: "不可用 DeepWrite 工具，只交回结果",
     memberTools:
-      "你可以用 DeepWrite 工具读取作品并提交提案：用 call_mcp_tool 调用，ServerName 填 deepwrite_work，ToolName 填规则里列出的工具名（如 read、edit）。也可以读写映射目录里的素材、技能副本。不运行命令。完成后把结果和已提交的提案交回主智能体。",
+      "你可以用 DeepWrite 工具读取作品并提交提案：用 call_mcp_tool 调用，ServerName 填 deepwrite_work，ToolName 填规则里列出的工具名（如 read、edit）。也可以按具体文件路径读写映射目录里的素材、技能副本（无目录浏览工具，禁止对目录调用 read_file；素材具体路径见自动加载的素材索引规则或用 read_file 读取 materials/INDEX.md）。不运行命令。完成后把结果和已提交的提案交回主智能体。",
     memberNoTools:
-      "你不能访问作品文档；所需正文或设定由主智能体在委派时附上。你只能读取映射目录里的素材、技能副本，只依据委派内容工作，把结果交回主智能体。"
+      "你不能访问作品文档；所需正文或设定由主智能体在委派时附上。你只能用 read_file 按具体文件路径读取映射目录里的素材、技能副本（无目录浏览工具，禁止对目录调用 read_file；素材具体路径见自动加载的素材索引规则或用 read_file 读取 materials/INDEX.md），只依据委派内容工作，把结果交回主智能体。"
   },
   "en-US": {
     single: "- Work as a single agent. Do not define or invoke subagents.",
@@ -139,9 +174,9 @@ const teamRules: Record<
     withTools: "has DeepWrite tools",
     withoutTools: "no DeepWrite tools; returns results only",
     memberTools:
-      "You can use the DeepWrite tools to read the work and submit proposals: call them through call_mcp_tool with ServerName deepwrite_work and the tool name from the rules (such as read or edit) as ToolName. You may also read and write material and skill copies in the mapped directory. Do not run commands. When done, return your results and the proposals you submitted to the main agent.",
+      "You can use the DeepWrite tools to read the work and submit proposals: call them through call_mcp_tool with ServerName deepwrite_work and the tool name from the rules (such as read or edit) as ToolName. You may also read and write material and skill copies in the mapped directory by exact file path (there is no directory-listing tool—never call read_file on a directory; check the auto-loaded material index rule or read materials/INDEX.md for exact paths). Do not run commands. When done, return your results and the proposals you submitted to the main agent.",
     memberNoTools:
-      "You cannot access work documents; the main agent will include the needed manuscript or story notes when delegating. You may only read material and skill copies in the mapped directory. Work from the delegation and return your results to the main agent."
+      "You cannot access work documents; the main agent will include the needed manuscript or story notes when delegating. You may only read material and skill copies in the mapped directory with read_file by exact file path (there is no directory-listing tool—never call read_file on a directory; check the auto-loaded material index rule or read materials/INDEX.md for exact paths). Work from the delegation and return your results to the main agent."
   }
 };
 

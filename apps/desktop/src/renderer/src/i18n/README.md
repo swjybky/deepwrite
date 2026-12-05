@@ -29,6 +29,7 @@
 - `pnpm lint:i18n`：检查模板文字及展示属性中的遗漏。
 - `pnpm test`：检查语言资源键、插值参数、消息语法、响应式显示、跨进程错误及既有业务行为。
 - `pnpm build`：生成资源并检查启动体积。
-- `node apps/desktop/scripts/electron-smoke.mjs --i18n-only`：在隔离的真实 Electron 窗口验证语言选择、设置与扩展页面、持久化以及作品内容不变。完整的 `pnpm smoke` 也包含该检查。
+- `pnpm verify:fast`：对改动的模板、文案与语言测试做快速校验。
+- `pnpm -s dwtest`（见 `.agents/skills/verify-deepwrite/SKILL.md`）：在隔离的真实 Electron 窗口验证语言切换、设置与页面显示以及持久化。
 
 `lint:i18n` 是模板检查，不能替代对动态字符串、后端事件和用户内容边界的评审。新增长期显示的运行状态还需要验证切换语言后的更新行为。

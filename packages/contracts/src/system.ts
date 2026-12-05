@@ -77,6 +77,7 @@ import {
   AgentMessageCompletedEventEnvelopeSchema,
   AgentMessageDeltaEventEnvelopeSchema,
   AgentUsageObservedEventEnvelopeSchema,
+  AgentQueueStatusEventEnvelopeSchema,
   AgentRetryScheduledEventEnvelopeSchema,
   AgentContextCompactionEventEnvelopeSchema,
   AgentThinkingDeltaEventEnvelopeSchema,
@@ -112,6 +113,7 @@ import {
   type AgentMessageCompletedEventEnvelope,
   type AgentMessageDeltaEventEnvelope,
   type AgentUsageObservedEventEnvelope,
+  type AgentQueueStatusEventEnvelope,
   type AgentRetryScheduledEventEnvelope,
   type AgentContextCompactionEventEnvelope,
   type AgentThinkingDeltaEventEnvelope,
@@ -543,6 +545,7 @@ export const SystemEventEnvelopeSchema = z.discriminatedUnion("type", [
   AgentEvaluationSnapshotEventEnvelopeSchema,
   AgentTurnStartedEventEnvelopeSchema,
   AgentRetryScheduledEventEnvelopeSchema,
+  AgentQueueStatusEventEnvelopeSchema,
   AgentContextCompactionEventEnvelopeSchema,
   AgentMessageDeltaEventEnvelopeSchema,
   AgentThinkingDeltaEventEnvelopeSchema,
@@ -615,6 +618,7 @@ export type SystemEventEnvelope =
   | AgentEvaluationSnapshotEventEnvelope
   | AgentTurnStartedEventEnvelope
   | AgentRetryScheduledEventEnvelope
+  | AgentQueueStatusEventEnvelope
   | AgentContextCompactionEventEnvelope
   | AgentMessageDeltaEventEnvelope
   | AgentThinkingDeltaEventEnvelope

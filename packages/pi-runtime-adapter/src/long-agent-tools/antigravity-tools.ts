@@ -1,5 +1,4 @@
 import { Check } from "typebox/value";
-import { createMaterialQueryRunner } from "../material-query-runtime";
 import type { AgentRunInput } from "../runtime-types";
 import {
   buildLongWorkspaceTools,
@@ -12,8 +11,6 @@ const ALLOWED_TOOLS = new Set([
   "search",
   "create",
   "edit",
-  "query_linked_material_entries",
-  "load_skill",
   "propose_continuity_commit"
 ]);
 
@@ -32,7 +29,6 @@ export function buildAntigravityLongTools(input: AgentRunInput) {
     writeApprovalMode: input.writeApprovalMode ?? "request-approval",
     attachedSkills: input.workspaceContext?.attachedSkills,
     attachedMaterials: input.workspaceContext?.attachedMaterials,
-    queryMaterials: createMaterialQueryRunner(input),
     executor: input.longCommandExecutor,
     includeAskUserQuestion: false,
     sharedState: createLongWorkspaceToolSharedState()

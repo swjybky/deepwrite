@@ -2,6 +2,7 @@ import { lstat, readdir, realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
 export const DW_MCP_TOOL_PREFIX = "mcp_deepwrite_";
+const DW_MCP_SERVERS = new Set(["deepwrite", "deepwrite_work"]);
 
 export function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -46,12 +47,17 @@ async function checkedPath(root: string, path: unknown, write: boolean) {
     )
   )
     return false;
+  const isMaterialIndex =
+    process.platform === "win32"
+      ? local.toLowerCase() === `materials${sep}index.md`
+      : local === `materials${sep}INDEX.md`;
   if (
     write &&
-    !(
-      local.startsWith(`materials${sep}`) ||
-      local.startsWith(`.agents${sep}skills${sep}`)
-    )
+    (isMaterialIndex ||
+      !(
+        local.startsWith(`materials${sep}`) ||
+        local.startsWith(`.agents${sep}skills${sep}`)
+      ))
   )
     return false;
   let current = root;
@@ -87,23 +93,63 @@ async function safeTree(
   return true;
 }
 
+function field(value: Record<string, unknown>, names: readonly string[]) {
+  const entry = Object.entries(value).find(([key]) =>
+    names.includes(key.toLowerCase().replace(/_/gu, ""))
+  );
+  return entry?.[1];
+}
+
+/**
+ * The DeepWrite tool behind a permission request: the main agent calls
+ * `mcp_deepwrite_<tool>` directly, while subagents go through the native
+ * `call_mcp_tool` dispatcher, which names the server and tool in its input.
+ */
+export function deepwriteMcpCall(
+  rawTool: unknown
+): { name: string; args: unknown } | undefined {
+  const tool = record(rawTool);
+  const name = typeof tool.name === "string" ? tool.name : "";
+  const input = tool.rawInput ?? tool.args;
+  if (name.startsWith(DW_MCP_TOOL_PREFIX))
+    return tool.kind === "other"
+      ? { name: name.slice(DW_MCP_TOOL_PREFIX.length), args: input }
+      : undefined;
+  if (name !== "call_mcp_tool") return undefined;
+  const call = record(input);
+  const server = field(call, ["servername", "server"]);
+  const toolName = field(call, ["toolname", "tool"]);
+  let args: unknown = field(call, ["arguments", "args", "input"]) ?? {};
+  if (typeof args === "string") {
+    try {
+      args = JSON.parse(args) as unknown;
+    } catch {
+      return undefined;
+    }
+  }
+  return typeof server === "string" &&
+    DW_MCP_SERVERS.has(server) &&
+    typeof toolName === "string"
+    ? { name: toolName, args }
+    : undefined;
+}
+
 export async function antigravityPermissionReason(
   cwd: string,
   rawTool: unknown,
-  activeMcpTools: ReadonlySet<string>,
-  allowLibraryCopyEdits = true
+  activeMcpTools: ReadonlySet<string>
 ): Promise<string | undefined> {
   const tool = record(rawTool);
   const name = typeof tool.name === "string" ? tool.name : "";
-  if (name.startsWith(DW_MCP_TOOL_PREFIX))
-    return activeMcpTools.has(name) && tool.kind === "other"
+  if (name.startsWith(DW_MCP_TOOL_PREFIX) || name === "call_mcp_tool") {
+    const call = deepwriteMcpCall(tool);
+    return call && activeMcpTools.has(`${DW_MCP_TOOL_PREFIX}${call.name}`)
       ? undefined
       : "Tool not permitted";
+  }
   if (
     name === "run_command" ||
-    (tool.kind !== "read" &&
-      tool.kind !== "search" &&
-      !(allowLibraryCopyEdits && tool.kind === "edit"))
+    (tool.kind !== "read" && tool.kind !== "search" && tool.kind !== "edit")
   )
     return "Tool not permitted";
   const locations = Array.isArray(tool.locations)

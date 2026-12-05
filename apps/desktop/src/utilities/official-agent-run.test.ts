@@ -3,9 +3,10 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { zstdDecompressSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  OfficialAgentDirtyFile,
-  OfficialAgentMappingSource
+import {
+  SystemEventEnvelopeSchema,
+  type OfficialAgentDirtyFile,
+  type OfficialAgentMappingSource
 } from "@deepwrite/contracts";
 import type {
   AgentRunInput,
@@ -122,6 +123,8 @@ interface MockGatewayServer {
   blobs: Map<string, Buffer>;
   workTreeHashes: Map<string, string>;
   connectionsCount: number;
+  beforeAuthOk?: (reply: () => void) => void;
+  tenantId: string;
   receivedFrames: Array<Record<string, unknown>>;
   receivedBlobBatches: number;
   ackWritebackCalls: Array<{
@@ -157,6 +160,7 @@ async function startMockGateway(options?: {
     blobs: new Map(),
     workTreeHashes: new Map(),
     connectionsCount: 0,
+    tenantId: "tnt_test_01",
     receivedFrames: [],
     receivedBlobBatches: 0,
     ackWritebackCalls: [],
@@ -228,34 +232,58 @@ async function startMockGateway(options?: {
           : {};
 
       if (ch === "ctrl" && op === "auth") {
-        if (payload.apiKey === validApiKey) {
-          authed = true;
+        const credential =
+          typeof payload.token === "string"
+            ? payload.token
+            : typeof payload.apiKey === "string"
+              ? payload.apiKey
+              : "";
+        if (credential === "dwgt_v1.expired.sig") {
           ws.sendJson({
             v: 1,
             ch: "ctrl",
             ...(id ? { id } : {}),
-            op: "auth.ok",
-            payload: {
-              tenantId: "tnt_test_01",
-              keyName: "测试密钥",
-              maxConcurrentRuns: 2,
-              quota: {
-                mode: "tokens",
-                unlimited: false,
-                limit: 1_000_000,
-                used: 12_400,
-                remaining: 987_600
-              },
-              heartbeatIntervalMs
-            }
+            op: "auth.error",
+            payload: { code: "token_expired", message: "Ticket expired." }
           });
+          return;
+        }
+        if (
+          credential === validApiKey ||
+          credential === "dwgt_v1.renewed.sig"
+        ) {
+          const reply = () => {
+            authed = true;
+            ws.sendJson({
+              v: 1,
+              ch: "ctrl",
+              ...(id ? { id } : {}),
+              op: "auth.ok",
+              payload: {
+                hostId: "ah_hk01",
+                tenantId: state.tenantId,
+                keyName: "测试密钥",
+                maxConcurrentRuns: 2,
+                maxTenantConcurrentRuns: 2,
+                maxProjectsPerUser: 5,
+                queueTimeoutSeconds: 300,
+                quota: { mode: "usd", currency: "USD" },
+                heartbeatIntervalMs
+              }
+            });
+          };
+          if (state.beforeAuthOk) state.beforeAuthOk(reply);
+          else reply();
         } else {
           ws.sendJson({
             v: 1,
             ch: "ctrl",
             ...(id ? { id } : {}),
             op: "auth.error",
-            payload: { message: "官方智能体密钥无效、已禁用或已过期。" }
+            payload: {
+              code: "invalid_token",
+              message: "官方智能体密钥无效、已禁用或已过期。"
+            }
           });
         }
         return;
@@ -570,9 +598,13 @@ function createRunFixture(wsUrl: string, apiKey: string) {
   const launch = {
     provider: "official-agent" as const,
     workId: longWorkspace.bookId,
-    gatewayUrl: wsUrl.replace(/^ws:/u, "http:").replace(/\/v1\/ws$/u, ""),
+    hostId: "ah_hk01",
+    hostName: "香港节点 01",
     wsUrl,
-    apiKey,
+    token: apiKey,
+    scope: { credentialGeneration: "test-generation", tenantId: "tnt_test_01" },
+    tokenExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+    queueTimeoutSeconds: 300,
     treeHash,
     sources
   };
@@ -607,49 +639,79 @@ describe("official-agent utility layer", () => {
     await gateway.close();
   });
 
-  it("authenticates, pings RTT + catalog + quota, and rejects invalid api keys without reconnecting", async () => {
+  it("authenticates with dwgt_v1 ticket, pings RTT, silently renews on token_expired, and rejects invalid tickets", async () => {
+    const expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
     await expect(
-      pingOfficialAgent(gateway.wsUrl, "dwag_live_wrong_key")
+      pingOfficialAgent({
+        hostId: "ah_hk01",
+        wsUrl: gateway.wsUrl,
+        token: "dwgt_v1.wrong.sig",
+        tokenExpiresAt: expiresAt
+      })
     ).rejects.toBeInstanceOf(OfficialAgentAuthError);
     expect(gateway.connectionsCount).toBe(1);
 
-    const ping = await pingOfficialAgent(gateway.wsUrl, "dwag_live_test_key");
+    // Expired ticket triggers silent refresh callback and succeeds transparently
+    const refreshToken = vi.fn(async () => ({
+      wsUrl: gateway.wsUrl,
+      token: "dwgt_v1.renewed.sig",
+      expiresAt: new Date(Date.now() + 15 * 60_000).toISOString()
+    }));
+    const ping = await pingOfficialAgent({
+      hostId: "ah_hk01",
+      wsUrl: gateway.wsUrl,
+      token: "dwgt_v1.expired.sig",
+      tokenExpiresAt: expiresAt,
+      refreshToken
+    });
+    expect(refreshToken).toHaveBeenCalledTimes(1);
+    expect(refreshToken).toHaveBeenCalledWith("ah_hk01");
     expect(ping.ok).toBe(true);
     expect(ping.latencyMs).toBeGreaterThanOrEqual(0);
+    expect(ping.hostId).toBe("ah_hk01");
     expect(ping.tenantId).toBe("tnt_test_01");
     expect(ping.keyName).toBe("测试密钥");
-    expect(ping.maxConcurrentRuns).toBe(2);
-    expect(ping.quota).toEqual({
-      mode: "tokens",
-      unlimited: false,
-      limit: 1_000_000,
-      used: 12_400,
-      remaining: 987_600
-    });
-    expect(ping.models).toEqual([
-      {
-        id: "gemini-4-neon",
-        name: "Gemini 4 Neon",
-        thoughtLevels: [
-          { id: "low", name: "Low" },
-          { id: "high", name: "High" }
-        ],
-        defaultThoughtLevel: "high"
-      }
-    ]);
+    expect(ping.maxTenantConcurrentRuns).toBe(2);
+    expect(ping.maxProjectsPerUser).toBe(5);
+    expect(ping.queueTimeoutSeconds).toBe(300);
 
-    // Reusing same wsUrl + apiKey keeps single persistent connection.
-    const sameClient = getOfficialAgentClient(
-      gateway.wsUrl,
-      "dwag_live_test_key"
-    );
+    // Reusing same hostId + wsUrl keeps single persistent connection.
+    const sameClient = getOfficialAgentClient({
+      hostId: "ah_hk01",
+      wsUrl: gateway.wsUrl,
+      token: "dwgt_v1.renewed.sig",
+      tokenExpiresAt: expiresAt
+    });
     await sameClient.requestCtrl("ping", { ts: Date.now() });
-    expect(gateway.connectionsCount).toBe(2);
+    expect(gateway.connectionsCount).toBe(3);
+  });
+
+  it("keeps uploads bound to their authorized tenant even on the same host URL", async () => {
+    const { launch } = createRunFixture(gateway.wsUrl, "dwag_live_test_key");
+    const client = getOfficialAgentClient(launch);
+    await client.ensureConnected();
+    const other = getOfficialAgentClient({
+      ...launch,
+      scope: {
+        credentialGeneration: "new-generation",
+        tenantId: "other-tenant"
+      }
+    });
+    expect(client.isClosed()).toBe(true);
+    await expect(syncWorkToGateway(other, launch)).rejects.toMatchObject({
+      code: "identity_changed"
+    });
+    expect(gateway.receivedBlobBatches).toBe(0);
   });
 
   it("syncs via plan -> zstd binary putBlobs -> commit, then hits up_to_date fast path", async () => {
     const { launch } = createRunFixture(gateway.wsUrl, "dwag_live_test_key");
-    const client = getOfficialAgentClient(launch.wsUrl, launch.apiKey);
+    const client = getOfficialAgentClient({
+      hostId: launch.hostId,
+      wsUrl: launch.wsUrl,
+      token: launch.token,
+      tokenExpiresAt: launch.tokenExpiresAt
+    });
 
     const first = await syncWorkToGateway(client, {
       workId: launch.workId,
@@ -1168,5 +1230,659 @@ describe("official-agent utility layer", () => {
         stopReason: "end_turn"
       }
     });
+  });
+
+  it.each([
+    { delay: 0, terminal: "cancelled" },
+    { delay: 11_000, terminal: "cancelled" },
+    { delay: 11_000, terminal: "finished" },
+    { delay: 0, terminal: "cancel ack lost" },
+    { delay: 11_000, terminal: "account changed" }
+  ])(
+    "tracks an offline stop across $delay ms until $terminal",
+    async ({ delay, terminal }) => {
+      const f = createRunFixture(gateway.wsUrl, "dwag_live_test_key");
+      const controller = new AbortController();
+      const events: AgentRuntimeEvent[] = [];
+      const reconnect = new Promise<() => void>((resolve) => {
+        gateway.onRunStart = (ws) => {
+          gateway.beforeAuthOk = resolve;
+          ws.destroy();
+        };
+      });
+      const cancellation = new Promise<TestWsSocket>((resolve) => {
+        let cancelCount = 0;
+        gateway.onRunCancel = (ws) => {
+          cancelCount++;
+          if (terminal === "cancel ack lost" && cancelCount === 1) {
+            delete gateway.beforeAuthOk;
+            ws.destroy();
+          } else resolve(ws);
+        };
+      });
+      gateway.onRunAttach = (ws, { runId }) => {
+        if (terminal === "finished") {
+          ws.sendJson({
+            v: 1,
+            ch: "acp",
+            runId,
+            seq: 1,
+            rpc: {
+              params: {
+                update: {
+                  sessionUpdate: "agent_message_chunk",
+                  content: { type: "text", text: "Completed offline." }
+                }
+              }
+            }
+          });
+          ws.sendJson({
+            v: 1,
+            ch: "run",
+            runId,
+            seq: 2,
+            op: "finished",
+            payload: { stopReason: "end_turn" }
+          });
+        }
+      };
+
+      const stream = (async () => {
+        for await (const event of runOfficialAgent(
+          { ...f.input, signal: controller.signal },
+          f.selection,
+          f.launch,
+          {
+            provider: "official-agent",
+            model: f.selection.model,
+            mode: "provider"
+          },
+          f.broker
+        ))
+          events.push(event);
+      })();
+      const authenticate = await reconnect;
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        controller.abort();
+        await vi.advanceTimersByTimeAsync(delay);
+        expect(
+          events.some(
+            (e) => e.type === "agent.completed" || e.type === "agent.error"
+          )
+        ).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+      if (terminal === "account changed") gateway.tenantId = "another_tenant";
+      authenticate();
+      if (terminal === "cancelled" || terminal === "cancel ack lost") {
+        const ws = await cancellation;
+        expect(events.at(-1)?.type).not.toBe("agent.error");
+        ws.sendJson({
+          v: 1,
+          ch: "run",
+          runId: f.input.runId,
+          op: "cancelled",
+          payload: {}
+        });
+      }
+      await stream;
+      const runOps = gateway.receivedFrames
+        .filter((frame) => frame.runId === f.input.runId)
+        .map((frame) => frame.op);
+      if (terminal === "account changed") {
+        expect(runOps).toEqual(["start"]);
+        expect(events.at(-1)).toMatchObject({
+          type: "agent.error",
+          payload: { code: "official_agent.identity_changed" }
+        });
+      } else if (terminal === "finished") {
+        expect(events.at(-1)).toMatchObject({
+          type: "agent.completed",
+          payload: { stopReason: "end_turn", content: "Completed offline." }
+        });
+      } else {
+        expect(runOps).toEqual(
+          terminal === "cancel ack lost"
+            ? ["start", "attach", "cancel", "attach", "cancel"]
+            : ["start", "attach", "cancel"]
+        );
+        expect(events.at(-1)).toMatchObject({
+          type: "agent.error",
+          payload: { code: "pi_agent.aborted" }
+        });
+      }
+    }
+  );
+
+  it("handles run.queued -> run.queue_updated -> run.started -> run.finished(costUsdMicros) and queued cancellation", async () => {
+    const f = createRunFixture(gateway.wsUrl, "dwag_live_test_key");
+
+    // 1. Full queue lifecycle with costUsdMicros
+    gateway.onRunStart = (ws, { runId }) => {
+      ws.sendJson({
+        v: 1,
+        ch: "run",
+        runId,
+        seq: 1,
+        op: "queued",
+        payload: {
+          position: 2,
+          queueLength: 3,
+          maxConcurrentRuns: 10,
+          activeRuns: 10,
+          estimatedWaitSeconds: 40,
+          queueTimeoutSeconds: 300,
+          queuedAt: "2026-12-03T12:00:00Z"
+        }
+      });
+      ws.sendJson({
+        v: 1,
+        ch: "run",
+        runId,
+        seq: 2,
+        op: "queue_updated",
+        payload: {
+          position: 1,
+          queueLength: 2,
+          activeRuns: 10,
+          estimatedWaitSeconds: 15
+        }
+      });
+      ws.sendJson({
+        v: 1,
+        ch: "run",
+        runId,
+        seq: 3,
+        op: "started",
+        payload: { accountId: "acc_1", restored: false, waitedMs: 1200 }
+      });
+      ws.sendJson({
+        v: 1,
+        ch: "acp",
+        runId,
+        seq: 4,
+        rpc: {
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            update: {
+              sessionUpdate: "agent_message_chunk",
+              content: { type: "text", text: "Queued answer." }
+            }
+          }
+        }
+      });
+      ws.sendJson({
+        v: 1,
+        ch: "run",
+        runId,
+        seq: 5,
+        op: "finished",
+        payload: {
+          stopReason: "end_turn",
+          costUsdMicros: 42500,
+          dirtyFiles: []
+        }
+      });
+    };
+
+    const queueEvents: AgentRuntimeEvent[] = [];
+    for await (const event of runOfficialAgent(
+      { ...f.input, runId: "run_queue_01" },
+      f.selection,
+      f.launch,
+      {
+        provider: "official-agent",
+        model: f.selection.model,
+        mode: "provider"
+      },
+      f.broker
+    )) {
+      queueEvents.push(event);
+    }
+
+    const queueStatusEvents = queueEvents.filter(
+      (e) => e.type === "agent.queue_status"
+    );
+    expect(queueStatusEvents).toHaveLength(3);
+    expect(queueStatusEvents[0]?.payload).toMatchObject({
+      status: "queued",
+      hostId: "ah_hk01",
+      hostName: "香港节点 01",
+      position: 2,
+      queueLength: 3,
+      queueTimeoutSeconds: 300
+    });
+    expect(queueStatusEvents[1]?.payload).toMatchObject({
+      status: "queued",
+      position: 1,
+      queueLength: 2
+    });
+    expect(queueStatusEvents[2]?.payload).toMatchObject({
+      status: "dequeued"
+    });
+    const firstQueuedIndex = queueEvents.findIndex(
+      (e) => e.type === "agent.queue_status" && e.payload.status === "queued"
+    );
+    const dequeuedIndex = queueEvents.findIndex(
+      (e) => e.type === "agent.queue_status" && e.payload.status === "dequeued"
+    );
+    const turnStartedIndex = queueEvents.findIndex(
+      (e) => e.type === "agent.turn_started"
+    );
+    expect(firstQueuedIndex).toBe(0);
+    expect(dequeuedIndex).toBeGreaterThan(firstQueuedIndex);
+    expect(turnStartedIndex).toBeGreaterThan(dequeuedIndex);
+    const completed = queueEvents.find((e) => e.type === "agent.completed");
+    expect(completed?.payload).toMatchObject({
+      content: "Queued answer.",
+      costUsdMicros: 42500
+    });
+
+    // 2. Cancelling while queued immediately sends run.cancel and emits cancelled status
+    const abortCtrl = new AbortController();
+    let cancelReceived = false;
+    gateway.onRunStart = (ws, { runId }) => {
+      ws.sendJson({
+        v: 1,
+        ch: "run",
+        runId,
+        seq: 1,
+        op: "queued",
+        payload: {
+          position: 1,
+          queueLength: 1,
+          maxConcurrentRuns: 1,
+          activeRuns: 1,
+          queueTimeoutSeconds: 300,
+          queuedAt: "2026-12-03T12:01:00Z"
+        }
+      });
+      setTimeout(() => abortCtrl.abort(), 20);
+    };
+    gateway.onRunCancel = (ws, runId) => {
+      cancelReceived = true;
+      ws.sendJson({
+        v: 1,
+        ch: "run",
+        runId,
+        seq: 2,
+        op: "cancelled",
+        payload: {
+          phase: "queued",
+          reason: "user_cancelled",
+          message: "Cancelled by user."
+        }
+      });
+    };
+
+    const cancelEvents: AgentRuntimeEvent[] = [];
+    for await (const event of runOfficialAgent(
+      { ...f.input, runId: "run_queue_cancel_01", signal: abortCtrl.signal },
+      f.selection,
+      f.launch,
+      {
+        provider: "official-agent",
+        model: f.selection.model,
+        mode: "provider"
+      },
+      f.broker
+    )) {
+      cancelEvents.push(event);
+    }
+    expect(cancelReceived).toBe(true);
+    expect(cancelEvents).toContainEqual(
+      expect.objectContaining({
+        type: "agent.queue_status",
+        payload: expect.objectContaining({
+          status: "cancelled",
+          reason: "user_cancelled"
+        })
+      })
+    );
+    expect(cancelEvents.some((e) => e.type === "agent.turn_started")).toBe(
+      false
+    );
+  });
+
+  it("streams remote run.subagent events with wire-tool deduplication, real-time completion, and reconnect replay", async () => {
+    const f = createRunFixture(gateway.wsUrl, "dwag_live_test_key");
+    const launchWithSubagents = {
+      ...f.launch,
+      subagents: [
+        {
+          id: "member_story",
+          name: "故事设计大师",
+          nativeName: "story-designer-1a2b"
+        }
+      ]
+    };
+
+    gateway.onRunStart = (ws, { runId }) => {
+      ws.sendJson({
+        v: 1,
+        ch: "run",
+        runId,
+        seq: 1,
+        op: "started",
+        payload: { accountId: "acc_1", restored: false }
+      });
+      // Parent invokes subagent
+      ws.sendJson({
+        v: 1,
+        ch: "acp",
+        runId,
+        seq: 2,
+        rpc: {
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            update: {
+              sessionUpdate: "tool_call",
+              toolCallId: "invoke_1",
+              name: "invoke_subagent",
+              kind: "other",
+              rawInput: {
+                TypeName: "story-designer-1a2b",
+                Role: "故事设计大师",
+                Prompt: "请读取素材索引并输出融梗方案"
+              }
+            }
+          }
+        }
+      });
+      ws.sendJson({
+        v: 1,
+        ch: "acp",
+        runId,
+        seq: 3,
+        rpc: {
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            update: {
+              sessionUpdate: "tool_call_update",
+              toolCallId: "invoke_1",
+              status: "completed",
+              content: [
+                {
+                  type: "content",
+                  content: {
+                    type: "text",
+                    text: "Subagent launched successfully. Conversation ID: child_conv_1"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      });
+      // Gateway observer streams subagent events
+      ws.sendJson({
+        v: 1,
+        ch: "run",
+        runId,
+        seq: 4,
+        op: "subagent",
+        payload: {
+          kind: "bind_conversation",
+          parentToolCallId: "invoke_1",
+          conversationId: "child_conv_1",
+          typeName: "story-designer-1a2b",
+          role: "故事设计大师",
+          prompt: "请读取素材索引并输出融梗方案"
+        }
+      });
+      ws.sendJson({
+        v: 1,
+        ch: "run",
+        runId,
+        seq: 5,
+        op: "subagent",
+        payload: {
+          kind: "usage",
+          conversationId: "child_conv_1",
+          usage: {
+            inputTokens: 1200,
+            outputTokens: 350,
+            cacheReadTokens: 800,
+            cacheWriteTokens: 0
+          }
+        }
+      });
+      ws.sendJson({
+        v: 1,
+        ch: "run",
+        runId,
+        seq: 6,
+        op: "subagent",
+        payload: {
+          kind: "thinking",
+          conversationId: "child_conv_1",
+          delta: "先查看 materials/INDEX.md 了解所有素材路径。"
+        }
+      });
+      ws.sendJson({
+        v: 1,
+        ch: "run",
+        runId,
+        seq: 7,
+        op: "subagent",
+        payload: {
+          kind: "tool_started",
+          conversationId: "child_conv_1",
+          toolCallId: "child_tc_read_index",
+          rawToolName: "read_file",
+          args: { Path: "materials/INDEX.md" }
+        }
+      });
+      ws.sendJson({
+        v: 1,
+        ch: "run",
+        runId,
+        seq: 8,
+        op: "subagent",
+        payload: {
+          kind: "tool_completed",
+          conversationId: "child_conv_1",
+          toolCallId: "child_tc_read_index",
+          resultSummary: "已读取素材索引",
+          isError: false
+        }
+      });
+      // Wire ACP child tool (namespaced by child conversationId)
+      ws.sendJson({
+        v: 1,
+        ch: "acp",
+        runId,
+        seq: 9,
+        rpc: {
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            update: {
+              sessionUpdate: "tool_call",
+              toolCallId: "child_conv_1:wire_edit_1",
+              name: "edit_file",
+              kind: "edit",
+              rawInput: { Path: "materials/world-f1e2/intro-3a4b.md" }
+            }
+          }
+        }
+      });
+      ws.sendJson({
+        v: 1,
+        ch: "acp",
+        runId,
+        seq: 10,
+        rpc: {
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            update: {
+              sessionUpdate: "tool_call_update",
+              toolCallId: "child_conv_1:wire_edit_1",
+              status: "completed"
+            }
+          }
+        }
+      });
+      // Transcript deferred_tool_completed for the same edit_file should be deduplicated
+      ws.sendJson({
+        v: 1,
+        ch: "run",
+        runId,
+        seq: 11,
+        op: "subagent",
+        payload: {
+          kind: "deferred_tool_completed",
+          conversationId: "child_conv_1",
+          toolCallId: "child_tc_edit_dup",
+          rawToolName: "edit_file",
+          args: { Path: "materials/world-f1e2/intro-3a4b.md" },
+          resultSummary: "ok",
+          isError: false
+        }
+      });
+      // Drop connection before subagent message + completion to verify run.attach replay of run.subagent frames.
+      setTimeout(() => ws.destroy(), 25);
+    };
+
+    gateway.onRunAttach = (ws, { runId, payload }) => {
+      expect(Number(payload.lastSeq)).toBe(11);
+      ws.sendJson({
+        v: 1,
+        ch: "run",
+        runId,
+        op: "attached",
+        payload: { replayedCount: 4 }
+      });
+      ws.sendJson({
+        v: 1,
+        ch: "run",
+        runId,
+        seq: 12,
+        op: "subagent",
+        payload: {
+          kind: "message",
+          conversationId: "child_conv_1",
+          delta: "已根据素材完成三组融梗设定。"
+        }
+      });
+      ws.sendJson({
+        v: 1,
+        ch: "run",
+        runId,
+        seq: 13,
+        op: "subagent",
+        payload: {
+          kind: "completed",
+          conversationId: "child_conv_1",
+          status: "completed",
+          summary: "已根据素材完成三组融梗设定。"
+        }
+      });
+      ws.sendJson({
+        v: 1,
+        ch: "acp",
+        runId,
+        seq: 14,
+        rpc: {
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            update: {
+              sessionUpdate: "agent_message_chunk",
+              content: { type: "text", text: "主智能体已接收融梗方案。" }
+            }
+          }
+        }
+      });
+      ws.sendJson({
+        v: 1,
+        ch: "run",
+        runId,
+        seq: 15,
+        op: "finished",
+        payload: { stopReason: "end_turn", dirtyFiles: [] }
+      });
+    };
+
+    const events: AgentRuntimeEvent[] = [];
+    for await (const event of runOfficialAgent(
+      { ...f.input, runId: "run_subagent_01", promptLocale: "zh-CN" },
+      f.selection,
+      launchWithSubagents,
+      {
+        provider: "official-agent",
+        model: f.selection.model,
+        mode: "provider"
+      },
+      f.broker
+    )) {
+      events.push(event);
+      // Every emitted runtime event must map to a valid contract envelope.
+      SystemEventEnvelopeSchema.parse(toEventEnvelope(event, "corr_sub_01"));
+    }
+
+    const subagentStarted = events.find((e) => e.type === "subagent.started");
+    expect(subagentStarted?.payload).toMatchObject({
+      parentToolCallId: "invoke_1",
+      subagentId: "member_story",
+      name: "故事设计大师"
+    });
+
+    const childToolStarts = events.filter(
+      (e) =>
+        e.type === "subagent.activity" &&
+        e.payload.parentToolCallId === "invoke_1" &&
+        e.payload.activity.type === "tool_requested"
+    );
+    // Exactly 2 child tools: read_file(materials/INDEX.md) + wire edit_file (deferred duplicate dropped).
+    expect(childToolStarts).toHaveLength(2);
+    expect(
+      childToolStarts.map((e) =>
+        e.type === "subagent.activity" &&
+        e.payload.activity.type === "tool_requested"
+          ? e.payload.activity.toolName
+          : ""
+      )
+    ).toEqual(["read_file", "edit_file"]);
+
+    const subagentCompletedIdx = events.findIndex(
+      (e) =>
+        e.type === "subagent.completed" &&
+        e.payload.parentToolCallId === "invoke_1"
+    );
+    const parentCompletedIdx = events.findIndex(
+      (e) => e.type === "agent.completed"
+    );
+    expect(subagentCompletedIdx).toBeGreaterThan(-1);
+    expect(parentCompletedIdx).toBeGreaterThan(subagentCompletedIdx);
+    expect(events[subagentCompletedIdx]?.payload).toMatchObject({
+      parentToolCallId: "invoke_1",
+      subagentId: "member_story",
+      status: "completed",
+      summary: "已根据素材完成三组融梗设定。"
+    });
+
+    expect(
+      events.find(
+        (e) =>
+          e.type === "subagent.activity" &&
+          e.payload.parentToolCallId === "invoke_1" &&
+          e.payload.activity.type === "thinking_delta"
+      )
+    ).toBeDefined();
+    expect(
+      events.find(
+        (e) =>
+          e.type === "subagent.activity" &&
+          e.payload.parentToolCallId === "invoke_1" &&
+          e.payload.activity.type === "message_delta"
+      )
+    ).toBeDefined();
   });
 });

@@ -4,9 +4,7 @@ import {
   CommandEnvelopeSchema,
   OfficialAgentCoreWritebackResultSchema,
   OfficialAgentMappingBundleSchema,
-  OfficialAgentModelSchema,
   OfficialAgentPingResultSchema,
-  OfficialAgentQuotaSchema,
   OfficialAgentSyncWorkResultSchema,
   SystemEventEnvelopeSchema,
   createEnvelope,
@@ -16,9 +14,9 @@ import {
   type LongAgentId,
   type LongAgentProfile,
   type OfficialAgentConfigState,
+  type OfficialAgentCredentialScope,
   type OfficialAgentMappingBundle,
-  type OfficialAgentModel,
-  type OfficialAgentQuota,
+  type OfficialAgentSessionToken,
   type OfficialAgentSyncWorkResult,
   type PromptLocale,
   type ScriptWorkspaceAgentProfile,
@@ -26,7 +24,7 @@ import {
   type ShortWorkspaceAgentProfile,
   type SystemEventEnvelope
 } from "@deepwrite/contracts";
-import { createId, isRecord, nowIso } from "@deepwrite/shared";
+import { createId } from "@deepwrite/shared";
 import {
   activeRunResourceIds,
   hasActiveResourceRun
@@ -37,27 +35,26 @@ import {
   type ExternalAgentMappingPayload
 } from "../antigravity";
 import type { AgentTeamConfigStore } from "../agent-team-config-store";
+import {
+  OfficialAgentSessionTokenCache,
+  deleteSiteAgentHostProject,
+  fetchSiteAgentOverview,
+  listSiteAgentHostProjects,
+  listSiteAgentTransfers,
+  setSiteAgentPreferredHost,
+  transferSiteAgentQuota,
+  type SiteAgentFetcher
+} from "../deepwrite-site-agent-api";
 import type { GeneralSettingsStore } from "../general-settings-store";
 import type { LongAgentConfigStore } from "../long-agent-config-store";
 import { nativeLocale } from "../native-i18n";
 import {
   OfficialAgentConfigError,
-  normalizeOfficialAgentGatewayUrl,
-  officialAgentWsUrl,
   type OfficialAgentStore
 } from "../official-agent-store";
 import type { WorkspaceAgentConfigStore } from "../workspace-agent-config-store";
 import type { ActiveRun } from "./command-types";
 import { rejectedResult } from "./errors";
-
-const GATEWAY_HTTP_TIMEOUT_MS = 15_000;
-
-interface GatewayQuotaResponse {
-  tenantId: string;
-  name?: string;
-  maxConcurrentRuns?: number;
-  quota: OfficialAgentQuota;
-}
 
 type OfficialAgentSyncWorkPayload = Extract<
   CommandEnvelope,
@@ -69,31 +66,33 @@ export type OfficialAgentSyncTarget = LongAgentId | "short" | "script";
 export interface OfficialAgentActiveWork {
   workId: string;
   target: OfficialAgentSyncTarget;
+  hostId: string;
+  scope: OfficialAgentCredentialScope;
 }
 
 export interface OfficialAgentDebouncedSync {
-  remember(workId: string, target: OfficialAgentSyncTarget): void;
+  remember(work: OfficialAgentActiveWork): void;
   getActive(): OfficialAgentActiveWork | undefined;
-  schedule(override?: OfficialAgentActiveWork): void;
+  schedule(): void;
   cancel(): void;
 }
 
-export type OfficialAgentFetcher = (
-  input: string,
-  init?: RequestInit
-) => Promise<Response>;
+export type OfficialAgentFetcher = SiteAgentFetcher;
 
 export interface OfficialAgentCommandContext {
   store: OfficialAgentStore;
+  tokenCache: OfficialAgentSessionTokenCache;
+  resolveSiteApiKey: () => Promise<string | undefined>;
   request: AntigravityUtilityRequest;
   broadcastEvent: (event: SystemEventEnvelope) => void;
   activeRuns: Map<string, ActiveRun>;
   requireWorkspaceAgentConfigStore: () => WorkspaceAgentConfigStore;
   requireLongAgentConfigStore: () => LongAgentConfigStore;
-  debouncedSync?: OfficialAgentDebouncedSync;
-  fetch?: OfficialAgentFetcher;
-  mainFrame?: boolean;
-  warn?: (message: string, error?: unknown) => void;
+  debouncedSync?: OfficialAgentDebouncedSync | undefined;
+  fetch?: OfficialAgentFetcher | undefined;
+  siteApiBaseUrl?: string | undefined;
+  mainFrame?: boolean | undefined;
+  warn?: ((message: string, error?: unknown) => void) | undefined;
 }
 
 export interface OfficialAgentBundleContext {
@@ -101,8 +100,7 @@ export interface OfficialAgentBundleContext {
     requestCommand: AntigravityUtilityRequest;
   };
   requireAgentTeamConfigStore: () => AgentTeamConfigStore;
-  requireGeneralSettingsStore?: () => GeneralSettingsStore;
-  onOfficialAgentWorkPrepared?: (work: OfficialAgentActiveWork) => void;
+  requireGeneralSettingsStore?: (() => GeneralSettingsStore) | undefined;
 }
 
 function officialAgentInternalCommand(
@@ -119,168 +117,21 @@ export function rejectedOfficialAgentCommand(
   error: unknown
 ): CommandResult {
   if (error instanceof OfficialAgentConfigError) {
-    const code = error.code.startsWith("officialAgent.")
+    const code = error.code.startsWith("official_agent.")
       ? error.code
-      : `officialAgent.${error.code}`;
+      : `official_agent.${error.code}`;
     return rejectedResult(id, code, error.message);
   }
   return rejectedResult(
     id,
-    "officialAgent.operation_failed",
+    "official_agent.operation_failed",
     error instanceof Error && error.message
       ? error.message
       : "官方智能体操作失败，请重试。"
   );
 }
 
-function defaultFetch(): OfficialAgentFetcher {
-  return (input, init) => globalThis.fetch(input, init);
-}
-
-async function fetchGatewayJson<T>(
-  fetcher: OfficialAgentFetcher,
-  url: string,
-  init: RequestInit,
-  parse: (raw: unknown) => T | undefined,
-  options: { auth?: boolean } = {}
-): Promise<{ data: T; latencyMs: number }> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), GATEWAY_HTTP_TIMEOUT_MS);
-  timeout.unref?.();
-  const startedAt = Date.now();
-  let response: Response;
-  try {
-    response = await fetcher(url, {
-      ...init,
-      signal: controller.signal
-    });
-  } catch (error) {
-    const timedOut = error instanceof Error && error.name === "AbortError";
-    throw new OfficialAgentConfigError(
-      "gateway_unreachable",
-      timedOut
-        ? "连接官方智能体网关超时，请检查网络或网关地址后重试。"
-        : "无法连接到官方智能体网关，请检查网络或网关地址。"
-    );
-  } finally {
-    clearTimeout(timeout);
-  }
-  const latencyMs = Math.max(0, Date.now() - startedAt);
-  if (response.status === 401 || response.status === 403) {
-    throw new OfficialAgentConfigError(
-      "gateway_auth_failed",
-      options.auth
-        ? "官方智能体 API Key 无效或已失效，请检查后重试。"
-        : "官方智能体网关拒绝访问，请检查鉴权配置。"
-    );
-  }
-  if (!response.ok) {
-    throw new OfficialAgentConfigError(
-      "gateway_request_failed",
-      `官方智能体网关返回异常状态（HTTP ${response.status}）。`
-    );
-  }
-  let raw: unknown;
-  try {
-    raw = await response.json();
-  } catch {
-    throw new OfficialAgentConfigError(
-      "gateway_request_failed",
-      "官方智能体网关返回的数据格式无效。"
-    );
-  }
-  const parsed = parse(raw);
-  if (parsed === undefined) {
-    throw new OfficialAgentConfigError(
-      "gateway_request_failed",
-      "官方智能体网关返回的数据结构不符合预期。"
-    );
-  }
-  return { data: parsed, latencyMs };
-}
-
-async function fetchGatewayHealth(
-  fetcher: OfficialAgentFetcher,
-  gatewayUrl: string
-): Promise<number> {
-  const { latencyMs } = await fetchGatewayJson(
-    fetcher,
-    `${gatewayUrl}/health`,
-    { method: "GET" },
-    (raw) =>
-      isRecord(raw) && typeof raw.status === "string" && raw.status.length > 0
-        ? { status: raw.status }
-        : undefined
-  );
-  return latencyMs;
-}
-
-async function fetchGatewayModels(
-  fetcher: OfficialAgentFetcher,
-  gatewayUrl: string
-): Promise<{ models: OfficialAgentModel[]; latencyMs: number }> {
-  const { data, latencyMs } = await fetchGatewayJson(
-    fetcher,
-    `${gatewayUrl}/v1/public/models`,
-    { method: "GET" },
-    (raw) => {
-      if (!isRecord(raw) || !Array.isArray(raw.models)) return undefined;
-      const models: OfficialAgentModel[] = [];
-      for (const item of raw.models) {
-        const parsed = OfficialAgentModelSchema.safeParse(item);
-        if (!parsed.success) return undefined;
-        models.push(parsed.data);
-      }
-      return { models };
-    }
-  );
-  return { models: data.models, latencyMs };
-}
-
-async function fetchGatewayQuota(
-  fetcher: OfficialAgentFetcher,
-  gatewayUrl: string,
-  apiKey: string
-): Promise<{ quotaInfo: GatewayQuotaResponse; latencyMs: number }> {
-  const { data, latencyMs } = await fetchGatewayJson(
-    fetcher,
-    `${gatewayUrl}/v1/me/quota`,
-    {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${apiKey}`
-      }
-    },
-    (raw) => {
-      if (
-        !isRecord(raw) ||
-        typeof raw.tenantId !== "string" ||
-        !raw.tenantId.trim()
-      ) {
-        return undefined;
-      }
-      const quota = OfficialAgentQuotaSchema.safeParse(raw.quota);
-      if (!quota.success) return undefined;
-      const name = typeof raw.name === "string" ? raw.name : undefined;
-      const maxConcurrentRuns =
-        typeof raw.maxConcurrentRuns === "number" &&
-        Number.isInteger(raw.maxConcurrentRuns) &&
-        raw.maxConcurrentRuns > 0
-          ? raw.maxConcurrentRuns
-          : undefined;
-      return {
-        tenantId: raw.tenantId,
-        ...(name !== undefined ? { name } : {}),
-        ...(maxConcurrentRuns !== undefined ? { maxConcurrentRuns } : {}),
-        quota: quota.data
-      };
-    },
-    { auth: true }
-  );
-  return { quotaInfo: data, latencyMs };
-}
-
-async function disconnectOfficialAgent(
+export async function disconnectOfficialAgent(
   request: AntigravityUtilityRequest,
   warn?: (message: string, error?: unknown) => void
 ): Promise<void> {
@@ -295,6 +146,169 @@ async function disconnectOfficialAgent(
   }
 }
 
+export async function clearOfficialAgentAccount(
+  ctx: Pick<
+    OfficialAgentCommandContext,
+    "store" | "tokenCache" | "debouncedSync" | "request" | "warn"
+  >
+): Promise<void> {
+  ctx.debouncedSync?.cancel();
+  ctx.tokenCache.invalidate();
+  await Promise.all([
+    disconnectOfficialAgent(ctx.request, ctx.warn),
+    ctx.store.clearSiteAccountState()
+  ]);
+}
+
+async function requireSiteApiKey(
+  ctx: Pick<OfficialAgentCommandContext, "store" | "resolveSiteApiKey">
+): Promise<string> {
+  const apiKey = (await ctx.resolveSiteApiKey())?.trim();
+  ctx.store.setHasSiteApiKeySync(Boolean(apiKey));
+  if (!apiKey) {
+    throw new OfficialAgentConfigError(
+      "missing_site_api_key",
+      "请先在「官方小站」配置官方小站 API Key。"
+    );
+  }
+  return apiKey;
+}
+
+function accountChanged(): OfficialAgentConfigError {
+  return new OfficialAgentConfigError(
+    "operation_failed",
+    "官方智能体账号或节点已更改，请重试。"
+  );
+}
+
+export function assertOfficialAgentScope(
+  ctx: Pick<OfficialAgentCommandContext, "store" | "tokenCache">,
+  scope: OfficialAgentCredentialScope,
+  selectedHostId?: string
+): void {
+  const state = ctx.store.getStateSync();
+  if (
+    ctx.tokenCache.credentialGeneration !== scope.credentialGeneration ||
+    !state.hasSiteApiKey ||
+    state.tenantId !== scope.tenantId ||
+    (selectedHostId && selectedHostId !== state.selectedHostId)
+  )
+    throw accountChanged();
+}
+
+export async function resolveOfficialAgentSessionTicket(
+  ctx: Pick<
+    OfficialAgentCommandContext,
+    "store" | "tokenCache" | "resolveSiteApiKey" | "fetch" | "siteApiBaseUrl"
+  >,
+  options: {
+    hostId?: string | undefined;
+    forceRefresh?: boolean | undefined;
+    scope?: OfficialAgentCredentialScope | undefined;
+  } = {}
+): Promise<
+  OfficialAgentSessionToken & { scope: OfficialAgentCredentialScope }
+> {
+  const started = ctx.tokenCache.credentialGeneration;
+  const apiKey = await requireSiteApiKey(ctx);
+  if (started !== ctx.tokenCache.credentialGeneration) throw accountChanged();
+  const generation = ctx.tokenCache.bindCredential(apiKey);
+  if (generation !== started) throw accountChanged();
+  const state = await ctx.store.getState();
+  if (!state.tenantId) throw accountChanged();
+  const scope = options.scope ?? {
+    credentialGeneration: generation,
+    tenantId: state.tenantId
+  };
+  assertOfficialAgentScope(ctx, scope);
+  const hostId = options.hostId?.trim() || state.selectedHostId?.trim();
+  if (!hostId) {
+    throw new OfficialAgentConfigError(
+      "no_host_selected",
+      "请先在「官方小站 → 智能体」选择一个可用服务节点。"
+    );
+  }
+  const host = state.hosts.find((item) => item.id === hostId);
+  if (host) {
+    if (host.maintenanceMode) {
+      throw new OfficialAgentConfigError(
+        "host_maintenance",
+        `当前节点「${host.name}」正在维护中，请切换其他可用节点。`
+      );
+    }
+    if (!host.selectable || host.healthStatus === "offline") {
+      throw new OfficialAgentConfigError(
+        "host_offline",
+        `当前节点「${host.name}」暂时离线，请切换其他可用节点。`
+      );
+    }
+  }
+  const ticket = await ctx.tokenCache.getOrIssue(apiKey, hostId, {
+    fetcher: ctx.fetch,
+    baseUrl: ctx.siteApiBaseUrl,
+    forceRefresh: options.forceRefresh
+  });
+  assertOfficialAgentScope(ctx, scope, options.hostId ? undefined : hostId);
+  if (ticket.hostId !== hostId) throw accountChanged();
+  return { ...ticket, scope };
+}
+
+export async function refreshOfficialAgentOverview(
+  ctx: Pick<
+    OfficialAgentCommandContext,
+    | "store"
+    | "tokenCache"
+    | "resolveSiteApiKey"
+    | "fetch"
+    | "siteApiBaseUrl"
+    | "warn"
+  >
+): Promise<OfficialAgentConfigState> {
+  const started = ctx.tokenCache.credentialGeneration;
+  const apiKey = (await ctx.resolveSiteApiKey())?.trim();
+  if (started !== ctx.tokenCache.credentialGeneration) throw accountChanged();
+  if (!apiKey) {
+    return ctx.store.clearSiteAccountState();
+  }
+  const generation = ctx.tokenCache.bindCredential(apiKey);
+  const assertCurrent = () => {
+    if (ctx.tokenCache.credentialGeneration !== generation)
+      throw accountChanged();
+  };
+  ctx.store.setHasSiteApiKeySync(true);
+  try {
+    const { overview, latencyMs } = await fetchSiteAgentOverview(apiKey, {
+      fetcher: ctx.fetch,
+      baseUrl: ctx.siteApiBaseUrl
+    });
+    const { state, shouldPersistPreferredHost } = await ctx.store.applyOverview(
+      overview,
+      { latencyMs, assertCurrent }
+    );
+    assertCurrent();
+    if (shouldPersistPreferredHost && state.selectedHostId) {
+      void setSiteAgentPreferredHost(apiKey, state.selectedHostId, {
+        fetcher: ctx.fetch,
+        baseUrl: ctx.siteApiBaseUrl
+      }).catch((error: unknown) => {
+        ctx.warn?.("DeepWrite failed to sync default preferred host:", error);
+      });
+    }
+    return state;
+  } catch (error) {
+    assertCurrent();
+    await ctx.store.updateSnapshot({
+      connectionStatus: "error",
+      latencyMs: undefined,
+      lastError:
+        error instanceof Error && error.message
+          ? error.message
+          : "刷新官方智能体概览失败。"
+    });
+    throw error;
+  }
+}
+
 export async function fetchOfficialAgentMappingBundle(
   request: AntigravityUtilityRequest,
   mappingPayload: ExternalAgentMappingPayload
@@ -302,12 +316,13 @@ export async function fetchOfficialAgentMappingBundle(
   const corePayload = {
     ...mappingPayload,
     members: mappingPayload.members.map(
-      ({ id, name, description, prompt, mcp }) => ({
+      ({ id, name, description, prompt, mcp, tools }) => ({
         id,
         name,
         description,
         prompt,
-        mcp
+        mcp,
+        ...(tools ? { tools } : {})
       })
     )
   };
@@ -352,13 +367,16 @@ export async function prepareOfficialAgentMappingBundle(
   shortProfile:
     ShortWorkspaceAgentProfile | ScriptWorkspaceAgentProfile | undefined,
   longProfile: LongAgentProfile | undefined
-): Promise<OfficialAgentMappingBundle> {
+): Promise<{
+  bundle: OfficialAgentMappingBundle;
+  target: OfficialAgentSyncTarget;
+}> {
   const request = ctx.supervisor.requestCommand.bind(ctx.supervisor);
   const team = payload.agentTeamMode === "team";
   const { longWorkspace, shortWorkspace, scriptWorkspace } =
     payload.workspaceContext ?? {};
   let mappingPayload: ExternalAgentMappingPayload;
-  let activeWork: OfficialAgentActiveWork;
+  let target: OfficialAgentSyncTarget;
 
   if (longWorkspace && longProfile) {
     const { bookId } = longWorkspace;
@@ -376,7 +394,7 @@ export async function prepareOfficialAgentMappingBundle(
       locale,
       members
     );
-    activeWork = { workId: bookId, target: longProfile.id };
+    target = longProfile.id;
   } else if (shortWorkspace && shortProfile?.id === "short") {
     const { workId } = AntigravityWorkInputSchema.parse({
       workId: shortWorkspace.id
@@ -395,7 +413,7 @@ export async function prepareOfficialAgentMappingBundle(
       locale,
       members
     );
-    activeWork = { workId, target: "short" };
+    target = "short";
   } else if (scriptWorkspace && shortProfile?.id === "script") {
     const { workId } = AntigravityWorkInputSchema.parse({
       workId: scriptWorkspace.id
@@ -415,7 +433,7 @@ export async function prepareOfficialAgentMappingBundle(
       locale,
       members
     );
-    activeWork = { workId, target: "script" };
+    target = "script";
   } else {
     throw new OfficialAgentConfigError(
       "work_required",
@@ -424,29 +442,42 @@ export async function prepareOfficialAgentMappingBundle(
   }
 
   const bundle = await fetchOfficialAgentMappingBundle(request, mappingPayload);
-  ctx.onOfficialAgentWorkPrepared?.(activeWork);
-  return bundle;
+  if (bundle.workId !== mappingPayload.workId) throw accountChanged();
+  return { bundle, target };
 }
 
 export async function syncOfficialAgentWork(
   ctx: Pick<
     OfficialAgentCommandContext,
     | "store"
+    | "tokenCache"
+    | "resolveSiteApiKey"
     | "request"
     | "requireWorkspaceAgentConfigStore"
     | "requireLongAgentConfigStore"
     | "debouncedSync"
+    | "fetch"
+    | "siteApiBaseUrl"
   >,
-  input: OfficialAgentSyncWorkPayload
+  input: OfficialAgentSyncWorkPayload,
+  scheduled?: OfficialAgentActiveWork
 ): Promise<OfficialAgentSyncWorkResult> {
-  const apiKey = await ctx.store.resolveApiKey();
-  if (!apiKey) {
-    const current = await ctx.store.getState();
-    throw new OfficialAgentConfigError(
-      "missing_api_key",
-      current.lastError || "请先在设置中配置官方智能体 API Key。"
-    );
+  if (scheduled) {
+    assertOfficialAgentScope(ctx, scheduled.scope, scheduled.hostId);
+    if (
+      input.workId !== scheduled.workId ||
+      ctx.debouncedSync?.getActive() !== scheduled
+    )
+      throw accountChanged();
   }
+  const ticket = await resolveOfficialAgentSessionTicket(ctx, {
+    scope: scheduled?.scope
+  });
+  const checkUpload = () => {
+    assertOfficialAgentScope(ctx, ticket.scope, ticket.hostId);
+    if (scheduled && ctx.debouncedSync?.getActive() !== scheduled)
+      throw accountChanged();
+  };
 
   const locale = nativeLocale();
   let mappingPayload: ExternalAgentMappingPayload;
@@ -491,13 +522,18 @@ export async function syncOfficialAgentWork(
     ctx.request,
     mappingPayload
   );
-  const state = await ctx.store.getState();
-  const wsUrl = officialAgentWsUrl(state.gatewayUrl);
+  const currentKey = await requireSiteApiKey(ctx);
+  ctx.tokenCache.bindCredential(currentKey);
+  checkUpload();
+  if (bundle.workId !== input.workId) throw accountChanged();
   const syncResult = await ctx.request(
     "agent",
     officialAgentInternalCommand("agent.official_agent_sync", {
-      wsUrl,
-      apiKey,
+      scope: ticket.scope,
+      hostId: ticket.hostId,
+      wsUrl: ticket.wsUrl,
+      token: ticket.token,
+      tokenExpiresAt: ticket.expiresAt,
       workId: bundle.workId,
       treeHash: bundle.treeHash,
       sources: bundle.sources
@@ -511,7 +547,19 @@ export async function syncOfficialAgentWork(
     );
   }
   const parsed = OfficialAgentSyncWorkResultSchema.parse(syncResult.payload);
-  ctx.debouncedSync?.remember(bundle.workId, activeTarget);
+  await ctx.store.recordWorkHostBinding(
+    bundle.workId,
+    ticket.hostId,
+    checkUpload
+  );
+  checkUpload();
+  if (!scheduled)
+    ctx.debouncedSync?.remember({
+      workId: bundle.workId,
+      target: activeTarget,
+      hostId: ticket.hostId,
+      scope: ticket.scope
+    });
   return parsed;
 }
 
@@ -525,14 +573,16 @@ export function createOfficialAgentDebouncedSync(
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   return {
-    remember(workId, target) {
-      active = { workId, target };
+    remember(work) {
+      if (timer) clearTimeout(timer);
+      timer = undefined;
+      active = work;
     },
     getActive() {
       return active;
     },
-    schedule(override) {
-      const target = override ?? active;
+    schedule() {
+      const target = active;
       if (!target) return;
       if (timer) {
         clearTimeout(timer);
@@ -540,7 +590,7 @@ export function createOfficialAgentDebouncedSync(
       timer = setTimeout(() => {
         timer = undefined;
         void Promise.resolve()
-          .then(() => syncFn(target))
+          .then(() => (active === target ? syncFn(target) : undefined))
           .catch((error: unknown) => {
             warn("DeepWrite official agent debounced pre-sync failed:", error);
           });
@@ -548,30 +598,12 @@ export function createOfficialAgentDebouncedSync(
       timer.unref?.();
     },
     cancel() {
+      active = undefined;
       if (timer) {
         clearTimeout(timer);
         timer = undefined;
       }
     }
-  };
-}
-
-function buildQuotaSnapshotPatch(
-  quotaInfo: GatewayQuotaResponse,
-  queriedAt: string
-): {
-  quota: OfficialAgentQuota;
-  quotaQueriedAt: string;
-  keyName?: string | undefined;
-  tenantId: string;
-  maxConcurrentRuns?: number | undefined;
-} {
-  return {
-    quota: quotaInfo.quota,
-    quotaQueriedAt: queriedAt,
-    tenantId: quotaInfo.tenantId,
-    keyName: quotaInfo.name || undefined,
-    maxConcurrentRuns: quotaInfo.maxConcurrentRuns
   };
 }
 
@@ -585,7 +617,7 @@ export async function handleOfficialAgentCommands(
   if (ctx.mainFrame === false) {
     return rejectedResult(
       command.id,
-      "officialAgent.untrusted_frame",
+      "official_agent.untrusted_frame",
       "官方智能体操作仅允许从应用主界面发起。"
     );
   }
@@ -594,213 +626,166 @@ export async function handleOfficialAgentCommands(
     requestId: command.id,
     payload
   });
-  const fetcher = ctx.fetch ?? defaultFetch();
 
   try {
     switch (command.type) {
-      case "officialAgent.getState":
+      case "officialAgent.getState": {
+        const apiKey = (await ctx.resolveSiteApiKey())?.trim();
+        ctx.store.setHasSiteApiKeySync(Boolean(apiKey));
         return accepted(await ctx.store.getState());
-
-      case "officialAgent.saveConfig": {
-        const { gatewayUrl: rawGatewayUrl, apiKey: rawApiKey } =
-          command.payload;
-        const current = await ctx.store.getState();
-        const nextGatewayUrl = rawGatewayUrl
-          ? normalizeOfficialAgentGatewayUrl(rawGatewayUrl)
-          : current.gatewayUrl;
-        const nextApiKeyInput = rawApiKey?.trim();
-        if (nextApiKeyInput && !ctx.store.isEncryptionAvailable()) {
-          throw new OfficialAgentConfigError(
-            "encryption_unavailable",
-            "当前系统安全存储不可用，DeepWrite 不会把官方智能体 API Key 以明文写入磁盘。"
-          );
-        }
-        const existingApiKey = await ctx.store.resolveApiKey();
-        const effectiveApiKey = nextApiKeyInput || existingApiKey;
-
-        if (!rawGatewayUrl && !nextApiKeyInput) {
-          return accepted(current);
-        }
-
-        let state: OfficialAgentConfigState;
-        if (effectiveApiKey) {
-          const { quotaInfo, latencyMs } = await fetchGatewayQuota(
-            fetcher,
-            nextGatewayUrl,
-            effectiveApiKey
-          );
-          const { models } = await fetchGatewayModels(fetcher, nextGatewayUrl);
-
-          if (rawGatewayUrl) {
-            await ctx.store.saveGatewayUrl(nextGatewayUrl);
-          }
-          if (nextApiKeyInput) {
-            await ctx.store.saveApiKey(nextApiKeyInput);
-          }
-          await disconnectOfficialAgent(ctx.request, ctx.warn);
-          const now = nowIso();
-          state = await ctx.store.updateSnapshot({
-            models,
-            modelsFetchedAt: now,
-            ...buildQuotaSnapshotPatch(quotaInfo, now),
-            connectionStatus: "connected",
-            latencyMs,
-            lastError: undefined
-          });
-        } else {
-          const { models, latencyMs } = await fetchGatewayModels(
-            fetcher,
-            nextGatewayUrl
-          );
-          if (rawGatewayUrl) {
-            await ctx.store.saveGatewayUrl(nextGatewayUrl);
-          }
-          await disconnectOfficialAgent(ctx.request, ctx.warn);
-          state = await ctx.store.updateSnapshot({
-            models,
-            modelsFetchedAt: nowIso(),
-            quota: null,
-            quotaQueriedAt: undefined,
-            keyName: undefined,
-            tenantId: undefined,
-            maxConcurrentRuns: undefined,
-            connectionStatus: "disconnected",
-            latencyMs,
-            lastError: undefined
-          });
-        }
-        return accepted(state);
       }
 
-      case "officialAgent.clearApiKey": {
-        const state = await ctx.store.clearApiKey();
-        await disconnectOfficialAgent(ctx.request, ctx.warn);
-        return accepted(state);
-      }
-
+      case "officialAgent.getOverview":
       case "officialAgent.refresh": {
+        const state = await refreshOfficialAgentOverview(ctx);
+        return accepted(state);
+      }
+
+      case "officialAgent.selectHost": {
+        const apiKey = await requireSiteApiKey(ctx);
+        const hostId = command.payload.hostId.trim();
         const current = await ctx.store.getState();
-        const apiKey = await ctx.store.resolveApiKey();
-        try {
-          const { models, latencyMs: modelsLatencyMs } =
-            await fetchGatewayModels(fetcher, current.gatewayUrl);
-          const now = nowIso();
-          if (apiKey) {
-            const { quotaInfo, latencyMs: quotaLatencyMs } =
-              await fetchGatewayQuota(fetcher, current.gatewayUrl, apiKey);
-            const state = await ctx.store.updateSnapshot({
-              models,
-              modelsFetchedAt: now,
-              ...buildQuotaSnapshotPatch(quotaInfo, now),
-              connectionStatus: "connected",
-              latencyMs: quotaLatencyMs,
-              lastError: undefined
-            });
-            return accepted(state);
+        const host = current.hosts.find((item) => item.id === hostId);
+        if (host) {
+          if (host.maintenanceMode) {
+            throw new OfficialAgentConfigError(
+              "host_maintenance",
+              `节点「${host.name}」正在维护中，请选择其他在线节点。`
+            );
           }
-          const state = await ctx.store.updateSnapshot({
-            models,
-            modelsFetchedAt: now,
-            connectionStatus: "disconnected",
-            latencyMs: modelsLatencyMs,
-            lastError: undefined
-          });
-          return accepted(state);
-        } catch (error) {
-          await ctx.store.updateSnapshot({
-            connectionStatus: "error",
-            latencyMs: undefined,
-            lastError:
-              error instanceof Error && error.message
-                ? error.message
-                : "刷新官方智能体信息失败。"
-          });
-          throw error;
+          if (!host.selectable || host.healthStatus === "offline") {
+            throw new OfficialAgentConfigError(
+              "host_offline",
+              `节点「${host.name}」当前离线，请选择其他在线节点。`
+            );
+          }
         }
+        await setSiteAgentPreferredHost(apiKey, hostId, {
+          fetcher: ctx.fetch,
+          baseUrl: ctx.siteApiBaseUrl
+        });
+        if (current.selectedHostId && current.selectedHostId !== hostId) {
+          ctx.debouncedSync?.cancel();
+          ctx.tokenCache.invalidate();
+          await disconnectOfficialAgent(ctx.request, ctx.warn);
+        }
+        const nextState = await ctx.store.selectHost(hostId);
+        return accepted(nextState);
+      }
+
+      case "officialAgent.transferQuota": {
+        const apiKey = await requireSiteApiKey(ctx);
+        const { tenantId } = command.payload;
+        const generation = ctx.tokenCache.bindCredential(apiKey);
+        if (tenantId) {
+          // Verify the actual credential owner even when the renderer restored a cached overview.
+          const { overview } = await fetchSiteAgentOverview(apiKey, {
+            fetcher: ctx.fetch,
+            baseUrl: ctx.siteApiBaseUrl
+          });
+          if (overview.tenantId !== tenantId) throw accountChanged();
+          assertOfficialAgentScope(ctx, {
+            credentialGeneration: generation,
+            tenantId
+          });
+        }
+        const result = await transferSiteAgentQuota(apiKey, command.payload, {
+          fetcher: ctx.fetch,
+          baseUrl: ctx.siteApiBaseUrl
+        });
+        if (ctx.tokenCache.credentialGeneration === generation) {
+          await ctx.store.applyTransferBalances(
+            result.modelQuota,
+            result.agentWallet
+          );
+        }
+        return accepted(result);
+      }
+
+      case "officialAgent.listTransfers": {
+        const apiKey = await requireSiteApiKey(ctx);
+        const list = await listSiteAgentTransfers(apiKey, command.payload, {
+          fetcher: ctx.fetch,
+          baseUrl: ctx.siteApiBaseUrl
+        });
+        return accepted(list);
+      }
+
+      case "officialAgent.listHostProjects": {
+        const apiKey = await requireSiteApiKey(ctx);
+        const projects = await listSiteAgentHostProjects(
+          apiKey,
+          command.payload.hostId,
+          {
+            fetcher: ctx.fetch,
+            baseUrl: ctx.siteApiBaseUrl
+          }
+        );
+        return accepted(projects);
+      }
+
+      case "officialAgent.deleteHostProject": {
+        const apiKey = await requireSiteApiKey(ctx);
+        const deleted = await deleteSiteAgentHostProject(
+          apiKey,
+          command.payload.hostId,
+          command.payload.workId,
+          {
+            fetcher: ctx.fetch,
+            baseUrl: ctx.siteApiBaseUrl
+          }
+        );
+        return accepted(deleted);
       }
 
       case "officialAgent.testConnection": {
-        const current = await ctx.store.getState();
-        const apiKey = await ctx.store.resolveApiKey();
         await ctx.store.updateSnapshot({
           connectionStatus: "connecting",
           lastError: undefined
         });
-        if (apiKey) {
-          const wsUrl = officialAgentWsUrl(current.gatewayUrl);
-          try {
-            const pingCommandResult = await ctx.request(
-              "agent",
-              officialAgentInternalCommand("agent.official_agent_ping", {
-                wsUrl,
-                apiKey
-              }),
-              15_000
-            );
-            if (pingCommandResult.status !== "accepted") {
-              const state = await ctx.store.updateSnapshot({
-                connectionStatus: "error",
-                latencyMs: undefined,
-                lastError:
-                  pingCommandResult.error.message || "官方智能体连接测试失败。"
-              });
-              return accepted(state);
-            }
-            const ping = OfficialAgentPingResultSchema.parse(
-              pingCommandResult.payload
-            );
-            if (!ping.ok) {
-              const state = await ctx.store.updateSnapshot({
-                connectionStatus: "error",
-                latencyMs: ping.latencyMs,
-                lastError: "官方智能体连接测试未通过。"
-              });
-              return accepted(state);
-            }
-            const now = nowIso();
-            const state = await ctx.store.updateSnapshot({
-              connectionStatus: "connected",
-              latencyMs: ping.latencyMs,
-              lastError: undefined,
-              ...(ping.tenantId ? { tenantId: ping.tenantId } : {}),
-              ...(ping.keyName ? { keyName: ping.keyName } : {}),
-              ...(ping.maxConcurrentRuns
-                ? { maxConcurrentRuns: ping.maxConcurrentRuns }
-                : {}),
-              ...(ping.quota ? { quota: ping.quota, quotaQueriedAt: now } : {}),
-              ...(ping.models
-                ? { models: ping.models, modelsFetchedAt: now }
-                : {})
-            });
-            return accepted(state);
-          } catch (error) {
+        try {
+          const ticket = await resolveOfficialAgentSessionTicket(ctx, {
+            hostId: command.payload.hostId,
+            forceRefresh: true
+          });
+          const pingCommandResult = await ctx.request(
+            "agent",
+            officialAgentInternalCommand("agent.official_agent_ping", {
+              scope: ticket.scope,
+              hostId: ticket.hostId,
+              wsUrl: ticket.wsUrl,
+              token: ticket.token,
+              tokenExpiresAt: ticket.expiresAt
+            }),
+            15_000
+          );
+          if (pingCommandResult.status !== "accepted") {
             const state = await ctx.store.updateSnapshot({
               connectionStatus: "error",
               latencyMs: undefined,
               lastError:
-                error instanceof Error && error.message
-                  ? error.message
-                  : "官方智能体连接测试失败。"
+                pingCommandResult.error.message ||
+                "官方智能体节点连接测试失败。"
             });
             return accepted(state);
           }
-        }
-
-        try {
-          const latencyMs = await fetchGatewayHealth(
-            fetcher,
-            current.gatewayUrl
+          const ping = OfficialAgentPingResultSchema.parse(
+            pingCommandResult.payload
           );
-          const { models } = await fetchGatewayModels(
-            fetcher,
-            current.gatewayUrl
-          );
+          if (!ping.ok) {
+            const state = await ctx.store.updateSnapshot({
+              connectionStatus: "error",
+              latencyMs: ping.latencyMs,
+              lastError: "官方智能体节点连接测试未通过。"
+            });
+            return accepted(state);
+          }
           const state = await ctx.store.updateSnapshot({
-            models,
-            modelsFetchedAt: nowIso(),
-            connectionStatus: "disconnected",
-            latencyMs,
-            lastError: undefined
+            connectionStatus: "connected",
+            latencyMs: ping.latencyMs,
+            lastError: undefined,
+            ...(ping.tenantId ? { tenantId: ping.tenantId } : {}),
+            ...(ping.keyName ? { keyName: ping.keyName } : {})
           });
           return accepted(state);
         } catch (error) {
@@ -810,7 +795,7 @@ export async function handleOfficialAgentCommands(
             lastError:
               error instanceof Error && error.message
                 ? error.message
-                : "无法连接到官方智能体网关。"
+                : "官方智能体节点连接测试失败。"
           });
           return accepted(state);
         }
@@ -853,7 +838,7 @@ export async function handleOfficialAgentCommands(
         ) {
           return rejectedResult(
             command.id,
-            "officialAgent.work_busy",
+            "official_agent.work_busy",
             "请等待作品的智能体运行结束后再回写。"
           );
         }
@@ -872,18 +857,26 @@ export async function handleOfficialAgentCommands(
           coreResult.payload
         );
         if (parsed.ackEntries.length > 0 || parsed.discardPaths.length > 0) {
-          const apiKey = await ctx.store.resolveApiKey();
-          if (apiKey) {
-            const state = await ctx.store.getState();
-            const wsUrl = officialAgentWsUrl(state.gatewayUrl);
+          const state = await ctx.store.getState();
+          const boundHostId =
+            state.workHostBindings[command.payload.workId]?.hostId ??
+            state.selectedHostId ??
+            undefined;
+          if (boundHostId) {
             try {
+              const ticket = await resolveOfficialAgentSessionTicket(ctx, {
+                hostId: boundHostId
+              });
               const ackResult = await ctx.request(
                 "agent",
                 officialAgentInternalCommand(
                   "agent.official_agent_writeback_ack",
                   {
-                    wsUrl,
-                    apiKey,
+                    scope: ticket.scope,
+                    hostId: ticket.hostId,
+                    wsUrl: ticket.wsUrl,
+                    token: ticket.token,
+                    tokenExpiresAt: ticket.expiresAt,
                     workId: command.payload.workId,
                     ackEntries: parsed.ackEntries,
                     discardPaths: parsed.discardPaths
@@ -922,6 +915,15 @@ export async function handleOfficialAgentCommands(
           );
         }
         return accepted(parsed.results);
+      }
+
+      case "officialAgent.refreshSessionToken": {
+        const ticket = await resolveOfficialAgentSessionTicket(ctx, {
+          hostId: command.payload.hostId,
+          scope: command.payload.scope,
+          forceRefresh: command.payload.forceRefresh ?? true
+        });
+        return accepted(ticket);
       }
 
       default:

@@ -1,15 +1,9 @@
 import { acquireConversationOperation } from "./conversation-operation-guard";
 import { createId } from "@deepwrite/shared";
 import {
-  prepareAntigravityLongWork,
-  prepareAntigravityWork,
-  resolveAntigravityProxy
-} from "../antigravity";
-import {
-  AntigravitySetupError,
-  type AntigravitySetup
-} from "../antigravity-setup";
-import { rejectedAntigravityCommand } from "./antigravity-commands";
+  externalAgentHosts,
+  type ExternalAgentHostContext
+} from "./external-agent-hosts";
 import { resolveAgentTeamRuntime } from "../agent-team-run-mode";
 import { prepareLibraryManagementRunContext } from "../library-management-run-context";
 import { prepareTeamManagementRunContext } from "../team-management-run-context";
@@ -52,10 +46,8 @@ export async function handleSessionCommands(
     | "requireGeneralSettingsStore"
     | "resolveWebSearch"
   > &
-    Partial<Pick<IpcCommandContext, "requireMysteryAgentConfigStore">> & {
-      antigravity?: AntigravitySetup;
-      antigravityBridgeEntry?: string;
-    },
+    Partial<Pick<IpcCommandContext, "requireMysteryAgentConfigStore">> &
+    ExternalAgentHostContext,
   command: CommandEnvelope
 ): Promise<CommandResult | undefined> {
   const runControl = await handleSessionRunControlCommands(ctx, command);
@@ -63,11 +55,16 @@ export async function handleSessionCommands(
 
   if (command.type === "session.prompt") {
     const externalAgent = command.payload.externalAgent;
-    if (externalAgent && !ctx.antigravity?.enabled)
-      return rejectedAntigravityCommand(
-        command.id,
-        new AntigravitySetupError("disabled")
-      );
+    const host =
+      externalAgent &&
+      externalAgentHosts[externalAgent.provider](ctx, externalAgent);
+    if (host) {
+      try {
+        host.requireEnabled();
+      } catch (error) {
+        return host.rejected(command.id, error);
+      }
+    }
     const ownerId = createId("prompt");
     const release = acquireConversationOperation(
       ctx.activeRuns,
@@ -82,11 +79,10 @@ export async function handleSessionCommands(
         "此对话仍在运行或管理历史，请稍后重试。"
       );
     let keepOwnership = false;
-    let endAntigravityStart: (() => void) | undefined;
+    let endExternalAgentStart: (() => void) | undefined;
     try {
-      const antigravity =
-        externalAgent && (await ctx.antigravity?.beginRun(externalAgent));
-      endAntigravityStart = antigravity?.release;
+      const starting = await host?.beginRun();
+      endExternalAgentStart = starting?.release;
       const promptLocale = nativeLocale();
       const shortWorkspace = command.payload.workspaceContext?.shortWorkspace;
       const scriptWorkspace = command.payload.workspaceContext?.scriptWorkspace;
@@ -275,45 +271,12 @@ export async function handleSessionCommands(
                 (query) => ctx.supervisor.requestCommand("core", query, 60_000)
               )
         ]);
-      let antigravityRuntime;
-      if (antigravity) {
-        if (!ctx.antigravityBridgeEntry)
-          throw new Error("Antigravity bridge entry is unavailable.");
-        const request = ctx.supervisor.requestCommand.bind(ctx.supervisor);
-        let mapping;
-        if (longWorkspace && longAgentProfile) {
-          mapping = await prepareAntigravityLongWork(
-            request,
-            longWorkspace.bookId,
-            longAgentProfile,
-            promptLocale
-          );
-        } else if (shortWorkspace && agentProfile?.id === "short") {
-          const teamMembers =
-            command.payload.agentTeamMode === "team"
-              ? await ctx
-                  .requireAgentTeamConfigStore()
-                  .resolve("short", agentProfile.id, shortWorkspace.id)
-              : undefined;
-          mapping = await prepareAntigravityWork(
-            request,
-            shortWorkspace.id,
-            agentProfile,
-            promptLocale,
-            teamMembers
-          );
-        } else {
-          throw new Error("Antigravity requires an active short or long work.");
-        }
-        const proxyUrl = await resolveAntigravityProxy();
-        antigravityRuntime = {
-          ...mapping,
-          ...(proxyUrl ? { proxyUrl } : {}),
-          executable: antigravity.executable,
-          bridgeCommand: process.execPath,
-          bridgeEntry: ctx.antigravityBridgeEntry
-        };
-      }
+      const externalAgentRuntime = await starting?.prepareRuntime(
+        command.payload,
+        promptLocale,
+        agentProfile,
+        longAgentProfile
+      );
       const internalCommand = CommandEnvelopeSchema.parse(
         createEnvelope(
           "agent.prompt",
@@ -323,7 +286,7 @@ export async function handleSessionCommands(
               ? { modelId: effectiveModelId }
               : {}),
             promptLocale,
-            ...(antigravityRuntime ? { antigravityRuntime } : {}),
+            ...(externalAgentRuntime ? { externalAgentRuntime } : {}),
             ...(libraryManagement ? { libraryManagement } : {}),
             ...(teamManagement ? { teamManagement } : {}),
             ...(materialWorkspaceContext
@@ -352,7 +315,7 @@ export async function handleSessionCommands(
           { id: ownerId, context: command.context }
         )
       );
-      if (externalAgent) ctx.antigravity?.requireEnabled();
+      host?.requireEnabled();
       // Once sent, a transport failure cannot prove that Agent did not start.
       keepOwnership = true;
       const result = await ctx.supervisor.requestCommand(
@@ -458,7 +421,7 @@ export async function handleSessionCommands(
       return { ...result, requestId: command.id };
     } catch (error: unknown) {
       ctx.pendingUsageContexts.delete(command.context.correlationId);
-      if (externalAgent) return rejectedAntigravityCommand(command.id, error);
+      if (host) return host.rejected(command.id, error);
       return rejectedResult(
         command.id,
         "ipc.agent_command_failed",
@@ -466,7 +429,7 @@ export async function handleSessionCommands(
         safeErrorDetails(error)
       );
     } finally {
-      endAntigravityStart?.();
+      endExternalAgentStart?.();
       if (!keepOwnership) release();
     }
   }

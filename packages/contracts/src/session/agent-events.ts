@@ -121,13 +121,35 @@ export type AgentUsageObservedPayload = z.infer<
   typeof AgentUsageObservedPayloadSchema
 >;
 
+export const AgentQueueStatusPayloadSchema = z.object({
+  sessionId: z.string().min(1),
+  runId: z.string().min(1),
+  status: z.enum(["queued", "dequeued", "cancelled"]),
+  hostId: z.string().min(1).optional(),
+  hostName: z.string().min(1).optional(),
+  position: z.number().int().positive().optional(),
+  queueLength: z.number().int().positive().optional(),
+  maxConcurrentRuns: z.number().int().positive().optional(),
+  activeRuns: z.number().int().nonnegative().optional(),
+  estimatedWaitSeconds: z.number().int().nonnegative().optional(),
+  queueTimeoutSeconds: z.number().int().positive().optional(),
+  queuedAt: z.string().optional(),
+  reason: z.string().optional(),
+  message: z.string().optional(),
+  runtime: AgentRuntimeRefSchema.optional()
+});
+export type AgentQueueStatusPayload = z.infer<
+  typeof AgentQueueStatusPayloadSchema
+>;
+
 export const AgentMessageCompletedPayloadSchema =
   AgentEventIdentitySchema.extend({
     role: z.literal("assistant"),
     content: z.string(),
     thinking: z.string().optional(),
     stopReason: z.string().min(1).optional(),
-    usage: AgentUsageSchema.optional()
+    usage: AgentUsageSchema.optional(),
+    costUsdMicros: z.number().int().nonnegative().optional()
   });
 export type AgentMessageCompletedPayload = z.infer<
   typeof AgentMessageCompletedPayloadSchema
