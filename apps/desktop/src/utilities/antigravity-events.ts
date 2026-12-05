@@ -10,7 +10,6 @@ import {
   deepwriteMcpCall,
   record
 } from "./antigravity-permission";
-import { stripAntigravityReadFileAnnotations } from "./antigravity-read-file";
 
 const MAX_TOOL_TEXT = 4_000;
 const MAX_SUBAGENT_ID = 120;
@@ -137,11 +136,6 @@ function extractToolSummary(update: Record<string, unknown>): string {
     })
     .filter(Boolean)
     .join("\n");
-}
-
-function formatToolResult(toolName: string, text: string, isError: boolean) {
-  if (toolName !== "read_file" || isError) return text;
-  return stripAntigravityReadFileAnnotations(text);
 }
 
 function splitChildToolCallId(toolCallId: string): string | undefined {
@@ -481,11 +475,7 @@ export function createAntigravityEvents(
           type: "tool_completed",
           toolCallId,
           toolName,
-          resultSummary: formatToolResult(
-            toolName,
-            resultSummary,
-            isError
-          ).slice(0, MAX_TOOL_TEXT),
+          resultSummary: resultSummary.slice(0, MAX_TOOL_TEXT),
           isError
         }
       }
@@ -531,10 +521,7 @@ export function createAntigravityEvents(
       payload: {
         toolCallId,
         toolName,
-        resultSummary: formatToolResult(toolName, resultSummary, isError).slice(
-          0,
-          MAX_TOOL_TEXT
-        ),
+        resultSummary: resultSummary.slice(0, MAX_TOOL_TEXT),
         isError,
         runtime
       }
