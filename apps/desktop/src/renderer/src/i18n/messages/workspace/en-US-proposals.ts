@@ -90,8 +90,6 @@ export default {
     failedToPreviewNovelStructuralImpact:
       "Failed to preview novel structural impact.",
     failedToArchiveContinuityFiles: "Failed to archive continuity files.",
-    continuityFilesForThisChapterHaveBeenArchived:
-      "Continuity files for this chapter have been archived.",
     continuityFilesWereArchivedButTheSubsequentRefreshFailed:
       "Continuity files were archived, but the subsequent refresh failed: {value}",
     refreshTheNovelWorkspaceManually: "Refresh the novel workspace manually.",

@@ -893,11 +893,6 @@ export function useLongWorkspaceProposals(
         status: "accepted",
         clearError: true
       });
-      options.notifications.success(
-        t(
-          "longWorkspaceProposals.continuityFilesForThisChapterHaveBeenArchived"
-        )
-      );
       try {
         await options.onApplied?.(event);
       } catch (error: unknown) {

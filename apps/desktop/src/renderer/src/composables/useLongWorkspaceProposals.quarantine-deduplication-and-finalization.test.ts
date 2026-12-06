@@ -118,6 +118,7 @@ describe("long workspace proposal approval: quarantine-deduplication-and-finaliz
       expect.objectContaining({ chapterCardId: "chapter_one" })
     );
     expect(test.onApplied).toHaveBeenCalledTimes(1);
+    expect(test.notifications.success).not.toHaveBeenCalled();
     expect(test.notifications.error).not.toHaveBeenCalled();
   });
 
@@ -137,6 +138,9 @@ describe("long workspace proposal approval: quarantine-deduplication-and-finaliz
     await test.controller.approve("longbook_test", "event_continuity_file");
 
     expect(test.notifications.error).not.toHaveBeenCalled();
+    expect(test.notifications.success).toHaveBeenCalledExactlyOnceWith(
+      "本章连续性记录已保存到本地 Markdown。"
+    );
     expect(test.commitChapter).toHaveBeenCalledTimes(1);
     expect(test.onApplied).toHaveBeenCalledTimes(2);
     expect(test.onApplied).toHaveBeenLastCalledWith(
@@ -157,9 +161,7 @@ describe("long workspace proposal approval: quarantine-deduplication-and-finaliz
     expect(test.controller.itemsForBook("longbook_test")).toMatchObject([
       { status: "accepted" }
     ]);
-    expect(test.notifications.success).toHaveBeenCalledWith(
-      "本章连续性文件已完成归档。"
-    );
+    expect(test.notifications.success).not.toHaveBeenCalled();
     expect(test.notifications.warning).toHaveBeenCalledWith(
       "连续性文件已经归档，但后续刷新失败：刷新超时"
     );

@@ -67,6 +67,8 @@ describe("combined continuity approvals", () => {
     expect(h.controller.itemsForBook(proposalBase.bookId)[0]!.status).toBe(
       "accepted"
     );
+    expect(h.onApplied).toHaveBeenCalledExactlyOnceWith(nativeEvent);
+    expect(h.notifications.success).not.toHaveBeenCalled();
   });
   it("previews one card, waits for acceptance, and commits without a separate file write", async () => {
     const origin = {
@@ -92,6 +94,8 @@ describe("combined continuity approvals", () => {
     expect(h.controller.itemsForBook(proposalBase.bookId)[0]!.status).toBe(
       "accepted"
     );
+    expect(h.onApplied).toHaveBeenCalledExactlyOnceWith(event);
+    expect(h.notifications.success).not.toHaveBeenCalled();
     expect(await h.controller.handleEvent(event)).toBe(false);
   });
   it("refreshes a waiting combined card after its predecessor is rejected", async () => {
@@ -133,11 +137,17 @@ describe("combined continuity approvals", () => {
   });
   it("automatically saves only after preview and pre-save checks", async () => {
     const h = harness(true, "auto-approve");
-    await h.controller.handleEvent(combinedEvent());
+    const event = combinedEvent();
+    await h.controller.handleEvent(event);
     expect(h.previewOperations).toHaveBeenCalledOnce();
     expect(h.prepareAutoApprove).toHaveBeenCalledOnce();
     expect(h.commitChapter).toHaveBeenCalledOnce();
     expect(h.applyOperations).not.toHaveBeenCalled();
+    expect(h.controller.itemsForBook(proposalBase.bookId)[0]!.status).toBe(
+      "accepted"
+    );
+    expect(h.onApplied).toHaveBeenCalledExactlyOnceWith(event);
+    expect(h.notifications.success).not.toHaveBeenCalled();
   });
   it.each(["request-approval", "auto-approve"] as const)(
     "reports a failed %s save and retries the same proposal",
@@ -164,6 +174,7 @@ describe("combined continuity approvals", () => {
         "accepted"
       );
       expect(h.onApplied).toHaveBeenCalledOnce();
+      expect(h.notifications.success).not.toHaveBeenCalled();
     }
   );
   it("does not save after a failed preview and supports manual preview retry", async () => {
@@ -180,9 +191,15 @@ describe("combined continuity approvals", () => {
   });
   it("retains the old automatic ledger-only flow", async () => {
     const h = harness();
-    await h.controller.handleEvent(textFilesLedgerEvent());
+    const event = textFilesLedgerEvent();
+    await h.controller.handleEvent(event);
     expect(h.commitChapter).toHaveBeenCalledOnce();
     expect(h.previewOperations).not.toHaveBeenCalled();
+    expect(h.controller.itemsForBook(proposalBase.bookId)[0]!.status).toBe(
+      "accepted"
+    );
+    expect(h.onApplied).toHaveBeenCalledExactlyOnceWith(event);
+    expect(h.notifications.success).not.toHaveBeenCalled();
   });
   it("rejects mismatched displayed files and missing combined metadata", () => {
     const event = combinedEvent();

@@ -86,7 +86,6 @@ export default {
       "结构影响预览返回了错误的长篇项目。",
     failedToPreviewNovelStructuralImpact: "预览长篇结构影响失败。",
     failedToArchiveContinuityFiles: "连续性文件归档失败。",
-    continuityFilesForThisChapterHaveBeenArchived: "本章连续性文件已完成归档。",
     continuityFilesWereArchivedButTheSubsequentRefreshFailed:
       "连续性文件已经归档，但后续刷新失败：{value}",
     refreshTheNovelWorkspaceManually: "请手动刷新长篇工作区。",
