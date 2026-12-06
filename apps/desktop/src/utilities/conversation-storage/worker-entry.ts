@@ -27,6 +27,12 @@ import {
 import { initializeConversationStorage } from "./worker-startup";
 import { describeStorageFailure } from "./storage-failure";
 import { createStorageMaintenanceScheduler } from "./maintenance-scheduler";
+import { createConversationSwapGate } from "./swap-gate";
+import {
+  currentCommandDeadline,
+  waitForCommand,
+  withCommandDeadline
+} from "../command-deadline";
 
 if (!parentPort)
   throw new Error("Conversation storage must run in a Core-owned worker.");
@@ -51,8 +57,7 @@ async function startWorker(): Promise<void> {
     database.assertMainInstance()
   );
   let writeBlockedReason: string | undefined;
-  let swapGate: Promise<void> | undefined;
-  let releaseSwapGate: (() => void) | undefined;
+  const swapGate = createConversationSwapGate();
   let activeCompaction: Promise<ConversationCompactionStatus> | undefined;
   let abortActiveCompaction = false;
 
@@ -77,23 +82,26 @@ async function startWorker(): Promise<void> {
   const compactionHandle: CompactionDatabaseHandle = {
     getDatabase: () => database,
     closeDatabase: () => {
-      if (!swapGate) {
-        swapGate = new Promise<void>((resolve) => {
-          releaseSwapGate = resolve;
-        });
-      }
+      swapGate.begin();
       database.close();
     },
     reopenDatabase: () => {
       const reopened = new ConversationDatabase(paths.databasePath);
-      if (mainInstanceId) reopened.claimMainInstance(mainInstanceId);
+      try {
+        if (mainInstanceId) reopened.claimMainInstance(mainInstanceId);
+      } catch (error) {
+        try {
+          reopened.close();
+        } catch {
+          // Preserve the reopening failure rather than a cleanup error.
+        }
+        throw error;
+      }
       database = reopened;
       legacy = new LegacyConversationStore(database.database, () =>
         database.assertMainInstance()
       );
-      releaseSwapGate?.();
-      releaseSwapGate = undefined;
-      swapGate = undefined;
+      swapGate.reopened();
       maintenance.onReopened();
       return reopened;
     },
@@ -106,7 +114,7 @@ async function startWorker(): Promise<void> {
   };
 
   const maintenance = createStorageMaintenanceScheduler({
-    canRun: () => !swapGate && !writeBlockedReason,
+    canRun: () => swapGate.available && !writeBlockedReason,
     hasQueuedChunks: () => database.hasQueuedChunks(),
     collectUnreferencedChunks: (limit) =>
       database.collectUnreferencedChunks(limit),
@@ -115,154 +123,179 @@ async function startWorker(): Promise<void> {
 
   port.on(
     "message",
-    async (request: { id: number; method: string; payload?: unknown }) => {
-      try {
-        if (activeCompaction && WRITE_METHODS.has(request.method)) {
-          if (!swapGate && PREEMPT_COMPACTION_METHODS.has(request.method)) {
-            abortActiveCompaction = true;
+    async (request: {
+      id: number;
+      method: string;
+      payload?: unknown;
+      deadlineMs?: number;
+    }) => {
+      await withCommandDeadline(request.deadlineMs, async () => {
+        try {
+          currentCommandDeadline()?.signal.throwIfAborted();
+          if (activeCompaction && WRITE_METHODS.has(request.method)) {
+            if (
+              !swapGate.swapping &&
+              PREEMPT_COMPACTION_METHODS.has(request.method)
+            ) {
+              abortActiveCompaction = true;
+            }
+            await waitForCommand(activeCompaction.catch(() => undefined));
           }
-          await activeCompaction.catch(() => undefined);
-        }
-        if (swapGate && request.method !== "close") {
-          await swapGate;
-        }
-        if (writeBlockedReason && WRITE_METHODS.has(request.method)) {
-          throw new ConversationStorageError(
-            "database_locked",
-            writeBlockedReason
-          );
-        }
-        let result: unknown;
-        switch (request.method) {
-          case "compactionStatus":
-            result = await inspectCompactionStatus(database);
-            break;
-          case "compactConversations": {
-            const payload =
-              (request.payload as { force?: boolean } | undefined) ?? {};
-            if (!activeCompaction) {
-              abortActiveCompaction = false;
-              activeCompaction = runConversationCompaction(compactionHandle, {
-                ...payload,
-                shouldAbort: () => abortActiveCompaction
-              }).finally(() => {
+          if (request.method !== "close") {
+            while (!swapGate.available) await swapGate.wait();
+            currentCommandDeadline()?.signal.throwIfAborted();
+          }
+          if (writeBlockedReason && WRITE_METHODS.has(request.method)) {
+            throw new ConversationStorageError(
+              "database_locked",
+              writeBlockedReason
+            );
+          }
+          let result: unknown;
+          switch (request.method) {
+            case "compactionStatus":
+              result = await inspectCompactionStatus(database);
+              break;
+            case "compactConversations": {
+              const payload =
+                (request.payload as { force?: boolean } | undefined) ?? {};
+              if (!activeCompaction) {
                 abortActiveCompaction = false;
-                activeCompaction = undefined;
-              });
+                activeCompaction = runConversationCompaction(compactionHandle, {
+                  ...payload,
+                  shouldAbort: () => abortActiveCompaction
+                }).finally(() => {
+                  swapGate.finish();
+                  abortActiveCompaction = false;
+                  activeCompaction = undefined;
+                });
+              }
+              try {
+                result = await activeCompaction;
+              } catch (error) {
+                // The original compaction request gets the same structured
+                // failure as queued requests if the database never reopened.
+                await swapGate.wait();
+                throw error;
+              }
+              await swapGate.wait();
+              break;
             }
-            result = await activeCompaction;
-            break;
-          }
-          case "releaseCompactionBackup":
-            if (activeCompaction) await activeCompaction;
-            result = await releaseCompactionBackup(compactionHandle);
-            break;
-          case "mergeScopes":
-            result = database.mergeScopes(
-              ConversationHistoryMergeScopesQuerySchema.parse(request.payload)
-            );
-            break;
-          case "metadataDetail":
-            result = database.metadataDetail(
-              ConversationHistoryMetadataDetailQuerySchema.parse(
-                request.payload
-              )
-            );
-            break;
-          case "legacyLoad":
-            result = legacy.load(RendererStateKeySchema.parse(request.payload));
-            break;
-          case "legacySave": {
-            const payload =
-              RendererStateSaveCommandEnvelopeSchema.shape.payload.parse(
-                request.payload
+            case "releaseCompactionBackup":
+              if (activeCompaction) await waitForCommand(activeCompaction);
+              while (!swapGate.available) await swapGate.wait();
+              currentCommandDeadline()?.signal.throwIfAborted();
+              result = await releaseCompactionBackup(compactionHandle);
+              break;
+            case "mergeScopes":
+              result = database.mergeScopes(
+                ConversationHistoryMergeScopesQuerySchema.parse(request.payload)
               );
-            legacy.save(payload.key, payload.value);
-            result = null;
-            break;
-          }
-          case "legacyRemove":
-            legacy.remove(RendererStateKeySchema.parse(request.payload));
-            result = null;
-            break;
-          case "legacyListHistoryKeys":
-            result = legacy.listHistoryKeys();
-            break;
-          case "legacyMigrateHistory":
-            result = legacy.migrateHistory(
-              RendererStateHistoryMigrationSchema.parse(request.payload)
-            );
-            break;
-          case "stage":
-            result = database.stage(
-              ConversationHistoryStageSchema.parse(request.payload)
-            );
-            break;
-          case "commit":
-            result = database.commit(
-              ConversationHistoryBatchSchema.parse(request.payload)
-            );
-            break;
-          case "list":
-            result = database.list(
-              ConversationHistoryListQuerySchema.parse(request.payload)
-            );
-            break;
-          case "listArchived":
-            result = database.listArchived(
-              ConversationHistoryArchiveListQuerySchema.parse(request.payload)
-            );
-            break;
-          case "purge":
-            result = database.purge(
-              ConversationHistoryPurgeQuerySchema.parse(request.payload)
-            );
-            break;
-          case "session":
-            result = database.session(
-              ConversationHistorySessionQuerySchema.parse(request.payload)
-            );
-            break;
-          case "messages":
-            result = database.messages(
-              ConversationHistoryMessagesQuerySchema.parse(request.payload)
-            );
-            break;
-          case "detail":
-            result = database.detail(
-              ConversationHistoryDetailQuerySchema.parse(request.payload)
-            );
-            break;
-          case "turns":
-            result = database.turns(
-              ConversationHistoryTurnsQuerySchema.parse(request.payload)
-            );
-            break;
-          case "close":
-            maintenance.stop();
-            if (activeCompaction) {
-              await activeCompaction.catch(() => undefined);
+              break;
+            case "metadataDetail":
+              result = database.metadataDetail(
+                ConversationHistoryMetadataDetailQuerySchema.parse(
+                  request.payload
+                )
+              );
+              break;
+            case "legacyLoad":
+              result = legacy.load(
+                RendererStateKeySchema.parse(request.payload)
+              );
+              break;
+            case "legacySave": {
+              const payload =
+                RendererStateSaveCommandEnvelopeSchema.shape.payload.parse(
+                  request.payload
+                );
+              legacy.save(payload.key, payload.value);
+              result = null;
+              break;
             }
-            database.close();
-            port.postMessage({ id: request.id, result: null });
-            port.close();
-            return;
-          default:
-            throw new Error("Unsupported conversation storage request.");
+            case "legacyRemove":
+              legacy.remove(RendererStateKeySchema.parse(request.payload));
+              result = null;
+              break;
+            case "legacyListHistoryKeys":
+              result = legacy.listHistoryKeys();
+              break;
+            case "legacyMigrateHistory":
+              result = legacy.migrateHistory(
+                RendererStateHistoryMigrationSchema.parse(request.payload)
+              );
+              break;
+            case "stage":
+              result = database.stage(
+                ConversationHistoryStageSchema.parse(request.payload)
+              );
+              break;
+            case "commit":
+              result = database.commit(
+                ConversationHistoryBatchSchema.parse(request.payload)
+              );
+              break;
+            case "list":
+              result = database.list(
+                ConversationHistoryListQuerySchema.parse(request.payload)
+              );
+              break;
+            case "listArchived":
+              result = database.listArchived(
+                ConversationHistoryArchiveListQuerySchema.parse(request.payload)
+              );
+              break;
+            case "purge":
+              result = database.purge(
+                ConversationHistoryPurgeQuerySchema.parse(request.payload)
+              );
+              break;
+            case "session":
+              result = database.session(
+                ConversationHistorySessionQuerySchema.parse(request.payload)
+              );
+              break;
+            case "messages":
+              result = database.messages(
+                ConversationHistoryMessagesQuerySchema.parse(request.payload)
+              );
+              break;
+            case "detail":
+              result = database.detail(
+                ConversationHistoryDetailQuerySchema.parse(request.payload)
+              );
+              break;
+            case "turns":
+              result = database.turns(
+                ConversationHistoryTurnsQuerySchema.parse(request.payload)
+              );
+              break;
+            case "close":
+              maintenance.stop();
+              if (activeCompaction) {
+                await activeCompaction.catch(() => undefined);
+              }
+              if (swapGate.available) database.close();
+              port.postMessage({ id: request.id, result: null });
+              port.close();
+              return;
+            default:
+              throw new Error("Unsupported conversation storage request.");
+          }
+          if (
+            WRITE_METHODS.has(request.method) ||
+            request.method === "compactConversations"
+          ) {
+            maintenance.onWriteCompleted();
+          }
+          port.postMessage({ id: request.id, result });
+        } catch (error) {
+          port.postMessage({
+            id: request.id,
+            error: describeStorageFailure(error, "operation")
+          });
         }
-        if (
-          WRITE_METHODS.has(request.method) ||
-          request.method === "compactConversations"
-        ) {
-          maintenance.onWriteCompleted();
-        }
-        port.postMessage({ id: request.id, result });
-      } catch (error) {
-        port.postMessage({
-          id: request.id,
-          error: describeStorageFailure(error, "operation")
-        });
-      }
+      });
     }
   );
   port.postMessage({ kind: "ready" });

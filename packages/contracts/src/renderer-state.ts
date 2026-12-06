@@ -129,8 +129,29 @@ const RendererCloseBlockReasonSchema = z.enum([
 export type RendererCloseBlockReason = z.infer<
   typeof RendererCloseBlockReasonSchema
 >;
-export type RendererBeforeCloseHandler =
-  () => Promise<void | RendererCloseBlockReason>;
+export const RendererCloseStepSchema = z.enum([
+  "floating-documents",
+  "mystery-editor",
+  "long-editor",
+  "catalog-write-queue",
+  "general-settings",
+  "appearance",
+  "draft-recovery",
+  "conversations",
+  "draft-recovery-final"
+]);
+export type RendererCloseStep = z.infer<typeof RendererCloseStepSchema>;
+
+/** Request-scoped callbacks cross the preload context bridge; an AbortSignal cannot. */
+export interface RendererBeforeCloseContext {
+  isCancelled(): boolean;
+  onCancelled(listener: () => void): () => void;
+  reveal(): Promise<void>;
+  checkpoint?(step: RendererCloseStep): void;
+}
+export type RendererBeforeCloseHandler = (
+  context?: RendererBeforeCloseContext
+) => Promise<void | RendererCloseBlockReason>;
 
 export interface ConversationPersistenceApi {
   /** Incremental, paginated durable history; legacy load/save remain migration-only. */
@@ -166,6 +187,30 @@ const RendererStateFlushCompletedCommandEnvelopeSchema =
         })
         .strict()
     ])
+  });
+
+const RendererStateFlushRevealCommandEnvelopeSchema = EnvelopeBaseSchema.extend(
+  {
+    type: z.literal("rendererState.flushReveal"),
+    payload: z.object({ requestId: z.string().min(1).max(120) }).strict()
+  }
+);
+
+const RendererStateFlushProgressCommandEnvelopeSchema =
+  EnvelopeBaseSchema.extend({
+    type: z.literal("rendererState.flushProgress"),
+    payload: z
+      .object({
+        requestId: z.string().min(1).max(120),
+        step: RendererCloseStepSchema
+      })
+      .strict()
+  });
+
+export const RendererStateFlushCancelledEventEnvelopeSchema =
+  EnvelopeBaseSchema.extend({
+    type: z.literal("rendererState.flushCancelled"),
+    payload: z.object({ requestId: z.string().min(1).max(120) }).strict()
   });
 
 export const RendererStateFlushRequestedEventEnvelopeSchema =
@@ -207,6 +252,8 @@ export const RendererStateCommandEnvelopeSchemas = [
   RendererStateRemoveCommandEnvelopeSchema,
   RendererStateFlushReadyCommandEnvelopeSchema,
   RendererStateFlushCompletedCommandEnvelopeSchema,
+  RendererStateFlushRevealCommandEnvelopeSchema,
+  RendererStateFlushProgressCommandEnvelopeSchema,
   RendererStateCompactionStatusCommandEnvelopeSchema,
   RendererStateCompactConversationsCommandEnvelopeSchema,
   RendererStateReleaseCompactionBackupCommandEnvelopeSchema

@@ -23,6 +23,7 @@ class FakeUtilityProcess extends EventEmitter {
   readonly posted: unknown[] = [];
   readonly pid: number;
   private exited = false;
+  autoExitOnShutdown = true;
 
   constructor(
     readonly worker: UtilityWorkerName,
@@ -37,7 +38,7 @@ class FakeUtilityProcess extends EventEmitter {
     this.posted.push(message);
     const kind = (message as { kind?: string }).kind ?? "unknown";
     this.activity.push(`${this.worker}:${kind}`);
-    if (kind === "utility.shutdown") {
+    if (kind === "utility.shutdown" && this.autoExitOnShutdown) {
       const requestId = (message as { requestId: string }).requestId;
       queueMicrotask(() => {
         this.emit("message", {
@@ -397,5 +398,70 @@ describe("UtilitySupervisor internal command bridge", () => {
     const coreShutdownIndex = activity.indexOf("core:utility.shutdown");
     expect(agentShutdownIndex).toBeGreaterThanOrEqual(0);
     expect(coreShutdownIndex).toBeGreaterThan(agentShutdownIndex);
+  });
+
+  it("does not restart a worker already being restarted when quit starts", async () => {
+    const supervisor = createSupervisor();
+    const agent = processes.get("agent")!;
+    agent.autoExitOnShutdown = false;
+    const restarting = supervisor.restartWorker("agent", "test");
+    const shutdown = supervisor.shutdownAll();
+    expect(supervisor.shutdownAll()).toBe(shutdown);
+    expect(electronMocks.fork).toHaveBeenCalledTimes(2);
+    agent.exit(0);
+    await restarting;
+    await shutdown;
+    expect(electronMocks.fork).toHaveBeenCalledTimes(2);
+  });
+
+  it("distinguishes acknowledgement from exit and escalates a stuck child without skipping Core", async () => {
+    vi.useFakeTimers();
+    const log = vi.fn();
+    const supervisor = new UtilitySupervisor({
+      onUtilityEvent: vi.fn(),
+      onUnexpectedExit: vi.fn(),
+      onWorkerRestarted: vi.fn(),
+      onShutdownEvent: log
+    });
+    supervisors.push(supervisor);
+    supervisor.startAll();
+    const agent = processes.get("agent")!;
+    agent.autoExitOnShutdown = false;
+    const term = vi.spyOn(agent, "kill").mockReturnValue(true);
+    const force = vi.spyOn(process, "kill").mockImplementation((pid) => {
+      expect(pid).toBe(agent.pid);
+      agent.exit(null);
+      return true;
+    });
+    try {
+      const shutdown = supervisor.shutdownAll();
+      const message = agent.posted.find(
+        (item) => (item as { kind?: string }).kind === "utility.shutdown"
+      ) as { requestId: string };
+      agent.dispatch({
+        kind: "utility.shutdown_ack",
+        worker: "agent",
+        requestId: message.requestId
+      });
+      await flushMicrotasks();
+      expect(activity).not.toContain("core:utility.shutdown");
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(term).toHaveBeenCalledOnce();
+      expect(activity).not.toContain("core:utility.shutdown");
+      await vi.advanceTimersByTimeAsync(750);
+      await shutdown;
+      expect(force).toHaveBeenCalledWith(agent.pid, "SIGKILL");
+      expect(
+        log.mock.calls
+          .map(([event]) => event)
+          .filter((event) => event.worker === "agent")
+          .map((event) => event.phase)
+      ).toEqual(["requested", "ack", "sigterm", "sigkill", "exit"]);
+      expect(activity).toContain("core:utility.shutdown");
+    } finally {
+      force.mockRestore();
+      term.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });

@@ -1,3 +1,4 @@
+import type { RendererBeforeCloseContext } from "@deepwrite/contracts";
 import { readonly, shallowRef } from "vue";
 
 export interface UiConfirmRequest {
@@ -23,11 +24,36 @@ export function uiConfirm(request: UiConfirmRequest): Promise<boolean> {
 }
 
 export function uiConfirmChoice(
-  request: UiConfirmRequest & { alternativeLabel?: string }
+  request: UiConfirmRequest & { alternativeLabel?: string },
+  context?: RendererBeforeCloseContext
+): Promise<ConfirmChoice> {
+  if (context) {
+    return context.reveal().then(() => {
+      if (context.isCancelled()) return "cancel";
+      return openConfirm(request, context);
+    });
+  }
+  return openConfirm(request);
+}
+
+function openConfirm(
+  request: UiConfirmRequest & { alternativeLabel?: string },
+  context?: RendererBeforeCloseContext
 ): Promise<ConfirmChoice> {
   pending.value?.resolve("cancel");
   return new Promise((resolve) => {
-    pending.value = { ...request, resolve };
+    let unsubscribe: (() => void) | undefined = undefined;
+    const entry: PendingConfirm = {
+      ...request,
+      resolve(choice) {
+        unsubscribe?.();
+        resolve(choice);
+      }
+    };
+    pending.value = entry;
+    unsubscribe = context?.onCancelled(() => {
+      if (pending.value === entry) settleUiConfirm("cancel");
+    });
   });
 }
 

@@ -1,11 +1,14 @@
+import type { RendererBeforeCloseContext } from "@deepwrite/contracts/renderer";
 import type { AgentConversationController } from "../composables/useAgentConversation";
 
 /** Save before stopping, then save the final parent/child state before acknowledging exit. */
 export async function flushConversationsBeforeClose(
   controllers: ReadonlyMap<string, AgentConversationController>,
   schedule: (key: string, snapshot: () => unknown) => void,
-  flush: () => Promise<void>
+  flush: () => Promise<void>,
+  context?: RendererBeforeCloseContext
 ): Promise<void> {
+  if (context?.isCancelled()) return;
   const closing = [...controllers];
   const capture = () => {
     for (const [key, controller] of closing) {
@@ -19,9 +22,17 @@ export async function flushConversationsBeforeClose(
     }
   };
   for (const [, controller] of closing) controller.holdPersistenceEmits();
+  let holding = true;
+  function release(): void {
+    if (!holding) return;
+    holding = false;
+    for (const [, controller] of closing) controller.releasePersistenceEmits();
+  }
+  const unsubscribe = context?.onCancelled(release);
   try {
     capture();
     await flush();
+    if (context?.isCancelled()) return;
     const running = closing.filter(([, controller]) => controller.isBusy.value);
     if (running.length) {
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -43,6 +54,7 @@ export async function flushConversationsBeforeClose(
       await flush();
     }
   } finally {
-    for (const [, controller] of closing) controller.releasePersistenceEmits();
+    unsubscribe?.();
+    release();
   }
 }

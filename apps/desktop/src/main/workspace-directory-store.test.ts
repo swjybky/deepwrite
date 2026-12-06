@@ -10,8 +10,13 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceDirectoryStore } from "./workspace-directory-store";
+
+vi.mock("node:fs/promises", async (original) => {
+  const fs = await original<typeof import("node:fs/promises")>();
+  return { ...fs, writeFile: vi.fn(fs.writeFile) };
+});
 
 const temporaryRoots: string[] = [];
 
@@ -24,6 +29,75 @@ afterEach(async () => {
 });
 
 describe("WorkspaceDirectoryStore", () => {
+  it("waits for queued settings writes without reading or probing the current workspace", async () => {
+    const root = await mkdtemp(join(tmpdir(), "deepwrite-workspace-flush-"));
+    temporaryRoots.push(root);
+    const workspace = join(root, "workspace");
+    await mkdir(workspace);
+    const store = new WorkspaceDirectoryStore(join(root, "user-data"));
+    const save = store.save(workspace);
+    await store.waitForWrites();
+    const expected = await save;
+    expect(
+      JSON.parse(await readFile(store.settingsPath, "utf8"))
+    ).toMatchObject(expected);
+
+    await rm(store.settingsPath);
+    await mkdir(store.settingsPath);
+    await expect(store.list()).rejects.toThrow();
+    await expect(store.waitForWrites()).resolves.toBeUndefined();
+  });
+
+  it("times out a stuck settings write wait but lets the issued write finish", async () => {
+    const root = await mkdtemp(
+      join(tmpdir(), "deepwrite-workspace-flush-timeout-")
+    );
+    temporaryRoots.push(root);
+    const workspace = join(root, "workspace");
+    await mkdir(workspace);
+    const store = new WorkspaceDirectoryStore(join(root, "user-data"));
+    const fs =
+      await vi.importActual<typeof import("node:fs/promises")>(
+        "node:fs/promises"
+      );
+
+    let allowWrite!: () => void;
+    const holding = new Promise<void>((resolve) => {
+      allowWrite = resolve;
+    });
+    let signalStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      signalStarted = resolve;
+    });
+
+    vi.mocked(writeFile).mockImplementationOnce(async (...args) => {
+      signalStarted();
+      await holding;
+      await fs.writeFile(...args);
+    });
+    const saving = store.save(workspace);
+    try {
+      await started;
+      vi.useFakeTimers();
+      const rejected = expect(store.waitForWrites(50)).rejects.toThrow(
+        "等待工作目录设置保存超时"
+      );
+      await vi.advanceTimersByTimeAsync(50);
+      await rejected;
+      vi.useRealTimers();
+      allowWrite();
+      const saved = await saving;
+      await expect(store.waitForWrites()).resolves.toBeUndefined();
+      expect(
+        JSON.parse(await readFile(store.settingsPath, "utf8"))
+      ).toMatchObject(saved);
+    } finally {
+      vi.useRealTimers();
+      allowWrite();
+      await saving.catch(() => undefined);
+    }
+  });
+
   it("creates and selects DeepWriteBooks under documents for a first-time user", async () => {
     const root = await mkdtemp(
       join(tmpdir(), "deepwrite-workspace-directory-default-")

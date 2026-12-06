@@ -298,6 +298,37 @@ export async function runUi(layout, command, options) {
         await page.waitForTimeout(300);
         return { contentSize: { width: size[0], height: size[1] } };
       }
+      case "native-window": {
+        const action = options._[0] ?? "state";
+        if (!["state", "close"].includes(action)) {
+          throw new CliError(
+            "cli.invalid_args",
+            "native-window 只支持 state 或 close。"
+          );
+        }
+        const result = await evaluateInMain(
+          state.inspectPort,
+          `(() => {
+            const { BrowserWindow, Menu } = require("electron");
+            if (process.env.DEEPWRITE_TEST_ENV !== "1" ||
+                process.env.DEEPWRITE_DEV_USER_DATA !== ${JSON.stringify(layout.profile)})
+              return null;
+            const win = BrowserWindow.getAllWindows().find(w => !w.isDestroyed());
+            if (!win) return null;
+            const state = { pid: process.pid, id: win.id, visible: win.isVisible(),
+              minimized: win.isMinimized(),
+              quitRole: Menu.getApplicationMenu()?.items.some(item =>
+                item.submenu?.items.some(child => child.role === "quit")) ?? false };
+            // BrowserWindow.close() is the native close-button operation, not a
+            // renderer setter or forced destroy. It invokes the production close guards.
+            if (${JSON.stringify(action)} === "close") setImmediate(() => win.close());
+            return state;
+          })()`,
+          timeoutMs
+        );
+        if (!result) throw notRunning("找不到当前隔离实例的原生窗口。");
+        return { action, window: result };
+      }
       case "reload":
         await page.reload({ waitUntil: "domcontentloaded" });
         return { reloaded: page.url() };

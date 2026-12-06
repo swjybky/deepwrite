@@ -59,36 +59,48 @@ describe("SoftwareTokenUsageReporter", () => {
     let current = dashboard(100, 40, 12, 8);
     const bodies: Array<Record<string, unknown>> = [];
     let flushes = 0;
-    const reporter = new SoftwareTokenUsageReporter(
-      root,
-      {
-        flush: async () => {
-          flushes += 1;
+    const makeReporter = () =>
+      new SoftwareTokenUsageReporter(
+        root,
+        {
+          flush: async () => {
+            flushes += 1;
+          },
+          query: async () => current
         },
-        query: async () => current
-      },
-      {
-        enabled: true,
-        createId: ids(INSTALLATION_ID, FIRST_REPORT_ID, SECOND_REPORT_ID),
-        now: () => Date.parse("2026-08-15T08:00:00.000Z"),
-        reportUrl:
-          "https://relay.example.test/deepwrite/v1/software-token-usage",
-        headers: () =>
-          new Headers({ Authorization: "Bearer invalid-test-key" }),
-        fetcher: async (_url, init) => {
-          bodies.push(
-            JSON.parse(String(init?.body)) as Record<string, unknown>
-          );
-          return new Response(null, { status: 204 });
+        {
+          enabled: true,
+          createId: ids(INSTALLATION_ID, FIRST_REPORT_ID, SECOND_REPORT_ID),
+          now: () => Date.parse("2026-08-15T08:00:00.000Z"),
+          reportUrl:
+            "https://relay.example.test/deepwrite/v1/software-token-usage",
+          headers: () =>
+            new Headers({ Authorization: "Bearer invalid-test-key" }),
+          fetcher: async (_url, init) => {
+            bodies.push(
+              JSON.parse(String(init?.body)) as Record<string, unknown>
+            );
+            return new Response(null, { status: 204 });
+          }
         }
-      }
-    );
+      );
 
+    const reporter = makeReporter();
     await reporter.reportAtStartup();
     current = dashboard(125, 49, 17, 10);
     await reporter.reportBeforeShutdown();
 
     expect(flushes).toBe(2);
+    expect(bodies).toHaveLength(1);
+    const pending = JSON.parse(await readFile(reporter.statePath, "utf8"));
+    expect(pending.pending.report).toMatchObject({
+      reportId: SECOND_REPORT_ID,
+      mode: "increment",
+      inputTokens: 25,
+      outputTokens: 9,
+      cacheTokens: 7
+    });
+    await makeReporter().reportAtStartup();
     expect(bodies).toEqual([
       {
         schemaVersion: 1,
@@ -197,31 +209,35 @@ describe("SoftwareTokenUsageReporter", () => {
     const root = await temporaryRoot();
     let current = dashboard(100, 50, 20, 10);
     const bodies: Array<Record<string, unknown>> = [];
-    const reporter = new SoftwareTokenUsageReporter(
-      root,
-      { flush: async () => undefined, query: async () => current },
-      {
-        enabled: true,
-        createId: ids(INSTALLATION_ID, FIRST_REPORT_ID, SECOND_REPORT_ID),
-        now: () => Date.parse("2026-08-15T08:00:00.000Z"),
-        reportUrl:
-          "https://relay.example.test/deepwrite/v1/software-token-usage",
-        headers: () => new Headers(),
-        fetcher: async (_url, init) => {
-          bodies.push(
-            JSON.parse(String(init?.body)) as Record<string, unknown>
-          );
-          return new Response(null, { status: 204 });
+    const makeReporter = () =>
+      new SoftwareTokenUsageReporter(
+        root,
+        { flush: async () => undefined, query: async () => current },
+        {
+          enabled: true,
+          createId: ids(INSTALLATION_ID, FIRST_REPORT_ID, SECOND_REPORT_ID),
+          now: () => Date.parse("2026-08-15T08:00:00.000Z"),
+          reportUrl:
+            "https://relay.example.test/deepwrite/v1/software-token-usage",
+          headers: () => new Headers(),
+          fetcher: async (_url, init) => {
+            bodies.push(
+              JSON.parse(String(init?.body)) as Record<string, unknown>
+            );
+            return new Response(null, { status: 204 });
+          }
         }
-      }
-    );
+      );
 
+    const reporter = makeReporter();
     await reporter.reportAtStartup();
     current = dashboard(4, 3, 2, 1);
-    await reporter.reportBeforeShutdown();
+    await reporter.reportAtStartup();
     current = dashboard(9, 5, 3, 2);
     await reporter.reportBeforeShutdown();
 
+    expect(bodies).toHaveLength(1);
+    await makeReporter().reportAtStartup();
     expect(bodies).toHaveLength(2);
     expect(bodies[1]).toMatchObject({
       mode: "increment",
@@ -229,5 +245,36 @@ describe("SoftwareTokenUsageReporter", () => {
       outputTokens: 2,
       cacheTokens: 2
     });
+  });
+  it("cancels a stalled startup report and preserves the same pending report for next launch", async () => {
+    const root = await temporaryRoot();
+    let began!: (signal: AbortSignal) => void;
+    const started = new Promise<AbortSignal>((resolve) => {
+      began = resolve;
+    });
+    const reporter = new SoftwareTokenUsageReporter(
+      root,
+      {
+        flush: async () => undefined,
+        query: async () => dashboard(10, 4, 2, 1)
+      },
+      {
+        enabled: true,
+        createId: ids(INSTALLATION_ID, FIRST_REPORT_ID),
+        fetcher: async (_url, init) => {
+          began(init!.signal!);
+          return new Promise<Response>(() => undefined);
+        }
+      }
+    );
+    const startup = reporter.reportAtStartup();
+    const signal = await started;
+    await reporter.reportBeforeShutdown();
+    await startup;
+    expect(signal.aborted).toBe(true);
+    expect(
+      JSON.parse(await readFile(reporter.statePath, "utf8")).pending.report
+        .reportId
+    ).toBe(FIRST_REPORT_ID);
   });
 });

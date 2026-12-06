@@ -20,7 +20,8 @@ const UtilityShutdownMessageSchema = z.object({
 const UtilityCommandRequestMessageSchema = z.object({
   kind: z.literal("utility.command.request"),
   requestId: z.string().min(1),
-  command: CommandEnvelopeSchema
+  command: CommandEnvelopeSchema,
+  deadlineMs: z.number().int().positive().optional()
 });
 
 const UtilityInternalCommandTargetSchema = z.enum(["core"]);

@@ -41,6 +41,10 @@ export class UpdateService {
   private checkPromise: Promise<UpdateState> | undefined;
   private downloadPromise: Promise<UpdateState> | undefined;
   private confirmingInstall = false;
+  private readonly closeController = new AbortController();
+  private cancellationToken: NonNullable<
+    Awaited<ReturnType<typeof autoUpdater.checkForUpdates>>
+  >["cancellationToken"];
 
   constructor(
     private readonly requestInstall: () => void,
@@ -101,6 +105,8 @@ export class UpdateService {
   }
 
   check(): Promise<UpdateState> {
+    if (this.closeController.signal.aborted)
+      return Promise.resolve(this.getState());
     if (this.checkPromise) return this.checkPromise;
     this.checkPromise = this.performCheck().finally(() => {
       this.checkPromise = undefined;
@@ -121,7 +127,10 @@ export class UpdateService {
     try {
       const response = await net.fetch(UPDATE_MANIFEST_URL, {
         cache: "no-store",
-        signal: AbortSignal.timeout(15_000)
+        signal: AbortSignal.any([
+          this.closeController.signal,
+          AbortSignal.timeout(15_000)
+        ])
       });
       if (!response.ok) {
         throw new Error(`更新清单请求失败（HTTP ${response.status}）`);
@@ -183,7 +192,9 @@ export class UpdateService {
           ? { channel: "latest-arm64" }
           : {})
       });
+      this.closeController.signal.throwIfAborted();
       const result = await autoUpdater.checkForUpdates();
+      this.closeController.signal.throwIfAborted();
       if (!result?.updateInfo) {
         throw new Error("更新源没有返回可用的更新信息。");
       }
@@ -195,6 +206,7 @@ export class UpdateService {
       if (!result.isUpdateAvailable) {
         throw new Error("更新器未能准备可下载的更新，请稍后重试。");
       }
+      this.cancellationToken = result.cancellationToken;
       return this.replaceState(availableState);
     } catch (error: unknown) {
       return this.replaceState({
@@ -210,6 +222,8 @@ export class UpdateService {
   }
 
   download(): Promise<UpdateState> {
+    if (this.closeController.signal.aborted)
+      return Promise.resolve(this.getState());
     if (this.downloadPromise) return this.downloadPromise;
     this.downloadPromise = this.performDownload().finally(() => {
       this.downloadPromise = undefined;
@@ -233,7 +247,7 @@ export class UpdateService {
       message: "正在后台下载新版本…"
     });
     try {
-      await autoUpdater.downloadUpdate();
+      await autoUpdater.downloadUpdate(this.cancellationToken);
       return this.getState();
     } catch (error: unknown) {
       return this.patchState({
@@ -243,6 +257,12 @@ export class UpdateService {
         message: errorMessage(error)
       });
     }
+  }
+
+  async close(): Promise<void> {
+    this.closeController.abort();
+    this.cancellationToken?.cancel();
+    await Promise.allSettled([this.checkPromise, this.downloadPromise]);
   }
 
   /**

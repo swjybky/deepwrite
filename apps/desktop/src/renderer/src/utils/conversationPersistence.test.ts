@@ -113,10 +113,11 @@ describe("conversation persistence adapter", () => {
       acknowledged = true;
     });
     await Promise.resolve();
-    expect(order).toEqual(["conversations", "workspace"]);
+    expect(order).toEqual(["workspace"]);
     expect(acknowledged).toBe(false);
     finish();
     await closing;
+    expect(order).toEqual(["workspace", "conversations"]);
     expect(acknowledged).toBe(true);
   });
 
@@ -132,8 +133,10 @@ describe("conversation persistence adapter", () => {
       },
       { beforeClose: async () => "cancelled" }
     );
-    adapter!.onBeforeClose!(async () => undefined);
+    const flushConversations = vi.fn(async () => undefined);
+    adapter!.onBeforeClose!(flushConversations);
     await expect(close()).resolves.toBe("cancelled");
+    expect(flushConversations).not.toHaveBeenCalled();
   });
 
   it("rejects the existing close handshake when a workspace flush fails", async () => {

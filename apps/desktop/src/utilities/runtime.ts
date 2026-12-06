@@ -12,6 +12,10 @@ import {
 } from "@deepwrite/contracts";
 import { createId, isRecord } from "@deepwrite/shared";
 import { createUtilityLifecycle } from "./utility-lifecycle";
+import {
+  currentCommandDeadline,
+  withCommandDeadline
+} from "./command-deadline";
 
 const DEFAULT_INTERNAL_COMMAND_TIMEOUT_MS = 60_000;
 const INTERNAL_COMMAND_RESPONSE_GRACE_MS = 250;
@@ -46,7 +50,11 @@ function parseInboundMessage(raw: unknown): UtilityInboundMessage | undefined {
       if (
         !isRecord(raw.command) ||
         typeof raw.command.id !== "string" ||
-        typeof raw.command.type !== "string"
+        typeof raw.command.type !== "string" ||
+        (raw.deadlineMs !== undefined &&
+          (typeof raw.deadlineMs !== "number" ||
+            !Number.isSafeInteger(raw.deadlineMs) ||
+            raw.deadlineMs <= 0))
       ) {
         return undefined;
       }
@@ -87,6 +95,7 @@ export interface UtilityRuntimeOptions {
     emitEvent: (event: SystemEventEnvelope) => void,
     context?: UtilityCommandHandlerContext
   ) => Promise<CommandResult> | CommandResult;
+  onStopping?: () => void;
   onShutdown?: () => Promise<void> | void;
 }
 
@@ -151,11 +160,13 @@ export function bootUtility(
   const lifecycle = createUtilityLifecycle(worker, {
     mode: options.mode,
     post,
-    onStopping: () =>
+    onStopping: () => {
       rejectPendingInternalCommands(
         "utility.internal_command_cancelled",
         `${worker} utility is shutting down.`
-      ),
+      );
+      options.onStopping?.();
+    },
     async drain() {
       await Promise.allSettled([...activeCommands]);
       await options.onShutdown?.();
@@ -326,6 +337,7 @@ export function bootUtility(
     };
 
     try {
+      currentCommandDeadline()?.signal.throwIfAborted();
       const rawResult: CommandResult = options.commandHandler
         ? await options.commandHandler(command, emitEvent, {
             worker,
@@ -434,7 +446,9 @@ export function bootUtility(
     }
 
     if (inbound.kind === "utility.command.request") {
-      const active = handleCommand(inbound.requestId, inbound.command);
+      const active = withCommandDeadline(inbound.deadlineMs, () =>
+        handleCommand(inbound.requestId, inbound.command)
+      );
       activeCommands.add(active);
       void active.finally(() => activeCommands.delete(active));
       return;

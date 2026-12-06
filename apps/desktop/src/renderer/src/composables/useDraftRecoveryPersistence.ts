@@ -39,7 +39,7 @@ export interface DraftRecoveryPersistence {
   recoveredCount: Ref<number>;
   load(): Promise<number>;
   flush(options?: { notify?: boolean; strict?: boolean }): Promise<void>;
-  beforeUnload(): void;
+  beforeUnload(event?: BeforeUnloadEvent): void;
   nextTimestamp(): string;
   dispose(): Promise<void>;
 }
@@ -295,7 +295,14 @@ export function useDraftRecoveryPersistence(
     }
   }
 
-  function beforeUnload(): void {
+  function beforeUnload(event?: BeforeUnloadEvent): void {
+    // A change after the acknowledged close flush must veto native unload.
+    // Starting an asynchronous write during unload is not a durability guarantee.
+    const delta = collectIncrementalDelta(options.drafts.value);
+    if (Object.keys(delta.upsert).length || delta.removedIds.length) {
+      event?.preventDefault();
+      if (event) event.returnValue = "";
+    }
     void flush({ notify: false });
   }
 

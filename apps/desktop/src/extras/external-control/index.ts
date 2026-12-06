@@ -150,6 +150,11 @@ export function createExternalControl(options: ExternalControlOptions) {
     args: Record<string, unknown>,
     client: ExternalControlClient
   ): Promise<unknown> {
+    if (stopped)
+      throw new ExternalControlError(
+        "external.not_ready",
+        "DeepWrite 正在退出。"
+      );
     const audited = !findExternalControlTool(tool)?.annotations.readOnlyHint;
     const record = (result: string) =>
       audited
@@ -383,6 +388,7 @@ export function createExternalControl(options: ExternalControlOptions) {
       updating = options.updating === true;
       restarting = !updating && options.restarting === true;
       clearRecovery();
+      windowRequests.failAll("external.not_ready", "DeepWrite 正在退出。");
       return enqueue();
     }
   };

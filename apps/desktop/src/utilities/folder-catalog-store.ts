@@ -39,6 +39,7 @@ import {
   type LibraryStructurePlan
 } from "@deepwrite/contracts";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { currentCommandDeadline } from "./command-deadline";
 import {
   CreateUnboundEntryInputSchema,
   MaterialStageIdSchema,
@@ -5579,52 +5580,66 @@ export class FolderCatalogStore {
     return snapshot;
   }
 
+  private async waitForLock(waiters: Array<() => void>): Promise<void> {
+    const signal = currentCommandDeadline()?.signal;
+    signal?.throwIfAborted();
+    await new Promise<void>((resolve, reject) => {
+      const grant = () => {
+        signal?.removeEventListener("abort", abort);
+        resolve();
+      };
+      const abort = () => {
+        const index = waiters.indexOf(grant);
+        if (index === -1) return;
+        waiters.splice(index, 1);
+        reject(signal?.reason);
+        this.wakeLockWaiters();
+      };
+      waiters.push(grant);
+      signal?.addEventListener("abort", abort, { once: true });
+    });
+  }
+
   private async acquireWriteLock(): Promise<void> {
+    currentCommandDeadline()?.signal.throwIfAborted();
     if (!this.writerActive && this.activeReaders === 0) {
       this.writerActive = true;
       return;
     }
-    await new Promise<void>((resolve) => {
-      this.writerWaiters.push(resolve);
-    });
+    await this.waitForLock(this.writerWaiters);
+  }
+
+  private wakeLockWaiters(): void {
+    if (this.writerActive) return;
+    if (this.writerWaiters.length > 0) {
+      if (this.activeReaders === 0) {
+        this.writerActive = true;
+        this.writerWaiters.shift()!();
+      }
+      return;
+    }
+    const readers = this.readerWaiters.splice(0);
+    this.activeReaders += readers.length;
+    for (const resume of readers) resume();
   }
 
   private releaseWriteLock(): void {
     this.writerActive = false;
-    const nextWriter = this.writerWaiters.shift();
-    if (nextWriter) {
-      this.writerActive = true;
-      nextWriter();
-      return;
-    }
-    if (this.readerWaiters.length > 0) {
-      const readers = this.readerWaiters.splice(0);
-      this.activeReaders += readers.length;
-      for (const resume of readers) resume();
-    }
+    this.wakeLockWaiters();
   }
 
   private async acquireReadLock(): Promise<void> {
+    currentCommandDeadline()?.signal.throwIfAborted();
     if (!this.writerActive && this.writerWaiters.length === 0) {
       this.activeReaders += 1;
       return;
     }
-    await new Promise<void>((resolve) => {
-      this.readerWaiters.push(resolve);
-    });
+    await this.waitForLock(this.readerWaiters);
   }
 
   private releaseReadLock(): void {
     this.activeReaders -= 1;
-    if (
-      this.activeReaders === 0 &&
-      !this.writerActive &&
-      this.writerWaiters.length > 0
-    ) {
-      const nextWriter = this.writerWaiters.shift()!;
-      this.writerActive = true;
-      nextWriter();
-    }
+    this.wakeLockWaiters();
   }
 
   private async mutate<Result>(
@@ -5635,6 +5650,7 @@ export class FolderCatalogStore {
     this.writeGeneration += 1;
     this.cachedIndexSnapshot = undefined;
     try {
+      currentCommandDeadline()?.signal.throwIfAborted();
       return await this.mutationScope.run(true, operation);
     } finally {
       this.writeGeneration += 1;
@@ -5651,6 +5667,7 @@ export class FolderCatalogStore {
     if (this.mutationScope.getStore()) return operation();
     await this.acquireReadLock();
     try {
+      currentCommandDeadline()?.signal.throwIfAborted();
       return await operation();
     } finally {
       this.releaseReadLock();

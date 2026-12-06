@@ -2,7 +2,7 @@ import { ref, watch, type Ref } from "vue";
 
 export interface WorkspaceDraftRecoveryLifecycle {
   load(): Promise<number>;
-  beforeUnload(): void;
+  beforeUnload(event?: BeforeUnloadEvent): void;
   dispose(): Promise<void>;
 }
 

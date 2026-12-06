@@ -1,3 +1,4 @@
+import type { RendererBeforeCloseContext } from "@deepwrite/contracts/renderer";
 import { formatError } from "../i18n/errors";
 import { t } from "../i18n";
 import { createControllerPersistenceScheduler } from "./conversationControllerPersistence";
@@ -16,8 +17,10 @@ function rawValue<Value>(value: Value): Value {
 }
 
 export function createConversationPersistenceState(
-  flushBeforeClose: (flush: () => Promise<void>) => Promise<void> = (flush) =>
-    flush()
+  flushBeforeClose: (
+    flush: () => Promise<void>,
+    context?: RendererBeforeCloseContext
+  ) => Promise<void> = (flush) => flush()
 ) {
   let stopCloseListener: (() => void) | undefined;
   // This cache is the latest local view, including changes not yet acknowledged.
@@ -76,8 +79,8 @@ export function createConversationPersistenceState(
     persistenceAdapterEpoch += 1;
     persistenceErrorHandler = options.onError;
     queue.configure(adapter, options.debounceMs);
-    stopCloseListener = adapter?.onBeforeClose?.(() =>
-      flushBeforeClose(queue.flush)
+    stopCloseListener = adapter?.onBeforeClose?.((context) =>
+      flushBeforeClose(queue.flush, context)
     );
   }
 

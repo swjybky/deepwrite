@@ -19,7 +19,11 @@ import {
   projectTransactionFileIdentity,
   recoverProjectTransaction
 } from "./project-transaction";
-import { withProjectTransactionLock } from "./project-transaction/lock";
+import {
+  acquireProjectTransactionLock,
+  withProjectTransactionLock
+} from "./project-transaction/lock";
+import { withCommandDeadline } from "./command-deadline";
 import { sha256Hex } from "@deepwrite/shared/node";
 
 const temporaryRoots: string[] = [];
@@ -248,6 +252,38 @@ describe("project transaction", () => {
     const remaining = await lstat(lockPath, { bigint: true });
     expect(projectTransactionFileIdentity(remaining)).toBe(replacementIdentity);
     await expect(readFile(lockPath, "utf8")).resolves.toBe(originalOwnerText);
+  });
+
+  it("cancels a waiter at its RPC deadline while preserving the other transaction's lock", async () => {
+    const root = await realpath(await temporaryProject());
+    const release = await acquireProjectTransactionLock(root);
+    try {
+      const lockPath = join(root, ".deepwrite", "transaction.lock");
+      const owner = await readFile(lockPath, "utf8");
+      await expect(
+        withCommandDeadline(Date.now() + 50, () =>
+          commitProjectTransaction({
+            projectRoot: root,
+            operations: [
+              {
+                path: "late.md",
+                content: "must not commit",
+                expectedSha256: null
+              }
+            ]
+          })
+        )
+      ).rejects.toMatchObject({ code: "command_timeout" });
+      await expect(readFile(lockPath, "utf8")).resolves.toBe(owner);
+      await expect(lstat(join(root, "late.md"))).rejects.toMatchObject({
+        code: "ENOENT"
+      });
+    } finally {
+      await release();
+    }
+    await expect(
+      acquireProjectTransactionLock(root).then((unlock) => unlock())
+    ).resolves.toBeUndefined();
   });
 
   it("reclaims a transaction lock left by a terminated process", async () => {

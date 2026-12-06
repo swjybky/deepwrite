@@ -345,4 +345,83 @@ describe("utility runtime internal command bridge", () => {
       })
     );
   });
+
+  it("aborts cancellable Agent commands before waiting for active command drain", async () => {
+    const controller = new AbortController();
+    const command = createEnvelope("system.health", {}, { id: "network-test" });
+    const onShutdown = vi.fn();
+    bootUtility("agent", {
+      async commandHandler(command) {
+        await new Promise<void>((resolve) =>
+          controller.signal.addEventListener("abort", () => resolve(), {
+            once: true
+          })
+        );
+        return { status: "accepted", requestId: command.id, payload: {} };
+      },
+      onStopping: () => controller.abort(),
+      onShutdown
+    });
+    port.dispatch({
+      kind: "utility.command.request",
+      requestId: command.id,
+      command
+    });
+    await flushMicrotasks();
+    port.dispatch({ kind: "utility.shutdown", requestId: "shutdown" });
+    await flushMicrotasks();
+    expect(controller.signal.aborted).toBe(true);
+    expect(onShutdown).toHaveBeenCalledOnce();
+    expect(port.posted).toContainEqual(
+      expect.objectContaining({
+        kind: "utility.shutdown_ack",
+        requestId: "shutdown"
+      })
+    );
+  });
+
+  it("rejects an expired request without invoking its command handler", async () => {
+    const commandHandler = vi.fn();
+    bootUtility("core", { commandHandler });
+    const command = createEnvelope(
+      "system.health",
+      {},
+      { id: "expired-command" }
+    );
+    port.dispatch({
+      kind: "utility.command.request",
+      requestId: command.id,
+      command,
+      deadlineMs: Date.now() - 1
+    });
+    await flushMicrotasks();
+    expect(commandHandler).not.toHaveBeenCalled();
+    expect(port.posted).toContainEqual(
+      expect.objectContaining({
+        kind: "utility.command.result",
+        result: expect.objectContaining({
+          status: "rejected",
+          requestId: command.id
+        })
+      })
+    );
+  });
+
+  it("still drains when early cancellation fails and does not acknowledge success", async () => {
+    const onShutdown = vi.fn();
+    bootUtility("core", {
+      onStopping: () => {
+        throw new Error("failed stop");
+      },
+      onShutdown
+    });
+    port.dispatch({ kind: "utility.shutdown", requestId: "shutdown" });
+    await flushMicrotasks();
+    expect(onShutdown).toHaveBeenCalledOnce();
+    expect(port.posted).not.toContainEqual(
+      expect.objectContaining({ kind: "utility.shutdown_ack" })
+    );
+    await vi.advanceTimersByTimeAsync(20);
+    expect(process.exit).toHaveBeenCalledWith(1);
+  });
 });

@@ -350,3 +350,46 @@ describe("cloud backup service", () => {
     }
   );
 });
+
+it("aborts an in-flight cloud read and refuses any further backup work after close", async () => {
+  const fixture = await setupWorkspace();
+  let notify!: (signal: AbortSignal) => void;
+  const started = new Promise<AbortSignal>((resolve) => {
+    notify = resolve;
+  });
+  const store: CloudBackupObjectStore = {
+    getObject: async (_key, signal) => {
+      notify(signal!);
+      return new Promise<Buffer | null>((_resolve, reject) =>
+        signal!.addEventListener("abort", () => reject(signal!.reason), {
+          once: true
+        })
+      );
+    },
+    putObject: async () => undefined
+  };
+  const service = new CloudBackupService(
+    fixture.userData,
+    {
+      getWorkspaceDirectory: async () => fixture.workspace,
+      registerCatalogProject: vi.fn(async () => undefined),
+      registerLongBook: vi.fn(async () => undefined),
+      restoreFiles: restoreBackupFiles,
+      listRegisteredProjects: () =>
+        listBackupProjectRegistrations(fixture.userData)
+    },
+    store
+  );
+  const status = expect(service.status()).rejects.toHaveProperty(
+    "name",
+    "AbortError"
+  );
+  const signal = await started;
+  await service.close();
+  expect(signal.aborted).toBe(true);
+  await status;
+  await expect(service.previewBackup()).rejects.toHaveProperty(
+    "name",
+    "AbortError"
+  );
+});

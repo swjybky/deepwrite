@@ -426,9 +426,12 @@ bootUtility("agent", {
       payload: accepted
     };
   },
-  onShutdown: async () => {
+  onStopping: () => {
     modelTests.abortAll();
     abortDwPresetTests();
+    runs.abortAll();
+  },
+  onShutdown: async () => {
     await runs.shutdown();
     await Promise.all(
       Object.values(externalAgentAdapters).map((adapter) => adapter.close())

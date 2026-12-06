@@ -186,6 +186,8 @@ export class SoftwareTokenUsageReporter {
   private readonly headers: () => Headers;
   private readonly timeoutMs: number;
   private operationChain: Promise<void> = Promise.resolve();
+  private closing = false;
+  private activeSend: AbortController | undefined;
 
   constructor(
     userDataPath: string,
@@ -211,6 +213,10 @@ export class SoftwareTokenUsageReporter {
   }
 
   reportBeforeShutdown(): Promise<void> {
+    this.closing = true;
+    this.activeSend?.abort();
+    // The durable totals and pending report are enough for next startup.
+    // Never depend on network success to finish quitting.
     return this.enqueue(() => this.report("shutdown"));
   }
 
@@ -218,6 +224,7 @@ export class SoftwareTokenUsageReporter {
     if (!this.enabled) return;
     let state = await this.loadState();
     if (state.pending) {
+      if (this.closing) return;
       const sent = await this.sendPending(state);
       if (!sent) return;
       state = await this.loadState();
@@ -272,7 +279,7 @@ export class SoftwareTokenUsageReporter {
       ...(dailyDue ? { dailyDate: today } : {})
     };
     await writeJsonAtomic(this.statePath, state, { directoryMode: 0o700 });
-    await this.sendPending(state);
+    if (!this.closing) await this.sendPending(state);
   }
 
   private async sendPending(
@@ -280,19 +287,37 @@ export class SoftwareTokenUsageReporter {
   ): Promise<boolean> {
     const pending = state.pending;
     if (!pending) return true;
+    if (this.closing) return false;
+    const controller = new AbortController();
+    this.activeSend = controller;
+    const signal = AbortSignal.any([
+      controller.signal,
+      AbortSignal.timeout(this.timeoutMs)
+    ]);
+    let onAbort!: () => void;
+    const aborted = new Promise<undefined>((resolve) => {
+      onAbort = () => resolve(undefined);
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
     try {
       const headers = this.headers();
       headers.set("Accept", "application/json");
       headers.set("Content-Type", "application/json");
-      const response = await this.fetcher(this.reportUrl, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(pending.report),
-        signal: AbortSignal.timeout(this.timeoutMs)
-      });
-      if (!response.ok) return false;
+      const response = await Promise.race([
+        aborted,
+        this.fetcher(this.reportUrl, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(pending.report),
+          signal
+        })
+      ]);
+      if (!response?.ok) return false;
     } catch {
       return false;
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+      if (this.activeSend === controller) this.activeSend = undefined;
     }
 
     state.acknowledgedTotals = pending.baselineAfterAck;

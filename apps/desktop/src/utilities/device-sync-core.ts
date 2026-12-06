@@ -15,6 +15,19 @@ import { DesktopSyncWorkspace } from "./device-sync-workspace";
 import { DeviceSyncRecoveryPausedError } from "./device-sync-recovery";
 import type { FolderCatalogStore } from "./folder-catalog-store";
 import type { LongWorkspaceService } from "./long-workspace-service";
+import { currentCommandDeadline } from "./command-deadline";
+
+class BarrierWaitCancelled extends Error {
+  constructor(
+    readonly code: "utility.command_timeout" | "utility.shutting_down"
+  ) {
+    super(
+      code === "utility.command_timeout"
+        ? "等待同步任务完成超时，请稍后重试。"
+        : "应用正在退出，已取消等待中的操作。"
+    );
+  }
+}
 
 /**
  * Coordinates Core commands against exclusive `deviceSync.workspace` operations.
@@ -28,7 +41,8 @@ export function withDeviceSyncCommands(
   handler: (
     command: CommandEnvelope,
     emitEvent?: (event: SystemEventEnvelope) => void
-  ) => Promise<CommandResult>
+  ) => Promise<CommandResult>,
+  shutdownSignal?: AbortSignal
 ) {
   const workspace = new DesktopSyncWorkspace(userDataPath, catalog, long);
   let recoveryNeeded = true;
@@ -37,52 +51,87 @@ export function withDeviceSyncCommands(
   const exclusiveWaiters: Array<() => void> = [];
   const ordinaryWaiters: Array<() => void> = [];
 
+  function wakeWaiters(): void {
+    // Shutdown aborts all queued waiters. Do not grant another while their
+    // individual abort listeners are still being dispatched.
+    if (shutdownSignal?.aborted || exclusiveActive) return;
+    if (exclusiveWaiters.length > 0) {
+      if (activeOrdinary === 0) {
+        exclusiveActive = true;
+        exclusiveWaiters.shift()!();
+      }
+      return;
+    }
+    const queued = ordinaryWaiters.splice(0);
+    activeOrdinary += queued.length;
+    for (const resume of queued) resume();
+  }
+
+  function waitSignal(): AbortSignal | undefined {
+    const deadline = currentCommandDeadline()?.signal;
+    return deadline && shutdownSignal
+      ? AbortSignal.any([deadline, shutdownSignal])
+      : (deadline ?? shutdownSignal);
+  }
+
+  function cancellation(): BarrierWaitCancelled {
+    return new BarrierWaitCancelled(
+      shutdownSignal?.aborted
+        ? "utility.shutting_down"
+        : "utility.command_timeout"
+    );
+  }
+
+  const waitForTurn = async (
+    waiters: Array<() => void>,
+    signal: AbortSignal | undefined
+  ): Promise<void> => {
+    if (signal?.aborted) throw cancellation();
+    await new Promise<void>((resolve, reject) => {
+      const grant = () => {
+        signal?.removeEventListener("abort", abort);
+        resolve();
+      };
+      const abort = () => {
+        const index = waiters.indexOf(grant);
+        if (index === -1) return;
+        waiters.splice(index, 1);
+        reject(cancellation());
+        wakeWaiters();
+      };
+      waiters.push(grant);
+      signal?.addEventListener("abort", abort, { once: true });
+    });
+  };
+
   const acquireExclusive = async (): Promise<void> => {
+    const signal = waitSignal();
+    if (signal?.aborted) throw cancellation();
     if (!exclusiveActive && activeOrdinary === 0) {
       exclusiveActive = true;
       return;
     }
-    await new Promise<void>((resolve) => {
-      exclusiveWaiters.push(resolve);
-    });
+    await waitForTurn(exclusiveWaiters, signal);
   };
 
   const releaseExclusive = (): void => {
     exclusiveActive = false;
-    const nextExclusive = exclusiveWaiters.shift();
-    if (nextExclusive) {
-      exclusiveActive = true;
-      nextExclusive();
-      return;
-    }
-    if (ordinaryWaiters.length > 0) {
-      const queued = ordinaryWaiters.splice(0);
-      activeOrdinary += queued.length;
-      for (const resume of queued) resume();
-    }
+    wakeWaiters();
   };
 
   const acquireOrdinary = async (): Promise<void> => {
+    const signal = waitSignal();
+    if (signal?.aborted) throw cancellation();
     if (!exclusiveActive && exclusiveWaiters.length === 0) {
       activeOrdinary += 1;
       return;
     }
-    await new Promise<void>((resolve) => {
-      ordinaryWaiters.push(resolve);
-    });
+    await waitForTurn(ordinaryWaiters, signal);
   };
 
   const releaseOrdinary = (): void => {
     activeOrdinary -= 1;
-    if (
-      activeOrdinary === 0 &&
-      !exclusiveActive &&
-      exclusiveWaiters.length > 0
-    ) {
-      const nextExclusive = exclusiveWaiters.shift()!;
-      exclusiveActive = true;
-      nextExclusive();
-    }
+    wakeWaiters();
   };
 
   const runRecovery = async (allowPaused: boolean): Promise<void> => {
@@ -107,10 +156,15 @@ export function withDeviceSyncCommands(
     requestId: commandId,
     error: {
       code:
-        error instanceof SyncItemValidationError
-          ? "device_sync.validation_failed"
-          : "device_sync.workspace_failed",
-      message: syncErrorMessage(error),
+        error instanceof BarrierWaitCancelled
+          ? error.code
+          : error instanceof SyncItemValidationError
+            ? "device_sync.validation_failed"
+            : "device_sync.workspace_failed",
+      message:
+        error instanceof BarrierWaitCancelled
+          ? error.message
+          : syncErrorMessage(error),
       ...(error instanceof SyncItemValidationError
         ? { details: { paths: error.paths } }
         : {})
@@ -122,7 +176,11 @@ export function withDeviceSyncCommands(
     emitEvent?: (event: SystemEventEnvelope) => void
   ): Promise<CommandResult> => {
     if (command.type === "deviceSync.workspace") {
-      await acquireExclusive();
+      try {
+        await acquireExclusive();
+      } catch (error) {
+        return formatRejection(command.id, error);
+      }
       try {
         await runRecovery(false);
         const input = command.payload;
@@ -169,7 +227,11 @@ export function withDeviceSyncCommands(
     }
 
     if (recoveryNeeded) {
-      await acquireExclusive();
+      try {
+        await acquireExclusive();
+      } catch (error) {
+        return formatRejection(command.id, error);
+      }
       try {
         if (recoveryNeeded) {
           await runRecovery(true);
@@ -181,7 +243,11 @@ export function withDeviceSyncCommands(
       }
     }
 
-    await acquireOrdinary();
+    try {
+      await acquireOrdinary();
+    } catch (error) {
+      return formatRejection(command.id, error);
+    }
     try {
       return await handler(command, emitEvent);
     } catch (error) {

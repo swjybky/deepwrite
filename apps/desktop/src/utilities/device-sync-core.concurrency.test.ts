@@ -1,7 +1,8 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { withCommandDeadline } from "./command-deadline";
 import { createEnvelope, type CommandEnvelope } from "@deepwrite/contracts";
 import { withDeviceSyncCommands } from "./device-sync-core";
 
@@ -19,6 +20,14 @@ function syncValidateCommand(id: string): CommandEnvelope {
     { operation: "inspect-initialization" },
     { id }
   ) as CommandEnvelope;
+}
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((yes) => {
+    resolve = yes;
+  });
+  return { promise, resolve };
 }
 
 describe("withDeviceSyncCommands concurrency and barrier", () => {
@@ -123,6 +132,157 @@ describe("withDeviceSyncCommands concurrency and barrier", () => {
         timeline.indexOf("start:read_after")
       );
     } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("expires ordinary commands queued behind an exclusive without changing its ordering", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "dw-sync-core-deadline-"));
+    const hold = deferred();
+    const started = deferred();
+    const timeline: string[] = [];
+    const wrapped = withDeviceSyncCommands(
+      dir,
+      async () => {
+        throw new Error("unused");
+      },
+      {} as never,
+      async (command) => {
+        timeline.push(command.id);
+        if (command.id === "active") {
+          started.resolve();
+          await hold.promise;
+        }
+        return { status: "accepted", requestId: command.id, payload: {} };
+      }
+    );
+    try {
+      await wrapped(readCommand("warmup"));
+      const active = wrapped(readCommand("active"));
+      await started.promise;
+      const exclusive = wrapped(syncValidateCommand("exclusive"));
+      vi.useFakeTimers();
+      const expired = withCommandDeadline(Date.now() + 50, () =>
+        wrapped(readCommand("stale_save"))
+      );
+      await vi.advanceTimersByTimeAsync(50);
+      await expect(expired).resolves.toMatchObject({
+        status: "rejected",
+        error: { code: "utility.command_timeout" }
+      });
+      expect(timeline).not.toContain("stale_save");
+      vi.useRealTimers();
+      hold.resolve();
+      await expect(active).resolves.toMatchObject({ status: "accepted" });
+      await expect(exclusive).resolves.toMatchObject({ status: "accepted" });
+      await expect(wrapped(readCommand("next_save"))).resolves.toMatchObject({
+        status: "accepted"
+      });
+      expect(timeline).toContain("next_save");
+    } finally {
+      vi.useRealTimers();
+      hold.resolve();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("cancelling a queued exclusive immediately admits ordinary waiters without interrupting active commands", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "dw-sync-core-cancel-exclusive-"));
+    const hold = deferred();
+    const started = deferred();
+    const timeline: string[] = [];
+    const wrapped = withDeviceSyncCommands(
+      dir,
+      async () => {
+        throw new Error("unused");
+      },
+      {} as never,
+      async (command) => {
+        timeline.push("start:" + command.id);
+        if (command.id === "active") {
+          started.resolve();
+          await hold.promise;
+        }
+        timeline.push("end:" + command.id);
+        return { status: "accepted", requestId: command.id, payload: {} };
+      }
+    );
+    try {
+      await wrapped(readCommand("warmup"));
+      const active = wrapped(readCommand("active"));
+      await started.promise;
+      vi.useFakeTimers();
+      const exclusive = withCommandDeadline(Date.now() + 50, () =>
+        wrapped(syncValidateCommand("cancelled_exclusive"))
+      );
+      const next = wrapped(readCommand("next_save"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(timeline).not.toContain("start:next_save");
+      await vi.advanceTimersByTimeAsync(50);
+      await expect(exclusive).resolves.toMatchObject({
+        status: "rejected",
+        error: { code: "utility.command_timeout" }
+      });
+      await expect(next).resolves.toMatchObject({ status: "accepted" });
+      expect(timeline).toContain("end:next_save");
+      expect(timeline).not.toContain("end:active");
+      hold.resolve();
+      await active;
+      expect(timeline).toContain("end:active");
+    } finally {
+      vi.useRealTimers();
+      hold.resolve();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("shutdown cancels all ungranted ordinary and exclusive waiters, while granted work drains", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "dw-sync-core-shutdown-"));
+    const hold = deferred();
+    const started = deferred();
+    const shutdown = new AbortController();
+    const timeline: string[] = [];
+    const wrapped = withDeviceSyncCommands(
+      dir,
+      async () => {
+        throw new Error("unused");
+      },
+      {} as never,
+      async (command) => {
+        timeline.push("start:" + command.id);
+        if (command.id === "active") {
+          started.resolve();
+          await hold.promise;
+        }
+        timeline.push("end:" + command.id);
+        return { status: "accepted", requestId: command.id, payload: {} };
+      },
+      shutdown.signal
+    );
+    try {
+      await wrapped(readCommand("warmup"));
+      const active = wrapped(readCommand("active"));
+      await started.promise;
+      const exclusive = wrapped(syncValidateCommand("exclusive"));
+      const ordinary = wrapped(readCommand("ordinary"));
+      shutdown.abort();
+      for (const result of await Promise.all([exclusive, ordinary])) {
+        expect(result).toMatchObject({
+          status: "rejected",
+          error: { code: "utility.shutting_down" }
+        });
+      }
+      expect(timeline).not.toContain("start:ordinary");
+      expect(timeline).not.toContain("end:active");
+      hold.resolve();
+      await expect(active).resolves.toMatchObject({ status: "accepted" });
+      expect(timeline).toContain("end:active");
+      await expect(wrapped(readCommand("late"))).resolves.toMatchObject({
+        status: "rejected",
+        error: { code: "utility.shutting_down" }
+      });
+    } finally {
+      hold.resolve();
       await rm(dir, { recursive: true, force: true });
     }
   });

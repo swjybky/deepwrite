@@ -62,10 +62,14 @@ pnpm -s dwtest ui wait   --role dialog --name 新建短篇书籍 [--gone]
 pnpm -s dwtest ui text   [--role R --name N] [--max 4000]
 pnpm -s dwtest ui resize --width 1200 --height 800      # 调整窗口内容区尺寸，验证多宽度布局（可低于 App 最小宽度以模拟小屏）
 pnpm -s dwtest ui reload
+pnpm -s dwtest ui native-window state                  # 原生窗口可见性、PID 与 Quit 角色
+pnpm -s dwtest ui native-window close                  # 原生关窗操作，不强制销毁
 pnpm -s dwtest ui backup-paths [--save <路径>] [--open <路径>] [--clear]   # 本地备份预设测试对话框路径（限定在当前 env 内）
 ```
 
 定位顺序：`--role` + `--name`（可访问名，从 `ui snapshot` 里抄）→ `--label` → `--text` → `--placeholder`。`--dialog` 只在最上层弹窗里找，弹窗和侧栏有同名文字时必加；`--exact` 精确匹配；仍有多个时 `--nth <序号>`（从 0 起）。不用坐标。报 `ui.ambiguous` 就收窄定位；报 `ui.timeout` 先 `ui snapshot` 看现状，多半是被弹层挡住或元素名变了。
+
+原生关窗通过隔离 Main 的 BrowserWindow.close() 走生产 close 事件（与标题栏关闭按钮相同），不绕过保存或否决。验证自然退出不得用带信号升级的 env stop 代替；关窗到托盘后用 native-window state 核对 visible: false。
 
 **数据**（App 的外部控制接口，与外部智能体用的是同一套工具）：
 

@@ -104,7 +104,15 @@ import {
   resolveExternalControlPaths
 } from "../extras/external-control";
 import { createGracefulShutdown } from "./graceful-shutdown";
-import { guardConversationWindowClose } from "./conversation-window-close";
+import {
+  createShutdownDiagnostics,
+  type QuitEntry
+} from "./shutdown-diagnostics";
+import { runShutdownStep, type ShutdownStepEvent } from "./shutdown-step";
+import {
+  guardConversationWindowClose,
+  WindowCloseVetoed
+} from "./conversation-window-close";
 import { createDesktopWindow } from "./create-desktop-window";
 import {
   type createDesktopDeviceSync,
@@ -511,7 +519,10 @@ const externalControl = createExternalControl({
       }
       externalRestartPending = true;
       externalRestartForce = force;
-      const timer = setTimeout(() => beginGracefulShutdown(), 100);
+      const timer = setTimeout(
+        () => beginGracefulShutdown({ entry: "external-restart" }),
+        100
+      );
       timer.unref();
       return {
         restarted: false,
@@ -558,7 +569,10 @@ let bookTemplateStore: BookTemplateStore | undefined;
 let storageSettingsService: StorageSettingsService | undefined;
 let quitting = false;
 let shutdownComplete = false;
-let quitWindowCloseAuthorized = false;
+const windowCloseGuards = new WeakMap<
+  BrowserWindow,
+  ReturnType<typeof guardConversationWindowClose>
+>();
 let externalRestartPending = false;
 let externalRestartForce = false;
 let menuBarTray: Tray | undefined;
@@ -569,7 +583,13 @@ let agentTeamMarketplaceClient: AgentTeamMarketplaceClient | undefined;
 let feedbackClient: FeedbackClient | undefined;
 let cloudBackupService: CloudBackupService | undefined;
 let deviceSyncService: ReturnType<typeof createDesktopDeviceSync> | undefined;
-const rendererStateFlush = createRendererStateFlushCoordinator();
+const shutdownDiagnostics = createShutdownDiagnostics(desktopStartup.log);
+const rendererStateFlush = createRendererStateFlushCoordinator(65_000, {
+  reveal: (window) => {
+    if (mainWindow && mainWindow === window) revealMainWindow(mainWindow);
+  },
+  log: (event, details) => shutdownDiagnostics.write(event, details)
+});
 const continuationImportPreviews = new ContinuationImportPreviewRegistry();
 const libraryPackagePreviews =
   new ImportPreviewRegistry<LibraryPackagePreviewSource>({
@@ -620,45 +640,111 @@ function relaunchDesktopApp(): void {
   app.relaunch(execPath ? { execPath, args } : { args });
 }
 
+async function flushWindowState(
+  window: BrowserWindow | undefined
+): Promise<void> {
+  await rendererStateFlush.request(window);
+  const started = Date.now();
+  shutdownDiagnostics.write("workspace-directory.wait");
+  try {
+    await workspaceDirectoryStore?.waitForWrites();
+    shutdownDiagnostics.write("workspace-directory.completed", {
+      elapsedMs: Date.now() - started
+    });
+  } catch (error) {
+    shutdownDiagnostics.write("workspace-directory.failed", {
+      elapsedMs: Date.now() - started
+    });
+    throw error;
+  }
+}
+
+function logShutdownStep(event: ShutdownStepEvent): void {
+  shutdownDiagnostics.write("cleanup.step", event);
+}
+
 const gracefulShutdown = createGracefulShutdown({
   flushRenderer: async () => {
     if (externalRestartPending && externalRestartForce) {
       await Promise.race([
-        rendererStateFlush.request(mainWindow),
+        flushWindowState(mainWindow),
         new Promise<void>((resolve) => setTimeout(resolve, 5_000))
       ]).catch(() => undefined);
-      quitWindowCloseAuthorized = true;
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.close();
-        if (!mainWindow.isDestroyed()) mainWindow.destroy();
-      }
+      // Explicit force restarts may discard unsaved edits.
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.destroy();
       return;
     }
     // Storage migration already awaited this flush before accepting the IPC request.
-    if (!storageSettingsService?.restartPending)
-      await rendererStateFlush.request(mainWindow);
-    quitWindowCloseAuthorized = true;
-    mainWindow?.close();
+    const window = mainWindow;
+    if (window && !window.isDestroyed()) {
+      const guard = windowCloseGuards.get(window);
+      if (!guard) throw new Error("Window close guard is unavailable.");
+      await guard.request(Boolean(storageSettingsService?.restartPending));
+    }
   },
   shutdownUtilities: async (installUpdate) => {
+    shutdownDiagnostics.write("cleanup.begin");
+    supervisor.beginShutdown();
     officialAgentDebouncedSync.cancel();
-    await antigravitySetup.shutdown();
-    await Promise.race([
-      subagentCallJournal.close(),
-      new Promise<void>((resolve) => setTimeout(resolve, 2_000))
+    const cleanup = Promise.all([
+      runShutdownStep(
+        "device-sync",
+        1_000,
+        () => deviceSyncService?.close(),
+        logShutdownStep
+      ),
+      runShutdownStep(
+        "cloud-backup",
+        1_500,
+        () => cloudBackupService?.close(),
+        logShutdownStep
+      ),
+      runShutdownStep(
+        "antigravity-setup",
+        1_500,
+        () => antigravitySetup.shutdown(),
+        logShutdownStep
+      ),
+      runShutdownStep(
+        "update-download",
+        1_500,
+        () => updateService?.close(),
+        logShutdownStep
+      ),
+      runShutdownStep(
+        "external-control",
+        1_500,
+        () =>
+          externalControl.stop({
+            updating: installUpdate,
+            restarting:
+              !installUpdate &&
+              (externalRestartPending ||
+                Boolean(storageSettingsService?.restartPending))
+          }),
+        logShutdownStep
+      )
     ]);
-    await externalControl.stop({
-      updating: installUpdate,
-      restarting:
-        !installUpdate &&
-        (externalRestartPending ||
-          Boolean(storageSettingsService?.restartPending))
-    });
-    await supervisor.shutdownAll();
+    try {
+      await supervisor.shutdownAll();
+    } finally {
+      // Capture the final trace events emitted by a draining Agent.
+      await Promise.all([
+        cleanup,
+        runShutdownStep(
+          "diagnostic-journal",
+          2_000,
+          () => subagentCallJournal.close(),
+          logShutdownStep
+        )
+      ]);
+    }
   },
+  logStep: logShutdownStep,
   flushUsage: () => modelUsageStore?.flush(),
   reportUsage: () => softwareTokenUsageReporter?.reportBeforeShutdown(),
   complete(installUpdate) {
+    shutdownDiagnostics.write("cleanup.completed");
     shutdownComplete = true;
     destroyMenuBarTray();
     if (installUpdate && updateService) updateService.quitAndInstall();
@@ -671,8 +757,15 @@ const gracefulShutdown = createGracefulShutdown({
     }
   },
   cancel(error) {
+    shutdownDiagnostics.cancel(
+      error instanceof RendererCloseCancelled
+        ? "cancelled"
+        : error instanceof WindowCloseVetoed
+          ? error.reason
+          : "save-failed"
+    );
+    if (mainWindow && !mainWindow.isDestroyed()) revealMainWindow(mainWindow);
     quitting = false;
-    quitWindowCloseAuthorized = false;
     externalRestartPending = false;
     externalRestartForce = false;
     if (storageSettingsService?.restartPending) {
@@ -682,21 +775,17 @@ const gracefulShutdown = createGracefulShutdown({
         nativeText("migrationCancelledDetail")
       );
     }
-    if (error instanceof RendererCloseCancelled) return;
-    console.warn(
-      "DeepWrite shutdown was canceled before conversations were saved:",
-      error
-    );
   }
 });
 
 function beginGracefulShutdown(
-  options: { installUpdate?: boolean } = {}
+  options: { installUpdate?: boolean; entry?: QuitEntry } = {}
 ): void {
-  if (shutdownComplete && options.installUpdate && updateService) {
-    updateService.quitAndInstall();
-    return;
-  }
+  if (shutdownComplete) return;
+  shutdownDiagnostics.begin(
+    options.entry ?? "native-quit",
+    mainWindow && !mainWindow.isDestroyed() ? mainWindow.id : undefined
+  );
   quitting = true;
   gracefulShutdown.begin(options);
 }
@@ -1020,6 +1109,11 @@ const supervisor: UtilitySupervisor = new UtilitySupervisor({
   onUtilityEvent: handleUtilityEvent,
   onUnexpectedExit: handleUnexpectedExit,
   onWorkerRestarted: handleWorkerRestarted,
+  onShutdownEvent: ({ pid, ...event }) =>
+    shutdownDiagnostics.write("utility", {
+      ...(pid === undefined ? {} : { workerPid: pid }),
+      ...event
+    }),
   internalCommandAllowlist: {
     core: AGENT_CORE_QUERY_COMMANDS
   },
@@ -1122,7 +1216,7 @@ async function ensureMainWindowReady(): Promise<boolean> {
     window.webContents.once("did-fail-load", finish);
     window.webContents.once("render-process-gone", finish);
   });
-  return isMainWindowRendererReady();
+  return !quitting && !shutdownComplete && isMainWindowRendererReady();
 }
 
 function createMainWindow(): BrowserWindow {
@@ -1132,6 +1226,7 @@ function createMainWindow(): BrowserWindow {
   });
   syncMainWindowThrottling(window);
   const windowWebContentsId = window.webContents.id;
+  const windowId = window.id;
   installVoicePermissions(window);
   const cancelWindowMedia = () => {
     voiceService?.cancelOwner(windowWebContentsId);
@@ -1183,17 +1278,22 @@ function createMainWindow(): BrowserWindow {
       window.hide();
     }
   });
-  guardConversationWindowClose(window, {
+  const closeGuard = guardConversationWindowClose(window, {
     skip: () =>
-      quitWindowCloseAuthorized ||
-      shutdownComplete ||
-      (!quitting && cachedGeneralSettings.showInMenuBar),
-    flush: () => rendererStateFlush.request(window),
+      shutdownComplete || (!quitting && cachedGeneralSettings.showInMenuBar),
+    flush: () => flushWindowState(window),
+    log: (event, details) =>
+      shutdownDiagnostics.write(event, { windowId, ...details }),
     onError: (error) => {
-      if (!(error instanceof RendererCloseCancelled))
+      if (!window.isDestroyed()) revealMainWindow(window);
+      if (
+        !(error instanceof RendererCloseCancelled) &&
+        !(error instanceof WindowCloseVetoed)
+      )
         console.warn("DeepWrite window close was canceled:", error);
     }
   });
+  windowCloseGuards.set(window, closeGuard);
   window.webContents.on("did-start-loading", () =>
     rendererStateFlush.reset(windowWebContentsId)
   );
@@ -1222,15 +1322,41 @@ function createMainWindow(): BrowserWindow {
 }
 
 function showMainWindow(): void {
+  if (quitting || shutdownComplete) return;
   if (!mainWindow || mainWindow.isDestroyed()) {
     mainWindow = createMainWindow();
     return;
   }
-  if (mainWindow.isMinimized()) {
-    mainWindow.restore();
-  }
-  mainWindow.show();
-  mainWindow.focus();
+  revealMainWindow(mainWindow);
+}
+
+function revealMainWindow(window: BrowserWindow): void {
+  if (window.isDestroyed()) return;
+  if (window.isMinimized()) window.restore();
+  if (!window.isVisible()) window.show();
+  window.focus();
+}
+
+function syncApplicationMenu(): void {
+  Menu.setApplicationMenu(
+    process.platform === "darwin"
+      ? Menu.buildFromTemplate([
+          {
+            label: app.name,
+            submenu: [
+              { role: "hide" },
+              { role: "hideOthers" },
+              { role: "unhide" },
+              { type: "separator" },
+              { role: "quit", label: `${nativeText("quit")} ${app.name}` }
+            ]
+          },
+          { role: "fileMenu", submenu: [{ role: "close" }] },
+          { role: "editMenu" },
+          { role: "windowMenu" }
+        ])
+      : null
+  );
 }
 
 function destroyMenuBarTray(): void {
@@ -1267,7 +1393,7 @@ function syncMenuBarTray(): void {
       { type: "separator" },
       {
         label: nativeText("quit"),
-        click: () => app.quit()
+        click: () => beginGracefulShutdown({ entry: "tray" })
       }
     ])
   );
@@ -1289,13 +1415,19 @@ function bridgeConnection() {
 async function routeExternalCommand(
   command: CommandEnvelope
 ): Promise<CommandResult> {
-  if (
-    (!mainWindow || mainWindow.isDestroyed()) &&
-    !quitting &&
-    !shutdownComplete
-  ) {
-    await ensureMainWindowReady();
-  }
+  if (quitting || shutdownComplete)
+    return rejectedResult(
+      command.id,
+      "ipc.window_unavailable",
+      "DeepWrite is quitting."
+    );
+  if (!mainWindow || mainWindow.isDestroyed()) await ensureMainWindowReady();
+  if (quitting || shutdownComplete)
+    return rejectedResult(
+      command.id,
+      "ipc.window_unavailable",
+      "DeepWrite is quitting."
+    );
   const webContents =
     mainWindow && !mainWindow.isDestroyed()
       ? mainWindow.webContents
@@ -1326,6 +1458,7 @@ function syncGeneralSettings(settings: GeneralSettings): void {
   if (mainWindow) void externalControl.sync(settings.externalControlEnabled);
   syncMainWindowThrottling(mainWindow);
   setNativeLanguage(settings.language, app.getLocale());
+  syncApplicationMenu();
   syncMenuBarTray();
   applyNetworkProxyPreference(settings.useNetworkProxy);
   antigravitySetup.setUseSystemProxy(
@@ -1335,9 +1468,11 @@ function syncGeneralSettings(settings: GeneralSettings): void {
   if (shouldRestartAgent) {
     void waitForNetworkProxyPreference()
       .catch(() => undefined)
-      .then(() =>
-        supervisor.restartWorker("agent", "network-proxy-preference")
-      );
+      .then(() => {
+        if (!quitting && !shutdownComplete)
+          return supervisor.restartWorker("agent", "network-proxy-preference");
+        return undefined;
+      });
   }
 }
 
@@ -1827,7 +1962,7 @@ function registerIpc(): void {
             activeRuns.size > 0 ||
             pendingUsageContexts.size > 0 ||
             Boolean(storageSettingsService?.busy),
-          flushRenderer: () => rendererStateFlush.request(mainWindow),
+          flushRenderer: () => flushWindowState(mainWindow),
           requireSelectedWorkspaceDirectory,
           showItemInFolder: (fullPath) => shell.showItemInFolder(fullPath),
           broadcastResourceChanged: (change) =>
@@ -2086,6 +2221,7 @@ function registerIpc(): void {
       if (command.type === "generalSettings.save") {
         // Match Renderer session language even if the following disk write fails.
         setNativeLanguage(command.payload.language, app.getLocale());
+        syncApplicationMenu();
         syncMenuBarTray();
         try {
           const snapshot = GeneralSettingsSnapshotSchema.parse(
@@ -2549,7 +2685,11 @@ function registerIpc(): void {
         command.type === "long.delete"
       ) {
         try {
-          const result = await supervisor.requestCommand("core", command, 0);
+          const result = await supervisor.requestCommand(
+            "core",
+            command,
+            catalogCommandTimeoutMs(command)
+          );
           if (result.status === "rejected") return result;
           let payload: unknown;
           switch (command.type) {
@@ -2613,10 +2753,15 @@ function registerIpc(): void {
           }
           return { status: "accepted", requestId: command.id, payload };
         } catch (error: unknown) {
+          const timedOut = error instanceof UtilityCommandTimeoutError;
           return rejectedResult(
             command.id,
-            "long.forward_failed",
-            error instanceof Error ? error.message : "长篇操作失败。",
+            timedOut ? "long.command_timeout" : "long.forward_failed",
+            timedOut
+              ? catalogCommandTimeoutMessage(command)
+              : error instanceof Error
+                ? error.message
+                : "长篇操作失败。",
             safeErrorDetails(error)
           );
         }
@@ -2760,7 +2905,7 @@ function registerIpc(): void {
           const result = await supervisor.requestCommand(
             "core",
             command,
-            catalogCommandTimeoutMs(command.type)
+            catalogCommandTimeoutMs(command)
           );
           if (result.status === "rejected") {
             return result;
@@ -2906,7 +3051,7 @@ function registerIpc(): void {
             command.id,
             timedOut ? "catalog.command_timeout" : "catalog.forward_failed",
             timedOut
-              ? catalogCommandTimeoutMessage(command.type)
+              ? catalogCommandTimeoutMessage(command)
               : error instanceof Error
                 ? error.message
                 : "目录操作失败。",
@@ -3292,9 +3437,11 @@ function scheduleStartupConversationCompaction(
 }
 
 async function announceReady(window: BrowserWindow): Promise<void> {
+  if (quitting || shutdownComplete) return;
   const health = SystemHealthPayloadSchema.parse(
     await supervisor.collectHealth()
   );
+  if (quitting || shutdownComplete) return;
   const event = SystemReadyEventEnvelopeSchema.parse(
     createEnvelope("system.ready", health, { id: createId("evt_ready") })
   ) as SystemEventEnvelope;
@@ -3345,7 +3492,11 @@ if (!hasSingleInstanceLock) {
     mainWindowStartupGate.requestShow();
   });
   app.on("second-instance", (_event, argv) => {
-    if (argv.includes(EXTERNAL_CONTROL_LAUNCH_FLAG))
+    if (
+      !quitting &&
+      !shutdownComplete &&
+      argv.includes(EXTERNAL_CONTROL_LAUNCH_FLAG)
+    )
       void externalControl.noteLaunchRequest();
   });
   if (process.argv.includes(EXTERNAL_CONTROL_LAUNCH_FLAG))
@@ -3353,8 +3504,9 @@ if (!hasSingleInstanceLock) {
 
   void desktopStartup.run(async () => {
     await app.whenReady();
+    if (quitting || shutdownComplete) return;
     setNativeLanguage("auto", app.getLocale());
-    Menu.setApplicationMenu(null);
+    syncApplicationMenu();
     // Windows attributes system notifications to this id; it matches appId.
     if (process.platform === "win32")
       app.setAppUserModelId("cn.deepwrite.desktop");
@@ -3379,7 +3531,11 @@ if (!hasSingleInstanceLock) {
         cloudBackupWorkerPath: fileURLToPath(
           new URL("./extras/cloud-backup/worker-entry.js", import.meta.url)
         ),
-        installUpdate: () => beginGracefulShutdown({ installUpdate: true }),
+        installUpdate: () =>
+          beginGracefulShutdown({
+            installUpdate: true,
+            entry: "install-update"
+          }),
         confirmUpdateInstall: () => confirmUpdateInstall(mainWindow)
       })
     );
@@ -3409,6 +3565,7 @@ if (!hasSingleInstanceLock) {
       agentTeamMarketplaceClient,
       feedbackClient
     } = services);
+    if (quitting || shutdownComplete) return;
     const initializedOfficialAgentStore = requireOfficialAgentStore();
     void resolveSiteOfficialApiKey()
       .then((key) => {
@@ -3426,10 +3583,12 @@ if (!hasSingleInstanceLock) {
         activeRuns.size > 0 ||
         pendingUsageContexts.size > 0 ||
         localBackupController.isBusy(),
-      flushRenderer: () => rendererStateFlush.request(mainWindow),
+      flushRenderer: () => flushWindowState(mainWindow),
       restart: () => {
         quitting = true;
-        setImmediate(() => beginGracefulShutdown());
+        setImmediate(() =>
+          beginGracefulShutdown({ entry: "storage-migration" })
+        );
       },
       command: (command) => supervisor.requestCommand("core", command, 0)
     });
@@ -3451,7 +3610,7 @@ if (!hasSingleInstanceLock) {
       const store = services.workspaceDirectoryStore;
       const rejected = await store.rejectedPath();
       const current = await store.initializeDefault(app.getPath("documents"));
-      if (rejected && current.path) {
+      if (!quitting && !shutdownComplete && rejected && current.path) {
         void dialog.showMessageBox({
           type: "warning",
           title: nativeText("workspaceRejected"),
@@ -3463,13 +3622,16 @@ if (!hasSingleInstanceLock) {
         });
       }
     });
+    if (quitting || shutdownComplete) return;
     await desktopStartup.step("appearance", loadAndSyncNativeAppearanceChrome);
+    if (quitting || shutdownComplete) return;
     await desktopStartup.step("settings", async () => {
-      syncGeneralSettings(
-        (await services.generalSettingsStore.list()).settings
-      );
+      const { settings } = await services.generalSettingsStore.list();
+      if (quitting || shutdownComplete) return;
+      syncGeneralSettings(settings);
       await waitForNetworkProxyPreference().catch(() => undefined);
     });
+    if (quitting || shutdownComplete) return;
     refreshDesktopServices(services, desktopStartup.log);
     updateService.subscribe((state) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
@@ -3481,9 +3643,11 @@ if (!hasSingleInstanceLock) {
       supervisor.startAll();
       utilitiesStarted = true;
     });
+    if (quitting || shutdownComplete) return;
     await desktopStartup.step("window", () => {
       mainWindow = createMainWindow();
     });
+    if (quitting || shutdownComplete) return;
     const failedUpdate = updateService.takeFailedInstall();
     if (failedUpdate) showFailedUpdateNotice(mainWindow, failedUpdate);
     mainWindowStartupGate.markReady();
@@ -3508,3 +3672,8 @@ app.on("before-quit", (event) => {
   event.preventDefault();
   beginGracefulShutdown();
 });
+
+app.on("will-quit", () => shutdownDiagnostics.write("will-quit"));
+app.on("quit", (_event, exitCode) =>
+  shutdownDiagnostics.write("main.quit", { exitCode })
+);

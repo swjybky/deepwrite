@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LongFileId } from "@deepwrite/contracts";
 import {
   useLongEditorDocumentSession,
+  type LongVolumeOutlineDraft,
   type LongDocumentState
 } from "./useLongEditorDocumentSession";
 import type {
@@ -68,18 +69,33 @@ function setupEditor(editorInput: HTMLTextAreaElement | null = null) {
   }));
   const composition = useEditorComposition();
   let history!: ReturnType<typeof useLongEditorHistory>;
+  let session!: ReturnType<typeof useLongEditorDocumentSession>;
+  const volumeOutlineDrafts = ref<Record<string, LongVolumeOutlineDraft>>({});
+  const plotPointSummaryDrafts = ref<Record<string, LongVolumeOutlineDraft>>(
+    {}
+  );
+  const saveVolumeOutline = vi.fn(async (id: string) => {
+    const draft = volumeOutlineDrafts.value[id]!;
+    draft.savedContent = draft.content;
+    return true;
+  });
+  const savePlotPointContent = vi.fn(async (id: string) => {
+    const draft = plotPointSummaryDrafts.value[id]!;
+    draft.savedContent = draft.content;
+    return true;
+  });
   vi.stubGlobal("window", {
     deepwrite: { long: { writeDocument, readDocument } }
   });
   const app = renderer.createApp(
     defineComponent({
       setup() {
-        useLongEditorDocumentSession({
+        session = useLongEditorDocumentSession({
           props,
           emit: () => {},
           documentStates,
-          volumeOutlineDrafts: ref({}),
-          plotPointSummaryDrafts: ref({}),
+          volumeOutlineDrafts,
+          plotPointSummaryDrafts,
           currentSelectionFile: computed(() => selectedFile.value),
           currentReadOnly: computed(() => false),
           currentDirty: computed(() => false),
@@ -93,8 +109,8 @@ function setupEditor(editorInput: HTMLTextAreaElement | null = null) {
           activeBookLineContentTab: ref("outline"),
           activePlotPointTab: ref("summary"),
           activeStoryPlotId: ref(null),
-          saveVolumeOutline: async () => true,
-          savePlotPointContent: async () => true,
+          saveVolumeOutline,
+          savePlotPointContent,
           readRecoveryRecord: () => null,
           clearRecoveryRecordForKey: () => {},
           persistRecoveryForKey: () => {}
@@ -142,7 +158,12 @@ function setupEditor(editorInput: HTMLTextAreaElement | null = null) {
     readDocument,
     selectedFile,
     composition,
-    history
+    history,
+    session,
+    volumeOutlineDrafts,
+    plotPointSummaryDrafts,
+    saveVolumeOutline,
+    savePlotPointContent
   };
 }
 
@@ -190,6 +211,58 @@ afterEach(() => {
 });
 
 describe("long editor auto-save", () => {
+  it("saves body, volume outline and plot point summary with auto-save disabled", async () => {
+    const editor = setupEditor();
+    editor.documentStates.value[editor.key]!.content = "正文未保存";
+    editor.volumeOutlineDrafts.value.volume = {
+      content: "卷纲未保存",
+      savedContent: "",
+      saving: false
+    };
+    editor.plotPointSummaryDrafts.value.plot = {
+      content: "情节点未保存",
+      savedContent: "",
+      saving: false
+    };
+    expect(editor.props.autoSaveEnabled).toBe(false);
+    await expect(editor.session.saveAllChanges()).resolves.toBe(true);
+    expect(editor.writeDocument).toHaveBeenCalledExactlyOnceWith({
+      bookId: "book-1",
+      fileId: "file-1",
+      content: "正文未保存"
+    });
+    expect(editor.saveVolumeOutline).toHaveBeenCalledExactlyOnceWith("volume");
+    expect(editor.savePlotPointContent).toHaveBeenCalledExactlyOnceWith(
+      "plot",
+      "summary"
+    );
+    expect(editor.documentStates.value[editor.key]!.savedContent).toBe(
+      "正文未保存"
+    );
+    expect(editor.volumeOutlineDrafts.value.volume!.savedContent).toBe(
+      "卷纲未保存"
+    );
+    expect(editor.plotPointSummaryDrafts.value.plot!.savedContent).toBe(
+      "情节点未保存"
+    );
+    editor.app.unmount();
+  });
+
+  it("blocks leaving during IME composition and safely saves the committed text after", async () => {
+    const editor = setupEditor();
+    editor.composition.start();
+    await expect(editor.session.saveAllChanges()).resolves.toBe(false);
+    expect(editor.writeDocument).not.toHaveBeenCalled();
+    editor.composition.finish(() => {
+      editor.documentStates.value[editor.key]!.content = "已提交输入";
+    });
+    await expect(editor.session.saveAllChanges()).resolves.toBe(true);
+    expect(editor.documentStates.value[editor.key]!.savedContent).toBe(
+      "已提交输入"
+    );
+    editor.app.unmount();
+  });
+
   it("defers same-file reloads that would make an active IME candidate read-only", async () => {
     const editor = setupEditor();
     editor.selectedFile.value = {

@@ -16,6 +16,7 @@ import {
   readRegularFileOptionalWithIdentity
 } from "./io";
 import { isNodeError } from "@deepwrite/shared/node";
+import { currentCommandDeadline, waitForCommand } from "../command-deadline";
 
 export interface ProjectTransactionLockOwner {
   pid: number;
@@ -40,6 +41,8 @@ export async function acquireProjectTransactionLock(
   projectRoot: string,
   options?: { timeoutMs?: number }
 ): Promise<() => Promise<void>> {
+  const signal = currentCommandDeadline()?.signal;
+  signal?.throwIfAborted();
   const lockPath = await resolveInternalWritableFile(
     projectRoot,
     `${INTERNAL_DIRECTORY}/${LOCK_FILE}`
@@ -54,6 +57,7 @@ export async function acquireProjectTransactionLock(
   const deadline = Date.now() + (options?.timeoutMs ?? LOCK_WAIT_TIMEOUT_MS);
 
   for (;;) {
+    signal?.throwIfAborted();
     let handle: Awaited<ReturnType<typeof open>> | undefined;
     let acquiredIdentity: string | undefined;
     try {
@@ -77,6 +81,7 @@ export async function acquireProjectTransactionLock(
       ) {
         throw new Error("项目事务锁在获取期间发生路径替换。");
       }
+      signal?.throwIfAborted();
       const ownedIdentity = acquiredIdentity;
       return async () => {
         const current = await readRegularFileOptionalWithIdentity(
@@ -123,7 +128,7 @@ export async function acquireProjectTransactionLock(
     if (Date.now() >= deadline) {
       throw new Error("等待项目事务锁超时，请确认没有其他实例仍在写入该项目。");
     }
-    await delay(LOCK_RETRY_MS);
+    await waitForCommand(delay(LOCK_RETRY_MS));
   }
 }
 

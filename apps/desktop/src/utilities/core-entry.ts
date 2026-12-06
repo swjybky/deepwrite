@@ -930,8 +930,10 @@ async function handleCatalogCommand(
   }
 }
 
+const shutdownWaiters = new AbortController();
 bootUtility("core", {
   mode: "catalog-store",
+  onStopping: () => shutdownWaiters.abort(),
   onShutdown: conversationRuntime.close,
   commandHandler: withLocalBackupCommands(
     {
@@ -967,7 +969,8 @@ bootUtility("core", {
                         withDwPresetCommands(handleCatalogCommand)
                       )
                     )
-                  )
+                  ),
+                  shutdownWaiters.signal
                 ),
                 mysteryWorkspaceService
               )

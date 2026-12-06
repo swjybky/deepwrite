@@ -31,6 +31,7 @@ export class CloudBackupWorkerClient {
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly pending = new Map<number, PendingRequest>();
   private nextId = 0;
+  private closed = false;
 
   constructor(
     private readonly workerPath?: string,
@@ -92,7 +93,11 @@ export class CloudBackupWorkerClient {
   }
 
   async close(): Promise<void> {
+    this.closed = true;
     this.clearIdleTimer();
+    for (const pending of this.pending.values())
+      pending.reject(new Error("云端备份已取消。"));
+    this.pending.clear();
     const active = this.worker;
     this.worker = null;
     if (active) {
@@ -104,8 +109,10 @@ export class CloudBackupWorkerClient {
     request: CloudBackupWorkerRequest,
     transfer?: ArrayBuffer[]
   ): Promise<unknown> {
+    if (this.closed) throw new Error("云端备份已取消。");
     if (!this.workerPath || !existsSync(this.workerPath)) {
       const { result } = await executeCloudBackupWorkerRequest(request);
+      if (this.closed) throw new Error("云端备份已取消。");
       return result;
     }
     const worker = this.ensureWorker();

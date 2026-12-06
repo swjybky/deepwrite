@@ -894,6 +894,7 @@ const canUseTextTools = computed(
 );
 const hasUnsavedChanges = computed(
   () =>
+    editorComposition.isComposing.value ||
     Object.values(documentStates.value).some(
       (state) => state.loaded && state.content !== state.savedContent
     ) ||

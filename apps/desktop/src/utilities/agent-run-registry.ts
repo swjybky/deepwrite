@@ -411,10 +411,14 @@ export class AgentRunRegistry {
     );
   }
 
-  async shutdown(): Promise<void> {
+  abortAll(): void {
     for (const { controller } of this.controllers.values()) {
       controller.abort();
     }
+  }
+
+  async shutdown(): Promise<void> {
+    this.abortAll();
     if (this.streams.size === 0) {
       return;
     }

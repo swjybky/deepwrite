@@ -100,9 +100,22 @@ interface PendingCommand {
   timer: NodeJS.Timeout | undefined;
 }
 
+export interface UtilityShutdownEvent {
+  worker: UtilityWorkerName;
+  pid?: number;
+  requestId: string;
+  phase: "requested" | "ack" | "sigterm" | "sigkill" | "exit" | "failed";
+  elapsedMs: number;
+  exitCode?: number;
+}
+
 interface PendingShutdown {
+  requestId: string;
+  pid: number | undefined;
+  startedAt: number;
+  promise: Promise<void>;
   resolve(): void;
-  timer: NodeJS.Timeout;
+  timer?: NodeJS.Timeout;
 }
 
 interface PendingInternalCommandBridge {
@@ -133,6 +146,7 @@ export interface UtilitySupervisorOptions {
   onUtilityEvent(event: SystemEventEnvelope, worker: UtilityWorkerName): void;
   onUnexpectedExit(worker: UtilityWorkerName, reason: string): void;
   onWorkerRestarted(worker: UtilityWorkerName, reason: string): void;
+  onShutdownEvent?(event: UtilityShutdownEvent): void;
   internalCommandAllowlist?: Readonly<
     Partial<
       Record<UtilityInternalCommandTarget, readonly CommandEnvelope["type"][]>
@@ -179,7 +193,11 @@ class UtilityWorker {
       source: UtilityWorkerName,
       message: UtilityInternalCommandRequestMessage
     ) => void,
-    private readonly onExit: (worker: UtilityWorkerName, reason: string) => void
+    private readonly onExit: (
+      worker: UtilityWorkerName,
+      reason: string
+    ) => void,
+    private readonly onShutdownEvent?: (event: UtilityShutdownEvent) => void
   ) {}
 
   start(): void {
@@ -199,6 +217,7 @@ class UtilityWorker {
     child.once("exit", (code) => {
       const unexpected = !this.isStopping;
       const reason = `exit:${code ?? "unknown"}`;
+      if (this.pendingShutdown) this.pendingShutdown.pid ??= this.pid;
       this.child = undefined;
       this.pid = undefined;
       this.status = "stopped";
@@ -208,7 +227,7 @@ class UtilityWorker {
       this.rejectPendingCommands(
         new Error(`${this.name} utility exited: ${reason}`)
       );
-      this.resolvePendingShutdown();
+      this.resolvePendingShutdown(code);
       this.onExit(this.name, reason);
 
       if (unexpected) {
@@ -273,6 +292,7 @@ class UtilityWorker {
       );
     }
 
+    const deadlineMs = timeoutMs > 0 ? Date.now() + timeoutMs : undefined;
     return new Promise<CommandResult>((resolve, reject) => {
       const timer =
         timeoutMs > 0
@@ -296,7 +316,8 @@ class UtilityWorker {
         child.postMessage({
           kind: "utility.command.request",
           requestId,
-          command
+          command,
+          ...(deadlineMs !== undefined ? { deadlineMs } : {})
         });
       } catch (error: unknown) {
         clearTimeout(timer);
@@ -350,44 +371,74 @@ class UtilityWorker {
     }
   }
 
-  shutdown(timeoutMs = 1800): Promise<void> {
+  shutdown(timeoutMs = 5_000): Promise<void> {
     this.isStopping = true;
     const child = this.child;
     if (!child) {
       this.status = "stopped";
       return Promise.resolve();
     }
-    if (this.pendingShutdown) {
-      return new Promise<void>((resolve) => {
-        const poll = setInterval(() => {
-          if (!this.pendingShutdown) {
-            clearInterval(poll);
-            resolve();
-          }
-        }, 10);
-        poll.unref();
-      });
-    }
+    if (this.pendingShutdown) return this.pendingShutdown.promise;
 
     const requestId = createId(`shutdown_${this.name}`);
-    return new Promise<void>((resolve) => {
-      const timer = setTimeout(() => {
-        child.kill();
-        setTimeout(() => this.resolvePendingShutdown(), 250).unref();
-      }, timeoutMs);
-      this.pendingShutdown = { resolve, timer };
-      try {
-        child.postMessage({ kind: "utility.shutdown", requestId });
-      } catch {
-        child.kill();
-      }
+    let resolve!: () => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<void>((yes, no) => {
+      resolve = yes;
+      reject = no;
     });
+    const pending: PendingShutdown = {
+      requestId,
+      pid: child.pid ?? this.pid,
+      startedAt: Date.now(),
+      promise,
+      resolve
+    };
+    this.pendingShutdown = pending;
+    const stillRunning = () =>
+      this.child === child && this.pendingShutdown === pending;
+    const force = () => {
+      if (!stillRunning()) return;
+      this.logShutdown(pending, "sigkill");
+      pending.timer = setTimeout(() => {
+        if (!stillRunning()) return;
+        this.logShutdown(pending, "failed");
+        this.pendingShutdown = undefined;
+        reject(new Error(`${this.name} utility exit was not observed.`));
+      }, 1_000);
+      // UtilityProcess.kill() only sends SIGTERM. An unresponsive drain
+      // may ignore it, so escalate only the still-owned child process.
+      try {
+        const pid = child.pid;
+        if (pid !== undefined) process.kill(pid, "SIGKILL");
+      } catch {
+        // The child may already have exited; wait for the actual exit event.
+      }
+    };
+    const terminate = () => {
+      if (!stillRunning()) return;
+      clearTimeout(pending.timer);
+      this.logShutdown(pending, "sigterm");
+      pending.timer = setTimeout(force, 750);
+      try {
+        child.kill();
+      } catch {
+        // The escalation timer remains active.
+      }
+    };
+    this.logShutdown(pending, "requested");
+    pending.timer = setTimeout(terminate, timeoutMs);
+    try {
+      child.postMessage({ kind: "utility.shutdown", requestId });
+    } catch {
+      terminate();
+    }
+    return promise;
   }
 
-  async restart(): Promise<void> {
-    if (this.child) {
-      await this.shutdown();
-    }
+  async restart(canStart: () => boolean): Promise<void> {
+    if (this.child) await this.shutdown();
+    if (!canStart()) return;
     this.isStopping = false;
     this.start();
   }
@@ -465,7 +516,10 @@ class UtilityWorker {
     }
 
     if (message.kind === "utility.shutdown_ack") {
-      this.status = "stopped";
+      const pending = this.pendingShutdown;
+      if (pending?.requestId === message.requestId)
+        this.logShutdown(pending, "ack");
+      // An acknowledgement is not process exit.
       return;
     }
 
@@ -508,13 +562,30 @@ class UtilityWorker {
     }
   }
 
-  private resolvePendingShutdown(): void {
+  private logShutdown(
+    pending: PendingShutdown,
+    phase: UtilityShutdownEvent["phase"],
+    exitCode?: number
+  ): void {
+    const pid = pending.pid ?? this.pid;
+    this.onShutdownEvent?.({
+      worker: this.name,
+      ...(pid !== undefined ? { pid } : {}),
+      requestId: pending.requestId,
+      phase,
+      elapsedMs: Date.now() - pending.startedAt,
+      ...(exitCode !== undefined ? { exitCode } : {})
+    });
+  }
+
+  private resolvePendingShutdown(code: number | null): void {
     const pending = this.pendingShutdown;
     if (!pending) {
       return;
     }
     clearTimeout(pending.timer);
     this.pendingShutdown = undefined;
+    this.logShutdown(pending, "exit", code ?? undefined);
     pending.resolve();
   }
 }
@@ -528,6 +599,7 @@ export class UtilitySupervisor {
     PendingInternalCommandBridge
   >();
   private shuttingDown = false;
+  private shutdownPromise: Promise<void> | undefined;
 
   constructor(private readonly options: UtilitySupervisorOptions) {
     const makeWorker = (name: UtilityWorkerName): UtilityWorker =>
@@ -538,7 +610,8 @@ export class UtilitySupervisor {
         (worker) => this.handleWorkerReady(worker),
         options.onUtilityEvent,
         (source, message) => this.handleInternalCommandRequest(source, message),
-        (worker, reason) => this.handleWorkerExit(worker, reason)
+        (worker, reason) => this.handleWorkerExit(worker, reason),
+        options.onShutdownEvent
       );
 
     this.workers = new Map([
@@ -590,7 +663,8 @@ export class UtilitySupervisor {
     return { status, checkedAt: nowIso(), workers };
   }
 
-  async shutdownAll(): Promise<void> {
+  beginShutdown(): void {
+    if (this.shuttingDown) return;
     this.shuttingDown = true;
     for (const timer of this.restartTimers.values()) {
       clearTimeout(timer);
@@ -601,15 +675,34 @@ export class UtilitySupervisor {
       "utility.internal_command_cancelled",
       "Utility supervisor is shutting down."
     );
-    await this.workers.get("agent")?.shutdown(1800);
-    await this.workers.get("core")?.shutdown(30_000);
+  }
+
+  shutdownAll(): Promise<void> {
+    this.beginShutdown();
+    this.shutdownPromise ??= (async () => {
+      const failures: unknown[] = [];
+      // Agent may emit final writes to Core while draining.
+      for (const [name, budget] of [
+        ["agent", 5_000],
+        ["core", 30_000]
+      ] as const) {
+        try {
+          await this.workers.get(name)?.shutdown(budget);
+        } catch (error) {
+          failures.push(error);
+        }
+      }
+      if (failures.length)
+        throw new AggregateError(failures, "Utility exit failed.");
+    })();
+    return this.shutdownPromise;
   }
 
   async restartWorker(name: UtilityWorkerName, reason: string): Promise<void> {
     const worker = this.workers.get(name);
     if (!worker || this.shuttingDown) return;
     this.restartReasons.set(name, reason);
-    await worker.restart();
+    await worker.restart(() => !this.shuttingDown);
   }
 
   private handleInternalCommandRequest(
@@ -873,8 +966,9 @@ export class UtilitySupervisor {
     reason: string
   ): void {
     this.restartReasons.set(worker, reason);
+    if (this.shuttingDown) return;
     this.options.onUnexpectedExit(worker, reason);
-    if (this.shuttingDown || this.restartTimers.has(worker)) {
+    if (this.restartTimers.has(worker)) {
       return;
     }
     const timer = setTimeout(() => {

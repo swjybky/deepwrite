@@ -48,6 +48,7 @@ export class CloudBackupService {
   private readonly identity: CloudBackupIdentityStore;
   private readonly previews = new CloudBackupPreviewStore();
   private readonly worker: CloudBackupWorkerClient;
+  private readonly controller = new AbortController();
 
   constructor(
     private readonly userDataPath: string,
@@ -61,7 +62,9 @@ export class CloudBackupService {
   }
 
   async status(): Promise<CloudBackupStatus> {
+    this.controller.signal.throwIfAborted();
     const machineKey = await this.identity.getOrCreate(() => this.isoNow());
+    this.controller.signal.throwIfAborted();
     const localItemCount = await countLocalBackupProjects(
       await this.hooks.listRegisteredProjects()
     );
@@ -82,7 +85,9 @@ export class CloudBackupService {
   async previewBackup(): Promise<CloudBackupPreview> {
     this.requireStore();
     const machineKey = await this.identity.getOrCreate(() => this.isoNow());
+    this.controller.signal.throwIfAborted();
     const registrations = await this.hooks.listRegisteredProjects();
+    this.controller.signal.throwIfAborted();
     const packed = await this.worker.packBackup(
       registrations,
       machineKey,
@@ -113,11 +118,17 @@ export class CloudBackupService {
       throw new Error("备份预览已失效，请重新预览后再同步。");
     }
     const keys = snapshotObjectKeys(preview.machineKey);
-    await store.putObject(keys.archive, packed.zip, "application/zip");
+    await store.putObject(
+      keys.archive,
+      packed.zip,
+      "application/zip",
+      this.controller.signal
+    );
     await store.putObject(
       keys.manifest,
       Buffer.from(`${JSON.stringify(packed.manifest, null, 2)}\n`, "utf8"),
-      "application/json"
+      "application/json",
+      this.controller.signal
     );
     return CloudBackupApplyResultSchema.parse({
       direction: "upload",
@@ -134,6 +145,7 @@ export class CloudBackupService {
     if (!remote) {
       throw new Error("未找到该密钥的云端备份。");
     }
+    this.controller.signal.throwIfAborted();
     const localItems = await this.worker.scanLocalManifestItems(
       await this.hooks.listRegisteredProjects()
     );
@@ -152,16 +164,19 @@ export class CloudBackupService {
     const store = this.requireStore();
     const preview = this.previews.take(rawPreviewId, "download");
     await this.assertRemotePreviewCurrent(preview);
+    this.controller.signal.throwIfAborted();
     const workspaceDirectory = await this.hooks.getWorkspaceDirectory();
     if (!workspaceDirectory) {
       throw new Error("请先选择工作目录后再同步云端备份。");
     }
     const keys = snapshotObjectKeys(preview.machineKey);
-    const zip = await store.getObject(keys.archive);
+    const zip = await store.getObject(keys.archive, this.controller.signal);
     if (!zip) {
       throw new Error("云端备份文件不存在或已被删除。");
     }
+    this.controller.signal.throwIfAborted();
     const registrations = await this.hooks.listRegisteredProjects();
+    this.controller.signal.throwIfAborted();
     const unpacked = await this.worker.unpackRestore(
       registrations,
       zip,
@@ -173,6 +188,7 @@ export class CloudBackupService {
     const localDirectoryByKey = new Map(unpacked.localDirectories);
     const now = this.isoNow();
     for (const change of preview.changes) {
+      this.controller.signal.throwIfAborted();
       if (change.change !== "add" && change.change !== "overwrite") continue;
       const key = backupItemKey(change);
       const encoded = projects.get(key)!;
@@ -208,6 +224,7 @@ export class CloudBackupService {
   }
 
   async close(): Promise<void> {
+    this.controller.abort();
     await this.worker.close();
   }
 
@@ -229,15 +246,18 @@ export class CloudBackupService {
   private async readRemoteManifest(
     machineKey: string
   ): Promise<CloudBackupSnapshotManifest | null> {
+    this.controller.signal.throwIfAborted();
     if (!this.store) return null;
     const body = await this.store.getObject(
-      snapshotObjectKeys(machineKey).manifest
+      snapshotObjectKeys(machineKey).manifest,
+      this.controller.signal
     );
     if (!body) return null;
     return parseSnapshotManifest(JSON.parse(body.toString("utf8")) as unknown);
   }
 
   private requireStore(): CloudBackupObjectStore {
+    this.controller.signal.throwIfAborted();
     if (!this.store) {
       throw new Error("当前环境未配置云端备份。");
     }

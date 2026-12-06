@@ -5,7 +5,8 @@ import type {
   LongWorkspaceFileReference,
   LongWriteDocumentResult,
   MysteryBookSummary,
-  MysteryDocumentTarget
+  MysteryDocumentTarget,
+  RendererBeforeCloseContext
 } from "@deepwrite/contracts";
 import { createRenderer, defineComponent, h, nextTick, ref } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -259,6 +260,43 @@ describe("useFloatingDocumentSession", () => {
       reopened.unmount();
     }
   );
+
+  it("reveals a manual-save confirmation, cancels it with the handshake, and keeps the draft editable", async () => {
+    const f = mysteryFixture(false);
+    const view = f.open();
+    await nextTick();
+    view.session.applyContentUpdate("latest draft");
+    let cancelled = false;
+    let notifyCancelled: (() => void) | undefined;
+    const context: RendererBeforeCloseContext = {
+      isCancelled: () => cancelled,
+      onCancelled(listener) {
+        notifyCancelled = listener;
+        return () => {
+          notifyCancelled = undefined;
+        };
+      },
+      reveal: vi.fn(async () => undefined)
+    };
+    try {
+      const first = view.session.flushBeforeClose(context);
+      await vi.waitFor(() => expect(uiConfirmRequest.value).toBeTruthy());
+      expect(context.reveal).toHaveBeenCalledOnce();
+      cancelled = true;
+      notifyCancelled?.();
+      await expect(first).resolves.toBe("cancelled");
+      expect(uiConfirmRequest.value).toBeNull();
+      expect(f.write).not.toHaveBeenCalled();
+      expect(view.session.content.value).toBe("latest draft");
+      view.session.applyContentUpdate("edited after cancel");
+      const second = view.session.flushBeforeClose();
+      settleUiConfirm("confirm");
+      await expect(second).resolves.toBe("saved");
+      expect(f.disk().content).toBe("edited after cancel");
+    } finally {
+      view.unmount();
+    }
+  });
 
   it.each(["conflict", "failed"] as const)(
     "keeps the last draft editable and rejects application exit on %s",

@@ -477,17 +477,33 @@ const conversationPersistenceAdapter = createConversationPersistenceAdapter(
   deepwriteApi()?.conversationPersistence,
   {
     storage: uiStorage(),
-    beforeClose: async () => {
-      const blocked = await floatingDocuments.flushAll();
-      if (blocked) return blocked;
+    beforeClose: async (context) => {
+      context?.checkpoint?.("floating-documents");
+      const blocked = await floatingDocuments.flushAll(context);
+      if (blocked || context?.isCancelled()) return blocked ?? "cancelled";
+      context?.checkpoint?.("mystery-editor");
       if (!(await mysteryBridge.navigationPort.saveActiveEditorBeforeLeaving()))
         throw new Error(t("couldNotSaveEditorDraft"));
+      context?.checkpoint?.("long-editor");
+      if (
+        context?.isCancelled() ||
+        !(await saveActiveLongEditorBeforeLeaving())
+      )
+        return "cancelled";
+      if (context?.isCancelled()) return "cancelled";
+      context?.checkpoint?.("catalog-write-queue");
       await drainEditorSaves();
+      context?.checkpoint?.("general-settings");
       await drainGeneralSettings({ strict: true });
+      context?.checkpoint?.("appearance");
       await appearance.flush();
+      context?.checkpoint?.("draft-recovery");
       await draftRecoveryPersistence.flush({ strict: true });
-      // The Main store serializes this read after any pending directory write.
-      await deepwriteApi()?.workspaceDirectory.list();
+      return floatingDocuments.pendingCloseReason();
+    },
+    afterClose: async (context) => {
+      context?.checkpoint?.("draft-recovery-final");
+      await draftRecoveryPersistence.flush({ strict: true });
       return floatingDocuments.pendingCloseReason();
     }
   }

@@ -1,4 +1,5 @@
 import { nowIso } from "@deepwrite/shared";
+import { currentCommandDeadline, waitForCommand } from "../command-deadline";
 import type {
   CachedPagedTextFile,
   LoadedLongProject,
@@ -47,14 +48,17 @@ export function createLongProjectStoreContext(
       });
       const tail = previous.catch(() => undefined).then(() => gate);
       queues.set(key, tail);
-      await previous.catch(() => undefined);
+      // A canceled waiter must not remove the tail before its predecessor
+      // finishes; the next writer still needs the original serialization.
+      void tail.then(() => {
+        if (queues.get(key) === tail) queues.delete(key);
+      });
       try {
+        await waitForCommand(previous.catch(() => undefined));
+        currentCommandDeadline()?.signal.throwIfAborted();
         return await task();
       } finally {
         release();
-        if (queues.get(key) === tail) {
-          queues.delete(key);
-        }
       }
     }
   };

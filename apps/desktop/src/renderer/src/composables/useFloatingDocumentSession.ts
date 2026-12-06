@@ -4,12 +4,13 @@ import type {
   LongReadDocumentResult,
   LongWorkspaceFileReference,
   LongWriteDocumentResult,
-  MysteryBookSummary
+  MysteryBookSummary,
+  RendererBeforeCloseContext
 } from "@deepwrite/contracts";
 import { deepwriteApi } from "../api/deepwrite";
 import { createScopedTranslator } from "../i18n";
 import { formatError, getErrorCode } from "../i18n/errors";
-import { uiConfirm, uiConfirmChoice } from "../ui-confirm";
+import { uiConfirmChoice } from "../ui-confirm";
 import { uiMessage } from "../ui-feedback";
 import { resolveWorkspaceDocumentTitle } from "../utils/fixedWorkspaceDocumentTitle";
 import type { EditorDraftState, WorkspaceDocument } from "../types/workspace";
@@ -628,7 +629,10 @@ export function useFloatingDocumentSession(
     return true;
   }
 
-  async function prepareToClose(): Promise<FloatingCloseResult> {
+  async function prepareToClose(
+    context?: RendererBeforeCloseContext
+  ): Promise<FloatingCloseResult> {
+    if (context?.isCancelled()) return "cancelled";
     if (options.isComposing()) return "changed";
     cancelAutoSave();
     if (activePersistPromise) {
@@ -636,14 +640,18 @@ export function useFloatingDocumentSession(
       if (result === "failed" || result === "conflict") return result;
     }
     if (source.kind === "catalog") await options.catalogHost.drainSaves();
+    if (context?.isCancelled()) return "cancelled";
     if (!isDirty.value) return "saved";
     if (removedDraft.value === "retained") {
-      const discard = await uiConfirm({
-        message: t("removedDraft", { title: displayTitle.value }),
-        confirmLabel: t("discard"),
-        danger: true
-      });
-      if (!discard) return "cancelled";
+      const discard = await uiConfirmChoice(
+        {
+          message: t("removedDraft", { title: displayTitle.value }),
+          confirmLabel: t("discard"),
+          danger: true
+        },
+        context
+      );
+      if (discard !== "confirm" || context?.isCancelled()) return "cancelled";
       if (source.kind === "catalog" && !catalogDocument.value) {
         options.catalogHost.discardDraft(source.documentId);
       }
@@ -655,12 +663,16 @@ export function useFloatingDocumentSession(
     if (!options.autoSaveEnabled()) {
       const content = localContent.value;
       const draft = catalogDraft.value;
-      const choice = await uiConfirmChoice({
-        message: t("closePrompt", { title: displayTitle.value }),
-        confirmLabel: t("saveNow"),
-        alternativeLabel: t("discard")
-      });
-      if (choice === "cancel" || disposed) return "cancelled";
+      const choice = await uiConfirmChoice(
+        {
+          message: t("closePrompt", { title: displayTitle.value }),
+          confirmLabel: t("saveNow"),
+          alternativeLabel: t("discard")
+        },
+        context
+      );
+      if (choice === "cancel" || disposed || context?.isCancelled())
+        return "cancelled";
       if (removedDraft.value) return "changed";
       if (choice === "alternative") {
         // The decision covers the version shown when the question opened.
@@ -683,8 +695,16 @@ export function useFloatingDocumentSession(
     return persistDocument(false);
   }
 
-  function flushBeforeClose(): Promise<FloatingCloseResult> {
-    pendingClose ??= prepareToClose()
+  function flushBeforeClose(
+    context?: RendererBeforeCloseContext
+  ): Promise<FloatingCloseResult> {
+    if (pendingClose && context) {
+      // A standalone floating-document confirmation may already be open
+      // when a hidden application's quit joins it.
+      const pending = pendingClose;
+      return context.reveal().then(() => pending);
+    }
+    pendingClose ??= prepareToClose(context)
       .then((result) => {
         if (result === "changed" || result === "failed")
           uiMessage.warning(t("closeBlocked"));

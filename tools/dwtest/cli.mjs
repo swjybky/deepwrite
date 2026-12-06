@@ -18,12 +18,13 @@ env restart                    stop 后 start
 env seed                       重新准备配置（实例需已停止）
 env reset [--all]              清空作品和数据，保留配置；--all 连配置一起删
 
-ui click|fill|wait|text|snapshot|screenshot|press|resize|reload|backup-paths
+ui click|fill|wait|text|snapshot|screenshot|press|resize|reload|backup-paths|native-window
   定位：--role <角色> --name <可访问名> | --label | --text | --placeholder
         --dialog 只在最上层弹窗里找；--exact 精确匹配；--nth <序号>
   fill --value <文本>     wait [--gone]     press <按键，如 Meta+n>
   text [--max 4000]       snapshot [--out <路径>]     screenshot --out <路径>.png
   resize --width <像素> --height <像素>   调整窗口内容区尺寸（验证多宽度布局）
+  native-window state|close  核对原生窗口状态 / 发出原生关窗请求（不强制销毁）
   backup-paths [--save <路径>] [--open <路径>] [--clear]  预设本地备份测试对话框路径（限定在当前 env 内）
   --out 是证据目录 ~/.deepwrite-verify/evidence/ 下的相对路径
 

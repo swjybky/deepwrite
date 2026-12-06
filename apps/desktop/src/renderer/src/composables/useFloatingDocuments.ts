@@ -8,7 +8,8 @@ import {
 } from "vue";
 import type {
   LongWorkspaceFileReference,
-  RendererCloseBlockReason
+  RendererCloseBlockReason,
+  RendererBeforeCloseContext
 } from "@deepwrite/contracts";
 import { createScopedTranslator } from "../i18n";
 import { uiMessage } from "../ui-feedback";
@@ -38,7 +39,9 @@ export function canCloseFloatingDocument(
 }
 
 export interface FloatingCloseGuard {
-  flushBeforeClose(): Promise<FloatingCloseResult>;
+  flushBeforeClose(
+    context?: RendererBeforeCloseContext
+  ): Promise<FloatingCloseResult>;
   hasPendingChanges(): boolean;
   retainDraftForRemovedSource(): boolean;
 }
@@ -212,9 +215,13 @@ export function useFloatingDocuments(
     };
   }
 
-  async function flushAll(): Promise<RendererCloseBlockReason | undefined> {
+  async function flushAll(
+    context?: RendererBeforeCloseContext
+  ): Promise<RendererCloseBlockReason | undefined> {
     for (const [key, guard] of flushHandlers) {
-      const result = await guard.flushBeforeClose();
+      if (context?.isCancelled()) return "cancelled";
+      const result = await guard.flushBeforeClose(context);
+      if (context?.isCancelled()) return "cancelled";
       if (!canCloseFloatingDocument(result)) {
         focusFloating(key);
         return result;

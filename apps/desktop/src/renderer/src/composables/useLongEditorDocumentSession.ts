@@ -995,9 +995,11 @@ export function useLongEditorDocumentSession(options: {
 
   /** Writes all dirty long-form drafts through the existing serialized save lane. */
   async function persistAllChanges(announceResult: boolean): Promise<boolean> {
+    if (options.isComposing?.value) return false;
     if (activeSavePromise && !(await activeSavePromise)) {
       return false;
     }
+    if (options.isComposing?.value) return false;
     const bookPrefix = `${props.bookId}\u0000`;
     const dirtyKeys = Object.entries(documentStates.value)
       .filter(
@@ -1047,6 +1049,7 @@ export function useLongEditorDocumentSession(options: {
       // after a file's submitted snapshot must keep navigation blocked instead
       // of being mistaken for part of the successful write.
       return (
+        !options.isComposing?.value &&
         !Object.entries(documentStates.value).some(
           ([key, state]) =>
             key.startsWith(bookPrefix) &&

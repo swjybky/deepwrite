@@ -1,4 +1,7 @@
-import type { ConversationPersistenceApi } from "@deepwrite/contracts";
+import type {
+  ConversationPersistenceApi,
+  RendererBeforeCloseContext
+} from "@deepwrite/contracts";
 import type { ConversationPersistenceAdapter } from "../stores/conversationPersistenceTypes";
 import {
   MODEL_SELECTION_PERSISTENCE_KEY,
@@ -207,10 +210,17 @@ export function createConversationPersistenceAdapter(
     ...(api.history ? { history: api.history } : {}),
     ...(api.onBeforeClose
       ? {
-          onBeforeClose: (handler: () => Promise<void>) =>
-            api.onBeforeClose!(async () => {
-              await handler();
-              return options.beforeClose?.();
+          onBeforeClose: (
+            handler: (context?: RendererBeforeCloseContext) => Promise<void>
+          ) =>
+            api.onBeforeClose!(async (context) => {
+              const blocked = await options.beforeClose?.(context);
+              if (blocked || context?.isCancelled())
+                return blocked ?? "cancelled";
+              context?.checkpoint?.("conversations");
+              await handler(context);
+              if (context?.isCancelled()) return "cancelled";
+              return options.afterClose?.(context);
             })
         }
       : {}),

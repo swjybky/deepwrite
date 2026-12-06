@@ -1,3 +1,5 @@
+import { runShutdownStep, type ShutdownStepEvent } from "./shutdown-step";
+
 interface ShutdownOptions {
   flushRenderer(): Promise<void>;
   shutdownUtilities(installUpdate: boolean): Promise<void>;
@@ -5,13 +7,15 @@ interface ShutdownOptions {
   reportUsage(): Promise<unknown> | undefined;
   complete(installUpdate: boolean): void;
   cancel(error: unknown): void;
+  logStep?(event: ShutdownStepEvent): void;
 }
 
 export function createGracefulShutdown(options: ShutdownOptions) {
   let pending: Promise<void> | undefined;
   let installUpdate = false;
+  let cleanupStarted = false;
   function begin(input: { installUpdate?: boolean } = {}): void {
-    installUpdate ||= input.installUpdate === true;
+    if (!cleanupStarted) installUpdate ||= input.installUpdate === true;
     if (pending) return;
     pending = Promise.resolve().then(async () => {
       try {
@@ -24,19 +28,25 @@ export function createGracefulShutdown(options: ShutdownOptions) {
         options.cancel(error);
         return;
       }
-      // Retain the existing grace period for document draft recovery.
-      await new Promise<void>((resolve) => setTimeout(resolve, 500));
-      for (const task of [
-        () => options.shutdownUtilities(installUpdate),
-        options.flushUsage,
-        options.reportUsage
-      ]) {
-        try {
-          await task();
-        } catch {
-          console.warn("DeepWrite could not complete a shutdown cleanup step.");
-        }
+      cleanupStarted = true;
+      try {
+        await options.shutdownUtilities(installUpdate);
+      } catch {
+        // Supervisor records individual child failures; still finish other cleanup.
+        console.warn("DeepWrite could not observe every utility exit.");
       }
+      await runShutdownStep(
+        "usage.flush",
+        2_000,
+        options.flushUsage,
+        options.logStep
+      );
+      await runShutdownStep(
+        "usage.pending",
+        2_000,
+        options.reportUsage,
+        options.logStep
+      );
       options.complete(installUpdate);
     });
   }

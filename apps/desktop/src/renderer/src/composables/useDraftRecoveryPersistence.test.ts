@@ -49,6 +49,26 @@ afterEach(() => {
 });
 
 describe("draft recovery persistence", () => {
+  it("vetoes native unload for a draft edited after the last acknowledged flush", async () => {
+    const drafts = shallowRef<Record<string, EditorDraftState>>({});
+    const saveDraftRecovery = vi.fn(async () => undefined);
+    const persistence = useDraftRecoveryPersistence({
+      drafts,
+      api: () => ({ loadDraftRecovery: async () => ({}), saveDraftRecovery }),
+      warning: vi.fn()
+    });
+    await persistence.load();
+    await persistence.flush({ strict: true });
+    drafts.value = { chapter: draft("new draft after close acknowledgement") };
+    const event = { preventDefault: vi.fn(), returnValue: true };
+    persistence.beforeUnload(event as unknown as BeforeUnloadEvent);
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    await persistence.flush({ strict: true });
+    event.preventDefault.mockClear();
+    persistence.beforeUnload(event as unknown as BeforeUnloadEvent);
+    expect(event.preventDefault).not.toHaveBeenCalled();
+  });
+
   it("keeps the close handshake pending for an in-flight draft save and rejects its failure", async () => {
     const pending = deferred<void>();
     const saveDraftRecovery = vi.fn(

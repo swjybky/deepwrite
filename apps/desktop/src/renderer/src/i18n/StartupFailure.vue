@@ -1,5 +1,12 @@
 <script setup lang="ts">
 import { t } from "./index";
+import { deepwriteApi } from "../api/deepwrite";
+import { onBeforeUnmount } from "vue";
+// No workspace was mounted, so there is no renderer-owned draft to save.
+const dispose = deepwriteApi()?.conversationPersistence?.onBeforeClose?.(
+  async () => undefined
+);
+onBeforeUnmount(() => dispose?.());
 function retry(): void {
   window.location.reload();
 }

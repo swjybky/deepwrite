@@ -37,6 +37,25 @@ export class WorkspaceDirectoryStore {
     );
   }
 
+  /** Wait only for already-issued settings writes, without probing a workspace volume. */
+  async waitForWrites(timeoutMs = 60_000): Promise<void> {
+    const writes = this.writeChain;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        writes,
+        new Promise<void>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error("等待工作目录设置保存超时。")),
+            timeoutMs
+          );
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /**
    * The saved path is re-checked on every read, not only when it is chosen: it
    * may predate the installation-directory rule, or the application may have

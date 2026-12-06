@@ -1,3 +1,4 @@
+import type { RendererBeforeCloseContext } from "@deepwrite/contracts/renderer";
 import { createPinia, setActivePinia } from "pinia";
 import { nextTick } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -27,7 +28,7 @@ function harness() {
   const store = useConversationStore();
   const disk = new Map<string, unknown>();
   const key = conversationHistoryPersistenceKey("book:interruption");
-  let close!: () => Promise<void>;
+  let close!: (context?: RendererBeforeCloseContext) => Promise<void>;
   const save = vi.fn(async (key: string, value: unknown) => {
     disk.set(key, structuredClone(value));
   });
@@ -49,7 +50,15 @@ function harness() {
       )
   });
   store.registerController("book:interruption", "general", controller);
-  return { store, controller, deferred, disk, key, save, close: () => close() };
+  return {
+    store,
+    controller,
+    deferred,
+    disk,
+    key,
+    save,
+    close: (context?: RendererBeforeCloseContext) => close(context)
+  };
 }
 
 async function startRun(h: ReturnType<typeof harness>) {
@@ -193,6 +202,48 @@ describe("conversation persistence during interruption", () => {
       )
     ).toBe(true);
     expect(restored.messages.value.at(-1)?.status).toBe("stopped");
+    restored.dispose();
+    await h.store.dispose({ flush: false });
+  });
+
+  it("does not stop a live generation when an old close expires during its first save", async () => {
+    const h = harness();
+    await startRun(h);
+    await h.store.flushPersistence();
+    delta(h, "保存中的内容");
+    let finish!: () => void;
+    h.save.mockImplementationOnce(async (key, value) => {
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      h.disk.set(key, structuredClone(value));
+    });
+    let cancelled = false;
+    let cancelListener: (() => void) | undefined;
+    const context: RendererBeforeCloseContext = {
+      isCancelled: () => cancelled,
+      onCancelled(listener) {
+        cancelListener = listener;
+        return () => {
+          cancelListener = undefined;
+        };
+      },
+      reveal: async () => undefined
+    };
+    const closing = h.close(context);
+    await settleCheckpoint();
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+    cancelled = true;
+    cancelListener?.();
+    finish();
+    await closing;
+    expect(h.controller.isBusy.value).toBe(true);
+    delta(h, "取消退出后仍可继续");
+    await h.store.flushPersistence();
+    const restored = reopen(h);
+    expect(restored.messages.value.at(-1)?.content).toContain(
+      "取消退出后仍可继续"
+    );
     restored.dispose();
     await h.store.dispose({ flush: false });
   });

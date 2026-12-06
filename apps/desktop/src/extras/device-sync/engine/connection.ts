@@ -60,7 +60,8 @@ export async function connectedSyncRemote(
 export async function connectSync(
   options: SyncServiceOptions,
   input: SyncConfig,
-  password: string
+  password: string,
+  signal?: AbortSignal
 ) {
   const config = syncConfigSchema.parse(input);
   const metadata = await loadSyncMetadata(options);
@@ -74,9 +75,10 @@ export async function connectSync(
     password || (sameAccount ? await options.credentials.get() : null);
   if (!credential) throw new Error("请填写应用密码。");
   const transport = options.transport(config, credential);
-  await transport.test();
-  const remote = new SyncRemote(transport, options.runtime);
+  await transport.test(signal);
+  const remote = new SyncRemote(transport, options.runtime, signal);
   const spaces = await remote.spaces();
+  signal?.throwIfAborted();
   const previousPassword = await options.credentials.get();
   const sameSpace =
     metadata.config &&

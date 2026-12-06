@@ -23,6 +23,7 @@ export type ConversationLegacyStorage = Pick<
 export interface ConversationPersistenceAdapterOptions {
   storage?: ConversationLegacyStorage;
   beforeClose?: RendererBeforeCloseHandler;
+  afterClose?: RendererBeforeCloseHandler;
 }
 
 /**

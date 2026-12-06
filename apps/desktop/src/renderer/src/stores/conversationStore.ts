@@ -48,26 +48,29 @@ export const useConversationStore = defineStore("conversation", () => {
   let controllerAccessSequence = 0;
   const controllerRegistryRevision = ref(0);
 
-  const persistence = createConversationPersistenceState(async (flush) => {
-    // Closing must still save when the development server or lazy assets are gone.
-    await flushConversationsBeforeClose(
-      controllers.value,
-      (key, snapshot) => {
-        const controller = controllers.value.get(key);
-        if (controller)
-          persistence.scheduleControllerPersistence(
-            conversationHistoryPersistenceKey(key),
-            controller
-          );
-        else
-          persistence.schedulePersistenceFactory(
-            conversationHistoryPersistenceKey(key),
-            snapshot
-          );
-      },
-      flush
-    );
-  });
+  const persistence = createConversationPersistenceState(
+    async (flush, context) => {
+      // Closing must still save when the development server or lazy assets are gone.
+      await flushConversationsBeforeClose(
+        controllers.value,
+        (key, snapshot) => {
+          const controller = controllers.value.get(key);
+          if (controller)
+            persistence.scheduleControllerPersistence(
+              conversationHistoryPersistenceKey(key),
+              controller
+            );
+          else
+            persistence.schedulePersistenceFactory(
+              conversationHistoryPersistenceKey(key),
+              snapshot
+            );
+        },
+        flush,
+        context
+      );
+    }
+  );
 
   const {
     persistenceCache,

@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { Worker } from "node:worker_threads";
 import { recordStorageFailure } from "./storage-diagnostics";
+import { currentCommandDeadline, waitForCommand } from "../command-deadline";
 import {
   describeStorageFailure,
   storageFailureError,
@@ -144,7 +145,13 @@ export class ConversationStorageWorker implements ConversationHistoryApi {
   private async request<T>(method: string, payload?: unknown): Promise<T> {
     if (this.closed || (this.closing && method !== "close"))
       throw new Error("Conversation storage is closed.");
-    const worker = await this.start();
+    const deadline = method === "close" ? undefined : currentCommandDeadline();
+    deadline?.signal.throwIfAborted();
+    const worker =
+      method === "close"
+        ? await this.start()
+        : await waitForCommand(this.start());
+    deadline?.signal.throwIfAborted();
     if (this.pending.size >= 32 && method !== "close")
       throw Object.assign(
         new Error(
@@ -160,7 +167,12 @@ export class ConversationStorageWorker implements ConversationHistoryApi {
         reject
       });
       try {
-        worker.postMessage({ id, method, payload });
+        worker.postMessage({
+          id,
+          method,
+          payload,
+          ...(deadline ? { deadlineMs: deadline.expiresAt } : {})
+        });
       } catch (error) {
         this.pending.delete(id);
         reject(error);

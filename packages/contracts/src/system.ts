@@ -270,7 +270,8 @@ import {
 import {
   RendererStateCommandEnvelopeSchemas,
   RendererStateCompactionUpdatedEventEnvelopeSchema,
-  RendererStateFlushRequestedEventEnvelopeSchema
+  RendererStateFlushRequestedEventEnvelopeSchema,
+  RendererStateFlushCancelledEventEnvelopeSchema
 } from "./renderer-state";
 import { LongWorkspaceCommandSchemas } from "./long-workspace-commands";
 import { CatalogListBackupProjectsCommandEnvelopeSchema } from "./cloud-backup";
@@ -538,6 +539,7 @@ export const SystemEventEnvelopeSchema = z.discriminatedUnion("type", [
   LongMaterialProgressEventEnvelopeSchema,
   RendererStateCompactionUpdatedEventEnvelopeSchema,
   RendererStateFlushRequestedEventEnvelopeSchema,
+  RendererStateFlushCancelledEventEnvelopeSchema,
   SystemReadyEventEnvelopeSchema,
   SystemWorkerRestartingEventEnvelopeSchema,
   SystemNotificationBlockedEventEnvelopeSchema,
@@ -611,6 +613,7 @@ export type SystemEventEnvelope =
   | ExtrasAgentOutputUpdatedEventEnvelope
   | z.infer<typeof RendererStateCompactionUpdatedEventEnvelopeSchema>
   | z.infer<typeof RendererStateFlushRequestedEventEnvelopeSchema>
+  | z.infer<typeof RendererStateFlushCancelledEventEnvelopeSchema>
   | SystemReadyEventEnvelope
   | SystemWorkerRestartingEventEnvelope
   | SystemNotificationBlockedEventEnvelope

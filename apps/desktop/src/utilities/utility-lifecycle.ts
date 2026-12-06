@@ -40,20 +40,31 @@ export function createUtilityLifecycle(
     if (shuttingDown) return;
     shuttingDown = true;
     clearInterval(heartbeat);
-    options.onStopping();
+    let failed = false;
+    // A broken cancellation hook must not prevent durable drain.
+    try {
+      options.onStopping();
+    } catch {
+      failed = true;
+    }
     try {
       await options.drain();
-    } finally {
-      try {
+    } catch {
+      failed = true;
+    }
+    try {
+      if (!failed) {
         options.post({
           kind: "utility.shutdown_ack",
           worker,
           requestId,
           timestamp: nowIso()
         });
-      } finally {
-        setTimeout(() => process.exit(0), 20).unref();
       }
+    } catch {
+      failed = true;
+    } finally {
+      setTimeout(() => process.exit(failed ? 1 : 0), 20).unref();
     }
   }
 

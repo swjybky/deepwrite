@@ -38,6 +38,7 @@ export function createDesktopDeviceSync(
   const request = async (
     payload: DeviceSyncWorkspaceRequest
   ): Promise<unknown> => {
+    if (service.closed) throw new Error("同步已停止。");
     const id = `sync_${randomUUID()}`;
     const command = DeviceSyncWorkspaceCommandEnvelopeSchema.parse(
       createEnvelope("deviceSync.workspace", payload, { id, correlationId: id })
@@ -65,7 +66,7 @@ export function createDesktopDeviceSync(
     request,
     seal: (value) => metadata.seal(value)
   });
-  return new DeviceSyncService({
+  const service = new DeviceSyncService({
     runtime: {
       id: randomUUID,
       now: () => new Date().toISOString(),
@@ -104,6 +105,7 @@ export function createDesktopDeviceSync(
       options.models
     )
   });
+  return service;
 }
 export function registerDeviceSyncIpc(
   service: () => DeviceSyncService | undefined,

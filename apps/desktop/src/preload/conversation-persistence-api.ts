@@ -43,32 +43,90 @@ function removeConversationPersistence(key: string): Promise<void> {
 export const conversationPersistence: ConversationPersistenceApi = {
   history: conversationHistory,
   onBeforeClose(handler) {
+    const requests = new Map<string, () => void>();
+    const recentRequestIds = new Set<string>();
     const listener = (_event: Electron.IpcRendererEvent, value: unknown) => {
-      if (
-        !value ||
-        typeof value !== "object" ||
-        (value as { type?: unknown }).type !== "rendererState.flushRequested" ||
-        typeof (value as { id?: unknown }).id !== "string"
-      ) {
+      if (!value || typeof value !== "object") return;
+      const event = value as {
+        type?: unknown;
+        id?: unknown;
+        payload?: { requestId?: unknown };
+      };
+      if (event.type === "rendererState.flushCancelled") {
+        const requestId = event.payload?.requestId;
+        if (typeof requestId === "string") requests.get(requestId)?.();
         return;
       }
-      const requestId = (value as { id: string }).id;
+      if (
+        event.type !== "rendererState.flushRequested" ||
+        typeof event.id !== "string"
+      )
+        return;
+      const requestId = event.id;
+      if (requests.has(requestId) || recentRequestIds.has(requestId)) return;
+      recentRequestIds.add(requestId);
+      if (recentRequestIds.size > 64)
+        recentRequestIds.delete(recentRequestIds.values().next().value!);
+      let cancelled = false;
+      const cancelListeners = new Set<() => void>();
+      function cancel(): void {
+        cancelled = true;
+        for (const listener of cancelListeners) {
+          try {
+            listener();
+          } catch {
+            // Cancellation must notify every observer.
+          }
+        }
+        cancelListeners.clear();
+      }
+      requests.set(requestId, cancel);
       void Promise.resolve()
-        .then(handler)
+        .then(() => {
+          if (cancelled) return "cancelled" as const;
+          return handler({
+            isCancelled: () => cancelled,
+            checkpoint(step) {
+              if (cancelled) return;
+              void callVoidCommand(
+                "rendererState.flushProgress",
+                { requestId, step },
+                undefined,
+                "cmd_renderer_state_flush_progress"
+              ).catch(() => undefined);
+            },
+            onCancelled(listener) {
+              if (cancelled) listener();
+              else cancelListeners.add(listener);
+              return () => cancelListeners.delete(listener);
+            },
+            reveal: () =>
+              cancelled
+                ? Promise.resolve()
+                : callVoidCommand(
+                    "rendererState.flushReveal",
+                    { requestId },
+                    undefined,
+                    "cmd_renderer_state_flush_reveal"
+                  )
+          });
+        })
         .then(
           (reason) =>
             reason === undefined ? { ok: true } : { ok: false, reason },
           () => ({ ok: false, reason: "failed" })
         )
-        .then((result) =>
-          callVoidCommand(
+        .then((result) => {
+          if (cancelled) return;
+          return callVoidCommand(
             "rendererState.flushCompleted",
             { requestId, ...result },
             undefined,
             "cmd_renderer_state_flushed"
-          )
-        )
-        .catch(() => undefined);
+          );
+        })
+        .catch(() => undefined)
+        .finally(() => requests.delete(requestId));
     };
     ipcRenderer.on(IPC_EVENT_CHANNEL, listener);
     function setReady(enabled: boolean): void {
@@ -82,6 +140,8 @@ export const conversationPersistence: ConversationPersistenceApi = {
     setReady(true);
     return () => {
       ipcRenderer.removeListener(IPC_EVENT_CHANNEL, listener);
+      for (const cancel of requests.values()) cancel();
+      requests.clear();
       setReady(false);
     };
   },
