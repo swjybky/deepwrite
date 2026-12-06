@@ -1,5 +1,6 @@
 import { fork } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -256,7 +257,7 @@ export function createRelayService(options: Options) {
           : statusMap[state.status],
       serviceUrl: binding?.origin ?? "",
       deviceId: binding?.deviceId ?? "",
-      ...(binding ? { keySuffix: binding.suffix } : {}),
+      ...(binding ? { deviceName: hostname(), keySuffix: binding.suffix } : {}),
       ...(state.keyExpiresAt ? { keyExpiresAt: state.keyExpiresAt } : {}),
       ...(state.lastHeartbeatAt
         ? { heartbeatAt: new Date(state.lastHeartbeatAt).toISOString() }
