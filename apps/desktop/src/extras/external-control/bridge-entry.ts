@@ -1,7 +1,4 @@
-import {
-  EXTERNAL_CONTROL_TOOLS,
-  externalControlToolInputJsonSchema
-} from "@deepwrite/contracts/external-control";
+import { listMcpTools, mcpToolResult } from "./mcp-tools";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -68,15 +65,7 @@ const connection = createBridgeConnection({
   }
 });
 
-server.setRequestHandler(ListToolsRequestSchema, () => ({
-  tools: EXTERNAL_CONTROL_TOOLS.map((tool) => ({
-    name: tool.name,
-    title: tool.title,
-    description: tool.description,
-    inputSchema: externalControlToolInputJsonSchema(tool),
-    annotations: tool.annotations
-  }))
-}));
+server.setRequestHandler(ListToolsRequestSchema, listMcpTools);
 
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   try {
@@ -84,7 +73,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       request.params.name,
       request.params.arguments ?? {}
     );
-    return { content: [{ type: "text", text: JSON.stringify(result) }] };
+    return mcpToolResult(result);
   } catch (error: unknown) {
     // This process runs the app's own binary; exiting frees it for the installer.
     if (error instanceof AppUpdatingError) setTimeout(shutdown, 500);

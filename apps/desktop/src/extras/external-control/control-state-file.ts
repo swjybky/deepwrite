@@ -95,6 +95,6 @@ export function readExternalControlState(
   return readPrivateJson(path, ExternalControlStateFileSchema);
 }
 
-export async function removeExternalControlState(path: string): Promise<void> {
+export async function removePrivateStateFile(path: string): Promise<void> {
   await rm(path, { force: true });
 }

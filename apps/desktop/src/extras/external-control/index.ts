@@ -24,7 +24,7 @@ import type { ExternalControlPaths } from "./control-paths";
 import {
   ensurePrivateDirectory,
   readExternalControlState,
-  removeExternalControlState,
+  removePrivateStateFile,
   writeExternalControlState
 } from "./control-state-file";
 import { ExternalControlError } from "./errors";
@@ -221,7 +221,7 @@ export function createExternalControl(options: ExternalControlOptions) {
 
   async function removeOwnState(): Promise<void> {
     if (await servedByAnotherInstance()) return;
-    await removeExternalControlState(options.paths.stateFile);
+    await removePrivateStateFile(options.paths.stateFile);
   }
 
   async function startServer(): Promise<void> {
@@ -284,7 +284,7 @@ export function createExternalControl(options: ExternalControlOptions) {
         status: "disabled"
       });
     } else {
-      await removeExternalControlState(options.paths.stateFile);
+      await removePrivateStateFile(options.paths.stateFile);
     }
   }
 
@@ -328,6 +328,33 @@ export function createExternalControl(options: ExternalControlOptions) {
       return enqueue();
     },
     call: handleCall,
+    callRemote(
+      tool: string,
+      args: Record<string, unknown>,
+      grantId: string,
+      guard: () => void,
+      signal: AbortSignal,
+      hooks: {
+        beforeRestart?: () => Promise<void>;
+        beforeDispatch?: () => Promise<void>;
+      } = {}
+    ): Promise<unknown> {
+      const check = () => {
+        if (stopped)
+          throw new ExternalControlError(
+            "external.not_ready",
+            "DeepWrite is closing."
+          );
+        guard();
+      };
+      return callExternalControlTool(appState, tool, args, {
+        trash,
+        client: { name: `relay:${grantId}` },
+        guard: check,
+        signal,
+        ...hooks
+      });
+    },
     runForVerification({
       externalAgent,
       ...input

@@ -6,7 +6,8 @@ const MAX_QUEUE_WAIT_MS = 8_000;
 
 export async function queueExternalOperation<T>(
   owner: object,
-  operation: () => Promise<T>
+  operation: () => Promise<T>,
+  signal?: AbortSignal
 ): Promise<T> {
   const previous = tails.get(owner) ?? Promise.resolve();
   let release!: () => void;
@@ -16,10 +17,20 @@ export async function queueExternalOperation<T>(
   const tail = previous.then(() => slot);
   tails.set(owner, tail);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancel: (() => void) | undefined;
   try {
+    signal?.throwIfAborted();
     await Promise.race([
       previous,
       new Promise<never>((_, reject) => {
+        cancel = () =>
+          reject(
+            new ExternalControlError(
+              "external.unauthorized",
+              "Remote request cancelled."
+            )
+          );
+        signal?.addEventListener("abort", cancel, { once: true });
         timer = setTimeout(
           () =>
             reject(
@@ -33,8 +44,10 @@ export async function queueExternalOperation<T>(
       })
     ]);
     clearTimeout(timer);
+    signal?.throwIfAborted();
     return await operation();
   } finally {
+    if (cancel) signal?.removeEventListener("abort", cancel);
     clearTimeout(timer);
     release();
     if (tails.get(owner) === tail)

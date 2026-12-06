@@ -1,4 +1,5 @@
-import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile } from "node:fs/promises";
+import { writeFileAtomic } from "@deepwrite/shared/node";
 import { dirname } from "node:path";
 
 const MAX_ENTRIES = 1_000;
@@ -71,10 +72,9 @@ export function createAuditLog(
           .split("\n")
           .filter(Boolean);
         if (lines.length <= MAX_ENTRIES) return;
-        await writeFile(
+        await writeFileAtomic(
           path(),
-          `${lines.slice(-MAX_ENTRIES).join("\n")}\n`,
-          "utf8"
+          `${lines.slice(-MAX_ENTRIES).join("\n")}\n`
         );
       } catch (error: unknown) {
         if (!(

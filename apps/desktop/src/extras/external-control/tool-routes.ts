@@ -119,6 +119,10 @@ export interface ExternalControlAppState {
 export interface ExternalControlCallScope {
   trash: TrashStore;
   client: ExternalControlClient;
+  guard?: () => void;
+  signal?: AbortSignal;
+  beforeRestart?: () => Promise<void>;
+  beforeDispatch?: () => Promise<void>;
 }
 
 function getAppStatus(state: ExternalControlAppState) {
@@ -154,6 +158,40 @@ export async function callExternalControlTool(
   rawArguments: Record<string, unknown>,
   scope: ExternalControlCallScope
 ): Promise<unknown> {
+  const owner = state;
+  const { guard, beforeRestart } = scope;
+  if (guard) {
+    guard();
+    state = {
+      ...owner,
+      core: (...args) => {
+        guard();
+        return owner.core(...args);
+      },
+      command: (command) => {
+        guard();
+        return owner.command(command);
+      },
+      windowRequest: (request) => {
+        guard();
+        return owner.windowRequest(request);
+      },
+      ...(owner.ensureWindow && {
+        ensureWindow: () => {
+          guard();
+          return owner.ensureWindow!();
+        }
+      }),
+      ...(owner.requestRestart && {
+        requestRestart: async (options: { force: boolean }) => {
+          guard();
+          await beforeRestart?.();
+          guard();
+          return owner.requestRestart!(options);
+        }
+      })
+    };
+  }
   const mutation: MutationContext = { ...state, ...scope };
   const tool = findExternalControlTool(name);
   if (!tool) {
@@ -164,6 +202,11 @@ export async function callExternalControlTool(
   }
   const input = <T>() => parseInput<T>(tool, rawArguments);
   const dispatch = async (): Promise<unknown> => {
+    guard?.();
+    if (scope.beforeDispatch) {
+      await scope.beforeDispatch();
+      guard?.();
+    }
     switch (tool.name) {
       case "get_app_status":
         input<Record<string, never>>();
@@ -295,5 +338,7 @@ export async function callExternalControlTool(
     ["answer_agent_question", "stop_agent_run"].includes(tool.name) ||
     (tool.name === "preset_test" && rawArguments.action !== "start") ||
     (tool.name === "restart_app" && rawArguments.force === true);
-  return concurrent ? dispatch() : queueExternalOperation(state, dispatch);
+  return concurrent
+    ? dispatch()
+    : queueExternalOperation(owner, dispatch, scope.signal);
 }

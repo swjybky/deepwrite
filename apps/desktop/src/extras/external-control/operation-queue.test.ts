@@ -28,6 +28,29 @@ describe("external setup queue", () => {
     expect(seen).toEqual(["first", "second"]);
   });
 
+  it("releases a cancelled remote waiter without letting later writes overtake the holder", async () => {
+    const owner = {};
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const first = queueExternalOperation(owner, () => gate);
+    const controller = new AbortController();
+    const cancelled = vi.fn(async () => {});
+    const result = queueExternalOperation(owner, cancelled, controller.signal);
+    const after = vi.fn(async () => {});
+    const last = queueExternalOperation(owner, after);
+    controller.abort();
+    await expect(result).rejects.toHaveProperty(
+      "code",
+      "external.unauthorized"
+    );
+    expect(after).not.toHaveBeenCalled();
+    release();
+    await Promise.all([first, last]);
+    expect(cancelled).not.toHaveBeenCalled();
+    expect(after).toHaveBeenCalledTimes(1);
+  });
   it("does not perform a timed-out mutation later", async () => {
     vi.useFakeTimers();
     try {
