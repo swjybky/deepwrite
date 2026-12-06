@@ -27,6 +27,9 @@ catalogs:
     '@types/qrcode':
       specifier: ^1.5.6
       version: 1.5.6
+    '@types/ws':
+      specifier: 8.18.1
+      version: 8.18.1
     '@vitejs/plugin-vue':
       specifier: 6.0.7
       version: 6.0.7
@@ -132,6 +135,9 @@ catalogs:
     vue-tsc:
       specifier: 3.3.5
       version: 3.3.5
+    ws:
+      specifier: 8.21.1
+      version: 8.21.1
     zod:
       specifier: 4.4.3
       version: 4.4.3
@@ -221,6 +227,9 @@ importers:
       '@types/qrcode':
         specifier: 'catalog:'
         version: 1.5.6
+      '@types/ws':
+        specifier: 'catalog:'
+        version: 8.18.1
       '@vitejs/plugin-vue':
         specifier: 'catalog:'
         version: 6.0.7(vite@8.1.0(@types/node@26.0.1)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))(vue@3.5.39(typescript@6.0.3))
@@ -290,6 +299,12 @@ importers:
       vue-tsc:
         specifier: 'catalog:'
         version: 3.3.5(typescript@6.0.3)
+      ws:
+        specifier: 'catalog:'
+        version: 8.21.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3
 
   packages/contracts:
     dependencies:
@@ -1345,6 +1360,9 @@ packages:
 
   '@types/retry@0.12.0':
     resolution: {integrity: sha512-wWKOClTTiizcZhXnPY4wikVAwmdYHp8q6DmC+EJUzAMsycb7HB32Kh9RN4+0gExjmPmZSAQjgURXIGATPegAvA==}
+
+  '@types/ws@8.18.1':
+    resolution: {integrity: sha512-ThVF6DCVhA8kUGy+aazFQ4kXQ7E1Ty7A3ypFOe0IcJV8O/M511G99AW24irKrW56Wt44yG9+ij8FaqoBGkuBXg==}
 
   '@typescript-eslint/eslint-plugin@8.67.0':
     resolution: {integrity: sha512-Un7Heoyj65NREbKAyIrFxeM143NZpExWmy1Nep4DLeQOeLlTeumPjoNKnBrU5D5moWXbPJgRa5Uwcdu0faVNGQ==}
@@ -4646,6 +4664,10 @@ snapshots:
       '@types/node': 26.0.1
 
   '@types/retry@0.12.0': {}
+
+  '@types/ws@8.18.1':
+    dependencies:
+      '@types/node': 26.0.1
 
   '@typescript-eslint/eslint-plugin@8.67.0(@typescript-eslint/parser@8.67.0(eslint@10.8.1(jiti@2.7.0))(typescript@6.0.3))(eslint@10.8.1(jiti@2.7.0))(typescript@6.0.3)':
     dependencies:

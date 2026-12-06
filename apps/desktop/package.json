@@ -20,6 +20,7 @@
     "@types/markdown-it": "catalog:",
     "@types/node": "catalog:",
     "@types/qrcode": "catalog:",
+    "@types/ws": "catalog:",
     "@vitejs/plugin-vue": "catalog:",
     "electron": "catalog:",
     "electron-builder": "catalog:",
@@ -42,6 +43,8 @@
     "vite": "catalog:",
     "vue": "catalog:",
     "vue-i18n": "catalog:",
-    "vue-tsc": "catalog:"
+    "vue-tsc": "catalog:",
+    "ws": "catalog:",
+    "zod": "catalog:"
   }
 }

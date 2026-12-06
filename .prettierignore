@@ -13,3 +13,5 @@ test/
 *.md
 LICENSE
 pnpm-lock.yaml
+# Cross-language release fixtures are kept byte-identical to the relay.
+apps/desktop/src/extras/external-relay/tunnel/protocol-v1/*.json

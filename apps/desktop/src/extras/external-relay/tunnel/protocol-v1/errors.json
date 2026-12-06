@@ -1,0 +1,10 @@
+{
+ "profile":"2025-11-25",
+ "http":{"invalid_token":401,"invalid_origin":403,"scope":403,"not_found":404,"NO_ROUTE":503,"DRAINING":503,"OVER_CAPACITY":429,"request_too_large":413,"accept":406,"content_type":415,"unsupported_version":400,"invalid_session_header":400,"method_not_allowed":405,"TUNNEL_LOST":502,"INVALID_FRAME":502,"TIMEOUT":504},
+ "rpc":{"parse_error":-32700,"invalid_request":-32600,"unknown_method":-32601,"invalid_params_or_tool":-32602},
+ "tool":{"recognized_domain_error":{"http":200,"isError":true}},
+ "phase":["not_dispatched","outcome_unknown"],
+ "afterHead":"abort HTTP stream",
+ "handshake":["INCOMPATIBLE_REGISTER","conflict","OVER_CAPACITY","DRAINING"],
+ "reset":["CLIENT_GONE","TIMEOUT","OVER_CAPACITY","INVALID_FRAME","REVOKED"]
+}

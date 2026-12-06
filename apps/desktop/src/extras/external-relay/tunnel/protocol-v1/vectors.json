@@ -1,0 +1,317 @@
+{
+  "version": 1,
+  "valid": [
+    {
+      "name": "register",
+      "header": {
+        "v": 1,
+        "type": "REGISTER",
+        "deviceId": "2294c973-438e-4b19-84f5-eb4e05e95151",
+        "instanceId": "i1",
+        "desktopVersion": "1.0",
+        "mcpVersions": [
+          "2025-11-25"
+        ],
+        "capabilities": [
+          "window-v1",
+          "revoke-v1"
+        ]
+      },
+      "bodyBase64": "",
+      "wireBase64": "AAAAunsidiI6MSwidHlwZSI6IlJFR0lTVEVSIiwiZGV2aWNlSWQiOiIyMjk0Yzk3My00MzhlLTRiMTktODRmNS1lYjRlMDVlOTUxNTEiLCJpbnN0YW5jZUlkIjoiaTEiLCJkZXNrdG9wVmVyc2lvbiI6IjEuMCIsIm1jcFZlcnNpb25zIjpbIjIwMjUtMTEtMjUiXSwiY2FwYWJpbGl0aWVzIjpbIndpbmRvdy12MSIsInJldm9rZS12MSJdfQ=="
+    },
+    {
+      "name": "registered",
+      "header": {
+        "v": 1,
+        "type": "REGISTERED",
+        "epoch": "e7",
+        "serverTime": "2026-01-01T00:00:00Z",
+        "keyExpiresAt": "2027-01-01T00:00:00Z",
+        "keyVersion": 1,
+        "heartbeatMs": 15000,
+        "leaseMs": 45000,
+        "windowBytes": 262144,
+        "maxStreams": 16
+      },
+      "bodyBase64": "",
+      "wireBase64": "AAAAynsidiI6MSwidHlwZSI6IlJFR0lTVEVSRUQiLCJlcG9jaCI6ImU3Iiwic2VydmVyVGltZSI6IjIwMjYtMDEtMDFUMDA6MDA6MDBaIiwia2V5RXhwaXJlc0F0IjoiMjAyNy0wMS0wMVQwMDowMDowMFoiLCJrZXlWZXJzaW9uIjoxLCJoZWFydGJlYXRNcyI6MTUwMDAsImxlYXNlTXMiOjQ1MDAwLCJ3aW5kb3dCeXRlcyI6MjYyMTQ0LCJtYXhTdHJlYW1zIjoxNn0="
+    },
+    {
+      "name": "ping",
+      "header": {
+        "v": 1,
+        "type": "PING",
+        "epoch": "e7",
+        "nonce": "n1"
+      },
+      "bodyBase64": "",
+      "wireBase64": "AAAAL3sidiI6MSwidHlwZSI6IlBJTkciLCJlcG9jaCI6ImU3Iiwibm9uY2UiOiJuMSJ9"
+    },
+    {
+      "name": "pong",
+      "header": {
+        "v": 1,
+        "type": "PONG",
+        "epoch": "e7",
+        "nonce": "n1"
+      },
+      "bodyBase64": "",
+      "wireBase64": "AAAAL3sidiI6MSwidHlwZSI6IlBPTkciLCJlcG9jaCI6ImU3Iiwibm9uY2UiOiJuMSJ9"
+    },
+    {
+      "name": "lease",
+      "header": {
+        "v": 1,
+        "type": "LEASE",
+        "epoch": "e7",
+        "serverTime": "2026-01-01T00:00:00Z",
+        "keyVersion": 1,
+        "leaseMs": 45000
+      },
+      "bodyBase64": "",
+      "wireBase64": "AAAAZnsidiI6MSwidHlwZSI6IkxFQVNFIiwiZXBvY2giOiJlNyIsInNlcnZlclRpbWUiOiIyMDI2LTAxLTAxVDAwOjAwOjAwWiIsImtleVZlcnNpb24iOjEsImxlYXNlTXMiOjQ1MDAwfQ=="
+    },
+    {
+      "name": "open",
+      "header": {
+        "v": 1,
+        "type": "OPEN",
+        "epoch": "e7",
+        "streamId": "s81",
+        "method": "POST",
+        "headers": {
+          "accept": "application/json, text/event-stream"
+        },
+        "traceId": "t93",
+        "timeoutMs": 90000,
+        "auth": {
+          "tenantId": "t",
+          "deviceId": "2294c973-438e-4b19-84f5-eb4e05e95151",
+          "subjectId": "u",
+          "grantId": "g",
+          "grantVersion": 1,
+          "expiresAt": "2027-01-01T00:00:00Z",
+          "scope": "mcp:tools"
+        }
+      },
+      "bodyBase64": "",
+      "wireBase64": "AAABUHsidiI6MSwidHlwZSI6Ik9QRU4iLCJlcG9jaCI6ImU3Iiwic3RyZWFtSWQiOiJzODEiLCJtZXRob2QiOiJQT1NUIiwiaGVhZGVycyI6eyJhY2NlcHQiOiJhcHBsaWNhdGlvbi9qc29uLCB0ZXh0L2V2ZW50LXN0cmVhbSJ9LCJ0cmFjZUlkIjoidDkzIiwidGltZW91dE1zIjo5MDAwMCwiYXV0aCI6eyJ0ZW5hbnRJZCI6InQiLCJkZXZpY2VJZCI6IjIyOTRjOTczLTQzOGUtNGIxOS04NGY1LWViNGUwNWU5NTE1MSIsInN1YmplY3RJZCI6InUiLCJncmFudElkIjoiZyIsImdyYW50VmVyc2lvbiI6MSwiZXhwaXJlc0F0IjoiMjAyNy0wMS0wMVQwMDowMDowMFoiLCJzY29wZSI6Im1jcDp0b29scyJ9fQ=="
+    },
+    {
+      "name": "head",
+      "header": {
+        "v": 1,
+        "type": "HEAD",
+        "epoch": "e7",
+        "streamId": "s81",
+        "headers": {
+          "content-type": "text/event-stream"
+        },
+        "status": 200
+      },
+      "bodyBase64": "",
+      "wireBase64": "AAAAb3sidiI6MSwidHlwZSI6IkhFQUQiLCJlcG9jaCI6ImU3Iiwic3RyZWFtSWQiOiJzODEiLCJoZWFkZXJzIjp7ImNvbnRlbnQtdHlwZSI6InRleHQvZXZlbnQtc3RyZWFtIn0sInN0YXR1cyI6MjAwfQ=="
+    },
+    {
+      "name": "data-split-1",
+      "header": {
+        "v": 1,
+        "type": "DATA",
+        "epoch": "e7",
+        "streamId": "s81",
+        "seq": 0
+      },
+      "bodyBase64": "ZGF0YTogeyJ0ZXh0Ijoi5A==",
+      "wireBase64": "AAAAO3sidiI6MSwidHlwZSI6IkRBVEEiLCJlcG9jaCI6ImU3Iiwic3RyZWFtSWQiOiJzODEiLCJzZXEiOjB9ZGF0YTogeyJ0ZXh0Ijoi5A=="
+    },
+    {
+      "name": "data-split-2",
+      "header": {
+        "v": 1,
+        "type": "DATA",
+        "epoch": "e7",
+        "streamId": "s81",
+        "seq": 1
+      },
+      "bodyBase64": "uK3mlocifQoK",
+      "wireBase64": "AAAAO3sidiI6MSwidHlwZSI6IkRBVEEiLCJlcG9jaCI6ImU3Iiwic3RyZWFtSWQiOiJzODEiLCJzZXEiOjF9uK3mlocifQoK"
+    },
+    {
+      "name": "end",
+      "header": {
+        "v": 1,
+        "type": "END",
+        "epoch": "e7",
+        "streamId": "s81",
+        "nextSeq": 2
+      },
+      "bodyBase64": "",
+      "wireBase64": "AAAAPnsidiI6MSwidHlwZSI6IkVORCIsImVwb2NoIjoiZTciLCJzdHJlYW1JZCI6InM4MSIsIm5leHRTZXEiOjJ9"
+    },
+    {
+      "name": "window",
+      "header": {
+        "v": 1,
+        "type": "WINDOW",
+        "epoch": "e7",
+        "streamId": "s81",
+        "direction": "response",
+        "creditBytes": 25
+      },
+      "bodyBase64": "",
+      "wireBase64": "AAAAXXsidiI6MSwidHlwZSI6IldJTkRPVyIsImVwb2NoIjoiZTciLCJzdHJlYW1JZCI6InM4MSIsImRpcmVjdGlvbiI6InJlc3BvbnNlIiwiY3JlZGl0Qnl0ZXMiOjI1fQ=="
+    },
+    {
+      "name": "reset",
+      "header": {
+        "v": 1,
+        "type": "RESET",
+        "epoch": "e7",
+        "streamId": "s81",
+        "traceId": "t93",
+        "code": "TIMEOUT",
+        "phase": "outcome_unknown"
+      },
+      "bodyBase64": "",
+      "wireBase64": "AAAAb3sidiI6MSwidHlwZSI6IlJFU0VUIiwiZXBvY2giOiJlNyIsInN0cmVhbUlkIjoiczgxIiwidHJhY2VJZCI6InQ5MyIsImNvZGUiOiJUSU1FT1VUIiwicGhhc2UiOiJvdXRjb21lX3Vua25vd24ifQ=="
+    },
+    {
+      "name": "revoke",
+      "header": {
+        "v": 1,
+        "type": "REVOKE",
+        "epoch": "e7",
+        "traceId": "t94",
+        "grantId": "g",
+        "version": 1,
+        "reason": "revoke"
+      },
+      "bodyBase64": "",
+      "wireBase64": "AAAAYHsidiI6MSwidHlwZSI6IlJFVk9LRSIsImVwb2NoIjoiZTciLCJ0cmFjZUlkIjoidDk0IiwiZ3JhbnRJZCI6ImciLCJ2ZXJzaW9uIjoxLCJyZWFzb24iOiJyZXZva2UifQ=="
+    },
+    {
+      "name": "revoked",
+      "header": {
+        "v": 1,
+        "type": "REVOKED",
+        "epoch": "e7",
+        "traceId": "t94",
+        "targetId": "g",
+        "version": 1
+      },
+      "bodyBase64": "",
+      "wireBase64": "AAAAUHsidiI6MSwidHlwZSI6IlJFVk9LRUQiLCJlcG9jaCI6ImU3IiwidHJhY2VJZCI6InQ5NCIsInRhcmdldElkIjoiZyIsInZlcnNpb24iOjF9"
+    },
+    {
+      "name": "drain",
+      "header": {
+        "v": 1,
+        "type": "DRAIN",
+        "epoch": "e7",
+        "reason": "shutdown",
+        "graceMs": 5000
+      },
+      "bodyBase64": "",
+      "wireBase64": "AAAARnsidiI6MSwidHlwZSI6IkRSQUlOIiwiZXBvY2giOiJlNyIsInJlYXNvbiI6InNodXRkb3duIiwiZ3JhY2VNcyI6NTAwMH0="
+    },
+    {
+      "name": "goaway",
+      "header": {
+        "v": 1,
+        "type": "GOAWAY",
+        "epoch": "e7",
+        "reason": "shutdown",
+        "graceMs": 5000
+      },
+      "bodyBase64": "",
+      "wireBase64": "AAAAR3sidiI6MSwidHlwZSI6IkdPQVdBWSIsImVwb2NoIjoiZTciLCJyZWFzb24iOiJzaHV0ZG93biIsImdyYWNlTXMiOjUwMDB9"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "short-prefix",
+      "wireBase64": "AAA=",
+      "error": "INVALID_FRAME"
+    },
+    {
+      "name": "truncated-json",
+      "wireBase64": "AAAALnsidiI6MSwidHlwZSI6IlBJTkciLCJlcG9jaCI6ImU3Iiwibm9uY2UiOiJu",
+      "error": "INVALID_FRAME"
+    },
+    {
+      "name": "unknown-version",
+      "wireBase64": "AAAAGXsidiI6MiwidHlwZSI6IlJFR0lTVEVSIn0=",
+      "error": "INCOMPATIBLE_VERSION"
+    },
+    {
+      "name": "header-too-large",
+      "wireBase64": "AAAgAQ==",
+      "error": "INVALID_FRAME"
+    },
+    {
+      "name": "control-body",
+      "wireBase64": "AAAALnsidiI6MSwidHlwZSI6IlBJTkciLCJlcG9jaCI6ImU3Iiwibm9uY2UiOiJuIn14",
+      "error": "INVALID_FRAME"
+    },
+    {
+      "name": "negative-window",
+      "wireBase64": "AAAAXHsidiI6MSwidHlwZSI6IldJTkRPVyIsImVwb2NoIjoiZTciLCJzdHJlYW1JZCI6InM4MSIsImRpcmVjdGlvbiI6InJlcXVlc3QiLCJjcmVkaXRCeXRlcyI6LTF9",
+      "error": "INVALID_FRAME"
+    },
+    {
+      "name": "unknown-type",
+      "wireBase64": "AAAAJXsidiI6MSwidHlwZSI6IlVOS05PV04iLCJlcG9jaCI6ImU3In0=",
+      "error": "INVALID_FRAME"
+    },
+    {
+      "name": "missing-seq",
+      "wireBase64": "AAAAM3sidiI6MSwidHlwZSI6IkRBVEEiLCJlcG9jaCI6ImU3Iiwic3RyZWFtSWQiOiJzODEifXg=",
+      "error": "INVALID_FRAME"
+    }
+  ],
+  "stateErrors": [
+    {
+      "name": "data-before-head",
+      "sequence": [
+        "data-split-1"
+      ],
+      "error": "INVALID_FRAME"
+    },
+    {
+      "name": "duplicate-head",
+      "sequence": [
+        "head",
+        "head"
+      ],
+      "error": "INVALID_FRAME"
+    },
+    {
+      "name": "gap",
+      "sequence": [
+        "head",
+        "data-split-2"
+      ],
+      "error": "INVALID_FRAME"
+    },
+    {
+      "name": "early-end",
+      "sequence": [
+        "head",
+        "end"
+      ],
+      "error": "INVALID_FRAME"
+    },
+    {
+      "name": "after-end",
+      "sequence": [
+        "head",
+        "data-split-1",
+        "data-split-2",
+        "end",
+        "data-split-1"
+      ],
+      "error": "INVALID_FRAME"
+    }
+  ]
+}
