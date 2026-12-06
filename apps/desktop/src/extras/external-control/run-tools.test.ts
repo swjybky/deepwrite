@@ -1,4 +1,9 @@
 import { DEFAULT_CREATIVE_PLOT_STAGES } from "@deepwrite/contracts";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { LongWorkspaceService } from "../../utilities/long-workspace-service";
+import { handleLongCoreCommand } from "../../utilities/long-core-commands";
 import type { ExternalWindowRequest } from "@deepwrite/contracts/external-control";
 import { describe, expect, it, vi } from "vitest";
 import { testAppState } from "./external-control.test-support";
@@ -242,19 +247,47 @@ describe("window requests", () => {
 
 describe("long editor guard", () => {
   it("does not overwrite a long editor holding unsaved text", async () => {
-    const command = vi.fn();
-    await expect(
-      call(
-        "write_document",
-        {
-          workId: "longbook_1",
-          documentId: "file_1",
-          content: "外部",
-          baseRevision: "2026-11-01T00:00:00.000Z"
-        },
-        { command, windowRequest: () => Promise.resolve({ dirty: true }) }
-      )
-    ).rejects.toMatchObject({ code: "external.busy" });
-    expect(command).not.toHaveBeenCalled();
+    const root = await realpath(
+      await mkdtemp(join(tmpdir(), "dw-long-guard-"))
+    );
+    try {
+      const service = new LongWorkspaceService({
+        userDataPath: join(root, "profile")
+      });
+      const { book } = await service.create(join(root, "works"), {
+        title: "Dirty guard",
+        genre: "科幻"
+      });
+      const body = book.workspaceIndex.chapters[0]!.body;
+      const command = vi.fn();
+      const windowRequest = vi.fn(async () => ({ dirty: true }));
+      await expect(
+        call(
+          "write_document",
+          {
+            workId: book.id,
+            documentId: body.id,
+            content: "外部",
+            baseRevision: body.updatedAt
+          },
+          {
+            core: async (command) => {
+              const result = await handleLongCoreCommand(service, command);
+              if (!result) throw new Error("Unexpected Core command");
+              return result;
+            },
+            command,
+            windowRequest
+          }
+        )
+      ).rejects.toMatchObject({ code: "external.busy" });
+      expect(windowRequest).toHaveBeenCalledWith({
+        action: "long_editor_state",
+        bookId: book.id
+      });
+      expect(command).not.toHaveBeenCalled();
+    } finally {
+      await rm(root, { recursive: true, force: true, maxRetries: 5 });
+    }
   });
 });
