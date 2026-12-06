@@ -277,6 +277,9 @@ export const ExternalControlWindowResponseCommandEnvelopeSchema =
   });
 
 export interface ExternalControlPreloadApi {
+  relaySettings(
+    intent: import("../external-relay-settings").ExternalRelaySettingsIntent
+  ): Promise<import("../external-relay-settings").ExternalRelayOverview>;
   respond(response: ExternalWindowResponse): Promise<void>;
   overview(): Promise<ExternalControlOverview>;
   revokeClient(name: string): Promise<ExternalControlOverview>;

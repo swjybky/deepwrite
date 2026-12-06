@@ -7,6 +7,7 @@ import { UTILITY_ENTRY_NAMES } from "../src/main/utility-entry-names.ts";
 export const REQUIRED_RUNTIME_FILES = [
   "package.json",
   "out/main/index.js",
+  "out/main/extras/external-relay/connector-entry.js",
   ...Object.values(UTILITY_ENTRY_NAMES).map((name) => `out/main/${name}.js`),
   "out/main/utilities/conversation-storage/worker-entry.js",
   "out/preload/index.js",

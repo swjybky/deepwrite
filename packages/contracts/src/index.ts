@@ -29,6 +29,7 @@ export * from "./cloud-backup";
 export * from "./envelope";
 export * from "./extras-agent";
 export * from "./external-control";
+export * from "./external-relay-settings";
 export * from "./expert-draft";
 export * from "./general-settings";
 export * from "./prompt-locale";

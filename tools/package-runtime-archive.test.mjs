@@ -56,7 +56,10 @@ async function runtimeArchive(includeChunk) {
 
 it("reads nested runtime entries and shared chunks from a real ASAR on the host platform", async () => {
   const archive = await runtimeArchive(true);
-  expect(verifyPackagedRuntime(archive).checkedModules).toBe(6);
+  const entries = REQUIRED_RUNTIME_FILES.filter((file) =>
+    file.endsWith(".js")
+  ).length;
+  expect(verifyPackagedRuntime(archive).checkedModules).toBe(entries + 1);
 });
 
 it("rejects a real archive missing a referenced runtime chunk", async () => {

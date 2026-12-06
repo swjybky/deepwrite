@@ -103,6 +103,7 @@ import {
   createExternalControl,
   resolveExternalControlPaths
 } from "../extras/external-control";
+import { createRelayService } from "./external-relay/service";
 import { createGracefulShutdown } from "./graceful-shutdown";
 import {
   createShutdownDiagnostics,
@@ -122,6 +123,7 @@ import { handleRendererStateCommands } from "./ipc/renderer-state-commands";
 import { handleAgentTeamCommands } from "./ipc/agent-team-commands";
 import {
   protocol,
+  powerMonitor,
   app,
   BrowserWindow,
   Menu,
@@ -561,6 +563,22 @@ const externalControl = createExternalControl({
     showWindow: () => showMainWindow()
   })
 });
+const externalRelay = createRelayService({
+  directory: join(app.getPath("userData"), "external-relay"),
+  version: app.getVersion(),
+  allowLoopback: !app.isPackaged,
+  externalControl,
+  show: showMainWindow,
+  rendererReady: isMainWindowRendererReady,
+  changed: (payload) =>
+    broadcastEvent(
+      SystemEventEnvelopeSchema.parse(
+        createEnvelope("externalRelay.changed", payload, {
+          id: createId("evt_relay")
+        })
+      )
+    )
+});
 let utilitiesStarted = false;
 let nativeAppearanceListenerBound = false;
 let workspaceAgentConfigStore: WorkspaceAgentConfigStore | undefined;
@@ -712,6 +730,12 @@ const gracefulShutdown = createGracefulShutdown({
         logShutdownStep
       ),
       runShutdownStep(
+        "external-relay",
+        2300,
+        () => externalRelay.shutdown(!installUpdate && externalRestartPending),
+        logShutdownStep
+      ),
+      runShutdownStep(
         "external-control",
         1_500,
         () =>
@@ -766,6 +790,7 @@ const gracefulShutdown = createGracefulShutdown({
     );
     if (mainWindow && !mainWindow.isDestroyed()) revealMainWindow(mainWindow);
     quitting = false;
+    externalRelay.cancelRestart();
     externalRestartPending = false;
     externalRestartForce = false;
     if (storageSettingsService?.restartPending) {
@@ -1994,6 +2019,37 @@ function registerIpc(): void {
             : requestVoiceMicrophoneAccess
         );
         if (result) return result;
+      }
+      if (command.type === "externalRelay.settings") {
+        if (event.senderFrame !== event.sender.mainFrame)
+          return rejectedResult(
+            command.id,
+            "ipc.untrusted_sender",
+            "Access denied."
+          );
+        try {
+          return {
+            status: "accepted",
+            requestId: command.id,
+            payload: await externalRelay.settings(command.payload)
+          };
+        } catch (error) {
+          const known = [
+            "invalid_origin",
+            "invalid_device",
+            "invalid_device_key",
+            "secure_storage_unavailable"
+          ];
+          const reason =
+            error instanceof Error && known.includes(error.message)
+              ? error.message
+              : "unavailable";
+          return rejectedResult(
+            command.id,
+            "externalRelay." + reason,
+            "External relay request failed."
+          );
+        }
       }
       const externalSettingsResult =
         await externalControl.handleSettingsCommand(command);
@@ -3653,6 +3709,23 @@ if (!hasSingleInstanceLock) {
     mainWindowStartupGate.markReady();
     void externalControl.sync(cachedGeneralSettings.externalControlEnabled);
 
+    const inactive = new Set<string>();
+    const suspendRelay = (reason: string) => {
+      inactive.add(reason);
+      externalRelay.suspend();
+    };
+    const resumeRelay = (reason: string) => {
+      inactive.delete(reason);
+      if (!inactive.size) externalRelay.resume();
+    };
+    powerMonitor.on("suspend", () => suspendRelay("suspend"));
+    powerMonitor.on("resume", () => resumeRelay("suspend"));
+    powerMonitor.on("lock-screen", () => suspendRelay("lock"));
+    powerMonitor.on("unlock-screen", () => resumeRelay("lock"));
+    if (powerMonitor.getSystemIdleState(1) === "locked") suspendRelay("lock");
+    void externalRelay
+      .start()
+      .catch(() => console.warn("External relay settings unavailable"));
     app.on("activate", () => {
       showMainWindow();
     });

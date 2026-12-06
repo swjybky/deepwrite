@@ -76,6 +76,10 @@ export default defineConfig({
         external: ["electron", ...runtimeDependencies],
         input: {
           index: resolve(appRoot, "src/main/index.ts"),
+          "extras/external-relay/connector-entry": resolve(
+            appRoot,
+            "src/extras/external-relay/connector-entry.ts"
+          ),
           "extras/external-control/bridge-entry": resolve(
             appRoot,
             "src/extras/external-control/bridge-entry.ts"

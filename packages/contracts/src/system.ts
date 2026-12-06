@@ -292,6 +292,11 @@ import {
   AntigravityVerificationRunCommandSchema
 } from "./external-control/run-tools";
 
+import {
+  ExternalRelaySettingsCommandSchema,
+  ExternalRelayChangedEventSchema
+} from "./external-relay-settings";
+
 export const IPC_COMMAND_CHANNEL = "deepwrite:command";
 export const IPC_EVENT_CHANNEL = "deepwrite:event";
 
@@ -326,6 +331,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ExternalControlWindowResponseCommandEnvelopeSchema,
   AntigravityVerificationRunCommandSchema,
   ...ExternalControlSettingsCommandSchemas,
+  ExternalRelaySettingsCommandSchema,
   ...StorageSettingsCommandSchemas,
   ...LocalBackupCommandSchemas,
   ...VoiceCommandSchemas,
@@ -533,6 +539,7 @@ export const SystemEventEnvelopeSchema = z.discriminatedUnion("type", [
   OfficialAgentStateChangedEventEnvelopeSchema,
   OfficialAgentDirtyFilesEventEnvelopeSchema,
   AgentTeamPromptSavedEventEnvelopeSchema,
+  ExternalRelayChangedEventSchema,
   ExternalControlResourceChangedEventEnvelopeSchema,
   ExternalControlWindowRequestEventEnvelopeSchema,
   BookIdentityUpdatedEventEnvelopeSchema,
@@ -604,6 +611,7 @@ export type SystemEventEnvelope =
   | z.infer<typeof OfficialAgentStateChangedEventEnvelopeSchema>
   | z.infer<typeof OfficialAgentDirtyFilesEventEnvelopeSchema>
   | z.infer<typeof AgentTeamPromptSavedEventEnvelopeSchema>
+  | z.infer<typeof ExternalRelayChangedEventSchema>
   | z.infer<typeof ExternalControlResourceChangedEventEnvelopeSchema>
   | z.infer<typeof ExternalControlWindowRequestEventEnvelopeSchema>
   | BookIdentityUpdatedEventEnvelope

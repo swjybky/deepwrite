@@ -4,7 +4,20 @@ import {
   validateRuntimeFiles
 } from "../apps/desktop/scripts/package-runtime-files.mjs";
 
-describe("packaged Core storage worker inventory", () => {
+const entryCount = REQUIRED_RUNTIME_FILES.filter((file) =>
+  file.endsWith(".js")
+).length;
+
+describe("packaged runtime inventory", () => {
+  it("requires the remote MCP connector in the package", () => {
+    const entry = "out/main/extras/external-relay/connector-entry.js";
+    expect(() =>
+      validateRuntimeFiles(
+        REQUIRED_RUNTIME_FILES.filter((file) => file !== entry),
+        () => ""
+      )
+    ).toThrow(entry);
+  });
   it("requires the window icon in the packaged renderer directory", () => {
     expect(() =>
       validateRuntimeFiles(
@@ -50,7 +63,7 @@ describe("packaged Core storage worker inventory", () => {
         ],
         (file) => sources.get(file) ?? ""
       ).checkedModules
-    ).toBe(7);
+    ).toBe(entryCount + 2);
   });
   it("ignores documentation import examples while checking executable module edges", () => {
     expect(
@@ -58,6 +71,6 @@ describe("packaged Core storage worker inventory", () => {
         REQUIRED_RUNTIME_FILES,
         () => "/** @param {import('./request').default} value */"
       ).checkedModules
-    ).toBe(5);
+    ).toBe(entryCount);
   });
 });

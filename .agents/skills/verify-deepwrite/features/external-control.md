@@ -1,11 +1,13 @@
 # 外部智能体与回收站
 
-最近实测：2026-12-05（新增 MCP 结构、上下文、绑定工具，dwtest 隔离实例及 MCP stdio 桥接）；设置和回收站界面路径于 2026-12-02 实测。
+最近实测：2026-12-06（远程 MCP 配对与本机批准）、2026-12-05（结构、上下文、绑定工具与 stdio 桥接）、2026-12-02（回收站）。
 
 用户在「设置 → 外部智能体」管理本机 MCP 接入：开关外部控制权限、查看各客户端接入命令、管理已允许的智能体列表（支持撤销）、查看外部智能体操作日志，以及在「回收站」恢复外部智能体删除的作品、资料库或团队。
 
 ## Sub-features
 
+- `external-relay-pair` 在「对外 MCP（实验性）」启用远程访问，核对转发服务，配对，查看在线状态、心跳和客户端配置。
+- `external-relay-approve` 在本机确认首次远程访问与单次操作，在面板撤销批准、断开或重新连接。
 - `external-panel-inspect` 打开「设置 → 外部智能体」，核对总开关、7 个客户端接入方式标签、已允许列表与最近操作记录。
 - `external-revoke-client` 对非 `deepwrite-dwtest` 的已允许客户端点击「撤销」，列表与 `external-control.json` 同步移除。
 - `external-trash-restore` 外部智能体通过 `manage_work` 删除作品后，在「回收站」点「恢复」，作品回到列表且从 `list_trash` 消失。
@@ -16,6 +18,9 @@
 ## How to get to it (user POV)
 
 - 「作 作者」→「设置」→「外部智能体」。
+- 在「对外 MCP（实验性）」勾选「允许远程 MCP 连接」，填写服务地址、设备 ID 和配对码。点击「配对并连接」，核对域名后点击「信任此服务并配对」。
+- 远程客户端首次连接时，在「允许远程客户端访问这台电脑？」中核对申请者、设备和授权 ID，点击「批准此客户端」或「拒绝」。
+- 有正在运行的远程任务和另一个已批准客户端时，可在「已启动的远程运行」中选择新持有人。确认前核对运行 ID、原持有人、新持有人及授权 ID。
 - 在「已允许的智能体」右侧点「撤销」移除客户端授权。
 - 在「回收站」对应条目的右侧点「恢复」还原被外部智能体删除的项目。
 - 外部控制接口：`list_trash`、`restore_trash_item`，以及新增的作品结构、上下文及绑定工具（无需点 UI）。
@@ -27,6 +32,7 @@ Preconditions:
 - 基线状态（见 README），公告已关闭。`external-control.json` 中已包含 `deepwrite-dwtest`（**绝不撤销**）。
 
 - **打标记。** `pnpm -s dwtest logs mark before-external`。
+- **对外 MCP。** 使用专用环境（如每条命令带 `--env relay-mvp`）和专为它签发的测试凭据。保存关闭态截图后，通过界面完成配对。执行 `pnpm -s dwtest ui wait --text 在线 --exact --env relay-mvp`。用真实 HTTP 客户端发起初始化并在本机批准。用 `ui snapshot --role region --name "对外 MCP（实验性）"` 核对设备地址、密钥尾号和最近心跳。客户端续期、吊销和设备重连时，分别核对新旧会话。证据不记录任何明文凭据。
 - **准备回收站测试作品。** 用控制接口创建并删除一部临时短篇：
   - `pnpm -s dwtest app call manage_work --args '{"action":"create","type":"short","title":"回收站测试","genre":"悬疑"}'`（记下返回 `id`）
   - `pnpm -s dwtest app call manage_work --args '{"action":"delete","workId":"<id>"}'`（返回值含 `trashId`）

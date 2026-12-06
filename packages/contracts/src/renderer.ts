@@ -1,3 +1,7 @@
+export type {
+  ExternalRelayOverview,
+  ExternalRelaySettingsIntent
+} from "./external-relay-settings";
 export type { ExternalControlOverview } from "./external-control/commands";
 export type {
   ExternalAgentRun,

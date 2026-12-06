@@ -63,6 +63,8 @@ const mainFileWriters = [
   "apps/desktop/src/extras/external-control/control-state-file.ts",
   "apps/desktop/src/extras/external-control/skill-install.ts",
   "apps/desktop/src/extras/external-control/trash-store.ts",
+  // Creates and removes the private directory for a one-time restart socket.
+  "apps/desktop/src/extras/external-relay/handoff.ts",
   "apps/desktop/src/main/academic-manuscript-export.ts",
   "apps/desktop/src/main/agent-team-package-service.ts",
   "apps/desktop/src/main/antigravity-install.ts",

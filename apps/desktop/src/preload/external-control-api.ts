@@ -22,6 +22,7 @@ function settingsCommand(
 }
 
 export const externalControl: ExternalControlPreloadApi = {
+  relaySettings: (intent) => callCommand("externalRelay.settings", intent),
   respond: (response) =>
     callVoidCommand(
       "externalControl.window_response",
