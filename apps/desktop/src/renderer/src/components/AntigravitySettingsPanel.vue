@@ -132,6 +132,9 @@ const executableTone = computed(() =>
 const install = computed(() => setup.value?.install);
 const installState = computed(() => install.value?.state ?? "idle");
 const showLocal = computed(() => executable.value?.source === "local");
+const usingLocal = computed(
+  () => showLocal.value && executableState.value === "ready"
+);
 const progress = computed(() => {
   const total = install.value?.totalBytes;
   return total
@@ -165,7 +168,7 @@ const checkInAccount = computed(() =>
 
 const runtimeAction = computed<{ action: Action; label: string } | undefined>(
   () => {
-    if (!setup.value?.platformSupported) return;
+    if (!setup.value?.platformSupported || usingLocal.value) return;
     const { version, error, retry } = install.value ?? {};
     switch (installState.value) {
       case "checking":
@@ -234,7 +237,9 @@ const detecting = computed(
   () => executableState.value === "checking" || pending.has("detect")
 );
 const downloading = computed(
-  () => installState.value === "downloading" || pending.has("download")
+  () =>
+    installState.value === "downloading" ||
+    (!usingLocal.value && pending.has("download"))
 );
 const installing = computed(
   () => installState.value === "installing" || pending.has("install")
@@ -246,6 +251,7 @@ const showInstallManaged = computed(
   () =>
     setup.value?.platformSupported &&
     showLocal.value &&
+    !usingLocal.value &&
     (installState.value === "idle" ||
       installState.value === "up_to_date" ||
       installState.value === "update_available" ||
@@ -499,7 +505,7 @@ onUnmounted(() => {
                   · {{ t(executable.source) }}</template
                 >
               </small>
-              <small v-if="setup && !setup.platformSupported">{{
+              <small v-if="setup && !setup.platformSupported && !usingLocal">{{
                 t("unsupported")
               }}</small>
               <small
@@ -602,7 +608,9 @@ onUnmounted(() => {
           </div>
           <div v-if="showLocal" class="settings-item antigravity-row">
             <span class="settings-item-text"
-              ><small>{{ t("localHint") }}</small></span
+              ><small>{{
+                t(usingLocal ? "localInUseHint" : "localHint")
+              }}</small></span
             >
             <div v-if="showInstallManaged" class="antigravity-actions">
               <button

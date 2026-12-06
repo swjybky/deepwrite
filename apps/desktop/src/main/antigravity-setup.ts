@@ -304,6 +304,9 @@ export class AntigravitySetup {
               )
           )
           .catch(() => ({ state: "missing" as const }));
+        if (this.detecting !== detect) return;
+        if (result.state === "ready" && result.source === "local")
+          await this.installer.useLocal();
         if (this.detecting === detect) this.executable = result;
       })
       .finally(() => {
@@ -314,6 +317,10 @@ export class AntigravitySetup {
       });
     this.detecting = detect;
     return detect;
+  }
+
+  private get usesLocalExecutable() {
+    return this.readyExecutable()?.source === "local";
   }
 
   private readyExecutable() {
@@ -572,6 +579,7 @@ export class AntigravitySetup {
     await this.detecting;
     this.requireEnabled();
     if (this.installing) throw new AntigravitySetupError("busy");
+    if (this.usesLocalExecutable) return this.snapshot();
     await this.installer.checkUpdate(
       this.executable?.state !== "missing"
         ? this.executable?.version
@@ -583,8 +591,10 @@ export class AntigravitySetup {
   async download() {
     this.requireEnabled();
     await this.load();
+    await this.detecting;
     this.requireEnabled();
     if (this.installing) throw new AntigravitySetupError("busy");
+    if (this.usesLocalExecutable) return this.snapshot();
     await this.installer.download();
     return this.snapshot();
   }
@@ -597,8 +607,10 @@ export class AntigravitySetup {
   async install() {
     this.requireEnabled();
     await this.load();
+    await this.detecting;
     this.requireEnabled();
     if (this.installing) throw new AntigravitySetupError("busy");
+    if (this.usesLocalExecutable) return this.snapshot();
     this.installing = true;
     try {
       if ((await this.installer.install()) && this.enabled)

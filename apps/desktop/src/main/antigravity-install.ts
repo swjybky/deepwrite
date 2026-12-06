@@ -110,6 +110,7 @@ export class AntigravityInstaller {
   private readonly exec: NonNullable<AntigravityInstallOptions["exec"]>;
   private restored: Promise<void> | undefined;
   private release: Release | undefined;
+  private checkController: AbortController | undefined;
   private downloaded: Download | undefined;
   private downloadJob:
     { controller: AbortController; done: Promise<void> } | undefined;
@@ -269,9 +270,12 @@ export class AntigravityInstaller {
   async checkUpdate(currentVersion: string | undefined) {
     await this.restore();
     if (this.inProgress) return;
+    const controller = new AbortController();
+    this.checkController = controller;
     this.update({ state: "checking" });
     try {
-      const release = await this.fetchManifest();
+      const release = await this.fetchManifest(controller.signal);
+      if (controller.signal.aborted) return;
       this.release = release;
       this.update({
         state:
@@ -283,13 +287,23 @@ export class AntigravityInstaller {
         checkedAt: new Date(this.now()).toISOString()
       });
     } catch (error) {
+      if (controller.signal.aborted) return;
       this.release = undefined;
       this.update({
         state: "failed",
         error: error instanceof InstallFailure ? error.reason : "other",
         checkedAt: new Date(this.now()).toISOString()
       });
+    } finally {
+      if (this.checkController === controller) this.checkController = undefined;
     }
+  }
+
+  async useLocal() {
+    this.checkController?.abort();
+    await this.cancelDownload();
+    this.release = undefined;
+    this.update({ state: "idle" });
   }
 
   async download() {

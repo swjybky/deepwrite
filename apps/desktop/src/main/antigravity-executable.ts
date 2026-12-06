@@ -227,6 +227,7 @@ export async function resolveAntigravityExecutable(
 ): Promise<AntigravityDetection> {
   const checked = new Set<string>();
   let old: AntigravityDetection | undefined;
+  let managed: AntigravityDetection | undefined;
   for await (const { path, source } of candidates(userDataPath, options)) {
     if (checked.has(path)) continue;
     checked.add(path);
@@ -243,9 +244,13 @@ export async function resolveAntigravityExecutable(
       supportsLogin,
       fingerprint: sha256Hex(JSON.stringify([source, path, version]))
     };
-    if (!belowMinimum && supportsLogin)
-      return { state: "ready", ...executable };
+    if (!belowMinimum && supportsLogin) {
+      const ready = { state: "ready" as const, ...executable };
+      if (source === "local") return ready;
+      managed = ready;
+      continue;
+    }
     old ??= { state: "too_old", ...executable };
   }
-  return old ?? { state: "missing" };
+  return managed ?? old ?? { state: "missing" };
 }

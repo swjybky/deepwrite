@@ -153,12 +153,20 @@ describe("Antigravity settings", () => {
     expect(root.content).not.toContain("未登录");
     expect(antigravity.catalog).not.toHaveBeenCalled();
 
+    expect(root.content).toContain("已默认使用本机 Antigravity CLI");
+    expect(root.button("在 DeepWrite 中安装")).toBeUndefined();
+    expect(root.button("检查更新")).toBeUndefined();
+    expect(antigravity.download).not.toHaveBeenCalled();
+
+    const missing = { ...installed, executable: { state: "missing" as const } };
+    publish(missing);
+    await nextTick();
     const download = deferred<typeof installed>();
     antigravity.download.mockReturnValueOnce(download.promise);
-    root.button("在 DeepWrite 中安装")!.click();
+    root.button("下载")!.click();
     expect(antigravity.download).toHaveBeenCalledOnce();
     publish({
-      ...installed,
+      ...missing,
       install: {
         state: "downloading",
         version: "1.5.20",
@@ -171,11 +179,11 @@ describe("Antigravity settings", () => {
     expect(root.content).toContain("42%");
     root.button("取消")!.click();
     expect(antigravity.cancelDownload).toHaveBeenCalledOnce();
-    download.resolve(installed);
+    download.resolve(missing);
     await settle();
 
     publish({
-      ...installed,
+      ...missing,
       runActive: true,
       install: { state: "downloaded", version: "1.5.20" }
     });
@@ -183,7 +191,7 @@ describe("Antigravity settings", () => {
     expect(root.button("安装")?.attrs.disabled).toBe(true);
     expect(root.content).toContain("结束后再安装");
     publish({
-      ...installed,
+      ...missing,
       install: {
         state: "failed",
         version: "1.5.20",
@@ -197,7 +205,7 @@ describe("Antigravity settings", () => {
     expect(antigravity.download).toHaveBeenCalledOnce();
     await settle();
     publish({
-      ...installed,
+      ...missing,
       install: { state: "failed", retry: "download", error: "checksum" }
     });
     await nextTick();

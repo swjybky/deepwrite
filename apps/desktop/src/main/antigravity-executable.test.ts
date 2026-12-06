@@ -58,7 +58,7 @@ async function sources() {
   return { options, paths, profile, managedRoot };
 }
 
-it("selects the override, then the managed binary, then PATH, then the read-only fallback", async () => {
+it("prefers available local installations and falls back to the managed binary", async () => {
   const { options, paths, profile, managedRoot } = await sources();
   const known = new Set(Object.values(paths));
   const probe = vi.fn(async (path: string) =>
@@ -81,12 +81,6 @@ it("selects the override, then the managed binary, then PATH, then the read-only
   expect(probe).toHaveBeenCalledExactlyOnceWith(paths.override);
   await expect(discover()).resolves.toMatchObject({
     state: "ready",
-    source: "managed",
-    path: paths.managed
-  });
-  await rm(join(managedRoot, "active.json"));
-  await expect(discover()).resolves.toMatchObject({
-    state: "ready",
     source: "local",
     path: paths.path
   });
@@ -96,6 +90,14 @@ it("selects the override, then the managed binary, then PATH, then the read-only
     source: "local",
     path: paths.fallback
   });
+  known.delete(paths.fallback);
+  await expect(discover()).resolves.toMatchObject({
+    state: "ready",
+    source: "managed",
+    path: paths.managed
+  });
+  await rm(join(managedRoot, "active.json"));
+  await expect(discover()).resolves.toEqual({ state: "missing" });
 });
 
 it("falls through old installations and returns too_old if no supported candidate remains", async () => {

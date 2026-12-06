@@ -24,6 +24,8 @@ export const antigravitySettingsT = registerFeatureMessages(
       managed: "DeepWrite 管理",
       local: "本机已有安装",
       localHint: "此程序不由 DeepWrite 管理，DeepWrite 不会更新它。",
+      localInUseHint:
+        "已默认使用本机 Antigravity CLI，无需重新安装。此程序不由 DeepWrite 管理，DeepWrite 不会更新它。",
       installManaged: "在 DeepWrite 中安装",
       checkUpdate: "检查更新",
       checking: "检查中…",
@@ -115,6 +117,8 @@ export const antigravitySettingsT = registerFeatureMessages(
       managed: "Managed by DeepWrite",
       local: "Existing local installation",
       localHint: "DeepWrite does not manage or update this copy.",
+      localInUseHint:
+        "Using the existing local Antigravity CLI by default. No installation is needed. DeepWrite does not manage or update this copy.",
       installManaged: "Install in DeepWrite",
       checkUpdate: "Check for updates",
       checking: "Checking…",

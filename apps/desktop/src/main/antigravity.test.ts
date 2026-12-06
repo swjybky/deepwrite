@@ -28,7 +28,10 @@ import {
   FolderCatalogStore
 } from "../utilities/folder-catalog-store.test-support";
 import * as antigravity from "./antigravity";
-import type { AntigravityDetection } from "./antigravity-executable";
+import {
+  antigravityToolRoot,
+  type AntigravityDetection
+} from "./antigravity-executable";
 import {
   fakeLoginProcess,
   googleLoginLink
@@ -1618,4 +1621,129 @@ it("persists, refreshes, clears, and safely backfills the Google account email w
   expect(restarted.request).not.toHaveBeenCalled();
   expect(restarted.fetch).not.toHaveBeenCalled();
   expect(await readFile(accountFile, "utf8")).toBe(legacyJson);
+});
+
+it("defaults to the usable local CLI and ignores queued managed operations without network requests", async () => {
+  const { setup, fetch, executable } = setupFixture();
+  setup.setEnabled(true);
+  const requests = await Promise.all([
+    setup.download(),
+    setup.checkUpdate(),
+    setup.install()
+  ]);
+  for (const state of requests)
+    expect(state).toMatchObject({
+      executable: {
+        state: "ready",
+        source: "local",
+        version: executable.version
+      },
+      install: { state: "idle" }
+    });
+  expect(fetch).not.toHaveBeenCalled();
+  await setup.catalog("refresh");
+  const run = await setup.beginRun(selection);
+  expect(run.executable).toBe(executable.path);
+  run.release();
+});
+
+const managedOptions = { platform: "win32" as const, arch: "x64" };
+const upgradeManifest = {
+  version: "1.5.25",
+  url: "https://storage.googleapis.com/antigravity-public/antigravity-cli/test.exe",
+  sha512: "a".repeat(128)
+};
+
+it("cancels a managed download when re-detection finds a usable local CLI", async () => {
+  const cancelled = vi.fn();
+  const fetch = vi.fn(async (url: string) =>
+    url.endsWith(".json")
+      ? Response.json(upgradeManifest)
+      : new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new Uint8Array([1, 2, 3]));
+            },
+            cancel: cancelled
+          })
+        )
+  );
+  const { setup, discover, executable } = setupFixture({
+    ...managedOptions,
+    fetch
+  });
+  discover.mockResolvedValue({ state: "missing" });
+  setup.setEnabled(true);
+  await setup.detect();
+  const pending = setup.download();
+  const downloads = join(
+    antigravityToolRoot(root, managedOptions),
+    "downloads"
+  );
+  await vi.waitFor(async () => {
+    expect(await readFile(join(downloads, "1.5.25.exe.part"))).toHaveLength(3);
+  });
+  discover.mockResolvedValue(executable);
+  await expect(setup.detect()).resolves.toMatchObject({
+    executable: { state: "ready", source: "local" },
+    install: { state: "idle" }
+  });
+  await pending;
+  expect(cancelled).toHaveBeenCalledOnce();
+  expect(await readdir(downloads)).toEqual([]);
+  expect((await setup.setupState()).install).toEqual({ state: "idle" });
+});
+
+it("does not restore a pending managed installation as active when local CLI is available", async () => {
+  const downloads = join(
+    antigravityToolRoot(root, managedOptions),
+    "downloads"
+  );
+  await mkdir(downloads, { recursive: true });
+  await writeFile(join(downloads, "1.5.25.exe"), "cached");
+  await writeFile(
+    join(downloads, "1.5.25.json"),
+    JSON.stringify({
+      ...upgradeManifest,
+      file: "1.5.25.exe",
+      bytes: 6
+    })
+  );
+  for (let restart = 0; restart < 2; restart += 1) {
+    const { setup, fetch } = setupFixture(managedOptions);
+    setup.setEnabled(true);
+    await expect(setup.detect()).resolves.toMatchObject({
+      executable: { state: "ready", source: "local" },
+      install: { state: "idle" }
+    });
+    await setup.install();
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await setup.setupState()).install).toEqual({ state: "idle" });
+  }
+  expect(await readdir(downloads)).toHaveLength(2);
+});
+
+it("ignores a late update check result after detecting the local CLI", async () => {
+  let complete!: (response: Response) => void;
+  const fetch = vi.fn(
+    (_url: string, _init: RequestInit) =>
+      new Promise<Response>((resolve) => {
+        complete = resolve;
+      })
+  );
+  const { setup, discover, executable } = setupFixture({
+    ...managedOptions,
+    fetch
+  });
+  discover.mockResolvedValue({ state: "missing" });
+  setup.setEnabled(true);
+  await setup.detect();
+  const checking = setup.checkUpdate();
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  discover.mockResolvedValue(executable);
+  await setup.detect();
+  expect(fetch.mock.calls[0]?.[1].signal?.aborted).toBe(true);
+  complete(Response.json(upgradeManifest));
+  await checking;
+  expect((await setup.setupState()).install).toEqual({ state: "idle" });
 });
