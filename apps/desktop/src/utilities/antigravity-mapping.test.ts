@@ -12,8 +12,10 @@ import { createHash } from "node:crypto";
 import {
   ANTIGRAVITY_MATERIAL_INDEX_PATH,
   ANTIGRAVITY_MATERIAL_RULE_PATH,
+  prepareAntigravityDirectories,
   prepareAntigravityMapping,
-  readMappingFiles
+  readMappingFiles,
+  resolveAntigravityWorkspaceRoot
 } from "./antigravity-mapping";
 import { LongWorkspaceService } from "./long-workspace-service";
 import {
@@ -733,6 +735,64 @@ describe("Antigravity Core mapping", () => {
       expect(indexContent).toContain("分类梗库条目-150-较长标题测试");
     } finally {
       await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("falls back to an isolated temp workspace root when an ancestor of profile has .git", async () => {
+    const outer = await realpath(await makeTemporaryRoot("dw-ag-git-parent-"));
+    const profile = join(outer, ".config", "deepwrite");
+    let fallbackRoot: string | undefined;
+    try {
+      await mkdir(join(outer, ".git"), { recursive: true });
+      await mkdir(profile, { recursive: true });
+
+      const dirs = await prepareAntigravityDirectories(profile);
+      fallbackRoot = dirs.workspaceRoot;
+      expect(dirs.home).toBe(join(profile, "antigravity", "home"));
+      expect(dirs.tmp).toBe(join(profile, "antigravity", "tmp"));
+      expect(dirs.workspaceRoot).not.toBe(join(profile, "antigravity"));
+      expect(dirs.cwd).toBe(join(dirs.workspaceRoot, "catalog"));
+
+      const store = new FolderCatalogStore({ userDataPath: profile });
+      await store.migrateSnapshot(catalogFixture());
+      const { cwd } = await prepareAntigravityMapping(
+        profile,
+        input,
+        store,
+        unusedLong
+      );
+      expect(cwd).toBe(join(dirs.workspaceRoot, "works", input.workId));
+
+      const manifest = await readMappingFiles(
+        join(cwd, ".deepwrite", "manifest.json"),
+        input.workId
+      );
+      const material = manifest.find(({ kind }) => kind === "material")!;
+      await writeFile(join(cwd, material.path), "Fallback isolated copy");
+      const changes = await antigravityMappingChanges(
+        profile,
+        input.workId,
+        store,
+        unusedLong
+      );
+      expect(changes).toEqual([
+        expect.objectContaining({
+          path: material.path,
+          libraryId: "material-existing",
+          conflict: false
+        })
+      ]);
+
+      await expect(
+        resolveAntigravityWorkspaceRoot(profile, { fallbackBase: outer })
+      ).rejects.toThrow(
+        "Antigravity profile cannot inherit external workspace rules."
+      );
+    } finally {
+      if (fallbackRoot) {
+        await rm(fallbackRoot, { recursive: true, force: true });
+      }
+      await rm(outer, { recursive: true, force: true });
     }
   });
 });

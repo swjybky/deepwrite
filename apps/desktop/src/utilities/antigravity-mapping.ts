@@ -6,6 +6,7 @@ import {
   realpath,
   unlink
 } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
   sha256Hex,
@@ -109,18 +110,50 @@ export async function mappingLocation(
   return join(current, fileName);
 }
 
-async function assertIsolatedAncestors(start: string) {
+async function pathExists(path: string) {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+async function hasExternalWorkspaceAncestors(start: string) {
   for (let parent = start; ; parent = dirname(parent)) {
     if (
-      (await inspectMappingPath(join(parent, "AGENTS.md"))) ||
-      (await inspectMappingPath(join(parent, ".git")))
+      (await pathExists(join(parent, "AGENTS.md"))) ||
+      (await pathExists(join(parent, ".git")))
     ) {
-      throw new Error(
-        "Antigravity profile cannot inherit external workspace rules."
-      );
+      return true;
     }
     if (dirname(parent) === parent) break;
   }
+  return false;
+}
+
+async function assertIsolatedAncestors(start: string) {
+  if (await hasExternalWorkspaceAncestors(start)) {
+    throw new Error(
+      "Antigravity profile cannot inherit external workspace rules."
+    );
+  }
+}
+
+export async function resolveAntigravityWorkspaceRoot(
+  profileRoot: string,
+  options: { create?: boolean; fallbackBase?: string } = {}
+) {
+  const defaultRoot = join(profileRoot, "antigravity");
+  if (!(await hasExternalWorkspaceAncestors(defaultRoot))) return defaultRoot;
+  const fallbackRoot = join(
+    await realpath(options.fallbackBase ?? tmpdir()),
+    `deepwrite-antigravity-${hash(profileRoot).slice(0, 16)}`
+  );
+  await assertIsolatedAncestors(fallbackRoot);
+  if (options.create !== false) await directory(fallbackRoot);
+  return fallbackRoot;
 }
 
 export async function prepareAntigravityDirectories(profile: string) {
@@ -128,14 +161,15 @@ export async function prepareAntigravityDirectories(profile: string) {
   const root = await directory(join(profileRoot, "antigravity"));
   const home = await directory(join(root, "home"));
   const tmp = await directory(join(root, "tmp"));
-  const cwd = await directory(join(root, "catalog"));
+  const workspaceRoot = await resolveAntigravityWorkspaceRoot(profileRoot);
+  const cwd = await directory(join(workspaceRoot, "catalog"));
   await assertIsolatedAncestors(cwd);
   const config = await directory(join(home, "config"));
   const mcp = join(config, "mcp_config.json");
   const emptyMcp = '{"mcpServers":{}}\n';
   if ((await readMappedFile(mcp))?.toString("utf8") !== emptyMcp)
     await writeFileAtomic(mcp, emptyMcp);
-  return { root, home, tmp, cwd };
+  return { root, workspaceRoot, home, tmp, cwd };
 }
 
 const slug = (name: string, id: string, native = false) =>
@@ -255,8 +289,9 @@ async function retireLegacyToolConfig(cwd: string) {
 }
 
 async function prepareWorkDirectories(profile: string, workId: string) {
-  const { root, home, tmp } = await prepareAntigravityDirectories(profile);
-  const works = await directory(join(root, "works"));
+  const { root, workspaceRoot, home, tmp } =
+    await prepareAntigravityDirectories(profile);
+  const works = await directory(join(workspaceRoot, "works"));
   await assertIsolatedAncestors(works);
   const name = workId.replaceAll(":", "%3A");
   const cwd = await directory(join(works, name));

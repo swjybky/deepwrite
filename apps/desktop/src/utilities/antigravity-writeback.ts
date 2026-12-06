@@ -21,11 +21,13 @@ import {
 } from "./folder-catalog-store";
 import {
   SKILL_HEADER,
+  inspectMappingPath,
   mappedLibraryContent,
   mappingLocation,
   readMappedFile,
   readMappingBase,
   readMappingFiles,
+  resolveAntigravityWorkspaceRoot,
   writeMappingBase,
   writeMappingFiles,
   type ManifestEntry
@@ -89,14 +91,19 @@ async function openMapping(
     )
   )
     throw new Error("Antigravity requires an existing short or script work.");
-  const root = await realpath(profile);
-  const relative = `antigravity/works/${workId}`;
-  const cwd = join(root, relative);
-  const manifestPath = await mappingLocation(
-    root,
-    `${relative}/.deepwrite/manifest.json`,
-    false
-  );
+  const profileRoot = await realpath(profile);
+  const workspaceRoot = await resolveAntigravityWorkspaceRoot(profileRoot, {
+    create: false
+  });
+  const relative = `works/${workId}`;
+  const cwd = join(workspaceRoot, relative);
+  const manifestPath = (await inspectMappingPath(workspaceRoot))?.isDirectory()
+    ? await mappingLocation(
+        workspaceRoot,
+        `${relative}/.deepwrite/manifest.json`,
+        false
+      )
+    : undefined;
   return {
     index,
     cwd,
