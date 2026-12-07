@@ -5,6 +5,9 @@ import {
   OfficialAgentCoreWritebackResultSchema,
   OfficialAgentMappingBundleSchema,
   OfficialAgentPingResultSchema,
+  OfficialAgentConnectionErrorCodeSchema,
+  OFFICIAL_AGENT_HANDSHAKE_BUDGET_MS,
+  OFFICIAL_AGENT_TEST_TIMEOUT_MS,
   OfficialAgentSyncWorkResultSchema,
   SystemEventEnvelopeSchema,
   createEnvelope,
@@ -538,7 +541,7 @@ export async function syncOfficialAgentWork(
       treeHash: bundle.treeHash,
       sources: bundle.sources
     }),
-    60_000
+    OFFICIAL_AGENT_HANDSHAKE_BUDGET_MS + 60_000
   );
   if (syncResult.status !== "accepted") {
     throw new OfficialAgentConfigError(
@@ -743,11 +746,13 @@ export async function handleOfficialAgentCommands(
           connectionStatus: "connecting",
           lastError: undefined
         });
+        let stage: "ticket_error" | "connection_failed" = "ticket_error";
         try {
           const ticket = await resolveOfficialAgentSessionTicket(ctx, {
             hostId: command.payload.hostId,
             forceRefresh: true
           });
+          stage = "connection_failed";
           const pingCommandResult = await ctx.request(
             "agent",
             officialAgentInternalCommand("agent.official_agent_ping", {
@@ -757,12 +762,16 @@ export async function handleOfficialAgentCommands(
               token: ticket.token,
               tokenExpiresAt: ticket.expiresAt
             }),
-            15_000
+            OFFICIAL_AGENT_TEST_TIMEOUT_MS
           );
           if (pingCommandResult.status !== "accepted") {
             const state = await ctx.store.updateSnapshot({
               connectionStatus: "error",
               latencyMs: undefined,
+              lastErrorCode:
+                OfficialAgentConnectionErrorCodeSchema.safeParse(
+                  pingCommandResult.error.code
+                ).data ?? "connection_failed",
               lastError:
                 pingCommandResult.error.message ||
                 "官方智能体节点连接测试失败。"
@@ -776,6 +785,7 @@ export async function handleOfficialAgentCommands(
             const state = await ctx.store.updateSnapshot({
               connectionStatus: "error",
               latencyMs: ping.latencyMs,
+              lastErrorCode: "connection_failed",
               lastError: "官方智能体节点连接测试未通过。"
             });
             return accepted(state);
@@ -792,6 +802,7 @@ export async function handleOfficialAgentCommands(
           const state = await ctx.store.updateSnapshot({
             connectionStatus: "error",
             latencyMs: undefined,
+            lastErrorCode: stage,
             lastError:
               error instanceof Error && error.message
                 ? error.message
@@ -882,7 +893,7 @@ export async function handleOfficialAgentCommands(
                     discardPaths: parsed.discardPaths
                   }
                 ),
-                30_000
+                OFFICIAL_AGENT_HANDSHAKE_BUDGET_MS + 60_000
               );
               if (ackResult.status !== "accepted") {
                 ctx.warn?.(

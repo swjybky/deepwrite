@@ -1,14 +1,24 @@
 import type { OfficialAgentCredentialScope } from "@deepwrite/contracts";
 import { zstdCompressSync } from "node:zlib";
+import WebSocket from "ws";
 import {
   OfficialAgentPingResultSchema,
+  OFFICIAL_AGENT_AUTH_TIMEOUT_MS,
+  OFFICIAL_AGENT_PING_TIMEOUT_MS,
+  OFFICIAL_AGENT_PROXY_RESOLVE_TIMEOUT_MS,
+  OFFICIAL_AGENT_TOKEN_REFRESH_TIMEOUT_MS,
   type OfficialAgentPingResult
 } from "@deepwrite/contracts";
 import { record } from "./antigravity-permission";
+import {
+  openOfficialAgentSocket,
+  redactOfficialAgentDiagnostic,
+  OfficialAgentTransportError,
+  type OfficialAgentProxyResolver
+} from "./official-agent-ws-transport";
 
 export const OFFICIAL_AGENT_PROTOCOL_VERSION = 1 as const;
 const OFFICIAL_AGENT_CLIENT_VERSION = "1.10.0";
-const AUTH_TIMEOUT_MS = 10_000;
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
 const MAX_MISSED_HEARTBEATS = 3;
 const INITIAL_RECONNECT_DELAY_MS = 1_000;
@@ -119,6 +129,7 @@ export interface OfficialAgentWsClientOptions {
   token: string;
   tokenExpiresAt: string;
   refreshToken?: OfficialAgentTokenRefresher | undefined;
+  resolveProxy?: OfficialAgentProxyResolver | undefined;
   now?: (() => number) | undefined;
 }
 
@@ -159,6 +170,7 @@ export class OfficialAgentProtocolError extends Error {
 
 interface PendingRequest {
   channel: "ctrl" | "sync" | "blob";
+  expectsPong?: boolean;
   resolve(payload: Record<string, unknown>): void;
   reject(error: Error): void;
   timer: NodeJS.Timeout;
@@ -289,7 +301,12 @@ export class OfficialAgentWsClient {
   private tokenValue: string;
   private tokenExpiresAtValue: string;
   private refreshTokenFn?: OfficialAgentTokenRefresher | undefined;
+  private resolveProxyFn?: OfficialAgentProxyResolver | undefined;
   private readonly now: () => number;
+  private connectionProxyKey: string | undefined;
+  private connectionRoutes: string[] = [];
+  private connectionToken = "";
+  private connectionAbort: AbortController | null = null;
 
   private ws: WebSocket | null = null;
   private authenticated = false;
@@ -315,6 +332,7 @@ export class OfficialAgentWsClient {
     this.tokenValue = options.token;
     this.tokenExpiresAtValue = options.tokenExpiresAt;
     this.refreshTokenFn = options.refreshToken;
+    this.resolveProxyFn = options.resolveProxy;
     this.now = options.now ?? (() => Date.now());
   }
 
@@ -334,7 +352,7 @@ export class OfficialAgentWsClient {
     next: Partial<
       Pick<
         OfficialAgentWsClientOptions,
-        "wsUrl" | "token" | "tokenExpiresAt" | "refreshToken"
+        "wsUrl" | "token" | "tokenExpiresAt" | "refreshToken" | "resolveProxy"
       >
     >
   ): void {
@@ -342,6 +360,7 @@ export class OfficialAgentWsClient {
     if (next.token) this.tokenValue = next.token;
     if (next.tokenExpiresAt) this.tokenExpiresAtValue = next.tokenExpiresAt;
     if (next.refreshToken) this.refreshTokenFn = next.refreshToken;
+    if (next.resolveProxy) this.resolveProxyFn = next.resolveProxy;
   }
 
   isClosed(): boolean {
@@ -362,16 +381,96 @@ export class OfficialAgentWsClient {
     return expiresMs - this.now() < WS_TOKEN_REFRESH_MARGIN_MS;
   }
 
+  private diagnostic(message: string): string {
+    return redactOfficialAgentDiagnostic(message, [
+      this.tokenValue,
+      this.connectionToken,
+      this.wsUrlValue,
+      ...this.connectionRoutes.filter((route) => route !== "DIRECT")
+    ]);
+  }
+
+  private async withPhaseTimeout<T>(
+    promise: Promise<T>,
+    timeoutMs: number,
+    code: string,
+    message: string
+  ): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    const signal = this.connectionAbort?.signal;
+    let onAbort: (() => void) | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(
+            () => reject(new OfficialAgentProtocolError(message, code)),
+            timeoutMs
+          );
+          onAbort = () =>
+            reject(
+              new OfficialAgentProtocolError("Connection cancelled.", "closed")
+            );
+          signal?.addEventListener("abort", onAbort, { once: true });
+          if (signal?.aborted) onAbort();
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+      if (onAbort) signal?.removeEventListener("abort", onAbort);
+    }
+  }
+
   private async renewToken(): Promise<boolean> {
     if (!this.refreshTokenFn) return false;
-    const renewed = await this.refreshTokenFn(this.hostId);
-    if (!renewed.token) return false;
+    let renewed;
+    try {
+      renewed = await this.withPhaseTimeout(
+        this.refreshTokenFn(this.hostId),
+        OFFICIAL_AGENT_TOKEN_REFRESH_TIMEOUT_MS,
+        "token_refresh_failed",
+        "Official Agent ticket refresh timed out."
+      );
+    } catch (error) {
+      throw new OfficialAgentProtocolError(
+        this.diagnostic(error instanceof Error ? error.message : String(error)),
+        error instanceof OfficialAgentProtocolError
+          ? error.code
+          : "token_refresh_failed"
+      );
+    }
+    if (!renewed.token)
+      throw new OfficialAgentProtocolError(
+        "Ticket refresh returned no token.",
+        "token_refresh_failed"
+      );
     this.tokenValue = renewed.token;
     this.tokenExpiresAtValue = renewed.expiresAt;
     if (renewed.wsUrl) {
       this.wsUrlValue = renewed.wsUrl;
     }
     return true;
+  }
+
+  private async resolveRoutes(): Promise<string[]> {
+    if (!this.resolveProxyFn) return ["DIRECT"];
+    try {
+      const routes = await this.withPhaseTimeout(
+        this.resolveProxyFn(this.wsUrlValue),
+        OFFICIAL_AGENT_PROXY_RESOLVE_TIMEOUT_MS,
+        "proxy_resolution_failed",
+        "Proxy resolution timed out."
+      );
+      if (!routes.length) throw new Error("No permitted proxy route.");
+      return routes;
+    } catch (error) {
+      throw new OfficialAgentTransportError(
+        error instanceof OfficialAgentProtocolError && error.code === "closed"
+          ? "closed"
+          : "proxy_resolution_failed",
+        this.diagnostic(error instanceof Error ? error.message : String(error))
+      );
+    }
   }
 
   async ensureConnected(): Promise<OfficialAgentAuthInfo> {
@@ -381,123 +480,153 @@ export class OfficialAgentWsClient {
         "closed"
       );
     }
-    if (
-      this.ws &&
-      this.ws.readyState === WebSocket.OPEN &&
-      this.authenticated &&
-      this.authInfo
-    ) {
-      return this.authInfo;
-    }
+    if (this.connectPromise) return this.connectPromise;
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
-    if (this.connectPromise) {
-      return this.connectPromise;
-    }
     this.authFailed = false;
-    this.connectPromise = this.connectWithTokenRenewal().finally(() => {
-      this.connectPromise = null;
-    });
+    this.connectionAbort = new AbortController();
+    this.connectPromise = this.connectWithTokenRenewal()
+      .catch((error: unknown) => {
+        if (error instanceof OfficialAgentAuthError) {
+          this.authFailed = true;
+          this.notifyRunsOfFatalError(error.code, error.message);
+        }
+        if (
+          !this.authenticated &&
+          this.everAuthenticated &&
+          !this.closed &&
+          !this.authFailed
+        ) {
+          this.scheduleReconnect();
+        }
+        throw error;
+      })
+      .finally(() => {
+        this.connectionAbort = null;
+        this.connectPromise = null;
+      });
     return this.connectPromise;
   }
 
   private async connectWithTokenRenewal(): Promise<OfficialAgentAuthInfo> {
-    let renewedBeforeConnect = false;
-    if (this.tokenNeedsRefresh() && this.refreshTokenFn) {
+    let routes: string[] | undefined;
+    let resolvedUrl: string | undefined;
+    if (
+      this.ws?.readyState === WebSocket.OPEN &&
+      this.authenticated &&
+      this.authInfo
+    ) {
+      resolvedUrl = this.wsUrlValue;
       try {
-        renewedBeforeConnect = await this.renewToken();
-      } catch {
-        // Proceed with current token; gateway will answer token_expired if truly expired.
+        routes = await this.resolveRoutes();
+      } catch (error) {
+        this.disconnectCurrentSocket(
+          "Proxy configuration could not be resolved."
+        );
+        throw error;
       }
+      if (
+        this.ws?.readyState === WebSocket.OPEN &&
+        this.authenticated &&
+        this.connectionProxyKey === JSON.stringify([resolvedUrl, routes])
+      ) {
+        return this.authInfo;
+      }
+      // Keep run subscriptions so the new authenticated socket can reattach.
+      this.disconnectCurrentSocket("Proxy configuration changed.");
     }
 
+    let refreshAttempted = false;
+    let refreshFailure: unknown;
+    if (this.tokenNeedsRefresh() && this.refreshTokenFn) {
+      refreshAttempted = true;
+      try {
+        await this.renewToken();
+      } catch (error) {
+        // The gateway may still accept the current ticket. Keep the refresh
+        // failure if the gateway confirms the ticket is expired.
+        refreshFailure = error;
+      }
+    }
+    if (this.closed)
+      throw new OfficialAgentProtocolError("Connection cancelled.", "closed");
+    if (!routes || resolvedUrl !== this.wsUrlValue)
+      routes = await this.resolveRoutes();
+
     try {
-      return await this.openAndAuthenticate();
+      return await this.openAndAuthenticate(routes);
     } catch (error) {
       if (
         error instanceof OfficialAgentAuthError &&
         error.code === "token_expired" &&
+        refreshFailure
+      ) {
+        throw refreshFailure;
+      }
+      if (
+        error instanceof OfficialAgentAuthError &&
+        error.code === "token_expired" &&
         this.refreshTokenFn &&
-        !renewedBeforeConnect &&
+        !refreshAttempted &&
         !this.closed
       ) {
         this.authFailed = false;
         await this.renewToken();
-        try {
-          return await this.openAndAuthenticate();
-        } catch (retryError) {
-          if (retryError instanceof OfficialAgentAuthError) {
-            this.authFailed = true;
-          }
-          throw retryError;
-        }
-      }
-      if (error instanceof OfficialAgentAuthError) {
-        this.authFailed = true;
+        return this.openAndAuthenticate(await this.resolveRoutes());
       }
       throw error;
     }
   }
 
-  private openAndAuthenticate(): Promise<OfficialAgentAuthInfo> {
+  private disconnectCurrentSocket(reason: string): void {
+    this.stopHeartbeat();
+    const ws = this.ws;
+    this.ws = null;
+    this.authenticated = false;
+    this.rejectPendingRequests(
+      new OfficialAgentProtocolError(reason, "disconnected")
+    );
+    ws?.terminate();
+  }
+
+  private async openAndAuthenticate(
+    routes: string[]
+  ): Promise<OfficialAgentAuthInfo> {
+    const signal = this.connectionAbort!.signal;
+    if (this.closed) {
+      throw new OfficialAgentProtocolError("Connection cancelled.", "closed");
+    }
+
+    this.disconnectCurrentSocket("Connection replaced.");
+    this.connectionRoutes = routes;
+    this.connectionToken = this.tokenValue;
+    const ws = await openOfficialAgentSocket(this.wsUrlValue, routes, signal, [
+      this.tokenValue,
+      this.wsUrlValue
+    ]);
+    if (this.closed || signal.aborted) {
+      ws.terminate();
+      throw new OfficialAgentProtocolError("Connection cancelled.", "closed");
+    }
+    this.connectionProxyKey = JSON.stringify([this.wsUrlValue, routes]);
     return new Promise<OfficialAgentAuthInfo>((resolve, reject) => {
-      if (this.closed) {
-        reject(
-          new OfficialAgentProtocolError(
-            "Official Agent WebSocket client is closed.",
-            "closed"
-          )
-        );
-        return;
-      }
-
-      this.stopHeartbeat();
-      if (this.ws) {
-        try {
-          this.ws.close();
-        } catch {
-          // Ignore close errors on stale socket.
-        }
-        this.ws = null;
-      }
-
-      let ws: WebSocket;
-      try {
-        ws = new globalThis.WebSocket(this.wsUrlValue);
-        ws.binaryType = "arraybuffer";
-      } catch (error) {
-        reject(
-          error instanceof Error
-            ? error
-            : new OfficialAgentProtocolError(
-                "Failed to open Official Agent WebSocket.",
-                "connect_failed"
-              )
-        );
-        return;
-      }
-
       this.ws = ws;
       this.authenticated = false;
       const authReqId = this.allocateId("auth");
       let settled = false;
-      let opened = false;
 
       const finishReject = (error: Error) => {
         if (settled) return;
         settled = true;
         clearTimeout(authTimer);
+        signal.removeEventListener("abort", onAbort);
         if (this.ws === ws) {
           this.ws = null;
           this.authenticated = false;
         }
-        try {
-          ws.close();
-        } catch {
-          // Ignore close errors.
-        }
+        ws.terminate();
         reject(error);
       };
 
@@ -520,11 +649,11 @@ export class OfficialAgentWsClient {
             "identity_changed"
           );
           finishReject(error);
-          this.notifyRunsOfFatalError(error.code, error.message);
           return;
         }
         settled = true;
         clearTimeout(authTimer);
+        signal.removeEventListener("abort", onAbort);
         this.authenticated = true;
         this.everAuthenticated = true;
         this.authInfo = info;
@@ -535,53 +664,24 @@ export class OfficialAgentWsClient {
         resolve(info);
       };
 
+      const onAbort = () =>
+        finishReject(
+          new OfficialAgentProtocolError("Connection cancelled.", "closed")
+        );
       const authTimer = setTimeout(() => {
-        if (!opened) {
-          finishReject(
-            new OfficialAgentProtocolError(
-              "Official Agent WebSocket connection timed out. Check your network or proxy settings.",
-              "connect_timeout"
-            )
-          );
-          return;
-        }
         finishReject(
           new OfficialAgentProtocolError(
             "Official Agent authentication timed out.",
             "auth_timeout"
           )
         );
-      }, AUTH_TIMEOUT_MS);
+      }, OFFICIAL_AGENT_AUTH_TIMEOUT_MS);
 
-      ws.addEventListener("open", () => {
-        opened = true;
-        if (this.closed || this.ws !== ws) {
-          finishReject(
-            new OfficialAgentProtocolError("Connection cancelled.", "closed")
-          );
-          return;
-        }
-        const authFrame: OfficialAgentCloudFrame = {
-          v: OFFICIAL_AGENT_PROTOCOL_VERSION,
-          ch: "ctrl",
-          id: authReqId,
-          op: "auth",
-          payload: {
-            token: this.tokenValue,
-            clientVersion: OFFICIAL_AGENT_CLIENT_VERSION,
-            protocolVersion: OFFICIAL_AGENT_PROTOCOL_VERSION
-          }
-        };
-        try {
-          ws.send(JSON.stringify(authFrame));
-        } catch (error) {
-          finishReject(
-            error instanceof Error
-              ? error
-              : new OfficialAgentProtocolError("Failed to send auth frame.")
-          );
-        }
-      });
+      signal.addEventListener("abort", onAbort, { once: true });
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
 
       ws.addEventListener("message", (event) => {
         if (this.ws !== ws) return;
@@ -657,7 +757,15 @@ export class OfficialAgentWsClient {
               typeof frame.payload.message === "string" && frame.payload.message
                 ? frame.payload.message
                 : "Official Agent authentication failed.";
-            finishReject(new OfficialAgentAuthError(message, code));
+            finishReject(
+              new OfficialAgentAuthError(
+                this.diagnostic(message),
+                /^[a-z][a-z0-9_]{0,63}$/u.test(code) &&
+                  this.diagnostic(code) === code
+                  ? code
+                  : "auth_error"
+              )
+            );
             return;
           }
         }
@@ -665,43 +773,76 @@ export class OfficialAgentWsClient {
         this.dispatchFrame(frame);
       });
 
-      ws.addEventListener("error", () => {
+      let socketError: string | undefined;
+      ws.addEventListener("error", (event) => {
+        const detail = this.diagnostic(
+          event.message || "WebSocket connection failed."
+        );
+        socketError = detail;
         if (!settled) {
-          finishReject(
-            new OfficialAgentProtocolError(
-              "Official Agent WebSocket connection failed.",
-              "network_error"
-            )
-          );
+          finishReject(new OfficialAgentProtocolError(detail, "auth_error"));
         }
       });
 
       ws.addEventListener("close", (event) => {
-        if (this.ws === ws) {
+        const current = this.ws === ws;
+        if (current) {
           this.ws = null;
           this.authenticated = false;
           this.stopHeartbeat();
         }
+        const detail = this.diagnostic(
+          socketError ||
+            event.reason ||
+            `WebSocket closed (code ${event.code}).`
+        );
         if (!settled) {
-          finishReject(
-            new OfficialAgentProtocolError(
-              event.reason ||
-                "Official Agent WebSocket closed during handshake.",
-              "connection_closed"
-            )
-          );
+          finishReject(new OfficialAgentProtocolError(detail, "auth_error"));
           return;
         }
+        // A late close from a replaced connection must not reject requests on
+        // the new socket or schedule an unnecessary reconnect.
+        if (!current) return;
         this.rejectPendingRequests(
-          new OfficialAgentProtocolError(
-            event.reason || "Official Agent WebSocket disconnected.",
-            "disconnected"
-          )
+          new OfficialAgentProtocolError(detail, "disconnected")
         );
         if (!this.closed && !this.authFailed && this.everAuthenticated) {
           this.scheduleReconnect();
         }
       });
+
+      if (ws.readyState !== WebSocket.OPEN) {
+        finishReject(
+          new OfficialAgentProtocolError(
+            "WebSocket closed before authentication.",
+            "auth_error"
+          )
+        );
+        return;
+      }
+      const authFrame: OfficialAgentCloudFrame = {
+        v: OFFICIAL_AGENT_PROTOCOL_VERSION,
+        ch: "ctrl",
+        id: authReqId,
+        op: "auth",
+        payload: {
+          token: this.connectionToken,
+          clientVersion: OFFICIAL_AGENT_CLIENT_VERSION,
+          protocolVersion: OFFICIAL_AGENT_PROTOCOL_VERSION
+        }
+      };
+      try {
+        ws.send(JSON.stringify(authFrame));
+      } catch (error) {
+        finishReject(
+          new OfficialAgentProtocolError(
+            this.diagnostic(
+              error instanceof Error ? error.message : String(error)
+            ),
+            "auth_error"
+          )
+        );
+      }
     });
   }
 
@@ -714,8 +855,9 @@ export class OfficialAgentWsClient {
     const effectiveInterval = Math.max(25, intervalMs);
     const pingTimeoutMs =
       effectiveInterval >= 1_000
-        ? Math.min(10_000, Math.floor(effectiveInterval * 0.8))
+        ? OFFICIAL_AGENT_PING_TIMEOUT_MS
         : Math.max(25, effectiveInterval);
+    const heartbeatSocket = this.ws;
 
     this.heartbeatTimer = setInterval(() => {
       if (
@@ -728,9 +870,12 @@ export class OfficialAgentWsClient {
         return;
       }
       this.heartbeatInFlight = true;
-      const startedAt = performance.now();
-      void this.sendControlPing(pingTimeoutMs)
-        .then(() => {
+      void this.ensureConnected()
+        .then(async () => {
+          if (this.ws !== heartbeatSocket) return;
+          const startedAt = performance.now();
+          await this.sendControlPing(pingTimeoutMs);
+          if (this.ws !== heartbeatSocket) return;
           this.lastRttMs = Math.max(
             0,
             Math.round(performance.now() - startedAt)
@@ -738,7 +883,8 @@ export class OfficialAgentWsClient {
           this.missedHeartbeats = 0;
         })
         .catch(() => {
-          if (this.closed || !this.authenticated) return;
+          if (this.closed || !this.authenticated || this.ws !== heartbeatSocket)
+            return;
           this.missedHeartbeats += 1;
           if (this.missedHeartbeats >= MAX_MISSED_HEARTBEATS) {
             this.missedHeartbeats = 0;
@@ -746,7 +892,7 @@ export class OfficialAgentWsClient {
           }
         })
         .finally(() => {
-          this.heartbeatInFlight = false;
+          if (this.ws === heartbeatSocket) this.heartbeatInFlight = false;
         });
     }, effectiveInterval);
     this.heartbeatTimer.unref?.();
@@ -779,13 +925,7 @@ export class OfficialAgentWsClient {
   private forceReconnect(): void {
     this.stopHeartbeat();
     const ws = this.ws;
-    if (ws) {
-      try {
-        ws.close(4000, "Heartbeat timeout");
-      } catch {
-        // Ignore close errors.
-      }
-    }
+    ws?.terminate();
   }
 
   private scheduleReconnect(): void {
@@ -799,11 +939,7 @@ export class OfficialAgentWsClient {
       this.reconnectTimer = null;
       if (this.closed || this.authFailed) return;
       void this.ensureConnected().catch((error: unknown) => {
-        if (error instanceof OfficialAgentAuthError) {
-          this.authFailed = true;
-          this.notifyRunsOfFatalError(error.code, error.message);
-          return;
-        }
+        if (error instanceof OfficialAgentAuthError) return;
         if (!this.closed && !this.authFailed) {
           this.scheduleReconnect();
         }
@@ -857,8 +993,21 @@ export class OfficialAgentWsClient {
                 : `Gateway control error (${frame.op}).`;
             pending.reject(
               frame.op === "auth.error"
-                ? new OfficialAgentAuthError(message, code)
-                : new OfficialAgentProtocolError(message, code)
+                ? new OfficialAgentAuthError(
+                    this.diagnostic(message),
+                    this.diagnostic(code)
+                  )
+                : new OfficialAgentProtocolError(
+                    this.diagnostic(message),
+                    pending.expectsPong ? "ping_error" : this.diagnostic(code)
+                  )
+            );
+          } else if (pending.expectsPong && frame.op !== "pong") {
+            pending.reject(
+              new OfficialAgentProtocolError(
+                "Gateway returned an unexpected Ping response.",
+                "ping_error"
+              )
             );
           } else {
             pending.resolve(frame.payload);
@@ -963,24 +1112,50 @@ export class OfficialAgentWsClient {
         this.pending.delete(id);
         reject(
           new OfficialAgentProtocolError(
-            `Official Agent ${channel} request timed out.`,
-            "timeout"
+            frame.ch === "ctrl" && frame.op === "ping"
+              ? "Official Agent Ping timed out."
+              : `Official Agent ${channel} request timed out.`,
+            frame.ch === "ctrl" && frame.op === "ping"
+              ? "ping_timeout"
+              : "timeout"
           )
         );
       }, timeoutMs);
-      this.pending.set(id, { channel, resolve, reject, timer });
+      this.pending.set(id, {
+        channel,
+        resolve,
+        reject,
+        timer,
+        expectsPong: frame.ch === "ctrl" && frame.op === "ping"
+      });
       try {
         this.ws.send(JSON.stringify(frame));
       } catch (error) {
         clearTimeout(timer);
         this.pending.delete(id);
         reject(
-          error instanceof Error
-            ? error
-            : new OfficialAgentProtocolError("Failed to send frame.")
+          new OfficialAgentProtocolError(
+            this.diagnostic(
+              error instanceof Error ? error.message : String(error)
+            ),
+            "network_error"
+          )
         );
       }
     });
+  }
+
+  async testPing(): Promise<{
+    auth: OfficialAgentAuthInfo;
+    latencyMs: number;
+  }> {
+    const auth = await this.ensureConnected();
+    const startedAt = performance.now();
+    await this.sendControlPing(OFFICIAL_AGENT_PING_TIMEOUT_MS);
+    return {
+      auth,
+      latencyMs: Math.max(0, Math.round(performance.now() - startedAt))
+    };
   }
 
   async requestCtrl(
@@ -1122,6 +1297,7 @@ export class OfficialAgentWsClient {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.connectionAbort?.abort();
     this.authenticated = false;
     this.stopHeartbeat();
     if (this.reconnectTimer) {
@@ -1138,13 +1314,7 @@ export class OfficialAgentWsClient {
     this.runs.clear();
     const ws = this.ws;
     this.ws = null;
-    if (ws) {
-      try {
-        ws.close(1000, "Client shutdown");
-      } catch {
-        // Ignore close errors.
-      }
-    }
+    ws?.close(1000, "Client shutdown");
   }
 }
 
@@ -1168,7 +1338,8 @@ export function getOfficialAgentClient(
     activePoolEntry.client.updateCredentials({
       token: options.token,
       tokenExpiresAt: options.tokenExpiresAt,
-      refreshToken: options.refreshToken
+      refreshToken: options.refreshToken,
+      resolveProxy: options.resolveProxy
     });
     return activePoolEntry.client;
   }
@@ -1192,10 +1363,7 @@ export async function pingOfficialAgent(
   options: OfficialAgentWsClientOptions
 ): Promise<OfficialAgentPingResult> {
   const client = getOfficialAgentClient(options);
-  const auth = await client.ensureConnected();
-  const startedAt = performance.now();
-  await client.requestCtrl("ping", { ts: Date.now() }, 10_000);
-  const latencyMs = Math.max(0, Math.round(performance.now() - startedAt));
+  const { auth, latencyMs } = await client.testPing();
 
   return OfficialAgentPingResultSchema.parse({
     ok: true,

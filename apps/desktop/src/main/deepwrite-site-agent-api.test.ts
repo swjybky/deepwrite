@@ -5,6 +5,7 @@ import {
   deepWriteSiteAgentBaseUrl,
   deleteSiteAgentHostProject,
   fetchSiteAgentOverview,
+  issueSiteAgentSessionToken,
   listSiteAgentHostProjects,
   listSiteAgentTransfers,
   previewCnyToUsdMicros,
@@ -41,6 +42,57 @@ describe("deepwrite-site-agent-api", () => {
     expect(previewCnyToUsdMicros("0", 7_200_000)).toBeNull();
     expect(previewCnyToUsdMicros("-5", 7_200_000)).toBeNull();
     expect(previewCnyToUsdMicros("1.1234567", 7_200_000)).toBeNull();
+  });
+
+  it("keeps the ticket deadline active while reading response data", async () => {
+    vi.useFakeTimers();
+    try {
+      const request = issueSiteAgentSessionToken("fixture-key", "host", {
+        baseUrl: BASE_URL,
+        fetcher: async (_url, init) =>
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                init?.signal?.addEventListener("abort", () => {
+                  controller.error(new DOMException("Aborted", "AbortError"));
+                });
+              }
+            })
+          )
+      });
+      const rejection = expect(request).rejects.toMatchObject({
+        code: "site_unavailable",
+        message: expect.stringContaining("超时")
+      });
+      await vi.advanceTimersByTimeAsync(15_000);
+      await rejection;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("retains ticket failure reason without exposing credentials", async () => {
+    const apiKey = "fixture-api-key";
+    const error = await issueSiteAgentSessionToken(apiKey, "host", {
+      baseUrl: BASE_URL,
+      fetcher: async () =>
+        jsonResponse(
+          {
+            error: {
+              code: "session_token_failed",
+              message: `HTTP 403 for ${apiKey}, wss://user:password@node.test/ws?token=secret`
+            }
+          },
+          403
+        )
+    }).catch((error: unknown) => error);
+    expect(error).toBeInstanceOf(OfficialAgentConfigError);
+    const message = (error as Error).message;
+    expect(message).toContain("HTTP 403");
+    expect(message).toContain("node.test");
+    for (const value of [apiKey, "user:", "password@", "token=secret"]) {
+      expect(message).not.toContain(value);
+    }
   });
 
   it("maps overview, transfer, transfers list, host preference, and project endpoints verbatim", async () => {

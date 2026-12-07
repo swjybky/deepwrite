@@ -35,6 +35,7 @@ import { AntigravitySetup } from "./antigravity-setup";
 import { handleAntigravitySetupCommand } from "./ipc/antigravity-commands";
 import { OfficialAgentSessionTokenCache } from "./deepwrite-site-agent-api";
 import { OfficialAgentStore } from "./official-agent-store";
+import { resolveOfficialAgentProxy } from "./official-agent-proxy";
 import {
   createOfficialAgentDebouncedSync,
   clearOfficialAgentAccount,
@@ -1145,6 +1146,22 @@ const supervisor: UtilitySupervisor = new UtilitySupervisor({
   internalCommandAuthorize: (context) =>
     authorizeMainInternalCommand(context, activeRuns),
   internalCommandHandle: async (context) => {
+    if (context.message.command.type === "agent.official_agent_resolve_proxy") {
+      const { command } = context.message;
+      try {
+        const routes = await resolveOfficialAgentProxy(
+          command.payload.wsUrl,
+          cachedGeneralSettings.useNetworkProxy
+        );
+        return { status: "accepted", requestId: command.id, payload: routes };
+      } catch (error) {
+        return rejectedResult(
+          command.id,
+          "official_agent.proxy_resolution_failed",
+          error instanceof Error ? error.message : "Proxy resolution failed."
+        );
+      }
+    }
     if (context.message.command.type === "officialAgent.refreshSessionToken") {
       try {
         const ticket = await resolveOfficialAgentSessionTicket(

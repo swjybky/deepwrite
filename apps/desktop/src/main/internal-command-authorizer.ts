@@ -40,7 +40,8 @@ export const AGENT_CORE_QUERY_COMMANDS = [
   "longBookDecomposition.submitUnit",
   "longBookDecomposition.planTopic",
   "bookIdentity.submitRound",
-  "officialAgent.refreshSessionToken"
+  "officialAgent.refreshSessionToken",
+  "agent.official_agent_resolve_proxy"
 ] as const;
 
 const LONG_QUERY_COMMAND_TYPES = new Set<string>(
@@ -100,7 +101,10 @@ export function authorizeMainInternalCommand(
       "Only Agent-to-Core internal commands are authorized."
     );
   }
-  if (message.command.type === "officialAgent.refreshSessionToken") {
+  if (
+    message.command.type === "officialAgent.refreshSessionToken" ||
+    message.command.type === "agent.official_agent_resolve_proxy"
+  ) {
     return { authorized: true };
   }
   if (message.command.type === "catalog.readWritingWorkspace") {

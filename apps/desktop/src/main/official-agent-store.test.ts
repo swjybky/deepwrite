@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CommandEnvelopeSchema,
+  OFFICIAL_AGENT_TEST_TIMEOUT_MS,
   createEnvelope,
   type CommandEnvelope,
   type CommandResult,
@@ -455,6 +456,67 @@ describe("OfficialAgentStore v2 migration and IPC commands", () => {
     if (deleteRes?.status === "rejected") {
       expect(deleteRes.error.code).toBe("official_agent.project_in_use");
     }
+  });
+
+  it("uses a full handshake budget and retains the worker's sanitized network diagnostic", async () => {
+    const store = new OfficialAgentStore(tempDir);
+    const tokenCache = new OfficialAgentSessionTokenCache();
+    const diagnostic = "ENOTFOUND node.example.test";
+    const request = vi.fn<OfficialAgentCommandContext["request"]>(
+      async (_worker, command) => ({
+        status: "rejected",
+        requestId: command.id,
+        error: { code: "dns_error", message: diagnostic }
+      })
+    );
+    const ctx: OfficialAgentCommandContext = {
+      store,
+      tokenCache,
+      resolveSiteApiKey: async () => "dw_sk_test",
+      request,
+      broadcastEvent: () => undefined,
+      activeRuns: new Map(),
+      requireWorkspaceAgentConfigStore: () => ({}) as never,
+      requireLongAgentConfigStore: () => ({}) as never,
+      siteApiBaseUrl: SITE_API_BASE,
+      fetch: async (url) =>
+        url.endsWith("/overview")
+          ? jsonResponse(makeOverviewApiPayload())
+          : jsonResponse({
+              data: {
+                host_id: "ah_sg01",
+                ws_url: "wss://node.example.test/ws",
+                token: "dwgt_v1.test.sig",
+                expires_at: new Date(Date.now() + 600_000).toISOString()
+              }
+            })
+    };
+    await handleOfficialAgentCommands(
+      ctx,
+      makeCommand("officialAgent.getOverview")
+    );
+    const result = await handleOfficialAgentCommands(
+      ctx,
+      makeCommand("officialAgent.testConnection", { hostId: "ah_sg01" })
+    );
+    expect(request).toHaveBeenCalledWith(
+      "agent",
+      expect.objectContaining({
+        type: "agent.official_agent_ping",
+        payload: expect.objectContaining({
+          wsUrl: "wss://node.example.test/ws"
+        })
+      }),
+      OFFICIAL_AGENT_TEST_TIMEOUT_MS
+    );
+    expect(result).toMatchObject({
+      status: "accepted",
+      payload: {
+        connectionStatus: "error",
+        lastError: diagnostic,
+        lastErrorCode: "dns_error"
+      }
+    });
   });
 
   it("revokes queued and in-flight pre-sync and ticket refresh when accounts switch on the same host", async () => {

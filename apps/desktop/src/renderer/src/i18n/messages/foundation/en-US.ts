@@ -52,7 +52,7 @@ export default {
   network: "Network settings",
   proxy: "Network proxy",
   proxyDescription:
-    "Connect directly to model services by default. Enable this to use the HTTP proxy from your system or environment, including services that require a VPN.",
+    "Connect directly to model services and cloud agents by default. Enable this to use your system or environment proxy settings. Cloud agents support HTTP, HTTPS and SOCKS proxies.",
   saveFailedDetail:
     "General settings are active for this session, but could not be saved locally: {message}",
   moreFeaturesSaveFailed:

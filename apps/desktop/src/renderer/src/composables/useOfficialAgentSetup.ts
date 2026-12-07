@@ -10,6 +10,7 @@ import type {
 import { computed, ref, shallowRef, watch } from "vue";
 import { deepwriteApi } from "../api/deepwrite";
 import { useSettingsStore } from "../stores/settingsStore";
+import { officialAgentConnectionDiagnostic } from "./officialAgentPanelLabels";
 import { uiMessage } from "../ui-feedback";
 import { submitOfficialAgentTransfer } from "../utils/officialAgentTransfer";
 import { formatCnyAmount, formatUsdAmount } from "../utils/officialAgentMoney";
@@ -279,7 +280,8 @@ export function useOfficialAgentSetup(
         } else {
           uiMessage.error(
             msg("testFailed", {
-              reason: next.lastError || msg("unknownError")
+              reason:
+                officialAgentConnectionDiagnostic(next) || msg("unknownError")
             })
           );
         }

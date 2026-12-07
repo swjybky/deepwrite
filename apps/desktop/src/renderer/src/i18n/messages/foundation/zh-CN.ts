@@ -43,7 +43,7 @@ export default {
   network: "网络设置",
   proxy: "网络代理",
   proxyDescription:
-    "默认直连模型服务。开启后使用系统或环境变量中的 HTTP 代理，适合需要 VPN 的接口。",
+    "默认直连模型服务和云端智能体。开启后按系统或环境变量设置使用代理；云端智能体支持 HTTP、HTTPS 和 SOCKS 代理。",
   saveFailedDetail: "常规设置已在本次运行中生效，但写入本机失败：{message}",
   moreFeaturesSaveFailed:
     "更多功能配置保存失败，已恢复为上次保存的显示与顺序。",

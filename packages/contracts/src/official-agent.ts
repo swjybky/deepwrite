@@ -16,6 +16,48 @@ import { EnvelopeBaseSchema } from "./envelope";
 import { type LongAgentId } from "./long-workspace/agents";
 import { LongBookIdSchema } from "./long-workspace/ids";
 
+// Keep caller deadlines above the complete bounded handshake, including one
+// token renewal and retry. Individual stages report their own failures.
+export const OFFICIAL_AGENT_CONNECT_TIMEOUT_MS = 30_000;
+export const OFFICIAL_AGENT_AUTH_TIMEOUT_MS = 20_000;
+export const OFFICIAL_AGENT_PING_TIMEOUT_MS = 20_000;
+export const OFFICIAL_AGENT_PROXY_RESOLVE_TIMEOUT_MS = 10_000;
+export const OFFICIAL_AGENT_TOKEN_REFRESH_TIMEOUT_MS = 20_000;
+export const OFFICIAL_AGENT_HANDSHAKE_BUDGET_MS =
+  2 *
+    (OFFICIAL_AGENT_PROXY_RESOLVE_TIMEOUT_MS +
+      OFFICIAL_AGENT_CONNECT_TIMEOUT_MS +
+      OFFICIAL_AGENT_AUTH_TIMEOUT_MS) +
+  OFFICIAL_AGENT_TOKEN_REFRESH_TIMEOUT_MS +
+  15_000;
+export const OFFICIAL_AGENT_TEST_TIMEOUT_MS =
+  OFFICIAL_AGENT_HANDSHAKE_BUDGET_MS + OFFICIAL_AGENT_PING_TIMEOUT_MS;
+
+export const OfficialAgentConnectionErrorCodeSchema = z.enum([
+  "proxy_resolution_failed",
+  "connect_timeout",
+  "dns_error",
+  "tcp_error",
+  "tls_error",
+  "proxy_error",
+  "upgrade_error",
+  "auth_error",
+  "auth_timeout",
+  "token_expired",
+  "token_refresh_failed",
+  "ping_timeout",
+  "ping_error",
+  "closed",
+  "disconnected",
+  "connection_failed",
+  "ticket_error"
+]);
+export type OfficialAgentConnectionErrorCode = z.infer<
+  typeof OfficialAgentConnectionErrorCodeSchema
+>;
+
+export const OfficialAgentProxyRoutesSchema = z.array(z.string().min(1)).min(1);
+
 const OfficialAgentSha256Schema = z.string().regex(/^[a-f0-9]{64}$/u);
 
 export const OfficialAgentModelPricingSchema = z.object({
@@ -253,7 +295,8 @@ export const OfficialAgentConfigStateSchema = z.object({
   overviewFetchedAt: z.string().optional(),
   connectionStatus: OfficialAgentConnectionStatusSchema,
   latencyMs: z.number().int().nonnegative().optional(),
-  lastError: z.string().optional()
+  lastError: z.string().optional(),
+  lastErrorCode: OfficialAgentConnectionErrorCodeSchema.optional()
 });
 export type OfficialAgentConfigState = z.infer<
   typeof OfficialAgentConfigStateSchema
@@ -538,6 +581,15 @@ export const OfficialAgentCommandSchemas = [
         })
       ),
       discardPaths: z.array(AntigravityMappingPathSchema)
+    })
+  }),
+  EnvelopeBaseSchema.extend({
+    type: z.literal("agent.official_agent_resolve_proxy"),
+    payload: z.object({
+      wsUrl: z
+        .string()
+        .url()
+        .refine((url) => /^wss?:\/\//iu.test(url))
     })
   }),
   EnvelopeBaseSchema.extend({

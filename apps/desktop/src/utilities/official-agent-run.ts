@@ -252,7 +252,8 @@ async function executeOfficialAgent(
   broker: Broker,
   emit: (event: AgentRuntimeEvent) => void,
   onDirtyFiles?: (dirtyFiles: OfficialAgentDirtyFile[]) => void,
-  refreshToken?: OfficialAgentTokenRefresher
+  refreshToken?: OfficialAgentTokenRefresher,
+  resolveProxy?: (wsUrl: string) => Promise<string[]>
 ) {
   const ids = { runId: input.runId, sessionId: input.sessionId };
   const agentsMd = launch.sources.find(
@@ -447,7 +448,8 @@ async function executeOfficialAgent(
     token: launch.token,
     tokenExpiresAt: launch.tokenExpiresAt,
     scope: launch.scope,
-    refreshToken
+    refreshToken,
+    resolveProxy
   });
 
   const emitQueueStatus = (
@@ -1047,7 +1049,8 @@ export async function* runOfficialAgent(
   runtime: AgentRuntimeRef,
   broker: Broker,
   onDirtyFiles?: (dirtyFiles: OfficialAgentDirtyFile[]) => void,
-  refreshToken?: OfficialAgentTokenRefresher
+  refreshToken?: OfficialAgentTokenRefresher,
+  resolveProxy?: (wsUrl: string) => Promise<string[]>
 ): AsyncIterable<AgentRuntimeEvent> {
   const queue = new AsyncEventQueue<AgentRuntimeEvent>();
   const abandoned = new AbortController();
@@ -1064,7 +1067,8 @@ export async function* runOfficialAgent(
     broker,
     (event) => queue.push(event),
     onDirtyFiles,
-    refreshToken
+    refreshToken,
+    resolveProxy
   );
   void run.then(
     () => queue.close(),

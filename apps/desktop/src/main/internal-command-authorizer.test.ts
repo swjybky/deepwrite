@@ -99,6 +99,38 @@ function acceptedRun(
 }
 
 describe("Main internal command authorizer", () => {
+  it("allows fresh proxy resolution only over the Agent-to-Main internal bridge", () => {
+    const command = CommandEnvelopeSchema.parse(
+      createEnvelope(
+        "agent.official_agent_resolve_proxy",
+        {
+          wsUrl: "wss://node.example.test/ws"
+        },
+        { id: "proxy-query" }
+      )
+    );
+    expect(
+      authorizeMainInternalCommand(authorizationContext(command), new Map())
+    ).toEqual({ authorized: true });
+    expect(
+      authorizeMainInternalCommand(
+        authorizationContext(command, { source: "core" }),
+        new Map()
+      )
+    ).toMatchObject({ authorized: false });
+    expect(
+      CommandEnvelopeSchema.safeParse(
+        createEnvelope(
+          "agent.official_agent_resolve_proxy",
+          {
+            wsUrl: "file:///private"
+          },
+          { id: "invalid-proxy-query" }
+        )
+      ).success
+    ).toBe(false);
+  });
+
   it.each(["short", "script"] as const)(
     "binds %s writing reads to the accepted prompt, session and work",
     (bookType) => {

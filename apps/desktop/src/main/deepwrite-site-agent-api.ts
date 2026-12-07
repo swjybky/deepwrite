@@ -16,6 +16,7 @@ import {
   type OfficialAgentTransferResult
 } from "@deepwrite/contracts";
 import { isRecord } from "@deepwrite/shared";
+import { redactOfficialAgentDiagnostic } from "../official-agent-diagnostic";
 import { deepWriteSiteOfficialGatewayBaseUrl } from "./deepwrite-site-official-model-config";
 import {
   OfficialAgentConfigError,
@@ -127,14 +128,18 @@ function mapErrorCode(
 
 function extractRemoteError(
   payload: unknown,
-  status: number
+  status: number,
+  apiKey: string
 ): OfficialAgentConfigError {
   const errObj =
     isRecord(payload) && isRecord(payload.error) ? payload.error : undefined;
   const code = mapErrorCode(errObj?.code, status);
   const remoteMessage =
     typeof errObj?.message === "string" && errObj.message.trim()
-      ? errObj.message.trim().slice(0, 300)
+      ? redactOfficialAgentDiagnostic(errObj.message.trim(), [apiKey]).slice(
+          0,
+          300
+        )
       : undefined;
   return new OfficialAgentConfigError(
     code,
@@ -303,6 +308,8 @@ async function requestSiteAgentJson(
   timeout.unref?.();
   const startedAt = Date.now();
   let response: Response;
+  let text: string;
+  let latencyMs: number;
   try {
     response = await fetcher(url, {
       ...init,
@@ -316,30 +323,47 @@ async function requestSiteAgentJson(
         ...(init.headers ?? {})
       }
     });
+    latencyMs = Math.max(0, Date.now() - startedAt);
+    const declaredLength = Number(response.headers.get("content-length"));
+    if (
+      Number.isFinite(declaredLength) &&
+      declaredLength > SITE_AGENT_MAX_RESPONSE_BYTES
+    ) {
+      throw new OfficialAgentConfigError(
+        "site_unavailable",
+        "官方小站返回数据超过大小限制。"
+      );
+    }
+    // Keep the HTTP deadline active until the complete ticket/response arrives.
+    text = await response.text();
   } catch (error) {
-    const timedOut = error instanceof Error && error.name === "AbortError";
+    if (error instanceof OfficialAgentConfigError) throw error;
+    const timedOut =
+      controller.signal.aborted ||
+      (error instanceof Error && error.name === "AbortError");
+    const reason = timedOut
+      ? "连接官方小站服务超时，请稍后重试。"
+      : "无法连接官方小站服务，请检查网络后重试。";
+    const detail =
+      error instanceof Error
+        ? redactOfficialAgentDiagnostic(
+            [
+              error.message,
+              error.cause instanceof Error ? error.cause.message : undefined
+            ]
+              .filter(Boolean)
+              .join(": "),
+            [trimmedKey, url]
+          )
+        : "";
     throw new OfficialAgentConfigError(
       "site_unavailable",
-      timedOut
-        ? "连接官方小站服务超时，请稍后重试。"
-        : "无法连接官方小站服务，请检查网络后重试。"
+      detail ? `${reason} (${detail})` : reason
     );
   } finally {
     clearTimeout(timeout);
   }
 
-  const latencyMs = Math.max(0, Date.now() - startedAt);
-  const declaredLength = Number(response.headers.get("content-length"));
-  if (
-    Number.isFinite(declaredLength) &&
-    declaredLength > SITE_AGENT_MAX_RESPONSE_BYTES
-  ) {
-    throw new OfficialAgentConfigError(
-      "site_unavailable",
-      "官方小站返回数据超过大小限制。"
-    );
-  }
-  const text = await response.text();
   if (Buffer.byteLength(text, "utf8") > SITE_AGENT_MAX_RESPONSE_BYTES) {
     throw new OfficialAgentConfigError(
       "site_unavailable",
@@ -352,7 +376,7 @@ async function requestSiteAgentJson(
     parsed = text ? (JSON.parse(text) as unknown) : {};
   } catch {
     if (!response.ok) {
-      throw extractRemoteError(undefined, response.status);
+      throw extractRemoteError(undefined, response.status, trimmedKey);
     }
     throw new OfficialAgentConfigError(
       "site_unavailable",
@@ -361,7 +385,7 @@ async function requestSiteAgentJson(
   }
 
   if (!response.ok) {
-    throw extractRemoteError(parsed, response.status);
+    throw extractRemoteError(parsed, response.status, trimmedKey);
   }
 
   return { data: unwrapDataEnvelope(parsed), latencyMs };

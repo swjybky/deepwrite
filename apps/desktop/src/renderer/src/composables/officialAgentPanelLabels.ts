@@ -1,3 +1,4 @@
+import type { OfficialAgentConfigState } from "@deepwrite/contracts/renderer";
 import { registerFeatureMessages } from "../i18n";
 
 export const officialAgentPanelT = registerFeatureMessages(
@@ -117,6 +118,25 @@ export const officialAgentPanelT = registerFeatureMessages(
       modelDisabled: "云端模型已停用，并从模型选择器中隐藏。",
       toggleModelFailed: "更新云端模型状态失败：{reason}",
       unknownError: "请稍后重试",
+      proxy_resolution_failed: "无法解析网络代理设置",
+      connect_timeout:
+        "WebSocket 建连超时（DNS、TCP、TLS、代理或 HTTP Upgrade）",
+      dns_error: "DNS 解析失败",
+      tcp_error: "TCP 连接失败",
+      tls_error: "TLS 证书或握手失败",
+      proxy_error: "代理连接或认证失败",
+      upgrade_error: "WebSocket HTTP Upgrade 失败",
+      auth_error: "云端节点鉴权失败",
+      auth_timeout: "云端节点鉴权超时",
+      token_expired: "云端会话票据已过期",
+      token_refresh_failed: "刷新云端会话票据失败",
+      ping_timeout: "节点 Ping 响应超时",
+      ping_error: "节点 Ping 响应异常",
+      closed: "连接已关闭",
+      disconnected: "连接已断开",
+      connection_failed: "节点连接失败",
+      ticket_error: "获取云端会话票据失败",
+      diagnosticDetail: "{category}：{detail}",
       lastErrorLabel: "错误信息"
     },
     "en-US": {
@@ -243,7 +263,39 @@ export const officialAgentPanelT = registerFeatureMessages(
       modelDisabled: "Cloud model disabled and hidden from the model picker.",
       toggleModelFailed: "Failed to update cloud model status: {reason}",
       unknownError: "Please try again later",
+      proxy_resolution_failed: "Unable to resolve network proxy settings",
+      connect_timeout:
+        "WebSocket connection timed out (DNS, TCP, TLS, proxy or HTTP Upgrade)",
+      dns_error: "DNS resolution failed",
+      tcp_error: "TCP connection failed",
+      tls_error: "TLS certificate or handshake failed",
+      proxy_error: "Proxy connection or authentication failed",
+      upgrade_error: "WebSocket HTTP Upgrade failed",
+      auth_error: "Cloud node authentication failed",
+      auth_timeout: "Cloud node authentication timed out",
+      token_expired: "Cloud session ticket expired",
+      token_refresh_failed: "Unable to refresh cloud session ticket",
+      ping_timeout: "Node Ping response timed out",
+      ping_error: "Unexpected node Ping response",
+      closed: "Connection closed",
+      disconnected: "Connection disconnected",
+      connection_failed: "Node connection failed",
+      ticket_error: "Unable to obtain cloud session ticket",
+      diagnosticDetail: "{category}: {detail}",
       lastErrorLabel: "Error details"
     }
   }
 );
+
+export function officialAgentConnectionDiagnostic(
+  state: Pick<OfficialAgentConfigState, "lastError" | "lastErrorCode">
+): string {
+  if (!state.lastErrorCode) return state.lastError ?? "";
+  const category = officialAgentPanelT(state.lastErrorCode);
+  return state.lastError
+    ? officialAgentPanelT("diagnosticDetail", {
+        category,
+        detail: state.lastError
+      })
+    : category;
+}

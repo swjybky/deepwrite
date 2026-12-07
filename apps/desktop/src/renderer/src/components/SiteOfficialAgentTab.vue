@@ -7,7 +7,10 @@ import type {
   OfficialAgentTransferList
 } from "@deepwrite/contracts/renderer";
 import { computed, ref, watch } from "vue";
-import { officialAgentPanelT as t } from "../composables/officialAgentPanelLabels";
+import {
+  officialAgentConnectionDiagnostic,
+  officialAgentPanelT as t
+} from "../composables/officialAgentPanelLabels";
 import { locale } from "../i18n";
 import {
   buildOfficialAgentModelPricingEntries,
@@ -265,7 +268,7 @@ watch(
 
       <div v-if="state?.lastError" class="agent-error-banner" role="alert">
         <strong>{{ t("lastErrorLabel") }}</strong>
-        <span>{{ state.lastError }}</span>
+        <span>{{ officialAgentConnectionDiagnostic(state) }}</span>
       </div>
 
       <SiteOfficialAgentHostSelector

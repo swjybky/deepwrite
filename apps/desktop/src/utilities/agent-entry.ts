@@ -4,6 +4,10 @@ import {
   ModelConnectionTestResultSchema,
   ModelTestCancelResultSchema,
   OfficialAgentPingResultSchema,
+  OfficialAgentConnectionErrorCodeSchema,
+  OfficialAgentProxyRoutesSchema,
+  OFFICIAL_AGENT_PROXY_RESOLVE_TIMEOUT_MS,
+  OFFICIAL_AGENT_TOKEN_REFRESH_TIMEOUT_MS,
   OfficialAgentSessionTokenSchema,
   type OfficialAgentCredentialScope,
   OfficialAgentSyncWorkResultSchema,
@@ -46,6 +50,7 @@ import {
 } from "./official-agent-sync";
 import {
   closeOfficialAgentConnections,
+  OfficialAgentAuthError,
   getOfficialAgentClient,
   pingOfficialAgent,
   type OfficialAgentTokenRefresher
@@ -65,7 +70,7 @@ function createOfficialAgentTokenRefresher(
         { hostId, scope, forceRefresh: true },
         { id: createId("official_agent_ticket") }
       ),
-      { timeoutMs: 15_000 }
+      { timeoutMs: OFFICIAL_AGENT_TOKEN_REFRESH_TIMEOUT_MS }
     );
     if (result.status !== "accepted") {
       throw new Error(
@@ -79,6 +84,27 @@ function createOfficialAgentTokenRefresher(
       token: ticket.token,
       expiresAt: ticket.expiresAt
     };
+  };
+}
+
+function createOfficialAgentProxyResolver(
+  context: UtilityCommandHandlerContext | undefined
+): (wsUrl: string) => Promise<string[]> {
+  return async (wsUrl) => {
+    if (!context) throw new Error("Proxy resolution bridge unavailable.");
+    const result = await context.requestInternalCommand(
+      "core",
+      createEnvelope(
+        "agent.official_agent_resolve_proxy",
+        { wsUrl },
+        { id: createId("official_agent_proxy") }
+      ),
+      { timeoutMs: OFFICIAL_AGENT_PROXY_RESOLVE_TIMEOUT_MS }
+    );
+    if (result.status !== "accepted") {
+      throw new Error(result.error.message || "Proxy resolution failed.");
+    }
+    return OfficialAgentProxyRoutesSchema.parse(result.payload);
   };
 }
 
@@ -132,6 +158,7 @@ bootUtility("agent", {
         wsUrl: command.payload.wsUrl,
         token: command.payload.token,
         tokenExpiresAt: command.payload.tokenExpiresAt,
+        resolveProxy: createOfficialAgentProxyResolver(context),
         refreshToken: createOfficialAgentTokenRefresher(
           context,
           command.payload.scope
@@ -156,6 +183,7 @@ bootUtility("agent", {
         wsUrl: command.payload.wsUrl,
         token: command.payload.token,
         tokenExpiresAt: command.payload.tokenExpiresAt,
+        resolveProxy: createOfficialAgentProxyResolver(context),
         refreshToken: createOfficialAgentTokenRefresher(
           context,
           command.payload.scope
@@ -182,23 +210,47 @@ bootUtility("agent", {
       };
     }
     if (command.type === "agent.official_agent_ping") {
-      return {
-        status: "accepted",
-        requestId: command.id,
-        payload: OfficialAgentPingResultSchema.parse(
-          await pingOfficialAgent({
-            scope: command.payload.scope,
-            hostId: command.payload.hostId,
-            wsUrl: command.payload.wsUrl,
-            token: command.payload.token,
-            tokenExpiresAt: command.payload.tokenExpiresAt,
-            refreshToken: createOfficialAgentTokenRefresher(
-              context,
-              command.payload.scope
-            )
-          })
-        )
-      };
+      try {
+        return {
+          status: "accepted",
+          requestId: command.id,
+          payload: OfficialAgentPingResultSchema.parse(
+            await pingOfficialAgent({
+              scope: command.payload.scope,
+              hostId: command.payload.hostId,
+              wsUrl: command.payload.wsUrl,
+              token: command.payload.token,
+              tokenExpiresAt: command.payload.tokenExpiresAt,
+              resolveProxy: createOfficialAgentProxyResolver(context),
+              refreshToken: createOfficialAgentTokenRefresher(
+                context,
+                command.payload.scope
+              )
+            })
+          )
+        };
+      } catch (error) {
+        const parsed = OfficialAgentConnectionErrorCodeSchema.safeParse(
+          error instanceof Error && "code" in error ? error.code : undefined
+        );
+        return {
+          status: "rejected",
+          requestId: command.id,
+          error: {
+            code: parsed.success
+              ? parsed.data
+              : error instanceof OfficialAgentAuthError
+                ? "auth_error"
+                : "connection_failed",
+            message:
+              error instanceof OfficialAgentAuthError && !parsed.success
+                ? `[${error.code}] ${error.message}`
+                : error instanceof Error
+                  ? error.message
+                  : "Connection failed."
+          }
+        };
+      }
     }
     if (command.type === "agent.official_agent_disconnect") {
       await closeOfficialAgentConnections();
@@ -404,7 +456,8 @@ bootUtility("agent", {
                 createOfficialAgentTokenRefresher(
                   context,
                   externalAgentRuntime.scope
-                )
+                ),
+                createOfficialAgentProxyResolver(context)
               )
             : externalAgentAdapters.antigravity.run(
                 createAgentRunInput(command.payload, runId, signal, context),

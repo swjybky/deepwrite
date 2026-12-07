@@ -9,6 +9,7 @@ import {
   OfficialAgentWorkHostBindingSchema,
   type OfficialAgentConfigState,
   type OfficialAgentConnectionStatus,
+  type OfficialAgentConnectionErrorCode,
   type OfficialAgentHost,
   type OfficialAgentModel,
   type OfficialAgentModelQuotaSummary,
@@ -74,6 +75,7 @@ export interface OfficialAgentSnapshotPatch {
   connectionStatus?: OfficialAgentConnectionStatus;
   latencyMs?: number | undefined;
   lastError?: string | undefined;
+  lastErrorCode?: OfficialAgentConnectionErrorCode | undefined;
 }
 
 interface OfficialAgentDiskRecordV2 {
@@ -97,6 +99,7 @@ interface OfficialAgentRuntimeState {
   connectionStatus: OfficialAgentConnectionStatus;
   latencyMs?: number | undefined;
   lastError?: string | undefined;
+  lastErrorCode?: OfficialAgentConnectionErrorCode | undefined;
 }
 
 export interface ResolvedOfficialAgentHostSelection {
@@ -401,7 +404,12 @@ export class OfficialAgentStore {
       ...(this.runtime.latencyMs !== undefined
         ? { latencyMs: Math.max(0, Math.round(this.runtime.latencyMs)) }
         : {}),
-      ...(this.runtime.lastError ? { lastError: this.runtime.lastError } : {})
+      ...(this.runtime.lastError
+        ? {
+            lastError: this.runtime.lastError,
+            lastErrorCode: this.runtime.lastErrorCode
+          }
+        : {})
     });
   }
 
@@ -538,6 +546,7 @@ export class OfficialAgentStore {
       this.runtime.connectionStatus =
         host && host.selectable ? "connected" : "disconnected";
       this.runtime.lastError = undefined;
+      this.runtime.lastErrorCode = undefined;
       return this.emitChange();
     });
   }
@@ -589,6 +598,7 @@ export class OfficialAgentStore {
       };
       await this.persistDisk(nextDisk);
       this.runtime.lastError = undefined;
+      this.runtime.lastErrorCode = undefined;
       return this.emitChange();
     });
   }
@@ -737,6 +747,9 @@ export class OfficialAgentStore {
       }
       if ("lastError" in patch) {
         this.runtime.lastError = patch.lastError || undefined;
+        this.runtime.lastErrorCode = patch.lastError
+          ? patch.lastErrorCode
+          : undefined;
       }
 
       return this.emitChange();
