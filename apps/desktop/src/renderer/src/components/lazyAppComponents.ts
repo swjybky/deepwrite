@@ -19,9 +19,6 @@ export const FeedbackDialog = lazyFeature((features) =>
 export const MarketplaceLoginDialog = lazyFeature((features) =>
   features.loadMarketplaceLoginDialog()
 );
-export const AuthorSupportDialog = lazyFeature((features) =>
-  features.loadAuthorSupportDialog()
-);
 export const BookBindingsDialog = lazyFeature((features) =>
   features.loadBookBindingsDialog()
 );

@@ -27,7 +27,6 @@ import appearanceFontSettings from "./appearanceFontSettings/zh-CN";
 import appearanceThemeSettings from "./appearanceThemeSettings/zh-CN";
 import approvalDiscardButton from "./approvalDiscardButton/zh-CN";
 import approvalDiscardPresentation from "./approvalDiscardPresentation/zh-CN";
-import authorSupportDialog from "./authorSupportDialog/zh-CN";
 import bookAgentTeamBindings from "./bookAgentTeamBindings/zh-CN";
 import bookLibraryBindings from "./bookLibraryBindings/zh-CN";
 import bookResourceDialog from "./bookResourceDialog/zh-CN";
@@ -201,7 +200,6 @@ export default {
   appearanceThemeSettings,
   approvalDiscardButton,
   approvalDiscardPresentation,
-  authorSupportDialog,
   bookAgentTeamBindings,
   bookLibraryBindings,
   bookResourceDialog,

@@ -1,6 +1,4 @@
 // Dependency preload manifests are loaded with optional features, never during workspace startup.
-export const loadAuthorSupportDialog = () =>
-  import("./AuthorSupportDialog.vue");
 export const loadFeedbackDialog = () =>
   import("../extras/feedback/FeedbackDialog.vue");
 export const loadMarketplaceLoginDialog = () =>

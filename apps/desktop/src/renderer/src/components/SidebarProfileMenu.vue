@@ -13,11 +13,7 @@ import {
 import type { MarketplaceSession, UpdateState } from "@deepwrite/contracts";
 import AppIcon from "./AppIcon.vue";
 import { useAnnouncedVersion } from "../composables/useAnnouncedVersion";
-import {
-  AuthorSupportDialog,
-  FeedbackDialog,
-  MarketplaceLoginDialog
-} from "./lazyAppComponents";
+import { FeedbackDialog, MarketplaceLoginDialog } from "./lazyAppComponents";
 import { uiMessage } from "../ui-feedback";
 import { marketplaceAccountError } from "../utils/marketplaceAccountError";
 import {
@@ -45,7 +41,7 @@ const emit = defineEmits<{
 const accountMenuRoot = ref<HTMLElement | null>(null);
 const accountMenuOpen = ref(false);
 const profileDialog = ref<
-  "announcement" | "contact" | "update" | "support" | "feedback" | null
+  "announcement" | "contact" | "update" | "feedback" | null
 >(null);
 const displayedUserName = computed(
   () => props.marketplaceDisplayName?.trim() || t("author")
@@ -87,11 +83,6 @@ function toggleAccountMenu(): void {
 function openContactDialog(): void {
   accountMenuOpen.value = false;
   profileDialog.value = "contact";
-}
-
-function openSupportDialog(): void {
-  accountMenuOpen.value = false;
-  profileDialog.value = "support";
 }
 
 function openFeedbackDialog(): void {
@@ -182,7 +173,6 @@ async function installUpdate(): Promise<void> {
 function closeProfileDialog(): void {
   if (profileDialog.value === "update" && updateInstalling.value) return;
   const restoreFocus =
-    profileDialog.value === "support" ||
     profileDialog.value === "announcement" ||
     profileDialog.value === "feedback";
   profileDialog.value = null;
@@ -299,10 +289,6 @@ onBeforeUnmount(() => {
             <AppIcon name="message" :size="16" />
             <span>{{ t("contactAuthor") }}</span>
           </button>
-          <button type="button" role="menuitem" @click="openSupportDialog">
-            <AppIcon name="sparkles" :size="16" />
-            <span>{{ t("supportTheAuthor") }}</span>
-          </button>
           <button
             class="account-feedback-button"
             type="button"
@@ -327,10 +313,6 @@ onBeforeUnmount(() => {
   </footer>
   <AnnouncementDialog
     v-if="profileDialog === 'announcement'"
-    @close="closeProfileDialog"
-  />
-  <AuthorSupportDialog
-    v-if="profileDialog === 'support'"
     @close="closeProfileDialog"
   />
   <!-- The one sign-in entry for 技能广场、团队广场 and 反馈 lives behind the avatar. -->

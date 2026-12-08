@@ -19,7 +19,6 @@ export default {
   updates: "Updates",
   contactAuthor: "Contact author",
   feedback: "Feedback",
-  supportTheAuthor: "Support the author",
   openSettings: "Open settings",
   close: "Close",
   forFeedbackOrEarlyAccessToNewVersionsAdd:

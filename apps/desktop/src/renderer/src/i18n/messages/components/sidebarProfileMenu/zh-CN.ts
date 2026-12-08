@@ -19,7 +19,6 @@ export default {
   updates: "版本更新",
   contactAuthor: "联系作者",
   feedback: "反馈",
-  supportTheAuthor: "赞赏作者",
   openSettings: "打开设置",
   close: "关闭",
   forFeedbackOrEarlyAccessToNewVersionsAdd:
