@@ -179,8 +179,13 @@ export async function adoptConnector(
     const nonce = randomBytes(32).toString("hex");
     let proved = false,
       attached = false;
-    socket.setTimeout(Math.min(2000, permit.deadline - Date.now()), () =>
-      socket.destroy()
+    // A busy Windows named pipe can still be connecting when the handshake expires.
+    const timeout = setTimeout(
+      () => {
+        socket.destroy();
+        reject(Error("handoff_unavailable"));
+      },
+      Math.min(2000, permit.deadline - Date.now())
     );
     const channel = socketChannel(
       socket,
@@ -199,6 +204,7 @@ export async function adoptConnector(
           proved = true;
           channel.send({ proof: proof(permit, "main", raw.challenge) });
         } else if (proved && "attached" in raw && raw.attached === true) {
+          clearTimeout(timeout);
           attached = true;
           channel.authenticated();
           events.attach(channel);
@@ -206,6 +212,7 @@ export async function adoptConnector(
         } else socket.destroy();
       },
       () => {
+        clearTimeout(timeout);
         if (attached) events.disconnected();
         else reject(Error("handoff_unavailable"));
       }

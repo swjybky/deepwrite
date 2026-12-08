@@ -3,6 +3,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rm,
   stat,
   utimes,
@@ -86,7 +87,7 @@ beforeEach(async () => {
   acpInitialize.mockResolvedValue({ protocolVersion: 1 });
   acpRequests.mockReset();
   answerPrompt.mockResolvedValue({ stopReason: "end_turn" });
-  root = await mkdtemp(join(tmpdir(), "dw-ag-long-run-"));
+  root = await mkdtemp(join(await realpath(tmpdir()), "dw-ag-long-run-"));
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
@@ -179,7 +180,7 @@ it.each(["request-approval", "auto-approve"] as const)(
         });
       expect(
         await permit("write_file", "edit", "native-edit", {
-          path: "materials/a.md"
+          path: "chapters/a.md"
         })
       ).toEqual({ outcome: { outcome: "selected", optionId: "reject" } });
       const invoke = async (name: string, id: string, args: object) => {
