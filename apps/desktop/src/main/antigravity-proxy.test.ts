@@ -45,27 +45,40 @@ describe("Antigravity system proxy", () => {
     expect(envAntigravityProxyUrl(undefined)).toBeUndefined();
   });
 
-  it("probes Google endpoints in priority order and falls back to captured env only when OS returns DIRECT", async () => {
+  it("probes Google endpoints in priority order and prefers the OS proxy over captured env", async () => {
     const resolvePac = vi.fn(async (url: string) =>
-      url === "https://accounts.google.com" ? "PROXY 127.0.0.1:7890" : "DIRECT"
+      url === "https://accounts.google.com" ? "PROXY 127.0.0.1:7897" : "DIRECT"
     );
     await expect(
       resolveAntigravitySystemProxyUrl(resolvePac, {
-        HTTPS_PROXY: "http://fallback.example:8080"
+        HTTPS_PROXY: "http://127.0.0.1:7890"
       })
-    ).resolves.toBe("http://127.0.0.1:7890");
+    ).resolves.toBe("http://127.0.0.1:7897");
     expect(resolvePac.mock.calls.map(([url]) => url)).toEqual([
       ...ANTIGRAVITY_PROXY_PROBE_URLS
     ]);
+  });
 
-    const directOnly = vi.fn(async () => "DIRECT");
+  it("goes direct instead of a stale env port when the OS explicitly answers DIRECT", async () => {
     await expect(
-      resolveAntigravitySystemProxyUrl(directOnly, {
-        HTTPS_PROXY: "http://fallback.example:8080"
+      resolveAntigravitySystemProxyUrl(async () => "DIRECT", {
+        HTTPS_PROXY: "http://127.0.0.1:7890"
       })
+    ).resolves.toBeUndefined();
+  });
+
+  it("falls back to captured env only when the OS proxy cannot be queried", async () => {
+    const env = { HTTPS_PROXY: "http://fallback.example:8080" };
+    await expect(
+      resolveAntigravitySystemProxyUrl(async () => "", env)
     ).resolves.toBe("http://fallback.example:8080");
     await expect(
-      resolveAntigravitySystemProxyUrl(directOnly, {})
+      resolveAntigravitySystemProxyUrl(async () => {
+        throw new Error("session unavailable");
+      }, env)
+    ).resolves.toBe("http://fallback.example:8080");
+    await expect(
+      resolveAntigravitySystemProxyUrl(async () => "", {})
     ).resolves.toBeUndefined();
   });
 });

@@ -600,12 +600,14 @@ describe("createAntigravityProcessEnvironment", () => {
     });
   });
 
-  it("keeps inherited proxy variables when useSystemProxy is true and resolved proxyUrl is empty", () => {
+  it("drops stale inherited proxy variables when useSystemProxy is true but the OS resolved no proxy", () => {
     const env = createAntigravityProcessEnvironment(
       {
         PATH: "/usr/bin",
-        HTTPS_PROXY: "http://127.0.0.1:17891",
-        http_proxy: "http://127.0.0.1:17891"
+        HTTPS_PROXY: "http://127.0.0.1:7890",
+        http_proxy: "http://127.0.0.1:7890",
+        SOCKS_PROXY: "socks5h://127.0.0.1:7891",
+        NODE_USE_ENV_PROXY: "1"
       },
       "/tmp/agy",
       false,
@@ -613,8 +615,6 @@ describe("createAntigravityProcessEnvironment", () => {
     );
     expect(env).toEqual({
       PATH: "/usr/bin",
-      HTTPS_PROXY: "http://127.0.0.1:17891",
-      http_proxy: "http://127.0.0.1:17891",
       TMPDIR: "/tmp/agy",
       AGY_CLI_DISABLE_AUTO_UPDATE: "true",
       NO_PROXY: "localhost,127.0.0.1,::1",

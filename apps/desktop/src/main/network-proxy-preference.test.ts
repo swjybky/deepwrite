@@ -126,6 +126,15 @@ describe("applyNetworkProxyPreference", () => {
       expect(process.env.HTTPS_PROXY).toBe("http://127.0.0.1:17891");
       expect(process.env.NODE_USE_ENV_PROXY).toBe("1");
 
+      // The proxy client moved to another port; an unrelated settings save
+      // must refresh the env instead of keeping or dropping the old port.
+      resolveProxy.mockResolvedValue("PROXY 127.0.0.1:7897");
+      preference.applyNetworkProxyPreference(true);
+      await preference.waitForNetworkProxyPreference();
+      expect(process.env.HTTP_PROXY).toBe("http://127.0.0.1:7897");
+      expect(process.env.HTTPS_PROXY).toBe("http://127.0.0.1:7897");
+      expect(setProxy).toHaveBeenCalledOnce();
+
       preference.applyNetworkProxyPreference(false);
       await preference.waitForNetworkProxyPreference();
       expect(process.env.HTTP_PROXY).toBeUndefined();
