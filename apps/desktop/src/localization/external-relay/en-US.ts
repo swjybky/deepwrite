@@ -48,6 +48,10 @@ export default {
   token: "Client token",
   showToken: "Show",
   hideToken: "Hide",
+  rotateToken: "Reset",
+  rotateTokenConfirm:
+    "The old token stops working immediately. Clients already set up must be added again with the new token. The MCP URL stays the same.",
+  tokenRotated: "Token reset. Update it in your clients.",
   copy: "Copy",
   copied: "Copied.",
   copyFailed: "Copy failed. Select the text manually.",

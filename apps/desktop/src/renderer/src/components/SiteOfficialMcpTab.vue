@@ -152,6 +152,21 @@ async function unbind() {
     await act({ action: "unbind" });
 }
 
+// Re-activating mints a new device key and client token and revokes the old
+// ones on the relay; the MCP URL stays the same.
+async function rotateToken() {
+  if (
+    !(await uiConfirm({
+      message: t("rotateTokenConfirm"),
+      confirmLabel: t("rotateToken"),
+      danger: true
+    }))
+  )
+    return;
+  token.value = "";
+  await act({ action: "activate" }, "tokenRotated");
+}
+
 async function relayAct(
   intent: Parameters<typeof relaySettings>[0]
 ): Promise<void> {
@@ -353,6 +368,14 @@ async function copy(read: () => string | Promise<string>) {
           </button>
           <button type="button" class="mcp-secondary" @click="copy(loadToken)">
             {{ t("copy") }}
+          </button>
+          <button
+            type="button"
+            class="mcp-secondary is-danger"
+            :disabled="busy"
+            @click="rotateToken"
+          >
+            {{ t("rotateToken") }}
           </button>
         </dd>
       </dl>

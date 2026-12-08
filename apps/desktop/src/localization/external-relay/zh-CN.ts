@@ -43,6 +43,10 @@ export default {
   token: "客户端 Token",
   showToken: "显示",
   hideToken: "隐藏",
+  rotateToken: "重置",
+  rotateTokenConfirm:
+    "重置后旧 Token 立即失效，已配置的客户端需要用新 Token 重新添加。MCP 地址不变。",
+  tokenRotated: "Token 已重置，请在客户端中更新。",
   copy: "复制",
   copied: "已复制。",
   copyFailed: "复制失败，请手动选择文本。",
