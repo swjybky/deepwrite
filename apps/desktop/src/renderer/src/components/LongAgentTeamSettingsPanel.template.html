@@ -63,6 +63,7 @@
         v-model:draw="definition.draw"
         v-model:dw-preset="definition.dwPreset"
         :model-config="subagentModelConfig"
+        :antigravity-enabled="antigravityChannelEnabled"
         :subagent="definition"
         :disabled="formDisabled"
         :read-only="Boolean(readOnly)"
@@ -70,9 +71,11 @@
         :thinking-options="thinkingOptionsFor(definition)"
         :temperature-options="temperatureOptionsFor(definition)"
         @set-model-mode="setModelMode(definition, $event)"
+        @set-base-model-mode="setBaseSlotMode(definition, $event)"
         @set-model-id="setModelId(definition, $event)"
         @set-thinking-level="setThinkingLevel(definition, $event)"
         @set-temperature="setTemperature(definition, $event)"
+        @set-antigravity-tier="setAntigravityTier(definition, $event)"
         @done="finishEditing"
       />
       <AgentTeamSubagentEditor
@@ -84,6 +87,7 @@
         v-model:web-search-mode="definition.webSearchMode"
         v-model:draw="definition.draw"
         :model-config="subagentModelConfig"
+        :antigravity-enabled="antigravityChannelEnabled"
         :subagent="definition"
         :disabled="formDisabled"
         :read-only="Boolean(readOnly)"
@@ -91,9 +95,11 @@
         :thinking-options="thinkingOptionsFor(definition)"
         :temperature-options="temperatureOptionsFor(definition)"
         @set-model-mode="setModelMode(definition, $event)"
+        @set-base-model-mode="setBaseSlotMode(definition, $event)"
         @set-model-id="setModelId(definition, $event)"
         @set-thinking-level="setThinkingLevel(definition, $event)"
         @set-temperature="setTemperature(definition, $event)"
+        @set-antigravity-tier="setAntigravityTier(definition, $event)"
         @done="finishEditing"
       />
     </AgentTeamSubagentCard>
@@ -117,6 +123,7 @@
     (activeTeam?.subagents ?? []).map((item) => item.name)
   "
   :model-config="subagentModelConfig"
+  :antigravity-enabled="antigravityChannelEnabled"
   :model-options="modelOptions"
   @close="addFromPresetOpen = false"
   @confirm="confirmAddFromPreset"

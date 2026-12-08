@@ -12,6 +12,7 @@ import {
   ShortAgentSubagentModelModeSchema,
   SubagentAgentModeSchema,
   SubagentDrawSettingsSchema,
+  SubagentModelOverridesSchema,
   SubagentWebSearchModeSchema
 } from "./agent-team";
 import { TemperatureSchema, ThinkingLevelSchema } from "./model-configuration";
@@ -133,6 +134,7 @@ const MemberFieldsSchema = z
       .max(SHORT_AGENT_SUBAGENT_MODEL_ID_MAX_LENGTH),
     thinkingLevel: ThinkingLevelSchema,
     temperature: TemperatureSchema,
+    modelOverrides: SubagentModelOverridesSchema,
     draw: SubagentDrawSettingsSchema
   })
   .partial()

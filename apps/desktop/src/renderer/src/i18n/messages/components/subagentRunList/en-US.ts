@@ -35,5 +35,7 @@ export default {
   variantValue: "Focus: {arg0}",
   drawVariant: "This draw's focus",
   adopted: "Adopted",
-  drawCountValue: "Draw ×{arg0}"
+  drawCountValue: "Draw ×{arg0}",
+  executionModel: "Execution model",
+  executionModelLabel: "Execution channel and model"
 };

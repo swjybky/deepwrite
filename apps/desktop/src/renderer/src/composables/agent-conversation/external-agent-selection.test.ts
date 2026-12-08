@@ -611,4 +611,65 @@ describe("Antigravity selection for new conversations", () => {
       scope.stop();
     }
   });
+
+  it("persists externalAgent as SSOT inside conversation records and restores it even without localStorage", async () => {
+    const controller = createController("work-a");
+    controller.selectExternalAgent(first);
+    controller.messages.value.push({
+      id: "u1",
+      role: "user",
+      content: "hello",
+      createdAt: "2026-12-07T00:00:00.000Z",
+      status: "completed"
+    });
+    const snapshot = controller.capturePersistenceSnapshot();
+    expect(snapshot.conversations[0]?.externalAgent).toEqual(first);
+
+    // Wipe localStorage completely and restore in a fresh controller (cold start).
+    storage.clear();
+    const restored = createController("work-a");
+    expect(await restored.restorePersistenceSnapshot(snapshot)).toBe(true);
+    expect(restored.externalAgent.value).toEqual(first);
+
+    // Explicitly persisted `externalAgent: null` overrides a stale localStorage entry.
+    const baseRecord: AgentConversationPersistenceRecord = {
+      ...record("base-session"),
+      externalAgent: null
+    };
+    storage.set("antigravity-session:base-session", JSON.stringify(first));
+    const switched = createController("work-a", {
+      loadHistoryRecord: async () => baseRecord
+    });
+    expect(await switched.openConversation("base-session")).toBe(true);
+    expect(switched.externalAgent.value).toBeUndefined();
+  });
+
+  it("fails closed instead of silently falling back to base defaultModelId when context does not support Antigravity", async () => {
+    const prompt = vi.fn();
+    const controller = createController("work-a", {
+      api: () => ({ session: { prompt } }) as unknown as DeepWriteApi,
+      experimentalAntigravityEnabled: () => true
+    });
+    controller.selectExternalAgent(first);
+    controller.draft.value = "Should not fall back to base default model";
+
+    // Library document is unsupported by Antigravity: must fail closed.
+    await controller.sendMessage({
+      id: "entry-1",
+      domain: "material",
+      workspaceId: "lib-1",
+      title: "Material entry",
+      eyebrow: "",
+      path: ["Material entry"],
+      content: ""
+    });
+
+    expect(prompt).not.toHaveBeenCalled();
+    expect(controller.conversationError.value).toContain(
+      "已阻止回退到基础默认模型"
+    );
+    expect(controller.draft.value).toBe(
+      "Should not fall back to base default model"
+    );
+  });
 });

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { EnvelopeBaseSchema } from "./envelope";
 import { LongAgentIdSchema, type LongAgentId } from "./long-workspace/agents";
 import { LongBookIdSchema } from "./long-workspace/ids";
+import { AntigravitySubagentModelTierSchema } from "./subagent-settings";
 
 const OptionSchema = z.object({
   id: z.string().min(1),
@@ -202,7 +203,8 @@ const AntigravityTeamMemberSchema = z.object({
   description: z.string(),
   prompt: z.string(),
   mcp: z.boolean(),
-  tools: z.enum(["full", "read", "none"]).optional()
+  tools: z.enum(["full", "read", "none"]).optional(),
+  modelTier: AntigravitySubagentModelTierSchema.optional()
 });
 export const AntigravityPrepareWorkInputSchema = z.union([
   AntigravityWorkInputSchema.extend({
@@ -214,7 +216,8 @@ export const AntigravityPrepareWorkInputSchema = z.union([
 export const AntigravityMappedSubagentSchema = z.object({
   id: z.string().min(1).max(120),
   name: z.string().trim().min(1).max(80),
-  nativeName: z.string().min(1).max(120)
+  nativeName: z.string().min(1).max(120),
+  modelTier: AntigravitySubagentModelTierSchema.optional()
 });
 export type AntigravityMappedSubagent = z.infer<
   typeof AntigravityMappedSubagentSchema

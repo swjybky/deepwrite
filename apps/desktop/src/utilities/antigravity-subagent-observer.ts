@@ -26,6 +26,7 @@ export interface AntigravitySubagentObserverSink {
     conversationId: string,
     meta?: Pick<AntigravitySubagentBindMeta, "typeName" | "role">
   ): void;
+  subagentModelObserved?(conversationId: string, model: string): void;
   subagentThinking(conversationId: string, delta: string): void;
   subagentMessage(conversationId: string, delta: string): void;
   consumeWireSubagentTool(
@@ -339,6 +340,12 @@ export function createAntigravitySubagentObserver(
         typeof entry.step_index === "number" ? entry.step_index : lineIndex;
 
       if (stepType === "PLANNER_RESPONSE") {
+        if (typeof entry.model === "string" && entry.model.trim()) {
+          sink.subagentModelObserved?.(
+            state.conversationId,
+            entry.model.trim()
+          );
+        }
         const inputTokens = safeInt(entry.input_tokens);
         const outputTokens = safeInt(entry.output_tokens);
         const cacheReadTokens = safeInt(entry.cache_read_tokens);

@@ -227,6 +227,7 @@ export {
   AppearanceSettingsSchema
 } from "./appearance";
 export {
+  ANTIGRAVITY_SUBAGENT_MODEL_TIERS,
   DEFAULT_AGENT_TEAM_SETTINGS,
   DEFAULT_SCRIPT_AGENT_TEAM_SETTINGS,
   SCRIPT_AGENT_SUBAGENT_MAX_COUNT,
@@ -235,6 +236,7 @@ export {
   SHORT_AGENT_SUBAGENT_MAX_COUNT,
   SHORT_AGENT_SUBAGENT_NAME_MAX_LENGTH,
   SHORT_AGENT_SUBAGENT_SYSTEM_PROMPT_MAX_LENGTH,
+  SUBAGENT_MODEL_CHANNELS,
   SUBAGENT_PARALLEL_MAX_CONCURRENCY,
   DEFAULT_SUBAGENT_DRAW_EVALUATOR_PROMPT,
   SUBAGENT_DRAW_DEFAULT_COUNT,
@@ -243,7 +245,11 @@ export {
   SUBAGENT_DRAW_MIN_COUNT,
   SUBAGENT_DRAW_VARIANT_MAX_LENGTH,
   activeSubagentDraw,
+  hasSubagentCustomModel,
   resolveDrawEvaluationMethod,
+  resolveSubagentAntigravityModelOverride,
+  resolveSubagentBaseModelOverride,
+  resolveSubagentChannelModel,
   WorkspaceAgentTeamSettingsInputSchema
 } from "./agent-team";
 export {

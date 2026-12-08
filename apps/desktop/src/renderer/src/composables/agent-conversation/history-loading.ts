@@ -32,6 +32,7 @@ type HistoryLoadingContext = Pick<
   | "messageMutations"
   | "approvalMode"
   | "temperature"
+  | "hydrateSessionExternalAgent"
   | "currentCreatedAt"
   | "currentUpdatedAt"
   | "conversationClock"
@@ -66,6 +67,7 @@ export function applyHistoryRecord(
 ) {
   ctx.resetTransientConversationState();
   ctx.sessionId.value = record.sessionId;
+  ctx.hydrateSessionExternalAgent(record.sessionId, record.externalAgent);
   ctx.messageMutations.replaceLoaded(
     options.takeOwnership ? record.messages : record.messages.map(cloneMessage)
   );

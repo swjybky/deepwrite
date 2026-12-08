@@ -4,12 +4,16 @@ import {
   activeSubagentDraw,
   isJevModel,
   resolveDrawEvaluationMethod,
+  resolveSubagentAntigravityModelOverride,
+  resolveSubagentBaseModelOverride,
+  type AntigravitySubagentModelTier,
   type BuiltInReasoningLevel,
   type ModelConfig,
   type ShortAgentSubagentDefinition,
+  type SubagentModelOverrides,
   type SubagentWebSearchMode,
   type ThinkingLevel
-} from "@deepwrite/contracts";
+} from "@deepwrite/contracts/renderer";
 import { cloneSubagentDraw, savedSubagentDraw } from "./agentTeamDrawDraft";
 import { BUILT_IN_THINKING_LABELS } from "./agentTeamSettingsMeta";
 
@@ -78,6 +82,127 @@ export function nextCopiedSubagentName(
   return `${base} ${Date.now()}`.slice(0, maxLength);
 }
 
+export function antigravityTierLabel(
+  tier: AntigravitySubagentModelTier
+): string {
+  if (tier === "flash_lite") return t("antigravityTierFlashLite");
+  if (tier === "flash") return t("antigravityTierFlash");
+  return t("antigravityTierPro");
+}
+
+export function clonedSubagentModelFields(
+  subagent: Pick<
+    ShortAgentSubagentDefinition,
+    "modelMode" | "modelId" | "thinkingLevel" | "temperature" | "modelOverrides"
+  >
+): Pick<
+  ShortAgentSubagentDefinition,
+  "modelMode" | "modelId" | "thinkingLevel" | "temperature" | "modelOverrides"
+> {
+  const modelMode = subagent.modelMode ?? "inherit";
+  if (modelMode !== "custom") {
+    return { modelMode: "inherit" };
+  }
+  const baseOverride = resolveSubagentBaseModelOverride(subagent);
+  const antigravityOverride = resolveSubagentAntigravityModelOverride(subagent);
+  const modelOverrides: SubagentModelOverrides | undefined =
+    baseOverride || antigravityOverride
+      ? {
+          ...(baseOverride ? { base: { ...baseOverride } } : {}),
+          ...(antigravityOverride
+            ? { antigravity: { ...antigravityOverride } }
+            : {})
+        }
+      : undefined;
+  const legacyModelId = baseOverride?.modelId ?? subagent.modelId;
+  const legacyThinkingLevel =
+    baseOverride?.thinkingLevel ?? subagent.thinkingLevel;
+  const legacyTemperature = baseOverride?.temperature ?? subagent.temperature;
+  return {
+    modelMode: "custom",
+    ...(legacyModelId ? { modelId: legacyModelId } : {}),
+    ...(legacyThinkingLevel !== undefined
+      ? { thinkingLevel: legacyThinkingLevel }
+      : {}),
+    ...(legacyTemperature !== undefined
+      ? { temperature: legacyTemperature }
+      : {}),
+    ...(modelOverrides ? { modelOverrides } : {})
+  };
+}
+
+export function savedSubagentModelFields(
+  subagent: Pick<
+    ShortAgentSubagentDefinition,
+    "modelMode" | "modelId" | "thinkingLevel" | "temperature" | "modelOverrides"
+  >
+): Pick<
+  ShortAgentSubagentDefinition,
+  "modelMode" | "modelId" | "thinkingLevel" | "temperature" | "modelOverrides"
+> {
+  if (subagent.modelMode !== "custom") {
+    return { modelMode: "inherit" };
+  }
+  const rawBase =
+    subagent.modelOverrides?.base ??
+    (subagent.modelId?.trim() && subagent.thinkingLevel !== undefined
+      ? {
+          channel: "base" as const,
+          modelId: subagent.modelId.trim(),
+          thinkingLevel: subagent.thinkingLevel,
+          ...(subagent.thinkingLevel === "off" &&
+          subagent.temperature !== undefined
+            ? { temperature: subagent.temperature }
+            : {})
+        }
+      : undefined);
+  const baseSlot = rawBase
+    ? {
+        channel: "base" as const,
+        modelId: rawBase.modelId.trim(),
+        thinkingLevel: rawBase.thinkingLevel,
+        ...(rawBase.thinkingLevel === "off" && rawBase.temperature !== undefined
+          ? { temperature: rawBase.temperature }
+          : {})
+      }
+    : undefined;
+  const antigravitySlot = subagent.modelOverrides?.antigravity
+    ? { ...subagent.modelOverrides.antigravity }
+    : undefined;
+  const modelOverrides: SubagentModelOverrides | undefined =
+    baseSlot || antigravitySlot
+      ? {
+          ...(baseSlot ? { base: baseSlot } : {}),
+          ...(antigravitySlot ? { antigravity: antigravitySlot } : {})
+        }
+      : undefined;
+  return {
+    modelMode: "custom",
+    ...(baseSlot
+      ? {
+          modelId: baseSlot.modelId,
+          thinkingLevel: baseSlot.thinkingLevel,
+          ...(baseSlot.thinkingLevel === "off" &&
+          baseSlot.temperature !== undefined
+            ? { temperature: baseSlot.temperature }
+            : {})
+        }
+      : subagent.modelId?.trim()
+        ? {
+            modelId: subagent.modelId.trim(),
+            ...(subagent.thinkingLevel !== undefined
+              ? { thinkingLevel: subagent.thinkingLevel }
+              : {}),
+            ...(subagent.thinkingLevel === "off" &&
+            subagent.temperature !== undefined
+              ? { temperature: subagent.temperature }
+              : {})
+          }
+        : {}),
+    ...(modelOverrides ? { modelOverrides } : {})
+  };
+}
+
 export function createCopiedSubagent(
   source: ShortAgentSubagentDefinition,
   existing: readonly Pick<ShortAgentSubagentDefinition, "name">[],
@@ -87,6 +212,9 @@ export function createCopiedSubagent(
   const draw = cloneSubagentDraw(source.draw);
   return {
     ...source,
+    ...(source.modelOverrides
+      ? { modelOverrides: structuredClone(source.modelOverrides) }
+      : {}),
     ...(draw ? { draw } : {}),
     ...(source.dwPreset ? { dwPreset: structuredClone(source.dwPreset) } : {}),
     id: nextId,
@@ -98,24 +226,46 @@ export function createCopiedSubagent(
   };
 }
 
-/** Shared by members and the evaluators of their auto draws. */
+/** Shared by members (multi-channel) and the evaluators of their auto draws (base-only). */
 function customModelProblem(
   settings: Pick<
     ShortAgentSubagentDefinition,
-    "modelMode" | "modelId" | "thinkingLevel" | "temperature"
+    "modelMode" | "modelId" | "thinkingLevel" | "temperature" | "modelOverrides"
   > & { evaluationMethod?: "llm" | "jev" | undefined },
   models: readonly ModelConfig[],
   owner: string,
-  options?: { requireJev?: boolean }
+  options?: { requireJev?: boolean; multiChannel?: boolean }
 ): string | null {
   const requireJev = options?.requireJev === true;
   if (!requireJev && settings.modelMode !== "custom") return null;
-  if (!settings.modelId?.trim()) {
+
+  const antigravitySlot = options?.multiChannel
+    ? settings.modelOverrides?.antigravity
+    : undefined;
+  const baseSlot = options?.multiChannel
+    ? settings.modelOverrides?.base
+    : undefined;
+  const baseModelId = baseSlot?.modelId ?? settings.modelId;
+  const baseThinkingLevel = baseSlot?.thinkingLevel ?? settings.thinkingLevel;
+  const baseTemperature = baseSlot?.temperature ?? settings.temperature;
+  const hasBaseCandidate = Boolean(
+    baseSlot ||
+    baseModelId?.trim() ||
+    baseThinkingLevel !== undefined ||
+    baseTemperature !== undefined
+  );
+
+  if (options?.multiChannel && !hasBaseCandidate) {
+    if (antigravitySlot) return null;
+    return t("selectAtLeastOneChannelModel");
+  }
+
+  if (!baseModelId?.trim()) {
     return requireJev
       ? t("selectAJevModelForEvaluation")
       : t("selectAModelForASeparateConfiguration");
   }
-  const model = models.find((candidate) => candidate.id === settings.modelId);
+  const model = models.find((candidate) => candidate.id === baseModelId);
   if (!model) {
     return t("theModelSelectedForSubagentValueNoLongerExists", {
       arg0: owner
@@ -130,22 +280,22 @@ function customModelProblem(
   if (isJevModel(model)) {
     return t("textGenerationCannotUseAJevModel", { arg0: owner });
   }
-  if (settings.thinkingLevel === undefined) {
+  if (baseThinkingLevel === undefined) {
     return t("selectAReasoningLevelForASeparateConfiguration");
   }
   if (
-    settings.thinkingLevel !== "off" &&
-    !model.thinkingLevelOptions.includes(settings.thinkingLevel)
+    baseThinkingLevel !== "off" &&
+    !model.thinkingLevelOptions.includes(baseThinkingLevel)
   ) {
     return t("theReasoningLevelForSubagentValueIsNotAvailable", {
       arg0: owner
     });
   }
-  if (settings.thinkingLevel !== "off") return null;
-  if (settings.temperature === undefined) {
+  if (baseThinkingLevel !== "off") return null;
+  if (baseTemperature === undefined) {
     return t("selectATemperatureWhenReasoningIsOff");
   }
-  if (!model.temperatureOptions.includes(settings.temperature)) {
+  if (!model.temperatureOptions.includes(baseTemperature)) {
     return t("theTemperatureForSubagentValueIsNotAvailableIn", {
       arg0: owner
     });
@@ -167,7 +317,9 @@ export function validateAgentTeamDraft(
       if (!subagent.systemPrompt.trim())
         return t("subagentSystemPromptIsRequired");
       const owner = subagent.name.trim() || t("untitled");
-      const modelProblem = customModelProblem(subagent, models, owner);
+      const modelProblem = customModelProblem(subagent, models, owner, {
+        multiChannel: true
+      });
       if (modelProblem) return modelProblem;
       const draw = activeSubagentDraw(subagent);
       if (draw?.selection === "auto") {
@@ -206,7 +358,8 @@ export function agentTeamDraftSignature(
     teams.map((team) => [
       team.parentAgentId,
       team.subagents.map((subagent) => {
-        const custom = subagent.modelMode === "custom";
+        const savedModel = savedSubagentModelFields(subagent);
+        const custom = savedModel.modelMode === "custom";
         return [
           subagent.id,
           subagent.name,
@@ -216,10 +369,13 @@ export function agentTeamDraftSignature(
           subagent.agentMode ?? "standard",
           savedWebSearchField(subagent.webSearchMode).webSearchMode ?? null,
           custom ? "custom" : "inherit",
-          custom ? (subagent.modelId ?? null) : null,
-          custom ? (subagent.thinkingLevel ?? null) : null,
-          custom && subagent.thinkingLevel === "off"
-            ? (subagent.temperature ?? null)
+          custom ? (savedModel.modelId ?? null) : null,
+          custom ? (savedModel.thinkingLevel ?? null) : null,
+          custom && savedModel.thinkingLevel === "off"
+            ? (savedModel.temperature ?? null)
+            : null,
+          custom
+            ? (savedModel.modelOverrides?.antigravity?.tier ?? null)
             : null,
           savedSubagentDraw(subagent.draw) ?? null,
           subagent.dwPreset

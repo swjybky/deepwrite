@@ -10,5 +10,10 @@ export default {
   retryingValue: "正在重试（{arg0}）",
   connectionInterruptedRetryInValueSValue: "网络波动，{arg0}s 后重试（{arg1}）",
   valueItemsAwaitingReview: "{arg0} 项待审阅",
-  valueWriteCalls: "{arg0} 次写入调用"
+  valueWriteCalls: "{arg0} 次写入调用",
+  channelAntigravity: "Antigravity",
+  channelOfficialAgent: "官方智能体",
+  runtimeRequestedAndObserved: "{arg0}（请求：{arg1} → 实际：{arg2}）",
+  runtimeObserved: "{arg0} · {arg1}",
+  runtimeRequested: "{arg0} · 请求 {arg1}"
 };

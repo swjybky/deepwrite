@@ -376,6 +376,37 @@ bootUtility("agent", {
       command.type === "agent.prompt"
         ? command.payload.externalAgent
         : undefined;
+    const externalAgentRuntime =
+      command.type === "agent.prompt"
+        ? command.payload.externalAgentRuntime
+        : undefined;
+    if (externalAgent && !externalAgentRuntime) {
+      return {
+        status: "rejected",
+        requestId: command.id,
+        error: {
+          code: `${externalAgent.provider}.runtime_missing`,
+          message:
+            externalAgent.provider === "antigravity"
+              ? "Antigravity 运行上下文缺失，已阻止回退到基础默认模型，请重试。"
+              : "官方智能体运行上下文缺失，已阻止回退到基础默认模型，请重试。"
+        }
+      };
+    }
+    if (
+      externalAgent &&
+      externalAgentRuntime &&
+      externalAgentRuntime.provider !== externalAgent.provider
+    ) {
+      return {
+        status: "rejected",
+        requestId: command.id,
+        error: {
+          code: `${externalAgent.provider}.runtime_mismatch`,
+          message: "外部智能体通道与运行上下文不匹配，已阻止回退执行。"
+        }
+      };
+    }
     const { runId, signal } = runs.begin(
       command.payload.sessionId,
       extras,
@@ -394,10 +425,6 @@ bootUtility("agent", {
       acceptedAt: nowIso(),
       runtime: runtimeRef
     });
-    const externalAgentRuntime =
-      command.type === "agent.prompt"
-        ? command.payload.externalAgentRuntime
-        : undefined;
     runs.stream(
       {
         runId,

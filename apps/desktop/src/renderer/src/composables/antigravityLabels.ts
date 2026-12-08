@@ -30,6 +30,10 @@ export const antigravityT = registerFeatureMessages("antigravity", {
     version_changed: "Antigravity 已更新，模型列表可能已变化。",
     relogin: "已重新登录。刷新以获取当前账号的模型。",
     model_missing: "所选模型不可用，请刷新后重选。",
+    unsupportedWorkspace:
+      "当前上下文不支持 Antigravity，已阻止回退到基础默认模型。请切换模型或回到短篇/剧本/长篇作品后重试。",
+    officialAgentUnsupportedWorkspace:
+      "当前上下文不支持官方智能体，已阻止回退到基础默认模型。请切换模型或回到短篇/剧本/长篇作品后重试。",
     refreshFailed: "刷新失败：{reason}。",
     keptList: "刷新失败：{reason}，继续使用 {time} 的列表。"
   },
@@ -64,6 +68,10 @@ export const antigravityT = registerFeatureMessages("antigravity", {
     relogin: "Signed in again. Refresh to get models for this account.",
     model_missing:
       "The selected model is unavailable. Refresh and choose again.",
+    unsupportedWorkspace:
+      "This context does not support Antigravity. Blocked silent fallback to the base default model—switch models or return to a short, script, or novel work.",
+    officialAgentUnsupportedWorkspace:
+      "This context does not support Official Agent. Blocked silent fallback to the base default model—switch models or return to a short, script, or novel work.",
     refreshFailed: "Refresh failed: {reason}.",
     keptList: "Refresh failed: {reason}. Still using the list from {time}."
   }

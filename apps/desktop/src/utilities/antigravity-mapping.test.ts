@@ -795,4 +795,66 @@ describe("Antigravity Core mapping", () => {
       await rm(outer, { recursive: true, force: true });
     }
   });
+
+  it("writes explicit Antigravity subagent model tier or inherit into native agent frontmatter and returns modelTier metadata", async () => {
+    const root = await makeTemporaryRoot("dw-ag-map-tier-");
+    try {
+      const store = new FolderCatalogStore({ userDataPath: root });
+      await store.migrateSnapshot(catalogFixture());
+      const { cwd, subagents } = await prepareAntigravityMapping(
+        root,
+        {
+          ...input,
+          members: [
+            {
+              id: "member-pro",
+              name: "Deep Planner",
+              description: "Complex reasoning",
+              prompt: "Plan carefully",
+              mcp: true,
+              tools: "full",
+              modelTier: "pro"
+            },
+            {
+              id: "member-inherit",
+              name: "Default Helper",
+              description: "Follows parent",
+              prompt: "Help out",
+              mcp: false,
+              tools: "read"
+            }
+          ]
+        },
+        store,
+        unusedLong
+      );
+      const agentsDir = join(cwd, ".agents", "agents");
+      const files = await readdir(agentsDir);
+      const proFile = files.find((name) => name.startsWith("deep-planner-"))!;
+      const inheritFile = files.find((name) =>
+        name.startsWith("default-helper-")
+      )!;
+      expect(await readFile(join(agentsDir, proFile), "utf8")).toContain(
+        "\nmodel: pro\n"
+      );
+      expect(await readFile(join(agentsDir, inheritFile), "utf8")).toContain(
+        "\nmodel: inherit\n"
+      );
+      expect(subagents).toEqual([
+        {
+          id: "member-pro",
+          name: "Deep Planner",
+          nativeName: proFile.replace(/\.md$/u, ""),
+          modelTier: "pro"
+        },
+        {
+          id: "member-inherit",
+          name: "Default Helper",
+          nativeName: inheritFile.replace(/\.md$/u, "")
+        }
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });

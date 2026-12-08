@@ -17,6 +17,7 @@ type PersistenceHistoryContext = Pick<
   | "currentCreatedAt"
   | "currentUpdatedAt"
   | "temperature"
+  | "externalAgent"
   | "storedConversations"
   | "storedConversationRecency"
   | "storedConversationSequence"
@@ -110,6 +111,7 @@ export function evictStoredConversations(
 export function currentStoredConversation(
   ctx: PersistenceHistoryContext
 ): AgentConversationPersistenceRecord {
+  const externalAgent = ctx.externalAgent.value;
   return {
     sessionId: ctx.sessionId.value,
     messages: ctx.messages.value
@@ -119,7 +121,8 @@ export function currentStoredConversation(
     approvalMode: ctx.approvalMode.value,
     createdAt: ctx.currentCreatedAt.value,
     updatedAt: ctx.currentUpdatedAt.value,
-    temperature: ctx.temperature.value
+    temperature: ctx.temperature.value,
+    ...(externalAgent ? { externalAgent: { ...externalAgent } } : {})
   };
 }
 

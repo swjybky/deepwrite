@@ -1,5 +1,6 @@
 import {
   activeSubagentDraw,
+  resolveSubagentChannelModel,
   type AcademicAgentId,
   type AgentProviderRuntimeConfig,
   type AgentTeamRunMode,
@@ -106,9 +107,20 @@ export async function resolveAgentTeamRuntime(
     subagentRuntimeConfigs[settings.modelId] = resolved;
   };
   for (const definition of subagentDefinitions) {
-    if (definition.modelMode === "custom" && definition.modelId) {
+    const baseModel = resolveSubagentChannelModel(definition, "base");
+    if (baseModel.kind === "override") {
       await resolveCustomModel({
-        modelId: definition.modelId,
+        modelId: baseModel.override.modelId,
+        thinkingLevel: baseModel.override.thinkingLevel,
+        temperature: baseModel.override.temperature
+      });
+    } else if (
+      definition.modelMode === "custom" &&
+      !definition.modelOverrides &&
+      definition.modelId?.trim()
+    ) {
+      await resolveCustomModel({
+        modelId: definition.modelId.trim(),
         thinkingLevel: definition.thinkingLevel,
         temperature: definition.temperature
       });

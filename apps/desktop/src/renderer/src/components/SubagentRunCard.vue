@@ -11,6 +11,7 @@ import {
   subagentDwPresetSelection,
   subagentRetryProgress,
   subagentReviewHint,
+  subagentRuntimeBadge,
   subagentStatusLabel,
   subagentUsageLabel
 } from "./subagentRunPresentation";
@@ -110,6 +111,13 @@ function keyLabel(run: AgentSubagentRun): string | undefined {
             arg0: run.toolCalls.length ?? ""
           })
         }}</span>
+        <span
+          v-if="subagentRuntimeBadge(run)"
+          class="subagent-run-model"
+          :aria-label="t('executionModelLabel')"
+        >
+          {{ subagentRuntimeBadge(run) }}
+        </span>
         <span
           v-if="subagentUsageLabel(run)"
           :aria-label="t('subagentTokenUsage')"

@@ -15,9 +15,10 @@ import {
   SHORT_AGENT_SUBAGENT_MODEL_ID_MAX_LENGTH,
   ShortAgentSubagentModelModeSchema,
   SubagentAgentModeSchema,
+  SubagentModelOverridesSchema,
   SubagentWebSearchModeSchema,
   SubagentDrawSettingsSchema,
-  validateSubagentCustomModel
+  validateSubagentChannelModelConfig
 } from "./subagent-settings";
 
 export * from "./subagent-settings";
@@ -81,12 +82,14 @@ export const ShortAgentSubagentDefinitionSchema = z
       .optional(),
     thinkingLevel: ThinkingLevelSchema.optional(),
     temperature: TemperatureSchema.optional(),
+    /** Per-channel model override slots (`base`, `antigravity`, future channels). */
+    modelOverrides: SubagentModelOverridesSchema.optional(),
     /** Older settings and packages omit it: draw mode off. */
     draw: SubagentDrawSettingsSchema.optional(),
     dwPreset: DwPresetMemberSchema.optional()
   })
   .superRefine((value, context) => {
-    validateSubagentCustomModel(value, context);
+    validateSubagentChannelModelConfig(value, context);
     if (value.dwPreset && value.agentMode !== "pure-bare")
       context.addIssue({
         code: "custom",

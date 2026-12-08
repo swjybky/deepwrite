@@ -9,7 +9,10 @@ import {
   type ConversationHistorySession,
   type ConversationHistoryStage
 } from "@deepwrite/contracts/renderer";
-import type { ConversationPersistenceChanges } from "../composables/agent-conversation/persistence-changes";
+import {
+  clonePersistenceRecord,
+  type ConversationPersistenceChanges
+} from "../composables/agent-conversation/persistence-changes";
 import { prepareConversationMetadata } from "./conversationHistoryMetadataWriter";
 import {
   prepareConversationOperation,
@@ -136,9 +139,10 @@ export function createConversationHistoryWrite(
       }
       if (!reordering && bytes >= COMMIT_BUDGET / 2) yield* commit();
       operations.push(
-        ...(yield* prepareConversationMetadata(cursor, {
-          ...conversation.metadata
-        }))
+        ...(yield* prepareConversationMetadata(
+          cursor,
+          clonePersistenceRecord(conversation.metadata)
+        ))
       );
       // Earlier sessions are created before this selects the final active session.
       if (conversation.sessionId === changes.activeSessionId)

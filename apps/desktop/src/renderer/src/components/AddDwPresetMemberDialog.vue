@@ -2,6 +2,7 @@
 import {
   SHORT_AGENT_SUBAGENT_DESCRIPTION_MAX_LENGTH,
   SHORT_AGENT_SUBAGENT_NAME_MAX_LENGTH,
+  hasSubagentCustomModel,
   type DwPreset,
   type DwPresetSubagentInput,
   type DwPresetSummary
@@ -34,6 +35,7 @@ const props = defineProps<{
   existingSubagentNames: readonly string[];
   modelConfig: SubagentModelConfig;
   modelOptions: readonly (ModelSelectOption | PopupSelectOption)[];
+  antigravityEnabled?: boolean | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -73,7 +75,7 @@ const problem = computed(() => {
   if (!name.value.trim()) return t("nameRequired");
   if (nameTaken.value) return t("nameTaken");
   if (!description.value.trim()) return t("descriptionRequired");
-  if (model.modelMode === "custom" && !model.modelId)
+  if (model.modelMode === "custom" && !hasSubagentCustomModel(model))
     return t("modelIncomplete");
   return null;
 });
@@ -160,7 +162,12 @@ watch(
     name.value = "";
     description.value = "";
     overrides.value = {};
-    for (const key of ["modelId", "thinkingLevel", "temperature"] as const)
+    for (const key of [
+      "modelId",
+      "thinkingLevel",
+      "temperature",
+      "modelOverrides"
+    ] as const)
       delete model[key];
     model.modelMode = "inherit";
     void refreshList();
@@ -261,16 +268,22 @@ onBeforeUnmount(() => document.removeEventListener("keydown", handleKeydown));
                 :model-id="model.modelId"
                 :thinking-level="model.thinkingLevel"
                 :temperature="model.temperature"
+                :model-overrides="model.modelOverrides"
+                :antigravity-enabled="antigravityEnabled"
                 :model-options="modelOptions"
                 :thinking-options="modelConfig.thinkingOptionsFor(model)"
                 :temperature-options="modelConfig.temperatureOptionsFor(model)"
                 :disabled="false"
                 @set-mode="modelConfig.setModelMode(model, $event)"
+                @set-base-mode="modelConfig.setBaseSlotMode(model, $event)"
                 @set-model-id="modelConfig.setModelId(model, $event)"
                 @set-thinking-level="
                   modelConfig.setThinkingLevel(model, $event)
                 "
                 @set-temperature="modelConfig.setTemperature(model, $event)"
+                @set-antigravity-tier="
+                  modelConfig.setAntigravityTier(model, $event)
+                "
               />
             </section>
           </template>

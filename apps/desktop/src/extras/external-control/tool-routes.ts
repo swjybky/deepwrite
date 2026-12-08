@@ -305,8 +305,10 @@ export async function callExternalControlTool(
         return presetTest(mutation, input<ExternalPresetTestInput>());
       case "open_in_app":
         return openInApp(mutation, input<ExternalOpenInAppInput>());
-      case "run_agent":
-        return runAgent(mutation, input<ExternalRunAgentInput>());
+      case "run_agent": {
+        const runInput = input<ExternalRunAgentInput>();
+        return runAgent(mutation, runInput, runInput.externalAgent);
+      }
       case "get_agent_run":
         return getAgentRun(mutation, input<ExternalAgentRunInput>());
       case "answer_agent_question":

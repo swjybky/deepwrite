@@ -957,4 +957,40 @@ describe("Agent Utility prompt forwarding", () => {
       error: { code: "models.test_timeout" }
     });
   });
+
+  it("fails closed when externalAgent is requested without a prepared externalAgentRuntime", async () => {
+    await import("./agent-entry");
+    const rawCommand = createEnvelope(
+      "agent.prompt",
+      {
+        sessionId: "session-ag-fail-closed",
+        message: "继续写作",
+        externalAgent: {
+          provider: "antigravity",
+          model: "claude-sonnet-5-5"
+        }
+      },
+      {
+        id: "command-ag-fail-closed",
+        context: {
+          correlationId: "correlation-ag-fail-closed",
+          sessionId: "session-ag-fail-closed"
+        }
+      }
+    );
+
+    expect(() => CommandEnvelopeSchema.parse(rawCommand)).toThrow();
+    await expect(
+      captured.commandHandler!(
+        rawCommand as unknown as Parameters<
+          NonNullable<typeof captured.commandHandler>
+        >[0],
+        vi.fn()
+      )
+    ).resolves.toMatchObject({
+      status: "rejected",
+      error: { code: "antigravity.runtime_missing" }
+    });
+    expect(captured.startInputs).toHaveLength(0);
+  });
 });

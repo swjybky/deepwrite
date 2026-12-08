@@ -13,7 +13,12 @@ const runtime = {
   mode: "provider" as const
 };
 function events(
-  subagents?: { id: string; name: string; nativeName: string }[]
+  subagents?: {
+    id: string;
+    name: string;
+    nativeName: string;
+    modelTier?: "flash_lite" | "flash" | "pro";
+  }[]
 ) {
   const output: AgentRuntimeEvent[] = [];
   return {
@@ -247,7 +252,7 @@ describe("Antigravity ACP updates", () => {
         subagentId: "member-critic",
         name: "剧情审稿员",
         task: "检查第一章伏笔",
-        runtime
+        runtime: { ...runtime, requestedModel: runtime.model }
       }
     });
 
@@ -484,5 +489,57 @@ describe("Antigravity ACP updates", () => {
         nativeName: "plot-critic-222222222222"
       }
     ]);
+  });
+
+  it("attributes requested subagent tier and ground-truth observed execution model instead of copying parent runtime", () => {
+    const { map, output } = events([
+      {
+        id: "member-fast",
+        name: "速写员",
+        nativeName: "fast-111111111111",
+        modelTier: "flash"
+      }
+    ]);
+    map.start();
+    map.update({
+      sessionUpdate: "tool_call",
+      toolCallId: "call_fast_1",
+      name: "invoke_subagent",
+      args: {
+        TypeName: "fast-111111111111",
+        Role: "速写员",
+        Prompt: "快速起草场景"
+      },
+      status: "in_progress"
+    });
+    map.bindSubagentConversation("call_fast_1", "conv-fast-1", {
+      typeName: "fast-111111111111"
+    });
+    map.subagentModelObserved("conv-fast-1", "gemini-4-hydrogen-tiered-high");
+    map.subagentMessage("conv-fast-1", "草稿完成");
+    map.subagentCompleted("conv-fast-1", {
+      status: "completed",
+      summary: "草稿完成"
+    });
+
+    const started = output.find((event) => event.type === "subagent.started");
+    const completed = output.find(
+      (event) => event.type === "subagent.completed"
+    );
+    expect(started?.payload).toMatchObject({
+      runtime: {
+        provider: "antigravity",
+        model: "flash",
+        requestedModel: "flash"
+      }
+    });
+    expect(completed?.payload).toMatchObject({
+      runtime: {
+        provider: "antigravity",
+        model: "gemini-4-hydrogen-tiered-high",
+        requestedModel: "flash",
+        observedModel: "gemini-4-hydrogen-tiered-high"
+      }
+    });
   });
 });

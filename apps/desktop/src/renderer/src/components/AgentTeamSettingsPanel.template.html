@@ -194,6 +194,7 @@
           v-model:draw="subagent.draw"
           v-model:dw-preset="subagent.dwPreset"
           :model-config="subagentModelConfig"
+          :antigravity-enabled="antigravityChannelEnabled"
           :subagent="subagent"
           :disabled="formDisabled"
           :read-only="Boolean(readOnly)"
@@ -201,9 +202,11 @@
           :thinking-options="thinkingOptionsFor(subagent)"
           :temperature-options="temperatureOptionsFor(subagent)"
           @set-model-mode="setSubagentModelMode(subagent, $event)"
+          @set-base-model-mode="setSubagentBaseModelMode(subagent, $event)"
           @set-model-id="setSubagentModelId(subagent, $event)"
           @set-thinking-level="setSubagentThinkingLevel(subagent, $event)"
           @set-temperature="setSubagentTemperature(subagent, $event)"
+          @set-antigravity-tier="setSubagentAntigravityTier(subagent, $event)"
           @done="finishEditing"
         />
         <AgentTeamSubagentEditor
@@ -215,6 +218,7 @@
           v-model:web-search-mode="subagent.webSearchMode"
           v-model:draw="subagent.draw"
           :model-config="subagentModelConfig"
+          :antigravity-enabled="antigravityChannelEnabled"
           :subagent="subagent"
           :disabled="formDisabled"
           :read-only="Boolean(readOnly)"
@@ -222,9 +226,11 @@
           :thinking-options="thinkingOptionsFor(subagent)"
           :temperature-options="temperatureOptionsFor(subagent)"
           @set-model-mode="setSubagentModelMode(subagent, $event)"
+          @set-base-model-mode="setSubagentBaseModelMode(subagent, $event)"
           @set-model-id="setSubagentModelId(subagent, $event)"
           @set-thinking-level="setSubagentThinkingLevel(subagent, $event)"
           @set-temperature="setSubagentTemperature(subagent, $event)"
+          @set-antigravity-tier="setSubagentAntigravityTier(subagent, $event)"
           @done="finishEditing"
         />
       </AgentTeamSubagentCard>
@@ -248,6 +254,7 @@
       (activeTeam?.subagents ?? []).map((item) => item.name)
     "
     :model-config="subagentModelConfig"
+    :antigravity-enabled="antigravityChannelEnabled"
     :model-options="modelOptions"
     @close="addFromPresetOpen = false"
     @confirm="confirmAddFromPreset"

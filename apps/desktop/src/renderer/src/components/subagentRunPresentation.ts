@@ -297,6 +297,44 @@ export function subagentUsageLabel(run: AgentSubagentRun): string | undefined {
     : undefined;
 }
 
+function runtimeChannelLabel(provider: string): string {
+  if (provider === "antigravity") return t("channelAntigravity");
+  if (provider === "official-agent") return t("channelOfficialAgent");
+  return provider;
+}
+
+export function subagentRuntimeBadge(
+  run: Pick<AgentSubagentRun, "runtime">
+): string | undefined {
+  const { provider, model, observedModel } = run.runtime;
+  const activeModel = observedModel ?? model;
+  if (!activeModel) return undefined;
+  return `${runtimeChannelLabel(provider)} · ${activeModel}`;
+}
+
+export function subagentRuntimeAttribution(
+  run: Pick<AgentSubagentRun, "runtime">
+): string | undefined {
+  const { provider, model, requestedModel, observedModel } = run.runtime;
+  const channel = runtimeChannelLabel(provider);
+  if (requestedModel && observedModel && requestedModel !== observedModel) {
+    return t("runtimeRequestedAndObserved", {
+      arg0: channel,
+      arg1: requestedModel,
+      arg2: observedModel
+    });
+  }
+  if (observedModel) {
+    return t("runtimeObserved", { arg0: channel, arg1: observedModel });
+  }
+  if (requestedModel) {
+    return t("runtimeRequested", { arg0: channel, arg1: requestedModel });
+  }
+  return model
+    ? t("runtimeObserved", { arg0: channel, arg1: model })
+    : undefined;
+}
+
 export function subagentDwPresetSelection(
   run: Pick<AgentSubagentRun, "dwPreset">
 ): string | undefined {

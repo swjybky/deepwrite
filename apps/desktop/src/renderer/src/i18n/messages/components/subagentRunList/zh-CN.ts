@@ -34,5 +34,7 @@ export default {
   variantValue: "侧重：{arg0}",
   drawVariant: "本份侧重",
   adopted: "已采用",
-  drawCountValue: "抽卡×{arg0}"
+  drawCountValue: "抽卡×{arg0}",
+  executionModel: "执行模型",
+  executionModelLabel: "执行通道与模型"
 };

@@ -29,5 +29,10 @@ export default {
   usePrimaryAgentModel: "跟随主智能体",
   separateConfigurationNoModelSelected: "单独配置（未选模型）",
   valueOffTemperatureValue: "{arg0} · 关闭 · 温度 {arg1}",
-  evaluatorOfValue: "{arg0}的评估助手"
+  evaluatorOfValue: "{arg0}的评估助手",
+  selectAtLeastOneChannelModel: "单独配置模型时请至少为一个通道选择模型",
+  antigravitySummaryValue: "Antigravity · {arg0}",
+  antigravityTierFlashLite: "Flash Lite",
+  antigravityTierFlash: "Flash",
+  antigravityTierPro: "Pro"
 };

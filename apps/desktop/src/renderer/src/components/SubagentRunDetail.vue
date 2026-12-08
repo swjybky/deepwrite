@@ -11,6 +11,7 @@ import {
   subagentProcessingDisplayItems,
   subagentDwPresetOutput,
   subagentRetryStatus,
+  subagentRuntimeAttribution,
   type SubagentProcessingDisplayItem
 } from "./subagentRunPresentation";
 import ConversationRunClock from "./ConversationRunClock.vue";
@@ -29,6 +30,9 @@ const errorMessage = computed(() => {
 });
 
 const presetOutput = computed(() => subagentDwPresetOutput(props.run));
+const runtimeAttribution = computed(() =>
+  subagentRuntimeAttribution(props.run)
+);
 
 // Built once per change, reusing unchanged groups so a streaming child only
 // re-renders the part that grew.
@@ -42,6 +46,13 @@ const items = computed<SubagentProcessingDisplayItem[]>((previous) =>
     <section class="subagent-run-handoff subagent-run-assigned-task">
       <strong>{{ t("taskAssignedByPrimaryAgent") }}</strong>
       <p>{{ run.task }}</p>
+    </section>
+    <section
+      v-if="runtimeAttribution"
+      class="subagent-run-handoff subagent-run-runtime"
+    >
+      <strong>{{ t("executionModel") }}</strong>
+      <p>{{ runtimeAttribution }}</p>
     </section>
     <section
       v-if="run.draw?.role === 'candidate' && run.draw.variant"

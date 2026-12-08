@@ -8,6 +8,7 @@ import type {
   AgentUserInputAnswer,
   AgentUserInputRequestedPayload,
   AgentTeamRunMode,
+  ExternalAgentSelection,
   ExtrasChatTask,
   DeepWriteApi,
   LongWorkspaceRuntimeContext,
@@ -100,6 +101,11 @@ export interface AgentConversationPersistenceRecord {
   createdAt: string;
   updatedAt: string;
   temperature: number;
+  /**
+   * Authoritative execution-channel selection for this session (SSOT).
+   * `undefined` or `null` means the base model channel.
+   */
+  externalAgent?: ExternalAgentSelection | null | undefined;
 }
 export interface AgentConversationPersistenceSnapshot {
   version: 1;

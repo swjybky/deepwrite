@@ -55,11 +55,14 @@ import {
 } from "./agentTeamSettingsMeta";
 import {
   agentTeamDraftSignature,
+  clonedSubagentModelFields,
   createCopiedSubagent,
+  savedSubagentModelFields,
+  savedWebSearchField,
   validateAgentTeamDraft
 } from "./agentTeamSettingsEditorHelpers";
 import { clonedDrawField, savedDrawField } from "./agentTeamDrawDraft";
-import { savedWebSearchField } from "./agentTeamSettingsEditorHelpers";
+import { useAntigravityEnabled } from "./useAntigravityEnabled";
 import { useDwPresetEnabled } from "./useDwPresetEnabled";
 import { useSubagentModelConfig } from "./useSubagentModelConfig";
 
@@ -111,6 +114,7 @@ const emit = defineEmits<{
 const loadFromSkillOpen = ref(false);
 const addFromPresetOpen = ref(false);
 const dwPresetEnabled = useDwPresetEnabled();
+const antigravityFeatureEnabled = useAntigravityEnabled();
 
 type ParentId = WorkspaceAgentId | AcademicAgentId;
 
@@ -171,6 +175,13 @@ const activeTeam = computed(() =>
   )
 );
 
+const antigravityChannelEnabled = computed(
+  () =>
+    antigravityFeatureEnabled.value &&
+    (activeWorkspaceType.value === "short" ||
+      activeWorkspaceType.value === "script")
+);
+
 const subagentModelConfig = useSubagentModelConfig({
   models: () => props.models,
   disabled: () => formDisabled.value || Boolean(props.readOnly)
@@ -180,9 +191,11 @@ const {
   thinkingOptionsFor,
   temperatureOptionsFor,
   setModelMode: setSubagentModelMode,
+  setBaseSlotMode: setSubagentBaseModelMode,
   setModelId: setSubagentModelId,
   setThinkingLevel: setSubagentThinkingLevel,
   setTemperature: setSubagentTemperature,
+  setAntigravityTier: setSubagentAntigravityTier,
   subagentModelSummary
 } = subagentModelConfig;
 
@@ -213,19 +226,22 @@ function cloneTeams(
 ): EditableTeam[] {
   return settings.teams.map((team) => ({
     parentAgentId: team.parentAgentId,
-    subagents: team.subagents.map((subagent) => ({
-      ...subagent,
-      ...clonedDrawField(subagent.draw),
-      agentMode: subagent.agentMode ?? "standard",
-      modelMode: subagent.modelMode ?? "inherit",
-      ...(subagent.modelId ? { modelId: subagent.modelId } : {}),
-      ...(subagent.thinkingLevel !== undefined
-        ? { thinkingLevel: subagent.thinkingLevel }
-        : {}),
-      ...(subagent.temperature !== undefined
-        ? { temperature: subagent.temperature }
-        : {})
-    }))
+    subagents: team.subagents.map((subagent) => {
+      const {
+        modelMode: _modelMode,
+        modelId: _modelId,
+        thinkingLevel: _thinkingLevel,
+        temperature: _temperature,
+        modelOverrides: _modelOverrides,
+        ...rest
+      } = subagent;
+      return {
+        ...rest,
+        ...clonedDrawField(subagent.draw),
+        agentMode: subagent.agentMode ?? "standard",
+        ...clonedSubagentModelFields(subagent)
+      };
+    })
   }));
 }
 
@@ -471,19 +487,7 @@ function saveSettings(): void {
         ...savedWebSearchField(subagent.webSearchMode),
         ...savedDrawField(subagent.draw),
         ...(subagent.dwPreset ? { dwPreset: subagent.dwPreset } : {}),
-        modelMode: subagent.modelMode ?? "inherit",
-        ...(subagent.modelMode === "custom" && subagent.modelId
-          ? {
-              modelId: subagent.modelId.trim(),
-              ...(subagent.thinkingLevel !== undefined
-                ? { thinkingLevel: subagent.thinkingLevel }
-                : {}),
-              ...(subagent.thinkingLevel === "off" &&
-              subagent.temperature !== undefined
-                ? { temperature: subagent.temperature }
-                : {})
-            }
-          : {})
+        ...savedSubagentModelFields(subagent)
       }))
     };
   });
@@ -538,6 +542,7 @@ defineExpose({
   activeSubagentLimit,
   visibleParentAgents,
   dirty,
+  antigravityChannelEnabled,
   modelOptions,
   subagentModelConfig,
   thinkingOptionsFor,
@@ -548,9 +553,11 @@ defineExpose({
   confirmLoadFromSkill,
   addSubagent,
   setSubagentModelMode,
+  setSubagentBaseModelMode,
   setSubagentModelId,
   setSubagentThinkingLevel,
   setSubagentTemperature,
+  setSubagentAntigravityTier,
   subagentModelSummary,
   editSubagent,
   finishEditing,

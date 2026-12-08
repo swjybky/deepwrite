@@ -161,4 +161,36 @@ describe("useSubagentModelConfig", () => {
     expect(off).toContain("Opus");
     expect(off).toContain("0.6");
   });
+
+  it("manages independent base and antigravity channel slots without cross-overwriting", () => {
+    const config = setup();
+    const item = subagent();
+
+    config.setModelMode(item, "custom");
+    config.setAntigravityTier(item, "pro");
+    expect(item.modelOverrides).toEqual({
+      base: {
+        channel: "base",
+        modelId: "model-opus",
+        thinkingLevel: "high"
+      },
+      antigravity: { channel: "antigravity", tier: "pro" }
+    });
+    expect(config.subagentModelSummary(item)).toContain("Opus");
+    expect(config.subagentModelSummary(item)).toContain("Pro");
+
+    // Clearing the base slot preserves the Antigravity tier override.
+    config.setBaseSlotMode(item, "inherit");
+    expect(item.modelId).toBeUndefined();
+    expect(item.modelOverrides).toEqual({
+      antigravity: { channel: "antigravity", tier: "pro" }
+    });
+    expect(config.subagentModelSummary(item)).toContain("Antigravity");
+    expect(config.subagentModelSummary(item)).toContain("Pro");
+
+    // Switching top-level mode back to inherit wipes both channel slots.
+    config.setModelMode(item, "inherit");
+    expect(item.modelMode).toBe("inherit");
+    expect(item).not.toHaveProperty("modelOverrides");
+  });
 });

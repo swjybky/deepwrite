@@ -509,9 +509,10 @@ export async function buildWorkMappingSources(
     rulesFile(input.rules),
     ...members.map((member) => {
       const name = member.nativeName;
+      const model = member.modelTier ?? "inherit";
       return fixed(
         `.agents/agents/${name}.md`,
-        `---\nname: ${name}\ndescription: ${JSON.stringify(member.description || member.name)}\nsubagent: true\nmainAgent: false\n${memberTools(member.mcp, member.tools)}\n---\n${member.prompt}\n`
+        `---\nname: ${name}\ndescription: ${JSON.stringify(member.description || member.name)}\nsubagent: true\nmainAgent: false\nmodel: ${model}\n${memberTools(member.mcp, member.tools)}\n---\n${member.prompt}\n`
       );
     })
   ];
@@ -609,7 +610,12 @@ export function mappedSubagents(
     const nativeName = slug(member.name, member.id, true);
     const id = member.id.trim().slice(0, 120) || nativeName;
     const name = member.name.trim().slice(0, 80) || nativeName;
-    return { id, name, nativeName };
+    return {
+      id,
+      name,
+      nativeName,
+      ...(member.modelTier ? { modelTier: member.modelTier } : {})
+    };
   });
 }
 

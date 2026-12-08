@@ -395,7 +395,8 @@ export async function prepareOfficialAgentMappingBundle(
       { workId: bookId, workType: "long" },
       longProfile.systemPrompt,
       locale,
-      members
+      members,
+      "official-agent"
     );
     target = longProfile.id;
   } else if (shortWorkspace && shortProfile?.id === "short") {
@@ -414,7 +415,8 @@ export async function prepareOfficialAgentMappingBundle(
       { workId, workType: "short" },
       shortProfile.systemPrompt,
       locale,
-      members
+      members,
+      "official-agent"
     );
     target = "short";
   } else if (scriptWorkspace && shortProfile?.id === "script") {
@@ -434,7 +436,8 @@ export async function prepareOfficialAgentMappingBundle(
       { workId, workType: "script" },
       mainPrompt,
       locale,
-      members
+      members,
+      "official-agent"
     );
     target = "script";
   } else {
@@ -493,7 +496,9 @@ export async function syncOfficialAgentWork(
     mappingPayload = buildExternalAgentMappingPayload(
       { workId: input.workId, workType: "long" },
       profile.systemPrompt,
-      locale
+      locale,
+      undefined,
+      "official-agent"
     );
     activeTarget = input.longAgentId;
   } else {
@@ -516,7 +521,9 @@ export async function syncOfficialAgentWork(
     mappingPayload = buildExternalAgentMappingPayload(
       { workId, workType },
       mainPrompt,
-      locale
+      locale,
+      undefined,
+      "official-agent"
     );
     activeTarget = workType;
   }

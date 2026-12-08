@@ -13,7 +13,12 @@ export function parseStoredRuntime(
     !value.model ||
     (value.mode !== "local-faux" && value.mode !== "provider") ||
     (value.configId !== undefined &&
-      (typeof value.configId !== "string" || !value.configId.trim()))
+      (typeof value.configId !== "string" || !value.configId.trim())) ||
+    (value.requestedModel !== undefined &&
+      (typeof value.requestedModel !== "string" ||
+        !value.requestedModel.trim())) ||
+    (value.observedModel !== undefined &&
+      (typeof value.observedModel !== "string" || !value.observedModel.trim()))
   ) {
     return undefined;
   }
@@ -21,7 +26,13 @@ export function parseStoredRuntime(
     provider: value.provider,
     model: value.model,
     mode: value.mode,
-    ...(typeof value.configId === "string" ? { configId: value.configId } : {})
+    ...(typeof value.configId === "string" ? { configId: value.configId } : {}),
+    ...(typeof value.requestedModel === "string"
+      ? { requestedModel: value.requestedModel.trim() }
+      : {}),
+    ...(typeof value.observedModel === "string"
+      ? { observedModel: value.observedModel.trim() }
+      : {})
   };
 }
 export function parseStoredUsage(value: unknown): AgentUsage | undefined {

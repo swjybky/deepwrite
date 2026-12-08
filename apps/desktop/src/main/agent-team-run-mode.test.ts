@@ -247,4 +247,30 @@ describe("agent team run mode", () => {
       )
     ).rejects.toBe(error);
   });
+
+  it("ignores antigravity-only overrides when resolving base-channel team runtime", async () => {
+    const agOnlyMember: ShortAgentSubagentDefinition = {
+      ...inheritedMember,
+      id: "ag-only",
+      name: "反重力专属",
+      modelMode: "custom",
+      modelOverrides: {
+        antigravity: { channel: "antigravity", tier: "pro" }
+      }
+    };
+    const resolveModel = vi.fn(async () => runtimeConfig);
+
+    const resolved = await resolveAgentTeamRuntime(
+      "team",
+      { workspaceType: "short", parentAgentId: "short" },
+      {
+        resolveDefinitions: async () => [agOnlyMember],
+        resolveModel
+      }
+    );
+
+    expect(resolveModel).not.toHaveBeenCalled();
+    expect(resolved.subagentRuntimeConfigs).toEqual({});
+    expect(resolved.subagentDefinitions).toEqual([agOnlyMember]);
+  });
 });

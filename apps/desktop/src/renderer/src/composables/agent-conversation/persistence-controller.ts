@@ -34,6 +34,7 @@ type PersistenceControllerContext = Pick<
   | "sessionId"
   | "approvalMode"
   | "temperature"
+  | "hydrateSessionExternalAgent"
   | "currentCreatedAt"
   | "currentUpdatedAt"
   | "persistenceJournal"
@@ -181,6 +182,12 @@ export async function restorePersistenceSnapshot(
         messages: conversation.messages.map(cloneMessage)
       })
     );
+    for (const conversation of ctx.storedConversations.value) {
+      ctx.hydrateSessionExternalAgent(
+        conversation.sessionId,
+        conversation.externalAgent
+      );
+    }
     const active = ctx.storedConversations.value.find(
       (conversation) => conversation.sessionId === parsed.activeSessionId
     );

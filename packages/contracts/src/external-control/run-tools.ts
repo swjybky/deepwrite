@@ -38,6 +38,9 @@ export const ExternalRunAgentInputSchema = z
       .describe("Start a new conversation instead of continuing the current."),
     mode: ExternalAgentModeSchema.optional().describe(
       "team runs the work's agent team and fails if it has none. normal runs the main agent alone. Omit to use the team when there is one."
+    ),
+    externalAgent: ExternalAgentSelectionSchema.optional().describe(
+      "Optional explicit external-agent channel selection (such as antigravity) to enforce for this run."
     )
   })
   .strict();

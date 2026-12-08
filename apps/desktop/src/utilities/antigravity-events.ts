@@ -1,7 +1,8 @@
 import type {
   AgentRuntimeRef,
   AgentUsage,
-  AntigravityMappedSubagent
+  AntigravityMappedSubagent,
+  AntigravitySubagentModelTier
 } from "@deepwrite/contracts";
 import type { AgentRuntimeEvent } from "@deepwrite/pi-runtime-adapter";
 import { nowIso } from "@deepwrite/shared";
@@ -38,18 +39,21 @@ export interface AntigravitySubagentBindMeta {
   typeName?: string;
   role?: string;
   prompt?: string;
+  requestedModel?: string;
 }
 
 interface SubagentIdentity {
   subagentId: string;
   name: string;
   nativeName?: string;
+  modelTier?: AntigravitySubagentModelTier;
 }
 
 interface TrackedSubagent extends SubagentIdentity {
   parentToolCallId: string;
   subagentRunId: string;
   task: string;
+  runtime: AgentRuntimeRef;
   conversationId?: string;
   status: "running" | "completed" | "error" | "aborted";
   activeTools: Map<string, string>;
@@ -250,7 +254,8 @@ export function createAntigravityEvents(
       return {
         subagentId: clampNonEmpty(catalogHit.id, MAX_SUBAGENT_ID, "subagent"),
         name: clampNonEmpty(catalogHit.name, MAX_SUBAGENT_NAME, "Subagent"),
-        nativeName: catalogHit.nativeName
+        nativeName: catalogHit.nativeName,
+        ...(catalogHit.modelTier ? { modelTier: catalogHit.modelTier } : {})
       };
     }
     const known = conversationId
@@ -277,14 +282,33 @@ export function createAntigravityEvents(
     subagentRunId: tracked.subagentRunId,
     subagentId: tracked.subagentId,
     name: tracked.name,
-    runtime
+    runtime: { ...tracked.runtime }
   });
+
+  const initialSubagentRuntime = (
+    identity: SubagentIdentity,
+    explicitModelArg?: string
+  ): AgentRuntimeRef => {
+    const normalizedArg = explicitModelArg?.trim();
+    const requestedModel =
+      normalizedArg && normalizedArg !== "inherit"
+        ? normalizedArg.slice(0, 200)
+        : (identity.modelTier ?? runtime.model);
+    return {
+      provider: runtime.provider,
+      model: requestedModel,
+      mode: runtime.mode,
+      ...(runtime.configId ? { configId: runtime.configId } : {}),
+      requestedModel
+    };
+  };
 
   const startTrackedSubagent = (params: {
     parentToolCallId: string;
     typeName?: string;
     role?: string;
     prompt?: string;
+    requestedModel?: string;
     conversationId?: string;
   }): TrackedSubagent => {
     const existing = subagentsByParentToolCall.get(params.parentToolCallId);
@@ -295,7 +319,8 @@ export function createAntigravityEvents(
         knownIdentityByConversation.set(params.conversationId, {
           subagentId: existing.subagentId,
           name: existing.name,
-          ...(existing.nativeName ? { nativeName: existing.nativeName } : {})
+          ...(existing.nativeName ? { nativeName: existing.nativeName } : {}),
+          ...(existing.modelTier ? { modelTier: existing.modelTier } : {})
         });
       }
       return existing;
@@ -316,7 +341,9 @@ export function createAntigravityEvents(
       subagentId: identity.subagentId,
       name: identity.name,
       ...(identity.nativeName ? { nativeName: identity.nativeName } : {}),
+      ...(identity.modelTier ? { modelTier: identity.modelTier } : {}),
       task,
+      runtime: initialSubagentRuntime(identity, params.requestedModel),
       ...(params.conversationId
         ? { conversationId: params.conversationId }
         : {}),
@@ -553,6 +580,9 @@ export function createAntigravityEvents(
       ? stringField(args, ["TypeName", "typeName", "type_name"])
       : undefined;
     const role = isInvoke ? stringField(args, ["Role", "role"]) : undefined;
+    const requestedModel = isInvoke
+      ? stringField(args, ["Model", "model"])
+      : undefined;
     const prompt = isInvoke
       ? stringField(args, ["Prompt", "prompt"])
       : stringField(args, ["Message", "message"]);
@@ -563,7 +593,8 @@ export function createAntigravityEvents(
             parentToolCallId: toolCallId,
             ...(typeName ? { typeName } : {}),
             ...(role ? { role } : {}),
-            ...(prompt ? { prompt } : {})
+            ...(prompt ? { prompt } : {}),
+            ...(requestedModel ? { requestedModel } : {})
           })
         : startTrackedSubagent({
             parentToolCallId: toolCallId,
@@ -737,8 +768,19 @@ export function createAntigravityEvents(
         conversationId,
         ...(meta.typeName ? { typeName: meta.typeName } : {}),
         ...(meta.role ? { role: meta.role } : {}),
-        ...(meta.prompt ? { prompt: meta.prompt } : {})
+        ...(meta.prompt ? { prompt: meta.prompt } : {}),
+        ...(meta.requestedModel ? { requestedModel: meta.requestedModel } : {})
       });
+    },
+    subagentModelObserved(conversationId: string, model: string) {
+      const tracked = activeSubagentByConversation.get(conversationId);
+      const observedModel = model.trim().slice(0, 200);
+      if (!tracked || tracked.status !== "running" || !observedModel) return;
+      tracked.runtime = {
+        ...tracked.runtime,
+        model: observedModel,
+        observedModel
+      };
     },
     rememberSubagentConversation(
       conversationId: string,

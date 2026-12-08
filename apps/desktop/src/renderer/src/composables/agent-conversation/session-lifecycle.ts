@@ -45,6 +45,7 @@ type SessionLifecycleContext = Pick<
   | "resetTransientConversationState"
   | "nextConversationTimestamp"
   | "sessionId"
+  | "hydrateSessionExternalAgent"
   | "inheritExternalAgentForNewSession"
   | "draft"
   | "currentCreatedAt"
@@ -171,6 +172,10 @@ export function selectConversation(
     if (!selectedConversation) return;
     ctx.resetTransientConversationState();
     ctx.sessionId.value = selectedConversation.sessionId;
+    ctx.hydrateSessionExternalAgent(
+      selectedConversation.sessionId,
+      selectedConversation.externalAgent
+    );
     ctx.messageMutations.replaceLoaded(
       options.takeOwnership
         ? selectedConversation.messages

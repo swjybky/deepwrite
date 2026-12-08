@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { TemperatureSchema, ThinkingLevelSchema } from "./models";
+import {
+  TemperatureSchema,
+  ThinkingLevelSchema,
+  type ThinkingLevel
+} from "./models";
 
 export const SHORT_AGENT_SUBAGENT_MODEL_ID_MAX_LENGTH = 120;
 
@@ -53,6 +57,175 @@ export type ShortAgentSubagentModelMode = z.infer<
   typeof ShortAgentSubagentModelModeSchema
 >;
 
+/**
+ * Execution channels that can hold an independent subagent model override slot.
+ * Structured as a keyed map so future channels (such as `official-agent`) can
+ * be added without altering existing slots.
+ */
+export const SUBAGENT_MODEL_CHANNELS = ["base", "antigravity"] as const;
+export type SubagentModelChannel = (typeof SUBAGENT_MODEL_CHANNELS)[number];
+
+/**
+ * Empirically verified against Antigravity CLI 1.5.25 (`agy acp`):
+ * `.agents/agents/<slug>.md` `model:` and `invoke_subagent.Model` only accept
+ * native capability tiers (`inherit`, `flash_lite`, `flash`, `pro`), not exact
+ * catalog model IDs or frontmatter `thought_level`.
+ */
+export const ANTIGRAVITY_SUBAGENT_MODEL_TIERS = [
+  "flash_lite",
+  "flash",
+  "pro"
+] as const;
+export const AntigravitySubagentModelTierSchema = z.enum(
+  ANTIGRAVITY_SUBAGENT_MODEL_TIERS
+);
+export type AntigravitySubagentModelTier = z.infer<
+  typeof AntigravitySubagentModelTierSchema
+>;
+
+export const SubagentBaseModelOverrideSchema = z
+  .object({
+    channel: z.literal("base"),
+    modelId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(SHORT_AGENT_SUBAGENT_MODEL_ID_MAX_LENGTH),
+    thinkingLevel: ThinkingLevelSchema,
+    temperature: TemperatureSchema.optional()
+  })
+  .superRefine((value, context) => {
+    if (value.thinkingLevel === "off" && value.temperature === undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["temperature"],
+        message: "思考等级关闭时必须选择温度。"
+      });
+    }
+  });
+export type SubagentBaseModelOverride = z.infer<
+  typeof SubagentBaseModelOverrideSchema
+>;
+
+export const SubagentAntigravityModelOverrideSchema = z.object({
+  channel: z.literal("antigravity"),
+  tier: AntigravitySubagentModelTierSchema
+});
+export type SubagentAntigravityModelOverride = z.infer<
+  typeof SubagentAntigravityModelOverrideSchema
+>;
+
+export const SubagentChannelModelOverrideSchema = z.discriminatedUnion(
+  "channel",
+  [SubagentBaseModelOverrideSchema, SubagentAntigravityModelOverrideSchema]
+);
+export type SubagentChannelModelOverride = z.infer<
+  typeof SubagentChannelModelOverrideSchema
+>;
+
+export const SubagentModelOverridesSchema = z.object({
+  base: SubagentBaseModelOverrideSchema.optional(),
+  antigravity: SubagentAntigravityModelOverrideSchema.optional()
+});
+export type SubagentModelOverrides = z.infer<
+  typeof SubagentModelOverridesSchema
+>;
+
+export interface SubagentChannelModelSettings {
+  modelMode: ShortAgentSubagentModelMode;
+  modelId?: string | undefined;
+  thinkingLevel?: ThinkingLevel | undefined;
+  temperature?: number | undefined;
+  modelOverrides?: SubagentModelOverrides | undefined;
+}
+
+export type ResolvedSubagentChannelModel<
+  Channel extends SubagentModelChannel = SubagentModelChannel
+> = Channel extends "base"
+  ? | { kind: "inherit"; channel: "base" }
+    | { kind: "override"; channel: "base"; override: SubagentBaseModelOverride }
+  : Channel extends "antigravity"
+    ? | { kind: "inherit"; channel: "antigravity" }
+      | {
+          kind: "override";
+          channel: "antigravity";
+          override: SubagentAntigravityModelOverride;
+        }
+    : never;
+
+/**
+ * Resolves the effective base-channel override for a subagent, supporting both
+ * the structured `modelOverrides.base` slot and legacy flat `modelId` fields.
+ */
+export function resolveSubagentBaseModelOverride(
+  settings: SubagentChannelModelSettings
+): SubagentBaseModelOverride | undefined {
+  if (settings.modelMode !== "custom") return undefined;
+  const slot = settings.modelOverrides?.base;
+  if (slot) return slot;
+  const legacyModelId = settings.modelId?.trim();
+  if (!legacyModelId || settings.thinkingLevel === undefined) return undefined;
+  return {
+    channel: "base",
+    modelId: legacyModelId,
+    thinkingLevel: settings.thinkingLevel,
+    ...(settings.thinkingLevel === "off" && settings.temperature !== undefined
+      ? { temperature: settings.temperature }
+      : {})
+  };
+}
+
+/**
+ * Resolves the effective Antigravity-channel override for a subagent.
+ * Strictly scoped: never reads `base` slot or legacy `modelId`.
+ */
+export function resolveSubagentAntigravityModelOverride(
+  settings: SubagentChannelModelSettings
+): SubagentAntigravityModelOverride | undefined {
+  if (settings.modelMode !== "custom") return undefined;
+  return settings.modelOverrides?.antigravity;
+}
+
+/**
+ * Pure scoped-inheritance resolver for a subagent under an active channel.
+ * Returns `override` only when that exact channel has an explicit slot;
+ * otherwise returns `inherit` so the child follows the active channel's main agent.
+ */
+export function resolveSubagentChannelModel(
+  settings: SubagentChannelModelSettings,
+  channel: "base"
+): ResolvedSubagentChannelModel<"base">;
+export function resolveSubagentChannelModel(
+  settings: SubagentChannelModelSettings,
+  channel: "antigravity"
+): ResolvedSubagentChannelModel<"antigravity">;
+export function resolveSubagentChannelModel(
+  settings: SubagentChannelModelSettings,
+  channel: SubagentModelChannel
+): ResolvedSubagentChannelModel {
+  if (channel === "base") {
+    const override = resolveSubagentBaseModelOverride(settings);
+    return override
+      ? { kind: "override", channel: "base", override }
+      : { kind: "inherit", channel: "base" };
+  }
+  const override = resolveSubagentAntigravityModelOverride(settings);
+  return override
+    ? { kind: "override", channel: "antigravity", override }
+    : { kind: "inherit", channel: "antigravity" };
+}
+
+export function hasSubagentCustomModel(
+  settings: SubagentChannelModelSettings
+): boolean {
+  if (settings.modelMode !== "custom") return false;
+  return Boolean(
+    settings.modelOverrides?.base ||
+    settings.modelOverrides?.antigravity ||
+    settings.modelId?.trim()
+  );
+}
+
 interface SubagentModelSettings {
   modelMode: ShortAgentSubagentModelMode;
   modelId?: string | undefined;
@@ -60,7 +233,7 @@ interface SubagentModelSettings {
   temperature?: number | undefined;
 }
 
-/** Shared by team members and their draw evaluators. */
+/** Shared by base-only targets (draw evaluators, academic main agent). */
 export function validateSubagentCustomModel(
   value: SubagentModelSettings,
   context: z.core.$RefinementCtx<unknown>
@@ -85,6 +258,35 @@ export function validateSubagentCustomModel(
       path: ["temperature"],
       message: "思考等级关闭时必须选择温度。"
     });
+  }
+}
+
+/**
+ * Validates multi-channel team member model settings while remaining backward
+ * compatible with legacy flat `{ modelMode: "custom", modelId, thinkingLevel }`.
+ */
+export function validateSubagentChannelModelConfig(
+  value: SubagentChannelModelSettings,
+  context: z.core.$RefinementCtx<unknown>
+): void {
+  if (value.modelMode !== "custom") return;
+  const hasBaseSlot = Boolean(value.modelOverrides?.base);
+  const hasAntigravitySlot = Boolean(value.modelOverrides?.antigravity);
+  const hasLegacyBaseFields = Boolean(
+    value.modelId ||
+    value.thinkingLevel !== undefined ||
+    value.temperature !== undefined
+  );
+  if (!hasBaseSlot && !hasAntigravitySlot && !hasLegacyBaseFields) {
+    context.addIssue({
+      code: "custom",
+      path: ["modelId"],
+      message: "单独配置模型时必须至少为一个通道选择模型。"
+    });
+    return;
+  }
+  if (!hasBaseSlot && hasLegacyBaseFields) {
+    validateSubagentCustomModel(value, context);
   }
 }
 
@@ -215,21 +417,31 @@ export function activeSubagentDraw(definition: {
 }
 
 /**
- * Model config ids a team needs resolved before a run: members with their own
- * model and the custom evaluators of their active auto draws.
+ * Base-channel model config ids a team needs resolved before a base run:
+ * members with a base-channel custom model and the custom evaluators of their
+ * active auto draws. Antigravity-only overrides are excluded.
  */
 export function subagentCustomModelIds(
   definitions: readonly {
     modelMode: ShortAgentSubagentModelMode;
     modelId?: string | undefined;
+    thinkingLevel?: ThinkingLevel | undefined;
+    temperature?: number | undefined;
+    modelOverrides?: SubagentModelOverrides | undefined;
     agentMode?: SubagentAgentMode | undefined;
     draw?: SubagentDrawSettings | undefined;
   }[]
 ): string[] {
   const ids = new Set<string>();
   for (const definition of definitions) {
-    if (definition.modelMode === "custom" && definition.modelId) {
-      ids.add(definition.modelId);
+    const baseOverride = resolveSubagentBaseModelOverride(definition);
+    if (baseOverride) {
+      ids.add(baseOverride.modelId);
+    } else if (
+      definition.modelMode === "custom" &&
+      definition.modelId?.trim()
+    ) {
+      ids.add(definition.modelId.trim());
     }
     const draw = activeSubagentDraw(definition);
     if (draw?.selection !== "auto") continue;

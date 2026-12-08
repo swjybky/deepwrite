@@ -160,7 +160,7 @@ export interface DwPresetSubagentInput {
   variantOverrides: DwPresetMember["variantOverrides"];
   model: Pick<
     ShortAgentSubagentDefinition,
-    "modelMode" | "modelId" | "thinkingLevel" | "temperature"
+    "modelMode" | "modelId" | "thinkingLevel" | "temperature" | "modelOverrides"
   >;
 }
 
@@ -168,6 +168,32 @@ export function createDwPresetSubagent(
   input: DwPresetSubagentInput
 ): ShortAgentSubagentDefinition {
   const { model } = input;
+  const baseSlot =
+    model.modelMode === "custom"
+      ? (model.modelOverrides?.base ??
+        (model.modelId && model.thinkingLevel !== undefined
+          ? {
+              channel: "base" as const,
+              modelId: model.modelId,
+              thinkingLevel: model.thinkingLevel,
+              ...(model.thinkingLevel === "off" &&
+              model.temperature !== undefined
+                ? { temperature: model.temperature }
+                : {})
+            }
+          : undefined))
+      : undefined;
+  const antigravitySlot =
+    model.modelMode === "custom"
+      ? model.modelOverrides?.antigravity
+      : undefined;
+  const modelOverrides =
+    baseSlot || antigravitySlot
+      ? {
+          ...(baseSlot ? { base: { ...baseSlot } } : {}),
+          ...(antigravitySlot ? { antigravity: { ...antigravitySlot } } : {})
+        }
+      : undefined;
   return {
     id: input.id,
     name: input.name.trim().slice(0, SHORT_AGENT_SUBAGENT_NAME_MAX_LENGTH),
@@ -176,17 +202,17 @@ export function createDwPresetSubagent(
     enabled: true,
     agentMode: "pure-bare",
     modelMode: model.modelMode,
-    ...(model.modelMode === "custom" && model.modelId
+    ...(baseSlot
       ? {
-          modelId: model.modelId,
-          ...(model.thinkingLevel !== undefined
-            ? { thinkingLevel: model.thinkingLevel }
-            : {}),
-          ...(model.thinkingLevel === "off" && model.temperature !== undefined
-            ? { temperature: model.temperature }
+          modelId: baseSlot.modelId,
+          thinkingLevel: baseSlot.thinkingLevel,
+          ...(baseSlot.thinkingLevel === "off" &&
+          baseSlot.temperature !== undefined
+            ? { temperature: baseSlot.temperature }
             : {})
         }
       : {}),
+    ...(modelOverrides ? { modelOverrides } : {}),
     dwPreset: {
       ...createDwPresetMember(input.preset, input.defaultMode),
       variantOverrides: input.variantOverrides

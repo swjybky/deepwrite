@@ -205,7 +205,11 @@ export function createAgentConversationState(
     messages,
     draft: ref(storedActive?.draft ?? ""),
     sessionId,
-    ...useExternalAgentSelection(sessionId, options.externalAgentWorkId),
+    ...useExternalAgentSelection(
+      sessionId,
+      options.externalAgentWorkId,
+      storedEnvelope?.conversations
+    ),
     approvalMode: ref<AgentApprovalMode>(
       storedActive?.approvalMode ?? "auto-approve"
     ),

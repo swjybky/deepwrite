@@ -1,7 +1,10 @@
 import { computed, ref, watch, type Ref } from "vue";
 import type { ShortAgentSubagentDefinition } from "@deepwrite/contracts";
 import { clonedDrawField } from "./agentTeamDrawDraft";
-import { agentTeamDraftSignature } from "./agentTeamSettingsEditorHelpers";
+import {
+  agentTeamDraftSignature,
+  clonedSubagentModelFields
+} from "./agentTeamSettingsEditorHelpers";
 
 interface DraftTeam<ParentId extends string> {
   parentAgentId: ParentId;
@@ -33,19 +36,22 @@ export function cloneAgentTeams<ParentId extends string>(
 ): DraftTeam<ParentId>[] {
   return teams.map((team) => ({
     parentAgentId: team.parentAgentId,
-    subagents: team.subagents.map((definition) => ({
-      ...definition,
-      ...clonedDrawField(definition.draw),
-      agentMode: definition.agentMode ?? "standard",
-      modelMode: definition.modelMode ?? "inherit",
-      ...(definition.modelId ? { modelId: definition.modelId } : {}),
-      ...(definition.thinkingLevel !== undefined
-        ? { thinkingLevel: definition.thinkingLevel }
-        : {}),
-      ...(definition.temperature !== undefined
-        ? { temperature: definition.temperature }
-        : {})
-    }))
+    subagents: team.subagents.map((definition) => {
+      const {
+        modelMode: _modelMode,
+        modelId: _modelId,
+        thinkingLevel: _thinkingLevel,
+        temperature: _temperature,
+        modelOverrides: _modelOverrides,
+        ...rest
+      } = definition;
+      return {
+        ...rest,
+        ...clonedDrawField(definition.draw),
+        agentMode: definition.agentMode ?? "standard",
+        ...clonedSubagentModelFields(definition)
+      };
+    })
   }));
 }
 

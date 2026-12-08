@@ -33,5 +33,11 @@ export default {
   separateConfigurationNoModelSelected:
     "Separate configuration (no model selected)",
   valueOffTemperatureValue: "{arg0} · Off · Temperature {arg1}",
-  evaluatorOfValue: "the evaluator of {arg0}"
+  evaluatorOfValue: "the evaluator of {arg0}",
+  selectAtLeastOneChannelModel:
+    "Select a model for at least one channel when configuring separately",
+  antigravitySummaryValue: "Antigravity · {arg0}",
+  antigravityTierFlashLite: "Flash Lite",
+  antigravityTierFlash: "Flash",
+  antigravityTierPro: "Pro"
 };

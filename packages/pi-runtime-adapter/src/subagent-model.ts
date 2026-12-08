@@ -1,8 +1,9 @@
 import type { StreamFn, ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { Api, Model } from "@earendil-works/pi-ai";
-import type {
-  AgentRuntimeRef,
-  ShortAgentSubagentDefinition
+import {
+  resolveSubagentChannelModel,
+  type AgentRuntimeRef,
+  type ShortAgentSubagentDefinition
 } from "@deepwrite/contracts";
 import { runtimeFromConfig, runtimeFromModel } from "./subagent-helpers";
 import type { BuildSpawnSubagentToolInput } from "./subagent-types";
@@ -10,7 +11,7 @@ import type { BuildSpawnSubagentToolInput } from "./subagent-types";
 /** Model choice of a member or a draw evaluator; `inherit` is the parent's. */
 export type SubagentModelSettings = Pick<
   ShortAgentSubagentDefinition,
-  "modelMode" | "modelId" | "thinkingLevel" | "temperature"
+  "modelMode" | "modelId" | "thinkingLevel" | "temperature" | "modelOverrides"
 >;
 
 export interface ResolvedSubagentModel {
@@ -19,8 +20,16 @@ export interface ResolvedSubagentModel {
   thinkingLevel: ThinkingLevel;
 }
 
+function resolveBaseOverride(settings: SubagentModelSettings) {
+  const resolved = resolveSubagentChannelModel(settings, "base");
+  return resolved.kind === "override" ? resolved.override : undefined;
+}
+
 function customModelId(settings: SubagentModelSettings): string | undefined {
-  return settings.modelMode === "custom"
+  const override = resolveBaseOverride(settings);
+  if (override) return override.modelId;
+  // Preserve legacy partial-base behavior for draw evaluators / callers that omit thinkingLevel.
+  return settings.modelMode === "custom" && !settings.modelOverrides
     ? settings.modelId?.trim() || undefined
     : undefined;
 }
@@ -42,14 +51,24 @@ export function resolveSubagentModel(
   settings: SubagentModelSettings,
   owner: string
 ): ResolvedSubagentModel {
-  if (settings.modelMode !== "custom") {
-    return {
-      model: input.model,
-      streamFn: input.streamFn,
-      thinkingLevel: input.thinkingLevel
-    };
+  const baseOverride = resolveBaseOverride(settings);
+  if (!baseOverride) {
+    // When `modelMode === "custom"` has only non-base channel overrides (e.g.
+    // `antigravity`), base channel strictly inherits the parent's base model.
+    if (
+      settings.modelMode !== "custom" ||
+      (settings.modelOverrides &&
+        !settings.modelOverrides.base &&
+        !settings.modelId?.trim())
+    ) {
+      return {
+        model: input.model,
+        streamFn: input.streamFn,
+        thinkingLevel: input.thinkingLevel
+      };
+    }
   }
-  const modelId = customModelId(settings);
+  const modelId = baseOverride?.modelId ?? customModelId(settings);
   if (!modelId) throw new Error(`${owner}未配置模型。`);
   const runtimeConfig = input.subagentRuntimeConfigs?.[modelId];
   if (!runtimeConfig) {
@@ -60,13 +79,11 @@ export function resolveSubagentModel(
   if (!input.buildCustomModelRuntime) {
     throw new Error("当前运行时不支持子智能体单独配置模型。");
   }
+  const thinkingLevel = baseOverride?.thinkingLevel ?? settings.thinkingLevel;
+  const temperature = baseOverride?.temperature ?? settings.temperature;
   return input.buildCustomModelRuntime(runtimeConfig, {
-    ...(settings.thinkingLevel !== undefined
-      ? { thinkingLevel: settings.thinkingLevel }
-      : {}),
-    ...(settings.temperature !== undefined
-      ? { temperature: settings.temperature }
-      : {})
+    ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
+    ...(temperature !== undefined ? { temperature } : {})
   });
 }
 

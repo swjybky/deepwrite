@@ -1747,3 +1747,65 @@ it("ignores a late update check result after detecting the local CLI", async () 
   await checking;
   expect((await setup.setupState()).install).toEqual({ state: "idle" });
 });
+
+it("compiles antigravity tier overrides only for the antigravity channel and never reads base slots", () => {
+  const members = [
+    {
+      id: "base-only",
+      name: "基础专属",
+      description: "只配基础模型",
+      systemPrompt: "只按基础模型写。",
+      enabled: true,
+      agentMode: "standard" as const,
+      modelMode: "custom" as const,
+      modelId: "deepseek-chat",
+      thinkingLevel: "high" as const,
+      modelOverrides: {
+        base: {
+          channel: "base" as const,
+          modelId: "deepseek-chat",
+          thinkingLevel: "high" as const
+        }
+      }
+    },
+    {
+      id: "ag-pro",
+      name: "反重力高阶",
+      description: "复杂推演",
+      systemPrompt: "深度推演。",
+      enabled: true,
+      agentMode: "pure-read" as const,
+      modelMode: "custom" as const,
+      modelOverrides: {
+        antigravity: {
+          channel: "antigravity" as const,
+          tier: "pro" as const
+        }
+      }
+    }
+  ];
+
+  const agPayload = antigravity.buildExternalAgentMappingPayload(
+    { workId: "book-1", workType: "short" },
+    "Main prompt",
+    "zh-CN",
+    members,
+    "antigravity"
+  );
+  expect(agPayload.members).toEqual([
+    expect.objectContaining({ id: "base-only" }),
+    expect.objectContaining({ id: "ag-pro", modelTier: "pro" })
+  ]);
+  expect(agPayload.members[0]?.modelTier).toBeUndefined();
+  expect(agPayload.rules).toContain("不要自行覆盖 Model 参数");
+
+  const cloudPayload = antigravity.buildExternalAgentMappingPayload(
+    { workId: "book-1", workType: "short" },
+    "Main prompt",
+    "en-US",
+    members,
+    "official-agent"
+  );
+  expect(cloudPayload.members[0]?.modelTier).toBeUndefined();
+  expect(cloudPayload.members[1]?.modelTier).toBeUndefined();
+});

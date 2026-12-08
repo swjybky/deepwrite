@@ -129,22 +129,29 @@ export async function sendMessage(
   ) {
     return;
   }
+  const activeExternalAgent = ctx.externalAgent.value;
   if (
-    !chatTask &&
-    ctx.options.externalAgentWorkId &&
-    ctx.externalAgent.value?.provider === "antigravity" &&
+    !requestChatTask &&
+    activeExternalAgent?.provider === "antigravity" &&
     !ctx.options.experimentalAntigravityEnabled?.()
   ) {
     ctx.conversationError.value = antigravityT("enableHelp");
     return;
   }
   if (
-    !chatTask &&
-    ctx.options.externalAgentWorkId &&
-    ctx.externalAgent.value?.provider === "antigravity" &&
-    antigravitySelectionMissing(ctx.externalAgent.value)
+    !requestChatTask &&
+    activeExternalAgent?.provider === "antigravity" &&
+    antigravitySelectionMissing(activeExternalAgent)
   ) {
     ctx.conversationError.value = antigravityT("model_missing");
+    return;
+  }
+  if (requestChatTask && activeExternalAgent) {
+    ctx.conversationError.value = antigravityT(
+      activeExternalAgent.provider === "official-agent"
+        ? "officialAgentUnsupportedWorkspace"
+        : "unsupportedWorkspace"
+    );
     return;
   }
   const promptError = conversationPromptError(
@@ -208,13 +215,21 @@ export async function sendMessage(
       : preparedContext;
   if (!resolvedContext) return;
   const { contextSnapshot } = resolvedContext;
-  const externalAgent =
+  const externalAgent = ctx.externalAgent.value;
+  const supportsExternalAgent = Boolean(
     !requestChatTask &&
     (contextSnapshot?.shortWorkspace ||
       contextSnapshot?.scriptWorkspace ||
       contextSnapshot?.longWorkspace)
-      ? ctx.externalAgent.value
-      : undefined;
+  );
+  if (externalAgent && !supportsExternalAgent) {
+    ctx.conversationError.value = antigravityT(
+      externalAgent.provider === "official-agent"
+        ? "officialAgentUnsupportedWorkspace"
+        : "unsupportedWorkspace"
+    );
+    return;
+  }
   if (
     preparedRewrite &&
     !conversationMessageRewriteIsCurrent(ctx.messages.value, preparedRewrite)

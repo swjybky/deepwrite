@@ -6,8 +6,10 @@ import {
   compileDwPresetFixed,
   createEnvelope,
   resolveDwPresetSelection,
+  resolveSubagentChannelModel,
   scriptScreenplayFormatRequirements,
   type AntigravityLaunch,
+  type AntigravitySubagentModelTier,
   type CommandEnvelope,
   type CommandResult,
   type DwPresetWorldInput,
@@ -160,7 +162,7 @@ const teamRules: Record<
 > = {
   "zh-CN": {
     single: "- 按单智能体模式工作，不定义或调用子智能体。",
-    main: "- 团队成员是原生子智能体，只委派下列成员，不定义新的子智能体。可用 DeepWrite 工具的成员会自行读取作品并提交提案，委派时说明任务和目标即可；不可用的成员不能访问作品文档，委派时把所需正文或设定附在委派说明里，由你通过 DeepWrite 工具提交它们交回的修改。成员：",
+    main: "- 团队成员是原生子智能体，只委派下列成员，不定义新的子智能体；调用 invoke_subagent 时不要自行覆盖 Model 参数（留空即可），每个成员已在自身定义中绑定好 Antigravity 模型档位或跟随主智能体。可用 DeepWrite 工具的成员会自行读取作品并提交提案，委派时说明任务和目标即可；不可用的成员不能访问作品文档，委派时把所需正文或设定附在委派说明里，由你通过 DeepWrite 工具提交它们交回的修改。成员：",
     withTools: "可用 DeepWrite 工具",
     withoutTools: "不可用 DeepWrite 工具，只交回结果",
     memberTools:
@@ -170,7 +172,7 @@ const teamRules: Record<
   },
   "en-US": {
     single: "- Work as a single agent. Do not define or invoke subagents.",
-    main: "- Team members are native subagents. Delegate only to the members below and do not define new subagents. Members with DeepWrite tools read the work and submit proposals themselves, so describe the task and goal when delegating. Members without them cannot access work documents: include the needed manuscript or story notes in the delegation prompt, and submit the changes they return yourself through DeepWrite tools. Members:",
+    main: "- Team members are native subagents. Delegate only to the members below and do not define new subagents. Leave the invoke_subagent Model parameter unset so each member uses its configured Antigravity tier or inherits your model. Members with DeepWrite tools read the work and submit proposals themselves, so describe the task and goal when delegating. Members without them cannot access work documents: include the needed manuscript or story notes in the delegation prompt, and submit the changes they return yourself through DeepWrite tools. Members:",
     withTools: "has DeepWrite tools",
     withoutTools: "no DeepWrite tools; returns results only",
     memberTools:
@@ -278,6 +280,7 @@ export interface ExternalAgentMappingMember {
   prompt: string;
   mcp: boolean;
   tools: "full" | "read" | "none";
+  modelTier?: AntigravitySubagentModelTier | undefined;
 }
 
 export type ExternalAgentMappingPayload =
@@ -311,7 +314,8 @@ export function buildExternalAgentMappingPayload(
   work: ExternalAgentMappingWork,
   mainPrompt: string,
   promptLocale: PromptLocale,
-  teamMembers?: readonly ShortAgentSubagentDefinition[]
+  teamMembers?: readonly ShortAgentSubagentDefinition[],
+  channel: "antigravity" | "official-agent" = "antigravity"
 ): ExternalAgentMappingPayload {
   const team = teamRules[promptLocale];
   const presetText = dwPresetRules[promptLocale];
@@ -322,6 +326,14 @@ export function buildExternalAgentMappingPayload(
     .map((member) => {
       const { id, name, description, systemPrompt, agentMode, dwPreset } =
         member;
+      const resolvedChannelModel =
+        channel === "antigravity"
+          ? resolveSubagentChannelModel(member, "antigravity")
+          : undefined;
+      const modelTier =
+        resolvedChannelModel?.kind === "override"
+          ? resolvedChannelModel.override.tier
+          : undefined;
       if (dwPreset) {
         hasDwPreset = true;
         const selection = resolveDwPresetSelection(dwPreset.preset, {
@@ -354,6 +366,7 @@ export function buildExternalAgentMappingPayload(
           prompt: compiled.value.system,
           mcp: false,
           tools: "none" as const,
+          ...(modelTier ? { modelTier } : {}),
           rosterSummary: presetText.roster(selection.value.modeName, required)
         };
       }
@@ -365,6 +378,7 @@ export function buildExternalAgentMappingPayload(
         prompt: `${systemPrompt}\n\n${mcp ? team.memberTools : team.memberNoTools}`,
         mcp,
         tools: mcp ? ("full" as const) : ("read" as const),
+        ...(modelTier ? { modelTier } : {}),
         rosterSummary: mcp ? team.withTools : team.withoutTools
       };
     });
@@ -401,7 +415,8 @@ export function buildExternalAgentMappingPayload(
  * Short, script, and long works map the same way. Enabled members become native
  * subagents; DW preset members compile to zero-tool pure subagents, other
  * pure-mode members read copies only, and standard members get the DeepWrite
- * MCP tools. Members always use the main agent's model.
+ * MCP tools. Members use their Antigravity channel tier override when set,
+ * otherwise inherit the main agent's Antigravity model.
  */
 function prepareMapping(
   request: AntigravityUtilityRequest,

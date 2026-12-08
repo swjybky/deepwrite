@@ -11,5 +11,10 @@ export default {
   connectionInterruptedRetryInValueSValue:
     "Connection interrupted. Retry in {arg0}s ({arg1})",
   valueItemsAwaitingReview: "{arg0} items awaiting review",
-  valueWriteCalls: "{arg0} write calls"
+  valueWriteCalls: "{arg0} write calls",
+  channelAntigravity: "Antigravity",
+  channelOfficialAgent: "Official Agent",
+  runtimeRequestedAndObserved: "{arg0} (requested: {arg1} → actual: {arg2})",
+  runtimeObserved: "{arg0} · {arg1}",
+  runtimeRequested: "{arg0} · requested {arg1}"
 };

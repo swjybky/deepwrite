@@ -30,10 +30,12 @@ import AddDwPresetMemberDialog from "./AddDwPresetMemberDialog.vue";
 import DwPresetMemberEditor from "./DwPresetMemberEditor.vue";
 import {
   createCopiedSubagent,
+  savedSubagentModelFields,
   savedWebSearchField,
   validateAgentTeamDraft
 } from "./agentTeamSettingsEditorHelpers";
 import { savedDrawField } from "./agentTeamDrawDraft";
+import { useAntigravityEnabled } from "./useAntigravityEnabled";
 import { useDwPresetEnabled } from "./useDwPresetEnabled";
 import { useSubagentModelConfig } from "./useSubagentModelConfig";
 
@@ -86,6 +88,7 @@ const { draftTeams, draftParallelSubagents, dirty, discardChanges } =
 const loadFromSkillOpen = ref(false);
 const addFromPresetOpen = ref(false);
 const dwPresetEnabled = useDwPresetEnabled();
+const antigravityChannelEnabled = useAntigravityEnabled();
 const showAddFromPreset = computed(
   () => dwPresetEnabled.value && !props.readOnly
 );
@@ -109,9 +112,11 @@ const {
   thinkingOptionsFor,
   temperatureOptionsFor,
   setModelMode,
+  setBaseSlotMode,
   setModelId,
   setThinkingLevel,
   setTemperature,
+  setAntigravityTier,
   subagentModelSummary
 } = subagentModelConfig;
 
@@ -285,19 +290,7 @@ function saveSettings(): void {
           ...savedWebSearchField(definition.webSearchMode),
           ...savedDrawField(definition.draw),
           ...(definition.dwPreset ? { dwPreset: definition.dwPreset } : {}),
-          modelMode: definition.modelMode ?? "inherit",
-          ...(definition.modelMode === "custom" && definition.modelId
-            ? {
-                modelId: definition.modelId.trim(),
-                ...(definition.thinkingLevel !== undefined
-                  ? { thinkingLevel: definition.thinkingLevel }
-                  : {}),
-                ...(definition.thinkingLevel === "off" &&
-                definition.temperature !== undefined
-                  ? { temperature: definition.temperature }
-                  : {})
-              }
-            : {})
+          ...savedSubagentModelFields(definition)
         }))
       };
     })
@@ -326,6 +319,7 @@ defineExpose({
   PARENT_AGENT_DESCRIPTION,
   parentAgentLabel,
   dirty,
+  antigravityChannelEnabled,
   modelOptions,
   subagentModelConfig,
   thinkingOptionsFor,
@@ -338,9 +332,11 @@ defineExpose({
   duplicateSubagent,
   removeSubagent,
   setModelMode,
+  setBaseSlotMode,
   setModelId,
   setThinkingLevel,
   setTemperature,
+  setAntigravityTier,
   finishEditing,
   discardChanges,
   saveSettings,

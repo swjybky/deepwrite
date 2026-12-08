@@ -1,3 +1,4 @@
+import type { ExternalAgentSelection } from "@deepwrite/contracts/renderer";
 import type { ChatMessage } from "../../types/conversation";
 import type {
   AgentConversationPersistenceRecord,
@@ -7,6 +8,37 @@ import type {
 import { validDate } from "./shared";
 import { parseStoredMessage } from "./parse";
 import { isRecord } from "@deepwrite/shared";
+
+export function parseStoredExternalAgent(
+  value: unknown
+): ExternalAgentSelection | undefined {
+  if (!isRecord(value)) return undefined;
+  if (value.provider !== "antigravity" && value.provider !== "official-agent") {
+    return undefined;
+  }
+  if (
+    typeof value.model !== "string" ||
+    !value.model.trim() ||
+    value.model.length > 200
+  ) {
+    return undefined;
+  }
+  if (
+    value.thoughtLevel !== undefined &&
+    (typeof value.thoughtLevel !== "string" ||
+      !value.thoughtLevel.trim() ||
+      value.thoughtLevel.length > 80)
+  ) {
+    return undefined;
+  }
+  return {
+    provider: value.provider,
+    model: value.model.trim(),
+    ...(typeof value.thoughtLevel === "string" && value.thoughtLevel.trim()
+      ? { thoughtLevel: value.thoughtLevel.trim() }
+      : {})
+  };
+}
 
 const parsedPersistenceRecords =
   new WeakSet<AgentConversationPersistenceRecord>();
@@ -49,6 +81,14 @@ export function parsePersistenceRecord(
   ) {
     return undefined;
   }
+  let externalAgent: ExternalAgentSelection | null | undefined;
+  if (value.externalAgent === null) {
+    externalAgent = null;
+  } else if (value.externalAgent !== undefined) {
+    const parsedExternal = parseStoredExternalAgent(value.externalAgent);
+    if (!parsedExternal) return undefined;
+    externalAgent = parsedExternal;
+  }
   const messages = value.messages
     .map(parseStoredMessage)
     .filter((message): message is ChatMessage => message !== undefined);
@@ -67,7 +107,8 @@ export function parsePersistenceRecord(
       typeof value.temperature === "number" &&
       Number.isFinite(value.temperature)
         ? value.temperature
-        : 0.7
+        : 0.7,
+    ...(externalAgent !== undefined ? { externalAgent } : {})
   };
   parsedPersistenceRecords.add(parsed);
   return parsed;

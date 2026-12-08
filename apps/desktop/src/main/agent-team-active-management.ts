@@ -10,6 +10,7 @@ import {
   activeAgentTeams,
   agentTeamBoundBookCount,
   isBuiltinAgentTeamId,
+  resolveSubagentBaseModelOverride,
   type AgentTeamBookBindings,
   type AgentTeamCatalogSnapshot,
   type AgentTeamChange,
@@ -210,29 +211,40 @@ function validated(
   const validateModel = (
     config: Pick<
       ShortAgentSubagentDefinition,
-      "modelMode" | "modelId" | "thinkingLevel" | "temperature"
+      | "modelMode"
+      | "modelId"
+      | "thinkingLevel"
+      | "temperature"
+      | "modelOverrides"
     >,
     kind: "llm" | "jev"
   ) => {
-    if (kind === "llm" && config.modelMode !== "custom") return;
+    const baseOverride =
+      kind === "llm" ? resolveSubagentBaseModelOverride(config) : undefined;
+    if (kind === "llm" && !baseOverride) return;
+    const modelId = kind === "llm" ? baseOverride!.modelId : config.modelId;
+    const thinkingLevel =
+      kind === "llm" ? baseOverride!.thinkingLevel : config.thinkingLevel;
+    const temperature =
+      kind === "llm" ? baseOverride!.temperature : config.temperature;
     const model = models.find(
-      (item) => item.id === config.modelId && item.kind === kind
+      (item) => item.id === modelId && item.kind === kind
     );
     if (!model)
       throw new Error(
-        `模型 ${config.modelId} 不在可用的 ${kind} 模型列表中，请重新选择。`
+        `模型 ${modelId} 不在可用的 ${kind} 模型列表中，请重新选择。`
       );
     if (
       kind === "llm" &&
-      config.thinkingLevel !== "off" &&
-      !model.thinkingLevelOptions.includes(config.thinkingLevel ?? "")
+      thinkingLevel !== "off" &&
+      !model.thinkingLevelOptions.includes(thinkingLevel ?? "")
     )
       throw new Error("所选模型不支持该思考等级。");
     if (
       kind === "llm" &&
-      config.thinkingLevel === "off" &&
-      (config.temperature === undefined ||
-        !model.temperatureOptions.includes(config.temperature))
+      thinkingLevel === "off" &&
+      (temperature === undefined ||
+        !model.temperatureOptions.includes(temperature))
     )
       throw new Error("请使用所选模型支持的温度。");
   };
@@ -246,7 +258,8 @@ function validated(
           value.modelMode,
           value.modelId,
           value.thinkingLevel,
-          value.temperature
+          value.temperature,
+          value.modelOverrides ?? null
         ];
       if (
         JSON.stringify(modelFields(previous)) !==

@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   AgentTeamSettingsSchema,
   ScriptAgentTeamSettingsSchema,
+  hasSubagentCustomModel,
   type ShortAgentSubagentDefinition,
   type SubagentDrawEvaluator
 } from "./agent-team";
@@ -255,12 +256,12 @@ export function agentTeamMemberCount(settings: TeamSettings): number {
   return teamMembers(settings).length;
 }
 
-/** Members and draw evaluators bound to a model configured on this machine. */
+/** Members and draw evaluators bound to a custom model or channel slot. */
 export function agentTeamCustomModelCount(settings: TeamSettings): number {
   return teamMembers(settings).reduce(
     (count, member) =>
       count +
-      (member.modelMode === "custom" ? 1 : 0) +
+      (hasSubagentCustomModel(member) ? 1 : 0) +
       (member.draw?.evaluator.modelMode === "custom" ? 1 : 0),
     0
   );
@@ -272,7 +273,15 @@ function inheritModel(
   if ("evaluationMethod" in settings && settings.evaluationMethod === "jev") {
     delete settings.evaluationMethod;
   }
-  if (settings.modelMode !== "custom") return;
+  if ("modelOverrides" in settings) {
+    delete settings.modelOverrides;
+  }
+  if (settings.modelMode !== "custom") {
+    delete settings.modelId;
+    delete settings.thinkingLevel;
+    delete settings.temperature;
+    return;
+  }
   settings.modelMode = "inherit";
   delete settings.modelId;
   delete settings.thinkingLevel;

@@ -23,7 +23,8 @@ type JournalContext = Pick<
   | "storedConversations"
   | "storedEnvelope"
   | "persistenceMutationRevision"
->;
+> &
+  Partial<Pick<AgentConversationContext, "externalAgent">>;
 interface SessionChanges {
   baseline: boolean;
   metadataRevision: number;
@@ -68,11 +69,22 @@ export function createPersistenceJournal(ctx: JournalContext) {
         approvalMode: ctx.approvalMode.value,
         createdAt: ctx.currentCreatedAt.value,
         updatedAt: ctx.currentUpdatedAt.value,
-        temperature: ctx.temperature.value
+        temperature: ctx.temperature.value,
+        ...(ctx.externalAgent
+          ? {
+              externalAgent: ctx.externalAgent.value
+                ? { ...ctx.externalAgent.value }
+                : null
+            }
+          : {})
       };
-    return ctx.storedConversations.value.find(
+    const stored = ctx.storedConversations.value.find(
       (record) => record.sessionId === sessionId
     );
+    if (!stored) return undefined;
+    return ctx.externalAgent && stored.externalAgent === undefined
+      ? { ...stored, externalAgent: null }
+      : stored;
   }
   function record(
     mutation?: MessageMutation,

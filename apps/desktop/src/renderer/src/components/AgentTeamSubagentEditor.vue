@@ -3,6 +3,7 @@ import {
   SHORT_AGENT_SUBAGENT_DESCRIPTION_MAX_LENGTH,
   SHORT_AGENT_SUBAGENT_NAME_MAX_LENGTH,
   SHORT_AGENT_SUBAGENT_SYSTEM_PROMPT_MAX_LENGTH,
+  type AntigravitySubagentModelTier,
   type ShortAgentSubagentDefinition,
   type ShortAgentSubagentModelMode,
   type SubagentAgentMode,
@@ -48,13 +49,16 @@ const props = defineProps<{
   thinkingOptions: readonly PopupSelectOption[];
   temperatureOptions: readonly PopupSelectOption[];
   modelConfig: SubagentModelConfig;
+  antigravityEnabled?: boolean | undefined;
 }>();
 
 const emit = defineEmits<{
   setModelMode: [mode: ShortAgentSubagentModelMode];
+  setBaseModelMode: [mode: ShortAgentSubagentModelMode];
   setModelId: [modelId: string];
   setThinkingLevel: [level: string];
   setTemperature: [temperature: number];
+  setAntigravityTier: [tier: AntigravitySubagentModelTier | "inherit"];
   done: [];
 }>();
 
@@ -79,10 +83,7 @@ const advancedSummary = computed(() => {
     parts.push(t("drawSummary", { arg0: draw.value.count }));
   }
   if (props.subagent.modelMode === "custom") {
-    const model = props.modelOptions.find(
-      (option) => option.value === props.subagent.modelId
-    );
-    parts.push(model?.label ?? t("customModel"));
+    parts.push(props.modelConfig.subagentModelSummary(props.subagent));
   } else {
     parts.push(t("primaryAgentModel"));
   }
@@ -183,14 +184,18 @@ const advancedSummary = computed(() => {
           :model-id="subagent.modelId"
           :thinking-level="subagent.thinkingLevel"
           :temperature="subagent.temperature"
+          :model-overrides="subagent.modelOverrides"
+          :antigravity-enabled="antigravityEnabled"
           :model-options="modelOptions"
           :thinking-options="thinkingOptions"
           :temperature-options="temperatureOptions"
           :disabled="disabled || Boolean(readOnly)"
           @set-mode="emit('setModelMode', $event)"
+          @set-base-mode="emit('setBaseModelMode', $event)"
           @set-model-id="emit('setModelId', $event)"
           @set-thinking-level="emit('setThinkingLevel', $event)"
           @set-temperature="emit('setTemperature', $event)"
+          @set-antigravity-tier="emit('setAntigravityTier', $event)"
         />
       </div>
     </section>

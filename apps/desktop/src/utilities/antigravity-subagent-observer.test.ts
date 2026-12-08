@@ -728,4 +728,99 @@ describe("Antigravity brain subagent observer", () => {
       [`${childId}:wire_2`, "read"]
     ]);
   });
+
+  it("reads child PLANNER_RESPONSE.model from transcript.jsonl to attribute the actual executed model", async () => {
+    const parentId = "parent_model_attr";
+    const childId = "child_model_attr";
+    const brain = join(root, "antigravity-acp", "brain");
+
+    await writeJson(
+      join(
+        brain,
+        parentId,
+        ".system_generated",
+        "subagents",
+        `${childId}.json`
+      ),
+      {
+        conversationId: childId,
+        subagentDescriptor: {
+          typeName: "planner-222222222222",
+          role: "大纲规划师"
+        }
+      }
+    );
+    await writeJson(
+      join(brain, childId, ".system_generated", "messages", "001.json"),
+      {
+        id: "in-1",
+        sender: parentId,
+        recipient: childId,
+        timestamp: "2026-12-07T00:00:01Z",
+        content: "规划章节大纲",
+        sourceMetadata: {
+          tool: { toolCall: { id: "call_plan_1", name: "invoke_subagent" } }
+        }
+      }
+    );
+    await writeJsonl(
+      join(brain, childId, ".system_generated", "logs", "transcript.jsonl"),
+      [
+        {
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          model: "gemini-4-hydrogen-tiered-xhigh",
+          content: "大纲已规划完毕。"
+        }
+      ]
+    );
+    await writeJson(
+      join(brain, parentId, ".system_generated", "messages", "002.json"),
+      {
+        id: "out-1",
+        sender: childId,
+        recipient: parentId,
+        timestamp: "2026-12-07T00:00:02Z",
+        content: "大纲已规划完毕。"
+      }
+    );
+
+    const output: AgentRuntimeEvent[] = [];
+    const events = createAntigravityEvents(
+      { runId: "run_attr", sessionId: "session_attr" },
+      runtime,
+      (event) => output.push(event),
+      {
+        subagents: [
+          {
+            id: "member-planner",
+            name: "大纲规划师",
+            nativeName: "planner-222222222222",
+            modelTier: "pro"
+          }
+        ]
+      }
+    );
+    const observer = createAntigravitySubagentObserver({
+      home: root,
+      parentSessionId: parentId,
+      sink: events
+    });
+    events.start();
+    await observer.stopAndFlush();
+    events.finish({ stopReason: "end_turn" });
+
+    expect(
+      output.find((event) => event.type === "subagent.completed")?.payload
+    ).toMatchObject({
+      subagentId: "member-planner",
+      runtime: {
+        provider: "antigravity",
+        model: "gemini-4-hydrogen-tiered-xhigh",
+        requestedModel: "pro",
+        observedModel: "gemini-4-hydrogen-tiered-xhigh"
+      }
+    });
+  });
 });

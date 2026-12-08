@@ -110,4 +110,39 @@ describe("agent team marketplace contracts", () => {
       }).success
     ).toBe(false);
   });
+
+  it("sanitizes dual-slot and antigravity-only modelOverrides on publish/install", () => {
+    const dualTeam: LongAgentTeamSettings = {
+      ...DEFAULT_LONG_AGENT_TEAM_SETTINGS,
+      teams: DEFAULT_LONG_AGENT_TEAM_SETTINGS.teams.map((team, index) => ({
+        ...team,
+        subagents:
+          index === 0
+            ? [
+                {
+                  id: "ag_only",
+                  name: "反重力成员",
+                  description: "仅配反重力档位",
+                  systemPrompt: "只按档位运行。",
+                  enabled: true,
+                  agentMode: "standard",
+                  modelMode: "custom",
+                  modelOverrides: {
+                    antigravity: { channel: "antigravity", tier: "flash" }
+                  }
+                }
+              ]
+            : []
+      }))
+    };
+
+    expect(agentTeamCustomModelCount(dualTeam)).toBe(1);
+    const shared = withInheritedSubagentModels(dualTeam);
+    expect(agentTeamCustomModelCount(shared)).toBe(0);
+    expect(shared.teams[0]!.subagents[0]!.modelMode).toBe("inherit");
+    expect(shared.teams[0]!.subagents[0]).not.toHaveProperty("modelOverrides");
+    expect(
+      dualTeam.teams[0]!.subagents[0]!.modelOverrides?.antigravity?.tier
+    ).toBe("flash");
+  });
 });

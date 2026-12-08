@@ -108,6 +108,7 @@ export function useAgentConversation(
       ctx.draft,
       ctx.approvalMode,
       ctx.selectedModelId,
+      ctx.externalAgent,
       ctx.thinkingLevel,
       ctx.temperature,
       ctx.webSearchEnabled

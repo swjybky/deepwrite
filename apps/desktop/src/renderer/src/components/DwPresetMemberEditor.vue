@@ -4,6 +4,7 @@ import {
   SHORT_AGENT_SUBAGENT_NAME_MAX_LENGTH,
   dwPresetMemberSystemPrompt,
   updateDwPresetMember,
+  type AntigravitySubagentModelTier,
   type DwPreset,
   type DwPresetMember,
   type ShortAgentSubagentDefinition,
@@ -47,13 +48,16 @@ const props = defineProps<{
   thinkingOptions: readonly PopupSelectOption[];
   temperatureOptions: readonly PopupSelectOption[];
   modelConfig: SubagentModelConfig;
+  antigravityEnabled?: boolean | undefined;
 }>();
 
 const emit = defineEmits<{
   setModelMode: [mode: ShortAgentSubagentModelMode];
+  setBaseModelMode: [mode: ShortAgentSubagentModelMode];
   setModelId: [modelId: string];
   setThinkingLevel: [level: string];
   setTemperature: [temperature: number];
+  setAntigravityTier: [tier: AntigravitySubagentModelTier | "inherit"];
   done: [];
 }>();
 
@@ -251,14 +255,18 @@ onMounted(async () => {
         :model-id="subagent.modelId"
         :thinking-level="subagent.thinkingLevel"
         :temperature="subagent.temperature"
+        :model-overrides="subagent.modelOverrides"
+        :antigravity-enabled="antigravityEnabled"
         :model-options="modelOptions"
         :thinking-options="thinkingOptions"
         :temperature-options="temperatureOptions"
         :disabled="locked"
         @set-mode="emit('setModelMode', $event)"
+        @set-base-mode="emit('setBaseModelMode', $event)"
         @set-model-id="emit('setModelId', $event)"
         @set-thinking-level="emit('setThinkingLevel', $event)"
         @set-temperature="emit('setTemperature', $event)"
+        @set-antigravity-tier="emit('setAntigravityTier', $event)"
       />
       <SubagentDrawField
         v-model="draw"

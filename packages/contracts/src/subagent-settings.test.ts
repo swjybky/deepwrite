@@ -6,6 +6,8 @@ import {
   SubagentDrawSettingsSchema,
   SubagentDrawUpdatedPayloadSchema,
   activeSubagentDraw,
+  hasSubagentCustomModel,
+  resolveSubagentChannelModel,
   subagentCustomModelIds
 } from "./index";
 
@@ -248,6 +250,105 @@ describe("draw events and selection requests", () => {
         phase: "selecting",
         selectedBy: "user",
         selectedIndex: 0
+      }).success
+    ).toBe(false);
+  });
+});
+
+describe("multi-channel subagent model overrides and scoped inheritance", () => {
+  it("stays backward compatible with legacy flat base custom model definitions", () => {
+    const legacy = ShortAgentSubagentDefinitionSchema.parse({
+      ...member,
+      modelMode: "custom",
+      modelId: "legacy-model",
+      thinkingLevel: "high"
+    });
+    expect(hasSubagentCustomModel(legacy)).toBe(true);
+    expect(resolveSubagentChannelModel(legacy, "base")).toEqual({
+      kind: "override",
+      channel: "base",
+      override: {
+        channel: "base",
+        modelId: "legacy-model",
+        thinkingLevel: "high"
+      }
+    });
+    expect(resolveSubagentChannelModel(legacy, "antigravity")).toEqual({
+      kind: "inherit",
+      channel: "antigravity"
+    });
+  });
+
+  it("supports antigravity-only custom tier overrides without requiring a base modelId", () => {
+    const agOnly = ShortAgentSubagentDefinitionSchema.parse({
+      ...member,
+      modelMode: "custom",
+      modelOverrides: {
+        antigravity: { channel: "antigravity", tier: "pro" }
+      }
+    });
+    expect(hasSubagentCustomModel(agOnly)).toBe(true);
+    expect(resolveSubagentChannelModel(agOnly, "antigravity")).toEqual({
+      kind: "override",
+      channel: "antigravity",
+      override: { channel: "antigravity", tier: "pro" }
+    });
+    expect(resolveSubagentChannelModel(agOnly, "base")).toEqual({
+      kind: "inherit",
+      channel: "base"
+    });
+    expect(subagentCustomModelIds([agOnly])).toEqual([]);
+  });
+
+  it("resolves dual-slot overrides strictly within the active channel scope", () => {
+    const dual = ShortAgentSubagentDefinitionSchema.parse({
+      ...member,
+      modelMode: "custom",
+      modelId: "deepseek-chat",
+      thinkingLevel: "off",
+      temperature: 0.4,
+      modelOverrides: {
+        base: {
+          channel: "base",
+          modelId: "deepseek-chat",
+          thinkingLevel: "off",
+          temperature: 0.4
+        },
+        antigravity: { channel: "antigravity", tier: "flash_lite" }
+      }
+    });
+    expect(resolveSubagentChannelModel(dual, "base")).toEqual({
+      kind: "override",
+      channel: "base",
+      override: {
+        channel: "base",
+        modelId: "deepseek-chat",
+        thinkingLevel: "off",
+        temperature: 0.4
+      }
+    });
+    expect(resolveSubagentChannelModel(dual, "antigravity")).toEqual({
+      kind: "override",
+      channel: "antigravity",
+      override: { channel: "antigravity", tier: "flash_lite" }
+    });
+    expect(subagentCustomModelIds([dual])).toEqual(["deepseek-chat"]);
+  });
+
+  it("rejects empty custom configs and unsupported Antigravity exact model IDs", () => {
+    expect(
+      ShortAgentSubagentDefinitionSchema.safeParse({
+        ...member,
+        modelMode: "custom"
+      }).success
+    ).toBe(false);
+    expect(
+      ShortAgentSubagentDefinitionSchema.safeParse({
+        ...member,
+        modelMode: "custom",
+        modelOverrides: {
+          antigravity: { channel: "antigravity", tier: "claude-sonnet-5-5" }
+        }
       }).success
     ).toBe(false);
   });
