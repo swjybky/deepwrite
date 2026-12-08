@@ -452,4 +452,67 @@ describe("external catalog structure changes against the native folder store", (
       code: "external.not_found"
     });
   });
+
+  it("creates a character entry and a manuscript section with text in one step", async () => {
+    const create = (args: Record<string, unknown>) =>
+      callExternalControlTool(state, "create_catalog_item", args, {
+        trash,
+        client: { name: "test-client" }
+      }) as Promise<{ documentId: string; revision: string }>;
+    const readText = async (workId: string, documentId: string) =>
+      (
+        await store.readDocument({
+          projectId: workId,
+          target: "document",
+          documentId
+        })
+      ).content;
+
+    await expect(
+      create({ workId: shortId, kind: "character", title: "林舟" })
+    ).rejects.toMatchObject({ code: "external.invalid_input" });
+    await mutate(await get(shortId), "character", {
+      type: "setFormat",
+      format: "list"
+    });
+    const character = await create({
+      workId: shortId,
+      kind: "character",
+      title: "林舟",
+      content: "冷静的侦探。"
+    });
+    const structure = await get(shortId);
+    expect(structure.characterStructure).toMatchObject({
+      format: "list",
+      items: [expect.objectContaining({ id: character.documentId })]
+    });
+    expect(await readText(shortId, character.documentId)).toBe("冷静的侦探。");
+
+    const section = await create({
+      workId: scriptId,
+      kind: "section",
+      title: "第二场",
+      content: "夜，码头。",
+      wordCountRequirement: "800字"
+    });
+    const sections = (await get(scriptId)).draftSections;
+    expect(sections.at(-1)).toMatchObject({
+      title: "第二场",
+      wordCountRequirement: "800字",
+      bodyDocumentId: section.documentId
+    });
+    expect(await readText(scriptId, section.documentId)).toBe("夜，码头。");
+    await expect(
+      create({
+        workId: shortId,
+        kind: "character",
+        title: "x",
+        afterSectionId: section.documentId
+      })
+    ).rejects.toMatchObject({ code: "external.invalid_input" });
+    activeIds = new Set([shortId]);
+    await expect(
+      create({ workId: shortId, kind: "section", title: "忙" })
+    ).rejects.toMatchObject({ code: "external.busy" });
+  });
 });

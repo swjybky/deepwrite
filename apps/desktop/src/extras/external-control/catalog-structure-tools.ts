@@ -27,7 +27,7 @@ import {
 
 type CreativeIndexBook = Exclude<CatalogIndexBook, { bookType: "academic" }>;
 
-function findCreativeBook(
+export function findCreativeBook(
   books: readonly CatalogIndexBook[],
   workId: string
 ): CreativeIndexBook {

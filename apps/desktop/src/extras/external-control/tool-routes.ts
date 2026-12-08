@@ -22,6 +22,8 @@ import {
   type ExternalPreviewLongStructureInput,
   type ExternalManageLongStructureInput,
   type ExternalRestoreLongStructureInput,
+  type ExternalCreateCatalogItemInput,
+  type ExternalCreateLongItemInput,
   type ExternalGetWorkContextInput,
   type ExternalUpdateWorkContextInput,
   type ExternalGetWorkBindingsInput,
@@ -81,6 +83,7 @@ import {
   manageLongStructure,
   restoreLongStructure
 } from "./long-structure-tools";
+import { createCatalogItem, createLongItem } from "./create-item-tools";
 import {
   getWorkContext,
   updateWorkContext,
@@ -225,6 +228,11 @@ export async function callExternalControlTool(
           mutation,
           input<ExternalManageCatalogStructureInput>()
         );
+      case "create_catalog_item":
+        return createCatalogItem(
+          mutation,
+          input<ExternalCreateCatalogItemInput>()
+        );
       case "get_long_structure":
         return getLongStructure(
           mutation,
@@ -245,6 +253,8 @@ export async function callExternalControlTool(
           mutation,
           input<ExternalRestoreLongStructureInput>()
         );
+      case "create_long_item":
+        return createLongItem(mutation, input<ExternalCreateLongItemInput>());
       case "get_work_context":
         return getWorkContext(mutation, input<ExternalGetWorkContextInput>());
       case "update_work_context":

@@ -70,6 +70,8 @@ describe("external control tools", () => {
       "manage_catalog_structure",
       "manage_long_structure",
       "restore_long_structure",
+      "create_long_item",
+      "create_catalog_item",
       "update_work_context",
       "update_work_bindings"
     ]) {

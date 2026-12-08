@@ -23,20 +23,8 @@ import {
   type LongCreateKind,
   type LongEntityKind
 } from "./entity-registry";
-import {
-  createChapterCard,
-  createCharacter,
-  createStoryPlot,
-  createWorldbuildingItem
-} from "./create-file-entities";
-import { createContinuityFiles } from "./create-continuity-files";
-import { createPlotRecord } from "./create-plot-records";
-import {
-  resolveWorldbuildingItemTitle,
-  type LongCreateInput,
-  type LongCreateMeta,
-  type LongCreateResult
-} from "./create-support";
+import { buildLongCreate, normalizeLongCreateMeta } from "./build-create";
+import type { LongCreateMeta } from "./create-support";
 import { formLongProposal } from "./proposals";
 import type { LongToolContext } from "./context";
 import { assertCreateMeta, CREATE_META_TABLE } from "./create-meta";
@@ -59,35 +47,6 @@ const CREATE_KIND_STAGES: Record<
   continuity_world_reveals: "continuity",
   continuity_character: "continuity"
 };
-
-function buildCreate(input: LongCreateInput): LongCreateResult {
-  if (input.kind === "worldbuilding_item") {
-    return createWorldbuildingItem(input);
-  }
-  if (input.kind === "character") return createCharacter(input);
-  if (input.kind === "chapter_card") return createChapterCard(input);
-  if (input.kind === "story_plot") return createStoryPlot(input);
-  if (
-    input.kind === "continuity_world_reveals" ||
-    input.kind === "continuity_character"
-  ) {
-    return createContinuityFiles(input);
-  }
-  return createPlotRecord(input);
-}
-
-function normalizeCreateMeta(
-  kind: LongCreateKind,
-  meta: LongCreateMeta,
-  content: string
-): LongCreateMeta {
-  if (kind !== "worldbuilding_item") return meta;
-  const title = resolveWorldbuildingItemTitle(meta.title, content);
-  if (title) return { ...meta, title };
-  const normalizedMeta = { ...meta };
-  delete normalizedMeta.title;
-  return normalizedMeta;
-}
 
 function createRecordReview(
   kind: LongCreateKind,
@@ -168,7 +127,7 @@ export function buildCreateTool(ctx: LongToolContext): AgentTool {
     execute: async (toolCallId, params, signal) => {
       const kind = params.kind as LongCreateKind;
       const content = params.content ?? "";
-      const meta = normalizeCreateMeta(kind, params.meta, content);
+      const meta = normalizeLongCreateMeta(kind, params.meta, content);
       assertCreateMeta(kind, meta, ctx.workspace.activeChapterCardId);
       const stageKind = CREATE_KIND_STAGES[kind];
       const stage =
@@ -180,7 +139,7 @@ export function buildCreateTool(ctx: LongToolContext): AgentTool {
       }
       const index = await loadIndex(signal);
       const timestamp = new Date().toISOString();
-      const result = buildCreate({
+      const result = buildLongCreate({
         kind,
         meta,
         content,

@@ -12,3 +12,13 @@ export {
   WebSearchProviderError,
   type WebSearchFailureKind
 } from "./web-search/types";
+export {
+  buildLongCreate,
+  normalizeLongCreateMeta
+} from "./long-agent-tools/build-create";
+export { assertCreateMeta as assertLongCreateMeta } from "./long-agent-tools/create-meta";
+export type {
+  LongCreateMeta,
+  LongCreateResult
+} from "./long-agent-tools/create-support";
+export type { LongCreateKind } from "./long-agent-tools/entity-registry";

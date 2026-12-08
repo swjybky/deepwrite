@@ -74,7 +74,7 @@ describe("relay Web Standard MCP transport", () => {
         await client.connect(transport);
         const listed = await client.listTools();
         expect(listed.tools).toEqual(listMcpTools().tools);
-        expect(listed.tools).toHaveLength(40);
+        expect(listed.tools).toHaveLength(42);
         expect(
           await client.callTool({ name: "get_app_status", arguments: {} })
         ).toMatchObject({

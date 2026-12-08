@@ -385,4 +385,55 @@ describe("external long structure tools against the real project service", () =>
     });
     expect(broadcastChange).not.toHaveBeenCalled();
   });
+
+  it("creates a plot point and a chapter card with its text in one step", async () => {
+    type Created = { id: string };
+    const create = (args: Record<string, unknown>) =>
+      call<Created>("create_long_item", { workId, ...args });
+    const volume = await create({
+      kind: "volume",
+      meta: { title: "Volume one" }
+    });
+    const arc = await create({
+      kind: "arc",
+      meta: { title: "The letter arrives", volume_id: volume.id },
+      content: "A mysterious letter reaches the protagonist."
+    });
+    const card = await create({
+      kind: "chapter_card",
+      meta: {
+        title: "Chapter one",
+        volume_id: volume.id,
+        primary_arc_id: arc.id
+      },
+      content: "Goal: open the letter."
+    });
+    const { workspaceIndex } = await read();
+    expect(workspaceIndex.plot.arcs).toContainEqual(
+      expect.objectContaining({
+        id: arc.id,
+        volumeId: volume.id,
+        summary: "A mysterious letter reaches the protagonist."
+      })
+    );
+    expect(workspaceIndex.plot.chapterCards).toContainEqual(
+      expect.objectContaining({ id: card.id, primaryArcId: arc.id })
+    );
+    const directory = await service.resolveProjectDirectory(workId);
+    expect(
+      await readFile(
+        join(directory, longChapterFilePath(card.id, "card.md")),
+        "utf8"
+      )
+    ).toBe("Goal: open the letter.");
+    expect(broadcastChange).toHaveBeenCalledTimes(3);
+
+    await expect(
+      create({ kind: "chapter_card", meta: { title: "No volume" } })
+    ).rejects.toMatchObject({ code: "external.invalid_input" });
+    activeRuns = 1;
+    await expect(
+      create({ kind: "volume", meta: { title: "Busy" } })
+    ).rejects.toMatchObject({ code: "external.busy" });
+  });
 });

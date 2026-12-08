@@ -10,6 +10,10 @@ import {
   ExternalRestoreLongStructureInputSchema
 } from "./long-structure-tools";
 import {
+  ExternalCreateCatalogItemInputSchema,
+  ExternalCreateLongItemInputSchema
+} from "./create-item-tools";
+import {
   ExternalGetWorkContextInputSchema,
   ExternalUpdateWorkContextInputSchema,
   ExternalGetWorkBindingsInputSchema,
@@ -146,6 +150,14 @@ export const EXTERNAL_CONTROL_TOOLS: readonly ExternalControlToolDefinition[] =
       annotations: WRITE
     },
     {
+      name: "create_catalog_item",
+      title: "Create a short or script item",
+      description:
+        "Creates one character entry or manuscript section in a short or script work, with its initial text, in one step. Takes effect immediately. Use it only when the user explicitly asks for this direct operation; for ordinary writing and planning, use run_agent so DeepWrite's own agent does the work. Plot stage text (剧情设计, 大纲 and the other stages) is one document per stage: write it with write_document.",
+      inputSchema: ExternalCreateCatalogItemInputSchema,
+      annotations: WRITE
+    },
+    {
       name: "get_long_structure",
       title: "Get long-form structure",
       description:
@@ -175,6 +187,14 @@ export const EXTERNAL_CONTROL_TOOLS: readonly ExternalControlToolDefinition[] =
       description:
         "Restores a native long-form structure restore point returned by manage_long_structure. Refuses conflicting subsequent edits.",
       inputSchema: ExternalRestoreLongStructureInputSchema,
+      annotations: WRITE
+    },
+    {
+      name: "create_long_item",
+      title: "Create a long-form item",
+      description:
+        "Creates one long-form item in one step, such as a chapter card (章卡) with its card text or a plot point (剧情点) with its summary. Ids, order and files are generated. Takes effect immediately. Use it only when the user explicitly asks for this direct operation; for ordinary writing and planning, use run_agent so DeepWrite's own agent does the work.",
+      inputSchema: ExternalCreateLongItemInputSchema,
       annotations: WRITE
     },
     {
@@ -373,7 +393,7 @@ export const EXTERNAL_CONTROL_TOOLS: readonly ExternalControlToolDefinition[] =
       name: "run_agent",
       title: "Run DeepWrite's agent",
       description:
-        "Sends a message to DeepWrite's built-in writing agent on a work or library, using the models set up in DeepWrite and, when the work has one, its agent team. The window switches to that target. Its edits save automatically. Setup is briefly queued; different targets run concurrently in independent conversations. Use newConversation for a new task; use a returned sessionId for later steps on the same target. Returns runId and sessionId after send acceptance, without waiting for generation. Other work may proceed while it runs; check each runId separately.",
+        "The default way to write, revise or plan in a work: sends a message to DeepWrite's built-in writing agent on a work or library, using the models set up in DeepWrite and, when the work has one, its agent team. The window switches to that target. Its edits save automatically. Setup is briefly queued; different targets run concurrently in independent conversations. Use newConversation for a new task; use a returned sessionId for later steps on the same target. Returns runId and sessionId after send acceptance, without waiting for generation. Other work may proceed while it runs; check each runId separately.",
       inputSchema: ExternalRunAgentInputSchema,
       annotations: WRITE
     },

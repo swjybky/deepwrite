@@ -28,7 +28,9 @@ export async function snapshotApprovalResource(
     snapshot = () => read("list_agent_teams", { teamId: args.teamId });
   } else if (tool === "manage_preset" && args.presetId) {
     snapshot = () => read("list_presets", { presetId: args.presetId });
-  } else if (tool === "restore_long_structure") {
+  } else if (tool === "create_catalog_item") {
+    snapshot = () => read("get_catalog_structure", { workId: args.workId });
+  } else if (tool === "restore_long_structure" || tool === "create_long_item") {
     snapshot = () => read("get_long_structure", { workId: args.workId });
   } else if (tool === "restart_app") {
     snapshot = () => read("get_app_status", {});
