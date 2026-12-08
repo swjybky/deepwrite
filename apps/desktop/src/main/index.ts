@@ -105,6 +105,11 @@ import {
   resolveExternalControlPaths
 } from "../extras/external-control";
 import { createRelayService } from "./external-relay/service";
+import {
+  createOfficialMcp,
+  handleOfficialMcpCommand,
+  isOfficialMcpCommand
+} from "./external-relay/official";
 import { createGracefulShutdown } from "./graceful-shutdown";
 import {
   createShutdownDiagnostics,
@@ -569,7 +574,6 @@ const externalRelay = createRelayService({
   version: app.getVersion(),
   allowLoopback: !app.isPackaged,
   externalControl,
-  show: showMainWindow,
   rendererReady: isMainWindowRendererReady,
   changed: (payload) =>
     broadcastEvent(
@@ -598,6 +602,12 @@ let menuBarTray: Tray | undefined;
 let updateService: UpdateService | undefined;
 let appAlertStore: AppAlertStore | undefined;
 let marketplaceClient: MarketplaceClient | undefined;
+const officialMcp = createOfficialMcp({
+  directory: join(app.getPath("userData"), "external-relay"),
+  marketplace: () => marketplaceClient,
+  siteKey: resolveSiteOfficialApiKey,
+  relay: externalRelay
+});
 let agentTeamMarketplaceClient: AgentTeamMarketplaceClient | undefined;
 let feedbackClient: FeedbackClient | undefined;
 let cloudBackupService: CloudBackupService | undefined;
@@ -2037,33 +2047,28 @@ function registerIpc(): void {
         );
         if (result) return result;
       }
-      if (command.type === "externalRelay.settings") {
+      if (
+        command.type === "externalRelay.settings" ||
+        isOfficialMcpCommand(command)
+      ) {
         if (event.senderFrame !== event.sender.mainFrame)
           return rejectedResult(
             command.id,
             "ipc.untrusted_sender",
             "Access denied."
           );
+        if (isOfficialMcpCommand(command))
+          return handleOfficialMcpCommand(command, officialMcp);
         try {
           return {
             status: "accepted",
             requestId: command.id,
             payload: await externalRelay.settings(command.payload)
           };
-        } catch (error) {
-          const known = [
-            "invalid_origin",
-            "invalid_device",
-            "invalid_device_key",
-            "secure_storage_unavailable"
-          ];
-          const reason =
-            error instanceof Error && known.includes(error.message)
-              ? error.message
-              : "unavailable";
+        } catch {
           return rejectedResult(
             command.id,
-            "externalRelay." + reason,
+            "externalRelay.unavailable",
             "External relay request failed."
           );
         }

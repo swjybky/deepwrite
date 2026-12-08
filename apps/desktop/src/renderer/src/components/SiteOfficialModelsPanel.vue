@@ -16,6 +16,7 @@ import ModelTestStatusNote from "./ModelTestStatusNote.vue";
 import SiteOfficialAgentProjectsDialog from "./SiteOfficialAgentProjectsDialog.vue";
 import SiteOfficialAgentTab from "./SiteOfficialAgentTab.vue";
 import SiteOfficialAgentTransferDialog from "./SiteOfficialAgentTransferDialog.vue";
+import SiteOfficialMcpTab from "./SiteOfficialMcpTab.vue";
 import SiteOfficialQuotaMergeDialog from "./SiteOfficialQuotaMergeDialog.vue";
 import SiteOfficialTokenCard from "./SiteOfficialTokenCard.vue";
 import { useSettingsStore } from "../stores/settingsStore";
@@ -40,7 +41,7 @@ const props = withDefaults(
     quota: SiteOfficialQuota | null;
     testingModelId: string | null;
     modelTestStates?: Readonly<Record<string, ModelTestStateEntry>>;
-    initialTab?: "models" | "agent";
+    initialTab?: "models" | "agent" | "mcp";
   }>(),
   {
     modelTestStates: () => ({}),
@@ -57,7 +58,7 @@ const emit = defineEmits<{
   cancelTest: [modelId: string];
 }>();
 
-const activeTab = ref<"models" | "agent">(props.initialTab);
+const activeTab = ref<"models" | "agent" | "mcp">(props.initialTab);
 watch(
   () => props.initialTab,
   (next) => {
@@ -321,6 +322,18 @@ function quotaSummary(): string {
           {{ agentTabBadge }}
         </span>
       </button>
+      <button
+        id="official-site-tab-mcp"
+        type="button"
+        role="tab"
+        class="site-official-tab"
+        :class="{ 'is-active': activeTab === 'mcp' }"
+        :aria-selected="activeTab === 'mcp'"
+        aria-controls="official-site-panel-mcp"
+        @click="activeTab = 'mcp'"
+      >
+        <span>{{ t("mcpTab") }}</span>
+      </button>
     </div>
 
     <div
@@ -500,7 +513,7 @@ function quotaSummary(): string {
     </div>
 
     <div
-      v-else
+      v-else-if="activeTab === 'agent'"
       id="official-site-panel-agent"
       role="tabpanel"
       aria-labelledby="official-site-tab-agent"
@@ -523,6 +536,16 @@ function quotaSummary(): string {
           agentSetup.setModelEnabled($event.modelId, $event.enabled)
         "
       />
+    </div>
+
+    <div
+      v-else
+      id="official-site-panel-mcp"
+      role="tabpanel"
+      aria-labelledby="official-site-tab-mcp"
+      class="site-official-tab-panel"
+    >
+      <SiteOfficialMcpTab :token-configured="tokenConfigured" />
     </div>
 
     <SiteOfficialQuotaMergeDialog

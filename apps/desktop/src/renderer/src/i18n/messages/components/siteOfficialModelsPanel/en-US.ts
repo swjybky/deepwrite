@@ -12,6 +12,7 @@ export default {
   officialSiteTablist: "Official site sections",
   modelsTab: "Models",
   agentTab: "Agent",
+  mcpTab: "Official MCP",
   transferToAgent: "Transfer to Agent",
   openSiteStoreInBrowser: "Open site store in browser",
   siteStore: "Site store",

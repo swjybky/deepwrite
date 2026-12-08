@@ -12,6 +12,7 @@ export default {
   officialSiteTablist: "官方小站功能切换",
   modelsTab: "模型",
   agentTab: "智能体",
+  mcpTab: "官方 MCP",
   transferToAgent: "转入智能体",
   openSiteStoreInBrowser: "在浏览器中打开小站店铺",
   siteStore: "小站店铺",

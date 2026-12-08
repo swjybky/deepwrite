@@ -283,6 +283,10 @@ export interface ExternalControlPreloadApi {
   relaySettings(
     intent: import("../external-relay-settings").ExternalRelaySettingsIntent
   ): Promise<import("../external-relay-settings").ExternalRelayOverview>;
+  officialMcp(
+    intent: import("../external-relay-settings").OfficialMcpIntent
+  ): Promise<import("../external-relay-settings").OfficialMcpOverview>;
+  officialMcpToken(): Promise<{ token: string }>;
   respond(response: ExternalWindowResponse): Promise<void>;
   overview(): Promise<ExternalControlOverview>;
   revokeClient(name: string): Promise<ExternalControlOverview>;

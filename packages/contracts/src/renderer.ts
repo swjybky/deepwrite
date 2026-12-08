@@ -1,6 +1,8 @@
 export type {
   ExternalRelayOverview,
-  ExternalRelaySettingsIntent
+  ExternalRelaySettingsIntent,
+  OfficialMcpIntent,
+  OfficialMcpOverview
 } from "./external-relay-settings";
 export type { ExternalControlOverview } from "./external-control/commands";
 export type {

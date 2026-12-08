@@ -294,7 +294,9 @@ import {
 
 import {
   ExternalRelaySettingsCommandSchema,
-  ExternalRelayChangedEventSchema
+  ExternalRelayChangedEventSchema,
+  OfficialMcpCommandSchema,
+  OfficialMcpTokenCommandSchema
 } from "./external-relay-settings";
 
 export const IPC_COMMAND_CHANNEL = "deepwrite:command";
@@ -332,6 +334,8 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   AntigravityVerificationRunCommandSchema,
   ...ExternalControlSettingsCommandSchemas,
   ExternalRelaySettingsCommandSchema,
+  OfficialMcpCommandSchema,
+  OfficialMcpTokenCommandSchema,
   ...StorageSettingsCommandSchemas,
   ...LocalBackupCommandSchemas,
   ...VoiceCommandSchemas,

@@ -2,7 +2,6 @@
 import { deepwriteApi } from "../../api/deepwrite";
 import type { ExternalControlOverview } from "@deepwrite/contracts/renderer";
 import { computed, onMounted, ref } from "vue";
-import ExternalRelaySettingsPanel from "./ExternalRelaySettingsPanel.vue";
 import DeleteLongDraftSectionDialog from "../../components/DeleteLongDraftSectionDialog.vue";
 import { createScopedTranslator, locale } from "../../i18n";
 import { getErrorPayload } from "../../i18n/errors";
@@ -125,7 +124,6 @@ onMounted(() => void run("load", () => api().overview()));
       ></label>
     </div>
 
-    <ExternalRelaySettingsPanel />
     <template v-if="overview">
       <h2 class="settings-group-title">{{ t("connectTitle") }}</h2>
       <div class="settings-card">

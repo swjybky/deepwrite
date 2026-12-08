@@ -1,6 +1,5 @@
 import { fork } from "node:child_process";
-import { randomBytes, randomUUID } from "node:crypto";
-import { hostname } from "node:os";
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -31,7 +30,8 @@ import {
 } from "../../extras/external-relay/ipc";
 import type { TunnelState } from "../../extras/external-relay/tunnel/connector";
 import {
-  pairDevice,
+  officialBinding,
+  readClientToken,
   readConfig,
   relayOrigin,
   requestTicket,
@@ -49,7 +49,6 @@ type Options = {
   externalControl: ExternalControl;
   changed(state: Overview): void;
   rendererReady(): boolean;
-  show(): void;
 };
 const statusMap = {
   connecting: "connecting",
@@ -95,13 +94,7 @@ export function createRelayService(options: Options) {
     string,
     { context: RemoteCallContext; tool: string; timer: NodeJS.Timeout }
   >();
-  const approvals = new Map<
-    string,
-    { entry: Overview["approvals"][number]; resolve(allow: boolean): void }
-  >();
-  const closedGrants = new Map<string, () => void>();
   const revoked = new Map<string, number>();
-  const localRevoking = new Set<string>();
   const activity: Overview["activity"] = [];
   let revision = 0;
   let serial = Promise.resolve();
@@ -122,7 +115,6 @@ export function createRelayService(options: Options) {
       !Number.isFinite(expiry) ||
       !(Math.min(expiry, ctx.deadline) > Date.now()) ||
       performance.now() >= leaseUntil ||
-      localRevoking.has(ctx.auth.grantId) ||
       ctx.auth.grantVersion <= (revoked.get(ctx.auth.grantId) ?? 0)
     )
       throw denied();
@@ -144,59 +136,10 @@ export function createRelayService(options: Options) {
     externalControl: options.externalControl,
     check: active,
     serviceId: () => config.binding?.origin ?? "",
+    // Official subscriptions are approved by purchase; remote calls never wait on the desktop.
     async confirm(intent, signal) {
       active(intent.context);
-      if (signal.aborted || approvals.size >= 12) return false;
-      const nonce = randomUUID();
-      const entry: Overview["approvals"][number] = {
-        nonce,
-        kind: intent.kind,
-        subjectId: intent.context.auth.subjectId,
-        grantId: intent.context.auth.grantId,
-        tool: intent.tool,
-        ...(intent.kind === "operation"
-          ? {
-              force: intent.force,
-              permanentDelete:
-                intent.tool === "manage_catalog_structure" &&
-                intent.targets.confirmDelete === "true" &&
-                ["plot", "character"].includes(intent.targets.domain ?? ""),
-              sharedStructure:
-                intent.targets.scope === "all short and script works",
-              target: JSON.stringify({
-                ...intent.targets,
-                ...(intent.action ? { action: intent.action } : {}),
-                ...(intent.force ? { force: true } : {})
-              }).slice(0, 4096)
-            }
-          : {}),
-        expiresAt: new Date(
-          Math.min(
-            Date.now() + 40_000,
-            intent.context.deadline,
-            Date.parse(intent.context.auth.expiresAt)
-          )
-        ).toISOString(),
-        grantExpiresAt: intent.context.auth.expiresAt
-      };
-      return new Promise<boolean>((resolve) => {
-        const settle = (allow: boolean) => {
-          clearTimeout(timer);
-          approvals.delete(nonce);
-          signal.removeEventListener("abort", abort);
-          resolve(allow);
-          publish();
-        };
-        const abort = () => settle(false);
-        const timer = setTimeout(
-          abort,
-          Math.max(1, Date.parse(entry.expiresAt) - Date.now())
-        );
-        approvals.set(nonce, { entry, resolve: settle });
-        signal.addEventListener("abort", abort, { once: true });
-        publish();
-        options.show();
-      });
+      return !signal.aborted;
     },
     onActivity(entry) {
       activity.unshift(entry);
@@ -243,10 +186,7 @@ export function createRelayService(options: Options) {
   });
   async function overview(): Promise<Overview> {
     const binding = config.binding;
-    const [clients, runs] = await Promise.all([
-      config.enabled ? executor.list() : [],
-      executor.runs()
-    ]);
+    const runs = await executor.runs();
     return {
       enabled: config.enabled,
       paired: !!binding,
@@ -257,7 +197,7 @@ export function createRelayService(options: Options) {
           : statusMap[state.status],
       serviceUrl: binding?.origin ?? "",
       deviceId: binding?.deviceId ?? "",
-      ...(binding ? { deviceName: hostname(), keySuffix: binding.suffix } : {}),
+      mcpUrl: binding?.mcpUrl ?? "",
       ...(state.keyExpiresAt ? { keyExpiresAt: state.keyExpiresAt } : {}),
       ...(state.lastHeartbeatAt
         ? { heartbeatAt: new Date(state.lastHeartbeatAt).toISOString() }
@@ -265,11 +205,6 @@ export function createRelayService(options: Options) {
       ...(state.retryAt
         ? { retryAt: new Date(state.retryAt).toISOString() }
         : {}),
-      approvals: Array.from(approvals.values(), (a) => a.entry),
-      clients: clients.map(({ grantId, subjectId }) => ({
-        grantId,
-        subjectId
-      })),
       activity: [...activity],
       runs
     };
@@ -382,9 +317,6 @@ export function createRelayService(options: Options) {
       case "prepared":
         if (restart?.permit.traceId === message.traceId)
           restart.prepared(message.endpoint);
-        break;
-      case "closedGrant":
-        closedGrants.get(message.id)?.();
         break;
       case "request": {
         const { id, request } = message;
@@ -516,7 +448,6 @@ export function createRelayService(options: Options) {
     loseDeliveries();
     const source = peer;
     abortWhere(() => true);
-    for (const p of approvals.values()) p.resolve(false);
     state = { status: "stopped" };
     leaseUntil = 0;
     revoked.clear();
@@ -599,24 +530,6 @@ export function createRelayService(options: Options) {
         launch();
         break;
       }
-      case "pair": {
-        if (!config.enabled) throw denied();
-        const binding = await pairDevice(
-          intent.serviceUrl,
-          intent.deviceId,
-          intent.credential,
-          options.allowLoopback
-        );
-        paused = true;
-        await stop();
-        await executor.forget();
-        const next = { enabled: true, binding };
-        await writeConfig(configPath, next);
-        config = next;
-        paused = false;
-        launch();
-        break;
-      }
       case "disconnect":
         paused = true;
         await stop();
@@ -634,57 +547,57 @@ export function createRelayService(options: Options) {
         await writeConfig(configPath, { enabled: false });
         config = { enabled: false };
         break;
-      case "decide":
-        approvals
-          .get(intent.nonce)
-          ?.resolve(intent.allow && !locked && !closing);
-        break;
-      case "revoke": {
-        localRevoking.add(intent.grantId);
-        if (restart?.permit.grantId === intent.grantId) cancelRestart();
-        try {
-          abortWhere((c) => c.auth.grantId === intent.grantId);
-          await executor.forget(intent.grantId);
-          if (peer) {
-            const id = randomUUID(),
-              d = deferred<void>();
-            closedGrants.set(id, d.resolve);
-            try {
-              transmit(peer, {
-                kind: "closeGrant",
-                grantId: intent.grantId,
-                id
-              });
-              await bounded(d.promise, 2000);
-            } catch {
-              await stop();
-              launch();
-            } finally {
-              closedGrants.delete(id);
-            }
-          }
-        } finally {
-          localRevoking.delete(intent.grantId);
-        }
-        break;
-      }
-      case "transferRun":
-        await executor.transferRun(intent.runId, intent.grantId);
-        break;
       case "stopRun":
         await executor.stopRun(intent.runId);
         break;
     }
   }
+  async function queued<T>(run: () => Promise<T>): Promise<T> {
+    await start();
+    const step = serial.then(run);
+    serial = step.then(
+      () => undefined,
+      () => undefined
+    );
+    const result = await step;
+    publish();
+    return result;
+  }
   return {
     start,
     async settings(intent: ExternalRelaySettingsIntent) {
-      await start();
-      const step = serial.then(() => apply(intent));
-      serial = step.catch(() => undefined);
-      await step;
-      publish();
+      await queued(() => apply(intent));
       return overview();
+    },
+    /** Replaces any previous binding with credentials the official site just issued. */
+    bindOfficial(input: Parameters<typeof officialBinding>[0]) {
+      return queued(async () => {
+        const binding = officialBinding(input, options.allowLoopback);
+        paused = true;
+        await stop();
+        await executor.forget();
+        const next = { enabled: true, binding };
+        await writeConfig(configPath, next);
+        config = next;
+        paused = false;
+        launch();
+      });
+    },
+    unbind() {
+      return queued(() => apply({ action: "forget" }));
+    },
+    async local() {
+      await start();
+      return {
+        bound: !!config.binding,
+        mcpUrl: config.binding?.mcpUrl ?? "",
+        status: (await overview()).status
+      };
+    },
+    async clientToken() {
+      await start();
+      if (!config.binding) throw Error("invalid_device_key");
+      return readClientToken(config.binding);
     },
     cancelRestart,
     suspend() {

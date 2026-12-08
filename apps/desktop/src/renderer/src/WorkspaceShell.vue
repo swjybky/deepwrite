@@ -28,7 +28,6 @@ import { bookBindingsTarget } from "./stores/bookBindingsDialog";
 import FloatingDocumentsLayer from "./components/FloatingDocumentsLayer.vue";
 import LeftSidebar from "./components/LeftSidebar.vue";
 import ToastHost from "./components/ToastHost.vue";
-import ExternalRelayApprovalHost from "./extras/external-control/ExternalRelayApprovalHost.vue";
 import ConfirmHost from "./components/ConfirmHost.vue";
 import WritingWorkspaceModule from "./components/WritingWorkspaceModule.vue";
 import { startNativeWorkspaceSystemEvents } from "./events/registerWorkspaceSystemEventRoutes";
@@ -2559,7 +2558,6 @@ onBeforeUnmount(() => {
 <template>
   <ToastHost />
   <ConfirmHost />
-  <ExternalRelayApprovalHost />
   <WorkspaceFeatureModules
     v-if="workspaceFeatureModule?.kind === 'settings'"
     :module="workspaceFeatureModule"

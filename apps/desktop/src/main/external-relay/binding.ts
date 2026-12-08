@@ -8,7 +8,7 @@ import {
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const deviceSecret = /^dwd_[\w-]{22}\.[\w-]{43}$/u;
-const pairingCode = /^dwp_[\w-]{22}\.[\w-]{43}$/u;
+const clientToken = /^dwc_[\w-]{22}\.[\w-]{43}$/u;
 const Config = z.object({
   enabled: z.boolean(),
   binding: z
@@ -16,7 +16,9 @@ const Config = z.object({
       origin: z.string(),
       deviceId: z.string().regex(uuid),
       ciphertext: z.string(),
-      suffix: z.string().max(4)
+      suffix: z.string().max(4),
+      mcpUrl: z.string().optional(),
+      client: z.string().optional()
     })
     .optional()
 });
@@ -121,33 +123,52 @@ export async function requestTicket(
   return ticket;
 }
 
-export async function pairDevice(
-  serviceUrl: string,
-  deviceId: string,
-  credential: string,
+// Credentials issued by the official site at activation; the device key never
+// leaves Main and the client token is sealed so it can be shown again on request.
+export function officialBinding(
+  input: {
+    relayUrl: string;
+    deviceId: string;
+    deviceSecret: string;
+    clientToken: string;
+    mcpUrl: string;
+  },
   allowLoopback: boolean
 ) {
-  const origin = relayOrigin(serviceUrl, allowLoopback);
-  if (!uuid.test(deviceId)) throw Error("invalid_device");
-  // Check the keyring before consuming a single-use code.
-  seal("relay-keyring-check");
-  let secret = credential;
-  if (pairingCode.test(credential)) {
-    const result = await authPost(origin, "/v1/device/pair", credential);
-    if (
-      result.mcpUrl !== origin + "/v1/devices/" + deviceId + "/mcp" ||
-      typeof result.secret !== "string"
-    )
-      throw Error("invalid_device");
-    secret = result.secret;
-  }
-  if (!deviceSecret.test(secret)) throw Error("invalid_device_key");
+  const origin = relayOrigin(input.relayUrl, allowLoopback);
+  if (
+    !uuid.test(input.deviceId) ||
+    input.mcpUrl !== origin + "/v1/devices/" + input.deviceId + "/mcp"
+  )
+    throw Error("invalid_device");
+  if (
+    !deviceSecret.test(input.deviceSecret) ||
+    !clientToken.test(input.clientToken)
+  )
+    throw Error("invalid_device_key");
   return {
     origin,
-    deviceId,
-    ciphertext: seal(JSON.stringify({ origin, deviceId, secret })),
-    suffix: secret.slice(-4)
+    deviceId: input.deviceId,
+    ciphertext: seal(
+      JSON.stringify({
+        origin,
+        deviceId: input.deviceId,
+        secret: input.deviceSecret
+      })
+    ),
+    suffix: input.deviceSecret.slice(-4),
+    mcpUrl: input.mcpUrl,
+    client: seal(input.clientToken)
   };
+}
+
+export function readClientToken(
+  binding: NonNullable<RelayConfig["binding"]>
+): string {
+  if (!binding.client) throw Error("invalid_device_key");
+  const token = unseal(binding.client);
+  if (!clientToken.test(token)) throw Error("invalid_device_key");
+  return token;
 }
 
 export async function readConfig(path: string): Promise<RelayConfig> {

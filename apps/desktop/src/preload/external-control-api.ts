@@ -23,6 +23,8 @@ function settingsCommand(
 
 export const externalControl: ExternalControlPreloadApi = {
   relaySettings: (intent) => callCommand("externalRelay.settings", intent),
+  officialMcp: (intent) => callCommand("officialMcp.settings", intent),
+  officialMcpToken: () => callCommand("officialMcp.clientToken", {}),
   respond: (response) =>
     callVoidCommand(
       "externalControl.window_response",

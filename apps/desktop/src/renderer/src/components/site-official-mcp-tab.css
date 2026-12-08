@@ -1,0 +1,221 @@
+.mcp-stack {
+  display: grid;
+  gap: 12px;
+}
+.mcp-card {
+  display: grid;
+  gap: 12px;
+  padding: 17px;
+  border: 1px solid var(--theme-line);
+  border-radius: 13px;
+  background: var(--surface-raised);
+}
+.mcp-card h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.mcp-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mcp-top > div {
+  display: grid;
+  gap: 4px;
+}
+.mcp-kicker,
+.mcp-metrics span,
+.mcp-fields dt,
+.mcp-log time {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+.mcp-top h3 {
+  font-size: 17px;
+}
+.mcp-price {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.mcp-intro,
+.mcp-note,
+.mcp-risk,
+.mcp-config small {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.mcp-note strong {
+  display: block;
+  color: var(--text-primary);
+}
+.mcp-risk {
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  font-size: 12px;
+}
+.mcp-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.mcp-metrics > div {
+  display: grid;
+  gap: 4px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+}
+.mcp-metrics strong {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.mcp-actions,
+.mcp-row,
+.mcp-redeem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.mcp-row {
+  justify-content: space-between;
+}
+.mcp-redeem label {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.mcp-redeem input {
+  flex: 1 1 220px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--theme-line);
+  border-radius: 8px;
+  background: var(--surface-main);
+  color: var(--text-primary);
+  font: inherit;
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+}
+.mcp-primary,
+.mcp-secondary {
+  min-height: 34px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.mcp-primary {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+}
+.mcp-secondary {
+  border: 1px solid var(--theme-line);
+  background: var(--surface-main);
+  color: var(--text-primary);
+}
+.mcp-secondary.is-danger {
+  color: var(--status-danger, #c0392b);
+}
+.mcp-primary:disabled,
+.mcp-secondary:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.mcp-status {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.mcp-status.is-online {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.mcp-status.is-online::before {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-inline-end: 0.45em;
+  border-radius: 50%;
+  background: var(--status-success, #398454);
+}
+.mcp-fields {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0;
+}
+.mcp-fields dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+.mcp-fields code,
+.mcp-row code,
+.mcp-log code {
+  overflow: hidden;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mcp-config {
+  display: grid;
+  gap: 8px;
+}
+.mcp-config-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mcp-config pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.mcp-segment {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--theme-line);
+  border-radius: 8px;
+}
+.mcp-segment button {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.mcp-segment button.is-active {
+  background: var(--surface-muted);
+  color: var(--text-primary);
+}
+.mcp-log {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  font-size: 12px;
+}
