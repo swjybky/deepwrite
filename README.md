@@ -86,6 +86,7 @@ Go to [GitHub Releases](https://github.com/swjybky/deepwrite/releases) and downl
 | --- | --- |
 | Windows x64 | `DeepWrite-<version>-win-x64-test.exe` |
 | macOS Apple Silicon | `DeepWrite-<version>-mac-arm64-test.dmg` |
+| macOS Intel | `DeepWrite-<version>-mac-x64-test.dmg` |
 
 On Windows, run the `.exe` and follow the installer.
 
@@ -104,7 +105,7 @@ Requirements:
 
 - Node.js 24 or later
 - pnpm 11 or later
-- Windows x64, or macOS Apple Silicon
+- Windows x64, or macOS Apple Silicon / Intel
 
 ```bash
 git clone https://github.com/swjybky/deepwrite.git
@@ -130,7 +131,8 @@ pnpm pack:test             # All test packages supported by the current host
 pnpm pack:test:linux       # Linux x64: AppImage, DEB, RPM, Arch
 pnpm pack:test:win         # Windows x64
 pnpm pack:test:mac:arm64   # macOS Apple Silicon
-pnpm pack:test:mac         # macOS Apple Silicon (alias)
+pnpm pack:test:mac:x64     # macOS Intel
+pnpm pack:test:mac         # Both macOS architectures
 ```
 
 Artifacts are written to `apps/desktop/release/`. The packaging flow runs the full verification suite and a production build before generating and validating installers.
@@ -148,13 +150,13 @@ The `Build and publish tagged release` workflow runs when a `v*` tag is pushed: 
 3. Create and push that tag with `git tag v1.6.6` followed by `git push origin v1.6.6`. There is no need to create a Release manually.
 4. Follow **Actions → Build and publish tagged release**. Once every platform passes, installers, blockmaps, update manifests, and `SHA256SUMS.txt` are uploaded to a draft and verified before the Release becomes public.
 
-Native runners build Windows x64 EXE, macOS Apple Silicon DMG / ZIP, and Linux x64 AppImage / DEB / RPM / Arch (`.pkg.tar.zst`) packages. Each runs the existing `pnpm pack:test:*` flow, including full verification, production builds, and packaged first-launch and reopen checks. macOS also verifies DMGs, ad-hoc signatures, and ZIP integrity. The publish job checks sizes, SHA-512 hashes, and update manifests before upload. Actions artifacts are retained for 14 days.
+Native runners build Windows x64 EXE, macOS Apple Silicon and Intel DMG / ZIP, and Linux x64 AppImage / DEB / RPM / Arch (`.pkg.tar.zst`) packages. Each runs a production build and checks the packaged app on first launch and reopen. The separate Verify workflow runs the full repository checks. macOS also verifies the executable architecture, DMGs, ad-hoc signatures, and ZIP integrity. The publish job checks sizes and SHA-512 hashes and merges both Mac architectures into `latest-mac.yml`. Actions artifacts are retained for 14 days.
 
 Only the publish job receives `contents: write` through the repository-provided `GITHUB_TOKEN`; builds remain read-only. Enable Actions and allow the actions used by this workflow. Windows packages remain unsigned; macOS uses ad-hoc signing without Apple notarization.
 
 Use **Re-run failed jobs** on the original run to reuse successful platform artifacts and resume its upload draft. Existing matching assets are skipped; empty incomplete uploads are removed and retried only in that run's private draft. Conflicting files, public releases, and drafts belonging to another run are preserved. Failed uploads keep the draft private. If a tag has no run, choose `main` in **Run workflow** and enter the existing tag; all builds use its tagged commit. Release notes are generated automatically. GitHub selects Latest by semantic version, so an older build finishing later does not replace a newer release.
 
-If all three platform jobs pass and only publication fails, open **Actions → Build and publish tagged release → Run workflow** on `main`, enter the same tag, and set `reuse_run_id` to the original run ID. Recovery checks the source commit, successful platform verification, and complete unexpired artifacts before resuming the original draft. It uses publication tools from the selected workflow revision while keeping the tag pinned to the installer source; installers are not rebuilt.
+If all four platform jobs pass and only publication fails, open **Actions → Build and publish tagged release → Run workflow** on `main`, enter the same tag, and set `reuse_run_id` to the original run ID. Recovery checks the source commit, successful platform verification, and complete unexpired artifacts before resuming the original draft. It uses publication tools from the selected workflow revision while keeping the tag pinned to the installer source; installers are not rebuilt.
 
 New builds retain a `release-source-<commit>` artifact named with the checked-out installer source, so manually building an older tag from `main` can also be recovered. Older tag-push runs remain recoverable through their matching tag and commit. Historical manual runs without a source record must be rebuilt once; their triggering branch commit cannot prove the installer source. If a source record is present, mismatched, conflicting, empty, or expired records are rejected.
 

@@ -238,7 +238,8 @@ export async function runApplicationSmoke(
     const localization = await runI18nSmoke(window);
     console.log(
       `DEEPWRITE_SMOKE_OK ${JSON.stringify({
-        health,
+        // Cold starts can still be in progress when the window first opens.
+        health: await supervisor.collectHealth(),
         releaseConfig,
         conversation,
         bookTemplates,

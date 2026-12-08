@@ -37,9 +37,12 @@ function run(args, cwd = workspaceRoot) {
 
 export function parseTarget(args) {
   const targets = {
-    all: ["buildLinuxX64", "buildMacArm64", "buildWinX64"],
-    desktop: ["buildMacArm64", "buildWinX64"],
+    all: ["buildLinuxX64", "buildMacArm64", "buildMacX64", "buildWinX64"],
+    desktop: ["buildMacArm64", "buildMacX64", "buildWinX64"],
+    "desktop arm64": ["buildMacArm64", "buildWinX64"],
+    "mac all": ["buildMacArm64", "buildMacX64"],
     "mac arm64": ["buildMacArm64"],
+    "mac x64": ["buildMacX64"],
     "win x64": ["buildWinX64"],
     "win arm64": ["buildWinArm64"],
     "linux x64": ["buildLinuxX64"]
@@ -49,13 +52,17 @@ export function parseTarget(args) {
     : undefined;
   if (!selected) {
     throw new Error(
-      "Usage: node tools/run-test-package.mjs <all | desktop | linux x64 | mac arm64 | win x64 | win arm64> [--skip-verify]"
+      "Usage: node tools/run-test-package.mjs <all | desktop | desktop arm64 | linux x64 | mac arm64 | mac x64 | mac all | win x64 | win arm64> [--skip-verify]"
     );
   }
   return Object.fromEntries(
-    ["buildLinuxX64", "buildMacArm64", "buildWinX64", "buildWinArm64"].map(
-      (target) => [target, selected.includes(target)]
-    )
+    [
+      "buildLinuxX64",
+      "buildMacArm64",
+      "buildMacX64",
+      "buildWinX64",
+      "buildWinArm64"
+    ].map((target) => [target, selected.includes(target)])
   );
 }
 
@@ -70,7 +77,11 @@ async function electronVersion() {
 }
 
 async function buildMac(target, version) {
-  if (!target.buildMacArm64) return;
+  const architectures = [
+    ...(target.buildMacArm64 ? ["--arm64"] : []),
+    ...(target.buildMacX64 ? ["--x64"] : [])
+  ];
+  if (!architectures.length) return;
   await run(
     [
       "exec",
@@ -81,16 +92,24 @@ async function buildMac(target, version) {
       "--mac",
       "dmg",
       "zip",
-      "--arm64",
+      ...architectures,
       "--publish",
       "never"
     ],
     appDirectory
   );
-  await run(
-    ["exec", "node", "scripts/verify-test-package.mjs", "mac", "arm64"],
-    appDirectory
-  );
+  if (target.buildMacArm64) {
+    await run(
+      ["exec", "node", "scripts/verify-test-package.mjs", "mac", "arm64"],
+      appDirectory
+    );
+  }
+  if (target.buildMacX64) {
+    await run(
+      ["exec", "node", "scripts/verify-test-package.mjs", "mac", "x64"],
+      appDirectory
+    );
+  }
 }
 
 async function buildWindows(arch, version, archive) {
@@ -149,7 +168,7 @@ async function main() {
     : target.buildWinX64
       ? "x64"
       : undefined;
-  if (target.buildMacArm64) {
+  if (target.buildMacArm64 || target.buildMacX64) {
     assertElectronLaunchAllowed();
   }
   const initialRuntime = await ensureElectronRuntime();

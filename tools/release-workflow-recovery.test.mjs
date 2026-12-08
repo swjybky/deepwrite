@@ -24,7 +24,7 @@ const execute = compileFunction(`return (async () => {\n${script}\n})();`, [
   "core",
   "process"
 ]);
-const platforms = ["win-x64", "mac-arm64", "linux-x64"];
+const platforms = ["win-x64", "mac-arm64", "mac-x64", "linux-x64"];
 const commit = "a".repeat(40);
 const tag = "v9.8.7";
 

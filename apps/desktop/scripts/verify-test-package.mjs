@@ -21,23 +21,25 @@ const releaseDir = join(appDir, "release");
 const [targetPlatform, targetArch] = process.argv.slice(2);
 
 if (!(
-  (targetPlatform === "mac" && targetArch === "arm64") ||
+  (targetPlatform === "mac" &&
+    (targetArch === "arm64" || targetArch === "x64")) ||
   (targetPlatform === "linux" && targetArch === "x64") ||
   (targetPlatform === "win" && (targetArch === "x64" || targetArch === "arm64"))
 )) {
   console.error(
-    "Usage: node scripts/verify-test-package.mjs <linux x64|mac arm64|win x64|win arm64>"
+    "Usage: node scripts/verify-test-package.mjs <linux x64|mac arm64|mac x64|win x64|win arm64>"
   );
   process.exit(1);
 }
 
 const hostCanRunTarget =
-  (targetPlatform === "mac" && process.platform === "darwin") ||
+  (targetPlatform === "mac" &&
+    process.platform === "darwin" &&
+    process.arch === targetArch) ||
   (targetPlatform === "linux" && process.platform === "linux") ||
   (targetPlatform === "win" &&
     process.platform === "win32" &&
     process.arch === targetArch);
-
 if (hostCanRunTarget) assertElectronLaunchAllowed();
 
 const packageJson = JSON.parse(
@@ -61,6 +63,18 @@ if (targetPlatform === "linux") {
   console.log(`PACKAGE_LINUX_FORMATS_OK count=${names.length}`);
 }
 
+const unpackedDirectory = join(
+  releaseDir,
+  targetPlatform === "mac"
+    ? targetArch === "arm64"
+      ? "mac-arm64"
+      : "mac"
+    : targetPlatform === "win"
+      ? targetArch === "arm64"
+        ? "win-arm64-unpacked"
+        : "win-unpacked"
+      : "linux-unpacked"
+);
 if (targetPlatform === "mac") {
   const verification = spawnSync("hdiutil", ["verify", artifact], {
     encoding: "utf8",
@@ -72,8 +86,20 @@ if (targetPlatform === "mac") {
     );
   }
 
-  const appBundle = join(releaseDir, "mac-arm64", "DeepWrite.app");
-  await stat(appBundle);
+  const appBundle = join(unpackedDirectory, "DeepWrite.app");
+  const architecture = spawnSync(
+    "lipo",
+    [
+      join(appBundle, "Contents", "MacOS", "DeepWrite"),
+      "-verify_arch",
+      targetArch === "x64" ? "x86_64" : "arm64"
+    ],
+    { encoding: "utf8" }
+  );
+  if (architecture.status !== 0)
+    throw new Error(
+      `Expected a ${targetArch} macOS app: ${architecture.stderr}`
+    );
 
   const signatureVerification = spawnSync(
     "codesign",
@@ -108,16 +134,6 @@ if (targetPlatform === "mac") {
   }
 }
 
-const unpackedDirectory = join(
-  releaseDir,
-  targetPlatform === "mac"
-    ? "mac-arm64"
-    : targetPlatform === "win"
-      ? targetArch === "arm64"
-        ? "win-arm64-unpacked"
-        : "win-unpacked"
-      : "linux-unpacked"
-);
 const resources =
   targetPlatform === "mac"
     ? join(unpackedDirectory, "DeepWrite.app", "Contents", "Resources")
@@ -141,14 +157,7 @@ if (!hostCanRunTarget) {
 
 let executable =
   targetPlatform === "mac"
-    ? join(
-        releaseDir,
-        "mac-arm64",
-        "DeepWrite.app",
-        "Contents",
-        "MacOS",
-        "DeepWrite"
-      )
+    ? join(unpackedDirectory, "DeepWrite.app", "Contents", "MacOS", "DeepWrite")
     : targetPlatform === "linux"
       ? join(releaseDir, "linux-unpacked", "deepwrite")
       : join(unpackedDirectory, "DeepWrite.exe");
