@@ -92,9 +92,14 @@ describe("agent conversation controller: user input continuity", () => {
     );
   }
 
-  it.each(["agent.user_input_not_pending", "agent.run_not_active"])(
-    "keeps the local review settled when the runtime reports %s",
-    async (code) => {
+  it.each([
+    ["agent.user_input_not_pending", "accepted"],
+    ["agent.user_input_not_pending", "rejected"],
+    ["agent.run_not_active", "accepted"],
+    ["agent.run_not_active", "rejected"]
+  ] as const)(
+    "keeps the local review settled when the runtime reports %s after %s",
+    async (code, status) => {
       const { controller, deferred, runId, sessionId } =
         await startWaitingRun();
       try {
@@ -107,11 +112,63 @@ describe("agent conversation controller: user input continuity", () => {
         );
         controller.handleEvent(writeApprovalEvent(sessionId, runId, "write"));
         await nextTick();
-        controller.updateEditProposal(runId, "review", { status: "accepted" });
+        controller.draft.value = "继续写作";
+        controller.updateEditProposal(runId, "review", { status });
         await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce());
         expect(controller.pendingUserInput.value).toBeNull();
         expect(controller.writeApprovalSubmitFailed.value).toBe(false);
         expect(controller.hasPendingEditReview.value).toBe(false);
+        expect(controller.canSend.value).toBe(code === "agent.run_not_active");
+        const sending = controller.sendMessage(document);
+        if (code === "agent.run_not_active") {
+          deferred.resolveAccepted(1, {
+            sessionId,
+            runId: "next-run",
+            acceptedAt: new Date().toISOString(),
+            runtime
+          });
+        }
+        await sending;
+        if (code === "agent.run_not_active") {
+          const terminalEvent =
+            status === "accepted"
+              ? createEnvelope(
+                  "agent.error",
+                  {
+                    sessionId,
+                    runId,
+                    runtime,
+                    code: "agent.stream_failed",
+                    message: "Connection lost"
+                  },
+                  eventOptions(sessionId, runId, "evt_late_error")
+                )
+              : createEnvelope(
+                  "agent.message_completed",
+                  {
+                    sessionId,
+                    runId,
+                    runtime,
+                    messageId: `${runId}_assistant`,
+                    role: "assistant" as const,
+                    content: "Finished"
+                  },
+                  eventOptions(sessionId, runId, "evt_late_completion")
+                );
+          controller.handleEvent(terminalEvent);
+          const previous = controller.messages.value.find(
+            (message) => message.role === "assistant" && message.runId === runId
+          );
+          expect(previous).toMatchObject(
+            status === "accepted"
+              ? { status: "error", errorMessage: "Connection lost" }
+              : { status: "completed", content: "Finished" }
+          );
+          expect(controller.activeRunId.value).toBe("next-run");
+        }
+        expect(deferred.promptCount()).toBe(
+          code === "agent.run_not_active" ? 2 : 1
+        );
       } finally {
         controller.dispose();
       }

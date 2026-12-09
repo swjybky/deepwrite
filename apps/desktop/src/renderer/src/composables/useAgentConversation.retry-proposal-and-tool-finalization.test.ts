@@ -1,7 +1,15 @@
+import { computed } from "vue";
+import {
+  BOOK_ID,
+  DOCUMENT_ID,
+  INITIAL_CONTENT,
+  createFixture
+} from "./useProposalCoordinator.short-script.test-support";
 import {
   createDeferredApi,
   createEditProposal,
   createEnvelope,
+  createShortWorkspaceContentRevision,
   describe,
   document,
   eventOptions,
@@ -27,7 +35,7 @@ async function startRun(runId: string) {
     runtime
   });
   await sending;
-  return { controller, sessionId };
+  return { controller, deferred, sessionId };
 }
 
 function emitTurn(
@@ -85,6 +93,117 @@ function emitRetry(
 }
 
 describe("agent conversation retry proposal and tool finalization", () => {
+  it.each(["accept", "reject"] as const)(
+    "can %s dependent edits after agent.error and send the next turn",
+    async (decision) => {
+      const runId = "interrupted-edits";
+      const { controller, deferred, sessionId } = await startRun(runId);
+      const fixture = createFixture("short", {
+        holdFirstSave: false,
+        configure(context) {
+          context.conversations.active = computed(() => controller);
+        }
+      });
+      const first = createEditProposal({
+        id: "edit-1",
+        laneId: "edit-1",
+        runId,
+        workspaceId: BOOK_ID,
+        documentId: DOCUMENT_ID,
+        stageId: "draft",
+        baseRevision: createShortWorkspaceContentRevision(INITIAL_CONTENT),
+        proposedRevision: createShortWorkspaceContentRevision("第一稿"),
+        proposedText: "第一稿",
+        toolCallIds: ["write-1"]
+      });
+      const second = {
+        ...first,
+        id: "edit-2",
+        predecessorProposalId: first.id,
+        baseRevision: first.proposedRevision!,
+        proposedRevision: createShortWorkspaceContentRevision("第二稿"),
+        proposedText: "第二稿",
+        toolCallIds: ["write-2"]
+      };
+      async function review(proposalId: string) {
+        await fixture.coordinator.reviewAgentEdit({
+          runId,
+          proposalId,
+          decision
+        });
+        await fixture.coordinator.drain();
+      }
+      try {
+        controller.upsertEditProposal(runId, first);
+        controller.upsertEditProposal(runId, second);
+        controller.handleEvent(
+          createEnvelope(
+            "agent.user_input_requested",
+            {
+              sessionId,
+              runId,
+              runtime,
+              requestId: "write-review",
+              toolCallId: "write-2",
+              source: "write_approval" as const,
+              questions: [{ id: "write_approval", question: "审核修改" }],
+              writeApproval: { toolCallIds: ["write-1", "write-2"] }
+            },
+            eventOptions(sessionId, runId, "evt_wait")
+          )
+        );
+        controller.handleEvent(
+          createEnvelope(
+            "agent.error",
+            {
+              sessionId,
+              runId,
+              runtime,
+              code: "agent.stream_failed",
+              message: "Connection lost"
+            },
+            eventOptions(sessionId, runId, "evt_offline")
+          )
+        );
+        controller.draft.value = "继续改稿";
+        expect(controller.pendingUserInput.value).toBeNull();
+        expect(controller.messages.value.at(-1)?.status).toBe("error");
+        expect(controller.canSend.value).toBe(false);
+        await controller.sendMessage(document);
+        expect(deferred.promptCount()).toBe(1);
+
+        await review(first.id);
+        if (decision === "accept") {
+          expect(controller.canSend.value).toBe(false);
+          await review(second.id);
+          expect(fixture.documents.value[0]?.content).toBe("第二稿");
+        } else {
+          expect(fixture.saveDocument).not.toHaveBeenCalled();
+        }
+        expect(
+          controller.listEditProposals(runId).map(({ status }) => status)
+        ).toEqual(
+          decision === "accept"
+            ? ["accepted", "accepted"]
+            : ["rejected", "conflict"]
+        );
+        expect(controller.canSend.value).toBe(true);
+        const sending = controller.sendMessage(document);
+        deferred.resolveAccepted(1, {
+          sessionId,
+          runId: "next-run",
+          acceptedAt: new Date().toISOString(),
+          runtime
+        });
+        await sending;
+        expect(deferred.promptCount()).toBe(2);
+      } finally {
+        await fixture.coordinator.dispose();
+        controller.dispose();
+      }
+    }
+  );
+
   it("does not roll a completed local proposal transaction back to accepting", async () => {
     const runId = "run_retry_after_local_commit";
     const messageId = "message_retry_after_local_commit";

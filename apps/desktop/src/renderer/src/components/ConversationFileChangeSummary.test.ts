@@ -80,6 +80,12 @@ function rowHtml(html: string, key: string): string {
   return html.slice(start, end < 0 ? undefined : end);
 }
 
+function reviewCard(html: string): string | undefined {
+  return html.match(
+    /<article class="edit-proposal-card[\s\S]*?<\/article>/
+  )?.[0];
+}
+
 describe("ConversationFileChangeSummary", () => {
   it("stays visible and opens only the rows awaiting review", async () => {
     const html = await render([
@@ -190,6 +196,68 @@ describe("ConversationFileChangeSummary", () => {
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain("edit-review-button");
     expect(html).not.toContain("1 项待处理");
+  });
+
+  it.each(["error", "completed"] as const)(
+    "offers the unresolved predecessor for review after restoring a %s turn without generation numbers",
+    async (messageStatus) => {
+      const first = proposal("第七章", { id: "first", summary: "初稿待审" });
+      const second = proposal("第七章", {
+        id: "second",
+        predecessorProposalId: first.id,
+        summary: "二稿待审"
+      });
+      const third = proposal("第七章", {
+        id: "third",
+        predecessorProposalId: second.id,
+        summary: "三稿待审"
+      });
+      for (const write of [first, second, third]) delete write.generation;
+      for (const current of [first, second, third]) {
+        const html = await render(
+          [edit(third), edit(second), edit(first)],
+          messageStatus
+        );
+        const card = reviewCard(html);
+        expect(card).toContain(current.summary);
+        expect(card).toContain("接受并保存");
+        expect(card).toContain(">拒绝<");
+        current.status = "accepted";
+      }
+    }
+  );
+
+  it.each(["error", "conflict"] as const)(
+    "offers the %s predecessor's available actions before its dependent write",
+    async (status) => {
+      const first = proposal("第七章", { status, summary: "需处理的初稿" });
+      const second = proposal("第七章", {
+        id: "second",
+        generation: 2,
+        predecessorProposalId: first.id
+      });
+      const card = reviewCard(
+        await render([edit(second), edit(first)], "error")
+      );
+      expect(card).toContain("需处理的初稿");
+      expect(card).toContain(">拒绝<");
+      if (status === "error") expect(card).toContain("is-accept");
+      else expect(card).not.toContain("is-accept");
+    }
+  );
+
+  it("offers an independent pending write even when an older write has a conflict", async () => {
+    const first = proposal("第七章", { status: "conflict" });
+    const independent = proposal("第七章", {
+      id: "independent",
+      generation: 2,
+      summary: "独立修改"
+    });
+    const card = reviewCard(
+      await render([edit(first), edit(independent)], "error")
+    );
+    expect(card).toContain("独立修改");
+    expect(card).toContain("接受并保存");
   });
 
   it("counts changes instead of files when only structure changed", async () => {

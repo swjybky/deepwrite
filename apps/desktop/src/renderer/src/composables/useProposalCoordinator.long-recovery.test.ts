@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { LongWorkspaceOperation } from "@deepwrite/contracts";
 import type { AgentEditProposal } from "../types/conversation";
 import { parseStoredMessage } from "./agent-conversation/parse-message";
-import { parseStoredEditProposal } from "./agent-conversation/parse-proposal";
 import { countPendingEditReviews } from "./agent-conversation/pending-review";
 import { createLongProposalRecoveryFixture } from "./useProposalCoordinator.long-recovery.test-support";
 
@@ -14,6 +14,20 @@ const chain: Partial<AgentEditProposal>[] = [
 ];
 
 afterEach(() => vi.unstubAllGlobals());
+
+function reopen(proposals: AgentEditProposal[]) {
+  const message = parseStoredMessage({
+    id: "assistant-failed",
+    role: "assistant",
+    content: "",
+    createdAt: proposals[0]!.createdAt,
+    status: "error",
+    runId,
+    editProposals: proposals
+  });
+  expect(message).toBeDefined();
+  return message!;
+}
 
 describe("long proposal dependency recovery", () => {
   it("keeps sending unlocked after reopening a rejected generation chain", async () => {
@@ -31,22 +45,143 @@ describe("long proposal dependency recovery", () => {
         "rejected",
         "conflict"
       ]);
-      const restored = parseStoredMessage({
-        id: "assistant-failed",
-        role: "assistant",
-        content: "",
-        createdAt: proposals[0]!.createdAt,
-        status: "error",
-        runId,
-        editProposals: proposals
-      });
-      expect(restored).toBeDefined();
-      expect(countPendingEditReviews([restored!])).toBe(0);
-      expect(restored!.editProposals?.[1]).toMatchObject({
+      const restored = reopen(proposals);
+      expect(countPendingEditReviews([restored])).toBe(0);
+      expect(restored.editProposals?.[1]).toMatchObject({
         status: "conflict",
         statusMessage: proposals[1]!.statusMessage
       });
       expect(fixture.applyOperations).not.toHaveBeenCalled();
+    } finally {
+      await fixture.coordinator.dispose();
+    }
+  });
+
+  it("settles transitive manual dependencies across lanes when the first creation is rejected", async () => {
+    function step(
+      id: string,
+      operation: LongWorkspaceOperation,
+      predecessorProposalId?: string
+    ): Partial<AgentEditProposal> {
+      return {
+        id,
+        laneId: id,
+        ...(predecessorProposalId ? { predecessorProposalId } : {}),
+        approvalMode: "request-approval",
+        longPlotDesignTarget: {
+          bookId: "longbook_delete",
+          batch: {
+            updatedAt: "2026-01-01T00:00:00.000Z",
+            operations: [operation],
+            documentWrites: []
+          }
+        }
+      };
+    }
+    const fixture = createLongProposalRecoveryFixture([
+      step("volume", {
+        type: "volume.create",
+        volume: { id: "volume_one", title: "第一卷", order: 1, summary: "" }
+      }),
+      step("arc", {
+        type: "arc.move",
+        id: "arc_one",
+        toVolumeId: "volume_one"
+      }),
+      {
+        ...step("arc-second", { type: "arc.delete", id: "arc_one" }, "arc"),
+        laneId: "arc",
+        generation: 2
+      },
+      step("independent", { type: "arc.delete", id: "arc_other" })
+    ]);
+    try {
+      await fixture.coordinator.reviewLongAgentEdit({
+        runId,
+        proposalId: "volume",
+        decision: "reject"
+      });
+      const proposals = fixture.conversation.listEditProposals(runId);
+      const expected = ["rejected", "conflict", "conflict", "pending"];
+      expect(proposals.map(({ status }) => status)).toEqual(expected);
+      // Older builds saved the third proposal as pending after this rejection.
+      const historical = proposals.map((proposal) =>
+        proposal.id === "arc-second"
+          ? { ...proposal, status: "pending" as const }
+          : proposal
+      );
+      expect(countPendingEditReviews([reopen(historical)])).toBe(1);
+      const restored = reopen(
+        historical.filter(({ id }) => id !== "independent")
+      );
+      expect(restored.editProposals?.map(({ status }) => status)).toEqual([
+        "rejected",
+        "conflict",
+        "conflict"
+      ]);
+      expect(countPendingEditReviews([restored])).toBe(0);
+      expect(fixture.applyOperations).not.toHaveBeenCalled();
+    } finally {
+      await fixture.coordinator.dispose();
+    }
+  });
+
+  it("accepts a reopened manual chain after a failed run without writing a follower early", async () => {
+    const previous = createLongProposalRecoveryFixture(
+      chain.map((patch) => ({ ...patch, approvalMode: "request-approval" }))
+    );
+    const restored = reopen(previous.conversation.listEditProposals(runId));
+    await previous.coordinator.dispose();
+    const fixture = createLongProposalRecoveryFixture(restored.editProposals);
+    async function accept(proposalId: string) {
+      await fixture.coordinator.reviewLongAgentEdit({
+        runId,
+        proposalId,
+        decision: "accept"
+      });
+      await fixture.coordinator.drain();
+    }
+    try {
+      await accept(laterId);
+      expect(fixture.proposal(laterId).status).toBe("pending");
+      expect(fixture.applyOperations).not.toHaveBeenCalled();
+      await accept(firstId); // Preview the destructive operation.
+      await accept(firstId);
+      expect(fixture.proposal().status).toBe("accepted");
+      expect(fixture.proposal(laterId).status).toBe("pending");
+      expect(fixture.applyOperations).toHaveBeenCalledTimes(1);
+      await accept(laterId); // Confirm the follower's newly computed impact.
+      expect(fixture.proposal(laterId).status).toBe("accepted");
+      expect(fixture.applyOperations).toHaveBeenCalledTimes(2);
+      expect(
+        countPendingEditReviews([
+          reopen(fixture.conversation.listEditProposals(runId))
+        ])
+      ).toBe(0);
+    } finally {
+      await fixture.coordinator.dispose();
+    }
+  });
+
+  it("preserves current conflicts and followers whose prerequisite is missing", async () => {
+    const fixture = createLongProposalRecoveryFixture([
+      { status: "conflict", statusMessage: "Target no longer exists" },
+      {
+        ...chain[1],
+        predecessorProposalId: "missing",
+        status: "conflict",
+        proposedText: undefined
+      }
+    ]);
+    try {
+      const restored = reopen(fixture.conversation.listEditProposals(runId));
+      expect(restored.editProposals?.map(({ status }) => status)).toEqual([
+        "conflict",
+        "conflict"
+      ]);
+      expect(restored.editProposals?.[0]?.statusMessage).toBe(
+        "Target no longer exists"
+      );
     } finally {
       await fixture.coordinator.dispose();
     }
@@ -138,11 +273,14 @@ describe("long proposal dependency recovery", () => {
     const fixture = createLongProposalRecoveryFixture(chain);
     try {
       // Older clients discarded proposedText when the predecessor merely failed.
-      const restored = parseStoredEditProposal({
-        ...fixture.proposal(laterId),
-        status: "conflict",
-        proposedText: undefined
-      });
+      const restored = reopen([
+        fixture.proposal(),
+        {
+          ...fixture.proposal(laterId),
+          status: "conflict",
+          proposedText: undefined
+        }
+      ]).editProposals?.[1];
       expect(restored).toMatchObject({ status: "pending" });
       fixture.conversation.updateEditProposal(runId, laterId, restored!);
       fixture.coordinator.resumeRecoveredAutomaticAgentEdits();
