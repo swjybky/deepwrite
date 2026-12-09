@@ -17,13 +17,34 @@ const closeDiagnostics = {
 
 export class RendererCloseCancelled extends Error {}
 
+export type RendererUnresponsiveReason =
+  "unresponsive" | "process_gone" | "handshake_timeout";
+
+export class RendererUnresponsiveError extends Error {
+  constructor(
+    message: string,
+    readonly reason: RendererUnresponsiveReason
+  ) {
+    super(message);
+    this.name = "RendererUnresponsiveError";
+  }
+}
+
 interface FlushWindow {
   isDestroyed(): boolean;
-  webContents: { id: number; send(channel: string, value: unknown): void };
+  webContents: {
+    id: number;
+    isCrashed(): boolean;
+    send(channel: string, value: unknown): void;
+  };
 }
 
 type FlushFailureReason =
-  RendererCloseBlockReason | "timeout" | "reset" | "send_failed";
+  | RendererCloseBlockReason
+  | RendererUnresponsiveReason
+  | "timeout"
+  | "reset"
+  | "send_failed";
 
 interface PendingFlush {
   requestId: string;
@@ -34,10 +55,14 @@ interface PendingFlush {
   progress(step: RendererCloseStep): void;
 }
 
+const DEFAULT_HANDSHAKE_TIMEOUT_MS = 5_000;
+
 /** Keeps Core alive until the renderer's serialized write queue is durable. */
 export function createRendererStateFlushCoordinator(
   timeoutMs = 65_000,
   options: {
+    handshakeTimeoutMs?: number;
+    isUnresponsive?(senderId: number): boolean;
     reveal?(window: FlushWindow): void;
     log?(
       event: string,
@@ -53,12 +78,27 @@ export function createRendererStateFlushCoordinator(
 ) {
   const ready = new Set<number>();
   const pending = new Map<number, PendingFlush>();
+  const handshakeTimeoutMs =
+    options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
 
   function reset(senderId: number): void {
     ready.delete(senderId);
     pending
       .get(senderId)
       ?.finish(new Error("会话保存期间窗口已关闭或重新加载。"), "reset");
+  }
+
+  function markUnresponsive(
+    senderId: number,
+    reason: "unresponsive" | "process_gone" = "unresponsive"
+  ): void {
+    if (reason === "process_gone") ready.delete(senderId);
+    pending
+      .get(senderId)
+      ?.finish(
+        new RendererUnresponsiveError("保存期间窗口失去响应。", reason),
+        reason
+      );
   }
 
   function handleCommand(
@@ -105,12 +145,6 @@ export function createRendererStateFlushCoordinator(
     const existing = pending.get(senderId);
     if (existing) return existing.promise;
     const requestId = createId("renderer_state_flush");
-    let resolve!: () => void;
-    let reject!: (error: Error) => void;
-    const promise = new Promise<void>((yes, no) => {
-      resolve = yes;
-      reject = no;
-    });
     const started = Date.now();
     function log(
       event: string,
@@ -125,17 +159,47 @@ export function createRendererStateFlushCoordinator(
         ...(step ? { step } : {})
       });
     }
+    const unavailable = window.webContents.isCrashed()
+      ? "process_gone"
+      : options.isUnresponsive?.(senderId)
+        ? "unresponsive"
+        : undefined;
+    if (unavailable) {
+      log("renderer.flush.cancelled", unavailable);
+      return Promise.reject(
+        new RendererUnresponsiveError(
+          "窗口当前无响应，无法等待页面保存。",
+          unavailable
+        )
+      );
+    }
+    let resolve!: () => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<void>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
     const timer = setTimeout(
       () => finish(new Error("等待对话保存超时，已取消关闭窗口。"), "timeout"),
       timeoutMs
     );
+    let handshakeTimer: ReturnType<typeof setTimeout> | undefined;
+    let handshakeReceived = false;
+    function clearHandshakeTimer(): void {
+      handshakeReceived = true;
+      if (handshakeTimer !== undefined) {
+        clearTimeout(handshakeTimer);
+        handshakeTimer = undefined;
+      }
+    }
     function finish(error?: Error, reason?: FlushFailureReason): void {
       if (pending.get(senderId)?.requestId !== requestId) return;
       clearTimeout(timer);
+      clearHandshakeTimer();
       pending.delete(senderId);
       if (error) {
         log("renderer.flush.cancelled", reason ?? "failed");
-        if (sent && !window!.isDestroyed()) {
+        if (sent && reason !== "process_gone" && !window!.isDestroyed()) {
           try {
             window!.webContents.send(
               IPC_EVENT_CHANNEL,
@@ -149,7 +213,7 @@ export function createRendererStateFlushCoordinator(
             // The renderer may already be gone.
           }
         }
-        reveal();
+        if (!(error instanceof RendererUnresponsiveError)) reveal();
         reject(error);
       } else {
         log("renderer.flush.completed");
@@ -172,9 +236,28 @@ export function createRendererStateFlushCoordinator(
         );
       } catch {
         finish(new Error("无法请求保存窗口中的对话。"), "send_failed");
+        return;
+      }
+      if (
+        !handshakeReceived &&
+        handshakeTimeoutMs > 0 &&
+        handshakeTimeoutMs < timeoutMs
+      ) {
+        handshakeTimer = setTimeout(
+          () =>
+            finish(
+              new RendererUnresponsiveError(
+                "等待页面响应保存超时，渲染进程可能已无响应。",
+                "handshake_timeout"
+              ),
+              "handshake_timeout"
+            ),
+          handshakeTimeoutMs
+        );
       }
     }
     function reveal(): void {
+      clearHandshakeTimer();
       try {
         if (!window!.isDestroyed()) options.reveal?.(window!);
       } catch {
@@ -187,7 +270,10 @@ export function createRendererStateFlushCoordinator(
       finish,
       send,
       reveal,
-      progress: (step) => log("renderer.flush.step", undefined, step)
+      progress: (step) => {
+        clearHandshakeTimer();
+        log("renderer.flush.step", undefined, step);
+      }
     });
     log("renderer.flush.waiting");
     // Missing readiness is not a successful save. Wait for registration or
@@ -196,5 +282,5 @@ export function createRendererStateFlushCoordinator(
     return promise;
   }
 
-  return { request, handleCommand, reset };
+  return { request, handleCommand, reset, markUnresponsive };
 }

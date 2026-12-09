@@ -10,6 +10,11 @@ import {
 const electronMocks = vi.hoisted(() => ({
   fork: vi.fn()
 }));
+const taskkill = vi.hoisted(() => vi.fn());
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:child_process")>()),
+  execFile: taskkill
+}));
 
 vi.mock("electron", () => ({
   utilityProcess: {
@@ -83,6 +88,7 @@ describe("UtilitySupervisor internal command bridge", () => {
   let nextPid = 10_000;
 
   beforeEach(() => {
+    taskkill.mockReset();
     processes.clear();
     activity.length = 0;
     nextPid = 10_000;
@@ -414,54 +420,123 @@ describe("UtilitySupervisor internal command bridge", () => {
     expect(electronMocks.fork).toHaveBeenCalledTimes(2);
   });
 
-  it("distinguishes acknowledgement from exit and escalates a stuck child without skipping Core", async () => {
-    vi.useFakeTimers();
-    const log = vi.fn();
-    const supervisor = new UtilitySupervisor({
-      onUtilityEvent: vi.fn(),
-      onUnexpectedExit: vi.fn(),
-      onWorkerRestarted: vi.fn(),
-      onShutdownEvent: log
-    });
-    supervisors.push(supervisor);
-    supervisor.startAll();
-    const agent = processes.get("agent")!;
-    agent.autoExitOnShutdown = false;
-    const term = vi.spyOn(agent, "kill").mockReturnValue(true);
-    const force = vi.spyOn(process, "kill").mockImplementation((pid) => {
-      expect(pid).toBe(agent.pid);
-      agent.exit(null);
-      return true;
-    });
-    try {
-      const shutdown = supervisor.shutdownAll();
-      const message = agent.posted.find(
-        (item) => (item as { kind?: string }).kind === "utility.shutdown"
-      ) as { requestId: string };
-      agent.dispatch({
-        kind: "utility.shutdown_ack",
-        worker: "agent",
-        requestId: message.requestId
-      });
-      await flushMicrotasks();
-      expect(activity).not.toContain("core:utility.shutdown");
-      await vi.advanceTimersByTimeAsync(5_000);
-      expect(term).toHaveBeenCalledOnce();
-      expect(activity).not.toContain("core:utility.shutdown");
-      await vi.advanceTimersByTimeAsync(750);
-      await shutdown;
-      expect(force).toHaveBeenCalledWith(agent.pid, "SIGKILL");
-      expect(
-        log.mock.calls
-          .map(([event]) => event)
-          .filter((event) => event.worker === "agent")
-          .map((event) => event.phase)
-      ).toEqual(["requested", "ack", "sigterm", "sigkill", "exit"]);
-      expect(activity).toContain("core:utility.shutdown");
-    } finally {
-      force.mockRestore();
-      term.mockRestore();
-      vi.useRealTimers();
+  it.each(["before", "after"])(
+    "observes Windows utility exit %s taskkill returns without killing the PID again",
+    async (exitOrder) => {
+      vi.useFakeTimers();
+      const os = vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+      const supervisor = createSupervisor();
+      const agent = processes.get("agent")!;
+      agent.autoExitOnShutdown = false;
+      const fallback = vi.spyOn(process, "kill").mockReturnValue(true);
+      const terminate = vi.spyOn(agent, "kill");
+      try {
+        const shutdown = supervisor.shutdownAll();
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(taskkill).toHaveBeenCalledOnce();
+        const completeTreeKill = taskkill.mock.calls[0]![3];
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(terminate).not.toHaveBeenCalled();
+        expect(activity).not.toContain("core:utility.shutdown");
+        if (exitOrder === "after") completeTreeKill(null);
+        agent.exit(1);
+        await shutdown;
+        if (exitOrder === "before")
+          completeTreeKill(new Error("Already exited"));
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(fallback).not.toHaveBeenCalled();
+        expect(terminate).not.toHaveBeenCalled();
+        expect(taskkill).toHaveBeenCalledOnce();
+      } finally {
+        agent.exit(1);
+        fallback.mockRestore();
+        os.mockRestore();
+        vi.useRealTimers();
+      }
     }
-  });
+  );
+
+  it.each(["linux", "win32"] as const)(
+    "distinguishes acknowledgement from exit and escalates a stuck child on %s without skipping Core",
+    async (platform) => {
+      vi.useFakeTimers();
+      const os = vi.spyOn(process, "platform", "get").mockReturnValue(platform);
+      const log = vi.fn();
+      const supervisor = new UtilitySupervisor({
+        onUtilityEvent: vi.fn(),
+        onUnexpectedExit: vi.fn(),
+        onWorkerRestarted: vi.fn(),
+        onShutdownEvent: log
+      });
+      supervisors.push(supervisor);
+      supervisor.startAll();
+      const agent = processes.get("agent")!;
+      agent.autoExitOnShutdown = false;
+      const term = vi.spyOn(agent, "kill").mockImplementation(() => {
+        if (platform === "win32") agent.exit(null);
+        return true;
+      });
+      const force = vi.spyOn(process, "kill").mockImplementation((pid) => {
+        expect(pid).toBe(agent.pid);
+        agent.exit(null);
+        return true;
+      });
+      try {
+        const shutdown = supervisor.shutdownAll();
+        const message = agent.posted.find(
+          (item) => (item as { kind?: string }).kind === "utility.shutdown"
+        ) as { requestId: string };
+        agent.dispatch({
+          kind: "utility.shutdown_ack",
+          worker: "agent",
+          requestId: message.requestId
+        });
+        await flushMicrotasks();
+        expect(activity).not.toContain("core:utility.shutdown");
+        await vi.advanceTimersByTimeAsync(5_000);
+        if (platform === "win32") {
+          expect(taskkill).toHaveBeenCalledWith(
+            expect.stringMatching(/taskkill\.exe$/i),
+            ["/pid", String(agent.pid), "/T", "/F"],
+            expect.objectContaining({ windowsHide: true, timeout: 5_000 }),
+            expect.any(Function)
+          );
+          expect(term).not.toHaveBeenCalled();
+          await vi.advanceTimersByTimeAsync(2_000);
+          expect(term).not.toHaveBeenCalled();
+        } else {
+          expect(term).toHaveBeenCalledOnce();
+          expect(taskkill).not.toHaveBeenCalled();
+        }
+        expect(activity).not.toContain("core:utility.shutdown");
+        if (platform === "win32")
+          taskkill.mock.calls[0]![3](new Error("Tree termination failed"));
+        else await vi.advanceTimersByTimeAsync(750);
+        await shutdown;
+        if (platform === "win32") {
+          expect(term).toHaveBeenCalledOnce();
+          expect(force).not.toHaveBeenCalled();
+        } else expect(force).toHaveBeenCalledWith(agent.pid, "SIGKILL");
+        expect(
+          log.mock.calls
+            .map(([event]) => event)
+            .filter((event) => event.worker === "agent")
+            .map((event) => event.phase)
+        ).toEqual([
+          "requested",
+          "ack",
+          platform === "win32" ? "tree-kill" : "sigterm",
+          "sigkill",
+          "exit"
+        ]);
+        expect(activity).toContain("core:utility.shutdown");
+      } finally {
+        agent.exit(1);
+        os.mockRestore();
+        force.mockRestore();
+        term.mockRestore();
+        vi.useRealTimers();
+      }
+    }
+  );
 });

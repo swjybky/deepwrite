@@ -7,6 +7,7 @@ interface ShutdownOptions {
   reportUsage(): Promise<unknown> | undefined;
   complete(installUpdate: boolean): void;
   cancel(error: unknown): void;
+  onPendingRetry?(): void;
   logStep?(event: ShutdownStepEvent): void;
 }
 
@@ -16,7 +17,10 @@ export function createGracefulShutdown(options: ShutdownOptions) {
   let cleanupStarted = false;
   function begin(input: { installUpdate?: boolean } = {}): void {
     if (!cleanupStarted) installUpdate ||= input.installUpdate === true;
-    if (pending) return;
+    if (pending) {
+      if (!cleanupStarted) options.onPendingRetry?.();
+      return;
+    }
     pending = Promise.resolve().then(async () => {
       try {
         // The old fixed delay could expire before any renderer write started.

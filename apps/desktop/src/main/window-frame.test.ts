@@ -39,6 +39,10 @@ function fixture() {
       fullscreen = value;
     }),
     minimize: vi.fn(),
+    destroy: vi.fn(() => {
+      destroyed = true;
+      window.emit("closed");
+    }),
     close: vi.fn(() => {
       let prevented = false;
       window.emit("close", {
@@ -46,7 +50,7 @@ function fixture() {
           prevented = true;
         }
       });
-      if (!prevented) destroyed = true;
+      if (!prevented) window.destroy();
     })
   });
   installWindowFrame(window as unknown as BrowserWindow);

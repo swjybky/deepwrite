@@ -8,14 +8,20 @@ import {
 } from "@deepwrite/contracts";
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { win32 } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
 
 type Child = {
   stdin: Writable;
   stdout: Readable;
   stderr: Readable;
   pid?: number | undefined;
+  exitCode?: number | null;
+  signalCode?: NodeJS.Signals | null;
   once(event: "error", listener: () => void): unknown;
   once(event: "close", listener: (code: number | null) => void): unknown;
   kill(signal?: NodeJS.Signals): unknown;
@@ -136,17 +142,23 @@ function launchLogin(input: AntigravityLaunch): Child {
   );
 }
 
-function terminateLogin(child: Child) {
+async function terminateLogin(child: Child) {
   if (!child.pid) return;
   if (process.platform === "win32") {
-    execFile(
-      "taskkill.exe",
-      ["/pid", String(child.pid), "/T", "/F"],
-      { windowsHide: true },
-      (error) => {
-        if (error) child.kill();
-      }
-    );
+    if (child.exitCode != null || child.signalCode != null) return;
+    try {
+      await execFileAsync(
+        win32.join(
+          process.env.SystemRoot ?? "C:\\Windows",
+          "System32",
+          "taskkill.exe"
+        ),
+        ["/pid", String(child.pid), "/T", "/F"],
+        { windowsHide: true, timeout: 1_000 }
+      );
+    } catch {
+      child.kill();
+    }
   } else {
     try {
       process.kill(-child.pid, "SIGKILL");
@@ -178,11 +190,12 @@ export type AntigravityLoginOperations = {
 type LoginOptions = {
   changed: () => void;
   launch?: typeof launchLogin;
-  terminate?: typeof terminateLogin;
+  terminate?: (child: Child) => void | Promise<void>;
 };
 
 export class AntigravityLogin {
   private attempt: Attempt | undefined;
+  private stopping = Promise.resolve();
   state: LoginState | undefined;
 
   constructor(private readonly options: LoginOptions) {}
@@ -340,6 +353,19 @@ export class AntigravityLogin {
     const attempt = this.attempt;
     if (attempt && attempt.id === loginId && !attempt.committing)
       this.finish(attempt, "cancelled");
+    return this.stopping;
+  }
+
+  private async stopProcess(child: Child) {
+    try {
+      await (this.options.terminate ?? terminateLogin)(child);
+    } catch {
+      /* The child may have already exited. */
+    } finally {
+      child.stdin.destroy();
+      child.stdout.destroy();
+      child.stderr.destroy();
+    }
   }
 
   private finish(
@@ -352,15 +378,10 @@ export class AntigravityLogin {
     clearTimeout(attempt.linkTimer);
     clearTimeout(attempt.timeout);
     if (attempt.child) {
-      const child = attempt.child;
-      try {
-        (this.options.terminate ?? terminateLogin)(child);
-      } catch {
-        /* The child may have already exited. */
-      }
-      child.stdin.destroy();
-      child.stdout.destroy();
-      child.stderr.destroy();
+      this.stopping = Promise.all([
+        this.stopping,
+        this.stopProcess(attempt.child)
+      ]).then(() => undefined);
     }
     if (failure) attempt.rejectLink(new AntigravityLoginError(failure));
     this.update(

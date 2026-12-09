@@ -94,8 +94,10 @@ import {
 import { releaseDrainedAgentRun } from "./ipc/agent-run-drain";
 import {
   createRendererStateFlushCoordinator,
-  RendererCloseCancelled
+  RendererCloseCancelled,
+  RendererUnresponsiveError
 } from "./renderer-state-flush";
+import { createWindowUnresponsiveGuard } from "./window-unresponsive-guard";
 import {
   DEVELOPMENT_CONTROL_DIRECTORY_ENV,
   EXTERNAL_CONTROL_LAUNCH_FLAG,
@@ -592,6 +594,7 @@ let bookTemplateStore: BookTemplateStore | undefined;
 let storageSettingsService: StorageSettingsService | undefined;
 let quitting = false;
 let shutdownComplete = false;
+let forceClosePromptOpen = false;
 const windowCloseGuards = new WeakMap<
   BrowserWindow,
   ReturnType<typeof guardConversationWindowClose>
@@ -613,11 +616,44 @@ let feedbackClient: FeedbackClient | undefined;
 let cloudBackupService: CloudBackupService | undefined;
 let deviceSyncService: ReturnType<typeof createDesktopDeviceSync> | undefined;
 const shutdownDiagnostics = createShutdownDiagnostics(desktopStartup.log);
+const windowUnresponsiveGuard = createWindowUnresponsiveGuard({
+  log: desktopStartup.log,
+  promptDelayMs: 10_000,
+  shouldSuppressPrompt: () => forceClosePromptOpen || shutdownComplete,
+  onUnresponsive: (_window, senderId) =>
+    rendererStateFlush.markUnresponsive(senderId),
+  promptRecovery: async (window, signal) => {
+    const parent = BrowserWindow.fromId(window.id);
+    if (!parent) return "wait";
+    const response = await showWindowRecoveryPrompt(parent, signal, {
+      title: nativeText("windowUnresponsiveTitle"),
+      detail: nativeText("windowUnresponsiveDetail"),
+      buttons: [
+        nativeText("keepWaiting"),
+        nativeText("reloadWindow"),
+        nativeText("forceQuit")
+      ]
+    });
+    if (response === 1) return "reload";
+    if (response === 2) return "force-quit";
+    return "wait";
+  },
+  onReload: (window) => window.webContents.reload(),
+  onForceQuit: (window) => {
+    const parent = BrowserWindow.fromId(window.id);
+    if (!parent) return;
+    beginGracefulShutdown({ entry: "force-quit" });
+    windowCloseGuards.get(parent)?.forceDestroy();
+  }
+});
 const rendererStateFlush = createRendererStateFlushCoordinator(65_000, {
+  handshakeTimeoutMs: 5_000,
+  isUnresponsive: (senderId) =>
+    windowUnresponsiveGuard.isSenderUnresponsive(senderId),
   reveal: (window) => {
     if (mainWindow && mainWindow === window) revealMainWindow(mainWindow);
   },
-  log: (event, details) => shutdownDiagnostics.write(event, details)
+  log: (event, details) => shutdownDiagnostics.writeWindowClose(event, details)
 });
 const continuationImportPreviews = new ContinuationImportPreviewRegistry();
 const libraryPackagePreviews =
@@ -690,6 +726,52 @@ async function flushWindowState(
 
 function logShutdownStep(event: ShutdownStepEvent): void {
   shutdownDiagnostics.write("cleanup.step", event);
+}
+
+function isForceCloseEligible(window: BrowserWindow, error: unknown): boolean {
+  if (window.isDestroyed()) return false;
+  if (
+    error instanceof RendererUnresponsiveError &&
+    error.reason === "handshake_timeout"
+  )
+    return true;
+  return (
+    (error instanceof RendererUnresponsiveError ||
+      (error instanceof WindowCloseVetoed && error.reason === "timeout")) &&
+    (window.webContents.isCrashed() ||
+      windowUnresponsiveGuard.isWindowUnresponsive(window.id))
+  );
+}
+
+async function showWindowRecoveryPrompt(
+  window: BrowserWindow,
+  signal: AbortSignal,
+  options: { title: string; detail: string; buttons: string[] }
+): Promise<number> {
+  if (forceClosePromptOpen || signal.aborted || window.isDestroyed()) return 0;
+  forceClosePromptOpen = true;
+  const nativeDialog = new AbortController();
+  const dismiss = () => nativeDialog.abort();
+  signal.addEventListener("abort", dismiss, { once: true });
+  let response: number;
+  try {
+    revealMainWindow(window);
+    ({ response } = await dialog.showMessageBox(window, {
+      ...options,
+      signal: nativeDialog.signal,
+      type: "warning",
+      message: options.title,
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true
+    }));
+  } finally {
+    signal.removeEventListener("abort", dismiss);
+    forceClosePromptOpen = false;
+  }
+  // Let the native dialog finish dismissing before reloading or destroying its owner.
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  return signal.aborted || window.isDestroyed() ? 0 : response;
 }
 
 const gracefulShutdown = createGracefulShutdown({
@@ -795,9 +877,11 @@ const gracefulShutdown = createGracefulShutdown({
     shutdownDiagnostics.cancel(
       error instanceof RendererCloseCancelled
         ? "cancelled"
-        : error instanceof WindowCloseVetoed
+        : error instanceof RendererUnresponsiveError
           ? error.reason
-          : "save-failed"
+          : error instanceof WindowCloseVetoed
+            ? error.reason
+            : "save-failed"
     );
     if (mainWindow && !mainWindow.isDestroyed()) revealMainWindow(mainWindow);
     quitting = false;
@@ -810,6 +894,11 @@ const gracefulShutdown = createGracefulShutdown({
         nativeText("migrationCancelled"),
         nativeText("migrationCancelledDetail")
       );
+    }
+  },
+  onPendingRetry() {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      windowCloseGuards.get(mainWindow)?.retry();
     }
   }
 });
@@ -1311,9 +1400,12 @@ function createMainWindow(): BrowserWindow {
       })
       .catch(() => undefined);
   };
+  windowUnresponsiveGuard.attach(window);
   window.webContents.on("did-start-loading", cancelWindowMedia);
   window.webContents.on("render-process-gone", () => {
     cancelWindowMedia();
+    closeGuard.dismissPrompt();
+    rendererStateFlush.markUnresponsive(windowWebContentsId, "process_gone");
     externalControl.failPendingWindowRequests(
       "external.not_ready",
       "DeepWrite 窗口渲染进程意外退出。请稍后重试或调用 restart_app 重启软件。"
@@ -1335,7 +1427,18 @@ function createMainWindow(): BrowserWindow {
       shutdownComplete || (!quitting && cachedGeneralSettings.showInMenuBar),
     flush: () => flushWindowState(window),
     log: (event, details) =>
-      shutdownDiagnostics.write(event, { windowId, ...details }),
+      shutdownDiagnostics.writeWindowClose(event, { windowId, ...details }),
+    canForceClose: (error) => isForceCloseEligible(window, error),
+    confirmForceClose: async (kind, signal) =>
+      (await showWindowRecoveryPrompt(window, signal, {
+        title: nativeText(
+          kind === "pending" ? "pendingForceCloseTitle" : "forceCloseTitle"
+        ),
+        detail: nativeText(
+          kind === "pending" ? "pendingForceCloseDetail" : "forceCloseDetail"
+        ),
+        buttons: [nativeText("keepWaiting"), nativeText("forceCloseConfirm")]
+      })) === 1,
     onError: (error) => {
       if (!window.isDestroyed()) revealMainWindow(window);
       if (
@@ -1346,9 +1449,11 @@ function createMainWindow(): BrowserWindow {
     }
   });
   windowCloseGuards.set(window, closeGuard);
-  window.webContents.on("did-start-loading", () =>
-    rendererStateFlush.reset(windowWebContentsId)
-  );
+  window.on("responsive", closeGuard.dismissPrompt);
+  window.webContents.on("did-navigate", () => {
+    closeGuard.navigated();
+    rendererStateFlush.reset(windowWebContentsId);
+  });
   window.on("closed", () => {
     cancelWindowMedia();
     rendererStateFlush.reset(windowWebContentsId);

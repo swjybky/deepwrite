@@ -1,7 +1,10 @@
 import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEnvelope } from "@deepwrite/contracts";
-import { createRendererStateFlushCoordinator } from "./renderer-state-flush";
+import {
+  createRendererStateFlushCoordinator,
+  RendererUnresponsiveError
+} from "./renderer-state-flush";
 import { guardConversationWindowClose } from "./conversation-window-close";
 import { createGracefulShutdown } from "./graceful-shutdown";
 
@@ -15,15 +18,19 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
+function flushWindow(id: number) {
+  return {
+    isDestroyed: () => false,
+    webContents: { id, isCrashed: vi.fn(() => false), send: vi.fn() }
+  };
+}
+
 afterEach(() => vi.useRealTimers());
 
 describe("conversation flush before close", () => {
   it("waits for late readiness instead of treating an unregistered renderer as saved", async () => {
     const coordinator = createRendererStateFlushCoordinator();
-    const window = {
-      isDestroyed: () => false,
-      webContents: { id: 9, send: vi.fn() }
-    };
+    const window = flushWindow(9);
     let saved = false;
     const waiting = coordinator.request(window).then(() => {
       saved = true;
@@ -59,10 +66,7 @@ describe("conversation flush before close", () => {
     vi.useFakeTimers();
     const coordinator = createRendererStateFlushCoordinator(1_000);
     const waiting = expect(
-      coordinator.request({
-        isDestroyed: () => false,
-        webContents: { id: 10, send: vi.fn() }
-      })
+      coordinator.request(flushWindow(10))
     ).rejects.toThrow("超时");
     await vi.advanceTimersByTimeAsync(1_000);
     await waiting;
@@ -70,10 +74,7 @@ describe("conversation flush before close", () => {
 
   it("waits for the matching renderer acknowledgement and deduplicates close requests", async () => {
     const coordinator = createRendererStateFlushCoordinator();
-    const window = {
-      isDestroyed: () => false,
-      webContents: { id: 7, send: vi.fn() }
-    };
+    const window = flushWindow(7);
     coordinator.handleCommand(
       7,
       createEnvelope(
@@ -105,10 +106,7 @@ describe("conversation flush before close", () => {
   it("records only current request and sender progress without changing the close decision", async () => {
     const log = vi.fn();
     const coordinator = createRendererStateFlushCoordinator(1_000, { log });
-    const window = {
-      isDestroyed: () => false,
-      webContents: { id: 7, send: vi.fn() }
-    };
+    const window = flushWindow(7);
     coordinator.handleCommand(
       7,
       createEnvelope(
@@ -155,10 +153,7 @@ describe("conversation flush before close", () => {
   it("rejects a failed save or timeout instead of authorizing a destructive close", async () => {
     vi.useFakeTimers();
     const coordinator = createRendererStateFlushCoordinator(1_000);
-    const window = {
-      isDestroyed: () => false,
-      webContents: { id: 7, send: vi.fn() }
-    };
+    const window = flushWindow(7);
     coordinator.handleCommand(
       7,
       createEnvelope(
@@ -188,10 +183,7 @@ describe("conversation flush before close", () => {
   it("ignores a late decision from a timed-out close while a new close is waiting", async () => {
     vi.useFakeTimers();
     const coordinator = createRendererStateFlushCoordinator(1_000);
-    const window = {
-      isDestroyed: () => false,
-      webContents: { id: 7, send: vi.fn() }
-    };
+    const window = flushWindow(7);
     coordinator.handleCommand(
       7,
       createEnvelope(
@@ -230,13 +222,185 @@ describe("conversation flush before close", () => {
 
   function closeWindow() {
     const contents = new EventEmitter();
+    let destroyed = false;
     const window = Object.assign(new EventEmitter(), {
-      isDestroyed: () => false,
+      isDestroyed: () => destroyed,
       close: vi.fn(),
+      destroy: vi.fn(() => {
+        if (destroyed) return;
+        destroyed = true;
+        window.emit("closed");
+      }),
       webContents: contents
     });
     return window;
   }
+
+  it("recognizes a crashed renderer before and during a flush and accepts a new document after reload", async () => {
+    const coordinator = createRendererStateFlushCoordinator();
+    const window = flushWindow(12);
+    const { webContents } = window;
+    const ready = createEnvelope(
+      "rendererState.flushReady",
+      { enabled: true },
+      { id: "ready" }
+    );
+    coordinator.handleCommand(12, ready);
+    const first = coordinator.request(window);
+    webContents.isCrashed.mockReturnValue(true);
+    coordinator.markUnresponsive(12, "process_gone");
+    await expect(first).rejects.toMatchObject({ reason: "process_gone" });
+    await expect(coordinator.request(window)).rejects.toMatchObject({
+      reason: "process_gone"
+    });
+
+    webContents.isCrashed.mockReturnValue(false);
+    webContents.send.mockClear();
+    const next = coordinator.request(window);
+    expect(webContents.send).not.toHaveBeenCalled();
+    coordinator.handleCommand(12, ready);
+    const { id: requestId } = webContents.send.mock.calls[0]![1] as {
+      id: string;
+    };
+    coordinator.handleCommand(
+      12,
+      createEnvelope(
+        "rendererState.flushCompleted",
+        { requestId, ok: true },
+        { id: "done" }
+      )
+    );
+    await next;
+  });
+
+  it.each(["saving", "unloading"])(
+    "requires a fresh save if navigation commits while %s",
+    async (phase) => {
+      vi.useFakeTimers();
+      const window = closeWindow();
+      const write = deferred();
+      const flush = vi
+        .fn()
+        .mockReturnValueOnce(write.promise)
+        .mockResolvedValueOnce(undefined);
+      const guard = guardConversationWindowClose(window, {
+        skip: () => false,
+        flush,
+        onError: vi.fn()
+      });
+      const old = expect(guard.request()).rejects.toMatchObject({
+        reason: "navigated"
+      });
+      if (phase === "unloading") write.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      guard.navigated();
+      await old;
+      write.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(window.close).toHaveBeenCalledTimes(phase === "unloading" ? 1 : 0);
+
+      const closeEvent = { preventDefault: vi.fn() };
+      window.emit("close", closeEvent);
+      expect(closeEvent.preventDefault).toHaveBeenCalledOnce();
+      const retry = guard.request();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(flush).toHaveBeenCalledTimes(2);
+      window.emit("closed");
+      await retry;
+    }
+  );
+
+  it("shares native failure confirmation with an overlapping quit until the window actually closes", async () => {
+    vi.useFakeTimers();
+    const window = closeWindow();
+    const decision = deferred();
+    const confirmForceClose = vi.fn(() => decision.promise.then(() => true));
+    const failure = new RendererUnresponsiveError("hung", "unresponsive");
+    const onError = vi.fn();
+    const guard = guardConversationWindowClose(window, {
+      skip: () => false,
+      flush: vi.fn(async () => {
+        throw failure;
+      }),
+      canForceClose: (error) => error === failure,
+      confirmForceClose,
+      onError
+    });
+    window.emit("close", { preventDefault: vi.fn() });
+    await vi.advanceTimersByTimeAsync(0);
+    const quit = guard.request();
+    const result = quit.then(
+      () => "closed",
+      () => "cancelled"
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    expect(confirmForceClose).toHaveBeenCalledOnce();
+    expect(window.destroy).not.toHaveBeenCalled();
+    decision.resolve();
+    expect(await result).toBe("closed");
+    expect(window.destroy).toHaveBeenCalledOnce();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("continues utility cleanup after a confirmed destroy even if the main write queue never settles", async () => {
+    vi.useFakeTimers();
+    const window = closeWindow();
+    const guard = guardConversationWindowClose(window, {
+      skip: () => false,
+      flush: () => deferred().promise,
+      onError: vi.fn()
+    });
+    const shutdownUtilities = vi.fn(async () => undefined);
+    const shutdown = createGracefulShutdown({
+      flushRenderer: () => guard.request(),
+      shutdownUtilities,
+      flushUsage: () => undefined,
+      reportUsage: () => undefined,
+      complete: vi.fn(),
+      cancel: vi.fn()
+    });
+    shutdown.begin();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shutdownUtilities).not.toHaveBeenCalled();
+    guard.forceDestroy();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shutdownUtilities).toHaveBeenCalledOnce();
+  });
+
+  it("ignores an old affirmative answer after a save veto even if a later close is already pending", async () => {
+    vi.useFakeTimers();
+    const window = closeWindow();
+    const first = deferred();
+    const second = deferred();
+    const decision = deferred();
+    const confirmForceClose = vi.fn((_kind: string, _signal: AbortSignal) =>
+      decision.promise.then(() => true)
+    );
+    const guard = guardConversationWindowClose(window, {
+      skip: () => false,
+      flush: vi
+        .fn()
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise),
+      confirmForceClose,
+      onError: vi.fn()
+    });
+    const veto = expect(guard.request()).rejects.toThrow("veto");
+    window.emit("close", { preventDefault: vi.fn() });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(confirmForceClose).toHaveBeenCalledOnce();
+    first.reject(new Error("veto"));
+    await veto;
+    expect(confirmForceClose.mock.calls[0]![1].aborted).toBe(true);
+    const next = guard.request();
+    decision.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(window.destroy).not.toHaveBeenCalled();
+    second.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    window.emit("closed");
+    await next;
+  });
 
   it("lets a window close only after its final write and permits retry after failure", async () => {
     const window = closeWindow();
@@ -396,5 +560,133 @@ describe("conversation flush before close", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(shutdownUtilities).toHaveBeenCalledOnce();
     expect(complete).toHaveBeenCalledWith(true);
+  });
+
+  it("throws RendererUnresponsiveError on handshake timeout but grants full save window after first progress", async () => {
+    vi.useFakeTimers();
+    const reveal = vi.fn();
+    const coordinator = createRendererStateFlushCoordinator(65_000, {
+      handshakeTimeoutMs: 4_000,
+      reveal
+    });
+    const window = flushWindow(42);
+    coordinator.handleCommand(
+      42,
+      createEnvelope(
+        "rendererState.flushReady",
+        { enabled: true },
+        { id: "r1" }
+      )
+    );
+
+    const noHandshake = coordinator.request(window);
+    const rejected = expect(noHandshake).rejects.toBeInstanceOf(
+      RendererUnresponsiveError
+    );
+    await vi.advanceTimersByTimeAsync(4_000);
+    await rejected;
+    expect(reveal).not.toHaveBeenCalled();
+
+    const slowSave = coordinator.request(window);
+    const requestEvent = window.webContents.send.mock.calls
+      .map(([, event]) => event as { id: string; type: string })
+      .filter((event) => event.type === "rendererState.flushRequested")
+      .at(-1)!;
+    let settled = false;
+    void slowSave.then(() => {
+      settled = true;
+    });
+    coordinator.handleCommand(
+      42,
+      createEnvelope(
+        "rendererState.flushProgress",
+        { requestId: requestEvent.id, step: "floating-documents" as const },
+        { id: "p1" }
+      )
+    );
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(settled).toBe(false);
+    coordinator.handleCommand(
+      42,
+      createEnvelope(
+        "rendererState.flushCompleted",
+        { requestId: requestEvent.id, ok: true },
+        { id: "c1" }
+      )
+    );
+    await slowSave;
+    expect(settled).toBe(true);
+  });
+
+  it("rejects immediately with RendererUnresponsiveError when window is unresponsive before or during flush", async () => {
+    let unresponsive = true;
+    const coordinator = createRendererStateFlushCoordinator(65_000, {
+      isUnresponsive: () => unresponsive
+    });
+    const window = flushWindow(55);
+    coordinator.handleCommand(
+      55,
+      createEnvelope(
+        "rendererState.flushReady",
+        { enabled: true },
+        { id: "r1" }
+      )
+    );
+
+    await expect(coordinator.request(window)).rejects.toMatchObject({
+      name: "RendererUnresponsiveError",
+      reason: "unresponsive"
+    });
+    expect(window.webContents.send).not.toHaveBeenCalled();
+
+    unresponsive = false;
+    const pending = coordinator.request(window);
+    const rejected = expect(pending).rejects.toMatchObject({
+      name: "RendererUnresponsiveError",
+      reason: "unresponsive"
+    });
+    coordinator.markUnresponsive(55);
+    await rejected;
+  });
+
+  it("supports forceDestroy on hung windows and upgrades repeated close attempts while still running shutdownUtilities", async () => {
+    vi.useFakeTimers();
+    const window = closeWindow();
+    const flushBlocked = deferred();
+    const decision = deferred();
+    const confirmForceClose = vi.fn(() => decision.promise.then(() => true));
+    const guard = guardConversationWindowClose(window, {
+      skip: () => false,
+      flush: () => flushBlocked.promise,
+      onError: vi.fn(),
+      confirmForceClose
+    });
+    const shutdownUtilities = vi.fn(async () => undefined);
+    const onPendingRetry = vi.fn(() => guard.retry());
+    const complete = vi.fn();
+    const shutdown = createGracefulShutdown({
+      flushRenderer: () => guard.request(),
+      shutdownUtilities,
+      flushUsage: () => undefined,
+      reportUsage: () => undefined,
+      complete,
+      cancel: vi.fn(),
+      onPendingRetry
+    });
+
+    shutdown.begin();
+    await vi.advanceTimersByTimeAsync(0);
+    window.emit("close", { preventDefault: vi.fn() });
+    expect(confirmForceClose).toHaveBeenCalledOnce();
+
+    shutdown.begin();
+    expect(onPendingRetry).toHaveBeenCalledOnce();
+    expect(confirmForceClose).toHaveBeenCalledOnce();
+
+    decision.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(window.destroy).toHaveBeenCalledOnce();
+    expect(shutdownUtilities).toHaveBeenCalledOnce();
+    expect(complete).toHaveBeenCalledOnce();
   });
 });

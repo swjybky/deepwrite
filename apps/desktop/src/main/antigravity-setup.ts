@@ -161,8 +161,7 @@ export class AntigravitySetup {
   }
 
   async shutdown() {
-    this.login.cancel();
-    await this.installer.cancelDownload();
+    await Promise.all([this.login.cancel(), this.installer.cancelDownload()]);
   }
 
   requireEnabled(): void {

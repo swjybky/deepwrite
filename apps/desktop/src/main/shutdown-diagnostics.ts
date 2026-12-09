@@ -10,7 +10,8 @@ export type QuitEntry =
   | "tray"
   | "external-restart"
   | "storage-migration"
-  | "install-update";
+  | "install-update"
+  | "force-quit";
 
 type Details = Omit<ShutdownLogDetails, "roundId" | "entry" | "roundElapsedMs">;
 
@@ -44,6 +45,24 @@ export function createShutdownDiagnostics(
     );
   }
 
+  /** Logs correlated shutdown events during app quit, or standalone window-close events otherwise. */
+  function writeWindowClose(event: string, details: Details = {}): void {
+    if (round) {
+      write(event, details);
+      return;
+    }
+    const shutdown: ShutdownLogDetails = { ...details };
+    log.write(`window-close.${event}`, { shutdown });
+    console.info(
+      "[window-close]",
+      JSON.stringify({
+        event,
+        pid: process.pid,
+        ...safeShutdownDetails(shutdown)
+      })
+    );
+  }
+
   function begin(entry: QuitEntry, windowId?: number): void {
     if (round) {
       write("reentry", { attemptedEntry: entry });
@@ -63,5 +82,5 @@ export function createShutdownDiagnostics(
     round = undefined;
   }
 
-  return { begin, write, cancel };
+  return { begin, write, writeWindowClose, cancel };
 }

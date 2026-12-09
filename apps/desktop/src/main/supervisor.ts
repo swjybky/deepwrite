@@ -1,5 +1,6 @@
 import { utilityProcess, type UtilityProcess } from "electron";
-import { join } from "node:path";
+import { execFile } from "node:child_process";
+import { join, win32 } from "node:path";
 import {
   UtilityInternalCommandResultMessageSchema,
   UtilityOutboundMessageSchema,
@@ -19,6 +20,8 @@ import { UTILITY_ENTRY_NAMES } from "./utility-entry-names";
 type WorkerStatus = UtilityHealthPayload["status"];
 
 const MAX_PENDING_INTERNAL_COMMANDS = 32;
+const TERMINATION_GRACE_MS = 750;
+const WINDOWS_TREE_KILL_TIMEOUT_MS = 5_000;
 const STRICT_INTERNAL_IPC = process.env.DEEPWRITE_STRICT_INTERNAL_IPC === "1";
 
 function parseOutboundMessage(
@@ -104,7 +107,14 @@ export interface UtilityShutdownEvent {
   worker: UtilityWorkerName;
   pid?: number;
   requestId: string;
-  phase: "requested" | "ack" | "sigterm" | "sigkill" | "exit" | "failed";
+  phase:
+    | "requested"
+    | "ack"
+    | "sigterm"
+    | "tree-kill"
+    | "sigkill"
+    | "exit"
+    | "failed";
   elapsedMs: number;
   exitCode?: number;
 }
@@ -397,20 +407,23 @@ class UtilityWorker {
     this.pendingShutdown = pending;
     const stillRunning = () =>
       this.child === child && this.pendingShutdown === pending;
-    const force = () => {
-      if (!stillRunning()) return;
-      this.logShutdown(pending, "sigkill");
+    const awaitExit = () => {
       pending.timer = setTimeout(() => {
         if (!stillRunning()) return;
         this.logShutdown(pending, "failed");
         this.pendingShutdown = undefined;
         reject(new Error(`${this.name} utility exit was not observed.`));
       }, 1_000);
-      // UtilityProcess.kill() only sends SIGTERM. An unresponsive drain
-      // may ignore it, so escalate only the still-owned child process.
+    };
+    const force = () => {
+      if (!stillRunning()) return;
+      this.logShutdown(pending, "sigkill");
+      awaitExit();
+      // Only escalate against the current child if its exit is still pending.
       try {
         const pid = child.pid;
-        if (pid !== undefined) process.kill(pid, "SIGKILL");
+        if (process.platform === "win32") child.kill();
+        else if (pid !== undefined) process.kill(pid, "SIGKILL");
       } catch {
         // The child may already have exited; wait for the actual exit event.
       }
@@ -418,12 +431,33 @@ class UtilityWorker {
     const terminate = () => {
       if (!stillRunning()) return;
       clearTimeout(pending.timer);
-      this.logShutdown(pending, "sigterm");
-      pending.timer = setTimeout(force, 750);
       try {
-        child.kill();
+        const pid = child.pid;
+        if (process.platform === "win32" && pid !== undefined) {
+          // Killing the utility first can orphan its live ACP subprocesses.
+          this.logShutdown(pending, "tree-kill");
+          execFile(
+            win32.join(
+              process.env.SystemRoot ?? "C:\\Windows",
+              "System32",
+              "taskkill.exe"
+            ),
+            ["/pid", String(pid), "/T", "/F"],
+            { windowsHide: true, timeout: WINDOWS_TREE_KILL_TIMEOUT_MS },
+            (error) => {
+              if (!stillRunning()) return;
+              if (error) force();
+              else awaitExit();
+            }
+          );
+        } else {
+          this.logShutdown(pending, "sigterm");
+          pending.timer = setTimeout(force, TERMINATION_GRACE_MS);
+          child.kill();
+        }
       } catch {
-        // The escalation timer remains active.
+        clearTimeout(pending.timer);
+        force();
       }
     };
     this.logShutdown(pending, "requested");

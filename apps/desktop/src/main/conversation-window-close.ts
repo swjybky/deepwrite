@@ -1,6 +1,7 @@
 interface CloseWindow {
   isDestroyed(): boolean;
   close(): void;
+  destroy(): void;
   on(
     event: "close",
     listener: (event: { preventDefault(): void }) => void
@@ -14,7 +15,7 @@ interface CloseWindow {
 }
 
 export class WindowCloseVetoed extends Error {
-  constructor(readonly reason: "vetoed" | "timeout") {
+  constructor(readonly reason: "vetoed" | "timeout" | "navigated") {
     super("The window prevented closing after saving.");
   }
 }
@@ -25,17 +26,33 @@ export function guardConversationWindowClose(
     skip(): boolean;
     flush(): Promise<void>;
     onError(error: unknown): void;
+    canForceClose?(error: unknown): boolean;
+    confirmForceClose?(
+      kind: "pending" | "unresponsive",
+      signal: AbortSignal
+    ): Promise<boolean>;
     closeTimeoutMs?: number;
     log?(event: string, details: { elapsedMs: number; reason?: string }): void;
   }
 ) {
-  let pending: Promise<void> | undefined;
+  let pending:
+    | {
+        promise: Promise<void>;
+        retry(): void;
+        dismissPrompt(): void;
+        navigated(): void;
+      }
+    | undefined;
   // Authorize exactly one native close on this window, after its flush.
   let authorized = false;
 
-  async function closeAfterSave(alreadyFlushed: boolean): Promise<void> {
+  async function closeAfterSave(
+    alreadyFlushed: boolean,
+    document: AbortSignal
+  ): Promise<void> {
+    if (window.isDestroyed() || document.aborted) return;
     if (!alreadyFlushed) await options.flush();
-    if (window.isDestroyed()) return;
+    if (window.isDestroyed() || document.aborted) return;
 
     await new Promise<void>((resolve, reject) => {
       const started = Date.now();
@@ -49,6 +66,7 @@ export function guardConversationWindowClose(
       const finish = (error?: Error) => {
         authorized = false;
         clearTimeout(timer);
+        document.removeEventListener("abort", navigated);
         window.off("closed", closed);
         if (!window.isDestroyed()) contents.off("will-prevent-unload", vetoed);
         if (error) {
@@ -64,11 +82,13 @@ export function guardConversationWindowClose(
       };
       const closed = () => finish();
       const vetoed = () => finish(new WindowCloseVetoed("vetoed"));
+      const navigated = () => finish(new WindowCloseVetoed("navigated"));
       const timer = setTimeout(
         () => finish(new WindowCloseVetoed("timeout")),
         options.closeTimeoutMs ?? 10_000
       );
       window.once("closed", closed);
+      document.addEventListener("abort", navigated, { once: true });
       contents.once("will-prevent-unload", vetoed);
       authorized = true;
       log("window.close.authorized");
@@ -82,13 +102,70 @@ export function guardConversationWindowClose(
 
   function request(alreadyFlushed = false): Promise<void> {
     if (window.isDestroyed()) return Promise.resolve();
-    if (pending) return pending;
-    pending = Promise.resolve()
-      .then(() => closeAfterSave(alreadyFlushed))
-      .finally(() => {
-        pending = undefined;
+    if (pending) return pending.promise;
+    const document = new AbortController();
+    let prompt:
+      { controller: AbortController; result: Promise<boolean> } | undefined;
+    function ask(kind: "pending" | "unresponsive"): Promise<boolean> {
+      if (prompt) return prompt.result;
+      if (!options.confirmForceClose || window.isDestroyed())
+        return Promise.resolve(false);
+      const controller = new AbortController();
+      const result = options
+        .confirmForceClose(kind, controller.signal)
+        .then((confirmed) => {
+          if (!confirmed || controller.signal.aborted || window.isDestroyed())
+            return false;
+          forceDestroy();
+          return true;
+        })
+        .finally(() => {
+          prompt = undefined;
+        });
+      prompt = { controller, result };
+      return result;
+    }
+    let closed!: () => void;
+    let navigated!: () => void;
+    const windowChanged = new Promise<void>((resolve, reject) => {
+      closed = resolve;
+      navigated = () => {
+        reject(new WindowCloseVetoed("navigated"));
+        document.abort();
+        prompt?.controller.abort();
+      };
+    });
+    window.once("closed", closed);
+    const saving = Promise.resolve()
+      .then(() => closeAfterSave(alreadyFlushed, document.signal))
+      .catch(async (error: unknown) => {
+        if (window.isDestroyed() || document.signal.aborted) return;
+        if (options.canForceClose?.(error) && (await ask("unresponsive")))
+          return;
+        throw error;
       });
-    return pending;
+    // A confirmed destruction must release app quit even if a Main-side write is still blocked.
+    const promise = Promise.race([saving, windowChanged]).finally(() => {
+      window.off("closed", closed);
+      prompt?.controller.abort();
+      pending = undefined;
+    });
+    pending = {
+      promise,
+      navigated,
+      retry: () => {
+        void ask("pending").catch(options.onError);
+      },
+      dismissPrompt: () => prompt?.controller.abort()
+    };
+    return promise;
+  }
+
+  function forceDestroy(): void {
+    if (window.isDestroyed()) return;
+    authorized = false;
+    options.log?.("window.close.forced", { elapsedMs: 0 });
+    window.destroy();
   }
 
   window.on("close", (event) => {
@@ -98,9 +175,18 @@ export function guardConversationWindowClose(
     }
     if (options.skip()) return;
     event.preventDefault();
-    if (pending) return;
+    if (pending) {
+      pending.retry();
+      return;
+    }
     void request().catch(options.onError);
   });
 
-  return { request };
+  return {
+    request,
+    forceDestroy,
+    retry: () => pending?.retry(),
+    navigated: () => pending?.navigated(),
+    dismissPrompt: () => pending?.dismissPrompt()
+  };
 }

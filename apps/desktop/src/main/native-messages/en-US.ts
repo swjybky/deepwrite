@@ -121,5 +121,18 @@ export default {
   updateNotInstalled: "The Update Was Not Installed",
   exportLocalBackup: "Export Local Backup Package",
   chooseLocalBackup: "Choose Local Backup Package",
-  localBackupArchive: "DeepWrite Local Backup Package"
+  localBackupArchive: "DeepWrite Local Backup Package",
+  windowUnresponsiveTitle: "DeepWrite Is Not Responding",
+  windowUnresponsiveDetail:
+    "The window has stopped responding. You can keep waiting, reload the window, or force quit the app (unsaved edits may be lost).",
+  keepWaiting: "Keep Waiting",
+  reloadWindow: "Reload Window",
+  forceQuit: "Force Quit",
+  forceCloseTitle: "Window Not Responding — Force Close?",
+  forceCloseDetail:
+    "The window could not finish saving. Force closing will close the window immediately and shut down background processes, but unsaved edits may be lost.",
+  forceCloseConfirm: "Force Close",
+  pendingForceCloseTitle: "Waiting for Window to Save — Force Close?",
+  pendingForceCloseDetail:
+    "The window is still saving or not responding. You can keep waiting for the save to finish, or force close the window (unsaved edits may be lost)."
 };

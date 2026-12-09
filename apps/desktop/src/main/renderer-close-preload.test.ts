@@ -36,6 +36,7 @@ describe("renderer close acknowledgement across preload and main", () => {
       isDestroyed: () => false,
       webContents: {
         id: 9,
+        isCrashed: () => false,
         send: vi.fn((channel: string, value: unknown) =>
           (ipcRenderer as EventEmitter).emit(channel, {}, value)
         )

@@ -8,12 +8,13 @@ import {
 import { join } from "node:path";
 
 export interface ShutdownLogDetails {
-  roundId: string;
-  entry: string;
-  roundElapsedMs: number;
+  roundId?: string;
+  entry?: string;
+  roundElapsedMs?: number;
   attemptedEntry?: string;
   windowId?: number;
   senderId?: number;
+  rendererPid?: number;
   requestId?: string;
   reason?: string;
   worker?: string;
@@ -49,12 +50,17 @@ export function safeShutdownDetails(
     "roundElapsedMs",
     "windowId",
     "senderId",
+    "rendererPid",
     "workerPid",
     "elapsedMs",
     "exitCode"
   ] as const) {
     const value = input[key];
-    if (typeof value === "number" && Number.isSafeInteger(value))
+    if (
+      typeof value === "number" &&
+      Number.isSafeInteger(value) &&
+      (key !== "rendererPid" || value > 0)
+    )
       result[key] = value;
   }
   return result;

@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createStartupLog } from "./startup-log";
+import { createStartupLog, safeShutdownDetails } from "./startup-log";
 
 const directories: string[] = [];
 function directory() {
@@ -17,6 +17,15 @@ afterEach(() =>
 );
 
 describe("local startup diagnostics", () => {
+  it("only records a positive safe integer for the renderer PID", () => {
+    for (const rendererPid of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(safeShutdownDetails({ rendererPid })).toEqual({});
+    }
+    expect(safeShutdownDetails({ rendererPid: 13579 })).toEqual({
+      rendererPid: 13579
+    });
+  });
+
   it("records safe error codes without copying exception messages, stacks or arbitrary fields", () => {
     const log = createStartupLog(directory());
     const error = Object.assign(

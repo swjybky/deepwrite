@@ -117,5 +117,18 @@ export default {
   updateNotInstalled: "更新没有安装成功",
   exportLocalBackup: "导出本地备份包",
   chooseLocalBackup: "选择本地备份包",
-  localBackupArchive: "DeepWrite 本地备份包"
+  localBackupArchive: "DeepWrite 本地备份包",
+  windowUnresponsiveTitle: "DeepWrite 页面无响应",
+  windowUnresponsiveDetail:
+    "当前窗口已停止响应。你可以继续等待恢复、重新加载窗口，或强制退出应用（未保存的编辑可能会丢失）。",
+  keepWaiting: "继续等待",
+  reloadWindow: "重新加载窗口",
+  forceQuit: "强制退出",
+  forceCloseTitle: "页面无响应，是否强制关闭？",
+  forceCloseDetail:
+    "窗口当前无法完成自动保存。强制关闭会立即结束窗口并清理后台进程，但尚未保存的编辑可能会丢失。",
+  forceCloseConfirm: "强制关闭",
+  pendingForceCloseTitle: "正在等待窗口保存，是否强制关闭？",
+  pendingForceCloseDetail:
+    "窗口正在保存或暂时无响应。你可以继续等待保存完成，或强制关闭窗口（未保存的编辑可能会丢失）。"
 };

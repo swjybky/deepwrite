@@ -182,6 +182,36 @@ it("shows a network hint at 30 seconds and fails if no link appeared by 90 secon
   expect(terminate).toHaveBeenCalledExactlyOnceWith(child);
 });
 
+it("keeps login pipes open until pending process tree termination finishes during shutdown", async () => {
+  const { child, login, operations, terminate } = fixture();
+  let finishTermination!: () => void;
+  terminate.mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        finishTermination = resolve;
+      })
+  );
+  const started = login.start(operations);
+  await Promise.resolve();
+  child.stdout.write(`${googleLoginLink()}\n`);
+  const { loginId } = await started;
+  void login.cancel(loginId);
+  const finished = vi.fn();
+  const shutdown = Promise.resolve(login.cancel()).then(finished);
+  try {
+    await Promise.resolve();
+    expect(child.stdin.destroyed).toBe(false);
+    expect(finished).not.toHaveBeenCalled();
+  } finally {
+    finishTermination();
+    await shutdown;
+  }
+  expect(child.stdin.destroyed).toBe(true);
+  expect(child.stdout.destroyed).toBe(true);
+  expect(child.stderr.destroyed).toBe(true);
+  expect(terminate).toHaveBeenCalledOnce();
+});
+
 it("does not save an account if login is cancelled during verification", async () => {
   const { child, login, operations } = fixture();
   let verified!: () => void;

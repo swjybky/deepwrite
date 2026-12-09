@@ -77,3 +77,45 @@ it("correlates save, reentry, veto, worker exit and will-quit without logging do
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+it("persists standalone window-close diagnostics even when no graceful shutdown round is active", () => {
+  const directory = mkdtempSync(join(tmpdir(), "deepwrite-window-close-log-"));
+  const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
+  try {
+    const log = createStartupLog(directory);
+    const diagnostics = createShutdownDiagnostics(log);
+    diagnostics.writeWindowClose("renderer.flush.cancelled", {
+      windowId: 3,
+      senderId: 12,
+      requestId: "flush_1",
+      reason: "handshake_timeout",
+      elapsedMs: 5_001
+    });
+    diagnostics.writeWindowClose("window.close.forced", {
+      windowId: 3,
+      elapsedMs: 0
+    });
+
+    const records = readFileSync(log.path, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(records).toHaveLength(2);
+    expect(records[0]).toMatchObject({
+      event: "window-close.renderer.flush.cancelled",
+      windowId: 3,
+      senderId: 12,
+      requestId: "flush_1",
+      reason: "handshake_timeout",
+      elapsedMs: 5_001
+    });
+    expect(records[1]).toMatchObject({
+      event: "window-close.window.close.forced",
+      windowId: 3,
+      elapsedMs: 0
+    });
+  } finally {
+    consoleInfo.mockRestore();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
