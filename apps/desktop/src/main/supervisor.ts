@@ -407,18 +407,15 @@ class UtilityWorker {
     this.pendingShutdown = pending;
     const stillRunning = () =>
       this.child === child && this.pendingShutdown === pending;
-    const awaitExit = () => {
+    const force = () => {
+      if (!stillRunning()) return;
+      this.logShutdown(pending, "sigkill");
       pending.timer = setTimeout(() => {
         if (!stillRunning()) return;
         this.logShutdown(pending, "failed");
         this.pendingShutdown = undefined;
         reject(new Error(`${this.name} utility exit was not observed.`));
       }, 1_000);
-    };
-    const force = () => {
-      if (!stillRunning()) return;
-      this.logShutdown(pending, "sigkill");
-      awaitExit();
       // Only escalate against the current child if its exit is still pending.
       try {
         const pid = child.pid;
@@ -447,7 +444,7 @@ class UtilityWorker {
             (error) => {
               if (!stillRunning()) return;
               if (error) force();
-              else awaitExit();
+              else pending.timer = setTimeout(force, TERMINATION_GRACE_MS);
             }
           );
         } else {

@@ -456,9 +456,13 @@ describe("UtilitySupervisor internal command bridge", () => {
     }
   );
 
-  it.each(["linux", "win32"] as const)(
-    "distinguishes acknowledgement from exit and escalates a stuck child on %s without skipping Core",
-    async (platform) => {
+  it.each([
+    ["linux", "SIGTERM sent"],
+    ["win32", "taskkill failed"],
+    ["win32", "taskkill succeeded without an exit event"]
+  ] as const)(
+    "finishes Agent and Core shutdown on %s when a stuck Agent reports %s",
+    async (platform, outcome) => {
       vi.useFakeTimers();
       const os = vi.spyOn(process, "platform", "get").mockReturnValue(platform);
       const log = vi.fn();
@@ -509,14 +513,20 @@ describe("UtilitySupervisor internal command bridge", () => {
           expect(taskkill).not.toHaveBeenCalled();
         }
         expect(activity).not.toContain("core:utility.shutdown");
-        if (platform === "win32")
-          taskkill.mock.calls[0]![3](new Error("Tree termination failed"));
-        else await vi.advanceTimersByTimeAsync(750);
-        await shutdown;
+        if (platform === "win32") {
+          const error =
+            outcome === "taskkill failed"
+              ? new Error("Tree termination failed")
+              : null;
+          taskkill.mock.calls[0]![3](error);
+          if (!error) expect(term).not.toHaveBeenCalled();
+        }
+        await vi.advanceTimersByTimeAsync(750);
         if (platform === "win32") {
           expect(term).toHaveBeenCalledOnce();
           expect(force).not.toHaveBeenCalled();
         } else expect(force).toHaveBeenCalledWith(agent.pid, "SIGKILL");
+        await shutdown;
         expect(
           log.mock.calls
             .map(([event]) => event)
