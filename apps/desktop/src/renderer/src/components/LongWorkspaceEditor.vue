@@ -1029,7 +1029,7 @@ let volumeDraftBookId = "";
 
 const {
   clearRecoveryRecordForKey,
-  readRecoveryRecord,
+  readRecoveryRecordBestEffort,
   persistRecoveryForKey,
   scheduleRecoveryWrite
 } = useLongEditorRecovery({
@@ -1200,7 +1200,7 @@ const {
   activeStoryPlotId,
   saveVolumeOutline,
   savePlotPointContent,
-  readRecoveryRecord,
+  readRecoveryRecord: readRecoveryRecordBestEffort,
   clearRecoveryRecordForKey,
   persistRecoveryForKey,
   scheduleRecoveryWrite,

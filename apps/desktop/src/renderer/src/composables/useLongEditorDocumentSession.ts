@@ -109,7 +109,8 @@ export function useLongEditorDocumentSession(options: {
   readRecoveryRecord: (
     bookId: string,
     fileId: LongFileId
-  ) => LongEditorRecoveryRecord | null;
+  ) =>
+    LongEditorRecoveryRecord | null | Promise<LongEditorRecoveryRecord | null>;
   clearRecoveryRecordForKey: (
     key: string,
     bookId: string,
@@ -646,9 +647,17 @@ export function useLongEditorDocumentSession(options: {
         // until a later remount.
         const editable =
           !selectedFile.readOnly && isEditableLongFile(firstPage.file);
-        const recovery = editable
+        const recoveryResult = editable
           ? options.readRecoveryRecord(bookId, firstPage.file.id)
           : null;
+        const recovery =
+          recoveryResult &&
+          typeof (
+            recoveryResult as PromiseLike<LongEditorRecoveryRecord | null>
+          ).then === "function"
+            ? await recoveryResult
+            : (recoveryResult as LongEditorRecoveryRecord | null);
+        if (requestClockByFile.get(key) !== ownRequest) return;
         ensureSyncSubscription(key);
         const peerSnapshot = sync.getLongSnapshot(key);
         const usePeerDraft =
