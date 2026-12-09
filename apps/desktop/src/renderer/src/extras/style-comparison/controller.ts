@@ -1,7 +1,7 @@
 import { formatError } from "../../i18n/errors";
 import { localizedMessage } from "../analysis-ui/localized-text";
 import { createScopedTranslator } from "../../i18n";
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import { createId } from "@deepwrite/shared";
 import type {
   DeepWriteApi,
@@ -22,7 +22,11 @@ import {
   type ExtrasAgentTaskHandle
 } from "../agent-runtime/extrasAgentTask";
 import type { createPromptProfile } from "../agent-runtime/promptProfile";
-import { styleComparisonPreview, styleComparisonPublicOutput } from "./result";
+import {
+  formatStyleComparisonPublicOutput,
+  styleComparisonPreview,
+  type StyleComparisonPreview
+} from "./result";
 import { createStyleComparisonProcess } from "./process";
 
 const t = createScopedTranslator("extras.styleComparison");
@@ -59,7 +63,57 @@ export function createStyleComparisonController(options: Options) {
   const isBusy = computed(() =>
     ["starting", "running", "stopping"].includes(status.value)
   );
-  const preview = computed(() => styleComparisonPreview(output.value));
+  const STYLE_PREVIEW_THROTTLE_MS = 100;
+  const preview = shallowRef<StyleComparisonPreview>({
+    summary: "",
+    dimensions: []
+  });
+  const liveOutput = ref("");
+  let previewTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastPreviewAt = 0;
+
+  function clearPreviewTimer(): void {
+    if (previewTimer !== undefined) {
+      clearTimeout(previewTimer);
+      previewTimer = undefined;
+    }
+  }
+
+  function flushPreview(rawText = output.value): void {
+    clearPreviewTimer();
+    lastPreviewAt = Date.now();
+    if (!rawText) {
+      preview.value = { summary: "", dimensions: [] };
+      liveOutput.value = "";
+      return;
+    }
+    const parsedPreview = styleComparisonPreview(rawText);
+    preview.value = parsedPreview;
+    liveOutput.value = formatStyleComparisonPublicOutput(
+      parsedPreview,
+      rawText
+    );
+  }
+
+  const stopPreviewWatch = watch(
+    output,
+    (next) => {
+      if (!next || !isBusy.value) {
+        flushPreview(next);
+        return;
+      }
+      const elapsed = Date.now() - lastPreviewAt;
+      if (elapsed >= STYLE_PREVIEW_THROTTLE_MS) {
+        flushPreview(next);
+      } else if (previewTimer === undefined) {
+        previewTimer = setTimeout(
+          () => flushPreview(output.value),
+          STYLE_PREVIEW_THROTTLE_MS - elapsed
+        );
+      }
+    },
+    { flush: "sync" }
+  );
   const inputSnapshot = () =>
     JSON.stringify({
       referenceText: referenceText.value.trim(),
@@ -78,6 +132,7 @@ export function createStyleComparisonController(options: Options) {
   let unsubscribe: (() => void) | undefined;
 
   function fail(cause: unknown): void {
+    flushPreview();
     status.value = "error";
     activity.value = localizedMessage(
       "extras.styleComparison.comparisonIncomplete"
@@ -93,6 +148,7 @@ export function createStyleComparisonController(options: Options) {
   }
 
   function markStopped(): void {
+    flushPreview();
     status.value = "stopped";
     activity.value = localizedMessage(
       "extras.styleComparison.comparisonStopped"
@@ -212,6 +268,7 @@ export function createStyleComparisonController(options: Options) {
           return;
         }
         output.value = outcome.content;
+        flushPreview(outcome.content);
         if (!submitted) {
           fail(new Error(t("incompleteConclusion")));
           return;
@@ -260,6 +317,8 @@ export function createStyleComparisonController(options: Options) {
 
   function dispose(): void {
     disposed = true;
+    stopPreviewWatch();
+    clearPreviewTimer();
     unsubscribe?.();
     const current = task;
     task = null;
@@ -301,7 +360,7 @@ export function createStyleComparisonController(options: Options) {
     activity,
     error,
     entries,
-    liveOutput: computed(() => styleComparisonPublicOutput(output.value)),
+    liveOutput,
     result,
     resultModel,
     preview,

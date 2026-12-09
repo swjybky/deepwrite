@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useConversationContentGroups } from "../composables/useConversationContentGroups";
 import { useConversationLongProposals } from "../composables/useConversationLongProposals";
 import { useConversationWindowPins } from "../composables/conversation-window/useConversationWindowPins";
@@ -103,6 +103,48 @@ const { groups, canDefer } = useConversationContentGroups({
   enabled: () => props.deferHistoryRendering,
   pinnedIds: () => pinnedIds.value
 });
+const NO_GROUP_PROPOSALS: readonly LongWorkspaceProposalItem[] = Object.freeze(
+  []
+);
+const groupProposalMap = computed(
+  (previous?: Map<string, readonly LongWorkspaceProposalItem[]>) => {
+    const next = new Map<string, readonly LongWorkspaceProposalItem[]>();
+    for (const group of groups.value) {
+      let combined: LongWorkspaceProposalItem[] | undefined;
+      for (const message of group.messages) {
+        const items = proposalsForRun(message.runId);
+        if (items.length === 0) continue;
+        if (!combined) combined = [...items];
+        else combined.push(...items);
+      }
+      if (!combined) {
+        next.set(group.id, NO_GROUP_PROPOSALS);
+        continue;
+      }
+      const retained = previous?.get(group.id);
+      next.set(
+        group.id,
+        retained &&
+          retained.length === combined.length &&
+          retained.every((item, index) => item === combined[index])
+          ? retained
+          : combined
+      );
+    }
+    return next;
+  }
+);
+
+function groupProposals(groupId: string): readonly LongWorkspaceProposalItem[] {
+  return groupProposalMap.value.get(groupId) ?? NO_GROUP_PROPOSALS;
+}
+
+function groupWorkspaceIndex(
+  groupId: string
+): LongWorkspaceIndexSnapshot | null {
+  return groupProposals(groupId).length > 0 ? props.longWorkspaceIndex : null;
+}
+
 function groupEditingId(messages: readonly ChatMessage[]): string | null {
   const editing = editingMessageId.value;
   if (!editing) return null;
@@ -162,8 +204,8 @@ const { handleConversationContextMenu } = useConversationSelectionInsertion({
           canRewriteHistory,
           submitEditedMessage,
           allowLiveEditReview,
-          longProposalItems,
-          longWorkspaceIndex
+          groupProposals(group.id),
+          groupWorkspaceIndex(group.id)
         ]"
         class="conversation-message-group"
         :class="{
@@ -183,7 +225,7 @@ const { handleConversationContextMenu } = useConversationSelectionInsertion({
           :submit-edited-message="submitEditedMessage"
           :allow-live-edit-review="allowLiveEditReview"
           :long-proposal-items="proposalsForRun(message.runId)"
-          :long-workspace-index="longWorkspaceIndex"
+          :long-workspace-index="groupWorkspaceIndex(group.id)"
           @review-edit="emit('reviewEdit', $event)"
           @locate-edit-proposal="emit('locateEditProposal', $event)"
           @discard-edit-proposal="emit('discardEditProposal', $event)"

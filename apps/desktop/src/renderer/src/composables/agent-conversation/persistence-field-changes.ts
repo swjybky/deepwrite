@@ -63,15 +63,15 @@ export function captureFieldChanges(
       appends.set(key, append);
     } else replacements.set(key, event);
   }
-  const parents = [...replacements.values()].filter(
-    (candidate) =>
-      ![...replacements.values()].some(
-        (other) =>
-          other !== candidate &&
-          other.path.length < candidate.path.length &&
-          contains(other.path, candidate.path)
-      )
-  );
+  const replacementValues = [...replacements.values()];
+  const parents = replacementValues.filter((candidate) => {
+    for (let depth = 0; depth < candidate.path.length; depth += 1) {
+      if (replacements.has(JSON.stringify(candidate.path.slice(0, depth)))) {
+        return false;
+      }
+    }
+    return true;
+  });
   const result: ConversationHistoryChange[] = parents.map((event) => {
     const value = readPath(message, event.path);
     if (value === undefined) {

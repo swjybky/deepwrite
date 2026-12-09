@@ -484,4 +484,44 @@ describe("文风比对运行与结果", () => {
       styleComparisonPreview(JSON.stringify(result).slice(0, -1)).dimensions
     ).toEqual(result.dimensions);
   });
+  it("throttles rapid delta bursts and shares parsed preview between preview and liveOutput", async () => {
+    vi.useFakeTimers();
+    try {
+      const ctx = setup();
+      await ctx.controller.start(model);
+      const serialized = JSON.stringify(result);
+      const midpoint = Math.floor(serialized.length / 2);
+
+      // Leading edge parses immediately.
+      ctx.emit("agent.message_delta", { delta: serialized.slice(0, midpoint) });
+      expect(ctx.controller.preview.value.summary).toBe(result.summary);
+      expect(ctx.controller.liveOutput.value).toContain(result.summary);
+
+      // Subsequent delta within 100ms is deferred to the trailing edge.
+      ctx.emit("agent.message_delta", { delta: serialized.slice(midpoint) });
+      expect(ctx.controller.preview.value.dimensions.length).toBeLessThan(
+        result.dimensions.length
+      );
+
+      vi.advanceTimersByTime(100);
+      expect(ctx.controller.preview.value.dimensions).toEqual(
+        result.dimensions
+      );
+      expect(ctx.controller.liveOutput.value).toContain(
+        `### ${result.dimensions[2]!.name}`
+      );
+
+      // Stopping flushes trailing buffered deltas immediately without waiting for the timer.
+      ctx.emit("agent.message_delta", { delta: " 尾部补充" });
+      await ctx.controller.stop();
+      await ctx.flush();
+      expect(ctx.controller.status.value).toBe("stopped");
+      expect(ctx.controller.preview.value.dimensions).toEqual(
+        result.dimensions
+      );
+      ctx.controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

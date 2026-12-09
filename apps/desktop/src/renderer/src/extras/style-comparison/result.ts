@@ -41,8 +41,12 @@ export function similarityLabel(score: number): string {
   return t("veryDifferent");
 }
 
-export function styleComparisonPublicOutput(text: string): string {
-  const preview = styleComparisonPreview(text);
+export type StyleComparisonPreview = ReturnType<typeof styleComparisonPreview>;
+
+export function formatStyleComparisonPublicOutput(
+  preview: StyleComparisonPreview,
+  text: string
+): string {
   const findings = [
     preview.summary,
     ...preview.dimensions.map((item) => `### ${item.name}\n${item.reason}`)
@@ -50,4 +54,8 @@ export function styleComparisonPublicOutput(text: string): string {
     .filter(Boolean)
     .join("\n\n");
   return findings || (/^\s*(?:\{|```)/.test(text) ? "" : text.slice(-20_000));
+}
+
+export function styleComparisonPublicOutput(text: string): string {
+  return formatStyleComparisonPublicOutput(styleComparisonPreview(text), text);
 }

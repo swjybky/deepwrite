@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { writeToolText } from "./agentWriteToolPreview";
+import {
+  createIncrementalWriteToolPreview,
+  writeToolText
+} from "./agentWriteToolPreview";
 
 describe("writeToolText", () => {
   it("prefers completed write-tool text and content", () => {
@@ -68,5 +71,32 @@ describe("writeToolText", () => {
     expect(writeToolText({ argumentsText: '{"section_id":"section-1"' })).toBe(
       ""
     );
+  });
+
+  it("decodes streamed write-tool arguments incrementally across arbitrary chunk boundaries", () => {
+    const samples = [
+      '{"section_id":"s1","text":"第一行\\n第二行\\"引号\\"与正文"}',
+      '{"replacements":[{"original_text":"旧A","new_text":"新A\\n段落"},{"original_text":"旧B","new_text":"新B\\"测试\\""}]}'
+    ];
+    for (const full of samples) {
+      const decoder = createIncrementalWriteToolPreview();
+      for (let i = 1; i <= full.length; i += 1) {
+        const prefix = full.slice(0, i);
+        expect(decoder.update({ argumentsText: prefix })).toBe(
+          writeToolText({ argumentsText: prefix })
+        );
+      }
+      // Completed args override streamed state cleanly.
+      expect(decoder.update({ args: { text: "最终正文" } })).toBe("最终正文");
+    }
+
+    // Unicode escape split across chunks does not leak partial hex digits and converges cleanly.
+    const unicodeDecoder = createIncrementalWriteToolPreview();
+    expect(unicodeDecoder.update({ argumentsText: '{"text":"中文\\u4e' })).toBe(
+      "中文"
+    );
+    expect(
+      unicodeDecoder.update({ argumentsText: '{"text":"中文\\u4e2d\\u6587"}' })
+    ).toBe("中文中文");
   });
 });

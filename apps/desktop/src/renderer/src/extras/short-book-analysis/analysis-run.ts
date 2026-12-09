@@ -21,6 +21,7 @@ import {
   type ThinkingLevel
 } from "@deepwrite/contracts/renderer";
 import type { AnalysisProcessEntry } from "../analysis-ui/analysis-process";
+import { createLiveOutputBuffer } from "../analysis-ui/live-output-buffer";
 import {
   errorCodeOf,
   type AnalysisPresetRunner,
@@ -80,6 +81,7 @@ export function createShortAnalysisRun(
   const result = ref<ShortBookAnalysisResult | null>(null);
   const error = localizedNullableTextRef();
   const liveOutput = ref("");
+  const liveOutputBuffer = createLiveOutputBuffer(liveOutput, 200_000);
   const activity = localizedTextRef(
     localizedMessage("extras.analysisUi.waitingToStart")
   );
@@ -134,7 +136,7 @@ export function createShortAnalysisRun(
     error.value = null;
     lastFailure = undefined;
     result.value = null;
-    liveOutput.value = "";
+    liveOutputBuffer.clear();
     entries.value = [];
     log(
       localizedMessage("extras.shortBookAnalysis.analyzingStoriesTogether", {
@@ -173,7 +175,7 @@ export function createShortAnalysisRun(
           setActivity(
             localizedMessage("extras.shortBookAnalysis.modelDescribingAnalysis")
           );
-          liveOutput.value = (liveOutput.value + delta).slice(-200000);
+          liveOutputBuffer.append(delta);
         },
         onThinking() {
           setActivity(
@@ -215,13 +217,14 @@ export function createShortAnalysisRun(
       (outcome) => {
         if (task !== running) return;
         task = null;
+        liveOutputBuffer.flush();
         if (outcome.status === "stopped") {
           status.value = "stopped";
           log(localizedMessage("extras.revisionAnalysis.stoppedCanAnalyze"));
           return;
         }
         if (!liveOutput.value.trim() && outcome.content.trim())
-          liveOutput.value = outcome.content.slice(-200000);
+          liveOutputBuffer.set(outcome.content);
         if (!submitted) {
           fail(new Error(t("shortBookAnalysis.structuredResultMissing")));
           return;
@@ -237,6 +240,7 @@ export function createShortAnalysisRun(
       (cause: unknown) => {
         if (task !== running) return;
         task = null;
+        liveOutputBuffer.flush();
         fail(cause);
       }
     );
@@ -273,6 +277,7 @@ export function createShortAnalysisRun(
     },
     dispose() {
       disposed = true;
+      liveOutputBuffer.dispose();
       const current = task;
       task = null;
       current?.dispose();

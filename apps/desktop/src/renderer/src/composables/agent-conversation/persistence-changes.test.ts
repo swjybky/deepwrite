@@ -4,6 +4,10 @@ import {
   clonePersistenceRecord,
   clonePersistenceValue
 } from "./persistence-changes";
+import {
+  captureFieldChanges,
+  type FieldMutation
+} from "./persistence-field-changes";
 import { useAgentConversation } from "../useAgentConversation";
 
 describe("incremental persistence container copies", () => {
@@ -111,5 +115,78 @@ describe("incremental persistence container copies", () => {
     } finally {
       controller.dispose();
     }
+  });
+
+  it("deduplicates nested replacement paths in O(R*D) while preserving independent sibling replacements", () => {
+    const message = {
+      id: "m-nested",
+      role: "assistant" as const,
+      content: "正文",
+      createdAt: "2026-09-11T00:00:00.000Z",
+      toolCalls: [
+        {
+          id: "t1",
+          name: "edit",
+          args: { a: 1, b: 2 },
+          resultSummary: "完成",
+          status: "completed" as const,
+          requestedAt: "2026-09-11T00:00:00.000Z"
+        },
+        {
+          id: "t2",
+          name: "read",
+          args: { c: 3 },
+          resultSummary: "读取成功",
+          status: "completed" as const,
+          requestedAt: "2026-09-11T00:00:00.000Z"
+        }
+      ]
+    };
+
+    const events: FieldMutation[] = [
+      {
+        type: "field",
+        message,
+        path: ["toolCalls", 0],
+        removed: false,
+        revision: 1
+      },
+      {
+        type: "field",
+        message,
+        path: ["toolCalls", 0, "args"],
+        removed: false,
+        revision: 2
+      },
+      {
+        type: "field",
+        message,
+        path: ["toolCalls", 0, "resultSummary"],
+        removed: false,
+        appendText: "完成",
+        revision: 3
+      },
+      {
+        type: "field",
+        message,
+        path: ["toolCalls", 1, "resultSummary"],
+        removed: false,
+        revision: 4
+      }
+    ];
+
+    const changes = captureFieldChanges(events, message);
+    expect(changes).toEqual([
+      {
+        op: "set",
+        path: ["toolCalls", 0],
+        value: message.toolCalls[0]
+      },
+      {
+        op: "set",
+        path: ["toolCalls", 1, "resultSummary"],
+        value: "读取成功"
+      }
+    ]);
   });
 });

@@ -25,6 +25,7 @@ import {
   type ExtrasAgentTaskHandle
 } from "../agent-runtime/extrasAgentTask";
 import type { AnalysisProcessEntry } from "../analysis-ui/analysis-process";
+import { createLiveOutputBuffer } from "../analysis-ui/live-output-buffer";
 
 const t = createScopedTranslator("extras");
 
@@ -52,6 +53,7 @@ export function createRevisionAnalysisRun(api: () => DeepWriteApi) {
   const resultIsPrevious = ref(false);
   const error = localizedNullableTextRef();
   const liveOutput = ref("");
+  const liveOutputBuffer = createLiveOutputBuffer(liveOutput, 200_000);
   const activity = localizedTextRef(
     localizedMessage("extras.analysisUi.waitingToStart")
   );
@@ -89,7 +91,7 @@ export function createRevisionAnalysisRun(api: () => DeepWriteApi) {
     status.value = "idle";
     error.value = null;
     entries.value = [];
-    liveOutput.value = "";
+    liveOutputBuffer.clear();
     activity.value = localizedMessage("extras.analysisUi.waitingToStart");
   }
   function fail(cause: unknown) {
@@ -113,7 +115,7 @@ export function createRevisionAnalysisRun(api: () => DeepWriteApi) {
     status.value = "running";
     resultIsPrevious.value = Boolean(result.value);
     error.value = null;
-    liveOutput.value = "";
+    liveOutputBuffer.clear();
     entries.value = [];
     log(
       localizedMessage("extras.revisionAnalysis.learningChanges", {
@@ -141,7 +143,7 @@ export function createRevisionAnalysisRun(api: () => DeepWriteApi) {
           );
         },
         onDelta(delta) {
-          liveOutput.value = (liveOutput.value + delta).slice(-200000);
+          liveOutputBuffer.append(delta);
           activity.value = localizedMessage(
             "extras.revisionAnalysis.generatingRevisionAnalysis"
           );
@@ -155,9 +157,10 @@ export function createRevisionAnalysisRun(api: () => DeepWriteApi) {
         },
         onOutput(output) {
           if (output.kind !== "revision-analysis-result") return;
+          liveOutputBuffer.flush();
           draft = {
             ...output.result,
-            report: output.result.report || liveOutput.value.trim()
+            report: output.result.report || liveOutputBuffer.current().trim()
           };
         }
       }
@@ -167,6 +170,7 @@ export function createRevisionAnalysisRun(api: () => DeepWriteApi) {
       (outcome) => {
         if (task !== running) return;
         task = null;
+        liveOutputBuffer.flush();
         if (outcome.status === "stopped") {
           status.value = "stopped";
           log(localizedMessage("extras.revisionAnalysis.stoppedCanAnalyze"));
@@ -198,6 +202,7 @@ export function createRevisionAnalysisRun(api: () => DeepWriteApi) {
       (cause: unknown) => {
         if (task !== running) return;
         task = null;
+        liveOutputBuffer.flush();
         fail(cause);
       }
     );
@@ -260,6 +265,7 @@ export function createRevisionAnalysisRun(api: () => DeepWriteApi) {
     },
     dispose() {
       disposed = true;
+      liveOutputBuffer.dispose();
       const current = task;
       task = null;
       current?.dispose();

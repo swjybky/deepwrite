@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { createScopedTranslator, locale } from "../i18n";
 import type { AgentEditProposal, AgentToolTrace } from "../types/conversation";
 import type { LongWorkspaceIndexSnapshot } from "@deepwrite/contracts";
@@ -17,7 +17,7 @@ import {
   writeToolContentLabel,
   writeToolTarget
 } from "./conversationToolPresentation";
-import { writeToolText } from "../utils/agentWriteToolPreview";
+import { createIncrementalWriteToolPreview } from "../utils/agentWriteToolPreview";
 import AppIcon from "./AppIcon.vue";
 import ConversationDetails from "./ConversationDetails.vue";
 import ConversationStatusIcon from "./ConversationStatusIcon.vue";
@@ -75,11 +75,69 @@ function detailId(id: string): string {
   return props.detailIdPrefix ? `${props.detailIdPrefix}:${id}` : id;
 }
 
-const currentToolWriteText = computed(() =>
-  props.item.type === "tool" && isWriteTool(props.item.tool)
-    ? writeToolText(props.item.tool)
-    : ""
+const WRITE_PREVIEW_THROTTLE_MS = 100;
+const writePreviewDecoder = createIncrementalWriteToolPreview();
+const currentToolWriteText = ref("");
+let writePreviewTimer: ReturnType<typeof setTimeout> | undefined;
+let lastWritePreviewAt = 0;
+
+function clearWritePreviewTimer(): void {
+  if (writePreviewTimer !== undefined) {
+    clearTimeout(writePreviewTimer);
+    writePreviewTimer = undefined;
+  }
+}
+
+function refreshWritePreview(): void {
+  clearWritePreviewTimer();
+  lastWritePreviewAt = Date.now();
+  if (props.item.type === "tool" && isWriteTool(props.item.tool)) {
+    currentToolWriteText.value = writePreviewDecoder.update(props.item.tool);
+  } else {
+    writePreviewDecoder.reset();
+    currentToolWriteText.value = "";
+  }
+}
+
+watch(
+  () => {
+    if (props.item.type !== "tool" || !isWriteTool(props.item.tool)) {
+      return null;
+    }
+    return [
+      props.item.tool.id,
+      props.item.tool.status,
+      props.item.tool.args,
+      props.item.tool.argumentsText,
+      props.streaming
+    ] as const;
+  },
+  (next) => {
+    if (!next) {
+      refreshWritePreview();
+      return;
+    }
+    const [, status, args, , isStreaming] = next;
+    const shouldThrottle =
+      isStreaming && status === "preparing" && args === undefined;
+    if (!shouldThrottle) {
+      refreshWritePreview();
+      return;
+    }
+    const elapsed = Date.now() - lastWritePreviewAt;
+    if (elapsed >= WRITE_PREVIEW_THROTTLE_MS) {
+      refreshWritePreview();
+    } else if (writePreviewTimer === undefined) {
+      writePreviewTimer = setTimeout(
+        refreshWritePreview,
+        WRITE_PREVIEW_THROTTLE_MS - elapsed
+      );
+    }
+  },
+  { immediate: true }
 );
+
+onBeforeUnmount(clearWritePreviewTimer);
 
 const currentToolPayload = computed(() =>
   props.item.type === "tool" && !isWriteTool(props.item.tool)

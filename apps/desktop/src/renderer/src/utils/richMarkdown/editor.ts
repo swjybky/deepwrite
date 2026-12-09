@@ -121,6 +121,28 @@ export function transactionTouchesHeading(
   );
 }
 
+export function fitsMarkdownLength(
+  source: RichMarkdownSource,
+  transaction: Transaction,
+  maxLength: number
+): boolean {
+  const doc = transaction.doc;
+  const paragraph = doc.firstChild;
+  if (
+    doc.childCount === 1 &&
+    paragraph?.type.name === "paragraph" &&
+    paragraph.childCount === 1 &&
+    paragraph.firstChild?.isText &&
+    !paragraph.firstChild.marks.length &&
+    // A plain paragraph can escape each character once. The original length
+    // also covers any whitespace preserved before and after the paragraph.
+    source.original.length + 2 * paragraph.content.size + 2 <= maxLength
+  ) {
+    return true;
+  }
+  return source.serialize(doc).length <= maxLength;
+}
+
 export function createRichMarkdownEditor(
   host: HTMLElement,
   root: HTMLElement,
@@ -222,10 +244,8 @@ export function createRichMarkdownEditor(
             if (!transaction.docChanged) return true;
             if (!options.editable) return false;
             source.track(transaction);
-            return (
-              options.maxLength === undefined ||
-              source.serialize(transaction.doc).length <= options.maxLength
-            );
+            if (options.maxLength === undefined) return true;
+            return fitsMarkdownLength(source, transaction, options.maxLength);
           },
           state: {
             init: (_config, current) => decorations(current),
