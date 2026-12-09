@@ -1,6 +1,6 @@
 {
   "name": "deepwrite",
-  "version": "1.9.8",
+  "version": "2.0.0",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
@@ -32,7 +32,8 @@
     "pack:test:win:arm64": "node tools/run-test-package.mjs win arm64",
     "pack:test:linux": "node tools/run-test-package.mjs linux x64",
     "pack:test:mac:arm64": "node tools/run-test-package.mjs mac arm64",
-    "pack:test:mac": "node tools/run-test-package.mjs mac arm64",
+    "pack:test:mac:x64": "node tools/run-test-package.mjs mac x64",
+    "pack:test:mac": "node tools/run-test-package.mjs mac all",
     "lint:i18n": "node tools/check-i18n.mjs"
   },
   "devDependencies": {

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { generatedConfig } from "./lib/instance.mjs";
@@ -16,7 +16,15 @@ import {
 import { resolveBackupDialogPaths } from "./lib/ui.mjs";
 
 const CLI = fileURLToPath(new URL("./cli.mjs", import.meta.url));
-const home = "/Users/someone";
+const home = resolve(tmpdir(), "dwtest-example-home");
+const appData = join(
+  home,
+  process.platform === "darwin"
+    ? "Library/Application Support"
+    : process.platform === "win32"
+      ? "AppData/Roaming"
+      : ".config"
+);
 let scratch;
 
 afterEach(async () => {
@@ -26,15 +34,17 @@ afterEach(async () => {
 
 describe("test root guard", () => {
   it("defaults to ~/.deepwrite-verify", () => {
-    expect(resolveRoot({ env: {}, home })).toBe(`${home}/.deepwrite-verify`);
+    expect(resolveRoot({ env: {}, home })).toBe(
+      join(home, ".deepwrite-verify")
+    );
   });
 
   it.each([
     home,
-    "/Users",
-    `${home}/Library/Application Support/@deepwrite/desktop`,
-    `${home}/Documents/books`,
-    `${home}/.deepwrite`
+    dirname(home),
+    join(appData, "@deepwrite", "desktop"),
+    join(home, "Documents", "books"),
+    join(home, ".deepwrite")
   ])("refuses a root overlapping real data: %s", (root) => {
     expect(() => resolveRoot({ env: { DWTEST_ROOT: root }, home })).toThrow(
       expect.objectContaining({ code: "guard.unsafe_root" })

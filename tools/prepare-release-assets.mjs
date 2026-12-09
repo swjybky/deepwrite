@@ -28,15 +28,15 @@ function releaseGroups(version) {
       installers: [`${prefix}win-x64-test.exe`],
       blockmaps: [`${prefix}win-x64-test.exe.blockmap`]
     },
-    {
-      id: "mac-arm64",
+    ...["x64", "arm64"].map((arch) => ({
+      id: `mac-${arch}`,
       manifest: "latest-mac.yml",
       installers: [
-        `${prefix}mac-arm64-test.zip`,
-        `${prefix}mac-arm64-test.dmg`
+        `${prefix}mac-${arch}-test.zip`,
+        `${prefix}mac-${arch}-test.dmg`
       ],
-      blockmaps: [`${prefix}mac-arm64-test.zip.blockmap`]
-    },
+      blockmaps: [`${prefix}mac-${arch}-test.zip.blockmap`]
+    })),
     {
       id: "linux-x64",
       manifest: "latest-linux.yml",
@@ -131,10 +131,13 @@ export async function prepareReleaseAssets(input, output, version) {
       group,
       files
     );
-    if (manifests.has(group.manifest)) {
-      throw new Error(`Release 更新清单重复：${group.manifest}`);
-    }
-    manifests.set(group.manifest, manifest);
+    const previous = manifests.get(group.manifest);
+    manifests.set(
+      group.manifest,
+      previous
+        ? { ...previous, files: [...previous.files, ...manifest.files] }
+        : manifest
+    );
   }
   // Validate every platform before writing files for the upload job.
   for (const [name, file] of allFiles) {

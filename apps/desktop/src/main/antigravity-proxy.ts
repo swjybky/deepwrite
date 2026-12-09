@@ -74,14 +74,33 @@ export function envAntigravityProxyUrl(
   return undefined;
 }
 
+function isExplicitDirect(pac: string): boolean {
+  return /^\s*DIRECT\s*(?:;|$)/iu.test(pac);
+}
+
+/**
+ * Follows the OS proxy for Google endpoints. An explicit DIRECT answer means
+ * the OS routes directly (e.g. TUN mode or system proxy off), so captured env
+ * vars, which may name a stale port, are used only when the OS could not be
+ * queried at all.
+ */
 export async function resolveAntigravitySystemProxyUrl(
   resolvePac: (url: string) => Promise<string>,
   fallbackEnv?: Record<string, string | undefined>
 ): Promise<string | undefined> {
-  const proxies = await Promise.all(
+  const answers = await Promise.all(
     ANTIGRAVITY_PROXY_PROBE_URLS.map((url) =>
-      resolvePac(url).then(antigravityProxyUrl, () => undefined)
+      resolvePac(url).then(
+        (pac) => pac,
+        () => undefined
+      )
     )
   );
-  return proxies.find(Boolean) ?? envAntigravityProxyUrl(fallbackEnv);
+  for (const pac of answers) {
+    const proxyUrl = pac === undefined ? undefined : antigravityProxyUrl(pac);
+    if (proxyUrl) return proxyUrl;
+  }
+  if (answers.some((pac) => pac !== undefined && isExplicitDirect(pac)))
+    return undefined;
+  return envAntigravityProxyUrl(fallbackEnv);
 }

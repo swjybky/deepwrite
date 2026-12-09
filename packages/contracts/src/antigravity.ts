@@ -391,7 +391,6 @@ export interface AntigravityProcessEnvironmentOptions {
 
 const ANTIGRAVITY_PROXY_ENV_PATTERN =
   /^(?:(?:HTTP|HTTPS|ALL|SOCKS)_PROXY|NODE_USE_ENV_PROXY)$/iu;
-const ANTIGRAVITY_OVERRIDE_PROXY_ENV_PATTERN = /^(?:HTTP|HTTPS|ALL)_PROXY$/iu;
 
 export function createAntigravityProcessEnvironment(
   base: Record<string, string | undefined>,
@@ -428,10 +427,11 @@ export function createAntigravityProcessEnvironment(
     ) {
       continue;
     }
-    if (!useSystemProxy && ANTIGRAVITY_PROXY_ENV_PATTERN.test(key)) {
-      continue;
-    }
-    if (proxyUrl && ANTIGRAVITY_OVERRIDE_PROXY_ENV_PATTERN.test(key)) {
+    // Inherited proxy variables may carry a stale port (old shell exports, a
+    // previous proxy client, or a value resolved earlier by the main process).
+    // Only the freshly resolved URL is injected; without one, agy reads the OS
+    // proxy itself.
+    if (ANTIGRAVITY_PROXY_ENV_PATTERN.test(key)) {
       continue;
     }
     filteredEntries.push([key, value]);

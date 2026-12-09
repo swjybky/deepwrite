@@ -3,7 +3,7 @@ import { createConnection } from "node:net";
 import {
   ANTIGRAVITY_READ_FILE_HOOK_FLAG,
   runAntigravityReadFileHook
-} from "../../utilities/antigravity-read-file";
+} from "../../utilities/antigravity-read-file.ts";
 
 if (process.argv.includes(ANTIGRAVITY_READ_FILE_HOOK_FLAG)) {
   void runAntigravityReadFileHook(process.stdin, process.stdout);

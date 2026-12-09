@@ -41,7 +41,16 @@ export function applyNetworkProxyPreference(enabled: boolean): void {
   applyNodeHttpProxyEnv(enabled, capturedProxyEnv);
   if (!app.isReady()) return;
   const mode = enabled ? "system" : "direct";
-  if (requestedMode === mode) return;
+  if (requestedMode === mode) {
+    // applyNodeHttpProxyEnv just restored the captured env, dropping the URL
+    // resolved earlier; resolve again so a changed proxy port is picked up.
+    if (mode === "system") {
+      proxyUpdate = proxyUpdate
+        .catch(() => undefined)
+        .then(() => syncResolvedSystemHttpProxyEnv(generation));
+    }
+    return;
+  }
   requestedMode = mode;
   const update = proxyUpdate
     .catch(() => undefined)
