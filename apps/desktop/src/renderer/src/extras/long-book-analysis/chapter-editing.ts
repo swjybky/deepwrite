@@ -7,15 +7,144 @@ import {
 import { createId } from "@deepwrite/shared";
 
 const t = createScopedTranslator("extras.longBookAnalysis");
+const MAX_VOLUME_TITLE_LENGTH = 256;
+
+export interface AnalysisVolumeGroup {
+  key: string;
+  volume?: string;
+  startOrder: number;
+  endOrder: number;
+  chapterIds: string[];
+  chapterCount: number;
+  firstChapterId: string;
+}
 
 function normalize(
   chapters: readonly LongBookAnalysisChapter[]
 ): LongBookAnalysisChapter[] {
-  return chapters.map((chapter, index) =>
-    LongBookAnalysisChapterSchema.parse({
-      ...chapter,
+  return chapters.map((chapter, index) => {
+    const trimmedVolume = chapter.volume?.trim();
+    const { volume: _previousVolume, ...rest } = chapter;
+    return LongBookAnalysisChapterSchema.parse({
+      ...rest,
+      ...(trimmedVolume ? { volume: trimmedVolume } : {}),
       order: index + 1,
       charCount: chapter.text.replace(/\s/gu, "").length || chapter.text.length
+    });
+  });
+}
+
+function withChapterVolume(
+  chapter: LongBookAnalysisChapter,
+  volume: string | undefined
+): LongBookAnalysisChapter {
+  if (volume) return { ...chapter, volume };
+  const { volume: _removed, ...rest } = chapter;
+  return rest;
+}
+
+function normalizeVolumeRange(
+  chapters: readonly LongBookAnalysisChapter[],
+  startOrder: number,
+  endOrder: number
+): { start: number; end: number } {
+  const start = Math.trunc(startOrder);
+  const end = Math.trunc(endOrder);
+  if (
+    !Number.isFinite(startOrder) ||
+    !Number.isFinite(endOrder) ||
+    start < 1 ||
+    end < start ||
+    end > chapters.length
+  ) {
+    throw new Error(t("invalidVolumeRange"));
+  }
+  return { start, end };
+}
+
+export function groupAnalysisChaptersByVolume(
+  chapters: readonly LongBookAnalysisChapter[]
+): AnalysisVolumeGroup[] {
+  const groups: AnalysisVolumeGroup[] = [];
+  for (let index = 0; index < chapters.length; index += 1) {
+    const chapter = chapters[index]!;
+    const order = index + 1;
+    const volume = chapter.volume?.trim() || undefined;
+    const current = groups.at(-1);
+    if (!current || current.volume !== volume) {
+      groups.push({
+        key: `${groups.length}:${volume ?? ""}`,
+        ...(volume ? { volume } : {}),
+        startOrder: order,
+        endOrder: order,
+        chapterIds: [chapter.id],
+        chapterCount: 1,
+        firstChapterId: chapter.id
+      });
+    } else {
+      current.endOrder = order;
+      current.chapterIds.push(chapter.id);
+      current.chapterCount += 1;
+    }
+  }
+  return groups;
+}
+
+export function setAnalysisChapterVolumeRange(
+  chapters: readonly LongBookAnalysisChapter[],
+  startOrder: number,
+  endOrder: number,
+  volume: string
+): LongBookAnalysisChapter[] {
+  const { start, end } = normalizeVolumeRange(chapters, startOrder, endOrder);
+  const nextVolume = volume.trim();
+  if (!nextVolume) throw new Error(t("volumeTitleRequired"));
+  if (nextVolume.length > MAX_VOLUME_TITLE_LENGTH) {
+    throw new Error(t("volumeTitleTooLong"));
+  }
+  return normalize(
+    chapters.map((chapter, index) => {
+      const order = index + 1;
+      return order >= start && order <= end
+        ? withChapterVolume(chapter, nextVolume)
+        : chapter;
+    })
+  );
+}
+
+export function clearAnalysisChapterVolumeRange(
+  chapters: readonly LongBookAnalysisChapter[],
+  startOrder: number,
+  endOrder: number
+): LongBookAnalysisChapter[] {
+  const { start, end } = normalizeVolumeRange(chapters, startOrder, endOrder);
+  return normalize(
+    chapters.map((chapter, index) => {
+      const order = index + 1;
+      return order >= start && order <= end
+        ? withChapterVolume(chapter, undefined)
+        : chapter;
+    })
+  );
+}
+
+export function mergeAnalysisVolumeGroup(
+  chapters: readonly LongBookAnalysisChapter[],
+  groupKey: string,
+  direction: "previous" | "next"
+): LongBookAnalysisChapter[] {
+  const groups = groupAnalysisChaptersByVolume(chapters);
+  const index = groups.findIndex((group) => group.key === groupKey);
+  const group = groups[index];
+  if (!group) throw new Error(t("volumeGroupMissing"));
+  const adjacent = groups[direction === "previous" ? index - 1 : index + 1];
+  if (!adjacent) throw new Error(t("noAdjacentVolume"));
+  return normalize(
+    chapters.map((chapter, chapterIndex) => {
+      const order = chapterIndex + 1;
+      return order >= group.startOrder && order <= group.endOrder
+        ? withChapterVolume(chapter, adjacent.volume)
+        : chapter;
     })
   );
 }

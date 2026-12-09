@@ -9,13 +9,18 @@ import type {
 import AppIcon from "../../components/AppIcon.vue";
 import { uiMessage } from "../../ui-feedback";
 import {
+  clearAnalysisChapterVolumeRange,
   deleteAnalysisChapter,
+  groupAnalysisChaptersByVolume,
   mergeAnalysisChapter,
+  mergeAnalysisVolumeGroup,
   moveAnalysisChapter,
   renameAnalysisChapter,
   resolveMergedChapterTargetId,
+  setAnalysisChapterVolumeRange,
   shouldHandleChapterCorrectionUndoKeydown,
-  splitAnalysisChapter
+  splitAnalysisChapter,
+  type AnalysisVolumeGroup
 } from "./chapter-editing";
 import type { ReplaceAnalysisChaptersOptions } from "./long-analysis-sources";
 
@@ -46,11 +51,30 @@ const editorRoot = ref<HTMLElement | null>(null);
 const chapterList = ref<HTMLOListElement | null>(null);
 const preview = ref<HTMLTextAreaElement | null>(null);
 const draggedId = ref<string | null>(null);
+const rangeStart = ref(1);
+const rangeEnd = ref(Math.max(1, props.source.chapters.length));
+const rangeVolume = ref(props.source.chapters[0]?.volume ?? "");
+const volumeDatalistId = computed(() => `volume-options-${props.source.id}`);
 const selected = computed(
   () =>
     props.source.chapters.find((chapter) => chapter.id === selectedId.value) ??
     null
 );
+const volumeGroups = computed(() =>
+  groupAnalysisChaptersByVolume(props.source.chapters)
+);
+const existingVolumes = computed(() => {
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const chapter of props.source.chapters) {
+    const volume = chapter.volume?.trim();
+    if (!volume || seen.has(volume)) continue;
+    seen.add(volume);
+    names.push(volume);
+  }
+  return names;
+});
+const hasAnyVolume = computed(() => existingVolumes.value.length > 0);
 const pageCount = computed(() =>
   Math.max(1, Math.ceil(props.source.chapters.length / PAGE_SIZE))
 );
@@ -58,6 +82,15 @@ const visibleChapters = computed(() => {
   const start = (page.value - 1) * PAGE_SIZE;
   return props.source.chapters.slice(start, start + PAGE_SIZE);
 });
+const visibleChapterRows = computed(() =>
+  visibleChapters.value.map((chapter, index) => {
+    const previous = index > 0 ? visibleChapters.value[index - 1] : undefined;
+    const volume = chapter.volume?.trim() || undefined;
+    const previousVolume = previous?.volume?.trim() || undefined;
+    const showVolumeHeader = index === 0 || volume !== previousVolume;
+    return { chapter, volume, showVolumeHeader };
+  })
+);
 
 function syncPageToSelected(): void {
   const index = props.source.chapters.findIndex(
@@ -118,6 +151,11 @@ watch(
       props.source.chapters.some((chapter) => chapter.id === controlled)
         ? controlled
         : (props.source.chapters[0]?.id ?? "");
+    const firstGroup = volumeGroups.value[0];
+    rangeStart.value = firstGroup?.startOrder ?? 1;
+    rangeEnd.value =
+      firstGroup?.endOrder ?? Math.max(1, props.source.chapters.length);
+    rangeVolume.value = firstGroup?.volume ?? "";
     syncPageToSelected();
   }
 );
@@ -136,6 +174,12 @@ watch(
       selectedId.value =
         chapters[Math.min(index, chapters.length - 1)]?.id ?? "";
     }
+    const maxOrder = Math.max(1, chapters.length);
+    rangeStart.value = Math.max(1, Math.min(rangeStart.value, maxOrder));
+    rangeEnd.value = Math.max(
+      rangeStart.value,
+      Math.min(rangeEnd.value, maxOrder)
+    );
     syncPageToSelected();
   }
 );
@@ -270,6 +314,100 @@ async function undo(): Promise<void> {
   });
 }
 
+function formatVolumeRangeLabel(group: AnalysisVolumeGroup): string {
+  if (group.startOrder === group.endOrder) {
+    return t("volumeSingleChapterRange", {
+      order: group.startOrder.toLocaleString(locale.value)
+    });
+  }
+  return t("volumeChapterRange", {
+    start: group.startOrder.toLocaleString(locale.value),
+    end: group.endOrder.toLocaleString(locale.value),
+    count: group.chapterCount.toLocaleString(locale.value)
+  });
+}
+
+function isGroupSelected(group: AnalysisVolumeGroup): boolean {
+  const order = selected.value?.order;
+  return (
+    order !== undefined && order >= group.startOrder && order <= group.endOrder
+  );
+}
+
+function selectVolumeGroup(group: AnalysisVolumeGroup): void {
+  selectedId.value = group.firstChapterId;
+  emit("select", group.firstChapterId);
+  rangeStart.value = group.startOrder;
+  rangeEnd.value = group.endOrder;
+  rangeVolume.value = group.volume ?? "";
+}
+
+function updateRangeStart(event: Event): void {
+  const input = event.target as { value?: string } | null;
+  const parsed = Number(input?.value);
+  if (Number.isFinite(parsed)) rangeStart.value = parsed;
+}
+
+function updateRangeEnd(event: Event): void {
+  const input = event.target as { value?: string } | null;
+  const parsed = Number(input?.value);
+  if (Number.isFinite(parsed)) rangeEnd.value = parsed;
+}
+
+function updateRangeVolume(event: Event): void {
+  const input = event.target as { value?: string } | null;
+  if (typeof input?.value === "string") rangeVolume.value = input.value;
+}
+
+async function applyVolumeRange(): Promise<void> {
+  if (props.disabled) return;
+  await runWithFocusPreserved(() => {
+    apply(
+      () =>
+        setAnalysisChapterVolumeRange(
+          props.source.chapters,
+          Number(rangeStart.value),
+          Number(rangeEnd.value),
+          rangeVolume.value
+        ),
+      {
+        beforeSelectedChapterId: selectedId.value,
+        afterSelectedChapterId: selectedId.value
+      }
+    );
+  });
+}
+
+async function clearVolumeRange(start: number, end: number): Promise<void> {
+  if (props.disabled) return;
+  await runWithFocusPreserved(() => {
+    apply(
+      () => clearAnalysisChapterVolumeRange(props.source.chapters, start, end),
+      {
+        beforeSelectedChapterId: selectedId.value,
+        afterSelectedChapterId: selectedId.value
+      }
+    );
+  });
+}
+
+async function mergeVolume(
+  group: AnalysisVolumeGroup,
+  direction: "previous" | "next"
+): Promise<void> {
+  if (props.disabled) return;
+  await runWithFocusPreserved(() => {
+    apply(
+      () =>
+        mergeAnalysisVolumeGroup(props.source.chapters, group.key, direction),
+      {
+        beforeSelectedChapterId: selectedId.value,
+        afterSelectedChapterId: selectedId.value
+      }
+    );
+  });
+}
+
 function handleKeydown(event: KeyboardEvent): void {
   if (props.disabled) return;
   if (
@@ -312,6 +450,133 @@ function handleKeydown(event: KeyboardEvent): void {
       </p>
     </div>
 
+    <div class="volume-manager">
+      <div class="volume-manager-header">
+        <div class="volume-manager-title">
+          <strong>{{ t("volumeStructure") }}</strong>
+          <span class="volume-count-pill">{{
+            t("volumeGroupCount", {
+              count: volumeGroups.length.toLocaleString(locale)
+            })
+          }}</span>
+        </div>
+        <button
+          type="button"
+          class="volume-secondary-button"
+          :disabled="disabled || !hasAnyVolume"
+          @click="clearVolumeRange(1, source.chapters.length)"
+        >
+          {{ t("clearAllVolumes") }}
+        </button>
+      </div>
+
+      <ul class="volume-group-list" :aria-label="t('volumeGroupsList')">
+        <li
+          v-for="(group, groupIndex) in volumeGroups"
+          :key="group.key"
+          class="volume-group-item"
+          :class="{
+            'is-active': isGroupSelected(group),
+            'is-unassigned': !group.volume
+          }"
+        >
+          <button
+            type="button"
+            class="volume-group-select"
+            @click="selectVolumeGroup(group)"
+          >
+            <span class="volume-group-name">{{
+              group.volume || t("unassignedVolume")
+            }}</span>
+            <small class="volume-group-range">{{
+              formatVolumeRangeLabel(group)
+            }}</small>
+          </button>
+          <div class="volume-group-actions">
+            <button
+              type="button"
+              :disabled="disabled || groupIndex <= 0"
+              @click="mergeVolume(group, 'previous')"
+            >
+              {{ t("mergeVolumeIntoPrevious") }}
+            </button>
+            <button
+              type="button"
+              :disabled="disabled || groupIndex >= volumeGroups.length - 1"
+              @click="mergeVolume(group, 'next')"
+            >
+              {{ t("mergeVolumeIntoNext") }}
+            </button>
+            <button
+              type="button"
+              :disabled="disabled || !group.volume"
+              @click="clearVolumeRange(group.startOrder, group.endOrder)"
+            >
+              {{ t("clearVolumeGroup") }}
+            </button>
+          </div>
+        </li>
+      </ul>
+
+      <div class="volume-range-form">
+        <input
+          :value="rangeStart"
+          type="number"
+          class="volume-range-number"
+          :min="1"
+          :max="source.chapters.length"
+          :disabled="disabled"
+          :aria-label="t('volumeRangeStart')"
+          @input="updateRangeStart"
+        />
+        <span class="volume-range-separator">{{ t("to") }}</span>
+        <input
+          :value="rangeEnd"
+          type="number"
+          class="volume-range-number"
+          :min="1"
+          :max="source.chapters.length"
+          :disabled="disabled"
+          :aria-label="t('volumeRangeEnd')"
+          @input="updateRangeEnd"
+        />
+        <input
+          :value="rangeVolume"
+          type="text"
+          class="volume-name-input"
+          :disabled="disabled"
+          :list="volumeDatalistId"
+          :aria-label="t('volumeName')"
+          :placeholder="t('volumeNamePlaceholder')"
+          @input="updateRangeVolume"
+          @keydown.enter.prevent="applyVolumeRange"
+        />
+        <datalist :id="volumeDatalistId">
+          <option
+            v-for="volumeName in existingVolumes"
+            :key="volumeName"
+            :value="volumeName"
+          />
+        </datalist>
+        <button
+          type="button"
+          class="analysis-primary-button volume-apply-button"
+          :disabled="disabled"
+          @click="applyVolumeRange"
+        >
+          {{ t("applyVolumeRange") }}
+        </button>
+        <button
+          type="button"
+          class="volume-secondary-button"
+          :disabled="disabled"
+          @click="clearVolumeRange(Number(rangeStart), Number(rangeEnd))"
+        >
+          {{ t("clearRangeVolume") }}
+        </button>
+      </div>
+    </div>
+
     <div class="chapter-editor-grid">
       <div class="chapter-list-pane">
         <div class="chapter-page-bar">
@@ -328,65 +593,75 @@ function handleKeydown(event: KeyboardEvent): void {
           </button>
         </div>
         <ol ref="chapterList" class="chapter-list">
-          <li
-            v-for="chapter in visibleChapters"
-            :key="chapter.id"
-            :class="{ 'is-selected': chapter.id === selectedId }"
-            :draggable="!disabled"
-            @dragstart="draggedId = chapter.id"
-            @dragover.prevent
-            @drop="dropOn(chapter.id)"
-          >
-            <button
-              class="chapter-select"
-              type="button"
-              @click="selectChapter(chapter)"
+          <template v-for="row in visibleChapterRows" :key="row.chapter.id">
+            <li
+              v-if="row.showVolumeHeader"
+              class="chapter-volume-heading"
+              :class="{ 'is-unassigned': !row.volume }"
             >
-              <AppIcon name="more" :size="13" />
-              <span>{{ chapter.order }}</span>
-            </button>
-            <input
-              :value="chapter.title"
-              :disabled="disabled"
-              :aria-label="t('chapterTitle')"
-              @change="rename(chapter, $event)"
-            />
-            <small>{{
-              t("characterCount", {
-                count: chapter.charCount.toLocaleString(locale)
-              })
-            }}</small>
-            <button
-              type="button"
-              :disabled="disabled || chapter.order <= 1"
-              :aria-label="t('moveChapterUp')"
-              @click="move(chapter.id, -1)"
+              <span>{{ row.volume || t("unassignedVolume") }}</span>
+            </li>
+            <li
+              class="chapter-item"
+              :class="{ 'is-selected': row.chapter.id === selectedId }"
+              :draggable="!disabled"
+              @dragstart="draggedId = row.chapter.id"
+              @dragover.prevent
+              @drop="dropOn(row.chapter.id)"
             >
-              ↑
-            </button>
-            <button
-              type="button"
-              :disabled="disabled || chapter.order >= source.chapters.length"
-              :aria-label="t('moveChapterDown')"
-              @click="move(chapter.id, 1)"
-            >
-              ↓
-            </button>
-            <button
-              class="chapter-delete-button"
-              type="button"
-              :disabled="disabled || source.chapters.length <= 1"
-              :aria-label="t('deleteChapter')"
-              :title="
-                source.chapters.length <= 1
-                  ? t('keepOneChapter')
-                  : t('deleteChapter')
-              "
-              @click="remove(chapter.id)"
-            >
-              <AppIcon name="trash" :size="16" />
-            </button>
-          </li>
+              <button
+                class="chapter-select"
+                type="button"
+                @click="selectChapter(row.chapter)"
+              >
+                <AppIcon name="more" :size="13" />
+                <span>{{ row.chapter.order }}</span>
+              </button>
+              <input
+                :value="row.chapter.title"
+                :disabled="disabled"
+                :aria-label="t('chapterTitle')"
+                @change="rename(row.chapter, $event)"
+              />
+              <small>{{
+                t("characterCount", {
+                  count: row.chapter.charCount.toLocaleString(locale)
+                })
+              }}</small>
+              <button
+                type="button"
+                :disabled="disabled || row.chapter.order <= 1"
+                :aria-label="t('moveChapterUp')"
+                @click="move(row.chapter.id, -1)"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                :disabled="
+                  disabled || row.chapter.order >= source.chapters.length
+                "
+                :aria-label="t('moveChapterDown')"
+                @click="move(row.chapter.id, 1)"
+              >
+                ↓
+              </button>
+              <button
+                class="chapter-delete-button"
+                type="button"
+                :disabled="disabled || source.chapters.length <= 1"
+                :aria-label="t('deleteChapter')"
+                :title="
+                  source.chapters.length <= 1
+                    ? t('keepOneChapter')
+                    : t('deleteChapter')
+                "
+                @click="remove(row.chapter.id)"
+              >
+                <AppIcon name="trash" :size="16" />
+              </button>
+            </li>
+          </template>
         </ol>
       </div>
 
@@ -455,6 +730,145 @@ function handleKeydown(event: KeyboardEvent): void {
 .chapter-editor:focus {
   outline: none;
 }
+.volume-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px solid var(--theme-line-soft);
+  border-radius: 12px;
+  background: var(--surface-main);
+}
+.volume-manager-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.volume-manager-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.volume-count-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.volume-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 170px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.volume-group-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--theme-line-soft);
+  border-radius: 9px;
+  background: var(--surface-muted);
+}
+.volume-group-item.is-active {
+  border-color: var(--theme-accent, var(--text-secondary));
+  background: var(--surface-selected);
+}
+.volume-group-select {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 200px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.volume-group-name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.volume-group-item.is-unassigned .volume-group-name {
+  color: var(--text-secondary);
+  font-style: italic;
+}
+.volume-group-range {
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+.volume-group-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.volume-group-actions button,
+.volume-secondary-button {
+  padding: 4px 8px;
+  border: 1px solid var(--theme-line-soft);
+  border-radius: 7px;
+  background: var(--surface-main);
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.volume-group-actions button:disabled,
+.volume-secondary-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.volume-range-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.volume-range-number,
+.volume-name-input {
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--theme-line-soft);
+  border-radius: 8px;
+  background: var(--surface-muted);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+}
+.volume-range-number {
+  width: 72px;
+}
+.volume-range-separator {
+  color: var(--text-tertiary);
+  font-size: 13px;
+}
+.volume-name-input {
+  flex: 1 1 200px;
+  min-width: 160px;
+}
+.volume-apply-button {
+  height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
 .chapter-editor-grid {
   display: grid;
   grid-template-columns: minmax(290px, 0.8fr) minmax(360px, 1.2fr);
@@ -491,7 +905,25 @@ function handleKeydown(event: KeyboardEvent): void {
   padding: 6px;
   list-style: none;
 }
-.chapter-list li {
+.chapter-list li.chapter-volume-heading {
+  display: flex;
+  align-items: center;
+  margin: 6px 2px 2px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.chapter-list li.chapter-volume-heading:first-child {
+  margin-top: 2px;
+}
+.chapter-list li.chapter-volume-heading.is-unassigned {
+  color: var(--text-tertiary);
+  font-weight: 500;
+}
+.chapter-list li.chapter-item {
   display: grid;
   grid-template-columns: 46px minmax(120px, 1fr) auto repeat(3, 28px);
   gap: 5px;
@@ -500,7 +932,7 @@ function handleKeydown(event: KeyboardEvent): void {
   padding: 5px;
   border-radius: 8px;
 }
-.chapter-list li.is-selected {
+.chapter-list li.chapter-item.is-selected {
   background: var(--surface-selected);
 }
 .chapter-list .chapter-delete-button {

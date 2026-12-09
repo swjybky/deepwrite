@@ -3,10 +3,14 @@ import type { LongBookAnalysisChapter } from "@deepwrite/contracts/renderer";
 import { splitDecompositionChunks } from "@deepwrite/contracts/renderer";
 import { buildAnalysisSegments } from "./batching";
 import {
+  clearAnalysisChapterVolumeRange,
+  groupAnalysisChaptersByVolume,
   mergeAnalysisChapter,
+  mergeAnalysisVolumeGroup,
   moveAnalysisChapter,
   renameAnalysisChapter,
   resolveMergedChapterTargetId,
+  setAnalysisChapterVolumeRange,
   shouldHandleChapterCorrectionUndoKeydown,
   splitAnalysisChapter
 } from "./chapter-editing";
@@ -271,5 +275,151 @@ describe("long-book analysis chapter correction", () => {
         false
       )
     ).toBe(false);
+  });
+
+  it("groups contiguous volumes and supports batch range assignment, merging, and clearing", () => {
+    const book: LongBookAnalysisChapter[] = [
+      {
+        id: "c1",
+        order: 1,
+        title: "第一章",
+        volume: "第一卷 雾港",
+        sourceName: "book.txt",
+        text: "正文一。",
+        charCount: 4
+      },
+      {
+        id: "c2",
+        order: 2,
+        title: "第二章",
+        volume: "第一卷 雾港",
+        sourceName: "book.txt",
+        text: "正文二。",
+        charCount: 4
+      },
+      {
+        id: "c3",
+        order: 3,
+        title: "第三章",
+        volume: "第一卷轴已经烧毁。",
+        sourceName: "book.txt",
+        text: "正文三。",
+        charCount: 4
+      },
+      {
+        id: "c4",
+        order: 4,
+        title: "第四章",
+        volume: "第二卷 远海",
+        sourceName: "book.txt",
+        text: "正文四。",
+        charCount: 4
+      },
+      {
+        id: "c5",
+        order: 5,
+        title: "第五章",
+        sourceName: "book.txt",
+        text: "正文五。",
+        charCount: 4
+      }
+    ];
+
+    const initialGroups = groupAnalysisChaptersByVolume(book);
+    expect(
+      initialGroups.map(({ volume, startOrder, endOrder, chapterCount }) => ({
+        volume,
+        startOrder,
+        endOrder,
+        chapterCount
+      }))
+    ).toEqual([
+      { volume: "第一卷 雾港", startOrder: 1, endOrder: 2, chapterCount: 2 },
+      {
+        volume: "第一卷轴已经烧毁。",
+        startOrder: 3,
+        endOrder: 3,
+        chapterCount: 1
+      },
+      { volume: "第二卷 远海", startOrder: 4, endOrder: 4, chapterCount: 1 },
+      { volume: undefined, startOrder: 5, endOrder: 5, chapterCount: 1 }
+    ]);
+
+    const mergedPrev = mergeAnalysisVolumeGroup(
+      book,
+      initialGroups[1]!.key,
+      "previous"
+    );
+    expect(mergedPrev.map((chapter) => chapter.volume)).toEqual([
+      "第一卷 雾港",
+      "第一卷 雾港",
+      "第一卷 雾港",
+      "第二卷 远海",
+      undefined
+    ]);
+
+    const mergedNext = mergeAnalysisVolumeGroup(
+      book,
+      initialGroups[1]!.key,
+      "next"
+    );
+    expect(mergedNext.map((chapter) => chapter.volume)).toEqual([
+      "第一卷 雾港",
+      "第一卷 雾港",
+      "第二卷 远海",
+      "第二卷 远海",
+      undefined
+    ]);
+
+    const rangeAssigned = setAnalysisChapterVolumeRange(
+      mergedPrev,
+      4,
+      5,
+      "  第二卷 远海归途  "
+    );
+    expect(rangeAssigned.map((chapter) => chapter.volume)).toEqual([
+      "第一卷 雾港",
+      "第一卷 雾港",
+      "第一卷 雾港",
+      "第二卷 远海归途",
+      "第二卷 远海归途"
+    ]);
+    const chunks = splitDecompositionChunks(rangeAssigned, {
+      contextWindow: 128_000,
+      maxTokens: 8192
+    });
+    expect(
+      chunks.map((chunk) => ({
+        volume: chunk.volume,
+        count: chunk.chapterIds.length
+      }))
+    ).toEqual([
+      { volume: "第一卷 雾港", count: 3 },
+      { volume: "第二卷 远海归途", count: 2 }
+    ]);
+
+    const clearedPartial = clearAnalysisChapterVolumeRange(rangeAssigned, 4, 5);
+    expect(clearedPartial[3]?.volume).toBeUndefined();
+    expect(clearedPartial[4]?.volume).toBeUndefined();
+    expect(clearedPartial[0]?.volume).toBe("第一卷 雾港");
+
+    const clearedAll = clearAnalysisChapterVolumeRange(
+      rangeAssigned,
+      1,
+      rangeAssigned.length
+    );
+    expect(clearedAll.every((chapter) => chapter.volume === undefined)).toBe(
+      true
+    );
+
+    expect(() => setAnalysisChapterVolumeRange(book, 3, 2, "第一卷")).toThrow();
+    expect(() => setAnalysisChapterVolumeRange(book, 1, 9, "第一卷")).toThrow();
+    expect(() => setAnalysisChapterVolumeRange(book, 1, 2, "   ")).toThrow();
+    expect(() =>
+      mergeAnalysisVolumeGroup(book, initialGroups[0]!.key, "previous")
+    ).toThrow();
+    expect(() =>
+      mergeAnalysisVolumeGroup(book, initialGroups.at(-1)!.key, "next")
+    ).toThrow();
   });
 });
