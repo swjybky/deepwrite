@@ -235,11 +235,38 @@ function simulateLongWorkspaceOperations(
   });
 }
 
+function jsonValuesEqual(expected: unknown, actual: unknown): boolean {
+  if (expected === actual) return true;
+  if (expected === null || actual === null) return false;
+  if (typeof expected !== "object" || typeof actual !== "object") return false;
+  if (Array.isArray(expected) || Array.isArray(actual)) {
+    if (!Array.isArray(expected) || !Array.isArray(actual)) return false;
+    if (expected.length !== actual.length) return false;
+    return expected.every((item, index) =>
+      jsonValuesEqual(item, actual[index])
+    );
+  }
+  const expectedRecord = expected as Record<string, unknown>;
+  const actualRecord = actual as Record<string, unknown>;
+  const expectedKeys = Object.keys(expectedRecord).filter(
+    (key) => expectedRecord[key] !== undefined
+  );
+  const actualKeys = Object.keys(actualRecord).filter(
+    (key) => actualRecord[key] !== undefined
+  );
+  if (expectedKeys.length !== actualKeys.length) return false;
+  return expectedKeys.every(
+    (key) =>
+      Object.prototype.hasOwnProperty.call(actualRecord, key) &&
+      jsonValuesEqual(expectedRecord[key], actualRecord[key])
+  );
+}
+
 function impactConfirmationsMatch(
   expected: LongWorkspaceImpactConfirmation,
   actual: LongWorkspaceImpactConfirmation
 ): boolean {
-  return JSON.stringify(expected) === JSON.stringify(actual);
+  return jsonValuesEqual(expected, actual);
 }
 
 /**
