@@ -15,6 +15,9 @@ type ManagementContext = Parameters<typeof applyHistoryRecord>[0] &
   Pick<
     AgentConversationContext,
     | "history"
+    | "pendingAttemptId"
+    | "submitting"
+    | "activeRunId"
     | "nextConversationTimestamp"
     | "emitPersistenceSnapshot"
     | "deferredPersistenceSessions"
@@ -125,25 +128,48 @@ export function createHistoryManagement(
     // Also release a deferred queue entry when an inactive session had no late edits.
     ctx.emitPersistenceSnapshot();
   }
-  async function deleteConversation(sessionId: string): Promise<boolean> {
-    if (!backend || ctx.isBusy.value || !ctx.persistenceNotificationsEnabled)
+  function isActiveSessionRunning(): boolean {
+    return (
+      ctx.pendingAttemptId.value !== null ||
+      ctx.submitting.value ||
+      ctx.activeRunId.value !== null
+    );
+  }
+  function canManageSession(sessionId: string): boolean {
+    if (!ctx.persistenceNotificationsEnabled) return false;
+    if (ctx.historyOperationPending.value) return false;
+    if (sessionId === ctx.sessionId.value && isActiveSessionRunning())
       return false;
-    ctx.epoch++;
+    return true;
+  }
+  async function flushInactiveSession(sessionId: string): Promise<void> {
+    if (!ctx.persistenceJournal.hasPendingChanges(sessionId)) return;
+    await ctx.options.flushPersistence?.({
+      allowDeferred: true,
+      until: () => !ctx.persistenceJournal.hasPendingChanges(sessionId)
+    });
+  }
+  async function deleteConversation(sessionId: string): Promise<boolean> {
+    if (!backend || !canManageSession(sessionId)) return false;
+    const managingActive = sessionId === ctx.sessionId.value;
+    if (managingActive) ctx.epoch++;
     ctx.historyOperationPending.value = true;
     try {
       let deletion = pendingDeletions.get(sessionId);
       if (!deletion) {
-        await ctx.options.flushPersistence?.({ allowDeferred: true });
-        const nextId =
-          ctx.sessionId.value === sessionId
-            ? ctx.history.value.find(
-                (item) =>
-                  item.sessionId !== sessionId &&
-                  !pendingDeletions.has(item.sessionId)
-              )?.sessionId
-            : undefined;
-        const successor = nextId ? await loader.loadRecord(nextId) : undefined;
-        await ctx.options.flushPersistence?.({ allowDeferred: true });
+        let successor: AgentConversationPersistenceRecord | undefined;
+        if (managingActive) {
+          await ctx.options.flushPersistence?.({ allowDeferred: true });
+          const nextId = ctx.history.value.find(
+            (item) =>
+              item.sessionId !== sessionId &&
+              !pendingDeletions.has(item.sessionId)
+          )?.sessionId;
+          successor = nextId ? await loader.loadRecord(nextId) : undefined;
+          await ctx.options.flushPersistence?.({ allowDeferred: true });
+        } else {
+          await flushInactiveSession(sessionId);
+        }
         deletion = {
           revision: ctx.persistenceMutationRevision,
           ...(successor ? { successor } : {})
@@ -173,14 +199,18 @@ export function createHistoryManagement(
     }
   }
   async function restoreConversation(sessionId: string): Promise<boolean> {
-    if (!backend || ctx.isBusy.value || !ctx.persistenceNotificationsEnabled)
-      return false;
+    if (!backend || !canManageSession(sessionId)) return false;
     if (pendingDeletions.has(sessionId))
       throw new HistoryPersistenceDeferredError([sessionId]);
-    ctx.epoch++;
+    const managingActive = sessionId === ctx.sessionId.value;
+    if (managingActive) ctx.epoch++;
     ctx.historyOperationPending.value = true;
     try {
-      await ctx.options.flushPersistence?.({ allowDeferred: true });
+      if (managingActive) {
+        await ctx.options.flushPersistence?.({ allowDeferred: true });
+      } else {
+        await flushInactiveSession(sessionId);
+      }
       const record = await validateHistoryRecord(
         await backend.restore(sessionId),
         sessionId

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createEnvelope } from "@deepwrite/contracts";
 import {
   useAgentConversation,
   type AgentConversationController,
@@ -7,6 +8,12 @@ import {
 import { deferred } from "./conversation-history-reader/reader.test-support";
 import { historyItemFor } from "./agent-conversation/conversation-history";
 import { HistoryDeletionNotCommittedError } from "./agent-conversation/history-management-errors";
+import {
+  createDeferredApi,
+  document,
+  eventOptions,
+  runtime
+} from "./useAgentConversation.test-support";
 
 const controllers: AgentConversationController[] = [];
 afterEach(() => {
@@ -211,6 +218,109 @@ describe("acknowledged conversation history management", () => {
     expect(await controller.deleteConversation("missing")).toBe(false);
     expect(await controller.restoreConversation("missing")).toBe(false);
     expect(await controller.listDeletedConversations()).toEqual([]);
+  });
+
+  it("archives and restores inactive sessions while the active session is submitting or running without disrupting it", async () => {
+    const agent = createDeferredApi();
+    const first = record("first", "2026-09-11T02:00:00.000Z");
+    const second = record("second", "2026-09-11T01:00:00.000Z");
+    const third = record("third", "2026-09-11T00:30:00.000Z");
+    const backend = {
+      delete: vi
+        .fn<(id: string) => Promise<void>>()
+        .mockResolvedValue(undefined),
+      restore: vi
+        .fn<(id: string) => Promise<AgentConversationPersistenceRecord>>()
+        .mockResolvedValue(second),
+      listDeleted: vi
+        .fn()
+        .mockResolvedValue([historyItemFor(second, first.sessionId)])
+    };
+    const flush = vi.fn(async () => {
+      const changes = controller.capturePersistenceChanges();
+      controller.acknowledgePersistenceChanges(changes.revision);
+    });
+    const controller = useAgentConversation({
+      api: () => agent.api,
+      flushPersistence: flush,
+      historyManagement: backend,
+      initialPersistenceSnapshot: {
+        version: 1,
+        activeSessionId: first.sessionId,
+        conversations: [first, second, third]
+      }
+    });
+    controller.initializePersistenceBaseline();
+    controllers.push(controller);
+
+    controller.draft.value = "继续推进剧情";
+    const sending = controller.sendMessage(document);
+    await vi.waitFor(() => expect(agent.promptCount()).toBe(1));
+
+    // While the active session is still awaiting acceptance, archiving an idle
+    // session succeeds without invalidating the in-flight send epoch.
+    expect(await controller.deleteConversation("first")).toBe(false);
+    expect(await controller.deleteConversation("second")).toBe(true);
+    expect(backend.delete).toHaveBeenCalledExactlyOnceWith("second");
+    expect(controller.history.value.map((item) => item.sessionId)).toEqual([
+      "first",
+      "third"
+    ]);
+
+    agent.resolveAccepted(0, {
+      sessionId: "first",
+      runId: "run-active",
+      acceptedAt: "2026-09-11T02:00:01.000Z",
+      runtime
+    });
+    await sending;
+    expect(controller.activeRunId.value).toBe("run-active");
+    expect(controller.sessionId.value).toBe("first");
+
+    // While actively streaming, archiving another idle session still succeeds
+    // and blocks concurrent history operations until it finishes.
+    const thirdAck = deferred<void>();
+    backend.delete.mockReturnValueOnce(thirdAck.promise);
+    const archivingThird = controller.deleteConversation("third");
+    await vi.waitFor(() => expect(backend.delete).toHaveBeenCalledTimes(2));
+    expect(await controller.deleteConversation("third")).toBe(false);
+    expect(await controller.deleteConversation("first")).toBe(false);
+    thirdAck.resolve();
+    expect(await archivingThird).toBe(true);
+    expect(controller.history.value.map((item) => item.sessionId)).toEqual([
+      "first"
+    ]);
+
+    // Restoring an archived session also works while the active session runs.
+    expect(await controller.restoreConversation("second")).toBe(true);
+    expect(controller.history.value.map((item) => item.sessionId)).toContain(
+      "second"
+    );
+
+    // Streaming events and stop control remain intact on the running session.
+    controller.handleEvent(
+      createEnvelope(
+        "agent.message_delta",
+        {
+          sessionId: "first",
+          runId: "run-active",
+          messageId: "assistant-1",
+          delta: "实时输出片段",
+          runtime
+        },
+        eventOptions("first", "run-active", "evt-active-delta")
+      )
+    );
+    expect(await controller.stopGeneration()).toBe(true);
+    expect(agent.aborts).toEqual([{ sessionId: "first", runId: "run-active" }]);
+    expect(controller.activeRunId.value).toBeNull();
+    expect(
+      controller.messages.value.some(
+        (message) =>
+          message.role === "assistant" &&
+          message.content.includes("实时输出片段")
+      )
+    ).toBe(true);
   });
 });
 

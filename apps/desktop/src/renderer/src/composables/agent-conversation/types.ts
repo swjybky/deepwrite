@@ -52,7 +52,10 @@ export interface UseAgentConversationOptions {
    * eager snapshot callback above.
    */
   onPersistenceChange?: () => void | Promise<void>;
-  flushPersistence?: (options?: { allowDeferred?: boolean }) => Promise<void>;
+  flushPersistence?: (options?: {
+    allowDeferred?: boolean;
+    until?: () => boolean;
+  }) => Promise<void>;
   loadHistoryRecord?: (
     sessionId: string
   ) => Promise<AgentConversationPersistenceRecord>;

@@ -17,6 +17,8 @@ export interface ConversationPersistenceWork {
 
 export interface ConversationPersistenceFlushOptions {
   allowDeferred?: boolean;
+  /** Stops draining once a targeted session has been acknowledged. */
+  until?: () => boolean;
 }
 
 export interface ConversationPersistenceProgress {
@@ -147,11 +149,13 @@ export function createConversationPersistenceQueue(hooks: QueueHooks) {
   ): Promise<void> {
     const queue = queues.get(key);
     if (!queue) return;
+    if (options.until?.()) return;
     clearTimer(queue);
     hooks.changed();
     queue.explicitFlushDepth += 1;
     try {
       while (queue.pending || queue.retry || queue.inFlight) {
+        if (options.until?.()) break;
         clearTimer(queue);
         if (!queue.inFlight) {
           if (!adapter)
@@ -162,9 +166,18 @@ export function createConversationPersistenceQueue(hooks: QueueHooks) {
         }
         await queue.inFlight;
         if (queue.lastError !== undefined) throw queue.lastError;
+        if (options.until?.()) break;
       }
     } finally {
       queue.explicitFlushDepth -= 1;
+      if (
+        (queue.pending || queue.retry) &&
+        !queue.inFlight &&
+        queue.timer === undefined &&
+        queue.lastError === undefined
+      ) {
+        scheduleTimer(queue, Math.min(debounceMs, 250));
+      }
     }
     if (queue.lastError !== undefined) throw queue.lastError;
     if (queue.deferredError && !options.allowDeferred)

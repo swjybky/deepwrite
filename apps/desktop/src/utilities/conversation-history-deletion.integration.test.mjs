@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ConversationHistoryBatchSchema,
-  ConversationHistoryStageSchema
+  ConversationHistoryStageSchema,
+  createEnvelope
 } from "@deepwrite/contracts";
 import { ConversationDatabase } from "./conversation-storage/database";
 import { createConversationHistoryWrite } from "../renderer/src/utils/conversationHistoryWriter";
@@ -15,6 +16,7 @@ import { useAgentConversation } from "../renderer/src/composables/useAgentConver
 import {
   createDeferredApi,
   document,
+  eventOptions,
   runtime
 } from "../renderer/src/composables/useAgentConversation.test-support";
 
@@ -296,5 +298,103 @@ describe("pending deletion recovery through the real per-scope queue", () => {
         batch.operations.some((op) => op.type === "setDeleted")
       )
     ).toBe(true);
+  });
+
+  it("archives an idle session with unflushed pending edits while another session in the same scope is actively streaming", async () => {
+    const { database, api, state, controller, agent, read } = await fixture();
+    // Make deletion commits succeed on the first attempt for this test.
+    api.commit.mockImplementation(async (batch) =>
+      database.commit(ConversationHistoryBatchSchema.parse(batch))
+    );
+
+    // Leave an unflushed local edit on "second", then start a brand-new session
+    // via newConversation() (which does not synchronously flush "second").
+    expect(await controller.openConversation("second")).toBe(true);
+    controller.draft.value = "second unflushed draft";
+    controller.newConversation();
+    const activeSessionId = controller.sessionId.value;
+    expect(activeSessionId).not.toBe("first");
+    expect(activeSessionId).not.toBe("second");
+
+    // Start an active streaming run on the new session.
+    controller.draft.value = "帮我润色这段开场";
+    const sending = controller.sendMessage(document);
+    await vi.waitFor(() => expect(agent.promptCount()).toBe(1));
+    agent.resolveAccepted(0, {
+      sessionId: activeSessionId,
+      runId: "run-streaming",
+      acceptedAt: date,
+      runtime
+    });
+    await sending;
+
+    controller.handleEvent(
+      createEnvelope(
+        "agent.message_delta",
+        {
+          sessionId: activeSessionId,
+          runId: "run-streaming",
+          messageId: "assistant-stream",
+          delta: "第一段实时流式文本",
+          runtime
+        },
+        eventOptions(activeSessionId, "run-streaming", "evt-stream-1")
+      )
+    );
+
+    // Archiving the running active session is still blocked.
+    expect(await controller.deleteConversation(activeSessionId)).toBe(false);
+    // Archiving the idle session with unflushed edits flushes it and archives it cleanly.
+    expect(await controller.deleteConversation("second")).toBe(true);
+    // Archiving another clean idle session also succeeds immediately.
+    expect(await controller.deleteConversation("first")).toBe(true);
+    expect(controller.sessionId.value).toBe(activeSessionId);
+    expect(controller.activeRunId.value).toBe("run-streaming");
+    expect(database.session({ key, sessionId: "second" })).toMatchObject({
+      deleted: true
+    });
+    expect((await read("second", true)).draft).toBe("second unflushed draft");
+    expect(database.session({ key, sessionId: "first" })).toMatchObject({
+      deleted: true
+    });
+
+    // The active run continues receiving deltas and completes cleanly.
+    controller.handleEvent(
+      createEnvelope(
+        "agent.message_delta",
+        {
+          sessionId: activeSessionId,
+          runId: "run-streaming",
+          messageId: "assistant-stream",
+          delta: "，第二段继续输出",
+          runtime
+        },
+        eventOptions(activeSessionId, "run-streaming", "evt-stream-2")
+      )
+    );
+    controller.handleEvent(
+      createEnvelope(
+        "agent.message_completed",
+        {
+          sessionId: activeSessionId,
+          runId: "run-streaming",
+          messageId: "assistant-stream",
+          role: "assistant",
+          content: "第一段实时流式文本，第二段继续输出",
+          runtime
+        },
+        eventOptions(activeSessionId, "run-streaming", "evt-stream-done")
+      )
+    );
+    expect(controller.activeRunId.value).toBeNull();
+    expect(
+      controller.messages.value.find(
+        (message) => message.id === "assistant-stream"
+      )?.content
+    ).toBe("第一段实时流式文本，第二段继续输出");
+    await state.flushPersistence(key);
+    expect((await read(activeSessionId)).messages.at(-1)?.content).toBe(
+      "第一段实时流式文本，第二段继续输出"
+    );
   });
 });

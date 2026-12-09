@@ -25,7 +25,10 @@ export interface ConversationControllerPersistenceHooks extends Pick<
   UseAgentConversationOptions,
   "loadHistoryRecord" | "historyManagement" | "externalAgentWorkId"
 > {
-  flushPersistence?(options?: { allowDeferred?: boolean }): Promise<void>;
+  flushPersistence?(options?: {
+    allowDeferred?: boolean;
+    until?: () => boolean;
+  }): Promise<void>;
   onPersistenceChange(): void | Promise<void>;
   onPersistenceRemove(): void | Promise<void>;
 }
@@ -73,7 +76,7 @@ export interface ConversationRuntimeRegistryStorePort {
   ): void;
   flushPersistence?(
     key?: string,
-    options?: { allowDeferred?: boolean }
+    options?: { allowDeferred?: boolean; until?: () => boolean }
   ): Promise<void>;
   schedulePersistence<Value>(key: string, value: Value): void;
   schedulePersistenceFactory(key: string, valueFactory: () => unknown): void;

@@ -111,4 +111,46 @@ describe("durable conversation save progress", () => {
     expect(save).toHaveBeenCalledWith("history", { revision: 20 });
     state.disconnect();
   });
+
+  it("stops an explicit flush once until() is satisfied while keeping trailing saves scheduled", async () => {
+    vi.useFakeTimers();
+    const state = createConversationPersistenceState();
+    const firstSave = deferred();
+    const savedRevisions: number[] = [];
+    let targetAcknowledged = false;
+    state.configurePersistenceAdapter(
+      {
+        load: async () => undefined,
+        save: async (_key, value) => {
+          const revision = (value as { revision: number }).revision;
+          savedRevisions.push(revision);
+          if (revision === 1) await firstSave.promise;
+        }
+      },
+      { debounceMs: 500 }
+    );
+    state.schedulePersistenceWork("history", () => ({
+      async save(adapter) {
+        await adapter.save("history", { revision: 1 });
+      },
+      confirmed() {
+        targetAcknowledged = true;
+      }
+    }));
+    const flushing = state.flushPersistence("history", {
+      allowDeferred: true,
+      until: () => targetAcknowledged
+    });
+    await Promise.resolve();
+    // Simulate a running session continuously scheduling new deltas while save #1 is in flight.
+    state.schedulePersistence("history", { revision: 2 });
+    firstSave.resolve();
+    await flushing;
+    expect(targetAcknowledged).toBe(true);
+    expect(savedRevisions).toEqual([1]);
+    // The trailing delta from the running session must still flush on its timer.
+    await vi.advanceTimersByTimeAsync(500);
+    expect(savedRevisions).toEqual([1, 2]);
+    state.disconnect();
+  });
 });

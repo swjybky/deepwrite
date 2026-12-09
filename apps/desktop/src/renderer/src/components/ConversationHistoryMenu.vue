@@ -186,9 +186,13 @@ function selectHistoryConversation(item: ConversationHistoryItem): void {
             v-if="managementAvailable"
             class="conversation-history-manage"
             type="button"
-            :disabled="busy"
+            :disabled="busy || (responding && item.current)"
             :aria-label="t('archiveConversation', { title: item.title })"
-            :title="t('archive')"
+            :title="
+              responding && item.current
+                ? t('archiveAfterTheReplyFinishesOrStops')
+                : t('archive')
+            "
             @click="archiveConversation(item)"
           >
             <AppIcon name="archive" :size="15" />

@@ -2,6 +2,7 @@ export default {
   conversationHistory: "历史对话",
   closeConversationHistory: "关闭历史对话",
   switchAfterTheReplyFinishesOrStops: "回复完成或停止后可切换",
+  archiveAfterTheReplyFinishesOrStops: "回复完成或停止后可归档",
   archive: "归档",
   archiveConversation: "归档对话：{title}",
   noConversationHistoryYet: "还没有历史对话",
