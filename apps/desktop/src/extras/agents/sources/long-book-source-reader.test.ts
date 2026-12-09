@@ -287,4 +287,140 @@ describe("long-book analysis source reader", () => {
     expect(remerged[13]?.text).not.toContain("手填临时标题");
     expect(remerged[13]?.text).not.toContain("（续）");
   });
+
+  it("ignores prose lines that start with volume-like words or sentence punctuation", () => {
+    const parsed = parseLongBookAnalysisTxt(
+      [
+        "第一卷 雾港",
+        "第一章 起航",
+        "第一卷轴已经烧毁。",
+        "第一卷宗保存在档案室",
+        "第一部分我们先讨论计划",
+        "第二部位受了轻伤",
+        "第一部电影看完后他回了家。",
+        "第三卷 终于找到了传说中的宝藏！",
+        "第二卷：他打开门，走了进去。",
+        "第二章 仍在第一卷",
+        "船继续航行。"
+      ].join("\n"),
+      "prose-guard.txt"
+    );
+
+    expect(parsed.chapters).toHaveLength(2);
+    expect(parsed.chapters[0]?.volume).toBe("第一卷 雾港");
+    expect(parsed.chapters[1]?.volume).toBe("第一卷 雾港");
+    expect(parsed.chapters[0]?.text).toContain("第一卷轴已经烧毁。");
+    expect(parsed.chapters[0]?.text).toContain("第一卷宗保存在档案室");
+    expect(parsed.chapters[0]?.text).toContain("第一部分我们先讨论计划");
+    expect(parsed.chapters[0]?.text).toContain("第二部位受了轻伤");
+    expect(parsed.chapters[0]?.text).toContain(
+      "第三卷 终于找到了传说中的宝藏！"
+    );
+  });
+
+  it("recognizes extended volume formats and splits inline volume-plus-chapter headings", () => {
+    const parsed = parseLongBookAnalysisTxt(
+      [
+        "第一卷《雾港》",
+        "第一章 启程",
+        "雾港清晨。",
+        "卷二：深海",
+        "第二章 潜航",
+        "海面平静。",
+        "【第三卷 孤岛】",
+        "第三章 登岛",
+        "灯塔微亮。",
+        "上卷 迷雾",
+        "第四章 暗流",
+        "潮水上涨。",
+        "Volume 5 Awakening",
+        "Chapter 5 Dawn",
+        "天光破晓。",
+        "Vol. 6: Return",
+        "第六章 归来",
+        "港口重现。",
+        "第七卷 终局 第七章 决战",
+        "号角吹响。",
+        "【第八卷 尾声】第八章 远行",
+        "船再度启航。",
+        "Vol. 9 Epilogue Chapter 9 Farewell",
+        "故事落幕。"
+      ].join("\n"),
+      "extended-volumes.txt"
+    );
+
+    expect(
+      parsed.chapters.map(({ title, volume }) => ({ title, volume }))
+    ).toEqual([
+      { title: "第一章 启程", volume: "第一卷 《雾港》" },
+      { title: "第二章 潜航", volume: "卷二 深海" },
+      { title: "第三章 登岛", volume: "第三卷 孤岛" },
+      { title: "第四章 暗流", volume: "上卷 迷雾" },
+      { title: "Chapter 5 Dawn", volume: "Volume 5 Awakening" },
+      { title: "第六章 归来", volume: "Vol. 6 Return" },
+      { title: "第七章 决战", volume: "第七卷 终局" },
+      { title: "第八章 远行", volume: "第八卷 尾声" },
+      { title: "Chapter 9 Farewell", volume: "Vol. 9 Epilogue" }
+    ]);
+  });
+
+  it("prevents leading empty TOC volume headings from polluting the first real chapter", () => {
+    const withTocWithoutBodyVolume = parseLongBookAnalysisTxt(
+      [
+        "目录",
+        "第一卷 雾港",
+        "第一章 来信",
+        "第二章 追踪",
+        "第二卷 远海",
+        "第三章 航行",
+        "第四章 归途",
+        "正文",
+        "第一章 来信",
+        "真正的第一章正文。",
+        "第二章 追踪",
+        "真正的第二章正文。",
+        "第二卷 远海",
+        "第三章 航行",
+        "真正的第三章正文。"
+      ].join("\n"),
+      "toc-no-repeat.txt"
+    );
+
+    expect(
+      withTocWithoutBodyVolume.chapters.map(({ title, volume }) => ({
+        title,
+        volume
+      }))
+    ).toEqual([
+      { title: "第一章 来信", volume: undefined },
+      { title: "第二章 追踪", volume: undefined },
+      { title: "第三章 航行", volume: "第二卷 远海" }
+    ]);
+
+    const withTocAndBodyVolume = parseLongBookAnalysisTxt(
+      [
+        "第一卷 雾港",
+        "第一章 来信",
+        "第二卷 远海",
+        "第二章 航行",
+        "第一卷 雾港",
+        "第一章 来信",
+        "真正的第一章正文。"
+      ].join("\n"),
+      "toc-with-repeat.txt"
+    );
+
+    expect(withTocAndBodyVolume.chapters).toHaveLength(1);
+    expect(withTocAndBodyVolume.chapters[0]?.volume).toBe("第一卷 雾港");
+
+    const singleRepeatedOuterHeading = parseLongBookAnalysisTxt(
+      ["第一卷 雾港", "第1章 外层标题", "第1章 正文标题", "正文内容。"].join(
+        "\n"
+      ),
+      "single-outer-heading.txt"
+    );
+
+    expect(singleRepeatedOuterHeading.chapters).toHaveLength(1);
+    expect(singleRepeatedOuterHeading.chapters[0]?.volume).toBe("第一卷 雾港");
+  });
 });

@@ -22,15 +22,27 @@ const CHAPTER_HEADING = new RegExp(
   `^\\s*(第[${CHINESE_NUMBER}]+(?:章|回|节|篇))(?:[\\s:：._—-]*(.{1,80}))?\\s*$`,
   "u"
 );
-const VOLUME_HEADING = new RegExp(
-  `^\\s*(第[${CHINESE_NUMBER}]+(?:卷|部))(?:[\\s:：._—-]*(.{1,80}))?\\s*$`,
-  "u"
+const VOLUME_PREFIX_SOURCE = `(?:第[${CHINESE_NUMBER}]+(?:卷|部)|卷[${CHINESE_NUMBER}]+|(?:上|中|下)卷|(?:volume|vol\\.?)\\s*(?:[0-9]+|[ivxlcdm]+))`;
+const VOLUME_HEADING_WITH_DELIMITER = new RegExp(
+  `^(${VOLUME_PREFIX_SOURCE})(?:(?:[\\s:：._—\\-·、]+(.{1,60}))|([《【（(\\[「『][^\\r\\n]{1,60}[》】）)\\]」』]))?$`,
+  "iu"
 );
+const BRACKETED_VOLUME_HEADING = new RegExp(
+  `^(?:【(${VOLUME_PREFIX_SOURCE})】|\\[(${VOLUME_PREFIX_SOURCE})\\])(?:[\\s:：._—\\-·、]*(.{1,60}))?$`,
+  "iu"
+);
+const VOLUME_BODY_PROSE_PUNCTUATION = /[。！？；，]/u;
+const VOLUME_ASCII_SENTENCE_END = /[!?;]$/u;
+const VOLUME_MULTIWORD_PERIOD_END = /\s.*\.\s*$/u;
 const SPECIAL_HEADING =
   /^\s*((?:序章|楔子|引子|前言|后记|尾声|终章|大结局|番外(?:篇|章)?)(?:[\s:：._—-]+.{1,80})?)\s*$/u;
 const ENGLISH_HEADING =
   /^\s*(chapter\s+[0-9ivxlcdm]+)(?:[\s:：._—-]+(.{1,80}))?\s*$/iu;
 const NUMERIC_HEADING = /^\s*(\d{1,6})(?:[.、\s:：_—-]+(.{1,80}))?\s*$/u;
+const INLINE_STRONG_CHAPTER_TAIL = new RegExp(
+  `(?:[\\s/｜|·—\\-:：]+|(?<=[】\\]]))(第[${CHINESE_NUMBER}]+(?:章|回|节|篇)(?:[\\s:：._—-]*.{1,80})?|(?:序章|楔子|引子|前言|后记|尾声|终章|大结局|番外(?:篇|章)?)(?:[\\s:：._—-]+.{1,80})?|chapter\\s+[0-9ivxlcdm]+(?:[\\s:：._—-]+.{1,80})?)\\s*$`,
+  "iu"
+);
 const PUBLICATION_TIMESTAMP =
   /^\d{4}-\d{1,2}-\d{1,2}\s*\d{1,2}:\d{2}(?::\d{2})?\s*(?:发表|发布)?$/u;
 const DECORATIVE_PREFIX_LINE = /^(?:正文|目录|contents?|[-=_*—·]{3,})$/iu;
@@ -41,7 +53,7 @@ interface HeadingCandidate {
   contentStart: number;
   title: string;
   rawHeading: string;
-  volume?: string;
+  declaredVolume?: string;
   confidence: "strong" | "numeric";
 }
 
@@ -84,35 +96,109 @@ function joinedHeading(primary: string, secondary?: string): string {
   return [primary.trim(), secondary?.trim()].filter(Boolean).join(" ");
 }
 
+function isValidVolumeSubtitle(subtitle: string | undefined): boolean {
+  if (!subtitle) return true;
+  const trimmed = subtitle.trim();
+  if (!trimmed || trimmed.length > 60) return false;
+  if (VOLUME_BODY_PROSE_PUNCTUATION.test(trimmed)) return false;
+  if (VOLUME_ASCII_SENTENCE_END.test(trimmed)) return false;
+  if (VOLUME_MULTIWORD_PERIOD_END.test(trimmed)) return false;
+  return true;
+}
+
+function parseVolumeHeading(text: string): string | undefined {
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > 100) return undefined;
+  const unwrapped =
+    (trimmed.startsWith("【") && trimmed.endsWith("】")) ||
+    (trimmed.startsWith("[") && trimmed.endsWith("]"))
+      ? trimmed.slice(1, -1).trim()
+      : trimmed;
+  const directMatch = VOLUME_HEADING_WITH_DELIMITER.exec(unwrapped);
+  if (directMatch) {
+    const subtitle = directMatch[2] ?? directMatch[3];
+    if (!isValidVolumeSubtitle(subtitle)) return undefined;
+    return joinedHeading(directMatch[1]!, subtitle);
+  }
+  const bracketedPrefixMatch = BRACKETED_VOLUME_HEADING.exec(trimmed);
+  if (bracketedPrefixMatch) {
+    const prefix = bracketedPrefixMatch[1] ?? bracketedPrefixMatch[2];
+    const subtitle = bracketedPrefixMatch[3];
+    if (!prefix || !isValidVolumeSubtitle(subtitle)) return undefined;
+    return joinedHeading(prefix, subtitle);
+  }
+  return undefined;
+}
+
+function parseStrongChapterHeading(text: string): string | undefined {
+  const cleaned = text.trim();
+  if (!cleaned || cleaned.length > 100) return undefined;
+  const chapterMatch = CHAPTER_HEADING.exec(cleaned);
+  if (chapterMatch) return joinedHeading(chapterMatch[1]!, chapterMatch[2]);
+  const specialMatch = SPECIAL_HEADING.exec(cleaned);
+  if (specialMatch) return specialMatch[1]!.trim();
+  const englishMatch = ENGLISH_HEADING.exec(cleaned);
+  if (englishMatch) return joinedHeading(englishMatch[1]!, englishMatch[2]);
+  return undefined;
+}
+
+function parseInlineVolumeAndChapter(
+  cleaned: string
+): { volume: string; title: string } | undefined {
+  if (!cleaned || cleaned.length > 120) return undefined;
+  const tailMatch = INLINE_STRONG_CHAPTER_TAIL.exec(cleaned);
+  if (!tailMatch || tailMatch.index <= 0) return undefined;
+  const volumePart = cleaned.slice(0, tailMatch.index).trim();
+  const chapterPart = tailMatch[1]?.trim();
+  if (!volumePart || !chapterPart) return undefined;
+  const volume = parseVolumeHeading(volumePart);
+  if (!volume) return undefined;
+  const title = parseStrongChapterHeading(chapterPart);
+  if (!title) return undefined;
+  return { volume, title };
+}
+
 function collectHeadings(lines: readonly TextLine[]): HeadingCandidate[] {
   const candidates: HeadingCandidate[] = [];
-  let currentVolume: string | undefined;
+  let pendingVolume: string | undefined;
   let pendingVolumeStart: number | undefined;
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
     const line = lines[lineIndex]!;
     const cleaned = line.text.trim();
-    if (!cleaned || cleaned.length > 100) continue;
-    const volumeMatch = VOLUME_HEADING.exec(cleaned);
-    if (volumeMatch) {
-      currentVolume = joinedHeading(volumeMatch[1]!, volumeMatch[2]);
+    if (!cleaned || cleaned.length > 120) continue;
+    const inlineHeading = parseInlineVolumeAndChapter(cleaned);
+    if (inlineHeading) {
+      const rawHeading = line.text.trimEnd();
+      candidates.push({
+        lineIndex,
+        blockStart: pendingVolumeStart ?? line.start,
+        contentStart: line.end + (line.end < lines.at(-1)!.end ? 1 : 0),
+        title: inlineHeading.title,
+        rawHeading: rawHeading.length <= 1_024 ? rawHeading : cleaned,
+        declaredVolume: inlineHeading.volume,
+        confidence: "strong"
+      });
+      pendingVolume = undefined;
+      pendingVolumeStart = undefined;
+      continue;
+    }
+    if (cleaned.length > 100) continue;
+    const volumeHeading = parseVolumeHeading(cleaned);
+    if (volumeHeading) {
+      pendingVolume = volumeHeading;
       pendingVolumeStart = line.start;
       continue;
     }
-    const chapterMatch = CHAPTER_HEADING.exec(cleaned);
-    const specialMatch = SPECIAL_HEADING.exec(cleaned);
-    const englishMatch = ENGLISH_HEADING.exec(cleaned);
-    const numericMatch = PUBLICATION_TIMESTAMP.test(cleaned)
-      ? null
-      : NUMERIC_HEADING.exec(cleaned);
-    const title = chapterMatch
-      ? joinedHeading(chapterMatch[1]!, chapterMatch[2])
-      : specialMatch
-        ? specialMatch[1]!.trim()
-        : englishMatch
-          ? joinedHeading(englishMatch[1]!, englishMatch[2])
-          : numericMatch
-            ? joinedHeading(numericMatch[1]!, numericMatch[2])
-            : undefined;
+    const strongTitle = parseStrongChapterHeading(cleaned);
+    const numericMatch =
+      strongTitle || PUBLICATION_TIMESTAMP.test(cleaned)
+        ? null
+        : NUMERIC_HEADING.exec(cleaned);
+    const title =
+      strongTitle ??
+      (numericMatch
+        ? joinedHeading(numericMatch[1]!, numericMatch[2])
+        : undefined);
     if (!title) continue;
     const rawHeading = line.text.trimEnd();
     candidates.push({
@@ -121,9 +207,10 @@ function collectHeadings(lines: readonly TextLine[]): HeadingCandidate[] {
       contentStart: line.end + (line.end < lines.at(-1)!.end ? 1 : 0),
       title,
       rawHeading: rawHeading.length <= 1_024 ? rawHeading : cleaned,
-      ...(currentVolume ? { volume: currentVolume } : {}),
+      ...(pendingVolume ? { declaredVolume: pendingVolume } : {}),
       confidence: numericMatch ? "numeric" : "strong"
     });
+    pendingVolume = undefined;
     pendingVolumeStart = undefined;
   }
   const numericCount = candidates.filter(
@@ -208,19 +295,43 @@ export function parseLongBookAnalysisTxt(
     });
   }
   let emptyHeadingCount = 0;
+  let leadingEmptyHeadingCount = 0;
+  let hasRealHeadingChapter = false;
+  let activeVolume: string | undefined;
+  let pendingVolume: string | undefined;
   headings.forEach((heading, index) => {
     const next = headings[index + 1];
     const end = next ? next.blockStart : normalized.length;
+    const rawBody = normalized.slice(heading.contentStart, end);
+    const effectiveBody = isDecorativePrefix(rawBody) ? "" : rawBody;
+    const hasBody = normalizeText(effectiveBody).length > 0;
+    if (!hasBody) {
+      emptyHeadingCount += 1;
+      if (!hasRealHeadingChapter) {
+        leadingEmptyHeadingCount += 1;
+        pendingVolume =
+          leadingEmptyHeadingCount === 1
+            ? (heading.declaredVolume ?? pendingVolume)
+            : undefined;
+      } else if (heading.declaredVolume) {
+        pendingVolume = heading.declaredVolume;
+      }
+      return;
+    }
+    const resolvedVolume =
+      heading.declaredVolume ?? pendingVolume ?? activeVolume;
+    pendingVolume = undefined;
+    activeVolume = resolvedVolume;
+    hasRealHeadingChapter = true;
     const parsed = chapter(
       chapters.length + 1,
       heading.title,
       sourceName,
-      normalized.slice(heading.contentStart, end),
-      heading.volume,
+      effectiveBody,
+      resolvedVolume,
       heading.rawHeading
     );
     if (parsed) chapters.push(parsed);
-    else emptyHeadingCount += 1;
   });
   if (emptyHeadingCount > 0) {
     diagnostics.push({
