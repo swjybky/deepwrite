@@ -143,7 +143,7 @@ export function createWriteApprovalWatcher(
   let seenRequestId = "";
   let graceTimer: ReturnType<typeof setTimeout> | undefined;
   // A failed submission restores the request before `submit` returns.
-  let submitting = false;
+  let submittingRequest: WriteApprovalRequest | null = null;
 
   const request = computed((): WriteApprovalRequest | null => {
     const pending = options.userInput.request.value;
@@ -158,16 +158,19 @@ export function createWriteApprovalWatcher(
   }
 
   async function submit(list: readonly WriteApprovalItem[]): Promise<void> {
+    const pending = request.value;
+    if (!pending || submittingRequest === pending) return;
     clearGrace();
-    submitting = true;
+    submittingRequest = pending;
+    submitFailed.value = false;
     try {
       const ok = await options.userInput.submit(
         [{ id: WRITE_APPROVAL_QUESTION_ID, text: "settled" }],
         response(list)
       );
-      submitFailed.value = !ok;
+      if (!ok && request.value === pending) submitFailed.value = true;
     } finally {
-      submitting = false;
+      if (submittingRequest === pending) submittingRequest = null;
     }
   }
 
@@ -202,7 +205,7 @@ export function createWriteApprovalWatcher(
             : { ...item, state: "rejected" as const }
         );
         items.value = merged;
-        if (submitFailed.value || submitting) return;
+        if (submitFailed.value || submittingRequest === pending) return;
         if (!merged.length) {
           graceTimer ??= setTimeout(() => {
             graceTimer = undefined;

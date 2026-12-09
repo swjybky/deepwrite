@@ -1,8 +1,9 @@
-import type { AgentEditProposal } from "../types/conversation";
+import type { AgentEditProposal, ChatMessage } from "../types/conversation";
 import type { LongWorkspaceProposalItem } from "../composables/useLongWorkspaceProposals";
 import { agentEditProposalLaneId } from "../utils/agentEditReview";
 import type { ApprovalCardItem } from "./conversationToolPresentation";
 import {
+  isAwaitingAutosave,
   isStaleProposal,
   proposalDiscardState
 } from "./agentEditProposalPresentation";
@@ -24,8 +25,10 @@ export type FileChangeRowStatus =
 export interface FileChangeRow {
   key: string;
   kind: "text" | "structure" | "ledger";
-  /** Every write to this target in the turn, oldest first; the last is current. */
+  /** Every write to this target in the turn, oldest first. */
   writes: ApprovalCardItem[];
+  /** Write shown with its controls, including an unresolved predecessor. */
+  current: ApprovalCardItem;
   fileCount: number;
   /** Absent for structure changes and diffs that cannot be shown yet. */
   additions?: number;
@@ -54,6 +57,7 @@ export const FILE_CHANGE_PREVIEW_ROWS = 6;
 export const FILE_CHANGE_COLLAPSE_THRESHOLD = 8;
 
 type RowState = Pick<FileChangeRow, "status" | "danger">;
+type EditWrite = Extract<ApprovalCardItem, { type: "edit-proposal" }>;
 
 const ACTION: RowState = { status: "action", danger: false };
 const DANGER: RowState = { status: "action", danger: true };
@@ -61,7 +65,8 @@ const PROGRESS: RowState = { status: "progress", danger: false };
 
 function editRowState(
   proposal: AgentEditProposal,
-  remoteDevice: string | undefined
+  remoteDevice: string | undefined,
+  messageStatus: ChatMessage["status"]
 ): RowState {
   if (remoteDevice) {
     return proposal.status === "accepted" || proposal.status === "rejected"
@@ -77,7 +82,7 @@ function editRowState(
   if (isStaleProposal(proposal)) return DANGER;
   switch (proposal.status) {
     case "pending":
-      return proposal.approvalMode === "auto-approve" ? PROGRESS : ACTION;
+      return isAwaitingAutosave(proposal, messageStatus) ? PROGRESS : ACTION;
     case "accepting":
       return PROGRESS;
     case "accepted":
@@ -149,12 +154,53 @@ function rowKey(item: ApprovalCardItem): string {
   return `edit:${agentEditProposalLaneId(item.proposal)}`;
 }
 
-function editRow(key: string, writes: ApprovalCardItem[]): FileChangeRow {
-  const edits = writes as Extract<
-    ApprovalCardItem,
-    { type: "edit-proposal" }
-  >[];
-  const latest = edits.at(-1)!;
+function editRow(
+  key: string,
+  writes: ApprovalCardItem[],
+  messageStatus: ChatMessage["status"]
+): FileChangeRow {
+  const edits = writes as EditWrite[];
+  const byId = new Map(edits.map((write) => [write.proposal.id, write]));
+  const ordered: EditWrite[] = [];
+  const seen = new Set<string>();
+  // Restored writes can retain their dependency IDs without generation numbers.
+  for (const write of edits) {
+    const chain: EditWrite[] = [];
+    let step: EditWrite | undefined = write;
+    while (step && !seen.has(step.proposal.id)) {
+      seen.add(step.proposal.id);
+      chain.push(step);
+      step = byId.get(step.proposal.predecessorProposalId ?? "");
+    }
+    ordered.push(...chain.reverse());
+  }
+  const latest = ordered.at(-1)!;
+  const newestFirst = [...ordered].reverse();
+  let current =
+    newestFirst.find(
+      ({ proposal }) =>
+        proposal.status === "pending" || proposal.status === "accepting"
+    ) ??
+    newestFirst.find(
+      ({ proposal }) =>
+        proposal.status !== "accepted" && proposal.status !== "rejected"
+    ) ??
+    latest;
+  seen.clear();
+  while (
+    current.proposal.predecessorProposalId &&
+    !seen.has(current.proposal.id)
+  ) {
+    seen.add(current.proposal.id);
+    const before = byId.get(current.proposal.predecessorProposalId);
+    if (
+      !before ||
+      before.proposal.status === "accepted" ||
+      before.proposal.status === "rejected"
+    )
+      break;
+    current = before;
+  }
   const proposal = latest.proposal;
   const structure = isStructureEdit(proposal);
   const additions = edits.reduce(
@@ -169,12 +215,13 @@ function editRow(key: string, writes: ApprovalCardItem[]): FileChangeRow {
   return {
     key,
     kind: structure ? "structure" : "text",
-    writes,
+    writes: ordered,
+    current,
     fileCount: proposal.draftSectionCreationTarget?.sections.length ?? 1,
     ...(hasStats ? { additions, deletions } : {}),
     creates: edits.some(({ proposal: write }) => editCreates(write)),
     deletes: editDeletes(proposal),
-    ...editRowState(proposal, latest.remoteDevice)
+    ...editRowState(current.proposal, current.remoteDevice, messageStatus)
   };
 }
 
@@ -196,6 +243,7 @@ function longRow(key: string, write: ApprovalCardItem): FileChangeRow {
           ? "text"
           : "structure",
     writes: [write],
+    current: write,
     fileCount: Math.max(1, files.length),
     ...(stats
       ? { additions: stats.additions, deletions: stats.deletions }
@@ -210,7 +258,8 @@ function longRow(key: string, write: ApprovalCardItem): FileChangeRow {
 
 /** One row per changed target, ordered by its first write in the turn. */
 export function fileChangeSummary(
-  approvals: readonly ApprovalCardItem[]
+  approvals: readonly ApprovalCardItem[],
+  messageStatus?: ChatMessage["status"]
 ): FileChangeSummary {
   const groups = new Map<string, ApprovalCardItem[]>();
   for (const approval of approvals) {
@@ -226,7 +275,7 @@ export function fileChangeSummary(
         ((left as { proposal: AgentEditProposal }).proposal.generation ?? 1) -
         ((right as { proposal: AgentEditProposal }).proposal.generation ?? 1)
     );
-    return editRow(key, ordered);
+    return editRow(key, ordered, messageStatus);
   });
   const counts: Record<FileChangeRowStatus, number> = {
     action: 0,

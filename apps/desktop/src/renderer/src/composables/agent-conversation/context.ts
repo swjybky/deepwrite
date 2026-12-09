@@ -84,6 +84,7 @@ export interface AgentConversationState extends ReturnType<
   activeRunId: Ref<string | null>;
   handledEventIds: Set<string>;
   finishedRunIds: Set<string>;
+  runsAwaitingTerminalEvent: Set<string>;
   runMessageIds: Map<string, string>;
   turnCheckpointByRun: Map<string, AgentTurnCheckpoint>;
   subagentTurnCheckpointByRun: Map<string, SubagentTurnCheckpoint>;
@@ -248,6 +249,7 @@ export function createAgentConversationState(
     activeRunId: ref<string | null>(null),
     handledEventIds: new Set<string>(),
     finishedRunIds: new Set<string>(),
+    runsAwaitingTerminalEvent: new Set<string>(),
     runMessageIds: new Map<string, string>(),
     turnCheckpointByRun: new Map<string, AgentTurnCheckpoint>(),
     subagentTurnCheckpointByRun: new Map<string, SubagentTurnCheckpoint>(),

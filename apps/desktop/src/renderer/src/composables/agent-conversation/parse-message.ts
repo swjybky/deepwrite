@@ -13,6 +13,7 @@ import type {
 } from "../../types/conversation";
 import { nonnegativeInteger, validDate } from "./shared";
 import { parseStoredEditProposal } from "./parse-proposal";
+import { restoreStoredProposalDependencies } from "./long-proposal-persistence-compatibility";
 import {
   parseStoredRuntime,
   parseStoredUsage,
@@ -233,6 +234,7 @@ export function parseStoredMessage(value: unknown): ChatMessage | undefined {
     ) {
       return undefined;
     }
+    restoreStoredProposalDependencies(editProposals, value.editProposals);
     message.editProposals = editProposals;
   }
 

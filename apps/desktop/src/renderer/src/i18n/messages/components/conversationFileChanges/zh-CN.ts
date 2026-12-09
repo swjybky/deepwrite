@@ -7,6 +7,7 @@ export default {
   writes: "写入 {count} 次",
   more: "还有 {count} 个文件",
   earlier: "更早的写入（{count}）",
+  otherWrites: "其他写入（{count}）",
   nth: "第 {count} 次",
   create: "新建",
   delete: "删除",

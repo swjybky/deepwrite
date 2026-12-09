@@ -393,6 +393,7 @@ export default {
       "A conversation array contains missing entries and cannot be saved."
   },
   userInput: {
+    runEndedBeforeReceipt: "The run ended before the review could be reported.",
     theUserResponseResultDoesNotMatchTheCurrent:
       "The user response result does not match the current request.",
     couldNotSubmitTheUserResponse: "Could not submit the user response."

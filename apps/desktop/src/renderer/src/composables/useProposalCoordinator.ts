@@ -31,10 +31,10 @@ import { buildAgentTextDiff } from "../utils/agentTextDiff";
 import { captureWorkspaceDocumentBaselines } from "../utils/catalogSaveReconciliation";
 import { draftCharacterStateTitle } from "../utils/draftFileTitles";
 import {
+  blockedEditProposalIds,
   deriveLongMutationReviewFromBatch,
   findSameRunLongPrerequisites,
-  longMutationProposalDiff,
-  longProposalCreatedEntityIds
+  longMutationProposalDiff
 } from "../utils/longMutationProposal";
 import { resolveProvisionalWriteStagingMode } from "../utils/provisionalExpertSectionStaging";
 import { createAcceptedEditDiscardCoordinator } from "./accepted-edit-discard";
@@ -2948,34 +2948,6 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
     );
   }
 
-  function conflictDependentLongPlotDesignProposals(
-    conversation: AgentConversationController,
-    proposal: AgentEditProposal,
-    message: string
-  ): void {
-    const createdIds = longProposalCreatedEntityIds(proposal);
-    if (!createdIds.size) return;
-    conflictMatchingProposals(
-      conversation,
-      proposal.runId,
-      message,
-      false,
-      (candidate) => {
-        if (candidate.id === proposal.id) return false;
-        const candidateBatch =
-          candidate.longPlotDesignTarget?.batch ??
-          candidate.longCharacterTarget?.batch ??
-          candidate.longWorldbuildingTarget?.batch ??
-          candidate.longDraftTarget?.batch;
-        return Boolean(
-          candidateBatch &&
-          findSameRunLongPrerequisites([proposal], candidateBatch, candidate.id)
-            .length > 0
-        );
-      }
-    );
-  }
-
   async function acceptLongPlotDesignProposal(
     conversation: AgentConversationController,
     request: AgentEditReviewRequest,
@@ -3457,13 +3429,6 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
           )
         );
       }
-      if (proposal.longPlotDesignTarget) {
-        conflictDependentLongPlotDesignProposals(
-          conversation,
-          proposal,
-          t("proposalCoordinator.anEarlierAgentEditCouldNotBeSavedThis")
-        );
-      }
       if (proposal.academicMutationTarget) {
         academicProposalLane.handleAcademicProposalRejected(
           conversation,
@@ -3471,6 +3436,18 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
         );
       }
       blockLaterAgentEditGenerations(conversation, proposal);
+      const blocked = blockedEditProposalIds(
+        conversation.listEditProposals(request.runId)
+      );
+      if (blocked.size) {
+        conflictMatchingProposals(
+          conversation,
+          request.runId,
+          t("proposalCoordinator.anEarlierAgentEditCouldNotBeSavedThis"),
+          false,
+          (candidate) => blocked.has(candidate.id)
+        );
+      }
       uiMessage.info(
         proposal.longPlotDesignTarget
           ? t(

@@ -85,6 +85,18 @@ export function proposalDiscardState(
     : proposal.discardState;
 }
 
+export function isAwaitingAutosave(
+  proposal: AgentEditProposal,
+  messageStatus: ChatMessage["status"]
+): boolean {
+  return (
+    proposal.status === "pending" &&
+    proposal.approvalMode === "auto-approve" &&
+    messageStatus !== "error" &&
+    messageStatus !== "stopped"
+  );
+}
+
 export function proposalStatusLabel(view: AgentEditProposalView): string {
   const { proposal } = view;
   if (view.remoteDevice && proposal.status === "pending")
@@ -96,10 +108,7 @@ export function proposalStatusLabel(view: AgentEditProposalView): string {
   if (isStaleProposal(proposal)) return t("youEditedThis");
   if (proposal.status === "accepted" && proposal.userEditedText !== undefined)
     return t("acceptedWithEdits");
-  if (
-    proposal.status === "pending" &&
-    proposal.approvalMode === "auto-approve"
-  ) {
+  if (isAwaitingAutosave(proposal, view.messageStatus)) {
     return t("awaitingAutosave");
   }
   if (isLongProposal(proposal)) {

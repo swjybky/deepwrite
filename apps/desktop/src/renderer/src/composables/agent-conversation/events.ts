@@ -28,6 +28,8 @@ type EventsContext = Pick<
   | "sessionId"
   | "handledEventIds"
   | "finishedRunIds"
+  | "runsAwaitingTerminalEvent"
+  | "assistantMessageForRun"
   | "messages"
   | "activeRunId"
   | "pendingAttemptId"
@@ -73,34 +75,21 @@ export function handleEvent(
   }
   const runId = event.payload.runId;
   const subagentEvent = isSubagentEvent(event);
-  const lateSubagentEvent =
-    subagentEvent &&
-    ctx.finishedRunIds.has(runId) &&
-    ctx.messages.value.some(
-      (message) => message.role === "assistant" && message.runId === runId
-    );
-  const lateEvaluationSnapshot =
-    event.type === "agent.evaluation_snapshot" &&
-    ctx.finishedRunIds.has(runId) &&
-    ctx.messages.value.some(
-      (message) => message.role === "assistant" && message.runId === runId
-    );
-  if (
-    ctx.finishedRunIds.has(runId) &&
-    !lateSubagentEvent &&
-    !lateEvaluationSnapshot
-  ) {
+  const lateTerminalEvent =
+    (event.type === "agent.error" ||
+      event.type === "agent.message_completed") &&
+    ctx.runsAwaitingTerminalEvent.delete(runId);
+  const lateEvent =
+    lateTerminalEvent ||
+    ((subagentEvent || event.type === "agent.evaluation_snapshot") &&
+      ctx.finishedRunIds.has(runId) &&
+      ctx.messages.value.some(
+        (message) => message.role === "assistant" && message.runId === runId
+      ));
+  if (ctx.finishedRunIds.has(runId) && !lateEvent) return;
+  if (ctx.activeRunId.value && ctx.activeRunId.value !== runId && !lateEvent)
     return;
-  }
-  if (
-    ctx.activeRunId.value &&
-    ctx.activeRunId.value !== runId &&
-    !lateSubagentEvent &&
-    !lateEvaluationSnapshot
-  ) {
-    return;
-  }
-  if (!ctx.activeRunId.value && !lateSubagentEvent && !lateEvaluationSnapshot) {
+  if (!ctx.activeRunId.value && !lateEvent) {
     if (ctx.pendingAttemptId.value === null) {
       return;
     }
@@ -123,7 +112,7 @@ export function handleEvent(
     ctx.activeRunId.value = runId;
   }
   rememberBounded(ctx.handledEventIds, event.id);
-  if (!lateSubagentEvent && !lateEvaluationSnapshot) {
+  if (!lateEvent) {
     ctx.submitting.value = false;
     const queueMinTimeoutMs =
       event.type === "agent.queue_status" && event.payload.status === "queued"
@@ -319,12 +308,14 @@ export function handleEvent(
   }
   if (event.type === "agent.message_completed") {
     if (!ctx.acceptsRetryActivity(runId, event.timestamp)) return;
-    const message = ctx.ensureAssistantMessage(
-      runId,
-      event.payload.messageId,
-      event.payload.runtime,
-      event.timestamp
-    );
+    const message = lateTerminalEvent
+      ? ctx.assistantMessageForRun(runId)
+      : ctx.ensureAssistantMessage(
+          runId,
+          event.payload.messageId,
+          event.payload.runtime,
+          event.timestamp
+        );
     if (!message) {
       return;
     }
@@ -399,11 +390,25 @@ export function handleEvent(
         contextTokensFromUsage(event.payload.usage) ??
         0;
     }
+    if (lateTerminalEvent) {
+      delete message.errorMessage;
+      return;
+    }
     ctx.officialAgentErrorAction.value = null;
     ctx.finishRun(runId);
     return;
   }
   if (event.type !== "agent.error") {
+    return;
+  }
+  if (lateTerminalEvent) {
+    if (event.payload.code === "pi_agent.aborted") {
+      ctx.markRunStopped(runId, event.payload.runtime);
+      const message = ctx.assistantMessageForRun(runId);
+      if (message) delete message.errorMessage;
+    } else {
+      ctx.markRunError(runId, event.payload.message, event.payload.runtime);
+    }
     return;
   }
   if (ctx.officialAgentQueueStatus.value?.runId === runId) {

@@ -371,6 +371,7 @@ export default {
       "会话记录数组含缺失项，无法保存。"
   },
   userInput: {
+    runEndedBeforeReceipt: "审批结果回传时，本次运行已结束。",
     theUserResponseResultDoesNotMatchTheCurrent:
       "用户回答结果与当前请求不一致。",
     couldNotSubmitTheUserResponse: "提交用户回答失败。"

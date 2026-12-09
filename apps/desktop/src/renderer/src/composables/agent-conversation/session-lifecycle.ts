@@ -26,6 +26,7 @@ type SessionLifecycleContext = Pick<
   | "officialAgentErrorAction"
   | "handledEventIds"
   | "finishedRunIds"
+  | "runsAwaitingTerminalEvent"
   | "runMessageIds"
   | "turnCheckpointByRun"
   | "subagentTurnCheckpointByRun"
@@ -83,6 +84,7 @@ export function resetTransientConversationState(
   ctx.officialAgentErrorAction.value = null;
   ctx.handledEventIds.clear();
   ctx.finishedRunIds.clear();
+  ctx.runsAwaitingTerminalEvent.clear();
   ctx.runMessageIds.clear();
   ctx.turnCheckpointByRun.clear();
   ctx.subagentTurnCheckpointByRun.clear();

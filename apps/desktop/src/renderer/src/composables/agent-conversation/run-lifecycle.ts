@@ -202,6 +202,7 @@ export function scheduleIdleTimeout(
   scope: IdleTimeoutScope
 ): void {
   ctx.clearIdleTimer();
+  if (ctx.userInput.request.value?.source === "write_approval") return;
   ctx.idleTimer = globalThis.setTimeout(
     () => {
       ctx.idleTimer = undefined;

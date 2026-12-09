@@ -1,5 +1,11 @@
 import { LongWorkspaceImpactConfirmationSchema } from "@deepwrite/contracts";
 import { isRecord } from "@deepwrite/shared";
+import type { AgentEditProposal } from "../../types/conversation";
+import { t } from "../../i18n";
+import {
+  blockedEditProposalIds,
+  editProposalPrerequisiteIds
+} from "../../utils/longMutationProposal";
 
 const LEGACY_IMPACT_SUMMARY_KEYS = [
   "createdEntityIds",
@@ -75,6 +81,68 @@ export function normalizeStoredLongProposalStatusMessage(
 ): string | undefined {
   if (typeof value !== "string") return undefined;
   return RETIRED_STATUS_MESSAGE_PATTERN.test(value) ? undefined : value;
+}
+
+export function restoreStoredProposalDependencies(
+  proposals: AgentEditProposal[],
+  stored: readonly unknown[]
+): void {
+  const byId = new Map(proposals.map((proposal) => [proposal.id, proposal]));
+  const recoverable = proposals.flatMap((proposal, index) => {
+    if (
+      proposal.status !== "conflict" ||
+      !isStoredLongProposalCandidate(proposal)
+    )
+      return [];
+
+    // Old clients conflicted on retired revisions, or cleared the follower's
+    // text when its predecessor had only failed temporarily.
+    const raw = stored[index];
+    const legacyRevision =
+      isRecord(raw) &&
+      (raw.baseRevision !== undefined || raw.proposedRevision !== undefined);
+    const predecessor = proposal.predecessorProposalId;
+    if (
+      !legacyRevision &&
+      !(predecessor && proposal.proposedText === undefined)
+    )
+      return [];
+    const dependencies = Array.from(
+      editProposalPrerequisiteIds(proposals, proposal),
+      (id) => byId.get(id)
+    );
+    return [{ proposal, dependencies }];
+  });
+  // Later generations may depend on other repaired generations in this snapshot.
+  let changed: boolean;
+  do {
+    changed = false;
+    for (const { proposal, dependencies } of recoverable) {
+      if (
+        proposal.status === "conflict" &&
+        dependencies.every(
+          (dependency) =>
+            dependency &&
+            dependency.status !== "rejected" &&
+            dependency.status !== "conflict"
+        )
+      ) {
+        proposal.status = "pending";
+        delete proposal.statusMessage;
+        changed = true;
+      }
+    }
+  } while (changed);
+
+  const blocked = blockedEditProposalIds(proposals);
+  for (const proposal of proposals) {
+    if (!blocked.has(proposal.id)) continue;
+    proposal.status = "conflict";
+    delete proposal.proposedText;
+    proposal.statusMessage = t(
+      "workspace.proposalCoordinator.anEarlierAgentEditCouldNotBeSavedThis"
+    );
+  }
 }
 
 function withoutLegacyExpectedImpact(value: unknown): unknown {

@@ -16,6 +16,7 @@ import { bindConversationOperations } from "./agent-conversation/bind-operations
 import { createConversationHistory } from "./agent-conversation/conversation-history";
 import { watchConversationPersistence } from "./agent-conversation/persistence-watch";
 import { createAgentUserInputController } from "./agent-conversation/user-input";
+import { rememberBounded } from "./agent-conversation/shared";
 import { createWriteApprovalWatcher } from "./agent-conversation/write-approval";
 import { createFollowUpQueue } from "./agent-conversation/follow-up-queue";
 import type {
@@ -47,6 +48,12 @@ export function useAgentConversation(
         expectedSessionId: ctx.sessionId.value,
         runId
       });
+    },
+    onRunInactive(runId, message) {
+      if (ctx.activeRunId.value !== runId) return;
+      rememberBounded(ctx.runsAwaitingTerminalEvent, runId);
+      ctx.markRunError(runId, message);
+      ctx.finishRun(runId);
     },
     onError(message) {
       ctx.conversationError.value = message;

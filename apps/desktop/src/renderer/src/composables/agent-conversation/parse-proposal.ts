@@ -203,9 +203,7 @@ export function parseStoredEditProposal(
   const statusMessage = missingAcademicTarget
     ? "缺少原始学术提案，请基于最新内容重新生成。"
     : isLongFormProposal
-      ? value.status === "conflict"
-        ? undefined
-        : normalizeStoredLongProposalStatusMessage(value.statusMessage)
+      ? normalizeStoredLongProposalStatusMessage(value.statusMessage)
       : (value.statusMessage as string | undefined);
   if (
     !isLongFormProposal &&
@@ -240,8 +238,7 @@ export function parseStoredEditProposal(
     summary: value.summary,
     status: missingAcademicTarget
       ? "conflict"
-      : value.status === "accepting" ||
-          (isLongFormProposal && value.status === "conflict")
+      : value.status === "accepting"
         ? "pending"
         : (value.status as AgentEditProposal["status"]),
     ...(!isLongFormProposal && typeof value.baseRevision === "string"

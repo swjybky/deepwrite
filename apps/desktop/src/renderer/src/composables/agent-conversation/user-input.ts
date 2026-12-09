@@ -1,4 +1,4 @@
-import { formatError } from "../../i18n/errors";
+import { formatError, getErrorCode } from "../../i18n/errors";
 import { createScopedTranslator } from "../../i18n";
 import { ref, shallowRef, type Ref } from "vue";
 import { jsonClone } from "@deepwrite/shared";
@@ -38,6 +38,7 @@ function cloneAnswersForIpc(
 export function createAgentUserInputController(options: {
   api(): DeepWriteApi | undefined;
   onResume(runId: string): void;
+  onRunInactive(runId: string, message: string): void;
   onError(message: string): void;
 }): AgentUserInputController {
   const request = shallowRef<AgentUserInputRequestedPayload | null>(null);
@@ -91,8 +92,19 @@ export function createAgentUserInputController(options: {
     } catch (error: unknown) {
       if (inFlight === pending) {
         inFlight = null;
-        request.value = pending;
         submitting.value = false;
+        const code = getErrorCode(error);
+        if (pending.source === "write_approval") {
+          if (code === "agent.run_not_active") {
+            options.onRunInactive(pending.runId, t("runEndedBeforeReceipt"));
+            return false;
+          }
+          if (code === "agent.user_input_not_pending") {
+            options.onResume(pending.runId);
+            return false;
+          }
+        }
+        request.value = pending;
         options.onError(formatError(error, t("couldNotSubmitTheUserResponse")));
       }
       return false;

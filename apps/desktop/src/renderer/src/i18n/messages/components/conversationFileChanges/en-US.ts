@@ -7,6 +7,7 @@ export default {
   writes: "Written {count} times",
   more: "{count} more",
   earlier: "Earlier writes ({count})",
+  otherWrites: "Other writes ({count})",
   nth: "Write {count}",
   create: "New",
   delete: "Delete",

@@ -42,7 +42,9 @@ const listId = useId();
 const collapsed = useConversationDisclosure(() => "file-changes-collapsed");
 const showAll = useConversationDisclosure(() => "file-changes-all");
 
-const summary = computed(() => fileChangeSummary(props.approvals));
+const summary = computed(() =>
+  fileChangeSummary(props.approvals, props.messageStatus)
+);
 const peerProposals = computed(() =>
   props.approvals.flatMap((approval) =>
     approval.type === "edit-proposal" ? [approval.proposal] : []

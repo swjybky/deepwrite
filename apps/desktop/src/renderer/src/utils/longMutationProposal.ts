@@ -879,3 +879,62 @@ export function findSameRunLongPrerequisites(
         left.id.localeCompare(right.id)
     );
 }
+
+/** Includes both an explicit write generation and entities created by other long edits. */
+export function editProposalPrerequisiteIds(
+  proposals: readonly AgentEditProposal[],
+  proposal: AgentEditProposal
+): Set<string> {
+  const ids = new Set<string>();
+  if (proposal.predecessorProposalId) ids.add(proposal.predecessorProposalId);
+  const batch =
+    proposal.longPlotDesignTarget?.batch ??
+    proposal.longCharacterTarget?.batch ??
+    proposal.longWorldbuildingTarget?.batch ??
+    proposal.longDraftTarget?.batch;
+  if (batch) {
+    const sameWorkspace = proposals.filter(
+      (other) =>
+        other.workspaceId === proposal.workspaceId &&
+        other.runId === proposal.runId
+    );
+    for (const prerequisite of findSameRunLongPrerequisites(
+      sameWorkspace,
+      batch,
+      proposal.id
+    )) {
+      ids.add(prerequisite.id);
+    }
+  }
+  return ids;
+}
+
+/** Pending or retryable edits that depend on a rejected or conflicted proposal. */
+export function blockedEditProposalIds(
+  proposals: readonly AgentEditProposal[]
+): Set<string> {
+  const terminal = proposals.filter(
+    ({ status }) => status === "rejected" || status === "conflict"
+  );
+  const blocked = new Set<string>();
+  if (!terminal.length) return blocked;
+
+  const dependents = new Map<string, string[]>();
+  for (const proposal of proposals) {
+    if (proposal.status !== "pending" && proposal.status !== "error") continue;
+    for (const id of editProposalPrerequisiteIds(proposals, proposal)) {
+      const children = dependents.get(id);
+      if (children) children.push(proposal.id);
+      else dependents.set(id, [proposal.id]);
+    }
+  }
+  const queue = terminal.map((proposal) => proposal.id);
+  for (const id of queue) {
+    for (const child of dependents.get(id) ?? []) {
+      if (blocked.has(child)) continue;
+      blocked.add(child);
+      queue.push(child);
+    }
+  }
+  return blocked;
+}

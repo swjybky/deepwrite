@@ -51,9 +51,17 @@ type EditWrite = Extract<ApprovalCardItem, { type: "edit-proposal" }>;
 
 const bodyId = useId();
 const open = useConversationDisclosure(() => `file-change:${props.row.key}`);
-const latest = computed(() => props.row.writes.at(-1)!);
-const earlierWrites = computed(() =>
-  (props.row.writes.slice(0, -1) as EditWrite[]).reverse()
+const current = computed(() => props.row.current);
+const showsEarlierWrite = computed(
+  () => current.value.id !== props.row.writes.at(-1)?.id
+);
+const otherWrites = computed(() =>
+  props.row.writes
+    .filter(
+      (write): write is EditWrite =>
+        write.type === "edit-proposal" && write.id !== current.value.id
+    )
+    .reverse()
 );
 
 // Open whatever newly needs the user; never close a row on its own, so a
@@ -76,14 +84,18 @@ function editView(write: EditWrite) {
   };
 }
 
+function generation(write: EditWrite): number {
+  return write.proposal.generation ?? props.row.writes.indexOf(write) + 1;
+}
+
 const title = computed(() =>
-  latest.value.type === "edit-proposal"
-    ? latest.value.proposal.title
-    : proposalTitle(latest.value.item, props.longWorkspaceIndex)
+  current.value.type === "edit-proposal"
+    ? current.value.proposal.title
+    : proposalTitle(current.value.item, props.longWorkspaceIndex)
 );
 
 const detail = computed(() => {
-  const write = latest.value;
+  const write = current.value;
   if (write.type !== "edit-proposal") return "";
   if (write.remoteDevice) {
     return translate("components.conversationMessageItem.fromDevice", {
@@ -102,7 +114,7 @@ const detail = computed(() => {
 });
 
 const status = computed(() => {
-  const write = latest.value;
+  const write = current.value;
   return write.type === "edit-proposal"
     ? {
         label: proposalStatusLabel(editView(write)),
@@ -115,14 +127,14 @@ const status = computed(() => {
 });
 
 const canLocate = computed(() => {
-  const write = latest.value;
+  const write = current.value;
   return write.type === "edit-proposal"
     ? write.proposal.status === "accepted" && !write.remoteDevice
     : write.item.status === "accepted";
 });
 
 function locate(): void {
-  const write = latest.value;
+  const write = current.value;
   if (write.type === "edit-proposal") {
     emit("locateEditProposal", {
       runId: write.proposal.runId,
@@ -161,9 +173,14 @@ function locate(): void {
           <span v-if="row.deletes" class="file-change-tag is-delete">{{
             t("delete")
           }}</span>
-          <span v-if="row.writes.length > 1" class="file-change-tag">{{
-            t("writes", { count: row.writes.length })
-          }}</span>
+          <span v-if="row.writes.length > 1" class="file-change-tag">
+            <template
+              v-if="showsEarlierWrite && current.type === 'edit-proposal'"
+            >
+              {{ t("nth", { count: generation(current) }) }} ·
+            </template>
+            {{ t("writes", { count: row.writes.length }) }}
+          </span>
         </span>
         <span
           v-if="row.additions !== undefined"
@@ -198,13 +215,14 @@ function locate(): void {
 
     <div v-if="open" :id="bodyId" class="file-change-row-body">
       <AgentEditProposalCard
-        v-if="latest.type === 'edit-proposal'"
+        v-if="current.type === 'edit-proposal'"
+        :key="current.id"
         variant="row"
-        :proposal="latest.proposal"
+        :proposal="current.proposal"
         :message-status="messageStatus"
         :allow-live-edit-review="allowLiveEditReview"
-        :discardable="latest.canDiscard"
-        :remote-device="latest.remoteDevice"
+        :discardable="current.canDiscard"
+        :remote-device="current.remoteDevice"
         :peer-proposals="peerProposals ?? []"
         @review="emit('reviewEdit', $event)"
         @locate="emit('locateEditProposal', $event)"
@@ -215,7 +233,7 @@ function locate(): void {
         embedded
         conversation-card
         row-body
-        :items="[latest.item]"
+        :items="[current.item]"
         :workspace-index="longWorkspaceIndex"
         @approve="emit('approveLongProposal', $event)"
         @reject="emit('rejectLongProposal', $event)"
@@ -223,23 +241,25 @@ function locate(): void {
         @locate="emit('locateLongProposal', $event)"
       />
       <ConversationDetails
-        v-if="earlierWrites.length"
+        v-if="otherWrites.length"
         :detail-id="`file-change-history:${row.key}`"
         class="file-change-history"
       >
         <template #summary>
           <AppIcon name="chevron" :size="12" />
-          <span>{{ t("earlier", { count: earlierWrites.length }) }}</span>
+          <span>{{
+            t(showsEarlierWrite ? "otherWrites" : "earlier", {
+              count: otherWrites.length
+            })
+          }}</span>
         </template>
         <section
-          v-for="write in earlierWrites"
+          v-for="write in otherWrites"
           :key="write.id"
           class="file-change-history-item"
         >
           <header>
-            <span>{{
-              t("nth", { count: write.proposal.generation ?? 1 })
-            }}</span>
+            <span>{{ t("nth", { count: generation(write) }) }}</span>
             <span
               class="edit-proposal-status"
               :class="`is-${proposalVisualStatus(write.proposal)}`"
