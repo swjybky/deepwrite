@@ -251,15 +251,11 @@ export function createLongStructureRenameSave(
           lease,
           batch,
           booleanMutationCompletion(completion),
-          {
-            saveEditor: false,
-            successMessage: t("renameSave.savedTheOutlineFor", {
-              title: volume.title
-            })
-          },
+          { saveEditor: false, background: true },
           index
         );
-      }
+      },
+      { blockUi: false }
     );
   }
 
@@ -308,15 +304,11 @@ export function createLongStructureRenameSave(
           lease,
           batch,
           booleanMutationCompletion(completion),
-          {
-            saveEditor: false,
-            successMessage: t("renameSave.savedTheSummaryFor", {
-              title: plotPoint.title
-            })
-          },
+          { saveEditor: false, background: true },
           index
         );
-      }
+      },
+      { blockUi: false }
     );
   }
 

@@ -229,6 +229,12 @@ export function createLongStructureSync(
     options: {
       saveEditor?: boolean;
       successMessage?: string;
+      /**
+       * Autosave-style writes (volume outlines, plot point summaries) refresh
+       * without locking the editor, skip the book-list reload and stay silent
+       * on success; failures are still reported.
+       */
+      background?: boolean;
       expectedImpact?: LongWorkspaceImpactConfirmation;
       onImpactChanged?: (impact: LongWorkspaceImpactConfirmation) => void;
     } = {},
@@ -274,7 +280,12 @@ export function createLongStructureSync(
     }
     let previewImpact: LongWorkspaceImpactConfirmation | null = null;
     try {
-      if (!(await refreshActiveLongWorkspace(expectedBookId))) {
+      const refreshedBeforeApply = options.background
+        ? await refreshActiveLongWorkspace(expectedBookId, {
+            publishPending: false
+          })
+        : await refreshActiveLongWorkspace(expectedBookId);
+      if (!refreshedBeforeApply) {
         throw new Error(t("sync.couldNotSyncTheLatestLongFormStructureThese"));
       }
       if (!mutationIsCurrent(lease)) return;
@@ -344,7 +355,11 @@ export function createLongStructureSync(
         longBooks.value,
         applyResult.summary
       );
-      const refreshed = await refreshLongProposalWorkspace(expectedBookId);
+      const refreshed = options.background
+        ? await refreshActiveLongWorkspace(expectedBookId, {
+            publishPending: false
+          })
+        : await refreshLongProposalWorkspace(expectedBookId);
       if (isDisposed()) return;
       if (!refreshed) {
         longStructureDialogOpen.value = false;
@@ -360,12 +375,14 @@ export function createLongStructureSync(
         resources.synchronizeSelectedResourceForLayout(expectedBookId);
       }
       completion.succeed();
-      uiMessage.success(
-        options.successMessage ??
-          t("sync.savedLongFormStructureChangesDirectly", {
-            length: batch.operations.length
-          })
-      );
+      if (!options.background) {
+        uiMessage.success(
+          options.successMessage ??
+            t("sync.savedLongFormStructureChangesDirectly", {
+              length: batch.operations.length
+            })
+        );
+      }
     } catch (error: unknown) {
       if (isDisposed()) return;
       const rawMessage = formatError(

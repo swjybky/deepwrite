@@ -52,7 +52,10 @@ export interface LongStructureTransactionsSessionPort {
     bookId: string,
     requestedSelection?: LongWorkspaceSelection | null
   ): Promise<void>;
-  refreshActiveWorkspace(bookId: string): Promise<boolean>;
+  refreshActiveWorkspace(
+    bookId: string,
+    options?: { publishPending?: boolean }
+  ): Promise<boolean>;
   refreshWorkspaceAfterProposal(bookId: string): Promise<boolean>;
   selectWorkspaceFile(selection: LongWorkspaceSelection): Promise<boolean>;
   editor: Readonly<Ref<LongWorkspaceEditorPort | null>>;

@@ -464,9 +464,7 @@ export default {
       "该{structureLabel}已不存在，请刷新后重试。",
     renamedTheTo: "已将{structureLabel}标题修改为“{title}”",
     couldNotSaveTheVolumeOutline: "无法保存分卷卷纲。",
-    savedTheOutlineFor: "已保存“{title}”的卷纲",
-    couldNotSaveThePlotPointContent: "无法保存剧情点内容。",
-    savedTheSummaryFor: "已保存“{title}”的概要"
+    couldNotSaveThePlotPointContent: "无法保存剧情点内容。"
   },
   longStructureTransactionsCoordinator: {
     couldNotReadTheRelationshipImpactOfThisStructure:

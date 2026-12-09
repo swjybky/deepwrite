@@ -508,9 +508,7 @@ export default {
       "This {structureLabel} no longer exists. Refresh and try again.",
     renamedTheTo: "Renamed the {structureLabel} to “{title}”.",
     couldNotSaveTheVolumeOutline: "Could not save the volume outline.",
-    savedTheOutlineFor: "Saved the outline for “{title}”.",
-    couldNotSaveThePlotPointContent: "Could not save the plot point content.",
-    savedTheSummaryFor: "Saved the summary for “{title}”."
+    couldNotSaveThePlotPointContent: "Could not save the plot point content."
   },
   longStructureTransactionsCoordinator: {
     couldNotReadTheRelationshipImpactOfThisStructure:
