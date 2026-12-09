@@ -1,5 +1,7 @@
+import { nextTick } from "vue";
 import {
   createDeferredApi,
+  createEditProposal,
   createEnvelope,
   describe,
   document,
@@ -73,6 +75,114 @@ async function startWaitingRun() {
 }
 
 describe("agent conversation controller: user input continuity", () => {
+  function writeApprovalEvent(sessionId: string, runId: string, id: string) {
+    return createEnvelope(
+      "agent.user_input_requested",
+      {
+        sessionId,
+        runId,
+        requestId: id,
+        toolCallId: id,
+        source: "write_approval" as const,
+        writeApproval: { toolCallIds: [id] },
+        questions: [{ id: "write_approval", question: "审批本步修改" }],
+        runtime
+      },
+      eventOptions(sessionId, runId, `event_${id}`)
+    );
+  }
+
+  it.each(["agent.user_input_not_pending", "agent.run_not_active"])(
+    "keeps the local review settled when the runtime reports %s",
+    async (code) => {
+      const { controller, deferred, runId, sessionId } =
+        await startWaitingRun();
+      try {
+        const submit = vi
+          .spyOn(deferred.api.session, "submitUserInput")
+          .mockRejectedValue({ code, message: "确认已失效" });
+        controller.upsertEditProposal(
+          runId,
+          createEditProposal({ id: "review", toolCallIds: ["write"] })
+        );
+        controller.handleEvent(writeApprovalEvent(sessionId, runId, "write"));
+        await nextTick();
+        controller.updateEditProposal(runId, "review", { status: "accepted" });
+        await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce());
+        expect(controller.pendingUserInput.value).toBeNull();
+        expect(controller.writeApprovalSubmitFailed.value).toBe(false);
+        expect(controller.hasPendingEditReview.value).toBe(false);
+      } finally {
+        controller.dispose();
+      }
+    }
+  );
+
+  it("reports the next settled write while the previous receipt is in flight", async () => {
+    const { controller, deferred, runId, sessionId } = await startWaitingRun();
+    const acknowledgement = deferredAcknowledgement<never>();
+    try {
+      const submit = vi
+        .spyOn(deferred.api.session, "submitUserInput")
+        .mockImplementationOnce(() => acknowledgement.promise);
+      for (const id of ["first", "next"]) {
+        controller.upsertEditProposal(
+          runId,
+          createEditProposal({ id, toolCallIds: [id], status: "rejected" })
+        );
+        controller.handleEvent(writeApprovalEvent(sessionId, runId, id));
+        await nextTick();
+      }
+      acknowledgement.reject(new Error("旧请求已中断"));
+      await vi.waitFor(() =>
+        expect(submit.mock.calls.map(([payload]) => payload.requestId)).toEqual(
+          ["first", "next"]
+        )
+      );
+      expect(controller.writeApprovalSubmitFailed.value).toBe(false);
+      expect(controller.conversationError.value).toBeNull();
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("keeps waiting for a local review when other run events arrive", async () => {
+    vi.useFakeTimers();
+    const { controller, deferred, runId, sessionId } = await startWaitingRun();
+    try {
+      const abort = vi.spyOn(deferred.api.session, "abort");
+      controller.upsertEditProposal(
+        runId,
+        createEditProposal({ toolCallIds: ["write"] })
+      );
+      controller.handleEvent(writeApprovalEvent(sessionId, runId, "write"));
+      controller.handleEvent(
+        createEnvelope(
+          "agent.thinking_delta",
+          {
+            sessionId,
+            runId,
+            runtime,
+            messageId: `${runId}_assistant`,
+            delta: "其他进度"
+          },
+          eventOptions(sessionId, runId, "evt_other_activity")
+        )
+      );
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(abort).not.toHaveBeenCalled();
+      expect(controller.pendingUserInput.value?.requestId).toBe("write");
+      controller.updateEditProposal(runId, "proposal_1", {
+        status: "rejected"
+      });
+      await nextTick();
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(abort).toHaveBeenCalledOnce();
+    } finally {
+      controller.dispose();
+    }
+  });
+
   it("dismisses the card before acknowledgement and stays busy while the model resumes", async () => {
     const { controller, deferred, runId, sessionId } = await startWaitingRun();
     const acknowledgement = deferredAcknowledgement<void>();

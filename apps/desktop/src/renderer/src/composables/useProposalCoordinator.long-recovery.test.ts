@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentEditProposal } from "../types/conversation";
+import { parseStoredMessage } from "./agent-conversation/parse-message";
 import { parseStoredEditProposal } from "./agent-conversation/parse-proposal";
+import { countPendingEditReviews } from "./agent-conversation/pending-review";
 import { createLongProposalRecoveryFixture } from "./useProposalCoordinator.long-recovery.test-support";
 
 const firstId = "proposal-long-delete";
@@ -14,6 +16,42 @@ const chain: Partial<AgentEditProposal>[] = [
 afterEach(() => vi.unstubAllGlobals());
 
 describe("long proposal dependency recovery", () => {
+  it("keeps sending unlocked after reopening a rejected generation chain", async () => {
+    const fixture = createLongProposalRecoveryFixture(
+      chain.map((patch) => ({ ...patch, approvalMode: "request-approval" }))
+    );
+    try {
+      await fixture.coordinator.reviewLongAgentEdit({
+        decision: "reject",
+        runId,
+        proposalId: firstId
+      });
+      const proposals = fixture.conversation.listEditProposals(runId);
+      expect(proposals.map(({ status }) => status)).toEqual([
+        "rejected",
+        "conflict"
+      ]);
+      const restored = parseStoredMessage({
+        id: "assistant-failed",
+        role: "assistant",
+        content: "",
+        createdAt: proposals[0]!.createdAt,
+        status: "error",
+        runId,
+        editProposals: proposals
+      });
+      expect(restored).toBeDefined();
+      expect(countPendingEditReviews([restored!])).toBe(0);
+      expect(restored!.editProposals?.[1]).toMatchObject({
+        status: "conflict",
+        statusMessage: proposals[1]!.statusMessage
+      });
+      expect(fixture.applyOperations).not.toHaveBeenCalled();
+    } finally {
+      await fixture.coordinator.dispose();
+    }
+  });
+
   it("retains a follower after a save failure and resumes it after the predecessor is retried", async () => {
     const fixture = createLongProposalRecoveryFixture(chain);
     try {

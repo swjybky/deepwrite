@@ -2,7 +2,7 @@ import { createPinia } from "pinia";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { describe, expect, it } from "vitest";
-import type { AgentEditProposal } from "../types/conversation";
+import type { AgentEditProposal, ChatMessage } from "../types/conversation";
 import type { ApprovalCardItem } from "./conversationToolPresentation";
 import ConversationFileChangeSummary from "./ConversationFileChangeSummary.vue";
 
@@ -56,13 +56,17 @@ function edit(value: AgentEditProposal, remoteDevice?: string) {
   } satisfies ApprovalCardItem;
 }
 
-async function render(approvals: ApprovalCardItem[]): Promise<string> {
+async function render(
+  approvals: ApprovalCardItem[],
+  messageStatus: ChatMessage["status"] = "completed",
+  allowLiveEditReview = false
+): Promise<string> {
   const app = createSSRApp({
     render: () =>
       h(ConversationFileChangeSummary, {
         approvals,
-        messageStatus: "completed",
-        allowLiveEditReview: false,
+        messageStatus,
+        allowLiveEditReview,
         longWorkspaceIndex: null
       })
   });
@@ -148,6 +152,44 @@ describe("ConversationFileChangeSummary", () => {
     expect(html).toContain("来自手机");
     expect(html).toContain("在手机上待审核");
     expect(html).not.toContain("接受并保存");
+  });
+
+  it.each(["auto-approve", "request-approval"] as const)(
+    "offers the pending predecessor before its %s successor after a run error",
+    async (approvalMode) => {
+      const first = proposal("第四章", { approvalMode, summary: "第一稿审核" });
+      const second = proposal("第四章", {
+        id: `${first.id}:generation:2`,
+        generation: 2,
+        predecessorProposalId: first.id,
+        approvalMode,
+        summary: "第二稿审核"
+      });
+      const pending = await render([edit(second), edit(first)], "error");
+      expect(pending).toContain("1 项待处理");
+      expect(pending).toContain("第一稿审核");
+      expect(pending).toContain("接受并保存");
+      expect(pending).toContain(">拒绝<");
+      expect(pending).not.toContain("待自动保存");
+
+      const advanced = await render(
+        [edit(second), edit({ ...first, status: "accepted" })],
+        "error"
+      );
+      expect(advanced).toContain("第二稿审核");
+      expect(advanced).toContain("接受并保存");
+    }
+  );
+
+  it("keeps a live automatic write in progress and leaves its actions hidden", async () => {
+    const html = await render(
+      [edit(proposal("第四章", { approvalMode: "auto-approve" }))],
+      "streaming",
+      true
+    );
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("edit-review-button");
+    expect(html).not.toContain("1 项待处理");
   });
 
   it("counts changes instead of files when only structure changed", async () => {
