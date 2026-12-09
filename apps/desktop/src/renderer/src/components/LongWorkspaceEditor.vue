@@ -1028,22 +1028,6 @@ function stateKey(fileId: string, bookId = props.bookId): string {
 let volumeDraftBookId = "";
 
 const {
-  longEditorDocumentElement,
-  storyPlotLayoutElement,
-  entryListRange,
-  storyPlotListRange,
-  resizingLongEditorPane,
-  entryListGridStyle,
-  storyPlotListGridStyle,
-  refreshLongEditorPaneRange,
-  startLongEditorPaneResize,
-  handleLongEditorPaneResizeKeydown
-} = useLongEditorPaneResize({
-  currentUsesAnyRightEntryList,
-  currentIsPlotPointStoryline
-});
-
-const {
   clearRecoveryRecordForKey,
   readRecoveryRecord,
   persistRecoveryForKey,
@@ -1118,6 +1102,22 @@ const {
   documentStates,
   resetTextViewMode: resetToDefault,
   stateKey
+});
+
+const {
+  longEditorDocumentElement,
+  storyPlotLayoutElement,
+  entryListRange,
+  storyPlotListRange,
+  resizingLongEditorPane,
+  entryListGridStyle,
+  storyPlotListGridStyle,
+  refreshLongEditorPaneRange,
+  startLongEditorPaneResize,
+  handleLongEditorPaneResizeKeydown
+} = useLongEditorPaneResize({
+  currentUsesAnyRightEntryList,
+  currentIsPlotPointStoryline
 });
 
 function updateStructureTitleDraft(event: Event): void {
