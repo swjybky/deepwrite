@@ -1,9 +1,13 @@
-import { expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   AGENT_STREAM_BATCH_WINDOW_MS,
-  AgentRunRegistry
+  AgentRunRegistry,
+  createStreamEventBatcher
 } from "./agent-run-registry";
-import type { AgentRuntimeEvent } from "@deepwrite/pi-runtime-adapter";
+import {
+  AsyncEventQueue,
+  type AgentRuntimeEvent
+} from "@deepwrite/pi-runtime-adapter";
 import type { SystemEventEnvelope } from "@deepwrite/contracts";
 
 it("starts restoration after the acceptance can be posted to Main", async () => {
@@ -237,5 +241,363 @@ it("micro-batches contiguous deltas and tool streams while flushing at boundarie
     phase: "end",
     argumentsDelta: "{}",
     args: {}
+  });
+});
+
+describe("createStreamEventBatcher multi-slot coalescing & backpressure", () => {
+  const runtime = {
+    mode: "local-faux" as const,
+    provider: "example",
+    model: "test"
+  };
+
+  it("keeps thinking, response and tool steps in order within each participant", () => {
+    const emitted: SystemEventEnvelope[] = [];
+    const batcher = createStreamEventBatcher("corr", (event) =>
+      emitted.push(event)
+    );
+    const run = { sessionId: "session", runId: "run" };
+    const text = (
+      type: "agent.delta" | "agent.thinking_delta",
+      delta: string
+    ) =>
+      batcher.push({
+        ...run,
+        type,
+        payload: { messageId: "m", runtime, delta }
+      });
+    const child = (type: "thinking_delta" | "message_delta", delta: string) =>
+      batcher.push({
+        ...run,
+        type: "subagent.activity",
+        payload: {
+          subagentRunId: "child",
+          subagentId: "agent",
+          parentToolCallId: "spawn",
+          name: "writer",
+          runtime,
+          activity: { type, delta }
+        }
+      });
+    text("agent.thinking_delta", "A");
+    child("thinking_delta", "1");
+    text("agent.delta", "B");
+    child("message_delta", "2");
+    text("agent.thinking_delta", "C");
+    child("thinking_delta", "3");
+    batcher.push({
+      ...run,
+      type: "agent.tool_stream",
+      payload: {
+        streamId: "s",
+        phase: "start",
+        argumentsDelta: "{",
+        runtime
+      }
+    });
+    text("agent.thinking_delta", "D");
+    batcher.flush();
+
+    expect(
+      emitted.map((event) =>
+        event.type === "subagent.activity"
+          ? event.payload.activity.type
+          : event.type
+      )
+    ).toEqual([
+      "agent.thinking_delta",
+      "thinking_delta",
+      "agent.message_delta",
+      "message_delta",
+      "agent.thinking_delta",
+      "thinking_delta",
+      "tool.call_stream",
+      "agent.thinking_delta"
+    ]);
+  });
+
+  it("preserves tool arguments when a provider omits the call id on an intermediate delta", () => {
+    const emitted: SystemEventEnvelope[] = [];
+    const batcher = createStreamEventBatcher("corr", (event) =>
+      emitted.push(event)
+    );
+    const tool = (
+      phase: "start" | "delta" | "end",
+      argumentsDelta: string,
+      toolCallId?: string
+    ) =>
+      batcher.push({
+        sessionId: "session",
+        runId: "run",
+        type: "agent.tool_stream",
+        payload: {
+          streamId: "s",
+          phase,
+          argumentsDelta,
+          runtime,
+          ...(toolCallId ? { toolCallId } : {})
+        }
+      });
+    tool("start", "{", "call");
+    tool("delta", '"a":1');
+    tool("end", "}", "call");
+    expect(emitted.map((event) => event.payload)).toMatchObject([
+      { phase: "end", toolCallId: "call", argumentsDelta: '{"a":1}' }
+    ]);
+  });
+
+  it.each([false, true])(
+    "emits child progress before a tool end (parallel tool: %s)",
+    (parallel) => {
+      const emitted: SystemEventEnvelope[] = [];
+      const batcher = createStreamEventBatcher("corr", (event) =>
+        emitted.push(event)
+      );
+      const tool = (
+        phase: "start" | "end",
+        argumentsDelta: string,
+        toolCallId: string
+      ) =>
+        batcher.push({
+          sessionId: "session",
+          runId: "run",
+          type: "agent.tool_stream",
+          payload: {
+            streamId: toolCallId,
+            toolCallId,
+            phase,
+            argumentsDelta,
+            runtime
+          }
+        });
+      if (parallel) tool("start", "[", "other");
+      tool("start", "{", "call");
+      batcher.push({
+        sessionId: "session",
+        runId: "run",
+        type: "subagent.activity",
+        payload: {
+          subagentRunId: "child",
+          subagentId: "agent",
+          parentToolCallId: "spawn",
+          name: "writer",
+          runtime,
+          activity: { type: "message_delta", delta: "child progress" }
+        }
+      });
+      tool("end", "}", "call");
+      expect(emitted.map((event) => event.payload)).toMatchObject([
+        ...(parallel
+          ? [{ toolCallId: "other", phase: "start", argumentsDelta: "[" }]
+          : []),
+        { toolCallId: "call", phase: "start", argumentsDelta: "{" },
+        { activity: { delta: "child progress" } },
+        { toolCallId: "call", phase: "end", argumentsDelta: "}" }
+      ]);
+    }
+  );
+
+  it("flushes before two individually small fragments would exceed the character cap", () => {
+    const emitted: SystemEventEnvelope[] = [];
+    const batcher = createStreamEventBatcher(
+      "corr",
+      (event) => emitted.push(event),
+      { maxBatchChars: 10 }
+    );
+    for (const delta of ["123456", "789012"]) {
+      batcher.push({
+        sessionId: "s",
+        runId: "r",
+        type: "agent.delta",
+        payload: {
+          messageId: "m",
+          delta,
+          runtime
+        }
+      });
+    }
+    batcher.flush();
+    expect(emitted.map((event) => event.payload)).toMatchObject([
+      { delta: "123456" },
+      { delta: "789012" }
+    ]);
+  });
+
+  it("coalesces interleaved main and multiple subagent deltas without premature flushes", () => {
+    vi.useFakeTimers();
+    try {
+      const emitted: SystemEventEnvelope[] = [];
+      const batcher = createStreamEventBatcher("corr-multi", (event) =>
+        emitted.push(event)
+      );
+
+      batcher.push({
+        type: "agent.delta",
+        sessionId: "s1",
+        runId: "r1",
+        payload: { messageId: "m1", delta: "主1", runtime }
+      });
+      batcher.push({
+        type: "subagent.activity",
+        sessionId: "s1",
+        runId: "r1",
+        payload: {
+          subagentRunId: "sub-a",
+          subagentId: "subagent-a",
+          parentToolCallId: "call-a",
+          name: "writer-a",
+          runtime,
+          activity: { type: "message_delta", delta: "A1" }
+        }
+      });
+      batcher.push({
+        type: "subagent.activity",
+        sessionId: "s1",
+        runId: "r1",
+        payload: {
+          subagentRunId: "sub-b",
+          subagentId: "subagent-b",
+          parentToolCallId: "call-b",
+          name: "writer-b",
+          runtime,
+          activity: { type: "message_delta", delta: "B1" }
+        }
+      });
+      batcher.push({
+        type: "agent.delta",
+        sessionId: "s1",
+        runId: "r1",
+        payload: { messageId: "m1", delta: "主2", runtime }
+      });
+      batcher.push({
+        type: "subagent.activity",
+        sessionId: "s1",
+        runId: "r1",
+        payload: {
+          subagentRunId: "sub-a",
+          subagentId: "subagent-a",
+          parentToolCallId: "call-a",
+          name: "writer-a",
+          runtime,
+          activity: { type: "message_delta", delta: "A2" }
+        }
+      });
+      batcher.push({
+        type: "subagent.activity",
+        sessionId: "s1",
+        runId: "r1",
+        payload: {
+          subagentRunId: "sub-b",
+          subagentId: "subagent-b",
+          parentToolCallId: "call-b",
+          name: "writer-b",
+          runtime,
+          activity: { type: "message_delta", delta: "B2" }
+        }
+      });
+
+      expect(emitted).toHaveLength(0);
+      vi.advanceTimersByTime(AGENT_STREAM_BATCH_WINDOW_MS);
+
+      expect(emitted).toHaveLength(3);
+      expect(emitted[0]?.payload).toMatchObject({ delta: "主1主2" });
+      expect(emitted[1]?.payload).toMatchObject({
+        subagentRunId: "sub-a",
+        activity: { type: "message_delta", delta: "A1A2" }
+      });
+      expect(emitted[2]?.payload).toMatchObject({
+        subagentRunId: "sub-b",
+        activity: { type: "message_delta", delta: "B1B2" }
+      });
+
+      const stats = batcher.getStats();
+      expect(stats.pushedEvents).toBe(6);
+      expect(stats.emittedEnvelopes).toBe(3);
+      expect(stats.flushes).toBe(1);
+      expect(stats.peakRatePerSec).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("flushes immediately on per-window batch cap and stretches window under high IPC rate", () => {
+    vi.useFakeTimers();
+    try {
+      let now = 10_000;
+      const emitted: SystemEventEnvelope[] = [];
+      const batcher = createStreamEventBatcher(
+        "corr-cap",
+        (event) => emitted.push(event),
+        {
+          windowMs: 16,
+          maxWindowMs: 32,
+          maxBatchChars: 10,
+          highRateThresholdPerSec: 2,
+          now: () => now
+        }
+      );
+
+      batcher.push({
+        type: "agent.delta",
+        sessionId: "s1",
+        runId: "r1",
+        payload: { messageId: "m1", delta: "12345", runtime }
+      });
+      expect(emitted).toHaveLength(0);
+      batcher.push({
+        type: "agent.delta",
+        sessionId: "s1",
+        runId: "r1",
+        payload: { messageId: "m1", delta: "67890", runtime }
+      });
+      // Reached maxBatchChars (10): flushed immediately.
+      expect(emitted).toHaveLength(1);
+      expect(batcher.getStats().capFlushes).toBe(1);
+
+      // Push another cap flush to exceed highRateThresholdPerSec (2).
+      batcher.push({
+        type: "agent.delta",
+        sessionId: "s1",
+        runId: "r1",
+        payload: { messageId: "m1", delta: "abcdefghij", runtime }
+      });
+      expect(emitted).toHaveLength(2);
+      expect(batcher.getStats().currentRatePerSec).toBe(2);
+
+      // Next small delta uses stretched 32ms window rather than 16ms.
+      batcher.push({
+        type: "agent.delta",
+        sessionId: "s1",
+        runId: "r1",
+        payload: { messageId: "m1", delta: "x", runtime }
+      });
+      now += 16;
+      vi.advanceTimersByTime(16);
+      expect(emitted).toHaveLength(2);
+      now += 16;
+      vi.advanceTimersByTime(16);
+      expect(emitted).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drains AsyncEventQueue in FIFO order across head compaction boundaries", async () => {
+    const queue = new AsyncEventQueue<number>();
+    for (let i = 0; i < 200; i += 1) {
+      queue.push(i);
+    }
+    expect(queue.size).toBe(200);
+    expect(queue.peakSize).toBe(200);
+    queue.close();
+
+    const drained: number[] = [];
+    for await (const item of queue) {
+      drained.push(item);
+    }
+    expect(drained).toHaveLength(200);
+    expect(drained[0]).toBe(0);
+    expect(drained[199]).toBe(199);
+    expect(queue.size).toBe(0);
   });
 });

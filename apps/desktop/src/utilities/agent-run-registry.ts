@@ -11,6 +11,28 @@ const MAX_ACTIVE_RUNS = 100;
 /** Preserve the analysis limit while allowing concurrent creation sessions. */
 const MAX_ACTIVE_EXTRAS_RUNS = 3;
 export const AGENT_STREAM_BATCH_WINDOW_MS = 16;
+export const AGENT_STREAM_BATCH_MAX_WINDOW_MS = 32;
+export const AGENT_STREAM_MAX_BATCH_CHARS = 64_000;
+export const AGENT_STREAM_MAX_PENDING_SLOTS = 64;
+const HIGH_IPC_RATE_THRESHOLD_PER_SEC = 60;
+
+export interface StreamBatcherOptions {
+  windowMs?: number;
+  maxWindowMs?: number;
+  maxBatchChars?: number;
+  maxPendingSlots?: number;
+  highRateThresholdPerSec?: number;
+  now?: () => number;
+}
+
+export interface StreamBatcherStats {
+  pushedEvents: number;
+  emittedEnvelopes: number;
+  flushes: number;
+  capFlushes: number;
+  currentRatePerSec: number;
+  peakRatePerSec: number;
+}
 
 type SubagentActivityEvent = Extract<
   AgentRuntimeEvent,
@@ -90,13 +112,81 @@ function toBatchedRuntimeEvent(batch: PendingStreamBatch): AgentRuntimeEvent {
   };
 }
 
-function createStreamEventBatcher(
+export function createStreamEventBatcher(
   correlationId: string,
   emitEvent: (event: SystemEventEnvelope) => void,
-  windowMs = AGENT_STREAM_BATCH_WINDOW_MS
+  windowMsOrOptions:
+    number | StreamBatcherOptions = AGENT_STREAM_BATCH_WINDOW_MS
 ) {
-  let pending: PendingStreamBatch | undefined;
+  const opts: StreamBatcherOptions =
+    typeof windowMsOrOptions === "number"
+      ? { windowMs: windowMsOrOptions }
+      : windowMsOrOptions;
+  const baseWindowMs = opts.windowMs ?? AGENT_STREAM_BATCH_WINDOW_MS;
+  const maxWindowMs = Math.max(
+    baseWindowMs,
+    opts.maxWindowMs ?? AGENT_STREAM_BATCH_MAX_WINDOW_MS
+  );
+  const maxBatchChars = opts.maxBatchChars ?? AGENT_STREAM_MAX_BATCH_CHARS;
+  const maxPendingSlots =
+    opts.maxPendingSlots ?? AGENT_STREAM_MAX_PENDING_SLOTS;
+  const highRateThresholdPerSec =
+    opts.highRateThresholdPerSec ?? HIGH_IPC_RATE_THRESHOLD_PER_SEC;
+  const now = opts.now ?? Date.now;
+
+  // A participant's next step must not append to an earlier step across a
+  // change of kind. Independent children can still share the same window.
+  let batches: PendingStreamBatch[] = [];
+  let mainText: Extract<PendingStreamBatch, { messageId: string }> | undefined;
+  const toolSlots: Extract<
+    PendingStreamBatch,
+    { kind: "agent.tool_stream" }
+  >[] = [];
+  const childSlots = new Map<
+    string,
+    Extract<PendingStreamBatch, { kind: "subagent.text_delta" }>
+  >();
+  let bufferedChars = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+
+  let pushedEvents = 0;
+  let emittedEnvelopes = 0;
+  let flushes = 0;
+  let capFlushes = 0;
+  let peakRatePerSec = 0;
+  let emitTimestamps: number[] = [];
+  let emitHead = 0;
+
+  const pruneRateWindow = (timestamp: number): number => {
+    const cutoff = timestamp - 1_000;
+    while (
+      emitHead < emitTimestamps.length &&
+      emitTimestamps[emitHead]! <= cutoff
+    ) {
+      emitHead += 1;
+    }
+    if (emitHead >= 64 && emitHead * 2 >= emitTimestamps.length) {
+      emitTimestamps = emitTimestamps.slice(emitHead);
+      emitHead = 0;
+    }
+    return emitTimestamps.length - emitHead;
+  };
+
+  const emitTracked = (envelope: SystemEventEnvelope): void => {
+    const timestamp = now();
+    emittedEnvelopes += 1;
+    emitTimestamps.push(timestamp);
+    const rate = pruneRateWindow(timestamp);
+    if (rate > peakRatePerSec) {
+      peakRatePerSec = rate;
+    }
+    emitEvent(envelope);
+  };
+
+  const currentWindowMs = (): number => {
+    const rate = pruneRateWindow(now());
+    return rate >= highRateThresholdPerSec ? maxWindowMs : baseWindowMs;
+  };
 
   const clearTimer = (): void => {
     if (timer !== undefined) {
@@ -105,92 +195,104 @@ function createStreamEventBatcher(
     }
   };
 
-  const flush = (): void => {
-    clearTimer();
-    if (!pending) return;
-    const batch = pending;
-    pending = undefined;
-    emitEvent(toEventEnvelope(toBatchedRuntimeEvent(batch), correlationId));
-  };
-
-  const schedule = (): void => {
-    if (timer !== undefined) return;
-    timer = setTimeout(flush, windowMs);
-  };
-
   const clear = (): void => {
     clearTimer();
-    pending = undefined;
+    batches = [];
+    mainText = undefined;
+    toolSlots.length = 0;
+    childSlots.clear();
+    bufferedChars = 0;
+  };
+
+  const flush = (): void => {
+    const pending = batches;
+    clear();
+    if (pending.length === 0) return;
+    flushes += 1;
+    for (const batch of pending) {
+      emitTracked(toEventEnvelope(toBatchedRuntimeEvent(batch), correlationId));
+    }
+  };
+
+  const reserveChars = (length: number): void => {
+    if (batches.length && bufferedChars + length > maxBatchChars) {
+      capFlushes += 1;
+      flush();
+    }
+  };
+
+  const append = (batch: PendingStreamBatch, delta: string): void => {
+    if (delta) batch.chunks.push(delta);
+    bufferedChars += delta.length;
+    if (bufferedChars >= maxBatchChars || batches.length >= maxPendingSlots) {
+      capFlushes += 1;
+      flush();
+    } else if (timer === undefined) {
+      timer = setTimeout(flush, currentWindowMs());
+    }
   };
 
   const push = (event: AgentRuntimeEvent): void => {
+    pushedEvents += 1;
+
     if (event.type === "agent.delta" || event.type === "agent.thinking_delta") {
-      if (
-        pending?.kind === event.type &&
-        pending.messageId === event.payload.messageId
-      ) {
-        pending.chunks.push(event.payload.delta);
-        pending.runtime = event.payload.runtime;
-        schedule();
-        return;
+      const { delta, messageId, runtime } = event.payload;
+      reserveChars(delta.length);
+      toolSlots.length = 0;
+      if (mainText?.kind !== event.type || mainText.messageId !== messageId) {
+        mainText = {
+          kind: event.type,
+          sessionId: event.sessionId,
+          runId: event.runId,
+          messageId,
+          runtime,
+          chunks: []
+        };
+        batches.push(mainText);
       }
-      flush();
-      pending = {
-        kind: event.type,
-        sessionId: event.sessionId,
-        runId: event.runId,
-        messageId: event.payload.messageId,
-        runtime: event.payload.runtime,
-        chunks: [event.payload.delta]
-      };
-      schedule();
+      mainText.runtime = runtime;
+      append(mainText, delta);
       return;
     }
 
     if (event.type === "agent.tool_stream") {
       const payload = event.payload;
-      const canMerge =
-        pending?.kind === "agent.tool_stream" &&
-        pending.phase !== "end" &&
-        payload.phase !== "start" &&
-        (payload.toolCallId
-          ? pending.toolCallId
-            ? pending.toolCallId === payload.toolCallId
-            : pending.streamId === payload.streamId
-          : pending.streamId === payload.streamId);
-      if (canMerge && pending?.kind === "agent.tool_stream") {
-        pending.chunks.push(payload.argumentsDelta);
-        pending.streamId = payload.streamId;
-        pending.runtime = payload.runtime;
-        if (payload.toolCallId) pending.toolCallId = payload.toolCallId;
-        if (payload.toolName) pending.toolName = payload.toolName;
-        if (payload.args !== undefined) pending.args = payload.args;
-        if (payload.phase === "end") {
-          pending.phase = "end";
-          flush();
-          return;
-        }
-        schedule();
+      reserveChars(payload.argumentsDelta.length);
+      mainText = undefined;
+      let slot =
+        payload.phase === "start"
+          ? undefined
+          : toolSlots.findLast((candidate) =>
+              payload.toolCallId && candidate.toolCallId
+                ? candidate.toolCallId === payload.toolCallId
+                : candidate.streamId === payload.streamId
+            );
+      if (payload.phase === "end" && (!slot || slot !== batches.at(-1))) {
+        flush();
+        emitTracked(toEventEnvelope(event, correlationId));
         return;
       }
-      flush();
-      if (payload.phase === "end") {
-        emitEvent(toEventEnvelope(event, correlationId));
-        return;
+      if (!slot) {
+        slot = {
+          kind: "agent.tool_stream",
+          sessionId: event.sessionId,
+          runId: event.runId,
+          streamId: payload.streamId,
+          phase: payload.phase,
+          runtime: payload.runtime,
+          chunks: []
+        };
+        batches.push(slot);
+        toolSlots.push(slot);
       }
-      pending = {
-        kind: "agent.tool_stream",
-        sessionId: event.sessionId,
-        runId: event.runId,
-        streamId: payload.streamId,
-        phase: payload.phase,
-        runtime: payload.runtime,
-        chunks: [payload.argumentsDelta],
-        ...(payload.toolCallId ? { toolCallId: payload.toolCallId } : {}),
-        ...(payload.toolName ? { toolName: payload.toolName } : {}),
-        ...(payload.args !== undefined ? { args: payload.args } : {})
-      };
-      schedule();
+      slot.streamId = payload.streamId;
+      slot.runtime = payload.runtime;
+      if (payload.toolCallId) slot.toolCallId = payload.toolCallId;
+      if (payload.toolName) slot.toolName = payload.toolName;
+      if (payload.args !== undefined) slot.args = payload.args;
+      if (payload.phase === "end") slot.phase = "end";
+      append(slot, payload.argumentsDelta);
+      if (payload.phase === "end") flush();
       return;
     }
 
@@ -200,35 +302,42 @@ function createStreamEventBatcher(
         event.payload.activity.type === "message_delta")
     ) {
       const { activity, ...rest } = event.payload;
+      reserveChars(activity.delta.length);
+      let slot = childSlots.get(rest.subagentRunId);
       if (
-        pending?.kind === "subagent.text_delta" &&
-        pending.activityType === activity.type &&
-        pending.payload.subagentRunId === rest.subagentRunId &&
-        pending.payload.parentToolCallId === rest.parentToolCallId
+        slot?.activityType !== activity.type ||
+        slot.payload.parentToolCallId !== rest.parentToolCallId
       ) {
-        pending.chunks.push(activity.delta);
-        pending.payload = rest;
-        schedule();
-        return;
+        slot = {
+          kind: "subagent.text_delta",
+          sessionId: event.sessionId,
+          runId: event.runId,
+          payload: rest,
+          activityType: activity.type,
+          chunks: []
+        };
+        batches.push(slot);
+        childSlots.set(rest.subagentRunId, slot);
       }
-      flush();
-      pending = {
-        kind: "subagent.text_delta",
-        sessionId: event.sessionId,
-        runId: event.runId,
-        payload: rest,
-        activityType: activity.type,
-        chunks: [activity.delta]
-      };
-      schedule();
+      slot.payload = rest;
+      append(slot, activity.delta);
       return;
     }
 
     flush();
-    emitEvent(toEventEnvelope(event, correlationId));
+    emitTracked(toEventEnvelope(event, correlationId));
   };
 
-  return { push, flush, clear };
+  const getStats = (): StreamBatcherStats => ({
+    pushedEvents,
+    emittedEnvelopes,
+    flushes,
+    capFlushes,
+    currentRatePerSec: pruneRateWindow(now()),
+    peakRatePerSec
+  });
+
+  return { push, flush, clear, getStats };
 }
 
 export interface StreamedRun {
