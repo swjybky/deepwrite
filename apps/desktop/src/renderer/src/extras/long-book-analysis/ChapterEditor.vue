@@ -51,9 +51,14 @@ const editorRoot = ref<HTMLElement | null>(null);
 const chapterList = ref<HTMLOListElement | null>(null);
 const preview = ref<HTMLTextAreaElement | null>(null);
 const draggedId = ref<string | null>(null);
-const rangeStart = ref(1);
-const rangeEnd = ref(Math.max(1, props.source.chapters.length));
-const rangeVolume = ref(props.source.chapters[0]?.volume ?? "");
+const initialVolumeGroup = groupAnalysisChaptersByVolume(
+  props.source.chapters
+)[0];
+const rangeStart = ref<number | string>(initialVolumeGroup?.startOrder ?? 1);
+const rangeEnd = ref<number | string>(
+  initialVolumeGroup?.endOrder ?? Math.max(1, props.source.chapters.length)
+);
+const rangeVolume = ref(initialVolumeGroup?.volume ?? "");
 const volumeDatalistId = computed(() => `volume-options-${props.source.id}`);
 const selected = computed(
   () =>
@@ -142,6 +147,14 @@ watch(
   }
 );
 
+function resetRangeDraftToFirstGroup(): void {
+  const firstGroup = volumeGroups.value[0];
+  rangeStart.value = firstGroup?.startOrder ?? 1;
+  rangeEnd.value =
+    firstGroup?.endOrder ?? Math.max(1, props.source.chapters.length);
+  rangeVolume.value = firstGroup?.volume ?? "";
+}
+
 watch(
   () => props.source.id,
   () => {
@@ -151,11 +164,7 @@ watch(
       props.source.chapters.some((chapter) => chapter.id === controlled)
         ? controlled
         : (props.source.chapters[0]?.id ?? "");
-    const firstGroup = volumeGroups.value[0];
-    rangeStart.value = firstGroup?.startOrder ?? 1;
-    rangeEnd.value =
-      firstGroup?.endOrder ?? Math.max(1, props.source.chapters.length);
-    rangeVolume.value = firstGroup?.volume ?? "";
+    resetRangeDraftToFirstGroup();
     syncPageToSelected();
   }
 );
@@ -175,11 +184,16 @@ watch(
         chapters[Math.min(index, chapters.length - 1)]?.id ?? "";
     }
     const maxOrder = Math.max(1, chapters.length);
-    rangeStart.value = Math.max(1, Math.min(rangeStart.value, maxOrder));
-    rangeEnd.value = Math.max(
-      rangeStart.value,
-      Math.min(rangeEnd.value, maxOrder)
+    const startOrder = Math.max(
+      1,
+      Math.min(Number(rangeStart.value) || 1, maxOrder)
     );
+    const endOrder = Math.max(
+      startOrder,
+      Math.min(Number(rangeEnd.value) || maxOrder, maxOrder)
+    );
+    if (rangeStart.value !== "") rangeStart.value = startOrder;
+    if (rangeEnd.value !== "") rangeEnd.value = endOrder;
     syncPageToSelected();
   }
 );
@@ -344,13 +358,23 @@ function selectVolumeGroup(group: AnalysisVolumeGroup): void {
 
 function updateRangeStart(event: Event): void {
   const input = event.target as { value?: string } | null;
-  const parsed = Number(input?.value);
+  const raw = input?.value ?? "";
+  if (raw === "") {
+    rangeStart.value = "";
+    return;
+  }
+  const parsed = Number(raw);
   if (Number.isFinite(parsed)) rangeStart.value = parsed;
 }
 
 function updateRangeEnd(event: Event): void {
   const input = event.target as { value?: string } | null;
-  const parsed = Number(input?.value);
+  const raw = input?.value ?? "";
+  if (raw === "") {
+    rangeEnd.value = "";
+    return;
+  }
+  const parsed = Number(raw);
   if (Number.isFinite(parsed)) rangeEnd.value = parsed;
 }
 

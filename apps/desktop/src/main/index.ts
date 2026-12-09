@@ -642,7 +642,7 @@ const windowUnresponsiveGuard = createWindowUnresponsiveGuard({
   onForceQuit: (window) => {
     const parent = BrowserWindow.fromId(window.id);
     if (!parent) return;
-    beginGracefulShutdown({ entry: "force-quit" });
+    beginGracefulShutdown({ entry: "force-quit", retryPending: false });
     windowCloseGuards.get(parent)?.forceDestroy();
   }
 });
@@ -743,14 +743,28 @@ function isForceCloseEligible(window: BrowserWindow, error: unknown): boolean {
   );
 }
 
+let activeRecoveryPrompt:
+  { controller: AbortController; done: Promise<void> } | undefined;
+
 async function showWindowRecoveryPrompt(
   window: BrowserWindow,
   signal: AbortSignal,
   options: { title: string; detail: string; buttons: string[] }
 ): Promise<number> {
+  if (activeRecoveryPrompt?.controller.signal.aborted) {
+    await activeRecoveryPrompt.done;
+  }
   if (forceClosePromptOpen || signal.aborted || window.isDestroyed()) return 0;
   forceClosePromptOpen = true;
   const nativeDialog = new AbortController();
+  let finishPrompt!: () => void;
+  const entry = {
+    controller: nativeDialog,
+    done: new Promise<void>((resolve) => {
+      finishPrompt = resolve;
+    })
+  };
+  activeRecoveryPrompt = entry;
   const dismiss = () => nativeDialog.abort();
   signal.addEventListener("abort", dismiss, { once: true });
   let response: number;
@@ -768,6 +782,8 @@ async function showWindowRecoveryPrompt(
   } finally {
     signal.removeEventListener("abort", dismiss);
     forceClosePromptOpen = false;
+    if (activeRecoveryPrompt === entry) activeRecoveryPrompt = undefined;
+    finishPrompt();
   }
   // Let the native dialog finish dismissing before reloading or destroying its owner.
   await new Promise<void>((resolve) => setImmediate(resolve));
@@ -904,7 +920,11 @@ const gracefulShutdown = createGracefulShutdown({
 });
 
 function beginGracefulShutdown(
-  options: { installUpdate?: boolean; entry?: QuitEntry } = {}
+  options: {
+    installUpdate?: boolean;
+    entry?: QuitEntry;
+    retryPending?: boolean;
+  } = {}
 ): void {
   if (shutdownComplete) return;
   shutdownDiagnostics.begin(

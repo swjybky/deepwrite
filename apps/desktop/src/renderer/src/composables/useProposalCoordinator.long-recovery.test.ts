@@ -307,4 +307,28 @@ describe("long proposal dependency recovery", () => {
       await fixture.coordinator.dispose();
     }
   });
+
+  it("keeps a current-version conflict with an explicit status message instead of resetting it to pending", () => {
+    const fixture = createLongProposalRecoveryFixture([
+      { status: "accepted" },
+      chain[1]!
+    ]);
+    try {
+      const restored = reopen([
+        fixture.proposal(),
+        {
+          ...fixture.proposal(laterId),
+          status: "conflict",
+          proposedText: undefined,
+          statusMessage: "目标章节已被删除"
+        }
+      ]).editProposals?.[1];
+      expect(restored).toMatchObject({
+        status: "conflict",
+        statusMessage: "目标章节已被删除"
+      });
+    } finally {
+      void fixture.coordinator.dispose();
+    }
+  });
 });

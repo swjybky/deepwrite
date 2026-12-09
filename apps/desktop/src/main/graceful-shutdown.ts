@@ -15,10 +15,13 @@ export function createGracefulShutdown(options: ShutdownOptions) {
   let pending: Promise<void> | undefined;
   let installUpdate = false;
   let cleanupStarted = false;
-  function begin(input: { installUpdate?: boolean } = {}): void {
+  function begin(
+    input: { installUpdate?: boolean; retryPending?: boolean } = {}
+  ): void {
     if (!cleanupStarted) installUpdate ||= input.installUpdate === true;
     if (pending) {
-      if (!cleanupStarted) options.onPendingRetry?.();
+      if (!cleanupStarted && input.retryPending !== false)
+        options.onPendingRetry?.();
       return;
     }
     pending = Promise.resolve().then(async () => {

@@ -102,11 +102,14 @@ export function restoreStoredProposalDependencies(
       isRecord(raw) &&
       (raw.baseRevision !== undefined || raw.proposedRevision !== undefined);
     const predecessor = proposal.predecessorProposalId;
-    if (
-      !legacyRevision &&
-      !(predecessor && proposal.proposedText === undefined)
-    )
-      return [];
+    const blockedMessage = t(
+      "workspace.proposalCoordinator.anEarlierAgentEditCouldNotBeSavedThis"
+    );
+    const legacyDependencyConflict =
+      Boolean(predecessor) &&
+      proposal.proposedText === undefined &&
+      (!proposal.statusMessage || proposal.statusMessage === blockedMessage);
+    if (!legacyRevision && !legacyDependencyConflict) return [];
     const dependencies = Array.from(
       editProposalPrerequisiteIds(proposals, proposal),
       (id) => byId.get(id)

@@ -349,4 +349,30 @@ describe("ChapterEditor", () => {
     expect(controller.source.value?.chapters).toHaveLength(2);
     expect(controller.selectedChapterId.value).toBe("ch15-fake");
   });
+
+  it("initializes batch volume range to the first volume group and keeps cleared range inputs empty", async () => {
+    const multiVolume = LongBookAnalysisSourceSchema.parse({
+      ...sampleSource(),
+      chapters: [
+        { ...sampleSource().chapters[0]!, volume: "第一卷 雾港" },
+        { ...sampleSource().chapters[1]!, volume: "第二卷 远海" },
+        { ...sampleSource().chapters[2]!, volume: "第二卷 远海" }
+      ]
+    });
+    const { root } = mountEditor(multiVolume);
+    const numberInputs = root.querySelectorAll(".volume-range-number");
+    expect(numberInputs).toHaveLength(2);
+    expect(numberInputs[0]!.props.value).toBe(1);
+    expect(numberInputs[1]!.props.value).toBe(1);
+
+    (numberInputs[0]!.props.onInput as (event: unknown) => void)({
+      target: { value: "" }
+    });
+    (numberInputs[1]!.props.onInput as (event: unknown) => void)({
+      target: { value: "" }
+    });
+    await nextTick();
+    expect(numberInputs[0]!.props.value).toBe("");
+    expect(numberInputs[1]!.props.value).toBe("");
+  });
 });

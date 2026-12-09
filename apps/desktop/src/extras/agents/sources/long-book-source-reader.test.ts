@@ -423,4 +423,81 @@ describe("long-book analysis source reader", () => {
     expect(singleRepeatedOuterHeading.chapters).toHaveLength(1);
     expect(singleRepeatedOuterHeading.chapters[0]?.volume).toBe("第一卷 雾港");
   });
+
+  it("splits enclosed volume subtitles, preserves standalone special-word volumes, and isolates TOC boundaries cleanly", () => {
+    const enclosedInline = parseLongBookAnalysisTxt(
+      [
+        "第一卷 《雾港》第一章 启程",
+        "雾港清晨。",
+        "第一卷 （雾港）第二章 离岸",
+        "船离开码头。",
+        "【第一卷】《雾港》序章",
+        "旧日来信。"
+      ].join("\n"),
+      "enclosed-inline.txt"
+    );
+    expect(
+      enclosedInline.chapters.map(({ title, volume }) => ({ title, volume }))
+    ).toEqual([
+      { title: "第一章 启程", volume: "第一卷 《雾港》" },
+      { title: "第二章 离岸", volume: "第一卷 （雾港）" },
+      { title: "序章", volume: "第一卷 《雾港》" }
+    ]);
+
+    const specialWordVolume = parseLongBookAnalysisTxt(
+      ["第八卷 尾声", "第八章 远行", "船再度启航。"].join("\n"),
+      "special-word-volume.txt"
+    );
+    expect(specialWordVolume.chapters).toHaveLength(1);
+    expect(specialWordVolume.chapters[0]?.title).toBe("第八章 远行");
+    expect(specialWordVolume.chapters[0]?.volume).toBe("第八卷 尾声");
+    expect(specialWordVolume.diagnostics).toEqual([]);
+
+    const tocWithRepeatedBodyOuter = parseLongBookAnalysisTxt(
+      [
+        "目录",
+        "第一章 来信",
+        "第二章 追踪",
+        "正文",
+        "第一卷 雾港",
+        "第1章 外层标题",
+        "第1章 正文标题",
+        "真正的第一章正文。"
+      ].join("\n"),
+      "toc-then-repeated-outer.txt"
+    );
+    expect(tocWithRepeatedBodyOuter.chapters).toHaveLength(1);
+    expect(tocWithRepeatedBodyOuter.chapters[0]?.title).toBe("第1章 正文标题");
+    expect(tocWithRepeatedBodyOuter.chapters[0]?.volume).toBe("第一卷 雾港");
+
+    const singleTocWithBodySeparator = parseLongBookAnalysisTxt(
+      [
+        "目录",
+        "第一卷 雾港",
+        "第一章 来信",
+        "正文",
+        "第一章 来信",
+        "真正的第一章正文。"
+      ].join("\n"),
+      "single-toc-separator.txt"
+    );
+    expect(singleTocWithBodySeparator.chapters).toHaveLength(1);
+    expect(singleTocWithBodySeparator.chapters[0]?.volume).toBeUndefined();
+
+    const consecutiveVolumes = parseLongBookAnalysisTxt(
+      [
+        "第一卷 启程",
+        "第一章 开端",
+        "港口清晨雾气未散。",
+        "第一部 雾海",
+        "第二卷 雾港",
+        "第二章 远航",
+        "船只驶出外海。"
+      ].join("\n"),
+      "consecutive-volumes.txt"
+    );
+    expect(consecutiveVolumes.chapters).toHaveLength(2);
+    expect(consecutiveVolumes.chapters[0]?.text).toBe("港口清晨雾气未散。");
+    expect(consecutiveVolumes.chapters[1]?.volume).toBe("第二卷 雾港");
+  });
 });

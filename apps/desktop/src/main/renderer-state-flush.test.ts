@@ -689,4 +689,77 @@ describe("conversation flush before close", () => {
     expect(shutdownUtilities).toHaveBeenCalledOnce();
     expect(complete).toHaveBeenCalledOnce();
   });
+
+  it("re-prompts unresponsive force-close when a pending prompt is aborted by a renderer crash", async () => {
+    vi.useFakeTimers();
+    const window = closeWindow();
+    const flushBlocked = deferred();
+    const pendingDecision = deferred();
+    const unresponsiveDecision = deferred();
+    const confirmForceClose = vi
+      .fn<
+        (
+          kind: "pending" | "unresponsive",
+          signal: AbortSignal
+        ) => Promise<boolean>
+      >()
+      .mockImplementationOnce(() => pendingDecision.promise.then(() => false))
+      .mockImplementationOnce(() =>
+        unresponsiveDecision.promise.then(() => true)
+      );
+    const failure = new RendererUnresponsiveError("crashed", "process_gone");
+    const guard = guardConversationWindowClose(window, {
+      skip: () => false,
+      flush: () => flushBlocked.promise,
+      canForceClose: (error) => error === failure,
+      confirmForceClose,
+      onError: vi.fn()
+    });
+
+    const closing = guard.request();
+    window.emit("close", { preventDefault: vi.fn() });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(confirmForceClose).toHaveBeenCalledTimes(1);
+    expect(confirmForceClose.mock.calls[0]![0]).toBe("pending");
+
+    guard.dismissPrompt();
+    flushBlocked.reject(failure);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(confirmForceClose.mock.calls[0]![1].aborted).toBe(true);
+    expect(confirmForceClose).toHaveBeenCalledTimes(1);
+
+    pendingDecision.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(confirmForceClose).toHaveBeenCalledTimes(2);
+    expect(confirmForceClose.mock.calls[1]![0]).toBe("unresponsive");
+
+    unresponsiveDecision.resolve();
+    await closing;
+    expect(window.destroy).toHaveBeenCalledOnce();
+  });
+
+  it("skips onPendingRetry when force-quit enters an already pending shutdown", async () => {
+    vi.useFakeTimers();
+    const flushBlocked = deferred();
+    const onPendingRetry = vi.fn();
+    const shutdown = createGracefulShutdown({
+      flushRenderer: () => flushBlocked.promise,
+      shutdownUtilities: vi.fn(async () => undefined),
+      flushUsage: () => undefined,
+      reportUsage: () => undefined,
+      complete: vi.fn(),
+      cancel: vi.fn(),
+      onPendingRetry
+    });
+
+    shutdown.begin();
+    await vi.advanceTimersByTimeAsync(0);
+    shutdown.begin({ retryPending: false });
+    expect(onPendingRetry).not.toHaveBeenCalled();
+
+    shutdown.begin();
+    expect(onPendingRetry).toHaveBeenCalledOnce();
+    flushBlocked.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+  });
 });

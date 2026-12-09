@@ -106,12 +106,26 @@ export function guardConversationWindowClose(
     const document = new AbortController();
     let prompt:
       { controller: AbortController; result: Promise<boolean> } | undefined;
-    function ask(kind: "pending" | "unresponsive"): Promise<boolean> {
-      if (prompt) return prompt.result;
-      if (!options.confirmForceClose || window.isDestroyed())
-        return Promise.resolve(false);
+    async function ask(kind: "pending" | "unresponsive"): Promise<boolean> {
+      if (prompt) {
+        if (!prompt.controller.signal.aborted) return prompt.result;
+        const previous = prompt;
+        await previous.result.catch(() => false);
+        if (prompt && !prompt.controller.signal.aborted) return prompt.result;
+      }
+      if (
+        !options.confirmForceClose ||
+        window.isDestroyed() ||
+        document.signal.aborted
+      ) {
+        return false;
+      }
       const controller = new AbortController();
-      const result = options
+      const entry: { controller: AbortController; result: Promise<boolean> } = {
+        controller,
+        result: Promise.resolve(false)
+      };
+      entry.result = options
         .confirmForceClose(kind, controller.signal)
         .then((confirmed) => {
           if (!confirmed || controller.signal.aborted || window.isDestroyed())
@@ -120,10 +134,10 @@ export function guardConversationWindowClose(
           return true;
         })
         .finally(() => {
-          prompt = undefined;
+          if (prompt === entry) prompt = undefined;
         });
-      prompt = { controller, result };
-      return result;
+      prompt = entry;
+      return entry.result;
     }
     let closed!: () => void;
     let navigated!: () => void;

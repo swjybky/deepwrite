@@ -1485,6 +1485,9 @@ const chatAssistant = useChatAssistant({
   persistenceAdapter: conversationPersistenceAdapter
 });
 
+const proposalEditQueueBridge = {
+  hasQueued: (): boolean => false
+};
 const {
   activeConversation: activeLongConversation,
   availableMaterialReferences: activeLongMaterialReferences,
@@ -1546,13 +1549,16 @@ const {
   commands: {
     stopGeneration: stopLongGenerationCommand
   },
+  edits: {
+    acceptingWorkspaceIds: acceptingAgentEditWorkspaceIds,
+    hasQueued: () => proposalEditQueueBridge.hasQueued(),
+    resumeRecovered: (conversations) =>
+      resumeRecoveredAutomaticAgentEditsIfNeeded(conversations)
+  },
   showConversation: featureHost.showConversation,
   notifications: uiMessage
 });
 const hasDesktopRuntime = computed(() => Boolean(deepwriteApi()));
-const proposalEditQueueBridge = {
-  hasQueued: (): boolean => false
-};
 const {
   activeConversation,
   conversationContext: writingConversationContext,

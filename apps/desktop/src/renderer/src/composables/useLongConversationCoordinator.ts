@@ -1,5 +1,5 @@
 import { formatError } from "../i18n/errors";
-import { createScopedTranslator } from "../i18n";
+import { createScopedTranslator, t as translate } from "../i18n";
 import {
   longSkillReferences,
   longMaterialReferences
@@ -138,6 +138,13 @@ export interface LongConversationCoordinatorOptions {
   };
   commands: {
     stopGeneration(): Promise<void>;
+  };
+  edits?: {
+    acceptingWorkspaceIds: Readonly<Ref<ReadonlySet<string>>>;
+    hasQueued(): boolean;
+    resumeRecovered(
+      conversations: readonly AgentConversationController[]
+    ): void;
   };
   showConversation(): void;
   notifications: LongConversationNotifications;
@@ -432,6 +439,14 @@ export function useLongConversationCoordinator(
     if (conversation) conversation.draft.value = value;
   }
 
+  function hasPendingAgentEdits(): boolean {
+    return Boolean(
+      options.edits &&
+      (options.edits.acceptingWorkspaceIds.value.size > 0 ||
+        options.edits.hasQueued())
+    );
+  }
+
   function newConversation(): void {
     if (disposed || preflightBlocks(t("newConversation"))) {
       return;
@@ -444,6 +459,14 @@ export function useLongConversationCoordinator(
       );
       return;
     }
+    if (hasPendingAgentEdits()) {
+      options.notifications.info(
+        translate(
+          "workspace.shortConversationCoordinator.waitForAgentEditsToFinishSavingBeforeStarting"
+        )
+      );
+      return;
+    }
     invalidateSendTarget();
     conversation.newConversation();
     options.showConversation();
@@ -453,12 +476,25 @@ export function useLongConversationCoordinator(
     prepare() {
       if (disposed || preflightBlocks(t("switchConversation"))) return false;
       invalidateSendTarget();
+      if (hasPendingAgentEdits()) {
+        options.notifications.info(
+          translate(
+            "workspace.shortConversationCoordinator.waitForAgentEditsToFinishSavingBeforeSwitching"
+          )
+        );
+        return false;
+      }
       return true;
     },
     current: () => activeConversation.value,
     warning: (message) => options.notifications.warning(message),
     busyMessage: t("stopTheCurrentResponseBeforeSwitchingConversations"),
-    unavailableMessage: t("thisNovelConversationIsNoLongerAvailable")
+    unavailableMessage: t("thisNovelConversationIsNoLongerAvailable"),
+    selected(conversation) {
+      queueMicrotask(() => {
+        if (!disposed) options.edits?.resumeRecovered([conversation]);
+      });
+    }
   });
 
   function useSuggestion(value: string): void {

@@ -298,6 +298,9 @@ function createHarness() {
   const workspaceIndex = shallowRef({
     plot: { foreshadowing: [] }
   } as unknown as LongWorkspaceIndexSnapshot);
+  const acceptingWorkspaceIds = ref<ReadonlySet<string>>(new Set());
+  const hasQueued = vi.fn(() => false);
+  const resumeRecovered = vi.fn();
   const options: LongConversationCoordinatorOptions = {
     state: {
       activeBookId: ref(BOOK_ID),
@@ -347,11 +350,17 @@ function createHarness() {
       updatePermissionMode
     },
     commands: { stopGeneration },
+    edits: {
+      acceptingWorkspaceIds,
+      hasQueued,
+      resumeRecovered
+    },
     showConversation,
     notifications
   };
   const coordinator = useLongConversationCoordinator(options);
   return {
+    acceptingWorkspaceIds,
     activeSelection,
     buildAttachments,
     context,
@@ -363,12 +372,14 @@ function createHarness() {
     filterReadableAttachments,
     fileContext,
     foreshadowingFocus,
+    hasQueued,
     hydratedSnapshot,
     indexSnapshot,
     notifications,
     options,
     profile,
     refreshActiveWorkspace,
+    resumeRecovered,
     saveActiveEditorChanges,
     sendPreflightPending,
     showConversation,
@@ -914,5 +925,31 @@ describe("useLongConversationCoordinator", () => {
     await test.coordinator.stopGeneration();
 
     expect(test.stopGeneration).toHaveBeenCalledOnce();
+  });
+
+  it("resumes recovered edits after selecting history and blocks conversation changes while edits are saving", async () => {
+    const test = createHarness();
+
+    test.hasQueued.mockReturnValue(true);
+    test.coordinator.newConversation();
+    expect(test.conversation.newConversation).not.toHaveBeenCalled();
+    await test.coordinator.selectConversation("session-old");
+    expect(test.conversation.selectConversation).not.toHaveBeenCalled();
+    expect(test.notifications.info).toHaveBeenCalledTimes(2);
+
+    test.hasQueued.mockReturnValue(false);
+    test.acceptingWorkspaceIds.value = new Set([BOOK_ID]);
+    test.coordinator.newConversation();
+    expect(test.conversation.newConversation).not.toHaveBeenCalled();
+
+    test.acceptingWorkspaceIds.value = new Set();
+    await test.coordinator.selectConversation("session-old");
+    expect(test.conversation.selectConversation).toHaveBeenCalledWith(
+      "session-old"
+    );
+    await Promise.resolve();
+    expect(test.resumeRecovered).toHaveBeenCalledWith([
+      test.conversation.controller
+    ]);
   });
 });
