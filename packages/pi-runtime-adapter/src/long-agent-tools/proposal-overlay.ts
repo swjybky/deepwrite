@@ -1,9 +1,11 @@
 import {
   applyLongWorkspaceOperations,
+  longLedgerCommitChapterIds,
   type LongWorkspaceFileReference,
   type LongWorkspaceIndexSnapshot,
   type LongWorkspaceOperation
 } from "@deepwrite/contracts";
+import { orderedLongChapterCards } from "./chapter-ordering";
 import { allEntityIds } from "./shared";
 
 export interface OverlayDocument {
@@ -202,11 +204,141 @@ export function createProposalOverlay() {
 
 export type ProposalOverlay = ReturnType<typeof createProposalOverlay>;
 
-/** Pending proposal content shared for one parent run. */
+export interface ProposedContinuityCommit {
+  readonly chapterCardIds: readonly string[];
+  readonly commitId?: string;
+}
+
+export interface ContinuityCommitTracker {
+  matchesWatermark(
+    initialCommittedThroughChapterId: string | null,
+    index: LongWorkspaceIndexSnapshot
+  ): boolean;
+  rememberProposal(
+    index: LongWorkspaceIndexSnapshot,
+    proposal: ProposedContinuityCommit
+  ): void;
+}
+
+function isProposalLanded(
+  proposal: ProposedContinuityCommit,
+  chapterById: ReadonlyMap<
+    string,
+    LongWorkspaceIndexSnapshot["chapters"][number]
+  >,
+  commitById: ReadonlyMap<
+    string,
+    LongWorkspaceIndexSnapshot["ledger"]["commits"][number]
+  >
+): boolean {
+  if (proposal.chapterCardIds.length === 0) return false;
+  let commitId: string | null = null;
+  for (const chapterCardId of proposal.chapterCardIds) {
+    const entry = chapterById.get(chapterCardId);
+    if (!entry || entry.commitId === null) return false;
+    if (
+      proposal.commitId !== undefined &&
+      entry.commitId !== proposal.commitId
+    ) {
+      return false;
+    }
+    if (commitId === null) commitId = entry.commitId;
+    else if (entry.commitId !== commitId) return false;
+  }
+  if (commitId === null) return false;
+  const commit = commitById.get(commitId);
+  if (!commit) return false;
+  const committedIds = longLedgerCommitChapterIds(commit);
+  return (
+    committedIds.length === proposal.chapterCardIds.length &&
+    committedIds.every((id, index) => id === proposal.chapterCardIds[index])
+  );
+}
+
+/** Tracks continuity commits proposed in this run so expected watermark advances pass validation. */
+export function createContinuityCommitTracker(): ContinuityCommitTracker {
+  let baselineCommitIds: Map<string, string> | undefined;
+  const proposals: ProposedContinuityCommit[] = [];
+
+  return {
+    matchesWatermark(
+      initialCommittedThroughChapterId: string | null,
+      index: LongWorkspaceIndexSnapshot
+    ): boolean {
+      const liveWatermark = index.ledger.committedThroughChapterId;
+      if (liveWatermark === initialCommittedThroughChapterId) return true;
+      if (proposals.length === 0 || liveWatermark === null) return false;
+
+      const orderedIds = orderedLongChapterCards(index).map(({ id }) => id);
+      const initialPos =
+        initialCommittedThroughChapterId === null
+          ? -1
+          : orderedIds.indexOf(initialCommittedThroughChapterId);
+      if (initialCommittedThroughChapterId !== null && initialPos < 0) {
+        return false;
+      }
+      const livePos = orderedIds.indexOf(liveWatermark);
+      if (livePos <= initialPos) return false;
+
+      const chapterById = new Map(
+        index.chapters.map((chapter) => [chapter.chapterCardId, chapter])
+      );
+      const commitById = new Map(
+        index.ledger.commits.map((commit) => [commit.id, commit])
+      );
+      const coveredIds = new Set<string>();
+      for (const [chapterCardId, commitId] of baselineCommitIds ?? []) {
+        if (chapterById.get(chapterCardId)?.commitId === commitId) {
+          coveredIds.add(chapterCardId);
+        }
+      }
+      for (const proposal of proposals) {
+        if (isProposalLanded(proposal, chapterById, commitById)) {
+          for (const chapterCardId of proposal.chapterCardIds) {
+            coveredIds.add(chapterCardId);
+          }
+        }
+      }
+
+      let expectedWatermark: string | null = null;
+      for (const id of orderedIds) {
+        if (!coveredIds.has(id)) break;
+        expectedWatermark = id;
+      }
+      return expectedWatermark === liveWatermark;
+    },
+    rememberProposal(
+      index: LongWorkspaceIndexSnapshot,
+      proposal: ProposedContinuityCommit
+    ): void {
+      if (baselineCommitIds === undefined) {
+        baselineCommitIds = new Map(
+          index.chapters.flatMap((chapter) =>
+            chapter.commitId === null
+              ? []
+              : [[chapter.chapterCardId, chapter.commitId] as const]
+          )
+        );
+      }
+      proposals.push({
+        chapterCardIds: [...proposal.chapterCardIds],
+        ...(proposal.commitId !== undefined
+          ? { commitId: proposal.commitId }
+          : {})
+      });
+    }
+  };
+}
+
+/** Pending proposal content and continuity commit watermarks shared for one parent run. */
 export interface LongWorkspaceToolSharedState {
   readonly proposalOverlay: ProposalOverlay;
+  readonly continuityCommits: ContinuityCommitTracker;
 }
 
 export function createLongWorkspaceToolSharedState(): LongWorkspaceToolSharedState {
-  return { proposalOverlay: createProposalOverlay() };
+  return {
+    proposalOverlay: createProposalOverlay(),
+    continuityCommits: createContinuityCommitTracker()
+  };
 }

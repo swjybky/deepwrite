@@ -18,8 +18,9 @@ import {
   throwIfAborted
 } from "./shared";
 import {
-  createProposalOverlay,
-  type OverlayDocument
+  createLongWorkspaceToolSharedState,
+  type OverlayDocument,
+  type ProposedContinuityCommit
 } from "./proposal-overlay";
 import { AUTO_APPROVE_PROPOSAL_SUBMITTED } from "../write-approval";
 import type {
@@ -87,8 +88,8 @@ export function createLongToolContext(input: BuildLongWorkspaceToolsInput) {
       retainedReads.delete(key);
     }
   });
-  const proposalOverlay =
-    input.sharedState?.proposalOverlay ?? createProposalOverlay();
+  const sharedState = input.sharedState ?? createLongWorkspaceToolSharedState();
+  const { proposalOverlay, continuityCommits } = sharedState;
 
   const execute = async (
     command: LongQueryCommandEnvelope,
@@ -284,8 +285,10 @@ export function createLongToolContext(input: BuildLongWorkspaceToolsInput) {
     }
     if (
       workspace.navigation.bookId !== index.bookId ||
-      workspace.navigation.committedThroughChapterId !==
-        index.ledger.committedThroughChapterId
+      !continuityCommits.matchesWatermark(
+        workspace.navigation.committedThroughChapterId,
+        index
+      )
     ) {
       throw new Error(
         "Long workspace context no longer matches the loaded workspace index."
@@ -351,6 +354,13 @@ export function createLongToolContext(input: BuildLongWorkspaceToolsInput) {
     }
   };
 
+  const rememberContinuityCommitProposal = (
+    index: LongWorkspaceIndexSnapshot,
+    proposal: ProposedContinuityCommit
+  ): void => {
+    continuityCommits.rememberProposal(index, proposal);
+  };
+
   return {
     contextId,
     input,
@@ -369,7 +379,8 @@ export function createLongToolContext(input: BuildLongWorkspaceToolsInput) {
     readDocumentRange,
     loadActiveChapterMutationContext,
     formLongMutationProposal,
-    rememberProposal
+    rememberProposal,
+    rememberContinuityCommitProposal
   };
 }
 

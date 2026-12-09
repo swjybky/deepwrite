@@ -372,6 +372,10 @@ export function buildLedgerCommitTool(ctx: LongToolContext): AgentTool {
           timestamp: combined.timestamp,
           fromContinuityProposal: true
         });
+        ctx.rememberContinuityCommitProposal(loaded.index, {
+          chapterCardIds,
+          commitId: commitInput.preparation.commitId
+        });
         return textResult(
           `已形成连续性文件与账本的合并提案，等待客户端原子保存。通过 list(scope_id="${activeChapterCardId}", view="continuity") 查到本批账本 ${commitInput.preparation.commitId} 后，才可确认已归档。`,
           {
@@ -396,6 +400,7 @@ export function buildLedgerCommitTool(ctx: LongToolContext): AgentTool {
           ? `《${lastTitle}》`
           : `《${firstTitle}》至《${lastTitle}》共 ${chapterCardIds.length} 章`;
       const request = `${rangeTitle}的批量连续性记录请求（末章 ${continuityFiles.length} 份连续性文件）`;
+      ctx.rememberContinuityCommitProposal(loaded.index, { chapterCardIds });
       return textResult(
         input.writeApprovalMode === "auto-approve"
           ? `已提交${request}；客户端会在本批文件卡自动保存后登记记录。${AUTO_APPROVE_PROPOSAL_SUBMITTED}`
