@@ -122,4 +122,70 @@ describe("AgentTeamSettingsPanel", () => {
     expect(html).toContain("实验性功能未开启，暂不参与运行");
     expect(html).not.toContain("按预设添加");
   });
+
+  it("shows mode count on the card badge when a DW preset has multiple modes", async () => {
+    const preset = DwPresetSchema.parse({
+      format: "deepwrite.dw-preset",
+      schemaVersion: 1,
+      id: "lantern-keeper-multi",
+      name: "灯塔掌世者",
+      description: "",
+      version: 2,
+      persona: { name: "守灯人", prompt: "我守着这座城。", dialogue: [] },
+      groups: [],
+      modes: [
+        {
+          id: "plot",
+          name: "推演剧情",
+          instruction: "",
+          requiredInputs: [],
+          selection: {}
+        },
+        {
+          id: "write",
+          name: "写正文",
+          instruction: "",
+          requiredInputs: [],
+          selection: {}
+        }
+      ]
+    });
+    const settings: LongAgentTeamSettings = structuredClone(
+      DEFAULT_LONG_AGENT_TEAM_SETTINGS
+    );
+    settings.teams[0]!.subagents.push({
+      id: "keeper-multi",
+      name: "灯塔全搭配成员",
+      description: "自动选择搭配",
+      systemPrompt: "DW 预设成员",
+      enabled: true,
+      agentMode: "pure-bare",
+      modelMode: "inherit",
+      dwPreset: {
+        preset,
+        hash: "0".repeat(64),
+        defaultMode: "plot",
+        variantOverrides: {}
+      }
+    });
+    const html = await renderToString(
+      createSSRApp(LongAgentTeamSettingsPanel, {
+        settings,
+        models: [],
+        skills: [],
+        preferredModelId: null,
+        loading: false,
+        saving: false,
+        loadError: null,
+        runtimeAvailable: true,
+        authoringGenerating: false,
+        authoringDraft: null,
+        authoringStatusText: null,
+        authoringError: null,
+        readOnly: false
+      })
+    );
+    expect(html).toContain("DW 预设 · 守灯人 · 2 套搭配 · 无工具");
+    expect(html).toContain("包含搭配：推演剧情（默认）、写正文");
+  });
 });

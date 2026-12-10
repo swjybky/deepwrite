@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { generatedConfig } from "./lib/instance.mjs";
+import { generatedConfig, launcherProgram } from "./lib/instance.mjs";
 import { launchdPlist } from "./lib/launch.mjs";
 import { markLog, readLog } from "./lib/logs.mjs";
 import {
@@ -117,6 +117,17 @@ describe("generated config", () => {
     expect(files["external-control.json"].clients).toEqual([
       { name: "deepwrite-dwtest", approvedAt: "2026-01-01T00:00:00.000Z" }
     ]);
+  });
+});
+
+describe("launcher program", () => {
+  it("passes --noSandbox on Linux and omits it on macOS", () => {
+    expect(
+      launcherProgram({ cdpPort: 9222, inspectPort: 9229, platform: "linux" })
+    ).toContain("--noSandbox");
+    expect(
+      launcherProgram({ cdpPort: 9222, inspectPort: 9229, platform: "darwin" })
+    ).not.toContain("--noSandbox");
   });
 });
 

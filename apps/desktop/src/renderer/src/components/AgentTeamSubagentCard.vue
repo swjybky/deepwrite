@@ -3,6 +3,7 @@ import {
   activeSubagentDraw,
   type ShortAgentSubagentDefinition
 } from "@deepwrite/contracts/renderer";
+import { computed } from "vue";
 import { createScopedTranslator } from "../i18n";
 import { openPresetInWorkbench } from "../stores/dwPresetWorkbenchTarget";
 import { dwPresetMemberT } from "./dwPresetMemberLabels";
@@ -12,7 +13,7 @@ import { SUBAGENT_AGENT_MODE_LABELS } from "./agentTeamSettingsMeta";
 
 const t = createScopedTranslator("components.agentTeamSubagentCard");
 
-defineProps<{
+const props = defineProps<{
   subagent: ShortAgentSubagentDefinition;
   editing: boolean;
   disabled: boolean;
@@ -28,6 +29,41 @@ const emit = defineEmits<{
   duplicate: [];
   remove: [];
 }>();
+
+const dwPresetBadge = computed(() => {
+  const member = props.subagent.dwPreset;
+  if (!member) return null;
+  const personaName = member.preset.persona.name;
+  const modes = member.preset.modes;
+  if (modes.length > 1) {
+    const modeList = modes
+      .map((mode) =>
+        mode.id === member.defaultMode
+          ? dwPresetMemberT("dwPresetBadgeDefaultSuffix", { arg0: mode.name })
+          : mode.name
+      )
+      .join(dwPresetMemberT("listSeparator"));
+    return {
+      text: dwPresetMemberT("dwPresetBadgeMulti", {
+        arg0: personaName,
+        arg1: modes.length
+      }),
+      title: dwPresetMemberT("dwPresetBadgeModesTitle", { arg0: modeList }),
+      multi: true
+    };
+  }
+  const modeName =
+    modes.find((mode) => mode.id === member.defaultMode)?.name ??
+    member.defaultMode;
+  return {
+    text: dwPresetMemberT("dwPresetBadge", {
+      arg0: personaName,
+      arg1: modeName
+    }),
+    title: undefined,
+    multi: false
+  };
+});
 </script>
 
 <template>
@@ -43,15 +79,13 @@ const emit = defineEmits<{
           <span v-if="!subagent.enabled" class="state-badge">{{
             t("disabled")
           }}</span>
-          <span v-if="subagent.dwPreset" class="model-badge">{{
-            dwPresetMemberT("dwPresetBadge", {
-              arg0: subagent.dwPreset.preset.persona.name,
-              arg1:
-                subagent.dwPreset.preset.modes.find(
-                  (mode) => mode.id === subagent.dwPreset?.defaultMode
-                )?.name ?? subagent.dwPreset.defaultMode
-            })
-          }}</span>
+          <span
+            v-if="dwPresetBadge"
+            class="model-badge"
+            :class="{ 'is-preset-multi': dwPresetBadge.multi }"
+            :title="dwPresetBadge.title"
+            >{{ dwPresetBadge.text }}</span
+          >
           <span
             v-else-if="subagent.agentMode !== 'standard'"
             class="model-badge"
@@ -217,10 +251,14 @@ const emit = defineEmits<{
   font-weight: 600;
 }
 .subagent-title-row .model-badge {
-  max-width: 220px;
+  max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.subagent-title-row .model-badge.is-preset-multi {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .subagent-title-row .state-badge {
   color: var(--text-tertiary);

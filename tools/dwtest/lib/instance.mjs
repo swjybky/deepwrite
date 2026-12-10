@@ -254,6 +254,24 @@ async function logTail(file, lines = 40) {
   }
 }
 
+export function launcherProgram({
+  cdpPort,
+  inspectPort,
+  platform = process.platform
+}) {
+  return [
+    process.execPath,
+    LAUNCHER,
+    "--remoteDebuggingPort",
+    String(cdpPort),
+    "--inspect",
+    String(inspectPort),
+    // Linux desktops with AppArmor userns restriction or agent shells with
+    // no_new_privs cannot use chrome-sandbox's SUID helper.
+    ...(platform === "linux" ? ["--noSandbox"] : [])
+  ];
+}
+
 export async function start(layout, { timeoutMs = 180_000 } = {}) {
   if (process.platform === "win32") {
     throw new CliError(
@@ -313,14 +331,7 @@ export async function start(layout, { timeoutMs = 180_000 } = {}) {
   // Agent shells often export it; Electron would then run as plain Node.
   delete env.ELECTRON_RUN_AS_NODE;
   const launcherPid = await startDetached(layout, {
-    program: [
-      process.execPath,
-      LAUNCHER,
-      "--remoteDebuggingPort",
-      String(cdpPort),
-      "--inspect",
-      String(inspectPort)
-    ],
+    program: launcherProgram({ cdpPort, inspectPort }),
     cwd: DESKTOP_APP_DIR,
     env,
     logFile
