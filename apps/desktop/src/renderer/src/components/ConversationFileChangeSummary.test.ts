@@ -2,6 +2,10 @@ import { createPinia } from "pinia";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { describe, expect, it } from "vitest";
+import {
+  provideConversationDisclosureState,
+  useConversationDisclosure
+} from "../composables/conversationDisclosureState";
 import type { AgentEditProposal, ChatMessage } from "../types/conversation";
 import type { ApprovalCardItem } from "./conversationToolPresentation";
 import ConversationFileChangeSummary from "./ConversationFileChangeSummary.vue";
@@ -59,16 +63,27 @@ function edit(value: AgentEditProposal, remoteDevice?: string) {
 async function render(
   approvals: ApprovalCardItem[],
   messageStatus: ChatMessage["status"] = "completed",
-  allowLiveEditReview = false
+  allowLiveEditReview = false,
+  openDetails: string[] = []
 ): Promise<string> {
+  const Summary = {
+    setup() {
+      for (const id of openDetails)
+        useConversationDisclosure(() => id).value = true;
+      return () =>
+        h(ConversationFileChangeSummary, {
+          approvals,
+          messageStatus,
+          allowLiveEditReview,
+          longWorkspaceIndex: null
+        });
+    }
+  };
   const app = createSSRApp({
-    render: () =>
-      h(ConversationFileChangeSummary, {
-        approvals,
-        messageStatus,
-        allowLiveEditReview,
-        longWorkspaceIndex: null
-      })
+    setup() {
+      provideConversationDisclosureState(() => "session");
+      return () => h(Summary);
+    }
   });
   app.use(createPinia());
   return await renderToString(app);
@@ -149,6 +164,28 @@ describe("ConversationFileChangeSummary", () => {
     expect(html).toContain("写入 2 次");
     expect(html).toContain("+59");
     expect(html).toContain("更早的写入（1）");
+  });
+
+  it("mounts only one earlier diff when a file's write history is expanded", async () => {
+    const writes = Array.from({ length: 24 }, (_, index) => {
+      const draft = proposal("第四章", {
+        id: `write-${index + 1}`,
+        status: "accepted"
+      });
+      delete draft.generation; // Older records rely on their position in the file's history.
+      draft.hunks[0]!.lines[1]!.text = `修订稿 ${index + 1}。`;
+      return edit(draft);
+    });
+    const rowKey = `edit:${writes[0]!.proposal.laneId}`;
+    const html = await render(writes, "completed", false, [
+      `file-change:${rowKey}`,
+      `file-change-history:${rowKey}`
+    ]);
+    expect(html).toContain("更早的写入（23）");
+    expect(html).toContain("第 23 次");
+    expect(html).toContain("修订稿 24。");
+    expect(html).toContain("修订稿 23。");
+    expect(html.match(/class="edit-diff-content"/gu)).toHaveLength(2);
   });
 
   it("shows another device's proposals read-only", async () => {

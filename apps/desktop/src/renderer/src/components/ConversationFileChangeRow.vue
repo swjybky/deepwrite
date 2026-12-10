@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useId, watch } from "vue";
+import { computed, ref, useId, watch } from "vue";
 import type { LongWorkspaceIndexSnapshot } from "@deepwrite/contracts";
 import { createScopedTranslator, t as translate } from "../i18n";
 import { useConversationDisclosure } from "../composables/conversationDisclosureState";
@@ -20,6 +20,7 @@ import AgentEditProposalDiff from "./AgentEditProposalDiff.vue";
 import AppIcon from "./AppIcon.vue";
 import ConversationDetails from "./ConversationDetails.vue";
 import LongProposalReview from "./LongProposalReview.vue";
+import PopupSelect from "./PopupSelect.vue";
 
 const t = createScopedTranslator("components.conversationFileChanges");
 
@@ -55,13 +56,26 @@ const current = computed(() => props.row.current);
 const showsEarlierWrite = computed(
   () => current.value.id !== props.row.writes.at(-1)?.id
 );
-const otherWrites = computed(() =>
-  props.row.writes
-    .filter(
-      (write): write is EditWrite =>
-        write.type === "edit-proposal" && write.id !== current.value.id
-    )
-    .reverse()
+const selectedHistoryId = ref<string>();
+const historyOptions = computed(() => {
+  const options = [];
+  for (const [index, write] of props.row.writes.entries()) {
+    if (write.type !== "edit-proposal" || write.id === current.value.id)
+      continue;
+    options.push({
+      value: write.id,
+      label: t("nth", { count: write.proposal.generation ?? index + 1 }),
+      description: proposalStatusLabel(editView(write)),
+      proposal: write.proposal
+    });
+  }
+  return options.reverse();
+});
+const selectedHistory = computed(
+  () =>
+    historyOptions.value.find(
+      (option) => option.value === selectedHistoryId.value
+    ) ?? historyOptions.value[0]
 );
 
 // Open whatever newly needs the user; never close a row on its own, so a
@@ -241,7 +255,7 @@ function locate(): void {
         @locate="emit('locateLongProposal', $event)"
       />
       <ConversationDetails
-        v-if="otherWrites.length"
+        v-if="row.writes.length > 1"
         :detail-id="`file-change-history:${row.key}`"
         class="file-change-history"
       >
@@ -249,29 +263,42 @@ function locate(): void {
           <AppIcon name="chevron" :size="12" />
           <span>{{
             t(showsEarlierWrite ? "otherWrites" : "earlier", {
-              count: otherWrites.length
+              count: row.writes.length - 1
             })
           }}</span>
         </template>
-        <section
-          v-for="write in otherWrites"
-          :key="write.id"
-          class="file-change-history-item"
-        >
+        <section v-if="selectedHistory" class="file-change-history-item">
           <header>
-            <span>{{ t("nth", { count: generation(write) }) }}</span>
+            <PopupSelect
+              v-if="historyOptions.length > 1"
+              :model-value="selectedHistory.value"
+              :options="historyOptions"
+              :accessible-label="t('selectWrite')"
+              variant="compact"
+              size="small"
+              @update:model-value="selectedHistoryId = String($event)"
+            />
+            <span v-else>{{ selectedHistory.label }}</span>
             <span
               class="edit-proposal-status"
-              :class="`is-${proposalVisualStatus(write.proposal)}`"
+              :class="`is-${proposalVisualStatus(selectedHistory.proposal)}`"
             >
-              {{ proposalStatusLabel(editView(write)) }}
+              {{ selectedHistory.description }}
             </span>
             <span class="file-change-stats">
-              <span class="is-addition">+{{ write.proposal.additions }}</span>
-              <span class="is-deletion">−{{ write.proposal.deletions }}</span>
+              <span class="is-addition"
+                >+{{ selectedHistory.proposal.additions }}</span
+              >
+              <span class="is-deletion"
+                >−{{ selectedHistory.proposal.deletions }}</span
+              >
             </span>
           </header>
-          <AgentEditProposalDiff :proposal="write.proposal" inline />
+          <AgentEditProposalDiff
+            :key="selectedHistory.value"
+            :proposal="selectedHistory.proposal"
+            inline
+          />
         </section>
       </ConversationDetails>
     </div>

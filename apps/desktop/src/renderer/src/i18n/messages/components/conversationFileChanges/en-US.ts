@@ -8,6 +8,7 @@ export default {
   more: "{count} more",
   earlier: "Earlier writes ({count})",
   otherWrites: "Other writes ({count})",
+  selectWrite: "Select a write",
   nth: "Write {count}",
   create: "New",
   delete: "Delete",

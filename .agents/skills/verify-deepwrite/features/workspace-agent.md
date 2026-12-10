@@ -1,6 +1,6 @@
 # 智能体写作
 
-最近实测：2026-12-02，自动批准、审批模式（「接受并保存」）、版本记录查看与「停止生成」均已用真实模型 Deepseek-v4.1-flash 实测通过。
+2026-12-09 使用已保存的 32 轮测试对话验收了同一文件的多次写入记录。2026-12-02 使用真实模型 Deepseek-v4.1-flash 验收了自动批准、审批模式（「接受并保存」）、版本记录查看与「停止生成」。
 
 在作品里打开一篇文档，给智能体发消息；智能体用读写工具改文档，改动以提案形式提交，按审批模式保存（测试实例默认自动批准）。开启版本控制后，每轮对话修改会在编辑器生成「版本记录」；运行期间可随时点「停止生成」中断。
 
@@ -9,6 +9,7 @@
 - `agent-send` 在「智能体消息」输入框发消息并运行。
 - `agent-write-auto` 自动批准模式下改稿直接落盘，文件卡片显示「已接受」。
 - `agent-write-review` 「请求批准」模式下暂停等待用户审批，点「接受并保存」后落盘。
+- `agent-write-history` 在「本轮修改」展开文件和「更早的写入」，可逐次查看旧稿的差异。
 - `agent-stop` 生成中途点「停止生成」立即中止运行并显示「已停止生成」。
 - `agent-version-history` 常规设置开启「保存对话修改的版本」后，编辑器工具栏出现「版本记录」按钮，可查看历史版本差异与回退入口。
 - `agent-question` 智能体提问时用户作答（未实测）。
@@ -18,6 +19,7 @@
 - 侧栏展开作品，点一篇文档（如「正文」下的「导语」）；空对话时顶部显示绑定栏「<书名> / 正文」。
 - 点底部「模型配置」→「选择正文修改权限」切换「替我审批 / 请求批准」（会同步修改全局权限设置）。
 - 在底部「智能体消息」输入框写需求，点「发送消息」；运行中可点「停止生成」；审批模式下在修改卡片点「接受并保存」「修改」或「拒绝」。
+- 同一轮多次写入同一文件时，点文件名 →「更早的写入」。有多份旧稿时，用「选择写入记录」切换。
 - 外部智能体可用控制接口 `run_agent`（另一入口，未实测）。
 
 ## Driving it with dwtest
@@ -36,6 +38,7 @@ Preconditions:
 - **审批模式（「请求批准」）。** 打开「模型配置」→ `ui click --dialog --role combobox --name 选择正文修改权限` → `ui click --role option --name 请求批准` → `Escape`（`get_app_status.permissionMode` 变为 `"request-approval"`）。发一条短改稿指令后，用 `pnpm -s dwtest ui wait --role button --name 接受并保存 --timeout 90000` 等待提案卡片出现（此时 `get_app_status.activeRunCount` 为 `1`，底部显示「等待你审批」）。截图保存至 `<日期>-workspace-agent/1-awaiting-approval.png`，再运行 `pnpm -s dwtest ui click --role button --name 接受并保存` 和 `pnpm -s dwtest app wait-idle --timeout 120000`。核对磁盘文件已更新。**测完切回「替我审批」**，并用 `get_app_status` 核对 `permissionMode: "auto-approve"`。
 - **版本记录（前置：常规设置已开启「保存对话修改的版本」）。** 对话改稿保存后，右侧编辑器「文本操作」出现 `button "版本记录"`；运行 `pnpm -s dwtest ui click --role button --name 版本记录`，出现 `dialog "版本记录 · <文档名>"`，左侧列出「当前内容」与 `v1 对话修改`。截图保存至 `<日期>-workspace-agent/2-version-history.png` 后按 `Escape` 关闭。
 - **停止生成。** 发一条纯文本生成指令（例如「只输出文字，不要修改任何文件：写一段300字雾港夜景描写。」），运行 `pnpm -s dwtest ui wait --role button --name 停止生成 --timeout 15000`、`pnpm -s dwtest ui click --role button --name 停止生成`、`pnpm -s dwtest app wait-idle --timeout 30000`。对话区出现「已停止生成」，截图保存至 `<日期>-workspace-agent/3-after-stop.png`。
+- **查看多次写入。** 使用同一轮对同一文件写入 24 次并已保存的测试对话。运行 `pnpm -s dwtest ui click --role button --name '写入 24 次'`，再点 `ui click --text '更早的写入（23）' --exact`。默认显示第 23 次的差异。点 `ui click --role combobox --name 选择写入记录`，再点 `ui click --role option --name '第 1 次 已接受' --exact`。核对第 1 次的原文、改文和行号，第 24 次的对比仍在文件卡片中。收起「更早的写入」后只显示当前稿。
 - **日志。** `pnpm -s dwtest logs --errors --since before-agent` 为 `clean: true`。
 
 ## Gotchas

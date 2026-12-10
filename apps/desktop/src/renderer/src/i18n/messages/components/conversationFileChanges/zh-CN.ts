@@ -8,6 +8,7 @@ export default {
   more: "还有 {count} 个文件",
   earlier: "更早的写入（{count}）",
   otherWrites: "其他写入（{count}）",
+  selectWrite: "选择写入记录",
   nth: "第 {count} 次",
   create: "新建",
   delete: "删除",
