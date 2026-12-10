@@ -50,7 +50,7 @@ interface PendingFlush {
   requestId: string;
   promise: Promise<void>;
   finish(error?: Error, reason?: FlushFailureReason): void;
-  send(): void;
+  resend(): void;
   reveal(): void;
   progress(step: RendererCloseStep): void;
 }
@@ -64,6 +64,8 @@ export function createRendererStateFlushCoordinator(
     handshakeTimeoutMs?: number;
     isUnresponsive?(senderId: number): boolean;
     reveal?(window: FlushWindow): void;
+    /** Diagnostics only: records renderer close-listener registration. */
+    onReadiness?(senderId: number, enabled: boolean): void;
     log?(
       event: string,
       details: {
@@ -106,9 +108,10 @@ export function createRendererStateFlushCoordinator(
     command: CommandEnvelope
   ): CommandResult | undefined {
     if (command.type === "rendererState.flushReady") {
+      options.onReadiness?.(senderId, command.payload.enabled);
       if (command.payload.enabled) {
         ready.add(senderId);
-        pending.get(senderId)?.send();
+        pending.get(senderId)?.resend();
       } else reset(senderId);
     } else if (command.type === "rendererState.flushReveal") {
       const flush = pending.get(senderId);
@@ -222,7 +225,6 @@ export function createRendererStateFlushCoordinator(
     }
     let sent = false;
     function send(): void {
-      if (sent) return;
       sent = true;
       log("renderer.flush.requested");
       try {
@@ -243,6 +245,7 @@ export function createRendererStateFlushCoordinator(
         handshakeTimeoutMs > 0 &&
         handshakeTimeoutMs < timeoutMs
       ) {
+        if (handshakeTimer !== undefined) clearTimeout(handshakeTimer);
         handshakeTimer = setTimeout(
           () =>
             finish(
@@ -268,17 +271,26 @@ export function createRendererStateFlushCoordinator(
       requestId,
       promise,
       finish,
-      send,
+      // A listener registered after the first request missed it; the renderer
+      // deduplicates by request id, so asking again is safe.
+      resend: () => {
+        if (!handshakeReceived) send();
+      },
       reveal,
       progress: (step) => {
         clearHandshakeTimer();
         log("renderer.flush.step", undefined, step);
       }
     });
-    log("renderer.flush.waiting");
-    // Missing readiness is not a successful save. Wait for registration or
-    // cancel the exit on timeout instead of silently discarding the renderer.
-    if (ready.has(senderId)) send();
+    log(
+      "renderer.flush.waiting",
+      ready.has(senderId) ? undefined : "unregistered"
+    );
+    // Always ask: a live renderer whose registration was lost still saves.
+    // Without any answer the handshake timeout reports the window as
+    // unresponsive, so the user can choose to force close instead of being
+    // unable to quit. Missing readiness is never treated as a successful save.
+    send();
     return promise;
   }
 

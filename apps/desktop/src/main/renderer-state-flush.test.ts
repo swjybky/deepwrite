@@ -28,7 +28,7 @@ function flushWindow(id: number) {
 afterEach(() => vi.useRealTimers());
 
 describe("conversation flush before close", () => {
-  it("waits for late readiness instead of treating an unregistered renderer as saved", async () => {
+  it("asks again on late readiness instead of treating an unregistered renderer as saved", async () => {
     const coordinator = createRendererStateFlushCoordinator();
     const window = flushWindow(9);
     let saved = false;
@@ -37,7 +37,7 @@ describe("conversation flush before close", () => {
     });
     await Promise.resolve();
     expect(saved).toBe(false);
-    expect(window.webContents.send).not.toHaveBeenCalled();
+    expect(window.webContents.send).toHaveBeenCalledTimes(1);
     coordinator.handleCommand(
       9,
       createEnvelope(
@@ -46,7 +46,12 @@ describe("conversation flush before close", () => {
         { id: "ready-late" }
       )
     );
+    expect(window.webContents.send).toHaveBeenCalledTimes(2);
     const request = window.webContents.send.mock.calls[0]![1] as { id: string };
+    expect(
+      (window.webContents.send.mock.calls[1]![1] as { id: string }).id
+    ).toBe(request.id);
+    expect(saved).toBe(false);
     coordinator.handleCommand(
       9,
       createEnvelope(
@@ -60,6 +65,48 @@ describe("conversation flush before close", () => {
     );
     await waiting;
     expect(saved).toBe(true);
+  });
+
+  it("still saves a live renderer whose readiness registration was lost", async () => {
+    const coordinator = createRendererStateFlushCoordinator(65_000, {
+      handshakeTimeoutMs: 5_000
+    });
+    const window = flushWindow(11);
+    const ready = (enabled: boolean, id: string) =>
+      coordinator.handleCommand(
+        11,
+        createEnvelope("rendererState.flushReady", { enabled }, { id })
+      );
+    ready(true, "ready-1");
+    ready(false, "ready-lost");
+    const waiting = coordinator.request(window);
+    const request = window.webContents.send.mock.calls[0]![1] as {
+      id: string;
+      type: string;
+    };
+    expect(request.type).toBe("rendererState.flushRequested");
+    coordinator.handleCommand(
+      11,
+      createEnvelope(
+        "rendererState.flushCompleted",
+        { requestId: request.id, ok: true },
+        { id: "saved-unregistered" }
+      )
+    );
+    await expect(waiting).resolves.toBeUndefined();
+  });
+
+  it("reports an unregistered renderer that never answers as unresponsive so quit can be forced", async () => {
+    vi.useFakeTimers();
+    const coordinator = createRendererStateFlushCoordinator(65_000, {
+      handshakeTimeoutMs: 5_000
+    });
+    const waiting = coordinator.request(flushWindow(12));
+    const rejected = expect(waiting).rejects.toMatchObject({
+      reason: "handshake_timeout"
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await rejected;
   });
 
   it("cancels exit when readiness never arrives", async () => {
@@ -257,9 +304,10 @@ describe("conversation flush before close", () => {
     webContents.isCrashed.mockReturnValue(false);
     webContents.send.mockClear();
     const next = coordinator.request(window);
-    expect(webContents.send).not.toHaveBeenCalled();
+    expect(webContents.send).toHaveBeenCalledTimes(1);
     coordinator.handleCommand(12, ready);
-    const { id: requestId } = webContents.send.mock.calls[0]![1] as {
+    expect(webContents.send).toHaveBeenCalledTimes(2);
+    const { id: requestId } = webContents.send.mock.calls[1]![1] as {
       id: string;
     };
     coordinator.handleCommand(

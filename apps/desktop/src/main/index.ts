@@ -653,6 +653,11 @@ const rendererStateFlush = createRendererStateFlushCoordinator(65_000, {
   reveal: (window) => {
     if (mainWindow && mainWindow === window) revealMainWindow(mainWindow);
   },
+  onReadiness: (senderId, enabled) =>
+    shutdownDiagnostics.writeWindowClose(
+      enabled ? "renderer.flush.registered" : "renderer.flush.unregistered",
+      { senderId }
+    ),
   log: (event, details) => shutdownDiagnostics.writeWindowClose(event, details)
 });
 const continuationImportPreviews = new ContinuationImportPreviewRegistry();
@@ -1472,6 +1477,10 @@ function createMainWindow(): BrowserWindow {
   window.on("responsive", closeGuard.dismissPrompt);
   window.webContents.on("did-navigate", () => {
     closeGuard.navigated();
+    shutdownDiagnostics.writeWindowClose("renderer.flush.reset", {
+      senderId: windowWebContentsId,
+      reason: "navigated"
+    });
     rendererStateFlush.reset(windowWebContentsId);
   });
   window.on("closed", () => {
