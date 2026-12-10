@@ -259,14 +259,59 @@ describe("unified long-form list scopes", () => {
         stage: "character",
         scope_id: "volume_one"
       })
-    ).rejects.toThrow("请改用 stage=plot");
+    ).rejects.toThrow('list(scope_id="protagonist")');
     await expect(
       list.execute("continuity-arc", {
         stage: "continuity",
         scope_id: "arc_one"
       })
-    ).rejects.toThrow("连续性只接受 volume_*、chapter_* 或 character_*");
+    ).rejects.toThrow('list(scope_id="book_line", view="continuity")');
   });
+
+  it("points cross-stage book_line calls to real entries in the requested directory", async () => {
+    const index = fixtureWorldbuildingIndex();
+    const list = toolByName(
+      longTools({ executor: documentExecutor(index), index }),
+      "list"
+    );
+    await expect(
+      list.execute("world", { stage: "worldbuilding", scope_id: "book_line" })
+    ).rejects.toThrow('list(scope_id="world_magic")');
+    await expect(
+      list.execute("draft", { stage: "draft", scope_id: "book_line" })
+    ).rejects.toThrow('list(stage="draft", scope_id="volume_one")');
+    expect(
+      resultText(await list.execute("world-entry", { scope_id: "world_magic" }))
+    ).toContain("worlditem_memory");
+    expect(
+      resultText(
+        await list.execute("draft-entry", {
+          stage: "draft",
+          scope_id: "volume_one"
+        })
+      )
+    ).toContain("chapter_one");
+  });
+
+  it.each([
+    [true, 'read(id="world_rules")'],
+    [false, "当前作品没有已启用的世界观分类"]
+  ] as const)(
+    "uses only enabled categories for recovery (text enabled: %s)",
+    async (enabled, hint) => {
+      const index = fixtureWorldbuildingIndex();
+      for (const category of index.worldbuilding) {
+        category.enabled = enabled && category.format === "text";
+      }
+      const list = toolByName(
+        longTools({ executor: documentExecutor(index), index }),
+        "list"
+      );
+      await expect(
+        list.execute("world", { stage: "worldbuilding", scope_id: "book_line" })
+      ).rejects.toThrow(hint);
+    }
+  );
 
   it("keeps container rules in the tool description and formats in parameters", () => {
     const list = toolByName(

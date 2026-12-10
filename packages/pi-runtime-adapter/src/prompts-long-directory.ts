@@ -10,7 +10,8 @@ import {
 const LONG_CHARACTER_DIRECTORY_LIMIT_PER_TYPE = 50;
 
 export function renderLongWorldbuildingScopeDirectory(
-  navigation: LongWorkspaceRuntimeContext["navigation"]
+  navigation: LongWorkspaceRuntimeContext["navigation"],
+  english = false
 ): string {
   const categories = enabledLongWorldbuildingCategories(
     navigation.worldbuilding
@@ -19,30 +20,40 @@ export function renderLongWorldbuildingScopeDirectory(
   );
   return categories.length
     ? categories
-        .map(
-          (category) =>
-            `- ${category.title}（category_id=${category.id}；类型=${category.format === "text" ? "文本" : "条目列表"}）`
+        .map((category) =>
+          english
+            ? `- ${category.title} (category_id=${category.id}, format=${category.format})`
+            : `- ${category.title}（category_id=${category.id}；类型=${category.format === "text" ? "文本" : "条目列表"}）`
         )
         .join("\n")
-    : "- 暂无世界观分类";
+    : english
+      ? "- No worldbuilding categories"
+      : "- 暂无世界观分类";
 }
 
 export function renderLongCharacterTypeDirectory(
-  navigation: LongWorkspaceRuntimeContext["navigation"]
+  navigation: LongWorkspaceRuntimeContext["navigation"],
+  english = false
 ): string {
   const types = enabledLongCharacterTypes(navigation.characterTypes).sort(
     (left, right) => left.order - right.order || left.id.localeCompare(right.id)
   );
+  const counts = new Map<string, number>();
+  for (const { group } of navigation.characters) {
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
   return types.length
     ? types
         .map((type) => {
-          const count = navigation.characters.filter(
-            ({ group }) => group === type.id
-          ).length;
-          return `- ${type.title}（type_id=${type.id}；共 ${count} 人）`;
+          const count = counts.get(type.id) ?? 0;
+          return english
+            ? `- ${type.title} (type_id=${type.id}, characters=${count})`
+            : `- ${type.title}（type_id=${type.id}；共 ${count} 人）`;
         })
         .join("\n")
-    : "- 暂无人物类型";
+    : english
+      ? "- No character types"
+      : "- 暂无人物类型";
 }
 
 export function renderLongWorldbuildingDirectory(

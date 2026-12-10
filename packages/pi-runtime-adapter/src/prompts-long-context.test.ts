@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { LongWorkspaceRuntimeContext } from "@deepwrite/contracts";
 import {
   buildLongFixedContextLines,
-  buildLongFollowUpContextLines
+  buildLongFollowUpContextLines,
+  renderExternalLongWorkspaceContext
 } from "./prompts-long";
 import { renderLongCurrentPosition } from "./prompts-long-position";
 import { renderLongWorldbuildingDirectory } from "./prompts-long-directory";
@@ -59,6 +60,24 @@ describe("long workspace context on every turn", () => {
       );
     }
   );
+
+  it("uses the selected plot chapter for external agents and falls back to volumes when none is selected", () => {
+    const current = workspace("long", "plot_design");
+    current.plotFocus = {
+      section: "chapter_card",
+      volumeId: "volume_one",
+      volumeTitle: "第一卷",
+      chapterCardId: "chapter_one",
+      chapterCardTitle: "第一章"
+    };
+    expect(renderExternalLongWorkspaceContext(current, false)).toContain(
+      'read(id="chapter_one", document="card")'
+    );
+    delete current.plotFocus;
+    const directory = renderExternalLongWorkspaceContext(current, false);
+    expect(directory).toContain("scope_id=volume_one");
+    expect(directory).not.toContain("chapter_one");
+  });
 
   it("updates a follow-up after switching to a same-named character", () => {
     const current = context("character_design");
@@ -208,8 +227,9 @@ describe("long workspace context on every turn", () => {
 
     const fixed = buildLongFixedContextLines(current).join("\n");
     const followUp = buildLongFollowUpContextLines(current).join("\n");
+    const external = renderExternalLongWorkspaceContext(current, false);
 
-    for (const rendered of [fixed, followUp]) {
+    for (const rendered of [fixed, followUp, external]) {
       expect(rendered).toContain("world_history");
       expect(rendered).toContain("编年史");
       expect(rendered).not.toContain("world_rules");

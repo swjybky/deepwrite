@@ -18,7 +18,7 @@ export function buildListTool(ctx: LongToolContext): AgentTool {
     name: "list",
     label: "列出范围细节",
     description:
-      "列出已知容器的二层结构（业务 id、标题、关系，不含正文）。scope_id 必填，默认按 id 推断：world_=世界观；人物类型 id=人物；book_line / volume_ / arc_ / chapter_ / event_ / foreshadow_=剧情。连续性用 view=continuity，book_line 返回全书连续性概览，其他容器为 volume_ / chapter_ / character_。stage 为兼容旧调用保留，draft 是卷/剧情点视图的旧别名；仅有正文读取权限时仍返回正文目录。",
+      "按本轮目录中的 scope_id 列出容器的二层结构（业务 id、标题、关系，不含正文）。默认按 id 推断：world_=世界观分类，人物类型 id=人物，volume_ 列出卷内章卡和剧情点，book_line 列出故事事件和伏笔线。剧情也支持 arc_ / chapter_ / event_ / foreshadow_。连续性用 view=continuity，book_line 返回全书连续性概览，其他容器为 volume_ / chapter_ / character_。stage 为兼容旧调用保留，draft 是卷/剧情点视图的旧别名；仅有正文读取权限时仍返回正文目录。",
     parameters: strictObject({
       stage: Type.Optional(stageParameter),
       view: Type.Optional(StringEnum(["continuity"] as const)),

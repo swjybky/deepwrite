@@ -287,10 +287,10 @@ export function plotScopeLines(
     leafScope(scopeId, `read(id=${scopeId})`);
   }
   if (kind === "worldbuilding_category" || kind === "worldbuilding_item") {
-    wrongStage(scopeId, "worldbuilding");
+    wrongStage(index, "plot", scopeId, "worldbuilding");
   }
   if (kind === "character" || kind === "character_overview") {
-    wrongStage(scopeId, "character");
+    wrongStage(index, "plot", scopeId, "character");
   }
   unknownScope(scopeId);
 }

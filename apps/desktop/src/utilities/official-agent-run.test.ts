@@ -1006,6 +1006,17 @@ describe("official-agent utility layer", () => {
     }
 
     expect(startAttempts).toBe(2);
+    const start = gateway.receivedFrames.find(
+      (frame) => frame.ch === "run" && frame.op === "start"
+    );
+    const { prompt } = start!.payload as { prompt: { text: string }[] };
+    expect(prompt[0]?.text).toContain("Official cloud agent instructions");
+    expect(prompt[0]?.text).toContain(
+      'read(id="chapter_one", document="card")'
+    );
+    expect(prompt[0]?.text).toContain("scope_id=volume_one");
+    expect(prompt[0]?.text).toContain("category_id=world_rules");
+    expect(prompt[1]?.text).toBe(f.input.prompt);
     expect(mcpResults).toHaveLength(2);
     expect(mcpResults[0]?.payload).toMatchObject({
       content: [{ text: expect.stringContaining("The lantern was dark.") }]

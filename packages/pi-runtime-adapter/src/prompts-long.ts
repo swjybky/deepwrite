@@ -12,6 +12,48 @@ import { renderLongCurrentPosition } from "./prompts-long-position";
 
 export { buildLongRuntimeToolBoundary } from "./prompts-long-rules";
 
+/** External agents use list to expand these entry points on each turn. */
+export function renderExternalLongWorkspaceContext(
+  workspace: LongWorkspaceRuntimeContext | undefined,
+  english: boolean
+): string {
+  if (!workspace) return "";
+  const { navigation, plotFocus } = workspace;
+  const chapterId = workspace.activeChapterCardId ?? plotFocus?.chapterCardId;
+  const chapter = navigation.chapterCards.find(({ id }) => id === chapterId);
+  const volume = navigation.volumes.find(
+    ({ id }) => id === (chapter?.volumeId ?? plotFocus?.volumeId)
+  );
+  const location = [volume, chapter]
+    .filter((entry) => entry !== undefined)
+    .map(({ title, id }) => `${title} (${id})`)
+    .join(" / ");
+  const volumes = [...navigation.volumes]
+    .sort(
+      (left, right) =>
+        left.order - right.order || left.id.localeCompare(right.id)
+    )
+    .map(({ title, id }) => `- ${title} (scope_id=${id})`)
+    .join("\n");
+  return [
+    location && `${english ? "Current location: " : "当前位置："}${location}`,
+    chapter &&
+      (english
+        ? `Chapter card: read(id="${chapter.id}", document="card"). Manuscript: read(id="${chapter.id}", document="body").`
+        : `本章章卡用 read(id="${chapter.id}", document="card") 读取，正文用 read(id="${chapter.id}", document="body") 读取。`),
+    workspace.agentsMd?.trim() &&
+      `${english ? "Work instructions" : "作品说明"} (AGENTS.md):\n${workspace.agentsMd.trim()}`,
+    english
+      ? "Use a category, character type or volume ID below as list(scope_id). book_line lists plot events and foreshadowing."
+      : "将下面的分类、人物类型或分卷 ID 传给 list(scope_id) 查看其下的条目。book_line 列出全书故事事件和伏笔线。",
+    `${english ? "Worldbuilding categories" : "世界观分类"}\n${renderLongWorldbuildingScopeDirectory(navigation, english)}`,
+    `${english ? "Character types" : "人物类型"}\n${renderLongCharacterTypeDirectory(navigation, english)}`,
+    `${english ? "Volumes" : "分卷"}\n${volumes || (english ? "- No volumes" : "- 暂无分卷")}`
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 /** Fixed-context block injected on the first turn of a long-form run. */
 export function buildLongFixedContextLines(
   longWorkspace: LongWorkspaceRuntimeContext

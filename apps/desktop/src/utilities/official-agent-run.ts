@@ -8,6 +8,7 @@ import {
 import {
   AsyncEventQueue,
   createExternalAgentWritingTools,
+  renderExternalLongWorkspaceContext,
   renderProposalSettlements,
   type AgentRunInput,
   type AgentRuntimeEvent,
@@ -42,28 +43,6 @@ function normalizedArguments(raw: unknown): Record<string, unknown> {
   const args = { ...record(raw) };
   delete args.toolSummary;
   return args;
-}
-
-function longPromptContext(input: AgentRunInput, english: boolean): string {
-  const work = input.workspaceContext?.longWorkspace;
-  if (!work) return "";
-  const chapter = work.navigation.chapterCards.find(
-    ({ id }) => id === work.activeChapterCardId
-  );
-  const volume = work.navigation.volumes.find(
-    ({ id }) => id === (chapter?.volumeId ?? work.plotFocus?.volumeId)
-  );
-  const location = [volume?.title, chapter?.title].filter(Boolean).join(" / ");
-  return [
-    location
-      ? `${english ? "Current location: " : "当前位置："}${location}`
-      : "",
-    work.agentsMd?.trim()
-      ? `${english ? "Work instructions" : "作品说明"} (AGENTS.md):\n${work.agentsMd.trim()}`
-      : ""
-  ]
-    .filter(Boolean)
-    .join("\n\n");
 }
 
 function mapGatewayUsage(raw: unknown): Record<string, unknown> | undefined {
@@ -531,7 +510,10 @@ async function executeOfficialAgent(
       input.proposalSettlements,
       input.promptLocale
     );
-    const workspaceContext = longPromptContext(input, english);
+    const workspaceContext = renderExternalLongWorkspaceContext(
+      input.workspaceContext?.longWorkspace,
+      english
+    );
     const prompt = [
       ...(settlements ? [{ type: "text" as const, text: settlements }] : []),
       ...(workspaceContext

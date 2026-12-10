@@ -237,18 +237,18 @@ it.each(["request-approval", "auto-approve"] as const)(
         ? "agent.error"
         : "agent.completed"
     );
-    expect(acpRequests).toHaveBeenCalledWith(
-      "session/prompt",
-      expect.objectContaining({
-        prompt: expect.arrayContaining([
-          { type: "text", text: expect.stringContaining("Review the outline") },
-          {
-            type: "text",
-            text: "Current location: 第一卷 / 第一章\n\nWork instructions (AGENTS.md):\nSynthetic work instructions"
-          }
-        ])
-      })
+    const { prompt } = answerPrompt.mock.calls[0]![1] as {
+      prompt: { text: string }[];
+    };
+    expect(prompt[0]?.text).toContain("Review the outline");
+    const context = prompt[1]?.text;
+    expect(context).toContain(
+      "Work instructions (AGENTS.md):\nSynthetic work instructions"
     );
+    expect(context).toContain('read(id="chapter_one", document="card")');
+    expect(context).toContain("scope_id=volume_one");
+    expect(context).toContain("category_id=world_rules");
+    expect(context).toContain("type_id=protagonist");
     if (writeApprovalMode === "request-approval") {
       expect(notify).toHaveBeenCalledWith("session/cancel", {
         sessionId: "native-long"

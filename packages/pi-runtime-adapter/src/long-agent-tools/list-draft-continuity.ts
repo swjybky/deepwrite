@@ -63,15 +63,15 @@ export function draftScopeLines(
   }
   const kind = longEntityKindForId(scopeId);
   if (kind === "worldbuilding_category" || kind === "worldbuilding_item") {
-    wrongStage(scopeId, "worldbuilding");
+    wrongStage(index, "draft", scopeId, "worldbuilding");
   }
   if (kind === "character" || kind === "character_overview") {
-    wrongStage(scopeId, "character");
+    wrongStage(index, "draft", scopeId, "character");
   }
   if (kind === "volume" || kind === "arc" || kind === "chapter_card") {
     unknownScope(scopeId);
   }
-  if (kind) wrongStage(scopeId, "plot");
+  if (kind) wrongStage(index, "draft", scopeId, "plot");
   unknownScope(scopeId);
 }
 
@@ -222,18 +222,15 @@ export function continuityScopeLines(
 
   const kind = longEntityKindForId(scopeId);
   if (kind === "worldbuilding_category" || kind === "worldbuilding_item") {
-    wrongStage(scopeId, "worldbuilding");
+    wrongStage(index, "continuity", scopeId, "worldbuilding");
   }
-  if (kind === "character_overview") wrongStage(scopeId, "character");
+  if (kind === "character_overview")
+    wrongStage(index, "continuity", scopeId, "character");
   if (kind === "volume" || kind === "chapter_card" || kind === "character") {
     unknownScope(scopeId);
   }
   if (kind) {
-    wrongStage(
-      scopeId,
-      "plot",
-      "连续性只接受 volume_*、chapter_* 或 character_*"
-    );
+    wrongStage(index, "continuity", scopeId, "plot");
   }
   unknownScope(scopeId);
 }

@@ -54,6 +54,8 @@ export function worldbuildingScopeLines(
   }
   if (kind) {
     wrongStage(
+      index,
+      "worldbuilding",
       scopeId,
       kind === "character" || kind === "character_overview"
         ? "character"
@@ -102,6 +104,8 @@ export function characterScopeLines(
   }
   if (kind) {
     wrongStage(
+      index,
+      "character",
       scopeId,
       kind === "worldbuilding_category" || kind === "worldbuilding_item"
         ? "worldbuilding"

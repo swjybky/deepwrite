@@ -1,4 +1,9 @@
-import type { LongWorkspaceIndexSnapshot } from "@deepwrite/contracts";
+import {
+  enabledLongWorldbuildingCategories,
+  isLongStructureEnabled,
+  type LongWorkspaceIndexSnapshot
+} from "@deepwrite/contracts";
+import type { LongStage } from "./entity-registry";
 
 export const LONG_LIST_STAGE_LABELS = {
   worldbuilding: "世界观",
@@ -177,19 +182,48 @@ export function leafScope(scopeId: string, readCall: string): never {
   );
 }
 
+function stageEntryHint(
+  index: LongWorkspaceIndexSnapshot,
+  stage: LongStage
+): string {
+  switch (stage) {
+    case "worldbuilding": {
+      const categories = enabledLongWorldbuildingCategories(
+        index.worldbuilding
+      );
+      const category =
+        categories.find(({ format }) => format === "list") ?? categories[0];
+      if (!category) return "当前作品没有已启用的世界观分类。";
+      return category.format === "list"
+        ? `例如，列出「${category.title}」下的条目可调用 list(scope_id="${category.id}")。`
+        : `例如，读取文本分类「${category.title}」可调用 read(id="${category.id}")。`;
+    }
+    case "character": {
+      const type = index.characterTypes.find(isLongStructureEnabled);
+      return type
+        ? `例如，列出「${type.title}」下的人物可调用 list(scope_id="${type.id}")。`
+        : "当前作品没有已启用的人物类型。";
+    }
+    case "plot":
+      return '查看全书故事线可调用 list(scope_id="book_line")。';
+    case "draft": {
+      const volume = index.plot.volumes[0];
+      return volume
+        ? `请用分卷 ID 列出章卡，例如「${volume.title}」可调用 list(stage="draft", scope_id="${volume.id}")。`
+        : "当前作品没有分卷可列出章卡。";
+    }
+    case "continuity":
+      return '查看全书连续性可调用 list(scope_id="book_line", view="continuity")，也可使用 volume_*、chapter_* 或 character_*。';
+  }
+}
+
 export function wrongStage(
+  index: LongWorkspaceIndexSnapshot,
+  stage: LongStage,
   scopeId: string,
-  expectedStage: keyof typeof LONG_LIST_STAGE_LABELS,
-  extraHint?: string
+  expectedStage: LongStage
 ): never {
-  const hint = extraHint?.trim();
-  const suffix =
-    hint === undefined || hint.length === 0
-      ? ""
-      : hint.endsWith("。")
-        ? hint
-        : `${hint}。`;
   throw new Error(
-    `范围 ${scopeId} 不能用于当前阶段；请改用 stage=${expectedStage}。${suffix}`
+    `范围 ${scopeId} 对应 stage=${expectedStage}，不能用于 stage=${stage}。${stageEntryHint(index, stage)}`
   );
 }
