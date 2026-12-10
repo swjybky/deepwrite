@@ -262,7 +262,7 @@ export interface DeepWriteApi extends TextContextMenuPreloadApi {
       input: MarketplaceEmailCodeInput
     ): Promise<MarketplaceEmailCodeResult>;
     bindEmail(input: MarketplaceBindEmailInput): Promise<MarketplaceSession>;
-    session(): Promise<MarketplaceSession>;
+    session(options?: { preferCached?: boolean }): Promise<MarketplaceSession>;
     register(input: MarketplaceRegisterInput): Promise<MarketplaceSession>;
     login(input: MarketplaceLoginInput): Promise<MarketplaceSession>;
     loginWithEmailCode(

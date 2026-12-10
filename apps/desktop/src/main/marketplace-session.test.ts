@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -91,15 +91,13 @@ describe("permanent marketplace sessions", () => {
     expect(JSON.parse(stored).expiresAt).toBeUndefined();
     expect(stored).not.toContain(token);
     expect(stored).not.toContain("obviously-invalid-password");
+    expect(stored).not.toContain(user.username);
     const reopened = new MarketplaceAccountClient(root, {
       ...options,
       now: () => Date.parse("2126-01-01T00:00:00.000Z")
     });
-    expect(await reopened.session()).toMatchObject({
-      authenticated: true,
-      persistent: true
-    });
-    expect(requests.at(-1)?.authorization).toBe(`Bearer ${token}`);
+    expect(await reopened.session(true)).toEqual(session);
+    expect(requests).toHaveLength(1);
     await reopened.logout();
     expect(requests.at(-1)?.method).toBe("DELETE");
     await expect(
@@ -110,13 +108,42 @@ describe("permanent marketplace sessions", () => {
     ).toMatchObject({ authenticated: false });
   });
 
+  it.each([undefined, "invalid-profile"])(
+    "upgrades an existing token after one profile lookup (%s)",
+    async (encryptedUser) => {
+      const { root, options, first, requests } = await setup();
+      const signedIn = await login(first);
+      const path = join(root, "config", "marketplace-session.json");
+      const file = JSON.parse(await readFile(path, "utf8"));
+      await writeFile(path, JSON.stringify({ ...file, encryptedUser }));
+      const reopened = new MarketplaceAccountClient(root, options);
+      expect(await reopened.session(true)).toEqual(signedIn);
+      expect(requests.map(({ url }) => new URL(url).pathname)).toEqual([
+        "/market/v1/auth/login",
+        "/market/v1/me"
+      ]);
+      const offline = vi.fn(async () => {
+        throw new Error("offline");
+      });
+      expect(
+        await new MarketplaceAccountClient(root, {
+          ...options,
+          fetcher: offline
+        }).session(true)
+      ).toEqual(signedIn);
+      expect(offline).not.toHaveBeenCalled();
+    }
+  );
+
   it("still clears a permanent login when the server revokes it", async () => {
     const { root, options, first, setUnauthorized } = await setup();
     await login(first);
     setUnauthorized();
-    expect(
-      await new MarketplaceAccountClient(root, options).session()
-    ).toMatchObject({ authenticated: false });
+    const reopened = new MarketplaceAccountClient(root, options);
+    expect(await reopened.session()).toMatchObject({ authenticated: false });
+    expect(await reopened.session(true)).toMatchObject({
+      authenticated: false
+    });
     await expect(
       stat(join(root, "config", "marketplace-session.json"))
     ).rejects.toMatchObject({ code: "ENOENT" });
@@ -131,7 +158,9 @@ describe("permanent marketplace sessions", () => {
       ...options,
       now: () => Date.parse("2026-02-01T00:00:00.000Z")
     });
-    expect(await reopened.session()).toMatchObject({ authenticated: false });
+    expect(await reopened.session(true)).toMatchObject({
+      authenticated: false
+    });
     expect(requests).toHaveLength(count);
   });
 });

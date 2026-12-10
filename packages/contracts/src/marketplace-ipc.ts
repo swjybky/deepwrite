@@ -36,7 +36,12 @@ export const MarketplaceIpcRequestSchema = z.discriminatedUnion("operation", [
       input: MarketplaceBindEmailInputSchema
     })
     .strict(),
-  z.object({ operation: z.literal("session") }).strict(),
+  z
+    .object({
+      operation: z.literal("session"),
+      preferCached: z.boolean().optional()
+    })
+    .strict(),
   z
     .object({
       operation: z.literal("register"),

@@ -16,6 +16,7 @@ import { ref, shallowRef, watch } from "vue";
 import { mysteryDocumentTargetKey } from "@deepwrite/contracts/renderer";
 import { bindCreatedBookAgentTeams } from "../composables/useBookAgentTeamBinding";
 import { deepwriteApi } from "../api/deepwrite";
+import { takeSidebarRead } from "../api/workspaceStartupReads";
 import { jsonClone } from "@deepwrite/shared";
 import { formatError } from "../i18n/errors";
 
@@ -120,7 +121,7 @@ export const useMysteryWorkspaceStore = defineStore("mysteryWorkspace", () => {
     if (!api) return;
     loadingList.value = true;
     try {
-      const result = await api.list();
+      const result = await (takeSidebarRead("mysteryBooks") ?? api.list());
       books.value = result.books;
       diagnostics.value = result.diagnostics ?? [];
       if (

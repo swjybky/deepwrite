@@ -1,3 +1,4 @@
+import { takeSidebarRead } from "../api/workspaceStartupReads";
 import { formatError } from "../i18n/errors";
 import { createScopedTranslator } from "../i18n";
 import {
@@ -142,7 +143,9 @@ export function useLongWorkspaceSessionCoordinator<TimerHandle>(
     if (force) store.invalidateBookList();
 
     try {
-      const result = await store.ensureBookList(() => api.list());
+      const result = await store.ensureBookList(
+        () => takeSidebarRead("longBooks") ?? api.list()
+      );
       if (disposed || !result) return;
       catalogRetryAttempts = 0;
       cancelCatalogRetry();

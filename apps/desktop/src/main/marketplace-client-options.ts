@@ -21,6 +21,7 @@ export interface SecureStorageLike {
 export interface StoredMarketplaceSession {
   version: 1;
   encryptedToken: string;
+  encryptedUser?: string;
   expiresAt?: string;
 }
 

@@ -63,6 +63,7 @@ import {
   RemoveLibraryEntryResultSchema,
   MoveLibraryEntryResultSchema,
   AcademicBookSchema,
+  type CatalogIndexSnapshot,
   CreateAcademicReferenceCardResultSchema,
   UpdateAcademicReferenceCardResultSchema,
   DeleteAcademicReferenceCardResultSchema,
@@ -96,7 +97,10 @@ if (!userDataPath) {
 const resolvedUserDataPath = userDataPath;
 
 let materialQueryService: MaterialQueryService | undefined;
-let catalogStoreInitialization: Promise<FolderCatalogStore> | undefined;
+let readyCatalogStore: FolderCatalogStore | undefined;
+let openingCatalog:
+  | Promise<{ store: FolderCatalogStore; index: CatalogIndexSnapshot }>
+  | undefined;
 const draftRecoveryStore = new FolderCatalogStore({
   userDataPath: resolvedUserDataPath
 });
@@ -112,38 +116,35 @@ const conversationRuntime = createCoreConversationRuntime(
 );
 const officialAgentWriteback = createOfficialAgentWritebackStore();
 
-async function requireCatalogStore(): Promise<FolderCatalogStore> {
-  if (!catalogStoreInitialization) {
-    const initialization = (async () => {
-      const existingFolderStore = new FolderCatalogStore({
-        userDataPath: resolvedUserDataPath,
-        includeBuiltinLibraries: true
-      });
-      if (existsSync(existingFolderStore.registryPath)) {
-        await existingFolderStore.indexSnapshot();
-        return existingFolderStore;
-      }
+function openCatalog() {
+  return (openingCatalog ??= (async () => {
+    const options = {
+      userDataPath: resolvedUserDataPath,
+      includeBuiltinLibraries: true
+    };
+    let store = new FolderCatalogStore(options);
+    if (!existsSync(store.registryPath)) {
       const legacyDataRoots = legacyDataRootsFromEnvironment();
       const { CatalogStore } = await import("./catalog-store");
       const legacyCatalogStore = new CatalogStore({
         userDataPath: resolvedUserDataPath,
         ...(legacyDataRoots.length > 0 ? { legacyDataRoots } : {})
       });
-      const legacySnapshot = await legacyCatalogStore.snapshot();
-      const folderStore = new FolderCatalogStore({
-        userDataPath: resolvedUserDataPath,
-        includeBuiltinLibraries: true,
-        initialSnapshot: legacySnapshot
+      store = new FolderCatalogStore({
+        ...options,
+        initialSnapshot: await legacyCatalogStore.snapshot()
       });
-      await folderStore.indexSnapshot();
-      return folderStore;
-    })();
-    catalogStoreInitialization = initialization.catch((error: unknown) => {
-      catalogStoreInitialization = undefined;
-      throw error;
-    });
-  }
-  return await catalogStoreInitialization;
+    }
+    const index = await store.indexSnapshot();
+    readyCatalogStore = store;
+    return { store, index };
+  })().finally(() => {
+    openingCatalog = undefined;
+  }));
+}
+
+async function requireCatalogStore(): Promise<FolderCatalogStore> {
+  return readyCatalogStore ?? (await openCatalog()).store;
 }
 
 async function handleCatalogCommand(
@@ -286,6 +287,18 @@ async function handleCatalogCommand(
       });
       return { status: "accepted", requestId: command.id, payload };
     }
+    if (command.type === "catalog.index") {
+      // Opening the store already scans each registered project. Use that
+      // index for concurrent startup reads; later refreshes recheck file stamps.
+      const index = readyCatalogStore
+        ? await readyCatalogStore.indexSnapshot()
+        : (await openCatalog()).index;
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: CatalogIndexSnapshotSchema.parse(index)
+      };
+    }
     const catalogStore = await requireCatalogStore();
     if (
       (command.type === "catalog.createLibraryEntry" ||
@@ -365,15 +378,6 @@ async function handleCatalogCommand(
                   )
                 : await catalogStore.projectDirectory(projectId)
         })
-      };
-    }
-    if (command.type === "catalog.index") {
-      return {
-        status: "accepted",
-        requestId: command.id,
-        payload: CatalogIndexSnapshotSchema.parse(
-          await catalogStore.indexSnapshot()
-        )
       };
     }
     if (command.type === "catalog.readDocument") {

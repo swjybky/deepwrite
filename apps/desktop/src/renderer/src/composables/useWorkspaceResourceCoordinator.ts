@@ -62,6 +62,7 @@ export interface WorkspaceResourceCatalogPort {
    * document overlay transaction has committed.
    */
   reconciledProjection?: Readonly<Ref<CatalogWorkspaceProjection | null>>;
+  pendingInitialLoad?(): Promise<boolean> | null;
   loader: Pick<
     ReturnType<typeof useCatalogDocumentLoader>,
     "documentsById" | "ensureLoaded" | "ensureOne" | "contextSnapshot"
@@ -858,6 +859,13 @@ export function useWorkspaceResourceCoordinator(
       }
       return;
     }
+    // A visible catalog row can be clicked while its recovered draft is still loading.
+    const initialLoad = catalog.pendingInitialLoad?.();
+    if (
+      initialLoad &&
+      (!(await initialLoad) || !navigationRequestIsCurrent(requestId))
+    )
+      return;
     if (
       !(await longNavigation.saveActiveEditorBeforeLeaving()) ||
       !navigationRequestIsCurrent(requestId)

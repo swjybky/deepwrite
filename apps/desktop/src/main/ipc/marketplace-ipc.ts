@@ -31,7 +31,7 @@ export function registerMarketplaceIpc(options: {
         case "bindEmail":
           return marketplaceClient.bindEmail(request.input);
         case "session":
-          return marketplaceClient.session();
+          return marketplaceClient.session(request.preferCached);
         case "register":
           return marketplaceClient.register(request.input);
         case "login":

@@ -279,6 +279,21 @@ describe("useCatalogWorkspaceProjectionCoordinator", () => {
     );
   });
 
+  it("publishes the startup index before reconciling the recovered drafts", async () => {
+    const localState = deferred<void>();
+    const harness = createHarness();
+    const loading = harness.coordinator.loadSnapshot(localState.promise);
+    await vi.waitFor(() => expect(harness.projected.value).not.toBeNull());
+    expect(harness.reconcileProjection).not.toHaveBeenCalled();
+    const recovered = { title: "Title", content: "Recovered", dirty: true };
+    harness.drafts.value = { draft: recovered };
+    localState.resolve();
+    await expect(loading).resolves.toBe(true);
+    expect(harness.drafts.value.draft).toEqual(recovered);
+    expect(harness.index).toHaveBeenCalledOnce();
+    expect(harness.reconcileProjection).toHaveBeenCalledOnce();
+  });
+
   it("uses the last reconciled projection to preserve workspace anchors and leaves long resources alone", async () => {
     const oldDocument = workspaceDocument("document-old", "book-1");
     const nextDocument = workspaceDocument("document-next", "book-1");

@@ -160,7 +160,8 @@ describe("workspace lifecycle coordinator", () => {
     expect(
       harness.options.hydrateConversationPreferences
     ).not.toHaveBeenCalled();
-    expect(harness.options.loadCatalog).not.toHaveBeenCalled();
+    expect(harness.options.ensureFeatureDependencies).not.toHaveBeenCalled();
+    expect(harness.options.scheduleDirtyDraftAutoSave).not.toHaveBeenCalled();
     expect(harness.stopSystemEvents).toHaveBeenCalledOnce();
     expect(harness.windowTarget.listenerCount()).toBe(0);
     expect(cleanupAfterFailure).toHaveBeenCalledOnce();
@@ -173,7 +174,9 @@ describe("workspace lifecycle coordinator", () => {
   it("loads both catalogs before accepting focus refreshes", async () => {
     const catalog = deferred<void>();
     const longBooks = deferred<void>();
+    const preferences = deferred<void>();
     const harness = createHarness({
+      hydrateConversationPreferences: vi.fn(() => preferences.promise),
       loadCatalog: vi.fn(() => catalog.promise),
       loadLongBookList: vi.fn(() => longBooks.promise)
     });
@@ -184,7 +187,10 @@ describe("workspace lifecycle coordinator", () => {
     expect(harness.options.refreshOnFocus).not.toHaveBeenCalled();
     expect(harness.options.loadCatalog).toHaveBeenCalledOnce();
     expect(harness.options.loadLongBookList).toHaveBeenCalledOnce();
+    expect(harness.options.startDesktopSideEffects).toHaveBeenCalledOnce();
     catalog.resolve();
+    expect(harness.options.scheduleDirtyDraftAutoSave).not.toHaveBeenCalled();
+    preferences.resolve();
     await vi.advanceTimersByTimeAsync(0);
     expect(harness.coordinator.ready.value).toBe(false);
 

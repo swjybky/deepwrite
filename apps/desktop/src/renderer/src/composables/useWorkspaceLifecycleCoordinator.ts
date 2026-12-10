@@ -17,7 +17,7 @@ export interface WorkspaceLifecycleCoordinatorOptions<Feature> {
   loadGeneralSettings(): Promise<void>;
   startSystemEvents(): () => void;
   startDesktopSideEffects(): void | Promise<void>;
-  loadCatalog(): Promise<unknown>;
+  loadCatalog(localStateReady: Promise<void>): Promise<unknown>;
   ensureFeatureDependencies(feature: Feature): Promise<void>;
   scheduleDirtyDraftAutoSave(): void;
   loadLongBookList(): Promise<unknown>;
@@ -165,6 +165,21 @@ export function useWorkspaceLifecycleCoordinator<Feature>(
     );
   }
 
+  async function initializeLocalState(
+    currentGeneration: number
+  ): Promise<void> {
+    const recoveredCount = await options.draftRecovery.load();
+    if (disposed || currentGeneration !== generation) return;
+    await settle("draft-recovery-publish", () =>
+      options.onDraftRecoveryLoaded(recoveredCount)
+    );
+    await settle("conversation-preferences", () =>
+      options.hydrateConversationPreferences()
+    );
+    if (disposed || currentGeneration !== generation) return;
+    await settle("general-settings", () => options.loadGeneralSettings());
+  }
+
   async function start(): Promise<void> {
     if (disposed) return;
     if (startPromise) return startPromise;
@@ -188,19 +203,10 @@ export function useWorkspaceLifecycleCoordinator<Feature>(
         }
       }
 
-      const recoveredCount = await options.draftRecovery.load();
-      if (disposed || currentGeneration !== generation) return;
-      await settle("draft-recovery-publish", () =>
-        options.onDraftRecoveryLoaded(recoveredCount)
-      );
-      await settle("conversation-preferences", () =>
-        options.hydrateConversationPreferences()
-      );
-      if (disposed || currentGeneration !== generation) return;
-      await settle("general-settings", () => options.loadGeneralSettings());
-      if (disposed || currentGeneration !== generation) return;
-
+      const localStateReady = initializeLocalState(currentGeneration);
       if (!options.desktopAvailable()) {
+        await localStateReady;
+        if (disposed || currentGeneration !== generation) return;
         await settle("draft-recovery-notification", () =>
           options.notifyRecoveredDrafts()
         );
@@ -214,8 +220,13 @@ export function useWorkspaceLifecycleCoordinator<Feature>(
       const longBookList = settle("long-book-list", () =>
         options.loadLongBookList()
       );
+      const catalog = settle("catalog-load", () =>
+        options.loadCatalog(localStateReady)
+      );
+      await localStateReady;
+      if (disposed || currentGeneration !== generation) return;
       await Promise.all([
-        settle("catalog-load", () => options.loadCatalog()),
+        catalog,
         settle("feature-dependencies", () =>
           options.ensureFeatureDependencies(options.activeFeature.value)
         )

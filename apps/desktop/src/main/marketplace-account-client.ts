@@ -2,6 +2,7 @@ import {
   MarketplaceLoginInputSchema,
   MarketplaceRegisterInputSchema,
   MarketplaceSessionSchema,
+  MarketplaceUserSchema,
   type MarketplaceLoginInput,
   type MarketplaceRegisterInput,
   type MarketplaceSession,
@@ -51,6 +52,7 @@ export class MarketplaceAccountClient {
   private readonly now: () => number;
   private readonly sessionPath: string;
   private readonly loadPromise: Promise<void>;
+  private sessionFileWrite = Promise.resolve();
   private token: string | undefined;
   private expiresAt: string | undefined;
   private user: MarketplaceUser | undefined;
@@ -71,16 +73,20 @@ export class MarketplaceAccountClient {
     return new URL(this.baseUrl).protocol === "http:";
   }
 
-  async session(): Promise<MarketplaceSession> {
+  async session(preferCached = false): Promise<MarketplaceSession> {
     await this.loadPromise;
-    if (!this.token || this.isExpired()) return this.clearSession();
+    if (!this.token) return this.sessionSnapshot();
+    if (this.isExpired()) return this.clearSession();
+    if (preferCached && this.user) return this.sessionSnapshot();
     const requestedToken = this.token;
+    const requestedUser = this.user;
     try {
       const user = normalizeUser(
         await this.request("GET", "/market/v1/me", { authenticated: true })
       );
-      if (this.token !== requestedToken) return this.sessionSnapshot();
-      this.user = user;
+      if (this.token === requestedToken && this.user === requestedUser) {
+        await this.updateSessionUser(user);
+      }
       return this.sessionSnapshot();
     } catch (error: unknown) {
       if (
@@ -196,13 +202,14 @@ export class MarketplaceAccountClient {
         "marketplace.session_changed",
         "登录状态已变化，请重新操作。"
       );
-    this.user = user;
+    await this.updateSessionUser(user);
     return this.sessionSnapshot();
   }
 
   async logout(): Promise<MarketplaceSession> {
     await this.loadPromise;
-    if (this.token) {
+    const requestedToken = this.token;
+    if (requestedToken) {
       try {
         await this.request("DELETE", "/market/v1/auth/session", {
           authenticated: true
@@ -216,6 +223,7 @@ export class MarketplaceAccountClient {
         }
       }
     }
+    if (this.token !== requestedToken) return this.sessionSnapshot();
     return this.clearSession();
   }
 
@@ -325,7 +333,16 @@ export class MarketplaceAccountClient {
     this.token = token;
     this.expiresAt = expiresAt;
     this.user = user;
+    this.persistent = false;
     await this.persistSession();
+  }
+
+  private async updateSessionUser(user: MarketplaceUser): Promise<void> {
+    if (JSON.stringify(user) === JSON.stringify(this.user)) return;
+    this.user = user;
+    // Refreshes also upgrade token-only files from previous versions. A failed
+    // profile cache write leaves their existing encrypted login usable.
+    if (this.persistent) await this.persistSession().catch(() => undefined);
   }
 
   private sessionSnapshot(): MarketplaceSession {
@@ -370,7 +387,18 @@ export class MarketplaceAccountClient {
       this.token = token;
       this.expiresAt = raw.expiresAt as string | undefined;
       this.persistent = true;
-      if (this.isExpired()) await this.clearSession();
+      if (this.isExpired()) {
+        await this.clearSession();
+      } else if (typeof raw.encryptedUser === "string") {
+        try {
+          const json = this.storage.decryptString(
+            Buffer.from(raw.encryptedUser, "base64")
+          );
+          this.user = MarketplaceUserSchema.parse(JSON.parse(json));
+        } catch {
+          // Keep the token and recover the profile through /me on the next read.
+        }
+      }
     } catch {
       this.token = undefined;
       this.expiresAt = undefined;
@@ -379,23 +407,34 @@ export class MarketplaceAccountClient {
   }
 
   private async persistSession(): Promise<void> {
-    this.persistent = false;
-    if (!this.token || !this.storage.isEncryptionAvailable()) {
+    const token = this.token;
+    if (!token || !this.user || !this.storage.isEncryptionAvailable()) {
       return;
     }
     const stored: StoredMarketplaceSession = {
       version: MARKETPLACE_SESSION_FILE_VERSION,
-      encryptedToken: this.storage.encryptString(this.token).toString("base64"),
+      encryptedToken: this.storage.encryptString(token).toString("base64"),
+      encryptedUser: this.storage
+        .encryptString(JSON.stringify(this.user))
+        .toString("base64"),
       ...(this.expiresAt ? { expiresAt: this.expiresAt } : {})
     };
-    await mkdir(dirname(this.sessionPath), { recursive: true });
-    const temporary = `${this.sessionPath}.tmp-${process.pid}-${this.now()}`;
-    await writeFile(temporary, `${JSON.stringify(stored, null, 2)}\n`, {
-      encoding: "utf8",
-      mode: 0o600
+    await this.queueSessionFileWrite(async () => {
+      await mkdir(dirname(this.sessionPath), { recursive: true });
+      const temporary = `${this.sessionPath}.tmp-${process.pid}-${this.now()}`;
+      await writeFile(temporary, `${JSON.stringify(stored, null, 2)}\n`, {
+        encoding: "utf8",
+        mode: 0o600
+      });
+      await rename(temporary, this.sessionPath);
     });
-    await rename(temporary, this.sessionPath);
-    this.persistent = true;
+    if (this.token === token) this.persistent = true;
+  }
+
+  private queueSessionFileWrite(operation: () => Promise<void>): Promise<void> {
+    const write = this.sessionFileWrite.then(operation);
+    this.sessionFileWrite = write.catch(() => undefined);
+    return write;
   }
 
   private async clearSession(): Promise<MarketplaceSession> {
@@ -403,7 +442,9 @@ export class MarketplaceAccountClient {
     this.expiresAt = undefined;
     this.user = undefined;
     this.persistent = false;
-    await unlink(this.sessionPath).catch(() => undefined);
+    await this.queueSessionFileWrite(() =>
+      unlink(this.sessionPath).catch(() => undefined)
+    );
     return this.sessionSnapshot();
   }
 }

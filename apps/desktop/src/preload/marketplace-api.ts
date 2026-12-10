@@ -9,7 +9,7 @@ export const marketplace: DeepWriteApi["marketplace"] = {
   sendEmailCode: (input) =>
     invokeMarketplace({ operation: "sendEmailCode", input }),
   bindEmail: (input) => invokeMarketplace({ operation: "bindEmail", input }),
-  session: () => invokeMarketplace({ operation: "session" }),
+  session: (options) => invokeMarketplace({ operation: "session", ...options }),
   register: (input) => invokeMarketplace({ operation: "register", input }),
   login: (input) => invokeMarketplace({ operation: "login", input }),
   loginWithEmailCode: (input) =>

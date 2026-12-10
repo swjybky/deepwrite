@@ -238,6 +238,7 @@ function createHarness(
   const coordinator = useWorkspaceResourceCoordinator(options);
   return {
     activeCreationResourceId,
+    catalog: options.catalog,
     catalogProjection,
     coordinator,
     documents,
@@ -440,6 +441,23 @@ describe("useWorkspaceResourceCoordinator", () => {
     expect(harness.selectedResourceId.value).toBe("resource-b");
     expect(harness.activeCreationResourceId.value).toBe("resource-b");
     expect(harness.showConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the last row clicked while startup is still restoring the document list", async () => {
+    const harness = createHarness();
+    const recovered = deferred<boolean>();
+    harness.catalog.pendingInitialLoad = () => recovered.promise;
+    const documents = harness.documents.value;
+    harness.documents.value = [];
+    const first = harness.coordinator.selectResource(harness.nodes[0]!);
+    const second = harness.coordinator.selectResource(harness.nodes[1]!);
+    await Promise.resolve();
+    expect(harness.showConversation).not.toHaveBeenCalled();
+    harness.documents.value = documents;
+    recovered.resolve(true);
+    await Promise.all([first, second]);
+    expect(harness.selectedResourceId.value).toBe("resource-b");
+    expect(harness.showConversation).toHaveBeenCalledOnce();
   });
 
   it("publishes only the latest resource selection when body reads settle out of order", async () => {

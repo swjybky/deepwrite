@@ -356,13 +356,17 @@ export function useCatalogWorkspaceProjectionCoordinator(
   }
 
   async function loadSnapshotOnce(
-    requestLifecycleGeneration: number
+    requestLifecycleGeneration: number,
+    localStateReady?: Promise<void>
   ): Promise<boolean> {
     const api = options.api();
     if (!api || disposed) return false;
 
     try {
       const projection = await options.index.ensureSnapshot(() => api.index());
+      // The sidebar can already render the index. Reconcile drafts and resume
+      // proposals only after recovery and approval preferences are available.
+      if (localStateReady) await localStateReady;
       if (disposed || requestLifecycleGeneration !== lifecycleGeneration) {
         return false;
       }
@@ -443,7 +447,7 @@ export function useCatalogWorkspaceProjectionCoordinator(
     }
   }
 
-  function loadSnapshot(): Promise<boolean> {
+  function loadSnapshot(localStateReady?: Promise<void>): Promise<boolean> {
     if (disposed) return Promise.resolve(false);
     if (activeLoad) {
       if (!runningTrailingRefresh) trailingRefreshRequested = true;
@@ -452,7 +456,10 @@ export function useCatalogWorkspaceProjectionCoordinator(
 
     const requestLifecycleGeneration = lifecycleGeneration;
     const operation = (async () => {
-      let result = await loadSnapshotOnce(requestLifecycleGeneration);
+      let result = await loadSnapshotOnce(
+        requestLifecycleGeneration,
+        localStateReady
+      );
       if (
         !disposed &&
         requestLifecycleGeneration === lifecycleGeneration &&
@@ -522,6 +529,7 @@ export function useCatalogWorkspaceProjectionCoordinator(
   return {
     findBook,
     loadSnapshot,
+    pendingInitialLoad: () => (reconciledProjection.value ? null : activeLoad),
     notifyRecoveredDrafts,
     recordRecoveredDraftCount,
     reconciledProjection,

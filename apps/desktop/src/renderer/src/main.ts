@@ -12,6 +12,7 @@ import { ensureMessageCatalogLoaded } from "./i18n/load-messages";
 import StartupFailure from "./i18n/StartupFailure.vue";
 import { initializeAppLanguage } from "./i18n/bootstrap";
 import { deepwriteApi } from "./api/deepwrite";
+import { prefetchWorkspaceSidebar } from "./api/workspaceStartupReads";
 import "./styles.css";
 
 registerLocaleCatalogLoader(ensureMessageCatalogLoaded);
@@ -26,6 +27,7 @@ if (textContextMenu) {
 }
 
 async function mountApplication(): Promise<void> {
+  prefetchWorkspaceSidebar(deepwriteApi());
   setAppLanguage("auto", navigator.language);
   try {
     await initializeAppLanguage(

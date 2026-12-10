@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { uiStorage } from "./utils/uiStorage";
 import { deepwriteApi } from "./api/deepwrite";
+import { takeSidebarRead } from "./api/workspaceStartupReads";
 import { createDecompositionWorkspaceBridge } from "./composables/decompositionWorkspaceBridge";
 import { formatError } from "./i18n/errors";
 import { createScopedTranslator } from "./i18n";
@@ -234,7 +235,10 @@ const catalogWorkspaceProjection = useCatalogWorkspaceProjectionCoordinator({
   index: {
     snapshot: catalogSnapshot,
     projection: catalogProjection,
-    ensureSnapshot: (loader) => catalogIndexStore.ensureSnapshot(loader)
+    ensureSnapshot: (loader) =>
+      catalogIndexStore.ensureSnapshot(
+        () => takeSidebarRead("catalog") ?? loader()
+      )
   },
   documents: {
     values: documents,
@@ -855,6 +859,7 @@ const {
     snapshot: catalogSnapshot,
     projection: catalogProjection,
     reconciledProjection: reconciledCatalogProjection,
+    pendingInitialLoad: catalogWorkspaceProjection.pendingInitialLoad,
     loader: catalogDocumentLoader,
     findBook: catalogBook
   },

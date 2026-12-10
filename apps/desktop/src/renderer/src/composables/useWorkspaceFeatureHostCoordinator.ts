@@ -1,3 +1,4 @@
+import { takeSidebarRead } from "../api/workspaceStartupReads";
 import { formatError } from "../i18n/errors";
 import { createScopedTranslator } from "../i18n";
 import { watchFeatureErrors } from "./workspaceFeatureErrors";
@@ -358,7 +359,8 @@ export function useWorkspaceFeatureHostCoordinator(
     const requestRevision = marketplaceRevision;
     const requestGeneration = ++marketplaceRequestGeneration;
     try {
-      const session = await api.session();
+      const session = await (takeSidebarRead("session") ??
+        api.session({ preferCached: true }));
       if (
         !active ||
         requestRevision !== marketplaceRevision ||
