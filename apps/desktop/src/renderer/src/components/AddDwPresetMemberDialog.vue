@@ -59,7 +59,14 @@ const model = reactive<DwPresetSubagentInput["model"]>({
 const presetOptions = computed(() =>
   summaries.value.map((summary) => ({
     value: summary.id,
-    label: t("presetOption", { arg0: summary.name, arg1: summary.version })
+    label:
+      summary.modeCount > 1
+        ? t("presetOptionMulti", {
+            arg0: summary.name,
+            arg1: summary.version,
+            arg2: summary.modeCount
+          })
+        : t("presetOption", { arg0: summary.name, arg1: summary.version })
   }))
 );
 
