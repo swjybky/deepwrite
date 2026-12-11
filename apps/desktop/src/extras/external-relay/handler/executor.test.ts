@@ -229,6 +229,24 @@ describe("Main remote tool execution", () => {
     expect(deleted).toBe(false);
   });
 
+  it("carries an approval across a renewal without asking again, but not across a revoke", async () => {
+    const confirm = vi.fn(approved);
+    const { executor } = await setup(confirm);
+    const c = ctx();
+    await executor.authorize(c, signal());
+    await executor.renew(c.auth.grantId, 1);
+    const renewed = { ...c, auth: { ...c.auth, grantVersion: 2 } };
+    await executor.authorize(renewed, signal());
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(await executor.list()).toMatchObject([{ grantVersion: 2 }]);
+    await expect(executor.authorize(c, signal())).resolves.toBeUndefined();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    await executor.revoke(c.auth.grantId, 2);
+    const next = { ...c, auth: { ...c.auth, grantVersion: 3 } };
+    await executor.authorize(next, signal());
+    expect(confirm).toHaveBeenCalledTimes(3);
+  });
+
   it("keeps commit evidence and shows an unknown delivery after a lost writer, including after restart", async () => {
     const { executor, callRemote, options, directory } = await setup();
     const c = ctx();

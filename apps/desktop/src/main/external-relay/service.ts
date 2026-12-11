@@ -251,7 +251,9 @@ export function createRelayService(options: Options) {
           restart.permit.grantVersion <= f.version
         )
           cancelRestart();
-        await executor.revoke(id, f.version);
+        // The relay bumps the version by exactly one on renewal.
+        if (f.reason === "renew") await executor.renew(id, f.version);
+        else await executor.revoke(id, f.version);
       } else {
         abortWhere(() => true);
         cancelRestart();

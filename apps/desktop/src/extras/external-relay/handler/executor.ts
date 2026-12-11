@@ -677,6 +677,23 @@ export function createRemoteToolExecutor(options: Options) {
           if (ended) ended.active = false;
         });
     },
+    // A renewal extends the same grant for the same holder, so its approval
+    // moves to the next version instead of asking the owner again.
+    async renew(grantId: string, throughVersion: number) {
+      const serviceId = options.serviceId();
+      for (const q of questions.values())
+        if (q.grantId === grantId && q.version <= throughVersion)
+          q.controller.abort();
+      await update((v) => {
+        for (const g of v.grants)
+          if (
+            g.serviceId === serviceId &&
+            g.grantId === grantId &&
+            g.grantVersion <= throughVersion
+          )
+            g.grantVersion = throughVersion + 1;
+      });
+    },
     async revoke(grantId: string, throughVersion: number) {
       const serviceId = options.serviceId();
       for (const q of questions.values())
