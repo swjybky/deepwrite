@@ -118,6 +118,11 @@ export default {
   exportLocalBackup: "导出本地备份包",
   chooseLocalBackup: "选择本地备份包",
   localBackupArchive: "DeepWrite 本地备份包",
+  exportBookShareOnly: "导出本书压缩包",
+  exportBookShareAll: "导出迁移分享包",
+  chooseBookShareArchive: "选择作品迁移分享包",
+  bookShareArchive: "DeepWrite 作品压缩包",
+  bookShareBundleSuffix: "完整分享包",
   windowUnresponsiveTitle: "DeepWrite 页面无响应",
   windowUnresponsiveDetail:
     "当前窗口已停止响应。你可以继续等待恢复、重新加载窗口，或强制退出应用（未保存的编辑可能会丢失）。",

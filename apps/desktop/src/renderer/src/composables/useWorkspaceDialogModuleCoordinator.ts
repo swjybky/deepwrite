@@ -417,6 +417,7 @@ export function useWorkspaceDialogModuleCoordinator(
     if (shortExportTarget && shortExportTarget.workspaceType !== "academic") {
       return {
         kind: "export-short",
+        bookId: shortExportTarget.bookId,
         bookTitle: shortExportTarget.label,
         workspaceType: shortExportTarget.workspaceType,
         submitting: options.shortLifecycle.manuscriptExportPending.value

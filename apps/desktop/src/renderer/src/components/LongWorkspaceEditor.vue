@@ -41,6 +41,9 @@ import {
 import AppIcon from "./AppIcon.vue";
 import EditorPaneToggle from "./EditorPaneToggle.vue";
 import EditorTextTools from "./EditorTextTools.vue";
+import EditorReadAloudButton from "./EditorReadAloudButton.vue";
+import { useVoiceTtsState } from "../composables/useVoiceTtsState";
+import { useEditorReadAloud } from "../composables/useEditorReadAloud";
 import { useEditorDocumentVersions } from "../composables/useEditorDocumentVersions";
 import { useBodyTextFormatting } from "../composables/useBodyTextFormatting";
 import { longBodyTextKind } from "../utils/bodyTextTarget";
@@ -193,6 +196,7 @@ const emit = defineEmits<{
 }>();
 
 const settingsStore = useSettingsStore();
+const ttsState = useVoiceTtsState();
 const toolbarSettings = computed(
   () => settingsStore.generalSettings.editorToolbar
 );
@@ -206,6 +210,17 @@ const showMainOutlineTool = computed(
     viewMode.value === "preview" &&
     canUseTextTools.value &&
     toolbarVisibility.value.outline
+);
+const showMainReadAloudTool = computed(
+  () =>
+    canUseTextTools.value &&
+    ttsState.settings.value.editorButtonEnabled &&
+    toolbarVisibility.value.readAloud
+);
+const showStoryPlotReadAloudTool = computed(
+  () =>
+    ttsState.settings.value.editorButtonEnabled &&
+    toolbarVisibility.value.readAloud
 );
 const floatingDocuments = injectFloatingDocumentsPort();
 const floatingSource = computed<FloatingDocumentSource | null>(() => {
@@ -276,6 +291,7 @@ const hasMainTextTools = computed(
     (bodyFormatVisible.value && toolbarVisibility.value.format) ||
     (floatVisible.value && toolbarVisibility.value.float) ||
     showMainOutlineTool.value ||
+    showMainReadAloudTool.value ||
     toolbarVisibility.value.aiQuickPrompts
 );
 const showStoryPlotOutlineTool = computed(
@@ -291,6 +307,7 @@ const hasStoryPlotTextTools = computed(
     (bodyFormatVisible.value && toolbarVisibility.value.format) ||
     (floatVisible.value && toolbarVisibility.value.float) ||
     showStoryPlotOutlineTool.value ||
+    showStoryPlotReadAloudTool.value ||
     toolbarVisibility.value.aiQuickPrompts
 );
 
@@ -841,6 +858,36 @@ const currentVisibleContent = computed(() => {
   }
   return currentState.value?.content ?? "";
 });
+
+function getReadAloudSelectedText(): string {
+  const input = editorInput.value;
+  if (input) {
+    const start = input.selectionStart ?? 0;
+    const end = input.selectionEnd ?? 0;
+    if (end > start) return input.value.slice(start, end);
+  }
+  const preview = documentPreview.value;
+  const selection =
+    typeof window.getSelection === "function" ? window.getSelection() : null;
+  if (preview && selection && selection.rangeCount > 0) {
+    const anchor = selection.anchorNode;
+    if (anchor && preview.contains(anchor)) return selection.toString();
+  }
+  return "";
+}
+
+const readAloudHasSelection = ref(false);
+function refreshReadAloudSelection(): void {
+  readAloudHasSelection.value =
+    ttsState.settings.value.readSelectionOnly &&
+    Boolean(getReadAloudSelectedText().trim());
+}
+
+watch(
+  () => ttsState.settings.value.readSelectionOnly,
+  refreshReadAloudSelection
+);
+
 const currentDocumentTitle = computed(
   () =>
     (currentIsWorldbuildingList.value &&
@@ -1266,6 +1313,39 @@ const activeEditorScrollMemoryKey = computed(() =>
 const currentReferenceDocumentId = computed(
   () => currentSelectionFile.value?.file.id ?? activeEditorScrollMemoryKey.value
 );
+
+const {
+  status: mainReadAloudStatus,
+  segmentIndex: mainReadAloudSegmentIndex,
+  totalSegments: mainReadAloudTotalSegments,
+  speed: mainReadAloudSpeed,
+  audioLevel: mainReadAloudAudioLevel,
+  start: mainReadAloudStart,
+  togglePause: mainReadAloudTogglePause,
+  stop: mainReadAloudStop,
+  cycleSpeed: mainReadAloudCycleSpeed
+} = useEditorReadAloud({
+  ownerKey: () => `long-main:${activeEditorScrollMemoryKey.value}`,
+  getText: () => currentVisibleContent.value,
+  getSelectedText: getReadAloudSelectedText
+});
+
+const {
+  status: storyPlotReadAloudStatus,
+  segmentIndex: storyPlotReadAloudSegmentIndex,
+  totalSegments: storyPlotReadAloudTotalSegments,
+  speed: storyPlotReadAloudSpeed,
+  audioLevel: storyPlotReadAloudAudioLevel,
+  start: storyPlotReadAloudStart,
+  togglePause: storyPlotReadAloudTogglePause,
+  stop: storyPlotReadAloudStop,
+  cycleSpeed: storyPlotReadAloudCycleSpeed
+} = useEditorReadAloud({
+  ownerKey: () =>
+    `long-story:${currentStoryPlot.value?.id ?? activeEditorScrollMemoryKey.value}`,
+  getText: () => currentVisibleContent.value,
+  getSelectedText: getReadAloudSelectedText
+});
 const {
   closeSelectionAction,
   handleEditorContextMenu: handleSelectionEditorContextMenu,
@@ -1724,6 +1804,9 @@ onMounted(() => {
     closeStoryPlotActionMenuOnOutsidePointer,
     true
   );
+  if (typeof document.addEventListener === "function")
+    document.addEventListener("selectionchange", refreshReadAloudSelection);
+  void ttsState.ensureLoaded();
   void restoreCurrentEditorScroll();
 });
 onBeforeUnmount(() => {
@@ -1734,6 +1817,8 @@ onBeforeUnmount(() => {
     closeStoryPlotActionMenuOnOutsidePointer,
     true
   );
+  if (typeof document.removeEventListener === "function")
+    document.removeEventListener("selectionchange", refreshReadAloudSelection);
 });
 </script>
 
@@ -2106,6 +2191,19 @@ onBeforeUnmount(() => {
                 @versions="versionOpen = true"
                 @float="handleFloatDocument"
               />
+              <EditorReadAloudButton
+                v-if="showMainReadAloudTool"
+                :state="mainReadAloudStatus"
+                :segment-index="mainReadAloudSegmentIndex"
+                :total-segments="mainReadAloudTotalSegments"
+                :speed="mainReadAloudSpeed"
+                :audio-level="mainReadAloudAudioLevel"
+                :has-selection="readAloudHasSelection"
+                @start="mainReadAloudStart"
+                @toggle-pause="mainReadAloudTogglePause"
+                @stop="mainReadAloudStop"
+                @cycle-speed="mainReadAloudCycleSpeed"
+              />
               <PreviewOutlinePopover
                 v-if="showMainOutlineTool"
                 icon-only
@@ -2361,6 +2459,19 @@ onBeforeUnmount(() => {
                       @versions="versionOpen = true"
                       @float="handleFloatDocument"
                     />
+                    <EditorReadAloudButton
+                      v-if="showStoryPlotReadAloudTool"
+                      :state="storyPlotReadAloudStatus"
+                      :segment-index="storyPlotReadAloudSegmentIndex"
+                      :total-segments="storyPlotReadAloudTotalSegments"
+                      :speed="storyPlotReadAloudSpeed"
+                      :audio-level="storyPlotReadAloudAudioLevel"
+                      :has-selection="readAloudHasSelection"
+                      @start="storyPlotReadAloudStart"
+                      @toggle-pause="storyPlotReadAloudTogglePause"
+                      @stop="storyPlotReadAloudStop"
+                      @cycle-speed="storyPlotReadAloudCycleSpeed"
+                    />
                     <PreviewOutlinePopover
                       v-if="showStoryPlotOutlineTool"
                       icon-only
@@ -2432,6 +2543,7 @@ onBeforeUnmount(() => {
                     @compositionend="handleEditorCompositionEnd"
                     @keydown="handleEditorKeydown"
                     @contextmenu="handleEditorContextMenu"
+                    @select="refreshReadAloudSelection"
                     @scroll="handleEditorScroll"
                   />
                 </EditorSearchHighlight>
@@ -2691,6 +2803,7 @@ onBeforeUnmount(() => {
                 @compositionend="handleEditorCompositionEnd"
                 @keydown="handleEditorKeydown"
                 @contextmenu="handleEditorContextMenu"
+                @select="refreshReadAloudSelection"
                 @scroll="handleEditorScroll"
               />
             </EditorSearchHighlight>

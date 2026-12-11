@@ -122,6 +122,11 @@ export default {
   exportLocalBackup: "Export Local Backup Package",
   chooseLocalBackup: "Choose Local Backup Package",
   localBackupArchive: "DeepWrite Local Backup Package",
+  exportBookShareOnly: "Export Book Archive",
+  exportBookShareAll: "Export Migration & Share Bundle",
+  chooseBookShareArchive: "Choose Book Migration Archive",
+  bookShareArchive: "DeepWrite Book Archive",
+  bookShareBundleSuffix: "full-bundle",
   windowUnresponsiveTitle: "DeepWrite Is Not Responding",
   windowUnresponsiveDetail:
     "The window has stopped responding. You can keep waiting, reload the window, or force quit the app (unsaved edits may be lost).",

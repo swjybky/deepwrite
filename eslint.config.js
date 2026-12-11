@@ -89,6 +89,8 @@ const mainFileWriters = [
   "apps/desktop/src/main/subagent-call-journal.ts",
   "apps/desktop/src/main/update-install-marker.ts",
   "apps/desktop/src/main/voice/voice-persistence.ts",
+  "apps/desktop/src/main/voice/tts-persistence.ts",
+  "apps/desktop/src/main/voice/tts-local-manager.ts",
   "apps/desktop/src/main/web-search/web-search-json.ts",
   "apps/desktop/src/main/workspace-directory-store.ts"
 ];

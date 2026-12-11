@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { EnvelopeBaseSchema } from "./envelope";
 import { HttpsBaseUrlSchema } from "./https-base-url";
+import type { VoiceTtsApi } from "./voice-tts";
 
 export const VOICE_MAX_DURATION_MS = 600_000;
 // Ten minutes of 16 kHz mono PCM16 WAV is about 25.6 million base64 characters.
@@ -174,4 +175,5 @@ export interface VoiceApi {
   transcribe(input: VoiceTranscribeInput): Promise<VoiceTranscribeResult>;
   cancel(input: { requestId: string }): Promise<void>;
   requestMicrophoneAccess(): Promise<boolean>;
+  tts: VoiceTtsApi;
 }

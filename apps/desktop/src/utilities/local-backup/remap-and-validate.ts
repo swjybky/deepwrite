@@ -108,7 +108,7 @@ export function backupItemArchivePrefix(
   return `items/${kind}/${sha256Hex(id).slice(0, 24)}/`;
 }
 
-type ValidatedArchivePayload =
+export type ValidatedArchivePayload =
   | {
       kind: "book";
       manifest: BookProjectManifest;
@@ -153,17 +153,25 @@ type ValidatedArchivePayload =
       manifest: SkillGroupProjectManifest;
     };
 
-interface ValidatedArchiveItem {
+export interface ValidatedArchiveItem {
   key: string;
   meta: LocalBackupManifestItem;
   files: Map<string, Buffer>;
   payload: ValidatedArchivePayload;
 }
 
-interface ValidatedArchiveBundle {
+export interface ValidatedArchiveBundle {
   manifest: LocalBackupManifest;
   items: ValidatedArchiveItem[];
   byKey: Map<string, ValidatedArchiveItem>;
+}
+
+export interface ImportedBackupItemOutcome {
+  kind: LocalBackupItemKind;
+  id: string;
+  title: string;
+  workSubtype?: LocalBackupManifestItem["workSubtype"];
+  outcome: "added" | "duplicated" | "replaced" | "skipped";
 }
 
 export interface StagedBackupImportPlan {
@@ -174,6 +182,7 @@ export interface StagedBackupImportPlan {
   nextRegistries: RegistrySnapshotBundle;
   expectedRegistryFingerprints: Record<string, string>;
   summary: LocalBackupImportResult;
+  importedItems: Record<string, ImportedBackupItemOutcome>;
 }
 
 function parseUtf8Json(buffer: Buffer, label: string): unknown {
@@ -1389,6 +1398,18 @@ export async function previewLocalBackupArchive(options: {
   statfsImpl?: StatFsFn;
 }): Promise<LocalBackupCorePreviewResult> {
   const bundle = await readAndValidateBackupArchive(options.archivePath);
+  return await previewValidatedBackupBundle(bundle, options);
+}
+
+export async function previewValidatedBackupBundle(
+  bundle: ValidatedArchiveBundle,
+  options: {
+    archivePath: string;
+    userDataPath: string;
+    workspaceDirectory: string;
+    statfsImpl?: StatFsFn;
+  }
+): Promise<LocalBackupCorePreviewResult> {
   const state = await loadTargetCatalogState(options.userDataPath);
 
   const previewValidMatIds = new Set(state.validMaterialIds);
@@ -1598,10 +1619,20 @@ export async function stageLocalBackupImport(
     statfsImpl?: StatFsFn;
   }
 ): Promise<StagedBackupImportPlan> {
+  const bundle = await readAndValidateBackupArchive(input.archivePath);
+  return await stageValidatedBackupImport(bundle, input);
+}
+
+export async function stageValidatedBackupImport(
+  bundle: ValidatedArchiveBundle,
+  input: LocalBackupCoreApplyImportAtPathInput & {
+    userDataPath: string;
+    statfsImpl?: StatFsFn;
+  }
+): Promise<StagedBackupImportPlan> {
   const realWorkspace = await ensureRealBackupDirectory(
     input.workspaceDirectory
   );
-  const bundle = await readAndValidateBackupArchive(input.archivePath);
   const state = await loadTargetCatalogState(input.userDataPath);
 
   const selectedSet = new Set(input.selectedKeys);
@@ -1709,6 +1740,7 @@ export async function stageLocalBackupImport(
   let skipped = 0;
   let danglingBindingsRemoved = 0;
   const warnings: string[] = [];
+  const importedItems: Record<string, ImportedBackupItemOutcome> = {};
 
   try {
     // Pass 1: Stage material & skill libraries first so groups and works know final IDs.
@@ -1732,6 +1764,12 @@ export async function stageLocalBackupImport(
         );
         if (alreadySynced) {
           skipped += 1;
+          importedItems[item.key] = {
+            kind: item.meta.kind,
+            id: targetUnbound.id,
+            title: targetUnbound.title,
+            outcome: "skipped"
+          };
           continue;
         }
         const rawTarget = await readJsonFromProjectRoot(
@@ -1799,6 +1837,12 @@ export async function stageLocalBackupImport(
         if (appendedCount === 0) {
           await rm(stagedDir, { recursive: true, force: true });
           skipped += 1;
+          importedItems[item.key] = {
+            kind: item.meta.kind,
+            id: targetUnbound.id,
+            title: targetUnbound.title,
+            outcome: "skipped"
+          };
           continue;
         }
         const mergedManifest = isMaterial
@@ -1854,6 +1898,12 @@ export async function stageLocalBackupImport(
           skillIdMap.set(item.meta.id, targetUnbound.id);
         }
         added += 1;
+        importedItems[item.key] = {
+          kind: item.meta.kind,
+          id: targetUnbound.id,
+          title: targetUnbound.title,
+          outcome: "added"
+        };
         continue;
       }
 
@@ -1869,6 +1919,12 @@ export async function stageLocalBackupImport(
       ) {
         const mappedId = equivCopy?.id ?? item.meta.id;
         skipped += 1;
+        importedItems[item.key] = {
+          kind: item.meta.kind,
+          id: mappedId,
+          title: equivCopy?.title ?? existing?.title ?? item.meta.title,
+          outcome: "skipped"
+        };
         if (!item.payload.isUnbound) {
           if (isMaterial) {
             matIdMap.set(item.meta.id, mappedId);
@@ -1996,6 +2052,17 @@ export async function stageLocalBackupImport(
       if (mode === "new") added += 1;
       else if (mode === "keep_both") duplicated += 1;
       else replaced += 1;
+      importedItems[item.key] = {
+        kind: item.meta.kind,
+        id: targetId,
+        title: targetTitle,
+        outcome:
+          mode === "new"
+            ? "added"
+            : mode === "keep_both"
+              ? "duplicated"
+              : "replaced"
+      };
     }
 
     const remapMat = (id: string) => matIdMap.get(id) ?? id;
@@ -2223,7 +2290,20 @@ export async function stageLocalBackupImport(
         (input.conflictPolicy === "keep_both" &&
           equivalentCopyByKey.has(item.key))
       ) {
+        const equivBook =
+          input.conflictPolicy === "keep_both"
+            ? equivalentCopyByKey.get(item.key)
+            : undefined;
         skipped += 1;
+        importedItems[item.key] = {
+          kind: item.meta.kind,
+          id: equivBook?.id ?? existing?.id ?? item.meta.id,
+          title: equivBook?.title ?? existing?.title ?? item.meta.title,
+          ...(item.meta.workSubtype
+            ? { workSubtype: item.meta.workSubtype }
+            : {}),
+          outcome: "skipped"
+        };
         continue;
       }
       const isConflict = Boolean(existing && existingHash !== undefined);
@@ -2387,6 +2467,20 @@ export async function stageLocalBackupImport(
       if (mode === "new") added += 1;
       else if (mode === "keep_both") duplicated += 1;
       else replaced += 1;
+      importedItems[item.key] = {
+        kind: item.meta.kind,
+        id: targetId,
+        title: targetTitle,
+        ...(item.meta.workSubtype
+          ? { workSubtype: item.meta.workSubtype }
+          : {}),
+        outcome:
+          mode === "new"
+            ? "added"
+            : mode === "keep_both"
+              ? "duplicated"
+              : "replaced"
+      };
     }
 
     return {
@@ -2407,7 +2501,8 @@ export async function stageLocalBackupImport(
         skipped,
         danglingBindingsRemoved,
         warnings
-      }
+      },
+      importedItems
     };
   } catch (error: unknown) {
     await rm(stagingRoot, { recursive: true, force: true }).catch(

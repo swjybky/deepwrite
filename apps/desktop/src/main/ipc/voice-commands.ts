@@ -2,15 +2,20 @@ import {
   VoiceSettingsSchema,
   VoiceTranscribeResultSchema,
   VoiceUsageSchema,
+  VoiceTtsLocalStatusSchema,
+  VoiceTtsSettingsSchema,
+  VoiceTtsSpeakStreamResultSchema,
   type CommandEnvelope,
   type CommandResult
 } from "@deepwrite/contracts";
 import type { VoiceService } from "../voice/voice-service";
+import type { VoiceTtsService } from "../voice/tts-service";
 import { rejectedResult } from "./errors";
 
 export async function handleVoiceCommands(
   command: CommandEnvelope,
   service: VoiceService,
+  ttsService: VoiceTtsService,
   ownerId: number,
   requestMicrophoneAccess: () => Promise<boolean>
 ): Promise<CommandResult | undefined> {
@@ -42,6 +47,48 @@ export async function handleVoiceCommands(
       case "voice.requestMicrophoneAccess":
         payload = await requestMicrophoneAccess();
         break;
+      case "voice.tts.getSettings":
+        payload = VoiceTtsSettingsSchema.parse(await ttsService.getSettings());
+        break;
+      case "voice.tts.saveSettings":
+        payload = VoiceTtsSettingsSchema.parse(
+          await ttsService.saveSettings(command.payload)
+        );
+        break;
+      case "voice.tts.speakStream":
+        payload = VoiceTtsSpeakStreamResultSchema.parse(
+          await ttsService.speakStream(command.payload, ownerId)
+        );
+        break;
+      case "voice.tts.cancel":
+        await ttsService.cancel(command.payload.requestId, ownerId);
+        payload = {};
+        break;
+      case "voice.tts.getLocalStatus":
+        payload = VoiceTtsLocalStatusSchema.parse(
+          await ttsService.getLocalStatus()
+        );
+        break;
+      case "voice.tts.installLocal":
+        payload = VoiceTtsLocalStatusSchema.parse(
+          await ttsService.installLocal(command.payload, ownerId)
+        );
+        break;
+      case "voice.tts.cancelLocalInstall":
+        payload = VoiceTtsLocalStatusSchema.parse(
+          await ttsService.cancelLocalInstall(ownerId)
+        );
+        break;
+      case "voice.tts.uninstallLocal":
+        payload = VoiceTtsLocalStatusSchema.parse(
+          await ttsService.uninstallLocal(ownerId)
+        );
+        break;
+      case "voice.tts.chooseLocalDirectory": {
+        const status = await ttsService.chooseLocalDirectory(ownerId);
+        payload = status ? VoiceTtsLocalStatusSchema.parse(status) : null;
+        break;
+      }
       default:
         return undefined;
     }

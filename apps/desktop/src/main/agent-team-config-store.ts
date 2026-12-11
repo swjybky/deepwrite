@@ -490,6 +490,90 @@ export class AgentTeamConfigStore {
     return structuredClone(team);
   }
 
+  /** Imports a team from a book-share package with keep_both / replace handling. */
+  async importShareProfile(
+    rawProfile: AgentTeamProfile,
+    policy: "keep_both" | "replace"
+  ): Promise<{
+    catalog: AgentTeamCatalogSnapshot;
+    team: AgentTeamProfile;
+    outcome: "added" | "duplicated" | "replaced" | "skipped";
+  }> {
+    const profile = AgentTeamProfileSchema.parse({
+      ...rawProfile,
+      isBuiltin: undefined,
+      marketplaceSource: undefined
+    });
+    let resolvedId = "";
+    let outcome: "added" | "duplicated" | "replaced" | "skipped" = "added";
+    const catalog = await this.mutate((snapshot) => {
+      const classified = classifyShareAgentTeam(profile, snapshot);
+      if (classified.status === "identical" && classified.existingTeamId) {
+        resolvedId = classified.existingTeamId;
+        outcome = "skipped";
+        return;
+      }
+      if (classified.status === "new") {
+        const idOccupied =
+          isBuiltinAgentTeamId(profile.id) ||
+          snapshot.teams.some(
+            (team) => team.id.toLowerCase() === profile.id.toLowerCase()
+          );
+        const nextName = this.availableImportedName(snapshot, profile.name);
+        const created = createAgentTeamProfile(
+          profile.workspaceType,
+          nextName,
+          profile.settings
+        );
+        const installed = idOccupied
+          ? created
+          : AgentTeamProfileSchema.parse({
+              ...created,
+              id: profile.id
+            });
+        snapshot.teams.push(installed);
+        resolvedId = installed.id;
+        outcome = "added";
+        return;
+      }
+      if (policy === "replace" && classified.existingTeamId) {
+        const target = snapshot.teams.find(
+          (team) =>
+            team.id === classified.existingTeamId &&
+            !team.isBuiltin &&
+            !isBuiltinAgentTeamId(team.id)
+        );
+        if (target && target.workspaceType === profile.workspaceType) {
+          const otherNames = new Set(
+            snapshot.teams
+              .filter((team) => team.id !== target.id)
+              .map((team) => team.name.toLocaleLowerCase())
+          );
+          target.name = otherNames.has(profile.name.toLocaleLowerCase())
+            ? nextAvailableTeamName(otherNames, profile.name)
+            : profile.name;
+          target.settings = structuredClone(profile.settings);
+          resolvedId = target.id;
+          outcome = "replaced";
+          return;
+        }
+      }
+      const duplicated = createAgentTeamProfile(
+        profile.workspaceType,
+        this.availableImportedName(snapshot, profile.name),
+        profile.settings
+      );
+      snapshot.teams.push(duplicated);
+      resolvedId = duplicated.id;
+      outcome = "duplicated";
+    });
+    return {
+      catalog,
+      team: structuredClone(this.requireTeam(catalog, resolvedId)),
+      outcome
+    };
+  }
+
   /** Installs a copy under a new id; `rawProfile.id` is not reused. */
   async installProfile(
     rawProfile: AgentTeamProfile,
@@ -599,6 +683,62 @@ export class AgentTeamConfigStore {
     );
     return nextAvailableTeamName(names, sourceName);
   }
+}
+
+export function classifyShareAgentTeam(
+  incoming: AgentTeamProfile,
+  catalog: AgentTeamCatalogSnapshot
+): {
+  status: "new" | "conflict_same_id" | "conflict_same_name" | "identical";
+  existingTeamId?: string;
+  existingTeamName?: string;
+} {
+  const customTeams = catalog.teams.filter(
+    (team) =>
+      !team.isBuiltin &&
+      !isBuiltinAgentTeamId(team.id) &&
+      team.workspaceType === incoming.workspaceType
+  );
+  const incomingSettingsJson = JSON.stringify(incoming.settings);
+  const byId = customTeams.find(
+    (team) => team.id.toLowerCase() === incoming.id.toLowerCase()
+  );
+  if (byId) {
+    if (
+      byId.name === incoming.name &&
+      JSON.stringify(byId.settings) === incomingSettingsJson
+    ) {
+      return {
+        status: "identical",
+        existingTeamId: byId.id,
+        existingTeamName: byId.name
+      };
+    }
+    return {
+      status: "conflict_same_id",
+      existingTeamId: byId.id,
+      existingTeamName: byId.name
+    };
+  }
+  const byName = customTeams.find(
+    (team) =>
+      team.name.toLocaleLowerCase() === incoming.name.toLocaleLowerCase()
+  );
+  if (byName) {
+    if (JSON.stringify(byName.settings) === incomingSettingsJson) {
+      return {
+        status: "identical",
+        existingTeamId: byName.id,
+        existingTeamName: byName.name
+      };
+    }
+    return {
+      status: "conflict_same_name",
+      existingTeamId: byName.id,
+      existingTeamName: byName.name
+    };
+  }
+  return { status: "new" };
 }
 
 function nextAvailableTeamName(

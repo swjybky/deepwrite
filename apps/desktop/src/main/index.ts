@@ -72,6 +72,7 @@ import { createStorageSettingsService } from "./storage-settings-runtime";
 import type { StorageSettingsService } from "./storage-settings-service";
 import { handleStorageSettingsCommands } from "./ipc/storage-settings-commands";
 import { createLocalBackupController } from "./ipc/local-backup-commands";
+import { createBookShareController } from "./ipc/book-share-commands";
 import { isForbiddenRendererCommand } from "./ipc/forbidden-commands";
 import { handleDwPresetCommands } from "./ipc/dw-preset-commands";
 import {
@@ -183,6 +184,7 @@ import {
   UPDATE_GET_STATE_CHANNEL,
   UPDATE_INSTALL_CHANNEL,
   UPDATE_STATE_EVENT_CHANNEL,
+  VOICE_TTS_EVENT_CHANNEL,
   LibraryAgentSettingsSchema,
   LongApplyOperationsResultSchema,
   LongRestoreOperationsResultSchema,
@@ -236,6 +238,7 @@ import { AppearanceService } from "./appearance-service";
 import { AgentTeamConfigStore } from "./agent-team-config-store";
 import { GeneralSettingsStore } from "./general-settings-store";
 import { VoiceService } from "./voice/voice-service";
+import { VoiceTtsService } from "./voice/tts-service";
 import { ImageService } from "./image/image-service";
 import { handleImageCommands } from "./image/image-commands";
 import { handleWebSearchCommands } from "./web-search/web-search-commands";
@@ -390,6 +393,7 @@ let agentTeamConfigStore: AgentTeamConfigStore | undefined;
 let appearanceService: AppearanceService | undefined;
 let generalSettingsStore: GeneralSettingsStore | undefined;
 let voiceService: VoiceService | undefined;
+let voiceTtsService: VoiceTtsService | undefined;
 let imageService: ImageService | undefined;
 let webSearchService: WebSearchService | undefined;
 let coverRenderService: CoverRenderService | undefined;
@@ -514,7 +518,8 @@ const externalControl = createExternalControl({
         shutdownComplete ||
         externalRestartPending ||
         storageSettingsService?.busy ||
-        localBackupController.isBusy()
+        localBackupController.isBusy() ||
+        bookShareController.isBusy()
       ) {
         throw new ExternalControlError(
           "external.busy",
@@ -670,6 +675,7 @@ const libraryPackagePreviews =
   });
 const legacySyncPreviews = new LegacySyncPreviewRegistry();
 const localBackupController = createLocalBackupController();
+const bookShareController = createBookShareController();
 const mainWindowStartupGate = createMainWindowStartupGate(() =>
   showMainWindow()
 );
@@ -1396,6 +1402,7 @@ function createMainWindow(): BrowserWindow {
   installVoicePermissions(window);
   const cancelWindowMedia = () => {
     voiceService?.cancelOwner(windowWebContentsId);
+    voiceTtsService?.cancelOwner(windowWebContentsId);
     imageService?.cancelOwner(windowWebContentsId);
     coverRenderService?.cancelOwner(windowWebContentsId);
     void dwPresetTestRegistry
@@ -1496,6 +1503,7 @@ function createMainWindow(): BrowserWindow {
     libraryPackagePreviews.clearForWebContents(windowWebContentsId);
     legacySyncPreviews.clearForWebContents(windowWebContentsId);
     localBackupController.clearForWebContents(windowWebContentsId);
+    bookShareController.clearForWebContents(windowWebContentsId);
     if (mainWindow === window) {
       externalControl.failPendingWindowRequests(
         "external.not_ready",
@@ -2147,7 +2155,8 @@ function registerIpc(): void {
             quitting ||
             activeRuns.size > 0 ||
             pendingUsageContexts.size > 0 ||
-            Boolean(storageSettingsService?.busy),
+            Boolean(storageSettingsService?.busy) ||
+            bookShareController.isBusy(),
           flushRenderer: () => flushWindowState(mainWindow),
           requireSelectedWorkspaceDirectory,
           showItemInFolder: (fullPath) => shell.showItemInFolder(fullPath),
@@ -2163,6 +2172,41 @@ function registerIpc(): void {
         command
       );
       if (localBackupResult) return localBackupResult;
+      const bookShareResult = await bookShareController.handleCommand(
+        {
+          supervisor,
+          agentTeamConfigStore: requireAgentTeamConfigStore(),
+          window: mainWindow,
+          dialog,
+          documentsPath: app.getPath("documents"),
+          appVersion: app.getVersion(),
+          platform: process.platform,
+          isTestEnvironment: isTestEnvironment(app.isPackaged),
+          webContentsId: event.sender.id,
+          isMainFrame: event.senderFrame === event.sender.mainFrame,
+          isAppBusy: () =>
+            quitting ||
+            activeRuns.size > 0 ||
+            pendingUsageContexts.size > 0 ||
+            Boolean(storageSettingsService?.busy) ||
+            localBackupController.isBusy(),
+          flushRenderer: () => flushWindowState(mainWindow),
+          workspaceDirectory: async () =>
+            (await requireWorkspaceDirectoryStore().list()).path,
+          requireSelectedWorkspaceDirectory,
+          showItemInFolder: (fullPath) => shell.showItemInFolder(fullPath),
+          broadcastResourceChanged: (change) =>
+            broadcastEvent(
+              SystemEventEnvelopeSchema.parse(
+                createEnvelope("externalControl.resource_changed", change, {
+                  id: createId("evt_book_share_changed")
+                })
+              )
+            )
+        },
+        command
+      );
+      if (bookShareResult) return bookShareResult;
       if (command.type.startsWith("voice.") && voiceService) {
         if (event.senderFrame !== event.sender.mainFrame) {
           return rejectedResult(
@@ -2171,9 +2215,17 @@ function registerIpc(): void {
             "语音操作仅允许从应用主界面发起。"
           );
         }
+        if (!voiceTtsService) {
+          return rejectedResult(
+            command.id,
+            "voice.not_ready",
+            "朗读服务尚未准备完成，请稍后重试。"
+          );
+        }
         const result = await handleVoiceCommands(
           command,
           voiceService,
+          voiceTtsService,
           event.sender.id,
           process.env.DEEPWRITE_SMOKE === "1"
             ? async () => true
@@ -3778,6 +3830,30 @@ if (!hasSingleInstanceLock) {
       feedbackClient
     } = services);
     if (quitting || shutdownComplete) return;
+    voiceTtsService = new VoiceTtsService(configurationPath, {
+      emitEvent: (ownerId, event) => {
+        for (const window of BrowserWindow.getAllWindows()) {
+          if (window.isDestroyed()) continue;
+          if (
+            event.kind === "local-status" ||
+            window.webContents.id === ownerId
+          )
+            window.webContents.send(VOICE_TTS_EVENT_CHANNEL, event);
+        }
+      },
+      chooseDirectory: async (ownerId) => {
+        const owner =
+          BrowserWindow.getAllWindows().find(
+            (window) =>
+              !window.isDestroyed() && window.webContents.id === ownerId
+          ) ?? mainWindow;
+        if (!owner) return null;
+        const selection = await dialog.showOpenDialog(owner, {
+          properties: ["openDirectory"]
+        });
+        return selection.canceled ? null : (selection.filePaths[0] ?? null);
+      }
+    });
     const initializedOfficialAgentStore = requireOfficialAgentStore();
     void resolveSiteOfficialApiKey()
       .then((key) => {
@@ -3794,7 +3870,8 @@ if (!hasSingleInstanceLock) {
         quitting ||
         activeRuns.size > 0 ||
         pendingUsageContexts.size > 0 ||
-        localBackupController.isBusy(),
+        localBackupController.isBusy() ||
+        bookShareController.isBusy(),
       flushRenderer: () => flushWindowState(mainWindow),
       restart: () => {
         quitting = true;

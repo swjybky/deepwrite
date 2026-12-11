@@ -234,6 +234,16 @@ const toolbarButtons: ToolbarButtonDescriptor[] = [
     get description() {
       return t("toolbarButtonFloatDescription");
     }
+  },
+  {
+    id: "readAloud",
+    icon: "volume",
+    get label() {
+      return t("toolbarButtonReadAloudName");
+    },
+    get description() {
+      return t("toolbarButtonReadAloudDescription");
+    }
   }
 ];
 

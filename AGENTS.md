@@ -77,3 +77,4 @@ DeepWrite 是基于 Electron + Vue 3 + TypeScript 的桌面端创作应用（Mai
 - `.agents/skills/verify-deepwrite/SKILL.md` — 隔离桌面实例操作与留证验收
 - `.agents/skills/maintain-verification-skill/SKILL.md` — 维护验证技能与全量桌面巡检
 - `.agents/skills/create-verification-skill/SKILL.md` — 创建或演进项目验证技能
+- `.agents/skills/extract-design-system/SKILL.md` — 抽取项目样式设计，产出 `DESIGN.md` 与单文件元素总览 `design.html`

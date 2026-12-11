@@ -1,4 +1,6 @@
 export default {
+  tabSpeechRecognition: "语音识别",
+  tabReadAloud: "语音朗读",
   enterAnAPIKeyForTheCurrentVoiceConfiguration:
     "请先填写当前语音模型配置的 API Key。",
   speechRecognition: "语音识别",

@@ -21,7 +21,7 @@ const LocalBackupItemKindSchema = z.enum([
 ]);
 export type LocalBackupItemKind = z.infer<typeof LocalBackupItemKindSchema>;
 
-const LocalBackupWorkSubtypeSchema = z.enum([
+export const LocalBackupWorkSubtypeSchema = z.enum([
   "short",
   "script",
   "long",
@@ -32,7 +32,7 @@ export type LocalBackupWorkSubtype = z.infer<
   typeof LocalBackupWorkSubtypeSchema
 >;
 
-const LocalBackupConflictPolicySchema = z.enum(["keep_both", "replace"]);
+export const LocalBackupConflictPolicySchema = z.enum(["keep_both", "replace"]);
 export type LocalBackupConflictPolicy = z.infer<
   typeof LocalBackupConflictPolicySchema
 >;
@@ -92,7 +92,7 @@ export type LocalBackupInventorySnapshot = z.infer<
   typeof LocalBackupInventorySnapshotSchema
 >;
 
-const LocalBackupManifestItemSchema = z
+export const LocalBackupManifestItemSchema = z
   .object({
     kind: LocalBackupItemKindSchema,
     id: z.string().min(1).max(512),
@@ -135,7 +135,7 @@ export type LocalBackupPreviewStatus = z.infer<
   typeof LocalBackupPreviewStatusSchema
 >;
 
-const LocalBackupPreviewItemSchema = z
+export const LocalBackupPreviewItemSchema = z
   .object({
     key: z.string().min(1).max(600),
     kind: LocalBackupItemKindSchema,

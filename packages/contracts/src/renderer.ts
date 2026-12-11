@@ -35,6 +35,11 @@ export {
   VOICE_MAX_DURATION_MS,
   VoiceSettingsInputSchema
 } from "./voice";
+export type * from "./voice-tts";
+export {
+  createDefaultVoiceTtsSettings,
+  VOICE_TTS_MAX_TEXT_LENGTH
+} from "./voice-tts";
 export type * from "./app-alert";
 export type * from "./agent-team";
 export type * from "./agent-team-catalog";
@@ -646,6 +651,7 @@ export * from "./book-images";
 
 export type * from "./mystery";
 export type * from "./local-backup";
+export type * from "./book-share";
 export type * from "./antigravity";
 export type * from "./official-agent";
 export type { ExternalAgentSelection } from "./session/external-agent";

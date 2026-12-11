@@ -1,0 +1,302 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  createDefaultVoiceTtsSettings,
+  type VoiceTtsLocalStatus,
+  type VoiceTtsProfileId,
+  type VoiceTtsSettingsInput,
+  type VoiceTtsStreamEvent
+} from "@deepwrite/contracts";
+import { VoiceTtsService } from "./tts-service";
+import type { TtsLocalManagerApi } from "./tts-local-manager";
+import type { VoiceFetcher } from "./voice-provider";
+import { testSecureStorage } from "./voice-test-support";
+
+const roots: string[] = [];
+afterEach(async () => {
+  await Promise.all(
+    roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))
+  );
+});
+
+function settingsInput(
+  activeProfileId: VoiceTtsProfileId
+): VoiceTtsSettingsInput {
+  const settings = createDefaultVoiceTtsSettings();
+  return {
+    ...settings,
+    activeProfileId,
+    profiles: settings.profiles.map(({ id, baseUrl, model, voice }) => ({
+      id,
+      baseUrl,
+      model,
+      voice,
+      apiKey: id === "local-kokoro" ? "" : "invalid-tts-test-key"
+    }))
+  };
+}
+
+function sseResponse(events: string[]): Response {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const event of events)
+        controller.enqueue(encoder.encode(`data: ${event}\n\n`));
+      controller.close();
+    }
+  });
+  return new Response(body, { status: 200 });
+}
+
+function status(
+  overrides: Partial<VoiceTtsLocalStatus> = {}
+): VoiceTtsLocalStatus {
+  return {
+    state: "installed",
+    platformSupported: true,
+    runtimeInstalled: true,
+    modelInstalled: true,
+    installDir: "/tmp/tts-local",
+    runtimeVersion: "2.0.3",
+    modelId: "kokoro-int8-multi-lang-v1_1",
+    ...overrides
+  };
+}
+
+function localManager(
+  overrides: Partial<TtsLocalManagerApi> = {}
+): TtsLocalManagerApi {
+  return {
+    getStatus: vi.fn(async () => status()),
+    install: vi.fn(async (_options, onStatus) => {
+      onStatus(status({ state: "installing" }));
+      return status();
+    }),
+    cancelInstall: vi.fn(async () => status({ state: "not-installed" })),
+    uninstall: vi.fn(async () => status({ state: "not-installed" })),
+    synthesizeSegment: vi.fn(async () => ({
+      pcm: Buffer.alloc(64, 1),
+      sampleRate: 24_000
+    })),
+    ...overrides
+  };
+}
+
+async function setup(options: {
+  activeProfileId: VoiceTtsProfileId;
+  fetcher?: VoiceFetcher;
+  localManager?: TtsLocalManagerApi;
+  chooseDirectory?: (ownerId: number) => Promise<string | null>;
+}) {
+  const root = await mkdtemp(join(tmpdir(), "deepwrite-tts-service-"));
+  roots.push(root);
+  const events: VoiceTtsStreamEvent[] = [];
+  const service = new VoiceTtsService(root, {
+    secureStorage: testSecureStorage,
+    fetcher: options.fetcher ?? vi.fn<VoiceFetcher>(),
+    localManager: options.localManager ?? localManager(),
+    ...(options.chooseDirectory
+      ? { chooseDirectory: options.chooseDirectory }
+      : {}),
+    emitEvent: (_ownerId, event) => {
+      events.push(event);
+    }
+  });
+  await service.saveSettings(settingsInput(options.activeProfileId));
+  return { service, events, root };
+}
+
+function kinds(events: VoiceTtsStreamEvent[]) {
+  return events.map((event) => event.kind);
+}
+
+describe("VoiceTtsService", () => {
+  it("streams cloud chunks in order and reports completion", async () => {
+    const fetcher = vi.fn<VoiceFetcher>().mockImplementation(async () =>
+      sseResponse([
+        JSON.stringify({
+          choices: [
+            {
+              delta: {
+                audio: { data: Buffer.from([1, 2]).toString("base64") }
+              }
+            }
+          ]
+        })
+      ])
+    );
+    const { service, events } = await setup({
+      activeProfileId: "mimo-api",
+      fetcher
+    });
+    const text = `第一句话。${"后".repeat(80)}。`;
+    const result = await service.speakStream(
+      { requestId: "tts_test", text },
+      7
+    );
+    expect(result).toEqual({ requestId: "tts_test", totalSegments: 2 });
+    await vi.waitFor(() => expect(kinds(events)).toContain("tts-done"));
+    expect(kinds(events)).toEqual([
+      "tts-start",
+      "tts-chunk",
+      "tts-segment-done",
+      "tts-chunk",
+      "tts-segment-done",
+      "tts-done"
+    ]);
+    const start = events[0] as Extract<
+      VoiceTtsStreamEvent,
+      { kind: "tts-start" }
+    >;
+    expect(start.totalSegments).toBe(2);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const chunks = events.filter(
+      (event): event is Extract<VoiceTtsStreamEvent, { kind: "tts-chunk" }> =>
+        event.kind === "tts-chunk"
+    );
+    expect(chunks.map((chunk) => chunk.segmentIndex)).toEqual([0, 1]);
+    expect(Buffer.from(chunks[0]!.pcm16Base64, "base64")).toEqual(
+      Buffer.from([1, 2])
+    );
+  });
+
+  it("emits a clean error event when the provider rejects", async () => {
+    const fetcher = vi
+      .fn<VoiceFetcher>()
+      .mockResolvedValue(new Response("secret", { status: 401 }));
+    const { service, events } = await setup({
+      activeProfileId: "aliyun-api",
+      fetcher
+    });
+    await service.speakStream({ requestId: "tts_error", text: "正文。" }, 7);
+    await vi.waitFor(() => expect(kinds(events)).toContain("tts-error"));
+    const error = events.find(
+      (event): event is Extract<VoiceTtsStreamEvent, { kind: "tts-error" }> =>
+        event.kind === "tts-error"
+    )!;
+    expect(error.message).toMatch(/鉴权失败/u);
+    expect(error.message).not.toContain("secret");
+    expect(kinds(events)).not.toContain("tts-done");
+  });
+
+  it("cancels the in-flight request for an owner", async () => {
+    let aborted: AbortSignal | undefined;
+    const fetcher = vi.fn<VoiceFetcher>(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          aborted = init?.signal ?? undefined;
+          init?.signal?.addEventListener("abort", () =>
+            reject(new DOMException("Aborted", "AbortError"))
+          );
+        })
+    );
+    const { service, events } = await setup({
+      activeProfileId: "mimo-api",
+      fetcher
+    });
+    await service.speakStream({ requestId: "tts_cancel", text: "正文。" }, 9);
+    await vi.waitFor(() => expect(kinds(events)).toContain("tts-start"));
+    expect(service.cancel("tts_cancel", 9)).toBe(true);
+    expect(aborted?.aborted).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(kinds(events)).not.toContain("tts-done");
+    expect(kinds(events)).not.toContain("tts-error");
+    expect(service.cancel("tts_cancel", 9)).toBe(false);
+  });
+
+  it("cancels a previous playback when the same owner starts another", async () => {
+    const fetcher = vi.fn<VoiceFetcher>(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(new DOMException("Aborted", "AbortError"))
+          );
+        })
+    );
+    const { service, events } = await setup({
+      activeProfileId: "mimo-api",
+      fetcher
+    });
+    await service.speakStream({ requestId: "tts_first", text: "第一段。" }, 3);
+    await vi.waitFor(() => expect(kinds(events)).toContain("tts-start"));
+    await service.speakStream({ requestId: "tts_second", text: "第二段。" }, 3);
+    expect(service.cancel("tts_first", 3)).toBe(false);
+    expect(service.cancel("tts_second", 3)).toBe(true);
+  });
+
+  it("pipelines local Kokoro synthesis with one-segment lookahead", async () => {
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const calls: string[] = [];
+    const synth = vi.fn(async ({ text }: { text: string }) => {
+      calls.push(text);
+      if (text === "第一句话。") await firstGate;
+      return { pcm: Buffer.alloc(40 * 1024, 1), sampleRate: 24_000 };
+    });
+    const { service, events } = await setup({
+      activeProfileId: "local-kokoro",
+      localManager: localManager({ synthesizeSegment: synth })
+    });
+    const text = `第一句话。${"后".repeat(94)}。${"续".repeat(99)}。`;
+    const result = await service.speakStream(
+      { requestId: "tts_local", text },
+      11
+    );
+    expect(result.totalSegments).toBe(3);
+    await vi.waitFor(() => expect(synth).toHaveBeenCalledTimes(2));
+    expect(calls[0]).toBe("第一句话。");
+    expect(calls).toHaveLength(2);
+    releaseFirst();
+    await vi.waitFor(() => expect(kinds(events)).toContain("tts-done"));
+    expect(calls).toHaveLength(3);
+    expect(kinds(events)).toEqual([
+      "tts-start",
+      "tts-chunk",
+      "tts-chunk",
+      "tts-segment-done",
+      "tts-chunk",
+      "tts-chunk",
+      "tts-segment-done",
+      "tts-chunk",
+      "tts-chunk",
+      "tts-segment-done",
+      "tts-done"
+    ]);
+    expect(synth).toHaveBeenCalledTimes(3);
+  });
+
+  it("broadcasts local install, cancel, uninstall and directory status", async () => {
+    const manager = localManager();
+    const { service, events } = await setup({
+      activeProfileId: "local-kokoro",
+      localManager: manager,
+      chooseDirectory: async () => "/tmp/custom-tts"
+    });
+    await service.installLocal(undefined, 5);
+    expect(manager.install).toHaveBeenCalledWith(
+      { mirrorBaseUrl: "", customDir: "" },
+      expect.any(Function)
+    );
+    expect(events.some((event) => event.kind === "local-status")).toBe(true);
+
+    await service.cancelLocalInstall(5);
+    await service.uninstallLocal(5);
+    const chosen = await service.chooseLocalDirectory(5);
+    expect(chosen).toEqual(status());
+    expect((await service.getSettings()).localCustomDir).toBe(
+      "/tmp/custom-tts"
+    );
+    expect(
+      events.filter(
+        (
+          event
+        ): event is Extract<VoiceTtsStreamEvent, { kind: "local-status" }> =>
+          event.kind === "local-status"
+      ).length
+    ).toBeGreaterThanOrEqual(4);
+  });
+});

@@ -69,6 +69,9 @@ import { revealTextareaOffset } from "../utils/textareaMirror";
 import { richMarkdownEditorAt } from "../utils/richMarkdownBridge";
 import AppIcon from "./AppIcon.vue";
 import EditorTextTools from "./EditorTextTools.vue";
+import EditorReadAloudButton from "./EditorReadAloudButton.vue";
+import { useVoiceTtsState } from "../composables/useVoiceTtsState";
+import { useEditorReadAloud } from "../composables/useEditorReadAloud";
 import {
   useEditorDocumentVersions,
   type EditorDocumentVersionPort
@@ -159,10 +162,16 @@ const emit = defineEmits<{
 }>();
 
 const settingsStore = useSettingsStore();
+const ttsState = useVoiceTtsState();
 const toolbarSettings = computed(
   () => settingsStore.generalSettings.editorToolbar
 );
 const toolbarVisibility = computed(() => toolbarSettings.value.visibility);
+const showReadAloudTool = computed(
+  () =>
+    ttsState.settings.value.editorButtonEnabled &&
+    toolbarVisibility.value.readAloud
+);
 const toolbarAiPrompts = computed(() => toolbarSettings.value.aiPrompts);
 const hasViewTabs = computed(
   () => toolbarVisibility.value.edit || toolbarVisibility.value.preview
@@ -205,6 +214,7 @@ const hasTextTools = computed(
     (bodyFormatVisible.value && toolbarVisibility.value.format) ||
     (floatVisible.value && toolbarVisibility.value.float) ||
     showOutlineTool.value ||
+    showReadAloudTool.value ||
     toolbarVisibility.value.aiQuickPrompts
 );
 
@@ -625,6 +635,51 @@ function getEditorSelection(
   };
 }
 
+function getReadAloudSelectedText(): string {
+  const input = editorInput.value;
+  if (input) {
+    const start = input.selectionStart ?? 0;
+    const end = input.selectionEnd ?? 0;
+    if (end > start) return input.value.slice(start, end);
+  }
+  const preview = documentPreview.value;
+  const selection =
+    typeof window.getSelection === "function" ? window.getSelection() : null;
+  if (preview && selection && selection.rangeCount > 0) {
+    const anchor = selection.anchorNode;
+    if (anchor && preview.contains(anchor)) return selection.toString();
+  }
+  return "";
+}
+
+const readAloudHasSelection = ref(false);
+function refreshReadAloudSelection(): void {
+  readAloudHasSelection.value =
+    ttsState.settings.value.readSelectionOnly &&
+    Boolean(getReadAloudSelectedText().trim());
+}
+
+watch(
+  () => ttsState.settings.value.readSelectionOnly,
+  refreshReadAloudSelection
+);
+
+const {
+  status: readAloudStatus,
+  segmentIndex: readAloudSegmentIndex,
+  totalSegments: readAloudTotalSegments,
+  speed: readAloudSpeed,
+  audioLevel: readAloudAudioLevel,
+  start: readAloudStart,
+  togglePause: readAloudTogglePause,
+  stop: readAloudStop,
+  cycleSpeed: readAloudCycleSpeed
+} = useEditorReadAloud({
+  ownerKey: () => `right:${activeScrollMemoryKey.value}`,
+  getText: () => content.value,
+  getSelectedText: getReadAloudSelectedText
+});
+
 function notifyHistoryChanged(): void {
   historyVersion.value += 1;
 }
@@ -871,12 +926,17 @@ watch(
 
 onMounted(() => {
   void restoreDocumentScroll();
+  void ttsState.ensureLoaded();
+  if (typeof document.addEventListener === "function")
+    document.addEventListener("selectionchange", refreshReadAloudSelection);
 });
 
 onBeforeUnmount(() => {
   editorComposition.reset();
   rememberCurrentDocumentScroll();
   documentScrollbar.dispose();
+  if (typeof document.removeEventListener === "function")
+    document.removeEventListener("selectionchange", refreshReadAloudSelection);
 });
 </script>
 
@@ -1038,6 +1098,19 @@ onBeforeUnmount(() => {
             @versions="versionOpen = true"
             @float="handleFloatDocument"
           />
+          <EditorReadAloudButton
+            v-if="showReadAloudTool"
+            :state="readAloudStatus"
+            :segment-index="readAloudSegmentIndex"
+            :total-segments="readAloudTotalSegments"
+            :speed="readAloudSpeed"
+            :audio-level="readAloudAudioLevel"
+            :has-selection="readAloudHasSelection"
+            @start="readAloudStart"
+            @toggle-pause="readAloudTogglePause"
+            @stop="readAloudStop"
+            @cycle-speed="readAloudCycleSpeed"
+          />
           <PreviewOutlinePopover
             v-if="showOutlineTool"
             icon-only
@@ -1154,6 +1227,7 @@ onBeforeUnmount(() => {
           @compositionend="handleEditorCompositionEnd"
           @keydown="handleEditorKeydown"
           @contextmenu="handleEditorContextMenu"
+          @select="refreshReadAloudSelection"
           @scroll="handleDocumentScroll"
         />
       </EditorSearchHighlight>

@@ -1,5 +1,13 @@
 import { readFile } from "node:fs/promises";
 import {
+  BookShareCoreApplyImportAtPathInputSchema,
+  BookShareCoreApplyResultSchema,
+  BookShareCoreExportAtPathInputSchema,
+  BookShareCoreInspectInputSchema,
+  BookShareCoreInspectResultSchema,
+  BookShareCorePreviewImportAtPathInputSchema,
+  BookShareCorePreviewResultSchema,
+  BookShareExportResultSchema,
   LOCAL_BACKUP_FORMAT_VERSION,
   LOCAL_BACKUP_MIN_APP_VERSION,
   LibraryOrganizationSchema,
@@ -50,6 +58,12 @@ import {
   writeBackupZipArchive,
   type BackupArchiveWriteEntry
 } from "./zip-archive";
+import {
+  applyBookShareImportCore,
+  exportBookShareAtPath,
+  inspectBookShareExportCore,
+  previewBookShareArchiveCore
+} from "../book-share/archive";
 import type { FolderCatalogStore } from "../folder-catalog-store";
 import type { LongWorkspaceService } from "../long-workspace-service";
 import { isNodeError, sha256Hex } from "@deepwrite/shared/node";
@@ -379,7 +393,10 @@ export function withLocalBackupCommands(
   };
 
   return async (command, emitEvent, context): Promise<CommandResult> => {
-    if (!command.type.startsWith("localBackup.core")) {
+    if (
+      !command.type.startsWith("localBackup.core") &&
+      !command.type.startsWith("bookShare.core")
+    ) {
       await ensureRecovered();
       while (exclusiveActive) {
         await new Promise<void>((resolve) => regularWaiters.push(resolve));
@@ -505,6 +522,109 @@ export function withLocalBackupCommands(
             status: "accepted",
             requestId: command.id,
             payload: LocalBackupImportResultSchema.parse(imported)
+          };
+        }
+
+        case "bookShare.coreInspectExport": {
+          const payload = BookShareCoreInspectInputSchema.parse(
+            command.payload
+          );
+          const summary = await runExclusive(() =>
+            inspectBookShareExportCore({
+              userDataPath: deps.userDataPath,
+              kind: payload.kind,
+              bookId: payload.bookId,
+              ...(payload.workspaceDirectory !== undefined
+                ? { workspaceDirectory: payload.workspaceDirectory }
+                : {}),
+              ...(payload.embeddedPresets !== undefined
+                ? { embeddedPresets: payload.embeddedPresets }
+                : {})
+            })
+          );
+          return {
+            status: "accepted",
+            requestId: command.id,
+            payload: BookShareCoreInspectResultSchema.parse(summary)
+          };
+        }
+
+        case "bookShare.coreExportAtPath": {
+          const payload = BookShareCoreExportAtPathInputSchema.parse(
+            command.payload
+          );
+          const exported = await runExclusive(() =>
+            exportBookShareAtPath({
+              userDataPath: deps.userDataPath,
+              targetPath: payload.targetPath,
+              kind: payload.kind,
+              bookId: payload.bookId,
+              scope: payload.scope,
+              appVersion: payload.appVersion,
+              platform: payload.platform,
+              ...(payload.workspaceDirectory !== undefined
+                ? { workspaceDirectory: payload.workspaceDirectory }
+                : {}),
+              ...(payload.boundTeamIds !== undefined
+                ? { boundTeamIds: payload.boundTeamIds }
+                : {}),
+              ...(payload.teams !== undefined ? { teams: payload.teams } : {}),
+              ...(payload.embeddedPresets !== undefined
+                ? { embeddedPresets: payload.embeddedPresets }
+                : {}),
+              ...(deps.statfsImpl ? { statfsImpl: deps.statfsImpl } : {})
+            })
+          );
+          return {
+            status: "accepted",
+            requestId: command.id,
+            payload: BookShareExportResultSchema.parse(exported)
+          };
+        }
+
+        case "bookShare.corePreviewImportAtPath": {
+          const payload = BookShareCorePreviewImportAtPathInputSchema.parse(
+            command.payload
+          );
+          const preview = await runExclusive(() =>
+            previewBookShareArchiveCore({
+              archivePath: payload.archivePath,
+              userDataPath: deps.userDataPath,
+              workspaceDirectory: payload.workspaceDirectory,
+              ...(deps.statfsImpl ? { statfsImpl: deps.statfsImpl } : {})
+            })
+          );
+          return {
+            status: "accepted",
+            requestId: command.id,
+            payload: BookShareCorePreviewResultSchema.parse(preview)
+          };
+        }
+
+        case "bookShare.coreApplyImportAtPath": {
+          const payload = BookShareCoreApplyImportAtPathInputSchema.parse(
+            command.payload
+          );
+          const imported = await runExclusive(async () => {
+            const result = await applyBookShareImportCore({
+              archivePath: payload.archivePath,
+              userDataPath: deps.userDataPath,
+              workspaceDirectory: payload.workspaceDirectory,
+              selectedMaterialKeys: payload.selectedMaterialKeys,
+              selectedSkillKeys: payload.selectedSkillKeys,
+              selectedPresetIds: payload.selectedPresetIds,
+              conflictPolicy: payload.conflictPolicy,
+              expectedLocalHashes: payload.expectedLocalHashes,
+              ...(deps.statfsImpl ? { statfsImpl: deps.statfsImpl } : {}),
+              ...(deps.importHooks ? { importHooks: deps.importHooks } : {})
+            });
+            deps.longWorkspaceService.store.clearReadCaches();
+            return result;
+          });
+          return {
+            status: "accepted",
+            requestId: command.id,
+            payload: BookShareCoreApplyResultSchema.parse(imported)
           };
         }
       }

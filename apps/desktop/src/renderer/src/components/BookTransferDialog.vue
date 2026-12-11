@@ -7,7 +7,10 @@ const t = createScopedTranslator("components.bookTransferDialog");
 
 export type BookTransferDialogMode = "open" | "import";
 export type BookTransferAction =
-  "open-book" | "open-long-book" | "import-continuation-long-book";
+  | "open-book"
+  | "open-long-book"
+  | "import-book-share"
+  | "import-continuation-long-book";
 
 const props = defineProps<{
   mode: BookTransferDialogMode | null;
@@ -36,6 +39,12 @@ const options = computed(() =>
         }
       ]
     : [
+        {
+          action: "import-book-share" as const,
+          icon: "archive" as const,
+          title: t("importBookShareArchive"),
+          description: t("importBookShareArchiveDescription")
+        },
         {
           action: "import-continuation-long-book" as const,
           icon: "edit" as const,

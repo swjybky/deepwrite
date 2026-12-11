@@ -3,12 +3,13 @@ import { deepwriteApi } from "../api/deepwrite";
 import { registerFeatureMessages } from "../i18n";
 import voiceSettingsPanelZh from "../i18n/messages/components/voiceSettingsPanel/zh-CN";
 import voiceSettingsPanelEn from "../i18n/messages/components/voiceSettingsPanel/en-US";
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import AppIcon from "./AppIcon.vue";
 import PopupSelect from "./PopupSelect.vue";
 import VoiceProfileFields from "./VoiceProfileFields.vue";
 import VoiceInputBar from "./VoiceInputBar.vue";
 import VoiceUsagePanel from "./VoiceUsagePanel.vue";
+import VoiceTtsSettingsSection from "./VoiceTtsSettingsSection.vue";
 import { useVoiceSettings } from "../composables/useVoiceSettings";
 import { useVoiceInput } from "../composables/useVoiceInput";
 import {
@@ -23,6 +24,7 @@ const t = registerFeatureMessages("components.voiceSettingsPanel", {
 });
 
 const props = defineProps<{ runtimeAvailable: boolean }>();
+const activeTab = ref<"asr" | "tts">("asr");
 const configuration = useVoiceSettings({
   api: () => deepwriteApi()?.voice,
   notifications: uiMessage
@@ -116,6 +118,10 @@ async function startTest(): Promise<void> {
   }
 }
 
+watch(activeTab, (tab) => {
+  if (tab === "tts") voice.cancel();
+});
+
 onMounted(async () => {
   await Promise.allSettled([load(), refreshUsage()]);
   await refreshMicrophones();
@@ -124,7 +130,33 @@ onBeforeUnmount(configuration.dispose);
 </script>
 
 <template>
-  <section class="settings-group">
+  <div
+    class="voice-panel-tabs"
+    role="tablist"
+    :aria-label="t('tabSpeechRecognition')"
+  >
+    <button
+      class="voice-panel-tab"
+      :class="{ 'is-active': activeTab === 'asr' }"
+      type="button"
+      role="tab"
+      :aria-selected="activeTab === 'asr'"
+      @click="activeTab = 'asr'"
+    >
+      {{ t("tabSpeechRecognition") }}
+    </button>
+    <button
+      class="voice-panel-tab"
+      :class="{ 'is-active': activeTab === 'tts' }"
+      type="button"
+      role="tab"
+      :aria-selected="activeTab === 'tts'"
+      @click="activeTab = 'tts'"
+    >
+      {{ t("tabReadAloud") }}
+    </button>
+  </div>
+  <section v-if="activeTab === 'asr'" class="settings-group">
     <h2 class="settings-group-title">
       {{ t("speechRecognition") }}
     </h2>
@@ -347,6 +379,7 @@ onBeforeUnmount(configuration.dispose);
       @refresh="refreshUsage"
     />
   </section>
+  <VoiceTtsSettingsSection v-else :runtime-available="runtimeAvailable" />
 </template>
 <style scoped src="./settings-page.css"></style>
 <style scoped src="./voice-settings.css"></style>

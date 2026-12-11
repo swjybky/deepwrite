@@ -77,6 +77,7 @@ export const TEXT_CONTEXT_MENU_EVENT_CHANNEL =
   "deepwrite:text-context-menu:event";
 export const TEXT_CONTEXT_MENU_COMMAND_CHANNEL =
   "deepwrite:text-context-menu:command";
+export const VOICE_TTS_EVENT_CHANNEL = "deepwrite:voice-tts:event" as const;
 
 export const SYNC_INITIALIZATION_ERRORS = [
   "请先选择另一台已上传数据的设备。",

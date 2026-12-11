@@ -30,6 +30,9 @@ import FloatingDocumentsLayer from "./components/FloatingDocumentsLayer.vue";
 import LeftSidebar from "./components/LeftSidebar.vue";
 import ToastHost from "./components/ToastHost.vue";
 import ConfirmHost from "./components/ConfirmHost.vue";
+import ImportBookShareDialog from "./components/ImportBookShareDialog.vue";
+import { useBookShareImport } from "./composables/useBookShareImport";
+import { uiConfirm } from "./ui-confirm";
 import WritingWorkspaceModule from "./components/WritingWorkspaceModule.vue";
 import { startNativeWorkspaceSystemEvents } from "./events/registerWorkspaceSystemEventRoutes";
 import { systemEventCenter } from "./events/systemEventCenter";
@@ -378,6 +381,18 @@ function revealTextPane(): void {
 const catalogMutationPending = ref(false);
 const createBookDialogOpen = ref(false);
 const bookTransferDialogMode = ref<BookTransferDialogMode | null>(null);
+const bookShareImport = useBookShareImport({
+  api: () => deepwriteApi()?.bookShare,
+  notifications: uiMessage,
+  confirm: uiConfirm,
+  onImported: async () => {
+    await Promise.allSettled([
+      refreshImportedCatalog(),
+      mysteryBridge.loadAllBooks(true),
+      loadAgentTeamSettings()
+    ]);
+  }
+});
 const longWorkspaceStore = useLongWorkspaceStore();
 const {
   longBooks,
@@ -1945,6 +1960,11 @@ async function handleResourceAction(
     return;
   }
 
+  if (payload.domain === "creation" && payload.action === "import-book-share") {
+    await bookShareImport.chooseImportPackage();
+    return;
+  }
+
   if (
     payload.domain === "creation" &&
     payload.action === "import-continuation-long-book"
@@ -2956,5 +2976,29 @@ onBeforeUnmount(() => {
     @close-delete-expert-section="closeRemoveExpertSectionDialog"
     @confirm-delete-expert-section="confirmRemoveExpertSection"
     @close-startup-alert="closeStartupAlert"
+  />
+  <ImportBookShareDialog
+    :preview="bookShareImport.preview.value"
+    :selected-material-keys="bookShareImport.selectedMaterialKeys.value"
+    :selected-skill-keys="bookShareImport.selectedSkillKeys.value"
+    :selected-team-ids="bookShareImport.selectedTeamIds.value"
+    :selected-preset-ids="bookShareImport.selectedPresetIds.value"
+    :conflict-policy="bookShareImport.conflictPolicy.value"
+    :conflict-count="bookShareImport.selectedConflictCount.value"
+    :is-replace-danger="bookShareImport.isReplaceDanger.value"
+    :importing="bookShareImport.importing.value"
+    @close="bookShareImport.closeImportDialog"
+    @update:selected-material-keys="
+      bookShareImport.selectedMaterialKeys.value = $event
+    "
+    @update:selected-skill-keys="
+      bookShareImport.selectedSkillKeys.value = $event
+    "
+    @update:selected-team-ids="bookShareImport.selectedTeamIds.value = $event"
+    @update:selected-preset-ids="
+      bookShareImport.selectedPresetIds.value = $event
+    "
+    @update:conflict-policy="bookShareImport.conflictPolicy.value = $event"
+    @submit="bookShareImport.submitImport"
   />
 </template>

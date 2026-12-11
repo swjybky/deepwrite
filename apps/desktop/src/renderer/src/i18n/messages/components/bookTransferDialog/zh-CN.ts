@@ -7,6 +7,9 @@ export default {
   importForContinuationTXTChapters: "续写导入（TXT 章节）",
   createANovelFromAChapterFolderAndSeal:
     "从章节文件夹新建长篇，并封存除最后一章外的历史正文",
+  importBookShareArchive: "迁移分享包（ZIP 压缩包）",
+  importBookShareArchiveDescription:
+    "导入整本书压缩包，或连同关联的素材库、技能库、智能体团队与 DW 预设一起还原",
   workspace: "创作空间",
   openExistingWork: "打开已有作品",
   importExistingWork: "导入已有作品",

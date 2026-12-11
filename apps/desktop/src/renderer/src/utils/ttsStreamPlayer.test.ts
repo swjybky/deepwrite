@@ -1,0 +1,259 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  computeRmsLevel,
+  createTtsStreamPlayer,
+  decodePcm16Base64
+} from "./ttsStreamPlayer";
+
+function base64FromBytes(bytes: number[]): string {
+  return btoa(String.fromCharCode(...bytes));
+}
+
+function pcm16Base64(samples: number[]): string {
+  const bytes: number[] = [];
+  for (const sample of samples) {
+    const value = sample & 0xffff;
+    bytes.push(value & 0xff, (value >> 8) & 0xff);
+  }
+  return base64FromBytes(bytes);
+}
+
+interface FakeSource {
+  buffer: FakeBuffer | null;
+  playbackRate: { value: number };
+  onended: (() => void) | null;
+  startedAt: number | null;
+  stopped: boolean;
+  connected: boolean;
+  connect: (destination: unknown) => void;
+  disconnect: () => void;
+  start: (at: number) => void;
+  stop: () => void;
+}
+
+interface FakeBuffer {
+  duration: number;
+  data: Float32Array;
+  getChannelData: () => Float32Array;
+}
+
+function createFakeContext() {
+  const sources: FakeSource[] = [];
+  const context = {
+    currentTime: 0,
+    state: "running" as AudioContextState,
+    destination: {},
+    createBuffer: (
+      _channels: number,
+      length: number,
+      sampleRate: number
+    ): FakeBuffer => {
+      const data = new Float32Array(length);
+      return {
+        duration: length / sampleRate,
+        data,
+        getChannelData() {
+          return data;
+        }
+      };
+    },
+    createBufferSource: (): FakeSource => {
+      const source: FakeSource = {
+        buffer: null,
+        playbackRate: { value: 1 },
+        onended: null,
+        startedAt: null,
+        stopped: false,
+        connected: false,
+        connect() {
+          source.connected = true;
+        },
+        disconnect() {
+          source.connected = false;
+        },
+        start(at: number) {
+          source.startedAt = at;
+        },
+        stop() {
+          source.stopped = true;
+        }
+      };
+      sources.push(source);
+      return source;
+    },
+    resume: vi.fn(async () => {
+      context.state = "running";
+    }),
+    suspend: vi.fn(async () => {
+      context.state = "suspended";
+    }),
+    close: vi.fn(async () => {
+      context.state = "closed";
+    })
+  };
+  return { context, sources };
+}
+
+describe("decodePcm16Base64", () => {
+  it("decodes little-endian signed 16-bit samples into normalized floats", () => {
+    const decoded = decodePcm16Base64(
+      pcm16Base64([0, 32767, -32768, 16384, -16384])
+    );
+    expect(decoded).toHaveLength(5);
+    expect(decoded[0]).toBe(0);
+    expect(decoded[1]).toBe(1);
+    expect(decoded[2]).toBe(-1);
+    expect(decoded[3]).toBeCloseTo(16384 / 32767);
+    expect(decoded[4]).toBeCloseTo(-16384 / 32768);
+  });
+
+  it("ignores an odd trailing byte instead of shifting samples", () => {
+    const decoded = decodePcm16Base64(base64FromBytes([0x34, 0x12, 0xff]));
+    expect(decoded).toHaveLength(1);
+    expect(decoded[0]).toBeCloseTo(0x1234 / 32767);
+  });
+
+  it("returns an empty buffer for empty or single-byte payloads", () => {
+    expect(decodePcm16Base64("")).toHaveLength(0);
+    expect(decodePcm16Base64(base64FromBytes([0x7f]))).toHaveLength(0);
+  });
+});
+
+describe("computeRmsLevel", () => {
+  it("stays inside 0..1 and is zero for silence", () => {
+    expect(computeRmsLevel(new Float32Array(0))).toBe(0);
+    expect(computeRmsLevel(new Float32Array([0, 0, 0]))).toBe(0);
+    const level = computeRmsLevel(new Float32Array([0.25, -0.25, 0.25, -0.25]));
+    expect(level).toBeGreaterThan(0);
+    expect(level).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("createTtsStreamPlayer", () => {
+  it("schedules chunks gaplessly with the current playback rate", () => {
+    const { context, sources } = createFakeContext();
+    const player = createTtsStreamPlayer({
+      createContext: () => context as unknown as AudioContext
+    });
+    player.start(1);
+    player.enqueuePcm16Base64(
+      pcm16Base64(new Array(4_800).fill(1_000)),
+      24_000
+    );
+    player.enqueuePcm16Base64(
+      pcm16Base64(new Array(2_400).fill(1_000)),
+      24_000
+    );
+
+    expect(sources).toHaveLength(2);
+    expect(sources[0]!.startedAt).toBeCloseTo(0.02);
+    expect(sources[0]!.playbackRate.value).toBe(1);
+    expect(sources[1]!.startedAt).toBeCloseTo(0.22);
+    expect(sources[1]!.playbackRate.value).toBe(1);
+    player.dispose();
+  });
+
+  it("divides scheduled duration by the playback rate", () => {
+    const { context, sources } = createFakeContext();
+    const player = createTtsStreamPlayer({
+      createContext: () => context as unknown as AudioContext
+    });
+    player.start(2);
+    player.enqueuePcm16Base64(
+      pcm16Base64(new Array(4_800).fill(1_000)),
+      24_000
+    );
+    expect(sources[0]!.playbackRate.value).toBe(2);
+    player.enqueuePcm16Base64(
+      pcm16Base64(new Array(4_800).fill(1_000)),
+      24_000
+    );
+    expect(sources[1]!.startedAt).toBeCloseTo(0.12);
+    player.dispose();
+  });
+
+  it("notifies once after the last buffered source drains", () => {
+    const { context, sources } = createFakeContext();
+    const onEnded = vi.fn();
+    const player = createTtsStreamPlayer({
+      createContext: () => context as unknown as AudioContext,
+      onEnded
+    });
+    player.start();
+    player.enqueuePcm16Base64(pcm16Base64([1_000, -1_000]), 24_000);
+    player.enqueuePcm16Base64(pcm16Base64([1_000, -1_000]), 24_000);
+    player.markStreamComplete();
+    expect(onEnded).not.toHaveBeenCalled();
+
+    sources[0]!.onended?.();
+    expect(onEnded).not.toHaveBeenCalled();
+    sources[1]!.onended?.();
+    expect(onEnded).toHaveBeenCalledTimes(1);
+    sources[1]!.onended?.();
+    expect(onEnded).toHaveBeenCalledTimes(1);
+    player.dispose();
+  });
+
+  it("ends immediately when the stream completes with nothing buffered", () => {
+    const { context } = createFakeContext();
+    const onEnded = vi.fn();
+    const player = createTtsStreamPlayer({
+      createContext: () => context as unknown as AudioContext,
+      onEnded
+    });
+    player.start();
+    player.markStreamComplete();
+    expect(onEnded).toHaveBeenCalledTimes(1);
+    player.dispose();
+  });
+
+  it("does not notify while paused, then ends after resume drains", () => {
+    const { context, sources } = createFakeContext();
+    const onEnded = vi.fn();
+    const player = createTtsStreamPlayer({
+      createContext: () => context as unknown as AudioContext,
+      onEnded
+    });
+    player.start();
+    player.enqueuePcm16Base64(pcm16Base64([1_000]), 24_000);
+    player.markStreamComplete();
+    player.pause();
+    sources[0]!.onended?.();
+    expect(onEnded).not.toHaveBeenCalled();
+    player.resume();
+    player.markStreamComplete();
+    expect(onEnded).toHaveBeenCalledTimes(1);
+    player.dispose();
+  });
+
+  it("updates playback rate immediately on active sources", () => {
+    const { context, sources } = createFakeContext();
+    const player = createTtsStreamPlayer({
+      createContext: () => context as unknown as AudioContext
+    });
+    player.start();
+    player.enqueuePcm16Base64(pcm16Base64([1_000]), 24_000);
+    player.setRate(1.5);
+    expect(sources[0]!.playbackRate.value).toBe(1.5);
+    player.setRate(99);
+    expect(sources[0]!.playbackRate.value).toBe(2);
+    player.setRate(0.1);
+    expect(sources[0]!.playbackRate.value).toBe(0.5);
+    player.dispose();
+  });
+
+  it("stop clears scheduled audio and dispose closes the context", () => {
+    const { context, sources } = createFakeContext();
+    const player = createTtsStreamPlayer({
+      createContext: () => context as unknown as AudioContext
+    });
+    player.start();
+    player.enqueuePcm16Base64(pcm16Base64([1_000]), 24_000);
+    player.stop();
+    expect(sources[0]!.stopped).toBe(true);
+    expect(sources[0]!.connected).toBe(false);
+    expect(context.close).not.toHaveBeenCalled();
+    player.dispose();
+    expect(context.close).toHaveBeenCalledTimes(1);
+  });
+});

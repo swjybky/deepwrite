@@ -469,7 +469,33 @@ function createDeferredApi(): {
         throw new Error("not used");
       }),
       cancel: vi.fn(async () => {}),
-      requestMicrophoneAccess: vi.fn(async () => false)
+      requestMicrophoneAccess: vi.fn(async () => false),
+      tts: {
+        getSettings: vi.fn(async () => {
+          throw new Error("not used");
+        }),
+        saveSettings: vi.fn(async () => {
+          throw new Error("not used");
+        }),
+        speakStream: vi.fn(async () => {
+          throw new Error("not used");
+        }),
+        cancel: vi.fn(async () => {}),
+        getLocalStatus: vi.fn(async () => {
+          throw new Error("not used");
+        }),
+        installLocal: vi.fn(async () => {
+          throw new Error("not used");
+        }),
+        cancelLocalInstall: vi.fn(async () => {
+          throw new Error("not used");
+        }),
+        uninstallLocal: vi.fn(async () => {
+          throw new Error("not used");
+        }),
+        chooseLocalDirectory: vi.fn(async () => null),
+        subscribe: vi.fn(() => () => undefined)
+      }
     },
     bookTemplates: {
       list: vi.fn(async () => []),

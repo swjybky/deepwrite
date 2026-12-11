@@ -35,8 +35,10 @@ import { ErrorPayloadSchema, type ErrorPayload } from "./error-payload";
 export { ErrorPayloadSchema, type ErrorPayload } from "./error-payload";
 import { BookTemplateCommandSchemas } from "./book-templates";
 import { VoiceCommandSchemas } from "./voice";
+import { VoiceTtsCommandSchemas } from "./voice-tts";
 import { StorageSettingsCommandSchemas } from "./storage-settings";
 import { LocalBackupCommandSchemas } from "./local-backup";
+import { BookShareCommandSchemas } from "./book-share";
 import { ConversationExportCommandEnvelopeSchemas } from "./conversation-export";
 import { SiteOfficialModelCommandSchemas } from "./site-official-models";
 import { DeviceSyncWorkspaceCommandEnvelopeSchema } from "./device-sync-commands";
@@ -338,7 +340,9 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   OfficialMcpTokenCommandSchema,
   ...StorageSettingsCommandSchemas,
   ...LocalBackupCommandSchemas,
+  ...BookShareCommandSchemas,
   ...VoiceCommandSchemas,
+  ...VoiceTtsCommandSchemas,
   ...BookIdentityCommandSchemas,
   ...DwPresetCommandSchemas,
   ...DwPresetTestRunCommandSchemas,

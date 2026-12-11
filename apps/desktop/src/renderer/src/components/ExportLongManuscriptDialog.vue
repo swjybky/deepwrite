@@ -21,6 +21,8 @@ import ExportOptionCards, {
   type ExportOption
 } from "./export/ExportOptionCards.vue";
 import ExportChecklist from "./export/ExportChecklist.vue";
+import BookShareExportPanel from "./export/BookShareExportPanel.vue";
+import { useBookShareExport } from "../composables/useBookShareExport";
 
 const t = registerFeatureMessages("components.exportLongManuscriptDialog", {
   "zh-CN": exportLongManuscriptDialogZh,
@@ -32,6 +34,15 @@ const chapterT = createScopedTranslator(
 const formatT = createScopedTranslator(
   "components.exportShortManuscriptDialog"
 );
+const {
+  shareT,
+  exportCategory,
+  shareScope,
+  shareSubmitting,
+  exportCategoryOptions,
+  resetShareState,
+  submitShareExport
+} = useBookShareExport();
 
 const props = defineProps<{
   open: boolean;
@@ -144,8 +155,13 @@ let chaptersLoadId = 0;
 const manuscriptSelected = computed(() =>
   selected.value.includes("manuscript")
 );
+const effectiveSubmitting = computed(
+  () => Boolean(props.submitting) || shareSubmitting.value
+);
 const canSubmit = computed(() => {
-  if (selected.value.length === 0 || props.submitting) return false;
+  if (effectiveSubmitting.value) return false;
+  if (exportCategory.value === "share") return Boolean(props.bookId);
+  if (selected.value.length === 0) return false;
   if (!manuscriptSelected.value) return true;
   return !chaptersLoading.value && selectedChapterIds.value.length > 0;
 });
@@ -180,6 +196,7 @@ watch(
   () => [props.open, props.bookId] as const,
   ([open]) => {
     if (!open) return;
+    resetShareState();
     mode.value = "folder";
     format.value = "txt";
     selected.value = options.map(({ id }) => id);
@@ -189,8 +206,13 @@ watch(
   { immediate: true }
 );
 
-function submit(): void {
+async function submit(): Promise<void> {
   if (!canSubmit.value) return;
+  if (exportCategory.value === "share") {
+    const ok = await submitShareExport("long-book", props.bookId);
+    if (ok) emit("close");
+    return;
+  }
   emit("export", {
     mode: mode.value,
     format: format.value,
@@ -207,44 +229,69 @@ function submit(): void {
     :open="open"
     :eyebrow="bookTitle"
     :title="t('exportNovel')"
-    :action="mode === 'single-file' ? t('selectExportFile') : undefined"
-    :submitting="submitting"
+    :action="
+      exportCategory === 'share'
+        ? shareT('selectArchiveLocation')
+        : mode === 'single-file'
+          ? t('selectExportFile')
+          : undefined
+    "
+    :submitting="effectiveSubmitting"
     :disabled="!canSubmit"
     @close="emit('close')"
     @submit="submit"
   >
-    <ExportScopeNotice
-      :description="t('scopeDescription')"
-      :detail="imageExportDescription"
-    />
     <ExportOptionCards
-      v-model="format"
-      :options="formats"
-      :disabled="submitting"
+      v-model="exportCategory"
+      :title="shareT('exportType')"
+      :options="exportCategoryOptions"
+      :disabled="effectiveSubmitting"
     />
-    <ExportOptionCards
-      v-model="mode"
-      compact
-      :title="t('exportMode')"
-      :options="modes"
-      :disabled="submitting"
-    />
-    <ExportOptionCards
-      v-model:selected="selected"
-      :title="t('selectContentToExport')"
-      :options="options"
-      :disabled="submitting"
-    />
-    <ExportChecklist
-      v-if="manuscriptSelected"
-      v-model:selected-ids="selectedChapterIds"
-      :title="chapterT('selectManuscriptChapters')"
-      :entries="chapterGroups"
-      :status="chapterStatus"
-      :disabled="submitting || chaptersLoading"
+    <template v-if="exportCategory === 'publish'">
+      <ExportScopeNotice
+        :description="t('scopeDescription')"
+        :detail="imageExportDescription"
+      />
+      <ExportOptionCards
+        v-model="format"
+        :options="formats"
+        :disabled="effectiveSubmitting"
+      />
+      <ExportOptionCards
+        v-model="mode"
+        compact
+        :title="t('exportMode')"
+        :options="modes"
+        :disabled="effectiveSubmitting"
+      />
+      <ExportOptionCards
+        v-model:selected="selected"
+        :title="t('selectContentToExport')"
+        :options="options"
+        :disabled="effectiveSubmitting"
+      />
+      <ExportChecklist
+        v-if="manuscriptSelected"
+        v-model:selected-ids="selectedChapterIds"
+        :title="chapterT('selectManuscriptChapters')"
+        :entries="chapterGroups"
+        :status="chapterStatus"
+        :disabled="effectiveSubmitting || chaptersLoading"
+      />
+    </template>
+    <BookShareExportPanel
+      v-else
+      v-model:scope="shareScope"
+      kind="long-book"
+      :book-id="bookId"
+      :disabled="effectiveSubmitting"
     />
     <template #summary>
-      <template v-if="manuscriptSelected && !chaptersLoading">
+      <template
+        v-if="
+          exportCategory === 'publish' && manuscriptSelected && !chaptersLoading
+        "
+      >
         {{
           chapterT("chaptersMessage", {
             arg0: selectedChapterIds.length,

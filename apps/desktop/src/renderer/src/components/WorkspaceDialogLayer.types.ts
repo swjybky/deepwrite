@@ -111,6 +111,7 @@ export interface CharacterItemDialogModule {
 
 export interface ExportShortDialogModule {
   kind: "export-short";
+  bookId: string;
   bookTitle: string;
   workspaceType: "short" | "script";
   submitting: boolean;

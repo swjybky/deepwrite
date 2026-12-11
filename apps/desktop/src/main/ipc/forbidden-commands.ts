@@ -69,7 +69,11 @@ const FORBIDDEN_RENDERER_COMMAND_TYPES = new Set<string>([
   "localBackup.coreExportAtPath",
   "localBackup.coreCancelExport",
   "localBackup.corePreviewImportAtPath",
-  "localBackup.coreApplyImportAtPath"
+  "localBackup.coreApplyImportAtPath",
+  "bookShare.coreInspectExport",
+  "bookShare.coreExportAtPath",
+  "bookShare.corePreviewImportAtPath",
+  "bookShare.coreApplyImportAtPath"
 ]);
 
 export function isForbiddenRendererCommand(type: string): boolean {

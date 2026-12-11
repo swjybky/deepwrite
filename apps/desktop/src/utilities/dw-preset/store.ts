@@ -8,6 +8,7 @@ import {
   DwPresetIdSchema,
   DwPresetSchema,
   createBlankDwPreset,
+  hashDwPreset,
   type DwPreset,
   type DwPresetImported,
   type DwPresetInvalidFile,
@@ -391,6 +392,87 @@ export class DwPresetStore {
       preset: summarize(placed, new Date(this.now())),
       renamed: clash
     };
+  }
+
+  listFull(): Promise<DwPreset[]> {
+    return this.exclusive(async () => {
+      const { entries } = await this.readAll();
+      return entries.map(({ preset }) => preset);
+    });
+  }
+
+  importSharePreset(
+    rawPreset: DwPreset,
+    policy: "keep_both" | "replace"
+  ): Promise<{
+    preset: DwPreset;
+    outcome: "added" | "duplicated" | "replaced" | "skipped";
+  }> {
+    return this.exclusive(async () => {
+      const incoming = DwPresetSchema.parse(rawPreset);
+      const incomingHash = hashDwPreset(incoming);
+      const { entries } = await this.readAll();
+      const byId = entries.find(
+        ({ preset }) => preset.id.toLowerCase() === incoming.id.toLowerCase()
+      )?.preset;
+      const byName = entries.find(
+        ({ preset }) => preset.name === incoming.name
+      )?.preset;
+
+      const sameContentMatch = (candidate: DwPreset | undefined) => {
+        if (!candidate) return false;
+        const normalizedIncoming =
+          candidate.id === incoming.id
+            ? incoming
+            : { ...incoming, id: candidate.id };
+        return (
+          hashDwPreset(candidate) === incomingHash ||
+          hashDwPreset(candidate) === hashDwPreset(normalizedIncoming)
+        );
+      };
+
+      if (byId && sameContentMatch(byId)) {
+        return { preset: byId, outcome: "skipped" };
+      }
+      if (!byId && byName && sameContentMatch(byName)) {
+        return { preset: byName, outcome: "skipped" };
+      }
+
+      if (!byId && !byName) {
+        const saved = await this.write(incoming);
+        return { preset: saved, outcome: "added" };
+      }
+
+      if (policy === "replace") {
+        const target = byId ?? byName!;
+        const otherNames = new Set(
+          entries
+            .filter(({ preset }) => preset.id !== target.id)
+            .map(({ preset }) => preset.name)
+        );
+        const nextName = otherNames.has(incoming.name)
+          ? uniqueDwPresetName(incoming.name, otherNames)
+          : incoming.name;
+        const replaced = DwPresetSchema.parse({
+          ...incoming,
+          id: target.id,
+          name: nextName,
+          version: Math.max(target.version + 1, incoming.version)
+        });
+        const saved = await this.write(replaced);
+        return { preset: saved, outcome: "replaced" };
+      }
+
+      const ids = new Set(entries.map(({ preset }) => preset.id.toLowerCase()));
+      const names = new Set(entries.map(({ preset }) => preset.name));
+      const duplicated = DwPresetSchema.parse({
+        ...incoming,
+        id: await this.availableId(ids),
+        name: uniqueDwPresetName(incoming.name, names)
+      });
+      const saved = await this.write(duplicated);
+      return { preset: saved, outcome: "duplicated" };
+    });
   }
 
   importPreset(preset: DwPreset): Promise<DwPresetImported> {

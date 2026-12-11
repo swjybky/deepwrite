@@ -7,6 +7,9 @@ export default {
   importForContinuationTXTChapters: "Import for continuation (TXT chapters)",
   createANovelFromAChapterFolderAndSeal:
     "Create a novel from a chapter folder and seal the manuscript of all but the final chapter",
+  importBookShareArchive: "Migration & share archive (ZIP)",
+  importBookShareArchiveDescription:
+    "Import an exported book archive or restore a full bundle with linked materials, skills, teams, and DW presets",
   workspace: "Workspace",
   openExistingWork: "Open existing work",
   importExistingWork: "Import existing work",

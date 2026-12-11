@@ -58,6 +58,9 @@ export default {
   toolbarButtonFloatName: "Float",
   toolbarButtonFloatDescription:
     "Open the current document in an editable floating window for side-by-side reference",
+  toolbarButtonReadAloudName: "Read aloud",
+  toolbarButtonReadAloudDescription:
+    "Stream the current manuscript or selection aloud (enable it in Read-aloud settings first)",
   aiQuickPromptsTitle: "AI quick prompts",
   aiQuickPromptsDescription:
     "Manage reusable AI prompts available from the manuscript editor toolbar across all writing workspaces.",

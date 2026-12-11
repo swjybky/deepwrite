@@ -203,6 +203,33 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 18 });
         stroke="none"
       />
     </template>
+    <template v-else-if="name === 'volume'">
+      <path d="M11.2 5.2 6.8 8.8H3.4v6.4h3.4l4.4 3.6z" />
+      <path d="M15 9.4a3.8 3.8 0 0 1 0 5.2M17.8 6.7a7.6 7.6 0 0 1 0 10.6" />
+    </template>
+    <template v-else-if="name === 'play'">
+      <path d="M8.2 5.6v12.8L18 12z" />
+    </template>
+    <template v-else-if="name === 'pause'">
+      <rect
+        x="7.4"
+        y="5.5"
+        width="3"
+        height="13"
+        rx="1.2"
+        fill="currentColor"
+        stroke="none"
+      />
+      <rect
+        x="13.6"
+        y="5.5"
+        width="3"
+        height="13"
+        rx="1.2"
+        fill="currentColor"
+        stroke="none"
+      />
+    </template>
     <template v-else-if="name === 'search'">
       <circle cx="10.5" cy="10.5" r="6.5" />
       <path d="m15.5 15.5 4 4" />

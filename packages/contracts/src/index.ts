@@ -14,6 +14,8 @@ export * from "./book-templates";
 export { loadBookTemplateDraftSchema } from "./load-book-template-schema";
 export * from "./appearance";
 export * from "./voice";
+export * from "./voice-tts";
+export { VOICE_TTS_EVENT_CHANNEL } from "./preload";
 export * from "./app-alert";
 export * from "./agent-team";
 export * from "./agent-team-catalog";
@@ -137,4 +139,5 @@ export * from "./book-images";
 
 export * from "./mystery";
 export * from "./local-backup";
+export * from "./book-share";
 export * from "./builtin-catalog";

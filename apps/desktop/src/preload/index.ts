@@ -16,6 +16,7 @@ import { dwPreset } from "./dw-preset-api";
 import { longMaterialPack } from "./long-material-pack-api";
 import { libraryPackage } from "./library-package-api";
 import { localBackup } from "./local-backup-api";
+import { bookShare } from "./book-share-api";
 import { antigravity } from "./antigravity-api";
 import { officialAgent } from "./official-agent-api";
 import { mystery } from "./mystery-api";
@@ -820,6 +821,7 @@ const api: DeepWriteApi = {
     exportShort: exportShortManuscript
   },
   localBackup,
+  bookShare,
   antigravity,
   officialAgent,
   mystery,

@@ -136,6 +136,7 @@ function longBookAction(
     <ExportShortManuscriptDialog
       v-else-if="module.kind === 'export-short'"
       open
+      :book-id="module.bookId"
       :book-title="module.bookTitle"
       :workspace-type="module.workspaceType"
       :submitting="module.submitting"

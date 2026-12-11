@@ -80,7 +80,19 @@ function setup() {
     getUsage: vi.fn(async () => []),
     transcribe: vi.fn(async (input) => result(input)),
     cancel: vi.fn(async () => undefined),
-    requestMicrophoneAccess: vi.fn(async () => true)
+    requestMicrophoneAccess: vi.fn(async () => true),
+    tts: {
+      getSettings: vi.fn(),
+      saveSettings: vi.fn(),
+      speakStream: vi.fn(),
+      cancel: vi.fn(),
+      getLocalStatus: vi.fn(),
+      installLocal: vi.fn(),
+      cancelLocalInstall: vi.fn(),
+      uninstallLocal: vi.fn(),
+      chooseLocalDirectory: vi.fn(),
+      subscribe: vi.fn(() => () => undefined)
+    }
   };
   const recorder = {
     stop: vi.fn(() => ({ audioBase64: "test-audio", durationMs: 1_000 })),

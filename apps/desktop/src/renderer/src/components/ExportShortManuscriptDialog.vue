@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { createScopedTranslator, locale } from "../i18n";
-import { inject, ref, watch } from "vue";
+import { computed, inject, ref, watch } from "vue";
 import { SHORT_MANUSCRIPT_PREVIEW_KEY } from "../composables/shortManuscriptPreviewContext";
 import { useShortManuscriptCharacterCount } from "../composables/useShortManuscriptCharacterCount";
 import type { ShortManuscriptExportTarget } from "../utils/shortManuscriptExport";
@@ -9,15 +9,31 @@ import ExportScopeNotice from "./export/ExportScopeNotice.vue";
 import ExportOptionCards, {
   type ExportOption
 } from "./export/ExportOptionCards.vue";
+import BookShareExportPanel from "./export/BookShareExportPanel.vue";
+import { useBookShareExport } from "../composables/useBookShareExport";
 
 const t = createScopedTranslator("components.exportShortManuscriptDialog");
 
 const props = defineProps<{
   open: boolean;
   bookTitle: string;
+  bookId?: string;
   workspaceType?: "short" | "script";
   submitting?: boolean;
 }>();
+
+const {
+  shareT,
+  exportCategory,
+  shareScope,
+  shareSubmitting,
+  exportCategoryOptions,
+  resetShareState,
+  submitShareExport
+} = useBookShareExport();
+const effectiveSubmitting = computed(
+  () => Boolean(props.submitting) || shareSubmitting.value
+);
 
 const emit = defineEmits<{
   close: [];
@@ -100,9 +116,21 @@ const formats: readonly ExportOption<ShortManuscriptExportTarget>[] = [
 watch(
   () => props.open,
   (open) => {
-    if (open) selectedTarget.value = "docx";
+    if (open) {
+      resetShareState();
+      selectedTarget.value = "docx";
+    }
   }
 );
+
+async function submit(): Promise<void> {
+  if (exportCategory.value === "share" && props.bookId) {
+    const ok = await submitShareExport("book", props.bookId);
+    if (ok) emit("close");
+    return;
+  }
+  emit("export", selectedTarget.value);
+}
 </script>
 
 <template>
@@ -117,29 +145,49 @@ watch(
       })
     "
     :action="
-      t(
-        selectedTarget === 'clipboard' ? 'copyManuscript' : 'selectSaveLocation'
-      )
+      exportCategory === 'share'
+        ? shareT('selectArchiveLocation')
+        : t(
+            selectedTarget === 'clipboard'
+              ? 'copyManuscript'
+              : 'selectSaveLocation'
+          )
     "
-    :copy="selectedTarget === 'clipboard'"
-    :submitting="submitting"
+    :copy="exportCategory === 'publish' && selectedTarget === 'clipboard'"
+    :submitting="effectiveSubmitting"
     @close="emit('close')"
-    @submit="emit('export', selectedTarget)"
+    @submit="submit"
   >
-    <ExportScopeNotice
-      :description="
-        t(
-          workspaceType === 'script'
-            ? 'exportsAllEpisodeManuscriptsOnlyExcludingCharacterStatePlot'
-            : 'exportsTheIntroductionAndAllManuscriptSectionsOnlyExcluding'
-        )
-      "
-      :detail="t('imageExportDescription')"
-    />
     <ExportOptionCards
-      v-model="selectedTarget"
-      :options="formats"
-      :disabled="submitting"
+      v-if="bookId"
+      v-model="exportCategory"
+      :title="shareT('exportType')"
+      :options="exportCategoryOptions"
+      :disabled="effectiveSubmitting"
+    />
+    <template v-if="exportCategory === 'publish' || !bookId">
+      <ExportScopeNotice
+        :description="
+          t(
+            workspaceType === 'script'
+              ? 'exportsAllEpisodeManuscriptsOnlyExcludingCharacterStatePlot'
+              : 'exportsTheIntroductionAndAllManuscriptSectionsOnlyExcluding'
+          )
+        "
+        :detail="t('imageExportDescription')"
+      />
+      <ExportOptionCards
+        v-model="selectedTarget"
+        :options="formats"
+        :disabled="effectiveSubmitting"
+      />
+    </template>
+    <BookShareExportPanel
+      v-else
+      v-model:scope="shareScope"
+      kind="book"
+      :book-id="bookId"
+      :disabled="effectiveSubmitting"
     />
   </ExportDialogShell>
 </template>

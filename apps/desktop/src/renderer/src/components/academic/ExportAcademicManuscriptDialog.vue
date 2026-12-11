@@ -12,6 +12,8 @@ import ExportOptionCards, {
 import ExportChecklist, {
   type ExportChecklistEntry
 } from "../export/ExportChecklist.vue";
+import BookShareExportPanel from "../export/BookShareExportPanel.vue";
+import { useBookShareExport } from "../../composables/useBookShareExport";
 import { createScopedTranslator } from "../../i18n";
 import { academicT } from "./academicLabels";
 import {
@@ -42,7 +44,18 @@ const emit = defineEmits<{
 }>();
 
 const catalogIndexStore = useCatalogIndexStore();
-const submitting = computed(() => academicExportPending.value);
+const {
+  shareT,
+  exportCategory,
+  shareScope,
+  shareSubmitting,
+  exportCategoryOptions,
+  resetShareState,
+  submitShareExport
+} = useBookShareExport();
+const submitting = computed(
+  () => academicExportPending.value || shareSubmitting.value
+);
 
 const sourceBook = computed(() =>
   resolveAcademicExportSourceBook(props.bookId)
@@ -77,6 +90,7 @@ const selectedImageMode = ref<AcademicManuscriptImageMode>("assets_folder");
 watch(
   () => props.bookId,
   () => {
+    resetShareState();
     selectedSectionIds.value = [...exportTree.value.defaultSelectedSectionIds];
     includeChapterHeadings.value = true;
     selectedFormat.value = "docx";
@@ -137,7 +151,13 @@ function updateSelection(ids: string[]): void {
 }
 
 async function submit(): Promise<void> {
-  if (submitting.value || selectedSectionIds.value.length === 0) return;
+  if (submitting.value) return;
+  if (exportCategory.value === "share") {
+    const ok = await submitShareExport("book", props.bookId);
+    if (ok) emit("close");
+    return;
+  }
+  if (selectedSectionIds.value.length === 0) return;
   const ok = await executeExportAcademicManuscript(props.bookId, {
     sectionIds: [...selectedSectionIds.value],
     includeChapterHeadings: includeChapterHeadings.value,
@@ -154,57 +174,78 @@ async function submit(): Promise<void> {
   <ExportDialogShell
     :eyebrow="displayBookTitle"
     :title="academicT('exportDialogTitle')"
-    :action="commonT('selectSaveLocation')"
+    :action="
+      exportCategory === 'share'
+        ? shareT('selectArchiveLocation')
+        : commonT('selectSaveLocation')
+    "
     :submitting="submitting"
-    :disabled="!selectedSectionIds.length"
+    :disabled="
+      exportCategory === 'share' ? !bookId : !selectedSectionIds.length
+    "
     @close="emit('close')"
     @submit="submit"
   >
-    <ExportScopeNotice
-      :description="academicT('exportScopeNote')"
-      :detail="
-        selectedFormat === 'md'
-          ? academicT(
-              selectedImageMode === 'assets_folder'
-                ? 'exportMdImageAssetsFolderDesc'
-                : 'exportMdImageSingleFileDesc'
-            )
-          : undefined
-      "
-    />
     <ExportOptionCards
-      v-model="selectedFormat"
-      :options="formats"
+      v-model="exportCategory"
+      :title="shareT('exportType')"
+      :options="exportCategoryOptions"
       :disabled="submitting"
     />
-    <ExportOptionCards
-      v-if="selectedFormat === 'md'"
-      v-model="selectedImageMode"
-      compact
-      :options="imageModes"
-      :title="academicT('exportMdImageModeLegend')"
-      :disabled="submitting"
-    />
-    <ExportChecklist
-      :selected-ids="selectedSectionIds"
-      :entries="checklist"
-      :title="academicT('exportSectionsLegend')"
-      :select-non-empty-label="academicT('exportSelectNonEmpty')"
-      :clear-label="academicT('exportClearAll')"
-      :disabled="submitting"
-      @update:selected-ids="updateSelection"
-    />
-    <label v-if="exportTree.hasChapters" class="academic-export-headings">
-      <input
-        v-model="includeChapterHeadings"
-        type="checkbox"
+    <template v-if="exportCategory === 'publish'">
+      <ExportScopeNotice
+        :description="academicT('exportScopeNote')"
+        :detail="
+          selectedFormat === 'md'
+            ? academicT(
+                selectedImageMode === 'assets_folder'
+                  ? 'exportMdImageAssetsFolderDesc'
+                  : 'exportMdImageSingleFileDesc'
+              )
+            : undefined
+        "
+      />
+      <ExportOptionCards
+        v-model="selectedFormat"
+        :options="formats"
         :disabled="submitting"
       />
-      <span>
-        <strong>{{ academicT("exportIncludeChapterHeadings") }}</strong>
-        <small>{{ academicT("exportIncludeChapterHeadingsHint") }}</small>
-      </span>
-    </label>
+      <ExportOptionCards
+        v-if="selectedFormat === 'md'"
+        v-model="selectedImageMode"
+        compact
+        :options="imageModes"
+        :title="academicT('exportMdImageModeLegend')"
+        :disabled="submitting"
+      />
+      <ExportChecklist
+        :selected-ids="selectedSectionIds"
+        :entries="checklist"
+        :title="academicT('exportSectionsLegend')"
+        :select-non-empty-label="academicT('exportSelectNonEmpty')"
+        :clear-label="academicT('exportClearAll')"
+        :disabled="submitting"
+        @update:selected-ids="updateSelection"
+      />
+      <label v-if="exportTree.hasChapters" class="academic-export-headings">
+        <input
+          v-model="includeChapterHeadings"
+          type="checkbox"
+          :disabled="submitting"
+        />
+        <span>
+          <strong>{{ academicT("exportIncludeChapterHeadings") }}</strong>
+          <small>{{ academicT("exportIncludeChapterHeadingsHint") }}</small>
+        </span>
+      </label>
+    </template>
+    <BookShareExportPanel
+      v-else
+      v-model:scope="shareScope"
+      kind="book"
+      :book-id="bookId"
+      :disabled="submitting"
+    />
   </ExportDialogShell>
 </template>
 

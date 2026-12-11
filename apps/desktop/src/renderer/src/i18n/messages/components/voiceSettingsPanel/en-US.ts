@@ -1,4 +1,6 @@
 export default {
+  tabSpeechRecognition: "Speech recognition",
+  tabReadAloud: "Read aloud",
   enterAnAPIKeyForTheCurrentVoiceConfiguration:
     "Enter an API key for the current voice model configuration first.",
   speechRecognition: "Speech recognition",

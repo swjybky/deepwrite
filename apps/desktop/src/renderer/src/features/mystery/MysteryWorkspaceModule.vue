@@ -810,6 +810,7 @@ onScopeDispose(
     />
     <ExportMysteryDialog
       :open="activeDialog?.kind === 'export'"
+      :book-id="bookId"
       :book-title="manifest.title"
       :submitting="opBusy"
       :nested="structureOpen"

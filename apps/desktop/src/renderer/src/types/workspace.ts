@@ -38,6 +38,8 @@ export type IconName =
   | "panel-right"
   | "panel-top"
   | "pin"
+  | "play"
+  | "pause"
   | "plus"
   | "quote"
   | "redo"
@@ -56,6 +58,7 @@ export type IconName =
   | "undo"
   | "user"
   | "logout"
+  | "volume"
   | "wand";
 
 import type {
@@ -102,6 +105,7 @@ export type ResourceSectionAction =
   | "open-long-book"
   | "refresh-long-books"
   | "import-portable-long-book"
+  | "import-book-share"
   | "import-continuation-long-book"
   | "import-library-package"
   | "import-external-library";

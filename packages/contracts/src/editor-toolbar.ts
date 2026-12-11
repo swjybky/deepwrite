@@ -35,7 +35,8 @@ const RawEditorToolbarVisibilitySchema = z.object({
   format: z.boolean().default(true),
   outline: z.boolean().default(true),
   aiQuickPrompts: z.boolean().default(true),
-  float: z.boolean().default(true)
+  float: z.boolean().default(true),
+  readAloud: z.boolean().default(true)
 });
 export type EditorToolbarVisibility = z.infer<
   typeof RawEditorToolbarVisibilitySchema
