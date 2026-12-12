@@ -111,6 +111,17 @@ describe("agentTeamDraftSignature", () => {
     expect(sign({ ...subagent })).toBe(sign(subagent));
   });
 
+  it("matches saved members when the editor trims surrounding whitespace", () => {
+    expect(
+      sign({
+        ...subagent,
+        name: ` ${subagent.name} `,
+        description: `\n${subagent.description}`,
+        systemPrompt: `${subagent.systemPrompt}\n`
+      })
+    ).toBe(sign(subagent));
+  });
+
   it("changes when persisted fields or the team parallel switch change", () => {
     const base = sign(subagent);
     expect(sign({ ...subagent, name: "连续性审阅 2" })).not.toBe(base);

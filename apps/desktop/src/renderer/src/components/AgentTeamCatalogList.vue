@@ -188,7 +188,6 @@ function subagentCount(team: AgentTeamProfile): number {
 
         <div v-if="!visibleTeams.length" class="catalog-state">
           <strong>{{ t("noTeamsYet") }}</strong>
-          <p>{{ t("createATeamOrInstallADownloadedOne") }}</p>
         </div>
         <div v-else class="team-grid">
           <article

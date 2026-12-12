@@ -16,8 +16,6 @@ export default {
   screenplay: "剧本",
   novel: "长篇",
   noTeamsYet: "这里还没有团队",
-  createATeamOrInstallADownloadedOne:
-    "新建一个团队，或导入 JSON 配置文件、ZIP 团队包。",
   subagentsMessage: "{arg0} 个子智能体",
   parallelOn: "并行已开启",
   parallelOff: "并行已关闭",

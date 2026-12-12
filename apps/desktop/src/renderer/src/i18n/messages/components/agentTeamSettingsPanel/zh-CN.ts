@@ -1,13 +1,7 @@
 export default {
   agentTeams: "智能体团队",
-  configureSpecialistSubagentsForEachPrimaryAgentInAdvance:
-    "提前为每个主智能体配置可调用的专项子智能体。",
-  configureSpecialistSubagentsForTheUnifiedValueAgent:
-    "为统一{arg0}智能体配置可调用的专项子智能体。",
   screenplay: "剧本",
   shortStory: "短篇",
-  subagentsUseThePrimaryAgentSModelByDefault:
-    "子智能体默认跟随所属主智能体的模型；也可单独配置模型。它继承主智能体的工具与审批策略，但继承的工具不包含技能加载；不继承主智能体提示词、会话或技能库，且不能继续创建子智能体、不能绕过用户审批。每次调用以自己的系统提示词为主，运行时只额外附带可用工具清单和交接回主智能体的长度约束——它是直接用工具改文档，还是只把结论交回主智能体，完全由你写的系统提示词决定。",
   thisEnvironmentSupportsViewingOnlyUseTheDeepWriteDesktop:
     "当前环境仅支持查看；保存设置需要使用 DeepWrite 桌面端。",
   writingType: "创作类型",

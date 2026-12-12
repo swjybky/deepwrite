@@ -32,12 +32,14 @@ async function setup() {
   const addTeam = async (
     name: string,
     memberIds: string[],
-    parallelSubagents = false
+    parallelSubagents = false,
+    usageInstructions?: string
   ): Promise<AgentTeamProfile> => {
     const created = await store.create({ name, workspaceType: "short" });
     const team = created.teams.find((item) => item.name === name)!;
     const settings = structuredClone(DEFAULT_AGENT_TEAM_SETTINGS);
     settings.parallelSubagents = parallelSubagents;
+    if (usageInstructions) settings.usageInstructions = usageInstructions;
     settings.teams[0]!.subagents = memberIds.map(member);
     await store.save({ teamId: team.id, settings });
     return team;
@@ -46,7 +48,9 @@ async function setup() {
   await store.setEnabled({ teamId: enabled.id, enabled: true });
   const bound = await addTeam("绑定团队", ["bound-member"]);
   const memberIds = async (bookId?: string) =>
-    (await store.resolve("short", PARENT, bookId)).map((item) => item.id);
+    (await store.resolve("short", PARENT, bookId)).members.map(
+      (item) => item.id
+    );
   return {
     root,
     store,
@@ -79,7 +83,9 @@ describe("without a book binding", () => {
 
     expect(await memberIds(BOOK)).toEqual(["enabled-member"]);
     expect(await memberIds()).toEqual(["enabled-member"]);
-    expect(await store.parallelSubagentsEnabled("short", BOOK)).toBe(true);
+    expect((await store.resolve("short", PARENT, BOOK)).parallelSubagents).toBe(
+      true
+    );
     expect((await store.list()).bookBindings).toBeUndefined();
     await expect(stat(bindingsPath)).rejects.toMatchObject({ code: "ENOENT" });
   });
@@ -96,7 +102,9 @@ describe("without a book binding", () => {
 
     await store.setEnabled({ teamId: enabled.id, enabled: false });
     expect(await memberIds(BOOK)).toEqual([]);
-    expect(await store.parallelSubagentsEnabled("short", BOOK)).toBe(false);
+    expect((await store.resolve("short", PARENT, BOOK)).parallelSubagents).toBe(
+      false
+    );
   });
 });
 
@@ -110,7 +118,9 @@ describe("with a book binding", () => {
     });
 
     expect(await memberIds(BOOK)).toEqual(["bound-member"]);
-    expect(await store.parallelSubagentsEnabled("short", BOOK)).toBe(false);
+    expect((await store.resolve("short", PARENT, BOOK)).parallelSubagents).toBe(
+      false
+    );
 
     const other = await addTeam("新启用团队", ["other-member"], true);
     await store.setEnabled({ teamId: other.id, enabled: true });
@@ -118,7 +128,9 @@ describe("with a book binding", () => {
 
     await store.setEnabled({ teamId: other.id, enabled: false });
     expect(await memberIds(BOOK)).toEqual(["bound-member"]);
-    expect(await store.parallelSubagentsEnabled("short", BOOK)).toBe(false);
+    expect((await store.resolve("short", PARENT, BOOK)).parallelSubagents).toBe(
+      false
+    );
 
     await store.setEnabled({ teamId: enabled.id, enabled: true });
     expect(await memberIds(BOOK)).toEqual(["bound-member"]);
@@ -146,14 +158,57 @@ describe("with a book binding", () => {
       teamIds: [bound.id, parallel.id]
     });
     expect(await memberIds(BOOK)).toEqual(["bound-member", "parallel-member"]);
-    expect(await store.parallelSubagentsEnabled("short", BOOK)).toBe(false);
+    expect((await store.resolve("short", PARENT, BOOK)).parallelSubagents).toBe(
+      false
+    );
 
     await store.setBookBinding({
       bookId: BOOK,
       workspaceType: "short",
       teamIds: [enabled.id, parallel.id]
     });
-    expect(await store.parallelSubagentsEnabled("short", BOOK)).toBe(true);
+    expect((await store.resolve("short", PARENT, BOOK)).parallelSubagents).toBe(
+      true
+    );
+  });
+
+  it("keeps saved instructions in binding order and only for teams with available members", async () => {
+    const { root, store, addTeam } = await setup();
+    const first = await addTeam(
+      "审阅组",
+      ["reviewer"],
+      false,
+      "  稿件完成后再审阅。  "
+    );
+    const second = await addTeam("设计组", ["designer"], true, "先核对大纲。");
+    const empty = await addTeam("空组", [], false, "不应出现");
+    await store.setEnabled({ teamId: first.id, enabled: true });
+    await store.setBookBinding({
+      bookId: BOOK,
+      workspaceType: "short",
+      teamIds: [second.id, empty.id, first.id]
+    });
+    const reopened = new AgentTeamConfigStore(root);
+    const review = {
+      teamName: first.name,
+      instructions: "稿件完成后再审阅。",
+      memberIds: ["reviewer"]
+    };
+    expect((await reopened.resolve("short", PARENT)).usage).toEqual([review]);
+    expect((await reopened.resolve("short", PARENT, BOOK)).usage).toEqual([
+      {
+        teamName: second.name,
+        instructions: "先核对大纲。",
+        memberIds: ["designer"]
+      },
+      review
+    ]);
+    const saved = await reopened.exportProfile({ teamId: first.id });
+    await reopened.save({
+      teamId: first.id,
+      settings: { ...saved.settings, usageInstructions: "  " }
+    });
+    expect((await reopened.resolve("short", PARENT)).usage).toEqual([]);
   });
 
   it("returns to the enabled team when the binding is cleared", async () => {
@@ -243,7 +298,6 @@ describe("when bound teams stop working", () => {
     await expect(memberIds(BOOK)).rejects.toThrow("绑定的智能体团队已失效");
     await store.setEnabled({ teamId: enabled.id, enabled: true });
     await expect(memberIds(BOOK)).rejects.toThrow("绑定的智能体团队已失效");
-    expect(await store.parallelSubagentsEnabled("short", BOOK)).toBe(false);
   });
 
   it("fails when the bound team has no member for this agent", async () => {

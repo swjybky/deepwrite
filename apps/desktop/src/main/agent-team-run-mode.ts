@@ -3,10 +3,12 @@ import {
   resolveSubagentChannelModel,
   type AcademicAgentId,
   type AgentProviderRuntimeConfig,
+  type AgentTeamRoster,
   type AgentTeamRunMode,
   type AgentTeamWorkspaceType,
   type LongAgentId,
   type MysteryAgentId,
+  type PromptLocale,
   type ShortAgentSubagentDefinition,
   type WorkspaceAgentId
 } from "@deepwrite/contracts";
@@ -25,23 +27,15 @@ export interface AgentTeamRunTarget {
 }
 
 export interface AgentTeamRunModeDependencies {
-  resolveDefinitions(
+  resolveTeam(
     workspaceType: AgentTeamWorkspaceType,
-    parentAgentId:
-      | WorkspaceAgentId
-      | LongAgentId
-      | "long"
-      | AcademicAgentId
-      | MysteryAgentId,
+    parentAgentId: AgentTeamRunTarget["parentAgentId"],
     bookId?: string
-  ): Promise<ShortAgentSubagentDefinition[]>;
+  ): Promise<AgentTeamRoster & { parallelSubagents: boolean }>;
+  promptLocale?: PromptLocale;
   resolveModel(
     modelId: string
   ): Promise<AgentProviderRuntimeConfig | undefined>;
-  resolveParallelSubagents?(
-    workspaceType: AgentTeamWorkspaceType,
-    bookId?: string
-  ): Promise<boolean>;
   /** Without it, or while the experimental switch is off, DW preset members do not exist at runtime. */
   isDwPresetEnabled?(): Promise<boolean>;
 }
@@ -50,6 +44,40 @@ export interface ResolvedAgentTeamRuntime {
   subagentDefinitions?: ShortAgentSubagentDefinition[];
   subagentRuntimeConfigs: Record<string, AgentProviderRuntimeConfig>;
   parallelSubagents?: true;
+  teamUsagePrompt?: string;
+}
+
+export function selectTeamForRun(
+  roster: AgentTeamRoster,
+  dwPresetEnabled: boolean,
+  locale: PromptLocale = "zh-CN"
+) {
+  const members = roster.members.filter(
+    (member) => member.enabled && (dwPresetEnabled || !member.dwPreset)
+  );
+  const english = locale === "en-US";
+  const sections = roster.usage.flatMap(
+    ({ teamName, instructions, memberIds }) => {
+      const names = members
+        .filter((member) => memberIds.includes(member.id))
+        .map((member) => member.name);
+      if (!names.length) return [];
+      return [
+        english
+          ? `Team "${teamName}" (available members: ${names.join(", ")})\n${instructions}`
+          : `「${teamName}」（可用成员：${names.join("、")}）\n${instructions}`
+      ];
+    }
+  );
+  const teamUsagePrompt = sections.length
+    ? [
+        english
+          ? "[Team usage instructions for the primary agent]\nUse these preferences to decide when and how to delegate. Follow the user's explicit request and respect the available tools and permissions. Do not forward these instructions to subagents."
+          : "【团队使用说明（仅供主智能体）】\n参考以下偏好判断何时、如何委派，以用户本轮明确要求和实际可用的工具、权限为准。不要将说明原文转发给子智能体。",
+        ...sections
+      ].join("\n\n")
+    : "";
+  return { members, teamUsagePrompt };
 }
 
 export async function resolveAgentTeamRuntime(
@@ -66,15 +94,17 @@ export async function resolveAgentTeamRuntime(
     );
   }
 
-  const resolved = await dependencies.resolveDefinitions(
+  const roster = await dependencies.resolveTeam(
     target.workspaceType,
     target.parentAgentId,
     target.bookId
   );
   const dwPresetEnabled = (await dependencies.isDwPresetEnabled?.()) === true;
-  const subagentDefinitions = dwPresetEnabled
-    ? resolved
-    : resolved.filter((definition) => !definition.dwPreset);
+  const { members: subagentDefinitions, teamUsagePrompt } = selectTeamForRun(
+    roster,
+    dwPresetEnabled,
+    dependencies.promptLocale
+  );
   if (subagentDefinitions.length === 0) {
     throw new Error(
       "当前智能体没有已启用且含可用成员的团队，请先在“智能体团队”中完成配置。"
@@ -140,14 +170,10 @@ export async function resolveAgentTeamRuntime(
     }
   }
 
-  const parallelSubagents =
-    (await dependencies.resolveParallelSubagents?.(
-      target.workspaceType,
-      target.bookId
-    )) === true;
   return {
     subagentDefinitions,
     subagentRuntimeConfigs,
-    ...(parallelSubagents ? { parallelSubagents: true as const } : {})
+    ...(teamUsagePrompt ? { teamUsagePrompt } : {}),
+    ...(roster.parallelSubagents ? { parallelSubagents: true } : {})
   };
 }

@@ -4,6 +4,7 @@ import {
   DEFAULT_AGENT_TEAM_SETTINGS,
   ShortAgentSubagentDefinitionsSchema,
   activeAgentTeamMembers,
+  activeAgentTeamRoster,
   activeAgentTeams,
   activeAgentTeamsParallel,
   agentTeamBoundBookCount,
@@ -163,6 +164,25 @@ describe("activeAgentTeamMembers", () => {
     expect(
       members([team("a", [member()]), team("b", [member()])])
     ).toHaveLength(1);
+  });
+
+  it("associates each usage note with the shared or renamed runtime member", () => {
+    const teams = [
+      team("a", [member()]),
+      team("b", [
+        member(),
+        member({ id: "off", name: "停用", enabled: false })
+      ]),
+      team("c", [member({ description: "复审" })]),
+      team("d", [member({ enabled: false })])
+    ];
+    for (const item of teams) item.settings.usageInstructions = item.name;
+    const result = activeAgentTeamRoster({ source: "bound", teams }, PARENT);
+    expect(result.usage).toEqual([
+      { teamName: "a", instructions: "a", memberIds: ["reviewer"] },
+      { teamName: "b", instructions: "b", memberIds: ["reviewer"] },
+      { teamName: "c", instructions: "c", memberIds: ["reviewer-2"] }
+    ]);
   });
 
   it("keeps clashing members under unique ids and names a run accepts", () => {

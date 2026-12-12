@@ -31,14 +31,7 @@ const { setEnabled } = useBuiltinSubagentSettings();
     class="builtin-managers"
     :aria-label="t('builtInManagementSubagents')"
   >
-    <header>
-      <h3>
-        {{ t("builtInManagementSubagents") }}
-      </h3>
-      <p>
-        {{ t("sharedByStandardAndTeamModesCalledOnlyWhen") }}
-      </p>
-    </header>
+    <h3>{{ t("builtInManagementSubagents") }}</h3>
     <div class="manager-list">
       <article v-for="domain in domains" :key="domain">
         <div class="manager-heading">
@@ -84,12 +77,6 @@ h3 {
 h4 {
   font-size: 0.928571rem;
   font-weight: 620;
-}
-p {
-  margin: 4px 0 0;
-  color: var(--text-secondary);
-  font-size: 0.892857rem;
-  line-height: 1.55;
 }
 .manager-list {
   margin-top: 12px;

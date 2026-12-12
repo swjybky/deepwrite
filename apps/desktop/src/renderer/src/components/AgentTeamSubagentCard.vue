@@ -107,9 +107,8 @@ const dwPresetBadge = computed(() => {
           }}</span>
           <span class="model-badge">{{ modelSummary }}</span>
         </span>
-        <span class="subagent-description">{{
-          subagent.description ||
-          t("describeItsCapabilitiesSoThePrimaryAgentKnowsWhen")
+        <span v-if="subagent.description" class="subagent-description">{{
+          subagent.description
         }}</span>
         <span
           v-if="subagent.dwPreset && !dwPresetEnabled"

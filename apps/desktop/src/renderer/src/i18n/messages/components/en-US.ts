@@ -13,7 +13,7 @@ import agentTeamCatalogFeature from "./agentTeamCatalogFeature/en-US";
 import agentTeamBindingGuide from "./agentTeamBindingGuide/en-US";
 import agentTeamCatalogList from "./agentTeamCatalogList/en-US";
 import agentTeamModeSelect from "./agentTeamModeSelect/en-US";
-import agentTeamParallelSwitch from "./agentTeamParallelSwitch/en-US";
+import agentTeamOptions from "./agentTeamOptions/en-US";
 import agentTeamSaveBar from "./agentTeamSaveBar/en-US";
 import agentTeamSettingsEditorHelpers from "./agentTeamSettingsEditorHelpers/en-US";
 import agentTeamSettingsMeta from "./agentTeamSettingsMeta/en-US";
@@ -186,7 +186,7 @@ export default {
   agentTeamBindingGuide,
   agentTeamCatalogList,
   agentTeamModeSelect,
-  agentTeamParallelSwitch,
+  agentTeamOptions,
   agentTeamSaveBar,
   agentTeamSettingsEditorHelpers,
   agentTeamSettingsMeta,

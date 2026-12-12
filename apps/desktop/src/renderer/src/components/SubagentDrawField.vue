@@ -58,19 +58,6 @@ const countValue = computed(() =>
     ? AUTO_COUNT
     : (draw.value?.count ?? SUBAGENT_DRAW_MIN_COUNT)
 );
-const enabledHint = computed(() => {
-  if (!draw.value) return "";
-  const evaluated = draw.value.selection === "auto";
-  if (draw.value.countMode === "auto") {
-    return t(
-      evaluated ? "enabledHintAutoCountEvaluated" : "enabledHintAutoCount",
-      { arg0: SUBAGENT_DRAW_MAX_COUNT }
-    );
-  }
-  return t(evaluated ? "enabledHintAuto" : "enabledHint", {
-    arg0: draw.value.count
-  });
-});
 const selectionOptions = computed(() => [
   { value: "manual" as const, label: t("manual") },
   { value: "auto" as const, label: t("auto") }
@@ -184,16 +171,6 @@ function restoreDefaultPrompt(): void {
       :label="t('drawMode')"
       @update:model-value="setEnabled"
     />
-    <p class="draw-hint">
-      {{
-        !pure
-          ? t("onlyAvailableInPureModes")
-          : enabled && draw
-            ? enabledHint
-            : t("drawHint")
-      }}
-    </p>
-
     <template v-if="enabled && draw">
       <div class="draw-settings">
         <div class="draw-setting">
@@ -222,10 +199,6 @@ function restoreDefaultPrompt(): void {
           />
         </div>
       </div>
-      <p class="draw-hint">
-        {{ draw.selection === "auto" ? t("autoHint") : t("manualHint") }}
-      </p>
-
       <section
         v-if="draw.selection === 'auto'"
         class="draw-evaluator"
@@ -283,11 +256,10 @@ function restoreDefaultPrompt(): void {
           />
           <p
             v-if="modelConfig.jevModelOptions.value.length === 0"
-            class="draw-hint"
+            class="draw-model-error"
           >
             {{ t("noJevModelsConfigured") }}
           </p>
-          <p v-else class="draw-hint">{{ t("jevModelHint") }}</p>
         </div>
         <div class="draw-prompt-header">
           <span class="draw-field-label">{{ t("evaluationRules") }}</span>
@@ -316,16 +288,6 @@ function restoreDefaultPrompt(): void {
           spellcheck="false"
           @input="setPrompt"
         />
-        <p class="draw-hint">
-          {{
-            jevEvaluation
-              ? t("jevRulesAppliedHint")
-              : t("evaluatorBoundaryHint")
-          }}
-        </p>
-        <p v-if="jevEvaluation" class="draw-hint">
-          {{ t("jevEvaluatorBoundaryHint") }}
-        </p>
       </section>
     </template>
   </div>
@@ -346,7 +308,7 @@ function restoreDefaultPrompt(): void {
   font-size: 0.821429rem;
   font-weight: 620;
 }
-.draw-hint {
+.draw-model-error {
   margin: 0;
   color: var(--text-tertiary);
   font-size: 0.785714rem;

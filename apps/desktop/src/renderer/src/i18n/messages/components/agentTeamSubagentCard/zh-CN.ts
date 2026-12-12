@@ -1,7 +1,5 @@
 export default {
   untitledSubagent: "未命名子智能体",
-  describeItsCapabilitiesSoThePrimaryAgentKnowsWhen:
-    "补充能力说明，让主智能体知道何时调用它。",
   disabled: "已停用",
   disable: "停用",
   enable: "启用",

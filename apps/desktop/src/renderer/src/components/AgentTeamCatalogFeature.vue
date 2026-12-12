@@ -264,9 +264,6 @@ function discardAndLeave(): void {
         </label>
       </div>
     </header>
-    <p v-if="selectedTeam.isBuiltin" class="builtin-note" role="status">
-      {{ t("builtinTeamReadOnlyNotice") }}
-    </p>
     <AgentTeamSettingsPanel
       :workspace-type="selectedTeam.workspaceType"
       :read-only="Boolean(selectedTeam.isBuiltin)"

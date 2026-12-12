@@ -1,7 +1,5 @@
 export default {
   untitledSubagent: "Untitled subagent",
-  describeItsCapabilitiesSoThePrimaryAgentKnowsWhen:
-    "Describe its capabilities so the primary agent knows when to call it.",
   disabled: "Disabled",
   disable: "Disable",
   enable: "Enable",

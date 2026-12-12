@@ -31,7 +31,9 @@ export const AgentTeamBookBindingDiskSchema = z.object({
 
 export {
   activeAgentTeamMembers,
+  activeAgentTeamRoster,
   activeAgentTeams,
+  type AgentTeamRoster,
   type ActiveAgentTeams
 } from "./renderer-primitives";
 

@@ -40,13 +40,6 @@ function modeOptions(): { value: SubagentWebSearchMode; label: string }[] {
     label: SUBAGENT_WEB_SEARCH_LABELS[value]
   }));
 }
-
-function modeHint(): string {
-  if (bare.value) return t("bareHint");
-  if (mode.value === "on") return t("onHint");
-  if (mode.value === "off") return t("offHint");
-  return t("inheritHint");
-}
 </script>
 
 <template>
@@ -59,7 +52,6 @@ function modeHint(): string {
       :label="t('subagentWebSearch')"
       :disabled="disabled || bare"
     />
-    <p class="web-search-hint">{{ modeHint() }}</p>
   </div>
 </template>
 
@@ -73,11 +65,5 @@ function modeHint(): string {
   color: var(--text-secondary);
   font-size: 0.821429rem;
   font-weight: 620;
-}
-.web-search-hint {
-  margin: 0;
-  color: var(--text-tertiary);
-  font-size: 0.785714rem;
-  line-height: 1.5;
 }
 </style>

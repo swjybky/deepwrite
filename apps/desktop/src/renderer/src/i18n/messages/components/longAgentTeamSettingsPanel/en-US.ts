@@ -4,8 +4,6 @@ export default {
     "Novel agent team settings have not loaded",
   reload: "Reload",
   noNovelAgentTeamSettingsAvailable: "No novel agent team settings available.",
-  configureSpecialistAssistantsForWorldbuildingCharactersPlotManuscriptAnd:
-    "Configure specialist assistants for worldbuilding, characters, plot, manuscript, and continuity for the novel agent to call as needed.",
   eachNovelPrimaryAgentSupportsUpToValueSubagents:
     "Each novel primary agent supports up to {arg0} subagents",
   newSubagentValue: "New subagent {arg0}",

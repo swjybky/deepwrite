@@ -3,8 +3,6 @@ export default {
   novelAgentTeamSettingsHaveNotLoaded: "长篇智能体团队设置未加载",
   reload: "重新加载",
   noNovelAgentTeamSettingsAvailable: "暂无可用的长篇智能体团队设置。",
-  configureSpecialistAssistantsForWorldbuildingCharactersPlotManuscriptAnd:
-    "配置世界观、人物、剧情、正文与连续性等专项助手，由长篇智能体按需调用。",
   eachNovelPrimaryAgentSupportsUpToValueSubagents:
     "每个长篇主智能体最多配置 {arg0} 个子智能体",
   newSubagentValue: "新子智能体 {arg0}",

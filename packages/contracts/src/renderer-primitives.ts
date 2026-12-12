@@ -644,8 +644,22 @@ export function activeAgentTeamMembers(
   active: ActiveAgentTeams,
   parentAgentId: string
 ): ShortAgentSubagentDefinition[] {
+  return activeAgentTeamRoster(active, parentAgentId).members;
+}
+
+export interface AgentTeamRoster {
+  members: ShortAgentSubagentDefinition[];
+  usage: { teamName: string; instructions: string; memberIds: string[] }[];
+}
+
+/** Keep each team's guidance tied to its members after merging and renaming. */
+export function activeAgentTeamRoster(
+  active: ActiveAgentTeams,
+  parentAgentId: string
+): AgentTeamRoster {
   const members: ShortAgentSubagentDefinition[] = [];
-  const seen = new Set<string>();
+  const usage: AgentTeamRoster["usage"] = [];
+  const seen = new Map<string, string>();
   const usedIds = new Set<string>();
   const usedNames = new Set<string>();
   for (const team of active.teams) {
@@ -656,11 +670,15 @@ export function activeAgentTeamMembers(
     const subagents = candidates.find(
       (candidate) => candidate.parentAgentId === parentAgentId
     )?.subagents;
+    const memberIds: string[] = [];
     for (const member of subagents ?? []) {
       if (!member.enabled) continue;
       const fingerprint = JSON.stringify(member);
-      if (seen.has(fingerprint)) continue;
-      seen.add(fingerprint);
+      const existingId = seen.get(fingerprint);
+      if (existingId) {
+        memberIds.push(existingId);
+        continue;
+      }
       const identity = uniqueMemberIdentity(
         member,
         team.name,
@@ -669,10 +687,16 @@ export function activeAgentTeamMembers(
       );
       usedIds.add(identity.id.toLocaleLowerCase());
       usedNames.add(identity.name.toLocaleLowerCase());
+      seen.set(fingerprint, identity.id);
+      memberIds.push(identity.id);
       members.push({ ...member, ...identity });
     }
+    const instructions = team.settings.usageInstructions?.trim();
+    if (instructions && memberIds.length) {
+      usage.push({ teamName: team.name, instructions, memberIds });
+    }
   }
-  return members;
+  return { members, usage };
 }
 
 export function withAgentTeamEnabled(

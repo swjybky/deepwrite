@@ -7,15 +7,9 @@
 }
 
 .panel-header h2 {
-  margin: 0 0 5px;
+  margin: 0;
   font-size: 1.57143rem;
   font-weight: 650;
-}
-.panel-header p {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 0.892857rem;
-  line-height: 1.55;
 }
 .runtime-note {
   margin: 0;

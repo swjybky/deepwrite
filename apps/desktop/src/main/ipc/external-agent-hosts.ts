@@ -1,7 +1,10 @@
+import {
+  resolveExternalAgentTeam,
+  type ExternalAgentTeamContext
+} from "./external-agent-team";
 import type {
   ExternalAgentRuntime,
   ExternalAgentSelection,
-  LongAgentId,
   LongAgentProfile,
   PromptLocale,
   SessionPromptCommandPayload,
@@ -34,11 +37,8 @@ import {
   type OfficialAgentActiveWork
 } from "./official-agent-commands";
 
-export type ExternalAgentHostContext = Pick<
-  IpcCommandContext,
-  "supervisor" | "requireAgentTeamConfigStore"
-> &
-  Partial<Pick<IpcCommandContext, "requireGeneralSettingsStore">> & {
+export type ExternalAgentHostContext = Pick<IpcCommandContext, "supervisor"> &
+  ExternalAgentTeamContext & {
     antigravity?: AntigravitySetup;
     antigravityBridgeEntry?: string;
     officialAgent?: OfficialAgentStore | undefined;
@@ -49,23 +49,6 @@ export type ExternalAgentHostContext = Pick<
     onOfficialAgentWorkPrepared?:
       ((work: OfficialAgentActiveWork) => void) | undefined;
   };
-
-async function resolveAntigravityTeamMembers(
-  ctx: ExternalAgentHostContext,
-  workspaceType: "long" | "short" | "script",
-  parentAgentId: LongAgentId | "short" | "script",
-  bookId: string
-) {
-  const members = await ctx
-    .requireAgentTeamConfigStore()
-    .resolve(workspaceType, parentAgentId, bookId);
-  const dwPresetEnabled =
-    (await ctx.requireGeneralSettingsStore?.().list())?.settings
-      .experimentalDwPreset === true;
-  return dwPresetEnabled
-    ? members
-    : members.filter((member) => !member.dwPreset);
-}
 
 async function prepareAntigravityRuntime(
   ctx: ExternalAgentHostContext,
@@ -80,44 +63,55 @@ async function prepareAntigravityRuntime(
   if (!ctx.antigravityBridgeEntry)
     throw new Error("Antigravity bridge entry is unavailable.");
   const request = ctx.supervisor.requestCommand.bind(ctx.supervisor);
-  const team = payload.agentTeamMode === "team";
   const { longWorkspace, shortWorkspace, scriptWorkspace } =
     payload.workspaceContext ?? {};
   let mapping;
   if (longWorkspace && longProfile) {
     const { bookId } = longWorkspace;
-    const members = team
-      ? await resolveAntigravityTeamMembers(ctx, "long", longProfile.id, bookId)
-      : undefined;
+    const { members, profile } = await resolveExternalAgentTeam(
+      ctx,
+      payload.agentTeamMode,
+      longProfile,
+      bookId,
+      locale
+    );
     mapping = await prepareAntigravityLongWork(
       request,
       bookId,
-      longProfile,
+      profile,
       locale,
       members
     );
   } else if (shortWorkspace && shortProfile?.id === "short") {
     const { id } = shortWorkspace;
-    const members = team
-      ? await resolveAntigravityTeamMembers(ctx, "short", shortProfile.id, id)
-      : undefined;
+    const { members, profile } = await resolveExternalAgentTeam(
+      ctx,
+      payload.agentTeamMode,
+      shortProfile,
+      id,
+      locale
+    );
     mapping = await prepareAntigravityWork(
       request,
       id,
-      shortProfile,
+      profile,
       locale,
       members,
       "short"
     );
   } else if (scriptWorkspace && shortProfile?.id === "script") {
     const { id } = scriptWorkspace;
-    const members = team
-      ? await resolveAntigravityTeamMembers(ctx, "script", shortProfile.id, id)
-      : undefined;
+    const { members, profile } = await resolveExternalAgentTeam(
+      ctx,
+      payload.agentTeamMode,
+      shortProfile,
+      id,
+      locale
+    );
     mapping = await prepareAntigravityWork(
       request,
       id,
-      shortProfile,
+      profile,
       locale,
       members,
       "script"

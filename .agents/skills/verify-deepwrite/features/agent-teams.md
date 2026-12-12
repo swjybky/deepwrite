@@ -1,12 +1,13 @@
 # 智能体团队
 
-最近实测：2026-12-02，全程用 dwtest 驱动。
+最近实测：2026-12-11，全程用 dwtest 驱动。
 
 用户在「智能体团队」管理按创作类型划分的多智能体团队：新建团队、配置子智能体（或启用 DW 预设时「按预设添加」）、启用或将团队绑定到指定作品，并在作品对话的「模型配置」中切到「团队模式」使用。
 
 ## Sub-features
 
 - `team-create` 侧栏进入「智能体团队」，新建指定创作类型的团队并自动进入详情页。
+- `team-usage` 在详情页顶部填写「团队使用说明」，主智能体在团队模式下据此判断何时委派、怎样分工。
 - `team-subagent-add` 在团队详情页新增子智能体、填写名称/能力说明/系统提示词并保存。
 - `team-add-from-preset` 开启 DW 预设实验开关后，团队详情页提供「按预设添加」入口。
 - `team-bind-work` 作品「更多操作」→「绑定」→「团队」勾选团队并保存，写入绑定配置。
@@ -30,15 +31,17 @@ Preconditions:
 - **打标记。** `pnpm -s dwtest logs mark before-agent-teams`。
 - **打开团队页并新建。** 运行 `pnpm -s dwtest ui click --role button --name 智能体团队 --exact`、`pnpm -s dwtest ui click --role button --name 新建团队`。弹窗「新建智能体团队」中运行 `pnpm -s dwtest ui fill --dialog --role textbox --name 团队名称 --value 测试验证团队`（默认类型「短篇」），截图保存至 `<日期>-agent-teams/1-new-team-dialog.png`。
 - **确认创建。** 运行 `pnpm -s dwtest ui click --dialog --role button --name 确认 --exact`、`pnpm -s dwtest ui wait --role dialog --name 新建智能体团队 --gone`。界面自动进入「测试验证团队」详情页。
+- **填写团队使用说明。** 核对页首「团队使用说明」初始为空，右侧是并行开关，字段下方没有提示小字。运行 `pnpm -s dwtest ui fill --role textbox --name 团队使用说明 --exact --value '讨论创意时直接回答。收到「蓝笺」标记的稿件时，请审阅助手核对时间线，再由你汇总。'`，确认出现「有未保存的更改」。
 - **核对按预设添加（可选）。** 开启 DW 预设时，点 `pnpm -s dwtest ui click --role button --name 按预设添加` 可打开 `dialog "按预设添加"`，查看「选择预设」下拉后按 `Escape` 关闭。选中预设后「可用搭配」区平铺列出全部搭配，每个是可切换的 `button [pressed]`；取消勾选默认搭配时默认自动移到第一个勾选项，最后一个勾选项不可取消。保存后成员的 `dwPreset.enabledModes` 写入 `profile/config/agent-team-profiles.json`，没勾选的搭配不出现在主智能体的成员说明里，调用会报「没有在这个成员里启用」。
 - **新增子智能体并保存。** 运行 `pnpm -s dwtest ui click --role button --name 新增子智能体`，依次填写：
   - `pnpm -s dwtest ui fill --role textbox --name 名称 --exact --value 审阅助手`
   - `pnpm -s dwtest ui fill --role textbox --name 能力说明 --value 负责检查剧情连续性`
   - `pnpm -s dwtest ui fill --role textbox --name 系统提示词 --value 你负责检查人物设定和剧情前后一致性。`
   然后运行 `pnpm -s dwtest ui click --role button --name 保存智能体团队`、`pnpm -s dwtest ui wait --text 所有更改已保存`。截图保存至 `<日期>-agent-teams/2-team-saved.png`，并保存 `ui snapshot --role main --name 智能体团队 --out <日期>-agent-teams/2-team-saved.aria.txt`。
-- **第二视角核对团队。** `pnpm -s dwtest app call list_agent_teams` 返回数组中含 `name: "测试验证团队"`、`type: "short"`，记下 `id`。
+- **第二视角核对团队。** 运行 `pnpm -s dwtest app call list_agent_teams`，记下「测试验证团队」的 `id`。运行 `pnpm -s dwtest app call list_agent_teams --args '{"type":"short","teamId":"<teamId>"}'`，核对 `result.team.settings.usageInstructions`。返回团队列表再打开，修改说明后点「放弃更改」，应恢复已保存的文字。
 - **绑定到作品。** 运行 `pnpm -s dwtest ui click --role button --name 导出验证更多操作`、`pnpm -s dwtest ui click --role menuitem --name 绑定`、`pnpm -s dwtest ui click --dialog --role button --name 团队`、`pnpm -s dwtest ui click --dialog --role checkbox --name 测试验证团队`、`pnpm -s dwtest ui click --dialog --role button --name 保存 --exact`、`pnpm -s dwtest ui wait --role dialog --name 绑定 --gone`。核对 `~/.deepwrite-verify/envs/default/profile/config/agent-team-book-bindings.json` 中对应 `workId` 包含该团队 `id`。
-- **切换团队模式。** 点开作品文档（如「导语」`--exact`），运行 `pnpm -s dwtest ui click --role button --name 模型配置`、`pnpm -s dwtest ui click --dialog --role combobox --name 选择智能体运行模式`、`pnpm -s dwtest ui click --role option --name 团队模式`。截图保存至 `<日期>-agent-teams/3-team-mode.png`。测完切回「普通模式」并按 `Escape`。
+- **切换团队模式。** 点开作品文档（如「导语」`--exact`），运行 `pnpm -s dwtest ui click --role button --name 模型配置`、`pnpm -s dwtest ui click --dialog --role combobox --name 选择智能体运行模式`、`pnpm -s dwtest ui click --role option --name 团队模式`。截图保存至 `<日期>-agent-teams/3-team-mode.png`。按 `Escape` 关闭模型配置。
+- **实测委派。** 在团队模式下向绑定的测试作品发送 `「蓝笺」她在晚上九点出门，步行半小时后，手表正好指向当晚八点半。请按约定处理，只回复一句话，不改作品。`。消息里无需点名成员。运行 `pnpm -s dwtest app wait-idle --timeout 150000`，展开「已处理」核对「子智能体执行记录」中的审阅助手和主智能体的汇总，保存 `ui snapshot --role main --name 智能体对话 --out <日期>-agent-teams/4-delegation.aria.txt`。测完恢复原运行模式。
 - **清理测试团队。** 运行 `pnpm -s dwtest app call manage_agent_team --args '{"action":"delete","teamId":"<teamId>"}'`（若团队已启用，先 `action: "disable"` 再 `delete`）。
 - **日志。** `pnpm -s dwtest logs --errors --since before-agent-teams` 为 `clean: true`。
 
@@ -49,3 +52,4 @@ Preconditions:
 - `list_agent_teams` 不接受 `workType` 字段，直接无参调用即可。
 - DW 预设开关打开后，团队详情页按钮名称是「按预设添加」（不是「从预设添加」）。
 - 「选择智能体运行模式」的下拉选项弹在弹窗外，选 `option` 时不要加 `--dialog`。
+- 「导语」在短篇作品的「正文」下，必要时先点「选择并展开正文」。高级配置中切换无工具模式用 `ui click --text 纯净·无工具 --exact`。

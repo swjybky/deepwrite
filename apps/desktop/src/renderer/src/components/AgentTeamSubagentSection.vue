@@ -9,8 +9,6 @@ const t = createScopedTranslator("components.agentTeamSubagentSection");
 defineProps<{
   count: number;
   limit: number;
-  description: string;
-  note: string;
   disabled: boolean;
   limitReached: boolean;
   readOnly?: boolean;
@@ -30,7 +28,6 @@ const titleId = useId();
           {{ t("subagents") }}
           <span class="section-count">{{ count }} / {{ limit }}</span>
         </h3>
-        <p>{{ description }}</p>
       </div>
       <div v-if="!readOnly" class="section-actions">
         <button
@@ -65,14 +62,8 @@ const titleId = useId();
       </div>
     </header>
 
-    <details class="section-note">
-      <summary>{{ t("howSubagentsRun") }}</summary>
-      <p>{{ note }}</p>
-    </details>
-
     <div v-if="!count" class="empty-team">
       <strong>{{ t("noSubagentsYet") }}</strong>
-      <p>{{ t("afterYouAddSubagentsThePrimaryAgentUsesTheir") }}</p>
     </div>
     <div v-else class="subagent-list">
       <slot />
@@ -89,7 +80,7 @@ const titleId = useId();
 .section-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px 16px;
 }
@@ -113,12 +104,6 @@ const titleId = useId();
   font-size: 0.75rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-.section-heading p {
-  margin: 4px 0 0;
-  color: var(--text-secondary);
-  font-size: 0.892857rem;
-  line-height: 1.55;
 }
 .section-actions {
   display: flex;
@@ -149,42 +134,12 @@ const titleId = useId();
   cursor: not-allowed;
   opacity: 0.5;
 }
-.section-note {
-  color: var(--text-tertiary);
-  font-size: 0.821429rem;
-}
-.section-note summary {
-  width: fit-content;
-  cursor: pointer;
-  user-select: none;
-}
-.section-note summary:hover {
-  color: var(--text-secondary);
-}
-.section-note p {
-  margin: 8px 0 0;
-  padding: 12px 14px;
-  border: 1px solid var(--theme-line-soft);
-  border-radius: 10px;
-  background: var(--surface-muted);
-  color: var(--text-secondary);
-  line-height: 1.65;
-}
 .empty-team {
-  padding: 36px 20px;
+  padding: 28px 20px;
   border: 1px dashed var(--theme-line);
   border-radius: 12px;
   color: var(--text-secondary);
   text-align: center;
-}
-.empty-team strong {
-  display: block;
-  margin-bottom: 5px;
-  color: var(--text-primary);
-}
-.empty-team p {
-  margin: 0;
-  font-size: 0.892857rem;
 }
 .subagent-list {
   display: flex;

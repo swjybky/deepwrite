@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  AGENT_TEAM_USAGE_INSTRUCTIONS_MAX_LENGTH,
   AgentPromptCommandPayloadSchema,
+  AgentTeamProfileSaveInputSchema,
   AgentTeamSettingsInputSchema,
   CommandEnvelopeSchema,
+  DEFAULT_ACADEMIC_AGENT_TEAM_SETTINGS,
   DEFAULT_AGENT_TEAM_SETTINGS,
   DEFAULT_LONG_AGENT_TEAM_SETTINGS,
+  DEFAULT_MYSTERY_AGENT_TEAM_SETTINGS,
   DEFAULT_SCRIPT_AGENT_TEAM_SETTINGS,
   DEFAULT_SHORT_WORKSPACE_AGENT_PROFILES,
   LongAgentTeamSettingsSchema,
@@ -89,6 +93,30 @@ function shortWorkspace() {
 }
 
 describe("agent-team contracts", () => {
+  it.each([
+    DEFAULT_AGENT_TEAM_SETTINGS,
+    DEFAULT_SCRIPT_AGENT_TEAM_SETTINGS,
+    DEFAULT_LONG_AGENT_TEAM_SETTINGS,
+    DEFAULT_ACADEMIC_AGENT_TEAM_SETTINGS,
+    DEFAULT_MYSTERY_AGENT_TEAM_SETTINGS
+  ])(
+    "keeps optional, bounded usage instructions for $workspaceType",
+    (settings) => {
+      const parse = (usageInstructions?: string) =>
+        AgentTeamProfileSaveInputSchema.parse({
+          teamId: "writing",
+          settings: { ...settings, usageInstructions }
+        }).settings.usageInstructions;
+      expect(parse()).toBeUndefined();
+      expect(parse("  讨论时直接回答。\n审稿时请编辑参与。 ")).toBe(
+        "讨论时直接回答。\n审稿时请编辑参与。"
+      );
+      expect(() =>
+        parse("a".repeat(AGENT_TEAM_USAGE_INSTRUCTIONS_MAX_LENGTH + 1))
+      ).toThrow();
+    }
+  );
+
   it("accepts the single-team short workspace shape", () => {
     expect(AgentTeamSettingsInputSchema.parse(completeSettings())).toEqual({
       ...completeSettings(),
@@ -252,6 +280,31 @@ describe("agent-team contracts", () => {
         subagentDefinitions: [definition]
       }).success
     ).toBe(false);
+  });
+
+  it("requires an enabled member for main-only team instructions", () => {
+    const payload = {
+      sessionId: "session-1",
+      message: "审阅大纲",
+      workspaceContext: { shortWorkspace: shortWorkspace() },
+      agentProfile: DEFAULT_SHORT_WORKSPACE_AGENT_PROFILES[0]!,
+      teamUsagePrompt: "先审稿。"
+    };
+    expect(AgentPromptCommandPayloadSchema.safeParse(payload).success).toBe(
+      false
+    );
+    expect(
+      AgentPromptCommandPayloadSchema.safeParse({
+        ...payload,
+        subagentDefinitions: [{ ...definition, enabled: false }]
+      }).success
+    ).toBe(false);
+    expect(
+      AgentPromptCommandPayloadSchema.parse({
+        ...payload,
+        subagentDefinitions: [definition]
+      }).teamUsagePrompt
+    ).toBe(payload.teamUsagePrompt);
   });
 
   it("allows the parallel flag only alongside subagent definitions", () => {

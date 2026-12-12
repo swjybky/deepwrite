@@ -87,6 +87,7 @@ function presetTeam(): AgentTeamProfile {
 describe("agent team JSON files", () => {
   it("round-trips a readable export manifest, including UTF-8 BOMs", () => {
     const team = shortTeam();
+    team.settings.usageInstructions = "先审阅，再汇总。";
     const data = createAgentTeamPackageJson(
       team,
       new Date("2026-10-12T08:00:00.000Z")

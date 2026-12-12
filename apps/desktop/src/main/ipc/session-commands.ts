@@ -125,62 +125,62 @@ export async function handleSessionCommands(
       const runtimeConfig = externalAgent
         ? undefined
         : await ctx.requireModelConfigStore().resolve(effectiveModelId);
-      const { subagentDefinitions, subagentRuntimeConfigs, parallelSubagents } =
-        externalAgent
-          ? {
-              subagentDefinitions: undefined,
-              subagentRuntimeConfigs: {},
-              parallelSubagents: undefined
-            }
-          : await resolveAgentTeamRuntime(
-              command.payload.agentTeamMode,
-              agentProfile
+      const {
+        subagentDefinitions,
+        subagentRuntimeConfigs,
+        parallelSubagents,
+        teamUsagePrompt
+      } = externalAgent
+        ? {
+            subagentDefinitions: undefined,
+            subagentRuntimeConfigs: {},
+            parallelSubagents: undefined,
+            teamUsagePrompt: undefined
+          }
+        : await resolveAgentTeamRuntime(
+            command.payload.agentTeamMode,
+            agentProfile
+              ? {
+                  workspaceType: creativeWorkspaceType,
+                  parentAgentId: agentProfile.id,
+                  ...(creativeWorkspace ? { bookId: creativeWorkspace.id } : {})
+                }
+              : longAgentProfile
                 ? {
-                    workspaceType: creativeWorkspaceType,
-                    parentAgentId: agentProfile.id,
-                    ...(creativeWorkspace
-                      ? { bookId: creativeWorkspace.id }
-                      : {})
+                    workspaceType: "long",
+                    parentAgentId: longAgentProfile.id,
+                    ...(longWorkspace ? { bookId: longWorkspace.bookId } : {})
                   }
-                : longAgentProfile
+                : academicAgentProfile
                   ? {
-                      workspaceType: "long",
-                      parentAgentId: longAgentProfile.id,
-                      ...(longWorkspace ? { bookId: longWorkspace.bookId } : {})
+                      workspaceType: "academic",
+                      parentAgentId: academicAgentProfile.id,
+                      ...(academicWorkspace
+                        ? { bookId: academicWorkspace.id }
+                        : {})
                     }
-                  : academicAgentProfile
+                  : mysteryAgentProfile
                     ? {
-                        workspaceType: "academic",
-                        parentAgentId: academicAgentProfile.id,
-                        ...(academicWorkspace
-                          ? { bookId: academicWorkspace.id }
+                        workspaceType: "mystery",
+                        parentAgentId: mysteryAgentProfile.id,
+                        ...(mysteryWorkspace
+                          ? { bookId: mysteryWorkspace.bookId }
                           : {})
                       }
-                    : mysteryAgentProfile
-                      ? {
-                          workspaceType: "mystery",
-                          parentAgentId: mysteryAgentProfile.id,
-                          ...(mysteryWorkspace
-                            ? { bookId: mysteryWorkspace.bookId }
-                            : {})
-                        }
-                      : undefined,
-              {
-                resolveDefinitions: (workspaceType, parentAgentId, bookId) =>
-                  ctx
-                    .requireAgentTeamConfigStore()
-                    .resolve(workspaceType, parentAgentId, bookId),
-                resolveModel: (modelId) =>
-                  ctx.requireModelConfigStore().resolve(modelId),
-                resolveParallelSubagents: (workspaceType, bookId) =>
-                  ctx
-                    .requireAgentTeamConfigStore()
-                    .parallelSubagentsEnabled(workspaceType, bookId),
-                isDwPresetEnabled: async () =>
-                  (await ctx.requireGeneralSettingsStore().list()).settings
-                    .experimentalDwPreset
-              }
-            );
+                    : undefined,
+            {
+              promptLocale,
+              resolveTeam: (workspaceType, parentAgentId, bookId) =>
+                ctx
+                  .requireAgentTeamConfigStore()
+                  .resolve(workspaceType, parentAgentId, bookId),
+              resolveModel: (modelId) =>
+                ctx.requireModelConfigStore().resolve(modelId),
+              isDwPresetEnabled: async () =>
+                (await ctx.requireGeneralSettingsStore().list()).settings
+                  .experimentalDwPreset
+            }
+          );
       // Search exists for the run when the user switched it on or a member asks
       // for it; the search settings still decide whether it can be given.
       const webSearch =
@@ -307,6 +307,7 @@ export async function handleSessionCommands(
             ...(mysteryAgentProfile ? { mysteryAgentProfile } : {}),
             ...(subagentDefinitions ? { subagentDefinitions } : {}),
             ...(parallelSubagents ? { parallelSubagents } : {}),
+            ...(teamUsagePrompt ? { teamUsagePrompt } : {}),
             ...(Object.keys(subagentRuntimeConfigs).length > 0
               ? { subagentRuntimeConfigs }
               : {}),

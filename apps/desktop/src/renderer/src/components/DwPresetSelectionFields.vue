@@ -126,13 +126,6 @@ function setOverride(groupId: string, value: string | number): void {
             : t("includedModesCountSingle")
         }}</span>
       </div>
-      <p class="selection-hint">
-        {{
-          isMultiMode
-            ? t("includedModesHintMulti")
-            : t("includedModesHintSingle")
-        }}
-      </p>
       <div class="mode-chips">
         <button
           v-for="mode in preset.modes"
@@ -182,12 +175,10 @@ function setOverride(groupId: string, value: string | number): void {
             :disabled="disabled"
             :menu-z-index="1200"
           />
-          <p class="selection-hint">{{ t("defaultModeHint") }}</p>
         </div>
 
         <div v-if="preset.groups.length" class="selection-field">
           <span class="selection-label">{{ t("versionOverrides") }}</span>
-          <p class="selection-hint">{{ t("versionOverridesHint") }}</p>
           <div class="override-list">
             <div
               v-for="group in preset.groups"
@@ -208,7 +199,6 @@ function setOverride(groupId: string, value: string | number): void {
             </div>
           </div>
         </div>
-        <p v-else class="selection-hint">{{ t("noGroups") }}</p>
       </div>
     </div>
   </div>
@@ -350,12 +340,6 @@ function setOverride(groupId: string, value: string | number): void {
   color: var(--text-secondary);
   font-size: 0.821429rem;
   font-weight: 620;
-}
-.selection-hint {
-  margin: 0;
-  color: var(--text-tertiary);
-  font-size: 0.785714rem;
-  line-height: 1.45;
 }
 .override-list {
   display: grid;

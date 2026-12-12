@@ -69,18 +69,6 @@ const antigravityTierOptions = computed(() => [
   { value: "flash" as const, label: t("antigravityTierFlash") },
   { value: "pro" as const, label: t("antigravityTierPro") }
 ]);
-const antigravityTierHint = computed(() => {
-  switch (antigravityTier.value) {
-    case "flash_lite":
-      return t("antigravityTierHintFlashLite");
-    case "flash":
-      return t("antigravityTierHintFlash");
-    case "pro":
-      return t("antigravityTierHintPro");
-    default:
-      return t("antigravityTierHintInherit");
-  }
-});
 const normalizedThinkingOptions = computed(() =>
   props.thinkingOptions.map((option) => ({
     value: String(option.value) as ThinkingLevel,
@@ -190,10 +178,7 @@ const normalizedTemperatureOptions = computed(() =>
           :disabled="disabled"
           @update:model-value="emit('setAntigravityTier', $event)"
         />
-        <p class="model-empty-hint">{{ antigravityTierHint }}</p>
       </section>
-
-      <p class="model-empty-hint">{{ t("channelScopeHint") }}</p>
     </div>
   </div>
 </template>

@@ -3,6 +3,7 @@ import {
   createBlankDwPreset,
   createDwPresetMember,
   type AgentProviderRuntimeConfig,
+  type AgentTeamRoster,
   type ShortAgentSubagentDefinition
 } from "@deepwrite/contracts";
 import { resolveAgentTeamRuntime } from "./agent-team-run-mode";
@@ -42,6 +43,13 @@ const presetMember: ShortAgentSubagentDefinition = {
   )
 };
 
+function roster(
+  members: ShortAgentSubagentDefinition[],
+  usage: AgentTeamRoster["usage"] = []
+) {
+  return { members, usage, parallelSubagents: false };
+}
+
 describe("agent team run mode", () => {
   it("hides DW preset members unless the experimental switch is on", async () => {
     const run = (isDwPresetEnabled?: () => Promise<boolean>) =>
@@ -49,7 +57,7 @@ describe("agent team run mode", () => {
         "team",
         { workspaceType: "short", parentAgentId: "short" },
         {
-          resolveDefinitions: async () => [inheritedMember, presetMember],
+          resolveTeam: async () => roster([inheritedMember, presetMember]),
           resolveModel: async () => undefined,
           ...(isDwPresetEnabled ? { isDwPresetEnabled } : {})
         }
@@ -70,7 +78,7 @@ describe("agent team run mode", () => {
         "team",
         { workspaceType: "short", parentAgentId: "short" },
         {
-          resolveDefinitions: async () => [presetMember],
+          resolveTeam: async () => roster([presetMember]),
           resolveModel: async () => undefined
         }
       )
@@ -78,17 +86,17 @@ describe("agent team run mode", () => {
   });
 
   it("does not resolve team configuration in normal mode", async () => {
-    const resolveDefinitions = vi.fn(async () => [inheritedMember]);
+    const resolveTeam = vi.fn(async () => roster([inheritedMember]));
     const resolveModel = vi.fn(async () => runtimeConfig);
 
     await expect(
       resolveAgentTeamRuntime(
         "normal",
         { workspaceType: "short", parentAgentId: "short" },
-        { resolveDefinitions, resolveModel }
+        { resolveTeam, resolveModel }
       )
     ).resolves.toEqual({ subagentRuntimeConfigs: {} });
-    expect(resolveDefinitions).not.toHaveBeenCalled();
+    expect(resolveTeam).not.toHaveBeenCalled();
     expect(resolveModel).not.toHaveBeenCalled();
   });
 
@@ -101,93 +109,67 @@ describe("agent team run mode", () => {
       modelId: runtimeConfig.id,
       thinkingLevel: "high"
     };
-    const resolveDefinitions = vi.fn(async () => [
-      inheritedMember,
-      customMember
-    ]);
+    const resolveTeam = vi.fn(async () =>
+      roster([inheritedMember, customMember])
+    );
     const resolveModel = vi.fn(async () => runtimeConfig);
 
     await expect(
       resolveAgentTeamRuntime(
         "team",
         { workspaceType: "short", parentAgentId: "short" },
-        { resolveDefinitions, resolveModel }
+        { resolveTeam, resolveModel }
       )
     ).resolves.toEqual({
       subagentDefinitions: [inheritedMember, customMember],
       subagentRuntimeConfigs: { [runtimeConfig.id]: runtimeConfig }
     });
-    expect(resolveDefinitions).toHaveBeenCalledWith(
-      "short",
-      "short",
-      undefined
-    );
+    expect(resolveTeam).toHaveBeenCalledWith("short", "short", undefined);
     expect(resolveModel).toHaveBeenCalledWith(runtimeConfig.id);
   });
 
-  it("resolves members and parallelism for the book being written", async () => {
-    const resolveDefinitions = vi.fn(async () => [inheritedMember]);
-    const resolveParallelSubagents = vi.fn(async () => false);
-
-    await resolveAgentTeamRuntime(
-      "team",
-      { workspaceType: "long", parentAgentId: "long", bookId: "book-1" },
-      {
-        resolveDefinitions,
-        resolveModel: async () => undefined,
-        resolveParallelSubagents
-      }
-    );
-
-    expect(resolveDefinitions).toHaveBeenCalledWith("long", "long", "book-1");
-    expect(resolveParallelSubagents).toHaveBeenCalledWith("long", "book-1");
-  });
-
-  it("passes the enabled team's parallel switch only in team mode", async () => {
-    const resolveParallelSubagents = vi.fn(async () => true);
-    await expect(
-      resolveAgentTeamRuntime(
-        "team",
-        { workspaceType: "script", parentAgentId: "script" },
-        {
-          resolveDefinitions: async () => [inheritedMember],
-          resolveModel: async () => undefined,
-          resolveParallelSubagents
-        }
-      )
-    ).resolves.toEqual({
-      subagentDefinitions: [inheritedMember],
-      subagentRuntimeConfigs: {},
+  it("resolves the book's team, parallelism and instructions from the same snapshot", async () => {
+    const resolveTeam = vi.fn(async () => ({
+      ...roster(
+        [inheritedMember, presetMember],
+        [
+          {
+            teamName: "考据",
+            instructions: "仅在考据时调用。",
+            memberIds: [inheritedMember.id]
+          },
+          {
+            teamName: "推演",
+            instructions: "推演人物选择。",
+            memberIds: [presetMember.id]
+          }
+        ]
+      ),
       parallelSubagents: true
-    });
-    expect(resolveParallelSubagents).toHaveBeenCalledWith("script", undefined);
-
-    await expect(
-      resolveAgentTeamRuntime(
-        "team",
-        { workspaceType: "short", parentAgentId: "short" },
-        {
-          resolveDefinitions: async () => [inheritedMember],
-          resolveModel: async () => undefined,
-          resolveParallelSubagents: async () => false
-        }
-      )
-    ).resolves.toEqual({
-      subagentDefinitions: [inheritedMember],
-      subagentRuntimeConfigs: {}
-    });
-
-    resolveParallelSubagents.mockClear();
-    await resolveAgentTeamRuntime(
-      "normal",
-      { workspaceType: "short", parentAgentId: "short" },
-      {
-        resolveDefinitions: async () => [inheritedMember],
-        resolveModel: async () => undefined,
-        resolveParallelSubagents
-      }
+    }));
+    const target = {
+      workspaceType: "long",
+      parentAgentId: "long",
+      bookId: "book-1"
+    } as const;
+    const dependencies = { resolveTeam, resolveModel: async () => undefined };
+    const result = await resolveAgentTeamRuntime("team", target, dependencies);
+    expect(resolveTeam).toHaveBeenCalledExactlyOnceWith(
+      "long",
+      "long",
+      "book-1"
     );
-    expect(resolveParallelSubagents).not.toHaveBeenCalled();
+    expect(result.parallelSubagents).toBe(true);
+    expect(result.teamUsagePrompt).toContain("仅在考据时调用。");
+    expect(result.teamUsagePrompt).not.toContain("推演");
+    const withPreset = await resolveAgentTeamRuntime("team", target, {
+      ...dependencies,
+      isDwPresetEnabled: async () => true,
+      promptLocale: "en-US"
+    });
+    expect(withPreset.teamUsagePrompt).toContain("Team usage instructions");
+    expect(withPreset.teamUsagePrompt).toContain("推演人物选择。");
+    expect(withPreset.teamUsagePrompt).toContain(presetMember.name);
   });
 
   it("rejects team mode when the current agent has no enabled members", async () => {
@@ -196,7 +178,7 @@ describe("agent team run mode", () => {
         "team",
         { workspaceType: "long", parentAgentId: "long" },
         {
-          resolveDefinitions: async () => [],
+          resolveTeam: async () => roster([]),
           resolveModel: async () => undefined
         }
       )
@@ -211,13 +193,14 @@ describe("agent team run mode", () => {
           "team",
           { workspaceType: "long", parentAgentId: "long" },
           {
-            resolveDefinitions: async () => [
-              {
-                ...inheritedMember,
-                modelMode: "custom",
-                modelId: "deleted-model"
-              }
-            ],
+            resolveTeam: async () =>
+              roster([
+                {
+                  ...inheritedMember,
+                  modelMode: "custom",
+                  modelId: "deleted-model"
+                }
+              ]),
             resolveModel: async () => {
               if (result === "rejected") throw new ModelNotFoundError();
               return undefined;
@@ -237,9 +220,10 @@ describe("agent team run mode", () => {
         "team",
         { workspaceType: "long", parentAgentId: "long" },
         {
-          resolveDefinitions: async () => [
-            { ...inheritedMember, modelMode: "custom", modelId: "model" }
-          ],
+          resolveTeam: async () =>
+            roster([
+              { ...inheritedMember, modelMode: "custom", modelId: "model" }
+            ]),
           resolveModel: async () => {
             throw error;
           }
@@ -264,7 +248,7 @@ describe("agent team run mode", () => {
       "team",
       { workspaceType: "short", parentAgentId: "short" },
       {
-        resolveDefinitions: async () => [agOnlyMember],
+        resolveTeam: async () => roster([agOnlyMember]),
         resolveModel
       }
     );

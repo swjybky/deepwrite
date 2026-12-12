@@ -51,6 +51,7 @@ const member: ShortAgentSubagentDefinition = {
   modelMode: "inherit"
 };
 // Existing saved prompts must work without resetting the user's configuration.
+const usageInstructions = "仅在章卡定稿时委派规划员，讨论创意时由你回答。";
 const legacyPrompt =
   "You have exactly nine tools: list, read, create, edit, delete, query_linked_material_entries, load_skill, propose_continuity_commit, and ask_user_question.";
 
@@ -80,7 +81,17 @@ function response(delta: Record<string, unknown>, toolCall = false) {
 
 function harness(savedPrompt = legacyPrompt) {
   const runtime = new PiAgentRuntimeAdapter({ retryPolicy: { delaysMs: [] } });
-  const resolveMembers = vi.fn(async () => [member]);
+  const resolveMembers = vi.fn(async () => ({
+    members: [member],
+    parallelSubagents: true,
+    usage: [
+      {
+        teamName: "章卡组",
+        instructions: usageInstructions,
+        memberIds: [member.id]
+      }
+    ]
+  }));
   const longProfile = { ...profile("long"), systemPrompt: savedPrompt };
   let payload: AgentPromptCommandPayload | undefined;
   let runId = "";
@@ -120,7 +131,6 @@ function harness(savedPrompt = legacyPrompt) {
     requireLongAgentConfigStore: () => ({ resolve: async () => longProfile }),
     requireAgentTeamConfigStore: () => ({
       resolve: resolveMembers,
-      parallelSubagentsEnabled: async () => true,
       list: async () => ({
         builtinSubagents: {
           skill: { enabled: false, description: "" },
@@ -221,13 +231,24 @@ describe("long team from Main through the Agent utility to the provider", () => 
     expect(requests).toHaveLength(5);
     const names = (index: number) =>
       requests[index]!.tools.map(({ function: tool }) => tool.name);
-    const boundary = (index: number) =>
+    const systemPrompt = (index: number) =>
       requests[index]!.messages.filter(
         ({ role }) => role === "system" || role === "developer"
       )
         .map(({ content }) => content)
-        .join("\n")
-        .split("【本轮长篇工具边界】")[1];
+        .join("\n");
+    const boundary = (index: number) =>
+      systemPrompt(index).split("【本轮长篇工具边界】")[1];
+    for (const index of [1, 3]) {
+      expect(systemPrompt(index)).toContain(usageInstructions);
+      expect(systemPrompt(index)).toContain(
+        "「章卡组」（可用成员：章卡规划员）"
+      );
+    }
+    // Both normal-mode requests and the entire delegated request stay clean.
+    for (const index of [0, 2, 4]) {
+      expect(JSON.stringify(requests[index])).not.toContain(usageInstructions);
+    }
     expect(names(0)).not.toContain("spawn_subagent");
     expect(boundary(0)).toContain("本轮没有 spawn_subagent");
     expect(names(1)).toContain("spawn_subagent");

@@ -20,11 +20,5 @@ export default {
   antigravityTierInherit: "跟随主模型",
   antigravityTierFlashLite: "Flash Lite",
   antigravityTierFlash: "Flash",
-  antigravityTierPro: "Pro",
-  antigravityTierHintInherit: "使用当前主智能体的 Antigravity 模型与思考档位。",
-  antigravityTierHintFlashLite: "轻量极速档位，适合高频或简单子任务。",
-  antigravityTierHintFlash: "快速均衡档位，适合常规拆分与草拟子任务。",
-  antigravityTierHintPro: "复杂高阶档位，适合深度推演与复杂创作子任务。",
-  channelScopeHint:
-    "按当前主智能体通道自动匹配：基础通道只用基础槽位，Antigravity 通道只用 Antigravity 档位，未指定的通道自动跟随当前主模型。"
+  antigravityTierPro: "Pro"
 };

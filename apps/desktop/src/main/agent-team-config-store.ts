@@ -30,7 +30,7 @@ import {
   ShortWorkspaceAgentIdSchema,
   type LongAgentId,
   type MysteryAgentId,
-  activeAgentTeamMembers,
+  activeAgentTeamRoster,
   activeAgentTeams,
   activeAgentTeamsParallel,
   withoutAgentTeamBindings,
@@ -46,7 +46,7 @@ import {
   type AgentTeamProfileSetEnabledInput,
   type AgentTeamProfileTargetInput,
   type AgentTeamWorkspaceType,
-  type ShortAgentSubagentDefinition,
+  type AgentTeamRoster,
   type WorkspaceAgentId,
   withAgentTeamEnabled
 } from "@deepwrite/contracts";
@@ -608,9 +608,8 @@ export class AgentTeamConfigStore {
     rawParentAgentId:
       WorkspaceAgentId | LongAgentId | AcademicAgentId | MysteryAgentId,
     bookId?: string
-  ): Promise<ShortAgentSubagentDefinition[]> {
+  ): Promise<AgentTeamRoster & { parallelSubagents: boolean }> {
     const active = activeAgentTeams(await this.list(), workspaceType, bookId);
-    if (active.source === "enabled" && active.teams.length === 0) return [];
     const parentAgentId =
       workspaceType === "long"
         ? LongAgentIdSchema.parse(rawParentAgentId)
@@ -621,7 +620,7 @@ export class AgentTeamConfigStore {
             : workspaceType === "script"
               ? ScriptWorkspaceAgentIdSchema.parse(rawParentAgentId)
               : ShortWorkspaceAgentIdSchema.parse(rawParentAgentId);
-    const members = activeAgentTeamMembers(active, parentAgentId);
+    const { members, usage } = activeAgentTeamRoster(active, parentAgentId);
     if (active.source === "bound" && members.length === 0) {
       throw new Error(
         "本作品绑定的智能体团队已失效或没有当前智能体可用的成员，请在作品菜单的“团队绑定”中调整。"
@@ -636,17 +635,11 @@ export class AgentTeamConfigStore {
         `本作品绑定的团队合计 ${members.length} 个成员，超过单次运行 ${maxCount} 个的上限，请减少绑定的团队或关闭部分成员。`
       );
     }
-    return members;
-  }
-
-  /** Team-wide parallel switch of the teams active for this book. */
-  async parallelSubagentsEnabled(
-    workspaceType: AgentTeamWorkspaceType,
-    bookId?: string
-  ): Promise<boolean> {
-    return activeAgentTeamsParallel(
-      activeAgentTeams(await this.list(), workspaceType, bookId)
-    );
+    return {
+      members,
+      usage,
+      parallelSubagents: activeAgentTeamsParallel(active)
+    };
   }
 
   private requireTeam(

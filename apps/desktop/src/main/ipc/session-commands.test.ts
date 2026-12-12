@@ -259,8 +259,7 @@ function teamFixture(
       resolveForWorkspace: async () => shortProfile()
     }),
     requireAgentTeamConfigStore: () => ({
-      resolve: async () => members,
-      parallelSubagentsEnabled: async () => false,
+      resolve: async () => ({ members, usage: [], parallelSubagents: false }),
       // Built-in managers off: no management context is attached.
       list: async () => ({
         builtinSubagents: {

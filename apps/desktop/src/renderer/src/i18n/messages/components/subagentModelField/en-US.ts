@@ -20,15 +20,5 @@ export default {
   antigravityTierInherit: "Follow primary",
   antigravityTierFlashLite: "Flash Lite",
   antigravityTierFlash: "Flash",
-  antigravityTierPro: "Pro",
-  antigravityTierHintInherit:
-    "Inherits the primary agent's Antigravity model and thinking level.",
-  antigravityTierHintFlashLite:
-    "Lightest and fastest tier for simple or high-volume subtasks.",
-  antigravityTierHintFlash:
-    "Fast balanced tier for routine subtasks and drafts.",
-  antigravityTierHintPro:
-    "Strongest tier for complex reasoning and demanding creative subtasks.",
-  channelScopeHint:
-    "Scoped to the active primary channel: base runs use only the base slot, Antigravity runs use only the Antigravity tier, and unset slots follow that channel's primary model."
+  antigravityTierPro: "Pro"
 };

@@ -103,7 +103,6 @@ const advancedSummary = computed(() => {
           :maxlength="SHORT_AGENT_SUBAGENT_NAME_MAX_LENGTH"
           :disabled="disabled"
           :readonly="Boolean(readOnly)"
-          :placeholder="t('forExampleContinuityReview')"
         />
       </label>
       <label class="form-field">
@@ -114,7 +113,6 @@ const advancedSummary = computed(() => {
           :maxlength="SHORT_AGENT_SUBAGENT_DESCRIPTION_MAX_LENGTH"
           :disabled="disabled"
           :readonly="Boolean(readOnly)"
-          :placeholder="t('describeTheTasksItHandlesSoThePrimaryAgent')"
         />
       </label>
     </section>
@@ -135,7 +133,6 @@ const advancedSummary = computed(() => {
         :disabled="disabled"
         :readonly="Boolean(readOnly)"
         spellcheck="false"
-        :placeholder="t('defineTheSubagentSRoleMethodsAndHandoffRequirements')"
       />
     </section>
 
@@ -340,11 +337,6 @@ const advancedSummary = computed(() => {
 .prompt-input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
-}
-.form-field input::placeholder,
-.form-field textarea::placeholder,
-.prompt-input::placeholder {
-  color: var(--text-tertiary);
 }
 .editor-footer {
   display: flex;

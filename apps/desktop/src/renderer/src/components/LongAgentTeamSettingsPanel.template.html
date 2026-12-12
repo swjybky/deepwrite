@@ -22,16 +22,16 @@
 </div>
 
 <div v-else class="team-editor">
-  <AgentTeamParallelSwitch
-    v-model="draftParallelSubagents"
-    :disabled="formDisabled || Boolean(readOnly)"
+  <AgentTeamOptions
+    v-model:parallel-subagents="draftParallelSubagents"
+    v-model:usage-instructions="draftUsageInstructions"
+    :disabled="formDisabled"
+    :read-only="Boolean(readOnly)"
   />
 
   <AgentTeamSubagentSection
     :count="activeTeam.subagents.length"
     :limit="LONG_AGENT_SUBAGENT_MAX_COUNT"
-    :description="PARENT_AGENT_DESCRIPTION"
-    :note="t('subagentsUseThePrimaryAgentSModelByDefault')"
     :disabled="formDisabled"
     :read-only="Boolean(readOnly)"
     :limit-reached="activeTeam.subagents.length >= LONG_AGENT_SUBAGENT_MAX_COUNT"

@@ -20,7 +20,7 @@ import {
 } from "@deepwrite/contracts/renderer";
 import { computed, ref } from "vue";
 import { uiMessage } from "../ui-feedback";
-import AgentTeamParallelSwitch from "./AgentTeamParallelSwitch.vue";
+import AgentTeamOptions from "./AgentTeamOptions.vue";
 import AgentTeamSaveBar from "./AgentTeamSaveBar.vue";
 import AgentTeamSubagentCard from "./AgentTeamSubagentCard.vue";
 import AgentTeamSubagentEditor from "./AgentTeamSubagentEditor.vue";
@@ -71,20 +71,22 @@ const emit = defineEmits<{
   authoringReset: [];
 }>();
 
-const PARENT_AGENT_DESCRIPTION = computed(() =>
-  t("configureSpecialistAssistantsForWorldbuildingCharactersPlotManuscriptAnd")
-);
-
 const parentAgentId: LongAgentId = LONG_AGENT_IDS[0];
 const editingSubagentId = ref<string | null>(null);
-const { draftTeams, draftParallelSubagents, dirty, discardChanges } =
-  useAgentTeamDraft<LongAgentId>({
-    settings: () => props.settings,
-    onReseed: () => {
-      editingSubagentId.value = null;
-    },
-    onDirtyChange: (value) => emit("dirtyChange", value)
-  });
+const {
+  draftTeams,
+  draftParallelSubagents,
+  draftUsageInstructions,
+  savedOptions,
+  dirty,
+  discardChanges
+} = useAgentTeamDraft<LongAgentId>({
+  settings: () => props.settings,
+  onReseed: () => {
+    editingSubagentId.value = null;
+  },
+  onDirtyChange: (value) => emit("dirtyChange", value)
+});
 const loadFromSkillOpen = ref(false);
 const addFromPresetOpen = ref(false);
 const dwPresetEnabled = useDwPresetEnabled();
@@ -273,7 +275,7 @@ function saveSettings(): void {
   }
   const parsed = LongAgentTeamSettingsInputSchema.safeParse({
     workspaceType: "long",
-    parallelSubagents: draftParallelSubagents.value,
+    ...savedOptions.value,
     teams: LONG_AGENT_IDS.map((parentAgentId) => {
       const team = draftTeams.value.find(
         (candidate) => candidate.parentAgentId === parentAgentId
@@ -303,12 +305,13 @@ function saveSettings(): void {
 }
 // Expose bindings used by the separate editor template.
 defineExpose({
-  AgentTeamParallelSwitch,
+  AgentTeamOptions,
   AgentTeamSaveBar,
   AgentTeamSubagentCard,
   AgentTeamSubagentEditor,
   AgentTeamSubagentSection,
   draftParallelSubagents,
+  draftUsageInstructions,
   AddDwPresetMemberDialog,
   DwPresetMemberEditor,
   showAddFromPreset,
@@ -316,7 +319,6 @@ defineExpose({
   confirmAddFromPreset,
   LONG_AGENT_SUBAGENT_MAX_COUNT,
   LoadSubagentFromSkillDialog,
-  PARENT_AGENT_DESCRIPTION,
   parentAgentLabel,
   dirty,
   antigravityChannelEnabled,

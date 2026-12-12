@@ -4,6 +4,7 @@
   "workspaceType": "long",
   "settings": {
     "workspaceType": "long",
+    "usageInstructions": "讨论创意或解答问题时，由你直接回应。需要创作或审稿时，只委派与当前任务相关的成员。\n开书时按需请世界观设计、人物设计和剧情推进协作。写正文前，先让章卡设计准备章卡，经过设计审查后再交给正文写手。完稿后按需安排正文审查、精修与去AI，批次结束时请连续性账本核对进度。",
     "parallelSubagents": false,
     "teams": [
       {

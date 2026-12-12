@@ -269,6 +269,8 @@ export const AgentPromptCommandPayloadSchema =
     libraryManagement: LibraryManagementRuntimeContextSchema.optional(),
     teamManagement: TeamManagementRuntimeContextSchema.optional(),
     subagentDefinitions: ShortAgentSubagentDefinitionsSchema.optional(),
+    /** Main resolves these preferences only for the active writing team. */
+    teamUsagePrompt: z.string().trim().min(1).optional(),
     /**
      * Runtime-only map of model config id → resolved provider config for
      * subagents that use `modelMode: "custom"`. Never persisted with teams.
@@ -348,6 +350,16 @@ export const AgentPromptCommandPayloadSchema =
           message:
             "Library management must be bound to the active writing work."
         });
+    }
+    if (
+      value.teamUsagePrompt &&
+      !value.subagentDefinitions?.some((member) => member.enabled)
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["teamUsagePrompt"],
+        message: "Team usage instructions require an available team member."
+      });
     }
     if (value.parallelSubagents && value.subagentDefinitions === undefined) {
       context.addIssue({

@@ -372,16 +372,19 @@ describe("AgentTeamConfigStore", () => {
     const mysteryTeam = profileOfType(upgraded, "mystery");
     expect(mysteryTeam.name).toBe("默认剧本杀团队");
     expect(upgraded.enabledTeamIds).toEqual({ short: "team_short_1" });
-    expect(await store.resolve("mystery", "mystery")).toEqual([]);
+    expect((await store.resolve("mystery", "mystery")).members).toEqual([]);
 
     await store.setEnabled({ teamId: mysteryTeam.id, enabled: true });
-    const resolved = await store.resolve("mystery", "mystery");
+    const { members: resolved } = await store.resolve("mystery", "mystery");
     expect(resolved).toEqual([]);
 
     const editedSettings = structuredClone(mysteryTeam.settings);
     editedSettings.teams[0]!.subagents[0]!.enabled = true;
     await store.save({ teamId: mysteryTeam.id, settings: editedSettings });
-    const activeMembers = await store.resolve("mystery", "mystery");
+    const { members: activeMembers } = await store.resolve(
+      "mystery",
+      "mystery"
+    );
     expect(activeMembers.map((m) => m.id)).toContain("role_script_writer");
 
     await store.setEnabled({ teamId: mysteryTeam.id, enabled: false });
@@ -470,13 +473,13 @@ describe("AgentTeamConfigStore", () => {
     });
     await store.save({ teamId: second.id, settings });
 
-    expect(await store.resolve("short", "short")).toEqual([]);
+    expect((await store.resolve("short", "short")).members).toEqual([]);
     const enabled = await store.setEnabled({
       teamId: second.id,
       enabled: true
     });
     expect(enabled.enabledTeamIds.short).toBe(second.id);
-    expect(await store.resolve("short", "short")).toEqual([
+    expect((await store.resolve("short", "short")).members).toEqual([
       expect.objectContaining({ id: "reviewer" })
     ]);
     await expect(store.delete({ teamId: second.id })).rejects.toThrow(
@@ -502,10 +505,12 @@ describe("AgentTeamConfigStore", () => {
       settings: { ...structuredClone(team.settings), parallelSubagents: true }
     });
 
-    expect(await store.parallelSubagentsEnabled("long")).toBe(false);
+    expect((await store.resolve("long", "long")).parallelSubagents).toBe(false);
     await store.setEnabled({ teamId: team.id, enabled: true });
-    expect(await store.parallelSubagentsEnabled("long")).toBe(true);
-    expect(await store.parallelSubagentsEnabled("short")).toBe(false);
+    expect((await store.resolve("long", "long")).parallelSubagents).toBe(true);
+    expect((await store.resolve("short", "short")).parallelSubagents).toBe(
+      false
+    );
     expect(
       profileOfType(await store.list(), "long", "并行团队").settings
         .parallelSubagents
@@ -655,7 +660,11 @@ describe("AgentTeamConfigStore", () => {
     expect(reloaded.enabledTeamIds.long).toBe(
       BUILTIN_TEAM_BASIC_LONG_DEFAULT_ID
     );
-    const resolved = await store.resolve("long", "long", "long-book-1");
+    const { members: resolved } = await store.resolve(
+      "long",
+      "long",
+      "long-book-1"
+    );
     expect(resolved).toHaveLength(9);
     expect(resolved.map((member) => member.id)).toEqual(
       builtinTeam.settings.teams[0]!.subagents.map((member) => member.id)

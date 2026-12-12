@@ -38,9 +38,7 @@ export const academicAgentT = registerFeatureMessages("academicAgent", {
     savedSuccess: "已保存学术主创智能体设置，将在下一轮对话生效。",
     saveFailed: "保存学术智能体设置失败。",
     restoredSuccess: "学术主创智能体已恢复默认配置。",
-    restoreFailed: "恢复默认配置失败。",
-    parentAgentDesc:
-      "为学术主创智能体配置文献整理、闭卷撰稿、同行审稿、引用一致性核查与学术润色专员。"
+    restoreFailed: "恢复默认配置失败。"
   },
   "en-US": {
     tabLabel: "Academic",
@@ -80,8 +78,6 @@ export const academicAgentT = registerFeatureMessages("academicAgent", {
     savedSuccess: "Saved academic agent settings for subsequent turns.",
     saveFailed: "Failed to save academic agent settings.",
     restoredSuccess: "Restored default academic agent settings.",
-    restoreFailed: "Failed to restore default academic agent settings.",
-    parentAgentDesc:
-      "Configure specialist assistants for literature curation, section drafting, peer review, citation auditing, and academic polishing."
+    restoreFailed: "Failed to restore default academic agent settings."
   }
 });

@@ -362,9 +362,9 @@ export function agentTeamDraftSignature(
         const custom = savedModel.modelMode === "custom";
         return [
           subagent.id,
-          subagent.name,
-          subagent.description,
-          subagent.systemPrompt,
+          subagent.name.trim(),
+          subagent.description.trim(),
+          subagent.systemPrompt.trim(),
           subagent.enabled,
           subagent.agentMode ?? "standard",
           savedWebSearchField(subagent.webSearchMode).webSearchMode ?? null,

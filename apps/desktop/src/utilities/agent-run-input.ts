@@ -147,6 +147,9 @@ export function createAgentRunInput(
       ? { subagentRuntimeConfigs: payload.subagentRuntimeConfigs }
       : {}),
     ...(payload.parallelSubagents ? { parallelSubagents: true } : {}),
+    ...(payload.teamUsagePrompt
+      ? { teamUsagePrompt: payload.teamUsagePrompt }
+      : {}),
     ...(payload.libraryManagement && context
       ? {
           libraryManagement: payload.libraryManagement,

@@ -1,14 +1,6 @@
 <section class="agent-team-settings" :aria-label="t('agentTeams')">
   <header v-if="!workspaceType" class="panel-header">
     <h2 id="agent-team-title">{{ t('agentTeams') }}</h2>
-    <p>
-      {{ activeWorkspaceType === "long" ?
-      t('configureSpecialistSubagentsForEachPrimaryAgentInAdvance') :
-      t('configureSpecialistSubagentsForTheUnifiedValueAgent', { arg0:
-      activeWorkspaceType === "script" ? t('screenplay') : activeWorkspaceType
-      === "academic" ? academicAgentT('tabLabel') : activeWorkspaceType ===
-      "mystery" ? mysteryLabels('murderMystery') : t('shortStory') }) }}
-    </p>
   </header>
   <p v-if="!runtimeAvailable" class="runtime-note" role="status">
     {{ t('thisEnvironmentSupportsViewingOnlyUseTheDeepWriteDesktop') }}
@@ -153,16 +145,16 @@
       </button>
     </nav>
 
-    <AgentTeamParallelSwitch
-      v-model="draftParallelSubagents"
-      :disabled="formDisabled || Boolean(readOnly)"
+    <AgentTeamOptions
+      v-model:parallel-subagents="draftParallelSubagents"
+      v-model:usage-instructions="draftUsageInstructions"
+      :disabled="formDisabled"
+      :read-only="Boolean(readOnly)"
     />
 
     <AgentTeamSubagentSection
       :count="activeTeam.subagents.length"
       :limit="activeSubagentLimit"
-      :description="activeParentMeta.description"
-      :note="t('subagentsUseThePrimaryAgentSModelByDefault')"
       :disabled="formDisabled"
       :read-only="Boolean(readOnly)"
       :limit-reached="activeTeam.subagents.length >= activeSubagentLimit"

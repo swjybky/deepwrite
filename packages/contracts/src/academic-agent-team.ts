@@ -6,6 +6,7 @@ import {
 } from "./academic-agent-settings";
 import {
   AgentTeamParallelSubagentsSchema,
+  AgentTeamUsageInstructionsSchema,
   ShortAgentSubagentDefinitionSchema,
   type ShortAgentSubagentDefinition
 } from "./agent-team";
@@ -77,6 +78,7 @@ const AcademicAgentTeamSchema = z.object({
 export const AcademicAgentTeamSettingsSchema = z
   .object({
     workspaceType: z.literal("academic"),
+    usageInstructions: AgentTeamUsageInstructionsSchema,
     parallelSubagents: AgentTeamParallelSubagentsSchema,
     teams: z.array(AcademicAgentTeamSchema).length(ACADEMIC_AGENT_IDS.length)
   })

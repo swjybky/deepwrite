@@ -12,6 +12,8 @@ interface DraftTeam<ParentId extends string> {
 }
 
 interface TeamSettingsLike<ParentId extends string> {
+  workspaceType: string;
+  usageInstructions?: string | undefined;
   parallelSubagents?: boolean;
   teams: readonly {
     parentAgentId: ParentId;
@@ -66,44 +68,71 @@ export function useAgentTeamDraft<ParentId extends string>(options: {
 }) {
   const draftTeams = ref([]) as Ref<DraftTeam<ParentId>[]>;
   const draftParallelSubagents = ref(false);
+  const draftUsageInstructions = ref("");
+  const savedOptions = computed(() => {
+    const usageInstructions = draftUsageInstructions.value.trim();
+    return {
+      ...(usageInstructions ? { usageInstructions } : {}),
+      parallelSubagents: draftParallelSubagents.value
+    };
+  });
+  // Typing a usage note should not reserialize every member's system prompt.
+  const baselineInstructions = ref("");
   const baselineSignature = ref("");
-  let seeded = false;
+  const draftSignature = computed(() =>
+    agentTeamDraftSignature(draftParallelSubagents.value, draftTeams.value)
+  );
+
+  function matchesDraft(signature: string, instructions: string): boolean {
+    return (
+      instructions === draftUsageInstructions.value.trim() &&
+      signature === draftSignature.value
+    );
+  }
+
   const dirty = computed(
-    () =>
-      agentTeamDraftSignature(
-        draftParallelSubagents.value,
-        draftTeams.value
-      ) !== baselineSignature.value
+    () => !matchesDraft(baselineSignature.value, baselineInstructions.value)
   );
 
   function syncDraft(force = false): void {
     const settings = options.settings();
     const parallel = settings?.parallelSubagents ?? false;
+    const instructions = settings?.usageInstructions?.trim() ?? "";
     const teams = settings ? cloneAgentTeams(settings.teams) : [];
     const signature = agentTeamDraftSignature(parallel, teams);
-    if (!force && seeded && signature === baselineSignature.value) return;
-    if (
-      !force &&
-      seeded &&
-      dirty.value &&
-      signature !==
-        agentTeamDraftSignature(draftParallelSubagents.value, draftTeams.value)
-    ) {
-      return;
+    if (!force && baselineSignature.value) {
+      if (
+        signature === baselineSignature.value &&
+        instructions === baselineInstructions.value
+      )
+        return;
+      if (dirty.value && !matchesDraft(signature, instructions)) return;
     }
-    seeded = true;
+    baselineInstructions.value = instructions;
+    draftUsageInstructions.value = instructions;
     draftParallelSubagents.value = parallel;
     draftTeams.value = teams;
     baselineSignature.value = signature;
     options.onReseed();
   }
 
-  watch(options.settings, () => syncDraft(), { immediate: true, deep: true });
-  watch(dirty, options.onDirtyChange, { immediate: true });
+  watch(
+    options.settings,
+    (settings, previous) =>
+      syncDraft(settings?.workspaceType !== previous?.workspaceType),
+    { immediate: true, deep: true }
+  );
+  watch(
+    [dirty, () => options.settings()?.workspaceType],
+    ([value]) => options.onDirtyChange(value),
+    { immediate: true }
+  );
 
   return {
     draftTeams,
     draftParallelSubagents,
+    draftUsageInstructions,
+    savedOptions,
     dirty,
     discardChanges: () => syncDraft(true)
   };

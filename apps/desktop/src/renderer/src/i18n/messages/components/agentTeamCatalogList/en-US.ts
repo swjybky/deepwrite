@@ -16,8 +16,6 @@ export default {
   screenplay: "Screenplay",
   novel: "Novel",
   noTeamsYet: "No teams here yet",
-  createATeamOrInstallADownloadedOne:
-    "Create a team, or import a JSON configuration or ZIP team package.",
   subagentsMessage: "{arg0} subagents",
   parallelOn: "Parallel on",
   parallelOff: "Parallel off",

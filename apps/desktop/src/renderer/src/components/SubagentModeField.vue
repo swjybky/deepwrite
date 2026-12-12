@@ -21,12 +21,6 @@ function modeOptions(): { value: SubagentAgentMode; label: string }[] {
     label: SUBAGENT_AGENT_MODE_LABELS[value]
   }));
 }
-
-function modeHint(value: SubagentAgentMode): string {
-  if (value === "pure-read") return t("pureReadHint");
-  if (value === "pure-bare") return t("pureBareHint");
-  return t("standardHint");
-}
 </script>
 
 <template>
@@ -39,7 +33,6 @@ function modeHint(value: SubagentAgentMode): string {
       :label="t('subagentRunMode')"
       :disabled="disabled"
     />
-    <p class="mode-hint">{{ modeHint(mode) }}</p>
   </div>
 </template>
 
@@ -53,11 +46,5 @@ function modeHint(value: SubagentAgentMode): string {
   color: var(--text-secondary);
   font-size: 0.821429rem;
   font-weight: 620;
-}
-.mode-hint {
-  margin: 0;
-  color: var(--text-tertiary);
-  font-size: 0.785714rem;
-  line-height: 1.5;
 }
 </style>

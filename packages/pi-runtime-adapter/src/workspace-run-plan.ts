@@ -92,19 +92,14 @@ export function planWorkspaceRun(
         onContextCompacted: context.onContextCompacted,
         onWriteApprovalSettled: context.onWriteApprovalSettled
       });
+      const toolNames = tools.map((tool) => tool.name);
       return {
         systemPrompt: [
-          buildEffectiveSystemPrompt(
-            options.basePrompt,
-            input,
-            tools.map((tool) => tool.name)
-          ),
+          buildEffectiveSystemPrompt(options.basePrompt, input, toolNames),
+          toolNames.includes("spawn_subagent") ? input.teamUsagePrompt : "",
           libraryManagementParentPrompt(input),
           teamManagementParentPrompt(input),
-          dwPresetParentPrompt(
-            input,
-            tools.map((tool) => tool.name)
-          ),
+          dwPresetParentPrompt(input, toolNames),
           input.longAgentProfile && input.workspaceContext?.longWorkspace
             ? buildLongRuntimeToolBoundary(tools, input.promptLocale)
             : ""

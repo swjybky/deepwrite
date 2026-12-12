@@ -370,26 +370,36 @@ it("starts a long Antigravity run with the current profile, scoped materials and
       return { status: "accepted", requestId: command.id, payload };
     }
   );
-  const resolveTeam = vi.fn(async () => [
-    {
-      id: "chapter_writer",
-      name: "Chapter writer",
-      description: "Writes chapters",
-      systemPrompt: "Write the chapter",
-      enabled: true,
-      agentMode: "standard",
-      modelMode: "inherit"
-    },
-    {
-      id: "draft_reviewer",
-      name: "Draft reviewer",
-      description: "Reviews drafts",
-      systemPrompt: "Review the draft",
-      enabled: true,
-      agentMode: "pure-read",
-      modelMode: "inherit"
-    }
-  ]);
+  const resolveTeam = vi.fn(async () => ({
+    usage: [
+      {
+        teamName: "Editorial",
+        instructions: "Review only on request.",
+        memberIds: ["draft_reviewer"]
+      }
+    ],
+    parallelSubagents: false,
+    members: [
+      {
+        id: "chapter_writer",
+        name: "Chapter writer",
+        description: "Writes chapters",
+        systemPrompt: "Write the chapter",
+        enabled: true,
+        agentMode: "standard",
+        modelMode: "inherit"
+      },
+      {
+        id: "draft_reviewer",
+        name: "Draft reviewer",
+        description: "Reviews drafts",
+        systemPrompt: "Review the draft",
+        enabled: true,
+        agentMode: "pure-read",
+        modelMode: "inherit"
+      }
+    ]
+  }));
   const requireAgentTeamConfigStore = () => ({ resolve: resolveTeam });
   const ctx = {
     activeRuns: new Map(),
@@ -431,6 +441,11 @@ it("starts a long Antigravity run with the current profile, scoped materials and
     ]
   });
   expect(resolveTeam).toHaveBeenCalledWith("long", id, longWorkspace.bookId);
+  expect(prepare.payload.instructions).toContain("Review only on request.");
+  expect(prepare.payload.rules).not.toContain("Review only on request.");
+  expect(JSON.stringify(prepare.payload.members)).not.toContain(
+    "Review only on request."
+  );
   assert(prepare.payload.workType === "long");
   expect(prepare.payload.rules).toContain(
     "Draft reviewer: no DeepWrite tools; returns results only"
@@ -1183,7 +1198,11 @@ it("gates DW preset team members behind experimentalDwPreset when launching Anti
     supervisor: { requestCommand },
     requireWorkspaceAgentConfigStore: () => store,
     requireAgentTeamConfigStore: () => ({
-      resolve: async () => [normalMember, presetMember]
+      resolve: async () => ({
+        members: [normalMember, presetMember],
+        usage: [],
+        parallelSubagents: false
+      })
     }),
     requireGeneralSettingsStore: () => ({
       list: async () => ({ settings: { experimentalDwPreset } })

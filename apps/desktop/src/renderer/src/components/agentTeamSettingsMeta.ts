@@ -1,6 +1,5 @@
 import { createScopedTranslator } from "../i18n";
 import { academicTreeT } from "./academic/academicTreeLabels";
-import { academicAgentT } from "./academic/academicAgentLabels";
 import type {
   AcademicAgentId,
   BuiltInReasoningLevel,
@@ -14,16 +13,12 @@ const t = createScopedTranslator("components.agentTeamSettingsMeta");
 export interface ParentAgentMeta {
   id: WorkspaceAgentId | AcademicAgentId;
   label: string;
-  description: string;
 }
 
 export const ACADEMIC_PARENT_AGENT = {
   id: "academic",
   get label() {
     return academicTreeT("academicAgent");
-  },
-  get description() {
-    return academicAgentT("parentAgentDesc");
   }
 } as const satisfies ParentAgentMeta;
 
@@ -31,9 +26,6 @@ export const SHORT_PARENT_AGENT = {
   id: "short",
   get label() {
     return t("shortStoryAgent");
-  },
-  get description() {
-    return t("configureSpecialistAssistantsForTheUnifiedShortStoryAgent");
   }
 } as const satisfies ParentAgentMeta;
 
@@ -42,9 +34,6 @@ export const SCRIPT_PARENT_AGENTS = [
     id: "script",
     get label() {
       return t("screenplayAgent");
-    },
-    get description() {
-      return t("configureSpecialistAssistantsForTheUnifiedScreenplayAgentTo");
     }
   }
 ] as const satisfies readonly ParentAgentMeta[];

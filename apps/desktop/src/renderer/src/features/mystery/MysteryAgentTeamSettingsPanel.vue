@@ -11,7 +11,7 @@ import {
   type ShortAgentSubagentDefinition
 } from "@deepwrite/contracts/renderer";
 import { computed, ref } from "vue";
-import AgentTeamParallelSwitch from "../../components/AgentTeamParallelSwitch.vue";
+import AgentTeamOptions from "../../components/AgentTeamOptions.vue";
 import AgentTeamSaveBar from "../../components/AgentTeamSaveBar.vue";
 import AgentTeamSubagentCard from "../../components/AgentTeamSubagentCard.vue";
 import AgentTeamSubagentEditor from "../../components/AgentTeamSubagentEditor.vue";
@@ -45,14 +45,20 @@ const emit = defineEmits<{
 
 const parentAgentId: MysteryAgentId = MYSTERY_AGENT_IDS[0];
 const editingSubagentId = ref<string | null>(null);
-const { draftTeams, draftParallelSubagents, dirty, discardChanges } =
-  useAgentTeamDraft<MysteryAgentId>({
-    settings: () => props.settings,
-    onReseed: () => {
-      editingSubagentId.value = null;
-    },
-    onDirtyChange: (value) => emit("dirtyChange", value)
-  });
+const {
+  draftTeams,
+  draftParallelSubagents,
+  draftUsageInstructions,
+  savedOptions,
+  dirty,
+  discardChanges
+} = useAgentTeamDraft<MysteryAgentId>({
+  settings: () => props.settings,
+  onReseed: () => {
+    editingSubagentId.value = null;
+  },
+  onDirtyChange: (value) => emit("dirtyChange", value)
+});
 let generatedIdSequence = 0;
 
 const formDisabled = computed(
@@ -148,7 +154,7 @@ function saveSettings(): void {
   }
   const parsed = MysteryAgentTeamSettingsSchema.safeParse({
     workspaceType: "mystery",
-    parallelSubagents: draftParallelSubagents.value,
+    ...savedOptions.value,
     teams: MYSTERY_AGENT_IDS.map((pid) => {
       const team = draftTeams.value.find(
         (candidate) => candidate.parentAgentId === pid
@@ -205,15 +211,15 @@ function saveSettings(): void {
     {{ mysteryT("emptyTitle") }}
   </div>
   <div v-else class="team-editor">
-    <AgentTeamParallelSwitch
-      v-model="draftParallelSubagents"
-      :disabled="formDisabled || Boolean(readOnly)"
+    <AgentTeamOptions
+      v-model:parallel-subagents="draftParallelSubagents"
+      v-model:usage-instructions="draftUsageInstructions"
+      :disabled="formDisabled"
+      :read-only="Boolean(readOnly)"
     />
     <AgentTeamSubagentSection
       :count="activeTeam.subagents.length"
       :limit="LONG_AGENT_SUBAGENT_MAX_COUNT"
-      :description="mysteryT('teamPanelSubtitle')"
-      :note="mysteryT('subagentModePureBare')"
       :disabled="formDisabled"
       :read-only="Boolean(readOnly)"
       :limit-reached="

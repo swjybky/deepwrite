@@ -46,6 +46,14 @@ export const SUBAGENT_TASK_BATCH_MAX_COUNT = 60;
  */
 export const AgentTeamParallelSubagentsSchema = z.boolean().default(false);
 
+/** Optional delegation preferences for the primary agent of this team. */
+export const AGENT_TEAM_USAGE_INSTRUCTIONS_MAX_LENGTH = 20_000;
+export const AgentTeamUsageInstructionsSchema = z
+  .string()
+  .trim()
+  .max(AGENT_TEAM_USAGE_INSTRUCTIONS_MAX_LENGTH)
+  .optional();
+
 export const ShortAgentSubagentDefinitionSchema = z
   .object({
     id: z
@@ -182,6 +190,7 @@ function validateCompleteAgentTeams(
 export const AgentTeamSettingsSchema = z
   .object({
     workspaceType: z.literal("short"),
+    usageInstructions: AgentTeamUsageInstructionsSchema,
     parallelSubagents: AgentTeamParallelSubagentsSchema,
     teams: z.array(AgentTeamSchema).length(SHORT_WORKSPACE_AGENT_IDS.length)
   })
@@ -234,6 +243,7 @@ function validateCompleteScriptAgentTeams(
 export const ScriptAgentTeamSettingsSchema = z
   .object({
     workspaceType: z.literal("script"),
+    usageInstructions: AgentTeamUsageInstructionsSchema,
     parallelSubagents: AgentTeamParallelSubagentsSchema,
     teams: z
       .array(ScriptAgentTeamSchema)

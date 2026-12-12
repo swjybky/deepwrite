@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { removeDraftSubagent } from "./useAgentTeamDraft";
+import { removeDraftSubagent, useAgentTeamDraft } from "./useAgentTeamDraft";
 import { registerFeatureMessages } from "../i18n";
 import agentTeamSettingsPanelZh from "../i18n/messages/components/agentTeamSettingsPanel/zh-CN";
 import agentTeamSettingsPanelEn from "../i18n/messages/components/agentTeamSettingsPanel/en-US";
@@ -35,7 +35,7 @@ import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { mysteryLabels } from "../features/mystery/mysterySharedLabels";
 import { uiMessage } from "../ui-feedback";
 import { academicAgentT } from "./academic/academicAgentLabels";
-import AgentTeamParallelSwitch from "./AgentTeamParallelSwitch.vue";
+import AgentTeamOptions from "./AgentTeamOptions.vue";
 import AgentTeamSaveBar from "./AgentTeamSaveBar.vue";
 import AgentTeamSubagentCard from "./AgentTeamSubagentCard.vue";
 import AgentTeamSubagentEditor from "./AgentTeamSubagentEditor.vue";
@@ -54,14 +54,12 @@ import {
   SHORT_PARENT_AGENT
 } from "./agentTeamSettingsMeta";
 import {
-  agentTeamDraftSignature,
-  clonedSubagentModelFields,
   createCopiedSubagent,
   savedSubagentModelFields,
   savedWebSearchField,
   validateAgentTeamDraft
 } from "./agentTeamSettingsEditorHelpers";
-import { clonedDrawField, savedDrawField } from "./agentTeamDrawDraft";
+import { savedDrawField } from "./agentTeamDrawDraft";
 import { useAntigravityEnabled } from "./useAntigravityEnabled";
 import { useDwPresetEnabled } from "./useDwPresetEnabled";
 import { useSubagentModelConfig } from "./useSubagentModelConfig";
@@ -122,12 +120,6 @@ const activeParentAgentId = ref<ParentId>(SHORT_PARENT_AGENT.id);
 const activeWorkspaceType = ref<AgentTeamWorkspaceType>(
   props.workspaceType ?? "short"
 );
-type EditableTeam = {
-  parentAgentId: ParentId;
-  subagents: ShortAgentSubagentDefinition[];
-};
-const draftTeams = ref<EditableTeam[]>([]);
-const draftParallelSubagents = ref(false);
 const editingSubagentId = ref<string | null>(null);
 let generatedIdSequence = 0;
 
@@ -168,6 +160,37 @@ const activeSettings = computed(() =>
 );
 
 const activeSkills = computed(() => props.skills ?? []);
+
+const {
+  draftTeams,
+  draftParallelSubagents,
+  draftUsageInstructions,
+  savedOptions,
+  dirty,
+  discardChanges
+} = useAgentTeamDraft<ParentId>({
+  settings: () => activeSettings.value,
+  onReseed: () => {
+    const settings = activeSettings.value;
+    if (
+      settings &&
+      !settings.teams.some(
+        (team) => team.parentAgentId === activeParentAgentId.value
+      )
+    ) {
+      activeParentAgentId.value = visibleParentAgents.value[0]!.id;
+    }
+    editingSubagentId.value = null;
+  },
+  onDirtyChange: (dirty) => {
+    if (
+      activeWorkspaceType.value !== "long" &&
+      activeWorkspaceType.value !== "mystery"
+    ) {
+      emit("dirtyChange", dirty);
+    }
+  }
+});
 
 const activeTeam = computed(() =>
   draftTeams.value.find(
@@ -212,97 +235,6 @@ watch(
     }
   }
 );
-
-const baselineSignature = ref("");
-let syncedWorkspaceType: string | null = null;
-const dirty = computed(
-  () =>
-    agentTeamDraftSignature(draftParallelSubagents.value, draftTeams.value) !==
-    baselineSignature.value
-);
-
-function cloneTeams(
-  settings: WorkspaceAgentTeamSettings | AcademicAgentTeamSettings
-): EditableTeam[] {
-  return settings.teams.map((team) => ({
-    parentAgentId: team.parentAgentId,
-    subagents: team.subagents.map((subagent) => {
-      const {
-        modelMode: _modelMode,
-        modelId: _modelId,
-        thinkingLevel: _thinkingLevel,
-        temperature: _temperature,
-        modelOverrides: _modelOverrides,
-        ...rest
-      } = subagent;
-      return {
-        ...rest,
-        ...clonedDrawField(subagent.draw),
-        agentMode: subagent.agentMode ?? "standard",
-        ...clonedSubagentModelFields(subagent)
-      };
-    })
-  }));
-}
-
-// Re-seed the draft only when the saved settings really differ from what the
-// draft was last seeded with, so unrelated catalog refreshes keep unsaved edits.
-function syncDraft(force = false): void {
-  const settings = activeSettings.value;
-  const parallel = settings?.parallelSubagents ?? false;
-  const teams = settings ? cloneTeams(settings) : [];
-  const signature = agentTeamDraftSignature(parallel, teams);
-  if (
-    !force &&
-    syncedWorkspaceType === activeWorkspaceType.value &&
-    signature === baselineSignature.value
-  ) {
-    return;
-  }
-  // A change from outside must not wipe unsaved edits; discarding picks it up.
-  if (
-    !force &&
-    syncedWorkspaceType === activeWorkspaceType.value &&
-    dirty.value &&
-    signature !==
-      agentTeamDraftSignature(draftParallelSubagents.value, draftTeams.value)
-  ) {
-    return;
-  }
-  syncedWorkspaceType = activeWorkspaceType.value;
-  draftParallelSubagents.value = parallel;
-  draftTeams.value = teams;
-  baselineSignature.value = signature;
-  if (
-    settings &&
-    !settings.teams.some(
-      (team) => team.parentAgentId === activeParentAgentId.value
-    )
-  ) {
-    activeParentAgentId.value = visibleParentAgents.value[0]!.id;
-  }
-  editingSubagentId.value = null;
-}
-
-watch(
-  () => [props.settings, activeWorkspaceType.value] as const,
-  () => syncDraft(),
-  { immediate: true, deep: true }
-);
-
-watch(
-  () => [dirty.value, activeWorkspaceType.value] as const,
-  ([value, workspaceType]) => {
-    if (workspaceType !== "long" && workspaceType !== "mystery") {
-      emit("dirtyChange", value);
-    }
-  },
-  { immediate: true }
-);
-
-function discardChanges(): void {
-  syncDraft(true);
-}
 
 function selectParentAgent(parentAgentId: ParentId): void {
   activeParentAgentId.value = parentAgentId;
@@ -499,7 +431,7 @@ function saveSettings(): void {
   if (workspaceType === "academic") {
     const parsed = AcademicAgentTeamSettingsInputSchema.safeParse({
       workspaceType: "academic",
-      parallelSubagents: draftParallelSubagents.value,
+      ...savedOptions.value,
       teams
     });
     if (!parsed.success) {
@@ -511,7 +443,7 @@ function saveSettings(): void {
   }
   const parsed = WorkspaceAgentTeamSettingsInputSchema.safeParse({
     workspaceType,
-    parallelSubagents: draftParallelSubagents.value,
+    ...savedOptions.value,
     teams
   });
   if (!parsed.success) {
@@ -523,12 +455,13 @@ function saveSettings(): void {
 
 defineExpose({
   academicAgentT,
-  AgentTeamParallelSwitch,
+  AgentTeamOptions,
   AgentTeamSaveBar,
   AgentTeamSubagentCard,
   AgentTeamSubagentEditor,
   AgentTeamSubagentSection,
   draftParallelSubagents,
+  draftUsageInstructions,
   AddDwPresetMemberDialog,
   DwPresetMemberEditor,
   showAddFromPreset,

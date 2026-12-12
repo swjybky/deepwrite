@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   AgentTeamParallelSubagentsSchema,
+  AgentTeamUsageInstructionsSchema,
   LongAgentSubagentDefinitionsSchema
 } from "./agent-team";
 import {
@@ -35,6 +36,7 @@ function validateCompleteLongAgentTeams(
 export const LongAgentTeamSettingsSchema = z
   .object({
     workspaceType: z.literal("long"),
+    usageInstructions: AgentTeamUsageInstructionsSchema,
     parallelSubagents: AgentTeamParallelSubagentsSchema,
     teams: z.array(LongAgentTeamSchema).length(LONG_AGENT_IDS.length)
   })

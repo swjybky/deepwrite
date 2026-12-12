@@ -81,6 +81,7 @@ export interface AgentRunInput {
   academicAgentProfile?: AcademicAgentProfile;
   mysteryAgentProfile?: MysteryAgentProfile;
   subagentDefinitions?: ShortAgentSubagentDefinition[];
+  teamUsagePrompt?: string;
   subagentRuntimeConfigs?: Readonly<Record<string, AgentProviderRuntimeConfig>>;
   /** The enabled team runs independent delegated tasks concurrently. */
   parallelSubagents?: boolean;

@@ -1,4 +1,8 @@
 import {
+  resolveExternalAgentTeam,
+  type ExternalAgentTeamContext
+} from "./external-agent-team";
+import {
   AntigravityMappingChangesSchema,
   AntigravityWorkInputSchema,
   CommandEnvelopeSchema,
@@ -37,7 +41,6 @@ import {
   type AntigravityUtilityRequest,
   type ExternalAgentMappingPayload
 } from "../antigravity";
-import type { AgentTeamConfigStore } from "../agent-team-config-store";
 import {
   OfficialAgentSessionTokenCache,
   deleteSiteAgentHostProject,
@@ -48,7 +51,6 @@ import {
   transferSiteAgentQuota,
   type SiteAgentFetcher
 } from "../deepwrite-site-agent-api";
-import type { GeneralSettingsStore } from "../general-settings-store";
 import type { LongAgentConfigStore } from "../long-agent-config-store";
 import { nativeLocale } from "../native-i18n";
 import {
@@ -98,12 +100,10 @@ export interface OfficialAgentCommandContext {
   warn?: ((message: string, error?: unknown) => void) | undefined;
 }
 
-export interface OfficialAgentBundleContext {
+export interface OfficialAgentBundleContext extends ExternalAgentTeamContext {
   supervisor: {
     requestCommand: AntigravityUtilityRequest;
   };
-  requireAgentTeamConfigStore: () => AgentTeamConfigStore;
-  requireGeneralSettingsStore?: (() => GeneralSettingsStore) | undefined;
 }
 
 function officialAgentInternalCommand(
@@ -346,23 +346,6 @@ export async function fetchOfficialAgentMappingBundle(
   return OfficialAgentMappingBundleSchema.parse(result.payload);
 }
 
-async function resolveOfficialAgentTeamMembers(
-  ctx: OfficialAgentBundleContext,
-  workspaceType: "long" | "short" | "script",
-  parentAgentId: LongAgentId | "short" | "script",
-  bookId: string
-) {
-  const members = await ctx
-    .requireAgentTeamConfigStore()
-    .resolve(workspaceType, parentAgentId, bookId);
-  const dwPresetEnabled =
-    (await ctx.requireGeneralSettingsStore?.().list())?.settings
-      .experimentalDwPreset === true;
-  return dwPresetEnabled
-    ? members
-    : members.filter((member) => !member.dwPreset);
-}
-
 export async function prepareOfficialAgentMappingBundle(
   ctx: OfficialAgentBundleContext,
   payload: SessionPromptCommandPayload,
@@ -375,7 +358,6 @@ export async function prepareOfficialAgentMappingBundle(
   target: OfficialAgentSyncTarget;
 }> {
   const request = ctx.supervisor.requestCommand.bind(ctx.supervisor);
-  const team = payload.agentTeamMode === "team";
   const { longWorkspace, shortWorkspace, scriptWorkspace } =
     payload.workspaceContext ?? {};
   let mappingPayload: ExternalAgentMappingPayload;
@@ -383,17 +365,16 @@ export async function prepareOfficialAgentMappingBundle(
 
   if (longWorkspace && longProfile) {
     const { bookId } = longWorkspace;
-    const members = team
-      ? await resolveOfficialAgentTeamMembers(
-          ctx,
-          "long",
-          longProfile.id,
-          bookId
-        )
-      : undefined;
+    const { members, profile } = await resolveExternalAgentTeam(
+      ctx,
+      payload.agentTeamMode,
+      longProfile,
+      bookId,
+      locale
+    );
     mappingPayload = buildExternalAgentMappingPayload(
       { workId: bookId, workType: "long" },
-      longProfile.systemPrompt,
+      profile.systemPrompt,
       locale,
       members,
       "official-agent"
@@ -403,17 +384,16 @@ export async function prepareOfficialAgentMappingBundle(
     const { workId } = AntigravityWorkInputSchema.parse({
       workId: shortWorkspace.id
     });
-    const members = team
-      ? await resolveOfficialAgentTeamMembers(
-          ctx,
-          "short",
-          shortProfile.id,
-          workId
-        )
-      : undefined;
+    const { members, profile } = await resolveExternalAgentTeam(
+      ctx,
+      payload.agentTeamMode,
+      shortProfile,
+      workId,
+      locale
+    );
     mappingPayload = buildExternalAgentMappingPayload(
       { workId, workType: "short" },
-      shortProfile.systemPrompt,
+      profile.systemPrompt,
       locale,
       members,
       "official-agent"
@@ -423,15 +403,14 @@ export async function prepareOfficialAgentMappingBundle(
     const { workId } = AntigravityWorkInputSchema.parse({
       workId: scriptWorkspace.id
     });
-    const members = team
-      ? await resolveOfficialAgentTeamMembers(
-          ctx,
-          "script",
-          shortProfile.id,
-          workId
-        )
-      : undefined;
-    const mainPrompt = `${shortProfile.systemPrompt}\n\n${scriptScreenplayFormatRequirements(locale).trim()}`;
+    const { members, profile } = await resolveExternalAgentTeam(
+      ctx,
+      payload.agentTeamMode,
+      shortProfile,
+      workId,
+      locale
+    );
+    const mainPrompt = `${profile.systemPrompt}\n\n${scriptScreenplayFormatRequirements(locale).trim()}`;
     mappingPayload = buildExternalAgentMappingPayload(
       { workId, workType: "script" },
       mainPrompt,

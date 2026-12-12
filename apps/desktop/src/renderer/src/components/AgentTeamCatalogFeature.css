@@ -99,16 +99,6 @@
   cursor: not-allowed;
   opacity: 0.5;
 }
-.builtin-note {
-  margin: 0;
-  padding: 10px 14px;
-  border: 1px solid var(--theme-line-soft);
-  border-radius: 10px;
-  background: var(--surface-raised);
-  color: var(--text-secondary);
-  font-size: 0.857143rem;
-  line-height: 1.55;
-}
 .detail-enable {
   display: inline-flex;
   flex: none;

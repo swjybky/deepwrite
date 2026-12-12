@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   AgentTeamParallelSubagentsSchema,
+  AgentTeamUsageInstructionsSchema,
   ShortAgentSubagentDefinitionsSchema
 } from "../agent-team";
 import {
@@ -35,6 +36,7 @@ function validateCompleteMysteryAgentTeams(
 export const MysteryAgentTeamSettingsSchema = z
   .object({
     workspaceType: z.literal("mystery"),
+    usageInstructions: AgentTeamUsageInstructionsSchema,
     parallelSubagents: AgentTeamParallelSubagentsSchema,
     teams: z.array(MysteryAgentTeamSchema).length(MYSTERY_AGENT_IDS.length)
   })
