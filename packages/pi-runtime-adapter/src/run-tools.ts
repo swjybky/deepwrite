@@ -44,6 +44,7 @@ import { longSubagentContext } from "./long-subagent-requirements";
 import { academicSubagentContext } from "./prompts-academic";
 import { writingSubagentContext } from "./writing-subagent-context";
 import { buildProviderRuntime, toPiThinkingLevel } from "./provider-runtime";
+import { sortToolsDeterministically } from "./prompt-cache-prefix";
 import { mainWebSearchSession, withWebSearchTool } from "./web-search/mount";
 import {
   createWebSearchSession,
@@ -438,5 +439,5 @@ export function buildRunTools(
     if (spawnTool) tools = [...tools, spawnTool];
   }
 
-  return tools;
+  return sortToolsDeterministically(tools);
 }

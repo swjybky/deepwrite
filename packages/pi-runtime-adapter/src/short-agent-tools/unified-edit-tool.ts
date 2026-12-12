@@ -99,7 +99,8 @@ export function buildShortUnifiedEditTool(
                   minLength: 1,
                   maxLength: 200_000
                 }),
-                new_text: Type.String({ maxLength: 200_000 })
+                new_text: Type.String({ maxLength: 200_000 }),
+                reason: Type.Optional(Type.String({ maxLength: 500 }))
               },
               { additionalProperties: false }
             ),

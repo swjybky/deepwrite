@@ -7,6 +7,7 @@ import {
   LongReadDocumentResultSchema,
   LongWorkspaceIndexResultSchema,
   MysteryReadDocumentResultSchema,
+  parseSkillMarkdown,
   WritingFileSchema,
   WritingReadCommandSchema,
   mysteryDocumentTitle
@@ -21,7 +22,8 @@ const TAIL_LENGTH = 1_500;
 function skillSection(
   input: AgentRunInput,
   titles: readonly string[],
-  budget: number
+  budget: number,
+  activeTurnSkillTitles?: ReadonlySet<string>
 ): string {
   const attached = input.workspaceContext?.attachedSkills ?? [];
   const names = new Set(
@@ -38,7 +40,19 @@ function skillSection(
     // A title that became ambiguous must be resolved through load_skill again.
     if (matches.length !== 1) continue;
     const skill = matches[0]!;
-    const full = `### 已加载技能：${skill.title}（${skill.id}，本轮版本）\n${skill.content}`;
+    const parsed = parseSkillMarkdown(skill.content);
+    const retention = parsed.valid ? parsed.contextRetention : undefined;
+    // v2.0.2 hard rule: skills explicitly active in the current turn are
+    // always preserved at full fidelity regardless of context_retention.
+    const isCurrentTurnSkill = activeTurnSkillTitles?.has(skill.title) === true;
+    const degradeToIndex =
+      !isCurrentTurnSkill && (retention === "turn" || retention === "chapter");
+
+    const full = degradeToIndex
+      ? `### 技能索引：${skill.title}（${skill.id}，context_retention=${retention}）\n${
+          parsed.valid ? parsed.description : skill.title
+        }\n较早轮次的单步/单章技能已降级为索引；需要时请重新调用 load_skill。`
+      : `### 已加载技能：${skill.title}（${skill.id}，本轮版本）\n${skill.content}`;
     const text =
       used + estimateTextTokens(full) <= budget
         ? full
@@ -337,7 +351,8 @@ export async function rehydrateWorkspaceContext(
   input: AgentRunInput,
   task: ContextTaskKind,
   refs: ContextRefs,
-  budget: number
+  budget: number,
+  activeTurnSkillTitles?: ReadonlySet<string>
 ): Promise<string | undefined> {
   let tail: string | undefined;
   const limit = Math.max(1, Math.min(TAIL_LENGTH, Math.floor(budget * 0.4)));
@@ -372,7 +387,8 @@ export async function rehydrateWorkspaceContext(
   const skills = skillSection(
     input,
     refs.skills,
-    budget - (tail ? estimateTextTokens(tail + "\n\n") : 0)
+    budget - (tail ? estimateTextTokens(tail + "\n\n") : 0),
+    activeTurnSkillTitles
   );
   return [skills, tail].filter(Boolean).join("\n\n") || undefined;
 }

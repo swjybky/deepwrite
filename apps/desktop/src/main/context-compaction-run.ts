@@ -22,9 +22,15 @@ export async function resolveContextCompactionRun(
   runModelId: string | undefined
 ): Promise<ContextCompactionRun> {
   const { contextCompaction } = await loadSettings();
-  const contextCompactionSettings = {
+  const contextCompactionSettings: ContextCompactionRunSettings = {
     enabled: contextCompaction.enabled,
-    budgetTokens: contextCompaction.budgetTokens
+    budgetTokens: contextCompaction.budgetTokens,
+    ...(contextCompaction.writingProfile
+      ? { writingProfile: contextCompaction.writingProfile }
+      : {}),
+    ...(contextCompaction.softPruneTokens !== undefined
+      ? { softPruneTokens: contextCompaction.softPruneTokens }
+      : {})
   };
   const modelId = contextCompaction.modelId;
   if (!modelId || modelId === runModelId) return { contextCompactionSettings };

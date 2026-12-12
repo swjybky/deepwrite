@@ -1,4 +1,23 @@
-import type { ContextCompactionRunSettings } from "@deepwrite/contracts";
+import {
+  FOCUSED_WRITING_COMPACTION_BUDGET_TOKENS,
+  WRITING_SOFT_PRUNE_MAX_TOKENS,
+  type ContextCompactionRunSettings
+} from "@deepwrite/contracts";
+import type { ContextTaskKind } from "./types";
+
+/**
+ * Single-line rollback switch for writing-mode soft-prune watermark.
+ * Defaults to enabled; can be turned off without schema/data rollback.
+ */
+export const ENABLE_WRITING_SOFT_PRUNE = true;
+
+const WRITING_SOFT_PRUNE_TASKS = new Set<ContextTaskKind>([
+  "long",
+  "short-draft",
+  "script",
+  "academic",
+  "mystery"
+]);
 
 const FALLBACK_CONTEXT_WINDOW = 128_000;
 const FALLBACK_OUTPUT_TOKENS = 16_384;
@@ -11,6 +30,8 @@ export interface ContextBudget {
   hardLimit: number;
   /** User working budget, never above the hard limit. */
   working: number;
+  /** Earlier deterministic soft-prune threshold for writing tasks (no summary call). */
+  softPruneAt: number;
   /** Past this, stale tool output and snapshots are pruned. */
   pruneAt: number;
   /** Past this after pruning, older turns are summarized. */
@@ -25,7 +46,11 @@ export interface ContextBudget {
 
 export function resolveContextBudget(
   model: { contextWindow: number; maxTokens: number },
-  settings: Pick<ContextCompactionRunSettings, "budgetTokens">
+  settings: Pick<
+    ContextCompactionRunSettings,
+    "budgetTokens" | "writingProfile" | "softPruneTokens"
+  >,
+  task?: ContextTaskKind
 ): ContextBudget {
   const window =
     model.contextWindow > 0 ? model.contextWindow : FALLBACK_CONTEXT_WINDOW;
@@ -38,11 +63,30 @@ export function resolveContextBudget(
   );
   const margin = Math.min(SAFETY_MARGIN, Math.floor(window * 0.05));
   const hardLimit = Math.max(1, window - outputReserve - margin);
-  const working = Math.min(settings.budgetTokens, hardLimit);
+  const requestedBudget =
+    settings.writingProfile === "focused-writing"
+      ? Math.min(
+          settings.budgetTokens,
+          FOCUSED_WRITING_COMPACTION_BUDGET_TOKENS
+        )
+      : settings.budgetTokens;
+  const working = Math.min(requestedBudget, hardLimit);
+  const pruneAt = Math.floor(working * 0.5);
+  const isWritingTask =
+    task !== undefined && WRITING_SOFT_PRUNE_TASKS.has(task);
+  const defaultSoftPrune =
+    ENABLE_WRITING_SOFT_PRUNE && isWritingTask
+      ? Math.min(Math.floor(working * 0.35), WRITING_SOFT_PRUNE_MAX_TOKENS)
+      : pruneAt;
+  const softPruneAt = Math.min(
+    pruneAt,
+    settings.softPruneTokens ?? defaultSoftPrune
+  );
   return {
     hardLimit,
     working,
-    pruneAt: Math.floor(working * 0.5),
+    softPruneAt,
+    pruneAt,
     summarizeAt: Math.floor(working * 0.8),
     keepRecentTokens: Math.max(128, Math.floor(working * 0.25)),
     summaryTargetTokens: Math.max(

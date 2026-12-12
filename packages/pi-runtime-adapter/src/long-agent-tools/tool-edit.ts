@@ -14,6 +14,10 @@ import {
   WRITING_EDIT_OVERWRITE_RECOVERY
 } from "../writing-edit-guidance";
 import {
+  applyManuscriptPatches,
+  type ManuscriptPatchEdit
+} from "../manuscript-patch";
+import {
   resolveWritingEditSummary,
   WRITING_EDIT_SUMMARY_DESCRIPTION
 } from "../writing-edit-summary";
@@ -45,36 +49,14 @@ import { longStructureUpdateOperation } from "./structure-operations";
 import { volumeChapterOrderOperation } from "./volume-chapter-order";
 import type { LongToolContext } from "./context";
 
-interface Replacement {
-  original_text: string;
-  new_text: string;
-}
+type Replacement = ManuscriptPatchEdit;
 
 export function applyReplacements(
   source: string,
   replacements: readonly Replacement[]
 ): { content: string } | { failure: string } {
-  let content = source;
-  for (const replacement of replacements) {
-    const first = content.indexOf(replacement.original_text);
-    const second =
-      first < 0
-        ? -1
-        : content.indexOf(
-            replacement.original_text,
-            first + replacement.original_text.length
-          );
-    if (first < 0 || second >= 0) {
-      return {
-        failure: `未替换：原文片段必须唯一存在：${replacement.original_text.slice(0, 80)}`
-      };
-    }
-    content =
-      content.slice(0, first) +
-      replacement.new_text +
-      content.slice(first + replacement.original_text.length);
-  }
-  return { content };
+  const result = applyManuscriptPatches(source, replacements);
+  return result.ok ? { content: result.content } : { failure: result.message };
 }
 
 function requireSingleIntent(params: {
@@ -133,7 +115,8 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
         Type.Array(
           strictObject({
             original_text: Type.String({ minLength: 1, maxLength: 200_000 }),
-            new_text: Type.String({ maxLength: 200_000 })
+            new_text: Type.String({ maxLength: 200_000 }),
+            reason: Type.Optional(Type.String({ maxLength: 500 }))
           }),
           { minItems: 1, maxItems: 100 }
         )

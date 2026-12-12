@@ -13,8 +13,9 @@ import { teamManagementParentPrompt } from "./team-management-runtime";
 import { dwPresetParentPrompt } from "./prompts-dw-preset";
 import { resolvePortableToolSchemaProfile } from "./portable-tool-schema";
 import { buildLongRuntimeToolBoundary } from "./prompts-long";
+import { assembleSystemPromptForCache } from "./prompt-cache-prefix";
+import { buildEffectiveSystemPromptParts } from "./prompts-system";
 import {
-  buildEffectiveSystemPrompt,
   buildFollowUpRawUserMessageContent,
   buildLongFollowUpTurnUserMessageContent,
   buildMysteryFollowUpTurnUserMessageContent,
@@ -93,9 +94,14 @@ export function planWorkspaceRun(
         onWriteApprovalSettled: context.onWriteApprovalSettled
       });
       const toolNames = tools.map((tool) => tool.name);
-      return {
-        systemPrompt: [
-          buildEffectiveSystemPrompt(options.basePrompt, input, toolNames),
+      const { staticPrefix, dynamicSuffix } = buildEffectiveSystemPromptParts(
+        options.basePrompt,
+        input,
+        toolNames
+      );
+      const assembled = assembleSystemPromptForCache({
+        staticSections: [
+          staticPrefix,
           toolNames.includes("spawn_subagent") ? input.teamUsagePrompt : "",
           libraryManagementParentPrompt(input),
           teamManagementParentPrompt(input),
@@ -103,9 +109,11 @@ export function planWorkspaceRun(
           input.longAgentProfile && input.workspaceContext?.longWorkspace
             ? buildLongRuntimeToolBoundary(tools, input.promptLocale)
             : ""
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
+        ],
+        dynamicSections: [dynamicSuffix]
+      });
+      return {
+        systemPrompt: assembled.full,
         tools
       };
     },

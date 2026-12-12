@@ -552,12 +552,16 @@ export function describeDwPresetForRoster(
     (memberDefaults.defaultMode !== undefined
       ? findByIdOrName(routable, memberDefaults.defaultMode)
       : undefined) ?? routable[0];
-  const modes = routable.map((mode) => {
+  const sortedRoutable = [...routable].sort((left, right) =>
+    left.id.localeCompare(right.id)
+  );
+  const modes = sortedRoutable.map((mode) => {
+    const requiredInputs = [...mode.requiredInputs].sort((left, right) =>
+      left.localeCompare(right)
+    );
     const notes = [
       ...(mode.id === defaultMode?.id ? ["默认"] : []),
-      mode.requiredInputs.length > 0
-        ? `必填 ${mode.requiredInputs.join(", ")}`
-        : "无必填"
+      requiredInputs.length > 0 ? `必填 ${requiredInputs.join(", ")}` : "无必填"
     ];
     return `${mode.name}（${notes.join("；")}）`;
   });
