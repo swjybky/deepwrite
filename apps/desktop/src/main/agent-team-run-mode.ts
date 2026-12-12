@@ -72,8 +72,8 @@ export function selectTeamForRun(
   const teamUsagePrompt = sections.length
     ? [
         english
-          ? "[Team usage instructions for the primary agent]\nUse these preferences to decide when and how to delegate. Follow the user's explicit request and respect the available tools and permissions. Do not forward these instructions to subagents."
-          : "【团队使用说明（仅供主智能体）】\n参考以下偏好判断何时、如何委派，以用户本轮明确要求和实际可用的工具、权限为准。不要将说明原文转发给子智能体。",
+          ? "[Team usage instructions for the primary agent]\nUse these preferences to decide when and how to delegate. Priority: the user's explicit request this turn, then any skill attached or loaded this turn, then these instructions; where a skill conflicts with them, follow the skill. Respect the available tools and permissions. Do not forward these instructions to subagents."
+          : "【团队使用说明（仅供主智能体）】\n参考以下偏好判断何时、如何委派。优先级：用户本轮明确要求 > 本轮附加或加载的技能 > 本说明；技能与本说明冲突时按技能执行。以实际可用的工具、权限为准。不要将说明原文转发给子智能体。",
         ...sections
       ].join("\n\n")
     : "";
