@@ -21,7 +21,7 @@ const emit = defineEmits<{ rename: [] }>();
       title
     }}</strong>
     <button
-      class="dialog-secondary-button book-management-name-action"
+      class="book-management-name-action"
       type="button"
       :disabled="pending"
       @click="emit('rename')"
@@ -34,10 +34,9 @@ const emit = defineEmits<{ rename: [] }>();
 
 <style scoped>
 .book-management-name {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
-  gap: 10px 12px;
+  gap: 12px;
   padding: 9px 22px;
   border-bottom: 1px solid var(--theme-line-soft);
   background: color-mix(in srgb, var(--surface-muted) 65%, var(--surface-main));
@@ -62,6 +61,7 @@ const emit = defineEmits<{ rename: [] }>();
 }
 
 .book-management-name-value {
+  min-width: 0;
   overflow: hidden;
   color: var(--text-primary);
   font-size: 0.928571rem;
@@ -72,10 +72,36 @@ const emit = defineEmits<{ rename: [] }>();
 
 .book-management-name-action {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 5px;
   min-height: 28px;
-  padding: 0 10px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
   font-size: 0.785714rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.book-management-name-action:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface-main));
+}
+
+.book-management-name-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.book-management-name-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 </style>
