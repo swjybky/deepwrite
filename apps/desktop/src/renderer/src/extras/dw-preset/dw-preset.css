@@ -880,6 +880,12 @@
   overflow: auto;
   padding: 14px 24px 24px;
 }
+/* Children keep their natural height so the column scrolls instead of
+   squeezing them; overflow-clipped cards (e.g. .dw-pick) would otherwise
+   shrink to the viewport and hide their lower rows. */
+.dw-preset-page .dw-split-main > * {
+  flex-shrink: 0;
+}
 .dw-preset-page .dw-nav-hint {
   margin: 0;
   padding-inline-start: 4px;
