@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { LongWorkspaceIndexSnapshot } from "../long-workspace";
 import { LongWorkspaceIndexSnapshotSchema } from "../long-workspace";
+import { stableSyncJson } from "../device-sync/value";
 
 import { applyLongWorkspaceOperation } from "./dispatch";
 import {
@@ -239,7 +240,8 @@ function impactConfirmationsMatch(
   expected: LongWorkspaceImpactConfirmation,
   actual: LongWorkspaceImpactConfirmation
 ): boolean {
-  return JSON.stringify(expected) === JSON.stringify(actual);
+  // External clients may reorder object keys in transit; only content counts.
+  return stableSyncJson(expected) === stableSyncJson(actual);
 }
 
 /**

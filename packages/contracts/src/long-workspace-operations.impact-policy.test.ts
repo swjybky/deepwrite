@@ -5,7 +5,8 @@ import {
   longWorkspaceImpactIsDestructive,
   longWorkspaceOperationsRequireImpactConfirmation,
   previewLongWorkspaceOperations,
-  type LongWorkspaceDestructiveImpact
+  type LongWorkspaceDestructiveImpact,
+  type LongWorkspaceImpactConfirmation
 } from "./long-workspace-operations";
 import {
   committedForeshadowingWorkspace,
@@ -165,4 +166,62 @@ describe("long workspace destructive impact policy", () => {
       )
     ).toBe(true);
   });
+  it("accepts an approved preview whose object keys were reordered in transit, but not a changed one", () => {
+    const index = committedForeshadowingWorkspace();
+    index.plot.arcs.push({
+      ...index.plot.arcs[0]!,
+      id: "arc_next",
+      title: "下一剧情点",
+      order: 2
+    });
+    const batch = {
+      updatedAt: later,
+      operations: [
+        createLongChapterPrimaryArcOperation(index, "chapter_one", "arc_next")!
+      ],
+      documentWrites: []
+    };
+    const { confirmation } = previewLongWorkspaceOperations(index, batch);
+    expect(confirmation.entityChanges.length).toBeGreaterThan(0);
+    const reordered = sortKeysDeep(
+      confirmation
+    ) as LongWorkspaceImpactConfirmation;
+    expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(confirmation));
+
+    const applied = applyLongWorkspaceOperations(index, {
+      ...batch,
+      expectedImpact: reordered
+    });
+    expect(applied.snapshot.plot.chapterCards[0]?.primaryArcId).toBe(
+      "arc_next"
+    );
+
+    const [first, ...rest] = reordered.entityChanges;
+    if (!first?.after) throw new Error("Missing entity impact");
+    expect(() =>
+      applyLongWorkspaceOperations(index, {
+        ...batch,
+        expectedImpact: {
+          ...reordered,
+          entityChanges: [
+            { ...first, after: { ...first.after, title: "被改动" } },
+            ...rest
+          ]
+        }
+      })
+    ).toThrow(/no longer matches/u);
+  });
 });
+
+function sortKeysDeep(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortKeysDeep);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .map((key) => [
+        key,
+        sortKeysDeep((value as Record<string, unknown>)[key])
+      ])
+  );
+}
