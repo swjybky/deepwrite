@@ -133,7 +133,8 @@ export default defineConfig(
     ".codex/**",
     ".claude/**",
     ".pi/**",
-    "test/**"
+    "test/**",
+    "website/**"
   ]),
   {
     files: sourceFiles,
