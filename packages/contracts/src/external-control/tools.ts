@@ -329,7 +329,7 @@ export const EXTERNAL_CONTROL_TOOLS: readonly ExternalControlToolDefinition[] =
       name: "save_agent_team",
       title: "Save agent team settings",
       description:
-        "Replaces one team's whole settings, immediately and without review. Read the team with list_agent_teams and teamId first, then pass its revision as baseRevision; external.stale_revision means it changed, so read it again.",
+        "Replaces one team's whole settings, immediately and without review. Read the team with list_agent_teams and teamId first, then pass its revision as baseRevision; external.stale_revision means it changed, so read it again. The team's usage instructions (操作说明), which tell its main agent when to answer directly and when to delegate to which member, are settings.usageInstructions: a string of at most 20,000 characters, left out of the settings while empty. To change only them, send the settings you read with that one field set; an empty string clears them.",
       inputSchema: ExternalSaveAgentTeamInputSchema,
       annotations: WRITE
     },
