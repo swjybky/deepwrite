@@ -79,12 +79,6 @@ const enabledModes = computed({
     dwPreset.value = value ? { ...rest, enabledModes: value } : rest;
   }
 });
-const overrides = computed({
-  get: () => dwPreset.value.variantOverrides,
-  set: (value) => {
-    dwPreset.value = { ...dwPreset.value, variantOverrides: value };
-  }
-});
 const newerAvailable = computed(() =>
   hasNewerDwPreset(dwPreset.value, libraryVersion.value)
 );
@@ -254,7 +248,6 @@ onMounted(async () => {
       <DwPresetSelectionFields
         v-model:default-mode="defaultMode"
         v-model:enabled-modes="enabledModes"
-        v-model:overrides="overrides"
         :preset="dwPreset.preset"
         :disabled="locked"
       />

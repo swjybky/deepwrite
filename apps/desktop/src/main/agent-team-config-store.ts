@@ -61,6 +61,7 @@ import {
   type AgentTeamDiskCatalog
 } from "./agent-team-config-migration";
 import { getBuiltinAgentTeams } from "./builtin-agent-teams";
+import { clearDwPresetVariantOverrides } from "./agent-team-dw-preset-overrides";
 import { defaultAgentTeamName } from "./agent-team-profile-factory";
 import {
   readAgentTeamBookBindings,
@@ -208,10 +209,12 @@ export class AgentTeamConfigStore {
       if (seeded) {
         this.sortBuiltinsLast(upgraded);
       }
+      const overridesCleared = clearDwPresetVariantOverrides(upgraded.teams);
       if (
         version !== AGENT_TEAM_CATALOG_DISK_VERSION ||
         seeded ||
-        builtinMergedChanged
+        builtinMergedChanged ||
+        overridesCleared
       ) {
         await this.writeSnapshot(upgraded);
       }
@@ -234,6 +237,7 @@ export class AgentTeamConfigStore {
   private async writeSnapshot(
     snapshot: AgentTeamCatalogSnapshot
   ): Promise<void> {
+    clearDwPresetVariantOverrides(snapshot.teams);
     // Bindings have their own file so the profiles file stays readable by
     // older versions, whose schema is strict.
     const { bookBindings: _bookBindings, ...profiles } =

@@ -177,9 +177,6 @@ export const ExternalManageTeamPresetMemberInputSchema = z
       .describe(
         "For add and configure: mode ids the main agent may route this member to; modes left out are not offered. Omit on add to enable every mode. configure replaces the whole list; a default mode outside it moves to its first mode."
       ),
-    variantOverrides: VariantChoicesSchema.optional().describe(
-      "For add and configure: group id → variant id (or null) that replaces the mode's choice. configure replaces the whole map."
-    ),
     modelId: z
       .string()
       .trim()

@@ -83,7 +83,7 @@ export async function manageTeamPresetMember(
       defaultMode:
         input.defaultMode ?? input.enabledModes?.[0] ?? preset.modes[0]!.id,
       ...(input.enabledModes ? { enabledModes: input.enabledModes } : {}),
-      variantOverrides: input.variantOverrides ?? {},
+      variantOverrides: {},
       model: input.modelId
         ? {
             modelMode: "custom",
@@ -112,10 +112,10 @@ export async function manageTeamPresetMember(
       extra.droppedOverrides = update.droppedOverrides;
       extra.droppedModes = update.droppedModes;
     } else {
-      if (!input.defaultMode && !input.variantOverrides && !input.enabledModes)
+      if (!input.defaultMode && !input.enabledModes)
         throw new ExternalControlError(
           "external.invalid_input",
-          "configure 需要提供 defaultMode、enabledModes 或 variantOverrides。"
+          "configure 需要提供 defaultMode 或 enabledModes。"
         );
       const enabledModes = input.enabledModes ?? dwPreset.enabledModes;
       const defaultMode = input.defaultMode ?? dwPreset.defaultMode;
@@ -127,10 +127,7 @@ export async function manageTeamPresetMember(
           !enabledModes.includes(defaultMode) &&
           !input.defaultMode
             ? enabledModes[0]!
-            : defaultMode,
-        ...(input.variantOverrides
-          ? { variantOverrides: input.variantOverrides }
-          : {})
+            : defaultMode
       };
     }
   }

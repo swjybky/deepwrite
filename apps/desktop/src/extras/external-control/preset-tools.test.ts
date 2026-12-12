@@ -402,14 +402,13 @@ describe("external DW preset tools", () => {
         action: "add",
         teamId,
         presetId: preset.content.id,
-        defaultMode: "night",
-        variantOverrides: { style: "warm" }
+        defaultMode: "night"
       });
       expect(added).toMatchObject({ title: "成员预设", presetVersion: 2 });
       const member = (await team(teamId)).find(({ id }) => id === added.id);
       expect(member).toMatchObject({
         agentMode: "pure-bare",
-        dwPreset: { defaultMode: "night", variantOverrides: { style: "warm" } }
+        dwPreset: { defaultMode: "night", variantOverrides: {} }
       });
 
       const latest = await detail(preset.content.id);
@@ -434,7 +433,7 @@ describe("external DW preset tools", () => {
       expect(updated).toMatchObject({
         presetVersion: 3,
         defaultModeReset: true,
-        droppedOverrides: ["文笔"]
+        droppedOverrides: []
       });
 
       await call("manage_team_preset_member", {
