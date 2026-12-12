@@ -382,6 +382,7 @@ export function agentTeamDraftSignature(
             ? [
                 subagent.dwPreset.hash,
                 subagent.dwPreset.defaultMode,
+                subagent.dwPreset.enabledModes ?? null,
                 Object.entries(subagent.dwPreset.variantOverrides).sort(
                   ([left], [right]) => (left < right ? -1 : 1)
                 )

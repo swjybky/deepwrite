@@ -1,4 +1,8 @@
-import type { DwPreset, DwPresetMember } from "@deepwrite/contracts/renderer";
+import type {
+  DwPreset,
+  DwPresetMember,
+  DwPresetMode
+} from "@deepwrite/contracts/renderer";
 
 export function hasNewerDwPreset(
   member: Pick<DwPresetMember, "preset">,
@@ -67,5 +71,68 @@ export function diffDwPresets(before: DwPreset, after: DwPreset): DwPresetDiff {
     personaChanged:
       JSON.stringify(before.persona) !== JSON.stringify(after.persona),
     items
+  };
+}
+
+export interface DwPresetModeGroup {
+  /** Text before the first dash of the mode names, or null for names without one. */
+  prefix: string | null;
+  modes: DwPresetMode[];
+}
+
+const MODE_PREFIX = /^(.+?)\s*[-－–—]\s*\S/u;
+
+/** Groups modes by their name prefix ("种田文-正文" → "种田文"), in first-seen order. */
+export function groupDwPresetModes(
+  modes: readonly DwPresetMode[]
+): DwPresetModeGroup[] {
+  const groups: DwPresetModeGroup[] = [];
+  for (const mode of modes) {
+    const prefix = MODE_PREFIX.exec(mode.name.trim())?.[1]?.trim() || null;
+    const group = groups.find((item) => item.prefix === prefix);
+    if (group) group.modes.push(mode);
+    else groups.push({ prefix, modes: [mode] });
+  }
+  return groups;
+}
+
+export interface DwPresetModeChoice {
+  enabledModes: string[];
+  defaultMode: string;
+}
+
+/** Turns modes on or off for a member; the last enabled mode cannot be turned off. */
+export function toggleDwPresetModes(
+  preset: Pick<DwPreset, "modes">,
+  current: {
+    enabledModes?: readonly string[] | undefined;
+    defaultMode: string;
+  },
+  modeIds: readonly string[],
+  enabled: boolean
+): DwPresetModeChoice {
+  const before = new Set(
+    current.enabledModes ?? preset.modes.map(({ id }) => id)
+  );
+  const after = new Set(before);
+  for (const id of modeIds) {
+    if (enabled) after.add(id);
+    else after.delete(id);
+  }
+  const ordered = preset.modes
+    .map(({ id }) => id)
+    .filter((id) => after.has(id));
+  if (ordered.length === 0)
+    return {
+      enabledModes: preset.modes
+        .map(({ id }) => id)
+        .filter((id) => before.has(id)),
+      defaultMode: current.defaultMode
+    };
+  return {
+    enabledModes: ordered,
+    defaultMode: ordered.includes(current.defaultMode)
+      ? current.defaultMode
+      : ordered[0]!
   };
 }

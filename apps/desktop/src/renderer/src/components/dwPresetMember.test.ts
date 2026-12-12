@@ -9,7 +9,12 @@ import {
   updateDwPresetMember,
   type DwPreset
 } from "@deepwrite/contracts/renderer";
-import { diffDwPresets, hasNewerDwPreset } from "./dwPresetMember";
+import {
+  diffDwPresets,
+  groupDwPresetModes,
+  hasNewerDwPreset,
+  toggleDwPresetModes
+} from "./dwPresetMember";
 
 function preset(overrides: Partial<DwPreset> = {}): DwPreset {
   return DwPresetSchema.parse({
@@ -116,6 +121,98 @@ describe("dwPresetMember", () => {
     expect(result.member.defaultMode).toBe("plot");
     expect(result.member.variantOverrides).toEqual({});
     expect(result.droppedOverrides).toEqual(["文笔", "基调", "gone"]);
+  });
+
+  it("keeps enabled modes the new version still has and does not enable new ones", () => {
+    const three = preset({
+      modes: [
+        ...preset().modes,
+        {
+          id: "polish",
+          name: "润色",
+          instruction: "",
+          requiredInputs: [],
+          selection: {}
+        }
+      ]
+    });
+    const member = createDwPresetMember(three, "draft", ["draft", "polish"]);
+    const latest = preset({
+      version: 2,
+      modes: [
+        ...preset().modes,
+        {
+          id: "outline",
+          name: "细纲",
+          instruction: "",
+          requiredInputs: [],
+          selection: {}
+        }
+      ]
+    });
+    const result = updateDwPresetMember(member, latest);
+    expect(result.member.enabledModes).toEqual(["draft"]);
+    expect(result.member.defaultMode).toBe("draft");
+    expect(result.droppedModes).toEqual(["润色"]);
+  });
+
+  it("falls back to every mode when none of the enabled modes survive", () => {
+    const member = createDwPresetMember(preset(), "draft", ["draft"]);
+    const result = updateDwPresetMember(
+      member,
+      preset({ version: 2, modes: preset().modes.slice(0, 1) })
+    );
+    expect(result.member.enabledModes).toBeUndefined();
+    expect(result.member.defaultMode).toBe("plot");
+    expect(result.defaultModeReset).toBe(true);
+    expect(result.droppedModes).toEqual(["落笔"]);
+  });
+
+  it("groups modes by the prefix before a dash", () => {
+    const mode = (id: string, name: string) => ({
+      id,
+      name,
+      instruction: "",
+      requiredInputs: [],
+      selection: {}
+    });
+    const groups = groupDwPresetModes([
+      mode("a", "种田文-正文"),
+      mode("b", "修仙文 - 正文"),
+      mode("c", "润色"),
+      mode("d", "种田文－细纲"),
+      mode("e", "-无前缀")
+    ]);
+    expect(
+      groups.map((group) => [group.prefix, group.modes.map(({ id }) => id)])
+    ).toEqual([
+      ["种田文", ["a", "d"]],
+      ["修仙文", ["b"]],
+      [null, ["c", "e"]]
+    ]);
+  });
+
+  it("toggles modes, moves the default and never empties the list", () => {
+    const value = preset();
+    expect(
+      toggleDwPresetModes(value, { defaultMode: "plot" }, ["plot"], false)
+    ).toEqual({ enabledModes: ["draft"], defaultMode: "draft" });
+    expect(
+      toggleDwPresetModes(
+        value,
+        { enabledModes: ["draft"], defaultMode: "draft" },
+        ["plot"],
+        true
+      )
+    ).toEqual({ enabledModes: ["plot", "draft"], defaultMode: "draft" });
+    expect(
+      toggleDwPresetModes(
+        value,
+        { enabledModes: ["draft"], defaultMode: "draft" },
+        ["draft"],
+        false
+      )
+    ).toEqual({ enabledModes: ["draft"], defaultMode: "draft" });
   });
 
   it("lists changed groups, variants, modes and the persona by name", () => {

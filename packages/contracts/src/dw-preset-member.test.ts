@@ -102,7 +102,10 @@ describe("DW preset team member", () => {
       { ...base, defaultMode: "missing" },
       { ...base, variantOverrides: { missing: null } },
       { ...base, variantOverrides: { style: "missing" } },
-      { ...base, hash: "not-a-hash" }
+      { ...base, hash: "not-a-hash" },
+      { ...base, enabledModes: [] },
+      { ...base, enabledModes: ["missing"] },
+      { ...base, enabledModes: ["plot", "plot"] }
     ])
       expect(
         ShortAgentSubagentDefinitionSchema.safeParse(presetMember({ dwPreset }))

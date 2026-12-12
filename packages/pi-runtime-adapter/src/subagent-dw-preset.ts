@@ -328,6 +328,9 @@ export async function runDwPresetTask(
     const selection = resolveDwPresetSelection(member.preset, {
       ...(call.mode ? { mode: call.mode } : {}),
       memberDefaultMode: member.defaultMode,
+      ...(member.enabledModes
+        ? { memberEnabledModes: member.enabledModes }
+        : {}),
       memberOverrides: member.variantOverrides,
       ...(call.variants ? { callVariants: call.variants } : {})
     });

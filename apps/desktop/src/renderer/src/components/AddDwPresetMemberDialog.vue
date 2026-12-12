@@ -51,6 +51,7 @@ const importing = ref(false);
 const name = ref("");
 const description = ref("");
 const defaultMode = ref("");
+const enabledModes = ref<string[] | undefined>();
 const overrides = ref<Record<string, string | null>>({});
 const model = reactive<DwPresetSubagentInput["model"]>({
   modelMode: "inherit"
@@ -119,6 +120,7 @@ async function selectPreset(id: string): Promise<void> {
       t("defaultDescription", { arg0: loaded.name })
     ).slice(0, SHORT_AGENT_SUBAGENT_DESCRIPTION_MAX_LENGTH);
     defaultMode.value = loaded.modes[0]!.id;
+    enabledModes.value = loaded.modes.map(({ id }) => id);
     overrides.value = {};
   } catch (error) {
     uiMessage.error(formatError(error, t("loadFailed")));
@@ -151,6 +153,7 @@ function confirm(): void {
     description: description.value,
     preset: preset.value,
     defaultMode: defaultMode.value,
+    ...(enabledModes.value ? { enabledModes: [...enabledModes.value] } : {}),
     variantOverrides: { ...overrides.value },
     model: { ...model }
   });
@@ -262,6 +265,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", handleKeydown));
             <section class="add-section">
               <DwPresetSelectionFields
                 v-model:default-mode="defaultMode"
+                v-model:enabled-modes="enabledModes"
                 v-model:overrides="overrides"
                 :preset="preset"
                 :disabled="false"

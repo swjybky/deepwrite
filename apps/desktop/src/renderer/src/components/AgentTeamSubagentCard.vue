@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   activeSubagentDraw,
+  dwPresetMemberModes,
   type ShortAgentSubagentDefinition
 } from "@deepwrite/contracts/renderer";
 import { computed } from "vue";
@@ -34,7 +35,7 @@ const dwPresetBadge = computed(() => {
   const member = props.subagent.dwPreset;
   if (!member) return null;
   const personaName = member.preset.persona.name;
-  const modes = member.preset.modes;
+  const modes = dwPresetMemberModes(member);
   if (modes.length > 1) {
     const modeList = modes
       .map((mode) =>

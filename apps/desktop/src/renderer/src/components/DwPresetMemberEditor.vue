@@ -72,6 +72,13 @@ const defaultMode = computed({
     dwPreset.value = { ...dwPreset.value, defaultMode: value };
   }
 });
+const enabledModes = computed({
+  get: () => dwPreset.value.enabledModes,
+  set: (value) => {
+    const { enabledModes: _previous, ...rest } = dwPreset.value;
+    dwPreset.value = value ? { ...rest, enabledModes: value } : rest;
+  }
+});
 const overrides = computed({
   get: () => dwPreset.value.variantOverrides,
   set: (value) => {
@@ -145,6 +152,10 @@ async function update(): Promise<void> {
     );
     uiMessage.warning(t("defaultModeReset", { arg0: mode?.name ?? "" }));
   }
+  if (result.droppedModes.length)
+    uiMessage.warning(
+      t("droppedModes", { arg0: result.droppedModes.join("、") })
+    );
   if (result.droppedOverrides.length)
     uiMessage.warning(
       t("droppedOverrides", { arg0: result.droppedOverrides.join("、") })
@@ -242,6 +253,7 @@ onMounted(async () => {
       </div>
       <DwPresetSelectionFields
         v-model:default-mode="defaultMode"
+        v-model:enabled-modes="enabledModes"
         v-model:overrides="overrides"
         :preset="dwPreset.preset"
         :disabled="locked"

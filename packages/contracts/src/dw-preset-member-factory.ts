@@ -97,12 +97,14 @@ export function hashDwPreset(preset: DwPreset): string {
 
 export function createDwPresetMember(
   preset: DwPreset,
-  defaultMode: string = preset.modes[0]!.id
+  defaultMode: string = preset.modes[0]!.id,
+  enabledModes?: readonly string[]
 ): DwPresetMember {
   return {
     preset,
     hash: hashDwPreset(preset),
     defaultMode,
+    ...(enabledModes ? { enabledModes: [...enabledModes] } : {}),
     variantOverrides: {}
   };
 }
@@ -117,15 +119,30 @@ interface DwPresetMemberUpdate {
   member: DwPresetMember;
   defaultModeReset: boolean;
   droppedOverrides: string[];
+  /** Names of enabled modes the new version no longer has. */
+  droppedModes: string[];
 }
 
 export function updateDwPresetMember(
   member: DwPresetMember,
   latest: DwPreset
 ): DwPresetMemberUpdate {
-  const defaultModeReset = !latest.modes.some(
-    (mode) => mode.id === member.defaultMode
-  );
+  const droppedModes: string[] = [];
+  let enabledModes: string[] | undefined;
+  if (member.enabledModes) {
+    enabledModes = member.enabledModes.filter((modeId) => {
+      const kept = latest.modes.some(({ id }) => id === modeId);
+      if (!kept)
+        droppedModes.push(
+          member.preset.modes.find(({ id }) => id === modeId)?.name ?? modeId
+        );
+      return kept;
+    });
+    // Nothing the member had enabled survives: fall back to every mode.
+    if (enabledModes.length === 0) enabledModes = undefined;
+  }
+  const routable = enabledModes ?? latest.modes.map(({ id }) => id);
+  const defaultModeReset = !routable.includes(member.defaultMode);
   const variantOverrides: DwPresetMember["variantOverrides"] = {};
   const droppedOverrides: string[] = [];
   for (const [groupId, variantId] of Object.entries(member.variantOverrides)) {
@@ -143,11 +160,13 @@ export function updateDwPresetMember(
     member: {
       preset: latest,
       hash: hashDwPreset(latest),
-      defaultMode: defaultModeReset ? latest.modes[0]!.id : member.defaultMode,
+      defaultMode: defaultModeReset ? routable[0]! : member.defaultMode,
+      ...(enabledModes ? { enabledModes } : {}),
       variantOverrides
     },
     defaultModeReset,
-    droppedOverrides
+    droppedOverrides,
+    droppedModes
   };
 }
 
@@ -157,6 +176,7 @@ export interface DwPresetSubagentInput {
   description: string;
   preset: DwPreset;
   defaultMode: string;
+  enabledModes?: readonly string[];
   variantOverrides: DwPresetMember["variantOverrides"];
   model: Pick<
     ShortAgentSubagentDefinition,
@@ -214,7 +234,11 @@ export function createDwPresetSubagent(
       : {}),
     ...(modelOverrides ? { modelOverrides } : {}),
     dwPreset: {
-      ...createDwPresetMember(input.preset, input.defaultMode),
+      ...createDwPresetMember(
+        input.preset,
+        input.defaultMode,
+        input.enabledModes
+      ),
       variantOverrides: input.variantOverrides
     }
   };

@@ -190,7 +190,7 @@ function spawnDescription(
       const draw = subagentDrawSettings(definition);
       const drawLabel = draw ? subagentDrawLabel(draw) : "";
       if (definition.dwPreset) {
-        return `- ${definition.name} (${definition.id})${describeDwPresetForRoster(definition.dwPreset.preset, { defaultMode: definition.dwPreset.defaultMode })}${drawLabel}\n  ${definition.description}`;
+        return `- ${definition.name} (${definition.id})${describeDwPresetForRoster(definition.dwPreset.preset, { defaultMode: definition.dwPreset.defaultMode, ...(definition.dwPreset.enabledModes ? { enabledModes: definition.dwPreset.enabledModes } : {}) })}${drawLabel}\n  ${definition.description}`;
       }
       const label = subagentModeLabel(subagentAgentMode(definition));
       return `- ${definition.name} (${definition.id})${label ?? ""}${drawLabel}：${definition.description}`;

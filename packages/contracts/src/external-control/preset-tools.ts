@@ -168,8 +168,15 @@ export const ExternalManageTeamPresetMemberInputSchema = z
         "For add: when the main agent should call this member. Defaults to the preset's description."
       ),
     defaultMode: DwPresetIdSchema.optional().describe(
-      "Mode id for add and configure. add defaults to the preset's first mode."
+      "Mode id for add and configure. add defaults to the first enabled mode."
     ),
+    enabledModes: z
+      .array(DwPresetIdSchema)
+      .min(1)
+      .optional()
+      .describe(
+        "For add and configure: mode ids the main agent may route this member to; modes left out are not offered. Omit on add to enable every mode. configure replaces the whole list; a default mode outside it moves to its first mode."
+      ),
     variantOverrides: VariantChoicesSchema.optional().describe(
       "For add and configure: group id → variant id (or null) that replaces the mode's choice. configure replaces the whole map."
     ),
@@ -252,6 +259,8 @@ export const ExternalTeamPresetMemberResultSchema = z
     /** update only: the old default mode is gone, so the first mode is used. */
     defaultModeReset: z.boolean().optional(),
     /** update only: names of groups whose overrides no longer apply. */
-    droppedOverrides: z.array(z.string()).optional()
+    droppedOverrides: z.array(z.string()).optional(),
+    /** update only: names of enabled modes the new version no longer has. */
+    droppedModes: z.array(z.string()).optional()
   })
   .strict();

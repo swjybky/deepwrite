@@ -131,14 +131,14 @@ describe("DW preset file schema", () => {
     const noModes = { ...validPreset(), modes: [] };
     expect(issues(noModes)).toContain("至少需要一个搭配");
     const modes = validPreset();
-    modes.modes = Array.from({ length: 9 }, (_, index) => ({
+    modes.modes = Array.from({ length: 65 }, (_, index) => ({
       id: `m${index}`,
       name: `搭配${index}`,
       instruction: "",
       requiredInputs: [],
       selection: {}
     })) as typeof modes.modes;
-    expect(issues(modes)).toContain("搭配最多 8 个");
+    expect(issues(modes)).toContain("搭配最多 64 个");
 
     const dialogue = validPreset();
     dialogue.persona.dialogue = Array.from({ length: 21 }, (_, index) => ({

@@ -11,7 +11,7 @@ export const DW_PRESET_LIMITS = {
   dialogueTurns: 20,
   groups: 12,
   variantsPerGroup: 12,
-  modes: 8,
+  modes: 64,
   samples: 10,
   fileBytes: 1_048_576
 } as const;

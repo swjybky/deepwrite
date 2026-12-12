@@ -17,6 +17,7 @@ export type DwPresetLocale = "zh-CN" | "en-US";
 
 export type DwPresetErrorCode =
   | "mode_not_found"
+  | "mode_not_enabled"
   | "group_not_found"
   | "variant_not_found"
   | "missing_input"
@@ -86,6 +87,8 @@ type DwPresetSelectionSource = "call" | "member" | "mode" | "none";
 interface DwPresetSelectionInput {
   mode?: string;
   memberDefaultMode?: string;
+  /** The member's routable modes; absent means every mode. */
+  memberEnabledModes?: readonly string[];
   memberOverrides?: Record<string, string | null>;
   callVariants?: Record<string, string | null>;
 }
@@ -119,12 +122,24 @@ export function resolveDwPresetSelection(
   preset: DwPreset,
   input: DwPresetSelectionInput = {}
 ): DwPresetResult<DwPresetSelectionResult> {
+  const enabled = input.memberEnabledModes;
   const modeKey = input.mode ?? input.memberDefaultMode;
   const mode =
     modeKey === undefined
-      ? preset.modes[0]
+      ? (preset.modes.find(({ id }) => !enabled || enabled.includes(id)) ??
+        preset.modes[0])
       : findByIdOrName(preset.modes, modeKey);
   if (!mode) return fail("mode_not_found", `搭配「${modeKey}」不存在。`);
+  if (enabled && !enabled.includes(mode.id)) {
+    const names = preset.modes
+      .filter(({ id }) => enabled.includes(id))
+      .map(({ name }) => `「${name}」`)
+      .join("、");
+    return fail(
+      "mode_not_enabled",
+      `搭配「${mode.name}」没有在这个成员里启用，可用的搭配：${names}。`
+    );
+  }
 
   const lookup = (
     layer: Record<string, string | null> | undefined,
@@ -519,6 +534,7 @@ export function parseDwPresetOutput(text: string): DwPresetParseResult {
 
 interface DwPresetRosterDefaults {
   defaultMode?: string;
+  enabledModes?: readonly string[];
 }
 
 const DW_PRESET_ROSTER_LABEL =
@@ -528,11 +544,15 @@ export function describeDwPresetForRoster(
   preset: DwPreset,
   memberDefaults: DwPresetRosterDefaults = {}
 ): string {
+  const enabled = memberDefaults.enabledModes;
+  const routable = enabled
+    ? preset.modes.filter(({ id }) => enabled.includes(id))
+    : preset.modes;
   const defaultMode =
     (memberDefaults.defaultMode !== undefined
-      ? findByIdOrName(preset.modes, memberDefaults.defaultMode)
-      : undefined) ?? preset.modes[0];
-  const modes = preset.modes.map((mode) => {
+      ? findByIdOrName(routable, memberDefaults.defaultMode)
+      : undefined) ?? routable[0];
+  const modes = routable.map((mode) => {
     const notes = [
       ...(mode.id === defaultMode?.id ? ["默认"] : []),
       mode.requiredInputs.length > 0

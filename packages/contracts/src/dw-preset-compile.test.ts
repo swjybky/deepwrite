@@ -140,6 +140,25 @@ describe("resolveDwPresetSelection", () => {
     expect(code({ memberOverrides: { nope: null } })).toBe("group_not_found");
     expect(code({ callVariants: { style: "nope" } })).toBe("variant_not_found");
   });
+
+  it("only routes to the member's enabled modes", () => {
+    const preset = makePreset();
+    const enabled = {
+      memberEnabledModes: ["prose"],
+      memberDefaultMode: "prose"
+    };
+    expect(select(preset, { ...enabled, mode: "写正文" }).modeId).toBe("prose");
+    expect(select(preset, enabled).modeId).toBe("prose");
+    expect(select(preset, { memberEnabledModes: ["prose"] }).modeId).toBe(
+      "prose"
+    );
+    const refused = resolveDwPresetSelection(preset, {
+      ...enabled,
+      mode: "推演剧情"
+    });
+    expect(refused.ok ? null : refused.error.code).toBe("mode_not_enabled");
+    expect(refused.ok ? "" : refused.error.message).toContain("「写正文」");
+  });
 });
 
 describe("compileDwPreset", () => {
@@ -362,6 +381,15 @@ describe("describeDwPresetForRoster", () => {
     expect(text).toContain("写正文（默认；必填 characters）");
     expect(text).toContain("文笔＝冷白描 | 半句情话 | 空版本");
     expect(text).toContain("基调＝日常");
+  });
+
+  it("lists only the member's enabled modes", () => {
+    const text = describeDwPresetForRoster(makePreset(), {
+      defaultMode: "plot",
+      enabledModes: ["prose"]
+    });
+    expect(text).toContain("写正文（默认；必填 characters）");
+    expect(text).not.toContain("推演剧情");
   });
 
   it("defaults to the first mode and omits an empty replaceable line", () => {

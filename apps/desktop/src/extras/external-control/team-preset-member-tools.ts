@@ -49,7 +49,11 @@ export async function manageTeamPresetMember(
     parentAgentId: string;
     subagents: ShortAgentSubagentDefinition[];
   }[] = settings.teams;
-  const extra: { defaultModeReset?: boolean; droppedOverrides?: string[] } = {};
+  const extra: {
+    defaultModeReset?: boolean;
+    droppedOverrides?: string[];
+    droppedModes?: string[];
+  } = {};
   let member: ShortAgentSubagentDefinition;
 
   if (input.action === "add") {
@@ -76,7 +80,9 @@ export async function manageTeamPresetMember(
           `按「${preset.name}」预设推演世界并交付成稿。`)
       ).slice(0, SHORT_AGENT_SUBAGENT_DESCRIPTION_MAX_LENGTH),
       preset,
-      defaultMode: input.defaultMode ?? preset.modes[0]!.id,
+      defaultMode:
+        input.defaultMode ?? input.enabledModes?.[0] ?? preset.modes[0]!.id,
+      ...(input.enabledModes ? { enabledModes: input.enabledModes } : {}),
       variantOverrides: input.variantOverrides ?? {},
       model: input.modelId
         ? {
@@ -104,15 +110,24 @@ export async function manageTeamPresetMember(
       found.systemPrompt = dwPresetMemberSystemPrompt(latest);
       extra.defaultModeReset = update.defaultModeReset;
       extra.droppedOverrides = update.droppedOverrides;
+      extra.droppedModes = update.droppedModes;
     } else {
-      if (!input.defaultMode && !input.variantOverrides)
+      if (!input.defaultMode && !input.variantOverrides && !input.enabledModes)
         throw new ExternalControlError(
           "external.invalid_input",
-          "configure 需要提供 defaultMode 或 variantOverrides。"
+          "configure 需要提供 defaultMode、enabledModes 或 variantOverrides。"
         );
+      const enabledModes = input.enabledModes ?? dwPreset.enabledModes;
+      const defaultMode = input.defaultMode ?? dwPreset.defaultMode;
       found.dwPreset = {
         ...dwPreset,
-        ...(input.defaultMode ? { defaultMode: input.defaultMode } : {}),
+        ...(input.enabledModes ? { enabledModes: input.enabledModes } : {}),
+        defaultMode:
+          enabledModes &&
+          !enabledModes.includes(defaultMode) &&
+          !input.defaultMode
+            ? enabledModes[0]!
+            : defaultMode,
         ...(input.variantOverrides
           ? { variantOverrides: input.variantOverrides }
           : {})

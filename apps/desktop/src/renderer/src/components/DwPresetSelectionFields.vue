@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DwPreset } from "@deepwrite/contracts/renderer";
 import { computed, ref, watch } from "vue";
+import { groupDwPresetModes, toggleDwPresetModes } from "./dwPresetMember";
 import { dwPresetMemberT } from "./dwPresetMemberLabels";
 import PopupSelect from "./PopupSelect.vue";
 
@@ -10,6 +11,10 @@ const FOLLOW = "@follow";
 const NONE = "@none";
 
 const defaultMode = defineModel<string>("defaultMode", { required: true });
+/** Modes the main agent may route to; undefined means every mode. */
+const enabledModes = defineModel<string[] | undefined>("enabledModes", {
+  required: true
+});
 const overrides = defineModel<Record<string, string | null>>("overrides", {
   required: true
 });
@@ -30,8 +35,51 @@ watch(
 
 const isMultiMode = computed(() => props.preset.modes.length > 1);
 
+const enabledSet = computed(
+  () => new Set(enabledModes.value ?? props.preset.modes.map(({ id }) => id))
+);
+const enabledCount = computed(
+  () => props.preset.modes.filter(({ id }) => enabledSet.value.has(id)).length
+);
+const modeGroups = computed(() => groupDwPresetModes(props.preset.modes));
+const showGroupHeads = computed(() =>
+  modeGroups.value.some((group) => group.prefix !== null)
+);
+
+function isEnabled(modeId: string): boolean {
+  return enabledSet.value.has(modeId);
+}
+
+function isLastEnabled(modeId: string): boolean {
+  return enabledCount.value === 1 && isEnabled(modeId);
+}
+
+function setModes(modeIds: readonly string[], enabled: boolean): void {
+  const next = toggleDwPresetModes(
+    props.preset,
+    { enabledModes: enabledModes.value, defaultMode: defaultMode.value },
+    modeIds,
+    enabled
+  );
+  enabledModes.value = next.enabledModes;
+  defaultMode.value = next.defaultMode;
+}
+
+function groupAllEnabled(modes: readonly { id: string }[]): boolean {
+  return modes.every(({ id }) => isEnabled(id));
+}
+
+function toggleGroup(modes: readonly { id: string }[]): void {
+  setModes(
+    modes.map(({ id }) => id),
+    !groupAllEnabled(modes)
+  );
+}
+
 const modeOptions = computed(() =>
-  props.preset.modes.map((mode) => ({ value: mode.id, label: mode.name }))
+  props.preset.modes
+    .filter(({ id }) => enabledSet.value.has(id))
+    .map((mode) => ({ value: mode.id, label: mode.name }))
 );
 
 const defaultModeName = computed(
@@ -86,7 +134,10 @@ function setOverride(groupId: string, value: string | number): void {
         <span class="selection-label">{{ t("includedModes") }}</span>
         <span class="modes-overview-count">{{
           isMultiMode
-            ? t("includedModesCountMulti", { arg0: preset.modes.length })
+            ? t("includedModesCountMulti", {
+                arg0: enabledCount,
+                arg1: preset.modes.length
+              })
             : t("includedModesCountSingle")
         }}</span>
       </div>
@@ -97,18 +148,61 @@ function setOverride(groupId: string, value: string | number): void {
             : t("includedModesHintSingle")
         }}
       </p>
-      <div class="mode-chips">
-        <span
-          v-for="mode in preset.modes"
-          :key="mode.id"
-          class="mode-chip"
-          :class="{ 'is-default': mode.id === defaultMode }"
+      <div class="mode-groups">
+        <div
+          v-for="group in modeGroups"
+          :key="group.prefix ?? ''"
+          class="mode-group"
         >
-          <span>{{ mode.name }}</span>
-          <span v-if="mode.id === defaultMode" class="mode-chip-tag">{{
-            t("defaultTag")
-          }}</span>
-        </span>
+          <div v-if="showGroupHeads && isMultiMode" class="mode-group-head">
+            <span class="mode-group-name">{{
+              group.prefix ?? t("modeGroupOther")
+            }}</span>
+            <button
+              type="button"
+              class="mode-group-toggle"
+              :aria-label="
+                t('modeGroupToggleLabel', {
+                  arg0: group.prefix ?? t('modeGroupOther'),
+                  arg1: groupAllEnabled(group.modes)
+                    ? t('modeGroupClear')
+                    : t('modeGroupSelectAll')
+                })
+              "
+              :disabled="disabled"
+              @click="toggleGroup(group.modes)"
+            >
+              {{
+                groupAllEnabled(group.modes)
+                  ? t("modeGroupClear")
+                  : t("modeGroupSelectAll")
+              }}
+            </button>
+          </div>
+          <div class="mode-chips">
+            <button
+              v-for="mode in group.modes"
+              :key="mode.id"
+              type="button"
+              class="mode-chip"
+              :class="{
+                'is-default': mode.id === defaultMode,
+                'is-off': !isEnabled(mode.id)
+              }"
+              :aria-pressed="isEnabled(mode.id)"
+              :disabled="disabled || !isMultiMode || isLastEnabled(mode.id)"
+              @click="setModes([mode.id], !isEnabled(mode.id))"
+            >
+              <span class="mode-chip-check" aria-hidden="true">{{
+                isEnabled(mode.id) ? "✓" : ""
+              }}</span>
+              <span>{{ mode.name }}</span>
+              <span v-if="mode.id === defaultMode" class="mode-chip-tag">{{
+                t("defaultTag")
+              }}</span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -190,6 +284,47 @@ function setOverride(groupId: string, value: string | number): void {
   color: var(--text-tertiary);
   font-size: 0.785714rem;
 }
+.mode-groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.mode-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.mode-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mode-group-name {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 0.785714rem;
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mode-group-toggle {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.785714rem;
+  cursor: pointer;
+}
+.mode-group-toggle:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.mode-group-toggle:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+}
 .mode-chips {
   display: flex;
   flex-wrap: wrap;
@@ -201,12 +336,32 @@ function setOverride(groupId: string, value: string | number): void {
   gap: 5px;
   max-width: 100%;
   padding: 4px 10px;
-  border: 1px solid var(--theme-line);
+  border: 1px solid var(--accent);
   border-radius: 999px;
   background: var(--surface-main);
   color: var(--text-primary);
+  font: inherit;
   font-size: 0.821429rem;
   font-weight: 560;
+  cursor: pointer;
+}
+.mode-chip:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.mode-chip:disabled {
+  cursor: default;
+}
+.mode-chip.is-off {
+  border-color: var(--theme-line);
+  color: var(--text-tertiary);
+  font-weight: 500;
+}
+.mode-chip-check {
+  display: inline-block;
+  width: 0.8em;
+  color: var(--accent);
+  font-size: 0.75rem;
+  text-align: center;
 }
 .mode-chip-tag {
   padding: 0 5px;

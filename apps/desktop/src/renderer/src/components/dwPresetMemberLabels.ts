@@ -15,11 +15,15 @@ export const dwPresetMemberT = registerFeatureMessages("dwPresetMember", {
     dwPresetEmpty: "（没有推演）",
     dwPresetVariantOff: "{arg0}：不用",
     dwPresetVariant: "{arg0}：{arg1}",
-    includedModes: "包含搭配",
-    includedModesCountMulti: "共 {arg0} 套，调用时自动切换",
+    includedModes: "可用搭配",
+    includedModesCountMulti: "已选 {arg0} / {arg1} 套，调用时按任务切换",
     includedModesCountSingle: "共 1 套搭配",
     includedModesHintMulti:
-      "此成员会带上该预设的全部搭配，主智能体调用时可按任务自由选择，无需按搭配重复添加成员。",
+      "勾选这个成员可以用的搭配，主智能体调用时只在勾选的搭配里按任务选择；没勾选的不会进入路由。",
+    modeGroupOther: "其他",
+    modeGroupSelectAll: "全选",
+    modeGroupClear: "全不选",
+    modeGroupToggleLabel: "{arg0}：{arg1}",
     includedModesHintSingle:
       "此成员包含该预设的当前搭配；若后续在工作台新增搭配并更新副本，主智能体也可自由切换。",
     defaultTag: "默认",
@@ -39,7 +43,7 @@ export const dwPresetMemberT = registerFeatureMessages("dwPresetMember", {
     dialogTitle: "按预设添加",
     dialogEyebrow: "智能体团队 · DW 预设",
     dialogLede:
-      "把预设的一份副本放进{arg0}的团队。这个成员不带工具，由主智能体交给它世界包，按任务自由选用预设里的搭配来推演并交付。",
+      "把预设的一份副本放进{arg0}的团队。这个成员不带工具，由主智能体交给它世界包，按任务在勾选的搭配里选用来推演并交付。",
     source: "预设来源",
     library: "预设库",
     importJson: "导入 JSON",
@@ -72,6 +76,7 @@ export const dwPresetMemberT = registerFeatureMessages("dwPresetMember", {
     defaultModeReset: "原默认搭配在新版本里已不存在，已改为「{arg0}」。",
     droppedOverrides:
       "新版本里不存在这些部件组的选择，已改回搭配默认：{arg0}。",
+    droppedModes: "新版本里已删除这些勾选的搭配：{arg0}。",
     updateFailed: "读取预设库里的最新版本失败。",
     diffPersona: "掌世者的宣言或示例对话有改动",
     diffNone: "没有可列出的部件组、版本或搭配变化。",
@@ -107,11 +112,15 @@ export const dwPresetMemberT = registerFeatureMessages("dwPresetMember", {
     dwPresetEmpty: "(no deduction)",
     dwPresetVariantOff: "{arg0}: off",
     dwPresetVariant: "{arg0}: {arg1}",
-    includedModes: "Modes included",
-    includedModesCountMulti: "{arg0} modes, switched per task",
+    includedModes: "Enabled modes",
+    includedModesCountMulti: "{arg0} of {arg1} enabled, switched per task",
     includedModesCountSingle: "1 mode",
     includedModesHintMulti:
-      "This member includes all modes in the preset. The main agent chooses the right mode per task, so you don't need separate members for each mode.",
+      "Tick the modes this member may use. The main agent picks among the ticked modes per task; unticked modes are never offered to it.",
+    modeGroupOther: "Other",
+    modeGroupSelectAll: "Select all",
+    modeGroupClear: "Clear",
+    modeGroupToggleLabel: "{arg0}: {arg1}",
     includedModesHintSingle:
       "This member includes the preset's current mode. If you add more modes in the workbench and update the copy later, the main agent can switch among them too.",
     defaultTag: "Default",
@@ -131,7 +140,7 @@ export const dwPresetMemberT = registerFeatureMessages("dwPresetMember", {
     dialogTitle: "Add from preset",
     dialogEyebrow: "Agent teams · DW preset",
     dialogLede:
-      "Put a copy of a preset into the {arg0} team. The member has no tools: the main agent hands it a world pack and chooses among the preset's modes per task to reason and deliver.",
+      "Put a copy of a preset into the {arg0} team. The member has no tools: the main agent hands it a world pack and chooses among the ticked modes per task to reason and deliver.",
     source: "Preset source",
     library: "Preset library",
     importJson: "Import JSON",
@@ -167,6 +176,7 @@ export const dwPresetMemberT = registerFeatureMessages("dwPresetMember", {
       'The previous default mode no longer exists in the new version; switched to "{arg0}".',
     droppedOverrides:
       "The new version no longer has these groups' choices; reverted to the mode's default: {arg0}.",
+    droppedModes: "The new version removed these enabled modes: {arg0}.",
     updateFailed: "Could not read the latest version from the library.",
     diffPersona: "The persona's manifesto or sample dialogue changed",
     diffNone: "No part group, version, or mode changes to list.",
