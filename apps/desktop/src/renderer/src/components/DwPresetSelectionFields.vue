@@ -177,7 +177,6 @@ const modeOptions = computed(() =>
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 6px 12px;
   padding-top: 10px;
   border-top: 1px solid var(--theme-line-soft);
