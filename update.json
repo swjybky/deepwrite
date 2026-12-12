@@ -2,18 +2,18 @@
   "schemaVersion": 1,
   "enabled": true,
   "channel": "stable",
-  "version": "2.0.0",
-  "title": "DeepWrite 2.0.0",
-  "publishedAt": "2026-12-08T15:15:02Z",
+  "version": "2.0.2",
+  "title": "DeepWrite 2.0.2",
+  "publishedAt": "2026-12-12T11:04:42Z",
   "releaseNotes": [
-    "恢复 Intel 芯片 Mac 安装包。官网下载页可按芯片选择 Intel 或 Apple 芯片版，两种架构均提供 DMG 安装包和 ZIP 更新包。",
-    "官方小站新增「官方 MCP」，支持开通或兑换订阅、绑定本机和重置客户端令牌。连接后可从支持 MCP 的外部客户端使用已授权的桌面工具。",
-    "外部 MCP 客户端可以一步创建章卡、剧情点、人物和设定条目，并在创建时写入初始内容。",
-    "子智能体支持按通道配置模型，并可查看实际执行来源。修复 Antigravity 切换系统代理端口和选择工作目录时的问题。",
-    "优化桌面端退出时的保存流程，修复长篇编辑窗口退出卡住的问题。"
+    "智能体团队新增「团队使用说明」，可在对话中让主智能体生成或调整，修改前逐项审阅；附加的技能优先于团队使用说明。",
+    "长篇新增内置预设陪写团队，团队成员可选择 DW 预设的具体模式。",
+    "章节编辑器支持分卷分组与批量编辑，并加强自动分卷解析。",
+    "新增正文流式朗读与作品分享；空闲会话可在其他会话运行时归档。",
+    "优化启动与流式输出性能，修复退出卡住、窗口无响应及编辑审阅中断后无法继续发送等问题。"
   ],
   "mandatory": false,
   "minimumSupportedVersion": "1.0.0",
-  "releasePage": "https://github.com/swjybky/deepwrite/releases/tag/v2.0.0",
+  "releasePage": "https://github.com/swjybky/deepwrite/releases/tag/v2.0.2",
   "feedUrl": "https://github.com/swjybky/deepwrite/releases/latest/download"
 }
