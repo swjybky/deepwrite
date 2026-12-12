@@ -75,29 +75,29 @@ const emit = defineEmits<{ rename: [] }>();
   flex: none;
   align-items: center;
   gap: 5px;
-  min-height: 28px;
-  padding: 0 11px;
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-  border-radius: 8px;
-  background: var(--accent-soft);
+  min-height: 26px;
+  margin-left: -4px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
   color: var(--accent);
   font: inherit;
   font-size: 0.785714rem;
-  font-weight: 600;
+  font-weight: 560;
   cursor: pointer;
   transition:
     background-color 0.15s ease,
-    border-color 0.15s ease;
+    color 0.15s ease;
 }
 
 .book-management-name-action:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface-main));
+  background: var(--accent-soft);
 }
 
 .book-management-name-action:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
 .book-management-name-action:disabled {
