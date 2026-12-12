@@ -31,6 +31,7 @@ const props = defineProps<{
   settings: MysteryAgentTeamSettings | null;
   readOnly?: boolean;
   models: readonly ModelConfig[];
+  preferredModelId?: string | null;
   loading: boolean;
   saving: boolean;
   loadError?: string | null;
@@ -214,6 +215,8 @@ function saveSettings(): void {
     <AgentTeamOptions
       v-model:parallel-subagents="draftParallelSubagents"
       v-model:usage-instructions="draftUsageInstructions"
+      :team="activeTeam"
+      :model-id="preferredModelId ?? null"
       :disabled="formDisabled"
       :read-only="Boolean(readOnly)"
     />

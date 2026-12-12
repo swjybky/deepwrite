@@ -47,6 +47,7 @@ export {
 
 /** @internal Exported for prompt-boundary regression tests. */
 export function buildRuntimeUserPrompt(input: AgentRunInput): string {
+  if (input.workspaceContext?.teamUsageAuthoring) return input.prompt;
   const active = input.workspaceContext?.activeResource;
   const libraryContext = input.workspaceContext?.libraryWorkspace;
   const shortWorkspace = input.workspaceContext?.shortWorkspace;

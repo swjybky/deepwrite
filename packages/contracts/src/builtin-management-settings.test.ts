@@ -37,6 +37,20 @@ describe("built-in management tool settings migration", () => {
     );
   });
   it.each([true, false])(
+    "includes usage editing in the member-only default and preserves enabled=%s",
+    (enabled) => {
+      const settings = defaultBuiltinSubagentSettings();
+      settings.team = {
+        enabled,
+        description:
+          "仅在用户要求查看、管理或调整当前作品实际生效团队的成员时调用这些工具。先列出生效团队并读取要改的成员，修改逐项审阅，明确接受后保存。"
+      };
+      const updated = BuiltinSubagentSettingsSchema.parse(settings).team;
+      expect(updated.enabled).toBe(enabled);
+      expect(updated.description).toContain("团队使用说明");
+    }
+  );
+  it.each([true, false])(
     "refreshes tool-era descriptions while preserving enabled=%s",
     (enabled) => {
       const defaults = defaultBuiltinSubagentSettings();

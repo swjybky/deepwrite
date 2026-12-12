@@ -89,6 +89,7 @@
   <MysteryAgentTeamSettingsPanel
     v-else-if="activeWorkspaceType === 'mystery'"
     :settings="mysterySettings ?? null"
+    :preferred-model-id="preferredModelId ?? null"
     :read-only="Boolean(readOnly)"
     :models="models"
     :loading="longLoading"
@@ -148,6 +149,9 @@
     <AgentTeamOptions
       v-model:parallel-subagents="draftParallelSubagents"
       v-model:usage-instructions="draftUsageInstructions"
+      :team="activeTeam"
+      :dw-preset-enabled="dwPresetEnabled"
+      :model-id="preferredModelId ?? null"
       :disabled="formDisabled"
       :read-only="Boolean(readOnly)"
     />

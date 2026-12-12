@@ -18,6 +18,7 @@ export function usageModuleForPrompt(
       ? "skill-library"
       : "material-library";
   }
-  if (context.subagentAuthoring) return "subagent-authoring";
+  if (context.subagentAuthoring || context.teamUsageAuthoring)
+    return "subagent-authoring";
   return "unknown";
 }

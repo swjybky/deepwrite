@@ -3,6 +3,7 @@ import { EnvelopeBaseSchema } from "./envelope";
 import { LibraryManagementScopeSchema } from "./library-management-scope";
 import { AgentTeamProfileIdSchema } from "./agent-team-book-binding";
 import {
+  AgentTeamUsageInstructionsSchema,
   SHORT_AGENT_SUBAGENT_DESCRIPTION_MAX_LENGTH,
   SHORT_AGENT_SUBAGENT_ID_MAX_LENGTH,
   SHORT_AGENT_SUBAGENT_MODEL_ID_MAX_LENGTH,
@@ -18,7 +19,7 @@ import {
 import { TemperatureSchema, ThinkingLevelSchema } from "./model-configuration";
 
 export const TEAM_MANAGEMENT_INVOCATION_POLICY =
-  "仅在用户主动要求查看、管理或调整当前作品实际生效团队时调用团队管理工具。普通写作不触发，历史中已完成的请求不构成本次授权。先列出生效团队，再读取要修改的成员；目标不明确时询问用户。生效范围与作品运行一致：有作品团队绑定时使用绑定团队，没有绑定时使用该写作类型当前启用的团队，不要求用户先绑定。可以修改成员的名称、说明、提示词、启用状态、运行模式、联网、模型、思考等级、温度与抽卡设置，也可以新增、删除成员或切换团队并行；不得新建、删除或切换团队，不得修改作品绑定。每次提交在审阅卡上逐项展示差异，用户明确接受后才保存；自动审批设置不能跳过团队审阅。没有可用的生效团队时说明当前团队配置不可用，不得猜测其他团队。";
+  "仅在用户主动要求查看、管理或调整当前作品实际生效的团队、团队使用说明或分工习惯时调用团队管理工具。普通写作不触发，历史中已完成的请求不构成本次授权。先列出生效团队，修改成员时再读取对应成员。目标不明确时询问用户。有作品团队绑定时使用绑定团队，没有绑定时使用该写作类型当前启用的团队，不要求用户先绑定。可以编辑供主智能体使用的团队使用说明，修改成员的名称、说明、提示词、启用状态、运行模式、联网、模型、思考等级、温度与抽卡设置，也可以新增、删除成员或切换团队并行。不得修改内置团队、新建、删除或切换团队、修改作品绑定。每次提交在审阅卡上逐项展示差异，用户明确接受后才保存。自动审批设置不能跳过团队审阅。没有可用的生效团队时说明当前团队配置不可用，不得猜测其他团队。";
 
 export const TeamManagementRuntimeContextSchema = z
   .object({
@@ -64,6 +65,8 @@ const AgentTeamModelChoiceSchema = z
   .strict();
 export type AgentTeamModelChoice = z.infer<typeof AgentTeamModelChoiceSchema>;
 
+// An explicit empty string clears the instructions. A missing operation leaves them alone.
+const UsageInstructionsSchema = AgentTeamUsageInstructionsSchema.unwrap();
 export const ActiveAgentTeamListSchema = z
   .object({
     teams: z.array(
@@ -73,6 +76,8 @@ export const ActiveAgentTeamListSchema = z
           name: z.string().min(1).max(80),
           boundBookCount: z.number().int().nonnegative(),
           enabledAsDefault: z.boolean(),
+          isBuiltin: z.boolean().optional(),
+          usageInstructions: UsageInstructionsSchema.default(""),
           parallelSubagents: z.boolean(),
           parentAgentIds: z.array(ParentAgentIdSchema),
           revision: z.string().regex(/^[a-f0-9]{32}$/),
@@ -174,11 +179,17 @@ const RemoveMemberSchema = z.strictObject({
   memberId: MemberIdSchema
 });
 
-/** Main turns these operations into exact member before/after values. */
+const SetUsageInstructionsSchema = z.strictObject({
+  action: z.literal("set-usage-instructions"),
+  usageInstructions: UsageInstructionsSchema
+});
+
+/** Main turns these operations into exact before/after values. */
 const AgentTeamChangeOperationSchema = z.discriminatedUnion("action", [
   UpdateMemberSchema,
   AddMemberSchema,
   RemoveMemberSchema,
+  SetUsageInstructionsSchema,
   z.object({ action: z.literal("set-parallel"), enabled: z.boolean() }).strict()
 ]);
 export type AgentTeamChangeOperation = z.infer<
@@ -220,6 +231,7 @@ export const AgentTeamToolChangeOperationSchema = z
         .transform(memberFieldsForCommand)
     }),
     RemoveMemberSchema,
+    SetUsageInstructionsSchema,
     z.strictObject({
       action: z.literal("set-parallel"),
       mode: z.enum(["parallel", "sequential"])
@@ -273,6 +285,12 @@ export const AgentTeamChangeSchema = z
     teamId: AgentTeamProfileIdSchema,
     baseRevision: z.string().regex(/^[a-f0-9]{32}$/),
     summary: z.string().trim().min(1).max(1_000),
+    usageInstructions: z
+      .strictObject({
+        before: UsageInstructionsSchema,
+        after: UsageInstructionsSchema
+      })
+      .optional(),
     parallelSubagents: z
       .object({ before: z.boolean(), after: z.boolean() })
       .strict()

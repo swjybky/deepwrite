@@ -140,6 +140,8 @@ export const WorkspaceRuntimeContextSchema = z
     mysteryWorkspace: MysteryWorkspaceRuntimeContextSchema.optional(),
     libraryWorkspace: LibraryAgentWorkspaceSnapshotSchema.optional(),
     subagentAuthoring: SubagentAuthoringRuntimeContextSchema.optional(),
+    /** A fresh, tool-free session that drafts instructions from the supplied roster. */
+    teamUsageAuthoring: z.literal(true).optional(),
     attachedSkills: z
       .array(AttachedSkillSnapshotSchema)
       .max(ATTACHED_CONTEXT_MAX_ITEMS)
@@ -159,7 +161,8 @@ export const WorkspaceRuntimeContextSchema = z
       value.academicWorkspace,
       value.mysteryWorkspace,
       value.libraryWorkspace,
-      value.subagentAuthoring
+      value.subagentAuthoring,
+      value.teamUsageAuthoring
     ].filter(Boolean).length;
     if (exclusiveContexts > 1) {
       context.addIssue({

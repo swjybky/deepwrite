@@ -67,7 +67,7 @@ const review: AgentTeamChangeReview = {
     }
   ]
 };
-function fixture(answer = "accept") {
+function fixture(answer = "accept", preview = review) {
   const executor = vi.fn(async (command): Promise<CommandResult> => ({
     status: "accepted",
     requestId: command.id,
@@ -80,6 +80,7 @@ function fixture(answer = "accept") {
                 name: "测试团队",
                 boundBookCount: 0,
                 enabledAsDefault: true,
+                usageInstructions: preview.usageInstructions?.before ?? "",
                 parallelSubagents: false,
                 parentAgentIds: ["short"],
                 revision: baseline,
@@ -98,7 +99,7 @@ function fixture(answer = "accept") {
               members: [{ ...member, parentAgentId: "short" }]
             }
           : command.type === "agentTeams.previewActiveChange"
-            ? review
+            ? preview
             : { teamId: "team", revision: "b".repeat(32) }
   }));
   const request = vi.fn<AgentUserInputRequester>(async () => ({
@@ -139,6 +140,54 @@ function provider() {
 }
 
 describe("main-agent team management tools", () => {
+  it("lists, reviews and applies usage alone without reading a member prompt", async () => {
+    const usageInstructions = {
+      before: "只在定稿时审阅。",
+      after: "只在收到蓝笺时审阅。"
+    };
+    const f = fixture("accept", { ...review, members: [], usageInstructions });
+    const [list, read, propose] = f.runtime.tools;
+    const args = validateToolArguments(propose!, {
+      type: "toolCall",
+      id: "propose",
+      name: propose!.name,
+      arguments: {
+        team_id: "team",
+        summary: "更新审阅习惯",
+        operations: [
+          {
+            action: "set-usage-instructions",
+            usageInstructions: usageInstructions.after
+          }
+        ]
+      }
+    });
+    const listed = await list!.execute("list", {});
+    expect(JSON.stringify(listed.content)).toContain(usageInstructions.before);
+    const saved = await propose!.execute("propose", args);
+    expect(JSON.stringify(saved.content)).toContain("团队使用说明");
+    expect(JSON.stringify(saved.content)).not.toContain("0 处成员");
+    expect(f.request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        teamReview: expect.objectContaining({ members: [], usageInstructions })
+      }),
+      undefined
+    );
+    expect(f.executor.mock.calls.map(([command]) => command.type)).toEqual([
+      "agentTeams.listActive",
+      "agentTeams.previewActiveChange",
+      "agentTeams.applyActiveChange"
+    ]);
+    expect(f.executor.mock.calls[2]![0].payload).toMatchObject({
+      usageInstructions,
+      members: []
+    });
+    await read!.execute("read", target);
+    await expect(propose!.execute("retry", args)).rejects.toThrow(
+      "list_active_agent_teams"
+    );
+  });
+
   it("converts member, draw, and parallel modes into the existing review operations", async () => {
     const f = fixture("reject");
     const [list, , propose] = f.runtime.tools;

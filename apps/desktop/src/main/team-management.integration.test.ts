@@ -218,6 +218,111 @@ async function fixture(
 }
 
 describe("effective team management", () => {
+  it("reviews usage instructions independently and saves only the accepted wording", async () => {
+    const f = await fixture();
+    const instructions = "讨论创意时直接回答。\n定稿时请成员审阅。";
+    const preview = await f.command("agentTeams.previewActiveChange", {
+      ...f.previewInput,
+      operations: [
+        {
+          action: "set-usage-instructions",
+          usageInstructions: `  ${instructions}  `
+        }
+      ]
+    });
+    expect(preview).toMatchObject({
+      status: "accepted",
+      payload: {
+        members: [],
+        usageInstructions: { before: "", after: instructions }
+      }
+    });
+    if (preview?.status !== "accepted") throw new Error("Expected a preview");
+    const change = AgentTeamChangeSchema.strip().parse(preview.payload);
+    const save = (after: string) =>
+      f.command("agentTeams.applyActiveChange", {
+        ...change,
+        usageInstructions: { before: "", after },
+        reviewRequestId: "review"
+      });
+    f.review(change, ["reject"]);
+    expect(await save(instructions)).toMatchObject({ status: "rejected" });
+    f.review(change);
+    expect(await save("未经审阅的说明")).toMatchObject({ status: "rejected" });
+    expect(await save(instructions)).toMatchObject({ status: "accepted" });
+    const reread = await new AgentTeamConfigStore(f.root).list();
+    const listed = listActiveTeams(reread, f.scope, models).teams[0]!;
+    expect(listed.usageInstructions).toBe(instructions);
+    expect(listed.members[0]?.enabled).toBe(false);
+    const edit = (text: string) =>
+      previewActiveTeamChange(
+        reread,
+        {
+          ...f.previewInput,
+          baseRevision: listed.revision,
+          operations: [
+            { action: "set-usage-instructions", usageInstructions: text }
+          ]
+        },
+        models
+      );
+    expect(() => edit(instructions)).toThrow("没有变化");
+    const clear = AgentTeamChangeSchema.strip().parse(edit("  "));
+    expect(clear.usageInstructions).toEqual({
+      before: instructions,
+      after: ""
+    });
+    f.review(clear);
+    expect(
+      await f.command("agentTeams.applyActiveChange", {
+        ...clear,
+        reviewRequestId: "review"
+      })
+    ).toMatchObject({ status: "accepted" });
+    const saved = (await f.store.list()).teams.find(
+      (team) => team.id === f.target.teamId
+    )!;
+    expect(saved.settings).not.toHaveProperty("usageInstructions");
+    expect(saved.settings.teams).toEqual(f.profile.settings.teams);
+  });
+
+  it("rejects a combined usage and parallelism change if the team was edited during review", async () => {
+    const f = await fixture("long", "enabled");
+    const proposed = previewActiveTeamChange(
+      await f.store.list(),
+      {
+        ...f.previewInput,
+        operations: [
+          {
+            action: "set-usage-instructions",
+            usageInstructions: "按需要分工。"
+          },
+          { action: "set-parallel", enabled: true }
+        ]
+      },
+      models
+    );
+    const change = AgentTeamChangeSchema.strip().parse(proposed);
+    expect(change.parallelSubagents).toEqual({ before: false, after: true });
+    f.review(change);
+    await f.store.save({
+      teamId: f.profile.id,
+      settings: { ...f.profile.settings, usageInstructions: "我刚刚修改的说明" }
+    });
+    expect(
+      await f.command("agentTeams.applyActiveChange", {
+        ...change,
+        reviewRequestId: "review"
+      })
+    ).toMatchObject({ status: "rejected" });
+    expect(
+      listActiveTeams(await f.store.list(), f.scope, models).teams[0]
+    ).toMatchObject({
+      usageInstructions: "我刚刚修改的说明",
+      parallelSubagents: false
+    });
+  });
+
   it.each([
     ["short", "bound"],
     ["script", "bound"],

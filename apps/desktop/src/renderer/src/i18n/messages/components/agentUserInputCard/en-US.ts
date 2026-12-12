@@ -7,6 +7,10 @@ export default {
   fieldEvaluatorPrompt: "Evaluator prompt",
 
   reviewTeamPrompt: "Review team changes",
+  teamUsageInstructions: "Team usage instructions",
+  viewOriginalUsage: "View original instructions",
+  viewProposedUsage: "View proposed instructions",
+  clearUsage: "Clear team usage instructions",
   parallelChange: "Parallel team: {before} → {after}",
   memberAdded: "New member",
   memberRemoved: "Removed member",

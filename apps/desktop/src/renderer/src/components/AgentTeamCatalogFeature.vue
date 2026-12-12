@@ -265,6 +265,7 @@ function discardAndLeave(): void {
       </div>
     </header>
     <AgentTeamSettingsPanel
+      :key="selectedTeam.id"
       :workspace-type="selectedTeam.workspaceType"
       :read-only="Boolean(selectedTeam.isBuiltin)"
       :settings="editorSettings"

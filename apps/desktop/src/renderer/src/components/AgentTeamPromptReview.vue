@@ -70,6 +70,16 @@ const FIELDS: [MessageKey, (member: Member) => string][] = [
   ["fieldEvaluatorPrompt", (member) => member.draw?.evaluator.prompt ?? ""]
 ];
 
+const usageChange = computed(() => {
+  const change = props.review.usageInstructions;
+  return (
+    change && {
+      id: `${props.requestId}:usage`,
+      ...buildAgentTextDiff(change.before, change.after)
+    }
+  );
+});
+
 const changes = computed(() =>
   props.review.members.map((change) => {
     const { before, after } = change;
@@ -121,6 +131,22 @@ const changes = computed(() =>
         )
       }}
     </p>
+    <article
+      v-if="usageChange && review.usageInstructions"
+      class="member-change"
+    >
+      <p class="prompt-target">{{ t("teamUsageInstructions") }}</p>
+      <AgentEditProposalDiff :proposal="usageChange" inline />
+      <details v-if="review.usageInstructions.before">
+        <summary>{{ t("viewOriginalUsage") }}</summary>
+        <pre>{{ review.usageInstructions.before }}</pre>
+      </details>
+      <details v-if="review.usageInstructions.after">
+        <summary>{{ t("viewProposedUsage") }}</summary>
+        <pre>{{ review.usageInstructions.after }}</pre>
+      </details>
+      <p v-else>{{ t("clearUsage") }}</p>
+    </article>
     <p v-if="review.parallelSubagents">
       {{
         t("parallelChange", {

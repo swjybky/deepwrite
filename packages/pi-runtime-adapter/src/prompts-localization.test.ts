@@ -17,6 +17,7 @@ import {
 import { buildLongRuntimeToolBoundary } from "./prompts-long";
 import { buildLongWorkspaceRules } from "./prompts-long-rules";
 import { runtimeConfig } from "./web-search/test-support";
+import { buildRuntimeUserPrompt } from "./prompts";
 
 const CJK = /[㐀-鿿]/;
 
@@ -60,6 +61,25 @@ function longWorkspace(): LongWorkspaceRuntimeContext {
 }
 
 describe("system prompt language", () => {
+  it("generates team instructions from the roster alone in the requested language", () => {
+    const input = {
+      runId: "run",
+      sessionId: "team_usage",
+      workspaceContext: { teamUsageAuthoring: true as const },
+      prompt: JSON.stringify({
+        members: [{ name: "Editor", description: "Review edits" }]
+      })
+    };
+    expect(buildRuntimeUserPrompt(input)).toBe(input.prompt);
+    expect(buildEffectiveSystemPrompt(undefined, input)).toContain("主智能体");
+    const english = buildEffectiveSystemPrompt(undefined, {
+      ...input,
+      promptLocale: "en-US"
+    });
+    expect(english).toContain("team usage instructions");
+    expect(english).not.toMatch(CJK);
+    expect(english).not.toContain("Review edits");
+  });
   it("builds the screenplay prompt entirely in English for en-US", () => {
     const workspace = screenplayWorkspace();
     const profile = {

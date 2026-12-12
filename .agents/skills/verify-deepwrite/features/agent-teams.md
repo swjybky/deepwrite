@@ -8,6 +8,8 @@
 
 - `team-create` 侧栏进入「智能体团队」，新建指定创作类型的团队并自动进入详情页。
 - `team-usage` 在详情页顶部填写「团队使用说明」，主智能体在团队模式下据此判断何时委派、怎样分工。
+- `team-usage-generate` 用默认模型根据已启用成员的名称、能力说明和运行模式起草使用说明，已有说明可对照后再采用。
+- `team-usage-review` 打开「团队管理工具」后，在作品对话中调整生效团队的使用说明，审阅差异后保存。
 - `team-subagent-add` 在团队详情页新增子智能体、填写名称/能力说明/系统提示词并保存。
 - `team-add-from-preset` 开启 DW 预设实验开关后，团队详情页提供「按预设添加」入口。
 - `team-bind-work` 作品「更多操作」→「绑定」→「团队」勾选团队并保存，写入绑定配置。
@@ -27,6 +29,7 @@ Preconditions:
 
 - 基线状态（见 README），公告已关闭；至少有一部短篇作品（如「导出验证」）。
 - 若要验证「按预设添加」，需先按 [DW 预设](./dw-preset.md) 开启实验开关。
+- 自动生成与对话编辑需要可用的默认文本模型。用新建测试团队和虚构的成员描述进行验证，记下「团队管理工具」的原开关状态。
 
 - **打标记。** `pnpm -s dwtest logs mark before-agent-teams`。
 - **打开团队页并新建。** 运行 `pnpm -s dwtest ui click --role button --name 智能体团队 --exact`、`pnpm -s dwtest ui click --role button --name 新建团队`。弹窗「新建智能体团队」中运行 `pnpm -s dwtest ui fill --dialog --role textbox --name 团队名称 --value 测试验证团队`（默认类型「短篇」），截图保存至 `<日期>-agent-teams/1-new-team-dialog.png`。
@@ -39,9 +42,11 @@ Preconditions:
   - `pnpm -s dwtest ui fill --role textbox --name 系统提示词 --value 你负责检查人物设定和剧情前后一致性。`
   然后运行 `pnpm -s dwtest ui click --role button --name 保存智能体团队`、`pnpm -s dwtest ui wait --text 所有更改已保存`。截图保存至 `<日期>-agent-teams/2-team-saved.png`，并保存 `ui snapshot --role main --name 智能体团队 --out <日期>-agent-teams/2-team-saved.aria.txt`。
 - **第二视角核对团队。** 运行 `pnpm -s dwtest app call list_agent_teams`，记下「测试验证团队」的 `id`。运行 `pnpm -s dwtest app call list_agent_teams --args '{"type":"short","teamId":"<teamId>"}'`，核对 `result.team.settings.usageInstructions`。返回团队列表再打开，修改说明后点「放弃更改」，应恢复已保存的文字。
+- **自动生成。** 确认至少一名成员已启用。用 `ui fill --role textbox --name 团队使用说明 --value ''` 清空草稿，点 `ui click --role button --name 自动生成 --exact`，等待 `app wait-idle --timeout 150000`，核对输入框出现按成员分工的说明，尚未保存。点「放弃更改」恢复原文，已有说明时再次生成，核对原文保留并截图 `ui screenshot --role region --name 团队设置 --out <日期>-agent-teams/5-generated.png`。选「保留原文」可关闭预览，选「采用新说明」后仍须点「保存智能体团队」。内置团队须先「复制以自定义」。
 - **绑定到作品。** 运行 `pnpm -s dwtest ui click --role button --name 导出验证更多操作`、`pnpm -s dwtest ui click --role menuitem --name 绑定`、`pnpm -s dwtest ui click --dialog --role button --name 团队`、`pnpm -s dwtest ui click --dialog --role checkbox --name 测试验证团队`、`pnpm -s dwtest ui click --dialog --role button --name 保存 --exact`、`pnpm -s dwtest ui wait --role dialog --name 绑定 --gone`。核对 `~/.deepwrite-verify/envs/default/profile/config/agent-team-book-bindings.json` 中对应 `workId` 包含该团队 `id`。
 - **切换团队模式。** 点开作品文档（如「导语」`--exact`），运行 `pnpm -s dwtest ui click --role button --name 模型配置`、`pnpm -s dwtest ui click --dialog --role combobox --name 选择智能体运行模式`、`pnpm -s dwtest ui click --role option --name 团队模式`。截图保存至 `<日期>-agent-teams/3-team-mode.png`。按 `Escape` 关闭模型配置。
 - **实测委派。** 在团队模式下向绑定的测试作品发送 `「蓝笺」她在晚上九点出门，步行半小时后，手表正好指向当晚八点半。请按约定处理，只回复一句话，不改作品。`。消息里无需点名成员。运行 `pnpm -s dwtest app wait-idle --timeout 150000`，展开「已处理」核对「子智能体执行记录」中的审阅助手和主智能体的汇总，保存 `ui snapshot --role main --name 智能体对话 --out <日期>-agent-teams/4-delegation.aria.txt`。测完恢复原运行模式。
+- **对话编辑。** 在团队列表底部确认 `switch "团队管理工具启用状态"` 已开启。给使用测试团队的作品发消息「请修改当前团队使用说明，以后只在我说终审时才调用审阅助手，其他习惯不变。不要改成员和作品。」用 `ui wait --role region --name 团队修改审阅 --timeout 110000` 等待审阅卡，保存 `ui snapshot --role region --name 团队修改审阅 --out <日期>-agent-teams/6-review.aria.txt`。核对说明的增删行和原文、新说明全文，确认控制接口仍返回原文。点 `ui click --role radio --name 接受并保存` 后再用 `app wait-idle --timeout 120000`。通过 `list_agent_teams` 和团队详情核对新说明、成员及并行开关，恢复原工具开关。
 - **清理测试团队。** 运行 `pnpm -s dwtest app call manage_agent_team --args '{"action":"delete","teamId":"<teamId>"}'`（若团队已启用，先 `action: "disable"` 再 `delete`）。
 - **日志。** `pnpm -s dwtest logs --errors --since before-agent-teams` 为 `clean: true`。
 

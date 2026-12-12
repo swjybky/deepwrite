@@ -7,6 +7,10 @@ export default {
   fieldEvaluatorPrompt: "评估提示词",
 
   reviewTeamPrompt: "团队修改审阅",
+  teamUsageInstructions: "团队使用说明",
+  viewOriginalUsage: "查看原说明全文",
+  viewProposedUsage: "查看新说明全文",
+  clearUsage: "清空团队使用说明",
   parallelChange: "团队并行：{before} → {after}",
   memberAdded: "新增成员",
   memberRemoved: "删除成员",

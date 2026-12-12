@@ -88,6 +88,8 @@ export function listActiveTeams(
         name: team.name,
         boundBookCount: agentTeamBoundBookCount(snapshot.bookBindings, team.id),
         enabledAsDefault: snapshot.enabledTeamIds[bookType] === team.id,
+        isBuiltin: Boolean(team.isBuiltin || isBuiltinAgentTeamId(team.id)),
+        usageInstructions: team.settings.usageInstructions ?? "",
         parallelSubagents: team.settings.parallelSubagents,
         parentAgentIds: team.settings.teams.map((item) => item.parentAgentId),
         revision: activeTeamRevision(team),
@@ -154,10 +156,19 @@ function freeMemberId(settings: Settings, wanted?: string): string {
   return `member-${index}`;
 }
 
+function setUsageInstructions(settings: Settings, instructions: string): void {
+  if (instructions) settings.usageInstructions = instructions;
+  else delete settings.usageInstructions;
+}
+
 function apply(
   settings: Settings,
   operation: AgentTeamChangeOperation
 ): [string, string] | undefined {
+  if (operation.action === "set-usage-instructions") {
+    setUsageInstructions(settings, operation.usageInstructions);
+    return undefined;
+  }
   if (operation.action === "set-parallel") {
     settings.parallelSubagents = operation.enabled;
     return undefined;
@@ -321,7 +332,9 @@ export function previewActiveTeamChange(
     ];
   });
   const parallel = team.settings.parallelSubagents !== next.parallelSubagents;
-  if (!members.length && !parallel)
+  const before = team.settings.usageInstructions ?? "";
+  const after = next.usageInstructions ?? "";
+  if (!members.length && !parallel && before === after)
     throw new Error("团队设置没有变化，未生成审阅。");
   const bookType = input.scope.bookType;
   return AgentTeamChangeReviewSchema.parse({
@@ -329,6 +342,7 @@ export function previewActiveTeamChange(
     teamId: team.id,
     baseRevision: activeTeamRevision(team),
     summary: raw.summary,
+    ...(before !== after ? { usageInstructions: { before, after } } : {}),
     ...(parallel
       ? {
           parallelSubagents: {
@@ -366,6 +380,11 @@ export function applyActiveTeamChange(
       "团队设置已被其他操作修改，请重新读取并审阅，当前修改未保存。"
     );
   const draft = structuredClone(team.settings);
+  if (change.usageInstructions) {
+    if ((draft.usageInstructions ?? "") !== change.usageInstructions.before)
+      throw new Error("团队使用说明已变化，请重新读取并审阅。");
+    setUsageInstructions(draft, change.usageInstructions.after);
+  }
   if (change.parallelSubagents)
     draft.parallelSubagents = change.parallelSubagents.after;
   for (const item of change.members) {

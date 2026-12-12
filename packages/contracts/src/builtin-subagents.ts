@@ -18,6 +18,8 @@ function libraryNoun(domain: "skill" | "material") {
   return domain === "skill" ? "技能库" : "素材库";
 }
 /** Earlier tool-era defaults: refresh the text, keep the user's switch. */
+const previousMembersOnlyDescription =
+  "仅在用户要求查看、管理或调整当前作品实际生效团队的成员时调用这些工具。先列出生效团队并读取要改的成员，修改逐项审阅，明确接受后保存。";
 function previousToolDescription(domain: "skill" | "material" | "team") {
   return domain === "team"
     ? "仅在用户要求查看、管理或优化当前作品实际生效团队的成员提示词时调用这些工具。先列出生效团队并读取原提示词，修改逐项审阅，明确接受后保存。"
@@ -28,7 +30,7 @@ function defaultSetting(domain: "skill" | "material" | "team") {
     enabled: false,
     description:
       domain === "team"
-        ? "仅在用户要求查看、管理或调整当前作品实际生效团队的成员时调用这些工具。先列出生效团队并读取要改的成员，修改逐项审阅，明确接受后保存。"
+        ? "用户要求查看或调整当前作品的团队使用说明、分工习惯、成员或并行设置时，先列出生效团队。修改交给用户审阅，明确接受后保存。"
         : `查看或搜索绑定的${libraryNoun(domain)}，批量记录、修改内容，或整理条目（复制、移动、删除和恢复）。`
   };
 }
@@ -42,7 +44,9 @@ function migratedSetting(domain: "skill" | "material" | "team") {
   return BuiltinSubagentSettingSchema.transform((setting) =>
     oldDescriptions.includes(setting.description)
       ? defaultSetting(domain)
-      : setting.description === previousToolDescription(domain)
+      : setting.description === previousToolDescription(domain) ||
+          (domain === "team" &&
+            setting.description === previousMembersOnlyDescription)
         ? { ...defaultSetting(domain), enabled: setting.enabled }
         : setting
   );
