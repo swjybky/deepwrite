@@ -782,7 +782,9 @@ describe("AgentTeamConfigStore", () => {
         .map((member) => member.id)
     ).toEqual(["plot-briefer", "design-reviewer", "draft-reviewer"]);
     for (const member of members) {
-      expect(member.systemPrompt).not.toContain("query_linked_material_entries");
+      expect(member.systemPrompt).not.toContain(
+        "query_linked_material_entries"
+      );
       expect(member.systemPrompt).not.toContain("load_skill");
     }
 
