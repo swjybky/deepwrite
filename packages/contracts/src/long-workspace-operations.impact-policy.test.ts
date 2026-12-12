@@ -165,4 +165,57 @@ describe("long workspace destructive impact policy", () => {
       )
     ).toBe(true);
   });
+
+  it("matches expectedImpact regardless of JSON object key order", () => {
+    const index = workspace();
+    const volumeId = index.plot.volumes[0]!.id;
+    const operations = [
+      {
+        type: "volume.update" as const,
+        id: volumeId,
+        patch: { title: "Updated volume" }
+      }
+    ];
+    const batch = {
+      updatedAt: later,
+      operations,
+      documentWrites: []
+    };
+    const preview = previewLongWorkspaceOperations(index, batch);
+
+    const reverseKeys = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(reverseKeys);
+      if (!value || typeof value !== "object") return value;
+      const entries = Object.entries(
+        value as Record<string, unknown>
+      ).reverse();
+      return Object.fromEntries(
+        entries.map(([key, val]) => [key, reverseKeys(val)])
+      );
+    };
+
+    const reorderedImpact = reverseKeys(
+      preview.confirmation
+    ) as typeof preview.confirmation;
+
+    const applied = applyLongWorkspaceOperations(index, {
+      ...batch,
+      expectedImpact: reorderedImpact
+    });
+    expect(applied.snapshot.plot.volumes[0]?.title).toBe("Updated volume");
+
+    const mismatchedImpact = {
+      ...reorderedImpact,
+      impact: {
+        ...reorderedImpact.impact,
+        updatedEntityIds: []
+      }
+    };
+    expect(() =>
+      applyLongWorkspaceOperations(index, {
+        ...batch,
+        expectedImpact: mismatchedImpact
+      })
+    ).toThrow(/impact/i);
+  });
 });
