@@ -290,9 +290,9 @@ function formatSpawnResult(
 export function buildSpawnSubagentTool(
   input: BuildSpawnSubagentToolInput
 ): AgentTool | undefined {
-  const definitions = input.definitions.filter(
-    (definition) => definition.enabled
-  );
+  const definitions = input.definitions
+    .filter((definition) => definition.enabled)
+    .sort((left, right) => left.id.localeCompare(right.id));
   if (definitions.length === 0 || (input.depth ?? 0) > 0) return undefined;
   const parallel = input.parallel === true;
   const maxConcurrency = parallel

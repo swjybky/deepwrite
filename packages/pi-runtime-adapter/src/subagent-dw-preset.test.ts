@@ -277,7 +277,9 @@ describe("DW preset call arguments", () => {
     expect(tool.description).toContain(
       "掌世者·落笔 (keeper)［DW 预设·无工具：只看得到 world 世界包；返回推演和交付］"
     );
-    expect(tool.description).toContain("搭配：写正文（默认；必填");
+    expect(tool.description).toContain(
+      "搭配：推演剧情（无必填） · 写正文（默认；必填"
+    );
     expect(tool.description).toContain("可替换：文笔＝冷白描 | 半句情话");
   });
 });

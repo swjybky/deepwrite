@@ -1,3 +1,11 @@
+export type SkillContextRetention = "persistent" | "turn" | "chapter";
+
+const VALID_SKILL_CONTEXT_RETENTIONS = new Set<SkillContextRetention>([
+  "persistent",
+  "turn",
+  "chapter"
+]);
+
 export type SkillMarkdownErrorCode =
   | "missing-opening-delimiter"
   | "missing-closing-delimiter"
@@ -5,6 +13,7 @@ export type SkillMarkdownErrorCode =
   | "empty-name"
   | "missing-description"
   | "empty-description"
+  | "invalid-context-retention"
   | "empty-body";
 
 export type SkillMarkdownParseResult =
@@ -13,6 +22,7 @@ export type SkillMarkdownParseResult =
       name: string;
       description: string;
       body: string;
+      contextRetention?: SkillContextRetention;
     }
   | {
       valid: false;
@@ -90,6 +100,24 @@ export function parseSkillMarkdown(content: string): SkillMarkdownParseResult {
     };
   }
 
+  const retention = readField(frontmatterLines, "context_retention");
+  let contextRetention: SkillContextRetention | undefined;
+  if (retention.found && retention.value) {
+    if (
+      !VALID_SKILL_CONTEXT_RETENTIONS.has(
+        retention.value as SkillContextRetention
+      )
+    ) {
+      return {
+        valid: false,
+        code: "invalid-context-retention",
+        message:
+          "技能格式错误 · context_retention 仅支持 persistent、turn 或 chapter"
+      };
+    }
+    contextRetention = retention.value as SkillContextRetention;
+  }
+
   const body = lines
     .slice(closingDelimiterIndex + 1)
     .join("\n")
@@ -106,6 +134,7 @@ export function parseSkillMarkdown(content: string): SkillMarkdownParseResult {
     valid: true,
     name: name.value,
     description: description.value,
-    body
+    body,
+    ...(contextRetention ? { contextRetention } : {})
   };
 }

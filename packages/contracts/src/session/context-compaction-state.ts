@@ -51,6 +51,14 @@ export type ContextCompactionRequest = z.infer<
   typeof ContextCompactionRequestSchema
 >;
 
+export const ContextCompactionWritingProfileSchema = z.enum([
+  "standard",
+  "focused-writing"
+]);
+export type ContextCompactionWritingProfile = z.infer<
+  typeof ContextCompactionWritingProfileSchema
+>;
+
 export const ContextCompactionSettingsSchema = z.object({
   /** Automatic compaction; manual compaction stays available when off. */
   enabled: z.boolean().default(true),
@@ -66,6 +74,15 @@ export const ContextCompactionSettingsSchema = z.object({
     .min(CONTEXT_COMPACTION_BUDGET_MIN_TOKENS)
     .max(CONTEXT_COMPACTION_BUDGET_MAX_TOKENS)
     .default(DEFAULT_CONTEXT_COMPACTION_BUDGET_TOKENS),
+  /** Optional preset profile for standard (160k) vs focused writing (64k). */
+  writingProfile: ContextCompactionWritingProfileSchema.optional(),
+  /** Optional soft-prune token threshold override (no summary model call). */
+  softPruneTokens: z
+    .number()
+    .int()
+    .min(4_000)
+    .max(CONTEXT_COMPACTION_BUDGET_MAX_TOKENS)
+    .optional(),
   /** Model config used for summaries; the run model when absent. */
   modelId: z.string().min(1).max(120).optional()
 });
@@ -80,7 +97,14 @@ export const ContextCompactionRunSettingsSchema = z.object({
     .number()
     .int()
     .min(CONTEXT_COMPACTION_BUDGET_MIN_TOKENS)
+    .max(CONTEXT_COMPACTION_BUDGET_MAX_TOKENS),
+  writingProfile: ContextCompactionWritingProfileSchema.optional(),
+  softPruneTokens: z
+    .number()
+    .int()
+    .min(4_000)
     .max(CONTEXT_COMPACTION_BUDGET_MAX_TOKENS)
+    .optional()
 });
 export type ContextCompactionRunSettings = z.infer<
   typeof ContextCompactionRunSettingsSchema
