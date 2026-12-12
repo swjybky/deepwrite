@@ -1678,6 +1678,48 @@ describe("ConversationModelConfigSelect", () => {
     expect(ctx.onSelectModel).toHaveBeenCalledWith("openai-gpt");
   });
 
+  it("shows the official model announcement on the official-agent group header too, falling back to its label when empty", async () => {
+    const cloud = officialAgentFixture();
+    const announcements = ref<readonly string[]>(["Gemini 模型逐渐恢复稳定"]);
+    const ctx = mountSelect({
+      officialAgent: cloud.picker,
+      officialRefresh: {
+        refreshing: ref(false),
+        announcements,
+        refresh: vi.fn(async () => undefined)
+      }
+    });
+
+    (rootTrigger(ctx.root).props.onClick as () => void)();
+    await nextTick();
+
+    const menu = ctx.body.querySelector(".conversation-model-config-menu")!;
+    const cloudTab = findAll(
+      menu,
+      (node) =>
+        node.props.role === "tab" && node.props["aria-label"] === "官方智能体"
+    )[0]!;
+    (cloudTab.props.onClick as () => void)();
+    await nextTick();
+    const cloudGroup = findAll(
+      menu,
+      (node) =>
+        node.props.role === "group" && node.props["aria-label"] === "官方智能体"
+    )[0]!;
+    const cloudLabel = () =>
+      findAll(cloudGroup, (node) =>
+        hasClass(node, "model-picker-group-label")
+      )[0]!;
+    expect(hasClass(cloudLabel(), "is-announcement")).toBe(true);
+    expect(collectText(cloudLabel())).toBe("Gemini 模型逐渐恢复稳定");
+    expect(collectText(cloudGroup)).toContain("云端智能体");
+
+    announcements.value = ["   "];
+    await nextTick();
+    expect(hasClass(cloudLabel(), "is-announcement")).toBe(false);
+    expect(collectText(cloudLabel())).toBe("官方智能体");
+  });
+
   it("allows sending with official-agent while local Antigravity is off, and warns when official-agent is unconfigured", async () => {
     const ag = antigravityFixture();
     ag.enabled.value = false;

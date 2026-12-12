@@ -281,14 +281,25 @@ const announcementTooltipStyle = ref<{
 }>({ left: "0px", top: "0px", visibility: "hidden" });
 let announcementTooltipAnchor: TooltipAnchor | null = null;
 
+// 官方小站与官方智能体共用同一份官方模型公告。
+function showsOfficialAnnouncement(group: ModelGroup): boolean {
+  return (
+    group.key === GROUP_OFFICIAL || group.key === OFFICIAL_AGENT_MODEL_GROUP.key
+  );
+}
+
 function isOfficialAnnouncementHeader(group: ModelGroup): boolean {
   return (
-    group.key === GROUP_OFFICIAL && officialAnnouncementText.value.length > 0
+    showsOfficialAnnouncement(group) &&
+    officialAnnouncementText.value.length > 0
   );
 }
 
 function groupHeaderText(group: ModelGroup): string {
   if (group.key === GROUP_OFFICIAL) {
+    return officialAnnouncementText.value;
+  }
+  if (isOfficialAnnouncementHeader(group)) {
     return officialAnnouncementText.value;
   }
   return group.label;

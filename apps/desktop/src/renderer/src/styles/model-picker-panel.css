@@ -231,6 +231,7 @@
 }
 
 .model-picker-native-label {
+  flex: none;
   padding: 1px 4px;
   border-radius: 4px;
   background: var(--surface-muted);
@@ -759,6 +760,7 @@
 }
 
 .model-picker-host-switch {
+  flex: none;
   margin-left: 2px;
   padding: 1px 6px;
   border: 1px solid var(--theme-line);
