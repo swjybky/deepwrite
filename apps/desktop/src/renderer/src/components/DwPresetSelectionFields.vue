@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DwPreset } from "@deepwrite/contracts/renderer";
 import { computed, ref, watch } from "vue";
-import { groupDwPresetModes, toggleDwPresetModes } from "./dwPresetMember";
+import { toggleDwPresetModes } from "./dwPresetMember";
 import { dwPresetMemberT } from "./dwPresetMemberLabels";
 import PopupSelect from "./PopupSelect.vue";
 
@@ -41,10 +41,6 @@ const enabledSet = computed(
 const enabledCount = computed(
   () => props.preset.modes.filter(({ id }) => enabledSet.value.has(id)).length
 );
-const modeGroups = computed(() => groupDwPresetModes(props.preset.modes));
-const showGroupHeads = computed(() =>
-  modeGroups.value.some((group) => group.prefix !== null)
-);
 
 function isEnabled(modeId: string): boolean {
   return enabledSet.value.has(modeId);
@@ -63,17 +59,6 @@ function setModes(modeIds: readonly string[], enabled: boolean): void {
   );
   enabledModes.value = next.enabledModes;
   defaultMode.value = next.defaultMode;
-}
-
-function groupAllEnabled(modes: readonly { id: string }[]): boolean {
-  return modes.every(({ id }) => isEnabled(id));
-}
-
-function toggleGroup(modes: readonly { id: string }[]): void {
-  setModes(
-    modes.map(({ id }) => id),
-    !groupAllEnabled(modes)
-  );
 }
 
 const modeOptions = computed(() =>
@@ -148,61 +133,28 @@ function setOverride(groupId: string, value: string | number): void {
             : t("includedModesHintSingle")
         }}
       </p>
-      <div class="mode-groups">
-        <div
-          v-for="group in modeGroups"
-          :key="group.prefix ?? ''"
-          class="mode-group"
+      <div class="mode-chips">
+        <button
+          v-for="mode in preset.modes"
+          :key="mode.id"
+          type="button"
+          class="mode-chip"
+          :class="{
+            'is-default': mode.id === defaultMode,
+            'is-off': !isEnabled(mode.id)
+          }"
+          :aria-pressed="isEnabled(mode.id)"
+          :disabled="disabled || !isMultiMode || isLastEnabled(mode.id)"
+          @click="setModes([mode.id], !isEnabled(mode.id))"
         >
-          <div v-if="showGroupHeads && isMultiMode" class="mode-group-head">
-            <span class="mode-group-name">{{
-              group.prefix ?? t("modeGroupOther")
-            }}</span>
-            <button
-              type="button"
-              class="mode-group-toggle"
-              :aria-label="
-                t('modeGroupToggleLabel', {
-                  arg0: group.prefix ?? t('modeGroupOther'),
-                  arg1: groupAllEnabled(group.modes)
-                    ? t('modeGroupClear')
-                    : t('modeGroupSelectAll')
-                })
-              "
-              :disabled="disabled"
-              @click="toggleGroup(group.modes)"
-            >
-              {{
-                groupAllEnabled(group.modes)
-                  ? t("modeGroupClear")
-                  : t("modeGroupSelectAll")
-              }}
-            </button>
-          </div>
-          <div class="mode-chips">
-            <button
-              v-for="mode in group.modes"
-              :key="mode.id"
-              type="button"
-              class="mode-chip"
-              :class="{
-                'is-default': mode.id === defaultMode,
-                'is-off': !isEnabled(mode.id)
-              }"
-              :aria-pressed="isEnabled(mode.id)"
-              :disabled="disabled || !isMultiMode || isLastEnabled(mode.id)"
-              @click="setModes([mode.id], !isEnabled(mode.id))"
-            >
-              <span class="mode-chip-check" aria-hidden="true">{{
-                isEnabled(mode.id) ? "✓" : ""
-              }}</span>
-              <span>{{ mode.name }}</span>
-              <span v-if="mode.id === defaultMode" class="mode-chip-tag">{{
-                t("defaultTag")
-              }}</span>
-            </button>
-          </div>
-        </div>
+          <span class="mode-chip-check" aria-hidden="true">{{
+            isEnabled(mode.id) ? "✓" : ""
+          }}</span>
+          <span>{{ mode.name }}</span>
+          <span v-if="mode.id === defaultMode" class="mode-chip-tag">{{
+            t("defaultTag")
+          }}</span>
+        </button>
       </div>
     </div>
 
@@ -283,47 +235,6 @@ function setOverride(groupId: string, value: string | number): void {
 .modes-overview-count {
   color: var(--text-tertiary);
   font-size: 0.785714rem;
-}
-.mode-groups {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-}
-.mode-group {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-}
-.mode-group-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.mode-group-name {
-  overflow: hidden;
-  color: var(--text-secondary);
-  font-size: 0.785714rem;
-  font-weight: 620;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mode-group-toggle {
-  padding: 2px 6px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--accent);
-  font: inherit;
-  font-size: 0.785714rem;
-  cursor: pointer;
-}
-.mode-group-toggle:hover:not(:disabled) {
-  background: var(--surface-hover);
-}
-.mode-group-toggle:disabled {
-  color: var(--text-tertiary);
-  cursor: default;
 }
 .mode-chips {
   display: flex;

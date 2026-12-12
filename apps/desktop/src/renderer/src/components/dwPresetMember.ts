@@ -1,8 +1,4 @@
-import type {
-  DwPreset,
-  DwPresetMember,
-  DwPresetMode
-} from "@deepwrite/contracts/renderer";
+import type { DwPreset, DwPresetMember } from "@deepwrite/contracts/renderer";
 
 export function hasNewerDwPreset(
   member: Pick<DwPresetMember, "preset">,
@@ -72,28 +68,6 @@ export function diffDwPresets(before: DwPreset, after: DwPreset): DwPresetDiff {
       JSON.stringify(before.persona) !== JSON.stringify(after.persona),
     items
   };
-}
-
-export interface DwPresetModeGroup {
-  /** Text before the first dash of the mode names, or null for names without one. */
-  prefix: string | null;
-  modes: DwPresetMode[];
-}
-
-const MODE_PREFIX = /^(.+?)\s*[-－–—]\s*\S/u;
-
-/** Groups modes by their name prefix ("种田文-正文" → "种田文"), in first-seen order. */
-export function groupDwPresetModes(
-  modes: readonly DwPresetMode[]
-): DwPresetModeGroup[] {
-  const groups: DwPresetModeGroup[] = [];
-  for (const mode of modes) {
-    const prefix = MODE_PREFIX.exec(mode.name.trim())?.[1]?.trim() || null;
-    const group = groups.find((item) => item.prefix === prefix);
-    if (group) group.modes.push(mode);
-    else groups.push({ prefix, modes: [mode] });
-  }
-  return groups;
 }
 
 export interface DwPresetModeChoice {

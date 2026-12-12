@@ -11,7 +11,6 @@ import {
 } from "@deepwrite/contracts/renderer";
 import {
   diffDwPresets,
-  groupDwPresetModes,
   hasNewerDwPreset,
   toggleDwPresetModes
 } from "./dwPresetMember";
@@ -166,30 +165,6 @@ describe("dwPresetMember", () => {
     expect(result.member.defaultMode).toBe("plot");
     expect(result.defaultModeReset).toBe(true);
     expect(result.droppedModes).toEqual(["落笔"]);
-  });
-
-  it("groups modes by the prefix before a dash", () => {
-    const mode = (id: string, name: string) => ({
-      id,
-      name,
-      instruction: "",
-      requiredInputs: [],
-      selection: {}
-    });
-    const groups = groupDwPresetModes([
-      mode("a", "种田文-正文"),
-      mode("b", "修仙文 - 正文"),
-      mode("c", "润色"),
-      mode("d", "种田文－细纲"),
-      mode("e", "-无前缀")
-    ]);
-    expect(
-      groups.map((group) => [group.prefix, group.modes.map(({ id }) => id)])
-    ).toEqual([
-      ["种田文", ["a", "d"]],
-      ["修仙文", ["b"]],
-      [null, ["c", "e"]]
-    ]);
   });
 
   it("toggles modes, moves the default and never empties the list", () => {

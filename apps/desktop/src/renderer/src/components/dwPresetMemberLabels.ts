@@ -20,10 +20,6 @@ export const dwPresetMemberT = registerFeatureMessages("dwPresetMember", {
     includedModesCountSingle: "共 1 套搭配",
     includedModesHintMulti:
       "勾选这个成员可以用的搭配，主智能体调用时只在勾选的搭配里按任务选择；没勾选的不会进入路由。",
-    modeGroupOther: "其他",
-    modeGroupSelectAll: "全选",
-    modeGroupClear: "全不选",
-    modeGroupToggleLabel: "{arg0}：{arg1}",
     includedModesHintSingle:
       "此成员包含该预设的当前搭配；若后续在工作台新增搭配并更新副本，主智能体也可自由切换。",
     defaultTag: "默认",
@@ -117,10 +113,6 @@ export const dwPresetMemberT = registerFeatureMessages("dwPresetMember", {
     includedModesCountSingle: "1 mode",
     includedModesHintMulti:
       "Tick the modes this member may use. The main agent picks among the ticked modes per task; unticked modes are never offered to it.",
-    modeGroupOther: "Other",
-    modeGroupSelectAll: "Select all",
-    modeGroupClear: "Clear",
-    modeGroupToggleLabel: "{arg0}: {arg1}",
     includedModesHintSingle:
       "This member includes the preset's current mode. If you add more modes in the workbench and update the copy later, the main agent can switch among them too.",
     defaultTag: "Default",
