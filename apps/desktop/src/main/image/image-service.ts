@@ -174,7 +174,7 @@ export class ImageService {
             timedOut = true;
             pending.controller.abort();
           },
-          (this.options.timeoutMs ?? 180_000) *
+          (this.options.timeoutMs ?? preset.timeoutMs ?? 180_000) *
             Math.min(preset.maxImagesPerRequest, count - offset)
         );
         const generation = {
