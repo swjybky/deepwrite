@@ -181,8 +181,10 @@ async function relayAct(
   }
 }
 
-async function loadToken(): Promise<string> {
-  return (token.value ||= await officialMcpToken());
+// Copying reads the secret without revealing it; only the show button puts it
+// on screen.
+async function readToken(): Promise<string> {
+  return token.value || (await officialMcpToken());
 }
 
 async function toggleToken() {
@@ -191,7 +193,7 @@ async function toggleToken() {
     return;
   }
   try {
-    await loadToken();
+    token.value = await officialMcpToken();
   } catch (error) {
     uiMessage.error(officialMcpErrorText(error));
   }
@@ -366,7 +368,7 @@ async function copy(read: () => string | Promise<string>) {
           <button type="button" class="mcp-secondary" @click="toggleToken">
             {{ token ? t("hideToken") : t("showToken") }}
           </button>
-          <button type="button" class="mcp-secondary" @click="copy(loadToken)">
+          <button type="button" class="mcp-secondary" @click="copy(readToken)">
             {{ t("copy") }}
           </button>
           <button
@@ -401,7 +403,7 @@ async function copy(read: () => string | Promise<string>) {
           <button
             type="button"
             class="mcp-secondary"
-            @click="copy(async () => command(await loadToken()))"
+            @click="copy(async () => command(await readToken()))"
           >
             {{ t("copy") }}
           </button>
