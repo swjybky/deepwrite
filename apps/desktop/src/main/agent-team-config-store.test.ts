@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   BUILTIN_TEAM_BASIC_LONG_DEFAULT_ID,
+  BUILTIN_TEAM_LONG_PRESET_COMPANION_ID,
   DEFAULT_ACADEMIC_AGENT_TEAM_SETTINGS,
   DEFAULT_AGENT_TEAM_SETTINGS,
   DEFAULT_LONG_AGENT_TEAM_SETTINGS,
@@ -62,7 +63,7 @@ describe("AgentTeamConfigStore", () => {
     const snapshot = await new AgentTeamConfigStore(root).list();
 
     expect(snapshot.enabledTeamIds).toEqual({});
-    expect(snapshot.teams).toHaveLength(6);
+    expect(snapshot.teams).toHaveLength(7);
     expect(profileOfType(snapshot, "short")).toMatchObject({
       name: "默认短篇团队",
       settings: DEFAULT_AGENT_TEAM_SETTINGS
@@ -149,7 +150,7 @@ describe("AgentTeamConfigStore", () => {
     const snapshot = await new AgentTeamConfigStore(root).list();
     expect(snapshot.enabledTeamIds).toEqual({ short: "team_short_existing" });
     expect(snapshot.teams.slice(0, 3)).toMatchObject(v5Payload.teams);
-    expect(snapshot.teams).toHaveLength(6);
+    expect(snapshot.teams).toHaveLength(7);
     const academic = profileOfType(snapshot, "academic");
     expect(academic.name).toBe("默认学术团队");
     expect(
@@ -271,7 +272,8 @@ describe("AgentTeamConfigStore", () => {
       "默认长篇团队",
       "默认学术团队",
       "默认剧本杀团队",
-      "基础长篇默认团队"
+      "基础长篇默认团队",
+      "长篇预设配合·基础团队"
     ]);
     expect(snapshot.enabledTeamIds).toEqual({
       short: profileOfType(snapshot, "short").id,
@@ -744,6 +746,67 @@ describe("AgentTeamConfigStore", () => {
       teamId: BUILTIN_TEAM_BASIC_LONG_DEFAULT_ID
     });
     expect("isBuiltin" in exported).toBe(false);
+  });
+
+  it("ships the built-in long preset companion team read-only, with no presets, skills or materials, and duplicates it to an editable copy", async () => {
+    const root = await temporaryRoot();
+    const store = new AgentTeamConfigStore(root);
+    const initial = await store.list();
+
+    const team = initial.teams.find(
+      (candidate) => candidate.id === BUILTIN_TEAM_LONG_PRESET_COMPANION_ID
+    )!;
+    expect(team).toMatchObject({
+      name: "长篇预设配合·基础团队",
+      workspaceType: "long",
+      isBuiltin: true
+    });
+    expect(team.settings.usageInstructions).toContain("预设交接");
+    const members = team.settings.teams[0]!.subagents;
+    expect(members.map((member) => member.id)).toEqual([
+      "world-designer",
+      "character-designer",
+      "plot-architect",
+      "plot-briefer",
+      "chapter-card-designer",
+      "design-reviewer",
+      "draft-reviewer",
+      "draft-polisher",
+      "continuity-keeper"
+    ]);
+    expect(members.every((member) => member.enabled)).toBe(true);
+    expect(members.some((member) => member.dwPreset)).toBe(false);
+    expect(
+      members
+        .filter((member) => member.agentMode === "pure-read")
+        .map((member) => member.id)
+    ).toEqual(["plot-briefer", "design-reviewer", "draft-reviewer"]);
+    for (const member of members) {
+      expect(member.systemPrompt).not.toContain("query_linked_material_entries");
+      expect(member.systemPrompt).not.toContain("load_skill");
+    }
+
+    await expect(
+      store.save({
+        teamId: BUILTIN_TEAM_LONG_PRESET_COMPANION_ID,
+        settings: team.settings
+      })
+    ).rejects.toThrow("内置");
+    await expect(
+      store.delete({ teamId: BUILTIN_TEAM_LONG_PRESET_COMPANION_ID })
+    ).rejects.toThrow("内置");
+
+    const duplicated = await store.duplicate({
+      teamId: BUILTIN_TEAM_LONG_PRESET_COMPANION_ID
+    });
+    const copy = duplicated.teams.find(
+      (candidate) => candidate.name === "长篇预设配合·基础团队 副本"
+    )!;
+    expect(copy.isBuiltin).toBeUndefined();
+    expect(copy.settings).toEqual(team.settings);
+    await expect(
+      store.save({ teamId: copy.id, settings: copy.settings })
+    ).resolves.toBeTruthy();
   });
 
   it("disambiguates local team names colliding with the built-in team while keeping id and bindings", async () => {
