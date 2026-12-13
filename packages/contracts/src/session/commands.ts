@@ -122,7 +122,8 @@ export const SessionPromptCommandPayloadSchema = z
       context.addIssue({
         code: "custom",
         path: ["externalAgent"],
-        message: "Antigravity requires a short, script, or long workspace."
+        message:
+          "An external agent requires a short, script, or long workspace."
       });
     }
     if (

@@ -1,4 +1,7 @@
-import { acquireConversationOperation } from "./conversation-operation-guard";
+import {
+  acquireConversationOperation,
+  mappedWorkBusy
+} from "./conversation-operation-guard";
 import { createId } from "@deepwrite/shared";
 import {
   externalAgentHosts,
@@ -65,12 +68,28 @@ export async function handleSessionCommands(
         return host.rejected(command.id, error);
       }
     }
+    const workspace = command.payload.workspaceContext;
+    const mappedWorkId =
+      externalAgent && externalAgent.provider !== "official-agent"
+        ? (workspace?.shortWorkspace?.id ??
+          workspace?.scriptWorkspace?.id ??
+          workspace?.longWorkspace?.bookId)
+        : undefined;
+    if (mappedWorkId && mappedWorkBusy(ctx.activeRuns, mappedWorkId))
+      return rejectedResult(
+        command.id,
+        "agent.work_busy",
+        nativeLocale() === "en-US"
+          ? "Another local agent is using this work."
+          : "本作品正在使用本机智能体，请等待本轮结束。"
+      );
     const ownerId = createId("prompt");
     const release = acquireConversationOperation(
       ctx.activeRuns,
       command.payload.sessionId,
       "prompt",
-      ownerId
+      ownerId,
+      mappedWorkId
     );
     if (!release)
       return rejectedResult(
@@ -389,6 +408,15 @@ export async function handleSessionCommands(
                   }
                 : {}),
             promptRequestId: internalCommand.id,
+            ...(externalAgentRuntime?.provider === "codex" ||
+            externalAgentRuntime?.provider === "claude-code"
+              ? {
+                  localCopies: {
+                    workId: externalAgentRuntime.workId,
+                    paths: externalAgentRuntime.activePaths
+                  }
+                }
+              : {}),
             ...(teamManagement
               ? { teamManagementScope: teamManagement.scope }
               : {}),

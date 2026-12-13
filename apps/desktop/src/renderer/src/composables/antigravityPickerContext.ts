@@ -1,6 +1,7 @@
+import { useLocalAgentPicker, isLocalSdk } from "./useLocalAgentSetup";
 import { computed, ref, watch, type InjectionKey } from "vue";
 import type { LongAgentId } from "@deepwrite/contracts";
-import { createScopedTranslator } from "../i18n";
+import { localThoughtOption } from "./localAgentProviders";
 import type { PopupSelectOption } from "../types/popupSelect";
 import { uiMessage } from "../ui-feedback";
 import { antigravityCatalogEmptyKey, antigravityT } from "./antigravityLabels";
@@ -12,7 +13,6 @@ export const ANTIGRAVITY_MODEL_GROUP = {
   label: "Antigravity"
 };
 export const antigravityOptionId = (model: string) => `antigravity:${model}`;
-const reasoning = createScopedTranslator("workspace.conversationModelOptions");
 
 export function useAntigravityPicker(
   workId: () => string | undefined,
@@ -21,6 +21,7 @@ export function useAntigravityPicker(
   goLogin: () => void = () => undefined,
   target: () => LongAgentId | "short" | "script" | undefined = () => undefined
 ) {
+  const local = useLocalAgentPicker(workId, conversation);
   const enabled = computed(() =>
     Boolean(workId() && conversation() && featureEnabled())
   );
@@ -98,19 +99,7 @@ export function useAntigravityPicker(
     Boolean(selection.value && catalog.value?.fetchedAt && !selectedModel.value)
   );
   const thoughtOptions = computed(() =>
-    (selectedModel.value?.thoughtLevels ?? []).map(({ id, name }) => ({
-      value: id,
-      label:
-        id === "low"
-          ? reasoning("low")
-          : id === "medium"
-            ? reasoning("medium")
-            : id === "high"
-              ? reasoning("high")
-              : id === "xhigh"
-                ? reasoning("extraHigh")
-                : name
-    }))
+    (selectedModel.value?.thoughtLevels ?? []).map(localThoughtOption)
   );
   const thoughtLevel = computed(
     () =>
@@ -122,7 +111,11 @@ export function useAntigravityPicker(
     preparing.value = false;
     if (!workId()) return;
     const current = conversation()?.externalAgent.value;
-    if (!current || current.provider === "antigravity") {
+    if (
+      !current ||
+      current.provider === "antigravity" ||
+      isLocalSdk(current.provider)
+    ) {
       conversation()?.selectExternalAgent(undefined);
     }
   }
@@ -182,6 +175,7 @@ export function useAntigravityPicker(
       });
   }
   return {
+    local,
     enabled,
     selection,
     preparing,

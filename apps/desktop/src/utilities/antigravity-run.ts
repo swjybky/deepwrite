@@ -28,6 +28,8 @@ import { createAntigravityEvents } from "./antigravity-events";
 import { createAntigravitySubagentObserver } from "./antigravity-subagent-observer";
 import { mcpText, openAntigravityMcp } from "./antigravity-mcp";
 import {
+  normalizedArguments,
+  permitKey,
   antigravityPermissionReason,
   DW_MCP_TOOL_PREFIX,
   deepwriteMcpCall,
@@ -73,26 +75,6 @@ function saveSession(path: string, id: string, entry: Session) {
   });
   sessionWrite = write.catch(() => undefined);
   return write;
-}
-
-function normalizedArguments(raw: unknown): Record<string, unknown> {
-  const args = { ...record(raw) };
-  delete args.toolSummary;
-  return args;
-}
-
-function permitKey(name: string, args: unknown) {
-  return `${name}:${JSON.stringify(
-    normalizedArguments(args),
-    (_key, value: unknown) =>
-      value && typeof value === "object" && !Array.isArray(value)
-        ? Object.fromEntries(
-            Object.entries(record(value)).sort(([a], [b]) =>
-              a < b ? -1 : a > b ? 1 : 0
-            )
-          )
-        : value
-  )}`;
 }
 
 async function executeAntigravity(

@@ -13,10 +13,12 @@
     "preview": "node ../../tools/run-desktop-preview.mjs"
   },
   "devDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "catalog:",
     "@deepwrite/contracts": "workspace:*",
     "@deepwrite/pi-runtime-adapter": "workspace:*",
     "@deepwrite/shared": "workspace:*",
     "@modelcontextprotocol/sdk": "catalog:",
+    "@openai/codex-sdk": "catalog:",
     "@types/markdown-it": "catalog:",
     "@types/node": "catalog:",
     "@types/qrcode": "catalog:",

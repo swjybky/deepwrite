@@ -1,0 +1,98 @@
+.antigravity-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.antigravity-title span {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 0.714286rem;
+  font-weight: 620;
+  letter-spacing: normal;
+}
+
+.antigravity-intro {
+  max-width: 760px;
+  margin: 0 0 36px;
+  color: var(--text-secondary);
+}
+
+.antigravity-row {
+  flex-wrap: wrap;
+  cursor: default;
+}
+
+.antigravity-row .settings-item-text {
+  min-width: min(200px, 100%);
+}
+
+.account-heading {
+  overflow-wrap: anywhere;
+}
+.account-badge {
+  margin-inline-start: 6px;
+  padding: 2px 6px;
+  color: var(--success);
+  background: var(--surface-muted);
+  border-radius: 5px;
+  font-size: 0.82rem;
+}
+.account-remove {
+  color: var(--danger);
+}
+.account-token {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+}
+.antigravity-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-inline-start: auto;
+  min-width: 0;
+}
+
+.antigravity-status::before {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 5px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+  content: "";
+  vertical-align: 0.04em;
+}
+
+.antigravity-status[data-tone="success"]::before {
+  background: var(--success);
+}
+.antigravity-status[data-tone="warning"]::before {
+  background: var(--warning);
+}
+.antigravity-status[data-tone="danger"]::before {
+  background: var(--danger);
+}
+
+.antigravity-account-email {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.antigravity-row code {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--code-font);
+  font-size: var(--code-font-size);
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}

@@ -19,7 +19,7 @@ const MCP_VERSIONS = new Set([
   "2025-11-25"
 ]);
 export const mcpText = (text: string, isError = false) => ({
-  content: [{ type: "text", text }],
+  content: [{ type: "text" as const, text }],
   ...(isError ? { isError } : {})
 });
 

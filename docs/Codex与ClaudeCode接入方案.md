@@ -1,8 +1,17 @@
 # DeepWrite 本机智能体接入方案 · Codex SDK 与 Claude Agent SDK
 
-2026-12-13 · 方案评审稿 · 以 DeepWrite 2.0.2 的 Antigravity 本地映射为准
+2026-12-13 · 实验性接入与验收说明 · 以 DeepWrite 2.0.2 的 Antigravity 本地映射为准
 
 [打开 Codex 设置原型](Codex与ClaudeCode设置原型.html#codex)　[打开 Claude Code 设置原型](Codex与ClaudeCode设置原型.html#claude-code)
+
+## 当前实现
+
+- [设置与执行器](../apps/desktop/src/main/local-agent-setup.ts)共用开关、系统代理、查找和版本检测。首次使用默认关闭。账号由原程序管理，关闭开关不会登出。程序或账号指纹发生变化时需要在设置页确认。安装包只引入 SDK 的 JavaScript 依赖。
+- [共用宿主](../apps/desktop/src/main/ipc/external-agent-hosts.ts)在短篇、剧本和长篇上调用同一条 Core 映射命令。[上下文装配](../apps/desktop/src/utilities/local-agent-context.ts)只从本轮有效绑定读取。索引最多 10,000 字符，正文最多 32,000 字符，优先带入点名、附加和关联项。较大的库可在下一轮点名具体条目。当前支持文字和文本附件。
+- [共用执行流程](../apps/desktop/src/utilities/local-agent-run.ts)保留现有工具、审批、连续性提案与回写卡。需要编辑副本时，可发出“修改素材《守夜人》”或“修改技能《正文技能》”等包含唯一标题的指令，每轮一项。只接收完整的结构化改稿，由 Core 再查绑定、版本和可改性。普通对话不会写副本。历史只复用当前进程能核对为同一账号、作品、来源和会话的轮次，重启后界面保留历史，SDK 不自动重放来源不明的内容。
+- [Codex](../apps/desktop/src/utilities/local-codex.ts)使用可核对的本机 ChatGPT 登录。无法确认身份的 API Key、全局指令或无法隔离的配置会受限。根据实际模型目录创建临时的纯文本能力描述，关闭命令与补丁工具。SDK 暂不能可靠核对原生子任务权限，团队由宿主读取本轮名单分派，同一来源独立执行角色任务。主角色最多提出一批 4 名不同成员，成员返回后由主角色汇总，每次委派及汇总均可能消耗模型用量。单人模式没有这些额外调用。
+- [Claude Code](../apps/desktop/src/utilities/local-claude.ts)使用 Agent SDK 和原生团队委派。支持能核对的 Anthropic API、Console 及部分 Bedrock、Foundry 身份。只检测到 Claude.ai 个人登录会显示受限，重新登录同一账号不会解除限制。不会自动切换计费来源。
+- 当前验证使用隔离桌面、合成作品、测试执行器和本机回环服务。两套 SDK 都以已安装 CLI 做过离线回环测试。真实账号的端到端付费写作、跨平台发行包与厂商授权范围须单独核实。以下章节保留调研时的对照实验与设计目标，实际边界以上述实现为准。
 
 ## 1. 开启后怎么用
 
@@ -19,7 +28,7 @@
 | 本机登录快检 | `codex login status` 退出 0，ChatGPT | `claude auth status --json` 报告 `loggedIn=true`、`authMethod=claude.ai` |
 | 账号和模型 | 同一程序的 App Server 查询 `account/read`、`model/list` 和可用额度 | SDK 的 `accountInfo()` 和 `supportedModels()`，支持 CLI 默认模型 |
 | 写作时的工作目录 | `workingDirectory: mapping.cwd` | `cwd: mapping.cwd` |
-| 素材、技能与团队 | 复用反重力的映射和规则，按 Codex 的角色配置登记成员 | 读取同一份映射，用 SDK 的 `agents` 登记成员 |
+| 素材、技能与团队 | 复用反重力的映射和规则，宿主按本轮名单和角色范围分派 | 读取同一份映射，用 SDK 的 `agents` 登记成员 |
 | 内置工具怎么接 | SDK 在本轮配置中注入 DeepWrite 的 stdio 桥 | `createSdkMcpServer()` 将工具直接注册在 Agent Utility 进程内 |
 | 改稿怎么落地 | 两者都调用现有 `createExternalAgentWritingTools`，交给 Core 保存 | 同左，使用原有对话和作品的处理规则 |
 
@@ -220,7 +229,7 @@ for await (const event of events) handleCodexEvent(run, event)
 
 1. **复用身份。** 传入完整的受控环境，保留对应的 HOME、PATH、`CODEX_HOME` 和操作系统凭据上下文。订阅路径不传 `apiKey`、`baseUrl` 或第三方网关变量。验证 `exec` 和 App Server 指向同一份配置。无法确认时不带作品启动。
 2. **自动接入。** 仅对这轮 DeepWrite 服务中逐个登记的工具指定 [`tools.<名称>.approval_mode`](https://developers.openai.com/codex/mcp/)。`approvalPolicy: "never"` 取消需要交互的原生请求，单靠它会导致部分 MCP 调用被拒绝。工具一旦到达 DeepWrite，仍执行当前作品的参数、版本和保存检查。用户全局 `config.toml` 保持原样。
-3. **登记成员。** 按 [Codex 角色配置](https://developers.openai.com/codex/subagents/)将当前成员以 `nativeName` 登记在 `agents`。`run.roles` 的值含 `description` 与 `config_file`。Codex 需要 TOML 时，将本轮角色指令和限制序列化到宿主管理的私有临时配置，结束即清理。路径只传给 SDK，不在映射目录或用户 `.codex` 中另建一份成员库。单人模式关闭委派，团队模式校验可见角色和每名成员的工具范围。
+3. **登记成员。** 对照实验用过 [Codex 角色配置](https://developers.openai.com/codex/subagents/)。当前宿主关闭原生多智能体能力，核对本轮成员名与映射返回的 `nativeName`，单独发起绑定该角色的 SDK 任务。纯模式不开放正文工具，预设只取得编译结果与任务包。成员不可递归委派。
 4. **发送前检查。** 用同一路径与同一 cwd 的 `config/read` 核对受管策略、插件、钩子、用户技能、上级规则和已知服务。禁止 shell、命令执行、原生文件读写、工作目录扩展和额外服务。预检要包含主、子任务，验证不会加载全局或解绑的技能。[只读沙箱](https://learn.chatgpt.com/docs/agent-approvals-security)和 `cwd` 都不能单独保证路径隔离。未通过检查时禁止投递作品。
 5. **执行与停止。** 通过 `item.started`、`item.updated`、`item.completed` 按 ID 更新 `agent_message` 和 `mcp_tool_call`，使用最新文本覆盖已有快照，不能假定逐字增量。`turn.completed` 提供用量，另查每项的 `status/error` 和 Core 结算。`turn.failed`、`error`、迭代异常及信号中断分别处理。停止时先撤销本轮工具，再触发 `AbortController` 并回收本次进程树。
 
@@ -383,7 +392,7 @@ try {
 
 [首次打开](Codex与ClaudeCode设置原型.html?state=off#codex) · [没找到程序](Codex与ClaudeCode设置原型.html?state=missing#claude-code) · [未登录](Codex与ClaudeCode设置原型.html?state=signed-out#codex) · [当前账号受限](Codex与ClaudeCode设置原型.html?state=limited#claude-code) · [网络异常](Codex与ClaudeCode设置原型.html?state=offline#codex)
 
-### 后续实施
+### 实施与后续验证
 
 | 阶段 | 后续改动位置 | 通过标准 |
 | --- | --- | --- |
@@ -411,4 +420,4 @@ try {
 | 同作品跨来源并发、不同作品共享库 | 同一作品的运行与回写不能互相覆盖。不同作品同时修改同一来源时按原版本检查提示冲突，内置库仍只读 |
 | 换账号、关闭开关、重启应用 | 不复用错误历史，不登出本机账号，不影响另一来源。配置、日志、IPC 快照无凭据和完整正文 |
 
-实现阶段用 Vitest 覆盖路径、协议、状态机、幂等与基线冲突。再按[验证约定](verification.md)用 `pnpm verify:fast --related` 和隔离 `dwtest` 留存三类作品的界面、Core 读回和错误日志证据。付费请求仅在明确的测试账号与用量安排下开展。本稿不包含上述业务实现或正式联调。
+实现阶段用 Vitest 覆盖路径、协议、状态机、幂等与基线冲突。再按[验证约定](verification.md)用 `pnpm verify:fast --related` 和隔离 `dwtest` 留存三类作品的界面、Core 读回和错误日志证据。付费请求仅在明确的测试账号与用量安排下开展。本文开头记录当前已实现的范围和待验证项。

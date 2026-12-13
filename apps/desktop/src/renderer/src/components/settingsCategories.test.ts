@@ -8,6 +8,8 @@ describe("settings categories", () => {
     );
     expect(experimental?.categories.map(({ id }) => id)).toEqual([
       "antigravity",
+      "codex",
+      "claude-code",
       "dw-preset"
     ]);
     expect(

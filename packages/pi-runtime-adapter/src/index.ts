@@ -1,4 +1,8 @@
 export {
+  resolveAttachedSkill,
+  skillEntryShortName
+} from "./resolve-attached-skill";
+export {
   buildAcademicWorkspaceTools,
   createAcademicWorkspaceToolSharedState,
   createAcademicWritingReader,

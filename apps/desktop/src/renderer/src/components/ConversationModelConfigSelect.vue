@@ -30,6 +30,7 @@ import {
   OFFICIAL_AGENT_PICKER_CONTEXT,
   officialAgentOptionId
 } from "../composables/officialAgentPickerContext";
+import { localNames, localAgentT } from "../composables/useLocalAgentSetup";
 import { antigravityT } from "../composables/antigravityLabels";
 import { officialAgentT } from "../composables/officialAgentLabels";
 import { modelPickerT as t } from "./modelPickerLabels";
@@ -114,15 +115,21 @@ const antigravity = computed(() =>
 const officialAgent = computed(() =>
   officialPicker.value?.enabled.value ? officialPicker.value : undefined
 );
+const local = computed(() => picker.value?.local);
+const localSelection = computed(() => local.value?.selection.value);
 const antigravitySelection = computed(() => picker.value?.selection.value);
 const officialAgentSelection = computed(
   () => officialPicker.value?.selection.value
 );
 const external = computed(
-  () => officialAgentSelection.value ?? antigravitySelection.value
+  () =>
+    localSelection.value ??
+    officialAgentSelection.value ??
+    antigravitySelection.value
 );
 const activeExternal = computed(() =>
   Boolean(
+    localSelection.value ||
     (officialAgentSelection.value && officialAgent.value) ||
     (antigravitySelection.value && antigravity.value)
   )
@@ -131,7 +138,10 @@ const displayedOptions = computed(() => {
   const officialAgentOptions = officialPicker.value?.visibleInPicker.value
     ? officialPicker.value.modelOptions.value
     : [];
-  const antigravityOptions = antigravity.value?.modelOptions.value ?? [];
+  const antigravityOptions = [
+    ...(antigravity.value?.modelOptions.value ?? []),
+    ...(local.value?.modelOptions.value ?? [])
+  ];
   if (officialAgentOptions.length === 0) {
     return [...props.modelOptions, ...antigravityOptions];
   }
@@ -156,6 +166,7 @@ const displayedOptions = computed(() => {
   ];
 });
 const displayedModelId = computed(() => {
+  if (local.value?.option.value) return local.value.option.value;
   if (officialAgentSelection.value) {
     return officialAgentOptionId(officialAgentSelection.value.model);
   }
@@ -184,6 +195,12 @@ const selectedModelAttr = computed(() => {
 });
 
 const selectedModelLabel = computed(() => {
+  if (localSelection.value)
+    return (
+      localNames[localSelection.value.provider] +
+      " · " +
+      (local.value?.model.value?.name ?? localAgentT("unavailable"))
+    );
   if (officialAgentSelection.value) {
     if (!officialAgent.value) return officialAgentT("notConfiguredPicker");
     const name = officialAgent.value.modelMissing.value
@@ -226,6 +243,12 @@ const hasRightPane = computed(
 );
 
 const activeParameterLabel = computed(() => {
+  if (localSelection.value)
+    return (
+      local.value?.thoughtOptions.value.find(
+        (level) => level.value === local.value?.thoughtLevel.value
+      )?.label ?? ""
+    );
   if (officialAgentSelection.value && officialAgent.value) {
     const level = officialAgent.value.thoughtLevel.value;
     return (
@@ -253,6 +276,11 @@ const activeParameterLabel = computed(() => {
 });
 
 const activeExternalThinking = computed(() => {
+  if (localSelection.value && local.value)
+    return {
+      selected: local.value.thoughtLevel.value,
+      options: local.value.thoughtOptions.value
+    };
   if (officialAgentSelection.value && officialAgent.value) {
     return {
       selected: officialAgent.value.thoughtLevel.value,
@@ -352,6 +380,14 @@ function toggleMenu(): void {
 
 function handleSelectModel(modelId: string): void {
   if (
+    local.value?.modelOptions.value.some((option) => option.value === modelId)
+  ) {
+    picker.value?.clear();
+    officialPicker.value?.clear();
+    local.value.select(modelId);
+    return;
+  }
+  if (
     officialAgent.value?.modelOptions.value.some(
       ({ value }) => value === modelId
     )
@@ -376,6 +412,7 @@ function handleSelectModel(modelId: string): void {
 }
 
 function handleSelectExternalThinking(level: string): void {
+  if (localSelection.value) return local.value?.selectThought(level);
   if (officialAgentSelection.value && officialAgent.value) {
     officialAgent.value.selectThought(level);
     return;

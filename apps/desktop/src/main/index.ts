@@ -31,6 +31,8 @@ import {
 import { nativeMessages, nativeText, setNativeLanguage } from "./native-i18n";
 import { handleSessionCommands } from "./ipc/session-commands";
 import { fetchAntigravity } from "./antigravity";
+import { LocalAgentSetup } from "./local-agent-setup";
+import { mappedWorkBusy } from "./ipc/conversation-operation-guard";
 import { AntigravitySetup } from "./antigravity-setup";
 import { handleAntigravitySetupCommand } from "./ipc/antigravity-commands";
 import { OfficialAgentSessionTokenCache } from "./deepwrite-site-agent-api";
@@ -469,6 +471,25 @@ const officialAgentDebouncedSync = createOfficialAgentDebouncedSync(
   },
   1_500
 );
+function createLocalAgent(provider: "codex" | "claude-code") {
+  return new LocalAgentSetup(provider, {
+    directory: configurationPath,
+    request: (target, command, timeout) =>
+      supervisor.requestCommand(target, command, timeout),
+    hasRun: () =>
+      [...activeRuns.values()].some((run) => run.runtime.provider === provider),
+    choose: async () => {
+      const choice = await dialog.showOpenDialog({
+        properties: ["openFile", "noResolveAliases"]
+      });
+      return choice.canceled ? undefined : choice.filePaths[0];
+    }
+  });
+}
+const localAgent = {
+  codex: createLocalAgent("codex"),
+  "claude-code": createLocalAgent("claude-code")
+};
 const antigravitySetup: AntigravitySetup = new AntigravitySetup({
   userDataPath: app.getPath("userData"),
   allowTestOverrides: isTestEnvironment(app.isPackaged),
@@ -2051,6 +2072,38 @@ function registerIpc(): void {
         parsed.data,
         cachedGeneralSettings.versionHistoryEnabled
       );
+      if (command.type === "localAgent.setup") {
+        if (event.senderFrame !== event.sender.mainFrame)
+          return rejectedResult(
+            command.id,
+            "ipc.forbidden",
+            "Main frame required."
+          );
+        const { provider, action } = command.payload;
+        try {
+          return {
+            status: "accepted",
+            requestId: command.id,
+            payload: await localAgent[provider].setup(action)
+          };
+        } catch {
+          return rejectedResult(
+            command.id,
+            "local_agent.busy",
+            "Local agent setup unavailable. Please retry after the current run."
+          );
+        }
+      }
+      if (
+        (command.type === "antigravity.prepareWork" ||
+          command.type === "antigravity.applyMappingWriteback") &&
+        mappedWorkBusy(activeRuns, command.payload.workId)
+      )
+        return rejectedResult(
+          command.id,
+          "antigravity.work_busy",
+          "请等待作品的智能体运行结束后再操作。"
+        );
       if (command.type.startsWith("antigravity.")) {
         const result = await handleAntigravitySetupCommand(
           {
@@ -3616,6 +3669,7 @@ function registerIpc(): void {
 
       const sessionResult = await handleSessionCommands(
         {
+          localAgent,
           antigravity: antigravitySetup,
           antigravityBridgeEntry: fileURLToPath(
             new URL("./extras/antigravity/bridge-entry.js", import.meta.url)

@@ -823,6 +823,15 @@ const api: DeepWriteApi = {
   localBackup,
   bookShare,
   antigravity,
+  localAgent: {
+    setup: (provider, action) =>
+      callCommand(
+        "localAgent.setup",
+        { provider, action },
+        undefined,
+        "cmd_local_agent"
+      )
+  },
   officialAgent,
   mystery,
   ...desktopEvents

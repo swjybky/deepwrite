@@ -1,0 +1,204 @@
+import { join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { z } from "zod";
+import type {
+  ExternalAgentSelection,
+  LocalAgentAction,
+  LocalAgentLaunch,
+  LocalAgentProvider,
+  LocalAgentState
+} from "@deepwrite/contracts";
+import { LocalAgentProbeSchema } from "@deepwrite/contracts";
+import { writeJsonAtomic, sha256Hex } from "@deepwrite/shared/node";
+import {
+  antigravityInternalCommand,
+  prepareLocalAgentDirectories,
+  resolveAntigravityProxy,
+  type AntigravityUtilityRequest
+} from "./antigravity";
+import { findLocalProgram } from "./local-agent-program";
+
+const settingsSchema = z
+  .object({
+    enabled: z.boolean(),
+    useSystemProxy: z.boolean(),
+    executable: z.string().optional(),
+    confirmed: z.string().optional()
+  })
+  .strict();
+type Settings = z.infer<typeof settingsSchema>;
+type Dependencies = {
+  directory: string;
+  request: AntigravityUtilityRequest;
+  choose: () => Promise<string | undefined>;
+  hasRun: (provider: LocalAgentProvider) => boolean;
+};
+export class LocalAgentUnavailable extends Error {}
+
+export class LocalAgentSetup {
+  private readonly file: string;
+  private state?: LocalAgentState;
+  private launch:
+    (LocalAgentLaunch & { fingerprint: string; identity: string }) | undefined;
+  private pending: Promise<LocalAgentState> | undefined;
+  private starting = 0;
+  private pendingScope: string | undefined;
+  constructor(
+    readonly provider: LocalAgentProvider,
+    private readonly deps: Dependencies
+  ) {
+    this.file = join(deps.directory, "local-" + provider + ".json");
+  }
+
+  async setup(action: LocalAgentAction): Promise<LocalAgentState> {
+    if (this.pending) {
+      if (action === "state") return this.pending;
+      await this.pending;
+      return this.setup(action);
+    }
+    if (action === "state" && this.state) return this.state;
+    if (this.starting || this.deps.hasRun(this.provider))
+      throw new LocalAgentUnavailable();
+    const pending = this.update(action);
+    this.pending = pending;
+    try {
+      return (this.state = await pending);
+    } finally {
+      this.pending = undefined;
+    }
+  }
+
+  private async update(action: LocalAgentAction): Promise<LocalAgentState> {
+    const config: Settings = await readFile(this.file, "utf8")
+      .then((raw) => settingsSchema.parse(JSON.parse(raw)))
+      .catch(() => ({ enabled: false, useSystemProxy: true }));
+    if (action === "enable" || action === "disable")
+      config.enabled = action === "enable";
+    if (action === "proxy-on" || action === "proxy-off")
+      config.useSystemProxy = action === "proxy-on";
+    if (action === "auto") delete config.executable;
+    if (action === "select" && config.enabled) {
+      const path = await this.deps.choose();
+      if (path) config.executable = path;
+      else if (this.state) return this.state;
+    }
+    if (action !== "state" && action !== "detect")
+      await writeJsonAtomic(this.file, config);
+    const approvedScope = action === "detect" ? this.pendingScope : undefined;
+    this.pendingScope = undefined;
+    this.launch = undefined;
+    const { enabled, useSystemProxy, executable, confirmed } = config;
+    const summary = {
+      provider: this.provider,
+      enabled,
+      useSystemProxy,
+      pinned: Boolean(executable),
+      models: []
+    };
+    if (!enabled) return { ...summary, state: "disabled" };
+    const previous = this.state;
+    try {
+      const { cwd, tmp } = await prepareLocalAgentDirectories(
+        this.deps.request
+      );
+      const proxyUrl = await resolveAntigravityProxy(useSystemProxy);
+      const program = await findLocalProgram(
+        this.provider,
+        cwd,
+        tmp,
+        [this.deps.directory, cwd, tmp],
+        executable
+      );
+      if (typeof program === "string") return { ...summary, state: program };
+      const launch = {
+        provider: this.provider,
+        cwd,
+        tmp,
+        proxyUrl,
+        version: program.version,
+        executable: program.executable
+      };
+      const response = await this.deps.request(
+        "agent",
+        antigravityInternalCommand("agent.local_inspect", launch),
+        35_000
+      );
+      if (response.status !== "accepted") throw new LocalAgentUnavailable();
+      const { identity, ...result } = LocalAgentProbeSchema.parse(
+        response.payload
+      );
+      const status = {
+        ...summary,
+        ...result,
+        version: program.version,
+        checkedAt: new Date().toISOString()
+      };
+      if (result.state === "offline") throw new LocalAgentUnavailable();
+      if (result.state !== "ready") return { ...status, models: [] };
+      if (!identity || !result.models.length)
+        return { ...status, state: "unavailable", models: [] };
+      const scope = sha256Hex(
+        JSON.stringify([identity, result.auth, program.fingerprint])
+      );
+      if (confirmed && confirmed !== scope && approvedScope !== scope) {
+        this.pendingScope = scope;
+        return { ...status, state: "changed", models: [] };
+      }
+      if (confirmed !== scope)
+        await writeJsonAtomic(this.file, { ...config, confirmed: scope });
+      this.launch = { ...launch, identity, fingerprint: program.fingerprint };
+      return status;
+    } catch {
+      return {
+        ...(previous?.enabled ? previous : {}),
+        ...summary,
+        state: "offline",
+        models: previous?.models ?? []
+      };
+    }
+  }
+
+  requireEnabled(selection: ExternalAgentSelection) {
+    const model = this.state?.models.find(
+      (item) => item.id === selection.model
+    );
+    if (
+      this.pending ||
+      !this.launch ||
+      this.state?.state !== "ready" ||
+      selection.provider !== this.provider ||
+      !model ||
+      (selection.thoughtLevel &&
+        !model.thoughtLevels.some(
+          (level) => level.id === selection.thoughtLevel
+        ))
+    )
+      throw new LocalAgentUnavailable();
+    return this.launch;
+  }
+  async beginRun(selection: ExternalAgentSelection) {
+    const { fingerprint, ...launch } = this.requireEnabled(selection);
+    this.starting++;
+    const release = () => {
+      this.starting--;
+    };
+    try {
+      const program = await findLocalProgram(
+        this.provider,
+        launch.cwd,
+        launch.tmp,
+        [this.deps.directory, launch.cwd, launch.tmp],
+        launch.executable
+      );
+      if (typeof program === "string" || program.fingerprint !== fingerprint)
+        throw new LocalAgentUnavailable();
+      const proxyUrl = await resolveAntigravityProxy(
+        this.state?.useSystemProxy
+      );
+      return { release, launch: { ...launch, proxyUrl } };
+    } catch (error) {
+      release();
+      throw error;
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { isLocalSdk } from "../localAgentProviders";
 import type { ExternalAgentSelection } from "@deepwrite/contracts/renderer";
 import type { ChatMessage } from "../../types/conversation";
 import type {
@@ -13,7 +14,11 @@ export function parseStoredExternalAgent(
   value: unknown
 ): ExternalAgentSelection | undefined {
   if (!isRecord(value)) return undefined;
-  if (value.provider !== "antigravity" && value.provider !== "official-agent") {
+  if (
+    value.provider !== "antigravity" &&
+    value.provider !== "official-agent" &&
+    !isLocalSdk(value.provider)
+  ) {
     return undefined;
   }
   if (

@@ -41,6 +41,7 @@ import {
   readAntigravityCatalog,
   verifyAntigravityAccount
 } from "./antigravity-acp";
+import { inspectLocalAgent, runLocalAgent } from "./local-agent-run";
 import { runAntigravity } from "./antigravity-run";
 import { runOfficialAgent } from "./official-agent-run";
 import {
@@ -137,6 +138,12 @@ const modelTests = new AgentModelTestRegistry();
 bootUtility("agent", {
   mode: "pi-agent-provider",
   async commandHandler(command, emitEvent, context): Promise<CommandResult> {
+    if (command.type === "agent.local_inspect")
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: await inspectLocalAgent(command.payload)
+      };
     if (command.type === "agent.antigravity_catalog") {
       return {
         status: "accepted",
@@ -389,7 +396,7 @@ bootUtility("agent", {
           message:
             externalAgent.provider === "antigravity"
               ? "Antigravity 运行上下文缺失，已阻止回退到基础默认模型，请重试。"
-              : "官方智能体运行上下文缺失，已阻止回退到基础默认模型，请重试。"
+              : "外部智能体运行上下文缺失，已阻止回退到基础默认模型，请重试。"
         }
       };
     }
@@ -486,13 +493,22 @@ bootUtility("agent", {
                 ),
                 createOfficialAgentProxyResolver(context)
               )
-            : externalAgentAdapters.antigravity.run(
-                createAgentRunInput(command.payload, runId, signal, context),
-                externalAgent,
-                externalAgentRuntime,
-                runtimeRef,
-                runtime
-              )
+            : externalAgentRuntime.provider !== "antigravity"
+              ? runLocalAgent(
+                  createAgentRunInput(command.payload, runId, signal, context),
+                  externalAgent,
+                  externalAgentRuntime,
+                  runtimeRef,
+                  runtime,
+                  context
+                )
+              : externalAgentAdapters.antigravity.run(
+                  createAgentRunInput(command.payload, runId, signal, context),
+                  externalAgent,
+                  externalAgentRuntime,
+                  runtimeRef,
+                  runtime
+                )
           : runtime.start(
               createAgentRunInput(command.payload, runId, signal, context)
             ),

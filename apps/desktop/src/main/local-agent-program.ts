@@ -1,0 +1,146 @@
+import { execFile } from "node:child_process";
+import { open, realpath, stat } from "node:fs/promises";
+import { basename, isAbsolute, join, resolve, sep } from "node:path";
+import { promisify } from "node:util";
+import { sha256Hex } from "@deepwrite/shared/node";
+import type { LocalAgentProvider } from "@deepwrite/contracts";
+import {
+  localAgentEnv,
+  localProgramDirectories
+} from "../extras/local-agent-env";
+
+const exec = promisify(execFile);
+const binary = (provider: LocalAgentProvider) =>
+  provider === "codex" ? "codex" : "claude";
+
+export function localCandidates(
+  provider: LocalAgentProvider,
+  directories = localProgramDirectories(),
+  windows = process.platform === "win32",
+  arch = process.arch
+) {
+  const name = binary(provider);
+  return directories.flatMap((dir) => {
+    if (!windows) return [join(dir, name)];
+    const vendor = arch === "arm64" ? "aarch64" : "x86_64";
+    return [
+      join(dir, name + ".exe"),
+      ...(provider === "codex"
+        ? [
+            join(
+              dir,
+              "node_modules",
+              "@openai",
+              "codex",
+              "node_modules",
+              "@openai",
+              "codex-win32-" + arch,
+              "vendor",
+              vendor + "-pc-windows-msvc",
+              "codex",
+              "codex.exe"
+            )
+          ]
+        : [])
+    ];
+  });
+}
+
+async function programStamp(
+  provider: LocalAgentProvider,
+  executable: string,
+  excluded: string[]
+) {
+  if (
+    !isAbsolute(executable) ||
+    ![binary(provider), binary(provider) + ".exe"].includes(
+      basename(executable).toLowerCase()
+    )
+  )
+    return;
+  const target = await realpath(executable);
+  if (
+    [target, executable].some(
+      (path) =>
+        /[.]app[\\/]Contents[\\/]|[\\/](?:works|[.]deepwrite|[.]agents|materials)[\\/]/iu.test(
+          path
+        ) || excluded.some((dir) => path.startsWith(resolve(dir) + sep))
+    )
+  )
+    return;
+  const info = await stat(target);
+  if (
+    !info.isFile() ||
+    (process.platform !== "win32" &&
+      (!(info.mode & 0o111) || info.mode & 0o002))
+  )
+    return;
+  const handle = await open(target, "r");
+  try {
+    const data = Buffer.alloc(64);
+    await handle.read(data, 0, data.length, 0);
+    const native =
+      ["7f454c46", "cffaedfe", "feedfacf", "cafebabe", "cafebabf"].includes(
+        data.subarray(0, 4).toString("hex")
+      ) || data.toString("ascii", 0, 2) === "MZ";
+    const officialShim =
+      provider === "codex" &&
+      target.endsWith(
+        join("node_modules", "@openai", "codex", "bin", "codex.js")
+      ) &&
+      data.toString().startsWith("#!/usr/bin/env node");
+    if (!native && !officialShim) return;
+  } finally {
+    await handle.close();
+  }
+  return sha256Hex(
+    JSON.stringify([
+      target,
+      info.dev,
+      info.ino,
+      info.size,
+      info.ctimeMs,
+      info.mtimeMs
+    ])
+  );
+}
+
+export async function findLocalProgram(
+  provider: LocalAgentProvider,
+  cwd: string,
+  tmp: string,
+  excluded: string[],
+  pinned?: string
+) {
+  let found = false;
+  const seen = new Set<string>();
+  for (const executable of pinned ? [pinned] : localCandidates(provider)) {
+    const fingerprint = await programStamp(
+      provider,
+      executable,
+      excluded
+    ).catch(() => undefined);
+    if (!fingerprint || seen.has(fingerprint)) continue;
+    seen.add(fingerprint);
+    found = true;
+    try {
+      const { stdout } = await exec(executable, ["--version"], {
+        cwd,
+        env: localAgentEnv(tmp),
+        timeout: 4000,
+        maxBuffer: 8192,
+        windowsHide: true,
+        killSignal: "SIGKILL"
+      });
+      const version = (
+        provider === "codex"
+          ? /^codex-cli (\d+\.\d+\.\d+)$/u
+          : /^(\d+\.\d+\.\d+) \(Claude Code\)$/u
+      ).exec(stdout.trim())?.[1];
+      if (version) return { executable, version, fingerprint };
+    } catch {
+      /* Try the next compatible local installation. */
+    }
+  }
+  return found ? ("incompatible" as const) : ("missing" as const);
+}

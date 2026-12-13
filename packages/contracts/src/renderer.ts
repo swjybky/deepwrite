@@ -655,6 +655,7 @@ export type * from "./mystery";
 export type * from "./local-backup";
 export type * from "./book-share";
 export type * from "./antigravity";
+export type * from "./local-agent";
 export type * from "./official-agent";
 export type { ExternalAgentSelection } from "./session/external-agent";
 export { getDefaultMysteryAgentProfile } from "./mystery/agent-defaults";

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { EnvelopeBaseSchema } from "../envelope";
-import { ExternalAgentSelectionSchema } from "../session/external-agent";
+import { ExternalControlAgentSelectionSchema as ExternalAgentSelectionSchema } from "../session/external-agent";
 import type { ExternalControlOverview } from "./commands";
 import {
   AgentUserInputAnswerSchema,

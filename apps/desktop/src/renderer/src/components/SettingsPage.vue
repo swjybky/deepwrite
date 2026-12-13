@@ -82,6 +82,9 @@ const ExternalControlSettingsPanel = defineAsyncComponent(
 const ArchivedConversationsPanel = defineAsyncComponent(
   () => import("./ArchivedConversationsPanel.vue")
 );
+const LocalAgentSettingsPanel = defineAsyncComponent(
+  () => import("./LocalAgentSettingsPanel.vue")
+);
 const AntigravitySettingsPanel = defineAsyncComponent(
   () => import("./AntigravitySettingsPanel.vue")
 );
@@ -287,7 +290,12 @@ async function selectCategory(id: string): Promise<void> {
 
     <main class="settings-content">
       <div class="settings-content-inner">
-        <h1 v-if="activeCategory !== 'antigravity'" class="settings-title">
+        <h1
+          v-if="
+            !['antigravity', 'codex', 'claude-code'].includes(activeCategory)
+          "
+          class="settings-title"
+        >
           {{ activeLabel }}
         </h1>
 
@@ -490,6 +498,13 @@ async function selectCategory(id: string): Promise<void> {
           "
         />
 
+        <LocalAgentSettingsPanel
+          v-else-if="
+            activeCategory === 'codex' || activeCategory === 'claude-code'
+          "
+          :key="activeCategory"
+          :provider="activeCategory"
+        />
         <AntigravitySettingsPanel
           v-else-if="activeCategory === 'antigravity'"
           @update-enabled="emit('updateExperimentalAntigravity', $event)"

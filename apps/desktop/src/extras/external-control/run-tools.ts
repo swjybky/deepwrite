@@ -71,7 +71,10 @@ export async function openInApp(
 export async function runAgent(
   context: MutationContext,
   input: ExternalRunAgentInput,
-  externalAgent?: ExternalAgentSelection
+  externalAgent?: Extract<
+    ExternalAgentSelection,
+    { provider: "antigravity" | "official-agent" }
+  >
 ) {
   await ensureWindowReady(context);
   assertNoActiveRun(context, [input.workId ?? input.libraryId ?? ""]);

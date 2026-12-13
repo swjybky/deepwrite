@@ -1,0 +1,256 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import type { LocalAgentProvider } from "@deepwrite/contracts/renderer";
+import {
+  localAgentT as t,
+  localNames,
+  useLocalAgentSetup
+} from "../composables/useLocalAgentSetup";
+import { antigravityTime } from "../composables/antigravityLabels";
+import { antigravitySettingsT as shared } from "./antigravitySettingsLabels";
+import AgentTeamSwitch from "./AgentTeamSwitch.vue";
+
+const props = defineProps<{ provider: LocalAgentProvider }>();
+const { state, pending, change } = useLocalAgentSetup(props.provider);
+const name = localNames[props.provider];
+const codex = props.provider === "codex";
+const help = ref(false);
+const guide = codex
+  ? "https://developers.openai.com/codex/cli/"
+  : "https://code.claude.com/docs/en/setup";
+const accountStatus = computed(() => {
+  const result = state.value;
+  if (!result || pending.value) return shared("detecting");
+  if (result.state === "restricted" && result.auth === "claude")
+    return t("subscription");
+  return t(result.state);
+});
+const showChooser = computed(
+  () =>
+    state.value?.state === "missing" || state.value?.state === "incompatible"
+);
+</script>
+
+<template>
+  <div class="antigravity-settings">
+    <h1 class="settings-title antigravity-title">
+      {{ name }} <span>{{ shared("experimental") }}</span>
+    </h1>
+    <p class="antigravity-intro">{{ t("intro", { name }) }}</p>
+    <section class="settings-group">
+      <h2 class="settings-group-title">{{ shared("enable") }}</h2>
+      <div class="settings-card">
+        <label class="settings-item">
+          <span class="settings-item-text"
+            ><strong>{{ t("enable", { name }) }}</strong
+            ><small>{{
+              pending ? shared("detecting") : t("hint", { name })
+            }}</small></span
+          >
+          <AgentTeamSwitch
+            :model-value="Boolean(state?.enabled)"
+            :disabled="!state || pending"
+            :label="t('enable', { name })"
+            @update:model-value="change($event ? 'enable' : 'disable')"
+          />
+        </label>
+      </div>
+    </section>
+    <template v-if="state?.enabled">
+      <section class="settings-group">
+        <h2 class="settings-group-title">{{ shared("networkSection") }}</h2>
+        <div class="settings-card">
+          <label class="settings-item">
+            <span class="settings-item-text"
+              ><strong>{{ shared("systemProxy") }}</strong
+              ><small>{{ t("proxy") }}</small></span
+            >
+            <AgentTeamSwitch
+              :model-value="state.useSystemProxy"
+              :label="shared('systemProxy')"
+              :disabled="pending"
+              @update:model-value="change($event ? 'proxy-on' : 'proxy-off')"
+            />
+          </label>
+        </div>
+      </section>
+      <section class="settings-group">
+        <h2 class="settings-group-title">{{ shared("runtime") }}</h2>
+        <div class="settings-card">
+          <div class="settings-item antigravity-row">
+            <div class="settings-item-text" aria-live="polite">
+              <strong>{{ name }} CLI</strong>
+              <small
+                class="antigravity-status"
+                :data-tone="state.version ? 'success' : 'warning'"
+              >
+                <template v-if="state.version"
+                  >{{ shared("installed") }} <code>{{ state.version }}</code> ·
+                  {{ shared("local") }}</template
+                >
+                <template v-else>{{ accountStatus }}</template>
+              </small>
+            </div>
+            <div class="antigravity-actions">
+              <a
+                v-if="showChooser"
+                class="dialog-secondary-button"
+                :href="guide"
+                target="_blank"
+                rel="noopener noreferrer"
+                >{{ t("guide") }}</a
+              >
+              <button
+                v-if="showChooser"
+                class="dialog-secondary-button"
+                type="button"
+                :disabled="pending"
+                @click="change('select')"
+              >
+                {{ t("choose") }}
+              </button>
+              <button
+                v-if="state.pinned"
+                class="dialog-secondary-button"
+                type="button"
+                :disabled="pending"
+                @click="change('auto')"
+              >
+                {{ t("automatic") }}
+              </button>
+              <button
+                class="dialog-secondary-button"
+                type="button"
+                :disabled="pending"
+                @click="change('detect')"
+              >
+                {{
+                  state.state === "changed" ? t("confirm") : shared("detect")
+                }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="settings-group">
+        <h2 class="settings-group-title">
+          {{ t("account", { name: codex ? "ChatGPT" : "Claude" }) }}
+        </h2>
+        <div class="settings-card">
+          <div class="settings-item antigravity-row">
+            <div class="settings-item-text" aria-live="polite">
+              <strong class="account-heading"
+                >{{ t("current") }}
+                <span v-if="state.account" class="antigravity-account-email">
+                  · {{ state.account }}</span
+                ><span v-if="state.state === 'ready'" class="account-badge">{{
+                  t("ready")
+                }}</span></strong
+              >
+              <small
+                v-if="state.state === 'ready' && state.checkedAt"
+                class="antigravity-status"
+                data-tone="success"
+                >{{
+                  shared("verifiedAt", {
+                    time: antigravityTime(state.checkedAt)
+                  })
+                }}</small
+              >
+              <small v-else>{{
+                showChooser ? shared("unknown") : accountStatus
+              }}</small>
+              <small v-if="help || state.state === 'signed_out'">{{
+                t("loginHint", {
+                  command: codex ? "codex login" : "claude auth login"
+                })
+              }}</small>
+            </div>
+            <button
+              v-if="state.state === 'ready'"
+              type="button"
+              class="dialog-secondary-button"
+              :aria-expanded="help"
+              @click="help = !help"
+            >
+              {{ t("login") }}
+            </button>
+          </div>
+        </div>
+      </section>
+      <section class="settings-group">
+        <h2 class="settings-group-title">{{ shared("quota") }}</h2>
+        <div class="settings-card">
+          <div class="settings-item antigravity-row">
+            <div class="settings-item-text">
+              <strong>{{ shared("quotaTitle") }}</strong>
+              <small v-if="!state.limits?.length">{{
+                shared("quotaEmpty")
+              }}</small>
+              <small v-for="limit in state.limits" :key="limit.name"
+                >{{ limit.name }} · {{ Math.round(limit.remaining) }}%
+                <progress
+                  :value="limit.remaining"
+                  max="100"
+                  :aria-label="limit.name"
+                />
+                {{
+                  limit.resetsAt
+                    ? shared("quotaResetAt", {
+                        time: antigravityTime(limit.resetsAt)
+                      })
+                    : ""
+                }}</small
+              >
+            </div>
+            <button
+              type="button"
+              class="dialog-secondary-button"
+              :disabled="pending || !state.version || state.state === 'changed'"
+              @click="change('detect')"
+            >
+              {{ shared("quotaRefresh") }}
+            </button>
+          </div>
+        </div>
+      </section>
+      <section class="settings-group">
+        <h2 class="settings-group-title">{{ shared("modelList") }}</h2>
+        <div class="settings-card">
+          <div class="settings-item antigravity-row">
+            <div class="settings-item-text">
+              <strong>{{ shared("models") }}</strong>
+              <small>{{
+                state.checkedAt
+                  ? shared("modelSummary", {
+                      count: state.models.length,
+                      time: antigravityTime(state.checkedAt)
+                    })
+                  : t("count", { count: state.models.length })
+              }}</small>
+            </div>
+            <button
+              type="button"
+              class="dialog-secondary-button"
+              :disabled="pending || !state.version || state.state === 'changed'"
+              @click="change('detect')"
+            >
+              {{ t("refresh") }}
+            </button>
+          </div>
+        </div>
+      </section>
+    </template>
+  </div>
+</template>
+<style scoped src="./settings-page.css"></style>
+<style scoped src="./local-agent-settings.css"></style>
+<style scoped>
+progress {
+  width: 100px;
+  max-width: 30%;
+  accent-color: var(--success);
+  vertical-align: middle;
+  margin: 0 6px;
+}
+</style>

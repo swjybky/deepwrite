@@ -8,6 +8,7 @@ import {
 import {
   antigravityMappingChanges,
   applyAntigravityMappingWriteback,
+  editBoundLocalCopy,
   queueAntigravityMapping
 } from "./antigravity-writeback";
 import { createOfficialAgentWritebackStore } from "./official-agent-writeback";
@@ -191,6 +192,7 @@ async function handleCatalogCommand(
       };
     }
     if (
+      command.type === "core.local_edit_copy" ||
       command.type === "core.antigravity_prepare_work" ||
       command.type === "antigravity.mappingChanges" ||
       command.type === "antigravity.applyMappingWriteback"
@@ -206,6 +208,13 @@ async function handleCatalogCommand(
           );
         }
         const catalogStore = await requireCatalogStore();
+        if (command.type === "core.local_edit_copy")
+          return editBoundLocalCopy(
+            resolvedUserDataPath,
+            command.payload,
+            catalogStore,
+            longWorkspaceService
+          );
         if (command.type === "antigravity.applyMappingWriteback") {
           return AntigravityWritebackResultSchema.parse(
             await applyAntigravityMappingWriteback(

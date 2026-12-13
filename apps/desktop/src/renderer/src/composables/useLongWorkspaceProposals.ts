@@ -1,3 +1,4 @@
+import { isLocalSdk } from "./localAgentProviders";
 import { getErrorCode } from "../i18n/errors";
 import { createScopedTranslator } from "../i18n";
 import { shallowRef, type Ref } from "vue";
@@ -1028,7 +1029,9 @@ export function useLongWorkspaceProposals(
         event.payload.input.mode === "text_files_batch" &&
         event.payload.input.preparation !== undefined;
       const approvalMode =
-        combined || event.payload.runtime.provider === "antigravity"
+        combined ||
+        isLocalSdk(event.payload.runtime.provider) ||
+        event.payload.runtime.provider === "antigravity"
           ? (options.approvalModeForEvent?.(event) ?? "request-approval")
           : "auto-approve";
       if (approvalMode === "auto-approve")

@@ -76,6 +76,7 @@ export * from "./preload-api";
 export * from "./renderer-state";
 export * from "./session";
 export * from "./antigravity";
+export * from "./local-agent";
 export * from "./official-agent";
 export * from "./session/external-agent";
 export * from "./skill-markdown";

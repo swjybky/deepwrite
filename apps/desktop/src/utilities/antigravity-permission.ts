@@ -10,6 +10,26 @@ export function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
+export function normalizedArguments(raw: unknown): Record<string, unknown> {
+  const args = { ...record(raw) };
+  delete args.toolSummary;
+  return args;
+}
+
+export function permitKey(name: string, args: unknown) {
+  return `${name}:${JSON.stringify(
+    normalizedArguments(args),
+    (_key, value: unknown) =>
+      value && typeof value === "object" && !Array.isArray(value)
+        ? Object.fromEntries(
+            Object.entries(record(value)).sort(([a], [b]) =>
+              a < b ? -1 : a > b ? 1 : 0
+            )
+          )
+        : value
+  )}`;
+}
+
 function inputPaths(value: unknown): unknown[] {
   if (Array.isArray(value)) return value.flatMap(inputPaths);
   return Object.entries(record(value)).flatMap(([key, item]) => {

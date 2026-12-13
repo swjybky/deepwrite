@@ -1,3 +1,4 @@
+import { isLocalSdk } from "./localAgentProviders";
 import { onScopeDispose, ref, shallowRef, watch } from "vue";
 import type {
   AntigravityMappingChange,
@@ -91,7 +92,8 @@ export function useAntigravityWriteback(
     if (
       (event.type === "agent.message_completed" ||
         event.type === "agent.error") &&
-      (event.payload.runtime?.provider === "antigravity" ||
+      (isLocalSdk(event.payload.runtime?.provider) ||
+        event.payload.runtime?.provider === "antigravity" ||
         event.payload.runtime?.provider === "official-agent") &&
       event.payload.sessionId === sessionId()
     ) {

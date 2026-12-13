@@ -24,6 +24,7 @@ import {
   ANTIGRAVITY_PICKER_CONTEXT,
   type useAntigravityPicker
 } from "../composables/antigravityPickerContext";
+import { useLocalAgentPicker } from "../composables/useLocalAgentSetup";
 import {
   OFFICIAL_AGENT_MODEL_GROUP,
   OFFICIAL_AGENT_PICKER_CONTEXT,
@@ -510,6 +511,10 @@ function antigravityFixture() {
   const showLogin = ref(false);
   const goLogin = vi.fn();
   const picker: ReturnType<typeof useAntigravityPicker> = {
+    local: useLocalAgentPicker(
+      () => undefined,
+      () => null
+    ),
     enabled: computed(() => enabled.value),
     selection: computed(() => selection.value),
     preparing: ref(false),

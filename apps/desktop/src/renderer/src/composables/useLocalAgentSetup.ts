@@ -1,0 +1,218 @@
+import {
+  isLocalSdk,
+  localNames,
+  localThoughtOption
+} from "./localAgentProviders";
+import { computed, shallowRef, watch } from "vue";
+import type {
+  ExternalAgentSelection,
+  LocalAgentAction,
+  LocalAgentProvider,
+  LocalAgentState
+} from "@deepwrite/contracts/renderer";
+import { deepwriteApi } from "../api/deepwrite";
+import { registerFeatureMessages } from "../i18n";
+import { uiMessage } from "../ui-feedback";
+import type { PopupSelectOption } from "../types/popupSelect";
+import type { AgentConversationController } from "./useAgentConversation";
+
+export const localAgentT = registerFeatureMessages("localWritingAgent", {
+  "zh-CN": {
+    intro:
+      "复用本机 {name} 和已有登录。发送时，服务商会收到所需的作品片段、资料和对话，用量计入当前账号。",
+    enable: "在短篇、剧本和长篇中使用 {name}",
+    hint: "在对话的模型选择器中显示 {name}。自动加载当前作品绑定的素材、技能和团队。",
+    proxy: "检测、模型查询和写作使用系统代理。关闭后，DeepWrite 不注入代理。",
+    account: "{name} 账号",
+    current: "本机账号",
+    choose: "选择已有程序",
+    automatic: "恢复自动查找",
+    guide: "官方安装说明",
+    login: "登录方式",
+    loginHint: "请在终端运行 {command}，完成后重新检测。",
+    refresh: "刷新模型",
+    confirm: "确认并重新检测",
+    disabled: "已关闭",
+    ready: "使用中",
+    offline: "暂时无法连接，请检查网络后再试。",
+    incompatible: "程序版本或运行环境不兼容。",
+    missing: "未找到可用程序。",
+    signed_out: "未登录",
+    restricted: "当前账号、计费方式或本机配置不支持安全接入。",
+    subscription:
+      "已登录 Claude.ai，个人订阅暂不支持在 DeepWrite 中使用。可复用已有的兼容 API 或云身份。",
+    unavailable: "无法验证本机程序。",
+    changed: "账号或程序已变更，请核对后确认。",
+    blocked: "请到设置的实验性功能中检测 {name}，或改选可用模型。",
+    busy: "操作未完成，请等本轮结束后重试。",
+    count: "{count} 个",
+    image: "本机智能体暂不支持图片附件。"
+  },
+  "en-US": {
+    intro:
+      "Use your installed {name} and existing sign-in. Relevant work, reference material and chat content go to the selected provider. Usage is billed to your current account.",
+    enable: "Use {name} for short fiction, scripts and novels",
+    hint: "Show {name} in the model picker. Load the current work’s materials, skills and team automatically.",
+    proxy:
+      "Use the system proxy for checks, model discovery and writing. Turn off to stop DeepWrite from supplying a proxy.",
+    account: "{name} account",
+    current: "Local account",
+    choose: "Select installed program",
+    automatic: "Find automatically",
+    guide: "Official setup guide",
+    login: "Sign-in help",
+    loginHint: "Run {command} in a terminal, then check again.",
+    refresh: "Refresh models",
+    confirm: "Confirm and recheck",
+    disabled: "Disabled",
+    ready: "In use",
+    offline: "Could not connect. Check your network and retry.",
+    incompatible: "Incompatible CLI or environment.",
+    missing: "No compatible installation found.",
+    signed_out: "Signed out",
+    restricted:
+      "The current account, billing method or local configuration cannot be used safely.",
+    subscription:
+      "Signed in to Claude.ai. Personal plans are unavailable in DeepWrite. A compatible API or cloud identity can be reused.",
+    unavailable: "Could not verify the local program.",
+    changed: "The program or account changed. Review and confirm.",
+    blocked:
+      "Check {name} under Experimental features in Settings or choose an available model.",
+    busy: "Please retry after the current operation finishes.",
+    count: "{count} available",
+    image: "Local agents do not yet accept images."
+  }
+});
+
+export { isLocalSdk, localNames } from "./localAgentProviders";
+function createSetup(provider: LocalAgentProvider) {
+  const state = shallowRef<LocalAgentState>();
+  const pending = shallowRef(false);
+  async function change(action: LocalAgentAction) {
+    const api = deepwriteApi()?.localAgent;
+    if (!api || pending.value) return;
+    pending.value = true;
+    try {
+      state.value = await api.setup(provider, action);
+    } catch {
+      if (action !== "state") uiMessage.error(localAgentT("busy"));
+    } finally {
+      pending.value = false;
+    }
+  }
+  return { provider, state, pending, change };
+}
+const setups = {
+  codex: createSetup("codex"),
+  "claude-code": createSetup("claude-code")
+};
+export function useLocalAgentSetup(provider: LocalAgentProvider) {
+  const setup = setups[provider];
+  if (!setup.state.value) void setup.change("state");
+  return setup;
+}
+export function localSelectedModel(selection: ExternalAgentSelection) {
+  if (!isLocalSdk(selection.provider)) return;
+  const state = setups[selection.provider].state.value;
+  if (state?.state !== "ready") return;
+  return state.models.find(
+    (model) =>
+      model.id === selection.model &&
+      (!selection.thoughtLevel ||
+        model.thoughtLevels.some(
+          (level) => level.id === selection.thoughtLevel
+        ))
+  );
+}
+const optionId = (provider: LocalAgentProvider, id: string) =>
+  provider + ":" + id;
+export function useLocalAgentPicker(
+  work: () => string | undefined,
+  conversation: () => AgentConversationController | null
+) {
+  watch(
+    work,
+    (id) => {
+      if (id)
+        for (const { provider } of Object.values(setups))
+          useLocalAgentSetup(provider);
+    },
+    { immediate: true }
+  );
+  const selection = computed(() => {
+    const agent = conversation()?.externalAgent.value;
+    return work() && agent && isLocalSdk(agent.provider)
+      ? { ...agent, provider: agent.provider }
+      : undefined;
+  });
+  const model = computed(
+    () => selection.value && localSelectedModel(selection.value)
+  );
+  const disabled = computed(() => Boolean(selection.value && !model.value));
+  const thoughtLevel = computed(
+    () => selection.value?.thoughtLevel ?? model.value?.defaultThoughtLevel
+  );
+  const thoughtOptions = computed(
+    () => model.value?.thoughtLevels.map(localThoughtOption) ?? []
+  );
+  const modelOptions = computed<PopupSelectOption[]>(() =>
+    !work()
+      ? []
+      : Object.values(setups).flatMap(({ provider, state }) => {
+          const group = { key: provider, label: localNames[provider] };
+          if (!state.value?.enabled) return [];
+          if (state.value.state !== "ready")
+            return [
+              {
+                value: optionId(provider, ""),
+                label: localAgentT(state.value.state),
+                group,
+                disabled: true
+              }
+            ];
+          return state.value.models.map(({ id, name }) => ({
+            value: optionId(provider, id),
+            label: name,
+            group
+          }));
+        })
+  );
+  function select(value: string) {
+    if (!work()) return false;
+    for (const { provider, state } of Object.values(setups)) {
+      const chosen = state.value?.models.find(
+        (m) => optionId(provider, m.id) === value
+      );
+      if (chosen && state.value?.state === "ready") {
+        conversation()?.selectExternalAgent({ provider, model: chosen.id });
+        return true;
+      }
+    }
+    return false;
+  }
+  function selectThought(value: string) {
+    if (
+      selection.value &&
+      thoughtOptions.value.some((option) => option.value === value)
+    )
+      conversation()?.selectExternalAgent({
+        ...selection.value,
+        thoughtLevel: value
+      });
+  }
+  return {
+    selection,
+    model,
+    disabled,
+    modelOptions,
+    thoughtOptions,
+    thoughtLevel,
+    select,
+    selectThought,
+    option: computed(
+      () =>
+        selection.value &&
+        optionId(selection.value.provider, selection.value.model)
+    )
+  };
+}

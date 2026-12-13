@@ -1,3 +1,4 @@
+import { isLocalSdk } from "../localAgentProviders";
 import { createScopedTranslator } from "../../i18n";
 import type { AgentConversationContext } from "./context";
 import type { AgentRuntimeRef } from "@deepwrite/contracts";
@@ -12,7 +13,11 @@ type MessageIdentityContext = Pick<
 >;
 
 function isConnectingExternalProvider(provider: string | undefined): boolean {
-  return provider === "antigravity" || provider === "official-agent";
+  return (
+    isLocalSdk(provider) ||
+    provider === "antigravity" ||
+    provider === "official-agent"
+  );
 }
 
 function isUnclaimedPendingAssistant(message: ChatMessage): boolean {

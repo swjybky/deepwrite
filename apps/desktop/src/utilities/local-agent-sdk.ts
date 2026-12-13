@@ -1,0 +1,43 @@
+export type { LocalAgentProbe } from "@deepwrite/contracts";
+
+export interface LocalSdkContext {
+  executable: string;
+  version: string;
+  cwd: string;
+  tmp: string;
+  env: Record<string, string>;
+  signal: AbortSignal;
+}
+
+export interface LocalSdkRun extends LocalSdkContext {
+  model: string;
+  thoughtLevel?: string | undefined;
+  identity: string;
+  rules: string;
+  prompt: string;
+  members: Array<{
+    nativeName: string;
+    description: string;
+    prompt: string;
+    tools: "full" | "read" | "none";
+  }>;
+  bridgeCommand: string;
+  bridgeEntry: string;
+  tools: readonly {
+    name: string;
+    description: string;
+    inputSchema: Record<string, unknown>;
+  }[];
+  call(
+    name: string,
+    args: unknown
+  ): Promise<{ content: { type: "text"; text: string }[]; isError?: boolean }>;
+  text(delta: string): void;
+  memberStarted?(id: string, nativeName: string, task: string): void;
+  memberCompleted?(
+    id: string,
+    summary: string,
+    status: "completed" | "error" | "aborted"
+  ): void;
+  usage(input: number, output: number): void;
+}

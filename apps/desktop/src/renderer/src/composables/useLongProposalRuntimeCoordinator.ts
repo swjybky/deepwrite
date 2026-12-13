@@ -1,3 +1,4 @@
+import { isLocalSdk } from "./localAgentProviders";
 import { conversationVersionOrigin } from "./proposal-coordinator/version-origin";
 import { formatError } from "../i18n/errors";
 import { createScopedTranslator } from "../i18n";
@@ -179,7 +180,11 @@ export function useLongProposalRuntimeCoordinator(
     status: ProposalSettlementStatus
   ): void {
     const { bookId, sessionId, runId, runtime, summary } = event.payload;
-    if (disposed || runtime.provider !== "antigravity") return;
+    if (
+      disposed ||
+      (runtime.provider !== "antigravity" && !isLocalSdk(runtime.provider))
+    )
+      return;
     for (const [, conversation] of bookConversationEntries(bookId)) {
       conversation.recordProposalOutcome(sessionId, runId, event.id, {
         title: clipWriteApprovalTitle(summary),

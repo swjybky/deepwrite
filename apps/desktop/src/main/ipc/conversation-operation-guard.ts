@@ -1,7 +1,7 @@
 import type { ActiveRun } from "./command-types";
 
 type SessionOperation = {
-  prompt?: { ownerId?: string; release(): void };
+  prompt?: { ownerId?: string; mappedWorkId?: string; release(): void };
   management: boolean;
 };
 const states = new WeakMap<
@@ -23,11 +23,13 @@ export function acquireConversationOperation(
   runs: Map<string, ActiveRun>,
   sessionId: string,
   operation: "prompt" | "management",
-  ownerId?: string
+  ownerId?: string,
+  mappedWorkId?: string
 ): (() => void) | undefined {
   const sessions = scope(runs);
   const current = sessions.get(sessionId) ?? { management: false };
   if (
+    (mappedWorkId && mappedWorkBusy(runs, mappedWorkId)) ||
     current.management ||
     current.prompt ||
     [...runs.values()].some((run) => run.sessionId === sessionId)
@@ -42,10 +44,20 @@ export function acquireConversationOperation(
     if (!current.prompt && !current.management) sessions.delete(sessionId);
   };
   if (operation === "prompt")
-    current.prompt = { ...(ownerId ? { ownerId } : {}), release };
+    current.prompt = {
+      ...(mappedWorkId ? { mappedWorkId } : {}),
+      ...(ownerId ? { ownerId } : {}),
+      release
+    };
   else current.management = true;
   sessions.set(sessionId, current);
   return release;
+}
+
+export function mappedWorkBusy(runs: Map<string, ActiveRun>, workId: string) {
+  return [...scope(runs).values()].some(
+    (operation) => operation.prompt?.mappedWorkId === workId
+  );
 }
 
 /** A late drain from an older prompt must never unlock the current prompt. */

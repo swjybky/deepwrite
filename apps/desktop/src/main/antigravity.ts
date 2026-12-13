@@ -85,12 +85,9 @@ export async function fetchAntigravity(
   return target.fetch(url, { ...init, credentials: "omit" });
 }
 
-export async function prepareAntigravityLaunch(
-  request: AntigravityUtilityRequest,
-  executable: string,
-  resolveProxy = resolveAntigravityProxy,
-  useSystemProxy = true
-): Promise<AntigravityLaunch> {
+export async function prepareLocalAgentDirectories(
+  request: AntigravityUtilityRequest
+) {
   const prepared = await request(
     "core",
     antigravityInternalCommand("core.antigravity_prepare_runtime", {}),
@@ -98,7 +95,16 @@ export async function prepareAntigravityLaunch(
   );
   if (prepared.status !== "accepted")
     throw new Error("Antigravity runtime preparation failed.");
-  const directories = AntigravityDirectoriesSchema.parse(prepared.payload);
+  return AntigravityDirectoriesSchema.parse(prepared.payload);
+}
+
+export async function prepareAntigravityLaunch(
+  request: AntigravityUtilityRequest,
+  executable: string,
+  resolveProxy = resolveAntigravityProxy,
+  useSystemProxy = true
+): Promise<AntigravityLaunch> {
+  const directories = await prepareLocalAgentDirectories(request);
   const proxyUrl = useSystemProxy ? await resolveProxy() : undefined;
   return {
     ...directories,
@@ -315,9 +321,20 @@ export function buildExternalAgentMappingPayload(
   mainPrompt: string,
   promptLocale: PromptLocale,
   teamMembers?: readonly ShortAgentSubagentDefinition[],
-  channel: "antigravity" | "official-agent" = "antigravity"
+  channel: "antigravity" | "official-agent" | "local-sdk" = "antigravity"
 ): ExternalAgentMappingPayload {
-  const team = teamRules[promptLocale];
+  const local = channel === "local-sdk";
+  const english = promptLocale === "en-US";
+  const team = { ...teamRules[promptLocale] };
+  if (local) {
+    team.main = english
+      ? "Delegate only to the listed team members. Include needed excerpts for members without tools."
+      : "只委派本轮列出的成员。没有作品工具的成员需要你在任务中附上必要的正文和设定。";
+    team.memberTools = documentRules[promptLocale][work.workType];
+    team.memberNoTools = english
+      ? "Use only the supplied task and references. Return suggestions to the lead."
+      : "仅依据委派内容及提供的参考资料工作，把建议交回主智能体。";
+  }
   const presetText = dwPresetRules[promptLocale];
   const worldLabels = dwPresetWorldInputLabels[promptLocale];
   let hasDwPreset = false;
@@ -387,9 +404,15 @@ export function buildExternalAgentMappingPayload(
         .map(({ name, rosterSummary }) => `  - ${name}: ${rosterSummary}`)
         .join("\n")}${hasDwPreset ? `\n${presetText.delegation}` : ""}`
     : `\n${team.single}`;
-  const rules = `${copyRules[promptLocale]}\n${documentRules[promptLocale][work.workType]}\n${restrictionRules[promptLocale]}\n${replyRules[promptLocale]}${roster}`;
-  const title =
-    promptLocale === "zh-CN"
+  const copies = local
+    ? english
+      ? "Use the mapped references supplied in context. Never use native file or shell tools."
+      : "素材与技能副本由宿主自动加载。禁止使用原生文件、终端或命令工具。"
+    : copyRules[promptLocale];
+  const rules = `${copies}\n${documentRules[promptLocale][work.workType]}\n${restrictionRules[promptLocale]}\n${replyRules[promptLocale]}${roster}`;
+  const title = local
+    ? "DeepWrite"
+    : promptLocale === "zh-CN"
       ? "Antigravity 文件规则"
       : "Antigravity file rules";
   const instructions = `${mainPrompt}\n\n## ${title}\n${rules}`;
@@ -479,7 +502,7 @@ type MappingInput = Extract<
   { type: "core.antigravity_prepare_work" }
 >["payload"];
 
-async function requestAntigravityWork(
+export async function requestAntigravityWork(
   request: AntigravityUtilityRequest,
   payload: MappingInput
 ) {

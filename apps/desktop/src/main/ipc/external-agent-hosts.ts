@@ -2,6 +2,13 @@ import {
   resolveExternalAgentTeam,
   type ExternalAgentTeamContext
 } from "./external-agent-team";
+import {
+  scriptScreenplayFormatRequirements,
+  type LocalAgentProvider
+} from "@deepwrite/contracts";
+import type { LocalAgentSetup } from "../local-agent-setup";
+import { nativeLocale } from "../native-i18n";
+import { rejectedResult } from "./errors";
 import type {
   ExternalAgentRuntime,
   ExternalAgentSelection,
@@ -12,8 +19,8 @@ import type {
   ShortWorkspaceAgentProfile
 } from "@deepwrite/contracts";
 import {
-  prepareAntigravityLongWork,
-  prepareAntigravityWork
+  buildExternalAgentMappingPayload,
+  requestAntigravityWork
 } from "../antigravity";
 import {
   AntigravitySetupError,
@@ -39,6 +46,7 @@ import {
 
 export type ExternalAgentHostContext = Pick<IpcCommandContext, "supervisor"> &
   ExternalAgentTeamContext & {
+    localAgent?: Record<LocalAgentProvider, LocalAgentSetup>;
     antigravity?: AntigravitySetup;
     antigravityBridgeEntry?: string;
     officialAgent?: OfficialAgentStore | undefined;
@@ -50,77 +58,89 @@ export type ExternalAgentHostContext = Pick<IpcCommandContext, "supervisor"> &
       ((work: OfficialAgentActiveWork) => void) | undefined;
   };
 
-async function prepareAntigravityRuntime(
-  ctx: ExternalAgentHostContext,
-  setup: AntigravitySetup,
-  run: Awaited<ReturnType<AntigravitySetup["beginRun"]>>,
+type WorkArgs = [
   payload: SessionPromptCommandPayload,
   locale: PromptLocale,
   shortProfile:
     ShortWorkspaceAgentProfile | ScriptWorkspaceAgentProfile | undefined,
   longProfile: LongAgentProfile | undefined
-): Promise<ExternalAgentRuntime> {
-  if (!ctx.antigravityBridgeEntry)
-    throw new Error("Antigravity bridge entry is unavailable.");
-  const request = ctx.supervisor.requestCommand.bind(ctx.supervisor);
+];
+
+async function prepareMappedWork(
+  ctx: ExternalAgentHostContext,
+  channel: "antigravity" | "local-sdk",
+  ...[payload, locale, shortProfile, longProfile]: WorkArgs
+) {
   const { longWorkspace, shortWorkspace, scriptWorkspace } =
     payload.workspaceContext ?? {};
-  let mapping;
-  if (longWorkspace && longProfile) {
-    const { bookId } = longWorkspace;
-    const { members, profile } = await resolveExternalAgentTeam(
-      ctx,
-      payload.agentTeamMode,
-      longProfile,
-      bookId,
-      locale
-    );
-    mapping = await prepareAntigravityLongWork(
-      request,
-      bookId,
-      profile,
-      locale,
-      members
-    );
-  } else if (shortWorkspace && shortProfile?.id === "short") {
-    const { id } = shortWorkspace;
-    const { members, profile } = await resolveExternalAgentTeam(
-      ctx,
-      payload.agentTeamMode,
-      shortProfile,
-      id,
-      locale
-    );
-    mapping = await prepareAntigravityWork(
-      request,
-      id,
-      profile,
-      locale,
-      members,
-      "short"
-    );
-  } else if (scriptWorkspace && shortProfile?.id === "script") {
-    const { id } = scriptWorkspace;
-    const { members, profile } = await resolveExternalAgentTeam(
-      ctx,
-      payload.agentTeamMode,
-      shortProfile,
-      id,
-      locale
-    );
-    mapping = await prepareAntigravityWork(
-      request,
-      id,
-      profile,
-      locale,
-      members,
-      "script"
-    );
-  } else {
-    throw new Error(
-      "Antigravity requires an active short, script, or long work."
-    );
-  }
+  const work =
+    longWorkspace && longProfile
+      ? {
+          workId: longWorkspace.bookId,
+          workType: "long" as const,
+          agent: longProfile
+        }
+      : shortWorkspace && shortProfile?.id === "short"
+        ? {
+            workId: shortWorkspace.id,
+            workType: "short" as const,
+            agent: shortProfile
+          }
+        : scriptWorkspace && shortProfile?.id === "script"
+          ? {
+              workId: scriptWorkspace.id,
+              workType: "script" as const,
+              agent: shortProfile
+            }
+          : undefined;
+  if (!work || !ctx.antigravityBridgeEntry)
+    throw new Error("Missing local workspace or bridge.");
+  const { workId, workType, agent } = work;
+  const { profile, members } = await resolveExternalAgentTeam(
+    ctx,
+    payload.agentTeamMode,
+    agent,
+    workId,
+    locale
+  );
+  const mainPrompt =
+    workType === "script"
+      ? profile.systemPrompt +
+        "\n\n" +
+        scriptScreenplayFormatRequirements(locale).trim()
+      : profile.systemPrompt;
+  const instructions = buildExternalAgentMappingPayload(
+    { workId, workType },
+    mainPrompt,
+    locale,
+    members,
+    channel
+  );
+  const mapping = await requestAntigravityWork(
+    ctx.supervisor.requestCommand.bind(ctx.supervisor),
+    instructions
+  );
+  if (mapping.workId !== workId)
+    throw new Error("Unexpected mapping identity.");
+  return {
+    mapping,
+    instructions,
+    bridgeCommand: process.execPath,
+    bridgeEntry: ctx.antigravityBridgeEntry
+  };
+}
+
+async function prepareAntigravityRuntime(
+  ctx: ExternalAgentHostContext,
+  setup: AntigravitySetup,
+  run: Awaited<ReturnType<AntigravitySetup["beginRun"]>>,
+  ...args: WorkArgs
+): Promise<ExternalAgentRuntime> {
+  const { mapping, bridgeCommand, bridgeEntry } = await prepareMappedWork(
+    ctx,
+    "antigravity",
+    ...args
+  );
   const useSystemProxy = setup.useSystemProxy;
   const proxyUrl = await setup.resolveProxy();
   return {
@@ -130,12 +150,75 @@ async function prepareAntigravityRuntime(
     useSystemProxy,
     ...(proxyUrl ? { proxyUrl } : {}),
     executable: run.executable,
-    bridgeCommand: process.execPath,
-    bridgeEntry: ctx.antigravityBridgeEntry
+    bridgeCommand,
+    bridgeEntry
+  };
+}
+
+function localHost(
+  ctx: ExternalAgentHostContext,
+  selection: ExternalAgentSelection
+) {
+  function requireEnabled() {
+    if (selection.provider !== "codex" && selection.provider !== "claude-code")
+      throw new Error("Unsupported local provider.");
+    const setup = ctx.localAgent?.[selection.provider];
+    if (!setup) throw new Error("Missing local provider.");
+    setup.requireEnabled(selection);
+    return setup;
+  }
+  return {
+    requireEnabled,
+    async beginRun() {
+      const { release, launch } = await requireEnabled().beginRun(selection);
+      return {
+        release,
+        async prepareRuntime(...args: WorkArgs): Promise<ExternalAgentRuntime> {
+          const { mapping, instructions, bridgeEntry, bridgeCommand } =
+            await prepareMappedWork(ctx, "local-sdk", ...args);
+          if (!mapping.activePaths)
+            throw new Error("Missing active binding list.");
+          const members = instructions.members.map(
+            ({ id, description, name, prompt, tools }) => {
+              const mapped = mapping.subagents?.find((item) => item.id === id);
+              if (!mapped) throw new Error("Missing mapped member.");
+              return {
+                nativeName: mapped.nativeName,
+                description: name + " — " + description,
+                prompt,
+                tools
+              };
+            }
+          );
+          return {
+            ...launch,
+            bridgeEntry,
+            bridgeCommand,
+            workId: mapping.workId,
+            cwd: mapping.cwd,
+            tmp: mapping.tmp,
+            activePaths: mapping.activePaths,
+            rules: instructions.instructions,
+            members
+          };
+        }
+      };
+    },
+    rejected(id: string) {
+      return rejectedResult(
+        id,
+        "local_agent.unavailable",
+        nativeLocale() === "en-US"
+          ? "Check the local agent, model and work bindings in Settings."
+          : "请在设置中重新检测本机智能体，并核对当前模型和作品绑定。"
+      );
+    }
   };
 }
 
 export const externalAgentHosts = {
+  codex: localHost,
+  "claude-code": localHost,
   antigravity(
     ctx: ExternalAgentHostContext,
     selection: ExternalAgentSelection

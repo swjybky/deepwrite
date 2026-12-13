@@ -1,0 +1,416 @@
+import { mkdir, realpath, writeFile, link } from "node:fs/promises";
+import { afterEach, beforeEach, it, expect, vi } from "vitest";
+import {
+  DEFAULT_SCRIPT_WORKSPACE_AGENT_PROFILES,
+  type LocalAgentProvider,
+  type LocalAgentRuntime
+} from "@deepwrite/contracts";
+import type {
+  AgentRunInput,
+  AgentRuntimeEvent
+} from "@deepwrite/pi-runtime-adapter";
+import {
+  shortProfile,
+  shortWorkspace
+} from "../../../../packages/pi-runtime-adapter/src/short-agent-tools.test-support";
+import {
+  documentExecutor,
+  fixtureIndex,
+  workspace,
+  profile
+} from "../../../../packages/pi-runtime-adapter/src/long-agent-tools.test-support";
+import {
+  asCreativeBook,
+  catalogFixture,
+  FolderCatalogStore,
+  join,
+  makeTemporaryRoot,
+  rm,
+  readFile
+} from "./folder-catalog-store.test-support";
+import { prepareAntigravityMapping } from "./antigravity-mapping";
+import {
+  antigravityMappingChanges,
+  editBoundLocalCopy
+} from "./antigravity-writeback";
+import { readLocalAgentContext } from "./local-agent-context";
+import type { LocalSdkRun } from "./local-agent-sdk";
+import { runLocalAgent } from "./local-agent-run";
+
+const sdk = vi.hoisted(() => vi.fn<(input: LocalSdkRun) => Promise<void>>());
+vi.mock("./local-codex", () => ({ runCodex: sdk, inspectCodex: vi.fn() }));
+vi.mock("./local-claude", () => ({ runClaude: sdk, inspectClaude: vi.fn() }));
+const long = {
+  open: () => Promise.reject(new Error("Not a novel")),
+  resolveProjectDirectory: () => Promise.reject(new Error("Not a novel"))
+};
+const instructions = {
+  instructions: "Main role",
+  rules: "Work rules",
+  members: []
+};
+const ids = { runId: "local-run", sessionId: "local-session" };
+const broker = {
+  waitForUserInput: vi.fn(() => {
+    throw new Error("Unexpected manual review");
+  })
+};
+let root: string;
+let store: FolderCatalogStore;
+let userData: string;
+beforeEach(async () => {
+  sdk.mockReset();
+  root = await realpath(await makeTemporaryRoot("dw-local-run-"));
+  userData = join(root, "profile");
+  store = new FolderCatalogStore({ userDataPath: userData });
+});
+afterEach(async () => {
+  await rm(root, { force: true, recursive: true });
+});
+
+async function execute(
+  provider: LocalAgentProvider,
+  mapping: Pick<LocalAgentRuntime, "workId" | "cwd" | "activePaths">,
+  input: AgentRunInput,
+  members: LocalAgentRuntime["members"] = []
+) {
+  const selection = { provider, model: "mock-model" };
+  const events: AgentRuntimeEvent[] = [];
+  for await (const event of runLocalAgent(
+    input,
+    selection,
+    {
+      ...mapping,
+      provider,
+      version: "1.0.0",
+      identity: "fake",
+      executable: "test",
+      bridgeCommand: "test",
+      bridgeEntry: "test",
+      rules: "main",
+      members,
+      tmp: root
+    },
+    { ...selection, mode: "provider" },
+    broker
+  ))
+    events.push(event);
+  return events;
+}
+async function prepared() {
+  await store.migrateSnapshot(catalogFixture());
+  const args = {
+    ...instructions,
+    workId: "book-existing",
+    workType: "short" as const
+  };
+  const mapping = await prepareAntigravityMapping(userData, args, store, long);
+  const input: AgentRunInput = {
+    ...ids,
+    prompt: "使用正文技能，结合守夜人写一段",
+    workspaceContext: {
+      shortWorkspace: { ...shortWorkspace(), id: args.workId }
+    },
+    agentProfile: shortProfile(),
+    writingCommandExecutor: vi.fn()
+  };
+  return { mapping, args, input };
+}
+
+it("loads only live virtual copies and retains a single writeback baseline across both providers", async () => {
+  const { mapping, args, input } = await prepared();
+  const active = await readLocalAgentContext(mapping, input);
+  expect(active.references).toContain("保持短句和悬念");
+  expect(active.references).toContain("守夜人从不在白天出现");
+  expect(active.references).not.toContain("门外一直在下雨");
+  expect(active.references).not.toContain(".deepwrite");
+  expect(active.target).toBeUndefined();
+  const { target } = await readLocalAgentContext(mapping, {
+    ...input,
+    prompt: "修改素材《守夜人》"
+  });
+  const edit = { ...target!, content: "副本改动" };
+  await editBoundLocalCopy(userData, edit, store, long);
+  await expect(
+    editBoundLocalCopy(userData, edit, store, long)
+  ).rejects.toThrow();
+  const next = await prepareAntigravityMapping(userData, args, store, long);
+  expect(next.cwd).toEqual(mapping.cwd);
+  expect((await readLocalAgentContext(next, input)).references).toContain(
+    "副本改动"
+  );
+  const book = asCreativeBook((await store.indexSnapshot()).books[0]);
+  await store.updateBook({
+    bookId: book.id,
+    baseProjectRevision: book.projectRevision,
+    linkedMaterialIdsByKind: { character: [] },
+    linkedSkillIdsByKind: { general: [] }
+  });
+  const detached = await prepareAntigravityMapping(userData, args, store, long);
+  expect((await readLocalAgentContext(detached, input)).references).toBe("");
+  expect(await readFile(join(mapping.cwd, edit.path), "utf8")).toBe("副本改动");
+  expect(
+    await antigravityMappingChanges(
+      userData,
+      args.workId,
+      store,
+      long,
+      async () => []
+    )
+  ).toHaveLength(1);
+  await expect(
+    editBoundLocalCopy(userData, edit, store, long)
+  ).rejects.toThrow();
+});
+it("rejects a foreign work or hard-linked copy before entering the SDK", async () => {
+  const { mapping, input } = await prepared();
+  await expect(
+    readLocalAgentContext({ ...mapping, workId: "other" }, input)
+  ).rejects.toThrow();
+  await link(
+    join(mapping.cwd, mapping.activePaths[0]!),
+    join(root, "foreign.md")
+  );
+  const events = await execute("codex", mapping, input);
+  expect(events.at(-1)?.type).toBe("agent.error");
+  expect(sdk).not.toHaveBeenCalled();
+});
+
+it.each(["codex", "claude-code"] as const)(
+  "binds %s to the same short and script MCP tools, including real Core reads and edits",
+  async (provider) => {
+    for (const workType of ["short", "script"] as const) {
+      const book = await (workType === "short"
+        ? store.createShortBook({ title: "雨夜", genre: "其他" }, root)
+        : store.createScriptBook({ title: "夜航", genre: "其他" }, root));
+      const workId = book.resource.id;
+      const mapping = await prepareAntigravityMapping(
+        userData,
+        { ...instructions, workType, workId },
+        store,
+        long
+      );
+      const base = {
+        ...shortWorkspace("draft"),
+        id: workId,
+        readSource: "core" as const
+      };
+      const input: AgentRunInput = {
+        ...ids,
+        prompt: "写一段开头",
+        writeApprovalMode: "auto-approve",
+        ...(workType === "short"
+          ? {
+              workspaceContext: { shortWorkspace: base },
+              agentProfile: shortProfile()
+            }
+          : {
+              workspaceContext: {
+                scriptWorkspace: { ...base, activeAgentId: "script" as const }
+              },
+              scriptAgentProfile: DEFAULT_SCRIPT_WORKSPACE_AGENT_PROFILES[0]!
+            }),
+        writingCommandExecutor: async (command) => ({
+          status: "accepted",
+          requestId: command.id,
+          payload: await store.readWritingWorkspace(command.payload, ids.runId)
+        })
+      };
+      const target = {
+        kind: "draft_section",
+        id: book.resource.draft.sections[0]!.id,
+        document: "state"
+      };
+      sdk.mockImplementationOnce(async (run) => {
+        expect(run.cwd).toBe(mapping.cwd);
+        expect(run.tools.map((t) => t.name)).toEqual([
+          "list",
+          "read",
+          "search",
+          "edit",
+          "write"
+        ]);
+        expect((await run.call("Bash", {})).isError).toBe(true);
+        expect((await run.call("read", target)).isError).toBeFalsy();
+        expect(
+          (await run.call("edit", { ...target, append: "夜色" })).isError
+        ).toBeFalsy();
+        await run.call("write", { append: "夜色", ...target });
+        run.text("完成");
+      });
+      const events = await execute(provider, mapping, input);
+      expect(
+        events.filter((event) => event.type === "workspace.editor_mutation")
+      ).toHaveLength(1);
+      expect(events.at(-1)).toMatchObject({
+        type: "agent.completed",
+        payload: { content: "完成" }
+      });
+    }
+  }
+);
+it.each(["codex", "claude-code"] as const)(
+  "routes %s chapter proposals and settlements through the original tools",
+  async (provider) => {
+    const longWorkspace = workspace("long", "draft", "chapter_one");
+    const workId = longWorkspace.bookId;
+    const cwd = join(root, "works", workId);
+    await mkdir(join(cwd, ".deepwrite"), { recursive: true });
+    await writeFile(
+      join(cwd, ".deepwrite", "manifest.json"),
+      JSON.stringify({ version: 1, workId, files: [] })
+    );
+    const index = fixtureIndex();
+    const input: AgentRunInput = {
+      ...ids,
+      prompt: "Light the lamp",
+      workspaceContext: { longWorkspace },
+      longAgentProfile: profile("long"),
+      longCommandExecutor: documentExecutor(index, {
+        [index.chapters[0]!.body.id]: "The lantern was dark."
+      }),
+      proposalSettlements: { items: [{ title: "Prior edit", status: "saved" }] }
+    };
+    sdk.mockImplementationOnce(async (run) => {
+      expect(run.prompt).toContain("Prior edit");
+      expect(run.tools.map((item) => item.name).sort()).toEqual([
+        "create",
+        "edit",
+        "list",
+        "propose_continuity_commit",
+        "read",
+        "search"
+      ]);
+      const target = { id: "chapter_one", document: "body" };
+      await run.call("read", target);
+      await run.call("edit", {
+        ...target,
+        replacements: [{ original_text: "was dark", new_text: "was lit" }],
+        summary: "Light the lantern"
+      });
+      run.text("Done");
+    });
+    const events = await execute(
+      provider,
+      { workId, cwd, activePaths: [] },
+      input
+    );
+    expect(events.map((event) => event.type)).toContain(
+      "long.chapter_write_proposal"
+    );
+    expect(events.at(-1)?.type).toBe("agent.completed");
+  }
+);
+it("limits delegated Codex turns to the mapped roster and isolates preset inputs", async () => {
+  const { mapping, input } = await prepared();
+  sdk
+    .mockImplementationOnce(async (run) =>
+      run.text(
+        JSON.stringify({
+          delegate: [
+            { member: "review", task: "read excerpts" },
+            { member: "preset", task: "world" }
+          ]
+        })
+      )
+    )
+    .mockImplementationOnce(async (run) => {
+      expect(run.tools).toEqual([]);
+      expect(run.rules).toContain("守夜人");
+      run.text("advice");
+    })
+    .mockImplementationOnce(async (run) => {
+      expect(run.tools).toEqual([]);
+      expect(run.rules).toBe("preset system");
+      expect(run.prompt).toBe("world");
+      run.text("suggestion");
+    })
+    .mockImplementationOnce(async (run) => {
+      expect(run.prompt).toContain("suggestion");
+      run.text("final");
+    });
+  const events = await execute("codex", mapping, input, [
+    {
+      nativeName: "review",
+      description: "Reviewer",
+      prompt: "review notes",
+      tools: "read"
+    },
+    {
+      nativeName: "preset",
+      description: "Preset",
+      prompt: "preset system",
+      tools: "none"
+    }
+  ]);
+  expect(events.at(-1)).toMatchObject({
+    type: "agent.completed",
+    payload: { content: "final" }
+  });
+  expect(sdk).toHaveBeenCalledTimes(4);
+});
+
+it("does not edit a copy for a negative instruction or replay a previous provider's turns", async () => {
+  const { mapping, input } = await prepared();
+  const { target } = await readLocalAgentContext(mapping, {
+    ...input,
+    prompt: "请不要修改素材《守夜人》，只查阅正文。"
+  });
+  expect(target).toBeUndefined();
+  sdk.mockImplementation(async (run) => run.text("done"));
+  await execute("codex", mapping, { ...input, runId: "known" });
+  const conversationHistory = [
+    {
+      role: "assistant" as const,
+      content: "previous answer",
+      createdAt: new Date().toISOString(),
+      runId: "known"
+    }
+  ];
+  await execute("codex", mapping, {
+    ...input,
+    conversationHistory,
+    runId: "next"
+  });
+  await execute("claude-code", mapping, {
+    ...input,
+    conversationHistory,
+    runId: "different"
+  });
+  expect(sdk.mock.calls[1]?.[0].prompt).toContain("previous answer");
+  expect(sdk.mock.calls[2]?.[0].prompt).not.toContain("previous answer");
+});
+it("rejects late callbacks after cancellation and drops partial copy edits", async () => {
+  const { mapping, input } = await prepared();
+  const abort = new AbortController();
+  let late: LocalSdkRun["call"] | undefined;
+  sdk.mockImplementationOnce(async (run) => {
+    late = run.call;
+    abort.abort();
+    run.signal.throwIfAborted();
+  });
+  const events = await execute("claude-code", mapping, {
+    ...input,
+    signal: abort.signal
+  });
+  expect(events.at(-1)).toMatchObject({
+    type: "agent.error",
+    payload: { code: "pi_agent.aborted" }
+  });
+  expect((await late!("write", {})).isError).toBe(true);
+  sdk.mockImplementationOnce(async (run) => {
+    expect(run.tools).toEqual([]);
+    run.text('{"replacement":"unfinished');
+  });
+  const partial = await execute("codex", mapping, {
+    ...input,
+    prompt: "修改素材《守夜人》"
+  });
+  expect(partial.at(-1)).toMatchObject({
+    type: "agent.error",
+    payload: { code: "local_agent.copy" }
+  });
+  expect((await readLocalAgentContext(mapping, input)).references).toContain(
+    "守夜人从不在白天出现。"
+  );
+});

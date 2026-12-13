@@ -1,3 +1,9 @@
+import {
+  localAgentT,
+  localNames,
+  isLocalSdk,
+  localSelectedModel
+} from "../useLocalAgentSetup";
 import { formatError, getErrorCode, getErrorDetail } from "../../i18n/errors";
 import { createScopedTranslator } from "../../i18n";
 import { preparePromptContext } from "./request-context";
@@ -130,6 +136,18 @@ export async function sendMessage(
     return;
   }
   const activeExternalAgent = ctx.externalAgent.value;
+  if (activeExternalAgent && isLocalSdk(activeExternalAgent.provider)) {
+    if (!localSelectedModel(activeExternalAgent)) {
+      ctx.conversationError.value = localAgentT("blocked", {
+        name: localNames[activeExternalAgent.provider]
+      });
+      return;
+    }
+    if (requestAttachments.some((attachment) => attachment.kind === "image")) {
+      ctx.conversationError.value = localAgentT("image");
+      return;
+    }
+  }
   if (
     !requestChatTask &&
     activeExternalAgent?.provider === "antigravity" &&
@@ -257,15 +275,13 @@ export async function sendMessage(
       : {}),
     status: "completed"
   };
-  const pendingRuntime =
-    externalAgent?.provider === "antigravity" ||
-    externalAgent?.provider === "official-agent"
-      ? {
-          provider: externalAgent.provider,
-          model: externalAgent.model,
-          mode: "provider" as const
-        }
-      : undefined;
+  const pendingRuntime = externalAgent
+    ? {
+        provider: externalAgent.provider,
+        model: externalAgent.model,
+        mode: "provider" as const
+      }
+    : undefined;
   let pendingAssistantId: string | undefined;
   if (preparedRewrite) {
     ctx.runPersistenceBatch(() => {
@@ -461,7 +477,9 @@ export async function sendMessage(
       (ctx.unconfirmedUserMessageId === userMessage.id ||
         (!preparedRewrite &&
           externalAgent &&
-          (rejectionCode === "antigravity.disabled" ||
+          (rejectionCode?.startsWith("local_agent.") ||
+            rejectionCode === "agent.work_busy" ||
+            rejectionCode === "antigravity.disabled" ||
             rejectionCode?.startsWith("official_agent."))))
     ) {
       ctx.unconfirmedUserMessageId = userMessage.id;

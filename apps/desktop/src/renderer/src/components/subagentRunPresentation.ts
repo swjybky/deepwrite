@@ -1,3 +1,4 @@
+import { isLocalSdk, localNames } from "../composables/localAgentProviders";
 import { toRaw } from "vue";
 import { createScopedTranslator, locale } from "../i18n";
 import { dwPresetMemberT } from "./dwPresetMemberLabels";
@@ -298,6 +299,7 @@ export function subagentUsageLabel(run: AgentSubagentRun): string | undefined {
 }
 
 function runtimeChannelLabel(provider: string): string {
+  if (isLocalSdk(provider)) return localNames[provider];
   if (provider === "antigravity") return t("channelAntigravity");
   if (provider === "official-agent") return t("channelOfficialAgent");
   return provider;

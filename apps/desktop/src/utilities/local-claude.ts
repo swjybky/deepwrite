@@ -1,0 +1,226 @@
+import {
+  query,
+  resolveSettings,
+  type EffortLevel,
+  type ModelInfo,
+  type Query,
+  type SDKUserMessage
+} from "@anthropic-ai/claude-agent-sdk";
+import { realpath } from "node:fs/promises";
+import { isAbsolute } from "node:path";
+import { PassThrough } from "node:stream";
+import type {
+  LocalSdkContext,
+  LocalSdkRun,
+  LocalAgentProbe
+} from "./local-agent-sdk";
+import { claudeAccess } from "./local-claude-auth";
+import { claudeTools } from "./local-claude-tools";
+
+const efforts: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
+
+function catalog(supported: ModelInfo[]) {
+  return supported
+    .filter((model) =>
+      /^[a-zA-Z0-9][a-zA-Z0-9.:[\]_-]{0,127}$/u.test(model.value)
+    )
+    .map((model) => ({
+      id: model.value,
+      name: model.displayName.trim().slice(0, 160) || model.value,
+      thoughtLevels: efforts
+        .filter((level) => model.supportedEffortLevels?.includes(level))
+        .map((id) => ({ id, name: id }))
+    }));
+}
+
+async function readResult(
+  session: Query,
+  run: LocalSdkRun,
+  tools: ReturnType<typeof claudeTools>,
+  model: ModelInfo
+) {
+  let partial = "";
+  let emitted = false;
+  for await (const event of session) {
+    run.signal.throwIfAborted();
+    if (event.type === "system" && event.subtype === "init") {
+      if (
+        (event.cwd !== run.cwd &&
+          (await realpath(event.cwd)) !== (await realpath(run.cwd))) ||
+        (model.resolvedModel && event.model !== model.resolvedModel)
+      )
+        throw new Error("Claude Code session changed.");
+    }
+    tools.observe(event);
+    if (event.type === "stream_event" && !event.parent_tool_use_id) {
+      const piece = event.event;
+      if (
+        piece.type === "content_block_delta" &&
+        piece.delta.type === "text_delta"
+      ) {
+        partial += piece.delta.text;
+        run.text(piece.delta.text);
+        emitted = true;
+      }
+    }
+    if (event.type === "assistant" && !event.parent_tool_use_id) {
+      if (event.error) throw new Error("Claude Code assistant failed.");
+      // The CLI sends one complete assistant frame per content block.
+      for (const block of event.message.content) {
+        if (block.type !== "text") continue;
+        if (
+          block.text.startsWith(partial) &&
+          block.text.length > partial.length
+        )
+          run.text(block.text.slice(partial.length));
+        partial = "";
+        emitted = true;
+      }
+    }
+    if (event.type === "result") {
+      if (event.subtype !== "success" || event.is_error !== false)
+        throw new Error("Claude Code request failed.");
+      if (!emitted && event.result) run.text(event.result);
+      run.usage(event.usage.input_tokens, event.usage.output_tokens);
+      return;
+    }
+  }
+  throw new Error("Claude Code returned no result.");
+}
+
+async function invoke(
+  ctx: LocalSdkContext,
+  run?: LocalSdkRun
+): Promise<LocalAgentProbe> {
+  const { signal, cwd, executable } = ctx;
+  signal.throwIfAborted();
+  const restricted: LocalAgentProbe = { state: "restricted", models: [] };
+  const incompatible: LocalAgentProbe = { state: "incompatible", models: [] };
+  if (!isAbsolute(executable) || !isAbsolute(cwd)) return incompatible;
+  // Even with settingSources: [], managed policies may inject endpoints, hooks
+  // or plugins. Do not attempt to override an administrator's configuration.
+  const policy = await resolveSettings({ cwd, settingSources: [] });
+  if (policy.machinePolicy?.didNotLoad || Object.keys(policy.effective).length)
+    return restricted;
+  const env = {
+    ...ctx.env,
+    CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS: "1",
+    CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    DISABLE_AUTOUPDATER: "1",
+    ENABLE_TOOL_SEARCH: "false"
+  };
+  const access = await claudeAccess({ ...ctx, env });
+  if ("state" in access) return access;
+  const { auth, identity, account } = access;
+  if (run && run.identity !== identity) return restricted;
+  const effort = efforts.find((level) => level === run?.thoughtLevel);
+  if (run?.thoughtLevel && !effort) return restricted;
+  const tools = claudeTools(run);
+  const controller = new AbortController();
+  const input = new PassThrough({ objectMode: true });
+  signal.throwIfAborted();
+  const session = query({
+    prompt: input,
+    options: {
+      pathToClaudeCodeExecutable: executable,
+      cwd,
+      abortController: controller,
+      env,
+      ...(run ? { systemPrompt: run.rules } : {}),
+      ...(run && run.model !== "default" ? { model: run.model } : {}),
+      ...(effort ? { effort } : {}),
+      settingSources: [],
+      settings: { autoMemoryEnabled: false },
+      settingsDelivery: "initialize",
+      plugins: [],
+      skills: [],
+      verbatimPrompts: true,
+      strictMcpConfig: true,
+      permissionMode: "dontAsk",
+      persistSession: false,
+      promptSuggestions: false,
+      agentProgressSummaries: false,
+      includePartialMessages: true,
+      ...tools.options
+    }
+  });
+  const deadline = setTimeout(() => controller.abort(), 15_000);
+  let grace: NodeJS.Timeout | undefined;
+  const cancel = () => {
+    tools.close();
+    grace = setTimeout(() => controller.abort(), 1000);
+    void session.interrupt().catch(() => controller.abort());
+  };
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    const init = await session.initializationResult();
+    if (
+      !init.hooks_applied ||
+      !init.hook_on_failure_supported ||
+      !init.settings_applied ||
+      init.claude_code_version !== ctx.version
+    )
+      return incompatible;
+    const [info, supported, verified] = await Promise.all([
+      session.accountInfo(),
+      session.supportedModels(),
+      tools.verify(session)
+    ]);
+    signal.throwIfAborted();
+    controller.signal.throwIfAborted();
+    if (!verified || !access.accepts(info)) return { ...restricted, auth };
+    const models = catalog(supported);
+    if (!models.length) return incompatible;
+    const result: LocalAgentProbe = {
+      state: "ready",
+      auth,
+      identity,
+      account,
+      models
+    };
+    if (!run) return result;
+    const model = supported.find((item) => item.value === run.model);
+    if (
+      !model ||
+      !models.some((item) => item.id === run.model) ||
+      (effort && !model.supportedEffortLevels?.includes(effort))
+    )
+      return restricted;
+    clearTimeout(deadline);
+    // A probe never writes to the stream. No work enters a turn until this
+    // exact query has reported its account, model, members and MCP inventory.
+    input.write({
+      type: "user",
+      parent_tool_use_id: null,
+      client_composed: true,
+      message: { role: "user", content: run.prompt }
+    } satisfies SDKUserMessage);
+    await readResult(session, run, tools, model);
+    return result;
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    clearTimeout(grace);
+    clearTimeout(deadline);
+    tools.close();
+    input.end();
+    session.close();
+  }
+}
+
+export async function inspectClaude(
+  ctx: LocalSdkContext
+): Promise<LocalAgentProbe> {
+  try {
+    return await invoke(ctx);
+  } catch {
+    return { state: "offline", models: [] };
+  }
+}
+
+export async function runClaude(run: LocalSdkRun): Promise<void> {
+  const result = await invoke(run, run).catch(() => undefined);
+  run.signal.throwIfAborted();
+  if (result?.state !== "ready")
+    throw new Error("Claude Code could not complete this run.");
+}

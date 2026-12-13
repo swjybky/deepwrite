@@ -3,6 +3,8 @@ packages:
   - packages/*
 
 catalog:
+  "@anthropic-ai/claude-agent-sdk": "0.3.346"
+  "@openai/codex-sdk": "0.177.4"
   "@earendil-works/pi-agent-core": "1.7.0"
   "@earendil-works/pi-ai": "1.7.0"
   "@eslint/js": "10.0.1"
@@ -63,3 +65,12 @@ minimumReleaseAgeExclude:
   - "@earendil-works/pi-ai@1.7.0"
   - "@earendil-works/pi-schema@1.7.0"
   - "@earendil-works/pi-telemetry@1.7.0"
+  - "@openai/codex-sdk@0.177.4"
+  - "@openai/codex@0.177.4"
+
+# DeepWrite uses the author's existing executables via explicit SDK paths.
+ignoredOptionalDependencies:
+  - "@anthropic-ai/claude-agent-sdk-*"
+  - "@openai/codex-linux-*"
+  - "@openai/codex-win32-*"
+  - "@openai/codex-darwin-*"

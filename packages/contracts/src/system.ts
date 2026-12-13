@@ -53,6 +53,7 @@ import {
   AntigravityCommandSchemas,
   AntigravitySetupChangedEventEnvelopeSchema
 } from "./antigravity";
+import { LocalAgentCommandSchemas } from "./local-agent";
 import {
   OfficialAgentCommandSchemas,
   OfficialAgentDirtyFilesEventEnvelopeSchema,
@@ -413,6 +414,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ...LongWorkspaceCommandSchemas,
   ...MysteryCommandSchemas,
   ...AntigravityCommandSchemas,
+  ...LocalAgentCommandSchemas,
   ...OfficialAgentCommandSchemas,
   SessionPromptCommandEnvelopeSchema,
   SessionAbortCommandEnvelopeSchema,

@@ -27,6 +27,7 @@ export const AGENT_CORE_MYSTERY_QUERY_COMMANDS = [
 export const AGENT_CORE_QUERY_COMMANDS = [
   ...AGENT_CORE_LONG_QUERY_COMMANDS,
   ...AGENT_CORE_MYSTERY_QUERY_COMMANDS,
+  "core.local_edit_copy",
   "catalog.readWritingWorkspace",
   "catalog.queryMaterials",
   "catalog.queryLibraryManagement",
@@ -53,6 +54,7 @@ const MYSTERY_QUERY_COMMAND_TYPES = new Set<string>(
 
 export interface MainInternalCommandActiveRun {
   sessionId: string;
+  localCopies?: { workId: string; paths: readonly string[] };
   /** Resources held by a creation/library run, for external write isolation. */
   externalResourceIds?: string[];
   /** Present only for a long-form run accepted from Main's session.prompt. */
@@ -106,6 +108,25 @@ export function authorizeMainInternalCommand(
     message.command.type === "agent.official_agent_resolve_proxy"
   ) {
     return { authorized: true };
+  }
+  if (message.command.type === "core.local_edit_copy") {
+    const { command } = message;
+    const run = command.context.runId
+      ? activeRuns.get(command.context.runId)
+      : undefined;
+    const workId = command.payload.workId;
+    if (
+      message.target !== "core" ||
+      !run?.accepted ||
+      !run.promptRequestId ||
+      message.parentRequestId !== run.promptRequestId ||
+      command.context.sessionId !== run.sessionId ||
+      command.context.resourceId !== workId ||
+      run.localCopies?.workId !== workId ||
+      !run.localCopies.paths.includes(command.payload.path)
+    )
+      return denied("main.local_copy_not_authorized", "Unbound mapped copy.");
+    return true;
   }
   if (message.command.type === "catalog.readWritingWorkspace") {
     const command = message.command;

@@ -43,6 +43,7 @@ import {
   OFFICIAL_AGENT_OPEN_SETTINGS_KEY,
   OFFICIAL_AGENT_PICKER_CONTEXT
 } from "../composables/officialAgentPickerContext";
+import { localAgentT, localNames } from "../composables/useLocalAgentSetup";
 import { antigravityT } from "../composables/antigravityLabels";
 import { officialAgentT } from "../composables/officialAgentLabels";
 import AppIcon from "./AppIcon.vue";
@@ -195,8 +196,19 @@ const officialAgentDisabled = computed(
       !officialAgent.hasAvailableModels.value ||
       officialAgent.modelMissing.value)
 );
+const localBlocked = computed(() => {
+  const selected = antigravity?.local?.selection.value;
+  return selected &&
+    enableAntigravity.value &&
+    antigravity?.local?.disabled.value
+    ? localAgentT("blocked", { name: localNames[selected.provider] })
+    : "";
+});
 const externalAgentDisabled = computed(
-  () => antigravityDisabled.value || officialAgentDisabled.value
+  () =>
+    Boolean(localBlocked.value) ||
+    antigravityDisabled.value ||
+    officialAgentDisabled.value
 );
 
 // `#` lists the bound team's members, and only while team mode is on.
@@ -290,13 +302,15 @@ const blockedByReview = computed(
     pendingReviewCount.value > 0
 );
 const sendBlockedText = computed(() =>
-  antigravityDisabled.value && hasContent.value
-    ? antigravityT("enableHelp")
-    : officialAgentDisabled.value && hasContent.value
-      ? officialAgentT("composerBlockedHint")
-      : blockedByReview.value
-        ? t("reviewBlocksSend", { count: pendingReviewCount.value })
-        : ""
+  localBlocked.value && hasContent.value
+    ? localBlocked.value
+    : antigravityDisabled.value && hasContent.value
+      ? antigravityT("enableHelp")
+      : officialAgentDisabled.value && hasContent.value
+        ? officialAgentT("composerBlockedHint")
+        : blockedByReview.value
+          ? t("reviewBlocksSend", { count: pendingReviewCount.value })
+          : ""
 );
 function notifySendBlocked(): void {
   if (sendBlockedText.value) uiMessage.warning(sendBlockedText.value);

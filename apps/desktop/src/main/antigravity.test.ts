@@ -1234,6 +1234,14 @@ it("gates DW preset team members behind experimentalDwPreset when launching Anti
   await expect(sendTeamPrompt("ag_preset_off")).resolves.toMatchObject({
     status: "accepted"
   });
+  // A second session cannot replace the first one's roster while it is running.
+  await expect(sendTeamPrompt("ag_overlapping")).resolves.toMatchObject({
+    status: "rejected",
+    error: { code: "agent.work_busy" }
+  });
+  const run = ctx.activeRuns.get("run_1")!;
+  releaseConversationRun(ctx.activeRuns, run.sessionId, run.promptRequestId!);
+  ctx.activeRuns.delete("run_1");
   experimentalDwPreset = true;
   await expect(sendTeamPrompt("ag_preset_on")).resolves.toMatchObject({
     status: "accepted"

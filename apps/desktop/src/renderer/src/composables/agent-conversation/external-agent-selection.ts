@@ -1,3 +1,4 @@
+import { isLocalSdk } from "../localAgentProviders";
 import { computed, ref, type Ref } from "vue";
 import type { ExternalAgentSelection } from "@deepwrite/contracts/renderer";
 import { optionalUiStorage } from "../../utils/uiStorage";
@@ -11,7 +12,8 @@ function normalizeSelection(
 ): ExternalAgentSelection | undefined {
   if (
     (value?.provider !== "antigravity" &&
-      value?.provider !== "official-agent") ||
+      value?.provider !== "official-agent" &&
+      !isLocalSdk(value?.provider)) ||
     typeof value.model !== "string" ||
     !value.model.trim() ||
     value.model.length > 200

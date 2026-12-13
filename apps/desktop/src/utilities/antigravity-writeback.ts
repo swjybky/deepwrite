@@ -11,6 +11,7 @@ import {
   type CatalogIndexBook,
   type CatalogIndexSnapshot,
   type LongBookSummary,
+  type LocalCopyEdit,
   type MysteryBookSummary
 } from "@deepwrite/contracts";
 import { buildMyersOperations } from "@deepwrite/shared";
@@ -61,7 +62,7 @@ export function queueAntigravityMapping<T>(
   });
 }
 
-function isLibraryCopy(entry: ManifestEntry): entry is Copy {
+export function isLibraryCopy(entry: ManifestEntry): entry is Copy {
   if (entry.kind === "fixed") return false;
   const validPath =
     entry.kind === "material"
@@ -145,7 +146,12 @@ export async function readSource(
 }
 
 export function bindsLibrary(
-  book: RelatedBook,
+  book:
+    | RelatedBook
+    | Pick<
+        Awaited<ReturnType<LongWorkspaceService["open"]>>["book"],
+        "linkedMaterialIdsByKind" | "linkedSkillIdsByKind"
+      >,
   kind: Copy["kind"],
   id: string
 ) {
@@ -276,6 +282,46 @@ export function skillSourceContent(
     );
   }
   return `${nextHeader}${copy.replace(SKILL_HEADER, "")}`;
+}
+
+/** Only the virtual copy changes. Existing writeback retains the original baseline. */
+export async function editBoundLocalCopy(
+  profile: string,
+  edit: LocalCopyEdit,
+  catalog: Catalog,
+  long: LongWorks & Pick<LongWorkspaceService, "open">
+) {
+  const { workId, path, previous, content } = edit;
+  const { index, cwd, files } = await openMapping(
+    profile,
+    workId,
+    catalog,
+    long
+  );
+  const entry = files.find((item) => item.path === path);
+  const book = LongBookIdSchema.safeParse(workId).success
+    ? (await long.open({ bookId: workId })).book
+    : index.books.find((item) => item.id === workId);
+  if (
+    !book ||
+    !entry ||
+    !isLibraryCopy(entry) ||
+    !bindsLibrary(book, entry.kind, entry.libraryId)
+  )
+    throw new Error("Unbound mapped copy.");
+  const source = await readSource(index, catalog, entry);
+  if (!source || source.library.isBuiltin) throw new Error("Read-only copy.");
+  const target = await mappingLocation(cwd, path, false);
+  const current = target ? await readMappedFile(target) : undefined;
+  if (!target || !current || sha256Hex(current) !== previous || !content.trim())
+    throw new Error("Copy changed during this turn.");
+  const next =
+    entry.kind === "skill"
+      ? (SKILL_HEADER.exec(current.toString("utf8"))?.[0] ?? "") +
+        content.replace(SKILL_HEADER, "")
+      : content;
+  await writeFileAtomic(target, next);
+  return { updated: true };
 }
 
 export async function applyAntigravityMappingWriteback(

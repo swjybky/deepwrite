@@ -19,6 +19,7 @@ import {
   OFFICIAL_AGENT_OPEN_SETTINGS_KEY,
   OFFICIAL_AGENT_PICKER_CONTEXT
 } from "../composables/officialAgentPickerContext";
+import { isLocalSdk } from "../composables/useLocalAgentSetup";
 import { antigravityT } from "../composables/antigravityLabels";
 import { officialAgentT } from "../composables/officialAgentLabels";
 import { OFFICIAL_MODEL_REFRESH_CONTEXT_KEY } from "../composables/officialModelRefreshContext";
@@ -827,7 +828,10 @@ onBeforeUnmount(() => {
                 >{{ groupHeaderText(group) }}</span
               >
               <span
-                v-if="group.key === ANTIGRAVITY_MODEL_GROUP.key"
+                v-if="
+                  group.key === ANTIGRAVITY_MODEL_GROUP.key ||
+                  isLocalSdk(group.key)
+                "
                 class="model-picker-native-label"
                 >{{ antigravityT("nativeAgent") }}</span
               >

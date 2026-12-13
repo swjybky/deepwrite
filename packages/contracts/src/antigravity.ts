@@ -239,6 +239,7 @@ export const AntigravityMappingResultSchema =
     home: z.string().min(1),
     tmp: z.string().min(1),
     sessionsFile: z.string().min(1),
+    activePaths: z.array(z.string()).optional(),
     subagents: z.array(AntigravityMappedSubagentSchema).optional()
   });
 type AntigravityMappingResult = z.infer<typeof AntigravityMappingResultSchema>;

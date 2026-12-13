@@ -630,6 +630,7 @@ export async function prepareAntigravityMapping(
   tmp: string;
   cwd: string;
   sessionsFile: string;
+  activePaths: string[];
   subagents?: AntigravityMappedSubagent[];
 }> {
   const { workId, sources } = await buildWorkMappingSources(
@@ -704,5 +705,13 @@ export async function prepareAntigravityMapping(
     else files.push(old);
   }
   await writeMappingFiles(manifestPath, workId, files, previous);
-  return subagents.length > 0 ? { ...mapping, subagents } : mapping;
+  // A dirty, unbound copy stays in the manifest solely for writeback.
+  const activePaths = sources
+    .filter(({ kind }) => kind !== "fixed")
+    .map(({ path }) => path);
+  return {
+    ...mapping,
+    activePaths,
+    ...(subagents.length ? { subagents } : {})
+  };
 }

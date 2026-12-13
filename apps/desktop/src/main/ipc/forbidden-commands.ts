@@ -13,6 +13,8 @@ const FORBIDDEN_RENDERER_COMMAND_TYPES = new Set<string>([
   "agent.prompt",
   "core.antigravity_prepare_work",
   "core.antigravity_prepare_runtime",
+  "agent.local_inspect",
+  "core.local_edit_copy",
   "agent.antigravity_catalog",
   "agent.antigravity_verify_account",
   "agent.extras_run",

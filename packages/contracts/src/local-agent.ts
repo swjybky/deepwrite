@@ -1,0 +1,121 @@
+import { z } from "zod";
+import {
+  AntigravityModelSchema,
+  AntigravityVersionSchema,
+  AntigravityMappingPathSchema
+} from "./antigravity";
+import { EnvelopeBaseSchema } from "./envelope";
+
+export const LocalAgentProviderSchema = z.enum(["codex", "claude-code"]);
+export type LocalAgentProvider = z.infer<typeof LocalAgentProviderSchema>;
+
+const actionSchema = z.enum([
+  "state",
+  "enable",
+  "disable",
+  "proxy-on",
+  "proxy-off",
+  "detect",
+  "select",
+  "auto"
+]);
+export type LocalAgentAction = z.infer<typeof actionSchema>;
+export const LocalAgentProbeSchema = z
+  .object({
+    state: z.enum([
+      "ready",
+      "signed_out",
+      "restricted",
+      "offline",
+      "incompatible",
+      "unavailable"
+    ]),
+    identity: z.string().min(1).max(256).optional(),
+    account: z.string().max(160).optional(),
+    auth: z.enum(["chatgpt", "claude", "api", "cloud"]).optional(),
+    models: z.array(AntigravityModelSchema),
+    limits: z
+      .array(
+        z.object({
+          name: z.string(),
+          remaining: z.number().min(0).max(100),
+          resetsAt: z.string().optional()
+        })
+      )
+      .optional()
+  })
+  .strict();
+export type LocalAgentProbe = z.infer<typeof LocalAgentProbeSchema>;
+export interface LocalAgentState extends Omit<
+  LocalAgentProbe,
+  "state" | "identity"
+> {
+  provider: LocalAgentProvider;
+  state: LocalAgentProbe["state"] | "disabled" | "missing" | "changed";
+  enabled: boolean;
+  useSystemProxy: boolean;
+  pinned: boolean;
+  version?: string | undefined;
+  checkedAt?: string | undefined;
+}
+export interface LocalAgentApi {
+  setup(
+    provider: LocalAgentProvider,
+    action: LocalAgentAction
+  ): Promise<LocalAgentState>;
+}
+
+const launch = z
+  .object({
+    provider: LocalAgentProviderSchema,
+    executable: z.string().min(1),
+    version: AntigravityVersionSchema,
+    cwd: z.string().min(1),
+    tmp: z.string().min(1),
+    proxyUrl: z.string().min(1).optional()
+  })
+  .strict();
+export type LocalAgentLaunch = z.infer<typeof launch>;
+export const LocalAgentRuntimeSchema = launch.extend({
+  workId: z.string().min(1),
+  identity: z.string().min(1),
+  bridgeCommand: z.string().min(1),
+  bridgeEntry: z.string().min(1),
+  rules: z.string(),
+  activePaths: z.array(AntigravityMappingPathSchema),
+  members: z.array(
+    z.object({
+      nativeName: z.string().min(1),
+      description: z.string(),
+      prompt: z.string(),
+      tools: z.enum(["full", "read", "none"])
+    })
+  )
+});
+export type LocalAgentRuntime = z.infer<typeof LocalAgentRuntimeSchema>;
+
+export const LocalCopyEditSchema = z
+  .object({
+    workId: z.string().min(1),
+    path: AntigravityMappingPathSchema,
+    previous: z.string().regex(/^[a-f0-9]{64}$/u),
+    content: z.string().min(1).max(100_000)
+  })
+  .strict();
+export type LocalCopyEdit = z.infer<typeof LocalCopyEditSchema>;
+export const LocalAgentCommandSchemas = [
+  EnvelopeBaseSchema.extend({
+    type: z.literal("core.local_edit_copy"),
+    payload: LocalCopyEditSchema
+  }),
+  EnvelopeBaseSchema.extend({
+    type: z.literal("localAgent.setup"),
+    payload: z
+      .object({ provider: LocalAgentProviderSchema, action: actionSchema })
+      .strict()
+  }),
+  EnvelopeBaseSchema.extend({
+    type: z.literal("agent.local_inspect"),
+    payload: launch
+  })
+] as const;

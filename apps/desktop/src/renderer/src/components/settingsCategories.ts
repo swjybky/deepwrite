@@ -218,6 +218,18 @@ export const settingsSections: SettingsSection[] = [
         icon: "brain"
       },
       {
+        id: "codex",
+        label: "Codex",
+        keywords: "GPT OpenAI ChatGPT",
+        icon: "brain"
+      },
+      {
+        id: "claude-code",
+        label: "Claude Code",
+        keywords: "Claude Anthropic",
+        icon: "brain"
+      },
+      {
         id: "dw-preset",
         get label() {
           return t("dwPreset");
