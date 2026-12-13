@@ -129,3 +129,18 @@ export function formatContextPercentage(value: number): string {
 export function formatContextTokens(value: number): string {
   return value.toLocaleString("zh-CN");
 }
+
+/** Short token count for compact layouts, e.g. 502K or 1.5M. */
+export function formatCompactContextTokens(value: number): string {
+  const units: Array<[number, string]> = [
+    [1_000_000, "M"],
+    [1_000, "K"]
+  ];
+  for (const [size, suffix] of units) {
+    if (Math.abs(value) >= size) {
+      const scaled = Math.round((value / size) * 10) / 10;
+      return `${scaled.toLocaleString("en-US", { maximumFractionDigits: 1 })}${suffix}`;
+    }
+  }
+  return value.toLocaleString("en-US");
+}

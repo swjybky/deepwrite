@@ -7,5 +7,10 @@ export default {
   awaitingActualUsage: "等待实际用量",
   usedValueValueRemaining: "已使用 {arg0}（剩余 {arg1}）",
   currentModel: "当前模型",
-  contextWindow: "上下文窗口"
+  contextWindow: "上下文窗口",
+  percentUsed: "已用 {arg0}",
+  tokenRatio: "{arg0} / {arg1} tokens",
+  usedTokens: "已使用",
+  freeTokens: "剩余",
+  model: "模型"
 };

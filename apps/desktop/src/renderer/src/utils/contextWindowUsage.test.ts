@@ -6,6 +6,7 @@ import {
   contextTokensFromUsage,
   createContextWindowMeasurement,
   formatContextPercentage,
+  formatCompactContextTokens,
   formatContextTokens,
   latestModelContextTokens
 } from "./contextWindowUsage";
@@ -213,5 +214,13 @@ describe("context window usage", () => {
     expect(formatContextPercentage(5.25)).toBe("5.3%");
     expect(formatContextPercentage(0.02)).toBe("<0.1%");
     expect(formatContextTokens(272_000)).toBe("272,000");
+  });
+
+  it("formats compact token counts for the usage panel", () => {
+    expect(formatCompactContextTokens(950)).toBe("950");
+    expect(formatCompactContextTokens(1_500)).toBe("1.5K");
+    expect(formatCompactContextTokens(502_000)).toBe("502K");
+    expect(formatCompactContextTokens(1_048_576)).toBe("1M");
+    expect(formatCompactContextTokens(2_560_000)).toBe("2.6M");
   });
 });

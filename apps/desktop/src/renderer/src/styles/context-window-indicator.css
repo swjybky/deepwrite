@@ -17,10 +17,11 @@
   border-radius: 50%;
   background: transparent;
   color: var(--text-secondary, #60646b);
-  cursor: help;
+  cursor: pointer;
 }
 
-.context-window-indicator-trigger:hover {
+.context-window-indicator-trigger:hover,
+.context-window-indicator-trigger[data-open] {
   background: var(--surface-hover, #e9e9e7);
 }
 
@@ -68,17 +69,17 @@
   animation: context-window-resolving 1.1s ease-in-out infinite;
 }
 
-.context-window-tooltip {
+.context-window-panel {
   position: fixed;
   z-index: 1600;
   display: grid;
-  width: max-content;
-  min-width: 210px;
-  max-width: min(300px, calc(100vw - 16px));
-  gap: 4px;
-  padding: 10px 12px;
+  box-sizing: border-box;
+  width: 280px;
+  max-width: calc(100vw - 16px);
+  gap: 10px;
+  padding: 14px 16px;
   border: 1px solid var(--theme-line, #dedfdf);
-  border-radius: 11px;
+  border-radius: 14px;
   background: var(--surface-raised, #fbfbfa);
   box-shadow:
     0 12px 32px rgb(25 28 31 / 16%),
@@ -87,26 +88,121 @@
   font-family: var(--ui-font, Inter, ui-sans-serif, system-ui, sans-serif);
   font-size: var(--ui-font-size, 14px);
   line-height: 1.35;
-  pointer-events: none;
+  cursor: default;
 }
 
-.context-window-tooltip strong {
-  overflow: hidden;
-  font-size: 0.785714rem;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.context-window-tooltip span {
+.context-window-panel-title {
   color: var(--text-secondary, #60646b);
+  font-size: 0.785714rem;
+  font-weight: 500;
+}
+
+.context-window-panel-summary {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.context-window-panel-percent {
+  font-size: 0.857143rem;
+  font-weight: 600;
+}
+
+.context-window-panel-ratio {
+  flex: 0 0 auto;
+  color: var(--text-secondary, #60646b);
+  font-size: 0.785714rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.context-window-panel-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(
+    in srgb,
+    var(--text-tertiary, #8b8f94) 26%,
+    transparent
+  );
+}
+
+.context-window-panel-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text-primary, #202226);
+  transition: width 180ms ease;
+}
+
+.context-window-panel[data-state="over-limit"] .context-window-panel-bar-fill {
+  background: var(--danger, #c94b50);
+}
+
+.context-window-panel-legend {
+  display: grid;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.context-window-panel-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.785714rem;
+}
+
+.context-window-panel-legend-label {
+  flex: 1 1 auto;
+}
+
+.context-window-panel-legend-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.context-window-panel-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  border-radius: 50%;
+}
+
+.context-window-panel-dot[data-kind="used"] {
+  background: var(--text-primary, #202226);
+}
+
+.context-window-panel[data-state="over-limit"]
+  .context-window-panel-dot[data-kind="used"] {
+  background: var(--danger, #c94b50);
+}
+
+.context-window-panel-dot[data-kind="free"] {
+  border: 1.5px solid var(--text-tertiary, #8b8f94);
+}
+
+.context-window-panel-note {
+  margin: 0;
+  color: var(--text-tertiary, #8b8f94);
   font-size: 0.714286rem;
 }
 
-.context-window-tooltip small {
-  color: var(--text-tertiary, #8b8f94);
-  font-family: var(--code-font, ui-monospace, SFMono-Regular, monospace);
-  font-size: 0.678571rem;
+.context-window-panel-section {
+  display: grid;
+  gap: 4px;
+  margin: 2px -16px 0;
+  padding: 10px 16px 0;
+  border-top: 1px solid var(--theme-line, #dedfdf);
+}
+
+.context-window-panel-model {
+  overflow: hidden;
+  font-size: 0.785714rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @keyframes context-window-resolving {
@@ -116,7 +212,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .context-window-indicator-progress {
+  .context-window-indicator-progress,
+  .context-window-panel-bar-fill {
     transition: none;
   }
 
