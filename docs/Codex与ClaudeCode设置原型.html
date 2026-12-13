@@ -1,0 +1,2222 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>本机智能体设置 · DeepWrite 交互原型</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #fff;
+        --fg: #1a1c1f;
+        --accent: #339cff;
+        --link: #176fbe;
+        --card: #fbfbfb;
+        --soft: #f4f4f5;
+        --hover: #ececed;
+        --selected: #e4e4e5;
+        --line: #dedfe0;
+        --edge: #eeeef0;
+        --sidebar: #f8f8f8;
+        --muted: #636567;
+        --tertiary: #747679;
+        --green: #34774e;
+        --orange: #a16812;
+        --red: #af4940;
+        --primary: #292c30;
+        --on-primary: #fff;
+        --base: #fff;
+        --shade: 0 14px 60px #181b2321, 0 3px 12px #181b230e;
+        --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+        font:
+          14px/1.5 Inter,
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          "PingFang SC",
+          "Microsoft YaHei",
+          sans-serif;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --bg: #17191c;
+        --fg: #f3f4f6;
+        --accent: #5eacff;
+        --link: #80bbfa;
+        --card: #232528;
+        --soft: #2b2d30;
+        --hover: #36373b;
+        --selected: #434548;
+        --line: #44464a;
+        --edge: #33363a;
+        --sidebar: #202225;
+        --muted: #b5b7b9;
+        --tertiary: #a2a4a8;
+        --green: #82c59c;
+        --orange: #edb868;
+        --red: #ed938d;
+        --primary: #ececee;
+        --on-primary: #202226;
+        --base: #191b1f;
+        --shade: 0 14px 60px #0005, 0 3px 12px #0003;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body,
+      h1,
+      h2,
+      h3,
+      p,
+      ul,
+      ol,
+      fieldset {
+        margin: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+      button,
+      select {
+        cursor: pointer;
+      }
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 0;
+        border: 0;
+        background: none;
+        line-height: 1.4;
+        transition:
+          background-color 0.14s,
+          color 0.14s,
+          border-color 0.14s;
+      }
+      button:disabled,
+      input:disabled,
+      select:disabled {
+        cursor: not-allowed;
+        opacity: 0.48;
+      }
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible,
+      [tabindex]:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      svg {
+        width: 16px;
+        height: 16px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex: none;
+      }
+      .app {
+        height: 100vh;
+        height: 100dvh;
+        display: grid;
+        grid-template-columns: 256px minmax(0, 1fr);
+      }
+      aside {
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        background: var(--sidebar);
+        border-right: 1px solid var(--edge);
+        padding: 31px 14px 18px;
+        overflow: auto;
+        gap: 23px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 8px;
+      }
+      .brand svg {
+        width: 26px;
+        height: 26px;
+        stroke: none;
+      }
+      .brand strong {
+        font-size: 16px;
+        font-weight: 660;
+        letter-spacing: -0.45px;
+      }
+      .brand span {
+        color: var(--muted);
+        font-size: 12px;
+        padding-left: 9px;
+        border-left: 1px solid var(--line);
+        line-height: 1.1;
+      }
+      nav {
+        display: grid;
+        gap: 23px;
+      }
+      .nav-group {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .nav-head,
+      .demo-caption {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+        color: var(--tertiary);
+        padding: 0 8px 6px;
+      }
+      .nav-item {
+        font-size: 13.5px;
+        font-weight: 540;
+        width: 100%;
+        border-radius: 7px;
+        min-height: 35px;
+        gap: 10px;
+        padding: 6px 9px;
+        justify-content: flex-start;
+        color: var(--muted);
+      }
+      .nav-item:hover:not(:disabled),
+      .utility:hover,
+      .soft-btn:hover:not(:disabled) {
+        background: var(--hover);
+        color: var(--fg);
+      }
+      .nav-item[aria-current="page"] {
+        background: var(--selected);
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .nav-item small {
+        margin-left: auto;
+        color: var(--tertiary);
+        font-size: 11px;
+        font-weight: 460;
+      }
+      .nav-item .led {
+        margin-left: auto;
+      }
+      .led {
+        display: inline-block;
+        flex: none;
+        width: 7px;
+        height: 7px;
+        background: currentColor;
+        border-radius: 50%;
+      }
+      .search {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 7px 10px;
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        color: var(--tertiary);
+        background: color-mix(in srgb, var(--fg) 3%, var(--sidebar));
+      }
+      .search input {
+        font-size: 13px;
+        outline: none;
+        color: var(--fg);
+        padding: 0;
+        border: 0;
+        min-width: 0;
+        width: 100%;
+        background: none;
+      }
+      .search input::placeholder {
+        color: var(--tertiary);
+      }
+      .search:focus-within {
+        border-color: var(--accent);
+      }
+      .empty {
+        font-size: 13px;
+        color: var(--muted);
+        padding: 0 8px;
+      }
+      .demo {
+        margin-top: auto;
+        padding: 14px 6px 0;
+        border-top: 1px solid var(--line);
+      }
+      .demo-caption {
+        padding: 0 0 7px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .demo-tools,
+      .actions,
+      .inline,
+      .between,
+      .title,
+      .status,
+      .foot-note,
+      .detail-title {
+        display: flex;
+        align-items: center;
+      }
+      .demo-tools {
+        gap: 4px;
+      }
+      .utility {
+        width: 28px;
+        height: 28px;
+        color: var(--muted);
+        border-radius: 7px;
+        flex: none;
+      }
+      .select-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+      .select-wrap svg {
+        position: absolute;
+        right: 9px;
+        pointer-events: none;
+        width: 14px;
+      }
+      .select-wrap select {
+        appearance: none;
+        width: 100%;
+        min-height: 35px;
+        line-height: 1.45;
+        padding: 6px 27px 6px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--base);
+        font-size: 12.5px;
+        text-overflow: ellipsis;
+      }
+      .select-wrap select:hover {
+        border-color: var(--tertiary);
+      }
+      .demo p {
+        font-size: 11.5px;
+        line-height: 1.65;
+        margin-top: 10px;
+        color: var(--tertiary);
+      }
+      main {
+        min-height: 0;
+        min-width: 0;
+        overflow-y: auto;
+        padding: 48px clamp(42px, 7vw, 112px) 64px;
+        scrollbar-width: thin;
+      }
+      .inner {
+        width: min(100%, 1060px);
+        margin: auto;
+      }
+      #panel {
+        max-width: 760px;
+      }
+      .between {
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .title {
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      h1 {
+        font-size: 36px;
+        line-height: 1.24;
+        letter-spacing: -0.035em;
+        font-weight: 580;
+      }
+      .intro {
+        color: var(--muted);
+        font-size: 14px;
+        margin-top: 6px;
+        line-height: 1.6;
+      }
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 7px;
+        border-radius: 5px;
+        font-size: 11px;
+        font-weight: 560;
+        letter-spacing: normal;
+        line-height: 1.5;
+        background: var(--soft);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .tag.gold {
+        font-size: 10.5px;
+        color: var(--orange);
+        background: color-mix(in srgb, #c28b35 14%, transparent);
+      }
+      .tag.good,
+      .tag.warn,
+      .tag.bad {
+        background: color-mix(in srgb, currentColor 9%, transparent);
+      }
+      .good {
+        color: var(--green);
+      }
+      .warn {
+        color: var(--orange);
+      }
+      .bad {
+        color: var(--red);
+      }
+      .dim {
+        color: var(--muted);
+      }
+      section {
+        margin-top: 27px;
+        scroll-margin-top: 24px;
+      }
+      #panel > section:first-of-type {
+        margin-top: 32px;
+      }
+      h2 {
+        font-size: 15px;
+        font-weight: 650;
+        line-height: 1.5;
+      }
+      .section-head {
+        margin-bottom: 12px;
+        min-height: 23px;
+      }
+      .section-head > span {
+        font-size: 12px;
+        color: var(--tertiary);
+      }
+      .card {
+        border: 1px solid var(--edge);
+        background: var(--card);
+        border-radius: 13px;
+        padding: 4px 0;
+        overflow: hidden;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 14px 18px;
+        min-height: 71px;
+      }
+      .row + .row,
+      .note {
+        border-top: 1px solid var(--edge);
+      }
+      .row.enable {
+        padding-block: 16px;
+      }
+      .row-icon {
+        display: flex;
+        color: var(--muted);
+        align-items: center;
+        justify-content: center;
+        align-self: flex-start;
+        padding-top: 2px;
+      }
+      .row-icon svg {
+        width: 18px;
+        height: 18px;
+        stroke-width: 1.65;
+      }
+      .row-text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .row-text strong,
+      .inline {
+        font-size: 14px;
+        line-height: 1.5;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+      .inline {
+        gap: 8px;
+        flex-wrap: wrap;
+        row-gap: 4px;
+      }
+      .row-text small,
+      .note,
+      .foot-note {
+        font-size: 12.5px;
+        color: var(--muted);
+        line-height: 1.55;
+        overflow-wrap: anywhere;
+      }
+      .status {
+        gap: 6px;
+      }
+      .status .led {
+        width: 6px;
+        height: 6px;
+      }
+      .note {
+        padding: 12px 18px 10px;
+      }
+      .actions {
+        gap: 7px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      .button {
+        min-height: 32px;
+        padding: 6px 12px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        font-size: 12.5px;
+        font-weight: 500;
+        white-space: nowrap;
+        background: transparent;
+      }
+      .button:hover:not(:disabled) {
+        border-color: color-mix(in srgb, var(--fg) 25%, transparent);
+        background: var(--soft);
+      }
+      .button.primary {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: var(--on-primary);
+      }
+      .button.primary:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--primary) 88%, var(--bg));
+        border-color: transparent;
+      }
+      .button svg,
+      .soft-btn svg {
+        width: 14px;
+        height: 14px;
+      }
+      .button.preview {
+        padding: 8px 14px;
+        min-height: 35px;
+        border-radius: 8px;
+        font-size: 13px;
+      }
+      .soft-btn {
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--muted);
+        padding: 4px 7px;
+        gap: 5px;
+        border-radius: 6px;
+      }
+      .section-head .soft-btn {
+        padding-right: 2px;
+      }
+      code,
+      .mono {
+        font: 12px/1.5 var(--mono);
+        overflow-wrap: anywhere;
+      }
+      .version {
+        font-size: 11.5px;
+        padding: 1px 6px;
+        color: var(--muted);
+        border-radius: 5px;
+        background: var(--soft);
+        border: 1px solid var(--edge);
+      }
+      .switch {
+        position: relative;
+        flex: none;
+        width: 36px;
+        height: 20px;
+        margin: 0;
+        appearance: none;
+        border-radius: 999px;
+        background: var(--selected);
+        box-shadow: inset 0 0 0 1px var(--line);
+        cursor: pointer;
+        transition: background-color 0.15s;
+      }
+      .switch::after {
+        content: "";
+        position: absolute;
+        left: 3px;
+        top: 3px;
+        background: #fff;
+        box-shadow: 0 1px 3px #0003;
+        border-radius: 50%;
+        width: 14px;
+        height: 14px;
+        transition: transform 0.15s;
+      }
+      .switch:checked {
+        background: var(--accent);
+        box-shadow: none;
+      }
+      .switch:checked::after {
+        transform: translateX(16px);
+      }
+      .segment {
+        display: inline-flex;
+        max-width: 100%;
+        padding: 3px;
+        border-radius: 8px;
+        gap: 1px;
+        background: var(--soft);
+        box-shadow: inset 0 0 0 1px var(--edge);
+      }
+      .segment button {
+        flex: 1;
+        white-space: nowrap;
+        padding: 5px 12px;
+        font-size: 12.5px;
+        color: var(--muted);
+        border-radius: 6px;
+      }
+      .segment button[aria-pressed="true"] {
+        color: var(--fg);
+        background: var(--base);
+        box-shadow: 0 1px 4px #0002;
+        font-weight: 580;
+      }
+      .segment button:hover:not(:disabled) {
+        color: var(--fg);
+      }
+      .foot-note {
+        gap: 7px;
+        align-items: flex-start;
+        margin: 22px 0 0;
+        color: var(--tertiary);
+        font-size: 12px;
+      }
+      .foot-note svg {
+        width: 15px;
+        height: 15px;
+        margin-top: 1px;
+      }
+      .alert {
+        margin-top: 14px;
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 13px 15px;
+        border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+        background: color-mix(in srgb, currentColor 5%, transparent);
+        border-radius: 11px;
+      }
+      .alert > svg {
+        margin-top: 2px;
+      }
+      .alert p {
+        color: var(--muted);
+        font-size: 12.5px;
+        line-height: 1.6;
+        margin-top: 3px;
+      }
+      .alert strong {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .alert .button {
+        align-self: center;
+        margin-left: auto;
+      }
+      .mobile {
+        display: none;
+      }
+      .busy svg {
+        animation: spin 0.9s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      dialog {
+        width: min(536px, calc(100% - 32px));
+        max-height: 88vh;
+        max-height: 88dvh;
+        padding: 0;
+        overflow: auto;
+        border: 1px solid var(--edge);
+        background: var(--bg);
+        color: var(--fg);
+        border-radius: 17px;
+        box-shadow: var(--shade);
+      }
+      dialog[open] {
+        animation: arrive 0.15s ease-out;
+      }
+      dialog::backdrop {
+        background: rgb(19 22 28 / 26%);
+        backdrop-filter: blur(2px);
+      }
+      @keyframes arrive {
+        from {
+          opacity: 0.3;
+          transform: translateY(5px);
+        }
+      }
+      .modal-head {
+        padding: 21px 22px 9px 24px;
+      }
+      .modal-head h2 {
+        font-size: 18px;
+        font-weight: 640;
+        outline: none;
+      }
+      .modal-body {
+        padding: 0 24px 20px;
+      }
+      .modal-body p {
+        font-size: 13px;
+        line-height: 1.75;
+        color: var(--muted);
+        overflow-wrap: anywhere;
+      }
+      .modal-body p + p {
+        margin-top: 10px;
+      }
+      .modal-body h3 {
+        font-size: 13px;
+        font-weight: 640;
+        margin: 19px 0 8px;
+      }
+      .modal-body .card,
+      .modal-body .segment,
+      .detail-list,
+      .choice-list,
+      .code-box {
+        margin: 14px 0 0;
+      }
+      .modal-body .card .row {
+        padding: 10px 14px;
+        min-height: 56px;
+        gap: 10px;
+      }
+      .modal-body .card:last-of-type + p {
+        margin-top: 14px;
+      }
+      .modal-footer {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        padding: 14px 24px 18px;
+        border-top: 1px solid var(--edge);
+      }
+      .modal-footer .button {
+        font-size: 13px;
+        padding: 7px 14px;
+      }
+      .modal-footer .soft-btn {
+        margin-right: auto;
+      }
+      .detail-list {
+        background: var(--card);
+        border: 1px solid var(--edge);
+        border-radius: 11px;
+        padding: 2px 14px;
+      }
+      .detail {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 15px;
+        padding: 10px 0;
+        font-size: 12.5px;
+      }
+      .detail span:first-child {
+        color: var(--muted);
+        flex: none;
+      }
+      .detail span:last-child {
+        text-align: right;
+        overflow-wrap: anywhere;
+      }
+      .detail + .detail {
+        border-top: 1px solid var(--edge);
+      }
+      .choice-list {
+        display: grid;
+        gap: 8px;
+      }
+      .choice {
+        display: flex;
+        gap: 12px;
+        width: 100%;
+        padding: 12px 14px;
+        text-align: left;
+        justify-content: flex-start;
+        border: 1px solid var(--edge);
+        background: var(--card);
+        border-radius: 10px;
+      }
+      .choice:hover:not(:disabled) {
+        border-color: var(--line);
+        background: var(--soft);
+      }
+      .choice[aria-pressed="true"] {
+        border-color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 6%, var(--bg));
+      }
+      .choice[aria-pressed="true"] > svg {
+        color: var(--link);
+      }
+      .choice .row-text strong {
+        font-size: 13.5px;
+      }
+      .choice .row-text small {
+        font-size: 12px;
+      }
+      .code-box {
+        font: 12px/1.75 var(--mono);
+        border: 1px solid var(--edge);
+        background: var(--card);
+        border-radius: 10px;
+        padding: 11px 14px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .checks {
+        padding: 0;
+        margin: 12px 0 0;
+        list-style: none;
+      }
+      .checks li,
+      .detail-title {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        font-size: 13px;
+        line-height: 1.6;
+        margin-top: 8px;
+      }
+      .checks li svg {
+        width: 14px;
+        height: 14px;
+        align-self: flex-start;
+        margin-top: 3px;
+      }
+      .modal-body .pill-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .pill-list code {
+        border: 1px solid var(--edge);
+        border-radius: 5px;
+        background: var(--card);
+        padding: 3px 6px;
+        font-size: 11.5px;
+      }
+      .result {
+        font-size: 13px;
+        margin-top: 14px;
+        border-radius: 9px;
+        background: var(--soft);
+        padding: 12px 14px;
+        line-height: 1.7;
+      }
+      .diff {
+        margin-top: 12px;
+        line-height: 1.9;
+        font-family: "Songti SC", SimSun, serif;
+        overflow: hidden;
+        border: 1px solid var(--edge);
+        border-radius: 10px;
+      }
+      .diff div {
+        padding: 10px 14px;
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+      }
+      .old {
+        background: color-mix(in srgb, var(--red) 8%, transparent);
+        color: var(--red);
+      }
+      .new {
+        background: color-mix(in srgb, var(--green) 8%, transparent);
+        color: var(--green);
+      }
+      .diff i {
+        font: 14px/1.9 var(--mono);
+      }
+      #notice {
+        position: fixed;
+        z-index: 2;
+        bottom: 22px;
+        left: 50%;
+        transform: translateX(-50%);
+        max-width: 90vw;
+        width: max-content;
+        pointer-events: none;
+        opacity: 0;
+        font-size: 13px;
+        line-height: 1.55;
+        border-radius: 10px;
+        background: var(--primary);
+        color: var(--on-primary);
+        box-shadow: var(--shade);
+        padding: 10px 17px;
+        transition: opacity 0.15s;
+      }
+      #notice.visible {
+        opacity: 1;
+      }
+      @media (max-width: 1100px) {
+        .app {
+          grid-template-columns: 230px minmax(0, 1fr);
+        }
+        main {
+          padding: 39px 36px 50px;
+        }
+      }
+      @media (max-width: 900px) {
+        .app {
+          grid-template-columns: 202px minmax(0, 1fr);
+        }
+        main {
+          padding: 32px 24px 46px;
+        }
+        aside {
+          padding: 26px 11px 15px;
+          gap: 20px;
+        }
+        .row {
+          padding: 13px 15px;
+          gap: 11px;
+        }
+      }
+      @media (max-width: 760px) {
+        .app {
+          display: flex;
+          flex-direction: column;
+        }
+        .mobile {
+          display: flex;
+        }
+        aside {
+          flex: none;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          min-height: auto;
+          gap: 12px;
+          padding: 10px 18px;
+          border-right: 0;
+          border-bottom: 1px solid var(--edge);
+          overflow: visible;
+          align-items: center;
+        }
+        .brand,
+        .search,
+        nav,
+        .demo p {
+          display: none;
+        }
+        .demo {
+          grid-column: 1/-1;
+          margin: 0;
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          border: 0;
+          padding: 0;
+        }
+        .demo-caption {
+          display: contents;
+        }
+        .demo-tools {
+          order: 2;
+          margin-left: auto;
+        }
+        .demo .select-wrap {
+          min-width: 0;
+          flex: 1;
+          max-width: 205px;
+        }
+        .demo .select-wrap select {
+          min-height: 31px;
+          font-size: 12px;
+        }
+        .demo .demo-caption label {
+          font-size: 11.5px;
+          white-space: nowrap;
+        }
+        .mobile.tag {
+          color: var(--muted);
+          font-size: 11px;
+          font-weight: 460;
+          justify-self: end;
+          padding: 0;
+          background: none;
+        }
+        main {
+          padding: 24px 18px 40px;
+          flex: 1;
+        }
+        h1 {
+          font-size: 29px;
+        }
+        .intro {
+          font-size: 13px;
+        }
+        .button.preview {
+          font-size: 12px;
+          min-height: 31px;
+          padding: 6px 10px;
+        }
+        #panel > section:first-of-type,
+        section {
+          margin-top: 22px;
+        }
+        .section-head {
+          margin-bottom: 9px;
+        }
+        .row {
+          gap: 10px;
+          padding: 13px 14px;
+        }
+        .row-text small {
+          font-size: 12px;
+        }
+        .row-text strong {
+          font-size: 13.5px;
+        }
+        .row-icon {
+          display: none;
+        }
+        .button {
+          padding: 6px 9px;
+          font-size: 12px;
+        }
+        .alert {
+          flex-wrap: wrap;
+        }
+        .alert > div {
+          flex: 1;
+          min-width: 170px;
+        }
+        .modal-head {
+          padding: 17px 14px 8px 18px;
+        }
+        .modal-body {
+          padding: 0 18px 15px;
+        }
+        .modal-footer {
+          padding: 13px 18px 15px;
+        }
+        .modal-footer .button {
+          padding: 7px 11px;
+        }
+      }
+      @media (max-width: 450px) {
+        .button.preview svg {
+          display: none;
+        }
+        .title {
+          gap: 6px;
+        }
+        .segment button {
+          padding: 5px 9px;
+        }
+        .intro {
+          font-size: 12.5px;
+        }
+        .row-text small code {
+          font-size: 11px;
+        }
+        .status {
+          display: block;
+        }
+        .status .led {
+          margin: 0 5px 1px 0;
+        }
+        .hero .between {
+          gap: 6px;
+        }
+        .modal-body .segment button {
+          white-space: normal;
+        }
+      }
+      @media (max-width: 365px) {
+        h1 {
+          font-size: 24px;
+        }
+        .tag.gold {
+          padding: 2px 5px;
+          font-size: 10px;
+        }
+        .intro {
+          font-size: 12px;
+        }
+        .row {
+          padding: 12px;
+        }
+        .button.preview {
+          padding: 6px 9px;
+        }
+        .demo {
+          gap: 6px;
+        }
+        .modal-body {
+          padding-inline: 14px;
+        }
+      }
+      .tree {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 4px 12px;
+        font-size: 11.5px;
+        align-items: baseline;
+      }
+      .tree span {
+        font-family: inherit;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .tree strong {
+        grid-column: 1/-1;
+        font-weight: 550;
+      }
+      @media (max-width: 420px) {
+        .tree {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 1px;
+        }
+        .tree span {
+          padding-left: 21px;
+          white-space: normal;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          animation: none !important;
+          scroll-behavior: auto !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside aria-label="设置侧栏">
+        <div class="brand">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <defs>
+              <linearGradient id="cream" x1="0" y1="0" x2="1" y2="1">
+                <stop stop-color="#fffcf3" />
+                <stop offset="1" stop-color="#fedb96" />
+              </linearGradient>
+            </defs>
+            <rect fill="#34383c" width="32" height="32" rx="7" />
+            <path
+              stroke="url(#cream)"
+              stroke-width="2.35"
+              d="M7 6.6h8.2C21.5 6.6 25 10.5 25 16.1S21.4 25.4 15 25.4H7V15.3c2.7 0 3.4 4.3 5.4 4.3s3.3-4.7 5.1-4.7 2.8 4.7 4.7 4.7c1.8 0 2.8-2.2 2.8-3.8"
+            />
+          </svg>
+          <strong>DeepWrite</strong><span>设置</span>
+        </div>
+        <label class="search"
+          ><span data-icon="search"></span
+          ><input
+            id="query"
+            type="search"
+            placeholder="搜索设置..."
+            aria-label="搜索设置"
+        /></label>
+        <nav aria-label="设置分类" id="navigation"></nav>
+        <div class="mobile segment" id="compact" aria-label="选择智能体"></div>
+        <span class="mobile tag">离线原型</span>
+        <div class="demo">
+          <div class="demo-caption">
+            <label for="scene">演示场景</label>
+            <div class="demo-tools">
+              <button
+                id="theme"
+                class="utility"
+                data-action="theme"
+                aria-label="切换到深色"
+                title="切换到深色"
+              ></button
+              ><button
+                class="utility"
+                data-action="reset"
+                aria-label="重置演示"
+                title="重置演示"
+              >
+                <span data-icon="reset"></span>
+              </button>
+            </div>
+          </div>
+          <div class="select-wrap">
+            <select id="scene"></select
+            ><span data-icon="down"></span>
+          </div>
+          <p>交互原型 · 仅使用模拟数据<br />不会读取本机账号或发起模型请求。</p>
+        </div>
+      </aside>
+      <main id="content" aria-label="智能体设置">
+        <div class="inner"><div id="panel"></div></div>
+      </main>
+    </div>
+    <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+    <div id="notice" role="status" aria-live="polite"></div>
+    <script>
+      "use strict";
+      const $ = (selector) => document.querySelector(selector);
+      const shapes = {
+        search: '<circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/>',
+        brain:
+          '<path d="M9.5 5.5A3 3 0 0 0 4.8 8a3.2 3.2 0 0 0 .2 6 3 3 0 0 0 4.5 3.5M14.5 5.5A3 3 0 0 1 19.2 8a3.2 3.2 0 0 1-.2 6 3 3 0 0 1-4.5 3.5M12 4v16M8 10h4M12 14h4"/>',
+        terminal:
+          '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/>',
+        account:
+          '<circle cx="12" cy="8" r="4"/><path d="M4 20v-1a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v1"/>',
+        cube: '<path d="m12 3 7 4v10l-7 4-7-4V7zM5 7l7 4 7-4m-7 4v10"/>',
+        doc: '<path d="M14 3H6a1.6 1.6 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 6 21h12a1.5 1.5 0 0 0 1.5-1.5V8.5ZM14 3v5.5h5.5M8.5 13h7m-7 4h5"/>',
+        stack: '<path d="M3 8l9-5 9 5-9 5ZM3 12l9 5 9-5M3 16l9 5 9-5"/>',
+        folder:
+          '<path d="M3 6a1.5 1.5 0 0 1 1.5-1.5h5l2.5 3h7.5A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18zM3 10h18"/>',
+        plug: '<path d="M14 3v5M9 3v5M6 8h11v3a5.5 5.5 0 0 1-11 0zM4 8h15M11.5 16.5V21"/>',
+        globe:
+          '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+        tool: '<path d="M4 6h5m5 0h6M4 12h10m4 0h2M4 18h2m5 0h9"/><circle cx="11.5" cy="6" r="2.2"/><circle cx="16" cy="12" r="2.2"/><circle cx="8.5" cy="18" r="2.2"/>',
+        close: '<path d="M6 6l12 12M6 18 18 6"/>',
+        right: '<path d="m9 6 6 6-6 6"/>',
+        down: '<path d="m6 9 6 6 6-6"/>',
+        check: '<path d="m4.5 12 5 5 10-10"/>',
+        stop: '<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>',
+        edit: '<path d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4M4 16l4 4M13 20h7"/>',
+        shield:
+          '<path d="M12 2.5 20 6v5c0 4.5-3.5 8.5-8 10.5C7.5 19.5 4 15.5 4 11V6zM8.5 12l2.5 2.5 4.5-5"/>',
+        alert:
+          '<circle cx="12" cy="12" r="9"/><path d="M12 7.5V13m0 3.5h.01"/>',
+        reset: '<path d="M4 10a8 8 0 1 1 1.4 7M4 4v6h6"/>',
+        refresh:
+          '<path d="M20 10a8 8 0 0 0-14-3L4 10m0-6v6h6m-6 4a8 8 0 0 0 14 3l2-3m0 6v-6h-6"/>',
+        moon: '<path d="M20.5 14a9 9 0 0 1-11-11 9.1 9.1 0 1 0 11 11Z"/>',
+        sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>'
+      };
+      const icon = (name) =>
+        `<svg viewBox="0 0 24 24" aria-hidden="true">${shapes[name]}</svg>`;
+      document
+        .querySelectorAll("[data-icon]")
+        .forEach((node) => (node.outerHTML = icon(node.dataset.icon)));
+      const providers = {
+        codex: {
+          label: "Codex",
+          company: "OpenAI",
+          bin: "codex",
+          version: "0.177.4",
+          login: "ChatGPT",
+          cli: "Codex CLI",
+          verify: "codex login status",
+          command: "codex login",
+          protocol: "App Server · stdio",
+          requirement: "App Server 的线程配置、工具检查与中断能力",
+          models: [
+            ["GPT-5.4", "通用写作与多步修改", ["低", "中", "高"]],
+            ["GPT-5.4 mini", "快速润色与摘要", ["低", "中"]],
+            ["GPT-5.3-Codex", "结构整理与工具调用", ["中", "高"]]
+          ],
+          condition:
+            "本地实验需核实 App Server 认证的适用范围。商业或托管服务不能沿用这条认证路径，需要另行确认产品接入资格。"
+        },
+        "claude-code": {
+          label: "Claude Code",
+          company: "Anthropic",
+          bin: "claude",
+          version: "2.1.346",
+          login: "Claude.ai",
+          cli: "Claude Code CLI",
+          verify: "claude auth status --json",
+          command: "claude auth login",
+          protocol: "Print · stream-json",
+          requirement: "受限模式、严格 MCP 配置与流式输入输出",
+          models: [
+            ["CLI 默认", "由本次运行的 Claude Code 选择模型", []],
+            ["Sonnet", "指定别名 sonnet，实际版本由 CLI 解析", []],
+            ["Opus", "指定别名 opus，实际版本由 CLI 解析", []]
+          ],
+          condition:
+            "用户可以在原版 CLI 中管理自己的登录。应用内代用个人订阅受到限制，当前发行方式尚未确认可用。"
+        }
+      };
+      const cases = {
+        ready: "本机已登录，可使用",
+        off: "首次使用，尚未启用",
+        missing: "未找到执行器",
+        old: "执行器不兼容",
+        out: "CLI 未登录",
+        expired: "登录已失效",
+        policy: "已登录，接入受限",
+        mismatch: "计费来源变化",
+        isolated: "工具隔离失败",
+        offline: "连接超时"
+      };
+      const blank = () => ({
+        scene: "ready",
+        enabled: true,
+        write: true,
+        refs: false,
+        proxy: true,
+        model: 0,
+        effort: "中",
+        source: "auto",
+        busy: false,
+        stamp: "",
+        job: null
+      });
+      const keys = Object.keys(providers);
+      let data = Object.fromEntries(keys.map((k) => [k, blank()]));
+      let key = keys.includes(location.hash.slice(1))
+        ? location.hash.slice(1)
+        : "codex";
+      const cli = () => providers[key];
+      const state = () => data[key];
+      const active = () =>
+        state().enabled && state().scene === "ready" && !state().busy;
+      const pathFor = (v = state().source) =>
+        `${v === "manual" ? "/opt/homebrew/bin" : "~/.local/bin"}/${cli().bin}`;
+      const tone = (v) =>
+        !v.enabled
+          ? "dim"
+          : v.busy
+            ? "warn"
+            : v.scene === "ready"
+              ? "good"
+              : ["isolated", "offline"].includes(v.scene)
+                ? "bad"
+                : "warn";
+      const tag = (label, style = "") =>
+        `<span class="tag ${style}">${label}</span>`;
+      const led = (style) =>
+        `<span class="led ${style}" aria-hidden="true"></span>`;
+      const btn = (label, action, cls = "", disabled = false, glyph = "") =>
+        `<button type="button" class="button ${cls}" data-action="${action}" ${disabled ? "disabled" : ""}>${glyph ? icon(glyph) : ""}${label}</button>`;
+      const soft = (label, action, glyph, disabled = false) =>
+        `<button class="soft-btn" data-action="${action}" ${disabled ? "disabled" : ""}>${glyph ? icon(glyph) : ""}${label}</button>`;
+      const switcher = (label, field, disabled = false) =>
+        `<input type="checkbox" class="switch" role="switch" data-switch="${field}" aria-label="${label}" ${state()[field] ? "checked" : ""} ${disabled ? "disabled" : ""}>`;
+      const segment = (label, choices, value, prefix, disabled = false) =>
+        `<div class="segment" role="group" aria-label="${label}">${choices.map(([id, name]) => `<button aria-pressed="${id === value}" data-action="${prefix}:${id}" ${disabled ? "disabled" : ""}>${name}</button>`).join("")}</div>`;
+      const line = (glyph, title, subtitle, action = "", cls = "") =>
+        `<div class="row ${cls}">${glyph ? `<span class="row-icon">${icon(glyph)}</span>` : ""}<div class="row-text"><div class="inline">${title}</div>${subtitle ? `<small>${subtitle}</small>` : ""}</div>${action ? `<div class="actions">${action}</div>` : ""}</div>`;
+      const section = (title, rows, right = "", id = "") =>
+        `<section id="${id}"><div class="section-head between"><h2>${title}</h2>${right}</div><div class="card">${rows}</div></section>`;
+      const warning = (title, copy, action = "", type = "warn") =>
+        `<div class="alert ${type}">${icon("alert")}<div><strong>${title}</strong><p>${copy}</p></div>${action}</div>`;
+      const details = (items) =>
+        `<div class="detail-list">${items.map(([a, b]) => `<div class="detail"><span>${a}</span><span>${b}</span></div>`).join("")}</div>`;
+      const inlineStatus = (style, text) =>
+        `<span class="status">${led(style)}${text}</span>`;
+      const dlg = $("#dialog");
+      let notifyTimer;
+      function toast(text) {
+        const n = $("#notice");
+        n.textContent = text;
+        n.classList.add("visible");
+        clearTimeout(notifyTimer);
+        notifyTimer = setTimeout(() => n.classList.remove("visible"), 2800);
+      }
+      function modal(title, body, footer = btn("知道了", "close", "primary")) {
+        $("#notice").classList.remove("visible");
+        dlg.innerHTML = `<header class="modal-head between"><h2 id="dialog-title" tabindex="-1">${title}</h2><button class="utility" data-action="close" aria-label="关闭">${icon("close")}</button></header><div class="modal-body">${body}</div><div class="modal-footer">${footer}</div>`;
+        if (!dlg.open) dlg.showModal();
+        dlg.scrollTop = 0;
+        $("#dialog-title").focus({ preventScroll: true });
+      }
+      const navItems = [
+        [
+          "实验性功能",
+          [
+            ["brain", "Antigravity", "reference", "现有映射"],
+            [
+              "terminal",
+              "Codex",
+              "provider:codex",
+              "OpenAI ChatGPT GPT 本机登录 执行器 CLI 系统代理 程序 账号"
+            ],
+            [
+              "terminal",
+              "Claude Code",
+              "provider:claude-code",
+              "Anthropic Claude 本机登录 执行器 CLI 系统代理 程序 账号"
+            ]
+          ]
+        ],
+        [
+          "创作预览",
+          [
+            ["cube", "模型配置", "models", "思考 推理"],
+            [
+              "stack",
+              "工具与映射",
+              "tools",
+              "MCP 权限 正文 读写 素材 技能 副本"
+            ],
+            ["edit", "审批与回写", "preview", "提案 短篇 修改 示例"]
+          ]
+        ]
+      ];
+      function renderNav() {
+        const q = $("#query").value.trim().toLowerCase();
+        const nav = navItems
+          .map(([name, items]) => {
+            const visible = items.filter(([, label, , keywords]) =>
+              (name + label + keywords).toLowerCase().includes(q)
+            );
+            if (!visible.length) return "";
+            return `<div class="nav-group"><div class="nav-head">${name}</div>${visible
+              .map(([glyph, label, action]) => {
+                const id = action.split(":")[1];
+                return `<button class="nav-item" data-action="${action}" ${id === key ? 'aria-current="page"' : ""}>${icon(glyph)}${label}${id ? led(tone(data[id])) : action === "reference" ? "<small>参考</small>" : ""}</button>`;
+              })
+              .join("")}</div>`;
+          })
+          .join("");
+        $("#navigation").innerHTML =
+          nav || '<div class="empty">没有匹配的设置</div>';
+        $("#compact").innerHTML = keys
+          .map(
+            (k) =>
+              `<button aria-pressed="${key === k}" data-action="provider:${k}">${providers[k].label}</button>`
+          )
+          .join("");
+      }
+      function theme(value) {
+        document.documentElement.dataset.theme = value;
+        const button = $("#theme");
+        button.innerHTML = icon(value === "light" ? "moon" : "sun");
+        button.title = value === "light" ? "切换到深色" : "切换到浅色";
+        button.setAttribute("aria-label", button.title);
+      }
+      const issue = () =>
+        ({
+          missing: [
+            "没有找到兼容的命令行程序",
+            "如果已经安装，可以直接选择已有程序。DeepWrite 不会自动下载。",
+            "查看安装说明",
+            "install"
+          ],
+          old: [
+            "当前版本缺少必要能力",
+            "登录信息不受影响。请选择兼容的本机版本，或通过原安装渠道更新。",
+            "查看要求",
+            "install"
+          ],
+          out: [
+            "未检测到 CLI 登录",
+            "只在网页或桌面应用登录，所选命令行程序可能仍需授权。",
+            "查看登录步骤",
+            "login"
+          ],
+          expired: [
+            "本机登录已失效",
+            "请在官方程序中恢复登录。DeepWrite 不会清除现有账号。",
+            "查看登录步骤",
+            "login"
+          ],
+          policy: [
+            "登录成功，当前接入方式不可用",
+            "当前版本尚未确认可在应用内使用这份订阅。无需重复登录。",
+            "查看原因",
+            "policy"
+          ],
+          mismatch: [
+            "计费来源已改变",
+            "当前程序检测到 API 配置，继续可能产生单独费用。已暂停发送。",
+            "核对来源",
+            "billing"
+          ],
+          isolated: [
+            "无法隔离本轮写作工具",
+            "检测到额外服务或受管策略冲突。已停止连接，未发送作品内容。",
+            "查看原因",
+            "isolation"
+          ],
+          offline: [
+            "连接超时，登录状态待复核",
+            "请检查网络与系统代理。上次的模型目录暂时不可用。",
+            "重试",
+            "detect"
+          ]
+        })[state().scene];
+
+      function render() {
+        const v = state(),
+          c = cli(),
+          codex = key === "codex",
+          busy = v.busy;
+        const noCLI = ["old", "missing"].includes(v.scene);
+        const signedOut = ["out", "expired"].includes(v.scene);
+        const missing = v.scene === "missing",
+          old = v.scene === "old",
+          offline = v.scene === "offline";
+        const conflict = v.scene === "isolated",
+          changed = v.scene === "mismatch";
+        const why = issue(),
+          ok = active(),
+          available = v.enabled && !busy;
+        document.title = `${c.label} 设置 · DeepWrite 交互原型`;
+        $("#scene").value = v.enabled ? v.scene : "off";
+        renderNav();
+        const title = `<header class="hero"><div class="between"><div class="title"><h1>${c.label}</h1>${tag("实验性", "gold")}</div>${btn("预览写作", "preview", "primary preview", !ok, "edit")}</div><p class="intro">使用 ${c.company} 的原生智能体创作短篇、剧本和长篇。</p></header>`;
+        const enableName = `在创作空间中使用 ${c.label}`;
+        const enable = section(
+          "启用",
+          line(
+            "",
+            enableName,
+            v.enabled
+              ? `在作品对话的「模型配置」中显示 ${c.label}。`
+              : "开启后检查本机程序和登录状态，优先使用已有安装。",
+            switcher(enableName, "enabled"),
+            "enable"
+          ),
+          "",
+          "enable"
+        );
+        let content = title + enable;
+        if (!v.enabled) {
+          content += section(
+            "开启后会发生什么",
+            line(
+              "terminal",
+              "查找本机程序",
+              `检测已安装的 ${c.cli}，不会自动下载或更新。`
+            ) +
+              line(
+                "account",
+                "检查本机登录",
+                `由 ${c.label} 管理授权。关闭此功能不会退出本机账号。`
+              ) +
+              line(
+                "shield",
+                "仅为当前作品连接工具",
+                "发送消息时按需连接，结束后断开。"
+              ),
+            "",
+            "about"
+          );
+        } else {
+          const exeStatus = missing
+            ? "未找到程序"
+            : old
+              ? "版本不兼容"
+              : v.source === "manual"
+                ? "手动选择"
+                : "本机已有";
+          const exeTitle =
+            c.cli +
+            (!noCLI ? ` <code class="version">${c.version}</code>` : "");
+          const exeSub = busy
+            ? "正在检测本机程序…"
+            : inlineStatus(
+                noCLI ? "warn" : "good",
+                exeStatus + (!missing ? ` · <code>${pathFor()}</code>` : "")
+              );
+          const authTitle = changed ? "API 配置" : `${c.login} 账号`;
+          const authStatus =
+            busy || noCLI || offline
+              ? "待检测"
+              : signedOut
+                ? v.scene === "out"
+                  ? "未登录"
+                  : "已失效"
+                : changed
+                  ? "待核对"
+                  : "已登录";
+          const authSub = busy
+            ? "正在核对运行身份…"
+            : noCLI
+              ? "选择兼容的本机程序后再检查。"
+              : signedOut
+                ? "请在官方 CLI 中完成登录。"
+                : offline
+                  ? "上次已登录，暂时无法确认。"
+                  : changed
+                    ? "当前认证方式与上次不同。"
+                    : `沿用本机登录，凭据由 ${c.label} 管理。`;
+          const authBadge = tag(
+            authStatus,
+            authStatus === "已登录" ? "good" : noCLI || busy ? "" : "warn"
+          );
+          const catalogSub = !ok
+            ? "检测通过后可在作品对话中选择。"
+            : codex
+              ? "示例目录含 3 个模型，可在对话中选择推理强度。"
+              : "可沿用 CLI 默认模型，或在对话中指定别名。";
+          const recollect = busy
+            ? `<button disabled class="soft-btn busy">${icon("refresh")}检测中</button>`
+            : soft("重新检测", "detect", "refresh");
+          const environment =
+            line(
+              "terminal",
+              exeTitle,
+              exeSub,
+              btn("选择程序", "path", "", busy)
+            ) +
+            line(
+              "account",
+              authTitle + " " + authBadge,
+              authSub,
+              btn("查看详情", "account", "", busy || noCLI)
+            ) +
+            line(
+              "cube",
+              `对话模型${ok ? " " + tag(c.models[v.model][0]) : ""}`,
+              catalogSub,
+              btn("模型配置", "models", "", !ok)
+            );
+          content += section("本机环境", environment, recollect, "runtime");
+          if (why && !busy)
+            content += warning(why[0], why[1], btn(why[2], why[3]), tone(v));
+          const wDesc = v.write
+            ? "修改按当前对话的审批方式处理。"
+            : "仅可读取和搜索正文，不能提交修改。";
+          const permissions =
+            line(
+              "plug",
+              "DeepWrite MCP " +
+                tag(conflict ? "连接受限" : "按需连接", conflict ? "bad" : ""),
+              "仅访问当前作品，本轮结束后断开。",
+              btn("查看工具", "tools")
+            ) +
+            line(
+              "doc",
+              "正文权限",
+              wDesc,
+              segment(
+                "正文权限",
+                [
+                  ["read", "只读"],
+                  ["write", "可提案"]
+                ],
+                v.write ? "write" : "read",
+                "access",
+                !available
+              )
+            ) +
+            line(
+              "stack",
+              "允许修改素材和技能副本",
+              v.refs
+                ? "修改仅保存在副本，确认回写后才会更新原库。"
+                : "可查阅当前作品绑定的内容，原库保持不变。",
+              switcher("允许修改素材和技能副本", "refs", !available)
+            );
+          content += section(
+            "写作权限",
+            permissions,
+            "<span>仅当前作品</span>",
+            "permissions"
+          );
+          content += section(
+            "网络",
+            line(
+              "globe",
+              "系统代理",
+              v.proxy
+                ? "检测和运行时使用系统代理设置。"
+                : "DeepWrite 不向本轮程序注入系统代理。",
+              switcher("系统代理", "proxy", busy)
+            ),
+            "",
+            "network"
+          );
+        }
+        content += `<div class="foot-note">${icon("shield")}<span>本机运行 CLI 时，所需的正文片段、素材和对话仍可能发送给 ${c.company}。此原型不会联网。</span></div>`;
+        $("#panel").innerHTML = content;
+      }
+      function chooseProvider(next) {
+        if (!keys.includes(next)) return;
+        key = next;
+        $("#query").value = "";
+        render();
+        $("#content").scrollTop = 0;
+        if (location.hash !== "#" + key) location.hash = key;
+      }
+      function scenario(value) {
+        const s = state();
+        clearTimeout(s.job);
+        s.job = null;
+        s.busy = false;
+        s.enabled = value !== "off";
+        s.scene = s.enabled ? value : "ready";
+        s.source = "auto";
+        s.stamp = "";
+        s.model = 0;
+        s.effort = "中";
+        s.write = true;
+        s.refs = false;
+        if (dlg.open) dlg.close();
+        render();
+        $("#content").scrollTop = 0;
+      }
+      function detect(next) {
+        const s = state(),
+          id = key;
+        if (!s.enabled || s.busy) return;
+        if (dlg.open) dlg.close();
+        s.busy = true;
+        render();
+        s.job = setTimeout(() => {
+          if (!s.enabled) return;
+          if (next) s.scene = next;
+          s.busy = false;
+          s.stamp = new Date().toLocaleTimeString("zh-CN", {
+            hour12: false,
+            hour: "2-digit",
+            minute: "2-digit"
+          });
+          if (id !== key) return;
+          render();
+          toast(
+            s.scene === "ready"
+              ? `模拟检测通过 · 已沿用本机 ${cli().label} 登录`
+              : issue()[0]
+          );
+        }, 800);
+      }
+      function account() {
+        const s = state(),
+          c = cli(),
+          unverified = ["out", "expired", "offline", "mismatch"].includes(
+            s.scene
+          );
+        modal(
+          "本机登录详情",
+          `<p>${unverified ? "本机状态仍需复核。" : `发现 ${c.login} 登录。下次写作将由所选的 ${c.label} 自行验证身份。`}关闭此来源不会退出本机账号。</p>
+    ${details([
+      ["执行程序", `<code>${pathFor()}</code>`],
+      ["连接方式", c.protocol],
+      ["状态命令", `<code>${c.verify}</code>`],
+      [
+        "认证来源",
+        s.scene === "mismatch"
+          ? "API 配置待核对"
+          : unverified
+            ? "等待重新验证"
+            : `${c.login} · 本机 CLI`
+      ],
+      ["最近检测", s.stamp ? `今天 ${s.stamp}（模拟）` : "页面示例"],
+      ["写作状态", active() ? '<b class="good">可选择模型</b>' : issue()[0]]
+    ])}
+    <h3>凭据由谁管理？</h3><p>DeepWrite 只接收登录摘要。登录、续期和退出由原版 CLI 处理，不需要粘贴密钥或令牌。</p>`,
+          btn("关闭", "close") + btn("重新检测", "detect", "primary")
+        );
+      }
+      function pickPath() {
+        const s = state(),
+          c = cli();
+        modal(
+          "选择本机程序",
+          `<p>原型使用示例路径模拟文件选择，不会打开磁盘。实际选择后会核对目标、版本和运行身份。</p>
+    <div class="choice-list">${["auto", "manual"].map((x) => `<button class="choice" aria-pressed="${s.source === x}" data-action="path-set:${x}">${icon(x === "auto" ? "search" : "folder")}<span class="row-text"><strong>${x === "auto" ? "自动查找" : "选择另一处安装"}</strong><small><code>${pathFor(x)}</code>${x === "auto" && s.scene === "missing" ? " · 未找到" : ""}</small></span>${icon(s.source === x ? "check" : "right")}</button>`).join("")}</div>
+    <h3>本机安装优先</h3><p>只使用可信的 ${c.cli}。DeepWrite 不会替换、卸载或管理用户已有的程序。</p>`,
+          btn("取消", "close")
+        );
+      }
+      function guide(type) {
+        const c = cli(),
+          s = state(),
+          done = btn("知道了", "close", "primary");
+        if (type === "install") {
+          modal(
+            s.scene === "old" ? "检查版本要求" : "找到或安装程序",
+            `<p>先在终端检查已有的 ${c.cli}。能看到版本时，优先手动选择该程序。</p>
+      <div class="code-box">${c.bin} --version</div><h3>需要支持的能力</h3><p>${c.requirement}。</p>
+      <h3>如果本机确实没有</h3><p>请通过 ${c.company} 的官方安装渠道获取原版 CLI，再回到此处检测。原型不下载或安装程序。</p>`,
+            btn("选择已有程序", "path") +
+              btn("模拟安装后检测", "recover", "primary")
+          );
+          return;
+        }
+        if (type === "login") {
+          modal(
+            "在官方 CLI 中登录",
+            `<p>在与当前程序相同的用户环境里完成官方授权，再回到设置检测。这里不会打开浏览器或读取凭据。</p>
+      <div class="code-box">${s.source === "manual" ? c.command.replace(c.bin, pathFor()) : c.command}</div><h3>已在终端登录？</h3><p>请核对 <code>${pathFor()}</code> 是否与终端使用的程序一致，以及当前用户和认证目录是否相同。</p>`,
+            btn("取消", "close") + btn("模拟已登录并复查", "recover", "primary")
+          );
+          return;
+        }
+        if (type === "policy") {
+          modal(
+            "为什么已登录仍不可用？",
+            `<p>${c.condition}</p>
+      <h3>当前可做什么</h3><p>保留本机登录，继续在官方程序使用。也可以在应用的「自定义模型」选择自己已配置的服务，确认目的端和计费后另行使用。</p>
+      ${warning("已暂停发送", "检测成功不会自动启用按量付费，也不会请求再次登录。")}`,
+            done
+          );
+          return;
+        }
+        if (type === "billing") {
+          modal(
+            "核对本次计费来源",
+            `<p>本次启动环境中的身份与上次不同。请在本机工具中确认配置，避免意外产生额外费用。</p>
+      ${details([
+        ["此前", c.login + " 登录"],
+        ["本次", "API 配置 · 可能单独计费"],
+        ["当前状态", "暂停发送"]
+      ])}
+      <h3>恢复后重新检测</h3><p>在官方程序中切回原来的登录方式。如果确实要使用 API，请单独选择并确认该来源。</p>`,
+            btn("关闭", "close") + btn("模拟恢复原账号", "recover", "primary")
+          );
+          return;
+        }
+        if (type === "isolation") {
+          modal(
+            "写作工具未通过检查",
+            `<p>${key === "codex" ? "会话中发现了额外的 MCP 服务。工作目录只读时，其他服务仍可能启动。" : "组织的受管 MCP 配置与本轮工具冲突，程序不能按指定范围启动。"}</p>
+      ${details([
+        ["允许连接", "仅本轮 DeepWrite 服务"],
+        ["正文发送", "已阻止"],
+        ["用户全局配置", "保留原设置"]
+      ])}
+      <h3>下一步</h3><p>核对所选程序及组织策略。确认可以独立运行本轮写作工具后，重新检测。</p>`,
+            btn("查看工具范围", "tools") + btn("关闭", "close", "primary")
+          );
+          return;
+        }
+        modal(
+          "Antigravity 的现有映射",
+          `<p>以下为现有实现的只读参考。Codex 和 Claude Code 复用作品清单和审批流程，各自管理执行器和运行权限。</p>
+    <div class="code-box">works/&lt;作品&gt;/
+├─ AGENTS.md                 写作说明
+├─ .agents/                  规则、成员、技能
+├─ materials/                素材副本与索引
+└─ .deepwrite/               清单和基线</div>
+    <h3>正文与副本分开处理</h3><p>正文通过当轮 MCP 读取，修改形成提案。素材和技能先改副本，作者确认后才写回。两个新来源使用各自的副本目录，不共享原生会话。</p>`,
+          done
+        );
+      }
+
+      let draftModel = 0,
+        draftEffort = "中",
+        refreshing = false,
+        refreshJob;
+      function blocked() {
+        if (active()) return false;
+        const issueLabel = state().busy
+          ? "正在检测本机环境"
+          : !state().enabled
+            ? "此来源尚未开启"
+            : issue()[0];
+        modal(
+          "暂时不能使用",
+          `<p>${issueLabel}。请先在本机环境中处理，再预览写作。</p>`,
+          btn("返回设置", "close", "primary")
+        );
+        return true;
+      }
+      function models(reset = false) {
+        if (blocked()) return;
+        const c = cli(),
+          v = state(),
+          codex = key === "codex";
+        if (reset) {
+          draftModel = v.model;
+          draftEffort = v.effort;
+          refreshing = false;
+        }
+        const chosen = c.models[draftModel],
+          efforts = chosen[2];
+        if (!efforts.includes(draftEffort))
+          draftEffort = efforts.includes("中") ? "中" : efforts[0] || "";
+        const intro = codex
+          ? "以下为模拟目录。实际列表和推理强度由 Codex 返回，用量及访问权限由账号决定。"
+          : "默认沿用本机 CLI 的选择。别名仅用于指定偏好，实际模型由服务返回。";
+        modal(
+          "模型配置",
+          `<p>${c.label} · 仅用于示例对话《雾港来信》</p>
+    <div class="choice-list">${c.models.map(([label, sub], index) => `<button class="choice" data-action="model:${index}" aria-pressed="${index === draftModel}">${icon("cube")}<span class="row-text"><strong>${label}</strong><small>${sub}</small></span>${index === draftModel ? icon("check") : ""}</button>`).join("")}</div>
+    ${
+      efforts.length
+        ? `<div class="between"><h3>推理强度</h3>${segment(
+            "推理强度",
+            efforts.map((x) => [x, x]),
+            draftEffort,
+            "effort"
+          )}</div>`
+        : ""
+    }
+    <div class="foot-note">${icon("alert")}<span>${intro}</span></div>`,
+          (codex
+            ? soft(
+                refreshing ? "刷新中…" : "刷新目录",
+                "refresh-models",
+                "refresh",
+                refreshing
+              )
+            : "") +
+            btn("取消", "close") +
+            btn("选用于此对话", "save-model", "primary", refreshing)
+        );
+      }
+      let workType = "short";
+      const docs = [
+        ["short", "短篇"],
+        ["script", "剧本"],
+        ["long", "长篇"]
+      ];
+      function toolsView() {
+        const s = state(),
+          long = workType === "long",
+          provider = cli();
+        const reading = ["list", "read", "search"];
+        const writing = long
+          ? ["create", "edit", "propose_continuity_commit"]
+          : ["edit", "write"];
+        const libraries = [
+          "list_refs",
+          "read_ref",
+          ...(s.refs ? ["edit_ref"] : [])
+        ];
+        const pills = (items) =>
+          `<div class="pill-list">${items.map((item) => `<code>${item}</code>`).join("")}</div>`;
+        const action = active()
+          ? btn("预览写作", "preview", "primary")
+          : btn("返回设置", "close", "primary");
+        modal(
+          "工具与映射",
+          `<p>${provider.label} · ${active() ? "以下是开始写作后允许连接的工具。" : "以下为拟用范围。当前未连接写作工具。"}</p>
+    ${segment("作品类型", docs, workType, "work")}
+    <h3>读取当前作品</h3>${pills(reading)}
+    <h3>提交正文改动</h3>${s.write ? pills(writing) : "<p>只读模式不提供修改工具。</p>"}
+    <h3>绑定的素材和技能</h3>${pills(libraries)}
+    <div class="code-box tree"><strong>works/&lt;作品&gt;/</strong><code>├─ materials/</code><span>素材副本与索引</span><code>├─ .agents/skills/</code><span>技能副本</span><code>└─ .deepwrite/</code><span>只读清单与基线</span></div>
+    <ul class="checks">
+      <li>${icon("check")}只提供清单里当前作品绑定的条目，${s.refs ? "可改副本，回写需再确认。" : "副本保持只读。"}</li>
+      <li>${icon("check")}不在映射目录放正文。通过工具按需读取片段。</li>
+      <li>${icon("stop")}禁止执行命令、任意文件访问和额外 MCP 服务。</li>
+    </ul>`,
+          (active() ? btn("关闭", "close") : "") + action
+        );
+      }
+      let review, back;
+      const exampleLabel = () =>
+        `${cli().label} · ${cli().models[state().model][0]}${key === "codex" ? " · 推理强度 " + state().effort : ""}`;
+      function preview() {
+        if (blocked()) return;
+        review = null;
+        back = null;
+        const s = state(),
+          c = cli();
+        modal(
+          "预览写作",
+          `<p>${exampleLabel()}</p><h3>短篇 · 雾港来信</h3>
+    <div class="result">${s.write ? "把开头改得更有悬念，保留灯塔设定。" : "读一读开头，告诉我怎样增强悬念。"}${s.refs ? "顺便把灯塔闪烁的间隔补进素材副本。" : ""}</div>
+    ${details([
+      ["正文权限", s.write ? "可提案 · 本次请求批准" : "只读"],
+      ["素材与技能", s.refs ? "可改副本 · 回写单独确认" : "只读"],
+      ["DeepWrite MCP", "开始本轮时连接"],
+      ["推理服务", c.company + "（模拟）"]
+    ])}
+    <div class="foot-note">${icon("shield")}<span>实际写作可能将提问、所需片段和上下文发送给 ${c.company}，按所选来源计费。本次只展示预先编写的示例。</span></div>`,
+          soft("查看工具", "tools", "tool") +
+            btn("取消", "close") +
+            btn("模拟发送", "send", "primary")
+        );
+      }
+      function approveView() {
+        if (!state().write) {
+          review = "read";
+          return writebackView();
+        }
+        modal(
+          "正文修改提案",
+          `<p>雾港来信 · 导语　${tag("等待审批", "gold")}</p>
+    <div class="detail-title good">${led("good")}本轮工具已连接 · 已读取导语和「灯塔」设定</div>
+    <h3>开头第一段</h3>
+    <div class="diff"><div class="old"><i>−</i>傍晚，港口起雾了。我站在岸边等一封信。</div><div class="new"><i>+</i>灯塔熄灭的第三秒，雾里有人叫出了我的名字。那封寄给死人的信，终于到了。</div></div>
+    <div class="foot-note">${icon("shield")}<span>批准仅影响这段正文。素材和技能副本${state().refs ? "仍需单独回写。" : "保持只读。"}</span></div>`,
+          soft("停止本轮", "cancel-turn", "stop") +
+            btn("拒绝", "reject") +
+            btn("批准修改", "approve", "primary")
+        );
+      }
+      function writebackView() {
+        if (!state().refs || review === "cancel") return finish();
+        const conflict = back === "conflict";
+        modal(
+          "素材副本回写",
+          `<p>本轮 MCP 已断开 · ${review === "approve" ? "正文改动已批准" : review === "read" ? "正文保持只读" : "正文提案已拒绝"}</p>
+    <h3>港口设定 / 灯塔　${tag("+1 行", "good")}</h3>
+    <div class="diff"><div class="new"><i>+</i>塔灯每隔三秒闪烁一次，雾天也不例外。</div></div>
+    ${details([
+      ["来源", "港口设定 · 素材库"],
+      ["还会影响", "《北岸守夜人》"],
+      [
+        "版本检查",
+        conflict ? '<b class="bad">原库已有更新</b>' : "与原库基线一致"
+      ]
+    ])}
+    ${conflict ? warning("不能覆盖新版本", "已保留本次副本。请对照原库的新内容，再决定是否合并。", "", "bad") : '<div class="foot-note">' + icon("alert") + "<span>确认后共享这条素材的作品也会看到新设定。</span></div>"}`,
+          (conflict ? "" : soft("模拟版本冲突", "conflict", "alert")) +
+            btn("放弃副本", "discard") +
+            (conflict
+              ? btn("保留副本", "keep", "primary")
+              : btn("确认回写", "apply", "primary"))
+        );
+      }
+      function finish() {
+        const feedback = {
+          approve: "已批准并保存",
+          reject: "已拒绝，原文未变",
+          read: "仅提供建议，原文未变",
+          cancel: "已停止，提案仍待审批"
+        };
+        const copy = {
+          apply: "已确认回写，原库已更新",
+          discard: "已放弃修改，原库未变",
+          keep: "版本冲突，已保留副本"
+        };
+        modal(
+          "本轮预览结束",
+          `<p>${exampleLabel()}</p>
+    ${review === "read" ? '<div class="result">建议从灯塔熄灭的瞬间写起，把等信的原因留到对话中揭晓。这样读者会先好奇，来信者是谁。</div>' : ""}
+    ${details([
+      ["正文", feedback[review]],
+      ["素材与技能", copy[back] || "未修改原库"],
+      ["DeepWrite MCP", "已断开，授权已收回"]
+    ])}
+    <div class="foot-note">${icon("shield")}以上为交互示例，未调用模型，也未读写真实作品。</div>`,
+          (!state().refs
+            ? btn("试用副本回写", "try-refs")
+            : btn("再试一次", "preview")) + btn("完成", "close", "primary")
+        );
+      }
+      function reset() {
+        keys.forEach((id) => {
+          clearTimeout(data[id].job);
+          data[id] = blank();
+        });
+        clearTimeout(refreshJob);
+        workType = "short";
+        $("#query").value = "";
+        if (dlg.open) dlg.close();
+        render();
+        $("#content").scrollTop = 0;
+        toast("两个来源均已恢复为初始演示状态。");
+      }
+      function handle(action) {
+        const [event, value] = action.split(":"),
+          s = state();
+        switch (event) {
+          case "theme":
+            theme(
+              document.documentElement.dataset.theme === "light"
+                ? "dark"
+                : "light"
+            );
+            break;
+          case "reset":
+            reset();
+            break;
+          case "provider":
+            chooseProvider(value);
+            break;
+          case "close":
+            dlg.close();
+            break;
+          case "detect":
+            detect(s.scene === "offline" ? "ready" : null);
+            break;
+          case "recover":
+            s.source = "auto";
+            detect("ready");
+            break;
+          case "account":
+            account();
+            break;
+          case "path":
+            pickPath();
+            break;
+          case "path-set":
+            s.source = value;
+            detect(
+              value === "manual" && ["missing", "old"].includes(s.scene)
+                ? "ready"
+                : null
+            );
+            break;
+          case "models":
+            models(true);
+            break;
+          case "model":
+            draftModel = Number(value);
+            models();
+            break;
+          case "effort":
+            draftEffort = value;
+            models();
+            break;
+          case "refresh-models": {
+            clearTimeout(refreshJob);
+            refreshing = true;
+            models();
+            refreshJob = setTimeout(() => {
+              refreshing = false;
+              if (
+                !dlg.open ||
+                !dlg.querySelector('[data-action="refresh-models"]')
+              )
+                return;
+              models();
+              dlg.querySelector('[data-action="refresh-models"]').innerHTML =
+                icon("check") + "目录已更新";
+            }, 600);
+            break;
+          }
+          case "save-model":
+            s.model = draftModel;
+            s.effort = draftEffort;
+            dlg.close();
+            render();
+            toast("已用于《雾港来信》示例对话。");
+            break;
+          case "access":
+            s.write = value === "write";
+            render();
+            $(`[data-action="${action}"]`).focus({ preventScroll: true });
+            break;
+          case "tools":
+            toolsView();
+            break;
+          case "work":
+            workType = value;
+            toolsView();
+            break;
+          case "preview":
+            preview();
+            break;
+          case "send":
+            approveView();
+            break;
+          case "cancel-turn":
+            review = "cancel";
+            finish();
+            break;
+          case "approve":
+          case "reject":
+            review = event;
+            writebackView();
+            break;
+          case "conflict":
+            back = "conflict";
+            writebackView();
+            break;
+          case "apply":
+          case "discard":
+          case "keep":
+            back = event;
+            finish();
+            break;
+          case "try-refs":
+            s.refs = true;
+            render();
+            preview();
+            break;
+          case "login":
+          case "install":
+          case "billing":
+          case "policy":
+          case "isolation":
+          case "reference":
+            guide(event);
+            break;
+        }
+      }
+      document.addEventListener("click", (e) => {
+        const target = e.target.closest("button[data-action]");
+        if (target && !target.disabled) handle(target.dataset.action);
+      });
+      dlg.addEventListener("click", (e) => {
+        if (e.target !== dlg) return;
+        const box = dlg.getBoundingClientRect();
+        if (
+          e.clientX < box.left ||
+          e.clientX > box.right ||
+          e.clientY < box.top ||
+          e.clientY > box.bottom
+        )
+          dlg.close();
+      });
+      dlg.addEventListener("close", () => clearTimeout(refreshJob));
+      $("#query").addEventListener("input", renderNav);
+      $("#query").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") $("#navigation button")?.click();
+      });
+      $("#scene").innerHTML = Object.entries(cases)
+        .map(([id, label]) => `<option value="${id}">${label}</option>`)
+        .join("");
+      $("#scene").addEventListener("change", (e) => scenario(e.target.value));
+      $("#panel").addEventListener("change", (e) => {
+        const field = e.target.dataset.switch;
+        if (!["enabled", "proxy", "refs"].includes(field)) return;
+        const s = state();
+        s[field] = e.target.checked;
+        if (field === "enabled") {
+          if (s.enabled) {
+            detect();
+            return;
+          }
+          clearTimeout(s.job);
+          s.busy = false;
+          toast(`已关闭 ${cli().label}，不会退出本机账号。`);
+        } else if (field === "refs")
+          toast(
+            s.refs
+              ? "可编辑副本，回写仍需单独确认。"
+              : "当前作品的素材和技能已设为只读。"
+          );
+        else toast(s.proxy ? "已启用系统代理。" : "本轮不会注入系统代理。");
+        render();
+        $(`[data-switch="${field}"]`)?.focus({ preventScroll: true });
+      });
+      window.addEventListener("hashchange", () => {
+        const requested = location.hash.slice(1);
+        if (keys.includes(requested) && requested !== key) {
+          if (dlg.open) dlg.close();
+          chooseProvider(requested);
+        }
+      });
+      theme("light");
+      render();
+    </script>
+  </body>
+</html>
