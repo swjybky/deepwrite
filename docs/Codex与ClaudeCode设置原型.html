@@ -1187,7 +1187,6 @@
           version: "2.1.346",
           executable: "claude",
           models: 5,
-          login: "claude auth login",
           email: "c•••@example.com",
           guide: "code.claude.com/docs/en/setup"
         }
@@ -1279,14 +1278,23 @@
           text =
             status(`暂时无法连接 ${p.team}，请检查网络或代理。`, "warning") +
             `<small>上次验证 · ${s.lastCheck}</small>`;
-        else if (!s.signedIn) text = status("未登录", "warning");
+        else if (!s.signedIn)
+          text = status(
+            p === catalog.codex
+              ? "未登录"
+              : "本机 Claude Code 尚未登录。请在 Claude Code 中登录后重新检测。",
+            "warning"
+          );
         else {
           text =
-            status(`已登录 · ${s.lastCheck} 验证`, "success") +
+            status(
+              `${p === catalog.codex || s.limited ? "已登录" : "沿用本机 Claude.ai 订阅"} · ${s.lastCheck} 验证`,
+              "success"
+            ) +
             `<small class="antigravity-account-email">当前邮箱：${p.email}</small>`;
           if (s.limited)
             text += status(
-              "当前账号暂不支持在 DeepWrite 中使用，无需重新登录。",
+              "无法核对账号、计费来源或运行配置，请检查后重新检测。",
               "warning"
             );
         }
@@ -1298,7 +1306,7 @@
               s.offline,
               s.busy
             );
-          if (!s.offline && !s.limited)
+          if (p === catalog.codex && !s.offline && !s.limited)
             actions += button(
               "login",
               s.busy === "login"

@@ -1,6 +1,6 @@
 # 设置与模型
 
-最近实测：2026-12-02，全程用 dwtest 驱动。
+最近实测：2026-12-13，用 dwtest 验收了 Claude Code 本机登录和模型选择。
 
 用户通过左下角作者菜单进入设置中心，调整智能体默认审批方式、版本控制、外观主题与模型配置；未登录时也可通过作者菜单查看账号登录表单。对话输入框下的「模型配置」只切换当前会话的模型与思考等级，不改动全局默认模型。
 
@@ -11,6 +11,7 @@
 - `settings-version-history-toggle` 常规页开关「保存对话修改的版本」，控制编辑器是否保留对话修改版本。
 - `settings-appearance-theme` 外观页在「系统 / 浅色 / 深色」间切换并落盘到 `appearance.json`。
 - `models-session-selector` 创作空间「模型配置」切换当前对话模型，不改写 `models.json` 的 `defaultModelId`。
+- `claude-local` 沿用本机 Claude Code 的已有订阅登录，查看模型并在测试作品中选择。
 - `settings-official-models` 设置 →「官方小站」查看「模型」/「智能体」双 Tab、共享密钥、多主机节点状态、CNY→USD 单向转额与云端项目缓存（只读核对或连接本地桩验收）。
 - `antigravity-accounts` 设置 →「Antigravity」→「Google 账号」添加独立账号、导入 RT、切换与移除。
 - `antigravity-quota` 检测或重新登录后查看当前账号的额度，刷新失败时保留同一账号的上次读数。
@@ -21,6 +22,7 @@
 - 左侧栏左下角点「作者」（可访问名「作 作者」）→「设置」进入设置中心；左上角点「返回应用」离开。
 - 左侧栏左下角点「作者」→「登录」打开「登录 DeepWrite 账号」弹窗（测试实例默认未登录）。
 - 作品或资料库对话底部点「模型配置」打开会话级模型与权限弹窗。
+- 设置 → 实验性功能 → Claude Code。启用后，在短篇、剧本或长篇的「模型配置」中选择「Claude Code」。
 
 ## Driving it with dwtest
 
@@ -31,6 +33,8 @@ Preconditions:
 - **打标记。** `pnpm -s dwtest logs mark before-settings-models`。
 - **只读查看登录弹窗。** 运行 `pnpm -s dwtest ui click --role button --name "作 作者"`、`pnpm -s dwtest ui click --role menuitem --name 登录`。`ui snapshot` 出现 `dialog "登录 DeepWrite 账号"`，含「用户名密码」「邮箱密码」「邮箱验证码」切换按钮。截屏后 `pnpm -s dwtest ui press Escape` 关闭（不填真实凭据、不点发码或登录）。
 - **进入设置。** 运行 `pnpm -s dwtest ui click --role button --name "作 作者"`、`pnpm -s dwtest ui click --role menuitem --name 设置`。左侧 `navigation "设置分类"` 列出个人、模型与用量、创作设置、已归档、实验性功能等分类，右侧默认停在「常规」。
+- **沿用本机 Claude Code 登录。** 本机原版 Claude Code 已用订阅登录时，运行 `pnpm -s dwtest ui click --role button --name "Claude Code" --exact`。若开关未选中，点 `ui click --role switch --name "在短篇、剧本和长篇中使用 Claude Code"`。点「重新检测」，核对「本机账号」只显示脱敏邮箱、「使用中」和「沿用本机 Claude.ai 订阅」，没有登录按钮。点「刷新模型」核对可用模型数。重启隔离实例后复查。未登录时只检查提示，不操作本机认证。
+- **Claude Code 会话。** 返回应用，展开空白测试短篇。若看不到「导语」，先点「选择并展开正文」。打开「导语」，点「模型配置」，执行 `ui click --dialog --role tab --name "Claude Code" --exact`，核对选项与设置页数量一致。选择可用模型，例如 `ui click --dialog --role option --name Haiku --exact`，按 Escape 检查「模型配置」显示来源与模型。确认测试账号和用量后可按[智能体写作](./workspace-agent.md)发送「只回复“收到”，不要调用工具或修改任何内容。」核对回复、空白正文和错误日志。
 - **切换默认审批方式。** 在常规页运行 `pnpm -s dwtest ui click --role radio --name 请求批准 --exact`；`pnpm -s dwtest app call get_app_status` 返回 `permissionMode: "request-approval"`。截图保存至 `<日期>-settings-models/2-general-permission.png`。测完运行 `pnpm -s dwtest ui click --role radio --name 替我审批 --exact`，再次核对 `permissionMode: "auto-approve"`。
 - **版本控制开关。** 运行 `pnpm -s dwtest ui click --role switch --name 保存对话修改的版本`，检查 `~/.deepwrite-verify/envs/default/profile/config/general-settings.json` 中 `versionHistoryEnabled` 变为 `true`（测完可按需关回）。
 - **切换外观主题。** 运行 `pnpm -s dwtest ui click --role button --name 外观`、`pnpm -s dwtest ui click --role radio --name 深色 --exact`。检查 `~/.deepwrite-verify/envs/default/profile/config/appearance.json` 中 `"mode": "dark"`，截图保存至 `<日期>-settings-models/3-appearance-dark.png`。测完运行 `pnpm -s dwtest ui click --role radio --name 系统 --exact` 恢复。
@@ -42,7 +46,7 @@ Preconditions:
 
 ## Gotchas
 
-- 作者按钮的可访问名是 `作 作者`（含头像首字），直接传 `作者` 也可子串匹配，但完整名称最稳。
+- 作者按钮的可访问名包含头像首字和昵称。未登录时一般是 `作 作者`，已登录的隔离实例按 `ui snapshot` 中的实际名称定位。
 - 常规页的 `请求批准` / `替我审批` 与外观页的 `系统` / `浅色` / `深色` 建议加 `--exact`，避免误匹配描述文字。
 - 测试实例虽然复制了小站模型配置，但账号默认处于未登录状态，作者菜单第一项为「登录」。不要在验证中登录真实账号、退出登录、改密钥或发验证码。
 - 「模型配置」弹窗底部的「选择正文修改权限」会改写全局 `permissionMode`，而模型选择只改当前会话；别把两者混为一谈。

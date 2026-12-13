@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { promisify } from "node:util";
 import type { AccountInfo } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
@@ -12,15 +12,24 @@ const statusSchema = z.object({
   apiProvider: z.string().nullish(),
   apiKeySource: z.string().nullish(),
   email: z.string().nullish(),
-  orgId: z.string().nullish()
+  orgId: z.string().nullish(),
+  orgName: z.string().nullish(),
+  subscriptionType: z.string().nullish()
 });
 
 type Access = {
   identity: string;
   account: string;
-  auth: "api" | "cloud";
+  auth: "claude" | "api" | "cloud";
   accepts(account: AccountInfo): boolean;
 };
+
+// auth status reports "pro" while accountInfo() reports "Claude Pro".
+const planName = (value?: string | null) =>
+  value
+    ?.trim()
+    .toLowerCase()
+    .replace(/^claude /u, "");
 
 // Bind an existing API credential without exposing it (even in a probe result).
 // A cloud provider flag alone says nothing about which account would be billed.
@@ -102,11 +111,37 @@ export async function claudeAccess(
     status.data;
   if (!loggedIn) return { state: "signed_out", models: [] };
   if (authMethod === "claude.ai") {
+    const { orgName, subscriptionType } = status.data;
+    const plan = planName(subscriptionType);
     const masked = email?.match(/^([^@\s])[^@\s]*@([^@\s])[^@\s]*$/u);
+    if (
+      apiProvider !== "firstParty" ||
+      key ||
+      bedrock ||
+      foundry ||
+      (apiKeySource ?? "none") !== "none" ||
+      !masked ||
+      !orgId?.trim() ||
+      !orgName?.trim() ||
+      !plan
+    )
+      return { ...restricted, auth: "claude" };
+    // The unmodified CLI owns the sign-in. Bind this run to its account and
+    // billing scope without reading or persisting the underlying credentials.
     return {
-      ...restricted,
+      identity: createHash("sha256")
+        .update(JSON.stringify(["claude.ai", email, orgId, plan]))
+        .digest("hex"),
       auth: "claude",
-      ...(masked ? { account: masked[1] + "***@" + masked[2] + "***" } : {})
+      account: masked[1] + "***@" + masked[2] + "***",
+      accepts: (account) =>
+        account.apiProvider === "firstParty" &&
+        (account.apiKeySource ?? "none") === "none" &&
+        ((account.tokenSource ?? "none") === "none" ||
+          account.tokenSource === "claude.ai") &&
+        account.email === email &&
+        account.organization === orgName &&
+        planName(account.subscriptionType) === plan
     };
   }
   if (authMethod === "third_party") {

@@ -40,6 +40,21 @@ vi.mock("@anthropic-ai/claude-agent-sdk", async (load) => {
 
 const api = { apiKeySource: "ANTHROPIC_API_KEY", apiProvider: "firstParty" };
 const loggedIn = { loggedIn: true, authMethod: "api_key", ...api };
+const subscription = {
+  loggedIn: true,
+  authMethod: "claude.ai",
+  apiProvider: "firstParty",
+  email: "writer@example.org",
+  orgId: "org-writer",
+  orgName: "Writer's organization",
+  subscriptionType: "pro"
+};
+const subscriptionInfo = {
+  apiProvider: "firstParty",
+  email: subscription.email,
+  organization: subscription.orgName,
+  subscriptionType: "Claude Pro"
+};
 const server = {
   name: "deepwrite",
   source: "sdk",
@@ -178,25 +193,112 @@ it("checks login and models without posting the work or exposing an API key", as
   expect(sdk.close).toHaveBeenCalledOnce();
 });
 
-it("preserves a personal sign-in as restricted and recognizes a signed-out exit", async () => {
-  sdk.exec.mockResolvedValueOnce({
-    stdout: JSON.stringify({
-      loggedIn: true,
-      authMethod: "claude.ai",
-      email: "writer@example.org"
-    })
-  });
-  expect(await inspectClaude(ctx)).toEqual({
-    state: "restricted",
+function useSubscription() {
+  ctx.env = { CLAUDE_CONFIG_DIR: ctx.tmp };
+  sdk.exec.mockResolvedValue({ stdout: JSON.stringify(subscription) });
+  sdk.account.mockResolvedValue(subscriptionInfo);
+}
+
+it("uses the installed CLI's existing Claude.ai sign-in for discovery and writing", async () => {
+  useSubscription();
+  const probe = await inspectClaude(ctx);
+  expect(probe).toMatchObject({
+    state: "ready",
     auth: "claude",
     account: "w***@e***",
-    models: []
+    identity: expect.stringMatching(/^[a-f0-9]{64}$/u),
+    models: [{ id: "default" }]
   });
+  for (const field of [
+    subscription.email,
+    subscription.orgId,
+    subscription.orgName
+  ])
+    expect(JSON.stringify(probe)).not.toContain(field);
+  expect(received).toEqual([]);
+  const run = await request();
+  expect(run.identity).toBe(probe.identity);
+  await runClaude(run);
+  expect(received).toMatchObject([{ message: { content: run.prompt } }]);
+  expect(options.env?.CLAUDE_CONFIG_DIR).toBe(ctx.tmp);
+  expect(options.env?.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
+  expect(options.env?.ANTHROPIC_API_KEY).toBeUndefined();
+  for (const [program, args] of sdk.exec.mock.calls) {
+    expect(program).toBe(ctx.executable);
+    expect(args).toEqual(["auth", "status", "--json"]);
+  }
+});
+
+it("does not start a subscription query with incomplete or conflicting CLI credentials", async () => {
+  useSubscription();
+  for (const change of [
+    { email: null },
+    { orgId: "" },
+    { orgName: null },
+    { subscriptionType: null },
+    { apiProvider: "gateway" },
+    { apiKeySource: "/login managed key" }
+  ]) {
+    sdk.exec.mockResolvedValueOnce({
+      stdout: JSON.stringify({ ...subscription, ...change })
+    });
+    expect((await inspectClaude(ctx)).state).toBe("restricted");
+  }
+  for (const name of [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_FOUNDRY"
+  ]) {
+    expect((await inspectClaude({ ...ctx, env: { [name]: "1" } })).state).toBe(
+      "restricted"
+    );
+  }
+  expect(sdk.query).not.toHaveBeenCalled();
+});
+
+it("withholds the work when a subscription account, organization, plan or billing source changes", async () => {
+  useSubscription();
+  const run = await request();
+  for (const change of [
+    { email: "will@example.org" },
+    { orgId: "org-different" },
+    { subscriptionType: "max" }
+  ]) {
+    sdk.exec.mockResolvedValueOnce({
+      stdout: JSON.stringify({ ...subscription, ...change })
+    });
+    await expect(runClaude(run)).rejects.toThrow();
+  }
+  sdk.exec.mockResolvedValueOnce({ stdout: JSON.stringify(loggedIn) });
+  await expect(
+    runClaude({ ...run, env: { ANTHROPIC_API_KEY: "fake-key" } })
+  ).rejects.toThrow();
+  expect(sdk.query).toHaveBeenCalledOnce();
+  for (const change of [
+    { email: "will@example.org" },
+    { organization: "Other" },
+    { subscriptionType: "Claude Max" },
+    { subscriptionType: undefined },
+    { apiProvider: "gateway" },
+    { apiKeySource: "ANTHROPIC_API_KEY" },
+    { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" }
+  ]) {
+    sdk.account.mockResolvedValueOnce({ ...subscriptionInfo, ...change });
+    await expect(runClaude(run)).rejects.toThrow();
+  }
+  expect(received).toEqual([]);
+  expect(run.call).not.toHaveBeenCalled();
+});
+
+it("recognizes a signed-out exit without starting a query or attempting login", async () => {
   sdk.exec.mockRejectedValueOnce({
     code: 1,
     stdout: JSON.stringify({ loggedIn: false })
   });
   expect((await inspectClaude(ctx)).state).toBe("signed_out");
+  expect(sdk.exec).toHaveBeenCalledOnce();
   expect(sdk.query).not.toHaveBeenCalled();
 });
 

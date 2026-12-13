@@ -36,8 +36,11 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
     missing: "未找到可用程序。",
     signed_out: "未登录",
     restricted: "当前账号、计费方式或本机配置不支持安全接入。",
-    subscription:
-      "已登录 Claude.ai，个人订阅暂不支持在 DeepWrite 中使用。可复用已有的兼容 API 或云身份。",
+    claudeVerified: "沿用本机 Claude.ai 订阅 · {time} 验证",
+    claudeSignedOut:
+      "本机 Claude Code 尚未登录。请在 Claude Code 中登录后重新检测。",
+    claudeUnverified:
+      "已检测到 Claude.ai 登录，但无法核对账号、计费来源或运行配置。请检查本机 Claude Code 后重新检测。",
     unavailable: "无法验证本机程序。",
     modelUnavailable: "当前模型不可用",
     changed: "账号或程序已变更，请核对后确认。",
@@ -70,8 +73,11 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
     signed_out: "Signed out",
     restricted:
       "The current account, billing method or local configuration cannot be used safely.",
-    subscription:
-      "Signed in to Claude.ai. Personal plans are unavailable in DeepWrite. A compatible API or cloud identity can be reused.",
+    claudeVerified: "Using your local Claude.ai subscription · Verified {time}",
+    claudeSignedOut:
+      "Sign in through Claude Code on this computer, then check again.",
+    claudeUnverified:
+      "Claude.ai is signed in, but DeepWrite could not verify the account, billing source or settings. Check your local Claude Code setup and try again.",
     unavailable: "Could not verify the local program.",
     modelUnavailable: "Model unavailable",
     changed: "The program or account changed. Review and confirm.",

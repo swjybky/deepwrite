@@ -10,8 +10,8 @@
 - [共用宿主](../apps/desktop/src/main/ipc/external-agent-hosts.ts)在短篇、剧本和长篇上调用同一条 Core 映射命令。[上下文装配](../apps/desktop/src/utilities/local-agent-context.ts)只从本轮有效绑定读取。索引最多 10,000 字符，正文最多 32,000 字符，优先带入点名、附加和关联项。较大的库可在下一轮点名具体条目。当前支持文字和文本附件。
 - [共用执行流程](../apps/desktop/src/utilities/local-agent-run.ts)保留现有工具、审批、连续性提案与回写卡。需要编辑副本时，可发出“修改素材《守夜人》”或“修改技能《正文技能》”等包含唯一标题的指令，每轮一项。只接收完整的结构化改稿，由 Core 再查绑定、版本和可改性。普通对话不会写副本。历史只复用当前进程能核对为同一账号、作品、来源和会话的轮次，重启后界面保留历史，SDK 不自动重放来源不明的内容。
 - [Codex](../apps/desktop/src/utilities/local-codex.ts)使用可核对的本机 ChatGPT 登录。无法确认身份的 API Key、全局指令或无法隔离的配置会受限。根据实际模型目录创建临时的纯文本能力描述，关闭命令与补丁工具。SDK 暂不能可靠核对原生子任务权限，团队由宿主读取本轮名单分派，同一来源独立执行角色任务。主角色最多提出一批 4 名不同成员，成员返回后由主角色汇总，每次委派及汇总均可能消耗模型用量。单人模式没有这些额外调用。
-- [Claude Code](../apps/desktop/src/utilities/local-claude.ts)使用 Agent SDK 和原生团队委派。支持能核对的 Anthropic API、Console 及部分 Bedrock、Foundry 身份。只检测到 Claude.ai 个人登录会显示受限，重新登录同一账号不会解除限制。不会自动切换计费来源。
-- 隔离桌面已复用本机 ChatGPT 登录，取得 9 个可选模型和额度信息。Claude Code 检测到已有 Claude.ai 登录，按预期提示受限。短篇、剧本和长篇使用合成作品与测试执行器完成内置 MCP 调用。两套 SDK 都以已安装 CLI 做过离线回环测试。真实账号的端到端付费写作、跨平台发行包与厂商授权范围须单独核实。以下章节保留调研时的对照实验与设计目标，实际边界以上述实现为准。
+- [Claude Code](../apps/desktop/src/utilities/local-claude.ts)使用 Agent SDK 和原生团队委派。可复用本机原版 CLI 已登录的 Claude.ai 订阅。登录、续期和登出都由 Claude Code 管理。DeepWrite 仅[核对账号和计费来源](../apps/desktop/src/utilities/local-claude-auth.ts)，不收集订阅令牌。保留原有的 Anthropic API、Console 及部分 Bedrock、Foundry 身份支持，不自动切换计费来源。
+- 隔离桌面已复用本机 ChatGPT 登录，取得 9 个可选模型和额度信息。Claude Code 2.1.346 沿用已有 Claude.ai 登录，取得 5 个模型选项，在空白测试短篇中选择 Haiku，发送一条消息并收到预期回复，正文未变。短篇、剧本和长篇使用合成作品与测试执行器完成内置 MCP 调用。两套 SDK 都以已安装 CLI 做过离线回环测试。真实账号的改稿与团队委派、跨平台发行包与厂商授权范围须单独核实。以下章节保留调研时的对照实验与设计目标，实际边界以上述实现为准。
 
 ## 1. 开启后怎么用
 
@@ -155,7 +155,7 @@
 | Codex 本机实验 | [OpenAI 的 App Server 认证说明](https://learn.chatgpt.com/docs/app-server#auth-endpoints)允许已有本地或开源应用继续使用该认证方式，建议迁移到 Sign in with ChatGPT，并明确排除商业或托管服务。新集成先确认是否适用，禁止把个人 CLI 登录接到小站、账号池或云端网关。 |
 | Codex 对外提供 | [本仓库声明源码可用](../README.zh-CN.md#许可证)，不能据此推定具备开源合作资格。需要产品级授权时按 [Sign in with ChatGPT](https://developers.openai.com/siwc/quickstart) 核实合作资格，身份登录与计划用量分别授权。可保留[本机 app-server](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)作为执行器，但这条路可能需要首次同意，凭据须单独设计。另可让用户自行选择已有 API 模型。 |
 | 在本机运行 Claude Code | [Anthropic 的产品使用和凭据条款](https://code.claude.com/docs/en/legal-and-compliance)区分用户亲自使用原版程序和第三方代用订阅。遵守适用商业条款，保留原版程序及其内置认证方式，由用户自行认证、直接结算。不得在 DeepWrite 内提供 Claude.ai 登录、收集会话令牌或替用户转发个人订阅请求。 |
-| Claude Code 内嵌写作 | [个人使用的计费说明](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)与[Agent SDK 的认证要求](https://code.claude.com/docs/en/agent-sdk/overview)适用于不同场景。第三方产品未经批准不能提供 Claude.ai 登录或转用个人套餐额度。可沿用用户已有、适用于该产品的 Console API 或受支持云身份。只有个人订阅且未获批准时，显示「已登录，当前账号暂不支持在 DeepWrite 中使用」。 |
+| Claude Code 内嵌写作 | 本机自用时，用户通过自己的原版 Claude Code 登录，按[个人使用的计费说明](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)使用已有订阅。对外发行前须单独核实[Agent SDK 的认证要求](https://code.claude.com/docs/en/agent-sdk/overview)和批准范围。第三方产品未经批准不能提供 Claude.ai 登录或代用户转用个人套餐额度。本机验收不代表取得发行授权。 |
 
 产品适用范围由发行配置和厂商约定决定。禁止静默切换端点、账号或计费来源。原型默认演示已满足接入条件的本机账号，不代表已经获得厂商批准。
 
@@ -256,8 +256,8 @@ for await (const event of events) handleCodexEvent(run, event)
 ### B1. SDK 使用当前 Claude Code 安装
 
 1. 从 `~/.local/bin/claude` 等入口定位原版执行器，核对版本和真实目标。按[认证说明](https://code.claude.com/docs/en/authentication)沿用用户实际的 `CLAUDE_CONFIG_DIR` 和对应的系统凭据上下文。仅改变本轮工作目录。可用 `claude auth status --json` 快检，读取 `loggedIn`、`authMethod`、`apiProvider` 的分类结果。在本机受限配置下快检仍为已登录。
-2. 统一使用 [`query()` 和 `pathToClaudeCodeExecutable`](https://code.claude.com/docs/en/agent-sdk/typescript)。SDK 自己启动选定程序、处理消息和中断。DeepWrite 无需拼接对话命令、解析 CLI 输出流或维护另一套对话入口。登录检测命令只用于诊断。已有认证有效时不引导登录，确实缺登录时在官方程序里处理，完成后再检测。
-3. 保留 SDK 启动所需的 HOME、PATH 和认证上下文。`env` 显式提供时会替换子进程环境。只有用户已明确选择且适用于本产品的身份才纳入环境。比较 `accountInfo()` 的提供方和凭据来源，检测到覆盖、未知来源或身份不符时停止。仅检测到 Claude.ai 登录的情况按第 3 节判断。
+2. 统一使用 [`query()` 和 `pathToClaudeCodeExecutable`](https://code.claude.com/docs/en/agent-sdk/typescript)。SDK 自己启动选定程序、处理消息和中断。DeepWrite 无需拼接对话命令、解析 CLI 输出流或维护另一套对话入口。设置页没有 Claude 登录按钮，未登录时提示用户在 Claude Code 中处理后重新检测。
+3. 保留 SDK 启动所需的 HOME、PATH 和认证上下文。检测和写作都先核对 CLI 报告的登录方式。Claude.ai 订阅只接受直连 Anthropic 的原生身份，用邮箱、组织 ID 和套餐生成账号指纹，再对照本次 SDK `accountInfo()` 的提供方、凭据来源、邮箱、组织名和套餐。身份不符或存在其他计费来源覆盖时停止发送。界面只展示脱敏邮箱，配置只存确认指纹和程序设置。
 4. 设置页可以独立创建不投递用户消息的短暂查询，调用 `initializationResult()`、`accountInfo()`、`supportedModels()` 后关闭。目录按来源和账号缓存。选择默认模型时省略 `model`，显式选择时传已校验的 ID，实际模型以返回事件为准。**未登录环境也可能返回目录**，不能凭数量认定有使用资格。
 5. 额度只展示有依据的数据。0.3.346 发布包的 `Query` 类型把用量查询标为实验性。暂不依赖该方法，也不把上下文使用量当订阅余量。缺少可靠来源时按反重力的空态显示「暂无可用额度信息」，后续有受支持的查询再接入。
 
@@ -384,7 +384,7 @@ try {
 | 启用 | 产品初始关闭，仅展示该组。打开后自动探测，显示后续五组。关闭保留已有程序、账号和对话来源，不自动切换普通模型 |
 | 网络 | 只有「系统代理」开关 |
 | 运行环境 | 显示 CLI 版本、「本机已有安装」和「重新检测」。缺失时才提供选择和安装指引 |
-| ChatGPT 账号 / Claude 账号 | 「本机账号」、使用状态、验证时间和脱敏摘要。已登录直接沿用。重新登录仅由用户主动发起，转到官方程序完成。没有导入 RT 或托管新账号 |
+| ChatGPT 账号 / Claude 账号 | 「本机账号」、使用状态、验证时间和脱敏摘要。已登录直接沿用。Claude Code 的登录与账号切换全部在原程序中完成。没有导入 RT 或托管新账号 |
 | 账号额度 | 复用额度概览和刷新位置。只在查询可靠时展示各时段剩余比例，缺失时显示空态 |
 | 模型列表 | 仅显示可用模型数、更新时间和刷新。实际模型选择仍在原有对话里 |
 

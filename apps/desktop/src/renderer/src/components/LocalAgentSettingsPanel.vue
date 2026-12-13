@@ -21,8 +21,15 @@ const guide = codex
 const accountStatus = computed(() => {
   const result = state.value;
   if (!result || pending.value) return shared("detecting");
+  if (!codex && result.state === "signed_out") return t("claudeSignedOut");
   if (result.state === "restricted" && result.auth === "claude")
-    return t("subscription");
+    return t("claudeUnverified");
+  if (result.state === "ready" && result.checkedAt) {
+    const time = antigravityTime(result.checkedAt);
+    return result.auth === "claude"
+      ? t("claudeVerified", { time })
+      : shared("verifiedAt", { time });
+  }
   return t(result.state);
 });
 const showChooser = computed(
@@ -151,23 +158,17 @@ const showChooser = computed(
                 v-if="state.state === 'ready' && state.checkedAt"
                 class="antigravity-status"
                 data-tone="success"
-                >{{
-                  shared("verifiedAt", {
-                    time: antigravityTime(state.checkedAt)
-                  })
-                }}</small
+                >{{ accountStatus }}</small
               >
               <small v-else>{{
                 showChooser ? shared("unknown") : accountStatus
               }}</small>
-              <small v-if="help || state.state === 'signed_out'">{{
-                t("loginHint", {
-                  command: codex ? "codex login" : "claude auth login"
-                })
+              <small v-if="codex && (help || state.state === 'signed_out')">{{
+                t("loginHint", { command: "codex login" })
               }}</small>
             </div>
             <button
-              v-if="state.state === 'ready'"
+              v-if="codex && state.state === 'ready'"
               type="button"
               class="dialog-secondary-button"
               :aria-expanded="help"
