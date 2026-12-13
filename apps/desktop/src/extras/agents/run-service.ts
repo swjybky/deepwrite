@@ -9,9 +9,12 @@ import {
   EXTRAS_AGENT_USAGE_MODULES,
   SessionPromptAcceptedPayloadSchema,
   assertExtrasAgentBudget,
+  assertNonChatExtrasModelAllowed,
   conversationPromptBudgetError,
   createEnvelope,
   extrasAgentUsesWebSearch,
+  isExtrasConversationAgent,
+  isNonChatExtrasModelAllowed,
   type AgentProviderRuntimeConfig,
   type AgentRuntimeRef,
   type CommandEnvelope,
@@ -166,6 +169,8 @@ export async function runExtrasAgent(
   let startFailureCode: string | undefined;
   try {
     const runtimeConfig = await deps.resolveModel(command.payload.modelId);
+    if (runtimeConfig && !isExtrasConversationAgent(task.agentId))
+      assertNonChatExtrasModelAllowed(runtimeConfig);
     const guideCapacity =
       task.agentId === "long-material-guide"
         ? runtimeConfig
@@ -239,8 +244,15 @@ export async function runExtrasAgent(
       conversation || task.agentId === "long-book-decomposition"
         ? await deps.resolveContextCompaction(runtimeConfig?.id)
         : undefined;
-    if (compaction && task.agentId === "long-book-decomposition")
+    if (compaction && task.agentId === "long-book-decomposition") {
       compaction.contextCompactionSettings.enabled = true;
+      // Without a dedicated summary model the runtime uses the job's model.
+      if (
+        compaction.compactionRuntimeConfig &&
+        !isNonChatExtrasModelAllowed(compaction.compactionRuntimeConfig)
+      )
+        delete compaction.compactionRuntimeConfig;
+    }
     if (conversation) {
       const promptError = conversationPromptBudgetError(
         conversation,

@@ -3,6 +3,7 @@ export * from "./budget";
 export * from "./chat";
 export * from "./commands";
 export * from "./ids";
+export * from "./model-policy";
 export * from "./outputs";
 export * from "./profiles";
 export * from "./tasks";

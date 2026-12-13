@@ -1,4 +1,5 @@
 import { identityApi } from "./book-identity-utils";
+import { extrasModelChoices } from "../../utils/selectableModelSettings";
 import { computed, onMounted, ref, watch } from "vue";
 import {
   CoverAspectRatioSchema,
@@ -40,28 +41,20 @@ export function useIdentityWorkbench(
   const queue = useCoverRenderQueue();
   const profileId = profiles.selectedId;
   const seeds = ref<BookIdentityCandidate[]>([]);
-  const modelId = ref(
-    props.models.find(
-      (m) => m.id === props.preferredModelId && m.enabled !== false
-    )?.id ??
-      props.models.find((m) => m.enabled !== false)?.id ??
-      ""
+  const choices = computed(() =>
+    extrasModelChoices(props.models, props.preferredModelId)
   );
+  const modelId = ref("");
   const thinkingLevel = ref<ThinkingLevel>("off");
   const model = computed(() =>
-    props.models.find((m) => m.id === modelId.value && m.enabled !== false)
+    choices.value.available.find((m) => m.id === modelId.value)
   );
   watch(
-    () => props.models,
-    () => {
-      if (!model.value)
-        modelId.value =
-          props.models.find(
-            (m) => m.id === props.preferredModelId && m.enabled !== false
-          )?.id ??
-          props.models.find((m) => m.enabled !== false)?.id ??
-          "";
-    }
+    choices,
+    ({ preferred }) => {
+      if (!model.value) modelId.value = preferred?.id ?? "";
+    },
+    { immediate: true }
   );
   watch(
     model,

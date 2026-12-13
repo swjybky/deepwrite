@@ -24,6 +24,7 @@ import {
   modelThinkingLevels
 } from "../../utils/modelSelectOptions";
 import { isTargetInPanel } from "../../utils/panelFocus";
+import { extrasModelChoices } from "../../utils/selectableModelSettings";
 import "../analysis-ui/analysis-model-settings.css";
 import "./decomposition-models.css";
 
@@ -39,6 +40,7 @@ const props = withDefaults(
     label: string;
     disabled?: boolean;
     confirmSave?: boolean;
+    replaceBoth?: boolean;
     saving?: boolean;
   }>(),
   {
@@ -90,9 +92,8 @@ const activeFallbacks = computed(() =>
   props.confirmSave ? draftFallbacks.value : props.fallbacks
 );
 
-const availableModels = computed(() =>
-  props.models.filter((model) => model.enabled !== false)
-);
+const choices = computed(() => extrasModelChoices(props.models));
+const availableModels = computed(() => choices.value.available);
 const findModel = (id: string) =>
   availableModels.value.find((model) => model.id === id);
 
@@ -161,6 +162,12 @@ const draftValid = computed(
 );
 
 const triggerSummary = computed(() => {
+  if (
+    !triggerPrimaryModel.value &&
+    !props.disabled &&
+    availableModels.value.length
+  )
+    return tRoot("analysisUi.chooseModel");
   const modelName =
     triggerPrimaryModel.value?.label ??
     (props.modelId
@@ -438,6 +445,9 @@ onBeforeUnmount(() => {
             <AppIcon name="close" :size="16" />
           </button>
         </header>
+        <p v-if="choices.hasFreeModels" class="decomposition-model-hint">
+          {{ tRoot("analysisUi.freeModelHint") }}
+        </p>
         <div class="decomposition-model-section">
           <span class="decomposition-model-section-label">{{
             t("primaryModel")
@@ -453,8 +463,8 @@ onBeforeUnmount(() => {
               :thinking-options="thinkingOptionsFor(activePrimary.modelId)"
               :accessible-label="t('primaryModel')"
               :placeholder="
-                activePrimary.modelId && !selectedPrimaryModel
-                  ? t('modelUnavailable', { id: activePrimary.modelId })
+                primaryModelOptions.length
+                  ? tRoot('analysisUi.chooseModel')
                   : tRoot('longBookAnalysis.modelNotConfigured')
               "
               :disabled="disabled || saving || !primaryModelOptions.length"
@@ -563,7 +573,7 @@ onBeforeUnmount(() => {
             :disabled="!dirty || !draftValid || saving"
             @click="submitSave"
           >
-            {{ t("saveModels") }}
+            {{ t(replaceBoth ? "saveBothModels" : "saveModels") }}
           </button>
         </footer>
       </section>

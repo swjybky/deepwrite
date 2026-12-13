@@ -86,6 +86,25 @@ function setup(options: { enabled?: boolean; result?: CommandResult } = {}) {
 }
 
 describe("DW preset test run in Main", () => {
+  it.each([{}, { modelId: runtimeConfig.id }])(
+    "rejects a free model resolved for %o before dispatch",
+    async (patch) => {
+      const { send, requestCommand, recordUsage, resolveModel } = setup();
+      resolveModel.mockResolvedValue({
+        ...runtimeConfig,
+        managedBy: "deepwrite-free"
+      });
+      await expect(
+        send("dwPreset.testRun", payload(patch))
+      ).resolves.toMatchObject({
+        status: "rejected",
+        error: { message: expect.stringContaining("免费模型") }
+      });
+      expect(requestCommand).not.toHaveBeenCalled();
+      expect(recordUsage).not.toHaveBeenCalled();
+    }
+  );
+
   it("rejects a test run while DW presets are off", async () => {
     const { send, requestCommand } = setup({ enabled: false });
     await expect(send("dwPreset.testRun", payload())).resolves.toMatchObject({

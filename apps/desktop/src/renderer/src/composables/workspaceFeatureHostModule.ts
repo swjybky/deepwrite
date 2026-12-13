@@ -107,7 +107,8 @@ export function buildWorkspaceFeatureModule(
     case "dw-preset-workbench":
       return {
         kind: "dw-preset-workbench",
-        models: settingsStore.modelSettings?.models ?? []
+        models: modelSelectionSettings?.models ?? [],
+        defaultModelId: modelSelectionSettings?.defaultModelId ?? null
       };
     case "mystery-workspace": {
       const bookId = options.view.activeMysteryBookId.value;

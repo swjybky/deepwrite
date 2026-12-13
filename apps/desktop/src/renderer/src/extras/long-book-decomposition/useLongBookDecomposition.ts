@@ -1,4 +1,5 @@
 import { editableAgentProfileBaseline } from "../../utils/agentSettingsBaseline";
+import { extrasModelChoices } from "../../utils/selectableModelSettings";
 import { computed, ref, shallowRef, watch } from "vue";
 import {
   DEFAULT_DECOMPOSITION_PROFILE,
@@ -359,20 +360,20 @@ export function useLongBookDecomposition(options: {
       models: readonly ModelConfig[],
       defaultModelId?: string
     ) {
-      configuredModels.value = models.filter(
-        ({ enabled }) => enabled !== false
+      const { available, preferred } = extrasModelChoices(
+        models,
+        defaultModelId
       );
+      configuredModels.value = available;
       for (const [id, thinking] of [
         [readingModelId, readingThinkingLevel],
         [integrationModelId, integrationThinkingLevel]
       ] as const) {
         const selected =
-          configuredModels.value.find((item) => item.id === id.value) ??
-          configuredModels.value.find((item) => item.id === defaultModelId) ??
-          configuredModels.value[0];
-        if (selected && selected.id !== id.value) {
-          id.value = selected.id;
-          thinking.value = selected.defaultThinkingLevel;
+          available.find((item) => item.id === id.value) ?? preferred;
+        if (selected?.id !== id.value) {
+          id.value = selected?.id ?? "";
+          thinking.value = selected?.defaultThinkingLevel ?? "off";
         }
       }
       const sanitizeFallbacks = (

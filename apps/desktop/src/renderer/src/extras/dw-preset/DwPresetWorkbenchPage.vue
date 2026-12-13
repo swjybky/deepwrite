@@ -20,9 +20,16 @@ import { useDwPresetTest } from "./useDwPresetTest";
 import { useDwPresetWorkbench } from "./useDwPresetWorkbench";
 import "./dw-preset.css";
 
-withDefaults(defineProps<{ models?: readonly ModelConfig[] }>(), {
-  models: () => []
-});
+withDefaults(
+  defineProps<{
+    models?: readonly ModelConfig[];
+    defaultModelId?: string | null;
+  }>(),
+  {
+    models: () => [],
+    defaultModelId: null
+  }
+);
 
 /** Below this the library and the editor's own split cannot both fit. */
 const DOCK_MIN_WIDTH = 980;
@@ -472,6 +479,7 @@ function editVariant(groupId: string, variantId: string | null): void {
               :preset="draft"
               :test="test"
               :models="models"
+              :default-model-id="defaultModelId"
               @change="workbench.setDraft"
             />
             <DwPresetInfoTab

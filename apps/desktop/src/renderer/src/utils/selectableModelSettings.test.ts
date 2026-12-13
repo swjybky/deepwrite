@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { ModelConfig, ModelSettings } from "@deepwrite/contracts";
-import { selectableModelSettings } from "./selectableModelSettings";
+import {
+  extrasModelChoices,
+  selectableModelSettings
+} from "./selectableModelSettings";
 
 function model(id: string, enabled?: boolean): ModelConfig {
   return {
@@ -59,5 +62,44 @@ describe("selectableModelSettings", () => {
       defaultModelId: "deepwrite-site-official-example"
     };
     expect(selectableModelSettings(settings)).toBe(settings);
+  });
+});
+
+describe("non-chat More Features models", () => {
+  const free: ModelConfig = {
+    ...model("catalog-model"),
+    managedBy: "deepwrite-free"
+  };
+  const custom = { ...model("custom"), modelId: "example:free" };
+  const official = model("deepwrite-site-official-example");
+
+  it("leaves a free default available for writing and requires an explicit alternative in tools", () => {
+    const settings = {
+      models: [free, custom, official],
+      defaultModelId: free.id
+    };
+    expect(
+      extrasModelChoices(settings.models, settings.defaultModelId)
+    ).toEqual({
+      available: [custom, official],
+      preferred: undefined,
+      defaultBlocked: true,
+      hasFreeModels: true
+    });
+    expect(selectableModelSettings(settings)).toBe(settings);
+    expect(settings.models[0]).toBe(free);
+    expect(settings.defaultModelId).toBe(free.id);
+  });
+
+  it("keeps a valid default and never falls back to free, disabled or scoring models", () => {
+    const excluded = [
+      free,
+      model("disabled", false),
+      { ...model("score"), modelKind: "jev" as const }
+    ];
+    expect(extrasModelChoices(excluded, free.id).available).toEqual([]);
+    const models = [...excluded, custom, official];
+    expect(extrasModelChoices(models, official.id).preferred).toBe(official);
+    expect(extrasModelChoices(models, "missing").preferred).toBe(custom);
   });
 });

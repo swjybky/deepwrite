@@ -9,7 +9,7 @@ import {
   type RevisionChange,
   type ThinkingLevel
 } from "@deepwrite/contracts/renderer";
-import { selectableModels } from "../../utils/selectableModelSettings";
+import { extrasModelChoices } from "../../utils/selectableModelSettings";
 import { compareRevisionParagraphs } from "./paragraph-diff";
 import { createPromptProfile } from "../agent-runtime/promptProfile";
 import {
@@ -133,12 +133,10 @@ export function useRevisionAnalysis(options: {
       skillSave.savedEntry.value = null;
     },
     setConfiguredModels(next: readonly ModelConfig[], defaultModelId?: string) {
-      const available = selectableModels(next);
+      const { available, preferred } = extrasModelChoices(next, defaultModelId);
       models.value = available;
       const model =
-        available.find((m) => m.id === selectedModelId.value) ??
-        available.find((m) => m.id === defaultModelId) ??
-        available[0];
+        available.find((m) => m.id === selectedModelId.value) ?? preferred;
       selectedModelId.value = model?.id ?? "";
       if (
         model &&

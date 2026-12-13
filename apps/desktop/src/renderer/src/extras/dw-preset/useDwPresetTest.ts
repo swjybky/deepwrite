@@ -1,4 +1,5 @@
 import {
+  isNonChatExtrasModelAllowed,
   type DwPreset,
   type DwPresetLocale,
   type DwPresetSample,
@@ -100,9 +101,10 @@ export function useDwPresetTest(getPreset: () => DwPreset | null) {
   }
 
   function selectModel(id: string, models: readonly ModelConfig[]): void {
-    modelId.value = id;
     const model = models.find((item) => item.id === id);
-    if (model) thinkingLevel.value = model.defaultThinkingLevel;
+    if (!model || !isNonChatExtrasModelAllowed(model)) return;
+    modelId.value = id;
+    thinkingLevel.value = model.defaultThinkingLevel;
   }
 
   function loadSample(sample: DwPresetSample): void {
@@ -121,6 +123,11 @@ export function useDwPresetTest(getPreset: () => DwPreset | null) {
     const model = followDefaultModel.value
       ? undefined
       : models.find(({ id }) => id === modelId.value);
+    if (
+      !followDefaultModel.value &&
+      (!model || !isNonChatExtrasModelAllowed(model))
+    )
+      return;
     setCard(slot, {
       requestId,
       status: "running",

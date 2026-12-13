@@ -152,6 +152,7 @@ export type * from "./extras-agent";
 // Use the defining modules: the extras-agent barrel also evaluates its tasks.
 export { ExtrasAgentSettingsInputSchema } from "./extras-agent/profiles";
 export { assertExtrasAgentBudget } from "./extras-agent/budget";
+export { isNonChatExtrasModelAllowed } from "./extras-agent/model-policy";
 export { loadDefaultStyleComparisonMethod } from "./load-style-comparison-method";
 export type * from "./long-ledger";
 export type * from "./long-manuscript-export";

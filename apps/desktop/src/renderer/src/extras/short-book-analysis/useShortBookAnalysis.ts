@@ -1,4 +1,5 @@
 import { editableAgentProfileBaseline } from "../../utils/agentSettingsBaseline";
+import { extrasModelChoices } from "../../utils/selectableModelSettings";
 import { createScopedTranslator } from "../../i18n";
 import { presetLabel } from "../analysis-ui/preset-labels";
 import { computed, ref, shallowRef, watch } from "vue";
@@ -181,11 +182,10 @@ export function useShortBookAnalysis(options: {
     },
     loadPresets,
     setConfiguredModels(next: readonly ModelConfig[], defaultModelId?: string) {
-      models.value = next;
+      const { available, preferred } = extrasModelChoices(next, defaultModelId);
+      models.value = available;
       const current =
-        next.find((m) => m.id === selectedModelId.value) ??
-        next.find((m) => m.id === defaultModelId) ??
-        next[0];
+        available.find((m) => m.id === selectedModelId.value) ?? preferred;
       selectedModelId.value = current?.id ?? "";
       if (
         current &&

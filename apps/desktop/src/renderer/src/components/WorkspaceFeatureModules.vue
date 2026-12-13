@@ -510,7 +510,10 @@ const emit = defineEmits<{
     :label="t('dwPresetWorkbench')"
     @expand-left="emit('expandLeft')"
   >
-    <DwPresetWorkbenchPage :models="module.models" />
+    <DwPresetWorkbenchPage
+      :models="module.models"
+      :default-model-id="module.defaultModelId"
+    />
   </WorkspaceFeatureFrame>
 
   <MysteryWorkspaceModule

@@ -27,6 +27,9 @@ export default {
     confirmResetPresets: "Restore defaults",
 
     modelSettings: "Model settings",
+    chooseModel: "Choose a model",
+    freeModelHint:
+      "In More Features, DeepWrite free models are available only in Chat.",
     modelField: "Model",
     closeModelSettings: "Close model settings",
     clearWorkbench: "Clear this analysis workspace",

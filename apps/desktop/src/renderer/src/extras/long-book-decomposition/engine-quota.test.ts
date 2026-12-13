@@ -12,6 +12,7 @@ import {
   model
 } from "./engine.test-support";
 import DecompositionProgress from "./DecompositionProgress.vue";
+import { decompositionModelUpdate } from "./model-update";
 import type { LongBookDecompositionController } from "./useLongBookDecomposition";
 
 const t = decompositionT;
@@ -95,6 +96,7 @@ it("额度耗尽不等待卡住的任务读取，显示继续且丢弃迟到的�
           ...f.engine,
           registry: shallowRef(null)
         } as unknown as LongBookDecompositionController,
+        models: [model],
         disabled: false
       })
     );
@@ -191,6 +193,36 @@ const altModel = (id: string, label = id): ModelConfig => ({
   modelId: id
 });
 
+it("旧任务的通读和整合均为免费模型时可明确替换两项，已完成的通读记录保持原样", () => {
+  const free = {
+    ...altModel("old-free"),
+    managedBy: "deepwrite-free" as const
+  };
+  const f = fixture(free);
+  try {
+    const job = f.stored();
+    job.models.integrationFallbacks = [
+      { ...job.models.integration, modelId: model.id }
+    ];
+    const update = decompositionModelUpdate(job, [free, model]);
+    expect(update.needsReading && update.needsIntegration).toBe(true);
+    const chosen = { modelId: model.id, thinkingLevel: "off" as const };
+    expect(update.replace("reading", chosen, [])).toEqual({
+      reading: chosen,
+      integration: chosen
+    });
+    job.phase = "integrate";
+    const locked = decompositionModelUpdate(job, [free, model]);
+    expect(locked.needsReading).toBe(false);
+    expect(locked.replace("integration", chosen, [])).toEqual({
+      reading: { ...chosen, modelId: free.id },
+      integration: chosen
+    });
+  } finally {
+    f.engine.dispose();
+  }
+});
+
 it("配置备选模型后，主模型额度耗尽自动切换下一个模型并接续完成", async () => {
   const models = [
     altModel("primary", "主模型"),
@@ -211,11 +243,20 @@ it("配置备选模型后，主模型额度耗尽自动切换下一个模型并�
       maxTokens: 8192
     },
     {
+      modelId: "unavailable",
+      thinkingLevel: "off",
+      contextWindow: 128_000,
+      maxTokens: 8192
+    },
+    {
       modelId: "fallback_2",
       thinkingLevel: "off",
       contextWindow: 128_000,
       maxTokens: 8192
     }
+  ];
+  f.stored().models.integrationFallbacks = [
+    { ...f.stored().models.integration, modelId: "unavailable" }
   ];
   f.engine.job.value = structuredClone(f.stored());
 
@@ -260,6 +301,7 @@ it("配置备选模型后，主模型额度耗尽自动切换下一个模型并�
     expect(f.engine.job.value?.phase).toBe("registry_review");
     expect(f.engine.job.value?.models.reading.modelId).toBe("fallback_1");
     expect(f.engine.job.value?.models.readingFallbacks).toHaveLength(1);
+    expect(f.engine.job.value?.models.integrationFallbacks).toBeUndefined();
     expect(f.engine.error.value).toBeNull();
     expect(f.stored().units["chunk:saved"]).toEqual(completed);
   } finally {

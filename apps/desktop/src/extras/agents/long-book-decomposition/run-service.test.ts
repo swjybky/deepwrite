@@ -142,6 +142,42 @@ function fixture(contextWindow: number) {
   return { deps, command, requestAgent, cancelDecomposition };
 }
 
+it("旧任务指定的模型属于免费目录时，在打开工作包前拒绝运行", async () => {
+  const f = fixture(128_000);
+  f.deps.resolveModel = async () => ({
+    ...runtimeConfig,
+    managedBy: "deepwrite-free"
+  });
+  const resolve = vi.spyOn(f.deps, "resolveDecomposition");
+  expect(await runExtrasAgent(f.deps, f.command)).toMatchObject({
+    status: "rejected",
+    error: { message: expect.stringContaining("免费模型") }
+  });
+  expect(resolve).not.toHaveBeenCalled();
+  expect(f.requestAgent).not.toHaveBeenCalled();
+});
+
+it("整书拆解不携带全局免费摘要模型，改用任务模型压缩", async () => {
+  const f = fixture(128_000);
+  f.deps.resolveContextCompaction = async () => ({
+    contextCompactionSettings: { enabled: false, budgetTokens: 16_000 },
+    compactionRuntimeConfig: {
+      ...runtimeConfig,
+      id: "free-summary",
+      managedBy: "deepwrite-free"
+    }
+  });
+  expect(await runExtrasAgent(f.deps, f.command)).toMatchObject({
+    status: "accepted"
+  });
+  const spec = f.requestAgent.mock.calls.at(-1)![0].payload;
+  expect(spec).toMatchObject({
+    runtimeConfig: { id: runtimeConfig.id },
+    contextCompactionSettings: { enabled: true }
+  });
+  expect(spec).not.toHaveProperty("compactionRuntimeConfig");
+});
+
 it("Main 使用 Agent 的有效容量校验标准模型，容量查询不携带凭据，运行强制启用压缩", async () => {
   const f = fixture(128_000);
   expect(await runExtrasAgent(f.deps, f.command)).toMatchObject({

@@ -5,6 +5,7 @@ import {
   DW_PRESET_TEST_ERROR_CODES,
   DwPresetTestRunCancelResultSchema,
   DwPresetTestRunResultSchema,
+  assertNonChatExtrasModelAllowed,
   createEnvelope,
   type AgentProviderRuntimeConfig,
   type CommandEnvelope,
@@ -76,6 +77,7 @@ async function testRun(
   try {
     const runtimeConfig = await ctx.resolveModel(modelId);
     if (ctx.registry.isCancelled(requestId)) return cancelled();
+    if (runtimeConfig) assertNonChatExtrasModelAllowed(runtimeConfig);
     const internal = CommandEnvelopeSchema.parse(
       createEnvelope(
         "agent.dw_preset_test_run",

@@ -24,6 +24,8 @@ export default {
     confirmResetPresets: "恢复默认",
 
     modelSettings: "模型设置",
+    chooseModel: "请选择模型",
+    freeModelHint: "在「更多功能」中，只有聊天可以使用 DeepWrite 免费模型。",
     modelField: "模型",
     closeModelSettings: "关闭模型设置",
     clearWorkbench: "清空当前分析桌面",

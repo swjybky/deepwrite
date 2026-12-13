@@ -5,6 +5,7 @@ import {
   LongBookAnalysisSourceSchema,
   DecompositionSourceConfirmationSchema,
   DecompositionCommandRecoverySchema,
+  assertNonChatExtrasModelAllowed,
   splitDecompositionChunks,
   estimateDecomposition,
   decompositionInputBudget,
@@ -50,6 +51,7 @@ async function resolveDecompositionModels(
             throw new Error("拆解模型不可用，请重新选择。");
           return { contextWindow: 128_000, maxTokens: 8192 };
         }
+        assertNonChatExtrasModelAllowed(model);
         const capacity = await decompositionModelCapacity(
           context.requestAgent,
           command,

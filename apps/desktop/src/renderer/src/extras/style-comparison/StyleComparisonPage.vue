@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { createScopedTranslator, locale } from "../../i18n";
+import { extrasModelChoices } from "../../utils/selectableModelSettings";
 import { computed, ref, watch } from "vue";
 import type { ModelConfig } from "@deepwrite/contracts";
 import { STYLE_COMPARISON_TEXT_LIMIT } from "@deepwrite/contracts/renderer";
@@ -30,28 +31,19 @@ watch(
     if (busy) materialsOpen.value = false;
   }
 );
-const availableModels = computed(() =>
-  props.models.filter((model) => model.enabled !== false)
-);
-watch(
-  () =>
-    [availableModels.value, props.preferredModelId, comparison.isBusy] as const,
-  () => {
-    if (
-      comparison.isBusy ||
-      availableModels.value.some((model) => model.id === comparison.modelId)
-    )
-      return;
-    comparison.modelId =
-      availableModels.value.find((model) => model.id === props.preferredModelId)
-        ?.id ??
-      availableModels.value[0]?.id ??
-      "";
-  },
-  { immediate: true }
+const choices = computed(() =>
+  extrasModelChoices(props.models, props.preferredModelId)
 );
 const selectedModel = computed(() =>
-  availableModels.value.find((model) => model.id === comparison.modelId)
+  choices.value.available.find((model) => model.id === comparison.modelId)
+);
+watch(
+  () => [choices.value, comparison.isBusy] as const,
+  () => {
+    if (comparison.isBusy || selectedModel.value) return;
+    comparison.modelId = choices.value.preferred?.id ?? "";
+  },
+  { immediate: true }
 );
 watch(
   () => [selectedModel.value, comparison.isBusy] as const,
@@ -81,7 +73,7 @@ function start(): void {
         <AnalysisModelSettings
           v-model:model-id="comparison.modelId"
           v-model:thinking-level="comparison.thinkingLevel"
-          :models="availableModels"
+          :models="models"
           :disabled="comparison.isBusy"
         />
         <AnalysisRefreshButton
@@ -142,7 +134,7 @@ function start(): void {
       />
       <p v-if="comparison.status === 'idle'" class="comparison-input-note">
         {{
-          availableModels.length
+          choices.available.length
             ? t("styleComparison.comparisonHelp")
             : t("styleComparison.configureAnalysisModel")
         }}

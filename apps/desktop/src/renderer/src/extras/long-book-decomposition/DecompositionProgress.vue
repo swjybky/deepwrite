@@ -19,6 +19,7 @@ import { formatModelProviderError } from "../../i18n/errors";
 import DecompositionDialog from "./DecompositionDialog.vue";
 import DecompositionModelField from "./DecompositionModelField.vue";
 import DecompositionSubtaskBoard from "./DecompositionSubtaskBoard.vue";
+import { decompositionModelUpdate } from "./model-update";
 import { decompositionUnitLabel } from "./unit-label";
 import type { LongBookDecompositionController } from "./useLongBookDecomposition";
 const t = decompositionT;
@@ -183,11 +184,18 @@ function statusTone(status: string): string {
   if (status === "running" || status === "writing") return "accent";
   return "neutral";
 }
+const modelUpdate = computed(() =>
+  job.value ? decompositionModelUpdate(job.value, props.models) : null
+);
+const replaceBoth = computed(() =>
+  Boolean(modelUpdate.value?.needsReading && modelUpdate.value.needsIntegration)
+);
 const readingLocked = computed(
   () =>
     !job.value ||
     props.disabled ||
     busy.value ||
+    (modelUpdate.value?.needsIntegration && !replaceBoth.value) ||
     !["prepare_target", "read"].includes(job.value.phase)
 );
 const readingDone = computed(
@@ -195,11 +203,23 @@ const readingDone = computed(
     Boolean(job.value) && !["prepare_target", "read"].includes(job.value!.phase)
 );
 const integrationLocked = computed(
-  () => !job.value || props.disabled || busy.value || job.value.phase === "done"
+  () =>
+    !job.value ||
+    props.disabled ||
+    busy.value ||
+    (modelUpdate.value?.needsReading && !replaceBoth.value) ||
+    job.value.phase === "done"
 );
 const modelsHint = computed(() => {
   if (!job.value || job.value.phase === "done") return "";
   if (busy.value) return t("modelsHintRunning");
+  if (replaceBoth.value) return t("modelsHintReplaceBoth");
+  if (modelUpdate.value?.needsReading || modelUpdate.value?.needsIntegration)
+    return t("modelsHintReplace", {
+      slot: t(
+        modelUpdate.value.needsReading ? "readingModel" : "integrationModel"
+      )
+    });
   if (isModelQuotaExhausted(job.value.lastError)) return t("modelsHintQuota");
   if (job.value.status === "failed") return t("modelsHintFailed");
   if (job.value.status === "ended") return t("modelsHintEnded");
@@ -273,35 +293,11 @@ function saveSlotModels(
     fallbacks: readonly DecompositionModelSelection[];
   }
 ) {
-  const current = job.value;
-  if (!current) return;
-  const pick = ({
-    modelId,
-    thinkingLevel
-  }: DecompositionModelSelection): DecompositionModelSelection => ({
-    modelId,
-    thinkingLevel
-  });
-  const reading =
-    slot === "reading" ? pick(payload.primary) : pick(current.models.reading);
-  const integration =
-    slot === "integration"
-      ? pick(payload.primary)
-      : pick(current.models.integration);
-  const readingFallbacks =
-    slot === "reading"
-      ? payload.fallbacks.map(pick)
-      : (current.models.readingFallbacks ?? []).map(pick);
-  const integrationFallbacks =
-    slot === "integration"
-      ? payload.fallbacks.map(pick)
-      : (current.models.integrationFallbacks ?? []).map(pick);
-  emit("updateModels", {
-    reading,
-    integration,
-    ...(readingFallbacks.length ? { readingFallbacks } : {}),
-    ...(integrationFallbacks.length ? { integrationFallbacks } : {})
-  });
+  if (!modelUpdate.value) return;
+  emit(
+    "updateModels",
+    modelUpdate.value.replace(slot, payload.primary, payload.fallbacks)
+  );
 }
 watch(
   () => job.value?.id,
@@ -360,7 +356,11 @@ watch(pageCount, (count) => {
             :class="{
               'analysis-primary-button': job.status !== 'ended' || !job.target
             }"
-            :disabled="disabled"
+            :disabled="
+              disabled ||
+              modelUpdate?.needsReading ||
+              modelUpdate?.needsIntegration
+            "
             @click="emit('run')"
           >
             {{ started ? t("resume") : t("start") }}
@@ -517,11 +517,12 @@ watch(pageCount, (count) => {
             :models="models"
             :model-id="job.models.reading.modelId"
             :thinking-level="job.models.reading.thinkingLevel"
-            :fallbacks="job.models.readingFallbacks ?? []"
+            :fallbacks="modelUpdate?.readingFallbacks ?? []"
             :label="t('readingModel')"
             :disabled="readingLocked"
             :saving="savingModels"
             confirm-save
+            :replace-both="replaceBoth"
             @save="saveSlotModels('reading', $event)"
           />
         </div>
@@ -538,11 +539,12 @@ watch(pageCount, (count) => {
             :models="models"
             :model-id="job.models.integration.modelId"
             :thinking-level="job.models.integration.thinkingLevel"
-            :fallbacks="job.models.integrationFallbacks ?? []"
+            :fallbacks="modelUpdate?.integrationFallbacks ?? []"
             :label="t('integrationModel')"
             :disabled="integrationLocked"
             :saving="savingModels"
             confirm-save
+            :replace-both="replaceBoth"
             @save="saveSlotModels('integration', $event)"
           />
         </div>

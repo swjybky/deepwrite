@@ -26,6 +26,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.analysis-model-hint {
+  margin-right: auto;
+  color: var(--text-secondary);
+  font-size: 0.785714rem;
+  line-height: 1.6;
+}
 .analysis-model-panel {
   position: fixed;
   z-index: 900;

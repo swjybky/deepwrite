@@ -69,6 +69,10 @@ export default {
   fallbackOrder: "备选 {index}",
   modelUnavailable: "不可用（{id}）",
   saveModels: "保存模型",
+  saveBothModels: "同时用于通读和整合",
+  modelsHintReplace: "原来的{slot}已不可用。请重新选择并保存，再继续任务。",
+  modelsHintReplaceBoth:
+    "通读和整合模型均不可用。请选择一个新模型用于这两步，保存后可以分别调整。",
   modelsUpdated: "已更新拆解模型配置",
   phaseDoneTag: "已完成",
   modelsHintRunning:

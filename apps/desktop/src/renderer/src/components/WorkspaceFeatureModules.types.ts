@@ -134,6 +134,7 @@ export interface ZhuqueDetectionFeatureModule {
 export interface DwPresetWorkbenchFeatureModule {
   kind: "dw-preset-workbench";
   models: readonly ModelConfig[];
+  defaultModelId: string | null;
 }
 
 export interface MysteryWorkspaceFeatureModule {

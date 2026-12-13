@@ -159,6 +159,7 @@ export const dwPresetT = registerFeatureMessages("dwPreset", {
     testModel: "模型",
     followDefaultModel: "跟随默认模型",
     testModelHint: "工作台里没有主智能体，默认模型就是模型设置里的默认模型。",
+    testFreeDefault: "默认模型是 DeepWrite 免费模型，试运行需要选择其他模型。",
     testNoModels: "还没有配置模型，试运行只会返回本地占位回复。",
     testWorld: "世界包",
     testWorldHint: "手填。需求必填，其余按所选搭配的必填输入补全。",
@@ -429,6 +430,8 @@ export const dwPresetT = registerFeatureMessages("dwPreset", {
     followDefaultModel: "Follow the default model",
     testModelHint:
       "The workbench has no primary agent, so the default model is the one set in model settings.",
+    testFreeDefault:
+      "Your default is a DeepWrite free model. Choose another model for test runs.",
     testNoModels:
       "No model is configured; the test run only returns a local placeholder reply.",
     testWorld: "World pack",

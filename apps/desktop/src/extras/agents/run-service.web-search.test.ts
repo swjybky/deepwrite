@@ -6,6 +6,7 @@ import {
   type CommandResult
 } from "@deepwrite/contracts";
 import type { ExtrasAgentConfigStore } from "./config-store";
+import { managedModel } from "../../main/model-config-store.test-support";
 import { runExtrasAgent, type ExtrasAgentRunDependencies } from "./run-service";
 
 const project = { projectType: "short" as const, projectId: "short_a" };
@@ -127,8 +128,56 @@ function fixture(
       spec: requestAgent.mock.lastCall?.[0]?.payload as Record<string, unknown>
     };
   }
-  return { run, resolve };
+  return { run, resolve, deps, requestAgent };
 }
+
+describe("free models in More Features", () => {
+  const free = { ...managedModel("free"), apiKey: "invalid-test-key" };
+
+  it.each(["chat-normal", "chat-project", "chat-roleplay"] as const)(
+    "keeps the free default available to %s",
+    async (agentId) => {
+      const { deps, run } = fixture();
+      deps.resolveModel = async () => free;
+      const { result, spec } = await run(agentId);
+      expect(result.status).toBe("accepted");
+      expect(spec.runtimeConfig).toMatchObject({ id: free.id });
+    }
+  );
+
+  it("rejects an implicit free default for non-chat tasks before dispatch", async () => {
+    const { deps, requestAgent } = fixture();
+    deps.resolveModel = async () => free;
+    const command = CommandEnvelopeSchema.parse(
+      createEnvelope(
+        "extrasAgent.run",
+        {
+          sessionId: "session",
+          task: {
+            agentId: "style-comparison",
+            profileId: "profile",
+            input: {
+              jobId: "job",
+              referenceText: "Rain",
+              comparisonText: "Snow"
+            }
+          }
+        },
+        {
+          id: "cmd-style",
+          context: { sessionId: "session", correlationId: "style" }
+        }
+      )
+    );
+    if (command.type !== "extrasAgent.run")
+      throw new Error("Wrong fixture command");
+    expect(await runExtrasAgent(deps, command)).toMatchObject({
+      status: "rejected",
+      error: { message: expect.stringContaining("免费模型") }
+    });
+    expect(requestAgent).not.toHaveBeenCalled();
+  });
+});
 
 describe("extras runs and web search", () => {
   it.each(["chat-normal", "chat-project"] as const)(

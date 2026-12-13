@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, watch } from "vue";
+import { extrasModelChoices } from "../../utils/selectableModelSettings";
 import type { ModelConfig } from "@deepwrite/contracts/renderer";
 import AnalysisPageShell from "../analysis-ui/AnalysisPageShell.vue";
 import AnalysisModelSettings from "../analysis-ui/AnalysisModelSettings.vue";
@@ -30,23 +31,19 @@ const emit = defineEmits<{
 const store = useLongMaterialPackStore();
 const startupT = createScopedTranslator("extras.longMaterialPack");
 
-const availableModels = computed(() =>
-  props.models.filter((model) => model.enabled !== false)
+const choices = computed(() =>
+  extrasModelChoices(props.models, props.preferredModelId)
 );
 const selectedModel = computed(() =>
-  availableModels.value.find((model) => model.id === store.guideModelId)
+  choices.value.available.find((model) => model.id === store.guideModelId)
 );
 // The store survives page visits; keep a valid manual choice on return.
 let previousModelId = store.guideModelId;
 watch(
-  () => [availableModels.value, props.preferredModelId] as const,
+  () => [choices.value, store.guideBusy] as const,
   () => {
     if (store.guideBusy || selectedModel.value) return;
-    store.guideModelId =
-      availableModels.value.find((model) => model.id === props.preferredModelId)
-        ?.id ??
-      availableModels.value[0]?.id ??
-      "";
+    store.guideModelId = choices.value.preferred?.id ?? "";
   },
   { immediate: true }
 );
@@ -111,7 +108,7 @@ const canRun = computed(
         <AnalysisModelSettings
           v-model:model-id="store.guideModelId"
           v-model:thinking-level="store.guideThinkingLevel"
-          :models="availableModels"
+          :models="models"
           :disabled="store.guideBusy"
         />
       </div>

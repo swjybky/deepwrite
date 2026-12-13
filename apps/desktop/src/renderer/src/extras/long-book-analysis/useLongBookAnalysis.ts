@@ -1,4 +1,5 @@
 import { editableAgentProfileBaseline } from "../../utils/agentSettingsBaseline";
+import { extrasModelChoices } from "../../utils/selectableModelSettings";
 import { localizedMessage } from "../analysis-ui/localized-text";
 import { presetLabel } from "../analysis-ui/preset-labels";
 import { createScopedTranslator } from "../../i18n";
@@ -146,13 +147,11 @@ export function useLongBookAnalysis(options: {
     models: readonly ModelConfig[],
     defaultModelId?: string
   ): void {
-    configuredModels.value = models;
+    const { available, preferred } = extrasModelChoices(models, defaultModelId);
+    configuredModels.value = available;
     const selected =
-      models.find((model) => model.id === selectedModelId.value) ??
-      (defaultModelId
-        ? models.find((model) => model.id === defaultModelId)
-        : undefined) ??
-      models[0];
+      available.find((model) => model.id === selectedModelId.value) ??
+      preferred;
     if (!selected) {
       selectedModelId.value = "";
       selectedThinkingLevel.value = "off";

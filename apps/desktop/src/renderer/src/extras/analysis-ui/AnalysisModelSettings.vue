@@ -19,6 +19,7 @@ import {
   resolveModelPickerSize
 } from "../../utils/modelSelectOptions";
 import { isTargetInPanel } from "../../utils/panelFocus";
+import { extrasModelChoices } from "../../utils/selectableModelSettings";
 import "./analysis-model-settings.css";
 
 const t = createScopedTranslator("extras");
@@ -45,9 +46,8 @@ const position = ref<{ top: string; left: string; maxHeight?: string }>({
   top: "0px",
   left: "0px"
 });
-const availableModels = computed(() =>
-  props.models.filter((model) => model.enabled !== false)
-);
+const choices = computed(() => extrasModelChoices(props.models));
+const availableModels = computed(() => choices.value.available);
 const selectedModel = computed(() =>
   availableModels.value.find((model) => model.id === props.modelId)
 );
@@ -58,13 +58,18 @@ const thinkingLevels = computed(() => modelThinkingLevels(selectedModel.value));
 const thinkingOptions = computed(() =>
   thinkingLevels.value.map((value) => ({ value, label: thinkingLabel(value) }))
 );
-const summary = computed(() =>
-  t("longBookAnalysis.modelThinkingSummary", {
-    model:
-      selectedModel.value?.label ?? t("longBookAnalysis.modelNotConfigured"),
-    thinking: thinkingLabel(props.thinkingLevel)
-  })
+const placeholder = computed(() =>
+  availableModels.value.length
+    ? t("analysisUi.chooseModel")
+    : t("longBookAnalysis.modelNotConfigured")
 );
+const summary = computed(() => {
+  if (!selectedModel.value) return placeholder.value;
+  return t("longBookAnalysis.modelThinkingSummary", {
+    model: selectedModel.value.label,
+    thinking: thinkingLabel(props.thinkingLevel)
+  });
+});
 
 function reposition(): void {
   if (!open.value || !trigger.value || !panel.value) return;
@@ -198,7 +203,13 @@ onBeforeUnmount(() => {
         :size="15"
       />
       <span v-if="field" class="analysis-model-summary">{{ summary }}</span>
-      <template v-else>{{ t("analysisUi.modelSettings") }}</template>
+      <template v-else>{{
+        t(
+          !selectedModel && choices.hasFreeModels
+            ? "analysisUi.chooseModel"
+            : "analysisUi.modelSettings"
+        )
+      }}</template>
     </button>
     <Teleport to="body">
       <section
@@ -218,10 +229,16 @@ onBeforeUnmount(() => {
           :thinking-level="thinkingLevel"
           :thinking-options="thinkingOptions"
           hides-web-search
-          :placeholder="t('longBookAnalysis.modelNotConfigured')"
+          :placeholder="placeholder"
           @select-model="selectModel"
           @select-thinking="selectThinking"
-        />
+        >
+          <template v-if="choices.hasFreeModels" #footer>
+            <span class="analysis-model-hint">{{
+              t("analysisUi.freeModelHint")
+            }}</span>
+          </template>
+        </ModelPickerPanel>
       </section>
     </Teleport>
   </div>

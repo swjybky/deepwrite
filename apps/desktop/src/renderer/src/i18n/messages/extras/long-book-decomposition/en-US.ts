@@ -73,6 +73,11 @@ export default {
   fallbackOrder: "Fallback {index}",
   modelUnavailable: "Unavailable ({id})",
   saveModels: "Save models",
+  saveBothModels: "Use for both reading and integration",
+  modelsHintReplace:
+    "{slot} is unavailable. Choose and save a new model before continuing.",
+  modelsHintReplaceBoth:
+    "Both models are unavailable. Select a model for both steps. You can adjust each one after saving.",
   modelsUpdated: "Decomposition models updated",
   phaseDoneTag: "Done",
   modelsHintRunning:

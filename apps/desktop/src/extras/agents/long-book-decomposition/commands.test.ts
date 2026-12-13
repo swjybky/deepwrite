@@ -10,6 +10,7 @@ import { handleDecompositionCommands } from "./commands";
 import { decompositionCore } from "./core-bridge";
 import type { ExtrasAgentCommandContext } from "../index";
 import type { ExtrasAgentConfigStore } from "../config-store";
+import { managedModel } from "../../../main/model-config-store.test-support";
 
 vi.mock("electron", () => ({ utilityProcess: { fork: vi.fn() } }));
 import { UtilityCommandTimeoutError } from "../../../main/supervisor";
@@ -87,6 +88,30 @@ function fixture() {
   );
   return { context, config, command, core, coreLong };
 }
+
+it.each([
+  "reading",
+  "integration",
+  "readingFallbacks",
+  "integrationFallbacks"
+] as const)("创建拆解任务时拒绝 %s 中的免费模型", async (slot) => {
+  const f = fixture();
+  if (f.command.type !== "longBookDecomposition.createJob")
+    throw new Error("错误命令");
+  const model = { ...managedModel("free"), apiKey: "invalid-test-key" };
+  const item = { modelId: model.id, thinkingLevel: "off" as const };
+  if (slot === "reading" || slot === "integration")
+    f.command.payload.models[slot] = item;
+  else f.command.payload.models[slot] = [item];
+  f.context.resolveModel = async (id) => (id === model.id ? model : undefined);
+  expect(
+    await handleDecompositionCommands(f.context, f.config, f.command)
+  ).toMatchObject({
+    status: "rejected",
+    error: { message: expect.stringContaining("免费模型") }
+  });
+  expect(f.coreLong).not.toHaveBeenCalled();
+});
 
 it("整书目标准备使用长任务通道，来源确认仍使用普通通道", async () => {
   const f = fixture();

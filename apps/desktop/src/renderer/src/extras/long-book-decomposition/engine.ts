@@ -4,14 +4,13 @@ import {
   assertExtrasAgentBudget,
   decompositionInputBudget,
   type DeepWriteApi,
-  type DecompositionModelsInput,
-  type DecompositionModelSelection,
   type LongBookDecompositionJob,
   type ModelConfig,
   type SystemEventEnvelope
 } from "@deepwrite/contracts/renderer";
 import type { ExtrasAgentTaskHandle } from "../agent-runtime/extrasAgentTask";
 import { createSubagentRunTracker } from "../agent-runtime/subagentRunTracker";
+import { decompositionModelUpdate } from "./model-update";
 import { createDecompositionModelCapacities } from "./model-capacity";
 import {
   decompositionFailureMessage as failureMessage,
@@ -118,48 +117,20 @@ export function createDecompositionEngine(
     current: LongBookDecompositionJob,
     slot: "reading" | "integration"
   ): Promise<boolean> {
+    const update = decompositionModelUpdate(current, models());
+    if (update.needsReading || update.needsIntegration) return false;
     const fallbacks =
       slot === "reading"
-        ? (current.models.readingFallbacks ?? [])
-        : (current.models.integrationFallbacks ?? []);
-    if (!fallbacks.length) return false;
-    const fromModelId =
-      slot === "reading"
-        ? current.models.reading.modelId
-        : current.models.integration.modelId;
-    const pick = ({
-      modelId,
-      thinkingLevel
-    }: DecompositionModelSelection): DecompositionModelSelection => ({
-      modelId,
-      thinkingLevel
-    });
+        ? update.readingFallbacks
+        : update.integrationFallbacks;
+    const fromModelId = current.models[slot].modelId;
     for (let index = 0; index < fallbacks.length; index++) {
       const candidate = fallbacks[index]!;
-      if (!models().some(({ id }) => id === candidate.modelId)) continue;
-      const remaining = fallbacks.slice(index + 1).map(pick);
-      const otherFallbacks =
-        slot === "reading"
-          ? current.models.integrationFallbacks?.map(pick)
-          : current.models.readingFallbacks?.map(pick);
-      const nextModels: DecompositionModelsInput =
-        slot === "reading"
-          ? {
-              reading: pick(candidate),
-              integration: pick(current.models.integration),
-              ...(remaining.length ? { readingFallbacks: remaining } : {}),
-              ...(otherFallbacks?.length
-                ? { integrationFallbacks: otherFallbacks }
-                : {})
-            }
-          : {
-              reading: pick(current.models.reading),
-              integration: pick(candidate),
-              ...(otherFallbacks?.length
-                ? { readingFallbacks: otherFallbacks }
-                : {}),
-              ...(remaining.length ? { integrationFallbacks: remaining } : {})
-            };
+      const nextModels = update.replace(
+        slot,
+        candidate,
+        fallbacks.slice(index + 1)
+      );
       try {
         refreshSequence++;
         job.value = await api().longBookDecomposition.updateModels({

@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import {
   DW_PRESET_WORLD_INPUTS,
-  isTextGenerationModel,
   type DwPreset,
   type DwPresetSegment,
   type ModelConfig
 } from "@deepwrite/contracts/renderer";
-import { computed, nextTick, ref, useId } from "vue";
+import { computed, nextTick, ref, useId, watch } from "vue";
 import AppIcon from "../../components/AppIcon.vue";
 import PopupSelect from "../../components/PopupSelect.vue";
 import { uiMessage } from "../../ui-feedback";
+import { extrasModelChoices } from "../../utils/selectableModelSettings";
 import AnalysisModelSettings from "../analysis-ui/AnalysisModelSettings.vue";
 import { eventValue } from "./dwPresetDraft";
 import { copyText, dwPresetT as t } from "./dwPresetLabels";
@@ -27,6 +27,7 @@ const props = defineProps<{
   preset: DwPreset;
   test: DwPresetTest;
   models: readonly ModelConfig[];
+  defaultModelId: string | null;
 }>();
 const emit = defineEmits<{ change: [preset: DwPreset] }>();
 
@@ -57,10 +58,21 @@ const overridesOpen = ref(false);
 const sampleEditing = ref(false);
 const sampleName = ref("");
 
-const available = computed(() =>
-  props.models.filter(
-    (model) => model.enabled !== false && isTextGenerationModel(model)
-  )
+const choices = computed(() =>
+  extrasModelChoices(props.models, props.defaultModelId)
+);
+const available = computed(() => choices.value.available);
+watch(
+  () => choices.value.defaultBlocked,
+  (blocked) => {
+    if (blocked) props.test.followDefaultModel.value = false;
+  },
+  { immediate: true }
+);
+const modelReady = computed(() =>
+  props.test.followDefaultModel.value
+    ? !choices.value.defaultBlocked
+    : available.value.some(({ id }) => id === props.test.modelId.value)
 );
 const modeOptions = computed(() =>
   props.preset.modes.map(({ id, name }) => ({ value: id, label: name }))
@@ -160,11 +172,17 @@ function selectModel(id: string): void {
 
 function useDefaultModel(follow: boolean): void {
   props.test.followDefaultModel.value = follow;
-  if (!follow && !props.test.modelId.value && available.value[0])
+  if (
+    !follow &&
+    !choices.value.defaultBlocked &&
+    !props.test.modelId.value &&
+    available.value[0]
+  )
     selectModel(available.value[0].id);
 }
 
 function run(slot: 0 | 1): void {
+  if (!modelReady.value) return;
   view.value = "results";
   void props.test.run(slot, available.value);
 }
@@ -230,6 +248,7 @@ function seconds(card: TestRunCard): string {
               role="radio"
               :aria-checked="test.followDefaultModel.value"
               :class="{ 'is-selected': test.followDefaultModel.value }"
+              :disabled="choices.defaultBlocked"
               @click="useDefaultModel(true)"
             >
               {{ t("modelDefault") }}
@@ -249,14 +268,17 @@ function seconds(card: TestRunCard): string {
         <AnalysisModelSettings
           v-if="!test.followDefaultModel.value && available.length"
           field
-          :models="available"
+          :models="models"
           :model-id="test.modelId.value"
           :thinking-level="test.thinkingLevel.value"
           :label="t('testModel')"
           @update:model-id="selectModel"
           @update:thinking-level="test.thinkingLevel.value = $event"
         />
-        <p v-if="!available.length" class="dw-warning">
+        <p v-if="choices.defaultBlocked && !modelReady" class="dw-warning">
+          {{ t("testFreeDefault") }}
+        </p>
+        <p v-else-if="!available.length" class="dw-warning">
           {{ t("testNoModels") }}
         </p>
         <div class="dw-strip-row">
@@ -395,7 +417,7 @@ function seconds(card: TestRunCard): string {
         <button
           type="button"
           class="dw-primary-button"
-          :disabled="test.running.value || !test.available"
+          :disabled="test.running.value || !test.available || !modelReady"
           @click="run(0)"
         >
           <AppIcon name="sparkles" :size="14" />{{
@@ -405,7 +427,7 @@ function seconds(card: TestRunCard): string {
         <button
           type="button"
           class="dw-button"
-          :disabled="test.running.value || !test.finished.value"
+          :disabled="test.running.value || !test.finished.value || !modelReady"
           @click="run(1)"
         >
           {{ t("testCompare") }}
