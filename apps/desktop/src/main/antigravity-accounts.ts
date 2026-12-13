@@ -5,13 +5,9 @@ import {
   type AntigravityAccountRecord
 } from "@deepwrite/contracts";
 import { isRecord } from "@deepwrite/shared";
-import {
-  readJsonIfExists,
-  writeFileAtomic,
-  writeJsonAtomic
-} from "@deepwrite/shared/node";
+import { readJsonIfExists, writeJsonAtomic } from "@deepwrite/shared/node";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm } from "node:fs/promises";
+import { mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { readAntigravityAccountEmail } from "../utilities/antigravity-account-email";
@@ -54,14 +50,24 @@ export async function discardStage(paths: AccountPaths) {
 // Keep the one-shot copy in staging so an interrupted query is cleaned on restart.
 export async function prepareUsageHome(
   accountHome: string,
-  stage: AccountPaths
+  stage: AccountPaths,
+  expectedEmail?: string
 ) {
-  const token = await readFile(accountTokenPath(accountHome)).catch(
-    () => undefined
-  );
-  if (!token) return undefined;
+  const token = await readJsonIfExists(accountTokenPath(accountHome));
+  if (token === undefined) return undefined;
+  if (!isRecord(token)) throw new Error("Invalid Antigravity credential");
+  // A previous file login may remain after switching to a different keyring account.
+  const email = AntigravityAccountEmailSchema.safeParse(
+    token.id_token_email
+  ).data;
+  if (
+    expectedEmail &&
+    email &&
+    email.toLowerCase() !== expectedEmail.toLowerCase()
+  )
+    return undefined;
   const gemini = join(stage.home, ".gemini");
-  await writeFileAtomic(
+  await writeJsonAtomic(
     join(gemini, "antigravity-cli", "antigravity-oauth-token"),
     token,
     privateDirectory

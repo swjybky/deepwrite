@@ -394,6 +394,8 @@ export class AntigravitySetup {
         ...(nextEmail ? { email: nextEmail } : {})
       };
       await this.accounts.save(account);
+      // A request started before login or verification used the old credentials.
+      if (options.lastVerifiedAt) this.fetchingUsage = undefined;
     });
     this.accountWrites = saved.catch(() => undefined);
     return saved;
@@ -570,33 +572,45 @@ export class AntigravitySetup {
     if (this.detecting) await this.detecting;
     else if (!this.executable) await this.detectExecutable();
     this.requireEnabled();
-    const paths = this.isolatedAccount;
     if (this.fetchingUsage) return this.fetchingUsage;
     const executable = this.executable;
     if (!executable || executable.state === "missing")
       return { state: "failed", reason: "not_installed" };
-    if (executable.state === "too_old" || (paths && !this.supportsAccounts))
+    const system = this.accounts.activeId === "system";
+    const supportsFiles = this.supportsAccounts;
+    if (executable.state === "too_old" || (!system && !supportsFiles))
       return { state: "failed", reason: "unsupported" };
-    const request = (async () => {
-      const useSystemProxy = this.useSystemProxy;
-      const proxyUrl = await this.resolveProxy();
-      const query =
-        this.options.queryUsage ??
-        ((path: string, resolvedProxy?: string) =>
-          queryAntigravityUsage(path, {
-            account: paths
-              ? { home: paths.home, stage: this.accounts.stage() }
+    const { home } = this.accounts.active;
+    const { state, email } = this.account;
+    const useSystemProxy = this.useSystemProxy;
+    const request = this.resolveProxy()
+      .then(async (proxyUrl) => {
+        const query = () =>
+          this.options.queryUsage?.(executable.path, proxyUrl) ??
+          queryAntigravityUsage(executable.path, {
+            account: supportsFiles
+              ? { home, stage: this.accounts.stage(), system, email }
               : undefined,
             env: this.options.env,
             platform: this.options.platform,
-            proxyUrl: resolvedProxy,
+            proxyUrl,
             useSystemProxy,
             now: this.now
-          }));
-      return query(executable.path, proxyUrl);
-    })().finally(() => {
-      if (this.fetchingUsage === request) this.fetchingUsage = undefined;
-    });
+          });
+        const result = await query();
+        // The CLI can briefly report no login while it refreshes the credential.
+        if (
+          result.state === "failed" &&
+          result.reason === "sign_in_required" &&
+          state === "signed_in" &&
+          this.fetchingUsage === request
+        )
+          return query();
+        return result;
+      })
+      .finally(() => {
+        if (this.fetchingUsage === request) this.fetchingUsage = undefined;
+      });
     this.fetchingUsage = request;
     return request;
   }

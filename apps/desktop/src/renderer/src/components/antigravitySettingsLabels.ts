@@ -105,6 +105,7 @@ export const antigravitySettingsT = registerFeatureMessages(
       quotaNotInstalled: "请先安装 Antigravity CLI",
       quotaUnsupported: "当前 Antigravity CLI 版本不支持查看额度，请先更新",
       quotaSignInRequired: "尚未登录 Antigravity，请先登录 Google 账号",
+      quotaAuthFailed: "额度查询未能验证当前账号，请点击「检测」重试",
       quotaTimeout: "获取额度超时，请稍后重试",
       quotaNetwork: "网络或代理异常，无法获取额度",
       quotaParseFailed: "额度数据解析失败，请稍后重试",
@@ -221,6 +222,8 @@ export const antigravitySettingsT = registerFeatureMessages(
         "This Antigravity CLI version doesn't support quota checks. Update it first",
       quotaSignInRequired:
         "Not signed in to Antigravity. Sign in to Google first",
+      quotaAuthFailed:
+        "Could not verify the current account for quota access. Select Check to retry",
       quotaTimeout: "Quota request timed out. Try again",
       quotaNetwork: "Network or proxy issue prevented fetching quota",
       quotaParseFailed: "Could not parse quota response. Try again",

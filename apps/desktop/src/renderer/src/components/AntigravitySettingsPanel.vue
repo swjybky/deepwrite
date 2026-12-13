@@ -47,10 +47,15 @@ const loginOpen = ref(false);
 const isolatedLogin = ref(false);
 const accounts = computed(() => setup.value?.accounts);
 const activeId = computed(() => accounts.value?.activeId ?? "system");
+const activeProfile = computed(
+  () =>
+    accounts.value?.profiles.find((p) => p.id === activeId.value) ??
+    setup.value?.account
+);
 const activeLabel = computed(() =>
   activeId.value === "system"
     ? t("systemAccount")
-    : (accounts.value?.profiles.find((p) => p.id === activeId.value)?.email ??
+    : (activeProfile.value?.email ??
       t("privateAccount", { id: activeId.value.slice(0, 6) }))
 );
 const otherAccounts = computed(
@@ -412,7 +417,11 @@ const usageErrorTone = computed(() =>
 
 const usageErrorText = computed(() => {
   if (!usageError.value) return "";
-  const reason = t(usageFailureKeys[usageError.value]);
+  const reason =
+    usageError.value === "sign_in_required" &&
+    accountState.value === "signed_in"
+      ? t("quotaAuthFailed")
+      : t(usageFailureKeys[usageError.value]);
   return usageData.value
     ? t("quotaKept", {
         reason,
@@ -479,20 +488,25 @@ async function refreshUsage() {
 }
 
 watch(
-  [
-    active,
-    executableState,
-    accountState,
-    activeId,
-    () => account.value?.lastLoginAt
-  ],
-  ([isActive, execState, accState, id, loginAt], previous) => {
+  [active, executableState, accountState, activeId, activeProfile],
+  (
+    [isActive, execState, accState, id, profile],
+    [wasActive, , previousState, previousId, previous]
+  ) => {
     const changed =
-      previous.length > 0 && (id !== previous[3] || loginAt !== previous[4]);
-    if (!isActive || changed) {
+      wasActive &&
+      (id !== previousId ||
+        profile?.lastLoginAt !== previous?.lastLoginAt ||
+        profile?.email !== previous?.email);
+    const verified =
+      accState === "signed_in" &&
+      (previousState !== "signed_in" ||
+        profile?.lastVerifiedAt !== previous?.lastVerifiedAt);
+    const clear = !isActive || changed || accState === "signed_out";
+    if (clear || (verified && (usageLoading.value || usageError.value))) {
       usageAutoRequested = false;
       usageRequestSeq += 1;
-      usageData.value = null;
+      if (clear) usageData.value = null;
       usageError.value = null;
       usageLoading.value = false;
       if (!isActive) {
@@ -502,7 +516,11 @@ watch(
       }
     }
     if (usageAutoRequested) return;
-    if (execState === "ready" && accState !== "signed_out") {
+    if (
+      execState === "ready" &&
+      accState !== "signed_out" &&
+      accState !== "checking"
+    ) {
       usageAutoRequested = true;
       void refreshUsage();
     }
@@ -978,6 +996,7 @@ onUnmounted(() => {
                 :disabled="
                   !active ||
                   usageLoading ||
+                  accountChecking ||
                   detecting ||
                   installing ||
                   loginBusy ||

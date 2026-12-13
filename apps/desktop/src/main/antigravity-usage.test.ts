@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AntigravityAccounts, seedRefreshToken } from "./antigravity-accounts";
@@ -414,6 +414,63 @@ describe("queryAntigravityUsage", () => {
     expect(passedEnv).not.toHaveProperty("all_proxy");
   });
 });
+
+it.each([
+  { system: true, email: undefined, source: "keyring" },
+  { system: true, email: "previous@example.com", source: "keyring" },
+  { system: true, email: "Writer@example.com", source: "file" },
+  { system: false, email: "", source: "file" },
+  { system: false, email: undefined, source: "none" },
+  { system: false, email: "previous@example.com", source: "none" }
+])(
+  "selects $source for usage with system=$system and ACP email=$email",
+  async ({ system, email, source }) => {
+    const root = await mkdtemp(join(tmpdir(), "dw-usage-test-"));
+    try {
+      const store = new AntigravityAccounts(root);
+      const profile = system ? store.active : store.stage();
+      if (email !== undefined) {
+        await seedRefreshToken(profile, "fake-refresh");
+        const credential = JSON.parse(await readFile(profile.token, "utf8"));
+        await writeFile(
+          profile.token,
+          JSON.stringify({ ...credential, id_token_email: email })
+        );
+      }
+      const stage = store.stage();
+      const run = vi.fn<AntigravityUsageRunner>(async () => ({
+        stdout: realCliFixture,
+        stderr: ""
+      }));
+      const result = await queryAntigravityUsage("fake", {
+        account: {
+          home: profile.home,
+          stage,
+          system,
+          email: "writer@example.com"
+        },
+        env: { HOME: root },
+        run
+      });
+      if (source === "none") {
+        expect(result).toEqual({ state: "failed", reason: "sign_in_required" });
+        expect(run).not.toHaveBeenCalled();
+      } else {
+        expect(result.state).toBe("ready");
+        const env = run.mock.calls[0]?.[2].env;
+        expect(env?.HOME).toBe(source === "file" ? stage.home : root);
+        expect(env?.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe(
+          source === "file" ? "1" : undefined
+        );
+      }
+      await expect(readFile(stage.root)).rejects.toMatchObject({
+        code: "ENOENT"
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+);
 
 it("runs usage with a disposable copy of only the selected credential and cleans up on failure", async () => {
   const root = await mkdtemp(join(tmpdir(), "dw-usage-test-"));

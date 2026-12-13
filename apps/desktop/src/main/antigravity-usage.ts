@@ -39,7 +39,14 @@ export type AntigravityUsageRunner = (
 ) => Promise<{ stdout: string; stderr: string }>;
 
 export interface QueryAntigravityUsageOptions {
-  account?: { home: string; stage: AccountPaths } | undefined;
+  account?:
+    | {
+        home: string;
+        stage: AccountPaths;
+        system?: boolean;
+        email?: string | undefined;
+      }
+    | undefined;
   env?: NodeJS.ProcessEnv | undefined;
   platform?: NodeJS.Platform | undefined;
   tmp?: string | undefined;
@@ -226,9 +233,15 @@ export async function queryAntigravityUsage(
   const { account } = options;
   try {
     if (account) {
-      const isolated = await prepareUsageHome(account.home, account.stage);
-      if (!isolated) return { state: "failed", reason: "sign_in_required" };
-      Object.assign(runOptions.env, isolated);
+      const isolated = await prepareUsageHome(
+        account.home,
+        account.stage,
+        account.email
+      );
+      // Only the system profile can also be signed in via the OS keyring.
+      if (isolated) Object.assign(runOptions.env, isolated);
+      else if (!account.system)
+        return { state: "failed", reason: "sign_in_required" };
     }
     const { stdout } = run
       ? await run(executable, ["usage", "--json"], runOptions)

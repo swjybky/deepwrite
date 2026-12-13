@@ -5,6 +5,7 @@ import {
   DW_PRESET_FORMAT,
   DW_PRESET_SCHEMA_VERSION,
   type AntigravitySetupState,
+  type AntigravityUsageResult,
   type CommandEnvelope,
   type CommandResult,
   type DwPreset
@@ -1339,6 +1340,62 @@ it("handles antigravity.usage across disabled, missing, too_old, and concurrent 
     payload
   });
   await expect(second).resolves.toEqual(payload);
+});
+
+it("does not reuse or retry a pending quota request after re-verification", async () => {
+  let resolveOld!: (result: AntigravityUsageResult) => void;
+  const ready = { state: "ready" as const, fetchedAt, groups: [] };
+  const queryUsage = vi
+    .fn<() => Promise<AntigravityUsageResult>>()
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveOld = resolve;
+      })
+    )
+    .mockResolvedValue(ready);
+  const { setup } = setupFixture({ queryUsage });
+  setup.setEnabled(true);
+  await setup.verifyAccount();
+  const old = setup.usage();
+  await vi.waitFor(() => expect(queryUsage).toHaveBeenCalledOnce());
+  await setup.verifyAccount();
+  const fresh = setup.usage();
+  await vi.waitFor(() => expect(queryUsage).toHaveBeenCalledTimes(2));
+  resolveOld({ state: "failed", reason: "sign_in_required" });
+  await old;
+  await expect(fresh).resolves.toEqual(ready);
+  expect(queryUsage).toHaveBeenCalledTimes(2);
+});
+
+it("retries a transient usage sign-in failure once only for a signed-in account", async () => {
+  const denied = {
+    state: "failed" as const,
+    reason: "sign_in_required" as const
+  };
+  const ready = { state: "ready" as const, fetchedAt, groups: [] };
+  const queryUsage = vi
+    .fn<() => Promise<AntigravityUsageResult>>()
+    .mockResolvedValueOnce(denied)
+    .mockResolvedValueOnce(denied)
+    .mockResolvedValueOnce(ready)
+    .mockResolvedValue(denied);
+  const { setup } = setupFixture({ queryUsage });
+  setup.setEnabled(true);
+  await expect(setup.usage()).resolves.toEqual(denied);
+  expect(queryUsage).toHaveBeenCalledOnce();
+  await setup.verifyAccount();
+  await expect(Promise.all([setup.usage(), setup.usage()])).resolves.toEqual([
+    ready,
+    ready
+  ]);
+  expect(queryUsage).toHaveBeenCalledTimes(3);
+  await expect(setup.usage()).resolves.toEqual(denied);
+  expect(queryUsage).toHaveBeenCalledTimes(5);
+  const offline = { state: "failed" as const, reason: "network" as const };
+  queryUsage.mockResolvedValueOnce(offline);
+  await expect(setup.usage()).resolves.toEqual(offline);
+  expect(queryUsage).toHaveBeenCalledTimes(6);
+  expect((await setup.setupState()).account.state).toBe("signed_in");
 });
 
 it("toggles system proxy resolution across catalog, account verification, usage, login, and ACP runs", async () => {
