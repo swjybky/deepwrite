@@ -9,6 +9,7 @@
 - `external-relay-pair` 在「对外 MCP（实验性）」启用远程访问，核对转发服务，配对，查看在线状态、心跳和客户端配置。
 - `external-relay-approve` 在本机确认首次远程访问与单次操作，在面板撤销批准、断开或重新连接。
 - `external-panel-inspect` 打开「设置 → 外部智能体」，核对总开关、7 个客户端接入方式标签、已允许列表与最近操作记录。
+- `external-http-mcp` 「HTTP 接入」卡片：开关打开时显示 `http://127.0.0.1:<端口>/mcp` 与打码令牌（显示/复制/重新生成）；端口和令牌存于 `profile/config/external-control-http.json`（dwtest 实例端口通常为 39218，被占用时随机）。用 MCP SDK 客户端以 `deepwrite-dwtest` 作为 clientInfo 名称连接（避免触发原生批准框），核对 `get_app_status`；重新生成后旧令牌返回 401。确认框是 `alertdialog`，确认按钮用 `--role button --name 重新生成令牌 --exact --nth 1`（`--dialog` 找不到它）。
 - `external-revoke-client` 对非 `deepwrite-dwtest` 的已允许客户端点击「撤销」，列表与 `external-control.json` 同步移除。
 - `external-trash-restore` 外部智能体通过 `manage_work` 删除作品后，在「回收站」点「恢复」，作品回到列表且从 `list_trash` 消失。
 - `external-work-structure` 外部 MCP 读写短篇、剧本、长篇结构，校验全局剧情阶段、版本冲突、长篇影响确认和恢复。

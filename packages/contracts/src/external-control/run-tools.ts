@@ -293,4 +293,5 @@ export interface ExternalControlPreloadApi {
   restoreTrash(trashId: string): Promise<ExternalControlOverview>;
   emptyTrash(): Promise<ExternalControlOverview>;
   installSkill(targetId: string): Promise<ExternalControlOverview>;
+  rotateHttpToken(): Promise<ExternalControlOverview>;
 }

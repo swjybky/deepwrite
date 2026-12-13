@@ -1,4 +1,8 @@
-import { listMcpTools, mcpToolResult } from "./mcp-tools";
+import {
+  listMcpTools,
+  MCP_SERVER_INSTRUCTIONS,
+  mcpToolResult
+} from "./mcp-tools";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -37,8 +41,7 @@ const server = new Server(
   { name: "deepwrite", version },
   {
     capabilities: { tools: {} },
-    instructions:
-      "Operates the user's running DeepWrite writing app. Call get_app_status first; DeepWrite starts automatically when it is not running. Call restart_app if DeepWrite needs to restart; the bridge waits and reconnects automatically. For writing and planning, prefer run_agent so DeepWrite's own agent does the work; use the direct write and structure tools only when the user explicitly asks for that direct operation."
+    instructions: MCP_SERVER_INSTRUCTIONS
   }
 );
 

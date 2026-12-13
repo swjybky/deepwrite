@@ -10,6 +10,7 @@ import {
 } from "@deepwrite/contracts/external-control";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
+import { z } from "zod";
 import type { CommandEnvelope, CommandResult } from "@deepwrite/contracts";
 import { auditTarget, createAuditLog } from "./audit-log";
 import { bridgeClientConfigs, type BridgeConnection } from "./client-configs";
@@ -24,10 +25,17 @@ import type { ExternalControlPaths } from "./control-paths";
 import {
   ensurePrivateDirectory,
   readExternalControlState,
+  readPrivateJson,
   removePrivateStateFile,
+  writePrivateJson,
   writeExternalControlState
 } from "./control-state-file";
 import { ExternalControlError } from "./errors";
+import {
+  createExternalControlHttpServer,
+  type ExternalControlHttpServer
+} from "./http-server";
+import { MCP_SERVER_INSTRUCTIONS } from "./mcp-tools";
 import {
   callExternalControlTool,
   type ExternalControlAppState
@@ -51,6 +59,13 @@ const ACTIVITY_ENTRIES = 50;
 const RECOVERY_DELAYS_MS = [500, 2_000, 5_000] as const;
 const MAX_RECOVERY_ATTEMPTS = 5;
 
+/** Kept between starts so a client's saved URL and token keep working. */
+const HttpSettingsSchema = z.object({
+  version: z.literal(1),
+  port: z.number().int().min(1).max(65535),
+  token: z.string().min(32).max(256)
+});
+
 interface ExternalControlOptions {
   configurationDirectory?: () => string;
   paths: ExternalControlPaths;
@@ -59,6 +74,8 @@ interface ExternalControlOptions {
   confirmClient(client: ExternalControlClient): Promise<boolean>;
   homeDirectory: string;
   connection(): BridgeConnection;
+  /** Serves MCP over HTTP on 127.0.0.1 beside the socket when given. */
+  http?: { preferredPort: number };
   pid?: number;
   createToken?: () => string;
   now?: () => string;
@@ -110,6 +127,8 @@ export function createExternalControl(options: ExternalControlOptions) {
   let updating = false;
   let restarting = false;
   let server: ExternalControlServer | undefined;
+  let httpServer: ExternalControlHttpServer | undefined;
+  let httpToken: string | undefined;
   let queue: Promise<void> = Promise.resolve();
   let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
   let recoveryAttempts = 0;
@@ -139,10 +158,61 @@ export function createExternalControl(options: ExternalControlOptions) {
     recoveryTimer.unref();
   }
 
+  const httpSettingsFile = () =>
+    join(
+      options.configurationDirectory?.() ?? options.app.dataDirectory(),
+      "config",
+      "external-control-http.json"
+    );
+
+  async function stopHttp(): Promise<void> {
+    const running = httpServer;
+    httpServer = undefined;
+    httpToken = undefined;
+    await running?.stop().catch(() => undefined);
+  }
+
+  /** The socket bridge keeps working if this port cannot be opened. */
+  async function startHttp(rotate = false): Promise<void> {
+    if (!options.http) return;
+    await stopHttp();
+    try {
+      const saved = await readPrivateJson(
+        httpSettingsFile(),
+        HttpSettingsSchema
+      );
+      const token = (!rotate && saved?.token) || createToken();
+      const created = createExternalControlHttpServer({
+        port: saved?.port ?? options.http.preferredPort,
+        token,
+        version: options.app.appVersion,
+        instructions: MCP_SERVER_INSTRUCTIONS,
+        authorize: approval.authorize,
+        handleCall
+      });
+      await created.start();
+      httpServer = created;
+      httpToken = token;
+      if (saved?.port !== created.port || saved.token !== token)
+        await writePrivateJson(httpSettingsFile(), {
+          version: 1,
+          port: created.port,
+          token
+        });
+    } catch (error: unknown) {
+      warn(
+        `DeepWrite external control HTTP server could not start: ${
+          error instanceof Error ? error.message : "unknown"
+        }`
+      );
+      await stopHttp();
+    }
+  }
+
   async function stopServer(): Promise<void> {
     const running = server;
     server = undefined;
-    await running?.stop();
+    await Promise.all([running?.stop(), stopHttp()]);
   }
 
   async function handleCall(
@@ -182,6 +252,8 @@ export function createExternalControl(options: ExternalControlOptions) {
   }
 
   async function overview(): Promise<ExternalControlOverview> {
+    // A switch flip just before this read settles first, so HTTP shows truly.
+    await queue;
     const [clients, records, activity, skillTargets] = await Promise.all([
       approval.list(),
       trash.list(),
@@ -205,6 +277,10 @@ export function createExternalControl(options: ExternalControlOptions) {
         result
       })),
       configs: bridgeClientConfigs(options.connection()),
+      http:
+        httpServer && httpToken
+          ? { url: httpServer.url, token: httpToken }
+          : null,
       skillTargets
     });
   }
@@ -251,7 +327,7 @@ export function createExternalControl(options: ExternalControlOptions) {
     server = created;
     recoveryAttempts = 0;
     clearRecovery();
-    await Promise.all([trash.purgeExpired(), audit.trim()]);
+    await Promise.all([trash.purgeExpired(), audit.trim(), startHttp()]);
     await writeExternalControlState(options.paths.stateFile, {
       ...identity,
       status: "ready",
@@ -378,8 +454,17 @@ export function createExternalControl(options: ExternalControlOptions) {
         if (command.type === "externalControl.revokeClient") {
           await approval.revoke(command.payload.name);
           server?.disconnectClient(command.payload.name);
+          httpServer?.disconnectClient(command.payload.name);
         } else if (command.type === "externalControl.emptyTrash") {
           await trash.clear();
+        } else if (command.type === "externalControl.rotateHttpToken") {
+          if (!httpServer)
+            throw new ExternalControlError(
+              "external.disabled",
+              "请先打开外部智能体开关。"
+            );
+          queue = queue.then(() => startHttp(true));
+          await queue;
         } else if (command.type === "externalControl.installSkill") {
           await installSkill(options.homeDirectory, command.payload.targetId);
         } else if (command.type === "externalControl.restoreTrash") {

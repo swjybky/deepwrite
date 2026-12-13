@@ -10,7 +10,8 @@ function settingsCommand(
     | "externalControl.revokeClient"
     | "externalControl.restoreTrash"
     | "externalControl.emptyTrash"
-    | "externalControl.installSkill",
+    | "externalControl.installSkill"
+    | "externalControl.rotateHttpToken",
   payload: Record<string, string>
 ): Promise<ExternalControlOverview> {
   return callCommand<ExternalControlOverview>(
@@ -39,5 +40,6 @@ export const externalControl: ExternalControlPreloadApi = {
     settingsCommand("externalControl.restoreTrash", { trashId }),
   emptyTrash: () => settingsCommand("externalControl.emptyTrash", {}),
   installSkill: (targetId) =>
-    settingsCommand("externalControl.installSkill", { targetId })
+    settingsCommand("externalControl.installSkill", { targetId }),
+  rotateHttpToken: () => settingsCommand("externalControl.rotateHttpToken", {})
 };

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { deepwriteApi } from "../../api/deepwrite";
 import type { ExternalControlOverview } from "@deepwrite/contracts/renderer";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import DeleteLongDraftSectionDialog from "../../components/DeleteLongDraftSectionDialog.vue";
+import ExternalControlHttpCard from "./ExternalControlHttpCard.vue";
 import { createScopedTranslator, locale } from "../../i18n";
 import { getErrorPayload } from "../../i18n/errors";
 import { uiMessage } from "../../ui-feedback";
@@ -105,6 +106,11 @@ async function downloadSkill(): Promise<void> {
 }
 
 onMounted(() => void run("load", () => api().overview()));
+// The HTTP endpoint starts and stops with the switch.
+watch(
+  () => props.externalControlEnabled,
+  () => void run("load", () => api().overview())
+);
 </script>
 
 <template>
@@ -159,6 +165,16 @@ onMounted(() => void run("load", () => api().overview()));
           </template>
         </div>
       </div>
+
+      <h2 class="settings-group-title">{{ t("httpTitle") }}</h2>
+      <p class="external-control-intro">{{ t("httpIntro") }}</p>
+      <ExternalControlHttpCard
+        :http="overview.http"
+        :rotating="pendingKey === 'rotateHttp'"
+        @rotate="
+          run('rotateHttp', () => api().rotateHttpToken(), t('httpRotated'))
+        "
+      />
 
       <h2 class="settings-group-title">{{ t("skillTitle") }}</h2>
       <div class="settings-card">

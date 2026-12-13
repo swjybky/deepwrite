@@ -65,6 +65,14 @@ export const ExternalControlOverviewSchema = z
         })
         .strict()
     ),
+    /** Streamable HTTP endpoint on 127.0.0.1; null while it is not serving. */
+    http: z
+      .object({
+        url: z.string().url(),
+        token: z.string().min(1)
+      })
+      .strict()
+      .nullable(),
     skillTargets: z.array(
       z
         .object({
@@ -103,7 +111,8 @@ export const ExternalControlSettingsCommandSchemas = [
   commandEnvelope(
     "externalControl.installSkill",
     z.object({ targetId: z.string().min(1).max(40) }).strict()
-  )
+  ),
+  commandEnvelope("externalControl.rotateHttpToken", z.object({}).strict())
 ] as const;
 
 const SETTINGS_COMMAND_TYPES = new Set<string>(

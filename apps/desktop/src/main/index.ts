@@ -496,6 +496,8 @@ type CommandRoute = (
 let commandRoute: CommandRoute | undefined;
 const externalControl = createExternalControl({
   configurationDirectory: () => configurationPath,
+  // Development and packaged builds each keep their own default port.
+  http: { preferredPort: app.isPackaged ? 39217 : 39218 },
   paths: resolveExternalControlPaths({
     homeDirectory: app.getPath("home"),
     packaged: app.isPackaged,

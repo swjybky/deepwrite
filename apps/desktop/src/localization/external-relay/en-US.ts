@@ -55,11 +55,6 @@ export default {
   copy: "Copy",
   copied: "Copied.",
   copyFailed: "Copy failed. Select the text manually.",
-  clientConfig: "Client setup",
-  configHint:
-    "Paste this command into a terminal to add DeepWrite to the client.",
-  claude: "Claude Code",
-  codex: "Codex",
   disconnect: "Disconnect",
   reconnect: "Reconnect",
   unbind: "Release this computer",

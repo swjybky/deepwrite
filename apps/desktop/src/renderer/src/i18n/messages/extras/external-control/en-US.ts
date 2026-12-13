@@ -12,6 +12,26 @@ export default {
   copy: "Copy",
   copied: "Copied.",
   copyFailed: "Could not copy. Select the text by hand.",
+  httpTitle: "HTTP access",
+  httpIntro:
+    "Agents that support remote MCP can connect to this address directly, with no bridge process.",
+  httpName: "MCP address (Streamable HTTP)",
+  httpDescription:
+    "Shares the same tools, approvals and trash as the setup above.",
+  httpOnline: "Running · this computer only",
+  httpOffline: "Off",
+  httpOffHint:
+    "Turn on external agents above to see the HTTP address and access token here.",
+  httpUrl: "Address",
+  httpToken: "Token",
+  httpShowToken: "Show",
+  httpHideToken: "Hide",
+  httpSafety:
+    "Listens on 127.0.0.1 only; other devices cannot reach it. The token grants control of DeepWrite, so keep it private.",
+  httpRotate: "Regenerate token",
+  httpRotateConfirm:
+    "The old token stops working at once, and connected agents need the new one. Continue?",
+  httpRotated: "Token regenerated.",
   skillTitle: "Guide Skill",
   skillHint: "Teaches agents how to operate DeepWrite safely",
   install: "Install",

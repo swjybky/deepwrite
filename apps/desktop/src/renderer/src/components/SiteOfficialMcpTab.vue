@@ -22,7 +22,6 @@ const busy = ref(false);
 const loadFailed = ref(false);
 const code = ref("");
 const token = ref("");
-const client = ref<"claude" | "codex">("claude");
 const clock = ref(Date.now());
 let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -72,13 +71,6 @@ const connected = computed(() =>
   ["online", "connecting", "backoff"].includes(relay.value?.status ?? "")
 );
 const shownToken = computed(() => token.value || "dwc_••••••••");
-function command(secret: string) {
-  const url = state.value?.mcpUrl ?? "";
-  return client.value === "claude"
-    ? `claude mcp add --transport http deepwrite ${url} --header "Authorization: Bearer ${secret}"`
-    : `DEEPWRITE_MCP_TOKEN=${secret} codex mcp add deepwrite --url ${url} --bearer-token-env-var DEEPWRITE_MCP_TOKEN`;
-}
-
 async function refresh() {
   try {
     await Promise.all([
@@ -381,34 +373,6 @@ async function copy(read: () => string | Promise<string>) {
           </button>
         </dd>
       </dl>
-      <div class="mcp-config">
-        <div class="mcp-config-head">
-          <strong>{{ t("clientConfig") }}</strong>
-          <div class="mcp-segment" role="group" :aria-label="t('clientConfig')">
-            <button
-              v-for="option in ['claude', 'codex'] as const"
-              :key="option"
-              type="button"
-              :class="{ 'is-active': client === option }"
-              :aria-pressed="client === option"
-              @click="client = option"
-            >
-              {{ t(option) }}
-            </button>
-          </div>
-        </div>
-        <small>{{ t("configHint") }}</small>
-        <pre>{{ command(shownToken) }}</pre>
-        <div class="mcp-actions">
-          <button
-            type="button"
-            class="mcp-secondary"
-            @click="copy(async () => command(await readToken()))"
-          >
-            {{ t("copy") }}
-          </button>
-        </div>
-      </div>
       <p class="mcp-risk">{{ t("risk") }}</p>
       <div class="mcp-actions">
         <button

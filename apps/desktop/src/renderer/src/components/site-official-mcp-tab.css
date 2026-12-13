@@ -44,8 +44,7 @@
 }
 .mcp-intro,
 .mcp-note,
-.mcp-risk,
-.mcp-config small {
+.mcp-risk {
   margin: 0;
   color: var(--text-secondary);
   font-size: 13px;
@@ -171,46 +170,6 @@
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.mcp-config {
-  display: grid;
-  gap: 8px;
-}
-.mcp-config-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.mcp-config pre {
-  margin: 0;
-  padding: 10px 12px;
-  overflow-x: auto;
-  border-radius: 8px;
-  background: var(--surface-muted);
-  font-size: 12px;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-.mcp-segment {
-  display: inline-flex;
-  padding: 2px;
-  border: 1px solid var(--theme-line);
-  border-radius: 8px;
-}
-.mcp-segment button {
-  padding: 3px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.mcp-segment button.is-active {
-  background: var(--surface-muted);
-  color: var(--text-primary);
 }
 .mcp-log {
   display: grid;
