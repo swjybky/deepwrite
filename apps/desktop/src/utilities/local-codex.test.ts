@@ -98,6 +98,7 @@ it.each([
   ["proxy", "restricted"],
   ["managed", "restricted"],
   ["forced", "restricted"],
+  ["notify", "restricted"],
   ["denied", "restricted"],
   ["cycle", "incompatible"],
   ["offline", "offline"]
@@ -106,6 +107,13 @@ it.each([
   const result = await inspectCodex(ctx);
   expect(result).toMatchObject({ state, models: [] });
   expect(JSON.stringify(result)).not.toContain("hidden private data");
+});
+
+it("accepts empty placeholders and still checks both global instruction files", async () => {
+  await writeFile(join(ctx.env.CODEX_HOME!, "AGENTS.md"), "");
+  expect((await inspectCodex(ctx)).state).toBe("ready");
+  await writeFile(join(ctx.env.CODEX_HOME!, "AGENTS.override.md"), "outside");
+  expect((await inspectCodex(ctx)).state).toBe("restricted");
 });
 
 it("does not inherit global instructions or environment credentials", async () => {
@@ -141,6 +149,7 @@ it("uses the selected executable, sends only stdin content, and dispatches via t
   expect(args[args.indexOf("--cd") + 1]).toBe(ctx.cwd);
   expect(args[args.indexOf("--sandbox") + 1]).toBe("read-only");
   expect(config).toMatchObject({
+    notify: [],
     approval_policy: "never",
     web_search: "disabled",
     project_doc_max_bytes: 0,
@@ -168,6 +177,13 @@ it("uses the selected executable, sends only stdin content, and dispatches via t
   });
 });
 
+it("rechecks an initial account notification before starting a turn", async () => {
+  const request = await run("init-notice");
+  await runCodex(request);
+  expect(request.call).toHaveBeenCalledOnce();
+  expect(request.text).toHaveBeenCalledExactlyOnceWith("done");
+});
+
 it("keeps tool-less roles free of MCP even with an inherited server", async () => {
   const request = await run("no-tools");
   await runCodex({ ...request, tools: [] });
@@ -190,6 +206,7 @@ it("stops before exec on account, tool, model or roster mismatch", async () => {
     { thoughtLevel: "invalid" },
     { env: { ...ctx.env, SCENARIO: "changed" } },
     { env: { ...ctx.env, SCENARIO: "switch" } },
+    { env: { ...ctx.env, SCENARIO: "unstable" } },
     {
       members: [
         {

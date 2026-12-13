@@ -1,4 +1,5 @@
 import { createScopedTranslator } from "../i18n";
+import { builtInThinkingLabels } from "./thinkingLabels";
 import { computed } from "vue";
 import {
   BUILT_IN_REASONING_LEVELS,
@@ -24,26 +25,6 @@ export function useConversationModelOptions(options: {
   const selectedModel = computed(() =>
     options.models.find((model) => model.id === options.selectedModelId)
   );
-  const builtInThinkingLabels: Record<BuiltInReasoningLevel, string> = {
-    get minimal() {
-      return t("minimal");
-    },
-    get low() {
-      return t("low");
-    },
-    get medium() {
-      return t("medium");
-    },
-    get high() {
-      return t("high");
-    },
-    get xhigh() {
-      return t("extraHigh");
-    },
-    get max() {
-      return t("maximum");
-    }
-  };
   const fallbackThinkingOptions: Array<{
     value: ThinkingLevel;
     label: string;

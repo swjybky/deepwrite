@@ -3,13 +3,12 @@ import type {
   LongAgentId,
   OfficialAgentHost
 } from "@deepwrite/contracts/renderer";
-import { createScopedTranslator } from "../i18n";
+import { externalThoughtOption } from "./thinkingLabels";
 import type { PopupSelectOption } from "../types/popupSelect";
 import { useOfficialAgentSetup } from "./useOfficialAgentSetup";
 import type { AgentConversationController } from "./useAgentConversation";
 
 import { officialAgentT as panelT } from "./officialAgentLabels";
-const reasoning = createScopedTranslator("workspace.conversationModelOptions");
 
 export const OFFICIAL_AGENT_MODEL_GROUP = {
   key: "official-agent",
@@ -164,19 +163,7 @@ export function useOfficialAgentPicker(
   );
 
   const thoughtOptions = computed(() =>
-    (selectedModel.value?.thoughtLevels ?? []).map(({ id, name }) => ({
-      value: id,
-      label:
-        id === "low"
-          ? reasoning("low")
-          : id === "medium"
-            ? reasoning("medium")
-            : id === "high"
-              ? reasoning("high")
-              : id === "xhigh"
-                ? reasoning("extraHigh")
-                : name
-    }))
+    (selectedModel.value?.thoughtLevels ?? []).map(externalThoughtOption)
   );
 
   const thoughtLevel = computed(

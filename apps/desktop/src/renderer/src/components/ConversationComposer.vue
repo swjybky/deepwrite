@@ -196,11 +196,16 @@ const officialAgentDisabled = computed(
       !officialAgent.hasAvailableModels.value ||
       officialAgent.modelMissing.value)
 );
+// SDKs report aggregate usage, not the context window of the underlying
+// chat model. They also handle their own conversation history.
+const localSelection = computed(() =>
+  enableAntigravity.value ? antigravity?.local?.selection.value : undefined
+);
 const localBlocked = computed(() => {
-  const selected = antigravity?.local?.selection.value;
-  return selected &&
-    enableAntigravity.value &&
-    antigravity?.local?.disabled.value
+  const selected = localSelection.value;
+  if (selected && antigravity?.local?.loading.value)
+    return antigravityT("fetching");
+  return selected && antigravity?.local?.disabled.value
     ? localAgentT("blocked", { name: localNames[selected.provider] })
     : "";
 });
@@ -747,15 +752,20 @@ defineExpose({ focusInput });
             </div>
             <div class="composer-actions">
               <ContextWindowIndicator
-                v-if="settingsStore.generalSettings.showContextUsage"
+                v-if="
+                  !localSelection &&
+                  settingsStore.generalSettings.showContextUsage
+                "
                 :messages="messages"
                 :model="selectedModel"
                 :antigravity-model="antigravityModelLabel"
               />
               <ContextCompactionButton
                 v-if="
+                  !localSelection &&
                   settingsStore.generalSettings.contextCompaction
-                    .showManualButton && !messagesEmpty
+                    .showManualButton &&
+                  !messagesEmpty
                 "
                 :session-id="currentSessionId"
                 :disabled="responding"

@@ -180,6 +180,22 @@ async function readAccount(
   return { ...summary, identity, models, limits };
 }
 
+// The local server can publish its initial account/updated notification
+// during the first read. Require a stable snapshot before sending work.
+async function readStableAccount(
+  server: CodexServer,
+  signal: AbortSignal,
+  read: () => Promise<LocalAgentProbe>
+) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const version = server.accountVersion;
+    const snapshot = await read();
+    signal.throwIfAborted();
+    if (server.accountVersion === version) return snapshot;
+  }
+  throw new CodexProbeError("offline");
+}
+
 export async function verifyCodexRun(
   ctx: LocalSdkContext,
   config: typeof restrictedConfig,
@@ -189,10 +205,12 @@ export async function verifyCodexRun(
     const disabled = await checkCodexConfig(ctx, server, config);
     if (!disabled || Object.keys(disabled).length)
       throw new CodexProbeError("restricted");
-    const version = server.accountVersion;
-    const account = await readIdentity(server, true);
-    if (account.identity !== identity || version !== server.accountVersion)
-      throw new CodexProbeError("restricted");
+    await readStableAccount(server, ctx.signal, async () => {
+      const account = await readIdentity(server, true);
+      if (account.identity !== identity)
+        throw new CodexProbeError("restricted");
+      return account;
+    });
   });
 }
 
@@ -209,13 +227,10 @@ export async function probeCodex(
       if (!requested && disabled && Object.keys(disabled).length)
         return { disabled };
       const isolated = disabled !== null && !Object.keys(disabled).length;
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const version = server.accountVersion;
-        const snapshot = await readAccount(server, isolated);
-        ctx.signal.throwIfAborted();
-        if (server.accountVersion === version) return { snapshot, config };
-      }
-      throw new CodexProbeError("offline");
+      const snapshot = await readStableAccount(server, ctx.signal, () =>
+        readAccount(server, isolated)
+      );
+      return { snapshot, config };
     }
   );
   // Do not advertise readiness until the CLI has honored every inherited

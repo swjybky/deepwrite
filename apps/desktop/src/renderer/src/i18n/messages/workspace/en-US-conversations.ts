@@ -101,6 +101,8 @@ export default {
     high: "High",
     extraHigh: "Extra high",
     maximum: "Maximum",
+    ultra: "Ultra",
+    persistent: "Persistent",
     off: "Off",
     custom: "Custom ({level})",
     requestApproval: "Request approval",

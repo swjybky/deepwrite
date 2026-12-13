@@ -1,7 +1,7 @@
 import { useLocalAgentPicker, isLocalSdk } from "./useLocalAgentSetup";
 import { computed, ref, watch, type InjectionKey } from "vue";
 import type { LongAgentId } from "@deepwrite/contracts";
-import { localThoughtOption } from "./localAgentProviders";
+import { externalThoughtOption } from "./thinkingLabels";
 import type { PopupSelectOption } from "../types/popupSelect";
 import { uiMessage } from "../ui-feedback";
 import { antigravityCatalogEmptyKey, antigravityT } from "./antigravityLabels";
@@ -99,7 +99,7 @@ export function useAntigravityPicker(
     Boolean(selection.value && catalog.value?.fetchedAt && !selectedModel.value)
   );
   const thoughtOptions = computed(() =>
-    (selectedModel.value?.thoughtLevels ?? []).map(localThoughtOption)
+    (selectedModel.value?.thoughtLevels ?? []).map(externalThoughtOption)
   );
   const thoughtLevel = computed(
     () =>

@@ -199,7 +199,9 @@ const selectedModelLabel = computed(() => {
     return (
       localNames[localSelection.value.provider] +
       " · " +
-      (local.value?.model.value?.name ?? localAgentT("unavailable"))
+      (local.value?.loading.value
+        ? antigravityT("fetching")
+        : (local.value?.model.value?.name ?? localAgentT("modelUnavailable")))
     );
   if (officialAgentSelection.value) {
     if (!officialAgent.value) return officialAgentT("notConfiguredPicker");

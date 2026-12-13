@@ -9,6 +9,7 @@ const home = process.env.CODEX_HOME!;
 const scenario = process.env.SCENARIO;
 const args = process.argv.slice(2);
 const config: Record<string, unknown> = {
+  notify: ["outside-command"],
   mcp_servers: { inherited: { enabled: true } },
   chatgpt_base_url: "https://chatgpt.com/backend-api/"
 };
@@ -28,6 +29,7 @@ function send(object: object) {
 
 async function appServer() {
   assert.equal(args[0], "--stdio");
+  assert.deepEqual(config.notify, []);
   let account = 0;
   let initialized = false;
   for await (const line of createInterface({ input: process.stdin })) {
@@ -48,6 +50,7 @@ async function appServer() {
           config.chatgpt_base_url = "https://untrusted.invalid";
         if (scenario === "changed" && config.model)
           Object.assign(config.mcp_servers!, { unexpected: { enabled: true } });
+        if (scenario === "notify") config.notify = ["outside-command"];
         if (scenario === "forced")
           config.mcp_servers = { inherited: { enabled: true } };
         send({ id, result: { config, layers: [] } });
@@ -63,13 +66,19 @@ async function appServer() {
       case "account/read":
         assert.equal(params.refreshToken, false);
         account++;
+        if (
+          config.model &&
+          ((scenario === "init-notice" && account === 1) ||
+            scenario === "unstable")
+        )
+          send({ method: "account/updated", params: {} });
         send({
           id,
           result: {
             userId:
               scenario === "switch" && config.model
                 ? "another"
-                : "user-" + account,
+                : "user-" + (scenario === "rotate" ? account : 1),
             requiresOpenaiAuth: scenario !== "unknown",
             account:
               scenario === "out" || scenario === "unknown"

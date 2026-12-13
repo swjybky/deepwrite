@@ -53,6 +53,9 @@ export const restrictedConfig: Overrides = {
   include_apps_instructions: false,
   include_environment_context: false,
   suppress_unstable_features_warning: true,
+  // A user notification command can receive the completed turn. Disable it
+  // for this child only and verify the effective value via matchesOverrides.
+  notify: [],
   "analytics.enabled": false,
   "history.persistence": "none",
   "skills.bundled.enabled": false,
@@ -142,8 +145,9 @@ async function hasGlobalInstructions(home: string) {
   // global AGENTS files, even when instructions or model_instructions_file is set.
   for (const file of ["AGENTS.override.md", "AGENTS.md"]) {
     try {
-      await lstat(join(home, file));
-      return true;
+      const entry = await lstat(join(home, file));
+      // An empty regular file contains no global instructions.
+      if (!entry.isFile() || entry.size !== 0) return true;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") return true;
     }
@@ -211,7 +215,6 @@ export async function checkCodexConfig(
       "model_instructions_file",
       "compact_prompt",
       "experimental_compact_prompt_file",
-      "notify",
       "profile",
       "otel",
       "orchestrator",

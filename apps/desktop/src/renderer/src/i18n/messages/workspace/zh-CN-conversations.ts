@@ -95,6 +95,8 @@ export default {
     high: "深度",
     extraHigh: "极高",
     maximum: "最高",
+    ultra: "超高强度",
+    persistent: "持续推理",
     off: "关闭",
     custom: "自定义（{level}）",
     requestApproval: "请求批准",

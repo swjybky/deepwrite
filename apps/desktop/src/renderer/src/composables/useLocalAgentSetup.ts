@@ -1,8 +1,5 @@
-import {
-  isLocalSdk,
-  localNames,
-  localThoughtOption
-} from "./localAgentProviders";
+import { isLocalSdk, localNames } from "./localAgentProviders";
+import { externalThoughtOption } from "./thinkingLabels";
 import { computed, shallowRef, watch } from "vue";
 import type {
   ExternalAgentSelection,
@@ -42,6 +39,7 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
     subscription:
       "已登录 Claude.ai，个人订阅暂不支持在 DeepWrite 中使用。可复用已有的兼容 API 或云身份。",
     unavailable: "无法验证本机程序。",
+    modelUnavailable: "当前模型不可用",
     changed: "账号或程序已变更，请核对后确认。",
     blocked: "请到设置的实验性功能中检测 {name}，或改选可用模型。",
     busy: "操作未完成，请等本轮结束后重试。",
@@ -75,6 +73,7 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
     subscription:
       "Signed in to Claude.ai. Personal plans are unavailable in DeepWrite. A compatible API or cloud identity can be reused.",
     unavailable: "Could not verify the local program.",
+    modelUnavailable: "Model unavailable",
     changed: "The program or account changed. Review and confirm.",
     blocked:
       "Check {name} under Experimental features in Settings or choose an available model.",
@@ -148,12 +147,17 @@ export function useLocalAgentPicker(
   const model = computed(
     () => selection.value && localSelectedModel(selection.value)
   );
-  const disabled = computed(() => Boolean(selection.value && !model.value));
+  const loading = computed(() =>
+    Boolean(selection.value && setups[selection.value.provider].pending.value)
+  );
+  const disabled = computed(() =>
+    Boolean(selection.value && (loading.value || !model.value))
+  );
   const thoughtLevel = computed(
     () => selection.value?.thoughtLevel ?? model.value?.defaultThoughtLevel
   );
   const thoughtOptions = computed(
-    () => model.value?.thoughtLevels.map(localThoughtOption) ?? []
+    () => model.value?.thoughtLevels.map(externalThoughtOption) ?? []
   );
   const modelOptions = computed<PopupSelectOption[]>(() =>
     !work()
@@ -203,6 +207,7 @@ export function useLocalAgentPicker(
   return {
     selection,
     model,
+    loading,
     disabled,
     modelOptions,
     thoughtOptions,
