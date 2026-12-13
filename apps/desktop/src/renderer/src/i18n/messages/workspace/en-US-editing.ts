@@ -83,9 +83,9 @@ export default {
     agentTeamConfigurationHasNotLoadedYet:
       "Agent team configuration has not loaded yet.",
     thisAgentHasNoEnabledTeamWithAvailableMembers:
-      "This agent has no enabled team with available members. Configure one in Agent Teams first.",
+      "Link a team with available members or set a global default in Agent Teams.",
     allowThisMainAgentToCallSubagentsInEnabled:
-      "Allow this main agent to call subagents in enabled teams.",
+      "Use the global default team for this writing type.",
     useTheTeamsBoundToThisBook: "Use the teams linked to this book: {names}.",
     theTeamsBoundToThisBookHaveNoAvailableMembers:
       "The teams linked to this book are unavailable or have no members for this agent. Adjust them from the book's Agent team links menu."

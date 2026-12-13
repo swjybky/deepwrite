@@ -35,7 +35,7 @@ vi.mock("../composables/useBookAgentTeamBinding", async () => {
     useBookAgentTeamCatalog: () => {
       const catalog = ref(teamCatalog.value);
       teamCatalog.mounted = catalog;
-      return { catalog, loaded: ref(true) };
+      return { catalog, loaded: ref(true), teamSummary: () => "" };
     }
   };
 });

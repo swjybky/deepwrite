@@ -30,6 +30,6 @@ export default {
   creating: "创建中…",
   createWork: "创建作品",
   agentTeams: "智能体团队",
-  usesTheEnabledTeam: "使用启用的团队",
+  usesTheEnabledTeam: "使用全局默认团队",
   unavailableAgentTeam: "已失效的团队"
 };

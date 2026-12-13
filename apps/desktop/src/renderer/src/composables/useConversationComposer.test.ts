@@ -1,6 +1,7 @@
 import { effectScope, nextTick, ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import type { UserPromptAttachment } from "@deepwrite/contracts/renderer";
+import type { ComposerReferenceOption } from "../types/conversation";
 import { uiMessage } from "../ui-feedback";
 import { useConversationComposer } from "./useConversationComposer";
 
@@ -210,9 +211,7 @@ function referenceComposer(teamMembers: ReturnType<typeof teamOptions>) {
   return { composer, scope, draft };
 }
 
-function teamOptions(
-  value: { id: string; label: string; detail: string }[] | null
-) {
+function teamOptions(value: ComposerReferenceOption[] | null) {
   return ref(value);
 }
 
@@ -261,6 +260,48 @@ describe("conversation composer team member references", () => {
       ).toEqual(["checker"]);
       composer.selectReference(composer.filteredReferenceOptions.value[0]!);
       expect(draft.value).toBe("请 #连续性检查员 ");
+      expect(composer.activeReference.value).toBeNull();
+    } finally {
+      scope.stop();
+    }
+  });
+
+  it("groups # results in binding order and inserts a member when searching by team", () => {
+    const { composer, scope, draft } = referenceComposer(
+      teamOptions([
+        { ...members[0]!, teamName: "润色组" },
+        { ...members[1]!, teamName: "Review 组" },
+        {
+          id: "proof",
+          label: "校对",
+          detail: "检查错字",
+          teamName: "Review 组"
+        }
+      ])
+    );
+    try {
+      typeInto(composer, "请 #");
+      expect(
+        composer.referenceGroups.value.map(({ name, offset }) => [name, offset])
+      ).toEqual([
+        ["润色组", 0],
+        ["Review 组", 1]
+      ]);
+      composer.activeReferenceIndex.value = 2;
+      typeInto(composer, "请 #review ");
+      expect(composer.activeReference.value?.trigger).toBe("#");
+      typeInto(composer, "请 #review 组");
+      expect(composer.referenceGroups.value).toMatchObject([
+        {
+          name: "Review 组",
+          offset: 0,
+          items: [{ id: "checker" }, { id: "proof" }]
+        }
+      ]);
+      expect(composer.activeReferenceIndex.value).toBe(0);
+      composer.selectReference(composer.filteredReferenceOptions.value[1]!);
+      expect(draft.value).toBe("请 #校对 ");
+      typeInto(composer, "请 #校对 后续");
       expect(composer.activeReference.value).toBeNull();
     } finally {
       scope.stop();

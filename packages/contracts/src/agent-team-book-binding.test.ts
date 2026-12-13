@@ -178,6 +178,11 @@ describe("activeAgentTeamMembers", () => {
     ];
     for (const item of teams) item.settings.usageInstructions = item.name;
     const result = activeAgentTeamRoster({ source: "bound", teams }, PARENT);
+    expect(result.groups).toEqual([
+      { teamName: "a", memberIds: ["reviewer"] },
+      { teamName: "b", memberIds: ["reviewer"] },
+      { teamName: "c", memberIds: ["reviewer-2"] }
+    ]);
     expect(result.usage).toEqual([
       { teamName: "a", instructions: "a", memberIds: ["reviewer"] },
       { teamName: "b", instructions: "b", memberIds: ["reviewer"] },

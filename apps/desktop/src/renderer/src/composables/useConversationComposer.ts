@@ -12,6 +12,7 @@ import type {
 import { uiMessage } from "../ui-feedback";
 import {
   DEFAULT_COMPOSER_REFERENCE_TRIGGERS,
+  composerReferenceGroups,
   findComposerReferenceMatch,
   insertComposerReference,
   type ComposerReferenceMatch,
@@ -88,18 +89,15 @@ export function useConversationComposer(options: {
         return [];
     }
   });
-  const filteredReferenceOptions = computed(() => {
-    const query =
-      activeReference.value?.query.trim().toLocaleLowerCase("zh-CN") ?? "";
-    const matches = query
-      ? referenceOptions.value.filter((option) =>
-          `${option.label} ${option.detail}`
-            .toLocaleLowerCase("zh-CN")
-            .includes(query)
-        )
-      : referenceOptions.value;
-    return matches;
-  });
+  const referenceGroups = computed(() =>
+    composerReferenceGroups(
+      referenceOptions.value,
+      activeReference.value?.query ?? ""
+    )
+  );
+  const filteredReferenceOptions = computed(() =>
+    referenceGroups.value.flatMap((group) => group.items)
+  );
   const referenceMenuTitle = computed(() => {
     if (activeReference.value?.trigger === "/") return t("useSkill");
     if (activeReference.value?.trigger === "#") return t("assignTeamMember");
@@ -165,13 +163,15 @@ export function useConversationComposer(options: {
     const next = findComposerReferenceMatch(
       input.value,
       input.selectionStart ?? input.value.length,
-      referenceTriggers.value
+      referenceTriggers.value,
+      options.availableTeamMembers()
     );
-    const changedTrigger =
+    const resetSelection =
       next?.start !== activeReference.value?.start ||
-      next?.trigger !== activeReference.value?.trigger;
+      next?.trigger !== activeReference.value?.trigger ||
+      (next?.trigger === "#" && next.query !== activeReference.value?.query);
     activeReference.value = next;
-    if (changedTrigger) {
+    if (resetSelection) {
       activeReferenceIndex.value = 0;
     }
   }
@@ -319,6 +319,7 @@ export function useConversationComposer(options: {
     canSubmit,
     hasContent,
     referenceOptions,
+    referenceGroups,
     filteredReferenceOptions,
     referenceMenuTitle,
     referenceMenuHint,

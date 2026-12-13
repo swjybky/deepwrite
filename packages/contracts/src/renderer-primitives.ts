@@ -592,6 +592,22 @@ export interface ActiveAgentTeams {
   teams: ActiveTeamProfile[];
 }
 
+/** A pending selection in the binding dialog follows the same order as a saved one. */
+export function boundAgentTeams(
+  teams: readonly ActiveTeamProfile[],
+  workspaceType: ActiveTeamProfile["workspaceType"],
+  boundIds: readonly string[]
+): ActiveAgentTeams {
+  return {
+    source: "bound",
+    teams: boundIds.flatMap((id) =>
+      teams.filter(
+        (team) => team.id === id && team.workspaceType === workspaceType
+      )
+    )
+  };
+}
+
 export function activeAgentTeams(
   catalog: ActiveTeamCatalog,
   workspaceType: ActiveTeamProfile["workspaceType"],
@@ -599,14 +615,7 @@ export function activeAgentTeams(
 ): ActiveAgentTeams {
   const boundIds = bookId ? catalog.bookBindings?.[bookId] : undefined;
   if (boundIds?.length) {
-    return {
-      source: "bound",
-      teams: boundIds.flatMap((id) =>
-        catalog.teams.filter(
-          (team) => team.id === id && team.workspaceType === workspaceType
-        )
-      )
-    };
+    return boundAgentTeams(catalog.teams, workspaceType, boundIds);
   }
   const enabledId = catalog.enabledTeamIds[workspaceType];
   return {
@@ -647,18 +656,24 @@ export function activeAgentTeamMembers(
   return activeAgentTeamRoster(active, parentAgentId).members;
 }
 
+interface AgentTeamMemberGroup {
+  teamName: string;
+  memberIds: string[];
+}
+
 export interface AgentTeamRoster {
   members: ShortAgentSubagentDefinition[];
-  usage: { teamName: string; instructions: string; memberIds: string[] }[];
+  usage: (AgentTeamMemberGroup & { instructions: string })[];
 }
 
 /** Keep each team's guidance tied to its members after merging and renaming. */
 export function activeAgentTeamRoster(
   active: ActiveAgentTeams,
   parentAgentId: string
-): AgentTeamRoster {
+): AgentTeamRoster & { groups: AgentTeamMemberGroup[] } {
   const members: ShortAgentSubagentDefinition[] = [];
   const usage: AgentTeamRoster["usage"] = [];
+  const groups: AgentTeamMemberGroup[] = [];
   const seen = new Map<string, string>();
   const usedIds = new Set<string>();
   const usedNames = new Set<string>();
@@ -691,12 +706,15 @@ export function activeAgentTeamRoster(
       memberIds.push(identity.id);
       members.push({ ...member, ...identity });
     }
+    if (!memberIds.length) continue;
+    // Teams without usage instructions still appear in #. Shared members
+    // keep the same callable identity in each of their teams.
+    const group = { teamName: team.name, memberIds };
+    groups.push(group);
     const instructions = team.settings.usageInstructions?.trim();
-    if (instructions && memberIds.length) {
-      usage.push({ teamName: team.name, instructions, memberIds });
-    }
+    if (instructions) usage.push({ ...group, instructions });
   }
-  return { members, usage };
+  return { members, usage, groups };
 }
 
 export function withAgentTeamEnabled(

@@ -21,5 +21,5 @@ export default {
   confirm: "Confirm",
   close: "Close",
   boundBooksWillLoseThisTeam:
-    "{arg0} books are linked to this team. Deleting it removes those links, and books with no other link return to the enabled team."
+    "{arg0} books are linked to this team. Deleting it removes those links, and books with no other link return to the global default."
 };

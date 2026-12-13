@@ -219,7 +219,7 @@ export default {
     searchSkillsByName: "输入名称搜索技能",
     searchSkillEntriesByName: "输入名称搜索技能条目",
     searchMaterialEntriesByName: "输入名称搜索素材条目",
-    searchTeamMembersByName: "输入名称搜索团队成员，任务会交给该成员",
+    searchTeamMembersByName: "按团队名、成员名或能力说明搜索",
     sendingIsUnavailableInTheBrowserPreviewStartThe:
       "浏览器预览不可发送，请启动桌面客户端",
     describeALibraryTaskTypeToLoadAMethod:

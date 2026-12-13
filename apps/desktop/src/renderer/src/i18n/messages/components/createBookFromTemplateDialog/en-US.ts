@@ -30,6 +30,6 @@ export default {
   creating: "Creating…",
   createWork: "Create work",
   agentTeams: "Agent teams",
-  usesTheEnabledTeam: "Use the enabled team",
+  usesTheEnabledTeam: "Use the global default team",
   unavailableAgentTeam: "Unavailable team"
 };

@@ -1,12 +1,12 @@
 import { createScopedTranslator } from "../i18n";
 import {
-  activeAgentTeamMembers,
-  activeAgentTeams
+  activeAgentTeamRoster,
+  activeAgentTeams,
+  type ActiveAgentTeams
 } from "@deepwrite/contracts/renderer";
 import type {
   AgentTeamCatalogSnapshot,
-  AgentTeamWorkspaceType,
-  ShortAgentSubagentDefinition
+  AgentTeamWorkspaceType
 } from "@deepwrite/contracts";
 
 const t = createScopedTranslator("workspace.agentTeamModeAvailability");
@@ -16,6 +16,7 @@ export interface AgentTeamModeAvailabilityInput {
   workspaceType: AgentTeamWorkspaceType;
   parentAgentId: string;
   bookId?: string | undefined;
+  dwPresetEnabled?: boolean;
   loaded: boolean;
   loading: boolean;
   loadError: string | null;
@@ -26,20 +27,17 @@ export interface AgentTeamModeAvailability {
   description: string;
 }
 
-/**
- * Members the main agent can delegate to: the enabled subagents of the teams
- * the book is bound to, or of the enabled team when it has no binding.
- */
-export function enabledTeamMembers(
-  catalog: AgentTeamCatalogSnapshot,
-  workspaceType: AgentTeamWorkspaceType,
+/** Filter after merging so names still match the identities used for delegation. */
+export function availableTeamRoster(
+  active: ActiveAgentTeams,
   parentAgentId: string,
-  bookId?: string
-): readonly ShortAgentSubagentDefinition[] {
-  return activeAgentTeamMembers(
-    activeAgentTeams(catalog, workspaceType, bookId),
-    parentAgentId
-  );
+  dwPresetEnabled = true
+) {
+  const { members, groups } = activeAgentTeamRoster(active, parentAgentId);
+  const available = dwPresetEnabled
+    ? members
+    : members.filter((member) => !member.dwPreset);
+  return { members: available, groups };
 }
 
 export function resolveAgentTeamModeAvailability(
@@ -69,7 +67,10 @@ export function resolveAgentTeamModeAvailability(
     input.bookId
   );
   const bound = active.source === "bound";
-  if (activeAgentTeamMembers(active, input.parentAgentId).length === 0) {
+  if (
+    availableTeamRoster(active, input.parentAgentId, input.dwPresetEnabled)
+      .members.length === 0
+  ) {
     return {
       available: false,
       description: bound

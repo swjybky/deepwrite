@@ -1,3 +1,5 @@
+import type { ComposerReferenceOption } from "../types/conversation";
+
 /** `/` skills, `@` materials, `#` agent team members (team mode only). */
 export type ComposerReferenceTrigger = "/" | "@" | "#";
 
@@ -16,12 +18,42 @@ export interface ComposerReferenceInsertion {
   caret: number;
 }
 
+/** Keep group headers out of the keyboard and aria-activedescendant index. */
+export function composerReferenceGroups(
+  options: readonly ComposerReferenceOption[],
+  query: string
+) {
+  const search = query.trim().toLowerCase();
+  const groups = new Map<string, ComposerReferenceOption[]>();
+  for (const option of options) {
+    const name = option.teamName ?? "";
+    if (
+      search &&
+      ![name, option.label, option.detail].some((text) =>
+        text.toLowerCase().includes(search)
+      )
+    ) {
+      continue;
+    }
+    const group = groups.get(name);
+    if (group) group.push(option);
+    else groups.set(name, [option]);
+  }
+  let offset = 0;
+  return Array.from(groups, ([name, items]) => {
+    const group = { name, items, offset };
+    offset += items.length;
+    return group;
+  });
+}
+
 const INVALID_PRECEDING_TRIGGER_CHARACTER = /[A-Za-z0-9_./:-]/;
 
 export function findComposerReferenceMatch(
   value: string,
   caret: number,
-  triggers: readonly ComposerReferenceTrigger[] = DEFAULT_COMPOSER_REFERENCE_TRIGGERS
+  triggers: readonly ComposerReferenceTrigger[] = DEFAULT_COMPOSER_REFERENCE_TRIGGERS,
+  teamMembers?: readonly ComposerReferenceOption[] | null
 ): ComposerReferenceMatch | null {
   const safeCaret = Math.max(0, Math.min(caret, value.length));
   const beforeCaret = value.slice(0, safeCaret);
@@ -33,11 +65,20 @@ export function findComposerReferenceMatch(
   }
 
   const query = beforeCaret.slice(start + 1);
-  if (
-    /\s/u.test(query) ||
-    triggers.some((trigger) => query.includes(trigger))
-  ) {
-    return null;
+  if (triggers.some((trigger) => query.includes(trigger))) return null;
+  if (/\s/u.test(query)) {
+    // A space normally ends a mention. Keep team names like "Review Team"
+    // searchable while the whole query still matches a known name.
+    if (value[start] !== "#" || !teamMembers || /^\s/u.test(query)) return null;
+    const search = query.toLowerCase();
+    if (
+      !teamMembers.some(
+        ({ teamName, label }) =>
+          teamName?.toLowerCase().includes(search) ||
+          label.toLowerCase().includes(search)
+      )
+    )
+      return null;
   }
   const preceding = start > 0 ? value[start - 1] : undefined;
   if (preceding && INVALID_PRECEDING_TRIGGER_CHARACTER.test(preceding)) {

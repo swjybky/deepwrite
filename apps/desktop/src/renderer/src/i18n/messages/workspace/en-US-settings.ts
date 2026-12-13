@@ -58,9 +58,9 @@ export default {
       "Copied to your agent teams. You can customize the copy freely.",
     failedToDuplicateAgentTeam: "Failed to duplicate agent team.",
     teamEnabledItWillBeUsedForTheNext:
-      "Team enabled. It will be used for the next conversation of this type.",
+      "Global default set for books of this type without linked teams.",
     teamDisabledItWillNoLongerBeUsedFor:
-      "Team disabled. It will no longer be used for the next conversation of this type.",
+      "Global default cleared. Books linked to this team can still use it.",
     failedToUpdateTeamStatus: "Failed to update team status.",
     agentTeamSaved: "Agent team saved.",
     failedToSaveAgentTeamSettings: "Failed to save agent team settings.",

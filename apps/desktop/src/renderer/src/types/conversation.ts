@@ -486,6 +486,8 @@ export interface ComposerReferenceOption {
   id: string;
   label: string;
   detail: string;
+  /** Only # references belong to a team. */
+  teamName?: string;
 }
 
 export interface EditorTextReference {

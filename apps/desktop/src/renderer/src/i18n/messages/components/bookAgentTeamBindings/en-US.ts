@@ -1,16 +1,16 @@
 export default {
   bindAgentTeams: "Link agent teams (optional)",
   optionalBindOneOrMoreTeams:
-    "Link one or more teams. Team mode for this book then uses only these teams.",
+    "Choose one or more teams. Books without links use the global default.",
   addATeam: "Add a team",
   unbindValue: "Unlink {name}",
   unavailableTeam: "Unavailable team",
-  usesTheEnabledTeam:
-    "Without a link, this book uses the team enabled in Agent Teams (currently {name}).",
-  usesTheEnabledTeamNoneEnabled:
-    "Without a link, this book uses the team enabled in Agent Teams (none is enabled).",
-  onlyTheBoundTeamsRun:
-    "Linked: the enabled team no longer applies to this book until every link is removed.",
+  usesTheEnabledTeam: "The global default is “{name}”.",
+  usesTheEnabledTeamNoneEnabled: "No global default team is set.",
+  selectedTeamSummary:
+    "Selected teams ({teams}) · Available members ({members}). Only the selected teams will be used.",
+  boundTeamSummary:
+    "Linked teams ({teams}) · Available members ({members}). Changes to the global default don’t affect this book.",
   skillLibrary: "Skills",
   materialLibrary: "Materials",
   team: "Teams",

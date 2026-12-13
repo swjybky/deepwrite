@@ -1,8 +1,8 @@
 # 智能体团队
 
-最近实测：2026-12-11，全程用 dwtest 驱动。
+最近实测：2026-12-13 复测多团队绑定与 `#` 点名，其余路径沿用 2026-12-11 的记录，全程用 dwtest 驱动。
 
-用户在「智能体团队」管理按创作类型划分的多智能体团队：新建团队、配置子智能体（或启用 DW 预设时「按预设添加」）、启用或将团队绑定到指定作品，并在作品对话的「模型配置」中切到「团队模式」使用。
+用户在「智能体团队」管理按创作类型划分的多智能体团队。可新建团队、配置子智能体（或启用 DW 预设时「按预设添加」）、设为全局默认或将团队绑定到指定作品，在作品对话的「模型配置」中切到「团队模式」使用。
 
 ## Sub-features
 
@@ -14,6 +14,7 @@
 - `team-add-from-preset` 开启 DW 预设实验开关后，团队详情页提供「按预设添加」入口。
 - `team-bind-work` 作品「更多操作」→「绑定」→「团队」勾选团队并保存，写入绑定配置。
 - `team-mode-switch` 对话区「模型配置」→「选择智能体运行模式」切换「普通模式」/「团队模式」。
+- `team-mention` 在团队模式下输入 `#`，按团队查看成员、搜索团队名并点名。
 - `team-cleanup-control` 通过控制接口 `manage_agent_team` 清理测试团队。
 
 ## How to get to it (user POV)
@@ -49,6 +50,14 @@ Preconditions:
 - **对话编辑。** 在团队列表底部确认 `switch "团队管理工具启用状态"` 已开启。给使用测试团队的作品发消息「请修改当前团队使用说明，以后只在我说终审时才调用审阅助手，其他习惯不变。不要改成员和作品。」用 `ui wait --role region --name 团队修改审阅 --timeout 110000` 等待审阅卡，保存 `ui snapshot --role region --name 团队修改审阅 --out <日期>-agent-teams/6-review.aria.txt`。核对说明的增删行和原文、新说明全文，确认控制接口仍返回原文。点 `ui click --role radio --name 接受并保存` 后再用 `app wait-idle --timeout 120000`。通过 `list_agent_teams` 和团队详情核对新说明、成员及并行开关，恢复原工具开关。
 - **清理测试团队。** 运行 `pnpm -s dwtest app call manage_agent_team --args '{"action":"delete","teamId":"<teamId>"}'`（若团队已启用，先 `action: "disable"` 再 `delete`）。
 - **日志。** `pnpm -s dwtest logs --errors --since before-agent-teams` 为 `clean: true`。
+
+## 多团队绑定与点名
+
+- 准备同类型的两个自建团队，每组各有两名可用成员，再加一名停用成员。只为一组设置全局默认，开关的可访问名为「<团队名>，设为全局默认」或「<团队名>，取消全局默认」。
+- 在作品「绑定」的「团队」页选中两组，确认「已选 2 个团队，共 4 名可用成员」。保存后重新打开应显示「本作品已绑定 2 个团队」，只有默认团队带「全局默认」标签。用 `pnpm -s dwtest app call get_work_bindings --args '{"workId":"<workId>"}'` 核对 `teamSource` 为 `bound`，`effectiveTeamIds` 与 `teamIds` 顺序一致。
+- 打开该作品，在团队模式下运行 `pnpm -s dwtest ui fill --role textbox --name 智能体消息 --value '#'`。用 `pnpm -s dwtest ui snapshot --role listbox --name 指派团队成员` 核对两个 `group` 按绑定顺序显示、每组各两个 `option`，停用成员不出现。截图留证。
+- 连按两次 `pnpm -s dwtest ui press ArrowDown --role textbox --name 智能体消息`，应选中第二组第一位成员。用 `Tab` 插入并核对输入框。再输入 `#<团队名>`，点击匹配组中的成员，确认插入的是 `#<成员名>`。清空测试草稿。
+- 复测复制团队时，完全相同的成员在两组均可选择，总数只计一次。重名但配置不同的成员按合并后的名称插入，第二个名字带团队后缀。
 
 ## Gotchas
 

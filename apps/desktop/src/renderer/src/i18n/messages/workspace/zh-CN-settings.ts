@@ -50,9 +50,9 @@ export default {
     agentTeamDuplicated: "已复制一份到你的智能体团队中，现在可以自由修改。",
     failedToDuplicateAgentTeam: "复制智能体团队失败。",
     teamEnabledItWillBeUsedForTheNext:
-      "团队已启用，下一轮对应类型的对话开始使用。",
+      "已设为全局默认团队，仅影响未绑定团队的同类作品。",
     teamDisabledItWillNoLongerBeUsedFor:
-      "团队已关闭，下一轮对应类型的对话不再使用团队配置。",
+      "已取消全局默认，已绑定的作品仍可使用这个团队。",
     failedToUpdateTeamStatus: "更新团队启用状态失败。",
     agentTeamSaved: "智能体团队已保存。",
     failedToSaveAgentTeamSettings: "保存智能体团队设置失败。",

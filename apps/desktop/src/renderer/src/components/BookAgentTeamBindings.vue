@@ -15,7 +15,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ "update:modelValue": [teamIds: string[]] }>();
 
-const { catalog, loaded } = useBookAgentTeamCatalog();
+const { catalog, loaded, teamSummary } = useBookAgentTeamCatalog();
 const teams = computed(() =>
   (catalog.value?.teams ?? []).filter(
     (team) => team.workspaceType === props.workspaceType
@@ -32,7 +32,9 @@ const enabledTeamName = computed(() => {
   return teams.value.find((team) => team.id === enabledId)?.name;
 });
 const hint = computed(() => {
-  if (props.modelValue.length > 0) return t("onlyTheBoundTeamsRun");
+  if (!loaded.value) return "";
+  if (props.modelValue.length > 0)
+    return teamSummary(props.workspaceType, props.modelValue);
   return enabledTeamName.value
     ? t("usesTheEnabledTeam", { name: enabledTeamName.value })
     : t("usesTheEnabledTeamNoneEnabled");
@@ -98,7 +100,7 @@ function remove(id: string): void {
       :menu-z-index="230"
       @update:model-value="add"
     />
-    <p class="create-short-stable-hint">{{ hint }}</p>
+    <p class="create-short-stable-hint" aria-live="polite">{{ hint }}</p>
   </section>
 </template>
 

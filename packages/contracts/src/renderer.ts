@@ -277,7 +277,9 @@ export {
 } from "./agent-team-catalog";
 export {
   activeAgentTeamMembers,
+  activeAgentTeamRoster,
   activeAgentTeams,
+  boundAgentTeams,
   withAgentTeamEnabled
 } from "./renderer-primitives";
 export {

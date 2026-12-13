@@ -234,8 +234,7 @@ export default {
     searchSkillsByName: "Search skills by name",
     searchSkillEntriesByName: "Search skill entries by name",
     searchMaterialEntriesByName: "Search material entries by name",
-    searchTeamMembersByName:
-      "Search team members by name. The task goes to that member",
+    searchTeamMembersByName: "Search by team, member, or description",
     sendingIsUnavailableInTheBrowserPreviewStartThe:
       "Sending is unavailable in the browser preview. Start the desktop app.",
     describeALibraryTaskTypeToLoadAMethod:

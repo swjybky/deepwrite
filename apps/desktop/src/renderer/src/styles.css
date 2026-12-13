@@ -2089,6 +2089,51 @@ html[data-theme="dark"]
   padding: 6px;
 }
 
+.composer-team-summary {
+  margin-inline-start: 8px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.composer-reference-options.has-team-groups {
+  --team-heading-height: 28px;
+  padding-block-start: 0;
+  scroll-padding-block-start: var(--team-heading-height);
+}
+
+.composer-reference-options.has-team-groups button {
+  min-height: 40px;
+  padding-block: 4px;
+}
+
+.composer-team-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--team-heading-height);
+  padding-inline: 10px;
+  background: var(--surface-raised, #fbfbfa);
+  color: var(--text-soft);
+  font-size: 0.785714rem;
+}
+
+.composer-team-heading strong {
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-team-heading span {
+  flex: none;
+  color: var(--text-faint);
+  font-size: 0.714286rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .composer-reference-options button {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) auto;

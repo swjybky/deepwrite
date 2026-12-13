@@ -1,16 +1,42 @@
 import { computed, onMounted } from "vue";
-import type { AgentTeamBookBindingInput } from "@deepwrite/contracts";
+import {
+  boundAgentTeams,
+  type AgentTeamBookBindingInput,
+  type AgentTeamWorkspaceType
+} from "@deepwrite/contracts/renderer";
 import { formatError } from "../i18n/errors";
 import { createScopedTranslator } from "../i18n";
 import { useSettingsStore } from "../stores/settingsStore";
 import { uiMessage } from "../ui-feedback";
 import { deepwriteApi } from "../api/deepwrite";
+import { availableTeamRoster } from "../utils/agentTeamModeAvailability";
 
 const t = createScopedTranslator("workspace.bookAgentTeamBinding");
 
 /** Team catalog for the binding controls, which can open before any team page. */
 export function useBookAgentTeamCatalog() {
   const settingsStore = useSettingsStore();
+  const bindingT = createScopedTranslator("components.bookAgentTeamBindings");
+  function teamSummary(
+    workspaceType: AgentTeamWorkspaceType,
+    ids: readonly string[],
+    saved = false
+  ): string {
+    const active = boundAgentTeams(
+      settingsStore.agentTeamCatalog?.teams ?? [],
+      workspaceType,
+      ids
+    );
+    const { members } = availableTeamRoster(
+      active,
+      workspaceType,
+      settingsStore.generalSettings.experimentalDwPreset
+    );
+    return bindingT(saved ? "boundTeamSummary" : "selectedTeamSummary", {
+      teams: ids.length,
+      members: members.length
+    });
+  }
   onMounted(async () => {
     const api = deepwriteApi();
     if (!api) return;
@@ -21,6 +47,7 @@ export function useBookAgentTeamCatalog() {
     }
   });
   return {
+    teamSummary,
     catalog: computed(() => settingsStore.agentTeamCatalog),
     loaded: computed(() => settingsStore.agentTeamLoaded)
   };

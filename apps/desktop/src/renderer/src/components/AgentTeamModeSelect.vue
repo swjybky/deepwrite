@@ -43,6 +43,7 @@ const availability = computed(() =>
     workspaceType: props.workspaceType,
     parentAgentId: props.parentAgentId,
     bookId: props.bookId,
+    dwPresetEnabled: settingsStore.generalSettings.experimentalDwPreset,
     loaded: settingsStore.agentTeamLoaded,
     loading: settingsStore.agentTeamLoading,
     loadError: settingsStore.agentTeamLoadError

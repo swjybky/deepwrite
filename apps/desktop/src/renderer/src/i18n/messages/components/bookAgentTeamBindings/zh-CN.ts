@@ -1,15 +1,15 @@
 export default {
   bindAgentTeams: "绑定智能体团队（可选）",
-  optionalBindOneOrMoreTeams:
-    "可绑定一个或多个团队。绑定后，这部作品的团队模式只使用这些团队。",
+  optionalBindOneOrMoreTeams: "可绑定多个团队。未绑定时使用全局默认团队。",
   addATeam: "添加团队",
   unbindValue: "解除绑定 {name}",
   unavailableTeam: "已失效的团队",
-  usesTheEnabledTeam: "未绑定时使用“智能体团队”中启用的团队（当前：{name}）。",
-  usesTheEnabledTeamNoneEnabled:
-    "未绑定时使用“智能体团队”中启用的团队（当前未启用团队）。",
-  onlyTheBoundTeamsRun:
-    "已绑定：启用的团队对这部作品不再生效，解除全部绑定后恢复。",
+  usesTheEnabledTeam: "当前的全局默认团队为「{name}」。",
+  usesTheEnabledTeamNoneEnabled: "尚未设置全局默认团队。",
+  selectedTeamSummary:
+    "已选 {teams} 个团队，共 {members} 名可用成员。绑定后仅使用所选团队。",
+  boundTeamSummary:
+    "本作品已绑定 {teams} 个团队，共 {members} 名可用成员。更改全局默认不影响本作品。",
   skillLibrary: "技能库",
   materialLibrary: "素材库",
   team: "团队",

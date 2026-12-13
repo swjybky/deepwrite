@@ -158,7 +158,7 @@ function subagentCount(team: AgentTeamProfile): number {
               <span class="type-badge">{{
                 workspaceTypeLabel(slot.type)
               }}</span>
-              <strong>{{ t("notEnabled") }}</strong>
+              <strong>{{ t("noDefault") }}</strong>
             </div>
           </template>
         </div>

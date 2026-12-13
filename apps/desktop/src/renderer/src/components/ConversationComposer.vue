@@ -216,14 +216,15 @@ const externalAgentDisabled = computed(
     officialAgentDisabled.value
 );
 
-// `#` lists the bound team's members, and only while team mode is on.
+// `#` follows the current book's team selection in team mode.
 const teamMemberOptions = computed(() =>
   props.agentTeamMode === "team" && props.agentWorkspaceType && props.agentId
     ? agentTeamMemberReferences(
         settingsStore.agentTeamCatalog,
         props.agentWorkspaceType,
         props.agentId,
-        props.agentBookId
+        props.agentBookId,
+        settingsStore.generalSettings.experimentalDwPreset
       )
     : null
 );
@@ -257,6 +258,7 @@ const {
   canSubmit,
   hasContent,
   referenceOptions,
+  referenceGroups,
   filteredReferenceOptions,
   referenceMenuTitle,
   referenceMenuHint,
@@ -296,6 +298,17 @@ const {
   emitClearEditorReferences: () => emit("clearEditorReferences")
 });
 closeReferenceMenuHolder.run = closeReferenceMenu;
+const teamSummary = computed(() => {
+  if (activeReference.value?.trigger !== "#") return "";
+  const options = filteredReferenceOptions.value;
+  if (!options.length) return "";
+  const teams = referenceGroups.value.length;
+  const members = new Set(options.map((option) => option.id)).size;
+  return t(members < options.length ? "sharedTeamSummary" : "teamSummary", {
+    teams,
+    members
+  });
+});
 const pendingReviewCount = computed(() =>
   countPendingEditReviews(props.messages)
 );
@@ -429,6 +442,7 @@ const teamAvailability = computed(() =>
         workspaceType: props.agentWorkspaceType,
         parentAgentId: props.agentId,
         bookId: props.agentBookId,
+        dwPresetEnabled: settingsStore.generalSettings.experimentalDwPreset,
         loaded: settingsStore.agentTeamLoaded,
         loading: settingsStore.agentTeamLoading,
         loadError: settingsStore.agentTeamLoadError
@@ -492,40 +506,66 @@ defineExpose({ focusInput });
             activeReference.trigger
           }}</span>
           <div>
-            <strong>{{ referenceMenuTitle }}</strong>
+            <strong>
+              {{ referenceMenuTitle }}
+              <span v-if="teamSummary" class="composer-team-summary">{{
+                teamSummary
+              }}</span>
+            </strong>
             <span>{{ referenceMenuHint }}</span>
           </div>
           <kbd>Esc</kbd>
         </div>
         <div
           v-if="filteredReferenceOptions.length"
+          :key="
+            activeReference.trigger === '#'
+              ? activeReference.query
+              : activeReference.trigger
+          "
           class="composer-reference-options"
+          :class="{ 'has-team-groups': activeReference.trigger === '#' }"
         >
-          <button
-            v-for="(option, index) in filteredReferenceOptions"
-            :id="`composer-reference-option-${index}`"
-            :key="option.id"
-            type="button"
-            role="option"
-            :aria-selected="index === activeReferenceIndex"
-            :class="{ 'is-selected': index === activeReferenceIndex }"
-            @mouseenter="activeReferenceIndex = index"
-            @mousedown.prevent="selectReference(option)"
+          <div
+            v-for="group in referenceGroups"
+            :key="group.name"
+            :role="group.name ? 'group' : undefined"
+            :aria-label="group.name || undefined"
           >
-            <span class="composer-reference-icon">
-              <AppIcon
-                :name="REFERENCE_TRIGGER_ICONS[activeReference.trigger]"
-                :size="17"
-              />
-            </span>
-            <span class="composer-reference-copy">
-              <strong>{{ option.label }}</strong>
-              <small>{{ option.detail }}</small>
-            </span>
-            <span class="composer-reference-token">{{
-              activeReference.trigger
-            }}</span>
-          </button>
+            <div v-if="group.name" class="composer-team-heading">
+              <strong :title="group.name">{{ group.name }}</strong>
+              <span>{{
+                t("teamMemberCount", { count: group.items.length })
+              }}</span>
+            </div>
+            <button
+              v-for="(option, index) in group.items"
+              :id="`composer-reference-option-${group.offset + index}`"
+              :key="option.id"
+              type="button"
+              role="option"
+              :aria-selected="group.offset + index === activeReferenceIndex"
+              :class="{
+                'is-selected': group.offset + index === activeReferenceIndex
+              }"
+              @mouseenter="activeReferenceIndex = group.offset + index"
+              @mousedown.prevent="selectReference(option)"
+            >
+              <span class="composer-reference-icon">
+                <AppIcon
+                  :name="REFERENCE_TRIGGER_ICONS[activeReference.trigger]"
+                  :size="17"
+                />
+              </span>
+              <span class="composer-reference-copy">
+                <strong :title="option.label">{{ option.label }}</strong>
+                <small>{{ option.detail }}</small>
+              </span>
+              <span class="composer-reference-token">{{
+                activeReference.trigger
+              }}</span>
+            </button>
+          </div>
         </div>
         <div v-else class="composer-reference-empty">
           {{

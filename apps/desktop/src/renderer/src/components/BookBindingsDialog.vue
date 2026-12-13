@@ -40,7 +40,7 @@ const libraryT = createScopedTranslator("components.bookLibraryBindings");
 const menuT = createScopedTranslator("components.longBookActionMenu");
 const discardT = createScopedTranslator("components.agentTeamCatalogDialogs");
 const index = useCatalogIndexStore();
-const { catalog, loaded } = useBookAgentTeamCatalog();
+const { catalog, loaded, teamSummary } = useBookAgentTeamCatalog();
 const selection = reactive(
   useBookLibrarySelection({
     get skills() {
@@ -331,13 +331,18 @@ const picker = computed(() => {
   if (section === "team") {
     return {
       title: t("team"),
-      description: t("optionalBindOneOrMoreTeams"),
+      description: teamIds.value.length
+        ? teamSummary(props.target.workspaceType, teamIds.value, !dirty("team"))
+        : t("optionalBindOneOrMoreTeams"),
       label: t("bindAgentTeams"),
       loading,
       items: boundFirst(teams.value, saved.team).map((team) => ({
         id: team.id,
         title: team.name,
-        tag: team.id === enabledTeamId.value ? bindingsT("enabled") : undefined
+        tag:
+          team.id === enabledTeamId.value
+            ? bindingsT("globalDefault")
+            : undefined
       })),
       selected: new Set(teamIds.value),
       emptyText: loading ? bindingsT("loading") : bindingsT("noTeams")
@@ -640,7 +645,7 @@ onBeforeUnmount(() => {
                 <h3 id="book-bindings-editor-title">
                   {{ picker.title }}
                 </h3>
-                <p>{{ picker.description }}</p>
+                <p aria-live="polite">{{ picker.description }}</p>
               </header>
               <BookBindingsPicker
                 :key="active"

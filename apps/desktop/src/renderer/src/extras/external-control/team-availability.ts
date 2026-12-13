@@ -23,6 +23,7 @@ export function externalTeamAvailable(
     workspaceType: target.kind,
     parentAgentId,
     bookId: target.id,
+    dwPresetEnabled: settings.generalSettings.experimentalDwPreset,
     loaded: settings.agentTeamLoaded,
     loading: settings.agentTeamLoading,
     loadError: settings.agentTeamLoadError

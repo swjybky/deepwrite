@@ -3,11 +3,11 @@ export default {
   screenplay: "Screenplay",
   novel: "Novel",
   backToTeams: "Back to teams",
-  enabled: "Enabled",
-  notEnabled: "Not enabled",
-  teamToggleLabel: "{action} {name}",
-  disable: "Disable",
-  enable: "Enable",
+  enabled: "Global default",
+  notEnabled: "Not default",
+  teamToggleLabel: "{name}, {action}",
+  disable: "clear global default",
+  enable: "set as global default",
   builtin: "Built-in",
   duplicateToCustomize: "Duplicate to customize"
 };
