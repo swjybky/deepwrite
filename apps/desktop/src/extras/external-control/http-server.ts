@@ -13,11 +13,13 @@ import {
   type Server,
   type ServerResponse
 } from "node:http";
-import type { AddressInfo } from "node:net";
+import { isIP, type AddressInfo } from "node:net";
+import { networkInterfaces } from "node:os";
 import { ExternalControlError } from "./errors";
 import { listMcpTools, mcpToolResult } from "./mcp-tools";
 
-/** Loopback only: the token is the whole lock, so it never leaves this machine. */
+/** Every IPv4 interface, so agents on the local network can connect too. */
+const LISTEN_HOST = "0.0.0.0";
 export const EXTERNAL_CONTROL_HTTP_HOST = "127.0.0.1";
 export const EXTERNAL_CONTROL_HTTP_PATH = "/mcp";
 const MAX_BODY_BYTES = 20 << 20;
@@ -102,11 +104,33 @@ function listen(server: Server, port: number): Promise<void> {
     };
     server.once("error", failed);
     server.once("listening", listening);
-    server.listen(port, EXTERNAL_CONTROL_HTTP_HOST);
+    server.listen(port, LISTEN_HOST);
   });
 }
 
-/** Streamable HTTP MCP for agents on this computer, beside the stdio bridge. */
+/** Private LAN ranges only; proxy TUN and VPN interfaces reach no neighbour. */
+function isPrivateLan(address: string): boolean {
+  const [a = 0, b = 0] = address.split(".").map(Number);
+  return (
+    a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
+  );
+}
+
+/** This computer's addresses on the local network. */
+function lanAddresses(): string[] {
+  return Object.values(networkInterfaces())
+    .flat()
+    .filter(
+      (item) =>
+        !!item &&
+        item.family === "IPv4" &&
+        !item.internal &&
+        isPrivateLan(item.address)
+    )
+    .map((item) => item!.address);
+}
+
+/** Streamable HTTP MCP for agents here and on the local network. */
 export function createExternalControlHttpServer(
   options: ExternalControlHttpOptions
 ) {
@@ -121,13 +145,13 @@ export function createExternalControlHttpServer(
     return !!match?.[1] && timingSafeEqual(digest(match[1]), expectedToken);
   }
 
-  // Blocks DNS rebinding: a page cannot name this server by its own host.
+  // Blocks DNS rebinding: clients name this server by an IP, never a domain.
   function trustedHost(request: IncomingMessage): boolean {
-    const host = request.headers.host?.toLowerCase();
-    return (
-      host === `${EXTERNAL_CONTROL_HTTP_HOST}:${port}` ||
-      host === `localhost:${port}`
-    );
+    const host = request.headers.host?.toLowerCase() ?? "";
+    const match = /^(\[[^\]]+\]|[^:]+):(\d+)$/.exec(host);
+    if (!match?.[1] || Number(match[2]) !== port) return false;
+    const name = match[1].replace(/^\[|\]$/g, "");
+    return name === "localhost" || isIP(name) !== 0;
   }
 
   async function closeSession(id: string): Promise<void> {
@@ -253,6 +277,12 @@ export function createExternalControlHttpServer(
     },
     get url(): string {
       return `http://${EXTERNAL_CONTROL_HTTP_HOST}:${port}${EXTERNAL_CONTROL_HTTP_PATH}`;
+    },
+    /** Read each time: Wi-Fi and VPN changes move these. */
+    lanUrls(): string[] {
+      return lanAddresses().map(
+        (address) => `http://${address}:${port}${EXTERNAL_CONTROL_HTTP_PATH}`
+      );
     },
     async start(): Promise<void> {
       const created = createServer((request, response) => {

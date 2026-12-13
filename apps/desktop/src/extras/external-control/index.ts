@@ -74,7 +74,7 @@ interface ExternalControlOptions {
   confirmClient(client: ExternalControlClient): Promise<boolean>;
   homeDirectory: string;
   connection(): BridgeConnection;
-  /** Serves MCP over HTTP on 127.0.0.1 beside the socket when given. */
+  /** Serves MCP over HTTP (this computer and LAN) beside the socket when given. */
   http?: { preferredPort: number };
   pid?: number;
   createToken?: () => string;
@@ -279,7 +279,11 @@ export function createExternalControl(options: ExternalControlOptions) {
       configs: bridgeClientConfigs(options.connection()),
       http:
         httpServer && httpToken
-          ? { url: httpServer.url, token: httpToken }
+          ? {
+              url: httpServer.url,
+              lanUrls: httpServer.lanUrls(),
+              token: httpToken
+            }
           : null,
       skillTargets
     });

@@ -100,6 +100,23 @@ async function rotate(): Promise<void> {
             </button>
           </dd>
         </div>
+        <div v-for="url in http.lanUrls" :key="url" class="http-mcp-field">
+          <dt>{{ t("httpLan") }}</dt>
+          <dd>
+            <code class="http-mcp-value">{{ url }}</code>
+            <button
+              class="external-control-button"
+              type="button"
+              @click="copy(url)"
+            >
+              {{ t("copy") }}
+            </button>
+          </dd>
+        </div>
+        <div v-if="!http.lanUrls.length" class="http-mcp-field">
+          <dt>{{ t("httpLan") }}</dt>
+          <dd class="http-mcp-empty">{{ t("httpLanNone") }}</dd>
+        </div>
         <div class="http-mcp-field">
           <dt>{{ t("httpToken") }}</dt>
           <dd>

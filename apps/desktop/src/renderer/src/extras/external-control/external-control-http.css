@@ -100,7 +100,7 @@
 
 .http-mcp-field {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-columns: 84px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
 }
@@ -134,6 +134,12 @@
   text-overflow: ellipsis;
   user-select: all;
   white-space: nowrap;
+}
+
+.http-mcp-empty {
+  min-height: 30px;
+  color: var(--text-tertiary);
+  font-size: 0.857143rem;
 }
 
 .http-mcp-value.is-masked {

@@ -1,5 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { request } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ExternalControlError } from "./errors";
 import {
@@ -34,6 +35,26 @@ async function connect(url: string, token = TOKEN) {
     })
   );
   return client;
+}
+
+function statusFor(port: number, host: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const sent = request(
+      {
+        host: "127.0.0.1",
+        port,
+        path: "/mcp",
+        method: "POST",
+        headers: { host, "content-type": "application/json" }
+      },
+      (response) => {
+        response.resume();
+        resolve(response.statusCode ?? 0);
+      }
+    );
+    sent.on("error", reject);
+    sent.end("{}");
+  });
 }
 
 afterEach(async () => {
@@ -85,6 +106,22 @@ describe("external control HTTP server", () => {
       body: "{}"
     });
     expect(response.status).toBe(403);
+  });
+
+  it("accepts LAN IP hosts but refuses domain names", async () => {
+    const running = await start();
+    // Past the host check, a missing token is what stops these.
+    expect(await statusFor(running.port, `192.168.1.20:${running.port}`)).toBe(
+      401
+    );
+    expect(await statusFor(running.port, `[fe80::1]:${running.port}`)).toBe(
+      401
+    );
+    expect(await statusFor(running.port, `evil.example:${running.port}`)).toBe(
+      403
+    );
+    for (const url of running.lanUrls())
+      expect(url).toMatch(/^http:\/\/\d+\.\d+\.\d+\.\d+:\d+\/mcp$/);
   });
 
   it("reports a refused approval as a tool error", async () => {

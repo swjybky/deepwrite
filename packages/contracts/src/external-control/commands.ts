@@ -65,10 +65,11 @@ export const ExternalControlOverviewSchema = z
         })
         .strict()
     ),
-    /** Streamable HTTP endpoint on 127.0.0.1; null while it is not serving. */
+    /** Streamable HTTP endpoint, local and LAN; null while it is not serving. */
     http: z
       .object({
         url: z.string().url(),
+        lanUrls: z.array(z.string().url()),
         token: z.string().min(1)
       })
       .strict()

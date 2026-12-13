@@ -14,20 +14,22 @@ export default {
   copyFailed: "Could not copy. Select the text by hand.",
   httpTitle: "HTTP access",
   httpIntro:
-    "Agents that support remote MCP can connect to this address directly, with no bridge process.",
+    "Agents that support remote MCP can connect to this address directly, including other computers on the same local network.",
   httpName: "MCP address (Streamable HTTP)",
   httpDescription:
     "Shares the same tools, approvals and trash as the setup above.",
-  httpOnline: "Running · this computer only",
+  httpOnline: "Running · this computer and LAN",
   httpOffline: "Off",
   httpOffHint:
     "Turn on external agents above to see the HTTP address and access token here.",
-  httpUrl: "Address",
+  httpUrl: "This computer",
+  httpLan: "LAN",
+  httpLanNone: "No local network connection found",
   httpToken: "Token",
   httpShowToken: "Show",
   httpHideToken: "Hide",
   httpSafety:
-    "Listens on 127.0.0.1 only; other devices cannot reach it. The token grants control of DeepWrite, so keep it private.",
+    "Listens on this computer and the local network; any device with the token can control DeepWrite. The connection is not encrypted, so use it only on trusted networks and keep the token private.",
   httpRotate: "Regenerate token",
   httpRotateConfirm:
     "The old token stops working at once, and connected agents need the new one. Continue?",
