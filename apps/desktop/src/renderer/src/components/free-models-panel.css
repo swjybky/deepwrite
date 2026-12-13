@@ -22,9 +22,16 @@
   font-size: 22px;
 }
 
+.free-models-usage,
 .free-models-header .free-models-notice {
   max-width: 680px;
   margin: 8px 0 0;
+}
+
+.free-models-usage {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
 }
 
 .free-models-kicker {

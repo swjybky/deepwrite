@@ -96,6 +96,7 @@ function isModelCancelling(id: string): boolean {
         <h2 id="free-models-title">
           {{ t("freeModels") }}
         </h2>
+        <p class="free-models-usage">{{ t("usageHint") }}</p>
         <ModelAnnouncementNotice
           class="free-models-notice"
           :messages="modelAlertMessages"

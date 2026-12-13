@@ -1,8 +1,8 @@
 export default {
   deepWriteFreeModels: "DeepWrite 免费模型",
   freeModels: "免费模型",
-  chooseWhichFreeModelsAppearInModelSettingsAnd:
-    "选择要在模型配置和各模型选择器中显示的免费模型。需要更新目录时请点击“刷新列表”，新加入的模型默认关闭。",
+  usageHint:
+    "免费模型仅用于写书和聊天。在「更多功能」中，除「聊天」外均不可用。",
   refreshing: "刷新中…",
   refreshList: "刷新列表",
   fetchingFreeModels: "正在拉取免费模型…",

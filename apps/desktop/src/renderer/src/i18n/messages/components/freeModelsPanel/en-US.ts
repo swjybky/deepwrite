@@ -1,8 +1,8 @@
 export default {
   deepWriteFreeModels: "DeepWrite free models",
   freeModels: "Free models",
-  chooseWhichFreeModelsAppearInModelSettingsAnd:
-    "Choose which free models appear in model settings and selectors. Refresh the list to update the catalog. Newly added models are disabled by default.",
+  usageHint:
+    "Free models are for writing books and chatting only. In More Features, only Chat supports free models.",
   refreshing: "Refreshing…",
   refreshList: "Refresh list",
   fetchingFreeModels: "Fetching free models…",
