@@ -18,6 +18,12 @@ describe("creation book drag", () => {
       label: "长篇",
       catalogNodeType: "long-book"
     };
+    expect(
+      canDragCreationBook("creation", {
+        ...shortBook,
+        catalogNodeType: "mystery-book"
+      })
+    ).toBe(true);
     expect(canDragCreationBook("creation", shortBook)).toBe(true);
     expect(canDragCreationBook("creation", longBook)).toBe(true);
     expect(
@@ -44,13 +50,20 @@ describe("creation book drag", () => {
   it("does not cancel drag starts from skill and material tree entries", () => {
     for (const domain of ["skill", "material"] as const) {
       const preventDefault = vi.fn();
-      const drag = useCreationBookDrag(() => domain, vi.fn());
-
-      drag.start({ preventDefault } as unknown as DragEvent, {
-        id: `${domain}-library`,
-        label: `${domain} library`,
-        catalogNodeType: "library"
+      const drag = useCreationBookDrag(() => domain, vi.fn(), {
+        assign: vi.fn(),
+        reorder: vi.fn()
       });
+
+      drag.start(
+        { preventDefault } as unknown as DragEvent,
+        {
+          id: `${domain}-library`,
+          label: `${domain} library`,
+          catalogNodeType: "library"
+        },
+        null
+      );
 
       expect(preventDefault).not.toHaveBeenCalled();
     }

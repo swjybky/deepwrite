@@ -1,11 +1,10 @@
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import type {
   CreationBookDragPayload,
   ResourceDomain,
   ResourceTreeNode
 } from "../types/workspace";
-
-const CREATION_BOOK_DRAG_TYPE = "application/x-deepwrite-creation-book";
+import { isWorkspaceBookNode } from "../utils/resourceTreeLookup";
 
 export function canDragCreationBook(
   domain: ResourceDomain,
@@ -13,7 +12,7 @@ export function canDragCreationBook(
 ): boolean {
   return (
     domain === "creation" &&
-    (node.catalogNodeType === "book" || node.catalogNodeType === "long-book") &&
+    isWorkspaceBookNode(node) &&
     !node.unavailable &&
     !node.missing
   );
@@ -35,92 +34,162 @@ function eventRow(
   return row?.dataset.resourceId === node.id ? row : undefined;
 }
 
+interface GroupActions {
+  assign(bookId: string, groupId: string | null): void;
+  reorder(payload: CreationBookDragPayload): void;
+}
+
+type DragSource =
+  | { kind: "book"; id: string; groupId: string | null }
+  | { kind: "group"; id: string; index: number };
+
 export function useCreationBookDrag(
   domain: () => ResourceDomain,
-  emitMove: (payload: CreationBookDragPayload) => void
+  emitMove: (payload: CreationBookDragPayload) => void,
+  groups: GroupActions
 ) {
-  const sourceId = ref<string | null>(null);
+  const source = ref<DragSource | null>(null);
   const dropTarget = ref<{
-    id: string;
-    position: CreationBookDragPayload["position"];
+    id: string | null;
+    position: "before" | "after" | "inside";
   } | null>(null);
+  const draggingMember = computed(
+    () => source.value?.kind === "book" && !!source.value.groupId
+  );
 
   function canDrag(node: ResourceTreeNode): boolean {
     return canDragCreationBook(domain(), node);
   }
 
-  function readSource(event: DragEvent): string | undefined {
-    if (sourceId.value) return sourceId.value;
-    const id = event.dataTransfer?.getData(CREATION_BOOK_DRAG_TYPE).trim();
-    return id || undefined;
-  }
-
-  function start(event: DragEvent, node: ResourceTreeNode): void {
-    if (!canDrag(node) || !eventRow(event, node)) {
-      return;
-    }
-    sourceId.value = node.id;
-    event.dataTransfer?.setData(CREATION_BOOK_DRAG_TYPE, node.id);
+  function begin(event: DragEvent, item: DragSource): void {
+    source.value = item;
+    event.dataTransfer?.setData(
+      `application/x-deepwrite-creation-${item.kind}`,
+      item.id
+    );
     if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
   }
 
-  function over(event: DragEvent, node: ResourceTreeNode): void {
-    if (domain() !== "creation" || !readSource(event)) return;
-    const row = eventRow(event, node);
-    if (!row) return;
+  function start(
+    event: DragEvent,
+    node: ResourceTreeNode,
+    groupId: string | null
+  ): void {
+    if (canDrag(node) && eventRow(event, node)) {
+      begin(event, { kind: "book", id: node.id, groupId });
+    }
+  }
+
+  function startGroup(event: DragEvent, id: string, index: number): void {
+    begin(event, { kind: "group", id, index });
+  }
+
+  function mark(
+    event: DragEvent,
+    id: string | null,
+    position: "before" | "after" | "inside"
+  ): void {
     event.preventDefault();
-    dropTarget.value = {
-      id: node.id,
-      position: creationBookDropPosition(
-        event.clientY,
-        row.getBoundingClientRect()
-      )
-    };
+    dropTarget.value = { id, position };
     if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
   }
 
-  function leave(event: DragEvent, node: ResourceTreeNode): void {
-    if (dropTarget.value?.id !== node.id) return;
+  function over(event: DragEvent, node: ResourceTreeNode): void {
+    if (source.value?.kind !== "book" || source.value.id === node.id) return;
+    const row = eventRow(event, node);
+    if (row)
+      mark(
+        event,
+        node.id,
+        creationBookDropPosition(event.clientY, row.getBoundingClientRect())
+      );
+  }
+
+  function overGroup(
+    event: DragEvent,
+    id: string | null,
+    index?: number
+  ): void {
+    const item = source.value;
+    if (item?.kind === "book" && item.groupId !== id) mark(event, id, "inside");
+    if (item?.kind === "group" && id && item.id !== id && index !== undefined) {
+      // Move to the target slot even when released at the center of an adjacent group.
+      mark(event, id, item.index < index ? "after" : "before");
+    }
+  }
+
+  function leave(event: DragEvent, id: string | null): void {
+    if (dropTarget.value?.id !== id) return;
     if (
       event.currentTarget instanceof HTMLElement &&
       event.relatedTarget instanceof Node &&
       event.currentTarget.contains(event.relatedTarget)
-    ) {
+    )
       return;
-    }
     dropTarget.value = null;
   }
 
-  function drop(event: DragEvent, node: ResourceTreeNode): void {
-    const source = readSource(event);
+  function drop(
+    event: DragEvent,
+    node: ResourceTreeNode,
+    groupId: string | null
+  ): void {
+    const item = source.value;
+    if (item?.kind !== "book" || item.id === node.id) return;
     const row = eventRow(event, node);
-    const position = row
-      ? creationBookDropPosition(event.clientY, row.getBoundingClientRect())
-      : dropTarget.value?.position;
-    dropTarget.value = null;
-    sourceId.value = null;
-    if (!source || !row || !position) return;
+    if (!row) return;
     event.preventDefault();
-    if (source === node.id) return;
-    emitMove({ sourceId: source, targetId: node.id, position });
+    const position = creationBookDropPosition(
+      event.clientY,
+      row.getBoundingClientRect()
+    );
+    end();
+    groups.assign(item.id, groupId);
+    emitMove({ sourceId: item.id, targetId: node.id, position });
+  }
+
+  function dropGroup(event: DragEvent, id: string | null): void {
+    const item = source.value;
+    const target = dropTarget.value;
+    if (!item || target?.id !== id) return;
+    event.preventDefault();
+    end();
+    if (item.kind === "book") groups.assign(item.id, id);
+    else if (id && target.position !== "inside") {
+      groups.reorder({
+        sourceId: item.id,
+        targetId: id,
+        position: target.position
+      });
+    }
   }
 
   function end(): void {
-    sourceId.value = null;
+    source.value = null;
     dropTarget.value = null;
   }
 
-  function dropClass(node: ResourceTreeNode): Record<string, boolean> {
+  function dropClass(id: string | null): Record<string, boolean> {
+    const position =
+      dropTarget.value?.id === id ? dropTarget.value.position : undefined;
     return {
-      "is-creation-book-draggable": canDrag(node),
-      "is-creation-book-drop-before":
-        dropTarget.value?.id === node.id &&
-        dropTarget.value.position === "before",
-      "is-creation-book-drop-after":
-        dropTarget.value?.id === node.id &&
-        dropTarget.value.position === "after"
+      "is-creation-book-drop-before": position === "before",
+      "is-creation-book-drop-after": position === "after",
+      "is-creation-group-target": position === "inside"
     };
   }
 
-  return { canDrag, dropClass, start, over, leave, drop, end };
+  return {
+    canDrag,
+    draggingMember,
+    dropClass,
+    start,
+    startGroup,
+    over,
+    overGroup,
+    leave,
+    drop,
+    dropGroup,
+    end
+  };
 }

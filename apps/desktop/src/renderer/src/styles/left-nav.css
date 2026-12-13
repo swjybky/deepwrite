@@ -565,13 +565,8 @@ html[data-platform="darwin"] .sidebar-brand-row {
   cursor: grabbing;
 }
 
-.tree-node:is(.is-creation-book-drop-before, .is-creation-book-drop-after)
-  > .tree-row {
-  position: relative;
-}
-
-.tree-node:is(.is-creation-book-drop-before, .is-creation-book-drop-after)
-  > .tree-row::before {
+.tree-node.is-creation-book-drop-before::before,
+.tree-node.is-creation-book-drop-after::after {
   position: absolute;
   z-index: 25;
   right: 5px;
@@ -584,12 +579,37 @@ html[data-platform="darwin"] .sidebar-brand-row {
   pointer-events: none;
 }
 
-.tree-node.is-creation-book-drop-before > .tree-row::before {
+.tree-node.is-creation-book-drop-before::before {
   top: -1px;
 }
 
-.tree-node.is-creation-book-drop-after > .tree-row::before {
+.tree-node.is-creation-book-drop-after::after {
   bottom: -1px;
+}
+
+.creation-group {
+  --tree-depth: 0;
+}
+
+.creation-group > .tree-row .tree-chevron {
+  opacity: 1;
+}
+
+.creation-ungroup {
+  padding: 6px;
+  border: 1px dashed var(--theme-line);
+  border-radius: 6px;
+  color: var(--text-tertiary);
+  font-size: 0.857143rem;
+  text-align: center;
+}
+
+.creation-group.is-creation-group-target > .tree-row,
+.creation-ungroup.is-creation-group-target,
+.resource-section-heading.is-creation-group-target {
+  border-radius: 6px;
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .tree-row.is-library-entry-drop-target {

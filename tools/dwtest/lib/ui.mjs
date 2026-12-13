@@ -214,6 +214,37 @@ export async function runUi(layout, command, options) {
       case "click":
         await requireLocator(page, options).click();
         return { clicked: target };
+      case "drag": {
+        if (
+          !options["to-role"] ||
+          !options["to-name"] ||
+          (options.edge && !["top", "bottom"].includes(options.edge))
+        ) {
+          throw new CliError(
+            "cli.invalid_args",
+            "drag 需要 --to-role 和 --to-name，可用 --edge top 或 bottom 指定落点。"
+          );
+        }
+        const destination = {
+          role: options["to-role"],
+          name: options["to-name"],
+          exact: options.exact
+        };
+        const to = requireLocator(page, destination);
+        const bounds = options.edge ? await to.boundingBox() : null;
+        await requireLocator(page, options).dragTo(
+          to,
+          bounds
+            ? {
+                targetPosition: {
+                  x: bounds.width / 2,
+                  y: bounds.height * (options.edge === "top" ? 0.25 : 0.75)
+                }
+              }
+            : {}
+        );
+        return { dragged: target, to: destination, edge: options.edge };
+      }
       case "fill":
         if (options.value === undefined) {
           throw new CliError("cli.missing_value", "fill 需要 --value。");

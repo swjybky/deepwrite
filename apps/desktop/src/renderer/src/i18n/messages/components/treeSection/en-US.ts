@@ -7,6 +7,21 @@ export default {
   newValue: "New {arg0}",
   createFromTemplate: "Create from template",
   newGroup: "New group",
+  editGroup: "Edit group",
+  manageGroup: "Manage group “{name}”",
+  groupName: "Group name",
+  createGroup: "Create group",
+  saveGroup: "Save",
+  removeGroup: "Delete group",
+  confirmRemoveGroup:
+    "Delete “{name}”? The projects will return to the ungrouped list. All projects and files will be kept.",
+  groupHelp:
+    "Drag projects onto a group name to add them. Drag group names to reorder them. Groups are local to this device and do not move any files.",
+  ungroup: "Drop here to remove from group",
+  groupSaveFailed:
+    "Group changes could not be saved. They still apply for this session.",
+  close: "Close",
+  cancel: "Cancel",
   openExistingWork: "Open existing work",
   openExistingValue: "Open existing {arg0}",
   importExistingWork: "Import existing work",

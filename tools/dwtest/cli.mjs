@@ -18,9 +18,10 @@ env restart                    stop 后 start
 env seed                       重新准备配置（实例需已停止）
 env reset [--all]              清空作品和数据，保留配置；--all 连配置一起删
 
-ui click|fill|wait|text|snapshot|screenshot|press|resize|reload|backup-paths|native-window
+ui click|drag|fill|wait|text|snapshot|screenshot|press|resize|reload|backup-paths|native-window
   定位：--role <角色> --name <可访问名> | --label | --text | --placeholder
         --dialog 只在最上层弹窗里找；--exact 精确匹配；--nth <序号>
+  drag --to-role <目标角色> --to-name <目标可访问名> [--edge top|bottom]
   fill --value <文本>     wait [--gone]     press <按键，如 Meta+n>
   text [--max 4000]       snapshot [--out <路径>]     screenshot --out <路径>.png
   resize --width <像素> --height <像素>   调整窗口内容区尺寸（验证多宽度布局）
@@ -40,6 +41,9 @@ const options = {
   timeout: { type: "string" },
   all: { type: "boolean" },
   role: { type: "string" },
+  "to-role": { type: "string" },
+  "to-name": { type: "string" },
+  edge: { type: "string" },
   name: { type: "string" },
   label: { type: "string" },
   text: { type: "string" },

@@ -1,6 +1,6 @@
 # 新建书籍
 
-最近实测：2026-12-02，全程用 dwtest 驱动。
+最近实测：2026-12-13（创作空间分组），2026-12-02（新建书籍），全程用 dwtest 驱动。
 
 用户在创作空间新建一部作品：选创作类型（短篇、剧本、长篇、学术写作、剧本杀），填书名，选分类，可选绑定技能库、素材库和智能体团队，点「创建书籍」后侧栏出现新作品并自动打开，工作目录下多出作品文件夹。
 
@@ -11,9 +11,11 @@
 - `book-create-short` 填书名、选分类，创建短篇并自动打开；空书名提交提示「请输入书名」。
 - `book-cancel` 点关闭/取消、按 `Escape` 或点弹窗背景关闭不建书。
 - `book-create-control` 外部控制接口 `manage_work` 建书（外部智能体的入口）。
+- `creation-groups` 新建分组、拖入和移出作品、组间排序、记住折叠状态、改名与删除分组保留作品。
 
 ## How to get to it (user POV)
 
+- 「创作空间」右侧点「＋」→「新建分组」。拖作品到分组名，拖分组名调整顺序，点分组右侧「…」改名或删除。
 - 左侧栏顶部点「新建书籍」。
 - 按 `Meta+N` 或 `Control+N`（macOS 上两种快捷键均生效，且不要求焦点离开输入框）。
 - 外部智能体调 `manage_work`，`action: "create"`。
@@ -36,6 +38,9 @@ Preconditions:
 - **快捷键与空书名校验。** `pnpm -s dwtest ui press Control+n` 后 `ui wait --role dialog --name 新建短篇书籍` 通过；直接点 `ui click --dialog --role button --name 创建书籍` 出现提示「请输入书名」。按 `pnpm -s dwtest ui press Escape` 关闭弹窗；点进「智能体消息」输入框后再按 `pnpm -s dwtest ui press Meta+n` 同样打开弹窗。
 - **取消。** 点「关闭」(`--dialog`)、按 `Escape` 或点弹窗外背景都可关闭，随后 `ui wait --role dialog --name 新建短篇书籍 --gone` 通过；`app call list_works` 的作品数不变。
 - **控制接口入口。** `pnpm -s dwtest app call manage_work --args '{"action":"create","type":"short","title":"雾港来信","genre":"悬疑"}'` 返回新 `id`；`list_works` 多一条。
+- **新建分组。** 用上述控制接口准备一部「雾港来信」，确认侧栏显示「展开雾港来信」。依次运行 `pnpm -s dwtest ui click --role button --name 创作空间新建或导入`、`pnpm -s dwtest ui click --role menuitem --name 新建分组`、`pnpm -s dwtest ui fill --dialog --role textbox --name 分组名称 --value 写作素材`、`pnpm -s dwtest ui click --dialog --role button --name 创建分组`。重复创建「已完结」。两个空组在作品上方。
+- **拖入、折叠和排序。** 运行 `pnpm -s dwtest ui drag --role button --name 展开雾港来信 --to-role button --to-name 折叠已完结`，再用 `pnpm -s dwtest ui click --role button --name 折叠已完结` 收起分组。运行 `pnpm -s dwtest ui drag --role button --name 展开已完结 --to-role button --to-name 折叠写作素材`，然后 `pnpm -s dwtest ui reload`。用上面的侧栏快照命令核对「已完结」排第一、计数为 1、书名隐藏。
+- **移出与删除。** 运行 `pnpm -s dwtest ui click --role button --name 展开已完结`，再运行 `pnpm -s dwtest ui drag --role button --name 展开雾港来信 --to-role button --to-name 折叠创作空间`，作品回到两个分组下方。再次拖入「已完结」，运行 `pnpm -s dwtest ui click --role button --name 管理分组「已完结」`、`pnpm -s dwtest ui click --dialog --role button --name 删除分组`。用 `pnpm -s dwtest ui snapshot --role alertdialog` 核对确认文案，运行 `pnpm -s dwtest ui click --role button --name 删除分组 --nth 0`。侧栏只剩「写作素材」和未分组的书，`list_works` 和作品目录与分组前一致。
 
 ## Gotchas
 

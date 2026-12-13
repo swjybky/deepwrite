@@ -15,6 +15,10 @@ import type {
   ResourceTreeNode,
   ResourceTreeSection
 } from "../types/workspace";
+import CreationGroupBranch from "./CreationGroupBranch.vue";
+import CreationGroupDialog from "./CreationGroupDialog.vue";
+import { useCreationGroups } from "../composables/useCreationGroups";
+import { uiMessage } from "../ui-feedback";
 import AppIcon from "./AppIcon.vue";
 import TreeNodeItem from "./TreeNodeItem.vue";
 import { useCreationBookDrag } from "../composables/useCreationBookDrag";
@@ -88,9 +92,15 @@ const collapsed = computed({
 });
 const actionMenuOpen = ref(false);
 const actionArea = ref<HTMLElement | null>(null);
-const creationBookDrag = useCreationBookDrag(
+const groups = useCreationGroups(
+  () => props.section,
+  () => uiMessage.warning(t("groupSaveFailed"))
+);
+const { buckets, editing } = groups;
+const drag = useCreationBookDrag(
   () => props.section.id,
-  (payload) => emit("reorderCreationBook", payload)
+  (payload) => emit("reorderCreationBook", payload),
+  groups
 );
 
 const actionItems = computed<
@@ -133,15 +143,7 @@ const actionItems = computed<
           }
         ] as const)
       : []),
-    ...(props.section.id === "creation"
-      ? []
-      : ([
-          {
-            id: "create-group",
-            label: t("newGroup"),
-            icon: "folder"
-          }
-        ] as const)),
+    { id: "create-group", label: t("newGroup"), icon: "folder" },
     {
       id: props.section.id === "creation" ? "choose-open-book" : "import",
       label:
@@ -190,6 +192,10 @@ const actionItems = computed<
 
 function activateResourceAction(action: ResourceSectionAction): void {
   actionMenuOpen.value = false;
+  if (props.section.id === "creation" && action === "create-group") {
+    editing.value = null;
+    return;
+  }
   emit("resourceAction", { domain: props.section.id, action });
 }
 
@@ -219,7 +225,13 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="resource-section" :class="{ 'is-collapsed': collapsed }">
-    <div class="resource-section-heading">
+    <div
+      class="resource-section-heading"
+      :class="drag.dropClass(null)"
+      @dragover="drag.overGroup($event, null)"
+      @dragleave="drag.leave($event, null)"
+      @drop="drag.dropGroup($event, null)"
+    >
       <button
         class="section-toggle"
         type="button"
@@ -274,53 +286,74 @@ onBeforeUnmount(() => {
       class="resource-tree"
       :aria-label="t('contentUnderValue', { arg0: section.label })"
     >
-      <TreeNodeItem
-        v-for="node in section.nodes"
-        :key="node.id"
-        :node="node"
-        :depth="0"
-        :selected-id="props.selectedId"
-        :pinnable="isPinnableCatalogNode(node)"
-        :pinned="pinnedIds?.includes(node.id) ?? false"
-        :pinned-ids="pinnedIds"
-        :resource-domain="section.id"
-        :library-entry-clipboard-domain="libraryEntryClipboardDomain"
-        :long-tree-actions-disabled="longTreeActionsDisabled"
-        :creation-book-draggable="creationBookDrag.canDrag(node)"
-        :class="creationBookDrag.dropClass(node)"
-        @dragstart="creationBookDrag.start($event, node)"
-        @dragover="creationBookDrag.over($event, node)"
-        @dragleave="creationBookDrag.leave($event, node)"
-        @drop="creationBookDrag.drop($event, node)"
-        @dragend="creationBookDrag.end"
-        @select="emit('select', $event)"
-        @toggle-pin="emit('togglePin', $event)"
-        @book-action="(mode, book) => emit('bookAction', mode, book)"
-        @export-book="emit('exportBook', $event)"
-        @long-book-action="emit('longBookAction', $event)"
-        @resource-node-action="emit('resourceNodeAction', $event)"
-        @move-library-entry="emit('moveLibraryEntry', $event)"
-        @create-expert-section="emit('createExpertSection', $event)"
-        @create-long-draft-section="emit('createLongDraftSection', $event)"
-        @long-draft-section-action="
-          (action, sectionNode) =>
-            emit('longDraftSectionAction', action, sectionNode)
-        "
-        @create-long-tree-item="emit('createLongTreeItem', $event)"
-        @long-tree-item-action="
-          (action, itemNode) => emit('longTreeItemAction', action, itemNode)
-        "
-        @delete-long-ledger-commit="emit('deleteLongLedgerCommit', $event)"
-        @remove-expert-section="emit('removeExpertSection', $event)"
-        @expert-section-action="
-          (action, sectionNode) =>
-            emit('expertSectionAction', action, sectionNode)
-        "
-        @create-character-item="emit('createCharacterItem', $event)"
-        @character-item-action="
-          (action, itemNode) => emit('characterItemAction', action, itemNode)
-        "
-      />
+      <CreationGroupBranch
+        v-for="({ group, nodes }, index) in buckets"
+        :key="group?.id ?? 'ungrouped'"
+        :group="group"
+        :count="nodes.length"
+        :index="index"
+        :drag="drag"
+        @toggle="$event.collapsed = !$event.collapsed"
+        @edit="editing = $event"
+      >
+        <TreeNodeItem
+          v-for="node in nodes"
+          :key="node.id"
+          :node="node"
+          :depth="group ? 1 : 0"
+          :selected-id="props.selectedId"
+          :pinnable="isPinnableCatalogNode(node)"
+          :pinned="pinnedIds?.includes(node.id) ?? false"
+          :pinned-ids="pinnedIds"
+          :resource-domain="section.id"
+          :library-entry-clipboard-domain="libraryEntryClipboardDomain"
+          :long-tree-actions-disabled="longTreeActionsDisabled"
+          :creation-book-draggable="drag.canDrag(node)"
+          :class="drag.dropClass(node.id)"
+          @dragstart="drag.start($event, node, group?.id ?? null)"
+          @dragover="drag.over($event, node)"
+          @dragleave="drag.leave($event, node.id)"
+          @drop="drag.drop($event, node, group?.id ?? null)"
+          @dragend="drag.end"
+          @select="emit('select', $event)"
+          @toggle-pin="emit('togglePin', $event)"
+          @book-action="(mode, book) => emit('bookAction', mode, book)"
+          @export-book="emit('exportBook', $event)"
+          @long-book-action="emit('longBookAction', $event)"
+          @resource-node-action="emit('resourceNodeAction', $event)"
+          @move-library-entry="emit('moveLibraryEntry', $event)"
+          @create-expert-section="emit('createExpertSection', $event)"
+          @create-long-draft-section="emit('createLongDraftSection', $event)"
+          @long-draft-section-action="
+            (action, sectionNode) =>
+              emit('longDraftSectionAction', action, sectionNode)
+          "
+          @create-long-tree-item="emit('createLongTreeItem', $event)"
+          @long-tree-item-action="
+            (action, itemNode) => emit('longTreeItemAction', action, itemNode)
+          "
+          @delete-long-ledger-commit="emit('deleteLongLedgerCommit', $event)"
+          @remove-expert-section="emit('removeExpertSection', $event)"
+          @expert-section-action="
+            (action, sectionNode) =>
+              emit('expertSectionAction', action, sectionNode)
+          "
+          @create-character-item="emit('createCharacterItem', $event)"
+          @character-item-action="
+            (action, itemNode) => emit('characterItemAction', action, itemNode)
+          "
+        />
+      </CreationGroupBranch>
     </ul>
+    <CreationGroupDialog
+      v-if="editing !== undefined"
+      :group="editing"
+      @close="editing = undefined"
+      @save="
+        groups.save($event);
+        collapsed = false;
+      "
+      @remove="groups.remove"
+    />
   </section>
 </template>
