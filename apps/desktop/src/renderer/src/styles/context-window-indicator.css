@@ -192,7 +192,7 @@
 
 .context-window-panel-section {
   display: grid;
-  gap: 4px;
+  gap: 6px;
   margin: 2px -16px 0;
   padding: 10px 16px 0;
   border-top: 1px solid var(--theme-line, #dedfdf);
@@ -203,6 +203,80 @@
   font-size: 0.785714rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.context-window-quota-group {
+  display: grid;
+  gap: 8px;
+}
+
+.context-window-quota-group + .context-window-quota-group {
+  margin-top: 4px;
+}
+
+.context-window-quota-group-name {
+  overflow: hidden;
+  font-size: 0.785714rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.context-window-quota-bucket {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 1px;
+  font-size: 0.785714rem;
+}
+
+.context-window-quota-bucket-name {
+  overflow: hidden;
+  color: var(--text-secondary, #60646b);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.context-window-quota-bucket-percent {
+  color: var(--text-secondary, #60646b);
+  font-variant-numeric: tabular-nums;
+}
+
+.context-window-quota-bucket-detail {
+  grid-column: 1 / -1;
+  color: var(--text-tertiary, #8b8f94);
+  font-size: 0.714286rem;
+}
+
+.context-window-quota-ring {
+  width: 16px;
+  height: 16px;
+}
+
+.context-window-quota-ring circle {
+  fill: none;
+  stroke-width: 2;
+}
+
+.context-window-quota-ring-track {
+  stroke: var(--theme-line, #dedfdf);
+}
+
+.context-window-quota-ring-fill {
+  transform: rotate(-90deg);
+  transform-origin: 8px 8px;
+  stroke: var(--success, #3f9d63);
+  stroke-linecap: round;
+}
+
+.context-window-quota-ring[data-tone="warning"]
+  .context-window-quota-ring-fill {
+  stroke: var(--warning, #c98a2b);
+}
+
+.context-window-quota-ring[data-tone="danger"] .context-window-quota-ring-fill {
+  stroke: var(--danger, #c94b50);
 }
 
 @keyframes context-window-resolving {

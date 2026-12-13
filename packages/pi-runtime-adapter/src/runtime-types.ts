@@ -245,6 +245,8 @@ export type AgentRuntimeEvent =
         status: AgentUsageObservationStatus;
         hadToolCall: boolean;
         usage: AgentUsage;
+        /** Provider-reported context window reading, when available. */
+        context?: { usedTokens: number; contextWindow: number };
         runtime: AgentRuntimeRef;
         parentToolCallId?: string;
         subagentRunId?: string;

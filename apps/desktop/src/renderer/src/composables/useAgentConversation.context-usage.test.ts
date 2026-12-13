@@ -12,7 +12,10 @@ import {
   useAgentConversation
 } from "./useAgentConversation.test-support";
 import { useContextWindowUsage } from "./useContextWindowUsage";
-import { latestModelContextTokens } from "../utils/contextWindowUsage";
+import {
+  latestExternalAgentContext,
+  latestModelContextTokens
+} from "../utils/contextWindowUsage";
 import { parseStoredMessage } from "./agent-conversation/parse-message";
 
 const contextRuntime = { ...runtime, configId: "context-model" };
@@ -166,4 +169,83 @@ describe("conversation context usage after compaction", () => {
       }
     }
   );
+});
+
+describe("external agent context usage", () => {
+  it("keeps the agent's own window reading through completion and reload", async () => {
+    const deferred = createDeferredApi();
+    const scope = effectScope();
+    const controller = scope.run(() =>
+      useAgentConversation({ api: () => deferred.api })
+    )!;
+    const antigravity = {
+      provider: "antigravity",
+      model: "gemini-3-pro",
+      mode: "provider" as const
+    };
+    const sessionId = controller.sessionId.value;
+    const runId = "antigravity-run";
+    try {
+      controller.draft.value = "继续写";
+      const sending = controller.sendMessage(document);
+      deferred.resolveAccepted(0, {
+        sessionId,
+        runId,
+        acceptedAt: new Date().toISOString(),
+        runtime: antigravity
+      });
+      await sending;
+
+      controller.handleEvent(
+        createEnvelope(
+          "agent.usage_observed",
+          {
+            sessionId,
+            runId,
+            messageId: `${runId}-message`,
+            runtime: antigravity,
+            observationId: `${runId}:antigravity`,
+            observedAt: new Date().toISOString(),
+            turnId: `${runId}:antigravity`,
+            attempt: 1,
+            status: "completed" as const,
+            hadToolCall: false,
+            usage: usage(900_000),
+            context: { usedTokens: 502_000, contextWindow: 512_000 }
+          },
+          eventOptions(sessionId, runId, `${runId}-observed`)
+        )
+      );
+      controller.handleEvent(
+        createEnvelope(
+          "agent.message_completed",
+          {
+            sessionId,
+            runId,
+            messageId: `${runId}-message`,
+            runtime: antigravity,
+            role: "assistant" as const,
+            content: "本轮回答完成",
+            usage: usage(900_000)
+          },
+          eventOptions(sessionId, runId, `${runId}-completed`)
+        )
+      );
+
+      const expected = { usedTokens: 502_000, contextWindow: 512_000 };
+      expect(
+        latestExternalAgentContext(controller.messages.value, "antigravity")
+      ).toEqual(expected);
+      const restored = parseStoredMessage(
+        JSON.parse(JSON.stringify(controller.messages.value.at(-1)))
+      );
+      if (!restored) throw new Error("Stored message did not parse");
+      expect(latestExternalAgentContext([restored], "antigravity")).toEqual(
+        expected
+      );
+    } finally {
+      controller.dispose();
+      scope.stop();
+    }
+  });
 });

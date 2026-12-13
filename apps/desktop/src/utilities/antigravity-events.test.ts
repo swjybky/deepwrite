@@ -167,6 +167,9 @@ describe("Antigravity ACP updates", () => {
         resultSummary: "Draft"
       }
     });
+    expect(output[5]).toMatchObject({
+      payload: { context: { usedTokens: 3000, contextWindow: 20000 } }
+    });
     expect(output[6]).toMatchObject({
       payload: {
         content: "Story",

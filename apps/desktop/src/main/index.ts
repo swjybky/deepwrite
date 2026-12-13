@@ -1117,7 +1117,9 @@ function handleUtilityEvent(
     );
     if (
       validated.payload.status === "completed" &&
-      validated.payload.hadToolCall &&
+      // A provider context reading (Antigravity) feeds the context indicator
+      // even when the turn made no tool call.
+      (validated.payload.hadToolCall || validated.payload.context) &&
       !validated.payload.parentToolCallId &&
       !validated.payload.subagentRunId
     ) {

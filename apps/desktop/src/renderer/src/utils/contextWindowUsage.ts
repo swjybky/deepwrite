@@ -144,3 +144,38 @@ export function formatCompactContextTokens(value: number): string {
   }
   return value.toLocaleString("en-US");
 }
+
+export interface ExternalAgentContextReading {
+  usedTokens: number;
+  /** Present when the agent reported its own window size. */
+  contextWindow?: number;
+}
+
+/** Latest context reading from an external agent's runs (e.g. Antigravity). */
+export function latestExternalAgentContext(
+  messages: readonly ChatMessage[],
+  provider: string
+): ExternalAgentContextReading | undefined {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (
+      message?.role !== "assistant" ||
+      message.runtime?.provider !== provider
+    ) {
+      continue;
+    }
+    if (message.contextTokens !== undefined && message.contextTokens > 0) {
+      return {
+        usedTokens: message.contextTokens,
+        ...(message.contextWindow !== undefined
+          ? { contextWindow: message.contextWindow }
+          : {})
+      };
+    }
+    const usedTokens = contextTokensFromUsage(message.usage);
+    if (usedTokens !== undefined) return { usedTokens };
+    if (message.status === "streaming") continue;
+    return undefined;
+  }
+  return undefined;
+}

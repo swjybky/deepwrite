@@ -72,6 +72,23 @@ function safeTokenCount(value: unknown): number {
     : 0;
 }
 
+/** ACP `usage_update` reports the live context window as `used` / `size`. */
+function contextFrom(
+  value: Record<string, unknown>
+): { usedTokens: number; contextWindow: number } | undefined {
+  const { used, size } = value;
+  if (
+    typeof used !== "number" ||
+    typeof size !== "number" ||
+    !Number.isSafeInteger(used) ||
+    !Number.isSafeInteger(size) ||
+    used < 0 ||
+    size <= 0
+  )
+    return undefined;
+  return { usedTokens: used, contextWindow: size };
+}
+
 function usageFrom(value: unknown): AgentUsage | undefined {
   const usage = record(value);
   if (
@@ -235,6 +252,7 @@ export function createAntigravityEvents(
   let content = "";
   let thinking = "";
   let usage: AgentUsage | undefined;
+  let context: { usedTokens: number; contextWindow: number } | undefined;
   let hadToolCall = false;
 
   const resolveIdentity = (
@@ -714,6 +732,7 @@ export function createAntigravityEvents(
         }
       } else if (update.sessionUpdate === "usage_update") {
         usage = usageFrom(update.usage ?? update) ?? usage;
+        context = contextFrom(update) ?? context;
       }
     },
     /** Native ACP completions omit DeepWrite MCP results, so keep ours. */
@@ -967,6 +986,7 @@ export function createAntigravityEvents(
                   : "error",
             hadToolCall,
             usage,
+            ...(context ? { context } : {}),
             runtime
           }
         });

@@ -12,5 +12,17 @@ export default {
   tokenRatio: "{arg0} / {arg1} tokens",
   usedTokens: "已使用",
   freeTokens: "剩余",
-  model: "模型"
+  model: "模型",
+  usage: "用量",
+  tokensUsed: "已用 {arg0} tokens",
+  quotaWeekly: "每周限额",
+  quota5h: "5 小时限额",
+  remainingPercent: "剩余 {arg0}",
+  resetsIn: "{arg0}后重置",
+  durationDaysHours: "{arg0} 天 {arg1} 小时",
+  durationHoursMinutes: "{arg0} 小时 {arg1} 分钟",
+  durationMinutes: "{arg0} 分钟",
+  quotaFull: "满额，尚未开始计时",
+  quotaLoading: "正在获取额度…",
+  quotaEmpty: "暂无额度信息"
 };

@@ -112,6 +112,16 @@ export const AgentUsageObservedPayloadSchema = AgentEventIdentitySchema.extend({
   status: AgentUsageObservationStatusSchema,
   hadToolCall: z.boolean(),
   usage: AgentUsageSchema,
+  /**
+   * The provider's own context-window reading, when it reports one (e.g. an
+   * external agent's ACP `usage_update`). Preferred over token totals.
+   */
+  context: z
+    .object({
+      usedTokens: z.number().int().nonnegative(),
+      contextWindow: z.number().int().positive()
+    })
+    .optional(),
   /** Present only when this model message came from a delegated child run. */
   parentToolCallId: z.string().min(1).optional(),
   subagentRunId: z.string().min(1).optional(),

@@ -8,6 +8,7 @@ import {
   formatContextPercentage,
   formatCompactContextTokens,
   formatContextTokens,
+  latestExternalAgentContext,
   latestModelContextTokens
 } from "./contextWindowUsage";
 
@@ -222,5 +223,45 @@ describe("context window usage", () => {
     expect(formatCompactContextTokens(502_000)).toBe("502K");
     expect(formatCompactContextTokens(1_048_576)).toBe("1M");
     expect(formatCompactContextTokens(2_560_000)).toBe("2.6M");
+  });
+
+  it("reads the latest external agent context, preferring its own window", () => {
+    const antigravity = {
+      provider: "antigravity",
+      model: "gemini-3-pro",
+      mode: "provider" as const
+    };
+    const messages: ChatMessage[] = [
+      {
+        id: "a1",
+        role: "assistant",
+        content: "",
+        createdAt: "2026-12-13T00:00:00.000Z",
+        runtime: antigravity,
+        contextTokens: 502_000,
+        contextWindow: 512_000
+      },
+      {
+        id: "u1",
+        role: "user",
+        content: "",
+        createdAt: "2026-12-13T00:01:00.000Z"
+      },
+      {
+        id: "a2",
+        role: "assistant",
+        content: "",
+        createdAt: "2026-12-13T00:02:00.000Z",
+        status: "streaming",
+        runtime: antigravity
+      }
+    ];
+    expect(latestExternalAgentContext(messages, "antigravity")).toEqual({
+      usedTokens: 502_000,
+      contextWindow: 512_000
+    });
+    expect(latestExternalAgentContext(messages, "official-agent")).toBe(
+      undefined
+    );
   });
 });

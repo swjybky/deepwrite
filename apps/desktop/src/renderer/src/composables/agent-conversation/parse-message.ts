@@ -80,6 +80,9 @@ export function parseStoredMessage(value: unknown): ChatMessage | undefined {
   if (nonnegativeInteger(value.contextTokens)) {
     message.contextTokens = value.contextTokens;
   }
+  if (nonnegativeInteger(value.contextWindow) && value.contextWindow > 0) {
+    message.contextWindow = value.contextWindow;
+  }
 
   if (Array.isArray(value.attachments)) {
     message.attachments = parseStoredAttachments(value.attachments);

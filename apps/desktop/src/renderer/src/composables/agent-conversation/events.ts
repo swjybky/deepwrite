@@ -278,9 +278,10 @@ export function handleEvent(
     return;
   }
   if (event.type === "agent.usage_observed") {
+    const context = event.payload.context;
     if (
       event.payload.status !== "completed" ||
-      !event.payload.hadToolCall ||
+      (!event.payload.hadToolCall && !context) ||
       event.payload.parentToolCallId ||
       event.payload.subagentRunId
     ) {
@@ -293,7 +294,11 @@ export function handleEvent(
       event.payload.runtime,
       event.timestamp
     );
-    if (message) {
+    if (message && context) {
+      // The provider measured its own window; token totals would overcount.
+      message.contextTokens = context.usedTokens;
+      message.contextWindow = context.contextWindow;
+    } else if (message) {
       message.contextTokens = contextTokensFromUsage(event.payload.usage) ?? 0;
     }
     return;
@@ -384,11 +389,14 @@ export function handleEvent(
     message.runtime = event.payload.runtime;
     if (event.payload.usage !== undefined) {
       message.usage = event.payload.usage;
-      // Completion carries usage from before afterRun compaction.
-      message.contextTokens =
-        completedIdleCompactionTokens(message) ??
-        contextTokensFromUsage(event.payload.usage) ??
-        0;
+      // Completion carries usage from before afterRun compaction. A
+      // provider-reported window reading stays authoritative.
+      if (message.contextWindow === undefined) {
+        message.contextTokens =
+          completedIdleCompactionTokens(message) ??
+          contextTokensFromUsage(event.payload.usage) ??
+          0;
+      }
     }
     if (lateTerminalEvent) {
       delete message.errorMessage;

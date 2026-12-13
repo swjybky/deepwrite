@@ -35,7 +35,10 @@ import { useVoiceInput } from "../composables/useVoiceInput";
 import { useComposerQueue } from "../composables/useComposerQueue";
 import type { FollowUpQueueController } from "../composables/agent-conversation/follow-up-queue";
 import { useSettingsStore } from "../stores/settingsStore";
-import { ANTIGRAVITY_PICKER_CONTEXT } from "../composables/antigravityPickerContext";
+import {
+  ANTIGRAVITY_PICKER_CONTEXT,
+  antigravityOptionId
+} from "../composables/antigravityPickerContext";
 import {
   OFFICIAL_AGENT_OPEN_SETTINGS_KEY,
   OFFICIAL_AGENT_PICKER_CONTEXT
@@ -168,6 +171,15 @@ const antigravitySelected = computed(
     enableAntigravity.value &&
     antigravity?.selection.value?.provider === "antigravity"
 );
+/** Shown in the context panel while Antigravity drives the conversation. */
+const antigravityModelLabel = computed(() => {
+  if (!antigravitySelected.value) return undefined;
+  const model = antigravity?.selection.value?.model ?? "";
+  const option = antigravity?.modelOptions.value.find(
+    ({ value }) => value === antigravityOptionId(model)
+  );
+  return option?.label ?? model;
+});
 const antigravityDisabled = computed(
   () => antigravitySelected.value && !antigravity?.enabled.value
 );
@@ -724,6 +736,7 @@ defineExpose({ focusInput });
                 v-if="settingsStore.generalSettings.showContextUsage"
                 :messages="messages"
                 :model="selectedModel"
+                :antigravity-model="antigravityModelLabel"
               />
               <ContextCompactionButton
                 v-if="

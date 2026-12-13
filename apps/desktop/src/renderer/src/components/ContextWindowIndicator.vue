@@ -1,25 +1,38 @@
 <script setup lang="ts">
 import { createScopedTranslator } from "../i18n";
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
-import type { ModelConfig } from "@deepwrite/contracts";
+import type {
+  AntigravityUsageBucket,
+  AntigravityUsageFailureReason,
+  ModelConfig
+} from "@deepwrite/contracts";
 import { useContextWindowUsage } from "../composables/useContextWindowUsage";
+import { useAntigravityQuota } from "../composables/useAntigravityQuota";
+import { antigravitySettingsT } from "./antigravitySettingsLabels";
 import type { ChatMessage } from "../types/conversation";
 import {
+  type ContextWindowMeasurement,
+  createContextWindowMeasurement,
   formatCompactContextTokens,
   formatContextPercentage,
-  formatContextTokens
+  formatContextTokens,
+  latestExternalAgentContext
 } from "../utils/contextWindowUsage";
+import { resetCountdown, tightestQuotaBucket } from "../utils/antigravityQuota";
 
 const t = createScopedTranslator("components.contextWindowIndicator");
 
 const props = defineProps<{
   messages: ChatMessage[];
   model: ModelConfig | undefined;
+  /** Label of the selected Antigravity model; switches to Antigravity mode. */
+  antigravityModel?: string | undefined;
 }>();
 
 const trigger = ref<HTMLButtonElement>();
 const panel = ref<HTMLElement>();
 const open = ref(false);
+const now = ref(Date.now());
 const panelPosition = ref<{
   left: string;
   top: string;
@@ -32,46 +45,105 @@ const { capacityStatus, contextWindow, measurement, usedTokens } =
     selectedModel: () => props.model
   });
 
-const dashOffset = computed(() =>
-  measurement.value ? 100 - measurement.value.drawRatio * 100 : 100
+const antigravityMode = computed(() => props.antigravityModel !== undefined);
+const externalReading = computed(() =>
+  antigravityMode.value
+    ? latestExternalAgentContext(props.messages, "antigravity")
+    : undefined
 );
+const quota = useAntigravityQuota();
+
+// Before the first call there is nothing in the window yet: show 0% of the
+// known limit instead of a waiting state.
+const panelMeasurement = computed<ContextWindowMeasurement | undefined>(() => {
+  if (antigravityMode.value) {
+    const reading = externalReading.value;
+    return reading?.contextWindow
+      ? createContextWindowMeasurement(
+          reading.usedTokens,
+          reading.contextWindow
+        )
+      : undefined;
+  }
+  if (measurement.value) return measurement.value;
+  if (
+    !props.model ||
+    capacityStatus.value !== "resolved" ||
+    contextWindow.value === undefined ||
+    usedTokens.value !== undefined
+  ) {
+    return undefined;
+  }
+  return {
+    usedTokens: 0,
+    contextWindow: contextWindow.value,
+    usedPercentage: 0,
+    remainingPercentage: 100,
+    drawRatio: 0
+  };
+});
+/** Antigravity without a window size: only the token count is known. */
+const tokensOnly = computed(() =>
+  antigravityMode.value && !panelMeasurement.value
+    ? (externalReading.value?.usedTokens ?? 0)
+    : undefined
+);
+const quotaGroups = computed(() =>
+  antigravityMode.value ? (quota.data.value?.groups ?? []) : []
+);
+const tightestBucket = computed(() => tightestQuotaBucket(quotaGroups.value));
+
+const ringRatio = computed(() => {
+  if (panelMeasurement.value) return panelMeasurement.value.drawRatio;
+  // No context percentage: show how much of the tightest quota is spent.
+  if (tightestBucket.value) return 1 - tightestBucket.value.remainingFraction;
+  return 0;
+});
+const dashOffset = computed(() => 100 - ringRatio.value * 100);
 const barWidth = computed(() =>
-  measurement.value ? `${measurement.value.drawRatio * 100}%` : "0%"
+  panelMeasurement.value ? `${panelMeasurement.value.drawRatio * 100}%` : "0%"
 );
 const usedPercentageLabel = computed(() =>
-  measurement.value
-    ? formatContextPercentage(measurement.value.usedPercentage)
+  panelMeasurement.value
+    ? formatContextPercentage(panelMeasurement.value.usedPercentage)
     : undefined
 );
 const remainingPercentageLabel = computed(() =>
-  measurement.value
-    ? formatContextPercentage(measurement.value.remainingPercentage)
+  panelMeasurement.value
+    ? formatContextPercentage(panelMeasurement.value.remainingPercentage)
     : undefined
 );
 const compactRatioLabel = computed(() =>
-  measurement.value
+  panelMeasurement.value
     ? t("tokenRatio", {
-        arg0: formatCompactContextTokens(measurement.value.usedTokens),
-        arg1: formatCompactContextTokens(measurement.value.contextWindow)
+        arg0: formatCompactContextTokens(panelMeasurement.value.usedTokens),
+        arg1: formatCompactContextTokens(panelMeasurement.value.contextWindow)
       })
     : undefined
 );
 const usedTokensLabel = computed(() =>
-  measurement.value
-    ? formatCompactContextTokens(measurement.value.usedTokens)
+  panelMeasurement.value
+    ? formatCompactContextTokens(panelMeasurement.value.usedTokens)
     : undefined
 );
 const freeTokensLabel = computed(() =>
-  measurement.value
+  panelMeasurement.value
     ? formatCompactContextTokens(
         Math.max(
           0,
-          measurement.value.contextWindow - measurement.value.usedTokens
+          panelMeasurement.value.contextWindow -
+            panelMeasurement.value.usedTokens
         )
       )
     : undefined
 );
+const tokensOnlyLabel = computed(() =>
+  tokensOnly.value !== undefined
+    ? t("tokensUsed", { arg0: formatCompactContextTokens(tokensOnly.value) })
+    : undefined
+);
 const unavailableDetail = computed(() => {
+  if (antigravityMode.value) return undefined;
   if (usedTokens.value !== undefined) {
     return t("valueTokensRecorded", {
       arg0: formatContextTokens(usedTokens.value)
@@ -85,30 +157,93 @@ const unavailableDetail = computed(() => {
   return undefined;
 });
 const statusLabel = computed(() => {
+  if (panelMeasurement.value) {
+    return t("usedValueValueRemaining", {
+      arg0: usedPercentageLabel.value ?? "—",
+      arg1: remainingPercentageLabel.value ?? "—"
+    });
+  }
+  if (tokensOnlyLabel.value) return tokensOnlyLabel.value;
   if (!props.model) return t("noModelSelected");
   if (capacityStatus.value === "resolving") return t("readingContextLimit");
   if (capacityStatus.value === "unavailable")
     return t("contextLimitUnavailable");
-  if (!measurement.value) return t("awaitingActualUsage");
-  return t("usedValueValueRemaining", {
-    arg0: usedPercentageLabel.value ?? "—",
-    arg1: remainingPercentageLabel.value ?? "—"
-  });
+  return t("awaitingActualUsage");
 });
+const modelLabel = computed(() => props.antigravityModel ?? props.model?.label);
 const accessibleLabel = computed(() => {
-  const modelLabel = props.model?.label ?? t("currentModel");
-  const detail = measurement.value
-    ? `${formatContextTokens(measurement.value.usedTokens)} / ${formatContextTokens(
-        measurement.value.contextWindow
+  const detail = panelMeasurement.value
+    ? `${formatContextTokens(panelMeasurement.value.usedTokens)} / ${formatContextTokens(
+        panelMeasurement.value.contextWindow
       )} tokens`
     : unavailableDetail.value;
-  return [modelLabel, statusLabel.value, detail].filter(Boolean).join("，");
+  return [modelLabel.value ?? t("currentModel"), statusLabel.value, detail]
+    .filter(Boolean)
+    .join("，");
 });
 const visualState = computed(() => {
+  if (panelMeasurement.value) {
+    return panelMeasurement.value.usedPercentage > 100
+      ? "over-limit"
+      : "measured";
+  }
+  if (antigravityMode.value) {
+    return tightestBucket.value ? "measured" : "unmeasured";
+  }
   if (capacityStatus.value === "resolving") return "resolving";
-  if (!measurement.value) return "unmeasured";
-  return measurement.value.usedPercentage > 100 ? "over-limit" : "measured";
+  return "unmeasured";
 });
+
+const quotaFailureKeys = {
+  not_installed: "quotaNotInstalled",
+  unsupported: "quotaUnsupported",
+  sign_in_required: "quotaSignInRequired",
+  timeout: "quotaTimeout",
+  network: "quotaNetwork",
+  parse_failed: "quotaParseFailed",
+  command_failed: "quotaCommandFailed"
+} as const satisfies Record<AntigravityUsageFailureReason, string>;
+const quotaNotice = computed(() => {
+  if (quota.error.value)
+    return antigravitySettingsT(quotaFailureKeys[quota.error.value]);
+  if (quota.loading.value && !quota.data.value) return t("quotaLoading");
+  if (quota.data.value && !quotaGroups.value.length) return t("quotaEmpty");
+  return undefined;
+});
+
+function quotaPercent(bucket: AntigravityUsageBucket): number {
+  return Math.round(Math.min(1, Math.max(0, bucket.remainingFraction)) * 100);
+}
+
+function quotaTone(bucket: AntigravityUsageBucket): string {
+  const percent = quotaPercent(bucket);
+  if (percent < 20) return "danger";
+  if (percent < 50) return "warning";
+  return "success";
+}
+
+function quotaLabel(bucket: AntigravityUsageBucket): string {
+  if (bucket.window === "weekly") return t("quotaWeekly");
+  if (bucket.window === "5h") return t("quota5h");
+  return bucket.name;
+}
+
+function quotaDetail(bucket: AntigravityUsageBucket): string {
+  const left = bucket.resetAt
+    ? resetCountdown(bucket.resetAt, now.value)
+    : undefined;
+  if (left) {
+    const duration =
+      left.days > 0
+        ? t("durationDaysHours", { arg0: left.days, arg1: left.hours })
+        : left.hours > 0
+          ? t("durationHoursMinutes", { arg0: left.hours, arg1: left.minutes })
+          : t("durationMinutes", { arg0: Math.max(1, left.minutes) });
+    return t("resetsIn", { arg0: duration });
+  }
+  if (bucket.remainingFraction >= 1) return t("quotaFull");
+  return bucket.description ?? "";
+}
 
 async function updatePanelPosition(): Promise<void> {
   if (!open.value) return;
@@ -143,7 +278,21 @@ async function updatePanelPosition(): Promise<void> {
 
 function togglePanel(): void {
   open.value = !open.value;
+  if (!open.value) return;
+  now.value = Date.now();
+  if (antigravityMode.value) void quota.refresh();
 }
+
+// Fetch quota as soon as Antigravity is in use (the ring reflects it) and
+// again after each run, since runs spend quota.
+watch(
+  () => [antigravityMode.value, externalReading.value?.usedTokens] as const,
+  ([active], previous) => {
+    if (!active) return;
+    void quota.refresh(previous?.[0] ? 0 : 60_000);
+  },
+  { immediate: true }
+);
 
 function closePanel(restoreFocus = false): void {
   if (!open.value) return;
@@ -195,7 +344,10 @@ watch(
     capacityStatus.value,
     contextWindow.value,
     usedTokens.value,
-    props.model?.label
+    modelLabel.value,
+    externalReading.value,
+    quota.data.value,
+    quota.error.value
   ],
   () => {
     setGlobalListeners(open.value);
@@ -254,7 +406,7 @@ onBeforeUnmount(() => {
           {{ t("contextWindow") }}
         </header>
 
-        <template v-if="measurement">
+        <template v-if="panelMeasurement">
           <div class="context-window-panel-summary">
             <span class="context-window-panel-percent">
               {{ t("percentUsed", { arg0: usedPercentageLabel ?? "—" }) }}
@@ -291,6 +443,12 @@ onBeforeUnmount(() => {
           </ul>
         </template>
 
+        <div v-else-if="tokensOnlyLabel" class="context-window-panel-summary">
+          <span class="context-window-panel-percent">{{
+            tokensOnlyLabel
+          }}</span>
+        </div>
+
         <template v-else>
           <div class="context-window-panel-summary">
             <span class="context-window-panel-percent">{{ statusLabel }}</span>
@@ -301,9 +459,71 @@ onBeforeUnmount(() => {
           </p>
         </template>
 
-        <footer v-if="model" class="context-window-panel-section">
+        <section
+          v-if="antigravityMode"
+          class="context-window-panel-section"
+          :aria-label="t('usage')"
+        >
+          <span class="context-window-panel-title">{{ t("usage") }}</span>
+          <p v-if="quotaNotice" class="context-window-panel-note">
+            {{ quotaNotice }}
+          </p>
+          <div
+            v-for="group in quotaGroups"
+            :key="group.name"
+            class="context-window-quota-group"
+          >
+            <strong class="context-window-quota-group-name">
+              {{ group.name }}
+            </strong>
+            <div
+              v-for="bucket in group.buckets"
+              :key="bucket.id"
+              class="context-window-quota-bucket"
+            >
+              <span class="context-window-quota-bucket-name">
+                {{ quotaLabel(bucket) }}
+              </span>
+              <span class="context-window-quota-bucket-percent">
+                {{
+                  t("remainingPercent", { arg0: `${quotaPercent(bucket)}%` })
+                }}
+              </span>
+              <svg
+                class="context-window-quota-ring"
+                viewBox="0 0 16 16"
+                :data-tone="quotaTone(bucket)"
+                aria-hidden="true"
+              >
+                <circle
+                  class="context-window-quota-ring-track"
+                  cx="8"
+                  cy="8"
+                  r="6"
+                />
+                <circle
+                  class="context-window-quota-ring-fill"
+                  cx="8"
+                  cy="8"
+                  r="6"
+                  pathLength="100"
+                  stroke-dasharray="100"
+                  :stroke-dashoffset="100 - quotaPercent(bucket)"
+                />
+              </svg>
+              <small
+                v-if="quotaDetail(bucket)"
+                class="context-window-quota-bucket-detail"
+              >
+                {{ quotaDetail(bucket) }}
+              </small>
+            </div>
+          </div>
+        </section>
+
+        <footer v-if="modelLabel" class="context-window-panel-section">
           <span class="context-window-panel-title">{{ t("model") }}</span>
-          <span class="context-window-panel-model">{{ model.label }}</span>
+          <span class="context-window-panel-model">{{ modelLabel }}</span>
         </footer>
       </section>
     </Teleport>

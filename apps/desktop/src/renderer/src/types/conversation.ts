@@ -451,6 +451,8 @@ export interface ChatMessage {
   usage?: AgentUsage;
   /** Latest context measurement in event order, including compaction. */
   contextTokens?: number;
+  /** Context window the provider reported with `contextTokens`, if any. */
+  contextWindow?: number;
   tools?: ChatToolActivity[];
   subagentRuns?: AgentSubagentRun[];
   subagentDraws?: AgentSubagentDraw[];

@@ -12,5 +12,17 @@ export default {
   tokenRatio: "{arg0} of {arg1} tokens",
   usedTokens: "Used",
   freeTokens: "Free",
-  model: "Model"
+  model: "Model",
+  usage: "Usage",
+  tokensUsed: "{arg0} tokens used",
+  quotaWeekly: "Weekly limit",
+  quota5h: "5h limit",
+  remainingPercent: "{arg0} left",
+  resetsIn: "Resets in {arg0}",
+  durationDaysHours: "{arg0}d {arg1}h",
+  durationHoursMinutes: "{arg0}h {arg1}m",
+  durationMinutes: "{arg0}m",
+  quotaFull: "Full, not started yet",
+  quotaLoading: "Fetching usage…",
+  quotaEmpty: "No usage details"
 };
