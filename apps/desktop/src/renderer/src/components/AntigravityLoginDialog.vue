@@ -20,6 +20,7 @@ import { uiMessage } from "../ui-feedback";
 import { antigravityLoginT as t } from "./antigravityLoginLabels";
 import { antigravitySettingsT } from "./antigravitySettingsLabels";
 
+const props = defineProps<{ isolated?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 const api = deepwriteApi()?.antigravity;
 const titleId = useId();
@@ -141,7 +142,9 @@ async function start() {
   slow.value = false;
   starting = true;
   try {
-    const result = await api.login.start();
+    const result = await api.login.start(
+      props.isolated ? { isolated: true } : undefined
+    );
     loginId = result.loginId;
     if (closed) cancelOwnedAttempt();
     else if (phase.value === "starting" || phase.value === "waiting") {
@@ -246,7 +249,13 @@ onBeforeUnmount(() => {
           <h2 :id="titleId">{{ antigravitySettingsT("login") }}</h2>
         </header>
         <div class="dialog-content">
-          <p class="dialog-description">{{ t("sharedAccount") }}</p>
+          <p class="dialog-description">
+            {{
+              props.isolated
+                ? antigravitySettingsT("addHint")
+                : t("sharedAccount")
+            }}
+          </p>
           <p
             v-if="phase === 'starting' || phase === 'verifying'"
             class="dialog-description"

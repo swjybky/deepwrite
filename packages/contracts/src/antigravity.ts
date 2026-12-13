@@ -94,6 +94,7 @@ const AntigravityLoginFailureSchema = z.enum([
 export type AntigravityLoginFailure = z.infer<
   typeof AntigravityLoginFailureSchema
 >;
+const ProfileIdSchema = z.union([z.literal("system"), z.uuid()]);
 const LoginIdSchema = z.string().uuid();
 const LoginStateSchema = z.discriminatedUnion("phase", [
   z.object({
@@ -145,6 +146,16 @@ export const AntigravitySetupStateSchema = z.object({
       .optional(),
     retry: z.enum(["download", "install"]).optional()
   }),
+  accounts: z
+    .object({
+      activeId: ProfileIdSchema,
+      profiles: z.array(
+        AntigravityAccountRecordSchema.extend({ id: ProfileIdSchema })
+      ),
+      changing: z.boolean(),
+      supported: z.boolean()
+    })
+    .optional(),
   account: z.object({
     state: AntigravityAccountRecordSchema.shape.state.or(z.literal("checking")),
     ...AccountTimes
@@ -234,6 +245,7 @@ type AntigravityMappingResult = z.infer<typeof AntigravityMappingResultSchema>;
 const ProxyUrlSchema = z.string().min(1).optional();
 const UseSystemProxySchema = z.boolean().optional();
 export const AntigravityRuntimeSchema = AntigravityMappingResultSchema.extend({
+  isolated: z.literal(true).optional(),
   proxyUrl: ProxyUrlSchema,
   useSystemProxy: UseSystemProxySchema,
   executable: z.string().min(1),
@@ -379,12 +391,14 @@ export const AntigravityDirectoriesSchema = AntigravityMappingResultSchema.omit(
 );
 const AntigravityLaunchSchema = AntigravityDirectoriesSchema.extend({
   executable: z.string().min(1),
+  isolated: z.literal(true).optional(),
   proxyUrl: ProxyUrlSchema,
   useSystemProxy: UseSystemProxySchema
 });
 export type AntigravityLaunch = z.infer<typeof AntigravityLaunchSchema>;
 
 export interface AntigravityProcessEnvironmentOptions {
+  isolatedHome?: string | undefined;
   proxyUrl?: string | undefined;
   useSystemProxy?: boolean | undefined;
 }
@@ -442,6 +456,10 @@ export function createAntigravityProcessEnvironment(
     ...(windows ? { TMP: tmp, TEMP: tmp } : {}),
     AGY_CLI_DISABLE_AUTO_UPDATE: "true"
   } as Record<string, string | undefined>;
+  if (typeof proxy === "object" && proxy.isolatedHome) {
+    env.GEMINI_HOME = proxy.isolatedHome;
+    env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = "1";
+  }
   if (proxyUrl) {
     for (const name of ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"]) {
       env[name] = proxyUrl;
@@ -488,7 +506,26 @@ const AntigravitySetupCommandSchemas = [
   }),
   EnvelopeBaseSchema.extend({
     type: z.literal("antigravity.login.start"),
-    payload: EmptyPayload
+    payload: z.strictObject({ isolated: z.literal(true).optional() })
+  }),
+  EnvelopeBaseSchema.extend({
+    type: z.literal("antigravity.account.import"),
+    payload: z.strictObject({
+      refreshToken: z
+        .string()
+        .trim()
+        .min(1)
+        .max(8192)
+        .regex(/^[A-Za-z0-9._~+/=-]+$/u)
+    })
+  }),
+  EnvelopeBaseSchema.extend({
+    type: z.literal("antigravity.account.switch"),
+    payload: z.strictObject({ id: ProfileIdSchema })
+  }),
+  EnvelopeBaseSchema.extend({
+    type: z.literal("antigravity.account.remove"),
+    payload: z.strictObject({ id: z.uuid() })
   }),
   EnvelopeBaseSchema.extend({
     type: z.literal("antigravity.login.submit"),
@@ -574,8 +611,11 @@ export interface AntigravityApi {
   cancelDownload(): Promise<AntigravitySetupState>;
   install(): Promise<AntigravitySetupState>;
   verifyAccount(): Promise<AntigravitySetupState>;
+  importAccount(refreshToken: string): Promise<AntigravitySetupState>;
+  switchAccount(id: string): Promise<AntigravitySetupState>;
+  removeAccount(id: string): Promise<AntigravitySetupState>;
   login: {
-    start(): Promise<AntigravityLoginStartResult>;
+    start(input?: { isolated: true }): Promise<AntigravityLoginStartResult>;
     submit(
       input: z.infer<typeof LoginSubmitInputSchema>
     ): Promise<AntigravitySetupState>;

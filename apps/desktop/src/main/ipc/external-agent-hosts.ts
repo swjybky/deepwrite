@@ -53,7 +53,7 @@ export type ExternalAgentHostContext = Pick<IpcCommandContext, "supervisor"> &
 async function prepareAntigravityRuntime(
   ctx: ExternalAgentHostContext,
   setup: AntigravitySetup,
-  executable: string,
+  run: Awaited<ReturnType<AntigravitySetup["beginRun"]>>,
   payload: SessionPromptCommandPayload,
   locale: PromptLocale,
   shortProfile:
@@ -125,10 +125,11 @@ async function prepareAntigravityRuntime(
   const proxyUrl = await setup.resolveProxy();
   return {
     ...mapping,
+    ...(await run.prepareAccount()),
     provider: "antigravity",
     useSystemProxy,
     ...(proxyUrl ? { proxyUrl } : {}),
-    executable,
+    executable: run.executable,
     bridgeCommand: process.execPath,
     bridgeEntry: ctx.antigravityBridgeEntry
   };
@@ -148,15 +149,10 @@ export const externalAgentHosts = {
       requireEnabled: requireSetup,
       async beginRun() {
         const setup = requireSetup();
-        const { executable, release } = await setup.beginRun(selection);
+        const run = await setup.beginRun(selection);
         return {
-          release,
-          prepareRuntime: prepareAntigravityRuntime.bind(
-            null,
-            ctx,
-            setup,
-            executable
-          )
+          release: run.release,
+          prepareRuntime: prepareAntigravityRuntime.bind(null, ctx, setup, run)
         };
       },
       rejected: rejectedAntigravityCommand

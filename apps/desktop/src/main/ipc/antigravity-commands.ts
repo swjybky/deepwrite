@@ -91,8 +91,16 @@ export async function handleAntigravitySetupCommand(
         return accepted(await setup.install());
       case "antigravity.verifyAccount":
         return accepted(await setup.verifyAccount());
+      case "antigravity.account.import":
+        return accepted(
+          await setup.importAccount(command.payload.refreshToken)
+        );
+      case "antigravity.account.switch":
+        return accepted(await setup.switchAccount(command.payload.id));
+      case "antigravity.account.remove":
+        return accepted(await setup.removeAccount(command.payload.id));
       case "antigravity.login.start":
-        return accepted(await setup.startLogin());
+        return accepted(await setup.startLogin(command.payload.isolated));
       case "antigravity.login.submit":
         return accepted(
           setup.submitLogin(command.payload.loginId, command.payload.code)

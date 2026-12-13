@@ -1992,6 +1992,18 @@ function registerIpc(): void {
           rawCommand &&
           typeof rawCommand === "object" &&
           "type" in rawCommand &&
+          rawCommand.type === "antigravity.account.import"
+        ) {
+          return rejectedResult(
+            requestId,
+            "antigravity.invalid_token",
+            "Refresh Token 格式无效。"
+          );
+        }
+        if (
+          rawCommand &&
+          typeof rawCommand === "object" &&
+          "type" in rawCommand &&
           rawCommand.type === "antigravity.login.submit"
         ) {
           return rejectedResult(

@@ -4,6 +4,8 @@ import { getErrorPayload } from "../i18n/errors";
 
 export const antigravityT = registerFeatureMessages("antigravity", {
   "zh-CN": {
+    invalidToken: "账号验证失败，请检查 RT 是否有效，或通过 Google 登录添加。",
+    updateCli: "请先将 Antigravity CLI 升级到 1.5.16 或更高版本。",
     nativeAgent: "原生智能体",
     disabled: "Antigravity 已关闭",
     enableHelp: "到 设置 → 实验性功能 打开，或改选其他模型。",
@@ -38,6 +40,9 @@ export const antigravityT = registerFeatureMessages("antigravity", {
     keptList: "刷新失败：{reason}，继续使用 {time} 的列表。"
   },
   "en-US": {
+    invalidToken:
+      "Could not verify this account. Check the refresh token or sign in with Google.",
+    updateCli: "Update Antigravity CLI to version 1.5.16 or later.",
     nativeAgent: "Native agent",
     disabled: "Antigravity is off",
     enableHelp:
@@ -79,6 +84,12 @@ export const antigravityT = registerFeatureMessages("antigravity", {
 
 export function antigravityErrorText(cause: unknown): string {
   switch (getErrorPayload(cause)?.code) {
+    case "antigravity.invalid_token":
+      return antigravityT("invalidToken");
+    case "antigravity.isolation_unsupported":
+      return antigravityT("updateCli");
+    case "antigravity.account_network":
+      return antigravityT("network");
     case "antigravity.disabled":
       return antigravityT("enableHelp");
     case "antigravity.model_unavailable":

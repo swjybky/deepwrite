@@ -1,3 +1,7 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AntigravityAccounts, seedRefreshToken } from "./antigravity-accounts";
 import { describe, expect, it, vi } from "vitest";
 import {
   classifyAntigravityUsageError,
@@ -409,4 +413,45 @@ describe("queryAntigravityUsage", () => {
     expect(passedEnv).not.toHaveProperty("ALL_PROXY");
     expect(passedEnv).not.toHaveProperty("all_proxy");
   });
+});
+
+it("runs usage with a disposable copy of only the selected credential and cleans up on failure", async () => {
+  const root = await mkdtemp(join(tmpdir(), "dw-usage-test-"));
+  try {
+    const store = new AntigravityAccounts(root);
+    const profile = store.stage();
+    const stage = store.stage();
+    await seedRefreshToken(profile, "fake-refresh");
+    let isolatedToken: string | undefined;
+    const run = vi.fn<AntigravityUsageRunner>(async (_bin, _args, { env }) => {
+      isolatedToken = await readFile(
+        join(
+          env.HOME!,
+          ".gemini",
+          "antigravity-cli",
+          "antigravity-oauth-token"
+        ),
+        "utf8"
+      );
+      throw new Error("network");
+    });
+    const result = await queryAntigravityUsage("fake", {
+      account: { home: profile.home, stage },
+      run,
+      platform: "win32"
+    });
+    expect(result).toEqual({ state: "failed", reason: "network" });
+    expect(run.mock.calls[0]?.[2].env).toMatchObject({
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
+      HOME: stage.home,
+      USERPROFILE: stage.home
+    });
+    expect(isolatedToken).toContain("fake-refresh");
+    expect(await readFile(profile.token, "utf8")).toBe(isolatedToken);
+    await expect(readFile(stage.root)).rejects.toMatchObject({
+      code: "ENOENT"
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

@@ -44,11 +44,64 @@ const useSystemProxy = computed(
 );
 const active = computed(() => enabled.value && setup.value?.enabled === true);
 const loginOpen = ref(false);
+const isolatedLogin = ref(false);
+const accounts = computed(() => setup.value?.accounts);
+const activeId = computed(() => accounts.value?.activeId ?? "system");
+const activeLabel = computed(() =>
+  activeId.value === "system"
+    ? t("systemAccount")
+    : (accounts.value?.profiles.find((p) => p.id === activeId.value)?.email ??
+      t("privateAccount", { id: activeId.value.slice(0, 6) }))
+);
+const otherAccounts = computed(
+  () => accounts.value?.profiles.filter((p) => p.id !== activeId.value) ?? []
+);
+const removing = ref("");
+const tokenOpen = ref(false);
+const tokenInput = ref<HTMLInputElement>();
+const accountAction = ref("");
+const accountBlocked = computed(
+  () =>
+    !active.value ||
+    loginBusy.value ||
+    refreshing.value ||
+    accountChecking.value ||
+    installing.value ||
+    setup.value?.runActive ||
+    Boolean(accountAction.value)
+);
+function openLogin(isolated: boolean) {
+  isolatedLogin.value = isolated;
+  tokenOpen.value = false;
+  removing.value = "";
+  loginOpen.value = true;
+}
+async function manageAccount(
+  action: "importAccount" | "switchAccount" | "removeAccount",
+  value: string
+) {
+  if (!api || accountBlocked.value || !value) return;
+  accountAction.value = action;
+  if (tokenInput.value) tokenInput.value.value = "";
+  removing.value = "";
+  try {
+    await request(() => api[action](value));
+    tokenOpen.value = false;
+    if (action === "importAccount") uiMessage.success(t("imported"));
+  } catch (cause) {
+    uiMessage.error(antigravityErrorText(cause));
+  } finally {
+    accountAction.value = "";
+  }
+}
 const modelSection = ref<HTMLElement | null>(null);
 const modelsInView = ref(false);
 let autoRequested = false;
 const loginBusy = computed(
-  () => loginOpen.value || setup.value?.loginActive === true
+  () =>
+    loginOpen.value ||
+    setup.value?.loginActive === true ||
+    accounts.value?.changing === true
 );
 
 type Action =
@@ -92,18 +145,22 @@ watch(
   },
   { flush: "post" }
 );
-watch([active, modelsInView], ([isActive, visible]) => {
-  if (!isActive) {
-    autoRequested = false;
-    loginOpen.value = false;
-    return;
+watch(
+  [active, modelsInView, activeId],
+  ([isActive, visible, id], [wasActive, , previousId]) => {
+    if (!isActive) {
+      autoRequested = false;
+      loginOpen.value = false;
+      return;
+    }
+    const switched = wasActive && id !== previousId;
+    if (!switched && (!visible || autoRequested)) return;
+    autoRequested = true;
+    const catalog = setup.value?.catalog;
+    if (catalog && !catalog.fetchedAt && !catalog.autoAttempted)
+      void loadCatalog("auto");
   }
-  if (!visible || autoRequested) return;
-  autoRequested = true;
-  const catalog = setup.value?.catalog;
-  if (catalog && !catalog.fetchedAt && !catalog.autoAttempted)
-    void loadCatalog("auto");
-});
+);
 
 const executable = computed(() => setup.value?.executable);
 const executableState = computed(() => executable.value?.state ?? "unknown");
@@ -422,15 +479,27 @@ async function refreshUsage() {
 }
 
 watch(
-  [active, executableState, accountState],
-  ([isActive, execState, accState]) => {
-    if (!isActive) {
+  [
+    active,
+    executableState,
+    accountState,
+    activeId,
+    () => account.value?.lastLoginAt
+  ],
+  ([isActive, execState, accState, id, loginAt], previous) => {
+    const changed =
+      previous.length > 0 && (id !== previous[3] || loginAt !== previous[4]);
+    if (!isActive || changed) {
       usageAutoRequested = false;
       usageRequestSeq += 1;
       usageData.value = null;
       usageError.value = null;
       usageLoading.value = false;
-      return;
+      if (!isActive) {
+        tokenOpen.value = false;
+        removing.value = "";
+        return;
+      }
     }
     if (usageAutoRequested) return;
     if (execState === "ready" && accState !== "signed_out") {
@@ -631,7 +700,12 @@ onUnmounted(() => {
         <div class="settings-card">
           <div class="settings-item antigravity-row">
             <div class="settings-item-text">
-              <strong>{{ t("signInStatus") }}</strong>
+              <strong class="account-heading"
+                >{{ accounts ? activeLabel : t("signInStatus") }}
+                <span v-if="accounts" class="account-badge">{{
+                  t("activeAccount")
+                }}</span></strong
+              >
               <small
                 class="antigravity-status"
                 :data-tone="accountTone"
@@ -639,7 +713,7 @@ onUnmounted(() => {
                 >{{ accountLabel }}</small
               >
               <small
-                v-if="accountEmail"
+                v-if="accountEmail && activeId === 'system'"
                 class="antigravity-account-email"
                 :title="accountEmail"
                 >{{ t("signedInEmail", { email: accountEmail }) }}</small
@@ -690,7 +764,7 @@ onUnmounted(() => {
                   installing ||
                   setup?.runActive
                 "
-                @click="loginOpen = true"
+                @click="openLogin(activeId !== 'system')"
               >
                 {{ t(accountState === "signed_in" ? "relogin" : "login") }}
               </button>
@@ -715,6 +789,159 @@ onUnmounted(() => {
               </button>
             </div>
           </div>
+          <div
+            v-for="profile in otherAccounts"
+            :key="profile.id"
+            class="settings-item antigravity-row"
+          >
+            <div class="settings-item-text antigravity-account-email">
+              <strong>{{
+                profile.id === "system"
+                  ? t("systemAccount")
+                  : (profile.email ??
+                    t("privateAccount", { id: profile.id.slice(0, 6) }))
+              }}</strong>
+              <small v-if="profile.id === 'system' && profile.email">{{
+                profile.email
+              }}</small>
+              <small v-if="removing === profile.id">{{
+                t("removeHint")
+              }}</small>
+              <small v-else>{{
+                t(
+                  profile.state === "signed_in"
+                    ? "signedIn"
+                    : profile.state === "signed_out"
+                      ? "signedOut"
+                      : profile.state === "unreachable"
+                        ? "unreachable"
+                        : "accountUnknown"
+                )
+              }}</small>
+            </div>
+            <div class="antigravity-actions">
+              <template v-if="removing === profile.id">
+                <button
+                  type="button"
+                  class="dialog-secondary-button"
+                  @click="removing = ''"
+                >
+                  {{ t("cancel") }}
+                </button>
+                <button
+                  type="button"
+                  class="dialog-secondary-button account-remove"
+                  :disabled="accountBlocked"
+                  @click="manageAccount('removeAccount', profile.id)"
+                >
+                  {{ t("confirmRemove") }}
+                </button>
+              </template>
+              <template v-else>
+                <button
+                  v-if="profile.id !== 'system'"
+                  type="button"
+                  class="dialog-secondary-button"
+                  :disabled="accountBlocked"
+                  @click="removing = profile.id"
+                >
+                  {{ t("removeAccount") }}
+                </button>
+                <button
+                  type="button"
+                  class="dialog-secondary-button"
+                  :disabled="
+                    accountBlocked ||
+                    (profile.id !== 'system' && !accounts?.supported)
+                  "
+                  @click="manageAccount('switchAccount', profile.id)"
+                >
+                  {{ t("switchAccount") }}
+                </button>
+              </template>
+            </div>
+          </div>
+          <div
+            v-if="accounts && accountReady"
+            class="settings-item antigravity-row"
+          >
+            <div class="settings-item-text">
+              <small>{{
+                t(
+                  !accounts.supported
+                    ? "updateHint"
+                    : setup?.runActive
+                      ? "busyHint"
+                      : "addHint"
+                )
+              }}</small>
+            </div>
+            <div v-if="accounts.supported" class="antigravity-actions">
+              <button
+                type="button"
+                class="dialog-secondary-button"
+                :disabled="accountBlocked"
+                :aria-expanded="tokenOpen"
+                @click="
+                  tokenOpen = !tokenOpen;
+                  removing = '';
+                "
+              >
+                {{ t("importToken") }}
+              </button>
+              <button
+                type="button"
+                class="dialog-primary-button"
+                :disabled="accountBlocked"
+                @click="openLogin(true)"
+              >
+                {{ t("addAccount") }}
+              </button>
+            </div>
+          </div>
+          <form
+            v-if="tokenOpen"
+            class="settings-item antigravity-row"
+            @submit.prevent="
+              manageAccount('importAccount', tokenInput?.value.trim() ?? '')
+            "
+          >
+            <label class="settings-item-text model-form-grid account-token">
+              <span class="model-field-label">{{ t("tokenLabel") }}</span>
+              <input
+                ref="tokenInput"
+                type="password"
+                autocomplete="off"
+                required
+                maxlength="8192"
+                :disabled="accountBlocked"
+              />
+              <small>{{ t("tokenHint") }}</small>
+            </label>
+            <div class="antigravity-actions">
+              <button
+                type="button"
+                class="dialog-secondary-button"
+                :disabled="accountBlocked"
+                @click="tokenOpen = false"
+              >
+                {{ t("cancel") }}
+              </button>
+              <button
+                type="submit"
+                class="dialog-primary-button"
+                :disabled="accountBlocked"
+              >
+                {{
+                  t(
+                    accountAction === "importAccount"
+                      ? "importing"
+                      : "confirmImport"
+                  )
+                }}
+              </button>
+            </div>
+          </form>
         </div>
       </section>
 
@@ -877,7 +1104,11 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <AntigravityLoginDialog v-if="loginOpen" @close="loginOpen = false" />
+      <AntigravityLoginDialog
+        v-if="loginOpen"
+        :isolated="isolatedLogin"
+        @close="loginOpen = false"
+      />
     </template>
   </div>
 </template>
@@ -917,6 +1148,25 @@ onUnmounted(() => {
   min-width: min(200px, 100%);
 }
 
+.account-heading {
+  overflow-wrap: anywhere;
+}
+.account-badge {
+  margin-inline-start: 6px;
+  padding: 2px 6px;
+  color: var(--success);
+  background: var(--surface-muted);
+  border-radius: 5px;
+  font-size: 0.82rem;
+}
+.account-remove {
+  color: var(--danger);
+}
+.account-token {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+}
 .antigravity-actions {
   display: flex;
   flex-wrap: wrap;

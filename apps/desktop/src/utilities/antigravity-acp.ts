@@ -91,7 +91,15 @@ export class AcpConnection {
   }
 
   constructor(
-    { executable, home, cwd, tmp, proxyUrl, useSystemProxy }: AntigravityLaunch,
+    {
+      executable,
+      home,
+      cwd,
+      tmp,
+      proxyUrl,
+      useSystemProxy,
+      isolated
+    }: AntigravityLaunch,
     writing?: {
       toolDirectory: string;
       env: {
@@ -114,6 +122,7 @@ export class AcpConnection {
         cwd,
         env: {
           ...antigravityEnvironment(tmp, process.env, {
+            isolatedHome: isolated ? home : undefined,
             proxyUrl,
             useSystemProxy
           }),

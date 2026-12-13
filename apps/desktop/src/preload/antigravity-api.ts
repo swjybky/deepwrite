@@ -27,9 +27,18 @@ export const antigravity: AntigravityApi = {
   cancelDownload: () => setupCommand("antigravity.cancelDownload"),
   install: () => setupCommand("antigravity.install"),
   verifyAccount: () => setupCommand("antigravity.verifyAccount"),
+  importAccount: (refreshToken) =>
+    setupCommand("antigravity.account.import", { refreshToken }),
+  switchAccount: (id) => setupCommand("antigravity.account.switch", { id }),
+  removeAccount: (id) => setupCommand("antigravity.account.remove", { id }),
   login: {
-    start: () =>
-      callCommand("antigravity.login.start", {}, undefined, "cmd_antigravity"),
+    start: (input) =>
+      callCommand(
+        "antigravity.login.start",
+        input ?? {},
+        undefined,
+        "cmd_antigravity"
+      ),
     submit: (input) => setupCommand("antigravity.login.submit", input),
     cancel: (input) => setupCommand("antigravity.login.cancel", input)
   },

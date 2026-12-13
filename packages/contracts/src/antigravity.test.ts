@@ -651,3 +651,38 @@ describe("createAntigravityProcessEnvironment", () => {
     });
   });
 });
+
+it("validates managed account commands and only enables file credentials for an explicit private profile", () => {
+  const accepted = (action: string, payload: object) =>
+    CommandEnvelopeSchema.safeParse(
+      createEnvelope("antigravity.account." + action, payload, {
+        id: "account"
+      })
+    ).success;
+  expect(accepted("switch", { id: "system" })).toBe(true);
+  expect(accepted("switch", { id: "../outside" })).toBe(false);
+  expect(accepted("remove", { id: "system" })).toBe(false);
+  expect(
+    accepted("remove", { id: "6129d2cb-0c76-4773-809f-beae17a33267" })
+  ).toBe(true);
+  expect(accepted("import", { refreshToken: "1//example-token" })).toBe(true);
+  expect(accepted("import", { refreshToken: "a b" })).toBe(false);
+  expect(
+    accepted("import", { refreshToken: "1//example-token", home: "outside" })
+  ).toBe(false);
+  const env = {
+    GEMINI_HOME: "inherited",
+    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1"
+  };
+  const system = createAntigravityProcessEnvironment(env, "tmp", false);
+  expect(system.GEMINI_HOME).toBeUndefined();
+  expect(system.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBeUndefined();
+  expect(
+    createAntigravityProcessEnvironment(env, "tmp", true, {
+      isolatedHome: "private"
+    })
+  ).toMatchObject({
+    GEMINI_HOME: "private",
+    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1"
+  });
+});

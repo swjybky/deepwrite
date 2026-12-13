@@ -67,6 +67,8 @@ const mainFileWriters = [
   "apps/desktop/src/extras/external-relay/handoff.ts",
   "apps/desktop/src/main/academic-manuscript-export.ts",
   "apps/desktop/src/main/agent-team-package-service.ts",
+  // Owns the isolated CLI profiles and disposable login / quota directories.
+  "apps/desktop/src/main/antigravity-accounts.ts",
   "apps/desktop/src/main/antigravity-install.ts",
   "apps/desktop/src/main/appearance-font-store.ts",
   "apps/desktop/src/main/book-template-store.ts",

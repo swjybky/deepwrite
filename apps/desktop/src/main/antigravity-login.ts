@@ -130,6 +130,7 @@ function launchLogin(input: AntigravityLaunch): Child {
           input.tmp,
           process.platform === "win32",
           {
+            isolatedHome: input.isolated ? input.home : undefined,
             proxyUrl: input.proxyUrl,
             useSystemProxy: input.useSystemProxy
           }
@@ -179,9 +180,12 @@ type Attempt = {
   timeout?: NodeJS.Timeout;
   failure?: AntigravityLoginFailure;
   committing?: boolean;
+  cleanup?: () => Promise<void>;
+  pending?: Promise<unknown>;
 };
 
 export type AntigravityLoginOperations = {
+  cleanup?: () => Promise<void>;
   prepare: () => Promise<AntigravityLaunch>;
   verify: () => Promise<AntigravityAccountVerificationResult>;
   saveVerified: (email?: string) => Promise<void>;
@@ -215,6 +219,7 @@ export class AntigravityLogin {
     if (this.attempt) throw new AntigravityLoginError("busy");
     return new Promise((resolveLink, rejectLink) => {
       const attempt: Attempt = { id: randomUUID(), resolveLink, rejectLink };
+      if (operations.cleanup) attempt.cleanup = operations.cleanup;
       this.attempt = attempt;
       attempt.hintTimer = setTimeout(
         () =>
@@ -236,7 +241,7 @@ export class AntigravityLogin {
 
   private async run(attempt: Attempt, operations: AntigravityLoginOperations) {
     try {
-      const launch = await operations.prepare();
+      const launch = await (attempt.pending = operations.prepare());
       if (this.attempt !== attempt) return;
       const child = (this.options.launch ?? launchLogin)(launch);
       attempt.child = child;
@@ -307,7 +312,7 @@ export class AntigravityLogin {
     }
     this.update({ id: attempt.id, phase: "verifying" });
     try {
-      const verification = await operations.verify();
+      const verification = await (attempt.pending = operations.verify());
       if (this.attempt !== attempt) return;
       if (verification.state === "failed") {
         this.finish(
@@ -382,6 +387,12 @@ export class AntigravityLogin {
         this.stopping,
         this.stopProcess(attempt.child)
       ]).then(() => undefined);
+    }
+    if (attempt.cleanup) {
+      const cleanup = attempt.cleanup;
+      this.stopping = Promise.allSettled([this.stopping, attempt.pending])
+        .then(cleanup)
+        .catch(() => undefined);
     }
     if (failure) attempt.rejectLink(new AntigravityLoginError(failure));
     this.update(

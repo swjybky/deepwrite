@@ -7,6 +7,11 @@ import {
   type AntigravityUsageResult
 } from "@deepwrite/contracts";
 import { isRecord } from "@deepwrite/shared";
+import {
+  discardStage,
+  prepareUsageHome,
+  type AccountPaths
+} from "./antigravity-accounts";
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
@@ -34,6 +39,7 @@ export type AntigravityUsageRunner = (
 ) => Promise<{ stdout: string; stderr: string }>;
 
 export interface QueryAntigravityUsageOptions {
+  account?: { home: string; stage: AccountPaths } | undefined;
   env?: NodeJS.ProcessEnv | undefined;
   platform?: NodeJS.Platform | undefined;
   tmp?: string | undefined;
@@ -217,7 +223,13 @@ export async function queryAntigravityUsage(
       useSystemProxy
     })
   };
+  const { account } = options;
   try {
+    if (account) {
+      const isolated = await prepareUsageHome(account.home, account.stage);
+      if (!isolated) return { state: "failed", reason: "sign_in_required" };
+      Object.assign(runOptions.env, isolated);
+    }
     const { stdout } = run
       ? await run(executable, ["usage", "--json"], runOptions)
       : await exec(executable, ["usage", "--json"], {
@@ -235,5 +247,7 @@ export async function queryAntigravityUsage(
       state: "failed",
       reason: classifyAntigravityUsageError(error, stderr, stdout)
     };
+  } finally {
+    if (account) await discardStage(account.stage);
   }
 }

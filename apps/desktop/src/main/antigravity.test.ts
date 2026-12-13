@@ -1828,3 +1828,196 @@ it("compiles antigravity tier overrides only for the antigravity channel and nev
   expect(cloudPayload.members[0]?.modelTier).toBeUndefined();
   expect(cloudPayload.members[1]?.modelTier).toBeUndefined();
 });
+
+it("isolates credentials, catalogs and native sessions, restores the selection and removes only inactive profiles", async () => {
+  const { setup, verify, catalog, events, request } = setupFixture();
+  setup.setEnabled(true);
+  await setup.catalog("refresh");
+  const base = join(root, "antigravity");
+  const systemCatalog = await readFile(join(base, "catalog.json"), "utf8");
+  verify.mockResolvedValueOnce({ state: "verified", email: "one@example.com" });
+  const imported = await setup.importAccount("1//test-first");
+  const first = imported.accounts!.activeId;
+  const dir = join(base, "accounts", first);
+  expect(imported.catalog.models).toEqual([]);
+  expect(imported.accounts?.profiles).toHaveLength(2);
+  expect(imported.account.email).toBe("one@example.com");
+  const token = join(dir, "home", "antigravity-acp", "antigravity-oauth-token");
+  expect(JSON.parse(await readFile(token, "utf8"))).toMatchObject({
+    auth_method: "consumer",
+    token: { refresh_token: "1//test-first" }
+  });
+  const one = { ...model, id: "first-model" };
+  catalog.mockResolvedValueOnce({ state: "ready", models: [one] });
+  await setup.catalog("auto");
+  const run = await setup.beginRun({ ...selection, model: one.id });
+  expect(await run.prepareAccount()).toMatchObject({
+    home: join(dir, "home"),
+    isolated: true,
+    sessionsFile: join(dir, "sessions.json")
+  });
+  await expect(setup.switchAccount("system")).rejects.toMatchObject({
+    reason: "busy"
+  });
+  run.release();
+  await expect(setup.removeAccount(first)).rejects.toThrow();
+  await expect(setup.removeAccount("system")).rejects.toThrow();
+  await expect(setup.switchAccount("../../escape")).rejects.toThrow();
+  verify.mockResolvedValueOnce({ state: "verified", email: "two@example.com" });
+  const second = await setup.importAccount("1//test-second");
+  expect(second.accounts?.activeId).not.toBe(first);
+  expect(second.catalog.models).toHaveLength(0);
+  await expect(
+    setup.validateSelection({ ...selection, model: one.id })
+  ).rejects.toMatchObject({ reason: "model_unavailable" });
+  expect(await setup.switchAccount(first)).toMatchObject({
+    account: { email: "one@example.com" },
+    catalog: { models: [one] }
+  });
+  const restarted = setupFixture().setup;
+  restarted.setEnabled(true);
+  expect(await restarted.setupState()).toMatchObject({
+    accounts: { activeId: first },
+    catalog: { models: [one] }
+  });
+  expect(await restarted.switchAccount("system")).toMatchObject({
+    catalog: { models: [model] }
+  });
+  expect(await readFile(join(base, "catalog.json"), "utf8")).toBe(
+    systemCatalog
+  );
+  const removed = await restarted.removeAccount(first);
+  expect(removed.accounts?.profiles).toHaveLength(2);
+  await expect(readFile(token)).rejects.toMatchObject({ code: "ENOENT" });
+  expect(
+    JSON.stringify({ events, commands: request.mock.calls })
+  ).not.toContain("1//test-");
+  expect(await readFile(join(base, "accounts.json"), "utf8")).not.toContain(
+    "1//test-"
+  );
+});
+
+it("rejects concurrent changes, cleans rejected imports and renews the same email without duplicating accounts", async () => {
+  const { setup, verify } = setupFixture();
+  setup.setEnabled(true);
+  const verified = { state: "verified", email: "demo@example.com" };
+  verify.mockResolvedValueOnce(verified);
+  const original = await setup.importAccount("first-demo");
+  const id = original.accounts!.activeId;
+  let release!: () => void;
+  verify.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        release = () =>
+          resolve({ state: "failed", reason: "sign_in_required" });
+      })
+  );
+  const pending = setup.importAccount("bad-demo");
+  await vi.waitFor(() => expect(release).toBeDefined());
+  await expect(setup.switchAccount("system")).rejects.toMatchObject({
+    reason: "busy"
+  });
+  await expect(setup.catalog("refresh")).rejects.toMatchObject({
+    reason: "busy"
+  });
+  release();
+  await expect(pending).rejects.toMatchObject({ reason: "invalid_token" });
+  expect(await setup.setupState()).toMatchObject({
+    accounts: { activeId: id },
+    account: { email: verified.email }
+  });
+  expect(await readdir(join(root, "antigravity", "pending-accounts"))).toEqual(
+    []
+  );
+  verify.mockResolvedValueOnce(verified);
+  const renewed = await setup.importAccount("new-demo");
+  expect(renewed.accounts?.activeId).toBe(id);
+  expect(renewed.accounts?.profiles).toHaveLength(2);
+  expect(
+    await readFile(
+      join(
+        root,
+        "antigravity",
+        "accounts",
+        id,
+        "home",
+        "antigravity-acp",
+        "antigravity-oauth-token"
+      ),
+      "utf8"
+    )
+  ).toContain("new-demo");
+});
+
+it("does not fall back to the system keychain for a managed account on an older CLI", async () => {
+  const { setup, verify, executable } = setupFixture();
+  setup.setEnabled(true);
+  verify.mockResolvedValueOnce({
+    state: "verified",
+    email: "demo@example.com"
+  });
+  await setup.importAccount("demo");
+  await setup.catalog("refresh");
+  executable.version = "1.5.7";
+  await setup.detect();
+  await expect(setup.beginRun(selection)).rejects.toMatchObject({
+    reason: "isolation_unsupported"
+  });
+  await expect(setup.importAccount("other")).rejects.toMatchObject({
+    reason: "isolation_unsupported"
+  });
+  await expect(setup.usage()).resolves.toEqual({
+    state: "failed",
+    reason: "unsupported"
+  });
+  expect((await setup.switchAccount("system")).accounts?.activeId).toBe(
+    "system"
+  );
+});
+
+it("pins the selected account through the full session prompt IPC boundary", async () => {
+  const { setup } = setupFixture();
+  setup.setEnabled(true);
+  const added = await setup.importAccount("synthetic-private");
+  await setup.catalog("refresh");
+  const directory = join(
+    root,
+    "antigravity",
+    "accounts",
+    added.accounts!.activeId
+  );
+  const requestCommand = vi.fn(
+    async (
+      _target: string,
+      command: CommandEnvelope
+    ): Promise<CommandResult> => {
+      if (command.type === "core.antigravity_prepare_work")
+        return { status: "accepted", requestId: command.id, payload: mapping };
+      return {
+        status: "rejected",
+        requestId: command.id,
+        error: { code: "test", message: "stop before model request" }
+      };
+    }
+  );
+  const ctx = {
+    activeRuns: new Map(),
+    terminalRuns: new Set(),
+    pendingUsageContexts: new Map(),
+    supervisor: { requestCommand },
+    requireWorkspaceAgentConfigStore: () => store,
+    antigravity: setup,
+    antigravityBridgeEntry: "/test/antigravity-bridge.js"
+  } as unknown as IpcCommandContext;
+  await handleSessionCommands(ctx, promptCommand("account_prompt"));
+  const sent = requestCommand.mock.calls[1]![1];
+  const parsed = CommandEnvelopeSchema.parse(sent);
+  assert(parsed.type === "agent.prompt");
+  expect(parsed.payload.externalAgentRuntime).toMatchObject({
+    isolated: true,
+    home: join(directory, "home"),
+    sessionsFile: join(directory, "sessions.json"),
+    cwd: mapping.cwd
+  });
+  expect(JSON.stringify(parsed)).not.toContain("synthetic-private");
+});
