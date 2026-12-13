@@ -258,7 +258,7 @@ function quotaSummary(): string {
       <div class="site-models-header-actions">
         <a
           class="site-shop-button"
-          href="https://pay.ldxp.cn/shop/UKGFTY58"
+          href="https://wzyp.cn/shop/1JTX3G85"
           target="_blank"
           rel="noopener noreferrer"
           :title="t('openSiteStoreInBrowser')"
