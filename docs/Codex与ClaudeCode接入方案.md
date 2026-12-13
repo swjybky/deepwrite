@@ -1,12 +1,14 @@
 # DeepWrite 本机智能体接入方案 · Codex SDK 与 Claude Agent SDK
 
-2026-12-13 · 方案评审稿 · 参照 DeepWrite 2.0.2 的 Antigravity 实现（`e30ce2c2`）
+2026-12-13 · 方案评审稿 · 以 DeepWrite 2.0.2 的 Antigravity 本地映射为准
 
 [打开 Codex 设置原型](Codex与ClaudeCode设置原型.html#codex)　[打开 Claude Code 设置原型](Codex与ClaudeCode设置原型.html#claude-code)
 
 ## 1. 开启后怎么用
 
 **用户沿用反重力的操作。** 在「设置 → 实验性功能」启用 Codex 或 Claude Code。DeepWrite 自动找本机程序、检测当前登录并更新模型列表。回到短篇、剧本或长篇，在原有模型选择器里选中来源和模型，直接发出改稿要求。每轮由 DeepWrite 自动接入内置 MCP，智能体直接读写当前作品。无需另配工具或开通写作能力。
+
+**同一本书，三个本机智能体共用同一个虚拟工作目录。** 切换来源时，已绑定的素材、技能和当前团队随作品自动加载。SDK 的工作目录取自 Core 返回的 `mapping.cwd`。真实书库、项目 JSON、数据库及原始目录始终留在 DeepWrite 内部。写正文、查剧情、改人物等操作只调用已有的 DeepWrite 工具。无需作者指定目录、手动导入或重复配置团队。
 
 **两边都用官方 TypeScript SDK。** GPT 侧用 [Codex SDK](https://developers.openai.com/codex/sdk/)，Claude 侧用 [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/typescript)。两者在本机启动用户已有的执行器。SDK 是 DeepWrite 的集成依赖，执行器继续由用户原有的安装方式管理。
 
@@ -16,6 +18,8 @@
 | 指定本机执行器 | `codexPathOverride` → `~/.local/bin/codex`，0.177.4 | `pathToClaudeCodeExecutable` → `~/.local/bin/claude`，2.1.346 |
 | 本机登录快检 | `codex login status` 退出 0，ChatGPT | `claude auth status --json` 报告 `loggedIn=true`、`authMethod=claude.ai` |
 | 账号和模型 | 同一程序的 App Server 查询 `account/read`、`model/list` 和可用额度 | SDK 的 `accountInfo()` 和 `supportedModels()`，支持 CLI 默认模型 |
+| 写作时的工作目录 | `workingDirectory: mapping.cwd` | `cwd: mapping.cwd` |
+| 素材、技能与团队 | 复用反重力的映射和规则，按 Codex 的角色配置登记成员 | 读取同一份映射，用 SDK 的 `agents` 登记成员 |
 | 内置工具怎么接 | SDK 在本轮配置中注入 DeepWrite 的 stdio 桥 | `createSdkMcpServer()` 将工具直接注册在 Agent Utility 进程内 |
 | 改稿怎么落地 | 两者都调用现有 `createExternalAgentWritingTools`，交给 Core 保存 | 同左，使用原有对话和作品的处理规则 |
 
@@ -23,45 +27,84 @@
 
 - **本机实测**　macOS arm64。PATH 还包含 ChatGPT.app 内的 Codex 候选，本次选用独立安装的 CLI，未调用 App 内的副本。在作品目录之外查询版本、帮助和登录状态。仅保留状态和认证类型，未直接读取凭据文件、提取令牌、登录或登出。版本是本次样本，不作为最低版本声明。
 - **SDK 实测**　临时目录中只取两个 SDK 的 JavaScript 包，用它们显式指向本机现有程序。两端分别连接仅监听回环地址的模拟模型服务。服务要求调用一次无写入能力的 `list`，接收空列表后结束。两个 SDK 都完成了这轮调用，未安装新的执行器。详见第 4、5 节。
+- **映射实测**　用仓库现有的 `prepareAntigravityMapping` 生成一份合成作品目录，两个 SDK 都在这个目录中完成了模拟调用。仅指定目录时，两者看到的内容不同。自动补入上下文并注册成员后，两边都能收到素材、技能和成员说明。具体对照见第 2 节。
 - **验证范围**　本机登录检测和 SDK 模拟调用是两次独立实验。模拟调用使用临时目录及测试身份，未使用个人订阅、付费模型、真实作品或正式写作工具。桌面打包、真实额度、Windows 和 Linux 仍待验证。
 - **免登录的条件**　两套 CLI 当前都已登录。只有执行时仍是同一身份、计费来源明确且厂商允许该产品接入时，才能自动沿用。检测到登录但当前接入方式不可用时，保留登录状态，不要求重登。详见第 3 节。
 
-## 2. 从反重力现状复用什么
+## 2. 直接复用反重力的虚拟工作目录
 
-以当前代码为准。[早期短篇设计](反重力短篇接入设计.md)和[反重力设置设计](反重力实验性功能设置设计.md)记录了演进过程。现有入口已覆盖短篇、剧本、长篇，也已有第二个使用同一写作工具层的云端来源。
-
-| 现有实现 | 当前行为 | 两套新方案的处理 |
-| --- | --- | --- |
-| [可执行文件探测](../apps/desktop/src/main/antigravity-executable.ts)与[设置状态](../apps/desktop/src/main/antigravity-setup.ts) | 探测绝对路径、版本、特性和指纹，优先可用的本机程序，启动时再次校验 | 继承探测和运行锁。去掉反重力特有的 T3 目录、独立账号、导入 RT、下载和更新流程 |
-| [运行入口](../apps/desktop/src/main/ipc/external-agent-hosts.ts)与[适配器表](../apps/desktop/src/utilities/agent-entry.ts) | `session.prompt` 按 `externalAgent.provider` 路由，Main 解析作品、团队和运行配置，Agent Utility 执行 | 在 `antigravity`、`official-agent` 旁增加两个来源。保留原先的会话、提案、停止和错误展示 |
-| [Core 映射](../apps/desktop/src/utilities/antigravity-mapping.ts) | `buildWorkMappingSources` 从有效作品、绑定库和团队生成来源清单，算各文件 SHA-256 和整树 `treeHash`。[云端入口](../apps/desktop/src/utilities/core-entry.ts)已复用 | 抽出来源清单和副本维护。单独渲染规则，避免把 ACP 的 `read_file`、`TypeName` 或 `inheritMcp` 指令交给其他 CLI |
-| [权限](../apps/desktop/src/utilities/antigravity-permission.ts)、[运行循环](../apps/desktop/src/utilities/antigravity-run.ts) | ACP 先发权限请求，核对会话、工具、路径和参数，给匹配的 MCP 调用一次许可。原生编辑仅限素材、技能副本，索引只读 | 保留路径与作用域校验。两套 SDK 的回调与 ACP 不同，统一在 DeepWrite 的工具入口校验本轮身份和目标 |
-| [MCP 服务](../apps/desktop/src/utilities/antigravity-mcp.ts)、[桥接入口](../apps/desktop/src/extras/antigravity/bridge-entry.ts)与[团队配置](../apps/desktop/src/utilities/antigravity-tool-config.ts) | 每轮局部套接字、令牌文件和 stdio 桥。主智能体用 `deepwrite`，反重力成员另用 `deepwrite_work` | 抽取共同的工具登记和执行函数。Codex 复用 stdio 传输，Claude 用进程内回调。每轮自动接入当前作品的工具 |
-| [正文工具](../packages/pi-runtime-adapter/src/external-agent-writing-tools.ts)与[库回写](../apps/desktop/src/utilities/antigravity-writeback.ts) | 正文改动走现有事件和提案。库条目按基线显示增删行、其他绑定作品、只读和冲突 | 保留两条保存路径和 Core 最终写入权。拒绝、超时、取消均不得变成「已保存」 |
-
-### 作品映射如何落地
-
-反重力默认在 `<profile>/antigravity/works/<workId>/` 生成 `AGENTS.md`、`.agents/rules/`、`.agents/agents/`、`.agents/skills/<slug>/SKILL.md` 和 `materials/`。若上级存在外部 `AGENTS.md` 或 Git 工作区，会重新选择隔离目录。素材索引 `materials/INDEX.md` 和规则是固定文件。素材多时缩短摘要，再退到按索引查找。正文、剧情和人物文档没有整份复制进去。
-
-建议两种来源共用下面的逻辑结构，**用户的登录目录、CLI 的工作目录和 Core 的副本目录三者分离**。不改变已有反重力目录。首期收紧原生文件访问，智能体通过 MCP 按条目读取和修改副本，Core 保留实际路径。
+### 从一次发送看完整流程
 
 ```text
-<profile>/local-agents/<provider>/<profileKey>/
-  works/<workKey>/
-    materials/INDEX.md                 固定索引
-    materials/<库>/<条目>.md           绑定素材副本
-    .agents/skills/<slug>/SKILL.md     统一内部格式，保留技能原文与标题映射
-    .deepwrite/manifest.json           kind、来源 ID、baseRevision、sha256
-    .deepwrite/bases/<sha256>.md       计算差异所需的基线
-  runs/<runId>/cwd/                    独立空目录，仅允许受控的本轮规则
-  runs/<runId>/private/                Codex 桥的临时配置和短期令牌，CLI 不以此为 cwd
+在原对话选择 Antigravity、Codex 或 Claude Code，发送要求
+  → Main 核对当前作品和生效团队，取得主角色与成员
+  → Core 按 workId 准备已存在的作品映射，返回 mapping.cwd
+  → 当前智能体在这个 cwd 启动，自动取得规则、素材、技能与团队
+  → 通过同一套 DeepWrite 内置 MCP 操作作品
+  → Core 保存作品改动，已有库副本差异进入原回写流程
 ```
 
-1. **准备**　从真实工作区解析类型、作品 ID、绑定关系、角色和语言。Core 对同作品的准备、修改和结算串行化，路径键用内部 ID 安全编码，不能拼用户输入。未改副本跟随来源更新，改过的保留旧基线。解绑的干净副本删除，脏副本保留在待处理区，立即从可见工具列表移除。
-2. **投递**　Core 从同一批来源生成规则、当前角色、任务和简短索引。Codex 通过 SDK 的输入提交，Claude 通过 `systemPrompt` 提供通用规则并在输入流投递任务。作品内容只在通过本轮检查后发送。素材和技能正文按需读取。团队原生格式、自动加载技能和脚本执行留待独立验证。
-3. **副本工具**　建议新增 `list_refs`、`read_ref`、`edit_ref`。只接受清单内的条目 ID 和受限字段，编辑还需匹配副本哈希。服务器从本轮绑定解析路径，拒绝任意文件名、链接、越界路径、替换清单、固定文件和内置库写入。每次实际操作前复核绑定与文件身份。
-4. **回写**　运行结束或重新打开对话时显示未结算项。沿用增删行、来源库、共享影响和「确认回写 / 放弃」。应用前再次核对副本哈希、库项目版本和 `baseRevision`。若另一个来源已修改同一条目，保留冲突副本供比较。技能回写保留原 frontmatter 语义，不能把生成的 slug 覆盖到原库。
-5. **隔离**　`profileKey` 表示已确认的本机执行身份，不含邮箱或令牌。身份不可稳定区分时只用本次授权周期，不跨周期恢复原生会话或展示旧副本内容。临时工作根按当前平台验证上级规则、软硬链接和权限。崩溃后清理失效的本轮资源，保留未决提案和副本。
+1. **解析作品。** 复用[本机运行入口](../apps/desktop/src/main/ipc/external-agent-hosts.ts)按 `shortWorkspace.id`、`scriptWorkspace.id` 或 `longWorkspace.bookId` 确定作品。调用 [`resolveExternalAgentTeam`](../apps/desktop/src/main/ipc/external-agent-team.ts) 和 [`selectTeamForRun`](../apps/desktop/src/main/agent-team-run-mode.ts)，保留作品绑定、主角色、团队使用说明、启用成员和预设过滤规则。单人模式不带成员。
+2. **沿用同一次准备。** 短篇、剧本走 [`prepareAntigravityWork`](../apps/desktop/src/main/antigravity.ts)，长篇走 `prepareAntigravityLongWork`。它们复用 `buildExternalAgentMappingPayload`、剧本格式要求和预设编译，通过 [`core.antigravity_prepare_work`](../apps/desktop/src/utilities/core-entry.ts) 调用 [`prepareAntigravityMapping`](../apps/desktop/src/utilities/antigravity-mapping.ts)。它内部已经调用 `buildWorkMappingSources`、生成副本并维护清单。两个 SDK 不再自行扫描库、复制文件或计算第二套基线。复用这段代码无需安装、登录或启用 Antigravity。
+3. **使用同一个结果。** 两个本机适配器直接接收 [Core 返回的映射结果](../packages/contracts/src/antigravity.ts)。以 `workId` 核对作品，用 `cwd` 启动写作，用 `subagents` 对齐成员 ID、显示名与 `nativeName`。成员提示词与能力取自同一次准备的 `members`，因为 `subagents` 只含摘要。账号、SDK 会话和临时凭据按来源隔离，不用 Antigravity 的 `home` 或 `sessionsFile` 代替厂商登录环境。
+
+### 目录由 Core 管理
+
+这个虚拟工作区在磁盘上有真实的副本目录，只呈现当前作品需要的内容。默认根为 `<profile>/antigravity`。若祖先含外部 `AGENTS.md` 或 `.git`，沿用 `resolveAntigravityWorkspaceRoot` 的隔离回退。调用方直接采用返回值，不能根据下图拼路径。
+
+```text
+<workspaceRoot>/works/<workId>/      ← mapping.cwd，三方共享
+  AGENTS.md                          主角色、文件规则与可用成员
+  .agents/rules/deepwrite.md         写作规则
+  .agents/rules/materials.md         自动加载的素材索引规则
+  .agents/agents/<slug>.md           当前团队启用的成员
+  .agents/skills/<slug>/SKILL.md     当前作品绑定的技能副本
+  materials/INDEX.md                 有素材时生成的只读完整索引
+  materials/<库>/<条目>.md            当前作品绑定的素材副本
+  .deepwrite/manifest.json           Core 私有清单、来源版本与文件哈希
+  .deepwrite/bases/<sha256>.md        Core 私有回写基线
+```
+
+- **运行范围。** 主智能体和成员只把 `mapping.cwd` 当作工作目录。不得把真实作品目录、仓库根、用户主目录、临时桥目录或空目录传作写作 cwd。不得把真实库挂载、软链进来或放入 `additionalDirectories`。启动前检查目录真实路径和作品归属，映射失败时终止本轮。设置页的版本、登录和模型检测不加载作品。
+- **进程边界。** `cwd` 决定相对路径的起点，无法阻止越界访问。写作进程和成员都不授予真实书库的文件访问能力。禁止把源路径放进环境变量、提示、工具返回值或附件。宿主需验证 SDK 启动目录、文件访问约束和最终工具表，不能仅靠提示词。DeepWrite 通过受信任的 Core 服务读取或保存真实业务数据。
+- **绑定范围。** 继续按 `linkedMaterialIdsByKind`、`linkedSkillIdsByKind` 和已启用成员生成映射。清洁副本随来源更新，已修改副本保留基线。解绑后遗留的已改副本只参加待回写处理。加载时取当前有效绑定与清单的交集，不能遍历目录把旧条目重新带入上下文。`.deepwrite` 中的元数据和基线永远不进模型。
+- **并发范围。** 现有 `queueAntigravityMapping(workId, …)` 会串行化准备、查差异、回写等 Core 操作，但不会锁住整个 SDK 对话。在[现有会话占用](../apps/desktop/src/main/ipc/session-commands.ts)与[作品运行状态](../apps/desktop/src/main/active-resource-runs.ts)上补足同一作品跨来源的互斥，从准备开始到本轮主、子任务结束再释放。队列只包短操作，等待模型和用户时不占用 Core 队列。切换来源不能覆盖上一轮仍在使用的成员文件，不同作品可并行。
+
+### 自动加载的内容
+
+**映射只有一份，适配器负责把它交给 SDK。** 在启动时完成加载，无需智能体自己调用文件读取或 shell 命令。DeepWrite 在本轮内部沿用 `readMappingFiles`、`mappingLocation`、`readMappedFile` 读取映射副本，按现有绑定及 `kind` 限定可读项，并校验规范路径、文件类型和链接。向模型提供内容和必要的逻辑标识，禁止传入真实存储路径或整份项目结构。
+
+| 内容 | 启动时怎样处理 | 变化时怎样处理 |
+| --- | --- | --- |
+| 主角色与规则 | 复用同一份主提示、作品类型规则、剧本格式和团队使用说明。只在 SDK 输入中替换 Antigravity 专用的调用语法 | 重新取本轮生效规则。禁止把原文件中要求调用 `read_file`、`invoke_subagent` 的文字原样交给不支持它的 SDK |
+| 素材 | 复用 `materials.md` 的摘要预算与 `materials/INDEX.md` 的完整条目关系。由宿主把本轮引用、关联的条目正文从映射副本加载为参考资料 | 长索引继续使用现有的缩短摘要、只列路径和完整索引策略。宿主按本轮引用、名称和上下文定位，加载实际副本内容，不能把索引当全文 |
+| 技能 | 自动登记当前绑定的技能名称和说明。显式选择或本轮匹配的技能由宿主自动带入 `SKILL.md` 正文，遵循现有的[技能名称匹配规则](../packages/pi-runtime-adapter/src/resolve-attached-skill.ts) | 读取当前副本，保留原始标题和生成名称的对应关系。重名按已有歧义规则处理。禁用脚本、命令及任意本地文件展开 |
+| 团队 | 使用现有 `members` 和 `mappedSubagents`。主智能体只收到成员名、用途和委派规则，成员各自收到对应的提示词和必要上下文 | 切回单人模式、禁用成员或更换团队后立即重建本轮名册，不能复用上一轮的成员及工具 |
+| 正文、剧情、人物等作品文档 | 继续由 [`createExternalAgentWritingTools`](../packages/pi-runtime-adapter/src/external-agent-writing-tools.ts) 提供。读取目标、版本检查、修改和结算沿用现有调用 | 不把书稿镜像成普通文件，不允许 SDK 直接编辑 JSON 或数据库 |
+
+启动时默认加载索引和适用内容，避免将整个库逐轮发送给模型。大库优先装入用户本轮点名、已附加和任务相关的内容。预算不足时由宿主分批补入，无法覆盖时说明缺失范围。无需新建任何映射 MCP 工具，也不把文件路径塞进原有正文工具参数。
+
+### 团队与单人模式共用映射
+
+| 当前成员类型 | 本轮可用内容和工具 |
+| --- | --- |
+| 标准成员（`full`） | 沿用当前作品的内置 MCP 和既有改稿流程，只接收任务需要的上下文 |
+| 纯模式成员（`read`） | 宿主提供允许读取的映射副本。无正文 MCP，所需正文由主智能体随任务提供，修改建议交回主智能体 |
+| DW 预设成员（`none`） | 使用原编译结果与本轮构造的世界包，无工具，不继承主智能体的映射内容或历史 |
+
+成员模型按可用的来源配置解析。Antigravity 的专用模型档位不能作为 Codex 或 Claude 的模型 ID。没有适用覆盖时沿用主模型。成员清单、实际可调用工具或事件归属无法核对时，明确报告本轮团队不可用，不悄悄换成单人运行。
+
+### 同一份映射的 SDK 对照实验
+
+使用临时 profile 和合成短篇，运行仓库现有的 `prepareAntigravityMapping`，生成一份含 1 份素材、1 个技能、1 名成员的映射。两套 SDK 指向本机已安装的执行器，使用独立测试环境和本机模拟模型服务。比较首个模型请求、工具清单和运行后的文件哈希。
+
+| 步骤 | Codex SDK 0.177.4 | Claude Agent SDK 0.3.346 + Claude Code 2.1.346 |
+| --- | --- | --- |
+| 只指定同一个映射目录，保持各自的隔离设置 | 首个请求含主指令、技能名和成员名。未见独立规则、素材正文、技能正文或成员说明 | 初始化 cwd 正确。`settingSources: []` 下没有自动识别反重力目录中的主指令、技能和成员 |
+| 自动带入映射内容，按 SDK 格式登记同一成员 | 请求含主指令、规则、素材和技能正文，委派描述中可见映射成员 | 请求含相同的测试内容，`supportedAgents()` 只返回该成员，工具表可见委派能力和示例 MCP |
+| 模拟一次工具调用 | 示例 `list` 收到 1 次调用 | 示例 `list` 收到 1 次调用 |
+
+两边都未调用原生文件或命令工具。运行后清单中 7 个文件的 SHA-256 与初始值一致。测试验证了启动加载和成员注册，未实际派发子任务、改稿或回写。长篇、剧本、大库检索、跨账号隔离和真实成员权限仍需联调。
 
 ## 3. 两边共用的本机检测
 
@@ -122,18 +165,32 @@
 5. 分页调用 `model/list`，隐藏不可见项，保留 `model`、`displayName`、`supportedReasoningEfforts`、默认档位和输入模态。按来源、程序指纹、账号和工作区隔离缓存。首次加载、手动刷新或身份变化时更新。目录只表示候选，模型不可用时保留原选项并要求重选。
 6. 对支持的 ChatGPT 身份查询 [`account/rateLimits/read`](https://learn.chatgpt.com/docs/app-server#auth-endpoints)，分别读取每个窗口的 `usedPercent`、时长和重置时间。剩余比例为 `100 − usedPercent`，缺数据时显示暂无额度信息。设置查询结束后释放进程。身份或配置变化即废弃旧快照。
 
-### A2. 由 SDK 注入内置 MCP
+### A2. 在反重力目录启动 Codex
 
-Main 确定执行器和实际身份。Agent Utility 准备当前作品的工具表与反重力使用的本地桥。下例的 `run` 代表内部解析好的本轮上下文。`run.names` 取自受信任的登记表，`run.disabledServers` 是本轮之外的已知服务及各自的 `{ enabled: false }`。这些都不经过用户填写。
+[Codex 原生发现规则](https://developers.openai.com/codex/guides/agents-md/)会加载 `AGENTS.md`，[技能发现](https://developers.openai.com/codex/skills/)会列出部分技能名称与说明。两者都不能保证完整加载反重力的 `.agents/rules` 和 `.agents/agents`。尤其是当前 [`copyRules` 和成员指令](../apps/desktop/src/main/antigravity.ts)明确要求使用原生文件工具。直接照搬提示词会让模型尝试读文件或执行不存在的委派命令。
+
+**接入方式。** 保留 Core 写出的原文件。由宿主在创建线程时自动装入同一批规则、索引、技能和团队，避免重复加载 Antigravity 专用指令。在本次验证的版本上，通过[本轮配置](https://developers.openai.com/codex/config-reference/)关闭重复的项目指令和默认技能提示。DeepWrite 从生成规则的原始字段组织 SDK 输入，只替换工具调用说明，保留作者写的内容，不用正则改写映射文件。`run.input` 通过标准输入承载本轮上下文，命令行不含作品正文或素材。
+
+[TypeScript SDK 的启动实现](https://github.com/openai/codex/blob/main/sdk/typescript/src/exec.ts)将 `workingDirectory` 转为 `--cd`。为覆盖 CLI 解析参数前的阶段，运行 SDK 的独立工作进程也应从 `mapping.cwd` 启动。禁止为了某本书在共享 Electron 进程里调用 `process.chdir()`。
 
 ```ts
 import { Codex } from "@openai/codex-sdk"
 
+const { mapping, roles } = run
 const local = new Codex({
   codexPathOverride: run.executable,
   env: run.env,
   config: {
-    features: run.restrictedFeatures,
+    project_doc_max_bytes: 0,
+    skills: { include_instructions: false, bundled: { enabled: false } },
+    features: {
+      ...run.restrictedFeatures,
+      shell_tool: false,
+      unified_exec: false,
+      code_mode: false,
+      multi_agent: Object.keys(roles).length > 0
+    },
+    ...(Object.keys(roles).length ? { agents: roles } : {}),
     mcp_servers: {
       ...run.disabledServers,
       [run.serverName]: {
@@ -150,7 +207,7 @@ const local = new Codex({
   }
 })
 const thread = local.startThread({
-  workingDirectory: run.cwd,
+  workingDirectory: mapping.cwd,
   skipGitRepoCheck: true,
   sandboxMode: "read-only",
   approvalPolicy: "never",
@@ -163,8 +220,9 @@ for await (const event of events) handleCodexEvent(run, event)
 
 1. **复用身份。** 传入完整的受控环境，保留对应的 HOME、PATH、`CODEX_HOME` 和操作系统凭据上下文。订阅路径不传 `apiKey`、`baseUrl` 或第三方网关变量。验证 `exec` 和 App Server 指向同一份配置。无法确认时不带作品启动。
 2. **自动接入。** 仅对这轮 DeepWrite 服务中逐个登记的工具指定 [`tools.<名称>.approval_mode`](https://developers.openai.com/codex/mcp/)。`approvalPolicy: "never"` 取消需要交互的原生请求，单靠它会导致部分 MCP 调用被拒绝。工具一旦到达 DeepWrite，仍执行当前作品的参数、版本和保存检查。用户全局 `config.toml` 保持原样。
-3. **发送前检查。** 用同一路径和 cwd 的 `config/read` 核对来源，检查受管策略、插件、钩子、用户技能、上级规则和已知服务，保留配置指纹。`run.restrictedFeatures` 至少关闭本次验证的 shell、代码执行、外部应用、插件和钩子。单智能体场景还要验证图片、子智能体、资源访问等实际可用范围。[只读沙箱](https://learn.chatgpt.com/docs/agent-approvals-security)本身不能保证文件隔离。
-4. **执行与停止。** 通过 `item.started`、`item.updated`、`item.completed` 按 ID 更新 `agent_message` 和 `mcp_tool_call`，使用最新文本覆盖已有快照，不能假定逐字增量。`turn.completed` 提供用量，另查每项的 `status/error` 和 Core 结算。`turn.failed`、`error`、迭代异常及信号中断分别处理。停止时先撤销本轮工具，再触发 `AbortController` 并回收本次进程树。
+3. **登记成员。** 按 [Codex 角色配置](https://developers.openai.com/codex/subagents/)将当前成员以 `nativeName` 登记在 `agents`。`run.roles` 的值含 `description` 与 `config_file`。Codex 需要 TOML 时，将本轮角色指令和限制序列化到宿主管理的私有临时配置，结束即清理。路径只传给 SDK，不在映射目录或用户 `.codex` 中另建一份成员库。单人模式关闭委派，团队模式校验可见角色和每名成员的工具范围。
+4. **发送前检查。** 用同一路径与同一 cwd 的 `config/read` 核对受管策略、插件、钩子、用户技能、上级规则和已知服务。禁止 shell、命令执行、原生文件读写、工作目录扩展和额外服务。预检要包含主、子任务，验证不会加载全局或解绑的技能。[只读沙箱](https://learn.chatgpt.com/docs/agent-approvals-security)和 `cwd` 都不能单独保证路径隔离。未通过检查时禁止投递作品。
+5. **执行与停止。** 通过 `item.started`、`item.updated`、`item.completed` 按 ID 更新 `agent_message` 和 `mcp_tool_call`，使用最新文本覆盖已有快照，不能假定逐字增量。`turn.completed` 提供用量，另查每项的 `status/error` 和 Core 结算。`turn.failed`、`error`、迭代异常及信号中断分别处理。停止时先撤销本轮工具，再触发 `AbortController` 并回收本次进程树。
 
 ### A3. 哪些行为已经测过
 
@@ -178,7 +236,7 @@ for await (const event of events) handleCodexEvent(run, event)
 | 仅追加 `tools.list.approval_mode="approve"` | 本轮示例服务收到 1 次 `tools/call`，模拟端拿到 `[]`，SDK 报该项完成 | 只预先放行已登记的内置工具 |
 | 关闭命令、代码、插件等能力 | 测试请求仍含资源查询和消息类能力，临时目录内可见会话文件 | 需要核对最终暴露能力，明确本机留存行为 |
 
-**实施前必须补齐的检查。** 0.177.4 的 SDK 会在执行时向子进程交付 `run.input`，缺少 App Server 的同线程 `mcpServerStatus/list` 前置检查，也没有直接暴露 `--ephemeral` 和 `--ignore-user-config`。独立的 App Server 检测只能作参考，不能证明 SDK 子进程的实际工具表。第一阶段只在已验证的版本和配置组合上开放。建议先令 `run.input` 只包含通用指令，请求从内置服务读取本轮任务。握手通过、配置指纹及工具范围均已确认后，再由服务提供作品内容。若仍不能确认配置隔离、来源或留存条件，停止并提示原因。需要改为 App Server 执行的情形另行评审，不自动切换。
+**仍需验证的边界。** SDK 0.177.4 没有同一执行线程的 `mcpServerStatus/list` 前置检查，也未直接暴露 `--ephemeral` 与 `--ignore-user-config`。独立的 App Server 检测不能证明 SDK 子进程的实际行为。实现时用合成映射验证对应版本、配置和角色限制，运行前核对程序与配置指纹。若无法确保真实目录不可见、只运行本轮工具或满足留存约定，本轮停止。不能让模型自行浏览目录、执行命令或换用其他入口补救。
 
 此前的独立对照实验还发现，App Server 临时线程只在进程参数里禁用旧服务，旧服务仍可能启动。禁用项和新增项同时放入 `thread/start.config.mcp_servers` 后，旧服务仍列名但没有启动或返回工具。两种入口必须分别验收。
 
@@ -194,13 +252,17 @@ for await (const event of events) handleCodexEvent(run, event)
 4. 设置页可以独立创建不投递用户消息的短暂查询，调用 `initializationResult()`、`accountInfo()`、`supportedModels()` 后关闭。目录按来源和账号缓存。选择默认模型时省略 `model`，显式选择时传已校验的 ID，实际模型以返回事件为准。**未登录环境也可能返回目录**，不能凭数量认定有使用资格。
 5. 额度只展示有依据的数据。0.3.346 发布包的 `Query` 类型把用量查询标为实验性。暂不依赖该方法，也不把上下文使用量当订阅余量。缺少可靠来源时按反重力的空态显示「暂无可用额度信息」，后续有受支持的查询再接入。
 
-### B2. 直接注册本轮工具
+### B2. 在同一映射目录启动 Claude Code
+
+使用 [Claude Agent SDK 的系统提示选项](https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts)和[程序化成员定义](https://code.claude.com/docs/en/agent-sdk/subagents)。设 `cwd: mapping.cwd`。保持 `settingSources: []`，避免自动引入用户和项目配置。此模式下不依赖 `CLAUDE.md`、`.claude/skills` 或 `.claude/agents`，无需另建这些目录或软链。`run.rules` 承接主规则，`run.userMessage` 包含本轮需要的映射上下文和任务，`run.agents` 来自同一份成员定义。
 
 采用 [SDK 内置 MCP 服务](https://code.claude.com/docs/en/agent-sdk/custom-tools)。Agent Utility 将同一份作品工具表包装为 `tool()`，用 `createSdkMcpServer()` 传给 `query()`。回调直接进入同一个 DeepWrite 执行函数，不另开 TCP 端口、不修改 `.mcp.json`。`run.tools` 由 DeepWrite 按作品类型生成。`inputShape` 是根据现有参数契约定义并核对过的 Zod 字段，仍须在执行入口按原契约验证。
 
 ```ts
 import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk"
 
+const { mapping, agents } = run
+const members = Object.keys(agents)
 const name = run.serverName
 const server = createSdkMcpServer({
   name,
@@ -214,15 +276,20 @@ const session = query({
   prompt: run.inputStream,
   options: {
     pathToClaudeCodeExecutable: run.executable,
-    cwd: run.cwd,
-    env: run.env,
+    cwd: mapping.cwd,
+    env: { ...run.env, CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS: "1" },
     systemPrompt: run.rules,
     ...(run.model ? { model: run.model } : {}),
     settingSources: [],
     strictMcpConfig: true,
     mcpServers: { [name]: server },
-    tools: [],
-    allowedTools: run.tools.map(t => `mcp__${name}__${t.name}`),
+    agents,
+    tools: members.length ? ["Agent"] : [],
+    allowedTools: [
+      ...run.tools.map(t => `mcp__${name}__${t.name}`),
+      ...members.map(member => `Agent(${member})`)
+    ],
+    disallowedTools: ["Read", "Bash", "Glob", "Grep", "Write", "Edit", "Agent(fork)"],
     permissionMode: "dontAsk",
     persistSession: false,
     includePartialMessages: true,
@@ -232,6 +299,7 @@ const session = query({
 try {
   await session.initializationResult()
   await verifyAccountAndTools(session, run)
+  await verifyRoster(await session.supportedAgents(), members)
   run.inputStream.send(run.userMessage)
   for await (const event of session) {
     handleClaudeEvent(run, event)
@@ -243,33 +311,47 @@ try {
 }
 ```
 
-这里的 `run.inputStream` 是 DeepWrite 提供的异步迭代队列，`send/end` 是队列方法。`verifyAccountAndTools`、`dispatchBoundTool` 和事件转换函数为拟实现的适配逻辑。示例说明接口和调用顺序，接入上述适配逻辑后才能运行。
+这里的 `run.inputStream` 是 DeepWrite 提供的异步迭代队列，`send/end` 是队列方法。`verifyAccountAndTools`、`verifyRoster`、`dispatchBoundTool` 和事件转换函数为拟实现的适配逻辑。示例说明接口和调用顺序，接入上述适配逻辑后才能运行。
 
-- **先连接，后发消息。** 输入流开始时不投递消息。初始化后核验 `accountInfo()`、`supportedModels()` 和 `mcpServerStatus()`。对连接中的服务有界等待，只允许本轮服务器及登记工具。检查通过后投递 `SDKUserMessage`，并持续消费事件直到本轮结束。不能只等可能晚于输入的 `system/init`。
-- **只开放作品工具。** `tools: []` 收起 Claude Code 原生文件和命令工具，SDK 注册的 DeepWrite 工具仍可调用。`strictMcpConfig` 限定来源，`allowedTools` 精确列出本轮工具，`dontAsk` 拒绝其他需交互的操作。`settingSources: []` 排除用户、项目和本地设置，受管策略仍有效。核验额外的插件、钩子、记忆、工作区指令和文件引用展开。与组织策略冲突时停止，不改用户设置。
+- **先连接，后发消息。** 初始化后核对 `accountInfo()`、`supportedModels()`、`mcpServerStatus()` 和 `supportedAgents()`。输入队列在此之前不投递作品。只允许本轮服务、成员和已登记工具。不依赖可能晚到的 `system/init` 来做唯一的前置检查。
+- **区分委派与文件工具。** 单人时 `tools: []`，团队只加 SDK 委派能力 `Agent`。逐个登记可委派对象，关闭默认成员和 fork。每名成员显式给出 `tools`，只允许该成员的 DeepWrite 工具子集。纯模式和预设成员不继承正文工具。不得因工具名匹配就跳过服务端身份校验。`allowedTools` 只负责免交互，实际可见范围还要检查 `tools`、`disallowedTools`、`strictMcpConfig`、受管策略和子任务继承行为。
+- **禁止间接文件访问。** 复核用户记忆、工作区指令、附件路径展开、钩子与插件。只在子进程中限制这些来源。若 SDK 要求打开原生 `Read` 或 `Bash` 才能取得某份内容，改由宿主从有效的映射副本加载。不得临时放开原生工具。
 - **输出与停止。** `stream_event` 生成增量，完整 `assistant` 消息校正文本。`tool_use.id` 和 `tool_result.tool_use_id` 只用于展示关联。结果同时检查 `result.subtype`、`is_error` 和 Core 结算。取消先停用本轮工具，再请求 `session.interrupt()`。未及时退出时触发 `abortController`，最后关闭流和查询。
 
 ### B3. 已验证的 SDK 路径
 
 本机 Agent SDK 0.3.346 指向已安装的 Claude Code 2.1.346。空配置、空输入时成功读取初始化结果、账号摘要、5 个模型候选和一个已连接的进程内示例服务。此时工具调用计数为 0。
 
-第二次在临时工作目录放入另一个带启动标记的 `.mcp.json`，使用仅指向本机模拟端的测试身份。初始化工具表只有 `mcp__dw_test__list`。模拟端发起一次调用后收到对应的 `tool_result`，最终 `result` 为成功。示例回调执行 1 次，项目服务启动 0 次。尚未验证真实账号的模型请求、企业策略或正式作品编辑。
+第二次在临时工作目录放入另一个带启动标记的 `.mcp.json`，使用仅指向本机模拟端的测试身份。当时采用单人模式，初始化工具表只有 `mcp__dw_test__list`。模拟端发起一次调用后收到对应的 `tool_result`，最终 `result` 为成功。示例回调执行 1 次，项目服务启动 0 次。尚未验证真实账号的模型请求、企业策略或正式作品编辑。
 
-## 6. 两套 SDK 共用反重力的作品操作
+## 6. 作品操作与映射回写
 
-**从模型选择到正文保存，沿用同一条业务流程。** Renderer 传原有的 `externalAgent` 选择。Main 确定真实作品与身份，Core 准备映射，Agent Utility 调用 [`createExternalAgentWritingTools`](../packages/pi-runtime-adapter/src/external-agent-writing-tools.ts)。按 `workspaceContext.longWorkspace` 选择现有短篇及剧本工具或长篇工具。两套 SDK 只适配工具如何送到智能体、结果如何回到原对话。设置页没有工具清单、额外授权步骤或运行演示。
+**只保留反重力已有的两组作品工具。** [`createExternalAgentWritingTools`](../packages/pi-runtime-adapter/src/external-agent-writing-tools.ts) 按 `workspaceContext.longWorkspace` 分流。两套 SDK 使用这里返回的工具名、参数约束和执行函数。下表中的 `read` 由 DeepWrite 根据作品标识读取业务文档，模型拿不到本机文件读取器。
+
+| 动作 | 短篇与剧本 | 长篇 |
+| --- | --- | --- |
+| 找到并读取文档 | `list`、`read`、`search` | `list`、`read`、`search` |
+| 写作、改稿、连续性 | `edit`、`write` | `create`、`edit`、`propose_continuity_commit` |
+
+素材、技能和团队在工作目录准备时自动加载，不扩充上述 MCP 工具表。禁止给模型使用 SDK 原生 `Read`、`Bash`、`Glob`、`Grep`、`Write`、`Edit`、Shell、补丁或同等文件与命令能力。不得因正文工具与原生工具同名而放行错误的调用。
 
 ### 一轮改稿如何完成
 
-以短篇《雾港来信》为例，用户要求「把开头改得更有悬念，保留灯塔设定」。
+以短篇《雾港来信》为例，作者要求「按悬疑短句风格重写开场，保留灯塔设定，请审稿人查一遍」。
 
-| 顺序 | 谁来做 | 用户能看到什么 |
-| --- | --- | --- |
-| 1 | Main 核对开关、身份、计费来源、作品与该对话的模型。Core 准备绑定素材和技能的清单 | 模型栏显示来源与选定模型，尚未读取正文 |
-| 2 | Agent Utility 自动把作品工具注册给选中的 SDK，核验来源后交付任务 | 沿用当前对话的运行状态，无需连接或配置服务 |
-| 3 | 智能体调用 `list`、`read` 和 `read_ref`，按目标 ID 读取开头与灯塔设定 | 工具卡显示读了哪个文档或条目 |
-| 4 | 智能体直接调用 `edit`，走现有 `writeApprovalMode` 和 Core 版本检查 | 自动批准时直接显示结果，请求批准时沿用原有改稿卡 |
-| 5 | 如有 `edit_ref`，只改变绑定库副本。结束时关闭 SDK 会话和本轮工具 | 只有发生副本改动时，才在原有流程显示回写差异及共享影响 |
+1. Main 解析当前作品、绑定的团队与成员。Core 准备反重力的映射目录。主智能体启动时已有灯塔素材、相关技能和可委派的审稿人。
+2. 主智能体通过内置 MCP 的 `list` 和 `read` 找到开场，取得正文、目标 ID 和版本。审稿人只获得对应模式允许的内容和工具，使用同一个虚拟工作目录。没有成员需要查找真实作品文件。
+3. 主智能体根据审稿结果调用 `edit`，现有对话的 `writeApprovalMode` 和 Core 版本检查照常生效。只引用了灯塔设定时，素材库和技能库均无改动，不出现回写卡。
+4. 若切换到另一个本机智能体继续写，重新核对身份和团队，复用同一份映射与 DeepWrite 会话。不得继承另一厂商的令牌、原生会话 ID 或后台进程。
+
+### 素材与技能有改动时
+
+现有[反重力运行循环](../apps/desktop/src/utilities/antigravity-run.ts)和[文件路径校验](../apps/desktop/src/utilities/antigravity-permission.ts)允许 Antigravity 在受限范围内读写映射副本。它的 `read_file` 指令不能直接交给两个 SDK。对这两套 SDK，加载和落盘由 DeepWrite 负责，**副本、清单、基线、差异计算与回写仍全部共用**。
+
+- **读取与引用。** 从有效映射读取，未修改时不产生差异。团队定义、规则、索引及 `.deepwrite` 固定为不可编辑。不能将正文工具改造成任意路径的文件读写接口。
+- **明确要求修改副本时。** 宿主按作者的要求逐项确定目标，带入当前副本内容并记录哈希。SDK 只返回事先绑定目标的改稿内容。Core 核对目标、绑定、可修改性和当前哈希后，沿用 `mappingLocation` 和 `writeFileAtomic` 更新原副本，保留原始基线。路径由 Core 按清单解析，不能由模型指定。普通聊天文本、取消或不完整结果一律不落盘。该步骤是两个 SDK 需要验证的适配点，不新增模型工具或直写来源库的通道。
+- **差异与回写。** 复用 [`antigravityMappingChanges` 与 `applyAntigravityMappingWriteback`](../apps/desktop/src/utilities/antigravity-writeback.ts)，读取 `manifest.json` 和原始基线，继续显示增删行、共享作品、只读及冲突。用户确认时复查 `baseRevision` 并走原库保存，保留技能元数据。放弃时恢复最新来源。冲突不覆盖，已改但解绑的副本只在原回写流程中处理。
+- **刷新时机。** [现有回写界面](../apps/desktop/src/renderer/src/composables/useAntigravityWriteback.ts)目前按来源过滤完成和失败事件。接入时将 `codex` 和 `claude-code` 纳入原本地刷新条件，同一作品只查一次本地映射，不按三个来源重复展示。沿用 [Main 的作品忙碌检查](../apps/desktop/src/main/index.ts)和库变更广播，回写不依赖 Antigravity 服务是否启用。
 
 ### 内部校验与保存
 
@@ -279,18 +361,10 @@ try {
 - **沿用原有结算。** [短篇及剧本工具](../packages/pi-runtime-adapter/src/short-agent-tools/antigravity-tools.ts)按已有对话方式处理 `write_approval`。[长篇工具](../packages/pi-runtime-adapter/src/long-agent-tools/antigravity-tools.ts)沿用长篇自己的提案与连续性流程。建议工具总预算 90 秒，人工等待最多 45 秒并受剩余预算约束。已提交但仍未决时返回等待状态，下一轮用 `proposalSettlements` 补报。SDK 无法等待时保留原提案，不能再次提交或宣称已保存。
 - **隐私**　“本机”指执行器在电脑上运行。提问、所需正文片段、附件、工具结果和历史可能发送给选定厂商。首次发送前说明去向，默认不传整本书，不上传到 DeepWrite 网关。CLI 仍可能按厂商策略生成本地诊断或历史，不能承诺零留存。诊断只保留阶段、耗时、版本、错误类别和匿名关联 ID。
 
-| 作品操作 | 短篇与剧本 | 长篇 | 处理方式 |
-| --- | --- | --- | --- |
-| 读取正文 | `list`、`read`、`search` | `list`、`read`、`search` | 当前作品内，按需要返回片段 |
-| 改稿 | `edit`、`write` | `create`、`edit`、`propose_continuity_commit` | 从现有作品工具表直接注册，执行结果由 Core 确认 |
-| 参考资料 | `list_refs`、`read_ref` | 同左 | 拟新增的内部映射工具，只能访问当前绑定 |
-| 修改绑定副本 | `edit_ref` | 同左 | 拟新增，按原有可修改范围注册，沿用反重力回写流程 |
-| 命令、任意文件、外部 MCP、其他作品 | 不注册 | 不注册 | 运行时隔离和 DeepWrite 服务端校验 |
-
 ### 会话和能力范围
 
 - **首期**　以 DeepWrite 会话为准，每轮新建 SDK 线程或查询，按预算附上必要历史、摘要和上次结算。Claude 使用 `persistSession: false`。Codex 新建线程不能保证本机没有会话文件，须验证用户可接受的留存策略。更换来源、身份或作品后隔离历史。不得按「最近一次对话」猜测归属。
-- **后续**　若支持原生恢复，按来源、身份、作品、DeepWrite 会话与配置版本绑定。Codex 通过 `resumeThread(id)`，Claude 通过 `options.resume`，恢复前重新核对本轮工具与上下文。首期以单智能体为主，团队模式待验证成员隔离和事件归属后再开放，不能静默降级。
+- **后续**　若支持原生恢复，按来源、身份、作品、DeepWrite 会话与配置版本绑定。Codex 通过 `resumeThread(id)`，Claude 通过 `options.resume`。每次恢复前重新准备映射并核对目录、绑定、成员和可用工具。角色或绑定变化时清除旧上下文，防止继续引用已移除的资料。
 
 ## 7. 设置原型与实施验收
 
@@ -315,8 +389,8 @@ try {
 | --- | --- | --- |
 | 0 · 本机可行性 | 两家各自核实适用条件。使用隔离配置与合成素材验证启动前隔离、原生工具边界、连接断开和真实计费来源 | 只有已确认的接入路径可进入写作测试，未确认的不发送作品 |
 | 1 · 设置和选择器 | 扩展 [Selection / Runtime 契约](../packages/contracts/src/session/external-agent.ts) 与 [workspace 校验](../packages/contracts/src/session/commands.ts)。Main 管程序和身份，Preload 暴露状态、检测、选程序与模型目录，Renderer 用 i18n 和现有 [会话选择](../apps/desktop/src/renderer/src/composables/agent-conversation/external-agent-selection.ts) | 来源 ID 为 `codex` 和 `claude-code`。来源选择只传 `provider`、`model` 和可选 `thoughtLevel`，不增加开关或工具参数。不能传命令、凭据或任意 cwd。同步检查[外部控制共用契约](../packages/contracts/src/external-control/run-tools.ts)，不得因联合类型扩展自动开放外部调用 |
-| 2 · 两个 SDK 适配器 | Main 注册 host，Agent Utility 注册 run / close，Core 抽取共用映射与回写。内置 MCP 在适配器内自动接入 | 在隔离桌面分别完成短篇、剧本、长篇读取、改稿、拒绝、保存、停止和回写。原有模型、反重力与官方智能体回归通过 |
-| 3 · 扩展能力 | 按版本验证跨轮恢复、团队、附件与更细的模型目录 | 每项单独开放，有明确不可用提示和关闭路径 |
+| 2 · 复用本地映射 | 两个 host 复用现有作品与团队准备流程。Agent Utility 将同一个 `mapping.cwd`、本轮内容及成员传入 SDK，复用内置 MCP 和本地回写 | 短篇、剧本、长篇分别完成单人和团队写作，跨来源切换后仍指向同一作品目录。验证停止、回写和普通模型、反重力、官方智能体回归 |
+| 3 · 扩展能力 | 按版本验证跨轮原生会话恢复、附件及更细的模型目录 | 保持作品、身份、目录与成员边界，不影响当前会话 |
 
 ### 验收矩阵
 
@@ -324,12 +398,17 @@ try {
 | --- | --- |
 | 设置与反重力一致 | 关闭只显示启用。开启后只有启用和系统代理两个开关。直接从原有对话改稿，无额外工具配置或二次授权 |
 | SDK 包与本机执行器 | 检查发行包无多余的 CLI。现有安装被两套 SDK 采用，手动移除测试入口后无后台下载、无静默降级 |
+| 同一作品依次切换三个本机来源 | 记录三个实际 cwd 的规范路径，均等于 Core 返回值。清单与基线只有一份，切换不丢待回写差异，不产生第二个资料目录 |
+| 真实书库隔离 | 用隔离测试书库模拟真实目录，在其中和映射目录放入不同的测试标记。捕获 SDK 输入、工具轨迹和文件访问记录。只见映射标记，真实目录无 SDK 访问。父目录、链接逃逸、任意文件及命令调用均被拒绝 |
+| 自动加载与解绑 | 不调用任何文件工具，主智能体收到规则、选中的素材正文与技能内容。覆盖大库、重名、空绑定、移除后仍有未回写改动。清单中的残留项不得重新进入模型上下文 |
+| 内置工具一致 | 对照当前作品的 `createExternalAgentWritingTools` 输出逐项比对名称及参数，既无新增映射工具也无缺项。模型要求用原生读文件或终端时实际调用次数为 0 |
+| 团队与单人切换 | 检查三种成员模式、主角色与成员提示分离、临时角色清理、实际委派、工具隔离、取消与事件归属。单人时无成员，团队时无额外默认成员 |
 | 本机有兼容 CLI 且已登录 | 同一入口、身份和计费来源通过。安装次数 0，登录弹窗 0，启用本身不发模型请求 |
 | 仅网页登录、仅有桌面程序、PATH 缺失、多版本、链接更新、含空格和中文的路径 | 分清缺程序、缺依赖、缺登录和身份变化。手选有效，拒绝作品目录中的伪程序 |
 | API 环境覆盖订阅、未知网关、组织授权失效、模型被移除 | 不静默切账号、计费或模型。可重试，不把联网失败误判成未登录 |
 | 用户已有 MCP、同名服务、插件、上级规则或受管策略 | 用启动标记验证未启动额外服务，核对实际工具集。无法隔离时无正文出站，用户全局配置未被 DW 改写 |
 | 原有对话的自动批准和请求批准、超时后补报、重复请求、取消后迟到 | 内置工具直接可调用，原有处理方式保持不变。一个操作至多一个提案，取消后无新写入，未决状态可恢复 |
-| 两来源同时修改同一条素材、解绑、内置库、异常退出 | 一个先保存，另一个显示冲突。共享影响可见。无越权覆盖、遗留可用令牌或孤儿进程 |
+| 同作品跨来源并发、不同作品共享库 | 同一作品的运行与回写不能互相覆盖。不同作品同时修改同一来源时按原版本检查提示冲突，内置库仍只读 |
 | 换账号、关闭开关、重启应用 | 不复用错误历史，不登出本机账号，不影响另一来源。配置、日志、IPC 快照无凭据和完整正文 |
 
 实现阶段用 Vitest 覆盖路径、协议、状态机、幂等与基线冲突。再按[验证约定](verification.md)用 `pnpm verify:fast --related` 和隔离 `dwtest` 留存三类作品的界面、Core 读回和错误日志证据。付费请求仅在明确的测试账号与用量安排下开展。本稿不包含上述业务实现或正式联调。
