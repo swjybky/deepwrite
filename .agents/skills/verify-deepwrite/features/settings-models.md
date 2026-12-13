@@ -1,6 +1,6 @@
 # 设置与模型
 
-最近实测：2026-12-13，用 dwtest 验收了 Claude Code 本机登录和模型选择。
+最近实测：2026-12-13，用 dwtest 验收了 Claude Code 本机登录、订阅额度刷新和模型选择。
 
 用户通过左下角作者菜单进入设置中心，调整智能体默认审批方式、版本控制、外观主题与模型配置；未登录时也可通过作者菜单查看账号登录表单。对话输入框下的「模型配置」只切换当前会话的模型与思考等级，不改动全局默认模型。
 
@@ -11,7 +11,7 @@
 - `settings-version-history-toggle` 常规页开关「保存对话修改的版本」，控制编辑器是否保留对话修改版本。
 - `settings-appearance-theme` 外观页在「系统 / 浅色 / 深色」间切换并落盘到 `appearance.json`。
 - `models-session-selector` 创作空间「模型配置」切换当前对话模型，不改写 `models.json` 的 `defaultModelId`。
-- `claude-local` 沿用本机 Claude Code 的已有订阅登录，查看模型并在测试作品中选择。
+- `claude-local` 沿用本机 Claude Code 的已有订阅登录，刷新订阅额度，查看模型并在测试作品中选择。
 - `settings-official-models` 设置 →「官方小站」查看「模型」/「智能体」双 Tab、共享密钥、多主机节点状态、CNY→USD 单向转额与云端项目缓存（只读核对或连接本地桩验收）。
 - `antigravity-accounts` 设置 →「Antigravity」→「Google 账号」添加独立账号、导入 RT、切换与移除。
 - `antigravity-quota` 检测或重新登录后查看当前账号的额度，刷新失败时保留同一账号的上次读数。
@@ -34,6 +34,7 @@ Preconditions:
 - **只读查看登录弹窗。** 运行 `pnpm -s dwtest ui click --role button --name "作 作者"`、`pnpm -s dwtest ui click --role menuitem --name 登录`。`ui snapshot` 出现 `dialog "登录 DeepWrite 账号"`，含「用户名密码」「邮箱密码」「邮箱验证码」切换按钮。截屏后 `pnpm -s dwtest ui press Escape` 关闭（不填真实凭据、不点发码或登录）。
 - **进入设置。** 运行 `pnpm -s dwtest ui click --role button --name "作 作者"`、`pnpm -s dwtest ui click --role menuitem --name 设置`。左侧 `navigation "设置分类"` 列出个人、模型与用量、创作设置、已归档、实验性功能等分类，右侧默认停在「常规」。
 - **沿用本机 Claude Code 登录。** 本机原版 Claude Code 已用订阅登录时，运行 `pnpm -s dwtest ui click --role button --name "Claude Code" --exact`。若开关未选中，点 `ui click --role switch --name "在短篇、剧本和长篇中使用 Claude Code"`。点「重新检测」，核对「本机账号」只显示脱敏邮箱、「使用中」和「沿用本机 Claude.ai 订阅」，没有登录按钮。点「刷新模型」核对可用模型数。重启隔离实例后复查。未登录时只检查提示，不操作本机认证。
+- **Claude Code 订阅额度。** 运行 `ui click --role button --name 刷新额度 --exact`，用 `ui wait --text 正在获取额度 --gone --timeout 18000` 等待刷新。用 `ui snapshot` 核对「5 小时剩余额度」「每周剩余额度」进度条和更新、重置时间。用 `ui press Tab` 让下方额度卡与模型列表同时入镜。Claude Code 的 `/usage` 返回已用比例，页面显示剩余比例。服务未返回额度时核对上次读数时间或 `/usage` 提示。若仅为隔离实例启动命令设置 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`，应显示流量限制提示，「刷新额度」禁用，模型仍可刷新。此项不需要发送模型消息。
 - **Claude Code 会话。** 返回应用，展开空白测试短篇。若看不到「导语」，先点「选择并展开正文」。打开「导语」，点「模型配置」，执行 `ui click --dialog --role tab --name "Claude Code" --exact`，核对选项与设置页数量一致。选择可用模型，例如 `ui click --dialog --role option --name Haiku --exact`，按 Escape 检查「模型配置」显示来源与模型。确认测试账号和用量后可按[智能体写作](./workspace-agent.md)发送「只回复“收到”，不要调用工具或修改任何内容。」核对回复、空白正文和错误日志。
 - **切换默认审批方式。** 在常规页运行 `pnpm -s dwtest ui click --role radio --name 请求批准 --exact`；`pnpm -s dwtest app call get_app_status` 返回 `permissionMode: "request-approval"`。截图保存至 `<日期>-settings-models/2-general-permission.png`。测完运行 `pnpm -s dwtest ui click --role radio --name 替我审批 --exact`，再次核对 `permissionMode: "auto-approve"`。
 - **版本控制开关。** 运行 `pnpm -s dwtest ui click --role switch --name 保存对话修改的版本`，检查 `~/.deepwrite-verify/envs/default/profile/config/general-settings.json` 中 `versionHistoryEnabled` 变为 `true`（测完可按需关回）。

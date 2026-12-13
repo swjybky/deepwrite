@@ -11,7 +11,7 @@
 - [共用执行流程](../apps/desktop/src/utilities/local-agent-run.ts)保留现有工具、审批、连续性提案与回写卡。需要编辑副本时，可发出“修改素材《守夜人》”或“修改技能《正文技能》”等包含唯一标题的指令，每轮一项。只接收完整的结构化改稿，由 Core 再查绑定、版本和可改性。普通对话不会写副本。历史只复用当前进程能核对为同一账号、作品、来源和会话的轮次，重启后界面保留历史，SDK 不自动重放来源不明的内容。
 - [Codex](../apps/desktop/src/utilities/local-codex.ts)使用可核对的本机 ChatGPT 登录。无法确认身份的 API Key、全局指令或无法隔离的配置会受限。根据实际模型目录创建临时的纯文本能力描述，关闭命令与补丁工具。SDK 暂不能可靠核对原生子任务权限，团队由宿主读取本轮名单分派，同一来源独立执行角色任务。主角色最多提出一批 4 名不同成员，成员返回后由主角色汇总，每次委派及汇总均可能消耗模型用量。单人模式没有这些额外调用。
 - [Claude Code](../apps/desktop/src/utilities/local-claude.ts)使用 Agent SDK 和原生团队委派。可复用本机原版 CLI 已登录的 Claude.ai 订阅。登录、续期和登出都由 Claude Code 管理。DeepWrite 仅[核对账号和计费来源](../apps/desktop/src/utilities/local-claude-auth.ts)，不收集订阅令牌。保留原有的 Anthropic API、Console 及部分 Bedrock、Foundry 身份支持，不自动切换计费来源。
-- 隔离桌面已复用本机 ChatGPT 登录，取得 9 个可选模型和额度信息。Claude Code 2.1.346 沿用已有 Claude.ai 登录，取得 5 个模型选项，在空白测试短篇中选择 Haiku，发送一条消息并收到预期回复，正文未变。短篇、剧本和长篇使用合成作品与测试执行器完成内置 MCP 调用。两套 SDK 都以已安装 CLI 做过离线回环测试。真实账号的改稿与团队委派、跨平台发行包与厂商授权范围须单独核实。以下章节保留调研时的对照实验与设计目标，实际边界以上述实现为准。
+- 隔离桌面已复用本机 ChatGPT 登录，取得 9 个可选模型和额度信息。Claude Code 2.1.346 沿用已有 Claude.ai 登录，取得 5 个模型选项和 5 小时、每周剩余额度。单独点「刷新额度」后读数与本机 `/usage` 数据一致。另在空白测试短篇中选择 Haiku，发送一条消息并收到预期回复，正文未变。短篇、剧本和长篇使用合成作品与测试执行器完成内置 MCP 调用。两套 SDK 都以已安装 CLI 做过离线回环测试。真实账号的改稿与团队委派、跨平台发行包与厂商授权范围须单独核实。以下章节保留调研时的对照实验与设计目标，实际边界以上述实现为准。
 
 ## 1. 开启后怎么用
 
@@ -26,7 +26,7 @@
 | 业务入口 | `@openai/codex-sdk` → `startThread().runStreamed()` | `@anthropic-ai/claude-agent-sdk` → `query()` |
 | 指定本机执行器 | `codexPathOverride` → `~/.local/bin/codex`，0.177.4 | `pathToClaudeCodeExecutable` → `~/.local/bin/claude`，2.1.346 |
 | 本机登录快检 | `codex login status` 退出 0，ChatGPT | `claude auth status --json` 报告 `loggedIn=true`、`authMethod=claude.ai` |
-| 账号和模型 | 同一程序的 App Server 查询 `account/read`、`model/list` 和可用额度 | SDK 的 `accountInfo()` 和 `supportedModels()`，支持 CLI 默认模型 |
+| 账号和模型 | 同一程序的 App Server 查询 `account/read`、`model/list` 和可用额度 | SDK 的 `accountInfo()` 和 `supportedModels()`，支持 CLI 默认模型。已核对的订阅可查询 `/usage` 额度 |
 | 写作时的工作目录 | `workingDirectory: mapping.cwd` | `cwd: mapping.cwd` |
 | 素材、技能与团队 | 复用反重力的映射和规则，宿主按本轮名单和角色范围分派 | 读取同一份映射，用 SDK 的 `agents` 登记成员 |
 | 内置工具怎么接 | SDK 在本轮配置中注入 DeepWrite 的 stdio 桥 | `createSdkMcpServer()` 将工具直接注册在 Agent Utility 进程内 |
@@ -37,7 +37,7 @@
 - **本机实测**　macOS arm64。PATH 还包含 ChatGPT.app 内的 Codex 候选，本次选用独立安装的 CLI，未调用 App 内的副本。在作品目录之外查询版本、帮助和登录状态。仅保留状态和认证类型，未直接读取凭据文件、提取令牌、登录或登出。版本是本次样本，不作为最低版本声明。
 - **SDK 实测**　临时目录中只取两个 SDK 的 JavaScript 包，用它们显式指向本机现有程序。两端分别连接仅监听回环地址的模拟模型服务。服务要求调用一次无写入能力的 `list`，接收空列表后结束。两个 SDK 都完成了这轮调用，未安装新的执行器。详见第 4、5 节。
 - **映射实测**　用仓库现有的 `prepareAntigravityMapping` 生成一份合成作品目录，两个 SDK 都在这个目录中完成了模拟调用。仅指定目录时，两者看到的内容不同。自动补入上下文并注册成员后，两边都能收到素材、技能和成员说明。具体对照见第 2 节。
-- **验证范围**　本机登录检测和 SDK 模拟调用是两次独立实验。模拟调用使用临时目录及测试身份，未使用个人订阅、付费模型、真实作品或正式写作工具。桌面打包、真实额度、Windows 和 Linux 仍待验证。
+- **验证范围**　本机登录检测和 SDK 模拟调用是两次独立实验。模拟调用使用临时目录及测试身份，未使用个人订阅、付费模型、真实作品或正式写作工具。真实额度由隔离桌面单独验证。桌面打包、Windows 和 Linux 仍待验证。
 - **免登录的条件**　两套 CLI 当前都已登录。只有执行时仍是同一身份、计费来源明确且厂商允许该产品接入时，才能自动沿用。检测到登录但当前接入方式不可用时，保留登录状态，不要求重登。详见第 3 节。
 
 ## 2. 直接复用反重力的虚拟工作目录
@@ -258,8 +258,9 @@ for await (const event of events) handleCodexEvent(run, event)
 1. 从 `~/.local/bin/claude` 等入口定位原版执行器，核对版本和真实目标。按[认证说明](https://code.claude.com/docs/en/authentication)沿用用户实际的 `CLAUDE_CONFIG_DIR` 和对应的系统凭据上下文。仅改变本轮工作目录。可用 `claude auth status --json` 快检，读取 `loggedIn`、`authMethod`、`apiProvider` 的分类结果。在本机受限配置下快检仍为已登录。
 2. 统一使用 [`query()` 和 `pathToClaudeCodeExecutable`](https://code.claude.com/docs/en/agent-sdk/typescript)。SDK 自己启动选定程序、处理消息和中断。DeepWrite 无需拼接对话命令、解析 CLI 输出流或维护另一套对话入口。设置页没有 Claude 登录按钮，未登录时提示用户在 Claude Code 中处理后重新检测。
 3. 保留 SDK 启动所需的 HOME、PATH 和认证上下文。检测和写作都先核对 CLI 报告的登录方式。Claude.ai 订阅只接受直连 Anthropic 的原生身份，用邮箱、组织 ID 和套餐生成账号指纹，再对照本次 SDK `accountInfo()` 的提供方、凭据来源、邮箱、组织名和套餐。身份不符或存在其他计费来源覆盖时停止发送。界面只展示脱敏邮箱，配置只存确认指纹和程序设置。
-4. 设置页可以独立创建不投递用户消息的短暂查询，调用 `initializationResult()`、`accountInfo()`、`supportedModels()` 后关闭。目录按来源和账号缓存。选择默认模型时省略 `model`，显式选择时传已校验的 ID，实际模型以返回事件为准。**未登录环境也可能返回目录**，不能凭数量认定有使用资格。
-5. 额度只展示有依据的数据。0.3.346 发布包的 `Query` 类型把用量查询标为实验性。暂不依赖该方法，也不把上下文使用量当订阅余量。缺少可靠来源时按反重力的空态显示「暂无可用额度信息」，后续有受支持的查询再接入。
+4. 设置页创建不投递用户消息的短暂查询，调用 `initializationResult()`、`accountInfo()`、`supportedModels()`，在同一会话内按需查额度后关闭。目录按来源和账号缓存。选择默认模型时省略 `model`，显式选择时传已校验的 ID，实际模型以返回事件为准。**未登录环境也可能返回目录**，不能凭数量认定有使用资格。
+5. 仅对已核对的 Claude.ai 订阅[读取额度](../apps/desktop/src/utilities/local-claude-usage.ts)。SDK 0.3.346 的实验性方法 `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })` 返回本机 Claude Code 的 [`/usage`](https://code.claude.com/docs/en/commands) 数据，跳过历史会话行为统计。只从 `rate_limits` 换算各时段及分模型的剩余比例，按本地时间显示重置时刻。会话令牌数、费用和额外付费额度不参与换算。
+6. 原版 CLI 的 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 会一并关闭额度查询。订阅检测时单独关闭遥测、错误上报、反馈和自动更新，尊重用户显式设置的流量限制。写作仍启用原有的流量限制。查询超时（5 秒）或接口不可用时保留已核对的账号和模型。同一账号、同一程序可显示内存中的上次读数及更新时间。首次无数据时提示用户稍后刷新或在 Claude Code 输入 `/usage`。
 
 ### B2. 在同一映射目录启动 Claude Code
 

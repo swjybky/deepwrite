@@ -71,6 +71,7 @@ export function localAgentEnv(
   if (provider === "claude-code")
     keys.push(
       "CLAUDE_CONFIG_DIR",
+      "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
       "ANTHROPIC_API_KEY",
       "ANTHROPIC_BASE_URL",
       "ANTHROPIC_AUTH_TOKEN",

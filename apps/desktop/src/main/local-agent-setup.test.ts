@@ -117,6 +117,40 @@ it.each(["codex", "claude-code"] as const)(
     expect((await fixture(provider).setup.setup("state")).enabled).toBe(false);
   }
 );
+it("keeps failed quota refreshes usable only for the same verified Claude account", async () => {
+  const { setup, probe, selection } = fixture("claude-code");
+  const limits = [
+    { name: "7d", remaining: 60.7 },
+    { name: "7d", scope: "Opus", remaining: 20 }
+  ];
+  probe.auth = "claude";
+  probe.limits = limits;
+  const first = await setup.setup("enable");
+  expect(first.limits).toEqual(limits);
+  probe.limits = [];
+  for (const action of ["detect", "detect"] as const) {
+    expect(await setup.setup(action)).toMatchObject({
+      state: "ready",
+      limits,
+      staleLimitsAt: first.checkedAt
+    });
+    expect(setup.requireEnabled(selection).identity).toBe(probe.identity);
+  }
+  probe.limits = [{ name: "7d", remaining: 50 }];
+  const fresh = await setup.setup("detect");
+  expect(fresh.staleLimitsAt).toBeUndefined();
+  expect(fresh.limits).toEqual(probe.limits);
+  probe.identity = "different-account-same-label";
+  const changed = await setup.setup("detect");
+  expect(changed.state).toBe("changed");
+  expect(changed.limits).toBeUndefined();
+  probe.limits = [];
+  expect((await setup.setup("detect")).limits).toEqual([]);
+  expect(
+    await readFile(join(directory, "local-claude-code.json"), "utf8")
+  ).not.toContain("limits");
+});
+
 it("rejects process overrides and keeps account environments separate", () => {
   const dir = resolve("Program Files", "本机");
   const base = {
@@ -124,6 +158,7 @@ it("rejects process overrides and keeps account environments separate", () => {
       delimiter
     ),
     ANTHROPIC_API_KEY: "test",
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
     CODEX_HOME: resolve("codex-home"),
     NODE_OPTIONS: "test",
     ELECTRON_RUN_AS_NODE: "1",
@@ -148,6 +183,8 @@ it("rejects process overrides and keeps account environments separate", () => {
   );
   expect(a.CODEX_HOME).toBe(base.CODEX_HOME);
   expect(a.ANTHROPIC_API_KEY).toBeUndefined();
+  expect(a.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).toBeUndefined();
+  expect(b.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).toBe("1");
   expect(a.HTTPS_PROXY).toBeUndefined();
   expect(b.CODEX_HOME).toBeUndefined();
   expect(b.ANTHROPIC_API_KEY).toBe("test");

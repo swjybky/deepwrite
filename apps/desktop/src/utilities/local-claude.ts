@@ -16,6 +16,7 @@ import type {
 } from "./local-agent-sdk";
 import { claudeAccess } from "./local-claude-auth";
 import { claudeTools } from "./local-claude-tools";
+import { readClaudeLimits } from "./local-claude-usage";
 
 const efforts: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
 
@@ -106,14 +107,20 @@ async function invoke(
     ...ctx.env,
     CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS: "1",
     CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
-    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
     DISABLE_AUTOUPDATER: "1",
     ENABLE_TOOL_SEARCH: "false"
   };
-  const access = await claudeAccess({ ...ctx, env });
+  const quietEnv = { ...env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" };
+  const access = await claudeAccess({ ...ctx, env: quietEnv });
   if ("state" in access) return access;
   const { auth, identity, account } = access;
   if (run && run.identity !== identity) return restricted;
+  // The blanket traffic switch also suppresses /usage. Only a subscription
+  // probe without a prompt may fetch it, respecting the user's own opt-out.
+  const checkLimits =
+    !run &&
+    auth === "claude" &&
+    !ctx.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC;
   const effort = efforts.find((level) => level === run?.thoughtLevel);
   if (run?.thoughtLevel && !effort) return restricted;
   const tools = claudeTools(run);
@@ -126,7 +133,15 @@ async function invoke(
       pathToClaudeCodeExecutable: executable,
       cwd,
       abortController: controller,
-      env,
+      env: checkLimits
+        ? {
+            ...env,
+            DISABLE_TELEMETRY: "1",
+            DISABLE_ERROR_REPORTING: "1",
+            DISABLE_FEEDBACK_COMMAND: "1",
+            CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: "1"
+          }
+        : quietEnv,
       ...(run ? { systemPrompt: run.rules } : {}),
       ...(run && run.model !== "default" ? { model: run.model } : {}),
       ...(effort ? { effort } : {}),
@@ -179,7 +194,14 @@ async function invoke(
       account,
       models
     };
-    if (!run) return result;
+    if (!run) {
+      if (checkLimits && info.subscriptionType) {
+        clearTimeout(deadline);
+        result.limits = await readClaudeLimits(session, info.subscriptionType);
+        signal.throwIfAborted();
+      }
+      return result;
+    }
     const model = supported.find((item) => item.value === run.model);
     if (
       !model ||

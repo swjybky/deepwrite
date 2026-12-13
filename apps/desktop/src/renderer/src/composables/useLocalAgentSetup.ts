@@ -19,7 +19,8 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
       "复用本机 {name} 和已有登录。发送时，服务商会收到所需的作品片段、资料和对话，用量计入当前账号。",
     enable: "在短篇、剧本和长篇中使用 {name}",
     hint: "在对话的模型选择器中显示 {name}。自动加载当前作品绑定的素材、技能和团队。",
-    proxy: "检测、模型查询和写作使用系统代理。关闭后，DeepWrite 不注入代理。",
+    proxy:
+      "检测、查询模型和额度、写作时使用系统代理。关闭后，DeepWrite 不注入代理。",
     account: "{name} 账号",
     current: "本机账号",
     choose: "选择已有程序",
@@ -37,6 +38,12 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
     signed_out: "未登录",
     restricted: "当前账号、计费方式或本机配置不支持安全接入。",
     claudeVerified: "沿用本机 Claude.ai 订阅 · {time} 验证",
+    weeklyScoped: "{name} 每周剩余额度",
+    claudeQuotaMissing: "Claude Code 未返回订阅额度",
+    claudeQuotaDisabled:
+      "本机已关闭 Claude Code 的非必要网络请求，因此无法查询订阅额度。",
+    claudeQuotaHelp:
+      "暂未取得订阅额度。可稍后刷新，或在 Claude Code 中输入 /usage 查看。",
     claudeSignedOut:
       "本机 Claude Code 尚未登录。请在 Claude Code 中登录后重新检测。",
     claudeUnverified:
@@ -55,7 +62,7 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
     enable: "Use {name} for short fiction, scripts and novels",
     hint: "Show {name} in the model picker. Load the current work’s materials, skills and team automatically.",
     proxy:
-      "Use the system proxy for checks, model discovery and writing. Turn off to stop DeepWrite from supplying a proxy.",
+      "Use the system proxy for account checks, models, plan limits and writing. Turn off to stop DeepWrite from supplying a proxy.",
     account: "{name} account",
     current: "Local account",
     choose: "Select installed program",
@@ -74,6 +81,12 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
     restricted:
       "The current account, billing method or local configuration cannot be used safely.",
     claudeVerified: "Using your local Claude.ai subscription · Verified {time}",
+    weeklyScoped: "{name} weekly limit remaining",
+    claudeQuotaMissing: "Claude Code did not return plan limits",
+    claudeQuotaDisabled:
+      "Plan limits are unavailable because nonessential Claude Code traffic is disabled on this computer.",
+    claudeQuotaHelp:
+      "Plan limits are unavailable. Refresh later or run /usage in Claude Code.",
     claudeSignedOut:
       "Sign in through Claude Code on this computer, then check again.",
     claudeUnverified:

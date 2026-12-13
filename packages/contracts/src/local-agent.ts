@@ -38,6 +38,7 @@ export const LocalAgentProbeSchema = z
       .array(
         z.object({
           name: z.string(),
+          scope: z.string().min(1).max(80).optional(),
           remaining: z.number().min(0).max(100),
           resetsAt: z.string().optional()
         })
@@ -57,6 +58,7 @@ export interface LocalAgentState extends Omit<
   pinned: boolean;
   version?: string | undefined;
   checkedAt?: string | undefined;
+  staleLimitsAt?: string | undefined;
 }
 export interface LocalAgentApi {
   setup(

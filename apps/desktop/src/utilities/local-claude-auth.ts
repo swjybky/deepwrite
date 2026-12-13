@@ -25,7 +25,7 @@ type Access = {
 };
 
 // auth status reports "pro" while accountInfo() reports "Claude Pro".
-const planName = (value?: string | null) =>
+export const claudePlanName = (value?: string | null) =>
   value
     ?.trim()
     .toLowerCase()
@@ -112,7 +112,7 @@ export async function claudeAccess(
   if (!loggedIn) return { state: "signed_out", models: [] };
   if (authMethod === "claude.ai") {
     const { orgName, subscriptionType } = status.data;
-    const plan = planName(subscriptionType);
+    const plan = claudePlanName(subscriptionType);
     const masked = email?.match(/^([^@\s])[^@\s]*@([^@\s])[^@\s]*$/u);
     if (
       apiProvider !== "firstParty" ||
@@ -141,7 +141,7 @@ export async function claudeAccess(
           account.tokenSource === "claude.ai") &&
         account.email === email &&
         account.organization === orgName &&
-        planName(account.subscriptionType) === plan
+        claudePlanName(account.subscriptionType) === plan
     };
   }
   if (authMethod === "third_party") {

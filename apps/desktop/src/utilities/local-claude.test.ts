@@ -14,6 +14,7 @@ const sdk = vi.hoisted(() => ({
   query: vi.fn(),
   settings: vi.fn(),
   account: vi.fn(),
+  usage: vi.fn(),
   servers: vi.fn(),
   interrupt: vi.fn(),
   close: vi.fn()
@@ -90,6 +91,10 @@ beforeEach(() => {
   sdk.exec.mockResolvedValue({ stdout: JSON.stringify(loggedIn) });
   sdk.settings.mockResolvedValue({ effective: {} });
   sdk.account.mockResolvedValue({ ...api, tokenSource: "none" });
+  sdk.usage.mockResolvedValue({
+    rate_limits_available: false,
+    rate_limits: null
+  });
   sdk.servers.mockImplementation(async () =>
     options.mcpServers ? [server] : []
   );
@@ -110,6 +115,7 @@ beforeEach(() => {
           claude_code_version: ctx.version
         }),
         accountInfo: sdk.account,
+        usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: sdk.usage,
         supportedModels: async () => [
           {
             value: "default",
@@ -184,6 +190,7 @@ it("checks login and models without posting the work or exposing an API key", as
     models: [{ id: "default", thoughtLevels: [{ id: "high", name: "high" }] }]
   });
   expect(JSON.stringify(probe)).not.toContain("fake-key");
+  expect(sdk.usage).not.toHaveBeenCalled();
   expect(sdk.exec).toHaveBeenCalledWith(
     ctx.executable,
     ["auth", "status", "--json"],
@@ -198,6 +205,141 @@ function useSubscription() {
   sdk.exec.mockResolvedValue({ stdout: JSON.stringify(subscription) });
   sdk.account.mockResolvedValue(subscriptionInfo);
 }
+
+const planUsage = {
+  subscription_type: "pro",
+  rate_limits_available: true,
+  session: { total_cost_usd: 1000 }
+};
+
+it("reads /usage on verified subscription probes only and exposes remaining windows", async () => {
+  useSubscription();
+  sdk.usage.mockResolvedValueOnce({
+    ...planUsage,
+    rate_limits: {
+      limits: [
+        { kind: "session", percent: 0, resets_at: null },
+        {
+          kind: "weekly_all",
+          percent: 40,
+          percent_precise: 39.3,
+          resets_at: "2026-12-18T07:59:59.982390+00:00"
+        },
+        {
+          kind: "weekly_scoped",
+          percent: 100,
+          percent_precise: 99.7,
+          scope: { model: { display_name: "Opus" } }
+        },
+        {
+          kind: "weekly_scoped",
+          percent: 10,
+          scope: { surface: { display_name: "Cowork" } }
+        },
+        { kind: "unknown", percent: 10 }
+      ],
+      five_hour: { utilization: 90 },
+      extra_usage: { is_enabled: true, utilization: 80 }
+    }
+  });
+  const probe = await inspectClaude(ctx);
+  expect(probe.limits).toEqual([
+    { name: "5h", remaining: 100 },
+    { name: "7d", remaining: 60.7, resetsAt: "2026-12-18T07:59:59.982Z" },
+    { name: "7d", scope: "Opus", remaining: 0 },
+    { name: "7d", scope: "Cowork", remaining: 90 }
+  ]);
+  expect(sdk.usage).toHaveBeenCalledExactlyOnceWith({ skipBehaviors: true });
+  expect(options.env).toMatchObject({
+    DISABLE_TELEMETRY: "1",
+    DISABLE_ERROR_REPORTING: "1"
+  });
+  expect(options.env?.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).toBeUndefined();
+  expect(received).toEqual([]);
+  const run = await request();
+  sdk.usage.mockClear();
+  await runClaude(run);
+  expect(options.env?.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).toBe("1");
+  expect(sdk.usage).not.toHaveBeenCalled();
+});
+
+it("handles named /usage windows without duplicate models, invented resets or invalid percentages", async () => {
+  useSubscription();
+  sdk.usage.mockResolvedValueOnce({
+    ...planUsage,
+    rate_limits: {
+      five_hour: { utilization: 45, resets_at: "invalid" },
+      seven_day: { utilization: null },
+      model_scoped: [
+        { display_name: "Opus", utilization: 24, utilization_precise: 23.6 },
+        { display_name: "Fable", utilization: 120 },
+        { display_name: "secret@example.org", utilization: 5 }
+      ],
+      seven_day_opus: { utilization: 35 },
+      seven_day_sonnet: { utilization: -1 },
+      seven_day_oauth_apps: { utilization: 40 }
+    }
+  });
+  expect((await inspectClaude(ctx)).limits).toEqual([
+    { name: "5h", remaining: 55 },
+    { name: "7d", scope: "Opus", remaining: 76.4 },
+    { name: "7d", scope: "OAuth", remaining: 60 }
+  ]);
+});
+
+it("keeps model discovery usable if /usage is unavailable, stale or blocked", async () => {
+  useSubscription();
+  const limits = { five_hour: { utilization: 10 } };
+  sdk.usage
+    .mockRejectedValueOnce(new Error("private error"))
+    .mockResolvedValueOnce({ ...planUsage, rate_limits: null })
+    .mockResolvedValueOnce({
+      ...planUsage,
+      rate_limits: limits,
+      subscription_type: "max"
+    })
+    .mockResolvedValueOnce({
+      ...planUsage,
+      rate_limits: limits,
+      rate_limits_available: false
+    });
+  for (let i = 0; i < 4; i++) {
+    const probe = await inspectClaude(ctx);
+    expect(probe).toMatchObject({
+      state: "ready",
+      limits: [],
+      models: [{ id: "default" }]
+    });
+  }
+  ctx.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1";
+  const optedOut = await inspectClaude(ctx);
+  expect(optedOut.state).toBe("ready");
+  expect(optedOut.limits).toBeUndefined();
+  expect(options.env?.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).toBe("1");
+  delete ctx.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC;
+  sdk.account.mockResolvedValueOnce({
+    ...subscriptionInfo,
+    email: "another@example.org"
+  });
+  expect((await inspectClaude(ctx)).state).toBe("restricted");
+  expect(sdk.usage).toHaveBeenCalledTimes(4);
+  expect(received).toEqual([]);
+});
+
+it("bounds slow usage requests and closes the probe without sending a message", async () => {
+  useSubscription();
+  vi.useFakeTimers();
+  try {
+    sdk.usage.mockReturnValueOnce(new Promise(() => {}));
+    const probe = inspectClaude(ctx);
+    await vi.advanceTimersByTimeAsync(5100);
+    expect(await probe).toMatchObject({ state: "ready", limits: [] });
+    expect(sdk.close).toHaveBeenCalledOnce();
+    expect(received).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 it("uses the installed CLI's existing Claude.ai sign-in for discovery and writing", async () => {
   useSubscription();

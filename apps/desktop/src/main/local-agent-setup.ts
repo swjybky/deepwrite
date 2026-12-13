@@ -86,6 +86,7 @@ export class LocalAgentSetup {
       await writeJsonAtomic(this.file, config);
     const approvedScope = action === "detect" ? this.pendingScope : undefined;
     this.pendingScope = undefined;
+    const previousLaunch = this.launch;
     this.launch = undefined;
     const { enabled, useSystemProxy, executable, confirmed } = config;
     const summary = {
@@ -142,17 +143,34 @@ export class LocalAgentSetup {
       );
       if (confirmed && confirmed !== scope && approvedScope !== scope) {
         this.pendingScope = scope;
-        return { ...status, state: "changed", models: [] };
+        return { ...status, state: "changed", models: [], limits: undefined };
       }
       if (confirmed !== scope)
         await writeJsonAtomic(this.file, { ...config, confirmed: scope });
       this.launch = { ...launch, identity, fingerprint: program.fingerprint };
+      // A quota-only failure must not invalidate an otherwise verified login.
+      // Never carry readings across accounts, CLI replacements or opt-outs.
+      if (
+        result.auth === "claude" &&
+        result.limits?.length === 0 &&
+        previousLaunch?.identity === identity &&
+        previousLaunch.fingerprint === program.fingerprint &&
+        previous?.limits?.length
+      )
+        return {
+          ...status,
+          limits: previous.limits,
+          staleLimitsAt: previous.staleLimitsAt ?? previous.checkedAt
+        };
       return status;
     } catch {
       return {
         ...(previous?.enabled ? previous : {}),
         ...summary,
         state: "offline",
+        ...(previous?.auth === "claude"
+          ? { limits: undefined, staleLimitsAt: undefined }
+          : {}),
         models: previous?.models ?? []
       };
     }

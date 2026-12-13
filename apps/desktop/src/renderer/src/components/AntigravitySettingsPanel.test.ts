@@ -25,6 +25,18 @@ vi.mock("./AgentTeamSwitch.vue", async (importOriginal) => {
   };
 });
 
+vi.mock("./AgentQuotaGroup.vue", async (importOriginal) => {
+  const { default: component } =
+    await importOriginal<typeof import("./AgentQuotaGroup.vue")>();
+  return {
+    default: Object.assign({}, component, {
+      render: compileClientRender(
+        new URL("./AgentQuotaGroup.vue", import.meta.url)
+      )
+    })
+  };
+});
+
 const Panel = Object.assign({}, AntigravitySettingsPanel, {
   render: compileClientRender(
     new URL("./AntigravitySettingsPanel.vue", import.meta.url)

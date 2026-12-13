@@ -9,6 +9,7 @@ import {
 import { antigravityTime } from "../composables/antigravityLabels";
 import { antigravitySettingsT as shared } from "./antigravitySettingsLabels";
 import AgentTeamSwitch from "./AgentTeamSwitch.vue";
+import AgentQuotaGroup from "./AgentQuotaGroup.vue";
 
 const props = defineProps<{ provider: LocalAgentProvider }>();
 const { state, pending, change } = useLocalAgentSetup(props.provider);
@@ -36,6 +37,49 @@ const showChooser = computed(
   () =>
     state.value?.state === "missing" || state.value?.state === "incompatible"
 );
+const quotaGroup = computed(() => {
+  const limits = state.value?.limits;
+  if (!limits?.length) return;
+  return {
+    name,
+    buckets: limits.map((limit) => ({
+      id: limit.name + ":" + (limit.scope ?? ""),
+      name: limit.scope ? t("weeklyScoped", { name: limit.scope }) : limit.name,
+      window: limit.scope
+        ? undefined
+        : limit.name === "7d"
+          ? "weekly"
+          : limit.name,
+      remainingFraction: limit.remaining / 100,
+      resetAt: limit.resetsAt
+    }))
+  };
+});
+// A verified subscription omits limits when the user's traffic setting blocks
+// the query. An attempted query that returned no readings yields an empty list.
+const quotaDisabled = computed(
+  () =>
+    state.value?.state === "ready" &&
+    state.value.auth === "claude" &&
+    state.value.limits === undefined
+);
+const quotaStatus = computed(() => {
+  const result = state.value;
+  if (quotaDisabled.value) return t("claudeQuotaDisabled");
+  if (pending.value) return shared("quotaRefreshing");
+  if (result?.staleLimitsAt)
+    return shared("quotaKept", {
+      time: antigravityTime(result.staleLimitsAt),
+      reason: t("claudeQuotaMissing")
+    });
+  if (quotaGroup.value && result?.checkedAt)
+    return shared("quotaUpdatedAt", {
+      time: antigravityTime(result.checkedAt)
+    });
+  if (result?.state === "ready" && result.auth === "claude")
+    return t("claudeQuotaHelp");
+  return shared("quotaEmpty");
+});
 </script>
 
 <template>
@@ -183,36 +227,29 @@ const showChooser = computed(
         <h2 class="settings-group-title">{{ shared("quota") }}</h2>
         <div class="settings-card">
           <div class="settings-item antigravity-row">
-            <div class="settings-item-text">
+            <div class="settings-item-text" aria-live="polite">
               <strong>{{ shared("quotaTitle") }}</strong>
-              <small v-if="!state.limits?.length">{{
-                shared("quotaEmpty")
-              }}</small>
-              <small v-for="limit in state.limits" :key="limit.name"
-                >{{ limit.name }} · {{ Math.round(limit.remaining) }}%
-                <progress
-                  :value="limit.remaining"
-                  max="100"
-                  :aria-label="limit.name"
-                />
-                {{
-                  limit.resetsAt
-                    ? shared("quotaResetAt", {
-                        time: antigravityTime(limit.resetsAt)
-                      })
-                    : ""
-                }}</small
-              >
+              <small>{{ quotaStatus }}</small>
             </div>
             <button
               type="button"
               class="dialog-secondary-button"
-              :disabled="pending || !state.version || state.state === 'changed'"
+              :disabled="
+                pending ||
+                quotaDisabled ||
+                !state.version ||
+                state.state === 'changed'
+              "
               @click="change('detect')"
             >
               {{ shared("quotaRefresh") }}
             </button>
           </div>
+          <AgentQuotaGroup
+            v-if="quotaGroup"
+            :group="quotaGroup"
+            :precise="!codex"
+          />
         </div>
       </section>
       <section class="settings-group">
@@ -246,12 +283,3 @@ const showChooser = computed(
 </template>
 <style scoped src="./settings-page.css"></style>
 <style scoped src="./local-agent-settings.css"></style>
-<style scoped>
-progress {
-  width: 100px;
-  max-width: 30%;
-  accent-color: var(--success);
-  vertical-align: middle;
-  margin: 0 6px;
-}
-</style>
