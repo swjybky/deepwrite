@@ -232,10 +232,11 @@ it.each(["codex", "claude-code"] as const)(
         ]);
         expect((await run.call("Bash", {})).isError).toBe(true);
         expect((await run.call("read", target)).isError).toBeFalsy();
-        expect(
-          (await run.call("edit", { ...target, append: "夜色" })).isError
-        ).toBeFalsy();
-        await run.call("write", { append: "夜色", ...target });
+        const changed = await run.call("edit", { ...target, append: "夜色" });
+        expect(changed.isError).toBeFalsy();
+        expect(await run.call("write", { append: "夜色", ...target })).toEqual(
+          changed
+        );
         run.text("完成");
       });
       const events = await execute(provider, mapping, input);
@@ -249,8 +250,42 @@ it.each(["codex", "claude-code"] as const)(
     }
   }
 );
+it("keeps a submitted edit deduplicated when review has not returned", async () => {
+  const { mapping, input } = await prepared();
+  const book = asCreativeBook((await store.indexSnapshot()).books[0]);
+  const target = {
+    kind: "draft_section",
+    id: book.draft.sections[0]!.id,
+    document: "state"
+  };
+  broker.waitForUserInput.mockImplementationOnce(() => {
+    throw new Error("Review timed out");
+  });
+  sdk.mockImplementationOnce(async (run) => {
+    await run.call("read", target);
+    const edit = { ...target, append: "夜色" };
+    const pending = await run.call("edit", edit);
+    expect(pending.content[0]?.text).toContain("Approval pending");
+    expect(await run.call("write", edit)).toEqual(pending);
+    run.text("等待审批");
+  });
+  const events = await execute("codex", mapping, {
+    ...input,
+    writeApprovalMode: "request-approval",
+    writingCommandExecutor: async (command) => ({
+      status: "accepted",
+      requestId: command.id,
+      payload: await store.readWritingWorkspace(command.payload, ids.runId)
+    })
+  });
+  expect(
+    events.filter((event) => event.type === "workspace.editor_mutation")
+  ).toHaveLength(1);
+  expect(events.at(-1)?.type).toBe("agent.completed");
+});
+
 it.each(["codex", "claude-code"] as const)(
-  "routes %s chapter proposals and settlements through the original tools",
+  "allows %s to retry a blocked chapter edit after reading, then deduplicates the proposal",
   async (provider) => {
     const longWorkspace = workspace("long", "draft", "chapter_one");
     const workId = longWorkspace.bookId;
@@ -282,12 +317,23 @@ it.each(["codex", "claude-code"] as const)(
         "search"
       ]);
       const target = { id: "chapter_one", document: "body" };
-      await run.call("read", target);
-      await run.call("edit", {
+      const edit = {
         ...target,
         replacements: [{ original_text: "was dark", new_text: "was lit" }],
         summary: "Light the lantern"
-      });
+      };
+      // All four can arrive before the first tool has finished executing.
+      const [blocked, read, submitted, duplicate] = await Promise.all([
+        run.call("edit", edit),
+        run.call("read", { ...target, range: "head", max_chars: 8000 }),
+        run.call("edit", edit),
+        run.call("edit", edit)
+      ]);
+      expect(blocked.content[0]?.text).toContain("请先用 read 完整读取");
+      expect(read.content[0]?.text).toContain("已完整读取");
+      expect(submitted).not.toEqual(blocked);
+      expect(duplicate).toEqual(submitted);
+      expect(await run.call("edit", edit)).toEqual(submitted);
       run.text("Done");
     });
     const events = await execute(
@@ -295,9 +341,9 @@ it.each(["codex", "claude-code"] as const)(
       { workId, cwd, activePaths: [] },
       input
     );
-    expect(events.map((event) => event.type)).toContain(
-      "long.chapter_write_proposal"
-    );
+    expect(
+      events.filter((event) => event.type === "long.chapter_write_proposal")
+    ).toHaveLength(1);
     expect(events.at(-1)?.type).toBe("agent.completed");
   }
 );

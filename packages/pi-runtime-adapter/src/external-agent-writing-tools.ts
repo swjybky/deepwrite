@@ -3,6 +3,7 @@ import {
   type AgentRuntimeRef
 } from "@deepwrite/contracts";
 import { toRuntimeEvents } from "./event-mapping";
+import { isWriteProposalEvent } from "./kernel/write-approval-gate";
 import { buildAntigravityLongTools } from "./long-agent-tools/antigravity-tools";
 import type {
   AgentRunInput,
@@ -30,7 +31,8 @@ export function createExternalAgentWritingTools(
       toolCallId: string,
       args: unknown,
       signal: AbortSignal,
-      onWaitForApproval?: () => void
+      onWaitForApproval?: () => void,
+      onProposalSubmitted?: () => void
     ) {
       signal.throwIfAborted();
       const result = await workspace.execute(name, toolCallId, args, signal);
@@ -51,11 +53,9 @@ export function createExternalAgentWritingTools(
         `${input.runId}_assistant`
       );
       for (const event of events) emit(event);
-      if (
-        !short ||
-        input.writeApprovalMode === "auto-approve" ||
-        !events.some((event) => event.type === "workspace.editor_mutation")
-      )
+      const submitted = events.some(isWriteProposalEvent);
+      if (submitted) onProposalSubmitted?.();
+      if (!short || input.writeApprovalMode === "auto-approve" || !submitted)
         return { content: result.content };
       onWaitForApproval?.();
       const response = await requestUserInput(

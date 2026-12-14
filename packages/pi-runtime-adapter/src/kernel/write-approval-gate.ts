@@ -28,6 +28,10 @@ const PROPOSAL_EVENT_TYPES: ReadonlySet<AgentRuntimeEvent["type"]> = new Set([
   "mystery.mutation_proposal"
 ]);
 
+export function isWriteProposalEvent(event: AgentRuntimeEvent): boolean {
+  return PROPOSAL_EVENT_TYPES.has(event.type);
+}
+
 export interface WriteApprovalGate {
   /** Records the tool call behind a proposal event of this agent. */
   observe(event: AgentRuntimeEvent): void;
@@ -60,7 +64,7 @@ export function createWriteApprovalGate(options: {
 
   return {
     observe(event) {
-      if (!PROPOSAL_EVENT_TYPES.has(event.type)) return;
+      if (!isWriteProposalEvent(event)) return;
       const toolCallId = (event.payload as { toolCallId?: unknown }).toolCallId;
       if (typeof toolCallId === "string" && toolCallId) record(toolCallId);
     },
@@ -72,8 +76,7 @@ export function createWriteApprovalGate(options: {
         options.runtime,
         "write-approval"
       );
-      if (mapped.some((item) => PROPOSAL_EVENT_TYPES.has(item.type)))
-        record(toolCallId);
+      if (mapped.some(isWriteProposalEvent)) record(toolCallId);
     },
     async wait(signal) {
       if (!pending.length) return undefined;

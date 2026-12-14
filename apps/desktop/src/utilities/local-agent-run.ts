@@ -193,7 +193,8 @@ function writingTools(
   let queue = Promise.resolve();
   // Preserve the original result if the model retries a submitted change
   // after a delayed review, even across two SDK turns of a single team run.
-  const mutations = new Map<string, ReturnType<LocalSdkRun["call"]>>();
+  type ToolResult = Awaited<ReturnType<LocalSdkRun["call"]>>;
+  const mutations = new Map<string, ToolResult>();
   const call: LocalSdkRun["call"] = (name, args) => {
     if (signal.aborted || !host.tools.some((tool) => tool.name === name))
       return Promise.resolve(message("Inactive tool."));
@@ -205,14 +206,18 @@ function writingTools(
     ].includes(name)
       ? permitKey(name === "write" ? "edit" : name, args)
       : undefined;
-    const duplicate = key && mutations.get(key);
-    if (duplicate) return duplicate;
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(89_000)]);
     const task = queue.then(async () => {
+      // A blocked edit can be followed by a read and the same edit in one
+      // batch. Only earlier calls that actually submitted a proposal count.
+      const duplicate = key && mutations.get(key);
+      if (duplicate) return duplicate;
       if (deadline.aborted) return message("Inactive tool.");
       const toolCallId = createId("local_tool");
       events.update({ sessionUpdate: "tool_call", toolCallId, name, args });
       let waiting = false;
+      let submitted = false;
+      let response: ToolResult;
       try {
         const result = await host.execute(
           name,
@@ -221,6 +226,9 @@ function writingTools(
           deadline,
           () => {
             waiting = true;
+          },
+          () => {
+            submitted = true;
           }
         );
         events.update({
@@ -228,7 +236,7 @@ function writingTools(
           toolCallId,
           status: "completed"
         });
-        return {
+        response = {
           content: result.content
             .filter((block) => block.type === "text")
             .map((block) => ({ type: "text" as const, text: block.text }))
@@ -239,23 +247,16 @@ function writingTools(
           toolCallId,
           status: waiting ? "completed" : "failed"
         });
-        return waiting
+        response = waiting
           ? message(
               "Approval pending. Do not resubmit. The outcome will be reported later.",
               false
             )
           : message("DeepWrite could not complete this tool call.");
       }
+      if (key && submitted) mutations.set(key, response);
+      return response;
     });
-    if (key) {
-      mutations.set(key, task);
-      void task.then(
-        (result) => {
-          if ("isError" in result && result.isError) mutations.delete(key);
-        },
-        () => mutations.delete(key)
-      );
-    }
     queue = task.then(
       () => undefined,
       () => undefined
