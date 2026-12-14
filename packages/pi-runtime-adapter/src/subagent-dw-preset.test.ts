@@ -7,6 +7,7 @@ import {
   createModels,
   fauxAssistantMessage,
   fauxProvider,
+  validateToolArguments,
   type Api,
   type Context,
   type Model
@@ -24,6 +25,7 @@ import {
   type DwPreset
 } from "@deepwrite/contracts";
 import { dwPresetParentPrompt } from "./prompts-dw-preset";
+import { prepareResponsesToolStrictness } from "./provider-responses-compat";
 import { formatDwPresetSummary } from "./subagent-dw-preset";
 import { toSubagentRuntimeEvents } from "./subagent-events";
 import {
@@ -195,6 +197,42 @@ const baseTask = {
 };
 
 describe("DW preset call arguments", () => {
+  it("keeps preset fields optional for ordinary tasks in a mixed Responses team", async () => {
+    const { tool, contexts } = harness({
+      responses: [fauxAssistantMessage("审阅完成"), fauxAssistantMessage(REPLY)]
+    });
+    const declaration = {
+      type: "function",
+      name: tool.name,
+      parameters: tool.parameters
+    };
+    prepareResponsesToolStrictness({ tools: [declaration] });
+    expect(declaration).toMatchObject({
+      strict: false,
+      parameters: {
+        properties: { tasks: { items: { required: ["subagent_id", "task"] } } }
+      }
+    });
+
+    const tasks = [
+      { subagent_id: "plain", task: "审阅" },
+      { ...baseTask, variants: [{ group: "文笔", variant: null }] }
+    ];
+    const args = validateToolArguments(tool, {
+      type: "toolCall",
+      id: "parent-call",
+      name: tool.name,
+      arguments: { tasks }
+    });
+    expect(args).toEqual({ tasks });
+    const { text } = await run(tool, args.tasks);
+    expect(text).toContain("完成 2 个");
+    expect(contexts).toHaveLength(2);
+    expect(
+      contexts.filter((context) => JSON.stringify(context).includes("沈既白"))
+    ).toHaveLength(1);
+  });
+
   it("rejects mode, variants and world on a member that is not a preset", () => {
     for (const extra of [
       { mode: "写正文" },
