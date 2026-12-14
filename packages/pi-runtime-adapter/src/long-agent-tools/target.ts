@@ -34,6 +34,20 @@ export interface LongTargetInput {
   chapter_id?: string;
 }
 
+/** Only read/edit tolerate a redundant chapter locator. Character scopes are meaningful. */
+export function normalizeChapterContext(
+  id: string,
+  chapterId: string | undefined
+): string | undefined {
+  if (!id.startsWith("chapter_") || chapterId === undefined) return chapterId;
+  if (id !== chapterId) {
+    throw new Error(
+      `章节定位冲突：id=${id} 与 chapter_id=${chapterId} 不同。操作章节请仅用 id 和 document 定位。`
+    );
+  }
+  return undefined;
+}
+
 /** A target backed by a Markdown file on disk. */
 export interface LongDocumentTarget {
   addressing: "document";

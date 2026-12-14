@@ -52,7 +52,7 @@ export const stageParameter = StringEnum(LONG_STAGES, {
 
 export const documentParameter = StringEnum(LONG_TOOL_DOCUMENTS, {
   description:
-    "人物或章卡的具体文档；其余对象不要传。人物：core_profile、relationships、current_state、history。章卡：card、body、character_state、handoff、foreshadowing_changes、world_reveals。人物 current_state/history 可用 chapter_id 精确限定章节；读取章节本身无需 chapter_id，重复且相同会被忽略，不同则拒绝。"
+    "人物或章卡的具体文档；其余对象不要传。人物：core_profile、relationships、current_state、history。章卡：card、body、character_state、handoff、foreshadowing_changes、world_reveals。人物 current_state/history 可用 chapter_id 精确限定章节；读取或修改章节本身无需 chapter_id，重复且相同会被忽略，不同则拒绝。"
 });
 
 export const summaryParameter = Type.String({

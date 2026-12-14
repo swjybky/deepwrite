@@ -101,6 +101,85 @@ function harness(initial = "原文😀".repeat(12_000)) {
 }
 
 const target = { id: "chapter_one", document: "body" };
+const replace = { ...target, content: "新正文", overwrite_mode: "replace_all" };
+
+describe("single-read coverage", () => {
+  it.each([
+    { range: "head", max_chars: 8_000 },
+    { range: "tail", max_chars: 8_000 },
+    { max_chars: 8_000 },
+    { range: "full" }
+  ])("allows editing a 1556-character chapter after %j", async (args) => {
+    const body = "正文".repeat(778);
+    const h = harness(body);
+    const read = resultText(await h.call("read", { ...target, ...args }));
+    expect(read).toContain("已完整读取");
+    expect(read).toContain(body);
+    expect(read).not.toContain("片段，修改前");
+    expect(
+      (await h.call("edit", { ...replace, chapter_id: target.id })).details
+    ).toMatchObject({
+      kind: "long-chapter-write-proposal",
+      file: { beforeText: body }
+    });
+  });
+
+  it.each(["head", "tail"])(
+    "counts code points at the exact %s limit and invalidates stale reads",
+    async (range) => {
+      const body = "😀".repeat(8_000);
+      const h = harness(body);
+      await h.call("read", { ...target, range, max_chars: 8_000 }, "covered");
+      expect(resultText(await h.call("read", target))).toContain(
+        "原文仍在上文"
+      );
+      h.setBody("修改过的正文");
+      expect(resultText(await h.call("edit", replace))).toContain("已有改动");
+      h.setBody(body);
+      h.invalidate(["covered"]);
+      expect(resultText(await h.call("edit", replace))).toContain("完整读取");
+      expect(resultText(await h.call("read", target))).toContain(body);
+    }
+  );
+
+  it("does not combine two excerpts and supports an explicit full read despite a length argument", async () => {
+    const body = "始" + "文".repeat(7_999) + "终";
+    const h = harness(body);
+    for (const range of ["head", "tail"]) {
+      const text = resultText(
+        await h.call("read", { ...target, range, max_chars: 8_000 })
+      );
+      expect(text).toContain("8000/8001");
+      expect(text).toContain('range="full"');
+      expect(text).not.toContain(range === "head" ? "终" : "始");
+    }
+    expect(resultText(await h.call("edit", replace))).toContain("完整读取");
+    const full = resultText(
+      await h.call("read", { ...target, range: "full", max_chars: 8_000 })
+    );
+    expect(full).toContain(body);
+    expect((await h.call("edit", replace)).details).toMatchObject({
+      kind: "long-chapter-write-proposal"
+    });
+  });
+
+  it("applies the same coverage check to index-backed records", async () => {
+    const h = harness();
+    h.index.plot.volumes[0]!.summary = "甲😀乙";
+    const id = "volume_one";
+    const edit = {
+      id,
+      replacements: [{ original_text: "甲", new_text: "丙" }]
+    };
+    await h.call("read", { id, range: "head", max_chars: 2 });
+    expect(resultText(await h.call("edit", edit))).toContain("完整读取");
+    await h.call("read", { id, range: "tail", max_chars: 3 });
+    expect((await h.call("edit", edit)).details).toMatchObject({
+      kind: "long-mutation-proposal"
+    });
+  });
+});
+
 describe("long read retention and ranges", () => {
   it("deduplicates only retained unchanged full reads, preserving edit evidence", async () => {
     const h = harness("原文");
@@ -219,7 +298,7 @@ describe("long read retention and ranges", () => {
 });
 
 describe("read parameter compatibility", () => {
-  it("defaults max_chars to head and never grants a full edit credential", async () => {
+  it("defaults max_chars to head and withholds evidence for truncated reads", async () => {
     const h = harness("开头😀中间结尾");
     const result = resultText(
       await h.call("read", { ...target, max_chars: 3 })
@@ -245,6 +324,9 @@ describe("read parameter compatibility", () => {
     ).toContain("【参数归一化】");
     await expect(
       h.call("read", { ...target, chapter_id: "chapter_other" })
+    ).rejects.toThrow("章节定位冲突");
+    await expect(
+      h.call("edit", { ...replace, chapter_id: "chapter_other" })
     ).rejects.toThrow("章节定位冲突");
   });
 });

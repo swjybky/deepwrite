@@ -54,9 +54,10 @@ describe("unified long-form tools: shared pending proposals", () => {
 
     const childRead = await toolByName(childTools, "read").execute(
       "child-read",
-      { id: "storyplot_one" }
+      { id: "storyplot_one", range: "tail", max_chars: 8_000 }
     );
     expect(resultText(childRead)).toContain("月湖死剧");
+    expect(resultText(childRead)).toContain("已完整读取");
 
     const childProposal = await toolByName(childTools, "edit").execute(
       "child-edit",

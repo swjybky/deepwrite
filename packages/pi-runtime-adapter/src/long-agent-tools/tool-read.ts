@@ -11,8 +11,8 @@ import {
 } from "./schemas";
 import { LONG_STAGE_ROOTS } from "./entity-registry";
 import { longEntityMeta } from "./entity-records";
-import { resolveLongTarget } from "./target";
-import type { LongToolContext } from "./context";
+import { normalizeChapterContext, resolveLongTarget } from "./target";
+import { sliceLongContent, type LongToolContext } from "./context";
 import {
   writingReadContentCountLine,
   WRITING_READ_CONTENT_COUNT_DESCRIPTION
@@ -34,33 +34,29 @@ export function buildReadTool(ctx: LongToolContext): AgentTool {
     name: "read",
     label: "读取对象正文",
     description:
-      "按稳定业务 id 读取正文与精简信息；人物和章卡须给 document。默认全文；range=head|tail 只读开头或结尾，max_chars 默认2000、上限8000，单独传入时默认 range=head，不授予编辑凭据。人物 current_state/history 默认映射最新账本，可用 chapter_id 指定章。全文未变且仍在上下文时返回重复读取提示；修改已有正文前必须完整读取。" +
+      "按稳定业务 id 读取正文与精简信息；人物和章卡须给 document。默认全文，修改前可指定 range=full（忽略 max_chars）。range=head|tail 读开头或结尾，max_chars 默认2000、上限8000，单独传入时默认 range=head。单次返回覆盖全文才算完整读取。人物 current_state/history 默认映射最新账本，可用 chapter_id 指定章。全文未变且仍在上下文时返回重复读取提示；修改已有正文前必须完整读取。" +
       WRITING_READ_CONTENT_COUNT_DESCRIPTION,
     parameters: strictObject({
       id: entityIdParameter,
       document: Type.Optional(documentParameter),
       chapter_id: Type.Optional(chapterContextIdParameter),
-      range: Type.Optional(StringEnum(["head", "tail"] as const)),
+      range: Type.Optional(StringEnum(["full", "head", "tail"] as const)),
       max_chars: Type.Optional(
         Type.Number({
           description:
-            "读取片段字符数，整数1–8000，默认2000；单独传入时按 range=head 读取。"
+            "读取片段字符数，整数1–8000，默认2000；单独传入时按 range=head 读取，range=full 时忽略。"
         })
       )
     }),
-    execute: async (toolCallId, rawParams, signal) => {
-      const params = { ...rawParams };
+    execute: async (toolCallId, params, signal) => {
       const normalized: string[] = [];
+      const range =
+        params.range ?? (params.max_chars !== undefined ? "head" : "full");
       if (params.max_chars !== undefined && !params.range) {
-        params.range = "head";
-        normalized.push("单独 max_chars 按 range=head 读取片段");
+        normalized.push("单独 max_chars 按 range=head 读取");
       }
-      if (params.id.startsWith("chapter_") && params.chapter_id !== undefined) {
-        if (params.chapter_id !== params.id)
-          throw new Error(
-            `章节定位冲突：id=${params.id} 与 chapter_id=${params.chapter_id} 不同。读取章节请仅传 id 和 document；例如 read(id="${params.id}", document="${params.document ?? "body"}")。`
-          );
-        delete params.chapter_id;
+      const chapterId = normalizeChapterContext(params.id, params.chapter_id);
+      if (chapterId !== params.chapter_id) {
         normalized.push("移除与章节 id 相同的重复 chapter_id");
       }
       const result = (text: string) =>
@@ -70,13 +66,16 @@ export function buildReadTool(ctx: LongToolContext): AgentTool {
             : "") + text
         );
       const maximum = params.max_chars ?? 2_000;
-      if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 8_000)
+      if (
+        range !== "full" &&
+        (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 8_000)
+      )
         throw new Error("max_chars 必须是1–8000的整数。");
       const index = await ctx.reloadIndex(signal);
       const target = resolveLongTarget(index, {
         id: params.id,
         ...(params.document ? { document: params.document } : {}),
-        ...(params.chapter_id ? { chapter_id: params.chapter_id } : {})
+        ...(chapterId ? { chapter_id: chapterId } : {})
       });
       if (!ctx.readableRoots.has(LONG_STAGE_ROOTS[target.stage]))
         throw new Error(`当前智能体无权读取 ${target.stage} 阶段。`);
@@ -100,66 +99,59 @@ export function buildReadTool(ctx: LongToolContext): AgentTool {
           ? undefined
           : (target.publicDocument ?? target.document);
       const header = `${target.title}（${id}${document ? `／${document}` : ""}）`;
+      const excerpt = (
+        part: { content: string; totalCharacters: number },
+        source?: string
+      ) =>
+        result(
+          [
+            "片段，修改前须完整读取。",
+            `仅返回${range === "tail" ? "结尾" : "开头"} ${Array.from(part.content).length}/${part.totalCharacters} 个字符（含空白）。请用 range="full" 读取全文。`,
+            header,
+            ...meta,
+            ...(source ? [source] : []),
+            writingReadContentCountLine(part.content, true),
+            "",
+            part.content
+          ].join("\n")
+        );
       let content: string;
       let key: string;
       let source: string | undefined;
-      if (target.addressing === "field") {
-        content = target.content;
-        key = `record:${target.id}`;
-        if (!params.range) ctx.fullyReadRecords.set(target.id, content);
-      } else if (target.inlineContent !== undefined) {
-        content = target.inlineContent;
-        key = `inline:${id}/${document ?? ""}@${params.chapter_id ?? ""}`;
-      } else if (params.range) {
-        const excerpt = await ctx.readDocumentRange(
-          target.file,
-          params.range,
-          maximum,
-          signal
-        );
-        content = excerpt.content;
-        return result(
-          [
-            "片段，修改前须完整读取。",
-            header,
-            ...meta,
-            ...(excerpt.fromContinuityProposal
-              ? [continuityProposalSource]
-              : []),
-            writingReadContentCountLine(content),
-            "",
-            content || "（正文为空）"
-          ].join("\n")
-        );
+      if (target.addressing === "field" || target.inlineContent !== undefined) {
+        content =
+          target.addressing === "field"
+            ? target.content
+            : target.inlineContent!;
+        if (range !== "full") {
+          const part = sliceLongContent(content, range, maximum);
+          if (!part.complete) return excerpt(part);
+        }
+        if (target.addressing === "field") {
+          key = `record:${target.id}`;
+          ctx.fullyReadRecords.set(target.id, content);
+        } else {
+          key = `inline:${id}/${document ?? ""}@${chapterId ?? ""}`;
+        }
       } else {
-        const live = await ctx.readWholeDocument(target.file, signal);
+        const live =
+          range === "full"
+            ? {
+                ...(await ctx.readWholeDocument(target.file, signal)),
+                complete: true as const
+              }
+            : await ctx.readDocumentRange(target.file, range, maximum, signal);
+        if (live.fromContinuityProposal) source = continuityProposalSource;
+        if (!live.complete) return excerpt(live, source);
         content = live.content;
         key = `file:${live.file.id}`;
-        if (live.fromContinuityProposal) source = continuityProposalSource;
-        ctx.fullyReadDocuments.set(live.file.id, live);
-      }
-      if (params.range) {
-        const characters = Array.from(content);
-        content = (
-          params.range === "head"
-            ? characters.slice(0, maximum)
-            : characters.slice(-maximum)
-        ).join("");
-        return result(
-          [
-            "片段，修改前须完整读取。",
-            header,
-            ...meta,
-            writingReadContentCountLine(content),
-            "",
-            content || "（正文为空）"
-          ].join("\n")
-        );
+        ctx.fullyReadDocuments.set(live.file.id, { file: live.file, content });
       }
       const text = [
         header,
         ...meta,
         ...(source ? [source] : []),
+        "已完整读取。",
         writingReadContentCountLine(content),
         "",
         content || "（正文为空）"

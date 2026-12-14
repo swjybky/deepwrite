@@ -35,6 +35,27 @@ export interface FullyReadDocumentEntry {
   file: LongWorkspaceFileReference;
 }
 
+/** In-memory ranges use the same Unicode code points as Core's document pages. */
+export function sliceLongContent(
+  content: string,
+  range: "head" | "tail",
+  maximum: number
+) {
+  const characters = Array.from(content);
+  const totalCharacters = characters.length;
+  const complete = totalCharacters <= maximum;
+  return {
+    content: complete
+      ? content
+      : (range === "head"
+          ? characters.slice(0, maximum)
+          : characters.slice(-maximum)
+        ).join(""),
+    totalCharacters,
+    complete
+  };
+}
+
 export function longProposalResultSummary(
   input: BuildLongWorkspaceToolsInput,
   pendingSummary: string
@@ -239,16 +260,14 @@ export function createLongToolContext(input: BuildLongWorkspaceToolsInput) {
     range: "head" | "tail",
     maximum: number,
     signal?: AbortSignal
-  ): Promise<Pick<OverlayDocument, "content" | "fromContinuityProposal">> => {
+  ): Promise<
+    OverlayDocument & { complete: boolean; totalCharacters: number }
+  > => {
     const pending = proposalOverlay.document(file.id);
     if (pending) {
-      const characters = Array.from(pending.content);
       return {
         ...pending,
-        content: (range === "head"
-          ? characters.slice(0, maximum)
-          : characters.slice(-maximum)
-        ).join("")
+        ...sliceLongContent(pending.content, range, maximum)
       };
     }
     const first = await readDocumentPage(
@@ -257,17 +276,24 @@ export function createLongToolContext(input: BuildLongWorkspaceToolsInput) {
       range === "head" ? maximum : 1,
       signal
     );
-    if (range === "head" || first.totalCharacters <= 1)
-      return { content: first.content };
-    const offset = Math.max(0, first.totalCharacters - maximum);
-    const tail = await readDocumentPage(file, offset, maximum, signal);
-    if (
-      tail.file.updatedAt !== first.file.updatedAt ||
-      tail.totalCharacters !== first.totalCharacters
-    ) {
-      throw new Error("文档在范围读取时已有改动，请重新读取。");
+    let page = first;
+    if (range === "tail" && first.nextOffset !== null) {
+      const offset = Math.max(0, first.totalCharacters - maximum);
+      page = await readDocumentPage(file, offset, maximum, signal);
+      if (
+        page.file.updatedAt !== first.file.updatedAt ||
+        page.totalCharacters !== first.totalCharacters
+      ) {
+        throw new Error("文档在范围读取时已有改动，请重新读取。");
+      }
     }
-    return { content: tail.content };
+    // The page schema validates the returned code point count against both offsets.
+    return {
+      content: page.content,
+      file: page.file,
+      totalCharacters: page.totalCharacters,
+      complete: page.offset === 0 && page.nextOffset === null
+    };
   };
 
   const loadActiveChapterMutationContext = async (

@@ -20,7 +20,7 @@ const LONG_WORKSPACE_QUERY_RULES_ZH = `【对象定位】
 【list 与 read】
 - list(scope_id) 自动推断视图：world_=世界观分类；人物类型 id=人物；book_line、volume_、arc_、chapter_、event_、foreshadow_=剧情。只列已知容器的二层结构；目录提示有省略或需要核对变更时再调用，不重复列顶层。连续性用 view=continuity，book_line 返回全书概览，其他容器为 volume_、chapter_、character_。旧 stage 参数继续兼容。
 - 叶子对象不要 list，直接 read：worlditem_、storyplot_、connection_、placement_、beat_、character_overview、人物阶段的 character_、旧 draft 阶段的 chapter_。list 返回的 id 不一定能继续作为 scope_id。
-- read 默认返回完整文本；range=head 或 tail 配合 max_chars 读取开头或结尾，默认 2,000、上限 8,000 字符；单独传 max_chars 时默认读开头片段。片段和 search 命中都不等于完整读取，修改已有文本前仍须 read 全文。全文未变且仍在上下文时，重复 read 只提示沿用上文；剪枝或摘要移出原文后会重新返回全文。
+- read 默认返回完整文本；修改前可指定 range=full（忽略 max_chars）。range=head 或 tail 配合 max_chars 读取开头或结尾，默认 2,000、上限 8,000 字符；单独传 max_chars 时默认读开头。一次 read 覆盖全文即算完整读取；截断的片段和 search 命中不算，修改前须用 range=full 重读。全文未变且仍在上下文时，重复 read 只提示沿用上文；剪枝或摘要移出原文后会重新返回全文。
 - 写章节先读本章章卡和上一章正文结尾（range=tail）；章卡写作上下文够用就直接写，缺什么只读那一个对象。章卡没有写作上下文时照章卡写，不额外提问。
 - 写正文时不读人物 history、relationships 或整份 core_profile，不读没出场的人物、本章不涉及的设定，也不读其他章的整章正文；需要时只读片段。若章卡与实际结尾或最新人物状态有出入，以实际为准并在交回时说明。新事实留入连续性账本，不抄进后续章卡。`;
 
@@ -67,7 +67,7 @@ Every object is addressed by one stable business id, and its prefix sets its typ
 [list and read]
 - list(scope_id) infers the view: world_=worldbuilding category; character type id=characters; book_line, volume_, arc_, chapter_, event_ and foreshadow_=plot. It lists only second-level entries of a known container. Call it only for omitted entries or structural changes, without repeating the top-level directory. Use view=continuity with book_line for the book overview, or with volume_, chapter_ or character_ containers. The old stage parameter remains compatible.
 - Never list leaf objects; read them instead: worlditem_, storyplot_, connection_, placement_, beat_, character_overview, a character_ on the character stage and a chapter_ on the legacy draft stage. An id returned by list is not automatically a valid next scope_id.
-- read returns full text by default. Use range=head or tail with max_chars for an excerpt (default 2,000, maximum 8,000 characters); max_chars alone defaults to a head excerpt. Excerpts and search hits do not count as a full read; read existing text in full before editing. Re-reading unchanged text still retained in context returns a reminder; after pruning or a summary removes it, read returns the full text again.
+- read returns full text by default. Use range=full before editing to ignore max_chars. Use range=head or tail with max_chars for the beginning or end (default 2,000, maximum 8,000 characters). max_chars alone defaults to head. A single read covering the entire text counts as a full read. After a truncated result or search hit, read with range=full before editing. Re-reading unchanged text still retained in context returns a reminder; after pruning or a summary removes it, read returns the full text again.
 - Before drafting, read this chapter's card and the preceding manuscript ending (range=tail). If its writing context suffices, start writing; otherwise read only the missing object. If the card has no writing-context section, write from the card without another question.
 - While drafting, do not read character history, relationships or entire core profiles, absent characters, unrelated setting, or entire other chapters; use excerpts as needed. Actual manuscript endings and current character states take precedence over a stale card; report the discrepancy in the handoff. Put new facts in the continuity ledger, not later chapter cards.`;
 

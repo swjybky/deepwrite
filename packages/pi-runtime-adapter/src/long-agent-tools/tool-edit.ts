@@ -40,7 +40,11 @@ import {
   type WritingContentTarget
 } from "../writing-content-counts";
 import { longRecordContentTarget } from "./content-counts";
-import { resolveLongTarget, type LongResolvedTarget } from "./target";
+import {
+  normalizeChapterContext,
+  resolveLongTarget,
+  type LongResolvedTarget
+} from "./target";
 import { longStructureUpdateOperation } from "./structure-operations";
 import { volumeChapterOrderOperation } from "./volume-chapter-order";
 import type { LongToolContext } from "./context";
@@ -151,34 +155,32 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
     }),
     executionMode: "sequential",
     execute: async (toolCallId, params, signal) => {
+      const chapterId = normalizeChapterContext(params.id, params.chapter_id);
       const document =
         params.document ??
         (params.meta &&
         params.content === undefined &&
         !params.replacements &&
-        !params.chapter_id
+        !chapterId
           ? params.id.startsWith("character_")
             ? "core_profile"
             : params.id.startsWith("chapter_")
               ? "card"
               : undefined
           : undefined);
-      let index = await loadIndex(signal);
-      let target = resolveLongTarget(index, {
+      const locator = {
         id: params.id,
         ...(document ? { document } : {}),
-        ...(params.chapter_id ? { chapter_id: params.chapter_id } : {})
-      });
+        ...(chapterId ? { chapter_id: chapterId } : {})
+      };
+      let index = await loadIndex(signal);
+      let target = resolveLongTarget(index, locator);
       if (!writableRoots.has(LONG_STAGE_ROOTS[target.stage])) {
         throw new Error(`当前智能体无权写入 ${target.stage} 阶段。`);
       }
       if (LONG_STAGE_ROOTS[target.stage] !== ctx.workspace.activeRoot) {
         index = await reloadIndex(signal);
-        target = resolveLongTarget(index, {
-          id: params.id,
-          ...(document ? { document } : {}),
-          ...(params.chapter_id ? { chapter_id: params.chapter_id } : {})
-        });
+        target = resolveLongTarget(index, locator);
         if (!writableRoots.has(LONG_STAGE_ROOTS[target.stage])) {
           throw new Error(`当前智能体无权写入 ${target.stage} 阶段。`);
         }
