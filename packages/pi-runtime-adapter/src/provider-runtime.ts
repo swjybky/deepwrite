@@ -40,6 +40,10 @@ import {
   isGeminiOpenAIConfig,
   withGeminiOpenAIToolSignatures
 } from "./gemini-openai";
+import {
+  prepareResponsesToolStrictness,
+  rejectsResponsesStrictField
+} from "./provider-responses-compat";
 import { resolveOpenAICompletionsCompat } from "./provider-completions-compat";
 
 type ProviderStreamFn = (
@@ -280,7 +284,7 @@ export function buildProviderRuntime(
     : streamFn;
   return {
     model,
-    streamFn: withDeveloperRoleFallback(
+    streamFn: withProviderFallbacks(
       config,
       model,
       baseStreamFn,
@@ -304,7 +308,7 @@ function isAssistantOutputEvent(event: AssistantMessageEvent): boolean {
   );
 }
 
-function createDeveloperRoleFallbackErrorMessage(
+function createProviderFallbackErrorMessage(
   model: Model<Api>,
   error: unknown,
   aborted: boolean
@@ -333,57 +337,89 @@ function createDeveloperRoleFallbackErrorMessage(
   };
 }
 
-type DeveloperRoleAwareModel = Model<"openai-completions" | "openai-responses">;
+type OpenAIModel = Model<"openai-completions" | "openai-responses">;
+type CompatFlag = "supportsDeveloperRole" | "supportsStrictMode";
 
-function disableDeveloperRoleCompat(
-  target: Model<Api>
-): DeveloperRoleAwareModel["compat"] {
-  const compatible = target as DeveloperRoleAwareModel;
-  const nextCompat = {
-    ...(compatible.compat ?? {}),
-    supportsDeveloperRole: false
-  };
-  compatible.compat = nextCompat;
-  return nextCompat;
+function disableCompat(target: Model<Api>, flag: CompatFlag): void {
+  const compatible = target as OpenAIModel;
+  compatible.compat = { ...compatible.compat, [flag]: false };
 }
 
-function withDeveloperRoleFallback(
+function withProviderFallbacks(
   config: AgentProviderRuntimeConfig,
   model: Model<Api>,
   sourceStreamFn: ProviderStreamFn,
-  onFallback?: () => void
+  onDeveloperRoleFallback?: () => void
 ): ProviderStreamFn {
   if (
-    (config.api !== "openai-completions" &&
-      config.api !== "openai-responses") ||
-    config.supportsDeveloperRole === true ||
-    (model as DeveloperRoleAwareModel).compat?.supportsDeveloperRole === false
+    config.api !== "openai-completions" &&
+    config.api !== "openai-responses"
   ) {
     return sourceStreamFn;
   }
 
   return (requestModel, context, options) => {
-    if (
-      (requestModel as DeveloperRoleAwareModel).compat
-        ?.supportsDeveloperRole === false
-    ) {
+    const compat = (requestModel as OpenAIModel).compat;
+    let tryDeveloperRole =
+      config.supportsDeveloperRole !== true &&
+      compat?.supportsDeveloperRole !== false;
+    let tryStrict =
+      config.api === "openai-responses" && compat?.supportsStrictMode !== false;
+    if (!tryDeveloperRole && !tryStrict)
       return sourceStreamFn(requestModel, context, options);
-    }
 
-    const initialSource = sourceStreamFn(requestModel, context, options);
+    let sentStrict = false;
+    const startAttempt = () => {
+      sentStrict = false;
+      const attemptOptions: SimpleStreamOptions | undefined = tryStrict
+        ? {
+            ...options,
+            async onPayload(payload, targetModel) {
+              const hasFlag = prepareResponsesToolStrictness(payload);
+              const replacement = await options?.onPayload?.(
+                payload,
+                targetModel
+              );
+              sentStrict = hasFlag;
+              return replacement;
+            }
+          }
+        : options;
+      return sourceStreamFn(requestModel, context, attemptOptions);
+    };
+    // Keep synchronous local schema errors visible to the caller before streaming.
+    const initialSource = startAttempt();
     const forwarded = createAssistantMessageEventStream();
     void (async () => {
       let sawStart = false;
       let emittedOutput = false;
       let terminalSeen = false;
 
+      // Each rejected capability can be removed at most once, independently.
+      // Remember it only on this runtime, without changing the shared catalog.
+      const retryWithoutRejectedFlag = (error: unknown): boolean => {
+        if (emittedOutput || options?.signal?.aborted) return false;
+        let flag: CompatFlag;
+        if (tryStrict && sentStrict && rejectsResponsesStrictField(error)) {
+          flag = "supportsStrictMode";
+          tryStrict = false;
+        } else if (tryDeveloperRole && isUnsupportedDeveloperRoleError(error)) {
+          flag = "supportsDeveloperRole";
+          tryDeveloperRole = false;
+        } else {
+          return false;
+        }
+        disableCompat(model, flag);
+        if (requestModel !== model) disableCompat(requestModel, flag);
+        if (flag === "supportsDeveloperRole") onDeveloperRoleFallback?.();
+        return true;
+      };
+
       const forwardStream = async (
-        sourcePromise: ReturnType<ProviderStreamFn>,
-        targetModel: Model<Api>,
-        allowFallback: boolean
+        initial?: ReturnType<ProviderStreamFn>
       ): Promise<boolean> => {
         try {
-          const source = await sourcePromise;
+          const source = await (initial ?? startAttempt());
           for await (const event of source) {
             if (event.type === "start") {
               if (sawStart) continue;
@@ -391,77 +427,39 @@ function withDeveloperRoleFallback(
               forwarded.push(event);
               continue;
             }
-            if (
-              allowFallback &&
-              !emittedOutput &&
-              !options?.signal?.aborted &&
-              event.type === "error" &&
-              isUnsupportedDeveloperRoleError(event.error)
-            ) {
+            if (event.type === "error" && retryWithoutRejectedFlag(event.error))
               return true;
-            }
-            if (isAssistantOutputEvent(event)) {
-              emittedOutput = true;
-            }
-            if (event.type === "done" || event.type === "error") {
+            if (isAssistantOutputEvent(event)) emittedOutput = true;
+            if (event.type === "done" || event.type === "error")
               terminalSeen = true;
-            }
             forwarded.push(event);
           }
           return false;
         } catch (error: unknown) {
-          if (
-            allowFallback &&
-            !emittedOutput &&
-            !options?.signal?.aborted &&
-            isUnsupportedDeveloperRoleError(error)
-          ) {
-            return true;
-          }
-          const aborted = options?.signal?.aborted === true;
+          if (retryWithoutRejectedFlag(error)) return true;
           terminalSeen = true;
           forwarded.push({
             type: "error",
-            reason: aborted ? "aborted" : "error",
-            error: createDeveloperRoleFallbackErrorMessage(
-              targetModel,
+            reason: options?.signal?.aborted ? "aborted" : "error",
+            error: createProviderFallbackErrorMessage(
+              requestModel,
               error,
-              aborted
+              options?.signal?.aborted === true
             )
           });
           return false;
         }
       };
 
-      const shouldFallback = await forwardStream(
-        initialSource,
-        requestModel,
-        true
-      );
-      if (shouldFallback) {
-        const modelCompat = disableDeveloperRoleCompat(model);
-        const nextCompat =
-          requestModel === model
-            ? modelCompat
-            : disableDeveloperRoleCompat(requestModel);
-        onFallback?.();
-        const fallbackModel = {
-          ...(requestModel as DeveloperRoleAwareModel),
-          compat: nextCompat
-        } as Model<Api>;
-        await forwardStream(
-          sourceStreamFn(fallbackModel, context, options),
-          fallbackModel,
-          false
-        );
-      }
+      let retry = await forwardStream(initialSource);
+      while (retry) retry = await forwardStream();
 
       if (!terminalSeen) {
         const aborted = options?.signal?.aborted === true;
         forwarded.push({
           type: "error",
           reason: aborted ? "aborted" : "error",
-          error: createDeveloperRoleFallbackErrorMessage(
+          error: createProviderFallbackErrorMessage(
             requestModel,
             "Model stream ended without a terminal event.",
             aborted
