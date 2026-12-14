@@ -756,7 +756,13 @@ html[data-platform="darwin"] .conversation-header {
   background-size: 220% 100%;
   background-clip: text;
   color: transparent;
-  animation: thinking-shimmer 1.8s linear infinite;
+  animation: thinking-shimmer 3s linear infinite;
+}
+
+@keyframes thinking-shimmer {
+  to {
+    background-position: -220% 0;
+  }
 }
 
 .processing-work-group-body {
