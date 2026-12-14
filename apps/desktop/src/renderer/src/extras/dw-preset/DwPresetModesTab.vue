@@ -269,7 +269,14 @@ async function deleteMode(mode: DwPresetMode): Promise<void> {
           v-for="(group, index) in preset.groups"
           :key="group.id"
           class="dw-pick-row"
-          :role="group.variants.length <= CHIP_LIMIT ? 'radiogroup' : 'group'"
+          :class="{ 'is-empty': !group.variants.length }"
+          :role="
+            !group.variants.length
+              ? undefined
+              : group.variants.length <= CHIP_LIMIT
+                ? 'radiogroup'
+                : 'group'
+          "
           :aria-label="t('groupVersionLabel', { group: group.name })"
         >
           <span class="dw-pick-name" :title="group.name">
@@ -278,7 +285,9 @@ async function deleteMode(mode: DwPresetMode): Promise<void> {
           </span>
           <div class="dw-pick-body">
             <div
-              v-if="group.variants.length <= CHIP_LIMIT"
+              v-if="
+                group.variants.length && group.variants.length <= CHIP_LIMIT
+              "
               class="dw-version-chips"
             >
               <label
@@ -313,7 +322,7 @@ async function deleteMode(mode: DwPresetMode): Promise<void> {
               </label>
             </div>
             <PopupSelect
-              v-else
+              v-else-if="group.variants.length"
               class="dw-version-select"
               :model-value="mode.selection[group.id] ?? NONE"
               :options="versionOptions(group.id)"

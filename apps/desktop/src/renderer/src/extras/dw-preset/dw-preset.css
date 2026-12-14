@@ -1128,6 +1128,9 @@
   padding: 12px 14px;
   border-top: 1px solid var(--theme-line-soft);
 }
+.dw-preset-page .dw-pick-row.is-empty {
+  align-items: center;
+}
 .dw-preset-page .dw-pick-name {
   display: flex;
   align-items: center;
@@ -1177,17 +1180,30 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* "None" is a quiet text option, not a button: gray, regular weight, no box. */
 .dw-preset-page .dw-version-chip.is-none {
-  padding-inline: 10px;
-  border: 1px dashed transparent;
+  height: 26px;
+  margin-block: 2px;
+  padding-inline: 8px;
+  border-color: transparent;
   background: transparent;
   color: var(--text-tertiary);
+  font-size: 0.785714rem;
+  font-weight: 400;
+}
+.dw-preset-page .dw-version-chip.is-none:hover {
+  border-color: transparent;
+  background: var(
+    --surface-hover,
+    color-mix(in srgb, var(--text-tertiary) 10%, transparent)
+  );
+  color: var(--text-secondary);
 }
 .dw-preset-page .dw-version-chip.is-none.is-checked {
-  border-color: var(--theme-line);
-  background: transparent;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text-tertiary) 12%, transparent);
   color: var(--text-secondary);
-  font-weight: 500;
+  font-weight: 400;
 }
 .dw-preset-page .dw-version-select {
   max-width: 340px;
