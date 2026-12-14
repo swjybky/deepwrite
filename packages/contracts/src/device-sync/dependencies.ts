@@ -2,6 +2,7 @@ import {
   isBuiltinCatalogLibraryId,
   isBuiltinCatalogProjectId
 } from "../builtin-catalog";
+import { agentSyncDependencies, isAgentSyncItem } from "./agent-items";
 import type { SyncItem } from "./schemas";
 import { isRecord } from "@deepwrite/shared";
 
@@ -18,6 +19,7 @@ export function isBuiltinSyncItem(
 }
 
 export function syncDependencies(item: SyncItem): string[] {
+  if (isAgentSyncItem(item)) return agentSyncDependencies(item);
   const manifest: unknown = JSON.parse(item.files["deepwrite.json"] ?? "null");
   if (!isRecord(manifest)) return [];
   const result: string[] = [];
@@ -60,6 +62,8 @@ export function syncDependencies(item: SyncItem): string[] {
   return [...new Set(result)];
 }
 export function syncDependencyOrder(key: string): number {
+  if (key.startsWith("team-binding:")) return 3;
+  if (key.startsWith("team-default:")) return 1;
   return key.startsWith("book:") || key.startsWith("long-book:")
     ? 2
     : key.includes("-group:")

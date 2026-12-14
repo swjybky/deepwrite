@@ -3,6 +3,21 @@ import type { SyncStatus } from "@deepwrite/contracts/renderer";
 
 const t = deviceSyncT;
 
+export function syncItemTitle({
+  key,
+  title
+}: {
+  key: string;
+  title: string;
+}): string {
+  if (key === "team-default:short") return t("defaultShort");
+  if (key === "team-default:long") return t("defaultLong");
+  if (key === "team-default:script") return t("defaultScript");
+  if (key.startsWith("team-binding:") && key !== "team-binding:*")
+    return t("teamBindingTitle", { title });
+  return title;
+}
+
 export function syncPresentation(status: SyncStatus) {
   const included = status.items.filter((item) => item.included);
   const uploads = included.filter((item) => item.dirty && !item.remoteDirty);

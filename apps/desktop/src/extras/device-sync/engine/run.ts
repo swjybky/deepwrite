@@ -1,9 +1,11 @@
+import { agentIndexIssues } from "./agent-index";
 import {
   syncProgressTitle,
   syncIssueMessage
 } from "../../../localization/sync-display-text";
 import {
   checkedSyncItem,
+  isAgentSyncKey,
   sameSyncContent,
   syncKey,
   syncDependencyOrder,
@@ -65,6 +67,14 @@ export async function runSync(
   remote.setFileProgress((filesCompleted, filesTotal) => {
     state.progress = { ...state.progress, filesCompleted, filesTotal };
   });
+  const unavailable = agentIndexIssues(devices);
+  const agentsUnavailable = unavailable.length > 0;
+  state.issues.push(...unavailable);
+  const blockedKinds = new Set(
+    snapshot.issues
+      .filter((entry) => entry.key.endsWith(":*"))
+      .map((entry) => entry.key.slice(0, -1))
+  );
   const candidates = indexSyncCandidates(devices, config.excludedKeys);
   const selected = adoption ? new Set(adoption.keys) : null;
   if (selected)
@@ -93,15 +103,20 @@ export async function runSync(
       ...Object.keys(metadata.baselines)
     ])
   ]
-    .filter((key) => !config.excludedKeys.includes(key))
+    .filter(
+      (key) =>
+        !config.excludedKeys.includes(key) &&
+        !(agentsUnavailable && isAgentSyncKey(key)) &&
+        !blockedKinds.has(key.slice(0, key.indexOf(":") + 1))
+    )
     // Create dependencies first; delete referring works/groups before libraries.
     .sort(
       (a, b) =>
         (candidates.get(a)?.some((entry) => !entry.revision.files)
-          ? 5 - syncDependencyOrder(a)
+          ? 7 - syncDependencyOrder(a)
           : syncDependencyOrder(a)) -
         (candidates.get(b)?.some((entry) => !entry.revision.files)
-          ? 5 - syncDependencyOrder(b)
+          ? 7 - syncDependencyOrder(b)
           : syncDependencyOrder(b))
     );
   if (!metadata.firstSyncConfirmed && !confirmFirst) {
@@ -140,6 +155,7 @@ export async function runSync(
   const accepted: SyncMetadata["baselines"] = {};
   let completed = 0;
   let uploaded = 0;
+  let agentUploads = 0;
   let downloaded = 0;
   const total = keys.filter((key) => {
     if (selected && !selected.has(key)) return false;
@@ -280,7 +296,10 @@ export async function runSync(
       accepted[key] = { revision: result.revision, item: plan.item };
       if (change.upload || change.download) {
         completed++;
-        if (adoption ? adoption.side === "local" : change.upload) uploaded++;
+        if (adoption ? adoption.side === "local" : change.upload) {
+          uploaded++;
+          if (isAgentSyncKey(key)) agentUploads++;
+        }
         if (!sameSyncContent(initial, plan.item)) downloaded++;
       }
     } catch (error) {
@@ -293,7 +312,9 @@ export async function runSync(
         reason: "failed",
         ...syncIssueMessage(
           error instanceof SyncItemValidationError
-            ? "validationFailed"
+            ? isAgentSyncKey(key)
+              ? "agentNameConflict"
+              : "validationFailed"
             : "transferFailed"
         ),
         ...(error instanceof SyncItemValidationError
@@ -316,6 +337,10 @@ export async function runSync(
     accepted,
     own?.sequence ?? 0
   );
+  if (state.issues.some((issue) => issue.key === "__agents_write__")) {
+    completed -= agentUploads;
+    uploaded -= agentUploads;
+  }
   state.progress = {
     phase: state.issues.length ? "partial" : "complete",
     completed,

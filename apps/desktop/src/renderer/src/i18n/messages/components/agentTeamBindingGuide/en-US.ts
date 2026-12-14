@@ -13,5 +13,5 @@ export default {
     "In team mode, type # to browse members by team or search for a team name. Members are combined in link order, up to 60 in total. Identical members appear under each team and count once. Different members with the same name get a team label. Parallel runs need every linked team to allow them.",
   whereItAppliesTitle: "Where links apply",
   whereItAppliesBody:
-    "Links are stored on this device and do not sync with the book. On other devices the book uses that device's global default team. Deleting a team also removes its links."
+    "Include the work, teams and links in device sync to keep the same link order. Default teams can sync separately. Deleting a team also removes its links."
 };

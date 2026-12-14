@@ -11,7 +11,14 @@ export default {
   readingChanges: "读取变化：{title}",
   uploading: "上传到远端：{title}",
   downloading: "下载到本机：{title}",
-  transferFailed: "该作品正在写入、已发生新修改或结构不兼容，请保存后重试。",
+  agentNameConflict:
+    "本机有另一份同名预设或团队，请先重命名后重新同步。原有内容已保留。",
+  agentIndexReadFailed:
+    "无法验证远端团队与预设索引，已跳过相关数据。请检查网盘后重试。",
+  agentIndexWriteFailed:
+    "团队与预设索引写入失败，已保留上次版本。请检查网盘后重新同步。",
+  agentScope: "智能体团队与预设",
+  transferFailed: "该项目正在写入、已发生新修改或结构不兼容，请保存后重试。",
   validationFailed: "作品结构不兼容或存在缺失引用，请检查相关文件后重试。",
   syncSummary: "已上传 {uploaded} 项，已下载 {downloaded} 项",
   partialSummary:
@@ -35,7 +42,8 @@ export default {
   remoteDiverged:
     "多台远端设备的版本仍不一致，请先在来源设备同步，或采用本地版本。",
   noRemoteVersion: "远端没有可采用的版本，请先在另一端上传后重试。",
-  missingDependencies: "绑定的资料尚未就绪，请加入对应资料库并处理其同步事项。",
+  missingDependencies:
+    "关联项目尚未就绪，请一并选中对应作品、团队或资料库并处理其同步事项。",
   referencedResource:
     "此资料仍被 {sources} 引用，请先解除引用，或将引用方一并确认同步删除。",
   remoteInvalid: "网盘中的作品未通过完整性校验，本次未改动该作品。",

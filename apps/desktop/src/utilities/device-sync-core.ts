@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { DwPresetStore } from "./dw-preset/store";
 import { inspectDesktopInitialization } from "./device-sync-initialization-inspection";
 import {
   recoverDesktopInitialization,
@@ -5,6 +7,8 @@ import {
 } from "./device-sync-initialization";
 import {
   DeviceSyncInventorySchema,
+  isAgentSyncItem,
+  parseAgentSyncItem,
   syncErrorMessage,
   SyncItemValidationError,
   type CommandEnvelope,
@@ -199,16 +203,42 @@ export function withDeviceSyncCommands(
           case "replace-initialization":
             await replaceDesktopInitialization(userDataPath, input);
             break;
-          case "list":
-            payload = DeviceSyncInventorySchema.parse(await workspace.list());
+          case "list": {
+            const inventory = DeviceSyncInventorySchema.parse(
+              await workspace.list()
+            );
+            if (input.workspaceDirectory) {
+              try {
+                const presets = await new DwPresetStore({
+                  directory: join(input.workspaceDirectory, "presets")
+                }).syncInventory();
+                inventory.items.push(...presets.items);
+                inventory.issues.push(...presets.issues);
+              } catch {
+                inventory.issues.push({
+                  key: "dw-preset:*",
+                  title: "DW 预设",
+                  message: "无法读取预设目录，已跳过预设同步。"
+                });
+              }
+            }
+            payload = inventory;
             break;
+          }
           case "validate":
-            await workspace.validate(input.item);
+            if (isAgentSyncItem(input.item)) parseAgentSyncItem(input.item);
+            else await workspace.validate(input.item);
             break;
           case "recover":
             await workspace.recover();
             break;
           case "apply":
+            if (input.key.startsWith("dw-preset:")) {
+              await new DwPresetStore({
+                directory: join(input.workspaceDirectory, "presets")
+              }).applySyncedPreset(input.key, input.expected, input.next);
+              break;
+            }
             await workspace.apply(
               input.key,
               input.expected,

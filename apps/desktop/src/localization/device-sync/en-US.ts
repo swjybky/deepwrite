@@ -11,6 +11,13 @@ export default {
   readingChanges: "Reading changes: {title}",
   uploading: "Uploading: {title}",
   downloading: "Downloading: {title}",
+  agentNameConflict:
+    "A different preset or team has the same name on this device. Rename it and sync again. Both versions are preserved.",
+  agentIndexReadFailed:
+    "The remote team and preset index could not be verified. These items were skipped. Check the drive and retry.",
+  agentIndexWriteFailed:
+    "The last team and preset index was kept because the update failed. Check the drive and sync again.",
+  agentScope: "Agent teams and presets",
   transferFailed:
     "This work is being saved, has new changes, or uses an incompatible structure. Save it and try again.",
   validationFailed:
@@ -47,7 +54,7 @@ export default {
   noRemoteVersion:
     "There is no remote version to use. Upload from the other device and try again.",
   missingDependencies:
-    "Linked resources are not ready. Add the corresponding libraries and resolve their sync issues.",
+    "Linked resources are not ready. Include the corresponding works, teams or libraries and resolve their sync issues.",
   referencedResource:
     "This resource is still referenced by {sources}. Remove the links first, or confirm deletion of the referring items as well.",
   remoteReadFailed: "Could not read the remote work: {reason}",

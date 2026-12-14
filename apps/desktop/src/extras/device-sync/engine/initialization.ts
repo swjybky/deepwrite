@@ -1,5 +1,7 @@
 import { syncProgressTitle } from "../../../localization/sync-display-text";
 import {
+  isAgentSyncItem,
+  isAgentSyncKey,
   clockIncludes,
   mergeSyncClocks,
   stableSyncJson,
@@ -105,6 +107,7 @@ function findUnmergedDevices(
     )
       continue;
     for (const [key, revision] of Object.entries(commit.items)) {
+      if (isAgentSyncItem(revision)) continue;
       const chosen = source.commit.items[key];
       const diverged =
         (!chosen && Boolean(revision.files)) ||
@@ -160,7 +163,10 @@ export async function prepareSyncInitialization(
       `远端设备（${formatDeviceNames(unmergedDevices)}）还有未合并的版本，请先在来源设备完成同步后重试，或选择忽略其他设备继续初始化。`
     );
   }
-  const revisions = Object.entries(source.commit.items);
+  // Keep agent settings outside destructive project initialization. Normal sync reconciles them.
+  const revisions = Object.entries(source.commit.items).filter(
+    ([, r]) => !isAgentSyncItem(r)
+  );
   const total = revisions.filter(([, revision]) => revision.files).length;
   if (!total)
     throw new Error("来源设备没有可下载的作品或资料，未清除本机数据。");
@@ -226,6 +232,7 @@ export async function prepareSyncInitialization(
   for (const { commit } of devices) {
     if (commit.deviceId === source.commit.deviceId) continue;
     for (const [key, revision] of Object.entries(commit.items)) {
+      if (isAgentSyncItem(revision)) continue;
       if (options.workspace.supportsItem?.(revision) === false) {
         // Replacing local works must not supersede a library this client hides.
         if (!baselines[key] && commit.deviceId === metadata.deviceId)
@@ -362,10 +369,27 @@ export async function applySyncInitialization(
   const at = options.runtime.now();
   const next: SyncMetadata = {
     ...metadata,
-    config: { ...metadata.config, excludedKeys: [] },
-    baselines: prepared.baselines,
-    ancestors: prepared.ancestors,
-    history: [],
+    config: {
+      ...metadata.config,
+      excludedKeys: metadata.config.excludedKeys.filter(isAgentSyncKey)
+    },
+    baselines: {
+      ...prepared.baselines,
+      ...Object.fromEntries(
+        Object.entries(metadata.baselines).filter(([key]) =>
+          isAgentSyncKey(key)
+        )
+      )
+    },
+    ancestors: {
+      ...prepared.ancestors,
+      ...Object.fromEntries(
+        Object.entries(metadata.ancestors).filter(([key]) =>
+          isAgentSyncKey(key)
+        )
+      )
+    },
+    history: metadata.history.filter((entry) => isAgentSyncKey(entry.key)),
     pendingIssues: [],
     devices,
     firstSyncConfirmed: true,

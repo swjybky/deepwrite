@@ -1,3 +1,4 @@
+import { agentIndexIssues } from "./agent-index";
 import {
   hasRemoteSyncChange,
   redactSyncIssue,
@@ -61,7 +62,10 @@ export async function readSyncStatus(
     progress,
     items,
     issues: [
-      ...metadata.pendingIssues.map(redactSyncIssue),
+      ...agentIndexIssues(metadata.devices),
+      ...metadata.pendingIssues
+        .filter((issue) => issue.key !== "__agents__")
+        .map(redactSyncIssue),
       ...local.issues
         .filter(
           (entry) => !metadata.pendingIssues.some((v) => v.key === entry.key)

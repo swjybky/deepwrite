@@ -26,7 +26,11 @@ export const syncKindSchema = z.enum([
   "skill-library",
   "material-group",
   "skill-group",
-  "model-config"
+  "model-config",
+  "dw-preset",
+  "agent-team",
+  "team-default",
+  "team-binding"
 ]);
 export const syncConfigSchema = z
   .object({

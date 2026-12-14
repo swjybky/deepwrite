@@ -1,7 +1,17 @@
-import { syncDisplayText } from "../../../localization/sync-display-text";
+import {
+  AGENT_INDEX,
+  AgentIndexWriteError,
+  withoutAgentChanges
+} from "./agent-index";
+import {
+  syncDisplayText,
+  syncIssueMessage,
+  syncProgressTitle
+} from "../../../localization/sync-display-text";
 import type { SyncDisplayText } from "@deepwrite/contracts";
 import {
   clockIncludes,
+  isAgentSyncKey,
   compactSyncMetadata,
   stableSyncJson,
   type LoadedSyncDevice,
@@ -24,6 +34,11 @@ export async function publishSync(
   remoteSequence: number
 ): Promise<void> {
   const receipts = { ...metadata.published?.receipts };
+  const unresolved = devices.find(
+    ({ commit }) => commit.deviceId === metadata.deviceId
+  )?.commit.receipts[AGENT_INDEX];
+  if (unresolved) receipts[AGENT_INDEX] = unresolved;
+  else delete receipts[AGENT_INDEX];
   for (const { commit: source } of devices) {
     if (source.deviceId === metadata.deviceId) continue;
     if (
@@ -61,7 +76,27 @@ export async function publishSync(
       })
   )
     commit = previous;
-  else await remote.publish(commit);
+  else {
+    try {
+      await remote.publish(commit, previous);
+    } catch (error) {
+      if (!(error instanceof AgentIndexWriteError)) throw error;
+      commit = withoutAgentChanges(commit, previous);
+      await remote.publish(commit, previous);
+      for (const key of Object.keys(accepted))
+        if (isAgentSyncKey(key)) delete accepted[key];
+      issues.push({
+        key: "__agents_write__",
+        ...syncProgressTitle("agentScope"),
+        token: "",
+        reason: "failed",
+        ...syncIssueMessage("agentIndexWriteFailed"),
+        paths: [],
+        local: null,
+        versions: []
+      });
+    }
+  }
   const ancestors = { ...metadata.ancestors };
   for (const key of Object.keys(accepted)) {
     const previous = metadata.baselines[key];
@@ -83,7 +118,8 @@ export async function publishSync(
       published: commit,
       baselines: { ...metadata.baselines, ...accepted },
       history: metadata.history.map((entry) =>
-        entry.descriptionText?.code === "preparedUpload"
+        entry.descriptionText?.code === "preparedUpload" &&
+        (!isAgentSyncKey(entry.key) || accepted[entry.key])
           ? {
               ...entry,
               description: syncDisplayText("uploaded").fallback,

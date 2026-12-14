@@ -1,3 +1,5 @@
+import { withAgentTeamSync } from "./agent-workspace";
+import type { AgentTeamConfigStore } from "../../main/agent-team-config-store";
 import { createInitializationWorkspace } from "./initialization-workspace";
 import { createHash, randomUUID } from "node:crypto";
 import { BrowserWindow, ipcMain } from "electron";
@@ -33,6 +35,7 @@ export function createDesktopDeviceSync(
     workspaceDirectory(): Promise<string | null>;
     busy(): boolean;
     models: ModelSyncPort;
+    teams: AgentTeamConfigStore;
   }
 ) {
   const request = async (
@@ -76,33 +79,51 @@ export function createDesktopDeviceSync(
     credentials: new DesktopSyncCredentialStore(root),
     transport: (config, password) =>
       new WebDavSyncTransport(config, password, electronDavFetch),
-    workspace: withModelConfigSync(
-      {
-        initialization: initialization.initialization,
-        list: async () =>
-          DeviceSyncInventorySchema.parse(await request({ operation: "list" })),
-        validate: async (item) => {
-          await request({ operation: "validate", item });
+    workspace: withAgentTeamSync(
+      withModelConfigSync(
+        {
+          initialization: initialization.initialization,
+          list: async () => {
+            const workspaceDirectory = await options.workspaceDirectory();
+            const inventory = DeviceSyncInventorySchema.parse(
+              await request({
+                operation: "list",
+                workspaceDirectory: workspaceDirectory ?? undefined
+              })
+            );
+            if (!workspaceDirectory)
+              inventory.issues.push({
+                key: "dw-preset:*",
+                title: "DW 预设",
+                message: "请先选择本机工作目录。"
+              });
+            return inventory;
+          },
+          validate: async (item) => {
+            await request({ operation: "validate", item });
+          },
+          supportsItem: (item) => !isBuiltinSyncItem(item),
+          recover: async () => {
+            await initialization.recover();
+          },
+          apply: async (key, expected, next) => {
+            if (options.busy())
+              throw new Error("作品正在生成或保存，请完成后再同步。");
+            const workspaceDirectory = await options.workspaceDirectory();
+            if (!workspaceDirectory) throw new Error("请先选择本机工作目录。");
+            await request({
+              operation: "apply",
+              key,
+              expected,
+              next,
+              workspaceDirectory
+            });
+          }
         },
-        supportsItem: (item) => !isBuiltinSyncItem(item),
-        recover: async () => {
-          await initialization.recover();
-        },
-        apply: async (key, expected, next) => {
-          if (options.busy())
-            throw new Error("作品正在生成或保存，请完成后再同步。");
-          const workspaceDirectory = await options.workspaceDirectory();
-          if (!workspaceDirectory) throw new Error("请先选择本机工作目录。");
-          await request({
-            operation: "apply",
-            key,
-            expected,
-            next,
-            workspaceDirectory
-          });
-        }
-      },
-      options.models
+        options.models
+      ),
+      options.teams,
+      options.busy
     )
   });
   return service;

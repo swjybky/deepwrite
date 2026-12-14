@@ -157,7 +157,8 @@ export function createDesktopServices(options: DesktopServiceOptions) {
       workspaceDirectory,
       command,
       busy: options.busy,
-      models: modelConfigStore
+      models: modelConfigStore,
+      teams: agentTeamConfigStore
     }),
     marketplaceClient,
     agentTeamMarketplaceClient: new AgentTeamMarketplaceClient(

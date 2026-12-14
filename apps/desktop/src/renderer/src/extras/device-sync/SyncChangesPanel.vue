@@ -5,7 +5,7 @@ import type {
   SyncAdoptionSide,
   SyncStatus
 } from "@deepwrite/contracts/renderer";
-import { syncPresentation } from "./presentation";
+import { syncItemTitle, syncPresentation } from "./presentation";
 import SyncAdoptionButtons from "./SyncAdoptionButtons.vue";
 
 const t = deviceSyncT;
@@ -66,10 +66,10 @@ const groups = computed(() =>
     <section v-for="group in groups" :key="group.title" class="sync-card">
       <h2>{{ group.title }}</h2>
       <div v-for="item in group.items" :key="item.key" class="sync-list-row">
-        <span>{{ item.title }}</span>
+        <span>{{ syncItemTitle(item) }}</span>
         <div v-if="item.dirty && item.remoteDirty" class="sync-actions">
           <SyncAdoptionButtons
-            :title="item.title"
+            :title="syncItemTitle(item)"
             :pending="pending"
             @resolve="(side) => emit('resolve', item.key, side)"
           />

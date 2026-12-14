@@ -20,7 +20,12 @@ export const DeviceSyncWorkspaceCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("deviceSync.workspace"),
     payload: z.discriminatedUnion("operation", [
-      z.object({ operation: z.literal("list") }).strict(),
+      z
+        .object({
+          operation: z.literal("list"),
+          workspaceDirectory: z.string().optional()
+        })
+        .strict(),
       z.object({ operation: z.literal("recover") }).strict(),
       z.object({ operation: z.literal("inspect-initialization") }).strict(),
       z
@@ -89,7 +94,14 @@ export const DeviceSyncCatalogRegistrySchema = z
       z
         .object({
           id: z.string(),
-          domain: syncKindSchema.exclude(["long-book", "model-config"]),
+          domain: syncKindSchema.exclude([
+            "long-book",
+            "model-config",
+            "team-default",
+            "team-binding",
+            "dw-preset",
+            "agent-team"
+          ]),
           projectDirectory: z.string()
         })
         .passthrough()

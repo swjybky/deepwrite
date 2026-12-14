@@ -43,6 +43,40 @@ const categories: {
     kinds: ["material-library", "material-group"]
   },
   {
+    id: "preset",
+    get title() {
+      return t("dwPresets");
+    },
+    kinds: ["dw-preset"]
+  },
+  {
+    id: "team",
+    get title() {
+      return t("agentTeams");
+    },
+    get note() {
+      return t("agentTeamNote");
+    },
+    kinds: ["agent-team"]
+  },
+  {
+    id: "default",
+    get title() {
+      return t("teamDefaults");
+    },
+    kinds: ["team-default"]
+  },
+  {
+    id: "binding",
+    get title() {
+      return t("teamBindings");
+    },
+    get note() {
+      return t("teamBindingNote");
+    },
+    kinds: ["team-binding"]
+  },
+  {
     id: "model",
     get title() {
       return t("modelConfig");

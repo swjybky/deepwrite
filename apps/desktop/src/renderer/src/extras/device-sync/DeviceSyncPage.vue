@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { syncItemTitle } from "./presentation";
 import { syncText } from "./displayText";
 import { deviceSyncT } from "./messages";
 import { createScopedTranslator, locale } from "../../i18n";
@@ -246,7 +247,7 @@ async function restore() {
           class="sync-list-row"
         >
           <span
-            >{{ entry.title
+            >{{ syncItemTitle(entry)
             }}<small
               >{{
                 entry.descriptionText
@@ -291,7 +292,7 @@ async function restore() {
         <p>
           {{
             t("restoreConfirmation", {
-              title: restoring.title
+              title: syncItemTitle(restoring)
             })
           }}
         </p>

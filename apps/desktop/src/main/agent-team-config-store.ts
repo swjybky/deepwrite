@@ -1,3 +1,5 @@
+import { updateSyncedTeam } from "../extras/device-sync/agent-workspace";
+import type { SyncItem } from "@deepwrite/contracts";
 import { AgentTeamBindingConflictError } from "./agent-team-config-error";
 import { withConfigurationLock } from "./configuration-lock";
 import {
@@ -319,6 +321,20 @@ export class AgentTeamConfigStore {
         await readAgentTeamBookBindings(this.bookBindingsPath)
       )
     );
+  }
+
+  async applySyncedTeam(
+    key: string,
+    expected: SyncItem | null,
+    next: SyncItem | null
+  ): Promise<void> {
+    await this.queue(async () => {
+      const snapshot = await this.readSnapshot();
+      const bindings = await readAgentTeamBookBindings(this.bookBindingsPath);
+      updateSyncedTeam(snapshot, bindings, key, expected, next);
+      this.sortBuiltinsLast(snapshot);
+      await this.writeSnapshot(AgentTeamCatalogSnapshotSchema.parse(snapshot));
+    });
   }
 
   async applyActiveChange(

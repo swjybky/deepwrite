@@ -1,3 +1,4 @@
+import { splitAgentIndex, loadAgentIndex, AGENT_INDEX } from "./agent-index";
 import {
   clockIncludes,
   checkedSyncItem,
@@ -111,6 +112,7 @@ export class SyncRemote {
           loaded =
             known.find(
               (entry) =>
+                !entry.commit.receipts[AGENT_INDEX] &&
                 entry.hash === ref.data.hash &&
                 entry.commit.spaceId === spaceId &&
                 entry.commit.deviceId === id &&
@@ -194,7 +196,16 @@ export class SyncRemote {
       )
     )
       return null;
-    return { hash, commit };
+    return {
+      hash,
+      commit: await loadAgentIndex(
+        commit,
+        directory,
+        this.transport,
+        this.runtime,
+        this.signal
+      )
+    };
   }
   /** Reads one content from its pack and verifies it against its hash. */
   readContent(spaceId: string, ref: SyncFileRef): Promise<string> {
@@ -268,8 +279,15 @@ export class SyncRemote {
   ): Promise<Map<string, SyncFileRef>> {
     return this.contents.upload(spaceId, contents, known);
   }
-  async publish(commit: SyncCommit): Promise<string> {
-    const text = stableSyncJson(syncCommitSchema.parse(commit));
+  async publish(commit: SyncCommit, previous?: SyncCommit): Promise<string> {
+    const wire = await splitAgentIndex(
+      syncCommitSchema.parse(commit),
+      this.transport,
+      this.runtime,
+      this.signal,
+      previous
+    );
+    const text = stableSyncJson(wire);
     const hash = this.runtime.hash(text);
     const root = `spaces/${commit.spaceId}/devices/${commit.deviceId}`;
     await this.transport.mkdir(

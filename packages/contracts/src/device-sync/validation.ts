@@ -1,4 +1,9 @@
 import { syncItemSchema, type SyncItem } from "./schemas";
+import {
+  isAgentSyncItem,
+  parseAgentSyncItem,
+  type AgentSyncKind
+} from "./agent-items";
 import { parseSyncModelEntry, SYNC_MODEL_SECRET_FILE } from "./model-config";
 import { safeSyncFile } from "./value";
 
@@ -24,18 +29,19 @@ export function checkedSyncItem(value: unknown): SyncItem {
     throw new Error("同步作品包含不受支持的文件。");
   }
   if (item.kind === "model-config") parseSyncModelEntry(item);
+  if (isAgentSyncItem(item)) parseAgentSyncItem(item);
   return item;
 }
 
 /** Items that live in a project folder; model configs are handled by Main. */
 export type ProjectSyncItem = SyncItem & {
-  kind: Exclude<SyncItem["kind"], "model-config">;
+  kind: Exclude<SyncItem["kind"], "model-config" | AgentSyncKind>;
 };
 
 export function assertProjectSyncItem(
   item: SyncItem
 ): asserts item is ProjectSyncItem {
-  if (item.kind === "model-config")
+  if (isAgentSyncItem(item) || item.kind === "model-config")
     throw new Error("同步作品包含不受支持的文件。");
 }
 

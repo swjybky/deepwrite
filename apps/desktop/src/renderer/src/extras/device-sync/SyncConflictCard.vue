@@ -30,7 +30,7 @@ const emit = defineEmits<{ resolve: [side: SyncAdoptionSide] }>();
       </p>
       <div class="sync-actions">
         <SyncAdoptionButtons
-          :title="issue.title"
+          :title="syncIssueTitle(issue)"
           :pending="pending"
           @resolve="(side) => emit('resolve', side)"
         />

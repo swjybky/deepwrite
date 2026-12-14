@@ -1,3 +1,4 @@
+import { isAgentSyncItem } from "./agent-items";
 import type { SyncItem } from "./schemas";
 import { mergeSyncText } from "./merge-text";
 import { sameSyncContent, stableSyncJson, syncEqual } from "./value";
@@ -119,6 +120,11 @@ export function mergeSyncItems(
   if (sameSyncContent(local, remote) || sameSyncContent(base, remote))
     return { item: local, conflicts: [] };
   if (sameSyncContent(base, local)) return { item: remote, conflicts: [] };
+  // Never synthesize a new preset version, member hash or binding order from concurrent edits.
+  if (local && remote && isAgentSyncItem(local))
+    return resolution
+      ? { item: resolution.preferred, conflicts: [] }
+      : { item: local, conflicts: ["deepwrite.json"] };
   if (!base || !local || !remote)
     return resolution
       ? { item: resolution.preferred, conflicts: [] }

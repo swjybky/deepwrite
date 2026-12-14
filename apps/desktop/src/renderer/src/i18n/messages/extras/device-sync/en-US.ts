@@ -90,7 +90,19 @@ export default {
   connectContinue: "Connect and continue",
   syncContents: "Sync contents",
   scopeDescription:
-    "Manage your writing space, skills, materials, and model settings. Select all or collapse each category. Turning an item off only pauses sync on this device; nothing is deleted. Include any skill and material libraries linked to your works.",
+    "Choose categories or individual items. Turning an item off pauses sync on this device and keeps existing data. Include any skill and material libraries linked to your works.",
+  dwPresets: "DW presets",
+  agentTeams: "Agent teams",
+  agentTeamNote:
+    "Sync short fiction, script and long fiction teams. Members keep saved preset copies. Choose library presets separately.",
+  teamDefaults: "Default teams",
+  defaultShort: "Short fiction default",
+  defaultScript: "Script default",
+  defaultLong: "Long fiction default",
+  teamBindingTitle: "Teams linked to {title}",
+  teamBindings: "Teams linked to works",
+  teamBindingNote:
+    "Include the work and its teams. Sync preserves their order. Works without links use the default team for their type.",
   modelConfig: "Model settings",
   modelConfigNote:
     "Custom models sync with their name, endpoint, parameters, and API key. The key is stored with the model in your own cloud drive, kept encrypted on this device, and shown masked. DeepWrite-managed models are not synced.",
@@ -112,7 +124,7 @@ export default {
   initializeSteps:
     "Upload all works and reference libraries from your phone or another computer, then select that device. You will confirm replacement after the download is verified.",
   initializeConsequences:
-    "All local work and reference lists, including paused and local-only items, and sync history will be replaced. Old work folders and recovery information are retained, along with cloud connections and keys. Custom models are added or updated from the remote settings; other local models are not deleted.",
+    "All local work and reference lists, including paused and local-only items, and sync history will be replaced. Old work folders and recovery information are retained, along with cloud connections and keys. Custom models are added or updated from the remote settings; other local models are not deleted. Presets, teams and links stay on this device. Use regular sync afterwards to get settings from the other device.",
   sourceDevice: "Source device",
   initializationSource: "Initialization source device",
   noOtherDevices: "No other devices found",

@@ -1,5 +1,7 @@
 import { test, expect } from "vitest";
 import {
+  agentSyncItem,
+  createBlankDwPreset,
   SyncItemValidationError,
   syncErrorMessage,
   stableSyncJson,
@@ -314,4 +316,23 @@ test("初始化预览区分网络错误、单作品校验错误并统计跳过�
   }
   expect(message).toContain("远端作品不完整或不兼容（测试作品）");
   expect(syncErrorMessage(new Error(message))).toBe(message);
+});
+
+test("初始化只替换作品，保留本地预设选择，普通同步可再取回预设", async () => {
+  const { pc, phone, source } = await setup();
+  const preset = createBlankDwPreset({ id: "dwp_init", name: "示例预设" });
+  const entry = agentSyncItem("dw-preset", preset.id, preset.name, preset);
+  const key = syncKey(entry);
+  pc.workspace.set(key, entry);
+  await pc.service.sync();
+  const config = phone.metadata()!.config!;
+  await phone.service.configure({ ...config, excludedKeys: [key] });
+  const preview = await phone.service.previewInitialization(source);
+  expect(preview.itemCount).toBe(2);
+  const result = await phone.service.initializeFromRemote(preview.token);
+  expect(result.config?.excludedKeys).toEqual([key]);
+  expect(phone.workspace.has(key)).toBe(false);
+  await phone.service.configure(config);
+  expect((await phone.service.sync()).issues).toEqual([]);
+  expect(phone.workspace.get(key)).toEqual(entry);
 });

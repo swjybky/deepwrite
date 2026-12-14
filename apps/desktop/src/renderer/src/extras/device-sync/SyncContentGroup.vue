@@ -2,7 +2,7 @@
 import { deviceSyncT } from "./messages";
 import { computed, nextTick, ref, useId } from "vue";
 import AppIcon from "../../components/AppIcon.vue";
-import type { SyncScopeRow } from "./presentation";
+import { syncItemTitle, type SyncScopeRow } from "./presentation";
 
 const t = deviceSyncT;
 
@@ -97,13 +97,13 @@ function changeAll(event: Event) {
       <p v-if="note" class="sync-content-note">{{ note }}</p>
       <label v-for="item in items" :key="item.key" class="sync-list-row">
         <span>
-          {{ item.title }}
+          {{ syncItemTitle(item) }}
           <small>{{ itemStatus(item) }}</small>
         </span>
         <input
           type="checkbox"
           :checked="item.included"
-          :aria-label="t('syncItem', { title: item.title })"
+          :aria-label="t('syncItem', { title: syncItemTitle(item) })"
           @change="changeItem(item.key, $event)"
         />
       </label>

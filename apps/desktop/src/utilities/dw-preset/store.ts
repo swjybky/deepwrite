@@ -1,6 +1,12 @@
 import { lstat, mkdir, readFile, readdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  agentSyncItem,
+  SyncItemValidationError,
+  parseAgentSyncItem,
+  syncKey,
+  sameSyncContent,
+  type SyncItem,
   DW_PRESET_ERROR_CODES,
   DW_PRESET_FORMAT,
   DW_PRESET_LIMITS,
@@ -304,16 +310,95 @@ export class DwPresetStore {
     });
   }
 
+  syncInventory() {
+    return this.exclusive(async () => {
+      const { entries, invalid: broken } = await this.readAll();
+      const items = entries.map(({ preset }) =>
+        agentSyncItem("dw-preset", preset.id, preset.name, preset)
+      );
+      const issues = broken.map(({ fileName, reason }) => ({
+        key: "dw-preset:" + fileName.slice(0, -5),
+        title: fileName,
+        message: reason
+      }));
+      if (broken.length === MAX_INVALID_REPORTED)
+        issues.push({
+          key: "dw-preset:*",
+          title: "DW 预设",
+          message: "预设目录内有过多无法读取的文件，已暂停预设同步。"
+        });
+      return { items, issues };
+    });
+  }
+
+  applySyncedPreset(
+    key: string,
+    expected: SyncItem | null,
+    next: SyncItem | null
+  ): Promise<void> {
+    return this.exclusive(async () => {
+      const target = next ?? expected;
+      if (
+        !target ||
+        target.kind !== "dw-preset" ||
+        [expected, next].some((item) => item && syncKey(item) !== key)
+      )
+        throw invalid("预设同步目标不一致。");
+      const id = DwPresetIdSchema.parse(target.id);
+      const { entries, invalid: broken } = await this.readAll();
+      const byId = entries.find(
+        ({ preset }) => preset.id.toLowerCase() === id.toLowerCase()
+      )?.preset;
+      const current = byId
+        ? agentSyncItem("dw-preset", byId.id, byId.name, byId)
+        : null;
+      if (
+        broken.length === MAX_INVALID_REPORTED ||
+        broken.some(
+          (entry) => entry.fileName.toLowerCase() === id.toLowerCase() + ".json"
+        ) ||
+        !sameSyncContent(current, expected)
+      )
+        throw invalid("本地预设已变更或无法读取，请检查后重新同步。");
+      if (!next) {
+        await this.moveToTrash(id);
+        return;
+      }
+      const parsed = parseAgentSyncItem(next);
+      if (parsed.kind !== "dw-preset") throw invalid("预设同步目标不一致。");
+      if (
+        entries.some(
+          ({ preset }) => preset.id !== id && preset.name === parsed.value.name
+        )
+      )
+        throw new SyncItemValidationError(
+          [],
+          "本地存在同名预设，请先重命名后再同步。"
+        );
+      // Keep the source version. Ordinary editor saves increment it.
+      if (
+        Buffer.byteLength(JSON.stringify(parsed.value, null, 2) + "\n") >
+        DW_PRESET_LIMITS.fileBytes
+      )
+        throw invalid("预设文件超过 1 MB 上限。");
+      await this.write(parsed.value);
+    });
+  }
+
   delete(id: string): Promise<{ id: string }> {
     return this.exclusive(async () => {
       await this.load(id);
-      await mkdir(this.trashDirectory, { recursive: true });
-      await rename(
-        this.filePath(id),
-        join(this.trashDirectory, `${id}.${this.now()}.json`)
-      );
+      await this.moveToTrash(id);
       return { id };
     });
+  }
+
+  private async moveToTrash(id: string): Promise<void> {
+    await mkdir(this.trashDirectory, { recursive: true });
+    await rename(
+      this.filePath(id),
+      join(this.trashDirectory, `${id}.${this.now()}.json`)
+    );
   }
 
   listTrash(): Promise<DwPresetTrashItem[]> {

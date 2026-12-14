@@ -139,6 +139,8 @@ async function refreshDeviceSyncFeature(
 ): Promise<void> {
   await options.loaders.loadCatalogSnapshot();
   await options.loaders.loadSyncLongBooks?.();
+  options.settingsStore.invalidate("agentTeams");
+  await options.loaders.loadAgentTeamSettings();
   const id = options.view.activeLongBookId.value;
   if (id) await options.loaders.refreshSyncLongBook?.(id);
 }
