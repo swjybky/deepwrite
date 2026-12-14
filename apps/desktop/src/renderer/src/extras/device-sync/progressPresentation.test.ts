@@ -61,6 +61,27 @@ test.each(["uploading", "downloading"] as const)(
   }
 );
 
+test.each([
+  ["team-default:short", "short", "短篇默认团队"],
+  ["book:work", "short", "short"],
+  ["team-binding:work", "夜雨", "《夜雨》的团队绑定"]
+])(
+  "uses the item identity for progress labels on %s",
+  (itemKey, title, expected) => {
+    const view = syncProgressPresentation(
+      status({
+        phase: "transferring",
+        title,
+        titleText: { code: "downloading", params: { itemKey, title } },
+        completed: 0,
+        total: 1
+      }),
+      true
+    );
+    expect(view.detail).toBe(`正在处理：${expected}`);
+  }
+);
+
 test("a partial or failed operation is never presented as fully successful", () => {
   const partial = syncProgressPresentation(
     status({ phase: "partial", title: "1 项未完成", completed: 2, total: 3 }),

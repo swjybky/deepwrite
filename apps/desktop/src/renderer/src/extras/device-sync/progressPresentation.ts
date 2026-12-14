@@ -1,7 +1,7 @@
 import { deviceSyncT } from "./messages";
 import { syncProgressText } from "./displayText";
 import type { SyncStatus } from "@deepwrite/contracts/renderer";
-import { syncPresentation } from "./presentation";
+import { syncItemTitle, syncPresentation } from "./presentation";
 
 const t = deviceSyncT;
 
@@ -11,9 +11,10 @@ export function syncProgressPresentation(status: SyncStatus, pending: boolean) {
     status.progress;
   const first = status.issues.some((issue) => issue.reason === "first-sync");
   const title = syncProgressText(status.progress);
+  const { itemKey, title: itemTitle } = titleText?.params ?? {};
   const currentItem =
-    pending && typeof titleText?.params?.title === "string"
-      ? titleText.params.title
+    pending && typeof itemTitle === "string"
+      ? syncItemTitle({ key: String(itemKey ?? ""), title: itemTitle })
       : undefined;
   const transferring = phase === "transferring" || phase === "applying";
   const determinate =

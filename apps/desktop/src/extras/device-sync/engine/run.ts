@@ -191,6 +191,7 @@ export async function runSync(
       completed,
       total,
       ...syncProgressTitle("readingChanges", {
+        itemKey: key,
         title: initial?.title ?? candidates.get(key)?.[0]?.revision.title ?? key
       })
     };
@@ -274,7 +275,7 @@ export async function runSync(
         total,
         ...syncProgressTitle(
           sameSyncContent(initial, plan.item) ? "uploading" : "downloading",
-          { title: identity.title }
+          { itemKey: key, title: identity.title }
         )
       };
       const result = await transferSyncItem({
