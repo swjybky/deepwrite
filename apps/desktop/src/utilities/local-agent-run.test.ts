@@ -177,13 +177,18 @@ it("rejects a foreign work or hard-linked copy before entering the SDK", async (
 });
 
 it.each(["codex", "claude-code"] as const)(
-  "binds %s to the same short and script MCP tools, including real Core reads and edits",
+  "binds %s to the same short and script tools, with Core reads and deduplicated proposals",
   async (provider) => {
     for (const workType of ["short", "script"] as const) {
       const book = await (workType === "short"
         ? store.createShortBook({ title: "雨夜", genre: "其他" }, root)
         : store.createScriptBook({ title: "夜航", genre: "其他" }, root));
       const workId = book.resource.id;
+      const obsolete = await store.createDraftSection({
+        bookId: workId,
+        title: "旧稿",
+        force: true
+      });
       const mapping = await prepareAntigravityMapping(
         userData,
         { ...instructions, workType, workId },
@@ -223,11 +228,13 @@ it.each(["codex", "claude-code"] as const)(
       };
       sdk.mockImplementationOnce(async (run) => {
         expect(run.cwd).toBe(mapping.cwd);
-        expect(run.tools.map((t) => t.name)).toEqual([
+        expect(run.tools.map((t) => t.name).sort()).toEqual([
+          "create",
+          "delete",
+          "edit",
           "list",
           "read",
           "search",
-          "edit",
           "write"
         ]);
         expect((await run.call("Bash", {})).isError).toBe(true);
@@ -237,12 +244,35 @@ it.each(["codex", "claude-code"] as const)(
         expect(await run.call("write", { append: "夜色", ...target })).toEqual(
           changed
         );
+        const batch = {
+          kind: "draft_section",
+          items: [{ title: "起雾", content: "灯亮了。" }, { title: "天明" }]
+        };
+        const created = await run.call("create", batch);
+        expect(created.isError).toBeFalsy();
+        expect(await run.call("create", batch)).toEqual(created);
+        const remove = { kind: target.kind, id: obsolete.id };
+        const deleted = await run.call("delete", remove);
+        expect(deleted.isError).toBeFalsy();
+        expect(await run.call("delete", remove)).toEqual(deleted);
         run.text("完成");
       });
       const events = await execute(provider, mapping, input);
       expect(
-        events.filter((event) => event.type === "workspace.editor_mutation")
-      ).toHaveLength(1);
+        events
+          .filter((event) => event.type === "workspace.editor_mutation")
+          .map(({ payload }) => payload.mutationTarget)
+      ).toMatchObject([
+        { kind: "expert-draft-file", sectionId: target.id },
+        {
+          kind: "expert-draft-section-creation",
+          sections: [
+            { title: "起雾", bodyContent: "灯亮了。" },
+            { title: "天明" }
+          ]
+        },
+        { kind: "expert-draft-section-deletion", sectionId: obsolete.id }
+      ]);
       expect(events.at(-1)).toMatchObject({
         type: "agent.completed",
         payload: { content: "完成" }
@@ -310,6 +340,7 @@ it.each(["codex", "claude-code"] as const)(
       expect(run.prompt).toContain("Prior edit");
       expect(run.tools.map((item) => item.name).sort()).toEqual([
         "create",
+        "delete",
         "edit",
         "list",
         "propose_continuity_commit",

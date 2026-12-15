@@ -435,7 +435,7 @@ it("starts a long Antigravity run with the current profile, scoped materials and
     workType: "long",
     workId: longWorkspace.bookId,
     instructions: expect.stringMatching(/^Custom synthetic long instructions/u),
-    rules: expect.stringContaining("propose_continuity_commit"),
+    rules: expect.stringMatching(/delete.*propose_continuity_commit/u),
     members: [
       expect.objectContaining({ id: "chapter_writer", mcp: true }),
       expect.objectContaining({ id: "draft_reviewer", mcp: false })
@@ -831,6 +831,11 @@ it.each([
         readFile(join(cwd, ".agents", "rules", "deepwrite.md"), "utf8")
       ]);
     const [instructions, rules] = await readInstructions();
+    for (const text of [instructions, rules]) {
+      expect(text).toContain("kind=draft_section");
+      expect(text).toContain("items");
+      expect(text).toContain("delete");
+    }
     expect(instructions).toContain(delegation);
     expect(rules).toContain(delegation);
     expect(rules).toContain(`  - ${pure.name}: `);
@@ -912,7 +917,7 @@ it("prepares and runs script works with the saved script profile and screenplay 
         instructions: expect.stringMatching(
           /^自定义剧本主提示词[\s\S]*剧本正文必须严格遵守以下格式/u
         ),
-        rules: expect.stringContaining("剧本作品文档")
+        rules: expect.stringMatching(/剧本作品文档[\s\S]*create[\s\S]*delete/u)
       })
     }),
     60_000

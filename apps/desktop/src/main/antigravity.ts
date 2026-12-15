@@ -121,25 +121,35 @@ const copyRules: Record<PromptLocale, string> = {
     "- Bound materials are mapped under `materials/`; exact file paths are listed in the auto-loaded material index rule and the read-only `materials/INDEX.md`. There is no directory-listing tool—never call `read_file` on `materials` or any directory. Use native read and write tools on exact file paths to read or edit copies under `materials/` and `.agents/skills/`. DeepWrite shows a writeback card at the end of the conversation so the user can confirm whether to save back to the source library. The card flags effects on other works and revision conflicts; conflicting changes do not overwrite the source."
 };
 
-const documentRules: Record<
-  PromptLocale,
-  Record<"short" | "script" | "long", string>
-> = {
-  "zh-CN": {
-    short:
-      "- 正文、剧情、人物等作品文档只能用 deepwrite MCP 的 read、edit、write 工具操作。改前先读目标，使用返回的标识和版本；提交提案不等于保存，以审批结果为准。",
-    script:
-      "- 正文、剧情、人物等剧本作品文档只能用 deepwrite MCP 的 read、edit、write 工具操作。改前先读目标，使用返回的标识和版本；提交提案不等于保存，以审批结果为准。",
-    long: "- 作品文档只能用 deepwrite MCP 的 list、read、search 读取；用 create、edit 和 propose_continuity_commit 提交新建、修改和连续性提案。改前先完整读取目标，使用工具返回的标识与版本。工具返回的是提案，不是保存结果；未审批的改动只在本轮工具中可见，以后续审批结果为准。"
-  },
-  "en-US": {
-    short:
-      "- Use only the deepwrite MCP read, edit, and write tools for work documents such as manuscript, plot, and characters. Read the target before editing and use the returned identifiers and revisions. A proposal is not a save; rely on the approval outcome.",
-    script:
-      "- Use only the deepwrite MCP read, edit, and write tools for screenplay documents such as episodes, plot, and characters. Read the target before editing and use the returned identifiers and revisions. A proposal is not a save; rely on the approval outcome.",
-    long: "- Use only the deepwrite MCP list, read, and search tools to read work documents, and create, edit, and propose_continuity_commit to propose changes. Read the full target before editing and use the identifiers and versions from the tools. A tool result is a proposal, not a save; pending changes are visible to the tools only in this turn, so rely on the subsequent approval outcome."
+function documentRules(
+  workType: ExternalAgentMappingWork["workType"],
+  locale: PromptLocale
+): string {
+  const english = locale === "en-US";
+  if (workType === "long") {
+    return english
+      ? "- Use only deepwrite MCP tools for work documents. Use list, read and search to inspect the work. Use create, edit, delete and propose_continuity_commit to submit proposals. Read the full target before editing. Delete only on explicit request after checking the target ID and linked content. Pending changes are visible only in this turn. Rely on the approval outcome before reporting a save."
+      : "- 作品文档只能用 deepwrite MCP 的 list、read、search 读取，用 create、edit、delete 和 propose_continuity_commit 提交新建、修改、删除和连续性提案。改前先完整读取目标，使用工具返回的标识与版本。仅在作者明确要求删除时，核对目标 id 和关联内容后再提交删除。未审批的改动只在本轮工具中可见，保存以审批结果为准。";
   }
-};
+
+  const script = workType === "script";
+  if (english) {
+    const unit = script ? "episode" : "section";
+    return [
+      `- Use only deepwrite MCP tools for ${script ? "screenplay" : "short-fiction"} documents. Use list, read and search to find stable IDs. Read the full target before editing it with edit or its alias write.`,
+      `- Use create with kind=draft_section to add a new ${unit}. Supply meta.title for one or an ordered items array for a batch. Include content and state as needed. The system assigns IDs. Do not rename or overwrite an existing ${unit} to add a new one.`,
+      "- Use create with kind=character only in card layout. In text layout edit character_overview. Creating a plot_stage changes shared structure across short fiction and screenplays and requires an explicit request.",
+      `- Use delete only on explicit request for an existing character card or a whole ${unit} (body and state). Keep at least one ${unit}. Report changes according to the approval outcome.`
+    ].join("\n");
+  }
+  const unit = script ? "剧集" : "小节";
+  return [
+    `- ${script ? "剧本" : "短篇"}作品文档只能通过 deepwrite MCP 操作。用 list、read、search 查询目录、标识和内容。修改已有文档前先完整读取目标，使用 edit 或其别名 write。`,
+    `- 新建${script ? "剧集" : "正文小节"}用 create，指定 kind=draft_section。单个用 meta.title，批量按顺序传 items，可同时用 content 写正文、state 写状态。系统自动分配 id，不要用改名或覆盖已有${unit}来代替新建。`,
+    "- 人物为条目样式时用 create 的 kind=character 新建人物卡，文本样式用 edit 修改 character_overview。用 create 新建 plot_stage 会更改所有短篇和剧本共用的剧情结构，仅在作者明确要求时操作。",
+    `- 仅在作者明确要求删除时使用 delete，可删除已有的人物卡或整个${unit}（含正文和状态），至少保留一个${unit}。所有写入均提交提案，保存以审批结果为准。`
+  ].join("\n");
+}
 
 const restrictionRules: Record<PromptLocale, string> = {
   "zh-CN":
@@ -326,11 +336,12 @@ export function buildExternalAgentMappingPayload(
   const local = channel === "local-sdk";
   const english = promptLocale === "en-US";
   const team = { ...teamRules[promptLocale] };
+  const documents = documentRules(work.workType, promptLocale);
   if (local) {
     team.main = english
       ? "Delegate only to the listed team members. Include needed excerpts for members without tools."
       : "只委派本轮列出的成员。没有作品工具的成员需要你在任务中附上必要的正文和设定。";
-    team.memberTools = documentRules[promptLocale][work.workType];
+    team.memberTools = documents;
     team.memberNoTools = english
       ? "Use only the supplied task and references. Return suggestions to the lead."
       : "仅依据委派内容及提供的参考资料工作，把建议交回主智能体。";
@@ -409,7 +420,7 @@ export function buildExternalAgentMappingPayload(
       ? "Use the mapped references supplied in context. Never use native file or shell tools."
       : "素材与技能副本由宿主自动加载。禁止使用原生文件、终端或命令工具。"
     : copyRules[promptLocale];
-  const rules = `${copies}\n${documentRules[promptLocale][work.workType]}\n${restrictionRules[promptLocale]}\n${replyRules[promptLocale]}${roster}`;
+  const rules = `${copies}\n${documents}\n${restrictionRules[promptLocale]}\n${replyRules[promptLocale]}${roster}`;
   const title = local
     ? "DeepWrite"
     : promptLocale === "zh-CN"

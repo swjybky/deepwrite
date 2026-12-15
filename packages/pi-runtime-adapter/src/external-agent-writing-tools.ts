@@ -55,7 +55,13 @@ export function createExternalAgentWritingTools(
       for (const event of events) emit(event);
       const submitted = events.some(isWriteProposalEvent);
       if (submitted) onProposalSubmitted?.();
-      if (!short || input.writeApprovalMode === "auto-approve" || !submitted)
+      // Long-form edits can stream against the pending proposal overlay.
+      // Deletions need the review outcome before the agent can continue.
+      if (
+        !submitted ||
+        input.writeApprovalMode === "auto-approve" ||
+        (!short && name !== "delete")
+      )
         return { content: result.content };
       onWaitForApproval?.();
       const response = await requestUserInput(
@@ -75,7 +81,7 @@ export function createExternalAgentWritingTools(
         },
         signal
       );
-      short.settle([toolCallId], response.writeApproval);
+      short?.settle([toolCallId], response.writeApproval);
       return {
         content: [
           {

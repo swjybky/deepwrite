@@ -803,7 +803,12 @@ describe("official-agent utility layer", () => {
       expect(payload.model).toBe("gemini-4-neon");
       expect(payload.thoughtLevel).toBe("high");
       expect(payload.fallbackHistory).toContain("user: Earlier question");
-      expect(Array.isArray(payload.mcpTools)).toBe(true);
+      expect(payload.mcpTools).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: "create" }),
+          expect.objectContaining({ name: "delete" })
+        ])
+      );
 
       ws.sendJson({
         v: 1,

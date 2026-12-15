@@ -43,6 +43,7 @@ describe("Antigravity long workspace tools", () => {
     const { runtimes, call } = fixture();
     expect(runtimes.tools.map(({ name }) => name).sort()).toEqual([
       "create",
+      "delete",
       "edit",
       "list",
       "propose_continuity_commit",
@@ -50,7 +51,6 @@ describe("Antigravity long workspace tools", () => {
       "search"
     ]);
     for (const name of [
-      "delete",
       "ask_user_question",
       "web_search",
       "query_linked_material_entries",
@@ -58,6 +58,20 @@ describe("Antigravity long workspace tools", () => {
     ]) {
       expect(() => call(name, {})).toThrow("Invalid DeepWrite tool arguments");
     }
+  });
+
+  it("submits a chapter deletion for impact review without writing to Core", async () => {
+    const { call, longCommandExecutor } = fixture();
+    expect((await call("delete", { id: "chapter_two" })).details).toMatchObject(
+      {
+        kind: "long-mutation-proposal",
+        batch: { operations: [{ type: "chapter.delete", id: "chapter_two" }] },
+        review: { action: "delete", targetId: "chapter_two" }
+      }
+    );
+    expect(
+      new Set(longCommandExecutor.mock.calls.map(([command]) => command.type))
+    ).toEqual(new Set(["long.getWorkspaceIndex"]));
   });
 
   it("returns structure and ledger proposals without making a Core write request", async () => {

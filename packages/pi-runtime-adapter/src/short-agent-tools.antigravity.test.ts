@@ -1,67 +1,219 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   type AgentRuntimeRef,
-  type CommandEnvelope,
-  type CommandResult
+  type ShortWorkspaceSnapshot,
+  type ScriptWorkspaceSnapshot
 } from "@deepwrite/contracts";
 import { createExternalAgentWritingTools } from "./external-agent-writing-tools";
 import { screenplayWorkspace, scriptAgentProfile } from "./index.test-support";
 import type { AgentRunInput, AgentRuntimeEvent } from "./runtime-types";
+import { SHORT_WORKSPACE_TOOL_MANIFEST } from "./short-agent-tools";
+import { shortProfile, shortWorkspace } from "./short-agent-tools.test-support";
+
+function writingReader(
+  workspace: ShortWorkspaceSnapshot | ScriptWorkspaceSnapshot,
+  bookType: "short" | "script"
+): NonNullable<AgentRunInput["writingCommandExecutor"]> {
+  return async ({ id, type, payload }) => {
+    expect(type).toBe("catalog.readWritingWorkspace");
+    expect(payload).toMatchObject({ bookType, bookId: workspace.id });
+    const { query } = payload;
+    const accepted = { status: "accepted" as const, requestId: id };
+    if (query.mode === "index") {
+      return {
+        ...accepted,
+        payload: {
+          mode: "index",
+          title: workspace.title,
+          overview: { id: "character_design", title: "人物" },
+          characterStructure:
+            workspace.characterStructure?.format === "list"
+              ? { format: "list", items: [] }
+              : { format: "text" },
+          plotStages: workspace.plotStages,
+          sections: workspace.expertDraft.sections.map(
+            ({ id, title, wordCountRequirement, body, characterState }) => ({
+              id,
+              title,
+              wordCountRequirement,
+              body: { id: body.documentId, title: body.title },
+              characterState: {
+                id: characterState.documentId,
+                title: characterState.title
+              }
+            })
+          ),
+          createdSections: [],
+          counts: []
+        }
+      };
+    }
+    if (query.mode !== "file") throw new Error("Unexpected workspace search");
+    const file =
+      query.documentId === "character_design"
+        ? workspace.stages.find(
+            ({ stageId }) => stageId === "character_design"
+          )!
+        : workspace.expertDraft.sections[0]!.body;
+    const { revision, content } = file;
+    return {
+      ...accepted,
+      payload: {
+        mode: "file",
+        id: query.documentId,
+        revision,
+        content,
+        length: content.length,
+        characters: content.length
+      }
+    };
+  };
+}
+
+describe("Antigravity short workspace proposals", () => {
+  const workspace = shortWorkspace("draft", { characterList: true });
+  const runtime = {
+    provider: "antigravity",
+    model: "synthetic-model",
+    mode: "provider"
+  } as const;
+  const ids = { sessionId: "session_short_ag", runId: "run_short_ag" };
+  const signal = new AbortController().signal;
+  const input: AgentRunInput = {
+    ...ids,
+    prompt: "整理作品目录",
+    agentProfile: shortProfile(),
+    workspaceContext: { shortWorkspace: workspace },
+    writingCommandExecutor: writingReader(workspace, "short")
+  };
+
+  it("sends create and delete through review and discards rejected changes", async () => {
+    const events: AgentRuntimeEvent[] = [];
+    const review = vi.fn(async ({ toolCallId }: { toolCallId: string }) => ({
+      ...ids,
+      requestId: toolCallId,
+      answers: [],
+      writeApproval: {
+        items: [
+          {
+            title: "目录",
+            status: "rejected" as const,
+            toolCallIds: [toolCallId]
+          }
+        ]
+      }
+    }));
+    const tools = createExternalAgentWritingTools(
+      { ...input, writeApprovalMode: "request-approval" },
+      runtime,
+      review,
+      (event) => events.push(event)
+    );
+    await tools.execute(
+      "create",
+      "new",
+      {
+        kind: "draft_section",
+        meta: { title: "雾灯", after_id: "section-1" },
+        content: "灯亮了。",
+        state: "夜晚"
+      },
+      signal
+    );
+    await tools.execute(
+      "delete",
+      "remove",
+      { kind: "draft_section", id: "section-2" },
+      signal
+    );
+    expect(review.mock.calls.map(([request]) => request)).toMatchObject([
+      { source: "write_approval", writeApproval: { toolCallIds: ["new"] } },
+      { source: "write_approval", writeApproval: { toolCallIds: ["remove"] } }
+    ]);
+    expect(
+      events
+        .filter((event) => event.type === "workspace.editor_mutation")
+        .map((event) => event.payload.mutationTarget)
+    ).toMatchObject([
+      {
+        kind: "expert-draft-section-creation",
+        afterSectionId: "section-1",
+        sections: [
+          {
+            title: "雾灯",
+            bodyContent: "灯亮了。",
+            characterStateContent: "夜晚"
+          }
+        ]
+      },
+      { kind: "expert-draft-section-deletion", sectionId: "section-2" }
+    ]);
+    const listed = await tools.execute("list", "list", {}, signal);
+    expect(listed.content[0]).toMatchObject({
+      text: expect.stringContaining("第二节")
+    });
+    expect(listed.content[0]).not.toMatchObject({
+      text: expect.stringContaining("雾灯")
+    });
+  });
+
+  it("keeps the shared plot confirmation and restricts deletion to supported objects", async () => {
+    const events: AgentRuntimeEvent[] = [];
+    const decline = vi.fn(async () => ({
+      ...ids,
+      requestId: "plot",
+      answers: []
+    }));
+    const tools = createExternalAgentWritingTools(
+      { ...input, writeApprovalMode: "auto-approve" },
+      runtime,
+      decline,
+      (event) => events.push(event)
+    );
+    await tools.execute(
+      "create",
+      "plot",
+      { kind: "plot_stage", meta: { title: "尾声", description: "回收线索" } },
+      signal
+    );
+    expect(decline).toHaveBeenCalledWith(
+      expect.objectContaining({ source: "plot_structure_change" }),
+      signal
+    );
+    await expect(
+      tools.execute(
+        "delete",
+        "invalid",
+        { kind: "plot_stage", id: "plot_design" },
+        signal
+      )
+    ).rejects.toThrow("Invalid DeepWrite tool arguments");
+    await tools.execute(
+      "create",
+      "card",
+      { kind: "character", meta: { title: "林舟" }, content: "船长。" },
+      signal
+    );
+    expect(
+      events.filter((event) => event.type === "workspace.editor_mutation")
+    ).toMatchObject([
+      {
+        payload: {
+          mutationTarget: {
+            kind: "character-structure",
+            mutation: { type: "createItem", title: "林舟" },
+            initialContent: "船长。"
+          }
+        }
+      }
+    ]);
+  });
+});
 
 describe("Antigravity script workspace tools", () => {
   it("reads and proposes edits through the authorized script workspace reader", async () => {
     const workspace = screenplayWorkspace();
     const episode = workspace.expertDraft.sections[0]!;
-    const originalBody = episode.body.content;
-    const writingCommandExecutor = vi.fn(
-      async (command: CommandEnvelope): Promise<CommandResult> => {
-        if (command.type !== "catalog.readWritingWorkspace") {
-          throw new Error(`Unexpected command: ${command.type}`);
-        }
-        expect(command.payload.bookType).toBe("script");
-        expect(command.payload.bookId).toBe(workspace.id);
-        if (command.payload.query.mode === "index") {
-          return {
-            status: "accepted",
-            requestId: command.id,
-            payload: {
-              mode: "index",
-              title: workspace.title,
-              overview: { id: "character_design", title: "人物" },
-              characterStructure: { format: "text" },
-              plotStages: workspace.plotStages,
-              sections: workspace.expertDraft.sections.map((section) => ({
-                id: section.id,
-                title: section.title,
-                wordCountRequirement: section.wordCountRequirement,
-                body: {
-                  id: section.body.documentId,
-                  title: section.body.title
-                },
-                characterState: {
-                  id: section.characterState.documentId,
-                  title: section.characterState.title
-                }
-              })),
-              createdSections: [],
-              counts: []
-            }
-          };
-        }
-        return {
-          status: "accepted",
-          requestId: command.id,
-          payload: {
-            mode: "file",
-            id: episode.body.documentId,
-            revision: episode.body.revision,
-            content: originalBody,
-            length: originalBody.length,
-            characters: originalBody.length
-          }
-        };
-      }
-    );
     const runtime: AgentRuntimeRef = {
       provider: "antigravity",
       model: "synthetic-model",
@@ -90,7 +242,7 @@ describe("Antigravity script workspace tools", () => {
       promptLocale: "zh-CN",
       writeApprovalMode: "request-approval",
       scriptAgentProfile: scriptAgentProfile(),
-      writingCommandExecutor,
+      writingCommandExecutor: writingReader(workspace, "script"),
       workspaceContext: { scriptWorkspace: workspace }
     };
     const tools = createExternalAgentWritingTools(
@@ -99,13 +251,14 @@ describe("Antigravity script workspace tools", () => {
       requestUserInput,
       (event) => events.push(event)
     );
-    expect(tools.tools.map(({ name }) => name)).toEqual([
-      "list",
-      "read",
-      "search",
-      "edit",
-      "write"
-    ]);
+    expect(tools.tools.map(({ name }) => name).sort()).toEqual(
+      [
+        ...SHORT_WORKSPACE_TOOL_MANIFEST.unified,
+        "list",
+        "search",
+        "write"
+      ].sort()
+    );
     const signal = new AbortController().signal;
     const listed = await tools.execute("list", "call_list", {}, signal);
     expect(listed.content[0]).toMatchObject({ type: "text" });

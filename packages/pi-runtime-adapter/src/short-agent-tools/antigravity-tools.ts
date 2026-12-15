@@ -3,6 +3,7 @@ import { Check } from "typebox/value";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { AgentRunInput, AgentUserInputRequester } from "../runtime-types";
 import {
+  SHORT_WORKSPACE_TOOL_MANIFEST,
   buildScriptWorkspaceTools,
   buildShortWorkspaceTools,
   createScriptWorkspaceToolSharedState,
@@ -55,9 +56,13 @@ export function buildAntigravityShortTools(
         sharedState,
         includeAskUserQuestion: false
       });
-  const [read, edit] = workspaceTools.filter(
-    ({ name }) => name === "read" || name === "edit"
+  // Share the ordinary agent's document tools and proposal state. Auxiliary
+  // tools (materials, skills, questions) are handled by the external host.
+  const documentTools = workspaceTools.filter(({ name }) =>
+    SHORT_WORKSPACE_TOOL_MANIFEST.unified.some((allowed) => allowed === name)
   );
+  const read = documentTools.find(({ name }) => name === "read");
+  const edit = documentTools.find(({ name }) => name === "edit");
   if (!read || !edit)
     throw new Error(
       isScript
@@ -126,7 +131,7 @@ export function buildAntigravityShortTools(
     label: "Write document",
     description: `Submit new or replacement text for an existing document via the edit proposal tool. ${edit.description}`
   };
-  const tools = [list, read, search, edit, write];
+  const tools = [list, ...documentTools, search, write];
   return {
     tools: tools.map(({ name, description, parameters }) => ({
       name,

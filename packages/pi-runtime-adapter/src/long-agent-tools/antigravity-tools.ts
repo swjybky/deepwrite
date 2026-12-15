@@ -11,6 +11,7 @@ const ALLOWED_TOOLS = new Set([
   "search",
   "create",
   "edit",
+  "delete",
   "propose_continuity_commit"
 ]);
 

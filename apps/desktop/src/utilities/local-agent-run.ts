@@ -198,19 +198,12 @@ function writingTools(
   const call: LocalSdkRun["call"] = (name, args) => {
     if (signal.aborted || !host.tools.some((tool) => tool.name === name))
       return Promise.resolve(message("Inactive tool."));
-    const key = [
-      "edit",
-      "write",
-      "create",
-      "propose_continuity_commit"
-    ].includes(name)
-      ? permitKey(name === "write" ? "edit" : name, args)
-      : undefined;
+    const key = permitKey(name === "write" ? "edit" : name, args);
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(89_000)]);
     const task = queue.then(async () => {
       // A blocked edit can be followed by a read and the same edit in one
       // batch. Only earlier calls that actually submitted a proposal count.
-      const duplicate = key && mutations.get(key);
+      const duplicate = mutations.get(key);
       if (duplicate) return duplicate;
       if (deadline.aborted) return message("Inactive tool.");
       const toolCallId = createId("local_tool");
@@ -254,7 +247,7 @@ function writingTools(
             )
           : message("DeepWrite could not complete this tool call.");
       }
-      if (key && submitted) mutations.set(key, response);
+      if (submitted) mutations.set(key, response);
       return response;
     });
     queue = task.then(

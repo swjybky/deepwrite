@@ -341,7 +341,10 @@ try {
 | 动作 | 短篇与剧本 | 长篇 |
 | --- | --- | --- |
 | 找到并读取文档 | `list`、`read`、`search` | `list`、`read`、`search` |
-| 写作、改稿、连续性 | `edit`、`write` | `create`、`edit`、`propose_continuity_commit` |
+| 新建、修改、删除 | `create`、`edit`、`write`（`edit` 的别名）、`delete` | `create`、`edit`、`delete` |
+| 连续性提交 | — | `propose_continuity_commit` |
+
+短篇小节和剧集支持单个或按顺序批量新建。短篇与剧本沿用普通模型的人物卡和共用剧情结构权限。所有删除均走现有提案流程，按对话的审批设置处理，长篇保留关联影响检查。
 
 素材、技能和团队在工作目录准备时自动加载，不扩充上述 MCP 工具表。禁止给模型使用 SDK 原生 `Read`、`Bash`、`Glob`、`Grep`、`Write`、`Edit`、Shell、补丁或同等文件与命令能力。不得因正文工具与原生工具同名而放行错误的调用。
 

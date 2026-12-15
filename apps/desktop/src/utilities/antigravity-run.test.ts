@@ -14,7 +14,8 @@ import { join } from "node:path";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import type {
   AgentRunInput,
-  AgentRuntimeEvent
+  AgentRuntimeEvent,
+  PiAgentRuntimeAdapter
 } from "@deepwrite/pi-runtime-adapter";
 import {
   documentExecutor,
@@ -127,7 +128,7 @@ function fixture() {
     model: "synthetic-model"
   } as const;
   const broker = {
-    waitForUserInput: vi.fn(() => {
+    waitForUserInput: vi.fn<PiAgentRuntimeAdapter["waitForUserInput"]>(() => {
       throw new Error("Approval may not block ACP");
     })
   };
@@ -155,6 +156,89 @@ function fixture() {
   };
 }
 
+const permit = (
+  connection: Pick<AcpConnection, "onPermission">,
+  name: string,
+  kind: string,
+  toolCallId: string,
+  rawInput: object
+) =>
+  connection.onPermission!({
+    sessionId: "native-long",
+    toolCall: { name, kind, toolCallId, rawInput },
+    options: [
+      { kind: "allow_once", optionId: "allow" },
+      { kind: "reject_once", optionId: "reject" }
+    ]
+  });
+
+it.each(["request-approval", "auto-approve"] as const)(
+  "routes authorized chapter deletion through the selected approval mode (%s)",
+  async (writeApprovalMode) => {
+    const f = fixture();
+    const toolCallId = "delete-chapter";
+    const args = { id: "chapter_one" };
+    f.broker.waitForUserInput.mockImplementationOnce(
+      async ({ sessionId, runId, requestId }) => ({
+        sessionId,
+        runId,
+        requestId,
+        answers: [],
+        writeApproval: {
+          items: [
+            {
+              title: "Chapter one",
+              status: "rejected",
+              toolCallIds: [toolCallId]
+            }
+          ]
+        }
+      })
+    );
+    let response: unknown;
+    answerPrompt.mockImplementationOnce(async (connection) => {
+      const [{ call, tools }] = vi.mocked(openAntigravityMcp).mock.calls[0]!;
+      expect(tools.some(({ name }) => name === "delete")).toBe(true);
+      await permit(
+        connection,
+        "mcp_deepwrite_delete",
+        "other",
+        toolCallId,
+        args
+      );
+      response = await call("delete", args);
+      return { stopReason: "end_turn" };
+    });
+    const events = await f.run({ writeApprovalMode });
+    expect(
+      events.filter(({ type }) => type === "long.mutation_proposal")
+    ).toMatchObject([
+      {
+        payload: { toolCallId, review: { action: "delete", targetId: args.id } }
+      }
+    ]);
+    const requests = events.filter(
+      ({ type }) => type === "agent.user_input_requested"
+    );
+    if (writeApprovalMode === "request-approval") {
+      expect(requests).toMatchObject([
+        {
+          payload: {
+            source: "write_approval",
+            writeApproval: { toolCallIds: [toolCallId] }
+          }
+        }
+      ]);
+      expect(response).toMatchObject({
+        content: [{ text: expect.stringContaining("rejected") }]
+      });
+    } else {
+      expect(requests).toHaveLength(0);
+      expect(f.broker.waitForUserInput).not.toHaveBeenCalled();
+    }
+  }
+);
+
 it.each(["request-approval", "auto-approve"] as const)(
   "streams a chapter proposal without waiting for approval (%s)",
   async (writeApprovalMode) => {
@@ -163,29 +247,15 @@ it.each(["request-approval", "auto-approve"] as const)(
     const results: unknown[] = [];
     answerPrompt.mockImplementationOnce(async (connection) => {
       const [{ call, tools }] = vi.mocked(openAntigravityMcp).mock.calls[0]!;
-      expect(tools.some(({ name }) => name === "delete")).toBe(false);
-      const permit = (
-        name: string,
-        kind: string,
-        toolCallId: string,
-        rawInput: object
-      ) =>
-        connection.onPermission!({
-          sessionId: "native-long",
-          toolCall: { name, kind, toolCallId, rawInput },
-          options: [
-            { kind: "allow_once", optionId: "allow" },
-            { kind: "reject_once", optionId: "reject" }
-          ]
-        });
+      expect(tools.some(({ name }) => name === "edit")).toBe(true);
       expect(
-        await permit("write_file", "edit", "native-edit", {
+        await permit(connection, "write_file", "edit", "native-edit", {
           path: "chapters/a.md"
         })
       ).toEqual({ outcome: { outcome: "selected", optionId: "reject" } });
       const invoke = async (name: string, id: string, args: object) => {
         expect(
-          await permit(`mcp_deepwrite_${name}`, "other", id, args)
+          await permit(connection, `mcp_deepwrite_${name}`, "other", id, args)
         ).toEqual({ outcome: { outcome: "selected", optionId: "allow" } });
         results.push(await call(name, args));
       };
