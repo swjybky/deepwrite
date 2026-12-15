@@ -174,7 +174,11 @@ async function captureInMain(inspectPort, timeoutMs) {
   return typeof value === "string" ? Buffer.from(value, "base64") : undefined;
 }
 
-export function resolveBackupDialogPaths(layout, options) {
+export function resolveBackupDialogPaths(
+  layout,
+  options,
+  command = "backup-paths"
+) {
   if (options.clear) {
     return { savePath: null, openPath: null };
   }
@@ -194,10 +198,10 @@ export function resolveBackupDialogPaths(layout, options) {
   if (Object.keys(payload).length === 0) {
     throw new CliError(
       "cli.missing_args",
-      "backup-paths 需要 --save <路径>、--open <路径> 或 --clear。",
+      `${command} 需要 --save <路径>、--open <路径> 或 --clear。`,
       {
         nextSteps: [
-          "例如：pnpm -s dwtest ui backup-paths --save backups/test.dwbackup.zip"
+          `例如：pnpm -s dwtest ui ${command} --save backups/test.zip`
         ]
       }
     );
@@ -363,21 +367,28 @@ export async function runUi(layout, command, options) {
       case "reload":
         await page.reload({ waitUntil: "domcontentloaded" });
         return { reloaded: page.url() };
-      case "backup-paths": {
-        const payload = resolveBackupDialogPaths(layout, options);
+      case "backup-paths":
+      case "share-paths": {
+        const payload = resolveBackupDialogPaths(layout, options, command);
+        const service = command === "share-paths" ? "bookShare" : "localBackup";
         if (payload.savePath) {
           await mkdir(dirname(payload.savePath), { recursive: true });
         }
-        await page.evaluate(async (input) => {
-          const api = globalThis.deepwrite?.localBackup?.setTestDialogPaths;
-          if (typeof api !== "function") {
-            throw new Error(
-              "window.deepwrite.localBackup.setTestDialogPaths 不可用"
-            );
-          }
-          await api(input);
-        }, payload);
-        return { backupPaths: payload };
+        await page.evaluate(
+          async ({ service, input }) => {
+            const api = globalThis.deepwrite?.[service]?.setTestDialogPaths;
+            if (typeof api !== "function") {
+              throw new Error(
+                `window.deepwrite.${service}.setTestDialogPaths 不可用`
+              );
+            }
+            await api(input);
+          },
+          { service, input: payload }
+        );
+        return service === "bookShare"
+          ? { sharePaths: payload }
+          : { backupPaths: payload };
       }
       default:
         throw new CliError(
