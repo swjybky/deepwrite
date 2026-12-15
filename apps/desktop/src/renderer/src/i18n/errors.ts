@@ -101,6 +101,15 @@ export function formatError(error: unknown, fallback: string): string {
   }
   const payload = getErrorPayload(error);
   if (payload) {
+    if (payload.code === "local_backup.plot_stage_limit") {
+      const { count, limit } = payload.details ?? {};
+      return typeof count === "number" && typeof limit === "number"
+        ? t("components.storageSettingsPanel.errPlotStageLimit", {
+            count,
+            limit
+          })
+        : fallback;
+    }
     if (payload.code === "session.prompt_budget_exceeded") {
       const { inputTokens, maxInputTokens, budgetTokens } =
         payload.details ?? {};

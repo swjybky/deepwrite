@@ -44,6 +44,7 @@ const _LocalBackupErrorCodeSchema = z.enum([
   "local_backup.busy",
   "local_backup.workspace_required",
   "local_backup.insufficient_space",
+  "local_backup.plot_stage_limit",
   "local_backup.inconsistent_project",
   "local_backup.invalid_archive",
   "local_backup.checksum_mismatch",
