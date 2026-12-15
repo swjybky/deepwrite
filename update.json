@@ -2,18 +2,20 @@
   "schemaVersion": 1,
   "enabled": true,
   "channel": "stable",
-  "version": "2.0.2",
-  "title": "DeepWrite 2.0.2",
-  "publishedAt": "2026-12-12T11:04:42Z",
+  "version": "2.0.3",
+  "title": "DeepWrite 2.0.3",
+  "publishedAt": "2026-12-15T07:09:56Z",
   "releaseNotes": [
-    "智能体团队新增「团队使用说明」，可在对话中让主智能体生成或调整，修改前逐项审阅；附加的技能优先于团队使用说明。",
-    "长篇新增内置预设陪写团队，团队成员可选择 DW 预设的具体模式。",
-    "章节编辑器支持分卷分组与批量编辑，并加强自动分卷解析。",
-    "新增正文流式朗读与作品分享；空闲会话可在其他会话运行时归档。",
-    "优化启动与流式输出性能，修复退出卡住、窗口无响应及编辑审阅中断后无法继续发送等问题。"
+    "可在「设置 → 实验性功能」中启用本机 Codex 或 Claude Code，用于短篇、剧本和长篇写作。",
+    "创作空间支持新建分组、拖动作品和调整分组顺序。再次打开时会保留折叠状态。",
+    "双端同步支持 DW 预设和自建智能体团队，并保留作品绑定团队的顺序。在团队模式下输入 #，可按团队查找和点名成员。",
+    "Antigravity 支持添加和切换多个账号。点击对话框下方的用量指示器，可查看上下文用量和账号额度。",
+    "外部智能体可通过 HTTP MCP 从本机或局域网接入。修复了写作时新建、删除内容与工作区审批设置不一致的问题。",
+    "修复了长篇章节已读判断和修改重试问题，改善了混合模型团队调用工具时的兼容性。",
+    "DeepWrite 免费模型可用于写书和聊天。在「更多功能」中，仅「聊天」支持免费模型。"
   ],
   "mandatory": false,
   "minimumSupportedVersion": "1.0.0",
-  "releasePage": "https://github.com/swjybky/deepwrite/releases/tag/v2.0.2",
+  "releasePage": "https://github.com/swjybky/deepwrite/releases/tag/v2.0.3",
   "feedUrl": "https://github.com/swjybky/deepwrite/releases/latest/download"
 }
