@@ -1,4 +1,5 @@
-import { getErrorPayload } from "../i18n/errors";
+import { useSourceImageTransfer } from "./useSourceImageTransfer";
+import { importBookImages } from "../utils/bookImageImport";
 import { nextTick, onBeforeUnmount, watch } from "vue";
 import { createScopedTranslator } from "../i18n";
 import { uiMessage } from "../ui-feedback";
@@ -13,7 +14,6 @@ import {
   registerTextMenuExtension,
   type TextMenuHistory
 } from "./nativeTextContextMenu";
-import { deepwriteApi } from "../api/deepwrite";
 
 const t = createScopedTranslator("components.bookImages");
 
@@ -78,59 +78,25 @@ export function useBookImageInsertion(options: {
     });
 
     async function insert(): Promise<void> {
-      try {
-        const api = deepwriteApi()?.bookImages;
-        if (!api) {
-          uiMessage.error(t("failed"));
-          return;
+      const images = await importBookImages(current!.book);
+      if (!images.length) return;
+      if (!sameDocument()) uiMessage.warning(t("changed"));
+      else {
+        const edit = bookImageInsertionEdit(snapshot, offset, images);
+        options.applyEdit(edit);
+        await nextTick();
+        if (preview?.isConnected && options.documentKey() === documentKey) {
+          const caret = edit.start + edit.text.length;
+          richMarkdownEditorAt(preview)?.select(caret, caret);
         }
-        const result = await api.pick({ book: current!.book });
-        if (result.status === "cancelled") return;
-        if (result.images.length) {
-          if (!sameDocument()) uiMessage.warning(t("changed"));
-          else {
-            const edit = bookImageInsertionEdit(
-              snapshot,
-              offset,
-              result.images
-            );
-            options.applyEdit(edit);
-            await nextTick();
-            if (preview?.isConnected && options.documentKey() === documentKey) {
-              const caret = edit.start + edit.text.length;
-              richMarkdownEditorAt(preview)?.select(caret, caret);
-            }
-          }
-        }
-        if (result.rejected.length) {
-          const files = result.rejected
-            .map(({ name, code }) => {
-              const reason =
-                code === "book_image.unsupported_format"
-                  ? t("unsupported")
-                  : code === "book_image.too_large"
-                    ? t("tooLarge")
-                    : code === "book_image.invalid_dimensions"
-                      ? t("dimensions")
-                      : t("failed");
-              return t("rejectedFile", { name, reason });
-            })
-            .join(t("rejectedSeparator"));
-          uiMessage.warning(t("rejected", { files }));
-        }
-      } catch (cause) {
-        const error = getErrorPayload(cause);
-        const message =
-          error?.code === "book_image.too_large"
-            ? error.message
-            : error?.code === "book_image.unsupported_format"
-              ? t("unsupported")
-              : error?.code === "book_image.invalid_dimensions"
-                ? t("dimensions")
-                : t("failed");
-        uiMessage.error(message);
       }
     }
   }
-  return { handleContextMenu };
+  return {
+    handleContextMenu,
+    handleTransfer: useSourceImageTransfer({
+      ...options,
+      context: () => context.value
+    })
+  };
 }

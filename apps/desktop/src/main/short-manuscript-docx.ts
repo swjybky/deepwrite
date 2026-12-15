@@ -45,7 +45,8 @@ function wordImageParagraph(
 export function buildDocxDocument(
   title: string,
   sections: ReadonlyArray<{ title: string; content: string }>,
-  assets: ManuscriptImageAssets = new Map()
+  assets: ManuscriptImageAssets = new Map(),
+  showSectionHeadings = true
 ): Buffer {
   const images = new Map(
     [...assets].map(([path, asset], index) => [
@@ -61,7 +62,9 @@ export function buildDocxDocument(
   const body = [
     wordParagraph(title, "Title"),
     ...sections.flatMap((section) => [
-      wordParagraph(section.title, "Heading1"),
+      ...(showSectionHeadings
+        ? [wordParagraph(section.title, "Heading1")]
+        : []),
       // Use paragraph formatting instead of source blank lines or indentation.
       ...normalizeText(section.content)
         .split("\n")
@@ -105,5 +108,10 @@ export function buildDocx(
     ...input,
     format: "docx"
   });
-  return buildDocxDocument(validated.title, validated.sections, assets);
+  return buildDocxDocument(
+    validated.title,
+    validated.sections,
+    assets,
+    validated.book.projectType !== "wemedia"
+  );
 }

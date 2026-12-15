@@ -129,7 +129,7 @@ export function createCharacterFixture(bookType: "short" | "script" = "short") {
     holdFirstSave: false,
     configure(context) {
       const book = context.catalog.catalogBook(BOOK_ID)!;
-      if (book.bookType === "academic") {
+      if (book.bookType === "wemedia" || book.bookType === "academic") {
         throw new Error("Expected creative book");
       }
       book.characterStructure = { format: "list", items: [] };

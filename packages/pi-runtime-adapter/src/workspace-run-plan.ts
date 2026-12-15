@@ -116,6 +116,7 @@ export function planWorkspaceRun(
       firstTurn ||
       (input.agentProfile && shortWorkspace) ||
       (input.scriptAgentProfile && scriptWorkspace) ||
+      input.workspaceContext?.wemediaWorkspace ||
       (input.academicAgentProfile && academicWorkspace)
         ? buildRuntimeUserMessageContent(input)
         : longAgentRefreshesDesignContextOnLaterTurns(

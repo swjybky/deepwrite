@@ -1,3 +1,4 @@
+import { useBookImageContext } from "./bookImageContext";
 import { onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
 import type { MarkdownSourceEdit } from "../utils/bookImageInsertion";
 import type { RichMarkdownOptions } from "../utils/richMarkdown/editor";
@@ -24,6 +25,7 @@ export function useEditableMarkdownPreview(
   host: Ref<HTMLElement | null>,
   label: () => string
 ) {
+  const context = useBookImageContext();
   const ready = ref(false);
   let disposed = false;
   let editor:
@@ -33,6 +35,7 @@ export function useEditableMarkdownPreview(
     | undefined;
   const options = (): RichMarkdownOptions => ({
     ...props,
+    book: context.value?.book,
     label: label(),
     edit: (edit) => emit("edit", edit),
     composing: (value) => emit("compositionChange", value),
@@ -52,6 +55,7 @@ export function useEditableMarkdownPreview(
       props.content,
       props.editable,
       props.documentKey,
+      context.value,
       props.resolveImage,
       props.annotateHeadings,
       props.maxLength,

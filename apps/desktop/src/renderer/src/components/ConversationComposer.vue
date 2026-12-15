@@ -92,6 +92,7 @@ const props = defineProps<{
     | WorkspaceAgentId
     | LongAgentId
     | AcademicAgentId
+    | "wemedia"
     | MysteryAgentId
     | undefined;
   agentWorkspaceType: AgentTeamWorkspaceType | undefined;

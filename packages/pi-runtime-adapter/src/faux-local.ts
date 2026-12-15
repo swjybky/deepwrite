@@ -10,6 +10,7 @@ export const DEEPWRITE_FAUX_RUNTIME: AgentRuntimeRef = {
 export function buildLocalThinking(input: AgentRunInput): string {
   const title = input.workspaceContext?.activeResource?.title ?? "未命名资源";
   if (
+    input.workspaceContext?.wemediaWorkspace ||
     (
       input.workspaceContext?.shortWorkspace ??
       input.workspaceContext?.scriptWorkspace ??
@@ -34,6 +35,7 @@ export function buildLocalWritingResponse(input: AgentRunInput): string {
   const active = input.workspaceContext?.activeResource;
   const request = input.prompt.replace(/\s+/g, " ").slice(0, 220);
   if (
+    input.workspaceContext?.wemediaWorkspace ||
     (
       input.workspaceContext?.shortWorkspace ??
       input.workspaceContext?.scriptWorkspace ??

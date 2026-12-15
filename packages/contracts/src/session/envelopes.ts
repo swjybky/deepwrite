@@ -69,6 +69,10 @@ import {
   type LongWorldbuildingFileProposalPayload
 } from "./long-proposals";
 import {
+  WeMediaWorkspaceMutationPayloadSchema,
+  type WeMediaWorkspaceMutationPayload
+} from "../wemedia-workspace";
+import {
   AcademicWorkspaceMutationPayloadSchema,
   type AcademicWorkspaceMutationPayload
 } from "./academic-proposals";
@@ -229,6 +233,12 @@ export const LongLedgerCommitProposalEventEnvelopeSchema =
     payload: LongLedgerCommitProposalPayloadSchema
   }).superRefine(validateAgentEventContext);
 
+export const WeMediaWorkspaceMutationEventEnvelopeSchema =
+  EnvelopeBaseSchema.extend({
+    type: z.literal("wemedia.workspace_mutation"),
+    payload: WeMediaWorkspaceMutationPayloadSchema
+  }).superRefine(validateAgentEventContext);
+
 export const AcademicWorkspaceMutationEventEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("academic.workspace_mutation"),
@@ -384,6 +394,10 @@ export type LongChapterWriteProposalEventEnvelope = Envelope<
 export type LongLedgerCommitProposalEventEnvelope = Envelope<
   LongLedgerCommitProposalPayload,
   "long.ledger_commit_proposal"
+>;
+export type WeMediaWorkspaceMutationEventEnvelope = Envelope<
+  WeMediaWorkspaceMutationPayload,
+  "wemedia.workspace_mutation"
 >;
 export type AcademicWorkspaceMutationEventEnvelope = Envelope<
   AcademicWorkspaceMutationPayload,

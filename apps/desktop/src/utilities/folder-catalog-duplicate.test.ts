@@ -137,7 +137,7 @@ describe("FolderCatalogStore duplicateProject", () => {
     const snapshot = await store.snapshot();
     const source = snapshot.books.find(({ id }) => id === created.resource.id)!;
     const copy = snapshot.books.find(({ id }) => id === first.projectId)!;
-    if (source.bookType === "academic" || copy.bookType === "academic") {
+    if (!("draft" in source) || !("draft" in copy)) {
       throw new Error("Expected creative books");
     }
 

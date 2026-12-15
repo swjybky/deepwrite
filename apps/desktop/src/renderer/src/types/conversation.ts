@@ -62,6 +62,7 @@ export interface AgentEditProposal {
   workspaceId: string;
   stageId:
     | ShortWorkspaceStageId
+    | "wemedia"
     | "academic"
     | "library"
     | "long-worldbuilding"
@@ -216,6 +217,9 @@ export interface AgentEditProposal {
   provisionalExpertSection?: boolean;
   /** Stable item id for a same-run character create-then-write proposal. */
   provisionalCharacterItemId?: string;
+  wemediaMutationTarget?: import("@deepwrite/contracts").WeMediaMutationTarget;
+  wemediaBaseProjectRevision?: number;
+  wemediaAppliedProjectRevision?: number;
   academicMutationTarget?: AcademicMutationTarget;
   academicBaseProjectRevision?: number;
 }

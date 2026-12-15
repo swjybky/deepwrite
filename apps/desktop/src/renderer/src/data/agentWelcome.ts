@@ -1,3 +1,4 @@
+import { wm } from "../i18n/weMedia";
 import { builtinWelcomeShortcuts } from "../i18n/builtinLabels";
 import { academicTreeT } from "../components/academic/academicTreeLabels";
 import { createScopedTranslator } from "../i18n";
@@ -15,6 +16,7 @@ import type {
   WorkspaceAgentId
 } from "@deepwrite/contracts";
 import {
+  DEFAULT_WEMEDIA_AGENT_WELCOME_SHORTCUTS,
   DEFAULT_ACADEMIC_AGENT_WELCOME_SHORTCUTS,
   DEFAULT_MYSTERY_AGENT_WELCOME_SHORTCUTS,
   DEFAULT_SCRIPT_AGENT_WELCOME_SHORTCUTS,
@@ -140,6 +142,7 @@ export function resolveAgentWelcome(
     | WorkspaceAgentId
     | LongAgentId
     | AcademicAgentId
+    | "wemedia"
     | MysteryAgentId
     | undefined,
   libraryDomain?: LibraryAgentDomain,
@@ -150,6 +153,16 @@ export function resolveAgentWelcome(
     | readonly string[],
   workspaceType: AgentTeamWorkspaceType = "short"
 ): AgentWelcomeContent {
+  if (agentId && workspaceType === "wemedia")
+    return withWelcomeShortcuts(
+      {
+        title: wm("agent"),
+        description: wm("agentDesc"),
+        questions: builtinWelcomeShortcuts("wemedia")
+      },
+      welcomeShortcuts,
+      DEFAULT_WEMEDIA_AGENT_WELCOME_SHORTCUTS
+    );
   if (agentId && workspaceType === "academic") {
     const base = ACADEMIC_AGENT_WELCOME_CONTENT[agentId as AcademicAgentId];
     if (base) {

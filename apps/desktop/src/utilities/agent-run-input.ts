@@ -119,6 +119,9 @@ export function createAgentRunInput(
     ...(payload.longAgentProfile
       ? { longAgentProfile: payload.longAgentProfile }
       : {}),
+    ...(payload.wemediaAgentProfile
+      ? { wemediaAgentProfile: payload.wemediaAgentProfile }
+      : {}),
     ...(payload.academicAgentProfile
       ? { academicAgentProfile: payload.academicAgentProfile }
       : {}),
@@ -127,6 +130,7 @@ export function createAgentRunInput(
       : {}),
     ...((payload.workspaceContext?.shortWorkspace ||
       payload.workspaceContext?.scriptWorkspace ||
+      payload.workspaceContext?.wemediaWorkspace ||
       payload.workspaceContext?.academicWorkspace) &&
     context
       ? { writingCommandExecutor: createCoreCommandExecutor(context) }

@@ -264,7 +264,8 @@ export interface BuildSpawnSubagentToolInput {
   buildChildTools: (
     onContextCompacted?: (
       listener: (removedToolCallIds?: readonly string[]) => void
-    ) => void
+    ) => void,
+    subagentRunId?: string
   ) => AgentTool[];
   /** Titles the parent's work can be referenced by, with the read tool locator each one maps to. */
   listReferenceTargets?: (signal?: AbortSignal) => Promise<DwReferenceTarget[]>;

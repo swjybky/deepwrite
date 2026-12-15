@@ -53,6 +53,7 @@ export function bookTemplateReferenceError(
     return null;
   }
   if (
+    configuration.workspaceType !== "wemedia" &&
     configuration.defaultPlotStageIds.some(
       (id) => !catalog.creativePlotStages.some((stage) => stage.id === id)
     )

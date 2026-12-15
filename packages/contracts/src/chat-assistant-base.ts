@@ -18,6 +18,7 @@ const ChatAssistantProjectTypeSchema = z.enum([
   "short",
   "script",
   "long",
+  "wemedia",
   "academic"
 ]);
 

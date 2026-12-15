@@ -457,6 +457,7 @@ export function useWorkspaceResourceCoordinator(
     const book = catalog.findBook(document.workspaceId);
     if (
       !book ||
+      book.bookType === "wemedia" ||
       book.bookType === "academic" ||
       book.characterStructure.format !== "list"
     ) {

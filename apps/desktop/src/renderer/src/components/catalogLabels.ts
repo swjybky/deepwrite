@@ -3,6 +3,11 @@ import type { TranslationKey } from "../i18n/messages";
 
 // These keys are persisted contract values, not translated UI text.
 const genreKeys: Readonly<Record<string, TranslationKey>> = {
+  行业分析: "workspace.wemedia.industry",
+  观点评论: "workspace.wemedia.opinion",
+  干货教程: "workspace.wemedia.tutorial",
+  人物故事: "workspace.wemedia.profile",
+  产品评测: "workspace.wemedia.review",
   世情: "components.catalogLabels.socialFiction",
   追妻: "components.catalogLabels.romanticReconciliation",
   科幻: "components.catalogLabels.scienceFiction",

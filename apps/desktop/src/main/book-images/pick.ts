@@ -7,6 +7,8 @@ import {
   BOOK_IMAGE_MAX_DIMENSION,
   BOOK_IMAGE_MAX_SELECTION,
   BookImagesWriteResultSchema,
+  BookImagesImportBuffersInputSchema,
+  type BookImagesImportBuffersInput,
   type BookImagesPickInput,
   type BookImagesPickResult,
   type BookImagesWriteInput
@@ -76,6 +78,19 @@ export async function prepareBookImage(
   } finally {
     await handle.close();
   }
+  return prepareBookImageBuffer(bytes, path, decoder, convertWebp);
+}
+export async function prepareBookImageBuffer(
+  bytes: Buffer,
+  name: string,
+  decoder: ImageDecoder = nativeImage.createFromBuffer,
+  convertWebp: WebpConverter = decodeWebpToPng
+): Promise<BookImagesWriteInput["images"][number]> {
+  if (bytes.length === 0 || bytes.length > BOOK_IMAGE_MAX_BYTES)
+    throw new BookImageError(
+      "book_image.too_large",
+      "单张图片不得超过 20 MB。"
+    );
   let mimeType;
   try {
     mimeType = identifyImage(bytes);
@@ -125,7 +140,7 @@ export async function prepareBookImage(
   return {
     bytes: stored.toString("base64"),
     ext: mimeType === "image/jpeg" ? "jpg" : "png",
-    baseName: basename(path, extname(path)).slice(0, 512)
+    baseName: basename(name, extname(name)).slice(0, 512)
   };
 }
 
@@ -154,17 +169,48 @@ export async function pickBookImages(
       "book_image.too_large",
       nativeText("bookImageSelectionLimit")
     );
+  return saveSelection(
+    input,
+    core,
+    selected.filePaths.map((path) => ({
+      name: basename(path),
+      prepare: () => prepareBookImage(path)
+    }))
+  );
+}
+export async function importBookImageBuffers(
+  input: BookImagesImportBuffersInput,
+  core: BookImageCore
+): Promise<BookImagesPickResult> {
+  const { book, images } = BookImagesImportBuffersInputSchema.parse(input);
+  return saveSelection(
+    { book },
+    core,
+    images.map(({ name, bytes }) => ({
+      name,
+      prepare: () => prepareBookImageBuffer(Buffer.from(bytes), name)
+    }))
+  );
+}
+async function saveSelection(
+  input: BookImagesPickInput,
+  core: BookImageCore,
+  selection: {
+    name: string;
+    prepare: () => ReturnType<typeof prepareBookImage>;
+  }[]
+): Promise<BookImagesPickResult> {
   const images: BookImagesWriteInput["images"] = [];
   const rejected: Extract<
     BookImagesPickResult,
     { status: "saved" }
   >["rejected"] = [];
-  for (const path of selected.filePaths) {
+  for (const { name, prepare } of selection) {
     try {
-      images.push(await prepareBookImage(path));
+      images.push(await prepare());
     } catch (error) {
       rejected.push({
-        name: basename(path).slice(0, 512),
+        name: name.slice(0, 512),
         code:
           error instanceof BookImageError
             ? error.code

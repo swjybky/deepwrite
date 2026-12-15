@@ -116,6 +116,7 @@ export function resolvePortableToolSchemaProfile(
   return workspaceContext?.shortWorkspace ||
     workspaceContext?.scriptWorkspace ||
     workspaceContext?.longWorkspace ||
+    workspaceContext?.wemediaWorkspace ||
     workspaceContext?.academicWorkspace ||
     workspaceContext?.mysteryWorkspace
     ? "writing-workspace"

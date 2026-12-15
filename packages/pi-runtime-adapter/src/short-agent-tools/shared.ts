@@ -305,7 +305,7 @@ export function draftUnitLabel(input: BuildWritingWorkspaceToolsInput): string {
 }
 
 export function replaceText(
-  input: BuildWritingWorkspaceToolsInput,
+  input: Pick<BuildWritingWorkspaceToolsInput, "promptLocale">,
   current: string,
   replacements: Array<{ original_text: string; new_text: string }>
 ): { next?: string; count: number; error?: string } {

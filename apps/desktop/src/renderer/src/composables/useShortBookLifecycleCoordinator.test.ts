@@ -75,7 +75,7 @@ function fixtureBook(
 }
 
 function fixtureDocument(book: Book): WorkspaceDocument {
-  if (book.bookType === "academic") {
+  if (book.bookType === "wemedia" || book.bookType === "academic") {
     throw new Error("Expected creative book fixture");
   }
   const section = book.draft.sections[0]!;
@@ -377,7 +377,8 @@ describe("useShortBookLifecycleCoordinator", () => {
     harness.coordinator.openBookBindings(harness.target);
     harness.prepareBookMutation.mockImplementationOnce(async () => {
       const changed = fixtureBook("book-1", 5);
-      if (changed.bookType === "academic") throw new Error("incorrect fixture");
+      if (changed.bookType === "wemedia" || changed.bookType === "academic")
+        throw new Error("incorrect fixture");
       changed.linkedSkillIdsByKind.general = ["external-skill"];
       harness.books.set("book-1", changed);
       return true;

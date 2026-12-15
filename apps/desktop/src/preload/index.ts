@@ -43,9 +43,13 @@ import {
 } from "./agent-teams-api";
 import { contextBridge, ipcRenderer } from "electron";
 import type {
+  WeMediaAgentId,
   AcademicAgentId,
+  WeMediaAgentSettings,
   AcademicAgentSettings,
+  WeMediaAgentSettingsInput,
   AcademicAgentSettingsInput,
+  WeMediaBook,
   AcademicBook,
   AppAlertSnapshot,
   Book,
@@ -60,6 +64,7 @@ import type {
   CatalogReadDocumentInput,
   CatalogReadDocumentResult,
   CatalogSnapshot,
+  CreateWeMediaBookInput,
   CreateAcademicBookInput,
   CreateAcademicReferenceCardInput,
   CreateAcademicReferenceCardResult,
@@ -104,6 +109,7 @@ import type {
   MoveDraftSectionResult,
   MoveLibraryEntryInput,
   MoveLibraryEntryResult,
+  MutateWeMediaStagesInput,
   MutateAcademicFrameworkInput,
   MutateAcademicManuscriptInput,
   MutateAcademicManuscriptResult,
@@ -255,6 +261,11 @@ function createScriptBook(
   return callCommand<ScriptBook | null>("catalog.createScriptBook", input);
 }
 
+function createWeMediaBook(
+  input: CreateWeMediaBookInput
+): Promise<WeMediaBook | null> {
+  return callCommand<WeMediaBook | null>("catalog.createWeMediaBook", input);
+}
 function createAcademicBook(
   input: CreateAcademicBookInput
 ): Promise<AcademicBook | null> {
@@ -306,6 +317,13 @@ function mutateCharacterStructure(
   });
 }
 
+function mutateWeMediaStages(
+  input: MutateWeMediaStagesInput
+): Promise<WeMediaBook> {
+  return callCommand<WeMediaBook>("catalog.mutateWeMediaStages", input, {
+    resourceId: input.bookId
+  });
+}
 function mutateAcademicFramework(
   input: MutateAcademicFrameworkInput
 ): Promise<AcademicBook> {
@@ -539,16 +557,32 @@ function resetLongAgents(rawAgentId?: LongAgentId): Promise<LongAgentSettings> {
   );
 }
 
+function listWeMediaAgents(): Promise<WeMediaAgentSettings> {
+  return callCommand<WeMediaAgentSettings>("wemediaAgents.list");
+}
 function listAcademicAgents(): Promise<AcademicAgentSettings> {
   return callCommand<AcademicAgentSettings>("academicAgents.list");
 }
 
+function saveWeMediaAgents(
+  settings: WeMediaAgentSettingsInput
+): Promise<WeMediaAgentSettings> {
+  return callCommand<WeMediaAgentSettings>("wemediaAgents.save", settings);
+}
 function saveAcademicAgents(
   settings: AcademicAgentSettingsInput
 ): Promise<AcademicAgentSettings> {
   return callCommand<AcademicAgentSettings>("academicAgents.save", settings);
 }
 
+function resetWeMediaAgents(
+  rawAgentId?: WeMediaAgentId
+): Promise<WeMediaAgentSettings> {
+  return callCommand<WeMediaAgentSettings>(
+    "wemediaAgents.reset",
+    rawAgentId ? { agentId: rawAgentId } : {}
+  );
+}
 function resetAcademicAgents(
   rawAgentId?: AcademicAgentId
 ): Promise<AcademicAgentSettings> {
@@ -723,6 +757,10 @@ const api: DeepWriteApi = {
     createBookFromTemplate,
     index: getCatalogIndex,
     readDocument: readCatalogDocument,
+    readWeMediaWorkspace: (input) =>
+      callCommand("catalog.readWeMediaWorkspace", input, {
+        resourceId: input.bookId
+      }),
     readWritingContext,
     writeWritingContext,
     snapshot: getCatalogSnapshot,
@@ -730,6 +768,9 @@ const api: DeepWriteApi = {
     saveDraftRecovery,
     createShortBook,
     createScriptBook,
+    createWeMediaBook,
+    createWeMediaBookAtPath: (input) =>
+      callCommand<WeMediaBook | null>("catalog.createWeMediaBookAtPath", input),
     createAcademicBook,
     createLibrary,
     updateLibrary,
@@ -738,6 +779,7 @@ const api: DeepWriteApi = {
     updateBook,
     mutateCharacterStructure,
     mutatePlotStructure,
+    mutateWeMediaStages,
     mutateAcademicFramework,
     createAcademicReferenceCard,
     updateAcademicReferenceCard,
@@ -780,6 +822,11 @@ const api: DeepWriteApi = {
     list: listLongAgents,
     save: saveLongAgents,
     reset: resetLongAgents
+  },
+  wemediaAgents: {
+    list: listWeMediaAgents,
+    save: saveWeMediaAgents,
+    reset: resetWeMediaAgents
   },
   academicAgents: {
     list: listAcademicAgents,

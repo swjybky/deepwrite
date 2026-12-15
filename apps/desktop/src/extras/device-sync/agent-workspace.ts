@@ -15,8 +15,8 @@ import {
   type SyncWorkspacePort
 } from "@deepwrite/contracts";
 
-type SharedType = "short" | "script" | "long";
-const sharedTypes = ["short", "script", "long"] as const;
+const sharedTypes = ["short", "script", "long", "wemedia"] as const;
+type SharedType = (typeof sharedTypes)[number];
 interface TeamSyncPort {
   list(): Promise<AgentTeamCatalogSnapshot>;
   applySyncedTeam(
@@ -49,7 +49,9 @@ function bookType(item: SyncItem): SharedType | undefined {
     manifest &&
     typeof manifest === "object" &&
     "bookType" in manifest &&
-    (manifest.bookType === "short" || manifest.bookType === "script")
+    (manifest.bookType === "short" ||
+      manifest.bookType === "script" ||
+      manifest.bookType === "wemedia")
   )
     return manifest.bookType;
   return undefined;

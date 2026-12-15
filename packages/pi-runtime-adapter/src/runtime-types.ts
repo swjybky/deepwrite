@@ -8,6 +8,8 @@ import type {
 import type { LibraryManagementCommandExecutor } from "./library-management-runtime";
 import type { TeamManagementCommandExecutor } from "./team-management-runtime";
 import type {
+  WeMediaAgentProfile,
+  WeMediaWorkspaceMutationPayload,
   AcademicAgentProfile,
   AcademicWorkspaceMutationPayload,
   AgentContextCompactionPayload,
@@ -78,6 +80,7 @@ export interface AgentRunInput {
   agentProfile?: ShortWorkspaceAgentProfile;
   scriptAgentProfile?: ScriptWorkspaceAgentProfile;
   longAgentProfile?: LongAgentProfile;
+  wemediaAgentProfile?: WeMediaAgentProfile;
   academicAgentProfile?: AcademicAgentProfile;
   mysteryAgentProfile?: MysteryAgentProfile;
   subagentDefinitions?: ShortAgentSubagentDefinition[];
@@ -448,6 +451,12 @@ export type AgentRuntimeEvent =
         summary: string;
         runtime: AgentRuntimeRef;
       };
+    }
+  | {
+      type: "wemedia.workspace_mutation";
+      runId: string;
+      sessionId: string;
+      payload: Omit<WeMediaWorkspaceMutationPayload, "sessionId" | "runId">;
     }
   | {
       type: "academic.workspace_mutation";

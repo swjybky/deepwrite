@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { wm, stageLabel } from "../i18n/weMedia";
 import { genreLabel } from "./catalogLabels";
 import { DEFAULT_ACADEMIC_FRAMEWORK_STAGES } from "@deepwrite/contracts/renderer";
 import { createScopedTranslator } from "../i18n";
@@ -38,17 +39,24 @@ const options = computed(() =>
     label: t("valueValue", {
       arg0: item.configuration.name,
       arg1:
-        item.configuration.workspaceType === "academic"
-          ? academicTreeT("academicWork")
-          : item.configuration.workspaceType === "short"
-            ? t("shortStory")
-            : t("screenplay")
+        item.configuration.workspaceType === "wemedia"
+          ? wm("type")
+          : item.configuration.workspaceType === "academic"
+            ? academicTreeT("academicWork")
+            : item.configuration.workspaceType === "short"
+              ? t("shortStory")
+              : t("screenplay")
     })
   }))
 );
 const stageSummary = computed(() => {
   const config = configuration.value;
   if (!config) return "";
+  if (config.workspaceType === "wemedia")
+    return config.stages
+      .filter((s) => s.enabled)
+      .map((s) => stageLabel(s))
+      .join(wm("stageSeparator"));
   if (config.workspaceType === "academic") {
     return config.defaultFrameworkStageIds
       .map((id) => {
@@ -134,6 +142,16 @@ function submit() {
     return;
   }
   const selectedConfig = selected.value.configuration;
+  if (selectedConfig.workspaceType === "wemedia") {
+    emit("submit", {
+      workspaceType: "wemedia",
+      genre: selectedConfig.genre,
+      title: title.value.trim(),
+      templateId: selected.value.id,
+      linkedAgentTeamIds: selectedConfig.linkedAgentTeamIds
+    });
+    return;
+  }
   if (selectedConfig.workspaceType === "academic") {
     emit("submit", {
       workspaceType: "academic",
@@ -218,11 +236,13 @@ function submit() {
               </dt>
               <dd>
                 {{
-                  configuration.workspaceType === "academic"
-                    ? academicTreeT("academicWork")
-                    : configuration.workspaceType === "short"
-                      ? t("shortStory")
-                      : t("screenplay")
+                  configuration.workspaceType === "wemedia"
+                    ? wm("type")
+                    : configuration.workspaceType === "academic"
+                      ? academicTreeT("academicWork")
+                      : configuration.workspaceType === "short"
+                        ? t("shortStory")
+                        : t("screenplay")
                 }}
               </dd>
               <template v-if="configuration.workspaceType === 'academic'">
@@ -236,22 +256,26 @@ function submit() {
               <template v-else>
                 <dt>{{ t("genre") }}</dt>
                 <dd>{{ genreLabel(configuration.genre) }}</dd>
-                <dt>
-                  {{ t("characterStyle") }}
-                </dt>
-                <dd>
-                  {{
-                    configuration.characterFormat === "text"
-                      ? t("textStyle")
-                      : t("entryStyle")
-                  }}
-                </dd>
+                <template v-if="configuration.workspaceType !== 'wemedia'"
+                  ><dt>
+                    {{ t("characterStyle") }}
+                  </dt>
+                  <dd>
+                    {{
+                      configuration.characterFormat === "text"
+                        ? t("textStyle")
+                        : t("entryStyle")
+                    }}
+                  </dd></template
+                >
               </template>
               <dt>
                 {{
-                  configuration.workspaceType === "academic"
-                    ? academicTreeT("zoneFramework")
-                    : t("plotStages")
+                  configuration.workspaceType === "wemedia"
+                    ? wm("structure")
+                    : configuration.workspaceType === "academic"
+                      ? academicTreeT("zoneFramework")
+                      : t("plotStages")
                 }}
               </dt>
               <dd>{{ stageSummary }}</dd>

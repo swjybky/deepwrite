@@ -63,6 +63,10 @@ export interface BookAgentTeamChoice {
 
 export type CreateCreativeBookPayload = BookAgentTeamChoice &
   (
+    | ({
+        workspaceType: "wemedia";
+        templateId?: string;
+      } & import("@deepwrite/contracts").CreateWeMediaBookInput)
     | ({ workspaceType: "short"; templateId?: string } & CreateShortBookInput)
     | ({ workspaceType: "script"; templateId?: string } & CreateScriptBookInput)
     | ({
@@ -113,7 +117,7 @@ export interface ExportShortDialogModule {
   kind: "export-short";
   bookId: string;
   bookTitle: string;
-  workspaceType: "short" | "script";
+  workspaceType: "short" | "script" | "wemedia";
   submitting: boolean;
 }
 
@@ -404,6 +408,10 @@ export interface WorkspaceDialogLayerEmits {
   deleteBook: [bookId: string];
   closePlotStructure: [];
   openBookRename: [bookId: string];
+  weMediaStageMutation: [
+    mutation: import("@deepwrite/contracts").WeMediaStageMutation,
+    completion: DialogMutationCompletion
+  ];
   plotStructureMutation: [
     mutation: PlotStructureMutation,
     completion: DialogMutationCompletion

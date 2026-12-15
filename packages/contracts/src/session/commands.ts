@@ -11,6 +11,7 @@ import {
   ExternalAgentSelectionSchema
 } from "./external-agent";
 import { PromptLocaleSchema } from "../prompt-locale";
+import { WeMediaAgentProfileSchema } from "../wemedia-agent-settings";
 import { AcademicAgentProfileSchema } from "../academic-agent-settings";
 import { LibraryAgentProfileSchema } from "../library-agent";
 import {
@@ -131,6 +132,7 @@ export const SessionPromptCommandPayloadSchema = z
       !value.workspaceContext?.shortWorkspace &&
       !value.workspaceContext?.scriptWorkspace &&
       !value.workspaceContext?.longWorkspace &&
+      !value.workspaceContext?.wemediaWorkspace &&
       !value.workspaceContext?.academicWorkspace &&
       !value.workspaceContext?.mysteryWorkspace
     ) {
@@ -138,7 +140,7 @@ export const SessionPromptCommandPayloadSchema = z
         code: "custom",
         path: ["agentTeamMode"],
         message:
-          "Agent team mode requires a short, script, long, academic or mystery workspace."
+          "Agent team mode requires a short, script, long, wemedia, academic or mystery workspace."
       });
     }
   });
@@ -265,6 +267,7 @@ export const AgentPromptCommandPayloadSchema =
     agentProfile: ShortWorkspaceAgentProfileSchema.optional(),
     scriptAgentProfile: ScriptWorkspaceAgentProfileSchema.optional(),
     longAgentProfile: LongAgentProfileSchema.optional(),
+    wemediaAgentProfile: WeMediaAgentProfileSchema.optional(),
     academicAgentProfile: AcademicAgentProfileSchema.optional(),
     mysteryAgentProfile: MysteryAgentProfileSchema.optional(),
     libraryManagement: LibraryManagementRuntimeContextSchema.optional(),
@@ -305,6 +308,7 @@ export const AgentPromptCommandPayloadSchema =
           "External agent runtime must match the active work and cannot use a DeepWrite model."
       });
     }
+    const wemediaWorkspace = value.workspaceContext?.wemediaWorkspace;
     const academicWorkspace = value.workspaceContext?.academicWorkspace;
     const mysteryWorkspace = value.workspaceContext?.mysteryWorkspace;
     if (
@@ -315,6 +319,7 @@ export const AgentPromptCommandPayloadSchema =
         (shortWorkspace && value.agentProfile) ||
         (scriptWorkspace && value.scriptAgentProfile) ||
         (longWorkspace && value.longAgentProfile) ||
+        (wemediaWorkspace && value.wemediaAgentProfile) ||
         (academicWorkspace && value.academicAgentProfile) ||
         (mysteryWorkspace && value.mysteryAgentProfile)
       )
@@ -323,7 +328,7 @@ export const AgentPromptCommandPayloadSchema =
         code: "custom",
         path: ["subagentDefinitions"],
         message:
-          "Subagent definitions require a short, script, long, academic or mystery workspace and its agent profile."
+          "Subagent definitions require a short, script, long, wemedia, academic or mystery workspace and its agent profile."
       });
     }
     for (const management of [value.libraryManagement, value.teamManagement]) {
@@ -332,13 +337,15 @@ export const AgentPromptCommandPayloadSchema =
       const expectedBookId =
         scope.bookType === "long"
           ? longWorkspace?.bookId
-          : scope.bookType === "academic"
-            ? academicWorkspace?.id
-            : scope.bookType === "mystery"
-              ? mysteryWorkspace?.bookId
-              : scope.bookType === "script"
-                ? scriptWorkspace?.id
-                : shortWorkspace?.id;
+          : scope.bookType === "wemedia"
+            ? wemediaWorkspace?.id
+            : scope.bookType === "academic"
+              ? academicWorkspace?.id
+              : scope.bookType === "mystery"
+                ? mysteryWorkspace?.bookId
+                : scope.bookType === "script"
+                  ? scriptWorkspace?.id
+                  : shortWorkspace?.id;
       if (expectedBookId !== scope.bookId)
         context.addIssue({
           code: "custom",
@@ -452,6 +459,14 @@ export const AgentPromptCommandPayloadSchema =
             "Long workspace agent profile must match the active long-form agent."
         });
       }
+    }
+    if (Boolean(wemediaWorkspace) !== Boolean(value.wemediaAgentProfile)) {
+      context.addIssue({
+        code: "custom",
+        path: ["wemediaAgentProfile"],
+        message:
+          "WeMedia workspace context and agent profile must be provided together."
+      });
     }
     if (Boolean(academicWorkspace) !== Boolean(value.academicAgentProfile)) {
       context.addIssue({

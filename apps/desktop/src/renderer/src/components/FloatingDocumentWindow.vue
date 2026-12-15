@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSourceImageTransfer } from "../composables/useSourceImageTransfer";
 import {
   computed,
   nextTick,
@@ -11,7 +12,6 @@ import type { TextViewMode } from "@deepwrite/contracts";
 import { createScopedTranslator, locale } from "../i18n";
 import {
   provideBookImageContext,
-  useBookImageContext,
   useBookImageResolver
 } from "../composables/bookImageContext";
 import {
@@ -72,7 +72,7 @@ const emit = defineEmits<{
   updateRect: [rect: FloatingDocumentRect];
 }>();
 
-provideBookImageContext(() => {
+const bookImageContext = provideBookImageContext(() => {
   const source = props.window.source;
   if (source.kind === "long") {
     return { book: { projectType: "long", projectId: source.bookId } };
@@ -91,8 +91,13 @@ provideBookImageContext(() => {
     : undefined;
 });
 
-const bookImageContext = useBookImageContext();
-const resolveImage = useBookImageResolver();
+const resolveImage = useBookImageResolver(bookImageContext);
+const transferImage = useSourceImageTransfer({
+  context: () => bookImageContext.value,
+  documentKey: () => props.window.key,
+  content: () => session.content.value,
+  applyEdit: applyPreviewEdit
+});
 
 const editorInput = ref<HTMLTextAreaElement | null>(null);
 const previewHost = ref<HTMLElement | null>(null);
@@ -668,6 +673,9 @@ onBeforeUnmount(() => {
           t('editorAriaLabel', { title: session.displayTitle.value })
         "
         spellcheck="false"
+        @paste="transferImage"
+        @dragover="transferImage"
+        @drop="transferImage"
         @beforeinput="handleEditorBeforeInput"
         @input="handleEditorInput"
         @compositionstart="handleEditorCompositionStart"

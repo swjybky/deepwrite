@@ -44,6 +44,7 @@ function shortAgentLabel(
   document: WorkspaceDocument,
   settings: readonly WorkspaceAgentSettings[]
 ): string | undefined {
+  if (document.workspaceType === "wemedia") return builtinAgentLabel("wemedia");
   if (document.workspaceType === "academic") {
     return builtinAgentLabel("academic");
   }

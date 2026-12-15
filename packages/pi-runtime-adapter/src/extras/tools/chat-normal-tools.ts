@@ -10,16 +10,18 @@ import {
   page
 } from "./chat-tool-helpers";
 function projectSummaries(context: ChatAssistantRuntimeSnapshot) {
-  const shortAndScript = context.catalog.books.map((book) => ({
+  const catalogBooks = context.catalog.books.map((book) => ({
     project_type: book.bookType,
     project_id: book.id,
     title: book.title,
     genre: book.bookType === "academic" ? book.subtype : book.genre,
     status: book.status,
     stage_count:
-      book.bookType === "academic"
-        ? book.frameworkStages.filter((stage) => stage.enabled).length + 2
-        : book.plotStages.filter((stage) => stage.enabled).length + 2,
+      book.bookType === "wemedia"
+        ? book.stages.filter((stage) => stage.enabled).length
+        : book.bookType === "academic"
+          ? book.frameworkStages.filter((stage) => stage.enabled).length + 2
+          : book.plotStages.filter((stage) => stage.enabled).length + 2,
     updated_at: book.updatedAt
   }));
   const long = context.longBooks.map((book) => ({
@@ -31,7 +33,7 @@ function projectSummaries(context: ChatAssistantRuntimeSnapshot) {
     stage_count: 5,
     updated_at: book.updatedAt
   }));
-  return [...shortAndScript, ...long];
+  return [...catalogBooks, ...long];
 }
 
 function librarySummaries(
@@ -58,11 +60,12 @@ export function buildNormalTools(
   const listProjects = defineTool({
     name: "list_creation_projects",
     label: "列出创作项目",
-    description: "列出本机登记的短篇、剧本和长篇项目元数据，不返回任何正文。",
+    description:
+      "列出本机登记的短篇、剧本、长篇、学术作品和自媒体文项目元数据，不返回任何正文。",
     parameters: Type.Object({
       query: Type.Optional(Type.String({ maxLength: 200 })),
       project_type: Type.Optional(
-        StringEnum(["short", "script", "long", "academic"] as const)
+        StringEnum(["short", "script", "long", "academic", "wemedia"] as const)
       ),
       cursor: Type.Optional(Type.String({ maxLength: 32 })),
       limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 }))
@@ -86,7 +89,8 @@ export function buildNormalTools(
         "short",
         "script",
         "long",
-        "academic"
+        "academic",
+        "wemedia"
       ] as const),
       project_id: Type.String({ minLength: 1, maxLength: 512 })
     }),
@@ -114,6 +118,19 @@ export function buildNormalTools(
           candidate.bookType === params.project_type
       );
       if (!book) return textResult("未找到指定创作项目。");
+      if (book.bookType === "wemedia") {
+        return jsonResult({
+          project_type: book.bookType,
+          project_id: book.id,
+          title: book.title,
+          genre: book.genre,
+          status: book.status,
+          updated_at: book.updatedAt,
+          stages: book.stages.filter((stage) => stage.enabled),
+          linked_material_ids_by_kind: book.linkedMaterialIdsByKind,
+          linked_skill_ids_by_kind: book.linkedSkillIdsByKind
+        });
+      }
       if (book.bookType === "academic") {
         return jsonResult({
           project_type: "academic",

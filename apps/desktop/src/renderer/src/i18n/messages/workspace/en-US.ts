@@ -1,3 +1,4 @@
+import wemedia from "../../../../../localization/wemedia/en-US";
 import selection from "./en-US-selection";
 import builtins from "./en-US-builtins";
 import conversations from "./en-US-conversations";
@@ -8,6 +9,7 @@ import novels from "./en-US-novels";
 import proposals from "./en-US-proposals";
 
 export default {
+  wemedia,
   selection,
   builtins,
   ...conversations,

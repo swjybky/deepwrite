@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   BUILTIN_TEAM_BASIC_LONG_DEFAULT_ID,
   BUILTIN_TEAM_LONG_PRESET_COMPANION_ID,
+  DEFAULT_WEMEDIA_AGENT_TEAM_SETTINGS,
   DEFAULT_ACADEMIC_AGENT_TEAM_SETTINGS,
   DEFAULT_AGENT_TEAM_SETTINGS,
   DEFAULT_LONG_AGENT_TEAM_SETTINGS,
@@ -58,12 +59,18 @@ afterEach(async () => {
 });
 
 describe("AgentTeamConfigStore", () => {
-  it("creates five disabled default profiles (including academic and mystery teams) and persists version six", async () => {
+  it("enables only the article team on first launch and persists version seven", async () => {
     const root = await temporaryRoot();
     const snapshot = await new AgentTeamConfigStore(root).list();
 
-    expect(snapshot.enabledTeamIds).toEqual({});
-    expect(snapshot.teams).toHaveLength(7);
+    expect(snapshot.enabledTeamIds).toEqual({
+      wemedia: profileOfType(snapshot, "wemedia").id
+    });
+    expect(snapshot.teams).toHaveLength(8);
+    expect(profileOfType(snapshot, "wemedia")).toMatchObject({
+      name: "默认自媒体团队",
+      settings: DEFAULT_WEMEDIA_AGENT_TEAM_SETTINGS
+    });
     expect(profileOfType(snapshot, "short")).toMatchObject({
       name: "默认短篇团队",
       settings: DEFAULT_AGENT_TEAM_SETTINGS
@@ -84,6 +91,27 @@ describe("AgentTeamConfigStore", () => {
       isBuiltin: true
     });
     expect(builtinLongTeam.settings.teams[0]!.subagents).toHaveLength(9);
+    const members = profileOfType(snapshot, "wemedia").settings.teams[0]!
+      .subagents;
+    expect(members.map((m) => m.id)).toEqual([
+      "topic_researcher",
+      "outline_hook_architect",
+      "article_drafter",
+      "fact_tone_reviewer",
+      "article_polisher"
+    ]);
+    expect(members.every((m) => m.enabled)).toBe(true);
+    expect(members[3]).toMatchObject({
+      agentMode: "pure-read",
+      webSearchMode: "off"
+    });
+    expect(members.map((m) => m.webSearchMode)).toEqual([
+      "inherit",
+      "off",
+      "off",
+      "off",
+      "off"
+    ]);
     const academicTeam = profileOfType(snapshot, "academic");
     expect(academicTeam).toMatchObject({
       name: "默认学术团队",
@@ -111,7 +139,7 @@ describe("AgentTeamConfigStore", () => {
       JSON.parse(
         await readFile(join(root, "config", "agent-team-profiles.json"), "utf8")
       )
-    ).toMatchObject({ version: 6, enabledTeamIds: {} });
+    ).toMatchObject({ version: 7, enabledTeamIds: {} });
   });
 
   it("smoothly upgrades a version 5 catalog by appending 默认学术团队 and 默认剧本杀团队 without altering existing teams or enabledTeamIds", async () => {
@@ -150,7 +178,11 @@ describe("AgentTeamConfigStore", () => {
     const snapshot = await new AgentTeamConfigStore(root).list();
     expect(snapshot.enabledTeamIds).toEqual({ short: "team_short_existing" });
     expect(snapshot.teams.slice(0, 3)).toMatchObject(v5Payload.teams);
-    expect(snapshot.teams).toHaveLength(7);
+    expect(snapshot.teams).toHaveLength(8);
+    expect(profileOfType(snapshot, "wemedia")).toMatchObject({
+      name: "默认自媒体团队",
+      settings: DEFAULT_WEMEDIA_AGENT_TEAM_SETTINGS
+    });
     const academic = profileOfType(snapshot, "academic");
     expect(academic.name).toBe("默认学术团队");
     expect(
@@ -160,7 +192,7 @@ describe("AgentTeamConfigStore", () => {
     const disk = JSON.parse(
       await readFile(join(config, "agent-team-profiles.json"), "utf8")
     );
-    expect(disk.version).toBe(6);
+    expect(disk.version).toBe(7);
   });
 
   it("migrates each legacy type into its own enabled team without deleting sources", async () => {
@@ -270,6 +302,7 @@ describe("AgentTeamConfigStore", () => {
       "默认短篇团队",
       "默认剧本团队",
       "默认长篇团队",
+      "默认自媒体团队",
       "默认学术团队",
       "默认剧本杀团队",
       "基础长篇默认团队",
@@ -334,9 +367,42 @@ describe("AgentTeamConfigStore", () => {
       JSON.parse(
         await readFile(join(config, "agent-team-profiles.json"), "utf8")
       ).version
-    ).toBe(6);
+    ).toBe(7);
   });
 
+  it("seeds WeMedia once for v6 without restoring previously deleted teams", async () => {
+    const root = await temporaryRoot();
+    const config = join(root, "config");
+    await mkdir(config);
+    await writeFile(
+      join(config, "agent-team-profiles.json"),
+      JSON.stringify({
+        version: 6,
+        enabledTeamIds: {},
+        teams: [
+          {
+            id: "team_short_1",
+            name: "已有团队",
+            workspaceType: "short",
+            settings: DEFAULT_AGENT_TEAM_SETTINGS
+          }
+        ]
+      })
+    );
+    const store = new AgentTeamConfigStore(root);
+    const snapshot = await store.list();
+    expect(
+      snapshot.teams.filter((t) => !t.isBuiltin).map((t) => t.workspaceType)
+    ).toEqual(["short", "wemedia"]);
+    const team = profileOfType(snapshot, "wemedia");
+    await store.setEnabled({ teamId: team.id, enabled: true });
+    expect((await store.resolve("wemedia", "wemedia")).members).toHaveLength(5);
+    await store.setEnabled({ teamId: team.id, enabled: false });
+    await store.delete({ teamId: team.id });
+    expect(
+      (await store.list()).teams.some((t) => t.workspaceType === "wemedia")
+    ).toBe(false);
+  });
   it("auto-seeds a disabled mystery team when upgrading a v5 three-team catalog without recreating after deletion", async () => {
     const root = await temporaryRoot();
     const config = join(root, "config");
@@ -537,6 +603,7 @@ describe("AgentTeamConfigStore", () => {
     });
 
     expect(result.enabledTeamIds).toEqual({
+      wemedia: profileOfType(initial, "wemedia").id,
       short: secondShort.id,
       long: long.id
     });

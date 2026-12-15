@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { wm } from "../i18n/weMedia";
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 import { formatBytes } from "@deepwrite/shared";
 import type {
@@ -90,6 +91,8 @@ function subtypeLabel(subtype?: LocalBackupWorkSubtype): string {
       return t("subtypeScript");
     case "long":
       return t("subtypeLong");
+    case "wemedia":
+      return wm("type");
     case "academic":
       return t("subtypeAcademic");
     case "mystery":

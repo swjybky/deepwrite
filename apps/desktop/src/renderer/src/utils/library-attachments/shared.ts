@@ -80,7 +80,7 @@ export interface LibraryAttachmentBuildResult {
 export type LibraryAttachmentBindingTarget =
   | {
       id: string;
-      bookType: LibraryType;
+      bookType: LibraryType | "wemedia";
       linkedMaterialIdsByKind: LinkedMaterialIdsByKind;
       linkedSkillIdsByKind: LinkedSkillIdsByKind;
     }

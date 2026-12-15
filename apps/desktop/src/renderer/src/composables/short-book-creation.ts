@@ -1,3 +1,4 @@
+import { wm } from "../i18n/weMedia";
 import { createScopedTranslator } from "../i18n";
 import { academicTreeT } from "../components/academic/academicTreeLabels";
 import type { Book } from "@deepwrite/contracts";
@@ -48,42 +49,52 @@ export function createShortBookCreator<Lease>(
       let created: Book | null = null;
       try {
         const workspaceTypeLabel =
-          input.workspaceType === "academic"
-            ? academicTreeT("academicWork")
-            : input.workspaceType === "script"
-              ? t("catalogWorkspace.screenplay")
-              : t("catalogWorkspace.shortStory");
+          input.workspaceType === "wemedia"
+            ? wm("type")
+            : input.workspaceType === "academic"
+              ? academicTreeT("academicWork")
+              : input.workspaceType === "script"
+                ? t("catalogWorkspace.screenplay")
+                : t("catalogWorkspace.shortStory");
         created = input.templateId
           ? await api.createBookFromTemplate({
               templateId: input.templateId,
               title: input.title
             })
-          : input.workspaceType === "academic"
-            ? await api.createAcademicBook({
+          : input.workspaceType === "wemedia"
+            ? await api.createWeMediaBook({
                 title: input.title,
-                subtype: input.subtype,
-                citationStyle: input.citationStyle,
-                defaultFrameworkStageIds: input.defaultFrameworkStageIds,
-                linkedMaterialIds: input.linkedMaterialIds,
-                linkedSkillIds: input.linkedSkillIds
+                genre: input.genre,
+                stages: input.stages,
+                linkedMaterialIdsByKind: input.linkedMaterialIdsByKind,
+                linkedSkillIdsByKind: input.linkedSkillIdsByKind
               })
-            : input.workspaceType === "script"
-              ? await api.createScriptBook({
-                  defaultPlotStageIds: input.defaultPlotStageIds,
+            : input.workspaceType === "academic"
+              ? await api.createAcademicBook({
                   title: input.title,
-                  genre: input.genre,
-                  characterFormat: input.characterFormat,
-                  linkedMaterialIdsByKind: input.linkedMaterialIdsByKind,
-                  linkedSkillIdsByKind: input.linkedSkillIdsByKind
+                  subtype: input.subtype,
+                  citationStyle: input.citationStyle,
+                  defaultFrameworkStageIds: input.defaultFrameworkStageIds,
+                  linkedMaterialIds: input.linkedMaterialIds,
+                  linkedSkillIds: input.linkedSkillIds
                 })
-              : await api.createShortBook({
-                  title: input.title,
-                  genre: input.genre,
-                  characterFormat: input.characterFormat,
-                  defaultPlotStageIds: input.defaultPlotStageIds,
-                  linkedMaterialIdsByKind: input.linkedMaterialIdsByKind,
-                  linkedSkillIdsByKind: input.linkedSkillIdsByKind
-                });
+              : input.workspaceType === "script"
+                ? await api.createScriptBook({
+                    defaultPlotStageIds: input.defaultPlotStageIds,
+                    title: input.title,
+                    genre: input.genre,
+                    characterFormat: input.characterFormat,
+                    linkedMaterialIdsByKind: input.linkedMaterialIdsByKind,
+                    linkedSkillIdsByKind: input.linkedSkillIdsByKind
+                  })
+                : await api.createShortBook({
+                    title: input.title,
+                    genre: input.genre,
+                    characterFormat: input.characterFormat,
+                    defaultPlotStageIds: input.defaultPlotStageIds,
+                    linkedMaterialIdsByKind: input.linkedMaterialIdsByKind,
+                    linkedSkillIdsByKind: input.linkedSkillIdsByKind
+                  });
         if (created) {
           await bindCreatedBookAgentTeams(
             created.id,

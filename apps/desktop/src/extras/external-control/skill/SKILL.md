@@ -1,6 +1,6 @@
 ---
 name: deepwrite
-description: Operate the user's DeepWrite writing app through its MCP tools. Use when the user wants to read, write, organize or generate work in DeepWrite, including short stories, scripts, long-form novels, academic works, murder mysteries (剧本杀), material libraries, skill libraries and agent teams.
+description: Operate the user's DeepWrite writing app through its MCP tools. Use when the user wants to read, write, organize or generate work in DeepWrite, including short stories, scripts, long-form novels, independent articles, academic works, murder mysteries (剧本杀), material libraries, skill libraries and agent teams.
 ---
 
 # DeepWrite
@@ -45,6 +45,12 @@ Only when the user explicitly asks for it:
 
 - `get_work_context({workId})` reads the book's writing context (AGENTS.md). Use `update_work_context({workId,baseRevision,content})` to replace it; the revision must come from the latest read. Do not overwrite truncated context.
 - `get_work_bindings({workId})` reads the current library and team assignments. Use `list_libraries` and `list_agent_teams` to locate compatible ids. Pass the current `revision` as `baseRevision` to `update_work_bindings`, and supply only the binding lists that should change. An empty list clears that binding; omitting it leaves it unchanged. To add or remove a single id, edit the returned list and submit the resulting replacement. Change team bindings separately from library bindings. Clearing explicit team bindings returns to the work type's enabled default team, if any.
+
+## Independent articles (`type: "wemedia"`)
+
+- Call `manage_work` with a title and one of 行业分析, 观点评论, 干货教程, 人物故事, 产品评测 or 其他 as the genre.
+- Use `get_work` to find enabled stages in reading order. Each stage ID addresses one Markdown document. Pass the revision from `read_document` to `write_document`.
+- New articles start with topic, outline and body enabled. All three are permanent. Body stays enabled and is the sole publication document. Use `manage_document` for per-article custom stages. Only custom stages can be deleted.
 
 ## Academic works (`type: "academic"`)
 

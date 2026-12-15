@@ -1,3 +1,4 @@
+import { wm } from "../../i18n/weMedia";
 import { createScopedTranslator } from "../../i18n";
 import { academicTreeT } from "../../components/academic/academicTreeLabels";
 import type { PopupSelectOption } from "../../components/PopupSelect.vue";
@@ -14,6 +15,9 @@ export const projectTypeLabels = {
   get long() {
     return t("novel");
   },
+  get wemedia() {
+    return wm("type");
+  },
   get academic() {
     return academicTreeT("academicWork");
   }
@@ -22,7 +26,13 @@ export function groupedProjectOptions(
   candidates: readonly ChatAssistantProjectOption[]
 ): PopupSelectOption[] {
   const options: PopupSelectOption[] = [];
-  for (const type of ["short", "script", "long", "academic"] as const) {
+  for (const type of [
+    "short",
+    "script",
+    "long",
+    "academic",
+    "wemedia"
+  ] as const) {
     const projects = candidates.filter(
       (option) => option.project.projectType === type
     );

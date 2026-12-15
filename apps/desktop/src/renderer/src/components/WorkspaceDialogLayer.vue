@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { defineAsyncComponent } from "vue";
+const WeMediaStructureDialog = defineAsyncComponent(
+  () => import("./WeMediaStructureDialog.vue")
+);
 import { academicDialogTarget } from "../stores/academicWorkspaceDialog";
 import { longBookResourceId } from "../types/longWorkspace";
 import type { LongBookResourceNodeAction } from "../types/workspace";
@@ -87,6 +91,39 @@ function longBookAction(
       @delete="emit('deleteBook', $event)"
     />
 
+    <WeMediaStructureDialog
+      v-else-if="
+        module.kind === 'plot-structure' && module.book?.bookType === 'wemedia'
+      "
+      :key="module.book.id"
+      :book="module.book"
+      :pending="module.pending"
+      :writing-context="module.writingContext"
+      :writing-context-loading="module.writingContextLoading"
+      :writing-context-pending="module.writingContextPending"
+      :child-open="Boolean(module.renameBook)"
+      @close="emit('closePlotStructure')"
+      @open-rename="emit('openBookRename', $event)"
+      @mutation="
+        (mutation, completion) =>
+          emit('weMediaStageMutation', mutation, completion)
+      "
+      @save-writing-context="
+        (content, completion) => emit('saveWritingContext', content, completion)
+      "
+    >
+      <template #child>
+        <BookResourceDialog
+          v-if="module.renameBook"
+          mode="rename"
+          :book="module.renameBook"
+          :submitting="module.pending"
+          backdrop-class="book-management-child"
+          @close="emit('closeBookResource')"
+          @rename="emit('renameBook', $event)"
+        />
+      </template>
+    </WeMediaStructureDialog>
     <PlotStructureDialog
       v-else-if="module.kind === 'plot-structure'"
       open

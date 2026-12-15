@@ -26,3 +26,8 @@ export function messageCatalogKeys(value: unknown): string[] {
   visit(value, "");
   return keys.sort();
 }
+
+export type WeMediaMessageCatalog = Record<
+  keyof typeof import("./wemedia/zh-CN").default,
+  string
+>;

@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  DEFAULT_WEMEDIA_STAGES,
+  DEFAULT_WEMEDIA_SUBAGENTS,
+  getDefaultWeMediaAgentProfile,
+  createShortWorkspaceContentRevision,
   CommandEnvelopeSchema,
   createEnvelope,
   type CommandEnvelope,
@@ -419,5 +423,59 @@ it("reserves all writable domain libraries for a library-agent run", async () =>
       "material-library-1",
       "other"
     ]
+  });
+});
+
+it("forwards the WeMedia lead, all five members and the scoped workspace to the Agent", async () => {
+  const wemediaWorkspace = {
+    id: "book-column",
+    title: "专栏",
+    genre: "行业分析",
+    agentsMd: "语气",
+    existingImagePaths: [],
+    activeStageId: "body",
+    stages: DEFAULT_WEMEDIA_STAGES.map((stage) => ({
+      ...stage,
+      revision: createShortWorkspaceContentRevision(""),
+      characterCount: 0
+    }))
+  };
+  const resolve = vi.fn(async () => ({
+    members: [...DEFAULT_WEMEDIA_SUBAGENTS],
+    usage: [],
+    parallelSubagents: false
+  }));
+  const { ctx, prompt, internalPayload } = promptFixture(undefined, {
+    requireWeMediaAgentConfigStore: () => ({
+      resolve: async () => getDefaultWeMediaAgentProfile()
+    }),
+    requireAgentTeamConfigStore: () => ({
+      resolve,
+      list: async () => ({
+        builtinSubagents: {
+          skill: { enabled: false, description: "" },
+          material: { enabled: false, description: "" },
+          team: { enabled: false, description: "管理团队" }
+        }
+      })
+    })
+  });
+  const result = await handleSessionCommands(
+    ctx,
+    prompt({
+      agentTeamMode: "team",
+      workspaceContext: { wemediaWorkspace }
+    })
+  );
+  expect(result).toMatchObject({ status: "accepted" });
+  expect(resolve).toHaveBeenCalledWith(
+    "wemedia",
+    "wemedia",
+    wemediaWorkspace.id
+  );
+  expect(internalPayload()).toMatchObject({
+    wemediaAgentProfile: { id: "wemedia" },
+    workspaceContext: { wemediaWorkspace },
+    subagentDefinitions: DEFAULT_WEMEDIA_SUBAGENTS.map(({ id }) => ({ id }))
   });
 });

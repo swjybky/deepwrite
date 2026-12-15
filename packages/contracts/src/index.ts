@@ -1,17 +1,27 @@
 export {
   BUILTIN_AGENT_METADATA,
+  DEFAULT_WEMEDIA_AGENT_WELCOME_SHORTCUTS,
   DEFAULT_ACADEMIC_AGENT_WELCOME_SHORTCUTS,
   DEFAULT_LONG_AGENT_WELCOME_SHORTCUTS,
   DEFAULT_MYSTERY_AGENT_WELCOME_SHORTCUTS
 } from "./builtin-agent-metadata";
+export * from "./wemedia-agent-settings";
 export * from "./academic-agent-settings";
+export * from "./wemedia-agent-defaults";
 export * from "./academic-agent-defaults";
+export * from "./wemedia-agent-team";
 export * from "./academic-agent-team";
+export * from "./wemedia-agent-team-defaults";
 export * from "./academic-agent-team-defaults";
 export * from "./academic-manuscript-export";
 export * from "./academic-workspace-runtime";
 export * from "./book-templates";
-export { loadBookTemplateDraftSchema } from "./load-book-template-schema";
+// The full contracts entry already loads these schemas. Only the renderer
+// entry defers loading them until the user saves a template.
+import { BookTemplateDraftSchema } from "./book-templates";
+export async function loadBookTemplateDraftSchema() {
+  return BookTemplateDraftSchema;
+}
 export * from "./appearance";
 export * from "./voice";
 export * from "./voice-tts";

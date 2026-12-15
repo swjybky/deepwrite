@@ -302,6 +302,17 @@ export function toEventEnvelope(
     );
   }
 
+  if (event.type === "wemedia.workspace_mutation") {
+    return createEnvelope(
+      "wemedia.workspace_mutation",
+      {
+        sessionId: event.sessionId,
+        runId: event.runId,
+        ...event.payload
+      },
+      { id: createId("evt"), context }
+    );
+  }
   if (event.type === "academic.workspace_mutation") {
     return createEnvelope(
       "academic.workspace_mutation",

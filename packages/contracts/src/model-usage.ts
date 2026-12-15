@@ -14,6 +14,7 @@ export const MODEL_USAGE_MODULES = [
   "short-writing",
   "script-writing",
   "long-writing",
+  "wemedia-writing",
   "academic-writing",
   "mystery-writing",
   "skill-library",

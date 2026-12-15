@@ -391,7 +391,10 @@ function createDeferredApi(): {
         );
       })
     },
-    bookImages: { pick: vi.fn(async () => ({ status: "cancelled" as const })) },
+    bookImages: {
+      importBuffers: vi.fn(),
+      pick: vi.fn(async () => ({ status: "cancelled" as const }))
+    },
     bookIdentity: {
       get: vi.fn(async () => {
         throw new Error("Book identity is not used by conversation tests.");
@@ -678,6 +681,10 @@ function createDeferredApi(): {
       }
     },
     catalog: {
+      readWeMediaWorkspace: vi.fn(),
+      createWeMediaBook: vi.fn(),
+      createWeMediaBookAtPath: vi.fn(),
+      mutateWeMediaStages: vi.fn(),
       createAcademicBook: vi.fn(),
       mutateAcademicFramework: vi.fn(),
       createAcademicReferenceCard: vi.fn(),
@@ -926,6 +933,7 @@ function createDeferredApi(): {
         return structuredClone(DEFAULT_LIBRARY_AGENT_SETTINGS);
       }
     },
+    wemediaAgents: { list: vi.fn(), save: vi.fn(), reset: vi.fn() },
     academicAgents: {
       async list() {
         return {

@@ -8,6 +8,7 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { normalizeUsage } from "./usage";
 export { normalizeUsage };
 import type { AgentTurnAttempt } from "./agent-turn-retry";
+import { isWeMediaWorkspaceToolDetails } from "./wemedia-agent-tools";
 import { isAcademicWorkspaceToolDetails } from "./academic-agent-tools";
 import { isLibraryAgentToolDetails } from "./library-agent-tools";
 import type { LibraryMutationDetails } from "./library-agent-tools/types";
@@ -450,6 +451,14 @@ export function toRuntimeEvents(
         events.push(
           libraryEditorMutationEvent(item, event.toolCallId, input, runtime)
         );
+    } else if (isWeMediaWorkspaceToolDetails(details) && !event.isError) {
+      const { kind: _kind, ...proposal } = details;
+      events.push({
+        type: "wemedia.workspace_mutation",
+        runId: input.runId,
+        sessionId: input.sessionId,
+        payload: { ...proposal, toolCallId: event.toolCallId, runtime }
+      });
     } else if (
       isAcademicWorkspaceToolDetails(details) &&
       details.kind === "academic-workspace-mutation" &&

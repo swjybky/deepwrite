@@ -6,7 +6,15 @@ const t = createScopedTranslator("components.bookImages");
 export function useMarkdownImageFallback(): (event: Event) => void {
   const missing = new Map<HTMLElement, string>();
   const show = (figure: HTMLElement, path: string) => {
-    figure.replaceChildren(document.createTextNode(t("missing", { path })));
+    const missingText = t("missing", { path });
+    if (figure.querySelector("figcaption")) {
+      const fallback =
+        figure.querySelector(".image-error") ?? document.createElement("span");
+      fallback.className = "image-error";
+      fallback.textContent = missingText;
+      figure.querySelector("img")?.remove();
+      figure.prepend(fallback);
+    } else figure.replaceChildren(document.createTextNode(missingText));
   };
   watch(locale, () => {
     for (const [figure, path] of missing) {

@@ -249,6 +249,37 @@ export function createDefaultAppearanceSettings(): AppearanceSettings {
 }
 
 // --- Book Images ---
+export const DEFAULT_WEMEDIA_STAGES = [
+  {
+    id: "topic",
+    title: "选题",
+    role: "topic",
+    description:
+      "明确目标读者、核心观点、切入角度，并整理带出处的案例与数据资料。",
+    enabled: true,
+    builtin: true
+  },
+  {
+    id: "outline",
+    title: "提纲",
+    role: "outline",
+    description:
+      "规划备选标题、开头切入思路、主体论点与资料对应关系，以及结尾收束方向。",
+    enabled: true,
+    builtin: true
+  },
+  {
+    id: "body",
+    title: "正文",
+    role: "body",
+    description: "完成文章正文写作与配图；发布导出时默认仅导出本阶段内容。",
+    enabled: true,
+    builtin: true
+  }
+] as const satisfies readonly import("./wemedia-book").WeMediaStage[];
+
+export const BOOK_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
+export const BOOK_IMAGE_MAX_SELECTION = 10;
 export const BOOK_IMAGE_PATH_PATTERN =
   /^images\/[^/\\\s)]{1,120}\.(?:png|jpe?g)$/u;
 

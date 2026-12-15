@@ -1,3 +1,4 @@
+import { DEFAULT_WEMEDIA_STAGES } from "@deepwrite/contracts/renderer";
 import { effectScope, reactive } from "vue";
 import { describe, expect, it } from "vitest";
 import type { MaterialLibrary, SkillLibrary } from "@deepwrite/contracts";
@@ -120,56 +121,63 @@ describe("shared book library selection", () => {
     }
   });
 
-  it("retains missing template references so validation blocks creation instead of dropping bindings", async () => {
-    const scope = effectScope();
-    const configuration = (await loadBookTemplateDraftSchema()).parse({
-      workspaceType: "short",
-      name: "模板",
-      genre: "其他",
-      characterFormat: "text",
-      defaultPlotStageIds: ["plot_design"],
-      linkedMaterialIdsByKind: {
-        character: ["deleted_material"],
-        gimmick: [],
-        plot: [],
-        draft: [],
-        other: []
-      },
-      linkedSkillIdsByKind: { general: [], plot: [], style: [], other: [] }
-    });
-    if (configuration.workspaceType === "academic") {
-      throw new Error("Expected short template draft");
+  it.each(["short", "wemedia"] as const)(
+    "retains missing %s template references so validation blocks creation",
+    async (workspaceType) => {
+      const scope = effectScope();
+      const configuration = (await loadBookTemplateDraftSchema()).parse({
+        workspaceType,
+        name: "模板",
+        genre: "其他",
+        ...(workspaceType === "wemedia"
+          ? { stages: DEFAULT_WEMEDIA_STAGES }
+          : { characterFormat: "text", defaultPlotStageIds: ["plot_design"] }),
+        linkedMaterialIdsByKind: {
+          character: ["deleted_material"],
+          gimmick: [],
+          plot: [],
+          draft: [],
+          other: []
+        },
+        linkedSkillIdsByKind: { general: [], plot: [], style: [], other: [] }
+      });
+      if (configuration.workspaceType === "academic") {
+        throw new Error("Expected short template draft");
+      }
+      const props = reactive({
+        ...properties(),
+        workspaceType,
+        preserveMissing: true,
+        initialMaterials: configuration.linkedMaterialIdsByKind
+      });
+      try {
+        const selection = scope.run(() => useBookLibrarySelection(props))!;
+        expect(selection.selectedMaterialLinks().character).toEqual([
+          "deleted_material"
+        ]);
+        expect(selection.missingMaterialIds.value).toEqual([
+          "deleted_material"
+        ]);
+        expect(
+          bookTemplateReferenceError(configuration, {
+            ...props,
+            creativePlotStages: createDefaultCreativePlotStages()
+          })
+        ).toContain("素材库已失效");
+        selection.toggleMaterialLibrary("deleted_material");
+        selection.toggleMaterialLibrary("material_lit");
+        expect(
+          bookTemplateReferenceError(
+            {
+              ...configuration,
+              linkedMaterialIdsByKind: selection.selectedMaterialLinks()
+            },
+            { ...props, creativePlotStages: createDefaultCreativePlotStages() }
+          )
+        ).toBeNull();
+      } finally {
+        scope.stop();
+      }
     }
-    const props = reactive({
-      ...properties(),
-      preserveMissing: true,
-      initialMaterials: configuration.linkedMaterialIdsByKind
-    });
-    try {
-      const selection = scope.run(() => useBookLibrarySelection(props))!;
-      expect(selection.selectedMaterialLinks().character).toEqual([
-        "deleted_material"
-      ]);
-      expect(selection.missingMaterialIds.value).toEqual(["deleted_material"]);
-      expect(
-        bookTemplateReferenceError(configuration, {
-          ...props,
-          creativePlotStages: createDefaultCreativePlotStages()
-        })
-      ).toContain("素材库已失效");
-      selection.toggleMaterialLibrary("deleted_material");
-      selection.toggleMaterialLibrary("material_lit");
-      expect(
-        bookTemplateReferenceError(
-          {
-            ...configuration,
-            linkedMaterialIdsByKind: selection.selectedMaterialLinks()
-          },
-          { ...props, creativePlotStages: createDefaultCreativePlotStages() }
-        )
-      ).toBeNull();
-    } finally {
-      scope.stop();
-    }
-  });
+  );
 });

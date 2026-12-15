@@ -1,4 +1,5 @@
 import {
+  WeMediaMutationTargetSchema,
   AcademicMutationTargetSchema,
   LibraryStructurePlanSchema
 } from "@deepwrite/contracts/renderer";
@@ -112,6 +113,15 @@ export function parseStoredEditProposal(
     value.longPlotDesignTarget
   );
   const longDraftTarget = parseStoredLongDraftTarget(value.longDraftTarget);
+  const wemediaMutationTarget =
+    value.stageId === "wemedia"
+      ? WeMediaMutationTargetSchema.safeParse(value.wemediaMutationTarget).data
+      : undefined;
+  if (
+    (value.stageId === "wemedia" && !wemediaMutationTarget) ||
+    (value.stageId !== "wemedia" && value.wemediaMutationTarget !== undefined)
+  )
+    return undefined;
   const academicMutationTarget =
     value.stageId === "academic"
       ? AcademicMutationTargetSchema.safeParse(value.academicMutationTarget)
@@ -276,6 +286,20 @@ export function parseStoredEditProposal(
         }
       : {}),
     ...(libraryStructureTarget ? { libraryStructureTarget } : {}),
+    ...(wemediaMutationTarget
+      ? {
+          wemediaMutationTarget,
+          ...(nonnegativeInteger(value.wemediaBaseProjectRevision)
+            ? { wemediaBaseProjectRevision: value.wemediaBaseProjectRevision }
+            : {}),
+          ...(nonnegativeInteger(value.wemediaAppliedProjectRevision)
+            ? {
+                wemediaAppliedProjectRevision:
+                  value.wemediaAppliedProjectRevision
+              }
+            : {})
+        }
+      : {}),
     ...(academicMutationTarget ? { academicMutationTarget } : {}),
     ...(academicBaseProjectRevision === undefined
       ? {}

@@ -1,4 +1,9 @@
 import {
+  executeMutateWeMediaStages,
+  saveWeMediaDocumentWithLock
+} from "./folder-catalog-store/wemedia-mutations";
+import { queryWeMediaWritingWorkspace } from "./folder-catalog-store/writing-read";
+import {
   findBuiltinGroup,
   findBuiltinLibrary,
   getBuiltinIndexMaterialLibraries,
@@ -14,6 +19,7 @@ import {
   writingFileMetrics
 } from "./folder-catalog-store/writing-read";
 import type {
+  WeMediaWritingIndex,
   AcademicWritingIndex,
   WritingReadCommand,
   WritingIndex,
@@ -95,6 +101,7 @@ export {
 } from "./folder-catalog-store/registry-types";
 import {
   DEFAULT_SHORT_DOCUMENTS,
+  createInitialWeMediaBook,
   createInitialAcademicBook,
   createNewCreativeBook,
   linkedMaterialIdsFromInput,
@@ -117,6 +124,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, rename, stat, unlink } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import {
+  WeMediaBookSchema,
   AcademicBookSchema,
   CatalogIdSchema,
   CreativeBookSchema,
@@ -126,6 +134,7 @@ import {
   CATALOG_DRAFT_DIRECTORY_ID,
   CATALOG_PROJECT_MAX_CONTENT_ITEMS,
   CatalogDraftSectionSchema,
+  CreateWeMediaBookInputSchema,
   CreateAcademicBookInputSchema,
   CreateDraftSectionsInputSchema,
   CreateDraftSectionsResultSchema,
@@ -143,6 +152,7 @@ import {
   CreateLibraryGroupInputSchema,
   CreateScriptBookInputSchema,
   CreateShortBookInputSchema,
+  CurrentWeMediaBookProjectManifestSchema,
   CurrentAcademicBookProjectManifestSchema,
   DeleteDraftSectionInputSchema,
   MoveDraftSectionInputSchema,
@@ -182,6 +192,7 @@ import {
   createShortWorkspaceContentRevision,
   isBuiltinCreativePlotStageId,
   migrateCatalogDraftDocument,
+  type WeMediaBook,
   type AcademicBook,
   type AcademicReferenceCardManifest,
   type AcademicManuscriptSectionManifest,
@@ -196,6 +207,7 @@ import {
   type CatalogProjectDiagnostic,
   type CatalogDraftRecovery,
   type CatalogSnapshot,
+  type CreateWeMediaBookInput,
   type CreateAcademicBookInput,
   type CreateAcademicReferenceCardInput,
   type CreateAcademicReferenceCardResult,
@@ -229,6 +241,7 @@ import {
   type CatalogInstallMarketplaceSkillContentResult,
   type ImportLibraryEntriesInput,
   type ImportLibraryEntriesResult,
+  type MutateWeMediaStagesInput,
   type MutateAcademicFrameworkInput,
   type MutateAcademicManuscriptInput,
   type MutateAcademicManuscriptResult,
@@ -341,6 +354,10 @@ import {
 import { isNodeError, sha256Hex } from "@deepwrite/shared/node";
 export * from "./folder-catalog-store/types";
 
+export interface CreateWeMediaBookAtDirectoryInput {
+  parentDirectory?: string;
+  input: CreateWeMediaBookInput;
+}
 export interface CreateAcademicBookAtDirectoryInput {
   parentDirectory?: string;
   input: CreateAcademicBookInput;
@@ -773,7 +790,11 @@ export class FolderCatalogStore {
     { bookId, bookType, query }: WritingReadCommand["payload"],
     runId: string
   ): Promise<
-    WritingIndex | AcademicWritingIndex | WritingFile | WritingSearchResult
+    | WritingIndex
+    | WeMediaWritingIndex
+    | AcademicWritingIndex
+    | WritingFile
+    | WritingSearchResult
   > {
     return this.readAfterWrites(async () => {
       const registryText = await readRequiredUtf8File(
@@ -797,6 +818,13 @@ export class FolderCatalogStore {
         readProjectMarkdown(projectDirectory, path, this.maxMarkdownBytes);
       if (this.writingCounts.root !== projectDirectory)
         this.writingCounts = { root: projectDirectory, files: new Map() };
+      if (manifest.bookType === "wemedia")
+        return queryWeMediaWritingWorkspace(
+          manifest,
+          query,
+          projectDirectory,
+          read
+        );
       return queryWritingWorkspace(
         manifest,
         query,
@@ -925,7 +953,14 @@ export class FolderCatalogStore {
       }
 
       const document = findManifestDocument(manifest, input.documentId);
-      if (!document) {
+      if (
+        !document ||
+        (manifest.kind === "deepwrite.book" &&
+          manifest.bookType === "wemedia" &&
+          !manifest.stages.some(
+            (stage) => stage.id === input.documentId && stage.enabled
+          ))
+      ) {
         throw new Error("文档不存在或不属于指定项目。");
       }
       const content = await readProjectMarkdown(
@@ -1074,7 +1109,7 @@ export class FolderCatalogStore {
         base.creativePlotStages,
         snapshot.creativePlotStages,
         snapshot.books.flatMap((book) =>
-          book.bookType === "academic" ? [] : book.plotStages
+          "plotStages" in book ? book.plotStages : []
         )
       );
       const next = await this.initializeRegistryFromSnapshot(base, snapshot);
@@ -1091,7 +1126,7 @@ export class FolderCatalogStore {
         current.creativePlotStages,
         snapshot.creativePlotStages,
         snapshot.books.flatMap((book) =>
-          book.bookType === "academic" ? [] : book.plotStages
+          "plotStages" in book ? book.plotStages : []
         )
       );
       const stagesChanged = !sameCreativePlotStageDefinitions(
@@ -1148,6 +1183,39 @@ export class FolderCatalogStore {
     parentDirectory?: string
   ): Promise<OpenFolderCatalogProjectResult<ScriptBook>> {
     return await this.createCreativeBook("script", rawInput, parentDirectory);
+  }
+
+  async createWeMediaBook(
+    rawInput: CreateWeMediaBookInput,
+    parentDirectory?: string
+  ): Promise<OpenFolderCatalogProjectResult<WeMediaBook>>;
+  async createWeMediaBook(
+    rawInput: CreateWeMediaBookAtDirectoryInput
+  ): Promise<OpenFolderCatalogProjectResult<WeMediaBook>>;
+  async createWeMediaBook(
+    rawInput: CreateWeMediaBookInput | CreateWeMediaBookAtDirectoryInput,
+    parentDirectory?: string
+  ): Promise<OpenFolderCatalogProjectResult<WeMediaBook>> {
+    const { raw, parent } = unwrapDirectoryBookInput(
+      rawInput,
+      parentDirectory,
+      this.defaultProjectParents.book
+    );
+    const input = CreateWeMediaBookInputSchema.parse(raw);
+    return await this.mutate(async () => {
+      const now = this.now();
+      const registry = await this.ensureRegistry();
+      const snapshot = await this.aggregateSnapshot(registry);
+      const book = createInitialWeMediaBook(input, now);
+      assertBookLibraryReferences(book, snapshot);
+      return await this.persistNewSingleProject(
+        "book",
+        parent,
+        book,
+        now,
+        registry
+      );
+    });
   }
 
   async createAcademicBook(
@@ -1592,8 +1660,7 @@ export class FolderCatalogStore {
           projectDirectory: opened.projectDirectory,
           registeredAt: this.now()
         },
-        opened.domain === "book" &&
-          (opened.resource as Book).bookType !== "academic"
+        opened.domain === "book" && "plotStages" in opened.resource
           ? ((opened.resource as ShortBook | ScriptBook).plotStages ?? [])
           : []
       );
@@ -1703,7 +1770,7 @@ export class FolderCatalogStore {
             ? manifest.linkedSkillIdsByKind
             : linkedSkillIdsFromInput(input.linkedSkillIdsByKind),
         updatedAt: now
-      } satisfies FolderCurrentBookProjectManifest;
+      };
       const validated = FolderCurrentBookProjectManifestSchema.parse(next);
       const snapshot = await this.aggregateSnapshot(registry);
       // Unchanged bindings may refer to deleted or temporarily unavailable
@@ -2335,6 +2402,8 @@ export class FolderCatalogStore {
     );
     if (manifest.bookType === "academic") {
       throw new Error(academicErrorMessage);
+    } else if (manifest.bookType === "wemedia") {
+      throw new Error("自媒体文请使用阶段管理接口。");
     }
     if (revisionGuard && !revisionGuard.force) {
       assertBaseRevision(revisionGuard.baseProjectRevision, manifest.revision);
@@ -2378,6 +2447,34 @@ export class FolderCatalogStore {
     return { registry, projectDirectory, manifest };
   }
 
+  async mutateWeMediaStages(
+    rawInput: MutateWeMediaStagesInput
+  ): Promise<WeMediaBook> {
+    return this.mutate(async () => {
+      const registry = await this.ensureRegistry();
+      const registration = findRegistration(registry, rawInput.bookId, "book");
+      const projectDirectory = await secureProjectRoot(
+        registration.projectDirectory
+      );
+      const manifest = await this.readCurrentBookManifest(
+        projectDirectory,
+        rawInput.bookId
+      );
+      if (manifest.bookType !== "wemedia")
+        throw new Error("当前作品不是自媒体文。");
+      await executeMutateWeMediaStages({
+        manifest,
+        rawInput,
+        projectDirectory,
+        registry,
+        driver: this.academicMutationDriver()
+      });
+      return WeMediaBookSchema.parse(
+        (await this.readProject(projectDirectory, "book", rawInput.bookId))
+          .resource
+      );
+    });
+  }
   async mutateAcademicFramework(
     rawInput: MutateAcademicFrameworkInput
   ): Promise<AcademicBook> {
@@ -2478,7 +2575,7 @@ export class FolderCatalogStore {
         projectDirectory,
         registration.id
       );
-      if (manifest.bookType === "academic") continue;
+      if (!("plotStages" in manifest)) continue;
       await visitor({ registration, projectDirectory, manifest });
     }
   }
@@ -2887,6 +2984,14 @@ export class FolderCatalogStore {
         projectDirectory,
         input.bookId
       );
+      if (manifest.bookType === "wemedia")
+        return saveWeMediaDocumentWithLock({
+          projectDirectory,
+          manifest,
+          input,
+          registry,
+          driver: this.academicMutationDriver()
+        });
       if (manifest.bookType === "academic") {
         return await saveAcademicDocumentWithLock({
           projectDirectory,
@@ -3403,7 +3508,7 @@ export class FolderCatalogStore {
           }
         ].slice(-256)
       });
-      if (next.bookType === "academic") {
+      if (!("draft" in next)) {
         throw new Error("学术作品不支持短篇/剧本小节创建接口。");
       }
       const files = await Promise.all(
@@ -4756,7 +4861,7 @@ export class FolderCatalogStore {
       base.creativePlotStages = mergeCreativePlotStageDefinitions(
         snapshot.creativePlotStages,
         snapshot.books.flatMap((book) =>
-          book.bookType === "academic" ? [] : book.plotStages
+          "plotStages" in book ? book.plotStages : []
         )
       );
       return await this.initializeRegistryFromSnapshot(base, snapshot);
@@ -5254,15 +5359,13 @@ export class FolderCatalogStore {
     }
     const creativePlotStages = await persistCreativePlotStageDefinitions(
       registry,
-      books.flatMap((book) =>
-        book.bookType === "academic" ? [] : book.plotStages
-      ),
+      books.flatMap((book) => ("plotStages" in book ? book.plotStages : [])),
       (next) => this.writeRegistry(next)
     );
     const now = this.now();
     for (let index = 0; index < books.length; index += 1) {
       const book = books[index]!;
-      if (book.bookType === "academic") continue;
+      if (!("plotStages" in book)) continue;
       const missing = creativePlotStages.filter(
         (stage) =>
           !book.plotStages.some((candidate) => candidate.id === stage.id)
@@ -5276,7 +5379,7 @@ export class FolderCatalogStore {
         projectDirectory,
         book.id
       );
-      if (manifest.bookType === "academic") continue;
+      if (!("plotStages" in manifest)) continue;
       let plotStages = manifest.plotStages.map((stage) => ({ ...stage }));
       let documents = manifest.documents.map((document) => ({ ...document }));
       const usedPaths = new Set(
@@ -5530,9 +5633,7 @@ export class FolderCatalogStore {
 
     const creativePlotStages = await persistCreativePlotStageDefinitions(
       registry,
-      books.flatMap((book) =>
-        book.bookType === "academic" ? [] : book.plotStages
-      ),
+      books.flatMap((book) => ("plotStages" in book ? book.plotStages : [])),
       (next) => this.writeRegistry(next)
     );
     const indexMaterials = markUnboundLibraries(materials, registry);
@@ -5817,7 +5918,8 @@ function findManifestDocument(
     }
     const document = manifest.documents.find(({ id }) => id === documentId);
     if (document) return document;
-    if (manifest.schemaVersion === 1) return undefined;
+    if (manifest.schemaVersion === 1 || manifest.bookType === "wemedia")
+      return undefined;
     const draftDocument = findDraftDocumentManifest(manifest.draft, documentId);
     if (!draftDocument) return undefined;
     const section = manifest.draft.sections[draftDocument.sectionIndex]!;
@@ -6366,7 +6468,7 @@ function manifestContentItems(
     if (manifest.bookType === "academic") {
       return academicManifestContentItems(manifest);
     }
-    return manifest.schemaVersion !== 1
+    return "draft" in manifest
       ? [
           ...manifest.documents,
           ...manifest.draft.sections.flatMap((section) => [
@@ -6942,6 +7044,23 @@ async function writeResourceContents(
     case "book": {
       const book = resource as Book;
       const used = new Set<string>();
+      if (book.bookType === "wemedia") {
+        const documents: BookProjectDocumentManifest[] = [];
+        for (const { content, ...doc } of book.documents) {
+          assertTextByteLength(content, maxMarkdownBytes, "Markdown content");
+          const path = "stages/" + doc.id + ".md";
+          await writeProjectTextAtomic(join(projectDirectory, path), content);
+          documents.push({ ...doc, path });
+        }
+        const { projectRevision: _revision, ...state } = book;
+        return CurrentWeMediaBookProjectManifestSchema.parse({
+          ...state,
+          ...common,
+          schemaVersion: 4,
+          kind: "deepwrite.book",
+          documents
+        });
+      }
       if (book.bookType === "academic") {
         const writeDoc = async (
           dir: string,
@@ -7299,6 +7418,25 @@ function indexBookFromManifest(
   manifest: FolderBookProjectManifest,
   contentMetadataById: ReadonlyMap<string, CatalogContentMetadata>
 ): CatalogIndexSnapshot["books"][number] {
+  if (manifest.bookType === "wemedia") {
+    const {
+      schemaVersion: _version,
+      kind: _kind,
+      writeReceipts: _receipts,
+      revision,
+      ...state
+    } = manifest;
+    return CatalogIndexBookSchema.parse({
+      ...state,
+      projectRevision: revision,
+      documents: manifest.documents.map(({ path: _path, ...doc }) => ({
+        ...doc,
+        content: "",
+        ...(contentMetadataById.get(doc.id) ??
+          emptyContentMetadata(doc.updatedAt))
+      }))
+    });
+  }
   if (manifest.bookType === "academic") {
     const toIndexDoc = (doc: BookProjectDocumentManifest) => ({
       id: doc.id,
@@ -7420,8 +7558,8 @@ function indexBookFromManifest(
   const legacyDraftMetadata = legacyDraft
     ? contentMetadataById.get(legacyDraft.id)
     : undefined;
-  if (book.bookType === "academic") {
-    throw new Error("Unexpected academic book in creative book indexer.");
+  if (!("draft" in book)) {
+    throw new Error("Unexpected non-creative book in creative book indexer.");
   }
   return CatalogIndexBookSchema.parse({
     ...book,
@@ -7531,6 +7669,22 @@ async function hydrateResource(
     case "deepwrite.book": {
       if (manifest.schemaVersion !== 4) {
         throw new Error("书籍项目未完成正文目录迁移。");
+      }
+      if (manifest.bookType === "wemedia") {
+        const contents = await readProjectMarkdownContents(
+          projectDirectory,
+          manifest.documents,
+          maxMarkdownBytes,
+          maxProjectContentBytes
+        );
+        return WeMediaBookSchema.parse({
+          ...manifest,
+          projectRevision: manifest.revision,
+          documents: manifest.documents.map((doc, i) => ({
+            ...doc,
+            content: contents[i]
+          }))
+        });
       }
       if (manifest.bookType === "academic") {
         const items = academicManifestContentItems(manifest);
@@ -7768,6 +7922,7 @@ function resourceContentByteLength(resource: FolderCatalogResource): number {
       );
       return metadataBytes + foundationBytes + documentBytes + manuscriptBytes;
     }
+    if (resource.bookType === "wemedia") return metadataBytes + documentBytes;
     const draftBytes = resource.draft.sections.reduce(
       (total, section) =>
         total +

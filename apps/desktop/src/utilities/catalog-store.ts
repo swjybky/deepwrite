@@ -1035,7 +1035,7 @@ async function importMissingLegacySources(
     creativePlotStages: mergeLegacyCreativePlotStages(
       existing.creativePlotStages,
       existing.books.flatMap((book) =>
-        book.bookType === "academic" ? [] : book.plotStages
+        "plotStages" in book ? book.plotStages : []
       )
     ),
     books: structuredClone(existing.books),

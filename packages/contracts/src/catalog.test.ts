@@ -535,7 +535,7 @@ describe("catalog contracts", () => {
 
     const firstBook = snapshot.books[0];
     expect(firstBook?.bookType).toBe("short");
-    if (!firstBook || firstBook.bookType === "academic") {
+    if (!firstBook || !("draft" in firstBook)) {
       throw new Error("Expected short book");
     }
     expect(firstBook.linkedMaterialIdsByKind.character).toEqual(["material-1"]);
@@ -617,7 +617,7 @@ describe("catalog contracts", () => {
     });
 
     const migratedBook = snapshot.books[0];
-    if (!migratedBook || migratedBook.bookType === "academic") {
+    if (!migratedBook || !("draft" in migratedBook)) {
       throw new Error("Expected short book");
     }
     expect(

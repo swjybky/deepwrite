@@ -351,6 +351,21 @@ export async function rehydrateWorkspaceContext(
       tail = "未能恢复当前章正文结尾，续写前请用 read 重新读取。";
     }
   }
+  if (task === "wemedia") {
+    const workspace = input.workspaceContext?.wemediaWorkspace;
+    const stage = workspace?.stages.find(
+      (item) => item.id === workspace.activeStageId
+    );
+    const english = input.promptLocale === "en-US";
+    const id = stage?.id ?? "workspace";
+    const hint = english
+      ? `Use read to check ${id} before continuing. A snippet does not grant overwrite permission.`
+      : `继续前请用 read 核对 ${id}，片段不授予全文覆盖凭证。`;
+    tail =
+      stage?.content && !input.writingCommandExecutor
+        ? [hint, Array.from(stage.content).slice(-limit).join("")].join("\n")
+        : hint;
+  }
   if (task === "academic") {
     try {
       tail = await academicRehydration(input, refs, budget, limit);

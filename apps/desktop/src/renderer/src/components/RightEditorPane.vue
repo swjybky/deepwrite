@@ -955,7 +955,10 @@ onBeforeUnmount(() => {
     :aria-label="t('textContent')"
   >
     <nav
-      v-if="showDraftFileTabs || $slots['related-files']"
+      v-if="
+        document.workspaceType !== 'wemedia' &&
+        (showDraftFileTabs || $slots['related-files'])
+      "
       class="editor-file-tabs-bar"
       @wheel="handleHorizontalOverflowWheel"
     >
@@ -1226,6 +1229,9 @@ onBeforeUnmount(() => {
           @compositionstart="handleEditorCompositionStart"
           @compositionend="handleEditorCompositionEnd"
           @keydown="handleEditorKeydown"
+          @paste="imageInsertion.handleTransfer"
+          @dragover="imageInsertion.handleTransfer"
+          @drop="imageInsertion.handleTransfer"
           @contextmenu="handleEditorContextMenu"
           @select="refreshReadAloudSelection"
           @scroll="handleDocumentScroll"

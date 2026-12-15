@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ExportShortManuscriptInput } from "@deepwrite/contracts";
 import {
+  buildShortManuscriptFile,
   buildDocx,
   buildEpub,
   buildTxt,
@@ -271,3 +272,27 @@ describe("illustrated manuscript builders", () => {
     expect(text).toContain("外链 ![说明](https://example.test/image.png)");
   });
 });
+
+it.each(["docx", "epub", "txt", "md"] as const)(
+  "exports one WeMedia body without an extra stage title in %s",
+  (format) => {
+    const input = {
+      ...fixture(format),
+      book: { projectType: "wemedia" as const, projectId: "book_1" },
+      sections: [{ title: "正文阶段", content: "独立文章内容" }]
+    };
+    const bytes = buildShortManuscriptFile(input);
+    const text =
+      format === "txt" || format === "md"
+        ? bytes.toString()
+        : [...storedZipEntries(bytes).values()].join("");
+    expect(text).toContain("独立文章内容");
+    expect(text).not.toContain("正文阶段");
+    expect(() =>
+      buildShortManuscriptFile({
+        ...input,
+        sections: [...input.sections, ...input.sections]
+      })
+    ).toThrow();
+  }
+);

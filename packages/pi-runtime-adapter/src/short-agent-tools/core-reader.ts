@@ -22,14 +22,14 @@ export interface WritingReader {
     signal?: AbortSignal
   ): Promise<WritingFile>;
 }
-export function createWritingReader(
+export function createWritingQuery(
   input: AgentRunInput,
   bookId: string,
-  bookType: "short" | "script"
-): WritingReader | undefined {
+  bookType: "short" | "script" | "wemedia"
+) {
   const execute = input.writingCommandExecutor;
   if (!execute) return undefined;
-  const query = async (query: WritingReadQuery, signal?: AbortSignal) => {
+  return async (query: WritingReadQuery, signal?: AbortSignal) => {
     const command = WritingReadCommandSchema.parse(
       createEnvelope(
         "catalog.readWritingWorkspace",
@@ -53,6 +53,15 @@ export function createWritingReader(
       );
     return result.payload;
   };
+}
+
+export function createWritingReader(
+  input: AgentRunInput,
+  bookId: string,
+  bookType: "short" | "script"
+): WritingReader | undefined {
+  const query = createWritingQuery(input, bookId, bookType);
+  if (!query) return undefined;
   return {
     runId: input.runId,
     index: async (counts, signal) =>

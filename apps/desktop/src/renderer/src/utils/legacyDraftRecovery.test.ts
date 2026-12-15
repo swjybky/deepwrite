@@ -111,7 +111,7 @@ function fixture(): CatalogSnapshot {
 
 function currentCombinedRevision(snapshot = fixture()): string {
   const book = snapshot.books[0]!;
-  if (book.bookType === "academic") {
+  if (book.bookType === "wemedia" || book.bookType === "academic") {
     throw new Error("Expected creative book fixture");
   }
   return createShortWorkspaceContentRevision(
@@ -264,7 +264,7 @@ describe("legacy combined draft recovery migration", () => {
     const projection = metadataProjection(snapshot);
     const legacyKey = legacyBookDraftRecoveryKey("book-1");
     const firstBook = snapshot.books[0]!;
-    if (firstBook.bookType === "academic") {
+    if (firstBook.bookType === "wemedia" || firstBook.bookType === "academic") {
       throw new Error("Expected creative book fixture");
     }
     const diskSections = firstBook.draft.sections.map((section) => ({

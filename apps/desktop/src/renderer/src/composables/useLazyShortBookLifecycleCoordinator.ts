@@ -129,11 +129,13 @@ function createTarget(
     bookId: node.id,
     label: node.label,
     workspaceType:
-      node.workspaceType === "academic"
-        ? "academic"
-        : node.workspaceType === "script"
-          ? "script"
-          : "short",
+      node.workspaceType === "wemedia"
+        ? "wemedia"
+        : node.workspaceType === "academic"
+          ? "academic"
+          : node.workspaceType === "script"
+            ? "script"
+            : "short",
     projectRevision: node.projectRevision,
     unavailable: node.unavailable === true,
     node: snapshotNode(node),

@@ -38,6 +38,7 @@ import {
 } from "../utils/longMutationProposal";
 import { resolveProvisionalWriteStagingMode } from "../utils/provisionalExpertSectionStaging";
 import { createAcceptedEditDiscardCoordinator } from "./accepted-edit-discard";
+import { createWeMediaProposalLane } from "./proposal-coordinator/wemedia-proposal-lane";
 import { createAcademicProposalLane } from "./proposal-coordinator/academic-proposal-lane";
 import {
   createdDraftSectionsAreVisible,
@@ -204,6 +205,10 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
     Map<string, string>
   >();
 
+  const weMediaProposalLane = createWeMediaProposalLane(
+    context,
+    queueAgentEdit
+  );
   const academicProposalLane = createAcademicProposalLane(context, {
     queueAgentEdit: (...args) => queueAgentEdit(...args)
   });
@@ -931,6 +936,7 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
   function canReviewAgentEditDuringRun(proposal: AgentEditProposal): boolean {
     return (
       Boolean(proposal.libraryStructureTarget) ||
+      Boolean(proposal.wemediaMutationTarget) ||
       Boolean(proposal.academicMutationTarget) ||
       Boolean(proposal.libraryTarget) ||
       Boolean(proposal.longWorldbuildingTarget) ||
@@ -1437,6 +1443,7 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
       const book = catalogBook(event.payload.workspaceId);
       if (
         !book ||
+        book.bookType === "wemedia" ||
         book.bookType === "academic" ||
         book.characterStructure.format !== "list"
       ) {
@@ -3493,6 +3500,10 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
       return;
     }
 
+    if (proposal.wemediaMutationTarget) {
+      await weMediaProposalLane.accept(conversation, proposal);
+      return;
+    }
     if (proposal.academicMutationTarget) {
       await academicProposalLane.acceptAcademicWorkspaceProposal(
         conversation,
@@ -4264,6 +4275,11 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
     stageAgentEditProposal: (
       ...args: Parameters<typeof stageAgentEditProposal>
     ) => invokeWhileActive(() => stageAgentEditProposal(...args)),
+    stageWeMediaWorkspaceProposal: (
+      event: import("@deepwrite/contracts").WeMediaWorkspaceMutationEventEnvelope
+    ) => {
+      if (!proposalQueue.isDisposed()) weMediaProposalLane.stage(event);
+    },
     stageAcademicWorkspaceProposal: (
       event: import("@deepwrite/contracts").AcademicWorkspaceMutationEventEnvelope
     ) => {

@@ -17,6 +17,16 @@ import {
   normalizedQuery
 } from "./chat-tool-helpers";
 function bookTextSources(book: Book) {
+  if (book.bookType === "wemedia") {
+    return book.stages
+      .filter((stage) => stage.enabled)
+      .map(({ id, title }) => ({
+        id,
+        title,
+        kind: "stage" as const,
+        content: book.documents.find((doc) => doc.id === id)!.content
+      }));
+  }
   if (book.bookType === "academic") {
     return [
       {
@@ -106,72 +116,78 @@ export function buildShortProjectTools(book: Book): AgentTool[] {
   const listTool = defineTool({
     name: "list_workspace_content",
     label: "列出项目阶段",
-    description:
-      "列出当前短篇或剧本的阶段、人物文件和正文小节目录，不返回正文。",
+    description: "列出当前项目的可读目录，不返回正文。",
     parameters: Type.Object({}),
     execute: async () =>
-      book.bookType === "academic"
+      book.bookType === "wemedia"
         ? jsonResult({
-            project_id: book.id,
-            project_type: "academic",
-            title: book.title,
-            subtype: book.subtype,
-            citation_style: book.citationStyle,
-            foundation: {
-              thesis_overview: {
-                id: book.foundation.thesisOverview.id,
-                title: book.foundation.thesisOverview.title
-              },
-              terminology: {
-                id: book.foundation.terminology.id,
-                title: book.foundation.terminology.title
-              },
-              cards: book.foundation.cards.map((card) => ({
-                id: card.id,
-                cite_key: card.citeKey,
-                card_type: card.cardType,
-                title: card.title,
-                document_id: card.document.id
-              }))
-            },
-            framework_stages: book.frameworkStages,
-            chapters: book.manuscript.chapters,
-            sections: book.manuscript.sections.map((section) => ({
-              id: section.id,
-              chapter_id: section.chapterId ?? null,
-              title: section.title,
-              word_count_requirement: section.wordCountRequirement,
-              brief_document_id: section.brief.id,
-              body_document_id: section.body.id,
-              state_document_id: section.state.id
-            }))
-          })
-        : jsonResult({
             project_id: book.id,
             project_type: book.bookType,
             title: book.title,
-            plot_stages: book.plotStages,
-            stage_documents: book.documents.map((item) => ({
-              id: item.id,
-              title: item.title
-            })),
-            characters:
-              book.characterStructure.format === "list"
-                ? book.characterStructure.items
-                : [{ id: "character_design", title: "人物设计" }],
-            draft_sections: book.draft.sections.map((section) => ({
-              id: section.id,
-              title: section.title,
-              word_count_requirement: section.wordCountRequirement,
-              body_document_id: section.body.id,
-              character_state_document_id: section.characterState.id
-            }))
+            stages: book.stages.filter((stage) => stage.enabled)
           })
+        : book.bookType === "academic"
+          ? jsonResult({
+              project_id: book.id,
+              project_type: "academic",
+              title: book.title,
+              subtype: book.subtype,
+              citation_style: book.citationStyle,
+              foundation: {
+                thesis_overview: {
+                  id: book.foundation.thesisOverview.id,
+                  title: book.foundation.thesisOverview.title
+                },
+                terminology: {
+                  id: book.foundation.terminology.id,
+                  title: book.foundation.terminology.title
+                },
+                cards: book.foundation.cards.map((card) => ({
+                  id: card.id,
+                  cite_key: card.citeKey,
+                  card_type: card.cardType,
+                  title: card.title,
+                  document_id: card.document.id
+                }))
+              },
+              framework_stages: book.frameworkStages,
+              chapters: book.manuscript.chapters,
+              sections: book.manuscript.sections.map((section) => ({
+                id: section.id,
+                chapter_id: section.chapterId ?? null,
+                title: section.title,
+                word_count_requirement: section.wordCountRequirement,
+                brief_document_id: section.brief.id,
+                body_document_id: section.body.id,
+                state_document_id: section.state.id
+              }))
+            })
+          : jsonResult({
+              project_id: book.id,
+              project_type: book.bookType,
+              title: book.title,
+              plot_stages: book.plotStages,
+              stage_documents: book.documents.map((item) => ({
+                id: item.id,
+                title: item.title
+              })),
+              characters:
+                book.characterStructure.format === "list"
+                  ? book.characterStructure.items
+                  : [{ id: "character_design", title: "人物设计" }],
+              draft_sections: book.draft.sections.map((section) => ({
+                id: section.id,
+                title: section.title,
+                word_count_requirement: section.wordCountRequirement,
+                body_document_id: section.body.id,
+                character_state_document_id: section.characterState.id
+              }))
+            })
   });
   const searchTool = defineTool({
     name: "search_workspace_text",
     label: "搜索项目文本",
-    description: "在当前锁定的短篇或剧本全部阶段中搜索原文，只返回定位片段。",
+    description: "在当前锁定项目的可读文档中搜索原文，只返回定位片段。",
     parameters: Type.Object({
       query: Type.String({ minLength: 1, maxLength: 600 }),
       document_id: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),
@@ -234,6 +250,7 @@ export function buildShortProjectTools(book: Book): AgentTool[] {
       });
     }
   });
+  if (book.bookType === "wemedia") return [listTool, searchTool, readTool];
   const characters =
     book.bookType === "academic"
       ? []

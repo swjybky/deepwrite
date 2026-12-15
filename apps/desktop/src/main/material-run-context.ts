@@ -6,6 +6,7 @@ import {
   MaterialQueryResultSchema,
   MaterialReadScopeSchema,
   createEnvelope,
+  type WeMediaAgentProfile,
   type AcademicAgentProfile,
   type CommandEnvelope,
   type CommandResult,
@@ -21,6 +22,7 @@ interface MaterialRunInput {
   workspaceContext?: WorkspaceRuntimeContext | undefined;
   agentProfile?: ShortWorkspaceAgentProfile | ScriptWorkspaceAgentProfile;
   longAgentProfile?: LongAgentProfile;
+  wemediaAgentProfile?: WeMediaAgentProfile;
   academicAgentProfile?: AcademicAgentProfile;
   mysteryAgentProfile?: MysteryAgentProfile;
   snapshotMode?: boolean;
@@ -35,6 +37,17 @@ export function resolveMaterialReadScope(
       bookId: workspace.longWorkspace.bookId,
       bookType: "long",
       stageId: workspace.longWorkspace.activeRoot,
+      kinds: [...MATERIAL_KINDS]
+    });
+  }
+  if (workspace?.wemediaWorkspace && input.wemediaAgentProfile) {
+    return MaterialReadScopeSchema.parse({
+      bookId: workspace.wemediaWorkspace.id,
+      bookType: "wemedia",
+      stageId: (workspace.wemediaWorkspace.activeStageId ?? "body").slice(
+        0,
+        120
+      ),
       kinds: [...MATERIAL_KINDS]
     });
   }

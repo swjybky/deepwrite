@@ -300,7 +300,7 @@ describe("FolderCatalogStore: migration-and-projects", () => {
       expect(() => CatalogSnapshotSchema.parse(index)).not.toThrow();
       expect(index.projectDiagnostics).toBeUndefined();
       const indexedBook = index.books[0]!;
-      if (indexedBook.bookType === "academic") {
+      if (!("draft" in indexedBook)) {
         throw new Error("Expected creative book index");
       }
       expect(indexedBook.documents.every(({ content }) => content === "")).toBe(
@@ -337,7 +337,7 @@ describe("FolderCatalogStore: migration-and-projects", () => {
       for (const file of markdownFiles) {
         const indexedDocument = [
           ...index.books.flatMap((book) =>
-            book.bookType === "academic"
+            !("draft" in book)
               ? []
               : [
                   ...book.documents,

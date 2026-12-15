@@ -15,7 +15,7 @@ const id = z.string().min(1).max(4096);
 const file = z.object({ id, title: z.string() });
 const scope = {
   bookId: id,
-  bookType: z.enum(["short", "script", "academic"])
+  bookType: z.enum(["short", "script", "wemedia", "academic"])
 };
 
 const WritingReadQuerySchema = z.discriminatedUnion("mode", [
@@ -168,3 +168,10 @@ export const WritingSearchResultSchema = z.object({
   matches: z.array(WritingSearchMatchSchema)
 });
 export type WritingSearchResult = z.infer<typeof WritingSearchResultSchema>;
+import { WeMediaWorkspaceSnapshotSchema } from "./wemedia-workspace";
+export const WeMediaWritingIndexSchema =
+  WeMediaWorkspaceSnapshotSchema.safeExtend({
+    mode: z.literal("index"),
+    bookType: z.literal("wemedia")
+  });
+export type WeMediaWritingIndex = z.infer<typeof WeMediaWritingIndexSchema>;

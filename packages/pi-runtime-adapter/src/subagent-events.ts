@@ -147,6 +147,7 @@ export function toSubagentRuntimeEvents(
         event.type === "extras_agent.output_updated" ||
         event.type === "workspace.editor_mutation" ||
         event.type === "workspace.stage_selection" ||
+        event.type === "wemedia.workspace_mutation" ||
         event.type === "academic.workspace_mutation" ||
         event.type === "long.mutation_proposal" ||
         event.type === "long.worldbuilding_file_proposal" ||

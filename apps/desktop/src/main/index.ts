@@ -2,7 +2,11 @@ import {
   installBookImageProtocolHandler,
   registerBookImageScheme
 } from "./book-images/protocol";
-import { pickBookImages, BookImageError } from "./book-images/pick";
+import {
+  importBookImageBuffers,
+  pickBookImages,
+  BookImageError
+} from "./book-images/pick";
 import { createBookImageExportLoader } from "./book-images/export-assets";
 import { createSubagentCallJournal } from "./subagent-call-journal";
 import {
@@ -14,7 +18,10 @@ import {
   handleDocumentVersionCommands
 } from "./ipc/document-version-commands";
 import {
+  WeMediaAgentSettingsSchema,
   AcademicAgentSettingsSchema,
+  WeMediaBookSchema,
+  WeMediaWorkspaceSnapshotSchema,
   AcademicBookSchema,
   AntigravityWritebackResultSchema,
   CreateAcademicReferenceCardResultSchema,
@@ -273,6 +280,7 @@ import {
 import { listRemoteModels } from "./list-remote-models";
 import { ModelUsageStore } from "./model-usage-store";
 import { SoftwareTokenUsageReporter } from "./software-token-usage-reporter";
+import { WeMediaAgentConfigStore } from "./wemedia-agent-config-store";
 import { AcademicAgentConfigStore } from "./academic-agent-config-store";
 import { LibraryAgentConfigStore } from "./library-agent-config-store";
 import { LongAgentConfigStore } from "./long-agent-config-store";
@@ -402,6 +410,7 @@ let coverRenderService: CoverRenderService | undefined;
 let extrasAgentService: ExtrasAgentService;
 let libraryAgentConfigStore: LibraryAgentConfigStore | undefined;
 let longAgentConfigStore: LongAgentConfigStore | undefined;
+let wemediaAgentConfigStore: WeMediaAgentConfigStore | undefined;
 let academicAgentConfigStore: AcademicAgentConfigStore | undefined;
 let mysteryAgentConfigStore: MysteryAgentConfigStore | undefined;
 let cachedAppearanceSettings: AppearanceSettings =
@@ -990,6 +999,7 @@ type AgentEventEnvelope = Extract<
       | "tool.execution_completed"
       | "extras_agent.output_updated"
       | "subagent_authoring.draft_updated"
+      | "wemedia.workspace_mutation"
       | "academic.workspace_mutation"
       | "library.editor_mutation"
       | "workspace.editor_mutation"
@@ -1025,6 +1035,7 @@ function isAgentEvent(event: SystemEventEnvelope): event is AgentEventEnvelope {
     event.type === "tool.execution_completed" ||
     event.type === "extras_agent.output_updated" ||
     event.type === "subagent_authoring.draft_updated" ||
+    event.type === "wemedia.workspace_mutation" ||
     event.type === "academic.workspace_mutation" ||
     event.type === "library.editor_mutation" ||
     event.type === "workspace.editor_mutation" ||
@@ -1804,6 +1815,12 @@ function requireLongAgentConfigStore(): LongAgentConfigStore {
   return longAgentConfigStore;
 }
 
+function requireWeMediaAgentConfigStore(): WeMediaAgentConfigStore {
+  if (!wemediaAgentConfigStore) {
+    throw new Error("自媒体智能体设置存储尚未初始化。");
+  }
+  return wemediaAgentConfigStore;
+}
 function requireAcademicAgentConfigStore(): AcademicAgentConfigStore {
   if (!academicAgentConfigStore) {
     throw new Error("学术智能体设置存储尚未初始化。");
@@ -2349,7 +2366,10 @@ function registerIpc(): void {
         };
       }
 
-      if (command.type === "bookImages.pick") {
+      if (
+        command.type === "bookImages.pick" ||
+        command.type === "bookImages.importBuffers"
+      ) {
         if (event.senderFrame !== event.sender.mainFrame)
           return rejectedResult(
             command.id,
@@ -2361,9 +2381,16 @@ function registerIpc(): void {
             status: "accepted",
             requestId: command.id,
             payload: BookImagesPickResultSchema.parse(
-              await pickBookImages(mainWindow, command.payload, (coreCommand) =>
-                supervisor.requestCommand("core", coreCommand, 0)
-              )
+              command.type === "bookImages.importBuffers"
+                ? await importBookImageBuffers(command.payload, (coreCommand) =>
+                    supervisor.requestCommand("core", coreCommand, 0)
+                  )
+                : await pickBookImages(
+                    mainWindow,
+                    command.payload,
+                    (coreCommand) =>
+                      supervisor.requestCommand("core", coreCommand, 0)
+                  )
             )
           };
         } catch (error) {
@@ -3204,6 +3231,7 @@ function registerIpc(): void {
         command.type === "catalog.applyLibraryStructure" ||
         command.type === "catalog.index" ||
         command.type === "catalog.readDocument" ||
+        command.type === "catalog.readWeMediaWorkspace" ||
         command.type === "catalog.readWritingContext" ||
         command.type === "catalog.writeWritingContext" ||
         command.type === "catalog.snapshot" ||
@@ -3212,6 +3240,7 @@ function registerIpc(): void {
         command.type === "catalog.updateBook" ||
         command.type === "catalog.mutateCharacterStructure" ||
         command.type === "catalog.mutatePlotStructure" ||
+        command.type === "catalog.mutateWeMediaStages" ||
         command.type === "catalog.mutateAcademicFramework" ||
         command.type === "catalog.createAcademicReferenceCard" ||
         command.type === "catalog.updateAcademicReferenceCard" ||
@@ -3262,6 +3291,9 @@ function registerIpc(): void {
               break;
             case "catalog.readDocument":
               payload = CatalogReadDocumentResultSchema.parse(result.payload);
+              break;
+            case "catalog.readWeMediaWorkspace":
+              payload = WeMediaWorkspaceSnapshotSchema.parse(result.payload);
               break;
             case "catalog.readWritingContext":
               payload = ReadWritingContextResultSchema.parse(result.payload);
@@ -3332,6 +3364,9 @@ function registerIpc(): void {
             case "catalog.mutateCharacterStructure":
             case "catalog.mutatePlotStructure":
               payload = BookSchema.parse(result.payload);
+              break;
+            case "catalog.mutateWeMediaStages":
+              payload = WeMediaBookSchema.parse(result.payload);
               break;
             case "catalog.mutateAcademicFramework":
               payload = AcademicBookSchema.parse(result.payload);
@@ -3528,69 +3563,102 @@ function registerIpc(): void {
                             )
                           )
                       }
-                    : command.type === "academicAgents.list"
+                    : command.type === "wemediaAgents.list"
                       ? {
-                          errorCode: "academic_agents.list_failed",
-                          fallback: "加载学术智能体设置失败。",
+                          errorCode: "wemedia_agents.list_failed",
+                          fallback: "加载自媒体智能体设置失败。",
                           run: async () =>
-                            AcademicAgentSettingsSchema.parse(
-                              await requireAcademicAgentConfigStore().list()
+                            WeMediaAgentSettingsSchema.parse(
+                              await requireWeMediaAgentConfigStore().list()
                             )
                         }
-                      : command.type === "academicAgents.save"
+                      : command.type === "wemediaAgents.save"
                         ? {
-                            errorCode: "academic_agents.save_failed",
-                            fallback: "保存学术智能体设置失败。",
+                            errorCode: "wemedia_agents.save_failed",
+                            fallback: "保存自媒体智能体设置失败。",
                             run: async () =>
-                              AcademicAgentSettingsSchema.parse(
-                                await requireAcademicAgentConfigStore().save(
+                              WeMediaAgentSettingsSchema.parse(
+                                await requireWeMediaAgentConfigStore().save(
                                   command.payload
                                 )
                               )
                           }
-                        : command.type === "academicAgents.reset"
+                        : command.type === "wemediaAgents.reset"
                           ? {
-                              errorCode: "academic_agents.reset_failed",
-                              fallback: "恢复学术智能体默认设置失败。",
+                              errorCode: "wemedia_agents.reset_failed",
+                              fallback: "恢复自媒体智能体默认设置失败。",
                               run: async () =>
-                                AcademicAgentSettingsSchema.parse(
-                                  await requireAcademicAgentConfigStore().reset(
+                                WeMediaAgentSettingsSchema.parse(
+                                  await requireWeMediaAgentConfigStore().reset(
                                     command.payload.agentId
                                   )
                                 )
                             }
-                          : command.type === "libraryAgents.list"
+                          : command.type === "academicAgents.list"
                             ? {
-                                errorCode: "library_agents.list_failed",
-                                fallback: "加载资料库智能体设置失败。",
+                                errorCode: "academic_agents.list_failed",
+                                fallback: "加载学术智能体设置失败。",
                                 run: async () =>
-                                  LibraryAgentSettingsSchema.parse(
-                                    await requireLibraryAgentConfigStore().list()
+                                  AcademicAgentSettingsSchema.parse(
+                                    await requireAcademicAgentConfigStore().list()
                                   )
                               }
-                            : command.type === "libraryAgents.save"
+                            : command.type === "academicAgents.save"
                               ? {
-                                  errorCode: "library_agents.save_failed",
-                                  fallback: "保存资料库智能体设置失败。",
+                                  errorCode: "academic_agents.save_failed",
+                                  fallback: "保存学术智能体设置失败。",
                                   run: async () =>
-                                    LibraryAgentSettingsSchema.parse(
-                                      await requireLibraryAgentConfigStore().save(
+                                    AcademicAgentSettingsSchema.parse(
+                                      await requireAcademicAgentConfigStore().save(
                                         command.payload
                                       )
                                     )
                                 }
-                              : command.type === "libraryAgents.reset"
+                              : command.type === "academicAgents.reset"
                                 ? {
-                                    errorCode: "library_agents.reset_failed",
-                                    fallback: "恢复资料库智能体默认设置失败。",
+                                    errorCode: "academic_agents.reset_failed",
+                                    fallback: "恢复学术智能体默认设置失败。",
                                     run: async () =>
-                                      LibraryAgentSettingsSchema.parse(
-                                        await requireLibraryAgentConfigStore().reset(
-                                          command.payload.domain
+                                      AcademicAgentSettingsSchema.parse(
+                                        await requireAcademicAgentConfigStore().reset(
+                                          command.payload.agentId
                                         )
                                       )
                                   }
-                                : undefined;
+                                : command.type === "libraryAgents.list"
+                                  ? {
+                                      errorCode: "library_agents.list_failed",
+                                      fallback: "加载资料库智能体设置失败。",
+                                      run: async () =>
+                                        LibraryAgentSettingsSchema.parse(
+                                          await requireLibraryAgentConfigStore().list()
+                                        )
+                                    }
+                                  : command.type === "libraryAgents.save"
+                                    ? {
+                                        errorCode: "library_agents.save_failed",
+                                        fallback: "保存资料库智能体设置失败。",
+                                        run: async () =>
+                                          LibraryAgentSettingsSchema.parse(
+                                            await requireLibraryAgentConfigStore().save(
+                                              command.payload
+                                            )
+                                          )
+                                      }
+                                    : command.type === "libraryAgents.reset"
+                                      ? {
+                                          errorCode:
+                                            "library_agents.reset_failed",
+                                          fallback:
+                                            "恢复资料库智能体默认设置失败。",
+                                          run: async () =>
+                                            LibraryAgentSettingsSchema.parse(
+                                              await requireLibraryAgentConfigStore().reset(
+                                                command.payload.domain
+                                              )
+                                            )
+                                        }
+                                      : undefined;
       if (agentConfigHandler) {
         try {
           return {
@@ -3688,6 +3756,7 @@ function registerIpc(): void {
           requireModelConfigStore,
           requireWorkspaceAgentConfigStore,
           requireLongAgentConfigStore,
+          requireWeMediaAgentConfigStore,
           requireAcademicAgentConfigStore,
           requireMysteryAgentConfigStore,
           requireAgentTeamConfigStore,
@@ -3881,6 +3950,7 @@ if (!hasSingleInstanceLock) {
       agentTeamConfigStore,
       libraryAgentConfigStore,
       longAgentConfigStore,
+      wemediaAgentConfigStore,
       academicAgentConfigStore,
       mysteryAgentConfigStore,
       extrasAgentService,

@@ -392,6 +392,19 @@ export function catalogWorkDocuments(book: CatalogIndexBook) {
       ])
     ];
   }
+  if (book.bookType === "wemedia")
+    return book.stages
+      .filter((s) => s.enabled)
+      .map(({ id, title }) => {
+        const doc = book.documents.find((d) => d.id === id)!;
+        return {
+          id,
+          title,
+          group: "stage",
+          bytes: doc.contentBytes,
+          updatedAt: doc.updatedAt
+        };
+      });
   const stageIds = new Set(book.plotStages.map(({ id }) => id));
   return [
     ...book.documents.map((document) => ({
@@ -505,7 +518,11 @@ export async function getWork(core: CoreRequest, input: ExternalGetWorkInput) {
   const book = index.books.find(({ id }) => id === input.workId);
   if (!book) throw workNotFound();
   const stages =
-    book.bookType === "academic" ? book.frameworkStages : book.plotStages;
+    book.bookType === "wemedia"
+      ? book.stages.filter((s) => s.enabled)
+      : book.bookType === "academic"
+        ? book.frameworkStages
+        : book.plotStages;
   return ExternalWorkDetailSchema.parse({
     ...summary(book),
     stages: stages.map(({ id, title, enabled }) => ({

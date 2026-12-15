@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { wm } from "../i18n/weMedia";
 import { createScopedTranslator } from "../i18n";
 import { mysteryLabels } from "../features/mystery/mysterySharedLabels";
 import { agentTeamBoundBookCount } from "@deepwrite/contracts/renderer";
 import {
   type AcademicAgentTeamSettings,
+  type WeMediaAgentTeamSettings,
   type AgentTeamCatalogSnapshot,
   type AgentTeamProfile,
   type AgentTeamProfileSaveInput,
@@ -76,11 +78,16 @@ const selectedTeam = computed(
     null
 );
 const editorSettings = computed<
-  (WorkspaceAgentTeamSettings | AcademicAgentTeamSettings)[]
+  (
+    | WorkspaceAgentTeamSettings
+    | AcademicAgentTeamSettings
+    | WeMediaAgentTeamSettings
+  )[]
 >(() =>
   selectedTeam.value &&
   (selectedTeam.value.workspaceType === "short" ||
     selectedTeam.value.workspaceType === "script" ||
+    selectedTeam.value.workspaceType === "wemedia" ||
     selectedTeam.value.workspaceType === "academic")
     ? [selectedTeam.value.settings]
     : []
@@ -155,9 +162,11 @@ function workspaceTypeLabel(workspaceType: AgentTeamWorkspaceType): string {
       ? t("screenplay")
       : workspaceType === "long"
         ? t("novel")
-        : workspaceType === "academic"
-          ? academicAgentT("tabLabel")
-          : mysteryLabels("murderMystery");
+        : workspaceType === "wemedia"
+          ? wm("type")
+          : workspaceType === "academic"
+            ? academicAgentT("tabLabel")
+            : mysteryLabels("murderMystery");
 }
 
 function isEnabled(team: AgentTeamProfile): boolean {

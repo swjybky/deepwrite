@@ -1,0 +1,61 @@
+export default {
+  type: "Article",
+  label: "Article",
+  subtitle: "Topic, outline and illustrated article",
+  create: "Create article",
+  category: "Article category",
+  industry: "Industry analysis",
+  opinion: "Opinion",
+  tutorial: "Tutorial",
+  profile: "Profile",
+  review: "Product review",
+  title: "Article title",
+  agent: "Lead article writer",
+  agentDesc:
+    "Research topics, plan outlines, write illustrated articles and check facts.",
+  shortcut1: "Find a topic and an angle for readers",
+  shortcut2: "Suggest headlines and outline the article",
+  shortcut3: "Draft the article and check sources",
+  manage: "Article · Manage",
+  structure: "Stages",
+  context: "Article context",
+  summary:
+    "Enabled stages appear in the sidebar. Turning off a stage preserves its content.",
+  newStage: "New stage",
+  editStage: "Edit stage",
+  deleteStage: "Delete stage",
+  stageName: "Name",
+  description: "Stage description",
+  builtin: "Default",
+  disabled: "Off",
+  local: "These stages apply only to this article.",
+  remove: "Delete the stage “{name}” and its document?",
+  nonempty:
+    "This stage contains {count} characters. Deleting it removes its content.",
+  duplicate: "Stage names must be unique.",
+  conflict: "The stage has changed. Check the latest version and try again.",
+  failed: "Could not save stage changes.",
+  body: "Body",
+  topic: "Topic",
+  outline: "Outline",
+  topicDesc:
+    "Identify readers, the main point and the angle. Collect examples and data with sources.",
+  outlineDesc:
+    "Plan headlines, an opening, supporting evidence for each argument and a conclusion.",
+  bodyDesc:
+    "Write and illustrate the article. Publishing exports only this stage.",
+  copied: "Copied the body of “{title}”. It is ready to paste.",
+  templateDescription:
+    "Save the article category, stages, linked libraries and teams for new articles.",
+  stageSeparator: ", ",
+  exportScope:
+    "Only the body is exported. Topic, outline and custom stages are excluded.",
+  caption: "Add caption",
+  replace: "Replace image",
+  deleteImage: "Delete image",
+  imageSuggestion: "Image suggestion",
+  pick: "Choose image",
+  imageError: "Image import failed.",
+  imageLimits: "Import up to 10 images at a time, each up to 20 MB.",
+  team: "Default article team"
+} satisfies import("../message-catalog").WeMediaMessageCatalog;

@@ -244,6 +244,13 @@ export function proposalEditBaseText(
   ) {
     return undefined;
   }
+  const stage = proposal.wemediaMutationTarget;
+  if (stage)
+    return stage.kind === "wemedia-stage-deletion"
+      ? undefined
+      : stage.kind === "wemedia-stage-creation"
+        ? ""
+        : stage.beforeText;
   const long = longEditTarget(proposal);
   if (long) return long.beforeText;
   if (

@@ -63,6 +63,8 @@ import {
   CatalogInstallMarketplaceSkillContentResultSchema,
   RemoveLibraryEntryResultSchema,
   MoveLibraryEntryResultSchema,
+  WeMediaBookSchema,
+  WeMediaWritingIndexSchema,
   AcademicBookSchema,
   type CatalogIndexSnapshot,
   CreateAcademicReferenceCardResultSchema,
@@ -326,6 +328,23 @@ async function handleCatalogCommand(
       );
     }
 
+    if (command.type === "catalog.readWeMediaWorkspace") {
+      const {
+        mode: _mode,
+        bookType: _bookType,
+        ...snapshot
+      } = WeMediaWritingIndexSchema.parse(
+        await catalogStore.readWritingWorkspace(
+          {
+            bookId: command.payload.bookId,
+            bookType: "wemedia",
+            query: { mode: "index" }
+          },
+          command.id
+        )
+      );
+      return { status: "accepted", requestId: command.id, payload: snapshot };
+    }
     if (command.type === "catalog.readWritingWorkspace") {
       return {
         status: "accepted",
@@ -479,6 +498,14 @@ async function handleCatalogCommand(
         payload: ScriptBookSchema.parse(created.resource)
       };
     }
+    if (command.type === "catalog.createWeMediaBook") {
+      const created = await catalogStore.createWeMediaBook(command.payload);
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: WeMediaBookSchema.parse(created.resource)
+      };
+    }
     if (command.type === "catalog.createAcademicBook") {
       const created = await catalogStore.createAcademicBook(command.payload);
       return {
@@ -507,6 +534,17 @@ async function handleCatalogCommand(
         status: "accepted",
         requestId: command.id,
         payload: ScriptBookSchema.parse(created.resource)
+      };
+    }
+    if (command.type === "catalog.createWeMediaBookAtPath") {
+      const created = await catalogStore.createWeMediaBook(
+        command.payload.input,
+        command.payload.parentDirectory
+      );
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: WeMediaBookSchema.parse(created.resource)
       };
     }
     if (command.type === "catalog.createAcademicBookAtPath") {
@@ -618,6 +656,15 @@ async function handleCatalogCommand(
         requestId: command.id,
         payload: BookSchema.parse(
           await catalogStore.mutateCharacterStructure(command.payload)
+        )
+      };
+    }
+    if (command.type === "catalog.mutateWeMediaStages") {
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: WeMediaBookSchema.parse(
+          await catalogStore.mutateWeMediaStages(command.payload)
         )
       };
     }

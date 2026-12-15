@@ -30,6 +30,7 @@ export function preparePromptContext(
     activeDocument?.domain === "creation" &&
     (activeDocument.workspaceType === "short" ||
       activeDocument.workspaceType === "script" ||
+      activeDocument.workspaceType === "wemedia" ||
       activeDocument.workspaceType === "academic");
   const originalLength = creative ? 0 : (activeDocument?.content.length ?? 0);
   const snapshotContent = creative
@@ -74,6 +75,33 @@ export function preparePromptContext(
   if (!contextOverride && attachments.libraryWorkspace) {
     if (!contextSnapshot) return;
     contextSnapshot.libraryWorkspace = jsonClone(attachments.libraryWorkspace);
+  }
+  if (
+    !contextOverride &&
+    contextSnapshot &&
+    activeDocument?.workspaceType === "wemedia" &&
+    activeDocument.workspaceId
+  ) {
+    const bookId = activeDocument.workspaceId;
+    const activeStageId =
+      activeDocument.catalogDocumentId ?? activeDocument.stageId;
+    if (ctx.epoch !== sendEpoch || ctx.sessionId.value !== sendSessionId)
+      return;
+    return api.catalog.readWeMediaWorkspace({ bookId }).then((snapshot) => {
+      if (
+        ctx.epoch !== sendEpoch ||
+        ctx.sessionId.value !== sendSessionId ||
+        snapshot.id !== bookId
+      )
+        return;
+      contextSnapshot.wemediaWorkspace = {
+        ...snapshot,
+        ...(activeStageId && snapshot.stages.some((s) => s.id === activeStageId)
+          ? { activeStageId }
+          : {})
+      };
+      return { contextSnapshot };
+    });
   }
   if (
     !contextOverride &&

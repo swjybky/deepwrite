@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { wm } from "../i18n/weMedia";
 import type {
   AgentTeamCatalogSnapshot,
   AgentTeamProfile,
@@ -42,6 +43,7 @@ const WORKSPACE_TYPES = [
   "script",
   "long",
   "academic",
+  "wemedia",
   "mystery"
 ] as const;
 type TypeFilter = AgentTeamWorkspaceType | "all";
@@ -77,9 +79,11 @@ function workspaceTypeLabel(type: AgentTeamWorkspaceType): string {
       ? t("screenplay")
       : type === "long"
         ? t("novel")
-        : type === "academic"
-          ? academicAgentT("tabLabel")
-          : mysteryLabels("murderMystery");
+        : type === "wemedia"
+          ? wm("type")
+          : type === "academic"
+            ? academicAgentT("tabLabel")
+            : mysteryLabels("murderMystery");
 }
 
 function isEnabled(team: AgentTeamProfile): boolean {

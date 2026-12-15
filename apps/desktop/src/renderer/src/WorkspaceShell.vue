@@ -1096,6 +1096,7 @@ const {
   openPlotStructureDialog,
   closePlotStructureDialog,
   mutateCharacterStructure,
+  mutateWeMediaStages,
   mutatePlotStructure,
   selectCharacterItemTab,
   addCharacterItemFromEditor,
@@ -1611,6 +1612,20 @@ const {
     leftCollapsed,
     rightCollapsed,
     clearEditorSelectionReferences,
+    async flushBookDrafts(id) {
+      await drainEditorSaves();
+      for (const doc of documents.value.filter((d) => d.workspaceId === id)) {
+        if (!editorDrafts.value[doc.id]?.dirty) continue;
+        cancelEditorAutoSave(doc.id);
+        const draft = editorDrafts.value[doc.id]!;
+        await persistEditorDocument(
+          { id: doc.id, title: draft.title, content: draft.content },
+          false
+        );
+        if (editorDrafts.value[doc.id]?.dirty) return false;
+      }
+      return true;
+    },
     contextDocuments: shortCatalogContextDocuments,
     ensureDocumentsLoaded: ensureCatalogDocumentsLoaded,
     hydratedCatalogSnapshot
@@ -2364,6 +2379,7 @@ const {
   discardAgentEdit,
   scheduleQueuedAgentEdits,
   stageAgentEditProposal,
+  stageWeMediaWorkspaceProposal,
   stageAcademicWorkspaceProposal,
   stageLibraryStructureProposal,
   stageLibraryEditProposal,
@@ -2449,6 +2465,7 @@ const startWorkspaceSystemEvents = (): (() => void) =>
       longWorkspaceProposals.handleEvent(event),
     handleMysteryMutationProposal: mysteryBridge.handleMysteryProposalEvent,
     stageAgentEditProposal,
+    stageWeMediaWorkspaceProposal,
     stageAcademicWorkspaceProposal,
     stageLibraryStructureProposal,
     stageLibraryEditProposal,
@@ -2904,6 +2921,7 @@ onBeforeUnmount(() => {
         if (node) void openBookDialog('rename', node);
       }
     "
+    @we-media-stage-mutation="mutateWeMediaStages"
     @plot-structure-mutation="mutatePlotStructure"
     @character-structure-mutation="mutateCharacterStructure"
     @save-writing-context="saveWritingContext"

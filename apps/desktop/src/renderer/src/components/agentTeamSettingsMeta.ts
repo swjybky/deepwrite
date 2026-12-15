@@ -1,3 +1,4 @@
+import { wm } from "../i18n/weMedia";
 import { createScopedTranslator } from "../i18n";
 import { academicTreeT } from "./academic/academicTreeLabels";
 import type {
@@ -11,10 +12,16 @@ import type {
 const t = createScopedTranslator("components.agentTeamSettingsMeta");
 
 export interface ParentAgentMeta {
-  id: WorkspaceAgentId | AcademicAgentId;
+  id: WorkspaceAgentId | AcademicAgentId | "wemedia";
   label: string;
 }
 
+export const WEMEDIA_PARENT_AGENT = {
+  id: "wemedia",
+  get label() {
+    return wm("agent");
+  }
+} as const satisfies ParentAgentMeta;
 export const ACADEMIC_PARENT_AGENT = {
   id: "academic",
   get label() {

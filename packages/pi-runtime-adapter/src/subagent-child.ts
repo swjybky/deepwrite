@@ -246,8 +246,9 @@ export async function runSubagentTask(
         ? []
         : (
             prepared?.tools ??
-            input.buildChildTools((listener) =>
-              compactionListeners.add(listener)
+            input.buildChildTools(
+              (listener) => compactionListeners.add(listener),
+              base.subagentRunId
             )
           ).filter(
             (tool) =>

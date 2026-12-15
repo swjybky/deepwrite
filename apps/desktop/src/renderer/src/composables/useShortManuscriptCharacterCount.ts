@@ -19,12 +19,15 @@ export function useShortManuscriptCharacterCount(
     if (!currentBook || currentBook.bookType === "academic" || !source)
       return [];
     const bodyIds = new Set(
-      currentBook.draft.sections.map((section) => section.body.id)
+      currentBook.bookType === "wemedia"
+        ? ["body"]
+        : currentBook.draft.sections.map((section) => section.body.id)
     );
     return source.documents.value.filter(
       (document) =>
         document.workspaceId === currentBook.id &&
-        document.draftFileKind === "body" &&
+        (currentBook.bookType === "wemedia" ||
+          document.draftFileKind === "body") &&
         bodyIds.has(document.catalogDocumentId ?? "") &&
         document.catalogContentLoaded === false &&
         !source.drafts.value[document.id]

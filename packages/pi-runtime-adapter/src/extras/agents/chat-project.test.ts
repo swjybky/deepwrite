@@ -1,10 +1,20 @@
+import {
+  WeMediaBookSchema,
+  CatalogIndexWeMediaBookSchema,
+  DEFAULT_WEMEDIA_STAGES
+} from "@deepwrite/contracts";
+import { toolByName } from "../../short-agent-tools.test-support";
 import { describe, expect, it } from "vitest";
 import {
   buildConversationRun,
   resolveConversationAgent
 } from "../extras.test-support";
 import { runtimeConfig } from "../../web-search/test-support";
-import { chatProjectTask, longProjectRuntime } from "./chat.test-support";
+import {
+  chatProjectTask,
+  chatRuntime,
+  longProjectRuntime
+} from "./chat.test-support";
 
 function resultText(result: {
   content: Array<{ type: string; text?: string }>;
@@ -83,6 +93,78 @@ describe("project chat agent", () => {
     ).toContain("不属于当前项目");
   });
 
+  it("keeps WeMedia chat summaries and search scoped to enabled stages", async () => {
+    const runtime = chatRuntime();
+    const timestamp = runtime.software.currentTime;
+    const stages = DEFAULT_WEMEDIA_STAGES.map((stage) => ({
+      ...stage,
+      enabled: stage.id !== "topic"
+    }));
+    const projectBook = WeMediaBookSchema.parse({
+      id: "book_1",
+      bookType: "wemedia",
+      genre: "观点评论",
+      status: "editing",
+      title: "专栏",
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      linkedMaterialIdsByKind: {
+        character: [],
+        gimmick: [],
+        plot: [],
+        draft: [],
+        other: []
+      },
+      linkedSkillIdsByKind: { general: [], plot: [], style: [], other: [] },
+      stages,
+      documents: stages.map(({ id, title }) => ({
+        id,
+        title,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        content: id === "topic" ? "隐藏原文" : "可见原文"
+      }))
+    });
+    runtime.catalog.books.push(
+      CatalogIndexWeMediaBookSchema.parse({
+        ...projectBook,
+        documents: projectBook.documents.map((doc) => ({
+          ...doc,
+          content: "",
+          contentBytes: 12,
+          contentStamp: "fs-v1:test"
+        }))
+      })
+    );
+    const agent = resolveConversationAgent(
+      chatProjectTask({ ...runtime, projectBook })
+    );
+    const tools = agent.tools();
+    expect(agent.systemPrompt).toContain("自媒体文");
+    expect(agent.systemPrompt).not.toMatch(/隐藏原文|可见原文|选题\(topic\)/u);
+    expect(tools.map((t) => t.name)).not.toContain("read_character");
+    const run = async (name: string, args: Record<string, unknown>) =>
+      resultText(await toolByName(tools, name).execute("chat", args));
+    expect(
+      await run("list_creation_projects", { project_type: "wemedia" })
+    ).toContain('"stage_count": 2');
+    const summary = await run("get_creation_project_summary", {
+      project_type: "wemedia",
+      project_id: projectBook.id
+    });
+    expect(summary).toContain("outline");
+    expect(summary).not.toContain("topic");
+    expect(await run("list_workspace_content", {})).not.toContain("topic");
+    expect(
+      await run("read_workspace_content", { document_id: "topic" })
+    ).toContain("不存在");
+    expect(
+      await run("read_workspace_content", { document_id: "body" })
+    ).toContain("可见原文");
+    expect(await run("search_workspace_text", { query: "原文" })).not.toContain(
+      "隐藏原文"
+    );
+  });
   it("retains only the long-form list and read query tools", () => {
     const tools = resolveConversationAgent(
       chatProjectTask(longProjectRuntime())

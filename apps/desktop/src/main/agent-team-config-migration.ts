@@ -22,7 +22,7 @@ export {
 export { invalidAgentTeamConfig } from "./agent-team-config-error";
 export { createAgentTeamProfile } from "./agent-team-profile-factory";
 
-export const AGENT_TEAM_CATALOG_DISK_VERSION = 6 as const;
+export const AGENT_TEAM_CATALOG_DISK_VERSION = 7 as const;
 
 export interface AgentTeamDiskCatalog extends AgentTeamCatalogSnapshot {
   version: typeof AGENT_TEAM_CATALOG_DISK_VERSION;
@@ -151,8 +151,14 @@ export async function createCatalogFromLegacyFiles(
       )
     );
   }
+  const articleTeam = createAgentTeamProfile("wemedia");
   return AgentTeamCatalogSnapshotSchema.parse({
     enabledTeamIds: {
+      ...(shortRaw === undefined &&
+      scriptRaw === undefined &&
+      longRaw === undefined
+        ? { wemedia: articleTeam.id }
+        : {}),
       ...(shortRaw === undefined ? {} : { short: shortProfiles[0]!.id }),
       ...(scriptRaw === undefined ? {} : { script: scriptProfiles[0]!.id }),
       ...(longRaw === undefined ? {} : { long: longProfiles[0]!.id })
@@ -161,6 +167,7 @@ export async function createCatalogFromLegacyFiles(
       ...shortProfiles,
       ...scriptProfiles,
       ...longProfiles,
+      articleTeam,
       createAgentTeamProfile("academic"),
       createAgentTeamProfile("mystery")
     ]
@@ -194,6 +201,7 @@ function catalogFromStandaloneSettings(
       ...shortProfiles,
       ...scriptProfiles,
       createAgentTeamProfile("long"),
+      createAgentTeamProfile("wemedia"),
       createAgentTeamProfile("academic"),
       createAgentTeamProfile("mystery")
     ]
@@ -218,6 +226,7 @@ function catalogFromLongSettings(
       short,
       script,
       ...longProfiles,
+      createAgentTeamProfile("wemedia"),
       createAgentTeamProfile("academic"),
       createAgentTeamProfile("mystery")
     ]

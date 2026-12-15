@@ -1,3 +1,4 @@
+import { CurrentWeMediaBookSchema } from "../wemedia-book";
 import { z } from "zod";
 import {
   CurrentAcademicBookSchema,
@@ -243,7 +244,8 @@ function migrateBook(value: unknown): unknown {
   if (
     value &&
     typeof value === "object" &&
-    (value as { bookType?: unknown }).bookType === "academic"
+    ((value as { bookType?: unknown }).bookType === "wemedia" ||
+      (value as { bookType?: unknown }).bookType === "academic")
   ) {
     return value;
   }
@@ -375,6 +377,7 @@ export type CreativeBook = z.infer<typeof CreativeBookSchema>;
 const CurrentBookSchema = z.discriminatedUnion("bookType", [
   CurrentShortBookSchema,
   CurrentScriptBookSchema,
+  CurrentWeMediaBookSchema,
   CurrentAcademicBookSchema
 ]);
 
@@ -382,6 +385,7 @@ const CurrentBookSchema = z.discriminatedUnion("bookType", [
 export const BookSchema = z
   .preprocess(migrateBook, CurrentBookSchema)
   .superRefine((book, context) => {
+    if (book.bookType === "wemedia") return;
     if (book.bookType === "academic") {
       validateAcademicBookState(book, context);
       return;

@@ -14,6 +14,7 @@ import {
   AgentTeamWorkspaceTypeSchema,
   type AgentTeamProfile
 } from "./agent-team-catalog";
+import { WeMediaAgentTeamSettingsSchema } from "./wemedia-agent-team";
 import { AcademicAgentTeamSettingsSchema } from "./academic-agent-team";
 import { LongAgentTeamSettingsSchema } from "./long-agent-team";
 import {
@@ -40,6 +41,7 @@ export const AgentTeamMarketplaceSettingsSchema = z.discriminatedUnion(
     AgentTeamSettingsSchema,
     ScriptAgentTeamSettingsSchema,
     LongAgentTeamSettingsSchema,
+    WeMediaAgentTeamSettingsSchema,
     AcademicAgentTeamSettingsSchema
   ]
 );

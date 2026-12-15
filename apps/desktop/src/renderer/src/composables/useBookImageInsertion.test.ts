@@ -13,6 +13,8 @@ import {
   registerTextMenuExtension,
   type TextMenuExtension
 } from "./nativeTextContextMenu";
+import { suggestionCaption } from "../utils/bookImageImport";
+import { useSourceImageTransfer } from "./useSourceImageTransfer";
 import { useBookImageInsertion } from "./useBookImageInsertion";
 import { applyMarkdownSourceEdit } from "../utils/bookImageInsertion";
 import { uiMessage } from "../ui-feedback";
@@ -148,9 +150,9 @@ describe("book image insertion context", () => {
       "前文\n中间\n\n![地图](images/map-12345678.png)\n\n后文"
     );
     const caret = editor.state.content.indexOf("后文");
-    expect(select).toHaveBeenCalledWith(caret, caret);
+    await vi.waitFor(() => expect(select).toHaveBeenCalledWith(caret, caret));
   });
-  it.each(["short", "script", "long"] as const)(
+  it.each(["short", "script", "long", "academic", "wemedia"] as const)(
     "enables any editable Markdown document in a %s book",
     async (kind) => {
       const editor = setup(kind);
@@ -236,5 +238,63 @@ describe("book image insertion context", () => {
     await settle();
     expect(editor.applyEdit).not.toHaveBeenCalled();
     expect(uiMessage.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("book image clipboard and drag transfers", () => {
+  it.each(["paste", "drop"])(
+    "imports %s bytes and replaces a selected source range after CRLF",
+    async (type) => {
+      const input = Object.assign(new Target(), {
+        selectionStart: 2,
+        selectionEnd: 3,
+        focus: vi.fn(),
+        setSelectionRange: vi.fn()
+      });
+      const book = { projectType: "wemedia", projectId: "book-1" } as const;
+      const file = new File([new Uint8Array([1, 2, 3])], "photo.png");
+      const importBuffers = vi.fn().mockResolvedValue({
+        status: "saved",
+        images: [{ path: "images/photo.png", alt: "photo" }],
+        rejected: []
+      });
+      vi.stubGlobal("window", { deepwrite: { bookImages: { importBuffers } } });
+      const applyEdit = vi.fn();
+      const handle = useSourceImageTransfer({
+        context: () => ({ book }),
+        documentKey: () => "body",
+        content: () => "a\r\nbc",
+        applyEdit
+      });
+      const preventDefault = vi.fn();
+      await handle({
+        type,
+        currentTarget: input,
+        [type === "paste" ? "clipboardData" : "dataTransfer"]: {
+          files: [file]
+        },
+        preventDefault,
+        stopPropagation: vi.fn()
+      } as unknown as DragEvent);
+      expect(preventDefault).toHaveBeenCalledOnce();
+      expect(importBuffers).toHaveBeenCalledWith({
+        book,
+        images: [{ name: "photo.png", bytes: new Uint8Array([1, 2, 3]) }]
+      });
+      expect(applyEdit).toHaveBeenCalledWith({
+        start: 3,
+        end: 4,
+        text: "![photo](images/photo.png)\n\n"
+      });
+    }
+  );
+  it.each([
+    "[配图建议：海岸｜3:2｜黄昏]",
+    "[配图建议: 黄昏]",
+    "[Image suggestion: 黄昏]"
+  ])("recognizes %s only as a standalone suggestion", (line) => {
+    expect(suggestionCaption(line)).toBe("黄昏");
+    expect(suggestionCaption("prefix " + line)).toBeUndefined();
+    expect(suggestionCaption(line + "\nmore")).toBeUndefined();
   });
 });

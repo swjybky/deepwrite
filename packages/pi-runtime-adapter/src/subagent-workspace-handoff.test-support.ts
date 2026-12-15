@@ -6,7 +6,7 @@ import {
   type Model
 } from "@earendil-works/pi-ai";
 import { DEFAULT_SCRIPT_WORKSPACE_AGENT_PROFILES } from "@deepwrite/contracts";
-import { buildRunTools } from "./run-tools";
+import { buildRunTools, type BuildRunToolsOptions } from "./run-tools";
 import type { AgentRunInput } from "./runtime-types";
 import { shortProfile, shortWorkspace } from "./short-agent-tools.test-support";
 import { inspectTranscript } from "./transcript.test-support";
@@ -59,7 +59,11 @@ export function writingInput(
 
 export function handoffRuntime(
   input: AgentRunInput,
-  reply: (context: Context, index: number) => AssistantMessage
+  reply: (context: Context, index: number) => AssistantMessage,
+  approval?: Pick<
+    BuildRunToolsOptions,
+    "requestUserInput" | "onWriteApprovalSettled"
+  >
 ) {
   const contexts: Context[] = [];
   const streamFn: StreamFn = (_model, transcript) => {
@@ -97,6 +101,7 @@ export function handoffRuntime(
         ]
       };
     },
+    ...approval,
     getParentMessages: () => [],
     portableToolSchemaProfile: "writing-workspace",
     toolExecutionHooks: {},

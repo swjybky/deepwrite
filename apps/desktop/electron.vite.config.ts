@@ -156,6 +156,11 @@ export default defineConfig({
           codeSplitting: {
             groups: [
               {
+                name: "workspace-coordinators",
+                includeDependenciesRecursively: false,
+                test: /[\\/]renderer[\\/]src[\\/]composables[\\/](?:useShortWorkspaceStructureCoordinator|useCatalogDocumentPersistence|useWorkspaceResourceCoordinator|useShortConversationCoordinator|useWorkspaceDialogModuleCoordinator)\.ts$/
+              },
+              {
                 name: "vue-runtime",
                 includeDependenciesRecursively: false,
                 // Shared Vue primitives must initialize before application i18n.

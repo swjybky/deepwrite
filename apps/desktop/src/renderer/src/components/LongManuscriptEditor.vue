@@ -37,6 +37,9 @@ const emit = defineEmits<{
   compositionstart: [event: CompositionEvent];
   compositionend: [event: CompositionEvent];
   keydown: [event: KeyboardEvent];
+  paste: [event: ClipboardEvent];
+  dragover: [event: DragEvent];
+  drop: [event: DragEvent];
   contextmenu: [event: MouseEvent];
   previewContextmenu: [event: MouseEvent];
   previewEdit: [edit: MarkdownSourceEdit];
@@ -134,6 +137,9 @@ function updateTitle(event: Event): void {
         @compositionstart="emit('compositionstart', $event)"
         @compositionend="emit('compositionend', $event)"
         @keydown="emit('keydown', $event)"
+        @paste="emit('paste', $event)"
+        @dragover="emit('dragover', $event)"
+        @drop="emit('drop', $event)"
         @contextmenu="emit('contextmenu', $event)"
         @scroll="emit('editorScroll', $event)"
       />

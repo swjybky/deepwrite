@@ -65,7 +65,10 @@ export interface MainInternalCommandActiveRun {
   promptRequestId?: string;
   accepted: boolean;
   bookIdentity?: BookIdentityRunRegistration;
-  writingScope?: { bookId: string; bookType: "short" | "script" | "academic" };
+  writingScope?: {
+    bookId: string;
+    bookType: "short" | "script" | "academic" | "wemedia";
+  };
   materialScope?: MaterialReadScope;
   libraryManagementScope?: LibraryManagementScope & {
     domains: readonly LibraryAgentDomain[];

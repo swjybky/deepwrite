@@ -117,6 +117,7 @@ export async function persistPlotStructure(
       );
     if (
       !refreshed ||
+      refreshed.bookType === "wemedia" ||
       refreshed.bookType === "academic" ||
       !refreshed.plotStages.some(({ id }) => id === createdStageId) ||
       !refreshed.documents.some(({ id }) => id === saved.id) ||

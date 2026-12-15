@@ -20,10 +20,12 @@ const props = defineProps<{ plaza: TeamPlazaController }>();
 
 const workspaceTypeOptions = computed<PopupSelectOption[]>(() => [
   { value: "", label: t("allWorkspaceTypes") },
-  ...(["short", "script", "long", "academic"] as const).map((value) => ({
-    value,
-    label: workspaceTypeLabel(value)
-  }))
+  ...(["short", "script", "long", "academic", "wemedia"] as const).map(
+    (value) => ({
+      value,
+      label: workspaceTypeLabel(value)
+    })
+  )
 ]);
 const sortOptions = computed<PopupSelectOption[]>(() => [
   { value: "latest", label: t("newest") },

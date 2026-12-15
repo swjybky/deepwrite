@@ -331,7 +331,8 @@ export interface ResourceTreeNode {
   boundMaterialLibraryIdsByKind?: LinkedMaterialIdsByKind;
   projectRevision?: number;
   /** Explicitly carries the owning creative workspace type for type-specific UI. */
-  workspaceType?: "short" | "script" | "long" | "academic" | "mystery";
+  workspaceType?:
+    "short" | "script" | "long" | "academic" | "wemedia" | "mystery";
   academicSubtype?: AcademicBookSubtype;
   citationStyle?: AcademicCitationStyle;
   academicZone?: AcademicZoneId;
@@ -443,7 +444,7 @@ export interface WorkspaceDocument {
   readOnly?: boolean;
   format?: "正文" | "设定" | "技能" | "素材" | "账本";
   workspaceId?: string;
-  workspaceType?: "short" | "script" | "academic" | "mystery";
+  workspaceType?: "short" | "script" | "academic" | "wemedia" | "mystery";
   workspaceTitle?: string;
   workspaceCategories?: string[];
   stageId?: ShortWorkspaceStageId;

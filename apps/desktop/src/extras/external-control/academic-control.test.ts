@@ -106,6 +106,11 @@ describe("external control academic works integration", () => {
         return store.readDocument(command.payload);
       case "catalog.saveDocument":
         return store.saveDocument(command.payload);
+      case "catalog.createWeMediaBook":
+        return (await store.createWeMediaBook(command.payload, parent))
+          .resource;
+      case "catalog.mutateWeMediaStages":
+        return store.mutateWeMediaStages(command.payload);
       case "catalog.createAcademicBook":
         return (await store.createAcademicBook(command.payload, parent))
           .resource;
@@ -203,6 +208,79 @@ describe("external control academic works integration", () => {
     windowRequest.mockClear();
   });
 
+  it("round trips WeMedia via work, document, and trash tools", async () => {
+    const { id: workId } = await call("manage_work", {
+      action: "create",
+      type: "wemedia",
+      title: "专栏",
+      genre: "观点评论"
+    });
+    expect(
+      (await call<{ works: WorkSummary[] }>("list_works", { type: "wemedia" }))
+        .works
+    ).toContainEqual(expect.objectContaining({ id: workId, type: "wemedia" }));
+    const detail = await call<WorkDetail>("get_work", { workId });
+    expect(detail.documents.map((d) => d.id)).toEqual([
+      "topic",
+      "outline",
+      "body"
+    ]);
+    const page = await call<DocumentPage>("read_document", {
+      workId,
+      documentId: "body"
+    });
+    await call("write_document", {
+      workId,
+      documentId: "body",
+      baseRevision: page.revision,
+      content: "新内容"
+    });
+    expect(
+      (
+        await call<DocumentPage>("read_document", {
+          workId,
+          documentId: "body"
+        })
+      ).content
+    ).toBe("新内容");
+    await expect(
+      call("manage_document", { action: "delete", workId, documentId: "topic" })
+    ).rejects.toThrow();
+    const topic = await call<DocumentPage>("read_document", {
+      workId,
+      documentId: "topic"
+    });
+    await store.mutateWeMediaStages({
+      bookId: workId!,
+      mutation: { action: "toggle", stageId: "topic", enabled: false }
+    });
+    await expect(
+      call("read_document", { workId, documentId: "topic" })
+    ).rejects.toThrow();
+    await expect(
+      call("write_document", {
+        workId,
+        documentId: "topic",
+        content: "不可见",
+        baseRevision: topic.revision
+      })
+    ).rejects.toThrow();
+    const { id: documentId } = await call("manage_document", {
+      action: "create",
+      workId,
+      title: "采访",
+      description: "提问记录"
+    });
+    const { trashId } = await call("manage_document", {
+      action: "delete",
+      workId,
+      documentId
+    });
+    await call("restore_trash_item", { trashId });
+    expect(
+      (await call<WorkDetail>("get_work", { workId })).documents.at(-1)?.id
+    ).toBe(documentId);
+  });
   it("creates, lists, inspects, reads, writes (with conflict detection), and searches academic works", async () => {
     const createdDefault = await call("manage_work", {
       action: "create",

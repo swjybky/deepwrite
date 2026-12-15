@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { deepwriteApi } from "../../api/deepwrite";
 import {
+  WeMediaAgentSettingsInputSchema,
+  type WeMediaAgentSettingsInputAgent,
   AcademicAgentSettingsInputSchema,
-  ACADEMIC_AGENT_IDS,
   type AcademicAgentSettingsInputAgent,
   type ShortAgentSubagentModelMode,
   type ThinkingLevel
@@ -19,22 +20,44 @@ import { withAcademicAgentBaseline } from "../../utils/agentSettingsBaseline";
 import ConversationModelConfigSelect from "../ConversationModelConfigSelect.vue";
 import PopupSelect from "../PopupSelect.vue";
 import { useSubagentModelConfig } from "../useSubagentModelConfig";
-import { academicAgentT } from "./academicAgentLabels";
+import { weMediaAgentT } from "../../i18n/weMediaAgentLabels";
+import { academicAgentT as academicLabels } from "./academicAgentLabels";
 
 const props = defineProps<{
   runtimeAvailable: boolean;
+  workspaceType?: "wemedia" | "academic";
 }>();
 
 const settingsStore = useSettingsStore();
-const agentId = ACADEMIC_AGENT_IDS[0];
-const draftAgent = ref<AcademicAgentSettingsInputAgent | null>(null);
+const agentId = props.workspaceType ?? "academic";
+const article = agentId === "wemedia";
+const academicAgentT = article ? weMediaAgentT : academicLabels;
+const domain = article ? "wemediaAgents" : "academicAgents";
+const settings = computed(() =>
+  article
+    ? settingsStore.wemediaAgentSettings
+    : settingsStore.academicAgentSettings
+);
+const draftAgent = ref<
+  AcademicAgentSettingsInputAgent | WeMediaAgentSettingsInputAgent | null
+>(null);
 
 const models = computed(() => settingsStore.modelSettings?.models ?? []);
-const loading = computed(() => settingsStore.academicAgentLoading);
-const saving = computed(() => settingsStore.academicAgentSaving);
-const loadError = computed(() => settingsStore.academicAgentLoadError);
+const loading = computed(() =>
+  article
+    ? settingsStore.wemediaAgentLoading
+    : settingsStore.academicAgentLoading
+);
+const saving = computed(
+  () => settingsStore[article ? "wemediaAgentSaving" : "academicAgentSaving"]
+);
+const loadError = computed(() =>
+  article
+    ? settingsStore.wemediaAgentLoadError
+    : settingsStore.academicAgentLoadError
+);
 const activeProfile = computed(() =>
-  settingsStore.academicAgentSettings.agents.find((item) => item.id === agentId)
+  settings.value.agents.find((item) => item.id === agentId)
 );
 const formDisabled = computed(
   () =>
@@ -59,7 +82,13 @@ async function ensureLoaded(): Promise<void> {
   if (!api) return;
   try {
     await Promise.all([
-      settingsStore.ensureAcademicAgentsLoaded(() => api.academicAgents.list()),
+      article
+        ? settingsStore.ensureWeMediaAgentsLoaded(() =>
+            api.wemediaAgents.list()
+          )
+        : settingsStore.ensureAcademicAgentsLoaded(() =>
+            api.academicAgents.list()
+          ),
       settingsStore.modelsLoaded
         ? Promise.resolve()
         : settingsStore.ensureModelsLoaded(() => api.models.list())
@@ -74,7 +103,7 @@ onMounted(() => {
 });
 
 watch(
-  () => settingsStore.academicAgentSettings,
+  settings,
   (settings) => {
     const source = settings.agents.find((item) => item.id === agentId);
     if (!source) return;
@@ -125,15 +154,18 @@ function handleTemperatureChange(value: string | number): void {
 async function resetDefaults(): Promise<void> {
   const api = deepwriteApi();
   if (!api || formDisabled.value) return;
-  settingsStore.academicAgentSaving = true;
+  settingsStore[article ? "wemediaAgentSaving" : "academicAgentSaving"] = true;
   try {
-    const saved = await api.academicAgents.reset(agentId);
-    settingsStore.markLoaded("academicAgents", saved);
+    const saved = article
+      ? await api.wemediaAgents.reset("wemedia")
+      : await api.academicAgents.reset("academic");
+    settingsStore.markLoaded(domain, saved);
     uiMessage.success(academicAgentT("restoredSuccess"));
   } catch (error: unknown) {
     uiMessage.error(formatError(error, academicAgentT("restoreFailed")));
   } finally {
-    settingsStore.academicAgentSaving = false;
+    settingsStore[article ? "wemediaAgentSaving" : "academicAgentSaving"] =
+      false;
   }
 }
 
@@ -143,7 +175,7 @@ async function saveSettings(): Promise<void> {
   if (!api || !current || formDisabled.value) return;
 
   const candidate = {
-    workspaceType: "academic" as const,
+    workspaceType: agentId,
     agents: [
       {
         id: current.id,
@@ -170,26 +202,53 @@ async function saveSettings(): Promise<void> {
     ]
   };
 
-  const parsed = AcademicAgentSettingsInputSchema.safeParse(candidate);
+  const parsed = (
+    article ? WeMediaAgentSettingsInputSchema : AcademicAgentSettingsInputSchema
+  ).safeParse(candidate);
   if (!parsed.success) {
     uiMessage.warning(academicAgentT("incompleteWarning"));
     return;
   }
 
-  settingsStore.academicAgentSaving = true;
+  settingsStore[article ? "wemediaAgentSaving" : "academicAgentSaving"] = true;
   try {
-    const saved = await api.academicAgents.save(
-      withAcademicAgentBaseline(
-        parsed.data,
-        settingsStore.academicAgentSettings
-      )
-    );
-    settingsStore.markLoaded("academicAgents", saved);
+    const saved =
+      parsed.data.workspaceType === "wemedia"
+        ? await api.wemediaAgents.save({
+            ...parsed.data,
+            baseAgents: settingsStore.wemediaAgentSettings.agents.map(
+              ({
+                id,
+                systemPrompt,
+                welcomeShortcuts,
+                modelMode,
+                modelId,
+                thinkingLevel,
+                temperature
+              }) => ({
+                id,
+                systemPrompt,
+                welcomeShortcuts,
+                modelMode,
+                modelId,
+                thinkingLevel,
+                temperature
+              })
+            )
+          })
+        : await api.academicAgents.save(
+            withAcademicAgentBaseline(
+              parsed.data,
+              settingsStore.academicAgentSettings
+            )
+          );
+    settingsStore.markLoaded(domain, saved);
     uiMessage.success(academicAgentT("savedSuccess"));
   } catch (error: unknown) {
     uiMessage.error(formatError(error, academicAgentT("saveFailed")));
   } finally {
-    settingsStore.academicAgentSaving = false;
+    settingsStore[article ? "wemediaAgentSaving" : "academicAgentSaving"] =
+      false;
   }
 }
 </script>
@@ -217,9 +276,9 @@ async function saveSettings(): Promise<void> {
     <div class="agent-editor">
       <header class="agent-header">
         <span>{{ academicAgentT("eyebrow") }}</span>
-        <h3>{{ builtinAgentLabel("academic", activeProfile?.label) }}</h3>
+        <h3>{{ builtinAgentLabel(agentId, activeProfile?.label) }}</h3>
         <p>
-          {{ builtinAgentDescription("academic", activeProfile?.description) }}
+          {{ builtinAgentDescription(agentId, activeProfile?.description) }}
         </p>
       </header>
 

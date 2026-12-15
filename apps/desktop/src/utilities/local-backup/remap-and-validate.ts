@@ -9,12 +9,10 @@ import {
   sep
 } from "node:path";
 import {
-  AcademicBookSchema,
   BUILTIN_MATERIAL_LIBRARY_IDS,
   BUILTIN_SKILL_LIBRARY_IDS,
   BookIdentityRecordSchema,
   BookProjectManifestSchema,
-  BookSchema,
   LOCAL_BACKUP_FORMAT_VERSION,
   LibraryOrganizationSchema,
   LongProjectManifestSchema,
@@ -2385,14 +2383,7 @@ export async function stageValidatedBackupImport(
           rewritten.files.get("deepwrite.json")!,
           `${targetTitle}/deepwrite.json`
         );
-        if (
-          isRecord(rawStagedManifest) &&
-          rawStagedManifest.bookType === "academic"
-        ) {
-          AcademicBookSchema.safeParse(rawStagedManifest);
-        } else if (isRecord(rawStagedManifest)) {
-          BookSchema.safeParse(rawStagedManifest);
-        }
+        BookProjectManifestSchema.parse(rawStagedManifest);
         const filtered = nextCatalog.projects.filter(
           (p) => !(p.domain === "book" && p.id === targetId)
         );

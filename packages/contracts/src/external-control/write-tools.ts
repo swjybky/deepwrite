@@ -2,7 +2,7 @@ import { z } from "zod";
 import { AcademicBookSubtypeSchema } from "../academic-book";
 import { AcademicCitationStyleSchema } from "../academic-citation-style";
 import { AgentTeamWorkspaceTypeSchema } from "../agent-team-catalog";
-import { SHORT_BOOK_GENRES } from "../catalog";
+import { SHORT_BOOK_GENRES, WEMEDIA_BOOK_GENRES } from "../catalog";
 import { MYSTERY_BOOK_GENRES } from "../mystery";
 
 const IdSchema = z.string().trim().min(1).max(512);
@@ -11,6 +11,7 @@ const WorkTypeSchema = z.enum([
   "short",
   "script",
   "long",
+  "wemedia",
   "academic",
   "mystery"
 ]);
@@ -39,10 +40,17 @@ export const ExternalManageDocumentInputSchema = z
       .describe(
         "create adds a manuscript section. rename applies to any document. move, duplicate and delete apply to manuscript sections."
       ),
-    workId: IdSchema.describe("A short, script or academic work id."),
+    workId: IdSchema.describe("A short, script, wemedia or academic work id."),
     documentId: IdSchema.optional().describe(
       "Target document. Required except for create, where it places the new section after this one."
     ),
+    description: z
+      .string()
+      .trim()
+      .min(1)
+      .max(2000)
+      .optional()
+      .describe("WeMedia stage description for create or rename."),
     chapterId: IdSchema.optional().describe(
       "Optional academic chapter id for create."
     ),
@@ -64,7 +72,7 @@ export const ExternalManageWorkInputSchema = z
       .max(120)
       .optional()
       .describe(
-        `Genre for create when type is short, script, mystery or long. Short and script works must use one of: ${SHORT_BOOK_GENRES.join(", ")}. Mystery works must use one of: ${MYSTERY_BOOK_GENRES.join(", ")}. Long works take any short label.`
+        `Genre for create when type is short, script, mystery or long. Short and script works must use one of: ${SHORT_BOOK_GENRES.join(", ")}. WeMedia works must use one of: ${WEMEDIA_BOOK_GENRES.join(", ")}. Mystery works must use one of: ${MYSTERY_BOOK_GENRES.join(", ")}. Long works take any short label.`
       ),
     subtype: AcademicBookSubtypeSchema.optional().describe(
       "Academic subtype for create when type is academic. Default empirical_paper."
@@ -212,7 +220,9 @@ export const ExternalTrashRecordSchema = z.discriminatedUnion("kind", [
   TrashBaseSchema.extend({
     kind: z.literal("section"),
     bookId: IdSchema,
-    bookType: z.enum(["short", "script", "academic"]).optional(),
+    bookType: z.enum(["short", "script", "wemedia", "academic"]).optional(),
+    stageDescription: z.string().optional(),
+    stageId: IdSchema.optional(),
     brief: z.string().optional(),
     body: z.string(),
     state: z.string().optional(),

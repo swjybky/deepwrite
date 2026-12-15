@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { wm } from "../i18n/weMedia";
 import type { IconName } from "../types/workspace";
 import { createScopedTranslator } from "../i18n";
 import { computed, inject, ref } from "vue";
@@ -85,6 +86,7 @@ const props = withDefaults(
       | WorkspaceAgentId
       | LongAgentId
       | AcademicAgentId
+      | "wemedia"
       | MysteryAgentId
       | undefined;
     agentWorkspaceType?: AgentTeamWorkspaceType;
@@ -128,6 +130,7 @@ const conversationTitle = computed(() => {
     short: t("shortStory"),
     script: t("screenplay"),
     long: t("novel"),
+    wemedia: wm("label"),
     academic: academicTreeT("academicWork"),
     mystery: mysteryLabels("murderMystery")
   };

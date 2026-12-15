@@ -1,3 +1,10 @@
+import {
+  buildWeMediaWorkspaceTools,
+  createWeMediaWorkspaceToolSharedState,
+  createWeMediaWritingReader,
+  settleWeMediaMutations
+} from "./wemedia-agent-tools";
+import { weMediaSubagentContext } from "./prompts-wemedia";
 import { createWritingReader } from "./short-agent-tools/core-reader";
 import { settleWritingMutations } from "./short-agent-tools/settlement";
 import type { AgentWriteApprovalResponse } from "@deepwrite/contracts";
@@ -95,6 +102,7 @@ export function buildRunTools(
     shortWorkspace,
     scriptWorkspace,
     longWorkspace,
+    wemediaWorkspace,
     academicWorkspace,
     mysteryWorkspace,
     libraryWorkspace,
@@ -121,6 +129,13 @@ export function buildRunTools(
     longWorkspace && input.longAgentProfile
       ? createLongWorkspaceToolSharedState()
       : undefined;
+  const wemediaState = wemediaWorkspace
+    ? createWeMediaWorkspaceToolSharedState(wemediaWorkspace)
+    : undefined;
+  if (wemediaState)
+    options.onWriteApprovalSettled?.((ids, response) =>
+      settleWeMediaMutations(wemediaState, ids, response)
+    );
   const academicToolSharedState =
     academicWorkspace && input.academicAgentProfile
       ? createAcademicWorkspaceToolSharedState(academicWorkspace)
@@ -227,6 +242,36 @@ export function buildRunTools(
       buildLongToolSet(includeAskUserQuestion, onContextCompacted),
       search
     );
+  const buildWeMediaTools = (
+    includeAskUserQuestion: boolean,
+    onContextCompacted: BuildRunToolsOptions["onContextCompacted"],
+    search: WebSearchSession | undefined,
+    subagentRunId?: string
+  ): AgentTool[] =>
+    wemediaWorkspace && wemediaState
+      ? withWebSearchTool(
+          buildWeMediaWorkspaceTools({
+            workspace: wemediaWorkspace,
+            ...(subagentRunId ? { subagentRunId } : {}),
+            sharedState: wemediaState,
+            promptLocale: input.promptLocale,
+            writingReader: createWeMediaWritingReader(
+              input,
+              wemediaWorkspace.id
+            ),
+            writeApprovalMode: input.writeApprovalMode ?? "request-approval",
+            attachedSkills: input.workspaceContext?.attachedSkills,
+            attachedMaterials: input.workspaceContext?.attachedMaterials,
+            queryMaterials: input.workspaceContext?.materialCatalog?.total
+              ? createMaterialQueryRunner(input)
+              : undefined,
+            requestUserInput,
+            includeAskUserQuestion,
+            ...(onContextCompacted ? { onContextCompacted } : {})
+          }),
+          search
+        )
+      : [];
   const buildAcademicToolSet = (
     includeAskUserQuestion = true,
     onContextCompacted = options.onContextCompacted
@@ -319,18 +364,29 @@ export function buildRunTools(
         )
       : longWorkspace && input.longAgentProfile
         ? buildLongTools(true, options.onContextCompacted, mainWebSearch)
-        : academicWorkspace && input.academicAgentProfile
-          ? buildAcademicTools(true, options.onContextCompacted, mainWebSearch)
-          : mysteryWorkspace && input.mysteryAgentProfile
-            ? buildMysteryTools(true, options.onContextCompacted, mainWebSearch)
-            : (scriptWorkspace && input.scriptAgentProfile) ||
-                (shortWorkspace && input.agentProfile)
-              ? buildWritingTools(options.onContextCompacted, mainWebSearch)
-              : [];
+        : wemediaWorkspace
+          ? buildWeMediaTools(true, options.onContextCompacted, mainWebSearch)
+          : academicWorkspace && input.academicAgentProfile
+            ? buildAcademicTools(
+                true,
+                options.onContextCompacted,
+                mainWebSearch
+              )
+            : mysteryWorkspace && input.mysteryAgentProfile
+              ? buildMysteryTools(
+                  true,
+                  options.onContextCompacted,
+                  mainWebSearch
+                )
+              : (scriptWorkspace && input.scriptAgentProfile) ||
+                  (shortWorkspace && input.agentProfile)
+                ? buildWritingTools(options.onContextCompacted, mainWebSearch)
+                : [];
   if (
     ((scriptWorkspace && input.scriptAgentProfile) ||
       (shortWorkspace && input.agentProfile) ||
       (longWorkspace && input.longAgentProfile) ||
+      wemediaWorkspace ||
       (academicWorkspace && input.academicAgentProfile) ||
       (mysteryWorkspace && input.mysteryAgentProfile)) &&
     !subagentAuthoring
@@ -387,11 +443,14 @@ export function buildRunTools(
       buildChildTools:
         longWorkspace && input.longAgentProfile
           ? (listener) => buildLongTools(false, listener, webSearch)
-          : academicWorkspace && input.academicAgentProfile
-            ? (listener) => buildAcademicTools(false, listener, webSearch)
-            : mysteryWorkspace && input.mysteryAgentProfile
-              ? (listener) => buildMysteryTools(false, listener, webSearch)
-              : (listener) => buildWritingTools(listener, webSearch),
+          : wemediaWorkspace
+            ? (listener, subagentRunId) =>
+                buildWeMediaTools(false, listener, webSearch, subagentRunId)
+            : academicWorkspace && input.academicAgentProfile
+              ? (listener) => buildAcademicTools(false, listener, webSearch)
+              : mysteryWorkspace && input.mysteryAgentProfile
+                ? (listener) => buildMysteryTools(false, listener, webSearch)
+                : (listener) => buildWritingTools(listener, webSearch),
       listReferenceTargets: async (signal) =>
         longWorkspace && input.longAgentProfile
           ? longReferenceTargets(
@@ -420,11 +479,13 @@ export function buildRunTools(
         ? writingSubagentContext(input, writingToolSharedState)
         : longWorkspace
           ? longSubagentContext(input, longToolSharedState)
-          : academicWorkspace
-            ? academicSubagentContext(input, academicToolSharedState)
-            : mysteryWorkspace
-              ? mysterySubagentContext(input)
-              : {}),
+          : wemediaState
+            ? weMediaSubagentContext(input, wemediaState)
+            : academicWorkspace
+              ? academicSubagentContext(input, academicToolSharedState)
+              : mysteryWorkspace
+                ? mysterySubagentContext(input)
+                : {}),
       toolExecutionHooks: options.toolExecutionHooks,
       ...(options.retryPolicy ? { retryPolicy: options.retryPolicy } : {}),
       ...(options.subagentTimeoutMs === undefined

@@ -73,7 +73,14 @@ it("requires revisions and exactly one settings service per binding update", () 
 });
 
 describe("external book settings with real persistence", () => {
-  const kinds = ["short", "script", "long", "academic", "mystery"] as const;
+  const kinds = [
+    "short",
+    "script",
+    "long",
+    "wemedia",
+    "academic",
+    "mystery"
+  ] as const;
   const books = {} as Record<(typeof kinds)[number], string>;
   let root: string;
   let catalog: FolderCatalogStore;
@@ -213,6 +220,12 @@ describe("external book settings with real persistence", () => {
     books.long = (
       await long.create(parent, { title: "Settings long", genre: "悬疑" })
     ).book.id;
+    books.wemedia = (
+      await catalog.createWeMediaBook(
+        { title: "Settings wemedia", genre: "行业分析" },
+        parent
+      )
+    ).resource.id;
     books.academic = (
       await catalog.createAcademicBook(
         {
@@ -281,7 +294,12 @@ describe("external book settings with real persistence", () => {
       expect(updated.truncated).toBe(false);
       expect(updated.revision).not.toBe(original.revision);
       expect(await context(workId)).toEqual(updated);
-      if (type === "short" || type === "script" || type === "academic") {
+      if (
+        type === "wemedia" ||
+        type === "short" ||
+        type === "script" ||
+        type === "academic"
+      ) {
         expect(
           await readFile(
             join(await catalog.projectDirectory(workId), "AGENTS.md"),
@@ -352,7 +370,12 @@ describe("external book settings with real persistence", () => {
       });
       expect(bound.linkedMaterialLibraryIds).toEqual([materialId]);
       expect(bound.linkedSkillLibraryIds).toEqual([skillId]);
-      if (type === "short" || type === "script" || type === "long") {
+      if (
+        type === "wemedia" ||
+        type === "short" ||
+        type === "script" ||
+        type === "long"
+      ) {
         expect(bound.linkedMaterialIdsByKind?.character).toEqual([materialId]);
         expect(bound.linkedSkillIdsByKind?.style).toEqual([skillId]);
       }

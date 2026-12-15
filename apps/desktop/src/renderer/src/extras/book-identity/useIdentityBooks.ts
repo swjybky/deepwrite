@@ -1,3 +1,4 @@
+import { wm } from "../../i18n/weMedia";
 import { genreLabel } from "../../components/catalogLabels";
 import {
   academicSubtypeLabel,
@@ -51,9 +52,11 @@ export function useIdentityBooks() {
         ...catalog.books.map((b) => {
           const book = { projectType: b.bookType, projectId: b.id };
           const description =
-            b.bookType === "academic"
-              ? `${academicTreeT("academicWork")} · ${academicSubtypeLabel(b.subtype)} · ${t(b.status)} · ${t("sections", { count: b.manuscript.sections.length })}`
-              : `${t(b.bookType)} · ${genreLabel(b.genre)} · ${t(b.status)} · ${t("sections", { count: b.draft.sections.length })}`;
+            b.bookType === "wemedia"
+              ? `${wm("type")} · ${genreLabel(b.genre)} · ${t(b.status)}`
+              : b.bookType === "academic"
+                ? `${academicTreeT("academicWork")} · ${academicSubtypeLabel(b.subtype)} · ${t(b.status)} · ${t("sections", { count: b.manuscript.sections.length })}`
+                : `${t(b.bookType)} · ${genreLabel(b.genre)} · ${t(b.status)} · ${t("sections", { count: b.draft.sections.length })}`;
           return {
             key: chatAssistantProjectKey(book),
             title: b.title,

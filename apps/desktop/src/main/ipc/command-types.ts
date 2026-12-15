@@ -18,6 +18,7 @@ import type {
 import type { LegacySyncPreviewRegistry } from "../legacy-sync-preview-registry";
 import type { LibraryAgentConfigStore } from "../library-agent-config-store";
 import type { listRemoteModels } from "../list-remote-models";
+import type { WeMediaAgentConfigStore } from "../wemedia-agent-config-store";
 import type { AcademicAgentConfigStore } from "../academic-agent-config-store";
 import type { exportAcademicManuscript } from "../academic-manuscript-export";
 import type { LongAgentConfigStore } from "../long-agent-config-store";
@@ -62,6 +63,7 @@ export interface IpcCommandContext {
   requireAgentTeamConfigStore: () => AgentTeamConfigStore;
   requireLibraryAgentConfigStore: () => LibraryAgentConfigStore;
   requireLongAgentConfigStore: () => LongAgentConfigStore;
+  requireWeMediaAgentConfigStore: () => WeMediaAgentConfigStore;
   requireAcademicAgentConfigStore: () => AcademicAgentConfigStore;
   requireMysteryAgentConfigStore: () => MysteryAgentConfigStore;
   requireWorkspaceDirectoryStore: () => WorkspaceDirectoryStore;

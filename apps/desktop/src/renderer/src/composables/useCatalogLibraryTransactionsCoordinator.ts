@@ -1105,6 +1105,7 @@ export function useCatalogLibraryTransactionsCoordinator(
         libraryId,
         libraryTitle: payload.node.label,
         ...(payload.node.workspaceType &&
+        payload.node.workspaceType !== "wemedia" &&
         payload.node.workspaceType !== "academic" &&
         payload.node.workspaceType !== "mystery"
           ? { workspaceType: payload.node.workspaceType }
@@ -1153,6 +1154,7 @@ export function useCatalogLibraryTransactionsCoordinator(
       entryTitle: payload.node.label,
       documentId: payload.node.id,
       ...(payload.node.workspaceType &&
+      payload.node.workspaceType !== "wemedia" &&
       payload.node.workspaceType !== "academic" &&
       payload.node.workspaceType !== "mystery"
         ? { workspaceType: payload.node.workspaceType }

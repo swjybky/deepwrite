@@ -16,7 +16,10 @@ import { defineTool, literalUnion } from "./schema";
 import { textResult, type BuildWritingWorkspaceToolsInput } from "./shared";
 
 export function buildQueryLinkedMaterialEntriesTool(
-  input: BuildWritingWorkspaceToolsInput
+  input: Pick<
+    BuildWritingWorkspaceToolsInput,
+    "promptLocale" | "queryMaterials" | "attachedMaterials"
+  >
 ): AgentTool {
   const allowedKinds = SHORT_MATERIAL_KINDS;
   return defineTool({
@@ -55,7 +58,10 @@ export function buildQueryLinkedMaterialEntriesTool(
 }
 
 export function buildLoadSkillTool(
-  input: BuildWritingWorkspaceToolsInput
+  input: Pick<
+    BuildWritingWorkspaceToolsInput,
+    "promptLocale" | "attachedSkills"
+  >
 ): AgentTool {
   return defineTool({
     name: "load_skill",

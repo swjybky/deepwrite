@@ -13,6 +13,7 @@ const WorkTypeSchema = z.enum([
   "short",
   "script",
   "long",
+  "wemedia",
   "academic",
   "mystery"
 ]);
