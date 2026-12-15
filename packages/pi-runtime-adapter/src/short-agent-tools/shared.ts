@@ -1,3 +1,7 @@
+import {
+  applyManuscriptPatches,
+  type ManuscriptPatchEdit
+} from "../manuscript-patch";
 import type { MaterialQueryRunner } from "../material-query-runtime";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import {
@@ -307,44 +311,17 @@ export function draftUnitLabel(input: BuildWritingWorkspaceToolsInput): string {
 export function replaceText(
   input: BuildWritingWorkspaceToolsInput,
   current: string,
-  replacements: Array<{ original_text: string; new_text: string }>
+  replacements: ManuscriptPatchEdit[]
 ): { next?: string; count: number; error?: string } {
-  let next = current;
-  let count = 0;
-  for (const replacement of replacements) {
-    const original = replacement.original_text;
-    if (!original) {
-      return {
-        count,
-        error:
-          input.promptLocale === "en-US"
-            ? "original_text cannot be empty."
-            : "original_text 不能为空。"
-      };
-    }
-    const first = next.indexOf(original);
-    if (first < 0) {
-      return {
-        count,
-        error:
-          input.promptLocale === "en-US"
-            ? `Original passage not found: ${original.slice(0, 80)}`
-            : `没有找到原文片段：${original.slice(0, 80)}`
-      };
-    }
-    if (next.indexOf(original, first + 1) >= 0) {
-      return {
-        count,
-        error:
-          input.promptLocale === "en-US"
-            ? `The passage occurs more than once. Supply longer, unique context: ${original.slice(0, 80)}`
-            : `原文片段出现多次，请提供更长且唯一的上下文：${original.slice(0, 80)}`
-      };
-    }
-    next = `${next.slice(0, first)}${replacement.new_text}${next.slice(first + original.length)}`;
-    count += 1;
+  const result = applyManuscriptPatches(
+    current,
+    replacements,
+    input.promptLocale
+  );
+  if (!result.ok) {
+    return { count: 0, error: result.message };
   }
-  return { next, count };
+  return { next: result.content, count: result.appliedCount };
 }
 
 export function orderedExpertSections(

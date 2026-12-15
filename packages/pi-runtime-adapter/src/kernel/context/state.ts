@@ -104,6 +104,16 @@ export class ConversationContextState {
     this.pruned.add(to);
   }
 
+  /** Moves bookkeeping for a Stage 0 folded copy without locking out L1 prune. */
+  transferFolded(from: AgentMessage, to: AgentMessage): void {
+    const runId = this.runStarts.get(from);
+    if (runId !== undefined) this.runStarts.set(to, runId);
+    const turn = this.runtimeTurns.get(from);
+    if (turn) this.runtimeTurns.set(to, { ...turn, snapshot: false });
+    if (this.midRunMessages.has(from)) this.midRunMessages.add(to);
+    if (this.pruned.has(from)) this.pruned.add(to);
+  }
+
   addRefs(refs: Partial<Record<ContextRefKind, string[]>>): void {
     for (const kind of Object.keys(refs) as ContextRefKind[]) {
       const target = this.refs[kind];

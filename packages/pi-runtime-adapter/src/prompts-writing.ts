@@ -128,7 +128,7 @@ export function scriptRuntimeSystemRequirements(
   return writingRuntimeSystemRequirements(input, "script", toolNames);
 }
 
-function writingRuntimeSystemRequirements(
+function writingStaticSystemRequirements(
   input: AgentRunInput,
   workspaceType: "short" | "script",
   toolNames?: readonly string[]
@@ -140,15 +140,6 @@ function writingRuntimeSystemRequirements(
     ? input.workspaceContext!.scriptWorkspace!
     : input.workspaceContext!.shortWorkspace!;
   return [
-    renderWritingWorkspaceDirectory(workspace, locale, workspaceType),
-    "",
-    renderWritingStageContext(
-      workspace,
-      input.workspaceContext?.activeResource,
-      script,
-      english
-    ),
-    "",
     renderWritingRules(
       {
         workspaceType,
@@ -171,7 +162,41 @@ function writingRuntimeSystemRequirements(
   ].join("\n");
 }
 
-function buildProfileSystemPrompt(
+function writingDynamicSystemRequirements(
+  input: AgentRunInput,
+  workspaceType: "short" | "script"
+): string {
+  const locale = promptLocaleOf(input);
+  const english = locale === "en-US";
+  const script = workspaceType === "script";
+  const workspace = script
+    ? input.workspaceContext!.scriptWorkspace!
+    : input.workspaceContext!.shortWorkspace!;
+  return [
+    renderWritingWorkspaceDirectory(workspace, locale, workspaceType),
+    "",
+    renderWritingStageContext(
+      workspace,
+      input.workspaceContext?.activeResource,
+      script,
+      english
+    )
+  ].join("\n");
+}
+
+function writingRuntimeSystemRequirements(
+  input: AgentRunInput,
+  workspaceType: "short" | "script",
+  toolNames?: readonly string[]
+): string {
+  return [
+    writingStaticSystemRequirements(input, workspaceType, toolNames),
+    "",
+    writingDynamicSystemRequirements(input, workspaceType)
+  ].join("\n");
+}
+
+function buildProfileStaticSystemPrompt(
   basePrompt: string,
   input: AgentRunInput,
   workspaceType: "short" | "script",
@@ -204,10 +229,44 @@ function buildProfileSystemPrompt(
           ""
         ]
       : []),
-    workspaceType === "script"
-      ? scriptRuntimeSystemRequirements(input, toolNames)
-      : shortRuntimeSystemRequirements(input, toolNames)
+    writingStaticSystemRequirements(input, workspaceType, toolNames)
   ].join("\n");
+}
+
+/** Static prefix for short-form and screenplay runs (KV-cache friendly). */
+export function buildWritingStaticSystemPrompt(
+  basePrompt: string,
+  input: AgentRunInput,
+  toolNames?: readonly string[]
+): string {
+  if (input.workspaceContext?.shortWorkspace && input.agentProfile) {
+    return buildProfileStaticSystemPrompt(
+      basePrompt,
+      input,
+      "short",
+      toolNames
+    );
+  }
+  if (input.workspaceContext?.scriptWorkspace && input.scriptAgentProfile) {
+    return buildProfileStaticSystemPrompt(
+      basePrompt,
+      input,
+      "script",
+      toolNames
+    );
+  }
+  return basePrompt;
+}
+
+/** Dynamic directory and active-stage suffix placed after static rules. */
+export function buildWritingDynamicSystemSuffix(input: AgentRunInput): string {
+  if (input.workspaceContext?.shortWorkspace && input.agentProfile) {
+    return writingDynamicSystemRequirements(input, "short");
+  }
+  if (input.workspaceContext?.scriptWorkspace && input.scriptAgentProfile) {
+    return writingDynamicSystemRequirements(input, "script");
+  }
+  return "";
 }
 
 /** Short-form and screenplay runs share one workspace-shaped prompt. */
@@ -216,11 +275,11 @@ export function buildWritingSystemPrompt(
   input: AgentRunInput,
   toolNames?: readonly string[]
 ): string {
-  if (input.workspaceContext?.shortWorkspace && input.agentProfile) {
-    return buildProfileSystemPrompt(basePrompt, input, "short", toolNames);
-  }
-  if (input.workspaceContext?.scriptWorkspace && input.scriptAgentProfile) {
-    return buildProfileSystemPrompt(basePrompt, input, "script", toolNames);
-  }
-  return basePrompt;
+  const staticPart = buildWritingStaticSystemPrompt(
+    basePrompt,
+    input,
+    toolNames
+  );
+  const dynamicPart = buildWritingDynamicSystemSuffix(input);
+  return dynamicPart ? `${staticPart}\n\n${dynamicPart}` : staticPart;
 }

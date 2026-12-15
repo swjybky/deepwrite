@@ -19,8 +19,14 @@ import type {
 } from "@deepwrite/contracts";
 import { normalizeUsage } from "../../event-mapping";
 import type { AgentRuntimeEvent } from "../../runtime-types";
-import { resolveContextBudget, type ContextBudget } from "./budget";
-import { checkpointMessage, compactMessages } from "./compact";
+import {
+  ENABLE_WRITING_SOFT_PRUNE,
+  resolveContextBudget,
+  type ContextBudget
+} from "./budget";
+import { checkpointMessage, collectRefs, compactMessages } from "./compact";
+import { foldSupersededContext } from "./fold";
+import { pruneMessages } from "./prune";
 import {
   conversationContextState,
   type ConversationContextState
@@ -67,7 +73,11 @@ export class RunContextManager {
 
   constructor(private readonly options: RunContextManagerOptions) {
     this.state = conversationContextState(options.agent);
-    this.budget = resolveContextBudget(options.model, options.policy.settings);
+    this.budget = resolveContextBudget(
+      options.model,
+      options.policy.settings,
+      options.policy.task
+    );
   }
 
   /**
@@ -148,17 +158,40 @@ export class RunContextManager {
       (!policy.settings.enabled || policy.thresholdCompaction === false)
     )
       return;
-    const messages = incoming
+    let messages = incoming
       ? [...agent.state.messages, incoming]
       : agent.state.messages;
-    const tokensBefore = this.tokens(messages);
-    if (!force && tokensBefore <= this.budget.pruneAt) return;
     let protectFrom = messages.length;
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       if (this.state.isRunStart(messages[index]!)) {
         protectFrom = index;
         break;
       }
+    }
+    if (policy.settings.enabled) {
+      const folded = this.applyStage0Fold(messages, protectFrom);
+      if (folded) {
+        messages = folded;
+        agent.state.messages = incoming
+          ? folded.filter((item) => item !== incoming)
+          : folded;
+      }
+    }
+    const tokensBefore = this.tokens(messages);
+    if (!force && tokensBefore <= this.budget.pruneAt) {
+      if (
+        ENABLE_WRITING_SOFT_PRUNE &&
+        policy.settings.enabled &&
+        tokensBefore > this.budget.softPruneAt
+      ) {
+        const softPruned = this.applySoftPrune(messages, protectFrom);
+        if (softPruned) {
+          agent.state.messages = incoming
+            ? softPruned.filter((item) => item !== incoming)
+            : softPruned;
+        }
+      }
+      return;
     }
     const result = await this.compact(force ? "manual" : "threshold", {
       messages,
@@ -178,9 +211,18 @@ export class RunContextManager {
     context: PrepareNextTurnContext
   ): Promise<AgentLoopTurnUpdate | undefined> => {
     if (!this.options.policy.settings.enabled) return undefined;
-    const messages = context.context.messages;
+    let messages = context.context.messages;
+    const folded = this.applyStage0Fold(messages, messages.length);
+    if (folded) {
+      messages = folded;
+      this.options.agent.state.messages = folded;
+    }
     const tokensBefore = this.tokens(messages);
-    if (tokensBefore <= this.budget.working) return undefined;
+    if (tokensBefore <= this.budget.working) {
+      return folded
+        ? { context: { ...context.context, messages: folded.slice() } }
+        : undefined;
+    }
     const result = await this.compact("run_limit", {
       messages,
       protectFrom: this.protectCurrentRun(messages),
@@ -193,7 +235,9 @@ export class RunContextManager {
         throw new Error(
           "本轮读取内容超过模型上下文容量，压缩未能释放足够空间。请缩小处理范围。"
         );
-      return undefined;
+      return folded
+        ? { context: { ...context.context, messages: folded.slice() } }
+        : undefined;
     }
     this.options.agent.state.messages = result;
     if (this.tokens(result) > this.budget.hardLimit)
@@ -260,6 +304,79 @@ export class RunContextManager {
       allowSplitTurn: true
     });
     if (result) this.options.agent.state.messages = result;
+  }
+
+  private applyStage0Fold(
+    messages: readonly AgentMessage[],
+    protectFrom: number
+  ): AgentMessage[] | undefined {
+    const folded = foldSupersededContext(messages, {
+      state: this.state,
+      protectFrom
+    });
+    if (!folded.changed) return undefined;
+    for (let index = 0; index < messages.length; index += 1) {
+      const original = messages[index]!;
+      const replacement = folded.messages[index]!;
+      if (original !== replacement) {
+        this.state.transferFolded(original, replacement);
+      }
+    }
+    this.state.compactedAt = Date.now();
+    if (folded.foldedReadToolCallIds.length > 0) {
+      this.options.notifyCompacted(folded.foldedReadToolCallIds);
+    }
+    return folded.messages;
+  }
+
+  /**
+   * Deterministic soft-prune for writing workloads between softPruneAt and
+   * pruneAt. Clears old thinking blocks and stale re-readable tool outputs
+   * without calling the summary model.
+   */
+  private applySoftPrune(
+    messages: readonly AgentMessage[],
+    protectFrom: number
+  ): AgentMessage[] | undefined {
+    const system = getCurrentSystemMessage(messages);
+    const conversation = messages.filter(
+      (message) => message.role !== "system"
+    );
+    const conversationProtectFrom = messages
+      .slice(0, protectFrom)
+      .filter((message) => message.role !== "system").length;
+    collectRefs(
+      conversation,
+      conversationProtectFrom,
+      this.state,
+      this.options.policy
+    );
+    const pruned = pruneMessages(
+      conversation,
+      conversationProtectFrom,
+      this.options.policy.toolCompactors,
+      this.state
+    );
+    if (!pruned.changed) return undefined;
+    if (pruned.snapshotStubbed) this.state.markFixedContextStale();
+    this.state.compactedAt = Date.now();
+    const originals = new Map(
+      conversation.flatMap((message) =>
+        message.role === "toolResult"
+          ? [[message.toolCallId, message] as const]
+          : []
+      )
+    );
+    const removed = pruned.messages.flatMap((message) =>
+      message.role === "toolResult" &&
+      originals.get(message.toolCallId) !== message
+        ? [message.toolCallId]
+        : []
+    );
+    if (removed.length > 0) {
+      this.options.notifyCompacted(removed);
+    }
+    return [...(system ? [system] : []), ...pruned.messages];
   }
 
   private tokens(messages: readonly AgentMessage[]): number {

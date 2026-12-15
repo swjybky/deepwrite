@@ -1018,16 +1018,16 @@ describe("DeepWrite Pi runtime adapter: provider-streaming", () => {
     ).conversationAgents;
     const agent = cache.get("session_library:library:material");
     expect(agent?.state.tools.map(({ name }) => name)).toEqual([
-      "list_material_entries",
-      "read_material_entry",
-      "search_material_entries",
-      "load_skill",
       "create_material_entry",
       "edit_material_entry",
       "edit_material_library_overview",
-      "manage_library",
+      "list_material_entries",
+      "load_skill",
       "manage_group",
-      "organize_entries"
+      "manage_library",
+      "organize_entries",
+      "read_material_entry",
+      "search_material_entries"
     ]);
     expect(agent?.state.systemPrompt).toContain("素材库管理智能体");
     const userMessages = agent?.state.messages.filter(
