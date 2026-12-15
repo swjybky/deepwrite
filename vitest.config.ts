@@ -137,6 +137,7 @@ const diskIntegrationTests = [
   "apps/desktop/src/utilities/folder-catalog-marketplace.test.ts",
   "apps/desktop/src/utilities/folder-catalog-writing-context.test.ts",
   "apps/desktop/src/utilities/agent-writing-read.integration.test.ts",
+  "apps/desktop/src/utilities/antigravity-mapping.test.ts",
   "apps/desktop/src/utilities/material-query-service.test.ts",
   "apps/desktop/src/utilities/device-sync-{initialization,workspace,plot-stages,recovery,interrupted-decomposition}.test.ts",
   "apps/desktop/src/extras/device-sync/initialization-workspace.test.ts",
