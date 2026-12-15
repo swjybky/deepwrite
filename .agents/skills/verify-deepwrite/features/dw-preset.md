@@ -1,6 +1,6 @@
 # DW 预设
 
-最近实测：2026-12-04，全程用 dwtest 驱动（含 1024/1200/1440 与深浅色布局巡检）。
+2026-12-14 用 dwtest 实测了空库首个预设的创建和读回。2026-12-04 巡检了 1024/1200/1440 三种宽度和深浅色布局。
 
 用户在设置中开启「DW 预设」实验开关后，可进入「DW 预设工作台」编写掌世者提示词、可搭配的部件与搭配方案，并在「试运行」页签做本地请求预览（不调用模型）。预设以 JSON 保存在工作目录的 `presets/` 下，也可通过「按预设添加」加入智能体团队。
 
@@ -28,6 +28,7 @@ Preconditions:
 
 - **打标记。** `pnpm -s dwtest logs mark before-preset`。
 - **开启实验开关并进入工作台。** 运行 `pnpm -s dwtest ui click --role button --name "作 作者"`、`pnpm -s dwtest ui click --role menuitem --name 设置`、`pnpm -s dwtest ui click --role button --name "DW 预设"`、`pnpm -s dwtest ui click --role switch --name "启用 DW 预设"`（若未勾选）、`pnpm -s dwtest ui click --role button --name "打开 DW 预设工作台"`。右侧出现 `main "DW 预设工作台"`。
+- **空库入口。** 如果快照中只有「展开预设库」和「新建预设」，用 `pnpm -s dwtest ui click --role button --name 新建预设 --exact` 打开弹窗，直接从下一步的填写名称开始。
 - **新建预设。** 运行 `pnpm -s dwtest ui click --role button --name 新建 --exact`，在「新建预设」弹窗 `ui fill --dialog --placeholder 预设名称 --value 测试预设A`（可选 `ui fill --dialog --role textbox --name "说明（可选）" --value …`），再 `ui click --dialog --role button --name 创建 --exact`。预设库出现「测试预设A」且自动打开；`list_presets` 读回名称与说明。
 - **编辑掌世者提示词并保存。** 在「掌世者」页签填写 `textbox "掌世者提示词"`，状态栏变为「有未保存的修改」；点「保存」(`--exact`) 或在输入框上 `ui press Meta+s --role textbox --name 掌世者提示词`，之后 `ui wait --text 所有修改已保存`。第二视角核对：`pnpm -s dwtest app call list_presets` 中对应预设的 `version` 递增。
 - **新增部件版本并保存。** 切到「部件」页签，点左侧树里当前组下的 `ui click --role button --name 新增版本 --nth 0`，填写 `textbox "版本名称"` 和 `textbox "版本内容"` 后点「保存」(`--exact`) 并等「所有修改已保存」。磁盘上 `~/.deepwrite-verify/envs/default/workspace/presets/dwp-*.json` 包含已保存的部件内容。

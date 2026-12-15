@@ -41,7 +41,7 @@ Preconditions:
   - `pnpm -s dwtest ui fill --role textbox --name 名称 --exact --value 审阅助手`
   - `pnpm -s dwtest ui fill --role textbox --name 能力说明 --value 负责检查剧情连续性`
   - `pnpm -s dwtest ui fill --role textbox --name 系统提示词 --value 你负责检查人物设定和剧情前后一致性。`
-  然后运行 `pnpm -s dwtest ui click --role button --name 保存智能体团队`、`pnpm -s dwtest ui wait --text 所有更改已保存`。截图保存至 `<日期>-agent-teams/2-team-saved.png`，并保存 `ui snapshot --role main --name 智能体团队 --out <日期>-agent-teams/2-team-saved.aria.txt`。
+    然后运行 `pnpm -s dwtest ui click --role button --name 保存智能体团队`、`pnpm -s dwtest ui wait --text 所有更改已保存`。截图保存至 `<日期>-agent-teams/2-team-saved.png`，并保存 `ui snapshot --role main --name 智能体团队 --out <日期>-agent-teams/2-team-saved.aria.txt`。
 - **第二视角核对团队。** 运行 `pnpm -s dwtest app call list_agent_teams`，记下「测试验证团队」的 `id`。运行 `pnpm -s dwtest app call list_agent_teams --args '{"type":"short","teamId":"<teamId>"}'`，核对 `result.team.settings.usageInstructions`。返回团队列表再打开，修改说明后点「放弃更改」，应恢复已保存的文字。
 - **自动生成。** 确认至少一名成员已启用。用 `ui fill --role textbox --name 团队使用说明 --value ''` 清空草稿，点 `ui click --role button --name 自动生成 --exact`，等待 `app wait-idle --timeout 150000`，核对输入框出现按成员分工的说明，尚未保存。点「放弃更改」恢复原文，已有说明时再次生成，核对原文保留并截图 `ui screenshot --role region --name 团队设置 --out <日期>-agent-teams/5-generated.png`。选「保留原文」可关闭预览，选「采用新说明」后仍须点「保存智能体团队」。内置团队须先「复制以自定义」。
 - **绑定到作品。** 运行 `pnpm -s dwtest ui click --role button --name 导出验证更多操作`、`pnpm -s dwtest ui click --role menuitem --name 绑定`、`pnpm -s dwtest ui click --dialog --role button --name 团队`、`pnpm -s dwtest ui click --dialog --role checkbox --name 测试验证团队`、`pnpm -s dwtest ui click --dialog --role button --name 保存 --exact`、`pnpm -s dwtest ui wait --role dialog --name 绑定 --gone`。核对 `~/.deepwrite-verify/envs/default/profile/config/agent-team-book-bindings.json` 中对应 `workId` 包含该团队 `id`。
@@ -51,7 +51,7 @@ Preconditions:
 - **清理测试团队。** 运行 `pnpm -s dwtest app call manage_agent_team --args '{"action":"delete","teamId":"<teamId>"}'`（若团队已启用，先 `action: "disable"` 再 `delete`）。
 - **日志。** `pnpm -s dwtest logs --errors --since before-agent-teams` 为 `clean: true`。
 
-## 多团队绑定与点名
+### 多团队绑定与点名
 
 - 准备同类型的两个自建团队，每组各有两名可用成员，再加一名停用成员。只为一组设置全局默认，开关的可访问名为「<团队名>，设为全局默认」或「<团队名>，取消全局默认」。
 - 在作品「绑定」的「团队」页选中两组，确认「已选 2 个团队，共 4 名可用成员」。保存后重新打开应显示「本作品已绑定 2 个团队」，只有默认团队带「全局默认」标签。用 `pnpm -s dwtest app call get_work_bindings --args '{"workId":"<workId>"}'` 核对 `teamSource` 为 `bound`，`effectiveTeamIds` 与 `teamIds` 顺序一致。

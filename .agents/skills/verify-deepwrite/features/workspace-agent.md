@@ -1,5 +1,7 @@
 # 智能体写作
 
+2026-12-14 用 dwtest 实测了默认模型的上下文窗口。
+
 2026-12-09 使用已保存的 32 轮测试对话验收了同一文件的多次写入记录。2026-12-02 使用真实模型 Deepseek-v4.1-flash 验收了自动批准、审批模式（「接受并保存」）、版本记录查看与「停止生成」。
 
 在作品里打开一篇文档，给智能体发消息；智能体用读写工具改文档，改动以提案形式提交，按审批模式保存（测试实例默认自动批准）。开启版本控制后，每轮对话修改会在编辑器生成「版本记录」；运行期间可随时点「停止生成」中断。
@@ -7,6 +9,7 @@
 ## Sub-features
 
 - `agent-send` 在「智能体消息」输入框发消息并运行。
+- `agent-context` 查看当前模型的上下文用量和剩余量。
 - `agent-write-auto` 自动批准模式下改稿直接落盘，文件卡片显示「已接受」。
 - `agent-write-review` 「请求批准」模式下暂停等待用户审批，点「接受并保存」后落盘。
 - `agent-write-history` 在「本轮修改」展开文件和「更早的写入」，可逐次查看旧稿的差异。
@@ -17,6 +20,7 @@
 ## How to get to it (user POV)
 
 - 侧栏展开作品，点一篇文档（如「正文」下的「导语」）；空对话时顶部显示绑定栏「<书名> / 正文」。
+- 开启「上下文使用显示」后，点对话底部模型配置旁的用量按钮查看「上下文窗口」。
 - 点底部「模型配置」→「选择正文修改权限」切换「替我审批 / 请求批准」（会同步修改全局权限设置）。
 - 在底部「智能体消息」输入框写需求，点「发送消息」；运行中可点「停止生成」；审批模式下在修改卡片点「接受并保存」「修改」或「拒绝」。
 - 同一轮多次写入同一文件时，点文件名 →「更早的写入」。有多份旧稿时，用「选择写入记录」切换。
@@ -31,6 +35,7 @@ Preconditions:
 
 - **打标记。** `pnpm -s dwtest logs mark before-agent`。
 - **打开文档。** 运行 `pnpm -s dwtest ui click --role button --name 展开雾港来信`（已展开则跳过），再 `pnpm -s dwtest ui click --role button --name 导语 --exact`。`pnpm -s dwtest ui text --role group --name 当前绑定` 返回「雾港来信」「正文」。
+- **查看上下文。** 选用默认模型，运行 `pnpm -s dwtest ui click --role button --name 已使用`、`pnpm -s dwtest ui snapshot --role dialog --name 上下文窗口`，核对模型名、已使用和剩余量。按 `Escape` 关闭。选择本机 Codex 或 Claude Code 时不显示该按钮。
 - **发消息。** 运行 `pnpm -s dwtest ui fill --role textbox --name 智能体消息 --value "把导语写成一句话：雾港的灯塔在午夜熄灭了。只写这一句，不要改别的文档。"`，再 `pnpm -s dwtest ui click --role button --name 发送消息`。
 - **等运行结束。** `pnpm -s dwtest app wait-idle --timeout 300000` 返回 `idle: true`。
 - **证据。** `pnpm -s dwtest ui screenshot --out <日期>-workspace-agent/1-after-run.png`：对话区有回复和「修改了 1 个文件」卡片，「导语」行显示「已接受」，右侧编辑区是那句话。
