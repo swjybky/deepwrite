@@ -749,11 +749,11 @@ html[data-platform="darwin"] .conversation-header {
 .processing-live-thinking > summary > .is-processing-shimmer {
   background: linear-gradient(
     90deg,
-    var(--text-tertiary) 20%,
-    var(--theme-line) 45%,
-    var(--text-secondary) 70%
+    var(--text-tertiary),
+    var(--theme-line) 50%,
+    var(--text-tertiary)
   );
-  background-size: 220% 100%;
+  background-size: 200% 100%;
   background-clip: text;
   color: transparent;
   animation: thinking-shimmer 3s linear infinite;
@@ -761,7 +761,7 @@ html[data-platform="darwin"] .conversation-header {
 
 @keyframes thinking-shimmer {
   to {
-    background-position: -220% 0;
+    background-position: -200% 0;
   }
 }
 
