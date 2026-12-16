@@ -326,6 +326,7 @@ import {
   type DeleteFolderCatalogProjectResult,
   type DuplicateProjectWritePlan,
   type FolderBookProjectManifest,
+  FolderCatalogBuiltinReadOnlyError,
   FolderCatalogConflictError,
   type FolderCatalogLibraryDomain,
   type FolderCatalogProjectManifest,
@@ -490,7 +491,7 @@ export class FolderCatalogStore {
     message = "内置资料库为只读，不能修改，请先复制后再自定义。"
   ): void {
     if (this.isVirtualBuiltinId(id)) {
-      throw new Error(message);
+      throw new FolderCatalogBuiltinReadOnlyError(message);
     }
   }
 
@@ -1427,7 +1428,7 @@ export class FolderCatalogStore {
       if (!input.force)
         assertBaseRevision(input.baseProjectRevision, manifest.revision);
       if (manifest.kind === "deepwrite.skill-library" && manifest.isBuiltin) {
-        throw new Error("内置技能库不能修改。");
+        throw new FolderCatalogBuiltinReadOnlyError("内置技能库不能修改。");
       }
       const now = this.now();
       const nextCustomTag =
@@ -2829,7 +2830,9 @@ export class FolderCatalogStore {
       );
       const library = libraries.get(libraryId);
       if (library?.isBuiltin)
-        throw new Error("内置资料库不能加入自定义分组，请先复制后再分组。");
+        throw new FolderCatalogBuiltinReadOnlyError(
+          "内置资料库不能加入自定义分组，请先复制后再分组。"
+        );
       if (library?.isUnbound) throw new Error("未绑定收纳区不能加入分组。");
       if (!library) {
         throw new Error(
@@ -3762,7 +3765,9 @@ export class FolderCatalogStore {
         input.libraryId
       );
       if (manifest.kind === "deepwrite.skill-library" && manifest.isBuiltin) {
-        throw new Error("内置技能库条目为只读内容，不能修改。");
+        throw new FolderCatalogBuiltinReadOnlyError(
+          "内置技能库条目为只读内容，不能修改。"
+        );
       }
       if (!input.force) {
         assertBaseRevision(input.baseProjectRevision, manifest.revision);
@@ -3843,7 +3848,9 @@ export class FolderCatalogStore {
         input.libraryId
       );
       if (manifest.kind === "deepwrite.skill-library" && manifest.isBuiltin) {
-        throw new Error("内置技能库为只读内容，不能新增条目。");
+        throw new FolderCatalogBuiltinReadOnlyError(
+          "内置技能库为只读内容，不能新增条目。"
+        );
       }
       if (!input.force) {
         assertBaseRevision(input.baseProjectRevision, manifest.revision);
@@ -3913,7 +3920,9 @@ export class FolderCatalogStore {
       );
       assertBaseRevision(input.baseProjectRevision, manifest.revision);
       if (manifest.kind === "deepwrite.skill-library" && manifest.isBuiltin) {
-        throw new Error("内置技能库为只读内容，不能导入条目。");
+        throw new FolderCatalogBuiltinReadOnlyError(
+          "内置技能库为只读内容，不能导入条目。"
+        );
       }
       if (
         manifest.entries.length + input.entries.length >
@@ -4017,7 +4026,7 @@ export class FolderCatalogStore {
         sourceManifest.kind === "deepwrite.skill-library" &&
         sourceManifest.isBuiltin
       ) {
-        throw new Error("内置技能库条目不能移动。");
+        throw new FolderCatalogBuiltinReadOnlyError("内置技能库条目不能移动。");
       }
       if (!input.force)
         assertBaseRevision(
@@ -4072,7 +4081,9 @@ export class FolderCatalogStore {
         targetManifest.kind === "deepwrite.skill-library" &&
         targetManifest.isBuiltin
       ) {
-        throw new Error("内置技能库为只读内容，不能移入条目。");
+        throw new FolderCatalogBuiltinReadOnlyError(
+          "内置技能库为只读内容，不能移入条目。"
+        );
       }
       let targetStageId: MaterialStageId | undefined;
       if (
@@ -4132,7 +4143,7 @@ export class FolderCatalogStore {
         await this.loadLibraryManifest(registry, domain, libraryId);
       if (!force) assertBaseRevision(baseProjectRevision, manifest.revision);
       if (manifest.kind === "deepwrite.skill-library" && manifest.isBuiltin)
-        throw new Error("内置技能库条目不能删除。");
+        throw new FolderCatalogBuiltinReadOnlyError("内置技能库条目不能删除。");
       const entry = manifest.entries.find((item) => item.id === entryId);
       if (!entry) return { libraryId, entryId, deleted: false };
       const content = await readProjectMarkdown(

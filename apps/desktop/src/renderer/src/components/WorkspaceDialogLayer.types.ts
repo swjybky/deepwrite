@@ -522,6 +522,7 @@ export interface WorkspaceDialogLayerEmits {
   closeLibraryEntryMove: [];
   submitLibraryEntryMove: [stageId: MaterialStageId];
   closeLibraryGroup: [];
+  libraryGroupQuickCreated: [];
   submitLibraryGroup: [
     payload: CreateLibraryGroupInput | UpdateLibraryGroupInput
   ];

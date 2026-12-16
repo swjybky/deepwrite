@@ -10,6 +10,7 @@ import {
 import { type ProjectTransactionFileOperation } from "../project-transaction";
 import { readNoFollowFile } from "../long-project-store/io";
 import type { FolderCatalogRegistry, RegistryProject } from "./registry-types";
+import { FolderCatalogBuiltinReadOnlyError } from "./types";
 import { secureProjectRoot } from "./paths-io";
 import { sha256Hex } from "@deepwrite/shared/node";
 
@@ -101,7 +102,9 @@ export async function createStructurePlanContext(
   function get(id: string): Item {
     const resolved = resolveId(id);
     if (isBuiltinCatalogProjectId(resolved)) {
-      throw new Error("内置资料库为只读，不能直接整理。");
+      throw new FolderCatalogBuiltinReadOnlyError(
+        "内置资料库为只读，不能直接整理。"
+      );
     }
     const item = items.get(resolved);
     if (
@@ -125,7 +128,7 @@ export async function createStructurePlanContext(
       item.manifest.kind === "deepwrite.skill-library" &&
       item.manifest.isBuiltin
     )
-      throw new Error("内置技能库只读。");
+      throw new FolderCatalogBuiltinReadOnlyError("内置技能库只读。");
     if (
       !allowUnbound &&
       organization.unboundLibraryIds.includes(item.manifest.id)

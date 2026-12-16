@@ -116,6 +116,26 @@ describe("structured application errors", () => {
     );
   });
 
+  it("localizes built-in read-only catalog rejections clearly in Chinese and English", () => {
+    const error = {
+      code: "catalog.builtin_readonly",
+      message: "内置资料库为只读，不能修改，请先复制后再自定义。"
+    };
+    expect(getErrorCode(error)).toBe("catalog.builtin_readonly");
+    expect(formatError(error, "创建资料条目失败。")).toContain("内置资料库");
+    expect(formatError(error, "创建资料条目失败。")).toContain("只读");
+    expect(formatError(error, "创建资料条目失败。")).not.toBe(
+      "创建资料条目失败。"
+    );
+    setAppLanguage("en-US", "zh-CN");
+    expect(formatError(error, "Could not create entry.")).toContain(
+      "read-only"
+    );
+    expect(formatError(error, "Could not create entry.")).not.toBe(
+      "Could not create entry."
+    );
+  });
+
   it("uses the caller's translated fallback for unknown remote codes", () => {
     expect(
       formatError(

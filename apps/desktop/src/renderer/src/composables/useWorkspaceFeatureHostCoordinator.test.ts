@@ -339,6 +339,16 @@ describe("useWorkspaceFeatureHostCoordinator", () => {
     expect(harness.loaders.loadModelSettings).not.toHaveBeenCalled();
   });
 
+  it("refreshes the catalog snapshot in the background when opening analysis pages", async () => {
+    const harness = createHarness();
+
+    await harness.coordinator.openWorkspaceDialog("short-book-analysis");
+    await harness.coordinator.openWorkspaceDialog("long-book-analysis");
+    await harness.coordinator.openWorkspaceDialog("revision-analysis");
+
+    expect(harness.loaders.loadCatalogSnapshot).toHaveBeenCalledTimes(3);
+  });
+
   it("reports an active lazy-feature failure but suppresses a stale failure", async () => {
     const activeHarness = createHarness({
       ensureShortAnalysisLoaded: async () => {

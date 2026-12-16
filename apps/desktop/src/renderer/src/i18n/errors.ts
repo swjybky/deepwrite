@@ -9,6 +9,7 @@ import { locale, t } from "./index";
 
 const errorKeys: Readonly<Record<string, TranslationKey>> = {
   "catalog.conflict": "foundation.catalogConflict",
+  "catalog.builtin_readonly": "foundation.catalogBuiltinReadOnly",
   "long.operation.impact_mismatch": "foundation.impactChanged",
   "long.operation.not_found": "foundation.targetNotFound",
   "long.operation.already_exists": "foundation.targetExists",

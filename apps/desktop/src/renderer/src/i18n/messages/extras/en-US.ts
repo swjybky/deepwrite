@@ -187,7 +187,11 @@ export default {
     saveToLibrary: "Save to {library}",
     resultTargetLibrary: "Target library for the result",
     chooseLibrary: "Choose a library",
-    noCompatibleLibrary: "No compatible libraries",
+    noCompatibleLibrary: "No writable libraries yet",
+    noWritableMaterialLibraryHint:
+      "No writable material libraries yet (built-in libraries are read-only). Create a new material library or duplicate a built-in one in the sidebar first.",
+    noWritableSkillLibraryHint:
+      "No writable skill libraries yet (built-in libraries are read-only). Create a new skill library or duplicate a built-in one in the sidebar first.",
     targetCanChange:
       "{type} · You can change the target library after generation",
     writing: "Writing…",

@@ -47,6 +47,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: [];
+  libraryCreated: [];
   submit: [payload: CreateLibraryGroupInput | UpdateLibraryGroupInput];
 }>();
 
@@ -164,6 +165,7 @@ async function quickCreateLibrary(): Promise<void> {
       selectedMemberIds.value = [...selectedMemberIds.value, created.id];
     }
     quickCreateName.value = "";
+    emit("libraryCreated");
   } catch (error: unknown) {
     uiMessage.error(formatError(error, t("couldNotCreateTheDefaultLibrary")));
   } finally {

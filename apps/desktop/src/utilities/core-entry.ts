@@ -86,6 +86,7 @@ import {
 import { existsSync } from "node:fs";
 import {
   FolderCatalogAcademicCiteKeyConflictError,
+  FolderCatalogBuiltinReadOnlyError,
   FolderCatalogConflictError,
   FolderCatalogStore
 } from "./folder-catalog-store";
@@ -961,6 +962,16 @@ async function handleCatalogCommand(
         status: "rejected",
         requestId: command.id,
         error: { code: "mystery.conflict", message: error.message }
+      };
+    }
+    if (error instanceof FolderCatalogBuiltinReadOnlyError) {
+      return {
+        status: "rejected",
+        requestId: command.id,
+        error: {
+          code: "catalog.builtin_readonly",
+          message: error.message
+        }
       };
     }
     if (error instanceof FolderCatalogConflictError) {

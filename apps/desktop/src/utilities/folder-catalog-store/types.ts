@@ -256,3 +256,10 @@ export class FolderCatalogConflictError extends Error {
     this.actualRevision = actualRevision;
   }
 }
+
+export class FolderCatalogBuiltinReadOnlyError extends Error {
+  constructor(message = "内置资料库为只读，不能修改，请先复制后再自定义。") {
+    super(message);
+    this.name = "FolderCatalogBuiltinReadOnlyError";
+  }
+}

@@ -190,9 +190,13 @@ function save(): void {
           />
         </label>
         <small>{{
-          t("longBookAnalysis.targetCanChange", {
-            type: outputTypeLabel
-          })
+          targetOptions.length
+            ? t("longBookAnalysis.targetCanChange", {
+                type: outputTypeLabel
+              })
+            : preset.output.domain === "material"
+              ? t("longBookAnalysis.noWritableMaterialLibraryHint")
+              : t("longBookAnalysis.noWritableSkillLibraryHint")
         }}</small>
       </div>
       <button

@@ -176,7 +176,11 @@ export default {
     saveToLibrary: "写入到{library}",
     resultTargetLibrary: "结果写入目标资料库",
     chooseLibrary: "选择具体资料库",
-    noCompatibleLibrary: "没有兼容的资料库",
+    noCompatibleLibrary: "暂无可写入的资料库",
+    noWritableMaterialLibraryHint:
+      "当前没有可写入的素材库（内置素材库为只读）。请先在左侧「素材库」新建素材库，或复制一份内置素材库后再保存。",
+    noWritableSkillLibraryHint:
+      "当前没有可写入的技能库（内置技能库为只读）。请先在左侧「技能库」新建技能库，或复制一份内置技能库后再保存。",
     targetCanChange: "{type} · 生成后可随时更换目标库",
     writing: "写入中…",
     writeLibrary: "写入{library}",

@@ -482,6 +482,7 @@ function longBookAction(
       :skill-groups="module.skillGroups"
       :submitting="module.submitting"
       @close="emit('closeLibraryGroup')"
+      @library-created="emit('libraryGroupQuickCreated')"
       @submit="emit('submitLibraryGroup', $event)"
     />
 

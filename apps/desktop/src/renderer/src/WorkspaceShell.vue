@@ -3028,6 +3028,7 @@ onBeforeUnmount(() => {
     @close-library-entry-move="pendingLibraryEntryMove = null"
     @submit-library-entry-move="confirmCatalogLibraryEntryMove"
     @close-library-group="libraryGroupDialog = null"
+    @library-group-quick-created="loadCatalogSnapshot"
     @submit-library-group="saveCatalogLibraryGroup"
     @keep-save-conflict="keepSaveConflictDraft"
     @reload-save-conflict="reloadSaveConflictFromDisk"
