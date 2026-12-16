@@ -163,18 +163,28 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
   min-height: 36px;
-  padding: 4px 13px;
+  padding: 4px 10px;
+  overflow: hidden;
   border-bottom: 1px solid var(--theme-line-soft);
   background: var(--surface-muted);
 }
 
-.manual-edit-bar-meta,
+.manual-edit-bar-meta {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
 .manual-edit-bar-actions {
   display: flex;
   align-items: center;
-  gap: 7px;
-  min-width: 0;
+  flex: 0 0 auto;
+  gap: 6px;
 }
 
 .manual-edit-bar-status {
@@ -204,6 +214,7 @@
 }
 
 .manual-edit-bar-stats {
+  min-width: 0;
   overflow: hidden;
   padding: 2px 6px;
   border-radius: 5px;
