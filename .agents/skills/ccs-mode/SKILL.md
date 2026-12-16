@@ -20,6 +20,7 @@ worktree 谨慎使用。只有当几个子智能体要同时改同一批文件�
 - 第一条消息 → 复述用户目标和满足目标的最小改动，然后直接开始。每份子智能体 brief、每个最终汇报都以目标开头。
 - 启动任何子智能体 → kickoff 第一行是 `Read <path>/worker.md before anything else.`，`<path>` 是本技能目录的绝对路径。操作者的规则只在斜杠命令加载时生效，不这样写就传不到别的智能体。kickoff 其余部分只写目标和任务。
 - 遇到能靠跑一下来判断的分歧 → 按 `playbooks/prototype.md` 做原型，不要问。
+- 出方案或做功能设计方案 → 按 `playbooks/proposal.md` 遵守「克制做减法、公共机制统一、管理入口收口、写作方法论交给默认智能体团队与 AI」四条准则，产出两份文件（完整文字版 `.md` 方案 + 100% 复刻当前 PC 端真实样式的单文件可交互 `.html` 原型），过完交付前自检清单并在真实浏览器验证交互与视觉还原度，交付时附真实截图。
 - 写代码 → 先说出数据形状。跨函数边界 → 先定接口和数据形状再写实现。可并行的独立部分 → 并行派子智能体。需要比方案 → 2 到 3 个子智能体各出一版再比较。设计有争议 → 派设计者专门挑刺。
 - 写文字，包括你的回复 → 遵守「回复写法」。文档和提交信息同样适用。
 - 提交前 → 清理冗余代码，删掉不解释「为什么」的注释。
@@ -123,4 +124,4 @@ worktree 谨慎使用。只有当几个子智能体要同时改同一批文件�
 
 按任务类型打开 `playbooks/<名称>.md`，名称用 kebab case。先把步骤抄进任务列表再执行。大型或跨模块的工作走 Multi-phase plan。没有匹配的 playbook 时，先派设计者拆解。
 
-Investigation、Bug fix、Feature、Refactoring、Prototype、Multi-phase plan、Session pickup、Pause safely、Authoring a skill。
+Investigation、Bug fix、Feature、Refactoring、Proposal、Prototype、Multi-phase plan、Session pickup、Pause safely、Authoring a skill。
