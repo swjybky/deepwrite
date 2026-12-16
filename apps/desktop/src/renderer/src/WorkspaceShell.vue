@@ -3055,14 +3055,14 @@ onBeforeUnmount(() => {
       @pointerdown="startPaneResize('left', $event)"
       @keydown="handleResizeKeydown('left', $event)"
     />
-  </div>
-
-  <Teleport to="body">
     <WorkGraphWorkspace
       v-if="graphs.standaloneOpen"
       class="work-graph-standalone"
       standalone
     />
+  </div>
+
+  <Teleport to="body">
     <FloatingWorkGraphWindow v-if="graphs.floatingGraph" />
     <FloatingDocumentsLayer
       :windows="floatingDocuments.windows.value"
