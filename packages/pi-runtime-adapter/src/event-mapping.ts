@@ -1,3 +1,4 @@
+import { isManualRevisionExperienceProposal } from "./manual-revision-experience-tool";
 import { isExtrasAgentOutputDetails } from "./extras/output";
 import type {
   AgentRuntimeRef,
@@ -285,7 +286,14 @@ export function toRuntimeEvents(
     ];
     const details = (event.result as { details?: unknown } | undefined)
       ?.details;
-    if (isExtrasAgentOutputDetails(details) && !event.isError) {
+    if (!event.isError && isManualRevisionExperienceProposal(details)) {
+      events.push({
+        type: "manual_revisions.experience_proposal",
+        runId: input.runId,
+        sessionId: input.sessionId,
+        payload: { toolCallId: event.toolCallId, ...details.proposal }
+      });
+    } else if (isExtrasAgentOutputDetails(details) && !event.isError) {
       events.push({
         type: "extras_agent.output_updated",
         runId: input.runId,

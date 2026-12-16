@@ -1,3 +1,7 @@
+import {
+  creationWorkspaceBook,
+  withBuiltinCreationWorkspaceSkills
+} from "./builtin-workspace-skills";
 import { randomUUID } from "node:crypto";
 import {
   ACADEMIC_TERMINOLOGY_DOCUMENT_ID,
@@ -23,7 +27,13 @@ function skillSection(
   titles: readonly string[],
   budget: number
 ): string {
-  const attached = input.workspaceContext?.attachedSkills ?? [];
+  const context = input.workspaceContext;
+  const attached = creationWorkspaceBook(context)
+    ? withBuiltinCreationWorkspaceSkills(
+        context?.attachedSkills,
+        input.promptLocale
+      )
+    : (context?.attachedSkills ?? []);
   const names = new Set(
     input.libraryAgentProfile?.readAccess.skills.map((item) => item.name)
   );

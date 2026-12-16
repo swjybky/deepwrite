@@ -58,7 +58,14 @@ export function buildLoadSkillTool(
       const attached = input.attachedSkills ?? [];
       const isReadable = (_item: LoadSkillCandidate): boolean => true;
       const result = resolveAttachedSkill(name, attached, isReadable);
-      return textResult(formatLoadSkillToolResult(name, result, attached));
+      return textResult(
+        formatLoadSkillToolResult(
+          name,
+          result,
+          attached,
+          input.promptLocale === "en-US"
+        )
+      );
     }
   });
 }

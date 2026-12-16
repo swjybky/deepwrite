@@ -1,9 +1,12 @@
+import type { ManualRevisionReader } from "../manual-revision-read";
+import type { LoadSkillCandidate } from "../resolve-attached-skill";
 import type { MaterialQueryRunner } from "../material-query-runtime";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type {
   AgentWriteApprovalMode,
   CommandResult,
   LongAgentProfile,
+  PromptLocale,
   LongChapterBodyChange,
   LongCharacterFileChange,
   LongCommitChapterInput,
@@ -102,12 +105,14 @@ export type LongAgentToolDetails =
     };
 
 export interface BuildLongWorkspaceToolsInput {
+  promptLocale?: PromptLocale | undefined;
   workspace: LongWorkspaceRuntimeContext;
   profile: LongAgentProfile;
   sessionId: string;
   runId: string;
   writeApprovalMode?: AgentWriteApprovalMode;
-  attachedSkills?: WorkspaceRuntimeContext["attachedSkills"];
+  attachedSkills?: readonly LoadSkillCandidate[] | undefined;
+  manualRevisionReader?: ManualRevisionReader | undefined;
   attachedMaterials?: WorkspaceRuntimeContext["attachedMaterials"];
   queryMaterials?: MaterialQueryRunner | undefined;
   executor?: LongCommandExecutor;

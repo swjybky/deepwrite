@@ -404,6 +404,14 @@ export function toEventEnvelope(
     );
   }
 
+  if (event.type === "manual_revisions.experience_proposal") {
+    return createEnvelope(
+      "manual_revisions.experience_proposal",
+      { sessionId: event.sessionId, runId: event.runId, ...event.payload },
+      { id: createId("evt"), context }
+    );
+  }
+
   if (event.type === "subagent_authoring.draft_updated") {
     return createEnvelope(
       "subagent_authoring.draft_updated",

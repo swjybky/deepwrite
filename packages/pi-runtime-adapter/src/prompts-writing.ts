@@ -1,3 +1,4 @@
+import { manualRevisionRule } from "./builtin-workspace-skills";
 import { scriptScreenplayFormatRequirements } from "@deepwrite/contracts";
 import type {
   PromptLocale,
@@ -158,6 +159,7 @@ function writingRuntimeSystemRequirements(
       locale
     ),
     "",
+    manualRevisionRule(locale),
     writeApprovalBoundary(input.writeApprovalMode, locale),
     ...(script
       ? [

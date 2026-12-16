@@ -25,6 +25,7 @@ export interface BuildWeMediaWorkspaceToolsInput extends Pick<
   | "promptLocale"
   | "writeApprovalMode"
   | "attachedSkills"
+  | "manualRevisionReader"
   | "attachedMaterials"
   | "queryMaterials"
   | "requestUserInput"

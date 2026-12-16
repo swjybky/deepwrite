@@ -1,3 +1,4 @@
+import { executeManualRevisionRead } from "../manual-revision-read";
 import { Type } from "typebox";
 import { defineTool, literalUnion } from "../short-agent-tools/schema";
 import { textResult } from "../short-agent-tools/shared";
@@ -10,11 +11,11 @@ export function buildWeMediaReadTool(ctx: ToolContext) {
     name: "read",
     label: english ? "Read article" : "读取自媒体文",
     description: english
-      ? "Read the enabled workspace directory or a stage by id. Pages are limited to 50000 characters. Only a complete read without offset or limit permits a full overwrite."
-      : "读取 workspace 启用阶段目录或按 id 读取 stage。每次最多返回 50000 字符。仅不带 offset、limit 的完整读取允许全文覆盖。",
+      ? "For manual_revision use list, experience, latest or a record id. Read the enabled workspace directory or a stage by id. Pages are limited to 50000 characters. Only a complete read without offset or limit permits a full overwrite."
+      : "manual_revision 配 list、experience、latest 或记录 id。读取 workspace 启用阶段目录或按 id 读取 stage。每次最多返回 50000 字符。仅不带 offset、limit 的完整读取允许全文覆盖。",
     parameters: Type.Object(
       {
-        kind: literalUnion(["workspace", "stage"]),
+        kind: literalUnion(["workspace", "stage", "manual_revision"]),
         id: Type.Optional(Type.String()),
         offset: Type.Optional(Type.Integer({ minimum: 0 })),
         limit: Type.Optional(Type.Integer({ minimum: 1, maximum: PAGE_SIZE }))
@@ -22,6 +23,14 @@ export function buildWeMediaReadTool(ctx: ToolContext) {
       { additionalProperties: false }
     ),
     execute: async (_call, params, signal) => {
+      if (params.kind === "manual_revision")
+        return textResult(
+          await executeManualRevisionRead(
+            ctx.input.manualRevisionReader,
+            { ...params, signal },
+            ctx.input.promptLocale
+          )
+        );
       const workspace = currentWeMediaWorkspace(ctx.state);
       if (params.kind === "workspace")
         return textResult(

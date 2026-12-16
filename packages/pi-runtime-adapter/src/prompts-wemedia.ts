@@ -1,4 +1,8 @@
 import {
+  withBuiltinCreationWorkspaceSkills,
+  manualRevisionRule
+} from "./builtin-workspace-skills";
+import {
   WEMEDIA_AGENT_SYSTEM_PROMPTS,
   type PromptLocale,
   type WeMediaWorkspaceSnapshot
@@ -87,6 +91,7 @@ export function weMediaRuntimeSystemRequirements(
           english
             ? "Never delete the built-in stages topic, outline or body. Only custom stages can be deleted. Replacing nonempty content requires a full read and overwrite_mode=replace_all."
             : "内置阶段 topic、outline、body 均不可删除，仅可删除自定义阶段。覆盖非空内容须先完整 read，再传 overwrite_mode=replace_all。",
+          manualRevisionRule(locale),
           writeApprovalBoundary(input.writeApprovalMode, locale)
         ])
   ]
@@ -134,7 +139,10 @@ export function teamSubagentsPrompt(
 }
 
 export function buildWeMediaRuntimeUserPrompt(input: AgentRunInput): string {
-  const skills = input.workspaceContext?.attachedSkills;
+  const skills = withBuiltinCreationWorkspaceSkills(
+    input.workspaceContext?.attachedSkills,
+    input.promptLocale
+  );
   const english = input.promptLocale === "en-US";
   return [
     skills?.length

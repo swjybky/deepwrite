@@ -261,6 +261,8 @@ export interface BuildSpawnSubagentToolInput {
     streamFn: StreamFn;
     thinkingLevel: PiThinkingLevel;
   };
+  /** A book-only loader, separate from the main agent’s attached libraries. */
+  builtinSkillTool?: AgentTool;
   buildChildTools: (
     onContextCompacted?: (
       listener: (removedToolCallIds?: readonly string[]) => void

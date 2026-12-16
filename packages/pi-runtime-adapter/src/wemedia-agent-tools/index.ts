@@ -65,7 +65,11 @@ export function buildWeMediaWorkspaceTools(
       execute(call, params, signal, update) {
         const result = state.queue.then(async () => {
           signal?.throwIfAborted();
-          await refreshWorkspace(ctx, signal);
+          if (
+            tool.name !== "read" ||
+            (params as { kind?: string }).kind !== "manual_revision"
+          )
+            await refreshWorkspace(ctx, signal);
           signal?.throwIfAborted();
           return tool.execute(call, params, signal, update);
         });

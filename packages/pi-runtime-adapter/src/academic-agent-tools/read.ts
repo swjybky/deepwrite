@@ -1,3 +1,4 @@
+import { executeManualRevisionRead } from "../manual-revision-read";
 import {
   ACADEMIC_SECTION_FILE_KINDS,
   ACADEMIC_TERMINOLOGY_DOCUMENT_ID,
@@ -31,7 +32,8 @@ export const ACADEMIC_READ_KINDS = [
   "reference_card",
   "framework_stage",
   "chapter",
-  "section"
+  "section",
+  "manual_revision"
 ] as const;
 
 export function findAcademicCardByIdOrCiteKey(
@@ -66,8 +68,8 @@ export function buildAcademicReadTool(
     parameters: Type.Object({
       kind: literalUnion(ACADEMIC_READ_KINDS, {
         description: english
-          ? "Target object kind."
-          : "目标类型：workspace、foundation、reference_card、framework_stage、chapter 或 section。"
+          ? "Target object kind. For manual_revision use list, experience, latest or a record id."
+          : "目标类型：workspace、foundation、reference_card、framework_stage、chapter、section 或 manual_revision（配 list、experience、latest 或记录 id）。"
       }),
       id: Type.Optional(
         Type.String({
@@ -113,6 +115,14 @@ export function buildAcademicReadTool(
       )
     }),
     execute: async (_toolCallId, params, signal) => {
+      if (params.kind === "manual_revision")
+        return academicTextResult(
+          await executeManualRevisionRead(
+            input.manualRevisionReader,
+            { ...params, signal },
+            input.promptLocale
+          )
+        );
       await syncAcademicSharedStateFromCore(input, sharedState, signal);
 
       const isPreview =
