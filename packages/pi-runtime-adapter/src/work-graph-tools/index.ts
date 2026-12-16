@@ -50,10 +50,57 @@ const readParams = Type.Object({
   ...target,
   include_script_scenes: Type.Optional(Type.Boolean())
 });
-const patchSchema = WorkGraphProposePatchSchema.shape.patch.toJSONSchema({
-  target: "draft-7"
-});
-delete patchSchema.$schema;
+function normalizePortablePatchSchema(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(normalizePortablePatchSchema);
+  if (!value || typeof value !== "object") return value;
+  const record = value as Record<string, unknown>;
+  if (
+    Array.isArray(record.anyOf) &&
+    record.anyOf.length > 0 &&
+    record.anyOf.every(
+      (branch) =>
+        branch &&
+        typeof branch === "object" &&
+        Object.prototype.hasOwnProperty.call(branch, "const")
+    )
+  ) {
+    const values = record.anyOf.map(
+      (branch) => (branch as Record<string, unknown>).const
+    );
+    const { anyOf: _anyOf, ...rest } = record;
+    const first = values[0];
+    return {
+      ...rest,
+      ...(typeof first === "number"
+        ? { type: Number.isInteger(first) ? "integer" : "number" }
+        : typeof first === "string"
+          ? { type: "string" }
+          : {}),
+      enum: values
+    };
+  }
+  const output: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(record)) {
+    if (key === "$schema") continue;
+    if (key === "const") {
+      output.enum = [child];
+      if (typeof child === "string" && output.type === undefined) {
+        output.type = "string";
+      } else if (typeof child === "number" && output.type === undefined) {
+        output.type = Number.isInteger(child) ? "integer" : "number";
+      }
+      continue;
+    }
+    output[key] = normalizePortablePatchSchema(child);
+  }
+  return output;
+}
+
+const patchSchema = normalizePortablePatchSchema(
+  WorkGraphProposePatchSchema.shape.patch.toJSONSchema({
+    target: "draft-7"
+  })
+) as Record<string, unknown>;
 const proposeParams = Type.Object({
   ...target,
   title: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),

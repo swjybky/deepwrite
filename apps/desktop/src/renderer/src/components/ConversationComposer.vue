@@ -570,9 +570,13 @@ defineExpose({ focusInput });
                     >{{ t("builtinBadge") }}</span
                   ></span
                 >
-                <small v-if="activeReference.trigger !== '/'">{{
-                  option.detail
-                }}</small>
+                <small
+                  v-if="
+                    (activeReference.trigger !== '/' || option.isBuiltin) &&
+                    option.detail
+                  "
+                  >{{ option.detail }}</small
+                >
               </span>
               <span class="composer-reference-token">{{
                 activeReference.trigger

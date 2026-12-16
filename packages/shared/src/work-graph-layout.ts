@@ -26,7 +26,7 @@ function circle(center: Point, radius: number, angle: number) {
 function available(occupied: Point[], p: Point, scale = 1) {
   return occupied.every(
     (q) =>
-      Math.abs(q.x - p.x) >= 132 * scale || Math.abs(q.y - p.y) >= 80 * scale
+      Math.abs(q.x - p.x) >= 185 * scale || Math.abs(q.y - p.y) >= 125 * scale
   );
 }
 function spread(occupied: Point[], target: Point) {
@@ -34,7 +34,7 @@ function spread(occupied: Point[], target: Point) {
     for (let i = 0; i < Math.max(1, ring * 8); i++) {
       const p = circle(
         target,
-        ring * 100,
+        ring * 140,
         ring ? (2 * Math.PI * i) / (ring * 8) : 0
       );
       if (available(occupied, p)) return p;
@@ -109,15 +109,15 @@ export function layoutNetworkGraph(
         return;
       }
       const target = cluster
-        ? circle(anchor, 110 * Math.sqrt(i), i * 2.399963)
+        ? circle(anchor, 165 * Math.sqrt(i), i * 2.399963)
         : payload.layoutMode === "radial_ego"
           ? circle(
               origin,
-              Math.max(195 * level, (members.length - 1) * 25),
+              Math.max(220 * level, (members.length - 1) * 32),
               (2 * Math.PI * i) / members.length
             )
           : {
-              x: center.x + (i - (members.length - 1) / 2) * 165,
+              x: center.x + (i - (members.length - 1) / 2) * 210,
               y: 100 + level * 145
             };
       targets.set(n.id, target);

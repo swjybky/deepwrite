@@ -130,3 +130,37 @@ it("hashes source progress independently of key order and processing time", () =
     computeWorkGraphCursorHash({ ...cursor, episodeSceneCounts: { ep: 2 } })
   ).not.toBe(hash);
 });
+it("keeps distinct nodes from a shared document sourceRef separate", () => {
+  const sharedDocRef = {
+    workspace: "catalog" as const,
+    entityKind: "document" as const,
+    entityId: "character_design"
+  };
+  const doc = documentFor({ ...network(), nodes: [], edges: [] });
+  const result = applyWorkGraphPatch(doc, {
+    summary: "add cast from single text document",
+    addNodes: [
+      { ...node("lin"), label: "林澈", sourceRef: sharedDocRef },
+      { ...node("shen"), label: "沈青岚", sourceRef: sharedDocRef }
+    ],
+    addEdges: [
+      {
+        id: "e1",
+        source: "lin",
+        target: "shen",
+        label: "旧恋人",
+        directed: false,
+        polarity: "complex",
+        strength: 3,
+        origin: "agent"
+      }
+    ]
+  });
+  if (result.document.payload.renderer !== "network") throw new Error();
+  expect(result.document.payload.nodes.map((n) => n.label)).toEqual([
+    "林澈",
+    "沈青岚"
+  ]);
+  expect(result.document.payload.edges).toHaveLength(1);
+  expect(result.diffStats).toMatchObject({ addedNodes: 2, addedEdges: 1 });
+});

@@ -586,8 +586,13 @@ onBeforeUnmount(() => void store.flushSave().catch(store.report));
   flex: none;
   height: 39px;
   border-bottom: 1px solid var(--theme-line-soft);
-  overflow: auto;
-  scrollbar-width: thin;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.graph-toolbar::-webkit-scrollbar,
+.pending-patch::-webkit-scrollbar {
+  display: none;
 }
 .graph-toolbar > * {
   flex: none;

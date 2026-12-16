@@ -18,6 +18,7 @@ import {
   edge
 } from "../../../shared/src/work-graph-fixtures.test-support";
 import { isWriteProposalEvent } from "../kernel/write-approval-gate";
+import { assertProviderToolParameterSchema } from "../provider-tool-schema-compat";
 import { toRuntimeEvents } from "../event-mapping";
 import { buildWorkGraphTools, type WorkGraphToolBridge } from "./index";
 
@@ -77,6 +78,9 @@ function setup(
     writeApprovalMode: mode,
     promptLocale: "en-US"
   });
+  for (const tool of tools) {
+    assertProviderToolParameterSchema(tool.name, tool.parameters);
+  }
   return {
     create,
     apply,

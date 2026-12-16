@@ -139,7 +139,17 @@ const edges = computed(() => {
       :stroke-width="store.selectedItem === edge ? 4 : 1 + edge.strength * 0.5"
       :marker-end="edge.directed ? 'url(#' + marker + ')' : undefined"
     />
-    <text :x="x" :y="y - 5" :fill="color[edge.polarity]">{{ edge.label }}</text>
+    <text
+      :x="x"
+      :y="y - 6"
+      :fill="color[edge.polarity]"
+      font-size="12"
+      paint-order="stroke"
+      stroke="var(--surface-main)"
+      stroke-width="5"
+      stroke-linejoin="round"
+      >{{ edge.label }}</text
+    >
   </g>
   <g
     v-for="node in payload.nodes"

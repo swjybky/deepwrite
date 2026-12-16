@@ -37,11 +37,23 @@ export function computeWorkGraphCursorHash(cursor: WorkGraphSourceCursor) {
 }
 type Entity = NetworkGraphNode | GeoMapLocation;
 type Link = NetworkGraphEdge | GeoMapRoute;
+const UNIQUE_SOURCE_REF_KINDS = new Set<WorkGraphSourceRef["entityKind"]>([
+  "catalog_character",
+  "long_character",
+  "long_worldbuilding_item"
+]);
+function hasUniqueSourceRef(
+  ref?: WorkGraphSourceRef
+): ref is WorkGraphSourceRef {
+  return Boolean(ref && UNIQUE_SOURCE_REF_KINDS.has(ref.entityKind));
+}
 function refKey(ref: WorkGraphSourceRef) {
   return JSON.stringify([ref.workspace, ref.entityKind, ref.entityId]);
 }
 function entityKey(node: Entity) {
-  return node.sourceRef ? refKey(node.sourceRef) : normalize(node.label);
+  return hasUniqueSourceRef(node.sourceRef)
+    ? refKey(node.sourceRef)
+    : normalize(node.label);
 }
 export function nodeSuppressionKey(node: NetworkGraphNode) {
   return "node:" + entityKey(node);
@@ -139,14 +151,20 @@ function mergeEntities<T extends Entity>(
     const labels = new Set(names(item));
     const old =
       rows.get(item.id) ??
-      (item.sourceRef &&
-        candidates.find(
-          (n) => n.sourceRef && refKey(n.sourceRef) === refKey(item.sourceRef!)
-        )) ??
+      (hasUniqueSourceRef(item.sourceRef)
+        ? candidates.find(
+            (n) =>
+              hasUniqueSourceRef(n.sourceRef) &&
+              refKey(n.sourceRef) === refKey(item.sourceRef!)
+          )
+        : undefined) ??
       candidates.find(
         (n) =>
           names(n).some((label) => labels.has(label)) &&
-          !(item.sourceRef && n.sourceRef)
+          !(
+            hasUniqueSourceRef(item.sourceRef) &&
+            hasUniqueSourceRef(n.sourceRef)
+          )
       );
     if (old) {
       redirects.set(item.id, old.id);
