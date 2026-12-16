@@ -1,4 +1,8 @@
 export default {
+  builtinBadge: "内置",
+  builtinGraphGroup: "内置图谱技能",
+  boundSkills: "已绑定技能",
+
   valueLinesValueValueValue: "{arg0}\n第 {arg1}-{arg2} 行\n\n{arg3}",
   noMatchingContent: "没有匹配的内容",
   thisAgentHasNoAvailableSkills: "当前智能体没有可调用的技能",

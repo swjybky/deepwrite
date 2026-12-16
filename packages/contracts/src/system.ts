@@ -1,3 +1,8 @@
+import {
+  WorkGraphCommandEnvelopeSchema,
+  WorkGraphUpdatedEventSchema,
+  type WorkGraphUpdatedEvent
+} from "./work-graphs";
 import { BookImagesCommandSchemas } from "./book-images";
 import {
   ManualRevisionCommandSchemas,
@@ -364,6 +369,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ...DwPresetCommandSchemas,
   ...DwPresetTestRunCommandSchemas,
   ...BookImagesCommandSchemas,
+  ...WorkGraphCommandEnvelopeSchema.options,
   ...LongMaterialCommandSchemas,
   ...LibraryPackageCommandSchemas,
   ...ImageModelCommandSchemas,
@@ -576,6 +582,7 @@ export const SystemEventEnvelopeSchema = z.discriminatedUnion("type", [
   ExternalRelayChangedEventSchema,
   ExternalControlResourceChangedEventEnvelopeSchema,
   ExternalControlWindowRequestEventEnvelopeSchema,
+  WorkGraphUpdatedEventSchema,
   BookIdentityUpdatedEventEnvelopeSchema,
   LongMaterialProgressEventEnvelopeSchema,
   RendererStateCompactionUpdatedEventEnvelopeSchema,
@@ -650,6 +657,7 @@ export type SystemEventEnvelope =
   | z.infer<typeof ExternalRelayChangedEventSchema>
   | z.infer<typeof ExternalControlResourceChangedEventEnvelopeSchema>
   | z.infer<typeof ExternalControlWindowRequestEventEnvelopeSchema>
+  | WorkGraphUpdatedEvent
   | BookIdentityUpdatedEventEnvelope
   | LongMaterialProgressEventEnvelope
   | DecompositionTargetUpdatedEvent

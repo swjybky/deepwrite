@@ -34,6 +34,9 @@ export function workspaceToolLabel(name: string): string {
     read_workspace_content: t("readWorkspaceContent"),
     search_workspace_text: t("searchWorkspaceText"),
     query_linked_material_entries: t("queryLinkedMaterials"),
+    graph_list: t("graphList"),
+    graph_read: t("graphRead"),
+    graph_propose_patch: t("graphPatch"),
     load_skill: t("loadSkill"),
     switch_storyline_stage: t("switchPlotDirection"),
     write_workspace_editor: t("writeToStageEditor"),
@@ -89,6 +92,7 @@ type ToolKind = "read" | "command" | "write" | "web" | "other";
 
 const WRITE_TOOL_NAMES = new Set([
   "propose_distilled_experience",
+  "graph_propose_patch",
   "write_workspace_editor",
   "replace_current_stage_text",
   "create_draft_sections",
@@ -235,6 +239,17 @@ export function toolLabel(tool: AgentToolTrace): string {
   const manual = manualRevisionToolLabel(tool);
   if (manual) return manual;
   const displayName = workspaceToolLabel(tool.name);
+  if (tool.name.startsWith("graph_")) {
+    if (tool.status === "completed") return displayName;
+    return t(
+      tool.status === "error"
+        ? "valueFailed"
+        : tool.status === "preparing"
+          ? "preparingValue"
+          : "runningValue",
+      { arg0: displayName }
+    );
+  }
   if (tool.status === "preparing" && tool.argumentsComplete) {
     return t("waitingForValue", { arg0: displayName });
   }

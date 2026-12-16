@@ -1,4 +1,7 @@
 export default {
+  workGraphs: "Work Graphs",
+  graphsDescription: "Manage graphs, snapshots and automatic updates",
+
   structure: "Structure",
   context: "Context",
   managementTitle: "{arg0} · Management",

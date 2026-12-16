@@ -107,3 +107,5 @@ export type {
   WebSearchProviderTestInput,
   WebSearchProviderTestResult
 } from "./web-search";
+
+export type { WorkGraphToolBridge } from "./work-graph-tools";

@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import {
   getBuiltinRefineManuscriptSkillMeta,
+  getWorkGraphBuiltinSkillsForWorkspace,
   SKILL_KINDS,
   type Book,
   type LongBookSummary,
@@ -29,37 +30,46 @@ describe("creation workspace skills", () => {
     (language) => {
       locale.value = language;
       const meta = getBuiltinRefineManuscriptSkillMeta(language);
-      const expected = [
-        expect.objectContaining({
-          id: meta.id,
-          label: meta.title,
-          pinned: true,
-          isBuiltin: true,
-          searchAliases: expect.arrayContaining([...meta.searchAliases])
-        })
-      ];
+      const refineExpected = expect.objectContaining({
+        id: meta.id,
+        label: meta.title,
+        pinned: true,
+        isBuiltin: true,
+        searchAliases: expect.arrayContaining([...meta.searchAliases])
+      });
+      const graphExpected = (workspace: string) =>
+        getWorkGraphBuiltinSkillsForWorkspace(workspace).map((skill) =>
+          expect.objectContaining({
+            id: skill.id,
+            builtinSkillId: skill.id,
+            label: skill.labels[language],
+            pinned: true,
+            isBuiltin: true
+          })
+        );
       for (const snapshot of [null, empty]) {
         for (const bookType of ["short", "script", "academic", "wemedia"])
           expect(
             creationSkillReferences(snapshot, {
+              id: "book",
               bookType,
               linkedSkillIdsByKind,
               linkedSkillIds: []
             } as unknown as Book)
-          ).toEqual(expected);
+          ).toEqual([refineExpected, ...graphExpected(bookType)]);
         expect(
           longSkillReferences(
             snapshot,
-            { linkedSkillIdsByKind } as unknown as LongBookSummary,
+            { id: "long", linkedSkillIdsByKind } as unknown as LongBookSummary,
             {} as LongAgentProfile
           )
-        ).toEqual(expected);
+        ).toEqual([refineExpected, ...graphExpected("long")]);
         expect(
           buildMysteryReferenceOptions(snapshot, {
             linkedSkillIds: [],
             linkedMaterialIds: []
           } as unknown as MysteryBookManifest).availableSkills
-        ).toEqual(expected);
+        ).toEqual([refineExpected]);
       }
     }
   );

@@ -1,3 +1,4 @@
+import { workGraphUpdateAgent } from "./agents/work-graph-auto-update";
 import { bookTitleDesignAgent } from "./agents/book-identity/title-design";
 import { bookSynopsisDesignAgent } from "./agents/book-identity/synopsis-design";
 import { bookCoverDesignAgent } from "./agents/book-identity/cover-design";
@@ -50,6 +51,8 @@ export function resolveExtrasAgent(
   task: ExtrasAgentResolvedTask
 ): BoundExtrasAgent {
   switch (task.agentId) {
+    case "work-graph-auto-update":
+      return bindExtrasAgent(workGraphUpdateAgent, task);
     case "book-title-design":
       return bindExtrasAgent(bookTitleDesignAgent, task);
     case "book-synopsis-design":

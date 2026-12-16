@@ -1,4 +1,6 @@
 export default {
+  graph: "Graph",
+
   episode: "Episode",
   section: "Section",
   manuscriptValue: "Manuscript {arg0}",

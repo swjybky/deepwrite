@@ -678,6 +678,8 @@ export {
   parseBookImageLine
 } from "./renderer-primitives";
 export * from "./book-images";
+export * from "./work-graphs";
+export * from "./builtin-workspace-skills";
 
 export type * from "./mystery";
 export type * from "./local-backup";

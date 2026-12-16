@@ -1,4 +1,7 @@
 export default {
+  graphError: "Could not complete the graph operation. Try again.",
+  workGraphs: "Work Graphs",
+
   manage: "Manage",
   bindings: "Bindings",
   bookTitle: "Book title",

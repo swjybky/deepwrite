@@ -9,6 +9,18 @@ const CATALOG_INTERACTIVE_WRITE_COMMANDS = new Set<CommandEnvelope["type"]>([
   "long.writeAgentsMd",
   "long.writeChapter",
   "versions.restore",
+  "workGraphs.create",
+  "workGraphs.save",
+  "workGraphs.applyPatch",
+  "workGraphs.discardPendingPatch",
+  "workGraphs.rename",
+  "workGraphs.reorder",
+  "workGraphs.delete",
+  "workGraphs.clearSuppressedKeys",
+  "workGraphs.updateSettings",
+  "workGraphs.restoreHistory",
+  "workGraphs.clearAll",
+  "workGraphs.triggerAutoUpdate",
   "catalog.writeWritingContext",
   "catalog.updateLibrary",
   "catalog.saveLibraryEntry",
@@ -35,6 +47,9 @@ const CATALOG_INTERACTIVE_READ_COMMANDS = new Set<CommandEnvelope["type"]>([
   "long.getWorkspaceIndex",
   "versions.list",
   "versions.read",
+  "workGraphs.list",
+  "workGraphs.read",
+  "workGraphs.listHistory",
   "catalog.index",
   "catalog.readDocument",
   "catalog.readWritingContext"
@@ -92,6 +107,8 @@ export function catalogCommandTimeoutMs(command: CatalogCommand): number {
 
 export function catalogCommandTimeoutMessage(command: CatalogCommand): string {
   const seconds = CATALOG_INTERACTIVE_COMMAND_TIMEOUT_MS / 1_000;
+  if (commandType(command).startsWith("workGraphs."))
+    return `图谱操作超过 ${seconds} 秒仍未完成，请检查作品目录并重新加载。`;
   return isInteractiveWrite(command)
     ? `保存本地 Markdown 超过 ${seconds} 秒仍未完成。保存结果尚未确认，请检查文件后重试。`
     : `读取本地目录超过 ${seconds} 秒仍未完成，请检查项目所在磁盘后重试。`;

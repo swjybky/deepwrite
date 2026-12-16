@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { defineAsyncComponent as lazyGraphPanel } from "vue";
+const WorkGraphManagementPanel = lazyGraphPanel(
+  () => import("./work-graphs/WorkGraphManagementPanel.vue")
+);
 import { computed } from "vue";
 import { useRowOrderDrag } from "../composables/useRowOrderDrag";
 import { plotStageLabel } from "../i18n/plotStageLabels";
@@ -131,6 +135,13 @@ const sections = computed<
     description: t("namesAndNotesApplyGloballyEnabledStateAndOrder")
   },
   {
+    id: "workGraphs",
+    group: "settings",
+    icon: "graph",
+    label: t("workGraphs"),
+    description: t("graphsDescription")
+  },
+  {
     id: "context",
     group: "context",
     icon: "file",
@@ -178,8 +189,13 @@ async function openRename(): Promise<void> {
       </button>
     </template>
 
+    <WorkGraphManagementPanel
+      v-if="activeStructureTab === 'workGraphs'"
+      :book="{ projectType: book.bookType, projectId: book.id }"
+      @open="close"
+    />
     <div
-      v-if="activeStructureTab === 'character'"
+      v-else-if="activeStructureTab === 'character'"
       class="book-management-settings"
     >
       <div class="book-management-setting">

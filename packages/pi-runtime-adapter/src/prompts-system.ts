@@ -150,6 +150,13 @@ export function buildEffectiveSystemPrompt(
         toolNames
       ),
       "",
+      ...(toolNames?.includes("graph_list")
+        ? [
+            promptLocaleOf(input) === "en-US"
+              ? "For requested work graph generation or updates use graph_list, graph_read and graph_propose_patch."
+              : "用户要求生成或更新作品图谱时，使用 graph_list、graph_read 和 graph_propose_patch。"
+          ]
+        : []),
       bookImagePreservationRule(promptLocaleOf(input))
     ].join("\n"),
     input

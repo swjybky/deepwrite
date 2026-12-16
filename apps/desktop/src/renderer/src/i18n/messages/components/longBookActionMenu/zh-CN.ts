@@ -1,4 +1,7 @@
 export default {
+  graphError: "无法完成图谱操作，请重试。",
+  workGraphs: "作品图谱",
+
   manage: "管理",
   bindings: "绑定",
   bookTitle: "作品名称",

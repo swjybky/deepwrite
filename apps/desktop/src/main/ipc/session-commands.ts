@@ -407,6 +407,8 @@ export async function handleSessionCommands(
             correlationId: command.context.correlationId,
             runtime: accepted.runtime,
             accepted: true,
+            graphAutoApprove:
+              command.payload.writeApprovalMode === "auto-approve",
             ...(libraryWorkspace
               ? { libraryAgentScope: { domain: libraryWorkspace.domain } }
               : {}),

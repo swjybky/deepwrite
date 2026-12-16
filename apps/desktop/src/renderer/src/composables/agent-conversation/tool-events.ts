@@ -1,3 +1,4 @@
+import { parseGraphApproval } from "./graph-approval";
 import type { AgentConversationContext } from "./context";
 import type { SystemEventEnvelope } from "@deepwrite/contracts";
 import { createScopedTranslator } from "../../i18n";
@@ -344,6 +345,17 @@ export function handleToolEvent(
     toolCall.completedAt = event.timestamp;
     toolCall.resultSummary = event.payload.resultSummary;
     toolCall.isError = event.payload.isError;
+    if (
+      event.payload.toolName === "graph_propose_patch" &&
+      !event.payload.isError &&
+      !message.graphApprovals?.some(
+        (a) => a.toolCallId === event.payload.toolCallId
+      )
+    ) {
+      const card = parseGraphApproval(event.payload);
+      if (card)
+        message.graphApprovals = [...(message.graphApprovals ?? []), card];
+    }
     return;
   }
 }

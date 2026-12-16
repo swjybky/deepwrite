@@ -62,6 +62,8 @@ export async function collectProjectFiles(
     for (const entry of entries) {
       if (
         SKIP_NAMES.has(entry.name) ||
+        (directory === join(root, "graphs") &&
+          entry.name.startsWith(".tmp-")) ||
         entry.name.startsWith(".deepwrite-project-")
       ) {
         continue;
@@ -69,7 +71,8 @@ export async function collectProjectFiles(
       const fullPath = join(directory, entry.name);
       if (
         fullPath === join(root, ".deepwrite", "versions") ||
-        fullPath === join(root, ".deepwrite", "manual-revisions")
+        fullPath === join(root, ".deepwrite", "manual-revisions") ||
+        fullPath === join(root, ".deepwrite", "graph-history")
       )
         continue;
       let info;
@@ -151,6 +154,8 @@ async function hasAnyBackupFile(projectDirectory: string): Promise<boolean> {
     for (const entry of entries) {
       if (
         SKIP_NAMES.has(entry.name) ||
+        (directory === join(root, "graphs") &&
+          entry.name.startsWith(".tmp-")) ||
         entry.name.startsWith(".deepwrite-project-")
       ) {
         continue;
@@ -158,7 +163,8 @@ async function hasAnyBackupFile(projectDirectory: string): Promise<boolean> {
       const fullPath = join(directory, entry.name);
       if (
         fullPath === join(root, ".deepwrite", "versions") ||
-        fullPath === join(root, ".deepwrite", "manual-revisions")
+        fullPath === join(root, ".deepwrite", "manual-revisions") ||
+        fullPath === join(root, ".deepwrite", "graph-history")
       )
         continue;
       let info;

@@ -1,10 +1,13 @@
 import { buildLoadSkillTool } from "./short-agent-tools/catalog-tools";
 import {
   creationWorkspaceBook,
-  withBuiltinCreationWorkspaceSkills
+  mergeBuiltinWorkGraphSkills,
+  withBuiltinCreationWorkspaceSkills,
+  workGraphBook
 } from "./builtin-workspace-skills";
 import { createCoreManualRevisionReader } from "./manual-revision-read";
 import { buildManualRevisionExperienceTool } from "./manual-revision-experience-tool";
+import { buildWorkGraphTools } from "./work-graph-tools";
 import {
   buildWeMediaWorkspaceTools,
   createWeMediaWorkspaceToolSharedState,
@@ -115,18 +118,28 @@ export function buildRunTools(
     libraryWorkspace,
     subagentAuthoring
   } = input.workspaceContext ?? {};
-  const book = creationWorkspaceBook(input.workspaceContext);
-  const manualRevisionReader = book
-    ? createCoreManualRevisionReader(input, book.workspace, book.bookId)
+  const creationBook = creationWorkspaceBook(input.workspaceContext);
+  const graphBook = workGraphBook(input.workspaceContext);
+  const manualRevisionReader = creationBook
+    ? createCoreManualRevisionReader(
+        input,
+        creationBook.workspace,
+        creationBook.bookId
+      )
     : undefined;
-  const creationTools = {
-    manualRevisionReader,
-    attachedSkills: book
+  const attachedSkills = mergeBuiltinWorkGraphSkills(
+    graphBook?.projectType ?? "",
+    input.promptLocale,
+    creationBook
       ? withBuiltinCreationWorkspaceSkills(
           input.workspaceContext?.attachedSkills,
           input.promptLocale
         )
-      : undefined
+      : input.workspaceContext?.attachedSkills
+  );
+  const creationTools = {
+    manualRevisionReader,
+    attachedSkills
   };
   // One search budget for the main agent and every subagent of this run. The
   // session exists whenever Main supplied settings; the main agent only mounts
@@ -535,5 +548,20 @@ export function buildRunTools(
     if (spawnTool) tools = [...tools, spawnTool];
   }
 
+  if (
+    graphBook &&
+    input.workGraphBridge &&
+    !subagentAuthoring &&
+    !libraryWorkspace
+  ) {
+    tools.push(
+      ...buildWorkGraphTools({
+        book: graphBook,
+        bridge: input.workGraphBridge,
+        writeApprovalMode: input.writeApprovalMode ?? "request-approval",
+        promptLocale: input.promptLocale
+      })
+    );
+  }
   return tools;
 }

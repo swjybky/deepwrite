@@ -40,16 +40,23 @@ export function composerReferenceGroups(
 ) {
   const search = query.trim().toLowerCase();
   const groups = new Map<string, ComposerReferenceOption[]>();
-  for (const option of [...options].sort(
-    (a, b) => Number(!!b.pinned) - Number(!!a.pinned)
-  )) {
-    const name = option.teamName ?? "";
+  const priority = (o: ComposerReferenceOption) => {
+    if (!o.pinned && !o.isBuiltin) return 0;
+    // "Map" also starts several English descriptions. Prefer the command alias.
+    return search &&
+      o.searchAliases?.some((alias) => alias.toLowerCase() === search)
+      ? 2
+      : 1;
+  };
+  for (const option of [...options].sort((a, b) => priority(b) - priority(a))) {
+    const name = option.groupLabel ?? option.teamName ?? "";
     if (
       search &&
       ![
         name,
         option.label,
         option.detail,
+        option.teamName ?? "",
         ...(option.searchAliases ?? [])
       ].some((text) => text.toLowerCase().includes(search))
     ) {
@@ -88,22 +95,20 @@ export function findComposerReferenceMatch(
   const query = beforeCaret.slice(start + 1);
   if (triggers.some((trigger) => query.includes(trigger))) return null;
   if (/\s/u.test(query)) {
-    if (/^\s/u.test(query)) return null;
+    // A space normally ends a mention. Keep team names like "Review Team"
+    // searchable while the whole query still matches a known name.
+    const candidates =
+      value[start] === "#" ? teamMembers : value[start] === "/" ? skills : null;
+    if (!candidates || /^\s/u.test(query)) return null;
     const search = query.toLowerCase();
-    const matches = (text: string) => text.toLowerCase().includes(search);
-    if (value[start] === "/") {
-      if (
-        !skills?.some(
-          ({ label, searchAliases }) =>
-            matches(label) || searchAliases?.some(matches)
-        )
-      )
-        return null;
-    } else if (
-      value[start] !== "#" ||
-      !teamMembers?.some(
-        ({ teamName, label }) =>
-          (teamName && matches(teamName)) || matches(label)
+    if (
+      !candidates.some(
+        ({ teamName, label, searchAliases }) =>
+          searchAliases?.some((alias) =>
+            alias.toLowerCase().includes(search)
+          ) ||
+          teamName?.toLowerCase().includes(search) ||
+          label.toLowerCase().includes(search)
       )
     )
       return null;

@@ -1,9 +1,13 @@
+import {
+  buildBuiltinWorkGraphCommandHint,
+  workGraphBook
+} from "./builtin-workspace-skills";
 import type { UserMessage } from "@earendil-works/pi-ai";
 import type { AgentRunInput } from "./runtime-types";
 
 type RawUserTurn = Pick<
   AgentRunInput,
-  "prompt" | "attachments" | "promptLocale"
+  "prompt" | "attachments" | "promptLocale" | "workspaceContext"
 >;
 
 /** Raw user turn: the prompt plus any uploaded attachments, without context. */
@@ -15,7 +19,15 @@ export function buildRawUserText(input: RawUserTurn): string {
   const imageAttachments = attachments.filter(
     (attachment) => attachment.kind === "image"
   );
-  const lines = [input.prompt];
+  const book = workGraphBook(input.workspaceContext);
+  const hint =
+    book &&
+    buildBuiltinWorkGraphCommandHint(
+      input.prompt,
+      book.projectType,
+      input.promptLocale
+    );
+  const lines = hint ? [hint, input.prompt] : [input.prompt];
   if (textAttachments.length) {
     lines.push(
       "",

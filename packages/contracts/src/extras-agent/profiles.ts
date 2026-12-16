@@ -26,6 +26,9 @@ const PromptProfileBaseSchema = z.object({
   builtin: z.boolean().optional()
 });
 
+export const WorkGraphUpdateProfileSchema = PromptProfileBaseSchema.extend({
+  systemPrompt: z.string().trim().min(1).max(4000)
+});
 export const RevisionAnalysisProfileSchema = PromptProfileBaseSchema.extend({
   systemPrompt: z.string().trim().min(1).max(REVISION_METHOD_LIMIT)
 });
@@ -64,6 +67,7 @@ const _EXTRAS_AGENT_PROFILE_SCHEMAS = {
   "long-book-analysis": LongBookAnalysisPresetSchema,
   "long-book-decomposition": LongBookDecompositionProfileSchema,
   "long-material-guide": LongMaterialGuideProfileSchema,
+  "work-graph-auto-update": WorkGraphUpdateProfileSchema,
   "style-comparison": StyleComparisonProfileSchema,
   "chat-normal": ChatNormalProfileSchema,
   "chat-project": ChatProjectProfileSchema,
@@ -81,6 +85,7 @@ const EXTRAS_AGENT_MAX_PROFILES: Record<ExtrasAgentId, number> = {
   "long-book-analysis": LONG_BOOK_ANALYSIS_MAX_PERSISTED_PRESETS,
   "long-book-decomposition": 20,
   "long-material-guide": 20,
+  "work-graph-auto-update": 1,
   "style-comparison": 20,
   "chat-normal": 20,
   "chat-project": 10_000,
@@ -135,6 +140,7 @@ export const ExtrasAgentSettingsSchema = z.discriminatedUnion("agentId", [
     LongBookDecompositionProfileSchema
   ),
   settingsVariant("long-material-guide", LongMaterialGuideProfileSchema),
+  settingsVariant("work-graph-auto-update", WorkGraphUpdateProfileSchema),
   settingsVariant("style-comparison", StyleComparisonProfileSchema),
   settingsVariant("chat-normal", ChatNormalProfileSchema),
   // Projects and roles may share display names; ids keep them apart.
@@ -207,6 +213,10 @@ export const ExtrasAgentSettingsInputSchema = z.discriminatedUnion("agentId", [
   settingsInputVariant(
     "long-material-guide",
     LongMaterialGuideProfileSchema.omit(withoutBuiltin)
+  ),
+  settingsInputVariant(
+    "work-graph-auto-update",
+    WorkGraphUpdateProfileSchema.omit(withoutBuiltin)
   ),
   settingsInputVariant(
     "style-comparison",

@@ -1,3 +1,4 @@
+import { parseGraphApproval } from "./graph-approval";
 import {
   AgentEvaluationSnapshotSchema,
   conversationSyncRemoteSchema,
@@ -225,6 +226,11 @@ export function parseStoredMessage(value: unknown): ChatMessage | undefined {
     if (draws.length) message.subagentDraws = draws;
   }
 
+  if (message.role === "assistant" && Array.isArray(value.graphApprovals)) {
+    message.graphApprovals = value.graphApprovals
+      .map(parseGraphApproval)
+      .filter((card) => card !== undefined);
+  }
   if (Array.isArray(value.editProposals)) {
     const editProposals = value.editProposals
       .map(parseStoredEditProposal)

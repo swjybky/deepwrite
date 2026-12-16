@@ -69,6 +69,11 @@ function matchByTiers(
   const exactIdHit = uniqueOrAmbiguous(exactId);
   if (exactIdHit) return exactIdHit;
 
+  const exactAliasHit = uniqueOrAmbiguous(
+    pool.filter((item) => item.aliases?.includes(name))
+  );
+  if (exactAliasHit) return exactAliasHit;
+
   const lower = name.toLowerCase();
   const aliasHit = uniqueOrAmbiguous(
     pool.filter((item) =>
@@ -115,7 +120,10 @@ export function resolveAttachedSkill(
   if (!name) return { status: "not_found" };
 
   const readable = attached.filter(
-    (item) => item.id === BUILTIN_REFINE_MANUSCRIPT_SKILL_ID || isReadable(item)
+    (item) =>
+      item.kind === "builtin" ||
+      item.id === BUILTIN_REFINE_MANUSCRIPT_SKILL_ID ||
+      isReadable(item)
   );
   const readableHit = matchByTiers(name, readable);
   if (readableHit) return readableHit;

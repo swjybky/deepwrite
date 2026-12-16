@@ -1,4 +1,7 @@
 export default {
+  workGraphs: "作品图谱",
+  graphsDescription: "管理图谱、历史快照与自动更新",
+
   structure: "结构",
   context: "上下文",
   managementTitle: "{arg0} · 管理",

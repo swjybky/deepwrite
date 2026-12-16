@@ -149,6 +149,8 @@ export * from "./manual-revisions";
 export * from "./builtin-workspace-skills";
 
 export * from "./book-images";
+export * from "./work-graphs";
+export * from "./builtin-workspace-skills";
 
 export * from "./mystery";
 export * from "./local-backup";
