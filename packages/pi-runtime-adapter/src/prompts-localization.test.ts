@@ -18,6 +18,10 @@ import { buildLongRuntimeToolBoundary } from "./prompts-long";
 import { buildLongWorkspaceRules } from "./prompts-long-rules";
 import { runtimeConfig } from "./web-search/test-support";
 import { buildRuntimeUserPrompt } from "./prompts";
+import {
+  materialWorkspace,
+  skillWorkspace
+} from "./library-agent-tools/library-tools.test-support";
 
 const CJK = /[㐀-鿿]/;
 
@@ -207,43 +211,63 @@ describe("system prompt language", () => {
     }
   });
 
-  it("localizes the library agent layers", () => {
-    const profile = DEFAULT_LIBRARY_AGENT_PROFILES.find(
-      (candidate) => candidate.domain === "skill"
-    )!;
-    const prompt = buildEffectiveSystemPrompt(undefined, {
-      runId: "run_library_en",
-      sessionId: "session_library_en",
-      prompt: "Create a skill",
-      promptLocale: "en-US",
-      libraryAgentProfile: {
-        ...profile,
-        systemPrompt: BUILTIN_AGENT_SYSTEM_PROMPTS.skill["en-US"]
-      },
-      workspaceContext: {
-        libraryWorkspace: {
-          domain: "skill",
-          libraryId: "skill-library-1",
-          title: "Methods",
-          kind: "general",
-          readOnly: false,
-          readableLibraries: []
+  it.each(DEFAULT_LIBRARY_AGENT_PROFILES)(
+    "provides $domain library workflows directly in both languages",
+    (profile) => {
+      const domain = profile.domain;
+      const workspace =
+        domain === "skill" ? skillWorkspace() : materialWorkspace();
+      for (const promptLocale of ["zh-CN", "en-US"] as const) {
+        const systemPrompt = BUILTIN_AGENT_SYSTEM_PROMPTS[domain][promptLocale];
+        const input = {
+          runId: "run_library",
+          sessionId: "session_library",
+          prompt: "Organize this library",
+          promptLocale,
+          libraryAgentProfile: { ...profile, systemPrompt },
+          workspaceContext: {
+            libraryWorkspace: { ...workspace, title: "Library" },
+            attachedSkills: [
+              {
+                id: "old-method",
+                title: "Legacy method",
+                content: "Obsolete instructions",
+                source: "attached-skill" as const
+              }
+            ]
+          }
+        };
+        const prompt = buildEffectiveSystemPrompt(undefined, input);
+        expect(prompt).toContain(systemPrompt);
+        for (const tool of [
+          `list_${domain}_entries`,
+          `search_${domain}_entries`,
+          `read_${domain}_entry`,
+          `create_${domain}_entry`,
+          `edit_${domain}_entry`,
+          `edit_${domain}_library_overview`
+        ])
+          expect(prompt).toContain(tool);
+        expect(prompt).not.toMatch(
+          /load_skill|加载对应技能|load the matching skill/
+        );
+        expect(buildRuntimeUserPrompt(input)).not.toMatch(
+          /Legacy method|Obsolete instructions|load_skill|可按需加载的技能|显式附加技能/
+        );
+        if (promptLocale === "en-US") {
+          expect(prompt).toContain("[Library tool rules]");
+          expect(prompt).toContain("[Current location]");
+          expect(
+            runtimeLines(prompt, [
+              profile.label,
+              "【上一轮修改的处理结果】",
+              "【本步修改的审批结果】"
+            ]).filter((line) => CJK.test(line))
+          ).toEqual([]);
         }
       }
-    } as unknown as Parameters<typeof buildEffectiveSystemPrompt>[1]);
-    expect(prompt).toContain(BUILTIN_AGENT_SYSTEM_PROMPTS.skill["en-US"]);
-    expect(prompt).toContain("[Library tool rules]");
-    expect(prompt).toContain("create_skill_entry");
-    expect(prompt).toContain("edit_skill_library_overview");
-    expect(prompt).toContain("[Current location]");
-    expect(
-      runtimeLines(prompt, [
-        profile.label,
-        "【上一轮修改的处理结果】",
-        "【本步修改的审批结果】"
-      ]).filter((line) => CJK.test(line))
-    ).toEqual([]);
-  });
+    }
+  );
 
   it("localizes the web search section", () => {
     const prompt = buildEffectiveSystemPrompt(undefined, {

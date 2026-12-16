@@ -386,7 +386,7 @@ export {
   LIBRARY_AGENT_DOMAINS,
   LIBRARY_AGENT_ENTRY_MAX_CHARACTERS,
   LIBRARY_AGENT_MAX_ENTRIES,
-  LIBRARY_AGENT_MAX_SKILLS,
+  LIBRARY_AGENT_SYSTEM_PROMPT_MAX_LENGTH,
   LIBRARY_AGENT_OVERVIEW_MAX_CHARACTERS,
   LIBRARY_AGENT_TOTAL_SNAPSHOT_MAX_CHARACTERS,
   DEFAULT_LONG_AGENT_SETTINGS
@@ -394,8 +394,6 @@ export {
 export { MoreFeaturesSettingsSchema } from "./more-features-settings";
 export {
   DEFAULT_LIBRARY_AGENT_SETTINGS,
-  DEFAULT_MATERIAL_LIBRARY_AGENT_SKILLS,
-  DEFAULT_SKILL_LIBRARY_AGENT_SKILLS,
   LibraryAgentWorkspaceSnapshotSchema
 } from "./library-agent";
 export { LongAgentSettingsInputSchema } from "./long-agent-settings";

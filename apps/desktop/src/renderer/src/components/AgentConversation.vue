@@ -10,7 +10,6 @@ import {
   type AgentUserInputAnswer,
   type AgentUserInputRequestedPayload,
   type LibraryAgentDomain,
-  type LibraryAgentSkill,
   type LongAgentId,
   type LongWorkspaceIndexSnapshot,
   type ModelConfig,
@@ -93,7 +92,6 @@ const props = withDefaults(
     agentBookId?: string | undefined;
     allowLiveEditReview?: boolean;
     libraryDomain: LibraryAgentDomain | undefined;
-    librarySkills: readonly Pick<LibraryAgentSkill, "name">[] | undefined;
     welcomeShortcuts?: readonly [string, string, string] | undefined;
     availableSkills: ComposerReferenceOption[];
     availableMaterials: ComposerReferenceOption[];
@@ -262,7 +260,6 @@ const welcomeContent = computed(() =>
   resolveAgentWelcome(
     props.agentId,
     props.libraryDomain,
-    props.librarySkills,
     props.welcomeShortcuts,
     props.agentWorkspaceType
   )

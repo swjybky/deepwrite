@@ -2,8 +2,7 @@ import {
   type LibraryAgentDomain,
   type LibraryAgentWorkspaceSnapshot,
   type LibraryAgentProfile,
-  type AgentWriteApprovalMode,
-  type WorkspaceRuntimeContext
+  type AgentWriteApprovalMode
 } from "@deepwrite/contracts";
 
 export type LibraryDomain = LibraryAgentDomain;
@@ -69,7 +68,6 @@ export interface BuildLibraryAgentToolsInput {
   sharedState?: LibraryAgentToolSharedState;
   profile: LibraryAgentProfile;
   writeApprovalMode?: AgentWriteApprovalMode;
-  attachedSkills?: WorkspaceRuntimeContext["attachedSkills"];
 }
 
 export interface LibraryEntryShape {

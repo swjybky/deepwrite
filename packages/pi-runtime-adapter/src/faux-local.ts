@@ -70,7 +70,7 @@ export function buildLocalWritingResponse(input: AgentRunInput): string {
             : "通用上下文"
         }。`
       : input.libraryAgentProfile
-        ? `- 当前已选择「${input.libraryAgentProfile.label}」，并且装配当前资料库读写工具与按需 load_skill。`
+        ? `- 当前已选择「${input.libraryAgentProfile.label}」，可直接使用资料库读写和整理工具。`
         : input.longAgentProfile
           ? `- 当前已按长篇根节点选择「${input.longAgentProfile.label}」智能体；结构与正文只会通过长篇专用工具按需读取。`
           : input.academicAgentProfile

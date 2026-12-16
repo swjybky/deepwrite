@@ -6,7 +6,6 @@ import type {
   AcademicAgentId,
   AgentTeamWorkspaceType,
   LibraryAgentDomain,
-  LibraryAgentSkill,
   LongAgentId,
   MysteryAgentId,
   ScriptAgentWelcomeShortcuts,
@@ -146,7 +145,6 @@ export function resolveAgentWelcome(
     | MysteryAgentId
     | undefined,
   libraryDomain?: LibraryAgentDomain,
-  librarySkills?: readonly Pick<LibraryAgentSkill, "name">[],
   welcomeShortcuts?:
     | ShortAgentWelcomeShortcuts
     | ScriptAgentWelcomeShortcuts
@@ -213,20 +211,7 @@ export function resolveAgentWelcome(
     );
   }
 
-  if (libraryDomain) {
-    const base = LIBRARY_AGENT_WELCOME_CONTENT[libraryDomain];
-    if (!librarySkills?.length) {
-      return base;
-    }
-    const questions = librarySkills.slice(0, 3).map((skill) => skill.name);
-    while (questions.length < 3) {
-      questions.push(base.questions[questions.length] ?? "");
-    }
-    return {
-      ...base,
-      questions: questions as [string, string, string]
-    };
-  }
+  if (libraryDomain) return LIBRARY_AGENT_WELCOME_CONTENT[libraryDomain];
   return DEFAULT_AGENT_WELCOME;
 }
 

@@ -3,23 +3,20 @@ import {
   LIBRARY_AGENT_DOMAINS,
   LIBRARY_AGENT_ENTRY_MAX_CHARACTERS,
   LIBRARY_AGENT_MAX_ENTRIES,
-  LIBRARY_AGENT_MAX_SKILLS,
+  LIBRARY_AGENT_SYSTEM_PROMPT_MAX_LENGTH,
   LIBRARY_AGENT_OVERVIEW_MAX_CHARACTERS,
   LIBRARY_AGENT_TOTAL_SNAPSHOT_MAX_CHARACTERS
 } from "./renderer-primitives";
 export {
   DEFAULT_LIBRARY_AGENT_PROFILES,
-  DEFAULT_LIBRARY_AGENT_READ_ACCESS,
   LIBRARY_AGENT_DOMAINS,
   LIBRARY_AGENT_ENTRY_MAX_CHARACTERS,
   LIBRARY_AGENT_MAX_ENTRIES,
-  LIBRARY_AGENT_MAX_SKILLS,
+  LIBRARY_AGENT_SYSTEM_PROMPT_MAX_LENGTH,
   LIBRARY_AGENT_OVERVIEW_MAX_CHARACTERS,
   LIBRARY_AGENT_TOTAL_SNAPSHOT_MAX_CHARACTERS
 } from "./renderer-primitives";
 export {
-  DEFAULT_MATERIAL_LIBRARY_AGENT_SKILLS,
-  DEFAULT_SKILL_LIBRARY_AGENT_SKILLS,
   DEFAULT_MATERIAL_LIBRARY_AGENT_SYSTEM_PROMPT,
   DEFAULT_SKILL_LIBRARY_AGENT_SYSTEM_PROMPT
 } from "./library-agent-defaults";
@@ -36,74 +33,22 @@ import {
 } from "./catalog";
 import { EnvelopeBaseSchema } from "./envelope";
 
-const LIBRARY_AGENT_SKILL_MAX_CONTENT_LENGTH = 20_000;
-
 export const LibraryAgentDomainSchema = z.enum(LIBRARY_AGENT_DOMAINS);
 export type LibraryAgentDomain = z.infer<typeof LibraryAgentDomainSchema>;
 
 const LibraryAgentSystemPromptSchema = z
   .string()
   .min(1)
-  .max(60_000)
+  .max(LIBRARY_AGENT_SYSTEM_PROMPT_MAX_LENGTH)
   .refine((value) => value.trim().length > 0, {
     message: "System prompt must contain non-whitespace text."
   });
-
-const LIBRARY_AGENT_SKILL_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-
-export const LibraryAgentSkillSchema = z.object({
-  id: z.string().trim().regex(LIBRARY_AGENT_SKILL_ID_PATTERN),
-  name: z.string().trim().min(1).max(120),
-  description: z.string().trim().max(500),
-  content: z
-    .string()
-    .trim()
-    .min(1)
-    .max(LIBRARY_AGENT_SKILL_MAX_CONTENT_LENGTH)
-    .refine((value) => value.trim().length > 0, {
-      message: "Skill content must contain non-whitespace text."
-    })
-});
-export type LibraryAgentSkill = z.infer<typeof LibraryAgentSkillSchema>;
-
-const UniqueLibraryAgentSkillsSchema = z
-  .array(LibraryAgentSkillSchema)
-  .min(1)
-  .max(LIBRARY_AGENT_MAX_SKILLS)
-  .superRefine((values, context) => {
-    const ids = values.map((value) => value.id);
-    const names = values.map((value) => value.name);
-    values.forEach((value, index) => {
-      if (ids.indexOf(value.id) !== index) {
-        context.addIssue({
-          code: "custom",
-          path: [index, "id"],
-          message: `Duplicate library agent skill id: ${value.id}`
-        });
-      }
-      if (names.indexOf(value.name) !== index) {
-        context.addIssue({
-          code: "custom",
-          path: [index, "name"],
-          message: `Duplicate library agent skill name: ${value.name}`
-        });
-      }
-    });
-  });
-
-const LibraryAgentReadAccessSchema = z.object({
-  skills: UniqueLibraryAgentSkillsSchema
-});
-export type LibraryAgentReadAccess = z.infer<
-  typeof LibraryAgentReadAccessSchema
->;
 
 export const LibraryAgentProfileSchema = z.object({
   domain: LibraryAgentDomainSchema,
   label: z.string().trim().min(1).max(120),
   description: z.string().trim().min(1).max(1_000),
-  systemPrompt: LibraryAgentSystemPromptSchema,
-  readAccess: LibraryAgentReadAccessSchema
+  systemPrompt: LibraryAgentSystemPromptSchema
 });
 export type LibraryAgentProfile = z.infer<typeof LibraryAgentProfileSchema>;
 
@@ -143,10 +88,10 @@ export const LibraryAgentSettingsSchema = z
   );
 export type LibraryAgentSettings = z.infer<typeof LibraryAgentSettingsSchema>;
 
-const LibraryAgentSettingsInputAgentSchema = z.object({
-  domain: LibraryAgentDomainSchema,
-  systemPrompt: LibraryAgentSystemPromptSchema,
-  readAccess: LibraryAgentReadAccessSchema
+// Pick only editable fields, dropping readAccess from older library settings.
+const LibraryAgentSettingsInputAgentSchema = LibraryAgentProfileSchema.pick({
+  domain: true,
+  systemPrompt: true
 });
 export const LibraryAgentSettingsInputSchema = z
   .object({

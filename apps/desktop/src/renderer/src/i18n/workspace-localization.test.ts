@@ -33,7 +33,7 @@ describe("workspace interface localization", () => {
   it("localizes untouched welcome defaults and preserves customized shortcut text", () => {
     const defaults = [...DEFAULT_SHORT_AGENT_WELCOME_SHORTCUTS.short];
     const welcome = computed(() =>
-      resolveAgentWelcome("short", undefined, undefined, defaults)
+      resolveAgentWelcome("short", undefined, defaults)
     );
     expect(welcome.value.questions).toEqual(defaults);
     setAppLanguage("en-US", "zh-CN");
@@ -45,9 +45,9 @@ describe("workspace interface localization", () => {
     );
     expect(defaults).toEqual(DEFAULT_SHORT_AGENT_WELCOME_SHORTCUTS.short);
     const custom = ["按我的中文提示写作", "Keep my text", "保留我的角色名称"];
-    expect(
-      resolveAgentWelcome("short", undefined, undefined, custom).questions
-    ).toEqual(custom);
+    expect(resolveAgentWelcome("short", undefined, custom).questions).toEqual(
+      custom
+    );
   });
 
   it("keeps empty workspace metadata responsive without changing document identity", () => {

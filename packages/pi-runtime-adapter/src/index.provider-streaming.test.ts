@@ -1021,7 +1021,6 @@ describe("DeepWrite Pi runtime adapter: provider-streaming", () => {
       "list_material_entries",
       "read_material_entry",
       "search_material_entries",
-      "load_skill",
       "create_material_entry",
       "edit_material_entry",
       "edit_material_library_overview",
@@ -1030,6 +1029,7 @@ describe("DeepWrite Pi runtime adapter: provider-streaming", () => {
       "organize_entries"
     ]);
     expect(agent?.state.systemPrompt).toContain("素材库管理智能体");
+    expect(agent?.state.systemPrompt).not.toContain("load_skill");
     const userMessages = agent?.state.messages.filter(
       (message) => message.role === "user"
     );

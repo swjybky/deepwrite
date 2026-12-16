@@ -3,6 +3,10 @@ import {
   DEFAULT_LIBRARY_AGENT_PROFILES,
   DEFAULT_SHORT_WORKSPACE_AGENT_PROFILES
 } from "@deepwrite/contracts";
+import {
+  materialWorkspace,
+  skillWorkspace
+} from "./library-agent-tools/library-tools.test-support";
 import { rehydrateWorkspaceContext } from "./workspace-context-recovery";
 import { emptyContextRefs } from "./kernel/context";
 import {
@@ -81,33 +85,29 @@ describe("writing-specific source recovery", () => {
     expect(tiny).toBeUndefined();
   });
 
-  it("uses a library manager's skill allowlist rather than workspace kinds", async () => {
-    const libraryAgentProfile = structuredClone(
-      DEFAULT_LIBRARY_AGENT_PROFILES[0]!
-    );
-    libraryAgentProfile.readAccess.skills = [
-      {
-        id: "skill-good",
-        name: "通用技法",
-        description: "测试技法",
-        content: "使用具体动作表达心理。"
-      }
-    ];
-    const result = await rehydrateWorkspaceContext(
-      {
-        runId: "run",
-        sessionId: "session",
-        prompt: "整理",
-        libraryAgentProfile,
-        workspaceContext: { attachedSkills }
-      },
-      "library-skill",
-      refs,
-      500
-    );
-    expect(result).toContain("通用技法");
-    expect(result).not.toContain("被撤销的技法");
-  });
+  it.each(DEFAULT_LIBRARY_AGENT_PROFILES)(
+    "does not restore old method attachments for $domain library chats",
+    async (libraryAgentProfile) => {
+      const domain = libraryAgentProfile.domain;
+      const result = await rehydrateWorkspaceContext(
+        {
+          runId: "run",
+          sessionId: "session",
+          prompt: "整理",
+          libraryAgentProfile,
+          workspaceContext: {
+            libraryWorkspace:
+              domain === "skill" ? skillWorkspace() : materialWorkspace(),
+            attachedSkills
+          }
+        },
+        `library-${domain}`,
+        refs,
+        500
+      );
+      expect(result).toBeUndefined();
+    }
+  );
 
   it("reads the long chapter tail from Core using the authorized book and Unicode offsets", async () => {
     const index = fixtureIndex();

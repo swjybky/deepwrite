@@ -185,7 +185,6 @@ export default {
     currentLibrary: "当前{value}库 · {title}",
     currentLibrary2: "当前{value}库",
     group: "分组 · {title}",
-    methodsLoadedOnDemand: "按需加载的方法",
     noResourceSelected: "未选择资源",
     theCurrentResourceConversationOrInputChangedSendingWas:
       "当前资源、会话或输入内容已切换，本次发送已取消。",
@@ -206,7 +205,6 @@ export default {
     theLibraryContextIsNotReadySelectTheEntry:
       "当前资料库上下文尚未就绪，请重新选择条目后再发送。",
     additionalLibraryNotices: "{message}（另有 {value} 项资料库提示）",
-    additionalSkillNotices: "{message}（另有 {value} 项可用技能提示）",
     failedToSendMessagePleaseTryAgainShortly: "发送消息失败，请稍后重试。",
     generationStopped: "已停止生成",
     failedToStopGenerationPleaseTryAgainShortly: "停止生成失败，请稍后重试。"
@@ -222,10 +220,10 @@ export default {
     searchTeamMembersByName: "按团队名、成员名或能力说明搜索",
     sendingIsUnavailableInTheBrowserPreviewStartThe:
       "浏览器预览不可发送，请启动桌面客户端",
-    describeALibraryTaskTypeToLoadAMethod:
-      "描述资料库任务，输入 / 加载方法技能，输入 {'@'} 引用当前库或同分组其它库的技能……",
-    describeALibraryTaskTypeToLoadAMethod2:
-      "描述资料库任务，输入 / 加载方法技能，输入 {'@'} 引用当前库或同分组其它库的素材……",
+    skillLibraryPlaceholder:
+      "描述技能库任务，输入 {'@'} 引用当前库或同组库的技能……",
+    materialLibraryPlaceholder:
+      "描述素材库任务，输入 {'@'} 引用当前库或同组库的素材……",
     writeAnythingTypeToUseSkillsOrToReference:
       "随心输入，输入 / 调用技能，输入 {'@'} 引用素材……",
     writeAnythingTypeToUseSkillsOrToReferenceOrTeam:

@@ -78,13 +78,10 @@ export function withLibraryAgentBaseline(
   return settings
     ? {
         ...input,
-        baseAgents: cloneBaseline(
-          settings.agents.map(({ domain, systemPrompt, readAccess }) => ({
-            domain,
-            systemPrompt,
-            readAccess
-          }))
-        )
+        baseAgents: settings.agents.map(({ domain, systemPrompt }) => ({
+          domain,
+          systemPrompt
+        }))
       }
     : input;
 }

@@ -715,7 +715,6 @@ onScopeDispose(
       agent-workspace-type="mystery"
       :agent-book-id="manifest.id"
       :library-domain="undefined"
-      :library-skills="undefined"
       :welcome-shortcuts="agentProfile.welcomeShortcuts"
       :available-skills="libraryRefs.availableSkills"
       :available-materials="libraryRefs.availableMaterials"

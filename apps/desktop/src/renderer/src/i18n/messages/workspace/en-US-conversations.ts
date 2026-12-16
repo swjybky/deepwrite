@@ -198,7 +198,6 @@ export default {
     currentLibrary: "Current {value} library · {title}",
     currentLibrary2: "Current {value} library",
     group: "Group · {title}",
-    methodsLoadedOnDemand: "Methods loaded on demand",
     noResourceSelected: "No resource selected",
     theCurrentResourceConversationOrInputChangedSendingWas:
       "The current resource, conversation, or input changed. Sending was canceled.",
@@ -219,7 +218,6 @@ export default {
     theLibraryContextIsNotReadySelectTheEntry:
       "The library context is not ready. Select the entry again before sending.",
     additionalLibraryNotices: "{message} ({value} additional library notices)",
-    additionalSkillNotices: "{message} ({value} additional skill notices)",
     failedToSendMessagePleaseTryAgainShortly:
       "Failed to send message. Please try again shortly.",
     generationStopped: "Generation stopped",
@@ -237,10 +235,10 @@ export default {
     searchTeamMembersByName: "Search by team, member, or description",
     sendingIsUnavailableInTheBrowserPreviewStartThe:
       "Sending is unavailable in the browser preview. Start the desktop app.",
-    describeALibraryTaskTypeToLoadAMethod:
-      "Describe a library task. Type / to load a method skill or {'@'} to reference skills in this library or its group…",
-    describeALibraryTaskTypeToLoadAMethod2:
-      "Describe a library task. Type / to load a method skill or {'@'} to reference materials in this library or its group…",
+    skillLibraryPlaceholder:
+      "Describe a task. Type {'@'} to reference skills in this library or its group…",
+    materialLibraryPlaceholder:
+      "Describe a task. Type {'@'} to reference materials in this library or its group…",
     writeAnythingTypeToUseSkillsOrToReference:
       "Write anything. Type / to use skills or {'@'} to reference materials…",
     writeAnythingTypeToUseSkillsOrToReferenceOrTeam:
