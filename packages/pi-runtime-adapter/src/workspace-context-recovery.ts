@@ -1,3 +1,7 @@
+import {
+  mergeBuiltinWorkGraphSkills,
+  workGraphBook
+} from "./builtin-workspace-skills";
 import { randomUUID } from "node:crypto";
 import {
   ACADEMIC_TERMINOLOGY_DOCUMENT_ID,
@@ -23,7 +27,11 @@ function skillSection(
   titles: readonly string[],
   budget: number
 ): string {
-  const attached = input.workspaceContext?.attachedSkills ?? [];
+  const attached = mergeBuiltinWorkGraphSkills(
+    workGraphBook(input.workspaceContext)?.projectType ?? "",
+    input.promptLocale,
+    input.workspaceContext?.attachedSkills
+  );
   const names = new Set(
     input.libraryAgentProfile?.readAccess.skills.map((item) => item.name)
   );

@@ -1,3 +1,4 @@
+import { WorkGraphDocumentSchema } from "../work-graphs";
 import {
   BookTitleDesignTaskInputSchema,
   BookSynopsisDesignTaskInputSchema,
@@ -60,10 +61,16 @@ import {
 } from "./ids";
 import {
   LongMaterialGuideProfileSchema,
+  WorkGraphUpdateProfileSchema,
   RevisionAnalysisProfileSchema,
   StyleComparisonProfileSchema
 } from "./profiles";
 
+const GraphUpdateInputSchema = z.strictObject({
+  jobId: z.string().min(1).max(120),
+  evidence: z.string().min(1).max(100000),
+  graph: WorkGraphDocumentSchema
+});
 const EXTRAS_AGENT_INPUT_SCHEMAS = {
   "revision-analysis": RevisionAnalysisRuntimeContextSchema,
   "short-book-analysis": ShortBookAnalysisRuntimeContextSchema,
@@ -81,6 +88,7 @@ function taskVariant<A extends ExtrasAgentId, I extends z.ZodType>(
 
 /** What the Renderer asks for: an agent, a saved profile and the task input. */
 export const ExtrasAgentTaskSchema = z.discriminatedUnion("agentId", [
+  taskVariant("work-graph-auto-update", GraphUpdateInputSchema),
   taskVariant("book-title-design", BookTitleDesignTaskInputSchema),
   taskVariant("book-synopsis-design", BookSynopsisDesignTaskInputSchema),
   taskVariant("book-cover-design", BookCoverDesignTaskInputSchema),
@@ -136,6 +144,11 @@ function resolvedVariant<
 
 /** What Main hands the Agent Utility after resolving the saved profile. */
 export const ExtrasAgentResolvedTaskSchema = z.discriminatedUnion("agentId", [
+  resolvedVariant(
+    "work-graph-auto-update",
+    WorkGraphUpdateProfileSchema,
+    GraphUpdateInputSchema
+  ),
   resolvedVariant(
     "book-title-design",
     BookTitleDesignProfileSchema,

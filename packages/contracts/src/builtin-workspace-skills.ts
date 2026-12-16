@@ -1,4 +1,5 @@
-import type { WorkGraphKind } from "./work-graphs";
+import type { WorkspaceRuntimeContext } from "./session/runtime";
+import type { WorkGraphBookRef, WorkGraphKind } from "./work-graphs";
 
 const common = {
   isBuiltin: true,
@@ -139,4 +140,16 @@ export function matchWorkGraphBuiltinSkillCommand(text: string) {
         remainder: text.slice(command[0].length).trim()
       }
     : null;
+}
+
+export function workGraphBook(
+  context?: WorkspaceRuntimeContext
+): WorkGraphBookRef | undefined {
+  if (context?.longWorkspace)
+    return { projectType: "long", projectId: context.longWorkspace.bookId };
+  if (context?.scriptWorkspace)
+    return { projectType: "script", projectId: context.scriptWorkspace.id };
+  if (context?.shortWorkspace)
+    return { projectType: "short", projectId: context.shortWorkspace.id };
+  return undefined;
 }

@@ -1,3 +1,4 @@
+import type { LoadSkillCandidate } from "../resolve-attached-skill";
 import type { MaterialQueryRunner } from "../material-query-runtime";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type {
@@ -107,7 +108,8 @@ export interface BuildLongWorkspaceToolsInput {
   sessionId: string;
   runId: string;
   writeApprovalMode?: AgentWriteApprovalMode;
-  attachedSkills?: WorkspaceRuntimeContext["attachedSkills"];
+  promptLocale?: import("@deepwrite/contracts").PromptLocale | undefined;
+  attachedSkills?: readonly LoadSkillCandidate[] | undefined;
   attachedMaterials?: WorkspaceRuntimeContext["attachedMaterials"];
   queryMaterials?: MaterialQueryRunner | undefined;
   executor?: LongCommandExecutor;

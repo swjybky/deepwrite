@@ -6,13 +6,7 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { StringEnum } from "../string-enum";
 import { Type } from "typebox";
 import { MATERIAL_KINDS } from "@deepwrite/contracts";
-import {
-  LOAD_SKILL_NAME_PARAMETER,
-  LOAD_SKILL_TOOL_DESCRIPTION,
-  formatLoadSkillToolResult,
-  resolveAttachedSkill,
-  type LoadSkillCandidate
-} from "../resolve-attached-skill";
+export { buildLoadSkillTool } from "../short-agent-tools/catalog-tools";
 import { defineTool, textResult } from "./shared";
 import type { BuildLongWorkspaceToolsInput } from "./index";
 
@@ -39,26 +33,6 @@ export function buildQueryLinkedMaterialEntriesTool(
         );
       const items = input.attachedMaterials ?? [];
       return textResult(queryAttachedMaterials(items, params));
-    }
-  });
-}
-
-export function buildLoadSkillTool(
-  input: BuildLongWorkspaceToolsInput
-): AgentTool {
-  return defineTool({
-    name: "load_skill",
-    label: "加载技能",
-    description: LOAD_SKILL_TOOL_DESCRIPTION,
-    parameters: Type.Object({
-      name: Type.String(LOAD_SKILL_NAME_PARAMETER)
-    }),
-    execute: async (_toolCallId, params) => {
-      const name = String(params.name ?? "");
-      const attached = input.attachedSkills ?? [];
-      const isReadable = (_item: LoadSkillCandidate): boolean => true;
-      const result = resolveAttachedSkill(name, attached, isReadable);
-      return textResult(formatLoadSkillToolResult(name, result, attached));
     }
   });
 }

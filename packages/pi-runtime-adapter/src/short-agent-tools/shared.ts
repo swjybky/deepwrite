@@ -1,3 +1,4 @@
+import type { LoadSkillCandidate } from "../resolve-attached-skill";
 import type { MaterialQueryRunner } from "../material-query-runtime";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import {
@@ -144,7 +145,7 @@ export interface BuildShortWorkspaceToolsInput {
   workspace: ShortWorkspaceSnapshot;
   profile: ShortWorkspaceAgentProfile;
   writeApprovalMode?: AgentWriteApprovalMode;
-  attachedSkills?: WorkspaceRuntimeContext["attachedSkills"];
+  attachedSkills?: readonly LoadSkillCandidate[] | undefined;
   attachedMaterials?: WorkspaceRuntimeContext["attachedMaterials"];
   writingReader?: import("./core-reader").WritingReader | undefined;
   queryMaterials?: MaterialQueryRunner | undefined;
@@ -163,7 +164,7 @@ export interface BuildScriptWorkspaceToolsInput {
   workspace: ScriptWorkspaceSnapshot;
   profile: ScriptWorkspaceAgentProfile;
   writeApprovalMode?: AgentWriteApprovalMode;
-  attachedSkills?: WorkspaceRuntimeContext["attachedSkills"];
+  attachedSkills?: readonly LoadSkillCandidate[] | undefined;
   attachedMaterials?: WorkspaceRuntimeContext["attachedMaterials"];
   writingReader?: import("./core-reader").WritingReader | undefined;
   queryMaterials?: MaterialQueryRunner | undefined;
@@ -205,7 +206,7 @@ export interface BuildWritingWorkspaceToolsInput {
   workspace: WritingWorkspaceSnapshot;
   profile: WritingWorkspaceAgentProfile;
   writeApprovalMode?: AgentWriteApprovalMode;
-  attachedSkills?: WorkspaceRuntimeContext["attachedSkills"];
+  attachedSkills?: readonly LoadSkillCandidate[] | undefined;
   attachedMaterials?: WorkspaceRuntimeContext["attachedMaterials"];
   writingReader?: import("./core-reader").WritingReader | undefined;
   queryMaterials?: MaterialQueryRunner | undefined;

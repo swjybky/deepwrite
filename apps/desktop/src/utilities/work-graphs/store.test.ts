@@ -26,6 +26,9 @@ import { withWorkGraphCommands } from "./commands";
 import { readDeviceSyncFiles } from "../device-sync-files";
 import { WorkGraphStore } from "./store";
 import { copyWorkGraphs } from "./copy";
+const coordinator = {
+  trigger: async () => ({ scheduled: false, skippedReason: "disabled" })
+};
 const roots: string[] = [];
 const book: WorkGraphBookRef = { projectId: "original", projectType: "long" };
 const node: NetworkGraphNode = {
@@ -238,13 +241,15 @@ it("reports unscheduled auto updates and validates forwarded results", async () 
   expect(
     await handleWorkGraphCommands(
       supervisor,
-      envelope("workGraphs.triggerAutoUpdate", { book, trigger: "manual" })
+      envelope("workGraphs.triggerAutoUpdate", { book, trigger: "manual" }),
+      coordinator
     )
   ).toMatchObject({ status: "accepted", payload: { scheduled: false } });
   expect(
     await handleWorkGraphCommands(
       supervisor,
-      envelope("workGraphs.list", { book })
+      envelope("workGraphs.list", { book }),
+      coordinator
     )
   ).toMatchObject({ status: "rejected" });
 });
@@ -273,7 +278,8 @@ it("routes through Main and Core and duplicates a real short book with syncable 
       supervisor,
       WorkGraphCommandEnvelopeSchema.parse(
         createEnvelope(type, payload, { id: "r" })
-      )
+      ),
+      coordinator
     );
   const created = await invoke("workGraphs.create", {
     book: ref,

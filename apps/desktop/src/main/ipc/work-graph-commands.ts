@@ -16,7 +16,11 @@ import { rejectedResult, safeErrorDetails } from "./errors";
 
 export async function handleWorkGraphCommands(
   supervisor: Pick<UtilitySupervisor, "requestCommand">,
-  command: CommandEnvelope
+  command: CommandEnvelope,
+  coordinator: Pick<
+    import("../work-graphs/auto-update").WorkGraphAutoUpdateCoordinator,
+    "trigger"
+  >
 ): Promise<CommandResult | undefined> {
   if (!command.type.startsWith("workGraphs.")) return;
   try {
@@ -30,10 +34,9 @@ export async function handleWorkGraphCommands(
       return {
         status: "accepted",
         requestId: parsed.id,
-        payload: WorkGraphResultSchemas[parsed.type].parse({
-          scheduled: false,
-          reason: "not_configured"
-        })
+        payload: WorkGraphResultSchemas[parsed.type].parse(
+          await coordinator.trigger(parsed.payload)
+        )
       };
     }
     const result = await supervisor.requestCommand(

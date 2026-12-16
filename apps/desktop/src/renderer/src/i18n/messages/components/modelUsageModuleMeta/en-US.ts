@@ -1,4 +1,6 @@
 export default {
+  workGraphs: "Work graphs",
+  autoUpdateGraphs: "Background graph updates",
   shortStoryWriting: "Short story writing",
   shortStoryWorkspace: "Short story workspace",
   screenplayWriting: "Screenplay writing",

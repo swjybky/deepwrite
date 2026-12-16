@@ -1,3 +1,8 @@
+import { buildWorkGraphTools } from "./work-graph-tools";
+import {
+  mergeBuiltinWorkGraphSkills,
+  workGraphBook
+} from "./builtin-workspace-skills";
 import {
   buildWeMediaWorkspaceTools,
   createWeMediaWorkspaceToolSharedState,
@@ -108,6 +113,12 @@ export function buildRunTools(
     libraryWorkspace,
     subagentAuthoring
   } = input.workspaceContext ?? {};
+  const book = workGraphBook(input.workspaceContext);
+  const skills = mergeBuiltinWorkGraphSkills(
+    book?.projectType ?? "",
+    input.promptLocale,
+    input.workspaceContext?.attachedSkills
+  );
   // One search budget for the main agent and every subagent of this run. The
   // session exists whenever Main supplied settings; the main agent only mounts
   // it while its switch is on, and each member follows its own web search mode.
@@ -176,7 +187,7 @@ export function buildRunTools(
         workspace: scriptWorkspace,
         profile: input.scriptAgentProfile,
         writeApprovalMode: input.writeApprovalMode ?? "request-approval",
-        attachedSkills: input.workspaceContext?.attachedSkills,
+        attachedSkills: skills,
         attachedMaterials: input.workspaceContext?.attachedMaterials,
         queryMaterials: createMaterialQueryRunner(input),
         requestUserInput,
@@ -193,7 +204,7 @@ export function buildRunTools(
           workspace: shortWorkspace,
           profile: input.agentProfile,
           writeApprovalMode: input.writeApprovalMode ?? "request-approval",
-          attachedSkills: input.workspaceContext?.attachedSkills,
+          attachedSkills: skills,
           attachedMaterials: input.workspaceContext?.attachedMaterials,
           queryMaterials: createMaterialQueryRunner(input),
           requestUserInput,
@@ -216,12 +227,13 @@ export function buildRunTools(
   ): AgentTool[] =>
     longWorkspace && input.longAgentProfile
       ? buildLongWorkspaceTools({
+          promptLocale: input.promptLocale,
           workspace: longWorkspace,
           profile: input.longAgentProfile,
           sessionId: input.sessionId,
           runId: input.runId,
           writeApprovalMode: input.writeApprovalMode ?? "request-approval",
-          attachedSkills: input.workspaceContext?.attachedSkills,
+          attachedSkills: skills,
           attachedMaterials: input.workspaceContext?.attachedMaterials,
           queryMaterials: createMaterialQueryRunner(input),
           ...(input.longCommandExecutor
@@ -499,5 +511,20 @@ export function buildRunTools(
     if (spawnTool) tools = [...tools, spawnTool];
   }
 
+  if (
+    book &&
+    input.workGraphBridge &&
+    !subagentAuthoring &&
+    !libraryWorkspace
+  ) {
+    tools.push(
+      ...buildWorkGraphTools({
+        book,
+        bridge: input.workGraphBridge,
+        writeApprovalMode: input.writeApprovalMode ?? "request-approval",
+        promptLocale: input.promptLocale
+      })
+    );
+  }
   return tools;
 }

@@ -3,6 +3,8 @@ export type LoadSkillCandidate = {
   title: string;
   content: string;
   kind?: string | undefined;
+  aliases?: readonly string[];
+  source?: "attached-skill";
 };
 
 export type ResolveAttachedSkillResult =
@@ -65,6 +67,18 @@ function matchByTiers(
   const exactIdHit = uniqueOrAmbiguous(exactId);
   if (exactIdHit) return exactIdHit;
 
+  const alias = uniqueOrAmbiguous(
+    pool.filter((item) => item.aliases?.includes(name))
+  );
+  if (alias) return alias;
+  const folded = name.toLowerCase();
+  const insensitive = uniqueOrAmbiguous(
+    pool.filter((item) =>
+      item.aliases?.some((value) => value.toLowerCase() === folded)
+    )
+  );
+  if (insensitive) return insensitive;
+
   const exactShort = pool.filter(
     (item) => skillEntryShortName(item.title) === name
   );
@@ -91,7 +105,7 @@ function matchByTiers(
 
 /**
  * Resolve load_skill name against attached skills.
- * Priority: full title → id → entry short name → library title → unique fuzzy includes.
+ * Priority: full title → id → alias → entry short name → library title → unique fuzzy includes.
  */
 export function resolveAttachedSkill(
   rawName: string,

@@ -1,3 +1,4 @@
+import type { WorkGraphToolBridge } from "./work-graph-tools";
 import type { LibraryAgentCommandExecutor } from "./library-agent-tools/domain-tools";
 import type {
   TeamManagementRuntimeContext,
@@ -95,6 +96,7 @@ export interface AgentRunInput {
   teamManagement?: TeamManagementRuntimeContext;
   teamManagementCommandExecutor?: TeamManagementCommandExecutor;
   workspaceContext?: WorkspaceRuntimeContext;
+  workGraphBridge?: WorkGraphToolBridge;
   /**
    * Narrow Agent Utility -> Core query bridge for the active long-form book.
    * Proposal tools never use this callback for mutation commands.
@@ -294,6 +296,7 @@ export type AgentRuntimeEvent =
         toolCallId: string;
         toolName: string;
         resultSummary: string;
+        details?: import("@deepwrite/contracts").WorkGraphToolDetails;
         isError: boolean;
         runtime: AgentRuntimeRef;
       };

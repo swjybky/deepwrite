@@ -1,3 +1,4 @@
+import { WorkGraphToolDetailsSchema } from "@deepwrite/contracts";
 import { isExtrasAgentOutputDetails } from "./extras/output";
 import type {
   AgentRuntimeRef,
@@ -269,6 +270,12 @@ export function toRuntimeEvents(
   }
 
   if (event.type === "tool_execution_end") {
+    const graphDetails =
+      !event.isError && event.toolName === "graph_propose_patch"
+        ? WorkGraphToolDetailsSchema.parse(
+            (event.result as { details: unknown }).details
+          )
+        : undefined;
     const events: AgentRuntimeEvent[] = [
       {
         type: "agent.tool_completed",
@@ -277,6 +284,7 @@ export function toRuntimeEvents(
         payload: {
           toolCallId: event.toolCallId,
           toolName: event.toolName,
+          ...(graphDetails ? { details: graphDetails } : {}),
           resultSummary: summarizeToolResult(event.result),
           isError: event.isError,
           runtime

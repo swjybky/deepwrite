@@ -1,7 +1,10 @@
 import {
+  createEnvelope,
+  WorkGraphUpdatedEventSchema,
   WorkGraphCommandEnvelopeSchema,
   type WorkGraphCommandEnvelope
 } from "@deepwrite/contracts";
+import { createId } from "@deepwrite/shared";
 import type { FolderCatalogStore } from "../folder-catalog-store";
 import type { LongWorkspaceService } from "../long-workspace-service";
 import type { MysteryWorkspaceService } from "../mystery-store";
@@ -58,10 +61,37 @@ export function withWorkGraphCommands(
     if (!command.type.startsWith("workGraphs."))
       return handler(command, emitEvent, context);
     try {
-      const payload = await dispatch(
-        store,
-        WorkGraphCommandEnvelopeSchema.parse(command)
-      );
+      const parsed = WorkGraphCommandEnvelopeSchema.parse(command);
+      const payload = await dispatch(store, parsed);
+      if (
+        parsed.type !== "workGraphs.list" &&
+        parsed.type !== "workGraphs.read" &&
+        parsed.type !== "workGraphs.listHistory"
+      ) {
+        const graphId =
+          "graphId" in parsed.payload
+            ? parsed.payload.graphId
+            : "id" in payload
+              ? payload.id
+              : undefined;
+        const reason =
+          parsed.type === "workGraphs.applyPatch" && parsed.payload.stageOnly
+            ? "stagePending"
+            : parsed.type.slice("workGraphs.".length);
+        emitEvent(
+          WorkGraphUpdatedEventSchema.parse(
+            createEnvelope(
+              "workGraphs.updated",
+              {
+                book: parsed.payload.book,
+                ...(graphId ? { graphId } : {}),
+                reason
+              },
+              { id: createId("evt"), context: parsed.context }
+            )
+          )
+        );
+      }
       return { status: "accepted", requestId: command.id, payload };
     } catch (error) {
       return {

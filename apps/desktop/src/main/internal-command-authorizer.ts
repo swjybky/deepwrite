@@ -28,6 +28,10 @@ export const AGENT_CORE_QUERY_COMMANDS = [
   ...AGENT_CORE_LONG_QUERY_COMMANDS,
   ...AGENT_CORE_MYSTERY_QUERY_COMMANDS,
   "core.local_edit_copy",
+  "workGraphs.list",
+  "workGraphs.read",
+  "workGraphs.create",
+  "workGraphs.applyPatch",
   "catalog.readWritingWorkspace",
   "catalog.queryMaterials",
   "catalog.queryLibraryManagement",
@@ -65,6 +69,7 @@ export interface MainInternalCommandActiveRun {
   promptRequestId?: string;
   accepted: boolean;
   bookIdentity?: BookIdentityRunRegistration;
+  graphAutoApprove?: boolean;
   writingScope?: {
     bookId: string;
     bookType: "short" | "script" | "academic" | "wemedia";
@@ -129,6 +134,41 @@ export function authorizeMainInternalCommand(
       !run.localCopies.paths.includes(command.payload.path)
     )
       return denied("main.local_copy_not_authorized", "Unbound mapped copy.");
+    return true;
+  }
+  if (
+    message.command.type === "workGraphs.list" ||
+    message.command.type === "workGraphs.read" ||
+    message.command.type === "workGraphs.create" ||
+    message.command.type === "workGraphs.applyPatch"
+  ) {
+    const { command } = message;
+    const run = command.context.runId
+      ? activeRuns.get(command.context.runId)
+      : undefined;
+    const { book } = command.payload;
+    const bound =
+      book.projectType === "long"
+        ? run?.resourceId === book.projectId
+        : run?.writingScope?.bookType === book.projectType &&
+          run.writingScope.bookId === book.projectId;
+    const write =
+      command.type === "workGraphs.create" ||
+      command.type === "workGraphs.applyPatch";
+    if (
+      message.target !== "core" ||
+      !run?.accepted ||
+      !bound ||
+      !run.promptRequestId ||
+      run.promptRequestId !== message.parentRequestId ||
+      command.context.sessionId !== run.sessionId ||
+      command.context.resourceId !== book.projectId ||
+      (write && !run.graphAutoApprove)
+    )
+      return denied(
+        "main.work_graph_not_authorized",
+        "Graph access requires the accepted work, session and approval mode."
+      );
     return true;
   }
   if (message.command.type === "catalog.readWritingWorkspace") {

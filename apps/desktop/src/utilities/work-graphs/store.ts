@@ -9,8 +9,7 @@ import {
   type WorkGraphBookRef,
   type WorkGraphIndexManifest,
   type WorkGraphDocument,
-  type WorkGraphKind,
-  type WorkGraphPayload,
+  emptyWorkGraphPayload,
   type WorkGraphReadInput,
   type WorkGraphListInput,
   type WorkGraphCreateInput,
@@ -53,24 +52,6 @@ function nextTimestamp(old: WorkGraphDocument) {
   return new Date(
     Math.max(Date.now(), Date.parse(old.updatedAt) + 1)
   ).toISOString();
-}
-function emptyPayload(kind: WorkGraphKind): WorkGraphPayload {
-  return kind === "world_map"
-    ? {
-        renderer: "geo_map",
-        canvasSize: { width: 1600, height: 1000 },
-        mapStyle: "minimal",
-        regions: [],
-        locations: [],
-        routes: []
-      }
-    : {
-        renderer: "network",
-        layoutMode: "force_cluster",
-        groups: [],
-        nodes: [],
-        edges: []
-      };
 }
 function emptyIndex(book: WorkGraphBookRef): WorkGraphIndexManifest {
   return {
@@ -235,7 +216,7 @@ export class WorkGraphStore implements Omit<
         scope,
         description,
         viewport,
-        payload: input.payload ?? emptyPayload(kind),
+        payload: input.payload ?? emptyWorkGraphPayload(kind),
         suppressedKeys: [],
         sourceCursor: { lastUpdatedAt: timestamp, documentHashes: {} },
         createdAt: timestamp,
@@ -283,6 +264,8 @@ export class WorkGraphStore implements Omit<
     return this.run(input, async (root, book) => {
       const index = await indexFor(root, book),
         old = await load(root, input.graphId);
+      if (input.expectedUpdatedAt && input.expectedUpdatedAt !== old.updatedAt)
+        throw new Error("Graph changed during extraction");
       const patch = input.patch ?? old.pendingPatch?.patch;
       if (!patch || (input.stageOnly && !input.patch))
         throw new Error("Missing graph patch");
@@ -313,7 +296,12 @@ export class WorkGraphStore implements Omit<
           pendingPatch: applyingPending ? null : old.pendingPatch
         };
         WorkGraphDocumentSchema.parse(next);
-        await writeHistorySnapshot(root, old, "applyPatch", patch.summary);
+        await writeHistorySnapshot(
+          root,
+          old,
+          input.reason ?? "applyPatch",
+          patch.summary
+        );
       }
       return {
         document: await persist(root, index, next, old),

@@ -1,4 +1,7 @@
+import { workGraphBook } from "@deepwrite/contracts";
+import { createGraphBridge } from "./work-graphs/agent-bridge";
 import type {
+  WorkGraphCommandEnvelope,
   AgentPromptCommandPayload,
   CommandResult,
   CommandEnvelope
@@ -24,6 +27,7 @@ export function createCoreCommandExecutor(
   context: UtilityCommandHandlerContext
 ): (
   command:
+    | WorkGraphCommandEnvelope
     | Extract<
         CommandEnvelope,
         {
@@ -73,7 +77,19 @@ export function createAgentRunInput(
   signal: AbortSignal,
   context?: UtilityCommandHandlerContext
 ): AgentRunInput {
+  const book = workGraphBook(payload.workspaceContext);
   return {
+    ...(book && context
+      ? {
+          workGraphBridge: createGraphBridge(
+            book,
+            payload.sessionId,
+            runId,
+            payload.promptLocale ?? "zh-CN",
+            createCoreCommandExecutor(context)
+          )
+        }
+      : {}),
     runId,
     sessionId: payload.sessionId,
     prompt: payload.message,

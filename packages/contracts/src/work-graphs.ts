@@ -243,6 +243,18 @@ export const WorkGraphPatchSchema = z.strictObject({
     .optional(),
   removeRouteIds: ids.optional()
 });
+export const WorkGraphProposePatchSchema = z
+  .strictObject({
+    graph_id: graphId.optional(),
+    kind: WorkGraphKindSchema.optional(),
+    title: id.optional(),
+    description: z.string().optional(),
+    patch: WorkGraphPatchSchema.omit({ sourceCursor: true })
+  })
+  .refine(
+    (input) => !!input.graph_id || !!input.kind,
+    "Provide graph_id or kind"
+  );
 export const WorkGraphDiffStatsSchema = z.strictObject({
   addedNodes: count,
   updatedNodes: count,
@@ -333,6 +345,8 @@ export const WorkGraphSaveInputSchema = WorkGraphListInputSchema.extend({
   document: WorkGraphDocumentSchema
 });
 export const WorkGraphApplyPatchInputSchema = WorkGraphReadInputSchema.extend({
+  reason: id.optional(),
+  expectedUpdatedAt: timestamp.optional(),
   patch: WorkGraphPatchSchema.optional(),
   stageOnly: z.boolean().optional(),
   trigger: WorkGraphAutoUpdateTriggerSchema.optional()
@@ -359,10 +373,12 @@ export const WorkGraphTriggerAutoUpdateInputSchema =
     graphId: graphId.optional(),
     trigger: WorkGraphAutoUpdateTriggerSchema,
     sourceCursor: WorkGraphSourceCursorSchema.optional(),
+    force: z.boolean().optional(),
     unitId: id.optional()
   });
 export const WorkGraphTriggerAutoUpdateResultSchema = z.strictObject({
   scheduled: z.boolean(),
+  skippedReason: z.string().optional(),
   reason: z.string().optional(),
   runId: id.optional()
 });
@@ -542,3 +558,69 @@ export interface WorkGraphsApi {
     input: WorkGraphTriggerAutoUpdateInput
   ): Promise<WorkGraphTriggerAutoUpdateResult>;
 }
+
+export function emptyWorkGraphPayload(kind: WorkGraphKind): WorkGraphPayload {
+  return kind === "world_map"
+    ? {
+        renderer: "geo_map",
+        canvasSize: { width: 1600, height: 1000 },
+        mapStyle: "minimal",
+        regions: [],
+        locations: [],
+        routes: []
+      }
+    : {
+        renderer: "network",
+        layoutMode: "force_cluster",
+        groups: [],
+        nodes: [],
+        edges: []
+      };
+}
+
+export type WorkGraphPatchDiffStats = WorkGraphDiffStats;
+const toolDetails = {
+  book: WorkGraphBookRefSchema,
+  graphKind: WorkGraphKindSchema,
+  title: id,
+  summary: z.string(),
+  diffStats: WorkGraphDiffStatsSchema,
+  summaryLines: z.array(z.string())
+};
+export const WorkGraphToolDetailsSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    ...toolDetails,
+    kind: z.literal("work-graph-patch-applied"),
+    graphId
+  }),
+  z.strictObject({
+    ...toolDetails,
+    kind: z.literal("work-graph-patch-proposal"),
+    graphId: graphId.optional(),
+    description: z.string().optional(),
+    patch: WorkGraphPatchSchema
+  })
+]);
+export type WorkGraphToolDetails = z.infer<typeof WorkGraphToolDetailsSchema>;
+export const WorkGraphUpdatedEventSchema = EnvelopeBaseSchema.extend({
+  type: z.literal("workGraphs.updated"),
+  payload: z.strictObject({
+    book: WorkGraphBookRefSchema,
+    graphId: graphId.optional(),
+    reason: z.enum([
+      "create",
+      "save",
+      "applyPatch",
+      "stagePending",
+      "discardPendingPatch",
+      "rename",
+      "reorder",
+      "delete",
+      "clearSuppressedKeys",
+      "updateSettings",
+      "restoreHistory",
+      "clearAll"
+    ])
+  })
+});
+export type WorkGraphUpdatedEvent = z.infer<typeof WorkGraphUpdatedEventSchema>;

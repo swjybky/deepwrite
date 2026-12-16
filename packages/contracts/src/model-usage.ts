@@ -26,6 +26,7 @@ export const MODEL_USAGE_MODULES = [
   "long-material-pack",
   "revision-analysis",
   "short-book-analysis",
+  "work-graph-auto-update",
   "style-comparison",
   "subagent-authoring",
   "assistant-chat",

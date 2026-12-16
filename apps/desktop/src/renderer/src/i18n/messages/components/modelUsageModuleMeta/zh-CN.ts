@@ -1,4 +1,6 @@
 export default {
+  workGraphs: "作品图谱",
+  autoUpdateGraphs: "后台自动更新图谱",
   shortStoryWriting: "短篇创作",
   shortStoryWorkspace: "短篇创作空间",
   screenplayWriting: "剧本创作",
