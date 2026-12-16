@@ -12,8 +12,8 @@ export default {
   close: "Close",
   loadingTemplates: "Loading templates…",
   reload: "Reload",
-  noTemplatesConfiguredCreateAShortStoryOrScreenplay:
-    "No templates configured. Create a short story or screenplay template in workspace settings first.",
+  emptyTemplates:
+    "Use Manage templates to create your first short story, screenplay, or article template.",
   selectTemplate: "Select template",
   selectCreationTemplate: "Select creation template",
   workType: "Work type",
@@ -25,7 +25,7 @@ export default {
   skillLibrary: "Skill library",
   materialLibrary: "Material library",
   workTitle: "Work title",
-  goToTemplateSettings: "Go to template settings",
+  manageTemplates: "Manage templates",
   cancel: "Cancel",
   creating: "Creating…",
   createWork: "Create work",

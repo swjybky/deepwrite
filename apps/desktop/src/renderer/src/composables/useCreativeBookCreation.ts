@@ -23,7 +23,6 @@ export interface CreativeBookCreationOptions {
   createMystery?: (
     input: CreateMysteryBookInput & BookAgentTeamChoice
   ) => Promise<void>;
-  openSettings(category: string): Promise<void>;
 }
 export function useCreativeBookCreation(options: CreativeBookCreationOptions) {
   const createFromTemplate = ref(false);
@@ -46,15 +45,10 @@ export function useCreativeBookCreation(options: CreativeBookCreationOptions) {
     const { submitCreativeBook } = await import("./submitCreativeBook");
     await submitCreativeBook(input, options);
   }
-  async function openTemplateSettings() {
-    closeCreateBookDialog();
-    await options.openSettings("short-agents");
-  }
   return {
     createFromTemplate,
     closeCreateBookDialog,
     openCreateBookDialog,
-    createCreativeBook,
-    openTemplateSettings
+    createCreativeBook
   };
 }

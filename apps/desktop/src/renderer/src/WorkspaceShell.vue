@@ -1379,8 +1379,7 @@ const {
   createFromTemplate,
   closeCreateBookDialog,
   openCreateBookDialog,
-  createCreativeBook,
-  openTemplateSettings
+  createCreativeBook
 } = useCreativeBookCreation({
   open: createBookDialogOpen,
   pending: () =>
@@ -1391,8 +1390,7 @@ const {
   catalog: catalogSnapshot,
   createShort: (input) => shortBookLifecycle.createBook(input),
   createLong: createLongBook,
-  createMystery: mysteryBridge.createMysteryBook,
-  openSettings: featureHost.openSettings
+  createMystery: mysteryBridge.createMysteryBook
 });
 const workspaceDialogModule = useWorkspaceDialogModuleCoordinator({
   startup: {
@@ -1498,8 +1496,6 @@ const {
   loadLongAgentSettings,
   ensureLongAgentSettingsLoaded,
   loadWorkspaceAgentSettings,
-  saveWorkspaceAgentSettings,
-  saveLongAgentSettings,
   loadAgentTeamSettings,
   createAgentTeam,
   renameAgentTeam,
@@ -2670,9 +2666,6 @@ onBeforeUnmount(() => {
     @update-body-text-format="updateBodyTextFormat"
     @update-editor-toolbar="updateEditorToolbar"
     @update-more-features="updateMoreFeatures"
-    @save-workspace-agents="saveWorkspaceAgentSettings"
-    @retry-long-agents="loadLongAgentSettings"
-    @save-long-agents="saveLongAgentSettings"
     @save-library-agents="saveLibraryAgentSettings"
     @reset-library-agent="resetLibraryAgentSettings"
     @load-model-usage="loadModelUsage"
@@ -2976,7 +2969,6 @@ onBeforeUnmount(() => {
     @export-long="exportLongBookManuscript"
     @close-library-removal="libraryRemovalDialog = null"
     @confirm-library-removal="confirmLibraryRemoval"
-    @open-template-settings="openTemplateSettings"
     @close-create-book="closeCreateBookDialog"
     @submit-create-book="createCreativeBook"
     @close-book-transfer="bookTransferDialogMode = null"

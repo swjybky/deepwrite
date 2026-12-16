@@ -299,6 +299,7 @@ export {
   feedbackImageByteLength,
   feedbackImagesTotalBytes
 } from "./feedback";
+export { builtinAgentSystemPrompt } from "./agent-prompts";
 export { createDefaultCreativePlotStages } from "./renderer-primitives";
 export {
   DEFAULT_NEW_BOOK_ENABLED_PLOT_STAGE_IDS,

@@ -177,7 +177,6 @@ export const useSettingsStore = defineStore("settings", () => {
     cloneDefaultWorkspaceAgentSettings()
   );
   const workspaceAgentLoading = ref(false);
-  const workspaceAgentSaving = ref(false);
   const workspaceAgentsLoaded = ref(false);
   const workspaceAgentLoadError = ref<string | null>(null);
 
@@ -185,7 +184,6 @@ export const useSettingsStore = defineStore("settings", () => {
     structuredClone(DEFAULT_LONG_AGENT_SETTINGS)
   );
   const longAgentLoading = ref(false);
-  const longAgentSaving = ref(false);
   const longAgentLoaded = ref(false);
   const longAgentLoadError = ref<string | null>(null);
 
@@ -193,14 +191,12 @@ export const useSettingsStore = defineStore("settings", () => {
     cloneDefaultAcademicAgentSettings()
   );
   const academicAgentLoading = ref(false);
-  const academicAgentSaving = ref(false);
   const academicAgentLoaded = ref(false);
   const academicAgentLoadError = ref<string | null>(null);
   const wemediaAgentSettings = shallowRef<WeMediaAgentSettings>(
     cloneDefaultWeMediaAgentSettings()
   );
   const wemediaAgentLoading = ref(false);
-  const wemediaAgentSaving = ref(false);
   const wemediaAgentLoaded = ref(false);
   const wemediaAgentLoadError = ref<string | null>(null);
 
@@ -510,22 +506,18 @@ export const useSettingsStore = defineStore("settings", () => {
     modelUsageQuery,
     workspaceAgentSettings,
     workspaceAgentLoading,
-    workspaceAgentSaving,
     workspaceAgentsLoaded,
     workspaceAgentLoadError,
     longAgentSettings,
     longAgentLoading,
-    longAgentSaving,
     longAgentLoaded,
     longAgentLoadError,
     academicAgentSettings,
     academicAgentLoading,
-    academicAgentSaving,
     academicAgentLoaded,
     academicAgentLoadError,
     wemediaAgentSettings,
     wemediaAgentLoading,
-    wemediaAgentSaving,
     wemediaAgentLoaded,
     wemediaAgentLoadError,
     agentTeamCatalog,

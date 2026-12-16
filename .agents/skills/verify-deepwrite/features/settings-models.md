@@ -1,6 +1,6 @@
 # 设置与模型
 
-2026-12-14 用 dwtest 实测了版本更新、Codex 和 Claude Code 的设置入口。2026-12-13 验收了 Claude Code 本机登录、订阅额度刷新和模型选择。
+2026-12-16 用 dwtest 实测六类创作空间系统提示词的保存与恢复。2026-12-14 用 dwtest 实测了版本更新、Codex 和 Claude Code 的设置入口。2026-12-13 验收了 Claude Code 本机登录、订阅额度刷新和模型选择。
 
 用户通过左下角作者菜单进入设置中心，调整智能体默认审批方式、版本控制、外观主题与模型配置；未登录时也可通过作者菜单查看账号登录表单。对话输入框下的「模型配置」只切换当前会话的模型与思考等级，不改动全局默认模型。
 
@@ -12,6 +12,7 @@
 - `settings-permission-mode` 常规页切换「请求批准」/「替我审批」，即时同步到控制接口状态。
 - `settings-version-history-toggle` 常规页开关「保存对话修改的版本」，控制编辑器是否保留对话修改版本。
 - `settings-appearance-theme` 外观页在「系统 / 浅色 / 深色」间切换并落盘到 `appearance.json`。
+- `workspace-prompts` 分别编辑、保存和恢复短篇、剧本、长篇、自媒体文、学术写作、剧本杀的主智能体系统提示词。
 - `models-session-selector` 创作空间「模型配置」切换当前对话模型，不改写 `models.json` 的 `defaultModelId`。
 - `claude-local` 沿用本机 Claude Code 的已有订阅登录，刷新订阅额度，查看模型并在测试作品中选择。
 - `settings-official-models` 设置 →「官方小站」查看「模型」/「智能体」双 Tab、共享密钥、多主机节点状态、CNY→USD 单向转额与云端项目缓存（只读核对或连接本地桩验收）。
@@ -23,6 +24,7 @@
 
 - 左侧栏左下角点「作者」（可访问名「作 作者」）→「设置」进入设置中心；左上角点「返回应用」离开。
 - 点左下角作者菜单 →「版本更新」。未登录时，还可点「登录」打开「登录 DeepWrite 账号」弹窗。
+- 设置 → 创作空间 → 选择类型 → 编辑「主智能体系统提示词」或点「恢复默认」，点「保存」写入当前类型。短篇默认剧情阶段和模板管理见[新建书籍](./new-book.md)。
 - 作品或资料库对话底部点「模型配置」打开会话级模型与权限弹窗。
 - 设置 → 实验性功能 → Codex 或 Claude Code。启用后，在短篇、剧本或长篇的「模型配置」中选择对应来源。
 
@@ -36,6 +38,8 @@ Preconditions:
 - **核对版本。** 按快照中的昵称点作者按钮，再运行 `pnpm -s dwtest ui click --role menuitem --name 版本更新`、`pnpm -s dwtest ui wait --role button --name 重新检查`、`pnpm -s dwtest ui snapshot --role dialog --name 版本更新`。用 `pnpm -s dwtest app call get_app_status` 的 `appVersion` 核对当前版本。发版前公告和更新源可仍为上一版，发布后重新检查两处版本与更新说明。按 `Escape` 退出。
 - **只读查看登录弹窗。** 运行 `pnpm -s dwtest ui click --role button --name "作 作者"`、`pnpm -s dwtest ui click --role menuitem --name 登录`。`ui snapshot` 出现 `dialog "登录 DeepWrite 账号"`，含「用户名密码」「邮箱密码」「邮箱验证码」切换按钮。截屏后 `pnpm -s dwtest ui press Escape` 关闭（不填真实凭据、不点发码或登录）。
 - **进入设置。** 运行 `pnpm -s dwtest ui click --role button --name "作 作者"`、`pnpm -s dwtest ui click --role menuitem --name 设置`。左侧 `navigation "设置分类"` 列出个人、模型与用量、创作设置、已归档、实验性功能等分类，右侧默认停在「常规」。
+- **切换类型与保存。** 运行 `ui click --role button --name 创作空间 --exact`，`ui snapshot` 核对六个页签和单个提示词编辑框。用 `ui fill --role textbox --name 主智能体系统提示词 --value 测试提示词` 修改短篇，点 `ui click --role tab --name 剧本 --exact` 后切回短篇，确认草稿仍在。空白内容禁用「保存」。依次切到各类型并保存不同的提示词，重开后核对。自媒体文与学术写作的旧独立模型即使不可用，也能保存。
+- **恢复与数据隔离。** 在隔离实例点 `ui click --role button --name 恢复默认 --exact`，再点 `ui click --role button --name 保存 --exact`。比对提示词与相同语言的初始值，核对隔离配置中其他类型、旧快捷提问、分类、模型和短篇默认阶段不变。主智能体使用当前会话的模型与思考设置。
 - **查看 Codex。** 运行 `pnpm -s dwtest ui click --role button --name Codex --exact`、`pnpm -s dwtest ui snapshot`，核对「在短篇、剧本和长篇中使用 Codex」开关和账号用量提示。查看入口无需切换账号或发送消息。
 - **沿用本机 Claude Code 登录。** 本机原版 Claude Code 已用订阅登录时，运行 `pnpm -s dwtest ui click --role button --name "Claude Code" --exact`。若开关未选中，点 `ui click --role switch --name "在短篇、剧本和长篇中使用 Claude Code"`。点「重新检测」，核对「本机账号」只显示脱敏邮箱、「使用中」和「沿用本机 Claude.ai 订阅」，没有登录按钮。点「刷新模型」核对可用模型数。重启隔离实例后复查。未登录时只检查提示，不操作本机认证。
 - **Claude Code 订阅额度。** 运行 `ui click --role button --name 刷新额度 --exact`，用 `ui wait --text 正在获取额度 --gone --timeout 18000` 等待刷新。用 `ui snapshot` 核对「5 小时剩余额度」「每周剩余额度」进度条和更新、重置时间。用 `ui press Tab` 让下方额度卡与模型列表同时入镜。Claude Code 的 `/usage` 返回已用比例，页面显示剩余比例。服务未返回额度时核对上次读数时间或 `/usage` 提示。若仅为隔离实例启动命令设置 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`，应显示流量限制提示，「刷新额度」禁用，模型仍可刷新。此项不需要发送模型消息。

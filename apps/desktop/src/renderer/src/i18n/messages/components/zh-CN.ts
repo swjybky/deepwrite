@@ -128,7 +128,6 @@ import popupSelect from "./popupSelect/zh-CN";
 import previewOutlinePopover from "./previewOutlinePopover/zh-CN";
 import rightEditorPane from "./rightEditorPane/zh-CN";
 import saveConflictDialog from "./saveConflictDialog/zh-CN";
-import scriptAgentSettingsPanel from "./scriptAgentSettingsPanel/zh-CN";
 import settingsPage from "./settingsPage/zh-CN";
 import moreFeaturesSettings from "./moreFeaturesSettings/zh-CN";
 import shortAgentSettingsPanel from "./shortAgentSettingsPanel/zh-CN";
@@ -154,7 +153,6 @@ import subagentRunPresentation from "./subagentRunPresentation/zh-CN";
 import toastHost from "./toastHost/zh-CN";
 import treeNodeItem from "./treeNodeItem/zh-CN";
 import treeSection from "./treeSection/zh-CN";
-import unifiedShortAgentSettingsPanel from "./unifiedShortAgentSettingsPanel/zh-CN";
 import usePlotStructureDialog from "./usePlotStructureDialog/zh-CN";
 import versionUpdateDialog from "./versionUpdateDialog/zh-CN";
 import voiceInputBar from "./voiceInputBar/zh-CN";
@@ -302,7 +300,6 @@ export default {
   previewOutlinePopover,
   rightEditorPane,
   saveConflictDialog,
-  scriptAgentSettingsPanel,
   settingsPage,
   moreFeaturesSettings,
   shortAgentSettingsPanel,
@@ -328,7 +325,6 @@ export default {
   toastHost,
   treeNodeItem,
   treeSection,
-  unifiedShortAgentSettingsPanel,
   usePlotStructureDialog,
   versionUpdateDialog,
   voiceInputBar,

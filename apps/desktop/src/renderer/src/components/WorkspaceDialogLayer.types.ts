@@ -11,6 +11,7 @@ import type {
   CreateMysteryBookInput,
   CreateScriptBookInput,
   CreateShortBookInput,
+  CreativePlotStage,
   CatalogLibrary,
   ExternalLibrarySelectionResult,
   ExternalLibrarySourceKind,
@@ -140,6 +141,7 @@ export interface LibraryRemovalDialogModule {
 export interface CreateBookDialogModule {
   kind: "create-book";
   fromTemplate?: boolean;
+  plotStages: readonly CreativePlotStage[];
   materials: readonly MaterialLibrary[];
   materialGroups: readonly MaterialLibraryGroup[];
   skills: readonly SkillLibrary[];
@@ -433,7 +435,6 @@ export interface WorkspaceDialogLayerEmits {
   closeLibraryRemoval: [];
   confirmLibraryRemoval: [];
   closeCreateBook: [];
-  openTemplateSettings: [];
   submitCreateBook: [payload: CreateCreativeBookPayload];
   closeBookTransfer: [];
   selectBookTransfer: [action: BookTransferAction];

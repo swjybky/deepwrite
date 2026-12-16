@@ -12,7 +12,7 @@ export default {
     "Selecting a group links all configured skill libraries in that group at once.",
   linkMaterialLibraries: "Link material libraries",
   chooseMaterialLibrariesByPurposeYouCanAddMissing:
-    "Choose material libraries by purpose. You can add missing categories in the workspace later.",
+    "Linked material libraries are available at every stage.",
   materialLibraryLinking: "Material library linking",
   noMaterialGroupsAvailable: "No material groups available",
   materialGroup: "Material group",

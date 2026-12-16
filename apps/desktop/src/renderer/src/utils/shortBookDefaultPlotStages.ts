@@ -24,15 +24,22 @@ export function withShortBookDefaultPlotStages<
   const shortSettings = settings.find(
     (candidate) => candidate.workspaceType === "short"
   );
-  const configuredIds = new Set(shortSettings?.defaultPlotStageIds);
-  const defaultPlotStageIds = plotStages
-    .filter(({ id }) => configuredIds.has(id))
-    .map(({ id }) => id);
   return {
     ...input,
-    defaultPlotStageIds:
-      defaultPlotStageIds.length > 0
-        ? defaultPlotStageIds
-        : [plotStages[0]?.id ?? "plot_design"]
+    defaultPlotStageIds: resolveShortPlotStages(
+      plotStages,
+      shortSettings?.defaultPlotStageIds
+    )
   };
+}
+
+export function resolveShortPlotStages(
+  plotStages: readonly CreativePlotStage[],
+  configuredIds: readonly string[] = []
+): string[] {
+  const selected = new Set(configuredIds);
+  const ids = plotStages
+    .filter(({ id }) => selected.has(id))
+    .map(({ id }) => id);
+  return ids.length ? ids : [plotStages[0]?.id ?? "plot_design"];
 }

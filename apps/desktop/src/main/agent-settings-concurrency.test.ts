@@ -15,9 +15,9 @@ import { LibraryAgentConfigStore } from "./library-agent-config-store";
 import { LongAgentConfigStore } from "./long-agent-config-store";
 import { WorkspaceAgentConfigStore } from "./workspace-agent-config-store";
 import {
-  withLibraryAgentBaseline,
-  withLongAgentBaseline,
-  withWorkspaceAgentBaseline
+  agentPromptChanges,
+  shortAgentChanges,
+  withLibraryAgentBaseline
 } from "../renderer/src/utils/agentSettingsBaseline";
 
 const roots: string[] = [];
@@ -104,21 +104,18 @@ it.each([false, true])(
   async (queued) => {
     const store = new WorkspaceAgentConfigStore(await root());
     const original = await store.list("short");
-    const first = ShortWorkspaceAgentSettingsInputSchema.parse(original);
-    const second = ShortWorkspaceAgentSettingsInputSchema.parse(original);
-    first.defaultPlotStageIds = original.defaultPlotStageIds.slice(0, 1);
-    second.agents[0]!.systemPrompt = "window B";
+    const defaultPlotStageIds = original.defaultPlotStageIds.slice(0, 1);
     const firstInput = ShortWorkspaceAgentSettingsInputSchema.parse(
-      withWorkspaceAgentBaseline(first, original)
+      shortAgentChanges(original, { defaultPlotStageIds })
     );
     const secondInput = ShortWorkspaceAgentSettingsInputSchema.parse(
-      withWorkspaceAgentBaseline(second, original)
+      shortAgentChanges(original, { systemPrompt: "window B" })
     );
     const saving = store.save(firstInput);
     if (!queued) await saving;
     await Promise.all([saving, store.save(secondInput)]);
     const saved = await store.list("short");
-    expect(saved.defaultPlotStageIds).toEqual(first.defaultPlotStageIds);
+    expect(saved.defaultPlotStageIds).toEqual(defaultPlotStageIds);
     expect(saved.agents[0]!.systemPrompt).toBe("window B");
   }
 );
@@ -126,44 +123,28 @@ it.each([false, true])(
 it("an unchanged long form preserves the latest saved profile", async () => {
   const store = new LongAgentConfigStore(await root());
   const original = await store.list();
-  const input = {
-    workspaceType: "long" as const,
-    agents: original.agents.map(
-      ({ id, systemPrompt, welcomeShortcuts, readAccess }) => ({
-        id,
-        systemPrompt,
-        welcomeShortcuts,
-        readAccess
-      })
-    )
-  };
-  const first = LongAgentSettingsInputSchema.parse(
-    withLongAgentBaseline(input, original)
-  );
-  first.agents[0]!.systemPrompt = "window A";
-  await store.save(first);
+  const input = (prompt?: string) =>
+    LongAgentSettingsInputSchema.parse({
+      workspaceType: "long",
+      ...agentPromptChanges(original.agents, prompt)
+    });
+  await store.save(input("window A"));
   await store.list();
-  await store.save(
-    LongAgentSettingsInputSchema.parse(withLongAgentBaseline(input, original))
-  );
+  await store.save(input());
   expect((await store.list()).agents[0]!.systemPrompt).toBe("window A");
 });
 
 it("an unchanged script form preserves the latest saved profile", async () => {
   const store = new WorkspaceAgentConfigStore(await root());
   const original = await store.list("script");
-  const input = ScriptWorkspaceAgentSettingsInputSchema.parse(original);
-  const first = ScriptWorkspaceAgentSettingsInputSchema.parse(
-    withWorkspaceAgentBaseline(input, original)
-  );
-  first.agents[0]!.systemPrompt = "window A";
-  await store.save(first);
+  const input = (prompt?: string) =>
+    ScriptWorkspaceAgentSettingsInputSchema.parse({
+      workspaceType: "script",
+      ...agentPromptChanges(original.agents, prompt)
+    });
+  await store.save(input("window A"));
   await store.list("script");
-  await store.save(
-    ScriptWorkspaceAgentSettingsInputSchema.parse(
-      withWorkspaceAgentBaseline(input, original)
-    )
-  );
+  await store.save(input());
   expect((await store.list("script")).agents[0]!.systemPrompt).toBe("window A");
 });
 

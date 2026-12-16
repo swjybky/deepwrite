@@ -35,9 +35,11 @@ export function useBookTemplates() {
       loading.value = false;
     }
   }
-  async function save(input: SaveBookTemplateInput): Promise<boolean> {
+  async function save(
+    input: SaveBookTemplateInput
+  ): Promise<BookTemplate | undefined> {
     const desktopApi = deepwriteApi();
-    if (!desktopApi || saving.value) return false;
+    if (!desktopApi || saving.value) return;
     saving.value = true;
     try {
       const saved = await desktopApi.bookTemplates.save(input);
@@ -46,10 +48,10 @@ export function useBookTemplates() {
         saved
       ];
       uiMessage.success(t("templateSaved"));
-      return true;
+      return saved;
     } catch (error) {
       uiMessage.error(formatError(error, t("failedToSaveTemplate")));
-      return false;
+      return;
     } finally {
       saving.value = false;
     }

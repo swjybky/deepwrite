@@ -208,11 +208,11 @@ function longBookAction(
       :submitting="module.submitting"
       @close="emit('closeCreateBook')"
       @submit="emit('submitCreateBook', $event)"
-      @settings="emit('openTemplateSettings')"
     />
     <CreateBookDialog
       v-else-if="module.kind === 'create-book'"
       open
+      :plot-stages="module.plotStages"
       :materials="module.materials"
       :material-groups="module.materialGroups"
       :skills="module.skills"

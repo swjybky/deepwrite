@@ -1,15 +1,10 @@
 import { formatError } from "../i18n/errors";
 import { createScopedTranslator } from "../i18n";
 import type {
-  AcademicAgentId,
-  AcademicAgentSettingsInput,
   DeepWriteApi,
   LibraryAgentDomain,
-  LibraryAgentSettingsInput,
-  LongAgentSettingsInput,
-  WorkspaceAgentSettingsInput
+  LibraryAgentSettingsInput
 } from "@deepwrite/contracts";
-import { academicTreeT } from "../components/academic/academicTreeLabels";
 import { useSettingsStore } from "../stores/settingsStore";
 import { useAgentTeamCatalogCoordinator } from "./useAgentTeamCatalogCoordinator";
 import {
@@ -17,12 +12,7 @@ import {
   type ModelSettingsNotifications
 } from "./useModelSettingsCoordinator";
 
-import {
-  withWorkspaceAgentBaseline,
-  withLongAgentBaseline,
-  withAcademicAgentBaseline,
-  withLibraryAgentBaseline
-} from "../utils/agentSettingsBaseline";
+import { withLibraryAgentBaseline } from "../utils/agentSettingsBaseline";
 
 const t = createScopedTranslator("workspace");
 
@@ -136,132 +126,6 @@ export function useSettingsFeatureCoordinator(
     ]);
   }
 
-  async function saveWorkspaceAgentSettings(
-    settings: WorkspaceAgentSettingsInput
-  ): Promise<void> {
-    const api = context.api();
-    if (!api || settingsStore.workspaceAgentSaving) return;
-    settingsStore.workspaceAgentSaving = true;
-    try {
-      const saved = await api.workspaceAgents.save(
-        withWorkspaceAgentBaseline(
-          settings,
-          settingsStore.workspaceAgentSettings.find(
-            (candidate) => candidate.workspaceType === settings.workspaceType
-          )
-        )
-      );
-      settingsStore.markLoaded("workspaceAgents", [
-        ...settingsStore.workspaceAgentSettings.filter(
-          (candidate) => candidate.workspaceType !== saved.workspaceType
-        ),
-        saved
-      ]);
-      uiMessage.success(
-        t(
-          "settingsFeatureCoordinator.savedAgentPromptsWelcomeShortcutsAndReadPermissionsChanges",
-          {
-            value:
-              saved.workspaceType === "script"
-                ? t("catalogWorkspace.screenplay")
-                : t("catalogWorkspace.shortStory")
-          }
-        )
-      );
-    } catch (error: unknown) {
-      uiMessage.error(
-        formatError(
-          error,
-          t("settingsFeatureCoordinator.failedToSaveWorkspaceAgentSettings")
-        )
-      );
-    } finally {
-      settingsStore.workspaceAgentSaving = false;
-    }
-  }
-
-  async function saveLongAgentSettings(
-    settings: LongAgentSettingsInput
-  ): Promise<void> {
-    const api = context.api();
-    if (!api || settingsStore.longAgentSaving) return;
-    settingsStore.longAgentSaving = true;
-    try {
-      const saved = await api.longAgents.save(
-        withLongAgentBaseline(settings, settingsStore.longAgentSettings)
-      );
-      settingsStore.markLoaded("longAgents", saved);
-      uiMessage.success(
-        t(
-          "settingsFeatureCoordinator.savedPromptsWelcomeShortcutsAndMaterialSkillReadPermissions"
-        )
-      );
-    } catch (error: unknown) {
-      uiMessage.error(
-        formatError(
-          error,
-          t("settingsFeatureCoordinator.failedToSaveNovelAgentSettings")
-        )
-      );
-    } finally {
-      settingsStore.longAgentSaving = false;
-    }
-  }
-
-  async function saveAcademicAgentSettings(
-    settings: AcademicAgentSettingsInput
-  ): Promise<void> {
-    const api = context.api();
-    if (!api || settingsStore.academicAgentSaving) return;
-    settingsStore.academicAgentSaving = true;
-    try {
-      const saved = await api.academicAgents.save(
-        withAcademicAgentBaseline(settings, settingsStore.academicAgentSettings)
-      );
-      settingsStore.markLoaded("academicAgents", saved);
-      uiMessage.success(
-        t(
-          "settingsFeatureCoordinator.savedPromptsWelcomeShortcutsAndMaterialSkillReadPermissions"
-        )
-      );
-    } catch (error: unknown) {
-      uiMessage.error(
-        formatError(
-          error,
-          t("settingsFeatureCoordinator.failedToSaveWorkspaceAgentSettings")
-        )
-      );
-    } finally {
-      settingsStore.academicAgentSaving = false;
-    }
-  }
-
-  async function resetAcademicAgentSettings(
-    agentId: AcademicAgentId = "academic"
-  ): Promise<void> {
-    const api = context.api();
-    if (!api || settingsStore.academicAgentSaving) return;
-    settingsStore.academicAgentSaving = true;
-    try {
-      const saved = await api.academicAgents.reset(agentId);
-      settingsStore.markLoaded("academicAgents", saved);
-      uiMessage.success(
-        t("settingsFeatureCoordinator.agentSettingsRestoredToDefaults", {
-          value: academicTreeT("academicAgent")
-        })
-      );
-    } catch (error: unknown) {
-      uiMessage.error(
-        formatError(
-          error,
-          t("settingsFeatureCoordinator.failedToSaveWorkspaceAgentSettings")
-        )
-      );
-    } finally {
-      settingsStore.academicAgentSaving = false;
-    }
-  }
-
   async function loadLibraryAgentSettings(): Promise<void> {
     const api = context.api();
     if (!api) return;
@@ -345,10 +209,6 @@ export function useSettingsFeatureCoordinator(
     loadAcademicAgentSettings,
     ensureAcademicAgentSettingsLoaded,
     loadWorkspaceAgentSettings,
-    saveWorkspaceAgentSettings,
-    saveLongAgentSettings,
-    saveAcademicAgentSettings,
-    resetAcademicAgentSettings,
     loadLibraryAgentSettings,
     saveLibraryAgentSettings,
     resetLibraryAgentSettings

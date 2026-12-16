@@ -40,13 +40,6 @@ export default {
     failedToLoadWorkspaceAgentSettings:
       "Failed to load workspace agent settings.",
     failedToLoadNovelAgentSettings: "Failed to load novel agent settings.",
-    savedAgentPromptsWelcomeShortcutsAndReadPermissionsChanges:
-      "Saved {value} agent prompts, welcome shortcuts, and read permissions. Changes apply to the next conversation turn.",
-    failedToSaveWorkspaceAgentSettings:
-      "Failed to save workspace agent settings.",
-    savedPromptsWelcomeShortcutsAndMaterialSkillReadPermissions:
-      "Saved prompts, welcome shortcuts, and material/skill read permissions for the four novel stage agents. Changes apply to the next turn.",
-    failedToSaveNovelAgentSettings: "Failed to save novel agent settings.",
     failedToLoadAgentTeamSettings: "Failed to load agent team settings.",
     agentTeamCreated: "Agent team created.",
     failedToCreateAgentTeam: "Failed to create agent team.",

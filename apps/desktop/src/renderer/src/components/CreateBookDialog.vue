@@ -29,6 +29,7 @@ import {
   type AcademicCitationStyle
 } from "@deepwrite/contracts/renderer";
 import type {
+  CreativePlotStage,
   LinkedMaterialIdsByKind,
   LinkedSkillIdsByKind,
   MaterialLibrary,
@@ -40,6 +41,7 @@ import type {
 import { mysteryLabels } from "../features/mystery/mysterySharedLabels";
 import { uiMessage } from "../ui-feedback";
 import BookAgentTeamBindings from "./BookAgentTeamBindings.vue";
+import ShortPlotStageDefaults from "./ShortPlotStageDefaults.vue";
 import BookLibraryBindings from "./BookLibraryBindings.vue";
 import PopupSelect, { type PopupSelectValue } from "./PopupSelect.vue";
 import {
@@ -59,6 +61,7 @@ const t = createScopedTranslator("components.createBookDialog");
 const props = withDefaults(
   defineProps<{
     open: boolean;
+    plotStages: readonly CreativePlotStage[];
     materials?: readonly MaterialLibrary[];
     materialGroups?: readonly MaterialLibraryGroup[];
     skills?: readonly SkillLibrary[];
@@ -80,6 +83,13 @@ const emit = defineEmits<{
   close: [];
   submit: [payload: CreateCreativeBookPayload];
 }>();
+
+const editingDefaults = ref(false);
+const defaultsButton = ref<HTMLButtonElement>();
+function closeDefaults() {
+  editingDefaults.value = false;
+  void nextTick(() => defaultsButton.value?.focus());
+}
 
 const title = ref("");
 const workspaceType = ref<
@@ -346,7 +356,8 @@ function submit(): void {
 }
 
 function handleKeydown(event: KeyboardEvent): void {
-  if (props.open && event.key === "Escape") requestClose();
+  if (props.open && !editingDefaults.value && event.key === "Escape")
+    requestClose();
 }
 
 watch(
@@ -371,7 +382,17 @@ onBeforeUnmount(() => document.removeEventListener("keydown", handleKeydown));
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="dialog-backdrop" @mousedown.self="requestClose">
+    <ShortPlotStageDefaults
+      v-if="open && editingDefaults"
+      :stages="plotStages"
+      @close="closeDefaults"
+    />
+    <div
+      v-if="open"
+      v-show="!editingDefaults"
+      class="dialog-backdrop"
+      @mousedown.self="requestClose"
+    >
       <section
         class="workspace-dialog create-short-book-dialog"
         role="dialog"
@@ -638,6 +659,16 @@ onBeforeUnmount(() => document.removeEventListener("keydown", handleKeydown));
           />
 
           <div class="dialog-actions create-short-book-actions">
+            <button
+              v-if="workspaceType === 'short'"
+              ref="defaultsButton"
+              class="dialog-secondary-button defaults-button"
+              type="button"
+              :disabled="loading || submitting"
+              @click="editingDefaults = true"
+            >
+              {{ t("plotDefaults") }}
+            </button>
             <span
               v-if="loading"
               class="dialog-action-status"
@@ -682,6 +713,9 @@ onBeforeUnmount(() => document.removeEventListener("keydown", handleKeydown));
 </template>
 
 <style scoped>
+.defaults-button {
+  margin-right: auto;
+}
 .academic-subtype-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));

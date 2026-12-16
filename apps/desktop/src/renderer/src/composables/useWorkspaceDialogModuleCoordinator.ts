@@ -562,6 +562,7 @@ export function useWorkspaceDialogModuleCoordinator(
       const snapshot = options.catalog.snapshot.value;
       return {
         kind: "create-book",
+        plotStages: snapshot?.creativePlotStages ?? [],
         fromTemplate: options.shortLifecycle.createFromTemplate?.value ?? false,
         materials: snapshot?.materials ?? [],
         materialGroups: snapshot?.materialGroups ?? [],

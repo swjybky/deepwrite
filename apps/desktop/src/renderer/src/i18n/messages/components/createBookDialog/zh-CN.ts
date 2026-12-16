@@ -1,4 +1,13 @@
 export default {
+  plotDefaults: "短篇默认剧情阶段",
+  defaultsHint: "用于本次和以后新建的短篇。按模板新建时使用模板中的阶段。",
+  loadingDefaults: "正在加载默认阶段…",
+  loadDefaultsFailed: "无法加载默认阶段。",
+  reload: "重新加载",
+  restore: "恢复默认",
+  saveDefaults: "保存默认阶段",
+  defaultsSaved: "短篇默认剧情阶段已保存。",
+  saveDefaultsFailed: "保存默认阶段失败。",
   shortStory: "短篇",
   charactersPlotIntroductionOutlineAndManuscript:
     "人物、剧情、导语、大纲与正文",
