@@ -16,6 +16,7 @@ export interface EditableMarkdownPreviewProps {
   documentKey?: string | undefined;
   resolveImage?: ((path: string) => string | undefined) | undefined;
   annotateHeadings?: boolean;
+  revisedParagraphIndices?: readonly number[] | undefined;
   maxLength?: number | undefined;
 }
 export function useEditableMarkdownPreview(
@@ -58,6 +59,7 @@ export function useEditableMarkdownPreview(
       context.value,
       props.resolveImage,
       props.annotateHeadings,
+      props.revisedParagraphIndices,
       props.maxLength,
       label()
     ],

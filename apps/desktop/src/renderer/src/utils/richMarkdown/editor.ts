@@ -30,6 +30,7 @@ export interface RichMarkdownOptions {
   editable: boolean;
   documentKey?: string | undefined;
   annotateHeadings?: boolean | undefined;
+  revisedParagraphIndices?: readonly number[] | undefined;
   maxLength?: number | undefined;
   resolveImage?: ((path: string) => string | undefined) | undefined;
   label: string;
@@ -56,6 +57,27 @@ function sourceEdit(before: string, after: string): MarkdownSourceEdit {
   return { start, end, text: after.slice(start, afterEnd) };
 }
 const HEADING_DECO_REFRESH_META = "rich-markdown-refresh-headings";
+
+const MANUAL_REVISED_DECO_REFRESH_META = "rich-markdown-refresh-manual-revised";
+
+export function buildManualRevisedDecorations(
+  doc: PMNode,
+  revisedIndices: ReadonlySet<number>
+): DecorationSet {
+  if (!revisedIndices.size) return DecorationSet.empty;
+  const decorations: Decoration[] = [];
+  doc.forEach((node, position, index) => {
+    if (revisedIndices.has(index)) {
+      decorations.push(
+        Decoration.node(position, position + node.nodeSize, {
+          class: "is-manual-revised",
+          "data-manual-revised": "true"
+        })
+      );
+    }
+  });
+  return DecorationSet.create(doc, decorations);
+}
 
 export function buildHeadingDecorations(
   doc: import("prosemirror-model").Node,
@@ -416,6 +438,30 @@ export function createRichMarkdownEditor(
         }),
         tableEditing(),
         imageEditingPlugin(),
+        new Plugin<DecorationSet>({
+          state: {
+            init: (_, current) =>
+              buildManualRevisedDecorations(
+                current.doc,
+                new Set(options.revisedParagraphIndices)
+              ),
+            apply(transaction, previous) {
+              if (transaction.getMeta(MANUAL_REVISED_DECO_REFRESH_META))
+                return buildManualRevisedDecorations(
+                  transaction.doc,
+                  new Set(options.revisedParagraphIndices)
+                );
+              return transaction.docChanged
+                ? previous.map(transaction.mapping, transaction.doc)
+                : previous;
+            }
+          },
+          props: {
+            decorations(current) {
+              return this.getState(current);
+            }
+          }
+        }),
         new Plugin({
           filterTransaction(transaction) {
             if (!transaction.docChanged) return true;
@@ -587,6 +633,8 @@ export function createRichMarkdownEditor(
   });
   return {
     update(next: RichMarkdownOptions) {
+      const revisedChanged =
+        next.revisedParagraphIndices !== options.revisedParagraphIndices;
       const prevEditable = options.editable;
       const prevLabel = options.label;
       const prevAnnotateHeadings = Boolean(options.annotateHeadings);
@@ -624,12 +672,16 @@ export function createRichMarkdownEditor(
           );
         }
         view.updateState(nextState);
-      } else if (Boolean(next.annotateHeadings) !== prevAnnotateHeadings) {
-        view.updateState(
-          view.state.apply(
-            view.state.tr.setMeta(HEADING_DECO_REFRESH_META, true)
-          )
-        );
+      } else if (
+        revisedChanged ||
+        Boolean(next.annotateHeadings) !== prevAnnotateHeadings
+      ) {
+        const refresh = view.state.tr.setMeta("addToHistory", false);
+        if (revisedChanged)
+          refresh.setMeta(MANUAL_REVISED_DECO_REFRESH_META, true);
+        if (Boolean(next.annotateHeadings) !== prevAnnotateHeadings)
+          refresh.setMeta(HEADING_DECO_REFRESH_META, true);
+        view.updateState(view.state.apply(refresh));
       }
       if (
         changedDocument ||
