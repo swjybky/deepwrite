@@ -191,8 +191,11 @@ watch(open, (visible, _, cleanup) => {
               })
             "
           >
-            <span>{{ item.title }}</span
-            ><small>{{ item.stats.changeCount }}</small>
+            <span>{{ item.title }}</span>
+            <small v-if="item.analysisLinks.length" class="analyzed-pill">{{
+              t("analyzed")
+            }}</small>
+            <small>{{ item.stats.changeCount }}</small>
           </button>
         </template>
         <div class="popover-divider" />

@@ -1,4 +1,5 @@
-import { createScopedTranslator } from "../i18n";
+import { builtinRefineSkillReferenceOption } from "./composerReferences";
+import { locale, createScopedTranslator } from "../i18n";
 import {
   ATTACHED_CONTEXT_MAX_ITEMS,
   type Book,
@@ -30,7 +31,9 @@ export function creationSkillReferences(
   book: Book | undefined,
   _allowedKinds?: readonly SkillKind[]
 ): ComposerReferenceOption[] {
-  if (!snapshot || !book) return [];
+  if (!book) return [];
+  const builtin = builtinRefineSkillReferenceOption(locale.value);
+  if (!snapshot) return [builtin];
   const libraries = new Map(
     snapshot.skills.map((library) => [library.id, library])
   );
@@ -55,11 +58,12 @@ export function creationSkillReferences(
             value: library.customTag ?? SKILL_KIND_LABELS[library.skillKind]
           })
         });
-        if (references.length >= ATTACHED_CONTEXT_MAX_ITEMS) return references;
+        if (references.length >= ATTACHED_CONTEXT_MAX_ITEMS)
+          return [builtin, ...references];
       }
     }
   }
-  return references;
+  return [builtin, ...references];
 }
 
 export function creationMaterialReferences(

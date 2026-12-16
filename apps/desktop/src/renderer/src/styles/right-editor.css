@@ -3,7 +3,9 @@
 .editor-pane {
   grid-column: 3;
   display: grid;
-  grid-template-rows: minmax(40px, auto) minmax(0, 1fr) minmax(36px, auto);
+  grid-template-rows:
+    var(--editor-tabs,) minmax(40px, auto) var(--manual-row,)
+    var(--academic-row,) minmax(0, 1fr) minmax(36px, auto);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -13,15 +15,13 @@
 }
 
 .editor-pane.has-file-tabs {
-  grid-template-rows:
-    minmax(42px, auto) minmax(40px, auto)
-    minmax(0, 1fr) minmax(36px, auto);
+  --editor-tabs: minmax(42px, auto);
 }
-
+.editor-pane:has(> .manual-edit-bar) {
+  --manual-row: 36px;
+}
 .editor-pane:has(> .academic-card-bar) {
-  grid-template-rows:
-    minmax(40px, auto) auto minmax(0, 1fr)
-    minmax(36px, auto);
+  --academic-row: auto;
 }
 
 .section-tabs-bar {

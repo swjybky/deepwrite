@@ -46,6 +46,7 @@ export type ManualRevisionMetaPatch = Omit<
 >;
 
 export interface ManualRevisionSessionOptions {
+  bookOnly?: boolean;
   workspace(): ManualRevisionWorkspace | null | undefined;
   bookId(): string | null | undefined;
   target(): DocumentVersionTarget | null | undefined;
@@ -119,8 +120,21 @@ export function useManualRevisionSession(
       generation
     };
   }
+  function currentBook() {
+    const workspace = options.workspace(),
+      bookId = options.bookId(),
+      api = options.api()?.manualRevisions;
+    if (
+      !workspace ||
+      !bookId ||
+      !api ||
+      (!options.bookOnly && !targetKey.value)
+    )
+      return null;
+    return { api, book: { workspace, bookId }, generation };
+  }
   function bookContext() {
-    const current = context();
+    const current = currentBook();
     if (!current) throw new Error(t("unavailable"));
     return current;
   }
@@ -183,7 +197,7 @@ export function useManualRevisionSession(
   }
 
   async function refreshBookData() {
-    const current = context();
+    const current = currentBook();
     if (!current) return;
     const { api, book } = current;
     const request = ++bookRequest;
@@ -220,9 +234,9 @@ export function useManualRevisionSession(
       otherActiveInBook.value = [];
       records.value = [];
       recompute();
+      void refreshBookData();
       const current = context();
       if (!current) return;
-      void refreshBookData();
       try {
         const result = await current.api.getActive(current.document);
         if (generation !== current.generation) return;

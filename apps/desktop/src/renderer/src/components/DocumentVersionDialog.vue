@@ -25,6 +25,7 @@ const props = defineProps<{
   restoreDisabledReason?: string;
   unsaved: boolean;
   autoSave: boolean;
+  beforeRestore?(): Promise<{ reset?(): Promise<void> } | null>;
   prepareRestore(): Promise<boolean>;
   applyRestore(result: RestoreDocumentVersionResult): Promise<void> | void;
 }>();
@@ -35,6 +36,7 @@ const emit = defineEmits<{
 const dialog = ref<HTMLElement>();
 const confirmation = ref<HTMLElement>();
 const mode = ref<"diff" | "full">("diff");
+let gate: { reset?(): Promise<void> } | null | undefined;
 const history = useDocumentVersionHistory({
   target: () => props.target,
   content: () => props.currentContent,
@@ -42,9 +44,13 @@ const history = useDocumentVersionHistory({
   restoreDisabledReason: () => props.restoreDisabledReason ?? "",
   unsaved: () => props.unsaved,
   autoSave: () => props.autoSave,
-  prepareRestore: () => props.prepareRestore(),
+  async prepareRestore() {
+    gate = await props.beforeRestore?.();
+    return gate !== null && props.prepareRestore();
+  },
   async restored(result) {
     await props.applyRestore(result);
+    await gate?.reset?.();
     emit("restored", result);
   },
   close: () => emit("close")

@@ -1,4 +1,5 @@
-import { createScopedTranslator } from "../i18n";
+import { builtinRefineSkillReferenceOption } from "./composerReferences";
+import { locale, createScopedTranslator } from "../i18n";
 import {
   ATTACHED_CONTEXT_MAX_ITEMS,
   MATERIAL_KINDS,
@@ -29,7 +30,9 @@ export function longSkillReferences(
   summary: LongBookSummary | null,
   profile: LongAgentProfile | null
 ): ComposerReferenceOption[] {
-  if (!snapshot || !summary || !profile) return [];
+  if (!summary || !profile) return [];
+  const builtin = builtinRefineSkillReferenceOption(locale.value);
+  if (!snapshot) return [builtin];
   const libraries = new Map(
     snapshot.skills.map((library) => [library.id, library])
   );
@@ -51,12 +54,12 @@ export function longSkillReferences(
           })
         });
         if (references.length >= ATTACHED_CONTEXT_MAX_ITEMS) {
-          return references;
+          return [builtin, ...references];
         }
       }
     }
   }
-  return references;
+  return [builtin, ...references];
 }
 
 export function longMaterialReferences(

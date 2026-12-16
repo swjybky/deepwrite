@@ -194,6 +194,7 @@ export function useConversationAttachments(options: {
 
   return {
     attachmentInput,
+    validateAttachmentCapacity,
     pendingAttachments,
     readingAttachments,
     openAttachmentPicker,

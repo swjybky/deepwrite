@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { createScopedTranslator } from "../i18n";
+import { locale, createScopedTranslator } from "../i18n";
 import { computed, inject, nextTick, onUnmounted, ref, watch } from "vue";
 import type {
   AcademicAgentId,
@@ -13,7 +13,10 @@ import type {
   UserPromptAttachment,
   WorkspaceAgentId
 } from "@deepwrite/contracts";
-import { maxTextAttachmentCharactersForBudget } from "@deepwrite/contracts/renderer";
+import {
+  getBuiltinRefineManuscriptSkillMeta,
+  maxTextAttachmentCharactersForBudget
+} from "@deepwrite/contracts/renderer";
 import type {
   AgentApprovalMode,
   ChatMessage,
@@ -229,6 +232,9 @@ const teamMemberOptions = computed(() =>
       )
     : null
 );
+const builtinBadgeLabel = computed(
+  () => getBuiltinRefineManuscriptSkillMeta(locale.value).builtinBadge
+);
 const REFERENCE_TRIGGER_ICONS: Record<ComposerReferenceTrigger, IconName> = {
   "/": "sparkles",
   "@": "archive",
@@ -238,6 +244,7 @@ const REFERENCE_TRIGGER_ICONS: Record<ComposerReferenceTrigger, IconName> = {
 const closeReferenceMenuHolder = { run() {} };
 const {
   attachmentInput,
+  validateAttachmentCapacity,
   pendingAttachments,
   readingAttachments,
   openAttachmentPicker,
@@ -478,7 +485,18 @@ const approvalModeLabel = computed(
       ?.label ?? ""
 );
 
-defineExpose({ focusInput });
+function attachRevision(attachment: UserPromptAttachment, send: boolean) {
+  const warning = validateAttachmentCapacity(attachment);
+  if (warning || readingAttachments.value) return false;
+  pendingAttachments.value.push(attachment);
+  if (send) {
+    if (!canSubmit.value || !props.runtimeAvailable) return false;
+    submitMessage();
+    return !pendingAttachments.value.some((item) => item.id === attachment.id);
+  }
+  return true;
+}
+defineExpose({ focusInput, attachRevision });
 </script>
 
 <template>
@@ -513,7 +531,9 @@ defineExpose({ focusInput });
                 teamSummary
               }}</span>
             </strong>
-            <span>{{ referenceMenuHint }}</span>
+            <span v-if="activeReference.trigger !== '/'">{{
+              referenceMenuHint
+            }}</span>
           </div>
           <kbd>Esc</kbd>
         </div>
@@ -539,33 +559,52 @@ defineExpose({ focusInput });
                 t("teamMemberCount", { count: group.items.length })
               }}</span>
             </div>
-            <button
-              v-for="(option, index) in group.items"
-              :id="`composer-reference-option-${group.offset + index}`"
-              :key="option.id"
-              type="button"
-              role="option"
-              :aria-selected="group.offset + index === activeReferenceIndex"
-              :class="{
-                'is-selected': group.offset + index === activeReferenceIndex
-              }"
-              @mouseenter="activeReferenceIndex = group.offset + index"
-              @mousedown.prevent="selectReference(option)"
+            <template v-for="(option, index) in group.items" :key="option.id">
+              <div
+                v-if="
+                  activeReference.trigger === '/' &&
+                  group.items[index - 1]?.pinned &&
+                  !option.pinned
+                "
+                class="composer-reference-divider"
+                role="presentation"
+              />
+              <button
+                :id="`composer-reference-option-${group.offset + index}`"
+                type="button"
+                role="option"
+                :aria-selected="group.offset + index === activeReferenceIndex"
+                :class="{
+                  'is-selected': group.offset + index === activeReferenceIndex
+                }"
+                @mouseenter="activeReferenceIndex = group.offset + index"
+                @mousedown.prevent="selectReference(option)"
+              >
+                <span class="composer-reference-icon">
+                  <AppIcon
+                    :name="REFERENCE_TRIGGER_ICONS[activeReference.trigger]"
+                    :size="17"
+                  />
+                </span>
+                <span
+                  class="composer-reference-copy"
+                  :class="{ 'is-skill': activeReference.trigger === '/' }"
+                >
+                  <strong :title="option.label">{{ option.label }}</strong>
+                  <span
+                    v-if="option.isBuiltin"
+                    class="composer-reference-builtin-badge"
+                    >{{ builtinBadgeLabel }}</span
+                  >
+                  <small v-if="activeReference.trigger !== '/'">{{
+                    option.detail
+                  }}</small>
+                </span>
+                <span class="composer-reference-token">{{
+                  activeReference.trigger
+                }}</span>
+              </button></template
             >
-              <span class="composer-reference-icon">
-                <AppIcon
-                  :name="REFERENCE_TRIGGER_ICONS[activeReference.trigger]"
-                  :size="17"
-                />
-              </span>
-              <span class="composer-reference-copy">
-                <strong :title="option.label">{{ option.label }}</strong>
-                <small>{{ option.detail }}</small>
-              </span>
-              <span class="composer-reference-token">{{
-                activeReference.trigger
-              }}</span>
-            </button>
           </div>
         </div>
         <div v-else class="composer-reference-empty">

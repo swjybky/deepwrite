@@ -72,6 +72,10 @@ export interface AgentEditReviewRequest {
 }
 
 export interface ProposalCoordinatorContext {
+  manualUi?: Pick<
+    import("../manualRevisionUiBridge").ManualRevisionUiBridge,
+    "refreshBookData" | "beforeProposal" | "attachmentSources"
+  >;
   api(): DeepWriteApi | undefined;
   notifications: ProposalCoordinatorNotifications;
   catalog: {

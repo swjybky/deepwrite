@@ -33,6 +33,8 @@ import AgentConversation from "../../components/AgentConversation.vue";
 import { OPEN_WORKSPACE_RESOURCE } from "../../composables/composerContextNavigationContext";
 import { createConversationHistorySelection } from "../../composables/conversationHistorySelection";
 import { usePendingEditorReferences } from "../../composables/usePendingEditorReferences";
+import { manualRevisionUiKey } from "../../composables/manualRevisionUiBridge";
+import { useManualRevisionChat } from "../../composables/useManualRevisionChat";
 import { useEditorAiQuickPromptAction } from "../../composables/useEditorAiQuickPromptAction";
 import { provideBookImageContext } from "../../composables/bookImageContext";
 import type { AgentConversationController } from "../../composables/useAgentConversation";
@@ -178,7 +180,17 @@ const agentProfile = ref<MysteryAgentProfile>(
 const conversationController = computed(() =>
   props.conversationForKey(mysteryConversationKey(props.bookId), "mystery")
 );
-const conversationRef = ref<{ focusInput?: () => void } | null>(null);
+const manualUi = inject(manualRevisionUiKey, null);
+const conversationRef = ref<InstanceType<typeof AgentConversation> | null>(
+  null
+);
+useManualRevisionChat({
+  controller: () => conversationController.value,
+  newConversation: () => conversationController.value.newConversation(),
+  fill: (item) => triggerAiPrompt(item),
+  attach: (attachment, send) =>
+    conversationRef.value?.attachRevision(attachment, send)
+});
 const { triggerAiPrompt } = useEditorAiQuickPromptAction({
   conversation: () => conversationController.value,
   paneLayout: () => props.paneLayout,
@@ -598,9 +610,22 @@ function handleRemoveOrDelete(mode: "unregister" | "delete"): Promise<void> {
 
 async function handleAcceptProposal(proposalId: string): Promise<void> {
   try {
-    if (!(await flushDocument())) return;
-    await mysteryStore.applyProposal(props.bookId, proposalId);
-    await loadDocument();
+    const bookId = props.bookId;
+    const targetKey = mysteryDocumentTargetKey(selectedTarget.value);
+    const file = pendingProposals.value
+      .find((item) => item.id === proposalId && item.status === "pending")
+      ?.fileChanges.find((item) => item.targetKey === targetKey);
+    const gate = file
+      ? await manualUi?.beforeExternalWrite(
+          "mystery:" + bookId + ":" + targetKey,
+          "ai_accept"
+        )
+      : undefined;
+    if (gate === null || bookId !== props.bookId || !(await flushDocument()))
+      return;
+    await mysteryStore.applyProposal(bookId, proposalId);
+    await gate?.reset?.(file?.afterText);
+    if (bookId === props.bookId) await loadDocument();
     uiMessage.success(mysteryT("proposalAcceptedToast"));
   } catch (error: unknown) {
     uiMessage.error(formatError(error, mysteryT("actionFailed")));
@@ -627,6 +652,7 @@ onScopeDispose(
       !opBusy.value &&
       (await flushStructureContext()) &&
       (await flushDocument()),
+    acceptProposal: handleAcceptProposal,
     send: () => handleSend([]),
     selectTarget: handleSelectTarget,
     openDialog: (dialog) => {
@@ -709,6 +735,8 @@ onScopeDispose(
       @update:draft="conversationController.draft.value = $event"
       @new-conversation="conversationController.newConversation()"
       @select-conversation="selectConversation"
+      @review-edit="manualUi?.review($event)"
+      @locate-edit-proposal="manualUi?.locate($event)"
       @send="handleSend"
       @stop="conversationController.stopGeneration()"
       @suggestion="conversationController.useSuggestion($event)"

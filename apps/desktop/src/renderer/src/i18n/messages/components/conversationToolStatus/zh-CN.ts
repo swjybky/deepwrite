@@ -1,4 +1,9 @@
 export default {
+  updateExperience: "更新本书沉淀经验",
+  readRevisions: "读取手搓修改记录",
+  readExperience: "读取本书沉淀经验",
+  readRevision: "读取手搓修改记录详情",
+
   listWritingProjects: "列出创作项目",
   viewProjectSummary: "查看项目摘要",
   listMaterialLibraries: "列出素材库",

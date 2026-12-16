@@ -1,4 +1,5 @@
 import {
+  MANUAL_REVISION_WORKSPACES,
   WeMediaMutationTargetSchema,
   AcademicMutationTargetSchema,
   LibraryStructurePlanSchema
@@ -93,6 +94,35 @@ export function parseStoredEditProposal(
     !validDate(value.updatedAt)
   ) {
     return undefined;
+  }
+  const experience = value.manualRevisionExperienceTarget;
+  let manualRevisionExperienceTarget: AgentEditProposal["manualRevisionExperienceTarget"];
+  if (value.stageId === "manual-experience" || experience !== undefined) {
+    if (
+      value.stageId !== "manual-experience" ||
+      !isRecord(experience) ||
+      typeof value.baseText !== "string" ||
+      experience.bookId !== value.workspaceId ||
+      !Array.isArray(experience.sourceRecordIds) ||
+      !experience.sourceRecordIds.every(
+        (id) => typeof id === "string" && /^mr_[A-Za-z0-9_-]{4,80}$/u.test(id)
+      ) ||
+      (experience.baseUpdatedAt !== undefined &&
+        !validDate(experience.baseUpdatedAt))
+    )
+      return undefined;
+    const workspace = MANUAL_REVISION_WORKSPACES.find(
+      (item) => item === experience.workspace
+    );
+    if (!workspace) return undefined;
+    manualRevisionExperienceTarget = {
+      workspace,
+      bookId: value.workspaceId,
+      sourceRecordIds: [...experience.sourceRecordIds],
+      ...(typeof experience.baseUpdatedAt === "string"
+        ? { baseUpdatedAt: experience.baseUpdatedAt }
+        : {})
+    };
   }
   const parsedStructure = LibraryStructurePlanSchema.safeParse(
     value.libraryStructureTarget
@@ -224,6 +254,9 @@ export function parseStoredEditProposal(
   }
   return {
     id: value.id,
+    ...(manualRevisionExperienceTarget && typeof value.baseText === "string"
+      ? { manualRevisionExperienceTarget, baseText: value.baseText }
+      : {}),
     ...(value.laneId === undefined ? {} : { laneId: value.laneId }),
     ...(value.generation === undefined
       ? {}

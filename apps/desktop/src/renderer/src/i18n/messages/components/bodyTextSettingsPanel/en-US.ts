@@ -1,4 +1,8 @@
 export default {
+  toolbarButtonManualEditName: "Revision Records",
+  toolbarButtonManualEditDescription:
+    "Record manual edits and view revision history and distilled experience",
+
   edit: "Edit",
   preview: "Preview",
   noIndentOrBlankLinesBetweenParagraphs:

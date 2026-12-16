@@ -325,6 +325,10 @@ interface LongProposalNotifications {
 }
 
 export interface UseLongWorkspaceProposalsOptions {
+  beforeLongBatch?(
+    bookId: string,
+    batch: LongWorkspaceOperationBatch
+  ): Promise<{ reset?(): Promise<void> | undefined } | null>;
   queues?: Ref<Record<string, LongWorkspaceProposalItem[]>>;
   api: () => LongWorkspaceRendererApi | undefined;
   acceptsEvent: (event: LongWorkspaceProposalEvent) => boolean;
@@ -865,12 +869,26 @@ export function useLongWorkspaceProposals(
           active.approvalMode === "auto-approve"
         )
           await options.prepareAutoApprove?.(event);
+        const batch =
+          active?.effectiveBatch ??
+          (event.payload.input.mode === "text_files_batch"
+            ? event.payload.input.preparation?.batch
+            : undefined);
+        const gate = batch
+          ? await options.beforeLongBatch?.(bookId, batch)
+          : undefined;
+        if (gate === null) {
+          pendingContinuityFinalizations.delete(key);
+          updateItem(bookId, event.id, { status: "ready", clearError: true });
+          continue;
+        }
         await commitLongContinuityFinalization(
           api,
           event,
           active?.versionOrigin,
           active?.effectiveBatch
         );
+        await gate?.reset?.();
       } catch (error: unknown) {
         const message = errorMessage(
           error,
@@ -1250,6 +1268,11 @@ export function useLongWorkspaceProposals(
           effectiveBatch.operations,
           mutationPreview!.confirmation
         );
+        const gate = await options.beforeLongBatch?.(bookId, effectiveBatch);
+        if (gate === null) {
+          updateItem(bookId, eventId, { status: "ready", clearError: true });
+          return;
+        }
         await api.applyOperations(
           jsonClone({
             bookId,
@@ -1265,6 +1288,7 @@ export function useLongWorkspaceProposals(
             })
           })
         );
+        await gate?.reset?.();
       } else {
         throw new Error(
           t(

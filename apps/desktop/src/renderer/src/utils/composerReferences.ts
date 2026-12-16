@@ -1,4 +1,19 @@
+import { getBuiltinRefineManuscriptSkillMeta } from "@deepwrite/contracts/renderer";
 import type { ComposerReferenceOption } from "../types/conversation";
+
+export function builtinRefineSkillReferenceOption(
+  locale: string
+): ComposerReferenceOption {
+  const meta = getBuiltinRefineManuscriptSkillMeta(locale);
+  return {
+    id: meta.id,
+    label: meta.title,
+    detail: meta.detail,
+    searchAliases: [...meta.aliases, ...meta.searchAliases],
+    isBuiltin: true,
+    pinned: true
+  };
+}
 
 /** `/` skills, `@` materials, `#` agent team members (team mode only). */
 export type ComposerReferenceTrigger = "/" | "@" | "#";
@@ -25,13 +40,18 @@ export function composerReferenceGroups(
 ) {
   const search = query.trim().toLowerCase();
   const groups = new Map<string, ComposerReferenceOption[]>();
-  for (const option of options) {
+  for (const option of [...options].sort(
+    (a, b) => Number(!!b.pinned) - Number(!!a.pinned)
+  )) {
     const name = option.teamName ?? "";
     if (
       search &&
-      ![name, option.label, option.detail].some((text) =>
-        text.toLowerCase().includes(search)
-      )
+      ![
+        name,
+        option.label,
+        option.detail,
+        ...(option.searchAliases ?? [])
+      ].some((text) => text.toLowerCase().includes(search))
     ) {
       continue;
     }
@@ -53,7 +73,8 @@ export function findComposerReferenceMatch(
   value: string,
   caret: number,
   triggers: readonly ComposerReferenceTrigger[] = DEFAULT_COMPOSER_REFERENCE_TRIGGERS,
-  teamMembers?: readonly ComposerReferenceOption[] | null
+  teamMembers?: readonly ComposerReferenceOption[] | null,
+  skills?: readonly ComposerReferenceOption[] | null
 ): ComposerReferenceMatch | null {
   const safeCaret = Math.max(0, Math.min(caret, value.length));
   const beforeCaret = value.slice(0, safeCaret);
@@ -67,15 +88,22 @@ export function findComposerReferenceMatch(
   const query = beforeCaret.slice(start + 1);
   if (triggers.some((trigger) => query.includes(trigger))) return null;
   if (/\s/u.test(query)) {
-    // A space normally ends a mention. Keep team names like "Review Team"
-    // searchable while the whole query still matches a known name.
-    if (value[start] !== "#" || !teamMembers || /^\s/u.test(query)) return null;
+    if (/^\s/u.test(query)) return null;
     const search = query.toLowerCase();
-    if (
-      !teamMembers.some(
+    const matches = (text: string) => text.toLowerCase().includes(search);
+    if (value[start] === "/") {
+      if (
+        !skills?.some(
+          ({ label, searchAliases }) =>
+            matches(label) || searchAliases?.some(matches)
+        )
+      )
+        return null;
+    } else if (
+      value[start] !== "#" ||
+      !teamMembers?.some(
         ({ teamName, label }) =>
-          teamName?.toLowerCase().includes(search) ||
-          label.toLowerCase().includes(search)
+          (teamName && matches(teamName)) || matches(label)
       )
     )
       return null;

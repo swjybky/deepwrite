@@ -94,6 +94,10 @@ import type {
   QueuedAgentEdit,
   WorkspaceEditorMutationEvent
 } from "./proposal-coordinator/types";
+import {
+  stageManualExperience,
+  acceptManualExperience
+} from "./proposal-coordinator/manual-experience";
 import { conversationVersionOrigin } from "./proposal-coordinator/version-origin";
 import type { AgentConversationController } from "./useAgentConversation";
 
@@ -935,6 +939,7 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
 
   function canReviewAgentEditDuringRun(proposal: AgentEditProposal): boolean {
     return (
+      Boolean(proposal.manualRevisionExperienceTarget) ||
       Boolean(proposal.libraryStructureTarget) ||
       Boolean(proposal.wemediaMutationTarget) ||
       Boolean(proposal.academicMutationTarget) ||
@@ -3352,7 +3357,36 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
     });
   }
 
-  async function applyAgentEdit(
+  async function applyAgentEdit(...args: Parameters<typeof commitAgentEdit>) {
+    const [conversation, request] = args;
+    const { runId, proposalId, decision } = request;
+    const proposal = conversation.getEditProposal(runId, proposalId);
+    if (
+      !context.manualUi ||
+      !proposal ||
+      decision !== "accept" ||
+      proposal.manualRevisionExperienceTarget
+    )
+      return commitAgentEdit(...args);
+    const gate = await context.manualUi.beforeProposal(proposal);
+    if (!gate) {
+      removeQueuedAgentEdit(conversation, runId, proposalId);
+      if (
+        conversation.getEditProposal(runId, proposalId)?.status === "accepting"
+      )
+        conversation.updateEditProposal(runId, proposalId, {
+          status: "pending",
+          approvalMode: "request-approval",
+          statusMessage: ""
+        });
+      return;
+    }
+    await commitAgentEdit(...args);
+    if (conversation.getEditProposal(runId, proposalId)?.status === "accepted")
+      await gate.reset?.();
+  }
+
+  async function commitAgentEdit(
     conversation: AgentConversationController,
     request: AgentEditReviewRequest,
     automatic = false,
@@ -3472,6 +3506,8 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
     }
 
     if (isProposalSettledOrUnreserved(proposal, reserved)) return;
+    if (proposal.manualRevisionExperienceTarget)
+      return acceptManualExperience(context, conversation, proposal);
 
     if (
       proposal.predecessorProposalId &&
@@ -4271,6 +4307,21 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
       ...args: Parameters<typeof scheduleQueuedAgentEdits>
     ) => {
       if (!proposalQueue.isDisposed()) scheduleQueuedAgentEdits(...args);
+    },
+    stageManualExperienceProposal: (
+      event: import("@deepwrite/contracts/renderer").ManualRevisionExperienceProposalEventEnvelope
+    ) => {
+      if (proposalQueue.isDisposed()) return;
+      const staged = stageManualExperience(context, event);
+      if (staged?.proposal.approvalMode === "auto-approve")
+        queueAgentEdit(
+          staged.conversation,
+          event.payload.sessionId,
+          event.payload.runId,
+          staged.proposal.id,
+          true,
+          true
+        );
     },
     stageAgentEditProposal: (
       ...args: Parameters<typeof stageAgentEditProposal>

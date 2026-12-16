@@ -644,6 +644,7 @@
   font-size: 0.714286rem;
 }
 
+.manual-edit-popover .popover-history-item .analyzed-pill,
 .manual-revision-dialog .analyzed-pill {
   display: inline-flex;
   align-items: center;

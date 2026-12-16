@@ -187,6 +187,10 @@ export function useLazyProposalCoordinator(
     reviewLongAgentEdit,
     discardAgentEdit,
     scheduleQueuedAgentEdits,
+    stageManualExperienceProposal: (event) =>
+      enqueueAuthorizedVoid(event, (loaded) =>
+        loaded.stageManualExperienceProposal(event)
+      ),
     stageAgentEditProposal,
     stageWeMediaWorkspaceProposal,
     stageAcademicWorkspaceProposal,

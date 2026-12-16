@@ -45,6 +45,7 @@ export function workspaceToolLabel(name: string): string {
     rename_draft_section: t("renameChapter"),
     delete_draft_section: t("deleteChapter"),
     list: t("listScopeDetails"),
+    propose_distilled_experience: t("updateExperience"),
     read: t("readObjectContent"),
     create: t("createObject"),
     edit: t("writeOrEdit"),
@@ -87,6 +88,7 @@ export function workspaceToolLabel(name: string): string {
 type ToolKind = "read" | "command" | "write" | "web" | "other";
 
 const WRITE_TOOL_NAMES = new Set([
+  "propose_distilled_experience",
   "write_workspace_editor",
   "replace_current_stage_text",
   "create_draft_sections",
@@ -199,7 +201,39 @@ export function toolIcon(tool: AgentToolTrace): IconName {
   return "sparkles";
 }
 
+export function manualRevisionToolLabel(
+  tool: AgentToolTrace
+): string | undefined {
+  if (tool.name === "propose_distilled_experience")
+    return t("updateExperience");
+  if (tool.name !== "read") return;
+  const args = tool.args as Record<string, unknown> | undefined;
+  const id = args?.id;
+  const manualKind = args?.kind === "manual_revision";
+  if (
+    id === "manual_revision_experience" ||
+    (manualKind && id === "experience")
+  )
+    return t("readExperience");
+  if (
+    id === "manual_revision_latest" ||
+    (manualKind && id === "latest") ||
+    (typeof id === "string" && id.startsWith("mr_"))
+  )
+    return t("readRevision");
+  if (
+    id === "manual_revisions" ||
+    manualKind ||
+    /manual_revision|mr_|manual-revisions|distilled-experience/iu.test(
+      tool.argumentsText ?? ""
+    )
+  )
+    return t("readRevisions");
+  return;
+}
 export function toolLabel(tool: AgentToolTrace): string {
+  const manual = manualRevisionToolLabel(tool);
+  if (manual) return manual;
   const displayName = workspaceToolLabel(tool.name);
   if (tool.status === "preparing" && tool.argumentsComplete) {
     return t("waitingForValue", { arg0: displayName });
@@ -287,6 +321,7 @@ export function toolGroupLabel(tools: readonly AgentToolTrace[]): string {
 }
 
 export function toolDetail(tool: AgentToolTrace): string | undefined {
+  if (manualRevisionToolLabel(tool)) return undefined;
   if (tool.status === "preparing") {
     if (tool.argumentsComplete) return t("waitingForExecution");
     const length = writeToolText(tool).length;
@@ -340,6 +375,7 @@ export function writeToolTarget(tool: AgentToolTrace): string | undefined {
 }
 
 export function visibleToolArguments(tool: AgentToolTrace): unknown {
+  if (manualRevisionToolLabel(tool)) return undefined;
   return tool.args ?? tool.argumentsText;
 }
 

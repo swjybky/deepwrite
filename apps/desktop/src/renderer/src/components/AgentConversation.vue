@@ -252,8 +252,10 @@ const {
   }
 });
 
-const composer = ref<{ focusInput: () => void }>();
+const composer = ref<InstanceType<typeof ConversationComposer>>();
 defineExpose({
+  attachRevision: (attachment: UserPromptAttachment, send: boolean) =>
+    composer.value?.attachRevision(attachment, send),
   focusInput: () => composer.value?.focusInput()
 });
 const welcomeContent = computed(() =>

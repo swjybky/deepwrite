@@ -11,6 +11,7 @@ import {
 import { useAntigravityWriteback } from "../composables/useAntigravityWriteback";
 import { useSettingsStore } from "../stores/settingsStore";
 import { useLayoutStore } from "../stores/layoutStore";
+import { useManualRevisionChat } from "../composables/useManualRevisionChat";
 import { useEditorAiQuickPromptAction } from "../composables/useEditorAiQuickPromptAction";
 import { builtinAgentLabel } from "../i18n/builtinLabels";
 import { createScopedTranslator } from "../i18n";
@@ -193,7 +194,9 @@ const emit = defineEmits<{
 
 const settings = useSettingsStore();
 const layoutStore = useLayoutStore();
-const conversationRef = ref<{ focusInput?: () => void } | null>(null);
+const conversationRef = ref<InstanceType<typeof AgentConversation> | null>(
+  null
+);
 const antigravityPicker = useAntigravityPicker(
   () => props.book?.id,
   () => props.conversationController,
@@ -337,6 +340,13 @@ function forwardPreviewMutation(
   emit("previewMutation", batch, completion);
 }
 
+useManualRevisionChat({
+  controller: () => props.conversationController,
+  newConversation: () => emit("newConversation"),
+  fill: (item) => triggerAiPrompt(item),
+  attach: (attachment, send) =>
+    conversationRef.value?.attachRevision(attachment, send)
+});
 const { triggerAiPrompt } = useEditorAiQuickPromptAction({
   conversation: () => props.conversationController,
   paneLayout: () => props.paneLayout,

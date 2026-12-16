@@ -1,4 +1,8 @@
 export default {
+  toolbarButtonManualEditName: "手搓修改记录",
+  toolbarButtonManualEditDescription:
+    "记录手动修改，查看历史记录和本书沉淀经验",
+
   edit: "编辑",
   preview: "预览",
   noIndentOrBlankLinesBetweenParagraphs: "不缩进，段间不空行",

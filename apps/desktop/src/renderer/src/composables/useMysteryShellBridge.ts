@@ -166,6 +166,22 @@ export function useMysteryShellBridge(options: MysteryShellBridgeOptions) {
     const approvalMode = conversation.approvalModeForRun(sessionId, runId);
     if (!approvalMode && !conversation.acceptsRunEvent(sessionId, runId))
       return;
+    const port = mysteryWorkspaceNavigation.value;
+    if (
+      approvalMode === "auto-approve" &&
+      port?.bookId() === bookId &&
+      port.acceptProposal
+    ) {
+      const proposalId =
+        sessionId + ":" + runId + ":" + event.payload.toolCallId;
+      if (
+        store.proposalsByBookId[bookId]?.some((item) => item.id === proposalId)
+      )
+        return;
+      await store.handleProposalEvent(event.payload, false);
+      await port.acceptProposal(proposalId);
+      return;
+    }
     await store.handleProposalEvent(
       event.payload,
       approvalMode === "auto-approve"

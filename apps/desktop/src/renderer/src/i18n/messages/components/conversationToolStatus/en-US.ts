@@ -1,4 +1,9 @@
 export default {
+  updateExperience: "Update distilled experience",
+  readRevisions: "Read revision records",
+  readExperience: "Read distilled experience",
+  readRevision: "Read revision details",
+
   listWritingProjects: "List writing projects",
   viewProjectSummary: "View project summary",
   listMaterialLibraries: "List material libraries",

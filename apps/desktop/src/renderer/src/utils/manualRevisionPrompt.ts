@@ -6,7 +6,7 @@ import {
 type Locale = "zh-CN" | "en-US";
 
 // Imported notes can themselves quote an internal storage reference.
-function redactStorageReferences(value: string) {
+export function redactStorageReferences(value: string) {
   return value.replace(
     /(?:\.deepwrite|manual-revisions)[\\/][^\s`"'<>）)]*|distilled-experience\.md|mr_[\w-]+\.md/giu,
     "…"

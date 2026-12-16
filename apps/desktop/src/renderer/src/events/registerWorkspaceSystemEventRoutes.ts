@@ -50,6 +50,9 @@ export interface WorkspaceSystemEventRouteDependencies {
   handleMysteryMutationProposal?(
     event: EventOf<"mystery.mutation_proposal">
   ): Promise<unknown> | void;
+  stageManualExperienceProposal?(
+    event: EventOf<"manual_revisions.experience_proposal">
+  ): void;
   stageAgentEditProposal(event: EventOf<"workspace.editor_mutation">): void;
   stageWeMediaWorkspaceProposal?(
     event: EventOf<"wemedia.workspace_mutation">
@@ -151,6 +154,9 @@ export function registerWorkspaceSystemEventRoutes(
         });
       }
     }),
+    center.subscribe("manual_revisions.experience_proposal", (event) =>
+      dependencies.stageManualExperienceProposal?.(event)
+    ),
     center.subscribe("workspace.editor_mutation", (event) => {
       dependencies.stageAgentEditProposal(event);
     }),

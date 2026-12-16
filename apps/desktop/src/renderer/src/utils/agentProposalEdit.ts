@@ -244,6 +244,7 @@ export function proposalEditBaseText(
   ) {
     return undefined;
   }
+  if (proposal.manualRevisionExperienceTarget) return proposal.baseText;
   const stage = proposal.wemediaMutationTarget;
   if (stage)
     return stage.kind === "wemedia-stage-deletion"

@@ -7,6 +7,7 @@ export interface MysteryWorkspaceNavigationPort {
   bookId(): string;
   busy(): boolean;
   save(): Promise<boolean>;
+  acceptProposal?(proposalId: string): Promise<void>;
   send(): Promise<void>;
   duplicateBook(): Promise<void>;
   selectTarget(target: MysteryDocumentTarget): Promise<boolean>;

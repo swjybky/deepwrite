@@ -18,6 +18,7 @@ defineProps<{
   titleReadOnly: boolean;
   format: string;
   content: string;
+  revisedParagraphIndices?: readonly number[];
   documentKey?: string;
   composing: boolean;
   viewMode: TextViewMode;
@@ -152,6 +153,7 @@ function updateTitle(event: Event): void {
       @scroll="emit('editorScroll', $event)"
     >
       <EditableMarkdownPreview
+        :revised-paragraph-indices="revisedParagraphIndices"
         :content="content"
         :document-key="documentKey"
         :editable="!readOnly && !busy"
