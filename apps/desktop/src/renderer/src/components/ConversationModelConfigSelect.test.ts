@@ -517,7 +517,7 @@ function antigravityFixture() {
     ),
     enabled: computed(() => enabled.value),
     selection: computed(() => selection.value),
-    preparing: ref(false),
+    hasModels: computed(() => !showLogin.value),
     loading: computed(() => false),
     refreshDisabled: computed(() => false),
     notice: computed(() => notice.value),
@@ -540,7 +540,7 @@ function antigravityFixture() {
     clear: vi.fn(() => {
       selection.value = undefined;
     }),
-    select: vi.fn(async () => {
+    select: vi.fn(() => {
       selection.value = { provider: "antigravity", model: "synthetic" };
     }),
     selectThought: vi.fn()
@@ -745,7 +745,7 @@ describe("ConversationModelConfigSelect", () => {
     expect(groups.at(-1)?.props["aria-label"]).toBe("Antigravity");
     expect(collectText(groups.at(-1)!)).toContain("原生智能体");
     expect(collectText(groups.at(-1)!)).toContain(notice.value);
-    expect(picker.load).toHaveBeenCalledWith("auto");
+    expect(picker.load).not.toHaveBeenCalled();
     const refresh = findAll(
       groups.at(-1)!,
       (node) => node.props["aria-label"] === "刷新 Antigravity 模型列表"
@@ -836,6 +836,7 @@ describe("ConversationModelConfigSelect", () => {
     )();
     await nextTick();
     const item = body.querySelector(".model-picker-native-empty")!;
+    expect(picker.load).toHaveBeenCalledWith("auto");
     expect(collectText(item)).toContain("未登录 Google，无法获取模型");
     expect(
       findAll(item, (node) => node.props["aria-disabled"] === "true")

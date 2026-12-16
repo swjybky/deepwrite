@@ -600,6 +600,7 @@ it("reads without ACP, automatically attempts the first pull only once, and reus
 it("shares concurrent refreshes and preserves the old list, original timestamp and disk on failure", async () => {
   const { setup, catalog, now } = setupFixture();
   setup.setEnabled(true);
+  await setup.detect();
   await setup.catalog("auto");
   const file = join(root, "antigravity", "catalog.json");
   const before = await readFile(file, "utf8");
@@ -637,6 +638,7 @@ it("updates only account.json during verification and login, then clears the rel
     loginProcess: { launch, terminate: vi.fn() }
   });
   setup.setEnabled(true);
+  await setup.detect();
   await setup.catalog("auto");
   const file = join(root, "antigravity", "catalog.json");
   const before = await readFile(file, "utf8");
@@ -715,6 +717,7 @@ it("updates only account.json during verification and login, then clears the rel
 it("marks program changes and runtime model rejection without replacing the catalog", async () => {
   const { setup, discover, executable } = setupFixture();
   setup.setEnabled(true);
+  await setup.detect();
   await setup.catalog("auto");
   const file = join(root, "antigravity", "catalog.json");
   const before = await readFile(file, "utf8");
@@ -2090,4 +2093,152 @@ it("pins the selected account through the full session prompt IPC boundary", asy
     cwd: mapping.cwd
   });
   expect(JSON.stringify(parsed)).not.toContain("synthetic-private");
+});
+
+it("returns immediately when catalog('auto') runs during detection without cache and pushes models via setupChanged", async () => {
+  let resolveDiscover!: (value: AntigravityDetection) => void;
+  const pendingDiscover = vi.fn(
+    () =>
+      new Promise<AntigravityDetection>((resolve) => {
+        resolveDiscover = resolve;
+      })
+  );
+  const { setup, executable, catalog, events } = setupFixture({
+    discover: pendingDiscover
+  });
+  setup.setEnabled(true);
+  await vi.waitFor(() => expect(pendingDiscover).toHaveBeenCalledOnce());
+
+  const autoState = await setup.catalog("auto");
+  expect(autoState.executable.state).toBe("checking");
+  expect(autoState.catalog.models).toEqual([]);
+  expect(catalog).not.toHaveBeenCalled();
+
+  resolveDiscover(executable);
+  await vi.waitFor(() =>
+    expect(events.at(-1)?.catalog.models).toEqual([model])
+  );
+  expect(catalog).toHaveBeenCalledOnce();
+  expect(
+    JSON.parse(
+      await readFile(join(root, "antigravity", "catalog.json"), "utf8")
+    ).models
+  ).toEqual([model]);
+});
+
+it("silently prefetches an uncached isolated account on switch without blocking login, verification, or reusing duplicate ACP calls", async () => {
+  const child = fakeLoginProcess();
+  const launch = vi.fn(() => child);
+  const { setup, verify, catalog, events } = setupFixture({
+    loginProcess: { launch, terminate: vi.fn() }
+  });
+  setup.setEnabled(true);
+  await setup.detect();
+  await setup.catalog("refresh");
+  catalog.mockClear();
+
+  verify.mockResolvedValueOnce({
+    state: "verified",
+    email: "alpha@example.com"
+  });
+  const alpha = await setup.importAccount("1//alpha-token");
+  const alphaId = alpha.accounts!.activeId;
+  verify.mockResolvedValueOnce({
+    state: "verified",
+    email: "beta@example.com"
+  });
+  const beta = await setup.importAccount("1//beta-token");
+  const betaId = beta.accounts!.activeId;
+
+  // Switching to an uncached isolated account returns immediately and silently prefetches in background.
+  let resolveAlpha!: (value: unknown) => void;
+  const alphaModel = { ...model, id: "alpha-model", name: "Alpha Model" };
+  catalog.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveAlpha = resolve;
+      })
+  );
+  const switchedAlpha = await setup.switchAccount(alphaId);
+  expect(switchedAlpha.accounts?.activeId).toBe(alphaId);
+  expect(switchedAlpha.catalog.models).toEqual([]);
+  expect(switchedAlpha.catalog.fetching).toBe(false);
+  await vi.waitFor(() => expect(catalog).toHaveBeenCalledOnce());
+
+  // Concurrent catalog("auto") joins the in-flight prefetch instead of spawning a second ACP call.
+  const autoJoined = setup.catalog("auto");
+  expect(catalog).toHaveBeenCalledOnce();
+  resolveAlpha({
+    state: "ready",
+    models: [alphaModel],
+    email: "alpha@example.com"
+  });
+  await expect(autoJoined).resolves.toMatchObject({
+    catalog: { models: [alphaModel], fetching: false }
+  });
+  expect(events.at(-1)?.catalog.models).toEqual([alphaModel]);
+  expect(
+    JSON.parse(
+      await readFile(
+        join(root, "antigravity", "accounts", alphaId, "catalog.json"),
+        "utf8"
+      )
+    ).models
+  ).toEqual([alphaModel]);
+
+  // Switching to another uncached isolated account must NOT block verifyAccount or startLogin with busy.
+  let resolveBeta!: (value: unknown) => void;
+  const staleBetaModel = { ...model, id: "stale-beta", name: "Stale Beta" };
+  catalog.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveBeta = resolve;
+      })
+  );
+  await setup.switchAccount(betaId);
+  await vi.waitFor(() => expect(catalog).toHaveBeenCalledTimes(2));
+
+  verify.mockResolvedValueOnce({
+    state: "verified",
+    email: "beta-verified@example.com"
+  });
+  await expect(setup.verifyAccount()).resolves.toMatchObject({
+    account: { state: "signed_in", email: "beta-verified@example.com" }
+  });
+
+  // Resolving the superseded prefetch must not overwrite disk or current account state.
+  resolveBeta({
+    state: "ready",
+    models: [staleBetaModel],
+    email: "stale@example.com"
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  expect((await setup.setupState()).catalog.models).toEqual([]);
+  expect((await setup.setupState()).account.email).toBe(
+    "beta-verified@example.com"
+  );
+  await expect(
+    readFile(join(root, "antigravity", "accounts", betaId, "catalog.json"))
+  ).rejects.toMatchObject({ code: "ENOENT" });
+
+  // Also verify startLogin immediately after switching to an uncached account does not throw busy.
+  await setup.switchAccount(alphaId);
+  let resolveBeta2!: (value: unknown) => void;
+  catalog.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveBeta2 = resolve;
+      })
+  );
+  await setup.switchAccount(betaId);
+  await vi.waitFor(() => expect(catalog).toHaveBeenCalledTimes(3));
+  const loginPending = setup.startLogin(true);
+  await vi.waitFor(() => expect(launch).toHaveBeenCalledOnce());
+  child.stdout.write(`${googleLoginLink()}\n`);
+  const started = await loginPending;
+  await setup.cancelLogin(started.loginId);
+  resolveBeta2({ state: "failed", reason: "network" });
+  await Promise.resolve();
+  expect((await setup.setupState()).catalog.lastRefreshError).toBeUndefined();
 });

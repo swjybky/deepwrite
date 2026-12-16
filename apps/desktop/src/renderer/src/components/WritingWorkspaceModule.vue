@@ -118,8 +118,7 @@ const antigravityPicker = useAntigravityPicker(
   writingWorkId,
   () => props.conversationController,
   () => settings.generalSettings.experimentalAntigravity,
-  () => emit("openAntigravitySettings"),
-  writingWorkType
+  () => emit("openAntigravitySettings")
 );
 provide(ANTIGRAVITY_PICKER_CONTEXT, antigravityPicker);
 const officialAgentPicker = useOfficialAgentPicker(
@@ -208,8 +207,6 @@ const { triggerAiPrompt } = useEditorAiQuickPromptAction({
   expandConversationPane: () => layoutStore.setPaneCollapsed("right", false),
   focusComposer: () => conversationRef.value?.focusInput?.(),
   setDraft: (value) => emit("update:draft", value),
-  preparing: () => antigravityPicker.preparing.value,
-  canSend: () => !antigravityPicker.preparing.value,
   send: () => emit("send", [])
 });
 </script>
@@ -225,13 +222,8 @@ const { triggerAiPrompt } = useEditorAiQuickPromptAction({
     :current-session-id="conversationController.sessionId.value"
     :draft="conversationController.draft.value"
     :responding="conversationController.isBusy.value"
-    :can-send="
-      conversationController.canSend.value && !antigravityPicker.preparing.value
-    "
-    :can-send-attachments="
-      conversationController.canSendAttachments.value &&
-      !antigravityPicker.preparing.value
-    "
+    :can-send="conversationController.canSend.value"
+    :can-send-attachments="conversationController.canSendAttachments.value"
     :can-stop="conversationController.canStop.value"
     :follow-ups="conversationController.followUps"
     :models="conversationController.configuredModels.value"

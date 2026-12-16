@@ -359,7 +359,9 @@ async function openMenu(): Promise<void> {
   if (props.disabled || open.value || displayedOptions.value.length === 0)
     return;
   open.value = true;
-  void antigravity.value?.load("auto");
+  if (antigravity.value && !antigravity.value.hasModels.value) {
+    void antigravity.value.load("auto");
+  }
   await nextTick();
   positionMenu();
 }
@@ -402,7 +404,7 @@ function handleSelectModel(modelId: string): void {
     antigravity.value?.modelOptions.value.some(({ value }) => value === modelId)
   ) {
     officialPicker.value?.clear();
-    void antigravity.value.select(modelId);
+    antigravity.value.select(modelId);
     return;
   }
   picker.value?.clear();

@@ -13,6 +13,7 @@ import {
 } from "./antigravityLabels";
 
 const setup = shallowRef<AntigravitySetupState>();
+let cacheApi: AntigravityApi | undefined;
 let subscribers = 0;
 let unsubscribe: (() => void) | undefined;
 let revision = 0;
@@ -22,9 +23,20 @@ function publish(state: AntigravitySetupState) {
   setup.value = state;
 }
 
+function syncCacheApi(): AntigravityApi | undefined {
+  const api = deepwriteApi()?.antigravity;
+  if (api !== cacheApi) {
+    cacheApi = api;
+    revision += 1;
+    setup.value = undefined;
+  }
+  return api;
+}
+
 export function antigravitySelectionMissing(
   selection: ExternalAgentSelection
 ): boolean {
+  syncCacheApi();
   const catalog = setup.value?.catalog;
   if (!catalog?.fetchedAt) return false;
   const model = catalog.models.find(({ id }) => id === selection.model);
@@ -38,7 +50,7 @@ export function antigravitySelectionMissing(
 }
 
 export function useAntigravitySetup(active = () => true) {
-  const api = deepwriteApi()?.antigravity;
+  const api = syncCacheApi();
   watch(
     active,
     (enabled, _, onCleanup) => {
@@ -50,7 +62,6 @@ export function useAntigravitySetup(active = () => true) {
         unsubscribe?.();
         unsubscribe = undefined;
         revision += 1;
-        setup.value = undefined;
       });
     },
     { immediate: true }
