@@ -257,7 +257,6 @@ export function applyWorkGraphPatch(
   let nodes, edges;
   if (p.renderer === "network") {
     if (
-      patch.mapStyle ||
       patch.addRegions?.length ||
       patch.updateRegions?.length ||
       patch.removeRegionIds?.length ||
@@ -304,9 +303,6 @@ export function applyWorkGraphPatch(
     edges = diff(p.edges, links);
   } else {
     if (
-      patch.layoutMode ||
-      patch.addGroups?.length ||
-      patch.updateGroups?.length ||
       patch.addNodes?.length ||
       patch.updateNodes?.length ||
       patch.removeNodeIds?.length ||

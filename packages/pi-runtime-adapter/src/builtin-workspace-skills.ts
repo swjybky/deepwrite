@@ -34,11 +34,11 @@ export function mergeBuiltinWorkGraphSkills(
       : "梳理归属、利益、同盟、敌对和内鬼链路。",
     world_map: script
       ? en
-        ? "Group INT./EXT. sets by hub, count scenes and episodes, and connect actual transitions."
-        : "归并场景群与 INT./EXT. 内外景，统计场次和剧集，按实际转场连接动线。"
+        ? "Group INT./EXT. sets by hub, count scenes and episodes, and connect actual transitions. For world_map patches, use addRegions/addLocations/addRoutes/mapStyle only (never addNodes/addEdges/addGroups/layoutMode)."
+        : "归并场景群与 INT./EXT. 内外景，统计场次和剧集，按实际转场连接动线。world_map 补丁只使用 addRegions/addLocations/addRoutes/mapStyle（不要传 addNodes/addEdges/addGroups/layoutMode）。"
       : en
-        ? "Map regions, relative locations, routes and travel constraints from geographic evidence."
-        : "根据方位证据绘制区域、地点、路线和通行约束。"
+        ? "Map regions, relative locations, routes and travel constraints from geographic evidence. For world_map patches, use addRegions/addLocations/addRoutes/mapStyle only (never addNodes/addEdges/addGroups/layoutMode)."
+        : "根据方位证据绘制区域、地点、路线和通行约束。world_map 补丁只使用 addRegions/addLocations/addRoutes/mapStyle（不要传 addNodes/addEdges/addGroups/layoutMode）。"
   };
   const builtins = getWorkGraphBuiltinSkillsForWorkspace(workspaceType).map(
     ({ id, labels, graphKind }) => {
