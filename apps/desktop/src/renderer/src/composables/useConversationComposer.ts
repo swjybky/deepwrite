@@ -164,7 +164,8 @@ export function useConversationComposer(options: {
       input.value,
       input.selectionStart ?? input.value.length,
       referenceTriggers.value,
-      options.availableTeamMembers()
+      options.availableTeamMembers(),
+      options.availableSkills()
     );
     const resetSelection =
       next?.start !== activeReference.value?.start ||

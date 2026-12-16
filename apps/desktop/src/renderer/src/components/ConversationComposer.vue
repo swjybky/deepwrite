@@ -525,7 +525,10 @@ defineExpose({ focusInput });
               : activeReference.trigger
           "
           class="composer-reference-options"
-          :class="{ 'has-team-groups': activeReference.trigger === '#' }"
+          :class="{
+            'has-team-groups':
+              activeReference.trigger === '#' || activeReference.trigger === '/'
+          }"
         >
           <div
             v-for="group in referenceGroups"
@@ -535,7 +538,7 @@ defineExpose({ focusInput });
           >
             <div v-if="group.name" class="composer-team-heading">
               <strong :title="group.name">{{ group.name }}</strong>
-              <span>{{
+              <span v-if="activeReference.trigger === '#'">{{
                 t("teamMemberCount", { count: group.items.length })
               }}</span>
             </div>
@@ -559,8 +562,17 @@ defineExpose({ focusInput });
                 />
               </span>
               <span class="composer-reference-copy">
-                <strong :title="option.label">{{ option.label }}</strong>
-                <small>{{ option.detail }}</small>
+                <span class="composer-reference-label" :title="option.detail"
+                  ><strong>{{ option.label }}</strong
+                  ><span
+                    v-if="option.isBuiltin"
+                    class="composer-reference-builtin-badge"
+                    >{{ t("builtinBadge") }}</span
+                  ></span
+                >
+                <small v-if="activeReference.trigger !== '/'">{{
+                  option.detail
+                }}</small>
               </span>
               <span class="composer-reference-token">{{
                 activeReference.trigger

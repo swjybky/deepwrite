@@ -25,13 +25,25 @@ export function composerReferenceGroups(
 ) {
   const search = query.trim().toLowerCase();
   const groups = new Map<string, ComposerReferenceOption[]>();
-  for (const option of options) {
-    const name = option.teamName ?? "";
+  const priority = (o: ComposerReferenceOption) => {
+    if (!o.pinned && !o.isBuiltin) return 0;
+    // "Map" also starts several English descriptions. Prefer the command alias.
+    return search &&
+      o.searchAliases?.some((alias) => alias.toLowerCase() === search)
+      ? 2
+      : 1;
+  };
+  for (const option of [...options].sort((a, b) => priority(b) - priority(a))) {
+    const name = option.groupLabel ?? option.teamName ?? "";
     if (
       search &&
-      ![name, option.label, option.detail].some((text) =>
-        text.toLowerCase().includes(search)
-      )
+      ![
+        name,
+        option.label,
+        option.detail,
+        option.teamName ?? "",
+        ...(option.searchAliases ?? [])
+      ].some((text) => text.toLowerCase().includes(search))
     ) {
       continue;
     }
@@ -53,7 +65,8 @@ export function findComposerReferenceMatch(
   value: string,
   caret: number,
   triggers: readonly ComposerReferenceTrigger[] = DEFAULT_COMPOSER_REFERENCE_TRIGGERS,
-  teamMembers?: readonly ComposerReferenceOption[] | null
+  teamMembers?: readonly ComposerReferenceOption[] | null,
+  skills?: readonly ComposerReferenceOption[]
 ): ComposerReferenceMatch | null {
   const safeCaret = Math.max(0, Math.min(caret, value.length));
   const beforeCaret = value.slice(0, safeCaret);
@@ -69,11 +82,16 @@ export function findComposerReferenceMatch(
   if (/\s/u.test(query)) {
     // A space normally ends a mention. Keep team names like "Review Team"
     // searchable while the whole query still matches a known name.
-    if (value[start] !== "#" || !teamMembers || /^\s/u.test(query)) return null;
+    const candidates =
+      value[start] === "#" ? teamMembers : value[start] === "/" ? skills : null;
+    if (!candidates || /^\s/u.test(query)) return null;
     const search = query.toLowerCase();
     if (
-      !teamMembers.some(
-        ({ teamName, label }) =>
+      !candidates.some(
+        ({ teamName, label, searchAliases }) =>
+          searchAliases?.some((alias) =>
+            alias.toLowerCase().includes(search)
+          ) ||
           teamName?.toLowerCase().includes(search) ||
           label.toLowerCase().includes(search)
       )

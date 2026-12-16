@@ -1,4 +1,7 @@
 export default {
+  workGraphs: "作品图谱",
+  graphsDescription: "管理图谱、历史快照与自动更新",
+
   featureSettingsDescription: "选择各类条目在长篇工作区中的排列方式。",
   readingStructure: "正在读取作品结构…",
   entryList: "条目列表",

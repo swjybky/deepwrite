@@ -7,6 +7,7 @@ const t = createScopedTranslator("components.longBookActionMenu");
 const treeT = createScopedTranslator("components.treeNodeItem");
 
 defineProps<{
+  graphs?: boolean;
   unavailable?: boolean | undefined;
   pending?: boolean | undefined;
   pinned?: boolean | undefined;
@@ -15,6 +16,7 @@ defineProps<{
 const emit = defineEmits<{
   action: [action: LongBookResourceNodeAction];
   togglePin: [];
+  openGraphs: [];
 }>();
 
 const actions = [
@@ -37,6 +39,16 @@ const actions = [
     >
       <AppIcon name="pin" :size="16" />
       <span>{{ pinned ? treeT("unpin") : treeT("pinned") }}</span>
+    </button>
+    <button
+      v-if="graphs"
+      type="button"
+      role="menuitem"
+      class="tree-node-action-menu-item"
+      :disabled="pending"
+      @click.stop="emit('openGraphs')"
+    >
+      <AppIcon name="graph" :size="16" />{{ t("workGraphs") }}
     </button>
     <button
       v-for="[action, icon, label] in actions"

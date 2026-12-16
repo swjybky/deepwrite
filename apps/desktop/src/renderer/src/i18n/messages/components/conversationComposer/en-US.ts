@@ -1,4 +1,8 @@
 export default {
+  builtinBadge: "Built-in",
+  builtinGraphGroup: "Built-in Graph Skills",
+  boundSkills: "Bound Skills",
+
   valueLinesValueValueValue: "{arg0}\nLines {arg1}–{arg2}\n\n{arg3}",
   noMatchingContent: "No matching content",
   thisAgentHasNoAvailableSkills: "This agent has no available skills",

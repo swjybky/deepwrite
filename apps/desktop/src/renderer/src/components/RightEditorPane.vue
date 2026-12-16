@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { graphKindForDocument, graphStoreKey } from "../utils/workGraphView";
 import { createScopedTranslator, t as translate } from "../i18n";
 import {
   computed,
@@ -938,6 +939,34 @@ onBeforeUnmount(() => {
   if (typeof document.removeEventListener === "function")
     document.removeEventListener("selectionchange", refreshReadAloudSelection);
 });
+const graphs = inject(graphStoreKey, null);
+const WorkGraphWorkspace = defineAsyncComponent(
+  () => import("./work-graphs/WorkGraphWorkspace.vue")
+);
+const graphKind = computed(() => graphKindForDocument(props.document));
+const graphVisible = computed(() => !!graphs?.inlineOpen && !!graphKind.value);
+watch(
+  () => props.document.id + props.document.draftFileKind,
+  () => {
+    if (graphs?.inlineOpen) graphs.closeStandalone();
+  }
+);
+function showGraph() {
+  const kind = graphKind.value;
+  if (!graphs || !kind) return;
+  const { workspaceId, workspaceType, expertSectionId, characterItemId } =
+    props.document;
+  if (workspaceId && (workspaceType === "short" || workspaceType === "script"))
+    void graphs.openGraphWorkspace(
+      { projectId: workspaceId, projectType: workspaceType },
+      {
+        kind,
+        standalone: false,
+        ...(expertSectionId ? { filterStage: expertSectionId } : {}),
+        ...(characterItemId ? { locateEntityId: characterItemId } : {})
+      }
+    );
+}
 </script>
 
 <template>
@@ -1043,7 +1072,7 @@ onBeforeUnmount(() => {
           class="toolbar-separator"
         />
         <div
-          v-if="hasViewTabs"
+          v-if="hasViewTabs || graphKind"
           class="view-tabs"
           role="tablist"
           :aria-label="t('textView')"
@@ -1052,9 +1081,12 @@ onBeforeUnmount(() => {
             v-if="toolbarVisibility.edit"
             type="button"
             role="tab"
-            :aria-selected="viewMode === 'edit'"
-            :class="{ 'is-active': viewMode === 'edit' }"
-            @click="selectViewMode('edit')"
+            :aria-selected="!graphVisible && viewMode === 'edit'"
+            :class="{ 'is-active': !graphVisible && viewMode === 'edit' }"
+            @click="
+              if (graphVisible) graphs?.closeStandalone();
+              selectViewMode('edit');
+            "
           >
             {{ t("edit") }}
           </button>
@@ -1062,11 +1094,23 @@ onBeforeUnmount(() => {
             v-if="toolbarVisibility.preview"
             type="button"
             role="tab"
-            :aria-selected="viewMode === 'preview'"
-            :class="{ 'is-active': viewMode === 'preview' }"
-            @click="selectViewMode('preview')"
+            :aria-selected="!graphVisible && viewMode === 'preview'"
+            :class="{ 'is-active': !graphVisible && viewMode === 'preview' }"
+            @click="
+              if (graphVisible) graphs?.closeStandalone();
+              selectViewMode('preview');
+            "
           >
-            {{ t("preview") }}
+            {{ t("preview") }}</button
+          ><button
+            v-if="graphs && graphKind"
+            role="tab"
+            type="button"
+            :aria-selected="graphVisible"
+            :class="{ 'is-active': graphVisible }"
+            @click="showGraph"
+          >
+            {{ t("graph") }}
           </button>
         </div>
         <span v-if="hasViewTabs && hasTextTools" class="toolbar-separator" />
@@ -1167,7 +1211,9 @@ onBeforeUnmount(() => {
       :locked="locked"
     />
 
+    <WorkGraphWorkspace v-if="graphVisible" />
     <div
+      v-show="!graphVisible"
       class="editor-document"
       :class="{
         'is-readonly': document.readOnly,

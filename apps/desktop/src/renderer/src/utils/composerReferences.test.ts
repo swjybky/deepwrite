@@ -69,3 +69,87 @@ describe("composer references", () => {
     });
   });
 });
+
+import { computed } from "vue";
+import { locale } from "../i18n";
+import { composerReferenceGroups } from "./composerReferences";
+import { creationSkillReferences } from "./shortLibraryReferences";
+import { longSkillReferences } from "./longLibraryReferences";
+import { graphCounts, withWorkGraphSkills } from "./workGraphBuiltinSkills";
+import type { Book, LongBookSummary } from "@deepwrite/contracts/renderer";
+
+describe("built-in graph commands", () => {
+  it("keeps keyboard offsets contiguous and pinned commands first", () => {
+    const entries = withWorkGraphSkills("script", "book", [
+      { id: "user", label: "Personal", detail: "skill" }
+    ]);
+    const groups = composerReferenceGroups([...entries].reverse(), "");
+    expect(groups.map((g) => g.offset)).toEqual([0, 4]);
+    expect(groups[0]!.items.every((s) => s.pinned && s.isBuiltin)).toBe(true);
+    expect(groups[1]!.items[0]).toMatchObject({
+      groupKey: "bound-skills",
+      id: "user"
+    });
+    expect(composerReferenceGroups(entries, "personal")[0]!.offset).toBe(0);
+  });
+  it("reacts to language and graph counts even with no libraries", () => {
+    const before = locale.value;
+    try {
+      const options = computed(() =>
+        creationSkillReferences(null, {
+          id: "book",
+          bookType: "script"
+        } as Book)
+      );
+      for (const lang of ["zh-CN", "en-US"] as const) {
+        locale.value = lang;
+        for (const query of ["map", "地理", "SCENE"]) {
+          const matches = composerReferenceGroups(options.value, query);
+          expect(matches[0]?.items[0]).toMatchObject({
+            label: lang === "zh-CN" ? "生成场景地理图" : "generate-scene-map",
+            groupLabel:
+              lang === "zh-CN" ? "内置图谱技能" : "Built-in Graph Skills"
+          });
+        }
+      }
+      graphCounts.set("book", [
+        {
+          kind: "world_map",
+          id: "graph_map",
+          nodeCount: 2,
+          edgeCount: 0,
+          title: "Map",
+          updatedAt: "",
+          order: 0,
+          hasPendingPatch: false
+        }
+      ]);
+      expect(options.value[2]!.detail).toContain("pinned");
+      expect(
+        longSkillReferences(null, { id: "long" } as LongBookSummary, null)
+      ).toHaveLength(4);
+      expect(
+        creationSkillReferences(null, { id: "book", bookType: "short" } as Book)
+      ).toHaveLength(4);
+      for (const domain of [
+        "academic",
+        "wemedia",
+        "library",
+        "subagentAuthoring"
+      ])
+        expect(withWorkGraphSkills(domain, "book", [])).toEqual([]);
+    } finally {
+      graphCounts.delete("book");
+      locale.value = before;
+    }
+  });
+  it("retains a multiword skill query only while matching", () => {
+    const skills = [{ id: "s", label: "Library · Plot", detail: "" }];
+    expect(
+      findComposerReferenceMatch("/Library ·", 10, ["/"], null, skills)?.query
+    ).toBe("Library ·");
+    expect(
+      findComposerReferenceMatch("/Library other", 14, ["/"], null, skills)
+    ).toBeNull();
+  });
+});

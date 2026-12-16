@@ -1,4 +1,6 @@
 export default {
+  graph: "图谱",
+
   episode: "剧集",
   section: "小节",
   manuscriptValue: "正文{arg0}",

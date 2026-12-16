@@ -174,6 +174,25 @@ export function createWriteApprovalWatcher(
     }
   }
 
+  const unregisterGraphs = registerWriteApprovalSource((pending) => {
+    if (pending !== request.value) return [];
+    return options.messages.value.flatMap((message) =>
+      message.runId !== pending.runId
+        ? []
+        : (message.graphApprovals ?? [])
+            .filter((a) =>
+              pending.writeApproval.toolCallIds.includes(a.toolCallId)
+            )
+            .map((a) => ({
+              key: "graph:" + a.toolCallId,
+              state: a.state,
+              result: {
+                title: clipWriteApprovalTitle(a.details.title),
+                toolCallIds: [a.toolCallId]
+              }
+            }))
+    );
+  });
   scope.run(() => {
     const current = computed(() => {
       const pending = request.value;
@@ -231,6 +250,7 @@ export function createWriteApprovalWatcher(
     },
     stop(): void {
       clearGrace();
+      unregisterGraphs();
       scope.stop();
     }
   };

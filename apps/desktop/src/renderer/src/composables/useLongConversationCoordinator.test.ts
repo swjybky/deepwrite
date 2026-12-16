@@ -522,8 +522,17 @@ describe("useLongConversationCoordinator", () => {
       ]
     } as unknown as CatalogIndexSnapshot;
 
-    expect(test.coordinator.availableSkillReferences.value).toEqual([
+    const skills = test.coordinator.availableSkillReferences.value;
+    expect(skills.slice(0, 4).map((item) => item.builtinSkillId)).toEqual([
+      "builtin.work_graph.character",
+      "builtin.work_graph.faction",
+      "builtin.work_graph.world_map",
+      "builtin.work_graph.update"
+    ]);
+    expect(skills.slice(4)).toEqual([
       {
+        groupKey: "bound-skills",
+        groupLabel: "已绑定技能",
         id: "skill:skill-library:skill-entry",
         label: "剧情方法 · 冲突升级",
         detail: "剧情设计技能库 · 当前长篇已绑定"

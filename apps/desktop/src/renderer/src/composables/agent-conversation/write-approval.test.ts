@@ -1,3 +1,6 @@
+import { parseGraphApproval, settleGraphApproval } from "./graph-approval";
+import { parseStoredMessage } from "./parse-message";
+import type { WorkGraphsApi } from "@deepwrite/contracts/renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextTick, ref, shallowRef } from "vue";
 import type {
@@ -78,7 +81,7 @@ function setup(proposals: AgentEditProposal[], graceMs = 5_000) {
       item.id === id ? { ...item, ...patch } : item
     );
   };
-  return { watcher, submit, update, pending };
+  return { watcher, submit, update, pending, messages };
 }
 
 afterEach(() => {
@@ -210,5 +213,85 @@ describe("write approval watcher", () => {
     await nextTick();
     expect(submit).toHaveBeenCalledTimes(2);
     watcher.stop();
+  });
+});
+
+describe("work graph approvals", () => {
+  const details = {
+    kind: "work-graph-patch-proposal",
+    title: "Cast",
+    graphKind: "character_relation",
+    book: { projectType: "short", projectId: "book" },
+    summary: "Add A",
+    patch: { summary: "Add A" },
+    summaryLines: [],
+    diffStats: {
+      addedNodes: 1,
+      updatedNodes: 0,
+      removedNodes: 0,
+      addedEdges: 0,
+      updatedEdges: 0,
+      removedEdges: 0
+    }
+  };
+  it("waits for a successful retry and persists the created id", async () => {
+    const { messages, watcher, submit } = setup([]);
+    try {
+      const message = messages.value[0]!;
+      message.graphApprovals = [
+        parseGraphApproval({ toolCallId: "call_1", details })!
+      ];
+      const card = message.graphApprovals[0]!;
+      const create = vi.fn().mockResolvedValue({ id: "graph_cast" });
+      const applyPatch = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("retry"))
+        .mockResolvedValue({});
+      await expect(
+        settleGraphApproval(card, true, { create, applyPatch })
+      ).rejects.toThrow("retry");
+      await nextTick();
+      expect(watcher.items.value?.[0]?.state).toBe("waiting");
+      expect(submit).not.toHaveBeenCalled();
+      expect(parseStoredMessage(message)?.graphApprovals?.[0]?.graphId).toBe(
+        "graph_cast"
+      );
+      await settleGraphApproval(card, true, { create, applyPatch });
+      await nextTick();
+      expect(create).toHaveBeenCalledOnce();
+      expect(applyPatch).toHaveBeenLastCalledWith({
+        book: details.book,
+        graphId: "graph_cast",
+        patch: details.patch
+      });
+      expect(submit.mock.calls[0]?.[1]?.items[0]).toMatchObject({
+        status: "saved",
+        toolCallIds: ["call_1"]
+      });
+    } finally {
+      watcher.stop();
+    }
+  });
+  it("never writes an already applied result or rejected proposal", async () => {
+    const api: Pick<WorkGraphsApi, "create" | "applyPatch"> = {
+      create: vi.fn(),
+      applyPatch: vi.fn()
+    };
+    const card = parseGraphApproval({ toolCallId: "call_1", details })!;
+    await settleGraphApproval(card, false, api);
+    expect(card.state).toBe("rejected");
+    const { patch: _patch, ...summary } = details;
+    const applied = parseGraphApproval({
+      toolCallId: "call_2",
+      details: {
+        ...summary,
+        kind: "work-graph-patch-applied",
+        graphId: "graph_1"
+      }
+    })!;
+    await settleGraphApproval(applied, true, api);
+    expect(applied.state).toBe("saved");
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.applyPatch).not.toHaveBeenCalled();
   });
 });

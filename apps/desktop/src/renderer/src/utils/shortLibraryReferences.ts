@@ -1,3 +1,4 @@
+import { withWorkGraphSkills } from "./workGraphBuiltinSkills";
 import { createScopedTranslator } from "../i18n";
 import {
   ATTACHED_CONTEXT_MAX_ITEMS,
@@ -30,7 +31,10 @@ export function creationSkillReferences(
   book: Book | undefined,
   _allowedKinds?: readonly SkillKind[]
 ): ComposerReferenceOption[] {
-  if (!snapshot || !book) return [];
+  if (!book) return [];
+  const combine = (items: ComposerReferenceOption[]) =>
+    withWorkGraphSkills(book.bookType, book.id, items);
+  if (!snapshot) return combine([]);
   const libraries = new Map(
     snapshot.skills.map((library) => [library.id, library])
   );
@@ -55,11 +59,12 @@ export function creationSkillReferences(
             value: library.customTag ?? SKILL_KIND_LABELS[library.skillKind]
           })
         });
-        if (references.length >= ATTACHED_CONTEXT_MAX_ITEMS) return references;
+        if (references.length >= ATTACHED_CONTEXT_MAX_ITEMS)
+          return combine(references);
       }
     }
   }
-  return references;
+  return combine(references);
 }
 
 export function creationMaterialReferences(

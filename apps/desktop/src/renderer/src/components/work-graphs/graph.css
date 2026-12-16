@@ -1,0 +1,67 @@
+.graph-ui {
+  font-size: 0.875rem;
+  color: var(--text-primary);
+  background: var(--surface-main);
+  min-width: 0;
+  min-height: 0;
+}
+.graph-ui :is(button, select, input, textarea) {
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  border: 1px solid var(--theme-line);
+  border-radius: 6px;
+  min-width: 0;
+  padding: 5px 8px;
+  font: inherit;
+  line-height: 1.4;
+}
+.graph-ui :is(button, select) {
+  white-space: nowrap;
+  cursor: pointer;
+}
+.graph-ui button {
+  background: transparent;
+  border-color: transparent;
+}
+.graph-ui button:hover:not(:disabled),
+.graph-ui button[aria-pressed="true"],
+.graph-ui .accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.graph-ui button.primary {
+  background: var(--accent);
+  color: var(--surface-main);
+}
+.graph-ui button.danger {
+  color: var(--danger);
+}
+.graph-ui button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.graph-ui .graph-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 12px;
+  background: var(--surface-raised);
+  border: 1px solid var(--theme-line);
+  border-radius: 10px;
+}
+.graph-ui .graph-form input {
+  flex: 1;
+  min-width: 100px;
+}
+.graph-ui [role="alert"] {
+  padding: 8px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+.graph-ui :is(input, select, textarea):focus {
+  outline: 1px solid var(--accent);
+}
+.graph-ui input[type="checkbox"] {
+  accent-color: var(--accent);
+}

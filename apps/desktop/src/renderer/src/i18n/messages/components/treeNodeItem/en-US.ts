@@ -1,4 +1,11 @@
 export default {
+  characterGraph: "View Character Graph",
+  factionGraph: "View Faction Graph",
+  worldMap: "View World Map",
+  sceneMap: "View Scene / Location Map",
+  locateGraph: "Locate in Graph",
+  workGraphs: "Work Graphs",
+
   copy: "Copy",
   episode: "Episode",
   section: "Section",

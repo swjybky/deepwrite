@@ -1,3 +1,4 @@
+import { withWorkGraphSkills } from "./workGraphBuiltinSkills";
 import { createScopedTranslator } from "../i18n";
 import {
   ATTACHED_CONTEXT_MAX_ITEMS,
@@ -29,7 +30,10 @@ export function longSkillReferences(
   summary: LongBookSummary | null,
   profile: LongAgentProfile | null
 ): ComposerReferenceOption[] {
-  if (!snapshot || !summary || !profile) return [];
+  if (!summary) return [];
+  const combine = (items: ComposerReferenceOption[]) =>
+    withWorkGraphSkills("long", summary.id, items);
+  if (!snapshot || !profile) return combine([]);
   const libraries = new Map(
     snapshot.skills.map((library) => [library.id, library])
   );
@@ -51,12 +55,12 @@ export function longSkillReferences(
           })
         });
         if (references.length >= ATTACHED_CONTEXT_MAX_ITEMS) {
-          return references;
+          return combine(references);
         }
       }
     }
   }
-  return references;
+  return combine(references);
 }
 
 export function longMaterialReferences(

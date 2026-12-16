@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { graphKindForDocument, graphStoreKey } from "../utils/workGraphView";
 import { createScopedTranslator } from "../i18n";
 import {
   computed,
   defineAsyncComponent,
+  inject,
   nextTick,
   onBeforeUnmount,
   onMounted,
@@ -1820,6 +1822,43 @@ onBeforeUnmount(() => {
   if (typeof document.removeEventListener === "function")
     document.removeEventListener("selectionchange", refreshReadAloudSelection);
 });
+const graphs = inject(graphStoreKey, null);
+const WorkGraphWorkspace = defineAsyncComponent(
+  () => import("./work-graphs/WorkGraphWorkspace.vue")
+);
+const graphKind = computed(() =>
+  graphKindForDocument({
+    workspaceType: "long",
+    key: props.selection?.key,
+    role: currentSelectionFile.value?.role
+  })
+);
+const graphVisible = computed(() => !!graphs?.inlineOpen && !!graphKind.value);
+watch(
+  () =>
+    [
+      props.bookId,
+      props.selection?.key,
+      currentSelectionFile.value?.file.id
+    ].join(":"),
+  () => {
+    if (graphs?.inlineOpen) graphs.closeStandalone();
+  }
+);
+function showGraph() {
+  const kind = graphKind.value;
+  if (!graphs || !kind) return;
+  void graphs.openGraphWorkspace(
+    { projectType: "long", projectId: props.bookId },
+    {
+      kind,
+      standalone: false,
+      ...(props.selection?.characterId
+        ? { locateEntityId: props.selection.characterId }
+        : {})
+    }
+  );
+}
 </script>
 
 <template>
@@ -2133,7 +2172,7 @@ onBeforeUnmount(() => {
               class="toolbar-separator"
             />
             <div
-              v-if="hasToolbarViewTabs"
+              v-if="hasToolbarViewTabs || graphKind"
               class="view-tabs"
               role="tablist"
               :aria-label="t('textView')"
@@ -2142,10 +2181,13 @@ onBeforeUnmount(() => {
                 v-if="toolbarVisibility.edit"
                 type="button"
                 role="tab"
-                :aria-selected="viewMode === 'edit'"
-                :class="{ 'is-active': viewMode === 'edit' }"
+                :aria-selected="!graphVisible && viewMode === 'edit'"
+                :class="{ 'is-active': !graphVisible && viewMode === 'edit' }"
                 :disabled="!canUseTextTools || currentReadOnly"
-                @click="setViewMode('edit')"
+                @click="
+                  if (graphVisible) graphs?.closeStandalone();
+                  setViewMode('edit');
+                "
               >
                 {{ t("edit") }}
               </button>
@@ -2153,12 +2195,26 @@ onBeforeUnmount(() => {
                 v-if="toolbarVisibility.preview"
                 type="button"
                 role="tab"
-                :aria-selected="viewMode === 'preview'"
-                :class="{ 'is-active': viewMode === 'preview' }"
+                :aria-selected="!graphVisible && viewMode === 'preview'"
+                :class="{
+                  'is-active': !graphVisible && viewMode === 'preview'
+                }"
                 :disabled="!canUseTextTools"
-                @click="setViewMode('preview')"
+                @click="
+                  if (graphVisible) graphs?.closeStandalone();
+                  setViewMode('preview');
+                "
               >
-                {{ t("preview") }}
+                {{ t("preview") }}</button
+              ><button
+                v-if="graphs && graphKind"
+                role="tab"
+                type="button"
+                :aria-selected="graphVisible"
+                :class="{ 'is-active': graphVisible }"
+                @click="showGraph"
+              >
+                {{ t("graph") }}
               </button>
             </div>
             <span
@@ -2267,7 +2323,9 @@ onBeforeUnmount(() => {
         @mutation="forwardForeshadowingMutation"
       />
 
+      <WorkGraphWorkspace v-if="graphVisible" />
       <div
+        v-show="!graphVisible"
         ref="longEditorDocumentElement"
         class="long-editor-document"
         :style="entryListGridStyle"
