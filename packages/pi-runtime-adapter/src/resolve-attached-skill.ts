@@ -1,8 +1,12 @@
+import { BUILTIN_REFINE_MANUSCRIPT_SKILL_ID } from "@deepwrite/contracts";
+
 export type LoadSkillCandidate = {
   id: string;
   title: string;
   content: string;
   kind?: string | undefined;
+  source?: "attached-skill" | undefined;
+  aliases?: readonly string[] | undefined;
 };
 
 export type ResolveAttachedSkillResult =
@@ -65,6 +69,14 @@ function matchByTiers(
   const exactIdHit = uniqueOrAmbiguous(exactId);
   if (exactIdHit) return exactIdHit;
 
+  const lower = name.toLowerCase();
+  const aliasHit = uniqueOrAmbiguous(
+    pool.filter((item) =>
+      item.aliases?.some((alias) => alias.trim().toLowerCase() === lower)
+    )
+  );
+  if (aliasHit) return aliasHit;
+
   const exactShort = pool.filter(
     (item) => skillEntryShortName(item.title) === name
   );
@@ -83,6 +95,7 @@ function matchByTiers(
     return (
       item.title.includes(name) ||
       shortName.includes(name) ||
+      item.aliases?.some((alias) => alias.toLowerCase().includes(lower)) ||
       (libraryTitle !== undefined && libraryTitle.includes(name))
     );
   });
@@ -91,7 +104,7 @@ function matchByTiers(
 
 /**
  * Resolve load_skill name against attached skills.
- * Priority: full title → id → entry short name → library title → unique fuzzy includes.
+ * Priority: full title → id → alias → entry short name → library title → unique fuzzy includes.
  */
 export function resolveAttachedSkill(
   rawName: string,
@@ -101,7 +114,9 @@ export function resolveAttachedSkill(
   const name = normalizeLoadSkillName(rawName);
   if (!name) return { status: "not_found" };
 
-  const readable = attached.filter(isReadable);
+  const readable = attached.filter(
+    (item) => item.id === BUILTIN_REFINE_MANUSCRIPT_SKILL_ID || isReadable(item)
+  );
   const readableHit = matchByTiers(name, readable);
   if (readableHit) return readableHit;
 

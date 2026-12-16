@@ -11,6 +11,7 @@ import {
 import { useAntigravityWriteback } from "../composables/useAntigravityWriteback";
 import { useSettingsStore } from "../stores/settingsStore";
 import { useLayoutStore } from "../stores/layoutStore";
+import { useManualRevisionChat } from "../composables/useManualRevisionChat";
 import { useEditorAiQuickPromptAction } from "../composables/useEditorAiQuickPromptAction";
 import { builtinAgentLabel } from "../i18n/builtinLabels";
 import { createScopedTranslator } from "../i18n";
@@ -193,13 +194,14 @@ const emit = defineEmits<{
 
 const settings = useSettingsStore();
 const layoutStore = useLayoutStore();
-const conversationRef = ref<{ focusInput?: () => void } | null>(null);
+const conversationRef = ref<InstanceType<typeof AgentConversation> | null>(
+  null
+);
 const antigravityPicker = useAntigravityPicker(
   () => props.book?.id,
   () => props.conversationController,
   () => settings.generalSettings.experimentalAntigravity,
-  () => emit("openAntigravitySettings"),
-  () => props.agentProfile?.id
+  () => emit("openAntigravitySettings")
 );
 provide(ANTIGRAVITY_PICKER_CONTEXT, antigravityPicker);
 const officialAgentPicker = useOfficialAgentPicker(
@@ -337,6 +339,13 @@ function forwardPreviewMutation(
   emit("previewMutation", batch, completion);
 }
 
+useManualRevisionChat({
+  controller: () => props.conversationController,
+  newConversation: () => emit("newConversation"),
+  fill: (item) => triggerAiPrompt(item),
+  attach: (attachment, send) =>
+    conversationRef.value?.attachRevision(attachment, send)
+});
 const { triggerAiPrompt } = useEditorAiQuickPromptAction({
   conversation: () => props.conversationController,
   paneLayout: () => props.paneLayout,
@@ -344,12 +353,8 @@ const { triggerAiPrompt } = useEditorAiQuickPromptAction({
   expandConversationPane: () => layoutStore.setPaneCollapsed("right", false),
   focusComposer: () => conversationRef.value?.focusInput?.(),
   setDraft: (value) => emit("update:draft", value),
-  preparing: () =>
-    antigravityPicker.preparing.value || props.sendPreflightPending,
-  canSend: () =>
-    !antigravityPicker.preparing.value &&
-    !props.sendPreflightPending &&
-    props.sendContextReady,
+  preparing: () => props.sendPreflightPending,
+  canSend: () => !props.sendPreflightPending && props.sendContextReady,
   send: () => emit("send", [])
 });
 </script>
@@ -380,15 +385,11 @@ const { triggerAiPrompt } = useEditorAiQuickPromptAction({
         :current-session-id="conversationController.sessionId.value"
         :responding="conversationController.isBusy.value"
         :can-send="
-          !antigravityPicker.preparing.value &&
           !sendPreflightPending &&
           sendContextReady &&
           conversationController.canSend.value
         "
-        :can-send-attachments="
-          !antigravityPicker.preparing.value &&
-          conversationController.canSendAttachments.value
-        "
+        :can-send-attachments="conversationController.canSendAttachments.value"
         :can-rewrite-history="canRewriteHistory"
         :submit-edited-message="submitEditedMessage"
         :can-stop="conversationController.canStop.value"

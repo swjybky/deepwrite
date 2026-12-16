@@ -10,6 +10,7 @@ import {
   watch
 } from "vue";
 import {
+  type DocumentVersionTarget,
   type EditorToolbarAiPrompt,
   type LongArcId,
   type LongChapterCardId,
@@ -59,6 +60,10 @@ import LongForeshadowingWorkspace from "./LongForeshadowingWorkspace.vue";
 import LongManuscriptEditor from "./LongManuscriptEditor.vue";
 import LongPlotStoryListPane from "./LongPlotStoryListPane.vue";
 import LongWorldbuildingNavigation from "./LongWorldbuildingNavigation.vue";
+import EditorManualEditButton from "./EditorManualEditButton.vue";
+import EditorManualEditBar from "./EditorManualEditBar.vue";
+import ManualRevisionEditorDialogs from "./ManualRevisionEditorDialogs.vue";
+import { useManualRevisionEditor } from "../composables/manualRevisionUiBridge";
 import EditableMarkdownPreview from "./EditableMarkdownPreview.vue";
 import {
   applyMarkdownSourceEdit,
@@ -287,6 +292,7 @@ const hasMainTextTools = computed(
     toolbarVisibility.value.redo ||
     toolbarVisibility.value.find ||
     toolbarVisibility.value.replace ||
+    manualRevision.visible.value ||
     (versionVisible.value && toolbarVisibility.value.versions) ||
     (bodyFormatVisible.value && toolbarVisibility.value.format) ||
     (floatVisible.value && toolbarVisibility.value.float) ||
@@ -303,6 +309,7 @@ const hasStoryPlotTextTools = computed(
     toolbarVisibility.value.redo ||
     toolbarVisibility.value.find ||
     toolbarVisibility.value.replace ||
+    manualRevision.visible.value ||
     (versionVisible.value && toolbarVisibility.value.versions) ||
     (bodyFormatVisible.value && toolbarVisibility.value.format) ||
     (floatVisible.value && toolbarVisibility.value.float) ||
@@ -1260,23 +1267,26 @@ const {
     }
   }
 });
+const documentTarget = computed<DocumentVersionTarget | null>(() =>
+  currentSelectionFile.value &&
+  isEditableLongFile(currentSelectionFile.value.file) &&
+  !currentIsStructuredText.value &&
+  !currentIsForeshadowingView.value &&
+  (!currentIsPlotPointStoryline.value || !!currentStoryPlot.value)
+    ? {
+        workspace: "long",
+        bookId: props.bookId,
+        fileId: currentSelectionFile.value.file.id
+      }
+    : null
+);
 const {
   visible: versionVisible,
   open: versionOpen,
   dialogProps: versionDialogProps
 } = useEditorDocumentVersions({
   target: () =>
-    currentSelectionFile.value &&
-    isEditableLongFile(currentSelectionFile.value.file) &&
-    !currentIsStructuredText.value &&
-    !currentIsForeshadowingView.value &&
-    !currentIsPlotPointStoryline.value
-      ? {
-          workspace: "long",
-          bookId: props.bookId,
-          fileId: currentSelectionFile.value.file.id
-        }
-      : null,
+    currentIsPlotPointStoryline.value ? null : documentTarget.value,
   title: () => currentDocumentTitle.value,
   content: () => currentState.value?.content ?? "",
   unsaved: () => currentDirty.value || workspaceSavePending.value,
@@ -1293,6 +1303,24 @@ const {
   }
 });
 
+const manualRevision = useManualRevisionEditor({
+  workspace: () => "long",
+  target: () => documentTarget.value,
+  documentId: () => currentSelectionFile.value?.file.id ?? "",
+  documentTitle: () => currentDocumentTitle.value,
+  documentPath: () => [currentDocumentTitle.value],
+  currentText: () => currentVisibleContent.value,
+  isComposing: () => editorComposition.isComposing.value,
+  supported: () => !currentSelectionFile.value?.readOnly,
+  disabled: () =>
+    !!props.locked ||
+    isDocumentContentBusy.value ||
+    !currentState.value?.loaded,
+  visible: () => toolbarVisibility.value.manualEdit !== false
+});
+function handleFormatBody() {
+  if (!bodyFormatDisabled.value) void manualRevision.format(formatBody);
+}
 const activeEditorScrollMemoryKey = computed(() =>
   longEditorScrollMemoryKey({
     bookId: props.bookId,
@@ -1823,7 +1851,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <ManualRevisionEditorDialogs :session="manualRevision" />
   <DocumentVersionDialog
+    :before-restore="manualRevision.beforeRestore"
     v-if="versionOpen && versionVisible"
     v-bind="versionDialogProps"
     @close="versionOpen = false"
@@ -2187,10 +2217,17 @@ onBeforeUnmount(() => {
                 @undo="undo"
                 @redo="redo"
                 @toggle-find="toggleFindPanel"
-                @format="formatBody"
+                @format="handleFormatBody"
                 @versions="versionOpen = true"
                 @float="handleFloatDocument"
-              />
+              >
+                <template #manual-edit>
+                  <EditorManualEditButton
+                    v-if="manualRevision.visible.value"
+                    v-bind="manualRevision.button.value"
+                  />
+                </template>
+              </EditorTextTools>
               <EditorReadAloudButton
                 v-if="showMainReadAloudTool"
                 :state="mainReadAloudStatus"
@@ -2254,6 +2291,12 @@ onBeforeUnmount(() => {
             @select-entry-search="selectEntrySearchResult"
           />
         </div>
+        <EditorManualEditBar
+          v-if="
+            showToolbarTextTools && manualRevision.state.value === 'recording'
+          "
+          v-bind="manualRevision.bar.value"
+        />
       </header>
 
       <LongChapterPlotBinding
@@ -2455,10 +2498,17 @@ onBeforeUnmount(() => {
                       @undo="undo"
                       @redo="redo"
                       @toggle-find="toggleFindPanel"
-                      @format="formatBody"
+                      @format="handleFormatBody"
                       @versions="versionOpen = true"
                       @float="handleFloatDocument"
-                    />
+                    >
+                      <template #manual-edit>
+                        <EditorManualEditButton
+                          v-if="manualRevision.visible.value"
+                          v-bind="manualRevision.button.value"
+                        />
+                      </template>
+                    </EditorTextTools>
                     <EditorReadAloudButton
                       v-if="showStoryPlotReadAloudTool"
                       :state="storyPlotReadAloudStatus"
@@ -2514,6 +2564,10 @@ onBeforeUnmount(() => {
                     />
                   </div>
                 </div>
+                <EditorManualEditBar
+                  v-if="manualRevision.state.value === 'recording'"
+                  v-bind="manualRevision.bar.value"
+                />
                 <EditorSearchHighlight
                   v-if="viewMode === 'edit'"
                   :content="currentVisibleContent"
@@ -2542,6 +2596,9 @@ onBeforeUnmount(() => {
                     @compositionstart="handleEditorCompositionStart"
                     @compositionend="handleEditorCompositionEnd"
                     @keydown="handleEditorKeydown"
+                    @paste="imageInsertion.handleTransfer"
+                    @dragover="imageInsertion.handleTransfer"
+                    @drop="imageInsertion.handleTransfer"
                     @contextmenu="handleEditorContextMenu"
                     @select="refreshReadAloudSelection"
                     @scroll="handleEditorScroll"
@@ -2555,6 +2612,9 @@ onBeforeUnmount(() => {
                   @scroll="handleEditorScroll"
                 >
                   <EditableMarkdownPreview
+                    :revised-paragraph-indices="
+                      manualRevision.revisedParagraphIndices.value
+                    "
                     :content="currentVisibleContent"
                     :document-key="activeEditorScrollMemoryKey"
                     :max-length="
@@ -2606,6 +2666,9 @@ onBeforeUnmount(() => {
           </button>
         </div>
         <LongManuscriptEditor
+          :revised-paragraph-indices="
+            manualRevision.revisedParagraphIndices.value
+          "
           v-else-if="
             selection.root === 'draft' &&
             !currentIsChapterCardContent &&
@@ -2634,6 +2697,9 @@ onBeforeUnmount(() => {
           @compositionstart="handleEditorCompositionStart"
           @compositionend="handleEditorCompositionEnd"
           @keydown="handleEditorKeydown"
+          @paste="imageInsertion.handleTransfer"
+          @dragover="imageInsertion.handleTransfer"
+          @drop="imageInsertion.handleTransfer"
           @contextmenu="handleEditorContextMenu"
           @preview-contextmenu="handlePreviewContextMenu"
           @preview-edit="applyPreviewEdit"
@@ -2802,6 +2868,9 @@ onBeforeUnmount(() => {
                 @compositionstart="handleEditorCompositionStart"
                 @compositionend="handleEditorCompositionEnd"
                 @keydown="handleEditorKeydown"
+                @paste="imageInsertion.handleTransfer"
+                @dragover="imageInsertion.handleTransfer"
+                @drop="imageInsertion.handleTransfer"
                 @contextmenu="handleEditorContextMenu"
                 @select="refreshReadAloudSelection"
                 @scroll="handleEditorScroll"
@@ -2815,6 +2884,9 @@ onBeforeUnmount(() => {
               @scroll="handleEditorScroll"
             >
               <EditableMarkdownPreview
+                :revised-paragraph-indices="
+                  manualRevision.revisedParagraphIndices.value
+                "
                 :content="currentVisibleContent"
                 :document-key="activeEditorScrollMemoryKey"
                 :max-length="
@@ -3765,6 +3837,9 @@ onBeforeUnmount(() => {
     color-mix(in srgb, var(--theme-foreground) 22%, transparent);
 }
 
+.long-story-plot-writing-surface:has(> .manual-edit-bar) {
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
 .long-story-plot-text-toolbar {
   position: relative;
   z-index: 2;

@@ -1,5 +1,11 @@
+import { listBookImagePaths } from "../book-images/store";
+import { readOrCreateWritingContext } from "./writing-context";
 import {
   BookSchema,
+  parseBookImageLine,
+  WeMediaWritingIndexSchema,
+  type WeMediaWritingIndex,
+  type CurrentWeMediaBookProjectManifest,
   toCreativePlotStage,
   createShortWorkspaceContentRevision,
   type AcademicWritingIndex,
@@ -290,7 +296,7 @@ async function queryAcademicWritingWorkspace(
 }
 
 export async function queryWritingWorkspace(
-  manifest: BookProjectManifest,
+  manifest: Exclude<BookProjectManifest, { bookType: "wemedia" }>,
   query: WritingReadQuery,
   runId: string,
   readMarkdown: (path: string) => Promise<string>,
@@ -340,7 +346,7 @@ export async function queryWritingWorkspace(
               }
             : {})
         });
-  if (parsedBook.bookType === "academic") {
+  if (!("draft" in parsedBook)) {
     throw new Error("Unexpected academic book in creative workspace reader.");
   }
   const book = parsedBook;
@@ -464,4 +470,70 @@ export async function queryWritingWorkspace(
       )
       .flatMap((op) => op.sections)
   };
+}
+
+export async function queryWeMediaWritingWorkspace(
+  manifest: CurrentWeMediaBookProjectManifest,
+  query: WritingReadQuery,
+  root: string,
+  read: (path: string) => Promise<string>
+): Promise<WeMediaWritingIndex | WritingFile | WritingSearchResult> {
+  const stages = manifest.stages.filter((stage) => stage.enabled);
+  const paths = new Map(manifest.documents.map((doc) => [doc.id, doc.path]));
+  if (query.mode === "file") {
+    if (!stages.some((stage) => stage.id === query.documentId))
+      throw new Error("Document is outside the active writing directory.");
+    const content = await read(paths.get(query.documentId)!);
+    const offset = query.offset ?? 0;
+    return {
+      mode: "file",
+      id: query.documentId,
+      ...writingFileMetrics(content),
+      content:
+        query.offset !== undefined || query.limit !== undefined
+          ? content.slice(offset, offset + (query.limit ?? 50000))
+          : content
+    };
+  }
+  if (query.mode === "search")
+    return executeWritingSearch(
+      stages.map(({ id, title }) => ({
+        kind: "document",
+        objectId: id,
+        documentId: id,
+        title,
+        path: paths.get(id)
+      })),
+      query.query,
+      query.limit,
+      read
+    );
+  const summaries = [];
+  for (const stage of stages) {
+    const content = await read(paths.get(stage.id)!);
+    const characterCount = content
+      .split(/\r?\n/u)
+      .reduce(
+        (sum, line) =>
+          sum +
+          (parseBookImageLine(line) ? 0 : line.replace(/\s/gu, "").length),
+        0
+      );
+    summaries.push({
+      ...stage,
+      revision: createShortWorkspaceContentRevision(content),
+      characterCount
+    });
+  }
+  return WeMediaWritingIndexSchema.parse({
+    mode: "index",
+    bookType: "wemedia",
+    id: manifest.id,
+    title: manifest.title,
+    genre: manifest.genre,
+    projectRevision: manifest.revision,
+    stages: summaries,
+    agentsMd: (await readOrCreateWritingContext(root, "wemedia")).content,
+    existingImagePaths: await listBookImagePaths(root)
+  });
 }

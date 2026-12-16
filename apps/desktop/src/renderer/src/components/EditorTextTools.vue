@@ -109,6 +109,7 @@ const showFloat = computed(
   >
     <AppIcon name="history" :size="16" />
   </button>
+  <slot name="manual-edit" />
   <button
     v-if="showFormat"
     class="text-tool-button"

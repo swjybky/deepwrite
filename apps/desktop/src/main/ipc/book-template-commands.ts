@@ -48,7 +48,9 @@ export async function handleBookTemplateCommands(
               ? "catalog.createShortBook"
               : workspaceType === "script"
                 ? "catalog.createScriptBook"
-                : "catalog.createAcademicBook",
+                : workspaceType === "wemedia"
+                  ? "catalog.createWeMediaBook"
+                  : "catalog.createAcademicBook",
             { ...configuration, title: command.payload.title },
             { id: command.id, context: command.context }
           )

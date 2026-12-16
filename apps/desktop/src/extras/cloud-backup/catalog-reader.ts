@@ -67,7 +67,11 @@ export async function collectProjectFiles(
         continue;
       }
       const fullPath = join(directory, entry.name);
-      if (fullPath === join(root, ".deepwrite", "versions")) continue;
+      if (
+        fullPath === join(root, ".deepwrite", "versions") ||
+        fullPath === join(root, ".deepwrite", "manual-revisions")
+      )
+        continue;
       let info;
       try {
         info = await lstat(fullPath);
@@ -152,7 +156,11 @@ async function hasAnyBackupFile(projectDirectory: string): Promise<boolean> {
         continue;
       }
       const fullPath = join(directory, entry.name);
-      if (fullPath === join(root, ".deepwrite", "versions")) continue;
+      if (
+        fullPath === join(root, ".deepwrite", "versions") ||
+        fullPath === join(root, ".deepwrite", "manual-revisions")
+      )
+        continue;
       let info;
       try {
         info = await lstat(fullPath);

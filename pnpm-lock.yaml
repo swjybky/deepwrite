@@ -352,6 +352,10 @@ importers:
         version: 1.3.27
 
   packages/shared:
+    dependencies:
+      yaml:
+        specifier: 2.9.0
+        version: 2.9.0
     devDependencies:
       '@types/node':
         specifier: 'catalog:'

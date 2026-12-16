@@ -98,6 +98,16 @@ export class AntigravitySetup {
   private lastRefreshError: AntigravitySetupState["catalog"]["lastRefreshError"];
   private modelMissing = false;
   private refreshing: Promise<void> | undefined;
+  private pendingAutoCatalog = false;
+  private prefetchGeneration = 0;
+  private prefetching:
+    | {
+        accountId: string;
+        generation: number;
+        adopted: boolean;
+        promise: Promise<void>;
+      }
+    | undefined;
   private fetchingUsage: Promise<AntigravityUsageResult> | undefined;
   private get account() {
     return this.accounts.record;
@@ -167,6 +177,8 @@ export class AntigravitySetup {
       void this.detect().catch(() => undefined);
     } else {
       this.detecting = undefined;
+      this.pendingAutoCatalog = false;
+      this.invalidatePrefetch();
       this.executable = undefined;
       this.fetchingUsage = undefined;
       void this.shutdown();
@@ -319,6 +331,11 @@ export class AntigravitySetup {
         if (this.detecting === detect) {
           this.detecting = undefined;
           this.publish();
+          if (this.pendingAutoCatalog) {
+            this.pendingAutoCatalog = false;
+            if (this.enabled && !this.savedCatalog && !this.autoAttempted)
+              void this.catalog("auto").catch(() => undefined);
+          }
         }
       });
     this.detecting = detect;
@@ -433,6 +450,7 @@ export class AntigravitySetup {
       throw new AntigravitySetupError("busy");
     const executable = this.readyExecutable();
     if (!executable) return this.snapshot();
+    this.invalidatePrefetch();
     this.verifying = true;
     this.publish();
     try {
@@ -467,10 +485,23 @@ export class AntigravitySetup {
     await this.load();
     if (mode === "read" || !this.enabled) return this.snapshot();
     if (mode === "auto" && this.savedCatalog) return this.snapshot();
+    if (mode === "auto" && this.detecting) {
+      if (!this.autoAttempted) this.pendingAutoCatalog = true;
+      return this.snapshot();
+    }
     await this.detecting;
     if (!this.enabled) return this.snapshot();
     if (this.refreshing) {
       await this.refreshing;
+      return this.snapshot();
+    }
+    if (
+      mode === "auto" &&
+      this.prefetching &&
+      this.prefetching.accountId === this.accounts.activeId
+    ) {
+      this.prefetching.adopted = true;
+      await this.prefetching.promise;
       return this.snapshot();
     }
     if (mode === "auto" && (this.savedCatalog || this.autoAttempted))
@@ -495,6 +526,7 @@ export class AntigravitySetup {
       }
       return this.snapshot();
     }
+    this.invalidatePrefetch();
     if (mode === "auto") this.autoAttempted = true;
     this.refreshing = this.refresh(executable).finally(() => {
       this.refreshing = undefined;
@@ -503,6 +535,104 @@ export class AntigravitySetup {
     this.publish();
     await this.refreshing;
     return this.snapshot();
+  }
+
+  private invalidatePrefetch() {
+    this.prefetchGeneration += 1;
+    this.prefetching = undefined;
+  }
+
+  private startAccountPrefetch() {
+    if (
+      !this.enabled ||
+      !this.isolatedAccount ||
+      this.savedCatalog ||
+      this.refreshing ||
+      this.changing ||
+      this.login.active ||
+      this.verifying ||
+      this.installing ||
+      this.detecting
+    )
+      return;
+    const executable = this.readyExecutable();
+    if (!executable) return;
+    const accountId = this.accounts.activeId;
+    const paths = this.isolatedAccount;
+    const generation = ++this.prefetchGeneration;
+    const task: NonNullable<AntigravitySetup["prefetching"]> = {
+      accountId,
+      generation,
+      adopted: false,
+      promise: Promise.resolve()
+    };
+    const isCurrent = () =>
+      this.enabled &&
+      this.prefetchGeneration === generation &&
+      this.accounts.activeId === accountId &&
+      !this.changing &&
+      !this.login.active &&
+      !this.verifying &&
+      !this.installing;
+
+    task.promise = (async () => {
+      const fail = (reason: AntigravityFailureReason) => {
+        if (!task.adopted || !isCurrent()) return;
+        this.autoAttempted = true;
+        this.lastRefreshError = { reason, at: this.timestamp() };
+        this.publish();
+      };
+      try {
+        const result = AntigravityCatalogResultSchema.parse(
+          await this.queryAgent(
+            executable.path,
+            "agent.antigravity_catalog",
+            paths
+          )
+        );
+        if (!isCurrent() || this.savedCatalog) return;
+        if (result.state === "failed") {
+          if (task.adopted) {
+            this.autoAttempted = true;
+            this.lastRefreshError = {
+              reason: result.reason,
+              at: this.timestamp()
+            };
+            if (result.reason === "sign_in_required")
+              await this.saveAccount("signed_out", {
+                lastVerifiedAt: this.timestamp(),
+                email: null
+              }).catch(() => undefined);
+            this.publish();
+          }
+          return;
+        }
+        const { version, source, fingerprint } = executable;
+        const fetchedAt = this.timestamp();
+        const catalog: Catalog = {
+          fetchedAt,
+          executable: { version, source, fingerprint },
+          models: result.models
+        };
+        await writeJsonAtomic(paths.catalog, catalog, {
+          directoryMode: 0o700
+        });
+        if (!isCurrent()) return;
+        this.savedCatalog = catalog;
+        this.lastRefreshError = undefined;
+        this.modelMissing = false;
+        await this.saveAccount("signed_in", {
+          lastVerifiedAt: fetchedAt,
+          email: result.email ?? null
+        }).catch(() => undefined);
+        if (isCurrent()) this.publish();
+      } catch (error) {
+        fail(this.queryFailure(error));
+      } finally {
+        if (this.prefetching === task) this.prefetching = undefined;
+      }
+    })();
+    this.prefetching = task;
   }
 
   private async refresh(
@@ -664,6 +794,8 @@ export class AntigravitySetup {
   }
 
   private resetCatalog(catalog: Catalog | undefined) {
+    this.invalidatePrefetch();
+    this.pendingAutoCatalog = false;
     this.savedCatalog = catalog;
     this.autoAttempted = false;
     this.lastRefreshError = undefined;
@@ -695,6 +827,7 @@ export class AntigravitySetup {
   private async changeAccount(action: () => Promise<void>) {
     await this.readyForChange();
     this.checkIdle();
+    this.invalidatePrefetch();
     this.changing = true;
     this.publish();
     try {
@@ -706,12 +839,14 @@ export class AntigravitySetup {
     return this.snapshot();
   }
 
-  switchAccount(id: string) {
-    return this.changeAccount(async () => {
+  async switchAccount(id: string) {
+    const state = await this.changeAccount(async () => {
       if (id !== "system" && !this.supportsAccounts)
         throw new AntigravitySetupError("isolation_unsupported");
       this.resetCatalog(await this.accounts.activate(id));
     });
+    this.startAccountPrefetch();
+    return state;
   }
 
   removeAccount(id: string) {
@@ -754,6 +889,7 @@ export class AntigravitySetup {
       isolated || this.isolatedAccount ? this.accounts.stage() : undefined;
     if (paths && !this.supportsAccounts)
       throw new AntigravitySetupError("isolation_unsupported");
+    this.invalidatePrefetch();
     return this.login.start({
       prepare: () => this.launch(executable.path, paths),
       verify: () => this.verify(executable.path, paths),

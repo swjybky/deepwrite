@@ -69,7 +69,10 @@ export function buildEpub(
     .join("");
   const identifier = `urn:uuid:${randomUUID()}`;
   const sectionItems = validated.sections.map((section, index) => ({
-    section,
+    section:
+      validated.book.projectType === "wemedia"
+        ? { ...section, title: validated.title }
+        : section,
     id: `section-${index + 1}`,
     fileName: `section-${String(index + 1).padStart(3, "0")}.xhtml`
   }));

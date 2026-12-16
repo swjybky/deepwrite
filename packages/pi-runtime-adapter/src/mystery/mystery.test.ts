@@ -1,3 +1,7 @@
+import { experienceExecutor } from "../manual-revision.test-support";
+import { handoffRuntime } from "../subagent-workspace-handoff.test-support";
+import { resultText, toolByName } from "../short-agent-tools.test-support";
+import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { describe, expect, it, vi } from "vitest";
 import { validateToolArguments, type JsonValue } from "@earendil-works/pi-ai";
 import {
@@ -222,6 +226,48 @@ describe("mystery pi-runtime-adapter", () => {
       "overwrite_mode"
     );
 
+    const run = handoffRuntime(
+      {
+        sessionId: "session",
+        runId: "run",
+        prompt: "",
+        mysteryAgentProfile: profile,
+        workspaceContext: {
+          mysteryWorkspace: {
+            bookId: manifest.id,
+            title: manifest.title,
+            genre: manifest.genre,
+            activeAgentId: "mystery",
+            focus: { stage: "scripts" },
+            workspaceIndex: index
+          }
+        },
+        mysteryCommandExecutor: executor,
+        manualRevisionCommandExecutor: experienceExecutor
+      },
+      () => fauxAssistantMessage("ok")
+    );
+    expect(toolByName(run.tools, "propose_distilled_experience")).toBeDefined();
+    const revisionRead = toolByName(run.tools, "read");
+    const revisionArgs = validateToolArguments(revisionRead, {
+      type: "toolCall",
+      name: "read",
+      id: "revision",
+      arguments: {
+        kind: "manual_revision",
+        id: "experience",
+        offset: 2,
+        limit: 2
+      }
+    });
+    expect(
+      resultText(await revisionRead.execute("revision", revisionArgs))
+    ).toBe("副词");
+    const denied = await toolByName(run.tools, "edit").execute("overwrite", {
+      ...overwriteTarget,
+      overwrite_mode: "replace_all"
+    });
+    expect(resultText(denied)).toContain("完整 read");
     // Full read then replacement edit succeeds and maps to mystery.mutation_proposal event
     await readTool.execute("tc_read", {
       kind: "player_act",

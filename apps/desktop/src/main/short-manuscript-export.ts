@@ -37,7 +37,7 @@ export function buildTxt(input: ExportShortManuscriptInput): Buffer {
   const content = [
     `《${validated.title}》`,
     ...validated.sections.flatMap((section) => [
-      section.title,
+      ...(validated.book.projectType === "wemedia" ? [] : [section.title]),
       textWithImagePlaceholders(section.content).trim()
     ])
   ].join("\n\n");
@@ -67,7 +67,8 @@ function buildShortMarkdown(
 ): string {
   const parts = [markdownHeading(1, input.title)];
   for (const section of input.sections) {
-    parts.push(markdownHeading(2, section.title));
+    if (input.book.projectType !== "wemedia")
+      parts.push(markdownHeading(2, section.title));
     const content = markdownWithImages(
       section.content,
       assets,

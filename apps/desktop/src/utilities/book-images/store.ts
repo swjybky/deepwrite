@@ -1,5 +1,12 @@
 import { constants } from "node:fs";
-import { lstat, mkdir, open, realpath, unlink } from "node:fs/promises";
+import {
+  readdir,
+  lstat,
+  mkdir,
+  open,
+  realpath,
+  unlink
+} from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import {
@@ -175,5 +182,20 @@ export class BookImageStore {
       mimeType: /\.png$/u.test(relative) ? "image/png" : "image/jpeg",
       byteSize: stat.size
     };
+  }
+}
+
+export async function listBookImagePaths(project: string): Promise<string[]> {
+  try {
+    const directory = await assertImageDirectory(project);
+    const files = await readdir(directory, { withFileTypes: true });
+    return files
+      .filter((file) => file.isFile())
+      .map((file) => "images/" + file.name)
+      .filter((path) => BookImagePathSchema.safeParse(path).success)
+      .sort();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
   }
 }

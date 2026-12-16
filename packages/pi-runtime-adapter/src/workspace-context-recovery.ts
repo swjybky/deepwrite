@@ -1,3 +1,7 @@
+import {
+  creationWorkspaceBook,
+  withBuiltinCreationWorkspaceSkills
+} from "./builtin-workspace-skills";
 import { randomUUID } from "node:crypto";
 import {
   ACADEMIC_TERMINOLOGY_DOCUMENT_ID,
@@ -23,7 +27,13 @@ function skillSection(
   titles: readonly string[],
   budget: number
 ): string {
-  const attached = input.workspaceContext?.attachedSkills ?? [];
+  const context = input.workspaceContext;
+  const attached = creationWorkspaceBook(context)
+    ? withBuiltinCreationWorkspaceSkills(
+        context?.attachedSkills,
+        input.promptLocale
+      )
+    : (context?.attachedSkills ?? []);
   const names = new Set(
     input.libraryAgentProfile?.readAccess.skills.map((item) => item.name)
   );
@@ -350,6 +360,21 @@ export async function rehydrateWorkspaceContext(
       input.signal?.throwIfAborted();
       tail = "未能恢复当前章正文结尾，续写前请用 read 重新读取。";
     }
+  }
+  if (task === "wemedia") {
+    const workspace = input.workspaceContext?.wemediaWorkspace;
+    const stage = workspace?.stages.find(
+      (item) => item.id === workspace.activeStageId
+    );
+    const english = input.promptLocale === "en-US";
+    const id = stage?.id ?? "workspace";
+    const hint = english
+      ? `Use read to check ${id} before continuing. A snippet does not grant overwrite permission.`
+      : `继续前请用 read 核对 ${id}，片段不授予全文覆盖凭证。`;
+    tail =
+      stage?.content && !input.writingCommandExecutor
+        ? [hint, Array.from(stage.content).slice(-limit).join("")].join("\n")
+        : hint;
   }
   if (task === "academic") {
     try {

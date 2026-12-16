@@ -1,6 +1,7 @@
 import { lstat, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
+  DEFAULT_WEMEDIA_WRITING_CONTEXT,
   DEFAULT_ACADEMIC_WRITING_CONTEXT,
   DEFAULT_SCRIPT_WRITING_CONTEXT,
   DEFAULT_SHORT_WRITING_CONTEXT,
@@ -20,11 +21,12 @@ import { isNodeError } from "@deepwrite/shared/node";
 
 const MAX_WRITING_CONTEXT_BYTES = WRITING_CONTEXT_MAX_CHARACTERS * 4 + 4;
 
-export type WritingContextBookType = WorkspaceType | "academic";
+export type WritingContextBookType = WorkspaceType | "academic" | "wemedia";
 
 export function defaultWritingContext(
   workspaceType: WritingContextBookType
 ): string {
+  if (workspaceType === "wemedia") return DEFAULT_WEMEDIA_WRITING_CONTEXT;
   if (workspaceType === "academic") {
     return DEFAULT_ACADEMIC_WRITING_CONTEXT;
   }

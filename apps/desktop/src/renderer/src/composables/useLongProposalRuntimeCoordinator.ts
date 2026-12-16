@@ -56,6 +56,7 @@ export interface LongProposalWorkspacePort {
 }
 
 export interface LongProposalRuntimeCoordinatorContext {
+  beforeLongBatch?: import("./manualRevisionUiBridge").ManualRevisionUiBridge["beforeLongBatch"];
   state: LongProposalRuntimeState;
   api(): LongWorkspaceRendererApi | undefined;
   conversations: LongProposalConversationRegistry;
@@ -73,6 +74,9 @@ export function useLongProposalRuntimeCoordinator(
   let disposed = false;
 
   const workspaceProposals = useLazyLongWorkspaceProposals({
+    ...(context.beforeLongBatch
+      ? { beforeLongBatch: context.beforeLongBatch }
+      : {}),
     api: context.api,
     acceptsEvent: acceptsProposalEvent,
     approvalModeForEvent: proposalApprovalMode,

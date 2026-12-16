@@ -2164,6 +2164,26 @@ html[data-theme="dark"]
   color: var(--accent, #5b82b8);
 }
 
+.composer-reference-copy.is-skill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.composer-reference-builtin-badge {
+  flex: none;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 0.678571rem;
+  line-height: 1.35;
+}
+.composer-reference-divider {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--line-soft);
+}
 .composer-reference-copy strong {
   overflow: hidden;
   color: var(--text);

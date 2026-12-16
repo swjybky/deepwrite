@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { wm } from "../i18n/weMedia";
 import { genreLabel } from "./catalogLabels";
 import {
   academicCitationStyleLabel,
@@ -17,7 +18,7 @@ const t = registerFeatureMessages("components.bookTemplateSettings", {
   "en-US": bookTemplateSettingsEn
 });
 const props = defineProps<{
-  workspaceType: "short" | "script" | "academic";
+  workspaceType: "short" | "script" | "academic" | "wemedia";
   defaultStageIds: readonly string[];
   disabled: boolean;
 }>();
@@ -54,7 +55,11 @@ async function deleteTemplate() {
       </button>
     </div>
     <p>
-      {{ t("saveGenreCharacterStylePlotStagesAndLibraryLinks") }}
+      {{
+        workspaceType === "wemedia"
+          ? wm("templateDescription")
+          : t("saveGenreCharacterStylePlotStagesAndLibraryLinks")
+      }}
     </p>
     <p v-if="loading">
       {{ t("loadingTemplates") }}
@@ -73,7 +78,10 @@ async function deleteTemplate() {
             {{ academicSubtypeLabel(item.configuration.subtype) }} ·
             {{ academicCitationStyleLabel(item.configuration.citationStyle) }}
           </small>
-          <small v-else
+          <small v-else-if="item.configuration.workspaceType === 'wemedia'">{{
+            genreLabel(item.configuration.genre)
+          }}</small
+          ><small v-else
             >{{ genreLabel(item.configuration.genre) }} ·
             {{
               item.configuration.characterFormat === "text"

@@ -1,5 +1,6 @@
 import type { LibraryManagementScope } from "@deepwrite/contracts";
 import type {
+  ManualRevisionWorkspace,
   AcademicMutationTarget,
   AgentContextCompactionLevel,
   AgentContextCompactionReason,
@@ -41,6 +42,13 @@ export interface AgentTextDiffHunk {
 }
 
 export interface AgentEditProposal {
+  baseText?: string;
+  manualRevisionExperienceTarget?: {
+    workspace: ManualRevisionWorkspace;
+    bookId: string;
+    sourceRecordIds: string[];
+    baseUpdatedAt?: string;
+  };
   id: string;
   /**
    * Stable logical target key. A new immutable proposal generation is created
@@ -62,6 +70,8 @@ export interface AgentEditProposal {
   workspaceId: string;
   stageId:
     | ShortWorkspaceStageId
+    | "manual-experience"
+    | "wemedia"
     | "academic"
     | "library"
     | "long-worldbuilding"
@@ -216,6 +226,9 @@ export interface AgentEditProposal {
   provisionalExpertSection?: boolean;
   /** Stable item id for a same-run character create-then-write proposal. */
   provisionalCharacterItemId?: string;
+  wemediaMutationTarget?: import("@deepwrite/contracts").WeMediaMutationTarget;
+  wemediaBaseProjectRevision?: number;
+  wemediaAppliedProjectRevision?: number;
   academicMutationTarget?: AcademicMutationTarget;
   academicBaseProjectRevision?: number;
 }
@@ -483,6 +496,9 @@ export interface ConversationMessageRewriteRequest {
 }
 
 export interface ComposerReferenceOption {
+  isBuiltin?: boolean;
+  pinned?: boolean;
+  searchAliases?: readonly string[];
   id: string;
   label: string;
   detail: string;

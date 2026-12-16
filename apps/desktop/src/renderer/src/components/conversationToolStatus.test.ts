@@ -1,6 +1,8 @@
+import { MANUAL_REVISION_EXPERIENCE_PATH } from "@deepwrite/contracts/renderer";
 import { describe, expect, it } from "vitest";
 import type { AgentToolTrace } from "../types/conversation";
 import {
+  visibleToolArguments,
   isWriteTool,
   toolDetail,
   toolKind,
@@ -137,4 +139,23 @@ it.each([
 ])("shows a readable status for %s", (name, kind) => {
   expect(workspaceToolLabel(name)).not.toBe(name);
   expect(toolKind(name)).toBe(kind);
+});
+
+it.each([
+  ["read", "manual_revisions", "读取手搓修改记录"],
+  ["read", "manual_revision_latest", "读取手搓修改记录详情"],
+  ["read", "mr_abcd", "读取手搓修改记录详情"],
+  ["read", "manual_revision_experience", "读取本书沉淀经验"],
+  ["propose_distilled_experience", "", "更新本书沉淀经验"]
+])("hides storage metadata for %s %s", (name, id, label) => {
+  const path = MANUAL_REVISION_EXPERIENCE_PATH;
+  const tool = editTrace({
+    name,
+    args: { kind: "manual_revision", id, path },
+    resultSummary: path
+  });
+  expect(toolLabel(tool)).toBe(label);
+  expect(toolDetail(tool)).toBeUndefined();
+  expect(visibleToolArguments(tool)).toBeUndefined();
+  expect(isWriteTool(tool)).toBe(name !== "read");
 });

@@ -26,6 +26,12 @@ export const ExportShortManuscriptInputSchema = z
     sections: z.array(ShortManuscriptExportSectionSchema).min(1).max(100)
   })
   .superRefine((value, context) => {
+    if (value.book.projectType === "wemedia" && value.sections.length !== 1)
+      context.addIssue({
+        code: "custom",
+        path: ["sections"],
+        message: "WeMedia export requires just the body stage."
+      });
     const characterCount = value.sections.reduce(
       (total, section) => total + section.title.length + section.content.length,
       value.title.length

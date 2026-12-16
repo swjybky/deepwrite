@@ -1,3 +1,5 @@
+import { withBuiltinCreationWorkspaceSkills } from "./builtin-workspace-skills";
+import { buildWeMediaRuntimeUserPrompt } from "./prompts-wemedia";
 import { materialCatalogEntries } from "./material-query-runtime";
 import {
   buildWorkspaceMaterialContext,
@@ -48,6 +50,8 @@ export {
 /** @internal Exported for prompt-boundary regression tests. */
 export function buildRuntimeUserPrompt(input: AgentRunInput): string {
   if (input.workspaceContext?.teamUsageAuthoring) return input.prompt;
+  if (input.workspaceContext?.wemediaWorkspace)
+    return buildWeMediaRuntimeUserPrompt(input);
   const active = input.workspaceContext?.activeResource;
   const libraryContext = input.workspaceContext?.libraryWorkspace;
   const shortWorkspace = input.workspaceContext?.shortWorkspace;
@@ -70,7 +74,10 @@ export function buildRuntimeUserPrompt(input: AgentRunInput): string {
   // and no implementation-level ids are exposed.
   const isLongRun = Boolean(longWorkspace && longProfile);
   const isMysteryRun = Boolean(mysteryWorkspace && mysteryProfile);
-  const readableSkills = skills;
+  const readableSkills =
+    isWritingAgentRun || isLongRun || isMysteryRun
+      ? withBuiltinCreationWorkspaceSkills(skills, input.promptLocale)
+      : skills;
   const isLongAgentRun = isLongRun;
   const skillContext =
     isWritingAgentRun || isLibraryAgentRun || isLongAgentRun || isMysteryRun

@@ -18,27 +18,32 @@ export async function prepareLibraryManagementRunContext(
 ): Promise<LibraryManagementRuntimeContext | undefined> {
   const scope = workspace?.longWorkspace
     ? { bookType: "long" as const, bookId: workspace.longWorkspace.bookId }
-    : workspace?.academicWorkspace
+    : workspace?.wemediaWorkspace
       ? {
-          bookType: "academic" as const,
-          bookId: workspace.academicWorkspace.id
+          bookType: "wemedia" as const,
+          bookId: workspace.wemediaWorkspace.id
         }
-      : workspace?.mysteryWorkspace
+      : workspace?.academicWorkspace
         ? {
-            bookType: "mystery" as const,
-            bookId: workspace.mysteryWorkspace.bookId
+            bookType: "academic" as const,
+            bookId: workspace.academicWorkspace.id
           }
-        : workspace?.scriptWorkspace
+        : workspace?.mysteryWorkspace
           ? {
-              bookType: "script" as const,
-              bookId: workspace.scriptWorkspace.id
+              bookType: "mystery" as const,
+              bookId: workspace.mysteryWorkspace.bookId
             }
-          : workspace?.shortWorkspace
+          : workspace?.scriptWorkspace
             ? {
-                bookType: "short" as const,
-                bookId: workspace.shortWorkspace.id
+                bookType: "script" as const,
+                bookId: workspace.scriptWorkspace.id
               }
-            : undefined;
+            : workspace?.shortWorkspace
+              ? {
+                  bookType: "short" as const,
+                  bookId: workspace.shortWorkspace.id
+                }
+              : undefined;
   if (!scope) return undefined;
   const settings = (await teams.list()).builtinSubagents;
   const managers = [];

@@ -7,11 +7,13 @@ import type {
   SkillLibrary
 } from "@deepwrite/contracts/renderer";
 import {
-  MATERIAL_KIND_LABELS,
   MATERIAL_STAGE_LABELS,
-  SKILL_KIND_LABELS,
   SKILL_STAGE_LABELS
 } from "../../data/catalogWorkspace";
+import {
+  formatMaterialTagBadge,
+  formatSkillTagBadge
+} from "../../components/librarySharingLabels";
 import { modelThinkingLevels } from "../../utils/modelSelectOptions";
 
 const t = createScopedTranslator("extras.longBookAnalysis");
@@ -63,14 +65,12 @@ export function compatibleAnalysisLibraries(
 ): AnalysisTargetLibrary[] {
   const output = preset?.output;
   if (!output) return [];
-  if (output.domain === "material") {
-    return (snapshot?.materials ?? []).filter(
-      (library) =>
-        library.materialKind === output.kind || library.materialKind === "mixed"
-    );
-  }
-  return (snapshot?.skills ?? []).filter(
-    (library) => library.skillKind === output.kind && !library.isBuiltin
+  const libraries =
+    output.domain === "material"
+      ? (snapshot?.materials ?? [])
+      : (snapshot?.skills ?? []);
+  return libraries.filter(
+    (library) => !library.isBuiltin && !library.isUnbound
   );
 }
 
@@ -82,8 +82,8 @@ export function analysisLibraryOption(
     label: library.title,
     description:
       "materialKind" in library
-        ? MATERIAL_KIND_LABELS[library.materialKind]
-        : SKILL_KIND_LABELS[library.skillKind]
+        ? formatMaterialTagBadge(library)
+        : formatSkillTagBadge(library)
   };
 }
 

@@ -106,6 +106,12 @@ export function useLazyProposalCoordinator(
         reportFailure
       );
     };
+  const stageWeMediaWorkspaceProposal: ProposalCoordinator["stageWeMediaWorkspaceProposal"] =
+    (...args) => {
+      enqueueAuthorizedVoid(args[0], (loaded) =>
+        loaded.stageWeMediaWorkspaceProposal(...args)
+      );
+    };
   const stageAcademicWorkspaceProposal: ProposalCoordinator["stageAcademicWorkspaceProposal"] =
     (...args) => {
       enqueueAuthorizedVoid(args[0], (loaded) =>
@@ -181,7 +187,12 @@ export function useLazyProposalCoordinator(
     reviewLongAgentEdit,
     discardAgentEdit,
     scheduleQueuedAgentEdits,
+    stageManualExperienceProposal: (event) =>
+      enqueueAuthorizedVoid(event, (loaded) =>
+        loaded.stageManualExperienceProposal(event)
+      ),
     stageAgentEditProposal,
+    stageWeMediaWorkspaceProposal,
     stageAcademicWorkspaceProposal,
     stageLibraryStructureProposal,
     stageLibraryEditProposal,

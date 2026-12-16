@@ -415,6 +415,71 @@ describe("Book Share 迁移分享导出与导入", () => {
     });
   });
 
+  it("round trips a WeMedia ZIP including a disabled custom stage and its context", async () => {
+    const source = await createTestEnv("dw-wemedia-src-");
+    const target = await createTestEnv("dw-wemedia-dst-");
+    const bookId = (
+      await source.catalog.createWeMediaBook(
+        { title: "专栏", genre: "人物故事" },
+        join(source.workspaceDir, "books")
+      )
+    ).resource.id;
+    await source.catalog.mutateWeMediaStages({
+      bookId,
+      mutation: {
+        action: "create",
+        stageId: "stage_custom",
+        title: "采访",
+        description: "记录",
+        content: "问答"
+      }
+    });
+    await source.catalog.mutateWeMediaStages({
+      bookId,
+      mutation: { action: "toggle", stageId: "stage_custom", enabled: false }
+    });
+    await source.catalog.writeWritingContext({ bookId, content: "专栏口吻" });
+    const savePath = join(source.root, "article.zip");
+    await source.send("bookShare.setTestDialogPaths", { savePath });
+    expect(
+      await source.send("bookShare.export", {
+        kind: "book",
+        bookId,
+        scope: "book"
+      })
+    ).toMatchObject({ status: "accepted" });
+    await target.send("bookShare.setTestDialogPaths", { openPath: savePath });
+    const result = await target.send("bookShare.chooseImportPackage", {});
+    const preview = BookShareImportPreviewSchema.parse(
+      result.status === "accepted" ? result.payload : null
+    );
+    expect(preview.book.workSubtype).toBe("wemedia");
+    const apply = await target.send("bookShare.applyImport", {
+      previewId: preview.previewId,
+      selectedMaterialKeys: [],
+      selectedSkillKeys: [],
+      selectedTeamIds: [],
+      selectedPresetIds: [],
+      conflictPolicy: "keep_both"
+    });
+    const id = BookShareImportResultSchema.parse(
+      apply.status === "accepted" ? apply.payload : null
+    ).importedBook.id;
+    expect(
+      (await target.catalog.readWritingContext({ bookId: id })).content
+    ).toBe("专栏口吻");
+    const book = (await target.catalog.snapshot()).books.find(
+      (b) => b.id === id
+    );
+    expect(book?.bookType).toBe("wemedia");
+    if (book?.bookType !== "wemedia") throw new Error("Expected WeMedia book");
+    expect(book.stages.at(-1)).toMatchObject({
+      id: "stage_custom",
+      enabled: false
+    });
+    expect(book.documents.at(-1)?.content).toBe("问答");
+  });
+
   it("导出本书生成底层文件夹 ZIP，并可在目标环境通过预览直接导入", async () => {
     const source = await createTestEnv("dw-share-src-book-");
     const target = await createTestEnv("dw-share-dst-book-");

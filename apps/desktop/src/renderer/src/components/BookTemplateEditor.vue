@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { wm } from "../i18n/weMedia";
 import { plotStageLabel } from "../i18n/plotStageLabels";
 import { formatError } from "../i18n/errors";
 import { genreLabel } from "./catalogLabels";
@@ -12,6 +13,8 @@ import {
   DEFAULT_ACADEMIC_FRAMEWORK_STAGES,
   DEFAULT_NEW_BOOK_ENABLED_PLOT_STAGE_IDS,
   SCRIPT_BOOK_GENRES,
+  DEFAULT_WEMEDIA_STAGES,
+  WEMEDIA_BOOK_GENRES,
   SHORT_BOOK_GENRES,
   getAcademicSubtypePreset,
   loadBookTemplateDraftSchema,
@@ -45,7 +48,7 @@ const t = registerFeatureMessages("components.bookTemplateEditor", {
   "en-US": bookTemplateEditorEn
 });
 const props = defineProps<{
-  workspaceType: "short" | "script" | "academic";
+  workspaceType: "short" | "script" | "academic" | "wemedia";
   template?: BookTemplate | undefined;
   catalog: CatalogIndexSnapshot;
   defaultStageIds: readonly string[];
@@ -67,6 +70,21 @@ function createInitialDraft(): BookTemplateDraft {
   if (initial) {
     return structuredClone(toRaw(initial));
   }
+  if (props.workspaceType === "wemedia")
+    return {
+      name: "",
+      workspaceType: "wemedia",
+      genre: WEMEDIA_BOOK_GENRES[0],
+      stages: DEFAULT_WEMEDIA_STAGES.map((stage) => ({ ...stage })),
+      linkedMaterialIdsByKind: {
+        character: [],
+        gimmick: [],
+        plot: [],
+        draft: [],
+        other: []
+      },
+      linkedSkillIdsByKind: { general: [], plot: [], style: [], other: [] }
+    };
   if (props.workspaceType === "academic") {
     const preset = getAcademicSubtypePreset("empirical_paper");
     return {
@@ -102,7 +120,9 @@ const draft = reactive<BookTemplateDraft>(createInitialDraft());
 const genres = computed(() =>
   (props.workspaceType === "short"
     ? SHORT_BOOK_GENRES
-    : SCRIPT_BOOK_GENRES
+    : props.workspaceType === "wemedia"
+      ? WEMEDIA_BOOK_GENRES
+      : SCRIPT_BOOK_GENRES
   ).map((value) => ({
     value,
     get label() {
@@ -123,7 +143,7 @@ const academicCitationOptions = computed(() =>
   }))
 );
 const invalidStages = computed(() =>
-  draft.workspaceType === "academic"
+  draft.workspaceType === "academic" || draft.workspaceType === "wemedia"
     ? []
     : draft.defaultPlotStageIds.filter(
         (id) =>
@@ -140,6 +160,7 @@ function toggleStage(id: string, checked: boolean) {
     ).filter((value) => ids.has(value));
     return;
   }
+  if (draft.workspaceType === "wemedia") return;
   const ids = new Set(draft.defaultPlotStageIds);
   if (checked) ids.add(id);
   else ids.delete(id);
@@ -223,11 +244,13 @@ async function submit() {
             {{ template ? t("editTemplate") : t("newTemplateSettings") }}
             ·
             {{
-              workspaceType === "academic"
-                ? academicTreeT("academicWork")
-                : workspaceType === "short"
-                  ? t("shortStory")
-                  : t("screenplay")
+              workspaceType === "wemedia"
+                ? wm("type")
+                : workspaceType === "academic"
+                  ? academicTreeT("academicWork")
+                  : workspaceType === "short"
+                    ? t("shortStory")
+                    : t("screenplay")
             }}
           </h2>
           <button
@@ -308,59 +331,61 @@ async function submit() {
                   draft.genre = $event as typeof draft.genre
                 "
             /></label>
-            <label
-              >{{ t("defaultCharacterStyle")
-              }}<PopupSelect
-                v-model="draft.characterFormat"
-                :options="[
-                  {
-                    value: 'text',
-                    label: t('textStyle')
-                  },
-                  {
-                    value: 'list',
-                    label: t('entryStyle')
-                  }
-                ]"
-                :accessible-label="t('defaultCharacterStyle')"
-                :disabled="busy"
-            /></label>
-            <fieldset>
-              <legend>
-                {{ t("plotStagesEnabledByDefault") }}
-              </legend>
-              <label
-                v-for="stage in catalog.creativePlotStages"
-                :key="stage.id"
-                class="template-stage"
-                ><input
-                  type="checkbox"
-                  :checked="draft.defaultPlotStageIds.includes(stage.id)"
+            <template v-if="draft.workspaceType !== 'wemedia'"
+              ><label
+                >{{ t("defaultCharacterStyle")
+                }}<PopupSelect
+                  v-model="draft.characterFormat"
+                  :options="[
+                    {
+                      value: 'text',
+                      label: t('textStyle')
+                    },
+                    {
+                      value: 'list',
+                      label: t('entryStyle')
+                    }
+                  ]"
+                  :accessible-label="t('defaultCharacterStyle')"
                   :disabled="busy"
-                  @change="
-                    toggleStage(
-                      stage.id,
-                      ($event.target as HTMLInputElement).checked
-                    )
-                  "
-                />{{ plotStageLabel(stage) }}</label
-              >
-              <label
-                v-for="id in invalidStages"
-                :key="id"
-                class="template-stage"
-                ><input
-                  type="checkbox"
-                  checked
-                  :disabled="busy"
-                  @change="toggleStage(id, false)"
-                />{{
-                  t("unavailableStageDeselectAndSaveMessage", {
-                    arg0: id ?? ""
-                  })
-                }}</label
-              >
-            </fieldset>
+              /></label>
+              <fieldset>
+                <legend>
+                  {{ t("plotStagesEnabledByDefault") }}
+                </legend>
+                <label
+                  v-for="stage in catalog.creativePlotStages"
+                  :key="stage.id"
+                  class="template-stage"
+                  ><input
+                    type="checkbox"
+                    :checked="draft.defaultPlotStageIds.includes(stage.id)"
+                    :disabled="busy"
+                    @change="
+                      toggleStage(
+                        stage.id,
+                        ($event.target as HTMLInputElement).checked
+                      )
+                    "
+                  />{{ plotStageLabel(stage) }}</label
+                >
+                <label
+                  v-for="id in invalidStages"
+                  :key="id"
+                  class="template-stage"
+                  ><input
+                    type="checkbox"
+                    checked
+                    :disabled="busy"
+                    @change="toggleStage(id, false)"
+                  />{{
+                    t("unavailableStageDeselectAndSaveMessage", {
+                      arg0: id ?? ""
+                    })
+                  }}</label
+                >
+              </fieldset></template
+            >
           </template>
           <BookLibraryBindings
             :workspace-type="workspaceType"

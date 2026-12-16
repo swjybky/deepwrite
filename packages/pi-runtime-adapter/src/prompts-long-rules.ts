@@ -1,3 +1,4 @@
+import { manualRevisionRule } from "./builtin-workspace-skills";
 import type { PromptLocale } from "@deepwrite/contracts";
 
 import { joinNames } from "./prompt-locale";
@@ -118,6 +119,7 @@ export function buildLongWorkspaceRules(
       : LONG_WORKSPACE_TOOL_RULES_ZH;
   return [
     toolRules,
+    manualRevisionRule(locale, true),
     english ? LONG_WORKSPACE_QUERY_RULES_EN : LONG_WORKSPACE_QUERY_RULES_ZH,
     toolNames && !toolNames.includes("ask_user_question")
       ? (english

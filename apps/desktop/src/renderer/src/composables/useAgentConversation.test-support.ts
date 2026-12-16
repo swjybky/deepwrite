@@ -305,7 +305,22 @@ function createDeferredApi(): {
       if (queued.status === "accepted") resolve(queued.payload);
       else reject(queued.error);
     });
+  const unusedRevision = async (): Promise<never> => {
+    throw new Error("Manual revisions are not used by conversation tests.");
+  };
   const api: DeepWriteApi = {
+    manualRevisions: {
+      getActive: unusedRevision,
+      start: unusedRevision,
+      discard: unusedRevision,
+      save: unusedRevision,
+      list: unusedRevision,
+      read: unusedRevision,
+      updateMeta: unusedRevision,
+      delete: unusedRevision,
+      readExperience: unusedRevision,
+      writeExperience: unusedRevision
+    },
     versions: {
       list: vi.fn(async () => ({ versions: [], current: null })),
       read: vi.fn(async () => {
@@ -391,7 +406,10 @@ function createDeferredApi(): {
         );
       })
     },
-    bookImages: { pick: vi.fn(async () => ({ status: "cancelled" as const })) },
+    bookImages: {
+      importBuffers: vi.fn(),
+      pick: vi.fn(async () => ({ status: "cancelled" as const }))
+    },
     bookIdentity: {
       get: vi.fn(async () => {
         throw new Error("Book identity is not used by conversation tests.");
@@ -678,6 +696,10 @@ function createDeferredApi(): {
       }
     },
     catalog: {
+      readWeMediaWorkspace: vi.fn(),
+      createWeMediaBook: vi.fn(),
+      createWeMediaBookAtPath: vi.fn(),
+      mutateWeMediaStages: vi.fn(),
       createAcademicBook: vi.fn(),
       mutateAcademicFramework: vi.fn(),
       createAcademicReferenceCard: vi.fn(),
@@ -926,6 +948,7 @@ function createDeferredApi(): {
         return structuredClone(DEFAULT_LIBRARY_AGENT_SETTINGS);
       }
     },
+    wemediaAgents: { list: vi.fn(), save: vi.fn(), reset: vi.fn() },
     academicAgents: {
       async list() {
         return {

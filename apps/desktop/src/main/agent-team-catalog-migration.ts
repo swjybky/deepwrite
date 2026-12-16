@@ -133,6 +133,10 @@ export function migrateVersionOneCatalog(
   }
   teams.push(
     createAgentTeamProfile(
+      "wemedia",
+      availableMigrationName(defaultAgentTeamName("wemedia"), "", usedNames)
+    ),
+    createAgentTeamProfile(
       "academic",
       availableMigrationName(defaultAgentTeamName("academic"), "", usedNames)
     ),
@@ -194,7 +198,7 @@ function migrateProfileCatalog(
       })
     );
   }
-  for (const workspaceType of ["academic", "mystery"] as const) {
+  for (const workspaceType of ["academic", "wemedia", "mystery"] as const) {
     if (!teams.some((team) => team.workspaceType === workspaceType)) {
       teams.push(
         createAgentTeamProfile(
@@ -214,6 +218,9 @@ function migrateProfileCatalog(
       ...(typeof enabled.short === "string" ? { short: enabled.short } : {}),
       ...(typeof enabled.script === "string" ? { script: enabled.script } : {}),
       ...(typeof enabled.long === "string" ? { long: enabled.long } : {}),
+      ...(typeof enabled.wemedia === "string"
+        ? { wemedia: enabled.wemedia }
+        : {}),
       ...(typeof enabled.academic === "string"
         ? { academic: enabled.academic }
         : {}),

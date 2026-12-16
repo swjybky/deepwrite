@@ -15,7 +15,7 @@ export async function submitCreativeBook(
     await options.createLong(book);
     return;
   }
-  if (input.workspaceType === "academic") {
+  if (input.workspaceType === "academic" || input.workspaceType === "wemedia") {
     await options.createShort(input);
     return;
   }

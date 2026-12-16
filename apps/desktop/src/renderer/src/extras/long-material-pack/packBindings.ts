@@ -8,7 +8,7 @@ import {
 
 export interface PackWork {
   key: string;
-  kind: "short" | "script" | "long" | "academic";
+  kind: "short" | "script" | "long" | "academic" | "wemedia";
   id: string;
   title: string;
   /** Long books replace all links at once and must resend their skills. */

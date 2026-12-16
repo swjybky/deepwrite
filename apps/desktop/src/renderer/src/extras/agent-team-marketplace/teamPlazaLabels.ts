@@ -1,3 +1,4 @@
+import { wm } from "../../i18n/weMedia";
 import type {
   AgentTeamWorkspaceType,
   MarketplaceStatus,
@@ -24,7 +25,9 @@ export function workspaceTypeLabel(type: AgentTeamWorkspaceType): string {
       ? t("script")
       : type === "long"
         ? t("long")
-        : academicAgentT("tabLabel");
+        : type === "wemedia"
+          ? wm("type")
+          : academicAgentT("tabLabel");
 }
 
 export function statusLabel(status: MarketplaceStatus): string {

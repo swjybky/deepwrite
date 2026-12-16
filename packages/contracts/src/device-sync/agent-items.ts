@@ -24,7 +24,7 @@ export function isAgentSyncItem<T extends Pick<SyncItem, "kind">>(
 export function isAgentSyncKey(key: string): boolean {
   return AGENT_SYNC_KINDS.some((kind) => key.startsWith(kind + ":"));
 }
-const workspace = z.enum(["short", "script", "long"]);
+const workspace = z.enum(["short", "script", "long", "wemedia"]);
 const defaultSchema = z.strictObject({
   workspaceType: workspace,
   teamId: AgentTeamProfileIdSchema

@@ -33,6 +33,7 @@ const ALLOWED_TARGET_KINDS = new Set<ExternalWindowTarget["kind"]>([
   "script",
   "long",
   "academic",
+  "wemedia",
   "mystery",
   "library"
 ]);

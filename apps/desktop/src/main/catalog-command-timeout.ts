@@ -15,6 +15,7 @@ const CATALOG_INTERACTIVE_WRITE_COMMANDS = new Set<CommandEnvelope["type"]>([
   "catalog.createLibraryEntry",
   "catalog.mutatePlotStructure",
   "catalog.mutateCharacterStructure",
+  "catalog.mutateWeMediaStages",
   "catalog.mutateAcademicFramework",
   "catalog.createAcademicReferenceCard",
   "catalog.updateAcademicReferenceCard",

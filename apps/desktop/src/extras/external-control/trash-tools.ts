@@ -1,5 +1,6 @@
 import {
   CatalogDraftSectionSchema,
+  WeMediaBookSchema,
   CatalogLibraryEntrySchema,
   CatalogOpenProjectResultSchema,
   LongOpenBookResultSchema,
@@ -61,6 +62,31 @@ async function restoreSection(
   const { bookId, title, body, characterState } = record;
   const index = await readCatalogIndex(context.core);
   const targetBook = index.books.find(({ id }) => id === bookId);
+  if (record.bookType === "wemedia") {
+    if (targetBook?.bookType !== "wemedia")
+      throw new ExternalControlError(
+        "external.not_found",
+        "找不到原自媒体文。"
+      );
+    const created = await runCommand(
+      context,
+      "catalog.mutateWeMediaStages",
+      {
+        bookId,
+        baseProjectRevision: targetBook.projectRevision,
+        mutation: {
+          action: "create",
+          stageId: record.stageId,
+          title,
+          description: record.stageDescription ?? title,
+          content: body
+        }
+      },
+      WeMediaBookSchema
+    );
+    context.broadcastChange({ domain: "work", resourceId: bookId });
+    return { id: created.stages.at(-1)!.id, title };
+  }
   const isAcademic =
     record.bookType === "academic" ||
     targetBook?.bookType === "academic" ||

@@ -19,6 +19,21 @@ export function createShortManuscriptExportInput(
   editorDrafts: Readonly<Record<string, EditorDraftState>>,
   format: ShortManuscriptExportFormat
 ): ExportShortManuscriptInput {
+  if (book.bookType === "wemedia") {
+    const body = documents.find(
+      (d) => d.workspaceId === book.id && d.catalogDocumentId === "body"
+    );
+    const content =
+      (body ? editorDrafts[body.id]?.content : undefined) ??
+      body?.content ??
+      book.documents.find((d) => d.id === "body")!.content;
+    return {
+      book: { projectType: "wemedia", projectId: book.id },
+      title: book.title,
+      format,
+      sections: [{ title: book.title, content }]
+    };
+  }
   const bodyDocuments = new Map(
     documents
       .filter(
@@ -57,6 +72,7 @@ export function createShortManuscriptExportInput(
 export function createShortManuscriptClipboardText(
   input: ExportShortManuscriptInput
 ): string {
+  if (input.book.projectType === "wemedia") return input.sections[0]!.content;
   const content = [
     `《${input.title}》`,
     ...input.sections.flatMap((section) => [

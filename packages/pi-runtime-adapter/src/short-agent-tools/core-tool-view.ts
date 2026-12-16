@@ -89,6 +89,7 @@ async function refresh(
   params: Request,
   signal?: AbortSignal
 ) {
+  if (tool === "read" && params.kind === "manual_revision") return;
   const reader = input.writingReader;
   if (!reader)
     throw new Error(

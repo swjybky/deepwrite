@@ -181,6 +181,15 @@ export function useWorkspaceFeatureHostCoordinator(
       (mode === "long-book-analysis" ||
         mode === "long-book-decomposition" ||
         mode === "revision-analysis" ||
+        mode === "short-book-analysis") &&
+      options.api()
+    ) {
+      issueBackground(options.loaders.loadCatalogSnapshot);
+    }
+    if (
+      (mode === "long-book-analysis" ||
+        mode === "long-book-decomposition" ||
+        mode === "revision-analysis" ||
         mode === "short-book-analysis" ||
         mode === "style-comparison" ||
         mode === "long-material-pack" ||

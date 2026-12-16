@@ -1,3 +1,4 @@
+import { executeManualRevisionRead } from "../manual-revision-read";
 import { createHash } from "node:crypto";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { StringEnum } from "../string-enum";
@@ -34,7 +35,7 @@ export function buildReadTool(ctx: LongToolContext): AgentTool {
     name: "read",
     label: "读取对象正文",
     description:
-      "按稳定业务 id 读取正文与精简信息；人物和章卡须给 document。默认全文，修改前可指定 range=full（忽略 max_chars）。range=head|tail 读开头或结尾，max_chars 默认2000、上限8000，单独传入时默认 range=head。单次返回覆盖全文才算完整读取。人物 current_state/history 默认映射最新账本，可用 chapter_id 指定章。全文未变且仍在上下文时返回重复读取提示；修改已有正文前必须完整读取。" +
+      "手搓记录只读 id：manual_revisions（目录）、manual_revision_experience（经验）、manual_revision_latest（最新）或 mr_...。按稳定业务 id 读取正文与精简信息；人物和章卡须给 document。默认全文，修改前可指定 range=full（忽略 max_chars）。range=head|tail 读开头或结尾，max_chars 默认2000、上限8000，单独传入时默认 range=head。单次返回覆盖全文才算完整读取。人物 current_state/history 默认映射最新账本，可用 chapter_id 指定章。全文未变且仍在上下文时返回重复读取提示；修改已有正文前必须完整读取。" +
       WRITING_READ_CONTENT_COUNT_DESCRIPTION,
     parameters: strictObject({
       id: entityIdParameter,
@@ -49,6 +50,28 @@ export function buildReadTool(ctx: LongToolContext): AgentTool {
       )
     }),
     execute: async (toolCallId, params, signal) => {
+      if (
+        params.id === "manual_revisions" ||
+        params.id === "manual_revision_experience" ||
+        params.id === "manual_revision_latest" ||
+        params.id.startsWith("mr_")
+      ) {
+        const text = await executeManualRevisionRead(
+          ctx.input.manualRevisionReader,
+          { ...params, signal },
+          ctx.input.promptLocale
+        );
+        const key = `manual:${params.id}:${params.range ?? ""}:${params.max_chars ?? ""}`;
+        const fingerprint = createHash("sha256").update(text).digest("hex");
+        if (ctx.retainedReads.get(key)?.fingerprint === fingerprint)
+          return textResult(
+            ctx.input.promptLocale === "en-US"
+              ? "Unchanged since the last read. See the earlier result."
+              : "自上次读取后未变化，原文仍在上文。"
+          );
+        ctx.retainedReads.set(key, { fingerprint, toolCallId });
+        return textResult(text);
+      }
       const normalized: string[] = [];
       const range =
         params.range ?? (params.max_chars !== undefined ? "head" : "full");

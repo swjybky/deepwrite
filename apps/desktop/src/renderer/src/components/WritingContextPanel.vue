@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { wm } from "../i18n/weMedia";
 import { createScopedTranslator } from "../i18n";
 import { computed, ref, watch } from "vue";
 import {
@@ -65,7 +66,11 @@ const contextLabels = {
   short: "shortStoryContext",
   long: "novelContext"
 } as const;
-const label = computed(() => t(contextLabels[props.workspaceType]));
+const label = computed(() =>
+  props.workspaceType === "wemedia"
+    ? wm("context")
+    : t(contextLabels[props.workspaceType])
+);
 
 watch(
   () => props.content,

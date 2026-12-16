@@ -13,8 +13,10 @@ import type {
   AgentTeamModelChoice
 } from "@deepwrite/contracts";
 import {
+  WEMEDIA_AGENT_SUBAGENT_MAX_COUNT,
   ACADEMIC_AGENT_SUBAGENT_MAX_COUNT,
   AGENT_TEAM_PROFILE_NAME_MAX_LENGTH,
+  WeMediaAgentIdSchema,
   AcademicAgentIdSchema,
   AgentTeamBookBindingInputSchema,
   AgentTeamCatalogSnapshotSchema,
@@ -36,6 +38,7 @@ import {
   activeAgentTeams,
   activeAgentTeamsParallel,
   withoutAgentTeamBindings,
+  type WeMediaAgentId,
   type AcademicAgentId,
   type AgentTeamBookBindingInput,
   type AgentTeamBookBindings,
@@ -104,9 +107,13 @@ export class AgentTeamConfigStore {
     });
   }
 
-  private seedMissingDefaultTeams(snapshot: AgentTeamCatalogSnapshot): boolean {
+  private seedMissingDefaultTeams(
+    snapshot: AgentTeamCatalogSnapshot,
+    fromVersion = 0
+  ): boolean {
     let changed = false;
-    for (const workspaceType of ["academic", "mystery"] as const) {
+    for (const workspaceType of ["academic", "wemedia", "mystery"] as const) {
+      if (fromVersion >= 6 && workspaceType !== "wemedia") continue;
       if (snapshot.teams.some((team) => team.workspaceType === workspaceType)) {
         continue;
       }
@@ -207,7 +214,10 @@ export class AgentTeamConfigStore {
       const seeded =
         (typeof version !== "number" ||
           version < AGENT_TEAM_CATALOG_DISK_VERSION) &&
-        this.seedMissingDefaultTeams(upgraded);
+        this.seedMissingDefaultTeams(
+          upgraded,
+          typeof version === "number" ? version : 0
+        );
       if (seeded) {
         this.sortBuiltinsLast(upgraded);
       }
@@ -626,20 +636,26 @@ export class AgentTeamConfigStore {
   async resolve(
     workspaceType: AgentTeamWorkspaceType,
     rawParentAgentId:
-      WorkspaceAgentId | LongAgentId | AcademicAgentId | MysteryAgentId,
+      | WorkspaceAgentId
+      | LongAgentId
+      | WeMediaAgentId
+      | AcademicAgentId
+      | MysteryAgentId,
     bookId?: string
   ): Promise<AgentTeamRoster & { parallelSubagents: boolean }> {
     const active = activeAgentTeams(await this.list(), workspaceType, bookId);
     const parentAgentId =
       workspaceType === "long"
         ? LongAgentIdSchema.parse(rawParentAgentId)
-        : workspaceType === "academic"
-          ? AcademicAgentIdSchema.parse(rawParentAgentId)
-          : workspaceType === "mystery"
-            ? MysteryAgentIdSchema.parse(rawParentAgentId)
-            : workspaceType === "script"
-              ? ScriptWorkspaceAgentIdSchema.parse(rawParentAgentId)
-              : ShortWorkspaceAgentIdSchema.parse(rawParentAgentId);
+        : workspaceType === "wemedia"
+          ? WeMediaAgentIdSchema.parse(rawParentAgentId)
+          : workspaceType === "academic"
+            ? AcademicAgentIdSchema.parse(rawParentAgentId)
+            : workspaceType === "mystery"
+              ? MysteryAgentIdSchema.parse(rawParentAgentId)
+              : workspaceType === "script"
+                ? ScriptWorkspaceAgentIdSchema.parse(rawParentAgentId)
+                : ShortWorkspaceAgentIdSchema.parse(rawParentAgentId);
     const { members, usage } = activeAgentTeamRoster(active, parentAgentId);
     if (active.source === "bound" && members.length === 0) {
       throw new Error(
@@ -647,9 +663,11 @@ export class AgentTeamConfigStore {
       );
     }
     const maxCount =
-      workspaceType === "academic"
-        ? ACADEMIC_AGENT_SUBAGENT_MAX_COUNT
-        : SHORT_AGENT_SUBAGENT_MAX_COUNT;
+      workspaceType === "wemedia"
+        ? WEMEDIA_AGENT_SUBAGENT_MAX_COUNT
+        : workspaceType === "academic"
+          ? ACADEMIC_AGENT_SUBAGENT_MAX_COUNT
+          : SHORT_AGENT_SUBAGENT_MAX_COUNT;
     if (members.length > maxCount) {
       throw new Error(
         `本作品绑定的团队合计 ${members.length} 个成员，超过单次运行 ${maxCount} 个的上限，请减少绑定的团队或关闭部分成员。`

@@ -43,3 +43,18 @@
   pointer-events: none;
   color: var(--text-tertiary);
 }
+
+.editable-markdown-document > .is-manual-revised {
+  position: relative;
+}
+.editable-markdown-document > .is-manual-revised::before {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: -12px;
+  width: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  pointer-events: none;
+  content: "";
+}

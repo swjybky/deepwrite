@@ -347,3 +347,14 @@ export function skillIdsToByKind(
   }
   return result;
 }
+
+export const WEMEDIA_BOOK_GENRES = [
+  "行业分析",
+  "观点评论",
+  "干货教程",
+  "人物故事",
+  "产品评测",
+  "其他"
+] as const;
+export const WeMediaBookGenreSchema = z.enum(WEMEDIA_BOOK_GENRES);
+export type WeMediaBookGenre = z.infer<typeof WeMediaBookGenreSchema>;

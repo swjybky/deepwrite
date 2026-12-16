@@ -39,10 +39,12 @@ export async function manageTeamPresetMember(
   assertNoActiveRun(context);
   const team = await requireTeam(context, input.teamId);
   assertWritableTeam(team);
-  if (team.workspaceType === "academic")
+  if (team.workspaceType === "academic" || team.workspaceType === "wemedia")
     throw new ExternalControlError(
       "external.invalid_input",
-      "学术团队不支持 DW 预设成员。"
+      team.workspaceType === "wemedia"
+        ? "自媒体团队不支持 DW 预设成员。"
+        : "学术团队不支持 DW 预设成员。"
     );
   const settings = structuredClone(team.settings);
   const memberTeams: {

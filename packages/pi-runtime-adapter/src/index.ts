@@ -3,6 +3,16 @@ export {
   skillEntryShortName
 } from "./resolve-attached-skill";
 export {
+  buildWeMediaWorkspaceTools,
+  createWeMediaWorkspaceToolSharedState,
+  createWeMediaWritingReader,
+  isWeMediaWorkspaceToolDetails,
+  type BuildWeMediaWorkspaceToolsInput,
+  type WeMediaToolDetails,
+  type WeMediaWorkspaceToolSharedState,
+  type WeMediaWritingReader
+} from "./wemedia-agent-tools";
+export {
   buildAcademicWorkspaceTools,
   createAcademicWorkspaceToolSharedState,
   createAcademicWritingReader,

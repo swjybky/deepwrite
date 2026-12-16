@@ -9,6 +9,8 @@ import {
   MysteryWriteAgentsMdResultSchema,
   MysteryWriteDocumentResultSchema,
   SCRIPT_BOOK_GENRES,
+  WeMediaBookGenreSchema,
+  WEMEDIA_BOOK_GENRES,
   SaveDocumentResultSchema,
   ScriptBookGenreSchema,
   createShortWorkspaceContentRevision,
@@ -161,6 +163,11 @@ async function createWork(
     return { id, title };
   }
   const genre = requireField(input.genre, "create", "genre");
+  if (type === "wemedia" && !WeMediaBookGenreSchema.safeParse(genre).success)
+    throw new ExternalControlError(
+      "external.invalid_input",
+      "自媒体文体裁可选" + WEMEDIA_BOOK_GENRES.join("、")
+    );
   if (type === "mystery" && !MysteryBookGenreSchema.safeParse(genre).success) {
     throw new ExternalControlError(
       "external.invalid_input",
@@ -168,6 +175,7 @@ async function createWork(
     );
   }
   if (
+    type !== "wemedia" &&
     type !== "long" &&
     type !== "mystery" &&
     !ScriptBookGenreSchema.safeParse(genre).success
@@ -179,13 +187,15 @@ async function createWork(
   }
   const created = await runCommand(
     context,
-    type === "long"
-      ? "long.createBook"
-      : type === "mystery"
-        ? "mystery.createBook"
-        : type === "script"
-          ? "catalog.createScriptBook"
-          : "catalog.createShortBook",
+    type === "wemedia"
+      ? "catalog.createWeMediaBook"
+      : type === "long"
+        ? "long.createBook"
+        : type === "mystery"
+          ? "mystery.createBook"
+          : type === "script"
+            ? "catalog.createScriptBook"
+            : "catalog.createShortBook",
     { title, genre },
     ANY_PAYLOAD
   );

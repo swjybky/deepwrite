@@ -15,7 +15,8 @@ interface RightPanePreferencesStorage {
 
 export interface RightPaneBookDocument {
   domain: string;
-  workspaceType?: "short" | "script" | "long" | "academic" | "mystery";
+  workspaceType?:
+    "short" | "script" | "long" | "academic" | "wemedia" | "mystery";
   workspaceId?: string;
 }
 
@@ -39,6 +40,7 @@ export function rightPanePreferenceKey(
     (document.workspaceType !== "short" &&
       document.workspaceType !== "script" &&
       document.workspaceType !== "long" &&
+      document.workspaceType !== "wemedia" &&
       document.workspaceType !== "academic" &&
       document.workspaceType !== "mystery") ||
     !document.workspaceId?.trim()

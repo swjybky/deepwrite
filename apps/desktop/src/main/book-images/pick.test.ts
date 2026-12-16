@@ -21,7 +21,12 @@ import {
 import { withBookImageCommands } from "../../utilities/book-images/commands";
 import type { FolderCatalogStore } from "../../utilities/folder-catalog-store";
 import type { LongWorkspaceService } from "../../utilities/long-workspace-service";
-import { prepareBookImage, pickBookImages } from "./pick";
+import {
+  importBookImageBuffers,
+  prepareBookImageBuffer,
+  prepareBookImage,
+  pickBookImages
+} from "./pick";
 import { IMAGE_PNG } from "../image/image.test-support";
 const { showOpenDialog, createFromBuffer } = vi.hoisted(() => ({
   showOpenDialog: vi.fn(),
@@ -103,6 +108,21 @@ describe("book image import validation", () => {
     showOpenDialog.mockResolvedValueOnce({
       canceled: false,
       filePaths: [valid, invalid]
+    });
+    const pasted = await importBookImageBuffers(
+      {
+        book,
+        images: [
+          { name: "paste.png", bytes: new Uint8Array(IMAGE_PNG) },
+          { name: "bad", bytes: new Uint8Array([1]) }
+        ]
+      },
+      core
+    );
+    expect(pasted).toMatchObject({
+      status: "saved",
+      images: [{ alt: "paste" }],
+      rejected: [{ name: "bad", code: "book_image.unsupported_format" }]
     });
     const result = await pickBookImages(null, { book }, core);
     expect(result).toMatchObject({
@@ -273,4 +293,56 @@ describe("book image import validation", () => {
     });
     expect(core).not.toHaveBeenCalled();
   });
+});
+
+it("validates pasted PNG, JPEG and WebP buffers before any Core write", async () => {
+  const jpeg = Buffer.from([255, 216, 255, 224, 0, 2, 255, 217]);
+  expect(
+    await prepareBookImageBuffer(jpeg, "photo.png", decoder())
+  ).toMatchObject({ ext: "jpg", bytes: jpeg.toString("base64") });
+  expect(
+    await prepareBookImageBuffer(IMAGE_PNG, "paste.png", decoder(8192))
+  ).toMatchObject({ ext: "png", bytes: IMAGE_PNG.toString("base64") });
+  expect(
+    await prepareBookImageBuffer(
+      Buffer.from("RIFFxxxxWEBP"),
+      "photo.webp",
+      decoder()
+    )
+  ).toMatchObject({ ext: "png", bytes: IMAGE_PNG.toString("base64") });
+  await expect(
+    prepareBookImageBuffer(IMAGE_PNG, "large", decoder(8193))
+  ).rejects.toMatchObject({ code: "book_image.invalid_dimensions" });
+  await expect(
+    prepareBookImageBuffer(
+      Buffer.alloc(BOOK_IMAGE_MAX_BYTES + 1),
+      "large",
+      decoder()
+    )
+  ).rejects.toMatchObject({ code: "book_image.too_large" });
+  const book = { projectType: "wemedia" as const, projectId: "book_1" };
+  const core = vi.fn();
+  await expect(
+    importBookImageBuffers(
+      {
+        book,
+        images: Array.from({ length: 11 }, () => ({
+          name: "pic",
+          bytes: IMAGE_PNG
+        }))
+      },
+      core
+    )
+  ).rejects.toThrow();
+  expect(
+    await importBookImageBuffers(
+      { book, images: [{ name: "bad.gif", bytes: Buffer.from("GIF89a") }] },
+      core
+    )
+  ).toMatchObject({
+    status: "saved",
+    images: [],
+    rejected: [{ code: "book_image.unsupported_format" }]
+  });
+  expect(core).not.toHaveBeenCalled();
 });

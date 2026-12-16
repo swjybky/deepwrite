@@ -20,6 +20,7 @@ const props = withDefaults(
     documentKey?: string | undefined;
     resolveImage?: ((path: string) => string | undefined) | undefined;
     annotateHeadings?: boolean;
+    revisedParagraphIndices?: readonly number[] | undefined;
     maxLength?: number | undefined;
     emptyText?: string | undefined;
   }>(),

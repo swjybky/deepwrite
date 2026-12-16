@@ -9,7 +9,10 @@ import {
   BUILTIN_MATERIAL_GROUP_BASIC_LONG_ID,
   BUILTIN_SKILL_BASIC_LONG_TEAM_OPS_ID
 } from "@deepwrite/contracts";
-import { FolderCatalogStore } from "./folder-catalog-store";
+import {
+  FolderCatalogBuiltinReadOnlyError,
+  FolderCatalogStore
+} from "./folder-catalog-store";
 import { LibraryManagementService } from "./library-management-service";
 import { LongWorkspaceService } from "./long-workspace-service";
 import { MaterialQueryService } from "./material-query-service";
@@ -280,13 +283,22 @@ describe("FolderCatalogStore built-in basic-long libraries", () => {
     ).rejects.toThrow("只读");
     await expect(
       store.createLibraryEntry({
+        domain: "material",
+        libraryId: BUILTIN_MATERIAL_BASIC_LONG_PLOT_ID,
+        stageId: "pacing",
+        title: "新增内置素材",
+        content: "内容"
+      })
+    ).rejects.toBeInstanceOf(FolderCatalogBuiltinReadOnlyError);
+    await expect(
+      store.createLibraryEntry({
         domain: "skill",
         libraryId: BUILTIN_SKILL_BASIC_LONG_TEAM_OPS_ID,
         stageId: "draft",
         title: "新增内置技能",
         content: "内容"
       })
-    ).rejects.toThrow("只读");
+    ).rejects.toBeInstanceOf(FolderCatalogBuiltinReadOnlyError);
     await expect(
       store.importLibraryEntries({
         domain: "material",

@@ -1,3 +1,7 @@
+import {
+  executeManualRevisionRead,
+  type ManualRevisionReader
+} from "../manual-revision-read";
 import { createHash, randomBytes } from "node:crypto";
 import type {
   AgentTool,
@@ -136,6 +140,7 @@ export interface BuildMysteryWorkspaceToolsInput {
   sessionId: string;
   runId: string;
   writeApprovalMode: AgentWriteApprovalMode;
+  manualRevisionReader?: ManualRevisionReader | undefined;
   attachedSkills?: readonly LoadSkillCandidate[] | undefined;
   attachedMaterials?: readonly AttachedMaterial[] | undefined;
   queryMaterials?: MaterialQueryRunner | undefined;
@@ -722,7 +727,7 @@ function buildReadTool(
     name: "read",
     label: "读取剧本杀文档",
     description:
-      "按对象类型与稳定 id 读取剧本杀文档。role 须传 role_id(或 id) 与 document=profile|pitch；player_act 须传 role_id、act_id 与 document=brief|body。支持 range=head|tail + max_chars（1–8000），或 offset/limit 分段读取；片段不授予覆盖编辑凭据。",
+      "按对象类型与稳定 id 读取剧本杀文档。manual_revision 配 list、experience、latest 或记录 id。role 须传 role_id(或 id) 与 document=profile|pitch；player_act 须传 role_id、act_id 与 document=brief|body。支持 range=head|tail + max_chars（1–8000），或 offset/limit 分段读取；片段不授予覆盖编辑凭据。",
     parameters: Type.Object(
       {
         kind: StringEnum([
@@ -733,7 +738,8 @@ function buildReadTool(
           "clue_round",
           "public_doc",
           "dm_manual",
-          "agents_md"
+          "agents_md",
+          "manual_revision"
         ] as const),
         id: Type.Optional(Type.String()),
         role_id: Type.Optional(Type.String()),
@@ -749,6 +755,14 @@ function buildReadTool(
       { additionalProperties: false }
     ),
     execute: async (_toolCallId, params, signal) => {
+      if (params.kind === "manual_revision")
+        return textResult(
+          await executeManualRevisionRead(
+            ctx.input.manualRevisionReader,
+            { ...params, signal },
+            ctx.input.promptLocale
+          )
+        );
       const target = resolveMysteryDocumentTarget(params);
       const { effectiveIndex } = await ctx.loadEffectiveIndex(signal);
       const title = mysteryDocumentTitle(
@@ -1380,10 +1394,16 @@ function buildMysteryLoadSkillTool(
       const name = String(params.name ?? "");
       const attached = input.attachedSkills ?? [];
       const isReadable = (item: LoadSkillCandidate): boolean =>
-        item.kind !== undefined && allowed.has(item.kind);
+        item.kind === "builtin" ||
+        (item.kind !== undefined && allowed.has(item.kind));
       const result = resolveAttachedSkill(name, attached, isReadable);
       return textResult(
-        formatLoadSkillToolResult(name, result, attached.filter(isReadable))
+        formatLoadSkillToolResult(
+          name,
+          result,
+          attached.filter(isReadable),
+          input.promptLocale === "en-US"
+        )
       );
     }
   });

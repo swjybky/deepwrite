@@ -25,7 +25,10 @@ import {
   readCatalogIndex
 } from "./work-read-tools";
 
-type CreativeIndexBook = Exclude<CatalogIndexBook, { bookType: "academic" }>;
+type CreativeIndexBook = Exclude<
+  CatalogIndexBook,
+  { bookType: "academic" | "wemedia" }
+>;
 
 export function findCreativeBook(
   books: readonly CatalogIndexBook[],
@@ -34,6 +37,7 @@ export function findCreativeBook(
   const book = books.find(({ id }) => id === workId);
   if (
     book?.bookType === "academic" ||
+    book?.bookType === "wemedia" ||
     isLongWorkId(workId) ||
     isMysteryWorkId(workId)
   ) {
@@ -194,7 +198,7 @@ export async function manageCatalogStructure(
       mutation.type === "delete" &&
       index.books.some(
         (item) =>
-          item.bookType !== "academic" &&
+          "plotStages" in item &&
           item.plotStages.some(({ id }) => id === mutation.stageId) &&
           !item.plotStages.some(
             ({ id, enabled }) => enabled && id !== mutation.stageId

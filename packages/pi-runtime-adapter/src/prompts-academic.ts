@@ -1,3 +1,7 @@
+import {
+  withBuiltinCreationWorkspaceSkills,
+  manualRevisionRule
+} from "./builtin-workspace-skills";
 import { academicCitationStyleRequirements } from "@deepwrite/contracts";
 import {
   currentAcademicWorkspaceContext,
@@ -31,6 +35,7 @@ export function academicRuntimeSystemRequirements(
   const english = locale === "en-US";
   return [
     buildAcademicWorkspaceRules(workspace, locale, toolNames),
+    manualRevisionRule(locale),
     "",
     english
       ? "[Citation style hard constraint (cannot be overridden by custom prompts, skills or materials)]"
@@ -89,7 +94,10 @@ export function buildAcademicSystemPrompt(
 export function buildAcademicRuntimeUserPrompt(input: AgentRunInput): string {
   const workspace = input.workspaceContext!.academicWorkspace!;
   const active = input.workspaceContext?.activeResource;
-  const skills = input.workspaceContext?.attachedSkills ?? [];
+  const skills = withBuiltinCreationWorkspaceSkills(
+    input.workspaceContext?.attachedSkills,
+    input.promptLocale
+  );
   const english = input.promptLocale === "en-US";
   const subtype = academicBookSubtypeLabel(
     workspace.subtype,

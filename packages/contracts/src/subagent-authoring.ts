@@ -5,6 +5,7 @@ import {
   SHORT_AGENT_SUBAGENT_NAME_MAX_LENGTH,
   SHORT_AGENT_SUBAGENT_SYSTEM_PROMPT_MAX_LENGTH
 } from "./agent-team";
+import { WeMediaAgentIdSchema } from "./wemedia-agent-settings";
 import { AcademicAgentIdSchema } from "./academic-agent-settings";
 import { LongAgentIdSchema } from "./long-workspace";
 import { WorkspaceAgentIdSchema } from "./workspace";
@@ -50,6 +51,7 @@ export const SUBAGENT_AUTHORING_OUTPUT_MODE_LABELS: Record<
 const SubagentAuthoringParentAgentIdSchema = z.union([
   WorkspaceAgentIdSchema,
   LongAgentIdSchema,
+  WeMediaAgentIdSchema,
   AcademicAgentIdSchema
 ]);
 export type SubagentAuthoringParentAgentId = z.infer<

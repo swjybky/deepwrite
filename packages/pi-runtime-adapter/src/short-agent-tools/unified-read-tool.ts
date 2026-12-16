@@ -1,3 +1,4 @@
+import { executeManualRevisionRead } from "../manual-revision-read";
 import { assertWritingDocumentAvailable } from "./settlement";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { StringEnum } from "../string-enum";
@@ -267,7 +268,15 @@ export function buildShortUnifiedReadTool(
       },
       { additionalProperties: false }
     ),
-    execute: async (_toolCallId, params) => {
+    execute: async (_toolCallId, params, signal) => {
+      if (params.kind === "manual_revision")
+        return textResult(
+          await executeManualRevisionRead(
+            input.manualRevisionReader,
+            { ...params, signal },
+            input.promptLocale
+          )
+        );
       assertWritingDocumentAvailable(input, sharedState, "");
       const partial = params.offset !== undefined || params.limit !== undefined;
       if (partial && (params.kind === "workspace" || params.kind === "draft")) {

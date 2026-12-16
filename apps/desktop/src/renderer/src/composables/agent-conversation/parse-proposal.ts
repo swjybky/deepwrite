@@ -1,4 +1,6 @@
 import {
+  MANUAL_REVISION_WORKSPACES,
+  WeMediaMutationTargetSchema,
   AcademicMutationTargetSchema,
   LibraryStructurePlanSchema
 } from "@deepwrite/contracts/renderer";
@@ -93,6 +95,35 @@ export function parseStoredEditProposal(
   ) {
     return undefined;
   }
+  const experience = value.manualRevisionExperienceTarget;
+  let manualRevisionExperienceTarget: AgentEditProposal["manualRevisionExperienceTarget"];
+  if (value.stageId === "manual-experience" || experience !== undefined) {
+    if (
+      value.stageId !== "manual-experience" ||
+      !isRecord(experience) ||
+      typeof value.baseText !== "string" ||
+      experience.bookId !== value.workspaceId ||
+      !Array.isArray(experience.sourceRecordIds) ||
+      !experience.sourceRecordIds.every(
+        (id) => typeof id === "string" && /^mr_[A-Za-z0-9_-]{4,80}$/u.test(id)
+      ) ||
+      (experience.baseUpdatedAt !== undefined &&
+        !validDate(experience.baseUpdatedAt))
+    )
+      return undefined;
+    const workspace = MANUAL_REVISION_WORKSPACES.find(
+      (item) => item === experience.workspace
+    );
+    if (!workspace) return undefined;
+    manualRevisionExperienceTarget = {
+      workspace,
+      bookId: value.workspaceId,
+      sourceRecordIds: [...experience.sourceRecordIds],
+      ...(typeof experience.baseUpdatedAt === "string"
+        ? { baseUpdatedAt: experience.baseUpdatedAt }
+        : {})
+    };
+  }
   const parsedStructure = LibraryStructurePlanSchema.safeParse(
     value.libraryStructureTarget
   );
@@ -112,6 +143,15 @@ export function parseStoredEditProposal(
     value.longPlotDesignTarget
   );
   const longDraftTarget = parseStoredLongDraftTarget(value.longDraftTarget);
+  const wemediaMutationTarget =
+    value.stageId === "wemedia"
+      ? WeMediaMutationTargetSchema.safeParse(value.wemediaMutationTarget).data
+      : undefined;
+  if (
+    (value.stageId === "wemedia" && !wemediaMutationTarget) ||
+    (value.stageId !== "wemedia" && value.wemediaMutationTarget !== undefined)
+  )
+    return undefined;
   const academicMutationTarget =
     value.stageId === "academic"
       ? AcademicMutationTargetSchema.safeParse(value.academicMutationTarget)
@@ -214,6 +254,9 @@ export function parseStoredEditProposal(
   }
   return {
     id: value.id,
+    ...(manualRevisionExperienceTarget && typeof value.baseText === "string"
+      ? { manualRevisionExperienceTarget, baseText: value.baseText }
+      : {}),
     ...(value.laneId === undefined ? {} : { laneId: value.laneId }),
     ...(value.generation === undefined
       ? {}
@@ -276,6 +319,20 @@ export function parseStoredEditProposal(
         }
       : {}),
     ...(libraryStructureTarget ? { libraryStructureTarget } : {}),
+    ...(wemediaMutationTarget
+      ? {
+          wemediaMutationTarget,
+          ...(nonnegativeInteger(value.wemediaBaseProjectRevision)
+            ? { wemediaBaseProjectRevision: value.wemediaBaseProjectRevision }
+            : {}),
+          ...(nonnegativeInteger(value.wemediaAppliedProjectRevision)
+            ? {
+                wemediaAppliedProjectRevision:
+                  value.wemediaAppliedProjectRevision
+              }
+            : {})
+        }
+      : {}),
     ...(academicMutationTarget ? { academicMutationTarget } : {}),
     ...(academicBaseProjectRevision === undefined
       ? {}

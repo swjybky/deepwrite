@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { lstat, readdir, readFile, realpath } from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
 import {
-  AcademicBookSchema,
   BookProjectManifestSchema,
   BookSchema,
   LongProjectManifestSchema,
@@ -822,9 +821,5 @@ export async function getLocalBackupInventory(
 }
 
 export function validateExistingBookSchemaForBackup(book: unknown): void {
-  if (isRecord(book) && book.bookType === "academic") {
-    AcademicBookSchema.parse(book);
-  } else {
-    BookSchema.parse(book);
-  }
+  BookSchema.parse(book);
 }

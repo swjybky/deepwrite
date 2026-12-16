@@ -12,8 +12,10 @@ const bookImageContextKey: InjectionKey<
 
 export function provideBookImageContext(
   source: () => BookImageContext | undefined
-): void {
-  provide(bookImageContextKey, computed(source));
+) {
+  const context = computed(source);
+  provide(bookImageContextKey, context);
+  return context;
 }
 
 export function useBookImageContext() {
@@ -32,8 +34,7 @@ export function resolveBookImageUrl(
   return `deepwrite-book-image://asset/${projectType}/${encodeURIComponent(projectId)}/${encodeURIComponent(path.slice("images/".length))}`;
 }
 
-export function useBookImageResolver() {
-  const context = useBookImageContext();
+export function useBookImageResolver(context = useBookImageContext()) {
   return computed(() => {
     const current = context.value;
     return current

@@ -2,12 +2,18 @@ import { z } from "zod";
 import { ChatAssistantProjectRefSchema } from "./chat-assistant-base";
 import { EnvelopeBaseSchema } from "./envelope";
 
-import { BOOK_IMAGE_PATH_PATTERN } from "./renderer-primitives";
+export {
+  BOOK_IMAGE_MAX_BYTES,
+  BOOK_IMAGE_MAX_SELECTION
+} from "./renderer-primitives";
+import {
+  BOOK_IMAGE_MAX_BYTES,
+  BOOK_IMAGE_MAX_SELECTION,
+  BOOK_IMAGE_PATH_PATTERN
+} from "./renderer-primitives";
 export { isBookImagePath, parseBookImageLine } from "./renderer-primitives";
 
-export const BOOK_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 export const BOOK_IMAGE_MAX_DIMENSION = 8192;
-export const BOOK_IMAGE_MAX_SELECTION = 10;
 export const BOOK_IMAGE_EXPORT_MAX_BYTES = 512 * 1024 * 1024;
 
 // References are always relative to the book root, never the Markdown file.
@@ -112,7 +118,31 @@ export const BookImagesResolveResultSchema = z
 export type BookImagesResolveResult = z.infer<
   typeof BookImagesResolveResultSchema
 >;
+export const BookImagesImportBuffersInputSchema =
+  BookImagesPickInputSchema.extend({
+    images: z
+      .array(
+        z.strictObject({
+          name: z.string().trim().min(1).max(512),
+          bytes: z
+            .instanceof(Uint8Array)
+            .refine(
+              (bytes) => bytes.byteLength <= BOOK_IMAGE_MAX_BYTES,
+              "Image exceeds 20 MB."
+            )
+        })
+      )
+      .min(1)
+      .max(BOOK_IMAGE_MAX_SELECTION)
+  });
+export type BookImagesImportBuffersInput = z.infer<
+  typeof BookImagesImportBuffersInputSchema
+>;
 export const BookImagesCommandSchemas = [
+  EnvelopeBaseSchema.extend({
+    type: z.literal("bookImages.importBuffers"),
+    payload: BookImagesImportBuffersInputSchema
+  }),
   EnvelopeBaseSchema.extend({
     type: z.literal("bookImages.pick"),
     payload: BookImagesPickInputSchema
@@ -127,5 +157,8 @@ export const BookImagesCommandSchemas = [
   })
 ] as const;
 export interface BookImagesApi {
+  importBuffers(
+    input: BookImagesImportBuffersInput
+  ): Promise<BookImagesPickResult>;
   pick(input: BookImagesPickInput): Promise<BookImagesPickResult>;
 }

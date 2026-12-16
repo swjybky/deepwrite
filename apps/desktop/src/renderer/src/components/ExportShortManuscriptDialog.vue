@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { wm } from "../i18n/weMedia";
 import { createScopedTranslator, locale } from "../i18n";
 import { computed, inject, ref, watch } from "vue";
 import { SHORT_MANUSCRIPT_PREVIEW_KEY } from "../composables/shortManuscriptPreviewContext";
@@ -18,7 +19,7 @@ const props = defineProps<{
   open: boolean;
   bookTitle: string;
   bookId?: string;
-  workspaceType?: "short" | "script";
+  workspaceType?: "short" | "script" | "wemedia";
   submitting?: boolean;
 }>();
 
@@ -168,11 +169,13 @@ async function submit(): Promise<void> {
     <template v-if="exportCategory === 'publish' || !bookId">
       <ExportScopeNotice
         :description="
-          t(
-            workspaceType === 'script'
-              ? 'exportsAllEpisodeManuscriptsOnlyExcludingCharacterStatePlot'
-              : 'exportsTheIntroductionAndAllManuscriptSectionsOnlyExcluding'
-          )
+          workspaceType === 'wemedia'
+            ? wm('exportScope')
+            : t(
+                workspaceType === 'script'
+                  ? 'exportsAllEpisodeManuscriptsOnlyExcludingCharacterStatePlot'
+                  : 'exportsTheIntroductionAndAllManuscriptSectionsOnlyExcluding'
+              )
         "
         :detail="t('imageExportDescription')"
       />

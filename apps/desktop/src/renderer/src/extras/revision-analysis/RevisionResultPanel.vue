@@ -20,7 +20,9 @@ const emit = defineEmits<{
 const c = props.controller;
 const libraryId = ref("");
 const libraries = computed(() =>
-  (props.catalogSnapshot?.skills ?? []).filter((l) => !l.isBuiltin)
+  (props.catalogSnapshot?.skills ?? []).filter(
+    (library) => !library.isBuiltin && !library.isUnbound
+  )
 );
 const saved = computed(() => c.savedKey.value === c.skillKey());
 watch(c.result, (result, previous) => {

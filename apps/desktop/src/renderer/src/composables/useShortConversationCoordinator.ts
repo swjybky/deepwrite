@@ -1,3 +1,4 @@
+import { wm } from "../i18n/weMedia";
 import { builtinAgentLabel } from "../i18n/builtinLabels";
 import { academicTreeT } from "../components/academic/academicTreeLabels";
 import { formatError } from "../i18n/errors";
@@ -52,6 +53,7 @@ const t = createScopedTranslator("workspace");
 function composerStageLabel(
   descriptor: ShortConversationDocumentDescriptor
 ): string {
+  if (descriptor.workspaceType === "wemedia") return descriptor.title;
   if (descriptor.workspaceType === "academic") {
     if (descriptor.academicZone === "foundation")
       return academicTreeT("zoneFoundation");
@@ -133,6 +135,7 @@ export interface ShortConversationCoordinatorOptions {
     leftCollapsed: Readonly<Ref<boolean>>;
     rightCollapsed: Readonly<Ref<boolean>>;
     clearEditorSelectionReferences(): void;
+    flushBookDrafts?(id: string): Promise<boolean>;
     contextDocuments(): WorkspaceDocument[];
     ensureDocumentsLoaded(
       documents: readonly WorkspaceDocument[]
@@ -319,9 +322,10 @@ export function useShortConversationCoordinator(
     dispatch: (request) => sendMessage([], request)
   });
   const activeAgentId = computed<
-    WorkspaceAgentId | AcademicAgentId | undefined
+    WorkspaceAgentId | AcademicAgentId | "wemedia" | undefined
   >(() => {
     const descriptor = activeDescriptor.value;
+    if (descriptor.workspaceType === "wemedia") return "wemedia";
     if (descriptor.workspaceType === "academic") {
       return "academic";
     }
@@ -347,7 +351,9 @@ export function useShortConversationCoordinator(
   const activeShortAgentProfile = computed(() => {
     const descriptor = activeDescriptor.value;
     const agentId = activeAgentId.value;
-    return agentId && descriptor.workspaceType !== "academic"
+    return agentId &&
+      descriptor.workspaceType !== "wemedia" &&
+      descriptor.workspaceType !== "academic"
       ? options.profiles.workspaceAgents.value
           .find(
             ({ workspaceType }) => workspaceType === descriptor.workspaceType
@@ -356,9 +362,11 @@ export function useShortConversationCoordinator(
       : undefined;
   });
   const activeAcademicAgentProfile = computed(() =>
-    activeDescriptor.value.workspaceType === "academic"
-      ? settingsStore.academicAgentSettings.agents[0]
-      : undefined
+    activeDescriptor.value.workspaceType === "wemedia"
+      ? settingsStore.wemediaAgentSettings.agents[0]
+      : activeDescriptor.value.workspaceType === "academic"
+        ? settingsStore.academicAgentSettings.agents[0]
+        : undefined
   );
   const activeLibraryAgentProfile = computed(() => {
     const domain = activeLibraryDomain.value;
@@ -413,7 +421,10 @@ export function useShortConversationCoordinator(
         t("shortConversationCoordinator.noResourceSelected"),
       stageLabel: composerStageLabel(descriptor),
       agentLabel: activeAcademicAgentProfile.value
-        ? builtinAgentLabel("academic", activeAcademicAgentProfile.value.label)
+        ? builtinAgentLabel(
+            activeAcademicAgentProfile.value.workspaceType,
+            activeAcademicAgentProfile.value.label
+          )
         : activeShortAgentProfile.value
           ? builtinAgentLabel(
               descriptor.workspaceType === "script" ? "script" : "short",
@@ -427,11 +438,13 @@ export function useShortConversationCoordinator(
             : t("agentActivityDescriptors.agentConversation"),
       agentId,
       agentWorkspaceType:
-        descriptor.workspaceType === "academic"
-          ? ("academic" as const)
-          : descriptor.workspaceType === "script"
-            ? ("script" as const)
-            : ("short" as const),
+        descriptor.workspaceType === "wemedia"
+          ? ("wemedia" as const)
+          : descriptor.workspaceType === "academic"
+            ? ("academic" as const)
+            : descriptor.workspaceType === "script"
+              ? ("script" as const)
+              : ("short" as const),
       agentBookId: descriptor.workspaceId,
       libraryDomain: activeLibraryDomain.value,
       librarySkills: activeLibraryAgentProfile.value?.readAccess.skills.map(
@@ -667,6 +680,25 @@ export function useShortConversationCoordinator(
             )
             .catch(() => undefined);
         }
+        const doc = options.resource.activeAgentDocument.value;
+        if (doc.workspaceType === "wemedia" && doc.workspaceId) {
+          const api = deepwriteApi();
+          if (api && !settingsStore.wemediaAgentLoaded)
+            await settingsStore.ensureWeMediaAgentsLoaded(() =>
+              api.wemediaAgents.list()
+            );
+          if (
+            options.resource.flushBookDrafts &&
+            !(await options.resource.flushBookDrafts(doc.workspaceId))
+          ) {
+            options.notifications.warning(wm("conflict"));
+            return;
+          }
+          if (!sendTargetIsCurrent(target)) {
+            notifyCanceledSend();
+            return;
+          }
+        }
         const readAccess = activeShortAgentProfile.value?.readAccess;
         const contextDocuments = options.resource.contextDocuments();
         const contextReady = await options.resource.ensureDocumentsLoaded(
@@ -694,7 +726,9 @@ export function useShortConversationCoordinator(
           contextSnapshot &&
           agentDocument.domain === "creation" &&
           workspaceBook &&
-          (readAccess || workspaceBook.bookType === "academic")
+          (readAccess ||
+            workspaceBook.bookType === "wemedia" ||
+            workspaceBook.bookType === "academic")
             ? buildLibraryAttachments(
                 contextSnapshot,
                 withoutMaterialBindings(workspaceBook)

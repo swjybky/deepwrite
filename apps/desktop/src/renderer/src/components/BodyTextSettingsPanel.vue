@@ -196,6 +196,16 @@ const toolbarButtons: ToolbarButtonDescriptor[] = [
     }
   },
   {
+    id: "manualEdit",
+    icon: "edit",
+    get label() {
+      return t("toolbarButtonManualEditName");
+    },
+    get description() {
+      return t("toolbarButtonManualEditDescription");
+    }
+  },
+  {
     id: "format",
     icon: "wand",
     get label() {

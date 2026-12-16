@@ -16,6 +16,7 @@ import {
   CATALOG_LIBRARY_ENTRY_MAX_CHARACTERS,
   CATALOG_LIBRARY_OVERVIEW_MAX_CHARACTERS,
   type BodyTextKind,
+  type DocumentVersionTarget,
   type EditorToolbarAiPrompt,
   type TextViewMode
 } from "@deepwrite/contracts";
@@ -83,6 +84,10 @@ import EditorPaneToggle from "./EditorPaneToggle.vue";
 import CatalogEditorFooterMeta from "./CatalogEditorFooterMeta.vue";
 import EditorDocumentMetadata from "./EditorDocumentMetadata.vue";
 import EditorSearchHighlight from "./EditorSearchHighlight.vue";
+import EditorManualEditButton from "./EditorManualEditButton.vue";
+import EditorManualEditBar from "./EditorManualEditBar.vue";
+import ManualRevisionEditorDialogs from "./ManualRevisionEditorDialogs.vue";
+import { useManualRevisionEditor } from "../composables/manualRevisionUiBridge";
 import EditableMarkdownPreview from "./EditableMarkdownPreview.vue";
 import { countDocumentCharacters } from "../utils/bookImageText";
 import {
@@ -149,7 +154,7 @@ const emit = defineEmits<{
   save: [payload: { id: string; title: string; content: string }];
   liveChange: [payload: { id: string; title: string; content: string }];
   compositionChange: [change: EditorCompositionChange];
-  formatAllBodies: [];
+  formatAllBodies: [done: () => void];
   insertSelection: [reference: EditorTextReference];
   selectSection: [sectionId: string];
   createSection: [];
@@ -210,6 +215,7 @@ const hasTextTools = computed(
     toolbarVisibility.value.redo ||
     toolbarVisibility.value.find ||
     toolbarVisibility.value.replace ||
+    manualRevision.visible.value ||
     (versionVisible.value && toolbarVisibility.value.versions) ||
     (bodyFormatVisible.value && toolbarVisibility.value.format) ||
     (floatVisible.value && toolbarVisibility.value.float) ||
@@ -415,23 +421,25 @@ watch(
 );
 
 const catalogVersions = inject(CATALOG_DOCUMENT_VERSION_PORT, null);
+const documentTarget = computed<DocumentVersionTarget | null>(() =>
+  props.versioning
+    ? props.versioning.target
+    : props.document.domain === "creation" &&
+        props.document.workspaceId &&
+        props.document.catalogDocumentId
+      ? {
+          workspace: "catalog",
+          bookId: props.document.workspaceId,
+          documentId: props.document.catalogDocumentId
+        }
+      : null
+);
 const {
   visible: versionVisible,
   open: versionOpen,
   dialogProps: versionDialogProps
 } = useEditorDocumentVersions({
-  target: () =>
-    props.versioning
-      ? props.versioning.target
-      : props.document.domain === "creation" &&
-          props.document.workspaceId &&
-          props.document.catalogDocumentId
-        ? {
-            workspace: "catalog",
-            bookId: props.document.workspaceId,
-            documentId: props.document.catalogDocumentId
-          }
-        : null,
+  target: () => documentTarget.value,
   content: () => content.value,
   title: () => title.value,
   unsaved: () => dirty.value || Boolean(props.saving),
@@ -587,13 +595,32 @@ const {
   updateContent
 });
 
+const manualRevision = useManualRevisionEditor({
+  workspace: () => props.document.workspaceType,
+  target: () => documentTarget.value,
+  documentId: () => props.document.id,
+  documentTitle: () => title.value,
+  documentPath: () => props.document.path,
+  currentText: () => content.value,
+  isComposing: () => editorComposition.isComposing.value,
+  supported: () =>
+    props.document.domain === "creation" &&
+    !!props.document.id &&
+    props.document.id !== EMPTY_WORKSPACE_DOCUMENT.id &&
+    !!props.document.workspaceType &&
+    !props.document.readOnly &&
+    props.document.draftFileKind !== "character-state" &&
+    props.document.academicDocKind !== "reference_card",
+  disabled: () => props.locked || props.document.catalogContentLoaded === false,
+  visible: () => toolbarVisibility.value.manualEdit !== false
+});
 function handleFormatBody(): void {
   if (bodyFormatDisabled.value || props.formatAllPending) return;
-  if (catalogBodyTextKind(props.document)) {
-    emit("formatAllBodies");
-    return;
-  }
-  void formatBody();
+  void manualRevision.format(() =>
+    catalogBodyTextKind(props.document)
+      ? new Promise<void>((resolve) => emit("formatAllBodies", resolve))
+      : formatBody()
+  );
 }
 
 function handleFloatDocument(): void {
@@ -941,7 +968,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <ManualRevisionEditorDialogs :session="manualRevision" />
   <DocumentVersionDialog
+    :before-restore="manualRevision.beforeRestore"
     v-if="versionOpen && versionVisible"
     v-bind="versionDialogProps"
     @close="versionOpen = false"
@@ -955,7 +984,10 @@ onBeforeUnmount(() => {
     :aria-label="t('textContent')"
   >
     <nav
-      v-if="showDraftFileTabs || $slots['related-files']"
+      v-if="
+        document.workspaceType !== 'wemedia' &&
+        (showDraftFileTabs || $slots['related-files'])
+      "
       class="editor-file-tabs-bar"
       @wheel="handleHorizontalOverflowWheel"
     >
@@ -1097,7 +1129,14 @@ onBeforeUnmount(() => {
             @format="handleFormatBody"
             @versions="versionOpen = true"
             @float="handleFloatDocument"
-          />
+          >
+            <template #manual-edit>
+              <EditorManualEditButton
+                v-if="manualRevision.visible.value"
+                v-bind="manualRevision.button.value"
+              />
+            </template>
+          </EditorTextTools>
           <EditorReadAloudButton
             v-if="showReadAloudTool"
             :state="readAloudStatus"
@@ -1158,6 +1197,10 @@ onBeforeUnmount(() => {
       />
     </div>
 
+    <EditorManualEditBar
+      v-if="manualRevision.state.value === 'recording'"
+      v-bind="manualRevision.bar.value"
+    />
     <AcademicReferenceCardBar
       v-if="document.academicDocKind === 'reference_card'"
       :document="document"
@@ -1226,6 +1269,9 @@ onBeforeUnmount(() => {
           @compositionstart="handleEditorCompositionStart"
           @compositionend="handleEditorCompositionEnd"
           @keydown="handleEditorKeydown"
+          @paste="imageInsertion.handleTransfer"
+          @dragover="imageInsertion.handleTransfer"
+          @drop="imageInsertion.handleTransfer"
           @contextmenu="handleEditorContextMenu"
           @select="refreshReadAloudSelection"
           @scroll="handleDocumentScroll"
@@ -1239,6 +1285,9 @@ onBeforeUnmount(() => {
         @scroll="handleDocumentScroll"
       >
         <EditableMarkdownPreview
+          :revised-paragraph-indices="
+            manualRevision.revisedParagraphIndices.value
+          "
           :content="content"
           :document-key="activeScrollMemoryKey"
           :editable="!editorReadOnly"

@@ -15,6 +15,10 @@ export const BUILTIN_AGENT_METADATA = {
     description:
       "统一维护世界观、人物、剧情、正文与连续性账本，按需查询、创建、修改和删除本书内容。"
   },
+  wemedia: {
+    label: "自媒体主创智能体",
+    description: "负责选题调研、提纲策划、图文撰写与事实审校。"
+  },
   academic: {
     label: "学术主创智能体",
     description:
@@ -53,4 +57,9 @@ export const DEFAULT_MYSTERY_AGENT_WELCOME_SHORTCUTS = [
   "搭建盘面与核心真相",
   "拆解时间线与视角任务卡",
   "检查全本视角泄密与时间撞车"
+] as const;
+export const DEFAULT_WEMEDIA_AGENT_WELCOME_SHORTCUTS = [
+  "一起找选题和读者切入点",
+  "拟几个标题并梳理提纲",
+  "起草正文并核查资料出处"
 ] as const;

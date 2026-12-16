@@ -152,7 +152,15 @@ export type ExternalToolUsage = z.infer<typeof ExternalToolUsageSchema>;
 
 export const ExternalWindowTargetSchema = z
   .object({
-    kind: z.enum(["short", "script", "long", "academic", "mystery", "library"]),
+    kind: z.enum([
+      "short",
+      "script",
+      "long",
+      "wemedia",
+      "academic",
+      "mystery",
+      "library"
+    ]),
     id: IdSchema
   })
   .strict();

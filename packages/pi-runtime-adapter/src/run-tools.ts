@@ -1,3 +1,17 @@
+import { buildLoadSkillTool } from "./short-agent-tools/catalog-tools";
+import {
+  creationWorkspaceBook,
+  withBuiltinCreationWorkspaceSkills
+} from "./builtin-workspace-skills";
+import { createCoreManualRevisionReader } from "./manual-revision-read";
+import { buildManualRevisionExperienceTool } from "./manual-revision-experience-tool";
+import {
+  buildWeMediaWorkspaceTools,
+  createWeMediaWorkspaceToolSharedState,
+  createWeMediaWritingReader,
+  settleWeMediaMutations
+} from "./wemedia-agent-tools";
+import { weMediaSubagentContext } from "./prompts-wemedia";
 import { createWritingReader } from "./short-agent-tools/core-reader";
 import { settleWritingMutations } from "./short-agent-tools/settlement";
 import type { AgentWriteApprovalResponse } from "@deepwrite/contracts";
@@ -95,11 +109,25 @@ export function buildRunTools(
     shortWorkspace,
     scriptWorkspace,
     longWorkspace,
+    wemediaWorkspace,
     academicWorkspace,
     mysteryWorkspace,
     libraryWorkspace,
     subagentAuthoring
   } = input.workspaceContext ?? {};
+  const book = creationWorkspaceBook(input.workspaceContext);
+  const manualRevisionReader = book
+    ? createCoreManualRevisionReader(input, book.workspace, book.bookId)
+    : undefined;
+  const creationTools = {
+    manualRevisionReader,
+    attachedSkills: book
+      ? withBuiltinCreationWorkspaceSkills(
+          input.workspaceContext?.attachedSkills,
+          input.promptLocale
+        )
+      : undefined
+  };
   // One search budget for the main agent and every subagent of this run. The
   // session exists whenever Main supplied settings; the main agent only mounts
   // it while its switch is on, and each member follows its own web search mode.
@@ -121,6 +149,13 @@ export function buildRunTools(
     longWorkspace && input.longAgentProfile
       ? createLongWorkspaceToolSharedState()
       : undefined;
+  const wemediaState = wemediaWorkspace
+    ? createWeMediaWorkspaceToolSharedState(wemediaWorkspace)
+    : undefined;
+  if (wemediaState)
+    options.onWriteApprovalSettled?.((ids, response) =>
+      settleWeMediaMutations(wemediaState, ids, response)
+    );
   const academicToolSharedState =
     academicWorkspace && input.academicAgentProfile
       ? createAcademicWorkspaceToolSharedState(academicWorkspace)
@@ -161,7 +196,7 @@ export function buildRunTools(
         workspace: scriptWorkspace,
         profile: input.scriptAgentProfile,
         writeApprovalMode: input.writeApprovalMode ?? "request-approval",
-        attachedSkills: input.workspaceContext?.attachedSkills,
+        ...creationTools,
         attachedMaterials: input.workspaceContext?.attachedMaterials,
         queryMaterials: createMaterialQueryRunner(input),
         requestUserInput,
@@ -178,7 +213,7 @@ export function buildRunTools(
           workspace: shortWorkspace,
           profile: input.agentProfile,
           writeApprovalMode: input.writeApprovalMode ?? "request-approval",
-          attachedSkills: input.workspaceContext?.attachedSkills,
+          ...creationTools,
           attachedMaterials: input.workspaceContext?.attachedMaterials,
           queryMaterials: createMaterialQueryRunner(input),
           requestUserInput,
@@ -201,12 +236,13 @@ export function buildRunTools(
   ): AgentTool[] =>
     longWorkspace && input.longAgentProfile
       ? buildLongWorkspaceTools({
+          promptLocale: input.promptLocale,
           workspace: longWorkspace,
           profile: input.longAgentProfile,
           sessionId: input.sessionId,
           runId: input.runId,
           writeApprovalMode: input.writeApprovalMode ?? "request-approval",
-          attachedSkills: input.workspaceContext?.attachedSkills,
+          ...creationTools,
           attachedMaterials: input.workspaceContext?.attachedMaterials,
           queryMaterials: createMaterialQueryRunner(input),
           ...(input.longCommandExecutor
@@ -227,6 +263,36 @@ export function buildRunTools(
       buildLongToolSet(includeAskUserQuestion, onContextCompacted),
       search
     );
+  const buildWeMediaTools = (
+    includeAskUserQuestion: boolean,
+    onContextCompacted: BuildRunToolsOptions["onContextCompacted"],
+    search: WebSearchSession | undefined,
+    subagentRunId?: string
+  ): AgentTool[] =>
+    wemediaWorkspace && wemediaState
+      ? withWebSearchTool(
+          buildWeMediaWorkspaceTools({
+            workspace: wemediaWorkspace,
+            ...(subagentRunId ? { subagentRunId } : {}),
+            sharedState: wemediaState,
+            promptLocale: input.promptLocale,
+            writingReader: createWeMediaWritingReader(
+              input,
+              wemediaWorkspace.id
+            ),
+            writeApprovalMode: input.writeApprovalMode ?? "request-approval",
+            ...creationTools,
+            attachedMaterials: input.workspaceContext?.attachedMaterials,
+            queryMaterials: input.workspaceContext?.materialCatalog?.total
+              ? createMaterialQueryRunner(input)
+              : undefined,
+            requestUserInput,
+            includeAskUserQuestion,
+            ...(onContextCompacted ? { onContextCompacted } : {})
+          }),
+          search
+        )
+      : [];
   const buildAcademicToolSet = (
     includeAskUserQuestion = true,
     onContextCompacted = options.onContextCompacted
@@ -241,7 +307,7 @@ export function buildRunTools(
           workspace: academicWorkspace,
           profile: input.academicAgentProfile,
           writeApprovalMode: input.writeApprovalMode ?? "request-approval",
-          attachedSkills: input.workspaceContext?.attachedSkills,
+          ...creationTools,
           attachedMaterials: input.workspaceContext?.attachedMaterials,
           queryMaterials: createMaterialQueryRunner(input),
           requestUserInput,
@@ -273,7 +339,7 @@ export function buildRunTools(
           sessionId: input.sessionId,
           runId: input.runId,
           writeApprovalMode: input.writeApprovalMode ?? "request-approval",
-          attachedSkills: input.workspaceContext?.attachedSkills,
+          ...creationTools,
           attachedMaterials: input.workspaceContext?.attachedMaterials,
           queryMaterials: createMaterialQueryRunner(input),
           ...(input.mysteryCommandExecutor
@@ -319,22 +385,37 @@ export function buildRunTools(
         )
       : longWorkspace && input.longAgentProfile
         ? buildLongTools(true, options.onContextCompacted, mainWebSearch)
-        : academicWorkspace && input.academicAgentProfile
-          ? buildAcademicTools(true, options.onContextCompacted, mainWebSearch)
-          : mysteryWorkspace && input.mysteryAgentProfile
-            ? buildMysteryTools(true, options.onContextCompacted, mainWebSearch)
-            : (scriptWorkspace && input.scriptAgentProfile) ||
-                (shortWorkspace && input.agentProfile)
-              ? buildWritingTools(options.onContextCompacted, mainWebSearch)
-              : [];
+        : wemediaWorkspace
+          ? buildWeMediaTools(true, options.onContextCompacted, mainWebSearch)
+          : academicWorkspace && input.academicAgentProfile
+            ? buildAcademicTools(
+                true,
+                options.onContextCompacted,
+                mainWebSearch
+              )
+            : mysteryWorkspace && input.mysteryAgentProfile
+              ? buildMysteryTools(
+                  true,
+                  options.onContextCompacted,
+                  mainWebSearch
+                )
+              : (scriptWorkspace && input.scriptAgentProfile) ||
+                  (shortWorkspace && input.agentProfile)
+                ? buildWritingTools(options.onContextCompacted, mainWebSearch)
+                : [];
   if (
     ((scriptWorkspace && input.scriptAgentProfile) ||
       (shortWorkspace && input.agentProfile) ||
       (longWorkspace && input.longAgentProfile) ||
+      wemediaWorkspace ||
       (academicWorkspace && input.academicAgentProfile) ||
       (mysteryWorkspace && input.mysteryAgentProfile)) &&
     !subagentAuthoring
   ) {
+    if (manualRevisionReader)
+      tools.push(
+        buildManualRevisionExperienceTool(manualRevisionReader, input)
+      );
     tools = [...tools, ...management.tools, ...teamManagement.tools];
     const parentPolicy = workspaceContextPolicy(input);
     const childContextPolicy = parentPolicy && {
@@ -384,14 +465,28 @@ export function buildRunTools(
           thinkingLevel: toPiThinkingLevel(childThinking)
         };
       },
+      ...(manualRevisionReader
+        ? {
+            builtinSkillTool: buildLoadSkillTool({
+              promptLocale: input.promptLocale,
+              attachedSkills: withBuiltinCreationWorkspaceSkills(
+                undefined,
+                input.promptLocale
+              )
+            })
+          }
+        : {}),
       buildChildTools:
         longWorkspace && input.longAgentProfile
           ? (listener) => buildLongTools(false, listener, webSearch)
-          : academicWorkspace && input.academicAgentProfile
-            ? (listener) => buildAcademicTools(false, listener, webSearch)
-            : mysteryWorkspace && input.mysteryAgentProfile
-              ? (listener) => buildMysteryTools(false, listener, webSearch)
-              : (listener) => buildWritingTools(listener, webSearch),
+          : wemediaWorkspace
+            ? (listener, subagentRunId) =>
+                buildWeMediaTools(false, listener, webSearch, subagentRunId)
+            : academicWorkspace && input.academicAgentProfile
+              ? (listener) => buildAcademicTools(false, listener, webSearch)
+              : mysteryWorkspace && input.mysteryAgentProfile
+                ? (listener) => buildMysteryTools(false, listener, webSearch)
+                : (listener) => buildWritingTools(listener, webSearch),
       listReferenceTargets: async (signal) =>
         longWorkspace && input.longAgentProfile
           ? longReferenceTargets(
@@ -420,11 +515,13 @@ export function buildRunTools(
         ? writingSubagentContext(input, writingToolSharedState)
         : longWorkspace
           ? longSubagentContext(input, longToolSharedState)
-          : academicWorkspace
-            ? academicSubagentContext(input, academicToolSharedState)
-            : mysteryWorkspace
-              ? mysterySubagentContext(input)
-              : {}),
+          : wemediaState
+            ? weMediaSubagentContext(input, wemediaState)
+            : academicWorkspace
+              ? academicSubagentContext(input, academicToolSharedState)
+              : mysteryWorkspace
+                ? mysterySubagentContext(input)
+                : {}),
       toolExecutionHooks: options.toolExecutionHooks,
       ...(options.retryPolicy ? { retryPolicy: options.retryPolicy } : {}),
       ...(options.subagentTimeoutMs === undefined

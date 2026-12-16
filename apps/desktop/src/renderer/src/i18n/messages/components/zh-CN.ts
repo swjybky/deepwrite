@@ -1,3 +1,4 @@
+import manualRevisions from "./manualRevisions/zh-CN";
 import documentVersions from "./documentVersions/zh-CN";
 import bookImages from "./bookImages/zh-CN";
 import imageModelSettings from "./imageModelSettings/zh-CN";
@@ -171,6 +172,7 @@ import writingContextPanel from "./writingContextPanel/zh-CN";
 import writingWorkspaceModule from "./writingWorkspaceModule/zh-CN";
 
 export default {
+  manualRevisions,
   documentVersions,
   bookImages,
   imageModelSettings,

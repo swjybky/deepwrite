@@ -29,3 +29,65 @@
 .markdown-content .markdown-image:not(.is-loaded) {
   min-height: 8rem;
 }
+
+.markdown-content .markdown-image {
+  position: relative;
+}
+.markdown-image figcaption {
+  margin-top: 5px;
+  font-size: 0.875em;
+  color: var(--text-tertiary);
+}
+.markdown-image figcaption input {
+  width: 92%;
+  text-align: center;
+  font: inherit;
+  color: inherit;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+.markdown-image figcaption input:focus {
+  border-color: var(--theme-line);
+  color: var(--text-primary);
+}
+.markdown-image-actions {
+  display: flex;
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+}
+.markdown-image:hover .markdown-image-actions,
+.markdown-image:focus-within .markdown-image-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.markdown-image-actions button,
+.markdown-image-suggestion button {
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  border: 1px solid var(--theme-line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  flex: none;
+}
+.markdown-content blockquote.markdown-image-suggestion {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 1em 0;
+  padding: 12px;
+  text-indent: 0;
+  border: 1px dashed var(--theme-line);
+  border-radius: 8px;
+  color: var(--text-secondary);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}

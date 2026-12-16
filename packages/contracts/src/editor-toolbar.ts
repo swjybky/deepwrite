@@ -32,6 +32,7 @@ const RawEditorToolbarVisibilitySchema = z.object({
   find: z.boolean().default(true),
   replace: z.boolean().default(true),
   versions: z.boolean().default(true),
+  manualEdit: z.boolean().default(true),
   format: z.boolean().default(true),
   outline: z.boolean().default(true),
   aiQuickPrompts: z.boolean().default(true),

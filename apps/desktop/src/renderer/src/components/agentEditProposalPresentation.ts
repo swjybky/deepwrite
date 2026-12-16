@@ -161,7 +161,9 @@ export function proposalAcceptLabel(proposal: AgentEditProposal): string {
 }
 
 function canReviewProposalWhileStreaming(view: AgentEditProposalView): boolean {
-  return view.allowLiveEditReview;
+  return (
+    view.allowLiveEditReview || !!view.proposal.manualRevisionExperienceTarget
+  );
 }
 
 export function showProposalReviewActions(
@@ -284,6 +286,10 @@ export function proposalStatusMessage(view: AgentEditProposalView): string {
       proposal.status === "pending" ? "reviewOnlyOnDevice" : "handledOnDevice",
       { device: view.remoteDevice }
     );
+  if (proposal.manualRevisionExperienceTarget)
+    return proposal.status === "pending"
+      ? proposal.summary
+      : proposal.statusMessage || proposalStatusLabels[proposal.status];
   const discardMessage = approvalDiscardStatusMessage(
     proposalDiscardState(proposal)
   );

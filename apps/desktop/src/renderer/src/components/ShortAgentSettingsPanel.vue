@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { wm } from "../i18n/weMedia";
 import { createScopedTranslator } from "../i18n";
 import type {
   CreativePlotStage,
@@ -45,9 +46,9 @@ const emit = defineEmits<{
   saveLong: [input: LongAgentSettingsInput];
 }>();
 
-const activeType = ref<"short" | "script" | "long" | "academic" | "mystery">(
-  "short"
-);
+const activeType = ref<
+  "short" | "script" | "long" | "academic" | "wemedia" | "mystery"
+>("short");
 const shortSettings = computed(
   () =>
     (props.settings.find(({ workspaceType }) => workspaceType === "short") as
@@ -84,6 +85,7 @@ const scriptSettings = computed(
           'short',
           'script',
           'long',
+          'wemedia',
           'academic',
           'mystery'
         ] as const"
@@ -101,9 +103,11 @@ const scriptSettings = computed(
               ? t("screenplay")
               : type === "long"
                 ? t("novel")
-                : type === "academic"
-                  ? academicAgentT("tabLabel")
-                  : mysteryLabels("murderMystery")
+                : type === "wemedia"
+                  ? wm("type")
+                  : type === "academic"
+                    ? academicAgentT("tabLabel")
+                    : mysteryLabels("murderMystery")
         }}
       </button>
     </div>
@@ -126,7 +130,9 @@ const scriptSettings = computed(
       @save="emit('save', $event)"
     />
     <AcademicAgentSettingsPanel
-      v-else-if="activeType === 'academic'"
+      v-else-if="activeType === 'academic' || activeType === 'wemedia'"
+      :key="`agent-${activeType}`"
+      :workspace-type="activeType"
       :runtime-available="runtimeAvailable"
     />
     <MysteryAgentSettingsPanel
@@ -144,7 +150,11 @@ const scriptSettings = computed(
       @save="emit('saveLong', $event)"
     />
     <BookTemplateSettings
-      v-if="activeType === 'short' || activeType === 'script'"
+      v-if="
+        activeType === 'short' ||
+        activeType === 'script' ||
+        activeType === 'wemedia'
+      "
       :key="activeType"
       :workspace-type="activeType"
       :default-stage-ids="shortSettings?.defaultPlotStageIds ?? []"

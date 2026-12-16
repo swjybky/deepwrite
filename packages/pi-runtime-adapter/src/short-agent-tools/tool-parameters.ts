@@ -17,7 +17,8 @@ export const WRITING_TARGET_KINDS = [
 export const WRITING_READ_KINDS = [
   ...WRITING_TARGET_KINDS,
   "draft",
-  "workspace"
+  "workspace",
+  "manual_revision"
 ] as const;
 
 export const WRITING_CREATE_KINDS = [
@@ -49,8 +50,8 @@ export function writingParameters(
   const writingReadKindParameter = literalUnion(WRITING_READ_KINDS, {
     description:
       input.promptLocale === "en-US"
-        ? "Match kind to the id in the directory: character_overview with character_design; character with a card id; plot_stage with a stage id copied exactly from the directory (such as plot_design or plot-stage-8f6f2d36) regardless of its title; draft_section with a section id; draft with draft; workspace with workspace."
-        : "目标对象类型，必须与目录中该 id 的类型一致，不按标题或正文内容猜测。character_overview 仅配 id=character_design；character 配人物条目 id；plot_stage 配目录中的剧情结构 id（如 plot_design、plot-stage-8f6f2d36，下划线与连字符按目录原样复制），即使阶段标题涉及人物也仍用 plot_stage；draft_section 配正文小节 id；draft 仅配 id=draft；workspace 仅配 id=workspace。"
+        ? "Match kind to the id in the directory: character_overview with character_design; character with a card id; plot_stage with a stage id copied exactly from the directory (such as plot_design or plot-stage-8f6f2d36) regardless of its title; draft_section with a section id; draft with draft; workspace with workspace. For manual_revision use list, experience, latest or a record id (mr_...)."
+        : "目标对象类型，必须与目录中该 id 的类型一致，不按标题或正文内容猜测。character_overview 仅配 id=character_design；character 配人物条目 id；plot_stage 配目录中的剧情结构 id（如 plot_design、plot-stage-8f6f2d36，下划线与连字符按目录原样复制），即使阶段标题涉及人物也仍用 plot_stage；draft_section 配正文小节 id；draft 仅配 id=draft；workspace 仅配 id=workspace。manual_revision 配 list、experience、latest 或 mr_...。"
   });
   const writingCreateKindParameter = literalUnion(WRITING_CREATE_KINDS, {
     description:

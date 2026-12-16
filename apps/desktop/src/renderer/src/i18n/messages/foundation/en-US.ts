@@ -70,6 +70,8 @@ export default {
     "Auto-save is active, but its preference could not be saved locally.",
   catalogConflict:
     "The local file changed elsewhere. Reload it and review your changes.",
+  catalogBuiltinReadOnly:
+    "Built-in libraries are read-only and cannot be modified. Duplicate a built-in library or create a writable library first.",
   modelContentBlocked:
     "The model service stopped generation due to a content restriction ({reason}). Review the prompt, conversation history, and manuscript context. If ordinary content is repeatedly blocked, contact your model or gateway service. Retrying unchanged content may be blocked again.",
   devRoleError:

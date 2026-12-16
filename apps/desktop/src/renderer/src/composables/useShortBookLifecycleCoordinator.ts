@@ -1,3 +1,4 @@
+import { wm } from "../i18n/weMedia";
 import {
   acquireBookLifecycleLease,
   type BookLifecyclePendingLease
@@ -40,6 +41,10 @@ type PendingLane = "catalog" | "manuscript-export";
 
 export type CreateShortOrScriptBookInput = BookAgentTeamChoice &
   (
+    | ({
+        workspaceType: "wemedia";
+        templateId?: string;
+      } & import("@deepwrite/contracts").CreateWeMediaBookInput)
     | ({ workspaceType: "short"; templateId?: string } & CreateShortBookInput)
     | ({ workspaceType: "script"; templateId?: string } & CreateScriptBookInput)
     | ({
@@ -69,7 +74,7 @@ export interface ShortBookLifecycleTarget {
   readonly requestId: number;
   readonly bookId: string;
   readonly label: string;
-  readonly workspaceType: "short" | "script" | "academic";
+  readonly workspaceType: "short" | "script" | "academic" | "wemedia";
   readonly projectRevision: number | undefined;
   readonly unavailable: boolean;
   readonly node: Readonly<ResourceTreeNode>;
@@ -959,7 +964,10 @@ export function useShortBookLifecycleCoordinator(
           return;
         }
         const scopedDocuments = state.documents.value.filter(
-          (document) => document.workspaceId === target.bookId
+          (document) =>
+            document.workspaceId === target.bookId &&
+            (book.bookType !== "wemedia" ||
+              document.catalogDocumentId === "body")
         );
         const loaded = await manuscript.ensureDocumentsLoaded(scopedDocuments);
         if (
@@ -994,9 +1002,13 @@ export function useShortBookLifecycleCoordinator(
         }
         closeExportTarget(target);
         const scope =
-          currentBook.bookType === "script"
-            ? t("shortBookLifecycleCoordinator.allEpisodes")
-            : t("shortBookLifecycleCoordinator.theIntroductionAndAllSections");
+          currentBook.bookType === "wemedia"
+            ? wm("body")
+            : currentBook.bookType === "script"
+              ? t("shortBookLifecycleCoordinator.allEpisodes")
+              : t(
+                  "shortBookLifecycleCoordinator.theIntroductionAndAllSections"
+                );
         if (result.status === "saved" && result.missingImages > 0) {
           notifications.warning(
             t("shortBookLifecycleCoordinator.exportedWithMissingImages", {
@@ -1007,10 +1019,12 @@ export function useShortBookLifecycleCoordinator(
         }
         notifications.success(
           targetOutput === "clipboard"
-            ? t(
-                "shortBookLifecycleCoordinator.copiedTheManuscriptOfItIsReadyToPaste",
-                { title: currentBook.title, scope: scope }
-              )
+            ? currentBook.bookType === "wemedia"
+              ? wm("copied", { title: currentBook.title })
+              : t(
+                  "shortBookLifecycleCoordinator.copiedTheManuscriptOfItIsReadyToPaste",
+                  { title: currentBook.title, scope: scope }
+                )
             : t("shortBookLifecycleCoordinator.exportedAs", {
                 title: currentBook.title,
                 scope: scope,

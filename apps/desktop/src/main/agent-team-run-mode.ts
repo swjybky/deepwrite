@@ -1,6 +1,7 @@
 import {
   activeSubagentDraw,
   resolveSubagentChannelModel,
+  type WeMediaAgentId,
   type AcademicAgentId,
   type AgentProviderRuntimeConfig,
   type AgentTeamRoster,
@@ -21,7 +22,12 @@ const missingTeamModelMessage =
 export interface AgentTeamRunTarget {
   workspaceType: AgentTeamWorkspaceType;
   parentAgentId:
-    WorkspaceAgentId | LongAgentId | "long" | AcademicAgentId | MysteryAgentId;
+    | WorkspaceAgentId
+    | LongAgentId
+    | "long"
+    | WeMediaAgentId
+    | AcademicAgentId
+    | MysteryAgentId;
   /** The book being written; a book's team binding outranks the enabled team. */
   bookId?: string;
 }
@@ -90,7 +96,7 @@ export async function resolveAgentTeamRuntime(
   }
   if (!target) {
     throw new Error(
-      "团队模式仅适用于短篇、剧本、长篇、学术或剧本杀创作智能体。"
+      "团队模式仅适用于短篇、剧本、长篇、学术、自媒体文或剧本杀创作智能体。"
     );
   }
 

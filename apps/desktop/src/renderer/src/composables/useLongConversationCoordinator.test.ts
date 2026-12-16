@@ -523,6 +523,11 @@ describe("useLongConversationCoordinator", () => {
     } as unknown as CatalogIndexSnapshot;
 
     expect(test.coordinator.availableSkillReferences.value).toEqual([
+      expect.objectContaining({
+        isBuiltin: true,
+        pinned: true,
+        label: "基于修改记录精修正文"
+      }),
       {
         id: "skill:skill-library:skill-entry",
         label: "剧情方法 · 冲突升级",

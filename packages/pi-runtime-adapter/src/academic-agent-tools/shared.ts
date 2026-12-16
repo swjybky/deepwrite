@@ -1,3 +1,5 @@
+import type { ManualRevisionReader } from "../manual-revision-read";
+import type { LoadSkillCandidate } from "../resolve-attached-skill";
 import type {
   AgentTool,
   AgentToolParams,
@@ -118,7 +120,8 @@ export interface BuildAcademicWorkspaceToolsInput {
   workspace: AcademicWorkspaceRuntimeContext;
   profile: AcademicAgentProfile;
   writeApprovalMode: AgentWriteApprovalMode;
-  attachedSkills?: WorkspaceRuntimeContext["attachedSkills"];
+  attachedSkills?: readonly LoadSkillCandidate[] | undefined;
+  manualRevisionReader?: ManualRevisionReader | undefined;
   attachedMaterials?: WorkspaceRuntimeContext["attachedMaterials"];
   queryMaterials?: MaterialQueryRunner | undefined;
   requestUserInput: AgentUserInputRequester;

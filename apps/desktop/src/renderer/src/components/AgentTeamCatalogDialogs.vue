@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { wm } from "../i18n/weMedia";
 import {
   AGENT_TEAM_PROFILE_NAME_MAX_LENGTH,
   type AgentTeamProfile,
@@ -48,6 +49,7 @@ const workspaceTypeOptions = computed<PopupSelectOption[]>(() => [
   { value: "short", label: t("shortStory") },
   { value: "script", label: t("screenplay") },
   { value: "long", label: t("novel") },
+  { value: "wemedia", label: wm("type") },
   { value: "academic", label: academicAgentT("tabLabel") },
   { value: "mystery", label: mysteryLabels("murderMystery") }
 ]);

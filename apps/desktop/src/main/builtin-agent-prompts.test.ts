@@ -11,6 +11,7 @@ import {
   isBuiltinAgentSystemPrompt,
   localizeAgentSystemPrompt
 } from "./builtin-agent-prompts";
+import { WeMediaAgentConfigStore } from "./wemedia-agent-config-store";
 import { AcademicAgentConfigStore } from "./academic-agent-config-store";
 import { LibraryAgentConfigStore } from "./library-agent-config-store";
 import {
@@ -106,11 +107,21 @@ describe("built-in agent prompts follow the app language", () => {
     const workspace = new WorkspaceAgentConfigStore(root);
     const library = new LibraryAgentConfigStore(root);
     const long = new LongAgentConfigStore(root);
+    const wemedia = new WeMediaAgentConfigStore(root);
     const academic = new AcademicAgentConfigStore(root);
     // Saving the Chinese defaults stores them as written.
     await workspace.save({
       ...(await workspace.list("short")),
       agents: (await workspace.list("short")).agents
+    });
+    await wemedia.save({
+      workspaceType: "wemedia",
+      agents: (await wemedia.list()).agents.map((agent) => ({
+        id: agent.id,
+        systemPrompt: agent.systemPrompt,
+        welcomeShortcuts: agent.welcomeShortcuts,
+        modelMode: agent.modelMode
+      }))
     });
     await academic.save({
       workspaceType: "academic",
@@ -128,6 +139,9 @@ describe("built-in agent prompts follow the app language", () => {
     );
     expect((await workspace.resolve("script", "script")).systemPrompt).toBe(
       BUILTIN_AGENT_SYSTEM_PROMPTS.script["en-US"]
+    );
+    expect((await wemedia.resolve("wemedia")).systemPrompt).toBe(
+      BUILTIN_AGENT_SYSTEM_PROMPTS.wemedia["en-US"]
     );
     expect((await academic.resolve("academic")).systemPrompt).toBe(
       BUILTIN_AGENT_SYSTEM_PROMPTS.academic["en-US"]
@@ -161,6 +175,7 @@ describe("built-in agent prompts follow the app language", () => {
       BUILTIN_AGENT_SYSTEM_PROMPTS.short["zh-CN"]
     );
     await long.reset("long");
+    await wemedia.reset("wemedia");
     await academic.reset("academic");
     setNativeLanguage("auto", "en-US");
     expect((await long.resolve("long")).systemPrompt).toBe(

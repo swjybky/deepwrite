@@ -1,3 +1,4 @@
+import type { ManualRevisionCommandExecutor } from "./manual-revision-read";
 import type { LibraryAgentCommandExecutor } from "./library-agent-tools/domain-tools";
 import type {
   TeamManagementRuntimeContext,
@@ -8,6 +9,9 @@ import type {
 import type { LibraryManagementCommandExecutor } from "./library-management-runtime";
 import type { TeamManagementCommandExecutor } from "./team-management-runtime";
 import type {
+  ManualRevisionExperienceProposalEventEnvelope,
+  WeMediaAgentProfile,
+  WeMediaWorkspaceMutationPayload,
   AcademicAgentProfile,
   AcademicWorkspaceMutationPayload,
   AgentContextCompactionPayload,
@@ -78,6 +82,7 @@ export interface AgentRunInput {
   agentProfile?: ShortWorkspaceAgentProfile;
   scriptAgentProfile?: ScriptWorkspaceAgentProfile;
   longAgentProfile?: LongAgentProfile;
+  wemediaAgentProfile?: WeMediaAgentProfile;
   academicAgentProfile?: AcademicAgentProfile;
   mysteryAgentProfile?: MysteryAgentProfile;
   subagentDefinitions?: ShortAgentSubagentDefinition[];
@@ -100,6 +105,7 @@ export interface AgentRunInput {
     command: import("@deepwrite/contracts").WritingReadCommand,
     signal?: AbortSignal
   ) => Promise<import("@deepwrite/contracts").CommandResult>;
+  manualRevisionCommandExecutor?: ManualRevisionCommandExecutor;
   longCommandExecutor?: LongCommandExecutor;
   mysteryCommandExecutor?: MysteryCommandExecutor;
   materialCommandExecutor?: MaterialCommandExecutor;
@@ -129,6 +135,15 @@ export type AgentUserInputRequester = (
 ) => Promise<SessionUserInputResponsePayload>;
 
 export type AgentRuntimeEvent =
+  | {
+      type: "manual_revisions.experience_proposal";
+      sessionId: string;
+      runId: string;
+      payload: Omit<
+        ManualRevisionExperienceProposalEventEnvelope["payload"],
+        "runId" | "sessionId"
+      >;
+    }
   | {
       type: "agent.evaluation_snapshot";
       runId: string;
@@ -448,6 +463,12 @@ export type AgentRuntimeEvent =
         summary: string;
         runtime: AgentRuntimeRef;
       };
+    }
+  | {
+      type: "wemedia.workspace_mutation";
+      runId: string;
+      sessionId: string;
+      payload: Omit<WeMediaWorkspaceMutationPayload, "sessionId" | "runId">;
     }
   | {
       type: "academic.workspace_mutation";

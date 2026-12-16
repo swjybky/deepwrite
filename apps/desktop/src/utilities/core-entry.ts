@@ -1,3 +1,4 @@
+import { withManualRevisionCommands } from "./manual-revisions/commands";
 import { withBookImageCommands } from "./book-images/commands";
 import {
   buildWorkMappingSources,
@@ -63,6 +64,8 @@ import {
   CatalogInstallMarketplaceSkillContentResultSchema,
   RemoveLibraryEntryResultSchema,
   MoveLibraryEntryResultSchema,
+  WeMediaBookSchema,
+  WeMediaWritingIndexSchema,
   AcademicBookSchema,
   type CatalogIndexSnapshot,
   CreateAcademicReferenceCardResultSchema,
@@ -83,6 +86,7 @@ import {
 import { existsSync } from "node:fs";
 import {
   FolderCatalogAcademicCiteKeyConflictError,
+  FolderCatalogBuiltinReadOnlyError,
   FolderCatalogConflictError,
   FolderCatalogStore
 } from "./folder-catalog-store";
@@ -326,6 +330,23 @@ async function handleCatalogCommand(
       );
     }
 
+    if (command.type === "catalog.readWeMediaWorkspace") {
+      const {
+        mode: _mode,
+        bookType: _bookType,
+        ...snapshot
+      } = WeMediaWritingIndexSchema.parse(
+        await catalogStore.readWritingWorkspace(
+          {
+            bookId: command.payload.bookId,
+            bookType: "wemedia",
+            query: { mode: "index" }
+          },
+          command.id
+        )
+      );
+      return { status: "accepted", requestId: command.id, payload: snapshot };
+    }
     if (command.type === "catalog.readWritingWorkspace") {
       return {
         status: "accepted",
@@ -479,6 +500,14 @@ async function handleCatalogCommand(
         payload: ScriptBookSchema.parse(created.resource)
       };
     }
+    if (command.type === "catalog.createWeMediaBook") {
+      const created = await catalogStore.createWeMediaBook(command.payload);
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: WeMediaBookSchema.parse(created.resource)
+      };
+    }
     if (command.type === "catalog.createAcademicBook") {
       const created = await catalogStore.createAcademicBook(command.payload);
       return {
@@ -507,6 +536,17 @@ async function handleCatalogCommand(
         status: "accepted",
         requestId: command.id,
         payload: ScriptBookSchema.parse(created.resource)
+      };
+    }
+    if (command.type === "catalog.createWeMediaBookAtPath") {
+      const created = await catalogStore.createWeMediaBook(
+        command.payload.input,
+        command.payload.parentDirectory
+      );
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: WeMediaBookSchema.parse(created.resource)
       };
     }
     if (command.type === "catalog.createAcademicBookAtPath") {
@@ -618,6 +658,15 @@ async function handleCatalogCommand(
         requestId: command.id,
         payload: BookSchema.parse(
           await catalogStore.mutateCharacterStructure(command.payload)
+        )
+      };
+    }
+    if (command.type === "catalog.mutateWeMediaStages") {
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: WeMediaBookSchema.parse(
+          await catalogStore.mutateWeMediaStages(command.payload)
         )
       };
     }
@@ -915,6 +964,16 @@ async function handleCatalogCommand(
         error: { code: "mystery.conflict", message: error.message }
       };
     }
+    if (error instanceof FolderCatalogBuiltinReadOnlyError) {
+      return {
+        status: "rejected",
+        requestId: command.id,
+        error: {
+          code: "catalog.builtin_readonly",
+          message: error.message
+        }
+      };
+    }
     if (error instanceof FolderCatalogConflictError) {
       return {
         status: "rejected",
@@ -969,21 +1028,26 @@ bootUtility("core", {
               withBookImageCommands(
                 requireCatalogStore,
                 longWorkspaceService,
-                withDeviceSyncCommands(
-                  resolvedUserDataPath,
+                withManualRevisionCommands(
                   requireCatalogStore,
                   longWorkspaceService,
-                  withDecompositionCommands(
+                  withDeviceSyncCommands(
                     resolvedUserDataPath,
                     requireCatalogStore,
                     longWorkspaceService,
-                    withLongBookAnalysisSources(
-                      withShortBookAnalysisSources(
-                        withDwPresetCommands(handleCatalogCommand)
+                    withDecompositionCommands(
+                      resolvedUserDataPath,
+                      requireCatalogStore,
+                      longWorkspaceService,
+                      withLongBookAnalysisSources(
+                        withShortBookAnalysisSources(
+                          withDwPresetCommands(handleCatalogCommand)
+                        )
                       )
-                    )
+                    ),
+                    shutdownWaiters.signal
                   ),
-                  shutdownWaiters.signal
+                  mysteryWorkspaceService
                 ),
                 mysteryWorkspaceService
               )

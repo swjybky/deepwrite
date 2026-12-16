@@ -10,7 +10,7 @@ export function withoutMaterialBodies<T extends { domain: string }>(
 export function withoutMaterialBindings<
   T extends
     | {
-        bookType?: "short" | "script" | "long";
+        bookType?: "short" | "script" | "long" | "wemedia";
         linkedMaterialIdsByKind: LinkedMaterialIdsByKind;
       }
     | { bookType: "academic"; linkedMaterialIds: readonly string[] }

@@ -33,7 +33,7 @@ export function chatSoftwareContext(
     `运行平台：${software.platform} / ${software.arch}`,
     `当前时间：${software.currentTime}`,
     `时区：${software.timezone}`,
-    "DeepWrite 是本地优先的写作桌面软件，管理短篇、剧本、长篇、技能库、素材库、模型配置和模型用量。"
+    "DeepWrite 是本地优先的写作桌面软件，管理短篇、剧本、长篇、学术作品、自媒体文、技能库、素材库、模型配置和模型用量。"
   ];
 }
 
@@ -50,6 +50,21 @@ export function chatProjectStructure(
       "阶段：世界观、人物、剧情设计、正文、连续性账本。",
       "【长篇结构导航（本轮权威快照；正文必须通过工具按需读取）】",
       JSON.stringify(book.navigation, null, 2)
+    ];
+  }
+  if (book.bookType === "wemedia") {
+    return [
+      "项目类型：自媒体文",
+      `项目名称：《${book.title}》`,
+      `项目 ID：${book.id}`,
+      `类型：${book.genre}；状态：${book.status}`,
+      "已启用阶段（请按 id 通过只读工具核对原文）",
+      ...book.stages
+        .filter((stage) => stage.enabled)
+        .map(
+          (stage) =>
+            `- ${stage.title} (${stage.id}, ${stage.role}) ${stage.description}`
+        )
     ];
   }
   if (book.bookType === "academic") {

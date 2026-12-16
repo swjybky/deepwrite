@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { wm } from "../i18n/weMedia";
 import { removeDraftSubagent, useAgentTeamDraft } from "./useAgentTeamDraft";
 import { registerFeatureMessages } from "../i18n";
 import agentTeamSettingsPanelZh from "../i18n/messages/components/agentTeamSettingsPanel/zh-CN";
@@ -6,6 +7,10 @@ import agentTeamSettingsPanelEn from "../i18n/messages/components/agentTeamSetti
 import {
   ACADEMIC_AGENT_IDS,
   ACADEMIC_AGENT_SUBAGENT_MAX_COUNT,
+  WEMEDIA_AGENT_SUBAGENT_MAX_COUNT,
+  WeMediaAgentTeamSettingsInputSchema,
+  type WeMediaAgentTeamSettings,
+  type WeMediaAgentTeamSettingsInput,
   AcademicAgentTeamSettingsInputSchema,
   WorkspaceAgentTeamSettingsInputSchema,
   SHORT_AGENT_SUBAGENT_MAX_COUNT,
@@ -49,6 +54,7 @@ const MysteryAgentTeamSettingsPanel = defineAsyncComponent(
   () => import("../features/mystery/MysteryAgentTeamSettingsPanel.vue")
 );
 import {
+  WEMEDIA_PARENT_AGENT,
   ACADEMIC_PARENT_AGENT,
   SCRIPT_PARENT_AGENTS,
   SHORT_PARENT_AGENT
@@ -72,7 +78,11 @@ const t = registerFeatureMessages("components.agentTeamSettingsPanel", {
 const props = defineProps<{
   workspaceType?: AgentTeamWorkspaceType;
   readOnly?: boolean;
-  settings: readonly (WorkspaceAgentTeamSettings | AcademicAgentTeamSettings)[];
+  settings: readonly (
+    | WorkspaceAgentTeamSettings
+    | AcademicAgentTeamSettings
+    | WeMediaAgentTeamSettings
+  )[];
   longSettings: LongAgentTeamSettings | null;
   mysterySettings?: MysteryAgentTeamSettings | null | undefined;
   models: readonly ModelConfig[];
@@ -94,7 +104,10 @@ const props = defineProps<{
 const emit = defineEmits<{
   retry: [];
   save: [
-    settings: WorkspaceAgentTeamSettingsInput | AcademicAgentTeamSettingsInput
+    settings:
+      | WorkspaceAgentTeamSettingsInput
+      | AcademicAgentTeamSettingsInput
+      | WeMediaAgentTeamSettingsInput
   ];
   saveLong: [settings: LongAgentTeamSettingsInput];
   saveMystery: [settings: MysteryAgentTeamSettings];
@@ -114,7 +127,7 @@ const addFromPresetOpen = ref(false);
 const dwPresetEnabled = useDwPresetEnabled();
 const antigravityFeatureEnabled = useAntigravityEnabled();
 
-type ParentId = WorkspaceAgentId | AcademicAgentId;
+type ParentId = WorkspaceAgentId | AcademicAgentId | "wemedia";
 
 const activeParentAgentId = ref<ParentId>(SHORT_PARENT_AGENT.id);
 const activeWorkspaceType = ref<AgentTeamWorkspaceType>(
@@ -137,17 +150,21 @@ const activeParentMeta = computed(
 const visibleParentAgents = computed(() =>
   activeWorkspaceType.value === "script"
     ? SCRIPT_PARENT_AGENTS
-    : activeWorkspaceType.value === "academic"
-      ? [ACADEMIC_PARENT_AGENT]
-      : [SHORT_PARENT_AGENT]
+    : activeWorkspaceType.value === "wemedia"
+      ? [WEMEDIA_PARENT_AGENT]
+      : activeWorkspaceType.value === "academic"
+        ? [ACADEMIC_PARENT_AGENT]
+        : [SHORT_PARENT_AGENT]
 );
 
 const activeSubagentLimit = computed(() =>
   activeWorkspaceType.value === "script"
     ? SCRIPT_AGENT_SUBAGENT_MAX_COUNT
-    : activeWorkspaceType.value === "academic"
-      ? ACADEMIC_AGENT_SUBAGENT_MAX_COUNT
-      : SHORT_AGENT_SUBAGENT_MAX_COUNT
+    : activeWorkspaceType.value === "wemedia"
+      ? WEMEDIA_AGENT_SUBAGENT_MAX_COUNT
+      : activeWorkspaceType.value === "academic"
+        ? ACADEMIC_AGENT_SUBAGENT_MAX_COUNT
+        : SHORT_AGENT_SUBAGENT_MAX_COUNT
 );
 
 const activeSettings = computed(() =>
@@ -229,6 +246,8 @@ watch(
       activeWorkspaceType.value = workspaceType;
       if (workspaceType === "short") {
         activeParentAgentId.value = SHORT_PARENT_AGENT.id;
+      } else if (workspaceType === "wemedia") {
+        activeParentAgentId.value = "wemedia";
       } else if (workspaceType === "academic") {
         activeParentAgentId.value = ACADEMIC_PARENT_AGENT.id;
       }
@@ -320,6 +339,7 @@ const showAddFromPreset = computed(
   () =>
     dwPresetEnabled.value &&
     !props.readOnly &&
+    activeWorkspaceType.value !== "wemedia" &&
     activeWorkspaceType.value !== "academic"
 );
 
@@ -400,9 +420,11 @@ function saveSettings(): void {
   const parentAgentIds =
     workspaceType === "script"
       ? SCRIPT_WORKSPACE_AGENT_IDS
-      : workspaceType === "academic"
-        ? ACADEMIC_AGENT_IDS
-        : SHORT_WORKSPACE_AGENT_IDS;
+      : workspaceType === "wemedia"
+        ? (["wemedia"] as const)
+        : workspaceType === "academic"
+          ? ACADEMIC_AGENT_IDS
+          : SHORT_WORKSPACE_AGENT_IDS;
   const teams = parentAgentIds.map((parentAgentId) => {
     const team = draftTeams.value.find(
       (candidate) => candidate.parentAgentId === parentAgentId
@@ -428,9 +450,13 @@ function saveSettings(): void {
     uiMessage.warning(message);
     return;
   }
-  if (workspaceType === "academic") {
-    const parsed = AcademicAgentTeamSettingsInputSchema.safeParse({
-      workspaceType: "academic",
+  if (workspaceType === "academic" || workspaceType === "wemedia") {
+    const parsed = (
+      workspaceType === "wemedia"
+        ? WeMediaAgentTeamSettingsInputSchema
+        : AcademicAgentTeamSettingsInputSchema
+    ).safeParse({
+      workspaceType,
       ...savedOptions.value,
       teams
     });
@@ -454,6 +480,7 @@ function saveSettings(): void {
 }
 
 defineExpose({
+  wm,
   academicAgentT,
   AgentTeamOptions,
   AgentTeamSaveBar,

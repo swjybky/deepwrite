@@ -648,9 +648,35 @@ export * from "./library-organization";
 export * from "./library-structure";
 
 export type * from "./document-versions";
+export type * from "./manual-revisions";
+export {
+  MANUAL_REVISION_SCHEMA_VERSION,
+  MANUAL_REVISION_DIRECTORY_NAME,
+  MANUAL_REVISION_EXPERIENCE_FILE_NAME,
+  MANUAL_REVISION_EXPERIENCE_PATH,
+  MANUAL_REVISION_MAX_RECORDS_PER_BOOK,
+  MANUAL_REVISION_WARN_THRESHOLD,
+  MANUAL_REVISION_CONTEXT_LIMIT,
+  MANUAL_REVISION_REASON_LIMIT,
+  MANUAL_REVISION_OVERALL_NOTE_LIMIT,
+  MANUAL_REVISION_ANALYSIS_CHAR_BUDGET,
+  MANUAL_REVISION_WORKSPACES,
+  manualRevisionTargetKey,
+  isSupportedManualRevisionTarget
+} from "./manual-revision-primitives";
+export {
+  BUILTIN_REFINE_MANUSCRIPT_SKILL_ID,
+  getBuiltinRefineManuscriptSkillMeta
+} from "./builtin-workspace-skills";
 export type * from "./writing-context";
 
-export { isBookImagePath, parseBookImageLine } from "./renderer-primitives";
+export {
+  DEFAULT_WEMEDIA_STAGES,
+  BOOK_IMAGE_MAX_BYTES,
+  BOOK_IMAGE_MAX_SELECTION,
+  isBookImagePath,
+  parseBookImageLine
+} from "./renderer-primitives";
 export * from "./book-images";
 
 export type * from "./mystery";
@@ -690,3 +716,23 @@ export {
   previewMysteryWorkspaceOperations
 } from "./mystery/operations";
 export { MysteryWorkspaceRuntimeContextSchema } from "./mystery/runtime-context";
+export type * from "./wemedia-agent-settings";
+export type * from "./wemedia-agent-team";
+export { WeMediaAgentSettingsInputSchema } from "./wemedia-agent-settings";
+export {
+  WEMEDIA_AGENT_SUBAGENT_MAX_COUNT,
+  WeMediaAgentTeamSettingsInputSchema
+} from "./wemedia-agent-team";
+export { DEFAULT_WEMEDIA_AGENT_WELCOME_SHORTCUTS } from "./builtin-agent-metadata";
+export { WEMEDIA_BOOK_GENRES, WeMediaBookGenreSchema } from "./catalog/kinds";
+export {
+  DEFAULT_WEMEDIA_STAGE_TEMPLATES,
+  WeMediaStagesSchema,
+  WEMEDIA_STAGE_MAX_COUNT,
+  isBuiltinWeMediaStageId
+} from "./wemedia-book";
+export {
+  WeMediaWorkspaceSnapshotSchema,
+  WeMediaMutationTargetSchema
+} from "./wemedia-workspace";
+export { DEFAULT_WEMEDIA_WRITING_CONTEXT } from "./writing-context";

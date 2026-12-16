@@ -25,6 +25,7 @@ export const LocalBackupWorkSubtypeSchema = z.enum([
   "short",
   "script",
   "long",
+  "wemedia",
   "academic",
   "mystery"
 ]);

@@ -4,6 +4,7 @@ import { ref, shallowRef, type Ref } from "vue";
 import { defineStore } from "pinia";
 import type {
   AcademicAgentSettings,
+  WeMediaAgentSettings,
   CloudBackupStatus,
   AgentTeamCatalogSnapshot,
   GeneralSettings,
@@ -18,6 +19,7 @@ import type {
 } from "@deepwrite/contracts";
 import {
   BUILTIN_AGENT_METADATA,
+  DEFAULT_WEMEDIA_AGENT_WELCOME_SHORTCUTS,
   DEFAULT_ACADEMIC_AGENT_WELCOME_SHORTCUTS
 } from "@deepwrite/contracts/renderer";
 import {
@@ -37,6 +39,7 @@ export type SettingsLoadDomain =
   | "workspaceAgents"
   | "longAgents"
   | "academicAgents"
+  | "wemediaAgents"
   | "agentTeams"
   | "libraryAgents"
   | "workspaceDirectory"
@@ -48,6 +51,7 @@ export interface SettingsDomainValueMap {
   workspaceAgents: WorkspaceAgentSettings[];
   longAgents: LongAgentSettings;
   academicAgents: AcademicAgentSettings;
+  wemediaAgents: WeMediaAgentSettings;
   agentTeams: AgentTeamCatalogSnapshot;
   libraryAgents: LibraryAgentSettings;
   workspaceDirectory: WorkspaceDirectorySettings;
@@ -93,6 +97,27 @@ function cloneDefaultAcademicAgentSettings(): AcademicAgentSettings {
         description: BUILTIN_AGENT_METADATA.academic.description,
         systemPrompt: "你是 DeepWrite 的学术主创智能体。",
         welcomeShortcuts: [...DEFAULT_ACADEMIC_AGENT_WELCOME_SHORTCUTS] as [
+          string,
+          string,
+          string
+        ],
+        modelMode: "inherit",
+        builtin: true
+      }
+    ]
+  };
+}
+function cloneDefaultWeMediaAgentSettings(): WeMediaAgentSettings {
+  return {
+    workspaceType: "wemedia",
+    agents: [
+      {
+        workspaceType: "wemedia",
+        id: "wemedia",
+        label: BUILTIN_AGENT_METADATA.wemedia.label,
+        description: BUILTIN_AGENT_METADATA.wemedia.description,
+        systemPrompt: "你是 DeepWrite 的自媒体主创智能体。",
+        welcomeShortcuts: [...DEFAULT_WEMEDIA_AGENT_WELCOME_SHORTCUTS] as [
           string,
           string,
           string
@@ -171,6 +196,13 @@ export const useSettingsStore = defineStore("settings", () => {
   const academicAgentSaving = ref(false);
   const academicAgentLoaded = ref(false);
   const academicAgentLoadError = ref<string | null>(null);
+  const wemediaAgentSettings = shallowRef<WeMediaAgentSettings>(
+    cloneDefaultWeMediaAgentSettings()
+  );
+  const wemediaAgentLoading = ref(false);
+  const wemediaAgentSaving = ref(false);
+  const wemediaAgentLoaded = ref(false);
+  const wemediaAgentLoadError = ref<string | null>(null);
 
   const agentTeamCatalog = shallowRef<AgentTeamCatalogSnapshot | null>(null);
   const agentTeamLoading = ref(false);
@@ -225,6 +257,11 @@ export const useSettingsStore = defineStore("settings", () => {
       loading: academicAgentLoading,
       error: academicAgentLoadError
     },
+    wemediaAgents: {
+      loaded: wemediaAgentLoaded,
+      loading: wemediaAgentLoading,
+      error: wemediaAgentLoadError
+    },
     agentTeams: {
       loaded: agentTeamLoaded,
       loading: agentTeamLoading,
@@ -254,6 +291,7 @@ export const useSettingsStore = defineStore("settings", () => {
     workspaceAgents: 0,
     longAgents: 0,
     academicAgents: 0,
+    wemediaAgents: 0,
     agentTeams: 0,
     libraryAgents: 0,
     workspaceDirectory: 0,
@@ -274,6 +312,8 @@ export const useSettingsStore = defineStore("settings", () => {
         return longAgentSettings.value as SettingsDomainValueMap[Domain];
       case "academicAgents":
         return academicAgentSettings.value as SettingsDomainValueMap[Domain];
+      case "wemediaAgents":
+        return wemediaAgentSettings.value as SettingsDomainValueMap[Domain];
       case "agentTeams":
         return agentTeamCatalog.value as SettingsDomainValueMap[Domain];
       case "libraryAgents":
@@ -309,6 +349,10 @@ export const useSettingsStore = defineStore("settings", () => {
       case "academicAgents":
         academicAgentSettings.value =
           value as SettingsDomainValueMap["academicAgents"];
+        break;
+      case "wemediaAgents":
+        wemediaAgentSettings.value =
+          value as SettingsDomainValueMap["wemediaAgents"];
         break;
       case "agentTeams":
         agentTeamCatalog.value = value as SettingsDomainValueMap["agentTeams"];
@@ -414,6 +458,9 @@ export const useSettingsStore = defineStore("settings", () => {
   ) {
     return ensureLoaded("academicAgents", loader);
   }
+  function ensureWeMediaAgentsLoaded(loader: SettingsLoader<"wemediaAgents">) {
+    return ensureLoaded("wemediaAgents", loader);
+  }
 
   function ensureAgentTeamsLoaded(loader: SettingsLoader<"agentTeams">) {
     return ensureLoaded("agentTeams", loader);
@@ -476,6 +523,11 @@ export const useSettingsStore = defineStore("settings", () => {
     academicAgentSaving,
     academicAgentLoaded,
     academicAgentLoadError,
+    wemediaAgentSettings,
+    wemediaAgentLoading,
+    wemediaAgentSaving,
+    wemediaAgentLoaded,
+    wemediaAgentLoadError,
     agentTeamCatalog,
     agentTeamLoading,
     agentTeamSaving,
@@ -501,6 +553,7 @@ export const useSettingsStore = defineStore("settings", () => {
     ensureWorkspaceAgentsLoaded,
     ensureLongAgentsLoaded,
     ensureAcademicAgentsLoaded,
+    ensureWeMediaAgentsLoaded,
     ensureAgentTeamsLoaded,
     ensureLibraryAgentsLoaded,
     ensureWorkspaceDirectoryLoaded,

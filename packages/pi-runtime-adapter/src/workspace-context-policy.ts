@@ -257,6 +257,7 @@ export function workspaceContextTask(input: AgentRunInput): ContextTaskKind {
       : "library-material";
   }
   if (context?.subagentAuthoring) return "subagent-authoring";
+  if (context?.wemediaWorkspace) return "wemedia";
   if (input.academicAgentProfile && context?.academicWorkspace)
     return "academic";
   if (input.scriptAgentProfile && context?.scriptWorkspace) return "script";

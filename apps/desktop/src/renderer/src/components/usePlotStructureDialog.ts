@@ -66,7 +66,11 @@ export function usePlotStructureDialog(
   const form = reactive({ title: "", description: "" });
 
   const creativeBook = computed(() =>
-    props.book && props.book.bookType !== "academic" ? props.book : null
+    props.book &&
+    props.book.bookType !== "wemedia" &&
+    props.book.bookType !== "academic"
+      ? props.book
+      : null
   );
   const locked = computed(
     () => props.pending || props.writingContextPending || localPending.value

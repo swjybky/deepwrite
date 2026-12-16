@@ -1,3 +1,4 @@
+import { wm } from "../i18n/weMedia";
 import { formatError } from "../i18n/errors";
 import { createScopedTranslator } from "../i18n";
 import { hasBusyBookConversation } from "../utils/bookConversationKey";
@@ -450,6 +451,7 @@ export function useShortWorkspaceStructureCoordinator(
       const authoritativeBook = catalog.findBook(bookId);
       if (
         !authoritativeBook ||
+        authoritativeBook.bookType === "wemedia" ||
         authoritativeBook.bookType === "academic" ||
         authoritativeBook.projectRevision === undefined
       ) {
@@ -720,6 +722,41 @@ export function useShortWorkspaceStructureCoordinator(
     );
   }
 
+  async function mutateWeMediaStages(
+    mutation: import("@deepwrite/contracts").WeMediaStageMutation,
+    completion: ShortStructureMutationCompletion
+  ) {
+    const api = options.api(),
+      bookId = plotStructureBookId.value;
+    if (!api || !bookId) return completion.fail();
+    const operation = enqueueWorkspaceMutation(bookId, async (context) => {
+      try {
+        if (
+          !(await prepareBookStructureMutation(bookId)) ||
+          !canPublish(context)
+        )
+          return completion.fail();
+        const book = catalog.findBook(bookId);
+        if (book?.bookType !== "wemedia" || book.projectRevision === undefined)
+          return completion.fail();
+        await api.mutateWeMediaStages({
+          bookId,
+          baseProjectRevision: book.projectRevision,
+          mutation
+        });
+        await catalog.refresh();
+        if (canPublish(context)) completion.succeed();
+      } catch (error) {
+        if (catalog.isConflict(error)) await catalog.refresh();
+        if (canPublish(context)) {
+          completion.fail();
+          notifications.error(formatError(error, wm("failed")));
+        }
+      }
+    });
+    if (!operation) return completion.fail();
+    await operation;
+  }
   async function mutatePlotStructure(
     mutation: PlotStructureMutation,
     completion: ShortStructureMutationCompletion,
@@ -739,6 +776,7 @@ export function useShortWorkspaceStructureCoordinator(
       const authoritativeBook = catalog.findBook(bookId);
       if (
         !authoritativeBook ||
+        authoritativeBook.bookType === "wemedia" ||
         authoritativeBook.bookType === "academic" ||
         authoritativeBook.projectRevision === undefined
       ) {
@@ -778,7 +816,9 @@ export function useShortWorkspaceStructureCoordinator(
         ) {
           const refreshed = catalog.findBook(bookId);
           const fallbackStage =
-            refreshed && refreshed.bookType !== "academic"
+            refreshed &&
+            refreshed.bookType !== "wemedia" &&
+            refreshed.bookType !== "academic"
               ? refreshed.plotStages[
                   Math.min(
                     Math.max(0, deletedIndex),
@@ -987,6 +1027,7 @@ export function useShortWorkspaceStructureCoordinator(
       const authoritativeBook = catalog.findBook(bookId);
       if (
         !authoritativeBook ||
+        authoritativeBook.bookType === "wemedia" ||
         authoritativeBook.bookType === "academic" ||
         authoritativeBook.projectRevision === undefined
       ) {
@@ -1161,6 +1202,7 @@ export function useShortWorkspaceStructureCoordinator(
       const authoritativeBook = catalog.findBook(bookId);
       if (
         !authoritativeBook ||
+        authoritativeBook.bookType === "wemedia" ||
         authoritativeBook.bookType === "academic" ||
         authoritativeBook.projectRevision === undefined
       ) {
@@ -1636,6 +1678,7 @@ export function useShortWorkspaceStructureCoordinator(
     openPlotStructureDialog,
     closePlotStructureDialog,
     mutateCharacterStructure,
+    mutateWeMediaStages,
     mutatePlotStructure,
     selectCharacterItemTab,
     addCharacterItemFromEditor,

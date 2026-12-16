@@ -1,3 +1,4 @@
+import { withBuiltinCreationWorkspaceSkills } from "./builtin-workspace-skills";
 import { describe, expect, it } from "vitest";
 import {
   formatLoadSkillToolResult,
@@ -40,6 +41,33 @@ const isReadable = (item: LoadSkillCandidate) =>
   item.kind !== undefined && readableKinds.has(item.kind);
 
 describe("resolveAttachedSkill", () => {
+  it.each(["zh-CN", "en-US"] as const)(
+    "loads the pinned bilingual skill in %s even with no library permissions",
+    (locale) => {
+      const builtin = withBuiltinCreationWorkspaceSkills([], locale)[0]!;
+      const attached = withBuiltinCreationWorkspaceSkills(
+        [...skills, { ...builtin, content: "duplicate" }],
+        locale
+      );
+      expect(attached).toEqual([builtin, ...skills]);
+      for (const name of [
+        builtin.id,
+        "基于修改记录精修正文",
+        "  REFINE manuscript FROM revision RECORDS  ",
+        "refine manuscript"
+      ]) {
+        expect(resolveAttachedSkill(name, attached, () => false)).toEqual({
+          status: "found",
+          skill: builtin
+        });
+      }
+      expect(builtin.content).toContain(
+        locale === "en-US" ? "Manual Edit Recording" : "手搓修改记录"
+      );
+      expect(builtin.content).toContain("manual_revision_experience");
+      expect(builtin.content).toContain("library_write");
+    }
+  );
   it("matches full title, entry short name, and strips trailing kind tags", () => {
     expect(skillEntryShortName("剧情设计技能库 · 三幕式因果")).toBe(
       "三幕式因果"

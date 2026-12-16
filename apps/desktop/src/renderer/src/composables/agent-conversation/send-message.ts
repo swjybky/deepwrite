@@ -377,6 +377,7 @@ export async function sendMessage(
               ...(contextSnapshot?.shortWorkspace ||
               contextSnapshot?.scriptWorkspace ||
               contextSnapshot?.longWorkspace ||
+              contextSnapshot?.wemediaWorkspace ||
               contextSnapshot?.academicWorkspace
                 ? { agentTeamMode: requestedAgentTeamMode }
                 : {}),

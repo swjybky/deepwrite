@@ -21,7 +21,11 @@ const props = withDefaults(
     modelValue: AgentTeamRunMode;
     workspaceType: AgentTeamWorkspaceType;
     parentAgentId:
-      WorkspaceAgentId | LongAgentId | AcademicAgentId | MysteryAgentId;
+      | WorkspaceAgentId
+      | LongAgentId
+      | AcademicAgentId
+      | "wemedia"
+      | MysteryAgentId;
     bookId?: string | undefined;
     align?: "start" | "end";
     menuZIndex?: number;

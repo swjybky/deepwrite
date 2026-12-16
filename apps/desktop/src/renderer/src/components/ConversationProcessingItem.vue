@@ -18,6 +18,7 @@ import {
   writeToolTarget
 } from "./conversationToolPresentation";
 import { createIncrementalWriteToolPreview } from "../utils/agentWriteToolPreview";
+import { manualRevisionToolLabel } from "./conversationToolStatus";
 import AppIcon from "./AppIcon.vue";
 import ConversationDetails from "./ConversationDetails.vue";
 import ConversationStatusIcon from "./ConversationStatusIcon.vue";
@@ -221,7 +222,10 @@ const toolGroupEntries = computed(() =>
       <AppIcon v-if="!isWriteTool(item.tool)" name="chevron" :size="13" />
     </template>
     <div class="processing-live-body tool-detail">
-      <div v-if="isWriteTool(item.tool)" class="write-tool-detail">
+      <p v-if="manualRevisionToolLabel(item.tool)">
+        {{ manualRevisionToolLabel(item.tool) }}
+      </p>
+      <div v-else-if="isWriteTool(item.tool)" class="write-tool-detail">
         <div class="write-tool-output-heading">
           <span>{{ writeToolContentLabel(item.tool) }}</span>
           <small v-if="writeToolTarget(item.tool)">{{
@@ -244,7 +248,9 @@ const toolGroupEntries = computed(() =>
         <span>{{ t("arguments") }}</span>
         <pre>{{ currentToolPayload }}</pre>
       </div>
-      <div v-if="item.tool.resultSummary">
+      <div
+        v-if="item.tool.resultSummary && !manualRevisionToolLabel(item.tool)"
+      >
         <span>{{ t("result") }}</span>
         <WebSearchSources
           v-if="hasWebSources(item.tool) && item.tool.status === 'completed'"
@@ -320,7 +326,10 @@ const toolGroupEntries = computed(() =>
             <span>{{ t("arguments") }}</span>
             <pre>{{ entry.payload }}</pre>
           </div>
-          <div v-if="entry.tool.resultSummary">
+          <div v-if="manualRevisionToolLabel(entry.tool)">
+            {{ entry.label }}
+          </div>
+          <div v-else-if="entry.tool.resultSummary">
             <span>{{ t("result") }}</span>
             <WebSearchSources
               v-if="

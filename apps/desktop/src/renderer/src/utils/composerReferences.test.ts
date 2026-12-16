@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  builtinRefineSkillReferenceOption,
+  composerReferenceGroups,
   findComposerReferenceMatch,
   insertComposerReference
 } from "./composerReferences";
@@ -68,4 +70,22 @@ describe("composer references", () => {
       caret: 9
     });
   });
+});
+
+it("pins search aliases ahead of linked skills and keeps matching slash phrases open", () => {
+  const builtin = builtinRefineSkillReferenceOption("zh-CN");
+  const options = [{ id: "user", label: "manual", detail: "" }, builtin];
+  expect(composerReferenceGroups(options, "MANUAL")[0]?.items).toEqual([
+    builtin,
+    options[0]
+  ]);
+  for (const query of ["/Refine ", "/refine Manuscript"])
+    expect(
+      findComposerReferenceMatch(query, query.length, ["/"], null, options)
+        ?.query
+    ).toBe(query.slice(1));
+  for (const query of ["/ Refine", "/refine unknown"])
+    expect(
+      findComposerReferenceMatch(query, query.length, ["/"], null, options)
+    ).toBeNull();
 });

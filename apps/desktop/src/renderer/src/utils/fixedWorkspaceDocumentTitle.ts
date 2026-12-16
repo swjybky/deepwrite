@@ -5,6 +5,7 @@ export function workspaceDocumentHasFixedTitle(
   document: WorkspaceDocument
 ): boolean {
   return (
+    document.workspaceType === "wemedia" ||
     document.draftFileKind === "character-state" ||
     document.draftFileKind === "brief" ||
     document.draftFileKind === "state" ||

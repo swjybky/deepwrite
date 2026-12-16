@@ -1,3 +1,4 @@
+import { wm } from "../i18n/weMedia";
 import { createScopedTranslator } from "../i18n";
 import { academicTreeT } from "./academic/academicTreeLabels";
 import { mysteryLabels } from "../features/mystery/mysterySharedLabels";
@@ -58,6 +59,14 @@ export const MODULE_META: Record<
     },
     get detail() {
       return t("novelWorkspace");
+    }
+  },
+  "wemedia-writing": {
+    get label() {
+      return wm("type");
+    },
+    get detail() {
+      return wm("subtitle");
     }
   },
   "academic-writing": {

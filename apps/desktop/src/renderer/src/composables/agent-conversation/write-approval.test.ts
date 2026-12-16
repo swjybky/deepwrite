@@ -130,6 +130,39 @@ describe("write approval watcher", () => {
     watcher.stop();
   });
 
+  it("settles an edited article once for all merged subagent calls", async () => {
+    const toolCallIds = ["subrun_1:call_1", "subrun_2:call_2"];
+    const { watcher, submit, pending, update } = setup([
+      proposal("body", toolCallIds[0]!, { stageId: "wemedia", toolCallIds }),
+      proposal("another-run", toolCallIds[0]!, {
+        stageId: "wemedia",
+        runId: "other"
+      })
+    ]);
+    try {
+      pending.value = {
+        ...request,
+        requestId: "article",
+        writeApproval: { toolCallIds }
+      };
+      await nextTick();
+      expect(submit).not.toHaveBeenCalled();
+      update("body", { status: "accepted", userEditedText: "edited body" });
+      await nextTick();
+      expect(submit).toHaveBeenCalledTimes(1);
+      expect(submit.mock.calls[0]![1]?.items).toEqual([
+        expect.objectContaining({
+          toolCallIds,
+          status: "saved",
+          edited: true,
+          editedText: "edited body"
+        })
+      ]);
+    } finally {
+      watcher.stop();
+    }
+  });
+
   it("treats a queue item that disappears as rejected", async () => {
     const queue = ref<WriteApprovalItem[]>([
       { key: "long:1", state: "waiting", result: { title: "剧情结构" } }

@@ -43,6 +43,7 @@ export async function handleSessionCommands(
     | "requireModelConfigStore"
     | "requireWorkspaceAgentConfigStore"
     | "requireLongAgentConfigStore"
+    | "requireWeMediaAgentConfigStore"
     | "requireAcademicAgentConfigStore"
     | "requireAgentTeamConfigStore"
     | "requireLibraryAgentConfigStore"
@@ -106,6 +107,8 @@ export async function handleSessionCommands(
       const shortWorkspace = command.payload.workspaceContext?.shortWorkspace;
       const scriptWorkspace = command.payload.workspaceContext?.scriptWorkspace;
       const longWorkspace = command.payload.workspaceContext?.longWorkspace;
+      const wemediaWorkspace =
+        command.payload.workspaceContext?.wemediaWorkspace;
       const academicWorkspace =
         command.payload.workspaceContext?.academicWorkspace;
       const mysteryWorkspace =
@@ -124,6 +127,9 @@ export async function handleSessionCommands(
             .requireLongAgentConfigStore()
             .resolve(longWorkspace.activeAgentId)
         : undefined;
+      const wemediaAgentProfile = wemediaWorkspace
+        ? await ctx.requireWeMediaAgentConfigStore().resolve("wemedia")
+        : undefined;
       const academicAgentProfile = academicWorkspace
         ? await ctx.requireAcademicAgentConfigStore().resolve("academic")
         : undefined;
@@ -135,11 +141,12 @@ export async function handleSessionCommands(
         mysteryWorkspace && requireMysteryStore
           ? await requireMysteryStore().resolve(mysteryWorkspace.activeAgentId)
           : undefined;
+      const leadProfile = wemediaAgentProfile ?? academicAgentProfile;
       const effectiveModelId = externalAgent
         ? undefined
         : (command.payload.modelId ??
-          (academicAgentProfile?.modelMode === "custom"
-            ? academicAgentProfile.modelId
+          (leadProfile?.modelMode === "custom"
+            ? leadProfile.modelId
             : undefined));
       const runtimeConfig = externalAgent
         ? undefined
@@ -170,23 +177,31 @@ export async function handleSessionCommands(
                     parentAgentId: longAgentProfile.id,
                     ...(longWorkspace ? { bookId: longWorkspace.bookId } : {})
                   }
-                : academicAgentProfile
+                : wemediaAgentProfile
                   ? {
-                      workspaceType: "academic",
-                      parentAgentId: academicAgentProfile.id,
-                      ...(academicWorkspace
-                        ? { bookId: academicWorkspace.id }
+                      workspaceType: "wemedia",
+                      parentAgentId: wemediaAgentProfile.id,
+                      ...(wemediaWorkspace
+                        ? { bookId: wemediaWorkspace.id }
                         : {})
                     }
-                  : mysteryAgentProfile
+                  : academicAgentProfile
                     ? {
-                        workspaceType: "mystery",
-                        parentAgentId: mysteryAgentProfile.id,
-                        ...(mysteryWorkspace
-                          ? { bookId: mysteryWorkspace.bookId }
+                        workspaceType: "academic",
+                        parentAgentId: academicAgentProfile.id,
+                        ...(academicWorkspace
+                          ? { bookId: academicWorkspace.id }
                           : {})
                       }
-                    : undefined,
+                    : mysteryAgentProfile
+                      ? {
+                          workspaceType: "mystery",
+                          parentAgentId: mysteryAgentProfile.id,
+                          ...(mysteryWorkspace
+                            ? { bookId: mysteryWorkspace.bookId }
+                            : {})
+                        }
+                      : undefined,
             {
               promptLocale,
               resolveTeam: (workspaceType, parentAgentId, bookId) =>
@@ -218,13 +233,13 @@ export async function handleSessionCommands(
         {
           thinkingLevel:
             command.payload.thinkingLevel ??
-            (academicAgentProfile?.modelMode === "custom"
-              ? academicAgentProfile.thinkingLevel
+            (leadProfile?.modelMode === "custom"
+              ? leadProfile.thinkingLevel
               : undefined),
           temperature:
             command.payload.temperature ??
-            (academicAgentProfile?.modelMode === "custom"
-              ? academicAgentProfile.temperature
+            (leadProfile?.modelMode === "custom"
+              ? leadProfile.temperature
               : undefined)
         }
       );
@@ -282,6 +297,7 @@ export async function handleSessionCommands(
                   workspaceContext: command.payload.workspaceContext,
                   ...(agentProfile ? { agentProfile } : {}),
                   ...(longAgentProfile ? { longAgentProfile } : {}),
+                  ...(wemediaAgentProfile ? { wemediaAgentProfile } : {}),
                   ...(academicAgentProfile ? { academicAgentProfile } : {}),
                   ...(mysteryAgentProfile ? { mysteryAgentProfile } : {}),
                   snapshotMode:
@@ -322,6 +338,7 @@ export async function handleSessionCommands(
                 : { agentProfile }
               : {}),
             ...(longAgentProfile ? { longAgentProfile } : {}),
+            ...(wemediaAgentProfile ? { wemediaAgentProfile } : {}),
             ...(academicAgentProfile ? { academicAgentProfile } : {}),
             ...(mysteryAgentProfile ? { mysteryAgentProfile } : {}),
             ...(subagentDefinitions ? { subagentDefinitions } : {}),
@@ -370,6 +387,7 @@ export async function handleSessionCommands(
             externalResourceIds: [
               ...(creativeWorkspace ? [creativeWorkspace.id] : []),
               ...(longWorkspace ? [longWorkspace.bookId] : []),
+              ...(wemediaWorkspace ? [wemediaWorkspace.id] : []),
               ...(academicWorkspace ? [academicWorkspace.id] : []),
               ...(mysteryWorkspace ? [mysteryWorkspace.bookId] : []),
               ...(libraryWorkspace
@@ -399,14 +417,21 @@ export async function handleSessionCommands(
                     bookType: creativeWorkspaceType
                   }
                 }
-              : academicWorkspace
+              : wemediaWorkspace
                 ? {
                     writingScope: {
-                      bookId: academicWorkspace.id,
-                      bookType: "academic" as const
+                      bookId: wemediaWorkspace.id,
+                      bookType: "wemedia" as const
                     }
                   }
-                : {}),
+                : academicWorkspace
+                  ? {
+                      writingScope: {
+                        bookId: academicWorkspace.id,
+                        bookType: "academic" as const
+                      }
+                    }
+                  : {}),
             promptRequestId: internalCommand.id,
             ...(externalAgentRuntime?.provider === "codex" ||
             externalAgentRuntime?.provider === "claude-code"

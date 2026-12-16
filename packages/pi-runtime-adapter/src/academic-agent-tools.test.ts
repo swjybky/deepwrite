@@ -1,3 +1,5 @@
+import { experienceExecutor } from "./manual-revision.test-support";
+import { handoffRuntime } from "./subagent-workspace-handoff.test-support";
 import {
   ACADEMIC_BATCH_CREATE_MAX_ITEMS,
   ACADEMIC_CITE_KEY_MAX_LENGTH,
@@ -416,6 +418,29 @@ describe("academic workspace unified CRUD + search tools", () => {
       [{ ...question, multi_select: false }],
       [{ ...question, multi_select: true }]
     ]);
+  });
+
+  it("reads book experience without granting a section overwrite", async () => {
+    const input = makeRunInput(undefined, {
+      manualRevisionCommandExecutor: experienceExecutor
+    });
+    const { tools } = handoffRuntime(input, () => fauxAssistantMessage("ok"));
+    expect(toolByName(tools, "propose_distilled_experience")).toBeDefined();
+    const read = toolByName(tools, "read");
+    const args = validatedCall(read, {
+      kind: "manual_revision",
+      id: "experience",
+      head: 2
+    });
+    expect(resultText(await read.execute("experience", args))).toBe("少用");
+    const edit = await toolByName(tools, "edit").execute("edit", {
+      kind: "section",
+      id: "sec-1",
+      document: "body",
+      content: "修改",
+      overwrite_mode: "replace_all"
+    });
+    expect(resultText(edit)).toContain("尚未完整读取");
   });
 
   it("enforces full-read before full overwrite, blocks preview reads from granting overwrite, and clears credential on compaction", async () => {

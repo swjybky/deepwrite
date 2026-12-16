@@ -15,7 +15,9 @@ import { renderWriteApprovalResults } from "../write-approval";
 
 /** Runtime events that put an agent write in front of the user for review. */
 const PROPOSAL_EVENT_TYPES: ReadonlySet<AgentRuntimeEvent["type"]> = new Set([
+  "manual_revisions.experience_proposal",
   "workspace.editor_mutation",
+  "wemedia.workspace_mutation",
   "academic.workspace_mutation",
   "library.structure_proposal",
   "library.editor_mutation",

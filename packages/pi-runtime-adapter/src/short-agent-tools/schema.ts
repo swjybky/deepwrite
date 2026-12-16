@@ -70,7 +70,8 @@ export function sanitizeToolSchemaForGemini(value: unknown): unknown {
 }
 
 export function defineTool<
-  T extends ReturnType<typeof Type.Object>
+  T extends ReturnType<typeof Type.Object>,
+  Details = ShortWorkspaceToolDetails
 >(definition: {
   name: string;
   label: string;
@@ -80,9 +81,9 @@ export function defineTool<
     toolCallId: string,
     params: AgentToolParams<T>,
     signal?: AbortSignal
-  ) => Promise<AgentToolResult<ShortWorkspaceToolDetails>>;
+  ) => Promise<AgentToolResult<Details>>;
   executionMode?: AgentTool["executionMode"];
-}): AgentTool<T, ShortWorkspaceToolDetails> {
+}): AgentTool<T, Details> {
   return {
     name: definition.name,
     label: definition.label,

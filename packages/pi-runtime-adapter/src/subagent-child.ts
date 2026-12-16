@@ -246,8 +246,9 @@ export async function runSubagentTask(
         ? []
         : (
             prepared?.tools ??
-            input.buildChildTools((listener) =>
-              compactionListeners.add(listener)
+            input.buildChildTools(
+              (listener) => compactionListeners.add(listener),
+              base.subagentRunId
             )
           ).filter(
             (tool) =>
@@ -273,6 +274,9 @@ export async function runSubagentTask(
           `「${definition.name}」（${request.key}）`
         )
       : applySubagentAgentMode(searchTools, mode);
+    // Never inherit the parent’s library access through load_skill.
+    if (input.builtinSkillTool && !prepared && mode !== "pure-bare")
+      childTools.push(input.builtinSkillTool);
     const childDefinition = prepared
       ? { ...definition, systemPrompt: prepared.systemPrompt }
       : definition;

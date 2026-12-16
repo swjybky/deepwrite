@@ -1,5 +1,7 @@
 import {
   AcademicBookSchema,
+  WeMediaBookSchema,
+  type WeMediaStageMutation,
   CatalogDraftSectionSchema,
   CatalogReadDocumentResultSchema,
   DeleteDraftSectionResultSchema,
@@ -109,7 +111,7 @@ async function findCatalogBook(
 }
 
 function findShortOrScriptSection(
-  book: Exclude<CatalogIndexBook, { bookType: "academic" }>,
+  book: Exclude<CatalogIndexBook, { bookType: "academic" | "wemedia" }>,
   sectionId: string
 ) {
   const section = book.draft.sections.find(({ id }) => id === sectionId);
@@ -149,7 +151,7 @@ function createSection(
 
 async function duplicateSection(
   context: MutationContext,
-  book: Exclude<CatalogIndexBook, { bookType: "academic" }>,
+  book: Exclude<CatalogIndexBook, { bookType: "academic" | "wemedia" }>,
   sectionId: string
 ): Promise<ExternalMutationResult> {
   const section = findShortOrScriptSection(book, sectionId);
@@ -172,7 +174,7 @@ async function duplicateSection(
 /** The copy is written first: a failed delete only leaves a spare copy. */
 export async function deleteSection(
   context: MutationContext,
-  book: Exclude<CatalogIndexBook, { bookType: "academic" }>,
+  book: Exclude<CatalogIndexBook, { bookType: "academic" | "wemedia" }>,
   sectionId: string,
   baseProjectRevision?: number
 ): Promise<ExternalMutationResult> {
@@ -456,6 +458,85 @@ export async function manageDocument(
     );
   }
   const book = await findCatalogBook(context, workId);
+  if (book.bookType === "wemedia") {
+    const stage = book.stages.find((s) => s.id === documentId && s.enabled);
+    if ((action !== "create" || documentId) && !stage)
+      throw new ExternalControlError("external.not_found", NOT_FOUND);
+    const mutate = (mutation: WeMediaStageMutation) =>
+      runCommand(
+        context,
+        "catalog.mutateWeMediaStages",
+        { bookId: workId, baseProjectRevision: book.projectRevision, mutation },
+        WeMediaBookSchema
+      );
+    let result: ExternalMutationResult;
+    if (action === "create" || action === "duplicate") {
+      const nextTitle =
+        action === "duplicate"
+          ? (title ?? stage!.title + " 副本")
+          : requireField(title, action, "title");
+      const content =
+        action === "duplicate"
+          ? await readText(context, workId, stage!.id)
+          : "";
+      const created = await mutate({
+        action: "create",
+        title: nextTitle,
+        description:
+          input.description ??
+          (action === "duplicate" ? stage!.description : nextTitle),
+        content
+      });
+      const id = created.stages.at(-1)!.id;
+      result = {
+        id,
+        title: nextTitle,
+        revision: createShortWorkspaceContentRevision(content)
+      };
+    } else if (action === "rename") {
+      const nextTitle = requireField(title, action, "title");
+      await mutate({
+        action: "update",
+        stageId: stage!.id,
+        title: nextTitle,
+        description: input.description ?? stage!.description
+      });
+      result = { id: stage!.id, title: nextTitle };
+    } else if (action === "move") {
+      await mutate({
+        action,
+        stageId: stage!.id,
+        direction: requireField(input.direction, action, "direction")
+      });
+      result = { id: stage!.id };
+    } else {
+      if (stage!.builtin)
+        throw new ExternalControlError(
+          "external.invalid_input",
+          "内置阶段不可删除。"
+        );
+      const record = await context.trash.save({
+        kind: "section",
+        title: stage!.title,
+        client: context.client.name,
+        bookId: workId,
+        bookType: "wemedia",
+        stageId: stage!.id,
+        stageDescription: stage!.description,
+        body: await readText(context, workId, stage!.id),
+        characterState: ""
+      });
+      try {
+        await mutate({ action: "delete", stageId: stage!.id });
+      } catch (error) {
+        await context.trash.remove(record.id);
+        throw error;
+      }
+      result = { id: stage!.id, title: stage!.title, trashId: record.id };
+    }
+    context.broadcastChange({ domain: "work", resourceId: workId });
+    return ExternalMutationResultSchema.parse(result);
+  }
   if (book.bookType === "academic") {
     const result = await manageAcademicDocument(context, book, input);
     context.broadcastChange({ domain: "work", resourceId: workId });

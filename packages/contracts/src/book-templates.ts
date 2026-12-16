@@ -76,9 +76,23 @@ const ScriptBookTemplateDraftSchema = z
   })
   .strict();
 
+import { WeMediaBookGenreSchema, WeMediaStagesSchema } from "./catalog";
+export const WeMediaBookTemplateDraftSchema = z.strictObject({
+  name: CatalogTitleSchema,
+  workspaceType: z.literal("wemedia"),
+  genre: WeMediaBookGenreSchema,
+  stages: WeMediaStagesSchema,
+  linkedMaterialIdsByKind: LinkedMaterialIdsByKindSchema,
+  linkedSkillIdsByKind: LinkedSkillIdsByKindSchema,
+  linkedAgentTeamIds: LinkedAgentTeamIdsSchema.min(1).optional()
+});
+export type WeMediaBookTemplateDraft = z.infer<
+  typeof WeMediaBookTemplateDraftSchema
+>;
 export const BookTemplateDraftSchema = z.discriminatedUnion("workspaceType", [
   ShortBookTemplateDraftSchema,
   ScriptBookTemplateDraftSchema,
+  WeMediaBookTemplateDraftSchema,
   AcademicBookTemplateDraftSchema
 ]);
 const BookTemplateSchema = z

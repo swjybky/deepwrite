@@ -14,6 +14,7 @@ describe("right pane preferences", () => {
       "short",
       "script",
       "long",
+      "wemedia",
       "academic",
       "mystery"
     ] as const) {

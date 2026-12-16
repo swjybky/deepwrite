@@ -134,7 +134,7 @@ function buildMinimalZip(
 }
 
 describe("LocalBackup Core 引擎与事务验收", () => {
-  it("跨电脑迁移五类作品、库、分组、空库与图片，且严格隔离敏感文件与绝对路径", async () => {
+  it("跨电脑迁移六类作品、库、分组、空库与图片，且严格隔离敏感文件与绝对路径", async () => {
     const src = await makeWorkspaceEnv("dw-backup-src-");
     const dst = await makeWorkspaceEnv("dw-backup-dst-");
 
@@ -203,7 +203,7 @@ describe("LocalBackup Core 引擎与事务验收", () => {
       parentDirectory: join(src.workspaceDir, "skill-groups")
     });
 
-    // 五类作品：short / script / academic / long / mystery
+    // 六类作品：short / script / wemedia / academic / long / mystery
     const shortBook = await src.catalog.createShortBook(
       { title: "短篇测试集", genre: "悬疑" },
       join(src.workspaceDir, "books")
@@ -229,6 +229,20 @@ describe("LocalBackup Core 引擎与事务验收", () => {
       { title: "剧本测试集", genre: "科幻" },
       join(src.workspaceDir, "books")
     );
+    const weMediaBook = await src.catalog.createWeMediaBook(
+      {
+        title: "自媒体专栏",
+        genre: "行业分析",
+        linkedMaterialIdsByKind: { other: [matLib.resource.id] },
+        linkedSkillIdsByKind: { style: [customSkill.resource.id] }
+      },
+      join(src.workspaceDir, "books")
+    );
+    await src.catalog.saveDocument({
+      bookId: weMediaBook.resource.id,
+      documentId: "body",
+      content: "专栏正文"
+    });
     const academicBook = await src.catalog.createAcademicBook(
       { title: "学术论文集", subtype: "empirical_paper" },
       join(src.workspaceDir, "books")
@@ -330,7 +344,7 @@ describe("LocalBackup Core 引擎与事务验收", () => {
 
     // 2. 盘点清单不应出现内置技能库
     const inventory = await getLocalBackupInventory(src.userDataPath);
-    expect(inventory.counts).toEqual({ works: 5, materials: 2, skills: 1 });
+    expect(inventory.counts).toEqual({ works: 6, materials: 2, skills: 1 });
     expect(
       inventory.items.some((item) => item.id === builtinSkill.resource.id)
     ).toBe(false);
@@ -409,12 +423,23 @@ describe("LocalBackup Core 引擎与事务验收", () => {
     expect(staged.summary.added).toBe(inventory.items.length);
     expect(staged.summary.danglingBindingsRemoved).toBe(0);
 
-    // 用真实 Store 打开五类作品和分组
+    // 用真实 Store 打开六类作品和分组
     const dstCatalogSnap = await dst.catalog.snapshot();
+    expect(
+      dstCatalogSnap.books.find((b) => b.id === weMediaBook.resource.id)
+    ).toMatchObject({
+      bookType: "wemedia",
+      linkedMaterialIdsByKind: { other: [matLib.resource.id] },
+      linkedSkillIdsByKind: { style: [customSkill.resource.id] },
+      documents: expect.arrayContaining([
+        expect.objectContaining({ id: "body", content: "专栏正文" })
+      ])
+    });
     expect(dstCatalogSnap.books.map((b) => b.id)).toEqual(
       expect.arrayContaining([
         shortBook.resource.id,
         scriptBook.resource.id,
+        weMediaBook.resource.id,
         academicBook.resource.id
       ])
     );

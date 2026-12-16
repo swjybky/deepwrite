@@ -154,7 +154,7 @@ async function openRename(): Promise<void> {
 
 <template>
   <BookManagementDialog
-    v-if="book && book.bookType !== 'academic'"
+    v-if="book && book.bookType !== 'academic' && book.bookType !== 'wemedia'"
     :open="open"
     :book-title="book.title"
     :book-type="t(book.bookType === 'script' ? 'screenplay' : 'shortStory')"

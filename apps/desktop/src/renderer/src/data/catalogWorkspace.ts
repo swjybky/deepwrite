@@ -1,3 +1,4 @@
+import { createWeMediaBookProjection } from "./weMediaBookProjection";
 import { orderLibraryNodes } from "./libraryOrganizationProjection";
 import { academicTreeT } from "../components/academic/academicTreeLabels";
 import { plotStageLabel } from "../i18n/plotStageLabels";
@@ -403,7 +404,8 @@ function createCatalogWorkspaceProjectionIndex(
       if (creationSection) {
         if (
           node.catalogNodeType === "book" &&
-          draftDirectoryByWorkspaceId.has(node.id)
+          (node.workspaceType === "wemedia" ||
+            draftDirectoryByWorkspaceId.has(node.id))
         ) {
           setIndexValueIfAbsent(workspaceIdByResourceId, node.id, node.id);
         }
@@ -501,7 +503,7 @@ function skillOverviewDocumentId(libraryId: string): string {
   return catalogNodeId("skill-overview", libraryId);
 }
 
-function bookDocumentId(bookId: string, documentId: string): string {
+export function bookDocumentId(bookId: string, documentId: string): string {
   return catalogNodeId("book-document", bookId, documentId);
 }
 
@@ -721,8 +723,14 @@ export async function ensureAcademicBookProjectorLoaded(): Promise<void> {
 function createBookProjection(book: Book): {
   node: ResourceTreeNode;
   documents: WorkspaceDocument[];
-  draftDirectory: DraftDirectoryProjection;
+  draftDirectory?: DraftDirectoryProjection;
 } {
+  if (book.bookType === "wemedia")
+    return createWeMediaBookProjection(
+      book,
+      bookDocumentId,
+      catalogContentState
+    );
   if (book.bookType === "academic") {
     if (!registeredAcademicBookProjector) {
       throw new Error("Academic book projection module has not been loaded.");
@@ -1520,8 +1528,8 @@ export function projectCatalogWorkspace(
     ...snapshot.skills.flatMap(createSkillDocuments),
     ...snapshot.materials.flatMap(createMaterialDocuments)
   ];
-  const draftDirectories = bookProjections.map(
-    ({ draftDirectory }) => draftDirectory
+  const draftDirectories = bookProjections.flatMap(({ draftDirectory }) =>
+    draftDirectory ? [draftDirectory] : []
   );
 
   return {

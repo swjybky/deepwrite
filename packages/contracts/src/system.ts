@@ -1,4 +1,8 @@
 import { BookImagesCommandSchemas } from "./book-images";
+import {
+  ManualRevisionCommandSchemas,
+  ManualRevisionExperienceProposalEventEnvelopeSchema
+} from "./manual-revisions";
 import { DocumentVersionCommandSchemas } from "./document-versions";
 import {
   CatalogPreviewLibraryStructureCommandEnvelopeSchema,
@@ -103,6 +107,7 @@ import {
   LongWorldbuildingFileProposalEventEnvelopeSchema,
   MysteryMutationProposalEventEnvelopeSchema,
   SubagentAuthoringDraftUpdatedEventEnvelopeSchema,
+  WeMediaWorkspaceMutationEventEnvelopeSchema,
   AcademicWorkspaceMutationEventEnvelopeSchema,
   LibraryEditorMutationEventEnvelopeSchema,
   WorkspaceEditorMutationEventEnvelopeSchema,
@@ -138,6 +143,7 @@ import {
   type LongWorldbuildingFileProposalEventEnvelope,
   type MysteryMutationProposalEventEnvelope,
   type SubagentAuthoringDraftUpdatedEventEnvelope,
+  type WeMediaWorkspaceMutationEventEnvelope,
   type AcademicWorkspaceMutationEventEnvelope,
   type LibraryEditorMutationEventEnvelope,
   type WorkspaceEditorMutationEventEnvelope,
@@ -190,6 +196,11 @@ import {
   LibraryAgentsSaveCommandEnvelopeSchema
 } from "./library-agent";
 import {
+  WeMediaAgentsListCommandEnvelopeSchema,
+  WeMediaAgentsResetCommandEnvelopeSchema,
+  WeMediaAgentsSaveCommandEnvelopeSchema
+} from "./wemedia-agent-settings";
+import {
   AcademicAgentsListCommandEnvelopeSchema,
   AcademicAgentsResetCommandEnvelopeSchema,
   AcademicAgentsSaveCommandEnvelopeSchema
@@ -212,7 +223,9 @@ import {
   CatalogCreateDraftSectionsCommandEnvelopeSchema,
   CatalogCreateScriptBookAtPathCommandEnvelopeSchema,
   CatalogCreateScriptBookCommandEnvelopeSchema,
+  CatalogCreateWeMediaBookAtPathCommandEnvelopeSchema,
   CatalogCreateAcademicBookAtPathCommandEnvelopeSchema,
+  CatalogCreateWeMediaBookCommandEnvelopeSchema,
   CatalogCreateAcademicBookCommandEnvelopeSchema,
   CatalogCreateShortBookAtPathCommandEnvelopeSchema,
   CatalogCreateShortBookCommandEnvelopeSchema,
@@ -232,11 +245,13 @@ import {
   CatalogRemoveLibraryEntryCommandEnvelopeSchema,
   CatalogMoveLibraryEntryCommandEnvelopeSchema,
   CatalogIndexCommandEnvelopeSchema,
+  CatalogReadWeMediaWorkspaceCommandEnvelopeSchema,
   CatalogReadDocumentCommandEnvelopeSchema,
   CatalogSnapshotCommandEnvelopeSchema,
   CatalogUpdateBookCommandEnvelopeSchema,
   CatalogMutateCharacterStructureCommandEnvelopeSchema,
   CatalogMutatePlotStructureCommandEnvelopeSchema,
+  CatalogMutateWeMediaStagesCommandEnvelopeSchema,
   CatalogMutateAcademicFrameworkCommandEnvelopeSchema,
   CatalogCreateAcademicReferenceCardCommandEnvelopeSchema,
   CatalogUpdateAcademicReferenceCardCommandEnvelopeSchema,
@@ -332,6 +347,7 @@ export const SystemHealthCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
 
 export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ...DocumentVersionCommandSchemas,
+  ...ManualRevisionCommandSchemas,
   ExternalControlLocateProjectCommandEnvelopeSchema,
   ExternalControlWindowResponseCommandEnvelopeSchema,
   AntigravityVerificationRunCommandSchema,
@@ -363,6 +379,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ...RendererStateCommandEnvelopeSchemas,
   ...ConversationExportCommandEnvelopeSchemas,
   CatalogIndexCommandEnvelopeSchema,
+  CatalogReadWeMediaWorkspaceCommandEnvelopeSchema,
   CatalogReadDocumentCommandEnvelopeSchema,
   CatalogReadWritingContextCommandEnvelopeSchema,
   CatalogSnapshotCommandEnvelopeSchema,
@@ -370,6 +387,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CatalogSaveDraftRecoveryCommandEnvelopeSchema,
   CatalogCreateShortBookCommandEnvelopeSchema,
   CatalogCreateScriptBookCommandEnvelopeSchema,
+  CatalogCreateWeMediaBookCommandEnvelopeSchema,
   CatalogCreateAcademicBookCommandEnvelopeSchema,
   CatalogCreateLibraryCommandEnvelopeSchema,
   CatalogUpdateLibraryCommandEnvelopeSchema,
@@ -377,6 +395,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CatalogOpenProjectCommandEnvelopeSchema,
   CatalogCreateShortBookAtPathCommandEnvelopeSchema,
   CatalogCreateScriptBookAtPathCommandEnvelopeSchema,
+  CatalogCreateWeMediaBookAtPathCommandEnvelopeSchema,
   CatalogCreateAcademicBookAtPathCommandEnvelopeSchema,
   CatalogCreateLibraryAtPathCommandEnvelopeSchema,
   CatalogCreateLibraryGroupAtPathCommandEnvelopeSchema,
@@ -386,6 +405,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CatalogUpdateBookCommandEnvelopeSchema,
   CatalogMutateCharacterStructureCommandEnvelopeSchema,
   CatalogMutatePlotStructureCommandEnvelopeSchema,
+  CatalogMutateWeMediaStagesCommandEnvelopeSchema,
   CatalogMutateAcademicFrameworkCommandEnvelopeSchema,
   CatalogCreateAcademicReferenceCardCommandEnvelopeSchema,
   CatalogUpdateAcademicReferenceCardCommandEnvelopeSchema,
@@ -436,8 +456,11 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   LongAgentsListCommandEnvelopeSchema,
   LongAgentsSaveCommandEnvelopeSchema,
   LongAgentsResetCommandEnvelopeSchema,
+  WeMediaAgentsListCommandEnvelopeSchema,
+  WeMediaAgentsSaveCommandEnvelopeSchema,
   AcademicAgentsListCommandEnvelopeSchema,
   AcademicAgentsSaveCommandEnvelopeSchema,
+  WeMediaAgentsResetCommandEnvelopeSchema,
   AcademicAgentsResetCommandEnvelopeSchema,
   MysteryAgentsListCommandEnvelopeSchema,
   MysteryAgentsSaveCommandEnvelopeSchema,
@@ -545,6 +568,7 @@ export const SystemNotificationBlockedEventEnvelopeSchema =
   });
 
 export const SystemEventEnvelopeSchema = z.discriminatedUnion("type", [
+  ManualRevisionExperienceProposalEventEnvelopeSchema,
   AntigravitySetupChangedEventEnvelopeSchema,
   OfficialAgentStateChangedEventEnvelopeSchema,
   OfficialAgentDirtyFilesEventEnvelopeSchema,
@@ -592,6 +616,7 @@ export const SystemEventEnvelopeSchema = z.discriminatedUnion("type", [
   LongLedgerCommitProposalEventEnvelopeSchema,
   MysteryMutationProposalEventEnvelopeSchema,
   LibraryStructureProposalEventEnvelopeSchema,
+  WeMediaWorkspaceMutationEventEnvelopeSchema,
   AcademicWorkspaceMutationEventEnvelopeSchema,
   LibraryEditorMutationEventEnvelopeSchema,
   WorkspaceEditorMutationEventEnvelopeSchema,
@@ -617,6 +642,7 @@ export type SystemNotificationBlockedEventEnvelope = Envelope<
   "system.notification_blocked"
 >;
 export type SystemEventEnvelope =
+  | z.infer<typeof ManualRevisionExperienceProposalEventEnvelopeSchema>
   | z.infer<typeof AntigravitySetupChangedEventEnvelopeSchema>
   | z.infer<typeof OfficialAgentStateChangedEventEnvelopeSchema>
   | z.infer<typeof OfficialAgentDirtyFilesEventEnvelopeSchema>
@@ -664,6 +690,7 @@ export type SystemEventEnvelope =
   | LongLedgerCommitProposalEventEnvelope
   | MysteryMutationProposalEventEnvelope
   | LibraryStructureProposalEventEnvelope
+  | WeMediaWorkspaceMutationEventEnvelope
   | AcademicWorkspaceMutationEventEnvelope
   | LibraryEditorMutationEventEnvelope
   | WorkspaceEditorMutationEventEnvelope

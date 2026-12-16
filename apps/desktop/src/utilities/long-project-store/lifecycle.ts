@@ -1,3 +1,4 @@
+import { copyManualRevisions } from "../manual-revisions/copy";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -219,6 +220,11 @@ export async function duplicateBook(
       }
       const indexContent = toJsonFileText(validatedIndex);
       await copyBookImages(source.projectDirectory, stagingDirectory);
+      await copyManualRevisions(
+        source.projectDirectory,
+        stagingDirectory,
+        bookId
+      );
       const manifest = LongProjectManifestSchema.parse({
         ...replaceExactIdentity(
           structuredClone(source.manifest),

@@ -26,7 +26,7 @@ describe("book templates contracts", () => {
   it("accepts short, script, and academic configuration but rejects long and unsupported content", () => {
     const parsed = BookTemplateDraftSchema.parse(draft);
     expect(parsed.workspaceType).toBe("short");
-    if (parsed.workspaceType !== "academic") {
+    if ("characterFormat" in parsed) {
       expect(parsed.characterFormat).toBe("list");
     }
     expect(

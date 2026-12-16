@@ -1,4 +1,6 @@
 export * from "./bounded-myers-diff";
+export * from "./manual-revision-diff";
+export * from "./manual-revision-markdown";
 
 export function nowIso(): string {
   return new Date().toISOString();

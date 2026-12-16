@@ -31,7 +31,7 @@ function withStage(item: SyncItem): SyncItem {
   const manifest = CurrentBookProjectManifestSchema.parse(
     JSON.parse(item.files["deepwrite.json"]!)
   );
-  if (manifest.bookType === "academic") {
+  if (!("draft" in manifest)) {
     throw new Error("Expected creative book manifest");
   }
   return {

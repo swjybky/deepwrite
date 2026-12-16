@@ -1,3 +1,5 @@
+import type { ManualRevisionReader } from "../manual-revision-read";
+import type { LoadSkillCandidate } from "../resolve-attached-skill";
 import type { MaterialQueryRunner } from "../material-query-runtime";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import {
@@ -144,7 +146,8 @@ export interface BuildShortWorkspaceToolsInput {
   workspace: ShortWorkspaceSnapshot;
   profile: ShortWorkspaceAgentProfile;
   writeApprovalMode?: AgentWriteApprovalMode;
-  attachedSkills?: WorkspaceRuntimeContext["attachedSkills"];
+  attachedSkills?: readonly LoadSkillCandidate[] | undefined;
+  manualRevisionReader?: ManualRevisionReader | undefined;
   attachedMaterials?: WorkspaceRuntimeContext["attachedMaterials"];
   writingReader?: import("./core-reader").WritingReader | undefined;
   queryMaterials?: MaterialQueryRunner | undefined;
@@ -163,7 +166,8 @@ export interface BuildScriptWorkspaceToolsInput {
   workspace: ScriptWorkspaceSnapshot;
   profile: ScriptWorkspaceAgentProfile;
   writeApprovalMode?: AgentWriteApprovalMode;
-  attachedSkills?: WorkspaceRuntimeContext["attachedSkills"];
+  attachedSkills?: readonly LoadSkillCandidate[] | undefined;
+  manualRevisionReader?: ManualRevisionReader | undefined;
   attachedMaterials?: WorkspaceRuntimeContext["attachedMaterials"];
   writingReader?: import("./core-reader").WritingReader | undefined;
   queryMaterials?: MaterialQueryRunner | undefined;
@@ -205,7 +209,8 @@ export interface BuildWritingWorkspaceToolsInput {
   workspace: WritingWorkspaceSnapshot;
   profile: WritingWorkspaceAgentProfile;
   writeApprovalMode?: AgentWriteApprovalMode;
-  attachedSkills?: WorkspaceRuntimeContext["attachedSkills"];
+  attachedSkills?: readonly LoadSkillCandidate[] | undefined;
+  manualRevisionReader?: ManualRevisionReader | undefined;
   attachedMaterials?: WorkspaceRuntimeContext["attachedMaterials"];
   writingReader?: import("./core-reader").WritingReader | undefined;
   queryMaterials?: MaterialQueryRunner | undefined;
@@ -305,7 +310,7 @@ export function draftUnitLabel(input: BuildWritingWorkspaceToolsInput): string {
 }
 
 export function replaceText(
-  input: BuildWritingWorkspaceToolsInput,
+  input: Pick<BuildWritingWorkspaceToolsInput, "promptLocale">,
   current: string,
   replacements: Array<{ original_text: string; new_text: string }>
 ): { next?: string; count: number; error?: string } {

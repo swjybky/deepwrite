@@ -50,7 +50,16 @@
       :aria-selected="activeWorkspaceType === 'academic'"
       @click="activeWorkspaceType = 'academic'"
     >
-      <span>{{ academicAgentT('tabLabel') }}</span>
+      <span>{{ academicAgentT('tabLabel') }}</span></button
+    ><button
+      class="workspace-tab"
+      type="button"
+      role="tab"
+      :class="{ 'is-active': activeWorkspaceType === 'wemedia' }"
+      :aria-selected="activeWorkspaceType === 'wemedia'"
+      @click="activeWorkspaceType = 'wemedia'"
+    >
+      <span>{{ wm('type') }}</span>
     </button>
     <button
       class="workspace-tab"

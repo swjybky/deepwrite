@@ -1,3 +1,13 @@
+import type { Node as PMNode } from "prosemirror-model";
+import type { NodeView } from "prosemirror-view";
+import type { BookImageBookRef } from "@deepwrite/contracts";
+import {
+  importBookImages,
+  suggestionCaption,
+  transferredFiles,
+  warnImageDocumentChanged
+} from "../bookImageImport";
+import { wm } from "../../i18n/weMedia";
 import {
   EditorState,
   Plugin,
@@ -15,10 +25,12 @@ import type { MarkdownSourceEdit } from "../bookImageInsertion";
 import { useEditorComposition } from "../../composables/useEditorComposition";
 
 export interface RichMarkdownOptions {
+  book?: BookImageBookRef | undefined;
   content: string;
   editable: boolean;
   documentKey?: string | undefined;
   annotateHeadings?: boolean | undefined;
+  revisedParagraphIndices?: readonly number[] | undefined;
   maxLength?: number | undefined;
   resolveImage?: ((path: string) => string | undefined) | undefined;
   label: string;
@@ -45,6 +57,27 @@ function sourceEdit(before: string, after: string): MarkdownSourceEdit {
   return { start, end, text: after.slice(start, afterEnd) };
 }
 const HEADING_DECO_REFRESH_META = "rich-markdown-refresh-headings";
+
+const MANUAL_REVISED_DECO_REFRESH_META = "rich-markdown-refresh-manual-revised";
+
+export function buildManualRevisedDecorations(
+  doc: PMNode,
+  revisedIndices: ReadonlySet<number>
+): DecorationSet {
+  if (!revisedIndices.size) return DecorationSet.empty;
+  const decorations: Decoration[] = [];
+  doc.forEach((node, position, index) => {
+    if (revisedIndices.has(index)) {
+      decorations.push(
+        Decoration.node(position, position + node.nodeSize, {
+          class: "is-manual-revised",
+          "data-manual-revised": "true"
+        })
+      );
+    }
+  });
+  return DecorationSet.create(doc, decorations);
+}
 
 export function buildHeadingDecorations(
   doc: import("prosemirror-model").Node,
@@ -203,18 +236,184 @@ export function createRichMarkdownEditor(
   function remember(type: string, timestamp: number) {
     if (!pending) pending = { type, timestamp, selection: selection() };
   }
-  function imageView(node: import("prosemirror-model").Node) {
-    const figure = host.ownerDocument.createElement("figure");
+  const doc = host.ownerDocument;
+  type Position = () => number | undefined;
+  async function insertImages(
+    from: number,
+    to: number,
+    files?: File[],
+    caption?: string
+  ) {
+    const { book, documentKey } = options;
+    if (!book || !options.editable) return;
+    const snapshot = view.state.doc;
+    const images = await importBookImages(book, files);
+    if (destroyed || !images.length) return;
+    if (
+      !options.editable ||
+      view.state.doc !== snapshot ||
+      options.documentKey !== documentKey ||
+      options.book?.projectId !== book.projectId ||
+      options.book.projectType !== book.projectType
+    ) {
+      warnImageDocumentChanged();
+      return;
+    }
+    const nodes = images.map(({ path, alt }, index) =>
+      view.state.schema.nodes.image!.create({
+        src: path,
+        alt: index === 0 ? (caption ?? alt) : alt
+      })
+    );
+    const tr = view.state.tr.replaceWith(from, to, nodes);
+    const after = tr.mapping.map(to, 1);
+    view.dispatch(
+      tr
+        .setSelection(TextSelection.near(tr.doc.resolve(after)))
+        .scrollIntoView()
+    );
+    view.focus();
+  }
+  function imageButton(label: string, action: () => void) {
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", action);
+    return button;
+  }
+  function imageView(
+    node: PMNode,
+    _editor: EditorView,
+    getPos: Position
+  ): NodeView {
+    const figure = doc.createElement("figure");
     figure.className = "markdown-image";
     figure.contentEditable = "false";
     figure.dataset.imagePath = String(node.attrs.src);
-    const image = host.ownerDocument.createElement("img");
+    const image = doc.createElement("img");
     image.alt = String(node.attrs.alt ?? "");
     image.loading = "lazy";
     const url = options.resolveImage?.(String(node.attrs.src));
     if (url) image.src = url;
-    figure.append(image);
-    return { dom: figure };
+    const caption = doc.createElement("figcaption");
+    figure.append(image, caption);
+    if (!options.editable || !options.book) {
+      caption.textContent = image.alt;
+      return { dom: figure, ignoreMutation: () => true };
+    }
+    const input = doc.createElement("input");
+    input.maxLength = 200;
+    input.value = image.alt;
+    input.placeholder = wm("caption");
+    input.setAttribute("aria-label", input.placeholder);
+    caption.append(input);
+    const save = () => {
+      const pos = getPos();
+      if (pos === undefined || !options.editable) return;
+      // The book image grammar reserves a closing bracket as the alt delimiter.
+      const alt = input.value.replaceAll("[", "［").replaceAll("]", "］");
+      if (input.value !== alt) input.value = alt;
+      if (alt !== image.alt)
+        view.dispatch(
+          view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, alt })
+        );
+    };
+    input.addEventListener("input", (e) => {
+      if (!(e as InputEvent).isComposing) save();
+    });
+    input.addEventListener("compositionend", save);
+    input.addEventListener("keydown", (e) => {
+      if (!e.isComposing && e.key === "Enter") {
+        e.preventDefault();
+        view.focus();
+      }
+    });
+    const actions = doc.createElement("div");
+    actions.className = "markdown-image-actions";
+    actions.append(
+      imageButton(wm("replace"), () => {
+        const pos = getPos();
+        if (pos !== undefined)
+          void insertImages(pos, pos + node.nodeSize, undefined, image.alt);
+      }),
+      imageButton(wm("deleteImage"), () => {
+        const pos = getPos();
+        if (pos !== undefined && options.editable) {
+          view.dispatch(view.state.tr.delete(pos, pos + node.nodeSize));
+          view.focus();
+        }
+      })
+    );
+    figure.append(actions);
+    return {
+      dom: figure,
+      stopEvent: (event) => event.target !== image && event.target !== figure,
+      ignoreMutation: () => true,
+      update(next) {
+        if (next.type !== node.type || next.attrs.src !== node.attrs.src)
+          return false;
+        image.alt = String(next.attrs.alt ?? "");
+        if (input.value !== image.alt) input.value = image.alt;
+        return true;
+      }
+    };
+  }
+  function imageSuggestion(node: PMNode) {
+    if (!options.book || !options.editable || node.childCount !== 1)
+      return undefined;
+    const paragraph = node.firstChild;
+    if (
+      paragraph?.type.name !== "paragraph" ||
+      paragraph.childCount !== 1 ||
+      !paragraph.firstChild?.isText ||
+      paragraph.firstChild.marks.length
+    )
+      return undefined;
+    return suggestionCaption(node.textContent);
+  }
+  function quoteView(
+    node: PMNode,
+    _editor: EditorView,
+    getPos: Position
+  ): NodeView {
+    const quote = doc.createElement("blockquote");
+    const caption = imageSuggestion(node);
+    if (!caption)
+      return {
+        dom: quote,
+        contentDOM: quote,
+        update: (next) => !imageSuggestion(next)
+      };
+    quote.className = "markdown-image-suggestion";
+    quote.tabIndex = 0;
+    quote.contentEditable = "false";
+    const copy = doc.createElement("span");
+    copy.textContent = node.textContent.slice(1, -1);
+    function replace(files?: File[]) {
+      const pos = getPos();
+      if (pos !== undefined)
+        void insertImages(pos, pos + node.nodeSize, files, caption);
+    }
+    quote.append(
+      copy,
+      imageButton(wm("pick"), () => replace())
+    );
+    quote.addEventListener("click", (e) => {
+      if (e.target === quote || e.target === copy) quote.focus();
+    });
+    function transfer(event: ClipboardEvent | DragEvent) {
+      const files = transferredFiles(event);
+      if (!files.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      replace(files);
+    }
+    quote.addEventListener("paste", transfer);
+    quote.addEventListener("dragover", (event) => {
+      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    });
+    quote.addEventListener("drop", transfer);
+    return { dom: quote, stopEvent: () => true, ignoreMutation: () => true };
   }
   function decorations(current: EditorState) {
     return buildHeadingDecorations(
@@ -239,6 +438,30 @@ export function createRichMarkdownEditor(
         }),
         tableEditing(),
         imageEditingPlugin(),
+        new Plugin<DecorationSet>({
+          state: {
+            init: (_, current) =>
+              buildManualRevisedDecorations(
+                current.doc,
+                new Set(options.revisedParagraphIndices)
+              ),
+            apply(transaction, previous) {
+              if (transaction.getMeta(MANUAL_REVISED_DECO_REFRESH_META))
+                return buildManualRevisedDecorations(
+                  transaction.doc,
+                  new Set(options.revisedParagraphIndices)
+                );
+              return transaction.docChanged
+                ? previous.map(transaction.mapping, transaction.doc)
+                : previous;
+            }
+          },
+          props: {
+            decorations(current) {
+              return this.getState(current);
+            }
+          }
+        }),
         new Plugin({
           filterTransaction(transaction) {
             if (!transaction.docChanged) return true;
@@ -294,7 +517,7 @@ export function createRichMarkdownEditor(
         "aria-label": options.label,
         spellcheck: "false"
       },
-      nodeViews: { image: imageView },
+      nodeViews: { image: imageView, blockquote: quoteView },
       dispatchTransaction: dispatch,
       handleKeyDown(_view, event) {
         if (event.isComposing || composition.isComposing.value) return false;
@@ -351,8 +574,26 @@ export function createRichMarkdownEditor(
           }, 0);
           return false;
         },
+        dragover(_view, event) {
+          if (
+            !options.book ||
+            !options.editable ||
+            !event.dataTransfer?.types.includes("Files")
+          )
+            return false;
+          event.preventDefault();
+          return true;
+        },
         drop(_view, event) {
-          if (event.dataTransfer?.files.length) {
+          if (
+            options.book &&
+            options.editable &&
+            event.dataTransfer?.files.length
+          ) {
+            const pos =
+              _view.posAtCoords({ left: event.clientX, top: event.clientY })
+                ?.pos ?? _view.state.selection.from;
+            void insertImages(pos, pos, transferredFiles(event));
             event.preventDefault();
             return true;
           }
@@ -360,7 +601,13 @@ export function createRichMarkdownEditor(
         }
       },
       handlePaste(_view, event) {
-        if (event.clipboardData?.files.length) {
+        if (
+          options.book &&
+          options.editable &&
+          event.clipboardData?.files.length
+        ) {
+          const { from, to } = _view.state.selection;
+          void insertImages(from, to, transferredFiles(event));
           event.preventDefault();
           return true;
         }
@@ -386,10 +633,15 @@ export function createRichMarkdownEditor(
   });
   return {
     update(next: RichMarkdownOptions) {
+      const revisedChanged =
+        next.revisedParagraphIndices !== options.revisedParagraphIndices;
       const prevEditable = options.editable;
       const prevLabel = options.label;
       const prevAnnotateHeadings = Boolean(options.annotateHeadings);
-      const changedDocument = next.documentKey !== options.documentKey;
+      const changedDocument =
+        next.documentKey !== options.documentKey ||
+        next.book?.projectId !== options.book?.projectId ||
+        next.book?.projectType !== options.book?.projectType;
       const reset =
         changedDocument ||
         next.content !== content ||
@@ -420,12 +672,28 @@ export function createRichMarkdownEditor(
           );
         }
         view.updateState(nextState);
-      } else if (Boolean(next.annotateHeadings) !== prevAnnotateHeadings) {
-        view.updateState(
-          view.state.apply(
-            view.state.tr.setMeta(HEADING_DECO_REFRESH_META, true)
-          )
-        );
+      } else if (
+        revisedChanged ||
+        Boolean(next.annotateHeadings) !== prevAnnotateHeadings
+      ) {
+        const refresh = view.state.tr.setMeta("addToHistory", false);
+        if (revisedChanged)
+          refresh.setMeta(MANUAL_REVISED_DECO_REFRESH_META, true);
+        if (Boolean(next.annotateHeadings) !== prevAnnotateHeadings)
+          refresh.setMeta(HEADING_DECO_REFRESH_META, true);
+        view.updateState(view.state.apply(refresh));
+      }
+      if (
+        changedDocument ||
+        next.editable !== prevEditable ||
+        next.label !== prevLabel
+      ) {
+        view.setProps({
+          nodeViews: {
+            image: (n, v, p) => imageView(n, v, p),
+            blockquote: (n, v, p) => quoteView(n, v, p)
+          }
+        });
       }
       if (next.editable !== prevEditable || next.label !== prevLabel) {
         view.setProps({

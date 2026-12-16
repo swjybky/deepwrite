@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { wm } from "../i18n/weMedia";
 import { genreLabel } from "./catalogLabels";
 import { createScopedTranslator } from "../i18n";
 import {
@@ -10,6 +11,8 @@ import {
   watch
 } from "vue";
 import {
+  WEMEDIA_BOOK_GENRES,
+  WeMediaBookGenreSchema,
   ACADEMIC_BOOK_SUBTYPES,
   ACADEMIC_CITATION_STYLES,
   DEFAULT_ACADEMIC_FRAMEWORK_STAGES,
@@ -79,9 +82,9 @@ const emit = defineEmits<{
 }>();
 
 const title = ref("");
-const workspaceType = ref<"short" | "script" | "long" | "academic" | "mystery">(
-  "short"
-);
+const workspaceType = ref<
+  "short" | "script" | "long" | "academic" | "wemedia" | "mystery"
+>("short");
 const genre = ref<string>("世情");
 const academicSubtype = ref<AcademicBookSubtype>("empirical_paper");
 const academicCitationStyle = ref<AcademicCitationStyle>(
@@ -142,6 +145,15 @@ const workspaceTypeOptions = [
     get description() {
       return mysteryLabels("mysteryTypeDescription");
     }
+  },
+  {
+    value: "wemedia",
+    get label() {
+      return wm("type");
+    },
+    get description() {
+      return wm("subtitle");
+    }
   }
 ] as const;
 const academicCitationOptions = computed(() =>
@@ -158,7 +170,9 @@ const genreOptions = computed<readonly string[]>(() =>
       ? MYSTERY_BOOK_GENRES
       : workspaceType.value === "script"
         ? SCRIPT_BOOK_GENRES
-        : SHORT_BOOK_GENRES
+        : workspaceType.value === "wemedia"
+          ? WEMEDIA_BOOK_GENRES
+          : SHORT_BOOK_GENRES
 );
 const titleInput = ref<HTMLInputElement | null>(null);
 const bindings = ref<{
@@ -238,6 +252,17 @@ function submit(): void {
   const teamChoice = agentTeamIds.value.length
     ? { linkedAgentTeamIds: agentTeamIds.value }
     : {};
+  if (workspaceType.value === "wemedia") {
+    emit("submit", {
+      workspaceType: "wemedia",
+      title: normalizedTitle,
+      genre: WeMediaBookGenreSchema.parse(genre.value),
+      linkedMaterialIdsByKind,
+      linkedSkillIdsByKind,
+      ...teamChoice
+    });
+    return;
+  }
   if (workspaceType.value === "academic") {
     if (!academicStageIds.value.length) {
       uiMessage.warning(academicT("keepAtLeastOneFrameworkStage"));
@@ -364,15 +389,17 @@ onBeforeUnmount(() => document.removeEventListener("keydown", handleKeydown));
               {{
                 t("newMessage", {
                   arg0:
-                    (workspaceType === "academic"
-                      ? academicT("academicBookNoun")
-                      : workspaceType === "long"
-                        ? t("novelLabel")
-                        : workspaceType === "mystery"
-                          ? mysteryLabels("murderMystery")
-                          : workspaceType === "script"
-                            ? t("screenplay")
-                            : t("shortStoryLabel")) ?? ""
+                    (workspaceType === "wemedia"
+                      ? wm("type")
+                      : workspaceType === "academic"
+                        ? academicT("academicBookNoun")
+                        : workspaceType === "long"
+                          ? t("novelLabel")
+                          : workspaceType === "mystery"
+                            ? mysteryLabels("murderMystery")
+                            : workspaceType === "script"
+                              ? t("screenplay")
+                              : t("shortStoryLabel")) ?? ""
                 })
               }}
             </h2>
@@ -524,12 +551,14 @@ onBeforeUnmount(() => document.removeEventListener("keydown", handleKeydown));
                     ? t("novelGenre")
                     : workspaceType === "mystery"
                       ? mysteryLabels("mysteryGenre")
-                      : t("valueCategory", {
-                          arg0:
-                            workspaceType === "script"
-                              ? t("screenplay")
-                              : t("shortStory")
-                        })
+                      : workspaceType === "wemedia"
+                        ? wm("category")
+                        : t("valueCategory", {
+                            arg0:
+                              workspaceType === "script"
+                                ? t("screenplay")
+                                : t("shortStory")
+                          })
                 }}
               </legend>
               <div class="create-short-genre-options">
@@ -632,15 +661,17 @@ onBeforeUnmount(() => document.removeEventListener("keydown", handleKeydown));
               {{
                 submitting
                   ? t("creating")
-                  : workspaceType === "academic"
-                    ? academicT("createAcademicBook")
-                    : workspaceType === "long"
-                      ? t("createNovel")
-                      : workspaceType === "mystery"
-                        ? mysteryLabels("createMystery")
-                        : workspaceType === "script"
-                          ? t("createScreenplay")
-                          : t("createBook")
+                  : workspaceType === "wemedia"
+                    ? wm("create")
+                    : workspaceType === "academic"
+                      ? academicT("createAcademicBook")
+                      : workspaceType === "long"
+                        ? t("createNovel")
+                        : workspaceType === "mystery"
+                          ? mysteryLabels("createMystery")
+                          : workspaceType === "script"
+                            ? t("createScreenplay")
+                            : t("createBook")
               }}
             </button>
           </div>

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { EditorState, type Transaction } from "prosemirror-state";
 import { RichMarkdownSource } from "./source";
-import { fitsMarkdownLength } from "./editor";
+import { buildManualRevisedDecorations, fitsMarkdownLength } from "./editor";
 
 function edit(content: string, change: (state: EditorState) => Transaction) {
   const source = new RichMarkdownSource(content, false);
@@ -61,4 +61,22 @@ describe("rich Markdown length limit", () => {
       expect(fitsMarkdownLength(source, transaction, length)).toBe(true);
     }
   );
+});
+
+it("marks only revised top-level blocks, including headings", () => {
+  const doc = new RichMarkdownSource("# Title\n\nBody\n\nEnd", false).document;
+  const decorations = buildManualRevisedDecorations(
+    doc,
+    new Set([0, 2, 99])
+  ).find();
+  expect(decorations.map(({ from, to }) => doc.textBetween(from, to))).toEqual([
+    "Title",
+    "End"
+  ]);
+  expect(decorations[0]).toMatchObject({
+    type: {
+      attrs: { class: "is-manual-revised", "data-manual-revised": "true" }
+    }
+  });
+  expect(buildManualRevisedDecorations(doc, new Set()).find()).toEqual([]);
 });

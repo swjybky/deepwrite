@@ -813,7 +813,9 @@ export function useCatalogDocumentPersistence(
       const saved = await currentApi.saveDocument({
         bookId: document.workspaceId,
         documentId: document.catalogDocumentId,
-        title: payload.title,
+        ...(document.workspaceType === "wemedia"
+          ? {}
+          : { title: payload.title }),
         content: payload.content,
         baseRevision:
           editorDrafts.value[payload.id]?.baseRevision ??

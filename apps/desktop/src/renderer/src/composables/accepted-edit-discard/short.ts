@@ -250,6 +250,7 @@ async function discardCharacterStructureEdit(
   if (
     !api ||
     !book ||
+    book.bookType === "wemedia" ||
     book.bookType === "academic" ||
     book.characterStructure.format !== "list"
   ) {
@@ -318,6 +319,7 @@ async function discardPlotStructureEdit(
     mutation.type !== "update" ||
     !api ||
     !book ||
+    book.bookType === "wemedia" ||
     book.bookType === "academic" ||
     book.projectRevision === undefined
   ) {

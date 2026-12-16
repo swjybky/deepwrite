@@ -53,6 +53,12 @@ type EditWrite = Extract<ApprovalCardItem, { type: "edit-proposal" }>;
 const bodyId = useId();
 const open = useConversationDisclosure(() => `file-change:${props.row.key}`);
 const current = computed(() => props.row.current);
+const locateLabel = computed(() =>
+  current.value.type === "edit-proposal" &&
+  current.value.proposal.manualRevisionExperienceTarget
+    ? translate("components.manualRevisions.viewExperience")
+    : translate("components.agentEditProposalCard.goToTargetFile")
+);
 const showsEarlierWrite = computed(
   () => current.value.id !== props.row.writes.at(-1)?.id
 );
@@ -217,10 +223,8 @@ function locate(): void {
         v-if="canLocate"
         class="file-change-locate"
         type="button"
-        :title="translate('components.agentEditProposalCard.goToTargetFile')"
-        :aria-label="
-          translate('components.agentEditProposalCard.goToTargetFile')
-        "
+        :title="locateLabel"
+        :aria-label="locateLabel"
         @click="locate"
       >
         <AppIcon name="external" :size="14" />

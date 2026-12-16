@@ -1,3 +1,4 @@
+import { manualRevisionRule } from "../builtin-workspace-skills";
 import type {
   MysteryNarrativePerson,
   PromptLocale
@@ -61,6 +62,7 @@ function buildChineseRules(
   if (!readOnly) {
     lines.push(
       "",
+      manualRevisionRule("zh-CN"),
       "【写入与修改规范】",
       "- 修改已有非空文本前必须先用 read 完整读取。",
       "- 空白文档可直接用 edit(content=...) 写入；非空正文局部改写优先用 replacements（original_text 必须唯一精确匹配原文），整篇重制或清空时须同时传 content 与 overwrite_mode=replace_all。",
@@ -109,6 +111,7 @@ function buildEnglishRules(
   if (!readOnly) {
     lines.push(
       "",
+      manualRevisionRule("en-US"),
       "[Write & Edit Rules]",
       "- Always full-read a non-empty document before overwriting (content + overwrite_mode=replace_all) or applying replacements.",
       "- Adding a role or act expands the entire roles x acts brief/body matrix automatically; at least 1 role and 1 act must always remain."

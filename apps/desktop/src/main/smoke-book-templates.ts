@@ -52,7 +52,7 @@ async function bookTemplateSmokeInRenderer() {
         title: "模板创建作品"
       });
       if (!book) throw new Error("Template creation was unexpectedly canceled");
-      if (book.bookType === "academic") {
+      if (!("draft" in book)) {
         throw new Error("Unexpected academic book for creative template");
       }
       ensure(

@@ -141,3 +141,36 @@ test("不可读的绑定文件保留作品清单，并暂停团队写入", async
     "team-binding:*"
   ]);
 });
+
+test("同步自媒体文团队、默认选择和作品绑定", async () => {
+  const root = await directory();
+  const teams = new AgentTeamConfigStore(root);
+  const team = (await teams.list()).teams.find(
+    (t) => t.workspaceType === "wemedia"
+  )!;
+  const work = item();
+  work.files["deepwrite.json"] = JSON.stringify({
+    bookType: "wemedia",
+    id: work.id
+  });
+  const target = withAgentTeamSync(
+    device("test", new MemoryDav(), [work]).options.workspace,
+    teams,
+    () => false
+  );
+  await teams.setEnabled({ teamId: team.id, enabled: true });
+  await teams.setBookBinding({
+    bookId: work.id,
+    workspaceType: "wemedia",
+    teamIds: [team.id]
+  });
+  const inventory = await target.list();
+  expect(inventory.issues).toEqual([]);
+  expect(inventory.items.map(syncKey)).toEqual(
+    expect.arrayContaining([
+      "agent-team:" + team.id,
+      "team-default:wemedia",
+      "team-binding:" + work.id
+    ])
+  );
+});

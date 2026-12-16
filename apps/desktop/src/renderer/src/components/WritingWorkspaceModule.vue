@@ -11,6 +11,7 @@ import {
 import { useAntigravityWriteback } from "../composables/useAntigravityWriteback";
 import { useSettingsStore } from "../stores/settingsStore";
 import { useLayoutStore } from "../stores/layoutStore";
+import { useManualRevisionChat } from "../composables/useManualRevisionChat";
 import { useEditorAiQuickPromptAction } from "../composables/useEditorAiQuickPromptAction";
 import AntigravityWritebackCard from "./AntigravityWritebackCard.vue";
 import { provideBookImageContext } from "../composables/bookImageContext";
@@ -117,8 +118,7 @@ const antigravityPicker = useAntigravityPicker(
   writingWorkId,
   () => props.conversationController,
   () => settings.generalSettings.experimentalAntigravity,
-  () => emit("openAntigravitySettings"),
-  writingWorkType
+  () => emit("openAntigravitySettings")
 );
 provide(ANTIGRAVITY_PICKER_CONTEXT, antigravityPicker);
 const officialAgentPicker = useOfficialAgentPicker(
@@ -178,7 +178,7 @@ const emit = defineEmits<{
   save: [payload: { id: string; title: string; content: string }];
   liveChange: [payload: { id: string; title: string; content: string }];
   compositionChange: [change: EditorCompositionChange];
-  formatAllBodies: [];
+  formatAllBodies: [done: () => void];
   insertSelection: [reference: EditorTextReference];
   selectSection: [sectionId: string];
   createSection: [];
@@ -190,7 +190,16 @@ const emit = defineEmits<{
 
 const ownsAcademicDialogHost = useAcademicDialogHostClaim();
 const layoutStore = useLayoutStore();
-const conversationRef = ref<{ focusInput?: () => void } | null>(null);
+const conversationRef = ref<InstanceType<typeof AgentConversation> | null>(
+  null
+);
+useManualRevisionChat({
+  controller: () => props.conversationController,
+  newConversation: () => emit("newConversation"),
+  fill: (item) => triggerAiPrompt(item),
+  attach: (attachment, send) =>
+    conversationRef.value?.attachRevision(attachment, send)
+});
 const { triggerAiPrompt } = useEditorAiQuickPromptAction({
   conversation: () => props.conversationController,
   paneLayout: () => props.paneLayout,
@@ -198,8 +207,6 @@ const { triggerAiPrompt } = useEditorAiQuickPromptAction({
   expandConversationPane: () => layoutStore.setPaneCollapsed("right", false),
   focusComposer: () => conversationRef.value?.focusInput?.(),
   setDraft: (value) => emit("update:draft", value),
-  preparing: () => antigravityPicker.preparing.value,
-  canSend: () => !antigravityPicker.preparing.value,
   send: () => emit("send", [])
 });
 </script>
@@ -215,13 +222,8 @@ const { triggerAiPrompt } = useEditorAiQuickPromptAction({
     :current-session-id="conversationController.sessionId.value"
     :draft="conversationController.draft.value"
     :responding="conversationController.isBusy.value"
-    :can-send="
-      conversationController.canSend.value && !antigravityPicker.preparing.value
-    "
-    :can-send-attachments="
-      conversationController.canSendAttachments.value &&
-      !antigravityPicker.preparing.value
-    "
+    :can-send="conversationController.canSend.value"
+    :can-send-attachments="conversationController.canSendAttachments.value"
     :can-stop="conversationController.canStop.value"
     :follow-ups="conversationController.followUps"
     :models="conversationController.configuredModels.value"
@@ -283,7 +285,7 @@ const { triggerAiPrompt } = useEditorAiQuickPromptAction({
     @save="emit('save', $event)"
     @live-change="emit('liveChange', $event)"
     @composition-change="emit('compositionChange', $event)"
-    @format-all-bodies="emit('formatAllBodies')"
+    @format-all-bodies="emit('formatAllBodies', $event)"
     @insert-selection="emit('insertSelection', $event)"
     @select-section="emit('selectSection', $event)"
     @create-section="emit('createSection')"

@@ -28,6 +28,9 @@ export function createCoreCommandExecutor(
         CommandEnvelope,
         {
           type:
+            | "manualRevisions.list"
+            | "manualRevisions.read"
+            | "manualRevisions.readExperience"
             | "catalog.readWritingWorkspace"
             | "catalog.readLibraryAgentLibrary"
             | "catalog.previewLibraryStructure";
@@ -73,6 +76,12 @@ export function createAgentRunInput(
   signal: AbortSignal,
   context?: UtilityCommandHandlerContext
 ): AgentRunInput {
+  const writingWorkspace =
+    payload.workspaceContext?.shortWorkspace ||
+    payload.workspaceContext?.scriptWorkspace ||
+    payload.workspaceContext?.wemediaWorkspace ||
+    payload.workspaceContext?.academicWorkspace;
+  const executor = context && createCoreCommandExecutor(context);
   return {
     runId,
     sessionId: payload.sessionId,
@@ -119,17 +128,23 @@ export function createAgentRunInput(
     ...(payload.longAgentProfile
       ? { longAgentProfile: payload.longAgentProfile }
       : {}),
+    ...(payload.wemediaAgentProfile
+      ? { wemediaAgentProfile: payload.wemediaAgentProfile }
+      : {}),
     ...(payload.academicAgentProfile
       ? { academicAgentProfile: payload.academicAgentProfile }
       : {}),
     ...(payload.mysteryAgentProfile
       ? { mysteryAgentProfile: payload.mysteryAgentProfile }
       : {}),
-    ...((payload.workspaceContext?.shortWorkspace ||
-      payload.workspaceContext?.scriptWorkspace ||
-      payload.workspaceContext?.academicWorkspace) &&
-    context
-      ? { writingCommandExecutor: createCoreCommandExecutor(context) }
+    ...(executor &&
+    (writingWorkspace ||
+      payload.longAgentProfile ||
+      payload.mysteryAgentProfile)
+      ? { manualRevisionCommandExecutor: executor }
+      : {}),
+    ...(writingWorkspace && executor
+      ? { writingCommandExecutor: executor }
       : {}),
     ...(payload.longAgentProfile && context
       ? { longCommandExecutor: createCoreCommandExecutor(context) }

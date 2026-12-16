@@ -23,8 +23,8 @@ function task(
   const raw = structuredClone(
     (long ? longProjectRuntime() : shortProjectRuntime()).projectBook
   );
-  if (raw.bookType === "academic") {
-    throw new Error("Unexpected academic fixture");
+  if (raw.bookType !== "short" && raw.bookType !== "long") {
+    throw new Error("Expected a short or long fixture");
   }
   raw.linkedMaterialIdsByKind = {
     character: [],

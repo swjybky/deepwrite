@@ -90,6 +90,12 @@ const changePresentation = computed(() =>
     props.peerProposals
   )
 );
+const revisionT = createScopedTranslator("components.manualRevisions");
+const locateLabel = computed(() =>
+  props.proposal.manualRevisionExperienceTarget
+    ? revisionT("viewExperience")
+    : t("goToTargetFile")
+);
 const canLocate = computed(
   () => props.proposal.status === "accepted" && !props.remoteDevice
 );
@@ -179,11 +185,11 @@ function discard(): void {
             v-if="proposal.status === 'accepted' && !remoteDevice"
             class="approval-target-button"
             type="button"
-            :title="t('goToTargetFile')"
-            :aria-label="t('goToTargetFile')"
+            :title="locateLabel"
+            :aria-label="locateLabel"
             @click.stop="locate"
           >
-            {{ t("goToTargetFile") }}
+            {{ locateLabel }}
           </button>
           <ApprovalDiscardButton
             v-if="showDiscardButton(props)"
@@ -243,7 +249,7 @@ function discard(): void {
           type="button"
           @click.stop="locate"
         >
-          {{ t("goToTargetFile") }}
+          {{ locateLabel }}
         </button>
         <ApprovalDiscardButton
           v-if="showDiscardButton(props)"

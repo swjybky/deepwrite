@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WeMediaWorkspaceRuntimeContextSchema } from "../wemedia-workspace";
 import { AcademicWorkspaceRuntimeContextSchema } from "../academic-workspace-runtime";
 import { MaterialMetadataSchema } from "../material-metadata";
 import { MaterialCatalogContextSchema } from "../material-query";
@@ -136,6 +137,7 @@ export const WorkspaceRuntimeContextSchema = z
     shortWorkspace: ShortWorkspaceSnapshotSchema.optional(),
     scriptWorkspace: ScriptWorkspaceSnapshotSchema.optional(),
     longWorkspace: LongWorkspaceRuntimeContextSchema.optional(),
+    wemediaWorkspace: WeMediaWorkspaceRuntimeContextSchema.optional(),
     academicWorkspace: AcademicWorkspaceRuntimeContextSchema.optional(),
     mysteryWorkspace: MysteryWorkspaceRuntimeContextSchema.optional(),
     libraryWorkspace: LibraryAgentWorkspaceSnapshotSchema.optional(),
@@ -158,6 +160,7 @@ export const WorkspaceRuntimeContextSchema = z
       value.shortWorkspace,
       value.scriptWorkspace,
       value.longWorkspace,
+      value.wemediaWorkspace,
       value.academicWorkspace,
       value.mysteryWorkspace,
       value.libraryWorkspace,
@@ -224,6 +227,14 @@ export const WorkspaceRuntimeContextSchema = z
     const active = value.activeResource;
     if (!active) return;
 
+    if (value.wemediaWorkspace && active.domain !== "creation") {
+      context.addIssue({
+        code: "custom",
+        path: ["wemediaWorkspace"],
+        message:
+          "The active resource must belong to the creation domain for an wemedia workspace."
+      });
+    }
     if (value.academicWorkspace && active.domain !== "creation") {
       context.addIssue({
         code: "custom",

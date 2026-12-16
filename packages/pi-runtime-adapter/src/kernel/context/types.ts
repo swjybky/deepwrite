@@ -40,6 +40,7 @@ export type ContextTaskKind =
   | "short-draft"
   | "script"
   | "long"
+  | "wemedia"
   | "academic"
   | "mystery"
   | "library-skill"

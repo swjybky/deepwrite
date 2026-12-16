@@ -52,6 +52,7 @@ const LEGACY_PROMPT_FINGERPRINTS: Readonly<
     "2bce5325e2be36175f03c48f296b16fc81d5967735bf6b78e23af879bc3ffbf1",
     "b498b8338cce61c11dc5a85c20df5923ea65c5bf34a384bf1b091c0c4feacbf0"
   ],
+  wemedia: [],
   academic: [],
   material: [
     "927455f3b9ae499d725cb61b50b454801b6899df7b49371f4c49be0a10e7a7d2",

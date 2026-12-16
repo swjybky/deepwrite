@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { wm } from "../i18n/weMedia";
 import { createScopedTranslator } from "../i18n";
 import {
   computed,
@@ -34,13 +35,15 @@ const nameDraft = ref("");
 const nameInput = ref<HTMLInputElement | null>(null);
 
 const bookTypeLabel = computed(() =>
-  props.book?.workspaceType === "academic"
-    ? academicTreeT("academicWork")
-    : props.book?.workspaceType === "mystery"
-      ? mysteryLabels("murderMystery")
-      : props.book?.workspaceType === "script"
-        ? t("screenplay")
-        : t("book")
+  props.book?.workspaceType === "wemedia"
+    ? wm("type")
+    : props.book?.workspaceType === "academic"
+      ? academicTreeT("academicWork")
+      : props.book?.workspaceType === "mystery"
+        ? mysteryLabels("murderMystery")
+        : props.book?.workspaceType === "script"
+          ? t("screenplay")
+          : t("book")
 );
 const title = computed(() => {
   if (props.mode === "rename")

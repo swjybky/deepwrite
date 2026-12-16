@@ -6,6 +6,7 @@ export const WRITING_CONTEXT_MAX_CHARACTERS = 10_000;
 const WritingContextWorkspaceTypeSchema = z.enum([
   "short",
   "script",
+  "wemedia",
   "academic"
 ]);
 export type WritingContextWorkspaceType = z.infer<
@@ -174,3 +175,10 @@ export const CatalogWriteWritingContextCommandEnvelopeSchema =
     type: z.literal("catalog.writeWritingContext"),
     payload: WriteWritingContextInputSchema
   });
+export const DEFAULT_WEMEDIA_WRITING_CONTEXT = `# 自媒体写作上下文
+
+可在这里记录账号定位、目标读者、平台要求、常用口吻和禁用词。
+
+以本书启用的阶段及其说明为准。选题先确定读者、核心观点与资料出处，提纲安排标题、开头、论据与收束，正文用清晰的短段落展开。作者可以随时调整顺序。
+保留数据、引语和案例出处，缺少证据时标明待核实。保留现有图片与图注，缺图时用引用块写配图建议。
+`;

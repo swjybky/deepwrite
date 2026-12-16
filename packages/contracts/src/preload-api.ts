@@ -128,6 +128,7 @@ import type {
   UpdateLibraryInput,
   CreateScriptBookInput,
   CreateShortBookInput,
+  CreateWeMediaBookInput,
   CreateAcademicBookInput,
   CreateAcademicReferenceCardInput,
   CreateAcademicReferenceCardResult,
@@ -136,9 +137,11 @@ import type {
   UpdateAcademicReferenceCardResult,
   DeleteAcademicReferenceCardInput,
   DeleteAcademicReferenceCardResult,
+  MutateWeMediaStagesInput,
   MutateAcademicFrameworkInput,
   MutateAcademicManuscriptInput,
   MutateAcademicManuscriptResult,
+  WeMediaBook,
   AcademicBook,
   DeleteCatalogProjectInput,
   DeleteCatalogProjectResult,
@@ -171,6 +174,11 @@ import type {
   UpdateLibraryGroupInput
 } from "./catalog";
 
+import type {
+  WeMediaAgentId,
+  WeMediaAgentSettings,
+  WeMediaAgentSettingsInput
+} from "./wemedia-agent-settings";
 import type {
   AcademicAgentId,
   AcademicAgentSettings,
@@ -350,6 +358,9 @@ export interface DeepWriteApi extends TextContextMenuPreloadApi {
     readDocument(
       input: CatalogReadDocumentInput
     ): Promise<CatalogReadDocumentResult>;
+    readWeMediaWorkspace(input: {
+      bookId: string;
+    }): Promise<import("./wemedia-workspace").WeMediaWorkspaceSnapshot>;
     readWritingContext(
       input: ReadWritingContextInput
     ): Promise<ReadWritingContextResult>;
@@ -374,6 +385,13 @@ export interface DeepWriteApi extends TextContextMenuPreloadApi {
     ): Promise<void>;
     createShortBook(input: CreateShortBookInput): Promise<ShortBook | null>;
     createScriptBook(input: CreateScriptBookInput): Promise<ScriptBook | null>;
+    createWeMediaBook(
+      input: CreateWeMediaBookInput
+    ): Promise<WeMediaBook | null>;
+    createWeMediaBookAtPath(
+      input: import("./wemedia-book").CreateWeMediaBookAtPathInput
+    ): Promise<WeMediaBook | null>;
+    mutateWeMediaStages(input: MutateWeMediaStagesInput): Promise<WeMediaBook>;
     createAcademicBook(
       input: CreateAcademicBookInput
     ): Promise<AcademicBook | null>;
@@ -452,6 +470,7 @@ export interface DeepWriteApi extends TextContextMenuPreloadApi {
   };
   long: LongPreloadApi;
   versions: DocumentVersionsApi;
+  manualRevisions: import("./manual-revisions").ManualRevisionsApi;
   session: {
     prompt(
       payload: SessionPromptCommandPayload
@@ -486,6 +505,11 @@ export interface DeepWriteApi extends TextContextMenuPreloadApi {
     list(): Promise<LongAgentSettings>;
     save(settings: LongAgentSettingsInput): Promise<LongAgentSettings>;
     reset(agentId?: LongAgentId): Promise<LongAgentSettings>;
+  };
+  wemediaAgents: {
+    list(): Promise<WeMediaAgentSettings>;
+    save(settings: WeMediaAgentSettingsInput): Promise<WeMediaAgentSettings>;
+    reset(agentId?: WeMediaAgentId): Promise<WeMediaAgentSettings>;
   };
   academicAgents: {
     list(): Promise<AcademicAgentSettings>;

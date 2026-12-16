@@ -115,6 +115,15 @@ export * from "./catalog/mutations";
 
 export * from "./academic-citation-style";
 export * from "./academic-book";
+export * from "./wemedia-book";
+export * from "./wemedia-workspace";
+import {
+  CreateWeMediaBookAtPathInputSchema,
+  CreateWeMediaBookInputSchema,
+  MutateWeMediaStagesInputSchema,
+  CurrentWeMediaBookProjectManifestObjectSchema,
+  validateWeMediaBookManifestFiles
+} from "./wemedia-book";
 
 const BookProjectDocumentManifestSchema = z
   .object({
@@ -456,7 +465,8 @@ function preprocessBookProjectManifestPlotStages(value: unknown): unknown {
   if (
     value &&
     typeof value === "object" &&
-    (value as { bookType?: unknown }).bookType === "academic"
+    ((value as { bookType?: unknown }).bookType === "wemedia" ||
+      (value as { bookType?: unknown }).bookType === "academic")
   ) {
     return value;
   }
@@ -482,10 +492,13 @@ export const CurrentBookProjectManifestSchema = z
     z.discriminatedUnion("bookType", [
       CurrentShortBookProjectManifestObjectSchema,
       ScriptBookProjectManifestObjectSchema,
+      CurrentWeMediaBookProjectManifestObjectSchema,
       CurrentAcademicBookProjectManifestObjectSchema
     ])
   )
   .superRefine((manifest, context) => {
+    if (manifest.bookType === "wemedia")
+      return validateWeMediaBookManifestFiles(manifest, context);
     if (manifest.bookType === "academic") {
       validateAcademicBookManifestFiles(manifest, context);
       return;
@@ -587,6 +600,11 @@ export const CatalogIndexCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
   payload: z.object({}).strict()
 });
 
+export const CatalogReadWeMediaWorkspaceCommandEnvelopeSchema =
+  EnvelopeBaseSchema.extend({
+    type: z.literal("catalog.readWeMediaWorkspace"),
+    payload: z.strictObject({ bookId: CatalogIdSchema })
+  });
 export const CatalogReadDocumentCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("catalog.readDocument"),
@@ -621,6 +639,11 @@ export const CatalogCreateScriptBookCommandEnvelopeSchema =
     CreateScriptBookInputSchema
   );
 
+export const CatalogCreateWeMediaBookCommandEnvelopeSchema =
+  /* @__PURE__ */ createBookCreationEnvelope(
+    "catalog.createWeMediaBook",
+    CreateWeMediaBookInputSchema
+  );
 export const CatalogCreateAcademicBookCommandEnvelopeSchema =
   /* @__PURE__ */ createBookCreationEnvelope(
     "catalog.createAcademicBook",
@@ -663,6 +686,11 @@ export const CatalogCreateScriptBookAtPathCommandEnvelopeSchema =
     CreateScriptBookAtPathInputSchema
   );
 
+export const CatalogCreateWeMediaBookAtPathCommandEnvelopeSchema =
+  /* @__PURE__ */ createBookCreationEnvelope(
+    "catalog.createWeMediaBookAtPath",
+    CreateWeMediaBookAtPathInputSchema
+  );
 export const CatalogCreateAcademicBookAtPathCommandEnvelopeSchema =
   /* @__PURE__ */ createBookCreationEnvelope(
     "catalog.createAcademicBookAtPath",
@@ -712,6 +740,11 @@ export const CatalogMutateCharacterStructureCommandEnvelopeSchema =
     payload: MutateCharacterStructureInputSchema
   });
 
+export const CatalogMutateWeMediaStagesCommandEnvelopeSchema =
+  EnvelopeBaseSchema.extend({
+    type: z.literal("catalog.mutateWeMediaStages"),
+    payload: MutateWeMediaStagesInputSchema
+  });
 export const CatalogMutateAcademicFrameworkCommandEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("catalog.mutateAcademicFramework"),
@@ -853,6 +886,7 @@ export const CatalogCommandEnvelopeSchema =
     CatalogCreateUnboundEntryCommandEnvelopeSchema,
     CatalogReorderLibraryCommandEnvelopeSchema,
     CatalogIndexCommandEnvelopeSchema,
+    CatalogReadWeMediaWorkspaceCommandEnvelopeSchema,
     CatalogReadDocumentCommandEnvelopeSchema,
     CatalogReadWritingContextCommandEnvelopeSchema,
     CatalogSnapshotCommandEnvelopeSchema,
@@ -860,6 +894,7 @@ export const CatalogCommandEnvelopeSchema =
     CatalogSaveDraftRecoveryCommandEnvelopeSchema,
     CatalogCreateShortBookCommandEnvelopeSchema,
     CatalogCreateScriptBookCommandEnvelopeSchema,
+    CatalogCreateWeMediaBookCommandEnvelopeSchema,
     CatalogCreateAcademicBookCommandEnvelopeSchema,
     CatalogCreateLibraryCommandEnvelopeSchema,
     CatalogUpdateLibraryCommandEnvelopeSchema,
@@ -867,6 +902,7 @@ export const CatalogCommandEnvelopeSchema =
     CatalogOpenProjectCommandEnvelopeSchema,
     CatalogCreateShortBookAtPathCommandEnvelopeSchema,
     CatalogCreateScriptBookAtPathCommandEnvelopeSchema,
+    CatalogCreateWeMediaBookAtPathCommandEnvelopeSchema,
     CatalogCreateAcademicBookAtPathCommandEnvelopeSchema,
     CatalogCreateLibraryAtPathCommandEnvelopeSchema,
     CatalogCreateLibraryGroupAtPathCommandEnvelopeSchema,
@@ -875,6 +911,7 @@ export const CatalogCommandEnvelopeSchema =
     CatalogUpdateBookCommandEnvelopeSchema,
     CatalogMutatePlotStructureCommandEnvelopeSchema,
     CatalogMutateCharacterStructureCommandEnvelopeSchema,
+    CatalogMutateWeMediaStagesCommandEnvelopeSchema,
     CatalogMutateAcademicFrameworkCommandEnvelopeSchema,
     CatalogCreateAcademicReferenceCardCommandEnvelopeSchema,
     CatalogUpdateAcademicReferenceCardCommandEnvelopeSchema,

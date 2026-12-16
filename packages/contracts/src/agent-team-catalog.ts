@@ -15,6 +15,10 @@ import {
   LinkedAgentTeamIdsSchema
 } from "./agent-team-book-binding";
 import {
+  WeMediaAgentTeamSettingsInputSchema,
+  WeMediaAgentTeamSettingsSchema
+} from "./wemedia-agent-team";
+import {
   AcademicAgentTeamSettingsInputSchema,
   AcademicAgentTeamSettingsSchema
 } from "./academic-agent-team";
@@ -30,6 +34,7 @@ export const AgentTeamWorkspaceTypeSchema = z.enum([
   "short",
   "script",
   "long",
+  "wemedia",
   "academic",
   "mystery"
 ]);
@@ -77,6 +82,10 @@ export const AgentTeamProfileSchema = z.discriminatedUnion("workspaceType", [
     settings: LongAgentTeamSettingsSchema
   }).strict(),
   AgentTeamProfileBaseSchema.extend({
+    workspaceType: z.literal("wemedia"),
+    settings: WeMediaAgentTeamSettingsSchema
+  }).strict(),
+  AgentTeamProfileBaseSchema.extend({
     workspaceType: z.literal("academic"),
     settings: AcademicAgentTeamSettingsSchema
   }).strict(),
@@ -87,11 +96,12 @@ export const AgentTeamProfileSchema = z.discriminatedUnion("workspaceType", [
 ]);
 export type AgentTeamProfile = z.infer<typeof AgentTeamProfileSchema>;
 
-const EnabledAgentTeamIdsSchema = z
+export const EnabledAgentTeamIdsSchema = z
   .object({
     short: AgentTeamProfileIdSchema.optional(),
     script: AgentTeamProfileIdSchema.optional(),
     long: AgentTeamProfileIdSchema.optional(),
+    wemedia: AgentTeamProfileIdSchema.optional(),
     academic: AgentTeamProfileIdSchema.optional(),
     mystery: AgentTeamProfileIdSchema.optional()
   })
@@ -211,6 +221,7 @@ export const AgentTeamProfileSaveInputSchema = z
     settings: z.discriminatedUnion("workspaceType", [
       ...WorkspaceAgentTeamSettingsInputSchema.options,
       LongAgentTeamSettingsSchema,
+      WeMediaAgentTeamSettingsInputSchema,
       AcademicAgentTeamSettingsInputSchema,
       MysteryAgentTeamSettingsSchema
     ])

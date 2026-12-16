@@ -35,9 +35,7 @@ function pickerHarness(
       () => workId.value,
       () => conversation,
       () => preference.value,
-      goLogin,
-      () =>
-        mode === "long" ? "long" : mode === "script" ? "script" : undefined
+      goLogin
     )
   )!;
   cleanups.push(conversation.dispose, () => scope.stop());
@@ -85,34 +83,61 @@ describe("Antigravity picker catalog", () => {
     expect(unsubscribe).toHaveBeenCalledOnce();
   });
 
-  it("prepares the selected long work with its current agent", async () => {
+  it("selects an Antigravity model synchronously without prepareWork or disabling model options", async () => {
     const { antigravity } = stubAntigravityApi(ready);
-    const { picker, conversation } = pickerHarness(true, "long");
-    await picker.load("auto");
-    await picker.select(`antigravity:${model.id}`);
-    expect(antigravity.prepareWork).toHaveBeenCalledExactlyOnceWith(
-      "longbook_a",
-      "long"
+    antigravity.prepareWork.mockImplementation(
+      () => new Promise(() => undefined)
     );
-    expect(conversation.externalAgent.value).toEqual({
-      provider: "antigravity",
-      model: model.id
-    });
+    const error = vi.spyOn(uiMessage, "error").mockReturnValue(-1);
+    for (const mode of ["short", "script", "long"] as const) {
+      const { picker, conversation } = pickerHarness(true, mode);
+      await nextTick();
+      await nextTick();
+      expect(picker.hasModels.value).toBe(true);
+      picker.select(`antigravity:${model.id}`);
+      expect(conversation.externalAgent.value).toEqual({
+        provider: "antigravity",
+        model: model.id
+      });
+      expect(picker.modelOptions.value[0]?.disabled).toBeUndefined();
+    }
+    expect(antigravity.prepareWork).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
   });
 
-  it("prepares the selected script work with script workType", async () => {
-    const { antigravity } = stubAntigravityApi(ready);
-    const { picker, conversation } = pickerHarness(true, "script");
-    await picker.load("auto");
-    await picker.select(`antigravity:${model.id}`);
-    expect(antigravity.prepareWork).toHaveBeenCalledExactlyOnceWith(
-      "script-a",
-      "script"
-    );
-    expect(conversation.externalAgent.value).toEqual({
-      provider: "antigravity",
-      model: model.id
+  it("keeps cached setup in memory across work switches and unmounts while aligning silently on resubscribe", async () => {
+    const { antigravity, unsubscribe } = stubAntigravityApi(ready);
+    const first = pickerHarness(true, "short");
+    await nextTick();
+    await nextTick();
+    expect(first.picker.modelOptions.value[0]?.label).toBe(model.name);
+    expect(first.picker.hasModels.value).toBe(true);
+
+    // Leaving the work page drops subscribers to 0 and unsubscribes IPC listeners,
+    // but retains the cached setup so re-entering never flashes the loading placeholder.
+    first.scope.stop();
+    expect(unsubscribe).toHaveBeenCalledOnce();
+
+    const read = deferred<typeof ready>();
+    antigravity.catalog.mockImplementationOnce(() => read.promise);
+    const second = pickerHarness(true, "long");
+    expect(second.picker.modelOptions.value[0]?.label).toBe(model.name);
+    expect(second.picker.modelOptions.value[0]?.disabled).toBeUndefined();
+    expect(second.picker.hasModels.value).toBe(true);
+    expect(antigravity.catalog).toHaveBeenLastCalledWith({ mode: "read" });
+
+    const updated = antigravityState({
+      catalog: {
+        models: [{ ...model, id: "next-model", name: "Next model" }],
+        fetchedAt,
+        fetching: false,
+        autoAttempted: false
+      }
     });
+    read.resolve(updated);
+    await nextTick();
+    await nextTick();
+    expect(second.picker.modelOptions.value[0]?.label).toBe("Next model");
   });
 
   it("requests auto on menu opens, then refreshes explicitly and keeps old models selectable on failure", async () => {

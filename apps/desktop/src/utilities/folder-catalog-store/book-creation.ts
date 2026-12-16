@@ -5,6 +5,12 @@ import {
   ACADEMIC_THESIS_OVERVIEW_DOCUMENT_ID,
   ACADEMIC_THESIS_OVERVIEW_TITLE,
   AcademicBookSchema,
+  WeMediaBookSchema,
+  DEFAULT_WEMEDIA_STAGES,
+  DEFAULT_WEMEDIA_STAGE_TEMPLATES,
+  isBuiltinWeMediaStageId,
+  type CreateWeMediaBookInput,
+  type WeMediaBook,
   createAcademicSectionDocumentId,
   createCatalogDraftDirectory,
   createDefaultAcademicFrameworkStages,
@@ -263,4 +269,37 @@ export function applyGlobalPlotStagesToNewBook<
     plotStages,
     documents
   };
+}
+
+export function createInitialWeMediaBook(
+  input: CreateWeMediaBookInput,
+  now: string
+): WeMediaBook {
+  const stages = (input.stages ?? DEFAULT_WEMEDIA_STAGES).map((stage) => ({
+    ...stage,
+    enabled: stage.builtin || stage.enabled
+  }));
+  return WeMediaBookSchema.parse({
+    id: createCatalogId("book"),
+    title: input.title,
+    bookType: "wemedia",
+    genre: input.genre,
+    status: "editing",
+    linkedMaterialIdsByKind: linkedMaterialIdsFromInput(
+      input.linkedMaterialIdsByKind
+    ),
+    linkedSkillIdsByKind: linkedSkillIdsFromInput(input.linkedSkillIdsByKind),
+    stages,
+    documents: stages.map(({ id, title }) => ({
+      id,
+      title,
+      content: isBuiltinWeMediaStageId(id)
+        ? DEFAULT_WEMEDIA_STAGE_TEMPLATES[id]
+        : "",
+      createdAt: now,
+      updatedAt: now
+    })),
+    createdAt: now,
+    updatedAt: now
+  });
 }

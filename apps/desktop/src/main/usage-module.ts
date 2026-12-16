@@ -11,6 +11,7 @@ export function usageModuleForPrompt(
   if (context.shortWorkspace) return "short-writing";
   if (context.scriptWorkspace) return "script-writing";
   if (context.longWorkspace) return "long-writing";
+  if (context.wemediaWorkspace) return "wemedia-writing";
   if (context.academicWorkspace) return "academic-writing";
   if (context.mysteryWorkspace) return "mystery-writing";
   if (context.libraryWorkspace) {

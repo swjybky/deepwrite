@@ -109,10 +109,29 @@ export function useSettingsFeatureCoordinator(
     );
   }
 
+  async function loadWeMediaAgentSettings() {
+    const api = context.api();
+    if (!api?.wemediaAgents) return false;
+    try {
+      await settingsStore.ensureWeMediaAgentsLoaded(() =>
+        api.wemediaAgents.list()
+      );
+      return true;
+    } catch (error) {
+      uiMessage.error(
+        formatError(
+          error,
+          t("settingsFeatureCoordinator.failedToLoadWorkspaceAgentSettings")
+        )
+      );
+      return false;
+    }
+  }
   async function loadWorkspaceAgentSettings(): Promise<void> {
     await Promise.all([
       loadShortAndScriptAgentSettings(),
       loadLongAgentSettings(),
+      loadWeMediaAgentSettings(),
       loadAcademicAgentSettings()
     ]);
   }

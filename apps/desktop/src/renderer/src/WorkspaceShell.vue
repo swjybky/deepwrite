@@ -4,6 +4,8 @@ import { deepwriteApi } from "./api/deepwrite";
 import { takeSidebarRead } from "./api/workspaceStartupReads";
 import { createDecompositionWorkspaceBridge } from "./composables/decompositionWorkspaceBridge";
 import { formatError } from "./i18n/errors";
+import { provideManualRevisionUi } from "./composables/manualRevisionUiBridge";
+import ManualRevisionHistoryHost from "./components/ManualRevisionHistoryHost.vue";
 import { createScopedTranslator } from "./i18n";
 import { useWorkspaceWindowMenus } from "./composables/useWorkspaceWindowMenus";
 import { useBookAnalysisFeatures } from "./composables/useBookAnalysisFeatures";
@@ -558,6 +560,25 @@ const {
   synchronizeSessionAgentModelSelection
 } = conversationRuntimeRegistry;
 const handledWorkspaceMutationEventIds = new Set<string>();
+const manualUi = provideManualRevisionUi(
+  (target) => {
+    if (target.workspace === "mystery")
+      void mysteryBridge.navigationPort.selectTarget(target.target);
+    else if (target.workspace === "long")
+      void selectLongEntrySearchResult(target.fileId, navigateToApprovalTarget);
+    else {
+      const doc = liveWorkspaceDocuments.value.find(
+        (d) =>
+          d.workspaceId === target.bookId &&
+          d.catalogDocumentId === target.documentId
+      );
+      if (doc)
+        void selectEditorEntrySearchResult(doc.id, navigateToApprovalTarget);
+    }
+  },
+  (request) => void reviewAgentEdit(request),
+  (input) => void locateAcceptedEditProposal(input)
+);
 const mysteryBridge = useMysteryShellBridge({
   createBookDialogOpen,
   selectedResourceId,
@@ -709,6 +730,7 @@ const {
   locateAcceptedProposal: locateAcceptedLongProposal,
   dispose: disposeLongProposalRuntime
 } = useLongProposalRuntimeCoordinator({
+  beforeLongBatch: manualUi.beforeLongBatch,
   state: {
     activeBookId: activeLongBookId,
     activeBookSummary: activeLongBookSummary,
@@ -1096,6 +1118,7 @@ const {
   openPlotStructureDialog,
   closePlotStructureDialog,
   mutateCharacterStructure,
+  mutateWeMediaStages,
   mutatePlotStructure,
   selectCharacterItemTab,
   addCharacterItemFromEditor,
@@ -1611,6 +1634,20 @@ const {
     leftCollapsed,
     rightCollapsed,
     clearEditorSelectionReferences,
+    async flushBookDrafts(id) {
+      await drainEditorSaves();
+      for (const doc of documents.value.filter((d) => d.workspaceId === id)) {
+        if (!editorDrafts.value[doc.id]?.dirty) continue;
+        cancelEditorAutoSave(doc.id);
+        const draft = editorDrafts.value[doc.id]!;
+        await persistEditorDocument(
+          { id: doc.id, title: draft.title, content: draft.content },
+          false
+        );
+        if (editorDrafts.value[doc.id]?.dirty) return false;
+      }
+      return true;
+    },
     contextDocuments: shortCatalogContextDocuments,
     ensureDocumentsLoaded: ensureCatalogDocumentsLoaded,
     hydratedCatalogSnapshot
@@ -2171,19 +2208,24 @@ function handleLiveDocumentChange(rawPayload: {
   scheduleEditorAutoSave(rawPayload.id);
 }
 
-function handleFormatAllBodies(): void {
-  const document = activeDocument.value;
-  if (
-    !document.workspaceId ||
-    document.draftFileKind !== "body" ||
-    (document.workspaceType !== "short" && document.workspaceType !== "script")
-  )
-    return;
-  void catalogManuscriptFormatting.formatAll(
-    document.workspaceId,
-    document.workspaceType,
-    generalSettings.value.bodyTextFormats[document.workspaceType]
-  );
+async function handleFormatAllBodies(done: () => void): Promise<void> {
+  try {
+    const document = activeDocument.value;
+    if (
+      !document.workspaceId ||
+      document.draftFileKind !== "body" ||
+      (document.workspaceType !== "short" &&
+        document.workspaceType !== "script")
+    )
+      return;
+    await catalogManuscriptFormatting.formatAll(
+      document.workspaceId,
+      document.workspaceType,
+      generalSettings.value.bodyTextFormats[document.workspaceType]
+    );
+  } finally {
+    done();
+  }
 }
 
 const approvalNavigation = useLazyApprovalNavigationCoordinator({
@@ -2288,9 +2330,17 @@ async function locateAcceptedEditProposal(input: {
 }): Promise<void> {
   const conversation = isLongWorkspaceActive.value
     ? activeLongConversation.value
-    : activeConversation.value;
+    : isMysteryWorkspaceActive.value
+      ? mysteryBridge.activeConversation.value
+      : activeConversation.value;
   const proposal = conversation?.getEditProposal(input.runId, input.proposalId);
   if (!proposal || proposal.status !== "accepted") return;
+  if (proposal.manualRevisionExperienceTarget) {
+    manualUi.openHistory(proposal.manualRevisionExperienceTarget, {
+      initialTab: "experience"
+    });
+    return;
+  }
   const { resolveAgentEditApprovalTarget } =
     await import("./utils/approvalNavigation");
   if (
@@ -2363,7 +2413,9 @@ const {
   reviewLongAgentEdit,
   discardAgentEdit,
   scheduleQueuedAgentEdits,
+  stageManualExperienceProposal,
   stageAgentEditProposal,
+  stageWeMediaWorkspaceProposal,
   stageAcademicWorkspaceProposal,
   stageLibraryStructureProposal,
   stageLibraryEditProposal,
@@ -2373,6 +2425,7 @@ const {
   stageLongWorldbuildingEditProposal,
   dispose: disposeProposalCoordinator
 } = useLazyProposalCoordinator({
+  manualUi,
   api: () => deepwriteApi(),
   notifications: uiMessage,
   catalog: {
@@ -2403,7 +2456,11 @@ const {
     setWorkspaceAccepting: setAgentEditWorkspaceAccepting
   },
   conversations: {
-    active: activeConversation,
+    active: computed(() =>
+      isMysteryWorkspaceActive.value && mysteryBridge.activeConversation.value
+        ? mysteryBridge.activeConversation.value
+        : activeConversation.value
+    ),
     activeLong: activeLongConversation,
     byKey: conversations,
     all: allConversations,
@@ -2448,7 +2505,9 @@ const startWorkspaceSystemEvents = (): (() => void) =>
     handleLongWorkspaceProposal: (event) =>
       longWorkspaceProposals.handleEvent(event),
     handleMysteryMutationProposal: mysteryBridge.handleMysteryProposalEvent,
+    stageManualExperienceProposal,
     stageAgentEditProposal,
+    stageWeMediaWorkspaceProposal,
     stageAcademicWorkspaceProposal,
     stageLibraryStructureProposal,
     stageLibraryEditProposal,
@@ -2587,6 +2646,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <ManualRevisionHistoryHost :bridge="manualUi" />
   <ToastHost />
   <ConfirmHost />
   <WorkspaceFeatureModules
@@ -2904,6 +2964,7 @@ onBeforeUnmount(() => {
         if (node) void openBookDialog('rename', node);
       }
     "
+    @we-media-stage-mutation="mutateWeMediaStages"
     @plot-structure-mutation="mutatePlotStructure"
     @character-structure-mutation="mutateCharacterStructure"
     @save-writing-context="saveWritingContext"
@@ -2967,6 +3028,7 @@ onBeforeUnmount(() => {
     @close-library-entry-move="pendingLibraryEntryMove = null"
     @submit-library-entry-move="confirmCatalogLibraryEntryMove"
     @close-library-group="libraryGroupDialog = null"
+    @library-group-quick-created="loadCatalogSnapshot"
     @submit-library-group="saveCatalogLibraryGroup"
     @keep-save-conflict="keepSaveConflictDraft"
     @reload-save-conflict="reloadSaveConflictFromDisk"

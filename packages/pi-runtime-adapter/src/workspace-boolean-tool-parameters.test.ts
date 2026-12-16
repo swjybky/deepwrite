@@ -16,6 +16,8 @@ import {
   type JsonObject
 } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
+import { buildWeMediaWorkspaceTools } from "./wemedia-agent-tools";
+import { article } from "./wemedia.test-support";
 import { buildAcademicWorkspaceTools } from "./academic-agent-tools";
 import { buildProviderRuntime } from "./provider-runtime";
 import {
@@ -34,7 +36,7 @@ import {
   toolByName
 } from "./short-agent-tools.test-support";
 
-type WorkspaceType = "short" | "script" | "long" | "academic";
+type WorkspaceType = "short" | "script" | "long" | "academic" | "wemedia";
 interface ToolPayload {
   tools: Array<{
     function: {
@@ -226,7 +228,7 @@ it.each([
   }
 );
 
-describe.each(["short", "script", "long", "academic"] as const)(
+describe.each(["short", "script", "long", "academic", "wemedia"] as const)(
   "%s workspace tool parameters",
   (workspaceType: WorkspaceType) => {
     it.each([
@@ -240,9 +242,11 @@ describe.each(["short", "script", "long", "academic"] as const)(
         const tools =
           workspaceType === "long"
             ? longTools({ executor: documentExecutor(fixtureIndex()) })
-            : workspaceType === "academic"
-              ? academicTools()
-              : writingTools(workspaceType);
+            : workspaceType === "wemedia"
+              ? buildWeMediaWorkspaceTools({ workspace: article() })
+              : workspaceType === "academic"
+                ? academicTools()
+                : writingTools(workspaceType);
         const payload = (await capturePayload(
           tools,
           { ...gatewayConfig, toolSchemaProfile: profile },

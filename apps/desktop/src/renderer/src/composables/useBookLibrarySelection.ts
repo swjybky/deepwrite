@@ -27,7 +27,8 @@ export interface BookLibrarySelectionProps {
   skills: readonly (SkillLibrary | CatalogIndexSnapshot["skills"][number])[];
   materialGroups: readonly MaterialLibraryGroup[];
   skillGroups: readonly SkillLibraryGroup[];
-  workspaceType: "short" | "script" | "long" | "academic" | "mystery";
+  workspaceType:
+    "short" | "script" | "long" | "academic" | "wemedia" | "mystery";
   initialMaterials?: LinkedMaterialIdsByKind | undefined;
   initialSkills?: LinkedSkillIdsByKind | undefined;
   initialMaterialIds?: readonly string[] | undefined;
