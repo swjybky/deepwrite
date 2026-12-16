@@ -215,20 +215,18 @@ export function useManualRevisionEditor(
     if (current) bridge?.openHistory(current, options);
   }
   const visible = computed(
-    () =>
-      !!session.targetKey.value &&
-      options.visible() &&
-      !options.disabled() &&
-      (!!session.activeSession.value || !!options.currentText().trim())
+    () => !!session.targetKey.value && options.visible()
   );
   const button = computed(() => ({
     recording: !!session.activeSession.value,
     changeCount: session.liveStats.value.changeCount,
     records: session.records.value,
-    hasExperience: session.hasExperience.value,
     otherActiveInBook: session.otherActiveInBook.value,
     disabled:
-      !session.ready.value || session.busy.value || options.isComposing(),
+      options.disabled() ||
+      !session.ready.value ||
+      session.busy.value ||
+      options.isComposing(),
     onStart: session.startRecording,
     onSave: session.openSaveReview,
     onDiscard: session.discardRecording,

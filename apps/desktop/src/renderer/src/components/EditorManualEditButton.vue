@@ -10,11 +10,10 @@ import AppIcon from "./AppIcon.vue";
 import "./manual-revisions.css";
 
 const t = createScopedTranslator("components.manualRevisions");
-defineProps<{
+const props = defineProps<{
   recording: boolean;
   changeCount: number;
   records: readonly ManualRevisionRecordSummary[];
-  hasExperience: boolean;
   otherActiveInBook: ManualRevisionActiveResult["otherActiveInBook"];
   disabled?: boolean;
 }>();
@@ -78,6 +77,12 @@ function keydown(event: KeyboardEvent) {
     ]?.focus();
   }
 }
+watch(
+  () => props.disabled,
+  (disabled) => {
+    if (disabled) open.value = false;
+  }
+);
 watch(open, (visible, _, cleanup) => {
   if (!visible) return;
   document.addEventListener("pointerdown", outside, true);
@@ -200,7 +205,6 @@ watch(open, (visible, _, cleanup) => {
         </template>
         <div class="popover-divider" />
         <button
-          v-if="hasExperience"
           type="button"
           class="popover-action-item"
           @click="emit('openHistory', { initialTab: 'experience' })"

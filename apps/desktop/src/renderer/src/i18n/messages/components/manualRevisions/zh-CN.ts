@@ -1,6 +1,7 @@
 export default {
   toolbar: "手搓修改记录",
   start: "开始手搓记录",
+  emptyDocument: "请先输入内容，再开始手搓记录。",
   saveCurrent: "保存本次记录",
   discardCurrent: "放弃本次记录",
   suspended: "进行中：《{title}》",

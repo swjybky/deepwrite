@@ -107,10 +107,28 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("manual revision sessions", () => {
+  it("checks for blank text only when starting a new recording", async () => {
+    const { source, session, api } = setup(null);
+    const warning = vi.spyOn(uiMessage, "warning");
+    source.text = " \n\t\u3000";
+    await vi.advanceTimersByTimeAsync(0);
+    expect(warning).not.toHaveBeenCalled();
+    expect(await session.startRecording()).toBe(false);
+    expect(warning).toHaveBeenCalledOnce();
+    expect(api.start).not.toHaveBeenCalled();
+    expect(session.state.value).toBe("idle");
+
+    source.text = "  first draft  ";
+    expect(await session.startRecording()).toBe(true);
+    expect(session.activeSession.value?.baselineText).toBe(source.text);
+    source.text = "";
+    expect(session.openSaveReview()).toBe(true);
+    expect(session.review.value?.afterText).toBe("");
+  });
   it("hydrates book data, captures the baseline and pauses the 800ms debounce during composition", async () => {
     const { source, session, api } = setup(null);
     await vi.advanceTimersByTimeAsync(0);
-    expect(session.hasExperience.value).toBe(true);
+    expect(session.experienceDoc.value).toEqual(experience);
     expect(session.records.value).toEqual([summary]);
     expect(session.state.value).toBe("idle");
     await session.startRecording();

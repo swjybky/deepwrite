@@ -4492,7 +4492,6 @@ skillKind: craft
           const ms = getCurrentManualSession();
           const otherActive = Object.keys(state.activeSessions).find((id) => id !== doc.id);
           const recent = state.records.slice(0, 3);
-          const hasExp = Boolean(state.experience && state.experience.content.trim());
 
           let html = '<div class="manual-edit-popover-body">';
 
@@ -4543,17 +4542,12 @@ skillKind: craft
           }
 
           html += '<div class="popover-divider"></div>';
-          if (hasExp) {
-            html += `
-              <button type="button" class="popover-action-item" id="popViewExperienceBtn">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
-                <span class="popover-action-label">${en ? "View Distilled Experience" : "查看沉淀经验"}</span>
-                <span></span>
-              </button>
-            `;
-          }
-
           html += `
+            <button type="button" class="popover-action-item" id="popViewExperienceBtn">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+              <span class="popover-action-label">${en ? "View Distilled Experience" : "查看沉淀经验"}</span>
+              <span></span>
+            </button>
             <button type="button" class="popover-action-item" id="popAllHistoryBtn">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6v5h5M4.8 10A8 8 0 1 1 6 17.5"/><path d="M12 8v5l3 2"/></svg>
               <span class="popover-action-label">${en ? "View Revision History" : "查看历史记录"}</span>
@@ -4625,6 +4619,10 @@ skillKind: craft
           const doc = state.docs[docId];
           if (!doc || !doc.writable) return;
           if (state.activeSessions[docId] && !resetBaseline) return;
+          if (!resetBaseline && !doc.content.trim()) {
+            showToast(isEnglish() ? "Add some text before you start recording edits." : "请先输入内容，再开始手搓记录。");
+            return;
+          }
           state.activeSessions[docId] = {
             docId,
             baselineText: doc.content,
@@ -4864,6 +4862,7 @@ skillKind: craft
           const saveBtn = document.getElementById("histExpSaveBtn");
 
           const isEdit = hs.expMode === "edit";
+          ta.placeholder = isEnglish() ? "No distilled experience yet" : "暂无沉淀经验";
           editBtn.classList.toggle("is-active", isEdit);
           editBtn.setAttribute("aria-selected", String(isEdit));
           prevBtn.classList.toggle("is-active", !isEdit);
@@ -4876,7 +4875,8 @@ skillKind: craft
           } else {
             ta.hidden = true;
             prev.hidden = false;
-            prev.innerHTML = renderSimpleMarkdown(hs.expDraft);
+            if (hs.expDraft) prev.innerHTML = renderSimpleMarkdown(hs.expDraft);
+            else prev.textContent = ta.placeholder;
           }
 
           const dirty = hs.expDraft !== state.experience.content;
