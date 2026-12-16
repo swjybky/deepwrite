@@ -50,6 +50,7 @@ export function safeSyncFile(path: string): boolean {
     (path.endsWith(".md") ||
       path === "deepwrite.json" ||
       path === "long/index.json" ||
+      /^graphs\/[a-zA-Z0-9_-]+\.json$/.test(path) ||
       /^long\/ledger\/[a-zA-Z0-9_-]+\.json$/.test(path))
   );
 }

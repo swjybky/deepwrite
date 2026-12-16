@@ -1,3 +1,4 @@
+import { WorkGraphCommandEnvelopeSchema } from "./work-graphs";
 import { BookImagesCommandSchemas } from "./book-images";
 import { DocumentVersionCommandSchemas } from "./document-versions";
 import {
@@ -359,6 +360,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ...DwPresetCommandSchemas,
   ...DwPresetTestRunCommandSchemas,
   ...BookImagesCommandSchemas,
+  ...WorkGraphCommandEnvelopeSchema.options,
   ...LongMaterialCommandSchemas,
   ...LibraryPackageCommandSchemas,
   ...ImageModelCommandSchemas,

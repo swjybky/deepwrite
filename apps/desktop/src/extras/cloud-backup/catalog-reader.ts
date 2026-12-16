@@ -62,12 +62,18 @@ export async function collectProjectFiles(
     for (const entry of entries) {
       if (
         SKIP_NAMES.has(entry.name) ||
+        (directory === join(root, "graphs") &&
+          entry.name.startsWith(".tmp-")) ||
         entry.name.startsWith(".deepwrite-project-")
       ) {
         continue;
       }
       const fullPath = join(directory, entry.name);
-      if (fullPath === join(root, ".deepwrite", "versions")) continue;
+      if (
+        fullPath === join(root, ".deepwrite", "versions") ||
+        fullPath === join(root, ".deepwrite", "graph-history")
+      )
+        continue;
       let info;
       try {
         info = await lstat(fullPath);
@@ -147,12 +153,18 @@ async function hasAnyBackupFile(projectDirectory: string): Promise<boolean> {
     for (const entry of entries) {
       if (
         SKIP_NAMES.has(entry.name) ||
+        (directory === join(root, "graphs") &&
+          entry.name.startsWith(".tmp-")) ||
         entry.name.startsWith(".deepwrite-project-")
       ) {
         continue;
       }
       const fullPath = join(directory, entry.name);
-      if (fullPath === join(root, ".deepwrite", "versions")) continue;
+      if (
+        fullPath === join(root, ".deepwrite", "versions") ||
+        fullPath === join(root, ".deepwrite", "graph-history")
+      )
+        continue;
       let info;
       try {
         info = await lstat(fullPath);

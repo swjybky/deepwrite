@@ -1,3 +1,4 @@
+import { handleWorkGraphCommands } from "./ipc/work-graph-commands";
 import {
   installBookImageProtocolHandler,
   registerBookImageScheme
@@ -2155,6 +2156,16 @@ function registerIpc(): void {
           },
           command
         );
+        if (result) return result;
+      }
+      if (command.type.startsWith("workGraphs.")) {
+        if (event.senderFrame !== event.sender.mainFrame)
+          return rejectedResult(
+            command.id,
+            "work_graph.untrusted_frame",
+            "Graph commands require the main frame."
+          );
+        const result = await handleWorkGraphCommands(supervisor, command);
         if (result) return result;
       }
       const versionResult = await handleDocumentVersionCommands(

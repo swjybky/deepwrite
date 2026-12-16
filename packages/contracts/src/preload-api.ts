@@ -238,6 +238,7 @@ import type { ConversationPersistenceApi } from "./renderer-state";
 export interface DeepWriteApi extends TextContextMenuPreloadApi {
   voice: import("./voice").VoiceApi;
   bookImages: import("./book-images").BookImagesApi;
+  workGraphs: import("./work-graphs").WorkGraphsApi;
   bookIdentity: import("./book-identity").BookIdentityApi;
   longMaterialPack: import("./long-material-pack").LongMaterialPackApi;
   libraryPackage: import("./library-package").LibraryPackageApi;

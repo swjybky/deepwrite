@@ -28,6 +28,7 @@ import {
 import { createId, randomHex8, toJsonFileText } from "@deepwrite/shared";
 import { assertLongLedgerRecordMatchesIndex } from "../long-portable-bundle";
 import { parseLongLedgerCommitRecord } from "../long-version-metadata";
+import { copyWorkGraphs } from "../work-graphs/copy";
 import { copyBookImages } from "../book-images/copy";
 import { readAgentsMdContentOrDefault } from "./agents-md";
 import {
@@ -219,6 +220,7 @@ export async function duplicateBook(
       }
       const indexContent = toJsonFileText(validatedIndex);
       await copyBookImages(source.projectDirectory, stagingDirectory);
+      await copyWorkGraphs(source.projectDirectory, stagingDirectory);
       const manifest = LongProjectManifestSchema.parse({
         ...replaceExactIdentity(
           structuredClone(source.manifest),
