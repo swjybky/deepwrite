@@ -1,4 +1,8 @@
 import { BookImagesCommandSchemas } from "./book-images";
+import {
+  ManualRevisionCommandSchemas,
+  ManualRevisionExperienceProposalEventEnvelopeSchema
+} from "./manual-revisions";
 import { DocumentVersionCommandSchemas } from "./document-versions";
 import {
   CatalogPreviewLibraryStructureCommandEnvelopeSchema,
@@ -343,6 +347,7 @@ export const SystemHealthCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
 
 export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ...DocumentVersionCommandSchemas,
+  ...ManualRevisionCommandSchemas,
   ExternalControlLocateProjectCommandEnvelopeSchema,
   ExternalControlWindowResponseCommandEnvelopeSchema,
   AntigravityVerificationRunCommandSchema,
@@ -563,6 +568,7 @@ export const SystemNotificationBlockedEventEnvelopeSchema =
   });
 
 export const SystemEventEnvelopeSchema = z.discriminatedUnion("type", [
+  ManualRevisionExperienceProposalEventEnvelopeSchema,
   AntigravitySetupChangedEventEnvelopeSchema,
   OfficialAgentStateChangedEventEnvelopeSchema,
   OfficialAgentDirtyFilesEventEnvelopeSchema,
@@ -636,6 +642,7 @@ export type SystemNotificationBlockedEventEnvelope = Envelope<
   "system.notification_blocked"
 >;
 export type SystemEventEnvelope =
+  | z.infer<typeof ManualRevisionExperienceProposalEventEnvelopeSchema>
   | z.infer<typeof AntigravitySetupChangedEventEnvelopeSchema>
   | z.infer<typeof OfficialAgentStateChangedEventEnvelopeSchema>
   | z.infer<typeof OfficialAgentDirtyFilesEventEnvelopeSchema>

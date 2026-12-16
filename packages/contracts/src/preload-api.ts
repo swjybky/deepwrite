@@ -470,6 +470,7 @@ export interface DeepWriteApi extends TextContextMenuPreloadApi {
   };
   long: LongPreloadApi;
   versions: DocumentVersionsApi;
+  manualRevisions: import("./manual-revisions").ManualRevisionsApi;
   session: {
     prompt(
       payload: SessionPromptCommandPayload

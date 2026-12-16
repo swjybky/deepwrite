@@ -1,3 +1,4 @@
+import { withManualRevisionCommands } from "./manual-revisions/commands";
 import { withBookImageCommands } from "./book-images/commands";
 import {
   buildWorkMappingSources,
@@ -1016,21 +1017,26 @@ bootUtility("core", {
               withBookImageCommands(
                 requireCatalogStore,
                 longWorkspaceService,
-                withDeviceSyncCommands(
-                  resolvedUserDataPath,
+                withManualRevisionCommands(
                   requireCatalogStore,
                   longWorkspaceService,
-                  withDecompositionCommands(
+                  withDeviceSyncCommands(
                     resolvedUserDataPath,
                     requireCatalogStore,
                     longWorkspaceService,
-                    withLongBookAnalysisSources(
-                      withShortBookAnalysisSources(
-                        withDwPresetCommands(handleCatalogCommand)
+                    withDecompositionCommands(
+                      resolvedUserDataPath,
+                      requireCatalogStore,
+                      longWorkspaceService,
+                      withLongBookAnalysisSources(
+                        withShortBookAnalysisSources(
+                          withDwPresetCommands(handleCatalogCommand)
+                        )
                       )
-                    )
+                    ),
+                    shutdownWaiters.signal
                   ),
-                  shutdownWaiters.signal
+                  mysteryWorkspaceService
                 ),
                 mysteryWorkspaceService
               )

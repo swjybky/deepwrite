@@ -1,0 +1,456 @@
+import { randomUUID } from "node:crypto";
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { gzip, gunzip } from "node:zlib";
+import { z } from "zod";
+import {
+  ActiveManualRevisionSessionSchema,
+  MANUAL_REVISION_DIRECTORY_NAME,
+  MANUAL_REVISION_EXPERIENCE_FILE_NAME,
+  MANUAL_REVISION_EXPERIENCE_PATH,
+  MANUAL_REVISION_MAX_RECORDS_PER_BOOK,
+  MANUAL_REVISION_SCHEMA_VERSION,
+  ManualRevisionInputs,
+  ManualRevisionRecordSchema,
+  ManualRevisionRecordSummarySchema,
+  manualRevisionTargetKey,
+  isSupportedManualRevisionTarget,
+  type BookImageBookRef,
+  type ManualRevisionInput,
+  type ManualRevisionRecord,
+  type ManualRevisionExperienceDocument,
+  type ManualRevisionsApi,
+  type ManualRevisionRecordSummary
+} from "@deepwrite/contracts";
+import {
+  computeManualRevisionStats,
+  nowIso,
+  parseManualRevisionMarkdown,
+  serializeManualRevisionMarkdown
+} from "@deepwrite/shared";
+import { isNodeError, sha256Hex } from "@deepwrite/shared/node";
+import {
+  fileInfo,
+  projectRoot,
+  readOptional,
+  recordFile,
+  removeFile,
+  revisionDirectory,
+  writeAtomic
+} from "./io";
+
+const compress = promisify(gzip),
+  decompress = promisify(gunzip);
+const activeSchema = z.record(z.string(), ActiveManualRevisionSessionSchema);
+const cacheSchema = z.record(
+  z.string(),
+  z.strictObject({
+    mtimeMs: z.number(),
+    size: z.number(),
+    summary: ManualRevisionRecordSummarySchema
+  })
+);
+const snapshotSchema = z.strictObject({
+  beforeText: z.string(),
+  afterText: z.string()
+});
+type Book = ManualRevisionInput<"readExperience">;
+type Cache = z.infer<typeof cacheSchema>;
+
+export class ManualRevisionError extends Error {
+  constructor(
+    readonly code: string,
+    message: string
+  ) {
+    super(message);
+  }
+}
+
+function summaryOf(record: ManualRevisionRecord): ManualRevisionRecordSummary {
+  const {
+    schemaVersion: _,
+    beforeSha256: _before,
+    afterSha256: _after,
+    changes: _changes,
+    fullTextAvailable: _available,
+    beforeText: _b,
+    afterText: _a,
+    ...summary
+  } = record;
+  return summary;
+}
+
+async function loadActive(root: string) {
+  const path = join(await revisionDirectory(root, "local"), "active.json");
+  const bytes = await readOptional(path);
+  return bytes ? activeSchema.parse(JSON.parse(bytes.toString("utf8"))) : {};
+}
+async function saveActive(root: string, active: z.infer<typeof activeSchema>) {
+  await writeAtomic(
+    join(await revisionDirectory(root, "local", true), "active.json"),
+    JSON.stringify(active)
+  );
+}
+
+async function loadRecord(directory: string, book: Book, id: string) {
+  const bytes = await readOptional(join(directory, id + ".md"));
+  if (!bytes)
+    throw new ManualRevisionError(
+      "manual_revisions.not_found",
+      "找不到这条修改记录。"
+    );
+  const record = ManualRevisionRecordSchema.parse(
+    parseManualRevisionMarkdown(bytes.toString("utf8"))
+  );
+  if (
+    record.id !== id ||
+    record.bookId !== book.bookId ||
+    record.workspace !== book.workspace ||
+    record.beforeText !== undefined ||
+    record.afterText !== undefined
+  )
+    throw new Error("Invalid revision metadata.");
+  return record;
+}
+
+async function loadCache(root: string): Promise<Cache> {
+  const bytes = await readOptional(
+    join(await revisionDirectory(root, "local"), "index-cache.json")
+  );
+  if (!bytes) return {};
+  try {
+    return cacheSchema.safeParse(JSON.parse(bytes.toString("utf8"))).data ?? {};
+  } catch {
+    return {};
+  }
+}
+
+async function indexRecords(root: string, book: Book, refreshId?: string) {
+  const directory = await revisionDirectory(root, "formal");
+  const entries = await readdir(directory, { withFileTypes: true }).catch(
+    (error) => {
+      if (isNodeError(error, "ENOENT")) return [];
+      throw error;
+    }
+  );
+  const cache = await loadCache(root);
+  const next: Cache = {};
+  let changed = false;
+  for (const entry of entries) {
+    if (!entry.isFile() || !recordFile.test(entry.name)) continue;
+    const info = await fileInfo(join(directory, entry.name));
+    if (!info) continue;
+    const id = entry.name.slice(0, -3);
+    const prior = cache[id];
+    const { size, mtimeMs } = info;
+    if (
+      id !== refreshId &&
+      prior &&
+      prior.size === size &&
+      prior.mtimeMs === mtimeMs &&
+      prior.summary.id === id &&
+      prior.summary.bookId === book.bookId &&
+      prior.summary.workspace === book.workspace
+    ) {
+      next[id] = prior;
+    } else {
+      next[id] = {
+        size,
+        mtimeMs,
+        summary: summaryOf(await loadRecord(directory, book, id))
+      };
+      changed = true;
+    }
+  }
+  if (changed || Object.keys(cache).length !== Object.keys(next).length) {
+    await writeAtomic(
+      join(await revisionDirectory(root, "local", true), "index-cache.json"),
+      JSON.stringify(next)
+    );
+  }
+  return Object.values(next)
+    .map((entry) => entry.summary)
+    .sort(
+      (a, b) => b.savedAt.localeCompare(a.savedAt) || b.id.localeCompare(a.id)
+    );
+}
+
+async function experience(
+  root: string,
+  { workspace, bookId }: Book
+): Promise<ManualRevisionExperienceDocument> {
+  const path = join(
+    await revisionDirectory(root, "formal"),
+    MANUAL_REVISION_EXPERIENCE_FILE_NAME
+  );
+  const bytes = await readOptional(path);
+  const updatedAt = (await fileInfo(path))?.mtime.toISOString();
+  return {
+    workspace,
+    bookId,
+    fileName: MANUAL_REVISION_EXPERIENCE_PATH,
+    exists: !!bytes,
+    content: bytes?.toString("utf8") ?? "",
+    updatedAt
+  };
+}
+
+export class ManualRevisionStore implements ManualRevisionsApi {
+  private readonly queues = new Map<string, Promise<unknown>>();
+  constructor(
+    private readonly resolveProject: (book: BookImageBookRef) => Promise<string>
+  ) {}
+
+  private async queued<T>(
+    input: Book | ManualRevisionInput<"getActive">,
+    task: (root: string, book: Book) => Promise<T>
+  ) {
+    const { workspace } = input;
+    if (
+      "target" in input &&
+      (!isSupportedManualRevisionTarget(input.target) ||
+        !ManualRevisionInputs.getActive.safeParse({
+          workspace,
+          target: input.target
+        }).success)
+    )
+      throw new ManualRevisionError(
+        "MANUAL_REVISION_UNSUPPORTED_TARGET",
+        "当前文档不支持手搓修改记录。"
+      );
+    const bookId = "target" in input ? input.target.bookId : input.bookId;
+    const root = await projectRoot(
+      await this.resolveProject({ projectType: workspace, projectId: bookId })
+    );
+    const previous = this.queues.get(root) ?? Promise.resolve();
+    const current = previous
+      .catch(() => undefined)
+      .then(() => task(root, { workspace, bookId }));
+    this.queues.set(root, current);
+    try {
+      return await current;
+    } finally {
+      if (this.queues.get(root) === current) this.queues.delete(root);
+    }
+  }
+
+  getActive(input: ManualRevisionInput<"getActive">) {
+    return this.queued(input, async (root) => {
+      const active = await loadActive(root);
+      const key = manualRevisionTargetKey(input.target);
+      return {
+        current: active[key] ?? null,
+        otherActiveInBook: Object.values(active)
+          .filter((s) => s.targetKey !== key)
+          .map(({ targetKey, target, documentTitle, startedAt }) => ({
+            targetKey,
+            target,
+            documentTitle,
+            startedAt
+          }))
+      };
+    });
+  }
+
+  start(input: ManualRevisionInput<"start">) {
+    return this.queued(input, async (root) => {
+      const { target, documentTitle, baselineText, resetBaseline } =
+        ManualRevisionInputs.start.parse(input);
+      const targetKey = manualRevisionTargetKey(target);
+      const active = await loadActive(root);
+      if (active[targetKey] && !resetBaseline) return active[targetKey];
+      const now = nowIso();
+      const session = {
+        target,
+        targetKey,
+        documentTitle,
+        baselineText,
+        baselineSha256: sha256Hex(baselineText),
+        startedAt: now,
+        updatedAt: now
+      };
+      active[targetKey] = session;
+      await saveActive(root, active);
+      return session;
+    });
+  }
+
+  discard(input: ManualRevisionInput<"discard">) {
+    return this.queued(input, async (root) => {
+      const active = await loadActive(root);
+      const key = manualRevisionTargetKey(input.target);
+      if (!active[key]) return { discarded: false };
+      delete active[key];
+      await saveActive(root, active);
+      return { discarded: true };
+    });
+  }
+
+  save(input: ManualRevisionInput<"save">) {
+    return this.queued(input, async (root, book) => {
+      const { beforeText, afterText, target, changes, ...meta } =
+        ManualRevisionInputs.save.parse(input);
+      if (
+        (await indexRecords(root, book)).length >=
+        MANUAL_REVISION_MAX_RECORDS_PER_BOOK
+      )
+        throw new ManualRevisionError(
+          "manual_revisions.limit_reached",
+          "本书的手搓修改记录已达上限，请先删除旧记录。"
+        );
+      const targetKey = manualRevisionTargetKey(target);
+      const active = await loadActive(root);
+      const savedAt = nowIso();
+      const id = `mr_${savedAt.slice(0, 19).replace(/[-:]/gu, "")}_${randomUUID().slice(0, 8)}`;
+      const record = ManualRevisionRecordSchema.parse({
+        ...meta,
+        ...book,
+        id,
+        target,
+        targetKey,
+        changes,
+        schemaVersion: MANUAL_REVISION_SCHEMA_VERSION,
+        fileName: `${MANUAL_REVISION_DIRECTORY_NAME}/${id}.md`,
+        startedAt: active[targetKey]?.startedAt ?? savedAt,
+        savedAt,
+        beforeSha256: sha256Hex(beforeText),
+        afterSha256: sha256Hex(afterText),
+        stats: computeManualRevisionStats(changes),
+        analysisLinks: [],
+        fullTextAvailable: false
+      });
+      const path = join(
+        await revisionDirectory(root, "formal", true),
+        id + ".md"
+      );
+      const snapshot = join(
+        await revisionDirectory(root, "snapshots", true),
+        id + ".json.gz"
+      );
+      await writeAtomic(
+        snapshot,
+        await compress(JSON.stringify({ beforeText, afterText }))
+      );
+      try {
+        await writeAtomic(path, serializeManualRevisionMarkdown(record));
+      } catch (error) {
+        await removeFile(snapshot);
+        throw error;
+      }
+      if (active[targetKey]) {
+        delete active[targetKey];
+        await saveActive(root, active);
+      }
+      await indexRecords(root, book, id);
+      return summaryOf(record);
+    });
+  }
+
+  list(input: ManualRevisionInput<"list">) {
+    return this.queued(input, async (root, book) => {
+      const records = await indexRecords(root, book);
+      return input.targetKey
+        ? records.filter((record) => record.targetKey === input.targetKey)
+        : records;
+    });
+  }
+
+  read(input: ManualRevisionInput<"read">) {
+    return this.queued(input, async (root, book) => {
+      const { recordId, includeFullText } =
+        ManualRevisionInputs.read.parse(input);
+      const record = await loadRecord(
+        await revisionDirectory(root, "formal"),
+        book,
+        recordId
+      );
+      const path = join(
+        await revisionDirectory(root, "snapshots"),
+        recordId + ".json.gz"
+      );
+      if (!(await fileInfo(path))) return record;
+      if (!includeFullText) return { ...record, fullTextAvailable: true };
+      const bytes = await readOptional(path);
+      if (!bytes) return record;
+      const snapshot = snapshotSchema.parse(
+        JSON.parse((await decompress(bytes)).toString("utf8"))
+      );
+      if (
+        sha256Hex(snapshot.beforeText) !== record.beforeSha256 ||
+        sha256Hex(snapshot.afterText) !== record.afterSha256
+      )
+        return record;
+      return { ...record, ...snapshot, fullTextAvailable: true };
+    });
+  }
+
+  updateMeta(input: ManualRevisionInput<"updateMeta">) {
+    return this.queued(input, async (root, book) => {
+      const { recordId, title, overallNote, changesPatch, appendAnalysisLink } =
+        ManualRevisionInputs.updateMeta.parse(input);
+      const directory = await revisionDirectory(root, "formal");
+      const record = await loadRecord(directory, book, recordId);
+      if (title !== undefined) record.title = title;
+      if (overallNote !== undefined) record.overallNote = overallNote;
+      const byId = new Map(record.changes.map((change) => [change.id, change]));
+      for (const patch of changesPatch ?? []) {
+        const change = byId.get(patch.id);
+        if (!change)
+          throw new ManualRevisionError(
+            "manual_revisions.change_not_found",
+            "找不到这处改动。"
+          );
+        change.reason = patch.reason ?? change.reason;
+        change.included = patch.included ?? change.included;
+      }
+      record.stats = computeManualRevisionStats(record.changes);
+      if (
+        appendAnalysisLink &&
+        !record.analysisLinks.some(
+          (link) =>
+            link.sessionId === appendAnalysisLink.sessionId &&
+            link.analyzedAt === appendAnalysisLink.analyzedAt
+        )
+      )
+        record.analysisLinks.push(appendAnalysisLink);
+      await writeAtomic(
+        join(directory, recordId + ".md"),
+        serializeManualRevisionMarkdown(record)
+      );
+      await indexRecords(root, book, recordId);
+      return summaryOf(record);
+    });
+  }
+
+  delete(input: ManualRevisionInput<"delete">) {
+    return this.queued(input, async (root, book) => {
+      const { recordId } = ManualRevisionInputs.delete.parse(input);
+      const snapshot = join(
+        await revisionDirectory(root, "snapshots"),
+        recordId + ".json.gz"
+      );
+      const deleted = await removeFile(
+        join(await revisionDirectory(root, "formal"), recordId + ".md")
+      );
+      await removeFile(snapshot);
+      await indexRecords(root, book);
+      return { deleted };
+    });
+  }
+
+  readExperience(input: ManualRevisionInput<"readExperience">) {
+    return this.queued(input, experience);
+  }
+
+  writeExperience(input: ManualRevisionInput<"writeExperience">) {
+    return this.queued(input, async (root, book) => {
+      const path = join(
+        await revisionDirectory(root, "formal", true),
+        MANUAL_REVISION_EXPERIENCE_FILE_NAME
+      );
+      await writeAtomic(path, input.content);
+      return experience(root, book);
+    });
+  }
+}

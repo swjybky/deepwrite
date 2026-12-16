@@ -27,6 +27,9 @@ export const AGENT_CORE_MYSTERY_QUERY_COMMANDS = [
 export const AGENT_CORE_QUERY_COMMANDS = [
   ...AGENT_CORE_LONG_QUERY_COMMANDS,
   ...AGENT_CORE_MYSTERY_QUERY_COMMANDS,
+  "manualRevisions.list",
+  "manualRevisions.read",
+  "manualRevisions.readExperience",
   "core.local_edit_copy",
   "catalog.readWritingWorkspace",
   "catalog.queryMaterials",
@@ -111,6 +114,38 @@ export function authorizeMainInternalCommand(
     message.command.type === "agent.official_agent_resolve_proxy"
   ) {
     return { authorized: true };
+  }
+  if (
+    message.command.type === "manualRevisions.list" ||
+    message.command.type === "manualRevisions.read" ||
+    message.command.type === "manualRevisions.readExperience"
+  ) {
+    const { command } = message;
+    const { workspace, bookId } = command.payload;
+    const run = command.context.runId
+      ? activeRuns.get(command.context.runId)
+      : undefined;
+    const matchesBook =
+      workspace === "long"
+        ? run?.resourceId === bookId
+        : workspace === "mystery"
+          ? run?.mysteryResourceId === bookId
+          : run?.writingScope?.bookType === workspace &&
+            run.writingScope.bookId === bookId;
+    if (
+      message.target !== "core" ||
+      !run?.accepted ||
+      !run.promptRequestId ||
+      message.parentRequestId !== run.promptRequestId ||
+      command.context.sessionId !== run.sessionId ||
+      command.context.resourceId !== bookId ||
+      !matchesBook
+    )
+      return denied(
+        "main.manual_revision_not_authorized",
+        "Revision reads require the accepted book, session and originating prompt."
+      );
+    return true;
   }
   if (message.command.type === "core.local_edit_copy") {
     const { command } = message;

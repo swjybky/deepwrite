@@ -1,3 +1,4 @@
+import { handleManualRevisionCommands } from "./ipc/manual-revision-commands";
 import {
   installBookImageProtocolHandler,
   registerBookImageScheme
@@ -2029,6 +2030,17 @@ function registerIpc(): void {
       const parsed = CommandEnvelopeSchema.safeParse(rawCommand);
       if (!parsed.success) {
         if (
+          parsed.error.issues.some(
+            (issue) => issue.message === "MANUAL_REVISION_UNSUPPORTED_TARGET"
+          )
+        ) {
+          return rejectedResult(
+            requestId,
+            "MANUAL_REVISION_UNSUPPORTED_TARGET",
+            "当前文档不支持手搓修改记录。"
+          );
+        }
+        if (
           rawCommand &&
           typeof rawCommand === "object" &&
           "type" in rawCommand &&
@@ -2166,6 +2178,11 @@ function registerIpc(): void {
         command
       );
       if (versionResult) return versionResult;
+      const manualRevisionResult = await handleManualRevisionCommands(
+        { supervisor },
+        command
+      );
+      if (manualRevisionResult) return manualRevisionResult;
       if (
         command.type.startsWith("imageModels.") ||
         command.type.startsWith("bookIdentity.")

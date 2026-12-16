@@ -1,3 +1,4 @@
+import { copyManualRevisions } from "./manual-revisions/copy";
 import {
   executeMutateWeMediaStages,
   saveWeMediaDocumentWithLock
@@ -5076,6 +5077,11 @@ export class FolderCatalogStore {
         );
         if (sourceBookDirectory) {
           await copyBookImages(sourceBookDirectory, stagingDirectory);
+          await copyManualRevisions(
+            sourceBookDirectory,
+            stagingDirectory,
+            resource.id
+          );
         }
       }
       await writeBoundedProjectJson(

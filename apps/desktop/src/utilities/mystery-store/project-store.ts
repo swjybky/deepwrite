@@ -1,3 +1,4 @@
+import { copyManualRevisions } from "../manual-revisions/copy";
 import { constants } from "node:fs";
 import { cp, lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -1329,6 +1330,7 @@ export class MysteryProjectStore {
         operations,
         maxFileBytes: MYSTERY_MAX_FILE_BYTES
       });
+      await copyManualRevisions(sourceRoot, staging, copyManifest.id);
       const imagesDir = join(sourceRoot, "images");
       const hasImages = await lstat(imagesDir)
         .then((s) => s.isDirectory() && !s.isSymbolicLink())

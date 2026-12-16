@@ -1,0 +1,331 @@
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  symlink,
+  unlink,
+  writeFile
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  MANUAL_REVISION_EXPERIENCE_PATH,
+  MANUAL_REVISION_MAX_RECORDS_PER_BOOK,
+  manualRevisionTargetKey,
+  safeSyncFile
+} from "@deepwrite/contracts";
+import {
+  computeManualRevisionChanges,
+  serializeManualRevisionMarkdown
+} from "@deepwrite/shared";
+import { sha256Hex } from "@deepwrite/shared/node";
+import {
+  collectProjectFiles,
+  countLocalBackupProjects
+} from "../../extras/cloud-backup/catalog-reader";
+import { collectSafeProjectFiles } from "../local-backup/inventory";
+import { copyManualRevisions } from "./copy";
+import { ManualRevisionStore } from "./store";
+
+const book = { workspace: "short", bookId: "book_one" } as const;
+const target = {
+  workspace: "catalog",
+  bookId: book.bookId,
+  documentId: "draft-section:abc:body"
+} as const;
+const doc = { workspace: book.workspace, target };
+const beforeText = "first\n\nold\n\nlast",
+  afterText = "first\n\nnew\n\nlast";
+const start = { ...doc, documentTitle: "chapter", baselineText: beforeText };
+const save = {
+  ...doc,
+  documentTitle: "chapter",
+  documentPath: ["book", "chapter"],
+  title: "review",
+  overallNote: "note",
+  beforeText,
+  afterText,
+  changes: computeManualRevisionChanges(beforeText, afterText)
+};
+let root: string, local: string, formal: string, store: ManualRevisionStore;
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "dw-revisions-"));
+  local = join(root, ".deepwrite", "manual-revisions");
+  formal = join(root, "manual-revisions");
+  store = new ManualRevisionStore(async (ref) => {
+    expect(ref).toEqual({
+      projectType: book.workspace,
+      projectId: book.bookId
+    });
+    return root;
+  });
+});
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+describe("manual revision files", () => {
+  it("serializes concurrent baselines, resumes after restart, resets and discards idempotently", async () => {
+    expect(await store.getActive(doc)).toEqual({
+      current: null,
+      otherActiveInBook: []
+    });
+    const second = {
+      ...start,
+      target: { ...target, documentId: "stage:plot" }
+    };
+    const [first, other] = await Promise.all([
+      store.start(start),
+      store.start(second)
+    ]);
+    expect(first.baselineSha256).toBe(sha256Hex(beforeText));
+    expect(await store.start({ ...start, baselineText: "ignored" })).toEqual(
+      first
+    );
+    const resumed = new ManualRevisionStore(async () => root);
+    expect(await resumed.getActive(doc)).toEqual({
+      current: first,
+      otherActiveInBook: [
+        {
+          target: second.target,
+          targetKey: other.targetKey,
+          documentTitle: second.documentTitle,
+          startedAt: other.startedAt
+        }
+      ]
+    });
+    const reset = await resumed.start({
+      ...start,
+      resetBaseline: true,
+      baselineText: "reanchor"
+    });
+    expect(reset.baselineText).toBe("reanchor");
+    expect(await resumed.discard(doc)).toEqual({ discarded: true });
+    expect(await resumed.discard(doc)).toEqual({ discarded: false });
+    expect((await resumed.getActive(second)).current).toEqual(other);
+  });
+  it("saves the baseline, patches metadata and keeps full text local", async () => {
+    const active = await store.start(start);
+    const saved = await store.save(save);
+    expect(saved.id).toMatch(/^mr_\d{8}T\d{6}_[a-f0-9]+$/u);
+    expect(saved.startedAt).toBe(active.startedAt);
+    expect((await store.getActive(doc)).current).toBeNull();
+    expect(await store.list({ ...book, targetKey: active.targetKey })).toEqual([
+      saved
+    ]);
+    expect(await store.list({ ...book, targetKey: "other" })).toEqual([]);
+    const input = { ...book, recordId: saved.id };
+    const compact = await store.read(input);
+    expect(compact.fullTextAvailable).toBe(true);
+    expect(compact.beforeText).toBeUndefined();
+    expect(await store.read({ ...input, includeFullText: true })).toMatchObject(
+      {
+        beforeText,
+        afterText,
+        changes: save.changes,
+        afterSha256: sha256Hex(afterText)
+      }
+    );
+    const appendAnalysisLink = {
+      experienceFile: MANUAL_REVISION_EXPERIENCE_PATH,
+      sessionId: "session",
+      analyzedAt: saved.savedAt
+    } as const;
+    const patch = {
+      ...input,
+      title: "revised",
+      overallNote: "new note",
+      changesPatch: [
+        { id: save.changes[0]!.id, included: false, reason: "reason" }
+      ],
+      appendAnalysisLink
+    };
+    const updated = await store.updateMeta(patch);
+    expect(updated).toMatchObject({
+      title: patch.title,
+      overallNote: patch.overallNote,
+      analysisLinks: [appendAnalysisLink],
+      stats: { includedCount: 0 }
+    });
+    expect(await store.updateMeta(patch)).toEqual(updated);
+    expect(await store.list(book)).toEqual([updated]);
+    const path = join(local, "snapshots", saved.id + ".json.gz");
+    await unlink(path);
+    const synced = await store.read({ ...input, includeFullText: true });
+    expect(synced).toMatchObject({
+      fullTextAvailable: false,
+      changes: patch.changesPatch
+    });
+    expect(synced.beforeText).toBeUndefined();
+    expect(synced.afterText).toBeUndefined();
+    expect(await store.delete(input)).toEqual({ deleted: true });
+    expect(await store.delete(input)).toEqual({ deleted: false });
+    expect(await store.list(book)).toEqual([]);
+  });
+  it("rebuilds a corrupt cache and detects external arrivals, updates and removals", async () => {
+    const saved = await store.save(save);
+    const record = await store.read({ ...book, recordId: saved.id });
+    const other = {
+      ...record,
+      id: "mr_synced",
+      savedAt: "2099-01-01T00:00:00.000Z",
+      title: "remote"
+    };
+    const path = join(formal, other.id + ".md");
+    await writeFile(path, serializeManualRevisionMarkdown(other));
+    expect((await store.list(book)).map((r) => r.id)).toEqual([
+      other.id,
+      saved.id
+    ]);
+    await writeFile(
+      path,
+      serializeManualRevisionMarkdown({ ...other, title: "changed externally" })
+    );
+    expect((await store.list(book))[0]?.title).toBe("changed externally");
+    await writeFile(join(local, "index-cache.json"), "{bad cache");
+    expect(await store.list(book)).toHaveLength(2);
+    await unlink(path);
+    expect(await store.list(book)).toEqual([saved]);
+    await store.delete({ ...book, recordId: saved.id });
+    expect(await readdir(join(local, "snapshots"))).toEqual([]);
+  });
+  it("keeps formal records and experience in backups and sync, excluding local state", async () => {
+    const registrations = [
+      { kind: "book" as const, id: book.bookId, projectDirectory: root }
+    ];
+    await store.start(start);
+    expect(await countLocalBackupProjects(registrations)).toBe(0);
+    expect(await store.readExperience(book)).toMatchObject({
+      exists: false,
+      content: ""
+    });
+    const saved = await store.save(save);
+    const content = "# 单书经验\n\n短句。\n";
+    const experience = await store.writeExperience({ ...book, content });
+    expect(experience).toMatchObject({
+      exists: true,
+      content,
+      fileName: MANUAL_REVISION_EXPERIENCE_PATH,
+      updatedAt: expect.any(String)
+    });
+    expect(await store.readExperience(book)).toEqual(experience);
+    expect(await store.list(book)).toEqual([saved]);
+    expect(safeSyncFile("manual-revisions/mr_20261215T120000_ab12cd.md")).toBe(
+      true
+    );
+    expect(safeSyncFile(MANUAL_REVISION_EXPERIENCE_PATH)).toBe(true);
+    expect(safeSyncFile(".deepwrite/manual-revisions/active.json")).toBe(false);
+    expect(await countLocalBackupProjects(registrations)).toBe(1);
+    const expected = [MANUAL_REVISION_EXPERIENCE_PATH, saved.fileName].sort();
+    expect(
+      (await collectProjectFiles(root)).map((f) => f.relativePath).sort()
+    ).toEqual(expected);
+    expect(
+      (await collectSafeProjectFiles(root, new Set())).files
+        .map((f) => f.relativePath)
+        .sort()
+    ).toEqual(expected);
+  });
+  it("duplicates only formal assets and replaces the book identity without editing user text", async () => {
+    const saved = await store.save({ ...save, overallNote: book.bookId });
+    await store.writeExperience({ ...book, content: "experience" });
+    const copy = join(root, "copy");
+    await mkdir(copy);
+    await writeFile(join(formal, "mr_foo!.md"), "ignore");
+    if (process.platform !== "win32")
+      await symlink(join(root, saved.fileName), join(formal, "mr_link.md"));
+    const bookId = "book_copy";
+    await copyManualRevisions(root, copy, bookId);
+    expect(await readdir(copy)).toEqual(["manual-revisions"]);
+    expect((await readdir(join(copy, "manual-revisions"))).sort()).toEqual([
+      "distilled-experience.md",
+      saved.id + ".md"
+    ]);
+    const duplicate = new ManualRevisionStore(async () => copy);
+    expect(
+      await duplicate.read({
+        ...book,
+        bookId,
+        recordId: saved.id,
+        includeFullText: true
+      })
+    ).toMatchObject({
+      bookId,
+      target: { ...target, bookId },
+      targetKey: manualRevisionTargetKey({ ...target, bookId }),
+      overallNote: book.bookId,
+      fullTextAvailable: false
+    });
+    expect((await duplicate.readExperience({ ...book, bookId })).content).toBe(
+      "experience"
+    );
+  });
+  it("rejects non-manuscript targets and path traversal", async () => {
+    for (const documentId of [
+      "draft-section:abc:character-state",
+      "reference-card:abc",
+      "academic-card:abc"
+    ]) {
+      await expect(
+        store.start({ ...start, target: { ...target, documentId } })
+      ).rejects.toMatchObject({ code: "MANUAL_REVISION_UNSUPPORTED_TARGET" });
+    }
+    await expect(
+      store.read({ ...book, recordId: "mr_../../evil" })
+    ).rejects.toThrow();
+    await expect(store.save({ ...save, changes: [] })).rejects.toThrow();
+    expect(await readdir(root)).toEqual([]);
+  });
+  it.skipIf(process.platform === "win32")(
+    "rejects linked project, formal files and internal directories",
+    async () => {
+      const outside = join(root, "outside");
+      await mkdir(outside);
+      await symlink(outside, formal);
+      await expect(
+        store.writeExperience({ ...book, content: "unsafe" })
+      ).rejects.toThrow();
+      await expect(
+        new ManualRevisionStore(async () => formal).list(book)
+      ).rejects.toThrow();
+      await unlink(formal);
+      await mkdir(formal);
+      const victim = join(outside, "victim");
+      await writeFile(victim, "private");
+      await symlink(victim, join(root, MANUAL_REVISION_EXPERIENCE_PATH));
+      await expect(store.readExperience(book)).rejects.toThrow();
+      await expect(
+        store.writeExperience({ ...book, content: "unsafe" })
+      ).rejects.toThrow();
+      await symlink(outside, join(root, ".deepwrite"));
+      await expect(store.start(start)).rejects.toThrow();
+      expect(await readFile(victim, "utf8")).toBe("private");
+      expect(await readdir(outside)).toEqual(["victim"]);
+    }
+  );
+  it("enforces the limit after sync and serializes concurrent final saves", async () => {
+    const saved = await store.save(save);
+    const text = await readFile(join(root, saved.fileName), "utf8");
+    for (let i = 2; i < MANUAL_REVISION_MAX_RECORDS_PER_BOOK; i++) {
+      const id = "mr_synced_" + i;
+      await writeFile(join(formal, id + ".md"), text.replace(saved.id, id));
+    }
+    const settled = await Promise.allSettled([
+      store.save(save),
+      store.save(save)
+    ]);
+    expect(
+      settled.filter((result) => result.status === "fulfilled")
+    ).toHaveLength(1);
+    expect(
+      settled.find((result) => result.status === "rejected")
+    ).toMatchObject({ reason: { code: "manual_revisions.limit_reached" } });
+    expect(await store.list(book)).toHaveLength(
+      MANUAL_REVISION_MAX_RECORDS_PER_BOOK
+    );
+  });
+});

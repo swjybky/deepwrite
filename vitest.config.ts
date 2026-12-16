@@ -22,6 +22,7 @@ const diskIntegrationTests = [
   "apps/desktop/src/main/short-manuscript-export.integration.test.ts",
   "apps/desktop/src/main/mystery-bundle-export.integration.test.ts",
   "apps/desktop/src/utilities/document-versions/*.integration.test.ts",
+  "apps/desktop/src/utilities/manual-revisions/*.integration.test.ts",
   "apps/desktop/src/extras/cloud-backup/catalog-reader.test.ts",
   "tools/i18n-resources.test.mjs",
   "apps/desktop/src/extras/external-control/settings-commands.test.ts",

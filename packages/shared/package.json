@@ -7,6 +7,9 @@
     ".": "./src/index.ts",
     "./node": "./src/node.ts"
   },
+  "dependencies": {
+    "yaml": "2.9.0"
+  },
   "devDependencies": {
     "@types/node": "catalog:"
   }

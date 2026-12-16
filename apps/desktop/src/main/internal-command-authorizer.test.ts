@@ -501,3 +501,86 @@ describe("mystery workspace query authorization", () => {
     ).toMatchObject({ authorized: false });
   });
 });
+
+describe("manual revision internal authorization", () => {
+  function revisionCommand(
+    workspace: string,
+    method: string,
+    context = {},
+    bookId = BOOK_ID
+  ) {
+    const extra =
+      method === "read"
+        ? { recordId: "mr_test" }
+        : method === "writeExperience"
+          ? { content: "change" }
+          : {};
+    return CommandEnvelopeSchema.parse(
+      createEnvelope(
+        "manualRevisions." + method,
+        { workspace, bookId, ...extra },
+        {
+          id: "read-revisions",
+          context: {
+            sessionId: SESSION_ID,
+            runId: RUN_ID,
+            resourceId: BOOK_ID,
+            ...context
+          }
+        }
+      )
+    );
+  }
+
+  it.each(["list", "read", "readExperience"])(
+    "limits %s to the accepted creation book",
+    (method) => {
+      for (const workspace of [
+        "short",
+        "script",
+        "wemedia",
+        "academic",
+        "long",
+        "mystery"
+      ] as const) {
+        const run: MainInternalCommandActiveRun = {
+          sessionId: SESSION_ID,
+          accepted: true,
+          promptRequestId: PROMPT_REQUEST_ID,
+          ...(workspace === "long"
+            ? { resourceId: BOOK_ID }
+            : workspace === "mystery"
+              ? { mysteryResourceId: BOOK_ID }
+              : { writingScope: { bookType: workspace, bookId: BOOK_ID } })
+        };
+        const runs = new Map([[RUN_ID, run]]);
+        const command = revisionCommand(workspace, method);
+        expect(
+          authorizeMainInternalCommand(authorizationContext(command), runs)
+        ).toBe(true);
+        for (const bad of [
+          revisionCommand(workspace, method, {}, "other"),
+          revisionCommand(workspace === "short" ? "script" : "short", method),
+          revisionCommand(workspace, method, { sessionId: "other" }),
+          revisionCommand(workspace, method, { runId: "unknown" }),
+          revisionCommand(workspace, method, { resourceId: "other" }),
+          revisionCommand(workspace, "writeExperience")
+        ]) {
+          expect(
+            authorizeMainInternalCommand(authorizationContext(bad), runs)
+          ).toMatchObject({ authorized: false });
+        }
+        expect(
+          authorizeMainInternalCommand(
+            authorizationContext(command, { parentRequestId: "other" }),
+            runs
+          )
+        ).toMatchObject({ authorized: false });
+        run.accepted = false;
+        expect(
+          authorizeMainInternalCommand(authorizationContext(command), runs)
+        ).toMatchObject({ authorized: false });
+      }
+    }
+  );
+});

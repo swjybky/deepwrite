@@ -1,3 +1,4 @@
+import { manualRevisions } from "./manual-revisions-api";
 import { bookImages } from "./book-images-api";
 import {
   reorderLibrary,
@@ -710,6 +711,7 @@ const api: DeepWriteApi = {
   libraryPackage,
   storageSettings,
   versions,
+  manualRevisions,
   voice,
   textContextMenu,
   system: {

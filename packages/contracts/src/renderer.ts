@@ -648,6 +648,26 @@ export * from "./library-organization";
 export * from "./library-structure";
 
 export type * from "./document-versions";
+export type * from "./manual-revisions";
+export {
+  MANUAL_REVISION_SCHEMA_VERSION,
+  MANUAL_REVISION_DIRECTORY_NAME,
+  MANUAL_REVISION_EXPERIENCE_FILE_NAME,
+  MANUAL_REVISION_EXPERIENCE_PATH,
+  MANUAL_REVISION_MAX_RECORDS_PER_BOOK,
+  MANUAL_REVISION_WARN_THRESHOLD,
+  MANUAL_REVISION_CONTEXT_LIMIT,
+  MANUAL_REVISION_REASON_LIMIT,
+  MANUAL_REVISION_OVERALL_NOTE_LIMIT,
+  MANUAL_REVISION_ANALYSIS_CHAR_BUDGET,
+  MANUAL_REVISION_WORKSPACES,
+  manualRevisionTargetKey,
+  isSupportedManualRevisionTarget
+} from "./manual-revision-primitives";
+export {
+  BUILTIN_REFINE_MANUSCRIPT_SKILL_ID,
+  getBuiltinRefineManuscriptSkillMeta
+} from "./builtin-workspace-skills";
 export type * from "./writing-context";
 
 export {
