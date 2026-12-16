@@ -250,6 +250,7 @@ export function toEventEnvelope(
         runId: event.runId,
         toolCallId: event.payload.toolCallId,
         toolName: event.payload.toolName,
+        ...(event.payload.details ? { details: event.payload.details } : {}),
         resultSummary: event.payload.resultSummary,
         isError: event.payload.isError,
         runtime: event.payload.runtime

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { locale, createScopedTranslator } from "../i18n";
+import { createScopedTranslator } from "../i18n";
 import { computed, inject, nextTick, onUnmounted, ref, watch } from "vue";
 import type {
   AcademicAgentId,
@@ -13,10 +13,7 @@ import type {
   UserPromptAttachment,
   WorkspaceAgentId
 } from "@deepwrite/contracts";
-import {
-  getBuiltinRefineManuscriptSkillMeta,
-  maxTextAttachmentCharactersForBudget
-} from "@deepwrite/contracts/renderer";
+import { maxTextAttachmentCharactersForBudget } from "@deepwrite/contracts/renderer";
 import type {
   AgentApprovalMode,
   ChatMessage,
@@ -231,9 +228,6 @@ const teamMemberOptions = computed(() =>
         settingsStore.generalSettings.experimentalDwPreset
       )
     : null
-);
-const builtinBadgeLabel = computed(
-  () => getBuiltinRefineManuscriptSkillMeta(locale.value).builtinBadge
 );
 const REFERENCE_TRIGGER_ICONS: Record<ComposerReferenceTrigger, IconName> = {
   "/": "sparkles",
@@ -545,7 +539,10 @@ defineExpose({ focusInput, attachRevision });
               : activeReference.trigger
           "
           class="composer-reference-options"
-          :class="{ 'has-team-groups': activeReference.trigger === '#' }"
+          :class="{
+            'has-team-groups':
+              activeReference.trigger === '#' || activeReference.trigger === '/'
+          }"
         >
           <div
             v-for="group in referenceGroups"
@@ -555,7 +552,7 @@ defineExpose({ focusInput, attachRevision });
           >
             <div v-if="group.name" class="composer-team-heading">
               <strong :title="group.name">{{ group.name }}</strong>
-              <span>{{
+              <span v-if="activeReference.trigger === '#'">{{
                 t("teamMemberCount", { count: group.items.length })
               }}</span>
             </div>
@@ -586,19 +583,22 @@ defineExpose({ focusInput, attachRevision });
                     :size="17"
                   />
                 </span>
-                <span
-                  class="composer-reference-copy"
-                  :class="{ 'is-skill': activeReference.trigger === '/' }"
-                >
-                  <strong :title="option.label">{{ option.label }}</strong>
-                  <span
-                    v-if="option.isBuiltin"
-                    class="composer-reference-builtin-badge"
-                    >{{ builtinBadgeLabel }}</span
+                <span class="composer-reference-copy">
+                  <span class="composer-reference-label" :title="option.detail"
+                    ><strong>{{ option.label }}</strong
+                    ><span
+                      v-if="option.isBuiltin"
+                      class="composer-reference-builtin-badge"
+                      >{{ t("builtinBadge") }}</span
+                    ></span
                   >
-                  <small v-if="activeReference.trigger !== '/'">{{
-                    option.detail
-                  }}</small>
+                  <small
+                    v-if="
+                      (activeReference.trigger !== '/' || option.isBuiltin) &&
+                      option.detail
+                    "
+                    >{{ option.detail }}</small
+                  >
                 </span>
                 <span class="composer-reference-token">{{
                   activeReference.trigger

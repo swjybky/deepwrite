@@ -584,3 +584,46 @@ describe("manual revision internal authorization", () => {
     }
   );
 });
+
+it("binds graph reads and writes to the accepted book and automatic approval", () => {
+  const context = (type: string, projectId = BOOK_ID) =>
+    authorizationContext(
+      CommandEnvelopeSchema.parse(
+        createEnvelope(
+          type,
+          {
+            book: { projectType: "long", projectId },
+            ...(type === "workGraphs.create"
+              ? { title: "Cast", kind: "character_relation" }
+              : {})
+          },
+          {
+            id: "graph",
+            context: {
+              runId: RUN_ID,
+              sessionId: SESSION_ID,
+              resourceId: projectId
+            }
+          }
+        )
+      )
+    );
+  expect(
+    authorizeMainInternalCommand(context("workGraphs.list"), acceptedRun({}))
+  ).toBe(true);
+  expect(
+    authorizeMainInternalCommand(
+      context("workGraphs.list", "other"),
+      acceptedRun({})
+    )
+  ).toMatchObject({ authorized: false });
+  expect(
+    authorizeMainInternalCommand(context("workGraphs.create"), acceptedRun({}))
+  ).toMatchObject({ authorized: false });
+  expect(
+    authorizeMainInternalCommand(
+      context("workGraphs.create"),
+      acceptedRun({ graphAutoApprove: true })
+    )
+  ).toBe(true);
+});

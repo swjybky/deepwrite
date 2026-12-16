@@ -26,6 +26,12 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 18 });
         style="clip-path: inset(0 round 22%)"
       />
     </template>
+    <template v-else-if="name === 'graph'">
+      <circle cx="12" cy="5" r="3" />
+      <circle cx="5" cy="18" r="3" />
+      <circle cx="19" cy="18" r="3" />
+      <path d="M10.5 8 6.5 15M13.5 8 17.5 15M8 18h8" />
+    </template>
     <template v-else-if="name === 'plus'">
       <path d="M12 5v14M5 12h14" />
     </template>

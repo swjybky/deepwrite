@@ -1,4 +1,5 @@
 import { manualRevisions } from "./manual-revisions-api";
+import { workGraphs } from "./work-graphs-api";
 import { bookImages } from "./book-images-api";
 import {
   reorderLibrary,
@@ -707,6 +708,7 @@ const api: DeepWriteApi = {
   dwPreset,
   bookIdentity,
   bookImages,
+  workGraphs,
   longMaterialPack,
   libraryPackage,
   storageSettings,

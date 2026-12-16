@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { defineAsyncComponent as lazyGraphPanel } from "vue";
+const WorkGraphManagementPanel = lazyGraphPanel(
+  () => import("./work-graphs/WorkGraphManagementPanel.vue")
+);
 import { formatError } from "../i18n/errors";
 import { createScopedTranslator, registerFeatureMessages } from "../i18n";
 import longStructureManagerZh from "../i18n/messages/components/longStructureManager/zh-CN";
@@ -59,7 +63,7 @@ const bookT = createScopedTranslator("components.createBookDialog");
 type BookManagementAction = "rename" | "sync-legacy" | "resolve-conflicts";
 
 type StructurePanel =
-  "worldbuilding" | "characterTypes" | "features" | "agents";
+  "worldbuilding" | "characterTypes" | "features" | "agents" | "workGraphs";
 
 interface ManagerRow extends LongStructureDeleteRow {
   enabled: boolean;
@@ -173,6 +177,13 @@ const sections = computed<BookManagementSection<StructurePanel>[]>(() => [
     icon: "settings",
     label: t("featureSettings"),
     description: t("featureSettingsDescription")
+  },
+  {
+    id: "workGraphs",
+    group: "settings",
+    icon: "graph",
+    label: t("workGraphs"),
+    description: t("graphsDescription")
   },
   {
     id: "agents",
@@ -787,6 +798,11 @@ function saveAgentsMd(
         {{ t("reorderingChangesOnlyTheDisplayOrderOfCharacterTypes") }}
       </p>
     </template>
+    <WorkGraphManagementPanel
+      v-else-if="activePanel === 'workGraphs' && bookId"
+      :book="{ projectType: 'long', projectId: bookId }"
+      @open="close"
+    />
     <div
       v-else-if="activePanel === 'features'"
       class="book-management-settings"

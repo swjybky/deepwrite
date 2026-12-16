@@ -13,6 +13,14 @@ export const MODULE_META: Record<
   ModelUsageModule,
   { label: string; detail: string }
 > = {
+  "work-graph-auto-update": {
+    get label() {
+      return t("workGraphs");
+    },
+    get detail() {
+      return t("autoUpdateGraphs");
+    }
+  },
   "book-identity": {
     get label() {
       return identityT("title");

@@ -1,4 +1,5 @@
 export type IconName =
+  | "graph"
   | "archive"
   | "arrow-left"
   | "arrow-up"

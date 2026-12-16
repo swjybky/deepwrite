@@ -31,7 +31,12 @@ const PROPOSAL_EVENT_TYPES: ReadonlySet<AgentRuntimeEvent["type"]> = new Set([
 ]);
 
 export function isWriteProposalEvent(event: AgentRuntimeEvent): boolean {
-  return PROPOSAL_EVENT_TYPES.has(event.type);
+  return (
+    PROPOSAL_EVENT_TYPES.has(event.type) ||
+    (event.type === "agent.tool_completed" &&
+      !event.payload.isError &&
+      event.payload.details?.kind === "work-graph-patch-proposal")
+  );
 }
 
 export interface WriteApprovalGate {

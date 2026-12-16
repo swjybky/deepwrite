@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { createScopedTranslator, locale } from "../i18n";
 import { formatModelProviderError } from "../i18n/errors";
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, ref } from "vue";
 import { provideConversationDisclosureScope } from "../composables/conversationDisclosureState";
 import type { LongWorkspaceIndexSnapshot } from "@deepwrite/contracts";
 import type { LongWorkspaceProposalItem } from "../composables/useLongWorkspaceProposals";
@@ -21,6 +21,9 @@ import ConversationProcessingTimeline from "./ConversationProcessingTimeline.vue
 import ConversationUserMessageEditor from "./ConversationUserMessageEditor.vue";
 import StreamedContent from "./StreamedContent.vue";
 
+const GraphApprovalCard = defineAsyncComponent(
+  () => import("./work-graphs/GraphApprovalCard.vue")
+);
 const t = createScopedTranslator("components.conversationMessageItem");
 
 const props = withDefaults(
@@ -132,6 +135,11 @@ onBeforeUnmount(() => {
         @reject-long-proposal="emit('rejectLongProposal', $event)"
         @retry-long-proposal-preview="emit('retryLongProposalPreview', $event)"
         @locate-long-proposal="emit('locateLongProposal', $event)"
+      />
+      <GraphApprovalCard
+        v-for="approval in message.graphApprovals"
+        :key="approval.toolCallId"
+        :approval="approval"
       />
       <div class="message-content">
         <ConversationUserMessageEditor

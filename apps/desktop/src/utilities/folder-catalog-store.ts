@@ -30,6 +30,7 @@ import type {
 import { applyDraftSectionChange } from "./folder-catalog-store/draft-section-change";
 import { resolveLibraryEntryLocation } from "@deepwrite/contracts";
 import { withProjectTransactionLock } from "./project-transaction/lock";
+import { copyWorkGraphs } from "./work-graphs/copy";
 import { copyBookImages } from "./book-images/copy";
 import {
   captureDocumentVersions,
@@ -5093,6 +5094,7 @@ export class FolderCatalogStore {
             stagingDirectory,
             resource.id
           );
+          await copyWorkGraphs(sourceBookDirectory, stagingDirectory);
         }
       }
       await writeBoundedProjectJson(

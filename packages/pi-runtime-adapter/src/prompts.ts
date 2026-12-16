@@ -1,4 +1,8 @@
-import { withBuiltinCreationWorkspaceSkills } from "./builtin-workspace-skills";
+import {
+  mergeBuiltinWorkGraphSkills,
+  withBuiltinCreationWorkspaceSkills,
+  workGraphBook
+} from "./builtin-workspace-skills";
 import { buildWeMediaRuntimeUserPrompt } from "./prompts-wemedia";
 import { materialCatalogEntries } from "./material-query-runtime";
 import {
@@ -62,7 +66,12 @@ export function buildRuntimeUserPrompt(input: AgentRunInput): string {
   const longProfile = input.longAgentProfile;
   const mysteryWorkspace = input.workspaceContext?.mysteryWorkspace;
   const mysteryProfile = input.mysteryAgentProfile;
-  const skills = input.workspaceContext?.attachedSkills ?? [];
+  const book = workGraphBook(input.workspaceContext);
+  const skills = mergeBuiltinWorkGraphSkills(
+    book?.projectType ?? "",
+    input.promptLocale,
+    input.workspaceContext?.attachedSkills
+  );
   const materials = input.workspaceContext?.materialCatalog
     ? materialCatalogEntries(input.workspaceContext.materialCatalog)
     : (input.workspaceContext?.attachedMaterials ?? []);

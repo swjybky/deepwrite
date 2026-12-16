@@ -406,6 +406,23 @@ function createDeferredApi(): {
         );
       })
     },
+    workGraphs: {
+      list: vi.fn(),
+      read: vi.fn(),
+      create: vi.fn(),
+      save: vi.fn(),
+      applyPatch: vi.fn(),
+      discardPendingPatch: vi.fn(),
+      rename: vi.fn(),
+      reorder: vi.fn(),
+      delete: vi.fn(),
+      clearSuppressedKeys: vi.fn(),
+      updateSettings: vi.fn(),
+      listHistory: vi.fn(),
+      restoreHistory: vi.fn(),
+      clearAll: vi.fn(),
+      triggerAutoUpdate: vi.fn()
+    },
     bookImages: {
       importBuffers: vi.fn(),
       pick: vi.fn(async () => ({ status: "cancelled" as const }))

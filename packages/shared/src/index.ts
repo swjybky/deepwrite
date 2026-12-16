@@ -1,3 +1,6 @@
+export * from "./script-scene-parser";
+export * from "./work-graph-layout";
+export * from "./work-graph-merge";
 export * from "./bounded-myers-diff";
 export * from "./manual-revision-diff";
 export * from "./manual-revision-markdown";

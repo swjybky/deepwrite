@@ -61,7 +61,9 @@ export function usePlotStructureDialog(
   const editingStageId = ref<string | null>(null);
   const deletingStageId = ref<string | null>(null);
   const localPending = ref(false);
-  const activeStructureTab = ref<"character" | "plot" | "context">("character");
+  const activeStructureTab = ref<
+    "character" | "plot" | "context" | "workGraphs"
+  >("character");
   const requestedCharacterFormat = ref<BookCharacterFormat | null>(null);
   const form = reactive({ title: "", description: "" });
 
@@ -137,7 +139,7 @@ export function usePlotStructureDialog(
   }
 
   async function setActiveStructureTab(
-    tab: "character" | "plot" | "context"
+    tab: "character" | "plot" | "context" | "workGraphs"
   ): Promise<void> {
     if (tab === activeStructureTab.value || locked.value) return;
     if (!(await flushWritingContext())) return;

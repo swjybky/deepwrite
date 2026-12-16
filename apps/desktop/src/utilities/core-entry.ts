@@ -1,4 +1,5 @@
 import { withManualRevisionCommands } from "./manual-revisions/commands";
+import { withWorkGraphCommands } from "./work-graphs/commands";
 import { withBookImageCommands } from "./book-images/commands";
 import {
   buildWorkMappingSources,
@@ -1025,27 +1026,32 @@ bootUtility("core", {
             withBookIdentityCommands(
               requireCatalogStore,
               longWorkspaceService,
-              withBookImageCommands(
+              withWorkGraphCommands(
                 requireCatalogStore,
                 longWorkspaceService,
-                withManualRevisionCommands(
+                withBookImageCommands(
                   requireCatalogStore,
                   longWorkspaceService,
-                  withDeviceSyncCommands(
-                    resolvedUserDataPath,
+                  withManualRevisionCommands(
                     requireCatalogStore,
                     longWorkspaceService,
-                    withDecompositionCommands(
+                    withDeviceSyncCommands(
                       resolvedUserDataPath,
                       requireCatalogStore,
                       longWorkspaceService,
-                      withLongBookAnalysisSources(
-                        withShortBookAnalysisSources(
-                          withDwPresetCommands(handleCatalogCommand)
+                      withDecompositionCommands(
+                        resolvedUserDataPath,
+                        requireCatalogStore,
+                        longWorkspaceService,
+                        withLongBookAnalysisSources(
+                          withShortBookAnalysisSources(
+                            withDwPresetCommands(handleCatalogCommand)
+                          )
                         )
-                      )
+                      ),
+                      shutdownWaiters.signal
                     ),
-                    shutdownWaiters.signal
+                    mysteryWorkspaceService
                   ),
                   mysteryWorkspaceService
                 ),

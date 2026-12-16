@@ -1,6 +1,8 @@
 import {
   creationWorkspaceBook,
-  withBuiltinCreationWorkspaceSkills
+  mergeBuiltinWorkGraphSkills,
+  withBuiltinCreationWorkspaceSkills,
+  workGraphBook
 } from "./builtin-workspace-skills";
 import { randomUUID } from "node:crypto";
 import {
@@ -28,12 +30,16 @@ function skillSection(
   budget: number
 ): string {
   const context = input.workspaceContext;
-  const attached = creationWorkspaceBook(context)
-    ? withBuiltinCreationWorkspaceSkills(
-        context?.attachedSkills,
-        input.promptLocale
-      )
-    : (context?.attachedSkills ?? []);
+  const attached = mergeBuiltinWorkGraphSkills(
+    workGraphBook(context)?.projectType ?? "",
+    input.promptLocale,
+    creationWorkspaceBook(context)
+      ? withBuiltinCreationWorkspaceSkills(
+          context?.attachedSkills,
+          input.promptLocale
+        )
+      : context?.attachedSkills
+  );
   const names = new Set(
     input.libraryAgentProfile?.readAccess.skills.map((item) => item.name)
   );

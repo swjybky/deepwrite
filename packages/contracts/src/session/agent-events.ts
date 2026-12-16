@@ -1,3 +1,4 @@
+import { WorkGraphToolDetailsSchema } from "../work-graphs";
 import { z } from "zod";
 import { AgentUsageSchema } from "../agent-usage";
 import { SubagentAuthoringDraftSchema } from "../subagent-authoring";
@@ -197,6 +198,7 @@ export const AgentToolCompletedPayloadSchema = z.object({
   runId: z.string().min(1),
   toolCallId: z.string().min(1),
   toolName: z.string().min(1),
+  details: WorkGraphToolDetailsSchema.optional(),
   resultSummary: z.string().max(4_000),
   isError: z.boolean(),
   runtime: AgentRuntimeRefSchema

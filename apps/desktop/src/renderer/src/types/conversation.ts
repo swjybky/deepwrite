@@ -441,7 +441,14 @@ export type RecordedProposalOutcome = ProposalSettlement & {
   settledAt: string;
 };
 
+export interface GraphApproval {
+  toolCallId: string;
+  details: import("@deepwrite/contracts/renderer").WorkGraphToolDetails;
+  graphId?: string;
+  state: "waiting" | "saved" | "rejected";
+}
 export interface ChatMessage {
+  graphApprovals?: GraphApproval[];
   id: string;
   role: "user" | "assistant";
   content: string;
@@ -498,7 +505,10 @@ export interface ConversationMessageRewriteRequest {
 export interface ComposerReferenceOption {
   isBuiltin?: boolean;
   pinned?: boolean;
+  groupKey?: string;
+  groupLabel?: string;
   searchAliases?: readonly string[];
+  builtinSkillId?: import("@deepwrite/contracts/renderer").WorkGraphBuiltinSkillId;
   id: string;
   label: string;
   detail: string;

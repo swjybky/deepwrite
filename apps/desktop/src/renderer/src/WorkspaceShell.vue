@@ -1,4 +1,11 @@
 <script setup lang="ts">
+import { useWorkGraphStore } from "./stores/workGraphStore";
+import {
+  graphRebuildKey,
+  graphJumpKey,
+  graphTreeKey,
+  graphStoreKey
+} from "./utils/workGraphView";
 import { uiStorage } from "./utils/uiStorage";
 import { deepwriteApi } from "./api/deepwrite";
 import { takeSidebarRead } from "./api/workspaceStartupReads";
@@ -11,6 +18,7 @@ import { useWorkspaceWindowMenus } from "./composables/useWorkspaceWindowMenus";
 import { useBookAnalysisFeatures } from "./composables/useBookAnalysisFeatures";
 import {
   computed,
+  defineAsyncComponent,
   nextTick,
   onBeforeUnmount,
   onMounted,
@@ -499,6 +507,7 @@ const conversationPersistenceAdapter = createConversationPersistenceAdapter(
   {
     storage: uiStorage(),
     beforeClose: async (context) => {
+      await graphs.flushSave();
       context?.checkpoint?.("floating-documents");
       const blocked = await floatingDocuments.flushAll(context);
       if (blocked || context?.isCancelled()) return blocked ?? "cancelled";
@@ -2298,6 +2307,176 @@ const approvalNavigation = useLazyApprovalNavigationCoordinator({
 });
 
 const navigateToApprovalTarget = approvalNavigation.navigateToTarget;
+const graphs = useWorkGraphStore();
+provide(graphStoreKey, graphs);
+const WorkGraphWorkspace = defineAsyncComponent(
+  () => import("./components/work-graphs/WorkGraphWorkspace.vue")
+);
+const FloatingWorkGraphWindow = defineAsyncComponent(
+  () => import("./components/work-graphs/FloatingWorkGraphWindow.vue")
+);
+watch(
+  () => graphs.standaloneOpen,
+  (open) => {
+    if (open) revealTextPane();
+  }
+);
+watch([activeFeature, selectedResourceId], () => {
+  if (graphs.standaloneOpen || graphs.inlineOpen) graphs.closeStandalone();
+});
+watch(
+  () =>
+    [
+      activeFeature.value,
+      activeLongBookId.value,
+      activeDocument.value.workspaceId,
+      activeDocument.value.workspaceType
+    ] as const,
+  ([feature, longId, id, type]) => {
+    if (!deepwriteApi()?.workGraphs) return;
+    if (feature === "long-workspace" && longId)
+      void graphs
+        .refreshCounts({ projectType: "long", projectId: longId })
+        .catch(graphs.report);
+    else if (
+      feature === "conversation" &&
+      id &&
+      (type === "short" || type === "script")
+    )
+      void graphs
+        .refreshCounts({ projectType: type, projectId: id })
+        .catch(graphs.report);
+  },
+  { immediate: true }
+);
+provide(graphTreeKey, async (node, kind) => {
+  const projectType = node.workspaceType;
+  if (
+    projectType !== "long" &&
+    projectType !== "short" &&
+    projectType !== "script"
+  )
+    return;
+  const projectId =
+    node.longBookId ??
+    (node.catalogNodeType === "book"
+      ? node.id
+      : documentForResourceId(node.id)?.workspaceId);
+  if (!projectId) return;
+  if (
+    projectType === "long"
+      ? activeLongBookId.value !== projectId
+      : activeLongBookId.value || activeDocument.value.workspaceId !== projectId
+  ) {
+    const target =
+      node.catalogNodeType === "book"
+        ? findResourceNodeWhere(
+            (candidate) =>
+              candidate.catalogNodeType === "document" &&
+              documentForResourceId(candidate.id)?.workspaceId === projectId
+          )
+        : node;
+    if (target) await selectResource(target);
+    await nextTick();
+  }
+  revealTextPane();
+  const locateEntityId =
+    node.characterItemId ??
+    (node.longTreeItem?.kind === "character"
+      ? node.longTreeItem.id
+      : undefined);
+  await graphs.openGraphWorkspace(
+    { projectType, projectId },
+    {
+      ...(kind ? { kind } : {}),
+      ...(locateEntityId ? { locateEntityId, locateLabel: node.label } : {})
+    }
+  );
+});
+provide(graphRebuildKey, async (book, prompt) => {
+  if (book.projectType === "long") {
+    if (
+      activeLongBookId.value !== book.projectId ||
+      !activeLongConversation.value ||
+      activeLongConversation.value.draft.value.trim()
+    )
+      return false;
+    updateLongComposerDraft(prompt);
+    await sendLongMessage();
+  } else {
+    if (
+      activeDocument.value.workspaceId !== book.projectId ||
+      activeConversation.value.draft.value.trim()
+    )
+      return false;
+    updateComposerDraft(prompt);
+    await sendMessage();
+  }
+  return true;
+});
+provide(graphJumpKey, async (book, source, state) => {
+  const { entityId: id, entityKind: kind } = source;
+  const workspaceId = book.projectId;
+  let ok: boolean;
+  if (book.projectType === "long") {
+    if (activeLongBookId.value !== workspaceId) {
+      const node = resourceNode(longBookResourceId(workspaceId));
+      if (!node) return false;
+      await selectResource(node);
+    }
+    const index = activeLongWorkspaceIndex.value;
+    const category = index?.worldbuilding.find(
+      (c) => c.format === "list" && c.items.some((item) => item.id === id)
+    );
+    if (kind === "long_worldbuilding_item" && !category) return false;
+    ok = await navigateToApprovalTarget({
+      kind: "long",
+      bookId: workspaceId,
+      candidates:
+        kind === "long_character"
+          ? [{ kind: "character", characterId: id }]
+          : kind === "long_worldbuilding_category"
+            ? [{ kind: "worldbuilding", categoryId: id }]
+            : kind === "long_worldbuilding_item" && category
+              ? [{ kind: "worldbuilding", categoryId: category.id, itemId: id }]
+              : [
+                  { kind: "file", fileId: id },
+                  {
+                    kind: "chapter-card",
+                    chapterCardId: id,
+                    view: state ? "continuity" : "draft"
+                  }
+                ]
+    });
+  } else if (kind === "catalog_character")
+    ok = await navigateToApprovalTarget({
+      kind: "character-item",
+      workspaceId,
+      itemId: id
+    });
+  else if (kind === "catalog_draft_section")
+    ok = await navigateToApprovalTarget({
+      kind: "draft-section",
+      workspaceId,
+      sectionId: id,
+      fileKind: state ? "character-state" : "body"
+    });
+  else {
+    const document = liveWorkspaceDocuments.value.find(
+      (d) =>
+        d.workspaceId === workspaceId &&
+        (d.id === id || d.catalogDocumentId === id)
+    );
+    ok = await navigateToApprovalTarget({
+      kind: "document",
+      workspaceId,
+      documentId: document?.id ?? id
+    });
+  }
+  if (ok) graphs.closeStandalone();
+  return ok;
+});
+
 const decompositionWorkspace = createDecompositionWorkspaceBridge({
   loadCatalog: loadCatalogSnapshot,
   loadBooks: () => loadLongBookList({ force: true }),
@@ -2687,6 +2866,7 @@ onBeforeUnmount(() => {
     class="desktop-shell"
     :class="[
       shellClasses,
+      { 'graph-wide': graphs.wide },
       {
         'is-editor-agent-layout':
           generalSettings.workspacePaneLayout === 'editor-agent'
@@ -2911,9 +3091,15 @@ onBeforeUnmount(() => {
       @pointerdown="startPaneResize('left', $event)"
       @keydown="handleResizeKeydown('left', $event)"
     />
+    <WorkGraphWorkspace
+      v-if="graphs.standaloneOpen"
+      class="work-graph-standalone"
+      standalone
+    />
   </div>
 
   <Teleport to="body">
+    <FloatingWorkGraphWindow v-if="graphs.floatingGraph" />
     <FloatingDocumentsLayer
       :windows="floatingDocuments.windows.value"
       :highlighted-key="floatingDocuments.highlightedKey.value"

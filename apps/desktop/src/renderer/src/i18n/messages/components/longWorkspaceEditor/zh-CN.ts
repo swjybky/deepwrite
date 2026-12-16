@@ -1,4 +1,6 @@
 export default {
+  graph: "图谱",
+
   documentLengthExceeded: "内容超过文档长度上限，请缩短后重试。",
   noValueYet: "还没有{arg0}",
   createACharacterThenSelectItInTheLeft:

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { graphTreeKey } from "../utils/workGraphView";
+import type { WorkGraphKind } from "@deepwrite/contracts/renderer";
 import LibraryEntryOrganizationMenu from "./LibraryEntryOrganizationMenu.vue";
 import { createScopedTranslator } from "../i18n";
 import {
@@ -123,6 +125,61 @@ const actionMenu = ref<HTMLElement | null>(null);
 const actionMenuOpensUpward = ref(false);
 let unregisterTreeNodeActionListeners: (() => void) | undefined;
 
+const treeGraphs = inject(graphTreeKey, null);
+function openGraphs(kind?: WorkGraphKind) {
+  actionMenuOpen.value = false;
+  treeGraphs?.(props.node, kind);
+}
+const graphActions = computed(() => {
+  const n = props.node;
+  const actions: {
+    label:
+      | "characterGraph"
+      | "factionGraph"
+      | "locateGraph"
+      | "worldMap"
+      | "sceneMap"
+      | "workGraphs";
+    kind?: WorkGraphKind;
+  }[] = [];
+  if (
+    !treeGraphs ||
+    props.resourceDomain !== "creation" ||
+    n.unavailable ||
+    n.missing
+  )
+    return actions;
+  if (n.workspaceType === "long") {
+    if (n.longTreeItem?.kind === "character")
+      actions.push({ label: "locateGraph", kind: "character_relation" });
+    else if (
+      n.longWorkspaceSelection?.key === "character-overview" ||
+      n.longWorkspaceSelection?.key === "root:character_design"
+    )
+      actions.push({ label: "characterGraph", kind: "character_relation" });
+    else if (n.longWorldbuildingCategoryId === "world_factions")
+      actions.push({ label: "factionGraph", kind: "faction_relation" });
+    else if (n.longWorldbuildingCategoryId === "world_geography")
+      actions.push({ label: "worldMap", kind: "world_map" });
+  } else if (n.workspaceType === "script" || n.workspaceType === "short") {
+    if (n.characterItemId)
+      actions.push({ label: "locateGraph", kind: "character_relation" });
+    else if (n.stageCategoryId === "character_design")
+      actions.push(
+        { label: "characterGraph", kind: "character_relation" },
+        { label: "workGraphs" }
+      );
+    else if (n.stageCategoryId === "worldbuilding")
+      actions.push(
+        { label: "factionGraph", kind: "faction_relation" },
+        {
+          label: n.workspaceType === "script" ? "sceneMap" : "worldMap",
+          kind: "world_map"
+        }
+      );
+  }
+  return actions;
+});
 const nodeMeta = computed(() => {
   const node = props.node;
   const domain = props.resourceDomain;
@@ -176,6 +233,7 @@ const nodeMeta = computed(() => {
   const isCharacterDirectory = isCreation && node.characterDirectory === true;
   const isCharacterItem = isCreation && Boolean(node.characterItemId);
   const hasActionMenu =
+    graphActions.value.length > 0 ||
     Boolean(props.pinnable) ||
     hasLibraryAction ||
     hasGroupAction ||
@@ -587,11 +645,12 @@ onBeforeUnmount(() => {
 
     <div
       v-if="
-        node.mysteryCollection ||
-        nodeMeta.isLongTreeCollection ||
-        nodeMeta.isLongDraftVolume ||
-        nodeMeta.isExpertDraftParent ||
-        nodeMeta.isCharacterDirectory
+        !graphActions.length &&
+        (node.mysteryCollection ||
+          nodeMeta.isLongTreeCollection ||
+          nodeMeta.isLongDraftVolume ||
+          nodeMeta.isExpertDraftParent ||
+          nodeMeta.isCharacterDirectory)
       "
       class="tree-node-action-area"
     >
@@ -681,6 +740,36 @@ onBeforeUnmount(() => {
         >
           <AppIcon name="pin" :size="16" />
           <span>{{ pinned ? t("unpin") : t("pinned") }}</span>
+        </button>
+        <button
+          v-if="
+            graphActions.length &&
+            (nodeMeta.isCharacterDirectory || nodeMeta.isLongTreeCollection)
+          "
+          role="menuitem"
+          type="button"
+          class="tree-node-action-menu-item"
+          :disabled="nodeMeta.isLongTreeCollection && longTreeActionsDisabled"
+          @click.stop="
+            actionMenuOpen = false;
+            nodeMeta.isCharacterDirectory
+              ? createCharacterItem()
+              : createLongTreeItem();
+          "
+        >
+          <AppIcon name="plus" :size="16" />{{
+            t(nodeMeta.isCharacterDirectory ? "newCharacterEntry" : "addEntry")
+          }}
+        </button>
+        <button
+          v-for="action in graphActions"
+          :key="action.label"
+          role="menuitem"
+          type="button"
+          class="tree-node-action-menu-item"
+          @click.stop="openGraphs(action.kind)"
+        >
+          <AppIcon name="graph" :size="16" />{{ t(action.label) }}
         </button>
         <template v-if="nodeMeta.isLongLedgerCommit">
           <button
@@ -847,6 +936,13 @@ onBeforeUnmount(() => {
             (nodeMeta.hasLongBookAction && longTreeActionsDisabled)
           "
           :pinned="pinned"
+          :graphs="
+            !!treeGraphs &&
+            (node.workspaceType === 'long' ||
+              node.workspaceType === 'short' ||
+              node.workspaceType === 'script')
+          "
+          @open-graphs="openGraphs()"
           @action="activateBookAction"
           @toggle-pin="togglePin"
         />

@@ -1,4 +1,6 @@
 export default {
+  graph: "Graph",
+
   documentLengthExceeded:
     "This content exceeds the document length limit. Shorten it and try again.",
   noValueYet: "No {arg0} yet",

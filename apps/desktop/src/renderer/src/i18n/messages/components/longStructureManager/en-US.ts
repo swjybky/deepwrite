@@ -1,4 +1,7 @@
 export default {
+  workGraphs: "Work Graphs",
+  graphsDescription: "Manage graphs, snapshots and automatic updates",
+
   featureSettingsDescription:
     "Choose how entries are arranged in the novel workspace.",
   readingStructure: "Reading the work structure…",
