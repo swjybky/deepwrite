@@ -21,7 +21,6 @@ import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.l
 import {
   DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW,
   DEFAULT_CUSTOM_MODEL_MAX_TOKENS,
-  isDeepWriteSiteOfficialModel,
   isUnsupportedDeveloperRoleError,
   type AgentProviderRuntimeConfig,
   type ThinkingLevel as ConfiguredThinkingLevel
@@ -359,21 +358,14 @@ function withProviderFallbacks(
     return sourceStreamFn;
   }
 
-  // This Chat Completions route needs an explicit opt-out for optional
-  // arguments. Enabling Pi strict sampling would also change other tools.
-  const siteAstra =
-    config.api === "openai-completions" &&
-    (isDeepWriteSiteOfficialModel(config) ||
-      config.provider.trim().toLowerCase() === "deepwrite-site") &&
-    config.modelId.toLowerCase() === "gpt-6.3-astra";
   return (requestModel, context, options) => {
     const compat = (requestModel as OpenAIModel).compat;
     let tryDeveloperRole =
       config.supportsDeveloperRole !== true &&
       compat?.supportsDeveloperRole !== false;
-    let tryStrict =
-      (config.api === "openai-responses" || siteAstra) &&
-      compat?.supportsStrictMode !== false;
+    // Both protocols can pass through gateways that make omitted fields
+    // mandatory. Respect provider opt-outs and any previous rejection.
+    let tryStrict = compat?.supportsStrictMode !== false;
     if (!tryDeveloperRole && !tryStrict)
       return sourceStreamFn(requestModel, context, options);
 

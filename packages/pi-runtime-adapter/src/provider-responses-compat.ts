@@ -46,6 +46,13 @@ export function prepareOpenAIToolStrictness(payload: unknown): boolean {
     }
   }
   visit(payload.tools);
+  // Chat Completions providers with mid-conversation tool additions declare
+  // those tools on system messages. Assistant tool calls are already history.
+  if (Array.isArray(payload.messages)) {
+    for (const message of payload.messages) {
+      if (isRecord(message) && message.role === "system") visit(message.tools);
+    }
+  }
   if (Array.isArray(payload.input)) {
     for (const item of payload.input) {
       if (
@@ -76,7 +83,7 @@ export function rejectsToolStrictField(error: unknown): boolean {
     message
       .replace(/["'`]/gu, "")
       .replace(
-        /\b(?:input(?:\[\d+\]|\.\d+)\.)?tools(?:\[\d+\]|\.\d+)?\.(?:function\.)?strict\b/giu,
+        /\b(?:(?:input|messages)(?:\[\d+\]|\.\d+)\.)?tools(?:\[\d+\]|\.\d+)?\.(?:function\.)?strict\b/giu,
         "strict"
       )
   );

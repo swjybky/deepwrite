@@ -31,11 +31,8 @@ const gateway = {
   modelId: "private-gateway-model"
 };
 
-const siteAstra: AgentProviderRuntimeConfig = {
-  ...config,
-  id: "deepwrite-site-official-gpt-6.3-astra",
-  provider: "deepwrite-site",
-  modelId: "gpt-6.3-astra",
+const chat: AgentProviderRuntimeConfig = {
+  ...gateway,
   api: "openai-completions",
   supportsDeveloperRole: false
 };
@@ -263,40 +260,80 @@ function transport(
   return { model, sent, run };
 }
 
-describe("official GPT-6.3 Astra Chat Completions", () => {
-  it("opts out of strict sampling for optional long read and edit arguments", async () => {
-    const tools = longTools({ executor: documentExecutor(fixtureIndex()) });
-    const context = {
-      messages: [userMessage],
-      tools: [toolByName(tools, "read"), toolByName(tools, "edit")]
-    };
-    const payload = await capture(siteAstra, context);
-    expect(payload.tools).toMatchObject([
-      {
-        function: {
-          name: "read",
-          strict: false,
-          parameters: {
-            required: ["id"],
-            properties: { range: { enum: ["full", "head", "tail"] } }
+describe("Chat Completions tool compatibility", () => {
+  it.each([
+    ["deepwrite-site", "gpt-6.3-astra"],
+    ["deepwrite-site", "other"],
+    ["custom", "private-gateway-model"],
+    ["custom", "gpt-6.3-astra"],
+    ["ollama", "local-model"],
+    ["deepwrite-site", "gemini-3.1-pro-low"]
+  ])(
+    "keeps long read and edit fields optional on %s / %s",
+    async (provider, modelId) => {
+      const tools = longTools({ executor: documentExecutor(fixtureIndex()) });
+      const context = {
+        messages: [userMessage],
+        tools: [toolByName(tools, "read"), toolByName(tools, "edit")]
+      };
+      const payload = await capture({ ...chat, provider, modelId }, context);
+      expect(payload.tools).toMatchObject([
+        {
+          function: {
+            name: "read",
+            strict: false,
+            parameters: {
+              required: ["id"],
+              properties: { range: { enum: ["full", "head", "tail"] } }
+            }
+          }
+        },
+        {
+          function: {
+            name: "edit",
+            strict: false,
+            parameters: { required: ["id"] }
           }
         }
-      },
-      {
-        function: {
-          name: "edit",
-          strict: false,
-          parameters: { required: ["id"] }
-        }
-      }
-    ]);
-    for (const other of [
-      { ...siteAstra, id: "custom", provider: "custom" },
-      { ...siteAstra, id: "deepwrite-site-official-other", modelId: "other" }
-    ]) {
-      const request = await capture(other, context);
-      expect(request.tools).not.toHaveProperty("0.function.strict");
+      ]);
     }
+  );
+
+  it.each([
+    ["deepseek", "deepseek-v4-flash"],
+    ["deepwrite-site", "deepseek-v4.1-flash"],
+    ["volcengine", "doubao-seed-test"]
+  ])("omits the flag when %s / %s disables it", async (provider, modelId) => {
+    const payload = await capture(
+      { ...chat, provider, modelId },
+      {
+        messages: [userMessage],
+        tools: [tool]
+      }
+    );
+    expect(payload.tools).toMatchObject([
+      { function: { name: tool.name, parameters: tool.parameters } }
+    ]);
+    expect(payload.tools).not.toHaveProperty("0.function.strict");
+  });
+
+  it("visits system tool additions without rewriting calls or explicit strict choices", () => {
+    const added = { type: "function", function: { ...tool } };
+    const strict = { type: "function", function: { ...tool, strict: true } };
+    const call = {
+      type: "function",
+      function: { name: tool.name, arguments: "{}" }
+    };
+    const payload = {
+      messages: [
+        { role: "system", tools: [added, strict] },
+        { role: "assistant", tool_calls: [call] }
+      ]
+    };
+    expect(prepareOpenAIToolStrictness(payload)).toBe(true);
+    expect(added.function).toHaveProperty("strict", false);
+    expect(strict.function.strict).toBe(true);
+    expect(call.function).not.toHaveProperty("strict");
   });
 
   it("drops a rejected nested strict flag once without changing local validation", async () => {
@@ -313,7 +350,7 @@ describe("official GPT-6.3 Astra Chat Completions", () => {
                 }
               ]
             }),
-      siteAstra
+      chat
     );
     expect((await run()).stopReason).toBe("stop");
     expect((await run()).stopReason).toBe("stop");
@@ -326,6 +363,36 @@ describe("official GPT-6.3 Astra Chat Completions", () => {
         tool.parameters
       );
     }
+  });
+
+  it("retries an unsupported system tool flag only once", async () => {
+    const { sent, run } = transport(
+      () =>
+        reject("Unknown parameter: messages[1].tools[0].function.strict", 422),
+      chat
+    );
+    expect((await run()).stopReason).toBe("error");
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).not.toHaveProperty("tools.0.function.strict");
+  });
+
+  it("does not retry a Chat Completions request after output starts", async () => {
+    const { sent, run } = transport(
+      () =>
+        streamResponse(
+          {
+            choices: [
+              { index: 0, delta: { role: "assistant", content: "Part" } }
+            ]
+          },
+          { error: { message: "Unknown parameter: tools[0].function.strict" } }
+        ),
+      chat
+    );
+    const result = await run();
+    expect(result.stopReason).toBe("error");
+    expect(result.content).toMatchObject([{ type: "text", text: "Part" }]);
+    expect(sent).toHaveLength(1);
   });
 });
 
