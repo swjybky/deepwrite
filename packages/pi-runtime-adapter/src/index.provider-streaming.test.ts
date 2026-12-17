@@ -5,6 +5,7 @@ import type {
   ShortWorkspaceSnapshot
 } from "./index.test-support";
 import { normalizeContext } from "@earendil-works/pi-ai";
+import { ToolDeltaStream } from "./kernel/tool-delta-stream";
 import {
   DEFAULT_LIBRARY_AGENT_PROFILES,
   DEFAULT_LONG_AGENT_PROFILES,
@@ -257,6 +258,36 @@ describe("DeepWrite Pi runtime adapter: provider-streaming", () => {
       });
     }
   );
+
+  it("streams Chat Completions arguments once when the start event already contains parsed data", () => {
+    const partial = toolCallMessage("call_read", "read");
+    const toolCall = partial.content[0]!;
+    if (toolCall.type !== "toolCall") throw new Error("Expected a tool call");
+    const chunks: string[] = [];
+    const stream = new ToolDeltaStream((event) => {
+      if (event.type === "agent.tool_stream")
+        chunks.push(event.payload.argumentsDelta);
+    });
+    const push = (event: Parameters<typeof toToolStreamRuntimeEvent>[0]) =>
+      stream.push(
+        toToolStreamRuntimeEvent(
+          event,
+          { runId: "run", sessionId: "session" },
+          providerRuntime,
+          "message",
+          0
+        )
+      );
+    const first = '{"id": "chapter_2ec';
+    const last = '9ce8d", "document": "body"}';
+    toolCall.arguments = { id: "chapter_2ec" };
+    push({ type: "toolcall_start", contentIndex: 0, partial });
+    push({ type: "toolcall_delta", contentIndex: 0, partial, delta: first });
+    toolCall.arguments = { id: "chapter_2ec9ce8d", document: "body" };
+    push({ type: "toolcall_delta", contentIndex: 0, partial, delta: last });
+    push({ type: "toolcall_end", contentIndex: 0, partial, toolCall });
+    expect(chunks.join("")).toBe(first + last);
+  });
 
   it("reduces cumulative tool argument snapshots to non-duplicated deltas", () => {
     const first = reconcileToolCallArguments("", "", '{"text":"第一');
@@ -1021,7 +1052,6 @@ describe("DeepWrite Pi runtime adapter: provider-streaming", () => {
       "list_material_entries",
       "read_material_entry",
       "search_material_entries",
-      "load_skill",
       "create_material_entry",
       "edit_material_entry",
       "edit_material_library_overview",
@@ -1030,6 +1060,7 @@ describe("DeepWrite Pi runtime adapter: provider-streaming", () => {
       "organize_entries"
     ]);
     expect(agent?.state.systemPrompt).toContain("素材库管理智能体");
+    expect(agent?.state.systemPrompt).not.toContain("load_skill");
     const userMessages = agent?.state.messages.filter(
       (message) => message.role === "user"
     );

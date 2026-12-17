@@ -75,17 +75,6 @@ function cloneDefaultWorkspaceAgentSettings(): WorkspaceAgentSettings[] {
   ];
 }
 
-function cloneDefaultLibraryAgentSettings(): LibraryAgentSettings {
-  return {
-    agents: DEFAULT_LIBRARY_AGENT_PROFILES.map((agent) => ({
-      ...agent,
-      readAccess: {
-        skills: agent.readAccess.skills.map((skill) => ({ ...skill }))
-      }
-    }))
-  };
-}
-
 function cloneDefaultAcademicAgentSettings(): AcademicAgentSettings {
   return {
     workspaceType: "academic",
@@ -207,9 +196,9 @@ export const useSettingsStore = defineStore("settings", () => {
   const agentTeamLoaded = ref(false);
   const agentTeamLoadError = ref<string | null>(null);
 
-  const libraryAgentSettings = shallowRef<LibraryAgentSettings>(
-    cloneDefaultLibraryAgentSettings()
-  );
+  const libraryAgentSettings = shallowRef<LibraryAgentSettings>({
+    agents: DEFAULT_LIBRARY_AGENT_PROFILES.map((agent) => ({ ...agent }))
+  });
   const libraryAgentLoading = ref(false);
   const libraryAgentSaving = ref(false);
   const libraryAgentsLoaded = ref(false);

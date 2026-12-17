@@ -23,25 +23,36 @@ function hasOptionalProperties(schema: unknown): boolean {
 }
 
 /**
- * Pi omits strict on uncatalogued Responses routes. Some gateways then
+ * Pi omits strict on some Responses and Chat Completions routes. Gateways can
  * normalize optional parameters into required ones. Only touch Pi's fresh
  * function envelopes, leaving the original validation schemas and any
  * explicitly selected strict sampling intact.
  */
-export function prepareResponsesToolStrictness(payload: unknown): boolean {
+export function prepareOpenAIToolStrictness(payload: unknown): boolean {
   if (!isRecord(payload)) return false;
   let sentStrict = false;
   function visit(tools: unknown) {
     if (!Array.isArray(tools)) return;
     for (const tool of tools) {
       if (!isRecord(tool) || tool.type !== "function") continue;
-      if (tool.strict === undefined && hasOptionalProperties(tool.parameters)) {
-        tool.strict = false;
+      const declaration = isRecord(tool.function) ? tool.function : tool;
+      if (
+        declaration.strict === undefined &&
+        hasOptionalProperties(declaration.parameters)
+      ) {
+        declaration.strict = false;
       }
-      if (typeof tool.strict === "boolean") sentStrict = true;
+      if (typeof declaration.strict === "boolean") sentStrict = true;
     }
   }
   visit(payload.tools);
+  // Chat Completions providers with mid-conversation tool additions declare
+  // those tools on system messages. Assistant tool calls are already history.
+  if (Array.isArray(payload.messages)) {
+    for (const message of payload.messages) {
+      if (isRecord(message) && message.role === "system") visit(message.tools);
+    }
+  }
   if (Array.isArray(payload.input)) {
     for (const item of payload.input) {
       if (
@@ -60,7 +71,7 @@ export function prepareResponsesToolStrictness(payload: unknown): boolean {
 const STRICT_FIELD_REJECTED =
   /(?:(?:unsupported|unknown|unrecognized|unexpected|not supported)\s+(?:request\s+|tool\s+)?(?:parameter|argument|field|property|key)|(?:不支持|无法识别|未知)的?(?:参数|字段))[\s:：]+strict\b(?!\s+(?:mode|schema))|(?:^|[\s:：])strict[\s:：]+(?:is\s+)?(?:not supported|unsupported|not allowed|not permitted|不支持|不允许)/iu;
 
-export function rejectsResponsesStrictField(error: unknown): boolean {
+export function rejectsToolStrictField(error: unknown): boolean {
   const message = isRecord(error)
     ? (error.errorMessage ?? error.message)
     : error;
@@ -72,7 +83,7 @@ export function rejectsResponsesStrictField(error: unknown): boolean {
     message
       .replace(/["'`]/gu, "")
       .replace(
-        /\b(?:input(?:\[\d+\]|\.\d+)\.)?tools(?:\[\d+\]|\.\d+)?\.(?:function\.)?strict\b/giu,
+        /\b(?:(?:input|messages)(?:\[\d+\]|\.\d+)\.)?tools(?:\[\d+\]|\.\d+)?\.(?:function\.)?strict\b/giu,
         "strict"
       )
   );

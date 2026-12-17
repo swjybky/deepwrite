@@ -47,7 +47,6 @@ describe("agent welcome content", () => {
         agentId,
         undefined,
         undefined,
-        undefined,
         "long"
       );
       expect(welcome.title).toBeTruthy();
@@ -79,19 +78,9 @@ describe("agent welcome content", () => {
     ).toBe(LIBRARY_AGENT_DOMAINS.length);
   });
 
-  it("derives library welcome questions from configured skills", () => {
-    expect(
-      resolveAgentWelcome(undefined, "skill", [
-        { name: "初始化库介绍" },
-        { name: "创建一个技能" },
-        { name: "整理一个技能" }
-      ]).questions
-    ).toEqual(["初始化库介绍", "创建一个技能", "整理一个技能"]);
-  });
-
   it("prefers configured short-agent welcome shortcuts over builtin defaults", () => {
     expect(
-      resolveAgentWelcome("short", undefined, undefined, [
+      resolveAgentWelcome("short", undefined, [
         "自定义按钮一",
         "自定义按钮二",
         "自定义按钮三"

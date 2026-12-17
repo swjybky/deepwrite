@@ -14,6 +14,10 @@ import {
   type SyncItem,
   type SyncWorkspacePort
 } from "@deepwrite/contracts";
+import {
+  createAgentTeamProfile,
+  defaultAgentTeamId
+} from "../../main/agent-team-profile-factory";
 
 const sharedTypes = ["short", "script", "long", "wemedia"] as const;
 type SharedType = (typeof sharedTypes)[number];
@@ -32,6 +36,13 @@ interface TeamSyncPort {
 function teamItem(team: AgentTeamProfile) {
   const { isBuiltin: _builtin, marketplaceSource: _source, ...profile } = team;
   return agentSyncItem("agent-team", team.id, team.name, profile);
+}
+
+/** Only an original seed has a known common version before the first sync. */
+export function initialTeamItem(item: SyncItem | null): SyncItem | null {
+  if (item?.kind !== "agent-team") return null;
+  const type = sharedTypes.find((type) => item.id === defaultAgentTeamId(type));
+  return type ? teamItem(createAgentTeamProfile(type)) : null;
 }
 
 function defaultItem(workspaceType: SharedType, teamId: string) {
@@ -163,6 +174,7 @@ export function withAgentTeamSync(
       const inventory = await projects.list();
       books.clear();
       const items: SyncItem[] = [];
+      const reservedTeamNames: string[] = [];
       const issues = [...inventory.issues];
       try {
         const catalog = await teams.list();
@@ -172,8 +184,10 @@ export function withAgentTeamSync(
             isBuiltinAgentTeamId(team.id) ||
             team.workspaceType === "academic" ||
             team.workspaceType === "mystery"
-          )
+          ) {
+            reservedTeamNames.push(team.name);
             continue;
+          }
           items.push(teamItem(team));
         }
         for (const type of sharedTypes) {
@@ -198,7 +212,11 @@ export function withAgentTeamSync(
               key: issue.key.replace(/^(long-)?book:/, "team-binding:")
             });
         }
-        return { items: [...inventory.items, ...items], issues };
+        return {
+          items: [...inventory.items, ...items],
+          reservedTeamNames,
+          issues
+        };
       } catch {
         for (const kind of ["agent-team", "team-default", "team-binding"])
           issues.push({

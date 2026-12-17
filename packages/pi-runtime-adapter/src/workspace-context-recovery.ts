@@ -30,6 +30,7 @@ function skillSection(
   budget: number
 ): string {
   const context = input.workspaceContext;
+  if (input.libraryAgentProfile || context?.libraryWorkspace) return "";
   const attached = mergeBuiltinWorkGraphSkills(
     workGraphBook(context)?.projectType ?? "",
     input.promptLocale,
@@ -40,17 +41,10 @@ function skillSection(
         )
       : context?.attachedSkills
   );
-  const names = new Set(
-    input.libraryAgentProfile?.readAccess.skills.map((item) => item.name)
-  );
   const lines: string[] = [];
   let used = 0;
   for (const title of [...titles].reverse()) {
-    const matches = attached.filter(
-      (item) =>
-        item.title === title &&
-        (input.libraryAgentProfile ? names.has(item.title) : true)
-    );
+    const matches = attached.filter((item) => item.title === title);
     // A title that became ambiguous must be resolved through load_skill again.
     if (matches.length !== 1) continue;
     const skill = matches[0]!;

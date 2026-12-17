@@ -76,46 +76,34 @@ export function buildRuntimeUserPrompt(input: AgentRunInput): string {
     ? materialCatalogEntries(input.workspaceContext.materialCatalog)
     : (input.workspaceContext?.attachedMaterials ?? []);
   const isWritingAgentRun = Boolean(writingWorkspace && writingProfile);
-  const isLibraryAgentRun = Boolean(
-    libraryContext && input.libraryAgentProfile
-  );
   // The unified long agent owns every stage, so all fixed context is injected
   // and no implementation-level ids are exposed.
   const isLongRun = Boolean(longWorkspace && longProfile);
   const isMysteryRun = Boolean(mysteryWorkspace && mysteryProfile);
-  const readableSkills =
-    isWritingAgentRun || isLongRun || isMysteryRun
-      ? withBuiltinCreationWorkspaceSkills(skills, input.promptLocale)
-      : skills;
-  const isLongAgentRun = isLongRun;
-  const skillContext =
-    isWritingAgentRun || isLibraryAgentRun || isLongAgentRun || isMysteryRun
+  const isCreationRun = isWritingAgentRun || isLongRun || isMysteryRun;
+  const readableSkills = isCreationRun
+    ? withBuiltinCreationWorkspaceSkills(skills, input.promptLocale)
+    : skills;
+  const skillContext = libraryContext
+    ? ""
+    : isCreationRun
       ? readableSkills.length
-        ? isLibraryAgentRun
-          ? `可按需加载的技能：\n${input
-              .libraryAgentProfile!.readAccess.skills.map(
-                (skill) => `- ${skill.name}：${skill.description || "无描述"}`
-              )
-              .join(
-                "\n"
-              )}\n需要正文时调用 load_skill；name 可用完整名称或唯一短名。`
-          : `可按需加载的技能：\n${readableSkills
-              .map((item) => `- ${item.title} [${item.kind}]（id=${item.id}）`)
-              .join(
-                "\n"
-              )}\n需要正文时调用 load_skill；name 优先完整标题，也可用条目标题短名或库名（唯一命中即可）。`
+        ? `可按需加载的技能：\n${readableSkills
+            .map((item) => `- ${item.title} [${item.kind}]（id=${item.id}）`)
+            .join(
+              "\n"
+            )}\n需要正文时调用 load_skill；name 优先完整标题，也可用条目标题短名或库名（唯一命中即可）。`
         : "可按需加载的技能: 无"
       : skills.length
         ? `显式附加技能:\n${skills.map((item) => `- ${item.title}: ${item.content}`).join("\n")}`
         : "显式附加技能: 无";
-  const materialContext =
-    isWritingAgentRun || isLongAgentRun || isMysteryRun
-      ? buildWorkspaceMaterialContext(input)
-      : materials.length
-        ? `显式附加素材:\n${materials
-            .map((item) => `- ${item.title}: ${item.content}`)
-            .join("\n")}`
-        : "显式附加素材: 无";
+  const materialContext = isCreationRun
+    ? buildWorkspaceMaterialContext(input)
+    : materials.length
+      ? `显式附加素材:\n${materials
+          .map((item) => `- ${item.title}: ${item.content}`)
+          .join("\n")}`
+      : "显式附加素材: 无";
   if (input.workspaceContext?.academicWorkspace && input.academicAgentProfile) {
     return buildAcademicRuntimeUserPrompt(input);
   }

@@ -8,7 +8,7 @@ import {
   longTools,
   toolByName
 } from "./long-agent-tools.test-support";
-import { prepareResponsesToolStrictness } from "./provider-responses-compat";
+import { prepareOpenAIToolStrictness } from "./provider-responses-compat";
 import { buildProviderRuntime } from "./provider-runtime";
 
 const config: AgentProviderRuntimeConfig = {
@@ -29,6 +29,12 @@ const gateway = {
   ...config,
   provider: "custom",
   modelId: "private-gateway-model"
+};
+
+const chat: AgentProviderRuntimeConfig = {
+  ...gateway,
+  api: "openai-completions",
+  supportsDeveloperRole: false
 };
 
 const tool: Tool = {
@@ -60,7 +66,7 @@ async function capture(
       reasoning: "xhigh",
       onPayload(value) {
         payload = value as Record<string, unknown>;
-        throw new Error("Captured Responses payload before transport");
+        throw new Error("Captured payload before transport");
       }
     })
   ).result();
@@ -202,7 +208,7 @@ describe("Responses payload compatibility", () => {
         }
       ]
     };
-    expect(prepareResponsesToolStrictness(payload)).toBe(true);
+    expect(prepareOpenAIToolStrictness(payload)).toBe(true);
     expect(payload.tools[0]?.strict).toBe(true);
     expect(payload.tools[1]).not.toHaveProperty("strict");
     expect(payload.tools[2]).not.toHaveProperty("strict");
@@ -253,6 +259,142 @@ function transport(
   };
   return { model, sent, run };
 }
+
+describe("Chat Completions tool compatibility", () => {
+  it.each([
+    ["deepwrite-site", "gpt-6.3-astra"],
+    ["deepwrite-site", "other"],
+    ["custom", "private-gateway-model"],
+    ["custom", "gpt-6.3-astra"],
+    ["ollama", "local-model"],
+    ["deepwrite-site", "gemini-3.1-pro-low"]
+  ])(
+    "keeps long read and edit fields optional on %s / %s",
+    async (provider, modelId) => {
+      const tools = longTools({ executor: documentExecutor(fixtureIndex()) });
+      const context = {
+        messages: [userMessage],
+        tools: [toolByName(tools, "read"), toolByName(tools, "edit")]
+      };
+      const payload = await capture({ ...chat, provider, modelId }, context);
+      expect(payload.tools).toMatchObject([
+        {
+          function: {
+            name: "read",
+            strict: false,
+            parameters: {
+              required: ["id"],
+              properties: { range: { enum: ["full", "head", "tail"] } }
+            }
+          }
+        },
+        {
+          function: {
+            name: "edit",
+            strict: false,
+            parameters: { required: ["id"] }
+          }
+        }
+      ]);
+    }
+  );
+
+  it.each([
+    ["deepseek", "deepseek-v4-flash"],
+    ["deepwrite-site", "deepseek-v4.1-flash"],
+    ["volcengine", "doubao-seed-test"]
+  ])("omits the flag when %s / %s disables it", async (provider, modelId) => {
+    const payload = await capture(
+      { ...chat, provider, modelId },
+      {
+        messages: [userMessage],
+        tools: [tool]
+      }
+    );
+    expect(payload.tools).toMatchObject([
+      { function: { name: tool.name, parameters: tool.parameters } }
+    ]);
+    expect(payload.tools).not.toHaveProperty("0.function.strict");
+  });
+
+  it("visits system tool additions without rewriting calls or explicit strict choices", () => {
+    const added = { type: "function", function: { ...tool } };
+    const strict = { type: "function", function: { ...tool, strict: true } };
+    const call = {
+      type: "function",
+      function: { name: tool.name, arguments: "{}" }
+    };
+    const payload = {
+      messages: [
+        { role: "system", tools: [added, strict] },
+        { role: "assistant", tool_calls: [call] }
+      ]
+    };
+    expect(prepareOpenAIToolStrictness(payload)).toBe(true);
+    expect(added.function).toHaveProperty("strict", false);
+    expect(strict.function.strict).toBe(true);
+    expect(call.function).not.toHaveProperty("strict");
+  });
+
+  it("drops a rejected nested strict flag once without changing local validation", async () => {
+    const { sent, run } = transport(
+      (attempt) =>
+        attempt === 1
+          ? reject("Unknown parameter: 'tools[0].function.strict'")
+          : streamResponse({
+              choices: [
+                {
+                  index: 0,
+                  delta: { role: "assistant", content: "OK" },
+                  finish_reason: "stop"
+                }
+              ]
+            }),
+      chat
+    );
+    expect((await run()).stopReason).toBe("stop");
+    expect((await run()).stopReason).toBe("stop");
+    expect(sent).toHaveLength(3);
+    expect(sent[0]).toHaveProperty("tools.0.function.strict", false);
+    for (const retry of sent.slice(1)) {
+      expect(retry).not.toHaveProperty("tools.0.function.strict");
+      expect(retry).toHaveProperty(
+        "tools.0.function.parameters",
+        tool.parameters
+      );
+    }
+  });
+
+  it("retries an unsupported system tool flag only once", async () => {
+    const { sent, run } = transport(
+      () =>
+        reject("Unknown parameter: messages[1].tools[0].function.strict", 422),
+      chat
+    );
+    expect((await run()).stopReason).toBe("error");
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).not.toHaveProperty("tools.0.function.strict");
+  });
+
+  it("does not retry a Chat Completions request after output starts", async () => {
+    const { sent, run } = transport(
+      () =>
+        streamResponse(
+          {
+            choices: [
+              { index: 0, delta: { role: "assistant", content: "Part" } }
+            ]
+          },
+          { error: { message: "Unknown parameter: tools[0].function.strict" } }
+        ),
+      chat
+    );
+    const result = await run();
+    expect(result.stopReason).toBe("error");
+    expect(result.content).toMatchObject([{ type: "text", text: "Part" }]);
+    expect(sent).toHaveLength(1);
+  });
+});
 
 describe("Responses strict flag fallback", () => {
   const success = () =>

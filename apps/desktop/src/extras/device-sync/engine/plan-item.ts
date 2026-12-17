@@ -21,11 +21,10 @@ export interface SyncCandidate {
 type Baseline = SyncMetadata["baselines"][string];
 
 function commonSyncAncestor(
-  baseline: Baseline | undefined,
+  baseline: Baseline,
   ancestors: Baseline[],
   candidates: SyncCandidate[]
 ): SyncItem | null {
-  if (!baseline) return null;
   const common = [...ancestors, baseline].filter(
     (entry) =>
       clockIncludes(baseline.revision.clock, entry.revision.clock) &&
@@ -66,6 +65,7 @@ export function planSyncItem(input: {
   key: string;
   local: SyncItem | null;
   baseline: SyncMetadata["baselines"][string] | undefined;
+  initialBase?: SyncItem | null;
   ancestors?: Baseline[];
   candidates: SyncCandidate[];
   resolutions: SyncResolution[];
@@ -83,7 +83,9 @@ export function planSyncItem(input: {
       !baseline ||
       !clockIncludes(baseline.revision.clock, candidate.revision.clock)
   );
-  const common = commonSyncAncestor(baseline, input.ancestors ?? [], incoming);
+  const common = baseline
+    ? commonSyncAncestor(baseline, input.ancestors ?? [], incoming)
+    : (input.initialBase ?? null);
   const clocks = mergeSyncClocks([
     baseline?.revision.clock ?? {},
     ...candidates.map((v) => v.revision.clock)

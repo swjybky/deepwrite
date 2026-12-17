@@ -33,10 +33,10 @@ describe("library agent tools", () => {
       LIBRARY_AGENT_TOOL_MANIFEST.skill
     );
     expect(
-      material.slice(0, 4).every((tool) => tool.executionMode === undefined)
+      material.slice(0, 3).every((tool) => tool.executionMode === undefined)
     ).toBe(true);
     expect(
-      material.slice(4).every((tool) => tool.executionMode === "sequential")
+      material.slice(3).every((tool) => tool.executionMode === "sequential")
     ).toBe(true);
 
     const editSchema = toolByName(material, "edit_material_entry")
@@ -49,15 +49,17 @@ describe("library agent tools", () => {
     expect(editSchema.properties?.mode).not.toHaveProperty("anyOf");
   });
 
-  it("exposes list, read, search, and load_skill for a read-only library", () => {
+  it("exposes only list, read and search for a read-only library", () => {
     const tools = buildLibraryAgentTools({
       workspace: skillWorkspace({ readOnly: true }),
       profile: profile("skill")
     });
 
-    expect(tools.map((tool) => tool.name)).toEqual(
-      LIBRARY_AGENT_TOOL_MANIFEST.skill.slice(0, 4)
-    );
+    expect(tools.map((tool) => tool.name)).toEqual([
+      "list_skill_entries",
+      "read_skill_entry",
+      "search_skill_entries"
+    ]);
   });
 
   it("lists and reads only the current library with exact duplicate resolution", async () => {
@@ -615,33 +617,5 @@ describe("library agent tools", () => {
     expect(resultText(ambiguous)).toContain("material-gimmick/shared-entry");
     expect(resultText(disambiguated)).toContain("梗侧。");
     expect(resultText(disambiguated)).not.toContain("剧情侧。");
-  });
-
-  it("loads configured skills by name and lists candidates on miss", async () => {
-    const skillProfile = profile("skill");
-    const configured = skillProfile.readAccess.skills[1]!;
-    const tools = buildLibraryAgentTools({
-      workspace: skillWorkspace(),
-      profile: skillProfile,
-      attachedSkills: skillProfile.readAccess.skills.map((skill) => ({
-        id: `library-agent-skill:${skill.id}`,
-        title: skill.name,
-        content: skill.content,
-        source: "attached-skill" as const
-      }))
-    });
-    const load = toolByName(tools, "load_skill");
-
-    const loaded = await load.execute("load-configured", {
-      name: configured.name
-    });
-    expect(resultText(loaded)).toContain(configured.content.slice(0, 20));
-
-    const fuzzy = await load.execute("load-fuzzy", { name: "创建" });
-    expect(resultText(fuzzy)).toContain("创建一个技能");
-
-    const missing = await load.execute("load-missing", { name: "不存在" });
-    expect(resultText(missing)).toContain("没有找到可读取的同名已附加技能");
-    expect(resultText(missing)).toContain("初始化库介绍");
   });
 });

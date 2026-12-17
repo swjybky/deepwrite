@@ -72,10 +72,13 @@ export function useConversationComposer(options: {
               options.editorReferences().length > 0)))
   );
 
-  const referenceTriggers = computed<readonly ComposerReferenceTrigger[]>(() =>
-    options.availableTeamMembers()
-      ? [...DEFAULT_COMPOSER_REFERENCE_TRIGGERS, "#"]
-      : DEFAULT_COMPOSER_REFERENCE_TRIGGERS
+  const referenceTriggers = computed<readonly ComposerReferenceTrigger[]>(
+    () => {
+      if (options.libraryDomain()) return ["@"];
+      return options.availableTeamMembers()
+        ? [...DEFAULT_COMPOSER_REFERENCE_TRIGGERS, "#"]
+        : DEFAULT_COMPOSER_REFERENCE_TRIGGERS;
+    }
   );
   const referenceOptions = computed(() => {
     switch (activeReference.value?.trigger) {
@@ -117,10 +120,10 @@ export function useConversationComposer(options: {
     if (!options.runtimeAvailable())
       return t("sendingIsUnavailableInTheBrowserPreviewStartThe");
     if (options.libraryDomain() === "skill") {
-      return t("describeALibraryTaskTypeToLoadAMethod");
+      return t("skillLibraryPlaceholder");
     }
     if (options.libraryDomain() === "material") {
-      return t("describeALibraryTaskTypeToLoadAMethod2");
+      return t("materialLibraryPlaceholder");
     }
     return options.availableTeamMembers()
       ? t("writeAnythingTypeToUseSkillsOrToReferenceOrTeam")
@@ -139,14 +142,14 @@ export function useConversationComposer(options: {
     }
   );
 
-  watch(
-    () => options.availableTeamMembers() === null,
-    (teamModeOff) => {
-      if (teamModeOff && activeReference.value?.trigger === "#") {
-        closeReferenceMenu();
-      }
+  watch(referenceTriggers, (triggers) => {
+    if (
+      activeReference.value &&
+      !triggers.includes(activeReference.value.trigger)
+    ) {
+      closeReferenceMenu();
     }
-  );
+  });
 
   watch(
     () =>

@@ -188,12 +188,17 @@ describe("DeepWrite desktop contracts: snapshots-settings-and-libraries", () => 
     const input = {
       agents: DEFAULT_LIBRARY_AGENT_SETTINGS.agents.map((agent) => ({
         domain: agent.domain,
-        systemPrompt: agent.systemPrompt,
-        readAccess: {
-          skills: agent.readAccess.skills.map((skill) => ({ ...skill }))
-        }
+        systemPrompt: agent.systemPrompt
       }))
     };
+    expect(
+      LibraryAgentSettingsInputSchema.parse({
+        agents: input.agents.map((agent) => ({
+          ...agent,
+          readAccess: { skills: [] }
+        }))
+      })
+    ).toEqual(input);
     expect(LibraryAgentSettingsInputSchema.parse(input)).toEqual(input);
     expect(
       LibraryAgentSettingsInputSchema.safeParse({

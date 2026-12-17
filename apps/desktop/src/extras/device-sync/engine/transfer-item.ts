@@ -8,7 +8,7 @@ import {
 } from "@deepwrite/contracts";
 import type { planSyncItem } from "./plan-item";
 import type { SyncRemote } from "./remote";
-import { preserveSync } from "./persistence";
+import { preserveSync, withSyncBaselines } from "./persistence";
 
 export async function transferSyncItem(input: {
   options: SyncServiceOptions;
@@ -16,14 +16,24 @@ export async function transferSyncItem(input: {
   metadata: SyncMetadata;
   key: string;
   initial: SyncItem | null;
+  next: SyncItem | null;
   plan: ReturnType<typeof planSyncItem>;
   spaceId: string;
   identity: Pick<SyncItem, "kind" | "id" | "title">;
   signal: AbortSignal;
   applying(): void;
 }) {
-  const { options, remote, key, initial, plan, spaceId, identity, signal } =
-    input;
+  const {
+    options,
+    remote,
+    key,
+    initial,
+    next,
+    plan,
+    spaceId,
+    identity,
+    signal
+  } = input;
   let metadata = input.metadata;
   const previous = plan.candidates.map((entry) => entry.revision);
   const unchanged = plan.candidates.find(
@@ -41,20 +51,26 @@ export async function transferSyncItem(input: {
     unchanged?.revision ??
     (await remote.revision(spaceId, plan.item, identity, clock, previous));
   if (signal.aborted) throw new Error("同步已取消。");
-  if (!sameSyncContent(initial, plan.item)) {
+  const received = !sameSyncContent(initial, next);
+  if (received) {
     metadata = await preserveSync(
       options,
       metadata,
       key,
       initial,
-      identity.title,
+      initial?.title ?? identity.title,
       syncDisplayText("beforeSync").text
     );
     input.applying();
-    await options.workspace.apply(key, initial, plan.item);
+    await options.workspace.apply(key, initial, next);
   }
-  if (!sameSyncContent(metadata.baselines[key]?.item ?? null, plan.item)) {
-    const received = !sameSyncContent(initial, plan.item);
+  if (!sameSyncContent(metadata.baselines[key]?.item ?? null, next)) {
+    // The downloaded revision already exists remotely. Save its local alias
+    // with the history so a later failure to publish cannot turn it into an edit.
+    if (received && unchanged && next?.title !== plan.item?.title)
+      metadata = withSyncBaselines(metadata, {
+        [key]: { revision, item: next }
+      });
     const device = plan.candidates.find(
       (entry) => !sameSyncContent(initial, entry.item)
     )?.deviceName;
@@ -62,8 +78,8 @@ export async function transferSyncItem(input: {
       options,
       metadata,
       key,
-      plan.item,
-      identity.title,
+      next,
+      next?.title ?? identity.title,
       received
         ? device
           ? syncDisplayText("receivedChanges", { device }).text

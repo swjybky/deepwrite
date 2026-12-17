@@ -87,14 +87,6 @@ export default {
     materialLibrary: "素材库",
     builtin: "内置"
   },
-  libraryAgentSkillAttachments: {
-    deepwriteAttachmentTruncatedAtCharactersOriginalLengthCharacters:
-      "\n\n[DeepWrite：附件内容因 {toLocaleString} 字符上限截断；原文 {toLocaleString2} 字符。]",
-    exceedsTheAttachmentLimitATruncationNoticeHasBeen:
-      "“{name}”超过附件内容上限，已携带显式截断说明。",
-    theLibraryAgentSupportsUpToSkillsAnotherSkills:
-      "资料库智能体可用技能超过契约容量 {itemLimit} 条，另有 {length} 条未附加。"
-  },
   libraryAgentContext: {
     group: "分组 · {value}",
     librariesInThisGroup: "同组成员库",
@@ -102,6 +94,8 @@ export default {
     currentLibrary2: "当前{domainLabel}库"
   },
   libraryAttachments: {
+    deepwriteAttachmentTruncatedAtCharactersOriginalLengthCharacters:
+      "\n\n[DeepWrite：附件内容因 {toLocaleString} 字符上限截断；原文 {toLocaleString2} 字符。]",
     cannotBuildMaterialAndSkillAttachmentsForMissingBook:
       "无法为不存在的书籍“{bookId}”构建素材与技能附件。"
   },
