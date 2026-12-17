@@ -1791,6 +1791,208 @@ describe("ConversationModelConfigSelect", () => {
     expect(sendButton.props["aria-disabled"]).toBe(true);
     expect(sendButton.props.title).toContain("官方小站");
   });
+
+  it("groups Codex and Claude Code below the bottom rail divider alongside Antigravity, even when Antigravity is off", async () => {
+    const ag = antigravityFixture();
+    const cloud = officialAgentFixture();
+    const localSelection = ref<
+      | Extract<ExternalAgentSelection, { provider: "codex" | "claude-code" }>
+      | undefined
+    >();
+    const localThoughtLevel = ref<string | undefined>("high");
+    const localModels = {
+      "codex:gpt-6.3-astra": {
+        provider: "codex" as const,
+        id: "gpt-6.3-astra",
+        name: "GPT-6.3-Astra",
+        thoughtLevels: [
+          { id: "medium", name: "中" },
+          { id: "high", name: "高" }
+        ],
+        defaultThoughtLevel: "high"
+      },
+      "claude-code:haiku": {
+        provider: "claude-code" as const,
+        id: "haiku",
+        name: "Haiku",
+        thoughtLevels: [
+          { id: "low", name: "低" },
+          { id: "high", name: "高" }
+        ],
+        defaultThoughtLevel: "high"
+      }
+    };
+    const selectLocal = vi.fn((value: string) => {
+      const chosen = localModels[value as keyof typeof localModels];
+      if (!chosen) return false;
+      localSelection.value = {
+        provider: chosen.provider,
+        model: chosen.id,
+        thoughtLevel: localThoughtLevel.value
+      };
+      return true;
+    });
+    const selectLocalThought = vi.fn((level: string) => {
+      localThoughtLevel.value = level;
+      if (localSelection.value) {
+        localSelection.value = {
+          ...localSelection.value,
+          thoughtLevel: level
+        };
+      }
+    });
+    const selectedLocalModel = computed(() => {
+      if (!localSelection.value) return undefined;
+      const key =
+        `${localSelection.value.provider}:${localSelection.value.model}` as keyof typeof localModels;
+      return localModels[key];
+    });
+    ag.picker.local = {
+      selection: computed(() => localSelection.value),
+      model: selectedLocalModel,
+      loading: computed(() => false),
+      disabled: computed(() => false),
+      modelOptions: computed(() => [
+        {
+          value: "codex:gpt-6.3-astra",
+          label: "GPT-6.3-Astra",
+          group: { key: "codex", label: "Codex" }
+        },
+        {
+          value: "claude-code:haiku",
+          label: "Haiku",
+          group: { key: "claude-code", label: "Claude Code" }
+        }
+      ]),
+      thoughtOptions: computed(() =>
+        (selectedLocalModel.value?.thoughtLevels ?? []).map(({ id, name }) => ({
+          value: id,
+          label: name
+        }))
+      ),
+      thoughtLevel: computed(
+        () =>
+          localSelection.value?.thoughtLevel ??
+          selectedLocalModel.value?.defaultThoughtLevel
+      ),
+      select: selectLocal,
+      selectThought: selectLocalThought,
+      option: computed(() =>
+        localSelection.value
+          ? `${localSelection.value.provider}:${localSelection.value.model}`
+          : undefined
+      )
+    };
+
+    const readRailStructure = (menu: TestNode) => {
+      const rail = menu.querySelector(".model-picker-rail")!;
+      return rail.children
+        .filter(
+          (node) =>
+            node.props.role === "tab" ||
+            hasClass(node, "model-picker-rail-divider")
+        )
+        .map((node) =>
+          hasClass(node, "model-picker-rail-divider")
+            ? "---"
+            : String(node.props["aria-label"])
+        );
+    };
+
+    const ctx = mountSelect({
+      antigravity: ag.picker,
+      officialAgent: cloud.picker
+    });
+    const trigger = rootTrigger(ctx.root);
+    (trigger.props.onClick as () => void)();
+    await nextTick();
+
+    const menu = ctx.body.querySelector(".conversation-model-config-menu")!;
+    expect(readRailStructure(menu)).toEqual([
+      "收藏",
+      "全部模型",
+      "---",
+      "官方小站",
+      "官方智能体",
+      "OpenAI",
+      "DeepSeek",
+      "---",
+      "Antigravity",
+      "Codex",
+      "Claude Code"
+    ]);
+
+    // Clicking Codex and Claude Code tabs filters to each provider, keeps the native badge header,
+    // and selects model + thinking level.
+    const codexTab = findAll(
+      menu,
+      (node) =>
+        node.props.role === "tab" && node.props["aria-label"] === "Codex"
+    )[0]!;
+    (codexTab.props.onClick as () => void)();
+    await nextTick();
+    const codexGroups = findAll(menu, (node) => node.props.role === "group");
+    expect(codexGroups.map((node) => node.props["aria-label"])).toEqual([
+      "Codex"
+    ]);
+    expect(collectText(codexGroups[0]!)).toContain("原生智能体");
+
+    const codexOption = findAll(
+      menu,
+      (node) => node.props["data-model-value"] === "codex:gpt-6.3-astra"
+    )[0]!;
+    (codexOption.props.onClick as () => void)();
+    await nextTick();
+    expect(selectLocal).toHaveBeenCalledWith("codex:gpt-6.3-astra");
+    expect(trigger.props.title).toBe("Codex · GPT-6.3-Astra · 高");
+
+    const mediumThought = findAll(
+      menu,
+      (node) =>
+        hasClass(node, "model-picker-param-option") &&
+        collectText(node).trim() === "中"
+    )[0]!;
+    (mediumThought.props.onClick as () => void)();
+    await nextTick();
+    expect(selectLocalThought).toHaveBeenCalledWith("medium");
+
+    const claudeTab = findAll(
+      menu,
+      (node) =>
+        node.props.role === "tab" && node.props["aria-label"] === "Claude Code"
+    )[0]!;
+    (claudeTab.props.onClick as () => void)();
+    await nextTick();
+    const claudeGroups = findAll(menu, (node) => node.props.role === "group");
+    expect(claudeGroups.map((node) => node.props["aria-label"])).toEqual([
+      "Claude Code"
+    ]);
+    expect(collectText(claudeGroups[0]!)).toContain("原生智能体");
+
+    const claudeOption = findAll(
+      menu,
+      (node) => node.props["data-model-value"] === "claude-code:haiku"
+    )[0]!;
+    (claudeOption.props.onClick as () => void)();
+    await nextTick();
+    expect(selectLocal).toHaveBeenCalledWith("claude-code:haiku");
+
+    // When Antigravity is disabled, Codex and Claude Code stay grouped below the bottom divider.
+    ag.enabled.value = false;
+    await nextTick();
+    expect(readRailStructure(menu)).toEqual([
+      "收藏",
+      "全部模型",
+      "---",
+      "官方小站",
+      "官方智能体",
+      "OpenAI",
+      "DeepSeek",
+      "---",
+      "Codex",
+      "Claude Code"
+    ]);
+  });
 });
 
 function rootTrigger(root: TestNode) {
