@@ -104,6 +104,25 @@ const target = { id: "chapter_one", document: "body" };
 const replace = { ...target, content: "新正文", overwrite_mode: "replace_all" };
 
 describe("single-read coverage", () => {
+  it("accepts a redundant chapter id and a covering 8000-character head read before editing", async () => {
+    const body = "文".repeat(3_205);
+    const h = harness(body);
+    const read = resultText(
+      await h.call("read", {
+        ...target,
+        chapter_id: target.id,
+        range: "head",
+        max_chars: 8_000
+      })
+    );
+    expect(read).toContain("已完整读取。");
+    expect(read).not.toContain("片段，修改前");
+    expect((await h.call("edit", replace)).details).toMatchObject({
+      kind: "long-chapter-write-proposal",
+      file: { beforeText: body }
+    });
+  });
+
   it.each([
     { range: "head", max_chars: 8_000 },
     { range: "tail", max_chars: 8_000 },

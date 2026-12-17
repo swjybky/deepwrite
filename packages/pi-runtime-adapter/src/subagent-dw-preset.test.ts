@@ -26,7 +26,7 @@ import {
   type DwPreset
 } from "@deepwrite/contracts";
 import { dwPresetParentPrompt } from "./prompts-dw-preset";
-import { prepareResponsesToolStrictness } from "./provider-responses-compat";
+import { prepareOpenAIToolStrictness } from "./provider-responses-compat";
 import { formatDwPresetSummary } from "./subagent-dw-preset";
 import { toSubagentRuntimeEvents } from "./subagent-events";
 import {
@@ -198,7 +198,7 @@ const baseTask = {
 };
 
 describe("DW preset call arguments", () => {
-  it("keeps preset fields optional for ordinary tasks in a mixed Responses team", async () => {
+  it("keeps preset fields optional for mixed teams on Responses and Chat Completions", async () => {
     const { tool, contexts } = harness({
       responses: [fauxAssistantMessage("审阅完成"), fauxAssistantMessage(REPLY)]
     });
@@ -207,7 +207,14 @@ describe("DW preset call arguments", () => {
       name: tool.name,
       parameters: tool.parameters
     };
-    prepareResponsesToolStrictness({ tools: [declaration] });
+    const chat = {
+      type: "function",
+      function: { name: tool.name, parameters: tool.parameters }
+    };
+    prepareOpenAIToolStrictness({ tools: [declaration] });
+    prepareOpenAIToolStrictness({ tools: [chat] });
+    expect(chat.function).toHaveProperty("strict", false);
+    expect(chat).not.toHaveProperty("strict");
     expect(declaration).toMatchObject({
       strict: false,
       parameters: {

@@ -8,7 +8,7 @@ import {
   longTools,
   toolByName
 } from "./long-agent-tools.test-support";
-import { prepareResponsesToolStrictness } from "./provider-responses-compat";
+import { prepareOpenAIToolStrictness } from "./provider-responses-compat";
 import { buildProviderRuntime } from "./provider-runtime";
 
 const config: AgentProviderRuntimeConfig = {
@@ -29,6 +29,15 @@ const gateway = {
   ...config,
   provider: "custom",
   modelId: "private-gateway-model"
+};
+
+const siteAstra: AgentProviderRuntimeConfig = {
+  ...config,
+  id: "deepwrite-site-official-gpt-6.3-astra",
+  provider: "deepwrite-site",
+  modelId: "gpt-6.3-astra",
+  api: "openai-completions",
+  supportsDeveloperRole: false
 };
 
 const tool: Tool = {
@@ -60,7 +69,7 @@ async function capture(
       reasoning: "xhigh",
       onPayload(value) {
         payload = value as Record<string, unknown>;
-        throw new Error("Captured Responses payload before transport");
+        throw new Error("Captured payload before transport");
       }
     })
   ).result();
@@ -202,7 +211,7 @@ describe("Responses payload compatibility", () => {
         }
       ]
     };
-    expect(prepareResponsesToolStrictness(payload)).toBe(true);
+    expect(prepareOpenAIToolStrictness(payload)).toBe(true);
     expect(payload.tools[0]?.strict).toBe(true);
     expect(payload.tools[1]).not.toHaveProperty("strict");
     expect(payload.tools[2]).not.toHaveProperty("strict");
@@ -253,6 +262,72 @@ function transport(
   };
   return { model, sent, run };
 }
+
+describe("official GPT-6.3 Astra Chat Completions", () => {
+  it("opts out of strict sampling for optional long read and edit arguments", async () => {
+    const tools = longTools({ executor: documentExecutor(fixtureIndex()) });
+    const context = {
+      messages: [userMessage],
+      tools: [toolByName(tools, "read"), toolByName(tools, "edit")]
+    };
+    const payload = await capture(siteAstra, context);
+    expect(payload.tools).toMatchObject([
+      {
+        function: {
+          name: "read",
+          strict: false,
+          parameters: {
+            required: ["id"],
+            properties: { range: { enum: ["full", "head", "tail"] } }
+          }
+        }
+      },
+      {
+        function: {
+          name: "edit",
+          strict: false,
+          parameters: { required: ["id"] }
+        }
+      }
+    ]);
+    for (const other of [
+      { ...siteAstra, id: "custom", provider: "custom" },
+      { ...siteAstra, id: "deepwrite-site-official-other", modelId: "other" }
+    ]) {
+      const request = await capture(other, context);
+      expect(request.tools).not.toHaveProperty("0.function.strict");
+    }
+  });
+
+  it("drops a rejected nested strict flag once without changing local validation", async () => {
+    const { sent, run } = transport(
+      (attempt) =>
+        attempt === 1
+          ? reject("Unknown parameter: 'tools[0].function.strict'")
+          : streamResponse({
+              choices: [
+                {
+                  index: 0,
+                  delta: { role: "assistant", content: "OK" },
+                  finish_reason: "stop"
+                }
+              ]
+            }),
+      siteAstra
+    );
+    expect((await run()).stopReason).toBe("stop");
+    expect((await run()).stopReason).toBe("stop");
+    expect(sent).toHaveLength(3);
+    expect(sent[0]).toHaveProperty("tools.0.function.strict", false);
+    for (const retry of sent.slice(1)) {
+      expect(retry).not.toHaveProperty("tools.0.function.strict");
+      expect(retry).toHaveProperty(
+        "tools.0.function.parameters",
+        tool.parameters
+      );
+    }
+  });
+});
 
 describe("Responses strict flag fallback", () => {
   const success = () =>

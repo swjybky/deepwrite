@@ -21,6 +21,7 @@ import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.l
 import {
   DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW,
   DEFAULT_CUSTOM_MODEL_MAX_TOKENS,
+  isDeepWriteSiteOfficialModel,
   isUnsupportedDeveloperRoleError,
   type AgentProviderRuntimeConfig,
   type ThinkingLevel as ConfiguredThinkingLevel
@@ -41,8 +42,8 @@ import {
   withGeminiOpenAIToolSignatures
 } from "./gemini-openai";
 import {
-  prepareResponsesToolStrictness,
-  rejectsResponsesStrictField
+  prepareOpenAIToolStrictness,
+  rejectsToolStrictField
 } from "./provider-responses-compat";
 import { resolveOpenAICompletionsCompat } from "./provider-completions-compat";
 
@@ -358,13 +359,21 @@ function withProviderFallbacks(
     return sourceStreamFn;
   }
 
+  // This Chat Completions route needs an explicit opt-out for optional
+  // arguments. Enabling Pi strict sampling would also change other tools.
+  const siteAstra =
+    config.api === "openai-completions" &&
+    (isDeepWriteSiteOfficialModel(config) ||
+      config.provider.trim().toLowerCase() === "deepwrite-site") &&
+    config.modelId.toLowerCase() === "gpt-6.3-astra";
   return (requestModel, context, options) => {
     const compat = (requestModel as OpenAIModel).compat;
     let tryDeveloperRole =
       config.supportsDeveloperRole !== true &&
       compat?.supportsDeveloperRole !== false;
     let tryStrict =
-      config.api === "openai-responses" && compat?.supportsStrictMode !== false;
+      (config.api === "openai-responses" || siteAstra) &&
+      compat?.supportsStrictMode !== false;
     if (!tryDeveloperRole && !tryStrict)
       return sourceStreamFn(requestModel, context, options);
 
@@ -375,7 +384,7 @@ function withProviderFallbacks(
         ? {
             ...options,
             async onPayload(payload, targetModel) {
-              const hasFlag = prepareResponsesToolStrictness(payload);
+              const hasFlag = prepareOpenAIToolStrictness(payload);
               const replacement = await options?.onPayload?.(
                 payload,
                 targetModel
@@ -400,7 +409,7 @@ function withProviderFallbacks(
       const retryWithoutRejectedFlag = (error: unknown): boolean => {
         if (emittedOutput || options?.signal?.aborted) return false;
         let flag: CompatFlag;
-        if (tryStrict && sentStrict && rejectsResponsesStrictField(error)) {
+        if (tryStrict && sentStrict && rejectsToolStrictField(error)) {
           flag = "supportsStrictMode";
           tryStrict = false;
         } else if (tryDeveloperRole && isUnsupportedDeveloperRoleError(error)) {
