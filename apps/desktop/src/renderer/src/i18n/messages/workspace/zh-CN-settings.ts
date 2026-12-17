@@ -34,12 +34,6 @@ export default {
   settingsFeatureCoordinator: {
     failedToLoadWorkspaceAgentSettings: "加载创作空间智能体设置失败。",
     failedToLoadNovelAgentSettings: "加载长篇智能体设置失败。",
-    savedAgentPromptsWelcomeShortcutsAndReadPermissionsChanges:
-      "{value}智能体提示词、欢迎快捷与读取范围已保存，下一轮对话立即生效。",
-    failedToSaveWorkspaceAgentSettings: "保存创作空间智能体设置失败。",
-    savedPromptsWelcomeShortcutsAndMaterialSkillReadPermissions:
-      "长篇四个阶段智能体的提示词、欢迎快捷与素材/技能读取范围已保存，下一轮对话立即生效。",
-    failedToSaveNovelAgentSettings: "保存长篇智能体设置失败。",
     failedToLoadAgentTeamSettings: "加载智能体团队设置失败。",
     agentTeamCreated: "智能体团队已创建。",
     failedToCreateAgentTeam: "创建智能体团队失败。",

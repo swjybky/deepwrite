@@ -3,8 +3,10 @@ import { wm, stageLabel } from "../i18n/weMedia";
 import { genreLabel } from "./catalogLabels";
 import { DEFAULT_ACADEMIC_FRAMEWORK_STAGES } from "@deepwrite/contracts/renderer";
 import { createScopedTranslator } from "../i18n";
-import { computed, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import type { CreateCreativeBookPayload } from "./WorkspaceDialogLayer.types";
+import BookTemplateSettings from "./BookTemplateSettings.vue";
+import { plotStageLabel } from "../i18n/plotStageLabels";
 import PopupSelect from "./PopupSelect.vue";
 import { academicT } from "./academic/academicLabels";
 import {
@@ -23,9 +25,20 @@ const props = defineProps<{ submitting: boolean }>();
 const emit = defineEmits<{
   close: [];
   submit: [input: CreateCreativeBookPayload];
-  settings: [];
 }>();
-const { templates, catalog, loading, failed, load } = useBookTemplates();
+const source = useBookTemplates();
+const { templates, catalog, loading, saving, failed, load } = source;
+const managing = ref(false);
+const closeButton = ref<HTMLButtonElement>();
+const focusDialog = () => closeButton.value?.focus();
+onMounted(focusDialog);
+watch(managing, focusDialog, { flush: "post" });
+
+function dismiss() {
+  if (props.submitting || saving.value) return;
+  if (managing.value) managing.value = false;
+  else emit("close");
+}
 const { catalog: teamCatalog } = useBookAgentTeamCatalog();
 const templateId = ref("");
 const title = ref("");
@@ -68,11 +81,12 @@ const stageSummary = computed(() => {
       .join("、");
   }
   return config.defaultPlotStageIds
-    .map(
-      (id) =>
-        catalog.value?.creativePlotStages.find((stage) => stage.id === id)
-          ?.title ?? t("unavailableStage")
-    )
+    .map((id) => {
+      const stage = catalog.value?.creativePlotStages.find(
+        (stage) => stage.id === id
+      );
+      return stage ? plotStageLabel(stage) : t("unavailableStage");
+    })
     .join("、");
 });
 const librarySummary = computed(() => {
@@ -181,8 +195,8 @@ function submit() {
   <Teleport to="body"
     ><div
       class="dialog-backdrop"
-      @mousedown.self="!submitting && emit('close')"
-      @keydown.esc.stop="!submitting && emit('close')"
+      @mousedown.self="dismiss"
+      @keydown.esc.stop="dismiss"
     >
       <section
         class="workspace-dialog book-template-dialog"
@@ -192,18 +206,32 @@ function submit() {
       >
         <header>
           <h2 id="create-template-title">
-            {{ t("createFromTemplate") }}
+            {{ managing ? t("manageTemplates") : t("createFromTemplate") }}
           </h2>
           <button
+            ref="closeButton"
             class="dialog-close"
-            :disabled="submitting"
+            :disabled="submitting || saving"
             :aria-label="t('close')"
             @click="emit('close')"
           >
             ×
           </button>
         </header>
+        <BookTemplateSettings
+          v-if="managing"
+          :source="source"
+          :initial-type="configuration?.workspaceType"
+          @saved="templateId = $event"
+          @deleted="
+            (id) => {
+              if (templateId === id) templateId = '';
+            }
+          "
+          @back="managing = false"
+        />
         <form
+          v-else
           class="dialog-content book-template-form"
           @submit.prevent="submit"
         >
@@ -219,7 +247,7 @@ function submit() {
             {{ t("reload") }}
           </button>
           <p v-else-if="!templates.length">
-            {{ t("noTemplatesConfiguredCreateAShortStoryOrScreenplay") }}
+            {{ t("emptyTemplates") }}
           </p>
           <template v-else>
             <label
@@ -306,11 +334,16 @@ function submit() {
           <div class="dialog-actions">
             <button
               type="button"
-              class="dialog-secondary-button"
-              :disabled="submitting"
-              @click="emit('settings')"
+              class="manage-templates"
+              :class="
+                templates.length
+                  ? 'dialog-secondary-button'
+                  : 'dialog-primary-button'
+              "
+              :disabled="submitting || loading || failed"
+              @click="managing = true"
             >
-              {{ t("goToTemplateSettings") }}</button
+              {{ t("manageTemplates") }}</button
             ><button
               type="button"
               class="dialog-secondary-button"
@@ -319,6 +352,7 @@ function submit() {
             >
               {{ t("cancel") }}</button
             ><button
+              v-if="templates.length"
               type="submit"
               class="dialog-primary-button"
               :disabled="submitting || loading || failed || !selected"

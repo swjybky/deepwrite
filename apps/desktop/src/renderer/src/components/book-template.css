@@ -1,9 +1,35 @@
+.manage-templates {
+  margin-right: auto;
+}
 .book-template-settings {
-  margin-top: 24px;
-  padding: 18px;
-  border: 1px solid var(--theme-line-soft);
-  border-radius: 12px;
+  display: grid;
+  gap: 14px;
+}
+.book-template-settings .dialog-actions,
+.book-template-settings .book-template-list {
+  margin: 0;
+}
+.template-tabs {
+  display: flex;
+  gap: 4px;
+  background: var(--surface-muted);
+  padding: 4px;
+  border-radius: 9px;
+}
+.template-tabs button {
+  padding: 6px 16px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.template-tabs button[aria-selected="true"] {
   background: var(--surface-raised);
+  color: var(--text-primary);
+  box-shadow: 0 1px 3px
+    color-mix(in srgb, var(--theme-foreground) 9%, transparent);
 }
 .book-template-settings p,
 .book-template-dialog p {
@@ -19,9 +45,6 @@
 }
 .template-settings-heading {
   justify-content: space-between;
-}
-.template-settings-heading h3 {
-  margin: 0;
 }
 .book-template-list {
   list-style: none;

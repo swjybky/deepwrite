@@ -141,16 +141,9 @@ export async function handleSessionCommands(
         mysteryWorkspace && requireMysteryStore
           ? await requireMysteryStore().resolve(mysteryWorkspace.activeAgentId)
           : undefined;
-      const leadProfile = wemediaAgentProfile ?? academicAgentProfile;
-      const effectiveModelId = externalAgent
-        ? undefined
-        : (command.payload.modelId ??
-          (leadProfile?.modelMode === "custom"
-            ? leadProfile.modelId
-            : undefined));
       const runtimeConfig = externalAgent
         ? undefined
-        : await ctx.requireModelConfigStore().resolve(effectiveModelId);
+        : await ctx.requireModelConfigStore().resolve(command.payload.modelId);
       const {
         subagentDefinitions,
         subagentRuntimeConfigs,
@@ -230,18 +223,7 @@ export async function handleSessionCommands(
         : undefined;
       const { thinkingLevel, temperature } = resolveModelRunSettings(
         runtimeConfig,
-        {
-          thinkingLevel:
-            command.payload.thinkingLevel ??
-            (leadProfile?.modelMode === "custom"
-              ? leadProfile.thinkingLevel
-              : undefined),
-          temperature:
-            command.payload.temperature ??
-            (leadProfile?.modelMode === "custom"
-              ? leadProfile.temperature
-              : undefined)
-        }
+        command.payload
       );
       const {
         agentTeamMode: _requestedAgentTeamMode,
@@ -317,9 +299,6 @@ export async function handleSessionCommands(
           "agent.prompt",
           {
             ...promptPayload,
-            ...(effectiveModelId && !promptPayload.modelId
-              ? { modelId: effectiveModelId }
-              : {}),
             promptLocale,
             ...(externalAgentRuntime ? { externalAgentRuntime } : {}),
             ...(libraryManagement ? { libraryManagement } : {}),

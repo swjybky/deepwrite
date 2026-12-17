@@ -47,8 +47,7 @@ describe("creative book creation routing", () => {
         settings: ref([]),
         catalog: ref(null),
         createShort: submit,
-        createLong: submit,
-        openSettings: vi.fn(async () => {})
+        createLong: submit
       });
 
       await flow.createCreativeBook(input);
@@ -88,8 +87,7 @@ describe("creative book creation routing", () => {
         creativePlotStages: createDefaultCreativePlotStages()
       } as CatalogIndexSnapshot),
       createLong,
-      createShort,
-      openSettings: vi.fn(async () => {})
+      createShort
     });
     await flow.createCreativeBook({
       workspaceType: "long",

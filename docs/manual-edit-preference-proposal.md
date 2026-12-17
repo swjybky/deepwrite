@@ -116,15 +116,15 @@
 严格对齐 `RightEditorPane.vue`、`LongWorkspaceEditor.vue` 与 `EditorTextTools.vue`：
 
 - **落位与尺寸**：位于 `EditorTextTools.vue` 内紧邻 `versions`（历史版本）按钮，标准 `27×27px`、`border-radius: 6px`、16px 线性图标。
-- **显隐配置**：接入 `packages/contracts/src/editor-toolbar.ts` 的 `EDITOR_TOOLBAR_BUTTON_IDS` 新增 `manualEdit`（默认 `true`），支持设置页单独隐藏。
+- `manualEdit` 默认开启，用户可在设置页单独隐藏。在支持手搓记录的文档中，工具栏入口始终显示，正文为空时也能查看全书历史和沉淀经验。
 - **未开启态 / 开启态 Popover**（样式 100% 复用 `EditorAiQuickPromptPopover.vue`，宽 `226px`，**极简原生单行菜单项，所有菜单项下方一律不附带解释性小字或副标题**）：
   1. 挂起提示条（仅当同作品其他文档存在活动会话时显示）：`进行中：《第2章》` + `前往`。
   2. 主操作区：
-     - 未开启态：`开始手搓记录`（EN：`Start Manual Recording`）；
+     - 未录制时显示 `开始手搓记录`（`Start Manual Recording`）。只在点击时检查文档内容。正文为空或仅有空白字符时提示「请先输入内容，再开始手搓记录。」并保持未录制状态。
      - 开启态：`保存本次记录`（右侧展示当前改动计数）与 `放弃本次记录`（EN：`Save Edits` / `Discard Recording`）。
   3. 最近记录（有已保存记录时展示最近 3 条：标题 + 改动数），点击打开历史弹窗并定位该条。
   4. 底部入口：
-     - `查看沉淀经验`（EN：`View Distilled Experience`，当本书存在沉淀经验时显示）：点击打开共享弹窗并自动切换至**「本书沉淀经验」Tab**（不切走右侧正文）；
+     - 始终显示 `查看沉淀经验`（`View Distilled Experience`）。点击后打开共享弹窗的「本书沉淀经验」页签。没有经验时显示「暂无沉淀经验」，作者可直接编辑和保存。
      - `查看历史记录`（右侧展示记录总数，EN：`View Revision History`）：点击打开同一个共享弹窗并自动定位至**「手搓记录」Tab**。
 - **开启态反馈**：按钮应用 `.is-active` 并在右上角叠加 `6px` `--accent` 指示点。
 

@@ -5,11 +5,9 @@ import type {
   CatalogIndexSnapshot,
   CatalogSnapshot,
   ContextCompactionSettings,
-  CreativePlotStage,
   EditorToolbarSettings,
   GeneralPermissionMode,
   LibraryAgentSettings,
-  LongAgentSettings,
   ModelConfig,
   MarketplaceSession,
   ModelSettings,
@@ -18,8 +16,7 @@ import type {
   SiteOfficialQuota,
   SkillLibrary,
   TextViewMode,
-  WorkspacePaneLayout,
-  WorkspaceAgentSettings
+  WorkspacePaneLayout
 } from "@deepwrite/contracts";
 import type { LongBookAnalysisController } from "../extras/long-book-analysis/useLongBookAnalysis";
 import type { SubagentAuthoringController } from "../composables/useSubagentAuthoring";
@@ -46,14 +43,6 @@ export interface SettingsFeatureModule {
   bodyTextFormats: BodyTextFormats;
   editorToolbar: EditorToolbarSettings;
   moreFeaturesSettings: MoreFeaturesSettings;
-  workspaceAgentSettings: readonly WorkspaceAgentSettings[];
-  creativePlotStages: readonly CreativePlotStage[];
-  longAgentSettings: LongAgentSettings | null;
-  workspaceAgentLoading: boolean;
-  workspaceAgentSaving: boolean;
-  longAgentLoading: boolean;
-  longAgentSaving: boolean;
-  longAgentError: string | null;
   libraryAgentSettings: LibraryAgentSettings | null;
   libraryAgentLoading: boolean;
   libraryAgentSaving: boolean;

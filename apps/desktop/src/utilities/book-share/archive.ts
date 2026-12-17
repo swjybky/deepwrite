@@ -21,6 +21,8 @@ import {
   MysteryBookManifestSchema,
   createDefaultCreativePlotStages,
   hashDwPreset,
+  isBuiltinCreativePlotStageId,
+  toCreativePlotStage,
   type AgentTeamProfile,
   type BookShareAuxiliaryStatus,
   type BookShareCategoryCounts,
@@ -36,6 +38,7 @@ import {
   type BookSharePreviewPresetItem,
   type BookShareScope,
   type BookShareWorkKind,
+  type CreativePlotStage,
   type DwPreset,
   type LibraryOrganization,
   type LocalBackupConflictPolicy,
@@ -362,12 +365,9 @@ async function captureAndVerifyProjects(options: {
     ...(options.statfsImpl ? { statfsImpl: options.statfsImpl } : {})
   });
 
-  const captured: Array<{
-    project: DiscoveredBackupProject;
-    filesMap: Map<string, Buffer>;
-    hash: string;
-    meta: LocalBackupManifestItem;
-  }> = [];
+  const captured: Array<
+    ValidatedArchiveItem & { project: DiscoveredBackupProject }
+  > = [];
 
   for (const project of projects) {
     const digests: Array<{
@@ -407,8 +407,13 @@ async function captureAndVerifyProjects(options: {
       sizeBytes: computed.sizeBytes,
       hash: computed.hash
     };
-    validateItemPayload(meta, filesMap);
-    captured.push({ project, filesMap, hash: computed.hash, meta });
+    captured.push({
+      project,
+      key: project.key,
+      files: filesMap,
+      meta,
+      payload: validateItemPayload(meta, filesMap)
+    });
   }
 
   const postRegHashes = await computeRegistryFingerprints(options.userDataPath);
@@ -425,7 +430,7 @@ async function captureAndVerifyProjects(options: {
     const unchanged = await verifyProjectDirectoryMatchesCapture(
       entry.project.projectDirectory,
       entry.project.files,
-      entry.hash,
+      entry.meta.hash,
       realRoots
     );
     if (!unchanged) {
@@ -436,6 +441,56 @@ async function captureAndVerifyProjects(options: {
     }
   }
   return { registries, captured };
+}
+
+// Short stories and scripts inherit empty, disabled documents for every other
+// book's stages. Scope only the verified in-memory copy, including older bundles.
+function scopeSharedPlotStages(
+  book: ValidatedArchiveItem,
+  sha256ByPath?: Record<string, string>
+): CreativePlotStage[] {
+  const { payload, files, meta } = book;
+  if (payload.kind !== "book" || !("plotStages" in payload.manifest)) {
+    return createDefaultCreativePlotStages();
+  }
+  const manifest = payload.manifest;
+  const paths = new Map(manifest.documents.map(({ id, path }) => [id, path]));
+  const unused = new Set<string>();
+  for (const stage of manifest.plotStages) {
+    if (stage.enabled || isBuiltinCreativePlotStageId(stage.id)) continue;
+    const path = paths.get(stage.id);
+    if (path && files.get(path)?.toString("utf8").trim() === "") {
+      unused.add(stage.id);
+    }
+  }
+  const plotStages = manifest.plotStages.filter(({ id }) => !unused.has(id));
+  if (unused.size > 0) {
+    const prefix = backupItemArchivePrefix(meta.kind, meta.id);
+    for (const id of unused) {
+      const path = paths.get(id)!;
+      files.delete(path);
+      if (sha256ByPath) delete sha256ByPath[prefix + path];
+    }
+    const bytes = Buffer.from(
+      toJsonFileText({
+        ...manifest,
+        plotStages,
+        documents: manifest.documents.filter(({ id }) => !unused.has(id))
+      }),
+      "utf8"
+    );
+    files.set("deepwrite.json", bytes);
+    if (sha256ByPath)
+      sha256ByPath[prefix + "deepwrite.json"] = sha256Hex(bytes);
+    book.payload = validateItemPayload(meta, files);
+    Object.assign(
+      meta,
+      computeProjectFilesHash(
+        [...files].map(([relativePath, bytes]) => ({ relativePath, bytes }))
+      )
+    );
+  }
+  return plotStages.map(toCreativePlotStage);
 }
 
 export async function exportBookShareAtPath(options: {
@@ -466,7 +521,7 @@ export async function exportBookShareAtPath(options: {
       bookCaptured.project.title,
       "book"
     );
-    const entries: ZipFileWriteEntry[] = [...bookCaptured.filesMap.entries()]
+    const entries: ZipFileWriteEntry[] = [...bookCaptured.files.entries()]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([relativePath, bytes]) => ({
         archivePath: `${rootFolder}/${relativePath}`,
@@ -523,6 +578,7 @@ export async function exportBookShareAtPath(options: {
     ...(options.statfsImpl ? { statfsImpl: options.statfsImpl } : {})
   });
   const bookCaptured = captured.find((item) => item.project.key === bookKey)!;
+  const creativePlotStages = scopeSharedPlotStages(bookCaptured);
 
   const resolvedPresets = await resolvePresetsForExport(
     options.workspaceDirectory,
@@ -534,7 +590,7 @@ export async function exportBookShareAtPath(options: {
   for (const item of captured) {
     manifestItems.push(item.meta);
     const prefix = backupItemArchivePrefix(item.project.kind, item.project.id);
-    for (const [relativePath, bytes] of item.filesMap.entries()) {
+    for (const [relativePath, bytes] of item.files.entries()) {
       archiveEntries.push({
         archivePath: `${prefix}${relativePath}`,
         readBytes: async () => bytes,
@@ -607,7 +663,7 @@ export async function exportBookShareAtPath(options: {
         exportedAt: nowIso(),
         platform: options.platform,
         primaryBookKey: bookKey,
-        creativePlotStages: registries.catalog.creativePlotStages,
+        creativePlotStages,
         ...(slicedOrg ? { libraryOrganization: slicedOrg } : {}),
         items: manifestItems,
         boundTeamIds: [...(options.boundTeamIds ?? [])],
@@ -829,7 +885,8 @@ export async function readAndValidateBookShareArchive(
           byKey.set(key, validatedItem);
         }
 
-        if (!byKey.has(manifest.primaryBookKey)) {
+        const book = byKey.get(manifest.primaryBookKey);
+        if (!book) {
           throw new LocalBackupError(
             "local_backup.invalid_archive",
             "迁移分享包缺少主作品内容。"
@@ -884,7 +941,10 @@ export async function readAndValidateBookShareArchive(
           appVersion: manifest.appVersion,
           exportedAt: manifest.exportedAt,
           platform: manifest.platform,
-          creativePlotStages: manifest.creativePlotStages,
+          creativePlotStages: scopeSharedPlotStages(
+            book,
+            manifest.sha256ByPath
+          ),
           ...(manifest.libraryOrganization
             ? { libraryOrganization: manifest.libraryOrganization }
             : {}),

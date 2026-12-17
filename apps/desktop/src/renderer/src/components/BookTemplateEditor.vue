@@ -6,7 +6,7 @@ import { genreLabel } from "./catalogLabels";
 import { registerFeatureMessages } from "../i18n";
 import bookTemplateEditorZh from "../i18n/messages/components/bookTemplateEditor/zh-CN";
 import bookTemplateEditorEn from "../i18n/messages/components/bookTemplateEditor/en-US";
-import { computed, reactive, ref, toRaw } from "vue";
+import { computed, onMounted, reactive, ref, toRaw } from "vue";
 import {
   ACADEMIC_BOOK_SUBTYPES,
   ACADEMIC_CITATION_STYLES,
@@ -117,6 +117,8 @@ function createInitialDraft(): BookTemplateDraft {
 }
 
 const draft = reactive<BookTemplateDraft>(createInitialDraft());
+const nameInput = ref<HTMLInputElement>();
+onMounted(() => nameInput.value?.focus());
 const genres = computed(() =>
   (props.workspaceType === "short"
     ? SHORT_BOOK_GENRES
@@ -269,10 +271,10 @@ async function submit() {
           <label
             >{{ t("templateName")
             }}<input
+              ref="nameInput"
               v-model="draft.name"
               maxlength="80"
               :disabled="busy"
-              autofocus
           /></label>
           <template v-if="draft.workspaceType === 'academic'">
             <label

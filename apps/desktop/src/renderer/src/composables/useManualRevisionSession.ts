@@ -74,7 +74,6 @@ export function useManualRevisionSession(
   const experienceDoc = shallowRef<ManualRevisionExperienceDocument | null>(
     null
   );
-  const hasExperience = computed(() => !!experienceDoc.value?.exists);
   const liveChanges = shallowRef<ManualRevisionChange[]>([]);
   const liveStats = computed(() =>
     computeManualRevisionStats(liveChanges.value)
@@ -264,6 +263,10 @@ export function useManualRevisionSession(
       state.value !== (action === "start" ? "idle" : "recording")
     )
       return false;
+    if (action === "start" && !text.trim()) {
+      uiMessage.warning(t("emptyDocument"));
+      return false;
+    }
     busy.value = true;
     try {
       const next =
@@ -457,7 +460,6 @@ export function useManualRevisionSession(
     conflictKind,
     records,
     experienceDoc,
-    hasExperience,
     startRecording: () => changeSession("start"),
     discardRecording: () => changeSession("discard"),
     resetBaseline: (text: string) => changeSession("reset", text),

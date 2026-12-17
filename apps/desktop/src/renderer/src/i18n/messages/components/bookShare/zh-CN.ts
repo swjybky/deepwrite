@@ -15,7 +15,7 @@ export default {
   scopeAllNotice:
     "将本书与关联的非内置素材库、技能库、明确绑定的智能体团队，以及团队关联的 DW 预设一起打包为一个 ZIP 压缩包。他人通过「导入已有作品」即可完整导入。",
   scopeAllDetail:
-    "内置技能库与内置团队会自动跳过打包，但保留本书对它们的绑定关系。",
+    "仅导出文档当前版本，跳过未启用的空白自定义剧情阶段。内置技能库和团队仅保留绑定关系。",
   selectArchiveLocation: "选择保存位置",
   exportingArchive: "正在打包导出…",
   loadingSummary: "正在读取关联资源…",

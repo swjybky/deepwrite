@@ -13,6 +13,8 @@ import {
   BUILTIN_SKILL_LIBRARY_IDS,
   BookIdentityRecordSchema,
   BookProjectManifestSchema,
+  CREATIVE_PLOT_STAGE_MAX_COUNT,
+  DEFAULT_CREATIVE_PLOT_STAGES,
   LOCAL_BACKUP_FORMAT_VERSION,
   LibraryOrganizationSchema,
   LongProjectManifestSchema,
@@ -1656,6 +1658,23 @@ export async function stageValidatedBackupImport(
     "__registry__:long": currentFingerprints["__registry__:long"]!,
     "__registry__:mystery": currentFingerprints["__registry__:mystery"]!
   };
+
+  // The catalog merge restores missing built-ins. Check the same union before
+  // staging files so a real overflow can be reported without dropping content.
+  const stageIds = new Set(
+    [
+      ...state.registries.catalog.creativePlotStages,
+      ...bundle.manifest.creativePlotStages,
+      ...DEFAULT_CREATIVE_PLOT_STAGES
+    ].map(({ id }) => id)
+  );
+  if (stageIds.size > CREATIVE_PLOT_STAGE_MAX_COUNT) {
+    throw new LocalBackupError(
+      "local_backup.plot_stage_limit",
+      `合并后有 ${stageIds.size} 个剧情阶段，超过 ${CREATIVE_PLOT_STAGE_MAX_COUNT} 个的上限。`,
+      { count: stageIds.size, limit: CREATIVE_PLOT_STAGE_MAX_COUNT }
+    );
+  }
 
   const totalSelectedBytes = selectedItems.reduce(
     (sum, item) => sum + item.meta.sizeBytes,

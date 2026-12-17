@@ -17,7 +17,7 @@ export default {
   scopeAllNotice:
     "Packages this book together with its linked non-builtin material libraries, skill libraries, explicitly bound agent teams, and associated DW presets into one ZIP archive.",
   scopeAllDetail:
-    "Built-in skill libraries and built-in teams are skipped from packaging while preserving their bindings.",
+    "Includes only current document versions. Skips empty custom plot stages disabled for this book. Built-in skill libraries and teams stay linked.",
   selectArchiveLocation: "Choose save location",
   exportingArchive: "Packaging…",
   loadingSummary: "Inspecting linked resources…",

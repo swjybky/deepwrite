@@ -1,4 +1,14 @@
 export default {
+  plotDefaults: "Default plot stages",
+  defaultsHint:
+    "Applies to this and future short stories. Templates use their own stages.",
+  loadingDefaults: "Loading default stages…",
+  loadDefaultsFailed: "Unable to load default stages.",
+  reload: "Reload",
+  restore: "Restore defaults",
+  saveDefaults: "Save default stages",
+  defaultsSaved: "Saved default plot stages.",
+  saveDefaultsFailed: "Unable to save default stages.",
   shortStory: "Short story",
   charactersPlotIntroductionOutlineAndManuscript:
     "Characters, plot, introduction, outline, and manuscript",

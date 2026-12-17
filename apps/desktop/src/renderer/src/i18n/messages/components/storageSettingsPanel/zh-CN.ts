@@ -113,6 +113,8 @@ export default {
   errBusy: "当前有对话运行或存储任务正在进行，请稍候再试。",
   errWorkspace: "请先选择工作目录。",
   errSpace: "磁盘可用空间不足。",
+  errPlotStageLimit:
+    "合并后有 {count} 个剧情阶段，超过 {limit} 个的上限。请先清理不再使用的自定义阶段，再重新导入。",
   errInconsistent: "项目文件不完整，请先打开修复后再导出。",
   errInvalidArchive: "备份包已损坏或格式无效。",
   errChecksum: "文件校验和不匹配，请重新导出后再试。",

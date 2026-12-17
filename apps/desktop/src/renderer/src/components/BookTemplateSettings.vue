@@ -1,57 +1,125 @@
 <script setup lang="ts">
 import { wm } from "../i18n/weMedia";
 import { genreLabel } from "./catalogLabels";
-import {
-  academicCitationStyleLabel,
-  academicSubtypeLabel
-} from "./academic/academicTreeLabels";
+import { useWorkspaceAgentEditor } from "../composables/useWorkspaceAgentEditor";
+import { uiMessage } from "../ui-feedback";
+import { formatError } from "../i18n/errors";
 import { registerFeatureMessages } from "../i18n";
 import bookTemplateSettingsZh from "../i18n/messages/components/bookTemplateSettings/zh-CN";
 import bookTemplateSettingsEn from "../i18n/messages/components/bookTemplateSettings/en-US";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import type { BookTemplate, SaveBookTemplateInput } from "@deepwrite/contracts";
 import BookTemplateEditor from "./BookTemplateEditor.vue";
-import { useBookTemplates } from "../composables/useBookTemplates";
+import type { useBookTemplates } from "../composables/useBookTemplates";
 
 const t = registerFeatureMessages("components.bookTemplateSettings", {
   "zh-CN": bookTemplateSettingsZh,
   "en-US": bookTemplateSettingsEn
 });
+type TemplateType = "short" | "script" | "wemedia";
 const props = defineProps<{
-  workspaceType: "short" | "script" | "academic" | "wemedia";
-  defaultStageIds: readonly string[];
-  disabled: boolean;
+  source: ReturnType<typeof useBookTemplates>;
+  initialType?: BookTemplate["configuration"]["workspaceType"] | undefined;
 }>();
-const { templates, catalog, loading, saving, failed, load, save, remove } =
-  useBookTemplates();
+const emit = defineEmits<{
+  back: [];
+  saved: [id: string];
+  deleted: [id: string];
+}>();
+const { templates, catalog, saving, save, remove } = props.source;
+const workspaceType = ref<TemplateType>(
+  props.initialType === "script" || props.initialType === "wemedia"
+    ? props.initialType
+    : "short"
+);
+const tabs = computed(
+  () =>
+    [
+      { type: "short", label: t("shortStory") },
+      { type: "script", label: t("screenplay") },
+      { type: "wemedia", label: wm("type") }
+    ] as const
+);
 const items = computed(() =>
   templates.value.filter(
-    (item) => item.configuration.workspaceType === props.workspaceType
+    (item) => item.configuration.workspaceType === workspaceType.value
   )
 );
+const editor = useWorkspaceAgentEditor();
+const defaultStageIds = ref<string[]>([]);
+const loading = ref(false);
 const editing = ref<BookTemplate | null | undefined>(undefined);
 const deleting = ref<BookTemplate | null>(null);
+const newButton = ref<HTMLButtonElement>();
+const cancelDelete = ref<HTMLButtonElement>();
+
+watch(
+  [editing, deleting],
+  () => {
+    if (deleting.value) cancelDelete.value?.focus();
+    else if (editing.value === undefined) newButton.value?.focus();
+  },
+  { flush: "post" }
+);
+
+async function createTemplate() {
+  if (workspaceType.value === "short") {
+    loading.value = true;
+    try {
+      const settings = await editor.load("short");
+      if (settings?.workspaceType !== "short")
+        throw new Error(t("loadDefaultsFailed"));
+      defaultStageIds.value = settings.defaultPlotStageIds;
+    } catch (error) {
+      uiMessage.error(formatError(error, t("loadDefaultsFailed")));
+      return;
+    } finally {
+      loading.value = false;
+    }
+  }
+  editing.value = null;
+}
 async function saveTemplate(input: SaveBookTemplateInput) {
-  if (await save(input)) editing.value = undefined;
+  const saved = await save(input);
+  if (saved) {
+    emit("saved", saved.id);
+    editing.value = undefined;
+  }
 }
 async function deleteTemplate() {
-  if (deleting.value && (await remove(deleting.value.id)))
+  if (deleting.value && (await remove(deleting.value.id))) {
+    emit("deleted", deleting.value.id);
     deleting.value = null;
+  }
 }
 </script>
 <template>
   <section
-    class="book-template-settings"
-    :aria-label="t('newTemplateSettings')"
+    class="dialog-content book-template-settings"
+    :aria-label="t('manageTemplates')"
   >
     <div class="template-settings-heading">
-      <h3>{{ t("newTemplate") }}</h3>
+      <div class="template-tabs" role="tablist" :aria-label="t('templateType')">
+        <button
+          v-for="tab in tabs"
+          :key="tab.type"
+          type="button"
+          role="tab"
+          :disabled="loading || saving"
+          :aria-selected="workspaceType === tab.type"
+          @click="workspaceType = tab.type"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
       <button
+        ref="newButton"
+        type="button"
         class="dialog-primary-button"
-        :disabled="disabled || loading || saving || !catalog"
-        @click="editing = null"
+        :disabled="loading || saving || !catalog"
+        @click="createTemplate"
       >
-        {{ t("newTemplateSettings") }}
+        {{ t("newTemplate") }}
       </button>
     </div>
     <p>
@@ -61,27 +129,17 @@ async function deleteTemplate() {
           : t("saveGenreCharacterStylePlotStagesAndLibraryLinks")
       }}
     </p>
-    <p v-if="loading">
-      {{ t("loadingTemplates") }}
-    </p>
-    <button v-else-if="failed" class="dialog-secondary-button" @click="load">
-      {{ t("reload") }}
-    </button>
-    <p v-else-if="!items.length">
+    <p v-if="!items.length">
       {{ t("noTemplatesConfiguredYet") }}
     </p>
     <ul v-else class="book-template-list">
       <li v-for="item in items" :key="item.id">
         <div>
-          <strong>{{ item.configuration.name }}</strong
-          ><small v-if="item.configuration.workspaceType === 'academic'">
-            {{ academicSubtypeLabel(item.configuration.subtype) }} ·
-            {{ academicCitationStyleLabel(item.configuration.citationStyle) }}
-          </small>
-          <small v-else-if="item.configuration.workspaceType === 'wemedia'">{{
+          <strong>{{ item.configuration.name }}</strong>
+          <small v-if="item.configuration.workspaceType === 'wemedia'">{{
             genreLabel(item.configuration.genre)
           }}</small
-          ><small v-else
+          ><small v-else-if="item.configuration.workspaceType !== 'academic'"
             >{{ genreLabel(item.configuration.genre) }} ·
             {{
               item.configuration.characterFormat === "text"
@@ -92,19 +150,29 @@ async function deleteTemplate() {
         </div>
         <button
           class="dialog-secondary-button"
-          :disabled="disabled || saving"
+          :disabled="loading || saving"
           @click="editing = item"
         >
           {{ t("edit") }}</button
         ><button
           class="dialog-secondary-button"
-          :disabled="disabled || saving"
+          :disabled="loading || saving"
           @click="deleting = item"
         >
           {{ t("delete") }}
         </button>
       </li>
     </ul>
+    <div class="dialog-actions">
+      <button
+        type="button"
+        class="dialog-secondary-button"
+        :disabled="saving"
+        @click="emit('back')"
+      >
+        {{ t("back") }}
+      </button>
+    </div>
     <BookTemplateEditor
       v-if="editing !== undefined && catalog"
       :workspace-type="workspaceType"
@@ -142,6 +210,7 @@ async function deleteTemplate() {
             </p>
             <div class="dialog-actions">
               <button
+                ref="cancelDelete"
                 class="dialog-secondary-button"
                 :disabled="saving"
                 @click="deleting = null"

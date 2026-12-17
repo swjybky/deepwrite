@@ -117,6 +117,8 @@ export default {
   errBusy: "Another run or storage task is active.",
   errWorkspace: "Choose a workspace folder first.",
   errSpace: "Insufficient free disk space.",
+  errPlotStageLimit:
+    "Importing would bring the total to {count} plot stages, above the limit of {limit}. Remove unused custom stages and try again.",
   errInconsistent: "Project files incomplete; open to repair first.",
   errInvalidArchive: "Backup package is invalid or corrupted.",
   errChecksum: "Backup checksum mismatch; please re-export.",

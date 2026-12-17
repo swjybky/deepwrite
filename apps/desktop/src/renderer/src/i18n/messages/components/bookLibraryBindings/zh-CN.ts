@@ -11,7 +11,7 @@ export default {
     "选择分组后，会一次绑定其中已配置的各类技能库。",
   linkMaterialLibraries: "关联素材库",
   chooseMaterialLibrariesByPurposeYouCanAddMissing:
-    "按用途选择素材库；未选择的分类可在创作空间中稍后补充。",
+    "所有阶段都可按需查阅已绑定的素材库。",
   materialLibraryLinking: "素材库关联方式",
   noMaterialGroupsAvailable: "暂无可用素材分组",
   materialGroup: "素材分组",

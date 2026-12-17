@@ -1,12 +1,8 @@
 import type {
-  AcademicAgentSettings,
-  AcademicAgentSettingsInput,
+  ShortWorkspaceAgentSettings,
+  ShortWorkspaceAgentSettingsInput,
   LibraryAgentSettings,
-  LibraryAgentSettingsInput,
-  LongAgentSettings,
-  LongAgentSettingsInput,
-  WorkspaceAgentSettings,
-  WorkspaceAgentSettingsInput
+  LibraryAgentSettingsInput
 } from "@deepwrite/contracts";
 import { jsonClone } from "@deepwrite/shared";
 
@@ -22,99 +18,57 @@ export function editableAgentProfileBaseline<
   );
 }
 
-/** The saved form snapshot is independent of reads and saves in other windows. */
-export function withWorkspaceAgentBaseline(
-  input: WorkspaceAgentSettingsInput,
-  settings: WorkspaceAgentSettings | undefined
-): WorkspaceAgentSettingsInput {
-  if (input.workspaceType === "short" && settings?.workspaceType === "short") {
-    return {
-      ...input,
-      baseAgents: cloneBaseline(
-        settings.agents.map(
-          ({ id, systemPrompt, welcomeShortcuts, readAccess }) => ({
-            id,
-            systemPrompt,
-            welcomeShortcuts,
-            readAccess
-          })
-        )
-      ),
-      baseDefaultPlotStageIds: [...settings.defaultPlotStageIds]
-    };
+// Each writing type has one lead. Keep the hidden settings and the original
+// values for Main's merge, omitting only immutable profile metadata.
+export function agentPromptChanges<
+  T extends {
+    label: string;
+    description: string;
+    systemPrompt: string;
+    workspaceType?: string;
+    writeAccess?: unknown;
+    builtin?: boolean | undefined;
   }
-  if (
-    input.workspaceType === "script" &&
-    settings?.workspaceType === "script"
-  ) {
-    return {
-      ...input,
-      baseAgents: cloneBaseline(
-        settings.agents.map(
-          ({ id, systemPrompt, welcomeShortcuts, readAccess }) => ({
-            id,
-            systemPrompt,
-            welcomeShortcuts,
-            readAccess
-          })
-        )
-      )
-    };
-  }
-  return input;
+>(profiles: readonly T[], systemPrompt?: string) {
+  const baseAgents = cloneBaseline(
+    profiles.map(
+      ({
+        label: _label,
+        description: _description,
+        workspaceType: _type,
+        writeAccess: _write,
+        builtin: _builtin,
+        ...agent
+      }) => agent
+    )
+  );
+  return {
+    baseAgents,
+    agents: baseAgents.map((agent, index) =>
+      index === 0 && systemPrompt !== undefined
+        ? { ...agent, systemPrompt }
+        : agent
+    )
+  };
 }
 
-export function withLongAgentBaseline(
-  input: LongAgentSettingsInput,
-  settings: LongAgentSettings | null
-): LongAgentSettingsInput {
-  return settings
-    ? {
-        ...input,
-        baseAgents: cloneBaseline(
-          settings.agents.map(
-            ({ id, systemPrompt, welcomeShortcuts, readAccess }) => ({
-              id,
-              systemPrompt,
-              welcomeShortcuts,
-              readAccess
-            })
-          )
-        )
-      }
-    : input;
-}
-
-export function withAcademicAgentBaseline(
-  input: AcademicAgentSettingsInput,
-  settings: AcademicAgentSettings | null
-): AcademicAgentSettingsInput {
-  return settings
-    ? {
-        ...input,
-        baseAgents: cloneBaseline(
-          settings.agents.map(
-            ({
-              id,
-              systemPrompt,
-              welcomeShortcuts,
-              modelMode,
-              modelId,
-              thinkingLevel,
-              temperature
-            }) => ({
-              id,
-              systemPrompt,
-              welcomeShortcuts,
-              modelMode: modelMode ?? "inherit",
-              ...(modelId ? { modelId } : {}),
-              ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
-              ...(temperature !== undefined ? { temperature } : {})
-            })
-          )
-        )
-      }
-    : input;
+export function shortAgentChanges(
+  settings: ShortWorkspaceAgentSettings,
+  change: { systemPrompt: string } | { defaultPlotStageIds: string[] }
+): ShortWorkspaceAgentSettingsInput {
+  return {
+    workspaceType: "short",
+    baseDefaultPlotStageIds: [...settings.defaultPlotStageIds],
+    defaultPlotStageIds: [
+      ...("defaultPlotStageIds" in change
+        ? change.defaultPlotStageIds
+        : settings.defaultPlotStageIds)
+    ],
+    ...agentPromptChanges(
+      settings.agents,
+      "systemPrompt" in change ? change.systemPrompt : undefined
+    )
+  };
 }
 
 export function withLibraryAgentBaseline(

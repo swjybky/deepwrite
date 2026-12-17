@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  getDefaultAcademicAgentProfile,
   DEFAULT_WEMEDIA_STAGES,
   DEFAULT_WEMEDIA_SUBAGENTS,
   getDefaultWeMediaAgentProfile,
@@ -186,26 +187,25 @@ function promptFixture(
             }
     })
   );
+  const resolveModel = vi.fn(async () => ({
+    id: "writer",
+    label: "Writer",
+    provider: "openai",
+    modelId: "writer-model",
+    api: "openai-completions",
+    baseUrl: "https://api.example.test/v1",
+    reasoning: false,
+    defaultThinkingLevel: "off",
+    thinkingLevelOptions: ["low", "high"],
+    temperatureOptions: [0.1, 0.7, 1],
+    apiKey: "invalid-test-model-key"
+  }));
   const ctx = {
     activeRuns: new Map(),
     terminalRuns: new Set(),
     pendingUsageContexts: new Map(),
     supervisor: { requestCommand },
-    requireModelConfigStore: () => ({
-      resolve: vi.fn(async () => ({
-        id: "writer",
-        label: "Writer",
-        provider: "openai",
-        modelId: "writer-model",
-        api: "openai-completions",
-        baseUrl: "https://api.example.test/v1",
-        reasoning: false,
-        defaultThinkingLevel: "off",
-        thinkingLevelOptions: ["low", "high"],
-        temperatureOptions: [0.1, 0.7, 1],
-        apiKey: "invalid-test-model-key"
-      }))
-    }),
+    requireModelConfigStore: () => ({ resolve: resolveModel }),
     requireAgentTeamConfigStore: () => ({}),
     requireLibraryAgentConfigStore: () => ({}),
     requireGeneralSettingsStore: () => ({
@@ -239,7 +239,7 @@ function promptFixture(
         payload: Record<string, unknown>;
       }
     ).payload;
-  return { ctx, prompt, internalPayload };
+  return { ctx, prompt, internalPayload, resolveModel };
 }
 
 function teamFixture(
@@ -426,8 +426,8 @@ it("reserves all writable domain libraries for a library-agent run", async () =>
   });
 });
 
-it("forwards the WeMedia lead, all five members and the scoped workspace to the Agent", async () => {
-  const wemediaWorkspace = {
+function columnWorkspace() {
+  return {
     id: "book-column",
     title: "专栏",
     genre: "行业分析",
@@ -440,6 +440,102 @@ it("forwards the WeMedia lead, all five members and the scoped workspace to the 
       characterCount: 0
     }))
   };
+}
+function academicWorkspace() {
+  const metric = (id: string) => ({
+    id,
+    title: id,
+    revision: createShortWorkspaceContentRevision(""),
+    characters: 0
+  });
+  return {
+    id: "paper",
+    title: "论文",
+    subtype: "empirical_paper",
+    citationStyle: "apa",
+    foundation: {
+      thesisOverview: metric("overview"),
+      terminology: metric("terms"),
+      cards: []
+    },
+    frameworkStages: [
+      {
+        id: "intro",
+        title: "引言",
+        description: "背景",
+        enabled: true,
+        document: metric("intro")
+      }
+    ],
+    manuscript: {
+      chapters: [],
+      sections: [
+        {
+          id: "section",
+          title: "正文",
+          order: 1,
+          brief: metric("brief"),
+          body: metric("body"),
+          state: metric("state")
+        }
+      ]
+    }
+  };
+}
+
+it.each(["wemedia", "academic"] as const)(
+  "uses the session or global defaults instead of legacy %s lead model settings",
+  async (type) => {
+    const workspaceContext =
+      type === "wemedia"
+        ? { wemediaWorkspace: columnWorkspace() }
+        : { academicWorkspace: academicWorkspace() };
+    for (const session of [
+      { modelId: undefined },
+      { modelId: "writer", thinkingLevel: "high" }
+    ]) {
+      const legacy = {
+        modelMode: "custom",
+        modelId: "retired",
+        thinkingLevel: "off",
+        temperature: 0.1
+      };
+      const { ctx, prompt, internalPayload, resolveModel } =
+        teamFixture(undefined);
+      Object.assign(ctx, {
+        requireWeMediaAgentConfigStore: () => ({
+          resolve: async () => ({
+            ...getDefaultWeMediaAgentProfile(),
+            ...legacy
+          })
+        }),
+        requireAcademicAgentConfigStore: () => ({
+          resolve: async () => ({
+            ...getDefaultAcademicAgentProfile("academic"),
+            ...legacy
+          })
+        })
+      });
+      await expect(
+        handleSessionCommands(
+          ctx,
+          prompt({ agentTeamMode: "normal", workspaceContext, ...session })
+        )
+      ).resolves.toMatchObject({ status: "accepted" });
+      expect(resolveModel).toHaveBeenCalledWith(session.modelId);
+      expect(internalPayload()).toMatchObject({
+        thinkingLevel: session.thinkingLevel ?? "off"
+      });
+      expect(internalPayload().modelId).toBe(session.modelId);
+      expect(internalPayload().temperature).toBe(
+        session.thinkingLevel ? undefined : 0.7
+      );
+    }
+  }
+);
+
+it("forwards the WeMedia lead, all five members and the scoped workspace to the Agent", async () => {
+  const wemediaWorkspace = columnWorkspace();
   const resolve = vi.fn(async () => ({
     members: [...DEFAULT_WEMEDIA_SUBAGENTS],
     usage: [],

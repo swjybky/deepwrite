@@ -6,14 +6,11 @@ import {
   type ContextCompactionSettings,
   type BodyTextFormats,
   type BodyTextFormatChange,
-  type CreativePlotStage,
   type EditorToolbarSettings,
   type GeneralPermissionMode,
   type LibraryAgentDomain,
   type LibraryAgentSettings,
   type LibraryAgentSettingsInput,
-  type LongAgentSettings,
-  type LongAgentSettingsInput,
   type ModelConfigInput,
   type ModelSettings,
   type ModelSettingsInput,
@@ -22,9 +19,7 @@ import {
   type MoreFeaturesSettings,
   type SiteOfficialQuota,
   type TextViewMode,
-  type WorkspacePaneLayout,
-  type WorkspaceAgentSettings,
-  type WorkspaceAgentSettingsInput
+  type WorkspacePaneLayout
 } from "@deepwrite/contracts";
 import AppIcon from "./AppIcon.vue";
 import GeneralSettingsPanel from "./GeneralSettingsPanel.vue";
@@ -114,14 +109,6 @@ const props = defineProps<{
   bodyTextFormats: BodyTextFormats;
   editorToolbar: EditorToolbarSettings;
   moreFeaturesSettings: MoreFeaturesSettings;
-  workspaceAgentSettings: readonly WorkspaceAgentSettings[];
-  creativePlotStages: readonly CreativePlotStage[];
-  longAgentSettings: LongAgentSettings | null;
-  workspaceAgentLoading: boolean;
-  workspaceAgentSaving: boolean;
-  longAgentLoading: boolean;
-  longAgentSaving: boolean;
-  longAgentError: string | null;
   modelUsageDashboard: ModelUsageDashboard | null;
   modelUsageLoading: boolean;
   modelSettings: ModelSettings | null;
@@ -167,9 +154,6 @@ const emit = defineEmits<{
   updateBodyTextFormat: [change: BodyTextFormatChange];
   updateEditorToolbar: [settings: EditorToolbarSettings];
   updateMoreFeatures: [settings: MoreFeaturesSettings];
-  saveWorkspaceAgents: [settings: WorkspaceAgentSettingsInput];
-  retryLongAgents: [];
-  saveLongAgents: [settings: LongAgentSettingsInput];
   saveLibraryAgents: [settings: LibraryAgentSettingsInput];
   resetLibraryAgent: [domain: LibraryAgentDomain];
   loadModelUsage: [input?: ModelUsageQueryInput];
@@ -317,18 +301,7 @@ async function selectCategory(id: string): Promise<void> {
 
         <ShortAgentSettingsPanel
           v-else-if="activeCategory === 'short-agents'"
-          :settings="workspaceAgentSettings"
-          :creative-plot-stages="creativePlotStages"
-          :long-settings="longAgentSettings"
-          :loading="workspaceAgentLoading"
-          :saving="workspaceAgentSaving"
-          :long-loading="longAgentLoading"
-          :long-saving="longAgentSaving"
-          :long-error-message="longAgentError"
           :runtime-available="runtimeAvailable"
-          @save="emit('saveWorkspaceAgents', $event)"
-          @retry-long="emit('retryLongAgents')"
-          @save-long="emit('saveLongAgents', $event)"
         />
 
         <LibraryAgentSettingsPanel

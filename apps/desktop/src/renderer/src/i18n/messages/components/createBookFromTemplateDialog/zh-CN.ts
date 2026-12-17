@@ -12,8 +12,7 @@ export default {
   close: "关闭",
   loadingTemplates: "正在加载模板…",
   reload: "重新加载",
-  noTemplatesConfiguredCreateAShortStoryOrScreenplay:
-    "尚未配置模板，请先在创作空间配置中创建短篇或剧本模板。",
+  emptyTemplates: "还没有模板。点「管理模板」新建短篇、剧本或自媒体文模板。",
   selectTemplate: "选择模板",
   selectCreationTemplate: "选择新建模板",
   workType: "作品类型",
@@ -25,7 +24,7 @@ export default {
   skillLibrary: "技能库",
   materialLibrary: "素材库",
   workTitle: "作品名",
-  goToTemplateSettings: "前往模板配置",
+  manageTemplates: "管理模板",
   cancel: "取消",
   creating: "创建中…",
   createWork: "创建作品",

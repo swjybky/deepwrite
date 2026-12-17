@@ -14,15 +14,13 @@ import type {
   GeneralPermissionMode,
   LibraryAgentDomain,
   LibraryAgentSettingsInput,
-  LongAgentSettingsInput,
   MarketplaceSession,
   ModelConfigInput,
   ModelSettingsInput,
   ModelUsageQueryInput,
   MoreFeaturesSettings,
   TextViewMode,
-  WorkspacePaneLayout,
-  WorkspaceAgentSettingsInput
+  WorkspacePaneLayout
 } from "@deepwrite/contracts";
 import AppIcon from "./AppIcon.vue";
 import {
@@ -100,9 +98,6 @@ const emit = defineEmits<{
   updateBodyTextFormat: [change: BodyTextFormatChange];
   updateEditorToolbar: [settings: EditorToolbarSettings];
   updateMoreFeatures: [settings: MoreFeaturesSettings];
-  saveWorkspaceAgents: [settings: WorkspaceAgentSettingsInput];
-  retryLongAgents: [];
-  saveLongAgents: [settings: LongAgentSettingsInput];
   saveLibraryAgents: [settings: LibraryAgentSettingsInput];
   resetLibraryAgent: [domain: LibraryAgentDomain];
   loadModelUsage: [input?: ModelUsageQueryInput];
@@ -159,14 +154,6 @@ const emit = defineEmits<{
     :body-text-formats="module.bodyTextFormats"
     :editor-toolbar="module.editorToolbar"
     :more-features-settings="module.moreFeaturesSettings"
-    :workspace-agent-settings="module.workspaceAgentSettings"
-    :creative-plot-stages="module.creativePlotStages"
-    :long-agent-settings="module.longAgentSettings"
-    :workspace-agent-loading="module.workspaceAgentLoading"
-    :workspace-agent-saving="module.workspaceAgentSaving"
-    :long-agent-loading="module.longAgentLoading"
-    :long-agent-saving="module.longAgentSaving"
-    :long-agent-error="module.longAgentError"
     :library-agent-settings="module.libraryAgentSettings"
     :library-agent-loading="module.libraryAgentLoading"
     :library-agent-saving="module.libraryAgentSaving"
@@ -217,9 +204,6 @@ const emit = defineEmits<{
     @update-body-text-format="emit('updateBodyTextFormat', $event)"
     @update-editor-toolbar="emit('updateEditorToolbar', $event)"
     @update-more-features="emit('updateMoreFeatures', $event)"
-    @save-workspace-agents="emit('saveWorkspaceAgents', $event)"
-    @retry-long-agents="emit('retryLongAgents')"
-    @save-long-agents="emit('saveLongAgents', $event)"
     @save-library-agents="emit('saveLibraryAgents', $event)"
     @reset-library-agent="emit('resetLibraryAgent', $event)"
     @load-model-usage="emit('loadModelUsage', $event)"

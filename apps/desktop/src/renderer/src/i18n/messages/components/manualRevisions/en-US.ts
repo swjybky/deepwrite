@@ -1,6 +1,7 @@
 export default {
   toolbar: "Revision Records",
   start: "Start Manual Recording",
+  emptyDocument: "Add some text before you start recording edits.",
   saveCurrent: "Save Edits",
   discardCurrent: "Discard Recording",
   suspended: "Recording “{title}”",
