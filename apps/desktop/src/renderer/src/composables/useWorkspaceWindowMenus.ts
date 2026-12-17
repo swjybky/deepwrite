@@ -11,7 +11,18 @@ export function useWorkspaceWindowMenus(actions: WorkspaceWindowActions) {
     if (menus) menus.value = null;
   });
   return (event: KeyboardEvent): void => {
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented || event.isComposing) return;
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      event.shiftKey &&
+      !event.altKey &&
+      event.key.toLowerCase() === "g" &&
+      actions.canToggleWorkGraph?.()
+    ) {
+      event.preventDefault();
+      actions.toggleWorkGraph?.();
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
       event.preventDefault();
       actions.create();

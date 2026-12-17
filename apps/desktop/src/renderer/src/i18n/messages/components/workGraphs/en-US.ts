@@ -137,5 +137,12 @@ export default {
   noHistory: "No snapshots",
   sceneCount: "{count} scenes",
   relation: "Relationship",
-  details: "Details"
+  details: "Details",
+  toggleOpenTooltip:
+    "Work Graphs (⌘/Ctrl+Shift+G; Shift+click or right-click to pop out)",
+  toggleOpenPendingTooltip:
+    "Work Graphs · Pending update (⌘/Ctrl+Shift+G; Shift+click or right-click to pop out)",
+  toggleCloseTooltip: "Close Work Graphs (⌘/Ctrl+Shift+G or Esc)",
+  toggleClosePendingTooltip:
+    "Close Work Graphs · Pending update (⌘/Ctrl+Shift+G or Esc)"
 };

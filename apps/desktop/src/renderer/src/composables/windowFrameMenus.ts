@@ -17,6 +17,8 @@ export interface WorkspaceWindowActions {
   rightCollapsed(): boolean;
   toggleRight(): void;
   canToggleRight(): boolean;
+  canToggleWorkGraph?(): boolean;
+  toggleWorkGraph?(): void;
   escape(): void;
 }
 export const windowFrameMenusKey: InjectionKey<

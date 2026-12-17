@@ -40,6 +40,7 @@ import { useWebSearchStatusStore } from "../stores/webSearchStatus";
 import { useConversationTurnNavigator } from "../composables/useConversationTurnNavigator";
 import AppIcon from "./AppIcon.vue";
 import ConversationHistoryMenu from "./ConversationHistoryMenu.vue";
+import WorkGraphToggleButton from "./work-graphs/WorkGraphToggleButton.vue";
 import AgentActivityFloatPanel from "./AgentActivityFloatPanel.vue";
 import AgentUserInputCard from "./AgentUserInputCard.vue";
 import AgentWriteApprovalCard from "./AgentWriteApprovalCard.vue";
@@ -343,6 +344,7 @@ const {
         </div>
       </div>
       <div class="conversation-header-actions">
+        <WorkGraphToggleButton />
         <ConversationHistoryMenu
           :conversation-history="conversationHistory"
           :current-session-id="currentSessionId"

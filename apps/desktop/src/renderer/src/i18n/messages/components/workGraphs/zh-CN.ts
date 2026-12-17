@@ -137,5 +137,11 @@ export default {
   noHistory: "暂无快照",
   sceneCount: "{count}场",
   relation: "关系",
-  details: "详情"
+  details: "详情",
+  toggleOpenTooltip: "作品图谱（⌘/Ctrl+Shift+G，Shift+点击或右键浮窗打开）",
+  toggleOpenPendingTooltip:
+    "作品图谱 · 有待确认更新（⌘/Ctrl+Shift+G，Shift+点击或右键浮窗打开）",
+  toggleCloseTooltip: "关闭作品图谱（⌘/Ctrl+Shift+G 或 Esc）",
+  toggleClosePendingTooltip:
+    "关闭作品图谱 · 有待确认更新（⌘/Ctrl+Shift+G 或 Esc）"
 };

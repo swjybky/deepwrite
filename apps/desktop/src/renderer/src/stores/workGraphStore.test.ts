@@ -5,7 +5,10 @@ import {
   type WorkGraphDocument,
   type WorkGraphBookRef
 } from "@deepwrite/contracts/renderer";
-import { isGraphViewTabAllowedForDocument as allowed } from "../utils/workGraphView";
+import {
+  isGraphViewTabAllowedForDocument as allowed,
+  resolveWorkGraphQuickTarget
+} from "../utils/workGraphView";
 import { useWorkGraphStore } from "./workGraphStore";
 import zh from "../i18n/messages/components/workGraphs/zh-CN";
 import en from "../i18n/messages/components/workGraphs/en-US";
@@ -215,5 +218,174 @@ describe("work graphs", () => {
       expect(zh[key].match(/\{\w+\}/g)?.sort()).toEqual(
         en[key].match(/\{\w+\}/g)?.sort()
       );
+  });
+  it("opens floating graphs directly on a cold store and tracks pending patches", async () => {
+    const { store, doc, manifest } = setup();
+    manifest.graphs[0]!.hasPendingPatch = true;
+    await store.refreshCounts(book);
+    expect(store.hasPendingPatchForBook(book.projectId)).toBe(true);
+    expect(store.hasPendingPatchForBook("other-book")).toBe(false);
+    await store.openFloatingGraph(book, {
+      kind: "character_relation",
+      locateLabel: "A"
+    });
+    expect(store.standaloneOpen).toBe(false);
+    expect(store.floatingGraph).toEqual({ book, graphId: doc.id });
+    expect(store.focusNodeId).toBe("a");
+    store.closeFloating();
+    expect(store.floatingGraph).toBeNull();
+    manifest.graphs[0]!.hasPendingPatch = false;
+    await store.refreshCounts(book);
+    expect(store.hasPendingPatchForBook(book.projectId)).toBe(false);
+  });
+  it("resolves smart work graph quick-entry targets and hides unsupported genres", () => {
+    expect(
+      resolveWorkGraphQuickTarget({
+        activeFeature: "long-workspace",
+        longBookId: "long-1",
+        longSelection: {
+          key: "character-group:protagonist",
+          characterId: "char-1",
+          title: "林雾"
+        }
+      })
+    ).toEqual({
+      book: { projectType: "long", projectId: "long-1" },
+      options: {
+        kind: "character_relation",
+        locateEntityId: "char-1",
+        locateLabel: "林雾"
+      }
+    });
+    expect(
+      resolveWorkGraphQuickTarget({
+        activeFeature: "long-workspace",
+        longBookId: "long-1",
+        longSelection: {
+          key: "worldbuilding:world_factions",
+          worldbuildingItemId: "fac-1",
+          title: "白塔"
+        }
+      })
+    ).toEqual({
+      book: { projectType: "long", projectId: "long-1" },
+      options: {
+        kind: "faction_relation",
+        locateEntityId: "fac-1",
+        locateLabel: "白塔"
+      }
+    });
+    expect(
+      resolveWorkGraphQuickTarget({
+        activeFeature: "long-workspace",
+        longBookId: "long-1",
+        longSelection: { key: "worldbuilding:world_geography" }
+      })
+    ).toEqual({
+      book: { projectType: "long", projectId: "long-1" },
+      options: { kind: "world_map" }
+    });
+    expect(
+      resolveWorkGraphQuickTarget({
+        activeFeature: "long-workspace",
+        longBookId: "long-1",
+        longSelection: { key: "chapter:ch-1" }
+      })
+    ).toEqual({
+      book: { projectType: "long", projectId: "long-1" },
+      options: {}
+    });
+    expect(
+      resolveWorkGraphQuickTarget({
+        activeFeature: "conversation",
+        document: {
+          domain: "creation",
+          workspaceType: "short",
+          workspaceId: "short-1",
+          stageId: "character_design",
+          characterItemId: "char-2",
+          title: "沈青"
+        }
+      })
+    ).toEqual({
+      book: { projectType: "short", projectId: "short-1" },
+      options: {
+        kind: "character_relation",
+        locateEntityId: "char-2",
+        locateLabel: "沈青"
+      }
+    });
+    expect(
+      resolveWorkGraphQuickTarget({
+        activeFeature: "conversation",
+        document: {
+          domain: "creation",
+          workspaceType: "script",
+          workspaceId: "script-1",
+          stageId: "worldbuilding"
+        }
+      })
+    ).toEqual({
+      book: { projectType: "script", projectId: "script-1" },
+      options: { kind: "world_map" }
+    });
+    expect(
+      resolveWorkGraphQuickTarget({
+        activeFeature: "conversation",
+        document: {
+          domain: "creation",
+          workspaceType: "short",
+          workspaceId: "short-1",
+          stageId: "draft",
+          draftFileKind: "body"
+        }
+      })
+    ).toEqual({
+      book: { projectType: "short", projectId: "short-1" },
+      options: {}
+    });
+    for (const doc of [
+      {
+        domain: "creation",
+        workspaceType: "academic",
+        workspaceId: "acad-1"
+      },
+      {
+        domain: "creation",
+        workspaceType: "wemedia",
+        workspaceId: "wm-1"
+      },
+      {
+        domain: "creation",
+        workspaceType: "mystery",
+        workspaceId: "mys-1"
+      },
+      {
+        domain: "skill",
+        workspaceType: "short",
+        workspaceId: "short-1"
+      },
+      {
+        domain: "creation",
+        workspaceType: "short"
+      }
+    ]) {
+      expect(
+        resolveWorkGraphQuickTarget({
+          activeFeature: "conversation",
+          document: doc
+        })
+      ).toBeNull();
+    }
+    expect(
+      resolveWorkGraphQuickTarget({
+        activeFeature: "mystery-workspace",
+        document: {
+          domain: "creation",
+          workspaceType: "short",
+          workspaceId: "short-1"
+        }
+      })
+    ).toBeNull();
   });
 });

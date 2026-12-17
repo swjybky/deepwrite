@@ -4208,6 +4208,7 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb {
 }
 .desktop-shell.is-editor-agent-layout > .work-graph-standalone {
   grid-column: 2;
+  border-left: 0;
 }
 .desktop-shell.graph-wide.is-editor-agent-layout {
   --right-pane-width: min(32vw, 410px) !important;

@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { useWorkGraphStore } from "./stores/workGraphStore";
 import {
+  graphQuickEntryKey,
   graphRebuildKey,
   graphJumpKey,
   graphTreeKey,
-  graphStoreKey
+  graphStoreKey,
+  resolveWorkGraphQuickTarget,
+  type WorkGraphOpenMode
 } from "./utils/workGraphView";
 import { uiStorage } from "./utils/uiStorage";
 import { deepwriteApi } from "./api/deepwrite";
@@ -2313,6 +2316,78 @@ const approvalNavigation = useLazyApprovalNavigationCoordinator({
 const navigateToApprovalTarget = approvalNavigation.navigateToTarget;
 const graphs = useWorkGraphStore();
 provide(graphStoreKey, graphs);
+const activeWorkGraphTarget = computed(() =>
+  resolveWorkGraphQuickTarget({
+    activeFeature: activeFeature.value,
+    longBookId: activeLongBookId.value ?? undefined,
+    longSelection: activeLongSelection.value,
+    document: activeDocument.value
+  })
+);
+const isSameWorkGraphBook = (
+  left: { projectType: string; projectId: string } | null | undefined,
+  right: { projectType: string; projectId: string }
+): boolean =>
+  Boolean(
+    left &&
+    left.projectId === right.projectId &&
+    left.projectType === right.projectType
+  );
+const workGraphQuickAvailable = computed(() =>
+  Boolean(activeWorkGraphTarget.value)
+);
+const workGraphQuickOpen = computed(() => {
+  const target = activeWorkGraphTarget.value;
+  if (!target) return false;
+  if (
+    (graphs.standaloneOpen || graphs.inlineOpen) &&
+    (!graphs.book || isSameWorkGraphBook(graphs.book, target.book))
+  ) {
+    return true;
+  }
+  return isSameWorkGraphBook(graphs.floatingGraph?.book, target.book);
+});
+const workGraphQuickHasPendingPatch = computed(() =>
+  graphs.hasPendingPatchForBook(activeWorkGraphTarget.value?.book.projectId)
+);
+function toggleWorkGraph(mode: WorkGraphOpenMode = "docked"): void {
+  const target = activeWorkGraphTarget.value;
+  if (!target) return;
+  const dockedOpen =
+    (graphs.standaloneOpen || graphs.inlineOpen) &&
+    (!graphs.book || isSameWorkGraphBook(graphs.book, target.book));
+  const floatingOpen = isSameWorkGraphBook(
+    graphs.floatingGraph?.book,
+    target.book
+  );
+  if (mode === "floating") {
+    if (floatingOpen) {
+      graphs.closeFloating();
+      return;
+    }
+    if (dockedOpen) {
+      graphs.openFloating();
+      return;
+    }
+    void graphs.openFloatingGraph(target.book, target.options);
+    return;
+  }
+  if (dockedOpen) {
+    graphs.closeStandalone();
+    return;
+  }
+  if (floatingOpen) {
+    graphs.closeFloating();
+    return;
+  }
+  void graphs.openGraphWorkspace(target.book, target.options);
+}
+provide(graphQuickEntryKey, {
+  available: workGraphQuickAvailable,
+  open: workGraphQuickOpen,
+  hasPendingPatch: workGraphQuickHasPendingPatch,
+  toggle: toggleWorkGraph
+});
 const WorkGraphWorkspace = defineAsyncComponent(
   () => import("./components/work-graphs/WorkGraphWorkspace.vue")
 );
@@ -2714,7 +2789,15 @@ const handleGlobalKeydown = useWorkspaceWindowMenus({
     rightCollapsed.value = !rightCollapsed.value;
   },
   canToggleRight: () => currentView.value === "workspace",
+  canToggleWorkGraph: () =>
+    currentView.value === "workspace" && workGraphQuickAvailable.value,
+  toggleWorkGraph: () => toggleWorkGraph("docked"),
   escape: () => {
+    const hadOverlay =
+      Boolean(workspaceDialogModule.value) ||
+      Boolean(bookBindingsTarget.value) ||
+      chatAssistant.visible.value ||
+      currentView.value === "settings";
     closeCreateBookDialog();
     bookTransferDialogMode.value = null;
     libraryProjectDialog.value = null;
@@ -2723,6 +2806,11 @@ const handleGlobalKeydown = useWorkspaceWindowMenus({
     closeBookDialog();
     closeShortStructureDialog();
     if (currentView.value === "settings") void featureHost.closeSettings();
+    if (!hadOverlay) {
+      if (graphs.floatingGraph) graphs.closeFloating();
+      else if (graphs.standaloneOpen || graphs.inlineOpen)
+        graphs.closeStandalone();
+    }
   }
 });
 

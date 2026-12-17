@@ -127,7 +127,9 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
         activeDocument.value = null;
         manifest.value = null;
         resetSelection();
-        floatingGraph.value = null;
+        if (floatingGraph.value && !same(floatingGraph.value.book, target)) {
+          floatingGraph.value = null;
+        }
       }
       const result = await refreshCounts(target);
       if (seq !== generation) return;
@@ -227,9 +229,35 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
     floatingGraph.value = { book: current(), graphId: activeGraphId.value };
     closeStandalone();
   }
+  async function openFloatingGraph(
+    target: WorkGraphBookRef,
+    options: OpenGraphOptions = {}
+  ) {
+    closeStandalone();
+    floatingGraph.value = {
+      book: copy(target),
+      graphId: options.graphId ?? null
+    };
+    await loadManifest(target, options).catch(report);
+  }
   function closeFloating() {
     floatingGraph.value = null;
     void flushSave().catch(report);
+  }
+  function hasPendingPatchForBook(
+    projectId: string | null | undefined
+  ): boolean {
+    if (!projectId) return false;
+    if (
+      book.value?.projectId === projectId &&
+      Boolean(activeDocument.value?.pendingPatch)
+    ) {
+      return true;
+    }
+    return (
+      graphCounts.get(projectId)?.some((entry) => entry.hasPendingPatch) ??
+      false
+    );
   }
   async function selectGraph(graphId: string) {
     const filterStage = pendingRequest.value.filterStage;
@@ -384,7 +412,9 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
     openGraphWorkspace,
     closeStandalone,
     openFloating,
+    openFloatingGraph,
     closeFloating,
+    hasPendingPatchForBook,
     selectGraph,
     createGraph,
     saveDocumentDebounced,
