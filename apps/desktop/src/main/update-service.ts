@@ -3,6 +3,7 @@ import {
   autoUpdater as nativeAutoUpdater,
   type ProgressInfo
 } from "electron-updater";
+import type { Sparkle } from "electron-release-kit/main";
 import {
   UPDATE_MANIFEST_URL,
   UpdateManifestSchema,
@@ -26,6 +27,11 @@ export interface UpdateServiceOptions {
   installMarkerPath: string;
   /** Resolves false when the user would rather not install yet. */
   confirmInstall(): Promise<boolean>;
+  /**
+   * macOS only: Sparkle then owns download, verification and install, and
+   * electron-updater is never driven. Absent on Windows and Linux.
+   */
+  sparkle?: Sparkle;
 }
 
 function errorMessage(error: unknown): string {
@@ -93,6 +99,69 @@ export class UpdateService {
         message: errorMessage(error)
       });
     });
+    const sparkle = options.sparkle;
+    if (sparkle) {
+      sparkle.on("found", () => {
+        this.patchState({
+          status: "downloading",
+          canDownload: false,
+          canInstall: false,
+          message: "已在系统更新窗口中找到新版本，请在其中安装。"
+        });
+      });
+      sparkle.on("not-found", () => {
+        this.replaceState({
+          status: "not-available",
+          currentVersion: app.getVersion(),
+          releaseNotes: [],
+          mandatory: false,
+          canDownload: false,
+          canInstall: false,
+          message: "当前已是最新版本。"
+        });
+      });
+      sparkle.on("downloaded", () => {
+        this.patchState({
+          status: "downloaded",
+          percent: 100,
+          canDownload: false,
+          canInstall: false,
+          message: "新版本已下载，请在系统更新窗口中安装。"
+        });
+      });
+      // Synchronous bookkeeping only: Sparkle terminates the app right after.
+      sparkle.on("will-install", (event) => {
+        this.recordInstall(event.version);
+        this.patchState({
+          status: "installing",
+          canDownload: false,
+          canInstall: false,
+          message: "正在安全退出并准备安装，请稍候…"
+        });
+      });
+      sparkle.on("cycle-finished", (event) => {
+        if (this.state.status === "installing") return;
+        if (event.message) {
+          this.patchState({
+            status: "error",
+            canDownload: true,
+            canInstall: false,
+            message: event.signature
+              ? `更新包未通过签名校验，已拒绝安装。${event.message}`
+              : event.message
+          });
+        } else if (["downloading", "downloaded"].includes(this.state.status)) {
+          // Postponed or skipped in Sparkle's window; nothing was installed.
+          this.patchState({
+            status: "available",
+            percent: undefined,
+            canDownload: true,
+            canInstall: false,
+            message: "发现新版本，可以开始后台下载。"
+          });
+        }
+      });
+    }
   }
 
   getState(): UpdateState {
@@ -177,6 +246,23 @@ export class UpdateService {
           ? "发现新版本，可以开始后台下载。"
           : "开发模式只能检查更新，请使用安装后的测试包验证下载和安装。"
       };
+      if (this.options.sparkle) {
+        // macOS: Sparkle downloads, verifies and installs, because Squirrel.Mac
+        // cannot install these builds. A build whose Sparkle failed to start
+        // offers the release page instead of falling back to electron-updater.
+        const packaged = app.isPackaged;
+        const usable = packaged && this.options.sparkle.available;
+        return this.replaceState({
+          ...availableState,
+          ...(!packaged ? { status: "unsupported" as const } : {}),
+          canDownload: usable,
+          message: !packaged
+            ? availableState.message
+            : usable
+              ? "发现新版本，点击下载后会打开系统更新窗口。"
+              : "此版本无法在应用内安装更新，请前往发布页手动下载。"
+        });
+      }
       if (!app.isPackaged) {
         return this.replaceState({ ...availableState, status: "unsupported" });
       }
@@ -236,6 +322,22 @@ export class UpdateService {
     if (!this.manifest || !this.state.canDownload) {
       throw new Error("请先检查更新，再开始下载。");
     }
+    if (this.options.sparkle) {
+      // Opens Sparkle's own window, which carries on through the relaunch.
+      if (!this.options.sparkle.checkForUpdates()) {
+        throw new Error("系统更新窗口正忙，请稍后再试。");
+      }
+      return this.patchState({
+        status: "downloading",
+        percent: undefined,
+        transferred: undefined,
+        total: undefined,
+        bytesPerSecond: undefined,
+        canDownload: false,
+        canInstall: false,
+        message: "正在系统更新窗口中下载新版本…"
+      });
+    }
     this.patchState({
       status: "downloading",
       percent: 0,
@@ -285,7 +387,33 @@ export class UpdateService {
     return expected;
   }
 
+  /**
+   * Sparkle only: the app declined to quit, typically because a save was
+   * cancelled. The downloaded update still installs when the app next quits,
+   * so the user may also start again from here.
+   */
+  sparkleInstallCancelled(): void {
+    if (!this.options.sparkle || this.state.status !== "installing") return;
+    try {
+      // No installer will start now: drop the marker that would read as a
+      // failed update at the next launch.
+      takeUpdateInstallMarker(this.options.installMarkerPath);
+    } catch {
+      // A missing marker is fine.
+    }
+    this.patchState({
+      status: "available",
+      percent: undefined,
+      canDownload: true,
+      canInstall: false,
+      message: "已取消本次安装。新版本已经下载，下次退出应用时会自动安装。"
+    });
+  }
+
   async install(): Promise<void> {
+    if (this.options.sparkle) {
+      throw new Error("请在系统更新窗口中安装更新。");
+    }
     if (this.state.status !== "downloaded") {
       throw new Error("更新尚未下载完成。");
     }
@@ -316,16 +444,19 @@ export class UpdateService {
     }
   }
 
+  /** Written just before the installer starts; the next app start reads it. */
+  private recordInstall(version: string): void {
+    try {
+      writeUpdateInstallMarker(this.options.installMarkerPath, version);
+    } catch {
+      console.warn("DeepWrite could not record the update being installed.");
+    }
+  }
+
   quitAndInstall(): void {
+    if (this.options.sparkle) return;
     if (this.state.latestVersion) {
-      try {
-        writeUpdateInstallMarker(
-          this.options.installMarkerPath,
-          this.state.latestVersion
-        );
-      } catch {
-        console.warn("DeepWrite could not record the update being installed.");
-      }
+      this.recordInstall(this.state.latestVersion);
     }
     autoUpdater.quitAndInstall(false, true);
   }

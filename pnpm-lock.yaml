@@ -251,6 +251,9 @@ importers:
       electron-builder:
         specifier: 'catalog:'
         version: 26.15.3(electron-builder-squirrel-windows@26.15.3)
+      electron-release-kit:
+        specifier: 1.8.0
+        version: 1.8.0
       electron-updater:
         specifier: 'catalog:'
         version: 6.6.2
@@ -1977,6 +1980,11 @@ packages:
   electron-publish@26.15.3:
     resolution: {integrity: sha512-g/2bn8YTavY4cuS5F+jOS7zmZbXXBV8KZ8yHKfJjFPoKtzBqrpCdNPxBd3tqdBwP7BVd0lGzf7Bk2s0KesWZ4Q==}
 
+  electron-release-kit@1.8.0:
+    resolution: {integrity: sha512-21Xc2BOsQi+ENr/NdwIOhF9eQ920/jMRAcqEMID+H4t2W45EfDLh3v4/8RTXhocNhU/GqOA5y9x5QoMI7dk+iA==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   electron-to-chromium@1.5.392:
     resolution: {integrity: sha512-1yQq3VQCZRwsnYc67Oc+1fge6Lwtn0hzi6zmEVkB61Zx21kTbwJAW4dFLadl5Rc1tKhG/kSpYXnfiAhu0f0a1g==}
 
@@ -2493,6 +2501,10 @@ packages:
 
   js-yaml@4.3.0:
     resolution: {integrity: sha512-1td788aAnnZ5qs7V2QIRl1owjtYpbKt749Y3xauqQgwIIGF/xXWz1wMTEBx5O3LK3lXLVuqXPdPxj2BoFHaW9Q==}
+    hasBin: true
+
+  js-yaml@4.3.2:
+    resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
     hasBin: true
 
   jsesc@3.1.0:
@@ -5439,6 +5451,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  electron-release-kit@1.8.0:
+    dependencies:
+      js-yaml: 4.3.2
+
   electron-to-chromium@1.5.392: {}
 
   electron-updater@6.6.2:
@@ -6082,6 +6098,10 @@ snapshots:
   js-tokens@4.0.0: {}
 
   js-yaml@4.3.0:
+    dependencies:
+      argparse: 2.0.1
+
+  js-yaml@4.3.2:
     dependencies:
       argparse: 2.0.1
 
@@ -7143,8 +7163,7 @@ snapshots:
 
   yallist@5.0.0: {}
 
-  yaml@2.9.0:
-    optional: true
+  yaml@2.9.0: {}
 
   yargs-parser@18.1.3:
     dependencies:

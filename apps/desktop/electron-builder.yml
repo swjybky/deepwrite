@@ -12,6 +12,9 @@ files:
 
 asar: true
 beforeBuild: ./scripts/electron-builder-before-build.cjs
+# macOS 专用：打包后由 electron-release-kit 的钩子嵌入 Sparkle，并把更新源地址烙进
+# Info.plist（公钥与地址来自 SPARKLE_* 环境变量）。Win/Linux 上该钩子是空操作。
+afterPack: electron-release-kit/after-pack
 
 extraMetadata:
   homepage: https://github.com/swjybky/deepwrite

@@ -67,6 +67,7 @@ minimumReleaseAgeExclude:
   - "@earendil-works/pi-telemetry@1.7.0"
   - "@openai/codex-sdk@0.177.4"
   - "@openai/codex@0.177.4"
+  - electron-release-kit@1.8.0
 
 # DeepWrite uses the author's existing executables via explicit SDK paths.
 ignoredOptionalDependencies:
