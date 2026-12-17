@@ -6,6 +6,8 @@ import {
   longChapterCharacterStateFileId,
   longChapterFilePath,
   longChapterHandoffFileId,
+  longWorldbuildingItemContentPath,
+  longWorldbuildingItemFileId,
   type CommandEnvelope,
   type CommandResult
 } from "@deepwrite/contracts";
@@ -16,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleLongCoreCommand } from "../../utilities/long-core-commands";
 import { LongWorkspaceService } from "../../utilities/long-workspace-service";
 import { testAppState } from "./external-control.test-support";
+import { longStructurePreviewsFor } from "./long-structure-previews";
 import {
   type getLongStructure,
   type manageLongStructure,
@@ -107,6 +110,10 @@ describe("external long structure tools against the real project service", () =>
     });
   }
 
+  function applyToken({ previewToken }: Preview) {
+    return call<Applied>("manage_long_structure", { previewToken });
+  }
+
   async function mutate(operations: unknown[]) {
     return apply(operations, await preview(operations));
   }
@@ -196,7 +203,128 @@ describe("external long structure tools against the real project service", () =>
   });
 
   afterEach(async () => {
+    longStructurePreviewsFor(state).clear();
     await rm(root, { recursive: true, force: true, maxRetries: 5 });
+  });
+
+  it("creates a worldbuilding item once with just the token, without echoing arrays or nulls", async () => {
+    const categoryId = "world_rules";
+    const id = "worlditem_moon";
+    const item = {
+      id,
+      title: "Moon tides",
+      order: 1,
+      file: createEmptyLongMarkdownFileReference(
+        longWorldbuildingItemFileId(id),
+        longWorldbuildingItemContentPath(categoryId, id),
+        timestamp
+      )
+    };
+    const reviewed = await preview([
+      { type: "worldbuildingItem.create", categoryId, item }
+    ]);
+    expect(reviewed.requiresConfirmation).toBe(false);
+    expect(reviewed.preview.confirmation.impact.deletedFileIds).toEqual([]);
+    expect(reviewed.preview.confirmation.entityChanges).toContainEqual(
+      expect.objectContaining({ id, action: "create", before: null })
+    );
+    expect(Date.parse(reviewed.previewExpiresAt)).toBeGreaterThan(Date.now());
+    // A direct in-process caller may retain and mutate either object.
+    item.title = "Changed by caller";
+    reviewed.preview.confirmation.entityChanges.length = 0;
+    const [first, retry] = await Promise.allSettled([
+      applyToken(reviewed),
+      applyToken(reviewed)
+    ]);
+    expect(first).toMatchObject({
+      status: "fulfilled",
+      value: { workId, impact: { createdEntityIds: [id] } }
+    });
+    expect(retry).toMatchObject({
+      status: "rejected",
+      reason: { code: "external.stale_revision" }
+    });
+    const { workspaceIndex } = await read();
+    expect(
+      workspaceIndex.worldbuilding.find((c) => c.id === categoryId)
+    ).toMatchObject({
+      items: [{ id, title: "Moon tides" }]
+    });
+    expect(broadcastChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("binds the preview to its client, work, operations, timestamp and full impact", async () => {
+    const operations = [
+      {
+        type: "volume.create",
+        volume: { id: volumeId, title: "Second", order: 2, summary: "" }
+      }
+    ];
+    const reviewed = await preview(operations);
+    const { previewToken, updatedAt } = reviewed;
+    const expectedImpact = reviewed.preview.confirmation;
+    const full = {
+      workId,
+      operations,
+      updatedAt,
+      expectedImpact,
+      previewToken
+    };
+    await expect(
+      callExternalControlTool(
+        state,
+        "manage_long_structure",
+        { previewToken },
+        {
+          trash,
+          client: { name: "another-client" }
+        }
+      )
+    ).rejects.toMatchObject({ code: "external.stale_revision" });
+    await expect(
+      call("manage_long_structure", { ...full, previewToken: "unknown" })
+    ).rejects.toMatchObject({ code: "external.stale_revision" });
+    for (const mismatch of [
+      { workId: "longbook_other" },
+      { operations: [{ type: "volume.delete", id: volumeId }] },
+      { updatedAt: "2000-01-01T00:00:00.000Z" },
+      { expectedImpact: { ...expectedImpact, entityChanges: [] } }
+    ]) {
+      await expect(
+        call("manage_long_structure", { ...full, ...mismatch })
+      ).rejects.toMatchObject({ code: "external.invalid_input" });
+    }
+    expect(broadcastChange).not.toHaveBeenCalled();
+    await expect(call("manage_long_structure", full)).resolves.toMatchObject({
+      impact: { createdEntityIds: [volumeId] }
+    });
+  });
+
+  it("keeps the token through a busy editor and restores a token-approved deletion", async () => {
+    await createStructure();
+    const reviewed = await preview([
+      { type: "event.delete", id: eventId },
+      { type: "volume.delete", id: volumeId }
+    ]);
+    expect(reviewed.requiresConfirmation).toBe(true);
+    dirty = true;
+    await expect(applyToken(reviewed)).rejects.toMatchObject({
+      code: "external.busy"
+    });
+    dirty = false;
+    const result = await applyToken(reviewed);
+    expect(result.impact.deletedEntityIds).toContain(chapterId);
+    expect(result.restorePoint?.id).toMatch(/^restore_/u);
+    await call("restore_long_structure", {
+      workId,
+      restorePointId: result.restorePoint!.id
+    });
+    await expect(applyToken(reviewed)).rejects.toMatchObject({
+      code: "external.stale_revision"
+    });
+    expect(
+      (await read()).workspaceIndex.plot.chapterCards.map((c) => c.id)
+    ).toContain(chapterId);
   });
 
   it("creates and updates volumes, plot points, chapter cards and story events", async () => {
@@ -335,6 +463,9 @@ describe("external long structure tools against the real project service", () =>
     ];
     const reviewed = await preview(operations);
     activeRuns = 1;
+    await expect(applyToken(reviewed)).rejects.toMatchObject({
+      code: "external.busy"
+    });
     await expect(apply(operations, reviewed)).rejects.toMatchObject({
       code: "external.busy"
     });
@@ -347,6 +478,9 @@ describe("external long structure tools against the real project service", () =>
       }
     ]);
     await expect(apply(operations, reviewed)).rejects.toMatchObject({
+      code: "external.stale_revision"
+    });
+    await expect(applyToken(reviewed)).rejects.toMatchObject({
       code: "external.stale_revision"
     });
     expect(

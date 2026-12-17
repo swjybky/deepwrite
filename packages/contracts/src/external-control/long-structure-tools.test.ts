@@ -22,7 +22,31 @@ describe("external long structure inputs", () => {
     }
   });
 
-  it("requires exact preview impact and rejects raw core write fields", () => {
+  it("publishes a flat token input and keeps legacy copies opaque to clients", () => {
+    const schema = z.toJSONSchema(ExternalManageLongStructureInputSchema, {
+      io: "input"
+    });
+    expect(schema).toMatchObject({
+      type: "object",
+      properties: {
+        previewToken: { type: "string" },
+        operations: { type: "array", items: { type: "object" } },
+        expectedImpact: { type: "object" }
+      }
+    });
+    expect(schema.required ?? []).toEqual([]);
+    expect(JSON.stringify(schema)).not.toMatch(/"oneOf"|"anyOf"|"\$ref"/u);
+    const parse = (input: unknown) =>
+      ExternalManageLongStructureInputSchema.safeParse(input).success;
+    expect(parse({ previewToken: "token" })).toBe(true);
+    expect(parse({})).toBe(false);
+    expect(parse({ previewToken: "" })).toBe(false);
+    expect(parse({ previewToken: "token", documentWrites: [] })).toBe(false);
+    expect(parse({ previewToken: "token", operations: [{}] })).toBe(false);
+    expect(parse({ previewToken: "token", expectedImpact: {} })).toBe(false);
+  });
+
+  it("requires exact legacy preview impact and rejects raw core write fields", () => {
     const input = {
       workId: "longbook_test",
       operations: [{ type: "volume.delete", id: "volume_test" }]

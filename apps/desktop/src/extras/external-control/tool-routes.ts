@@ -83,6 +83,7 @@ import {
   manageLongStructure,
   restoreLongStructure
 } from "./long-structure-tools";
+import { longStructurePreviewsFor } from "./long-structure-previews";
 import { createCatalogItem, createLongItem } from "./create-item-tools";
 import {
   getWorkContext,
@@ -122,6 +123,7 @@ export interface ExternalControlAppState {
 export interface ExternalControlCallScope {
   trash: TrashStore;
   client: ExternalControlClient;
+  remotePreviewOwner?: string;
   guard?: () => void;
   signal?: AbortSignal;
   beforeRestart?: () => Promise<void>;
@@ -204,6 +206,13 @@ export async function callExternalControlTool(
     );
   }
   const input = <T>() => parseInput<T>(tool, rawArguments);
+  const longPreviews = () =>
+    longStructurePreviewsFor(owner).forClient(
+      scope.remotePreviewOwner === undefined
+        ? `local:${scope.client.name}`
+        : `remote:${scope.remotePreviewOwner}`,
+      state.dataDirectory()
+    );
   const dispatch = async (): Promise<unknown> => {
     guard?.();
     if (scope.beforeDispatch) {
@@ -241,12 +250,14 @@ export async function callExternalControlTool(
       case "preview_long_structure":
         return previewLongStructure(
           mutation,
-          input<ExternalPreviewLongStructureInput>()
+          input<ExternalPreviewLongStructureInput>(),
+          longPreviews()
         );
       case "manage_long_structure":
         return manageLongStructure(
           mutation,
-          input<ExternalManageLongStructureInput>()
+          input<ExternalManageLongStructureInput>(),
+          longPreviews()
         );
       case "restore_long_structure":
         return restoreLongStructure(
