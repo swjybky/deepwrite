@@ -8,6 +8,7 @@ import {
   SUBAGENT_TASK_BATCH_MAX_COUNT
 } from "@deepwrite/contracts";
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
+import { isRecord } from "@deepwrite/shared";
 import { StringEnum } from "./string-enum";
 import { Type, type Static } from "typebox";
 import { piStrictToolSampling } from "./pi-tool-schema";
@@ -33,7 +34,7 @@ import {
   SUBAGENT_TASK_MAX_LENGTH
 } from "./subagent-task-plan";
 import { createSubagentWriteLock } from "./subagent-write-lock";
-import { DW_REF_PREFIX } from "./subagent-dw-preset-world";
+import { DW_REF_PREFIX, emptyDwPresetFields } from "./subagent-dw-preset-world";
 import type {
   BuildSpawnSubagentToolInput,
   RuntimeSubagentDefinition,
@@ -119,12 +120,15 @@ function spawnParameters(definitions: readonly RuntimeSubagentDefinition[]) {
         )
       }
     : {};
-  const dwPreset = definitions.some((definition) => definition.dwPreset)
-    ? dwPresetParameters()
-    : {};
-  return Type.Object({
-    tasks: Type.Array(
-      Type.Object({
+  const plain = definitions
+    .filter((member) => !member.dwPreset)
+    .map((member) => member.id);
+  const presets = definitions
+    .filter((member) => member.dwPreset)
+    .map((member) => member.id);
+  const task = (ids: string[], preset: boolean) =>
+    Type.Object(
+      {
         key: Type.Optional(
           Type.String({
             ...taskKey,
@@ -132,7 +136,7 @@ function spawnParameters(definitions: readonly RuntimeSubagentDefinition[]) {
               "任务标识，供 depends_on 引用；不填时按位置自动编为 t1、t2……"
           })
         ),
-        subagent_id: StringEnum(definitions.map((definition) => definition.id)),
+        subagent_id: StringEnum(ids),
         task: Type.String({
           minLength: 1,
           maxLength: SUBAGENT_TASK_MAX_LENGTH
@@ -141,13 +145,27 @@ function spawnParameters(definitions: readonly RuntimeSubagentDefinition[]) {
           Type.Array(taskKey, { description: "必须先完成的任务 key。" })
         ),
         ...drawVariants,
-        ...dwPreset
-      }),
+        ...(preset ? dwPresetParameters() : {})
+      },
+      { additionalProperties: false }
+    );
+  // Keep preset-only fields out of the ordinary task schema, even if a
+  // gateway makes every property of an object mandatory.
+  const items =
+    plain.length && presets.length
+      ? Type.Union([task(plain, false), task(presets, true)])
+      : presets.length
+        ? task(presets, true)
+        : task(plain, false);
+  const parameters = Type.Object({
+    tasks: Type.Array(
+      items,
       // The count limit is checked at execution (planSubagentTasks): a schema
       // `maxItems` would reject the whole call before any task ran.
       { minItems: 1 }
     )
   });
+  return { parameters, plainIds: new Set(plain) };
 }
 
 function spawnDescription(
@@ -181,7 +199,7 @@ function spawnDescription(
       : []),
     ...(definitions.some((definition) => definition.dwPreset)
       ? [
-          "带［DW 预设］标记的成员只接受 world、mode、variants：world 是交给它的世界包，其余成员不接受这三个字段。"
+          "只有带［DW 预设］标记的成员可以使用 world、mode、variants。给普通成员派任务时省略这三个字段，把背景和要求写进 task。"
         ]
       : []),
     "用户消息里写作 #成员名 的是点名：对应工作必须交给该成员，不要自己做或改派他人。",
@@ -198,47 +216,41 @@ function spawnDescription(
   ].join("\n");
 }
 
-/** Drops `write_scope`, which earlier versions of this tool accepted. */
-function withoutLegacyWriteScope(tasks: unknown): unknown {
-  if (!Array.isArray(tasks)) return tasks;
-  return tasks.map((task: unknown) => {
-    if (typeof task !== "object" || task === null || !("write_scope" in task)) {
-      return task;
-    }
-    const { write_scope: _legacy, ...rest } = task as Record<string, unknown>;
-    return rest;
-  });
-}
-
-function withListWorldFields(tasks: unknown): unknown {
-  if (!Array.isArray(tasks)) return tasks;
-  return tasks.map((task: unknown) => {
-    const world =
-      typeof task === "object" && task !== null
-        ? (task as { world?: unknown }).world
-        : undefined;
-    if (typeof world !== "object" || world === null) return task;
-    return {
-      ...(task as object),
-      world: Object.fromEntries(
-        Object.entries(world).map(([field, value]) => [
-          field,
-          typeof value === "string" ? [value] : value
-        ])
-      )
-    };
-  });
+function normalizeSpawnTask(value: unknown, plainIds: ReadonlySet<string>) {
+  if (!isRecord(value)) return value;
+  const { write_scope: _legacy, ...task } = value;
+  if (
+    typeof task.subagent_id === "string" &&
+    plainIds.has(task.subagent_id) &&
+    emptyDwPresetFields(task)
+  ) {
+    delete task.mode;
+    delete task.variants;
+    delete task.world;
+  }
+  if (isRecord(task.world)) {
+    task.world = Object.fromEntries(
+      Object.entries(task.world).map(([field, entry]) => [
+        field,
+        typeof entry === "string" ? [entry] : entry
+      ])
+    );
+  }
+  return task;
 }
 
 /** Older conversations called the tool with one flat task or `write_scope`. */
-function normalizeSpawnArguments(args: unknown): unknown {
+function normalizeSpawnArguments(
+  args: unknown,
+  plainIds: ReadonlySet<string>
+): unknown {
   if (typeof args !== "object" || args === null) return args;
   if ("tasks" in args) {
     return {
       ...args,
-      tasks: withListWorldFields(
-        withoutLegacyWriteScope((args as { tasks: unknown }).tasks)
-      )
+      tasks: Array.isArray(args.tasks)
+        ? args.tasks.map((task: unknown) => normalizeSpawnTask(task, plainIds))
+        : args.tasks
     };
   }
   const legacy = args as Record<string, unknown>;
@@ -299,7 +311,7 @@ export function buildSpawnSubagentTool(
     ? (input.maxConcurrency ?? SUBAGENT_PARALLEL_MAX_CONCURRENCY)
     : 1;
   const workspaceWrites = input.workspaceAccess !== "none";
-  const parameters = spawnParameters(definitions);
+  const { parameters, plainIds } = spawnParameters(definitions);
 
   const tool: AgentTool<typeof parameters, SubagentToolDetails> = {
     name: "spawn_subagent",
@@ -313,11 +325,11 @@ export function buildSpawnSubagentTool(
     parameters,
     ...piStrictToolSampling(parameters),
     prepareArguments: (args) =>
-      normalizeSpawnArguments(args) as Static<typeof parameters>,
+      normalizeSpawnArguments(args, plainIds) as Static<typeof parameters>,
     executionMode: "sequential",
     execute: async (
       parentToolCallId: string,
-      params: Static<typeof parameters>,
+      params,
       signal?: AbortSignal,
       onUpdate?: (partialResult: AgentToolResult<SubagentToolDetails>) => void
     ): Promise<AgentToolResult<SubagentToolDetails>> => {
@@ -328,7 +340,7 @@ export function buildSpawnSubagentTool(
       if ((input.depth ?? 0) !== 0) {
         throw new Error("子智能体不允许递归调用 spawn_subagent。");
       }
-      const normalized = normalizeSpawnArguments(params) as {
+      const normalized = normalizeSpawnArguments(params, plainIds) as {
         tasks?: unknown;
       };
       const tasks = planSubagentTasks(normalized.tasks, definitions);

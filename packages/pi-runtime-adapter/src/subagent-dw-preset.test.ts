@@ -10,6 +10,7 @@ import {
   validateToolArguments,
   type Api,
   type Context,
+  type JsonObject,
   type Model
 } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
@@ -210,7 +211,22 @@ describe("DW preset call arguments", () => {
     expect(declaration).toMatchObject({
       strict: false,
       parameters: {
-        properties: { tasks: { items: { required: ["subagent_id", "task"] } } }
+        properties: {
+          tasks: {
+            items: {
+              anyOf: [
+                {
+                  required: ["subagent_id", "task"],
+                  properties: { subagent_id: { enum: ["plain"] } }
+                },
+                {
+                  required: ["subagent_id", "task"],
+                  properties: { subagent_id: { enum: ["keeper"] } }
+                }
+              ]
+            }
+          }
+        }
       }
     });
 
@@ -231,6 +247,70 @@ describe("DW preset call arguments", () => {
     expect(
       contexts.filter((context) => JSON.stringify(context).includes("沈既白"))
     ).toHaveLength(1);
+  });
+
+  it("accepts empty preset placeholders in ordinary tasks without affecting the preset in the same batch", async () => {
+    const { tool, contexts } = harness({
+      responses: [fauxAssistantMessage("审阅完成"), fauxAssistantMessage(REPLY)]
+    });
+    const review = { key: "check", subagent_id: "plain", task: "审阅" };
+    const prepared = tool.prepareArguments!({
+      tasks: [
+        {
+          ...review,
+          mode: "default",
+          variants: [],
+          world: { rules: [], state: null, previous: [] }
+        },
+        baseTask
+      ]
+    });
+    expect(prepared).toEqual({ tasks: [review, baseTask] });
+    const args = validateToolArguments(tool, {
+      type: "toolCall",
+      id: "parent-call",
+      name: tool.name,
+      arguments: prepared as JsonObject
+    });
+    const { text } = await run(tool, args.tasks);
+    expect(text).toContain("完成 2 个");
+    expect(JSON.stringify(contexts[0])).not.toContain("沈既白");
+    expect(JSON.stringify(contexts[1])).toContain("沈既白");
+    for (const mode of [null, "", "  "]) {
+      expect(
+        tool.prepareArguments!({
+          tasks: [{ ...review, mode, variants: null, world: {} }]
+        })
+      ).toEqual({ tasks: [review] });
+    }
+    const [planned] = planSubagentTasks(
+      [{ ...review, mode: null, variants: {}, world: { characters: [" "] } }],
+      [plainMember, presetMember()]
+    );
+    expect(planned).not.toHaveProperty("dwPreset");
+  });
+
+  it("retains meaningful and malformed preset fields for rejection, including references", () => {
+    const { tool } = harness();
+    for (const extra of [
+      { mode: "default" },
+      { mode: "写正文" },
+      { variants: [{ group: "文笔", variant: null }] },
+      { world: { rules: ["@ref:世界规则"] } },
+      { world: { unknown: [] } }
+    ]) {
+      const task = { subagent_id: "plain", task: "做事", ...extra };
+      const args = tool.prepareArguments!({ tasks: [task] });
+      expect(args).toEqual({ tasks: [task] });
+      expect(() =>
+        validateToolArguments(tool, {
+          type: "toolCall",
+          id: "parent-call",
+          name: tool.name,
+          arguments: args as JsonObject
+        })
+      ).toThrow();
+    }
   });
 
   it("rejects mode, variants and world on a member that is not a preset", () => {
@@ -304,7 +384,7 @@ describe("DW preset call arguments", () => {
           }
         ).properties.tasks.items.properties
       );
-    expect(taskFields([presetMember(), plainMember])).toEqual(
+    expect(taskFields([presetMember()])).toEqual(
       expect.arrayContaining(["mode", "variants", "world"])
     );
     expect(taskFields([plainMember])).not.toContain("world");
