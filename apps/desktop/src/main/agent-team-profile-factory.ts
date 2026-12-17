@@ -15,6 +15,10 @@ function createTeamId(): string {
   return `team_${randomUUID().replaceAll("-", "")}`;
 }
 
+export function defaultAgentTeamId(type: AgentTeamWorkspaceType): string {
+  return `team_default_${type}`;
+}
+
 export function defaultAgentTeamName(
   workspaceType: AgentTeamWorkspaceType
 ): string {
@@ -33,10 +37,21 @@ export function defaultAgentTeamName(
 
 export function createAgentTeamProfile(
   workspaceType: AgentTeamWorkspaceType,
-  name = defaultAgentTeamName(workspaceType),
+  name?: string,
   settings?: AgentTeamProfileSaveInput["settings"]
 ): AgentTeamProfile {
-  const base = { id: createTeamId(), name };
+  // Only the factory seeds share an identity across installations. An explicit
+  // name (including a reused default name) always creates an independent team.
+  const base = {
+    id:
+      name === undefined &&
+      settings === undefined &&
+      workspaceType !== "academic" &&
+      workspaceType !== "mystery"
+        ? defaultAgentTeamId(workspaceType)
+        : createTeamId(),
+    name: name ?? defaultAgentTeamName(workspaceType)
+  };
   if (workspaceType === "short") {
     return {
       ...base,
