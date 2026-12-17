@@ -95,7 +95,12 @@ export function toolCallArgumentsSnapshot(
   if (streamEvent.type === "toolcall_end") {
     return serializedToolArguments(streamEvent.toolCall.arguments);
   }
-  if (streamEvent.type === "toolcall_start") {
+  // Chat Completions streams every argument via deltas. Its mutable start
+  // event can already contain a parsed prefix by the time we observe it.
+  if (
+    streamEvent.type === "toolcall_start" &&
+    streamEvent.partial.api !== "openai-completions"
+  ) {
     return serializedToolArguments(toolCall?.arguments);
   }
   return undefined;
