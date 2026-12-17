@@ -151,10 +151,12 @@ jobs:
             os: macos-15
             script: pack:test:mac:arm64
             heap: 4096
+            arch: arm64
           - id: mac-x64
             os: macos-15-intel
             script: pack:test:mac:x64
             heap: 6144
+            arch: x64
           - id: linux-x64
             os: ubuntu-24.04
             script: pack:test:linux
@@ -166,6 +168,11 @@ jobs:
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
       NODE_OPTIONS: --max-old-space-size=${{ matrix.heap }}
       DEEPWRITE_REQUIRE_RELEASE_CONFIG: "1"
+      # macOS 专用（electron-release-kit 的打包钩子需要）：公钥来自仓库 Variables，更新源与
+      # 下载基址固定为发布域名；私钥只给签名步（见下面 appcast 步骤的 env）。Win/Linux 打包任务忽略这些变量。
+      SPARKLE_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
+      SPARKLE_FEED_URL: "https://update.deepwrite.download/appcast-<arch>.xml"
+      SPARKLE_DOWNLOAD_URL: "https://update.deepwrite.download/releases"
     steps:
       - name: Preserve LF source files on Windows
         if: runner.os == 'Windows'
@@ -228,6 +235,19 @@ jobs:
             unzip -t "$archive"
           done
 
+      - name: Sign Sparkle update feeds
+        if: runner.os == 'macOS'
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          arch="${{ matrix.arch }}"
+          version="${RELEASE_TAG#v}"
+          zip="$(ls apps/desktop/release/DeepWrite-*-mac-${arch}-test.zip)"
+          notes="release-notes-v${version}-mac-${arch}.md"
+          printf '# DeepWrite %s\n\nSee the release page for details.\n' "$version" > "apps/desktop/release/${notes}"
+          node apps/desktop/node_modules/electron-release-kit/cli.mjs appcast "$zip" --notes "apps/desktop/release/${notes}" --base https://update.deepwrite.download/releases
+          ls apps/desktop/release/appcast-*.xml
+
       - name: Keep verified platform installers
         uses: actions/upload-artifact@v6
         with:
@@ -235,6 +255,8 @@ jobs:
           path: |
             apps/desktop/release/DeepWrite-*
             apps/desktop/release/latest*.yml
+            apps/desktop/release/appcast-*.xml
+            apps/desktop/release/release-notes-*.md
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
