@@ -310,9 +310,13 @@ function canRefreshGroup(group: ModelGroup): boolean {
   return group.key === GROUP_OFFICIAL && officialModelRefresh !== null;
 }
 
+function isNativeAgentGroup(key: string): boolean {
+  return key === ANTIGRAVITY_MODEL_GROUP.key || isLocalSdk(key);
+}
+
 function showGroupHeader(group: ModelGroup): boolean {
   if (
-    group.key === ANTIGRAVITY_MODEL_GROUP.key ||
+    isNativeAgentGroup(group.key) ||
     group.key === OFFICIAL_AGENT_MODEL_GROUP.key
   ) {
     return true;
@@ -461,19 +465,25 @@ const webSearchTitle = computed(() => {
 
 const railCategories = computed(() =>
   allGroups.value
-    .filter(({ key }) => key !== ANTIGRAVITY_MODEL_GROUP.key)
+    .filter(({ key }) => !isNativeAgentGroup(key))
     .map((group) => ({
       key: group.key,
       label: group.label,
       provider: group.provider
     }))
 );
-const hasNativeCategory = computed(() =>
-  allGroups.value.some(({ key }) => key === ANTIGRAVITY_MODEL_GROUP.key)
+const nativeRailCategories = computed(() =>
+  allGroups.value
+    .filter(({ key }) => isNativeAgentGroup(key))
+    .map((group) => ({
+      key: group.key,
+      label: group.label,
+      provider: group.provider
+    }))
 );
 
 function resolveInitialCategory(): string {
-  if (hasNativeCategory.value) return CATEGORY_ALL;
+  if (nativeRailCategories.value.length > 0) return CATEGORY_ALL;
   const selected = normalizedOptions.value.find(
     (option) => option.value === props.selectedModelId
   );
@@ -740,26 +750,23 @@ onBeforeUnmount(() => {
       >
         <span class="model-picker-rail-label">{{ category.label }}</span>
       </button>
-      <template v-if="hasNativeCategory">
+      <template v-if="nativeRailCategories.length > 0">
         <div class="model-picker-rail-divider" aria-hidden="true" />
         <button
+          v-for="category in nativeRailCategories"
+          :key="category.key"
           type="button"
           role="tab"
           class="model-picker-rail-btn"
           :class="{
-            'is-active':
-              !isSearching && activeCategory === ANTIGRAVITY_MODEL_GROUP.key
+            'is-active': !isSearching && activeCategory === category.key
           }"
-          :aria-selected="
-            !isSearching && activeCategory === ANTIGRAVITY_MODEL_GROUP.key
-          "
-          :aria-label="ANTIGRAVITY_MODEL_GROUP.label"
-          :title="ANTIGRAVITY_MODEL_GROUP.label"
-          @click="selectCategory(ANTIGRAVITY_MODEL_GROUP.key)"
+          :aria-selected="!isSearching && activeCategory === category.key"
+          :aria-label="category.label"
+          :title="category.label"
+          @click="selectCategory(category.key)"
         >
-          <span class="model-picker-rail-label">{{
-            ANTIGRAVITY_MODEL_GROUP.label
-          }}</span>
+          <span class="model-picker-rail-label">{{ category.label }}</span>
         </button>
       </template>
     </aside>
@@ -828,10 +835,7 @@ onBeforeUnmount(() => {
                 >{{ groupHeaderText(group) }}</span
               >
               <span
-                v-if="
-                  group.key === ANTIGRAVITY_MODEL_GROUP.key ||
-                  isLocalSdk(group.key)
-                "
+                v-if="isNativeAgentGroup(group.key)"
                 class="model-picker-native-label"
                 >{{ antigravityT("nativeAgent") }}</span
               >
