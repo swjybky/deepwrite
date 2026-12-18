@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import { formatError } from "../i18n/errors";
+import { formatError, getErrorPayload } from "../i18n/errors";
 import { deepwriteApi } from "../api/deepwrite";
 import VirtualDirectoryDialog from "./VirtualDirectoryDialog.vue";
 import { vdirT as t } from "./virtualDirectoryLabels";
@@ -28,7 +28,8 @@ async function submit() {
     overview.value = await bridge.setRootPath(value);
     emit("close");
   } catch (cause) {
-    error.value = formatError(cause, t("failed"));
+    error.value =
+      getErrorPayload(cause)?.message ?? formatError(cause, t("failed"));
   } finally {
     directoryBusy.value = false;
   }

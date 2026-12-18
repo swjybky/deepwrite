@@ -56,6 +56,20 @@ it("distinguishes empty, unmanaged and marked directories, including nested git"
   await expect(check(dir)).rejects.toThrow();
   await expect(check(join(dir, "book", "inner"))).rejects.toThrow();
 });
+it("ignores a dotfiles .git folder directly inside home when validating subdirectories", async () => {
+  const fakeHome = join(root, "home");
+  await mkdir(join(fakeHome, ".git"), { recursive: true });
+  const target = join(fakeHome, "Documents", "DeepWrite-Virtual");
+  await expect(
+    validateVirtualDirectoryRoot(target, {
+      installationDirectory: join(root, "app"),
+      userDataPath: join(root, "data"),
+      configurationPath: join(root, "config"),
+      workspaceDirectory: join(root, "work"),
+      home: fakeHome
+    })
+  ).resolves.toBe(target);
+});
 it("does not follow a link to another directory on read or write", async () => {
   const folder = new BookFolder(root);
   await folder.mkdir("other");

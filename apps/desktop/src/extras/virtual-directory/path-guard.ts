@@ -66,11 +66,14 @@ export interface DirectoryLimits {
   workspaceDirectory?: string | null;
   home?: string;
 }
-async function checkAncestors(path: string, git = false) {
+async function checkAncestors(path: string, git = false, stopGitAt?: string) {
+  const stop = stopGitAt ? resolve(stopGitAt) : undefined;
+  let checkGit = git;
   for (let p = path; ; p = dirname(p)) {
     if ((await statPath(p))?.isSymbolicLink())
       throw Error("Symbolic links are not allowed: " + p);
-    if (git && (await statPath(join(p, ".git"))))
+    if (checkGit && stop && relative(stop, p) === "") checkGit = false;
+    if (checkGit && (await statPath(join(p, ".git"))))
       throw Error("Git repository: " + p);
     if (p === dirname(p)) break;
   }
@@ -127,7 +130,7 @@ export async function validateVirtualDirectoryRoot(
     if (other && (await overlapsInstallationDirectory(root, other)))
       throw Error("Directory overlaps a protected path: " + other);
   }
-  await checkAncestors(root, true);
+  await checkAncestors(root, true, limits.home ?? homedir());
   if (await statPath(root)) {
     const actual = await realpath(root);
     if (relative(actual.normalize("NFC"), root.normalize("NFC")))
@@ -228,7 +231,7 @@ export class BookFolder {
     );
   }
 }
-export async function ensureRoot(path: string) {
-  await checkAncestors(path, true);
+export async function ensureRoot(path: string, home = homedir()) {
+  await checkAncestors(path, true, home);
   await mkdir(path, { recursive: true });
 }

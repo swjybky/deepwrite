@@ -1,4 +1,4 @@
-import { formatError } from "../i18n/errors";
+import { formatError, getErrorPayload } from "../i18n/errors";
 import { shallowRef, ref, type InjectionKey } from "vue";
 import type {
   VirtualDirectoryOverview,
@@ -30,7 +30,7 @@ async function request<T>(fn: () => Promise<T>) {
   try {
     return await fn();
   } catch (e) {
-    uiMessage.error(formatError(e, t("failed")));
+    uiMessage.error(getErrorPayload(e)?.message ?? formatError(e, t("failed")));
     return undefined;
   }
 }
@@ -55,7 +55,8 @@ export const chooseRootPath = () => request(() => api().chooseRootPath());
 export const resetRootPath = () => change(() => api().resetRootPath());
 export const toggleIncludeGlobalLibrary = (enabled: boolean) =>
   change(() => api().setIncludeGlobalLibrary(enabled));
-export const addBooks = (ids: string[]) => change(() => api().addBooks(ids));
+export const addBooks = (ids: string[]) =>
+  change(() => api().addBooks([...ids]));
 export const toggleBook = (id: string, enabled: boolean) =>
   change(() => api().setBookEnabled(id, enabled));
 export const removeBook = (id: string) => change(() => api().removeBook(id));

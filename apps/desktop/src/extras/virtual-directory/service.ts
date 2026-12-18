@@ -295,8 +295,9 @@ export class VirtualDirectoryService {
     this.hub.clear();
   }
   private async activate() {
-    await validateVirtualDirectoryRoot(this.root, await this.options.limits());
-    await ensureRoot(this.root);
+    const limits = await this.options.limits();
+    await validateVirtualDirectoryRoot(this.root, limits);
+    await ensureRoot(this.root, limits.home);
     if (this.stopped) return;
     this.ready = true;
     clearInterval(this.timer);
