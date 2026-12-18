@@ -18,7 +18,12 @@ const delegate = z.strictObject({
   subagent_type: z.string(),
   description: z.string(),
   prompt: z.string(),
-  run_in_background: z.boolean().optional()
+  run_in_background: z.boolean().optional(),
+  model: z.string().optional(),
+  effort: z.union([z.string(), z.number()]).optional(),
+  name: z.string().optional(),
+  team_name: z.string().optional(),
+  mode: z.string().optional()
 });
 const qualified = (name: string) => "mcp__" + serverName + "__" + name;
 const same = (a: string[], b: string[]) =>
@@ -90,7 +95,11 @@ export function claudeTools(run?: LocalSdkRun) {
       return denied;
     seen.add(input.tool_use_id);
     const root = !input.agent_id && !input.agent_type;
-    if (input.tool_name === "Agent" && root && !input.mcp_server) {
+    if (
+      (input.tool_name === "Agent" || input.tool_name === "Task") &&
+      root &&
+      !input.mcp_server
+    ) {
       const args = delegate.safeParse(input.tool_input);
       if (!args.success || !members.has(args.data.subagent_type)) return denied;
       const { subagent_type, description, prompt } = args.data;
@@ -221,6 +230,11 @@ export function claudeTools(run?: LocalSdkRun) {
       }
       if (event.type === "system" && event.subtype === "task_started") {
         if (
+          (event.ambient || event.skip_transcript) &&
+          (!event.tool_use_id || !delegations.has(event.tool_use_id))
+        )
+          return;
+        if (
           !event.tool_use_id ||
           !event.subagent_type ||
           event.is_backgrounded ||
@@ -242,6 +256,11 @@ export function claudeTools(run?: LocalSdkRun) {
       }
       if (event.type === "system" && event.subtype === "task_notification") {
         if (
+          (event.ambient || event.skip_transcript) &&
+          !tasks.has(event.task_id)
+        )
+          return;
+        if (
           !event.tool_use_id ||
           tasks.get(event.task_id)?.callId !== event.tool_use_id
         )
@@ -258,8 +277,21 @@ export function claudeTools(run?: LocalSdkRun) {
           status === "completed" ? event.summary.slice(0, 20000) : "",
           status
         );
-        if (status !== "completed")
-          throw new Error("Claude Code agent failed.");
+      }
+      if (
+        event.type === "user" &&
+        !event.parent_tool_use_id &&
+        Array.isArray(event.message.content)
+      ) {
+        for (const block of event.message.content) {
+          const item = record(block);
+          if (
+            item.type === "tool_result" &&
+            item.is_error === true &&
+            typeof item.tool_use_id === "string"
+          )
+            delegations.delete(item.tool_use_id);
+        }
       }
       if (
         event.type === "result" &&

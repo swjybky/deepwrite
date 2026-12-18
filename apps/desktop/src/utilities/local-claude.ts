@@ -240,9 +240,34 @@ export async function inspectClaude(
   }
 }
 
+const knownFailureReasons = new Set([
+  "Claude Code session changed.",
+  "Claude Code assistant failed.",
+  "Claude Code request failed.",
+  "Claude Code returned no result.",
+  "Claude Code account check failed.",
+  "Invalid Claude Code team.",
+  "Invalid DeepWrite schema.",
+  "Unverified Claude Code tool configuration.",
+  "Unverified Claude Code team.",
+  "Incomplete Claude Code run."
+]);
+
 export async function runClaude(run: LocalSdkRun): Promise<void> {
-  const result = await invoke(run, run).catch(() => undefined);
+  let failureReason: string | undefined;
+  const result = await invoke(run, run).catch((error: unknown) => {
+    failureReason =
+      error instanceof Error && knownFailureReasons.has(error.message)
+        ? error.message
+        : "sdk_exception";
+    return undefined;
+  });
   run.signal.throwIfAborted();
-  if (result?.state !== "ready")
+  if (result?.state !== "ready") {
+    console.warn(
+      "[local-claude] run failed:",
+      failureReason ?? result?.state ?? "unknown"
+    );
     throw new Error("Claude Code could not complete this run.");
+  }
 }

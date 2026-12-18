@@ -540,7 +540,7 @@ function check(id: string, extra: Partial<PreToolUseHookInput> = {}) {
       tool_use_id: id,
       tool_name: "mcp__deepwrite__read",
       tool_input: { id: "doc" },
-      ...(extra.tool_name === "Agent"
+      ...(extra.tool_name === "Agent" || extra.tool_name === "Task"
         ? {}
         : { mcp_server: { name: "deepwrite", source: "sdk" } }),
       ...extra
@@ -643,4 +643,186 @@ it("does not pass through CLI errors or accept a partial result", async () => {
     "Claude Code could not complete"
   );
   expect(run.text).not.toHaveBeenCalled();
+});
+
+it("strips harmless AgentInput overrides, rejects isolation, and handles ambient or failed subagent lifecycles", async () => {
+  const run = await request();
+  run.memberStarted = vi.fn();
+  run.memberCompleted = vi.fn();
+  run.members = [
+    {
+      nativeName: "plot",
+      description: "Plot",
+      prompt: "Plot prompt",
+      tools: "full"
+    }
+  ];
+  let sanitized: unknown;
+  let legacyAllowed: unknown;
+  let isolationDenied: unknown;
+  events = async function* () {
+    // Ambient housekeeping tasks without a delegation must not abort the run.
+    yield {
+      type: "system",
+      subtype: "task_started",
+      task_id: "ambient-1",
+      description: "housekeeping",
+      ambient: true
+    };
+    yield {
+      type: "system",
+      subtype: "task_notification",
+      task_id: "ambient-1",
+      status: "completed",
+      output_file: "",
+      summary: "",
+      ambient: true
+    };
+    // Opus may emit optional AgentInput fields such as model/name/effort/mode.
+    sanitized = await check("agent-1", {
+      tool_name: "Agent",
+      tool_input: {
+        subagent_type: "plot",
+        description: "outline",
+        prompt: "write outline",
+        model: "opus",
+        effort: "high",
+        name: "plot-worker",
+        team_name: "default",
+        mode: "dontAsk",
+        run_in_background: true
+      }
+    });
+    yield {
+      type: "system",
+      subtype: "task_started",
+      tool_use_id: "agent-1",
+      task_id: "task-1",
+      subagent_type: "plot",
+      prompt: "write outline"
+    };
+    yield {
+      type: "system",
+      subtype: "task_notification",
+      tool_use_id: "agent-1",
+      task_id: "task-1",
+      status: "failed",
+      output_file: "",
+      summary: "transient failure"
+    };
+    // Legacy Task tool name with a pre-start tool_result error must clear pending delegation.
+    legacyAllowed = await check("agent-2", {
+      tool_name: "Task",
+      tool_input: {
+        subagent_type: "plot",
+        description: "retry",
+        prompt: "retry outline"
+      }
+    });
+    yield {
+      type: "user",
+      parent_tool_use_id: null,
+      message: {
+        role: "user",
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: "agent-2",
+            is_error: true,
+            content: "could not spawn"
+          }
+        ]
+      }
+    };
+    // Isolation overrides must still be denied.
+    isolationDenied = await check("agent-3", {
+      tool_name: "Agent",
+      tool_input: {
+        subagent_type: "plot",
+        description: "escaped",
+        prompt: "escape",
+        isolation: "worktree"
+      }
+    });
+    yield result;
+  };
+  await runClaude(run);
+  expect(sanitized).toEqual({
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "allow",
+      updatedInput: {
+        subagent_type: "plot",
+        description: "outline",
+        prompt: "write outline",
+        run_in_background: false
+      }
+    }
+  });
+  expect(legacyAllowed).toMatchObject({
+    hookSpecificOutput: { permissionDecision: "allow" }
+  });
+  expect(isolationDenied).toMatchObject({
+    hookSpecificOutput: { permissionDecision: "deny" }
+  });
+  expect(run.memberStarted).toHaveBeenCalledExactlyOnceWith(
+    "task-1",
+    "plot",
+    "write outline"
+  );
+  expect(run.memberCompleted).toHaveBeenCalledExactlyOnceWith(
+    "task-1",
+    "",
+    "error"
+  );
+});
+
+it("still fails closed when an approved Agent succeeds without task_started", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  try {
+    const run = await request();
+    run.members = [
+      {
+        nativeName: "plot",
+        description: "Plot",
+        prompt: "Plot prompt",
+        tools: "full"
+      }
+    ];
+    events = async function* () {
+      await check("agent-untracked", {
+        tool_name: "Agent",
+        tool_input: {
+          subagent_type: "plot",
+          description: "outline",
+          prompt: "write outline"
+        }
+      });
+      yield {
+        type: "user",
+        parent_tool_use_id: null,
+        message: {
+          role: "user",
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: "agent-untracked",
+              is_error: false,
+              content: "bypassed"
+            }
+          ]
+        }
+      };
+      yield result;
+    };
+    await expect(runClaude(run)).rejects.toThrow(
+      "Claude Code could not complete"
+    );
+    expect(warn).toHaveBeenCalledWith(
+      "[local-claude] run failed:",
+      "Incomplete Claude Code run."
+    );
+  } finally {
+    warn.mockRestore();
+  }
 });
