@@ -49,6 +49,7 @@ async function resolve(choice: "use-local" | "keep-truth") {
       </button>
 
       <button
+        v-if="!conflict.assetKey"
         type="button"
         class="dialog-primary-button"
         :disabled="directoryBusy"

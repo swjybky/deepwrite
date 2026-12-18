@@ -13,7 +13,10 @@ import { BookContentWatcher, ignored } from "./watcher";
 import { sha } from "./projection";
 import { VirtualDirectoryService } from "./service";
 import { SettingsStore } from "./settings-store";
-import { callScopedTool } from "../external-control/virtual-directory-scope";
+import {
+  callScopedTool,
+  virtualDirectoryTools
+} from "../external-control/virtual-directory-scope";
 import { createTrashStore } from "../external-control/trash-store";
 it("filters generated paths, short-lived echoes and normalized hashes without losing rapid edits", () => {
   for (const path of [
@@ -52,6 +55,8 @@ it("scopes work, agent and shared tools independently of the server toggle", asy
     for (const tool of [
       "get_work",
       "read_document",
+      "write_document",
+      "manage_document",
       "update_work_bindings",
       "run_agent",
       "open_in_app",
@@ -68,24 +73,96 @@ it("scopes work, agent and shared tools independently of the server toggle", asy
       "list_libraries",
       "get_library",
       "read_entry",
-      "write_entry",
-      "manage_entry",
-      "manage_library",
       "list_agent_teams",
-      "save_agent_team",
-      "manage_agent_team",
-      "manage_team_preset_member",
-      "list_presets",
-      "save_preset",
-      "manage_preset",
-      "preset_test"
+      "list_presets"
     ]) {
+      expect(virtualDirectoryTools).toContain(tool);
       expect(
         await callScopedTool(tool, {}, bookId, trash, async (name) => ({
           name
         }))
       ).toEqual({ name: tool });
     }
+    const dispatch = vi.fn();
+    for (const tool of [
+      "update_work_bindings",
+      "write_entry",
+      "manage_entry",
+      "manage_library",
+      "save_agent_team",
+      "manage_agent_team",
+      "manage_team_preset_member",
+      "save_preset",
+      "manage_preset",
+      "preset_test",
+      "run_agent",
+      "answer_agent_question",
+      "stop_agent_run"
+    ]) {
+      expect(virtualDirectoryTools).not.toContain(tool);
+      await expect(
+        callScopedTool(tool, { workId: bookId }, bookId, trash, dispatch)
+      ).rejects.toMatchObject({ code: "external.invalid_input" });
+    }
+    await expect(
+      callScopedTool(
+        "open_in_app",
+        { libraryId: "lib" },
+        bookId,
+        trash,
+        dispatch
+      )
+    ).rejects.toMatchObject({ code: "external.invalid_input" });
+    expect(dispatch).not.toHaveBeenCalled();
+    await expect(
+      call(
+        "manage_catalog_structure",
+        {
+          baseProjectRevision: 0,
+          domain: "plot",
+          mutation: {
+            type: "create",
+            stageId: "global-stage",
+            title: "Stage",
+            description: "Global"
+          }
+        },
+        bookId
+      )
+    ).rejects.toThrow("虚拟目录不能修改");
+    const shared = await trash.save({
+      kind: "entry",
+      domain: "skill",
+      libraryId: "lib",
+      stageId: "stage",
+      client: "test",
+      title: "Skill",
+      content: "original"
+    });
+    const item = {
+      title: shared.title,
+      deletedAt: shared.deletedAt,
+      expiresAt: null
+    };
+    expect(
+      await callScopedTool("list_trash", {}, bookId, trash, async () => ({
+        items: [
+          { ...item, kind: "entry", trashId: shared.id },
+          { ...item, kind: "preset", trashId: "preset:test" }
+        ]
+      }))
+    ).toEqual({ items: [] });
+    for (const trashId of [shared.id, "preset:test"])
+      await expect(
+        callScopedTool(
+          "restore_trash_item",
+          { trashId },
+          bookId,
+          trash,
+          dispatch
+        )
+      ).rejects.toMatchObject({ code: "external.invalid_input" });
+    expect(dispatch).not.toHaveBeenCalled();
   } finally {
     await f.cleanup();
   }
@@ -126,8 +203,31 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
     const result = await run("addBooks", { bookIds: [bookId] });
     expect(result.mappedBooks[0]?.error).toBeUndefined();
     expect((await status()).state).toBe("online");
+    const context = JSON.parse(
+      (await folder.read("tools/.book-context.json"))!
+    );
+    expect(context.tools).toEqual(virtualDirectoryTools);
+    expect(await folder.read("TOOLS.md")).not.toMatch(
+      /bind-skill|set-team|create-entry|run-agent/u
+    );
     const python = spawnSync("python3", ["--version"]).status === 0;
     if (python) {
+      for (const argv of [
+        ["bindings", "set-team", "team"],
+        ["bindings", "bind-skill", "lib"],
+        ["library", "create-entry"],
+        ["preset", "save"],
+        ["call", "update_work_bindings"]
+      ]) {
+        await expect(
+          promisify(execFile)("python3", ["tools/dw.py", ...argv], {
+            cwd: folder.path
+          })
+        ).rejects.toMatchObject({
+          code: 1,
+          stderr: expect.stringMatching(/read-only|unavailable/u)
+        });
+      }
       const output = await promisify(execFile)(
         "python3",
         ["tools/dw.py", "status"],
@@ -228,7 +328,7 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
   }
 }, 30000);
 
-it("flushes a real two-book fan-out, resolves divergent disk copies, migrates bindings and prunes only managed paths", async () => {
+it("keeps shared copies read-only across two books and follows app binding changes", async () => {
   const f = await fixture();
   const root = join(f.root, "mount");
   const service = new VirtualDirectoryService({
@@ -284,43 +384,62 @@ it("flushes a real two-book fan-out, resolves divergent disk copies, migrates bi
     )!.path;
     expect(path).toMatch(/^library\//u);
     await first.write(path, "First");
-    await second.write(path, "Second");
-    const sync = await run("syncBook", { bookId });
-    expect(await second.read(path)).toBe("First");
-    const conflict = sync.mappedBooks[1]!.conflict!;
-    expect(await second.read(conflict.conflictCopyRelPath)).toBe("Second");
-    await second.write(conflict.conflictCopyRelPath, "Revised");
-    const refreshed = await run("resolveConflict", {
-      bookId: other,
-      conflictId: conflict.id,
-      resolution: "use-local"
-    });
-    const replacement = refreshed.mappedBooks[1]!.conflict!;
-    expect(replacement.id).not.toBe(conflict.id);
-    expect(replacement.localText).toBe("Revised");
-    expect(await first.read(path)).toBe("First");
-    await run("resolveConflict", {
-      bookId: other,
-      conflictId: replacement.id,
-      resolution: "use-local"
-    });
-    expect(await first.read(path)).toBe("Revised");
-    expect(await second.read(path)).toBe("Revised");
-    expect(await f.call("read_entry", { libraryId, entryId })).toMatchObject({
-      content: "Revised"
-    });
-    const { revision } = (await f.call("get_work_bindings", {
+    await second.remove(path);
+    await run("syncBook", { bookId });
+    expect(await first.read(path)).toBe("Before");
+    expect(await second.read(path)).toBe("Before");
+    expect(await f.external.trashCount()).toBe(0);
+    const bindings = (await f.call("get_work_bindings", {
       workId: bookId
     })) as { revision: string };
-    await f.external.callVirtualDirectoryTool(
-      "update_work_bindings",
-      { baseRevision: revision, linkedMaterialLibraryIds: [libraryId] },
-      bookId
+    const args = {
+      baseRevision: bindings.revision,
+      linkedMaterialLibraryIds: [libraryId]
+    };
+    await first.write(
+      "tasks/inbox/bind.json",
+      JSON.stringify({ tool: "update_work_bindings", args })
     );
-    await run("syncBook", { bookId });
+    await vi.waitFor(
+      async () => {
+        expect(await first.read("tasks/outbox/bind.json")).toContain(
+          "external.invalid_input"
+        );
+      },
+      { timeout: 7000 }
+    );
+    expect(await f.call("get_work_bindings", { workId: bookId })).toEqual(
+      bindings
+    );
+    await first.write(path, "Pending at migration");
+    await f.call("update_work_bindings", { workId: bookId, ...args });
+    const migrated = await run("syncBook", { bookId });
+    expect(migrated.mappedBooks[0]?.conflict).toBeNull();
+    const notices = (await first.read(".deepwrite/notices.jsonl"))!
+      .trim()
+      .split("\n");
+    const { copy } = JSON.parse(notices.at(-1)!) as { copy: string };
+    expect(await first.read(copy)).toBe("Pending at migration");
     expect(await first.read(path)).toBeNull();
     const bound = path.replace("library/", "active/");
-    expect(await first.read(bound)).toBe("Revised");
+    expect(await first.read(bound)).toBe("Before");
+    await first.write(bound, "Edited locally");
+    await first.write("active/_bindings.json", "{}");
+    await run("syncBook", { bookId });
+    expect(await first.read(bound)).toBe("Before");
+    expect(await first.read("active/_bindings.json")).toContain(libraryId);
+    const entry = (await f.call("read_entry", { libraryId, entryId })) as {
+      revision: string;
+    };
+    expect(entry).toMatchObject({ content: "Before" });
+    await f.call("write_entry", {
+      libraryId,
+      entryId,
+      content: "Revised",
+      baseRevision: entry.revision
+    });
+    await run("syncBook", { bookId });
+    expect(await second.read(path)).toBe("Revised");
     await second.write("library/my-notes.xlsx", "private");
     await run("setIncludeGlobalLibrary", { enabled: false });
     expect(await first.read(bound)).toBe("Revised");

@@ -67,8 +67,6 @@ def main(cmd="status", *argv):
             args.update(json.loads(next(values)))
         elif item == "--content-file":
             args["content"] = Path(next(values)).read_text(encoding="utf-8")
-        elif item == "--wait":
-            args["wait"] = True
         elif item.startswith("--"):
             key, *rest = item[2:].split("-")
             args[key + "".join(s.title() for s in rest)] = next(values)
@@ -76,6 +74,8 @@ def main(cmd="status", *argv):
             positional.append(item)
     action = positional[0] if positional else ""
     if cmd == "call":
+        if action not in ctx["tools"]:
+            raise ValueError("Tool unavailable for this book. See dw.py tools.")
         return call(action, **args)
     if cmd == "search":
         scope = args.get("scope", "book")
@@ -90,23 +90,12 @@ def main(cmd="status", *argv):
                 if action.casefold() in line.casefold():
                     matches.append(dict(path=path, line=n+1, text=line[:500]))
         return matches
-    if cmd == "bindings":
-        resp = call("get_work_bindings")
-        if action == "list":
-            return resp
-        current = resp["result"]
-        value = positional[1]
-        if action == "set-team":
-            args = {"teamIds": [value]}
-        else:
-            op, domain = action.split("-")
-            if op not in ("bind", "unbind") or domain not in ("material", "skill"):
-                raise ValueError(action)
-            key = "linked" + domain.title() + "LibraryIds"
-            args = {key: [x for x in current[key] if x != value] + ([value] if op == "bind" else [])}
-        return call("update_work_bindings", baseRevision=current["revision"], **args)
-    if cmd == "library" and action == "create-entry":
-        return call("manage_entry", action="create", libraryId=args.pop("lib"), **args)
+    if cmd == "bindings" and action == "list":
+        return call("get_work_bindings")
+    if cmd == "preset" and action == "list":
+        return call("list_presets", **args)
+    if cmd in ("bindings", "library", "preset"):
+        raise ValueError("Bindings and shared resources are read-only. Change them in DeepWrite.")
     if cmd == "create-item":
         if ctx["bookType"] == "long":
             kind = args.pop("kind")
@@ -124,17 +113,6 @@ def main(cmd="status", *argv):
     if cmd == "long-structure":
         name = {"preview": "preview", "apply": "manage", "restore": "restore", "": "get"}[action]
         return call(name + "_long_structure", **args)
-    if cmd == "preset":
-        if action == "save" and "content" in args:
-            args["preset"] = json.loads(args.pop("content"))
-        return call({"list": "list_presets", "save": "save_preset", "test": "preset_test"}[action], **args)
-    if cmd == "run-agent":
-        wait = args.pop("wait", False)
-        resp = call("run_agent", message=args.pop("prompt"), **args)
-        while wait and resp["result"]["status"] in ("queued", "running", "starting"):
-            time.sleep(1)
-            resp = call("get_agent_run", runId=resp["result"]["runId"])
-        return resp
     if cmd == "trash":
         if action == "restore":
             return call("restore_trash_item", trashId=positional[1])

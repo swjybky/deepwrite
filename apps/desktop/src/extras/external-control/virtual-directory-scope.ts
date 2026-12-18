@@ -24,26 +24,28 @@ const bookTools = new Set([
   "manage_long_structure",
   "restore_long_structure",
   "update_work_context",
-  "update_work_bindings",
-  "open_in_app",
-  "run_agent"
+  "open_in_app"
 ]);
-const shared = new Set([
+const sharedReads = new Set([
   "list_libraries",
   "get_library",
   "read_entry",
-  "write_entry",
-  "manage_entry",
-  "manage_library",
   "list_agent_teams",
-  "save_agent_team",
-  "manage_agent_team",
-  "manage_team_preset_member",
-  "list_presets",
-  "save_preset",
-  "manage_preset",
-  "preset_test"
+  "list_presets"
 ]);
+
+// The generated CLI and the trusted queue dispatcher share this allowlist.
+// Delegated agents have their own write permissions, including library edits.
+export const virtualDirectoryTools = [
+  ...bookTools,
+  ...sharedReads,
+  "get_app_status",
+  "list_works",
+  "list_trash",
+  "restore_trash_item",
+  "get_agent_run"
+];
+
 function forbidden(): never {
   throw new ExternalControlError(
     "external.invalid_input",
@@ -51,10 +53,7 @@ function forbidden(): never {
   );
 }
 function visible(record: ExternalTrashRecord, bookId: string) {
-  if (record.kind === "section") return record.bookId === bookId;
-  if (record.kind === "project")
-    return record.domain === "material" || record.domain === "skill";
-  return true;
+  return record.kind === "section" && record.bookId === bookId;
 }
 export function safeProjection(value: unknown): string {
   return JSON.stringify(
@@ -97,37 +96,29 @@ export async function callScopedTool(
       await call(tool, args)
     );
     return {
-      items: items.filter((i) => ids.has(i.trashId) || i.kind === "preset")
+      items: items.filter((i) => ids.has(i.trashId))
     };
   }
   if (tool === "restore_trash_item") {
     const id = String(args.trashId);
     const record = await trash.get(id);
-    if (!id.startsWith("preset:") && (!record || !visible(record, bookId)))
-      forbidden();
+    if (!record || !visible(record, bookId)) forbidden();
     return call(tool, { trashId: id });
   }
-  if (
-    ["get_agent_run", "answer_agent_question", "stop_agent_run"].includes(tool)
-  ) {
+  if (tool === "get_agent_run") {
     const run = ExternalAgentRunSchema.parse(
-      await call("get_agent_run", { runId: args.runId })
+      await call(tool, { runId: args.runId })
     );
     if (run.workId !== bookId) forbidden();
-    if (tool === "get_agent_run") return run;
-    const input = { ...args };
-    delete input.workId;
-    return call(tool, input);
+    return run;
   }
-  if (shared.has(tool)) {
+  if (sharedReads.has(tool)) {
     // read_entry can address catalog documents by project id. Verify library membership first.
     if (tool === "read_entry")
       await call("get_library", { libraryId: args.libraryId });
     const value = await call(tool, args);
     return JSON.parse(safeProjection(value)) as unknown;
   }
-  if (!bookTools.has(tool)) forbidden();
-  if ((tool === "open_in_app" || tool === "run_agent") && args.libraryId)
-    return call(tool, args);
+  if (!bookTools.has(tool) || args.libraryId !== undefined) forbidden();
   return call(tool, { ...args, workId: bookId });
 }

@@ -10,16 +10,7 @@ export type Book = Pick<
   "bookId" | "bookType" | "folderName"
 > & { title: string };
 export type Target =
-  | { kind: "document"; documentId: string }
-  | { kind: "context" }
-  | {
-      kind: "skill" | "material";
-      libraryId: string;
-      entryId: string;
-      nativeSource?: string;
-    }
-  | { kind: "preset"; presetId: string }
-  | { kind: "team"; teamId: string };
+  { kind: "document"; documentId: string } | { kind: "context" };
 export interface ProjectionFile {
   path: string;
   text: string;

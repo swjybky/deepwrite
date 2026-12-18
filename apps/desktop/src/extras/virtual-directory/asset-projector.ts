@@ -57,32 +57,30 @@ export async function projectAssets(
     ).includes(libraryId);
     catalog.push({ domain, id: libraryId, title, boundToThisBook: bound });
     if (!bound && !includeGlobal) continue;
-    const readonly = isBuiltinCatalogProjectId(libraryId);
+    const builtin = isBuiltinCatalogProjectId(libraryId);
     const dir =
       (bound ? "active/" : "library/") +
       domain +
       "s/" +
-      (readonly ? "[只读] " : "") +
+      (builtin ? "[只读] " : "") +
       named(title, libraryId);
     const { entries } = ExternalLibraryDetailSchema.parse(
       await call("get_library", { libraryId })
     );
     files.push({
       path: dir + "/_meta.json",
-      text: json({ libraryId, title, domain, readonly })
+      text: json({ libraryId, title, domain, readonly: true })
     });
     for (const [i, entry] of entries.entries()) {
       const entryId = entry.id;
       const content = await page(call, { libraryId, entryId });
-      const target = { kind: domain, libraryId, entryId };
       const assetKey = `${domain}:${libraryId}:${entryId}` as const;
       const path =
         dir + "/" + ordinal(i) + "-" + named(entry.title, entryId) + ".md";
       files.push({
         path,
         ...content,
-        assetKey,
-        ...(!readonly && { target, deletable: true })
+        assetKey
       });
       if (bound && domain === "skill") {
         const slug =
@@ -106,11 +104,7 @@ export async function projectAssets(
             content.text
           ),
           revision: content.revision,
-          assetKey,
-          ...(!readonly && {
-            target: { ...target, nativeSource: content.text },
-            deletable: true
-          })
+          assetKey
         });
       }
     }
@@ -132,17 +126,16 @@ export async function projectAssets(
     );
     if (!team) throw Error("Missing team " + teamId);
     if (bound) collectPresets(team.settings, presetIds);
-    const readonly = isBuiltinAgentTeamId(teamId);
+    const builtin = isBuiltinAgentTeamId(teamId);
     files.push({
       path:
         (bound ? "active/" : "library/") +
         "teams/" +
-        (readonly ? "[只读] " : "") +
+        (builtin ? "[只读] " : "") +
         named(name, teamId) +
         ".json",
       text: safeProjection(team.settings) + "\n",
       revision: team.revision,
-      ...(!readonly && { target: { kind: "team" as const, teamId } }),
       assetKey: `team:${teamId}`
     });
   }
@@ -171,7 +164,6 @@ export async function projectAssets(
           ".json",
         text: safeProjection(preset.content) + "\n",
         revision: preset.revision,
-        target: { kind: "preset", presetId },
         assetKey: `preset:${presetId}`
       });
     }

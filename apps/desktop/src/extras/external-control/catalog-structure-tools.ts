@@ -172,6 +172,11 @@ export async function manageCatalogStructure(
 ): Promise<ExternalCatalogStructureResult> {
   const { workId, baseProjectRevision, domain, mutation } = input;
   const globalPlotChange = domain === "plot" && mutation.type !== "setEnabled";
+  if (globalPlotChange && context.virtualDirectory)
+    throw new ExternalControlError(
+      "external.invalid_input",
+      "虚拟目录不能修改所有作品共用的剧情阶段。"
+    );
   assertNoActiveRun(context, globalPlotChange ? undefined : [workId]);
 
   const index = await readCatalogIndex(context.core);

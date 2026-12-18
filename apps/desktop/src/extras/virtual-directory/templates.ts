@@ -1,4 +1,4 @@
-import { EXTERNAL_CONTROL_TOOLS } from "@deepwrite/contracts/external-control";
+import { virtualDirectoryTools } from "../external-control/virtual-directory-scope";
 import cli from "./cli/dw.py?raw";
 import { json, type Book, type ProjectionFile } from "./projection";
 const guide = `# DeepWrite CLI
@@ -8,27 +8,26 @@ create-item --kind section --title TITLE [--content-file FILE]
 create-item --kind chapter --title TITLE --volume-id ID
 manage-doc --action rename|move|delete --document-id ID [--title TITLE]
 long-structure preview|apply|restore --json '{...}'
-bindings list | bind-skill ID | unbind-skill ID | bind-material ID | unbind-material ID | set-team ID
-library create-entry --lib ID --title TITLE --content-file FILE
-preset list | save --preset-id ID --base-revision REV --content-file FILE | test --json '{...}'
-run-agent --prompt TEXT [--wait]
+bindings list
+preset list
 trash list | restore ID
 call TOOL --json '{...}'
+
+Only this book's documents, structure and writing context are writable.
+Use bindings list to inspect assignments. Manage bindings, shared resources
+and global plot stages in DeepWrite. Trash only covers this book's sections.
 `;
 export function templates(
   book: Book,
   assets: ProjectionFile[],
   rootId: string
 ) {
-  const tools = EXTERNAL_CONTROL_TOOLS.map((t) => t.name).filter(
-    (n) => !["restart_app", "manage_work"].includes(n)
-  );
   const identity = { ...book, rootId, protocolVersion: 1 };
   let manual = `# ${book.title} (${book.bookType}, ${book.bookId})
 Read book/CONTEXT.md for the writing goal, then book/_meta.json for manuscript paths.
 Use active/_bindings.json, active/skills/, .agents/skills/, active/materials/_index.md, active/presets/ and active/teams/.
-Other resources: library/_catalog.json. Bind with python3 tools/dw.py bindings.
-Edit existing manuscript Markdown in place. Use TOOLS.md to add, move or rename. Deletions go to trash. Shared asset edits affect other books. Check .deepwrite/notices.jsonl for conflicts.
+Use only the bindings selected by the user in DeepWrite. Bindings, active/, .agents/skills/ and library/ are read-only. See library/_catalog.json for other resources.
+Edit existing manuscript Markdown in place. Use TOOLS.md to add, move or rename. Deletions go to trash. Check .deepwrite/notices.jsonl for conflicts.
 `;
   for (const file of assets) {
     if (!/^(?:active|\.agents)\//u.test(file.path)) continue;
@@ -47,7 +46,10 @@ Edit existing manuscript Markdown in place. Use TOOLS.md to add, move or rename.
     "tools/dw.py": cli,
     "tools/dw": '#!/bin/sh\nexec python3 "$(dirname "$0")/dw.py" "$@"\n',
     "tools/dw.cmd": '@echo off\r\npython "%~dp0dw.py" %*\r\n',
-    "tools/.book-context.json": json({ ...identity, tools }),
+    "tools/.book-context.json": json({
+      ...identity,
+      tools: virtualDirectoryTools
+    }),
     ".deepwrite/marker.json": json(identity)
   }).map(([path, text]) => ({ path, text }));
 }

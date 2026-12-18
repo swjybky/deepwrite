@@ -13,6 +13,7 @@ import { classifyDeletion, DeletionGuard, WINDOW_MS } from "./deletion-guard";
 import {
   SharedAssetSyncHub,
   recordConflict,
+  writeBack,
   type Subscriber
 } from "./shared-asset-hub";
 import { sha, type Book, type ProjectionFile, type Tool } from "./projection";
@@ -34,20 +35,11 @@ async function softDelete(call: Tool, file: ProjectionFile) {
   const t = file.target;
   if (!t || !file.deletable || classifyDeletion(file.path) !== "deletable")
     throw Error("Protected file.");
-  const action = "delete";
-  switch (t.kind) {
-    case "document":
-      return call("manage_document", { action, documentId: t.documentId });
-    case "material":
-    case "skill":
-      return call("manage_entry", {
-        action,
-        libraryId: t.libraryId,
-        entryId: t.entryId
-      });
-    default:
-      throw Error("Protected context.");
-  }
+  if (t.kind !== "document") throw Error("Protected context.");
+  return call("manage_document", {
+    action: "delete",
+    documentId: t.documentId
+  });
 }
 
 export class SyncEngine {
@@ -208,21 +200,15 @@ export class SyncEngine {
       if (
         old.hash !== sha(file.text) ||
         old.revision !== file.revision ||
-        changedKeys.has(
-          file.assetKey ?? this.book.bookId + ":" + identity(file)
-        )
+        changedKeys.has(this.book.bookId + ":" + identity(file))
       )
         continue;
-      const sub = this.subscriber(file);
       try {
-        if (await this.hub.commit(sub, disk, this.call)) {
-          changedKeys.add(
-            file.assetKey ?? this.book.bookId + ":" + identity(file)
-          );
-          this.edits.set(file.path, sha(disk));
-          this.log(file.path, "write", "ok");
-          changed = true;
-        }
+        await writeBack(this.call, file, disk);
+        changedKeys.add(this.book.bookId + ":" + identity(file));
+        this.edits.set(file.path, sha(disk));
+        this.log(file.path, "write", "ok");
+        changed = true;
       } catch (e) {
         if ((e as { code?: string }).code === "external.stale_revision") {
           changed = true;
@@ -236,15 +222,8 @@ export class SyncEngine {
       await this.write(file);
       await this.folder.notice(message, { path: file.path });
     }
-    const sharedAlert = await this.hub.checkDeletions(
-      this.book.bookId,
-      removed,
-      async () => this.intercept(removed)
-    );
-    if (sharedAlert) return changed;
     const { alert, ready } = this.guard.inspect(removed.map((f) => f.path));
     if (alert) {
-      this.hub.forgetDeletions(this.book.bookId);
       this.state.alert = alert;
       for (const file of removed)
         if ((await this.folder.read(file.path)) === null)
@@ -284,23 +263,6 @@ export class SyncEngine {
         : removed.filter((f) => !ready.includes(f.path)).map((f) => f.path)
     );
     return changed;
-  }
-  private async intercept(removed: ProjectionFile[]) {
-    this.guard.inspect([]);
-    this.pending.clear();
-    const alert = {
-      trippedAt: new Date().toISOString(),
-      deletedCount: removed.length,
-      restoredPaths: removed.map((f) => f.path),
-      windowMs: WINDOW_MS,
-      message: "Shared library deletion blocked"
-    };
-    this.state.alert = alert;
-    for (const file of removed)
-      if ((await this.folder.read(file.path)) === null) await this.write(file);
-    await this.folder.notice(alert.message, alert);
-    this.log(alert.message, String(alert.deletedCount), "warn");
-    await this.save();
   }
   private pending = new Set<string>();
   async apply(files: ProjectionFile[]) {
@@ -391,7 +353,6 @@ export class SyncEngine {
   }
   stop() {
     this.stopped = true;
-    this.hub.forgetDeletions(this.book.bookId);
     clearTimeout(this.delayed);
     this.watcher.stop();
   }

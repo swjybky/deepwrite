@@ -2,7 +2,11 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { it, expect, vi, afterEach, beforeEach } from "vitest";
-import { SharedAssetSyncHub, type Subscriber } from "./shared-asset-hub";
+import {
+  recordConflict,
+  SharedAssetSyncHub,
+  type Subscriber
+} from "./shared-asset-hub";
 import { BookFolder } from "./path-guard";
 import { sha } from "./projection";
 import type { VirtualDirectoryConflict } from "@deepwrite/contracts";
@@ -23,9 +27,8 @@ function subscriber(
     folder,
     bookId,
     file: {
-      assetKey: key,
-      target: { kind: "material", libraryId: "lib", entryId: "item" },
-      path: "active/materials/entry.md",
+      target: { kind: "document", documentId: "draft" },
+      path: "book/draft/page.md",
       text: "truth",
       revision: "r2"
     },
@@ -34,44 +37,49 @@ function subscriber(
     conflict
   };
 }
-it("serializes same-key writes without blocking unrelated resources", async () => {
+it("restores shared resources while keeping unsynced edits outside the write path", async () => {
   const hub = new SharedAssetSyncHub();
-  const order: string[] = [];
-  let release!: () => void;
-  const hold = new Promise<void>((r) => {
-    release = r;
-  });
-  const first = hub.serialize(key, async () => {
-    order.push("a");
-    await hold;
-  });
-  const second = hub.serialize(key, async () => {
-    order.push("b");
-  });
-  await hub.serialize("team:other", async () => {
-    order.push("c");
-  });
-  expect(order).toEqual(["a", "c"]);
-  release();
-  await Promise.all([first, second]);
-  expect(order).toEqual(["a", "c", "b"]);
+  const sub = subscriber("a", vi.fn());
+  sub.file = {
+    assetKey: key,
+    path: "active/materials/entry.md",
+    text: "truth",
+    revision: "r2"
+  };
+  hub.subscribe(sub);
+  await sub.folder.write(sub.file.path, "local");
+  await hub.broadcast(key);
+  expect(await sub.folder.read(sub.file.path)).toBe("truth");
+  expect(sub.conflict).not.toHaveBeenCalled();
+  const notice = JSON.parse(
+    (await sub.folder.read(".deepwrite/notices.jsonl"))!
+  ) as { copy: string };
+  expect(await sub.folder.read(notice.copy)).toBe("local");
+  const legacy: VirtualDirectoryConflict = {
+    id: "old",
+    bookId: sub.bookId,
+    assetKey: key,
+    relPath: sub.file.path,
+    conflictCopyRelPath: notice.copy,
+    localText: "local",
+    truthText: sub.file.text,
+    truthRevision: sub.file.revision,
+    detectedAt: new Date().toISOString()
+  };
+  const write = vi.fn();
+  await expect(hub.resolve(sub, legacy, "use-local", write)).rejects.toThrow(
+    "Read-only"
+  );
+  expect(await sub.folder.read(notice.copy)).toBe("local");
+  expect(write).not.toHaveBeenCalled();
 });
 it.each(["use-local", "keep-truth"] as const)(
   "preserves concurrent writes and resolves using %s",
   async (choice) => {
     const hub = new SharedAssetSyncHub();
     const conflicts: VirtualDirectoryConflict[] = [];
-    const [a, b] = [
-      subscriber("a", vi.fn()),
-      subscriber("b", (c) => conflicts.push(c))
-    ];
-    for (const sub of [a, b]) {
-      hub.subscribe(sub);
-      await sub.folder.write(sub.file.path, sub === a ? "before" : "local");
-    }
-    await hub.broadcast(key, "A");
-    for (const sub of [a, b])
-      expect(await sub.folder.read(sub.file.path)).toBe("truth");
+    const b = subscriber("b", (c) => conflicts.push(c));
+    await recordConflict(b, "local");
     const conflict = conflicts[0]!;
     expect(conflict.conflictCopyRelPath).toMatch(
       /conflicts\/.*\.conflict-\d{8}-\d{6}\.md/u
@@ -81,66 +89,20 @@ it.each(["use-local", "keep-truth"] as const)(
     await hub.resolve(b, conflict, choice, write);
     if (choice === "use-local")
       expect(write).toHaveBeenCalledWith(
-        "write_entry",
+        "write_document",
         expect.objectContaining({ content: "local", baseRevision: "r2" })
       );
     else expect(write).not.toHaveBeenCalled();
     expect(await b.folder.read(conflict.conflictCopyRelPath)).toBeNull();
   }
 );
-it.each(["team", "preset"] as const)(
-  "quarantines malformed %s JSON before store access",
-  async (kind) => {
-    const hub = new SharedAssetSyncHub(),
-      sub = subscriber("b", vi.fn());
-    sub.file = {
-      path: "library/" + kind + ".json",
-      text: '{"valid":true}',
-      revision: "1",
-      assetKey: kind === "team" ? "team:a" : "preset:a",
-      target: kind === "team" ? { kind, teamId: "a" } : { kind, presetId: "a" }
-    };
-    const write = vi.fn();
-    await sub.folder.write(sub.file.path, "{");
-    expect(await hub.commit(sub, "{", write)).toBe(false);
-    expect(write).not.toHaveBeenCalled();
-    expect(await sub.folder.read(sub.file.path)).toBe(sub.file.text);
-    const notice = JSON.parse(
-      (await sub.folder.read(".deepwrite/notices.jsonl"))!
-    ) as { copy: string };
-    expect(notice.copy).toMatch(/\.invalid-.*\.json$/u);
-    expect(await sub.folder.read(notice.copy)).toBe("{");
-  }
-);
-it("intercepts a six-file deletion spread across two subscribers of one library", async () => {
-  const hub = new SharedAssetSyncHub();
-  const files = (start: number) =>
-    Array.from({ length: 3 }, (_, i) => ({
-      path: "library/materials/" + (i + start) + ".md",
-      text: "",
-      target: {
-        kind: "material" as const,
-        libraryId: "lib",
-        entryId: String(i + start)
-      }
-    }));
-  const first = vi.fn(async () => {}),
-    second = vi.fn(async () => {});
-  expect(await hub.checkDeletions("a", files(0), first, 0)).toBe(false);
-  expect(await hub.checkDeletions("b", files(3), second, 2999)).toBe(true);
-  expect(first).toHaveBeenCalledOnce();
-  expect(second).toHaveBeenCalledOnce();
-});
-
 it.each(["truth", "local", "revision", "discard"])(
   "requires a new conflict review when %s changes",
   async (side) => {
     const hub = new SharedAssetSyncHub();
     const conflicts: VirtualDirectoryConflict[] = [];
     const sub = subscriber("a", (c) => conflicts.push(c));
-    hub.subscribe(sub);
-    await sub.folder.write(sub.file.path, "local");
-    await hub.broadcast(key);
+    await recordConflict(sub, "local");
     const conflict = conflicts[0]!;
     if (side === "truth") sub.file.text = "newer";
     if (side === "revision") sub.file.revision = "r3";

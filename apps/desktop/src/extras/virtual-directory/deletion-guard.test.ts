@@ -28,6 +28,9 @@ it.each([
   "tools/dw.py",
   ".deepwrite/marker.json",
   "active/_bindings.json",
+  "active/materials/entry.md",
+  "library/skills/entry.md",
+  ".agents/skills/custom/SKILL.md",
   "library/_catalog.json"
 ])("protects %s", (p) => {
   expect(classifyDeletion(p)).toBe("hard-protected");

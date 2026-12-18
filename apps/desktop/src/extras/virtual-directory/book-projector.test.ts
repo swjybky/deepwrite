@@ -95,7 +95,7 @@ it("projects actual catalog, long and mystery workspaces for all six types", asy
     await f.cleanup();
   }
 }, 30000);
-it("moves a bound skill out of library, roundtrips original frontmatter and excludes credentials", async () => {
+it("moves a bound skill out of library, keeps both skill views read-only and excludes credentials", async () => {
   const f = await fixture();
   try {
     const libraryId = (
@@ -138,15 +138,13 @@ it("moves a bound skill out of library, roundtrips original frontmatter and excl
       (file) => file.path.startsWith(".agents/") && file.text.includes("Poem")
     )!;
     expect(skill.text).toContain("name: rhythm-");
-    await writeBack(
-      async (tool, args) => {
-        expect(tool).toBe("write_entry");
-        expect(args.content).toContain("name: original");
-        expect(args.content).toContain("Verse");
-      },
-      skill,
-      skill.text.replace("Poem", "Verse")
-    );
+    for (const file of [...unbound, ...bound]) {
+      expect(file.target).toBeUndefined();
+      expect(file.deletable).toBeFalsy();
+      if (file.path.endsWith("/_meta.json"))
+        expect(JSON.parse(file.text)).toMatchObject({ readonly: true });
+    }
+    expect(() => writeBack(f.call, skill, "Verse")).toThrow("Read-only");
     expect(
       safeProjection({
         apiKey: "hidden",

@@ -1,5 +1,7 @@
 # 实验性功能：虚拟目录（Virtual Directory）产品与技术落地方案
 
+> **当前权限以第 6 节为准。** 虚拟目录只能修改映射书籍的文稿、结构和写作上下文。绑定及共享资源只读。下文原设计中涉及编辑共享资源、通过脚本更换绑定或启动智能体的方案已废止。
+
 > 状态：架构重修评审稿（不改业务源码）  
 > 适用范围：DeepWrite PC 端（Electron Main + Preload + Renderer + Utility）  
 > 标注约定：**【已确认】** 已核对当前仓库源码、Gemini App 实测结论或操作者已拍板定稿；**【设计】** 本方案新增架构与契约；**【待验】** 实现阶段需在目标平台实测验证。
@@ -390,24 +392,17 @@ export interface SharedAssetRegistryEntry {
 
 - **状态与目录定位**：`dw status`、`dw info`（查看本书绑定技能/素材/预设清单）、`dw search <query> [--scope book|active|all-libs]`
 - **本书内容结构操作**：`dw create-item --kind <section|chapter|character|worldbuilding|...> --title "..." [--content-file ...]`、`dw manage-doc --action rename|move|delete ...`、`dw long-structure preview|apply|restore ...`
-- **反向绑定与资产优化**：
-  - `dw bindings list` / `dw bindings bind-skill <libId>` / `dw bindings unbind-skill <libId>` / `dw bindings bind-material <libId>` / `dw bindings set-team <teamId>`
-  - `dw library create-entry --lib <libId> --title "..." --content-file ...`（新建技能/素材条目并立即投影）
-  - `dw preset list|save|test`（新增/校验保存/运行测试 DW 预设）
-- **内置智能体与回收站**：`dw run-agent --prompt "..." [--wait]`（默认作用于当前书）、`dw trash list` / `dw trash restore <trashId>`
-- **通用透传**：`dw tools`、`dw call <tool_name> --json '{...}'`
+- **查看绑定与预设**可用 `dw bindings list` 和 `dw preset list`。在 DeepWrite 客户端管理团队、技能、素材、预设和绑定。同步时刷新 `active/`、`.agents/skills/` 和 `library/`，直接改动或删除其中的受管文件不会修改客户端数据。
+- **本书回收站**支持 `dw trash list` 和 `dw trash restore <trashId>`。
+- **通用调用**可用 `dw tools` 查看可用工具，再执行 `dw call <tool_name> --json '{...}'`。
 
-### 6.3 42 个工具在单书队列中的作用域白名单【已确认 + 设计】
+### 6.3 单书队列权限
 
-对照 `apps/desktop/src/extras/external-control/tool-routes.ts` 实核全部 42 个工具，单书队列实施「**锁单书 + 开放共享资产优化 + 禁高危重启**」策略：
+主进程按映射书籍校验每个请求，包括旧版脚本和直接写入 `tasks/inbox/` 的请求。工具清单由 [virtual-directory-scope.ts](../apps/desktop/src/extras/external-control/virtual-directory-scope.ts) 生成。
 
-| 分组 | 数量 | 工具列表 | 单书队列作用域约束 |
-| --- | :---: | --- | --- |
-| **本书读与结构工具** | 10 | `get_app_status`, `get_work`, `get_catalog_structure`, `get_long_structure`, `preview_long_structure`, `get_work_context`, `get_work_bindings`, `read_document`, `search_text`, `list_trash` | 除 `get_app_status`、`list_trash` 外，其余均**强制注入/校验 `workId === currentBookId`**，拒绝读取其他未挂载书籍 |
-| **本书写与结构变更工具** | 10 | `write_document`, `manage_document`, `create_catalog_item`, `manage_catalog_structure`, `create_long_item`, `manage_long_structure`, `restore_long_structure`, `update_work_context`, `update_work_bindings`, `restore_trash_item` | 强制 `workId === currentBookId`；走 `queueExternalOperation` 串行排队、`assertNoActiveRun` 冲突保护与 `TrashStore` 30 天保护 |
-| **共享资产正向查询与反向优化工具** | 14 | `list_libraries`, `get_library`, `read_entry`, `write_entry`, `manage_entry`, `manage_library`, `list_agent_teams`, `save_agent_team`, `manage_agent_team`, `manage_team_preset_member`, `list_presets`, `save_preset`, `manage_preset`, `preset_test` | 全量开放！支持在单书目录内查看、新建、修改、测试技能库、素材库、智能体团队与 DW 预设；写操作触发 `SharedAssetSyncHub` 多书扇出广播 |
-| **应用与内置智能体控制** | 5 | `open_in_app`, `run_agent`, `get_agent_run`, `answer_agent_question`, `stop_agent_run` | `run_agent` / `open_in_app` 默认绑定当前书或共享库目标，不允许跨书启动其他作品的智能体 |
-| **单书模式禁用工具** | 3 | `list_works`（仅返回当前书摘要）、`manage_work`（禁止创建/删除/改名其他书）、`restart_app`（**完全禁用**） | 彻底防止单书会话串书、误删其他作品或意外重启主程序 |
+- 本书支持文档读写、结构调整和写作上下文更新。短篇与剧本的剧情阶段只能单独启停，不能更改全局定义或顺序。
+- `get_work_bindings`、`list_libraries`、`get_library`、`read_entry`、`list_agent_teams` 和 `list_presets` 仅提供查询。回收站只列出并恢复本书的内容。
+- 可以打开本书并查询本书的运行状态。虚拟目录不能启动或控制智能体，因为智能体有独立的写入权限。
 
 ---
 

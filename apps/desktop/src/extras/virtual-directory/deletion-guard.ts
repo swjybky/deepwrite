@@ -3,18 +3,15 @@ import type { VirtualDirectoryCircuitBreakerAlert } from "@deepwrite/contracts";
 export function classifyDeletion(path: string, managed = true) {
   if (!managed) return "unmanaged";
   if (
-    !path ||
-    /^(?:book\/?|book\/(?:_meta.json|CONTEXT.md|plot\/book-line.md|characters\/overview.md|dm\/manual.md|foundation\/(?:thesis-overview|terminology).md)|(?:AGENTS|GEMINI|TOOLS|README)\.md|active\/_bindings.json|library\/_catalog.json)$/u.test(
+    !path.startsWith("book/") ||
+    /^book\/(?:_meta\.json|CONTEXT\.md|plot\/book-line\.md|characters\/overview\.md|dm\/manual\.md|foundation\/(?:thesis-overview|terminology)\.md)?$/u.test(
       path
     ) ||
-    /^(?:tools|tasks|\.deepwrite|book\/(?:images|framework|ledger|truth|stages))(?:\/|$)/u.test(
-      path
-    ) ||
+    /^book\/(?:images|framework|ledger|truth|stages)(?:\/|$)/u.test(path) ||
     path.includes("[只读]") ||
     /^book\/(?:[^/]*__)?(?:topic|outline|body)\.md$/u.test(path) ||
     /^book\/volumes(?:\/[^/]+)?\/?$/u.test(path) ||
-    /\/(?:_meta\.json|_index\.md)$/u.test(path) ||
-    path.startsWith(".agents/skills/deepwrite-bridge/")
+    /\/(?:_meta\.json|_index\.md)$/u.test(path)
   )
     return "hard-protected";
   return "deletable";

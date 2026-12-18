@@ -215,25 +215,6 @@ export class VirtualDirectoryService {
     });
     this.activities.splice(50);
   }
-  private hasSyncError(bookId: string, args: Record<string, unknown>) {
-    if (this.errors.has(bookId)) return true;
-    for (const failed of this.errors.keys()) {
-      const files = this.sessions.get(failed)?.engine.files ?? [];
-      for (const { target } of files) {
-        if (!target) continue;
-        if (
-          (target.kind === "skill" || target.kind === "material") &&
-          target.libraryId === args.libraryId
-        )
-          return true;
-        if (target.kind === "preset" && target.presetId === args.presetId)
-          return true;
-        if (target.kind === "team" && target.teamId === args.teamId)
-          return true;
-      }
-    }
-    return false;
-  }
   private async attach(entry: MappedBookEntry) {
     const book = this.book(entry),
       id = book.bookId;
@@ -281,7 +262,7 @@ export class VirtualDirectoryService {
             try {
               await this.refreshBooks();
               await this.flush();
-              syncFlushed = !engine.state.alert && !this.hasSyncError(id, args);
+              syncFlushed = !engine.state.alert && !this.errors.has(id);
             } catch (error) {
               syncFlushed = false;
               this.activity(book, tool, String(error), "warn");
@@ -291,10 +272,8 @@ export class VirtualDirectoryService {
           const virtualPath = target
             ? engine.files.find(
                 (f) =>
-                  f.target &&
-                  (f.target.kind === "document"
-                    ? f.target.documentId.includes(target)
-                    : f.assetKey?.endsWith(":" + target))
+                  f.target?.kind === "document" &&
+                  f.target.documentId.includes(target)
               )?.path
             : undefined;
           return { result, virtualPath, syncFlushed };
@@ -379,14 +358,7 @@ export class VirtualDirectoryService {
       }
     }
     if (this.stopped) return;
-    for (const key of this.hub.keys()) {
-      await this.hub.broadcast(key);
-      if (changedKeys.has(key))
-        for (const { engine } of this.sessions.values()) {
-          if (engine.files.some((f) => f.assetKey === key))
-            this.activity(engine.book, "broadcast", key, "ok");
-        }
-    }
+    for (const key of this.hub.keys()) await this.hub.broadcast(key);
     const dir = join(this.options.userDataPath, "virtual-directory");
     await writeJsonAtomic(
       join(dir, "shared-asset-index.json"),
@@ -469,7 +441,7 @@ export class VirtualDirectoryService {
           join(this.root, entry!.folderName) +
           ". Write only for " +
           this.book(entry!).title +
-          ". Follow active/_bindings.json and TOOLS.md."
+          ". Follow active/_bindings.json and TOOLS.md. Bindings and shared resources are read-only."
         );
       if (type === "virtualDirectory.previewBook") {
         const book = this.book(entry!);
