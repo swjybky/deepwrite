@@ -63,6 +63,7 @@ export default {
     ok: "成功",
     write: "已写入",
     broadcast: "共享资源已同步",
+    reviewAgain: "冲突内容已变化，请重新核对后再处理。",
     failed: "同步失败"
   },
   writing: "创作设置",

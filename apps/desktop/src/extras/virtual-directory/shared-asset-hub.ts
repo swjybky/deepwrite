@@ -60,6 +60,7 @@ export async function recordConflict(
     conflictCopyRelPath,
     localText,
     truthText: file.text,
+    truthRevision: file.revision,
     assetKey: file.assetKey,
     otherBookTitle,
     detectedAt: new Date().toISOString()
@@ -254,17 +255,40 @@ export class SharedAssetSyncHub {
     });
   }
   async resolve(
-    sub: Subscriber,
+    sub: Subscriber | undefined,
     conflict: VirtualDirectoryConflict,
     choice: "use-local" | "keep-truth",
-    call: Tool
-  ) {
+    call: Tool,
+    folder = sub?.folder
+  ): Promise<VirtualDirectoryConflict | undefined> {
+    if (!folder) throw Error("Target no longer mapped");
+    const text = await folder.read(conflict.conflictCopyRelPath);
+    if (text === null && choice === "use-local")
+      throw Error("Conflict copy missing");
+    const refresh = (localText: string): VirtualDirectoryConflict => ({
+      ...conflict,
+      id: randomUUID(),
+      localText,
+      truthText: sub?.file.text ?? conflict.truthText,
+      truthRevision: sub?.file.revision,
+      detectedAt: new Date().toISOString()
+    });
+    if (
+      text !== null &&
+      (text !== conflict.localText ||
+        (sub &&
+          (sub.file.text !== conflict.truthText ||
+            sub.file.revision !== conflict.truthRevision)))
+    )
+      return refresh(text);
     if (choice === "use-local") {
-      const text = await sub.folder.read(conflict.conflictCopyRelPath);
-      if (text === null) throw Error("Conflict copy missing");
-      if (!(await this.commit(sub, text, call)))
+      if (!sub) throw Error("Target no longer mapped");
+      if (!(await this.commit(sub, conflict.localText, call)))
         throw Error("Invalid conflict copy");
+      const latest = await folder.read(conflict.conflictCopyRelPath);
+      if (latest !== null && latest !== text) return refresh(latest);
     }
-    await sub.folder.remove(conflict.conflictCopyRelPath);
+    await folder.remove(conflict.conflictCopyRelPath);
+    return undefined;
   }
 }

@@ -73,10 +73,22 @@ export const openBookFolder = (id: string) =>
 export const previewBook = async (id: string) => {
   directoryPreview.value = await request(() => api().previewBook(id));
 };
-export const resolveConflict = (
+export const resolveConflict = async (
   c: VirtualDirectoryConflict,
   choice: "keep-truth" | "use-local"
-) => change(() => api().resolveConflict(c.bookId, c.id, choice));
+) => {
+  const ok = await change(() => api().resolveConflict(c.bookId, c.id, choice));
+  const next = overview.value?.mappedBooks.find(
+    (b) => b.bookId === c.bookId
+  )?.conflict;
+  if (
+    ok &&
+    next?.conflictCopyRelPath === c.conflictCopyRelPath &&
+    next.id !== c.id
+  )
+    uiMessage.warning(t("reviewAgain"));
+  return ok;
+};
 export const resumeBookSync = (id: string) =>
   change(() => api().resumeBookSync(id));
 export const copyPrompt = (id: string) =>

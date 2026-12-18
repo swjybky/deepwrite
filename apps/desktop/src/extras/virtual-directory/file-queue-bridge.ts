@@ -1,4 +1,6 @@
 import { watch, type FSWatcher } from "node:fs";
+import { join } from "node:path";
+import { writeTextFileDurable } from "@deepwrite/shared/node";
 import { readdir } from "node:fs/promises";
 import { z } from "zod";
 import { BookFolder } from "./path-guard";
@@ -17,6 +19,7 @@ export class FileQueueBridge {
   private online = false;
   private busy = false;
   private writes = Promise.resolve();
+  private readonly receipts: BookFolder;
   constructor(
     readonly folder: BookFolder,
     readonly book: Book,
@@ -24,8 +27,15 @@ export class FileQueueBridge {
     private dispatch: (
       tool: string,
       args: Record<string, unknown>
-    ) => Promise<{ result: unknown; virtualPath?: string | undefined }>
-  ) {}
+    ) => Promise<{
+      result: unknown;
+      virtualPath?: string | undefined;
+      syncFlushed?: boolean;
+    }>,
+    stateDir: string
+  ) {
+    this.receipts = new BookFolder(join(stateDir, "receipts"));
+  }
   status() {
     const { bookId, title: bookTitle, bookType } = this.book;
     const state = this.online ? "online" : "offline";
@@ -84,38 +94,53 @@ export class FileQueueBridge {
         const id = name.slice(0, -5),
           input = "tasks/inbox/" + name,
           output = "tasks/outbox/" + name;
-        if ((await this.folder.read(output)) !== null) {
-          await this.folder.remove(input);
-          continue;
+        if ((await this.folder.read(output)) === null) {
+          let response = await this.receipts.read(name);
+          if (response === null) {
+            const receipt = await this.receipts.checked(name);
+            // A crash between dispatch and receipt persistence has an unknown
+            // outcome. Never replay that request automatically on restart.
+            await writeTextFileDurable(
+              receipt,
+              json({
+                id,
+                error: {
+                  code: "bridge.outcome_unknown",
+                  message: "Check the work before retrying this request."
+                },
+                syncFlushed: false
+              })
+            );
+            response = json(await this.execute(id, input));
+            await writeTextFileDurable(receipt, response);
+          }
+          await this.folder.write(output, response);
         }
-        let response: unknown;
-        try {
-          const data = request.parse(
-            JSON.parse((await this.folder.read(input)) ?? "")
-          );
-          if (data.id && data.id !== id) throw Error("Mismatched request id");
-          if (!this.online) return;
-          response = {
-            id,
-            ...(await this.dispatch(data.tool, data.args)),
-            syncFlushed: true
-          };
-        } catch (e) {
-          response = {
-            id,
-            error: {
-              code:
-                e instanceof ExternalControlError ? e.code : "bridge.failed",
-              message: String(e)
-            },
-            syncFlushed: false
-          };
-        }
-        await this.folder.write(output, json(response));
         await this.folder.remove(input);
+        await this.receipts.remove(name);
       }
     } finally {
       this.busy = false;
+    }
+  }
+  private async execute(id: string, input: string) {
+    try {
+      const data = request.parse(
+        JSON.parse((await this.folder.read(input)) ?? "")
+      );
+      if (data.id && data.id !== id) throw Error("Mismatched request id");
+      if (!this.online) throw Error("bridge.app_offline");
+      const outcome = await this.dispatch(data.tool, data.args);
+      return { id, syncFlushed: true, ...outcome };
+    } catch (e) {
+      return {
+        id,
+        error: {
+          code: e instanceof ExternalControlError ? e.code : "bridge.failed",
+          message: String(e)
+        },
+        syncFlushed: false
+      };
     }
   }
   stop() {

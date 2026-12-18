@@ -131,3 +131,34 @@ it("intercepts a six-file deletion spread across two subscribers of one library"
   expect(first).toHaveBeenCalledOnce();
   expect(second).toHaveBeenCalledOnce();
 });
+
+it.each(["truth", "local", "revision", "discard"])(
+  "requires a new conflict review when %s changes",
+  async (side) => {
+    const hub = new SharedAssetSyncHub();
+    const conflicts: VirtualDirectoryConflict[] = [];
+    const sub = subscriber("a", (c) => conflicts.push(c));
+    hub.subscribe(sub);
+    await sub.folder.write(sub.file.path, "local");
+    await hub.broadcast(key);
+    const conflict = conflicts[0]!;
+    if (side === "truth") sub.file.text = "newer";
+    if (side === "revision") sub.file.revision = "r3";
+    if (side === "local" || side === "discard")
+      await sub.folder.write(conflict.conflictCopyRelPath, "edited");
+    const write = vi.fn();
+    const updated = await hub.resolve(
+      sub,
+      conflict,
+      side === "discard" ? "keep-truth" : "use-local",
+      write
+    );
+    expect(write).not.toHaveBeenCalled();
+    expect(updated).toMatchObject({
+      localText: side === "local" || side === "discard" ? "edited" : "local",
+      truthText: sub.file.text
+    });
+    expect(updated?.id).not.toBe(conflict.id);
+    expect(await sub.folder.read(conflict.conflictCopyRelPath)).not.toBeNull();
+  }
+);

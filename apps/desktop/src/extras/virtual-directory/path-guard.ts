@@ -164,6 +164,17 @@ export class BookFolder {
     await checkAncestors(target);
     return target;
   }
+  async sameFile(a: string, b: string) {
+    const stat = async (path: string) =>
+      lstat(await this.checked(path), { bigint: true }).catch((e: unknown) => {
+        if (!missing(e)) throw e;
+        return undefined;
+      });
+    const [left, right] = await Promise.all([stat(a), stat(b)]);
+    return (
+      !!left && !!right && left.dev === right.dev && left.ino === right.ino
+    );
+  }
   async read(rel: string) {
     const file = await this.checked(rel);
     try {

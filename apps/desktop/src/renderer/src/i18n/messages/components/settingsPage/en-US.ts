@@ -64,6 +64,7 @@ export default {
     ok: "Success",
     write: "Saved",
     broadcast: "Shared resources synced",
+    reviewAgain: "The conflict has changed. Review both versions again.",
     failed: "Sync failed"
   },
   writing: "Writing settings",

@@ -46,6 +46,7 @@ export const VirtualDirectoryConflictSchema = z.object({
   otherBookTitle: text.optional(),
   localText: text,
   truthText: text,
+  truthRevision: text.optional(),
   detectedAt: text
 });
 export type VirtualDirectoryConflict = z.infer<

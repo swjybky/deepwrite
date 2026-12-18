@@ -1,5 +1,5 @@
 import { it, expect, vi } from "vitest";
-import { readFile } from "node:fs/promises";
+import { readFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { classifyDeletion, DeletionGuard } from "./deletion-guard";
 import { fixture } from "./test-support";
@@ -179,3 +179,50 @@ it("waits through the safety window before moving a deleted mapped file to trash
     await f.cleanup();
   }
 });
+
+it.each(["missing directory", "case-only rename"])(
+  "keeps all drafts after a %s",
+  async (scenario) => {
+    const f = await fixture();
+    const call = vi.fn();
+    const engine = new SyncEngine(
+      f.book,
+      f.root,
+      f.userDataPath,
+      call,
+      new SharedAssetSyncHub(),
+      vi.fn(),
+      vi.fn()
+    );
+    try {
+      await engine.init();
+      const drafts = ["Scene", "Other"].map((name, i) => ({
+        path: "book/draft/" + name + ".md",
+        text: "draft" + i,
+        revision: "r1",
+        target: { kind: "document" as const, documentId: name },
+        deletable: true
+      }));
+      const files = [...drafts, { path: ".deepwrite/marker.json", text: "{}" }];
+      await engine.apply(files);
+      await engine.finish();
+      if (scenario === "missing directory") {
+        await rename(
+          await engine.folder.checked("book/draft"),
+          await engine.folder.checked("moved")
+        );
+        await engine.inspect(files, new Set());
+      } else {
+        drafts[0]!.path = "book/draft/scene.md";
+      }
+      await engine.apply(files);
+      await engine.finish();
+      for (const draft of drafts)
+        expect(await engine.folder.read(draft.path)).toBe(draft.text);
+      expect(call).not.toHaveBeenCalled();
+    } finally {
+      engine.stop();
+      await f.cleanup();
+    }
+  }
+);

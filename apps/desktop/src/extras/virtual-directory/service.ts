@@ -215,6 +215,25 @@ export class VirtualDirectoryService {
     });
     this.activities.splice(50);
   }
+  private hasSyncError(bookId: string, args: Record<string, unknown>) {
+    if (this.errors.has(bookId)) return true;
+    for (const failed of this.errors.keys()) {
+      const files = this.sessions.get(failed)?.engine.files ?? [];
+      for (const { target } of files) {
+        if (!target) continue;
+        if (
+          (target.kind === "skill" || target.kind === "material") &&
+          target.libraryId === args.libraryId
+        )
+          return true;
+        if (target.kind === "preset" && target.presetId === args.presetId)
+          return true;
+        if (target.kind === "team" && target.teamId === args.teamId)
+          return true;
+      }
+    }
+    return false;
+  }
   private async attach(entry: MappedBookEntry) {
     const book = this.book(entry),
       id = book.bookId;
@@ -255,12 +274,18 @@ export class VirtualDirectoryService {
             id
           );
           this.activity(book, tool, "ok", "ok");
+          let syncFlushed = true;
           if (!findExternalControlTool(tool)?.annotations.readOnlyHint) {
-            await this.refreshBooks();
-            await this.flush();
-            if (this.errors.has(id)) throw Error(this.errors.get(id));
-            if (this.errors.size)
-              throw Error("A shared asset subscriber is unavailable.");
+            // The mutation is already committed. Keep its result even when
+            // projecting the new contents to disk needs another sync.
+            try {
+              await this.refreshBooks();
+              await this.flush();
+              syncFlushed = !engine.state.alert && !this.hasSyncError(id, args);
+            } catch (error) {
+              syncFlushed = false;
+              this.activity(book, tool, String(error), "warn");
+            }
           } else this.notify();
           const target = (result as { id?: string })?.id;
           const virtualPath = target
@@ -272,8 +297,9 @@ export class VirtualDirectoryService {
                     : f.assetKey?.endsWith(":" + target))
               )?.path
             : undefined;
-          return { result, virtualPath };
-        })
+          return { result, virtualPath, syncFlushed };
+        }),
+      engine.stateDir
     );
     this.sessions.set(id, { engine, bridge, running: false });
   }

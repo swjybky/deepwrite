@@ -164,6 +164,8 @@ export class SyncEngine {
     this.files = files;
     if (this.stopped || this.state.alert) return false;
     const removed: ProjectionFile[] = [];
+    // Restoring a file recreates its parents. Classify all siblings first.
+    const restore: { file: ProjectionFile; message: string }[] = [];
     let changed = false;
     const lostRoot =
       (await this.folder.read(".deepwrite/marker.json")) === null;
@@ -180,11 +182,11 @@ export class SyncEngine {
           parentPresent &&
           (await this.wasRenamed(file, parent))
         ) {
-          await this.write(file);
-          await this.folder.notice(
-            "Managed path restored. Rename with dw.py manage-doc --action rename.",
-            { path: file.path }
-          );
+          restore.push({
+            file,
+            message:
+              "Managed path restored. Rename with dw.py manage-doc --action rename."
+          });
           continue;
         }
         if (
@@ -194,12 +196,7 @@ export class SyncEngine {
           parentPresent
         )
           removed.push(file);
-        else {
-          await this.write(file);
-          await this.folder.notice("Protected file restored", {
-            path: file.path
-          });
-        }
+        else restore.push({ file, message: "Protected file restored" });
         continue;
       }
       if (
@@ -233,6 +230,11 @@ export class SyncEngine {
         }
         throw e;
       }
+    }
+    for (const { file, message } of restore) {
+      if ((await this.folder.read(file.path)) !== null) continue;
+      await this.write(file);
+      await this.folder.notice(message, { path: file.path });
     }
     const sharedAlert = await this.hub.checkDeletions(
       this.book.bookId,
@@ -330,10 +332,15 @@ export class SyncEngine {
         await writeFileAtomic(join(bases, hash + ".md"), text);
       next[path] = { hash, revision: file.revision, identity: identity(file) };
     }
+    const folded = (path: string) => path.normalize("NFC").toLowerCase();
+    const livePaths = new Map(files.map(({ path }) => [folded(path), path]));
     for (const [path, old] of Object.entries(this.state.files)) {
       if (next[path]) continue;
       const disk = await this.folder.read(path);
       if (disk === null) continue;
+      const alias = livePaths.get(folded(path));
+      // On case-insensitive volumes a renamed path may still be the live file.
+      if (alias && (await this.folder.sameFile(path, alias))) continue;
       if (sha(disk) !== old.hash) {
         const moved = files.find((f) => identity(f) === old.identity);
         if (!moved) continue;
@@ -363,20 +370,23 @@ export class SyncEngine {
     const conflict = this.state.conflicts.find((c) => c.id === id);
     if (!conflict) throw Error("Conflict not found");
     const file =
-      this.files.find((f) => f.path === conflict.relPath) ??
+      this.files.find(
+        (f) => f.path === conflict.relPath && f.assetKey === conflict.assetKey
+      ) ??
       this.files.find(
         (f) => !!conflict.assetKey && f.assetKey === conflict.assetKey
       );
     if (!file && choice === "use-local") throw Error("Target no longer mapped");
-    if (file)
-      await this.hub.resolve(
-        this.subscriber(file),
-        conflict,
-        choice,
-        this.call
-      );
-    else await this.folder.remove(conflict.conflictCopyRelPath);
-    this.state.conflicts = this.state.conflicts.filter((c) => c !== conflict);
+    const updated = await this.hub.resolve(
+      file ? this.subscriber(file) : undefined,
+      conflict,
+      choice,
+      this.call,
+      this.folder
+    );
+    this.state.conflicts = updated
+      ? this.state.conflicts.map((c) => (c === conflict ? updated : c))
+      : this.state.conflicts.filter((c) => c !== conflict);
     await this.save();
   }
   stop() {

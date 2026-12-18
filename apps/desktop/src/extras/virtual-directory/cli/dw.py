@@ -44,7 +44,7 @@ def call(tool, **args):
             result = read(out)
             if result.get("error"):
                 raise RuntimeError(str(result["error"]))
-            if result.get("syncFlushed"):
+            if "result" in result or result.get("syncFlushed"):
                 return result
         if status()["state"] != "online":
             raise RuntimeError("bridge.app_offline")

@@ -140,6 +140,23 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
     }
     for (const path of ["report.docx", "notes.xlsx", "analyze.py"])
       await folder.write(path, "mine");
+    const other = (
+      await f.store.createShortBook(
+        { title: "Unavailable", genre: "悬疑" },
+        f.parent
+      )
+    ).resource.id;
+    let failedBook = other;
+    const original = f.external.call.bind(f.external);
+    const unavailable = vi
+      .spyOn(f.external, "call")
+      .mockImplementation(async (name, args, client) => {
+        if (name === "get_work" && args.workId === failedBook)
+          throw Error("Unavailable");
+        return original(name, args, client);
+      });
+    const multiple = await run("addBooks", { bookIds: [other] });
+    expect(multiple.mappedBooks[1]?.error).toContain("Unavailable");
     await folder.write(
       "tasks/inbox/request.json",
       JSON.stringify({
@@ -156,6 +173,27 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
       },
       { timeout: 7000 }
     );
+    failedBook = bookId;
+    await folder.write(
+      "tasks/inbox/committed.json",
+      JSON.stringify({
+        tool: "manage_document",
+        args: { action: "create", title: "Committed page" }
+      })
+    );
+    await vi.waitFor(
+      async () => {
+        const response = await folder.read("tasks/outbox/committed.json");
+        expect(JSON.parse(response ?? "null")).toMatchObject({
+          syncFlushed: false,
+          result: { id: expect.any(String), title: "Committed page" }
+        });
+      },
+      { timeout: 7000 }
+    );
+    unavailable.mockRestore();
+    await run("syncBook", { bookId: other });
+    await run("removeBook", { bookId: other });
     expect(await folder.read(".deepwrite/catalog.json")).toContain("New page");
     await folder.write("book/CONTEXT.md", "Updated");
     await vi.waitFor(
@@ -251,15 +289,25 @@ it("flushes a real two-book fan-out, resolves divergent disk copies, migrates bi
     expect(await second.read(path)).toBe("First");
     const conflict = sync.mappedBooks[1]!.conflict!;
     expect(await second.read(conflict.conflictCopyRelPath)).toBe("Second");
-    await run("resolveConflict", {
+    await second.write(conflict.conflictCopyRelPath, "Revised");
+    const refreshed = await run("resolveConflict", {
       bookId: other,
       conflictId: conflict.id,
       resolution: "use-local"
     });
-    expect(await first.read(path)).toBe("Second");
-    expect(await second.read(path)).toBe("Second");
+    const replacement = refreshed.mappedBooks[1]!.conflict!;
+    expect(replacement.id).not.toBe(conflict.id);
+    expect(replacement.localText).toBe("Revised");
+    expect(await first.read(path)).toBe("First");
+    await run("resolveConflict", {
+      bookId: other,
+      conflictId: replacement.id,
+      resolution: "use-local"
+    });
+    expect(await first.read(path)).toBe("Revised");
+    expect(await second.read(path)).toBe("Revised");
     expect(await f.call("read_entry", { libraryId, entryId })).toMatchObject({
-      content: "Second"
+      content: "Revised"
     });
     const { revision } = (await f.call("get_work_bindings", {
       workId: bookId
@@ -272,10 +320,10 @@ it("flushes a real two-book fan-out, resolves divergent disk copies, migrates bi
     await run("syncBook", { bookId });
     expect(await first.read(path)).toBeNull();
     const bound = path.replace("library/", "active/");
-    expect(await first.read(bound)).toBe("Second");
+    expect(await first.read(bound)).toBe("Revised");
     await second.write("library/my-notes.xlsx", "private");
     await run("setIncludeGlobalLibrary", { enabled: false });
-    expect(await first.read(bound)).toBe("Second");
+    expect(await first.read(bound)).toBe("Revised");
     expect(await second.read(path)).toBeNull();
     expect(await second.read("library/my-notes.xlsx")).toBe("private");
     await service.stop();
