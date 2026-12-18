@@ -1,3 +1,4 @@
+import { restoreStructure } from "./structure-trash";
 import {
   CatalogDraftSectionSchema,
   WeMediaBookSchema,
@@ -60,6 +61,8 @@ async function restoreSection(
   record: Extract<ExternalTrashRecord, { kind: "section" }>
 ): Promise<ExternalMutationResult> {
   const { bookId, title, body, characterState } = record;
+  if (record.structure)
+    return restoreStructure(context, record, record.structure);
   const index = await readCatalogIndex(context.core);
   const targetBook = index.books.find(({ id }) => id === bookId);
   if (record.bookType === "wemedia") {

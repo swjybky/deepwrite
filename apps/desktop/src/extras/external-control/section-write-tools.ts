@@ -1,3 +1,4 @@
+import { deleteStructure } from "./structure-trash";
 import {
   AcademicBookSchema,
   WeMediaBookSchema,
@@ -445,6 +446,10 @@ export async function manageDocument(
 ): Promise<ExternalMutationResult> {
   assertNoActiveRun(context, [input.workId]);
   const { action, workId, documentId, title } = input;
+  if (action === "delete" && documentId && context.virtualDirectory) {
+    const result = await deleteStructure(context, workId, documentId);
+    if (result) return result;
+  }
   if (isLongWorkId(workId)) {
     throw new ExternalControlError(
       "external.invalid_input",

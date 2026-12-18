@@ -122,6 +122,7 @@ export interface ExternalControlAppState {
 export interface ExternalControlCallScope {
   trash: TrashStore;
   client: ExternalControlClient;
+  virtualDirectory?: boolean;
   guard?: () => void;
   signal?: AbortSignal;
   beforeRestart?: () => Promise<void>;

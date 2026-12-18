@@ -33,6 +33,7 @@ export interface MutationContext {
   broadcastChange(change: ExternalControlResourceChange): void;
   trash: TrashStore;
   client: ExternalControlClient;
+  virtualDirectory?: boolean;
 }
 
 const STALE_CODES = new Set([

@@ -1,3 +1,4 @@
+import { callScopedTool } from "./virtual-directory-scope";
 import {
   EXTERNAL_CONTROL_PROTOCOL_VERSION,
   ExternalControlOverviewSchema,
@@ -218,7 +219,8 @@ export function createExternalControl(options: ExternalControlOptions) {
   async function handleCall(
     tool: string,
     args: Record<string, unknown>,
-    client: ExternalControlClient
+    client: ExternalControlClient,
+    virtualDirectory = false
   ): Promise<unknown> {
     if (stopped)
       throw new ExternalControlError(
@@ -239,7 +241,8 @@ export function createExternalControl(options: ExternalControlOptions) {
     try {
       const value = await callExternalControlTool(appState, tool, args, {
         trash,
-        client
+        client,
+        virtualDirectory
       });
       await record("ok");
       return value;
@@ -408,6 +411,27 @@ export function createExternalControl(options: ExternalControlOptions) {
       return enqueue();
     },
     call: handleCall,
+    trashCount: async () => {
+      await trash.purgeExpired();
+      return (await trash.list()).length;
+    },
+    callVirtualDirectoryTool(
+      tool: string,
+      args: Record<string, unknown>,
+      scopedBookId: string,
+      source: "fs" | "queue" = "queue"
+    ) {
+      return callScopedTool(tool, args, scopedBookId, trash, (name, input) =>
+        handleCall(
+          name,
+          input,
+          {
+            name: "virtual-directory:" + (source === "fs" ? "fs" : scopedBookId)
+          },
+          true
+        )
+      );
+    },
     callRemote(
       tool: string,
       args: Record<string, unknown>,
