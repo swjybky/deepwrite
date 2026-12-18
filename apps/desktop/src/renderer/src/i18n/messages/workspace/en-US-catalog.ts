@@ -89,14 +89,6 @@ export default {
     materialLibrary: "Material library",
     builtin: "Built-in"
   },
-  libraryAgentSkillAttachments: {
-    deepwriteAttachmentTruncatedAtCharactersOriginalLengthCharacters:
-      "\n\n[DeepWrite: Attachment truncated at {toLocaleString} characters; original length: {toLocaleString2} characters.]",
-    exceedsTheAttachmentLimitATruncationNoticeHasBeen:
-      "“{name}” exceeds the attachment limit. A truncation notice has been included.",
-    theLibraryAgentSupportsUpToSkillsAnotherSkills:
-      "The library agent supports up to {itemLimit} skills. Another {length} skills were not attached."
-  },
   libraryAgentContext: {
     group: "Group · {value}",
     librariesInThisGroup: "Libraries in this group",
@@ -104,6 +96,8 @@ export default {
     currentLibrary2: "Current {domainLabel} library"
   },
   libraryAttachments: {
+    deepwriteAttachmentTruncatedAtCharactersOriginalLengthCharacters:
+      "\n\n[DeepWrite: Attachment truncated at {toLocaleString} characters; original length: {toLocaleString2} characters.]",
     cannotBuildMaterialAndSkillAttachmentsForMissingBook:
       "Cannot build material and skill attachments for missing book “{bookId}”."
   },

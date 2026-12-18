@@ -24,34 +24,11 @@ async function makeTemporaryRoot(): Promise<string> {
   return root;
 }
 
-function defaultInput(): LibraryAgentSettingsInput {
-  return {
-    agents: DEFAULT_LIBRARY_AGENT_PROFILES.map((profile) => ({
-      domain: profile.domain,
-      systemPrompt: profile.systemPrompt,
-      readAccess: {
-        skills: profile.readAccess.skills.map((skill) => ({ ...skill }))
-      }
-    }))
-  };
-}
-
 function customizedInput(prefix: string): LibraryAgentSettingsInput {
   return {
-    agents: defaultInput().agents.map((agent) => ({
-      ...agent,
-      systemPrompt: `${prefix}:${agent.domain}`,
-      readAccess: {
-        skills: agent.readAccess.skills.map((skill, index) =>
-          index === 0
-            ? {
-                ...skill,
-                name: `${prefix}-skill`,
-                content: `${prefix}-content`
-              }
-            : { ...skill }
-        )
-      }
+    agents: DEFAULT_LIBRARY_AGENT_PROFILES.map(({ domain }) => ({
+      domain,
+      systemPrompt: `${prefix}:${domain}`
     }))
   };
 }
@@ -134,33 +111,43 @@ describe("LibraryAgentConfigStore", () => {
     });
   });
 
-  it("backfills missing readAccess from builtin defaults for legacy disk configs", async () => {
+  it("keeps custom prompts but drops obsolete method skills from profiles and subsequent writes", async () => {
     const root = await makeTemporaryRoot();
     const configDirectory = join(root, "config");
     const settingsPath = join(configDirectory, "library-agents.json");
     await mkdir(configDirectory);
+    const expected = customizedInput("legacy");
+    const legacy = {
+      version: 1,
+      agents: expected.agents.map((agent) => ({
+        ...agent,
+        readAccess: {
+          skills: [
+            {
+              id: "custom",
+              name: "Old method",
+              description: "",
+              content: "Old instructions"
+            }
+          ]
+        }
+      }))
+    };
+    await writeFile(settingsPath, JSON.stringify(legacy), "utf8");
+
     const store = new LibraryAgentConfigStore(root);
-    const legacyAgents = DEFAULT_LIBRARY_AGENT_PROFILES.map((profile) => ({
-      domain: profile.domain,
-      systemPrompt: `legacy:${profile.domain}`
-    }));
-
-    await writeFile(
-      settingsPath,
-      JSON.stringify({ version: 1, agents: legacyAgents }),
-      "utf8"
-    );
-
     const settings = await store.list();
-    expect(byDomain(settings.agents, "material").systemPrompt).toBe(
-      "legacy:material"
-    );
-    expect(byDomain(settings.agents, "material").readAccess).toEqual(
-      byDomain(DEFAULT_LIBRARY_AGENT_PROFILES, "material").readAccess
-    );
-    expect(byDomain(settings.agents, "skill").readAccess).toEqual(
-      byDomain(DEFAULT_LIBRARY_AGENT_PROFILES, "skill").readAccess
-    );
+    for (const agent of settings.agents) {
+      expect(agent.systemPrompt).toBe(`legacy:${agent.domain}`);
+      expect(agent).not.toHaveProperty("readAccess");
+    }
+    expect(JSON.parse(await readFile(settingsPath, "utf8"))).toEqual(legacy);
+    await store.save(settings);
+    expect(JSON.parse(await readFile(settingsPath, "utf8"))).toEqual({
+      version: 1,
+      ...expected
+    });
+    expect(await new LibraryAgentConfigStore(root).list()).toEqual(settings);
   });
 
   it("resets only the requested domain and preserves the other override", async () => {

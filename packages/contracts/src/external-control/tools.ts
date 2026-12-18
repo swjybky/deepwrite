@@ -169,7 +169,7 @@ export const EXTERNAL_CONTROL_TOOLS: readonly ExternalControlToolDefinition[] =
       name: "preview_long_structure",
       title: "Preview long-form structure changes",
       description:
-        "Previews a batch of long-form structure operations, including cascades and continuity effects. Changes nothing. Pass the returned confirmation and updatedAt to manage_long_structure with the same operations.",
+        "Previews long-form structure operations, cascades and continuity effects without writing. Review the effects, then call manage_long_structure with just the returned previewToken. requiresConfirmation flags destructive effects. Even when false, send the token.",
       inputSchema: ExternalPreviewLongStructureInputSchema,
       annotations: READ_ONLY
     },
@@ -177,7 +177,7 @@ export const EXTERNAL_CONTROL_TOOLS: readonly ExternalControlToolDefinition[] =
       name: "manage_long_structure",
       title: "Manage long-form structure",
       description:
-        "Applies previewed long-form operations to volumes, arcs, chapters, story events, characters and other structural nodes. The expected impact must still match. Destructive changes retain a native restore point when available.",
+        "Applies reviewed long-form structure changes. Send only {previewToken} from preview_long_structure. If the token expires or the impact changes, preview and review again. Destructive changes retain a restore point when available. Legacy clients may send workId, operations, updatedAt and expectedImpact together.",
       inputSchema: ExternalManageLongStructureInputSchema,
       annotations: WRITE
     },

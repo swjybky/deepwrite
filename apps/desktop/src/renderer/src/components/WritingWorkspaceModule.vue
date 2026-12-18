@@ -61,7 +61,6 @@ type WritingConversationContext = Readonly<
     | "agentBookId"
     | "allowLiveEditReview"
     | "libraryDomain"
-    | "librarySkills"
     | "welcomeShortcuts"
     | "availableSkills"
     | "availableMaterials"

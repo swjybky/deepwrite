@@ -6,6 +6,7 @@ import {
   type LongWorkspaceOperation
 } from "@deepwrite/contracts";
 import type { ExternalTrashRecord } from "@deepwrite/contracts/external-control";
+import { longStructurePreviewsFor } from "./long-structure-previews";
 import {
   getLongStructure,
   previewLongStructure,
@@ -74,24 +75,30 @@ export async function deleteStructure(
         "Protected structure."
       );
     const operations = [op];
-    const { updatedAt, preview } = await previewLongStructure(context, {
-      workId,
-      operations
-    });
-    const { restorePoint } = await manageLongStructure(context, {
-      workId,
-      operations,
-      updatedAt,
-      expectedImpact: preview.confirmation
-    });
-    if (!restorePoint) throw Error("Missing restore point");
-    const saved = await context.trash.save({
-      ...base,
-      title: documentId,
-      body: "",
-      structure: { type: "long", restorePointId: restorePoint.id }
-    });
-    return { id: documentId, trashId: saved.id };
+    const previewStore = longStructurePreviewsFor({});
+    const previews = previewStore.forClient(context.client.name, "");
+    try {
+      const { previewToken } = await previewLongStructure(
+        context,
+        { workId, operations },
+        previews
+      );
+      const { restorePoint } = await manageLongStructure(
+        context,
+        { previewToken },
+        previews
+      );
+      if (!restorePoint) throw Error("Missing restore point");
+      const saved = await context.trash.save({
+        ...base,
+        title: documentId,
+        body: "",
+        structure: { type: "long", restorePointId: restorePoint.id }
+      });
+      return { id: documentId, trashId: saved.id };
+    } finally {
+      previewStore.clear();
+    }
   }
   let structure: NonNullable<Section["structure"]>;
   let title: string;

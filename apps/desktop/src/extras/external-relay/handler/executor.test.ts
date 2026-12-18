@@ -48,7 +48,10 @@ async function setup(
   let service = "https://a.test";
   const options = {
     directory,
-    externalControl: { callRemote },
+    externalControl: {
+      callRemote,
+      remoteLongPreview: vi.fn<ExternalControl["remoteLongPreview"]>()
+    },
     confirm,
     serviceId: () => service,
     check: () => {}
@@ -65,6 +68,51 @@ async function setup(
 }
 const signal = () => new AbortController().signal;
 describe("Main remote tool execution", () => {
+  it("uses the reviewed work and impact for token-only approvals under the same grant", async () => {
+    const confirm = vi.fn(async (_intent: RemoteApprovalIntent) => true);
+    const { executor, options, callRemote } = await setup(confirm);
+    const c = ctx();
+    await executor.authorize(c, signal());
+    const token = { previewToken: "single-use" };
+    const workId = "longbook_sample";
+    const updatedAt = "2026-12-17T00:00:00.000Z";
+    const operations = [{ type: "volume.delete", id: "volume_test" }];
+    callRemote.mockResolvedValueOnce(token);
+    await executor.invoke(
+      c,
+      "preview_long_structure",
+      { workId, operations },
+      signal()
+    );
+    const owner = callRemote.mock.calls[0]![5]?.remotePreviewOwner;
+    expect(owner).toBeTruthy();
+    options.externalControl.remoteLongPreview.mockReturnValue({
+      workId,
+      updatedAt,
+      expectedImpact: {
+        impact: {
+          createdEntityIds: [],
+          updatedEntityIds: [],
+          deletedEntityIds: ["volume_test", "chapter_test"],
+          createdFileIds: [],
+          deletedFileIds: ["file_test"],
+          documentWriteProposalIds: []
+        }
+      }
+    });
+    await executor.invoke(c, "manage_long_structure", token, signal());
+    expect(options.externalControl.remoteLongPreview).toHaveBeenCalledWith(
+      owner,
+      token.previewToken
+    );
+    expect(confirm.mock.calls.at(-1)?.[0]).toMatchObject({
+      tool: "manage_long_structure",
+      targets: { workId, updatedAt, deletedEntityIds: "2", deletedFileIds: "1" }
+    });
+    expect(callRemote.mock.calls[1]![1]).toEqual(token);
+    expect(callRemote.mock.calls[1]![5]?.remotePreviewOwner).toBe(owner);
+  });
+
   it("coalesces concurrent approval requests and persists only a service-, principal- and version-bound grant", async () => {
     let decide!: (choice: boolean) => void;
     const confirm = vi.fn(

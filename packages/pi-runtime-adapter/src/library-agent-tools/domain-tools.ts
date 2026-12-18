@@ -133,7 +133,6 @@ function buildIndexedLibraryTools(
     workspace: { ...focus, readOnly: false }
   });
   return manifest.map((tool) => {
-    if (tool.name === "load_skill") return tool;
     const schema = tool.parameters as ReturnType<typeof Type.Object>;
     const parameters = Type.Object(
       {

@@ -1,6 +1,6 @@
 # 素材库与技能库
 
-最近实测：2026-12-02，新建素材库、新建技能库、新增并编辑条目、绑定到作品、复制内置库全部用 dwtest 实测过。
+2026-12-16 用 dwtest 实测两个库的管理智能体引用、整理和创建条目，以及初始化库介绍或说明。2026-12-02 实测了新建素材库、新建技能库、新增并编辑条目、绑定到作品和复制内置库。
 
 素材库存放人设、设定、案例等参考资料，技能库存放写作方法。每个库是工作目录下的一个文件夹，条目是 Markdown 文件。库可以绑定到作品，作品的智能体就能查素材、加载技能。出厂自带只读的内置库，带「内置」标签。
 
@@ -9,6 +9,7 @@
 - `library-create-material` 从「素材库新建或导入」菜单新建素材库，选分类。
 - `library-create-skill` 从「技能库新建或导入」菜单新建技能库（默认分类「通用」）。
 - `library-entry-add` 菜单「新增条目」给库加条目，在编辑器写入正文并自动保存。
+- `library-agent` 在库对话中用 `@` 引用条目，直接要求管理智能体维护库说明、创建或整理条目。
 - `library-bind` 作品「更多操作」→「绑定」把库绑到作品，控制接口读回绑定 ID。
 - `library-builtin-readonly` 内置库菜单只有「置顶」「复制」「导出」，点「复制」生成可编辑副本（`…copy1`）。
 
@@ -16,6 +17,7 @@
 
 - 左侧栏「素材库」标题右边的「+」（可访问名「素材库新建或导入」），菜单六项：新增条目、新建素材库、新建分组、打开已存在素材库、导入素材包…、从文件或文件夹导入素材。
 - 左侧栏「技能库」标题右边的「+」（「技能库新建或导入」）。
+- 点可编辑的库进入管理对话。要调整默认行为，见[设置与模型](./settings-models.md)的资料库提示词。
 - 作品行的「<书名>更多操作」→「绑定」。
 
 ## Driving it with dwtest
@@ -37,6 +39,7 @@ Preconditions:
 - **新增并编辑条目。** 运行 `pnpm -s dwtest ui click --role button --name 技能库新建或导入`、`pnpm -s dwtest ui click --role menuitem --name 新增条目`、`pnpm -s dwtest ui fill --dialog --role textbox --name 条目名称 --value 反转设计法`、`pnpm -s dwtest ui click --dialog --role combobox --name 所属库`、`pnpm -s dwtest ui click --role option --name 悬疑技法库`、`pnpm -s dwtest ui click --dialog --role button --name 创建条目`、`pnpm -s dwtest ui wait --role dialog --name 新建条目 --gone`。随后用 `pnpm -s dwtest ui fill --role textbox --name 文本内容编辑器 --value "先埋三条真假交错的伏笔，结尾反转。"` 写入正文并等 1.5 秒自动保存。截图保存至 `<日期>-libraries/3-skill-entry.png`。
 - **绑定到作品。** 运行 `pnpm -s dwtest ui click --role button --name <书名>更多操作`、`pnpm -s dwtest ui click --role menuitem --name 绑定`、`pnpm -s dwtest ui click --dialog --role checkbox --name 悬疑技法库`、`pnpm -s dwtest ui click --dialog --role button --name 保存 --exact`、`pnpm -s dwtest ui wait --role dialog --name 绑定 --gone`。第二视角：`pnpm -s dwtest app call get_work --args '{"workId":"<id>"}'` 的 `linkedSkillLibraryIds` 含新技能库 `id`。
 - **复制内置库。** 运行 `pnpm -s dwtest ui click --role button --name 基础长篇团队操作技能库更多操作`，`ui snapshot --role menu` 只列出「置顶」「复制」「导出」三项（无删除/重命名）。点 `ui click --role menuitem --name 复制`，`ui snapshot --role list --name 技能库下的内容 --out <日期>-libraries/4-skills-sidebar.aria.txt` 与 `app call list_libraries` 中出现副本 `基础长篇团队操作技能库copy1`。
+- **管理对话。** 在各有一条测试数据的两个可编辑库中，运行 `ui fill --role textbox --name 智能体消息 --value '/'`，核对没有方法菜单。改为输入 `@条目名`，用 `ui snapshot --role listbox --name 引用技能` 或「引用素材」核对候选。选中后直接要求追加一句、创建另一条并初始化库说明。用 `app call get_library --args '{"libraryId":"<id>"}'` 和条目文件核对新旧内容与库说明。绑定到作品后，在作品对话输入 `/` 仍能看到「调用技能」列表。
 - **日志。** `pnpm -s dwtest logs --errors --since before-library` 为 `clean: true`。
 
 ## Gotchas

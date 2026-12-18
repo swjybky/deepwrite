@@ -41,8 +41,8 @@ import {
   withGeminiOpenAIToolSignatures
 } from "./gemini-openai";
 import {
-  prepareResponsesToolStrictness,
-  rejectsResponsesStrictField
+  prepareOpenAIToolStrictness,
+  rejectsToolStrictField
 } from "./provider-responses-compat";
 import { resolveOpenAICompletionsCompat } from "./provider-completions-compat";
 
@@ -363,8 +363,9 @@ function withProviderFallbacks(
     let tryDeveloperRole =
       config.supportsDeveloperRole !== true &&
       compat?.supportsDeveloperRole !== false;
-    let tryStrict =
-      config.api === "openai-responses" && compat?.supportsStrictMode !== false;
+    // Both protocols can pass through gateways that make omitted fields
+    // mandatory. Respect provider opt-outs and any previous rejection.
+    let tryStrict = compat?.supportsStrictMode !== false;
     if (!tryDeveloperRole && !tryStrict)
       return sourceStreamFn(requestModel, context, options);
 
@@ -375,7 +376,7 @@ function withProviderFallbacks(
         ? {
             ...options,
             async onPayload(payload, targetModel) {
-              const hasFlag = prepareResponsesToolStrictness(payload);
+              const hasFlag = prepareOpenAIToolStrictness(payload);
               const replacement = await options?.onPayload?.(
                 payload,
                 targetModel
@@ -400,7 +401,7 @@ function withProviderFallbacks(
       const retryWithoutRejectedFlag = (error: unknown): boolean => {
         if (emittedOutput || options?.signal?.aborted) return false;
         let flag: CompatFlag;
-        if (tryStrict && sentStrict && rejectsResponsesStrictField(error)) {
+        if (tryStrict && sentStrict && rejectsToolStrictField(error)) {
           flag = "supportsStrictMode";
           tryStrict = false;
         } else if (tryDeveloperRole && isUnsupportedDeveloperRoleError(error)) {

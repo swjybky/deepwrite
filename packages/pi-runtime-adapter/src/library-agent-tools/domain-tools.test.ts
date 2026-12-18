@@ -64,9 +64,9 @@ describe("domain library tools", () => {
         prompt: "manage"
       });
       const domain = workspace.domain;
+      expect(tools.map((tool) => tool.name)).not.toContain("load_skill");
       for (const tool of tools.filter(
         (item) =>
-          item.name !== "load_skill" &&
           !["manage_library", "manage_group", "organize_entries"].includes(
             item.name
           )

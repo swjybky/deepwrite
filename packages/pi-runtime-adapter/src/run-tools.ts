@@ -424,8 +424,7 @@ export function buildRunTools(
             {
               workspace: libraryWorkspace,
               profile: input.libraryAgentProfile,
-              writeApprovalMode: input.writeApprovalMode ?? "request-approval",
-              attachedSkills: input.workspaceContext?.attachedSkills
+              writeApprovalMode: input.writeApprovalMode ?? "request-approval"
             },
             input
           ),

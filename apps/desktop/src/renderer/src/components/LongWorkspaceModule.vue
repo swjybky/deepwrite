@@ -411,7 +411,6 @@ const { triggerAiPrompt } = useEditorAiQuickPromptAction({
         agent-workspace-type="long"
         :agent-book-id="book.id"
         :library-domain="undefined"
-        :library-skills="undefined"
         :available-skills="availableSkillReferences"
         :available-materials="availableMaterialReferences"
         :editor-references="editorReferences"

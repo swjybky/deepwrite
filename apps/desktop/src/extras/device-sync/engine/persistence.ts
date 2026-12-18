@@ -97,26 +97,11 @@ export async function publishSync(
       });
     }
   }
-  const ancestors = { ...metadata.ancestors };
-  for (const key of Object.keys(accepted)) {
-    const previous = metadata.baselines[key];
-    if (!previous) continue;
-    const records = ancestors[key] ?? [];
-    if (
-      !records.some(
-        (entry) =>
-          stableSyncJson(entry.revision) === stableSyncJson(previous.revision)
-      )
-    )
-      ancestors[key] = [...records, previous];
-  }
   // Compacting here also shrinks sync state written by earlier versions, which kept every version.
   await options.metadata.write(
     compactSyncMetadata({
-      ...metadata,
-      ancestors,
+      ...withSyncBaselines(metadata, accepted),
       published: commit,
-      baselines: { ...metadata.baselines, ...accepted },
       history: metadata.history.map((entry) =>
         entry.descriptionText?.code === "preparedUpload" &&
         (!isAgentSyncKey(entry.key) || accepted[entry.key])
@@ -134,6 +119,30 @@ export async function publishSync(
     })
   );
 }
+export function withSyncBaselines(
+  metadata: SyncMetadata,
+  accepted: SyncMetadata["baselines"]
+): SyncMetadata {
+  const ancestors = { ...metadata.ancestors };
+  for (const [key, next] of Object.entries(accepted)) {
+    const previous = metadata.baselines[key];
+    if (!previous || next.revision === previous.revision) continue;
+    const records = ancestors[key] ?? [];
+    if (
+      !records.some(
+        (entry) =>
+          stableSyncJson(entry.revision) === stableSyncJson(previous.revision)
+      )
+    )
+      ancestors[key] = [...records, previous];
+  }
+  return {
+    ...metadata,
+    ancestors,
+    baselines: { ...metadata.baselines, ...accepted }
+  };
+}
+
 export async function preserveSync(
   options: SyncServiceOptions,
   metadata: SyncMetadata,

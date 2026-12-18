@@ -83,17 +83,47 @@ function parseVariants(
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
-/** A plain member given any preset-only argument fails the whole call before it runs. */
+/** Some providers fill optional fields on every task of a mixed batch. */
+export function emptyDwPresetFields({
+  mode,
+  variants,
+  world
+}: RawPresetFields): boolean {
+  const blank = (value: unknown) => typeof value === "string" && !value.trim();
+  // A standalone mode is an explicit request, even when its id is "default".
+  const defaultPlaceholder =
+    mode === "default" && variants !== undefined && world !== undefined;
+  if (mode != null && !blank(mode) && !defaultPlaceholder) return false;
+  if (
+    variants != null &&
+    !(
+      (Array.isArray(variants) || isRecord(variants)) &&
+      !Object.keys(variants).length
+    )
+  )
+    return false;
+  if (world == null) return true;
+  if (!isRecord(world)) return false;
+  return Object.entries(world).every(
+    ([field, values]) =>
+      DW_WORLD_FIELDS.some((key) => key === field) &&
+      (values == null ||
+        blank(values) ||
+        (Array.isArray(values) && values.every(blank)))
+  );
+}
+
+/** Reject actual preset instructions on ordinary members before any task runs. */
 export function parseDwPresetCall(
   raw: RawPresetFields,
   definition: Pick<RuntimeSubagentDefinition, "name" | "dwPreset">,
   key: string
 ): DwPresetTaskCall | undefined {
-  const given = ["mode", "variants", "world"].filter(
-    (field) => raw[field as keyof RawPresetFields] !== undefined
-  );
   if (!definition.dwPreset) {
-    if (given.length === 0) return undefined;
+    if (emptyDwPresetFields(raw)) return undefined;
+    const given = ["mode", "variants", "world"].filter(
+      (field) => raw[field as keyof RawPresetFields] !== undefined
+    );
     throw new Error(
       `成员「${definition.name}」不是 DW 预设成员，不接受 ${given.join("、")}，未执行任何任务。去掉任务 ${key} 的这些字段即可。`
     );

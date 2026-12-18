@@ -42,6 +42,7 @@ import {
   type ExternalControlAppState
 } from "./tool-routes";
 import { createTrashStore, trashExpiry } from "./trash-store";
+import { longStructurePreviewsFor } from "./long-structure-previews";
 import { createWindowRequests } from "./window-requests";
 import { queueExternalOperation } from "./operation-queue";
 import { runAgent } from "./run-tools";
@@ -228,13 +229,14 @@ export function createExternalControl(options: ExternalControlOptions) {
         "DeepWrite 正在退出。"
       );
     const audited = !findExternalControlTool(tool)?.annotations.readOnlyHint;
+    const target = auditTarget(args);
     const record = (result: string) =>
       audited
         ? audit.append({
             time: now(),
             client: client.name,
             tool: tool.slice(0, 120),
-            target: auditTarget(args),
+            target,
             result
           })
         : Promise.resolve();
@@ -244,6 +246,15 @@ export function createExternalControl(options: ExternalControlOptions) {
         client,
         virtualDirectory
       });
+      if (
+        tool === "manage_long_structure" &&
+        value &&
+        typeof value === "object" &&
+        "workId" in value &&
+        typeof value.workId === "string"
+      ) {
+        target.workId = value.workId;
+      }
       await record("ok");
       return value;
     } catch (error: unknown) {
@@ -400,7 +411,10 @@ export function createExternalControl(options: ExternalControlOptions) {
     sync(nextEnabled: boolean): Promise<void> {
       clearRecovery();
       recoveryAttempts = 0;
-      if (!nextEnabled) approval.reset();
+      if (!nextEnabled) {
+        approval.reset();
+        longStructurePreviewsFor(appState).clear();
+      }
       enabled = nextEnabled;
       settingsKnown = true;
       return enqueue();
@@ -432,6 +446,18 @@ export function createExternalControl(options: ExternalControlOptions) {
         )
       );
     },
+    remoteLongPreview(owner: string, token: string) {
+      const { workId, updatedAt, expectedImpact } = longStructurePreviewsFor(
+        appState
+      )
+        .forClient(`remote:${owner}`, appState.dataDirectory())
+        .read(token);
+      return {
+        workId,
+        updatedAt,
+        expectedImpact: { impact: expectedImpact.impact }
+      };
+    },
     callRemote(
       tool: string,
       args: Record<string, unknown>,
@@ -441,6 +467,7 @@ export function createExternalControl(options: ExternalControlOptions) {
       hooks: {
         beforeRestart?: () => Promise<void>;
         beforeDispatch?: () => Promise<void>;
+        remotePreviewOwner?: string;
       } = {}
     ): Promise<unknown> {
       const check = () => {
@@ -454,6 +481,7 @@ export function createExternalControl(options: ExternalControlOptions) {
       return callExternalControlTool(appState, tool, args, {
         trash,
         client: { name: `relay:${grantId}` },
+        remotePreviewOwner: grantId,
         guard: check,
         signal,
         ...hooks
@@ -481,6 +509,9 @@ export function createExternalControl(options: ExternalControlOptions) {
       try {
         if (command.type === "externalControl.revokeClient") {
           await approval.revoke(command.payload.name);
+          longStructurePreviewsFor(appState).clear(
+            `local:${command.payload.name}`
+          );
           server?.disconnectClient(command.payload.name);
           httpServer?.disconnectClient(command.payload.name);
         } else if (command.type === "externalControl.emptyTrash") {
@@ -525,6 +556,7 @@ export function createExternalControl(options: ExternalControlOptions) {
       options: { updating?: boolean; restarting?: boolean } = {}
     ): Promise<void> {
       stopped = true;
+      longStructurePreviewsFor(appState).clear();
       updating = options.updating === true;
       restarting = !updating && options.restarting === true;
       clearRecovery();

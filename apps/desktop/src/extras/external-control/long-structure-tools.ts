@@ -12,6 +12,7 @@ import type {
   ExternalRestoreLongStructureInput
 } from "@deepwrite/contracts/external-control";
 import { readCore } from "./core-client";
+import type { ClientLongStructurePreviews } from "./long-structure-previews";
 import {
   assertNoActiveRun,
   runCommand,
@@ -35,7 +36,8 @@ export async function getLongStructure(
 
 export async function previewLongStructure(
   context: MutationContext,
-  { workId, operations }: ExternalPreviewLongStructureInput
+  { workId, operations }: ExternalPreviewLongStructureInput,
+  previews: ClientLongStructurePreviews
 ) {
   const updatedAt = new Date().toISOString();
   const { preview } = await runCommand(
@@ -48,6 +50,12 @@ export async function previewLongStructure(
   // preview exposes their impact, never the actual generated document text.
   return {
     workId,
+    ...previews.issue({
+      workId,
+      operations,
+      updatedAt,
+      expectedImpact: preview.confirmation
+    }),
     updatedAt,
     requiresConfirmation: longWorkspaceOperationsRequireImpactConfirmation(
       operations,
@@ -63,16 +71,17 @@ export async function previewLongStructure(
 
 export async function manageLongStructure(
   context: MutationContext,
-  {
-    workId,
-    operations,
-    updatedAt,
-    expectedImpact
-  }: ExternalManageLongStructureInput
+  input: ExternalManageLongStructureInput,
+  previews: ClientLongStructurePreviews
 ) {
+  const { workId, operations, updatedAt, expectedImpact } =
+    "previewToken" in input ? previews.read(input.previewToken, input) : input;
   assertNoActiveRun(context, [workId]);
   await assertLongEditorSaved(context, workId);
   assertNoActiveRun(context, [workId]);
+  if ("previewToken" in input) previews.consume(input.previewToken);
+  // Core recomputes and checks the full impact inside the project write lock
+  // for both paths. A valid token alone never authorizes a changed impact.
   const { operationResult, restorePoint } = await runCommand(
     context,
     "long.applyOperations",

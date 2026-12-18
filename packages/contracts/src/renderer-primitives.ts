@@ -9,9 +9,7 @@ import {
 } from "./builtin-agent-metadata";
 import { LONG_AGENT_SYSTEM_PROMPTS } from "./agent-prompts/long";
 import {
-  DEFAULT_MATERIAL_LIBRARY_AGENT_SKILLS,
   DEFAULT_MATERIAL_LIBRARY_AGENT_SYSTEM_PROMPT,
-  DEFAULT_SKILL_LIBRARY_AGENT_SKILLS,
   DEFAULT_SKILL_LIBRARY_AGENT_SYSTEM_PROMPT
 } from "./library-agent-defaults";
 import { createDefaultContextCompactionSettings } from "./session/context-compaction-defaults";
@@ -44,11 +42,7 @@ import type {
   EditorToolbarVisibility
 } from "./editor-toolbar";
 import type { GeneralSettings, TextViewMode } from "./general-settings";
-import type {
-  LibraryAgentDomain,
-  LibraryAgentProfile,
-  LibraryAgentReadAccess
-} from "./library-agent";
+import type { LibraryAgentProfile } from "./library-agent";
 import type { LongAgentSettings } from "./long-agent-settings";
 import type {
   LongAgentId,
@@ -765,39 +759,21 @@ export function withAgentTeamEnabled(
 // --- Library Agent & Organization ---
 export const LIBRARY_AGENT_DOMAINS = ["material", "skill"] as const;
 export const LIBRARY_AGENT_MAX_ENTRIES = 128;
+export const LIBRARY_AGENT_SYSTEM_PROMPT_MAX_LENGTH = 60_000;
 export const LIBRARY_AGENT_OVERVIEW_MAX_CHARACTERS = 100_000;
 export const LIBRARY_AGENT_ENTRY_MAX_CHARACTERS = 100_000;
 export const LIBRARY_AGENT_TOTAL_SNAPSHOT_MAX_CHARACTERS = 320_000;
-export const LIBRARY_AGENT_MAX_SKILLS = 32;
-
-export const DEFAULT_LIBRARY_AGENT_READ_ACCESS: Record<
-  LibraryAgentDomain,
-  LibraryAgentReadAccess
-> = {
-  material: {
-    skills: [...DEFAULT_MATERIAL_LIBRARY_AGENT_SKILLS]
-  },
-  skill: {
-    skills: [...DEFAULT_SKILL_LIBRARY_AGENT_SKILLS]
-  }
-};
 
 export const DEFAULT_LIBRARY_AGENT_PROFILES: readonly LibraryAgentProfile[] = [
   {
     domain: "material",
     ...BUILTIN_AGENT_METADATA.material,
-    systemPrompt: DEFAULT_MATERIAL_LIBRARY_AGENT_SYSTEM_PROMPT,
-    readAccess: {
-      skills: [...DEFAULT_LIBRARY_AGENT_READ_ACCESS.material.skills]
-    }
+    systemPrompt: DEFAULT_MATERIAL_LIBRARY_AGENT_SYSTEM_PROMPT
   },
   {
     domain: "skill",
     ...BUILTIN_AGENT_METADATA.skill,
-    systemPrompt: DEFAULT_SKILL_LIBRARY_AGENT_SYSTEM_PROMPT,
-    readAccess: {
-      skills: [...DEFAULT_LIBRARY_AGENT_READ_ACCESS.skill.skills]
-    }
+    systemPrompt: DEFAULT_SKILL_LIBRARY_AGENT_SYSTEM_PROMPT
   }
 ];
 

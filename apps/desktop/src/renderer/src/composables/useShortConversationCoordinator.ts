@@ -11,7 +11,6 @@ import {
 import { createConversationHistorySelection } from "./conversationHistorySelection";
 import { withoutMaterialBindings } from "../utils/library-attachments/sending";
 import {
-  ATTACHED_CONTEXT_MAX_ITEMS,
   resolveScriptWorkspaceAgentIdForStage,
   resolveShortWorkspaceAgentIdForStage,
   type AcademicAgentId,
@@ -43,7 +42,6 @@ import {
   agentRunScopeForDocument
 } from "../utils/agentRunPreferences";
 import { buildLibraryAgentWorkspaceContext } from "../utils/libraryAgentContext";
-import { buildLibraryAgentSkillAttachments } from "../utils/libraryAgentSkillAttachments";
 import { buildLibraryAttachments } from "../utils/libraryAttachments";
 import { createConversationHistoryRewriteDispatcher } from "./agent-conversation/history-rewrite-dispatcher";
 import { deepwriteApi } from "../api/deepwrite";
@@ -377,15 +375,7 @@ export function useShortConversationCoordinator(
       : undefined;
   });
   const availableSkillReferences = computed<ComposerReferenceOption[]>(() => {
-    if (activeLibraryDomain.value) {
-      return (activeLibraryAgentProfile.value?.readAccess.skills ?? [])
-        .slice(0, ATTACHED_CONTEXT_MAX_ITEMS)
-        .map((skill) => ({
-          id: `library-agent-skill:${skill.id}`,
-          label: skill.name,
-          detail: t("shortConversationCoordinator.methodsLoadedOnDemand")
-        }));
-    }
+    if (activeLibraryDomain.value) return [];
     const workspaceId = activeDescriptor.value.workspaceId;
     return creationSkillReferences(
       options.catalog.snapshot.value,
@@ -447,11 +437,6 @@ export function useShortConversationCoordinator(
               : ("short" as const),
       agentBookId: descriptor.workspaceId,
       libraryDomain: activeLibraryDomain.value,
-      librarySkills: activeLibraryAgentProfile.value?.readAccess.skills.map(
-        (skill) => ({
-          name: skill.name
-        })
-      ),
       welcomeShortcuts:
         activeAcademicAgentProfile.value?.welcomeShortcuts ??
         activeShortAgentProfile.value?.welcomeShortcuts,
@@ -722,7 +707,7 @@ export function useShortConversationCoordinator(
         const workspaceBook = workspaceId
           ? options.catalog.findBook(workspaceId)
           : undefined;
-        const allAttachments =
+        const attachments =
           contextSnapshot &&
           agentDocument.domain === "creation" &&
           workspaceBook &&
@@ -734,11 +719,6 @@ export function useShortConversationCoordinator(
                 withoutMaterialBindings(workspaceBook)
               )
             : null;
-        const attachments = allAttachments;
-        const libraryProfile = activeLibraryAgentProfile.value;
-        const librarySkillAttachments = libraryProfile
-          ? buildLibraryAgentSkillAttachments(libraryProfile.readAccess.skills)
-          : null;
         const libraryAgentContext = buildLibraryAgentWorkspaceContext(
           contextSnapshot,
           agentDocument,
@@ -772,18 +752,6 @@ export function useShortConversationCoordinator(
                 })
           );
         }
-        const skillDiagnostics = librarySkillAttachments?.diagnostics ?? [];
-        if (skillDiagnostics.length) {
-          const first = skillDiagnostics[0]!;
-          options.notifications.warning(
-            skillDiagnostics.length === 1
-              ? first.message
-              : t("shortConversationCoordinator.additionalSkillNotices", {
-                  message: first.message,
-                  value: skillDiagnostics.length - 1
-                })
-          );
-        }
         target.conversation.selectApprovalMode(
           options.settings.permissionMode()
         );
@@ -793,9 +761,7 @@ export function useShortConversationCoordinator(
                 attachedSkills: attachments.attachedSkills,
                 attachedMaterials: attachments.attachedMaterials
               }
-            : librarySkillAttachments
-              ? { attachedSkills: librarySkillAttachments.attachedSkills }
-              : {}),
+            : {}),
           ...(libraryAgentContext
             ? { libraryWorkspace: libraryAgentContext }
             : {}),

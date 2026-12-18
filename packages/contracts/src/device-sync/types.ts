@@ -94,6 +94,8 @@ export interface SyncWorkspacePort {
   initialization?: SyncInitializationWorkspacePort;
   list(): Promise<{
     items: SyncItem[];
+    /** Local-only teams still share the catalog's unique name constraint. */
+    reservedTeamNames?: string[];
     issues: {
       key: string;
       title: string;

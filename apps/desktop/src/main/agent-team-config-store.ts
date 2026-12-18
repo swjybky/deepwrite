@@ -67,7 +67,6 @@ import {
 } from "./agent-team-config-migration";
 import { getBuiltinAgentTeams } from "./builtin-agent-teams";
 import { clearDwPresetVariantOverrides } from "./agent-team-dw-preset-overrides";
-import { defaultAgentTeamName } from "./agent-team-profile-factory";
 import {
   readAgentTeamBookBindings,
   withAgentTeamBookBinding,
@@ -117,14 +116,14 @@ export class AgentTeamConfigStore {
       if (snapshot.teams.some((team) => team.workspaceType === workspaceType)) {
         continue;
       }
+      const seed = createAgentTeamProfile(workspaceType);
+      const name = this.availableImportedName(snapshot, seed.name);
       snapshot.teams.push(
-        createAgentTeamProfile(
-          workspaceType,
-          this.availableImportedName(
-            snapshot,
-            defaultAgentTeamName(workspaceType)
-          )
+        snapshot.teams.some(
+          (team) => team.id.toLowerCase() === seed.id.toLowerCase()
         )
+          ? createAgentTeamProfile(workspaceType, name)
+          : { ...seed, name }
       );
       changed = true;
     }

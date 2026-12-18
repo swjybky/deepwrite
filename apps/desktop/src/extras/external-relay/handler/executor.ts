@@ -51,7 +51,7 @@ export interface RemoteApprovalIntent {
 }
 
 interface Options {
-  externalControl: Pick<ExternalControl, "callRemote">;
+  externalControl: Pick<ExternalControl, "callRemote" | "remoteLongPreview">;
   directory: string;
   serviceId(): string;
   confirm(intent: RemoteApprovalIntent, signal: AbortSignal): Promise<boolean>;
@@ -496,7 +496,12 @@ export function createRemoteToolExecutor(options: Options) {
       runCalls.set(key, calls);
     }
     if (tool === "run_agent" && !args.sessionId) args.newConversation = true;
-    const intent = operationIntent(context, tool, args);
+    const remotePreviewOwner = JSON.stringify([
+      owner,
+      context.auth.grantVersion,
+      context.epoch
+    ]);
+    let intent = operationIntent(context, tool, args);
     activity.start(context, tool);
     let accepted = false;
     let resource: Awaited<ReturnType<typeof snapshotApprovalResource>>;
@@ -513,6 +518,18 @@ export function createRemoteToolExecutor(options: Options) {
       )
         throw unauthorized();
       guard();
+      // Keep the work and actual impact counts visible for token-only writes.
+      // The write queue resolves the same token again after approval.
+      if (
+        tool === "manage_long_structure" &&
+        typeof args.previewToken === "string"
+      ) {
+        const review = options.externalControl.remoteLongPreview(
+          remotePreviewOwner,
+          args.previewToken
+        );
+        intent = operationIntent(context, tool, { ...args, ...review });
+      }
       const isTest = tool === "preset_test";
       const start = tool === "run_agent" || (isTest && args.action === "start");
       const runId = isTest ? args.testId : args.runId;
@@ -575,6 +592,7 @@ export function createRemoteToolExecutor(options: Options) {
         guard,
         signal,
         {
+          remotePreviewOwner,
           ...(resource && { beforeDispatch: resource.recheck }),
           ...(tool === "restart_app" && {
             beforeRestart: async () => {

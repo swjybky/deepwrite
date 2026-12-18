@@ -1,6 +1,6 @@
 # 外部智能体与回收站
 
-最近实测：2026-12-06（远程 MCP 配对与本机批准）、2026-12-05（结构、上下文、绑定工具与 stdio 桥接）、2026-12-02（回收站）。
+最近实测：2026-12-16（stdio 和 HTTP 长篇结构预览凭证、旧调用、冲突及恢复）、2026-12-06（远程 MCP 配对与本机批准）、2026-12-05（结构、上下文、绑定工具与 stdio 桥接）、2026-12-02（回收站）。
 
 用户在「设置 → 外部智能体」管理本机 MCP 接入：开关外部控制权限、查看各客户端接入命令、管理已允许的智能体列表（支持撤销）、查看外部智能体操作日志，以及在「回收站」恢复外部智能体删除的作品、资料库或团队。
 
@@ -43,7 +43,8 @@ Preconditions:
 - **第二视角核对恢复。** `pnpm -s dwtest app call list_trash` 不再包含「回收站测试」；`pnpm -s dwtest app call list_works` 重新列出 `title: "回收站测试"`。
 - **验证撤销客户端（使用测试桩客户端）。** 若需测撤销，先在 `~/.deepwrite-verify/envs/default/profile/config/external-control.json` 的 `clients` 末尾追加一个假客户端（如 `probe-client`），在设置里切到其他分类再切回「外部智能体」刷新列表，对 `probe-client` 对应的「撤销」按钮（`--nth 1`）点击后，核对界面与 `external-control.json` 中该项消失，且 `dwtest app call get_app_status` 仍正常。
 - **外部结构变更。** 对隔离实例的短篇/剧本调用 `get_catalog_structure`，记录 `projectRevision`，以 `manage_catalog_structure` 的 `domain: "draft", mutation: {type: "createSection", title: "MCP新建小节"}` 创建小节；用返回的小节 id、最新 revision 改名及删除，删除结果的 `trashId` 可恢复。剧情阶段 `domain: "plot"` 的定义变更影响所有短篇、剧本，删除需 `confirmDelete: true`。第二视角检查 `get_work` 和创作空间侧栏。
-- **长篇结构变更。** 先对长篇调用 `get_long_structure`，取卷、章等 id。将操作数组传给 `preview_long_structure`，核对影响后以同一数组、`updatedAt` 和 `expectedImpact: preview.confirmation` 调 `manage_long_structure`。例如 `{type: "volume.create", volume: {id: "volume_mcp", title: "MCP新卷", order: 2, summary: ""}}`（order 使用当前卷数 + 1）。删除操作返回恢复点时可调 `restore_long_structure`。展开侧栏正文、分卷，核对卷章标题与磁盘文档。
+- **长篇结构变更。** 先调用 `get_long_structure({workId})`，取卷、章等 id。将 `workId` 和操作数组 `operations` 传给 `preview_long_structure`，例如新卷操作 `{type: "volume.create", volume: {id: "volume_mcp", title: "MCP新卷", order: 2, summary: ""}}`（order 使用当前卷数 + 1）。核对影响后，使用同一客户端调用 `manage_long_structure({previewToken})`，直接复制预览结果顶层的凭证。`requiresConfirmation` 为 false 时也要传凭证。有效期见 `previewExpiresAt`，最长 10 分钟。再次提交同一个凭证应返回 `external.stale_revision`。删除操作返回恢复点时可调 `restore_long_structure`。在对应目录核对标题和磁盘文档。
+- **旧客户端与并发保护。** 对同一个条目预览两个不同的改名操作。用第二次的 `workId`、`operations`、`updatedAt` 和 `expectedImpact: preview.confirmation` 调 `manage_long_structure`，应成功。再提交第一次的凭证，应返回 `external.stale_revision`，读回仍为第二次的名称。凭证和不匹配的作品或操作一起提交时应返回 `external.invalid_input`。
 - **书籍上下文和绑定。** 调用 `get_work_context`，以返回 revision 调用 `update_work_context` 写入测试内容，再次读取并核对书籍目录的 `AGENTS.md`。调用 `get_work_bindings`，从 `list_libraries`、`list_agent_teams` 选择 id，以 `update_work_bindings` 和最新 revision 替换相应 `linkedMaterialLibraryIds`、`linkedSkillLibraryIds` 或单独的 `teamIds`；空列表解绑。第二视角通过 `get_work` 和书籍绑定详情核对。旧 revision、跨类型团队和错误库 id 应被拒绝。
 - **并发刷新。** 打开测试短篇的「管理 → 短篇上下文」，先通过外部工具更新，确认面板直接显示新内容。再输入未保存草稿并从外部更新，草稿仍在，单击「保存上下文」不会覆盖外部版本；通过「放弃草稿并重新加载」显示最新文本。打开「绑定」面板时从外部解绑及重绑团队，核对「团队」数量与项实时更新。
 - **日志。** `pnpm -s dwtest logs --errors --since before-external` 为 `clean: true`。

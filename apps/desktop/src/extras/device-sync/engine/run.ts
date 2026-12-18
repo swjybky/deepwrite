@@ -1,4 +1,10 @@
 import { agentIndexIssues } from "./agent-index";
+import { initialTeamItem } from "../agent-workspace";
+import {
+  localAgentItem,
+  sharedAgentBaseline,
+  sharedAgentItem
+} from "./agent-names";
 import {
   syncProgressTitle,
   syncIssueMessage
@@ -185,7 +191,10 @@ export async function runSync(
       continue;
     }
     if (selected && !selected.has(key)) continue;
-    if (!adoption && baseline) await remote.reuseItems([baseline.item]);
+    const shared = sharedAgentItem(initial, baseline);
+    const sharedBaseline = baseline && sharedAgentBaseline(baseline);
+    if (!adoption && sharedBaseline)
+      await remote.reuseItems([sharedBaseline.item]);
     state.progress = {
       phase: "transferring",
       completed,
@@ -204,12 +213,17 @@ export async function runSync(
     );
     state.issues.push(...loaded.issues);
     if (loaded.issues.length) continue;
+    const initialBase =
+      !baseline && loaded.candidates.some((entry) => entry.item)
+        ? initialTeamItem(shared)
+        : null;
     let plan = planSyncItem({
       key,
-      local: initial,
-      baseline: metadata.baselines[key],
+      local: shared,
+      baseline: sharedBaseline,
+      initialBase,
       candidates: loaded.candidates,
-      ancestors: metadata.ancestors[key] ?? [],
+      ancestors: metadata.ancestors[key]?.map(sharedAgentBaseline) ?? [],
       resolutions,
       hash: options.runtime.hash
     });
@@ -217,19 +231,28 @@ export async function runSync(
       plan = adoptSyncItem({
         side: adoption.side,
         key,
-        local: initial,
+        local: shared,
         metadata,
         plan
       });
     if (plan.issue) {
-      state.issues.push(plan.issue);
+      state.issues.push(
+        initial && shared !== initial
+          ? { ...plan.issue, title: initial.title, local: initial }
+          : plan.issue
+      );
       continue;
     }
     if (
       direction !== "both" &&
       change.upload &&
       change.download &&
-      !sameSyncContent(initial, plan.item)
+      !(
+        direction === "download" &&
+        initialBase &&
+        sameSyncContent(shared, initialBase)
+      ) &&
+      !sameSyncContent(shared, plan.item)
     ) {
       state.issues.push(directionConflict(key, initial, plan.candidates));
       continue;
@@ -255,13 +278,19 @@ export async function runSync(
           continue;
         }
       }
-      if (plan.item)
-        await options.workspace.validate(checkedSyncItem(plan.item));
+      const next = localAgentItem(
+        plan.item,
+        baseline,
+        local,
+        accepted,
+        snapshot.reservedTeamNames
+      );
+      if (next) await options.workspace.validate(checkedSyncItem(next));
       const dependencyIssue = syncDependencyIssue({
         key,
         title: identity.title,
         initial,
-        next: plan.item,
+        next,
         local,
         accepted
       });
@@ -274,7 +303,7 @@ export async function runSync(
         completed,
         total,
         ...syncProgressTitle(
-          sameSyncContent(initial, plan.item) ? "uploading" : "downloading",
+          sameSyncContent(initial, next) ? "uploading" : "downloading",
           { itemKey: key, title: identity.title }
         )
       };
@@ -284,6 +313,7 @@ export async function runSync(
         metadata,
         key,
         initial,
+        next,
         plan,
         spaceId: config.spaceId,
         identity,
@@ -294,14 +324,14 @@ export async function runSync(
       });
       metadata = result.metadata;
       published[key] = result.revision;
-      accepted[key] = { revision: result.revision, item: plan.item };
+      accepted[key] = { revision: result.revision, item: next };
       if (change.upload || change.download) {
         completed++;
         if (adoption ? adoption.side === "local" : change.upload) {
           uploaded++;
           if (isAgentSyncKey(key)) agentUploads++;
         }
-        if (!sameSyncContent(initial, plan.item)) downloaded++;
+        if (!sameSyncContent(initial, next)) downloaded++;
       }
     } catch (error) {
       metadata = await loadSyncMetadata(options);

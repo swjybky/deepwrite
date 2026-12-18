@@ -3,14 +3,6 @@ import {
   type LibraryAgentToolDetails
 } from "./library-agent-tools/types";
 import { type AgentTool } from "@earendil-works/pi-agent-core";
-import { defineTool, textResult } from "./library-agent-tools/shared";
-import {
-  LOAD_SKILL_TOOL_DESCRIPTION,
-  LOAD_SKILL_NAME_PARAMETER,
-  resolveAttachedSkill,
-  formatLoadSkillToolResult
-} from "./resolve-attached-skill";
-import { Type } from "typebox";
 import {
   workspaceDomain,
   profileDomain,
@@ -35,7 +27,6 @@ export const LIBRARY_AGENT_TOOL_MANIFEST = {
     "list_material_entries",
     "read_material_entry",
     "search_material_entries",
-    "load_skill",
     "create_material_entry",
     "edit_material_entry",
     "edit_material_library_overview"
@@ -44,36 +35,11 @@ export const LIBRARY_AGENT_TOOL_MANIFEST = {
     "list_skill_entries",
     "read_skill_entry",
     "search_skill_entries",
-    "load_skill",
     "create_skill_entry",
     "edit_skill_entry",
     "edit_skill_library_overview"
   ]
 } as const;
-
-function buildLoadSkillTool(input: BuildLibraryAgentToolsInput): AgentTool {
-  const configuredNames = new Set(
-    input.profile.readAccess.skills.map((skill) => skill.name)
-  );
-  return defineTool({
-    name: "load_skill",
-    label: "加载技能",
-    description: LOAD_SKILL_TOOL_DESCRIPTION,
-    parameters: Type.Object({
-      name: Type.String(LOAD_SKILL_NAME_PARAMETER)
-    }),
-    execute: async (_toolCallId, params) => {
-      const name = String(params.name ?? "");
-      const attached = input.attachedSkills ?? [];
-      const isReadable = (item: { title: string }) =>
-        configuredNames.has(item.title);
-      const result = resolveAttachedSkill(name, attached, isReadable);
-      return textResult(
-        formatLoadSkillToolResult(name, result, attached.filter(isReadable))
-      );
-    }
-  });
-}
 
 export function buildLibraryAgentTools(
   input: BuildLibraryAgentToolsInput
@@ -120,8 +86,7 @@ export function buildLibraryAgentTools(
       readStages,
       libraries,
       accessedEntryIds
-    ),
-    buildLoadSkillTool(input)
+    )
   ];
   return readOnly
     ? readTools

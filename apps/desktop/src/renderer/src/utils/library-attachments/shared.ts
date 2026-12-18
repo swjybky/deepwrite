@@ -147,7 +147,7 @@ export function truncateContent(
     return candidate.content;
   }
   const marker = t(
-    "libraryAgentSkillAttachments.deepwriteAttachmentTruncatedAtCharactersOriginalLengthCharacters",
+    "libraryAttachments.deepwriteAttachmentTruncatedAtCharactersOriginalLengthCharacters",
     {
       toLocaleString: maxContentLength.toLocaleString(locale.value),
       toLocaleString2: candidate.content.length.toLocaleString(locale.value)
