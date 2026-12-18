@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { vdirT, type DirectoryAction } from "./virtualDirectoryLabels";
-import type { VirtualDirectoryMappedBookOverview } from "@deepwrite/contracts";
 import { createScopedTranslator } from "../i18n";
 import type { IconName, LongBookResourceNodeAction } from "../types/workspace";
 import AppIcon from "./AppIcon.vue";
@@ -9,8 +7,6 @@ const t = createScopedTranslator("components.longBookActionMenu");
 const treeT = createScopedTranslator("components.treeNodeItem");
 
 defineProps<{
-  directoryEnabled?: boolean | undefined;
-  mapping?: VirtualDirectoryMappedBookOverview | undefined;
   graphs?: boolean;
   unavailable?: boolean | undefined;
   pending?: boolean | undefined;
@@ -18,18 +14,11 @@ defineProps<{
 }>();
 
 const emit = defineEmits<{
-  directory: [action: DirectoryAction];
   action: [action: LongBookResourceNodeAction];
   togglePin: [];
   openGraphs: [];
 }>();
 
-const mappedActions = [
-  ["openDir", "directory"],
-  ["tree", "folder"],
-  ["gemini", "copy"],
-  ["stop", "pause"]
-] as const;
 const actions = [
   ["manage-structure", "settings", "manage"],
   ["duplicate", "copy", "duplicate"],
@@ -76,34 +65,6 @@ const actions = [
       <span>{{ t(label) }}</span>
     </button>
 
-    <template v-if="directoryEnabled">
-      <div class="tree-node-action-menu-divider" role="separator" />
-      <template v-if="mapping?.enabled">
-        <button
-          v-for="[action, icon] in mappedActions"
-          :key="action"
-          class="tree-node-action-menu-item"
-          type="button"
-          role="menuitem"
-          :disabled="pending"
-          @click.stop="emit('directory', action)"
-        >
-          <AppIcon :name="icon" :size="16" />
-          <span>{{ vdirT(action) }}</span>
-        </button>
-      </template>
-      <button
-        v-else
-        class="tree-node-action-menu-item"
-        type="button"
-        role="menuitem"
-        :disabled="pending"
-        @click.stop="emit('directory', mapping ? 'restart' : 'start')"
-      >
-        <AppIcon name="play" :size="16" />
-        <span>{{ vdirT(mapping ? "restart" : "start") }}</span>
-      </button>
-    </template>
     <div class="tree-node-action-menu-divider" role="separator" />
   </template>
   <button

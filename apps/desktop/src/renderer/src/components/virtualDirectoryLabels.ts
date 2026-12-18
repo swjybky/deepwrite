@@ -7,5 +7,3 @@ export const tones: Record<VirtualDirectoryBookStatus, string> = {
   warning: "warning",
   error: "danger"
 };
-export type DirectoryAction =
-  "start" | "restart" | "stop" | "openDir" | "tree" | "gemini";

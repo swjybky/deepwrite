@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, shallowRef } from "vue";
+import { ref, computed, onBeforeUnmount, onMounted, shallowRef } from "vue";
 import type { VirtualDirectoryConflict } from "@deepwrite/contracts";
 import { vdirT as t, tones } from "./virtualDirectoryLabels";
 import {
   overview as state,
+  directoryPreview,
   directoryBusy as busy,
   refresh,
   toggleMaster,
@@ -20,6 +21,7 @@ import {
 } from "../stores/virtualDirectoryStore";
 import VirtualDirectoryAddBooksDialog from "./VirtualDirectoryAddBooksDialog.vue";
 import VirtualDirectoryConflictDialog from "./VirtualDirectoryConflictDialog.vue";
+import VirtualDirectoryPreviewDialog from "./VirtualDirectoryPreviewDialog.vue";
 import VirtualDirectoryRootPathDialog from "./VirtualDirectoryRootPathDialog.vue";
 import AgentTeamSwitch from "./AgentTeamSwitch.vue";
 const emit = defineEmits<{ openTrash: [] }>();
@@ -49,6 +51,9 @@ function label(value: string) {
   }
 }
 onMounted(refresh);
+onBeforeUnmount(() => {
+  directoryPreview.value = undefined;
+});
 </script>
 
 <template>
@@ -300,6 +305,11 @@ onMounted(refresh);
     </section>
     <VirtualDirectoryAddBooksDialog v-if="adding" @close="adding = false" />
     <VirtualDirectoryRootPathDialog v-if="changing" @close="changing = false" />
+    <VirtualDirectoryPreviewDialog
+      v-if="directoryPreview"
+      :preview="directoryPreview"
+      @close="directoryPreview = undefined"
+    />
     <VirtualDirectoryConflictDialog
       v-if="conflict"
       :conflict="conflict"

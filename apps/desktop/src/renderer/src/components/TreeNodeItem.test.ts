@@ -37,29 +37,19 @@ describe("TreeNodeItem actions", () => {
     expect(labels(await bookMenu({ pinned: true }))[0]).toBe("取消置顶");
   });
 
-  it("inserts mapping shortcuts between export and remove only when enabled", async () => {
-    const render = (enabled?: boolean) =>
-      renderToString(
-        createSSRApp(BookActionMenu, {
-          directoryEnabled: true,
-          mapping: enabled === undefined ? undefined : { enabled }
-        })
-      );
-    expect(await render()).toContain("开启虚拟目录映射");
-    expect(await render(false)).toContain("恢复虚拟目录映射");
-    const mapped = await render(true);
-    const labels = [
-      "导出",
-      "打开虚拟目录",
-      "预览目录结构",
-      "复制 Gemini 提示词",
-      "停止虚拟目录映射",
-      "移除"
-    ];
-    const positions = labels.map((label) => mapped.indexOf(label));
-    expect(positions).not.toContain(-1);
-    expect(positions).toEqual([...positions].sort((a, b) => a - b));
-    expect(await bookMenu()).not.toContain("虚拟目录");
+  it("excludes virtual directory actions from the workspace book menu", async () => {
+    const zhHtml = await bookMenu();
+    expect(zhHtml).not.toContain("虚拟目录");
+    expect(zhHtml).not.toContain("预览目录结构");
+    expect(zhHtml).not.toContain("提示词");
+    try {
+      setAppLanguage("en-US", "en-US");
+      const enHtml = await bookMenu();
+      expect(enHtml).not.toContain("virtual directory");
+      expect(enHtml).not.toContain("Virtual directory");
+    } finally {
+      setAppLanguage("zh-CN", "zh-CN");
+    }
   });
 
   it("keeps only Remove for unavailable books in both locales", async () => {

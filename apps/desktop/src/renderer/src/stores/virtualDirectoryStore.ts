@@ -1,5 +1,5 @@
 import { formatError, getErrorPayload } from "../i18n/errors";
-import { shallowRef, ref, type InjectionKey } from "vue";
+import { shallowRef, ref } from "vue";
 import type {
   VirtualDirectoryOverview,
   VirtualDirectoryBookPreview,
@@ -7,10 +7,7 @@ import type {
 } from "@deepwrite/contracts";
 import { deepwriteApi } from "../api/deepwrite";
 import { uiMessage } from "../ui-feedback";
-import {
-  vdirT as t,
-  type DirectoryAction
-} from "../components/virtualDirectoryLabels";
+import { vdirT as t } from "../components/virtualDirectoryLabels";
 
 export const overview = shallowRef<VirtualDirectoryOverview>();
 export const directoryPreview = shallowRef<VirtualDirectoryBookPreview>();
@@ -87,30 +84,3 @@ export const copyPrompt = (id: string) =>
     await navigator.clipboard.writeText(await api().buildPrompt(id));
     uiMessage.success(t("copied"));
   });
-export const directoryActionKey: InjectionKey<typeof directoryAction> =
-  Symbol("directoryAction");
-export async function directoryAction(id: string, action: DirectoryAction) {
-  switch (action) {
-    case "tree":
-      return previewBook(id);
-    case "gemini":
-      return copyPrompt(id);
-    case "openDir":
-      return openBookFolder(id);
-    case "stop":
-      if (await toggleBook(id, false)) uiMessage.success(t("stopped"));
-      return;
-    default: {
-      if (await (action === "start" ? addBooks([id]) : toggleBook(id, true))) {
-        const error = overview.value?.mappedBooks.find(
-          (b) => b.bookId === id
-        )?.error;
-        if (error) uiMessage.error(error);
-        else
-          uiMessage.success(t("started"), {
-            action: { label: t("openDir"), run: () => void openBookFolder(id) }
-          });
-      }
-    }
-  }
-}
