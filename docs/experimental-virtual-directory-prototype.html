@@ -1,0 +1,3272 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-translucent-sidebar="false">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DeepWrite — 实验性功能：虚拟目录（单书映射交互原型）</title>
+    <style>
+      /* =====================================================================
+         100% 复刻 DeepWrite PC 端真实样式真源：
+         - apps/desktop/src/renderer/src/styles.css
+         - apps/desktop/src/renderer/src/styles/left-nav.css
+         - apps/desktop/src/renderer/src/components/settings-page.css
+         - apps/desktop/src/renderer/src/components/local-agent-settings.css
+         - apps/desktop/src/renderer/src/components/storage-settings.css
+         - apps/desktop/src/renderer/src/components/AgentTeamSwitch.vue
+         - apps/desktop/src/renderer/src/extras/external-control/external-control-settings.css
+         ===================================================================== */
+
+      :root {
+        --accent: #339cff;
+        --accent-contrast: #17191c;
+        --accent-soft: rgb(51 156 255 / 0.12);
+        --theme-background: #ffffff;
+        --theme-foreground: #1a1c1f;
+        --surface-main: #ffffff;
+        --surface-raised: rgb(251 251 251);
+        --surface-muted: rgb(245 245 245);
+        --surface-hover: rgb(236 236 236);
+        --surface-selected: rgb(228 228 228);
+        --sidebar-surface: rgb(247 247 247);
+        --theme-line: rgb(223 223 224);
+        --theme-line-soft: rgb(238 238 238);
+        --text-primary: #1a1c1f;
+        --text-secondary: rgb(101 102 104);
+        --text-tertiary: rgb(141 142 143);
+
+        --line: var(--theme-line);
+        --line-soft: var(--theme-line-soft);
+        --text: var(--text-primary);
+        --text-soft: var(--text-secondary);
+        --text-faint: var(--text-tertiary);
+        --hover: var(--surface-hover);
+        --selected: var(--surface-selected);
+        --sidebar: var(--sidebar-surface);
+        --editor: var(--surface-raised);
+        --focus: var(--accent);
+
+        --danger: #a94f47;
+        --danger-soft: #f8eae8;
+        --danger-text: #8f3e37;
+        --success: #40845a;
+        --success-soft: color-mix(in srgb, #40845a 13%, transparent);
+        --warning: #c28b35;
+        --warning-soft: color-mix(in srgb, #c28b35 14%, transparent);
+        --neutral-solid: #292c30;
+        --shadow-color: color-mix(in srgb, var(--theme-foreground) 18%, transparent);
+
+        --ui-font-size: 14px;
+        --code-font-size: 13px;
+        --ui-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        --editor-font: "Songti SC", "SimSun", "Noto Serif SC", Georgia, serif;
+        --code-font: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+        color: var(--text-primary);
+        background: var(--surface-main);
+        font-size: var(--ui-font-size);
+        font-family: var(--ui-font);
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+      }
+
+      html[data-theme="dark"] {
+        --theme-background: #17191c;
+        --theme-foreground: #e8eaed;
+        --surface-main: #17191c;
+        --surface-raised: #1e2125;
+        --surface-muted: #24282d;
+        --surface-hover: #2a2e34;
+        --surface-selected: #31363d;
+        --sidebar-surface: #1b1d21;
+        --theme-line: #32363d;
+        --theme-line-soft: #272b31;
+        --text-primary: #eceef1;
+        --text-secondary: #a1a6ae;
+        --text-tertiary: #757b84;
+        --danger-soft: color-mix(in srgb, var(--danger) 16%, var(--surface-raised));
+        --danger-text: #f0aba4;
+        --success-soft: color-mix(in srgb, var(--success) 16%, var(--surface-raised));
+        --warning-soft: color-mix(in srgb, var(--warning) 16%, var(--surface-raised));
+        --neutral-solid: #e8eaed;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: var(--surface-main);
+        color: var(--text-primary);
+      }
+
+      body {
+        min-width: 1000px;
+        min-height: 660px;
+        font-family: var(--ui-font);
+      }
+
+      button,
+      input,
+      textarea,
+      select {
+        color: inherit;
+        font: inherit;
+      }
+
+      button {
+        border: 0;
+      }
+
+      button:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid color-mix(in srgb, var(--focus) 55%, transparent);
+        outline-offset: 1px;
+      }
+
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.48;
+      }
+
+      ul,
+      ol,
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+        padding: 0;
+      }
+
+      ul,
+      ol {
+        list-style: none;
+      }
+
+      ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+
+      ::-webkit-scrollbar-thumb {
+        border: 2px solid transparent;
+        border-radius: 8px;
+        background: var(--theme-line);
+        background-clip: padding-box;
+      }
+
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      /* ================= SETTINGS PAGE (settings-page.css) ================= */
+      .settings-page {
+        display: grid;
+        grid-template-columns: 256px 1fr;
+        width: 100vw;
+        height: 100vh;
+        min-height: 0;
+        background: var(--surface-main);
+        color: var(--text-primary);
+      }
+
+      .settings-sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-height: 0;
+        padding: 18px 14px;
+        overflow-y: auto;
+        border-right: 1px solid var(--theme-line-soft);
+        background: var(--sidebar-surface);
+      }
+
+      .settings-back,
+      .settings-category {
+        border: 0;
+        background: transparent;
+        color: var(--text-secondary);
+        cursor: pointer;
+      }
+
+      .settings-back {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: fit-content;
+        padding: 5px 8px;
+        border-radius: 7px;
+        font-size: 0.928571rem;
+        font-weight: 560;
+      }
+
+      .settings-back:hover,
+      .settings-category:hover {
+        background: var(--surface-hover);
+        color: var(--text-primary);
+      }
+
+      .settings-search {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 10px;
+        border-radius: 8px;
+        background: var(--surface-muted);
+        color: var(--text-tertiary);
+      }
+
+      .settings-search input {
+        min-width: 0;
+        flex: 1;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--text-primary);
+        font-size: 0.928571rem;
+      }
+
+      .settings-search input::placeholder {
+        color: var(--text-tertiary);
+      }
+
+      .settings-nav {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+
+      .settings-section {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .settings-section-label {
+        padding: 0 8px 6px;
+        color: var(--text-tertiary);
+        font-size: 0.821429rem;
+        font-weight: 620;
+        letter-spacing: 0.03em;
+      }
+
+      .settings-category {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        min-height: 34px;
+        padding: 6px 8px;
+        border-radius: 7px;
+        font-size: 0.964286rem;
+        font-weight: 540;
+        text-align: left;
+      }
+
+      .settings-category.is-active {
+        background: var(--surface-selected);
+        color: var(--text-primary);
+      }
+
+      .settings-search-empty {
+        padding: 16px 8px;
+        color: var(--text-tertiary);
+        font-size: 0.928571rem;
+      }
+
+      .settings-content {
+        min-height: 0;
+        overflow-y: auto;
+        padding: 48px clamp(40px, 7vw, 108px) 80px;
+      }
+
+      .settings-content-inner {
+        width: min(100%, 1060px);
+        margin: 0 auto;
+      }
+
+      .settings-title {
+        margin: 0 0 42px;
+        color: var(--text-primary);
+        font-size: 2.35rem;
+        font-weight: 520;
+        letter-spacing: -0.03em;
+      }
+
+      .antigravity-title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 28px;
+      }
+
+      .antigravity-title span {
+        padding: 2px 7px;
+        border-radius: 5px;
+        background: var(--warning-soft);
+        color: var(--warning);
+        font-size: 0.714286rem;
+        font-weight: 620;
+        letter-spacing: normal;
+      }
+
+      .settings-group {
+        max-width: 760px;
+      }
+
+      .settings-group-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 0 0 12px;
+      }
+
+      .settings-group-title {
+        margin: 0 0 12px;
+        color: var(--text-primary);
+        font-size: 1.05rem;
+        font-weight: 640;
+      }
+
+      .settings-group-header .settings-group-title {
+        margin: 0;
+      }
+
+      .settings-group-meta {
+        color: var(--text-tertiary);
+        font-size: 0.857143rem;
+      }
+
+      .settings-card {
+        display: flex;
+        flex-direction: column;
+        margin-bottom: 26px;
+        padding: 6px 0;
+        border: 1px solid var(--theme-line-soft);
+        border-radius: 13px;
+        background: var(--surface-raised);
+      }
+
+      .settings-item {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 14px 18px;
+        cursor: pointer;
+      }
+
+      .settings-item.is-static {
+        cursor: default;
+      }
+
+      .settings-item:not(:last-child) {
+        border-bottom: 1px solid var(--theme-line-soft);
+      }
+
+      .settings-item-text {
+        display: flex;
+        min-width: 0;
+        flex: 1;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .settings-item-text strong {
+        color: var(--text-primary);
+        font-size: 0.98rem;
+        font-weight: 590;
+      }
+
+      .settings-item-text small {
+        color: var(--text-secondary);
+        font-size: 0.857143rem;
+        line-height: 1.48;
+      }
+
+      /* ---- AgentTeamSwitch.vue ---- */
+      .agent-team-switch {
+        position: relative;
+        flex: none;
+        width: 36px;
+        height: 20px;
+        margin: 0;
+        appearance: none;
+        border-radius: 999px;
+        background: var(--surface-selected);
+        box-shadow: inset 0 0 0 1px var(--theme-line);
+        cursor: pointer;
+        transition: background-color 150ms ease;
+      }
+
+      .agent-team-switch::after {
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--surface-main);
+        box-shadow: 0 1px 3px rgb(0 0 0 / 0.22);
+        content: "";
+        transition: transform 150ms ease;
+      }
+
+      .agent-team-switch:checked {
+        background: var(--accent);
+        box-shadow: none;
+      }
+
+      .agent-team-switch:checked::after {
+        transform: translateX(16px);
+      }
+
+      /* ---- Status dots & buttons ---- */
+      .antigravity-status::before {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        margin-inline-end: 6px;
+        border-radius: 50%;
+        background: var(--text-tertiary);
+        content: "";
+        vertical-align: 0.04em;
+      }
+
+      .antigravity-status[data-tone="success"]::before {
+        background: var(--success);
+      }
+
+      .antigravity-status[data-tone="warning"]::before {
+        background: var(--warning);
+      }
+
+      .antigravity-status[data-tone="danger"]::before {
+        background: var(--danger);
+      }
+
+      .antigravity-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 7px;
+        margin-inline-start: auto;
+        min-width: 0;
+      }
+
+      .dialog-primary-button,
+      .dialog-secondary-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 30px;
+        padding: 0 11px;
+        border-radius: 7px;
+        font-size: 0.821429rem;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 120ms ease, opacity 120ms ease;
+      }
+
+      .dialog-primary-button {
+        background: var(--neutral-solid);
+        color: #ffffff;
+      }
+
+      .dialog-primary-button:hover:not(:disabled) {
+        opacity: 0.9;
+      }
+
+      html[data-theme="dark"] .dialog-primary-button {
+        background: var(--accent);
+        color: var(--accent-contrast);
+      }
+
+      .dialog-secondary-button {
+        border: 1px solid var(--theme-line);
+        background: var(--surface-raised);
+        color: var(--text-primary);
+      }
+
+      .dialog-secondary-button:hover:not(:disabled) {
+        background: var(--surface-hover);
+      }
+
+      .dialog-secondary-button.is-danger {
+        color: var(--danger);
+      }
+
+      .dialog-secondary-button.is-danger:hover:not(:disabled) {
+        background: var(--danger-soft);
+        border-color: color-mix(in srgb, var(--danger) 35%, var(--theme-line));
+      }
+
+      /* ---- storage-settings.css path block ---- */
+      .vdir-path-block {
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+        padding: 14px 18px 16px;
+        border-bottom: 1px solid var(--theme-line-soft);
+      }
+
+      .storage-paths {
+        display: grid;
+        gap: 6px;
+        min-width: 0;
+        margin: 0;
+        padding: 11px 13px;
+        border: 1px solid var(--theme-line-soft);
+        border-radius: 8px;
+        background: var(--surface-main);
+      }
+
+      .storage-paths dt {
+        color: var(--text-secondary);
+        font-size: 0.821429rem;
+      }
+
+      .storage-paths dd {
+        margin: 0;
+        color: var(--text-primary);
+        font-family: var(--code-font);
+        font-size: var(--code-font-size);
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+        user-select: text;
+      }
+
+      .storage-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      /* ---- Mapped book rows ---- */
+      .vdir-book-row {
+        display: flex;
+        flex-direction: column;
+        border-bottom: 1px solid var(--theme-line-soft);
+      }
+
+      .vdir-book-row:last-child {
+        border-bottom: 0;
+      }
+
+      .vdir-book-main {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 14px 18px;
+      }
+
+      .vdir-book-title-line {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 7px;
+      }
+
+      .vdir-book-title-line strong {
+        color: var(--text-primary);
+        font-size: 0.98rem;
+        font-weight: 600;
+      }
+
+      .vdir-genre-tag {
+        padding: 2px 6px;
+        border: 1px solid var(--theme-line);
+        border-radius: 6px;
+        color: var(--text-secondary);
+        font-size: 0.714286rem;
+        line-height: 1.1;
+      }
+
+      .vdir-book-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        color: var(--text-secondary);
+        font-size: 0.821429rem;
+      }
+
+      .vdir-inline-code {
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: var(--surface-muted);
+        color: var(--text-primary);
+        font-family: var(--code-font);
+        font-size: 0.82rem;
+      }
+
+      .vdir-book-alert {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 0 18px 14px;
+        padding: 9px 12px;
+        border: 1px solid color-mix(in srgb, var(--warning) 36%, var(--theme-line));
+        border-radius: 8px;
+        background: var(--warning-soft);
+        color: var(--text-primary);
+        font-size: 0.857143rem;
+      }
+
+      .vdir-book-alert span {
+        min-width: 0;
+        flex: 1;
+        line-height: 1.45;
+      }
+
+      .vdir-empty-books {
+        padding: 28px 18px;
+        text-align: center;
+        color: var(--text-secondary);
+        font-size: 0.9rem;
+        line-height: 1.6;
+      }
+
+      /* ---- Activity log (external-control-settings.css) ---- */
+      .vdir-activity-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 10px 18px 6px;
+      }
+
+      .external-control-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+
+      .external-control-tab {
+        padding: 4px 10px;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-secondary);
+        font-size: 0.821429rem;
+        font-weight: 520;
+        cursor: pointer;
+      }
+
+      .external-control-tab:hover {
+        background: var(--surface-hover);
+        color: var(--text-primary);
+      }
+
+      .external-control-tab.is-active {
+        background: var(--surface-selected);
+        color: var(--text-primary);
+      }
+
+      .external-control-activity {
+        display: flex;
+        flex-direction: column;
+        padding: 4px 18px 12px;
+      }
+
+      .external-control-activity-row {
+        display: grid;
+        grid-template-columns: 58px 86px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        padding: 7px 0;
+        border-bottom: 1px solid var(--theme-line-soft);
+        font-size: 0.821429rem;
+      }
+
+      .external-control-activity-row:last-child {
+        border-bottom: 0;
+      }
+
+      .activity-time {
+        color: var(--text-tertiary);
+        font-family: var(--code-font);
+        font-size: 0.785714rem;
+      }
+
+      .activity-tag {
+        color: var(--text-secondary);
+        font-weight: 540;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .activity-msg {
+        color: var(--text-primary);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .activity-result {
+        font-size: 0.75rem;
+        color: var(--success);
+        white-space: nowrap;
+      }
+
+      .activity-result.is-warn {
+        color: var(--warning);
+      }
+
+      /* ================= WORKSPACE SHELL (left-nav.css + styles.css) ================= */
+      .workspace-shell {
+        display: grid;
+        grid-template-columns: 274px minmax(360px, 1fr) minmax(360px, 44%);
+        width: 100vw;
+        height: 100vh;
+        min-height: 0;
+        background: var(--surface-main);
+        color: var(--text-primary);
+      }
+
+      .left-sidebar {
+        display: grid;
+        grid-template-rows: 48px auto minmax(0, 1fr) 58px;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+        border-right: 1px solid var(--line);
+        background: var(--sidebar);
+      }
+
+      .sidebar-brand-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 8px 5px 10px;
+      }
+
+      .brand-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 3px 6px 3px 3px;
+        border-radius: 7px;
+        background: transparent;
+        cursor: pointer;
+      }
+
+      .brand-button:hover {
+        background: var(--hover);
+      }
+
+      .brand-mark {
+        display: grid;
+        place-items: center;
+        width: 27px;
+        height: 27px;
+        border-radius: 7px;
+        background: #242629;
+        color: #ffffff;
+        font-weight: 700;
+        font-size: 0.85rem;
+      }
+
+      .brand-name {
+        color: var(--text-primary);
+        font-size: 1.07143rem;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+      }
+
+      .icon-button {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-secondary);
+        cursor: pointer;
+      }
+
+      .icon-button:hover {
+        background: var(--hover);
+        color: var(--text-primary);
+      }
+
+      .primary-nav {
+        display: grid;
+        gap: 2px;
+        padding: 4px 7px 6px;
+      }
+
+      .nav-row {
+        display: grid;
+        grid-template-columns: 20px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-height: 34px;
+        padding: 0 9px;
+        border-radius: 7px;
+        background: transparent;
+        color: var(--text-primary);
+        font-size: 0.964286rem;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .nav-row:hover {
+        background: var(--hover);
+      }
+
+      .nav-row svg {
+        color: var(--text-secondary);
+      }
+
+      .nav-row kbd {
+        color: var(--text-tertiary);
+        font-family: inherit;
+        font-size: 0.714286rem;
+      }
+
+      .sidebar-scroll {
+        min-height: 0;
+        overflow-y: auto;
+        padding-bottom: 18px;
+      }
+
+      .resource-list {
+        padding: 4px 7px 0;
+      }
+
+      .resource-section + .resource-section {
+        margin-top: 8px;
+      }
+
+      .resource-section-heading {
+        display: flex;
+        align-items: center;
+        min-height: 32px;
+      }
+
+      .section-toggle {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        flex: 1;
+        min-height: 30px;
+        padding: 4px 7px;
+        border-radius: 7px;
+        background: transparent;
+        color: var(--text-primary);
+        font-size: 0.928571rem;
+        font-weight: 640;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .section-toggle:hover {
+        background: var(--hover);
+      }
+
+      .resource-tree {
+        display: grid;
+        gap: 1px;
+        margin: 2px 0 4px 14px;
+        padding-left: 7px;
+        border-left: 1px solid var(--theme-line);
+      }
+
+      .tree-node {
+        position: relative;
+        min-width: 0;
+      }
+
+      .tree-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        min-width: 0;
+        min-height: 30px;
+        padding: 2px 32px 2px 7px;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-secondary);
+        font-size: 0.892857rem;
+        font-weight: 540;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .tree-row:hover {
+        background: var(--hover);
+        color: var(--text-primary);
+      }
+
+      .tree-row.is-selected {
+        background: var(--selected);
+        color: var(--text-primary);
+      }
+
+      .tree-label {
+        overflow: hidden;
+        min-width: 0;
+        flex: 0 1 auto;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .tree-category-tag {
+        flex: 0 0 auto;
+        padding: 2px 5px;
+        border: 1px solid var(--theme-line);
+        border-radius: 8px;
+        color: var(--text-tertiary);
+        font-size: 0.642857rem;
+        line-height: 1;
+      }
+
+      /* 极简状态点：遵循克制做减法，不堆砌额外胶囊或进度条 */
+      .tree-vdir-dot {
+        flex: 0 0 auto;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--success);
+      }
+
+      .tree-vdir-dot.is-paused {
+        background: var(--text-tertiary);
+      }
+
+      .tree-vdir-dot.is-warn {
+        background: var(--warning);
+      }
+
+      .tree-node-action-area {
+        position: absolute;
+        z-index: 20;
+        top: 2px;
+        right: 3px;
+      }
+
+      .tree-node-action {
+        display: grid;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--text-tertiary);
+        cursor: pointer;
+        opacity: 0;
+      }
+
+      .tree-node:hover .tree-node-action,
+      .tree-node-action-area.is-menu-open .tree-node-action {
+        opacity: 1;
+      }
+
+      .tree-node-action:hover,
+      .tree-node-action.is-active {
+        background: var(--theme-line);
+        color: var(--text-primary);
+      }
+
+      .tree-node-action-menu {
+        position: fixed;
+        z-index: 120;
+        width: max-content;
+        min-width: 164px;
+        padding: 5px;
+        border: 1px solid var(--theme-line);
+        border-radius: 9px;
+        background: var(--surface-raised);
+        box-shadow:
+          0 10px 28px color-mix(in srgb, var(--theme-foreground) 13%, transparent),
+          0 2px 6px color-mix(in srgb, var(--theme-foreground) 8%, transparent);
+      }
+
+      .tree-node-action-menu-item {
+        display: grid;
+        grid-template-columns: 18px minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-height: 31px;
+        padding: 5px 8px;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-primary);
+        font-size: 0.892857rem;
+        font-weight: 520;
+        text-align: left;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+
+      .tree-node-action-menu-item:hover {
+        background: var(--surface-hover);
+      }
+
+      .tree-node-action-menu-item svg {
+        color: var(--text-secondary);
+      }
+
+      .tree-node-action-menu-item.is-highlight svg {
+        color: var(--accent);
+      }
+
+      .tree-node-action-menu-item.is-danger {
+        color: var(--danger);
+      }
+
+      .tree-node-action-menu-item.is-danger svg {
+        color: var(--danger);
+      }
+
+      .tree-node-action-menu-item.is-danger:hover {
+        background: var(--danger-soft);
+        color: var(--danger-text);
+      }
+
+      .tree-node-action-menu-divider {
+        height: 1px;
+        margin: 4px 5px;
+        background: var(--theme-line-soft);
+      }
+
+      .sidebar-footer {
+        position: relative;
+        display: flex;
+        align-items: center;
+        padding: 7px;
+        border-top: 1px solid var(--line-soft);
+      }
+
+      .account-row {
+        display: grid;
+        grid-template-columns: 30px minmax(0, 1fr);
+        align-items: center;
+        gap: 9px;
+        width: 100%;
+        padding: 5px 7px;
+        border-radius: 8px;
+        background: transparent;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .account-row:hover {
+        background: var(--hover);
+      }
+
+      .avatar {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: var(--text-tertiary);
+        color: #ffffff;
+        font-size: 0.785714rem;
+        font-weight: 650;
+      }
+
+      .account-copy {
+        display: grid;
+        min-width: 0;
+        gap: 1px;
+      }
+
+      .account-copy strong {
+        font-size: 0.892857rem;
+        font-weight: 590;
+        color: var(--text-primary);
+      }
+
+      .account-copy small {
+        font-size: 0.714286rem;
+        color: var(--text-tertiary);
+      }
+
+      .account-menu {
+        position: absolute;
+        z-index: 80;
+        bottom: calc(100% + 6px);
+        left: 7px;
+        display: grid;
+        width: 204px;
+        padding: 5px;
+        border: 1px solid var(--theme-line);
+        border-radius: 10px;
+        background: var(--surface-raised);
+        box-shadow: 0 12px 32px color-mix(in srgb, var(--theme-foreground) 15%, transparent);
+      }
+
+      .account-menu button {
+        display: grid;
+        grid-template-columns: 20px minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
+        min-height: 33px;
+        padding: 5px 9px;
+        border-radius: 7px;
+        background: transparent;
+        color: var(--text-primary);
+        font-size: 0.857143rem;
+        font-weight: 540;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .account-menu button:hover {
+        background: var(--surface-hover);
+      }
+
+      /* ---- Workspace Center Conversation & Right Editor ---- */
+      .workspace-center {
+        display: grid;
+        grid-template-rows: 48px minmax(0, 1fr) auto;
+        min-width: 0;
+        min-height: 0;
+        border-right: 1px solid var(--theme-line-soft);
+        background: var(--surface-main);
+      }
+
+      .pane-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 0 18px;
+        border-bottom: 1px solid var(--theme-line-soft);
+        font-size: 0.928571rem;
+      }
+
+      .pane-header strong {
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+
+      .pane-header small {
+        color: var(--text-tertiary);
+        font-size: 0.8rem;
+      }
+
+      .conversation-body {
+        overflow-y: auto;
+        padding: 24px 26px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+
+      .msg-user {
+        align-self: flex-end;
+        max-width: 82%;
+        padding: 10px 14px;
+        border-radius: 12px;
+        background: var(--surface-muted);
+        color: var(--text-primary);
+        line-height: 1.58;
+        font-size: 0.928571rem;
+      }
+
+      .msg-assistant {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        max-width: 92%;
+        line-height: 1.65;
+        font-size: 0.928571rem;
+      }
+
+      .processing-summary {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--text-tertiary);
+        font-size: 0.821429rem;
+      }
+
+      .file-changes-card {
+        padding: 10px 13px;
+        border: 1px solid var(--theme-line-soft);
+        border-radius: 9px;
+        background: var(--surface-raised);
+        font-size: 0.821429rem;
+        color: var(--text-secondary);
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .composer-wrap {
+        padding: 12px 18px 16px;
+      }
+
+      .composer-box {
+        border: 1px solid var(--theme-line);
+        border-radius: 12px;
+        background: var(--surface-raised);
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .composer-placeholder {
+        color: var(--text-tertiary);
+        font-size: 0.9rem;
+        min-height: 36px;
+      }
+
+      .composer-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: var(--text-tertiary);
+        font-size: 0.785714rem;
+      }
+
+      .workspace-editor {
+        display: grid;
+        grid-template-rows: 48px minmax(0, 1fr);
+        min-width: 0;
+        min-height: 0;
+        background: var(--editor);
+      }
+
+      .editor-body {
+        overflow-y: auto;
+        padding: 28px 32px;
+        font-family: var(--editor-font);
+        font-size: 1.05rem;
+        line-height: 1.9;
+        color: var(--text-primary);
+      }
+
+      .editor-body h2 {
+        font-family: var(--ui-font);
+        font-size: 1.25rem;
+        font-weight: 620;
+        margin-bottom: 18px;
+      }
+
+      .editor-body p {
+        margin-bottom: 14px;
+        text-indent: 2em;
+      }
+
+      /* ================= DIALOGS (.workspace-dialog) ================= */
+      .dialog-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 200;
+        display: grid;
+        place-items: center;
+        background: rgb(0 0 0 / 0.34);
+        padding: 24px;
+      }
+
+      .workspace-dialog {
+        display: flex;
+        flex-direction: column;
+        width: min(560px, 94vw);
+        max-height: 86vh;
+        border: 1px solid var(--theme-line);
+        border-radius: 13px;
+        background: var(--surface-raised);
+        color: var(--text-primary);
+        box-shadow: 0 20px 56px var(--shadow-color);
+        overflow: hidden;
+      }
+
+      .workspace-dialog.is-wide {
+        width: min(920px, 94vw);
+        height: min(640px, 86vh);
+      }
+
+      .dialog-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 18px 20px 14px;
+        border-bottom: 1px solid var(--theme-line-soft);
+      }
+
+      .dialog-header h2 {
+        font-size: 1.08rem;
+        font-weight: 630;
+      }
+
+      .dialog-header h2:not(:last-child) {
+        margin-bottom: 4px;
+      }
+
+      .dialog-header p {
+        color: var(--text-secondary);
+        font-size: 0.857143rem;
+        line-height: 1.45;
+      }
+
+      .dialog-body {
+        min-height: 0;
+        flex: 1;
+        overflow-y: auto;
+        padding: 16px 20px;
+      }
+
+      .dialog-footer {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 12px 20px;
+        border-top: 1px solid var(--theme-line-soft);
+        background: var(--surface-raised);
+      }
+
+      /* ---- Tree preview modal ---- */
+      .vdir-preview-split {
+        display: grid;
+        grid-template-columns: 310px minmax(0, 1fr);
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+      }
+
+      .vdir-tree-pane {
+        border-right: 1px solid var(--theme-line-soft);
+        overflow-y: auto;
+        padding: 12px 10px;
+        background: var(--sidebar-surface);
+      }
+
+      .vdir-tree-group-title {
+        padding: 8px 8px 4px;
+        color: var(--text-tertiary);
+        font-size: 0.75rem;
+        font-weight: 620;
+      }
+
+      .vdir-tree-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        padding: 5px 8px;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-primary);
+        font-family: var(--code-font);
+        font-size: 0.8rem;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .vdir-tree-item:hover {
+        background: var(--surface-hover);
+      }
+
+      .vdir-tree-item.is-selected {
+        background: var(--surface-selected);
+        font-weight: 600;
+      }
+
+      .vdir-tree-badge {
+        margin-left: auto;
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-family: var(--ui-font);
+        font-size: 0.68rem;
+        white-space: nowrap;
+      }
+
+      .vdir-tree-badge.is-rw {
+        background: var(--success-soft);
+        color: var(--success);
+      }
+
+      .vdir-tree-badge.is-ro {
+        background: var(--surface-muted);
+        color: var(--text-tertiary);
+      }
+
+      .vdir-tree-badge.is-active {
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+
+      .vdir-file-pane {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+        background: var(--surface-main);
+      }
+
+      .vdir-file-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 11px 16px;
+        border-bottom: 1px solid var(--theme-line-soft);
+        background: var(--surface-raised);
+      }
+
+      .vdir-file-header code {
+        font-family: var(--code-font);
+        font-size: 0.84rem;
+        color: var(--text-primary);
+      }
+
+      .vdir-file-meta {
+        font-size: 0.785714rem;
+        color: var(--text-secondary);
+      }
+
+      .vdir-file-content {
+        margin: 0;
+        padding: 16px;
+        flex: 1;
+        overflow: auto;
+        font-family: var(--code-font);
+        font-size: 0.81rem;
+        line-height: 1.62;
+        white-space: pre-wrap;
+        word-break: break-word;
+        color: var(--text-primary);
+      }
+
+      /* ---- Picker / Conflict / Path Input ---- */
+      .picker-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .picker-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 12px;
+        border: 1px solid var(--theme-line-soft);
+        border-radius: 9px;
+        background: var(--surface-main);
+        cursor: pointer;
+      }
+
+      .picker-row:hover {
+        background: var(--surface-hover);
+      }
+
+      .picker-row input[type="checkbox"] {
+        width: 15px;
+        height: 15px;
+        accent-color: var(--accent);
+        cursor: pointer;
+      }
+
+      .conflict-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-top: 12px;
+      }
+
+      .conflict-box {
+        border: 1px solid var(--theme-line);
+        border-radius: 9px;
+        background: var(--surface-main);
+        overflow: hidden;
+      }
+
+      .conflict-box-head {
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--theme-line-soft);
+        background: var(--surface-muted);
+        font-size: 0.8rem;
+        font-weight: 600;
+      }
+
+      .conflict-box pre {
+        margin: 0;
+        padding: 12px;
+        font-family: var(--code-font);
+        font-size: 0.79rem;
+        line-height: 1.55;
+        white-space: pre-wrap;
+      }
+
+      .path-input {
+        width: 100%;
+        padding: 9px 11px;
+        border: 1px solid var(--theme-line);
+        border-radius: 8px;
+        background: var(--surface-main);
+        font-family: var(--code-font);
+        font-size: 0.86rem;
+      }
+
+      .field-error {
+        margin-top: 8px;
+        color: var(--danger);
+        font-size: 0.821429rem;
+      }
+
+      /* ---- Toast feedback ---- */
+      .toast-stack {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 300;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-width: 420px;
+      }
+
+      .toast-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        border: 1px solid var(--theme-line);
+        border-radius: 10px;
+        background: var(--surface-raised);
+        color: var(--text-primary);
+        font-size: 0.857143rem;
+        box-shadow: 0 10px 28px var(--shadow-color);
+      }
+
+      .toast-item button {
+        padding: 3px 8px;
+        border-radius: 6px;
+        background: var(--surface-muted);
+        color: var(--accent);
+        font-size: 0.785714rem;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .toast-item button:hover {
+        background: var(--surface-hover);
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ===================== VIEW 1: SETTINGS PAGE ===================== -->
+    <div id="view-settings" class="settings-page">
+      <aside class="settings-sidebar" aria-label="设置导航">
+        <button id="btn-back-to-app" class="settings-back" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+          <span>返回应用</span>
+        </button>
+
+        <label class="settings-search">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="settings-search-input" type="search" placeholder="搜索设置" />
+        </label>
+
+        <nav id="settings-nav" class="settings-nav" aria-label="设置分类"></nav>
+      </aside>
+
+      <main class="settings-content">
+        <div id="settings-content-inner" class="settings-content-inner"></div>
+      </main>
+    </div>
+
+    <!-- ===================== VIEW 2: WORKSPACE SHELL ===================== -->
+    <div id="view-workspace" class="workspace-shell hidden">
+      <aside class="left-sidebar" aria-label="DeepWrite 导航与资源树">
+        <header class="sidebar-brand-row">
+          <button id="btn-brand-menu" class="brand-button" type="button">
+            <span class="brand-mark">DW</span>
+            <span class="brand-name">DeepWrite</span>
+          </button>
+          <button class="icon-button" type="button" title="收起左侧栏">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+          </button>
+        </header>
+
+        <nav class="primary-nav">
+          <button class="nav-row" type="button" onclick="showToast('新建书籍流程沿用现有 PC 端弹窗。')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+            <span>新建书籍</span>
+            <kbd>Ctrl N</kbd>
+          </button>
+        </nav>
+
+        <div class="sidebar-scroll">
+          <nav class="primary-nav">
+            <button class="nav-row" type="button" onclick="showToast('智能体团队配置与单书虚拟目录 active/teams/ 实时联动。')">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/></svg>
+              <span>智能体团队</span>
+            </button>
+            <button class="nav-row" type="button" onclick="showToast('更多功能入口沿用 PC 端现有折叠列表。')">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+              <span>更多功能</span>
+            </button>
+          </nav>
+
+          <div class="resource-list">
+            <section class="resource-section">
+              <div class="resource-section-heading">
+                <button class="section-toggle" type="button">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                  <span>创作空间</span>
+                </button>
+              </div>
+              <div id="workspace-book-tree" class="resource-tree"></div>
+            </section>
+
+            <section class="resource-section">
+              <div class="resource-section-heading">
+                <button class="section-toggle" type="button">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                  <span>素材库</span>
+                </button>
+              </div>
+              <div class="resource-tree">
+                <div class="tree-node"><div class="tree-row"><span class="tree-label">东海航海志</span></div></div>
+                <div class="tree-node"><div class="tree-row"><span class="tree-label">民国民俗参考</span></div></div>
+              </div>
+            </section>
+
+            <section class="resource-section">
+              <div class="resource-section-heading">
+                <button class="section-toggle" type="button">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                  <span>技能库</span>
+                </button>
+              </div>
+              <div class="resource-tree">
+                <div class="tree-node"><div class="tree-row"><span class="tree-label">悬疑节奏润色</span></div></div>
+                <div class="tree-node"><div class="tree-row"><span class="tree-label">古风对话打磨</span></div></div>
+                <div class="tree-node"><div class="tree-row"><span class="tree-label">官方写作技法库</span><span class="tree-category-tag">内置</span></div></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <footer class="sidebar-footer">
+          <button id="btn-account-menu" class="account-row" type="button" aria-expanded="false">
+            <span class="avatar">作</span>
+            <span class="account-copy">
+              <strong>本地创作者</strong>
+              <small id="sidebar-vdir-summary">本地空间</small>
+            </span>
+          </button>
+          <div id="account-menu" class="account-menu hidden" role="menu">
+            <button type="button" role="menuitem" onclick="openSettingsCategory('virtual-directory')">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+              <span>虚拟目录设置</span>
+            </button>
+            <button type="button" role="menuitem" onclick="openSettingsCategory('general')">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+              <span>设置</span>
+            </button>
+          </div>
+        </footer>
+      </aside>
+
+      <section class="workspace-center">
+        <header class="pane-header">
+          <div>
+            <strong id="ws-center-title">沧海纪</strong>
+            <small id="ws-center-subtitle">长篇</small>
+          </div>
+        </header>
+
+        <div id="ws-conversation" class="conversation-body"></div>
+
+        <div class="composer-wrap">
+          <div class="composer-box">
+            <div class="composer-placeholder">输入消息…</div>
+            <div class="composer-footer">
+              <span id="ws-composer-status">长篇默认创作团队</span>
+              <span>Enter 发送</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="workspace-editor">
+        <header class="pane-header">
+          <strong id="ws-editor-doc">第一章 · 残灯</strong>
+          <small id="ws-editor-sync-hint">同步中</small>
+        </header>
+        <article id="ws-editor-body" class="editor-body"></article>
+      </section>
+    </div>
+
+    <!-- Floating Book Context / Action Menu -->
+    <div id="floating-book-menu" class="tree-node-action-menu hidden" role="menu"></div>
+
+    <!-- Modal Root -->
+    <div id="modal-root" class="dialog-backdrop hidden"></div>
+
+    <!-- Toast Stack -->
+    <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+    <script>
+      /* =====================================================================
+         单书选择性映射虚拟目录 — 真实交互状态模型
+         严格对齐 docs/experimental-virtual-directory-design.md 与 3 项已定稿结论
+         ===================================================================== */
+
+      const DEFAULT_ROOT_PATH = "~/Documents/DeepWrite-Virtual";
+
+      const SETTINGS_SECTIONS = [
+        {
+          id: "personal",
+          label: "个人",
+          categories: [
+            { id: "general", label: "通用", keywords: "通用 语言 默认" },
+            { id: "directory", label: "存储", keywords: "存储 路径 工作区" },
+            { id: "appearance", label: "外观", keywords: "外观 主题 浅色 深色" },
+            { id: "external-control", label: "外部智能体", keywords: "外部智能体 回收站 MCP 审计" }
+          ]
+        },
+        {
+          id: "models-and-usage",
+          label: "模型与用量",
+          categories: [
+            { id: "custom-models", label: "模型设置", keywords: "模型 API" }
+          ]
+        },
+        {
+          id: "creation",
+          label: "创作",
+          categories: [
+            { id: "short-agents", label: "工作区设置", keywords: "工作区" },
+            { id: "more-features", label: "更多功能", keywords: "更多功能" }
+          ]
+        },
+        {
+          id: "experimental",
+          label: "实验性功能",
+          categories: [
+            { id: "antigravity", label: "Antigravity", keywords: "Antigravity Gemini" },
+            { id: "codex", label: "Codex", keywords: "Codex OpenAI" },
+            { id: "claude-code", label: "Claude Code", keywords: "Claude Anthropic" },
+            { id: "dw-preset", label: "DW 预设", keywords: "DW 预设 preset" },
+            {
+              id: "virtual-directory",
+              label: "虚拟目录",
+              keywords: "虚拟目录 单书 映射 同步 Gemini Task 技能 素材 预设 回收站"
+            }
+          ]
+        }
+      ];
+
+      const state = {
+        view: "settings", // "settings" | "workspace"
+        activeCategory: "virtual-directory",
+        searchQuery: "",
+        theme: "light",
+        // 已定稿 D1：生产环境默认关闭；原型启动后展示已开启管理态以便审阅，可随时点击切换回默认关闭态核验
+        masterEnabled: true,
+        rootPath: DEFAULT_ROOT_PATH,
+        includeGlobalLibrary: true,
+        selectedWorkspaceBookId: "long_01",
+        activityFilterBookId: "all",
+        openMenuBookId: null,
+        books: [
+          {
+            id: "long_01",
+            title: "沧海纪",
+            type: "long",
+            typeLabel: "长篇",
+            pinned: true,
+            mapped: true,
+            syncEnabled: true,
+            folderName: "沧海纪",
+            lastSyncedAt: "刚刚",
+            activeSkills: ["悬疑节奏润色", "古风对话打磨"],
+            activeMaterials: ["东海航海志"],
+            activePresets: ["长篇细纲伴写预设"],
+            activeTeam: "长篇默认创作团队",
+            conflict: {
+              id: "conf_01",
+              relPath: "active/skills/悬疑节奏润色__sk_01/01-结尾钩子自检__e_01.md",
+              conflictCopy: "conflicts/active/skills/悬疑节奏润色__sk_01/01-结尾钩子自检__e_01.conflict-20261217-173812.md",
+              otherBook: "雨夜茶馆",
+              localText:
+                "---\nname: 悬疑节奏润色-结尾钩子自检\ndescription: 检查章末悬念与反转节奏\n---\n1. 章末 200 字内必须抛出未解线索或情绪落差。\n2. 【沧海纪复盘新增】长篇卷末需回收至少一条前文海图伏笔。",
+              truthText:
+                "---\nname: 悬疑节奏润色-结尾钩子自检\ndescription: 检查章末悬念与反转节奏\n---\n1. 章末 200 字内必须抛出未解线索或情绪落差。\n2. 【雨夜茶馆复盘新增】短篇避免在结尾堆砌超过两个反转。"
+            },
+            sampleDocTitle: "第一章 · 残灯",
+            sampleDocBody: [
+              "潮水退到第三道石阶时，码头上只剩下一盏半明半灭的桐油灯。沈青崖将那卷泛黄的海图按在袖口里，听见远处货栈传来铁链拖地的轻响。",
+              "潮汐阁的船从来不在子时靠岸。今夜来的若不是旧账，便是催命的信。"
+            ]
+          },
+          {
+            id: "short_01",
+            title: "雨夜茶馆",
+            type: "short",
+            typeLabel: "短篇",
+            pinned: false,
+            mapped: true,
+            syncEnabled: true,
+            folderName: "雨夜茶馆",
+            lastSyncedAt: "2 分钟前",
+            activeSkills: ["悬疑节奏润色"],
+            activeMaterials: ["民国民俗参考"],
+            activePresets: ["短篇强冲突预设"],
+            activeTeam: "短篇精修团队",
+            conflict: null,
+            sampleDocTitle: "第一节 · 半壶冷茶",
+            sampleDocBody: [
+              "雨水顺着茶馆青瓦连成珠帘，柜台后的账房先生正把算盘拨到第七档。门铃响了一声，进来的客人帽檐压得很低，袖口沾着泥。",
+              "“老板，照旧来一壶陈年六堡，再借半盏灯火。”"
+            ]
+          },
+          {
+            id: "wemedia_01",
+            title: "AI 写作效率指南",
+            type: "wemedia",
+            typeLabel: "自媒体",
+            pinned: false,
+            mapped: true,
+            syncEnabled: false, // 演示 D2：已停止同步监听，但保留本地文件夹
+            folderName: "AI 写作效率指南",
+            lastSyncedAt: "昨天 21:14",
+            activeSkills: ["去 AI 味润色"],
+            activeMaterials: ["行业效率案例库"],
+            activePresets: [],
+            activeTeam: "自媒体默认团队",
+            conflict: null,
+            sampleDocTitle: "03-正文__body.md",
+            sampleDocBody: [
+              "真正拖慢长文写作的，往往不是打字速度，而是在参考资料、提纲和正文之间反复切换上下文。",
+              "把一本书的稿件、已绑定技能与素材收束到同一个单书工作目录，AI 才能稳定输出贴合你风格的内容。"
+            ]
+          },
+          {
+            id: "academic_01",
+            title: "叙事结构实证研究",
+            type: "academic",
+            typeLabel: "学术",
+            pinned: false,
+            mapped: false,
+            syncEnabled: false,
+            folderName: "叙事结构实证研究",
+            lastSyncedAt: null,
+            activeSkills: ["学术引文核验"],
+            activeMaterials: ["叙事学文献卡片"],
+            activePresets: [],
+            activeTeam: "学术写作默认团队",
+            conflict: null,
+            sampleDocTitle: "foundation/thesis-overview.md",
+            sampleDocBody: [
+              "本研究基于 120 部当代华语长篇样本，量化检验三幕式结构与多视角叙事对读者留存曲线的影响。"
+            ]
+          },
+          {
+            id: "script_01",
+            title: "末班地铁",
+            type: "script",
+            typeLabel: "剧本",
+            pinned: false,
+            mapped: false,
+            syncEnabled: false,
+            folderName: "末班地铁",
+            lastSyncedAt: null,
+            activeSkills: ["对白张力润色"],
+            activeMaterials: ["城市夜景参考"],
+            activePresets: [],
+            activeTeam: "剧本默认团队",
+            conflict: null,
+            sampleDocTitle: "第一幕 · 23:48 站台",
+            sampleDocBody: [
+              "【内景·地铁站台·夜】日光灯管轻微闪烁。林序提着空琴盒站在黄线外，广播里传来末班车即将进站的提示音。"
+            ]
+          },
+          {
+            id: "mystery_01",
+            title: "雾岛公馆",
+            type: "mystery",
+            typeLabel: "剧本杀",
+            pinned: false,
+            mapped: false,
+            syncEnabled: false,
+            folderName: "雾岛公馆",
+            lastSyncedAt: null,
+            activeSkills: ["线索逻辑核对"],
+            activeMaterials: ["建筑平面图参考"],
+            activePresets: [],
+            activeTeam: "剧本杀默认团队",
+            conflict: null,
+            sampleDocTitle: "truth/01-案件真相.md",
+            sampleDocBody: [
+              "钟楼停摆于 21:15，真正的停电并非雷击，而是书房暗门内侧的总闸被人提前拉下。"
+            ]
+          }
+        ],
+        trashItems: [
+          {
+            id: "tr_8a21f9",
+            bookId: "short_01",
+            bookTitle: "雨夜茶馆",
+            path: "book/draft/02-废弃备选结尾__sec_04.md",
+            deletedAt: "今天 17:20",
+            expiresIn: "30 天后过期",
+            source: "virtual-directory:fs"
+          }
+        ],
+        activities: [
+          {
+            time: "17:38",
+            bookId: "long_01",
+            bookLabel: "沧海纪",
+            msg: "共享技能《悬疑节奏润色》并发冲突，已保留本地副本",
+            result: "待处理",
+            tone: "warn"
+          },
+          {
+            time: "17:35",
+            bookId: "short_01",
+            bookLabel: "雨夜茶馆",
+            msg: "技能《悬疑节奏润色》已写回并同步至 2 本书",
+            result: "已同步",
+            tone: "ok"
+          },
+          {
+            time: "17:20",
+            bookId: "short_01",
+            bookLabel: "雨夜茶馆",
+            msg: "删除 book/draft/02-废弃备选结尾__sec_04.md，已移入 30 天回收站",
+            result: "可恢复",
+            tone: "ok"
+          },
+          {
+            time: "17:12",
+            bookId: "long_01",
+            bookLabel: "沧海纪",
+            msg: "已绑定素材库 mt_01，文件移入 active/",
+            result: "已完成",
+            tone: "ok"
+          }
+        ]
+      };
+
+      /* ---- Helpers ---- */
+      function getBook(id) {
+        return state.books.find((b) => b.id === id);
+      }
+
+      function nowHHMM() {
+        const d = new Date();
+        return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      }
+
+      function addActivity(bookId, bookLabel, msg, result = "成功", tone = "ok") {
+        state.activities.unshift({ time: nowHHMM(), bookId, bookLabel, msg, result, tone });
+        if (state.activities.length > 20) state.activities.pop();
+      }
+
+      function showToast(message, actionLabel, onAction) {
+        const stack = document.getElementById("toast-stack");
+        stack.innerHTML = "";
+        const el = document.createElement("div");
+        el.className = "toast-item";
+        const span = document.createElement("span");
+        span.textContent = message;
+        el.appendChild(span);
+        if (actionLabel && onAction) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = actionLabel;
+          btn.onclick = () => {
+            onAction();
+            el.remove();
+          };
+          el.appendChild(btn);
+        }
+        stack.appendChild(el);
+        setTimeout(() => {
+          if (el.isConnected) el.remove();
+        }, 3800);
+      }
+
+      function buildGeminiPrompt(book) {
+        return `请先阅读当前挂载书籍目录《${book.title}》根路径下的 GEMINI.md（或 AGENTS.md）与 TOOLS.md，并加载 .agents/skills/ 中本书已绑定生效的技能。
+- 正向写作：本书正文与设定在 book/，当前已绑定生效的技能/素材/预设/团队在 active/，修改后会自动实时同步回 DeepWrite。
+- 反向优化：如需优化或新增技能、素材、DW 预设，可直接编辑 active/ 或 library/ 内对应文件，或运行 python3 tools/dw.py（纯离线队列，无需联网授权）。
+请先运行 python3 tools/dw.py status 确认连接正常，然后简述本书当前已绑定的技能、素材和正文进度。`;
+      }
+
+      function copyGeminiPrompt(bookId) {
+        const book = getBook(bookId);
+        if (!book) return;
+        const prompt = buildGeminiPrompt(book);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(prompt).catch(() => {});
+        }
+        addActivity(book.id, book.title, "已复制单书 Gemini Task 挂载提示词", "已复制");
+        showToast(`已复制《${book.title}》Gemini 挂载提示词（挂载路径：${state.rootPath}/${book.folderName}）`);
+        render();
+      }
+
+      function openBookFolder(bookId) {
+        const book = getBook(bookId);
+        if (!book) return;
+        showToast(`已在系统文件管理器打开：${state.rootPath}/${book.folderName}`);
+      }
+
+      function toggleMasterSwitch(checked) {
+        state.masterEnabled = checked;
+        if (!checked) {
+          addActivity("system", "全局", "已关闭虚拟目录，保留本地文件夹", "已暂停", "warn");
+          showToast("已关闭虚拟目录，本地文件夹已保留。");
+        } else {
+          addActivity("system", "全局", "已开启虚拟目录", "在线");
+          showToast("已开启虚拟目录。");
+        }
+        render();
+      }
+
+      function enableBookMapping(bookId) {
+        const book = getBook(bookId);
+        if (!book) return;
+        if (!state.masterEnabled) {
+          showToast("请先在「设置 → 实验性功能 → 虚拟目录」开启总开关。", "前往设置", () =>
+            openSettingsCategory("virtual-directory")
+          );
+          return;
+        }
+        book.mapped = true;
+        book.syncEnabled = true;
+        book.lastSyncedAt = "刚刚";
+        addActivity(book.id, book.title, `开启单书虚拟目录映射 → ${state.rootPath}/${book.folderName}/`, "同步中");
+        showToast(`已开启《${book.title}》虚拟目录映射`, "打开目录预览", () => openBookPreviewModal(book.id));
+        render();
+      }
+
+      function toggleBookSync(bookId, checked) {
+        const book = getBook(bookId);
+        if (!book) return;
+        book.syncEnabled = checked;
+        if (checked) {
+          book.lastSyncedAt = "刚刚";
+          addActivity(book.id, book.title, "已恢复实时同步", "同步中");
+          showToast(`《${book.title}》已恢复同步。`);
+        } else {
+          addActivity(book.id, book.title, "已暂停同步（保留本地文件夹）", "已暂停", "warn");
+          showToast(`已停止《${book.title}》同步，本地文件夹已保留。`);
+        }
+        render();
+      }
+
+      function removeBookMappingRecord(bookId) {
+        const book = getBook(bookId);
+        if (!book) return;
+        book.mapped = false;
+        book.syncEnabled = false;
+        addActivity(book.id, book.title, "已移出映射列表（保留本地文件夹）", "已移除", "warn");
+        showToast(`已移出《${book.title}》，本地文件夹保留未删除。`);
+        render();
+      }
+
+      function syncBookNow(bookId) {
+        const book = getBook(bookId);
+        if (!book) return;
+        book.lastSyncedAt = "刚刚";
+        addActivity(book.id, book.title, "手动同步完成", "已同步");
+        showToast(`《${book.title}》已完成同步。`);
+        render();
+      }
+
+      function openSettingsCategory(catId) {
+        state.view = "settings";
+        state.activeCategory = catId || "virtual-directory";
+        closeAllMenus();
+        render();
+      }
+
+      function switchToWorkspace() {
+        state.view = "workspace";
+        closeAllMenus();
+        render();
+      }
+
+      function closeAllMenus() {
+        state.openMenuBookId = null;
+        document.getElementById("floating-book-menu").classList.add("hidden");
+        const accMenu = document.getElementById("account-menu");
+        if (accMenu) accMenu.classList.add("hidden");
+        const accBtn = document.getElementById("btn-account-menu");
+        if (accBtn) accBtn.setAttribute("aria-expanded", "false");
+      }
+
+      /* ================= SINGLE-BOOK DIRECTORY TREE PREVIEW DATA ================= */
+      function buildBookTreeFiles(book) {
+        const activeSkillList = book.activeSkills.length ? book.activeSkills : ["悬疑节奏润色"];
+        const activeMatList = book.activeMaterials.length ? book.activeMaterials : ["东海航海志"];
+        const activePresetList = book.activePresets.length ? book.activePresets : ["长篇细纲伴写预设"];
+
+        const bookSpecificFiles =
+          book.type === "long"
+            ? [
+                { path: "book/_meta.json", badge: "只读", badgeClass: "is-ro", perm: "只读保护", content: JSON.stringify({ bookId: book.id, type: "long", title: book.title, folderName: book.folderName, protectedPaths: ["book/_meta.json", "book/CONTEXT.md", "book/plot/book-line.md", "book/ledger/*"] }, null, 2) },
+                { path: "book/CONTEXT.md", badge: "双向", badgeClass: "is-rw", perm: "双向同步 · 不可删除", content: `# 《${book.title}》写作上下文\n\n- 叙事基调：克制冷峻、海洋悬疑感\n- 主角核心冲突：潮汐阁旧案与海图真相\n- 禁忌：保持明清海船术语准确，参考 active/materials/东海航海志` },
+                { path: "book/plot/book-line.md", badge: "双向", badgeClass: "is-rw", perm: "双向同步 · 不可删除", content: `# 全书主线\n\n第一卷：雾起东海 —— 沈青崖追查残缺海图，揭开十年前沉船旧案。` },
+                { path: "book/volumes/01-第一卷-雾起东海/01-第一章-残灯__sec_01.body.md", badge: "双向", badgeClass: "is-rw", perm: "双向同步 · 删除移入 30 天回收站", content: `# 第一章 · 残灯\n\n${book.sampleDocBody.join("\n\n")}` },
+                { path: "book/ledger/continuity-summary.json", badge: "只读", badgeClass: "is-ro", perm: "只读保护", content: JSON.stringify({ timeline: "明万历三十六年秋", activeForeshadowings: ["残缺海图", "潮汐阁铁链"], lastCommittedChapter: "01-第一章-残灯" }, null, 2) }
+              ]
+            : book.type === "wemedia"
+            ? [
+                { path: "book/_meta.json", badge: "只读", badgeClass: "is-ro", perm: "只读保护", content: JSON.stringify({ bookId: book.id, type: "wemedia", title: book.title, immutableStages: ["topic", "outline", "body"] }, null, 2) },
+                { path: "book/CONTEXT.md", badge: "双向", badgeClass: "is-rw", perm: "双向同步 · 不可删除", content: `# 《${book.title}》定位\n\n面向深度创作者的方法论长文，克制、有实测依据，避免空泛鸡汤。` },
+                { path: "book/01-选题__topic.md", badge: "核心必选", badgeClass: "is-ro", perm: "双向同步 · 不可删除", content: `# 选题\n\n为什么单书隔离目录比全库大目录更适合 AI 深度写作？` },
+                { path: "book/02-大纲__outline.md", badge: "核心必选", badgeClass: "is-ro", perm: "双向同步 · 不可删除", content: `# 大纲\n\n1. 多书串上下文的真实痛点\n2. 单书目录的正向写作与反向进化闭环\n3. 零弹窗离线脚本如何打通本地软件` },
+                { path: "book/03-正文__body.md", badge: "核心必选", badgeClass: "is-ro", perm: "双向同步 · 不可删除", content: `# 正文\n\n${book.sampleDocBody.join("\n\n")}` }
+              ]
+            : [
+                { path: "book/_meta.json", badge: "只读", badgeClass: "is-ro", perm: "只读保护", content: JSON.stringify({ bookId: book.id, type: book.type, title: book.title }, null, 2) },
+                { path: "book/CONTEXT.md", badge: "双向", badgeClass: "is-rw", perm: "双向同步 · 不可删除", content: `# 《${book.title}》写作上下文\n\n体裁：${book.typeLabel}\n当前绑定团队：${book.activeTeam}` },
+                { path: `book/draft/01-${book.sampleDocTitle.replace(/\s+/g, "")}__sec_01.md`, badge: "双向", badgeClass: "is-rw", perm: "双向同步 · 删除移入 30 天回收站", content: `# ${book.sampleDocTitle}\n\n${book.sampleDocBody.join("\n\n")}` }
+              ];
+
+        const groups = [
+          {
+            title: "根目录",
+            files: [
+              {
+                path: "GEMINI.md",
+                badge: "自动生成",
+                badgeClass: "is-ro",
+                perm: "只读生成",
+                content: `# DeepWrite 单书工作区：《${book.title}》（${book.typeLabel}）
+
+你当前挂载的是 DeepWrite 为《${book.title}》生成的独立虚拟目录。请专注本书，不要跨书操作。
+
+## 一、正向写作：本书当前已绑定生效的资源
+- 本书正文与设定：\`book/\`（写作上下文见 \`book/CONTEXT.md\`）
+- 已绑定技能（已同步至 \`.agents/skills/\`）：
+  ${activeSkillList.map((s) => `- \`active/skills/${s}/\` -> \`.agents/skills/${s}/SKILL.md\``).join("\n  ")}
+- 已绑定素材：
+  ${activeMatList.map((m) => `- \`active/materials/${m}/\`（总索引：\`active/materials/_index.md\`）`).join("\n  ")}
+- 已生效团队与 DW 预设：
+  - 团队：\`active/teams/${book.activeTeam}.json\`
+  ${activePresetList.map((p) => `- 预设：\`active/presets/${p}.json\``).join("\n  ")}
+
+## 二、反向优化：边写边进化技能、素材与预设
+1. 直接编辑 \`active/\`、\`.agents/skills/\` 或 \`library/\` 中的技能、素材与预设文件，改动将实时回写 DeepWrite 本体并同步广播到其他已映射书籍。
+2. 如需新建条目、切换本书绑定或运行预设测试，请执行离线 CLI（0 网络弹窗）：
+   - \`python3 tools/dw.py status\`
+   - \`python3 tools/dw.py bindings bind-skill <libId>\`
+   - \`python3 tools/dw.py preset test --id <presetId>\`
+
+## 三、删除与保护红线
+- 删除普通章节/条目文件会自动转入 DeepWrite 30 天外部回收站（3 秒内超过 5 文件自动熔断保护）。
+- 核心必选框架与 \`[只读]\` 内置库禁止删除，误删会自动恢复。`
+              },
+              {
+                path: "AGENTS.md",
+                badge: "自动生成",
+                badgeClass: "is-ro",
+                perm: "只读生成",
+                content: `# AGENTS.md — 《${book.title}》\n\n通用 Agent 指南（适配 Antigravity / Claude Cowork / Codex / Cursor），内容与 GEMINI.md 核心同步，详见 TOOLS.md。`
+              },
+              {
+                path: "TOOLS.md",
+                badge: "自动生成",
+                badgeClass: "is-ro",
+                perm: "只读生成",
+                content: `# TOOLS.md — 离线工具箱 (tools/dw.py)\n\n本目录 tools/dw.py 已绑定 bookId=${book.id}，全程通过 tasks/inbox-outbox 文件队列通信，无需联网。\n\n常用命令：\n- python3 tools/dw.py status\n- python3 tools/dw.py create-item --kind section --title "新章节"\n- python3 tools/dw.py bindings list\n- python3 tools/dw.py bindings bind-skill <libId>\n- python3 tools/dw.py trash list\n- python3 tools/dw.py trash restore <trashId>`
+              }
+            ]
+          },
+          {
+            title: ".agents/skills/",
+            files: [
+              {
+                path: ".agents/skills/deepwrite-bridge/SKILL.md",
+                badge: "内置只读",
+                badgeClass: "is-ro",
+                perm: "只读保护",
+                content: `---\nname: deepwrite-bridge\ndescription: 通过离线 tools/dw.py 与 DeepWrite 桌面端安全联动\n---\n遇到新建章节、调整卷章结构、切换本书绑定、恢复回收站时，调用 python3 tools/dw.py。`
+              },
+              {
+                path: `.agents/skills/${activeSkillList[0]}/SKILL.md`,
+                badge: "本书生效",
+                badgeClass: "is-active",
+                perm: "双向同步",
+                content: `---\nname: ${activeSkillList[0]}\ndescription: 本书已绑定生效技能，支持正向写作与反向直接优化\n---\n1. 章末 200 字内必须抛出未解线索或情绪落差。\n2. 避免连续三段纯解释性旁白，用动作与细节推进。`
+              }
+            ]
+          },
+          {
+            title: "book/",
+            files: bookSpecificFiles
+          },
+          {
+            title: "active/",
+            files: [
+              {
+                path: "active/_bindings.json",
+                badge: "只读",
+                badgeClass: "is-ro",
+                perm: "只读生成",
+                content: JSON.stringify(
+                  {
+                    bookId: book.id,
+                    bookTitle: book.title,
+                    skills: activeSkillList,
+                    materials: activeMatList,
+                    presets: activePresetList,
+                    effectiveTeam: book.activeTeam
+                  },
+                  null,
+                  2
+                )
+              },
+              {
+                path: `active/skills/${activeSkillList[0]}__sk_01/01-结尾钩子自检__e_01.md`,
+                badge: "双向",
+                badgeClass: "is-rw",
+                perm: "双向同步",
+                content: `# 结尾钩子自检\n\n- 适用：章末收尾润色\n- 修改此文件后自动回写 DeepWrite 技能库，并广播同步至其他同时映射的书籍目录。`
+              },
+              {
+                path: `active/materials/${activeMatList[0]}__mt_01/01-核心设定参考__e_11.md`,
+                badge: "双向",
+                badgeClass: "is-rw",
+                perm: "双向同步",
+                content: `# ${activeMatList[0]} — 核心参考条目\n\n此处存放本书已绑定的背景资料、术语考据与人物设定参考，写作中发现新资料可直接补充。`
+              },
+              {
+                path: `active/presets/${activePresetList[0]}__pr_01.json`,
+                badge: "双向校验",
+                badgeClass: "is-rw",
+                perm: "Schema 校验回写",
+                content: JSON.stringify(
+                  {
+                    format: "deepwrite.preset",
+                    schemaVersion: 1,
+                    id: "pr_01",
+                    name: activePresetList[0],
+                    systemPrompt: "遵循本书 CONTEXT.md 与已绑定技能规范进行章节推进与细节润色。",
+                    temperature: 0.7
+                  },
+                  null,
+                  2
+                )
+              },
+              {
+                path: `active/teams/${book.activeTeam}__tm_01.json`,
+                badge: "脱敏",
+                badgeClass: "is-rw",
+                perm: "不含凭据",
+                content: JSON.stringify(
+                  {
+                    id: "tm_01",
+                    name: book.activeTeam,
+                    workspaceType: book.type,
+                    members: ["主笔", "设定核对", "节奏润色"],
+                    credentialsIncluded: false
+                  },
+                  null,
+                  2
+                )
+              }
+            ]
+          },
+          {
+            title: state.includeGlobalLibrary ? "library/" : "library/（仅索引）",
+            files: state.includeGlobalLibrary
+              ? [
+                  {
+                    path: "library/_catalog.json",
+                    badge: "只读",
+                    badgeClass: "is-ro",
+                    perm: "只读生成",
+                    content: JSON.stringify(
+                      {
+                        note: "与 active/ 严格互斥；如需将下列资源绑定到本书，运行 python3 tools/dw.py bindings",
+                        unboundSkillLibraries: ["其他体裁润色库__sk_08", "[只读] 官方写作技法库__builtin"],
+                        unboundMaterialLibraries: ["民国民俗参考__mt_02"],
+                        unboundPresets: ["短篇强冲突预设__pr_02"]
+                      },
+                      null,
+                      2
+                    )
+                  },
+                  {
+                    path: "library/skills/其他体裁润色库__sk_08/01-对话精简法则__e_22.md",
+                    badge: "双向",
+                    badgeClass: "is-rw",
+                    perm: "双向同步",
+                    content: `# 对话精简法则\n\n未绑定到《${book.title}》，但仍在当前挂载目录内可直接查看或优化；调 dw.py bindings bind-skill sk_08 后自动迁入 active/skills/ 与 .agents/skills/。`
+                  },
+                  {
+                    path: "library/skills/[只读] 官方写作技法库__builtin/01-场景调度.md",
+                    badge: "内置只读",
+                    badgeClass: "is-ro",
+                    perm: "只读保护",
+                    content: `# 场景调度（官方内置只读库）\n\n内置库受硬保护禁止直接修改或删除；如需基于此定制，请调 dw.py 复制为个人技能库。`
+                  },
+                  {
+                    path: "library/presets/短篇强冲突预设__pr_02.json",
+                    badge: "双向校验",
+                    badgeClass: "is-rw",
+                    perm: "Schema 校验回写",
+                    content: JSON.stringify(
+                      { format: "deepwrite.preset", schemaVersion: 1, id: "pr_02", name: "短篇强冲突预设", temperature: 0.75 },
+                      null,
+                      2
+                    )
+                  }
+                ]
+              : [
+                  {
+                    path: "library/_catalog.json",
+                    badge: "仅索引",
+                    badgeClass: "is-ro",
+                    perm: "只读索引",
+                    content: JSON.stringify(
+                      {
+                        includeGlobalLibrary: false,
+                        tip: "可在设置中开启「包含未绑定的技能、素材与预设」，或直接用 python3 tools/dw.py call get_library 按需查阅。"
+                      },
+                      null,
+                      2
+                    )
+                  }
+                ]
+          },
+          {
+            title: "tools/ & tasks/",
+            files: [
+              {
+                path: "tools/dw.py",
+                badge: "离线 CLI",
+                badgeClass: "is-ro",
+                perm: "只读生成",
+                content: `#!/usr/bin/env python3\n# DeepWrite Virtual Directory Offline CLI (bookId=${book.id})\n# Pure stdlib: writes atomic JSON to tasks/inbox/ and waits for tasks/outbox/ (syncFlushed=true)\n`
+              },
+              {
+                path: "tasks/status.json",
+                badge: book.syncEnabled && state.masterEnabled ? "online" : "offline",
+                badgeClass: book.syncEnabled && state.masterEnabled ? "is-rw" : "is-ro",
+                perm: "运行状态",
+                content: JSON.stringify(
+                  {
+                    protocolVersion: 1,
+                    state: book.syncEnabled && state.masterEnabled ? "online" : "offline",
+                    bookId: book.id,
+                    bookTitle: book.title,
+                    bookType: book.type,
+                    syncState: book.syncEnabled && state.masterEnabled ? "watching" : "paused",
+                    includeGlobalLibrary: state.includeGlobalLibrary
+                  },
+                  null,
+                  2
+                )
+              }
+            ]
+          }
+        ];
+
+        return groups;
+      }
+
+      /* ================= RENDER SETTINGS ================= */
+      function renderSettingsNav() {
+        const nav = document.getElementById("settings-nav");
+        const q = state.searchQuery.trim().toLowerCase();
+        nav.innerHTML = "";
+        let matchCount = 0;
+
+        for (const section of SETTINGS_SECTIONS) {
+          const matched = section.categories.filter((c) => {
+            if (!q) return true;
+            return `${c.label} ${c.keywords || ""}`.toLowerCase().includes(q);
+          });
+          if (!matched.length) continue;
+          matchCount += matched.length;
+
+          const secEl = document.createElement("div");
+          secEl.className = "settings-section";
+
+          const labelEl = document.createElement("div");
+          labelEl.className = "settings-section-label";
+          labelEl.textContent = section.label;
+          secEl.appendChild(labelEl);
+
+          for (const cat of matched) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = `settings-category${state.activeCategory === cat.id ? " is-active" : ""}`;
+            btn.dataset.categoryId = cat.id;
+            btn.innerHTML = `<span>${cat.label}</span>`;
+            btn.onclick = () => {
+              state.activeCategory = cat.id;
+              render();
+            };
+            secEl.appendChild(btn);
+          }
+
+          nav.appendChild(secEl);
+        }
+
+        if (matchCount === 0) {
+          nav.innerHTML = `<div class="settings-search-empty">没有找到匹配的设置项</div>`;
+        }
+      }
+
+      function renderVirtualDirectorySettings() {
+        const mappedBooks = state.books.filter((b) => b.mapped);
+        const activeCount = mappedBooks.filter((b) => b.syncEnabled).length;
+        const pausedCount = mappedBooks.length - activeCount;
+
+        const filteredActivities =
+          state.activityFilterBookId === "all"
+            ? state.activities
+            : state.activities.filter((a) => a.bookId === state.activityFilterBookId);
+
+        let html = `
+          <div class="antigravity-title">
+            <h1 class="settings-title" style="margin:0;">虚拟目录</h1>
+            <span>实验性</span>
+          </div>
+
+          <section class="settings-group">
+            <h2 class="settings-group-title">启用</h2>
+            <div class="settings-card">
+              <label class="settings-item" for="vdir-master-switch">
+                <span class="settings-item-text">
+                  <strong>开启虚拟目录</strong>
+                  <small>关闭后仅停止同步，保留本地文件夹。</small>
+                </span>
+                <input id="vdir-master-switch" class="agent-team-switch" type="checkbox" ${state.masterEnabled ? "checked" : ""} />
+              </label>
+            </div>
+          </section>
+        `;
+
+        if (!state.masterEnabled) {
+          return html;
+        }
+
+        html += `
+          <section class="settings-group">
+            <h2 class="settings-group-title">根目录与映射</h2>
+            <div class="settings-card">
+              <div class="vdir-path-block">
+                <dl class="storage-paths">
+                  <dt>虚拟目录根路径</dt>
+                  <dd id="vdir-root-path-text">${state.rootPath}</dd>
+                </dl>
+                <div class="storage-actions">
+                  <button id="btn-change-root" class="dialog-secondary-button" type="button">更改根目录</button>
+                  <button id="btn-reset-root" class="dialog-secondary-button" type="button" ${state.rootPath === DEFAULT_ROOT_PATH ? "disabled" : ""}>恢复默认</button>
+                  <button id="btn-open-root" class="dialog-secondary-button" type="button">打开根目录</button>
+                </div>
+              </div>
+              <label class="settings-item" for="vdir-global-lib-switch">
+                <span class="settings-item-text">
+                  <strong>包含未绑定的技能、素材与预设（library/）</strong>
+                </span>
+                <input id="vdir-global-lib-switch" class="agent-team-switch" type="checkbox" ${state.includeGlobalLibrary ? "checked" : ""} />
+              </label>
+            </div>
+          </section>
+
+          <section class="settings-group">
+            <div class="settings-group-header">
+              <div>
+                <h2 class="settings-group-title">已映射书籍</h2>
+                <div class="settings-group-meta">同步中 ${activeCount} 本 · 已暂停 ${pausedCount} 本</div>
+              </div>
+              <button id="btn-add-books" class="dialog-primary-button" type="button">+ 添加书籍</button>
+            </div>
+            <div class="settings-card">
+              ${
+                mappedBooks.length === 0
+                  ? `<div class="vdir-empty-books">暂无已映射书籍</div>`
+                  : mappedBooks
+                      .map((book) => {
+                        const tone = !book.syncEnabled
+                          ? "muted"
+                          : book.conflict
+                          ? "warning"
+                          : "success";
+                        const statusText = !book.syncEnabled
+                          ? "已暂停"
+                          : book.conflict
+                          ? "1 项冲突"
+                          : `同步中 · ${book.lastSyncedAt || "刚刚"}`;
+                        return `
+                          <div class="vdir-book-row" data-mapped-book-id="${book.id}">
+                            <div class="vdir-book-main">
+                              <div class="settings-item-text">
+                                <div class="vdir-book-title-line">
+                                  <strong>${book.title}</strong>
+                                  <span class="vdir-genre-tag">${book.typeLabel}</span>
+                                  <span class="antigravity-status" data-tone="${tone}" style="font-size:0.8rem;color:var(--text-secondary);">${statusText}</span>
+                                </div>
+                                <div class="vdir-book-meta">
+                                  <code class="vdir-inline-code">${book.folderName}/</code>
+                                </div>
+                              </div>
+                              <div class="antigravity-actions">
+                                <button class="dialog-secondary-button" type="button" data-action="preview" data-book-id="${book.id}">目录预览</button>
+                                <button class="dialog-secondary-button" type="button" data-action="open" data-book-id="${book.id}">打开文件夹</button>
+                                <button class="dialog-secondary-button" type="button" data-action="prompt" data-book-id="${book.id}">复制提示词</button>
+                                <button class="dialog-secondary-button" type="button" data-action="sync" data-book-id="${book.id}" ${book.syncEnabled ? "" : "disabled"}>同步</button>
+                                <button class="dialog-secondary-button is-danger" type="button" data-action="remove" data-book-id="${book.id}" title="仅移出列表，保留本地文件夹">移除</button>
+                                <input class="agent-team-switch" type="checkbox" aria-label="启停 ${book.title} 同步" data-action="toggle-book" data-book-id="${book.id}" ${book.syncEnabled ? "checked" : ""} />
+                              </div>
+                            </div>
+                            ${
+                              book.conflict
+                                ? `<div class="vdir-book-alert">
+                                    <span>文件冲突：<strong>${book.conflict.relPath}</strong>（已保留本地副本）</span>
+                                    <button class="dialog-secondary-button" type="button" data-action="resolve-conflict" data-book-id="${book.id}">处理冲突</button>
+                                  </div>`
+                                : ""
+                            }
+                          </div>
+                        `;
+                      })
+                      .join("")
+              }
+            </div>
+          </section>
+
+          <section class="settings-group">
+            <h2 class="settings-group-title">回收站与动态</h2>
+            <div class="settings-card">
+              <div class="settings-item is-static">
+                <span class="settings-item-text">
+                  <strong>外部回收站</strong>
+                  <small>直接删除章节将移入 30 天回收站；3 秒内删除超过 5 个文件自动拦截保护。</small>
+                </span>
+                <div class="antigravity-actions">
+                  <button id="btn-open-trash" class="dialog-secondary-button" type="button">查看回收站 (${state.trashItems.length})</button>
+                </div>
+              </div>
+
+              <div class="vdir-activity-toolbar">
+                <div class="external-control-tabs" role="tablist">
+                  <button type="button" class="external-control-tab ${state.activityFilterBookId === "all" ? "is-active" : ""}" data-filter-book="all">全部动态</button>
+                  ${mappedBooks
+                    .map(
+                      (b) =>
+                        `<button type="button" class="external-control-tab ${state.activityFilterBookId === b.id ? "is-active" : ""}" data-filter-book="${b.id}">${b.title}</button>`
+                    )
+                    .join("")}
+                </div>
+                <button id="btn-sim-delete" class="dialog-secondary-button" type="button">模拟删除章节</button>
+              </div>
+
+              <div class="external-control-activity">
+                ${
+                  filteredActivities.length === 0
+                    ? `<div style="padding:12px 0;color:var(--text-tertiary);font-size:0.85rem;">暂无相关记录</div>`
+                    : filteredActivities
+                        .slice(0, 6)
+                        .map(
+                          (a) => `
+                          <div class="external-control-activity-row">
+                            <span class="activity-time">${a.time}</span>
+                            <span class="activity-tag">${a.bookLabel}</span>
+                            <span class="activity-msg" title="${a.msg}">${a.msg}</span>
+                            <span class="activity-result ${a.tone === "warn" ? "is-warn" : ""}">${a.result}</span>
+                          </div>
+                        `
+                        )
+                        .join("")
+                }
+              </div>
+            </div>
+          </section>
+        `;
+
+        return html;
+      }
+
+      function renderOtherSettingsCategory(catId) {
+        if (catId === "appearance") {
+          return `
+            <h1 class="settings-title">外观</h1>
+            <section class="settings-group">
+              <h2 class="settings-group-title">主题</h2>
+              <div class="settings-card">
+                <div class="settings-item is-static">
+                  <span class="settings-item-text">
+                    <strong>界面主题</strong>
+                  </span>
+                  <div class="antigravity-actions">
+                    <button class="dialog-secondary-button" type="button" onclick="setTheme('light')">浅色</button>
+                    <button class="dialog-secondary-button" type="button" onclick="setTheme('dark')">深色</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          `;
+        }
+        if (catId === "external-control") {
+          return `
+            <h1 class="settings-title">外部智能体</h1>
+            <section class="settings-group">
+              <h2 class="settings-group-title">回收站</h2>
+              <div class="settings-card">
+                ${
+                  state.trashItems.length === 0
+                    ? `<div class="vdir-empty-books">回收站为空</div>`
+                    : state.trashItems
+                        .map(
+                          (t) => `
+                          <div class="settings-item is-static">
+                            <span class="settings-item-text">
+                              <strong>${t.bookTitle} · <code class="vdir-inline-code">${t.path}</code></strong>
+                              <small>删除于 ${t.deletedAt} · ${t.expiresIn}</small>
+                            </span>
+                            <button class="dialog-secondary-button" type="button" onclick="restoreTrash('${t.id}')">还原</button>
+                          </div>
+                        `
+                        )
+                        .join("")
+                }
+              </div>
+            </section>
+          `;
+        }
+        const cat = SETTINGS_SECTIONS.flatMap((s) => s.categories).find((c) => c.id === catId);
+        return `
+          <h1 class="settings-title">${cat ? cat.label : "设置"}</h1>
+          <section class="settings-group">
+            <div class="settings-card">
+              <div class="settings-item is-static">
+                <span class="settings-item-text">
+                  <strong>当前演示仅包含虚拟目录相关页面</strong>
+                </span>
+                <button class="dialog-primary-button" type="button" onclick="openSettingsCategory('virtual-directory')">前往虚拟目录</button>
+              </div>
+            </div>
+          </section>
+        `;
+      }
+
+      function bindSettingsEvents() {
+        const master = document.getElementById("vdir-master-switch");
+        if (master) master.onchange = (e) => toggleMasterSwitch(e.target.checked);
+
+        const globalLib = document.getElementById("vdir-global-lib-switch");
+        if (globalLib) {
+          globalLib.onchange = (e) => {
+            state.includeGlobalLibrary = e.target.checked;
+            addActivity(
+              "system",
+              "全局",
+              state.includeGlobalLibrary ? "已开启 library/ 同步" : "已关闭 library/ 同步（仅保留索引）",
+              "已更新"
+            );
+            showToast(state.includeGlobalLibrary ? "已开启未绑定库同步。" : "已关闭未绑定库同步，仅保留索引。");
+            render();
+          };
+        }
+
+        const btnChangeRoot = document.getElementById("btn-change-root");
+        if (btnChangeRoot) btnChangeRoot.onclick = openRootPathModal;
+
+        const btnResetRoot = document.getElementById("btn-reset-root");
+        if (btnResetRoot) {
+          btnResetRoot.onclick = () => {
+            state.rootPath = DEFAULT_ROOT_PATH;
+            showToast(`已恢复默认虚拟目录根目录：${DEFAULT_ROOT_PATH}`);
+            render();
+          };
+        }
+
+        const btnOpenRoot = document.getElementById("btn-open-root");
+        if (btnOpenRoot) {
+          btnOpenRoot.onclick = () => showToast(`已在文件管理器打开根目录：${state.rootPath}`);
+        }
+
+        const btnAddBooks = document.getElementById("btn-add-books");
+        if (btnAddBooks) btnAddBooks.onclick = openAddBookModal;
+
+        const btnOpenTrash = document.getElementById("btn-open-trash");
+        if (btnOpenTrash) btnOpenTrash.onclick = () => openSettingsCategory("external-control");
+
+        const btnSimDelete = document.getElementById("btn-sim-delete");
+        if (btnSimDelete) {
+          btnSimDelete.onclick = () => {
+            const target = state.books.find((b) => b.mapped && b.syncEnabled) || state.books[0];
+            const id = `tr_${Math.random().toString(16).slice(2, 8)}`;
+            const path = `book/draft/99-草稿片段__${id.slice(-4)}.md`;
+            state.trashItems.unshift({
+              id,
+              bookId: target.id,
+              bookTitle: target.title,
+              path,
+              deletedAt: `今天 ${nowHHMM()}`,
+              expiresIn: "30 天后过期",
+              source: "virtual-directory:fs"
+            });
+            addActivity(target.id, target.title, `删除 ${path}，已移入 30 天回收站`, "可恢复");
+            showToast(`已移入 30 天回收站：${path}`, "查看回收站", () =>
+              openSettingsCategory("external-control")
+            );
+            render();
+          };
+        }
+
+        document.querySelectorAll("[data-action]").forEach((el) => {
+          const action = el.dataset.action;
+          const bookId = el.dataset.bookId;
+          if (action === "toggle-book") {
+            el.onchange = (e) => toggleBookSync(bookId, e.target.checked);
+          } else if (action === "preview") {
+            el.onclick = () => openBookPreviewModal(bookId);
+          } else if (action === "open") {
+            el.onclick = () => openBookFolder(bookId);
+          } else if (action === "prompt") {
+            el.onclick = () => copyGeminiPrompt(bookId);
+          } else if (action === "sync") {
+            el.onclick = () => syncBookNow(bookId);
+          } else if (action === "remove") {
+            el.onclick = () => removeBookMappingRecord(bookId);
+          } else if (action === "resolve-conflict") {
+            el.onclick = () => openConflictModal(bookId);
+          }
+        });
+
+        document.querySelectorAll("[data-filter-book]").forEach((btn) => {
+          btn.onclick = () => {
+            state.activityFilterBookId = btn.dataset.filterBook;
+            render();
+          };
+        });
+      }
+
+      /* ================= RENDER WORKSPACE ================= */
+      function renderWorkspace() {
+        const tree = document.getElementById("workspace-book-tree");
+        tree.innerHTML = "";
+
+        const summary = document.getElementById("sidebar-vdir-summary");
+        summary.textContent = "本地空间";
+
+        for (const book of state.books) {
+          const node = document.createElement("div");
+          node.className = "tree-node";
+
+          const row = document.createElement("button");
+          row.type = "button";
+          row.className = `tree-row${state.selectedWorkspaceBookId === book.id ? " is-selected" : ""}`;
+          row.dataset.bookRowId = book.id;
+
+          let dotHtml = "";
+          if (state.masterEnabled && book.mapped) {
+            const dotClass = !book.syncEnabled
+              ? "tree-vdir-dot is-paused"
+              : book.conflict
+              ? "tree-vdir-dot is-warn"
+              : "tree-vdir-dot";
+            const dotTitle = !book.syncEnabled
+              ? `虚拟目录已暂停（保留 ${state.rootPath}/${book.folderName}）`
+              : `虚拟目录同步中：${state.rootPath}/${book.folderName}`;
+            dotHtml = `<span class="${dotClass}" title="${dotTitle}"></span>`;
+          }
+
+          row.innerHTML = `
+            <span class="tree-label">${book.title}</span>
+            <span class="tree-category-tag">${book.typeLabel}</span>
+            ${dotHtml}
+          `;
+          row.onclick = () => {
+            state.selectedWorkspaceBookId = book.id;
+            closeAllMenus();
+            render();
+          };
+          row.oncontextmenu = (e) => {
+            e.preventDefault();
+            openBookContextMenu(book.id, e.clientX, e.clientY);
+          };
+
+          const actionArea = document.createElement("div");
+          actionArea.className = `tree-node-action-area${state.openMenuBookId === book.id ? " is-menu-open" : ""}`;
+          const moreBtn = document.createElement("button");
+          moreBtn.type = "button";
+          moreBtn.className = `tree-node-action${state.openMenuBookId === book.id ? " is-active" : ""}`;
+          moreBtn.dataset.bookMoreId = book.id;
+          moreBtn.setAttribute("aria-label", `${book.title}更多操作`);
+          moreBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>`;
+          moreBtn.onclick = (e) => {
+            e.stopPropagation();
+            const rect = moreBtn.getBoundingClientRect();
+            openBookContextMenu(book.id, rect.right - 168, rect.bottom + 4);
+          };
+
+          actionArea.appendChild(moreBtn);
+          node.appendChild(row);
+          node.appendChild(actionArea);
+          tree.appendChild(node);
+        }
+
+        const current = getBook(state.selectedWorkspaceBookId) || state.books[0];
+        document.getElementById("ws-center-title").textContent = current.title;
+        document.getElementById("ws-center-subtitle").textContent =
+          state.masterEnabled && current.mapped && current.syncEnabled
+            ? `${current.typeLabel} · ${current.folderName}/`
+            : current.typeLabel;
+
+        document.getElementById("ws-composer-status").textContent = current.activeTeam;
+        document.getElementById("ws-editor-doc").textContent = current.sampleDocTitle;
+        document.getElementById("ws-editor-sync-hint").textContent =
+          state.masterEnabled && current.mapped && current.syncEnabled
+            ? "同步中"
+            : current.mapped
+            ? "已暂停"
+            : "已保存";
+
+        const conv = document.getElementById("ws-conversation");
+        conv.innerHTML = `
+          <div class="msg-user">请按本书已绑定的技能和素材，帮我润色《${current.title}》的当前章节开头，并在复盘时把新的节奏要点写回技能库。</div>
+          <div class="msg-assistant">
+            <div class="processing-summary">已处理 4秒 · 读取本书绑定技能与素材</div>
+            <p>已对照《${current.title}》的写作上下文与已绑定技能（${current.activeSkills.join("、")}），收紧了开场环境描写并强化末尾悬念。</p>
+            <div class="file-changes-card">
+              <strong>修改文件汇总</strong>
+              <span>1. ${current.sampleDocTitle}（正文已更新）</span>
+              <span>2. 技能库 / ${current.activeSkills[0]}（已同步回写本体并广播）</span>
+            </div>
+          </div>
+        `;
+
+        const editorBody = document.getElementById("ws-editor-body");
+        editorBody.innerHTML = `<h2>${current.sampleDocTitle}</h2>${current.sampleDocBody.map((p) => `<p>${p}</p>`).join("")}`;
+      }
+
+      function openBookContextMenu(bookId, x, y) {
+        const book = getBook(bookId);
+        if (!book) return;
+        state.openMenuBookId = bookId;
+        const menu = document.getElementById("floating-book-menu");
+        const isMappedActive = book.mapped && book.syncEnabled;
+
+        // 100% 复刻 BookActionMenu.vue 真实菜单顺序，并在总开关开启时于导出下方插入克制的虚拟目录快捷项
+        let vdirMenuItems = "";
+        if (state.masterEnabled) {
+          vdirMenuItems = `
+            <div class="tree-node-action-menu-divider" role="separator"></div>
+            ${
+              isMappedActive
+                ? `
+                  <button class="tree-node-action-menu-item is-highlight" type="button" role="menuitem" data-menu-action="vdir-open">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+                    <span>打开虚拟目录</span>
+                  </button>
+                  <button class="tree-node-action-menu-item" type="button" role="menuitem" data-menu-action="vdir-preview">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    <span>预览目录结构</span>
+                  </button>
+                  <button class="tree-node-action-menu-item" type="button" role="menuitem" data-menu-action="vdir-prompt">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    <span>复制 Gemini 提示词</span>
+                  </button>
+                  <button class="tree-node-action-menu-item" type="button" role="menuitem" data-menu-action="vdir-stop">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+                    <span>停止虚拟目录映射</span>
+                  </button>
+                `
+                : `
+                  <button class="tree-node-action-menu-item is-highlight" type="button" role="menuitem" data-menu-action="vdir-enable">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+                    <span>${book.mapped ? "恢复虚拟目录映射" : "开启虚拟目录映射"}</span>
+                  </button>
+                `
+            }
+          `;
+        }
+
+        menu.innerHTML = `
+          <button class="tree-node-action-menu-item" type="button" role="menuitem" data-menu-action="pin">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+            <span>${book.pinned ? "取消置顶" : "置顶"}</span>
+          </button>
+          <button class="tree-node-action-menu-item" type="button" role="menuitem" data-menu-action="manage">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09"/></svg>
+            <span>管理</span>
+          </button>
+          <button class="tree-node-action-menu-item" type="button" role="menuitem" data-menu-action="bind">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+            <span>绑定</span>
+          </button>
+          <button class="tree-node-action-menu-item" type="button" role="menuitem" data-menu-action="export">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>导出</span>
+          </button>
+          ${vdirMenuItems}
+          <div class="tree-node-action-menu-divider" role="separator"></div>
+          <button class="tree-node-action-menu-item" type="button" role="menuitem" data-menu-action="remove">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/></svg>
+            <span>移除</span>
+          </button>
+          <button class="tree-node-action-menu-item is-danger" type="button" role="menuitem" data-menu-action="delete">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/></svg>
+            <span>删除</span>
+          </button>
+        `;
+
+        menu.classList.remove("hidden");
+        const maxX = window.innerWidth - menu.offsetWidth - 12;
+        const maxY = window.innerHeight - menu.offsetHeight - 12;
+        menu.style.left = `${Math.max(12, Math.min(x, maxX))}px`;
+        menu.style.top = `${Math.max(12, Math.min(y, maxY))}px`;
+
+        menu.querySelectorAll("[data-menu-action]").forEach((item) => {
+          item.onclick = (e) => {
+            e.stopPropagation();
+            const act = item.dataset.menuAction;
+            closeAllMenus();
+            if (act === "vdir-enable") enableBookMapping(book.id);
+            else if (act === "vdir-stop") toggleBookSync(book.id, false);
+            else if (act === "vdir-open") openBookFolder(book.id);
+            else if (act === "vdir-preview") openBookPreviewModal(book.id);
+            else if (act === "vdir-prompt") copyGeminiPrompt(book.id);
+            else if (act === "pin") {
+              book.pinned = !book.pinned;
+              showToast(book.pinned ? `已置顶《${book.title}》` : `已取消置顶《${book.title}》`);
+              render();
+            } else if (act === "bind") {
+              showToast(`《${book.title}》绑定弹窗改动将实时同步更新单书目录 active/ 与 library/ 分区。`);
+            } else {
+              showToast(`「${item.textContent.trim()}」沿用 DeepWrite PC 端既有弹窗流程。`);
+            }
+          };
+        });
+      }
+
+      /* ================= MODALS ================= */
+      function closeModal() {
+        const root = document.getElementById("modal-root");
+        root.classList.add("hidden");
+        root.innerHTML = "";
+      }
+
+      function openAddBookModal() {
+        const unmapped = state.books.filter((b) => !b.mapped);
+        const root = document.getElementById("modal-root");
+        root.classList.remove("hidden");
+        root.innerHTML = `
+          <div class="workspace-dialog" role="dialog" aria-modal="true" aria-label="添加书籍到虚拟目录">
+            <div class="dialog-header">
+              <div>
+                <h2>添加书籍到虚拟目录</h2>
+              </div>
+              <button class="icon-button" type="button" onclick="closeModal()" aria-label="关闭">✕</button>
+            </div>
+            <div class="dialog-body">
+              ${
+                unmapped.length === 0
+                  ? `<div class="vdir-empty-books">暂无可添加的书籍</div>`
+                  : `<div class="picker-list">
+                      ${unmapped
+                        .map(
+                          (b) => `
+                          <label class="picker-row">
+                            <input type="checkbox" value="${b.id}" class="add-book-checkbox" />
+                            <span class="settings-item-text">
+                              <strong>${b.title} <span class="vdir-genre-tag" style="margin-left:6px;">${b.typeLabel}</span></strong>
+                              <small>${state.rootPath}/${b.folderName}/</small>
+                            </span>
+                          </label>
+                        `
+                        )
+                        .join("")}
+                    </div>`
+              }
+            </div>
+            <div class="dialog-footer">
+              <button class="dialog-secondary-button" type="button" onclick="closeModal()">取消</button>
+              <button id="btn-confirm-add-books" class="dialog-primary-button" type="button" ${unmapped.length === 0 ? "disabled" : ""}>确认添加</button>
+            </div>
+          </div>
+        `;
+
+        const confirmBtn = document.getElementById("btn-confirm-add-books");
+        if (confirmBtn) {
+          confirmBtn.onclick = () => {
+            const ids = [...document.querySelectorAll(".add-book-checkbox:checked")].map((el) => el.value);
+            if (!ids.length) {
+              showToast("请至少勾选一本书籍。");
+              return;
+            }
+            for (const id of ids) {
+              const b = getBook(id);
+              if (b) {
+                b.mapped = true;
+                b.syncEnabled = true;
+                b.lastSyncedAt = "刚刚";
+                addActivity(b.id, b.title, `新增单书虚拟目录映射 → ${state.rootPath}/${b.folderName}/`, "同步中");
+              }
+            }
+            closeModal();
+            showToast(`已为 ${ids.length} 本书开启独立虚拟目录映射。`);
+            render();
+          };
+        }
+      }
+
+      function openBookPreviewModal(bookId) {
+        const book = getBook(bookId);
+        if (!book) return;
+        const groups = buildBookTreeFiles(book);
+        let selectedFile = groups[0].files[0];
+
+        const root = document.getElementById("modal-root");
+        root.classList.remove("hidden");
+
+        function renderPreviewInner() {
+          root.innerHTML = `
+            <div class="workspace-dialog is-wide" role="dialog" aria-modal="true" aria-label="目录预览">
+              <div class="dialog-header">
+                <div>
+                  <h2>目录预览 · ${book.title}</h2>
+                  <p><code class="vdir-inline-code">${state.rootPath}/${book.folderName}/</code></p>
+                </div>
+                <button class="icon-button" type="button" onclick="closeModal()" aria-label="关闭">✕</button>
+              </div>
+              <div class="vdir-preview-split">
+                <div class="vdir-tree-pane">
+                  ${groups
+                    .map(
+                      (g, gi) => `
+                      <div class="vdir-tree-group-title">${g.title}</div>
+                      ${g.files
+                        .map(
+                          (f, fi) => `
+                          <button type="button" class="vdir-tree-item ${f.path === selectedFile.path ? "is-selected" : ""}" data-gi="${gi}" data-fi="${fi}">
+                            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${f.path}</span>
+                            <span class="vdir-tree-badge ${f.badgeClass}">${f.badge}</span>
+                          </button>
+                        `
+                        )
+                        .join("")}
+                    `
+                    )
+                    .join("")}
+                </div>
+                <div class="vdir-file-pane">
+                  <div class="vdir-file-header">
+                    <code>${selectedFile.path}</code>
+                    <span class="vdir-file-meta">${selectedFile.perm}</span>
+                  </div>
+                  <pre class="vdir-file-content"></pre>
+                </div>
+              </div>
+              <div class="dialog-footer">
+                <button class="dialog-secondary-button" type="button" onclick="openBookFolder('${book.id}')">打开文件夹</button>
+                <button class="dialog-primary-button" type="button" onclick="copyGeminiPrompt('${book.id}')">复制提示词</button>
+              </div>
+            </div>
+          `;
+          root.querySelector(".vdir-file-content").textContent = selectedFile.content;
+          root.querySelectorAll(".vdir-tree-item").forEach((btn) => {
+            btn.onclick = () => {
+              selectedFile = groups[Number(btn.dataset.gi)].files[Number(btn.dataset.fi)];
+              renderPreviewInner();
+            };
+          });
+        }
+
+        renderPreviewInner();
+      }
+
+      function openConflictModal(bookId) {
+        const book = getBook(bookId);
+        if (!book || !book.conflict) return;
+        const c = book.conflict;
+        const root = document.getElementById("modal-root");
+        root.classList.remove("hidden");
+        root.innerHTML = `
+          <div class="workspace-dialog is-wide" style="height:auto;" role="dialog" aria-modal="true" aria-label="处理文件冲突">
+            <div class="dialog-header">
+              <div>
+                <h2>处理文件冲突</h2>
+                <p><code class="vdir-inline-code">${c.relPath}</code> 存在并发修改，已保留本地副本。</p>
+              </div>
+              <button class="icon-button" type="button" onclick="closeModal()" aria-label="关闭">✕</button>
+            </div>
+            <div class="dialog-body">
+              <div class="conflict-grid">
+                <div class="conflict-box">
+                  <div class="conflict-box-head">本地副本（${book.title}）</div>
+                  <pre id="conf-local"></pre>
+                </div>
+                <div class="conflict-box">
+                  <div class="conflict-box-head">当前版本（软件真源）</div>
+                  <pre id="conf-truth"></pre>
+                </div>
+              </div>
+            </div>
+            <div class="dialog-footer">
+              <button class="dialog-secondary-button" type="button" onclick="closeModal()">稍后处理</button>
+              <button id="btn-keep-truth" class="dialog-secondary-button" type="button">保留当前版本</button>
+              <button id="btn-use-local" class="dialog-primary-button" type="button">使用本地副本覆盖</button>
+            </div>
+          </div>
+        `;
+        document.getElementById("conf-local").textContent = c.localText;
+        document.getElementById("conf-truth").textContent = c.truthText;
+
+        document.getElementById("btn-keep-truth").onclick = () => {
+          book.conflict = null;
+          addActivity(book.id, book.title, "已保留软件最新真源，清理共享技能冲突标记", "已解决");
+          closeModal();
+          showToast("冲突已解决：保留软件最新真源并清理冲突副本。");
+          render();
+        };
+        document.getElementById("btn-use-local").onclick = () => {
+          book.conflict = null;
+          addActivity(book.id, book.title, "以冲突副本写回技能库真源，并已扇出广播至全部映射书", "已广播");
+          closeModal();
+          showToast("已采用冲突副本更新软件真源，并广播同步至《雨夜茶馆》等全部映射书。");
+          render();
+        };
+      }
+
+      function openRootPathModal() {
+        const root = document.getElementById("modal-root");
+        root.classList.remove("hidden");
+        root.innerHTML = `
+          <div class="workspace-dialog" role="dialog" aria-modal="true" aria-label="更改根目录">
+            <div class="dialog-header">
+              <div>
+                <h2>更改根目录</h2>
+                <p>不可与工作区、安装目录或 Git 仓库重叠。</p>
+              </div>
+              <button class="icon-button" type="button" onclick="closeModal()" aria-label="关闭">✕</button>
+            </div>
+            <div class="dialog-body">
+              <input id="root-path-input" class="path-input" type="text" value="${state.rootPath}" />
+              <div id="root-path-error" class="field-error hidden"></div>
+            </div>
+            <div class="dialog-footer">
+              <button class="dialog-secondary-button" type="button" onclick="closeModal()">取消</button>
+              <button id="btn-save-root-path" class="dialog-primary-button" type="button">保存路径</button>
+            </div>
+          </div>
+        `;
+        document.getElementById("btn-save-root-path").onclick = () => {
+          const val = document.getElementById("root-path-input").value.trim();
+          const err = document.getElementById("root-path-error");
+          if (!val || val === "/" || val === "~" || val.includes("DeepWriteBooks") || val.includes(".git")) {
+            err.textContent = "不能使用系统根目录、工作区目录或 Git 仓库。";
+            err.classList.remove("hidden");
+            return;
+          }
+          state.rootPath = val.replace(/\/+$/, "");
+          addActivity("system", "全局", `虚拟目录根路径更新为 ${state.rootPath}`, "已更新");
+          closeModal();
+          showToast(`虚拟目录根路径已更新为：${state.rootPath}`);
+          render();
+        };
+      }
+
+      function restoreTrash(id) {
+        const idx = state.trashItems.findIndex((t) => t.id === id);
+        if (idx === -1) return;
+        const [item] = state.trashItems.splice(idx, 1);
+        addActivity(item.bookId, item.bookTitle, `已从 30 天外部回收站无损还原 ${item.path}`, "已还原");
+        showToast(`已还原 ${item.path}，并同步写回《${item.bookTitle}》虚拟目录。`);
+        render();
+      }
+
+      function setTheme(theme) {
+        state.theme = theme;
+        document.documentElement.setAttribute("data-theme", theme);
+        showToast(theme === "dark" ? "已切换为深色主题" : "已切换为浅色主题");
+      }
+
+      /* ================= MASTER RENDER & BOOTSTRAP ================= */
+      function render() {
+        const settingsView = document.getElementById("view-settings");
+        const workspaceView = document.getElementById("view-workspace");
+
+        if (state.view === "settings") {
+          settingsView.classList.remove("hidden");
+          workspaceView.classList.add("hidden");
+          renderSettingsNav();
+          const inner = document.getElementById("settings-content-inner");
+          inner.innerHTML =
+            state.activeCategory === "virtual-directory"
+              ? renderVirtualDirectorySettings()
+              : renderOtherSettingsCategory(state.activeCategory);
+          if (state.activeCategory === "virtual-directory") bindSettingsEvents();
+        } else {
+          settingsView.classList.add("hidden");
+          workspaceView.classList.remove("hidden");
+          renderWorkspace();
+        }
+      }
+
+      document.getElementById("btn-back-to-app").onclick = switchToWorkspace;
+      document.getElementById("settings-search-input").oninput = (e) => {
+        state.searchQuery = e.target.value;
+        renderSettingsNav();
+      };
+      document.getElementById("btn-account-menu").onclick = (e) => {
+        e.stopPropagation();
+        const menu = document.getElementById("account-menu");
+        const expanded = menu.classList.toggle("hidden");
+        e.currentTarget.setAttribute("aria-expanded", String(!expanded));
+      };
+      document.getElementById("modal-root").onclick = (e) => {
+        if (e.target.id === "modal-root") closeModal();
+      };
+      document.addEventListener("click", (e) => {
+        if (!e.target.closest("#floating-book-menu") && !e.target.closest(".tree-node-action")) {
+          document.getElementById("floating-book-menu").classList.add("hidden");
+          if (state.openMenuBookId) {
+            state.openMenuBookId = null;
+            if (state.view === "workspace") renderWorkspace();
+          }
+        }
+        if (!e.target.closest(".sidebar-footer")) {
+          const accMenu = document.getElementById("account-menu");
+          if (accMenu) accMenu.classList.add("hidden");
+        }
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          closeAllMenus();
+          closeModal();
+        }
+      });
+
+      render();
+    </script>
+  </body>
+</html>
