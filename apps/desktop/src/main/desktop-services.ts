@@ -62,7 +62,9 @@ interface DesktopServiceOptions {
  */
 function createMacSparkle(): Sparkle | undefined {
   if (process.platform !== "darwin") return undefined;
-  const sparkle = createSparkle();
+  // custom 档位：无任何 Sparkle 原生窗口，版本更新弹窗内自绘下载/解压进度，
+  // found / ready-to-install 询问由 update-service 经 acceptUpdate() 应答。
+  const sparkle = createSparkle({ ui: "custom" });
   void app.whenReady().then(() => {
     sparkle.init();
   });

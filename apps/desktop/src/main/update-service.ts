@@ -101,12 +101,57 @@ export class UpdateService {
     });
     const sparkle = options.sparkle;
     if (sparkle) {
-      sparkle.on("found", () => {
+      // custom 驱动：发现更新时 Sparkle 不弹原生窗口。用户已点过“下载”时
+      // （status=downloading）立即应答安装以开始下载；其余情况（如 Sparkle
+      // 启动时的自动检查）暂缓该询问，避免无人认领的应答块阻塞下一次
+      // 用户主动发起的下载会话。
+      sparkle.on("found", (event) => {
+        if (this.state.status === "downloading") {
+          sparkle.acceptUpdate();
+          this.patchState({
+            status: "downloading",
+            percent: undefined,
+            transferred: undefined,
+            total: undefined,
+            bytesPerSecond: undefined,
+            canDownload: false,
+            canInstall: false,
+            message: "已找到新版本，正在下载…"
+          });
+          return;
+        }
+        sparkle.cancelUpdate();
+        this.patchState({
+          status: "available",
+          latestVersion: event.version,
+          canDownload: app.isPackaged && sparkle.available,
+          canInstall: false,
+          message: app.isPackaged
+            ? "发现新版本，可以开始下载。"
+            : "开发模式只能检查更新。"
+        });
+      });
+      sparkle.on("download-progress", (event) => {
+        if (this.state.status !== "downloading") return;
         this.patchState({
           status: "downloading",
+          percent: Math.max(0, Math.min(100, event.percent)),
+          transferred: event.receivedBytes,
+          total: event.expectedBytes || undefined,
+          canDownload: false,
+          canInstall: false
+        });
+      });
+      // 下载结束后 Sparkle 转入解压（custom 驱动以 extraction-progress 报告）。
+      // 进度条停在满格，仅提示阶段变化，避免进度条回跳。
+      sparkle.on("extraction-progress", () => {
+        if (this.state.status !== "downloading") return;
+        this.patchState({
+          status: "downloading",
+          percent: 100,
           canDownload: false,
           canInstall: false,
-          message: "已在系统更新窗口中找到新版本，请在其中安装。"
+          message: "正在解压更新包…"
         });
       });
       sparkle.on("not-found", () => {
@@ -122,11 +167,22 @@ export class UpdateService {
       });
       sparkle.on("downloaded", () => {
         this.patchState({
-          status: "downloaded",
+          status: "downloading",
           percent: 100,
           canDownload: false,
           canInstall: false,
-          message: "新版本已下载，请在系统更新窗口中安装。"
+          message: "新版本已下载，正在校验签名并解压…"
+        });
+      });
+      // custom 驱动：验签解压完成，等用户点“安装并重启”（install 命令转 acceptUpdate）。
+      sparkle.on("ready-to-install", (event) => {
+        this.patchState({
+          status: "downloaded",
+          percent: 100,
+          latestVersion: event.version || this.state.latestVersion,
+          canDownload: false,
+          canInstall: true,
+          message: "新版本已就绪，可以安装并重启。"
         });
       });
       // Synchronous bookkeeping only: Sparkle terminates the app right after.
@@ -151,13 +207,13 @@ export class UpdateService {
               : event.message
           });
         } else if (["downloading", "downloaded"].includes(this.state.status)) {
-          // Postponed or skipped in Sparkle's window; nothing was installed.
+          // 会话被暂缓或关闭；没有安装任何东西，回到可下载状态。
           this.patchState({
             status: "available",
             percent: undefined,
             canDownload: true,
             canInstall: false,
-            message: "发现新版本，可以开始后台下载。"
+            message: "发现新版本，可以开始下载。"
           });
         }
       });
@@ -194,7 +250,10 @@ export class UpdateService {
       message: "正在连接更新服务器…"
     });
     try {
-      const response = await net.fetch(UPDATE_MANIFEST_URL, {
+      // 演练覆盖：本地升级演练通过该环境变量把清单指向本地服务器，正式环境未设置时走生产地址。
+      const manifestUrl =
+        process.env.DEEPWRITE_UPDATE_MANIFEST_URL || UPDATE_MANIFEST_URL;
+      const response = await net.fetch(manifestUrl, {
         cache: "no-store",
         signal: AbortSignal.any([
           this.closeController.signal,
@@ -259,7 +318,7 @@ export class UpdateService {
           message: !packaged
             ? availableState.message
             : usable
-              ? "发现新版本，点击下载后会打开系统更新窗口。"
+              ? "发现新版本，点击下载后将在应用内下载并显示进度。"
               : "此版本无法在应用内安装更新，请前往发布页手动下载。"
         });
       }
@@ -323,9 +382,10 @@ export class UpdateService {
       throw new Error("请先检查更新，再开始下载。");
     }
     if (this.options.sparkle) {
-      // Opens Sparkle's own window, which carries on through the relaunch.
+      // custom 驱动：发起 Sparkle 会话，found 事件到达后自动应答开始下载，
+      // 进度在版本更新弹窗内呈现，全程无 Sparkle 原生窗口。
       if (!this.options.sparkle.checkForUpdates()) {
-        throw new Error("系统更新窗口正忙，请稍后再试。");
+        throw new Error("正在处理上一次更新检查，请稍后再试。");
       }
       return this.patchState({
         status: "downloading",
@@ -335,7 +395,7 @@ export class UpdateService {
         bytesPerSecond: undefined,
         canDownload: false,
         canInstall: false,
-        message: "正在系统更新窗口中下载新版本…"
+        message: "正在连接更新源并下载新版本…"
       });
     }
     this.patchState({
@@ -412,7 +472,15 @@ export class UpdateService {
 
   async install(): Promise<void> {
     if (this.options.sparkle) {
-      throw new Error("请在系统更新窗口中安装更新。");
+      // custom 驱动：弹窗内“安装并重启”按钮直达这里，应答暂存的
+      // ready-to-install 询问；随后 will-install 事件接管 installing 状态。
+      if (this.state.status !== "downloaded") {
+        throw new Error("更新尚未下载完成。");
+      }
+      if (!this.options.sparkle.acceptUpdate()) {
+        throw new Error("当前没有待安装的更新，请重新检查更新。");
+      }
+      return;
     }
     if (this.state.status !== "downloaded") {
       throw new Error("更新尚未下载完成。");
