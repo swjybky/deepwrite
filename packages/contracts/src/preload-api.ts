@@ -251,6 +251,7 @@ export interface DeepWriteApi extends TextContextMenuPreloadApi {
   webSearch: import("./web-search").WebSearchApi;
   dwPreset: import("./dw-preset-commands").DwPresetApi;
   windowFrame?: WindowFrameApi;
+  virtualDirectory: import("./virtual-directory").VirtualDirectoryApi;
   externalControl: import("./external-control/run-tools").ExternalControlPreloadApi;
   system: {
     health(): Promise<SystemHealthPayload>;

@@ -189,16 +189,29 @@ const diskIntegrationTests = [
   )
 ];
 
-const testFiles = [
-  "packages/**/*.test.ts",
-  "tools/**/*.test.mjs",
-  "apps/desktop/src/main/**/*.test.ts",
-  "apps/desktop/src/utilities/**/*.test.{ts,mjs}",
-  "apps/desktop/src/extras/**/*.test.ts",
-  "apps/desktop/src/renderer/**/*.test.ts"
-];
+const workspaceRoot = fileURLToPath(new URL(".", import.meta.url));
+const packageScope =
+  process.cwd() ===
+  fileURLToPath(new URL("./packages/contracts", import.meta.url))
+    ? "packages/contracts/"
+    : process.cwd() ===
+        fileURLToPath(new URL("./apps/desktop", import.meta.url))
+      ? "apps/desktop/"
+      : "";
+const testFiles =
+  packageScope === "packages/contracts/"
+    ? ["packages/contracts/**/*.test.ts"]
+    : [
+        "packages/**/*.test.ts",
+        "tools/**/*.test.mjs",
+        "apps/desktop/src/main/**/*.test.ts",
+        "apps/desktop/src/utilities/**/*.test.{ts,mjs}",
+        "apps/desktop/src/extras/**/*.test.ts",
+        "apps/desktop/src/renderer/**/*.test.ts"
+      ];
 
 export default defineConfig({
+  root: workspaceRoot,
   resolve: {
     alias: {
       "vitest-environment-deepwrite-renderer": fileURLToPath(
@@ -238,7 +251,9 @@ export default defineConfig({
         extends: true,
         test: {
           name: "regular",
-          include: testFiles,
+          include: testFiles.filter((pattern) =>
+            pattern.startsWith(packageScope)
+          ),
           exclude: [...configDefaults.exclude, ...diskIntegrationTests],
           sequence: { groupOrder: 0 }
         }
@@ -247,7 +262,9 @@ export default defineConfig({
         extends: true,
         test: {
           name: "disk-integration",
-          include: diskIntegrationTests,
+          include: diskIntegrationTests.filter((pattern) =>
+            pattern.startsWith(packageScope)
+          ),
           maxWorkers: 1,
           testTimeout: 30_000,
           hookTimeout: 30_000,

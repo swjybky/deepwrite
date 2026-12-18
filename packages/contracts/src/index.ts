@@ -41,6 +41,7 @@ export * from "./cloud-backup";
 export * from "./envelope";
 export * from "./extras-agent";
 export * from "./external-control";
+export * from "./virtual-directory";
 export * from "./external-relay-settings";
 export * from "./expert-draft";
 export * from "./general-settings";

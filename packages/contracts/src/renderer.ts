@@ -1,3 +1,4 @@
+export type * from "./virtual-directory";
 export type {
   ExternalRelayOverview,
   ExternalRelaySettingsIntent,

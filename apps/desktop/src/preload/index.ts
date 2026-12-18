@@ -1,3 +1,4 @@
+import { virtualDirectory } from "./virtual-directory-api";
 import { manualRevisions } from "./manual-revisions-api";
 import { workGraphs } from "./work-graphs-api";
 import { bookImages } from "./book-images-api";
@@ -703,6 +704,7 @@ function exportLongManuscript(
 
 const api: DeepWriteApi = {
   externalControl,
+  virtualDirectory,
   imageModels,
   webSearch,
   dwPreset,

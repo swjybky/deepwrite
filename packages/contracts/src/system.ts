@@ -1,4 +1,8 @@
 import {
+  VirtualDirectoryCommandSchemas,
+  VirtualDirectoryStateChangedEventEnvelopeSchema
+} from "./virtual-directory";
+import {
   WorkGraphCommandEnvelopeSchema,
   WorkGraphUpdatedEventSchema,
   type WorkGraphUpdatedEvent
@@ -358,6 +362,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ExternalControlWindowResponseCommandEnvelopeSchema,
   AntigravityVerificationRunCommandSchema,
   ...ExternalControlSettingsCommandSchemas,
+  ...VirtualDirectoryCommandSchemas,
   ExternalRelaySettingsCommandSchema,
   OfficialMcpCommandSchema,
   OfficialMcpTokenCommandSchema,
@@ -583,6 +588,7 @@ export const SystemEventEnvelopeSchema = z.discriminatedUnion("type", [
   AgentTeamPromptSavedEventEnvelopeSchema,
   ExternalRelayChangedEventSchema,
   ExternalControlResourceChangedEventEnvelopeSchema,
+  VirtualDirectoryStateChangedEventEnvelopeSchema,
   ExternalControlWindowRequestEventEnvelopeSchema,
   WorkGraphUpdatedEventSchema,
   BookIdentityUpdatedEventEnvelopeSchema,
@@ -658,6 +664,7 @@ export type SystemEventEnvelope =
   | z.infer<typeof AgentTeamPromptSavedEventEnvelopeSchema>
   | z.infer<typeof ExternalRelayChangedEventSchema>
   | z.infer<typeof ExternalControlResourceChangedEventEnvelopeSchema>
+  | z.infer<typeof VirtualDirectoryStateChangedEventEnvelopeSchema>
   | z.infer<typeof ExternalControlWindowRequestEventEnvelopeSchema>
   | WorkGraphUpdatedEvent
   | BookIdentityUpdatedEventEnvelope

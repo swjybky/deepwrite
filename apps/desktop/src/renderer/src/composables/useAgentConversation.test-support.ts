@@ -309,6 +309,7 @@ function createDeferredApi(): {
     throw new Error("Manual revisions are not used by conversation tests.");
   };
   const api: DeepWriteApi = {
+    virtualDirectory: {} as DeepWriteApi["virtualDirectory"],
     manualRevisions: {
       getActive: unusedRevision,
       start: unusedRevision,

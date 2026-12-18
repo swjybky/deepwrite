@@ -219,6 +219,18 @@ const TrashBaseSchema = z.object({
 export const ExternalTrashRecordSchema = z.discriminatedUnion("kind", [
   TrashBaseSchema.extend({
     kind: z.literal("section"),
+    structure: z
+      .discriminatedUnion("type", [
+        z.object({ type: z.literal("long"), restorePointId: IdSchema }),
+        z.object({ type: z.literal("mystery"), roundId: IdSchema }),
+        z.object({
+          type: z.literal("academic-card"),
+          cardId: IdSchema,
+          citeKey: z.string(),
+          cardType: z.string()
+        })
+      ])
+      .optional(),
     bookId: IdSchema,
     bookType: z.enum(["short", "script", "wemedia", "academic"]).optional(),
     stageDescription: z.string().optional(),
