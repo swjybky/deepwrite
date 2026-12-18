@@ -52,18 +52,23 @@ async function sendThroughComposer(
   conversation: AgentConversationController,
   message: string,
   teamMode: AgentTeamRunMode | undefined,
-  send: () => Promise<void>
+  send: () => Promise<void>,
+  virtualDirectoryBookId?: string
 ): Promise<void> {
   const draft = conversation.draft.value;
   conversation.draft.value = message;
-  conversation.overrideNextApprovalMode("auto-approve");
+  if (virtualDirectoryBookId)
+    conversation.overrideNextVirtualDirectoryBook(virtualDirectoryBookId);
+  else conversation.overrideNextApprovalMode("auto-approve");
   conversation.overrideNextAgentTeamMode(teamMode ?? null);
   try {
     // Await acceptance/preflight; clearing the draft precedes persistence.
     await send();
   } finally {
     conversation.draft.value = draft;
-    conversation.overrideNextApprovalMode(null);
+    if (virtualDirectoryBookId)
+      conversation.overrideNextVirtualDirectoryBook(null);
+    else conversation.overrideNextApprovalMode(null);
     conversation.overrideNextAgentTeamMode(null);
   }
 }
@@ -265,6 +270,16 @@ export function useExternalControlBridge(ports: ExternalControlBridgePorts) {
       }
     }
     if (request.newConversation) await conversation.newConversation();
+    if (
+      request.virtualDirectory &&
+      (request.externalAgent ||
+        conversation.externalAgent.value ||
+        request.target.kind === "library")
+    )
+      throw new BridgeFailure(
+        "external.invalid_input",
+        "虚拟目录仅支持本书的内置写作智能体，请在 DeepWrite 中选择普通模型。"
+      );
     if (request.externalAgent)
       conversation.selectExternalAgent(request.externalAgent);
     const firstNewMessage = conversation.messages.value.length;
@@ -275,7 +290,8 @@ export function useExternalControlBridge(ports: ExternalControlBridgePorts) {
         conversation,
         request.message,
         teamMode,
-        ports.send
+        ports.send,
+        request.virtualDirectory ? request.target.id : undefined
       );
       if (newMessages().length > 0) break;
       if (attempt < SEND_ATTEMPTS) await pause(SEND_RETRY_DELAY_MS);

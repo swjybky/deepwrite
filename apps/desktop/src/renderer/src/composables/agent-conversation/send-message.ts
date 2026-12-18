@@ -86,6 +86,7 @@ type SendMessageContext = Pick<
   | "queuedDispatch"
   | "nextApprovalMode"
   | "nextAgentTeamMode"
+  | "nextVirtualDirectoryBookId"
 >;
 export async function sendMessage(
   ctx: SendMessageContext,
@@ -214,6 +215,7 @@ export async function sendMessage(
     ctx.sessionsRequiringHistoryReplacement.has(sendSessionId)
   );
   const attemptId = ++ctx.attemptSequence;
+  const virtualDirectoryBookId = ctx.nextVirtualDirectoryBookId;
   const requestedAgentTeamMode =
     ctx.nextAgentTeamMode ?? ctx.agentTeamMode.value;
   const preparedContext = preparePromptContext(
@@ -312,6 +314,7 @@ export async function sendMessage(
   );
   ctx.nextApprovalMode = null;
   ctx.nextAgentTeamMode = null;
+  ctx.nextVirtualDirectoryBookId = null;
   ctx.submitting.value = true;
   ctx.scheduleIdleTimeout({
     expectedEpoch: sendEpoch,
@@ -373,6 +376,7 @@ export async function sendMessage(
         : {
             workspace: {
               writeApprovalMode: ctx.approvalModeByAttempt.get(attemptId),
+              ...(virtualDirectoryBookId ? { virtualDirectoryBookId } : {}),
               ...(proposalSettlements ? { proposalSettlements } : {}),
               ...(contextSnapshot?.shortWorkspace ||
               contextSnapshot?.scriptWorkspace ||

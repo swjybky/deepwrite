@@ -104,6 +104,9 @@ export function createAgentRunInput(
     runId,
     sessionId: payload.sessionId,
     prompt: payload.message,
+    ...(payload.virtualDirectoryBookId
+      ? { allowSharedPlotChanges: false }
+      : {}),
     ...(payload.conversationHistory?.length
       ? { conversationHistory: payload.conversationHistory }
       : {}),

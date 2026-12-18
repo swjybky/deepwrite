@@ -264,6 +264,9 @@ export function useAgentConversation(
     overrideNextAgentTeamMode(mode) {
       ctx.nextAgentTeamMode = mode;
     },
+    overrideNextVirtualDirectoryBook(bookId) {
+      ctx.nextVirtualDirectoryBookId = bookId;
+    },
     selectAgentTeamMode: ctx.selectAgentTeamMode,
     capturePersistenceSnapshot: ctx.capturePersistenceSnapshot,
     capturePersistenceChanges() {

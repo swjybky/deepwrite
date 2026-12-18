@@ -92,6 +92,7 @@ export async function runAgent(
   return parseRun(
     await context.windowRequest({
       action: "start_run",
+      ...(context.virtualDirectory ? { virtualDirectory: true } : {}),
       target,
       message: input.message,
       ...(input.newConversation ? { newConversation: true } : {}),

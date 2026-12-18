@@ -224,6 +224,7 @@ export const ExternalWindowRequestSchema = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("start_run"),
+      virtualDirectory: z.literal(true).optional(),
       target: ExternalWindowTargetSchema,
       message: ExternalRunAgentInputSchema.shape.message,
       sessionId: IdSchema.optional().describe(

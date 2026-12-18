@@ -23,6 +23,12 @@ export async function confirmPlotStructureChange(
   _state: ShortWorkspaceToolSharedState,
   request: { toolCallId: string; change: string; signal?: AbortSignal }
 ): Promise<boolean> {
+  if (input.allowSharedPlotChanges === false)
+    throw new Error(
+      input.promptLocale === "en-US"
+        ? "This writing task cannot change shared plot stages. Edit only this book's text."
+        : "本次写作任务不能修改全局剧情结构，只能编辑本书的内容。"
+    );
   if (input.writeApprovalMode !== "auto-approve") return true;
   if (!input.requestUserInput) {
     throw new Error(

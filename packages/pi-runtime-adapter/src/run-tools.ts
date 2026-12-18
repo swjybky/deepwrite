@@ -207,6 +207,7 @@ export function buildRunTools(
     if (scriptWorkspace && input.scriptAgentProfile) {
       return buildScriptWorkspaceTools({
         promptLocale: input.promptLocale,
+        allowSharedPlotChanges: input.allowSharedPlotChanges,
         writingReader: createWritingReader(input, scriptWorkspace.id, "script"),
         workspace: scriptWorkspace,
         profile: input.scriptAgentProfile,
@@ -225,6 +226,7 @@ export function buildRunTools(
     return shortWorkspace && input.agentProfile
       ? buildShortWorkspaceTools({
           promptLocale: input.promptLocale,
+          allowSharedPlotChanges: input.allowSharedPlotChanges,
           writingReader: createWritingReader(input, shortWorkspace.id, "short"),
           workspace: shortWorkspace,
           profile: input.agentProfile,

@@ -52,6 +52,13 @@ def call(tool, **args):
     raise RuntimeError("bridge.timeout")
 
 
+def wait_for_agent(response):
+    while response["result"]["status"] == "running":
+        time.sleep(1)
+        response = call("get_agent_run", runId=response["result"]["runId"])
+    return response
+
+
 def main(cmd="status", *argv):
     ctx = read(ROOT / "tools/.book-context.json")
     if cmd == "status":
@@ -67,6 +74,10 @@ def main(cmd="status", *argv):
             args.update(json.loads(next(values)))
         elif item == "--content-file":
             args["content"] = Path(next(values)).read_text(encoding="utf-8")
+        elif item == "--wait":
+            args["wait"] = True
+        elif item == "--new-conversation":
+            args["newConversation"] = True
         elif item.startswith("--"):
             key, *rest = item[2:].split("-")
             args[key + "".join(s.title() for s in rest)] = next(values)
@@ -113,6 +124,21 @@ def main(cmd="status", *argv):
     if cmd == "long-structure":
         name = {"preview": "preview", "apply": "manage", "restore": "restore", "": "get"}[action]
         return call(name + "_long_structure", **args)
+    if cmd == "run-agent":
+        wait = args.pop("wait", False)
+        if not args.get("prompt"):
+            raise ValueError("run-agent requires --prompt TEXT")
+        response = call("run_agent", message=args.pop("prompt"), **args)
+        if wait:
+            print("runId=" + response["result"]["runId"], file=sys.stderr, flush=True)
+            return wait_for_agent(response)
+        return response
+    if cmd == "agent":
+        if action not in ("status", "wait", "stop") or len(positional) != 2 or args:
+            raise ValueError("Usage: agent status|wait|stop RUN_ID")
+        tool = "stop_agent_run" if action == "stop" else "get_agent_run"
+        response = call(tool, runId=positional[1])
+        return wait_for_agent(response) if action == "wait" else response
     if cmd == "trash":
         if action == "restore":
             return call("restore_trash_item", trashId=positional[1])

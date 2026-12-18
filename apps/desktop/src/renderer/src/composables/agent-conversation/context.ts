@@ -95,6 +95,7 @@ export interface AgentConversationState extends ReturnType<
   nextApprovalMode: AgentApprovalMode | null;
   /** Applies to the next send only, and never touches `agentTeamMode`. */
   nextAgentTeamMode: AgentTeamRunMode | null;
+  nextVirtualDirectoryBookId: string | null;
   approvalModeByAttempt: Map<number, AgentApprovalMode>;
   approvalModeByRun: Map<string, AgentApprovalMode>;
   sessionsRequiringHistoryReplacement: Set<string>;
@@ -258,6 +259,7 @@ export function createAgentConversationState(
     observedRunByAttempt: new Map<number, string>(),
     nextApprovalMode: null,
     nextAgentTeamMode: null,
+    nextVirtualDirectoryBookId: null,
     approvalModeByAttempt: new Map<number, AgentApprovalMode>(),
     approvalModeByRun: new Map<string, AgentApprovalMode>(),
     sessionsRequiringHistoryReplacement: new Set<string>(),

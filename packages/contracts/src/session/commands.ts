@@ -110,6 +110,8 @@ export const SessionPromptCommandPayloadSchema = z
     /** Outcomes of earlier write proposals, reported once with the next turn. */
     proposalSettlements: ProposalSettlementsSchema.optional(),
     agentTeamMode: AgentTeamRunModeSchema.optional(),
+    /** One writing turn from a mapped directory, with no shared management tools. */
+    virtualDirectoryBookId: z.string().min(1).optional(),
     /** The user's switch for this run; Main still checks the search settings. */
     webSearchEnabled: z.boolean().optional(),
     workspaceContext: WorkspaceRuntimeContextSchema.optional()

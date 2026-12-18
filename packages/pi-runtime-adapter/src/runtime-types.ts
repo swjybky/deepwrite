@@ -76,6 +76,7 @@ export interface AgentRunInput {
   /** The user's switch for this run: whether the main agent itself may search. */
   webSearchEnabled?: boolean;
   writeApprovalMode?: AgentWriteApprovalMode;
+  allowSharedPlotChanges?: boolean | undefined;
   /** Main-resolved system prompt language; absent means Chinese. */
   promptLocale?: PromptLocale;
   /** Outcomes of earlier proposals, rendered into this turn's user message. */

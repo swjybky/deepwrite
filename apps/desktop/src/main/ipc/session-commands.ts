@@ -7,6 +7,7 @@ import {
   externalAgentHosts,
   type ExternalAgentHostContext
 } from "./external-agent-hosts";
+import { resolveWorkspaceManagementScope } from "../management-scope";
 import { resolveAgentTeamRuntime } from "../agent-team-run-mode";
 import { prepareLibraryManagementRunContext } from "../library-management-run-context";
 import { prepareTeamManagementRunContext } from "../team-management-run-context";
@@ -59,7 +60,22 @@ export async function handleSessionCommands(
   if (runControl) return runControl;
 
   if (command.type === "session.prompt") {
-    const externalAgent = command.payload.externalAgent;
+    const {
+      externalAgent,
+      virtualDirectoryBookId,
+      workspaceContext: workspace
+    } = command.payload;
+    if (
+      virtualDirectoryBookId &&
+      (externalAgent ||
+        resolveWorkspaceManagementScope(workspace)?.bookId !==
+          virtualDirectoryBookId)
+    )
+      return rejectedResult(
+        command.id,
+        "agent.invalid_workspace",
+        "虚拟目录只能启动映射书籍的内置写作智能体。"
+      );
     const host =
       externalAgent &&
       externalAgentHosts[externalAgent.provider](ctx, externalAgent);
@@ -70,7 +86,6 @@ export async function handleSessionCommands(
         return host.rejected(command.id, error);
       }
     }
-    const workspace = command.payload.workspaceContext;
     const mappedWorkId =
       externalAgent && externalAgent.provider !== "official-agent"
         ? (workspace?.shortWorkspace?.id ??
@@ -258,26 +273,29 @@ export async function handleSessionCommands(
           : {}
       );
       ctx.pendingUsageContexts.set(command.context.correlationId, usageContext);
+      // Keep bound writing teams and material reads, but never grant their
+      // management tools or write scopes to a virtual-directory turn.
+      const allowManagement = !externalAgent && !virtualDirectoryBookId;
       const [
         libraryManagement,
         teamManagement,
         presetManagement,
         materialWorkspaceContext
       ] = await Promise.all([
-        externalAgent
+        !allowManagement
           ? Promise.resolve(undefined)
           : prepareLibraryManagementRunContext(
               command.payload.workspaceContext,
               ctx.requireAgentTeamConfigStore(),
               (query) => ctx.supervisor.requestCommand("core", query, 60_000)
             ),
-        externalAgent
+        !allowManagement
           ? Promise.resolve(undefined)
           : prepareTeamManagementRunContext(
               command.payload.workspaceContext,
               ctx.requireAgentTeamConfigStore()
             ),
-        externalAgent
+        !allowManagement
           ? Promise.resolve(undefined)
           : preparePresetManagementRunContext(
               command.payload.workspaceContext,

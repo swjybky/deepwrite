@@ -24,7 +24,8 @@ const bookTools = new Set([
   "manage_long_structure",
   "restore_long_structure",
   "update_work_context",
-  "open_in_app"
+  "open_in_app",
+  "run_agent"
 ]);
 const sharedReads = new Set([
   "list_libraries",
@@ -35,7 +36,6 @@ const sharedReads = new Set([
 ]);
 
 // The generated CLI and the trusted queue dispatcher share this allowlist.
-// Delegated agents have their own write permissions, including library edits.
 export const virtualDirectoryTools = [
   ...bookTools,
   ...sharedReads,
@@ -43,7 +43,8 @@ export const virtualDirectoryTools = [
   "list_works",
   "list_trash",
   "restore_trash_item",
-  "get_agent_run"
+  "get_agent_run",
+  "stop_agent_run"
 ];
 
 function forbidden(): never {
@@ -105,13 +106,14 @@ export async function callScopedTool(
     if (!record || !visible(record, bookId)) forbidden();
     return call(tool, { trashId: id });
   }
-  if (tool === "get_agent_run") {
+  if (tool === "get_agent_run" || tool === "stop_agent_run") {
     const run = ExternalAgentRunSchema.parse(
-      await call(tool, { runId: args.runId })
+      await call("get_agent_run", { runId: args.runId })
     );
-    if (run.workId !== bookId) forbidden();
-    return run;
+    if (run.workId !== bookId || run.libraryId !== undefined) forbidden();
+    return tool === "get_agent_run" ? run : call(tool, { runId: run.runId });
   }
+  if (tool === "run_agent" && args.externalAgent !== undefined) forbidden();
   if (sharedReads.has(tool)) {
     // read_entry can address catalog documents by project id. Verify library membership first.
     if (tool === "read_entry")

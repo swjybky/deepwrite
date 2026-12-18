@@ -283,6 +283,56 @@ function teamFixture(
   return { ...fixture, prompt, resolveWebSearch };
 }
 
+describe("virtual directory writing turns", () => {
+  it("retains writing and material access without shared management privileges", async () => {
+    const workspace = shortWorkspace();
+    const { ctx, prompt, internalPayload } = teamFixture(undefined);
+    const list = vi.fn();
+    const teams = ctx.requireAgentTeamConfigStore();
+    teams.list = list;
+    ctx.requireAgentTeamConfigStore = () => teams;
+    const result = await handleSessionCommands(
+      ctx,
+      prompt({
+        virtualDirectoryBookId: workspace.id,
+        writeApprovalMode: "request-approval"
+      })
+    );
+    expect(result).toMatchObject({ status: "accepted" });
+    expect(list).not.toHaveBeenCalled();
+    const payload = internalPayload();
+    expect(payload).toMatchObject({
+      virtualDirectoryBookId: workspace.id,
+      writeApprovalMode: "request-approval",
+      subagentDefinitions: expect.any(Array),
+      workspaceContext: { shortWorkspace: { id: workspace.id } }
+    });
+    const active = ctx.activeRuns.get("run_workspace_search");
+    expect(active?.materialScope?.bookId).toBe(workspace.id);
+    for (const key of [
+      "libraryManagement",
+      "teamManagement",
+      "presetManagement"
+    ]) {
+      expect(payload).not.toHaveProperty(key);
+      expect(active).not.toHaveProperty(key + "Scope");
+    }
+  });
+  it("rejects a switched target before preparing a run", async () => {
+    const { ctx, prompt, resolveModel } = teamFixture(undefined);
+    expect(
+      await handleSessionCommands(
+        ctx,
+        prompt({ virtualDirectoryBookId: "other" })
+      )
+    ).toMatchObject({
+      status: "rejected",
+      error: { code: "agent.invalid_workspace" }
+    });
+    expect(resolveModel).not.toHaveBeenCalled();
+  });
+});
+
 describe("session prompt web search", () => {
   it("tells the Agent which language the system prompt should use", async () => {
     try {

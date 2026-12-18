@@ -95,9 +95,7 @@ it("scopes work, agent and shared tools independently of the server toggle", asy
       "save_preset",
       "manage_preset",
       "preset_test",
-      "run_agent",
-      "answer_agent_question",
-      "stop_agent_run"
+      "answer_agent_question"
     ]) {
       expect(virtualDirectoryTools).not.toContain(tool);
       await expect(
@@ -167,6 +165,52 @@ it("scopes work, agent and shared tools independently of the server toggle", asy
     await f.cleanup();
   }
 });
+it("starts, polls and stops writing runs only on the mapped work", async () => {
+  const trash = createTrashStore({ directory: () => "." });
+  const run = {
+    runId: "run-1",
+    workId: "book",
+    status: "running",
+    reply: "draft",
+    changes: []
+  };
+  const dispatch = vi.fn(
+    async (tool: string, _input: Record<string, unknown>) =>
+      tool === "stop_agent_run" ? { ...run, status: "stopped" } : run
+  );
+  const invoke = (tool: string, args: Record<string, unknown>) =>
+    callScopedTool(tool, args, "book", trash, dispatch);
+  for (const tool of ["run_agent", "get_agent_run", "stop_agent_run"])
+    expect(virtualDirectoryTools).toContain(tool);
+  for (const target of [
+    { libraryId: "lib" },
+    { workId: "other" },
+    { externalAgent: { provider: "antigravity" } }
+  ])
+    await expect(
+      invoke("run_agent", { message: "Write", ...target })
+    ).rejects.toMatchObject({ code: "external.invalid_input" });
+  expect(dispatch).not.toHaveBeenCalled();
+  await invoke("run_agent", { message: "Write", mode: "team" });
+  expect(dispatch).toHaveBeenCalledWith("run_agent", {
+    message: "Write",
+    mode: "team",
+    workId: "book"
+  });
+  const args = { runId: run.runId };
+  expect(await invoke("get_agent_run", args)).toEqual(run);
+  expect(await invoke("stop_agent_run", args)).toMatchObject({
+    status: "stopped"
+  });
+  expect(dispatch).toHaveBeenLastCalledWith("stop_agent_run", args);
+  for (const tool of ["get_agent_run", "stop_agent_run"]) {
+    dispatch.mockClear().mockResolvedValueOnce({ ...run, workId: "other" });
+    await expect(invoke(tool, args)).rejects.toMatchObject({
+      code: "external.invalid_input"
+    });
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith("get_agent_run", args);
+  }
+});
 it("starts off, queues real scoped edits and retains the folder and unmanaged files on pause, disable, remove and shutdown", async () => {
   const f = await fixture();
   const root = join(f.root, "mount");
@@ -208,8 +252,27 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
     );
     expect(context.tools).toEqual(virtualDirectoryTools);
     expect(await folder.read("TOOLS.md")).not.toMatch(
-      /bind-skill|set-team|create-entry|run-agent/u
+      /bind-skill|set-team|create-entry/u
     );
+    const guide = await folder.read("TOOLS.md");
+    expect(guide).toContain("agent status RUN_ID");
+    expect(guide).toContain("agent stop RUN_ID");
+    for (const text of [
+      await service.run(
+        createEnvelope(
+          "virtualDirectory.buildPrompt",
+          { bookId },
+          { id: "prompt" }
+        ) as VirtualDirectoryCommand
+      ),
+      await folder.read("AGENTS.md"),
+      await folder.read("GEMINI.md"),
+      await folder.read(".agents/skills/deepwrite-bridge/SKILL.md"),
+      guide
+    ]) {
+      expect(text).toContain("explicitly requests");
+      expect(text).toContain("read-only");
+    }
     const python = spawnSync("python3", ["--version"]).status === 0;
     if (python) {
       for (const argv of [

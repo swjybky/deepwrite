@@ -34,6 +34,8 @@ function harness(
     conversationError,
     isBusy: computed(() => busy.value),
     hasPendingEditReview: computed(() => hasPendingEditReview.value),
+    externalAgent: ref(null),
+    overrideNextVirtualDirectoryBook: vi.fn(),
     overrideNextApprovalMode,
     overrideNextAgentTeamMode,
     selectExternalAgent,
@@ -158,6 +160,31 @@ describe("external control bridge", () => {
       changes: ["导语"]
     });
     test.dispose();
+  });
+
+  it("limits one mapped writing turn without overriding the user's approval mode", async () => {
+    const test = harness();
+    try {
+      const result = await test.ask({
+        action: "start_run",
+        target: { kind: "short", id: "book" },
+        message: "Write",
+        virtualDirectory: true
+      });
+      expect(result).toMatchObject({
+        ok: true,
+        result: { workId: "book", mode: "team" }
+      });
+      expect(test.overrideNextApprovalMode).not.toHaveBeenCalled();
+      expect(
+        test.conversation.overrideNextVirtualDirectoryBook
+      ).toHaveBeenNthCalledWith(1, "book");
+      expect(
+        test.conversation.overrideNextVirtualDirectoryBook
+      ).toHaveBeenNthCalledWith(2, null);
+    } finally {
+      test.dispose();
+    }
   });
 
   it("forces automatic approval for that one send only", async () => {

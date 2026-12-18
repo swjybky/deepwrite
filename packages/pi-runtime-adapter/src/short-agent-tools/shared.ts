@@ -154,6 +154,7 @@ export interface BuildShortWorkspaceToolsInput {
   workspace: ShortWorkspaceSnapshot;
   profile: ShortWorkspaceAgentProfile;
   writeApprovalMode?: AgentWriteApprovalMode;
+  allowSharedPlotChanges?: boolean | undefined;
   allowWritingContextEdit?: boolean | undefined;
   attachedSkills?: readonly LoadSkillCandidate[] | undefined;
   manualRevisionReader?: ManualRevisionReader | undefined;
@@ -175,6 +176,7 @@ export interface BuildScriptWorkspaceToolsInput {
   workspace: ScriptWorkspaceSnapshot;
   profile: ScriptWorkspaceAgentProfile;
   writeApprovalMode?: AgentWriteApprovalMode;
+  allowSharedPlotChanges?: boolean | undefined;
   allowWritingContextEdit?: boolean | undefined;
   attachedSkills?: readonly LoadSkillCandidate[] | undefined;
   manualRevisionReader?: ManualRevisionReader | undefined;
@@ -222,6 +224,7 @@ export interface BuildWritingWorkspaceToolsInput {
   workspace: WritingWorkspaceSnapshot;
   profile: WritingWorkspaceAgentProfile;
   writeApprovalMode?: AgentWriteApprovalMode;
+  allowSharedPlotChanges?: boolean | undefined;
   allowWritingContextEdit?: boolean | undefined;
   attachedSkills?: readonly LoadSkillCandidate[] | undefined;
   manualRevisionReader?: ManualRevisionReader | undefined;

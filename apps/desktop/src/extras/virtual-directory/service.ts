@@ -25,6 +25,7 @@ import {
   missing,
   type DirectoryLimits
 } from "./path-guard";
+import { writingWorkflow } from "./templates";
 import { projectBook, previewBookTree } from "./book-projector";
 import { FileQueueBridge } from "./file-queue-bridge";
 import { SyncEngine } from "./sync-engine";
@@ -441,7 +442,8 @@ export class VirtualDirectoryService {
           join(this.root, entry!.folderName) +
           ". Write only for " +
           this.book(entry!).title +
-          ". Follow active/_bindings.json and TOOLS.md. Bindings and shared resources are read-only."
+          ". Follow active/_bindings.json and TOOLS.md. Bindings and shared resources are read-only. " +
+          writingWorkflow
         );
       if (type === "virtualDirectory.previewBook") {
         const book = this.book(entry!);

@@ -41,6 +41,29 @@ const rename = {
 };
 
 describe("shared plot structure confirmation", () => {
+  it.each(["auto-approve", "request-approval"] as const)(
+    "blocks shared plot edits on book-only turns under %s",
+    async (writeApprovalMode) => {
+      const requestUserInput = answering("allow_once");
+      const tools = buildShortWorkspaceTools({
+        workspace: shortWorkspace("plot_design"),
+        profile: shortProfile(),
+        writeApprovalMode,
+        allowSharedPlotChanges: false,
+        requestUserInput
+      });
+      await expect(
+        toolByName(tools, "edit").execute("rename", rename)
+      ).rejects.toThrow("不能修改全局剧情结构");
+      await expect(
+        toolByName(tools, "create").execute("new-stage", {
+          kind: "plot_stage",
+          meta: { title: "反转设计", description: "安排反转。" }
+        })
+      ).rejects.toThrow("不能修改全局剧情结构");
+      expect(requestUserInput).not.toHaveBeenCalled();
+    }
+  );
   it("asks before auto-save changes a plot stage title and keeps it on refusal", async () => {
     const requestUserInput = answering("cancel");
     const { tools, sharedState } = autoSaveTools(requestUserInput);
