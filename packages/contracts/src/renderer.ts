@@ -681,6 +681,9 @@ export {
 export * from "./book-images";
 export * from "./work-graphs";
 export * from "./builtin-workspace-skills";
+// 启动链可用的零 Zod 工具明细校验：WorkGraphToolDetailsSchema 的浅层镜像，
+// 深度校验仍由主进程命令边界完成（保持 Renderer 启动图无 Zod 运行时）。
+export { parseWorkGraphToolDetails } from "./work-graphs-check";
 
 export type * from "./mystery";
 export type * from "./local-backup";

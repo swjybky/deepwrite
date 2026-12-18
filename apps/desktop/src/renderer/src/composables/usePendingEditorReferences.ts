@@ -1,6 +1,7 @@
 import { createScopedTranslator } from "../i18n";
 import { ref } from "vue";
-import { PROMPT_ATTACHMENT_MAX_ITEMS } from "@deepwrite/contracts";
+// 从 renderer 子入口取运行时值：主入口会把 Zod schema 图拽进启动图（见 check-renderer-build 守卫）。
+import { PROMPT_ATTACHMENT_MAX_ITEMS } from "@deepwrite/contracts/renderer";
 import type { EditorTextReference } from "../types/conversation";
 
 const t = createScopedTranslator("workspace.pendingEditorReferences");

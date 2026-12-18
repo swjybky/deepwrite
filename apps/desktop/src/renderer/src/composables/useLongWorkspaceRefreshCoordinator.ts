@@ -6,7 +6,7 @@ import {
   type LongBookSummary,
   type LongWorkspaceIndexSnapshot,
   type LongWriteDocumentResult
-} from "@deepwrite/contracts";
+} from "@deepwrite/contracts/renderer";
 import type { Ref } from "vue";
 import type {
   LongWorkspaceFileContext,

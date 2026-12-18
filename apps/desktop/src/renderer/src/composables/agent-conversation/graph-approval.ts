@@ -1,5 +1,5 @@
 import {
-  WorkGraphToolDetailsSchema,
+  parseWorkGraphToolDetails,
   type WorkGraphsApi
 } from "@deepwrite/contracts/renderer";
 import { isRecord, jsonClone } from "@deepwrite/shared";
@@ -12,9 +12,9 @@ export function parseGraphApproval(value: unknown): GraphApproval | undefined {
     !value.toolCallId
   )
     return;
-  const parsed = WorkGraphToolDetailsSchema.safeParse(value.details);
-  if (!parsed.success) return;
-  const details = parsed.data;
+  // 零 Zod 浅层校验：保持 Renderer 启动图无 Zod 运行时（深度校验在主进程命令边界）。
+  const details = parseWorkGraphToolDetails(value.details);
+  if (!details) return;
   const graphId =
     details.graphId ??
     (typeof value.graphId === "string" && /^graph_[\w-]+$/.test(value.graphId)

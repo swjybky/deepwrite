@@ -1,5 +1,6 @@
 import { createScopedTranslator } from "../../i18n";
-import { createShortWorkspaceContentRevision } from "@deepwrite/contracts";
+// 从 renderer 子入口取运行时值：主入口会把 Zod schema 图拽进启动图（见 check-renderer-build 守卫）。
+import { createShortWorkspaceContentRevision } from "@deepwrite/contracts/renderer";
 import type { AgentEditProposal } from "../../types/conversation";
 import type { ProposalCoordinatorContext } from "../proposal-coordinator/types";
 import { captureWorkspaceDocumentBaselines } from "../../utils/catalogSaveReconciliation";

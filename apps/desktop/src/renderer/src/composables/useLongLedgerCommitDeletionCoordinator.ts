@@ -3,7 +3,7 @@ import { createScopedTranslator } from "../i18n";
 import {
   longLedgerCommitChapterIds,
   type LongWorkspaceIndexSnapshot
-} from "@deepwrite/contracts";
+} from "@deepwrite/contracts/renderer";
 import type { Ref } from "vue";
 import type { LongLedgerCommitDeleteTarget } from "../stores/longWorkspaceStore";
 import type { LongWorkspaceRendererApi } from "../types/longWorkspace";
