@@ -170,6 +170,7 @@ export function buildAcademicWorkspaceRules(
         "- Before replacing non-empty text with `edit(..., content=...)`, you MUST first read that complete file via `read` (without `head`/`tail`/`offset`/`limit`) and pass `overwrite_mode=replace_all`. Preview reads (`head`/`tail`/`offset`/`limit`) do not grant overwrite credentials; prefer `replacements`, `insert`, or `append` for targeted changes.",
         "- Newly proposed objects receive provisional `pending:academic-*` IDs in the current turn so follow-up `read`/`edit` calls and delegated subagents can reference them immediately.",
         '- Builtin framework stages (`problem_and_gap`, `method_framework`, `evidence_plan`, `argument_outline`) cannot be deleted; toggle them via `edit(kind="framework_stage", id=..., meta={ stage_status: "disabled" })` when unneeded.',
+        '- Work context (`AGENTS.md`): address via `read(kind="agents_md")` and `edit(kind="agents_md")` (`id` optional, `meta` unsupported; subagents are read-only). Only when the user explicitly states long-term writing habits, style preferences, taboos, or work-level conventions to remember, read `AGENTS.md` in full first and concisely merge them with `edit`, preserving existing unrequested conventions. Never write one-off single-turn instructions, process analysis, or manuscript prose into `AGENTS.md`.',
         ...(hasSpawn
           ? [
               "- When delegating via `spawn_subagent`, respect pure-read specialists (`peer_reviewer`, `citation_auditor` cannot write) and keep parallel write tasks on disjoint target objects."
@@ -183,6 +184,7 @@ export function buildAcademicWorkspaceRules(
         "- 对已有非空文稿执行 `edit(..., content=...)` 全文覆盖前，必须先用不带 `head`/`tail`/`offset`/`limit` 的 `read` 完整读取全文，并显式传入 `overwrite_mode=replace_all`；局部修订优先使用 `replacements`、`insert` 或 `append`。",
         "- 本轮通过 `create` 新建的文献卡、自定义框架阶段、章或小节会分配 `pending:academic-*` 临时 ID，同轮后续 `read`/`edit` 及派发的子智能体可直接引用。",
         '- 4 个内置论证框架阶段（`problem_and_gap`、`method_framework`、`evidence_plan`、`argument_outline`）不可删除；不需要时用 `edit(kind="framework_stage", id=..., meta={ stage_status: "disabled" })` 停用。',
+        '- 作品上下文（`AGENTS.md`）维护规则：用 `read(kind="agents_md")` 完整读取，再用 `edit(kind="agents_md")` 修改（`id` 可省略，不支持 `meta`；子智能体只读不写）。仅当用户在对话中明确提出希望本书长期记住的写作习惯、文风偏好、禁忌或创作约定时，先完整读取上下文再精炼并入 `AGENTS.md`，保留原有未要求改动的约定；一次性临时指令、过程分析或学术正文不得写入 `AGENTS.md`。',
         ...(hasSpawn
           ? [
               "- 使用 `spawn_subagent` 委派团队成员时，`pure-read` 审稿/核查成员只能只读审查并返回报告；并行派发写作任务时不得让两个任务同时修改同一对象。"

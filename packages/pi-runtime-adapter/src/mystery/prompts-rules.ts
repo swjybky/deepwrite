@@ -69,7 +69,8 @@ function buildChineseRules(
       `- ${WRITING_EDIT_OVERWRITE_RECOVERY}`,
       "- create 可创建自定义真相文档（truth_doc）、角色（role）、幕次（act）或搜证轮次（clue_round）；新增 role 或 act 会自动补齐二维角色×幕矩阵的全部 brief/body 文件。",
       "- delete 可删除非内置 truth_doc、role、act 或 clue_round（系统至少保留 1 个角色与 1 个幕次）。",
-      "- 正文写回（pitch、body、clue_round、public_openings、dm_manual 等）不得夹带文件名、目录说明、作者分析或操作步骤。"
+      "- 正文写回（pitch、body、clue_round、public_openings、dm_manual 等）不得夹带文件名、目录说明、作者分析或操作步骤。",
+      '- 作品上下文（AGENTS.md）维护规则：用 read(kind="agents_md") 完整读取，再用 edit(kind="agents_md") 修改（子智能体只读不写）。仅当用户在对话中明确提出希望本作长期记住的写作习惯、文风偏好、禁忌或创作约定时，先完整 read 上下文再精炼并入 AGENTS.md，保留未要求改动的原有约定；一次性临时指令、过程分析或剧本正文不得写入 AGENTS.md。'
     );
   }
   return lines.join("\n");
@@ -114,7 +115,8 @@ function buildEnglishRules(
       manualRevisionRule("en-US"),
       "[Write & Edit Rules]",
       "- Always full-read a non-empty document before overwriting (content + overwrite_mode=replace_all) or applying replacements.",
-      "- Adding a role or act expands the entire roles x acts brief/body matrix automatically; at least 1 role and 1 act must always remain."
+      "- Adding a role or act expands the entire roles x acts brief/body matrix automatically; at least 1 role and 1 act must always remain.",
+      '- Work context (AGENTS.md) rules: address via read(kind="agents_md") and edit(kind="agents_md") (read-only for subagents). Only when the user explicitly asks to remember long-term writing habits, style preferences, taboos, or work-level conventions, read AGENTS.md in full first and concisely merge them with edit while preserving unrequested conventions. Never write one-off instructions, process analysis, or script prose into AGENTS.md.'
     );
   }
   return lines.join("\n");

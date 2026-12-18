@@ -87,6 +87,7 @@ export interface AcademicOverlaySection {
 
 export interface AcademicWorkspaceToolSharedState {
   initialWorkspace: AcademicWorkspaceRuntimeContext;
+  agentsMd: AcademicOverlayFile;
   thesisOverview: AcademicOverlayFile;
   terminology: AcademicOverlayFile;
   cards: Map<string, AcademicOverlayCard>;
@@ -120,6 +121,7 @@ export interface BuildAcademicWorkspaceToolsInput {
   workspace: AcademicWorkspaceRuntimeContext;
   profile: AcademicAgentProfile;
   writeApprovalMode: AgentWriteApprovalMode;
+  allowWritingContextEdit?: boolean | undefined;
   attachedSkills?: readonly LoadSkillCandidate[] | undefined;
   manualRevisionReader?: ManualRevisionReader | undefined;
   attachedMaterials?: WorkspaceRuntimeContext["attachedMaterials"];
@@ -163,6 +165,17 @@ function populateAcademicSharedState(
   workspace: AcademicWorkspaceRuntimeContext
 ): void {
   const inlineSource = workspace.readSource !== "core";
+  const agentsMdContent = workspace.agentsMd ?? "";
+  target.agentsMd = {
+    id: "agents_md",
+    title: "学术写作上下文（AGENTS.md）",
+    content: agentsMdContent,
+    revision: createShortWorkspaceContentRevision(agentsMdContent),
+    characters: countWritingContentCharacters(agentsMdContent),
+    length: agentsMdContent.length,
+    loaded: inlineSource || workspace.agentsMd !== undefined,
+    dirty: false
+  };
   target.thesisOverview = toOverlayFile(
     workspace.foundation.thesisOverview,
     inlineSource
@@ -308,6 +321,15 @@ export async function syncAcademicSharedStateFromCore(
     ACADEMIC_TERMINOLOGY_DOCUMENT_ID,
     index.foundation.terminology.title
   );
+  if (index.agentsMd && !state.agentsMd.dirty) {
+    state.agentsMd.content = index.agentsMd.content;
+    state.agentsMd.revision = index.agentsMd.revision;
+    state.agentsMd.characters = countWritingContentCharacters(
+      index.agentsMd.content
+    );
+    state.agentsMd.length = index.agentsMd.content.length;
+    state.agentsMd.loaded = true;
+  }
 
   const provisionalCards = state.cardOrder
     .map((id) => state.cards.get(id))
@@ -519,6 +541,7 @@ export function currentAcademicWorkspaceContext(
   });
   return {
     ...workspace,
+    ...(state.agentsMd.loaded ? { agentsMd: state.agentsMd.content } : {}),
     foundation: {
       thesisOverview: toMetrics(state.thesisOverview),
       terminology: toMetrics(state.terminology),

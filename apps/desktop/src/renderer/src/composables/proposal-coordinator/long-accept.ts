@@ -28,6 +28,7 @@ import {
   withConfirmedDocumentHashes
 } from "./long-stale-base";
 import { refreshSavedLongProposal } from "./refresh-saved-long-proposal";
+import { notifyWritingContextUpdated } from "../writingContextSync";
 import { resolvedStaleBase } from "./stale-base";
 import type {
   AgentEditReviewRequest,
@@ -198,6 +199,12 @@ export async function runLongProposalAccept<
       })
     });
     applied = true;
+    const agentsMdUpdate = [...batch.operations]
+      .reverse()
+      .find((operation) => operation.type === "update_agents_md");
+    if (agentsMdUpdate) {
+      notifyWritingContextUpdated(target.bookId, agentsMdUpdate.content);
+    }
     deps.longBooks.value = replaceLongBookSummary(
       deps.longBooks.value,
       result.summary

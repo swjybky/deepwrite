@@ -219,6 +219,7 @@ export const LONG_EDITABLE_META_FIELDS: Readonly<
   character: ["name", "aliases"],
   character_overview: [],
   book_line: [],
+  agents_md: [],
   volume: ["title"],
   arc: ["title"],
   story_plot: ["title"],

@@ -1,11 +1,15 @@
 import { createHash } from "node:crypto";
 import {
+  DEFAULT_LONG_AGENTS_MD,
+  LONG_AGENTS_MD_MAX_CHARACTERS,
+  LONG_AGENTS_MD_PATH,
   LONG_WORKSPACE_INDEX_PATH,
   LONG_DOCUMENT_MAX_BYTES,
   LongProjectManifestSchema,
   LongWorkspaceOperationBatchSchema,
   LongWorkspaceOperationError,
   applyLongWorkspaceOperations,
+  longAgentsMdCharacterCount,
   longWorkspaceOperationsRequireImpactConfirmation,
   previewLongWorkspaceOperations,
   type LongDocumentWriteProposal,
@@ -18,6 +22,7 @@ import {
   DocumentVersionStore
 } from "../document-versions/version-store";
 import type { ProjectTransactionFileOperation } from "../project-transaction";
+import { sliceAgentsMdContent, tryReadAgentsMdFile } from "./agents-md";
 import { loadIndexedFile } from "./cache";
 import {
   assertDirectlyMutableDocument,
@@ -179,6 +184,52 @@ export async function applyWorkspaceOperations(
         edits: operationResult.ledgerRecordEdits
       }))
     );
+
+    const agentsMdUpdates = batch.operations.filter(
+      (
+        operation
+      ): operation is Extract<
+        (typeof batch.operations)[number],
+        { type: "update_agents_md" }
+      > => operation.type === "update_agents_md"
+    );
+    if (agentsMdUpdates.length > 0) {
+      const existingAgentsMd = await tryReadAgentsMdFile(
+        loaded.projectDirectory
+      );
+      const diskContent = sliceAgentsMdContent(
+        existingAgentsMd?.content ?? DEFAULT_LONG_AGENTS_MD
+      ).content;
+      const diskSha256 = createHash("sha256")
+        .update(diskContent, "utf8")
+        .digest("hex");
+      for (const update of agentsMdUpdates) {
+        if (
+          longAgentsMdCharacterCount(update.content) >
+          LONG_AGENTS_MD_MAX_CHARACTERS
+        ) {
+          throw new LongWorkspaceOperationError(
+            "invalid_document_write",
+            `长篇上下文超过 ${LONG_AGENTS_MD_MAX_CHARACTERS} 个字符上限。`
+          );
+        }
+        if (
+          update.expectedSha256 !== undefined &&
+          update.expectedSha256 !== diskSha256
+        ) {
+          throw new LongWorkspaceOperationError(
+            "document_changed",
+            "长篇上下文在智能体读取后已被修改，未覆盖当前内容。",
+            { fileId: "agents_md", actualSha256: diskSha256 }
+          );
+        }
+      }
+      fileOperations.push({
+        path: LONG_AGENTS_MD_PATH,
+        content: agentsMdUpdates.at(-1)!.content,
+        expectedSha256: existingAgentsMd ? existingAgentsMd.sha256 : null
+      });
+    }
 
     const indexContent = toJsonFileText(nextIndex);
     const nextManifest = LongProjectManifestSchema.parse({

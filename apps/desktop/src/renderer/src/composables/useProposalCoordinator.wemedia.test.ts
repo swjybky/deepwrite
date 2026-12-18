@@ -1,3 +1,4 @@
+import { effectScope, ref } from "vue";
 import {
   createEnvelope,
   DEFAULT_WEMEDIA_STAGES,
@@ -9,6 +10,7 @@ import {
   type SaveDocumentInput
 } from "@deepwrite/contracts";
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { useWritingContextCoordinator } from "./useWritingContextCoordinator";
 import {
   BOOK_ID,
   RUN_ID,
@@ -73,6 +75,36 @@ function setup(auto = false) {
     savedDocument(input, ++book.projectRevision!)
   );
   const read = vi.fn(async () => ({ revision: revision("one") }));
+  let contextContent = "# 自媒体上下文\n\n保留原始语气。";
+  const readWritingContext = vi.fn(async () => ({
+    bookId: BOOK_ID,
+    workspaceType: "wemedia" as const,
+    content: contextContent,
+    truncated: false
+  }));
+  const writeWritingContext = vi.fn(
+    async (input: {
+      bookId: string;
+      content: string;
+      expectedRevision?: string;
+    }) => {
+      if (
+        input.expectedRevision !== undefined &&
+        input.expectedRevision !== revision(contextContent)
+      ) {
+        throw Object.assign(new Error("conflict"), {
+          code: "catalog.conflict"
+        });
+      }
+      contextContent = input.content;
+      return {
+        bookId: input.bookId,
+        workspaceType: "wemedia" as const,
+        content: input.content,
+        truncated: false
+      };
+    }
+  );
   const f = createFixture("short", {
     approvalMode: auto ? "auto-approve" : "request-approval",
     configure(ctx) {
@@ -82,7 +114,9 @@ function setup(auto = false) {
           catalog: {
             saveDocument: save,
             mutateWeMediaStages: mutate,
-            readDocument: read
+            readDocument: read,
+            readWritingContext,
+            writeWritingContext
           }
         }) as unknown as ReturnType<typeof ctx.api>;
     }
@@ -127,7 +161,20 @@ function setup(auto = false) {
     await f.coordinator.drain();
     return proposals()[index]!;
   }
-  return { ...f, stage, proposals, review, save, mutate, read };
+  return {
+    ...f,
+    stage,
+    proposals,
+    review,
+    save,
+    mutate,
+    read,
+    readWritingContext,
+    writeWritingContext,
+    setDiskContext: (next: string) => {
+      contextContent = next;
+    }
+  };
 }
 describe("article proposal lifecycle", () => {
   it("coalesces text while preserving the first baseline, user edit and subrun identities", async () => {
@@ -226,5 +273,61 @@ describe("article proposal lifecycle", () => {
     f.read.mockResolvedValueOnce({ revision: revision("external") });
     expect((await f.review(1)).status).toBe("conflict");
     expect(f.mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("persists wemedia writing-context proposals, refreshes open context panels, and rejects stale writes", async () => {
+    const f = setup();
+    const scope = effectScope();
+    const panel = scope.run(() =>
+      useWritingContextCoordinator({
+        bookId: ref(BOOK_ID),
+        api: () =>
+          ({
+            readWritingContext: f.readWritingContext,
+            writeWritingContext: f.writeWritingContext
+          }) as never,
+        notifications: { success: vi.fn(), error: vi.fn() }
+      })
+    )!;
+    try {
+      await vi.waitFor(() =>
+        expect(panel.content.value).toBe("# 自媒体上下文\n\n保留原始语气。")
+      );
+      const before = "# 自媒体上下文\n\n保留原始语气。";
+      const next = "# 自媒体上下文\n\n首段直接抛结论。";
+      f.stage({
+        kind: "wemedia-writing-context-mutation",
+        title: "作品上下文（AGENTS.md）",
+        beforeText: before,
+        text: next,
+        baseRevision: revision(before)
+      });
+      expect(f.proposals()[0]).toMatchObject({
+        documentId: `wemedia-context:${BOOK_ID}`,
+        wemediaMutationTarget: { kind: "wemedia-writing-context-mutation" }
+      });
+
+      const accepted = await f.review(0, "accept");
+      expect(accepted.status).toBe("accepted");
+      expect(f.writeWritingContext).toHaveBeenCalledWith({
+        bookId: BOOK_ID,
+        content: next,
+        expectedRevision: revision(before)
+      });
+      expect(panel.content.value).toBe(next);
+
+      f.setDiskContext("# 自媒体上下文\n\n用户手工改写了磁盘。");
+      f.stage({
+        kind: "wemedia-writing-context-mutation",
+        title: "作品上下文（AGENTS.md）",
+        beforeText: next,
+        text: "# 过期追加",
+        baseRevision: revision(next)
+      });
+      expect((await f.review(1, "accept")).status).toBe("conflict");
+      expect(f.writeWritingContext).toHaveBeenCalledTimes(1);
+    } finally {
+      scope.stop();
+    }
   });
 });

@@ -91,6 +91,9 @@ export function weMediaRuntimeSystemRequirements(
           english
             ? "Never delete the built-in stages topic, outline or body. Only custom stages can be deleted. Replacing nonempty content requires a full read and overwrite_mode=replace_all."
             : "内置阶段 topic、outline、body 均不可删除，仅可删除自定义阶段。覆盖非空内容须先完整 read，再传 overwrite_mode=replace_all。",
+          english
+            ? 'Work context (AGENTS.md): address via read(kind="agents_md") and edit(kind="agents_md") (id optional, meta unsupported; read-only for subagents). Only when the user explicitly asks to remember long-term writing habits, tone preferences, taboos or creation conventions for this work, read AGENTS.md in full first and concisely merge them with edit while preserving existing conventions. Never write one-off instructions, process analysis or article prose into AGENTS.md.'
+            : '作品上下文（AGENTS.md）：用 read(kind="agents_md") 完整读取、edit(kind="agents_md") 修改（id 可省略，不支持 meta；子智能体只读不写）。仅当用户明确提出希望长期记住的写作习惯、文风偏好、禁忌或创作约定时，先完整 read 再用 edit 精炼并入并保留原有约定；一次性临时指令、过程分析或正文不得写入 AGENTS.md。',
           manualRevisionRule(locale),
           writeApprovalBoundary(input.writeApprovalMode, locale)
         ])

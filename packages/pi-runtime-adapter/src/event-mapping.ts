@@ -317,6 +317,7 @@ export function toRuntimeEvents(
     } else if (isShortWorkspaceToolDetails(details)) {
       if (
         details.kind === "workspace-editor-mutation" ||
+        details.kind === "workspace-writing-context-mutation" ||
         details.kind === "workspace-character-file-mutation" ||
         details.kind === "workspace-character-structure-mutation" ||
         details.kind === "workspace-plot-structure-mutation" ||
@@ -426,7 +427,14 @@ export function toRuntimeEvents(
                                 title: details.title
                               }
                             }
-                          : {}),
+                          : details.kind ===
+                              "workspace-writing-context-mutation"
+                            ? {
+                                mutationTarget: {
+                                  kind: "writing-context" as const
+                                }
+                              }
+                            : {}),
             baseRevision: details.baseRevision,
             summary: details.summary,
             runtime

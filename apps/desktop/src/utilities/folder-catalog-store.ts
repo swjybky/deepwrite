@@ -854,7 +854,8 @@ export class FolderCatalogStore {
             this.writingCounts.files.clear();
           this.writingCounts.files.set(path, { stamp, metrics });
           return metrics;
-        }
+        },
+        projectDirectory
       );
     });
   }

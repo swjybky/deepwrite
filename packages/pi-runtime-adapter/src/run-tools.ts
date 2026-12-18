@@ -201,7 +201,8 @@ export function buildRunTools(
     );
   }
   const buildWritingToolSet = (
-    onContextCompacted = options.onContextCompacted
+    onContextCompacted = options.onContextCompacted,
+    allowWritingContextEdit = true
   ): AgentTool[] => {
     if (scriptWorkspace && input.scriptAgentProfile) {
       return buildScriptWorkspaceTools({
@@ -210,6 +211,7 @@ export function buildRunTools(
         workspace: scriptWorkspace,
         profile: input.scriptAgentProfile,
         writeApprovalMode: input.writeApprovalMode ?? "request-approval",
+        allowWritingContextEdit,
         ...creationTools,
         attachedMaterials: input.workspaceContext?.attachedMaterials,
         queryMaterials: createMaterialQueryRunner(input),
@@ -227,6 +229,7 @@ export function buildRunTools(
           workspace: shortWorkspace,
           profile: input.agentProfile,
           writeApprovalMode: input.writeApprovalMode ?? "request-approval",
+          allowWritingContextEdit,
           ...creationTools,
           attachedMaterials: input.workspaceContext?.attachedMaterials,
           queryMaterials: createMaterialQueryRunner(input),
@@ -241,12 +244,17 @@ export function buildRunTools(
   // `search` is explicit: a default would turn "no search" into the full session.
   const buildWritingTools = (
     onContextCompacted: Parameters<typeof buildWritingToolSet>[0],
-    search: WebSearchSession | undefined
+    search: WebSearchSession | undefined,
+    allowWritingContextEdit = true
   ): AgentTool[] =>
-    withWebSearchTool(buildWritingToolSet(onContextCompacted), search);
+    withWebSearchTool(
+      buildWritingToolSet(onContextCompacted, allowWritingContextEdit),
+      search
+    );
   const buildLongToolSet = (
     includeAskUserQuestion = true,
-    onContextCompacted = options.onContextCompacted
+    onContextCompacted = options.onContextCompacted,
+    allowWritingContextEdit = true
   ): AgentTool[] =>
     longWorkspace && input.longAgentProfile
       ? buildLongWorkspaceTools({
@@ -256,6 +264,7 @@ export function buildRunTools(
           sessionId: input.sessionId,
           runId: input.runId,
           writeApprovalMode: input.writeApprovalMode ?? "request-approval",
+          allowWritingContextEdit,
           ...creationTools,
           attachedMaterials: input.workspaceContext?.attachedMaterials,
           queryMaterials: createMaterialQueryRunner(input),
@@ -271,17 +280,23 @@ export function buildRunTools(
   const buildLongTools = (
     includeAskUserQuestion: boolean,
     onContextCompacted: Parameters<typeof buildLongToolSet>[1],
-    search: WebSearchSession | undefined
+    search: WebSearchSession | undefined,
+    allowWritingContextEdit = true
   ): AgentTool[] =>
     withWebSearchTool(
-      buildLongToolSet(includeAskUserQuestion, onContextCompacted),
+      buildLongToolSet(
+        includeAskUserQuestion,
+        onContextCompacted,
+        allowWritingContextEdit
+      ),
       search
     );
   const buildWeMediaTools = (
     includeAskUserQuestion: boolean,
     onContextCompacted: BuildRunToolsOptions["onContextCompacted"],
     search: WebSearchSession | undefined,
-    subagentRunId?: string
+    subagentRunId?: string,
+    allowWritingContextEdit = true
   ): AgentTool[] =>
     wemediaWorkspace && wemediaState
       ? withWebSearchTool(
@@ -295,6 +310,7 @@ export function buildRunTools(
               wemediaWorkspace.id
             ),
             writeApprovalMode: input.writeApprovalMode ?? "request-approval",
+            allowWritingContextEdit,
             ...creationTools,
             attachedMaterials: input.workspaceContext?.attachedMaterials,
             queryMaterials: input.workspaceContext?.materialCatalog?.total
@@ -309,7 +325,8 @@ export function buildRunTools(
       : [];
   const buildAcademicToolSet = (
     includeAskUserQuestion = true,
-    onContextCompacted = options.onContextCompacted
+    onContextCompacted = options.onContextCompacted,
+    allowWritingContextEdit = true
   ): AgentTool[] =>
     academicWorkspace && input.academicAgentProfile
       ? buildAcademicWorkspaceTools({
@@ -321,6 +338,7 @@ export function buildRunTools(
           workspace: academicWorkspace,
           profile: input.academicAgentProfile,
           writeApprovalMode: input.writeApprovalMode ?? "request-approval",
+          allowWritingContextEdit,
           ...creationTools,
           attachedMaterials: input.workspaceContext?.attachedMaterials,
           queryMaterials: createMaterialQueryRunner(input),
@@ -335,15 +353,21 @@ export function buildRunTools(
   const buildAcademicTools = (
     includeAskUserQuestion: boolean,
     onContextCompacted: Parameters<typeof buildAcademicToolSet>[1],
-    search: WebSearchSession | undefined
+    search: WebSearchSession | undefined,
+    allowWritingContextEdit = true
   ): AgentTool[] =>
     withWebSearchTool(
-      buildAcademicToolSet(includeAskUserQuestion, onContextCompacted),
+      buildAcademicToolSet(
+        includeAskUserQuestion,
+        onContextCompacted,
+        allowWritingContextEdit
+      ),
       search
     );
   const buildMysteryToolSet = (
     includeAskUserQuestion = true,
-    onContextCompacted = options.onContextCompacted
+    onContextCompacted = options.onContextCompacted,
+    allowWritingContextEdit = true
   ): AgentTool[] =>
     mysteryWorkspace && input.mysteryAgentProfile
       ? buildMysteryWorkspaceTools({
@@ -353,6 +377,7 @@ export function buildRunTools(
           sessionId: input.sessionId,
           runId: input.runId,
           writeApprovalMode: input.writeApprovalMode ?? "request-approval",
+          allowWritingContextEdit,
           ...creationTools,
           attachedMaterials: input.workspaceContext?.attachedMaterials,
           queryMaterials: createMaterialQueryRunner(input),
@@ -370,10 +395,15 @@ export function buildRunTools(
   const buildMysteryTools = (
     includeAskUserQuestion: boolean,
     onContextCompacted: Parameters<typeof buildMysteryToolSet>[1],
-    search: WebSearchSession | undefined
+    search: WebSearchSession | undefined,
+    allowWritingContextEdit = true
   ): AgentTool[] =>
     withWebSearchTool(
-      buildMysteryToolSet(includeAskUserQuestion, onContextCompacted),
+      buildMysteryToolSet(
+        includeAskUserQuestion,
+        onContextCompacted,
+        allowWritingContextEdit
+      ),
       search
     );
   const management = createLibraryManagementRuntime(input);
@@ -501,15 +531,23 @@ export function buildRunTools(
         : {}),
       buildChildTools:
         longWorkspace && input.longAgentProfile
-          ? (listener) => buildLongTools(false, listener, webSearch)
+          ? (listener) => buildLongTools(false, listener, webSearch, false)
           : wemediaWorkspace
             ? (listener, subagentRunId) =>
-                buildWeMediaTools(false, listener, webSearch, subagentRunId)
+                buildWeMediaTools(
+                  false,
+                  listener,
+                  webSearch,
+                  subagentRunId,
+                  false
+                )
             : academicWorkspace && input.academicAgentProfile
-              ? (listener) => buildAcademicTools(false, listener, webSearch)
+              ? (listener) =>
+                  buildAcademicTools(false, listener, webSearch, false)
               : mysteryWorkspace && input.mysteryAgentProfile
-                ? (listener) => buildMysteryTools(false, listener, webSearch)
-                : (listener) => buildWritingTools(listener, webSearch),
+                ? (listener) =>
+                    buildMysteryTools(false, listener, webSearch, false)
+                : (listener) => buildWritingTools(listener, webSearch, false),
       listReferenceTargets: async (signal) =>
         longWorkspace && input.longAgentProfile
           ? longReferenceTargets(

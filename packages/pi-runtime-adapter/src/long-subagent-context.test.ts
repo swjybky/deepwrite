@@ -12,6 +12,7 @@ import {
   handoffRuntime,
   lastToolText
 } from "./subagent-workspace-handoff.test-support";
+import { buildLongWorkspaceRules } from "./prompts-long-rules";
 import type { AgentRunInput } from "./runtime-types";
 
 function input() {
@@ -156,5 +157,44 @@ describe("long subagent live workspace context", () => {
       tasks: [{ subagent_id: "writer", task: "再次查看分卷。" }]
     });
     expect(runtime.contexts).toHaveLength(2);
+  });
+
+  it("keeps long subagents read-only on AGENTS.md while main rules document long-term maintenance", async () => {
+    const { run } = input();
+    let childRead = "";
+    let childEditError = "";
+    const runtime = handoffRuntime(run, (context, turn) => {
+      if (turn === 0) {
+        return fauxAssistantMessage(fauxToolCall("read", { id: "agents_md" }));
+      }
+      if (turn === 1) {
+        childRead = JSON.stringify(context.messages.at(-1));
+        return fauxAssistantMessage(
+          fauxToolCall("edit", {
+            id: "agents_md",
+            content: "子智能体试图覆盖长篇上下文",
+            overwrite_mode: "replace_all"
+          })
+        );
+      }
+      childEditError = JSON.stringify(context.messages.at(-1));
+      return fauxAssistantMessage("已将该约定建议转交主智能体处理。");
+    });
+
+    await toolByName(runtime.tools, "spawn_subagent").execute("spawn-ctx", {
+      tasks: [{ subagent_id: "writer", task: "检查并试写作品上下文。" }]
+    });
+    expect(childRead).toContain("长篇上下文");
+    expect(childEditError).toContain("子智能体无权修改");
+
+    const zhRules = buildLongWorkspaceRules("zh-CN");
+    expect(zhRules).toContain('read(id="agents_md")');
+    expect(zhRules).toContain("【作品上下文（AGENTS.md）维护规则】");
+    expect(zhRules).toContain("一次性临时指令");
+
+    const enRules = buildLongWorkspaceRules("en-US");
+    expect(enRules).toContain('read(id="agents_md")');
+    expect(enRules).toContain("[Work context (AGENTS.md) rules]");
+    expect(enRules).toContain("one-off single-turn instructions");
   });
 });

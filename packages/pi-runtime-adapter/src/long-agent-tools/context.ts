@@ -1,6 +1,8 @@
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import {
   LongGetWorkspaceIndexCommandEnvelopeSchema,
+  LongReadAgentsMdCommandEnvelopeSchema,
+  LongReadAgentsMdResultSchema,
   LongReadDocumentCommandEnvelopeSchema,
   LongReadDocumentResultSchema,
   LongWorkspaceIndexResultSchema,
@@ -296,6 +298,39 @@ export function createLongToolContext(input: BuildLongWorkspaceToolsInput) {
     };
   };
 
+  const readAgentsMd = async (
+    signal?: AbortSignal
+  ): Promise<{ content: string; truncated: boolean }> => {
+    const pending = proposalOverlay.agentsMd();
+    if (pending !== undefined) {
+      return { content: pending, truncated: false };
+    }
+    if (!input.executor && workspace.agentsMd !== undefined) {
+      return { content: workspace.agentsMd, truncated: false };
+    }
+    const command = LongReadAgentsMdCommandEnvelopeSchema.parse(
+      createEnvelope(
+        "long.readAgentsMd",
+        { bookId: workspace.bookId },
+        {
+          id: `long-query-${input.runId}-c${contextId}-agents-md-${++querySequence}`,
+          context: {
+            sessionId: input.sessionId,
+            runId: input.runId,
+            resourceId: workspace.bookId
+          }
+        }
+      )
+    );
+    const result = LongReadAgentsMdResultSchema.parse(
+      await execute(command, signal)
+    );
+    if (result.bookId !== workspace.bookId) {
+      throw new Error("Core returned long AGENTS.md for another book.");
+    }
+    return { content: result.content, truncated: result.truncated };
+  };
+
   const loadActiveChapterMutationContext = async (
     signal?: AbortSignal,
     chapterCardId?: string
@@ -401,6 +436,7 @@ export function createLongToolContext(input: BuildLongWorkspaceToolsInput) {
     execute,
     loadIndex,
     reloadIndex,
+    readAgentsMd,
     readWholeDocument,
     readDocumentRange,
     loadActiveChapterMutationContext,

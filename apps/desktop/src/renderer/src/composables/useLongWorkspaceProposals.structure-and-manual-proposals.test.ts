@@ -1,4 +1,5 @@
 import type { LongWorkspaceImpactConfirmation } from "@deepwrite/contracts";
+import { subscribeWritingContextUpdated } from "./writingContextSync";
 import {
   SystemEventEnvelopeSchema,
   createEnvelope,
@@ -321,5 +322,47 @@ describe("long workspace proposal approval: structure and manual proposals", () 
     expect(test.controller.itemsForBook("longbook_test")).toMatchObject([
       { event: { type: "long.ledger_commit_proposal" }, status: "accepted" }
     ]);
+  });
+
+  it("notifies writingContextSync when applying an update_agents_md proposal", async () => {
+    const test = harness(true, "auto-approve");
+    const synced: Array<{ bookId: string; content?: string | undefined }> = [];
+    const unsubscribe = subscribeWritingContextUpdated((bookId, content) => {
+      synced.push({ bookId, content });
+    });
+    const nextAgentsMd = "# 长篇写作上下文\n\n禁止提前剧透幕后真凶。";
+    const event = systemEvent(
+      createEnvelope(
+        "long.mutation_proposal",
+        {
+          ...proposalBase,
+          summary: "更新长篇写作上下文",
+          batch: {
+            updatedAt: "2026-10-12T00:00:00.000Z",
+            operations: [
+              {
+                type: "update_agents_md",
+                content: nextAgentsMd
+              }
+            ],
+            documentWrites: []
+          }
+        },
+        { id: "event_agents_md_mutation", context: envelopeContext }
+      )
+    );
+    try {
+      await test.controller.handleEvent(event);
+      expect(test.applyOperations).toHaveBeenCalledTimes(1);
+      expect(test.controller.itemsForBook("longbook_test")[0]).toMatchObject({
+        status: "accepted"
+      });
+      expect(synced).toContainEqual({
+        bookId: "longbook_test",
+        content: nextAgentsMd
+      });
+    } finally {
+      unsubscribe();
+    }
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { Check } from "typebox/value";
 import {
+  DEFAULT_LONG_AGENTS_MD,
   DEFAULT_LONG_AGENT_PROFILES,
   LONG_BOOK_LINE_FILE_ID,
   LONG_CHARACTER_OVERVIEW_FILE_ID,
@@ -438,6 +439,18 @@ function documentExecutor(
   return vi.fn<LongCommandExecutor>(async (command) => {
     if (command.type === "long.getWorkspaceIndex") {
       return indexResult(index);
+    }
+    if (command.type === "long.readAgentsMd") {
+      const content = contents["agents_md"] ?? DEFAULT_LONG_AGENTS_MD;
+      return {
+        status: "accepted" as const,
+        requestId: command.id,
+        payload: {
+          bookId: index.bookId,
+          content,
+          truncated: false
+        }
+      };
     }
     if (command.type === "long.readDocument") {
       const file = files.get(command.payload.fileId);

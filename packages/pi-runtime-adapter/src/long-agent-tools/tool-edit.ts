@@ -1,7 +1,10 @@
+import { createHash } from "node:crypto";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { Type } from "typebox";
 import {
+  LONG_AGENTS_MD_MAX_CHARACTERS,
   LongWorkspaceOperationSchema,
+  longAgentsMdCharacterCount,
   parseLongForeshadowingBody,
   serializeLongForeshadowingBody
 } from "@deepwrite/contracts";
@@ -175,14 +178,24 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
       };
       let index = await loadIndex(signal);
       let target = resolveLongTarget(index, locator);
-      if (!writableRoots.has(LONG_STAGE_ROOTS[target.stage])) {
-        throw new Error(`当前智能体无权写入 ${target.stage} 阶段。`);
-      }
-      if (LONG_STAGE_ROOTS[target.stage] !== ctx.workspace.activeRoot) {
-        index = await reloadIndex(signal);
-        target = resolveLongTarget(index, locator);
+      if (target.addressing === "agents_md") {
+        if (ctx.input.allowWritingContextEdit === false) {
+          throw new Error(
+            ctx.input.promptLocale === "en-US"
+              ? "Subagents cannot edit work context (AGENTS.md). Report long-term preferences or conventions back to the main agent."
+              : "子智能体无权修改长篇写作上下文（AGENTS.md），请将需要长期记住的习惯或约定反馈给主智能体处理。"
+          );
+        }
+      } else {
         if (!writableRoots.has(LONG_STAGE_ROOTS[target.stage])) {
           throw new Error(`当前智能体无权写入 ${target.stage} 阶段。`);
+        }
+        if (LONG_STAGE_ROOTS[target.stage] !== ctx.workspace.activeRoot) {
+          index = await reloadIndex(signal);
+          target = resolveLongTarget(index, locator);
+          if (!writableRoots.has(LONG_STAGE_ROOTS[target.stage])) {
+            throw new Error(`当前智能体无权写入 ${target.stage} 阶段。`);
+          }
         }
       }
       requireSingleIntent({ ...params, target });
@@ -192,6 +205,86 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
         params
       );
       const timestamp = new Date().toISOString();
+
+      if (target.addressing === "agents_md") {
+        if (params.meta) {
+          throw new Error("长篇写作上下文（AGENTS.md）不支持 meta 修改。");
+        }
+        const live = await ctx.readAgentsMd(signal);
+        if (live.truncated) {
+          throw new Error(
+            `长篇上下文当前超过 ${LONG_AGENTS_MD_MAX_CHARACTERS} 个字符上限且已被截断，请精简后再试。`
+          );
+        }
+        const evidence = fullyReadRecords.get("agents_md");
+        if (live.content.trim()) {
+          if (
+            params.content !== undefined &&
+            params.overwrite_mode !== REPLACE_ALL_OVERWRITE_MODE
+          ) {
+            return textResult(WRITING_EDIT_OVERWRITE_RECOVERY);
+          }
+          if (evidence === undefined) {
+            return textResult(`未修改：请先用 read 完整读取 ${target.title}。`);
+          }
+          if (evidence !== live.content) {
+            return textResult(
+              `未修改：${target.title} 在你读取后已有改动，请先用 read 完整读取最新内容再修改。`
+            );
+          }
+        }
+        const next = params.replacements
+          ? applyReplacements(evidence ?? live.content, params.replacements)
+          : { content: params.content! };
+        if ("failure" in next) return textResult(next.failure);
+        if (params.replacements && evidence === undefined) {
+          return textResult(`未修改：请先用 read 完整读取 ${target.title}。`);
+        }
+        if (next.content === live.content) {
+          return textResult("未修改：长篇写作上下文内容未变化。");
+        }
+        if (
+          longAgentsMdCharacterCount(next.content) >
+          LONG_AGENTS_MD_MAX_CHARACTERS
+        ) {
+          throw new Error(
+            `长篇上下文超过 ${LONG_AGENTS_MD_MAX_CHARACTERS} 个字符上限。`
+          );
+        }
+        const expectedSha256 = createHash("sha256")
+          .update(live.content, "utf8")
+          .digest("hex");
+        fullyReadRecords.set("agents_md", next.content);
+        const operation = LongWorkspaceOperationSchema.parse({
+          type: "update_agents_md",
+          content: next.content,
+          expectedSha256
+        });
+        return formLongProposal(ctx, {
+          toolCallId,
+          changes: [],
+          operations: [operation],
+          timestamp,
+          summary,
+          message: `已形成《${target.title}》修改提案，等待客户端审阅。`,
+          contentTargets: [
+            { title: target.title, id: target.id, content: next.content }
+          ],
+          review: {
+            targetKey: "agents_md",
+            targetKind: "agents_md",
+            targetId: "agents_md",
+            action: "edit",
+            title: target.title,
+            content: {
+              operation: params.replacements ? "edit" : "write",
+              beforeText: live.content,
+              afterText: next.content
+            }
+          },
+          index
+        });
+      }
 
       if (target.addressing === "field") {
         const contentTargets: WritingContentTarget[] = [];

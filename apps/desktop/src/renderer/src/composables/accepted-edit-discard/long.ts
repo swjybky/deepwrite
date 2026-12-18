@@ -2,6 +2,7 @@ import { getErrorCode } from "../../i18n/errors";
 import type { AgentEditProposal } from "../../types/conversation";
 import { replaceLongBookSummary } from "../../types/longWorkspace";
 import type { ProposalCoordinatorContext } from "../proposal-coordinator/types";
+import { notifyWritingContextUpdated } from "../writingContextSync";
 
 function longProposalBookId(proposal: AgentEditProposal): string | undefined {
   return (
@@ -35,5 +36,12 @@ export async function discardAcceptedLongEdit(
     result.summary
   );
   await context.longWorkspace.refreshWorkspaceAfterProposal(bookId);
+  if (
+    proposal.longPlotDesignTarget?.batch.operations.some(
+      (operation) => operation.type === "update_agents_md"
+    )
+  ) {
+    notifyWritingContextUpdated(bookId);
+  }
   return true;
 }

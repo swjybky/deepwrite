@@ -31,6 +31,7 @@ import {
   continuityFinalizationKey,
   type LongContinuityFinalizationEvent
 } from "./longContinuityFinalization";
+import { notifyWritingContextUpdated } from "./writingContextSync";
 import { jsonClone } from "@deepwrite/shared";
 
 const t = createScopedTranslator("workspace");
@@ -1288,6 +1289,12 @@ export function useLongWorkspaceProposals(
             })
           })
         );
+        const agentsMdUpdate = [...effectiveBatch.operations]
+          .reverse()
+          .find((operation) => operation.type === "update_agents_md");
+        if (agentsMdUpdate) {
+          notifyWritingContextUpdated(bookId, agentsMdUpdate.content);
+        }
         await gate?.reset?.();
       } else {
         throw new Error(

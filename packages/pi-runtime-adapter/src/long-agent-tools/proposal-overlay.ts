@@ -139,6 +139,7 @@ function patchFile(
 export function createProposalOverlay() {
   const structure: Creation[] = [];
   const documents = new Map<string, OverlayDocument>();
+  let agentsMdContent: string | undefined;
   let inFlightReload: Promise<LongWorkspaceIndexSnapshot> | undefined;
 
   return {
@@ -148,6 +149,10 @@ export function createProposalOverlay() {
     ): void {
       inFlightReload = undefined;
       for (const operation of operations) {
+        if (operation.type === "update_agents_md") {
+          agentsMdContent = operation.content;
+          continue;
+        }
         if (!isCreation(operation)) continue;
         structure.push(structuredClone(operation));
         for (const file of initialFiles(operation)) {
@@ -193,11 +198,15 @@ export function createProposalOverlay() {
     document(fileId: string): OverlayDocument | undefined {
       return documents.get(fileId);
     },
+    agentsMd(): string | undefined {
+      return agentsMdContent;
+    },
     /** After the user settled the proposals, Core is the only source again. */
     clear(): void {
       inFlightReload = undefined;
       structure.length = 0;
       documents.clear();
+      agentsMdContent = undefined;
     }
   };
 }

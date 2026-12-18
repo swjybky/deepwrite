@@ -100,7 +100,10 @@ export function buildReadTool(ctx: LongToolContext): AgentTool {
         ...(params.document ? { document: params.document } : {}),
         ...(chapterId ? { chapter_id: chapterId } : {})
       });
-      if (!ctx.readableRoots.has(LONG_STAGE_ROOTS[target.stage]))
+      if (
+        target.kind !== "agents_md" &&
+        !ctx.readableRoots.has(LONG_STAGE_ROOTS[target.stage])
+      )
         throw new Error(`当前智能体无权读取 ${target.stage} 阶段。`);
       const character = index.characters.find(({ id }) => id === params.id);
       const meta =
@@ -114,11 +117,11 @@ export function buildReadTool(ctx: LongToolContext): AgentTool {
               })
             : [];
       const id =
-        target.addressing === "field"
+        target.addressing !== "document"
           ? target.id
           : (target.publicId ?? target.id);
       const document =
-        target.addressing === "field"
+        target.addressing !== "document"
           ? undefined
           : (target.publicDocument ?? target.document);
       const header = `${target.title}（${id}${document ? `／${document}` : ""}）`;
@@ -141,7 +144,30 @@ export function buildReadTool(ctx: LongToolContext): AgentTool {
       let content: string;
       let key: string;
       let source: string | undefined;
-      if (target.addressing === "field" || target.inlineContent !== undefined) {
+      if (target.addressing === "agents_md") {
+        const live = await ctx.readAgentsMd(signal);
+        content = live.content;
+        if (range !== "full") {
+          const part = sliceLongContent(content, range, maximum);
+          if (!part.complete) return excerpt(part);
+        }
+        if (live.truncated) {
+          return result(
+            [
+              header,
+              "读取状态：长篇上下文快照已截断，不能据此全文覆盖修改。",
+              writingReadContentCountLine(content, true),
+              "",
+              content || "（正文为空）"
+            ].join("\n")
+          );
+        }
+        key = "record:agents_md";
+        ctx.fullyReadRecords.set("agents_md", content);
+      } else if (
+        target.addressing === "field" ||
+        target.inlineContent !== undefined
+      ) {
         content =
           target.addressing === "field"
             ? target.content

@@ -12,6 +12,7 @@ import { StringEnum } from "../string-enum";
 import { Type, type TSchema } from "typebox";
 import {
   MATERIAL_KINDS,
+  MYSTERY_AGENTS_MD_MAX_CHARACTERS,
   MYSTERY_STAGES,
   MysteryPreviewOperationsResultSchema,
   MysteryReadDocumentResultSchema,
@@ -140,6 +141,7 @@ export interface BuildMysteryWorkspaceToolsInput {
   sessionId: string;
   runId: string;
   writeApprovalMode: AgentWriteApprovalMode;
+  allowWritingContextEdit?: boolean | undefined;
   manualRevisionReader?: ManualRevisionReader | undefined;
   attachedSkills?: readonly LoadSkillCandidate[] | undefined;
   attachedMaterials?: readonly AttachedMaterial[] | undefined;
@@ -1140,6 +1142,17 @@ function buildEditTool(
         });
       }
 
+      if (
+        params.kind === "agents_md" &&
+        ctx.input.allowWritingContextEdit === false
+      ) {
+        throw new Error(
+          ctx.input.promptLocale === "en-US"
+            ? "Subagents cannot edit work context (AGENTS.md). Report long-term preferences or conventions back to the main agent."
+            : "子智能体无权修改剧本杀作品上下文（AGENTS.md），请将需要长期记住的习惯或约定反馈给主智能体处理。"
+        );
+      }
+
       const ops: MysteryOperation[] = [];
       const { effectiveIndex } = await ctx.loadEffectiveIndex(signal);
       const manifest = indexToManifestProxy(effectiveIndex);
@@ -1251,6 +1264,14 @@ function buildEditTool(
       if (nextContent === current.content && ops.length === 0) {
         return textResult(
           `未修改：《${docTitle}》当前内容已与提交一致，无需重复生成提案。`
+        );
+      }
+      if (
+        target.kind === "agents_md" &&
+        mysteryCharCount(nextContent) > MYSTERY_AGENTS_MD_MAX_CHARACTERS
+      ) {
+        throw new Error(
+          `剧本杀作品上下文（AGENTS.md）超过 ${MYSTERY_AGENTS_MD_MAX_CHARACTERS} 字符上限。`
         );
       }
 

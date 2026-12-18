@@ -141,6 +141,16 @@ export function buildShortUnifiedEditTool(
         id: String(params.id),
         ...(params.document ? { document: params.document } : {})
       });
+      if (
+        target.kind === "agents_md" &&
+        input.allowWritingContextEdit === false
+      ) {
+        throw new Error(
+          input.promptLocale === "en-US"
+            ? "Subagents cannot edit work context (AGENTS.md). Report long-term preferences or conventions back to the main agent."
+            : "子智能体无权修改作品上下文（AGENTS.md），请将需要长期记住的习惯或约定反馈给主智能体处理。"
+        );
+      }
       assertWritingDocumentAvailable(input, state, target.documentId);
       assertWritableTarget(callInput, target);
       const intentCount =

@@ -17,6 +17,7 @@ import type {
 } from "@deepwrite/contracts";
 import type { Ref } from "vue";
 import { systemEventCenter } from "../events/systemEventCenter";
+import { subscribeWritingContextUpdated } from "./writingContextSync";
 
 import type { LongBookResourceNodeActionPayload } from "../types/workspace";
 import {
@@ -950,6 +951,19 @@ export function useLongBookLifecycleCoordinator(
       }
     }
   );
+  const unsubscribeContextUpdated = subscribeWritingContextUpdated(
+    (updatedBookId, nextContent) => {
+      if (updatedBookId !== state.activeBookId.value) return;
+      if (nextContent !== undefined) {
+        contextRequestEpoch += 1;
+        state.structureAgentsMd.value = nextContent;
+        contextTruncated = false;
+        state.structureAgentsMdPending.value = false;
+      } else if (state.structureDialogOpen.value) {
+        void loadLongAgentsMd(updatedBookId, dialogRequestEpoch);
+      }
+    }
+  );
 
   function openStructureDialog(
     payload: LongBookResourceNodeActionPayload
@@ -1247,6 +1261,7 @@ export function useLongBookLifecycleCoordinator(
     if (disposed) return;
     disposed = true;
     unsubscribeExternalChange();
+    unsubscribeContextUpdated();
     cancelDialogRequests();
     if (bookBindingsTarget.value === bindingsTarget)
       bookBindingsTarget.value = null;

@@ -48,12 +48,18 @@ const orderFields = [
   "plotStageOrder",
   "expertSectionOrder"
 ] as const;
+const scalarFields = [
+  "agentsMd",
+  "agentsMdRevision",
+  "agentsMdTruncated"
+] as const;
 
 function snapshot(state: ShortWorkspaceToolSharedState): Snapshot {
   return structuredClone(
     Object.fromEntries([
       ...mapFields.map((key) => [key, Object.fromEntries(state[key])]),
-      ...orderFields.map((key) => [key, state[key]])
+      ...orderFields.map((key) => [key, state[key]]),
+      ...scalarFields.map((key) => [key, state[key]])
     ])
   ) as Snapshot;
 }
@@ -106,6 +112,14 @@ function restore(state: ShortWorkspaceToolSharedState, data: Snapshot): void {
       ...[...state[map].keys()].filter((id) => !ids.includes(id))
     ];
   }
+  if (typeof data.agentsMd === "string") state.agentsMd = data.agentsMd;
+  else delete state.agentsMd;
+  if (typeof data.agentsMdRevision === "string")
+    state.agentsMdRevision = data.agentsMdRevision;
+  else delete state.agentsMdRevision;
+  if (typeof data.agentsMdTruncated === "boolean")
+    state.agentsMdTruncated = data.agentsMdTruncated;
+  else delete state.agentsMdTruncated;
 }
 
 /** Wrap only synchronous mutation work, after any confirmation has resolved. */
@@ -159,6 +173,8 @@ export function trackWritingMutation(
 }
 
 function textPath(details: ShortWorkspaceToolDetails): string[] | undefined {
+  if (details.kind === "workspace-writing-context-mutation")
+    return ["agentsMd"];
   if (details.kind === "workspace-editor-mutation")
     return ["stageBodies", details.stageId];
   if (details.kind === "workspace-character-file-mutation" && details.itemId)
@@ -344,7 +360,9 @@ export function replayWritingMutations(
         const revPath =
           path[0] === "stageBodies"
             ? ["stageRevisions", path[1]!]
-            : [...path.slice(0, -1), "revision"];
+            : path[0] === "agentsMd"
+              ? ["agentsMdRevision"]
+              : [...path.slice(0, -1), "revision"];
         const disk = valueAt(data, revPath);
         if (
           disk === undefined ||
@@ -421,11 +439,13 @@ export function settleWritingMutations(
     const path = textPath(entry.details);
     if (!path) continue;
     const documentId =
-      entry.details.kind === "workspace-editor-mutation"
-        ? entry.details.stageId
-        : "documentId" in entry.details
-          ? entry.details.documentId
-          : "";
+      entry.details.kind === "workspace-writing-context-mutation"
+        ? "agents_md"
+        : entry.details.kind === "workspace-editor-mutation"
+          ? entry.details.stageId
+          : "documentId" in entry.details
+            ? entry.details.documentId
+            : "";
     if (
       entry.result.editedText === undefined ||
       entry.result.editedTextTruncated
@@ -438,7 +458,9 @@ export function settleWritingMutations(
     const revisionPath =
       path[0] === "stageBodies"
         ? ["stageRevisions", path[1]!]
-        : [...path.slice(0, -1), "revision"];
+        : path[0] === "agentsMd"
+          ? ["agentsMdRevision"]
+          : [...path.slice(0, -1), "revision"];
     apply(data, {
       path: revisionPath,
       value: createShortWorkspaceContentRevision(content)

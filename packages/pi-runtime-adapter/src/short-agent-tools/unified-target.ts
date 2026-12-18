@@ -70,6 +70,46 @@ function titleMatchHint(
   return "";
 }
 
+function resolveAgentsMdTarget(
+  input: BuildWritingWorkspaceToolsInput,
+  sharedState: ShortWorkspaceToolSharedState,
+  id: string,
+  document: ShortUnifiedDocument | undefined
+): ShortUnifiedTarget {
+  assertSingleFileDocument(input, "agents_md", document);
+  const normalized = id.trim().toLowerCase();
+  if (
+    normalized !== "agents_md" &&
+    normalized !== "agents-md" &&
+    normalized !== "agents.md"
+  ) {
+    throw new Error(
+      input.promptLocale === "en-US"
+        ? "The work context id must be agents_md."
+        : "作品上下文的稳定 id 固定为 agents_md。"
+    );
+  }
+  const content = sharedState.agentsMd ?? input.workspace.agentsMd ?? "";
+  return {
+    kind: "agents_md",
+    id: "agents_md",
+    title:
+      input.promptLocale === "en-US"
+        ? "Work context (AGENTS.md)"
+        : "作品上下文（AGENTS.md）",
+    stageId: "character_design",
+    documentId: "agents_md",
+    content,
+    revision:
+      sharedState.agentsMdRevision ??
+      input.workspace.agentsMdRevision ??
+      createShortWorkspaceContentRevision(content),
+    truncated:
+      sharedState.agentsMdTruncated ??
+      input.workspace.agentsMdTruncated === true
+  };
+}
+
 function resolveCharacterOverviewTarget(
   input: BuildWritingWorkspaceToolsInput,
   sharedState: ShortWorkspaceToolSharedState,
@@ -264,6 +304,9 @@ export function resolveShortUnifiedTarget(
     throw new Error(
       input.promptLocale === "en-US" ? "id cannot be empty." : "id 不能为空。"
     );
+  if (request.kind === "agents_md") {
+    return resolveAgentsMdTarget(input, sharedState, id, request.document);
+  }
   if (request.kind === "character_overview") {
     return resolveCharacterOverviewTarget(
       input,
@@ -301,6 +344,12 @@ export function updateShortUnifiedTarget(
   content: string
 ): string {
   const revision = createShortWorkspaceContentRevision(content);
+  if (target.kind === "agents_md") {
+    sharedState.agentsMd = content;
+    sharedState.agentsMdRevision = revision;
+    sharedState.agentsMdTruncated = false;
+    return revision;
+  }
   if (target.kind === "character_overview" || target.kind === "plot_stage") {
     sharedState.stageBodies.set(target.stageId, content);
     sharedState.stageRevisions.set(target.stageId, revision);

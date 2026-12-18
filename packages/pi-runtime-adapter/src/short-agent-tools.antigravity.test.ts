@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  createShortWorkspaceContentRevision,
   type AgentRuntimeRef,
   type ShortWorkspaceSnapshot,
   type ScriptWorkspaceSnapshot
@@ -8,7 +9,11 @@ import { createExternalAgentWritingTools } from "./external-agent-writing-tools"
 import { screenplayWorkspace, scriptAgentProfile } from "./index.test-support";
 import type { AgentRunInput, AgentRuntimeEvent } from "./runtime-types";
 import { SHORT_WORKSPACE_TOOL_MANIFEST } from "./short-agent-tools";
-import { shortProfile, shortWorkspace } from "./short-agent-tools.test-support";
+import {
+  resultText,
+  shortProfile,
+  shortWorkspace
+} from "./short-agent-tools.test-support";
 
 function writingReader(
   workspace: ShortWorkspaceSnapshot | ScriptWorkspaceSnapshot,
@@ -287,4 +292,156 @@ describe("Antigravity script workspace tools", () => {
     ).toBe(true);
     expect(edited.content[0]).toMatchObject({ type: "text" });
   });
+
+  it.each(["short", "script"] as const)(
+    "routes external agent AGENTS.md read/edit for %s through unified workspace proposal events",
+    async (bookType) => {
+      const workspace =
+        bookType === "script"
+          ? {
+              ...screenplayWorkspace(),
+              agentsMd: "# 剧本上下文\n\n每集开头保留环境定场。"
+            }
+          : {
+              ...shortWorkspace("draft", { characterList: true }),
+              agentsMd: "# 短篇上下文\n\n禁止空泛总结式结尾。"
+            };
+      const runtime: AgentRuntimeRef = {
+        provider: "antigravity",
+        model: "synthetic-model",
+        mode: "provider"
+      };
+      const events: AgentRuntimeEvent[] = [];
+      const requestUserInput = vi.fn(
+        async ({ toolCallId }: { toolCallId: string }) => ({
+          sessionId: `session_${bookType}_ctx`,
+          runId: `run_${bookType}_ctx`,
+          requestId: toolCallId,
+          answers: [],
+          writeApproval: {
+            items: [
+              {
+                title: "作品上下文（AGENTS.md）",
+                status: "saved" as const,
+                toolCallIds: [toolCallId]
+              }
+            ]
+          }
+        })
+      );
+      const input: AgentRunInput = {
+        runId: `run_${bookType}_ctx`,
+        sessionId: `session_${bookType}_ctx`,
+        prompt: "记住新的长期写作习惯",
+        promptLocale: "zh-CN",
+        writeApprovalMode: "request-approval",
+        ...(bookType === "script"
+          ? {
+              scriptAgentProfile: scriptAgentProfile(),
+              workspaceContext: {
+                scriptWorkspace: workspace as ScriptWorkspaceSnapshot
+              }
+            }
+          : {
+              agentProfile: shortProfile(),
+              workspaceContext: {
+                shortWorkspace: workspace as ShortWorkspaceSnapshot
+              }
+            }),
+        writingCommandExecutor: async ({ id, payload }) => {
+          const accepted = { status: "accepted" as const, requestId: id };
+          if (payload.query.mode === "index") {
+            return {
+              ...accepted,
+              payload: {
+                mode: "index",
+                title: workspace.title,
+                agentsMd: {
+                  content: workspace.agentsMd!,
+                  revision: createShortWorkspaceContentRevision(
+                    workspace.agentsMd!
+                  ),
+                  truncated: false
+                },
+                overview: { id: "character_design", title: "人物" },
+                characterStructure: { format: "text" },
+                plotStages: workspace.plotStages,
+                sections: workspace.expertDraft.sections.map(
+                  ({
+                    id: secId,
+                    title,
+                    wordCountRequirement,
+                    body,
+                    characterState
+                  }) => ({
+                    id: secId,
+                    title,
+                    wordCountRequirement,
+                    body: { id: body.documentId, title: body.title },
+                    characterState: {
+                      id: characterState.documentId,
+                      title: characterState.title
+                    }
+                  })
+                ),
+                createdSections: [],
+                counts: []
+              }
+            };
+          }
+          if (
+            payload.query.mode === "file" &&
+            payload.query.documentId === "agents_md"
+          ) {
+            const content = workspace.agentsMd!;
+            return {
+              ...accepted,
+              payload: {
+                mode: "file",
+                id: "agents_md",
+                revision: createShortWorkspaceContentRevision(content),
+                content,
+                length: content.length,
+                characters: content.length
+              }
+            };
+          }
+          throw new Error("Unexpected query");
+        }
+      };
+      const tools = createExternalAgentWritingTools(
+        input,
+        runtime,
+        requestUserInput,
+        (event) => events.push(event)
+      );
+      const signal = new AbortController().signal;
+      const readResult = await tools.execute(
+        "read",
+        "ag_ctx_read",
+        { kind: "agents_md", id: "agents_md" },
+        signal
+      );
+      expect(resultText({ ...readResult, details: undefined })).toContain(
+        workspace.agentsMd!
+      );
+      await tools.execute(
+        "edit",
+        "ag_ctx_edit",
+        {
+          kind: "agents_md",
+          id: "agents_md",
+          append: "\n对白保持克制短句。",
+          summary: "追加长期创作偏好"
+        },
+        signal
+      );
+      expect(requestUserInput).toHaveBeenCalledOnce();
+      expect(
+        events
+          .filter((event) => event.type === "workspace.editor_mutation")
+          .map((event) => event.payload.mutationTarget)
+      ).toContainEqual({ kind: "writing-context" });
+    }
+  );
 });

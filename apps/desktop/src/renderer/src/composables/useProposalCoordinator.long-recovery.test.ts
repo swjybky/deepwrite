@@ -4,6 +4,7 @@ import type { AgentEditProposal } from "../types/conversation";
 import { parseStoredMessage } from "./agent-conversation/parse-message";
 import { countPendingEditReviews } from "./agent-conversation/pending-review";
 import { createLongProposalRecoveryFixture } from "./useProposalCoordinator.long-recovery.test-support";
+import { subscribeWritingContextUpdated } from "./writingContextSync";
 
 const firstId = "proposal-long-delete";
 const laterId = "proposal-long-delete:second";
@@ -329,6 +330,101 @@ describe("long proposal dependency recovery", () => {
       });
     } finally {
       void fixture.coordinator.dispose();
+    }
+  });
+
+  it("applies update_agents_md proposals, emits writingContextSync update, and holds stale sha256 conflicts", async () => {
+    const updatedContent = "# 长篇作品上下文\n\n保持冷峻旁观视点。";
+    const fixture = createLongProposalRecoveryFixture([
+      {
+        id: "proposal-long-agents-md",
+        laneId: "long-plot-design:agents-md",
+        approvalMode: "request-approval",
+        documentId: "agents_md",
+        title: "长篇写作上下文（AGENTS.md）",
+        summary: "记录长篇长期写作偏好",
+        longPlotDesignTarget: {
+          bookId: "longbook_delete",
+          batch: {
+            updatedAt: "2026-01-01T00:00:00.000Z",
+            operations: [
+              {
+                type: "update_agents_md",
+                content: updatedContent,
+                expectedSha256: "a".repeat(64)
+              }
+            ],
+            documentWrites: []
+          }
+        }
+      }
+    ]);
+    const synced: Array<{ bookId: string; content?: string | undefined }> = [];
+    const unsubscribe = subscribeWritingContextUpdated((bookId, content) => {
+      synced.push({ bookId, content });
+    });
+    try {
+      await fixture.coordinator.reviewLongAgentEdit({
+        runId,
+        proposalId: "proposal-long-agents-md",
+        decision: "accept"
+      });
+      await fixture.coordinator.drain();
+      expect(fixture.applyOperations).toHaveBeenCalledTimes(1);
+      expect(fixture.proposal("proposal-long-agents-md").status).toBe(
+        "accepted"
+      );
+      expect(synced).toContainEqual({
+        bookId: "longbook_delete",
+        content: updatedContent
+      });
+
+      const staleFixture = createLongProposalRecoveryFixture([
+        {
+          id: "proposal-long-agents-md-stale",
+          laneId: "long-plot-design:agents-md",
+          approvalMode: "request-approval",
+          documentId: "agents_md",
+          longPlotDesignTarget: {
+            bookId: "longbook_delete",
+            batch: {
+              updatedAt: "2026-01-01T00:00:00.000Z",
+              operations: [
+                {
+                  type: "update_agents_md",
+                  content: "过期改写",
+                  expectedSha256: "b".repeat(64)
+                }
+              ],
+              documentWrites: []
+            }
+          }
+        }
+      ]);
+      staleFixture.applyOperations.mockRejectedValueOnce({
+        code: "long.operation.document_changed",
+        message: "长篇上下文已被修改",
+        details: { fileId: "agents_md", actualSha256: "c".repeat(64) }
+      });
+      try {
+        await staleFixture.coordinator.reviewLongAgentEdit({
+          runId,
+          proposalId: "proposal-long-agents-md-stale",
+          decision: "accept"
+        });
+        await staleFixture.coordinator.drain();
+        expect(
+          staleFixture.proposal("proposal-long-agents-md-stale")
+        ).toMatchObject({
+          status: "pending",
+          staleBase: { currentSha256ByFileId: { agents_md: "c".repeat(64) } }
+        });
+      } finally {
+        await staleFixture.coordinator.dispose();
+      }
+    } finally {
+      unsubscribe();
+      await fixture.coordinator.dispose();
     }
   });
 });

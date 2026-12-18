@@ -14,6 +14,10 @@ import {
   AcademicSectionFileKindSchema
 } from "../academic-book";
 import { SHORT_WORKSPACE_FILE_MAX_CHARACTERS } from "../expert-draft";
+import {
+  WRITING_CONTEXT_MAX_CHARACTERS,
+  writingContextCharacterCount
+} from "../writing-context";
 import { AgentRuntimeRefSchema } from "./agent-event-identity";
 
 const ContentRevisionSchema = z.string().regex(/^v1:\d+:[0-9a-f]{8}$/);
@@ -280,13 +284,33 @@ const AcademicSectionMutationTargetSchema = z
   })
   .strict();
 
+const AcademicWritingContextMutationTargetSchema = z
+  .object({
+    kind: z.literal("writing-context"),
+    title: z.string().trim().min(1).max(256),
+    beforeText: z.string().max(WRITING_CONTEXT_MAX_CHARACTERS * 2),
+    content: z
+      .string()
+      .max(WRITING_CONTEXT_MAX_CHARACTERS * 2)
+      .refine(
+        (value) =>
+          writingContextCharacterCount(value) <= WRITING_CONTEXT_MAX_CHARACTERS,
+        {
+          message: `Work context exceeds ${WRITING_CONTEXT_MAX_CHARACTERS} characters.`
+        }
+      ),
+    baseRevision: ContentRevisionSchema
+  })
+  .strict();
+
 export const AcademicMutationTargetSchema = z.discriminatedUnion("kind", [
   AcademicDocumentEditTargetSchema,
   AcademicReferenceCardCreateTargetSchema,
   AcademicReferenceCardDeleteTargetSchema,
   AcademicFrameworkStageMutationTargetSchema,
   AcademicChapterMutationTargetSchema,
-  AcademicSectionMutationTargetSchema
+  AcademicSectionMutationTargetSchema,
+  AcademicWritingContextMutationTargetSchema
 ]);
 export type AcademicMutationTarget = z.infer<
   typeof AcademicMutationTargetSchema

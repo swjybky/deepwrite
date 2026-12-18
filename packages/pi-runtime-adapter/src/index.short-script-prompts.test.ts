@@ -315,4 +315,48 @@ describe("DeepWrite Pi runtime adapter: short and script prompts", () => {
       "剧情阶段的标题和说明同样是短篇与剧本共享的全局结构定义"
     );
   });
+
+  it.each(["short", "script"] as const)(
+    "includes localized AGENTS.md maintenance rules and restraint rules for %s",
+    (workspaceType) => {
+      const base = screenplayWorkspace();
+      const workspaceContext =
+        workspaceType === "script"
+          ? { scriptWorkspace: base }
+          : {
+              shortWorkspace: {
+                ...(base as unknown as ShortWorkspaceSnapshot),
+                activeAgentId: "short" as const
+              }
+            };
+      const profileProps =
+        workspaceType === "script"
+          ? { scriptAgentProfile: scriptAgentProfile() }
+          : { agentProfile: DEFAULT_SHORT_WORKSPACE_AGENT_PROFILES[0]! };
+
+      const zh = buildEffectiveSystemPrompt("DeepWrite base", {
+        runId: `run_${workspaceType}_zh`,
+        sessionId: `session_${workspaceType}_zh`,
+        prompt: "记住我的习惯",
+        promptLocale: "zh-CN",
+        ...profileProps,
+        workspaceContext
+      });
+      expect(zh).toContain("【作品上下文（AGENTS.md）维护规则】");
+      expect(zh).toContain("kind=agents_md，id=agents_md");
+      expect(zh).toContain("一次性临时指令");
+
+      const en = buildEffectiveSystemPrompt("DeepWrite base", {
+        runId: `run_${workspaceType}_en`,
+        sessionId: `session_${workspaceType}_en`,
+        prompt: "Remember my rule",
+        promptLocale: "en-US",
+        ...profileProps,
+        workspaceContext
+      });
+      expect(en).toContain("[Work context (AGENTS.md) rules]");
+      expect(en).toContain("kind=agents_md, id=agents_md");
+      expect(en).toContain("one-off single-turn instructions");
+    }
+  );
 });

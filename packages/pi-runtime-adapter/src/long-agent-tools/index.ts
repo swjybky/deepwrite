@@ -37,7 +37,11 @@ import type { LongWorkspaceToolSharedState } from "./proposal-overlay";
 export type LongQueryCommandEnvelope = Extract<
   LongWorkspaceCommandEnvelope,
   {
-    type: "long.getWorkspaceIndex" | "long.readDocument" | "long.search";
+    type:
+      | "long.getWorkspaceIndex"
+      | "long.readDocument"
+      | "long.readAgentsMd"
+      | "long.search";
   }
 >;
 
@@ -111,6 +115,7 @@ export interface BuildLongWorkspaceToolsInput {
   sessionId: string;
   runId: string;
   writeApprovalMode?: AgentWriteApprovalMode;
+  allowWritingContextEdit?: boolean | undefined;
   attachedSkills?: readonly LoadSkillCandidate[] | undefined;
   manualRevisionReader?: ManualRevisionReader | undefined;
   attachedMaterials?: WorkspaceRuntimeContext["attachedMaterials"];

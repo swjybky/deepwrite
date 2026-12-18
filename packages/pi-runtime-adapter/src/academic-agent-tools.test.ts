@@ -11,6 +11,7 @@ import {
   createShortWorkspaceContentRevision,
   DEFAULT_ACADEMIC_AGENT_PROFILES,
   DEFAULT_ACADEMIC_SUBAGENTS,
+  WRITING_CONTEXT_MAX_CHARACTERS,
   type AcademicCitationStyle,
   type AcademicWorkspaceRuntimeContext,
   type AgentRuntimeRef,
@@ -38,6 +39,7 @@ import {
   createAcademicWritingReader,
   type AcademicToolDetails
 } from "./academic-agent-tools";
+import { toRuntimeEvents } from "./event-mapping";
 import {
   academicReadOnlyRuntimeSystemRequirements,
   buildAcademicRuntimeUserPrompt
@@ -1225,5 +1227,260 @@ describe("academic context compaction & L2 rehydration", () => {
     expect(coreFileReads).toContain(
       createAcademicSectionDocumentId("sec-1", "body")
     );
+  });
+
+  it("reuses read and edit for academic AGENTS.md, validates limits and Core sync, blocks subagent edits, and renders prompt rules", async () => {
+    const workspace = createFixtureAcademicWorkspace();
+    const initial = workspace.agentsMd!;
+    const sharedState = createAcademicWorkspaceToolSharedState(workspace);
+    const tools = buildAcademicWorkspaceTools({
+      workspace,
+      sharedState,
+      profile: DEFAULT_ACADEMIC_AGENT_PROFILES[0]!,
+      writeApprovalMode: "request-approval",
+      requestUserInput: noopUserInput
+    });
+
+    expect(tools.map((t) => t.name)).toEqual([
+      "read",
+      "search",
+      "create",
+      "edit",
+      "delete",
+      "query_linked_material_entries",
+      "load_skill",
+      "ask_user_question"
+    ]);
+
+    const read = toolByName(tools, "read");
+    const edit = toolByName(tools, "edit");
+    const del = toolByName(tools, "delete");
+
+    expect(
+      resultText(await read.execute("dir", { kind: "workspace" }))
+    ).toContain("学术作品目录");
+
+    const unreadEdit = await edit.execute("edit-unread", {
+      kind: "agents_md",
+      content: "未读先改",
+      overwrite_mode: "replace_all"
+    });
+    expect(resultText(unreadEdit)).toContain("完整读取");
+    expect(unreadEdit.details).toEqual({ kind: "none" });
+
+    expect(
+      resultText(await read.execute("read-ctx", { kind: "agents_md" }))
+    ).toContain(initial);
+    expect(
+      resultText(
+        await read.execute("read-alias", {
+          kind: "agents_md",
+          id: "AGENTS.md"
+        })
+      )
+    ).toContain(initial);
+
+    await expect(
+      edit.execute("edit-meta", {
+        kind: "agents_md",
+        meta: { title: "禁止" }
+      })
+    ).rejects.toThrow("meta");
+
+    await expect(
+      edit.execute("edit-limit", {
+        kind: "agents_md",
+        content: "学".repeat(WRITING_CONTEXT_MAX_CHARACTERS + 1),
+        overwrite_mode: "replace_all"
+      })
+    ).rejects.toThrow(String(WRITING_CONTEXT_MAX_CHARACTERS));
+
+    await expect(
+      del.execute("del-ctx", { kind: "agents_md", id: "agents_md" } as never)
+    ).rejects.toThrow();
+
+    const edited = await edit.execute("edit-append", {
+      kind: "agents_md",
+      append: "\n所有公式变量均须首次出现时定义。",
+      summary: "记录学术符号习惯"
+    });
+    expect(edited.details as AcademicToolDetails).toMatchObject({
+      kind: "academic-workspace-mutation",
+      target: {
+        kind: "writing-context",
+        beforeText: initial,
+        content: `${initial}\n所有公式变量均须首次出现时定义。`,
+        baseRevision: createShortWorkspaceContentRevision(initial)
+      }
+    });
+    expect(
+      resultText(await read.execute("read-overlay", { kind: "agents_md" }))
+    ).toContain("首次出现时定义");
+
+    const events = toRuntimeEvents(
+      {
+        type: "tool_execution_end",
+        toolName: "edit",
+        toolCallId: "acad-ctx",
+        result: edited,
+        isError: false
+      },
+      makeRunInput(workspace),
+      { provider: "test", model: "test", mode: "local-faux" },
+      "msg_acad"
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "academic.workspace_mutation",
+        payload: expect.objectContaining({
+          target: expect.objectContaining({
+            kind: "writing-context",
+            content: `${initial}\n所有公式变量均须首次出现时定义。`
+          })
+        })
+      })
+    );
+
+    const coreContent = "# 最新学术上下文\n\n图表标题采用句首大写。";
+    const coreInput = makeRunInput(workspace, {
+      writingCommandExecutor: async (cmd) => {
+        if (cmd.payload.query.mode === "index") {
+          return {
+            status: "accepted" as const,
+            requestId: cmd.id,
+            payload: {
+              mode: "index" as const,
+              bookType: "academic" as const,
+              title: workspace.title,
+              subtype: workspace.subtype,
+              citationStyle: workspace.citationStyle,
+              agentsMd: {
+                content: coreContent,
+                revision: createShortWorkspaceContentRevision(coreContent),
+                truncated: false
+              },
+              foundation: {
+                thesisOverview: {
+                  id: ACADEMIC_THESIS_OVERVIEW_DOCUMENT_ID,
+                  title: "研究总述"
+                },
+                terminology: {
+                  id: ACADEMIC_TERMINOLOGY_DOCUMENT_ID,
+                  title: "术语表"
+                },
+                cards: []
+              },
+              frameworkStages: workspace.frameworkStages.map(
+                ({ document: _doc, builtin: _builtin, ...stage }) => stage
+              ),
+              chapters: [],
+              sections: [],
+              counts: []
+            }
+          };
+        }
+        return {
+          status: "accepted" as const,
+          requestId: cmd.id,
+          payload: {
+            mode: "file" as const,
+            id: "agents_md",
+            content: coreContent,
+            revision: createShortWorkspaceContentRevision(coreContent),
+            length: coreContent.length,
+            characters: coreContent.length
+          }
+        };
+      }
+    });
+    const coreTools = buildAcademicWorkspaceTools({
+      workspace: { ...workspace, readSource: "core" },
+      writingReader: createAcademicWritingReader(coreInput, workspace.id)!,
+      profile: DEFAULT_ACADEMIC_AGENT_PROFILES[0]!,
+      writeApprovalMode: "request-approval",
+      requestUserInput: noopUserInput
+    });
+    expect(
+      resultText(
+        await toolByName(coreTools, "read").execute("core-read", {
+          kind: "agents_md"
+        })
+      )
+    ).toContain(coreContent);
+
+    const subagentTools = buildAcademicWorkspaceTools({
+      workspace,
+      profile: DEFAULT_ACADEMIC_AGENT_PROFILES[0]!,
+      writeApprovalMode: "request-approval",
+      requestUserInput: noopUserInput,
+      allowWritingContextEdit: false
+    });
+    expect(
+      resultText(
+        await toolByName(subagentTools, "read").execute("sub-read", {
+          kind: "agents_md"
+        })
+      )
+    ).toContain(initial);
+    await expect(
+      toolByName(subagentTools, "edit").execute("sub-edit", {
+        kind: "agents_md",
+        append: "\n越权修改"
+      })
+    ).rejects.toThrow("子智能体无权修改");
+
+    const zhPrompt = buildEffectiveSystemPrompt(
+      "BASE",
+      makeRunInput(workspace, { promptLocale: "zh-CN" }),
+      ["read", "edit"]
+    );
+    expect(zhPrompt).toContain('read(kind="agents_md")');
+    expect(zhPrompt).toContain("作品上下文（`AGENTS.md`）维护规则");
+    expect(zhPrompt).toContain("一次性临时指令");
+
+    const enPrompt = buildEffectiveSystemPrompt(
+      "BASE",
+      makeRunInput(workspace, { promptLocale: "en-US" }),
+      ["read", "edit"]
+    );
+    expect(enPrompt).toContain('read(kind="agents_md")');
+    expect(enPrompt).toContain("Work context (`AGENTS.md`)");
+    expect(enPrompt).toContain("one-off single-turn instructions");
+
+    const spawnInput = makeRunInput(workspace);
+    spawnInput.writeApprovalMode = "auto-approve";
+    spawnInput.subagentDefinitions = [
+      {
+        ...DEFAULT_ACADEMIC_SUBAGENTS[0]!,
+        id: "acad_drafter",
+        enabled: true,
+        agentMode: "standard"
+      }
+    ];
+    let childRead = "";
+    let childEditError = "";
+    const spawnRuntime = handoffRuntime(spawnInput, (context, idx) => {
+      if (idx === 0) {
+        return fauxAssistantMessage(
+          fauxToolCall("read", { kind: "agents_md" })
+        );
+      }
+      if (idx === 1) {
+        childRead = JSON.stringify(context.messages.at(-1));
+        return fauxAssistantMessage(
+          fauxToolCall("edit", { kind: "agents_md", append: "\n子智能体修改" })
+        );
+      }
+      childEditError = JSON.stringify(context.messages.at(-1));
+      return fauxAssistantMessage("汇报给主智能体。");
+    });
+    await toolByName(spawnRuntime.tools, "spawn_subagent").execute(
+      "spawn-acad",
+      {
+        tasks: [{ subagent_id: "acad_drafter", task: "读取并试改学术上下文" }]
+      }
+    );
+    expect(childRead).toContain(initial);
+    expect(childEditError).toContain("子智能体无权修改");
   });
 });

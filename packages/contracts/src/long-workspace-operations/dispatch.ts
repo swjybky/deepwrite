@@ -100,5 +100,7 @@ function dispatchLongWorkspaceOperation(
     case "foreshadowingBeat.reorder":
       applyForeshadowingOperation(state, operation);
       return;
+    case "update_agents_md":
+      return;
   }
 }

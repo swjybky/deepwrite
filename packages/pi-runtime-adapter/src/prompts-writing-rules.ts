@@ -64,7 +64,12 @@ function renderChineseRules(options: WritingRulesOptions): string {
     `- delete 只做真正的删除：kind=character 删除人物卡及其文件；kind=draft_section 删除整个${unit}及其 body、state 两份文件，不接受 document，正文至少保留一个${unit}。清空人物总稿或剧情阶段的内容不是删除，用 edit 传 content="" 和 overwrite_mode=replace_all。`,
     `- 写回的内容只能是正式的人物设定、剧情成果、${prose}或状态，不混入标题、相邻${unit}、分析过程、操作说明或聊天回复。`,
     "- 阶段切换、剧情阶段排序和剧情结构删除由用户在界面完成；没有对应工具时，说明应在哪里操作，不得声称已经执行。",
-    "- create、edit、delete 不受界面当前阶段限制，可以直接操作人物、剧情、正文任一阶段的对象。"
+    "- create、edit、delete 不受界面当前阶段限制，可以直接操作人物、剧情、正文任一阶段的对象。",
+    "",
+    "【作品上下文（AGENTS.md）维护规则】",
+    "- 定位方式：用现有 read（kind=agents_md，id=agents_md）完整读取，再用现有 edit（kind=agents_md，id=agents_md）修改（不支持 meta）。子智能体只读不写，发现需长期记住的约定时向主智能体反馈。",
+    "- 写入时机：仅当用户在对话中明确提出希望本作长期记住的写作习惯、文风偏好、禁忌或创作约定时，先完整 read 当前上下文，再用 edit 将新增或更新的规则精炼合并写入 AGENTS.md，保留未要求改动的原有约定。",
+    "- 克制边界：一次性临时指令、本轮修改过程分析或作品正文不得写入 AGENTS.md。"
   ].join("\n");
 }
 
@@ -109,6 +114,11 @@ function renderEnglishRules(options: WritingRulesOptions): string {
     `- delete only performs real deletions: kind=character removes a character card and its file; kind=draft_section removes the whole ${unit} with both its body and state files, takes no document, and the manuscript must keep at least one ${unit}. Clearing the character overview or a plot stage's text is not a deletion: use edit with content="" and overwrite_mode=replace_all.`,
     `- Write back only final character design, plot results, ${prose} or state. Never mix in titles, neighboring ${unit}s, analysis, operating notes or chat replies.`,
     "- Switching stages, reordering plot stages and deleting plot structure are done by the user in the interface. Without a matching tool, tell the user where to do it; never claim it is done.",
-    "- create, edit and delete are not limited by the stage open in the interface: they can work on objects of the character, plot and manuscript stages directly."
+    "- create, edit and delete are not limited by the stage open in the interface: they can work on objects of the character, plot and manuscript stages directly.",
+    "",
+    "[Work context (AGENTS.md) rules]",
+    "- Addressing: read in full with read (kind=agents_md, id=agents_md) and update with edit (kind=agents_md, id=agents_md; meta unsupported). Subagents have read-only access and must report long-term preference updates back to the main agent.",
+    "- When to write: only when the user explicitly states writing habits, style preferences, taboos, or work-level conventions to remember long-term for this work—first read the full context, then concisely merge the rule into AGENTS.md with edit while preserving existing unrequested conventions.",
+    "- Restraint: never write one-off single-turn instructions, workflow/process analysis, or manuscript prose into AGENTS.md."
   ].join("\n");
 }

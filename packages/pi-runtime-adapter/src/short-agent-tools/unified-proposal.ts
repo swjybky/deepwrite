@@ -1,4 +1,8 @@
-import { SHORT_WORKSPACE_FILE_MAX_CHARACTERS } from "@deepwrite/contracts";
+import {
+  SHORT_WORKSPACE_FILE_MAX_CHARACTERS,
+  WRITING_CONTEXT_MAX_CHARACTERS,
+  writingContextCharacterCount
+} from "@deepwrite/contracts";
 import { draftBodyFeedback } from "./draft-feedback";
 import { trackWritingMutation } from "./settlement";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
@@ -52,6 +56,16 @@ export function formShortContentProposal(
   rawSummary: string
 ): AgentToolResult<ShortWorkspaceToolDetails> {
   if (content === target.content) return unchanged(input);
+  if (
+    target.kind === "agents_md" &&
+    writingContextCharacterCount(content) > WRITING_CONTEXT_MAX_CHARACTERS
+  ) {
+    throw new Error(
+      input.promptLocale === "en-US"
+        ? `Work context (AGENTS.md) exceeds the ${WRITING_CONTEXT_MAX_CHARACTERS}-character limit.`
+        : `作品上下文（AGENTS.md）超过 ${WRITING_CONTEXT_MAX_CHARACTERS} 字符上限。`
+    );
+  }
   if (content.length > SHORT_WORKSPACE_FILE_MAX_CHARACTERS)
     throw new Error(
       input.promptLocale === "en-US"
@@ -73,6 +87,16 @@ export function formShortContentProposal(
       [{ title: target.title, id: target.documentId, content }],
       input.promptLocale
     );
+    if (target.kind === "agents_md") {
+      return textResult(message, {
+        kind: "workspace-writing-context-mutation",
+        workspaceId: input.workspace.id,
+        stageId: "character_design",
+        text: content,
+        baseRevision,
+        summary
+      });
+    }
     if (target.kind === "character_overview" || target.kind === "plot_stage") {
       return textResult(message, {
         kind: "workspace-editor-mutation",

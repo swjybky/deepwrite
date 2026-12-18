@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, reactive, ref, watch } from "vue";
 import { systemEventCenter } from "../../events/systemEventCenter";
+import { subscribeWritingContextUpdated } from "../../composables/writingContextSync";
 import {
   ACADEMIC_BOOK_SUBTYPES,
   ACADEMIC_CITATION_STYLES,
@@ -212,6 +213,21 @@ onScopeDispose(
       }
     }
   )
+);
+
+onScopeDispose(
+  subscribeWritingContextUpdated((updatedBookId, nextContent) => {
+    if (updatedBookId !== props.bookId) return;
+    if (nextContent !== undefined) {
+      contextRequestEpoch += 1;
+      writingContext.value = nextContent;
+      contextTruncated = false;
+      writingContextLoading.value = false;
+      writingContextLoadFailed.value = false;
+    } else if (writingContext.value !== null || activeTab.value === "context") {
+      void ensureContextLoaded(true);
+    }
+  })
 );
 
 watch(

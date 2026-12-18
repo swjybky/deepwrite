@@ -36,7 +36,8 @@ const LONG_MUTATION_REVIEW_TARGET_KINDS = [
   "narrative_placement",
   "foreshadowing",
   "foreshadowing_beat",
-  "continuity_file"
+  "continuity_file",
+  "agents_md"
 ] as const;
 const LongMutationReviewTargetKindSchema = z.enum(
   LONG_MUTATION_REVIEW_TARGET_KINDS

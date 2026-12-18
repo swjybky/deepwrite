@@ -5,7 +5,9 @@ import {
   type WeMediaStageMutation
 } from "@deepwrite/contracts/renderer";
 import { bookDocumentId } from "../../data/catalogWorkspace";
+import { createShortWorkspaceContentRevision } from "@deepwrite/contracts/renderer";
 import { wm } from "../../i18n/weMedia";
+import { notifyWritingContextUpdated } from "../writingContextSync";
 import { formatError } from "../../i18n/errors";
 import type { AgentEditProposal } from "../../types/conversation";
 import { textEditDiscardSnapshot } from "../../utils/acceptedEditDiscard";
@@ -53,7 +55,10 @@ export function createWeMediaProposalLane(
     } = event.payload;
     const incoming = event.payload.target;
     const approvalMode = resolveProposalApprovalMode(conversation, event);
-    const documentId = bookDocumentId(workspaceId, incoming.stageId);
+    const documentId =
+      incoming.kind === "wemedia-writing-context-mutation"
+        ? `wemedia-context:${workspaceId}`
+        : bookDocumentId(workspaceId, incoming.stageId);
     const laneId = "wemedia:" + documentId;
     const proposals = conversation.listEditProposals(runId);
     if (proposals.some((p) => p.toolCallIds.includes(toolCallId))) return;
@@ -62,11 +67,14 @@ export function createWeMediaProposalLane(
     const merge =
       previous?.status === "pending" &&
       previous.userEditedText === undefined &&
-      prior?.kind === "wemedia-stage-mutation" &&
-      !prior.meta &&
-      incoming.kind === "wemedia-stage-mutation" &&
-      !incoming.meta &&
-      prior.text === incoming.beforeText;
+      ((prior?.kind === "wemedia-stage-mutation" &&
+        !prior.meta &&
+        incoming.kind === "wemedia-stage-mutation" &&
+        !incoming.meta &&
+        prior.text === incoming.beforeText) ||
+        (prior?.kind === "wemedia-writing-context-mutation" &&
+          incoming.kind === "wemedia-writing-context-mutation" &&
+          prior.text === incoming.beforeText));
     const target = merge
       ? {
           ...incoming,
@@ -143,7 +151,10 @@ export function createWeMediaProposalLane(
     const target = proposal.wemediaMutationTarget;
     if (!target) return;
     const { runId, id, workspaceId: bookId, documentId } = proposal;
-    const { stageId } = target;
+    const stageId =
+      target.kind === "wemedia-writing-context-mutation"
+        ? "agents_md"
+        : target.stageId;
     const update = (patch: Partial<AgentEditProposal>) =>
       conversation.updateEditProposal(runId, id, patch);
     const api = context.api()?.catalog;
@@ -157,7 +168,8 @@ export function createWeMediaProposalLane(
       const book = context.catalog.catalogBook(bookId);
       if (
         book?.bookType !== "wemedia" ||
-        context.editor.drafts.value[documentId]?.dirty
+        (target.kind !== "wemedia-writing-context-mutation" &&
+          context.editor.drafts.value[documentId]?.dirty)
       )
         throw new StageConflict();
       // Only advance an optimistic baseline through writes from this run.
@@ -193,6 +205,42 @@ export function createWeMediaProposalLane(
             ? target.text
             : "");
       let discardSnapshot: AgentEditProposal["discardSnapshot"];
+      if (target.kind === "wemedia-writing-context-mutation") {
+        const current = await api.readWritingContext({ bookId });
+        const currentRevision = createShortWorkspaceContentRevision(
+          current.content
+        );
+        if (
+          !current.truncated &&
+          currentRevision !== target.baseRevision &&
+          current.content !== content
+        ) {
+          throw new StageConflict();
+        }
+        if (content !== current.content) {
+          await api.writeWritingContext({
+            bookId,
+            content,
+            ...(current.truncated
+              ? {}
+              : { expectedRevision: target.baseRevision })
+          });
+        }
+        notifyWritingContextUpdated(bookId, content);
+        discardSnapshot = textEditDiscardSnapshot(
+          proposal,
+          false,
+          target.beforeText,
+          target.title
+        );
+        await context.catalog.loadSnapshot();
+        update({
+          status: "accepted",
+          proposedText: undefined,
+          ...(discardSnapshot ? { discardSnapshot } : {})
+        });
+        return;
+      }
       const mutate = async (mutation: WeMediaStageMutation) => {
         if (base === undefined) throw new StageConflict();
         const result = await api.mutateWeMediaStages({

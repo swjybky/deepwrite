@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  LONG_AGENTS_MD_MAX_CHARACTERS,
   LongCharacterFileIndexEntrySchema,
   LongCharacterGroupSchema,
   LongCharacterIdSchema,
@@ -9,7 +10,8 @@ import {
   LongWorldbuildingCategoryIdSchema,
   LongWorldbuildingCategorySchema,
   LongWorldbuildingItemIdSchema,
-  LongWorldbuildingItemSchema
+  LongWorldbuildingItemSchema,
+  longAgentsMdCharacterCount
 } from "../long-workspace";
 import {
   CharacterTypeUpdatePatchSchema,
@@ -152,6 +154,25 @@ export const LongWorkspaceWorldCharacterOperationSchemas = [
       type: z.literal("character.reorder"),
       group: LongCharacterGroupSchema,
       orderedIds: uniqueIdArray(LongCharacterIdSchema, "character reorder id")
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("update_agents_md"),
+      content: z
+        .string()
+        .max(LONG_AGENTS_MD_MAX_CHARACTERS * 2)
+        .refine(
+          (value) =>
+            longAgentsMdCharacterCount(value) <= LONG_AGENTS_MD_MAX_CHARACTERS,
+          {
+            message: `Long AGENTS.md exceeds ${LONG_AGENTS_MD_MAX_CHARACTERS} characters.`
+          }
+        ),
+      expectedSha256: z
+        .string()
+        .regex(/^[0-9a-f]{64}$/)
+        .optional()
     })
     .strict()
 ] as const;

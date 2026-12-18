@@ -1,4 +1,5 @@
 import { bookBindingsTarget } from "../stores/bookBindingsDialog";
+import { notifyWritingContextUpdated } from "./writingContextSync";
 import {
   createEnvelope,
   createShortWorkspaceContentRevision
@@ -843,5 +844,28 @@ describe("useLongBookLifecycleCoordinator", () => {
     expect(completion.succeed).toHaveBeenCalledOnce();
     expect(completion.fail).not.toHaveBeenCalled();
     expect(test.api.applyOperations).not.toHaveBeenCalled();
+  });
+
+  it("refreshes open structureAgentsMd immediately when writingContextSync emits a long update", async () => {
+    const test = createHarness();
+    await test.coordinator.handleLongBookAction(bookAction("manage-structure"));
+    expect(test.state.structureAgentsMd.value).toBe("# 长篇上下文");
+
+    notifyWritingContextUpdated(BOOK_A, "# 长篇上下文\n\n每章保持单视角。");
+    expect(test.state.structureAgentsMd.value).toBe(
+      "# 长篇上下文\n\n每章保持单视角。"
+    );
+
+    vi.mocked(test.api.readAgentsMd).mockResolvedValueOnce({
+      bookId: BOOK_A,
+      content: "# 长篇上下文\n\n重载后恢复。",
+      truncated: false
+    });
+    notifyWritingContextUpdated(BOOK_A);
+    await flushMicrotasks();
+    expect(test.state.structureAgentsMd.value).toBe(
+      "# 长篇上下文\n\n重载后恢复。"
+    );
+    await test.coordinator.dispose();
   });
 });

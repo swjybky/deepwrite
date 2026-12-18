@@ -69,6 +69,7 @@ import {
 } from "./proposal-coordinator/long-file-proposal-batches";
 import { previewLongProposalImpact } from "./proposal-coordinator/long-impact-approval";
 import { createLongWorldbuildingProposalLane } from "./proposal-coordinator/long-worldbuilding-lane";
+import { notifyWritingContextUpdated } from "./writingContextSync";
 import { createPlotStructureProposalLane } from "./proposal-coordinator/plot-structure-lane";
 import { createProposalQueue } from "./proposal-coordinator/queue";
 import {
@@ -939,6 +940,7 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
 
   function canReviewAgentEditDuringRun(proposal: AgentEditProposal): boolean {
     return (
+      Boolean(proposal.writingContextTarget) ||
       Boolean(proposal.manualRevisionExperienceTarget) ||
       Boolean(proposal.libraryStructureTarget) ||
       Boolean(proposal.wemediaMutationTarget) ||
@@ -1719,6 +1721,88 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
             sectionId: mutationTarget.sectionId,
             title: mutationTarget.title
           }
+        }
+      });
+      return;
+    }
+
+    if (mutationTarget?.kind === "writing-context") {
+      const book = catalogBook(event.payload.workspaceId);
+      if (
+        !book ||
+        book.bookType === "wemedia" ||
+        book.bookType === "academic"
+      ) {
+        failToolStaging(
+          sourceConversation,
+          event,
+          t(
+            "proposalCoordinator.theTargetManuscriptIsNotWritableThisAgentChange"
+          )
+        );
+        return;
+      }
+      const currentApi = api();
+      if (!currentApi) {
+        failToolStaging(
+          sourceConversation,
+          event,
+          t("short.theDesktopFileServiceIsUnavailable")
+        );
+        return;
+      }
+      let currentContent = "";
+      try {
+        const result = await currentApi.catalog.readWritingContext({
+          bookId: event.payload.workspaceId
+        });
+        currentContent = result.content;
+      } catch (error) {
+        if (proposalQueue.isDisposed()) return;
+        failToolStaging(
+          sourceConversation,
+          event,
+          formatError(
+            error,
+            t("proposalCoordinator.failedToReadWritingContext")
+          ),
+          "error"
+        );
+        return;
+      }
+      if (
+        proposalQueue.isDisposed() ||
+        !isShortProposalConversationActive(
+          context,
+          sourceConversation,
+          event.payload.sessionId
+        )
+      ) {
+        return;
+      }
+      const writingContextId = `writing-context:${event.payload.workspaceId}`;
+      const writingContextTitle = t("proposalCoordinator.writingContext");
+      stageTextMutationProposal(event, sourceConversation, runApprovalMode, {
+        laneDocumentId: writingContextId,
+        documentId: writingContextId,
+        title: writingContextTitle,
+        resolveMutationBaseText: (existing) =>
+          existing?.proposedText !== undefined
+            ? existing.proposedText
+            : currentContent,
+        resolveDiffBaseText: () => currentContent,
+        noChangesBaseline: currentContent,
+        staleCheckTarget: {
+          id: writingContextId,
+          content: currentContent
+        },
+        discardSnapshotTarget: {
+          beforeText: () => currentContent,
+          beforeTitle: writingContextTitle
+        },
+        markExistingConflictOnMutationError: "if-active",
+        extra: {
+          writingContextTarget: { bookId: event.payload.workspaceId }
         }
       });
       return;
@@ -3641,6 +3725,16 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
       );
       return;
     }
+    if (proposal.writingContextTarget) {
+      await acceptWritingContextProposal(
+        conversation,
+        request,
+        proposal,
+        automatic,
+        reserved
+      );
+      return;
+    }
 
     if (proposal.provisionalExpertSection) {
       const parsedDocumentId = parseCatalogDraftDocumentId(proposal.documentId);
@@ -4198,6 +4292,178 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
       }
     } finally {
       setAgentEditDocumentAccepting(target.id, false);
+      setAgentEditWorkspaceAccepting(proposal.workspaceId, false);
+    }
+  }
+
+  async function acceptWritingContextProposal(
+    conversation: AgentConversationController,
+    request: AgentEditReviewRequest,
+    proposal: AgentEditProposal,
+    automatic: boolean,
+    reserved = false
+  ): Promise<void> {
+    if (isProposalSettledOrUnreserved(proposal, reserved)) return;
+    const contextTarget = proposal.writingContextTarget;
+    if (!contextTarget) return;
+    const currentApi = api();
+    if (!currentApi) {
+      failProposal(
+        conversation,
+        request,
+        "error",
+        t("short.theDesktopFileServiceIsUnavailable")
+      );
+      return;
+    }
+    if (typeof proposal.proposedText !== "string") {
+      failProposal(
+        conversation,
+        request,
+        "error",
+        t(
+          "proposalCoordinator.thePendingChangesAreMissingTheCompleteRevisedText"
+        )
+      );
+      return;
+    }
+    if (acceptingAgentEditWorkspaceIds.value.has(proposal.workspaceId)) {
+      conversation.updateEditProposal(request.runId, request.proposalId, {
+        status: "pending",
+        statusMessage: automatic
+          ? t("proposalCoordinator.waitingForYourSaveToFinish")
+          : t("proposalCoordinator.otherEditsToThisProjectAreBeingSavedWait")
+      });
+      if (!automatic) {
+        uiMessage.info(
+          t("proposalCoordinator.otherEditsToThisProjectAreBeingSavedWait")
+        );
+      }
+      return;
+    }
+
+    const writingContextId = `writing-context:${contextTarget.bookId}`;
+    const proposedText = proposal.proposedText;
+    setAgentEditDocumentAccepting(writingContextId, true);
+    setAgentEditWorkspaceAccepting(proposal.workspaceId, true);
+    try {
+      const current = await currentApi.catalog.readWritingContext({
+        bookId: contextTarget.bookId
+      });
+      const currentRevision = createShortWorkspaceContentRevision(
+        current.content
+      );
+      if (current.content === proposedText) {
+        agentWrittenRevisions.set(
+          writingContextId,
+          createShortWorkspaceContentRevision(proposedText)
+        );
+        notifyWritingContextUpdated(contextTarget.bookId, proposedText);
+        conversation.updateEditProposal(request.runId, request.proposalId, {
+          status: "accepted",
+          proposedText: undefined,
+          statusMessage: t(
+            "proposalCoordinator.theseEditsAreAlreadyInTheLocalMarkdownFile2"
+          )
+        });
+        if (!automatic) {
+          uiMessage.success(
+            t("proposalCoordinator.theAgentEditsAreAlreadySavedInTheLocal")
+          );
+        }
+        return;
+      }
+
+      const acceptBase = resolveTextProposalAcceptBase(
+        proposal,
+        current.content,
+        agentWrittenRevisions.get(writingContextId)
+      );
+      if (acceptBase.kind === "stale") {
+        holdStaleTextProposal(
+          conversation,
+          request.runId,
+          proposal,
+          current.content,
+          acceptBase.currentRevision
+        );
+        return;
+      }
+
+      conversation.updateEditProposal(request.runId, request.proposalId, {
+        status: "accepting",
+        statusMessage: automatic
+          ? t(
+              "proposalCoordinator.automaticallyApprovingAndSavingToLocalMarkdown"
+            )
+          : t("proposalCoordinator.savingToLocalMarkdown"),
+        ...(acceptBase.overwrite
+          ? {
+              discardSnapshot: {
+                ...proposal.discardSnapshot,
+                beforeText: current.content,
+                beforeTitle: proposal.title
+              }
+            }
+          : {})
+      });
+      const expectedRevision = current.truncated ? undefined : currentRevision;
+      await currentApi.catalog.writeWritingContext({
+        bookId: contextTarget.bookId,
+        content: proposedText,
+        ...(expectedRevision === undefined ? {} : { expectedRevision })
+      });
+      agentWrittenRevisions.set(
+        writingContextId,
+        createShortWorkspaceContentRevision(proposedText)
+      );
+      notifyWritingContextUpdated(contextTarget.bookId, proposedText);
+      conversation.updateEditProposal(request.runId, request.proposalId, {
+        status: "accepted",
+        proposedText: undefined,
+        ...(acceptBase.overwrite
+          ? resolvedStaleBase(proposal, "overwrote")
+          : {}),
+        statusMessage: t("proposalCoordinator.writingContextSaved", {
+          value: automatic
+            ? t("proposalCoordinator.automaticallyApprovedAnd")
+            : t("proposalCoordinator.acceptedAnd")
+        })
+      });
+      if (!automatic) {
+        uiMessage.success(t("proposalCoordinator.agentEditsAcceptedAndSaved"));
+      }
+    } catch (error: unknown) {
+      const conflict = isCatalogConflict(error);
+      if (conflict) {
+        const latest = await currentApi.catalog
+          .readWritingContext({ bookId: contextTarget.bookId })
+          .catch(() => undefined);
+        if (latest) {
+          holdStaleTextProposal(
+            conversation,
+            request.runId,
+            proposal,
+            latest.content,
+            createShortWorkspaceContentRevision(latest.content)
+          );
+          return;
+        }
+      }
+      const message = conflict
+        ? t("proposalCoordinator.writingContextUpdatedElsewhere")
+        : formatError(
+            error,
+            t("proposalCoordinator.couldNotSaveTheAgentEditsTheOriginalText")
+          );
+      conversation.updateEditProposal(request.runId, request.proposalId, {
+        status: conflict ? "conflict" : "error",
+        statusMessage: message
+      });
+      if (conflict) uiMessage.warning(message);
+      else uiMessage.error(message);
+    } finally {
+      setAgentEditDocumentAccepting(writingContextId, false);
       setAgentEditWorkspaceAccepting(proposal.workspaceId, false);
     }
   }

@@ -46,13 +46,15 @@ export const LONG_ENTITY_KINDS = [
   "event_connection",
   "narrative_placement",
   "foreshadowing",
-  "foreshadowing_beat"
+  "foreshadowing_beat",
+  "agents_md"
 ] as const;
 export type LongEntityKind = (typeof LONG_ENTITY_KINDS)[number];
 
 /** Fixed singletons are matched before prefix parsing. */
 export const LONG_BOOK_LINE_ID = "book_line" as const;
 export const LONG_CHARACTER_OVERVIEW_ID = "character_overview" as const;
+export const LONG_AGENTS_MD_ID = "agents_md" as const;
 
 const ID_PREFIX_TO_KIND: Readonly<Record<string, LongEntityKind>> = {
   world: "worldbuilding_category",
@@ -83,7 +85,8 @@ export const LONG_ENTITY_KIND_LABELS: Record<LongEntityKind, string> = {
   event_connection: "事件连接",
   narrative_placement: "叙事落点",
   foreshadowing: "伏笔线",
-  foreshadowing_beat: "伏笔触点"
+  foreshadowing_beat: "伏笔触点",
+  agents_md: "长篇写作上下文"
 };
 
 /** State/history map to the latest committed chapter unless a chapter is given. */
@@ -171,12 +174,16 @@ const ENTITY_KIND_STAGES: Record<LongEntityKind, LongStage> = {
   event_connection: "plot",
   narrative_placement: "plot",
   foreshadowing: "plot",
-  foreshadowing_beat: "plot"
+  foreshadowing_beat: "plot",
+  agents_md: "worldbuilding"
 };
 
 export function longEntityKindForId(id: string): LongEntityKind | undefined {
   if (id === LONG_BOOK_LINE_ID) return "book_line";
   if (id === LONG_CHARACTER_OVERVIEW_ID) return "character_overview";
+  const normalized = id.trim().toLowerCase();
+  if (normalized === LONG_AGENTS_MD_ID || normalized === "agents.md")
+    return "agents_md";
   const separator = id.indexOf("_");
   if (separator <= 0 || separator === id.length - 1) return undefined;
   return ID_PREFIX_TO_KIND[id.slice(0, separator)];

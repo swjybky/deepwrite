@@ -468,6 +468,9 @@ export type AgentRuntimeEvent =
                 ShortWorkspaceToolDetails,
                 { kind: "workspace-plot-structure-mutation" }
               >["mutation"];
+            }
+          | {
+              kind: "writing-context";
             };
         baseRevision: string;
         summary: string;

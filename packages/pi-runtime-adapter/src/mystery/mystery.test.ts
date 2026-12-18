@@ -1,10 +1,11 @@
 import { experienceExecutor } from "../manual-revision.test-support";
 import { handoffRuntime } from "../subagent-workspace-handoff.test-support";
 import { resultText, toolByName } from "../short-agent-tools.test-support";
-import { fauxAssistantMessage } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import { describe, expect, it, vi } from "vitest";
 import { validateToolArguments, type JsonValue } from "@earendil-works/pi-ai";
 import {
+  MYSTERY_AGENTS_MD_MAX_CHARACTERS,
   buildEmptyMysteryWorkspaceIndex,
   createDefaultMysteryTruthDocuments,
   getDefaultMysteryAgentProfile,
@@ -473,5 +474,237 @@ describe("mystery pi-runtime-adapter", () => {
       "pure-bare"
     );
     expect(bareTools).toEqual([]);
+  });
+
+  it("reads/edits AGENTS.md for main mystery agent, enforces limit and subagent read-only boundary, and renders prompt rules", async () => {
+    const manifest = sampleManifest("second");
+    const index = buildEmptyMysteryWorkspaceIndex(manifest);
+    const initialAgentsMd = "# 剧本杀上下文\n\n保持冷峻悬疑语调。";
+    index.agentsMdRevision = mysteryTextRevision(initialAgentsMd);
+    const docs = new Map<string, string>([["agents_md", initialAgentsMd]]);
+    const executor = vi.fn(async (cmd) => {
+      if (cmd.type === "mystery.getWorkspaceIndex") {
+        return {
+          status: "accepted" as const,
+          requestId: cmd.id,
+          payload: { bookId: manifest.id, workspaceIndex: index }
+        };
+      }
+      if (cmd.type === "mystery.readDocument") {
+        const key =
+          cmd.payload.target.kind === "agents_md"
+            ? "agents_md"
+            : cmd.payload.target.kind;
+        const content = docs.get(key) ?? "";
+        return {
+          status: "accepted" as const,
+          requestId: cmd.id,
+          payload: {
+            bookId: manifest.id,
+            target: cmd.payload.target,
+            content,
+            totalCharacters: Array.from(content).length,
+            offset: 0,
+            hasMore: false,
+            revision: mysteryTextRevision(content),
+            updatedAt: manifest.updatedAt
+          }
+        };
+      }
+      if (cmd.type === "mystery.previewOperations") {
+        return {
+          status: "accepted" as const,
+          requestId: cmd.id,
+          payload: { workspaceIndex: index, structureChanges: [] }
+        };
+      }
+      throw new Error(`Unexpected cmd: ${cmd.type}`);
+    });
+
+    const profile = getDefaultMysteryAgentProfile("mystery");
+    const workspace = {
+      bookId: manifest.id,
+      title: manifest.title,
+      genre: manifest.genre,
+      activeAgentId: "mystery" as const,
+      focus: { stage: "scripts" as const },
+      workspaceIndex: index
+    };
+    const mainTools = buildMysteryWorkspaceTools({
+      workspace,
+      profile,
+      sessionId: "sess_m",
+      runId: "run_m",
+      writeApprovalMode: "request-approval",
+      executor,
+      requestUserInput: async () => ({
+        sessionId: "sess_m",
+        runId: "run_m",
+        requestId: "req_m",
+        answers: [],
+        skipped: true
+      })
+    });
+    expect(mainTools.map((t) => t.name)).toEqual([
+      "read",
+      "search",
+      "create",
+      "edit",
+      "delete",
+      "query_linked_material_entries",
+      "load_skill",
+      "ask_user_question"
+    ]);
+
+    const mainRead = toolByName(mainTools, "read");
+    const mainEdit = toolByName(mainTools, "edit");
+    expect(
+      resultText(await mainRead.execute("m-read", { kind: "agents_md" }))
+    ).toContain("保持冷峻悬疑语调");
+
+    await expect(
+      mainEdit.execute("m-too-long", {
+        kind: "agents_md",
+        content: "谜".repeat(MYSTERY_AGENTS_MD_MAX_CHARACTERS + 1),
+        overwrite_mode: "replace_all"
+      })
+    ).rejects.toThrow(String(MYSTERY_AGENTS_MD_MAX_CHARACTERS));
+
+    const updated = await mainEdit.execute("m-edit", {
+      kind: "agents_md",
+      replacements: [
+        {
+          original_text: "保持冷峻悬疑语调。",
+          new_text: "每幕至少埋一处时间线误导。"
+        }
+      ],
+      summary: "记录剧本杀长期偏好"
+    });
+    expect(updated.details).toMatchObject({
+      kind: "mystery-mutation-proposal",
+      batch: {
+        documentWrites: [
+          expect.objectContaining({
+            target: { kind: "agents_md" },
+            content: "# 剧本杀上下文\n\n每幕至少埋一处时间线误导。"
+          })
+        ]
+      }
+    });
+
+    const childTools = buildMysteryWorkspaceTools({
+      workspace,
+      profile,
+      sessionId: "sess_c",
+      runId: "run_c",
+      writeApprovalMode: "request-approval",
+      allowWritingContextEdit: false,
+      executor,
+      requestUserInput: async () => ({
+        sessionId: "sess_c",
+        runId: "run_c",
+        requestId: "req_c",
+        answers: [],
+        skipped: true
+      })
+    });
+    expect(
+      resultText(
+        await toolByName(childTools, "read").execute("c-read", {
+          kind: "agents_md"
+        })
+      )
+    ).toContain("保持冷峻悬疑语调");
+    await expect(
+      toolByName(childTools, "edit").execute("c-edit", {
+        kind: "agents_md",
+        content: "子智能体试图改写",
+        overwrite_mode: "replace_all"
+      })
+    ).rejects.toThrow("子智能体无权修改");
+
+    let subagentRead = "";
+    let subagentEditError = "";
+    const spawnRuntime = handoffRuntime(
+      {
+        sessionId: "sess_spawn_m",
+        runId: "run_spawn_m",
+        prompt: "检查上下文",
+        writeApprovalMode: "auto-approve",
+        mysteryAgentProfile: profile,
+        mysteryCommandExecutor: executor,
+        workspaceContext: { mysteryWorkspace: workspace },
+        subagentDefinitions: [
+          {
+            id: "mystery_helper",
+            name: "线索梳理",
+            description: "辅助整理",
+            systemPrompt: "协助分析。",
+            enabled: true,
+            modelMode: "inherit",
+            agentMode: "standard"
+          }
+        ]
+      },
+      (context, idx) => {
+        if (idx === 0) {
+          return fauxAssistantMessage(
+            fauxToolCall("read", { kind: "agents_md" })
+          );
+        }
+        if (idx === 1) {
+          subagentRead = JSON.stringify(context.messages.at(-1));
+          return fauxAssistantMessage(
+            fauxToolCall("edit", {
+              kind: "agents_md",
+              content: "子智能体试图覆盖",
+              overwrite_mode: "replace_all"
+            })
+          );
+        }
+        subagentEditError = JSON.stringify(context.messages.at(-1));
+        return fauxAssistantMessage("汇报主智能体。");
+      }
+    );
+    await toolByName(spawnRuntime.tools, "spawn_subagent").execute(
+      "spawn-mys",
+      {
+        tasks: [{ subagent_id: "mystery_helper", task: "读取并尝试改写上下文" }]
+      }
+    );
+    expect(subagentRead).toContain("保持冷峻悬疑语调");
+    expect(subagentEditError).toContain("子智能体无权修改");
+
+    const zhPrompt = buildEffectiveSystemPrompt(
+      "BASE",
+      {
+        runId: "r_zh",
+        sessionId: "s_zh",
+        prompt: "记录偏好",
+        promptLocale: "zh-CN",
+        mysteryAgentProfile: profile,
+        workspaceContext: { mysteryWorkspace: workspace }
+      },
+      ["read", "edit"]
+    );
+    expect(zhPrompt).toContain("作品上下文（AGENTS.md）维护规则");
+    expect(zhPrompt).toContain('read(kind="agents_md")');
+    expect(zhPrompt).toContain("一次性临时指令");
+
+    const enPrompt = buildEffectiveSystemPrompt(
+      "BASE",
+      {
+        runId: "r_en",
+        sessionId: "s_en",
+        prompt: "Remember rule",
+        promptLocale: "en-US",
+        mysteryAgentProfile: profile,
+        workspaceContext: { mysteryWorkspace: workspace }
+      },
+      ["read", "edit"]
+    );
+    expect(enPrompt).toContain("Work context (AGENTS.md) rules");
+    expect(enPrompt).toContain('read(kind="agents_md")');
+    expect(enPrompt).toContain("one-off instructions");
   });
 });

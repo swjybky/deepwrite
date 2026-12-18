@@ -176,6 +176,26 @@ describe("Antigravity permission gate", () => {
         args: { documentId: "plot" }
       })
     ).toEqual({ name: "read", args: { documentId: "plot" } });
+    const contextEdit = dispatched({
+      ServerName: "deepwrite_work",
+      ToolName: "edit",
+      Arguments: JSON.stringify({
+        kind: "agents_md",
+        id: "agents_md",
+        content: "# 长期约定\n\n少用感叹号。",
+        overwrite_mode: "replace_all"
+      })
+    });
+    expect(
+      await antigravityPermissionReason(
+        cwd,
+        contextEdit,
+        new Set(["mcp_deepwrite_read", "mcp_deepwrite_edit"])
+      )
+    ).toBeUndefined();
+    expect(
+      await gate({ kind: "edit", rawInput: { Path: "AGENTS.md" } })
+    ).toBeTruthy();
     for (const input of [
       { ServerName: "other", ToolName: "read", Arguments: {} },
       { ServerName: "deepwrite", ToolName: "unregistered", Arguments: {} },

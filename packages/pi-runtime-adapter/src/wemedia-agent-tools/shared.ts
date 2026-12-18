@@ -3,6 +3,8 @@ import {
   parseBookImageLine,
   WeMediaMutationTargetSchema,
   WEMEDIA_STAGE_MAX_COUNT,
+  WRITING_CONTEXT_MAX_CHARACTERS,
+  writingContextCharacterCount,
   type AgentWriteApprovalResponse,
   type WeMediaAgentProfile,
   type WeMediaMutationTarget,
@@ -37,6 +39,7 @@ export interface BuildWeMediaWorkspaceToolsInput extends Pick<
   writingReader?: WeMediaWritingReader | undefined;
   subagentRunId?: string;
   sharedState?: WeMediaWorkspaceToolSharedState;
+  allowWritingContextEdit?: boolean | undefined;
 }
 
 export interface WeMediaWorkspaceToolSharedState {
@@ -72,6 +75,7 @@ function metrics(content: string) {
 }
 
 function apply(stages: WeMediaStageSummary[], target: WeMediaMutationTarget) {
+  if (target.kind === "wemedia-writing-context-mutation") return;
   const id = target.stageId;
   const index = stages.findIndex((stage) => stage.id === id);
   if (target.kind === "wemedia-stage-creation") {
@@ -114,11 +118,24 @@ export function currentWeMediaWorkspace(
   state: WeMediaWorkspaceToolSharedState
 ) {
   const stages = [...state.saved.stages];
-  for (const { target } of state.pending) apply(stages, target);
+  let agentsMd = state.saved.agentsMd;
+  let agentsMdRevision =
+    state.saved.agentsMdRevision ??
+    createShortWorkspaceContentRevision(agentsMd);
+  for (const { target } of state.pending) {
+    if (target.kind === "wemedia-writing-context-mutation") {
+      agentsMd = target.text;
+      agentsMdRevision = createShortWorkspaceContentRevision(target.text);
+    } else {
+      apply(stages, target);
+    }
+  }
   const { activeStageId, ...saved } = state.saved;
   return {
     ...saved,
     stages,
+    agentsMd,
+    agentsMdRevision,
     ...(stages.some((stage) => stage.id === activeStageId)
       ? { activeStageId }
       : {})
@@ -131,24 +148,39 @@ export function settleWeMediaMutations(
   response?: AgentWriteApprovalResponse
 ) {
   const stages = state.saved.stages.map((stage) => ({ ...stage }));
+  let agentsMd = state.saved.agentsMd;
+  let agentsMdRevision =
+    state.saved.agentsMdRevision ??
+    createShortWorkspaceContentRevision(agentsMd);
   state.pending = state.pending.filter(({ toolCallId, target }) => {
     if (!ids.includes(toolCallId)) return true;
     const result = response?.items.find((item) =>
       item.toolCallIds?.includes(toolCallId)
     );
     if (result?.status !== "saved") return false;
-    apply(stages, target);
-    if (result.edited) {
-      const stage = stages.find((item) => item.id === target.stageId);
-      if (stage) {
-        if (result.editedText === undefined || result.editedTextTruncated)
-          delete stage.content;
-        else Object.assign(stage, metrics(result.editedText));
+    if (target.kind === "wemedia-writing-context-mutation") {
+      const nextText =
+        result.edited &&
+        result.editedText !== undefined &&
+        !result.editedTextTruncated
+          ? result.editedText
+          : target.text;
+      agentsMd = nextText;
+      agentsMdRevision = createShortWorkspaceContentRevision(nextText);
+    } else {
+      apply(stages, target);
+      if (result.edited) {
+        const stage = stages.find((item) => item.id === target.stageId);
+        if (stage) {
+          if (result.editedText === undefined || result.editedTextTruncated)
+            delete stage.content;
+          else Object.assign(stage, metrics(result.editedText));
+        }
       }
     }
     return false;
   });
-  state.saved = { ...state.saved, stages };
+  state.saved = { ...state.saved, stages, agentsMd, agentsMdRevision };
   state.refresh = true;
 }
 
@@ -171,6 +203,25 @@ export async function refreshWorkspace(
   } = await input.writingReader.index(signal);
   state.saved = { ...index, activeStageId: input.workspace.activeStageId };
   state.refresh = false;
+}
+
+export function agentsMdFile(
+  { state, english }: ToolContext,
+  range?: { offset: number; limit: number }
+) {
+  const { agentsMd, agentsMdRevision } = currentWeMediaWorkspace(state);
+  const content = range
+    ? agentsMd.slice(range.offset, range.offset + range.limit)
+    : agentsMd;
+  return {
+    id: "agents_md" as const,
+    title: english
+      ? "Work context (AGENTS.md)"
+      : "自媒体写作上下文（AGENTS.md）",
+    content,
+    length: agentsMd.length,
+    revision: agentsMdRevision
+  };
 }
 
 export async function stageFile(
@@ -249,41 +300,58 @@ export function propose(
   const target = WeMediaMutationTargetSchema.parse(raw);
   const { stages, projectRevision, existingImagePaths } =
     currentWeMediaWorkspace(state);
-  const creating = target.kind === "wemedia-stage-creation";
-  const editing = target.kind === "wemedia-stage-mutation";
-  if (creating && stages.length >= WEMEDIA_STAGE_MAX_COUNT)
-    throw new Error(
-      english
-        ? "At most 16 stages are allowed."
-        : "自媒体文最多支持 16 个阶段。"
-    );
-  const title = creating
-    ? target.title
-    : editing
-      ? target.meta?.title
-      : undefined;
-  const normalized = (s: string) => s.trim().normalize("NFKC").toLowerCase();
-  if (
-    title &&
-    stages.some(
-      (stage) =>
-        stage.id !== target.stageId &&
-        normalized(stage.title) === normalized(title)
+  if (target.kind === "wemedia-writing-context-mutation") {
+    if (
+      writingContextCharacterCount(target.text) > WRITING_CONTEXT_MAX_CHARACTERS
+    ) {
+      throw new Error(
+        english
+          ? `Work context (AGENTS.md) exceeds the ${WRITING_CONTEXT_MAX_CHARACTERS}-character limit.`
+          : `自媒体写作上下文（AGENTS.md）超过 ${WRITING_CONTEXT_MAX_CHARACTERS} 字符上限。`
+      );
+    }
+  } else {
+    const creating = target.kind === "wemedia-stage-creation";
+    const editing = target.kind === "wemedia-stage-mutation";
+    if (creating && stages.length >= WEMEDIA_STAGE_MAX_COUNT)
+      throw new Error(
+        english
+          ? "At most 16 stages are allowed."
+          : "自媒体文最多支持 16 个阶段。"
+      );
+    const title = creating
+      ? target.title
+      : editing
+        ? target.meta?.title
+        : undefined;
+    const normalized = (s: string) => s.trim().normalize("NFKC").toLowerCase();
+    if (
+      title &&
+      stages.some(
+        (stage) =>
+          stage.id !== target.stageId &&
+          normalized(stage.title) === normalized(title)
+      )
     )
-  )
-    throw new Error(english ? "Duplicate stage title." : "阶段名称重复。");
-  if (creating || editing)
-    validateImages(
-      creating ? "" : target.beforeText,
-      creating ? target.content : target.text,
-      existingImagePaths,
-      english
-    );
+      throw new Error(english ? "Duplicate stage title." : "阶段名称重复。");
+    if (creating || editing)
+      validateImages(
+        creating ? "" : target.beforeText,
+        creating ? target.content : target.text,
+        existingImagePaths,
+        english
+      );
+  }
   const verb = {
     "wemedia-stage-creation": english ? "Create" : "新建",
     "wemedia-stage-mutation": english ? "Edit" : "修改",
-    "wemedia-stage-deletion": english ? "Delete" : "删除"
+    "wemedia-stage-deletion": english ? "Delete" : "删除",
+    "wemedia-writing-context-mutation": english ? "Edit" : "修改"
   }[target.kind];
+  const targetId =
+    target.kind === "wemedia-writing-context-mutation"
+      ? "agents_md"
+      : target.stageId;
   const description =
     summary?.trim().slice(0, 1000) || `${verb} ${target.title}`;
   const note =
@@ -303,7 +371,7 @@ export function propose(
   });
   return {
     content: [
-      { type: "text", text: `${description} (id=${target.stageId}) ${note}` }
+      { type: "text", text: `${description} (id=${targetId}) ${note}` }
     ],
     details: {
       kind: "wemedia-workspace-mutation",

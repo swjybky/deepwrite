@@ -6,6 +6,7 @@ import {
 import { getCurrentScope, onScopeDispose, ref, watch, type Ref } from "vue";
 import { systemEventCenter } from "../events/systemEventCenter";
 import { formatError, getErrorCode } from "../i18n/errors";
+import { subscribeWritingContextUpdated } from "./writingContextSync";
 
 const t = createScopedTranslator("workspace.writingContextCoordinator");
 
@@ -83,7 +84,25 @@ export function useWritingContextCoordinator(
       }
     }
   );
-  if (getCurrentScope()) onScopeDispose(unsubscribe);
+  const unsubscribeContextUpdated = subscribeWritingContextUpdated(
+    (updatedBookId, nextContent) => {
+      if (updatedBookId !== options.bookId.value) return;
+      if (nextContent !== undefined) {
+        requestEpoch += 1;
+        content.value = nextContent;
+        truncated = false;
+        loading.value = false;
+      } else {
+        void load(updatedBookId);
+      }
+    }
+  );
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      unsubscribe();
+      unsubscribeContextUpdated();
+    });
+  }
 
   async function save(
     nextContent: string,

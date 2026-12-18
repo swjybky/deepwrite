@@ -79,6 +79,7 @@ const ZH_CN_MESSAGES = {
   labelDeleteFiles: "删除文件",
   labelLedgerCleanup: "连续性台账",
   labelLayoutSettings: "界面布局",
+  labelWorkContext: "作品上下文",
   companionChapterFiles: "正文、人物状态、交接、伏笔变化（空白模板）",
   companionCharacterFiles: "核心档案、人物关系（空白模板）",
   companionContinuityWorld: "本章世界观揭露档案",
@@ -113,6 +114,7 @@ const ZH_CN_MESSAGES = {
   kindBookLine: "全书故事线",
   kindCharacterOverview: "人物概览",
   kindContinuityFile: "连续性文件",
+  kindAgentsMd: "长篇写作上下文",
   connBefore: "早于",
   connSameTime: "同时",
   connOverlaps: "交叠",
@@ -228,6 +230,7 @@ const EN_US_MESSAGES: Record<ChangeMessageKey, string> = {
   labelDeleteFiles: "Delete Files",
   labelLedgerCleanup: "Ledger Cleanup",
   labelLayoutSettings: "Layout Settings",
+  labelWorkContext: "Work Context",
   companionChapterFiles:
     "Body, character state, handoff & foreshadowing (blank)",
   companionCharacterFiles: "Core profile & relationships (blank)",
@@ -263,6 +266,7 @@ const EN_US_MESSAGES: Record<ChangeMessageKey, string> = {
   kindBookLine: "Book Storyline",
   kindCharacterOverview: "Character Overview",
   kindContinuityFile: "Continuity File",
+  kindAgentsMd: "Novel Work Context",
   connBefore: "Before",
   connSameTime: "Simultaneous",
   connOverlaps: "Overlaps",
@@ -456,7 +460,8 @@ const TARGET_KIND_KEYS: Record<
   "worldbuilding-item": "kindWorldbuildingItem",
   book_line: "kindBookLine",
   character_overview: "kindCharacterOverview",
-  continuity_file: "kindContinuityFile"
+  continuity_file: "kindContinuityFile",
+  agents_md: "kindAgentsMd"
 };
 
 function labelFromMap(
@@ -1446,6 +1451,10 @@ function operationRows(
     }
     case "featureSettings.update": {
       push(t("labelLayoutSettings"), entityKindLabel("layout"));
+      break;
+    }
+    case "update_agents_md": {
+      push(t("labelWorkContext"), entityKindLabel("agents_md"));
       break;
     }
     default: {

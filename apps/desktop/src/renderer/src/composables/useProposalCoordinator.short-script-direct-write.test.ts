@@ -1,5 +1,11 @@
-import { createShortWorkspaceContentRevision as revision } from "@deepwrite/contracts";
+import {
+  createEnvelope,
+  createShortWorkspaceContentRevision as revision,
+  type WorkspaceEditorMutationEventEnvelope
+} from "@deepwrite/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { effectScope, ref } from "vue";
+import { useWritingContextCoordinator } from "./useWritingContextCoordinator";
 import {
   BOOK_ID,
   DOCUMENT_ID,
@@ -195,6 +201,149 @@ describe("short/script agent direct document writes", () => {
       expect(fixture.markToolConflict).not.toHaveBeenCalled();
 
       await fixture.coordinator.dispose();
+    }
+  );
+
+  it.each(["short", "script"] as const)(
+    "%s stages, accepts, syncs open panel, and discards writing-context proposals",
+    async (bookType) => {
+      const initialContext = `# ${bookType} 上下文\n\n保持冷峻句式。`;
+      const proposedContext = `# ${bookType} 上下文\n\n保持冷峻句式。\n对话尽量少用修饰词。`;
+      let diskContext = initialContext;
+      const readWritingContext = vi.fn(
+        async ({ bookId }: { bookId: string }) => ({
+          bookId,
+          workspaceType: bookType,
+          content: diskContext,
+          truncated: false
+        })
+      );
+      const writeWritingContext = vi.fn(
+        async (input: {
+          bookId: string;
+          content: string;
+          expectedRevision?: string;
+        }) => {
+          if (
+            input.expectedRevision !== undefined &&
+            input.expectedRevision !== revision(diskContext)
+          ) {
+            throw Object.assign(new Error("conflict"), {
+              code: "catalog.conflict"
+            });
+          }
+          diskContext = input.content;
+          return {
+            bookId: input.bookId,
+            workspaceType: bookType,
+            content: input.content,
+            truncated: false
+          };
+        }
+      );
+
+      const fixture = createFixture(bookType, {
+        approvalMode: "request-approval",
+        holdFirstSave: false,
+        configure(ctx) {
+          const baseCatalog = ctx.api()!.catalog;
+          ctx.api = () =>
+            ({
+              catalog: {
+                ...baseCatalog,
+                readWritingContext,
+                writeWritingContext
+              }
+            }) as unknown as ReturnType<typeof ctx.api>;
+        }
+      });
+
+      const scope = effectScope();
+      const panel = scope.run(() =>
+        useWritingContextCoordinator({
+          bookId: ref(BOOK_ID),
+          api: () =>
+            ({
+              readWritingContext,
+              writeWritingContext
+            }) as never,
+          notifications: { success: vi.fn(), error: vi.fn() }
+        })
+      )!;
+      try {
+        await vi.waitFor(() =>
+          expect(panel.content.value).toBe(initialContext)
+        );
+
+        const event = createEnvelope(
+          "workspace.editor_mutation",
+          {
+            sessionId: SESSION_ID,
+            runId: RUN_ID,
+            toolCallId: "tool-writing-context",
+            workspaceId: BOOK_ID,
+            stageId: "draft" as const,
+            text: proposedContext,
+            mutationTarget: { kind: "writing-context" as const },
+            baseRevision: revision(initialContext),
+            summary: "记住长期对话约束",
+            runtime: {
+              provider: "example-provider",
+              model: "example-model",
+              mode: "provider" as const
+            }
+          },
+          {
+            id: "event-writing-context-1",
+            timestamp: "2026-08-30T00:00:01.000Z",
+            context: {
+              sessionId: SESSION_ID,
+              runId: RUN_ID,
+              resourceId: BOOK_ID
+            }
+          }
+        ) as WorkspaceEditorMutationEventEnvelope;
+
+        await fixture.coordinator.stageAgentEditProposal(event);
+        const [staged] = fixture.conversation.listEditProposals(RUN_ID);
+        expect(staged).toMatchObject({
+          documentId: `writing-context:${BOOK_ID}`,
+          title: "作品上下文（AGENTS.md）",
+          writingContextTarget: { bookId: BOOK_ID },
+          discardSnapshot: { beforeText: initialContext }
+        });
+
+        await fixture.coordinator.reviewAgentEdit({
+          runId: RUN_ID,
+          proposalId: staged!.id,
+          decision: "accept"
+        });
+        await fixture.coordinator.drain();
+
+        expect(writeWritingContext).toHaveBeenCalledWith({
+          bookId: BOOK_ID,
+          content: proposedContext,
+          expectedRevision: revision(initialContext)
+        });
+        expect(panel.content.value).toBe(proposedContext);
+        expect(
+          fixture.conversation.getEditProposal(RUN_ID, staged!.id)?.status
+        ).toBe("accepted");
+
+        await fixture.coordinator.discardAgentEdit({
+          runId: RUN_ID,
+          proposalId: staged!.id
+        });
+        expect(writeWritingContext).toHaveBeenLastCalledWith({
+          bookId: BOOK_ID,
+          content: initialContext,
+          expectedRevision: revision(proposedContext)
+        });
+        expect(panel.content.value).toBe(initialContext);
+      } finally {
+        scope.stop();
+        await fixture.coordinator.dispose();
+      }
     }
   );
 });

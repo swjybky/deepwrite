@@ -26,6 +26,14 @@ export type ShortWorkspaceToolDetails =
       summary: string;
     }
   | {
+      kind: "workspace-writing-context-mutation";
+      workspaceId: string;
+      stageId: "character_design";
+      text: string;
+      baseRevision: string;
+      summary: string;
+    }
+  | {
       kind: "workspace-character-file-mutation";
       workspaceId: string;
       stageId: "character_design";
@@ -146,6 +154,7 @@ export interface BuildShortWorkspaceToolsInput {
   workspace: ShortWorkspaceSnapshot;
   profile: ShortWorkspaceAgentProfile;
   writeApprovalMode?: AgentWriteApprovalMode;
+  allowWritingContextEdit?: boolean | undefined;
   attachedSkills?: readonly LoadSkillCandidate[] | undefined;
   manualRevisionReader?: ManualRevisionReader | undefined;
   attachedMaterials?: WorkspaceRuntimeContext["attachedMaterials"];
@@ -166,6 +175,7 @@ export interface BuildScriptWorkspaceToolsInput {
   workspace: ScriptWorkspaceSnapshot;
   profile: ScriptWorkspaceAgentProfile;
   writeApprovalMode?: AgentWriteApprovalMode;
+  allowWritingContextEdit?: boolean | undefined;
   attachedSkills?: readonly LoadSkillCandidate[] | undefined;
   manualRevisionReader?: ManualRevisionReader | undefined;
   attachedMaterials?: WorkspaceRuntimeContext["attachedMaterials"];
@@ -189,6 +199,9 @@ export interface WritingWorkspaceSnapshot {
     | ShortWorkspaceSnapshot["activeAgentId"]
     | ScriptWorkspaceSnapshot["activeAgentId"];
   activeSectionId?: ShortWorkspaceSnapshot["activeSectionId"];
+  agentsMd?: string | undefined;
+  agentsMdRevision?: string | undefined;
+  agentsMdTruncated?: boolean | undefined;
   expertDraft: ShortWorkspaceSnapshot["expertDraft"];
   plotStages: ShortWorkspaceSnapshot["plotStages"];
   characterStructure: ShortWorkspaceSnapshot["characterStructure"];
@@ -209,6 +222,7 @@ export interface BuildWritingWorkspaceToolsInput {
   workspace: WritingWorkspaceSnapshot;
   profile: WritingWorkspaceAgentProfile;
   writeApprovalMode?: AgentWriteApprovalMode;
+  allowWritingContextEdit?: boolean | undefined;
   attachedSkills?: readonly LoadSkillCandidate[] | undefined;
   manualRevisionReader?: ManualRevisionReader | undefined;
   attachedMaterials?: WorkspaceRuntimeContext["attachedMaterials"];
@@ -229,6 +243,9 @@ export interface ShortWorkspaceToolSharedState {
     string,
     { length: number; characters: number; revision: string }
   >;
+  agentsMd?: string;
+  agentsMdRevision?: string;
+  agentsMdTruncated?: boolean;
   stageBodies: Map<ShortWorkspaceStageId, string>;
   stageRevisions: Map<ShortWorkspaceStageId, string>;
   characterItems: Map<

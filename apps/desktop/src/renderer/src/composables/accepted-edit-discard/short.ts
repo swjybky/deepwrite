@@ -5,6 +5,7 @@ import type { ProposalCoordinatorContext } from "../proposal-coordinator/types";
 import { captureWorkspaceDocumentBaselines } from "../../utils/catalogSaveReconciliation";
 import { draftCharacterStateTitle } from "../../utils/draftFileTitles";
 import { AcceptedEditDiscardConflictError } from "../../utils/acceptedEditDiscard";
+import { notifyWritingContextUpdated } from "../writingContextSync";
 
 const t = createScopedTranslator("workspace.short");
 
@@ -39,11 +40,56 @@ function requireCurrentAcceptedDocument(
   return { document, snapshot };
 }
 
+function writingContextProposalBookId(
+  proposal: AgentEditProposal
+): string | undefined {
+  if (proposal.writingContextTarget) {
+    return proposal.writingContextTarget.bookId;
+  }
+  if (
+    proposal.wemediaMutationTarget?.kind === "wemedia-writing-context-mutation"
+  ) {
+    return proposal.workspaceId;
+  }
+  if (proposal.academicMutationTarget?.kind === "writing-context") {
+    return proposal.workspaceId;
+  }
+  return undefined;
+}
+
 export async function discardAcceptedCatalogTextEdit(
   context: Context,
   proposal: AgentEditProposal
 ): Promise<void> {
   const api = context.api();
+  const contextBookId = writingContextProposalBookId(proposal);
+  if (contextBookId) {
+    const beforeText = proposal.discardSnapshot?.beforeText;
+    if (beforeText === undefined) {
+      throw new Error(t("theFullPreviousContentIsMissingThisEditCannot"));
+    }
+    if (!api) throw new Error(t("theDesktopFileServiceIsUnavailable"));
+    const current = await api.catalog.readWritingContext({
+      bookId: contextBookId
+    });
+    if (
+      createShortWorkspaceContentRevision(current.content) !==
+      proposal.proposedRevision
+    ) {
+      throw new AcceptedEditDiscardConflictError(
+        t("theTargetFileHasNewerChangesTheyWerePreserved")
+      );
+    }
+    await api.catalog.writeWritingContext({
+      bookId: contextBookId,
+      content: beforeText,
+      ...(current.truncated
+        ? {}
+        : { expectedRevision: proposal.proposedRevision })
+    });
+    notifyWritingContextUpdated(contextBookId, beforeText);
+    return;
+  }
   const { document, snapshot } = requireCurrentAcceptedDocument(
     context,
     proposal

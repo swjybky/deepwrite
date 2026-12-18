@@ -4,6 +4,7 @@ import type {
 } from "@deepwrite/contracts";
 import { isLongChapterContinuityReadOnly } from "@deepwrite/contracts";
 import {
+  LONG_AGENTS_MD_ID,
   LONG_BOOK_LINE_ID,
   LONG_CHAPTER_CHARACTER_DOCUMENTS,
   LONG_CHARACTER_OVERVIEW_ID,
@@ -84,7 +85,17 @@ export interface LongFieldTarget {
   content: string;
 }
 
-export type LongResolvedTarget = LongDocumentTarget | LongFieldTarget;
+/** The root work context stored in AGENTS.md. */
+export interface LongAgentsMdTarget {
+  addressing: "agents_md";
+  kind: "agents_md";
+  stage: LongStage;
+  id: typeof LONG_AGENTS_MD_ID;
+  title: string;
+}
+
+export type LongResolvedTarget =
+  LongDocumentTarget | LongFieldTarget | LongAgentsMdTarget;
 
 function fail(message: string): never {
   throw new Error(message);
@@ -315,6 +326,15 @@ export function resolveLongTarget(
       id: LONG_BOOK_LINE_ID,
       title: "全书故事线",
       file: index.bookLine
+    };
+  }
+  if (kind === "agents_md") {
+    return {
+      addressing: "agents_md",
+      kind,
+      stage: "worldbuilding",
+      id: LONG_AGENTS_MD_ID,
+      title: "长篇写作上下文（AGENTS.md）"
     };
   }
   if (kind === "worldbuilding_category" || kind === "worldbuilding_item") {

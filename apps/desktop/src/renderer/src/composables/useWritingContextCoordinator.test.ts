@@ -6,6 +6,7 @@ import {
 import { effectScope, ref } from "vue";
 import { expect, it, vi } from "vitest";
 import { systemEventCenter } from "../events/systemEventCenter";
+import { notifyWritingContextUpdated } from "./writingContextSync";
 import { useWritingContextCoordinator } from "./useWritingContextCoordinator";
 
 it("refreshes externally changed context without substituting the old draft's save revision", async () => {
@@ -102,6 +103,49 @@ it("permits explicit desktop repair of a known truncated context", async () => {
     });
     expect(completion.succeed).toHaveBeenCalledOnce();
     expect(coordinator.content.value).toBe("repaired");
+  } finally {
+    scope.stop();
+  }
+});
+
+it("immediately updates open context panels on renderer-committed notifications and reloads on fallback notifications", async () => {
+  const scope = effectScope();
+  const readWritingContext = vi
+    .fn()
+    .mockResolvedValueOnce({
+      bookId: "book-1",
+      workspaceType: "short" as const,
+      content: "initial",
+      truncated: false
+    })
+    .mockResolvedValueOnce({
+      bookId: "book-1",
+      workspaceType: "short" as const,
+      content: "reloaded after undo",
+      truncated: false
+    });
+  const coordinator = scope.run(() =>
+    useWritingContextCoordinator({
+      bookId: ref("book-1"),
+      api: () =>
+        ({
+          readWritingContext,
+          writeWritingContext: vi.fn()
+        }) as unknown as DeepWriteApi["catalog"],
+      notifications: { success: vi.fn(), error: vi.fn() }
+    })
+  )!;
+  try {
+    await vi.waitFor(() => expect(coordinator.content.value).toBe("initial"));
+    notifyWritingContextUpdated("book-1", "agent updated live");
+    expect(coordinator.content.value).toBe("agent updated live");
+    expect(readWritingContext).toHaveBeenCalledTimes(1);
+
+    notifyWritingContextUpdated("book-1");
+    await vi.waitFor(() =>
+      expect(coordinator.content.value).toBe("reloaded after undo")
+    );
+    expect(readWritingContext).toHaveBeenCalledTimes(2);
   } finally {
     scope.stop();
   }

@@ -233,6 +233,15 @@ export function parseStoredEditProposal(
   if (value.plotStructureTarget !== undefined && !plotStructureTarget) {
     return undefined;
   }
+  const writingContextTarget =
+    isRecord(value.writingContextTarget) &&
+    typeof value.writingContextTarget.bookId === "string" &&
+    value.writingContextTarget.bookId === value.workspaceId
+      ? { bookId: value.writingContextTarget.bookId }
+      : undefined;
+  if (value.writingContextTarget !== undefined && !writingContextTarget) {
+    return undefined;
+  }
   const hunks = value.hunks
     .map(parseStoredTextDiffHunk)
     .filter((hunk): hunk is AgentTextDiffHunk => hunk !== undefined);
@@ -347,6 +356,7 @@ export function parseStoredEditProposal(
     ...(draftSectionDeletionTarget ? { draftSectionDeletionTarget } : {}),
     ...(characterStructureTarget ? { characterStructureTarget } : {}),
     ...(plotStructureTarget ? { plotStructureTarget } : {}),
+    ...(writingContextTarget ? { writingContextTarget } : {}),
     ...(value.provisionalExpertSection
       ? { provisionalExpertSection: true }
       : {}),

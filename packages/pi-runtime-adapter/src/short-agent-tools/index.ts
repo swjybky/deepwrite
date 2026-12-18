@@ -4,6 +4,7 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
   SHORT_MATERIAL_KINDS,
   SHORT_SKILL_KINDS,
+  createShortWorkspaceContentRevision,
   type ScriptWorkspaceSnapshot,
   type ShortWorkspaceSnapshot,
   type ShortWorkspaceStageId
@@ -64,6 +65,11 @@ function createWritingWorkspaceToolSharedState(
     )
   );
   return {
+    agentsMd: workspace.agentsMd ?? "",
+    agentsMdRevision:
+      workspace.agentsMdRevision ??
+      createShortWorkspaceContentRevision(workspace.agentsMd ?? ""),
+    agentsMdTruncated: workspace.agentsMdTruncated === true,
     stageBodies: new Map<ShortWorkspaceStageId, string>(
       workspace.stages.map((stage) => [stage.stageId, stage.content])
     ),
@@ -178,6 +184,7 @@ export function isShortWorkspaceToolDetails(
   return (
     kind === "none" ||
     kind === "workspace-editor-mutation" ||
+    kind === "workspace-writing-context-mutation" ||
     kind === "workspace-character-file-mutation" ||
     kind === "workspace-character-structure-mutation" ||
     kind === "workspace-plot-structure-mutation" ||

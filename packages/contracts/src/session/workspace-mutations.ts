@@ -104,6 +104,9 @@ const WorkspaceEditorMutationTargetSchema = z.discriminatedUnion("kind", [
         description: z.string().trim().min(1).max(20_000)
       })
     ])
+  }),
+  z.object({
+    kind: z.literal("writing-context")
   })
 ]);
 export type WorkspaceEditorMutationTarget = z.infer<

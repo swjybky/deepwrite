@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_WEMEDIA_SUBAGENTS,
+  WRITING_CONTEXT_MAX_CHARACTERS,
   WeMediaWorkspaceMutationPayloadSchema,
   createShortWorkspaceContentRevision,
   type WritingReadCommand
@@ -264,6 +265,9 @@ describe("WeMedia stage toolset", () => {
   it("creates and edits a custom stage in one turn, then deletes it and restores only the rejected deletion", async () => {
     const { call, sharedState } = setup();
     const created = target(await call("create", create));
+    if (created.kind !== "wemedia-stage-creation") {
+      throw new Error("Expected wemedia-stage-creation");
+    }
     expect(created).toMatchObject({
       kind: "wemedia-stage-creation",
       title: "采访",
@@ -495,5 +499,171 @@ describe("WeMedia stage toolset", () => {
     expect(resultText(await calls(runtime.tools)("read", directory))).toContain(
       "采访"
     );
+  });
+
+  it("reuses read and edit for AGENTS.md with optional id, limits, Core sync, and subagent guard", async () => {
+    const workspace = article();
+    const initial = workspace.agentsMd!;
+    const { tools, call } = setup(workspace);
+    expect(tools.map((t) => t.name)).toEqual([
+      "read",
+      "edit",
+      "create",
+      "delete",
+      "ask_user_question"
+    ]);
+
+    const dir = resultText(await call("read", directory));
+    expect(dir).toContain("agents_md");
+
+    await expect(
+      call("edit", {
+        kind: "agents_md",
+        content: "未读先写",
+        overwrite_mode: "replace_all"
+      })
+    ).rejects.toThrow("完整 read");
+
+    const fullRead = resultText(await call("read", { kind: "agents_md" }));
+    expect(fullRead).toContain(initial);
+    expect(
+      resultText(await call("read", { kind: "agents_md", id: "AGENTS.md" }))
+    ).toContain(initial);
+
+    await expect(
+      call("edit", {
+        kind: "agents_md",
+        meta: { title: "禁止" }
+      })
+    ).rejects.toThrow("meta");
+
+    await expect(
+      call("edit", {
+        kind: "agents_md",
+        content: "偏".repeat(WRITING_CONTEXT_MAX_CHARACTERS + 1),
+        overwrite_mode: "replace_all"
+      })
+    ).rejects.toThrow(String(WRITING_CONTEXT_MAX_CHARACTERS));
+
+    const editResult = await call("edit", {
+      kind: "agents_md",
+      append: "\n每段控制在 120 字以内。",
+      summary: "记录自媒体段落长度偏好"
+    });
+    expect(target(editResult)).toMatchObject({
+      kind: "wemedia-writing-context-mutation",
+      beforeText: initial,
+      text: `${initial}\n每段控制在 120 字以内。`,
+      baseRevision: createShortWorkspaceContentRevision(initial)
+    });
+    expect(resultText(await call("read", { kind: "agents_md" }))).toContain(
+      "每段控制在 120 字以内"
+    );
+
+    const events = toRuntimeEvents(
+      {
+        type: "tool_execution_end",
+        toolName: "edit",
+        toolCallId: "wm-ctx",
+        result: editResult,
+        isError: false
+      },
+      articleRun(workspace),
+      DEEPWRITE_FAUX_RUNTIME,
+      "msg_wm"
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "wemedia.workspace_mutation",
+        payload: expect.objectContaining({
+          target: expect.objectContaining({
+            kind: "wemedia-writing-context-mutation",
+            text: `${initial}\n每段控制在 120 字以内。`
+          })
+        })
+      })
+    );
+
+    const coreContext = "# 自媒体最新上下文\n\n结尾避免鸡汤升华。";
+    const coreInput = articleRun({
+      ...workspace,
+      agentsMd: "",
+      agentsMdRevision: createShortWorkspaceContentRevision(coreContext)
+    });
+    coreInput.writingCommandExecutor = vi.fn(
+      async (command: WritingReadCommand) => {
+        const { query } = command.payload;
+        if (query.mode === "index") {
+          return {
+            status: "accepted" as const,
+            requestId: command.id,
+            payload: {
+              ...workspace,
+              mode: "index" as const,
+              bookType: "wemedia" as const,
+              agentsMd: coreContext,
+              agentsMdRevision: createShortWorkspaceContentRevision(coreContext)
+            }
+          };
+        }
+        if (query.mode === "file" && query.documentId === "agents_md") {
+          return {
+            status: "accepted" as const,
+            requestId: command.id,
+            payload: {
+              mode: "file" as const,
+              id: "agents_md",
+              content: coreContext,
+              revision: createShortWorkspaceContentRevision(coreContext),
+              length: coreContext.length,
+              characters: coreContext.length
+            }
+          };
+        }
+        throw new Error(`Unexpected query: ${JSON.stringify(query)}`);
+      }
+    );
+    const coreSetup = setup(workspace, {
+      writingReader: createWeMediaWritingReader(coreInput, workspace.id)
+    });
+    expect(
+      resultText(await coreSetup.call("read", { kind: "agents_md" }))
+    ).toContain(coreContext);
+
+    const childSetup = setup(workspace, { allowWritingContextEdit: false });
+    expect(
+      resultText(await childSetup.call("read", { kind: "agents_md" }))
+    ).toContain(initial);
+    await expect(
+      childSetup.call("edit", {
+        kind: "agents_md",
+        append: "\n越权追加"
+      })
+    ).rejects.toThrow("子智能体无权修改");
+
+    const spawnInput = articleRun(workspace);
+    spawnInput.subagentDefinitions = [...DEFAULT_WEMEDIA_SUBAGENTS];
+    let subagentRead = "";
+    let subagentEditError = "";
+    const spawnRuntime = handoffRuntime(spawnInput, (context, index) => {
+      if (index === 0) {
+        return fauxAssistantMessage(
+          fauxToolCall("read", { kind: "agents_md" })
+        );
+      }
+      if (index === 1) {
+        subagentRead = JSON.stringify(context.messages.at(-1));
+        return fauxAssistantMessage(
+          fauxToolCall("edit", { kind: "agents_md", append: "\n子智能体改写" })
+        );
+      }
+      subagentEditError = JSON.stringify(context.messages.at(-1));
+      return fauxAssistantMessage("仅汇总建议给主智能体。");
+    });
+    await toolByName(spawnRuntime.tools, "spawn_subagent").execute("wm-spawn", {
+      tasks: [{ subagent_id: "article_drafter", task: "读取并试着修改上下文" }]
+    });
+    expect(subagentRead).toContain(initial);
+    expect(subagentEditError).toContain("子智能体无权修改");
   });
 });

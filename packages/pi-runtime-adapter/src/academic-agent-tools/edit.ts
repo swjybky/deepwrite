@@ -12,6 +12,8 @@ import {
   AcademicCiteKeySchema,
   AcademicReferenceCardTypeSchema,
   SHORT_WORKSPACE_FILE_MAX_CHARACTERS,
+  WRITING_CONTEXT_MAX_CHARACTERS,
+  writingContextCharacterCount,
   type AcademicSectionFileKind
 } from "@deepwrite/contracts";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
@@ -44,7 +46,8 @@ export const ACADEMIC_EDIT_KINDS = [
   "reference_card",
   "framework_stage",
   "chapter",
-  "section"
+  "section",
+  "agents_md"
 ] as const;
 
 const AcademicEditMetaParameters = {
@@ -156,13 +159,13 @@ export function buildAcademicEditTool(
     name: "edit",
     label: english ? "Edit academic object" : "修改学术作品对象",
     description: english
-      ? "Propose editing foundation documents, reference_card (content and/or citeKey/cardType/title), framework_stage, chapter title/order, or section (brief/body/state text or structural meta). Replacing non-empty text with content=... strictly requires a prior full read (without head/tail/offset/limit) AND overwrite_mode=replace_all; prefer replacements, insert, or append for targeted edits."
-      : "提交学术作品对象修改提案，覆盖 foundation（研究立意、术语表）、reference_card（正文及/或 citeKey/cardType/title）、framework_stage（正文或标题/说明/启停/排序）、chapter（改名或排序）以及 section（document=brief|body|state 文稿或标题/归属章/顺序/字数要求）。使用 content 全文覆盖已有非空内容前，必须先完整 read 全文（不带 head/tail/offset/limit）并传入 overwrite_mode=replace_all；局部修改优先使用 replacements、insert 或 append。",
+      ? "Propose editing foundation documents, reference_card (content and/or citeKey/cardType/title), framework_stage, chapter title/order, section (brief/body/state text or structural meta), or agents_md (work context AGENTS.md; id optional, text only). Replacing non-empty text with content=... strictly requires a prior full read (without head/tail/offset/limit) AND overwrite_mode=replace_all; prefer replacements, insert, or append for targeted edits."
+      : "提交学术作品对象修改提案，覆盖 foundation（研究立意、术语表）、reference_card（正文及/或 citeKey/cardType/title）、framework_stage（正文或标题/说明/启停/排序）、chapter（改名或排序）、section（document=brief|body|state 文稿或标题/归属章/顺序/字数要求）与 agents_md（学术写作上下文 AGENTS.md，id 可省略，不支持 meta）。使用 content 全文覆盖已有非空内容前，必须先完整 read 全文（不带 head/tail/offset/limit）并传入 overwrite_mode=replace_all；局部修改优先使用 replacements、insert 或 append。",
     parameters: Type.Object({
       kind: literalUnion(ACADEMIC_EDIT_KINDS, {
         description: english
           ? "Target object kind."
-          : "目标类型：foundation、reference_card、framework_stage、chapter 或 section。"
+          : "目标类型：foundation、reference_card、framework_stage、chapter、section 或 agents_md。"
       }),
       id: Type.Optional(
         Type.String({
@@ -660,7 +663,45 @@ export function buildAcademicEditTool(
           }
         | undefined;
 
-      if (params.kind === "foundation") {
+      if (params.kind === "agents_md") {
+        if (input.allowWritingContextEdit === false) {
+          throw new Error(
+            english
+              ? "Subagents cannot edit work context (AGENTS.md). Report long-term preferences or conventions back to the main agent."
+              : "子智能体无权修改学术写作上下文（AGENTS.md），请将需要长期记住的习惯或约定反馈给主智能体处理。"
+          );
+        }
+        if (hasAnyMeta) {
+          throw new Error(
+            english
+              ? "Work context (AGENTS.md) does not support meta edits."
+              : "学术写作上下文（AGENTS.md）不支持 meta 修改。"
+          );
+        }
+        if (params.document) {
+          throw new Error(
+            english
+              ? "document applies only to kind=section."
+              : "document 参数仅用于 kind=section。"
+          );
+        }
+        if (rawId) {
+          const normalized = rawId.toLowerCase();
+          if (
+            normalized !== "agents_md" &&
+            normalized !== "agents-md" &&
+            normalized !== "agents.md"
+          ) {
+            throw new Error(
+              english
+                ? "Work context id must be agents_md (or omit id)."
+                : "学术写作上下文的 id 固定为 agents_md（也可省略不传）。"
+            );
+          }
+        }
+        file = sharedState.agentsMd;
+        resolvedTargetId = "agents_md";
+      } else if (params.kind === "foundation") {
         const targetId =
           rawId ||
           (input.workspace.activeTarget?.kind === "thesis_overview" ||
@@ -811,7 +852,18 @@ export function buildAcademicEditTool(
         );
       }
 
-      if (nextText.length > SHORT_WORKSPACE_FILE_MAX_CHARACTERS) {
+      if (params.kind === "agents_md") {
+        if (
+          writingContextCharacterCount(nextText) >
+          WRITING_CONTEXT_MAX_CHARACTERS
+        ) {
+          throw new Error(
+            english
+              ? `Work context (AGENTS.md) exceeds the ${WRITING_CONTEXT_MAX_CHARACTERS}-character limit.`
+              : `学术写作上下文（AGENTS.md）超过 ${WRITING_CONTEXT_MAX_CHARACTERS} 字符上限。`
+          );
+        }
+      } else if (nextText.length > SHORT_WORKSPACE_FILE_MAX_CHARACTERS) {
         throw new Error(
           `content：修改后长度 ${nextText.length} 字，超过单文件上限 ${SHORT_WORKSPACE_FILE_MAX_CHARACTERS}。`
         );
@@ -857,14 +909,36 @@ export function buildAcademicEditTool(
         sharedState.lastEditedSectionId = resolvedTargetId;
       }
 
+      const targetTitle =
+        params.kind === "agents_md"
+          ? english
+            ? "Work context (AGENTS.md)"
+            : "学术写作上下文（AGENTS.md）"
+          : loaded.title;
       const summary =
         rawSummary ||
-        (english ? `Edit "${loaded.title}"` : `修改「${loaded.title}」`);
+        (english ? `Edit "${targetTitle}"` : `修改「${targetTitle}」`);
       const message = appendWritingContentCounts(
         `${summary}。${academicProposalNote(input)}`,
-        [{ title: loaded.title, id: loaded.id, content: nextText }],
+        [{ title: targetTitle, id: loaded.id, content: nextText }],
         input.promptLocale
       );
+
+      if (params.kind === "agents_md") {
+        return academicTextResult(message, {
+          kind: "academic-workspace-mutation",
+          workspaceId: input.workspace.id,
+          summary,
+          ...(baseProjectRevision !== undefined ? { baseProjectRevision } : {}),
+          target: {
+            kind: "writing-context",
+            title: targetTitle,
+            beforeText,
+            content: nextText,
+            baseRevision
+          }
+        });
+      }
 
       return academicTextResult(message, {
         kind: "academic-workspace-mutation",

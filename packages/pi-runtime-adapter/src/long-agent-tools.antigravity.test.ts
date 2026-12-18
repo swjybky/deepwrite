@@ -104,4 +104,30 @@ describe("Antigravity long workspace tools", () => {
       new Set(longCommandExecutor.mock.calls.map(([command]) => command.type))
     ).toEqual(new Set(["long.getWorkspaceIndex", "long.readDocument"]));
   });
+
+  it("reads and edits AGENTS.md through the Antigravity long proposal path", async () => {
+    const { call, longCommandExecutor } = fixture();
+    const readRes = await call("read", { id: "agents_md" });
+    expect(JSON.stringify(readRes.content)).toContain("# 长篇上下文");
+    const editRes = await call("edit", {
+      id: "agents_md",
+      content: "# 长篇上下文\n\n保持悬念推进。",
+      overwrite_mode: "replace_all",
+      summary: "记录长篇悬念偏好"
+    });
+    expect(editRes.details).toMatchObject({
+      kind: "long-mutation-proposal",
+      batch: {
+        operations: [
+          {
+            type: "update_agents_md",
+            content: "# 长篇上下文\n\n保持悬念推进。"
+          }
+        ]
+      }
+    });
+    expect(
+      longCommandExecutor.mock.calls.map(([command]) => command.type)
+    ).toContain("long.readAgentsMd");
+  });
 });

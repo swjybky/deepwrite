@@ -10,9 +10,17 @@ import {
   BookCharacterStructureSchema
 } from "./catalog";
 import { SHORT_WORKSPACE_FILE_MAX_CHARACTERS } from "./expert-draft";
+import { WRITING_CONTEXT_MAX_CHARACTERS } from "./writing-context";
 
 const id = z.string().min(1).max(4096);
 const file = z.object({ id, title: z.string() });
+const agentsMd = z
+  .object({
+    content: z.string().max(WRITING_CONTEXT_MAX_CHARACTERS * 2),
+    revision: z.string().regex(/^v1:\d+:[0-9a-f]{8}$/),
+    truncated: z.boolean()
+  })
+  .optional();
 const scope = {
   bookId: id,
   bookType: z.enum(["short", "script", "wemedia", "academic"])
@@ -56,6 +64,7 @@ export type WritingReadCommand = z.infer<typeof WritingReadCommandSchema>;
 export const WritingIndexSchema = z.object({
   mode: z.literal("index"),
   title: z.string(),
+  agentsMd,
   overview: file,
   characterStructure: BookCharacterStructureSchema,
   plotStages: CreativePlotStagesSchema,
@@ -94,6 +103,7 @@ export const AcademicWritingIndexSchema = z.object({
   bookType: z.literal("academic"),
   projectRevision: z.number().int().nonnegative().optional(),
   title: z.string(),
+  agentsMd,
   subtype: AcademicBookSubtypeSchema,
   citationStyle: AcademicCitationStyleSchema,
   foundation: z.object({

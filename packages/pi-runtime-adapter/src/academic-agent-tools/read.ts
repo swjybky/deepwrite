@@ -33,6 +33,7 @@ export const ACADEMIC_READ_KINDS = [
   "framework_stage",
   "chapter",
   "section",
+  "agents_md",
   "manual_revision"
 ] as const;
 
@@ -63,13 +64,13 @@ export function buildAcademicReadTool(
     name: "read",
     label: english ? "Read academic object" : "读取学术作品对象",
     description: english
-      ? "Read academic work objects by stable kind and id. kind=workspace returns the live directory. kind=foundation reads thesis_overview or terminology. kind=reference_card reads by card id or citeKey. kind=framework_stage reads by stage id. kind=chapter lists sections in a chapter. kind=section reads document=brief | body | state. Full reads grant overwrite credentials; head/tail/offset/limit preview slices without granting overwrite credentials."
-      : "按稳定 kind 与 id 读取学术作品对象。kind=workspace 返回实时目录（含本轮新建临时对象）；kind=foundation 读取 thesis_overview 或 terminology；kind=reference_card 支持传卡片 id 或 citeKey；kind=framework_stage 读取论证框架阶段；kind=chapter 列出该章下的小节目录；kind=section 读取小节（须指定 document=brief | body | state）。不带 head/tail/offset/limit 的全文读取授予全文覆盖凭证；带分段或预览参数不授予覆盖凭证。",
+      ? "Read academic work objects by stable kind and id. kind=workspace returns the live directory. kind=foundation reads thesis_overview or terminology. kind=reference_card reads by card id or citeKey. kind=framework_stage reads by stage id. kind=chapter lists sections in a chapter. kind=section reads document=brief | body | state. kind=agents_md reads work context AGENTS.md (id optional). Full reads grant overwrite credentials; head/tail/offset/limit preview slices without granting overwrite credentials."
+      : "按稳定 kind 与 id 读取学术作品对象。kind=workspace 返回实时目录（含本轮新建临时对象）；kind=foundation 读取 thesis_overview 或 terminology；kind=reference_card 支持传卡片 id 或 citeKey；kind=framework_stage 读取论证框架阶段；kind=chapter 列出该章下的小节目录；kind=section 读取小节（须指定 document=brief | body | state）；kind=agents_md 读取作品上下文（AGENTS.md，id 可省略）。不带 head/tail/offset/limit 的全文读取授予全文覆盖凭证；带分段或预览参数不授予覆盖凭证。",
     parameters: Type.Object({
       kind: literalUnion(ACADEMIC_READ_KINDS, {
         description: english
           ? "Target object kind. For manual_revision use list, experience, latest or a record id."
-          : "目标类型：workspace、foundation、reference_card、framework_stage、chapter、section 或 manual_revision（配 list、experience、latest 或记录 id）。"
+          : "目标类型：workspace、foundation、reference_card、framework_stage、chapter、section、agents_md 或 manual_revision（配 list、experience、latest 或记录 id）。"
       }),
       id: Type.Optional(
         Type.String({
@@ -226,7 +227,31 @@ export function buildAcademicReadTool(
       let resolvedId: string;
       let extraHeaders: string[] = [];
 
-      if (params.kind === "foundation") {
+      if (params.kind === "agents_md") {
+        if (params.document) {
+          throw new Error(
+            english
+              ? "document applies only to kind=section."
+              : "document 参数仅用于 kind=section。"
+          );
+        }
+        if (rawId) {
+          const normalized = rawId.toLowerCase();
+          if (
+            normalized !== "agents_md" &&
+            normalized !== "agents-md" &&
+            normalized !== "agents.md"
+          ) {
+            throw new Error(
+              english
+                ? "Work context id must be agents_md (or omit id)."
+                : "学术写作上下文的 id 固定为 agents_md（也可省略不传）。"
+            );
+          }
+        }
+        file = sharedState.agentsMd;
+        resolvedId = "agents_md";
+      } else if (params.kind === "foundation") {
         const targetId =
           rawId ||
           (input.workspace.activeTarget?.kind === "thesis_overview" ||
@@ -383,7 +408,7 @@ export function buildAcademicReadTool(
 
       return academicTextResult(
         [
-          `【${loaded.title}】`,
+          `【${params.kind === "agents_md" && english ? "Work context (AGENTS.md)" : loaded.title}】`,
           `kind: ${params.kind}`,
           `id: ${resolvedId}`,
           ...extraHeaders,

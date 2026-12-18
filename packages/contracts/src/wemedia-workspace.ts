@@ -43,6 +43,7 @@ export const WeMediaWorkspaceSnapshotSchema = z
         (value) =>
           writingContextCharacterCount(value) <= WRITING_CONTEXT_MAX_CHARACTERS
       ),
+    agentsMdRevision: revision.optional(),
     existingImagePaths: z.array(BookImagePathSchema)
   })
   .superRefine((snapshot, ctx) => {
@@ -94,10 +95,24 @@ export const WeMediaStageDeletionProposalSchema = z.strictObject({
   deletedText: text,
   baseRevision: revision
 });
+export const WeMediaWritingContextMutationProposalSchema = z.strictObject({
+  kind: z.literal("wemedia-writing-context-mutation"),
+  title,
+  beforeText: z.string().max(WRITING_CONTEXT_MAX_CHARACTERS * 2),
+  text: z
+    .string()
+    .max(WRITING_CONTEXT_MAX_CHARACTERS * 2)
+    .refine(
+      (value) =>
+        writingContextCharacterCount(value) <= WRITING_CONTEXT_MAX_CHARACTERS
+    ),
+  baseRevision: revision
+});
 export const WeMediaMutationTargetSchema = z.discriminatedUnion("kind", [
   WeMediaStageMutationProposalSchema,
   WeMediaStageCreationProposalSchema,
-  WeMediaStageDeletionProposalSchema
+  WeMediaStageDeletionProposalSchema,
+  WeMediaWritingContextMutationProposalSchema
 ]);
 export type WeMediaMutationTarget = z.infer<typeof WeMediaMutationTargetSchema>;
 export const WeMediaWorkspaceMutationPayloadSchema = z.strictObject({
@@ -119,6 +134,9 @@ export type WeMediaStageMutationProposal = z.infer<
 >;
 export type WeMediaStageCreationProposal = z.infer<
   typeof WeMediaStageCreationProposalSchema
+>;
+export type WeMediaWritingContextMutationProposal = z.infer<
+  typeof WeMediaWritingContextMutationProposalSchema
 >;
 export type WeMediaStageDeletionProposal = z.infer<
   typeof WeMediaStageDeletionProposalSchema

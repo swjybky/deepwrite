@@ -128,6 +128,7 @@ function renderEnglishDirectory(
       workspace.stages.find((stage) => stage.stageId === "character_design"),
       true
     )}`,
+    "Work context (AGENTS.md): kind=agents_md, id=agents_md",
     ...(structure.format === "list"
       ? [
           "Individual character cards use kind=character with ids from the character index.",
@@ -178,6 +179,7 @@ export function renderWritingWorkspaceDirectory(
       workspace.stages.find((stage) => stage.stageId === "character_design"),
       false
     )}`,
+    "作品上下文（AGENTS.md）：kind=agents_md，id=agents_md",
     ...(structure.format === "list"
       ? ["独立人物卡使用 kind=character 与人物条目索引中的 id。"]
       : []),

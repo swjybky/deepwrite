@@ -8,8 +8,10 @@ import {
   type Book
 } from "@deepwrite/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { effectScope, ref } from "vue";
 import { parseStoredEditProposal } from "./agent-conversation/parse-proposal";
 import type { ProposalCoordinatorContext } from "./useProposalCoordinator";
+import { useWritingContextCoordinator } from "./useWritingContextCoordinator";
 import {
   BOOK_ID,
   createFixture,
@@ -155,11 +157,44 @@ function createAcademicProposalFixture(
             updateAcademicReferenceCard,
             deleteAcademicReferenceCard,
             mutateAcademicFramework,
-            mutateAcademicManuscript
+            mutateAcademicManuscript,
+            readWritingContext,
+            writeWritingContext
           }
         }) as unknown as ReturnType<typeof context.api>;
     }
   });
+
+  let contextContent = "# 学术上下文\n\n统一使用主动语态。";
+  const readWritingContext = vi.fn(async () => ({
+    bookId: BOOK_ID,
+    workspaceType: "academic" as const,
+    content: contextContent,
+    truncated: false
+  }));
+  const writeWritingContext = vi.fn(
+    async (input: {
+      bookId: string;
+      content: string;
+      expectedRevision?: string;
+    }) => {
+      if (
+        input.expectedRevision !== undefined &&
+        input.expectedRevision !== revision(contextContent)
+      ) {
+        throw Object.assign(new Error("conflict"), {
+          code: "catalog.conflict"
+        });
+      }
+      contextContent = input.content;
+      return {
+        bookId: input.bookId,
+        workspaceType: "academic" as const,
+        content: input.content,
+        truncated: false
+      };
+    }
+  );
 
   return {
     ...fixture,
@@ -167,7 +202,12 @@ function createAcademicProposalFixture(
     updateAcademicReferenceCard,
     deleteAcademicReferenceCard,
     mutateAcademicFramework,
-    mutateAcademicManuscript
+    mutateAcademicManuscript,
+    readWritingContext,
+    writeWritingContext,
+    setDiskContext: (next: string) => {
+      contextContent = next;
+    }
   };
 }
 
@@ -523,5 +563,92 @@ describe("useProposalCoordinator academic workspace mutations", () => {
       status: "conflict",
       statusMessage: "前置新建对象提案已被拒绝，依赖该临时对象的修改无法应用。"
     });
+  });
+
+  it("saves academic writing-context proposals, refreshes open context panels, and catches stale base", async () => {
+    const fixture = createAcademicProposalFixture("request-approval");
+    activeFixtures.push(fixture);
+    const scope = effectScope();
+    const panel = scope.run(() =>
+      useWritingContextCoordinator({
+        bookId: ref(BOOK_ID),
+        api: () =>
+          ({
+            readWritingContext: fixture.readWritingContext,
+            writeWritingContext: fixture.writeWritingContext
+          }) as never,
+        notifications: { success: vi.fn(), error: vi.fn() }
+      })
+    )!;
+    try {
+      await vi.waitFor(() =>
+        expect(panel.content.value).toBe("# 学术上下文\n\n统一使用主动语态。")
+      );
+      const before = "# 学术上下文\n\n统一使用主动语态。";
+      const next = "# 学术上下文\n\n所有消融实验报告 95% 置信区间。";
+      await fixture.coordinator.stageAcademicWorkspaceProposal(
+        academicEvent(
+          "tool-acad-ctx",
+          {
+            kind: "writing-context",
+            title: "作品上下文（AGENTS.md）",
+            beforeText: before,
+            content: next,
+            baseRevision: revision(before)
+          },
+          "更新学术长期约定",
+          1
+        )
+      );
+      const [proposal] = fixture.conversation.listEditProposals(RUN_ID);
+      expect(proposal).toMatchObject({
+        documentId: `academic-proposal:${BOOK_ID}:tool-acad-ctx`,
+        academicMutationTarget: { kind: "writing-context" }
+      });
+
+      await fixture.coordinator.reviewAgentEdit({
+        runId: RUN_ID,
+        proposalId: proposal!.id,
+        decision: "accept"
+      });
+      await fixture.coordinator.drain();
+
+      expect(fixture.writeWritingContext).toHaveBeenCalledWith({
+        bookId: BOOK_ID,
+        content: next,
+        expectedRevision: revision(before)
+      });
+      expect(panel.content.value).toBe(next);
+
+      fixture.setDiskContext("# 学术上下文\n\n用户在外部修改。");
+      await fixture.coordinator.stageAcademicWorkspaceProposal(
+        academicEvent(
+          "tool-acad-ctx-stale",
+          {
+            kind: "writing-context",
+            title: "作品上下文（AGENTS.md）",
+            beforeText: next,
+            content: "# 过期写入",
+            baseRevision: revision(next)
+          },
+          "过期写入测试",
+          2
+        )
+      );
+      const second = fixture.conversation.listEditProposals(RUN_ID)[1]!;
+      await fixture.coordinator.reviewAgentEdit({
+        runId: RUN_ID,
+        proposalId: second.id,
+        decision: "accept"
+      });
+      await fixture.coordinator.drain();
+      expect(
+        fixture.conversation.getEditProposal(RUN_ID, second.id)?.status
+      ).toBe("conflict");
+      expect(fixture.writeWritingContext).toHaveBeenCalledTimes(2);
+      expect(panel.content.value).toBe(next);
+    } finally {
+      scope.stop();
+    }
   });
 });

@@ -42,10 +42,25 @@ function projectIndex(
     return { documentId: ref.id, title: ref.title, ...document(ref.id) };
   }
   const structure = index.characterStructure;
+  const agentsMdFile = files.get("agents_md");
   return {
     ...workspace,
     readSource: "core" as const,
     title: index.title,
+    ...(agentsMdFile !== undefined
+      ? {
+          agentsMd: agentsMdFile.content,
+          agentsMdRevision: agentsMdFile.revision,
+          agentsMdTruncated:
+            index.agentsMd?.truncated ?? workspace.agentsMdTruncated
+        }
+      : index.agentsMd !== undefined
+        ? {
+            agentsMd: index.agentsMd.content,
+            agentsMdRevision: index.agentsMd.revision,
+            agentsMdTruncated: index.agentsMd.truncated
+          }
+        : {}),
     plotStages: index.plotStages,
     stages: [
       {
@@ -140,6 +155,15 @@ async function refresh(
   const textEdit = tool === "edit" && !params.meta;
   const single = tool === "read" || textEdit;
   let docId: string | undefined;
+  const normalizedAgentsMdId = id?.trim().toLowerCase();
+  if (
+    kind === "agents_md" &&
+    (normalizedAgentsMdId === "agents_md" ||
+      normalizedAgentsMdId === "agents-md" ||
+      normalizedAgentsMdId === "agents.md") &&
+    single
+  )
+    docId = "agents_md";
   if (kind === "character_overview" && id === "character_design" && single)
     docId = index.overview.id;
   if (kind === "draft_section" && single) docId = section?.[fileKind].id;
@@ -175,6 +199,14 @@ async function refresh(
     state.coreFiles = metrics;
     const overviewMetrics = metrics.get(index.overview.id);
     if (overviewMetrics) metrics.set("character_design", overviewMetrics);
+    if (index.agentsMd && !metrics.has("agents_md")) {
+      metrics.set("agents_md", {
+        id: "agents_md",
+        length: index.agentsMd.content.length,
+        characters: index.agentsMd.content.replace(/\s/gu, "").length,
+        revision: index.agentsMd.revision
+      });
+    }
     replayWritingMutations(state, createState(input.workspace), index);
   }
   project();

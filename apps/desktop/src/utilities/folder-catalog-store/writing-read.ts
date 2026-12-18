@@ -111,6 +111,7 @@ async function executeWritingSearch(
 async function queryAcademicWritingWorkspace(
   manifest: CurrentAcademicBookProjectManifest,
   query: WritingReadQuery,
+  root: string,
   readMarkdown: (path: string) => Promise<string>,
   fileCounts: (path: string) => Promise<WritingMetrics>
 ): Promise<AcademicWritingIndex | WritingFile | WritingSearchResult> {
@@ -139,6 +140,19 @@ async function queryAcademicWritingWorkspace(
   }
 
   if (query.mode === "file") {
+    if (query.documentId === "agents_md") {
+      const { content } = await readOrCreateWritingContext(root, "academic");
+      const offset = query.offset ?? 0;
+      return {
+        mode: "file",
+        id: "agents_md",
+        ...writingFileMetrics(content),
+        content:
+          query.offset !== undefined || query.limit !== undefined
+            ? content.slice(offset, offset + (query.limit ?? 50000))
+            : content
+      };
+    }
     let resolvedDocId = query.documentId;
     if (!paths.has(resolvedDocId)) {
       const cardByIdOrKey = manifest.foundation.cards.find(
@@ -261,12 +275,18 @@ async function queryAcademicWritingWorkspace(
     }
   }
 
+  const agentsMd = await readOrCreateWritingContext(root, "academic");
   const ref = ({ id, title }: { id: string; title: string }) => ({ id, title });
   return {
     mode: "index",
     bookType: "academic",
     projectRevision: manifest.revision,
     title: manifest.title,
+    agentsMd: {
+      content: agentsMd.content,
+      revision: createShortWorkspaceContentRevision(agentsMd.content),
+      truncated: agentsMd.truncated
+    },
     subtype: manifest.subtype,
     citationStyle: manifest.citationStyle,
     foundation: {
@@ -300,7 +320,8 @@ export async function queryWritingWorkspace(
   query: WritingReadQuery,
   runId: string,
   readMarkdown: (path: string) => Promise<string>,
-  fileCounts: (path: string) => Promise<WritingMetrics>
+  fileCounts: (path: string) => Promise<WritingMetrics>,
+  root: string
 ): Promise<
   WritingIndex | AcademicWritingIndex | WritingFile | WritingSearchResult
 > {
@@ -308,10 +329,12 @@ export async function queryWritingWorkspace(
     return queryAcademicWritingWorkspace(
       manifest,
       query,
+      root,
       readMarkdown,
       fileCounts
     );
   }
+  const contextType = manifest.bookType === "script" ? "script" : "short";
   const paths = new Map(manifest.documents.map((doc) => [doc.id, doc.path]));
   const draft = manifest.schemaVersion === 1 ? undefined : manifest.draft;
   for (const section of draft?.sections ?? []) {
@@ -375,6 +398,19 @@ export async function queryWritingWorkspace(
     return path ? readMarkdown(path) : (doc.content ?? "");
   }
   if (query.mode === "file") {
+    if (query.documentId === "agents_md") {
+      const { content } = await readOrCreateWritingContext(root, contextType);
+      const offset = query.offset ?? 0;
+      return {
+        mode: "file",
+        id: "agents_md",
+        ...writingFileMetrics(content),
+        content:
+          query.offset !== undefined || query.limit !== undefined
+            ? content.slice(offset, offset + (query.limit ?? 50000))
+            : content
+      };
+    }
     const doc = files.find((file) => file.id === query.documentId);
     if (!doc)
       throw new Error("Document is outside the active writing directory.");
@@ -442,10 +478,16 @@ export async function queryWritingWorkspace(
       counts.push({ id: doc.id, ...metrics });
     }
   }
+  const agentsMd = await readOrCreateWritingContext(root, contextType);
   const ref = ({ id, title }: { id: string; title: string }) => ({ id, title });
   return {
     mode: "index",
     title: manifest.title,
+    agentsMd: {
+      content: agentsMd.content,
+      revision: createShortWorkspaceContentRevision(agentsMd.content),
+      truncated: agentsMd.truncated
+    },
     overview: ref(overview),
     plotStages: plots,
     characterStructure: structure,
@@ -481,6 +523,19 @@ export async function queryWeMediaWritingWorkspace(
   const stages = manifest.stages.filter((stage) => stage.enabled);
   const paths = new Map(manifest.documents.map((doc) => [doc.id, doc.path]));
   if (query.mode === "file") {
+    if (query.documentId === "agents_md") {
+      const { content } = await readOrCreateWritingContext(root, "wemedia");
+      const offset = query.offset ?? 0;
+      return {
+        mode: "file",
+        id: "agents_md",
+        ...writingFileMetrics(content),
+        content:
+          query.offset !== undefined || query.limit !== undefined
+            ? content.slice(offset, offset + (query.limit ?? 50000))
+            : content
+      };
+    }
     if (!stages.some((stage) => stage.id === query.documentId))
       throw new Error("Document is outside the active writing directory.");
     const content = await read(paths.get(query.documentId)!);
@@ -525,6 +580,7 @@ export async function queryWeMediaWritingWorkspace(
       characterCount
     });
   }
+  const agentsMd = await readOrCreateWritingContext(root, "wemedia");
   return WeMediaWritingIndexSchema.parse({
     mode: "index",
     bookType: "wemedia",
@@ -533,7 +589,8 @@ export async function queryWeMediaWritingWorkspace(
     genre: manifest.genre,
     projectRevision: manifest.revision,
     stages: summaries,
-    agentsMd: (await readOrCreateWritingContext(root, "wemedia")).content,
+    agentsMd: agentsMd.content,
+    agentsMdRevision: createShortWorkspaceContentRevision(agentsMd.content),
     existingImagePaths: await listBookImagePaths(root)
   });
 }

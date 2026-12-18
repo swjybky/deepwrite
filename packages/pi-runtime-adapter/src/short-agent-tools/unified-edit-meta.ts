@@ -223,6 +223,13 @@ export async function formShortMetaProposal(
         ? "after_id and word_count_requirement apply only to draft_section."
         : "只有 draft_section 支持 after_id 和 word_count_requirement。"
     );
+  if (target.kind === "agents_md") {
+    throw new Error(
+      input.promptLocale === "en-US"
+        ? "Work context (AGENTS.md) does not support meta edits."
+        : "作品上下文（AGENTS.md）不支持 meta 修改。"
+    );
+  }
   if (target.kind === "character_overview") {
     throw new Error(
       input.promptLocale === "en-US"

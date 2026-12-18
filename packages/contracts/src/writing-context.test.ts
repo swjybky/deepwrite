@@ -1,13 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
+  AcademicMutationTargetSchema,
+  AcademicWritingIndexSchema,
   CatalogCommandEnvelopeSchema,
   CommandEnvelopeSchema,
   DEFAULT_SCRIPT_WRITING_CONTEXT,
   DEFAULT_SHORT_WRITING_CONTEXT,
+  LONG_AGENTS_MD_MAX_CHARACTERS,
+  LongMutationReviewSchema,
+  LongWorkspaceOperationSchema,
   ReadWritingContextResultSchema,
   WRITING_CONTEXT_MAX_CHARACTERS,
+  WeMediaMutationTargetSchema,
+  WeMediaWorkspaceSnapshotSchema,
+  WorkspaceEditorMutationPayloadSchema,
   WriteWritingContextInputSchema,
+  WritingIndexSchema,
   createEnvelope,
+  createShortWorkspaceContentRevision,
   writingContextCharacterCount
 } from "./index";
 
@@ -73,5 +83,74 @@ describe("short and screenplay writing context contracts", () => {
         truncated: false
       })
     ).toMatchObject({ workspaceType: "short" });
+  });
+
+  it("validates AGENTS.md read/mutation schemas across creative workspaces", () => {
+    const rev = createShortWorkspaceContentRevision("旧约定");
+    expect(
+      WritingIndexSchema.shape.agentsMd.parse({
+        content: "旧约定",
+        revision: rev,
+        truncated: false
+      })
+    ).toEqual({ content: "旧约定", revision: rev, truncated: false });
+    expect(
+      AcademicWritingIndexSchema.shape.agentsMd.parse({
+        content: "旧约定",
+        revision: rev,
+        truncated: false
+      })
+    ).toEqual({ content: "旧约定", revision: rev, truncated: false });
+    expect(
+      WorkspaceEditorMutationPayloadSchema.shape.mutationTarget.parse({
+        kind: "writing-context"
+      })
+    ).toEqual({ kind: "writing-context" });
+    expect(
+      WeMediaMutationTargetSchema.parse({
+        kind: "wemedia-writing-context-mutation",
+        title: "作品上下文（AGENTS.md）",
+        beforeText: "旧约定",
+        text: "新约定",
+        baseRevision: rev
+      })
+    ).toMatchObject({ kind: "wemedia-writing-context-mutation" });
+    expect(
+      WeMediaWorkspaceSnapshotSchema.shape.agentsMdRevision.parse(rev)
+    ).toBe(rev);
+    expect(
+      AcademicMutationTargetSchema.parse({
+        kind: "writing-context",
+        title: "作品上下文（AGENTS.md）",
+        beforeText: "旧约定",
+        content: "新约定",
+        baseRevision: rev
+      })
+    ).toMatchObject({ kind: "writing-context" });
+    expect(
+      LongWorkspaceOperationSchema.parse({
+        type: "update_agents_md",
+        content: "长期遵守第三人称限知视角",
+        expectedSha256: "a".repeat(64)
+      })
+    ).toMatchObject({ type: "update_agents_md" });
+    expect(
+      LongWorkspaceOperationSchema.safeParse({
+        type: "update_agents_md",
+        content: "文".repeat(LONG_AGENTS_MD_MAX_CHARACTERS + 1)
+      }).success
+    ).toBe(false);
+    expect(LongMutationReviewSchema.shape.targetKind.parse("agents_md")).toBe(
+      "agents_md"
+    );
+    expect(
+      CommandEnvelopeSchema.parse(
+        createEnvelope(
+          "long.readAgentsMd",
+          { bookId: "longbook_1" },
+          { id: "read_agents", timestamp: "2026-08-24T12:00:00.000Z" }
+        )
+      ).type
+    ).toBe("long.readAgentsMd");
   });
 });

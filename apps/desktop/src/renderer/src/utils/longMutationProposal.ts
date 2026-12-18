@@ -27,7 +27,8 @@ const ENTITY_KIND_LABELS: Record<LongMutationReview["targetKind"], string> = {
   narrative_placement: "叙事落点",
   foreshadowing: "伏笔线",
   foreshadowing_beat: "伏笔触点",
-  continuity_file: "连续性文件"
+  continuity_file: "连续性文件",
+  agents_md: "写作上下文"
 };
 
 function entityDisplayTitle(
@@ -319,6 +320,13 @@ function singleOperationTarget(
         title: chapter ? `删除连续性文件 · ${chapter}` : "删除连续性文件"
       };
     }
+    case "update_agents_md":
+      return {
+        kind: "agents_md",
+        id: "agents_md",
+        action: "edit",
+        title: "长篇写作上下文（AGENTS.md）"
+      };
     default:
       return undefined;
   }
@@ -542,6 +550,24 @@ export function deriveLongMutationReviewFromBatch(
           operation: write.mode === "create" ? "create" : "write",
           beforeText: "",
           afterText: write.content
+        }
+      };
+    }
+
+    if (
+      operation.type === "update_agents_md" &&
+      batch.documentWrites.length === 0
+    ) {
+      return {
+        targetKey: "agents_md",
+        targetKind: "agents_md",
+        targetId: "agents_md",
+        action: "edit",
+        title: target.title.slice(0, 600),
+        content: {
+          operation: "write",
+          beforeText: "",
+          afterText: operation.content
         }
       };
     }

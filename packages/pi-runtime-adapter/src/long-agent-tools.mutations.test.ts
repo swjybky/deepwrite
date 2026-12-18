@@ -1,6 +1,7 @@
 import { validateToolArguments, type JsonObject } from "@earendil-works/pi-ai";
 import {
   committedFixtureIndex,
+  createLongWorkspaceNavigationSnapshot,
   describe,
   documentExecutor,
   expect,
@@ -14,9 +15,13 @@ import {
   vi
 } from "./long-agent-tools.test-support";
 import {
+  DEFAULT_LONG_AGENTS_MD,
+  LONG_AGENTS_MD_MAX_CHARACTERS,
   LongChapterBodyChangeSchema,
   longChapterCardFileId
 } from "@deepwrite/contracts";
+import { buildLongWorkspaceTools } from "./long-agent-tools";
+import { profile } from "./long-agent-tools.test-support";
 
 describe("unified long-form tools: mutations", () => {
   it("creates a list-item worldbuilding file plus a volume record", async () => {
@@ -714,5 +719,151 @@ describe("unified long-form tools: mutations", () => {
         title: "删除剧情点 · 暗夜伏击"
       }
     });
+  });
+
+  it("reuses read and edit for long AGENTS.md with read-before-edit, limits, overlay, and subagent guard", async () => {
+    const index = fixtureIndex();
+    const initial = "# 长篇作品上下文\n\n第 1 卷保持快节奏。";
+    const executor = documentExecutor(index, { agents_md: initial });
+    const tools = longTools({ executor, index });
+    const readTool = toolByName(tools, "read");
+    const editTool = toolByName(tools, "edit");
+    const createTool = toolByName(tools, "create");
+    const deleteTool = toolByName(tools, "delete");
+
+    const unreadEdit = await editTool.execute("edit-before-read", {
+      id: "agents_md",
+      content: "未读先写",
+      overwrite_mode: "replace_all"
+    });
+    expect(resultText(unreadEdit)).toContain("完整读取");
+
+    await expect(
+      readTool.execute("read-bad-doc", {
+        id: "agents_md",
+        document: "body"
+      })
+    ).rejects.toThrow("document");
+
+    const readHead = await readTool.execute("read-head", {
+      id: "agents_md",
+      range: "head",
+      max_chars: 10
+    });
+    expect(resultText(readHead)).toContain("# 长篇作品上下文");
+
+    const headEdit = await editTool.execute("edit-after-head-only", {
+      id: "agents_md",
+      content: "仅 head 不得覆盖",
+      overwrite_mode: "replace_all"
+    });
+    expect(resultText(headEdit)).toContain("完整读取");
+
+    const fullRead = await readTool.execute("read-full", { id: "agents_md" });
+    expect(resultText(fullRead)).toContain(initial);
+
+    const noReplaceAll = await editTool.execute("edit-no-replace-all", {
+      id: "agents_md",
+      content: "缺少 replace_all"
+    });
+    expect(resultText(noReplaceAll)).toContain("replace_all");
+
+    await expect(
+      editTool.execute("edit-with-meta", {
+        id: "agents_md",
+        meta: { title: "禁止" }
+      })
+    ).rejects.toThrow("meta");
+
+    await expect(
+      editTool.execute("edit-too-long", {
+        id: "agents_md",
+        content: "文".repeat(LONG_AGENTS_MD_MAX_CHARACTERS + 1),
+        overwrite_mode: "replace_all"
+      })
+    ).rejects.toThrow(String(LONG_AGENTS_MD_MAX_CHARACTERS));
+
+    await expect(
+      createTool.execute("create-agents", {
+        kind: "chapter_card",
+        id: "agents_md",
+        meta: { title: "禁止" }
+      } as never)
+    ).rejects.toThrow();
+    await expect(
+      deleteTool.execute("delete-agents", { id: "agents_md" })
+    ).rejects.toThrow();
+
+    const edited = await editTool.execute("edit-agents", {
+      id: "agents_md",
+      replacements: [
+        {
+          original_text: "第 1 卷保持快节奏。",
+          new_text: "全书章节结尾保留悬念。"
+        }
+      ],
+      summary: "更新长篇上下文偏好"
+    });
+    expect(edited.details).toMatchObject({
+      kind: "long-mutation-proposal",
+      batch: {
+        operations: [
+          {
+            type: "update_agents_md",
+            content: "# 长篇作品上下文\n\n全书章节结尾保留悬念。",
+            expectedSha256: expect.stringMatching(/^[0-9a-f]{64}$/u)
+          }
+        ]
+      },
+      review: {
+        targetKey: "agents_md",
+        targetKind: "agents_md",
+        targetId: "agents_md",
+        action: "edit",
+        content: {
+          beforeText: initial,
+          afterText: "# 长篇作品上下文\n\n全书章节结尾保留悬念。"
+        }
+      }
+    });
+
+    const overlayRead = await readTool.execute("read-overlay", {
+      id: "agents_md"
+    });
+    expect(resultText(overlayRead)).toContain("全书章节结尾保留悬念");
+
+    const childTools = buildLongWorkspaceTools({
+      workspace: {
+        bookId: index.bookId,
+        title: "测试长篇",
+        activeAgentId: "long",
+        activeRoot: "plot_design",
+        agentsMd: DEFAULT_LONG_AGENTS_MD,
+        navigation: createLongWorkspaceNavigationSnapshot(index)
+      },
+      profile: profile("long"),
+      sessionId: "sess_child",
+      runId: "run_child",
+      allowWritingContextEdit: false,
+      executor,
+      requestUserInput: async () => ({
+        sessionId: "sess_child",
+        runId: "run_child",
+        requestId: "req",
+        answers: []
+      })
+    });
+    const childRead = await toolByName(childTools, "read").execute(
+      "child-read",
+      { id: "agents_md" }
+    );
+    expect(resultText(childRead)).toContain(initial);
+    await expect(
+      toolByName(childTools, "edit").execute("child-edit", {
+        id: "agents_md",
+        content: "越权修改",
+        overwrite_mode: "replace_all"
+      })
+    ).rejects.toThrow("子智能体无权修改");
   });
 });

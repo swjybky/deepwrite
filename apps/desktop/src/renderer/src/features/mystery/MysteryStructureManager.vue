@@ -82,8 +82,8 @@ const {
     uiMessage.error(formatError(error, mysteryT("saveFailed")))
 });
 watch(
-  panel,
-  (current) => {
+  [panel, () => props.index.agentsMdRevision],
+  ([current]) => {
     if (current === "context") void loadDocument();
   },
   { immediate: true }

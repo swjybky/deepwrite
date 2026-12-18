@@ -12,6 +12,7 @@ import {
 import { formatError } from "../../i18n/errors";
 import type { AgentEditProposal } from "../../types/conversation";
 import { textEditDiscardSnapshot } from "../../utils/acceptedEditDiscard";
+import { notifyWritingContextUpdated } from "../writingContextSync";
 import {
   agentEditProposalGenerationId,
   latestAgentEditProposalInLane,
@@ -233,6 +234,13 @@ function renderAcademicMutationPreview(target: AcademicMutationTarget): {
         proposedText: ""
       };
     }
+    case "writing-context":
+      return {
+        laneSuffix: "writing-context",
+        title: target.title,
+        beforeText: target.beforeText,
+        proposedText: target.content
+      };
   }
 }
 
@@ -244,6 +252,16 @@ export function coalescedAcademicTarget(
   target: AcademicMutationTarget,
   previous: AcademicMutationTarget | undefined
 ): AcademicMutationTarget {
+  if (
+    target.kind === "writing-context" &&
+    previous?.kind === "writing-context"
+  ) {
+    return {
+      ...target,
+      beforeText: previous.beforeText,
+      baseRevision: previous.baseRevision
+    };
+  }
   if (target.kind !== "document-edit" || previous?.kind !== "document-edit") {
     return target;
   }
@@ -367,7 +385,10 @@ export function createAcademicProposalLane(
     );
     const generationInfo = resolveAgentEditProposalGeneration(
       laneId,
-      payload.target.kind === "document-edit" ? latestInLane : undefined
+      payload.target.kind === "document-edit" ||
+        payload.target.kind === "writing-context"
+        ? latestInLane
+        : undefined
     );
     const canUpdateLatestInPlace = generationInfo.coalescesExisting;
     const generation = canUpdateLatestInPlace
@@ -393,7 +414,7 @@ export function createAcademicProposalLane(
       : `academic-proposal:${payload.workspaceId}:${payload.toolCallId}`;
 
     const baseRevision =
-      target.kind === "document-edit"
+      target.kind === "document-edit" || target.kind === "writing-context"
         ? target.baseRevision
         : createShortWorkspaceContentRevision(preview.beforeText);
     const proposedRevision = createShortWorkspaceContentRevision(
@@ -416,7 +437,11 @@ export function createAcademicProposalLane(
       baseRevision,
       proposedRevision,
       proposedText:
-        target.kind === "document-edit" ? target.text : preview.proposedText,
+        target.kind === "document-edit"
+          ? target.text
+          : target.kind === "writing-context"
+            ? target.content
+            : preview.proposedText,
       toolCallIds: [
         ...new Set([
           ...(canUpdateLatestInPlace && latestInLane
@@ -611,6 +636,34 @@ export function createAcademicProposalLane(
           ),
           appliedProjectRevision: saved.projectRevision
         };
+      } else if (target.kind === "writing-context") {
+        const finalContent =
+          (proposal.userEditedTextTruncated
+            ? undefined
+            : proposal.userEditedText) ??
+          proposal.proposedText ??
+          target.content;
+        const current = await api.catalog.readWritingContext({ bookId });
+        const expectedRevision =
+          current.truncated &&
+          createShortWorkspaceContentRevision(current.content) ===
+            target.baseRevision
+            ? undefined
+            : target.baseRevision;
+        if (finalContent !== current.content) {
+          await api.catalog.writeWritingContext({
+            bookId,
+            content: finalContent,
+            ...(expectedRevision === undefined ? {} : { expectedRevision })
+          });
+        }
+        notifyWritingContextUpdated(bookId, finalContent);
+        discardSnapshot = textEditDiscardSnapshot(
+          proposal,
+          false,
+          target.beforeText,
+          target.title
+        );
       } else if (target.kind === "reference-card-create") {
         let lastDocId: string | undefined;
         for (const card of target.cards) {

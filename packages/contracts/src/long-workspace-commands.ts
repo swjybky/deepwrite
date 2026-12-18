@@ -140,7 +140,7 @@ const LongWriteDocumentCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
   type: z.literal("long.writeDocument"),
   payload: LongWriteDocumentInputSchema
 });
-const LongReadAgentsMdCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
+export const LongReadAgentsMdCommandEnvelopeSchema = EnvelopeBaseSchema.extend({
   type: z.literal("long.readAgentsMd"),
   payload: LongReadAgentsMdInputSchema
 });

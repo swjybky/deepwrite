@@ -346,7 +346,12 @@ async function prepareMessage() {
   const book = manifest.value;
   const index = workspaceIndex.value;
   if (!book || book.id !== bookId || index?.bookId !== bookId) return;
-  const libraries = await resolveMysteryAttachedLibraries(deepwriteApi(), book);
+  const [libraries, agentsMdResult] = await Promise.all([
+    resolveMysteryAttachedLibraries(deepwriteApi(), book),
+    deepwriteApi()
+      ?.mystery?.readAgentsMd({ bookId })
+      .catch(() => undefined)
+  ]);
   if (
     !active ||
     (!overview && !docReady.value) ||
@@ -368,7 +373,10 @@ async function prepareMessage() {
       focus: overview
         ? { stage: overview }
         : { stage: mysteryStageForTarget(target), target },
-      workspaceIndex: jsonClone(index)
+      workspaceIndex: jsonClone(index),
+      ...(agentsMdResult?.content !== undefined
+        ? { agentsMd: agentsMdResult.content }
+        : {})
     }
   };
 }

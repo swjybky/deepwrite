@@ -13,6 +13,7 @@ import {
   DEFAULT_WEMEDIA_WRITING_CONTEXT,
   DEFAULT_WEMEDIA_STAGES,
   CurrentWeMediaBookProjectManifestSchema,
+  WritingFileSchema,
   WeMediaWritingIndexSchema,
   createShortWorkspaceContentRevision,
   type WeMediaStageMutation
@@ -200,6 +201,30 @@ describe("WeMedia folder catalog", () => {
       (await store.snapshot()).books.find((b) => b.id === copy.projectId)
     ).toMatchObject({
       stages: [{ enabled: false }, { enabled: true }, { enabled: true }]
+    });
+
+    const scope = { bookId, bookType: "wemedia" as const };
+    const index = WeMediaWritingIndexSchema.parse(
+      await store.readWritingWorkspace(
+        { ...scope, query: { mode: "index" } },
+        "run-wm-agents"
+      )
+    );
+    expect(index.agentsMd).toBe("自定义口吻");
+    expect(index.agentsMdRevision).toBe(
+      createShortWorkspaceContentRevision("自定义口吻")
+    );
+    const file = WritingFileSchema.parse(
+      await store.readWritingWorkspace(
+        { ...scope, query: { mode: "file", documentId: "agents_md" } },
+        "run-wm-agents"
+      )
+    );
+    expect(file).toMatchObject({
+      mode: "file",
+      id: "agents_md",
+      content: "自定义口吻",
+      revision: createShortWorkspaceContentRevision("自定义口吻")
     });
   });
 });

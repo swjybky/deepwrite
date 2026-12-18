@@ -8,8 +8,11 @@ import {
   readFile
 } from "./folder-catalog-store.test-support";
 import {
+  WritingFileSchema,
+  AcademicWritingIndexSchema,
   CurrentAcademicBookProjectManifestSchema,
   createAcademicSectionDocumentId,
+  createShortWorkspaceContentRevision,
   type MutateAcademicFrameworkInput
 } from "@deepwrite/contracts";
 import { FolderCatalogConflictError } from "./folder-catalog-store";
@@ -453,5 +456,42 @@ describe("FolderCatalogStore academic book storage & mutations", () => {
         }
       })
     ).rejects.toThrow(/同级目录/u);
+  });
+
+  it("includes AGENTS.md in academic workspace index and reads agents_md in file mode", async () => {
+    const root = await makeTemporaryRoot("deepwrite-academic-agents-md-");
+    const store = new FolderCatalogStore({ userDataPath: root });
+    const { resource: book } = await store.createAcademicBook({
+      title: "学术上下文读写",
+      subtype: "empirical_paper"
+    });
+    const custom = "# 学术长期约定\n\n全文禁止第一人称复数。";
+    await store.writeWritingContext({ bookId: book.id, content: custom });
+
+    const scope = { bookType: "academic" as const, bookId: book.id };
+    const index = AcademicWritingIndexSchema.parse(
+      await store.readWritingWorkspace(
+        { ...scope, query: { mode: "index" } },
+        "run-acad-agents"
+      )
+    );
+    expect(index.agentsMd).toEqual({
+      content: custom,
+      revision: createShortWorkspaceContentRevision(custom),
+      truncated: false
+    });
+
+    const file = WritingFileSchema.parse(
+      await store.readWritingWorkspace(
+        { ...scope, query: { mode: "file", documentId: "agents_md" } },
+        "run-acad-agents"
+      )
+    );
+    expect(file).toMatchObject({
+      mode: "file",
+      id: "agents_md",
+      content: custom,
+      revision: createShortWorkspaceContentRevision(custom)
+    });
   });
 });

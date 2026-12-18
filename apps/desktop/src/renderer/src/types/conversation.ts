@@ -226,6 +226,7 @@ export interface AgentEditProposal {
   provisionalExpertSection?: boolean;
   /** Stable item id for a same-run character create-then-write proposal. */
   provisionalCharacterItemId?: string;
+  writingContextTarget?: { bookId: string };
   wemediaMutationTarget?: import("@deepwrite/contracts").WeMediaMutationTarget;
   wemediaBaseProjectRevision?: number;
   wemediaAppliedProjectRevision?: number;

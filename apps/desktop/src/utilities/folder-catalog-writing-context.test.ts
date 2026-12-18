@@ -204,4 +204,52 @@ describe("FolderCatalogStore writing context", () => {
       store.readWritingContext({ bookId: copy.projectId })
     ).resolves.toMatchObject({ workspaceType: "script", content: custom });
   });
+
+  it.each(["short", "script"] as const)(
+    "returns %s AGENTS.md in workspace index and reads agents_md in file mode",
+    async (bookType) => {
+      const root = await temporaryRoot();
+      const store = new FolderCatalogStore({
+        userDataPath: join(root, "user-data")
+      });
+      const book = await (bookType === "short"
+        ? store.createShortBook(
+            { title: "上下文读取", genre: "其他" },
+            join(root, "books")
+          )
+        : store.createScriptBook(
+            { title: "剧本读取", genre: "其他" },
+            join(root, "books")
+          ));
+      const custom = "# 长期约定\n\n每节只从一个感官切入。";
+      await store.writeWritingContext({
+        bookId: book.resource.id,
+        content: custom
+      });
+      const scope = { bookType, bookId: book.resource.id };
+      const read = (query: import("@deepwrite/contracts").WritingReadQuery) =>
+        store.readWritingWorkspace({ ...scope, query }, "run-agents-md");
+
+      const index = WritingIndexSchema.parse(await read({ mode: "index" }));
+      expect(index.agentsMd).toEqual({
+        content: custom,
+        revision: createShortWorkspaceContentRevision(custom),
+        truncated: false
+      });
+
+      await unlink(join(book.projectDirectory, "AGENTS.md"));
+      const repaired = WritingFileSchema.parse(
+        await read({ mode: "file", documentId: "agents_md" })
+      );
+      const expectedDefault =
+        bookType === "short"
+          ? DEFAULT_SHORT_WRITING_CONTEXT
+          : DEFAULT_SCRIPT_WRITING_CONTEXT;
+      expect(repaired).toMatchObject({
+        id: "agents_md",
+        content: expectedDefault,
+        revision: createShortWorkspaceContentRevision(expectedDefault)
+      });
+    }
+  );
 });

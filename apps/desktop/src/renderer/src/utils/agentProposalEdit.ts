@@ -71,6 +71,7 @@ function isEditableIndexProseOperation(
     case "foreshadowing.update":
     case "foreshadowingBeat.create":
     case "foreshadowingBeat.update":
+    case "update_agents_md":
       return true;
     default:
       return false;
@@ -186,6 +187,11 @@ function withEditedIndexOperationProse(
         operation: { ...operation, patch: { ...operation.patch, note: text } },
         afterText: text
       };
+    case "update_agents_md":
+      return {
+        operation: { ...operation, content: text },
+        afterText: text
+      };
     default:
       return { operation, afterText: text };
   }
@@ -245,6 +251,9 @@ export function proposalEditBaseText(
     return undefined;
   }
   if (proposal.manualRevisionExperienceTarget) return proposal.baseText;
+  if (proposal.academicMutationTarget?.kind === "writing-context") {
+    return proposal.academicMutationTarget.beforeText;
+  }
   const stage = proposal.wemediaMutationTarget;
   if (stage)
     return stage.kind === "wemedia-stage-deletion"

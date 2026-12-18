@@ -418,6 +418,11 @@ export default {
     acceptedInto: "已接受到",
     agentEditsAcceptedAndSaved: "已接受并保存智能体修改",
     agentEditsAccepted: "已接受智能体修改",
+    writingContext: "作品上下文（AGENTS.md）",
+    writingContextUpdatedElsewhere:
+      "作品上下文（AGENTS.md）已在其他位置更新，未保存智能体修改；请基于最新上下文重新生成。",
+    failedToReadWritingContext: "读取作品上下文（AGENTS.md）失败。",
+    writingContextSaved: "{value}保存到作品上下文（AGENTS.md）。",
     theLocalMarkdownFileWasUpdatedElsewhereTheAgent:
       "本地 Markdown 已在其他位置更新，未保存智能体修改；请基于最新文稿重新生成。",
     couldNotSaveTheAgentEditsTheOriginalText:

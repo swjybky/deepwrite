@@ -1,5 +1,7 @@
 import {
+  DEFAULT_LONG_AGENTS_MD,
   FIXED_NOW,
+  LONG_AGENTS_MD_PATH,
   LONG_BOOK_LINE_FILE_ID,
   LONG_CHARACTER_OVERVIEW_FILE_ID,
   LONG_CHARACTER_OVERVIEW_PATH,
@@ -584,5 +586,70 @@ describe("LongProjectStore: documents-and-structure", () => {
     expect(convertedBack.book.workspaceIndex.worldbuilding[0]!.format).toBe(
       "list"
     );
+  });
+
+  it("atomically updates AGENTS.md via update_agents_md with sha256 conflict and length checks", async () => {
+    const { projectStore, created } = await createFixture("agents-md-ops");
+    const initial = await projectStore.readAgentsMd(created.projectDirectory);
+    expect(initial.content).toBe(DEFAULT_LONG_AGENTS_MD);
+    const initialSha = sha256Hex(Buffer.from(initial.content, "utf8"));
+    const updatedContent =
+      "# 长篇创作约定\n\n每章末尾保持行动钩子，禁止旁白说教。";
+
+    await projectStore.applyWorkspaceOperations(created.projectDirectory, {
+      batch: {
+        updatedAt: FIXED_NOW,
+        operations: [
+          {
+            type: "update_agents_md",
+            content: updatedContent,
+            expectedSha256: initialSha
+          }
+        ],
+        documentWrites: []
+      }
+    });
+
+    await expect(
+      readFile(join(created.projectDirectory, LONG_AGENTS_MD_PATH), "utf8")
+    ).resolves.toBe(updatedContent);
+    await expect(
+      projectStore.readAgentsMd(created.projectDirectory)
+    ).resolves.toMatchObject({ content: updatedContent, truncated: false });
+
+    await expect(
+      projectStore.applyWorkspaceOperations(created.projectDirectory, {
+        batch: {
+          updatedAt: FIXED_NOW,
+          operations: [
+            {
+              type: "update_agents_md",
+              content: "过期写入",
+              expectedSha256: initialSha
+            }
+          ],
+          documentWrites: []
+        }
+      })
+    ).rejects.toMatchObject({ code: "document_changed" });
+
+    await expect(
+      projectStore.applyWorkspaceOperations(created.projectDirectory, {
+        batch: {
+          updatedAt: FIXED_NOW,
+          operations: [
+            {
+              type: "update_agents_md",
+              content: "长".repeat(10_001)
+            }
+          ],
+          documentWrites: []
+        }
+      })
+    ).rejects.toThrow(/10000/u);
+
+    await expect(
+      readFile(join(created.projectDirectory, LONG_AGENTS_MD_PATH), "utf8")
+    ).resolves.toBe(updatedContent);
   });
 });

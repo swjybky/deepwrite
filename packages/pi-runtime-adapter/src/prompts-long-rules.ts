@@ -53,7 +53,12 @@ const LONG_WORKSPACE_WRITE_RULES_ZH = `【章卡与写作】
 - 伏笔总览是设计来源。账本只能核对批次内已有的伏笔节点，并把它们标为已兑现或已错过，不能新建伏笔线或伏笔节点。正文里出现疑似伏笔但总览中没有对应条目时，只在对话中提醒用户补充设计。
 
 【写回内容】
-content 只放对象自身的正文。写小说正文时不要包含章节标题、相邻章节、分析、写作说明或连续性内容。`;
+content 只放对象自身的正文。写小说正文时不要包含章节标题、相邻章节、分析、写作说明或连续性内容。
+
+【作品上下文（AGENTS.md）维护规则】
+- 定位方式：固定业务 id 为 agents_md（read(id="agents_md") / edit(id="agents_md")，不传 document、chapter_id 或 meta）。子智能体仅可只读，发现需长期记住的约定时交回主智能体处理。
+- 写入时机：仅当用户在对话中明确提出希望本书长期记住的写作习惯、文风偏好、禁忌或创作约定时，先完整 read 当前上下文，再用 edit 精炼并入 AGENTS.md，保留未要求改动的原有约定。
+- 克制边界：一次性临时指令、过程分析或小说正文不得写入 AGENTS.md。`;
 
 const LONG_WORKSPACE_TOOL_RULES_EN = `[Long-form tools]
 The base tools are list, read, search, create, edit, delete, query_linked_material_entries, load_skill, propose_continuity_commit and ask_user_question; optional tools may be added by the current configuration. The tool list for this turn is authoritative. Use search to find text in the saved book.
@@ -100,7 +105,12 @@ Every object is a body of text plus compact metadata, including objects without 
 - The foreshadowing overview is the design source. The ledger may only check existing beats of the chapters in the batch and mark them paid off or missed; it never creates threads or beats. When the manuscript holds something that looks like foreshadowing with no matching overview entry, just tell the user in the conversation that the design needs it.
 
 [What to write back]
-content holds only the object's own body. Manuscript prose never includes the chapter title, neighboring chapters, analysis, writing notes or continuity content.`;
+content holds only the object's own body. Manuscript prose never includes the chapter title, neighboring chapters, analysis, writing notes or continuity content.
+
+[Work context (AGENTS.md) rules]
+- Addressing: fixed id=agents_md via read(id="agents_md") and edit(id="agents_md") (never pass document, chapter_id or meta). Subagents have read-only access and report long-term convention updates back to the main agent.
+- When to write: only when the user explicitly states writing habits, style preferences, taboos or book-level conventions to remember long-term—read the full context first, then concisely merge into AGENTS.md with edit while preserving unrequested existing rules.
+- Restraint: never write one-off single-turn instructions, process analysis or manuscript prose into AGENTS.md.`;
 
 export function buildLongWorkspaceRules(
   locale: PromptLocale,

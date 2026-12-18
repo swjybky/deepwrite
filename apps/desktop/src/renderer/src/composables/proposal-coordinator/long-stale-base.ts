@@ -57,8 +57,17 @@ export function withConfirmedDocumentHashes(
 ): LongWorkspaceOperationBatch {
   const confirmed = proposal.staleBase?.currentSha256ByFileId;
   if (!confirmed) return batch;
+  const confirmedAgentsMd = confirmed.agents_md;
   return {
     ...batch,
+    operations:
+      confirmedAgentsMd === undefined
+        ? batch.operations
+        : batch.operations.map((operation) =>
+            operation.type === "update_agents_md"
+              ? { ...operation, expectedSha256: confirmedAgentsMd }
+              : operation
+          ),
     documentWrites: batch.documentWrites.map((write) => {
       const expectedSha256 = confirmed[write.fileId];
       return write.mode === "create" || expectedSha256 === undefined

@@ -444,6 +444,11 @@ export default {
     acceptedInto: "Accepted into",
     agentEditsAcceptedAndSaved: "Agent edits accepted and saved.",
     agentEditsAccepted: "Agent edits accepted.",
+    writingContext: "Work context (AGENTS.md)",
+    writingContextUpdatedElsewhere:
+      "Work context (AGENTS.md) was updated elsewhere. The agent edits were not saved. Generate new edits based on the latest context.",
+    failedToReadWritingContext: "Failed to read work context (AGENTS.md).",
+    writingContextSaved: "{value} saved to work context (AGENTS.md).",
     theLocalMarkdownFileWasUpdatedElsewhereTheAgent:
       "The local Markdown file was updated elsewhere. The agent edits were not saved. Generate new edits based on the latest manuscript.",
     couldNotSaveTheAgentEditsTheOriginalText:

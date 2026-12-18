@@ -110,6 +110,7 @@ function longOperationCandidates(operation: LongWorkspaceOperation): {
   });
   switch (operation.type) {
     case "featureSettings.update":
+    case "update_agents_md":
       return { primary: [], fallback: [root("worldbuilding")] };
     case "worldbuilding.create":
       return {
@@ -537,7 +538,8 @@ export function resolveAgentEditApprovalTarget(
       targetKind === "character" || targetKind === "character_overview"
         ? "character_design"
         : targetKind === "worldbuilding_category" ||
-            targetKind === "worldbuilding_item"
+            targetKind === "worldbuilding_item" ||
+            targetKind === "agents_md"
           ? "worldbuilding"
           : targetKind === "continuity_file"
             ? "continuity_ledger"

@@ -117,4 +117,21 @@ describe("WeMedia prompts", () => {
     expect(user).toContain(input.prompt);
     expect(user).not.toContain("保密技能正文");
   });
+
+  it("includes AGENTS.md long-term maintenance rules and restraint boundaries in zh-CN and en-US", () => {
+    const zh = buildEffectiveSystemPrompt(undefined, articleRun(), [
+      "read",
+      "edit"
+    ]);
+    expect(zh).toContain('kind="agents_md"');
+    expect(zh).toContain("长期记住");
+    expect(zh).toContain("一次性临时指令");
+
+    const enInput = articleRun();
+    enInput.promptLocale = "en-US";
+    const en = buildEffectiveSystemPrompt(undefined, enInput, ["read", "edit"]);
+    expect(en).toContain('kind="agents_md"');
+    expect(en).toContain("long-term");
+    expect(en).toContain("one-off");
+  });
 });
