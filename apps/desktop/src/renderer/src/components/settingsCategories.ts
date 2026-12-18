@@ -230,6 +230,14 @@ export const settingsSections: SettingsSection[] = [
         icon: "brain"
       },
       {
+        id: "virtual-directory",
+        get label() {
+          return t("vdir.title");
+        },
+        keywords: "Gemini DeepWrite Virtual Directory",
+        icon: "directory"
+      },
+      {
         id: "dw-preset",
         get label() {
           return t("dwPreset");

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { settingsSections } from "./settingsCategories";
 
 describe("settings categories", () => {
-  it("lists the DW preset switch under experimental features", () => {
+  it("lists virtual directory and the DW preset switch under experimental features", () => {
     const experimental = settingsSections.find(
       ({ id }) => id === "experimental"
     );
@@ -10,6 +10,7 @@ describe("settings categories", () => {
       "antigravity",
       "codex",
       "claude-code",
+      "virtual-directory",
       "dw-preset"
     ]);
     expect(

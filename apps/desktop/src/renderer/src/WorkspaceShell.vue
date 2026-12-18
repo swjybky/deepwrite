@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { directoryPreview } from "./stores/virtualDirectoryStore";
+import VirtualDirectoryPreviewDialog from "./components/VirtualDirectoryPreviewDialog.vue";
 import { useWorkGraphStore } from "./stores/workGraphStore";
 import {
   graphQuickEntryKey,
@@ -2911,6 +2913,11 @@ onBeforeUnmount(() => {
 <template>
   <ManualRevisionHistoryHost :bridge="manualUi" />
   <ToastHost />
+  <VirtualDirectoryPreviewDialog
+    v-if="directoryPreview"
+    :preview="directoryPreview"
+    @close="directoryPreview = undefined"
+  />
   <ConfirmHost />
   <WorkspaceFeatureModules
     v-if="workspaceFeatureModule?.kind === 'settings'"

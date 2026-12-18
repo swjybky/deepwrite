@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import {
+  directoryAction,
+  directoryActionKey
+} from "../stores/virtualDirectoryStore";
 import { bookIdentityRunning } from "../stores/bookIdentityActivity";
 import { longMaterialPackRunning } from "../stores/longMaterialPackActivity";
 import { createScopedTranslator } from "../i18n";
@@ -34,6 +38,7 @@ import { useSidebarSelectionReveal } from "../composables/useSidebarSelectionRev
 import { SIDEBAR_SELECTION_ACTIVE } from "../composables/sidebarSelectionContext";
 import { createResourceTreeOwnerIndex } from "../utils/resourceTreeLookup";
 
+provide(directoryActionKey, directoryAction);
 const identityT = createScopedTranslator("extras.bookIdentity");
 const packT = createScopedTranslator("extras.longMaterialPack");
 const t = createScopedTranslator("components.leftSidebar");

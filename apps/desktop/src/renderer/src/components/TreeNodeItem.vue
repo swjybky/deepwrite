@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import {
+  overview as directoryState,
+  directoryActionKey
+} from "../stores/virtualDirectoryStore";
+import { tones, type DirectoryAction } from "./virtualDirectoryLabels";
 import { graphTreeKey } from "../utils/workGraphView";
 import type { WorkGraphKind } from "@deepwrite/contracts/renderer";
 import LibraryEntryOrganizationMenu from "./LibraryEntryOrganizationMenu.vue";
@@ -346,6 +351,27 @@ function updateActionMenuPlacement(): void {
     menuHeight > availableBelow && availableAbove > availableBelow;
 }
 
+const runDirectory = inject(directoryActionKey, undefined);
+const directoryId = computed(
+  () => props.node.longBookId ?? props.node.mysteryBookId ?? props.node.id
+);
+const mapping = computed(() =>
+  directoryState.value?.enabled && nodeMeta.value.hasUnifiedBookMenu
+    ? directoryState.value.mappedBooks.find(
+        (b) => b.bookId === directoryId.value
+      )
+    : undefined
+);
+function contextMenu(event: MouseEvent) {
+  if (directoryState.value?.enabled && nodeMeta.value.hasUnifiedBookMenu) {
+    event.preventDefault();
+    if (!actionMenuOpen.value) toggleActionMenu();
+  }
+}
+function onDirectory(action: DirectoryAction) {
+  actionMenuOpen.value = false;
+  void runDirectory?.(directoryId.value, action);
+}
 function toggleActionMenu(): void {
   const willOpen = !actionMenuOpen.value;
   if (
@@ -618,6 +644,7 @@ onBeforeUnmount(() => {
       "
       :draggable="nodeMeta.canDragLibraryEntry || creationBookDraggable"
       @click="activate"
+      @contextmenu="contextMenu"
       @dragstart="startLibraryEntryDrag"
       @dragover="handleLibraryEntryDragOver"
       @dragleave="clearLibraryEntryDropTarget"
@@ -628,6 +655,12 @@ onBeforeUnmount(() => {
         :size="15"
       />
       <span class="tree-label">{{ node.label }}</span>
+      <span
+        v-if="mapping"
+        class="tree-vdir-dot"
+        :data-tone="tones[mapping.status]"
+        :title="mapping.fullPath"
+      />
       <span v-if="node.categoryTag" class="tree-category-tag">{{
         node.categoryTag
       }}</span>
@@ -930,6 +963,9 @@ onBeforeUnmount(() => {
         />
         <BookActionMenu
           v-else-if="nodeMeta.hasUnifiedBookMenu"
+          :directory-enabled="directoryState?.enabled"
+          :mapping="mapping"
+          @directory="onDirectory"
           :unavailable="node.unavailable || node.missing"
           :pending="
             mysteryBusy ||
@@ -1185,6 +1221,22 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.tree-vdir-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+}
+.tree-vdir-dot[data-tone="success"] {
+  background: var(--success);
+}
+.tree-vdir-dot[data-tone="warning"] {
+  background: var(--warning);
+}
+.tree-vdir-dot[data-tone="danger"] {
+  background: var(--danger);
+}
 .tree-node-action-area.is-menu-open {
   z-index: 30;
 }

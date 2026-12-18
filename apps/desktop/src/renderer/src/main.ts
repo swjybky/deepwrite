@@ -1,3 +1,4 @@
+import { startVirtualDirectory } from "./stores/virtualDirectoryStore";
 import { installNativeTextContextMenu } from "./composables/nativeTextContextMenu";
 import { createPinia } from "pinia";
 import { createApp } from "vue";
@@ -37,6 +38,8 @@ async function mountApplication(): Promise<void> {
     );
     await ensureMessageCatalogLoaded(locale.value);
     createApp(App).use(createPinia()).use(i18n).mount("#app");
+    const stop = startVirtualDirectory();
+    if (stop) import.meta.hot?.dispose(stop);
   } catch (error) {
     console.error("Application language initialization failed.", error);
     createApp(StartupFailure).use(i18n).mount("#app");

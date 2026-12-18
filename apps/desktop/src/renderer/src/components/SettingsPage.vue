@@ -83,6 +83,9 @@ const LocalAgentSettingsPanel = defineAsyncComponent(
 const AntigravitySettingsPanel = defineAsyncComponent(
   () => import("./AntigravitySettingsPanel.vue")
 );
+const VirtualDirectorySettingsPanel = defineAsyncComponent(
+  () => import("./VirtualDirectorySettingsPanel.vue")
+);
 const DwPresetSettingsPanel = defineAsyncComponent(
   () => import("../extras/dw-preset/DwPresetSettingsPanel.vue")
 );
@@ -276,7 +279,12 @@ async function selectCategory(id: string): Promise<void> {
       <div class="settings-content-inner">
         <h1
           v-if="
-            !['antigravity', 'codex', 'claude-code'].includes(activeCategory)
+            ![
+              'antigravity',
+              'codex',
+              'claude-code',
+              'virtual-directory'
+            ].includes(activeCategory)
           "
           class="settings-title"
         >
@@ -486,6 +494,10 @@ async function selectCategory(id: string): Promise<void> {
           "
         />
 
+        <VirtualDirectorySettingsPanel
+          v-else-if="activeCategory === 'virtual-directory'"
+          @open-trash="selectCategory('external-control')"
+        />
         <DwPresetSettingsPanel
           v-else-if="activeCategory === 'dw-preset'"
           @update-enabled="emit('updateExperimentalDwPreset', $event)"
