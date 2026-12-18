@@ -1,5 +1,7 @@
 # macOS 应用内自动更新（Sparkle）
 
+> 操作步骤（含截图）见 [docs/sparkle-auto-update-guide.md](sparkle-auto-update-guide.md)。
+
 > 2026-12-17。macOS 的应用内更新从 electron-updater 换成 Sparkle
 > （经 `electron-release-kit` 1.8.0），解决 ad-hoc 签名包在 Squirrel.Mac
 > 上装不上更新的问题（上游 issue #89）。Windows 与 Linux 的更新链路不变。
