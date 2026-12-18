@@ -15,7 +15,7 @@ export type Subscriber = {
   write: (file: ProjectionFile) => Promise<void>;
   conflict: (c: VirtualDirectoryConflict) => void;
 };
-async function preserve(folder: BookFolder, path: string, text: string) {
+export async function preserve(folder: BookFolder, path: string, text: string) {
   const stamp = new Date()
     .toISOString()
     .slice(0, 19)

@@ -68,10 +68,15 @@ export async function projectBook(
     }
   ];
   const counters = new Map<string, number>();
+  const stageEnabled = new Map(
+    work.stages?.map(({ id, enabled }) => [id, enabled])
+  );
   for (const doc of work.documents) {
     if (doc.id === "agents_md") continue;
     const i = counters.get(doc.group) ?? 0;
     counters.set(doc.group, i + 1);
+    // Reserve the ordinal so toggling a stage never renames its siblings.
+    if (stageEnabled.get(doc.id) === false) continue;
     const path = "book/" + genrePath(book.bookType, doc, i, index);
     const text = await page(call, { workId, documentId: doc.id });
     const deletable =
@@ -113,6 +118,9 @@ export async function projectBook(
     assetKey,
     readOnly: !target,
     deletable: !!deletable,
+    ...(target?.kind === "document" &&
+      (path.startsWith("book/stages/") ||
+        stageEnabled.has(target.documentId)) && { enabled: true }),
     ...(target?.kind === "document" && { documentId: target.documentId })
   }));
   files.push(

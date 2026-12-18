@@ -68,6 +68,28 @@ it("projects actual catalog, long and mystery workspaces for all six types", asy
         false,
         f.root
       );
+      if (bookType === "short" || bookType === "script") {
+        const stages = files.filter((file) =>
+          file.path.startsWith("book/stages/")
+        );
+        expect(
+          stages.map(
+            (file) => file.target?.kind === "document" && file.target.documentId
+          )
+        ).toEqual([
+          "character_design",
+          "plot_design",
+          "intro_design",
+          "plot_refine"
+        ]);
+        for (const path of ["book/_meta.json", ".deepwrite/catalog.json"]) {
+          const text = files.find((file) => file.path === path)!.text;
+          expect(text).not.toMatch(
+            /worldbuilding|narrative_perspective|outline/u
+          );
+          expect(text.match(/"enabled": true/gu)).toHaveLength(4);
+        }
+      }
       expect(
         files.some((file) => file.path.includes(expected)),
         bookType

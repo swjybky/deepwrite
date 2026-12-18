@@ -12,6 +12,9 @@ import { BookFolder } from "./path-guard";
 import { BookContentWatcher, ignored } from "./watcher";
 import { sha } from "./projection";
 import { VirtualDirectoryService } from "./service";
+import { SyncEngine } from "./sync-engine";
+import { projectBook } from "./book-projector";
+import { SharedAssetSyncHub } from "./shared-asset-hub";
 import { SettingsStore } from "./settings-store";
 import {
   callScopedTool,
@@ -211,6 +214,89 @@ it("starts, polls and stops writing runs only on the mapped work", async () => {
     expect(dispatch).toHaveBeenCalledExactlyOnceWith("get_agent_run", args);
   }
 });
+it("unmaps disabled stages, preserves unsynced copies and restores the book text on re-enable", async () => {
+  const f = await fixture();
+  const { bookId } = f.book;
+  const documentId = "worldbuilding";
+  const call = (tool: string, args: Record<string, unknown>) =>
+    f.external.callVirtualDirectoryTool(tool, args, bookId);
+  const engine = new SyncEngine(
+    f.book,
+    f.root,
+    f.userDataPath,
+    call,
+    new SharedAssetSyncHub(),
+    vi.fn(),
+    vi.fn()
+  );
+  const sync = async (enabled: boolean) => {
+    const { projectRevision } = (await f.store.indexSnapshot()).books.find(
+      (b) => b.id === bookId
+    )!;
+    await f.store.mutatePlotStructure({
+      bookId,
+      baseProjectRevision: projectRevision ?? 0,
+      mutation: { type: "setEnabled", stageId: documentId, enabled }
+    });
+    const files = await projectBook(f.book, f.call, false, false, f.root);
+    expect(await engine.inspect(files, new Set())).toBe(false);
+    await engine.apply(files);
+    await engine.finish();
+  };
+  try {
+    await engine.init();
+    await f.store.saveDocument({ bookId, documentId, content: "original" });
+    await sync(true);
+    const path = engine.files.find((file) =>
+      file.path.endsWith("__worldbuilding.md")
+    )!.path;
+    const plotPath = engine.files.find((file) =>
+      file.path.endsWith("__plot_design.md")
+    )!.path;
+    expect(await engine.folder.read(path)).toBe("original");
+    const { revision } = (await call("read_document", { documentId })) as {
+      revision: string;
+    };
+    await engine.folder.write(path, "local");
+    await sync(false);
+    expect(await engine.folder.read(path)).toBeNull();
+    expect(await engine.folder.read(plotPath)).not.toBeNull();
+    const notice = JSON.parse(
+      (await engine.folder.read(".deepwrite/notices.jsonl"))!
+    ) as { copy: string };
+    expect(await engine.folder.read(notice.copy)).toBe("local");
+    for (const tool of ["read_document", "write_document", "manage_document"]) {
+      await expect(
+        call(tool, {
+          documentId: " worldbuilding ",
+          ...(tool === "write_document" && {
+            content: "stale",
+            baseRevision: revision
+          }),
+          ...(tool === "manage_document" && {
+            action: "rename",
+            title: "stale"
+          })
+        })
+      ).rejects.toThrow("未启用");
+    }
+    expect(await call("search_text", { query: "original" })).toMatchObject({
+      hits: []
+    });
+    expect(await call("get_work", {})).toMatchObject({
+      documents: expect.not.arrayContaining([
+        expect.objectContaining({ id: documentId })
+      ])
+    });
+    await sync(true);
+    expect(await engine.folder.read(path)).toBe("original");
+    await sync(false);
+    expect(await engine.folder.read(path)).toBeNull();
+  } finally {
+    engine.stop();
+    await f.cleanup();
+  }
+}, 30000);
 it("starts off, queues real scoped edits and retains the folder and unmanaged files on pause, disable, remove and shutdown", async () => {
   const f = await fixture();
   const root = join(f.root, "mount");

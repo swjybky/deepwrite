@@ -1,7 +1,7 @@
 import { virtualDirectoryTools } from "../external-control/virtual-directory-scope";
 import cli from "./cli/dw.py?raw";
 import { json, type Book, type ProjectionFile } from "./projection";
-export const writingWorkflow = `Write directly in this book by default. Only start DeepWrite's built-in writing agent if the user explicitly requests it. Follow TOOLS.md to run it, monitor the run ID, review the reply and saved manuscript, and stop it if needed. Never edit the manuscript in parallel with a running task.`;
+export const writingWorkflow = `Write directly in this book by default. Use only the stages listed in book/_meta.json. Disabled stages are not mapped. Never recreate missing stage files. Only start DeepWrite's built-in writing agent if the user explicitly requests it. Follow TOOLS.md to run it, monitor the run ID, review the reply and saved manuscript, and stop it if needed. Never edit the manuscript in parallel with a running task.`;
 const guide = `# DeepWrite CLI
 python3 tools/dw.py status | info | tools
 search QUERY [--scope book|active|all-libs]

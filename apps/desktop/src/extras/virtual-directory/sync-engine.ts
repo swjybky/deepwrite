@@ -12,6 +12,7 @@ import { BookContentWatcher } from "./watcher";
 import { classifyDeletion, DeletionGuard, WINDOW_MS } from "./deletion-guard";
 import {
   SharedAssetSyncHub,
+  preserve,
   recordConflict,
   writeBack,
   type Subscriber
@@ -305,8 +306,15 @@ export class SyncEngine {
       if (alias && (await this.folder.sameFile(path, alias))) continue;
       if (sha(disk) !== old.hash) {
         const moved = files.find((f) => identity(f) === old.identity);
-        if (!moved) continue;
-        await recordConflict(this.subscriber(moved), disk);
+        if (moved) await recordConflict(this.subscriber(moved), disk);
+        else if (/^book\/(stages|framework)\//u.test(path)) {
+          // A disabled stage has no live target for a conflict resolution.
+          const copy = await preserve(this.folder, path, disk);
+          await this.folder.notice("Unmapped stage edit preserved", {
+            path,
+            copy
+          });
+        } else continue;
       }
       await this.folder.remove(path);
       for (let dir = dirname(path); dir !== "."; dir = dirname(dir)) {

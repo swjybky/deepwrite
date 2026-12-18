@@ -1,10 +1,13 @@
 import {
   ExternalAgentRunSchema,
+  ExternalSearchResultSchema,
+  ExternalWorkDetailSchema,
   ExternalListWorksResultSchema,
   ExternalListTrashResultSchema,
   type ExternalTrashRecord
 } from "@deepwrite/contracts/external-control";
 import { ExternalControlError } from "./errors";
+import { isLongWorkId, isMysteryWorkId } from "./work-read-tools";
 import type { TrashStore } from "./trash-store";
 
 const bookTools = new Set([
@@ -122,5 +125,42 @@ export async function callScopedTool(
     return JSON.parse(safeProjection(value)) as unknown;
   }
   if (!bookTools.has(tool) || args.libraryId !== undefined) forbidden();
-  return call(tool, { ...args, workId: bookId });
+  const input = { ...args, workId: bookId };
+  if (
+    !isLongWorkId(bookId) &&
+    !isMysteryWorkId(bookId) &&
+    (tool === "get_work" ||
+      tool === "search_text" ||
+      (["read_document", "write_document", "manage_document"].includes(tool) &&
+        args.documentId !== undefined))
+  ) {
+    // Old scripts may still have a document id from before the stage was disabled.
+    const work = ExternalWorkDetailSchema.parse(
+      await call("get_work", tool === "get_work" ? input : { workId: bookId })
+    );
+    const disabled = new Set(
+      work.stages?.filter((s) => !s.enabled).map((s) => s.id)
+    );
+    if (tool === "get_work")
+      return {
+        ...work,
+        documents: work.documents.filter((doc) => !disabled.has(doc.id))
+      };
+    if (tool === "search_text") {
+      const result = ExternalSearchResultSchema.parse(await call(tool, input));
+      return {
+        ...result,
+        hits: result.hits.filter((hit) => !disabled.has(hit.documentId))
+      };
+    }
+    if (
+      typeof args.documentId === "string" &&
+      disabled.has(args.documentId.trim())
+    )
+      throw new ExternalControlError(
+        "external.invalid_input",
+        "该阶段未启用，虚拟目录不能读写。"
+      );
+  }
+  return call(tool, input);
 }

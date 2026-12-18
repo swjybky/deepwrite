@@ -401,6 +401,7 @@ export interface SharedAssetRegistryEntry {
 主进程按映射书籍校验每个请求，包括旧版脚本和直接写入 `tasks/inbox/` 的请求。工具清单由 [virtual-directory-scope.ts](../apps/desktop/src/extras/external-control/virtual-directory-scope.ts) 生成。
 
 - 本书支持文档读写、结构调整和写作上下文更新。短篇与剧本的剧情阶段只能单独启停，不能更改全局定义或顺序。
+- 只映射已启用的阶段。`book/_meta.json` 和搜索索引随启停同步，停用时保留书内原文，未同步的本地阶段修改另存至 `conflicts/`。重新启用后按书内原文恢复映射。
 - `get_work_bindings`、`list_libraries`、`get_library`、`read_entry`、`list_agent_teams` 和 `list_presets` 仅提供查询。回收站只列出并恢复本书的内容。
 - 用户要求使用本书写作智能体时，用 `dw run-agent --prompt "写作要求" [--wait]` 启动，用 `dw agent status|wait|stop <runId>` 查进度、等待结果或停止。检查返回的 `status`、`reply`、`changes` 和实际文稿后，再决定是否用 `--session-id` 继续。等待遇到提问或审批会返回，由用户在客户端处理。
 - 这类任务使用内置写作智能体和本书可用的团队，沿用对话审批设置。主进程核对映射书籍，不提供共享资源管理工具，也不允许切换到外部智能体或改写全局剧情结构。
