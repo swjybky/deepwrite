@@ -134,6 +134,8 @@ export * from "./image-models";
 export * from "./web-search";
 export * from "./dw-preset";
 export * from "./dw-preset-commands";
+export * from "./dw-preset-management";
+export * from "./dw-preset-patch";
 export * from "./dw-preset-test-run";
 export * from "./dw-preset-compile";
 export * from "./dw-preset-member";

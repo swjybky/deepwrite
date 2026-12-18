@@ -56,6 +56,7 @@ import {
   AgentTeamPromptSavedEventEnvelopeSchema,
   TeamManagementCommandSchemas
 } from "./agent-team-management";
+import { PresetManagementCommandSchemas } from "./dw-preset-management";
 import { CatalogQueryLibraryManagementCommandEnvelopeSchema } from "./library-management";
 import { z } from "zod";
 import {
@@ -484,6 +485,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   LongBookAnalysisDeleteSourceCommandEnvelopeSchema,
   AgentTeamsSaveBuiltinsCommandEnvelopeSchema,
   ...TeamManagementCommandSchemas,
+  ...PresetManagementCommandSchemas,
   CatalogQueryLibraryManagementCommandEnvelopeSchema,
   WritingReadCommandSchema,
   CatalogReadLibraryAgentLibraryCommandEnvelopeSchema,

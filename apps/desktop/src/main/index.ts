@@ -270,6 +270,8 @@ import {
   teamModelChoices
 } from "./team-management-bridge";
 import { teamPromptReviews } from "./team-prompt-reviews";
+import { handlePresetManagementCommand } from "./preset-management-bridge";
+import { presetChangeReviews } from "./preset-change-reviews";
 import { handleVoiceCommands } from "./ipc/voice-commands";
 import {
   installVoicePermissions,
@@ -1163,8 +1165,10 @@ function handleUtilityEvent(
       }
     };
   }
-  if (validated.type === "agent.user_input_requested")
+  if (validated.type === "agent.user_input_requested") {
     teamPromptReviews.receive(validated.payload);
+    presetChangeReviews.receive(validated.payload);
+  }
   if (validated.type === "officialAgent.dirtyFilesUpdated") {
     if (worker !== "agent") return;
     const dirtyCommand = CommandEnvelopeSchema.parse(
@@ -1194,6 +1198,7 @@ function handleUtilityEvent(
   if (validated.type === "agent.run_drained") {
     graphSignals.drained(validated.payload.runId);
     teamPromptReviews.clear(validated.payload.runId);
+    presetChangeReviews.clear(validated.payload.runId);
     releaseDrainedAgentRun(
       activeRuns,
       pendingUsageContexts,
@@ -1329,6 +1334,7 @@ function handleUnexpectedExit(worker: UtilityWorkerName, reason: string): void {
         previouslyTerminal: terminalRuns.has(runId)
       });
       teamPromptReviews.clear(runId);
+      presetChangeReviews.clear(runId);
       rememberTerminalRun(runId);
       smokeEventTap?.(event);
       broadcastEvent(event);
@@ -1440,6 +1446,28 @@ const supervisor: UtilitySupervisor = new UtilitySupervisor({
         },
         async () => teamModelChoices(await requireModelConfigStore().list())
       )) ??
+      (await handlePresetManagementCommand(context, {
+        activeRuns,
+        teamSettings: () => requireAgentTeamConfigStore().list(),
+        isDwPresetEnabled: async () =>
+          (await requireGeneralSettingsStore().list()).settings
+            .experimentalDwPreset === true,
+        workspaceDirectory: async () =>
+          (await requireWorkspaceDirectoryStore().list()).path,
+        core: (coreCommand) =>
+          supervisor.requestCommand("core", coreCommand, 60_000),
+        changed: (presetId) => {
+          broadcastEvent(
+            SystemEventEnvelopeSchema.parse(
+              createEnvelope(
+                "externalControl.resource_changed",
+                { domain: "preset", resourceId: presetId },
+                { id: createId("evt_preset_management_changed") }
+              )
+            )
+          );
+        }
+      })) ??
       handleBookIdentitySubmission(context, activeRuns, (command) =>
         supervisor.requestCommand("core", command, 60_000)
       )

@@ -28,6 +28,7 @@ import type { BuildSpawnSubagentToolInput } from "./subagent-types";
 import type { PortableToolSchemaProfile } from "./portable-tool-schema";
 import { createLibraryManagementRuntime } from "./library-management-runtime";
 import { createTeamManagementRuntime } from "./team-management-runtime";
+import { createPresetManagementRuntime } from "./preset-management-runtime";
 import { createMaterialQueryRunner } from "./material-query-runtime";
 import {
   buildAcademicWorkspaceTools,
@@ -378,6 +379,10 @@ export function buildRunTools(
   const management = createLibraryManagementRuntime(input);
   options.onWriteApprovalSettled?.(() => management.reset?.());
   const teamManagement = createTeamManagementRuntime(input, requestUserInput);
+  const presetManagement = createPresetManagementRuntime(
+    input,
+    requestUserInput
+  );
   let tools: AgentTool[] = subagentAuthoring
     ? withWebSearchTool(
         buildSubagentAuthoringTools(subagentAuthoring),
@@ -429,7 +434,12 @@ export function buildRunTools(
       tools.push(
         buildManualRevisionExperienceTool(manualRevisionReader, input)
       );
-    tools = [...tools, ...management.tools, ...teamManagement.tools];
+    tools = [
+      ...tools,
+      ...management.tools,
+      ...teamManagement.tools,
+      ...presetManagement.tools
+    ];
     const parentPolicy = workspaceContextPolicy(input);
     const childContextPolicy = parentPolicy && {
       settings: parentPolicy.settings,

@@ -7,7 +7,12 @@ import {
 describe("built-in management tool settings migration", () => {
   it("defaults every group to disabled without changing the persisted shape", () => {
     const settings = defaultBuiltinSubagentSettings();
-    expect(Object.keys(settings)).toEqual(["skill", "material", "team"]);
+    expect(Object.keys(settings)).toEqual([
+      "skill",
+      "material",
+      "team",
+      "preset"
+    ]);
     for (const setting of Object.values(settings)) {
       expect(setting.enabled).toBe(false);
       expect(Object.keys(setting)).toEqual(["enabled", "description"]);
@@ -72,9 +77,16 @@ describe("built-in management tool settings migration", () => {
     "keeps custom descriptions and enabled=%s",
     (enabled) => {
       const settings = defaultBuiltinSubagentSettings();
-      for (const domain of ["skill", "material", "team"] as const)
+      for (const domain of ["skill", "material", "team", "preset"] as const)
         settings[domain] = { enabled, description: "用户自定义调用说明" };
       expect(BuiltinSubagentSettingsSchema.parse(settings)).toEqual(settings);
     }
   );
+  it("migrates legacy configs missing the preset field to default disabled preset settings", () => {
+    const defaults = defaultBuiltinSubagentSettings();
+    const { preset: _omitted, ...legacy } = defaults;
+    const parsed = BuiltinSubagentSettingsSchema.parse(legacy);
+    expect(parsed.preset).toEqual(defaults.preset);
+    expect(parsed.preset.enabled).toBe(false);
+  });
 });

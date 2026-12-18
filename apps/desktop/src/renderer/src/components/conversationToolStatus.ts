@@ -22,6 +22,9 @@ export function workspaceToolLabel(name: string): string {
     list_active_agent_teams: t("listScopeDetails"),
     read_agent_team_members: t("readObjectContent"),
     propose_agent_team_change: t("writeOrEdit"),
+    list_dw_presets: t("listDwPresets"),
+    read_dw_preset: t("readDwPreset"),
+    propose_dw_preset_change: t("proposeDwPresetChange"),
     list_creation_projects: t("listWritingProjects"),
     get_creation_project_summary: t("viewProjectSummary"),
     list_material_libraries: t("listMaterialLibraries"),
@@ -92,6 +95,7 @@ type ToolKind = "read" | "command" | "write" | "web" | "other";
 
 const WRITE_TOOL_NAMES = new Set([
   "propose_distilled_experience",
+  "propose_dw_preset_change",
   "graph_propose_patch",
   "write_workspace_editor",
   "replace_current_stage_text",

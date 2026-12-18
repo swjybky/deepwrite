@@ -10,6 +10,7 @@ import {
 import { resolveAgentTeamRuntime } from "../agent-team-run-mode";
 import { prepareLibraryManagementRunContext } from "../library-management-run-context";
 import { prepareTeamManagementRunContext } from "../team-management-run-context";
+import { preparePresetManagementRunContext } from "../preset-management-run-context";
 import { prepareMaterialRunContext } from "../material-run-context";
 import {
   CommandEnvelopeSchema,
@@ -257,37 +258,48 @@ export async function handleSessionCommands(
           : {}
       );
       ctx.pendingUsageContexts.set(command.context.correlationId, usageContext);
-      const [libraryManagement, teamManagement, materialWorkspaceContext] =
-        await Promise.all([
-          externalAgent
-            ? Promise.resolve(undefined)
-            : prepareLibraryManagementRunContext(
-                command.payload.workspaceContext,
-                ctx.requireAgentTeamConfigStore(),
-                (query) => ctx.supervisor.requestCommand("core", query, 60_000)
-              ),
-          externalAgent
-            ? Promise.resolve(undefined)
-            : prepareTeamManagementRunContext(
-                command.payload.workspaceContext,
-                ctx.requireAgentTeamConfigStore()
-              ),
-          externalAgent && !longWorkspace
-            ? Promise.resolve(undefined)
-            : prepareMaterialRunContext(
-                {
-                  workspaceContext: command.payload.workspaceContext,
-                  ...(agentProfile ? { agentProfile } : {}),
-                  ...(longAgentProfile ? { longAgentProfile } : {}),
-                  ...(wemediaAgentProfile ? { wemediaAgentProfile } : {}),
-                  ...(academicAgentProfile ? { academicAgentProfile } : {}),
-                  ...(mysteryAgentProfile ? { mysteryAgentProfile } : {}),
-                  snapshotMode:
-                    process.env.DEEPWRITE_MATERIAL_SNAPSHOT_MODE === "1"
-                },
-                (query) => ctx.supervisor.requestCommand("core", query, 60_000)
-              )
-        ]);
+      const [
+        libraryManagement,
+        teamManagement,
+        presetManagement,
+        materialWorkspaceContext
+      ] = await Promise.all([
+        externalAgent
+          ? Promise.resolve(undefined)
+          : prepareLibraryManagementRunContext(
+              command.payload.workspaceContext,
+              ctx.requireAgentTeamConfigStore(),
+              (query) => ctx.supervisor.requestCommand("core", query, 60_000)
+            ),
+        externalAgent
+          ? Promise.resolve(undefined)
+          : prepareTeamManagementRunContext(
+              command.payload.workspaceContext,
+              ctx.requireAgentTeamConfigStore()
+            ),
+        externalAgent
+          ? Promise.resolve(undefined)
+          : preparePresetManagementRunContext(
+              command.payload.workspaceContext,
+              ctx.requireAgentTeamConfigStore(),
+              ctx.requireGeneralSettingsStore()
+            ),
+        externalAgent && !longWorkspace
+          ? Promise.resolve(undefined)
+          : prepareMaterialRunContext(
+              {
+                workspaceContext: command.payload.workspaceContext,
+                ...(agentProfile ? { agentProfile } : {}),
+                ...(longAgentProfile ? { longAgentProfile } : {}),
+                ...(wemediaAgentProfile ? { wemediaAgentProfile } : {}),
+                ...(academicAgentProfile ? { academicAgentProfile } : {}),
+                ...(mysteryAgentProfile ? { mysteryAgentProfile } : {}),
+                snapshotMode:
+                  process.env.DEEPWRITE_MATERIAL_SNAPSHOT_MODE === "1"
+              },
+              (query) => ctx.supervisor.requestCommand("core", query, 60_000)
+            )
+      ]);
       const externalAgentRuntime = await starting?.prepareRuntime(
         command.payload,
         promptLocale,
@@ -303,6 +315,7 @@ export async function handleSessionCommands(
             ...(externalAgentRuntime ? { externalAgentRuntime } : {}),
             ...(libraryManagement ? { libraryManagement } : {}),
             ...(teamManagement ? { teamManagement } : {}),
+            ...(presetManagement ? { presetManagement } : {}),
             ...(materialWorkspaceContext
               ? { workspaceContext: materialWorkspaceContext }
               : {}),
@@ -425,6 +438,9 @@ export async function handleSessionCommands(
               : {}),
             ...(teamManagement
               ? { teamManagementScope: teamManagement.scope }
+              : {}),
+            ...(presetManagement
+              ? { presetManagementScope: presetManagement.scope }
               : {}),
             ...(libraryManagement
               ? {

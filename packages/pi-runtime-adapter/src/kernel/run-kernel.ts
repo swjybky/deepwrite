@@ -111,6 +111,9 @@ export class AgentRunKernel {
               ...(request.draw ? { draw: request.draw } : {}),
               runtime,
               ...(request.teamReview ? { teamReview: request.teamReview } : {}),
+              ...(request.presetReview
+                ? { presetReview: request.presetReview }
+                : {}),
               ...(request.writeApproval
                 ? { writeApproval: request.writeApproval }
                 : {})

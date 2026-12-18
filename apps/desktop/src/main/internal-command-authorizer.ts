@@ -4,7 +4,8 @@ import type {
   CommandEnvelope,
   LibraryAgentDomain,
   MaterialReadScope,
-  LibraryManagementScope
+  LibraryManagementScope,
+  UtilityInternalCommandRequestMessage
 } from "@deepwrite/contracts";
 import type {
   UtilityInternalCommandAuthorizationContext,
@@ -44,6 +45,10 @@ export const AGENT_CORE_QUERY_COMMANDS = [
   "agentTeams.readActiveMembers",
   "agentTeams.previewActiveChange",
   "agentTeams.applyActiveChange",
+  "dwPreset.agentList",
+  "dwPreset.agentRead",
+  "dwPreset.agentPreviewChange",
+  "dwPreset.agentApplyChange",
   "longBookDecomposition.query",
   "longBookDecomposition.submitUnit",
   "longBookDecomposition.planTopic",
@@ -83,6 +88,7 @@ export interface MainInternalCommandActiveRun {
   };
   libraryAgentScope?: { domain: "material" | "skill" };
   teamManagementScope?: LibraryManagementScope;
+  presetManagementScope?: LibraryManagementScope;
   decompositionJobId?: string;
   decompositionOutputVersion?: number;
   decompositionAttemptId?: string;
@@ -95,6 +101,46 @@ function denied(
   message: string
 ): UtilityInternalCommandAuthorizationResult {
   return { authorized: false, code, message };
+}
+
+function authorizeScopedManagementCommand(
+  message: UtilityInternalCommandRequestMessage,
+  command: Extract<
+    CommandEnvelope,
+    {
+      type:
+        | "agentTeams.listActive"
+        | "agentTeams.readActiveMembers"
+        | "agentTeams.previewActiveChange"
+        | "agentTeams.applyActiveChange"
+        | "dwPreset.agentList"
+        | "dwPreset.agentRead"
+        | "dwPreset.agentPreviewChange"
+        | "dwPreset.agentApplyChange";
+    }
+  >,
+  activeRuns: ReadonlyMap<string, MainInternalCommandActiveRun>,
+  scopeKey: "teamManagementScope" | "presetManagementScope",
+  errorCode: string,
+  errorMessage: string
+): UtilityInternalCommandAuthorizationResult {
+  const run = command.context.runId
+    ? activeRuns.get(command.context.runId)
+    : undefined;
+  const scope = run?.[scopeKey];
+  if (
+    !run?.accepted ||
+    !scope ||
+    !run.promptRequestId ||
+    message.parentRequestId !== run.promptRequestId ||
+    command.context.sessionId !== run.sessionId ||
+    command.context.resourceId !== scope.bookId ||
+    command.payload.scope.bookId !== scope.bookId ||
+    command.payload.scope.bookType !== scope.bookType
+  ) {
+    return denied(errorCode, errorMessage);
+  }
+  return true;
 }
 
 /**
@@ -235,27 +281,29 @@ export function authorizeMainInternalCommand(
     message.command.type === "agentTeams.previewActiveChange" ||
     message.command.type === "agentTeams.applyActiveChange"
   ) {
-    const command = message.command;
-    const run = command.context.runId
-      ? activeRuns.get(command.context.runId)
-      : undefined;
-    const scope = run?.teamManagementScope;
-    if (
-      !run?.accepted ||
-      !scope ||
-      !run.promptRequestId ||
-      message.parentRequestId !== run.promptRequestId ||
-      command.context.sessionId !== run.sessionId ||
-      command.context.resourceId !== scope.bookId ||
-      command.payload.scope.bookId !== scope.bookId ||
-      command.payload.scope.bookType !== scope.bookType
-    ) {
-      return denied(
-        "main.team_management_not_authorized",
-        "团队管理必须属于 Main 接受的当前作品与运行。"
-      );
-    }
-    return true;
+    return authorizeScopedManagementCommand(
+      message,
+      message.command,
+      activeRuns,
+      "teamManagementScope",
+      "main.team_management_not_authorized",
+      "团队管理必须属于 Main 接受的当前作品与运行。"
+    );
+  }
+  if (
+    message.command.type === "dwPreset.agentList" ||
+    message.command.type === "dwPreset.agentRead" ||
+    message.command.type === "dwPreset.agentPreviewChange" ||
+    message.command.type === "dwPreset.agentApplyChange"
+  ) {
+    return authorizeScopedManagementCommand(
+      message,
+      message.command,
+      activeRuns,
+      "presetManagementScope",
+      "main.preset_management_not_authorized",
+      "预设管理必须属于 Main 接受的当前作品与运行。"
+    );
   }
   if (message.command.type === "bookIdentity.submitRound") {
     const command = message.command;

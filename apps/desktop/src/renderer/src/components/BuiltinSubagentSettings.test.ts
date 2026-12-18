@@ -8,13 +8,13 @@ vi.mock("../composables/useBuiltinSubagentSettings", () => ({
   useBuiltinSubagentSettings: () => ({ setEnabled: vi.fn() })
 }));
 
-it("renders three direct switches with their saved states and no editor", async () => {
+it("renders four direct switches with their saved states and no editor", async () => {
   const settings = defaultBuiltinSubagentSettings();
   settings.material.enabled = true;
   const html = await renderToString(createSSRApp(SettingsPanel, { settings }));
   const switches = html.match(/<input\b[^>]*>/g) ?? [];
 
-  expect(switches).toHaveLength(3);
+  expect(switches).toHaveLength(4);
   for (const input of switches) {
     expect(input).toContain('role="switch"');
     expect(input).not.toContain("disabled");
@@ -22,5 +22,6 @@ it("renders three direct switches with their saved states and no editor", async 
   expect(switches[0]).toContain('aria-checked="false"');
   expect(switches[1]).toContain('aria-checked="true"');
   expect(switches[2]).toContain('aria-checked="false"');
+  expect(switches[3]).toContain('aria-checked="false"');
   expect(html).not.toMatch(/<(button|form|textarea)\b/);
 });

@@ -273,6 +273,9 @@ export function toEventEnvelope(
         ...(event.payload.teamReview
           ? { teamReview: event.payload.teamReview }
           : {}),
+        ...(event.payload.presetReview
+          ? { presetReview: event.payload.presetReview }
+          : {}),
         ...(event.payload.writeApproval
           ? { writeApproval: event.payload.writeApproval }
           : {}),

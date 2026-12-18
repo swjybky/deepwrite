@@ -12,7 +12,8 @@ import type {
   MysteryCommandExecutor,
   LibraryManagementCommandExecutor,
   MaterialCommandExecutor,
-  TeamManagementCommandExecutor
+  TeamManagementCommandExecutor,
+  PresetManagementCommandExecutor
 } from "@deepwrite/pi-runtime-adapter";
 import type { UtilityCommandHandlerContext } from "./runtime";
 
@@ -44,7 +45,8 @@ export function createCoreCommandExecutor(
     | Parameters<MysteryCommandExecutor>[0]
     | Parameters<MaterialCommandExecutor>[0]
     | Parameters<LibraryManagementCommandExecutor>[0]
-    | Parameters<TeamManagementCommandExecutor>[0],
+    | Parameters<TeamManagementCommandExecutor>[0]
+    | Parameters<PresetManagementCommandExecutor>[0],
   signal?: AbortSignal
 ) => Promise<CommandResult> {
   return (command, signal) => {
@@ -191,6 +193,12 @@ export function createAgentRunInput(
       ? {
           teamManagement: payload.teamManagement,
           teamManagementCommandExecutor: createCoreCommandExecutor(context)
+        }
+      : {}),
+    ...(payload.presetManagement && context
+      ? {
+          presetManagement: payload.presetManagement,
+          presetManagementCommandExecutor: createCoreCommandExecutor(context)
         }
       : {}),
     ...(payload.libraryAgentProfile

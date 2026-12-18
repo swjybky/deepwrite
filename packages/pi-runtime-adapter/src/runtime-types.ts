@@ -4,11 +4,14 @@ import type { LibraryAgentCommandExecutor } from "./library-agent-tools/domain-t
 import type {
   TeamManagementRuntimeContext,
   AgentTeamChangeReview,
+  PresetManagementRuntimeContext,
+  DwPresetChangeReview,
   LibraryManagementRuntimeContext,
   LibraryManagementScope
 } from "@deepwrite/contracts";
 import type { LibraryManagementCommandExecutor } from "./library-management-runtime";
 import type { TeamManagementCommandExecutor } from "./team-management-runtime";
+import type { PresetManagementCommandExecutor } from "./preset-management-runtime";
 import type {
   ManualRevisionExperienceProposalEventEnvelope,
   WeMediaAgentProfile,
@@ -97,6 +100,8 @@ export interface AgentRunInput {
   libraryManagementCommandExecutor?: LibraryManagementCommandExecutor;
   teamManagement?: TeamManagementRuntimeContext;
   teamManagementCommandExecutor?: TeamManagementCommandExecutor;
+  presetManagement?: PresetManagementRuntimeContext;
+  presetManagementCommandExecutor?: PresetManagementCommandExecutor;
   workspaceContext?: WorkspaceRuntimeContext;
   workGraphBridge?: WorkGraphToolBridge;
   /**
@@ -127,6 +132,7 @@ export interface AgentUserInputRequest {
   /** Candidates of a `subagent_draw` request. */
   draw?: AgentUserInputDraw;
   teamReview?: AgentTeamChangeReview;
+  presetReview?: DwPresetChangeReview;
   /** Tool calls whose proposals a `write_approval` wait covers. */
   writeApproval?: AgentUserInputWriteApproval;
 }
@@ -324,6 +330,7 @@ export type AgentRuntimeEvent =
         questions: AgentUserInputQuestion[];
         draw?: AgentUserInputDraw;
         teamReview?: AgentTeamChangeReview;
+        presetReview?: DwPresetChangeReview;
         writeApproval?: AgentUserInputWriteApproval;
         runtime: AgentRuntimeRef;
       };

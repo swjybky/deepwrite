@@ -23,7 +23,7 @@ export const DW_PRESET_WORLD_INPUTS = [
   "state",
   "previous"
 ] as const;
-const DwPresetWorldInputSchema = z.enum(DW_PRESET_WORLD_INPUTS);
+export const DwPresetWorldInputSchema = z.enum(DW_PRESET_WORLD_INPUTS);
 export type DwPresetWorldInput = z.infer<typeof DwPresetWorldInputSchema>;
 
 const limit = DW_PRESET_LIMITS;
@@ -49,7 +49,7 @@ const textSchema = (label: string) =>
       `${label}不能超过 ${limit.textCharacters.toLocaleString("en-US")} 个字符。`
     );
 
-const DwPresetDialogueTurnSchema = z
+export const DwPresetDialogueTurnSchema = z
   .object({
     speaker: z.enum(["user", "persona"]),
     text: z
@@ -129,7 +129,7 @@ export type DwPresetMode = z.infer<typeof DwPresetModeSchema>;
 
 const sampleText = z.string().max(limit.textCharacters).default("");
 
-const DwPresetSampleSchema = z
+export const DwPresetSampleSchema = z
   .object({
     name: DwPresetNameSchema,
     rules: sampleText,

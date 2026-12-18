@@ -10,6 +10,7 @@ import { buildLocalThinking, buildLocalWritingResponse } from "./faux-local";
 import type { AgentRunPlan } from "./kernel/run-plan";
 import { libraryManagementParentPrompt } from "./library-management-runtime";
 import { teamManagementParentPrompt } from "./team-management-runtime";
+import { presetManagementParentPrompt } from "./preset-management-runtime";
 import { dwPresetParentPrompt } from "./prompts-dw-preset";
 import { resolvePortableToolSchemaProfile } from "./portable-tool-schema";
 import { buildLongRuntimeToolBoundary } from "./prompts-long";
@@ -99,6 +100,7 @@ export function planWorkspaceRun(
           toolNames.includes("spawn_subagent") ? input.teamUsagePrompt : "",
           libraryManagementParentPrompt(input),
           teamManagementParentPrompt(input),
+          presetManagementParentPrompt(input),
           dwPresetParentPrompt(input, toolNames),
           input.longAgentProfile && input.workspaceContext?.longWorkspace
             ? buildLongRuntimeToolBoundary(tools, input.promptLocale)

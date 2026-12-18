@@ -1,5 +1,6 @@
 import { LibraryManagementRuntimeContextSchema } from "../library-management";
 import { TeamManagementRuntimeContextSchema } from "../agent-team-management";
+import { PresetManagementRuntimeContextSchema } from "../dw-preset-management";
 import { z } from "zod";
 import {
   ShortAgentSubagentDefinitionsSchema,
@@ -272,6 +273,7 @@ export const AgentPromptCommandPayloadSchema =
     mysteryAgentProfile: MysteryAgentProfileSchema.optional(),
     libraryManagement: LibraryManagementRuntimeContextSchema.optional(),
     teamManagement: TeamManagementRuntimeContextSchema.optional(),
+    presetManagement: PresetManagementRuntimeContextSchema.optional(),
     subagentDefinitions: ShortAgentSubagentDefinitionsSchema.optional(),
     /** Main resolves these preferences only for the active writing team. */
     teamUsagePrompt: z.string().trim().min(1).optional(),
@@ -314,7 +316,8 @@ export const AgentPromptCommandPayloadSchema =
     if (
       (value.subagentDefinitions !== undefined ||
         value.libraryManagement !== undefined ||
-        value.teamManagement !== undefined) &&
+        value.teamManagement !== undefined ||
+        value.presetManagement !== undefined) &&
       !(
         (shortWorkspace && value.agentProfile) ||
         (scriptWorkspace && value.scriptAgentProfile) ||
@@ -331,7 +334,11 @@ export const AgentPromptCommandPayloadSchema =
           "Subagent definitions require a short, script, long, wemedia, academic or mystery workspace and its agent profile."
       });
     }
-    for (const management of [value.libraryManagement, value.teamManagement]) {
+    for (const [field, management] of [
+      ["libraryManagement", value.libraryManagement],
+      ["teamManagement", value.teamManagement],
+      ["presetManagement", value.presetManagement]
+    ] as const) {
       if (!management) continue;
       const scope = management.scope;
       const expectedBookId =
@@ -349,12 +356,7 @@ export const AgentPromptCommandPayloadSchema =
       if (expectedBookId !== scope.bookId)
         context.addIssue({
           code: "custom",
-          path: [
-            management === value.libraryManagement
-              ? "libraryManagement"
-              : "teamManagement",
-            "scope"
-          ],
+          path: [field, "scope"],
           message:
             "Library management must be bound to the active writing work."
         });

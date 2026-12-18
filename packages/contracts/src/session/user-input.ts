@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AgentRuntimeRefSchema } from "./agent-event-identity";
 import { AgentTeamChangeReviewSchema } from "../agent-team-management";
+import { DwPresetChangeReviewSchema } from "../dw-preset-management";
 import {
   PROPOSAL_SETTLEMENT_MAX_ITEMS,
   ProposalSettlementSchema
@@ -21,6 +22,7 @@ export const AgentUserInputSourceSchema = z.enum([
   "cross_stage_write",
   "subagent_draw",
   "agent_team_prompt",
+  "dw_preset_change",
   "write_approval"
 ]);
 export type AgentUserInputSource = z.infer<typeof AgentUserInputSourceSchema>;
@@ -229,6 +231,8 @@ export const AgentUserInputRequestedPayloadSchema = z
     draw: AgentUserInputDrawSchema.optional(),
     /** Present exactly when `source` is `agent_team_prompt`. */
     teamReview: AgentTeamChangeReviewSchema.optional(),
+    /** Present exactly when `source` is `dw_preset_change`. */
+    presetReview: DwPresetChangeReviewSchema.optional(),
     /** Present exactly when `source` is `write_approval`. */
     writeApproval: AgentUserInputWriteApprovalSchema.optional(),
     runtime: AgentRuntimeRefSchema
@@ -253,6 +257,16 @@ export const AgentUserInputRequestedPayloadSchema = z
         code: "custom",
         path: ["teamReview"],
         message: "Team changes require a dedicated review request."
+      });
+    }
+    if (
+      (value.source === "dw_preset_change") !==
+      (value.presetReview !== undefined)
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["presetReview"],
+        message: "DW preset changes require a dedicated review request."
       });
     }
     if ((value.source === "subagent_draw") !== (value.draw !== undefined)) {

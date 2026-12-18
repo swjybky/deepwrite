@@ -20,27 +20,34 @@ function libraryNoun(domain: "skill" | "material") {
 /** Earlier tool-era defaults: refresh the text, keep the user's switch. */
 const previousMembersOnlyDescription =
   "仅在用户要求查看、管理或调整当前作品实际生效团队的成员时调用这些工具。先列出生效团队并读取要改的成员，修改逐项审阅，明确接受后保存。";
-function previousToolDescription(domain: "skill" | "material" | "team") {
+type BuiltinSubagentDomain = "skill" | "material" | "team" | "preset";
+
+function previousToolDescription(domain: BuiltinSubagentDomain) {
+  if (domain === "preset") return "";
   return domain === "team"
     ? "仅在用户要求查看、管理或优化当前作品实际生效团队的成员提示词时调用这些工具。先列出生效团队并读取原提示词，修改逐项审阅，明确接受后保存。"
     : `仅当用户主动要求或明确确认在当前作品绑定的${libraryNoun(domain)}中创建、记录、优化或编辑内容时调用这些工具。普通创作、查询、引用和使用技能不触发。`;
 }
-function defaultSetting(domain: "skill" | "material" | "team") {
+function defaultSetting(domain: BuiltinSubagentDomain) {
   return {
     enabled: false,
     description:
       domain === "team"
         ? "用户要求查看或调整当前作品的团队使用说明、分工习惯、成员或并行设置时，先列出生效团队。修改交给用户审阅，明确接受后保存。"
-        : `查看或搜索绑定的${libraryNoun(domain)}，批量记录、修改内容，或整理条目（复制、移动、删除和恢复）。`
+        : domain === "preset"
+          ? "用户要求查看或局部修改现有 DW 预设的掌世者、部件、搭配或样例时，先列出并读取目标预设。修改交给用户审阅，明确接受后保存。"
+          : `查看或搜索绑定的${libraryNoun(domain)}，批量记录、修改内容，或整理条目（复制、移动、删除和恢复）。`
   };
 }
-function migratedSetting(domain: "skill" | "material" | "team") {
+function migratedSetting(domain: BuiltinSubagentDomain) {
   const oldDescriptions =
     domain === "team"
       ? oldTeamDescriptions
-      : [
-          `仅当用户主动要求或明确确认在当前作品绑定的${libraryNoun(domain)}中创建、记录、优化或编辑内容时调用。普通创作、查询、引用和使用技能不触发。`
-        ];
+      : domain === "preset"
+        ? []
+        : [
+            `仅当用户主动要求或明确确认在当前作品绑定的${libraryNoun(domain)}中创建、记录、优化或编辑内容时调用。普通创作、查询、引用和使用技能不触发。`
+          ];
   return BuiltinSubagentSettingSchema.transform((setting) =>
     oldDescriptions.includes(setting.description)
       ? defaultSetting(domain)
@@ -55,7 +62,8 @@ export const BuiltinSubagentSettingsSchema = z
   .object({
     skill: migratedSetting("skill"),
     material: migratedSetting("material"),
-    team: migratedSetting("team").default(() => defaultSetting("team"))
+    team: migratedSetting("team").default(() => defaultSetting("team")),
+    preset: migratedSetting("preset").default(() => defaultSetting("preset"))
   })
   .strict();
 export type BuiltinSubagentSettings = z.infer<
@@ -65,7 +73,8 @@ export function defaultBuiltinSubagentSettings(): BuiltinSubagentSettings {
   return {
     skill: defaultSetting("skill"),
     material: defaultSetting("material"),
-    team: defaultSetting("team")
+    team: defaultSetting("team"),
+    preset: defaultSetting("preset")
   };
 }
 export const AgentTeamsSaveBuiltinsCommandEnvelopeSchema =

@@ -16,6 +16,7 @@ import type {
 } from "@deepwrite/contracts";
 import AppIcon from "./AppIcon.vue";
 import AgentTeamPromptReview from "./AgentTeamPromptReview.vue";
+import DwPresetChangeReview from "./DwPresetChangeReview.vue";
 
 const t = createScopedTranslator("components.agentUserInputCard");
 
@@ -252,11 +253,17 @@ function recommended(label: string): boolean {
 <template>
   <section
     class="agent-user-input-card"
-    :class="{ 'is-prompt-review': !!request.teamReview }"
+    :class="{
+      'is-prompt-review': !!(request.teamReview || request.presetReview)
+    }"
     :aria-label="
       request.source === 'plot_structure_change'
         ? t('confirmPlotStructureChange')
-        : t('agentQuestion')
+        : request.source === 'dw_preset_change'
+          ? t('reviewDwPresetChange')
+          : request.source === 'agent_team_prompt'
+            ? t('reviewTeamPrompt')
+            : t('agentQuestion')
     "
   >
     <header class="agent-user-input-heading">
@@ -276,6 +283,11 @@ function recommended(label: string): boolean {
       <AgentTeamPromptReview
         v-if="request.teamReview"
         :review="request.teamReview"
+        :request-id="request.requestId"
+      />
+      <DwPresetChangeReview
+        v-if="request.presetReview"
+        :review="request.presetReview"
         :request-id="request.requestId"
       />
       <fieldset

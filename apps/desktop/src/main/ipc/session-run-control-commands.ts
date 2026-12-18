@@ -10,6 +10,7 @@ import {
 } from "@deepwrite/contracts";
 import { safeErrorDetails } from "./errors";
 import { teamPromptReviews } from "../team-prompt-reviews";
+import { presetChangeReviews } from "../preset-change-reviews";
 import type { IpcCommandContext } from "./command-types";
 import { rejectedResult } from "./errors";
 
@@ -77,6 +78,7 @@ export async function handleSessionRunControlCommands(
   if (command.type === "session.user_input_response") {
     const request = command.payload;
     teamPromptReviews.answer(request);
+    presetChangeReviews.answer(request);
     const result = await forwardRunControl(ctx, command, {
       internalType: "agent.user_input_response",
       parseAccepted: (payload) =>
@@ -94,8 +96,10 @@ export async function handleSessionRunControlCommands(
         message: "提交用户回答失败。"
       }
     });
-    if (result.status !== "accepted")
+    if (result.status !== "accepted") {
       teamPromptReviews.clearRequest(request.runId, request.requestId);
+      presetChangeReviews.clearRequest(request.runId, request.requestId);
+    }
     return result;
   }
 

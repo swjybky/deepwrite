@@ -100,6 +100,7 @@ export type { MaterialCommandExecutor } from "./material-query-runtime";
 
 export type { LibraryManagementCommandExecutor } from "./library-management-runtime";
 export type { TeamManagementCommandExecutor } from "./team-management-runtime";
+export type { PresetManagementCommandExecutor } from "./preset-management-runtime";
 
 export { WebSearchProviderError, testWebSearchProvider } from "./web-search";
 export type {

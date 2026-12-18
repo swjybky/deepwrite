@@ -15,6 +15,9 @@ const MANAGEMENT_TOOL_NAMES = {
   },
   get team() {
     return t("teamManager");
+  },
+  get preset() {
+    return t("presetManager");
   }
 };
 
@@ -22,7 +25,7 @@ defineProps<{
   settings: BuiltinSubagentSettings;
   disabled?: boolean;
 }>();
-const domains = ["skill", "material", "team"] as const;
+const domains = ["skill", "material", "team", "preset"] as const;
 const { setEnabled } = useBuiltinSubagentSettings();
 </script>
 

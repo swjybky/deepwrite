@@ -135,7 +135,10 @@ it.each([
   ["library_organize", "write"],
   ["list_active_agent_teams", "read"],
   ["read_agent_team_members", "read"],
-  ["propose_agent_team_change", "write"]
+  ["propose_agent_team_change", "write"],
+  ["list_dw_presets", "read"],
+  ["read_dw_preset", "read"],
+  ["propose_dw_preset_change", "write"]
 ])("shows a readable status for %s", (name, kind) => {
   expect(workspaceToolLabel(name)).not.toBe(name);
   expect(toolKind(name)).toBe(kind);
