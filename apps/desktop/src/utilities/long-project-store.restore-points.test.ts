@@ -1,4 +1,4 @@
-import { readdir } from "node:fs/promises";
+import { readdir, writeFile, mkdir, utimes } from "node:fs/promises";
 import {
   FIXED_NOW,
   createEmptyLongMarkdownFileReference,
@@ -56,7 +56,8 @@ async function createItem(
 async function deleteItem(
   fixture: Fixture,
   categoryId: string,
-  itemId: string
+  itemId: string,
+  trashRestorePointId?: string
 ) {
   const { projectStore, created } = fixture;
   const batch = {
@@ -72,6 +73,7 @@ async function deleteItem(
   );
   return await projectStore.applyWorkspaceOperations(created.projectDirectory, {
     batch: { ...batch, expectedImpact: preview.confirmation },
+    ...(trashRestorePointId ? { trashRestorePointId } : {}),
     captureRestorePoint: true
   });
 }
@@ -162,6 +164,67 @@ async function chapterOrder(fixture: Fixture) {
 }
 
 describe("LongProjectStore: restore points", () => {
+  const trashId = "restore_trash" + "a".repeat(32);
+  it("refuses a trash deletion if the restore point cannot be persisted", async () => {
+    const { fixture, categoryId } = await setup("trash-blocked");
+    const file = await createItem(
+      fixture,
+      categoryId,
+      "worlditem_test",
+      "Test",
+      "original"
+    );
+    const dir = join(
+      fixture.created.projectDirectory,
+      ".deepwrite",
+      "restore-points"
+    );
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, trashId + ".json.gz"), "occupied");
+    await expect(
+      deleteItem(fixture, categoryId, "worlditem_test", trashId)
+    ).rejects.toThrow();
+    expect(
+      await readFile(join(fixture.created.projectDirectory, file.path), "utf8")
+    ).toBe("original");
+    expect(await listItems(fixture, categoryId)).toContainEqual({
+      id: "worlditem_test",
+      title: "Test"
+    });
+  });
+  it("retains a trashed original through the normal undo cap", async () => {
+    const { fixture, categoryId } = await setup("trash-keep");
+    const file = await createItem(
+      fixture,
+      categoryId,
+      "worlditem_test",
+      "Test",
+      "original"
+    );
+    const root = fixture.created.projectDirectory;
+    const deleted = await deleteItem(
+      fixture,
+      categoryId,
+      "worlditem_test",
+      trashId
+    );
+    const dir = join(root, ".deepwrite", "restore-points");
+    const expired = join(dir, "restore_trash" + "b".repeat(32) + ".json.gz");
+    await writeFile(expired, "");
+    await utimes(expired, 1, 1);
+    for (let i = 0; i < 101; i++)
+      await writeFile(join(dir, "restore_zzzzzzzz" + i + ".json.gz"), "");
+    await createItem(fixture, categoryId, "worlditem_other", "Other", "other");
+    await deleteItem(fixture, categoryId, "worlditem_other");
+    await expect(readFile(expired)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readdir(dir)).toHaveLength(101);
+    await fixture.projectStore.restoreWorkspaceOperations(
+      root,
+      deleted.restorePoint!.id
+    );
+    expect(await readFile(join(root, file.path), "utf8")).toBe("original");
+  });
+
   it("restores a deleted chapter, its prose and its narrative slot", async () => {
     const fixture = await createFixture("restore-chapter");
     const { projectStore, created } = fixture;

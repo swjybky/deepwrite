@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   CreateAcademicReferenceCardResultSchema,
   DeleteAcademicReferenceCardResultSchema,
@@ -83,18 +84,29 @@ export async function deleteStructure(
         { workId, operations },
         previews
       );
-      const { restorePoint } = await manageLongStructure(
-        context,
-        { previewToken },
-        previews
-      );
-      if (!restorePoint) throw Error("Missing restore point");
+      // Both the trash entry and its snapshot must exist before deleting the original.
+      const restorePointId = "restore_trash" + randomUUID().replaceAll("-", "");
       const saved = await context.trash.save({
         ...base,
         title: documentId,
         body: "",
-        structure: { type: "long", restorePointId: restorePoint.id }
+        structure: { type: "long", restorePointId }
       });
+      try {
+        await manageLongStructure(
+          context,
+          { previewToken },
+          previews,
+          restorePointId
+        );
+      } catch (error) {
+        if (
+          error instanceof ExternalControlError &&
+          error.code !== "external.not_ready"
+        )
+          await context.trash.remove(saved.id);
+        throw error;
+      }
       return { id: documentId, trashId: saved.id };
     } finally {
       previewStore.clear();

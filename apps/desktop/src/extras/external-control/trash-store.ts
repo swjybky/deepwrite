@@ -1,4 +1,5 @@
 import {
+  TRASH_RETENTION_DAYS,
   ExternalTrashRecordSchema,
   type ExternalTrashRecord
 } from "@deepwrite/contracts/external-control";
@@ -7,7 +8,7 @@ import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { readPrivateJson, writePrivateJson } from "./control-state-file";
 
-export const TRASH_RETENTION_DAYS = 30;
+export { TRASH_RETENTION_DAYS };
 const DAY_MS = 24 * 60 * 60 * 1_000;
 /** Ids arrive from agents, so only this exact shape may become a file name. */
 const TRASH_ID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;

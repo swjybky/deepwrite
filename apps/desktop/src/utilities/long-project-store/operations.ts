@@ -36,7 +36,11 @@ import {
   requireIndexedFileReference,
   updateChapterBodyStatus
 } from "./paths";
-import { readRestoreBaseline, saveRestorePoint } from "./restore-points";
+import {
+  readRestoreBaseline,
+  saveRestorePoint,
+  sha256Text
+} from "./restore-points";
 import type { LongProjectStoreContext } from "./store-context";
 import {
   MANIFEST_PATH,
@@ -197,9 +201,9 @@ export async function applyWorkspaceOperations(
       const existingAgentsMd = await tryReadAgentsMdFile(
         loaded.projectDirectory
       );
-      const diskContent = sliceAgentsMdContent(
+      const { content: diskContent, truncated } = sliceAgentsMdContent(
         existingAgentsMd?.content ?? DEFAULT_LONG_AGENTS_MD
-      ).content;
+      );
       const diskSha256 = createHash("sha256")
         .update(diskContent, "utf8")
         .digest("hex");
@@ -215,7 +219,7 @@ export async function applyWorkspaceOperations(
         }
         if (
           update.expectedSha256 !== undefined &&
-          update.expectedSha256 !== diskSha256
+          (truncated || update.expectedSha256 !== diskSha256)
         ) {
           throw new LongWorkspaceOperationError(
             "document_changed",
@@ -241,17 +245,42 @@ export async function applyWorkspaceOperations(
       }
     });
     const restoreBaseline =
-      input.captureRestorePoint &&
-      longWorkspaceOperationsRequireImpactConfirmation(
-        batch.operations,
-        operationResult
-      )
+      input.trashRestorePointId ||
+      (input.captureRestorePoint &&
+        longWorkspaceOperationsRequireImpactConfirmation(
+          batch.operations,
+          operationResult
+        ))
         ? await readRestoreBaseline(
             loaded.projectDirectory,
             loaded.index,
             fileOperations
           )
         : undefined;
+    let restorePoint;
+    if (input.trashRestorePointId) {
+      if (!restoreBaseline)
+        throw new LongWorkspaceOperationError(
+          "restore_unavailable",
+          "无法保存原稿，已取消删除。"
+        );
+      const originals = new Map(
+        restoreBaseline.files.map((f) => [f.path, f.before])
+      );
+      for (const op of fileOperations) {
+        const original = originals.get(op.path);
+        if (original !== undefined && op.expectedSha256 === undefined)
+          op.expectedSha256 = original === null ? null : sha256Text(original);
+      }
+      restorePoint = await saveRestorePoint(
+        loaded.projectDirectory,
+        loaded.index.bookId,
+        nextIndex.updatedAt,
+        restoreBaseline,
+        nextIndex,
+        input.trashRestorePointId
+      );
+    }
     await commitLongProjectTransaction(
       {
         projectRoot: loaded.projectDirectory,
@@ -282,19 +311,20 @@ export async function applyWorkspaceOperations(
               );
             }
           }
-        : undefined
+        : undefined,
+      !!input.trashRestorePointId ||
+        agentsMdUpdates.some((update) => update.expectedSha256 !== undefined)
     );
     const next = await loadProject(ctx, loaded.projectDirectory);
-    // The batch is already saved; a failed snapshot only loses the undo.
-    const restorePoint = restoreBaseline
-      ? await saveRestorePoint(
-          loaded.projectDirectory,
-          next.index.bookId,
-          nextIndex.updatedAt,
-          restoreBaseline,
-          next.index
-        ).catch(() => undefined)
-      : undefined;
+    // Ordinary undo remains best-effort. Trash snapshots are already durable.
+    if (!restorePoint && restoreBaseline)
+      restorePoint = await saveRestorePoint(
+        loaded.projectDirectory,
+        next.index.bookId,
+        nextIndex.updatedAt,
+        restoreBaseline,
+        next.index
+      ).catch(() => undefined);
     return {
       book: next.book,
       summary: next.summary,

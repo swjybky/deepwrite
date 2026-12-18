@@ -1,4 +1,5 @@
-import { readdir, rm } from "node:fs/promises";
+import { TRASH_RETENTION_DAYS } from "@deepwrite/contracts/external-control";
+import { readdir, rm, lstat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { randomHex8 } from "@deepwrite/shared";
@@ -138,9 +139,10 @@ export async function saveRestorePoint(
   bookId: string,
   createdAt: string,
   baseline: RestoreBaseline,
-  afterIndex: LongWorkspaceIndexSnapshot
+  afterIndex: LongWorkspaceIndexSnapshot,
+  reservedId?: string
 ): Promise<LongRestorePoint> {
-  const id = `restore_${Date.now().toString(36)}${randomHex8()}`;
+  const id = reservedId ?? `restore_${Date.now().toString(36)}${randomHex8()}`;
   const stored: StoredRestorePoint = {
     schemaVersion: 1,
     id,
@@ -154,7 +156,9 @@ export async function saveRestorePoint(
     projectRoot,
     restorePointPath(id)
   );
-  await writeDurableNewFile(target, gzipSync(JSON.stringify(stored)));
+  const compressed = gzipSync(JSON.stringify(stored));
+  if (compressed.length > MAX_RESTORE_POINT_BYTES) throw unavailable();
+  await writeDurableNewFile(target, compressed);
   await pruneRestorePoints(projectRoot);
   return { id, createdAt };
 }
@@ -164,8 +168,14 @@ async function pruneRestorePoints(projectRoot: string): Promise<void> {
   const names = (await readdir(directory))
     .filter((name) => /^restore_[0-9a-z]+\.json\.gz$/u.test(name))
     .sort();
-  for (const name of names.slice(0, -MAX_RESTORE_POINTS)) {
-    await rm(join(directory, name), { force: true });
+  const cutoff = Date.now() - TRASH_RETENTION_DAYS * 86400000;
+  let ordinary = 0;
+  for (const name of names.reverse()) {
+    const path = join(directory, name);
+    if (/^restore_trash[a-f0-9]{32}\.json\.gz$/u.test(name)) {
+      if ((await lstat(path)).mtimeMs >= cutoff) continue;
+    } else if (++ordinary <= MAX_RESTORE_POINTS) continue;
+    await rm(path, { force: true });
   }
 }
 

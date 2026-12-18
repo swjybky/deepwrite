@@ -204,9 +204,15 @@ describe("short/script agent direct document writes", () => {
     }
   );
 
-  it.each(["short", "script"] as const)(
-    "%s stages, accepts, syncs open panel, and discards writing-context proposals",
-    async (bookType) => {
+  it.each(
+    (["short", "script"] as const).flatMap((bookType) =>
+      (["complete", "accept-truncated", "discard-truncated"] as const).map(
+        (scenario) => ({ bookType, scenario })
+      )
+    )
+  )(
+    "$bookType checks writing-context proposals at acceptance and discard ($scenario)",
+    async ({ bookType, scenario }) => {
       const initialContext = `# ${bookType} 上下文\n\n保持冷峻句式。`;
       const proposedContext = `# ${bookType} 上下文\n\n保持冷峻句式。\n对话尽量少用修饰词。`;
       let diskContext = initialContext;
@@ -313,6 +319,13 @@ describe("short/script agent direct document writes", () => {
           discardSnapshot: { beforeText: initialContext }
         });
 
+        if (scenario === "accept-truncated")
+          readWritingContext.mockResolvedValueOnce({
+            bookId: BOOK_ID,
+            workspaceType: bookType,
+            content: initialContext,
+            truncated: true
+          });
         await fixture.coordinator.reviewAgentEdit({
           runId: RUN_ID,
           proposalId: staged!.id,
@@ -320,6 +333,13 @@ describe("short/script agent direct document writes", () => {
         });
         await fixture.coordinator.drain();
 
+        if (scenario === "accept-truncated") {
+          expect(writeWritingContext).not.toHaveBeenCalled();
+          expect(
+            fixture.conversation.getEditProposal(RUN_ID, staged!.id)?.status
+          ).toBe("conflict");
+          return;
+        }
         expect(writeWritingContext).toHaveBeenCalledWith({
           bookId: BOOK_ID,
           content: proposedContext,
@@ -330,10 +350,22 @@ describe("short/script agent direct document writes", () => {
           fixture.conversation.getEditProposal(RUN_ID, staged!.id)?.status
         ).toBe("accepted");
 
+        if (scenario === "discard-truncated")
+          readWritingContext.mockResolvedValueOnce({
+            bookId: BOOK_ID,
+            workspaceType: bookType,
+            content: proposedContext,
+            truncated: true
+          });
         await fixture.coordinator.discardAgentEdit({
           runId: RUN_ID,
           proposalId: staged!.id
         });
+        if (scenario === "discard-truncated") {
+          expect(writeWritingContext).toHaveBeenCalledTimes(1);
+          expect(panel.content.value).toBe(proposedContext);
+          return;
+        }
         expect(writeWritingContext).toHaveBeenLastCalledWith({
           bookId: BOOK_ID,
           content: initialContext,

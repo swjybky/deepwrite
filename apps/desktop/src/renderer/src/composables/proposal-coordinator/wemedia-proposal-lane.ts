@@ -211,9 +211,9 @@ export function createWeMediaProposalLane(
           current.content
         );
         if (
-          !current.truncated &&
-          currentRevision !== target.baseRevision &&
-          current.content !== content
+          current.truncated ||
+          (currentRevision !== target.baseRevision &&
+            current.content !== content)
         ) {
           throw new StageConflict();
         }
@@ -221,9 +221,7 @@ export function createWeMediaProposalLane(
           await api.writeWritingContext({
             bookId,
             content,
-            ...(current.truncated
-              ? {}
-              : { expectedRevision: target.baseRevision })
+            expectedRevision: target.baseRevision
           });
         }
         notifyWritingContextUpdated(bookId, content);

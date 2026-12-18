@@ -651,5 +651,24 @@ describe("LongProjectStore: documents-and-structure", () => {
     await expect(
       readFile(join(created.projectDirectory, LONG_AGENTS_MD_PATH), "utf8")
     ).resolves.toBe(updatedContent);
+    const prefix = "a".repeat(10000);
+    const path = join(created.projectDirectory, LONG_AGENTS_MD_PATH);
+    await writeFile(path, prefix + "tail");
+    await expect(
+      projectStore.applyWorkspaceOperations(created.projectDirectory, {
+        batch: {
+          updatedAt: FIXED_NOW,
+          operations: [
+            {
+              type: "update_agents_md",
+              content: "replacement",
+              expectedSha256: sha256Hex(Buffer.from(prefix))
+            }
+          ],
+          documentWrites: []
+        }
+      })
+    ).rejects.toMatchObject({ code: "document_changed" });
+    expect(await readFile(path, "utf8")).toBe(prefix + "tail");
   });
 });

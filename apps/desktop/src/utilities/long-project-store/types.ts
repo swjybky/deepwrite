@@ -201,6 +201,7 @@ export interface WriteLongDocumentResult extends OpenedLongBook {
 export interface ApplyLongWorkspaceOperationsInput {
   batch: LongWorkspaceOperationBatch;
   captureRestorePoint?: boolean;
+  trashRestorePointId?: string;
   versionOrigin?: import("@deepwrite/contracts").DocumentVersionOrigin;
 }
 

@@ -316,6 +316,21 @@ describe("article proposal lifecycle", () => {
       });
       expect(panel.content.value).toBe(next);
 
+      f.stage({
+        kind: "wemedia-writing-context-mutation",
+        title: "AGENTS.md",
+        beforeText: next,
+        text: "replacement",
+        baseRevision: revision(next)
+      });
+      f.readWritingContext.mockResolvedValueOnce({
+        bookId: BOOK_ID,
+        workspaceType: "wemedia",
+        content: next,
+        truncated: true
+      });
+      expect((await f.review(1, "accept")).status).toBe("conflict");
+      expect(f.writeWritingContext).toHaveBeenCalledTimes(1);
       f.setDiskContext("# 自媒体上下文\n\n用户手工改写了磁盘。");
       f.stage({
         kind: "wemedia-writing-context-mutation",
@@ -324,7 +339,7 @@ describe("article proposal lifecycle", () => {
         text: "# 过期追加",
         baseRevision: revision(next)
       });
-      expect((await f.review(1, "accept")).status).toBe("conflict");
+      expect((await f.review(2, "accept")).status).toBe("conflict");
       expect(f.writeWritingContext).toHaveBeenCalledTimes(1);
     } finally {
       scope.stop();

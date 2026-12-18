@@ -205,6 +205,7 @@ export type ExternalMutationResult = z.infer<
   typeof ExternalMutationResultSchema
 >;
 
+export const TRASH_RETENTION_DAYS = 30;
 const TrashBaseSchema = z.object({
   id: IdSchema,
   title: z.string().min(1),

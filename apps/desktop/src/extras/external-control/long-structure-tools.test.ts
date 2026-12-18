@@ -300,6 +300,47 @@ describe("external long structure tools against the real project service", () =>
     });
   });
 
+  it("reserves trash before a virtual directory deletion and restores through the real service", async () => {
+    await createStructure();
+    const remove = () =>
+      callExternalControlTool(
+        state,
+        "manage_document",
+        {
+          workId,
+          action: "delete",
+          documentId: longChapterBodyFileId(chapterId)
+        },
+        { trash, client: { name: "test-client" }, virtualDirectory: true }
+      );
+    vi.spyOn(trash, "save").mockRejectedValueOnce(new Error("disk full"));
+    await expect(remove()).rejects.toThrow();
+    expect(
+      (await read()).workspaceIndex.chapters.some(
+        (c) => c.chapterCardId === chapterId
+      )
+    ).toBe(true);
+    await remove();
+    const [record] = await trash.list();
+    expect(record).toMatchObject({
+      structure: {
+        type: "long",
+        restorePointId: expect.stringMatching(/^restore_trash/u)
+      }
+    });
+    expect(
+      (await read()).workspaceIndex.chapters.some(
+        (c) => c.chapterCardId === chapterId
+      )
+    ).toBe(false);
+    await call("restore_trash_item", { trashId: record!.id });
+    expect(
+      (await read()).workspaceIndex.chapters.some(
+        (c) => c.chapterCardId === chapterId
+      )
+    ).toBe(true);
+  });
+
   it("keeps the token through a busy editor and restores a token-approved deletion", async () => {
     await createStructure();
     const reviewed = await preview([

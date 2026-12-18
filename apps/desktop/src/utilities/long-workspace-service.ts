@@ -603,6 +603,9 @@ export class LongWorkspaceService {
         ...(parsed.versionOrigin
           ? { versionOrigin: parsed.versionOrigin }
           : {}),
+        ...(parsed.trashRestorePointId
+          ? { trashRestorePointId: parsed.trashRestorePointId }
+          : {}),
         ...(parsed.captureRestorePoint ? { captureRestorePoint: true } : {})
       }
     );

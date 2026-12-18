@@ -28,6 +28,8 @@ import {
 import { shortAgentCheckedDocumentWrite } from "./short-direct-write";
 import { conversationVersionOrigin } from "./version-origin";
 
+class IncompleteContextError extends Error {}
+
 interface AcademicRunProvisionalMap {
   cards: Map<string, string>;
   stages: Map<string, string>;
@@ -644,17 +646,12 @@ export function createAcademicProposalLane(
           proposal.proposedText ??
           target.content;
         const current = await api.catalog.readWritingContext({ bookId });
-        const expectedRevision =
-          current.truncated &&
-          createShortWorkspaceContentRevision(current.content) ===
-            target.baseRevision
-            ? undefined
-            : target.baseRevision;
+        if (current.truncated) throw new IncompleteContextError();
         if (finalContent !== current.content) {
           await api.catalog.writeWritingContext({
             bookId,
             content: finalContent,
-            ...(expectedRevision === undefined ? {} : { expectedRevision })
+            expectedRevision: target.baseRevision
           });
         }
         notifyWritingContextUpdated(bookId, finalContent);
@@ -971,7 +968,9 @@ export function createAcademicProposalLane(
         statusMessage: "已保存学术作品修改。"
       });
     } catch (error: unknown) {
-      const conflict = context.catalog.isConflict(error);
+      const conflict =
+        error instanceof IncompleteContextError ||
+        context.catalog.isConflict(error);
       const message = formatError(
         error,
         conflict

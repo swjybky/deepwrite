@@ -729,7 +729,12 @@ export const LongApplyOperationsInputSchema = z
     bookId: LongBookIdSchema,
     batch: LongWorkspaceOperationBatchSchema,
     /** Keep an undo snapshot when the batch deletes or rewrites records. */
-    captureRestorePoint: z.boolean().optional()
+    captureRestorePoint: z.boolean().optional(),
+    /** Reserved before a trash deletion. Core must persist this snapshot before deleting. */
+    trashRestorePointId: z
+      .string()
+      .regex(/^restore_trash[a-f0-9]{32}$/u)
+      .optional()
   })
   .strict();
 export type LongApplyOperationsInput = z.infer<

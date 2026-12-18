@@ -4350,6 +4350,15 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
       const current = await currentApi.catalog.readWritingContext({
         bookId: contextTarget.bookId
       });
+      if (current.truncated) {
+        failProposal(
+          conversation,
+          request,
+          "conflict",
+          t("proposalCoordinator.writingContextUpdatedElsewhere")
+        );
+        return;
+      }
       const currentRevision = createShortWorkspaceContentRevision(
         current.content
       );
@@ -4407,11 +4416,10 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
             }
           : {})
       });
-      const expectedRevision = current.truncated ? undefined : currentRevision;
       await currentApi.catalog.writeWritingContext({
         bookId: contextTarget.bookId,
         content: proposedText,
-        ...(expectedRevision === undefined ? {} : { expectedRevision })
+        expectedRevision: currentRevision
       });
       agentWrittenRevisions.set(
         writingContextId,
@@ -4439,7 +4447,7 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
         const latest = await currentApi.catalog
           .readWritingContext({ bookId: contextTarget.bookId })
           .catch(() => undefined);
-        if (latest) {
+        if (latest && !latest.truncated) {
           holdStaleTextProposal(
             conversation,
             request.runId,

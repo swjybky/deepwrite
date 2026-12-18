@@ -73,8 +73,9 @@ export async function discardAcceptedCatalogTextEdit(
       bookId: contextBookId
     });
     if (
+      current.truncated ||
       createShortWorkspaceContentRevision(current.content) !==
-      proposal.proposedRevision
+        proposal.proposedRevision
     ) {
       throw new AcceptedEditDiscardConflictError(
         t("theTargetFileHasNewerChangesTheyWerePreserved")
@@ -83,9 +84,7 @@ export async function discardAcceptedCatalogTextEdit(
     await api.catalog.writeWritingContext({
       bookId: contextBookId,
       content: beforeText,
-      ...(current.truncated
-        ? {}
-        : { expectedRevision: proposal.proposedRevision })
+      expectedRevision: proposal.proposedRevision
     });
     notifyWritingContextUpdated(contextBookId, beforeText);
     return;

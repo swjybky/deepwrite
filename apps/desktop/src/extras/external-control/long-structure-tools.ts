@@ -72,7 +72,8 @@ export async function previewLongStructure(
 export async function manageLongStructure(
   context: MutationContext,
   input: ExternalManageLongStructureInput,
-  previews: ClientLongStructurePreviews
+  previews: ClientLongStructurePreviews,
+  trashRestorePointId?: string
 ) {
   const { workId, operations, updatedAt, expectedImpact } =
     "previewToken" in input ? previews.read(input.previewToken, input) : input;
@@ -88,7 +89,8 @@ export async function manageLongStructure(
     {
       bookId: workId,
       batch: { updatedAt, operations, documentWrites: [], expectedImpact },
-      captureRestorePoint: true
+      captureRestorePoint: true,
+      ...(trashRestorePointId ? { trashRestorePointId } : {})
     },
     LongApplyOperationsResultSchema
   );
