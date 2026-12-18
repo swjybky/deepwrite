@@ -172,10 +172,16 @@ export async function manageCatalogStructure(
 ): Promise<ExternalCatalogStructureResult> {
   const { workId, baseProjectRevision, domain, mutation } = input;
   const globalPlotChange = domain === "plot" && mutation.type !== "setEnabled";
-  if (globalPlotChange && context.virtualDirectory)
+  // Only the new stage is enabled in this book. Keep identifiers server-generated
+  // so a mapped client cannot choose a reserved or existing document id.
+  if (
+    globalPlotChange &&
+    context.virtualDirectory &&
+    (mutation.type !== "create" || mutation.stageId !== undefined)
+  )
     throw new ExternalControlError(
       "external.invalid_input",
-      "虚拟目录不能修改所有作品共用的剧情阶段。"
+      "虚拟目录不能修改已有的全局剧情阶段。新建阶段时请由 DeepWrite 分配 ID。"
     );
   assertNoActiveRun(context, globalPlotChange ? undefined : [workId]);
 

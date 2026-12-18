@@ -59,6 +59,35 @@ def wait_for_agent(response):
     return response
 
 
+def create_plot_stage(title, description=None, content=""):
+    title = title.strip()
+    structure = call("get_catalog_structure")["result"]
+    if any(stage["title"].casefold() == title.casefold()
+           for stage in structure["plotStages"]):
+        raise ValueError("Stage already exists. Check get_catalog_structure for its enabled state.")
+    response = call("manage_catalog_structure", domain="plot",
+                    baseProjectRevision=structure["projectRevision"],
+                    mutation=dict(type="create", title=title, description=description or title))
+    stage = next(s for s in response["result"]["plotStages"] if s["title"] == title)
+    response["result"] = dict(kind="plot_stage", documentId=stage["id"], **stage)
+    if content:
+        try:
+            doc = call("read_document", documentId=stage["id"])["result"]
+            if doc["totalCharacters"]:
+                raise RuntimeError("The stage already has content.")
+            written = call("write_document", documentId=stage["id"],
+                           baseRevision=doc["revision"], content=content)
+            response["syncFlushed"] = written["syncFlushed"]
+            if not written["syncFlushed"]:
+                response.pop("virtualPath", None)
+            elif "virtualPath" in written:
+                response["virtualPath"] = written["virtualPath"]
+        except RuntimeError as error:
+            raise RuntimeError("Stage created (id=%s). Check its text before retrying: %s"
+                               % (stage["id"], error)) from error
+    return response
+
+
 def main(cmd="status", *argv):
     ctx = read(ROOT / "tools/.book-context.json")
     if cmd == "status":
@@ -108,6 +137,9 @@ def main(cmd="status", *argv):
     if cmd in ("bindings", "library", "preset"):
         raise ValueError("Bindings and shared resources are read-only. Change them in DeepWrite.")
     if cmd == "create-item":
+        if ctx["bookType"] in ("short", "script") and args.get("kind") == "plot_stage":
+            args.pop("kind")
+            return create_plot_stage(**args)
         if ctx["bookType"] == "long":
             kind = args.pop("kind")
             kind = {"chapter": "chapter_card", "worldbuilding": "worldbuilding_item"}.get(kind, kind)

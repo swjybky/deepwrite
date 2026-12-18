@@ -1,11 +1,15 @@
 import { virtualDirectoryTools } from "../external-control/virtual-directory-scope";
 import cli from "./cli/dw.py?raw";
 import { json, type Book, type ProjectionFile } from "./projection";
-export const writingWorkflow = `Write directly in this book by default. Use only the stages listed in book/_meta.json. Disabled stages are not mapped. Never recreate missing stage files. Only start DeepWrite's built-in writing agent if the user explicitly requests it. Follow TOOLS.md to run it, monitor the run ID, review the reply and saved manuscript, and stop it if needed. Never edit the manuscript in parallel with a running task.`;
+export const writingWorkflow = `Write directly in this book by default. Use the mapped files in book/_meta.json. Disabled stages are not mapped. For a requested new plot stage or long-form plot item, use dw.py create-item as described in TOOLS.md before writing or delegating. Never invent file paths. Only start DeepWrite's built-in writing agent if the user explicitly requests it. Follow TOOLS.md to run it, monitor the run ID, review the reply and saved manuscript, and stop it if needed. Never edit the manuscript in parallel with a running task.`;
 const guide = `# DeepWrite CLI
 python3 tools/dw.py status | info | tools
 search QUERY [--scope book|active|all-libs]
 create-item --kind section --title TITLE [--content-file FILE]
+create-item --kind plot_stage --title TITLE [--description TEXT] [--content-file FILE]
+create-item --kind volume --title TITLE [--content-file FILE]
+create-item --kind arc --title TITLE --volume-id ID [--content-file FILE]
+create-item --kind story_plot --title TITLE --arc-id ID [--content-file FILE]
 create-item --kind chapter --title TITLE --volume-id ID
 manage-doc --action rename|move|delete --document-id ID [--title TITLE]
 long-structure preview|apply|restore --json '{...}'
@@ -15,6 +19,12 @@ run-agent --prompt TEXT [--mode normal|team] [--new-conversation | --session-id 
 agent status|wait|stop RUN_ID
 trash list | restore ID
 call TOOL --json '{...}'
+
+## Creating plot items
+Run python3 tools/dw.py create-item from this book's folder. Use virtualPath after syncFlushed is true. If sync fails, check the book and sync again before retrying creation.
+
+- Short fiction and scripts: check "call get_catalog_structure" first. Use plot_stage for a new stage. Its name and description are shared with other short stories and scripts, but it is enabled and mapped under book/stages/ only in this book. Do not put manuscript text in the shared description. For an existing disabled stage, enable it only if requested instead of creating a duplicate.
+- Long fiction: use book/plot/structure.json for volumes, plot points (arcs), story plots and parent IDs. Create a volume, then an arc using the volume's result.id, then a story_plot using the arc's result.id. Reuse existing parents when appropriate. Volume and arc summaries appear in the read-only structure index. Edit their metadata through long-structure preview/apply. Story plots have writable Markdown under book/plot/story-plots/.
 
 ## Writing with DeepWrite
 ${writingWorkflow}
@@ -28,9 +38,9 @@ Run these commands from this book's folder. The desktop window opens this book.
 6. On completed, compare reply and changes against the actual text in book/ or read_document. On failed, interrupted or stopped, check error and any saved work before deciding what remains. Never replay a task blindly. Continue an authorized task with "run-agent --session-id ID --prompt TEXT".
 
 ## Scope
-Only this book's documents, structure and writing context are writable.
+Write only this book's documents, structure and writing context. New plot stage definitions are shared as described above.
 Bindings and shared resources are read-only. Use bindings list to inspect assignments.
-Manage bindings, shared resources and global plot stages in DeepWrite.
+Manage bindings and shared resources in DeepWrite. Renaming, reordering or deleting shared plot stages requires DeepWrite.
 Trash only covers this book's sections.
 `;
 export function templates(

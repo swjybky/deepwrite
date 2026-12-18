@@ -400,7 +400,8 @@ export interface SharedAssetRegistryEntry {
 
 主进程按映射书籍校验每个请求，包括旧版脚本和直接写入 `tasks/inbox/` 的请求。工具清单由 [virtual-directory-scope.ts](../apps/desktop/src/extras/external-control/virtual-directory-scope.ts) 生成。
 
-- 本书支持文档读写、结构调整和写作上下文更新。短篇与剧本的剧情阶段只能单独启停，不能更改全局定义或顺序。
+- 本书支持文档读写、结构调整和写作上下文更新。短篇与剧本通过 `dw create-item --kind plot_stage --title 名称 [--description 说明] [--content-file 文件]` 新建剧情阶段。名称和说明沿用客户端共享规则，只有当前书启用并映射，初始文稿只写入当前书。可单独启停，禁止从虚拟目录改名、改说明、重排或删除全局阶段。
+- 长篇依次使用 `create-item --kind volume`、`--kind arc --volume-id ID`、`--kind story_plot --arc-id ID`，每项传入 `--title`，可用 `--content-file` 写入摘要或情节正文。分卷和剧情点映射至只读的 `book/plot/structure.json`，故事情节另有可写的 `book/plot/story-plots/` 文稿。创建响应中的 `virtualPath` 给出同步后的路径，若 `syncFlushed` 为假，先核对创建结果并重新同步，避免重复创建。
 - 只映射已启用的阶段。`book/_meta.json` 和搜索索引随启停同步，停用时保留书内原文，未同步的本地阶段修改另存至 `conflicts/`。重新启用后按书内原文恢复映射。
 - `get_work_bindings`、`list_libraries`、`get_library`、`read_entry`、`list_agent_teams` 和 `list_presets` 仅提供查询。回收站只列出并恢复本书的内容。
 - 用户要求使用本书写作智能体时，用 `dw run-agent --prompt "写作要求" [--wait]` 启动，用 `dw agent status|wait|stop <runId>` 查进度、等待结果或停止。检查返回的 `status`、`reply`、`changes` 和实际文稿后，再决定是否用 `--session-id` 继续。等待遇到提问或审批会返回，由用户在客户端处理。

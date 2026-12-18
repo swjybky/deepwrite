@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { writeJsonAtomic } from "@deepwrite/shared/node";
 import {
   VirtualDirectorySettingsSchema,
+  longStoryPlotBodyFileId,
   type MappedBookEntry,
   type VirtualDirectorySettings,
   type VirtualDirectoryActivityItem,
@@ -13,6 +14,8 @@ import {
 } from "@deepwrite/contracts";
 import {
   ExternalListWorksResultSchema,
+  type ExternalCatalogStructureResult,
+  type ExternalManageCatalogStructureInput,
   findExternalControlTool
 } from "@deepwrite/contracts/external-control";
 import type { ExternalControl } from "../external-control";
@@ -26,7 +29,11 @@ import {
   type DirectoryLimits
 } from "./path-guard";
 import { writingWorkflow } from "./templates";
-import { projectBook, previewBookTree } from "./book-projector";
+import {
+  longPlotStructurePath,
+  projectBook,
+  previewBookTree
+} from "./book-projector";
 import { FileQueueBridge } from "./file-queue-bridge";
 import { SyncEngine } from "./sync-engine";
 import { SharedAssetSyncHub } from "./shared-asset-hub";
@@ -52,6 +59,39 @@ type Session = {
   bridge: FileQueueBridge;
   running: boolean;
 };
+function mappedResultPath(
+  engine: SyncEngine,
+  tool: string,
+  args: Record<string, unknown>,
+  result: unknown
+) {
+  if (!result || typeof result !== "object") return;
+  const { id, documentId, kind } = result as {
+    id?: string;
+    documentId?: string;
+    kind?: string;
+  };
+  if (tool === "create_long_item" && (kind === "volume" || kind === "arc"))
+    return longPlotStructurePath;
+  let exact = documentId;
+  if (kind === "story_plot" && id) exact = longStoryPlotBodyFileId(id);
+  if (tool === "manage_catalog_structure" && args.domain === "plot") {
+    const { mutation } = args as ExternalManageCatalogStructureInput;
+    const { plotStages } = result as ExternalCatalogStructureResult;
+    if (mutation.type === "create")
+      exact = plotStages.find(
+        (stage) => stage.title === mutation.title.trim()
+      )?.id;
+    if (mutation.type === "setEnabled" && mutation.enabled)
+      exact = mutation.stageId;
+  }
+  if (!exact && !id) return;
+  return engine.files.find(
+    ({ target }) =>
+      target?.kind === "document" &&
+      (exact ? target.documentId === exact : target.documentId.includes(id!))
+  )?.path;
+}
 export class VirtualDirectoryService {
   private store: SettingsStore;
   private settings: VirtualDirectorySettings =
@@ -269,13 +309,8 @@ export class VirtualDirectoryService {
               this.activity(book, tool, String(error), "warn");
             }
           } else this.notify();
-          const target = (result as { id?: string })?.id;
-          const virtualPath = target
-            ? engine.files.find(
-                (f) =>
-                  f.target?.kind === "document" &&
-                  f.target.documentId.includes(target)
-              )?.path
+          const virtualPath = syncFlushed
+            ? mappedResultPath(engine, tool, args, result)
             : undefined;
           return { result, virtualPath, syncFlushed };
         }),

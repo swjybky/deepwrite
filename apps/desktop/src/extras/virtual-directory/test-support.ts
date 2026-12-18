@@ -46,6 +46,8 @@ export async function fixture() {
         return store.saveLibraryEntry(command.payload);
       case "catalog.updateBook":
         return store.updateBook(command.payload);
+      case "catalog.mutatePlotStructure":
+        return store.mutatePlotStructure(command.payload);
       case "catalog.createDraftSection":
         return store.createDraftSection(command.payload);
       case "catalog.deleteDraftSection":
@@ -54,6 +56,10 @@ export async function fixture() {
         return long.list();
       case "long.getWorkspaceIndex":
         return long.getWorkspaceIndex(command.payload);
+      case "long.previewOperations":
+        return long.previewOperations(command.payload);
+      case "long.applyOperations":
+        return long.applyOperations(command.payload);
       case "long.readDocument":
         return long.readDocument(command.payload);
       case "long.readAgentsMd":
@@ -79,6 +85,14 @@ export async function fixture() {
     ...testControlOptions(
       resolveExternalControlPaths({ homeDirectory: root, packaged: false })
     ),
+    sendWindowRequest(requestId, request) {
+      if (request.action !== "long_editor_state") throw Error(request.action);
+      external.resolveWindowResponse({
+        requestId,
+        ok: true,
+        result: { dirty: false }
+      });
+    },
     app: testAppState({
       core: route,
       command: route,

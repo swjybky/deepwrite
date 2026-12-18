@@ -23,6 +23,8 @@ import {
 } from "./projection";
 import type { BookFolder } from "./path-guard";
 
+export const longPlotStructurePath = "book/plot/structure.json";
+
 export async function projectBook(
   book: Book,
   call: Tool,
@@ -96,11 +98,27 @@ export async function projectBook(
       })
     });
   }
-  if (index)
-    files.push({
-      path: "book/ledger/continuity-summary.json",
-      text: json(work.continuity ?? [])
-    });
+  if (index) {
+    // Volumes and arcs live in the index. Only story plots own Markdown files.
+    const { volumes, arcs, storyPlots } = index.plot;
+    files.push(
+      {
+        path: longPlotStructurePath,
+        text: json({
+          volumes,
+          arcs,
+          storyPlots: storyPlots.map(({ file, ...plot }) => ({
+            ...plot,
+            documentId: file.id
+          }))
+        })
+      },
+      {
+        path: "book/ledger/continuity-summary.json",
+        text: json(work.continuity ?? [])
+      }
+    );
+  }
   if (loadImages && (book.bookType === "short" || book.bookType === "script")) {
     const { assets } = await loadImages(
       { projectType: book.bookType, projectId: workId },

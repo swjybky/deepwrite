@@ -115,22 +115,40 @@ it("scopes work, agent and shared tools independently of the server toggle", asy
       )
     ).rejects.toMatchObject({ code: "external.invalid_input" });
     expect(dispatch).not.toHaveBeenCalled();
-    await expect(
-      call(
-        "manage_catalog_structure",
-        {
-          baseProjectRevision: 0,
-          domain: "plot",
-          mutation: {
-            type: "create",
-            stageId: "global-stage",
-            title: "Stage",
-            description: "Global"
-          }
-        },
-        bookId
-      )
-    ).rejects.toThrow("虚拟目录不能修改");
+    for (const mutation of [
+      {
+        type: "create",
+        stageId: "global-stage",
+        title: "Stage",
+        description: "Global"
+      },
+      {
+        type: "update",
+        stageId: "plot_design",
+        title: "Rename",
+        description: "Global"
+      },
+      { type: "move", stageId: "plot_design", direction: "up" },
+      {
+        type: "reorder",
+        stageId: "plot_design",
+        anchorId: "intro_design",
+        position: "after"
+      },
+      { type: "delete", stageId: "global-stage" }
+    ])
+      await expect(
+        call(
+          "manage_catalog_structure",
+          {
+            baseProjectRevision: 0,
+            domain: "plot",
+            mutation,
+            confirmDelete: true
+          },
+          bookId
+        )
+      ).rejects.toThrow("虚拟目录不能修改");
     const shared = await trash.save({
       kind: "entry",
       domain: "skill",
@@ -294,6 +312,116 @@ it("unmaps disabled stages, preserves unsynced copies and restores the book text
     expect(await engine.folder.read(path)).toBeNull();
   } finally {
     engine.stop();
+    await f.cleanup();
+  }
+}, 30000);
+it("maps plot creations before replying and keeps shared stages disabled in other books", async () => {
+  const f = await fixture();
+  const root = join(f.root, "mount");
+  const service = new VirtualDirectoryService({
+    external: f.external,
+    ...f.limits,
+    limits: async () => f.limits,
+    defaultRootPath: root,
+    activeRun: () => false,
+    presetsEnabled: () => false,
+    publish: vi.fn(),
+    appVersion: "test"
+  });
+  const run = (name: string, payload: Record<string, unknown>) =>
+    service.run(
+      createEnvelope("virtualDirectory." + name, payload, {
+        id: "test"
+      }) as VirtualDirectoryCommand
+    );
+  let request = 0;
+  async function send(
+    folder: BookFolder,
+    tool: string,
+    args: Record<string, unknown>
+  ) {
+    const name = "plot-" + ++request + ".json";
+    await folder.write("tasks/inbox/" + name, JSON.stringify({ tool, args }));
+    const text = await vi.waitFor(
+      async () => {
+        const response = await folder.read("tasks/outbox/" + name);
+        if (!response) throw Error("Waiting for " + tool);
+        return response;
+      },
+      { timeout: 7000 }
+    );
+    const response = JSON.parse(text) as {
+      result: { id: string };
+      virtualPath: string;
+      syncFlushed: boolean;
+    };
+    expect(response).toMatchObject({
+      syncFlushed: true,
+      virtualPath: expect.any(String)
+    });
+    return response;
+  }
+  try {
+    const short = f.book.bookId;
+    const script = (
+      await f.store.createScriptBook(
+        { title: "Screen", genre: "悬疑" },
+        f.parent
+      )
+    ).resource.id;
+    const long = (
+      await f.long.create(f.parent, { title: "Novel", genre: "悬疑" })
+    ).book.id;
+    await run("setEnabled", { enabled: true });
+    const mapped = (await run("addBooks", {
+      bookIds: [short, script, long]
+    })) as VirtualDirectoryOverview;
+    expect(mapped.mappedBooks).toMatchObject([
+      { status: "syncing", folderName: "Rain" },
+      { status: "syncing", folderName: "Screen" },
+      { status: "syncing", folderName: "Novel" }
+    ]);
+    const rain = new BookFolder(join(root, "Rain"));
+    const screen = new BookFolder(join(root, "Screen"));
+    for (const [bookId, folder, other, title] of [
+      [short, rain, screen, "Clue"],
+      [script, screen, rain, "Twist"]
+    ] as const) {
+      const { projectRevision } = (await f.call("get_catalog_structure", {
+        workId: bookId
+      })) as { projectRevision: number };
+      const { virtualPath } = await send(folder, "manage_catalog_structure", {
+        domain: "plot",
+        baseProjectRevision: projectRevision,
+        mutation: { type: "create", title, description: "Plan" }
+      });
+      expect(virtualPath).toContain("book/stages/");
+      expect(await folder.read(virtualPath)).toBe("");
+      expect(await folder.read("book/_meta.json")).toContain(virtualPath);
+      expect(await other.read(virtualPath)).toBeNull();
+      expect(await other.read("book/_meta.json")).not.toContain(title);
+    }
+    const novel = new BookFolder(join(root, "Novel"));
+    expect(await novel.read("tasks/status.json")).toContain("online");
+    const create = (kind: string, meta: Record<string, string>) =>
+      send(novel, "create_long_item", { kind, meta, content: "Text " + kind });
+    const volume = await create("volume", { title: "North" });
+    expect(volume.virtualPath).toBe("book/plot/structure.json");
+    expect(await novel.read(volume.virtualPath)).toContain("Text volume");
+    const arc = await create("arc", {
+      title: "Letter",
+      volume_id: volume.result.id
+    });
+    expect(await novel.read(arc.virtualPath)).toContain("Text arc");
+    const plot = await create("story_plot", {
+      title: "Reveal",
+      arc_id: arc.result.id
+    });
+    expect(plot.virtualPath).toContain("book/plot/story-plots/");
+    expect(await novel.read(plot.virtualPath)).toBe("Text story_plot");
+    expect(await novel.read(arc.virtualPath)).toContain(plot.result.id);
+  } finally {
+    await service.stop();
     await f.cleanup();
   }
 }, 30000);
