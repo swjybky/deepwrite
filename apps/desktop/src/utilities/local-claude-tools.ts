@@ -173,7 +173,13 @@ export function claudeTools(run?: LocalSdkRun) {
               !isDeepStrictEqual(args, allowed.args)
             )
               return failure;
-            return run.call(spec.name, args).catch(() => failure);
+            return run
+              .call(
+                spec.name,
+                args,
+                allowed.agentId ? { agentId: allowed.agentId } : "main"
+              )
+              .catch(() => failure);
           }
         );
       })

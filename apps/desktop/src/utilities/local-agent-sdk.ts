@@ -30,7 +30,8 @@ export interface LocalSdkRun extends LocalSdkContext {
   }[];
   call(
     name: string,
-    args: unknown
+    args: unknown,
+    caller?: "main" | { agentId: string }
   ): Promise<{ content: { type: "text"; text: string }[]; isError?: boolean }>;
   text(delta: string): void;
   memberStarted?(id: string, nativeName: string, task: string): void;

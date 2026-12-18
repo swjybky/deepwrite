@@ -615,7 +615,11 @@ it("binds a single callback to a verified native member and blocks read-only, fo
   expect(options.agents?.full?.tools).toEqual(["mcp__deepwrite__read"]);
   expect(options.agents?.read?.tools).toEqual([]);
   expect(options.agents?.none?.tools).toEqual([]);
-  expect(run.call).toHaveBeenCalledExactlyOnceWith("read", { id: "doc" });
+  expect(run.call).toHaveBeenCalledExactlyOnceWith(
+    "read",
+    { id: "doc" },
+    { agentId: "full" }
+  );
   expect((await call("full")).isError).toBe(true);
 });
 

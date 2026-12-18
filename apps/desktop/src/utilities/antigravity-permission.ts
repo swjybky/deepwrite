@@ -16,6 +16,16 @@ export function normalizedArguments(raw: unknown): Record<string, unknown> {
   return args;
 }
 
+/** Short/script tools use kind, long tools address the context by id. */
+export function isWritingContextEdit(name: string, raw: unknown) {
+  if (name !== "edit" && name !== "write") return false;
+  const { id, kind } = record(raw);
+  return (
+    kind === "agents_md" ||
+    (typeof id === "string" && /^agents[_.-]md$/iu.test(id.trim()))
+  );
+}
+
 export function permitKey(name: string, args: unknown) {
   return `${name}:${JSON.stringify(
     normalizedArguments(args),
@@ -163,6 +173,14 @@ export async function antigravityPermissionReason(
   const name = typeof tool.name === "string" ? tool.name : "";
   if (name.startsWith(DW_MCP_TOOL_PREFIX) || name === "call_mcp_tool") {
     const call = deepwriteMcpCall(tool);
+    if (
+      call &&
+      isWritingContextEdit(call.name, call.args) &&
+      (name === "call_mcp_tool" ||
+        typeof tool.toolCallId !== "string" ||
+        tool.toolCallId.includes(":"))
+    )
+      return "Only the main agent can edit AGENTS.md.";
     return call && activeMcpTools.has(`${DW_MCP_TOOL_PREFIX}${call.name}`)
       ? undefined
       : "Tool not permitted";

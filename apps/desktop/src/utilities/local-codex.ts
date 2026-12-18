@@ -128,7 +128,7 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
         call: async (name, args) => {
           if (!accepting || run.signal.aborted)
             throw new Error("Inactive DeepWrite tool.");
-          return run.call(name, args);
+          return run.call(name, args, "main");
         }
       });
     }

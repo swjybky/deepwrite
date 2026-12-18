@@ -128,7 +128,11 @@ it("uses the selected executable, sends only stdin content, and dispatches via t
   await runCodex(request);
   expect(request.text).toHaveBeenCalledExactlyOnceWith("done");
   expect(request.usage).toHaveBeenCalledExactlyOnceWith(11, 7);
-  expect(request.call).toHaveBeenCalledExactlyOnceWith("read", { id: "doc" });
+  expect(request.call).toHaveBeenCalledExactlyOnceWith(
+    "read",
+    { id: "doc" },
+    "main"
+  );
   expect(await readdir(ctx.tmp)).toEqual(["exec.json"]);
   const { input, args, config, catalog } = JSON.parse(
     await readFile(join(ctx.tmp, "exec.json"), "utf8")

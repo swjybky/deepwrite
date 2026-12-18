@@ -19,7 +19,11 @@ import {
 } from "@deepwrite/pi-runtime-adapter";
 import { createId } from "@deepwrite/shared";
 import { localAgentEnv } from "../extras/local-agent-env";
-import { permitKey, normalizedArguments } from "./antigravity-permission";
+import {
+  permitKey,
+  normalizedArguments,
+  isWritingContextEdit
+} from "./antigravity-permission";
 import { createAntigravityEvents } from "./antigravity-events";
 import { readLocalAgentContext } from "./local-agent-context";
 import type { LocalSdkRun } from "./local-agent-sdk";
@@ -130,7 +134,7 @@ export async function runLocalTeam(
       tools: role.tools === "full" ? run.tools : [],
       call:
         role.tools === "full"
-          ? run.call
+          ? (name, args) => run.call(name, args, { agentId: id })
           : async () => message("Tools are unavailable."),
       text: (delta) => {
         result += delta;
@@ -195,7 +199,12 @@ function writingTools(
   // after a delayed review, even across two SDK turns of a single team run.
   type ToolResult = Awaited<ReturnType<LocalSdkRun["call"]>>;
   const mutations = new Map<string, ToolResult>();
-  const call: LocalSdkRun["call"] = (name, args) => {
+  const call: LocalSdkRun["call"] = (name, args, caller) => {
+    // Check provenance before returning a cached result or invoking the tool.
+    if (caller !== "main" && isWritingContextEdit(name, args))
+      return Promise.resolve(
+        message("Only the main agent can edit AGENTS.md.")
+      );
     if (signal.aborted || !host.tools.some((tool) => tool.name === name))
       return Promise.resolve(message("Inactive tool."));
     const key = permitKey(name === "write" ? "edit" : name, args);

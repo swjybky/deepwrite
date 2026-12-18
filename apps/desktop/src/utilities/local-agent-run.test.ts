@@ -237,6 +237,16 @@ it.each(["codex", "claude-code"] as const)(
           "search",
           "write"
         ]);
+        const contextTarget = { kind: "agents_md", id: "agents_md" };
+        const child = { agentId: "member" };
+        expect(
+          (await run.call("read", contextTarget, child)).isError
+        ).toBeFalsy();
+        for (const tool of ["edit", "write"]) {
+          const edit = { ...contextTarget, append: "Child edit" };
+          expect((await run.call(tool, edit, child)).isError).toBe(true);
+          expect((await run.call(tool, edit)).isError).toBe(true);
+        }
         expect((await run.call("Bash", {})).isError).toBe(true);
         expect((await run.call("read", target)).isError).toBeFalsy();
         const changed = await run.call("edit", { ...target, append: "夜色" });
@@ -347,6 +357,15 @@ it.each(["codex", "claude-code"] as const)(
         "read",
         "search"
       ]);
+      for (const id of ["agents_md", "AGENTS.md"]) {
+        const result = await run.call(
+          "edit",
+          { id, append: "child" },
+          { agentId: "member" }
+        );
+        expect(result.isError).toBe(true);
+        expect(result.content[0]?.text).toContain("AGENTS.md");
+      }
       const target = { id: "chapter_one", document: "body" };
       const edit = {
         ...target,
@@ -378,6 +397,53 @@ it.each(["codex", "claude-code"] as const)(
     expect(events.at(-1)?.type).toBe("agent.completed");
   }
 );
+it("restricts full Codex members without blocking the parent context edit", async () => {
+  const { mapping, input } = await prepared();
+  const target = { kind: "agents_md", id: "agents_md" };
+  const edit = { ...target, append: "new preference" };
+  sdk
+    .mockImplementationOnce(async (run) =>
+      run.text(
+        JSON.stringify({ delegate: [{ member: "writer", task: "write" }] })
+      )
+    )
+    .mockImplementationOnce(async (run) => {
+      expect((await run.call("read", target)).isError).toBeFalsy();
+      expect((await run.call("edit", edit, "main")).isError).toBe(true);
+      run.text("advice");
+    })
+    .mockImplementationOnce(async (run) => {
+      await run.call("read", target, "main");
+      expect((await run.call("edit", edit, "main")).isError).toBeFalsy();
+      run.text("done");
+    });
+  const events = await execute(
+    "codex",
+    mapping,
+    {
+      ...input,
+      writeApprovalMode: "auto-approve",
+      writingCommandExecutor: async (command) => ({
+        status: "accepted",
+        requestId: command.id,
+        payload: await store.readWritingWorkspace(command.payload, ids.runId)
+      })
+    },
+    [
+      {
+        nativeName: "writer",
+        description: "writer",
+        prompt: "write",
+        tools: "full"
+      }
+    ]
+  );
+  expect(events.at(-1)?.type).toBe("agent.completed");
+  expect(
+    events.filter((e) => e.type === "workspace.editor_mutation")
+  ).toHaveLength(1);
+});
+
 it("limits delegated Codex turns to the mapped roster and isolates preset inputs", async () => {
   const { mapping, input } = await prepared();
   sdk

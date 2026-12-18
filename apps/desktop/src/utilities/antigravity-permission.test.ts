@@ -192,7 +192,24 @@ describe("Antigravity permission gate", () => {
         contextEdit,
         new Set(["mcp_deepwrite_read", "mcp_deepwrite_edit"])
       )
+    ).toBeTruthy();
+    const direct = {
+      kind: "other",
+      name: "mcp_deepwrite_edit",
+      toolCallId: "parent",
+      args: { id: "AGENTS.md", append: "ok" }
+    };
+    const edits = new Set(["mcp_deepwrite_edit"]);
+    expect(
+      await antigravityPermissionReason(cwd, direct, edits)
     ).toBeUndefined();
+    expect(
+      await antigravityPermissionReason(
+        cwd,
+        { ...direct, toolCallId: "child:edit" },
+        edits
+      )
+    ).toBeTruthy();
     expect(
       await gate({ kind: "edit", rawInput: { Path: "AGENTS.md" } })
     ).toBeTruthy();
