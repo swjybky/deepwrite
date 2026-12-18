@@ -1,20 +1,37 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch } from "vue";
+import { formatError } from "../i18n/errors";
+import { deepwriteApi } from "../api/deepwrite";
 import VirtualDirectoryDialog from "./VirtualDirectoryDialog.vue";
 import { vdirT as t } from "./virtualDirectoryLabels";
 import {
   overview,
-  setRootPath,
   chooseRootPath,
   directoryBusy
 } from "../stores/virtualDirectoryStore";
 const emit = defineEmits<{ close: [] }>();
 const path = ref(overview.value?.rootPath ?? "");
+const error = ref("");
+watch(path, () => {
+  error.value = "";
+});
 async function browse() {
   path.value = (await chooseRootPath()) ?? path.value;
 }
 async function submit() {
-  if (await setRootPath(path.value)) emit("close");
+  const value = path.value.trim();
+  const bridge = deepwriteApi()?.virtualDirectory;
+  if (!value || !bridge) return;
+  error.value = "";
+  directoryBusy.value = true;
+  try {
+    overview.value = await bridge.setRootPath(value);
+    emit("close");
+  } catch (cause) {
+    error.value = formatError(cause, t("failed"));
+  } finally {
+    directoryBusy.value = false;
+  }
 }
 </script>
 
@@ -31,6 +48,7 @@ async function submit() {
       </button>
     </div>
     <small>{{ t("rootHint") }}</small>
+    <div v-if="error" class="field-error" role="alert">{{ error }}</div>
     <template #actions>
       <button
         class="dialog-secondary-button"
@@ -68,5 +86,10 @@ async function submit() {
 }
 small {
   color: var(--text-secondary);
+}
+.field-error {
+  margin-top: 8px;
+  color: var(--danger);
+  font-size: 0.821429rem;
 }
 </style>

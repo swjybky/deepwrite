@@ -274,3 +274,50 @@
 .vdir-book-main .antigravity-actions {
   align-items: center;
 }
+.vdir-tree-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.external-control-activity {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 18px 12px;
+}
+.external-control-activity-row {
+  display: grid;
+  grid-template-columns: 74px 104px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--theme-line-soft);
+  font-size: 0.821429rem;
+}
+.external-control-activity-row:last-child {
+  border-bottom: 0;
+}
+.external-control-activity-row time {
+  color: var(--text-tertiary);
+  font-family: var(--code-font);
+  font-size: 0.785714rem;
+}
+.external-control-activity-row strong {
+  color: var(--text-secondary);
+  font-weight: 540;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.external-control-activity-row span[data-tone="ok"] {
+  color: var(--success);
+  white-space: nowrap;
+}
+.external-control-activity-row span[data-tone="warn"] {
+  color: var(--warning);
+  white-space: nowrap;
+}
+.external-control-activity-row span[data-tone="error"] {
+  color: var(--danger);
+  white-space: nowrap;
+}

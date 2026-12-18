@@ -77,6 +77,7 @@ const actions = [
     </button>
 
     <template v-if="directoryEnabled">
+      <div class="tree-node-action-menu-divider" role="separator" />
       <template v-if="mapping?.enabled">
         <button
           v-for="[action, icon] in mappedActions"
