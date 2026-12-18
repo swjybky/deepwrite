@@ -1,0 +1,522 @@
+import type { BookImageExportLoader } from "../../main/book-images/export-assets";
+import { randomUUID } from "node:crypto";
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { writeJsonAtomic } from "@deepwrite/shared/node";
+import {
+  VirtualDirectorySettingsSchema,
+  type MappedBookEntry,
+  type VirtualDirectorySettings,
+  type VirtualDirectoryActivityItem,
+  type VirtualDirectoryOverview,
+  type VirtualDirectoryCommand
+} from "@deepwrite/contracts";
+import {
+  ExternalListWorksResultSchema,
+  findExternalControlTool
+} from "@deepwrite/contracts/external-control";
+import type { ExternalControl } from "../external-control";
+import { SettingsStore } from "./settings-store";
+import {
+  allocateBookFolderName,
+  ensureRoot,
+  validateVirtualDirectoryRoot,
+  BookFolder,
+  missing,
+  type DirectoryLimits
+} from "./path-guard";
+import { projectBook, previewBookTree } from "./book-projector";
+import { FileQueueBridge } from "./file-queue-bridge";
+import { SyncEngine } from "./sync-engine";
+import { SharedAssetSyncHub } from "./shared-asset-hub";
+import type { Book, Tool } from "./projection";
+
+interface Options {
+  loadImages?: BookImageExportLoader;
+  external: Pick<
+    ExternalControl,
+    "call" | "callVirtualDirectoryTool" | "trashCount"
+  >;
+  configurationPath: string;
+  userDataPath: string;
+  defaultRootPath: string;
+  limits(): Promise<DirectoryLimits>;
+  presetsEnabled(): boolean;
+  activeRun(bookId: string): boolean;
+  appVersion: string;
+  publish(snapshot: VirtualDirectoryOverview): void;
+}
+type Session = {
+  engine: SyncEngine;
+  bridge: FileQueueBridge;
+  running: boolean;
+};
+export class VirtualDirectoryService {
+  private store: SettingsStore;
+  private settings: VirtualDirectorySettings =
+    VirtualDirectorySettingsSchema.parse({ version: 2 });
+  private sessions = new Map<string, Session>();
+  private errors = new Map<string, string>();
+  private hub = new SharedAssetSyncHub();
+  private activities: VirtualDirectoryActivityItem[] = [];
+  private books: VirtualDirectoryOverview["availableBooks"] = [];
+  private timer: NodeJS.Timeout | undefined;
+  private scheduled: NodeJS.Timeout | undefined;
+  private tail = Promise.resolve();
+  private started = false;
+  private ready = false;
+  private stopped = false;
+  private trashCount = 0;
+  constructor(private options: Options) {
+    this.store = new SettingsStore(options.configurationPath);
+  }
+  get root() {
+    return this.settings.rootPath ?? this.options.defaultRootPath;
+  }
+  private read: Tool = (tool, args) =>
+    this.options.external.call(tool, args, { name: "virtual-directory:fs" });
+  private sequence<T>(work: () => Promise<T>) {
+    const task = this.tail.then(work);
+    this.tail = task.then(
+      () => {},
+      () => {}
+    );
+    return task;
+  }
+  private async load() {
+    if (this.started) return;
+    this.settings = await this.store.load();
+    this.started = true;
+    if (this.settings.enabled) {
+      try {
+        await this.activate();
+      } catch (error) {
+        for (const entry of this.settings.mappedBooks)
+          this.errors.set(entry.bookId, String(error));
+        this.notify();
+        throw error;
+      }
+    }
+  }
+  start() {
+    return this.sequence(async () => {
+      await this.load();
+      this.notify();
+    });
+  }
+  reconcile = () => {
+    if (!this.ready || !this.settings.enabled || this.stopped || this.scheduled)
+      return;
+    this.scheduled = setTimeout(() => {
+      this.scheduled = undefined;
+      void this.sequence(async () => {
+        if (this.ready && this.settings.enabled && !this.stopped) {
+          await this.refreshBooks();
+          await this.flush();
+        }
+      }).catch(console.warn);
+    }, 40);
+  };
+  private async refreshBooks() {
+    const { works } = ExternalListWorksResultSchema.parse(
+      await this.read("list_works", {})
+    );
+    const names = await readdir(this.root).catch((e: unknown) => {
+      if (!missing(e)) throw e;
+      return [] as string[];
+    });
+    names.push(...this.settings.mappedBooks.map((b) => b.folderName));
+    this.books = works.map(({ id: bookId, type: bookType, title }) => {
+      const mapped = this.settings.mappedBooks.find((b) => b.bookId === bookId);
+      const suggestedFolderName =
+        mapped?.folderName ??
+        allocateBookFolderName(
+          title,
+          bookId,
+          names,
+          Math.min(48, Math.max(12, 110 - this.root.length))
+        );
+      names.push(suggestedFolderName);
+      return {
+        bookId,
+        bookType,
+        title,
+        suggestedFolderName,
+        alreadyMapped: !!mapped
+      };
+    });
+    this.trashCount = await this.options.external.trashCount();
+  }
+  private book(entry: MappedBookEntry): Book {
+    return {
+      bookId: entry.bookId,
+      bookType: entry.bookType,
+      folderName: entry.folderName,
+      title:
+        this.books.find((b) => b.bookId === entry.bookId)?.title ??
+        entry.folderName
+    };
+  }
+  private snapshot(): VirtualDirectoryOverview {
+    const { enabled, includeGlobalLibrary, mappedBooks } = this.settings;
+    return {
+      enabled,
+      rootPath: this.root,
+      defaultRootPath: this.options.defaultRootPath,
+      includeGlobalLibrary,
+      trashCount: this.trashCount,
+      activities: [...this.activities],
+      availableBooks: this.books,
+      mappedBooks: mappedBooks.map((entry) => {
+        const { bookId } = entry;
+        const session = this.sessions.get(bookId);
+        const conflict = session?.engine.state.conflicts[0] ?? null,
+          circuitBreaker = session?.engine.state.alert ?? null,
+          error = this.errors.get(bookId);
+        return {
+          ...this.book(entry),
+          enabled: entry.enabled,
+          lastSyncedAt: entry.lastSyncedAt,
+          fullPath: join(this.root, entry.folderName),
+          conflict,
+          circuitBreaker,
+          error,
+          status:
+            !enabled || !entry.enabled
+              ? "paused"
+              : error
+                ? "error"
+                : conflict || circuitBreaker
+                  ? "warning"
+                  : "syncing"
+        };
+      })
+    };
+  }
+  private notify() {
+    const snapshot = this.snapshot();
+    this.options.publish(snapshot);
+    return snapshot;
+  }
+  private activity(
+    book: Book,
+    message: string,
+    result: string,
+    tone: VirtualDirectoryActivityItem["tone"]
+  ) {
+    this.activities.unshift({
+      id: randomUUID(),
+      time: new Date().toISOString(),
+      bookId: book.bookId,
+      bookLabel: book.title,
+      message,
+      result,
+      tone
+    });
+    this.activities.splice(50);
+  }
+  private async attach(entry: MappedBookEntry) {
+    const book = this.book(entry),
+      id = book.bookId;
+    const engine = new SyncEngine(
+      book,
+      this.root,
+      this.options.userDataPath,
+      (tool, args) =>
+        this.options.external.callVirtualDirectoryTool(tool, args, id, "fs"),
+      this.hub,
+      this.reconcile,
+      (msg, result, tone) => this.activity(book, msg, result, tone)
+    );
+    await engine.init();
+    if (this.stopped) {
+      engine.stop();
+      throw Error("bridge.app_offline");
+    }
+    const bridge = new FileQueueBridge(
+      engine.folder,
+      book,
+      () => ({
+        includeGlobalLibrary: this.settings.includeGlobalLibrary,
+        appVersion: this.options.appVersion,
+        activeRunOnThisBook: this.options.activeRun(id)
+      }),
+      (tool, args) =>
+        this.sequence(async () => {
+          if (
+            this.stopped ||
+            this.sessions.get(id)?.engine !== engine ||
+            engine.state.alert
+          )
+            throw Error("bridge.app_offline");
+          const result = await this.options.external.callVirtualDirectoryTool(
+            tool,
+            args,
+            id
+          );
+          this.activity(book, tool, "ok", "ok");
+          if (!findExternalControlTool(tool)?.annotations.readOnlyHint) {
+            await this.refreshBooks();
+            await this.flush();
+            if (this.errors.has(id)) throw Error(this.errors.get(id));
+            if (this.errors.size)
+              throw Error("A shared asset subscriber is unavailable.");
+          } else this.notify();
+          const target = (result as { id?: string })?.id;
+          const virtualPath = target
+            ? engine.files.find(
+                (f) =>
+                  f.target &&
+                  (f.target.kind === "document"
+                    ? f.target.documentId.includes(target)
+                    : f.assetKey?.endsWith(":" + target))
+              )?.path
+            : undefined;
+          return { result, virtualPath };
+        })
+    );
+    this.sessions.set(id, { engine, bridge, running: false });
+  }
+  private async detach(id: string) {
+    const session = this.sessions.get(id);
+    this.sessions.delete(id);
+    this.errors.delete(id);
+    if (session) {
+      session.engine.stop();
+      await session.bridge.stop();
+    }
+  }
+  private async deactivate() {
+    this.ready = false;
+    clearInterval(this.timer);
+    clearTimeout(this.scheduled);
+    this.scheduled = undefined;
+    await Promise.all([...this.sessions.keys()].map((id) => this.detach(id)));
+    this.hub.clear();
+  }
+  private async activate() {
+    await validateVirtualDirectoryRoot(this.root, await this.options.limits());
+    await ensureRoot(this.root);
+    if (this.stopped) return;
+    this.ready = true;
+    clearInterval(this.timer);
+    this.timer = setInterval(this.reconcile, 60000);
+    await this.refreshBooks();
+    await this.flush();
+  }
+  private async flush() {
+    if (!this.ready || this.stopped || !this.settings.enabled) return;
+    const changedKeys = new Set<string>();
+    this.hub.clear();
+    const active = this.settings.mappedBooks.filter((e) => e.enabled);
+    const cache = new Map<string, Promise<unknown>>();
+    const read: Tool = (name, args) => {
+      const key = JSON.stringify([name, args]);
+      if (!cache.has(key)) cache.set(key, this.read(name, args));
+      return cache.get(key)!;
+    };
+    const project = (book: Book) =>
+      projectBook(
+        book,
+        read,
+        this.settings.includeGlobalLibrary,
+        this.options.presetsEnabled(),
+        this.root,
+        this.options.loadImages
+      );
+    let dirty = false;
+    for (const entry of active) {
+      const id = entry.bookId;
+      this.errors.delete(id);
+      try {
+        if (!this.sessions.has(id)) await this.attach(entry);
+        const { engine } = this.sessions.get(id)!;
+        engine.book.title = this.book(entry).title;
+        if (engine.state.alert) continue;
+        if (await engine.inspect(await project(engine.book), changedKeys))
+          dirty = true;
+      } catch (e) {
+        this.errors.set(id, String(e));
+      }
+    }
+    if (dirty) {
+      cache.clear();
+      this.trashCount = await this.options.external.trashCount();
+    }
+    for (const { engine } of this.sessions.values()) {
+      if (this.errors.has(engine.book.bookId) || engine.state.alert) continue;
+      try {
+        await engine.apply(dirty ? await project(engine.book) : engine.files);
+      } catch (e) {
+        this.errors.set(engine.book.bookId, String(e));
+      }
+    }
+    if (this.stopped) return;
+    for (const key of this.hub.keys()) {
+      await this.hub.broadcast(key);
+      if (changedKeys.has(key))
+        for (const { engine } of this.sessions.values()) {
+          if (engine.files.some((f) => f.assetKey === key))
+            this.activity(engine.book, "broadcast", key, "ok");
+        }
+    }
+    const dir = join(this.options.userDataPath, "virtual-directory");
+    await writeJsonAtomic(
+      join(dir, "shared-asset-index.json"),
+      this.hub.index()
+    );
+    for (const entry of active) {
+      const session = this.sessions.get(entry.bookId);
+      if (!session || this.stopped) continue;
+      const { engine, bridge } = session;
+      if (engine.state.alert || this.errors.has(entry.bookId)) {
+        if (session.running || engine.state.alert) {
+          await bridge.stop();
+          session.running = false;
+        }
+        continue;
+      }
+      await engine.finish();
+      if (this.stopped) return;
+      if (!session.running) {
+        await bridge.start();
+        session.running = true;
+        this.activity(engine.book, "sync", "ok", "ok");
+      } else await bridge.status();
+      entry.lastSyncedAt = new Date().toISOString();
+    }
+    await this.store.save(this.settings);
+    this.notify();
+  }
+  async stop() {
+    this.stopped = true;
+    clearInterval(this.timer);
+    clearTimeout(this.scheduled);
+    await this.deactivate();
+  }
+  run(command: VirtualDirectoryCommand) {
+    return this.sequence(async () => {
+      await this.load();
+      const { type, payload } = command;
+      const id = "bookId" in payload ? payload.bookId : "";
+      const entry = this.settings.mappedBooks.find((b) => b.bookId === id);
+      if (id && !entry) throw Error("Book is not mapped");
+      if (type === "virtualDirectory.overview") {
+        if (this.ready && this.settings.enabled) await this.refreshBooks();
+        return this.snapshot();
+      }
+      if (
+        type === "virtualDirectory.setEnabled" ||
+        type === "virtualDirectory.setRootPath" ||
+        type === "virtualDirectory.resetRootPath"
+      ) {
+        const rootPath =
+          type === "virtualDirectory.setRootPath"
+            ? payload.rootPath
+            : type === "virtualDirectory.resetRootPath"
+              ? null
+              : this.settings.rootPath;
+        const enabled =
+          type === "virtualDirectory.setEnabled"
+            ? payload.enabled
+            : this.settings.enabled;
+        if (enabled || type !== "virtualDirectory.setEnabled")
+          await validateVirtualDirectoryRoot(
+            rootPath ?? this.options.defaultRootPath,
+            await this.options.limits()
+          );
+        await this.deactivate();
+        this.settings = { ...this.settings, enabled, rootPath };
+        await this.store.save(this.settings);
+        if (enabled) await this.activate();
+        return this.notify();
+      }
+      if (!this.settings.enabled || !this.ready)
+        throw Error("Choose a valid virtual directory.");
+      if (type === "virtualDirectory.openRootFolder") return this.root;
+      if (type === "virtualDirectory.openBookFolder")
+        return join(this.root, entry!.folderName);
+      if (type === "virtualDirectory.buildPrompt")
+        return (
+          "Read GEMINI.md and book/CONTEXT.md in " +
+          join(this.root, entry!.folderName) +
+          ". Write only for " +
+          this.book(entry!).title +
+          ". Follow active/_bindings.json and TOOLS.md."
+        );
+      if (type === "virtualDirectory.previewBook") {
+        const book = this.book(entry!);
+        return previewBookTree(
+          book,
+          new BookFolder(join(this.root, book.folderName)),
+          await projectBook(
+            book,
+            this.read,
+            this.settings.includeGlobalLibrary,
+            this.options.presetsEnabled(),
+            this.root,
+            this.options.loadImages
+          )
+        );
+      }
+      switch (type) {
+        case "virtualDirectory.addBooks": {
+          await this.refreshBooks();
+          const additions = [...new Set(payload.bookIds)].map((bookId) => {
+            const book = this.books.find((b) => b.bookId === bookId);
+            if (!book || book.alreadyMapped)
+              throw Error("Unknown or mapped book.");
+            return {
+              bookId,
+              bookType: book.bookType,
+              folderName: book.suggestedFolderName,
+              enabled: true,
+              createdAt: new Date().toISOString(),
+              lastSyncedAt: null
+            };
+          });
+          this.settings.mappedBooks.push(...additions);
+          break;
+        }
+        case "virtualDirectory.setBookEnabled":
+          entry!.enabled = payload.enabled;
+          if (!entry!.enabled) await this.detach(id);
+          break;
+        case "virtualDirectory.removeBook":
+          await this.detach(id);
+          this.settings.mappedBooks = this.settings.mappedBooks.filter(
+            (b) => b.bookId !== id
+          );
+          break;
+        case "virtualDirectory.setIncludeGlobalLibrary":
+          this.settings.includeGlobalLibrary = payload.enabled;
+          break;
+        case "virtualDirectory.resolveConflict":
+          if (!this.sessions.has(id)) throw Error("Book is paused");
+          await this.sessions
+            .get(id)!
+            .engine.resolve(payload.conflictId, payload.resolution);
+          break;
+        case "virtualDirectory.resumeBookSync": {
+          const session = this.sessions.get(id);
+          if (session) session.engine.state.alert = null;
+          break;
+        }
+        case "virtualDirectory.syncBook":
+          if (!entry!.enabled) throw Error("Book is paused");
+          break;
+        default:
+          throw Error("Unsupported command");
+      }
+      await this.store.save(this.settings);
+      await this.refreshBooks();
+      await this.flush();
+      if (type === "virtualDirectory.syncBook") {
+        if (this.errors.has(id)) throw Error(this.errors.get(id));
+        this.activity(this.book(entry!), "sync", "ok", "ok");
+        return this.notify();
+      }
+      return this.snapshot();
+    });
+  }
+}

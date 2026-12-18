@@ -63,6 +63,8 @@ const mainFileWriters = [
   "apps/desktop/src/extras/external-control/control-state-file.ts",
   "apps/desktop/src/extras/external-control/skill-install.ts",
   "apps/desktop/src/extras/external-control/trash-store.ts",
+  // Only the guarded projection adapter writes into user-selected virtual folders.
+  "apps/desktop/src/extras/virtual-directory/path-guard.ts",
   // Creates and removes the private directory for a one-time restart socket.
   "apps/desktop/src/extras/external-relay/handoff.ts",
   "apps/desktop/src/main/academic-manuscript-export.ts",

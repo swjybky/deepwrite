@@ -1,3 +1,9 @@
+import { VirtualDirectoryService } from "../extras/virtual-directory/service";
+import { installationDirectory } from "./installation-directory-guard";
+import {
+  handleVirtualDirectoryCommand,
+  isVirtualDirectoryCommand
+} from "./ipc/virtual-directory-commands";
 import { handleManualRevisionCommands } from "./ipc/manual-revision-commands";
 import { BackgroundGraphRuns } from "./work-graphs/background";
 import { WorkGraphAutoUpdateCoordinator } from "./work-graphs/auto-update";
@@ -635,6 +641,35 @@ let utilitiesStarted = false;
 let nativeAppearanceListenerBound = false;
 let workspaceAgentConfigStore: WorkspaceAgentConfigStore | undefined;
 let workspaceDirectoryStore: WorkspaceDirectoryStore | undefined;
+let virtualDirectory: VirtualDirectoryService | undefined;
+function directoryService() {
+  return (virtualDirectory ??= new VirtualDirectoryService({
+    external: externalControl,
+    configurationPath,
+    userDataPath: app.getPath("userData"),
+    defaultRootPath: join(app.getPath("documents"), "DeepWrite-Virtual"),
+    loadImages: createBookImageExportLoader((command) =>
+      supervisor.requestCommand("core", command, 0)
+    ),
+    appVersion: app.getVersion(),
+    presetsEnabled: () => cachedGeneralSettings.experimentalDwPreset === true,
+    activeRun: (id) => activeRunResourceIds(activeRuns.values()).has(id),
+    limits: async () => ({
+      installationDirectory: installationDirectory(process.execPath),
+      configurationPath,
+      userDataPath: app.getPath("userData"),
+      workspaceDirectory: (await requireWorkspaceDirectoryStore().list()).path
+    }),
+    publish: (snapshot) =>
+      broadcastEvent(
+        SystemEventEnvelopeSchema.parse(
+          createEnvelope("virtualDirectory.stateChanged", snapshot, {
+            id: createId("evt_virtual_directory")
+          })
+        )
+      )
+  }));
+}
 let bookTemplateStore: BookTemplateStore | undefined;
 let storageSettingsService: StorageSettingsService | undefined;
 let quitting = false;
@@ -738,6 +773,8 @@ const taskNotifier = createTaskNotifier({
 });
 
 function broadcastEvent(event: SystemEventEnvelope): void {
+  if (event.type === "externalControl.resource_changed")
+    virtualDirectory?.reconcile();
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
       window.webContents.send(IPC_EVENT_CHANNEL, event);
@@ -893,6 +930,12 @@ const gracefulShutdown = createGracefulShutdown({
         "external-relay",
         2300,
         () => externalRelay.shutdown(!installUpdate && externalRestartPending),
+        logShutdownStep
+      ),
+      runShutdownStep(
+        "virtual-directory",
+        1500,
+        () => virtualDirectory?.stop(),
         logShutdownStep
       ),
       runShutdownStep(
@@ -1773,7 +1816,20 @@ async function routeExternalCommand(
 
 function handleCommandChannel(channel: string, route: CommandRoute): void {
   commandRoute = route;
-  ipcMain.handle(channel, route);
+  ipcMain.handle(channel, async (event, raw: unknown) => {
+    const result = await route(event, raw);
+    if (
+      result.status === "accepted" &&
+      raw &&
+      typeof raw === "object" &&
+      "type" in raw &&
+      /^(?:catalog|long|mystery|agentTeams|dwPreset|generalSettings)\.(?:save|create|update|delete|remove|write|set|apply|mutate|restore|duplicate|rename|move|import|open|unregister)/u.test(
+        String(raw.type)
+      )
+    )
+      virtualDirectory?.reconcile();
+    return result;
+  });
 }
 
 function syncGeneralSettings(settings: GeneralSettings): void {
@@ -2480,6 +2536,8 @@ function registerIpc(): void {
           );
         }
       }
+      if (isVirtualDirectoryCommand(command))
+        return handleVirtualDirectoryCommand(directoryService(), command);
       const externalSettingsResult =
         await externalControl.handleSettingsCommand(command);
       if (externalSettingsResult) return externalSettingsResult;
@@ -4237,6 +4295,9 @@ if (!hasSingleInstanceLock) {
     const failedUpdate = updateService.takeFailedInstall();
     if (failedUpdate) showFailedUpdateNotice(mainWindow, failedUpdate);
     mainWindowStartupGate.markReady();
+    void directoryService().start().catch(console.warn);
+    app.on("browser-window-focus", directoryService().reconcile);
+    powerMonitor.on("resume", directoryService().reconcile);
     void externalControl.sync(cachedGeneralSettings.externalControlEnabled);
 
     const inactive = new Set<string>();

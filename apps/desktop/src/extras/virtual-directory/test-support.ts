@@ -1,0 +1,113 @@
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { CommandEnvelope, CommandResult } from "@deepwrite/contracts";
+import { AgentTeamConfigStore } from "../../main/agent-team-config-store";
+import { FolderCatalogStore } from "../../utilities/folder-catalog-store";
+import { LongWorkspaceService } from "../../utilities/long-workspace-service";
+import { MysteryWorkspaceService } from "../../utilities/mystery-store";
+import {
+  createExternalControl,
+  resolveExternalControlPaths
+} from "../external-control";
+import {
+  testAppState,
+  testControlOptions
+} from "../external-control/external-control.test-support";
+import type { Tool } from "./projection";
+
+export async function fixture() {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "dw-vdir-")));
+  const userDataPath = join(root, "data"),
+    parent = join(root, "workspace");
+  const limits = {
+    userDataPath,
+    configurationPath: join(root, "config"),
+    workspaceDirectory: parent,
+    installationDirectory: join(root, "app")
+  };
+  const store = new FolderCatalogStore({ userDataPath });
+  const long = new LongWorkspaceService({ userDataPath });
+  const mystery = new MysteryWorkspaceService({ userDataPath });
+  const teams = new AgentTeamConfigStore(userDataPath);
+  async function execute(command: CommandEnvelope): Promise<unknown> {
+    switch (command.type) {
+      case "catalog.index":
+        return store.indexSnapshot();
+      case "catalog.readWritingContext":
+        return store.readWritingContext(command.payload);
+      case "catalog.writeWritingContext":
+        return store.writeWritingContext(command.payload);
+      case "catalog.readDocument":
+        return store.readDocument(command.payload);
+      case "catalog.saveDocument":
+        return store.saveDocument(command.payload);
+      case "catalog.saveLibraryEntry":
+        return store.saveLibraryEntry(command.payload);
+      case "catalog.updateBook":
+        return store.updateBook(command.payload);
+      case "catalog.createDraftSection":
+        return store.createDraftSection(command.payload);
+      case "catalog.deleteDraftSection":
+        return store.deleteDraftSection(command.payload);
+      case "long.list":
+        return long.list();
+      case "long.getWorkspaceIndex":
+        return long.getWorkspaceIndex(command.payload);
+      case "long.readDocument":
+        return long.readDocument(command.payload);
+      case "long.readAgentsMd":
+        return long.readAgentsMd(command.payload);
+      case "mystery.list":
+        return mystery.list();
+      case "mystery.getWorkspaceIndex":
+        return mystery.getWorkspaceIndex(command.payload.bookId);
+      case "mystery.readDocument":
+        return mystery.readDocument(command.payload);
+      case "mystery.readAgentsMd":
+        return mystery.readAgentsMd(command.payload);
+      default:
+        throw Error(command.type);
+    }
+  }
+  const route = async (command: CommandEnvelope): Promise<CommandResult> => ({
+    requestId: command.id,
+    status: "accepted",
+    payload: await execute(command)
+  });
+  const external = createExternalControl({
+    ...testControlOptions(
+      resolveExternalControlPaths({ homeDirectory: root, packaged: false })
+    ),
+    app: testAppState({
+      core: route,
+      command: route,
+      dataDirectory: () => userDataPath,
+      agentTeams: () => teams.list()
+    })
+  });
+  const call: Tool = (name, args) =>
+    external.call(name, args, { name: "virtual-directory:fs" });
+  const bookId = (
+    await store.createShortBook({ title: "Rain", genre: "悬疑" }, parent)
+  ).resource.id;
+  const book = {
+    bookId,
+    title: "Rain",
+    folderName: "Rain",
+    bookType: "short" as const
+  };
+  return {
+    root,
+    userDataPath,
+    limits,
+    parent,
+    store,
+    long,
+    mystery,
+    external,
+    call,
+    book,
+    cleanup: () => rm(root, { recursive: true, force: true, maxRetries: 5 })
+  };
+}
