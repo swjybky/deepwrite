@@ -60,6 +60,9 @@ allowBuilds:
   "@google/genai": false
   protobufjs: false
 
+# pnpm 11 默认带 24 小时新包门禁（minimumReleaseAge）。刚发布的 electron-release-kit@1.9.0
+# 需要立即接入，按包豁免。同一个包在清单里只能留一条（pnpm 只认第一条），升级依赖时要替换
+# 而不是追加。1.9.0 发布满 24 小时（2026-12-20 04:06 UTC）后这一条即可删除。
 minimumReleaseAgeExclude:
   - "@earendil-works/pi-agent-core@1.7.0"
   - "@earendil-works/pi-ai@1.7.0"
@@ -67,7 +70,7 @@ minimumReleaseAgeExclude:
   - "@earendil-works/pi-telemetry@1.7.0"
   - "@openai/codex-sdk@0.177.4"
   - "@openai/codex@0.177.4"
-  - electron-release-kit@1.8.0
+  - electron-release-kit@1.9.0
 
 # DeepWrite uses the author's existing executables via explicit SDK paths.
 ignoredOptionalDependencies:
