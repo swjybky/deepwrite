@@ -136,7 +136,13 @@ const edges = computed(() => {
       :d="path"
       fill="none"
       :stroke="color[edge.polarity]"
-      :stroke-width="store.selectedItem === edge ? 4 : 1 + edge.strength * 0.5"
+      :stroke-width="
+        store.selectedItem === edge
+          ? 4
+          : store.flashingIds.has(edge.id)
+            ? 3
+            : 1 + edge.strength * 0.5
+      "
       :marker-end="edge.directed ? 'url(#' + marker + ')' : undefined"
     />
     <text
@@ -154,12 +160,22 @@ const edges = computed(() => {
   <g
     v-for="node in payload.nodes"
     :key="node.id"
+    class="wg-node"
+    :class="{ 'is-new': store.flashingIds.has(node.id) }"
     :data-point="node.id"
     :transform="`translate(${node.position.x} ${node.position.y})`"
     :opacity="focus && !neighbors.has(node.id) ? 0.22 : 1"
     @pointerenter="hover = node.id"
     @pointerleave="hover = ''"
   >
+    <circle
+      v-if="store.flashingIds.has(node.id)"
+      class="wg-ring"
+      :r="radius(node)"
+      fill="none"
+      stroke="var(--accent)"
+      stroke-opacity="0"
+    />
     <circle
       :r="radius(node)"
       :fill="

@@ -135,7 +135,13 @@ const routes = computed(() => {
       :stroke="
         route.routeType === 'secret' ? 'var(--warning)' : 'var(--accent)'
       "
-      :stroke-width="store.selectedItem === route ? 5 : 2.5"
+      :stroke-width="
+        store.selectedItem === route
+          ? 5
+          : store.flashingIds.has(route.id)
+            ? 4
+            : 2.5
+      "
       :stroke-dasharray="dash[route.routeType]"
       :marker-end="'url(#' + arrow + ')'"
     />
@@ -150,9 +156,19 @@ const routes = computed(() => {
   <g
     v-for="loc in payload.locations"
     :key="loc.id"
+    class="wg-node"
+    :class="{ 'is-new': store.flashingIds.has(loc.id) }"
     :data-point="loc.id"
     :transform="`translate(${loc.x} ${loc.y})`"
   >
+    <circle
+      v-if="store.flashingIds.has(loc.id)"
+      class="wg-ring"
+      :r="19 + 2 * loc.importance"
+      fill="none"
+      stroke="var(--accent)"
+      stroke-opacity="0"
+    />
     <circle
       :r="19 + 2 * loc.importance"
       :stroke-dasharray="loc.sourceMissing ? '4 5' : undefined"

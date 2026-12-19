@@ -3,7 +3,12 @@ import {
   type WorkGraphsApi
 } from "@deepwrite/contracts/renderer";
 import { isRecord, jsonClone } from "@deepwrite/shared";
+import { getErrorDetail } from "../../i18n/errors";
 import type { GraphApproval } from "../../types/conversation";
+
+export function isGraphConflictError(error: unknown): boolean {
+  return /Graph changed|conflict/i.test(getErrorDetail(error));
+}
 
 export function parseGraphApproval(value: unknown): GraphApproval | undefined {
   if (
@@ -25,7 +30,9 @@ export function parseGraphApproval(value: unknown): GraphApproval | undefined {
       ? "saved"
       : value.state === "rejected"
         ? "rejected"
-        : "waiting";
+        : value.state === "conflict"
+          ? "conflict"
+          : "waiting";
   return {
     toolCallId: value.toolCallId,
     details,
@@ -38,23 +45,25 @@ export async function settleGraphApproval(
   card: GraphApproval,
   accept: boolean,
   api: Pick<WorkGraphsApi, "create" | "applyPatch">
-) {
+): Promise<"saved" | "rejected" | "conflict" | undefined> {
   if (
     card.state !== "waiting" ||
     card.details.kind !== "work-graph-patch-proposal"
   )
-    return;
+    return undefined;
   if (!accept) {
     card.state = "rejected";
-    return;
+    return "rejected";
   }
   const {
     book,
     graphKind: kind,
     title,
     description,
+    expectedUpdatedAt,
     patch
   } = jsonClone(card.details);
+  const existed = Boolean(card.details.graphId);
   // Keep the created id on the conversation card when only the patch fails.
   card.graphId ??= (
     await api.create({
@@ -64,6 +73,20 @@ export async function settleGraphApproval(
       ...(description ? { description } : {})
     })
   ).id;
-  await api.applyPatch({ book, graphId: card.graphId, patch });
+  try {
+    await api.applyPatch({
+      book,
+      graphId: card.graphId,
+      patch,
+      ...(existed && expectedUpdatedAt ? { expectedUpdatedAt } : {})
+    });
+  } catch (error) {
+    if (isGraphConflictError(error)) {
+      card.state = "conflict";
+      return "conflict";
+    }
+    throw error;
+  }
   card.state = "saved";
+  return "saved";
 }

@@ -446,7 +446,7 @@ export interface GraphApproval {
   toolCallId: string;
   details: import("@deepwrite/contracts/renderer").WorkGraphToolDetails;
   graphId?: string;
-  state: "waiting" | "saved" | "rejected";
+  state: "waiting" | "saved" | "rejected" | "conflict";
 }
 export interface ChatMessage {
   graphApprovals?: GraphApproval[];

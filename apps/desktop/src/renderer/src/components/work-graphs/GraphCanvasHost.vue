@@ -163,4 +163,22 @@ defineExpose({
   stroke-width: 4px;
   stroke-linejoin: round;
 }
+.graph-canvas :deep(.wg-node.is-new circle.wg-ring) {
+  animation: wg-pulse 1.4s ease-out 2;
+}
+@keyframes wg-pulse {
+  from {
+    stroke-opacity: 0.9;
+    stroke-width: 2;
+  }
+  to {
+    stroke-opacity: 0;
+    stroke-width: 18;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .graph-canvas :deep(.wg-node.is-new circle.wg-ring) {
+    animation: none;
+  }
+}
 </style>

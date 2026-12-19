@@ -25,6 +25,7 @@ export interface OpenGraphOptions {
   locateLabel?: string;
   filterStage?: string;
   standalone?: boolean;
+  flashIds?: string[];
 }
 import { formatError } from "../i18n/errors";
 import { t } from "../i18n";
@@ -51,6 +52,17 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
   } | null>(null);
   const focusNodeId = ref<string | null>(null),
     selectedItem = ref<GraphItem | null>(null);
+  const flashingIds = shallowRef<ReadonlySet<string>>(new Set());
+  let flashTimer: ReturnType<typeof setTimeout> | undefined;
+  function flashItems(ids: readonly string[]) {
+    clearTimeout(flashTimer);
+    flashingIds.value = new Set(ids);
+    if (ids.length > 0) {
+      flashTimer = setTimeout(() => {
+        flashingIds.value = new Set();
+      }, 3000);
+    }
+  }
   const pendingRequest = shallowRef<OpenGraphOptions>({});
   const error = ref("");
   const remembered = new Map<string, string>();
@@ -216,6 +228,7 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
     inlineOpen.value = !standaloneOpen.value;
     floatingGraph.value = null;
     await loadManifest(target, options).catch(report);
+    if (options.flashIds?.length) flashItems(options.flashIds);
   }
   function closeStandalone() {
     standaloneOpen.value = false;
@@ -237,6 +250,7 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
       graphId: options.graphId ?? null
     };
     await loadManifest(target, options).catch(report);
+    if (options.flashIds?.length) flashItems(options.flashIds);
   }
   function closeFloating() {
     floatingGraph.value = null;
@@ -358,6 +372,7 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
       void refreshCounts(target).catch(report);
   });
   onScopeDispose(() => {
+    clearTimeout(flashTimer);
     unsubscribe?.();
     void flushSave().catch(report);
   });
@@ -374,6 +389,8 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
     floatingGraph,
     focusNodeId,
     selectedItem,
+    flashingIds,
+    flashItems,
     pendingRequest,
     error,
     refreshCounts,

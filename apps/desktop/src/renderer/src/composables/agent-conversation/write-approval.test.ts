@@ -272,6 +272,51 @@ describe("work graph approvals", () => {
       watcher.stop();
     }
   });
+  it("passes expectedUpdatedAt and marks the card as conflict when the graph changed", async () => {
+    const { messages, watcher, submit } = setup([]);
+    try {
+      const updatedAt = "2026-04-01T00:00:00.000Z";
+      const message = messages.value[0]!;
+      message.graphApprovals = [
+        parseGraphApproval({
+          toolCallId: "call_1",
+          details: {
+            ...details,
+            graphId: "graph_cast",
+            expectedUpdatedAt: updatedAt
+          }
+        })!
+      ];
+      const card = message.graphApprovals[0]!;
+      const create = vi.fn();
+      const applyPatch = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("Graph changed during extraction"));
+      const outcome = await settleGraphApproval(card, true, {
+        create,
+        applyPatch
+      });
+      await nextTick();
+      expect(outcome).toBe("conflict");
+      expect(card.state).toBe("conflict");
+      expect(create).not.toHaveBeenCalled();
+      expect(applyPatch).toHaveBeenCalledWith({
+        book: details.book,
+        graphId: "graph_cast",
+        patch: details.patch,
+        expectedUpdatedAt: updatedAt
+      });
+      expect(parseStoredMessage(message)?.graphApprovals?.[0]?.state).toBe(
+        "conflict"
+      );
+      expect(submit.mock.calls[0]?.[1]?.items[0]).toMatchObject({
+        status: "conflict",
+        toolCallIds: ["call_1"]
+      });
+    } finally {
+      watcher.stop();
+    }
+  });
   it("never writes an already applied result or rejected proposal", async () => {
     const api: Pick<WorkGraphsApi, "create" | "applyPatch"> = {
       create: vi.fn(),
