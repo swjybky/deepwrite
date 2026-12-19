@@ -449,7 +449,7 @@ onBeforeUnmount(() => void store.flushSave().catch(store.report));
           :title="t('float')"
           @click="store.openFloating()"
         >
-          ↗
+          <AppIcon name="float-window" :size="16" />
         </button>
       </template>
       <select
@@ -616,6 +616,9 @@ onBeforeUnmount(() => void store.flushSave().catch(store.report));
 }
 .graph-toolbar button {
   padding: 4px 6px;
+}
+.graph-toolbar button > svg {
+  display: block;
 }
 .pending-patch {
   background: var(--accent-soft);

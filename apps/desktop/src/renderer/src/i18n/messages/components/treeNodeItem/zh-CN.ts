@@ -1,10 +1,9 @@
 export default {
-  characterGraph: "查看人物关系图",
+  characterGraph: "人物关系图",
   factionGraph: "查看势力关系图",
   worldMap: "查看地理图",
   sceneMap: "查看场景/地理图",
   locateGraph: "在关系图中定位",
-  workGraphs: "作品图谱",
 
   copy: "复制",
   episode: "剧集",

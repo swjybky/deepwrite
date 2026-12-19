@@ -1,6 +1,6 @@
 export default {
   graphError: "无法完成图谱操作，请重试。",
-  workGraphs: "作品图谱",
+  workGraphs: "图谱",
 
   manage: "管理",
   bindings: "绑定",

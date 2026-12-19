@@ -138,9 +138,8 @@ const graphActions = computed(() => {
       | "factionGraph"
       | "locateGraph"
       | "worldMap"
-      | "sceneMap"
-      | "workGraphs";
-    kind?: WorkGraphKind;
+      | "sceneMap";
+    kind: WorkGraphKind;
   }[] = [];
   if (
     !treeGraphs ||
@@ -165,10 +164,7 @@ const graphActions = computed(() => {
     if (n.characterItemId)
       actions.push({ label: "locateGraph", kind: "character_relation" });
     else if (n.stageCategoryId === "character_design")
-      actions.push(
-        { label: "characterGraph", kind: "character_relation" },
-        { label: "workGraphs" }
-      );
+      actions.push({ label: "characterGraph", kind: "character_relation" });
     else if (n.stageCategoryId === "worldbuilding")
       actions.push(
         { label: "factionGraph", kind: "faction_relation" },
