@@ -51,8 +51,9 @@ function checkDiffStats(value: unknown): boolean {
 }
 
 function checkPatchShallow(value: unknown): boolean {
-  // 深度校验在主进程命令边界（zod）完成；这里只挡住明显不是补丁对象的结构。
-  return isRecord(value) && isIdString(value.summary);
+  // Deep validation happens at the main-process command boundary (Zod); here
+  // we only reject structures that are clearly not a patch object.
+  return isRecord(value) && typeof value.summary === "string";
 }
 
 function checkToolDetailsShallow(value: unknown): boolean {
