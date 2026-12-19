@@ -12,12 +12,13 @@
 - 运行时用 `createSparkle({ ui: "custom" })`，在 `app.whenReady()` 之后 `init()`。下载、验签、解压、替换重启都由 Sparkle 完成，界面全部由应用自己画：
   - 发现更新后应用调 `acceptUpdate()` 开始下载；用户点弹窗里的“重启并安装”时再调一次，进入安装。
   - 进度通过 `download-progress` 和 `extraction-progress` 事件交给应用，显示在“版本更新”弹窗里。
-  - 改坏一个字节的包会被 EdDSA 签名校验拒绝。Sparkle 不可用时（比如没配公钥的旧包）显示发布页链接，不再回退到 electron-updater。
+  - 改坏一个字节的包会被 EdDSA 签名校验拒绝。Sparkle 不可用时显示发布页链接，不再回退到 electron-updater。
+  - 一轮更新没装成时（更新源还没同步到、安装器没能接手、签名不对），弹窗回到可以重试的状态，不会卡在“准备安装”。这几条路径有单测，是对照 Sparkle 2.10.1 的源码推出来的，没有在真机上复现过。
 - CI：mac 打包任务把 appcast 作为 Release 附件上传，`sync-r2.yml` 在激活时把 appcast 写到桶根路径，应用里烙的就是这个地址。
 
 ## 维护者要做的事
 
-生成密钥，公钥配成 Variable `SPARKLE_PUBLIC_ED_KEY`，私钥配成 Secret `SPARKLE_PRIVATE_KEY`，之后每次打 tag 自动生效。逐步操作见维护者指南。
+生成密钥，公钥配成 Variable `SPARKLE_PUBLIC_ED_KEY`，私钥配成 Secret `SPARKLE_PRIVATE_KEY`；合并后、第一次打 tag 发版前配好即可（合并不需要密钥），之后每次打 tag 自动生效。逐步操作见维护者指南。
 
 ## 发布流程的变化
 

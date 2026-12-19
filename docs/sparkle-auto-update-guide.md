@@ -1,6 +1,6 @@
 # DeepWrite macOS 自动更新：维护者指南
 
-合并这个 PR 后，macOS 用户能在应用里直接升级。你要做的只有三件事：生成密钥、把密钥配到 GitHub、合并后发版。全程在官方仓库操作，Windows 和 Linux 不受影响。
+合并这个 PR 后，macOS 用户能在应用里直接升级。你要做的只有三件事：生成密钥、把密钥配到 GitHub、打 tag 发版。密钥不阻塞合并：合并和 Verify 都不需要它，第一次打 tag 发版之前配好就行；不配的话 macOS 打包和签名会失败，Release 发不出去。全程在官方仓库操作，Windows 和 Linux 不受影响。
 
 截图来自 fork 上的演练，页面和官方仓库一样。
 
@@ -9,7 +9,7 @@
 - macOS 的更新从 electron-updater 换成了 Sparkle。electron-updater 装不了 ad-hoc 签名的包，所以 macOS 用户以前只能手动下载安装。
 - 更新界面在应用的“版本更新”弹窗里：检查更新、下载进度、“重启并安装”都在弹窗里完成，不弹别的窗口。
 - 修了 main 上 Verify 变红的问题：构建守卫报 Zod 错误，另有几个 Windows 测试不稳定。
-- electron-release-kit 从 1.8.0 升到 1.9.0。“应用自己画更新界面”需要它，已在 npm 发布。
+- 新增依赖 electron-release-kit 1.9.0。“应用自己画更新界面”需要它，已在 npm 发布。
 
 ## 第 1 步：生成密钥
 
@@ -38,7 +38,7 @@ pnpm -s exec erk keys generate --out ~/sparkle-keys/deepwrite.key --lang zh-CN
 
 ![仓库首页](images/sparkle-auto-update/02-repo-settings-entry.png)
 
-左侧最下面点 Secrets and variables → Actions：
+左侧栏里点 Secrets and variables → Actions：
 
 ![进入 Actions 密钥页](images/sparkle-auto-update/04-actions-secrets-page.png)
 
@@ -86,19 +86,19 @@ SPARKLE_PUBLIC_ED_KEY="<公钥>" SPARKLE_PRIVATE_KEY="$(cat ~/sparkle-keys/deepw
 
 每次发版两步。
 
-**1. 打 tag，发布 Release。** 改版本号（`package.json` 和 `apps/desktop/package.json` 两处），提交，打 tag，推 tag：
+**1. 打 tag，发布 Release。** tag 必须和两个 `package.json`（根目录一个、`apps/desktop` 一个）里的版本号一致，而且这个版本还没发布过。写这个 PR 时 main 上是 `2.0.4`，还没发布，所以合并后第一次直接打 `v2.0.4` 就行。要发别的版本，先把两处的版本号改掉并提交，再打 tag：
 
 ```bash
-git tag v2.0.5
-git push origin v2.0.5
+git tag v2.0.4
+git push origin v2.0.4
 ```
 
-tag 必须和两个 `package.json` 里的版本号一致。CI 会给更新包签名并发布 Release，附件里多出 `appcast-arm64.xml` 和 `appcast-x64.xml`。Release 页面能看到这两个文件就说明成功了。这时用户还收不到提示。
+CI 会给更新包签名并发布 Release，附件里多出 `appcast-arm64.xml` 和 `appcast-x64.xml`。Release 页面能看到这两个文件就说明成功了。这时用户还收不到提示。
 
 **2. 改 `update.json`，推到 main。** 等上一步的 Actions 跑完再改：
 
-- `version`、`title`：新版本号
-- `publishedAt`、`releaseNotes`：发布时间和更新说明，弹窗里显示的就是这里的内容
+- `version`：新版本号；`title`：弹窗标题，现有写法是 `DeepWrite <版本号>`
+- `publishedAt`、`releaseNotes`：发布时间和更新说明，弹窗里显示的就是这里的内容，格式照现有 `update.json` 写
 - `releasePage`：本次 Release 的地址
 
 推送后 Sync 工作流会把附件传到 R2，并把两个 appcast 放到桶的根目录，应用就是从这里发现新版本的。
@@ -107,7 +107,7 @@ tag 必须和两个 `package.json` 里的版本号一致。CI 会给更新包签
 
 ## 想先演练（可选）
 
-**只验证打包和签名。** 大约 5 分钟，不发布任何东西。Actions → Build and publish tagged release → Run workflow：`publish` 保持 false，`tag` 填和两个 `package.json` 一致的版本号，`source_ref` 填分支名。跑完看 macOS 的两个作业，打包、启动冒烟、Sign Sparkle update feeds 都是绿的就行。
+**只验证打包和签名。** 大约 7 分钟，不发布任何东西。Actions → Build and publish tagged release → Run workflow：`publish` 保持 false，`tag` 填和两个 `package.json` 一致的版本号，`source_ref` 填分支名。跑完看 macOS 的两个作业，打包、启动冒烟、Sign Sparkle update feeds 都是绿的就行。
 
 **完整走一遍升级。** 官方仓库的更新源只有一个，演练没法和用户隔开，建议在 fork 里做。fork 打出来的应用仍然访问官方更新地址，要在 fork 里临时改三处，指向 fork 自己的更新源：
 
@@ -145,12 +145,13 @@ tag 必须和两个 `package.json` 里的版本号一致。CI 会给更新包签
 
 ## 出问题了看这里
 
-| 现象                                                        | 原因                                                           |
-| ----------------------------------------------------------- | -------------------------------------------------------------- |
-| macOS 打包失败，提示 SPARKLE_PUBLIC_ED_KEY                   | Variable 没配或名字打错了                                      |
-| macOS 打包成功，但 Sign Sparkle update feeds 这一步失败      | Secret `SPARKLE_PRIVATE_KEY` 没配或名字不对                    |
-| Release 页面没有 appcast 文件                               | 生成 appcast 的步骤失败了，看 Actions 日志                     |
-| appcast 地址 404                                            | `update.json` 还没推，或 Sync 工作流没跑成功                   |
-| 应用提示“当前已是最新版本”，但已经发了新版                  | `update.json` 还没推；或者用户装的还是不带 Sparkle 的旧版      |
-| 点“后台下载更新”后提示正在处理上一次更新检查                | 上一次更新会话还没结束，等几秒再点                             |
-| 在 fork 里演练，应用一直说已是最新                          | 演练产物仍然访问官方更新地址，按“想先演练”改成 fork 自己的更新源 |
+| 现象                                                         | 原因                                                             |
+| ------------------------------------------------------------ | ---------------------------------------------------------------- |
+| Validate tag and source version 作业失败，报“Release 标签必须与两个 package.json 的版本一致” | tag 和两个 `package.json` 的版本号没对齐，改成一致后重新打 tag   |
+| macOS 打包失败，提示缺少有效的 SPARKLE_PUBLIC_ED_KEY         | Variable 没配或名字打错了                                        |
+| macOS 打包成功，但 Sign Sparkle update feeds 这一步失败      | Secret `SPARKLE_PRIVATE_KEY` 没配、名字不对，或和公钥不是一对    |
+| Release 页面没有 appcast 文件                                | 生成 appcast 的步骤失败了，看 Actions 日志                       |
+| appcast 地址 404                                             | `update.json` 还没推，或 Sync 工作流没跑成功                     |
+| 应用提示“当前已是最新版本”，但已经发了新版                   | `update.json` 还没推；或者用户装的还是不带 Sparkle 的旧版        |
+| 点“后台下载更新”后提示正在处理上一次更新检查，请稍后再试     | 上一次更新会话还没结束，等几秒再点                               |
+| 在 fork 里演练，应用一直说已是最新                           | 演练产物仍然访问官方更新地址，按“想先演练”改成 fork 自己的更新源 |
