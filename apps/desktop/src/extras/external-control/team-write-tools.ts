@@ -17,6 +17,7 @@ import {
   runCommand,
   type MutationContext
 } from "./mutation-client";
+import { assertTeamContentEdit } from "./virtual-directory-content";
 import { agentTeamRevision } from "./team-read-tools";
 
 function teamNotFound(): ExternalControlError {
@@ -57,7 +58,8 @@ function teamCommand(
 export async function writeTeamSettings(
   context: MutationContext,
   teamId: string,
-  settings: unknown
+  settings: unknown,
+  current?: AgentTeamProfile
 ): Promise<AgentTeamProfile> {
   const parsed = AgentTeamProfileSaveInputSchema.safeParse({
     teamId,
@@ -70,6 +72,7 @@ export async function writeTeamSettings(
       `团队配置不合法（${issue?.path.join(".") ?? "settings"}）：${issue?.message ?? "格式无效"}`
     );
   }
+  if (current) assertTeamContentEdit(current, parsed.data.settings);
   const { teams } = await teamCommand(context, "agentTeams.save", parsed.data);
   const saved = teams.find(({ id }) => id === teamId);
   if (!saved) throw teamNotFound();
@@ -129,7 +132,12 @@ export async function saveAgentTeam(
       "团队配置已被修改，这次保存没有生效。请重新读取后，基于最新配置再保存。"
     );
   }
-  const saved = await writeTeamSettings(context, teamId, settings);
+  const saved = await writeTeamSettings(
+    context,
+    teamId,
+    settings,
+    context.virtualDirectory ? team : undefined
+  );
   changed(context, teamId);
   return ExternalMutationResultSchema.parse({
     id: teamId,

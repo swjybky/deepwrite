@@ -23,8 +23,10 @@ import {
   type ExternalSavePresetInput
 } from "@deepwrite/contracts/external-control";
 import { randomUUID } from "node:crypto";
+import { assertPresetContentEdit } from "./virtual-directory-content";
 import { ExternalControlError } from "./errors";
 import {
+  assertNoActiveRun,
   requireField,
   runCommand,
   type MutationContext
@@ -111,6 +113,15 @@ export async function savePreset(
     id: input.presetId,
     version: current.version
   });
+  if (context.virtualDirectory) {
+    assertNoActiveRun(context);
+    if (input.preset.id !== undefined && input.preset.id !== current.id)
+      throw new ExternalControlError(
+        "external.invalid_input",
+        "不能更换预设 ID。"
+      );
+    assertPresetContentEdit(current, preset);
+  }
   const saved = await runCommand(
     context,
     "dwPreset.save",

@@ -53,6 +53,11 @@ function label(value: string) {
     case "write":
     case "broadcast":
     case "create_bound_library":
+    case "list_presets":
+    case "save_preset":
+    case "list_agent_teams":
+    case "save_agent_team":
+    case "manage_team_preset_member":
     case "list_libraries":
     case "get_library":
     case "read_entry":

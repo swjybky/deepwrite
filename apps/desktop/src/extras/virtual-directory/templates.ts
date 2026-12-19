@@ -1,7 +1,7 @@
 import { virtualDirectoryTools } from "../external-control/virtual-directory-scope";
 import cli from "./cli/dw.py?raw";
 import { json, type Book, type ProjectionFile } from "./projection";
-const libraryWorkflow = `Manage material and skill libraries through dw.py as described in TOOLS.md. Use library bind or library unbind to change this book's bindings. Use library create-entry or library write-entry for content. Mapped resource files are read-only. For requested deletions, use library delete-entry for one item or library delete for an entire bound library. Deletion affects all linked books. Keep the returned trashId. For team or DW preset operations, direct the user to the DeepWrite client.`;
+const libraryWorkflow = `Manage material and skill libraries through dw.py as described in TOOLS.md. Use library bind or library unbind to change this book's bindings. Use library create-entry or library write-entry for content. Mapped resource files are read-only. For requested deletions, use library delete-entry for one item or library delete for an entire bound library. Deletion affects all linked books. Keep the returned trashId. Use preset save to add or edit parts and modes in existing DW presets. Use team save to add or edit members of this book's active teams. Keep existing IDs, members and links. New teams or presets, deletions and unlinking require the DeepWrite client.`;
 const writingWorkflow = `Write directly in this book by default. Use the mapped files in book/_meta.json. Disabled stages are not mapped. For a requested new plot stage or long-form plot item, use dw.py create-item as described in TOOLS.md before writing or delegating. Never invent file paths. Only start DeepWrite's built-in writing agent if the user explicitly requests it. Follow TOOLS.md to run it, monitor the run ID, review the reply and saved manuscript, and stop it if needed. Never edit the manuscript in parallel with a running task.`;
 const guide = `# DeepWrite CLI
 python3 tools/dw.py status | info | tools
@@ -15,6 +15,15 @@ create-item --kind chapter --title TITLE --volume-id ID
 manage-doc --action rename|move|delete --document-id ID [--title TITLE]
 long-structure preview|apply|restore --json '{...}'
 bindings list
+preset list
+preset get --preset-id ID
+preset save --preset-id ID --base-revision REV --preset-file FILE
+team list
+team get --team-id ID
+team save --team-id ID --base-revision REV --settings-file FILE
+team add-preset --team-id ID --preset-id ID [--parent-agent-id PARENT]
+team update-preset --team-id ID --member-id MEMBER
+team configure-preset --team-id ID --member-id MEMBER --default-mode MODE
 library create --domain material|skill --title TITLE [--kind KIND]
 library list
 library get --library-id ID
@@ -32,6 +41,11 @@ run-agent --prompt TEXT [--mode normal|team] [--new-conversation | --session-id 
 agent status|wait|stop RUN_ID
 trash list | restore ID
 call TOOL --json '{...}'
+
+## Existing DW presets and teams
+Check bindings list and use team list for this book’s active teams. Built-in teams are read-only. DW preset operations require DW presets to be enabled. These settings can be shared across books.
+For preset get, edit a copy of result.preset.content and save the complete JSON with result.preset.revision. Add or edit persona text, groups, variants, modes and samples. Keep existing IDs and items. For team get, edit result.team.settings and save the complete JSON with result.team.revision. Add ordinary members under teams[].subagents with a unique id, name, description, systemPrompt and enabled. Keep every existing member under its original parent. Use temporary files outside managed paths. After saving, check syncFlushed and read back with get. On a stale revision, re-read and reconcile.
+Preset members hold frozen copies. Use team add-preset to add an existing preset to an active team. After editing the source, use team update-preset only for the requested member. Use team configure-preset to change its default mode. Never replace a preset copy through team save.
 
 ## Material and skill libraries
 ${libraryWorkflow}
@@ -60,7 +74,7 @@ Run these commands from this book's folder. The desktop window opens this book.
 6. On completed, compare reply and changes against the actual text in book/ or read_document. On failed, interrupted or stopped, check error and any saved work before deciding what remains. Never replay a task blindly. Continue an authorized task with "run-agent --session-id ID --prompt TEXT".
 
 ## Scope
-Edit this book's documents, structure and writing context. Use the library commands above for materials and skills. Team and DW preset management is unavailable. Renaming, reordering or deleting shared plot stages requires DeepWrite.
+Edit this book's documents, structure and writing context. Use the library commands above for materials and skills. Only edit content inside existing presets and active teams. Renaming, reordering or deleting shared plot stages requires DeepWrite.
 Trash covers this book’s sections and library items deleted through this book’s directory.
 `;
 export function templates(

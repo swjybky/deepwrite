@@ -1,6 +1,6 @@
 # Gemini APP 书籍同步与虚拟目录设计
 
-> **当前权限以第 6 节为准。** Gemini APP 可编辑本书，创建、绑定、解绑、复制素材库或技能库，并通过脚本管理已绑定的可写库及其条目。支持通过脚本删除已绑定的非内置库或单个条目。资源映射文件只读。下文原设计中涉及直接改写共享资源文件、操作团队和预设、整体替换绑定或启动资料库智能体的方案已废止。
+> **当前权限以第 6 节为准。** Gemini APP 可编辑本书，创建、绑定、解绑、复制素材库或技能库，并通过脚本管理已绑定的可写库及其条目。支持通过脚本删除已绑定的非内置库或单个条目。资源映射文件只读。下文原设计中涉及直接改写共享资源文件、新建或删除整套预设和团队、整体替换绑定或启动资料库智能体的方案已废止。
 
 > 状态：架构重修评审稿（不改业务源码）  
 > 适用范围：DeepWrite PC 端（Electron Main + Preload + Renderer + Utility）  
@@ -391,7 +391,7 @@ export interface SharedAssetRegistryEntry {
 
 - **状态与目录定位**：`dw status`、`dw info`（查看本书绑定技能/素材/预设清单）、`dw search <query> [--scope book|active|all-libs]`
 - **本书内容结构操作**：`dw create-item --kind <section|chapter|character|worldbuilding|...> --title "..." [--content-file ...]`、`dw manage-doc --action rename|move|delete ...`、`dw long-structure preview|apply|restore ...`
-- **查看绑定**用 `dw bindings list`。Gemini APP 不提供团队和 DW 预设操作，遇到相关要求时提醒用户前往客户端。
+- **查看绑定**用 `dw bindings list`。`dw team list` 只列当前书生效的团队。用 `team get`、`team save` 在可写团队内增改成员。用 `preset list`、`preset get`、`preset save` 增改已有 DW 预设中的部件、版本、搭配等内容。两者保存都要传读取时的版本和完整配置。预设成员使用独立副本，通过 `team add-preset`、`team update-preset`、`team configure-preset` 添加、刷新和配置。不允许新建、复制或导入整套预设或团队、删除、解绑或替换关联。
 - **创建、绑定与解绑**用 `dw library create --domain material|skill --title 名称 [--kind 类型]`、`dw library bind --library-id ID` 或 `dw library unbind --library-id ID`。只改当前书的一项关联。解绑会撤下本书对应的活跃映射，不删除库、条目或其他书的绑定。开启全局展示时仍能在 `library/` 中查阅。
 - **管理库和条目**用 `dw library update` 修改库信息，`duplicate` 复制并绑定副本。内置库只读。用 `create-entry`、`rename-entry`、`duplicate-entry` 和 `move-entry` 管理条目。用 `read-entry` 取得版本，再用 `write-entry --base-revision 版本 --content-file 文件` 提交全文。移动时校验两端都为本书绑定的同类可写库。共享库的变更会影响所有使用者。
 - **核对同步**检查 `syncFlushed` 和 `virtualPath`，不要直接改写受管资源文件。即使关闭未绑定资源展示，同步也会刷新 `active/`、`.agents/skills/` 和 `active/_bindings.json`。创建或复制成功但绑定失败时，用返回的库 ID 重新绑定。

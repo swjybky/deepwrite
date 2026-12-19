@@ -66,6 +66,17 @@ function mappedResultPath(
   result: unknown
 ) {
   if (!result || typeof result !== "object") return;
+  if (
+    tool === "save_preset" ||
+    tool === "save_agent_team" ||
+    tool === "manage_team_preset_member"
+  ) {
+    const key =
+      tool === "save_preset"
+        ? `preset:${args.presetId}`
+        : `team:${args.teamId}`;
+    return engine.files.find((file) => file.assetKey === key)?.path;
+  }
   if (directoryLibraryTools.has(tool)) {
     const { domain, libraryId, entryId } = result as {
       domain: string;

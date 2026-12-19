@@ -124,6 +124,7 @@ export interface ExternalControlCallScope {
   trash: TrashStore;
   client: ExternalControlClient;
   virtualDirectory?: boolean;
+  directoryBookId?: string;
   remotePreviewOwner?: string;
   guard?: () => void;
   signal?: AbortSignal;
@@ -214,6 +215,25 @@ export async function callExternalControlTool(
         : `remote:${scope.remotePreviewOwner}`,
       state.dataDirectory()
     );
+  // Resolve the book inside the operation queue. The caller cannot supply
+  // the directory identity in the JSON arguments.
+  async function directoryTeams(teamId?: string) {
+    if (!scope.virtualDirectory) return;
+    if (!scope.directoryBookId)
+      throw new ExternalControlError(
+        "external.invalid_input",
+        "缺少映射书籍。"
+      );
+    const { effectiveTeamIds } = await getWorkBindings(mutation, {
+      workId: scope.directoryBookId
+    });
+    if (teamId && !effectiveTeamIds.includes(teamId))
+      throw new ExternalControlError(
+        "external.invalid_input",
+        "只能操作本书当前生效的团队。"
+      );
+    return effectiveTeamIds;
+  }
   const dispatch = async (): Promise<unknown> => {
     guard?.();
     if (scope.beforeDispatch) {
@@ -291,11 +311,20 @@ export async function callExternalControlTool(
         return getLibrary(state.core, input<ExternalGetLibraryInput>());
       case "read_entry":
         return readEntry(state.core, input<ExternalReadEntryInput>());
-      case "list_agent_teams":
+      case "list_agent_teams": {
+        const request = input<ExternalListAgentTeamsInput>();
+        const ids = await directoryTeams(request.teamId);
+        const snapshot = await state.agentTeams();
         return listAgentTeams(
-          await state.agentTeams(),
-          input<ExternalListAgentTeamsInput>()
+          ids
+            ? {
+                ...snapshot,
+                teams: snapshot.teams.filter((team) => ids.includes(team.id))
+              }
+            : snapshot,
+          request
         );
+      }
       case "write_document":
         return writeDocument(mutation, input<ExternalWriteDocumentInput>());
       case "manage_document":
@@ -308,15 +337,18 @@ export async function callExternalControlTool(
         return manageEntry(mutation, input<ExternalManageEntryInput>());
       case "manage_library":
         return manageLibrary(mutation, input<ExternalManageLibraryInput>());
-      case "save_agent_team":
-        return saveAgentTeam(mutation, input<ExternalSaveAgentTeamInput>());
+      case "save_agent_team": {
+        const request = input<ExternalSaveAgentTeamInput>();
+        await directoryTeams(request.teamId);
+        return saveAgentTeam(mutation, request);
+      }
       case "manage_agent_team":
         return manageAgentTeam(mutation, input<ExternalManageAgentTeamInput>());
-      case "manage_team_preset_member":
-        return manageTeamPresetMember(
-          mutation,
-          input<ExternalManageTeamPresetMemberInput>()
-        );
+      case "manage_team_preset_member": {
+        const request = input<ExternalManageTeamPresetMemberInput>();
+        await directoryTeams(request.teamId);
+        return manageTeamPresetMember(mutation, request);
+      }
       case "list_presets":
         return listPresets(mutation, input<ExternalListPresetsInput>());
       case "save_preset":

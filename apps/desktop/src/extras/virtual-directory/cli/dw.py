@@ -9,7 +9,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
 TASKS = ROOT / "tasks"
-TEAM_PRESET_NOTICE = "Gemini APP 书籍同步不支持团队和 DW 预设操作，请提醒用户在 DeepWrite 客户端操作。"
+TEAM_PRESET_NOTICE = "Gemini APP 只允许增改已有预设和本书团队的内容。新建整套、删除和解绑请在 DeepWrite 客户端操作。"
 
 
 def read(path):
@@ -102,6 +102,8 @@ def main(cmd="status", *argv):
     for item in values:
         if item == "--json":
             args.update(json.loads(next(values)))
+        elif item in ("--preset-file", "--settings-file"):
+            args[item[2:-5]] = read(Path(next(values)))
         elif item == "--content-file":
             args["content"] = Path(next(values)).read_text(encoding="utf-8")
         elif item == "--wait":
@@ -114,12 +116,17 @@ def main(cmd="status", *argv):
         else:
             positional.append(item)
     action = positional[0] if positional else ""
-    if (cmd in ("team", "preset") or
-            (cmd == "bindings" and action.endswith(("-team", "-preset"))) or
-            (cmd == "call" and action in ("list_agent_teams", "list_presets", "preset_test",
-                                          "manage_agent_team", "save_agent_team",
-                                          "manage_team_preset_member", "manage_preset",
-                                          "save_preset", "create_team", "create_preset")) or
+    if cmd in ("team", "preset"):
+        if action in ("list", "get"):
+            return call("list_agent_teams" if cmd == "team" else "list_presets", **args)
+        if action == "save":
+            return call("save_agent_team" if cmd == "team" else "save_preset", **args)
+        if cmd == "team" and action in ("add-preset", "update-preset", "configure-preset"):
+            return call("manage_team_preset_member", action=action.split("-")[0], **args)
+        raise ValueError(TEAM_PRESET_NOTICE)
+    if ((cmd == "bindings" and action.endswith(("-team", "-preset"))) or
+            (cmd == "call" and action in ("preset_test", "manage_agent_team", "manage_preset",
+                                           "create_team", "create_preset")) or
             (cmd == "library" and args.get("domain") in ("team", "preset"))):
         raise ValueError(TEAM_PRESET_NOTICE)
     if cmd == "call":

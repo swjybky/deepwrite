@@ -42,7 +42,13 @@ description: 通过 DeepWrite 的 Gemini APP 书籍同步功能协助作者构�
 - 修改共享库会影响所有使用该库的书。操作参数见 `TOOLS.md`。确认 `syncFlushed` 为真，再按 `virtualPath` 核对结果。已绑定技能也同步到 `.agents/skills/`。不要直接改写资源映射文件。
 - 作者要求删除时先核对库和条目 ID。删除单条素材或技能用 `library delete-entry --library-id ID --entry-id ENTRY`。仅在明确要求删除整个库时用 `library delete --library-id ID`。共享库的删除会影响所有关联书籍。仅当前书停用时用 `library unbind`。
 - 保存返回的 `trashId`。条目在回收站保留 30 天，整库从 DeepWrite 移除后保留原文件夹。可在发起删除的书籍目录运行 `trash list` 和 `trash restore ID`。先恢复库并核对绑定，再恢复条目。恢复的条目会获得新 ID。
-- 不支持团队或 DW 预设操作，收到相关要求时提醒作者前往 DeepWrite 客户端处理。
+
+## 在已有预设和团队中增改内容
+
+- **DW 预设**。开启 DW 预设后，用 `preset list` 和 `preset get --preset-id ID` 查找、读取已有预设。可修改掌世者提示词，增改部件组、版本、搭配和样例。把修改后的完整 `result.preset.content` 存为临时 JSON 文件，用 `preset save --preset-id ID --base-revision REV --preset-file 文件` 保存，REV 取自 `result.preset.revision`。
+- **本书团队**。用 `team list` 和 `team get --team-id ID` 查找当前生效的团队。可在 `result.team.settings` 中给指定主智能体新增普通成员，修改已有成员的名称、说明和提示词等。用 `team save --team-id ID --base-revision REV --settings-file 文件` 保存完整配置，REV 取自 `result.team.revision`。内置团队只读。
+- **预设成员**。用 `team add-preset` 将已有预设作为成员加入本书团队。成员使用独立副本，修改原预设后，按作者要求用 `team update-preset` 刷新指定成员，用 `team configure-preset` 调整默认搭配。参数见 `TOOLS.md`。
+- 保留已有 ID、成员和关联，不得新建、复制或导入整套预设和团队，不得删除、解绑或替换。遇到这类请求请提醒作者前往 DeepWrite 客户端处理。共享配置的修改会影响其他使用者。不要直接编辑受管文件，保存后核对 `syncFlushed` 并重新读取确认。版本冲突时先重读再合并。
 
 ## 按作者的意图协作
 
@@ -55,6 +61,6 @@ description: 通过 DeepWrite 的 Gemini APP 书籍同步功能协助作者构�
 
 只要求建议、示例或试写时，在对话中交付。作者明确要求写入或修改原稿时，先核对目标和最新内容，再通过当前作品允许的方式完成。目标不清楚时，先问清需要改哪一处。
 
-只修改本作允许编辑的文稿、结构和写作上下文。管理素材和技能时按上面的步骤操作。仅在作者明确要求时调用 DeepWrite 内置写作智能体，运行期间避免同时改稿。遇到同步冲突时保留双方内容，交由作者选择。
+只修改本作允许编辑的文稿、结构和写作上下文。管理素材、技能或增改已有预设与团队内容时按上面的步骤操作。仅在作者明确要求时调用 DeepWrite 内置写作智能体，运行期间避免同时改稿。遇到同步冲突时保留双方内容，交由作者选择。
 
 完成后简要说明改动位置和内容。写入后重新核对原稿，明确区分对话草稿、已写入的修改和已确认同步的结果。

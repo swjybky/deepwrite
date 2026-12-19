@@ -225,8 +225,9 @@ export function createExternalControl(options: ExternalControlOptions) {
     tool: string,
     args: Record<string, unknown>,
     client: ExternalControlClient,
-    virtualDirectory = false
+    directoryBookId?: string
   ): Promise<unknown> {
+    const virtualDirectory = directoryBookId !== undefined;
     if (stopped)
       throw new ExternalControlError(
         "external.not_ready",
@@ -257,7 +258,8 @@ export function createExternalControl(options: ExternalControlOptions) {
           : await callExternalControlTool(appState, tool, args, {
               trash,
               client,
-              virtualDirectory
+              virtualDirectory,
+              ...(directoryBookId ? { directoryBookId } : {})
             });
       if (
         tool === "manage_long_structure" &&
@@ -455,7 +457,7 @@ export function createExternalControl(options: ExternalControlOptions) {
           {
             name: "virtual-directory:" + (source === "fs" ? "fs" : scopedBookId)
           },
-          true
+          scopedBookId
         )
       );
     },

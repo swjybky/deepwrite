@@ -31,12 +31,24 @@ const bookTools = new Set([
   "open_in_app",
   "run_agent"
 ]);
-const sharedReads = new Set(["list_libraries", "get_library", "read_entry"]);
+const sharedReads = new Set([
+  "list_libraries",
+  "get_library",
+  "read_entry",
+  "list_presets",
+  "list_agent_teams"
+]);
+const contentEdits = new Set([
+  "save_agent_team",
+  "manage_team_preset_member",
+  "save_preset"
+]);
 
 // The generated CLI and the trusted queue dispatcher share this allowlist.
 export const virtualDirectoryTools = [
   ...bookTools,
   ...sharedReads,
+  ...contentEdits,
   ...directoryLibraryTools,
   "get_app_status",
   "list_works",
@@ -84,15 +96,11 @@ export async function callScopedTool(
     forbidden();
   if (directoryLibraryTools.has(tool))
     return call(tool, { ...args, workId: bookId });
+  if (contentEdits.has(tool)) return call(tool, args);
   if (
     [
-      "list_agent_teams",
-      "list_presets",
       "preset_test",
       "manage_agent_team",
-      "save_agent_team",
-      "manage_team_preset_member",
-      "save_preset",
       "manage_preset",
       "create_team",
       "create_preset"
@@ -100,7 +108,7 @@ export async function callScopedTool(
   )
     throw new ExternalControlError(
       "external.invalid_input",
-      "Gemini APP 书籍同步不支持团队和 DW 预设操作，请提醒用户在 DeepWrite 客户端操作。"
+      "Gemini APP 只支持增改已有预设和本书团队的内容。新建、删除或解绑请在 DeepWrite 客户端操作。"
     );
   if (tool === "list_works") {
     const { works } = ExternalListWorksResultSchema.parse(

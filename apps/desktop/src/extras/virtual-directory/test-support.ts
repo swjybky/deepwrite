@@ -2,6 +2,7 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CommandEnvelope, CommandResult } from "@deepwrite/contracts";
+import { DwPresetStore } from "../../utilities/dw-preset/store";
 import { AgentTeamConfigStore } from "../../main/agent-team-config-store";
 import { FolderCatalogStore } from "../../utilities/folder-catalog-store";
 import { LongWorkspaceService } from "../../utilities/long-workspace-service";
@@ -30,8 +31,17 @@ export async function fixture() {
   const long = new LongWorkspaceService({ userDataPath });
   const mystery = new MysteryWorkspaceService({ userDataPath });
   const teams = new AgentTeamConfigStore(userDataPath);
+  const presets = new DwPresetStore({ directory: join(root, "presets") });
   async function execute(command: CommandEnvelope): Promise<unknown> {
     switch (command.type) {
+      case "dwPreset.list":
+        return presets.list();
+      case "dwPreset.get":
+        return presets.get(command.payload.id);
+      case "dwPreset.save":
+        return presets.save(command.payload.preset);
+      case "agentTeams.save":
+        return teams.save(command.payload);
       case "catalog.index":
         return store.indexSnapshot();
       case "catalog.readWritingContext":
@@ -152,6 +162,8 @@ export async function fixture() {
     long,
     mystery,
     external,
+    teams,
+    presets,
     call,
     book,
     cleanup: () => rm(root, { recursive: true, force: true, maxRetries: 5 })

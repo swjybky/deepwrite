@@ -89,12 +89,7 @@ it("scopes work, agent and shared tools independently of the server toggle", asy
       "write_entry",
       "manage_entry",
       "manage_library",
-      "list_agent_teams",
-      "list_presets",
-      "save_agent_team",
       "manage_agent_team",
-      "manage_team_preset_member",
-      "save_preset",
       "manage_preset",
       "preset_test",
       "answer_agent_question"
@@ -466,6 +461,8 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
     expect(context.tools).toEqual(virtualDirectoryTools);
     const guide = await folder.read("TOOLS.md");
     expect(guide).toContain("library create-entry");
+    expect(guide).toContain("preset save");
+    expect(guide).toContain("team add-preset");
     expect(guide).not.toContain("set-team");
     expect(guide).toContain("agent status RUN_ID");
     expect(guide).toContain("agent stop RUN_ID");
@@ -487,10 +484,10 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
         ["call", "manage_library", "--action", "delete"],
         ["call", "manage_entry", "--action", "delete"],
         ["bindings", "unbind-team", "team"],
-        ["preset", "list"],
+        ["preset", "delete"],
         ["team", "create"],
         ["preset", "create"],
-        ["preset", "save"],
+        ["team", "delete"],
         ["call", "update_work_bindings"]
       ]) {
         await expect(
