@@ -51,7 +51,7 @@ export async function listTrash(context: MutationContext) {
         deletedAt: record.deletedAt,
         expiresAt: trashExpiry(record)
       })),
-      ...(await listPresetTrash(context))
+      ...(context.virtualDirectory ? [] : await listPresetTrash(context))
     ]
   });
 }
@@ -170,7 +170,16 @@ async function restoreEntry(
   const created = await runCommand(
     context,
     "catalog.createLibraryEntry",
-    { domain, libraryId, title, content, stageId },
+    {
+      domain,
+      libraryId,
+      title,
+      content,
+      stageId,
+      ...(context.virtualDirectory && record.managementScope
+        ? { managementScope: record.managementScope }
+        : {})
+    },
     CatalogLibraryEntrySchema
   );
   context.broadcastChange({ domain: "library", resourceId: libraryId });

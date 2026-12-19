@@ -6,6 +6,7 @@ import {
   DuplicateCatalogProjectResultSchema,
   ExternalControlLocateProjectResultSchema,
   RemoveLibraryEntryResultSchema,
+  UnregisterCatalogProjectResultSchema,
   type LibraryManagementScope,
   type LibraryType,
   createShortWorkspaceContentRevision,
@@ -130,13 +131,15 @@ export async function writeEntry(
 async function deleteEntry(
   context: MutationContext,
   libraryId: string,
-  entryId: string
+  entryId: string,
+  managementScope?: LibraryManagementScope
 ): Promise<ExternalMutationResult> {
   const library = await libraryOf(context, libraryId);
   const entry = entryOf(library, entryId);
   const text = await readEntryText(context, libraryId, entryId);
   const record = await context.trash.save({
     kind: "entry",
+    ...(managementScope ? { managementScope } : {}),
     title: entry.title,
     client: context.client.name,
     domain: library.domain,
@@ -152,6 +155,7 @@ async function deleteEntry(
         domain: library.domain,
         libraryId,
         entryId,
+        ...(managementScope ? { managementScope } : {}),
         baseRevision: text.revision
       },
       RemoveLibraryEntryResultSchema
@@ -262,7 +266,7 @@ export async function manageEntry(
         return { id: copy.id, title: copy.title };
       }
       case "delete":
-        return deleteEntry(context, libraryId, entryId);
+        return deleteEntry(context, libraryId, entryId, managementScope);
     }
   };
   const result = await run();
@@ -298,7 +302,8 @@ async function deleteLibrary(
   context: MutationContext,
   libraryId: string,
   domain: "material" | "skill",
-  title: string
+  title: string,
+  managementScope?: LibraryManagementScope
 ): Promise<ExternalMutationResult> {
   const { projectDirectory } = await readCore(
     context.core,
@@ -309,6 +314,7 @@ async function deleteLibrary(
   );
   const record = await context.trash.save({
     kind: "project",
+    ...(managementScope ? { managementScope } : {}),
     title,
     client: context.client.name,
     domain,
@@ -316,12 +322,21 @@ async function deleteLibrary(
     projectDirectory
   });
   try {
-    await runCommand(
+    const { unregistered } = await runCommand(
       context,
       "catalog.unregisterProject",
-      { domain, projectId: libraryId },
-      ANY_PAYLOAD
+      {
+        domain,
+        projectId: libraryId,
+        ...(managementScope ? { managementScope } : {})
+      },
+      UnregisterCatalogProjectResultSchema
     );
+    if (!unregistered)
+      throw new ExternalControlError(
+        "external.not_found",
+        "未找到要删除的资料库。"
+      );
   } catch (error: unknown) {
     await context.trash.remove(record.id);
     throw error;
@@ -332,7 +347,10 @@ async function deleteLibrary(
 export async function manageLibrary(
   context: MutationContext,
   input: ExternalManageLibraryInput,
-  libraryType?: LibraryType
+  options: {
+    libraryType?: LibraryType;
+    managementScope?: LibraryManagementScope;
+  } = {}
 ): Promise<ExternalMutationResult> {
   assertNoActiveRun(
     context,
@@ -340,7 +358,7 @@ export async function manageLibrary(
   );
   const { action } = input;
   if (action === "create") {
-    const created = await createLibrary(context, input, libraryType);
+    const created = await createLibrary(context, input, options.libraryType);
     changed(context, created.id ?? "unknown");
     return ExternalMutationResultSchema.parse(created);
   }
@@ -371,7 +389,13 @@ export async function manageLibrary(
       }
       case "delete":
         assertWritableLibrary(libraryId, { value });
-        return deleteLibrary(context, libraryId, domain, value.title);
+        return deleteLibrary(
+          context,
+          libraryId,
+          domain,
+          value.title,
+          options.managementScope
+        );
     }
   };
   const result = await run();

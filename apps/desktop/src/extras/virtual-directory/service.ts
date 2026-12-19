@@ -72,6 +72,24 @@ function mappedResultPath(
       libraryId: string;
       entryId?: string;
     };
+    if (tool === "delete_bound_library") {
+      return engine.files.some(
+        (file) =>
+          file.libraryId === libraryId ||
+          file.assetKey?.startsWith(`${domain}:${libraryId}:`)
+      )
+        ? undefined
+        : "active/_bindings.json";
+    }
+    if (tool === "delete_bound_entry") {
+      if (
+        engine.files.some(
+          (file) => file.assetKey === `${domain}:${libraryId}:${entryId}`
+        )
+      )
+        return;
+      return engine.files.find((file) => file.libraryId === libraryId)?.path;
+    }
     if (tool === "unbind_library") {
       const remains = engine.files.some(
         (file) =>
@@ -136,7 +154,16 @@ export class VirtualDirectoryService {
     return this.settings.rootPath ?? this.options.defaultRootPath;
   }
   private read: Tool = (tool, args) =>
-    this.options.external.call(tool, args, { name: "virtual-directory:fs" });
+    tool === "get_work_bindings" && typeof args.workId === "string"
+      ? this.options.external.callVirtualDirectoryTool(
+          tool,
+          args,
+          args.workId,
+          "fs"
+        )
+      : this.options.external.call(tool, args, {
+          name: "virtual-directory:fs"
+        });
   private sequence<T>(work: () => Promise<T>) {
     const task = this.tail.then(work);
     this.tail = task.then(

@@ -713,6 +713,7 @@ export type ImportLibraryEntriesInput = z.infer<
 >;
 
 export const RemoveLibraryEntryInputSchema = z.object({
+  managementScope: LibraryManagementScopeSchema.optional(),
   domain: CatalogLibraryProjectDomainSchema,
   libraryId: CatalogIdSchema,
   entryId: CatalogIdSchema,
@@ -764,6 +765,7 @@ const UnregisterCatalogProjectDomainSchema = z.enum([
 ]);
 
 export const UnregisterCatalogProjectInputSchema = z.object({
+  managementScope: LibraryManagementScopeSchema.optional(),
   domain: UnregisterCatalogProjectDomainSchema,
   projectId: CatalogIdSchema
 });

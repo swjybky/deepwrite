@@ -72,6 +72,8 @@ export const directoryLibraryTools = new Set([
   "unbind_library",
   "update_bound_library",
   "duplicate_bound_library",
+  "delete_bound_library",
+  "delete_bound_entry",
   "create_bound_entry",
   "write_bound_entry",
   "manage_bound_entry"
@@ -108,6 +110,34 @@ export async function mutateDirectoryLibrary(
       return "material" as const;
     if (current.linkedSkillLibraryIds.includes(id)) return "skill" as const;
     invalid("只能操作本书已绑定的素材库或技能库。请先绑定该库。");
+  }
+  if (tool === "delete_bound_library") {
+    const { libraryId } = parse(library, args);
+    const domain = boundDomain(libraryId);
+    const { title, trashId } = await manageLibrary(
+      context,
+      { action: "delete", libraryId },
+      { managementScope: scope }
+    );
+    return { workId, domain, libraryId, title, trashId, deleted: true };
+  }
+  if (tool === "delete_bound_entry") {
+    const { libraryId, entryId } = parse(existingEntry, args);
+    const domain = boundDomain(libraryId);
+    const { title, trashId } = await manageEntry(
+      context,
+      { action: "delete", libraryId, entryId },
+      scope
+    );
+    return {
+      workId,
+      domain,
+      libraryId,
+      entryId,
+      title,
+      trashId,
+      deleted: true
+    };
   }
   if (tool === "update_bound_library") {
     const { libraryId, kind, ...metadata } = parse(update, args);
@@ -161,9 +191,12 @@ export async function mutateDirectoryLibrary(
     const result = await manageLibrary(
       context,
       { action: "create", ...input },
-      current.type === "long" || current.type === "script"
-        ? current.type
-        : "short"
+      {
+        libraryType:
+          current.type === "long" || current.type === "script"
+            ? current.type
+            : "short"
+      }
     );
     if (!result.id)
       throw new ExternalControlError(

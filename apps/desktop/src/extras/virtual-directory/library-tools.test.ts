@@ -90,7 +90,7 @@ it("changes only one book binding and checks live membership for each entry", as
   }
 }, 30000);
 
-it("edits and moves bound resources without allowing deletion or unbound targets", async () => {
+it("edits and moves bound resources without allowing implicit deletion or unbound targets", async () => {
   const f = await fixture();
   try {
     const call = (name: string, args: Record<string, unknown>) =>
@@ -167,6 +167,85 @@ it("edits and moves bound resources without allowing deletion or unbound targets
   }
 }, 30000);
 
+it.each(["material", "skill"])(
+  "limits %s deletion and recovery to this directory's library operations",
+  async (domain) => {
+    const f = await fixture();
+    try {
+      const other = (
+        await f.long.create(f.parent, { title: "Other", genre: "悬疑" })
+      ).book.id;
+      const call = (
+        tool: string,
+        args: Record<string, unknown>,
+        id = f.book.bookId
+      ) => f.external.callVirtualDirectoryTool(tool, args, id);
+      const { libraryId } = (await call("create_bound_library", {
+        title: "History",
+        domain
+      })) as { libraryId: string };
+      const { entryId } = (await call("create_bound_entry", {
+        libraryId,
+        title: "Port",
+        content: "Pier"
+      })) as { entryId: string };
+      for (const [tool, args] of [
+        ["delete_bound_library", { libraryId }],
+        ["delete_bound_entry", { libraryId, entryId }]
+      ] as const) {
+        await expect(call(tool, args, other)).rejects.toThrow("已绑定");
+        await expect(
+          call(tool, { ...args, workId: other })
+        ).rejects.toMatchObject({ code: "external.invalid_input" });
+        await expect(f.call(tool, args)).rejects.toMatchObject({
+          code: "external.invalid_input"
+        });
+      }
+      await expect(
+        call("delete_bound_library", { libraryId, entryId })
+      ).rejects.toMatchObject({ code: "external.invalid_input" });
+      await call("bind_library", { libraryId }, other);
+      const entry = (await call("delete_bound_entry", {
+        libraryId,
+        entryId
+      })) as { trashId: string };
+      expect(await call("get_library", { libraryId }, other)).toMatchObject({
+        entryCount: 0
+      });
+      const lib = (await call("delete_bound_library", { libraryId })) as {
+        trashId: string;
+      };
+      expect(await call("list_trash", {})).toMatchObject({
+        items: expect.arrayContaining([
+          expect.objectContaining({ trashId: entry.trashId }),
+          expect.objectContaining({ trashId: lib.trashId })
+        ])
+      });
+      expect(await call("list_trash", {}, other)).toEqual({ items: [] });
+      for (const { trashId } of [entry, lib]) {
+        await expect(
+          call("restore_trash_item", { trashId }, other)
+        ).rejects.toMatchObject({ code: "external.invalid_input" });
+      }
+      expect(
+        JSON.stringify(await call("get_work_bindings", {}, other))
+      ).not.toContain(libraryId);
+      await call("restore_trash_item", { trashId: lib.trashId });
+      await call("bind_library", { libraryId });
+      const { id } = (await call("restore_trash_item", {
+        trashId: entry.trashId
+      })) as { id: string };
+      expect(
+        await call("read_entry", { libraryId, entryId: id })
+      ).toMatchObject({ content: "Pier" });
+      expect(await f.external.trashCount()).toBe(0);
+    } finally {
+      await f.cleanup();
+    }
+  },
+  30000
+);
+
 it("flushes new libraries, entries and native skills even when global projections are off", async () => {
   const f = await fixture();
   const root = join(f.root, "mount");
@@ -198,7 +277,7 @@ it("flushes new libraries, entries and native skills even when global projection
         return JSON.parse(text) as {
           syncFlushed: boolean;
           virtualPath: string;
-          result: { libraryId: string };
+          result: { libraryId: string; entryId: string; trashId: string };
         };
       },
       { timeout: 7000 }
@@ -221,7 +300,7 @@ it("flushes new libraries, entries and native skills even when global projection
       const { libraryId } = created.result;
       expect(await folder.read(created.virtualPath)).toContain(libraryId);
       expect(await folder.read("active/_bindings.json")).toContain(libraryId);
-      const { virtualPath } = await send("create_bound_entry", {
+      const { virtualPath, result } = await send("create_bound_entry", {
         libraryId,
         title: "Example",
         content: "Body " + domain
@@ -253,6 +332,26 @@ it("flushes new libraries, entries and native skills even when global projection
       expect(await folder.read(virtualPath)).toBe("Body " + domain);
       if (nativePath)
         expect(await folder.read(nativePath)).toContain("Body skill");
+      const removed = await send("delete_bound_entry", {
+        libraryId,
+        entryId: result.entryId
+      });
+      expect(removed.result.trashId).toBeTruthy();
+      expect(await folder.read(virtualPath)).toBeNull();
+      if (nativePath) expect(await folder.read(nativePath)).toBeNull();
+      const deleted = await send("delete_bound_library", { libraryId });
+      expect(deleted.result.trashId).toBeTruthy();
+      expect(await folder.read(created.virtualPath)).toBeNull();
+      expect(await folder.read("active/_bindings.json")).not.toContain(
+        libraryId
+      );
+      expect(await folder.read("library/_catalog.json")).not.toContain(
+        libraryId
+      );
+      await send("create_bound_library", {
+        domain,
+        title: "Replacement-" + domain
+      });
     }
     const bindings = JSON.parse(
       (await folder.read("active/_bindings.json"))!

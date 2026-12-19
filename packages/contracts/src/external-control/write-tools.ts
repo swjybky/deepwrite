@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LibraryManagementScopeSchema } from "../library-management-scope";
 import { AcademicBookSubtypeSchema } from "../academic-book";
 import { AcademicCitationStyleSchema } from "../academic-citation-style";
 import { AgentTeamWorkspaceTypeSchema } from "../agent-team-catalog";
@@ -245,6 +246,7 @@ export const ExternalTrashRecordSchema = z.discriminatedUnion("kind", [
   }),
   TrashBaseSchema.extend({
     kind: z.literal("entry"),
+    managementScope: LibraryManagementScopeSchema.optional(),
     domain: LibraryDomainSchema,
     libraryId: IdSchema,
     stageId: z.string().min(1),
@@ -257,6 +259,7 @@ export const ExternalTrashRecordSchema = z.discriminatedUnion("kind", [
   }),
   TrashBaseSchema.extend({
     kind: z.literal("project"),
+    managementScope: LibraryManagementScopeSchema.optional(),
     domain: z.enum(["book", "long", "mystery", "material", "skill"]),
     projectId: IdSchema,
     projectDirectory: z.string().min(1)

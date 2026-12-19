@@ -1,6 +1,6 @@
 # Gemini APP 书籍同步与虚拟目录设计
 
-> **当前权限以第 6 节为准。** Gemini APP 可编辑本书，创建、绑定、解绑、复制素材库或技能库，并通过脚本管理已绑定的可写库及其条目。禁止删除库或条目。资源映射文件只读。下文原设计中涉及直接改写共享资源文件、操作团队和预设、整体替换绑定或启动资料库智能体的方案已废止。
+> **当前权限以第 6 节为准。** Gemini APP 可编辑本书，创建、绑定、解绑、复制素材库或技能库，并通过脚本管理已绑定的可写库及其条目。支持通过脚本删除已绑定的非内置库或单个条目。资源映射文件只读。下文原设计中涉及直接改写共享资源文件、操作团队和预设、整体替换绑定或启动资料库智能体的方案已废止。
 
 > 状态：架构重修评审稿（不改业务源码）  
 > 适用范围：DeepWrite PC 端（Electron Main + Preload + Renderer + Utility）  
@@ -393,9 +393,9 @@ export interface SharedAssetRegistryEntry {
 - **本书内容结构操作**：`dw create-item --kind <section|chapter|character|worldbuilding|...> --title "..." [--content-file ...]`、`dw manage-doc --action rename|move|delete ...`、`dw long-structure preview|apply|restore ...`
 - **查看绑定**用 `dw bindings list`。Gemini APP 不提供团队和 DW 预设操作，遇到相关要求时提醒用户前往客户端。
 - **创建、绑定与解绑**用 `dw library create --domain material|skill --title 名称 [--kind 类型]`、`dw library bind --library-id ID` 或 `dw library unbind --library-id ID`。只改当前书的一项关联。解绑会撤下本书对应的活跃映射，不删除库、条目或其他书的绑定。开启全局展示时仍能在 `library/` 中查阅。
-- **管理库和条目**用 `dw library update` 修改库信息，`duplicate` 复制并绑定副本。内置库只读。用 `create-entry`、`rename-entry`、`duplicate-entry` 和 `move-entry` 管理条目。用 `read-entry` 取得版本，再用 `write-entry --base-revision 版本 --content-file 文件` 提交全文。移动时校验两端都为本书绑定的同类可写库。共享库的变更会影响所有使用者。禁止删除库及条目。
+- **管理库和条目**用 `dw library update` 修改库信息，`duplicate` 复制并绑定副本。内置库只读。用 `create-entry`、`rename-entry`、`duplicate-entry` 和 `move-entry` 管理条目。用 `read-entry` 取得版本，再用 `write-entry --base-revision 版本 --content-file 文件` 提交全文。移动时校验两端都为本书绑定的同类可写库。共享库的变更会影响所有使用者。
 - **核对同步**检查 `syncFlushed` 和 `virtualPath`，不要直接改写受管资源文件。即使关闭未绑定资源展示，同步也会刷新 `active/`、`.agents/skills/` 和 `active/_bindings.json`。创建或复制成功但绑定失败时，用返回的库 ID 重新绑定。
-- **本书回收站**支持 `dw trash list` 和 `dw trash restore <trashId>`。
+- **删除与恢复**用 `dw library delete-entry --library-id ID --entry-id ENTRY` 删除单条素材或技能，或用 `dw library delete --library-id ID` 从 DeepWrite 移除整个库。删除共享资源影响所有使用者。条目在回收站保留 30 天，整库保留原目录。仅当前书停用时用 `unbind`。本书目录可通过 `dw trash list` 和 `dw trash restore <trashId>` 恢复本书章节和从此目录删除的资源。先恢复库并检查绑定，再恢复条目。
 - **通用调用**可用 `dw tools` 查看可用工具，再执行 `dw call <tool_name> --json '{...}'`。
 
 ### 6.3 单书队列权限

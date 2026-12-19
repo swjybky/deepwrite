@@ -40,7 +40,9 @@ description: 通过 DeepWrite 的 Gemini APP 书籍同步功能协助作者构�
 - 用 `library update` 修改已绑定库的名称、简介、标签或分类。用 `library duplicate` 复制并绑定副本。内置库只读，需先复制才能自定义。
 - 用 `library create-entry --library-id ID --title "条目标题" --content-file 文件` 新增条目。用 `library get` 查条目 ID，修改前用 `library read-entry` 读完全文，再用 `library write-entry` 传入原版本 `--base-revision` 和完整内容。遇到版本冲突先重读核对。改名、复制和移动分别用 `rename-entry`、`duplicate-entry`、`move-entry`。移动的两端必须是本书已绑定的同类库。
 - 修改共享库会影响所有使用该库的书。操作参数见 `TOOLS.md`。确认 `syncFlushed` 为真，再按 `virtualPath` 核对结果。已绑定技能也同步到 `.agents/skills/`。不要直接改写资源映射文件。
-- 不支持删除库或条目，也不支持团队或 DW 预设操作。收到这类请求时提醒作者前往 DeepWrite 客户端处理，不能擅自将删除改成解绑。
+- 作者要求删除时先核对库和条目 ID。删除单条素材或技能用 `library delete-entry --library-id ID --entry-id ENTRY`。仅在明确要求删除整个库时用 `library delete --library-id ID`。共享库的删除会影响所有关联书籍。仅当前书停用时用 `library unbind`。
+- 保存返回的 `trashId`。条目在回收站保留 30 天，整库从 DeepWrite 移除后保留原文件夹。可在发起删除的书籍目录运行 `trash list` 和 `trash restore ID`。先恢复库并核对绑定，再恢复条目。恢复的条目会获得新 ID。
+- 不支持团队或 DW 预设操作，收到相关要求时提醒作者前往 DeepWrite 客户端处理。
 
 ## 按作者的意图协作
 

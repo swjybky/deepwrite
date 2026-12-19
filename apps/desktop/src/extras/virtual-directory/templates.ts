@@ -1,7 +1,7 @@
 import { virtualDirectoryTools } from "../external-control/virtual-directory-scope";
 import cli from "./cli/dw.py?raw";
 import { json, type Book, type ProjectionFile } from "./projection";
-const libraryWorkflow = `Manage material and skill libraries through dw.py as described in TOOLS.md. Use library bind or library unbind to change this book's bindings. Use library create-entry or library write-entry for content. Mapped resource files are read-only. Never delete a library or entry. For team or DW preset operations, direct the user to the DeepWrite client.`;
+const libraryWorkflow = `Manage material and skill libraries through dw.py as described in TOOLS.md. Use library bind or library unbind to change this book's bindings. Use library create-entry or library write-entry for content. Mapped resource files are read-only. For requested deletions, use library delete-entry for one item or library delete for an entire bound library. Deletion affects all linked books. Keep the returned trashId. For team or DW preset operations, direct the user to the DeepWrite client.`;
 const writingWorkflow = `Write directly in this book by default. Use the mapped files in book/_meta.json. Disabled stages are not mapped. For a requested new plot stage or long-form plot item, use dw.py create-item as described in TOOLS.md before writing or delegating. Never invent file paths. Only start DeepWrite's built-in writing agent if the user explicitly requests it. Follow TOOLS.md to run it, monitor the run ID, review the reply and saved manuscript, and stop it if needed. Never edit the manuscript in parallel with a running task.`;
 const guide = `# DeepWrite CLI
 python3 tools/dw.py status | info | tools
@@ -25,6 +25,8 @@ library read-entry --library-id ID --entry-id ENTRY
 library write-entry --library-id ID --entry-id ENTRY --base-revision REV --content-file FILE
 library rename-entry --library-id ID --entry-id ENTRY --title TITLE
 library duplicate-entry --library-id ID --entry-id ENTRY
+library delete-entry --library-id ID --entry-id ENTRY
+library delete --library-id ID
 library move-entry --library-id ID --entry-id ENTRY --target-library-id ID [--stage-id STAGE] [--before-entry-id ENTRY]
 run-agent --prompt TEXT [--mode normal|team] [--new-conversation | --session-id ID] [--wait]
 agent status|wait|stop RUN_ID
@@ -36,7 +38,8 @@ ${libraryWorkflow}
 Check library/_catalog.json and active/_bindings.json first. Binding adds to this book without replacing its other libraries or teams. Use the libraryId returned by create or bind. Material kinds are character, gimmick, plot, draft and other (default). Skill kinds are general (default), plot, style and other.
 Create and duplicate automatically bind the new library. Bind before editing. Duplicate built-in libraries before customizing them. Shared library changes affect every book that uses the library. Move only between bound libraries of the same domain.
 Use library get to find entry IDs. Read the entire entry before editing (follow nextOffset via call read_entry --json for more pages). Use its revision as --base-revision and supply the full text with --content-file or --content. If stale, read again and reconcile.
-Unbinding only removes this book's link and active copies, including native skills. Verify active/_bindings.json. The original library and its entries remain available. Never use unbind as a substitute for a deletion request.
+Unbinding only removes this book's link and active copies, including native skills. Verify active/_bindings.json. The original library and its entries remain available. Use unbind when the author wants to stop using a library in this book.
+Verify the library and entry IDs before deleting. A deleted entry goes to trash for 30 days. Deleting a library removes it from DeepWrite for all books and preserves its original folder for recovery. Use trash list and trash restore ID in the originating book. Restore the library first, check its binding, and bind again if necessary before restoring entries. A restored entry gets a new ID.
 After syncFlushed is true, inspect the returned virtualPath. Bound skills also appear in .agents/skills/. If sync fails, check bindings and entries before retrying. If a library was created but binding failed, bind its ID instead of creating another library.
 
 ## Creating plot items
@@ -58,7 +61,7 @@ Run these commands from this book's folder. The desktop window opens this book.
 
 ## Scope
 Edit this book's documents, structure and writing context. Use the library commands above for materials and skills. Team and DW preset management is unavailable. Renaming, reordering or deleting shared plot stages requires DeepWrite.
-Trash only covers this book's sections.
+Trash covers this book’s sections and library items deleted through this book’s directory.
 `;
 export function templates(
   book: Book,

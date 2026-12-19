@@ -484,8 +484,8 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
     if (python) {
       for (const argv of [
         ["bindings", "set-team", "team"],
-        ["library", "delete"],
-        ["library", "delete-entry"],
+        ["call", "manage_library", "--action", "delete"],
+        ["call", "manage_entry", "--action", "delete"],
         ["bindings", "unbind-team", "team"],
         ["preset", "list"],
         ["team", "create"],
@@ -499,9 +499,7 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
           })
         ).rejects.toMatchObject({
           code: 1,
-          stderr: expect.stringMatching(
-            /DeepWrite 客户端|不支持删除|unavailable/u
-          )
+          stderr: expect.stringMatching(/DeepWrite 客户端|unavailable/u)
         });
       }
       const output = await promisify(execFile)(

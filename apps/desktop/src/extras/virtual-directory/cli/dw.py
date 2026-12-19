@@ -145,14 +145,16 @@ def main(cmd="status", *argv):
         tools = {"create": "create_bound_library", "bind": "bind_library",
                  "unbind": "unbind_library", "duplicate": "duplicate_bound_library",
                  "rename": "update_bound_library", "update": "update_bound_library",
+                 "delete": "delete_bound_library", "delete-entry": "delete_bound_entry",
                  "create-entry": "create_bound_entry", "write-entry": "write_bound_entry",
                  "read-entry": "read_entry", "get": "get_library", "list": "list_libraries"}
+        if action in ("delete", "delete-entry") and len(positional) != 1:
+            raise ValueError("Use --library-id ID and, for delete-entry, --entry-id ENTRY. See TOOLS.md.")
         if action in tools:
             return call(tools[action], **args)
         if action in ("rename-entry", "move-entry", "duplicate-entry"):
             return call("manage_bound_entry", action=action.split("-")[0], **args)
-        if action in ("delete", "delete-entry", "remove", "remove-entry"):
-            raise ValueError("Gemini APP 不支持删除资料库或条目，请提醒用户在 DeepWrite 客户端操作。")
+
         raise ValueError("Unknown library action. See TOOLS.md.")
     if cmd == "bindings":
         verb, _, domain = action.partition("-")

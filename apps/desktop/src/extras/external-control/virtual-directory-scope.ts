@@ -53,7 +53,13 @@ function forbidden(): never {
   );
 }
 function visible(record: ExternalTrashRecord, bookId: string) {
-  return record.kind === "section" && record.bookId === bookId;
+  if (record.kind === "section") return record.bookId === bookId;
+  return (
+    (record.kind === "entry" ||
+      (record.kind === "project" &&
+        (record.domain === "material" || record.domain === "skill"))) &&
+    record.managementScope?.bookId === bookId
+  );
 }
 export function safeProjection(value: unknown): string {
   return JSON.stringify(

@@ -49,6 +49,23 @@ export async function fixture() {
           ...command.payload,
           parentDirectory: parent
         });
+      case "catalog.removeLibraryEntry":
+        return store.removeLibraryEntry(command.payload);
+      case "externalControl.locateProject":
+        return {
+          projectDirectory: await store.projectDirectory(
+            command.payload.projectId
+          )
+        };
+      case "catalog.unregisterProject":
+        return store.unregisterProject(command.payload);
+      case "catalog.openProjectAtPath": {
+        const { domain, projectDirectory } = command.payload;
+        const opened = await (domain === "material"
+          ? store.openMaterialProject(projectDirectory)
+          : store.openSkillProject(projectDirectory));
+        return { domain, id: opened.resource.id, title: opened.resource.title };
+      }
       case "catalog.moveLibraryEntry":
         return store.moveLibraryEntry(command.payload);
       case "catalog.updateLibrary":

@@ -61,6 +61,10 @@ function label(value: string) {
     case "update_bound_library":
     case "duplicate_bound_library":
     case "write_bound_entry":
+    case "delete_bound_entry":
+    case "delete_bound_library":
+    case "list_trash":
+    case "restore_trash_item":
     case "manage_bound_entry":
     case "create_bound_entry":
       return t(value);

@@ -315,7 +315,8 @@ async function handleCatalogCommand(
     }
     const catalogStore = await requireCatalogStore();
     if (
-      (command.type === "catalog.createLibraryEntry" ||
+      (command.type === "catalog.removeLibraryEntry" ||
+        command.type === "catalog.createLibraryEntry" ||
         command.type === "catalog.saveLibraryEntry" ||
         command.type === "catalog.updateLibrary") &&
       command.payload.managementScope
@@ -850,6 +851,16 @@ async function handleCatalogCommand(
       };
     }
     if (command.type === "catalog.unregisterProject") {
+      const { managementScope, domain, projectId } = command.payload;
+      if (managementScope) {
+        if (domain !== "material" && domain !== "skill")
+          throw Error("只能移除素材库和技能库。");
+        await new LibraryManagementService(
+          catalogStore,
+          longWorkspaceService,
+          mysteryWorkspaceService
+        ).assertWritable(managementScope, domain, projectId);
+      }
       return {
         status: "accepted",
         requestId: command.id,

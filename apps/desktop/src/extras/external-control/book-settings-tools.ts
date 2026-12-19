@@ -262,7 +262,34 @@ export async function getWorkBindings(
   context: MutationContext,
   { workId }: ExternalGetWorkBindingsInput
 ): Promise<ExternalWorkBindings> {
-  return (await bindingState(context, workId)).bindings;
+  const { bindings, index } = await bindingState(context, workId);
+  if (!context.virtualDirectory) return bindings;
+  // Some manifests retain references to unregistered libraries so reopening
+  // the folder can restore links. Hide them from the directory, keeping the
+  // original revision for the next compare-and-set.
+  const available = new Set(
+    [...index.materials, ...index.skills].map((item) => item.id)
+  );
+  const live = (id: string) => available.has(id);
+  bindings.linkedMaterialLibraryIds =
+    bindings.linkedMaterialLibraryIds.filter(live);
+  bindings.linkedSkillLibraryIds = bindings.linkedSkillLibraryIds.filter(live);
+  for (const group of [
+    bindings.linkedMaterialIdsByKind,
+    bindings.linkedSkillIdsByKind
+  ]) {
+    if (group)
+      for (const ids of Object.values(group)) {
+        for (let i = ids.length - 1; i >= 0; i--)
+          if (!live(ids[i]!)) ids.splice(i, 1);
+      }
+  }
+  const scopes = bindings.linkedResourceStageScopes;
+  if (scopes)
+    for (const group of [scopes.materials, scopes.skills]) {
+      for (const id of Object.keys(group)) if (!live(id)) delete group[id];
+    }
+  return bindings;
 }
 
 function assertLibraryIds(
