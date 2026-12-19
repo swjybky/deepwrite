@@ -52,6 +52,16 @@ const diskIntegrationTests = [
   "apps/desktop/src/extras/external-control/book-settings-tools.test.ts",
   "apps/desktop/src/extras/external-control/read-tools.test.ts",
   "apps/desktop/src/extras/external-control/write-tools.test.ts",
+  "apps/desktop/src/extras/external-control/run-tools.test.ts",
+  // Real virtual-directory trees, share archives and on-disk stores: on a
+  // loaded Windows runner these ran 4-6x slower next to the parallel workers
+  // and overran their timeouts, so they get the single disk worker like
+  // their siblings.
+  "apps/desktop/src/extras/virtual-directory/sync-engine.test.ts",
+  "apps/desktop/src/extras/virtual-directory/book-projector.test.ts",
+  "apps/desktop/src/utilities/book-share/book-share.test.ts",
+  "apps/desktop/src/utilities/work-graphs/store.test.ts",
+  "apps/desktop/src/extras/device-sync/agent-desktop-sync.test.ts",
   "apps/desktop/src/main/*-config-store*.test.ts",
   "apps/desktop/src/main/agent-settings-concurrency.test.ts",
   "apps/desktop/src/main/agent-team-package-service.test.ts",
