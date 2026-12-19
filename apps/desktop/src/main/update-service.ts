@@ -107,6 +107,19 @@ export class UpdateService {
       // 用户主动发起的下载会话。
       sparkle.on("found", (event) => {
         if (this.state.status === "downloading") {
+          // installing：上次安装在应用退出前没完成。此时应答“安装”会立即继续安装并
+          // 退出应用，不能当作“开始下载”自动应答，改成已就绪状态等用户点“重启并安装”。
+          if (event.stage === "installing") {
+            this.patchState({
+              status: "downloaded",
+              percent: 100,
+              latestVersion: event.version,
+              canDownload: false,
+              canInstall: true,
+              message: "新版本已就绪，可以安装并重启。"
+            });
+            return;
+          }
           sparkle.acceptUpdate();
           this.patchState({
             status: "downloading",

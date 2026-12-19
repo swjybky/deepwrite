@@ -50,6 +50,7 @@ import { UpdateService, type UpdateServiceOptions } from "./update-service";
 type SparkleEvent = {
   type: string;
   version?: string;
+  stage?: "not-downloaded" | "downloaded" | "installing";
   percent?: number;
   receivedBytes?: number;
   expectedBytes?: number;
@@ -112,6 +113,23 @@ describe("UpdateService custom Sparkle flow", () => {
     expect(state.percent).toBe(42);
     expect(state.transferred).toBe(420);
     expect(state.total).toBe(1000);
+  });
+
+  it("下载中收到 installing 的 found 转为已就绪，不自动应答", async () => {
+    const sparkle = fakeSparkle();
+    const service = new UpdateService(() => {}, options(sparkle));
+    await service.check();
+    await service.download();
+    // installing：上次安装在应用退出前没完成；此时应答“安装”会立即安装并退出。
+    sparkle.emit("found", {
+      type: "found",
+      version: "1.2.0",
+      stage: "installing"
+    });
+    expect(sparkle.acceptUpdate).not.toHaveBeenCalled();
+    const state = service.getState();
+    expect(state.status).toBe("downloaded");
+    expect(state.canInstall).toBe(true);
   });
 
   it("非下载中的 found 只呈现新版本，不自动应答", async () => {
