@@ -334,13 +334,8 @@ export class UpdateService {
    */
   sparkleInstallCancelled(): void {
     if (!this.options.sparkle || this.state.status !== "installing") return;
-    try {
-      // No installer will start now: drop the marker that would read as a
-      // failed update at the next launch.
-      takeUpdateInstallMarker(this.options.installMarkerPath);
-    } catch {
-      // A missing marker is fine.
-    }
+    // No installer will start now.
+    this.discardInstallMarker();
     this.patchState({
       status: "available",
       percent: undefined,
@@ -425,15 +420,17 @@ export class UpdateService {
         message: "正在解压更新包…"
       });
     });
+    // update.json already announced this update, but Sparkle's feed does not
+    // list it yet (the feed reaches the server a moment after update.json).
+    // Do not claim the app is up to date: keep the announcement and let the
+    // user try again.
     sparkle.on("not-found", () => {
-      this.replaceState({
-        status: "not-available",
-        currentVersion: app.getVersion(),
-        releaseNotes: [],
-        mandatory: false,
-        canDownload: false,
+      this.patchState({
+        status: "available",
+        percent: undefined,
+        canDownload: Boolean(this.manifest),
         canInstall: false,
-        message: "当前已是最新版本。"
+        message: "更新还没准备好，请稍后再试。"
       });
     });
     sparkle.on("downloaded", () => {
@@ -469,8 +466,20 @@ export class UpdateService {
       });
     });
     sparkle.on("cycle-finished", (event) => {
-      if (this.state.status === "installing") return;
+      // Only the app's own live session matters here. Sparkle also ends the
+      // cycle with an error after not-found, and an outcome the app has
+      // already rendered (nothing in the feed, a declined quit) must not be
+      // overwritten by it.
+      if (
+        !["downloading", "downloaded", "installing"].includes(this.state.status)
+      )
+        return;
       if (event.message) {
+        if (this.state.status === "installing") {
+          // will-install ran but the installer failed to take over, so the
+          // app stays open and the failure is handled right here.
+          this.discardInstallMarker();
+        }
         this.patchState({
           status: "error",
           canDownload: true,
@@ -479,17 +488,18 @@ export class UpdateService {
             ? `更新包未通过签名校验，已拒绝安装。${event.message}`
             : event.message
         });
-      } else if (["downloading", "downloaded"].includes(this.state.status)) {
-        // The session was deferred or closed; nothing was installed, so
-        // return to the downloadable state.
-        this.patchState({
-          status: "available",
-          percent: undefined,
-          canDownload: true,
-          canInstall: false,
-          message: "发现新版本，可以开始下载。"
-        });
+        return;
       }
+      if (this.state.status === "installing") return;
+      // The session was deferred or closed; nothing was installed, so
+      // return to the downloadable state.
+      this.patchState({
+        status: "available",
+        percent: undefined,
+        canDownload: true,
+        canInstall: false,
+        message: "发现新版本，可以开始下载。"
+      });
     });
   }
 
@@ -542,6 +552,19 @@ export class UpdateService {
       writeUpdateInstallMarker(this.options.installMarkerPath, version);
     } catch {
       console.warn("DeepWrite could not record the update being installed.");
+    }
+  }
+
+  /**
+   * Sparkle only: the install was called off or failed while the app is still
+   * running, so the failure is already known and the marker would only read
+   * as news of it at the next launch.
+   */
+  private discardInstallMarker(): void {
+    try {
+      takeUpdateInstallMarker(this.options.installMarkerPath);
+    } catch {
+      // A missing marker is fine.
     }
   }
 

@@ -42,6 +42,7 @@ vi.mock("electron-updater", () => ({
   }
 }));
 
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -54,6 +55,8 @@ type SparkleEvent = {
   percent?: number;
   receivedBytes?: number;
   expectedBytes?: number;
+  message?: string;
+  signature?: boolean;
 };
 
 function fakeSparkle() {
@@ -188,5 +191,125 @@ describe("UpdateService custom Sparkle flow", () => {
     expect(state.status).toBe("downloading");
     expect(state.percent).toBe(100);
     expect(state.message).toContain("解压");
+  });
+
+  async function reachReadyToInstall(
+    sparkle: ReturnType<typeof fakeSparkle>,
+    service: UpdateService
+  ) {
+    await service.check();
+    await service.download();
+    sparkle.emit("found", { type: "found", version: "1.2.0" });
+    sparkle.emit("ready-to-install", {
+      type: "ready-to-install",
+      version: "1.2.0"
+    });
+  }
+
+  it("keeps the announced update retryable when the feed has nothing yet", async () => {
+    const sparkle = fakeSparkle();
+    const service = new UpdateService(() => {}, options(sparkle));
+    await service.check();
+    await service.download();
+    sparkle.emit("not-found", { type: "not-found" });
+    const offered = service.getState();
+    expect(offered.status).toBe("available");
+    expect(offered.canDownload).toBe(true);
+    expect(offered.latestVersion).toBe("1.2.0");
+    expect(offered.message).toBe("更新还没准备好，请稍后再试。");
+    // Sparkle ends that very cycle with an error ("You're up to date!"),
+    // which must not overwrite the outcome the app already rendered.
+    sparkle.emit("cycle-finished", {
+      type: "cycle-finished",
+      message: "You’re up to date!"
+    });
+    expect(service.getState()).toEqual(offered);
+  });
+
+  it("stays installing when the cycle ends without an error", async () => {
+    const sparkle = fakeSparkle();
+    const service = new UpdateService(() => {}, options(sparkle));
+    await reachReadyToInstall(sparkle, service);
+    await service.install();
+    sparkle.emit("will-install", { type: "will-install", version: "1.2.0" });
+    expect(service.getState().status).toBe("installing");
+    expect(existsSync(join(directory, "marker"))).toBe(true);
+    sparkle.emit("cycle-finished", { type: "cycle-finished" });
+    expect(service.getState().status).toBe("installing");
+  });
+
+  it("recovers to a retryable error when the installer fails to take over", async () => {
+    const sparkle = fakeSparkle();
+    const service = new UpdateService(() => {}, options(sparkle));
+    await reachReadyToInstall(sparkle, service);
+    await service.install();
+    sparkle.emit("will-install", { type: "will-install", version: "1.2.0" });
+    expect(existsSync(join(directory, "marker"))).toBe(true);
+    sparkle.emit("cycle-finished", {
+      type: "cycle-finished",
+      message: "An error occurred while installing the update."
+    });
+    const state = service.getState();
+    expect(state.status).toBe("error");
+    expect(state.canDownload).toBe(true);
+    expect(state.canInstall).toBe(false);
+    expect(state.message).toBe(
+      "An error occurred while installing the update."
+    );
+    // The failure is handled now, so the next launch must not report it again.
+    expect(existsSync(join(directory, "marker"))).toBe(false);
+  });
+
+  it("drops the install marker when the app declines to quit", async () => {
+    const sparkle = fakeSparkle();
+    const service = new UpdateService(() => {}, options(sparkle));
+    await reachReadyToInstall(sparkle, service);
+    await service.install();
+    sparkle.emit("will-install", { type: "will-install", version: "1.2.0" });
+    service.sparkleInstallCancelled();
+    const state = service.getState();
+    expect(state.status).toBe("available");
+    expect(state.canDownload).toBe(true);
+    expect(existsSync(join(directory, "marker"))).toBe(false);
+  });
+
+  it("leaves a declined quit alone outside the installing state", async () => {
+    const sparkle = fakeSparkle();
+    const service = new UpdateService(() => {}, options(sparkle));
+    await service.check();
+    const before = service.getState();
+    service.sparkleInstallCancelled();
+    expect(service.getState()).toEqual(before);
+  });
+
+  it("rejects the update at the end of a cycle with a signature error", async () => {
+    const sparkle = fakeSparkle();
+    const service = new UpdateService(() => {}, options(sparkle));
+    await service.check();
+    await service.download();
+    sparkle.emit("cycle-finished", {
+      type: "cycle-finished",
+      message: "code failed to satisfy",
+      signature: true
+    });
+    const state = service.getState();
+    expect(state.status).toBe("error");
+    expect(state.canDownload).toBe(true);
+    expect(state.canInstall).toBe(false);
+    expect(state.message).toBe(
+      "更新包未通过签名校验，已拒绝安装。code failed to satisfy"
+    );
+  });
+
+  it("returns to downloadable when the cycle ends without installing", async () => {
+    const sparkle = fakeSparkle();
+    const service = new UpdateService(() => {}, options(sparkle));
+    await reachReadyToInstall(sparkle, service);
+    expect(service.getState().status).toBe("downloaded");
+    sparkle.emit("cycle-finished", { type: "cycle-finished" });
+    const state = service.getState();
+    expect(state.status).toBe("available");
+    expect(state.canDownload).toBe(true);
+    expect(state.canInstall).toBe(false);
   });
 });
