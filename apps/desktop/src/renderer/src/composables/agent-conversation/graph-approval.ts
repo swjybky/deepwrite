@@ -7,7 +7,7 @@ import { getErrorDetail } from "../../i18n/errors";
 import type { GraphApproval } from "../../types/conversation";
 
 export function isGraphConflictError(error: unknown): boolean {
-  return /Graph changed|conflict/i.test(getErrorDetail(error));
+  return /Graph changed|conflict/i.test(getErrorDetail(error) ?? "");
 }
 
 export function parseGraphApproval(value: unknown): GraphApproval | undefined {

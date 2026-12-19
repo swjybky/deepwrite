@@ -5,7 +5,9 @@
   min-width: 0;
   min-height: 0;
 }
-.graph-ui :is(button, select, input, textarea) {
+
+:is(.graph-management, .graph-form, .graph-inspector, .graph-list)
+  :is(button, select, input, textarea) {
   background: var(--surface-raised);
   color: var(--text-primary);
   border: 1px solid var(--theme-line);
@@ -15,32 +17,45 @@
   font: inherit;
   line-height: 1.4;
 }
-.graph-ui :is(button, select) {
+
+:is(.graph-management, .graph-form, .graph-inspector, .graph-list)
+  :is(button, select) {
   white-space: nowrap;
   cursor: pointer;
 }
-.graph-ui button {
+
+:is(.graph-management, .graph-form, .graph-inspector, .graph-list) button {
   background: transparent;
   border-color: transparent;
 }
-.graph-ui button:hover:not(:disabled),
-.graph-ui button[aria-pressed="true"],
-.graph-ui .accent {
+
+:is(.graph-management, .graph-form, .graph-inspector, .graph-list)
+  button:hover:not(:disabled),
+:is(.graph-management, .graph-form, .graph-inspector, .graph-list)
+  button[aria-pressed="true"],
+:is(.graph-management, .graph-form, .graph-inspector, .graph-list) .accent {
   background: var(--accent-soft);
   color: var(--accent);
 }
-.graph-ui button.primary {
+
+:is(.graph-management, .graph-form, .graph-inspector, .graph-list)
+  button.primary {
   background: var(--accent);
   color: var(--surface-main);
 }
-.graph-ui button.danger {
+
+:is(.graph-management, .graph-form, .graph-inspector, .graph-list)
+  button.danger {
   color: var(--danger);
 }
-.graph-ui button:disabled {
+
+:is(.graph-management, .graph-form, .graph-inspector, .graph-list)
+  button:disabled {
   opacity: 0.45;
   cursor: default;
 }
-.graph-ui .graph-form {
+
+.graph-form {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -50,18 +65,317 @@
   border: 1px solid var(--theme-line);
   border-radius: 10px;
 }
-.graph-ui .graph-form input {
+
+.graph-form input {
   flex: 1;
   min-width: 100px;
 }
-.graph-ui [role="alert"] {
+
+:is(.graph-management, .graph-form, .graph-inspector, .graph-list)
+  [role="alert"] {
   padding: 8px;
   color: var(--danger);
   overflow-wrap: anywhere;
 }
-.graph-ui :is(input, select, textarea):focus {
+
+:is(.graph-management, .graph-form, .graph-inspector, .graph-list)
+  :is(input, select, textarea):focus {
   outline: 1px solid var(--accent);
 }
-.graph-ui input[type="checkbox"] {
+
+:is(.graph-management, .graph-form, .graph-inspector, .graph-list)
+  input[type="checkbox"] {
   accent-color: var(--accent);
+}
+
+/* ==== Work graph redesign: toolbar, menus, zoom overlay & empty state ==== */
+
+.wg-pane {
+  height: 100%;
+  isolation: isolate;
+}
+
+.wg-spacer {
+  flex: 1 1 auto;
+  min-width: 6px;
+}
+
+.wg-close {
+  width: 28px;
+  height: 28px;
+  margin-left: 4px;
+}
+
+.wg-has-dot {
+  position: relative;
+}
+
+.wg-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  display: none;
+  pointer-events: none;
+}
+
+.wg-has-dot.is-filtered .wg-dot {
+  display: block;
+}
+
+.wg-agent-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 8px 0 7px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.785714rem;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.wg-agent-button:hover:not(:disabled),
+.wg-agent-button[aria-expanded="true"] {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.wg-agent-button svg:first-child {
+  color: var(--accent);
+}
+
+.wg-agent-button:disabled {
+  cursor: default;
+  opacity: 0.56;
+}
+
+.wg-menu {
+  position: fixed;
+  z-index: 120;
+  top: auto;
+  right: auto;
+  width: max-content;
+  min-width: 148px;
+  max-height: min(420px, calc(100vh - 24px));
+  overflow-y: auto;
+  padding: 5px;
+  border: 1px solid var(--theme-line);
+  border-radius: 9px;
+  background: var(--surface-raised);
+  box-shadow:
+    0 10px 28px color-mix(in srgb, var(--theme-foreground) 13%, transparent),
+    0 2px 6px color-mix(in srgb, var(--theme-foreground) 8%, transparent);
+}
+
+.wg-menu .tree-node-action-menu-item {
+  font-size: 0.857143rem;
+}
+
+.wg-menu .tree-node-action-menu-item[role="menuitemradio"] > svg {
+  visibility: hidden;
+  color: var(--accent);
+}
+
+.wg-menu .tree-node-action-menu-item[aria-checked="true"] > svg {
+  visibility: visible;
+}
+
+.wg-menu-label {
+  padding: 6px 8px 3px;
+  color: var(--text-tertiary);
+  font-size: 0.714286rem;
+  font-weight: 600;
+}
+
+.wg-stage {
+  position: relative;
+  background: var(--surface-main);
+}
+
+.wg-error-banner {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  right: 12px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--theme-line));
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--danger);
+  font-size: 0.785714rem;
+}
+
+.wg-zoom {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 32px;
+  padding: 0 3px;
+  border: 1px solid var(--theme-line);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  box-shadow: 0 4px 14px
+    color-mix(in srgb, var(--theme-foreground) 8%, transparent);
+  color: var(--text-secondary);
+  font-size: 0.714286rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-zoom button {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.wg-zoom button:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.wg-zoom span {
+  min-width: 38px;
+  text-align: center;
+}
+
+.wg-zoom i {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--theme-line);
+}
+
+.wg-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  color: var(--text-secondary);
+}
+
+.wg-empty > svg {
+  color: var(--accent);
+}
+
+.wg-empty h3 {
+  margin: 0 0 6px;
+  color: var(--text-primary);
+  font-size: 1rem;
+  font-weight: 620;
+}
+
+.wg-empty .dialog-primary-button {
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 7px;
+  font-size: 0.857143rem;
+  font-weight: 560;
+  cursor: pointer;
+}
+
+.wg-link-button {
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.857143rem;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.wg-link-button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.wg-link-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.wg-show-all {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 3;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--theme-line);
+  border-radius: 7px;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 0.785714rem;
+  cursor: pointer;
+  box-shadow: 0 4px 14px
+    color-mix(in srgb, var(--theme-foreground) 8%, transparent);
+}
+
+.wg-show-all:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.wg-manage-modal {
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(640px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--theme-line);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: 0 18px 48px
+    color-mix(in srgb, var(--theme-foreground) 18%, transparent);
+}
+
+.wg-manage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--theme-line-soft);
+}
+
+.wg-manage-header strong {
+  color: var(--text-primary);
+  font-size: 0.928571rem;
+  font-weight: 620;
+}
+
+.wg-manage-body {
+  padding: 8px 14px 14px;
+  overflow: auto;
+}
+
+@container (max-width: 450px) {
+  .wg-agent-button span {
+    display: none;
+  }
+  .wg-agent-button {
+    padding: 0 5px;
+  }
 }

@@ -487,5 +487,7 @@ export const graphStoreKey: InjectionKey<
 export const graphRebuildKey: InjectionKey<
   (book: WorkGraphBookRef, prompt: string) => Promise<boolean>
 > = Symbol("graphRebuild");
+export const graphAgentRunningKey: InjectionKey<ComputedRef<boolean>> =
+  Symbol("graphAgentRunning");
 export const graphQuickEntryKey: InjectionKey<WorkGraphQuickEntry> =
   Symbol("graphQuickEntry");

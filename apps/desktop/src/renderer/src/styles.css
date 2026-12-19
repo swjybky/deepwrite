@@ -4192,11 +4192,13 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb {
   }
 }
 
-.desktop-shell.graph-wide {
-  --right-pane-width: min(
-    65vw,
-    calc(100vw - var(--left-pane-width) - var(--center-pane-min))
-  ) !important;
+.desktop-shell.wg-fullscreen {
+  --right-pane-width: max(320px, calc(100vw - 440px)) !important;
+}
+.desktop-shell.wg-fullscreen > .left-sidebar,
+.desktop-shell.wg-fullscreen > .pane-resizer-left {
+  visibility: hidden;
+  pointer-events: none;
 }
 .desktop-shell > .work-graph-standalone {
   position: absolute;
@@ -4210,6 +4212,6 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb {
   grid-column: 2;
   border-left: 0;
 }
-.desktop-shell.graph-wide.is-editor-agent-layout {
-  --right-pane-width: min(32vw, 410px) !important;
+.desktop-shell.wg-fullscreen.is-editor-agent-layout {
+  --right-pane-width: 440px !important;
 }

@@ -60,7 +60,15 @@ export type IconName =
   | "user"
   | "logout"
   | "volume"
-  | "wand";
+  | "wand"
+  | "filter"
+  | "graph-layout"
+  | "maximize"
+  | "minimize"
+  | "fit-view"
+  | "sliders"
+  | "chevron-down"
+  | "agent-sparkle";
 
 import type {
   MysteryDocumentTarget,

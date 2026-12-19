@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useWorkGraphStore } from "./stores/workGraphStore";
 import {
+  graphAgentRunningKey,
   graphQuickEntryKey,
   graphRebuildKey,
   graphJumpKey,
@@ -2465,11 +2466,27 @@ provide(graphTreeKey, async (node, kind) => {
     }
   );
 });
+const workGraphAgentRunning = computed(() => {
+  const target = graphs.book ?? activeWorkGraphTarget.value?.book;
+  if (!target) return false;
+  if (target.projectType === "long") {
+    return Boolean(
+      activeLongBookId.value === target.projectId &&
+      activeLongConversation.value?.activeRunId.value
+    );
+  }
+  return Boolean(
+    activeDocument.value.workspaceId === target.projectId &&
+    activeConversation.value.activeRunId.value
+  );
+});
+provide(graphAgentRunningKey, workGraphAgentRunning);
 provide(graphRebuildKey, async (book, prompt) => {
   if (book.projectType === "long") {
     if (
       activeLongBookId.value !== book.projectId ||
       !activeLongConversation.value ||
+      activeLongConversation.value.activeRunId.value ||
       activeLongConversation.value.draft.value.trim()
     )
       return false;
@@ -2478,6 +2495,7 @@ provide(graphRebuildKey, async (book, prompt) => {
   } else {
     if (
       activeDocument.value.workspaceId !== book.projectId ||
+      activeConversation.value.activeRunId.value ||
       activeConversation.value.draft.value.trim()
     )
       return false;
@@ -2801,6 +2819,7 @@ const handleGlobalKeydown = useWorkspaceWindowMenus({
     if (currentView.value === "settings") void featureHost.closeSettings();
     if (!hadOverlay) {
       if (graphs.floatingGraph) graphs.closeFloating();
+      else if (graphs.fullscreen) graphs.fullscreen = false;
       else if (graphs.standaloneOpen || graphs.inlineOpen)
         graphs.closeStandalone();
     }
@@ -2951,7 +2970,10 @@ onBeforeUnmount(() => {
     class="desktop-shell"
     :class="[
       shellClasses,
-      { 'wg-fullscreen': graphs.fullscreen },
+      {
+        'wg-fullscreen': graphs.fullscreen,
+        'is-left-collapsed': graphs.fullscreen
+      },
       {
         'is-editor-agent-layout':
           generalSettings.workspacePaneLayout === 'editor-agent'

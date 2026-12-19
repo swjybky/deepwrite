@@ -575,3 +575,92 @@ html[data-theme="dark"] .document-editor:focus-visible {
   background: var(--surface-selected);
   color: var(--text-tertiary);
 }
+
+.long-workspace-editor {
+  container-type: inline-size;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) minmax(36px, auto);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface-main);
+  color: var(--text-primary);
+}
+
+.long-editor-controls {
+  min-width: 0;
+}
+
+.long-editor-text-tools {
+  position: static;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+}
+
+.text-tool-button {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.text-tool-button:hover:not(:disabled),
+.text-tool-button[aria-expanded="true"] {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.text-tool-button.is-active {
+  background: var(--surface-selected);
+  color: var(--accent);
+}
+
+.text-tool-button:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+  opacity: 0.42;
+}
+
+.text-tool-button:disabled:hover {
+  background: transparent;
+  color: var(--text-tertiary);
+}
+
+.text-tool-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.long-editor-document {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.long-editor-footer {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 10px;
+  padding: 0 13px;
+  border-top: 1px solid var(--theme-line-soft);
+  background: var(--surface-muted);
+  color: var(--text-tertiary);
+  font-size: 0.678571rem;
+}
+
+.long-footer-meta {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  gap: 10px;
+  white-space: nowrap;
+}
