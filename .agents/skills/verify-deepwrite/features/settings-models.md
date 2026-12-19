@@ -1,5 +1,7 @@
 # 设置与模型
 
+2026-12-18 用 dwtest 实测虚拟目录的「复制技能」，核对剪贴板中的通用写作技能全文。
+
 2026-12-16 用 dwtest 实测六类创作空间、技能库和素材库系统提示词的保存与恢复。2026-12-14 用 dwtest 实测了版本更新、Codex 和 Claude Code 的设置入口。2026-12-13 验收了 Claude Code 本机登录、订阅额度刷新和模型选择。
 
 用户通过左下角作者菜单进入设置中心，调整智能体默认审批方式、版本控制、外观主题与模型配置；未登录时也可通过作者菜单查看账号登录表单。对话输入框下的「模型配置」只切换当前会话的模型与思考等级，不改动全局默认模型。
@@ -9,6 +11,7 @@
 - `settings-entry` 左下角作者菜单进入设置，点「返回应用」回到上一个主视图。
 - `version-update` 作者菜单中查看当前版本、公告最新版本和更新源版本。
 - `codex-local` 在实验性功能中查看短篇、剧本和长篇共用的 Codex 开关。
+- `virtual-directory-skill` 在虚拟目录中复制可跨作品使用的 Gemini 通用写作技能，无需选择书籍。
 - `settings-permission-mode` 常规页切换「请求批准」/「替我审批」，即时同步到控制接口状态。
 - `settings-version-history-toggle` 常规页开关「保存对话修改的版本」，控制编辑器是否保留对话修改版本。
 - `settings-appearance-theme` 外观页在「系统 / 浅色 / 深色」间切换并落盘到 `appearance.json`。
@@ -29,6 +32,7 @@
 - 设置 → 技能库或素材库 → 编辑系统提示词并保存。点「恢复默认设置」立即恢复当前页的提示词。
 - 作品或资料库对话底部点「模型配置」打开会话级模型与权限弹窗。
 - 设置 → 实验性功能 → Codex 或 Claude Code。启用后，在短篇、剧本或长篇的「模型配置」中选择对应来源。
+- 设置 → 实验性功能 → 虚拟目录 → Gemini 通用写作技能 → 复制技能。
 
 ## Driving it with dwtest
 
@@ -44,6 +48,7 @@ Preconditions:
 - **恢复与数据隔离。** 在隔离实例点 `ui click --role button --name 恢复默认 --exact`，再点 `ui click --role button --name 保存 --exact`。比对提示词与相同语言的初始值，核对隔离配置中其他类型、旧快捷提问、分类、模型和短篇默认阶段不变。主智能体使用当前会话的模型与思考设置。
 - **资料库提示词。** 运行 `ui click --role button --name 技能库 --exact`、`ui snapshot --role region --name 技能库管理智能体`。只有一个「技能库管理智能体系统提示词」文本框，无「可用技能」列表。清空后「保存技能库配置」禁用。分别为技能库和素材库填写不同内容并保存，逐页点「恢复默认设置」，核对隔离配置 `profile/config/library-agents.json` 中另一页的提示词不变。默认提示词应涵盖库说明、创建和整理条目。
 - **查看 Codex。** 运行 `pnpm -s dwtest ui click --role button --name Codex --exact`、`pnpm -s dwtest ui snapshot`，核对「在短篇、剧本和长篇中使用 Codex」开关和账号用量提示。查看入口无需切换账号或发送消息。
+- **复制通用写作技能。** 进入设置后运行 `pnpm -s dwtest ui click --role button --name 虚拟目录 --exact`，核对总开关下方的「Gemini 通用写作技能」。在可覆盖系统剪贴板的环境中运行 `pnpm -s dwtest ui click --role button --name 复制技能 --exact`，应提示「技能已复制，可粘贴到 Gemini App」。核对剪贴板里有技能名称、描述和完整写作说明，不含本机路径或具体书名。已映射书籍行仍有独立的「复制提示词」按钮。
 - **沿用本机 Claude Code 登录。** 本机原版 Claude Code 已用订阅登录时，运行 `pnpm -s dwtest ui click --role button --name "Claude Code" --exact`。若开关未选中，点 `ui click --role switch --name "在短篇、剧本和长篇中使用 Claude Code"`。点「重新检测」，核对「本机账号」只显示脱敏邮箱、「使用中」和「沿用本机 Claude.ai 订阅」，没有登录按钮。点「刷新模型」核对可用模型数。重启隔离实例后复查。未登录时只检查提示，不操作本机认证。
 - **Claude Code 订阅额度。** 运行 `ui click --role button --name 刷新额度 --exact`，用 `ui wait --text 正在获取额度 --gone --timeout 18000` 等待刷新。用 `ui snapshot` 核对「5 小时剩余额度」「每周剩余额度」进度条和更新、重置时间。用 `ui press Tab` 让下方额度卡与模型列表同时入镜。Claude Code 的 `/usage` 返回已用比例，页面显示剩余比例。服务未返回额度时核对上次读数时间或 `/usage` 提示。若仅为隔离实例启动命令设置 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`，应显示流量限制提示，「刷新额度」禁用，模型仍可刷新。此项不需要发送模型消息。
 - **Claude Code 会话。** 返回应用，展开空白测试短篇。若看不到「导语」，先点「选择并展开正文」。打开「导语」，点「模型配置」，执行 `ui click --dialog --role tab --name "Claude Code" --exact`，核对选项与设置页数量一致。选择可用模型，例如 `ui click --dialog --role option --name Haiku --exact`，按 Escape 检查「模型配置」显示来源与模型。确认测试账号和用量后可按[智能体写作](./workspace-agent.md)发送「只回复“收到”，不要调用工具或修改任何内容。」核对回复、空白正文和错误日志。

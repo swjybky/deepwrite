@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, onBeforeUnmount, onMounted, shallowRef } from "vue";
 import type { VirtualDirectoryConflict } from "@deepwrite/contracts";
+import writingSkill from "../../../extras/virtual-directory/skill/SKILL.md?raw";
+import { uiMessage } from "../ui-feedback";
 import { vdirT as t, tones } from "./virtualDirectoryLabels";
 import {
   overview as state,
@@ -37,6 +39,14 @@ const rows = computed(() =>
 const active = computed(
   () => state.value?.mappedBooks.filter((b) => b.enabled).length ?? 0
 );
+async function copySkill() {
+  try {
+    await navigator.clipboard.writeText(writingSkill);
+    uiMessage.success(t("skillCopied"));
+  } catch {
+    uiMessage.error(t("skillCopyFailed"));
+  }
+}
 function label(value: string) {
   switch (value) {
     case "sync":
@@ -76,6 +86,19 @@ onBeforeUnmount(() => {
           @update:model-value="toggleMaster"
         />
       </label>
+      <div class="settings-item is-static">
+        <span class="settings-item-text">
+          <strong>{{ t("skillTitle") }}</strong>
+          <small>{{ t("skillHint") }}</small>
+        </span>
+        <button
+          type="button"
+          class="dialog-secondary-button"
+          @click="copySkill"
+        >
+          {{ t("copySkill") }}
+        </button>
+      </div>
     </div>
   </section>
   <template v-if="state?.enabled">

@@ -5,6 +5,12 @@ export default {
     enable: "Enable",
     master: "Enable virtual directory",
     masterHint: "Turning this off stops syncing and keeps local folders.",
+    skillTitle: "Gemini writing skill",
+    skillHint:
+      "Paste this Chinese-language skill into the Gemini app to use it across books. It contains no book titles or local paths.",
+    copySkill: "Copy skill",
+    skillCopied: "Skill copied. Paste it into the Gemini app.",
+    skillCopyFailed: "Could not copy the skill. Please try again.",
     rootGroup: "Root and mapping",
     rootPath: "Virtual directory root",
     rootHint:

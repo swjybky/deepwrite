@@ -5,6 +5,12 @@ export default {
     enable: "启用",
     master: "开启虚拟目录",
     masterHint: "关闭后仅停止同步，保留本地文件夹。",
+    skillTitle: "Gemini 通用写作技能",
+    skillHint:
+      "复制后粘贴到 Gemini App，可跨作品使用。内容不含书名或本机路径。",
+    copySkill: "复制技能",
+    skillCopied: "技能已复制，可粘贴到 Gemini App",
+    skillCopyFailed: "技能复制失败，请重试",
     rootGroup: "根目录与映射",
     rootPath: "虚拟目录根路径",
     rootHint: "不可与工作区、安装目录或 Git 仓库重叠。",
