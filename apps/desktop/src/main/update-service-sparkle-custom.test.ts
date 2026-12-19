@@ -64,9 +64,9 @@ function fakeSparkle() {
     cancelUpdate: vi.fn(() => true),
     checkForUpdates: vi.fn(() => true),
     canCheckForUpdates: vi.fn(() => true),
-    on: (type: string, listener: (event: SparkleEvent) => void) => {
+    on: vi.fn((type: string, listener: (event: SparkleEvent) => void) => {
       listeners.set(type, [...(listeners.get(type) ?? []), listener]);
-    },
+    }),
     emit(type: string, event: SparkleEvent = { type }) {
       for (const listener of listeners.get(type) ?? []) listener(event);
     }
@@ -94,7 +94,22 @@ function options(
 }
 
 describe("UpdateService custom Sparkle flow", () => {
-  it("found 在下载中自动应答安装，进度事件写入状态", async () => {
+  it("binds every Sparkle event exactly once, in registration order", () => {
+    const sparkle = fakeSparkle();
+    new UpdateService(() => {}, options(sparkle));
+    expect(sparkle.on.mock.calls.map(([type]) => type)).toEqual([
+      "found",
+      "download-progress",
+      "extraction-progress",
+      "not-found",
+      "downloaded",
+      "ready-to-install",
+      "will-install",
+      "cycle-finished"
+    ]);
+  });
+
+  it("accepts automatically on found while downloading and tracks progress", async () => {
     const sparkle = fakeSparkle();
     const service = new UpdateService(() => {}, options(sparkle));
     await service.check();
@@ -115,12 +130,13 @@ describe("UpdateService custom Sparkle flow", () => {
     expect(state.total).toBe(1000);
   });
 
-  it("下载中收到 installing 的 found 转为已就绪，不自动应答", async () => {
+  it("turns a found event at the installing stage into ready without accepting", async () => {
     const sparkle = fakeSparkle();
     const service = new UpdateService(() => {}, options(sparkle));
     await service.check();
     await service.download();
-    // installing：上次安装在应用退出前没完成；此时应答“安装”会立即安装并退出。
+    // installing: the previous install did not finish before the app quit;
+    // accepting here would install and quit immediately.
     sparkle.emit("found", {
       type: "found",
       version: "1.2.0",
@@ -132,7 +148,7 @@ describe("UpdateService custom Sparkle flow", () => {
     expect(state.canInstall).toBe(true);
   });
 
-  it("非下载中的 found 只呈现新版本，不自动应答", async () => {
+  it("only offers the update on found outside a download, without accepting", async () => {
     const sparkle = fakeSparkle();
     const service = new UpdateService(() => {}, options(sparkle));
     sparkle.emit("found", { type: "found", version: "1.2.0" });
@@ -141,7 +157,7 @@ describe("UpdateService custom Sparkle flow", () => {
     expect(service.getState().canDownload).toBe(true);
   });
 
-  it("ready-to-install 后 install 命令转 acceptUpdate", async () => {
+  it("turns the install command into acceptUpdate once ready-to-install", async () => {
     const sparkle = fakeSparkle();
     const service = new UpdateService(() => {}, options(sparkle));
     await service.check();
@@ -158,7 +174,7 @@ describe("UpdateService custom Sparkle flow", () => {
     expect(sparkle.acceptUpdate).toHaveBeenCalledTimes(2);
   });
 
-  it("extraction-progress 保持满格进度并提示解压阶段", async () => {
+  it("keeps the bar full on extraction-progress and announces the phase", async () => {
     const sparkle = fakeSparkle();
     const service = new UpdateService(() => {}, options(sparkle));
     await service.check();
