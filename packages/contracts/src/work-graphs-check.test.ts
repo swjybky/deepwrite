@@ -25,19 +25,31 @@ describe("parseWorkGraphToolDetails", () => {
   });
 
   it("接受合法 applied", () => {
-    const applied = { ...validProposal, kind: "work-graph-patch-applied", graphId: "graph_Ab-9_" };
+    const applied = {
+      ...validProposal,
+      kind: "work-graph-patch-applied",
+      graphId: "graph_Ab-9_"
+    };
     delete (applied as Record<string, unknown>).patch;
     expect(parseWorkGraphToolDetails(applied)).toBeDefined();
   });
 
   it("拒绝缺失必需字段", () => {
-    expect(parseWorkGraphToolDetails({ ...validProposal, book: undefined })).toBeUndefined();
-    expect(parseWorkGraphToolDetails({ ...validProposal, diffStats: undefined })).toBeUndefined();
-    expect(parseWorkGraphToolDetails({ ...validProposal, title: "" })).toBeUndefined();
+    expect(
+      parseWorkGraphToolDetails({ ...validProposal, book: undefined })
+    ).toBeUndefined();
+    expect(
+      parseWorkGraphToolDetails({ ...validProposal, diffStats: undefined })
+    ).toBeUndefined();
+    expect(
+      parseWorkGraphToolDetails({ ...validProposal, title: "" })
+    ).toBeUndefined();
   });
 
   it("拒绝非法 kind/graphId/patch", () => {
-    expect(parseWorkGraphToolDetails({ ...validProposal, kind: "other" })).toBeUndefined();
+    expect(
+      parseWorkGraphToolDetails({ ...validProposal, kind: "other" })
+    ).toBeUndefined();
     expect(
       parseWorkGraphToolDetails({
         ...validProposal,

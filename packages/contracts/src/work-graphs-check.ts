@@ -41,8 +41,7 @@ function checkBookRef(value: unknown): boolean {
   );
 }
 
-function checkDiffStats(value: unknown): boolean
-{
+function checkDiffStats(value: unknown): boolean {
   return (
     isRecord(value) &&
     isCount(value.addedNodes) &&
@@ -75,7 +74,8 @@ function checkToolDetailsShallow(value: unknown): boolean {
   if (value.kind === "work-graph-patch-proposal") {
     return (
       (value.graphId === undefined || isGraphId(value.graphId)) &&
-      (value.description === undefined || typeof value.description === "string") &&
+      (value.description === undefined ||
+        typeof value.description === "string") &&
       checkPatchShallow(value.patch)
     );
   }
