@@ -44,6 +44,13 @@ export async function fixture() {
         return store.saveDocument(command.payload);
       case "catalog.saveLibraryEntry":
         return store.saveLibraryEntry(command.payload);
+      case "catalog.createLibrary":
+        return store.createLibrary({
+          ...command.payload,
+          parentDirectory: parent
+        });
+      case "catalog.createLibraryEntry":
+        return store.createLibraryEntry(command.payload);
       case "catalog.updateBook":
         return store.updateBook(command.payload);
       case "catalog.mutatePlotStructure":
@@ -56,6 +63,8 @@ export async function fixture() {
         return long.list();
       case "long.getWorkspaceIndex":
         return long.getWorkspaceIndex(command.payload);
+      case "long.updateBindings":
+        return long.updateBindings(command.payload);
       case "long.previewOperations":
         return long.previewOperations(command.payload);
       case "long.applyOperations":

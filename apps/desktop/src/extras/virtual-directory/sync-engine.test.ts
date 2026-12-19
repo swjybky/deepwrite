@@ -61,6 +61,9 @@ it("scopes work, agent and shared tools independently of the server toggle", asy
       "write_document",
       "manage_document",
       "update_work_bindings",
+      "create_bound_library",
+      "bind_library",
+      "create_bound_entry",
       "run_agent",
       "open_in_app",
       "restore_trash_item"
@@ -148,7 +151,7 @@ it("scopes work, agent and shared tools independently of the server toggle", asy
           },
           bookId
         )
-      ).rejects.toThrow("虚拟目录不能修改");
+      ).rejects.toThrow("Gemini APP 书籍同步不能修改");
     const shared = await trash.save({
       kind: "entry",
       domain: "skill",
@@ -465,10 +468,9 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
       (await folder.read("tools/.book-context.json"))!
     );
     expect(context.tools).toEqual(virtualDirectoryTools);
-    expect(await folder.read("TOOLS.md")).not.toMatch(
-      /bind-skill|set-team|create-entry/u
-    );
     const guide = await folder.read("TOOLS.md");
+    expect(guide).toContain("library create-entry");
+    expect(guide).not.toContain("set-team");
     expect(guide).toContain("agent status RUN_ID");
     expect(guide).toContain("agent stop RUN_ID");
     for (const text of [
@@ -479,13 +481,16 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
     ]) {
       expect(text).toContain("explicitly requests");
       expect(text).toContain("read-only");
+      expect(text).toContain("library bind");
+      expect(text).toContain("DeepWrite client");
     }
     const python = spawnSync("python3", ["--version"]).status === 0;
     if (python) {
       for (const argv of [
         ["bindings", "set-team", "team"],
-        ["bindings", "bind-skill", "lib"],
-        ["library", "create-entry"],
+        ["library", "delete"],
+        ["team", "create"],
+        ["preset", "create"],
         ["preset", "save"],
         ["call", "update_work_bindings"]
       ]) {
@@ -495,7 +500,9 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
           })
         ).rejects.toMatchObject({
           code: 1,
-          stderr: expect.stringMatching(/read-only|unavailable/u)
+          stderr: expect.stringMatching(
+            /DeepWrite 客户端|Only library|unavailable/u
+          )
         });
       }
       const output = await promisify(execFile)(

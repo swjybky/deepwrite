@@ -4,6 +4,8 @@ import {
   DuplicateCatalogProjectResultSchema,
   ExternalControlLocateProjectResultSchema,
   RemoveLibraryEntryResultSchema,
+  type LibraryManagementScope,
+  type LibraryType,
   createShortWorkspaceContentRevision,
   isBuiltinCatalogProjectId
 } from "@deepwrite/contracts";
@@ -139,7 +141,8 @@ async function deleteEntry(
 
 export async function manageEntry(
   context: MutationContext,
-  input: ExternalManageEntryInput
+  input: ExternalManageEntryInput,
+  managementScope?: LibraryManagementScope
 ): Promise<ExternalMutationResult> {
   assertNoActiveRun(context, [
     input.libraryId,
@@ -160,6 +163,7 @@ export async function manageEntry(
           libraryId,
           title: requireField(title, "create", "title"),
           content: input.content ?? "",
+          ...(managementScope ? { managementScope } : {}),
           ...(input.stageId ? { stageId: input.stageId } : {})
         },
         CatalogLibraryEntrySchema
@@ -235,7 +239,8 @@ export async function manageEntry(
 
 async function createLibrary(
   context: MutationContext,
-  input: ExternalManageLibraryInput
+  input: ExternalManageLibraryInput,
+  libraryType?: LibraryType
 ): Promise<ExternalMutationResult> {
   const domain = requireField(input.domain, "create", "domain");
   assertNoActiveRun(context, [`library-domain:${domain}`]);
@@ -244,9 +249,12 @@ async function createLibrary(
   const created = await runCommand(
     context,
     "catalog.createLibrary",
-    domain === "material"
-      ? { domain, name, materialKind: kind }
-      : { domain, name, skillKind: kind },
+    {
+      domain,
+      name,
+      ...(libraryType ? { libraryType } : {}),
+      ...(domain === "material" ? { materialKind: kind } : { skillKind: kind })
+    },
     ANY_PAYLOAD
   );
   const id = createdId(created);
@@ -290,7 +298,8 @@ async function deleteLibrary(
 
 export async function manageLibrary(
   context: MutationContext,
-  input: ExternalManageLibraryInput
+  input: ExternalManageLibraryInput,
+  libraryType?: LibraryType
 ): Promise<ExternalMutationResult> {
   assertNoActiveRun(
     context,
@@ -298,7 +307,7 @@ export async function manageLibrary(
   );
   const { action } = input;
   if (action === "create") {
-    const created = await createLibrary(context, input);
+    const created = await createLibrary(context, input, libraryType);
     changed(context, created.id ?? "unknown");
     return ExternalMutationResultSchema.parse(created);
   }

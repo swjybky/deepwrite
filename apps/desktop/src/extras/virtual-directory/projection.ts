@@ -17,6 +17,7 @@ export interface ProjectionFile {
   target?: Target;
   revision?: string;
   assetKey?: SharedAssetKey;
+  libraryId?: string;
   deletable?: boolean;
 }
 export const sha = (s: string) =>

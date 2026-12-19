@@ -19,6 +19,7 @@ import {
   findExternalControlTool
 } from "@deepwrite/contracts/external-control";
 import type { ExternalControl } from "../external-control";
+import { directoryLibraryTools } from "../external-control/virtual-directory-libraries";
 import { SettingsStore } from "./settings-store";
 import {
   allocateBookFolderName,
@@ -65,6 +66,20 @@ function mappedResultPath(
   result: unknown
 ) {
   if (!result || typeof result !== "object") return;
+  if (directoryLibraryTools.has(tool)) {
+    const { domain, libraryId, entryId } = result as {
+      domain: string;
+      libraryId: string;
+      entryId?: string;
+    };
+    return engine.files.find(
+      (file) =>
+        file.path.startsWith("active/") &&
+        (entryId
+          ? file.assetKey === `${domain}:${libraryId}:${entryId}`
+          : file.libraryId === libraryId)
+    )?.path;
+  }
   const { id, documentId, kind } = result as {
     id?: string;
     documentId?: string;
@@ -311,6 +326,8 @@ export class VirtualDirectoryService {
           const virtualPath = syncFlushed
             ? mappedResultPath(engine, tool, args, result)
             : undefined;
+          if (directoryLibraryTools.has(tool) && !virtualPath)
+            syncFlushed = false;
           return { result, virtualPath, syncFlushed };
         }),
       engine.stateDir
@@ -466,7 +483,7 @@ export class VirtualDirectoryService {
         return this.notify();
       }
       if (!this.settings.enabled || !this.ready)
-        throw Error("Choose a valid virtual directory.");
+        throw Error("Choose a valid Gemini APP book folder.");
       if (type === "virtualDirectory.openRootFolder") return this.root;
       if (type === "virtualDirectory.openBookFolder")
         return join(this.root, entry!.folderName);

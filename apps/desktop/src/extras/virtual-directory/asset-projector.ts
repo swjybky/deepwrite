@@ -69,6 +69,7 @@ export async function projectAssets(
     );
     files.push({
       path: dir + "/_meta.json",
+      libraryId,
       text: json({ libraryId, title, domain, readonly: true })
     });
     for (const [i, entry] of entries.entries()) {

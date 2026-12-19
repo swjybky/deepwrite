@@ -234,7 +234,9 @@ export const settingsSections: SettingsSection[] = [
         get label() {
           return t("vdir.title");
         },
-        keywords: "Gemini DeepWrite Virtual Directory",
+        get keywords() {
+          return t("vdir.keywords");
+        },
         icon: "directory"
       },
       {

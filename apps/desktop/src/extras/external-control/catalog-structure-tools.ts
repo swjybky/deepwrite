@@ -181,7 +181,7 @@ export async function manageCatalogStructure(
   )
     throw new ExternalControlError(
       "external.invalid_input",
-      "虚拟目录不能修改已有的全局剧情阶段。新建阶段时请由 DeepWrite 分配 ID。"
+      "Gemini APP 书籍同步不能修改已有的全局剧情阶段。新建阶段时请由 DeepWrite 分配 ID。"
     );
   assertNoActiveRun(context, globalPlotChange ? undefined : [workId]);
 

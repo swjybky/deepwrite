@@ -1,18 +1,20 @@
 export default {
   vdir: {
-    title: "Virtual directory",
+    title: "Gemini APP",
+    keywords: "Gemini DeepWrite Virtual Directory Book Mapping",
     experimental: "Experimental",
     enable: "Enable",
-    master: "Enable virtual directory",
-    masterHint: "Turning this off stops syncing and keeps local folders.",
+    master: "Sync books with Gemini APP",
+    masterHint:
+      "Connect a mapped book folder in Gemini APP to edit the manuscript and bind material and skill libraries. Turning off sync keeps local folders.",
     skillTitle: "Gemini writing skill",
     skillHint:
-      "Paste this Chinese-language skill into the Gemini app to use it across books. It contains no book titles or local paths.",
+      "Paste this Chinese-language skill into Gemini APP to use it across books. It contains no book titles or local paths.",
     copySkill: "Copy skill",
-    skillCopied: "Skill copied. Paste it into the Gemini app.",
+    skillCopied: "Skill copied. Paste it into Gemini APP.",
     skillCopyFailed: "Could not copy the skill. Please try again.",
     rootGroup: "Root and mapping",
-    rootPath: "Virtual directory root",
+    rootPath: "Book mapping root",
     rootHint:
       "Choose a folder outside the workspace, installation folder and Git repositories.",
     change: "Change root",
@@ -45,7 +47,7 @@ export default {
     view: "View trash ({count})",
     all: "All activity",
     noActivity: "No activity",
-    opened: "Virtual directory opened",
+    opened: "Book folder opened",
     synced: "Synced",
     close: "Close",
     cancel: "Cancel",
@@ -68,6 +70,9 @@ export default {
     ok: "Success",
     write: "Saved",
     broadcast: "Shared resources synced",
+    create_bound_library: "Create and bind library",
+    bind_library: "Bind library",
+    create_bound_entry: "Add library entry",
     reviewAgain: "The conflict has changed. Review both versions again.",
     failed: "Sync failed"
   },

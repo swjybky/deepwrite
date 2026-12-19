@@ -74,7 +74,7 @@ export async function handleSessionCommands(
       return rejectedResult(
         command.id,
         "agent.invalid_workspace",
-        "虚拟目录只能启动映射书籍的内置写作智能体。"
+        "Gemini APP 书籍同步只能启动映射书籍的内置写作智能体。"
       );
     const host =
       externalAgent &&

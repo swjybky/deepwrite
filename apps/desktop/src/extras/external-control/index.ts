@@ -1,5 +1,9 @@
 import { callScopedTool } from "./virtual-directory-scope";
 import {
+  directoryLibraryTools,
+  mutateDirectoryLibrary
+} from "./virtual-directory-libraries";
+import {
   EXTERNAL_CONTROL_PROTOCOL_VERSION,
   ExternalControlOverviewSchema,
   findExternalControlTool,
@@ -241,11 +245,20 @@ export function createExternalControl(options: ExternalControlOptions) {
           })
         : Promise.resolve();
     try {
-      const value = await callExternalControlTool(appState, tool, args, {
-        trash,
-        client,
-        virtualDirectory
-      });
+      const value =
+        virtualDirectory && directoryLibraryTools.has(tool)
+          ? await queueExternalOperation(appState, () =>
+              mutateDirectoryLibrary(
+                { ...appState, trash, client, virtualDirectory },
+                tool,
+                args
+              )
+            )
+          : await callExternalControlTool(appState, tool, args, {
+              trash,
+              client,
+              virtualDirectory
+            });
       if (
         tool === "manage_long_structure" &&
         value &&

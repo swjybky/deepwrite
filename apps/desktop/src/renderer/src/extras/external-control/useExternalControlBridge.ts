@@ -278,7 +278,7 @@ export function useExternalControlBridge(ports: ExternalControlBridgePorts) {
     )
       throw new BridgeFailure(
         "external.invalid_input",
-        "虚拟目录仅支持本书的内置写作智能体，请在 DeepWrite 中选择普通模型。"
+        "Gemini APP 书籍同步仅支持本书的内置写作智能体，请在 DeepWrite 中选择普通模型。"
       );
     if (request.externalAgent)
       conversation.selectExternalAgent(request.externalAgent);

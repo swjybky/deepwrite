@@ -7,6 +7,7 @@ import {
   type ExternalTrashRecord
 } from "@deepwrite/contracts/external-control";
 import { ExternalControlError } from "./errors";
+import { directoryLibraryTools } from "./virtual-directory-libraries";
 import { isLongWorkId, isMysteryWorkId } from "./work-read-tools";
 import type { TrashStore } from "./trash-store";
 
@@ -42,6 +43,7 @@ const sharedReads = new Set([
 export const virtualDirectoryTools = [
   ...bookTools,
   ...sharedReads,
+  ...directoryLibraryTools,
   "get_app_status",
   "list_works",
   "list_trash",
@@ -80,6 +82,23 @@ export async function callScopedTool(
 ): Promise<unknown> {
   if (!bookId || (args.workId !== undefined && args.workId !== bookId))
     forbidden();
+  if (directoryLibraryTools.has(tool))
+    return call(tool, { ...args, workId: bookId });
+  if (
+    [
+      "manage_agent_team",
+      "save_agent_team",
+      "manage_team_preset_member",
+      "save_preset",
+      "manage_preset",
+      "create_team",
+      "create_preset"
+    ].includes(tool)
+  )
+    throw new ExternalControlError(
+      "external.invalid_input",
+      "Gemini APP 书籍同步不支持创建或修改团队和 DW 预设，请提醒用户在 DeepWrite 客户端操作。"
+    );
   if (tool === "list_works") {
     const { works } = ExternalListWorksResultSchema.parse(
       await call(tool, args)
@@ -159,7 +178,7 @@ export async function callScopedTool(
     )
       throw new ExternalControlError(
         "external.invalid_input",
-        "该阶段未启用，虚拟目录不能读写。"
+        "该阶段未启用，Gemini APP 书籍同步不能读写。"
       );
   }
   return call(tool, input);

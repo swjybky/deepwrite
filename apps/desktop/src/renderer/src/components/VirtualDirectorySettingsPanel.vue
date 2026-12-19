@@ -52,6 +52,9 @@ function label(value: string) {
     case "ok":
     case "write":
     case "broadcast":
+    case "create_bound_library":
+    case "bind_library":
+    case "create_bound_entry":
       return t(value);
     case "conflict":
       return t("warning");

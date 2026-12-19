@@ -9,6 +9,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
 TASKS = ROOT / "tasks"
+TEAM_PRESET_NOTICE = "Gemini APP 书籍同步不支持创建或修改团队和 DW 预设，请提醒用户在 DeepWrite 客户端操作。"
 
 
 def read(path):
@@ -113,6 +114,15 @@ def main(cmd="status", *argv):
         else:
             positional.append(item)
     action = positional[0] if positional else ""
+    if cmd == "preset" and action == "list":
+        return call("list_presets", **args)
+    if (cmd in ("team", "preset") or
+            (cmd == "bindings" and action in ("set-team", "bind-team", "bind-preset")) or
+            (cmd == "call" and action in ("manage_agent_team", "save_agent_team",
+                                          "manage_team_preset_member", "manage_preset",
+                                          "save_preset", "create_team", "create_preset")) or
+            (cmd == "library" and args.get("domain") in ("team", "preset"))):
+        raise ValueError(TEAM_PRESET_NOTICE)
     if cmd == "call":
         if action not in ctx["tools"]:
             raise ValueError("Tool unavailable for this book. See dw.py tools.")
@@ -132,10 +142,16 @@ def main(cmd="status", *argv):
         return matches
     if cmd == "bindings" and action == "list":
         return call("get_work_bindings")
-    if cmd == "preset" and action == "list":
-        return call("list_presets", **args)
-    if cmd in ("bindings", "library", "preset"):
-        raise ValueError("Bindings and shared resources are read-only. Change them in DeepWrite.")
+    if cmd == "library" and action in ("create", "bind", "create-entry"):
+        tool = {"create": "create_bound_library", "bind": "bind_library",
+                "create-entry": "create_bound_entry"}[action]
+        return call(tool, **args)
+    if cmd == "bindings" and action in ("bind-skill", "bind-material"):
+        if len(positional) != 2 or args:
+            raise ValueError("Usage: bindings bind-skill|bind-material LIBRARY_ID")
+        return call("bind_library", domain=action[5:], libraryId=positional[1])
+    if cmd in ("bindings", "library"):
+        raise ValueError("Only library create, bind and create-entry are available. See TOOLS.md.")
     if cmd == "create-item":
         if ctx["bookType"] in ("short", "script") and args.get("kind") == "plot_stage":
             args.pop("kind")

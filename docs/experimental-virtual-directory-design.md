@@ -1,6 +1,6 @@
-# 实验性功能：虚拟目录（Virtual Directory）产品与技术落地方案
+# Gemini APP 书籍同步与虚拟目录设计
 
-> **当前权限以第 6 节为准。** 虚拟目录只能修改映射书籍的文稿、结构和写作上下文。绑定及共享资源只读。下文原设计中涉及编辑共享资源、通过脚本更换绑定或启动资料库智能体的方案已废止。
+> **当前权限以第 6 节为准。** 虚拟目录可以编辑本书，创建并绑定素材库或技能库，追加绑定已有库，向本书已绑定的非内置库新增条目。映射的资源文件、团队和 DW 预设只读。下文原设计中涉及覆盖共享资源、替换绑定或启动资料库智能体的方案已废止。
 
 > 状态：架构重修评审稿（不改业务源码）  
 > 适用范围：DeepWrite PC 端（Electron Main + Preload + Renderer + Utility）  
@@ -279,7 +279,7 @@ AI 在写作复盘时发现某个技能规则不够好、素材缺新设定、�
 | **直接修改已绑定技能或素材** | 直接编辑 `active/skills/**.md`、`.agents/skills/**/SKILL.md` 或 `active/materials/**.md` | 走 `write_entry`（带 `baseRevision` 乐观锁；技能复用 `skillSourceContent` 保留合法 frontmatter），实时回写 DeepWrite 本体 |
 | **直接修改其他全局技能或素材** | 直接编辑 `library/skills/**.md` 或 `library/materials/**.md` | 同上；只读内置库（`[只读]` 前缀）修改会被拦截恢复并记录 `notices.jsonl`，提示先调 `dw.py` 复制为个人库 |
 | **直接修改 DW 预设或团队配置** | 直接编辑 `active/presets/*.json`、`library/presets/*.json` 或 `active/teams/*.json` | 经 `parseDwPresetText` + `DwPresetSchema`（或团队 Schema）严格校验后调用 `save_preset` / `save_agent_team`；若 JSON 语法或字段不合法，拒绝入库，保存坏稿到 `conflicts/*.invalid-<ts>.json`，恢复上一次合法版本并在 `notices.jsonl` 写明精确 Zod 错误供 AI 自我修复 |
-| **新增技能/素材条目、新建预设、切换本书绑定** | 执行 `python3 tools/dw.py create-entry` / `dw.py bindings add-skill <libId>` / `dw.py preset-test` | 走单书独立 `tasks/inbox` 离线队列（0 网络弹窗），执行完毕且投影落盘完成（`syncFlushed: true`）后立即返回新路径 |
+| **新增技能与素材、追加库绑定** | 使用 `python3 tools/dw.py library create`、`library bind`、`library create-entry` | 走本书的 `tasks/inbox` 文件队列，同步完成后返回 `syncFlushed: true` 和映射路径 |
 | **绑定变化后的自动目录迁移** | 用户在软件 UI 或 AI 调 `dw.py bindings` 为本书新绑定/解绑某个库 | 同步引擎自动把该库文件在 `library/` 与 `active/` 间迁移，同步增删 `.agents/skills/` 对应条目，并即时刷新 `AGENTS.md`、`GEMINI.md`、`active/_bindings.json` 与 `library/_catalog.json` |
 
 ### 4.3 多书并发映射时的共享资产一致性与防冲突机制
@@ -392,7 +392,9 @@ export interface SharedAssetRegistryEntry {
 
 - **状态与目录定位**：`dw status`、`dw info`（查看本书绑定技能/素材/预设清单）、`dw search <query> [--scope book|active|all-libs]`
 - **本书内容结构操作**：`dw create-item --kind <section|chapter|character|worldbuilding|...> --title "..." [--content-file ...]`、`dw manage-doc --action rename|move|delete ...`、`dw long-structure preview|apply|restore ...`
-- **查看绑定与预设**可用 `dw bindings list` 和 `dw preset list`。在 DeepWrite 客户端管理团队、技能、素材、预设和绑定。同步时刷新 `active/`、`.agents/skills/` 和 `library/`，直接改动或删除其中的受管文件不会修改客户端数据。
+- **查看绑定与预设**可用 `dw bindings list` 和 `dw preset list`。团队和 DW 预设的创建、编辑和绑定仅在客户端操作，虚拟目录收到创建请求时提醒用户。
+- **新建并绑定**用 `dw library create --domain material|skill --title 名称 [--kind 类型]`，已有库用 `dw library bind --library-id ID`。保留本书其他绑定，重复绑定同一 ID 不重复添加。创建成功但绑定失败时，用返回的库 ID 重新绑定。
+- **新增条目**用 `dw library create-entry --library-id ID --title 标题 --content-file 文件`。仅向当前书已绑定的非内置库追加，使用同一库的其他书也能看到新条目。不会覆盖、移动或删除已有条目。即使关闭未绑定资源展示，同步也会刷新 `active/`、`.agents/skills/` 和 `active/_bindings.json`。检查 `syncFlushed` 和 `virtualPath`，不要直接修改受管的资源文件。
 - **本书回收站**支持 `dw trash list` 和 `dw trash restore <trashId>`。
 - **通用调用**可用 `dw tools` 查看可用工具，再执行 `dw call <tool_name> --json '{...}'`。
 
