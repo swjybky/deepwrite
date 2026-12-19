@@ -16,7 +16,7 @@ import {
   type LongWorkspaceIndexSnapshot,
   type LongWorkspaceOperationBatch,
   type SystemEventEnvelope
-} from "@deepwrite/contracts";
+} from "@deepwrite/contracts/renderer";
 import { longWorkspaceOperationsRequireImpactConfirmation } from "@deepwrite/contracts/renderer";
 import { createId } from "@deepwrite/shared";
 import type { LongWorkspaceRendererApi } from "../types/longWorkspace";

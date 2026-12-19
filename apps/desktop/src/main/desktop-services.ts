@@ -10,6 +10,7 @@ import {
 import { createId } from "@deepwrite/shared";
 import { app, safeStorage } from "electron";
 import { join } from "node:path";
+import { createSparkle, type Sparkle } from "electron-release-kit/main";
 import { createCloudBackupFeature } from "../extras/cloud-backup/create-service";
 import { createDesktopDeviceSync } from "../extras/device-sync";
 import { AgentTeamConfigStore } from "./agent-team-config-store";
@@ -51,6 +52,24 @@ interface DesktopServiceOptions {
   installUpdate: () => void;
   confirmUpdateInstall: () => Promise<boolean>;
   cloudBackupWorkerPath?: string;
+}
+
+/**
+ * macOS only. Sparkle's updater must start after the app is ready, and the
+ * services stage runs before that: hand the instance over immediately, defer
+ * init() to whenReady(). It reports why it is unavailable instead of throwing,
+ * so the app still starts.
+ */
+function createMacSparkle(): Sparkle | undefined {
+  if (process.platform !== "darwin") return undefined;
+  // Custom UI: no Sparkle native window at all; download/extraction progress
+  // is drawn in the in-app update dialog, and found / ready-to-install
+  // questions are answered by update-service via acceptUpdate().
+  const sparkle = createSparkle({ ui: "custom" });
+  void app.whenReady().then(() => {
+    sparkle.init();
+  });
+  return sparkle;
 }
 
 /** Construction has no network dependency; optional refreshes start separately. */
@@ -118,6 +137,7 @@ export function createDesktopServices(options: DesktopServiceOptions) {
       return MarketplaceMaterialInstallResultSchema.parse(result.payload);
     }
   });
+  const macSparkle = createMacSparkle();
   return {
     imageService,
     webSearchService,
@@ -145,7 +165,8 @@ export function createDesktopServices(options: DesktopServiceOptions) {
     }),
     updateService: new UpdateService(options.installUpdate, {
       installMarkerPath: join(userDataPath, "update-install.json"),
-      confirmInstall: options.confirmUpdateInstall
+      confirmInstall: options.confirmUpdateInstall,
+      ...(macSparkle ? { sparkle: macSparkle } : {})
     }),
     appAlertStore: new AppAlertStore(userDataPath),
     cloudBackupService: createCloudBackupFeature(

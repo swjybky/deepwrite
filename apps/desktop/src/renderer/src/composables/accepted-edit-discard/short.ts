@@ -1,5 +1,7 @@
 import { createScopedTranslator } from "../../i18n";
-import { createShortWorkspaceContentRevision } from "@deepwrite/contracts";
+// Runtime values come from the renderer subentry: the main entry pulls the
+// Zod schema graph into the startup graph (see the check-renderer-build guard).
+import { createShortWorkspaceContentRevision } from "@deepwrite/contracts/renderer";
 import type { AgentEditProposal } from "../../types/conversation";
 import type { ProposalCoordinatorContext } from "../proposal-coordinator/types";
 import { captureWorkspaceDocumentBaselines } from "../../utils/catalogSaveReconciliation";

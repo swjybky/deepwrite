@@ -995,6 +995,7 @@ const gracefulShutdown = createGracefulShutdown({
     );
     if (mainWindow && !mainWindow.isDestroyed()) revealMainWindow(mainWindow);
     quitting = false;
+    updateService?.sparkleInstallCancelled();
     externalRelay.cancelRestart();
     externalRestartPending = false;
     externalRestartForce = false;

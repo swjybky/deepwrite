@@ -1,6 +1,8 @@
 import { createScopedTranslator } from "../i18n";
 import { ref } from "vue";
-import { PROMPT_ATTACHMENT_MAX_ITEMS } from "@deepwrite/contracts";
+// Runtime values come from the renderer subentry: the main entry pulls the
+// Zod schema graph into the startup graph (see the check-renderer-build guard).
+import { PROMPT_ATTACHMENT_MAX_ITEMS } from "@deepwrite/contracts/renderer";
 import type { EditorTextReference } from "../types/conversation";
 
 const t = createScopedTranslator("workspace.pendingEditorReferences");

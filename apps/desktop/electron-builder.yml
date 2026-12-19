@@ -12,6 +12,10 @@ files:
 
 asar: true
 beforeBuild: ./scripts/electron-builder-before-build.cjs
+# macOS only: the electron-release-kit hook embeds Sparkle after packing and
+# bakes the update feed into Info.plist (key and URLs come from SPARKLE_* env
+# vars). The hook is a no-op on Windows/Linux.
+afterPack: electron-release-kit/after-pack
 
 extraMetadata:
   homepage: https://github.com/swjybky/deepwrite

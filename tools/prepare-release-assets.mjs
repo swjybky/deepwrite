@@ -35,7 +35,15 @@ function releaseGroups(version) {
         `${prefix}mac-${arch}-test.zip`,
         `${prefix}mac-${arch}-test.dmg`
       ],
-      blockmaps: [`${prefix}mac-${arch}-test.zip.blockmap`]
+      blockmaps: [`${prefix}mac-${arch}-test.zip.blockmap`],
+      // Sparkle feed and release notes: signed by `erk appcast` in the macOS
+      // packaging job, uploaded with the installers, and passed through to the
+      // release directory here. The appcast can only be produced on macOS
+      // (the command verifies the archive via codesign).
+      extras: [
+        `appcast-${arch}.xml`,
+        `release-notes-v${version}-mac-${arch}.md`
+      ]
     })),
     {
       id: "linux-x64",
@@ -110,7 +118,8 @@ export async function prepareReleaseAssets(input, output, version) {
     const required = [...group.installers, ...group.blockmaps, group.manifest];
     const allowed = new Set([
       ...required,
-      ...group.installers.map((name) => `${name}.blockmap`)
+      ...group.installers.map((name) => `${name}.blockmap`),
+      ...(group.extras ?? [])
     ]);
     if (required.some((name) => !names.includes(name))) {
       throw new Error(`缺少 ${group.id} 的安装包、blockmap 或更新清单。`);

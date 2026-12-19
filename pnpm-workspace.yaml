@@ -60,6 +60,10 @@ allowBuilds:
   "@google/genai": false
   protobufjs: false
 
+# electron-release-kit@1.9.0 is still inside the default minimumReleaseAge
+# window (24h); drop the entry once it is older (published 2026-12-19 04:08
+# UTC). A package may be listed once only (pnpm honors the first match):
+# replace the entry when bumping it, never append.
 minimumReleaseAgeExclude:
   - "@earendil-works/pi-agent-core@1.7.0"
   - "@earendil-works/pi-ai@1.7.0"
@@ -67,6 +71,7 @@ minimumReleaseAgeExclude:
   - "@earendil-works/pi-telemetry@1.7.0"
   - "@openai/codex-sdk@0.177.4"
   - "@openai/codex@0.177.4"
+  - electron-release-kit@1.9.0
 
 # DeepWrite uses the author's existing executables via explicit SDK paths.
 ignoredOptionalDependencies:

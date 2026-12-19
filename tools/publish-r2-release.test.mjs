@@ -339,4 +339,89 @@ describe("R2 release publication", () => {
   ])("rejects incomplete or unsafe config", (source) => {
     expect(() => readR2Config(source)).toThrow();
   });
+
+  it("activates the release appcast to the bucket root alongside the pointer", async () => {
+    const f = await fixture();
+    const appcast = "<rss>fixture appcast</rss>\n";
+    await writeFile(join(f.directory, "appcast-arm64.xml"), appcast);
+    const release = await loadR2Release(
+      f.directory,
+      f.manifestPath,
+      "v9.8.7",
+      config.publicUrl
+    );
+    await uploadR2Release(f.request, release);
+    expect(
+      f.puts.find((p) => p.key === "releases/v9.8.7/appcast-arm64.xml")
+    ).toMatchObject({ headers: { "content-type": "application/xml" } });
+    expect(await activateR2Release(f.request, release)).toBe(true);
+    const root = f.puts.find((p) => p.key === "appcast-arm64.xml");
+    expect(root).toMatchObject({
+      headers: {
+        "cache-control": "no-store",
+        "content-type": "application/xml"
+      }
+    });
+    expect(f.objects.get("appcast-arm64.xml").body.toString()).toBe(appcast);
+    expect(JSON.parse(f.objects.get("update.json").body).version).toBe("9.8.7");
+    // Rerunning activation is idempotent: overwriting the existing root
+    // appcast with identical content goes through if-match.
+    expect(await activateR2Release(f.request, release)).toBe(true);
+    const rootPuts = f.puts.filter((p) => p.key === "appcast-arm64.xml");
+    expect(rootPuts).toHaveLength(2);
+    expect(rootPuts[1].headers["if-match"]).toBe('"fixture-etag"');
+  });
+
+  it("activates both per-arch appcasts when one release carries arm64 and x64", async () => {
+    const f = await fixture();
+    const bodies = {
+      arm64: "<rss>fixture appcast arm64</rss>\n",
+      x64: "<rss>fixture appcast x64</rss>\n"
+    };
+    for (const [arch, body] of Object.entries(bodies)) {
+      await writeFile(join(f.directory, `appcast-${arch}.xml`), body);
+    }
+    const release = await loadR2Release(
+      f.directory,
+      f.manifestPath,
+      "v9.8.7",
+      config.publicUrl
+    );
+    await uploadR2Release(f.request, release);
+    for (const arch of Object.keys(bodies)) {
+      expect(
+        f.puts.find((p) => p.key === `releases/v9.8.7/appcast-${arch}.xml`)
+      ).toMatchObject({ headers: { "content-type": "application/xml" } });
+    }
+    expect(await activateR2Release(f.request, release)).toBe(true);
+    for (const [arch, body] of Object.entries(bodies)) {
+      expect(f.objects.get(`appcast-${arch}.xml`).body.toString()).toBe(body);
+      expect(f.puts.find((p) => p.key === `appcast-${arch}.xml`)).toMatchObject(
+        {
+          headers: {
+            "cache-control": "no-store",
+            "content-type": "application/xml"
+          }
+        }
+      );
+    }
+    // update.json is architecture-independent: both arches share one pointer.
+    expect(f.puts.filter((p) => p.key === "update.json")).toHaveLength(1);
+  });
+
+  it("rejects an appcast with an unsupported name or an oversized body", async () => {
+    const f = await fixture();
+    await writeFile(join(f.directory, "appcast-x86.xml"), "bad name");
+    await expect(
+      loadR2Release(f.directory, f.manifestPath, "v9.8.7", config.publicUrl)
+    ).rejects.toThrow("更新源文件名");
+    await rm(join(f.directory, "appcast-x86.xml"));
+    await writeFile(
+      join(f.directory, "appcast-arm64.xml"),
+      Buffer.alloc(1024 * 1024 + 1, "x")
+    );
+    await expect(
+      loadR2Release(f.directory, f.manifestPath, "v9.8.7", config.publicUrl)
+    ).rejects.toThrow("1 MiB");
+  });
 });

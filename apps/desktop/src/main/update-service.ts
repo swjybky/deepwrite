@@ -3,6 +3,7 @@ import {
   autoUpdater as nativeAutoUpdater,
   type ProgressInfo
 } from "electron-updater";
+import type { Sparkle } from "electron-release-kit/main";
 import {
   UPDATE_MANIFEST_URL,
   UpdateManifestSchema,
@@ -26,6 +27,11 @@ export interface UpdateServiceOptions {
   installMarkerPath: string;
   /** Resolves false when the user would rather not install yet. */
   confirmInstall(): Promise<boolean>;
+  /**
+   * macOS only: Sparkle then owns download, verification and install, and
+   * electron-updater is never driven. Absent on Windows and Linux.
+   */
+  sparkle?: Sparkle;
 }
 
 function errorMessage(error: unknown): string {
@@ -93,6 +99,7 @@ export class UpdateService {
         message: errorMessage(error)
       });
     });
+    if (options.sparkle) this.bindSparkleEvents(options.sparkle);
   }
 
   getState(): UpdateState {
@@ -177,6 +184,23 @@ export class UpdateService {
           ? "发现新版本，可以开始后台下载。"
           : "开发模式只能检查更新，请使用安装后的测试包验证下载和安装。"
       };
+      if (this.options.sparkle) {
+        // macOS: Sparkle downloads, verifies and installs, because Squirrel.Mac
+        // cannot install these builds. A build whose Sparkle failed to start
+        // offers the release page instead of falling back to electron-updater.
+        const packaged = app.isPackaged;
+        const usable = packaged && this.options.sparkle.available;
+        return this.replaceState({
+          ...availableState,
+          ...(!packaged ? { status: "unsupported" as const } : {}),
+          canDownload: usable,
+          message: !packaged
+            ? availableState.message
+            : usable
+              ? "发现新版本，点击下载后将在应用内下载并显示进度。"
+              : "此版本无法在应用内安装更新，请前往发布页手动下载。"
+        });
+      }
       if (!app.isPackaged) {
         return this.replaceState({ ...availableState, status: "unsupported" });
       }
@@ -236,6 +260,24 @@ export class UpdateService {
     if (!this.manifest || !this.state.canDownload) {
       throw new Error("请先检查更新，再开始下载。");
     }
+    if (this.options.sparkle) {
+      // Custom driver: start a Sparkle session; the found handler answers
+      // automatically to begin the download, progress is rendered in the
+      // in-app update dialog and no Sparkle native window ever appears.
+      if (!this.options.sparkle.checkForUpdates()) {
+        throw new Error("正在处理上一次更新检查，请稍后再试。");
+      }
+      return this.patchState({
+        status: "downloading",
+        percent: undefined,
+        transferred: undefined,
+        total: undefined,
+        bytesPerSecond: undefined,
+        canDownload: false,
+        canInstall: false,
+        message: "正在连接更新源并下载新版本…"
+      });
+    }
     this.patchState({
       status: "downloading",
       percent: 0,
@@ -285,7 +327,195 @@ export class UpdateService {
     return expected;
   }
 
+  /**
+   * Sparkle only: the app declined to quit, typically because a save was
+   * cancelled. The downloaded update still installs when the app next quits,
+   * so the user may also start again from here.
+   */
+  sparkleInstallCancelled(): void {
+    if (!this.options.sparkle || this.state.status !== "installing") return;
+    // No installer will start now.
+    this.discardInstallMarker();
+    this.patchState({
+      status: "available",
+      percent: undefined,
+      canDownload: true,
+      canInstall: false,
+      message: "已取消本次安装。新版本已经下载，下次退出应用时会自动安装。"
+    });
+  }
+
+  /**
+   * macOS only: map the events of the Sparkle custom driver onto the update
+   * state.
+   */
+  private bindSparkleEvents(sparkle: Sparkle): void {
+    // Custom driver: Sparkle shows no native window when an update is found.
+    // If the user already started a download (status=downloading), answer the
+    // pending question right away to begin it; otherwise (e.g. Sparkle's
+    // automatic check at startup) hold the question off, so an unclaimed
+    // acceptance cannot block the next user-initiated download session.
+    sparkle.on("found", (event) => {
+      if (this.state.status === "downloading") {
+        // installing: the previous install did not finish before the app
+        // quit. Accepting here would resume the install and quit at once, so
+        // it must not double as "start download"; surface the update as ready
+        // and wait for the user to click "restart and install".
+        if (event.stage === "installing") {
+          this.patchState({
+            status: "downloaded",
+            percent: 100,
+            latestVersion: event.version,
+            canDownload: false,
+            canInstall: true,
+            message: "新版本已就绪，可以安装并重启。"
+          });
+          return;
+        }
+        sparkle.acceptUpdate();
+        this.patchState({
+          status: "downloading",
+          percent: undefined,
+          transferred: undefined,
+          total: undefined,
+          bytesPerSecond: undefined,
+          canDownload: false,
+          canInstall: false,
+          message: "已找到新版本，正在下载…"
+        });
+        return;
+      }
+      sparkle.cancelUpdate();
+      this.patchState({
+        status: "available",
+        latestVersion: event.version,
+        canDownload: app.isPackaged && sparkle.available,
+        canInstall: false,
+        message: app.isPackaged
+          ? "发现新版本，可以开始下载。"
+          : "开发模式只能检查更新。"
+      });
+    });
+    sparkle.on("download-progress", (event) => {
+      if (this.state.status !== "downloading") return;
+      this.patchState({
+        status: "downloading",
+        percent: Math.max(0, Math.min(100, event.percent)),
+        transferred: event.receivedBytes,
+        total: event.expectedBytes || undefined,
+        canDownload: false,
+        canInstall: false
+      });
+    });
+    // After the download Sparkle moves on to extraction (reported as
+    // extraction-progress by the custom driver). Pin the bar at 100% to
+    // signal only the phase change, instead of jumping backwards.
+    sparkle.on("extraction-progress", () => {
+      if (this.state.status !== "downloading") return;
+      this.patchState({
+        status: "downloading",
+        percent: 100,
+        canDownload: false,
+        canInstall: false,
+        message: "正在解压更新包…"
+      });
+    });
+    // update.json already announced this update, but Sparkle's feed does not
+    // list it yet (the feed reaches the server a moment after update.json).
+    // Do not claim the app is up to date: keep the announcement and let the
+    // user try again.
+    sparkle.on("not-found", () => {
+      this.patchState({
+        status: "available",
+        percent: undefined,
+        canDownload: Boolean(this.manifest),
+        canInstall: false,
+        message: "更新还没准备好，请稍后再试。"
+      });
+    });
+    sparkle.on("downloaded", () => {
+      this.patchState({
+        status: "downloading",
+        percent: 100,
+        canDownload: false,
+        canInstall: false,
+        message: "新版本已下载，正在校验签名并解压…"
+      });
+    });
+    // Custom driver: signature verification and extraction are done; wait for
+    // the user to click "install and restart" (the install command becomes
+    // acceptUpdate()).
+    sparkle.on("ready-to-install", (event) => {
+      this.patchState({
+        status: "downloaded",
+        percent: 100,
+        latestVersion: event.version || this.state.latestVersion,
+        canDownload: false,
+        canInstall: true,
+        message: "新版本已就绪，可以安装并重启。"
+      });
+    });
+    // Synchronous bookkeeping only: Sparkle terminates the app right after.
+    sparkle.on("will-install", (event) => {
+      this.recordInstall(event.version);
+      this.patchState({
+        status: "installing",
+        canDownload: false,
+        canInstall: false,
+        message: "正在安全退出并准备安装，请稍候…"
+      });
+    });
+    sparkle.on("cycle-finished", (event) => {
+      // Only the app's own live session matters here. Sparkle also ends the
+      // cycle with an error after not-found, and an outcome the app has
+      // already rendered (nothing in the feed, a declined quit) must not be
+      // overwritten by it.
+      if (
+        !["downloading", "downloaded", "installing"].includes(this.state.status)
+      )
+        return;
+      if (event.message) {
+        if (this.state.status === "installing") {
+          // will-install ran but the installer failed to take over, so the
+          // app stays open and the failure is handled right here.
+          this.discardInstallMarker();
+        }
+        this.patchState({
+          status: "error",
+          canDownload: true,
+          canInstall: false,
+          message: event.signature
+            ? `更新包未通过签名校验，已拒绝安装。${event.message}`
+            : event.message
+        });
+        return;
+      }
+      if (this.state.status === "installing") return;
+      // The session was deferred or closed; nothing was installed, so
+      // return to the downloadable state.
+      this.patchState({
+        status: "available",
+        percent: undefined,
+        canDownload: true,
+        canInstall: false,
+        message: "发现新版本，可以开始下载。"
+      });
+    });
+  }
+
   async install(): Promise<void> {
+    if (this.options.sparkle) {
+      // Custom driver: the dialog's "install and restart" button lands here
+      // and answers the deferred ready-to-install question; the will-install
+      // event then takes over the installing state.
+      if (this.state.status !== "downloaded") {
+        throw new Error("更新尚未下载完成。");
+      }
+      if (!this.options.sparkle.acceptUpdate()) {
+        throw new Error("当前没有待安装的更新，请重新检查更新。");
+      }
+      return;
+    }
     if (this.state.status !== "downloaded") {
       throw new Error("更新尚未下载完成。");
     }
@@ -316,16 +546,32 @@ export class UpdateService {
     }
   }
 
+  /** Written just before the installer starts; the next app start reads it. */
+  private recordInstall(version: string): void {
+    try {
+      writeUpdateInstallMarker(this.options.installMarkerPath, version);
+    } catch {
+      console.warn("DeepWrite could not record the update being installed.");
+    }
+  }
+
+  /**
+   * Sparkle only: the install was called off or failed while the app is still
+   * running, so the failure is already known and the marker would only read
+   * as news of it at the next launch.
+   */
+  private discardInstallMarker(): void {
+    try {
+      takeUpdateInstallMarker(this.options.installMarkerPath);
+    } catch {
+      // A missing marker is fine.
+    }
+  }
+
   quitAndInstall(): void {
+    if (this.options.sparkle) return;
     if (this.state.latestVersion) {
-      try {
-        writeUpdateInstallMarker(
-          this.options.installMarkerPath,
-          this.state.latestVersion
-        );
-      } catch {
-        console.warn("DeepWrite could not record the update being installed.");
-      }
+      this.recordInstall(this.state.latestVersion);
     }
     autoUpdater.quitAndInstall(false, true);
   }

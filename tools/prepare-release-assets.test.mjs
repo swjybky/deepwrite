@@ -236,6 +236,30 @@ describe("release asset preparation", () => {
     expect(await readdir(output)).toEqual([]);
   });
 
+  it("passes Sparkle appcast and release notes through for mac groups", async () => {
+    const { input, output } = await fixture();
+    for (const arch of ["x64", "arm64"]) {
+      const dir = join(input, `installers-mac-${arch}`);
+      await writeFile(join(dir, `appcast-${arch}.xml`), `<rss>${arch}</rss>`);
+      await writeFile(
+        join(dir, `release-notes-v${version}-mac-${arch}.md`),
+        `# DeepWrite ${version}\n\n${arch}\n`
+      );
+      await writeFile(join(dir, "appcast-x86.xml"), "<rss>bad</rss>");
+    }
+    await expect(prepareReleaseAssets(input, output, version)).rejects.toThrow(
+      "意外的 Release 文件"
+    );
+    for (const arch of ["x64", "arm64"]) {
+      await rm(join(input, `installers-mac-${arch}`, "appcast-x86.xml"));
+    }
+    const names = await prepareReleaseAssets(input, output, version);
+    for (const arch of ["x64", "arm64"]) {
+      expect(names).toContain(`appcast-${arch}.xml`);
+      expect(names).toContain(`release-notes-v${version}-mac-${arch}.md`);
+    }
+  });
+
   it("requires blockmaps and all platform artifacts", async () => {
     const { input, output } = await fixture();
     await rm(

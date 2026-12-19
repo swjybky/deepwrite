@@ -18,7 +18,11 @@ const yaml = createRequire(desktopRequire.resolve("electron-builder"))(
 );
 const immutableCache = "public, max-age=31536000, immutable";
 const pointerCache = "no-store";
+const appcastCache = "no-store";
 const isUpdateManifest = (file) => /^latest.*\.yml$/.test(file.name);
+// Sparkle only reads these two per-arch files at the bucket root.
+const isR2AppcastFile = (name) => /^appcast-(arm64|x64)\.xml$/.test(name);
+const appcastMaxBytes = 1024 * 1024;
 
 export function readR2Config(source) {
   let config;
@@ -132,6 +136,20 @@ export async function loadR2Release(directory, manifestPath, tag, publicUrl) {
   }
   const metadata = files.filter(isUpdateManifest);
   if (!metadata.length) throw new Error("R2 发布目录缺少更新清单。");
+  // Appcasts are activated at the bucket root as update feeds: reject the
+  // whole release on an unexpected name or size rather than publishing
+  // something wrong where Sparkle reads it.
+  for (const file of files) {
+    if (!file.name.startsWith("appcast-") || isR2AppcastFile(file.name))
+      continue;
+    throw new Error(
+      `R2 发布目录包含不支持的更新源文件名：${file.name}（只允许 appcast-arm64.xml / appcast-x64.xml）。`
+    );
+  }
+  for (const file of files.filter((entry) => isR2AppcastFile(entry.name))) {
+    if (file.size > appcastMaxBytes)
+      throw new Error(`R2 更新源文件超过 1 MiB：${file.name}。`);
+  }
   for (const file of metadata) {
     const info = yaml.load(await readFile(file.path, "utf8"));
     if (info?.version !== manifest.version || !info.files?.length)
@@ -168,7 +186,9 @@ export async function uploadR2Release(request, release) {
         "cache-control": immutableCache,
         "content-type": file.name.endsWith(".yml")
           ? "text/yaml"
-          : "application/octet-stream",
+          : file.name.endsWith(".xml")
+            ? "application/xml"
+            : "application/octet-stream",
         "x-amz-meta-sha256": file.sha256
       }
     });
@@ -217,6 +237,44 @@ export async function activateR2Release(request, release) {
     throw new Error(
       `更新 R2 版本指针失败（HTTP ${response.status}）；可重跑激活步骤。`
     );
+  // Sparkle reads appcast-<arch>.xml at the bucket root (the update pointer
+  // next to update.json). Like update.json it must be visible immediately
+  // after activation and change with the activated version, so it also uses
+  // no-store instead of the immutable cache. The writes happen after the
+  // pointer update succeeds: on failure simply rerun activation; pointer
+  // writes are idempotent (same version rewrites the same content).
+  for (const file of release.files.filter((entry) =>
+    isR2AppcastFile(entry.name)
+  )) {
+    const current = await request("GET", file.name);
+    let appcastCondition = { "if-none-match": "*" };
+    if (current.ok) {
+      const etag = current.headers.get("etag");
+      if (!etag)
+        throw new Error(`R2 当前更新源缺少 ETag，拒绝覆盖：${file.name}。`);
+      appcastCondition = { "if-match": etag };
+    } else if (current.status !== 404)
+      throw new Error(
+        `读取 R2 当前更新源失败（HTTP ${current.status}）：${file.name}。`
+      );
+    const appcastResponse = await request("PUT", file.name, {
+      body: createReadStream(file.path),
+      size: file.size,
+      sha256: file.sha256,
+      headers: {
+        ...appcastCondition,
+        "cache-control": appcastCache,
+        "content-type": "application/xml",
+        "x-amz-meta-sha256": file.sha256
+      }
+    });
+    if (!appcastResponse.ok)
+      throw new Error(
+        `激活 R2 更新源失败（HTTP ${appcastResponse.status}）：${file.name}；可重跑激活步骤。`
+      );
+    if (!(await inspectRemote(request, file.name, file)))
+      throw new Error(`R2 更新源上传后不存在：${file.name}。`);
+  }
   const storage = await cleanupR2Storage(request);
   console.log(
     `R2_STORAGE_OK bytes=${storage.bytes} deleted=${storage.deleted}`

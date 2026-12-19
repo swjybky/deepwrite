@@ -32,7 +32,7 @@ import {
 } from "vue";
 import { storeToRefs } from "pinia";
 import type { GeneralPermissionMode } from "@deepwrite/contracts";
-import { createShortWorkspaceContentRevision } from "@deepwrite/contracts";
+import { createShortWorkspaceContentRevision } from "@deepwrite/contracts/renderer";
 import { mysteryDocumentExistsInManifest } from "@deepwrite/contracts/renderer";
 import type {
   BookTransferAction,

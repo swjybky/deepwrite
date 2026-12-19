@@ -14,7 +14,7 @@ import {
   type LongBookSummary,
   type LongWorkspaceIndexSnapshot,
   type LongWorkspaceRuntimeContext
-} from "@deepwrite/contracts";
+} from "@deepwrite/contracts/renderer";
 import { isLongStructureEnabled } from "@deepwrite/contracts/renderer";
 import { computed, shallowRef, type ComputedRef, type Ref } from "vue";
 import type {

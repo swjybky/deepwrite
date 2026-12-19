@@ -681,6 +681,10 @@ export {
 export * from "./book-images";
 export * from "./work-graphs";
 export * from "./builtin-workspace-skills";
+// Zero-Zod tool-detail validation for the startup chain: a shallow mirror of
+// WorkGraphToolDetailsSchema; deep validation still happens at the
+// main-process command boundary (keeps the renderer startup graph Zod-free).
+export { parseWorkGraphToolDetails } from "./work-graphs-check";
 
 export type * from "./mystery";
 export type * from "./local-backup";
