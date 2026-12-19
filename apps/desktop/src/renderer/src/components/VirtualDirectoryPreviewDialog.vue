@@ -3,7 +3,7 @@ import { shallowRef } from "vue";
 import type { VirtualDirectoryBookPreview } from "@deepwrite/contracts";
 import VirtualDirectoryDialog from "./VirtualDirectoryDialog.vue";
 import { vdirT as t } from "./virtualDirectoryLabels";
-import { openBookFolder, copyPrompt } from "../stores/virtualDirectoryStore";
+import { openBookFolder } from "../stores/virtualDirectoryStore";
 const props = defineProps<{ preview: VirtualDirectoryBookPreview }>();
 const emit = defineEmits<{ close: [] }>();
 const selected = shallowRef(props.preview.groups[0]?.files[0]);
@@ -56,17 +56,10 @@ const selected = shallowRef(props.preview.groups[0]?.files[0]);
     <template #actions>
       <button
         type="button"
-        class="dialog-secondary-button"
+        class="dialog-primary-button"
         @click="openBookFolder(preview.bookId)"
       >
         {{ t("open") }}
-      </button>
-      <button
-        type="button"
-        class="dialog-primary-button"
-        @click="copyPrompt(preview.bookId)"
-      >
-        {{ t("copy") }}
       </button>
     </template>
   </VirtualDirectoryDialog>

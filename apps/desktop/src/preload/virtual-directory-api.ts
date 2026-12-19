@@ -28,7 +28,5 @@ export const virtualDirectory: VirtualDirectoryApi = {
       resolution
     }),
   resumeBookSync: (bookId) =>
-    callCommand("virtualDirectory.resumeBookSync", { bookId }),
-  buildPrompt: (bookId) =>
-    callCommand("virtualDirectory.buildPrompt", { bookId })
+    callCommand("virtualDirectory.resumeBookSync", { bookId })
 };

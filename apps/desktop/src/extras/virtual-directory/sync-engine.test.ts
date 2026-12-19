@@ -472,13 +472,6 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
     expect(guide).toContain("agent status RUN_ID");
     expect(guide).toContain("agent stop RUN_ID");
     for (const text of [
-      await service.run(
-        createEnvelope(
-          "virtualDirectory.buildPrompt",
-          { bookId },
-          { id: "prompt" }
-        ) as VirtualDirectoryCommand
-      ),
       await folder.read("AGENTS.md"),
       await folder.read("GEMINI.md"),
       await folder.read(".agents/skills/deepwrite-bridge/SKILL.md"),

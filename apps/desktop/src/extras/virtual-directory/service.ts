@@ -28,7 +28,6 @@ import {
   missing,
   type DirectoryLimits
 } from "./path-guard";
-import { writingWorkflow } from "./templates";
 import {
   longPlotStructurePath,
   projectBook,
@@ -471,15 +470,6 @@ export class VirtualDirectoryService {
       if (type === "virtualDirectory.openRootFolder") return this.root;
       if (type === "virtualDirectory.openBookFolder")
         return join(this.root, entry!.folderName);
-      if (type === "virtualDirectory.buildPrompt")
-        return (
-          "Read GEMINI.md and book/CONTEXT.md in " +
-          join(this.root, entry!.folderName) +
-          ". Write only for " +
-          this.book(entry!).title +
-          ". Follow active/_bindings.json and TOOLS.md. Bindings and shared resources are read-only. " +
-          writingWorkflow
-        );
       if (type === "virtualDirectory.previewBook") {
         const book = this.book(entry!);
         return previewBookTree(

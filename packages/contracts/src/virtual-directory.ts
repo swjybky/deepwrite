@@ -148,8 +148,7 @@ export const VirtualDirectoryCommandSchemas = [
     "virtualDirectory.resolveConflict",
     book.extend({ conflictId: text, resolution })
   ),
-  command("virtualDirectory.resumeBookSync", book),
-  command("virtualDirectory.buildPrompt", book)
+  command("virtualDirectory.resumeBookSync", book)
 ] as const;
 export type VirtualDirectoryCommand = z.infer<
   (typeof VirtualDirectoryCommandSchemas)[number]
@@ -179,5 +178,4 @@ export interface VirtualDirectoryApi {
     resolution: "keep-truth" | "use-local"
   ): Snapshot;
   resumeBookSync(bookId: string): Snapshot;
-  buildPrompt(bookId: string): Promise<string>;
 }

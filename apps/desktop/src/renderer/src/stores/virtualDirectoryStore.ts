@@ -91,8 +91,3 @@ export const resolveConflict = async (
 };
 export const resumeBookSync = (id: string) =>
   change(() => api().resumeBookSync(id));
-export const copyPrompt = (id: string) =>
-  request(async () => {
-    await navigator.clipboard.writeText(await api().buildPrompt(id));
-    uiMessage.success(t("copied"));
-  });

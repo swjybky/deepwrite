@@ -30,7 +30,16 @@ it("defaults to no mappings, includes unbound assets and locks the folder name",
     ).toBe(false);
 });
 it("registers all directory commands and rejects invalid conflict resolutions", () => {
-  expect(VirtualDirectoryCommandSchemas).toHaveLength(16);
+  expect(VirtualDirectoryCommandSchemas).toHaveLength(15);
+  expect(
+    CommandEnvelopeSchema.safeParse(
+      createEnvelope(
+        "virtualDirectory.buildPrompt",
+        { bookId: "a" },
+        { id: "test" }
+      )
+    ).success
+  ).toBe(false);
   const cmd = createEnvelope(
     "virtualDirectory.resolveConflict",
     { bookId: "a", conflictId: "c", resolution: "keep-truth" },

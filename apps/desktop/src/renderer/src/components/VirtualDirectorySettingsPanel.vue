@@ -14,7 +14,6 @@ import {
   openRootFolder,
   resetRootPath,
   openBookFolder,
-  copyPrompt,
   previewBook,
   syncBook,
   removeBook,
@@ -205,14 +204,6 @@ onBeforeUnmount(() => {
                 @click="openBookFolder(b.bookId)"
               >
                 {{ t("open") }}
-              </button>
-
-              <button
-                type="button"
-                class="dialog-secondary-button"
-                @click="copyPrompt(b.bookId)"
-              >
-                {{ t("copy") }}
               </button>
 
               <button
