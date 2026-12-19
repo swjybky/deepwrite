@@ -4,6 +4,7 @@
 // the IPC command boundary in the main process; this check only decides whether
 // a tool payload looks like graph tool details so the conversation card can
 // render and settle it.
+import { isRecord } from "@deepwrite/shared";
 import type { WorkGraphToolDetails } from "./work-graphs";
 
 const TOOL_DETAIL_KINDS = [
@@ -11,10 +12,6 @@ const TOOL_DETAIL_KINDS = [
   "work-graph-patch-proposal"
 ] as const;
 const PROJECT_TYPES = ["short", "script", "long", "mystery"] as const;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
