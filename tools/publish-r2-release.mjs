@@ -20,7 +20,7 @@ const immutableCache = "public, max-age=31536000, immutable";
 const pointerCache = "no-store";
 const appcastCache = "no-store";
 const isUpdateManifest = (file) => /^latest.*\.yml$/.test(file.name);
-// Sparkle 的更新清单只认这两个架构的根路径文件。
+// Sparkle only reads these two per-arch files at the bucket root.
 const isR2AppcastFile = (name) => /^appcast-(arm64|x64)\.xml$/.test(name);
 const appcastMaxBytes = 1024 * 1024;
 
@@ -136,8 +136,9 @@ export async function loadR2Release(directory, manifestPath, tag, publicUrl) {
   }
   const metadata = files.filter(isUpdateManifest);
   if (!metadata.length) throw new Error("R2 发布目录缺少更新清单。");
-  // appcast 是要激活到桶根路径的更新源：名字或大小异常的文件宁可拒绝整次发布，
-  // 也不能把错的东西放到 Sparkle 读取的位置。
+  // Appcasts are activated at the bucket root as update feeds: reject the
+  // whole release on an unexpected name or size rather than publishing
+  // something wrong where Sparkle reads it.
   for (const file of files) {
     if (!file.name.startsWith("appcast-") || isR2AppcastFile(file.name))
       continue;
@@ -236,10 +237,12 @@ export async function activateR2Release(request, release) {
     throw new Error(
       `更新 R2 版本指针失败（HTTP ${response.status}）；可重跑激活步骤。`
     );
-  // Sparkle 读的是桶根路径的 appcast-<arch>.xml（与 update.json 同级的版本指针）。
-  // 它和 update.json 一样在激活后必须立即可见、内容随激活版本变化，所以同样用
-  // no-store 而不是不可变缓存。写入放在指针更新成功之后：失败时重跑激活即可，
-  // 指针写入是幂等的（同版本重写同内容）。
+  // Sparkle reads appcast-<arch>.xml at the bucket root (the update pointer
+  // next to update.json). Like update.json it must be visible immediately
+  // after activation and change with the activated version, so it also uses
+  // no-store instead of the immutable cache. The writes happen after the
+  // pointer update succeeds: on failure simply rerun activation; pointer
+  // writes are idempotent (same version rewrites the same content).
   for (const file of release.files.filter((entry) =>
     isR2AppcastFile(entry.name)
   )) {

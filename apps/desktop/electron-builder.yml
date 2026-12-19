@@ -12,8 +12,9 @@ files:
 
 asar: true
 beforeBuild: ./scripts/electron-builder-before-build.cjs
-# macOS 专用：打包后由 electron-release-kit 的钩子嵌入 Sparkle，并把更新源地址烙进
-# Info.plist（公钥与地址来自 SPARKLE_* 环境变量）。Win/Linux 上该钩子是空操作。
+# macOS only: the electron-release-kit hook embeds Sparkle after packing and
+# bakes the update feed into Info.plist (key and URLs come from SPARKLE_* env
+# vars). The hook is a no-op on Windows/Linux.
 afterPack: electron-release-kit/after-pack
 
 extraMetadata:

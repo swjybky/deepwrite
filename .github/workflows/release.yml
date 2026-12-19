@@ -168,8 +168,10 @@ jobs:
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
       NODE_OPTIONS: --max-old-space-size=${{ matrix.heap }}
       DEEPWRITE_REQUIRE_RELEASE_CONFIG: "1"
-      # macOS 专用（electron-release-kit 的打包钩子需要）：公钥来自仓库 Variables，更新源与
-      # 下载基址固定为发布域名；私钥只给签名步（见下面 appcast 步骤的 env）。Win/Linux 打包任务忽略这些变量。
+      # macOS only (required by the electron-release-kit packaging hook): the
+      # public key comes from a repo Variable, and the feed/download URLs are
+      # pinned to the release domain. The private key is only exposed to the
+      # signing step below. Win/Linux packaging jobs ignore these variables.
       SPARKLE_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
       SPARKLE_FEED_URL: "https://update.deepwrite.download/appcast-<arch>.xml"
       SPARKLE_DOWNLOAD_URL: "https://update.deepwrite.download/releases"

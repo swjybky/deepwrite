@@ -364,7 +364,8 @@ describe("R2 release publication", () => {
     });
     expect(f.objects.get("appcast-arm64.xml").body.toString()).toBe(appcast);
     expect(JSON.parse(f.objects.get("update.json").body).version).toBe("9.8.7");
-    // 重跑激活是幂等的：同内容覆盖已存在的根路径 appcast 走 if-match。
+    // Rerunning activation is idempotent: overwriting the existing root
+    // appcast with identical content goes through if-match.
     expect(await activateR2Release(f.request, release)).toBe(true);
     const rootPuts = f.puts.filter((p) => p.key === "appcast-arm64.xml");
     expect(rootPuts).toHaveLength(2);
@@ -404,7 +405,7 @@ describe("R2 release publication", () => {
         }
       );
     }
-    // update.json 与架构无关：两个架构共用一份。
+    // update.json is architecture-independent: both arches share one pointer.
     expect(f.puts.filter((p) => p.key === "update.json")).toHaveLength(1);
   });
 

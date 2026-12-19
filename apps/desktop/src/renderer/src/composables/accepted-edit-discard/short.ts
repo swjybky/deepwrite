@@ -1,5 +1,6 @@
 import { createScopedTranslator } from "../../i18n";
-// 从 renderer 子入口取运行时值：主入口会把 Zod schema 图拽进启动图（见 check-renderer-build 守卫）。
+// Runtime values come from the renderer subentry: the main entry pulls the
+// Zod schema graph into the startup graph (see the check-renderer-build guard).
 import { createShortWorkspaceContentRevision } from "@deepwrite/contracts/renderer";
 import type { AgentEditProposal } from "../../types/conversation";
 import type { ProposalCoordinatorContext } from "../proposal-coordinator/types";

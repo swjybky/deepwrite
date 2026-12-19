@@ -12,7 +12,8 @@ export function parseGraphApproval(value: unknown): GraphApproval | undefined {
     !value.toolCallId
   )
     return;
-  // 零 Zod 浅层校验：保持 Renderer 启动图无 Zod 运行时（深度校验在主进程命令边界）。
+  // Zero-Zod shallow check: keeps the renderer startup graph free of the Zod
+  // runtime (deep validation happens at the main-process command boundary).
   const details = parseWorkGraphToolDetails(value.details);
   if (!details) return;
   const graphId =

@@ -36,9 +36,10 @@ function releaseGroups(version) {
         `${prefix}mac-${arch}-test.dmg`
       ],
       blockmaps: [`${prefix}mac-${arch}-test.zip.blockmap`],
-      // Sparkle 更新源与发布说明：在 macOS 打包任务里由 `erk appcast` 签名生成，随附件
-      // 一起上传，这里放行并透传到发布目录。appcast 必须在 macOS 上生成（命令要调
-      // codesign 校验更新包）。
+      // Sparkle feed and release notes: signed by `erk appcast` in the macOS
+      // packaging job, uploaded with the installers, and passed through to the
+      // release directory here. The appcast can only be produced on macOS
+      // (the command verifies the archive via codesign).
       extras: [
         `appcast-${arch}.xml`,
         `release-notes-v${version}-mac-${arch}.md`
