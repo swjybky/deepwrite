@@ -816,6 +816,22 @@ async function handleCatalogCommand(
       };
     }
     if (command.type === "catalog.moveLibraryEntry") {
+      const { managementScope, domain, sourceLibraryId, targetLibraryId } =
+        command.payload;
+      if (managementScope) {
+        const service = new LibraryManagementService(
+          catalogStore,
+          longWorkspaceService,
+          mysteryWorkspaceService
+        );
+        await service.assertWritable(managementScope, domain, sourceLibraryId);
+        if (sourceLibraryId !== targetLibraryId)
+          await service.assertWritable(
+            managementScope,
+            domain,
+            targetLibraryId
+          );
+      }
       return {
         status: "accepted",
         requestId: command.id,

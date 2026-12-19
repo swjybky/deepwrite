@@ -31,14 +31,16 @@ description: 通过 DeepWrite 的 Gemini APP 书籍同步功能协助作者构�
 
 例如，作者说“让这段争吵更有张力”。如果本书绑定的对白技能要求用动作表现情绪，就把“他很生气地说：‘你走吧。’”改成“他把钥匙推回桌对面。‘你走吧。’”。保留原有事件和人物关系，不额外安排剧情转折。
 
-## 新增素材与技能
+## 管理素材与技能
 
 通过本书的 `python3 tools/dw.py` 操作。先查 `library/_catalog.json` 和 `active/_bindings.json`，优先复用合适的库。
 
 - 用 `library create --domain material --title "地理设定"` 新建素材库，或用 `library create --domain skill --title "对白技巧"` 新建技能库。新库自动绑定到当前书。已有库用 `library bind --library-id ID` 追加绑定，保留其他绑定。
-- 用 `library create-entry --library-id ID --title "条目标题" --content-file 文件` 向已绑定的非内置库新增完整条目。共享库新增的内容也会对使用它的其他书可见。不能直接改写映射文件、覆盖或删除已有条目。
-- 确认 `syncFlushed` 为真，再按 `virtualPath` 核对 `active/` 下的文件。新技能还会同步到 `.agents/skills/`。同步失败先查库和绑定，已有库用 ID 绑定，避免重复创建。
-- 作者要求创建团队或 DW 预设时，明确提醒作者前往 DeepWrite 客户端创建。Gemini APP 书籍同步功能不能创建、修改或绑定团队和预设。
+- 用 `library unbind --library-id ID` 仅解除当前书与该库的关联。核对 `active/_bindings.json`、本书的活跃映射及对应技能目录。库和条目继续保留，其他书的绑定不变。
+- 用 `library update` 修改已绑定库的名称、简介、标签或分类。用 `library duplicate` 复制并绑定副本。内置库只读，需先复制才能自定义。
+- 用 `library create-entry --library-id ID --title "条目标题" --content-file 文件` 新增条目。用 `library get` 查条目 ID，修改前用 `library read-entry` 读完全文，再用 `library write-entry` 传入原版本 `--base-revision` 和完整内容。遇到版本冲突先重读核对。改名、复制和移动分别用 `rename-entry`、`duplicate-entry`、`move-entry`。移动的两端必须是本书已绑定的同类库。
+- 修改共享库会影响所有使用该库的书。操作参数见 `TOOLS.md`。确认 `syncFlushed` 为真，再按 `virtualPath` 核对结果。已绑定技能也同步到 `.agents/skills/`。不要直接改写资源映射文件。
+- 不支持删除库或条目，也不支持团队或 DW 预设操作。收到这类请求时提醒作者前往 DeepWrite 客户端处理，不能擅自将删除改成解绑。
 
 ## 按作者的意图协作
 
@@ -51,6 +53,6 @@ description: 通过 DeepWrite 的 Gemini APP 书籍同步功能协助作者构�
 
 只要求建议、示例或试写时，在对话中交付。作者明确要求写入或修改原稿时，先核对目标和最新内容，再通过当前作品允许的方式完成。目标不清楚时，先问清需要改哪一处。
 
-只修改本作允许编辑的文稿、结构和写作上下文。新增素材和技能时按上面的步骤操作。仅在作者明确要求时调用 DeepWrite 内置写作智能体，运行期间避免同时改稿。遇到同步冲突时保留双方内容，交由作者选择。
+只修改本作允许编辑的文稿、结构和写作上下文。管理素材和技能时按上面的步骤操作。仅在作者明确要求时调用 DeepWrite 内置写作智能体，运行期间避免同时改稿。遇到同步冲突时保留双方内容，交由作者选择。
 
 完成后简要说明改动位置和内容。写入后重新核对原稿，明确区分对话草稿、已写入的修改和已确认同步的结果。

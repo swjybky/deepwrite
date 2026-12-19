@@ -72,6 +72,13 @@ function mappedResultPath(
       libraryId: string;
       entryId?: string;
     };
+    if (tool === "unbind_library") {
+      const remains = engine.files.some(
+        (file) =>
+          file.path.startsWith("active/") && file.libraryId === libraryId
+      );
+      return remains ? undefined : "active/_bindings.json";
+    }
     return engine.files.find(
       (file) =>
         file.path.startsWith("active/") &&

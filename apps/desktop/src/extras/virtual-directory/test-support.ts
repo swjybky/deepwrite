@@ -49,6 +49,12 @@ export async function fixture() {
           ...command.payload,
           parentDirectory: parent
         });
+      case "catalog.moveLibraryEntry":
+        return store.moveLibraryEntry(command.payload);
+      case "catalog.updateLibrary":
+        return store.updateLibrary(command.payload);
+      case "catalog.duplicateProject":
+        return store.duplicateProject(command.payload);
       case "catalog.createLibraryEntry":
         return store.createLibraryEntry(command.payload);
       case "catalog.updateBook":

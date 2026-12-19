@@ -734,6 +734,7 @@ export type RemoveLibraryEntryResult = z.infer<
 >;
 
 export const MoveLibraryEntryInputSchema = z.object({
+  managementScope: LibraryManagementScopeSchema.optional(),
   domain: CatalogLibraryProjectDomainSchema,
   sourceLibraryId: CatalogIdSchema,
   targetLibraryId: CatalogIdSchema,

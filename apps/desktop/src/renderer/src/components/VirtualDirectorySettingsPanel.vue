@@ -53,7 +53,15 @@ function label(value: string) {
     case "write":
     case "broadcast":
     case "create_bound_library":
+    case "list_libraries":
+    case "get_library":
+    case "read_entry":
     case "bind_library":
+    case "unbind_library":
+    case "update_bound_library":
+    case "duplicate_bound_library":
+    case "write_bound_entry":
+    case "manage_bound_entry":
     case "create_bound_entry":
       return t(value);
     case "conflict":

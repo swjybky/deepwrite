@@ -75,13 +75,7 @@ it("scopes work, agent and shared tools independently of the server toggle", asy
       call("read_entry", { libraryId: bookId, entryId: "x" }, bookId)
     ).rejects.toThrow();
     const trash = createTrashStore({ directory: () => f.root });
-    for (const tool of [
-      "list_libraries",
-      "get_library",
-      "read_entry",
-      "list_agent_teams",
-      "list_presets"
-    ]) {
+    for (const tool of ["list_libraries", "get_library", "read_entry"]) {
       expect(virtualDirectoryTools).toContain(tool);
       expect(
         await callScopedTool(tool, {}, bookId, trash, async (name) => ({
@@ -95,6 +89,8 @@ it("scopes work, agent and shared tools independently of the server toggle", asy
       "write_entry",
       "manage_entry",
       "manage_library",
+      "list_agent_teams",
+      "list_presets",
       "save_agent_team",
       "manage_agent_team",
       "manage_team_preset_member",
@@ -489,6 +485,9 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
       for (const argv of [
         ["bindings", "set-team", "team"],
         ["library", "delete"],
+        ["library", "delete-entry"],
+        ["bindings", "unbind-team", "team"],
+        ["preset", "list"],
         ["team", "create"],
         ["preset", "create"],
         ["preset", "save"],
@@ -501,7 +500,7 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
         ).rejects.toMatchObject({
           code: 1,
           stderr: expect.stringMatching(
-            /DeepWrite 客户端|Only library|unavailable/u
+            /DeepWrite 客户端|不支持删除|unavailable/u
           )
         });
       }

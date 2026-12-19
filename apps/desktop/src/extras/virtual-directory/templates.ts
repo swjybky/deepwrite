@@ -1,7 +1,7 @@
 import { virtualDirectoryTools } from "../external-control/virtual-directory-scope";
 import cli from "./cli/dw.py?raw";
 import { json, type Book, type ProjectionFile } from "./projection";
-const libraryWorkflow = `Use dw.py library create to create and bind a material or skill library, library bind to attach an existing one, and library create-entry to add to a bound non-built-in library. See TOOLS.md. Mapped resource files are read-only. If asked to create a team or DW preset, tell the user to do it in the DeepWrite client.`;
+const libraryWorkflow = `Manage material and skill libraries through dw.py as described in TOOLS.md. Use library bind or library unbind to change this book's bindings. Use library create-entry or library write-entry for content. Mapped resource files are read-only. Never delete a library or entry. For team or DW preset operations, direct the user to the DeepWrite client.`;
 const writingWorkflow = `Write directly in this book by default. Use the mapped files in book/_meta.json. Disabled stages are not mapped. For a requested new plot stage or long-form plot item, use dw.py create-item as described in TOOLS.md before writing or delegating. Never invent file paths. Only start DeepWrite's built-in writing agent if the user explicitly requests it. Follow TOOLS.md to run it, monitor the run ID, review the reply and saved manuscript, and stop it if needed. Never edit the manuscript in parallel with a running task.`;
 const guide = `# DeepWrite CLI
 python3 tools/dw.py status | info | tools
@@ -16,9 +16,16 @@ manage-doc --action rename|move|delete --document-id ID [--title TITLE]
 long-structure preview|apply|restore --json '{...}'
 bindings list
 library create --domain material|skill --title TITLE [--kind KIND]
-library bind --library-id ID
+library list
+library get --library-id ID
+library bind|unbind|duplicate --library-id ID
+library update --library-id ID [--title TITLE] [--overview TEXT] [--custom-tag TAG] [--kind KIND]
 library create-entry --library-id ID --title TITLE --content-file FILE [--stage-id STAGE]
-preset list
+library read-entry --library-id ID --entry-id ENTRY
+library write-entry --library-id ID --entry-id ENTRY --base-revision REV --content-file FILE
+library rename-entry --library-id ID --entry-id ENTRY --title TITLE
+library duplicate-entry --library-id ID --entry-id ENTRY
+library move-entry --library-id ID --entry-id ENTRY --target-library-id ID [--stage-id STAGE] [--before-entry-id ENTRY]
 run-agent --prompt TEXT [--mode normal|team] [--new-conversation | --session-id ID] [--wait]
 agent status|wait|stop RUN_ID
 trash list | restore ID
@@ -27,8 +34,10 @@ call TOOL --json '{...}'
 ## Material and skill libraries
 ${libraryWorkflow}
 Check library/_catalog.json and active/_bindings.json first. Binding adds to this book without replacing its other libraries or teams. Use the libraryId returned by create or bind. Material kinds are character, gimmick, plot, draft and other (default). Skill kinds are general (default), plot, style and other.
-For a new entry supply the complete text with --content-file or --content. Entries added to a shared library will also be visible to its other users. Existing entries cannot be changed or deleted here.
-After syncFlushed is true, inspect virtualPath in active/materials/ or active/skills/. Bound skills also appear in .agents/skills/. If sync fails, check bindings and entries before retrying. If a library was created but binding failed, bind its ID instead of creating another library.
+Create and duplicate automatically bind the new library. Bind before editing. Duplicate built-in libraries before customizing them. Shared library changes affect every book that uses the library. Move only between bound libraries of the same domain.
+Use library get to find entry IDs. Read the entire entry before editing (follow nextOffset via call read_entry --json for more pages). Use its revision as --base-revision and supply the full text with --content-file or --content. If stale, read again and reconcile.
+Unbinding only removes this book's link and active copies, including native skills. Verify active/_bindings.json. The original library and its entries remain available. Never use unbind as a substitute for a deletion request.
+After syncFlushed is true, inspect the returned virtualPath. Bound skills also appear in .agents/skills/. If sync fails, check bindings and entries before retrying. If a library was created but binding failed, bind its ID instead of creating another library.
 
 ## Creating plot items
 Run python3 tools/dw.py create-item from this book's folder. Use virtualPath after syncFlushed is true. If sync fails, check the book and sync again before retrying creation.
@@ -48,7 +57,7 @@ Run these commands from this book's folder. The desktop window opens this book.
 6. On completed, compare reply and changes against the actual text in book/ or read_document. On failed, interrupted or stopped, check error and any saved work before deciding what remains. Never replay a task blindly. Continue an authorized task with "run-agent --session-id ID --prompt TEXT".
 
 ## Scope
-Edit this book's documents, structure and writing context. Use the library commands above for additions. Teams, DW presets and their bindings are read-only. Renaming, reordering or deleting shared plot stages requires DeepWrite.
+Edit this book's documents, structure and writing context. Use the library commands above for materials and skills. Team and DW preset management is unavailable. Renaming, reordering or deleting shared plot stages requires DeepWrite.
 Trash only covers this book's sections.
 `;
 export function templates(
@@ -63,7 +72,7 @@ Use active/_bindings.json, active/skills/, .agents/skills/, active/materials/_in
 Use the current bindings in active/_bindings.json. See library/_catalog.json for other resources.
 ${libraryWorkflow}
 ${writingWorkflow}
-Edit existing manuscript Markdown in place. Use TOOLS.md to add, move or rename. Deletions go to trash. Check .deepwrite/notices.jsonl for conflicts.
+Edit existing manuscript Markdown in place. Use TOOLS.md to add, move or rename. Deleted manuscript sections go to trash. Check .deepwrite/notices.jsonl for conflicts.
 `;
   for (const file of assets) {
     if (!/^(?:active|\.agents)\//u.test(file.path)) continue;

@@ -6,7 +6,7 @@ export default {
     enable: "启用",
     master: "开启 Gemini APP 书籍同步",
     masterHint:
-      "在 Gemini APP 中连接单本书的映射文件夹，即可读写书稿、绑定素材库和技能库。关闭同步后保留本地文件夹。",
+      "在 Gemini APP 中连接单本书的映射文件夹，即可读写书稿、管理素材库和技能库。关闭同步后保留本地文件夹。",
     skillTitle: "Gemini 通用写作技能",
     skillHint:
       "复制后粘贴到 Gemini APP，可跨作品使用。内容不含书名或本机路径。",
@@ -70,7 +70,15 @@ export default {
     write: "已写入",
     broadcast: "共享资源已同步",
     create_bound_library: "新建并绑定资料库",
+    list_libraries: "查看资料库列表",
+    get_library: "查看资料库",
+    read_entry: "读取条目",
     bind_library: "绑定资料库",
+    unbind_library: "解除资料库绑定",
+    update_bound_library: "修改资料库",
+    duplicate_bound_library: "复制并绑定资料库",
+    write_bound_entry: "编辑条目内容",
+    manage_bound_entry: "管理资料库条目",
     create_bound_entry: "新增资料库条目",
     reviewAgain: "冲突内容已变化，请重新核对后再处理。",
     failed: "同步失败"

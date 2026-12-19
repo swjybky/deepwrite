@@ -6,7 +6,7 @@ export default {
     enable: "Enable",
     master: "Sync books with Gemini APP",
     masterHint:
-      "Connect a mapped book folder in Gemini APP to edit the manuscript and bind material and skill libraries. Turning off sync keeps local folders.",
+      "Connect a mapped book folder in Gemini APP to edit the manuscript and manage material and skill libraries. Turning off sync keeps local folders.",
     skillTitle: "Gemini writing skill",
     skillHint:
       "Paste this Chinese-language skill into Gemini APP to use it across books. It contains no book titles or local paths.",
@@ -71,7 +71,15 @@ export default {
     write: "Saved",
     broadcast: "Shared resources synced",
     create_bound_library: "Create and bind library",
+    list_libraries: "List libraries",
+    get_library: "View library",
+    read_entry: "Read entry",
     bind_library: "Bind library",
+    unbind_library: "Unbind library",
+    update_bound_library: "Update library",
+    duplicate_bound_library: "Duplicate and bind library",
+    write_bound_entry: "Edit entry content",
+    manage_bound_entry: "Manage library entry",
     create_bound_entry: "Add library entry",
     reviewAgain: "The conflict has changed. Review both versions again.",
     failed: "Sync failed"

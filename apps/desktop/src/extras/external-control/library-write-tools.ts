@@ -1,5 +1,7 @@
 import {
   CatalogLibraryEntrySchema,
+  CatalogLibrarySchema,
+  type UpdateLibraryInput,
   CatalogReadDocumentResultSchema,
   DuplicateCatalogProjectResultSchema,
   ExternalControlLocateProjectResultSchema,
@@ -76,9 +78,27 @@ function readEntryText(
   );
 }
 
+export async function updateScopedLibrary(
+  context: MutationContext,
+  input: UpdateLibraryInput & { managementScope: LibraryManagementScope }
+) {
+  const { domain, libraryId } = input;
+  assertNoActiveRun(context, [`library-domain:${domain}`, libraryId]);
+  assertWritableLibrary(libraryId, await libraryOf(context, libraryId));
+  const saved = await runCommand(
+    context,
+    "catalog.updateLibrary",
+    input,
+    CatalogLibrarySchema
+  );
+  changed(context, libraryId);
+  return saved;
+}
+
 export async function writeEntry(
   context: MutationContext,
-  input: ExternalWriteEntryInput
+  input: ExternalWriteEntryInput,
+  managementScope?: LibraryManagementScope
 ): Promise<ExternalMutationResult> {
   assertNoActiveRun(context, [input.libraryId]);
   const { libraryId, entryId, content, baseRevision } = input;
@@ -89,7 +109,14 @@ export async function writeEntry(
   const saved = await runCommand(
     context,
     "catalog.saveLibraryEntry",
-    { domain, libraryId, entryId, content, baseRevision },
+    {
+      domain,
+      libraryId,
+      entryId,
+      content,
+      baseRevision,
+      ...(managementScope ? { managementScope } : {})
+    },
     CatalogLibraryEntrySchema
   );
   changed(context, libraryId);
@@ -141,7 +168,7 @@ async function deleteEntry(
 
 export async function manageEntry(
   context: MutationContext,
-  input: ExternalManageEntryInput,
+  input: ExternalManageEntryInput & { beforeEntryId?: string | undefined },
   managementScope?: LibraryManagementScope
 ): Promise<ExternalMutationResult> {
   assertNoActiveRun(context, [
@@ -182,6 +209,7 @@ export async function manageEntry(
             domain,
             libraryId,
             entryId,
+            ...(managementScope ? { managementScope } : {}),
             title: nextTitle,
             content: text.content,
             baseRevision: text.revision
@@ -201,6 +229,10 @@ export async function manageEntry(
           "catalog.moveLibraryEntry",
           {
             domain,
+            ...(managementScope ? { managementScope } : {}),
+            ...(input.beforeEntryId
+              ? { beforeEntryId: input.beforeEntryId }
+              : {}),
             sourceLibraryId: libraryId,
             targetLibraryId,
             entryId,
@@ -220,6 +252,7 @@ export async function manageEntry(
           {
             domain,
             libraryId,
+            ...(managementScope ? { managementScope } : {}),
             title: `${entry.title} 副本`,
             content: text.content,
             stageId: entry.stageId

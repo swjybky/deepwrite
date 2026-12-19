@@ -9,7 +9,7 @@ import { BookFolder } from "./path-guard";
 import { VirtualDirectoryService } from "./service";
 import { fixture } from "./test-support";
 
-it("appends library bindings only to the mapped book and checks live membership for each entry", async () => {
+it("changes only one book binding and checks live membership for each entry", async () => {
   const f = await fixture();
   try {
     const { bookId } = f.book;
@@ -65,11 +65,17 @@ it("appends library bindings only to the mapped book and checks live membership 
       await expect(call(name, { action: "create" }, bookId)).rejects.toThrow(
         "DeepWrite 客户端"
       );
-    await f.call("update_work_bindings", {
-      workId: bookId,
-      baseRevision: (await bindings(bookId)).revision,
-      linkedMaterialLibraryIds: []
-    });
+    await expect(
+      call("unbind_library", { libraryId, domain: "skill" }, bookId)
+    ).rejects.toThrow("类型不匹配");
+    for (let i = 0; i < 2; i++)
+      await expect(
+        call("unbind_library", { libraryId }, bookId)
+      ).resolves.toMatchObject({ bound: false });
+    expect((await bindings(bookId)).linkedMaterialLibraryIds).toEqual([]);
+    expect((await bindings(other)).linkedMaterialLibraryIds).toEqual([
+      libraryId
+    ]);
     await expect(call("create_bound_entry", entry, bookId)).rejects.toThrow(
       "已绑定"
     );
@@ -79,6 +85,83 @@ it("appends library bindings only to the mapped book and checks live membership 
     await expect(
       f.call("bind_library", { workId: bookId, libraryId })
     ).rejects.toMatchObject({ code: "external.invalid_input" });
+  } finally {
+    await f.cleanup();
+  }
+}, 30000);
+
+it("edits and moves bound resources without allowing deletion or unbound targets", async () => {
+  const f = await fixture();
+  try {
+    const call = (name: string, args: Record<string, unknown>) =>
+      f.external.callVirtualDirectoryTool(name, args, f.book.bookId);
+    const { libraryId } = (await call("create_bound_library", {
+      domain: "material",
+      title: "Routes"
+    })) as { libraryId: string };
+    const { libraryId: targetLibraryId } = (await call(
+      "duplicate_bound_library",
+      { libraryId }
+    )) as { libraryId: string };
+    expect(targetLibraryId).not.toBe(libraryId);
+    await expect(
+      call("update_bound_library", {
+        libraryId,
+        title: "Maps",
+        overview: "North",
+        customTag: "Atlas",
+        kind: "plot"
+      })
+    ).resolves.toMatchObject({ title: "Maps" });
+    const { entryId } = (await call("create_bound_entry", {
+      libraryId,
+      title: "Wind",
+      content: "West"
+    })) as { entryId: string };
+    const target = { libraryId, entryId };
+    const { revision } = (await call("read_entry", target)) as {
+      revision: string;
+    };
+    const edit = { ...target, baseRevision: revision, content: "East" };
+    await call("write_bound_entry", edit);
+    await expect(
+      call("write_bound_entry", { ...edit, content: "Stale" })
+    ).rejects.toThrow();
+    await call("manage_bound_entry", {
+      ...target,
+      action: "rename",
+      title: "Sea breeze"
+    });
+    await call("manage_bound_entry", { ...target, action: "duplicate" });
+    const move = { ...target, action: "move", targetLibraryId };
+    await call("unbind_library", { libraryId: targetLibraryId });
+    await expect(call("manage_bound_entry", move)).rejects.toThrow("已绑定");
+    await call("bind_library", { libraryId: targetLibraryId });
+    await expect(call("manage_bound_entry", move)).resolves.toMatchObject({
+      libraryId: targetLibraryId,
+      entryId
+    });
+    for (const name of [
+      "manage_bound_entry",
+      "write_bound_entry",
+      "update_bound_library",
+      "duplicate_bound_library",
+      "manage_library",
+      "manage_entry",
+      "unbind_library"
+    ]) {
+      await expect(
+        call(name, { libraryId: targetLibraryId, entryId, action: "delete" })
+      ).rejects.toMatchObject({ code: "external.invalid_input" });
+    }
+    expect(
+      await call("read_entry", { libraryId: targetLibraryId, entryId })
+    ).toMatchObject({ content: "East" });
+    expect(await call("get_library", { libraryId })).toMatchObject({
+      entryCount: 1,
+      title: "Maps"
+    });
+    expect(await f.external.trashCount()).toBe(0);
   } finally {
     await f.cleanup();
   }
@@ -144,6 +227,7 @@ it("flushes new libraries, entries and native skills even when global projection
         content: "Body " + domain
       });
       expect(await folder.read(virtualPath)).toBe("Body " + domain);
+      let nativePath: string | undefined;
       if (domain === "material")
         expect(await folder.read("active/materials/_index.md")).toContain(
           virtualPath
@@ -157,8 +241,18 @@ it("flushes new libraries, entries and native skills even when global projection
             item.path.startsWith(".agents/skills/") &&
             item.assetKey?.startsWith("skill:" + libraryId + ":")
         );
-        expect(await folder.read(skill!.path)).toContain("Body skill");
+        nativePath = skill!.path;
+        expect(await folder.read(nativePath)).toContain("Body skill");
       }
+      const detached = await send("unbind_library", { libraryId });
+      expect(detached.virtualPath).toBe("active/_bindings.json");
+      expect(await folder.read(detached.virtualPath)).not.toContain(libraryId);
+      expect(await folder.read(virtualPath)).toBeNull();
+      if (nativePath) expect(await folder.read(nativePath)).toBeNull();
+      await send("bind_library", { libraryId });
+      expect(await folder.read(virtualPath)).toBe("Body " + domain);
+      if (nativePath)
+        expect(await folder.read(nativePath)).toContain("Body skill");
     }
     const bindings = JSON.parse(
       (await folder.read("active/_bindings.json"))!

@@ -9,7 +9,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
 TASKS = ROOT / "tasks"
-TEAM_PRESET_NOTICE = "Gemini APP 书籍同步不支持创建或修改团队和 DW 预设，请提醒用户在 DeepWrite 客户端操作。"
+TEAM_PRESET_NOTICE = "Gemini APP 书籍同步不支持团队和 DW 预设操作，请提醒用户在 DeepWrite 客户端操作。"
 
 
 def read(path):
@@ -114,11 +114,10 @@ def main(cmd="status", *argv):
         else:
             positional.append(item)
     action = positional[0] if positional else ""
-    if cmd == "preset" and action == "list":
-        return call("list_presets", **args)
     if (cmd in ("team", "preset") or
-            (cmd == "bindings" and action in ("set-team", "bind-team", "bind-preset")) or
-            (cmd == "call" and action in ("manage_agent_team", "save_agent_team",
+            (cmd == "bindings" and action.endswith(("-team", "-preset"))) or
+            (cmd == "call" and action in ("list_agent_teams", "list_presets", "preset_test",
+                                          "manage_agent_team", "save_agent_team",
                                           "manage_team_preset_member", "manage_preset",
                                           "save_preset", "create_team", "create_preset")) or
             (cmd == "library" and args.get("domain") in ("team", "preset"))):
@@ -142,16 +141,25 @@ def main(cmd="status", *argv):
         return matches
     if cmd == "bindings" and action == "list":
         return call("get_work_bindings")
-    if cmd == "library" and action in ("create", "bind", "create-entry"):
-        tool = {"create": "create_bound_library", "bind": "bind_library",
-                "create-entry": "create_bound_entry"}[action]
-        return call(tool, **args)
-    if cmd == "bindings" and action in ("bind-skill", "bind-material"):
-        if len(positional) != 2 or args:
-            raise ValueError("Usage: bindings bind-skill|bind-material LIBRARY_ID")
-        return call("bind_library", domain=action[5:], libraryId=positional[1])
-    if cmd in ("bindings", "library"):
-        raise ValueError("Only library create, bind and create-entry are available. See TOOLS.md.")
+    if cmd == "library":
+        tools = {"create": "create_bound_library", "bind": "bind_library",
+                 "unbind": "unbind_library", "duplicate": "duplicate_bound_library",
+                 "rename": "update_bound_library", "update": "update_bound_library",
+                 "create-entry": "create_bound_entry", "write-entry": "write_bound_entry",
+                 "read-entry": "read_entry", "get": "get_library", "list": "list_libraries"}
+        if action in tools:
+            return call(tools[action], **args)
+        if action in ("rename-entry", "move-entry", "duplicate-entry"):
+            return call("manage_bound_entry", action=action.split("-")[0], **args)
+        if action in ("delete", "delete-entry", "remove", "remove-entry"):
+            raise ValueError("Gemini APP 不支持删除资料库或条目，请提醒用户在 DeepWrite 客户端操作。")
+        raise ValueError("Unknown library action. See TOOLS.md.")
+    if cmd == "bindings":
+        verb, _, domain = action.partition("-")
+        if (verb not in ("bind", "unbind") or domain not in ("skill", "material")
+                or len(positional) != 2 or args):
+            raise ValueError("Usage: bindings bind-skill|unbind-skill|bind-material|unbind-material LIBRARY_ID")
+        return call(verb + "_library", domain=domain, libraryId=positional[1])
     if cmd == "create-item":
         if ctx["bookType"] in ("short", "script") and args.get("kind") == "plot_stage":
             args.pop("kind")

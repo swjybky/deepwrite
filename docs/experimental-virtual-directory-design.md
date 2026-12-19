@@ -1,6 +1,6 @@
 # Gemini APP 书籍同步与虚拟目录设计
 
-> **当前权限以第 6 节为准。** 虚拟目录可以编辑本书，创建并绑定素材库或技能库，追加绑定已有库，向本书已绑定的非内置库新增条目。映射的资源文件、团队和 DW 预设只读。下文原设计中涉及覆盖共享资源、替换绑定或启动资料库智能体的方案已废止。
+> **当前权限以第 6 节为准。** Gemini APP 可编辑本书，创建、绑定、解绑、复制素材库或技能库，并通过脚本管理已绑定的可写库及其条目。禁止删除库或条目。资源映射文件只读。下文原设计中涉及直接改写共享资源文件、操作团队和预设、整体替换绑定或启动资料库智能体的方案已废止。
 
 > 状态：架构重修评审稿（不改业务源码）  
 > 适用范围：DeepWrite PC 端（Electron Main + Preload + Renderer + Utility）  
@@ -21,9 +21,9 @@
    - 每本开启映射的书在根目录下各自拥有独立、自包含的子文件夹（例如 `~/Documents/DeepWrite-Virtual/雨夜茶馆/`）。
    - Gemini App（Task 模式）每次只挂载**某一本具体书籍的文件夹**，上下文严格聚焦这本书，避免多部作品混杂串书。
 2. **单书目录内的双向创作闭环（正向用资源写书 + 反向改资源优化）**
-   - 虽然 Gemini 只挂载单书文件夹，但在这一个文件夹内，AI 既能读写本书所有稿件与设定，又能直接访问、使用并修改技能库、素材库、DW 预设、智能体团队及离线操作脚本，无需切目录或触发网络弹窗。
+   - 虽然 Gemini 只挂载单书文件夹，但在这一个文件夹内，AI 既能读写本书所有稿件与设定，又能用离线脚本管理本书的技能库与素材库，无需切目录或触发网络弹窗。
    - **正向写作**：根目录自动生成贴合本书的 `AGENTS.md` 与 `GEMINI.md`，首屏明确标出本书当前已绑定生效的技能、素材、预设与团队路径（`active/` 与 `.agents/skills/`），AI 挂载后立刻按本书规范写作。
-   - **反向优化**：AI 写作或复盘时，可直接编辑单书目录内的技能、素材、预设文件，或调用预置离线脚本 `tools/dw.py` 新增条目、调整本书绑定与测试预设；改动实时回写 DeepWrite 本体。若多本书同时开启映射，共享资产变更由中心枢纽做串行化防冲突与多目录扇出广播，保证全目录一致。
+   - **反向优化**：AI 写作或复盘时，可调用预置离线脚本 `tools/dw.py` 编辑技能和素材，调整本书的库绑定；改动实时回写 DeepWrite 本体。若多本书同时开启映射，共享资产变更由中心枢纽做串行化防冲突与多目录扇出广播，保证全目录一致。
 
 ### 0.2 三项已定稿产品结论【已确认】
 
@@ -89,7 +89,7 @@ flowchart LR
   subgraph GeminiA["Gemini App (挂载《沧海纪》)"]
     AIA["AI 会话 A"]
     CLIA["tools/dw.py<br/>(锁定 bookId=long_01)"]
-    AIA -->|"正向读写稿件 / 反向优化技能素材预设"| DirA
+    AIA -->|"正向读写稿件 / 管理技能和素材"| DirA
     AIA -->|"离线调用脚本"| CLIA
   end
 
@@ -169,7 +169,7 @@ flowchart LR
 │       ├── deepwrite-bridge/
 │       │   └── SKILL.md                # [只读内置] 教 AI 优先读 AGENTS.md / GEMINI.md 并用 tools/dw.py
 │       └── <已绑定技能slug>/
-│           └── SKILL.md                # [双向同步] 仅投影「本书当前已绑定生效」的技能，防止未绑定技能污染上下文
+│           └── SKILL.md                # [只读] 仅投影「本书当前已绑定生效」的技能，防止未绑定技能污染上下文
 │
 ├── book/                               # [双向同步] 本书全部正文与设定（消除内部 <sha256_32> 哈希路径）
 │   ├── _meta.json                      # [只读] bookId、type、title、保护边界与文件映射摘要
@@ -191,7 +191,7 @@ flowchart LR
 │   └── ledger/
 │       └── continuity-summary.json     # [只读] 连续性总账摘要
 │
-├── active/                             # [双向同步] 本书「当前已绑定生效」的技能、素材、预设与团队
+├── active/                             # [只读] 本书「当前已绑定生效」的技能、素材、预设与团队
 │   ├── _bindings.json                  # [只读] 本书生效绑定关系摘要（切换绑定请调 dw.py bindings）
 │   ├── skills/                         # 本书已绑定技能库（人类/脚本可读视图，与 .agents/skills/ 同真源）
 │   │   └── 悬疑节奏润色__sk_01/
@@ -208,7 +208,7 @@ flowchart LR
 │
 ├── library/                            # [双向同步 / 可按需关闭] 软件内「未绑定到本书」的其他全局资源
 │   ├── _catalog.json                   # [只读] 全软件技能/素材/预设/团队总目录（标明 boundToThisBook 状态）
-│   ├── skills/                         # 其他未绑定技能库（可直接查看、反向优化或调 dw.py bindings 绑定给本书）
+│   ├── skills/                         # 其他未绑定技能库（可查看或调 dw.py library bind 绑定给本书）
 │   │   ├── 古风对话打磨__sk_02/
 │   │   └── [只读] 官方写作技法库__builtin_sk/
 │   ├── materials/                      # 其他未绑定素材库
@@ -270,17 +270,16 @@ flowchart LR
    - **可用扩展库**（`library/_catalog.json`，明确注明「未绑定，按需查阅或调用 `dw.py bindings` 绑定」）。
 3. **直接写作与批处理**：AI 修改 `book/` 下任意 Markdown 正文或用 Python 脚本（`python-docx` / `openpyxl` / `pypdf`）做批量校对、拆书分析与导出，正文改动 `250ms` 内回写 DeepWrite 并在 PC 端编辑器实时刷新。
 
-### 4.2 反向修改与优化链路（在单书内直接进化技能/素材/预设）
+### 4.2 在本书目录管理素材与技能
 
-AI 在写作复盘时发现某个技能规则不够好、素材缺新设定、或 DW 预设提示词需要微调，无需切出单书目录即可完成反向闭环：
+使用 `python3 tools/dw.py library` 操作，具体参数见生成的 `TOOLS.md`。所有写入通过本书的文件队列执行。成功后核对 `syncFlushed` 和 `virtualPath`。
 
-| 反向优化动作 | AI 操作方式（单书目录内） | DeepWrite 内部处理与校验 |
+| 操作 | 脚本子命令 | 范围 |
 | --- | --- | --- |
-| **直接修改已绑定技能或素材** | 直接编辑 `active/skills/**.md`、`.agents/skills/**/SKILL.md` 或 `active/materials/**.md` | 走 `write_entry`（带 `baseRevision` 乐观锁；技能复用 `skillSourceContent` 保留合法 frontmatter），实时回写 DeepWrite 本体 |
-| **直接修改其他全局技能或素材** | 直接编辑 `library/skills/**.md` 或 `library/materials/**.md` | 同上；只读内置库（`[只读]` 前缀）修改会被拦截恢复并记录 `notices.jsonl`，提示先调 `dw.py` 复制为个人库 |
-| **直接修改 DW 预设或团队配置** | 直接编辑 `active/presets/*.json`、`library/presets/*.json` 或 `active/teams/*.json` | 经 `parseDwPresetText` + `DwPresetSchema`（或团队 Schema）严格校验后调用 `save_preset` / `save_agent_team`；若 JSON 语法或字段不合法，拒绝入库，保存坏稿到 `conflicts/*.invalid-<ts>.json`，恢复上一次合法版本并在 `notices.jsonl` 写明精确 Zod 错误供 AI 自我修复 |
-| **新增技能与素材、追加库绑定** | 使用 `python3 tools/dw.py library create`、`library bind`、`library create-entry` | 走本书的 `tasks/inbox` 文件队列，同步完成后返回 `syncFlushed: true` 和映射路径 |
-| **绑定变化后的自动目录迁移** | 用户在软件 UI 或 AI 调 `dw.py bindings` 为本书新绑定/解绑某个库 | 同步引擎自动把该库文件在 `library/` 与 `active/` 间迁移，同步增删 `.agents/skills/` 对应条目，并即时刷新 `AGENTS.md`、`GEMINI.md`、`active/_bindings.json` 与 `library/_catalog.json` |
+| 新建或复制库 | `create`、`duplicate` | 新库自动绑定本书。内置库需先复制才能编辑。 |
+| 绑定或解除绑定 | `bind`、`unbind` | 只改一项关联。同步刷新 `active/`、`.agents/skills/`、书籍说明和目录索引。 |
+| 修改库或条目 | `update`、`create-entry`、`write-entry`、`rename-entry`、`duplicate-entry` | 仅限已绑定的可写库。更新正文时校验读取的版本。 |
+| 移动条目 | `move-entry` | 来源库和目标库均须为本书已绑定的同类可写库。 |
 
 ### 4.3 多书并发映射时的共享资产一致性与防冲突机制
 
@@ -353,7 +352,7 @@ export interface SharedAssetRegistryEntry {
 
 | 外部删除对象 | 判定级别 | 同步引擎行为 | 恢复与审计 |
 | --- | --- | --- | --- |
-| **普通可删章节与条目**（短篇/剧本小节、长篇章节、学术普通小节、自媒体自定义阶段、剧本杀普通条目、用户素材/技能条目） | **直接允许（软删）** | 1. 经过 `250ms` 去抖确认文件确实消失（非编辑器 `rename` 替换）<br>2. 送入**批量误删熔断器**检查<br>3. 通过后调用统一删除路由，将原稿快照写入 `TrashStore`（30 天外部回收站），从软件内移除对应条目并广播刷新编辑器 | 1. 记录 `AuditLog`（`client: "virtual-directory:fs"`）<br>2. 向 `.deepwrite/notices.jsonl` 写入可恢复 `trashId`<br>3. 可在「外部智能体 → 回收站」或 `dw.py trash restore <id>` 30 天内无损还原 |
+| **普通可删章节与条目**（短篇/剧本小节、长篇章节、学术普通小节、自媒体自定义阶段、剧本杀普通条目） | **直接允许（软删）** | 1. 经过 `250ms` 去抖确认文件确实消失（非编辑器 `rename` 替换）<br>2. 送入**批量误删熔断器**检查<br>3. 通过后调用统一删除路由，将原稿快照写入 `TrashStore`（30 天外部回收站），从软件内移除对应条目并广播刷新编辑器 | 1. 记录 `AuditLog`（`client: "virtual-directory:fs"`）<br>2. 向 `.deepwrite/notices.jsonl` 写入可恢复 `trashId`<br>3. 可在「外部智能体 → 回收站」或 `dw.py trash restore <id>` 30 天内无损还原 |
 | **批量连续删除**（同一本书或同一共享库在 **3 秒滑动窗口内**删除文件数 **> 5 个**） | **触发批量熔断保护** | 1. **拦截整批删除**（窗口内待提交删除全部中止，已落入本窗口但未超阈值的单条也会给出高优恢复提示）<br>2. 自动从真源/回收站自愈恢复被拦截文件到磁盘<br>3. 该书同步状态切为 `warning`（熔断暂停保护），设置页弹出醒目告警条「检测到批量删除已拦截」 | 需用户点击「确认继续同步」或通过 `dw.py` / 软件界面明确执行批量清理，彻底免疫 AI 误执行 `rm -rf` |
 | **核心必选框架与只读内置库**（单书根目录、`book/`、`book/_meta.json`、`book/CONTEXT.md`、自媒体三阶段 `topic/outline/body`、学术 `thesis-overview/terminology`、长篇 `ledger/*`、`[只读]` 内置库、系统生成手册与 `tools/*`） | **硬保护禁止删除** | 1. 绝不触碰真源，立即从 DeepWrite 真源自动自愈重建该文件<br>2. 在 `.deepwrite/notices.jsonl` 写入拦截原因（含规则说明），让 AI 读到后明白受保护边界 | 零数据损失，四层护栏（UI / SyncEngine / CLI Tool / Schema）完全一致 |
 | **重命名已映射文件** | **防错位保护** | 若 `rename` 发生在系统保留短 ID 之外，旧路径自愈保留原名并在 `notices.jsonl` 提示改用 `dw.py manage-document --action rename` | 防止文件名内嵌短 ID 被破坏导致映射断链 |
@@ -392,9 +391,10 @@ export interface SharedAssetRegistryEntry {
 
 - **状态与目录定位**：`dw status`、`dw info`（查看本书绑定技能/素材/预设清单）、`dw search <query> [--scope book|active|all-libs]`
 - **本书内容结构操作**：`dw create-item --kind <section|chapter|character|worldbuilding|...> --title "..." [--content-file ...]`、`dw manage-doc --action rename|move|delete ...`、`dw long-structure preview|apply|restore ...`
-- **查看绑定与预设**可用 `dw bindings list` 和 `dw preset list`。团队和 DW 预设的创建、编辑和绑定仅在客户端操作，虚拟目录收到创建请求时提醒用户。
-- **新建并绑定**用 `dw library create --domain material|skill --title 名称 [--kind 类型]`，已有库用 `dw library bind --library-id ID`。保留本书其他绑定，重复绑定同一 ID 不重复添加。创建成功但绑定失败时，用返回的库 ID 重新绑定。
-- **新增条目**用 `dw library create-entry --library-id ID --title 标题 --content-file 文件`。仅向当前书已绑定的非内置库追加，使用同一库的其他书也能看到新条目。不会覆盖、移动或删除已有条目。即使关闭未绑定资源展示，同步也会刷新 `active/`、`.agents/skills/` 和 `active/_bindings.json`。检查 `syncFlushed` 和 `virtualPath`，不要直接修改受管的资源文件。
+- **查看绑定**用 `dw bindings list`。Gemini APP 不提供团队和 DW 预设操作，遇到相关要求时提醒用户前往客户端。
+- **创建、绑定与解绑**用 `dw library create --domain material|skill --title 名称 [--kind 类型]`、`dw library bind --library-id ID` 或 `dw library unbind --library-id ID`。只改当前书的一项关联。解绑会撤下本书对应的活跃映射，不删除库、条目或其他书的绑定。开启全局展示时仍能在 `library/` 中查阅。
+- **管理库和条目**用 `dw library update` 修改库信息，`duplicate` 复制并绑定副本。内置库只读。用 `create-entry`、`rename-entry`、`duplicate-entry` 和 `move-entry` 管理条目。用 `read-entry` 取得版本，再用 `write-entry --base-revision 版本 --content-file 文件` 提交全文。移动时校验两端都为本书绑定的同类可写库。共享库的变更会影响所有使用者。禁止删除库及条目。
+- **核对同步**检查 `syncFlushed` 和 `virtualPath`，不要直接改写受管资源文件。即使关闭未绑定资源展示，同步也会刷新 `active/`、`.agents/skills/` 和 `active/_bindings.json`。创建或复制成功但绑定失败时，用返回的库 ID 重新绑定。
 - **本书回收站**支持 `dw trash list` 和 `dw trash restore <trashId>`。
 - **通用调用**可用 `dw tools` 查看可用工具，再执行 `dw call <tool_name> --json '{...}'`。
 
@@ -405,7 +405,7 @@ export interface SharedAssetRegistryEntry {
 - 本书支持文档读写、结构调整和写作上下文更新。短篇与剧本通过 `dw create-item --kind plot_stage --title 名称 [--description 说明] [--content-file 文件]` 新建剧情阶段。名称和说明沿用客户端共享规则，只有当前书启用并映射，初始文稿只写入当前书。可单独启停，禁止从虚拟目录改名、改说明、重排或删除全局阶段。
 - 长篇依次使用 `create-item --kind volume`、`--kind arc --volume-id ID`、`--kind story_plot --arc-id ID`，每项传入 `--title`，可用 `--content-file` 写入摘要或情节正文。分卷和剧情点映射至只读的 `book/plot/structure.json`，故事情节另有可写的 `book/plot/story-plots/` 文稿。创建响应中的 `virtualPath` 给出同步后的路径，若 `syncFlushed` 为假，先核对创建结果并重新同步，避免重复创建。
 - 只映射已启用的阶段。`book/_meta.json` 和搜索索引随启停同步，停用时保留书内原文，未同步的本地阶段修改另存至 `conflicts/`。重新启用后按书内原文恢复映射。
-- `get_work_bindings`、`list_libraries`、`get_library`、`read_entry`、`list_agent_teams` 和 `list_presets` 仅提供查询。回收站只列出并恢复本书的内容。
+- `get_work_bindings`、`list_libraries`、`get_library` 和 `read_entry` 仅提供查询。回收站只列出并恢复本书的内容。
 - 用户要求使用本书写作智能体时，用 `dw run-agent --prompt "写作要求" [--wait]` 启动，用 `dw agent status|wait|stop <runId>` 查进度、等待结果或停止。检查返回的 `status`、`reply`、`changes` 和实际文稿后，再决定是否用 `--session-id` 继续。等待遇到提问或审批会返回，由用户在客户端处理。
 - 这类任务使用内置写作智能体和本书可用的团队，沿用对话审批设置。主进程核对映射书籍，不提供共享资源管理工具，也不允许切换到外部智能体或改写全局剧情结构。
 
@@ -526,12 +526,12 @@ export const VirtualDirectorySettingsSchema = z.object({
 
 - **D1**：总开关默认关闭，手动开启后按单本书籍选择性开启映射。
 - **D2**：关闭总开关或停止单书映射时仅停止同步监听并置 `offline`，保留本地文件夹不自动删除。
-- **D3**：普通可删章节/条目文件允许直接删除并自动转入 30 天外部回收站，配 3 秒 >5 文件批量误删熔断；作品根、核心必选框架与只读内置库保留硬保护自愈。
+- **D3**：普通可删章节文件允许直接删除并自动转入 30 天外部回收站，配 3 秒 >5 文件批量误删熔断；作品根、核心必选框架与只读内置库保留硬保护自愈。
 
 ### 11.2 重修后新增的 3 项架构细节取舍（方案已按推荐项落地，进入编码前可随时微调）
 
 | 编号 | 决策点 | 选项 A（推荐，已写入本方案与原型） | 选项 B | 取舍依据 |
 | --- | --- | --- | --- | --- |
 | **N1** | **单书内未绑定全局库（`library/`）的默认策略** | 默认**投影全部未绑定技能/素材/预设**到 `library/`（与 `active/` 互斥不重复），并在设置页提供开关可关闭为仅留 `_catalog.json` | 默认只投影 `active/`，查看其他库必须先调 `dw.py` | 选项 A 让 Gemini 在单书目录内可直接阅读、对比、反向优化任何软件技能/素材/预设，完全贴合双向创作闭环；开关兜底大库性能 |
-| **N2** | **单书内 `tools/dw.py` 是否允许操作其他书** | **严格锁定当前书**（只允许读写本书 + 全部共享技能/素材/预设/团队），拒绝读写删除其他未挂载作品 | 允许通过 `dw.py` 跨书读写任意作品 | 选项 A 彻底贯彻「挂载一本书就专注这一本书、不串书」，把误操作爆炸半径严格限制在单书内 |
+| **N2** | **单书内 `tools/dw.py` 是否允许操作其他书** | **严格锁定当前书**（只允许读写本书及已绑定的可写素材库和技能库），拒绝读写删除其他未挂载作品 | 允许通过 `dw.py` 跨书读写任意作品 | 选项 A 彻底贯彻「挂载一本书就专注这一本书、不串书」，把误操作爆炸半径严格限制在单书内 |
 | **N3** | **单书本地文件夹命名方式** | 优先使用清洗后的 `<书名>/`（如 `沧海纪/`），仅同名碰撞时追加 `__<id8>`，并在配置中锁定 `folderName` | 一律强制 `<体裁>-<书名>__<id8>/` | 选项 A 对人类在 Finder/Explorer 和 Gemini 选文件夹最友好，锁定 `folderName` 避免改书名时打断正在进行的 Gemini Task |
