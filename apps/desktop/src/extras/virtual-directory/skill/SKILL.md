@@ -47,7 +47,9 @@ description: 通过 DeepWrite 的 Gemini APP 书籍同步功能协助作者构�
 
 - **DW 预设**。开启 DW 预设后，用 `preset list` 和 `preset get --preset-id ID` 查找、读取已有预设。可修改掌世者提示词，增改部件组、版本、搭配和样例。把修改后的完整 `result.preset.content` 存为临时 JSON 文件，用 `preset save --preset-id ID --base-revision REV --preset-file 文件` 保存，REV 取自 `result.preset.revision`。
 - **本书团队**。用 `team list` 和 `team get --team-id ID` 查找当前生效的团队。可在 `result.team.settings` 中给指定主智能体新增普通成员，修改已有成员的名称、说明和提示词等。用 `team save --team-id ID --base-revision REV --settings-file 文件` 保存完整配置，REV 取自 `result.team.revision`。内置团队只读。
-- **预设成员**。用 `team add-preset` 将已有预设作为成员加入本书团队。成员使用独立副本，修改原预设后，按作者要求用 `team update-preset` 刷新指定成员，用 `team configure-preset` 调整默认搭配。参数见 `TOOLS.md`。
+- **预设成员**。用 `team add-preset` 将已有预设作为成员加入本书团队。用 `team configure-preset` 调整默认搭配。参数见 `TOOLS.md`。
+- **自动同步**。通过 `preset save` 保存后，本书所有生效的可写团队中引用该预设的成员都会更新，包括停用的成员。没有单独绑定团队时，更新当前生效的默认团队。共用这些团队的其他书也会看到更新，其他独立团队保持原样。
+- 检查 `result.teamSync`。当 `status` 为 `synced` 时，核对 `teamIds` 和 `updatedMembers`，无需逐个刷新。继续编辑团队前重新执行 `team get`。若为 `failed`，原预设已经保存，请核对团队后只对未更新的成员执行 `team update-preset`，不要重复保存原预设。
 - 保留已有 ID、成员和关联，不得新建、复制或导入整套预设和团队，不得删除、解绑或替换。遇到这类请求请提醒作者前往 DeepWrite 客户端处理。共享配置的修改会影响其他使用者。不要直接编辑受管文件，保存后核对 `syncFlushed` 并重新读取确认。版本冲突时先重读再合并。
 
 ## 按作者的意图协作

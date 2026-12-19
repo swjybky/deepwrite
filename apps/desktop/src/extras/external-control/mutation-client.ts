@@ -13,6 +13,7 @@ import type {
 } from "@deepwrite/contracts/external-control";
 import { randomUUID } from "node:crypto";
 import { hasActiveResourceRun } from "../../main/active-resource-runs";
+import type { AgentTeamConfigStore } from "../../main/agent-team-config-store";
 import type { CoreRequest } from "./core-client";
 import { ExternalControlError } from "./errors";
 import type { TrashStore } from "./trash-store";
@@ -34,6 +35,8 @@ export interface MutationContext {
   trash: TrashStore;
   client: ExternalControlClient;
   virtualDirectory?: boolean;
+  directoryBookId?: string;
+  syncBookPreset?: AgentTeamConfigStore["syncBookPreset"];
 }
 
 const STALE_CODES = new Set([

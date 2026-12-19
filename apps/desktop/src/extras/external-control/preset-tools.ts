@@ -23,6 +23,7 @@ import {
   type ExternalSavePresetInput
 } from "@deepwrite/contracts/external-control";
 import { randomUUID } from "node:crypto";
+import { getWorkBindings } from "./book-settings-tools";
 import { assertPresetContentEdit } from "./virtual-directory-content";
 import { ExternalControlError } from "./errors";
 import {
@@ -97,6 +98,18 @@ export async function listPresets(
   });
 }
 
+async function prepareTeamSync(context: MutationContext) {
+  if (!context.virtualDirectory) return;
+  const { directoryBookId, syncBookPreset } = context;
+  if (!directoryBookId || !syncBookPreset)
+    throw new ExternalControlError(
+      "external.invalid_input",
+      "缺少映射书籍或团队同步服务。"
+    );
+  const { type } = await getWorkBindings(context, { workId: directoryBookId });
+  return (saved: DwPreset) => syncBookPreset(directoryBookId, type, saved);
+}
+
 export async function savePreset(
   context: MutationContext,
   input: ExternalSavePresetInput
@@ -122,6 +135,7 @@ export async function savePreset(
       );
     assertPresetContentEdit(current, preset);
   }
+  const syncTeams = await prepareTeamSync(context);
   const saved = await runCommand(
     context,
     "dwPreset.save",
@@ -129,11 +143,28 @@ export async function savePreset(
     DwPresetSchema
   );
   changed(context, saved.id);
-  return ExternalPresetMutationResultSchema.parse({
+  const result = ExternalPresetMutationResultSchema.parse({
     id: saved.id,
     title: saved.name,
     revision: presetRevision(saved)
   });
+  if (!syncTeams) return result;
+  try {
+    const sync = await syncTeams(saved);
+    for (const resourceId of sync.teamIds)
+      context.broadcastChange({ domain: "agent_team", resourceId });
+    return { ...result, teamSync: { status: "synced", ...sync } };
+  } catch {
+    // The source version is already committed. Never instruct the caller to replay it.
+    return {
+      ...result,
+      teamSync: {
+        status: "failed",
+        message:
+          "预设已保存，但团队副本同步失败。请核对本书团队，用 team update-preset 补更未同步的成员。"
+      }
+    };
+  }
 }
 
 async function deletePreset(context: MutationContext, presetId: string) {

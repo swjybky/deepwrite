@@ -37,6 +37,9 @@ import {
   activeAgentTeamRoster,
   activeAgentTeams,
   activeAgentTeamsParallel,
+  dwPresetMemberSystemPrompt,
+  updateDwPresetMember,
+  type DwPreset,
   withoutAgentTeamBindings,
   type WeMediaAgentId,
   type AcademicAgentId,
@@ -330,6 +333,49 @@ export class AgentTeamConfigStore {
         await readAgentTeamBookBindings(this.bookBindingsPath)
       )
     );
+  }
+
+  /** Resolve bindings and update every matching copy in one catalog write.
+   * Shared teams are edited in place, just like a manual member update. */
+  async syncBookPreset(
+    bookId: string,
+    workspaceType: AgentTeamWorkspaceType,
+    preset: DwPreset
+  ) {
+    return this.queue(async () => {
+      const snapshot = await this.readSnapshot();
+      const bookBindings = await readAgentTeamBookBindings(
+        this.bookBindingsPath
+      );
+      const active = activeAgentTeams(
+        { ...snapshot, bookBindings },
+        workspaceType,
+        bookId
+      );
+      const teamIds: string[] = [];
+      let updatedMembers = 0;
+      for (const team of active.teams) {
+        if (team.isBuiltin || isBuiltinAgentTeamId(team.id)) continue;
+        const before = updatedMembers;
+        for (const group of team.settings.teams) {
+          for (const member of group.subagents) {
+            if (member.dwPreset?.preset.id !== preset.id) continue;
+            member.dwPreset = updateDwPresetMember(
+              member.dwPreset,
+              preset
+            ).member;
+            member.systemPrompt = dwPresetMemberSystemPrompt(preset);
+            updatedMembers++;
+          }
+        }
+        if (updatedMembers > before) teamIds.push(team.id);
+      }
+      if (updatedMembers)
+        await this.writeSnapshot(
+          AgentTeamCatalogSnapshotSchema.parse(snapshot)
+        );
+      return { teamIds, updatedMembers };
+    });
   }
 
   async applySyncedTeam(

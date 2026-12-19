@@ -391,7 +391,8 @@ export interface SharedAssetRegistryEntry {
 
 - **状态与目录定位**：`dw status`、`dw info`（查看本书绑定技能/素材/预设清单）、`dw search <query> [--scope book|active|all-libs]`
 - **本书内容结构操作**：`dw create-item --kind <section|chapter|character|worldbuilding|...> --title "..." [--content-file ...]`、`dw manage-doc --action rename|move|delete ...`、`dw long-structure preview|apply|restore ...`
-- **查看绑定**用 `dw bindings list`。`dw team list` 只列当前书生效的团队。用 `team get`、`team save` 在可写团队内增改成员。用 `preset list`、`preset get`、`preset save` 增改已有 DW 预设中的部件、版本、搭配等内容。两者保存都要传读取时的版本和完整配置。预设成员使用独立副本，通过 `team add-preset`、`team update-preset`、`team configure-preset` 添加、刷新和配置。不允许新建、复制或导入整套预设或团队、删除、解绑或替换关联。
+- **查看绑定**用 `dw bindings list`。`dw team list` 只列当前书生效的团队。用 `team get`、`team save` 在可写团队内增改成员。用 `preset list`、`preset get`、`preset save` 增改已有 DW 预设中的部件、版本、搭配等内容。两者保存都要传读取时的版本和完整配置。通过 `team add-preset` 添加预设成员，用 `team configure-preset` 配置搭配。不允许新建、复制或导入整套预设或团队、删除、解绑或替换关联。
+- **自动更新预设成员**。Gemini APP 的 `preset save` 保存成功后，按预设 ID 更新本书生效的所有可写团队中的成员副本，包括停用成员。未单独绑定时按默认团队处理。直接修改共享团队，所有使用该团队的书籍都能看到更新。其他团队保留原副本。检查 `result.teamSync.status`、`teamIds` 和 `updatedMembers`，继续编辑前重读团队版本。若状态为 `failed`，预设已保存，可用 `team update-preset` 补更未同步成员。`syncFlushed` 单独表示目录映射是否已刷新。
 - **创建、绑定与解绑**用 `dw library create --domain material|skill --title 名称 [--kind 类型]`、`dw library bind --library-id ID` 或 `dw library unbind --library-id ID`。只改当前书的一项关联。解绑会撤下本书对应的活跃映射，不删除库、条目或其他书的绑定。开启全局展示时仍能在 `library/` 中查阅。
 - **管理库和条目**用 `dw library update` 修改库信息，`duplicate` 复制并绑定副本。内置库只读。用 `create-entry`、`rename-entry`、`duplicate-entry` 和 `move-entry` 管理条目。用 `read-entry` 取得版本，再用 `write-entry --base-revision 版本 --content-file 文件` 提交全文。移动时校验两端都为本书绑定的同类可写库。共享库的变更会影响所有使用者。
 - **核对同步**检查 `syncFlushed` 和 `virtualPath`，不要直接改写受管资源文件。即使关闭未绑定资源展示，同步也会刷新 `active/`、`.agents/skills/` 和 `active/_bindings.json`。创建或复制成功但绑定失败时，用返回的库 ID 重新绑定。

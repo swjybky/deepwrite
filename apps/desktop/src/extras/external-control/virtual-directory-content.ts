@@ -31,7 +31,7 @@ export function assertTeamContentEdit(
           !isDeepStrictEqual(saved.dwPreset.preset, member.dwPreset.preset))
       )
         deny(
-          "不能解绑或替换成员预设。请先保存原预设，再通过 team update-preset 刷新成员副本。"
+          "不能解绑或替换成员预设。用 preset save 保存原预设会自动刷新本书生效团队中的所有关联成员。"
         );
     }
     for (const member of updated.subagents) {

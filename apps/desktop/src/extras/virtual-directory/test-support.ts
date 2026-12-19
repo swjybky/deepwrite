@@ -139,7 +139,9 @@ export async function fixture() {
       core: route,
       command: route,
       dataDirectory: () => userDataPath,
-      agentTeams: () => teams.list()
+      agentTeams: () => teams.list(),
+      syncBookPreset: (bookId, type, preset) =>
+        teams.syncBookPreset(bookId, type, preset)
     })
   });
   const call: Tool = (name, args) =>

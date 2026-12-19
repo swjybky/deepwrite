@@ -604,6 +604,8 @@ const externalControl = createExternalControl({
         )
       ),
     agentTeams: () => requireAgentTeamConfigStore().list(),
+    syncBookPreset: (bookId, type, preset) =>
+      requireAgentTeamConfigStore().syncBookPreset(bookId, type, preset),
     dataDirectory: () => app.getPath("userData")
   },
   sendWindowRequest: (id, request) =>

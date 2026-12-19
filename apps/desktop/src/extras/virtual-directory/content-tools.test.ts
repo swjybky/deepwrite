@@ -1,4 +1,4 @@
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import type { AgentTeamSettings, DwPreset } from "@deepwrite/contracts";
 import { fixture } from "./test-support";
 import { virtualDirectoryTools } from "../external-control/virtual-directory-scope";
@@ -76,7 +76,9 @@ it("only adds and edits content inside existing presets and active teams", async
       preset: preset.content,
       baseRevision: preset.revision
     };
-    await call("save_preset", edit);
+    expect(await call("save_preset", edit)).toMatchObject({
+      teamSync: { status: "synced", teamIds: [], updatedMembers: 0 }
+    });
     await expect(call("save_preset", edit)).rejects.toMatchObject({
       code: "external.stale_revision"
     });
@@ -127,8 +129,16 @@ it("only adds and edits content inside existing presets and active teams", async
       teamId,
       presetId
     })) as { id: string };
+    await call("manage_team_preset_member", {
+      action: "configure",
+      teamId,
+      memberId,
+      defaultMode: "night",
+      enabledModes: ["night"]
+    });
     const updated = await readTeam();
     const subs = updated.settings.teams[0]!.subagents;
+    subs.find((item) => item.id === memberId)!.enabled = false;
     subs.find((item) => item.id === member.id)!.systemPrompt = "Check pacing";
     await call("save_agent_team", {
       teamId,
@@ -153,29 +163,27 @@ it("only adds and edits content inside existing presets and active teams", async
     );
     await expect(attempt()).rejects.toThrow("删除团队成员");
     latest.content.persona.prompt = "Remember the tide";
-    await call("save_preset", {
-      presetId,
-      preset: latest.content,
-      baseRevision: latest.revision
+    expect(
+      await call("save_preset", {
+        presetId,
+        preset: latest.content,
+        baseRevision: latest.revision
+      })
+    ).toMatchObject({
+      teamSync: { status: "synced", teamIds: [teamId], updatedMembers: 1 }
     });
-    await call("manage_team_preset_member", {
-      action: "update",
-      teamId,
-      memberId
-    });
-    await call("manage_team_preset_member", {
-      action: "configure",
-      teamId,
-      memberId,
-      defaultMode: "night"
-    });
+    expect((await readTeam()).revision).not.toBe(check.revision);
     expect(
       (await readTeam()).settings.teams[0]!.subagents.find(
         (item) => item.id === memberId
-      )?.dwPreset
+      )
     ).toMatchObject({
-      defaultMode: "night",
-      preset: { persona: { prompt: "Remember the tide" } }
+      enabled: false,
+      dwPreset: {
+        defaultMode: "night",
+        enabledModes: ["night"],
+        preset: { persona: { prompt: "Remember the tide" } }
+      }
     });
     await f.teams.setBookBinding({
       bookId,
@@ -189,3 +197,122 @@ it("only adds and edits content inside existing presets and active teams", async
     await f.cleanup();
   }
 }, 30000);
+
+it("refreshes all matching copies in active teams, including shared and default teams", async () => {
+  const f = await fixture();
+  try {
+    const { bookId } = f.book;
+    const otherBook = (
+      await f.store.createShortBook({ title: "Snow", genre: "悬疑" }, f.parent)
+    ).resource.id;
+    const preset = await f.presets.create("Fog");
+    const otherPreset = await f.presets.create("Wind");
+    const create = async (name: string) => {
+      const { teams } = await f.teams.create({ workspaceType: "short", name });
+      return teams.find((team) => team.name === name)!.id;
+    };
+    const shared = await create("Shared");
+    const local = await create("Local");
+    const other = await create("Other");
+    const bind = (bookId: string, teamIds: string[]) =>
+      f.teams.setBookBinding({ bookId, workspaceType: "short", teamIds });
+    await bind(bookId, [shared, local]);
+    await bind(otherBook, [shared, other]);
+    await f.teams.setEnabled({ teamId: other, enabled: true });
+    const add = (teamId: string, name: string, presetId = preset.id) =>
+      f.call("manage_team_preset_member", {
+        action: "add",
+        teamId,
+        presetId,
+        name
+      });
+    await add(shared, "A");
+    await add(shared, "B");
+    await add(shared, "C", otherPreset.id);
+    await add(local, "D");
+    await add(other, "E");
+    const members = async (teamId: string) => {
+      const { teams } = await f.teams.list();
+      return teams
+        .find((team) => team.id === teamId)!
+        .settings.teams.flatMap((group) => group.subagents)
+        .filter((m) => m.dwPreset);
+    };
+    const before = await members(other);
+    const save = (source: DwPreset) =>
+      f.external.callVirtualDirectoryTool(
+        "save_preset",
+        {
+          presetId: source.id,
+          preset: { ...source, description: "Version " + source.version },
+          baseRevision: String(source.version)
+        },
+        bookId
+      );
+    expect(await save(preset)).toMatchObject({
+      teamSync: {
+        status: "synced",
+        teamIds: [shared, local],
+        updatedMembers: 3
+      }
+    });
+    const latest = await f.presets.get(preset.id);
+    expect((await members(shared)).map((m) => m.dwPreset?.preset)).toEqual([
+      latest,
+      latest,
+      otherPreset
+    ]);
+    expect((await members(local))[0]?.dwPreset?.preset).toEqual(latest);
+    expect(await members(other)).toEqual(before);
+    expect((await f.teams.list()).bookBindings?.[otherBook]).toEqual([
+      shared,
+      other
+    ]);
+
+    await bind(bookId, []);
+    expect(await save(latest)).toMatchObject({
+      teamSync: { status: "synced", teamIds: [other], updatedMembers: 1 }
+    });
+    expect((await members(other))[0]?.dwPreset?.preset).toEqual(
+      await f.presets.get(preset.id)
+    );
+    expect((await members(shared))[0]?.dwPreset?.preset).toEqual(latest);
+  } finally {
+    await f.cleanup();
+  }
+}, 30000);
+
+it("reports a committed preset separately when team persistence fails", async () => {
+  const f = await fixture();
+  try {
+    const preset = await f.presets.create("Fog");
+    const sync = vi
+      .spyOn(f.teams, "syncBookPreset")
+      .mockRejectedValueOnce(new Error("write failed"));
+    const input = {
+      presetId: preset.id,
+      preset,
+      baseRevision: String(preset.version)
+    };
+    const saved = await f.external.callVirtualDirectoryTool(
+      "save_preset",
+      input,
+      f.book.bookId
+    );
+    const latest = await f.presets.get(preset.id);
+    expect(latest.version).toBeGreaterThan(preset.version);
+    expect(saved).toMatchObject({
+      revision: String(latest.version),
+      teamSync: { status: "failed" }
+    });
+    const standalone = await f.call("save_preset", {
+      ...input,
+      preset: latest,
+      baseRevision: String(latest.version)
+    });
+    expect(standalone).not.toHaveProperty("teamSync");
+    expect(sync).toHaveBeenCalledTimes(1);
+  } finally {
+    await f.cleanup();
+  }
+});

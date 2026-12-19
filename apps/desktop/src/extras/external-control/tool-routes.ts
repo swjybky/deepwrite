@@ -1,7 +1,4 @@
-import type {
-  AgentTeamCatalogSnapshot,
-  GeneralSettings
-} from "@deepwrite/contracts";
+import type { GeneralSettings } from "@deepwrite/contracts";
 import {
   EXTERNAL_CONTROL_PROTOCOL_VERSION,
   GetAppStatusResultSchema,
@@ -100,7 +97,10 @@ import type { TrashStore } from "./trash-store";
 import { getWork, listWorks, readDocument } from "./work-read-tools";
 import { manageWork, writeDocument } from "./work-write-tools";
 
-export interface ExternalControlAppState {
+export interface ExternalControlAppState extends Pick<
+  MutationContext,
+  "agentTeams" | "syncBookPreset"
+> {
   appVersion: string;
   platform: NodeJS.Platform;
   rendererReady(): boolean;
@@ -116,7 +116,6 @@ export interface ExternalControlAppState {
   command(command: CommandEnvelope): Promise<CommandResult>;
   broadcastChange(change: ExternalControlResourceChange): void;
   windowRequest(request: ExternalWindowRequest): Promise<unknown>;
-  agentTeams(): Promise<AgentTeamCatalogSnapshot>;
   dataDirectory(): string;
 }
 
