@@ -1,4 +1,3 @@
-import { parseGraphApproval } from "./graph-approval";
 import type { AgentConversationContext } from "./context";
 import type { SystemEventEnvelope } from "@deepwrite/contracts";
 import { createScopedTranslator } from "../../i18n";
@@ -345,16 +344,25 @@ export function handleToolEvent(
     toolCall.completedAt = event.timestamp;
     toolCall.resultSummary = event.payload.resultSummary;
     toolCall.isError = event.payload.isError;
+    // Live events already passed AgentToolCompletedPayloadSchema. Only stored
+    // cards need the Zod parser, which stays out of the startup bundle.
+    const { toolCallId, details } = event.payload;
     if (
       event.payload.toolName === "graph_propose_patch" &&
       !event.payload.isError &&
-      !message.graphApprovals?.some(
-        (a) => a.toolCallId === event.payload.toolCallId
-      )
+      details &&
+      !message.graphApprovals?.some((a) => a.toolCallId === toolCallId)
     ) {
-      const card = parseGraphApproval(event.payload);
-      if (card)
-        message.graphApprovals = [...(message.graphApprovals ?? []), card];
+      message.graphApprovals = [
+        ...(message.graphApprovals ?? []),
+        {
+          toolCallId,
+          details,
+          state:
+            details.kind === "work-graph-patch-applied" ? "saved" : "waiting",
+          ...(details.graphId ? { graphId: details.graphId } : {})
+        }
+      ];
     }
     return;
   }
