@@ -149,6 +149,7 @@ const {
   cycleSpeed: cycleTestSpeed
 } = useEditorReadAloud({
   ownerKey: () => "settings:tts-test",
+  resumeOnStop: false,
   getText: () => testText.value
 });
 const testDisabled = computed(

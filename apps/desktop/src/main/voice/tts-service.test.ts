@@ -162,6 +162,80 @@ describe("VoiceTtsService", () => {
     );
   });
 
+  it("resumes MiMo at the failed segment without resending previous text", async () => {
+    const audio = () =>
+      sseResponse([
+        JSON.stringify({ choices: [{ delta: { audio: { data: "AQI=" } } }] }),
+        "[DONE]"
+      ]);
+    const fetcher = vi
+      .fn<VoiceFetcher>()
+      .mockResolvedValueOnce(audio())
+      .mockResolvedValueOnce(new Response("", { status: 503 }))
+      .mockResolvedValueOnce(audio());
+    const { service, events } = await setup({
+      activeProfileId: "mimo-token-plan",
+      fetcher
+    });
+    const second = "后".repeat(80) + "。";
+    const text = "第一句话。" + second;
+    await service.speakStream({ requestId: "initial", text }, 7);
+    await vi.waitFor(() => expect(kinds(events)).toContain("tts-error"));
+    expect(kinds(events)).toEqual([
+      "tts-start",
+      "tts-chunk",
+      "tts-segment-done",
+      "tts-error"
+    ]);
+    const result = await service.speakStream(
+      { requestId: "resume", text, startSegmentIndex: 1 },
+      7
+    );
+    expect(result.totalSegments).toBe(2);
+    await vi.waitFor(() => expect(kinds(events)).toContain("tts-done"));
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(String(fetcher.mock.calls[2]![1]?.body))).toMatchObject({
+      messages: [{ content: second }]
+    });
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        kind: "tts-chunk",
+        requestId: "resume",
+        segmentIndex: 1,
+        totalSegments: 2
+      })
+    );
+    await expect(
+      service.speakStream(
+        { requestId: "invalid", text, startSegmentIndex: 2 },
+        7
+      )
+    ).rejects.toThrow(/朗读位置/u);
+  });
+
+  it("starts local lookahead at the requested segment", async () => {
+    const manager = localManager();
+    const { service, events } = await setup({
+      activeProfileId: "local-kokoro",
+      localManager: manager
+    });
+    const text = "字".repeat(520) + "最后一段";
+    await service.speakStream(
+      { requestId: "local_resume", text, startSegmentIndex: 2 },
+      11
+    );
+    await vi.waitFor(() => expect(kinds(events)).toContain("tts-done"));
+    expect(manager.synthesizeSegment).toHaveBeenCalledTimes(1);
+    expect(manager.synthesizeSegment).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "最后一段" })
+    );
+    expect(events[1]).toMatchObject({
+      kind: "tts-chunk",
+      segmentIndex: 2,
+      totalSegments: 3
+    });
+  });
+
   it("emits a clean error event when the provider rejects", async () => {
     const fetcher = vi
       .fn<VoiceFetcher>()

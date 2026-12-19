@@ -1,13 +1,34 @@
 export interface TtsStreamPlayerOptions {
   onLevel?: (level: number) => void;
+  onSegment?: (segmentIndex: number) => void;
   onEnded?: () => void;
   /** Test hook: supply a lightweight AudioContext implementation. */
   createContext?: () => AudioContext;
 }
 
+interface PlaybackChunk {
+  buffer: AudioBuffer;
+  offset: number;
+  segmentIndex: number;
+}
+
+interface ScheduledChunk extends PlaybackChunk {
+  startAt: number;
+}
+
+export interface TtsPlaybackPosition {
+  segmentIndex: number;
+  remainder: PlaybackChunk[];
+}
+
 export interface TtsStreamPlayer {
-  start(rate?: number): void;
-  enqueuePcm16Base64(base64: string, sampleRate: number): void;
+  start(rate?: number, position?: TtsPlaybackPosition): void;
+  enqueuePcm16Base64(
+    base64: string,
+    sampleRate: number,
+    segmentIndex?: number
+  ): void;
+  getPosition(firstIncompleteSegment: number): TtsPlaybackPosition;
   markStreamComplete(): void;
   pause(): void;
   resume(): void;
@@ -69,7 +90,7 @@ export function createTtsStreamPlayer(
   let endedNotified = false;
   let disposed = false;
   let lastLevel = 0;
-  const activeSources = new Set<AudioBufferSourceNode>();
+  const activeSources = new Map<AudioBufferSourceNode, ScheduledChunk>();
 
   function getContext(): AudioContext {
     if (!context) {
@@ -108,16 +129,18 @@ export function createTtsStreamPlayer(
   }
 
   function clearSources(): void {
-    for (const source of activeSources) detachSource(source);
+    for (const source of activeSources.keys()) detachSource(source);
     activeSources.clear();
   }
 
   function finishSource(source: AudioBufferSourceNode): void {
-    activeSources.delete(source);
+    if (!activeSources.delete(source)) return;
+    const next = activeSources.values().next().value;
+    if (next) options.onSegment?.(next.segmentIndex);
     if (streamFinished && activeSources.size === 0) notifyEnded();
   }
 
-  function start(rate = DEFAULT_RATE): void {
+  function start(rate = DEFAULT_RATE, position?: TtsPlaybackPosition): void {
     if (disposed) return;
     clearSources();
     currentRate = clampRate(rate);
@@ -131,9 +154,14 @@ export function createTtsStreamPlayer(
     if (audioContext.state === "suspended") {
       void audioContext.resume().catch(() => undefined);
     }
+    for (const chunk of position?.remainder ?? []) schedule(chunk);
   }
 
-  function enqueuePcm16Base64(base64: string, sampleRate: number): void {
+  function enqueuePcm16Base64(
+    base64: string,
+    sampleRate: number,
+    segmentIndex = 0
+  ): void {
     if (disposed || !Number.isFinite(sampleRate) || sampleRate <= 0) return;
     const samples = decodePcm16Base64(base64);
     if (samples.length === 0) return;
@@ -141,6 +169,12 @@ export function createTtsStreamPlayer(
     const audioContext = getContext();
     const buffer = audioContext.createBuffer(1, samples.length, sampleRate);
     buffer.getChannelData(0).set(samples);
+    schedule({ buffer, offset: 0, segmentIndex });
+  }
+
+  function schedule(chunk: PlaybackChunk): void {
+    const { buffer, offset, segmentIndex } = chunk;
+    const audioContext = getContext();
     const source = audioContext.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = currentRate;
@@ -150,9 +184,40 @@ export function createTtsStreamPlayer(
       nextStartTime
     );
     source.onended = () => finishSource(source);
-    activeSources.add(source);
-    source.start(startAt);
-    nextStartTime = startAt + buffer.duration / currentRate;
+    if (activeSources.size === 0) options.onSegment?.(segmentIndex);
+    activeSources.set(source, { buffer, offset, segmentIndex, startAt });
+    source.start(startAt, offset);
+    nextStartTime = startAt + (buffer.duration - offset) / currentRate;
+  }
+
+  function* remainingChunks(): Generator<PlaybackChunk> {
+    const now = context?.currentTime ?? 0;
+    for (const chunk of activeSources.values()) {
+      const offset =
+        chunk.offset + Math.max(0, now - chunk.startAt) * currentRate;
+      if (offset < chunk.buffer.duration)
+        yield {
+          buffer: chunk.buffer,
+          offset,
+          segmentIndex: chunk.segmentIndex
+        };
+    }
+  }
+
+  function getPosition(firstIncompleteSegment: number): TtsPlaybackPosition {
+    // Keep only the tail of the audible segment. If synthesis was cut short,
+    // request that segment again so we never skip its missing audio.
+    const remainder: PlaybackChunk[] = [];
+    for (const chunk of remainingChunks()) {
+      if (chunk.segmentIndex >= firstIncompleteSegment) break;
+      if (remainder.length && chunk.segmentIndex !== remainder[0]!.segmentIndex)
+        break;
+      remainder.push(chunk);
+    }
+    return {
+      segmentIndex: remainder[0]?.segmentIndex ?? firstIncompleteSegment,
+      remainder
+    };
   }
 
   function markStreamComplete(): void {
@@ -173,14 +238,21 @@ export function createTtsStreamPlayer(
     if (disposed) return;
     paused = false;
     if (context) void context.resume().catch(() => undefined);
+    if (streamFinished && activeSources.size === 0) notifyEnded();
   }
 
   function setRate(rate: number): void {
     if (disposed) return;
-    currentRate = clampRate(rate);
-    for (const source of activeSources) {
-      source.playbackRate.value = currentRate;
-    }
+    const nextRate = clampRate(rate);
+    if (nextRate === currentRate) return;
+    // Future sources have absolute start times. Requeue them at the new
+    // rate so the audio and the saved position stay on the same clock.
+    const remaining = Array.from(remainingChunks());
+    clearSources();
+    nextStartTime = 0;
+    currentRate = nextRate;
+    for (const chunk of remaining) schedule(chunk);
+    if (streamFinished && activeSources.size === 0) notifyEnded();
   }
 
   function stop(): void {
@@ -209,6 +281,7 @@ export function createTtsStreamPlayer(
   return {
     start,
     enqueuePcm16Base64,
+    getPosition,
     markStreamComplete,
     pause,
     resume,

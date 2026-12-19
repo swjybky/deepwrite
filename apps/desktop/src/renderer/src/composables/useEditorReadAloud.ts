@@ -23,6 +23,7 @@ import {
 } from "./useVoiceTtsState";
 import {
   createTtsStreamPlayer,
+  type TtsPlaybackPosition,
   type TtsStreamPlayer
 } from "../utils/ttsStreamPlayer";
 
@@ -37,13 +38,25 @@ export interface EditorReadAloudOptions {
   ownerKey: () => string;
   getText: () => string;
   getSelectedText?: () => string;
+  resumeOnStop?: boolean;
   onRequireSetup?: () => void;
+}
+
+interface ReadAloudBookmark {
+  text: string;
+  selection: boolean;
+  voiceKey: string;
+  totalSegments: number;
+  position: TtsPlaybackPosition;
 }
 
 interface ActiveReadAloudSession {
   ownerKey: string;
   requestId: string;
   player: TtsStreamPlayer;
+  firstIncompleteSegment: number;
+  failure?: string;
+  rememberPosition: () => void;
   unsubscribe: () => void;
 }
 
@@ -131,27 +144,26 @@ function handleStreamEvent(
       break;
     case "tts-chunk":
       if (state.value === "connecting") state.value = "playing";
-      segmentIndex.value = event.segmentIndex;
       totalSegments.value = event.totalSegments;
-      active.player.enqueuePcm16Base64(event.pcm16Base64, event.sampleRate);
+      active.player.enqueuePcm16Base64(
+        event.pcm16Base64,
+        event.sampleRate,
+        event.segmentIndex
+      );
       break;
     case "tts-segment-done":
-      segmentIndex.value = event.segmentIndex;
+      active.firstIncompleteSegment = event.segmentIndex + 1;
       totalSegments.value = event.totalSegments;
       break;
     case "tts-done":
       if (event.totalSegments > 0) totalSegments.value = event.totalSegments;
       active.player.markStreamComplete();
       break;
-    case "tts-error": {
-      endSession(active, false);
-      uiMessage.error(
-        t("readAloudFailed", {
-          message: formatError(new Error(event.message), t("unknownError"))
-        })
-      );
+    case "tts-error":
+      // A later request can fail while earlier segments are still playing.
+      active.failure = event.message;
+      active.player.markStreamComplete();
       break;
-    }
   }
 }
 
@@ -171,6 +183,7 @@ export interface UseEditorReadAloudResult {
 export function useEditorReadAloud(
   options: EditorReadAloudOptions
 ): UseEditorReadAloudResult {
+  let bookmark: ReadAloudBookmark | undefined;
   const isCurrentOwner = computed(
     () => activeOwnerKey.value === options.ownerKey()
   );
@@ -191,30 +204,68 @@ export function useEditorReadAloud(
       return;
     }
     const selected = options.getSelectedText?.()?.trim() ?? "";
-    const text = (
-      ttsState.settings.value.readSelectionOnly && selected
-        ? selected
-        : options.getText()
-    ).trim();
+    const selection =
+      ttsState.settings.value.readSelectionOnly && Boolean(selected);
+    const text = selection ? selected : options.getText().trim();
     if (!text) {
       uiMessage.warning(t("emptyText"));
       return;
     }
     stopActiveSession();
     const ownerKey = options.ownerKey();
+    const profile = ttsState.activeProfile.value;
+    const voiceKey = JSON.stringify([
+      profile.id,
+      profile.baseUrl,
+      profile.model,
+      profile.voice
+    ]);
+    const saved =
+      bookmark?.text === text &&
+      bookmark.selection === selection &&
+      bookmark.voiceKey === voiceKey
+        ? bookmark
+        : undefined;
+    bookmark = undefined;
+    const position = saved?.position;
+    const cached = Boolean(position?.remainder.length);
+    const startSegmentIndex = (position?.segmentIndex ?? 0) + (cached ? 1 : 0);
     const requestId = createId("tts_req");
     const player = createTtsStreamPlayer({
       onLevel: updateLevel,
+      onSegment: (index) => {
+        if (session === active) segmentIndex.value = index;
+      },
       onEnded: () => {
-        const current = session;
-        if (current && current.requestId === requestId)
-          endSession(current, false);
+        if (session !== active) return;
+        if (active.failure !== undefined) {
+          active.rememberPosition();
+          uiMessage.error(
+            t("readAloudFailed", {
+              message: formatError(new Error(active.failure), t("unknownError"))
+            })
+          );
+        }
+        endSession(active, false);
       }
     });
     const active: ActiveReadAloudSession = {
       ownerKey,
       requestId,
       player,
+      firstIncompleteSegment: startSegmentIndex,
+      rememberPosition() {
+        if (options.resumeOnStop === false || !totalSegments.value) return;
+        const position = player.getPosition(active.firstIncompleteSegment);
+        if (position.segmentIndex >= totalSegments.value) return;
+        bookmark = {
+          text,
+          selection,
+          voiceKey,
+          totalSegments: totalSegments.value,
+          position
+        };
+      },
       unsubscribe: () => undefined
     };
     active.unsubscribe = api.subscribe((event) =>
@@ -222,29 +273,30 @@ export function useEditorReadAloud(
     );
     session = active;
     activeOwnerKey.value = ownerKey;
-    state.value = "connecting";
-    segmentIndex.value = 0;
-    totalSegments.value = 0;
+    state.value = cached ? "playing" : "connecting";
+    segmentIndex.value = position?.segmentIndex ?? 0;
+    totalSegments.value = saved?.totalSegments ?? 0;
     audioLevel.value = 0;
     const rate = ttsState.settings.value.speed;
     speed.value = rate;
-    player.start(rate);
+    player.start(rate, position);
+    if (saved && startSegmentIndex === saved.totalSegments) {
+      player.markStreamComplete();
+      return;
+    }
     try {
       const result = await api.speakStream({
         requestId,
         text,
+        startSegmentIndex,
         speed: rate
       });
       if (session !== active) return;
       if (result.totalSegments > 0) totalSegments.value = result.totalSegments;
     } catch (error) {
       if (session !== active) return;
-      endSession(active, false);
-      uiMessage.error(
-        t("readAloudFailed", {
-          message: formatError(error, t("unknownError"))
-        })
-      );
+      active.failure = formatError(error, t("unknownError"));
+      player.markStreamComplete();
     }
   }
 
@@ -255,13 +307,14 @@ export function useEditorReadAloud(
       state.value = "paused";
       audioLevel.value = 0;
     } else if (state.value === "paused") {
-      session.player.resume();
       state.value = "playing";
+      session.player.resume();
     }
   }
 
   function stop(): void {
     if (!session || session.ownerKey !== options.ownerKey()) return;
+    session.rememberPosition();
     endSession(session, true);
   }
 
@@ -279,6 +332,7 @@ export function useEditorReadAloud(
   watch(
     options.ownerKey,
     (_next, previous) => {
+      bookmark = undefined;
       if (session && session.ownerKey === previous) stopActiveSession();
     },
     { flush: "sync" }

@@ -34,6 +34,7 @@ export interface VoiceTtsServiceOptions {
 
 interface PlaybackSession {
   requestId: string;
+  startSegmentIndex: number;
   controller: AbortController;
 }
 
@@ -90,9 +91,13 @@ export class VoiceTtsService {
     const segments = splitTtsSegments(prepareTextForTts(parsed.data.text));
     if (segments.length === 0)
       throw new Error("没有可朗读的正文内容，请重新选择后重试。");
+    const startSegmentIndex = parsed.data.startSegmentIndex ?? 0;
+    if (startSegmentIndex >= segments.length)
+      throw new Error("朗读位置已失效，请重新选择正文后重试。");
     this.cancelOwner(ownerId);
     const session: PlaybackSession = {
       requestId: parsed.data.requestId,
+      startSegmentIndex,
       controller: new AbortController()
     };
     this.sessions.set(ownerId, session);
@@ -164,11 +169,15 @@ export class VoiceTtsService {
     emit: (event: VoiceTtsStreamEvent) => void
   ): Promise<void> {
     const { requestId, controller } = session;
-    for (const [segmentIndex, text] of segments.entries()) {
+    for (
+      let segmentIndex = session.startSegmentIndex;
+      segmentIndex < segments.length;
+      segmentIndex += 1
+    ) {
       controller.signal.throwIfAborted();
       await streamCloudTtsSegment({
         config,
-        text,
+        text: segments[segmentIndex]!,
         voice,
         speed,
         signal: controller.signal,
@@ -219,8 +228,14 @@ export class VoiceTtsService {
           }),
           (error: unknown) => ({ ok: false as const, error })
         );
-    let pending: Promise<SynthesisResult> | undefined = synthesize(0);
-    for (let index = 0; index < segments.length; index += 1) {
+    let pending: Promise<SynthesisResult> | undefined = synthesize(
+      session.startSegmentIndex
+    );
+    for (
+      let index = session.startSegmentIndex;
+      index < segments.length;
+      index += 1
+    ) {
       const current = pending!;
       pending = index + 1 < segments.length ? synthesize(index + 1) : undefined;
       const result = await current;

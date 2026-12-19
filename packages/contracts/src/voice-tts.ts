@@ -212,6 +212,7 @@ export const VoiceTtsSpeakStreamInputSchema = z
   .object({
     requestId: TtsRequestIdSchema,
     text: z.string().trim().min(1).max(VOICE_TTS_MAX_TEXT_LENGTH),
+    startSegmentIndex: z.number().int().nonnegative().optional(),
     profileId: VoiceTtsProfileIdSchema.optional(),
     voice: z.string().trim().min(1).max(160).optional(),
     speed: z.number().finite().min(0.5).max(2.0).optional()

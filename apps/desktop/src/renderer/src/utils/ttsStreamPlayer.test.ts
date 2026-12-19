@@ -23,11 +23,12 @@ interface FakeSource {
   playbackRate: { value: number };
   onended: (() => void) | null;
   startedAt: number | null;
+  offset: number;
   stopped: boolean;
   connected: boolean;
   connect: (destination: unknown) => void;
   disconnect: () => void;
-  start: (at: number) => void;
+  start: (at: number, offset?: number) => void;
   stop: () => void;
 }
 
@@ -63,6 +64,7 @@ function createFakeContext() {
         playbackRate: { value: 1 },
         onended: null,
         startedAt: null,
+        offset: 0,
         stopped: false,
         connected: false,
         connect() {
@@ -71,8 +73,9 @@ function createFakeContext() {
         disconnect() {
           source.connected = false;
         },
-        start(at: number) {
+        start(at: number, offset = 0) {
           source.startedAt = at;
+          source.offset = offset;
         },
         stop() {
           source.stopped = true;
@@ -221,24 +224,75 @@ describe("createTtsStreamPlayer", () => {
     sources[0]!.onended?.();
     expect(onEnded).not.toHaveBeenCalled();
     player.resume();
-    player.markStreamComplete();
     expect(onEnded).toHaveBeenCalledTimes(1);
     player.dispose();
   });
 
-  it("updates playback rate immediately on active sources", () => {
+  it("tracks playback instead of prefetch and only keeps the unfinished segment on stop", () => {
+    const { context, sources } = createFakeContext();
+    const onSegment = vi.fn();
+    const player = createTtsStreamPlayer({
+      createContext: () => context as unknown as AudioContext,
+      onSegment
+    });
+    player.start();
+    for (const segment of [0, 1, 1, 2])
+      player.enqueuePcm16Base64(pcm16Base64([1000, 1000]), 2, segment);
+    expect(onSegment.mock.calls).toEqual([[0]]);
+    context.currentTime = 1.52;
+    sources[0]!.onended?.();
+    expect(onSegment.mock.calls).toEqual([[0], [1]]);
+    player.pause();
+    const position = player.getPosition(3);
+    expect(position.segmentIndex).toBe(1);
+    expect(position.remainder.map((chunk) => chunk.offset)).toEqual([0.5, 0]);
+    player.dispose();
+
+    const next = createFakeContext();
+    const resumed = createTtsStreamPlayer({
+      createContext: () => next.context as unknown as AudioContext
+    });
+    resumed.start(1, position);
+    expect(next.sources).toHaveLength(2);
+    expect(next.sources[0]!.offset).toBeCloseTo(0.5);
+    expect(next.sources[1]!.startedAt).toBeCloseTo(0.52);
+    next.context.currentTime = 1.53;
+    expect(resumed.getPosition(2)).toEqual({ segmentIndex: 2, remainder: [] });
+    resumed.dispose();
+  });
+
+  it("restarts partially synthesized audio at its own segment after a disconnect", () => {
+    const { context } = createFakeContext();
+    const player = createTtsStreamPlayer({
+      createContext: () => context as unknown as AudioContext
+    });
+    player.start();
+    player.enqueuePcm16Base64(pcm16Base64([1000]), 1, 4);
+    context.currentTime = 0.52;
+    expect(player.getPosition(4)).toEqual({ segmentIndex: 4, remainder: [] });
+    player.dispose();
+  });
+
+  it("reschedules the unplayed audio at the new rate and keeps the offset", () => {
     const { context, sources } = createFakeContext();
     const player = createTtsStreamPlayer({
       createContext: () => context as unknown as AudioContext
     });
     player.start();
-    player.enqueuePcm16Base64(pcm16Base64([1_000]), 24_000);
+    player.enqueuePcm16Base64(pcm16Base64([1_000]), 1, 0);
+    player.enqueuePcm16Base64(pcm16Base64([1_000]), 1, 1);
+    context.currentTime = 0.42;
     player.setRate(1.5);
-    expect(sources[0]!.playbackRate.value).toBe(1.5);
+    expect(sources[0]!.stopped).toBe(true);
+    expect(sources[2]!.playbackRate.value).toBe(1.5);
+    expect(sources[2]!.offset).toBeCloseTo(0.4);
+    expect(sources[3]!.startedAt).toBeCloseTo(0.84);
+    context.currentTime = 0.64;
+    expect(player.getPosition(2).remainder[0]!.offset).toBeCloseTo(0.7);
     player.setRate(99);
-    expect(sources[0]!.playbackRate.value).toBe(2);
+    expect(sources.at(-1)!.playbackRate.value).toBe(2);
     player.setRate(0.1);
-    expect(sources[0]!.playbackRate.value).toBe(0.5);
+    expect(sources.at(-1)!.playbackRate.value).toBe(0.5);
     player.dispose();
   });
 
