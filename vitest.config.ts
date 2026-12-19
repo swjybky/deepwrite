@@ -265,6 +265,12 @@ export default defineConfig({
             pattern.startsWith(packageScope)
           ),
           exclude: [...configDefaults.exclude, ...diskIntegrationTests],
+          // Plenty of regular suites still touch the real filesystem
+          // (mkdtemp fixtures, ZIP exports). On a loaded Windows runner,
+          // where file I/O is several times slower, the 5s default made a
+          // different one of them time out on every run. The limit only
+          // decides how long a stalled test may run; nothing else changes.
+          testTimeout: process.platform === "win32" ? 30_000 : 5_000,
           sequence: { groupOrder: 0 }
         }
       },
