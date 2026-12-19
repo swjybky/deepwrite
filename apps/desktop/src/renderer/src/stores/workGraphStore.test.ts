@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
-import {
-  defaultWorkGraphAutoUpdateSettings,
-  type WorkGraphDocument,
-  type WorkGraphBookRef
+import type {
+  WorkGraphDocument,
+  WorkGraphBookRef
 } from "@deepwrite/contracts/renderer";
 import {
   isGraphViewTabAllowedForDocument as allowed,
@@ -48,12 +47,10 @@ function setup() {
     updatedAt: time,
     nodeCount: 1,
     edgeCount: 0,
-    order: 0,
-    hasPendingPatch: false
+    order: 0
   };
   const manifest = {
     schemaVersion: 1,
-    autoUpdate: defaultWorkGraphAutoUpdateSettings("script"),
     graphs: [entry]
   };
   const api = {
@@ -62,15 +59,7 @@ function setup() {
     save: vi.fn(async ({ document }: { document: WorkGraphDocument }) =>
       Object.assign(doc, document)
     ),
-    applyPatch: vi.fn(async () => {
-      doc.pendingPatch = null;
-      return { document: doc };
-    }),
-    discardPendingPatch: vi.fn(async () => {
-      doc.pendingPatch = null;
-      return doc;
-    }),
-    triggerAutoUpdate: vi.fn(async () => ({ scheduled: true }))
+    applyPatch: vi.fn(async () => ({ document: doc }))
   };
   const subscribe = vi.fn((_callback: (event: unknown) => void) => vi.fn());
   vi.stubGlobal("window", {
@@ -139,33 +128,15 @@ describe("work graphs", () => {
     await store.flushSave();
     expect(api.save).toHaveBeenCalledTimes(2);
   });
-  it("applies and discards the persisted pending patch and runs manual extraction", async () => {
+  it("applies patches with optional expectedUpdatedAt", async () => {
     const { store, api, doc } = setup();
-    const pending = {
-      summary: "change",
-      trigger: "manual" as const,
-      generatedAt: doc.updatedAt,
-      patch: { summary: "change" }
-    };
-    doc.pendingPatch = pending;
     await store.openGraphWorkspace(book);
-    await store.applyPatch(doc.id);
-    expect(api.applyPatch).toHaveBeenCalledWith({ book, graphId: doc.id });
-    expect(store.activeDocument?.pendingPatch).toBeNull();
-    doc.pendingPatch = pending;
-    await store.loadManifest();
-    await store.discardPendingPatch(doc.id);
-    expect(api.discardPendingPatch).toHaveBeenCalledWith({
-      book,
-      graphId: doc.id
-    });
-    expect(store.activeDocument?.pendingPatch).toBeNull();
-    await store.triggerManualUpdate(doc.id);
-    expect(api.triggerAutoUpdate).toHaveBeenCalledWith({
+    await store.applyPatch(doc.id, { summary: "change" }, doc.updatedAt);
+    expect(api.applyPatch).toHaveBeenCalledWith({
       book,
       graphId: doc.id,
-      trigger: "manual",
-      force: true
+      patch: { summary: "change" },
+      expectedUpdatedAt: doc.updatedAt
     });
   });
   it("keeps every manuscript body and non-creation domain free of graph tabs", () => {
@@ -219,12 +190,12 @@ describe("work graphs", () => {
         en[key].match(/\{\w+\}/g)?.sort()
       );
   });
-  it("opens floating graphs directly on a cold store and tracks pending patches", async () => {
-    const { store, doc, manifest } = setup();
-    manifest.graphs[0]!.hasPendingPatch = true;
-    await store.refreshCounts(book);
-    expect(store.hasPendingPatchForBook(book.projectId)).toBe(true);
-    expect(store.hasPendingPatchForBook("other-book")).toBe(false);
+  it("opens floating graphs directly on a cold store and resets fullscreen on close", async () => {
+    const { store, doc } = setup();
+    await store.openGraphWorkspace(book);
+    store.fullscreen = true;
+    store.closeStandalone();
+    expect(store.fullscreen).toBe(false);
     await store.openFloatingGraph(book, {
       kind: "character_relation",
       locateLabel: "A"
@@ -234,9 +205,6 @@ describe("work graphs", () => {
     expect(store.focusNodeId).toBe("a");
     store.closeFloating();
     expect(store.floatingGraph).toBeNull();
-    manifest.graphs[0]!.hasPendingPatch = false;
-    await store.refreshCounts(book);
-    expect(store.hasPendingPatchForBook(book.projectId)).toBe(false);
   });
   it("resolves smart work graph quick-entry targets and hides unsupported genres", () => {
     expect(

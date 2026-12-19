@@ -2343,9 +2343,7 @@ const workGraphQuickOpen = computed(() => {
   }
   return isSameWorkGraphBook(graphs.floatingGraph?.book, target.book);
 });
-const workGraphQuickHasPendingPatch = computed(() =>
-  graphs.hasPendingPatchForBook(activeWorkGraphTarget.value?.book.projectId)
-);
+
 function toggleWorkGraph(mode: WorkGraphOpenMode = "docked"): void {
   const target = activeWorkGraphTarget.value;
   if (!target) return;
@@ -2381,7 +2379,6 @@ function toggleWorkGraph(mode: WorkGraphOpenMode = "docked"): void {
 provide(graphQuickEntryKey, {
   available: workGraphQuickAvailable,
   open: workGraphQuickOpen,
-  hasPendingPatch: workGraphQuickHasPendingPatch,
   toggle: toggleWorkGraph
 });
 const WorkGraphWorkspace = defineAsyncComponent(
@@ -2954,7 +2951,7 @@ onBeforeUnmount(() => {
     class="desktop-shell"
     :class="[
       shellClasses,
-      { 'graph-wide': graphs.wide },
+      { 'wg-fullscreen': graphs.fullscreen },
       {
         'is-editor-agent-layout':
           generalSettings.workspacePaneLayout === 'editor-agent'

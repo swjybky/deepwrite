@@ -117,8 +117,8 @@ export function mergeBuiltinWorkGraphSkills(
         ]),
         content: [
           en
-            ? `Use graph_list then graph_read for ${target}. Inspect nodes, links, pinned positions, suppressedKeys and sourceCursor before proposing changes.`
-            : `先调用 graph_list，再用 graph_read 检查${target}的节点、连线、锁定坐标、suppressedKeys 和 sourceCursor。`,
+            ? `Use graph_list then graph_read${graphKind ? "" : " (with include_changed_sources=true)"} for ${target}. Inspect nodes, links, pinned positions, suppressedKeys and sourceCursor before proposing changes.`
+            : `先调用 graph_list，再用 graph_read${graphKind ? "" : "（传入 include_changed_sources=true）"}检查${target}的节点、连线、锁定坐标、suppressedKeys 和 sourceCursor。`,
           (en ? "Use workspace list/read. " : "使用工作区 list/read。") +
             source,
           graphKind ? domains[graphKind] : Object.values(domains).join(" "),

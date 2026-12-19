@@ -35,6 +35,7 @@ export const AGENT_CORE_QUERY_COMMANDS = [
   "core.local_edit_copy",
   "workGraphs.list",
   "workGraphs.read",
+  "workGraphs.changedSources",
   "workGraphs.create",
   "workGraphs.applyPatch",
   "catalog.readWritingWorkspace",
@@ -221,6 +222,7 @@ export function authorizeMainInternalCommand(
   if (
     message.command.type === "workGraphs.list" ||
     message.command.type === "workGraphs.read" ||
+    message.command.type === "workGraphs.changedSources" ||
     message.command.type === "workGraphs.create" ||
     message.command.type === "workGraphs.applyPatch"
   ) {

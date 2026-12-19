@@ -1,7 +1,5 @@
 import { describe, it, expect } from "vitest";
 import {
-  WorkGraphAutoUpdateSettingsSchema,
-  defaultWorkGraphAutoUpdateSettings,
   WorkGraphIndexManifestSchema,
   WorkGraphDocumentSchema,
   WorkGraphPatchSchema,
@@ -18,18 +16,12 @@ import {
 } from "./builtin-workspace-skills";
 
 describe("work graph contracts", () => {
-  it("defaults to manual approval and workspace-specific thresholds", () => {
-    expect(WorkGraphAutoUpdateSettingsSchema.parse({})).toEqual({
-      trigger: "manual",
-      applyMode: "stage_pending",
-      enabledGraphIds: [],
-      minDraftChars: 800,
-      scriptPerSceneTrigger: false
-    });
-    for (const type of ["short", "script", "long"] as const)
-      expect(defaultWorkGraphAutoUpdateSettings(type).minDraftChars).toBe(
-        type === "long" ? 800 : 600
-      );
+  it("validates book refs and rejects unsupported project types", () => {
+    for (const projectType of ["short", "script", "long", "mystery"] as const)
+      expect(
+        WorkGraphBookRefSchema.safeParse({ projectType, projectId: "a" })
+          .success
+      ).toBe(true);
     expect(
       WorkGraphBookRefSchema.safeParse({
         projectType: "academic",
@@ -94,7 +86,6 @@ describe("work graph contracts", () => {
       WorkGraphIndexManifestSchema.safeParse({
         schemaVersion: 1,
         bookId: "book",
-        autoUpdate: {},
         graphs: []
       }).success
     ).toBe(false);

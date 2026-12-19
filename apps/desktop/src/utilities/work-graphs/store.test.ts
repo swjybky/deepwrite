@@ -26,9 +26,7 @@ import { withWorkGraphCommands } from "./commands";
 import { readDeviceSyncFiles } from "../device-sync-files";
 import { WorkGraphStore } from "./store";
 import { copyWorkGraphs } from "./copy";
-const coordinator = {
-  trigger: async () => ({ scheduled: false, skippedReason: "disabled" })
-};
+
 const roots: string[] = [];
 const book: WorkGraphBookRef = { projectId: "original", projectType: "long" };
 const node: NetworkGraphNode = {
@@ -58,7 +56,7 @@ async function create(store: WorkGraphStore) {
   });
   return { book, graphId: doc.id };
 }
-it("serializes simultaneous writes, preserves order and settings and removes only graph data", async () => {
+it("serializes simultaneous writes, preserves order and removes only graph data", async () => {
   const { root, store } = await setup();
   expect((await store.list({ book })).graphs).toEqual([]);
   expect(await readdir(root)).toEqual([]);
@@ -68,14 +66,6 @@ it("serializes simultaneous writes, preserves order and settings and removes onl
   ]);
   const index = await store.list({ book });
   expect(index.graphs.map((g) => g.id)).toEqual([a.graphId, b.id]);
-  await store.updateSettings({
-    book,
-    settings: {
-      ...index.autoUpdate,
-      enabledGraphIds: [b.id],
-      trigger: "on_unit_written"
-    }
-  });
   await store.rename({ ...a, title: "Actors" });
   await store.reorder({ book, graphIds: [b.id, a.graphId] });
   const list = await store.list({ book });
@@ -88,30 +78,53 @@ it("serializes simultaneous writes, preserves order and settings and removes onl
   }
   const next = await store.delete({ book, graphId: b.id });
   expect(next.graphs).toHaveLength(1);
-  expect(next.autoUpdate.enabledGraphIds).toEqual([]);
   await expect(store.read({ book, graphId: b.id })).rejects.toThrow();
   await writeFile(join(root, "deepwrite.json"), "{}");
   await store.clearAll({ book });
   expect(await readdir(root)).toEqual(["deepwrite.json"]);
 });
-it("stages and discards without advancing progress, applies the saved patch, and records manual deletions", async () => {
-  const { store } = await setup(),
+it("drops legacy pendingPatch and autoUpdate fields on read, checks expectedUpdatedAt, and records manual deletions", async () => {
+  const { root, store } = await setup(),
     input = await create(store);
-  const staged = await store.applyPatch({
+  const graphPath = join(root, "graphs", input.graphId + ".json");
+  const indexPath = join(root, "graphs", "index.json");
+  const rawGraph = JSON.parse(await readFile(graphPath, "utf8"));
+  rawGraph.pendingPatch = {
+    generatedAt: rawGraph.updatedAt,
+    trigger: "manual",
+    summary: "stale",
+    patch
+  };
+  await writeFile(graphPath, JSON.stringify(rawGraph));
+  const rawIndex = JSON.parse(await readFile(indexPath, "utf8"));
+  rawIndex.autoUpdate = {
+    trigger: "manual",
+    applyMode: "stage_pending",
+    enabledGraphIds: [],
+    minDraftChars: 800,
+    scriptPerSceneTrigger: false
+  };
+  rawIndex.graphs[0].hasPendingPatch = true;
+  await writeFile(indexPath, JSON.stringify(rawIndex));
+
+  const loaded = await store.read(input);
+  expect("pendingPatch" in loaded).toBe(false);
+  const listed = await store.list({ book });
+  expect("autoUpdate" in listed).toBe(false);
+  expect("hasPendingPatch" in listed.graphs[0]!).toBe(false);
+
+  const { document } = await store.applyPatch({
     ...input,
     patch,
-    stageOnly: true,
-    trigger: "on_continuity_settled"
+    expectedUpdatedAt: loaded.updatedAt
   });
-  expect(staged.document.pendingPatch?.diffStats?.addedNodes).toBe(1);
-  expect((await store.list({ book })).graphs[0]).toMatchObject({
-    nodeCount: 0,
-    hasPendingPatch: true
-  });
-  expect((await store.discardPendingPatch(input)).pendingPatch).toBeNull();
-  await store.applyPatch({ ...input, patch, stageOnly: true });
-  const { document } = await store.applyPatch(input);
-  expect(document.pendingPatch).toBeNull();
+  await expect(
+    store.applyPatch({
+      ...input,
+      patch,
+      expectedUpdatedAt: loaded.updatedAt
+    })
+  ).rejects.toThrow("Graph changed during extraction");
   if (document.payload.renderer !== "network") throw new Error();
   document.payload.nodes = [];
   const saved = await store.save({ book, document });
@@ -226,7 +239,7 @@ it.skipIf(process.platform === "win32")(
     ).rejects.toThrow();
   }
 );
-it("reports unscheduled auto updates and validates forwarded results", async () => {
+it("validates forwarded results in handleWorkGraphCommands", async () => {
   const supervisor = {
     requestCommand: async () => ({
       status: "accepted" as const,
@@ -241,15 +254,7 @@ it("reports unscheduled auto updates and validates forwarded results", async () 
   expect(
     await handleWorkGraphCommands(
       supervisor,
-      envelope("workGraphs.triggerAutoUpdate", { book, trigger: "manual" }),
-      coordinator
-    )
-  ).toMatchObject({ status: "accepted", payload: { scheduled: false } });
-  expect(
-    await handleWorkGraphCommands(
-      supervisor,
-      envelope("workGraphs.list", { book }),
-      coordinator
+      envelope("workGraphs.list", { book })
     )
   ).toMatchObject({ status: "rejected" });
 });
@@ -278,8 +283,7 @@ it("routes through Main and Core and duplicates a real short book with syncable 
       supervisor,
       WorkGraphCommandEnvelopeSchema.parse(
         createEnvelope(type, payload, { id: "r" })
-      ),
-      coordinator
+      )
     );
   const created = await invoke("workGraphs.create", {
     book: ref,
@@ -306,7 +310,6 @@ it("routes through Main and Core and duplicates a real short book with syncable 
   const copyBook = { ...ref, projectId: copy.projectId };
   expect(await invoke("workGraphs.list", { book: copyBook })).toMatchObject({
     payload: {
-      autoUpdate: { minDraftChars: 600 },
       graphs: [{ id: graphId, nodeCount: 1 }]
     }
   });

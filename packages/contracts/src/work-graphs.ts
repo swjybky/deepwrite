@@ -24,29 +24,6 @@ export const WorkGraphBookRefSchema = z.strictObject({
   projectType: z.enum(["short", "script", "long", "mystery"]),
   projectId: id
 });
-export const WorkGraphAutoUpdateTriggerSchema = z.enum([
-  "manual",
-  "on_continuity_settled",
-  "on_unit_written"
-]);
-export const WorkGraphAutoUpdateApplyModeSchema = z.enum([
-  "stage_pending",
-  "auto_merge"
-]);
-export const WorkGraphAutoUpdateSettingsSchema = z.strictObject({
-  trigger: WorkGraphAutoUpdateTriggerSchema.default("manual"),
-  applyMode: WorkGraphAutoUpdateApplyModeSchema.default("stage_pending"),
-  enabledGraphIds: graphIds.default([]),
-  minDraftChars: count.default(800),
-  scriptPerSceneTrigger: z.boolean().default(false)
-});
-export function defaultWorkGraphAutoUpdateSettings(
-  projectType: WorkGraphBookRef["projectType"]
-): WorkGraphAutoUpdateSettings {
-  return WorkGraphAutoUpdateSettingsSchema.parse({
-    minDraftChars: projectType === "long" ? 800 : 600
-  });
-}
 export const WorkGraphSourceRefSchema = z.strictObject({
   workspace: z.enum(["catalog", "long", "mystery"]),
   entityKind: z.enum([
@@ -263,13 +240,6 @@ export const WorkGraphDiffStatsSchema = z.strictObject({
   updatedEdges: count,
   removedEdges: count
 });
-export const WorkGraphPendingPatchSchema = z.strictObject({
-  generatedAt: timestamp,
-  trigger: WorkGraphAutoUpdateTriggerSchema,
-  summary: z.string(),
-  patch: WorkGraphPatchSchema,
-  diffStats: WorkGraphDiffStatsSchema.optional()
-});
 const scope = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("book") }),
   z.strictObject({ kind: z.literal("volume"), volumeId: id }),
@@ -294,7 +264,6 @@ export const WorkGraphDocumentSchema = z
     payload: WorkGraphPayloadSchema,
     suppressedKeys: z.array(z.string().min(1)),
     sourceCursor: WorkGraphSourceCursorSchema,
-    pendingPatch: WorkGraphPendingPatchSchema.nullish(),
     createdAt: timestamp
   })
   .refine(
@@ -306,12 +275,10 @@ const counts = { nodeCount: count, edgeCount: count };
 export const WorkGraphIndexEntrySchema = z.strictObject({
   ...metadata,
   ...counts,
-  order: count,
-  hasPendingPatch: z.boolean()
+  order: count
 });
 export const WorkGraphIndexManifestSchema = z.strictObject({
   schemaVersion: version,
-  autoUpdate: WorkGraphAutoUpdateSettingsSchema,
   graphs: z.array(WorkGraphIndexEntrySchema).refine(uniqueIds)
 });
 const snapshotId = z.string().regex(/^snap_[1-9]\d*$/);
@@ -347,14 +314,20 @@ export const WorkGraphSaveInputSchema = WorkGraphListInputSchema.extend({
 export const WorkGraphApplyPatchInputSchema = WorkGraphReadInputSchema.extend({
   reason: id.optional(),
   expectedUpdatedAt: timestamp.optional(),
-  patch: WorkGraphPatchSchema.optional(),
-  stageOnly: z.boolean().optional(),
-  trigger: WorkGraphAutoUpdateTriggerSchema.optional()
-}).refine((input) => !input.stageOnly || !!input.patch);
+  patch: WorkGraphPatchSchema
+});
 export const WorkGraphApplyPatchResultSchema = z.strictObject({
   document: WorkGraphDocumentSchema,
   diffStats: WorkGraphDiffStatsSchema,
   summaryLines: z.array(z.string())
+});
+export const WorkGraphChangedSourcesInputSchema =
+  WorkGraphReadInputSchema.extend({
+    locale: z.enum(["zh-CN", "en-US"]).optional()
+  });
+export const WorkGraphChangedSourcesResultSchema = z.strictObject({
+  evidence: z.string(),
+  sourceCursor: WorkGraphSourceCursorSchema
 });
 export const WorkGraphRenameInputSchema = WorkGraphReadInputSchema.extend({
   title: id
@@ -362,37 +335,10 @@ export const WorkGraphRenameInputSchema = WorkGraphReadInputSchema.extend({
 export const WorkGraphReorderInputSchema = WorkGraphListInputSchema.extend({
   graphIds
 });
-export const WorkGraphUpdateSettingsInputSchema =
-  WorkGraphListInputSchema.extend({
-    settings: WorkGraphAutoUpdateSettingsSchema
-  });
 export const WorkGraphRestoreHistoryInputSchema =
   WorkGraphReadInputSchema.extend({ snapshotId });
-export const WorkGraphTriggerAutoUpdateInputSchema =
-  WorkGraphListInputSchema.extend({
-    graphId: graphId.optional(),
-    trigger: WorkGraphAutoUpdateTriggerSchema,
-    sourceCursor: WorkGraphSourceCursorSchema.optional(),
-    force: z.boolean().optional(),
-    unitId: id.optional()
-  });
-export const WorkGraphTriggerAutoUpdateResultSchema = z.strictObject({
-  scheduled: z.boolean(),
-  skippedReason: z.string().optional(),
-  reason: z.string().optional(),
-  runId: id.optional()
-});
 export type WorkGraphKind = z.infer<typeof WorkGraphKindSchema>;
 export type WorkGraphBookRef = z.infer<typeof WorkGraphBookRefSchema>;
-export type WorkGraphAutoUpdateTrigger = z.infer<
-  typeof WorkGraphAutoUpdateTriggerSchema
->;
-export type WorkGraphAutoUpdateApplyMode = z.infer<
-  typeof WorkGraphAutoUpdateApplyModeSchema
->;
-export type WorkGraphAutoUpdateSettings = z.infer<
-  typeof WorkGraphAutoUpdateSettingsSchema
->;
 export type WorkGraphSourceRef = z.infer<typeof WorkGraphSourceRefSchema>;
 export type WorkGraphSourceCursor = z.infer<typeof WorkGraphSourceCursorSchema>;
 export type WorkGraphViewport = z.infer<typeof WorkGraphViewportSchema>;
@@ -409,7 +355,6 @@ export type GeoMapPayload = z.infer<typeof GeoMapPayloadSchema>;
 export type WorkGraphPayload = z.infer<typeof WorkGraphPayloadSchema>;
 export type WorkGraphPatch = z.infer<typeof WorkGraphPatchSchema>;
 export type WorkGraphDiffStats = z.infer<typeof WorkGraphDiffStatsSchema>;
-export type WorkGraphPendingPatch = z.infer<typeof WorkGraphPendingPatchSchema>;
 export type WorkGraphDocument = z.infer<typeof WorkGraphDocumentSchema>;
 export type WorkGraphIndexEntry = z.infer<typeof WorkGraphIndexEntrySchema>;
 export type WorkGraphIndexManifest = z.infer<
@@ -428,19 +373,16 @@ export type WorkGraphApplyPatchInput = z.infer<
 export type WorkGraphApplyPatchResult = z.infer<
   typeof WorkGraphApplyPatchResultSchema
 >;
+export type WorkGraphChangedSourcesInput = z.infer<
+  typeof WorkGraphChangedSourcesInputSchema
+>;
+export type WorkGraphChangedSourcesResult = z.infer<
+  typeof WorkGraphChangedSourcesResultSchema
+>;
 export type WorkGraphRenameInput = z.infer<typeof WorkGraphRenameInputSchema>;
 export type WorkGraphReorderInput = z.infer<typeof WorkGraphReorderInputSchema>;
-export type WorkGraphUpdateSettingsInput = z.infer<
-  typeof WorkGraphUpdateSettingsInputSchema
->;
 export type WorkGraphRestoreHistoryInput = z.infer<
   typeof WorkGraphRestoreHistoryInputSchema
->;
-export type WorkGraphTriggerAutoUpdateInput = z.infer<
-  typeof WorkGraphTriggerAutoUpdateInputSchema
->;
-export type WorkGraphTriggerAutoUpdateResult = z.infer<
-  typeof WorkGraphTriggerAutoUpdateResultSchema
 >;
 export const WorkGraphListHistoryResultSchema = z.array(
   WorkGraphHistorySnapshotMetaSchema
@@ -467,8 +409,8 @@ export const WorkGraphCommandSchemas = [
     payload: WorkGraphApplyPatchInputSchema
   }),
   EnvelopeBaseSchema.extend({
-    type: z.literal("workGraphs.discardPendingPatch"),
-    payload: WorkGraphReadInputSchema
+    type: z.literal("workGraphs.changedSources"),
+    payload: WorkGraphChangedSourcesInputSchema
   }),
   EnvelopeBaseSchema.extend({
     type: z.literal("workGraphs.rename"),
@@ -487,10 +429,6 @@ export const WorkGraphCommandSchemas = [
     payload: WorkGraphReadInputSchema
   }),
   EnvelopeBaseSchema.extend({
-    type: z.literal("workGraphs.updateSettings"),
-    payload: WorkGraphUpdateSettingsInputSchema
-  }),
-  EnvelopeBaseSchema.extend({
     type: z.literal("workGraphs.listHistory"),
     payload: WorkGraphReadInputSchema
   }),
@@ -501,10 +439,6 @@ export const WorkGraphCommandSchemas = [
   EnvelopeBaseSchema.extend({
     type: z.literal("workGraphs.clearAll"),
     payload: WorkGraphListInputSchema
-  }),
-  EnvelopeBaseSchema.extend({
-    type: z.literal("workGraphs.triggerAutoUpdate"),
-    payload: WorkGraphTriggerAutoUpdateInputSchema
   })
 ] as const;
 export const WorkGraphCommandEnvelopeSchema = z.discriminatedUnion(
@@ -520,16 +454,14 @@ export const WorkGraphResultSchemas = {
   "workGraphs.create": WorkGraphDocumentSchema,
   "workGraphs.save": WorkGraphDocumentSchema,
   "workGraphs.applyPatch": WorkGraphApplyPatchResultSchema,
-  "workGraphs.discardPendingPatch": WorkGraphDocumentSchema,
+  "workGraphs.changedSources": WorkGraphChangedSourcesResultSchema,
   "workGraphs.rename": WorkGraphDocumentSchema,
   "workGraphs.reorder": WorkGraphIndexManifestSchema,
   "workGraphs.delete": WorkGraphIndexManifestSchema,
   "workGraphs.clearSuppressedKeys": WorkGraphDocumentSchema,
-  "workGraphs.updateSettings": WorkGraphIndexManifestSchema,
   "workGraphs.listHistory": WorkGraphListHistoryResultSchema,
   "workGraphs.restoreHistory": WorkGraphDocumentSchema,
-  "workGraphs.clearAll": WorkGraphIndexManifestSchema,
-  "workGraphs.triggerAutoUpdate": WorkGraphTriggerAutoUpdateResultSchema
+  "workGraphs.clearAll": WorkGraphIndexManifestSchema
 } as const;
 export interface WorkGraphsApi {
   list(input: WorkGraphListInput): Promise<WorkGraphIndexManifest>;
@@ -539,14 +471,10 @@ export interface WorkGraphsApi {
   applyPatch(
     input: WorkGraphApplyPatchInput
   ): Promise<WorkGraphApplyPatchResult>;
-  discardPendingPatch(input: WorkGraphReadInput): Promise<WorkGraphDocument>;
   rename(input: WorkGraphRenameInput): Promise<WorkGraphDocument>;
   reorder(input: WorkGraphReorderInput): Promise<WorkGraphIndexManifest>;
   delete(input: WorkGraphReadInput): Promise<WorkGraphIndexManifest>;
   clearSuppressedKeys(input: WorkGraphReadInput): Promise<WorkGraphDocument>;
-  updateSettings(
-    input: WorkGraphUpdateSettingsInput
-  ): Promise<WorkGraphIndexManifest>;
   listHistory(
     input: WorkGraphReadInput
   ): Promise<WorkGraphHistorySnapshotMeta[]>;
@@ -554,9 +482,6 @@ export interface WorkGraphsApi {
     input: WorkGraphRestoreHistoryInput
   ): Promise<WorkGraphDocument>;
   clearAll(input: WorkGraphListInput): Promise<WorkGraphIndexManifest>;
-  triggerAutoUpdate(
-    input: WorkGraphTriggerAutoUpdateInput
-  ): Promise<WorkGraphTriggerAutoUpdateResult>;
 }
 
 export function emptyWorkGraphPayload(kind: WorkGraphKind): WorkGraphPayload {
@@ -591,13 +516,17 @@ export const WorkGraphToolDetailsSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     ...toolDetails,
     kind: z.literal("work-graph-patch-applied"),
-    graphId
+    graphId,
+    patch: WorkGraphPatchSchema.optional(),
+    beforePayload: WorkGraphPayloadSchema.optional()
   }),
   z.strictObject({
     ...toolDetails,
     kind: z.literal("work-graph-patch-proposal"),
     graphId: graphId.optional(),
     description: z.string().optional(),
+    expectedUpdatedAt: timestamp.optional(),
+    beforePayload: WorkGraphPayloadSchema.optional(),
     patch: WorkGraphPatchSchema
   })
 ]);
@@ -611,13 +540,10 @@ export const WorkGraphUpdatedEventSchema = EnvelopeBaseSchema.extend({
       "create",
       "save",
       "applyPatch",
-      "stagePending",
-      "discardPendingPatch",
       "rename",
       "reorder",
       "delete",
       "clearSuppressedKeys",
-      "updateSettings",
       "restoreHistory",
       "clearAll"
     ])

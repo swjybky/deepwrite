@@ -5,10 +5,6 @@ import {
   isVirtualDirectoryCommand
 } from "./ipc/virtual-directory-commands";
 import { handleManualRevisionCommands } from "./ipc/manual-revision-commands";
-import { BackgroundGraphRuns } from "./work-graphs/background";
-import { WorkGraphAutoUpdateCoordinator } from "./work-graphs/auto-update";
-import { graphSources } from "./work-graphs/sources";
-import { GraphCompletionSignals } from "./work-graphs/signals";
 import { handleWorkGraphCommands } from "./ipc/work-graph-commands";
 import {
   installBookImageProtocolHandler,
@@ -482,11 +478,12 @@ const officialAgentDebouncedSync = createOfficialAgentDebouncedSync(
         request: supervisor.requestCommand.bind(supervisor),
         requireWorkspaceAgentConfigStore,
         requireLongAgentConfigStore,
+        requireWeMediaAgentConfigStore,
         debouncedSync: officialAgentDebouncedSync,
         fetch: electronRemoteFetch,
         siteApiBaseUrl: resolveOfficialAgentSiteApiBaseUrl()
       },
-      target === "short" || target === "script"
+      target === "short" || target === "script" || target === "wemedia"
         ? { workId, workType: target }
         : { workId, longAgentId: target },
       work
@@ -1158,18 +1155,6 @@ function handleExtras(command: CommandEnvelope) {
     command
   );
 }
-const graphRuns = new BackgroundGraphRuns(handleExtras);
-const graphCore = graphSources((command) =>
-  supervisor.requestCommand("core", command, 60000)
-);
-const graphUpdates = new WorkGraphAutoUpdateCoordinator({
-  ...graphCore,
-  extract: (input) => graphRuns.extract(input)
-});
-const graphSignals = new GraphCompletionSignals(
-  graphUpdates,
-  graphCore.catalogBook
-);
 
 function handleUtilityEvent(
   event: SystemEventEnvelope,
@@ -1183,7 +1168,6 @@ function handleUtilityEvent(
   const validated = STRICT_INTERNAL_IPC
     ? (SystemEventEnvelopeSchema.parse(event) as SystemEventEnvelope)
     : event;
-  const backgroundGraph = worker === "agent" && graphRuns.receive(validated);
   let forwardedEvent: SystemEventEnvelope = validated;
   if (
     validated.type === "subagent.activity" &&
@@ -1239,7 +1223,6 @@ function handleUtilityEvent(
     return;
   }
   if (validated.type === "agent.run_drained") {
-    graphSignals.drained(validated.payload.runId);
     teamPromptReviews.clear(validated.payload.runId);
     presetChangeReviews.clear(validated.payload.runId);
     releaseDrainedAgentRun(
@@ -1259,7 +1242,6 @@ function handleUtilityEvent(
       pendingUsageContexts
     );
     if (
-      !backgroundGraph &&
       validated.payload.status === "completed" &&
       // A provider context reading (Antigravity) feeds the context indicator
       // even when the turn made no tool call.
@@ -1291,15 +1273,14 @@ function handleUtilityEvent(
       const activeRun = activeRuns.get(runId);
       const previouslyTerminal = terminalRuns.has(runId);
       rememberTerminalRun(runId);
-      if (!backgroundGraph)
-        taskNotifier.notifyRunEnd(validated, {
-          module: (
-            activeRun?.usageContext ??
-            pendingUsageContexts.get(validated.context.correlationId)
-          )?.module,
-          decompositionJobId: activeRun?.decompositionJobId,
-          previouslyTerminal
-        });
+      taskNotifier.notifyRunEnd(validated, {
+        module: (
+          activeRun?.usageContext ??
+          pendingUsageContexts.get(validated.context.correlationId)
+        )?.module,
+        decompositionJobId: activeRun?.decompositionJobId,
+        previouslyTerminal
+      });
       // Revoke Core authority on UI termination, but keep ownership while
       // model/tool execution drains in Agent Utility.
       if (activeRun) activeRun.accepted = false;
@@ -1340,7 +1321,6 @@ function handleUtilityEvent(
     )
       antigravitySetup.runFailed(validated.payload.code);
   }
-  if (backgroundGraph) return;
   smokeEventTap?.(forwardedEvent);
   broadcastEvent(forwardedEvent);
 }
@@ -1348,8 +1328,6 @@ function handleUtilityEvent(
 function handleUnexpectedExit(worker: UtilityWorkerName, reason: string): void {
   if (worker === "agent") {
     for (const [runId, run] of activeRuns) {
-      graphSignals.drained(runId);
-      if (graphRuns.has(run.correlationId)) continue;
       const event = SystemEventEnvelopeSchema.parse(
         createEnvelope(
           "agent.error",
@@ -1382,7 +1360,6 @@ function handleUnexpectedExit(worker: UtilityWorkerName, reason: string): void {
       smokeEventTap?.(event);
       broadcastEvent(event);
     }
-    graphRuns.reset();
     releaseConversationRuns(activeRuns);
     activeRuns.clear();
     pendingUsageContexts.clear();
@@ -2251,12 +2228,6 @@ function registerIpc(): void {
         );
       }
 
-      const graphOrigin =
-        parsed.data.type === "catalog.saveDocument" ||
-        parsed.data.type === "catalog.createDraftSections" ||
-        parsed.data.type === "long.applyOperations"
-          ? parsed.data.payload.versionOrigin
-          : undefined;
       const command = filterVersionOrigin(
         parsed.data,
         cachedGeneralSettings.versionHistoryEnabled
@@ -2300,6 +2271,7 @@ function registerIpc(): void {
             request: supervisor.requestCommand.bind(supervisor),
             requireWorkspaceAgentConfigStore,
             requireLongAgentConfigStore,
+            requireWeMediaAgentConfigStore,
             mainFrame: event.senderFrame === event.sender.mainFrame,
             verificationAllowed: isTestEnvironment(app.isPackaged),
             runForVerification: externalControl.runForVerification
@@ -2319,6 +2291,7 @@ function registerIpc(): void {
             activeRuns,
             requireWorkspaceAgentConfigStore,
             requireLongAgentConfigStore,
+            requireWeMediaAgentConfigStore,
             debouncedSync: officialAgentDebouncedSync,
             fetch: electronRemoteFetch,
             siteApiBaseUrl: resolveOfficialAgentSiteApiBaseUrl(),
@@ -2336,11 +2309,7 @@ function registerIpc(): void {
             "work_graph.untrusted_frame",
             "Graph commands require the main frame."
           );
-        const result = await handleWorkGraphCommands(
-          supervisor,
-          command,
-          graphUpdates
-        );
+        const result = await handleWorkGraphCommands(supervisor, command);
         if (result) return result;
       }
       const versionResult = await handleDocumentVersionCommands(
@@ -3218,11 +3187,6 @@ function registerIpc(): void {
               break;
             case "long.readDocument":
               payload = LongReadDocumentResultSchema.parse(result.payload);
-              graphSignals.longDocument(
-                command.payload.bookId,
-                command.payload.fileId,
-                "read"
-              );
               break;
             case "long.readAgentsMd":
               payload = LongReadAgentsMdResultSchema.parse(result.payload);
@@ -3232,11 +3196,6 @@ function registerIpc(): void {
               break;
             case "long.writeDocument":
               payload = LongWriteDocumentResultSchema.parse(result.payload);
-              graphSignals.longDocument(
-                command.payload.bookId,
-                command.payload.fileId,
-                "save"
-              );
               break;
             case "long.writeAgentsMd":
               payload = LongWriteAgentsMdResultSchema.parse(result.payload);
@@ -3246,32 +3205,15 @@ function registerIpc(): void {
               break;
             case "long.applyOperations":
               payload = LongApplyOperationsResultSchema.parse(result.payload);
-              if (graphOrigin)
-                for (const write of command.payload.batch.documentWrites)
-                  graphSignals.longDocument(
-                    command.payload.bookId,
-                    write.fileId,
-                    "accepted"
-                  );
               break;
             case "long.restoreOperations":
               payload = LongRestoreOperationsResultSchema.parse(result.payload);
               break;
             case "long.writeChapter":
               payload = LongWriteChapterResultSchema.parse(result.payload);
-              graphSignals.chapter(
-                command.payload.bookId,
-                command.payload.chapterCardId
-              );
               break;
             case "long.commitChapter":
               payload = LongCommitChapterResultSchema.parse(result.payload);
-              graphSignals.commit(
-                command.payload.bookId,
-                command.payload.mode === "text_files_batch"
-                  ? command.payload.checkpointChapterCardId
-                  : command.payload.chapterCardId
-              );
               break;
             case "long.deleteLedgerCommit":
               payload = LongDeleteLedgerCommitResultSchema.parse(
@@ -3466,12 +3408,6 @@ function registerIpc(): void {
               break;
             case "catalog.readDocument":
               payload = CatalogReadDocumentResultSchema.parse(result.payload);
-              if (command.payload.target === "document")
-                graphSignals.catalogDocument(
-                  command.payload.projectId,
-                  command.payload.documentId,
-                  "read"
-                );
               break;
             case "catalog.readWeMediaWorkspace":
               payload = WeMediaWorkspaceSnapshotSchema.parse(result.payload);
@@ -3499,47 +3435,13 @@ function registerIpc(): void {
               break;
             case "catalog.saveDocument":
               payload = SaveDocumentResultSchema.parse(result.payload);
-              if (!command.payload.preserveCurrentContent) {
-                if (graphOrigin && activeRuns.has(graphOrigin.runId))
-                  graphSignals.waitForDrain(graphOrigin.runId);
-                graphSignals.catalogDocument(
-                  command.payload.bookId,
-                  command.payload.documentId,
-                  "save",
-                  graphOrigin?.runId
-                );
-              }
               break;
             case "catalog.createDraftSection":
               payload = CatalogDraftSectionSchema.parse(result.payload);
               break;
-            case "catalog.createDraftSections": {
-              const created = CreateDraftSectionsResultSchema.parse(
-                result.payload
-              );
-              payload = created;
-              if (graphOrigin) {
-                if (activeRuns.has(graphOrigin.runId))
-                  graphSignals.waitForDrain(graphOrigin.runId);
-                for (const { section } of created.sections) {
-                  if (section.body.content)
-                    graphSignals.catalogDocument(
-                      created.bookId,
-                      section.body.id,
-                      "save",
-                      graphOrigin.runId
-                    );
-                  if (section.characterState.content)
-                    graphSignals.catalogDocument(
-                      created.bookId,
-                      section.characterState.id,
-                      "save",
-                      graphOrigin.runId
-                    );
-                }
-              }
+            case "catalog.createDraftSections":
+              payload = CreateDraftSectionsResultSchema.parse(result.payload);
               break;
-            }
             case "catalog.deleteDraftSection":
               payload = DeleteDraftSectionResultSchema.parse(result.payload);
               break;

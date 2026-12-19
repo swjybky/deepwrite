@@ -139,8 +139,7 @@ describe("built-in graph commands", () => {
           edgeCount: 0,
           title: "Map",
           updatedAt: "",
-          order: 0,
-          hasPendingPatch: false
+          order: 0
         }
       ]);
       expect(

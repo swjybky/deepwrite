@@ -607,7 +607,9 @@ it("binds graph reads and writes to the accepted book and automatic approval", (
             book: { projectType: "long", projectId },
             ...(type === "workGraphs.create"
               ? { title: "Cast", kind: "character_relation" }
-              : {})
+              : type === "workGraphs.changedSources"
+                ? { graphId: "graph_1" }
+                : {})
           },
           {
             id: "graph",
@@ -622,6 +624,12 @@ it("binds graph reads and writes to the accepted book and automatic approval", (
     );
   expect(
     authorizeMainInternalCommand(context("workGraphs.list"), acceptedRun({}))
+  ).toBe(true);
+  expect(
+    authorizeMainInternalCommand(
+      context("workGraphs.changedSources"),
+      acceptedRun({})
+    )
   ).toBe(true);
   expect(
     authorizeMainInternalCommand(

@@ -2,7 +2,6 @@ import { deepwriteApi } from "../api/deepwrite";
 import { defineStore } from "pinia";
 import { computed, ref, shallowRef, onScopeDispose } from "vue";
 import type {
-  WorkGraphAutoUpdateSettings,
   WorkGraphBookRef,
   WorkGraphDocument,
   WorkGraphKind,
@@ -43,9 +42,8 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
   const activeGraphId = computed(() => activeDocument.value?.id ?? null);
   const loading = ref(false),
     saving = ref(false),
-    updating = ref(false),
     standaloneOpen = ref(false),
-    wide = ref(false),
+    fullscreen = ref(false),
     inlineOpen = ref(false);
   const floatingGraph = shallowRef<{
     book: WorkGraphBookRef;
@@ -222,7 +220,7 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
   function closeStandalone() {
     standaloneOpen.value = false;
     inlineOpen.value = false;
-    wide.value = false;
+    fullscreen.value = false;
     void flushSave().catch(report);
   }
   function openFloating() {
@@ -244,21 +242,7 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
     floatingGraph.value = null;
     void flushSave().catch(report);
   }
-  function hasPendingPatchForBook(
-    projectId: string | null | undefined
-  ): boolean {
-    if (!projectId) return false;
-    if (
-      book.value?.projectId === projectId &&
-      Boolean(activeDocument.value?.pendingPatch)
-    ) {
-      return true;
-    }
-    return (
-      graphCounts.get(projectId)?.some((entry) => entry.hasPendingPatch) ??
-      false
-    );
-  }
+
   async function selectGraph(graphId: string) {
     const filterStage = pendingRequest.value.filterStage;
     await loadManifest(current(), {
@@ -284,16 +268,19 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
     if (same(book.value, target)) await selectGraph(doc.id);
     return doc;
   }
-  const applyPatch = (graphId: string, patch?: WorkGraphPatch) =>
+  const applyPatch = (
+    graphId: string,
+    patch: WorkGraphPatch,
+    expectedUpdatedAt?: string
+  ) =>
     change((book) =>
       api().applyPatch({
         book,
         graphId,
-        ...(patch ? { patch: copy(patch) } : {})
+        patch: copy(patch),
+        ...(expectedUpdatedAt ? { expectedUpdatedAt } : {})
       })
     );
-  const discardPendingPatch = (graphId: string) =>
-    change((book) => api().discardPendingPatch({ book, graphId }));
   const renameGraph = (graphId: string, title: string) =>
     change((book) => api().rename({ book, graphId, title }));
   const reorderGraphs = (graphIds: string[]) =>
@@ -302,28 +289,11 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
     change((book) => api().delete({ book, graphId }));
   const clearSuppressedKeys = (graphId: string) =>
     change((book) => api().clearSuppressedKeys({ book, graphId }));
-  const updateSettings = (settings: WorkGraphAutoUpdateSettings) =>
-    change((book) => api().updateSettings({ book, settings: copy(settings) }));
   const listHistory = (graphId: string) =>
     api().listHistory({ book: current(), graphId });
   const restoreHistory = (graphId: string, snapshotId: string) =>
     change((book) => api().restoreHistory({ book, graphId, snapshotId }));
   const clearAllGraphs = () => change((book) => api().clearAll({ book }));
-  async function triggerManualUpdate(graphId?: string) {
-    updating.value = true;
-    try {
-      return await change((book) =>
-        api().triggerAutoUpdate({
-          book,
-          ...(graphId ? { graphId } : {}),
-          trigger: "manual",
-          force: true
-        })
-      );
-    } finally {
-      updating.value = false;
-    }
-  }
   function deleteItem(item: GraphItem) {
     const doc = activeDocument.value;
     if (!doc) return;
@@ -398,10 +368,9 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
     activeDocument,
     loading,
     saving,
-    updating,
     standaloneOpen,
     inlineOpen,
-    wide,
+    fullscreen,
     floatingGraph,
     focusNodeId,
     selectedItem,
@@ -414,22 +383,18 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
     openFloating,
     openFloatingGraph,
     closeFloating,
-    hasPendingPatchForBook,
     selectGraph,
     createGraph,
     saveDocumentDebounced,
     flushSave,
     applyPatch,
-    discardPendingPatch,
     renameGraph,
     reorderGraphs,
     deleteGraph,
     clearSuppressedKeys,
-    updateSettings,
     listHistory,
     restoreHistory,
     clearAllGraphs,
-    triggerManualUpdate,
     deleteItem,
     report
   };

@@ -69,6 +69,10 @@ export function createGraphBridge(
       WorkGraphResultSchemas["workGraphs.applyPatch"].parse(
         await graph("workGraphs.applyPatch", input, signal)
       ),
+    changedSources: async (graphId, signal) =>
+      WorkGraphResultSchemas["workGraphs.changedSources"].parse(
+        await graph("workGraphs.changedSources", { graphId, locale }, signal)
+      ),
     async preparseScriptScenes(signal) {
       if (book.projectType !== "script") return null;
       const query = (query: WritingReadQuery) =>

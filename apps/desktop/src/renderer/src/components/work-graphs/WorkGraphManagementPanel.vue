@@ -3,12 +3,10 @@ import { deepwriteApi } from "../../api/deepwrite";
 import { computed, ref, watch } from "vue";
 import type {
   WorkGraphBookRef,
-  WorkGraphAutoUpdateSettings,
   WorkGraphHistorySnapshotMeta
 } from "@deepwrite/contracts/renderer";
 import { useWorkGraphStore } from "../../stores/workGraphStore";
 import { uiConfirm } from "../../ui-confirm";
-import { uiMessage } from "../../ui-feedback";
 import { t } from "./messages";
 import { locale } from "../../i18n";
 import NewGraphForm from "./NewGraphForm.vue";
@@ -22,7 +20,6 @@ const creating = ref(false),
 const history = ref<WorkGraphHistorySnapshotMeta[]>([]);
 const counts = ref<Record<string, number>>({});
 const graphs = computed(() => store.manifest?.graphs ?? []);
-const settings = ref<WorkGraphAutoUpdateSettings>();
 watch(
   () => props.book.projectId,
   () => void store.loadManifest(props.book, {}).catch(store.report),
@@ -32,10 +29,6 @@ watch(
   () => store.manifest,
   async (manifest) => {
     if (!manifest) return;
-    settings.value = {
-      ...manifest.autoUpdate,
-      enabledGraphIds: [...manifest.autoUpdate.enabledGraphIds]
-    };
     const book = store.book;
     if (!book) return;
     const values = await Promise.all(
@@ -96,19 +89,6 @@ async function showHistory(id: string) {
   }
   history.value = await store.listHistory(id);
   historyId.value = id;
-}
-function saveSettings() {
-  const next = settings.value;
-  if (!next) return;
-  next.minDraftChars = Math.max(0, Math.floor(Number(next.minDraftChars) || 0));
-  if (next.trigger !== "on_unit_written") next.scriptPerSceneTrigger = false;
-  void run(() => store.updateSettings(next));
-}
-async function update() {
-  for (const id of settings.value?.enabledGraphIds ?? []) {
-    const result = await store.triggerManualUpdate(id);
-    if (!result.scheduled) uiMessage.info(t("skipped"));
-  }
 }
 </script>
 <template>
@@ -199,78 +179,6 @@ async function update() {
         </template>
       </section>
     </fieldset>
-    <fieldset
-      v-if="settings"
-      :disabled="busy"
-      class="settings"
-      @change="saveSettings"
-    >
-      <strong>{{ t("auto") }}</strong>
-      <label
-        >{{ t("trigger")
-        }}<select v-model="settings.trigger">
-          <option value="manual">{{ t("manual") }}</option>
-          <option
-            v-if="book.projectType !== 'short'"
-            value="on_continuity_settled"
-          >
-            {{
-              t(
-                book.projectType === "long"
-                  ? "on_continuity_settled"
-                  : "scriptSettled"
-              )
-            }}
-          </option>
-          <option value="on_unit_written">
-            {{
-              t(
-                book.projectType === "script"
-                  ? "scriptWritten"
-                  : book.projectType === "long"
-                    ? "longWritten"
-                    : "shortWritten"
-              )
-            }}
-          </option>
-        </select></label
-      >
-      <label
-        v-if="
-          book.projectType === 'script' &&
-          settings.trigger === 'on_unit_written'
-        "
-        ><input v-model="settings.scriptPerSceneTrigger" type="checkbox" />{{
-          t("perScene")
-        }}</label
-      >
-      <label
-        >{{ t("mode")
-        }}<select v-model="settings.applyMode">
-          <option value="stage_pending">{{ t("stage_pending") }}</option>
-          <option value="auto_merge">{{ t("auto_merge") }}</option>
-        </select></label
-      >
-      <label
-        >{{ t("min")
-        }}<input v-model.number="settings.minDraftChars" type="number" min="0"
-      /></label>
-      <div>{{ t("enabled") }}</div>
-      <label v-for="g in graphs" :key="g.id"
-        ><input
-          v-model="settings.enabledGraphIds"
-          type="checkbox"
-          :value="g.id"
-        />{{ g.title }}</label
-      >
-      <button
-        class="primary"
-        :disabled="store.updating || !settings.enabledGraphIds.length"
-        @click="run(update)"
-      >
-        {{ t(store.updating ? "updating" : "run") }}
-      </button>
-    </fieldset>
   </div>
 </template>
 <style scoped>
@@ -280,8 +188,7 @@ async function update() {
 }
 header,
 .actions,
-.snapshot,
-label {
+.snapshot {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -304,21 +211,6 @@ fieldset {
 }
 .actions + .actions {
   margin-top: 6px;
-}
-.settings {
-  display: grid;
-  gap: 12px;
-}
-.settings strong {
-  margin-top: 8px;
-}
-label select,
-label input[type="number"] {
-  margin-left: auto;
-  max-width: 70%;
-}
-.primary {
-  justify-self: start;
 }
 .snapshot {
   padding: 6px;

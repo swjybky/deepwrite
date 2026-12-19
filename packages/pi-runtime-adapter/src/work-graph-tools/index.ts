@@ -4,12 +4,12 @@ import {
   WorkGraphProposePatchSchema,
   WorkGraphDocumentSchema,
   type WorkGraphApplyPatchResult,
-  type WorkGraphAutoUpdateTrigger,
   type WorkGraphBookRef,
   type WorkGraphIndexManifest,
   type WorkGraphKind,
   type WorkGraphDocument,
   type WorkGraphPatch,
+  type WorkGraphSourceCursor,
   type WorkGraphToolDetails,
   type AgentWriteApprovalMode,
   type PromptLocale
@@ -33,12 +33,15 @@ export interface WorkGraphToolBridge {
     input: {
       graphId: string;
       patch: WorkGraphPatch;
-      stageOnly?: boolean;
-      trigger?: WorkGraphAutoUpdateTrigger;
+      expectedUpdatedAt?: string;
       reason?: string;
     },
     signal?: AbortSignal
   ): Promise<WorkGraphApplyPatchResult>;
+  changedSources?(
+    graphId: string,
+    signal?: AbortSignal
+  ): Promise<{ evidence: string; sourceCursor: WorkGraphSourceCursor }>;
   preparseScriptScenes?(signal?: AbortSignal): Promise<string | null>;
 }
 
@@ -48,7 +51,8 @@ const target = {
 };
 const readParams = Type.Object({
   ...target,
-  include_script_scenes: Type.Optional(Type.Boolean())
+  include_script_scenes: Type.Optional(Type.Boolean()),
+  include_changed_sources: Type.Optional(Type.Boolean())
 });
 function normalizePortablePatchSchema(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(normalizePortablePatchSchema);
@@ -123,6 +127,7 @@ export function buildWorkGraphTools({
   promptLocale?: PromptLocale | undefined;
 }): AgentTool[] {
   const en = promptLocale === "en-US";
+  const observedCursors = new Map<string, WorkGraphSourceCursor>();
   async function lookup(
     {
       graph_id,
@@ -147,8 +152,8 @@ export function buildWorkGraphTools({
     name: "graph_list",
     label: en ? "List work graphs" : "列出作品图谱",
     description: en
-      ? "List graph IDs, kinds, counts, pending changes and update settings for this work."
-      : "列出本书图谱、节点和关系数量、待确认状态与更新策略。",
+      ? "List graph IDs, kinds, titles and item counts for this work."
+      : "列出本书图谱、类型、标题与节点和关系数量。",
     parameters: Type.Object({}),
     execute: async (_id, _params, signal) =>
       result(JSON.stringify(await bridge.list(signal)))
@@ -157,8 +162,8 @@ export function buildWorkGraphTools({
     name: "graph_read",
     label: en ? "Read work graph" : "读取作品图谱",
     description: en
-      ? "Read by graph_id or first matching kind. For scripts request local scene and co-occurrence data with include_script_scenes."
-      : "按 graph_id 或 kind 读取图谱。剧本可用 include_script_scenes 获取本地场次与角色共现。",
+      ? "Read by graph_id or first matching kind. Use include_changed_sources=true for changed excerpts since sourceCursor. For scripts request local scene data with include_script_scenes."
+      : "按 graph_id 或 kind 读取图谱。增量更新时指定 include_changed_sources=true 获取上次更新后的变更证据。剧本可用 include_script_scenes 获取本地场次与角色共现。",
     parameters: readParams,
     execute: async (_id, params, signal) => {
       const doc = await lookup(params, signal);
@@ -168,7 +173,23 @@ export function buildWorkGraphTools({
           (doc?.kind ?? params.kind) === "world_map")
           ? await bridge.preparseScriptScenes?.(signal)
           : null;
-      return result([JSON.stringify(doc), scenes].filter(Boolean).join("\n"));
+      let changedEvidence: string | null = null;
+      if (params.include_changed_sources && doc && bridge.changedSources) {
+        const changed = await bridge.changedSources(doc.id, signal);
+        observedCursors.set(doc.id, changed.sourceCursor);
+        changedEvidence = changed.evidence
+          ? (en
+              ? "Changed sources since last update:\n"
+              : "上次更新后的变更证据：\n") + changed.evidence
+          : en
+            ? "No source documents changed since last update."
+            : "上次更新后正文与设定文件无新增改动。";
+      }
+      return result(
+        [JSON.stringify(doc), changedEvidence, scenes]
+          .filter(Boolean)
+          .join("\n")
+      );
     }
   };
   const propose: AgentTool<typeof proposeParams> = {
@@ -203,6 +224,22 @@ export function buildWorkGraphTools({
         title,
         ...(params.description ? { description: params.description } : {})
       };
+      let sourceCursor = existing
+        ? observedCursors.get(existing.id)
+        : undefined;
+      if (!sourceCursor && existing && bridge.changedSources) {
+        try {
+          sourceCursor = (await bridge.changedSources(existing.id, signal))
+            .sourceCursor;
+          observedCursors.set(existing.id, sourceCursor);
+        } catch {
+          // Proceed without cursor if source snapshot is unavailable.
+        }
+      }
+      const patchWithCursor: WorkGraphPatch = sourceCursor
+        ? { ...patch, sourceCursor }
+        : patch;
+      const beforePayload = existing?.payload ?? emptyWorkGraphPayload(kind);
       const now = new Date().toISOString();
       const preview = applyWorkGraphPatch(
         existing ?? {
@@ -213,9 +250,9 @@ export function buildWorkGraphTools({
           updatedAt: now,
           sourceCursor: { lastUpdatedAt: now, documentHashes: {} },
           suppressedKeys: [],
-          payload: emptyWorkGraphPayload(kind)
+          payload: beforePayload
         },
-        patch,
+        patchWithCursor,
         { locale: promptLocale }
       );
       WorkGraphDocumentSchema.parse(preview.document);
@@ -223,7 +260,7 @@ export function buildWorkGraphTools({
         book,
         graphKind: kind,
         title,
-        summary: patch.summary,
+        summary: patchWithCursor.summary,
         diffStats: preview.diffStats,
         summaryLines: preview.summaryLines
       };
@@ -235,22 +272,34 @@ export function buildWorkGraphTools({
           {
             ...common,
             kind: "work-graph-patch-proposal",
-            ...(existing ? { graphId: existing.id } : {}),
+            ...(existing
+              ? { graphId: existing.id, expectedUpdatedAt: existing.updatedAt }
+              : {}),
             ...(metadata.description
               ? { description: metadata.description }
               : {}),
-            patch
+            beforePayload,
+            patch: patchWithCursor
           }
         );
       }
       const graphId =
         existing?.id ?? (await bridge.create(metadata, signal)).id;
-      const committed = await bridge.applyPatch({ graphId, patch }, signal);
+      const committed = await bridge.applyPatch(
+        {
+          graphId,
+          patch: patchWithCursor,
+          ...(existing ? { expectedUpdatedAt: existing.updatedAt } : {})
+        },
+        signal
+      );
       const summaryLines = en ? committed.summaryLines : preview.summaryLines;
       return result([en ? "Applied" : "已应用", ...summaryLines].join("\n"), {
         ...common,
         kind: "work-graph-patch-applied",
         graphId,
+        patch: patchWithCursor,
+        beforePayload,
         diffStats: committed.diffStats,
         summaryLines
       });

@@ -15,10 +15,6 @@ export const workGraphs: WorkGraphsApi = {
     callCommand("workGraphs.applyPatch", input, {
       resourceId: input.book.projectId
     }),
-  discardPendingPatch: (input) =>
-    callCommand("workGraphs.discardPendingPatch", input, {
-      resourceId: input.book.projectId
-    }),
   rename: (input) =>
     callCommand("workGraphs.rename", input, {
       resourceId: input.book.projectId
@@ -35,10 +31,6 @@ export const workGraphs: WorkGraphsApi = {
     callCommand("workGraphs.clearSuppressedKeys", input, {
       resourceId: input.book.projectId
     }),
-  updateSettings: (input) =>
-    callCommand("workGraphs.updateSettings", input, {
-      resourceId: input.book.projectId
-    }),
   listHistory: (input) =>
     callCommand("workGraphs.listHistory", input, {
       resourceId: input.book.projectId
@@ -49,10 +41,6 @@ export const workGraphs: WorkGraphsApi = {
     }),
   clearAll: (input) =>
     callCommand("workGraphs.clearAll", input, {
-      resourceId: input.book.projectId
-    }),
-  triggerAutoUpdate: (input) =>
-    callCommand("workGraphs.triggerAutoUpdate", input, {
       resourceId: input.book.projectId
     })
 };

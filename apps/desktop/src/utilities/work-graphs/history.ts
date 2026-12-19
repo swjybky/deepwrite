@@ -70,7 +70,13 @@ async function load(dir: string, id: string, snapshotId: string) {
     (await decompress(bytes, { maxOutputLength: maxBytes })).toString("utf8")
   );
   const meta = WorkGraphHistorySnapshotMetaSchema.parse(parsed.meta);
-  const document = WorkGraphDocumentSchema.parse(parsed.document);
+  const rawDoc =
+    parsed.document && typeof parsed.document === "object"
+      ? (({ pendingPatch: _legacy, ...rest }) => rest)(
+          parsed.document as Record<string, unknown>
+        )
+      : parsed.document;
+  const document = WorkGraphDocumentSchema.parse(rawDoc);
   if (
     document.id !== id ||
     meta.snapshotId !== snapshotId ||

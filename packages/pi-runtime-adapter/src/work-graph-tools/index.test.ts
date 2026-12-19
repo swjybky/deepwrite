@@ -1,8 +1,8 @@
 import { it, expect, vi } from "vitest";
-import {
-  defaultWorkGraphAutoUpdateSettings,
-  type WorkGraphDocument,
-  type WorkGraphPatch
+import type {
+  WorkGraphDocument,
+  WorkGraphPatch,
+  WorkGraphSourceCursor
 } from "@deepwrite/contracts";
 import {
   applyWorkGraphPatch,
@@ -24,7 +24,8 @@ import { buildWorkGraphTools, type WorkGraphToolBridge } from "./index";
 
 function setup(
   mode: "auto-approve" | "request-approval",
-  existing?: WorkGraphDocument
+  existing?: WorkGraphDocument,
+  changedResult?: { evidence: string; sourceCursor: WorkGraphSourceCursor }
 ) {
   const book = { projectId: "book", projectType: "script" as const };
   let live = existing;
@@ -48,6 +49,9 @@ function setup(
     live = result.document;
     return result;
   });
+  const changedSources = changedResult
+    ? vi.fn(async () => changedResult)
+    : undefined;
   const bridge: WorkGraphToolBridge = {
     list: async () => ({
       graphs: live
@@ -59,17 +63,16 @@ function setup(
               updatedAt: live.updatedAt,
               nodeCount: 3,
               edgeCount: 1,
-              order: 0,
-              hasPendingPatch: false
+              order: 0
             }
           ]
         : [],
-      schemaVersion: 1,
-      autoUpdate: defaultWorkGraphAutoUpdateSettings("script")
+      schemaVersion: 1
     }),
     read: async (id) => (live?.id === id ? live : null),
     create,
     applyPatch: apply,
+    ...(changedSources ? { changedSources } : {}),
     preparseScriptScenes: scenes
   };
   const tools = buildWorkGraphTools({
@@ -85,21 +88,37 @@ function setup(
     create,
     apply,
     scenes,
+    changedSources,
     live: () => live,
     call: (name: string, input: object) =>
       tools.find((t) => t.name === name)!.execute("call", input)
   };
 }
-it("lists the graph index and includes script scene data in map reads", async () => {
-  const { call, scenes } = setup("request-approval", documentFor(geo()));
-  expect(JSON.stringify((await call("graph_list", {})).content)).toContain(
-    "hasPendingPatch"
+it("lists the graph index and includes script scene data and changed sources in reads", async () => {
+  const cursor: WorkGraphSourceCursor = {
+    lastUpdatedAt: new Date().toISOString(),
+    documentHashes: { "ch-1": "abc123" }
+  };
+  const { call, scenes, changedSources } = setup(
+    "request-approval",
+    documentFor(geo()),
+    { evidence: "ch-1\nNew scene text", sourceCursor: cursor }
   );
-  const read = await call("graph_read", { kind: "world_map" });
+  expect(JSON.stringify((await call("graph_list", {})).content)).toContain(
+    "nodeCount"
+  );
+  const read = await call("graph_read", {
+    kind: "world_map",
+    include_changed_sources: true
+  });
   expect(read.content[0]).toMatchObject({
     text: expect.stringContaining("LIBRARY")
   });
+  expect(read.content[0]).toMatchObject({
+    text: expect.stringContaining("New scene text")
+  });
   expect(scenes).toHaveBeenCalledOnce();
+  expect(changedSources).toHaveBeenCalledOnce();
   expect(JSON.stringify(read.content)).toContain("suppressedKeys");
   expect(JSON.stringify(read.content)).toContain("sourceCursor");
 });
@@ -140,6 +159,29 @@ it("previews creation and projects the structured proposal without writing", asy
   expect(events[0]).toMatchObject({
     type: "agent.tool_completed",
     payload: { details: result.details }
+  });
+});
+it("attaches expectedUpdatedAt and sourceCursor to proposals for existing graphs", async () => {
+  const doc = documentFor(network());
+  const cursor: WorkGraphSourceCursor = {
+    lastUpdatedAt: new Date().toISOString(),
+    documentHashes: { "ch-2": "def456" }
+  };
+  const { call, changedSources } = setup("request-approval", doc, {
+    evidence: "ch-2\nUpdated chapter",
+    sourceCursor: cursor
+  });
+  const result = await call("graph_propose_patch", {
+    graph_id: doc.id,
+    patch: { summary: "Add Y", addNodes: [node("Y")] }
+  });
+  expect(changedSources).toHaveBeenCalledWith(doc.id, undefined);
+  expect(result.details).toMatchObject({
+    kind: "work-graph-patch-proposal",
+    graphId: doc.id,
+    expectedUpdatedAt: doc.updatedAt,
+    beforePayload: doc.payload,
+    patch: { summary: "Add Y", sourceCursor: cursor }
   });
 });
 it("validates before creation and applies an approved patch once", async () => {

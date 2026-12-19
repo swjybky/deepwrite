@@ -10,9 +10,15 @@ import type { LongWorkspaceService } from "../long-workspace-service";
 import type { MysteryWorkspaceService } from "../mystery-store";
 import type { UtilityRuntimeOptions } from "../runtime";
 import { createBookProjectResolver } from "../book-project-resolver";
+import { buildChangedSources, collectBookSnapshot } from "./evidence";
 import { WorkGraphStore } from "./store";
 
-function dispatch(store: WorkGraphStore, command: WorkGraphCommandEnvelope) {
+async function dispatch(
+  store: WorkGraphStore,
+  command: WorkGraphCommandEnvelope,
+  requireCatalog: () => Promise<FolderCatalogStore>,
+  longs: LongWorkspaceService
+) {
   switch (command.type) {
     case "workGraphs.list":
       return store.list(command.payload);
@@ -24,8 +30,20 @@ function dispatch(store: WorkGraphStore, command: WorkGraphCommandEnvelope) {
       return store.save(command.payload);
     case "workGraphs.applyPatch":
       return store.applyPatch(command.payload);
-    case "workGraphs.discardPendingPatch":
-      return store.discardPendingPatch(command.payload);
+    case "workGraphs.changedSources": {
+      const doc = await store.read(command.payload);
+      const snapshot = await collectBookSnapshot(
+        command.payload.book,
+        requireCatalog,
+        longs
+      );
+      return buildChangedSources(
+        command.payload.book,
+        doc,
+        snapshot,
+        command.payload.locale
+      );
+    }
     case "workGraphs.rename":
       return store.rename(command.payload);
     case "workGraphs.reorder":
@@ -34,17 +52,12 @@ function dispatch(store: WorkGraphStore, command: WorkGraphCommandEnvelope) {
       return store.delete(command.payload);
     case "workGraphs.clearSuppressedKeys":
       return store.clearSuppressedKeys(command.payload);
-    case "workGraphs.updateSettings":
-      return store.updateSettings(command.payload);
     case "workGraphs.listHistory":
       return store.listHistory(command.payload);
     case "workGraphs.restoreHistory":
       return store.restoreHistory(command.payload);
     case "workGraphs.clearAll":
       return store.clearAll(command.payload);
-
-    case "workGraphs.triggerAutoUpdate":
-      throw new Error("Graph auto-update requires Main");
   }
 }
 type Handler = NonNullable<UtilityRuntimeOptions["commandHandler"]>;
@@ -62,11 +75,12 @@ export function withWorkGraphCommands(
       return handler(command, emitEvent, context);
     try {
       const parsed = WorkGraphCommandEnvelopeSchema.parse(command);
-      const payload = await dispatch(store, parsed);
+      const payload = await dispatch(store, parsed, requireCatalog, longs);
       if (
         parsed.type !== "workGraphs.list" &&
         parsed.type !== "workGraphs.read" &&
-        parsed.type !== "workGraphs.listHistory"
+        parsed.type !== "workGraphs.listHistory" &&
+        parsed.type !== "workGraphs.changedSources"
       ) {
         const graphId =
           "graphId" in parsed.payload
@@ -74,10 +88,7 @@ export function withWorkGraphCommands(
             : "id" in payload
               ? payload.id
               : undefined;
-        const reason =
-          parsed.type === "workGraphs.applyPatch" && parsed.payload.stageOnly
-            ? "stagePending"
-            : parsed.type.slice("workGraphs.".length);
+        const reason = parsed.type.slice("workGraphs.".length);
         emitEvent(
           WorkGraphUpdatedEventSchema.parse(
             createEnvelope(

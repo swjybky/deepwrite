@@ -16,11 +16,7 @@ import { rejectedResult, safeErrorDetails } from "./errors";
 
 export async function handleWorkGraphCommands(
   supervisor: Pick<UtilitySupervisor, "requestCommand">,
-  command: CommandEnvelope,
-  coordinator: Pick<
-    import("../work-graphs/auto-update").WorkGraphAutoUpdateCoordinator,
-    "trigger"
-  >
+  command: CommandEnvelope
 ): Promise<CommandResult | undefined> {
   if (!command.type.startsWith("workGraphs.")) return;
   try {
@@ -30,15 +26,6 @@ export async function handleWorkGraphCommands(
       parsed.context.resourceId !== parsed.payload.book.projectId
     )
       throw new Error("Mismatched graph project");
-    if (parsed.type === "workGraphs.triggerAutoUpdate") {
-      return {
-        status: "accepted",
-        requestId: parsed.id,
-        payload: WorkGraphResultSchemas[parsed.type].parse(
-          await coordinator.trigger(parsed.payload)
-        )
-      };
-    }
     const result = await supervisor.requestCommand(
       "core",
       parsed,

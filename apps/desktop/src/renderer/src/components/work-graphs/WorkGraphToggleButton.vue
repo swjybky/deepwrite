@@ -8,18 +8,10 @@ const entry = inject(graphQuickEntryKey, null);
 
 const visible = computed(() => Boolean(entry?.available.value));
 const isOpen = computed(() => Boolean(entry?.open.value));
-const hasPendingPatch = computed(() => Boolean(entry?.hasPendingPatch.value));
 
-const tooltip = computed(() => {
-  if (isOpen.value) {
-    return hasPendingPatch.value
-      ? t("toggleClosePendingTooltip")
-      : t("toggleCloseTooltip");
-  }
-  return hasPendingPatch.value
-    ? t("toggleOpenPendingTooltip")
-    : t("toggleOpenTooltip");
-});
+const tooltip = computed(() =>
+  isOpen.value ? t("toggleCloseTooltip") : t("toggleOpenTooltip")
+);
 
 function handleClick(event: MouseEvent): void {
   entry?.toggle(event.shiftKey ? "floating" : "docked");
@@ -44,11 +36,6 @@ function handleContextMenu(): void {
     @contextmenu.prevent="handleContextMenu"
   >
     <AppIcon name="graph" :size="16" />
-    <span
-      v-if="hasPendingPatch"
-      class="work-graph-pending-dot"
-      aria-hidden="true"
-    />
   </button>
 </template>
 
@@ -82,17 +69,5 @@ function handleContextMenu(): void {
 .work-graph-toggle-button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-.work-graph-pending-dot {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--accent);
-  box-shadow: 0 0 0 1.5px var(--surface-main);
-  pointer-events: none;
 }
 </style>

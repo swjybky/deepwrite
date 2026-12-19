@@ -44,7 +44,6 @@ export interface ResolvedWorkGraphQuickTarget {
 export interface WorkGraphQuickEntry {
   available: ComputedRef<boolean>;
   open: ComputedRef<boolean>;
-  hasPendingPatch: ComputedRef<boolean>;
   toggle(mode?: WorkGraphOpenMode): void;
 }
 

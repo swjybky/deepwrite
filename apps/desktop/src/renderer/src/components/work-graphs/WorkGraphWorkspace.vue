@@ -237,8 +237,21 @@ async function update(full = false) {
         uiMessage.info(t("busy"));
       return;
     }
-    const result = await store.triggerManualUpdate(graphId);
-    if (!result.scheduled) uiMessage.info(t("skipped"));
+    if (store.book && doc.value && rebuild) {
+      await store.flushSave();
+      const skills = getWorkGraphBuiltinSkillsForWorkspace(
+        store.book.projectType
+      );
+      const skill = skills.find((s) => !s.graphKind);
+      if (
+        skill &&
+        !(await rebuild(
+          store.book,
+          "/" + skill.labels[locale.value] + " " + doc.value.title
+        ))
+      )
+        uiMessage.info(t("busy"));
+    }
   } catch (e) {
     store.report(e);
   }
@@ -378,9 +391,8 @@ onBeforeUnmount(() => void store.flushSave().catch(store.report));
           <option value="interior">INT.</option>
           <option value="exterior">EXT.</option>
         </select>
-        <button :disabled="store.updating" class="accent" @click="update()">
-          {{ doc?.pendingPatch ? "• " : ""
-          }}{{ t(store.updating ? "updating" : "update") }}
+        <button class="accent" @click="update()">
+          {{ t("update") }}
         </button>
         <select
           class="compact"
@@ -438,9 +450,9 @@ onBeforeUnmount(() => void store.flushSave().catch(store.report));
       </template>
       <template v-if="!floating">
         <button
-          :aria-label="t(store.wide ? 'restore' : 'wide')"
-          :title="t(store.wide ? 'restore' : 'wide')"
-          @click="store.wide = !store.wide"
+          :aria-label="t(store.fullscreen ? 'restore' : 'wide')"
+          :title="t(store.fullscreen ? 'restore' : 'wide')"
+          @click="store.fullscreen = !store.fullscreen"
         >
           ↔
         </button>
@@ -469,29 +481,14 @@ onBeforeUnmount(() => void store.flushSave().catch(store.report));
         {{ t("retry") }}
       </button>
     </div>
-    <div v-if="doc?.pendingPatch" class="pending-patch">
-      <span :title="doc.pendingPatch.summary"
-        >{{ t("pending") }} · {{ doc.pendingPatch.summary }}</span
-      ><button
-        :disabled="store.loading"
-        @click="store.applyPatch(doc.id).catch(store.report)"
-      >
-        {{ t("apply") }}</button
-      ><button @click="store.discardPendingPatch(doc.id).catch(store.report)">
-        {{ t("ignore") }}
-      </button>
-    </div>
+
     <div class="graph-stage">
       <div v-if="!nodes.length" class="graph-empty">
         <AppIcon name="graph" :size="36" />
         <h3>{{ doc?.title || kindName(kind, type) }}</h3>
         <p>{{ t(store.loading ? "loading" : "empty") }}</p>
-        <button
-          class="primary"
-          :disabled="store.updating || store.loading"
-          @click="update()"
-        >
-          {{ t(store.updating ? "updating" : "generate") }}
+        <button class="primary" :disabled="store.loading" @click="update()">
+          {{ t("generate") }}
         </button>
         <button :disabled="store.loading" @click="add(false)">
           + {{ t("addManually") }}
