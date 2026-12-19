@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ipcRenderer } from "electron";
@@ -18,7 +18,10 @@ import { withManualRevisionCommands } from "./commands";
 vi.mock("electron", () => ({ ipcRenderer: { invoke: vi.fn() } }));
 
 it("routes preload calls through Main and Core and duplicates all three project formats", async () => {
-  const root = await mkdtemp(join(tmpdir(), "dw-manual-ipc-"));
+  // The long-project registry refuses roots that are not canonical real paths.
+  // tmpdir() is not one on every platform (/var → /private/var on macOS,
+  // 8.3 short names like RUNNER~1 on Windows), so resolve it first.
+  const root = await realpath(await mkdtemp(join(tmpdir(), "dw-manual-ipc-")));
   try {
     const options = { userDataPath: join(root, "profile") };
     const catalog = new FolderCatalogStore(options);
