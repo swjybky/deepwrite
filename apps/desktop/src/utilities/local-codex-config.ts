@@ -1,5 +1,13 @@
 import { randomBytes } from "node:crypto";
-import { lstat, realpath, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  readdir,
+  realpath,
+  rmdir,
+  unlink,
+  writeFile
+} from "node:fs/promises";
 import { join } from "node:path";
 import { record } from "./antigravity-permission";
 import type {
@@ -28,8 +36,6 @@ const restrictedFeatures = [
   "hooks",
   "skill_mcp_dependency_install",
   "memories",
-  "multi_agent",
-  "multi_agent_v2",
   "mcp_connection_sharing",
   "in_app_local_automation",
   "goals",
@@ -61,10 +67,78 @@ export const restrictedConfig: Overrides = {
   "skills.bundled.enabled": false,
   "skills.include_instructions": false,
   "features.skip_host_skill_discovery": true,
+  "agents.enabled": true,
+  "features.multi_agent_v2": true,
   ...Object.fromEntries(
     restrictedFeatures.map((name) => [`features.${name}`, false])
   )
 };
+
+type CodexRole = LocalSdkRun["members"][number];
+
+function tomlString(value: string) {
+  return JSON.stringify(value);
+}
+
+function roleFile(member: CodexRole) {
+  const description = member.description.trim() || member.nativeName;
+  const instructions = [
+    "You are a DeepWrite team member.",
+    "Complete the task assigned by the parent Codex agent and return the result to that agent.",
+    "Do not create or invoke additional subagents.",
+    member.tools === "full"
+      ? "You may use the available DeepWrite MCP tools when the task requires them."
+      : member.tools === "read"
+        ? "Use DeepWrite tools only for reading when the task requires them. Do not submit writes."
+        : "Work from the assigned task and supplied context without calling DeepWrite tools.",
+    member.prompt.trim()
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  return [
+    `name = ${tomlString(member.nativeName)}`,
+    `description = ${tomlString(description)}`,
+    `developer_instructions = ${tomlString(instructions)}`,
+    ""
+  ].join("\n");
+}
+
+/** Write the per-run native Codex roles in the isolated Codex home. */
+export async function writeCodexAgentRoles(
+  home: string,
+  members: readonly CodexRole[]
+) {
+  const directory = join(home, "agents");
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith(".toml"))
+      await unlink(join(directory, entry.name));
+  }
+  for (const member of members) {
+    if (!bareName.test(member.nativeName))
+      throw new Error("Invalid Codex agent role name.");
+    await writeFile(
+      join(directory, `${member.nativeName}.toml`),
+      roleFile(member),
+      {
+        flag: "wx",
+        mode: 0o600
+      }
+    );
+  }
+  return directory;
+}
+
+export async function removeCodexAgentRoles(home: string) {
+  const directory = join(home, "agents");
+  for (const entry of await readdir(directory, { withFileTypes: true }).catch(
+    () => []
+  )) {
+    if (entry.isFile() && entry.name.endsWith(".toml"))
+      await unlink(join(directory, entry.name)).catch(() => undefined);
+  }
+  await rmdir(directory).catch(() => undefined);
+}
 
 export function codexFlags(config: Overrides) {
   return Object.entries(config).map(

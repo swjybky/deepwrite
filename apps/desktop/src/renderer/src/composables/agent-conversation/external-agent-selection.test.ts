@@ -366,6 +366,85 @@ describe("Antigravity selection for new conversations", () => {
     expect(deferred.prompts[0]).not.toHaveProperty("modelId");
   });
 
+  it("sends the selected external agent for WeMedia workspaces without a DeepWrite modelId", async () => {
+    const deferred = createDeferredApi();
+    const wemediaSnapshot = {
+      id: "book_wemedia_ext",
+      title: "自媒体专栏",
+      genre: "观点评论" as const,
+      projectRevision: 1,
+      activeStageId: "body" as const,
+      agentsMd: "",
+      existingImagePaths: [],
+      stages: [
+        {
+          id: "topic" as const,
+          title: "选题",
+          role: "topic" as const,
+          description: "明确核心观点",
+          enabled: true as const,
+          builtin: true,
+          revision: "v1:0:00000000",
+          characterCount: 0
+        },
+        {
+          id: "outline" as const,
+          title: "提纲",
+          role: "outline" as const,
+          description: "组织文章结构",
+          enabled: true as const,
+          builtin: true,
+          revision: "v1:0:00000000",
+          characterCount: 0
+        },
+        {
+          id: "body" as const,
+          title: "正文",
+          role: "body" as const,
+          description: "撰写正文内容",
+          enabled: true as const,
+          builtin: true,
+          revision: "v1:0:00000000",
+          characterCount: 0
+        }
+      ]
+    };
+    deferred.api.catalog.readWeMediaWorkspace = vi.fn(
+      async () => wemediaSnapshot
+    );
+    const activeDocument = {
+      id: "book_wemedia_ext:body",
+      domain: "creation" as const,
+      workspaceType: "wemedia" as const,
+      workspaceId: wemediaSnapshot.id,
+      workspaceTitle: wemediaSnapshot.title,
+      catalogDocumentId: "body",
+      stageId: "body" as const,
+      title: "正文",
+      eyebrow: "自媒体",
+      path: [wemediaSnapshot.title, "正文"],
+      content: ""
+    };
+    const controller = createController(wemediaSnapshot.id, {
+      api: () => deferred.api,
+      experimentalAntigravityEnabled: () => true
+    });
+    controller.selectExternalAgent(first);
+    controller.draft.value = "帮我润色开头";
+    void controller.sendMessage(activeDocument, [activeDocument]);
+    await vi.waitFor(() => expect(deferred.prompts).toHaveLength(1));
+    expect(deferred.prompts[0]).toMatchObject({
+      externalAgent: first,
+      workspaceContext: {
+        wemediaWorkspace: expect.objectContaining({
+          id: wemediaSnapshot.id,
+          activeStageId: "body"
+        })
+      }
+    });
+    expect(deferred.prompts[0]).not.toHaveProperty("modelId");
+  });
+
   it("does not inherit a different work's selection", () => {
     storage.set(workKey, JSON.stringify(first));
     const controller = createController("work-b");

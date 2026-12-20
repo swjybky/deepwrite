@@ -437,6 +437,12 @@ async function manageAcademicDocument(
       }
       return { id: sectionId, title: section.title, trashId: record.id };
     }
+    case "enable":
+    case "disable":
+      throw new ExternalControlError(
+        "external.invalid_input",
+        "enable 和 disable 仅支持自媒体阶段。"
+      );
   }
 }
 
@@ -464,14 +470,20 @@ export async function manageDocument(
   }
   const book = await findCatalogBook(context, workId);
   if (book.bookType === "wemedia") {
-    const stage = book.stages.find((s) => s.id === documentId && s.enabled);
+    const isToggle = action === "enable" || action === "disable";
+    const stage = book.stages.find(
+      (s) => s.id === documentId && (isToggle || s.enabled)
+    );
     if ((action !== "create" || documentId) && !stage)
       throw new ExternalControlError("external.not_found", NOT_FOUND);
-    const mutate = (mutation: WeMediaStageMutation) =>
+    const mutate = (
+      mutation: WeMediaStageMutation,
+      baseProjectRevision = book.projectRevision
+    ) =>
       runCommand(
         context,
         "catalog.mutateWeMediaStages",
-        { bookId: workId, baseProjectRevision: book.projectRevision, mutation },
+        { bookId: workId, baseProjectRevision, mutation },
         WeMediaBookSchema
       );
     let result: ExternalMutationResult;
@@ -493,6 +505,18 @@ export async function manageDocument(
         content
       });
       const id = created.stages.at(-1)!.id;
+      const anchorId = action === "duplicate" ? stage!.id : documentId;
+      if (anchorId) {
+        await mutate(
+          {
+            action: "reorder",
+            stageId: id,
+            anchorId,
+            position: "after"
+          },
+          created.projectRevision
+        );
+      }
       result = {
         id,
         title: nextTitle,
@@ -514,6 +538,18 @@ export async function manageDocument(
         direction: requireField(input.direction, action, "direction")
       });
       result = { id: stage!.id };
+    } else if (isToggle) {
+      const enabled = action === "enable";
+      if (!enabled && stage!.id === "body")
+        throw new ExternalControlError(
+          "external.invalid_input",
+          "正文阶段必须保持启用。"
+        );
+      result = { id: stage!.id, title: stage!.title };
+      if (stage!.enabled === enabled) {
+        return ExternalMutationResultSchema.parse(result);
+      }
+      await mutate({ action: "toggle", stageId: stage!.id, enabled });
     } else {
       if (stage!.builtin)
         throw new ExternalControlError(
@@ -597,6 +633,12 @@ export async function manageDocument(
         );
       case "delete":
         return deleteSection(context, book, sectionIdOf(documentId, "delete"));
+      case "enable":
+      case "disable":
+        throw new ExternalControlError(
+          "external.invalid_input",
+          "enable 和 disable 仅支持自媒体阶段；短篇和剧本的剧情阶段请用 manage_catalog_structure。"
+        );
     }
   })();
   context.broadcastChange({ domain: "work", resourceId: workId });

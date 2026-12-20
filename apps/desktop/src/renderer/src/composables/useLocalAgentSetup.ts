@@ -4,6 +4,7 @@ import { computed, shallowRef, watch } from "vue";
 import type {
   ExternalAgentSelection,
   LocalAgentAction,
+  LocalAgentAccountAction,
   LocalAgentProvider,
   LocalAgentState
 } from "@deepwrite/contracts/renderer";
@@ -17,7 +18,7 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
   "zh-CN": {
     intro:
       "复用本机 {name} 和已有登录。发送时，服务商会收到所需的作品片段、资料和对话，用量计入当前账号。",
-    enable: "在短篇、剧本和长篇中使用 {name}",
+    enable: "在短篇、剧本、自媒体和长篇中使用 {name}",
     hint: "在对话的模型选择器中显示 {name}。自动加载当前作品绑定的素材、技能和团队。",
     proxy:
       "检测、查询模型和额度、写作时使用系统代理。关闭后，DeepWrite 不注入代理。",
@@ -29,6 +30,11 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
     login: "登录方式",
     loginHint: "请在终端运行 {command}，完成后重新检测。",
     refresh: "刷新模型",
+    update: "更新 {name}",
+    updating: "正在更新 {name}…",
+    addAccount: "添加账号",
+    switchAccount: "切换账号",
+    removeAccount: "移除账号",
     confirm: "确认并重新检测",
     disabled: "已关闭",
     ready: "使用中",
@@ -49,6 +55,7 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
     claudeUnverified:
       "已检测到 Claude.ai 登录，但无法核对账号、计费来源或运行配置。请检查本机 Claude Code 后重新检测。",
     unavailable: "无法验证本机程序。",
+    unknown: "尚未检测",
     modelUnavailable: "当前模型不可用",
     changed: "账号或程序已变更，请核对后确认。",
     blocked: "请到设置的实验性功能中检测 {name}，或改选可用模型。",
@@ -59,7 +66,7 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
   "en-US": {
     intro:
       "Use your installed {name} and existing sign-in. Relevant work, reference material and chat content go to the selected provider. Usage is billed to your current account.",
-    enable: "Use {name} for short fiction, scripts and novels",
+    enable: "Use {name} for short fiction, scripts, WeMedia and novels",
     hint: "Show {name} in the model picker. Load the current work’s materials, skills and team automatically.",
     proxy:
       "Use the system proxy for account checks, models, plan limits and writing. Turn off to stop DeepWrite from supplying a proxy.",
@@ -71,6 +78,11 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
     login: "Sign-in help",
     loginHint: "Run {command} in a terminal, then check again.",
     refresh: "Refresh models",
+    update: "Update {name}",
+    updating: "Updating {name}…",
+    addAccount: "Add account",
+    switchAccount: "Switch account",
+    removeAccount: "Remove account",
     confirm: "Confirm and recheck",
     disabled: "Disabled",
     ready: "In use",
@@ -92,6 +104,7 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
     claudeUnverified:
       "Claude.ai is signed in, but DeepWrite could not verify the account, billing source or settings. Check your local Claude Code setup and try again.",
     unavailable: "Could not verify the local program.",
+    unknown: "Not checked yet",
     modelUnavailable: "Model unavailable",
     changed: "The program or account changed. Review and confirm.",
     blocked:
@@ -118,7 +131,19 @@ function createSetup(provider: LocalAgentProvider) {
       pending.value = false;
     }
   }
-  return { provider, state, pending, change };
+  async function manageAccount(action: LocalAgentAccountAction, id?: string) {
+    const api = deepwriteApi()?.localAgent;
+    if (!api || pending.value) return;
+    pending.value = true;
+    try {
+      state.value = await api.account(provider, action, id);
+    } catch {
+      uiMessage.error(localAgentT("busy"));
+    } finally {
+      pending.value = false;
+    }
+  }
+  return { provider, state, pending, change, manageAccount };
 }
 const setups = {
   codex: createSetup("codex"),

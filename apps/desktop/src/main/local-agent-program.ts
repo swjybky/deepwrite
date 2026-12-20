@@ -12,6 +12,8 @@ import {
 const exec = promisify(execFile);
 const binary = (provider: LocalAgentProvider) =>
   provider === "codex" ? "codex" : "claude";
+const packageName = (provider: LocalAgentProvider) =>
+  provider === "codex" ? "@openai/codex" : "@anthropic-ai/claude-code";
 
 export function localCandidates(
   provider: LocalAgentProvider,
@@ -59,12 +61,15 @@ async function programStamp(
   )
     return;
   const target = await realpath(executable);
+  const isClaudeCodeAppBinary =
+    provider === "claude-code" &&
+    /[\\/]claude[.]app[\\/]Contents[\\/]MacOS[\\/]claude$/iu.test(target);
   if (
     [target, executable].some(
       (path) =>
-        /[.]app[\\/]Contents[\\/]|[\\/](?:works|[.]deepwrite|[.]agents|materials)[\\/]/iu.test(
-          path
-        ) || excluded.some((dir) => path.startsWith(resolve(dir) + sep))
+        (/[.]app[\\/]Contents[\\/]/iu.test(path) && !isClaudeCodeAppBinary) ||
+        /[\\/](?:works|[.]deepwrite|[.]agents|materials)[\\/]/iu.test(path) ||
+        excluded.some((dir) => path.startsWith(resolve(dir) + sep))
     )
   )
     return;
@@ -143,4 +148,32 @@ export async function findLocalProgram(
     }
   }
   return found ? ("incompatible" as const) : ("missing" as const);
+}
+
+/** Update the official npm installation used by the local CLI. */
+export async function updateLocalProgram(
+  provider: LocalAgentProvider,
+  cwd: string,
+  tmp: string,
+  proxyUrl?: string
+) {
+  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+  await exec(
+    npm,
+    [
+      "install",
+      "--global",
+      "--no-fund",
+      "--no-audit",
+      `${packageName(provider)}@latest`
+    ],
+    {
+      cwd,
+      env: localAgentEnv(tmp, provider, proxyUrl),
+      timeout: 120_000,
+      maxBuffer: 32_768,
+      windowsHide: true,
+      killSignal: "SIGKILL"
+    }
+  );
 }

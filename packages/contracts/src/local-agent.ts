@@ -16,10 +16,44 @@ const actionSchema = z.enum([
   "proxy-on",
   "proxy-off",
   "detect",
+  "update",
   "select",
   "auto"
 ]);
 export type LocalAgentAction = z.infer<typeof actionSchema>;
+const accountIdSchema = z.union([z.literal("system"), z.uuid()]);
+export const LocalAgentAccountActionSchema = z.enum([
+  "add",
+  "switch",
+  "remove"
+]);
+export type LocalAgentAccountAction = z.infer<
+  typeof LocalAgentAccountActionSchema
+>;
+export const LocalAgentAccountRecordSchema = z.object({
+  id: accountIdSchema,
+  state: z.enum([
+    "unknown",
+    "ready",
+    "signed_out",
+    "restricted",
+    "offline",
+    "incompatible",
+    "unavailable"
+  ]),
+  account: z.string().max(160).optional(),
+  checkedAt: z.iso.datetime().optional()
+});
+export type LocalAgentAccountRecord = z.infer<
+  typeof LocalAgentAccountRecordSchema
+>;
+export const LocalAgentAccountsSchema = z.object({
+  activeId: accountIdSchema,
+  profiles: z.array(LocalAgentAccountRecordSchema),
+  changing: z.boolean(),
+  supported: z.boolean()
+});
+export type LocalAgentAccounts = z.infer<typeof LocalAgentAccountsSchema>;
 export const LocalAgentProbeSchema = z
   .object({
     state: z.enum([
@@ -59,11 +93,17 @@ export interface LocalAgentState extends Omit<
   version?: string | undefined;
   checkedAt?: string | undefined;
   staleLimitsAt?: string | undefined;
+  accounts?: LocalAgentAccounts | undefined;
 }
 export interface LocalAgentApi {
   setup(
     provider: LocalAgentProvider,
     action: LocalAgentAction
+  ): Promise<LocalAgentState>;
+  account(
+    provider: LocalAgentProvider,
+    action: LocalAgentAccountAction,
+    id?: string
   ): Promise<LocalAgentState>;
 }
 
@@ -73,6 +113,7 @@ const launch = z
     executable: z.string().min(1),
     version: AntigravityVersionSchema,
     cwd: z.string().min(1),
+    home: z.string().min(1).optional(),
     tmp: z.string().min(1),
     proxyUrl: z.string().min(1).optional()
   })
@@ -114,6 +155,16 @@ export const LocalAgentCommandSchemas = [
     type: z.literal("localAgent.setup"),
     payload: z
       .object({ provider: LocalAgentProviderSchema, action: actionSchema })
+      .strict()
+  }),
+  EnvelopeBaseSchema.extend({
+    type: z.literal("localAgent.account"),
+    payload: z
+      .object({
+        provider: LocalAgentProviderSchema,
+        action: LocalAgentAccountActionSchema,
+        id: accountIdSchema.optional()
+      })
       .strict()
   }),
   EnvelopeBaseSchema.extend({

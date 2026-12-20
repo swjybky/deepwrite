@@ -34,6 +34,7 @@ export async function readLocalAgentContext(
   const work =
     workspace?.shortWorkspace?.id ??
     workspace?.scriptWorkspace?.id ??
+    workspace?.wemediaWorkspace?.id ??
     workspace?.longWorkspace?.bookId;
   if (
     work !== workId ||

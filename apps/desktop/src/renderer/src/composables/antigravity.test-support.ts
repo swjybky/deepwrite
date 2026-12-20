@@ -66,6 +66,7 @@ export function stubAntigravityApi(initial = antigravityState()) {
     prepareWork: vi.fn<AntigravityApi["prepareWork"]>(),
     detect: vi.fn<AntigravityApi["detect"]>(async () => state),
     checkUpdate: vi.fn<AntigravityApi["checkUpdate"]>(async () => state),
+    updateLocal: vi.fn<AntigravityApi["updateLocal"]>(async () => state),
     download: vi.fn<AntigravityApi["download"]>(async () => state),
     cancelDownload: vi.fn<AntigravityApi["cancelDownload"]>(async () => state),
     install: vi.fn<AntigravityApi["install"]>(async () => state),

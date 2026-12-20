@@ -1,6 +1,7 @@
 import {
   AntigravityAccountVerificationResultSchema,
   AntigravityCatalogResultSchema,
+  createAntigravityProcessEnvironment,
   AntigravitySetupStateSchema,
   type AntigravityAccountRecord,
   type AntigravityAccountVerificationResult,
@@ -13,6 +14,8 @@ import {
   type ExternalAgentSelection
 } from "@deepwrite/contracts";
 import { writeJsonAtomic } from "@deepwrite/shared/node";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import {
   AntigravityAccounts,
   discardStage,
@@ -23,6 +26,7 @@ import {
 import {
   antigravityInternalCommand,
   prepareAntigravityLaunch,
+  prepareLocalAgentDirectories,
   resolveAntigravityProxy,
   type AntigravityUtilityRequest
 } from "./antigravity";
@@ -63,6 +67,7 @@ type SetupOptions = InstallerOptions & {
     "changed"
   >;
 };
+const execute = promisify(execFile);
 
 const messages = {
   isolation_unsupported:
@@ -787,6 +792,42 @@ export class AntigravitySetup {
     try {
       if ((await this.installer.install()) && this.enabled)
         await this.detectExecutable();
+    } finally {
+      this.installing = false;
+    }
+    return this.snapshot();
+  }
+
+  async updateLocal() {
+    await this.readyForChange();
+    const executable = this.readyExecutable();
+    if (!executable) throw new AntigravitySetupError("executable_unavailable");
+    this.installing = true;
+    try {
+      const { cwd, tmp } = await prepareLocalAgentDirectories(
+        this.options.request
+      );
+      const proxyUrl = await this.resolveProxy();
+      const env = createAntigravityProcessEnvironment(
+        this.options.env ?? process.env,
+        tmp,
+        (this.options.platform ?? process.platform) === "win32",
+        proxyUrl
+      );
+      delete env.AGY_CLI_DISABLE_AUTO_UPDATE;
+      if (this.options.exec) {
+        await this.options.exec(executable.path, ["update"]);
+      } else {
+        await execute(executable.path, ["update"], {
+          cwd,
+          env,
+          timeout: 180_000,
+          maxBuffer: 32_768,
+          windowsHide: true,
+          killSignal: "SIGKILL"
+        });
+      }
+      if (this.enabled) await this.detectExecutable();
     } finally {
       this.installing = false;
     }

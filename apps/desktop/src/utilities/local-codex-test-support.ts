@@ -212,6 +212,37 @@ async function execute() {
   const servers = Object.entries(mcp).filter(([, server]) => server.enabled);
   assert.equal(servers.length, scenario === "no-tools" ? 0 : 1);
   if (servers[0]) await callBridge(...servers[0]);
+  if (scenario === "native-subagent" || scenario === "native-subagent-failed") {
+    const child = "child-thread-1";
+    const item = {
+      type: "collab_tool_call",
+      id: "collab-spawn",
+      tool: "spawn_agent",
+      sender_thread_id: "root-thread",
+      receiver_thread_ids: [child],
+      prompt: "story_design task",
+      agents_states: {
+        [child]: { status: "running", message: null }
+      },
+      status: "in_progress"
+    };
+    send({ type: "item.started", item });
+    send({
+      type: "item.updated",
+      item: {
+        ...item,
+        tool: "wait",
+        agents_states: {
+          [child]: {
+            status: scenario === "native-subagent" ? "completed" : "errored",
+            message:
+              scenario === "native-subagent" ? "child result" : "child failed"
+          }
+        },
+        status: "completed"
+      }
+    });
+  }
   const item = { type: "agent_message", id: "answer", phase: "final_answer" };
   send({ type: "item.updated", item: { ...item, text: "draft" } });
   send({ type: "item.completed", item: { ...item, text: "done" } });

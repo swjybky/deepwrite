@@ -26,7 +26,7 @@ DeepWrite is a desktop writing app. These tools operate the user's running copy.
 ## Choose how to do the work
 
 - **Hand it to DeepWrite's agent** with `run_agent` by default. Writing, revising and planning (outlines, chapter cards, plot points, characters) should go through it, so the work uses the user's models, agent team and project context.
-- **Do it yourself** with `write_document`, `write_entry`, `create_*` and the `manage_*` tools only when the user explicitly asks for that direct operation, such as "create three chapter cards" or "replace this paragraph with my text". Murder-mystery stages/roles/acts/clue rounds can only be changed this way (or in the workspace). Use the structure tools below for short, script and long-form works; `manage_document` remains available for short, script and academic manuscript sections.
+- **Do it yourself** with `write_document`, `write_entry`, `create_*` and the `manage_*` tools only when the user explicitly asks for that direct operation, such as "create three chapter cards" or "replace this paragraph with my text". Murder-mystery stages/roles/acts/clue rounds can only be changed this way (or in the workspace). Use the structure tools below for short, script and long-form works; `manage_document` remains available for WeMedia stages and short, script and academic manuscript sections.
 
 ## Structure management
 
@@ -51,8 +51,9 @@ Only when the user explicitly asks for it:
 ## Independent articles (`type: "wemedia"`)
 
 - Call `manage_work` with a title and one of 行业分析, 观点评论, 干货教程, 人物故事, 产品评测 or 其他 as the genre.
-- Use `get_work` to find enabled stages in reading order. Each stage ID addresses one Markdown document. Pass the revision from `read_document` to `write_document`.
-- New articles start with topic, outline and body enabled. All three are permanent. Body stays enabled and is the sole publication document. Use `manage_document` for per-article custom stages. Only custom stages can be deleted.
+- Use `get_work` to inspect all stages (including disabled ones, via `enabled`) and readable `documents` (enabled stages only, in reading order). Each stage ID addresses one Markdown document. Pass the revision from `read_document` to `write_document`.
+- New articles start with `topic`, `outline` and `body` enabled. All three are permanent. `body` must stay enabled and is the sole publication document.
+- Use `manage_document` to manage per-article stages: `create` (optional `documentId` inserts after that stage; optional `description`), `rename` (optional `description`), `move`, `duplicate` (inserts after the source stage), `enable` / `disable` (cannot disable `body`) and recoverable `delete` (custom stages only).
 
 ## Academic works (`type: "academic"`)
 

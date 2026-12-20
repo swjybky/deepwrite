@@ -526,6 +526,12 @@ export const OfficialAgentCommandSchemas = [
         rules: z.string().min(1),
         members: z.array(OfficialAgentTeamMemberSchema)
       }),
+      AntigravityWorkInputSchema.extend({
+        workType: z.literal("wemedia"),
+        instructions: z.string().min(1),
+        rules: z.string().min(1),
+        members: z.array(OfficialAgentTeamMemberSchema)
+      }),
       z
         .object({
           workId: LongBookIdSchema,
@@ -631,7 +637,7 @@ export interface OfficialAgentApi {
   ): Promise<OfficialAgentConfigState>;
   syncWork(
     workId: string,
-    target?: LongAgentId | "short" | "script"
+    target?: LongAgentId | "short" | "script" | "wemedia"
   ): Promise<OfficialAgentSyncWorkResult>;
   mappingChanges(workId: string): Promise<AntigravityMappingChange[]>;
   applyMappingWriteback(

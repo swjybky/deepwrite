@@ -203,7 +203,7 @@ export const AntigravityWorkInputSchema = z.object({
     .refine((id) => !/^longbook_/iu.test(id))
 });
 const AntigravityLongWorkInputSchema = z.object({ workId: LongBookIdSchema });
-/** A short, script, or long work, for the mapping operations all three share. */
+/** A short, script, wemedia, or long work, for the mapping operations they share. */
 export const AntigravityMappedWorkInputSchema = z.object({
   workId: AntigravityWorkInputSchema.shape.workId.or(LongBookIdSchema)
 });
@@ -219,7 +219,7 @@ const AntigravityTeamMemberSchema = z.object({
 });
 export const AntigravityPrepareWorkInputSchema = z.union([
   AntigravityWorkInputSchema.extend({
-    workType: z.enum(["short", "script"]).optional(),
+    workType: z.enum(["short", "script", "wemedia"]).optional(),
     longAgentId: z.undefined().optional()
   }),
   AntigravityLongWorkInputSchema.extend({ longAgentId: LongAgentIdSchema })
@@ -502,6 +502,10 @@ const AntigravitySetupCommandSchemas = [
     payload: EmptyPayload
   }),
   EnvelopeBaseSchema.extend({
+    type: z.literal("antigravity.updateLocal"),
+    payload: EmptyPayload
+  }),
+  EnvelopeBaseSchema.extend({
     type: z.literal("antigravity.verifyAccount"),
     payload: EmptyPayload
   }),
@@ -582,6 +586,12 @@ export const AntigravityCommandSchemas = [
         rules: z.string().min(1),
         members: z.array(AntigravityTeamMemberSchema)
       }),
+      AntigravityWorkInputSchema.extend({
+        workType: z.literal("wemedia"),
+        instructions: z.string().min(1),
+        rules: z.string().min(1),
+        members: z.array(AntigravityTeamMemberSchema)
+      }),
       AntigravityLongWorkInputSchema.extend({
         workType: z.literal("long"),
         instructions: z.string().min(1),
@@ -611,6 +621,7 @@ export interface AntigravityApi {
   download(): Promise<AntigravitySetupState>;
   cancelDownload(): Promise<AntigravitySetupState>;
   install(): Promise<AntigravitySetupState>;
+  updateLocal(): Promise<AntigravitySetupState>;
   verifyAccount(): Promise<AntigravitySetupState>;
   importAccount(refreshToken: string): Promise<AntigravitySetupState>;
   switchAccount(id: string): Promise<AntigravitySetupState>;
@@ -632,7 +643,7 @@ export interface AntigravityApi {
   usage(): Promise<AntigravityUsageResult>;
   prepareWork(
     workId: string,
-    target?: LongAgentId | "short" | "script"
+    target?: LongAgentId | "short" | "script" | "wemedia"
   ): Promise<AntigravityMappingResult>;
   runForVerification(
     input: import("./external-control/run-tools").AntigravityVerificationRunInput

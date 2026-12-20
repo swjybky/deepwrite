@@ -23,7 +23,8 @@ export const officialAgentOptionId = (model: string) =>
 export function useOfficialAgentPicker(
   workId: () => string | undefined,
   conversation: () => AgentConversationController | null,
-  target: () => LongAgentId | "short" | "script" | undefined = () => undefined,
+  target: () => LongAgentId | "short" | "script" | "wemedia" | undefined = () =>
+    undefined,
   openAgentSettings?: () => void
 ) {
   const hasContext = computed(() => Boolean(workId() && conversation()));

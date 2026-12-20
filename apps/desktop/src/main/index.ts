@@ -2256,6 +2256,28 @@ function registerIpc(): void {
           );
         }
       }
+      if (command.type === "localAgent.account") {
+        if (event.senderFrame !== event.sender.mainFrame)
+          return rejectedResult(
+            command.id,
+            "ipc.forbidden",
+            "Main frame required."
+          );
+        const { provider, action, id } = command.payload;
+        try {
+          return {
+            status: "accepted",
+            requestId: command.id,
+            payload: await localAgent[provider].account(action, id)
+          };
+        } catch {
+          return rejectedResult(
+            command.id,
+            "local_agent.busy",
+            "Local agent account management unavailable. Please retry after the current run."
+          );
+        }
+      }
       if (
         (command.type === "antigravity.prepareWork" ||
           command.type === "antigravity.applyMappingWriteback") &&

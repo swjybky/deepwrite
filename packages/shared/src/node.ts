@@ -93,6 +93,18 @@ export function writeJsonAtomic(
   return writeFileAtomic(path, toJsonFileText(value), options);
 }
 
+export function ensureDirectory(path: string, mode = 0o700): Promise<void> {
+  return mkdir(path, { recursive: true, mode }).then(() => undefined);
+}
+
+export function removePath(path: string): Promise<void> {
+  return rm(path, { recursive: true, force: true }).then(() => undefined);
+}
+
+export function renamePath(from: string, to: string): Promise<void> {
+  return rename(from, to);
+}
+
 /** Parsed JSON, or undefined when the file does not exist. */
 export async function readJsonIfExists(path: string): Promise<unknown> {
   try {

@@ -16,7 +16,8 @@ import type {
   PromptLocale,
   SessionPromptCommandPayload,
   ScriptWorkspaceAgentProfile,
-  ShortWorkspaceAgentProfile
+  ShortWorkspaceAgentProfile,
+  WeMediaAgentProfile
 } from "@deepwrite/contracts";
 import {
   buildExternalAgentMappingPayload,
@@ -63,15 +64,16 @@ type WorkArgs = [
   locale: PromptLocale,
   shortProfile:
     ShortWorkspaceAgentProfile | ScriptWorkspaceAgentProfile | undefined,
-  longProfile: LongAgentProfile | undefined
+  longProfile: LongAgentProfile | undefined,
+  wemediaProfile?: WeMediaAgentProfile | undefined
 ];
 
 async function prepareMappedWork(
   ctx: ExternalAgentHostContext,
   channel: "antigravity" | "local-sdk",
-  ...[payload, locale, shortProfile, longProfile]: WorkArgs
+  ...[payload, locale, shortProfile, longProfile, wemediaProfile]: WorkArgs
 ) {
-  const { longWorkspace, shortWorkspace, scriptWorkspace } =
+  const { longWorkspace, shortWorkspace, scriptWorkspace, wemediaWorkspace } =
     payload.workspaceContext ?? {};
   const work =
     longWorkspace && longProfile
@@ -92,7 +94,13 @@ async function prepareMappedWork(
               workType: "script" as const,
               agent: shortProfile
             }
-          : undefined;
+          : wemediaWorkspace && wemediaProfile
+            ? {
+                workId: wemediaWorkspace.id,
+                workType: "wemedia" as const,
+                agent: wemediaProfile
+              }
+            : undefined;
   if (!work || !ctx.antigravityBridgeEntry)
     throw new Error("Missing local workspace or bridge.");
   const { workId, workType, agent } = work;
@@ -312,14 +320,16 @@ export const externalAgentHosts = {
               | ShortWorkspaceAgentProfile
               | ScriptWorkspaceAgentProfile
               | undefined,
-            longProfile: LongAgentProfile | undefined
+            longProfile: LongAgentProfile | undefined,
+            wemediaProfile?: WeMediaAgentProfile | undefined
           ): Promise<ExternalAgentRuntime> {
             const { bundle, target } = await prepareOfficialAgentMappingBundle(
               ctx,
               payload,
               locale,
               shortProfile,
-              longProfile
+              longProfile,
+              wemediaProfile
             );
             await store.recordWorkHostBinding(
               bundle.workId,

@@ -37,13 +37,21 @@ export const ExternalWriteDocumentInputSchema = z
 export const ExternalManageDocumentInputSchema = z
   .object({
     action: z
-      .enum(["create", "rename", "move", "duplicate", "delete"])
+      .enum([
+        "create",
+        "rename",
+        "move",
+        "duplicate",
+        "enable",
+        "disable",
+        "delete"
+      ])
       .describe(
-        "create adds a manuscript section. rename applies to any document. move, duplicate and delete apply to manuscript sections."
+        "create adds a manuscript section or custom WeMedia stage. rename applies to any document or WeMedia stage (optional description updates a WeMedia stage description). move, duplicate and delete apply to manuscript sections and WeMedia stages (builtin WeMedia stages cannot be deleted). enable and disable toggle WeMedia stages (body must stay enabled)."
       ),
     workId: IdSchema.describe("A short, script, wemedia or academic work id."),
     documentId: IdSchema.optional().describe(
-      "Target document. Required except for create, where it places the new section after this one."
+      "Target document or stage. Required except for create, where it places the new section or custom WeMedia stage after this one."
     ),
     description: z
       .string()
@@ -73,7 +81,7 @@ export const ExternalManageWorkInputSchema = z
       .max(120)
       .optional()
       .describe(
-        `Genre for create when type is short, script, mystery or long. Short and script works must use one of: ${SHORT_BOOK_GENRES.join(", ")}. WeMedia works must use one of: ${WEMEDIA_BOOK_GENRES.join(", ")}. Mystery works must use one of: ${MYSTERY_BOOK_GENRES.join(", ")}. Long works take any short label.`
+        `Genre for create when type is short, script, wemedia, mystery or long. Short and script works must use one of: ${SHORT_BOOK_GENRES.join(", ")}. WeMedia works must use one of: ${WEMEDIA_BOOK_GENRES.join(", ")}. Mystery works must use one of: ${MYSTERY_BOOK_GENRES.join(", ")}. Long works take any short label.`
       ),
     subtype: AcademicBookSubtypeSchema.optional().describe(
       "Academic subtype for create when type is academic. Default empirical_paper."

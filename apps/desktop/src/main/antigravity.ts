@@ -17,7 +17,8 @@ import {
   type PromptLocale,
   type ScriptWorkspaceAgentProfile,
   type ShortWorkspaceAgentProfile,
-  type ShortAgentSubagentDefinition
+  type ShortAgentSubagentDefinition,
+  type WeMediaAgentProfile
 } from "@deepwrite/contracts";
 import { createId } from "@deepwrite/shared";
 import { session, type Session } from "electron";
@@ -130,6 +131,23 @@ function documentRules(
     return english
       ? "- Use only deepwrite MCP tools for work documents. Use list, read and search to inspect the work. Use create, edit, delete and propose_continuity_commit to submit proposals. Read the full target before editing. Delete only on explicit request after checking the target ID and linked content. Pending changes are visible only in this turn. Rely on the approval outcome before reporting a save."
       : "- 作品文档只能用 deepwrite MCP 的 list、read、search 读取，用 create、edit、delete 和 propose_continuity_commit 提交新建、修改、删除和连续性提案。改前先完整读取目标，使用工具返回的标识与版本。仅在作者明确要求删除时，核对目标 id 和关联内容后再提交删除。未审批的改动只在本轮工具中可见，保存以审批结果为准。";
+  }
+
+  if (workType === "wemedia") {
+    if (english) {
+      return [
+        "- Use only deepwrite MCP tools for WeMedia article documents. Use list, read, and search to inspect enabled stages (such as topic, outline, body, and custom stages) and work context (kind=agents_md).",
+        "- Read the full target before overwriting nonempty content with edit (or its alias write) and overwrite_mode=replace_all. For partial edits use append, insert, replacements, or meta (stages only).",
+        "- Use create with kind=stage to add a custom stage. Use delete with kind=stage only on explicit request for a custom stage—built-in stages (topic, outline, body) cannot be deleted.",
+        "- Never invent statistics, quotes, URLs, or local images/ paths. For missing images write > [配图建议：画面说明｜比例｜图注]. All writes submit proposals; report changes according to the approval outcome."
+      ].join("\n");
+    }
+    return [
+      "- 自媒体作品文档只能通过 deepwrite MCP 操作。用 list、read、search 查询已启用阶段（如 topic、outline、body 及自定义阶段）和写作上下文（kind=agents_md）。",
+      "- 修改已有阶段或写作上下文使用 edit 或其别名 write；覆盖非空内容前须先完整 read，再传 overwrite_mode=replace_all。局部修改可用 append、insert、replacements 或 meta（仅阶段支持）。",
+      "- 新建自定义阶段用 create（kind=stage）。仅在作者明确要求删除时用 delete（kind=stage）删除自定义阶段，内置阶段（topic、outline、body）不可删除。",
+      "- 不得编造统计数据、引语、网址或本地 images/ 路径；缺图时单独一行写 > [配图建议：画面说明｜比例｜图注]。所有写入均提交提案，保存以审批结果为准。"
+    ].join("\n");
   }
 
   const script = workType === "script";
@@ -286,7 +304,7 @@ const dwPresetRules: Record<
 };
 
 export type ExternalAgentMappingWork =
-  | { workId: string; workType: "short" | "script" }
+  | { workId: string; workType: "short" | "script" | "wemedia" }
   | { workId: string; workType: "long" };
 
 export interface ExternalAgentMappingMember {
@@ -316,6 +334,13 @@ export type ExternalAgentMappingPayload =
     }
   | {
       workId: string;
+      workType: "wemedia";
+      instructions: string;
+      rules: string;
+      members: ExternalAgentMappingMember[];
+    }
+  | {
+      workId: string;
       workType: "long";
       instructions: string;
       rules: string;
@@ -339,8 +364,8 @@ export function buildExternalAgentMappingPayload(
   const documents = documentRules(work.workType, promptLocale);
   if (local) {
     team.main = english
-      ? "Delegate only to the listed team members. Include needed excerpts for members without tools."
-      : "只委派本轮列出的成员。没有作品工具的成员需要你在任务中附上必要的正文和设定。";
+      ? "Use the native Codex subagent tool to delegate only to the listed team members. Let Codex decide whether to run members in parallel, wait for results, or continue delegation. Include needed excerpts for members without tools."
+      : "使用 Codex 原生子智能体工具，只委派本轮列出的成员。由 Codex 自己决定并行、等待结果和继续委派。没有作品工具的成员需要你在任务中附上必要的正文和设定。";
     team.memberTools = documents;
     team.memberNoTools = english
       ? "Use only the supplied task and references. Return suggestions to the lead."
@@ -442,12 +467,15 @@ export function buildExternalAgentMappingPayload(
   if (work.workType === "script") {
     return { ...base, workType: "script" };
   }
+  if (work.workType === "wemedia") {
+    return { ...base, workType: "wemedia" };
+  }
   return { ...base, workType: "short" };
 }
 
 /**
- * Short, script, and long works map the same way. Enabled members become native
- * subagents; DW preset members compile to zero-tool pure subagents, other
+ * Short, script, wemedia, and long works map the same way. Enabled members become
+ * native subagents; DW preset members compile to zero-tool pure subagents, other
  * pure-mode members read copies only, and standard members get the DeepWrite
  * MCP tools. Members use their Antigravity channel tier override when set,
  * otherwise inherit the main agent's Antigravity model.
@@ -473,10 +501,17 @@ function prepareMapping(
 export function prepareAntigravityWork(
   request: AntigravityUtilityRequest,
   workId: string,
-  profile: ShortWorkspaceAgentProfile | ScriptWorkspaceAgentProfile,
+  profile:
+    | ShortWorkspaceAgentProfile
+    | ScriptWorkspaceAgentProfile
+    | WeMediaAgentProfile,
   promptLocale: PromptLocale,
   teamMembers?: readonly ShortAgentSubagentDefinition[],
-  workType: "short" | "script" = profile.id === "script" ? "script" : "short"
+  workType: "short" | "script" | "wemedia" = profile.id === "script"
+    ? "script"
+    : profile.id === "wemedia"
+      ? "wemedia"
+      : "short"
 ) {
   const work = AntigravityWorkInputSchema.parse({ workId });
   const mainPrompt =

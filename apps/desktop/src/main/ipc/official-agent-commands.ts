@@ -29,7 +29,8 @@ import {
   type ScriptWorkspaceAgentProfile,
   type SessionPromptCommandPayload,
   type ShortWorkspaceAgentProfile,
-  type SystemEventEnvelope
+  type SystemEventEnvelope,
+  type WeMediaAgentProfile
 } from "@deepwrite/contracts";
 import { createId } from "@deepwrite/shared";
 import {
@@ -57,6 +58,7 @@ import {
   OfficialAgentConfigError,
   type OfficialAgentStore
 } from "../official-agent-store";
+import type { WeMediaAgentConfigStore } from "../wemedia-agent-config-store";
 import type { WorkspaceAgentConfigStore } from "../workspace-agent-config-store";
 import type { ActiveRun } from "./command-types";
 import { rejectedResult } from "./errors";
@@ -66,7 +68,8 @@ type OfficialAgentSyncWorkPayload = Extract<
   { type: "officialAgent.syncWork" }
 >["payload"];
 
-export type OfficialAgentSyncTarget = LongAgentId | "short" | "script";
+export type OfficialAgentSyncTarget =
+  LongAgentId | "short" | "script" | "wemedia";
 
 export interface OfficialAgentActiveWork {
   workId: string;
@@ -93,6 +96,7 @@ export interface OfficialAgentCommandContext {
   activeRuns: Map<string, ActiveRun>;
   requireWorkspaceAgentConfigStore: () => WorkspaceAgentConfigStore;
   requireLongAgentConfigStore: () => LongAgentConfigStore;
+  requireWeMediaAgentConfigStore?: () => WeMediaAgentConfigStore;
   debouncedSync?: OfficialAgentDebouncedSync | undefined;
   fetch?: OfficialAgentFetcher | undefined;
   siteApiBaseUrl?: string | undefined;
@@ -352,13 +356,14 @@ export async function prepareOfficialAgentMappingBundle(
   locale: PromptLocale,
   shortProfile:
     ShortWorkspaceAgentProfile | ScriptWorkspaceAgentProfile | undefined,
-  longProfile: LongAgentProfile | undefined
+  longProfile: LongAgentProfile | undefined,
+  wemediaProfile?: WeMediaAgentProfile | undefined
 ): Promise<{
   bundle: OfficialAgentMappingBundle;
   target: OfficialAgentSyncTarget;
 }> {
   const request = ctx.supervisor.requestCommand.bind(ctx.supervisor);
-  const { longWorkspace, shortWorkspace, scriptWorkspace } =
+  const { longWorkspace, shortWorkspace, scriptWorkspace, wemediaWorkspace } =
     payload.workspaceContext ?? {};
   let mappingPayload: ExternalAgentMappingPayload;
   let target: OfficialAgentSyncTarget;
@@ -419,10 +424,29 @@ export async function prepareOfficialAgentMappingBundle(
       "official-agent"
     );
     target = "script";
+  } else if (wemediaWorkspace && wemediaProfile) {
+    const { workId } = AntigravityWorkInputSchema.parse({
+      workId: wemediaWorkspace.id
+    });
+    const { members, profile } = await resolveExternalAgentTeam(
+      ctx,
+      payload.agentTeamMode,
+      wemediaProfile,
+      workId,
+      locale
+    );
+    mappingPayload = buildExternalAgentMappingPayload(
+      { workId, workType: "wemedia" },
+      profile.systemPrompt,
+      locale,
+      members,
+      "official-agent"
+    );
+    target = "wemedia";
   } else {
     throw new OfficialAgentConfigError(
       "work_required",
-      "官方智能体需要在短篇、剧本或长篇作品空间中使用。"
+      "官方智能体需要在短篇、剧本、自媒体或长篇作品空间中使用。"
     );
   }
 
@@ -440,6 +464,7 @@ export async function syncOfficialAgentWork(
     | "request"
     | "requireWorkspaceAgentConfigStore"
     | "requireLongAgentConfigStore"
+    | "requireWeMediaAgentConfigStore"
     | "debouncedSync"
     | "fetch"
     | "siteApiBaseUrl"
@@ -485,14 +510,22 @@ export async function syncOfficialAgentWork(
     const { workId } = AntigravityWorkInputSchema.parse({
       workId: input.workId
     });
+    if (workType === "wemedia" && !ctx.requireWeMediaAgentConfigStore) {
+      throw new OfficialAgentConfigError(
+        "operation_failed",
+        "自媒体智能体设置存储尚未初始化。"
+      );
+    }
     const profile =
-      workType === "script"
-        ? await ctx
-            .requireWorkspaceAgentConfigStore()
-            .resolve("script", "script")
-        : await ctx
-            .requireWorkspaceAgentConfigStore()
-            .resolve("short", "short");
+      workType === "wemedia"
+        ? await ctx.requireWeMediaAgentConfigStore!().resolve("wemedia")
+        : workType === "script"
+          ? await ctx
+              .requireWorkspaceAgentConfigStore()
+              .resolve("script", "script")
+          : await ctx
+              .requireWorkspaceAgentConfigStore()
+              .resolve("short", "short");
     const mainPrompt =
       workType === "script"
         ? `${profile.systemPrompt}\n\n${scriptScreenplayFormatRequirements(locale).trim()}`

@@ -3,7 +3,8 @@ import type {
   LongAgentProfile,
   PromptLocale,
   ScriptWorkspaceAgentProfile,
-  ShortWorkspaceAgentProfile
+  ShortWorkspaceAgentProfile,
+  WeMediaAgentProfile
 } from "@deepwrite/contracts";
 import { selectTeamForRun } from "../agent-team-run-mode";
 import type { AgentTeamConfigStore } from "../agent-team-config-store";
@@ -17,7 +18,10 @@ export interface ExternalAgentTeamContext {
 /** Only the main profile goes into the host's instructions. Member prompts stay separate. */
 export async function resolveExternalAgentTeam<
   T extends
-    ShortWorkspaceAgentProfile | ScriptWorkspaceAgentProfile | LongAgentProfile
+    | ShortWorkspaceAgentProfile
+    | ScriptWorkspaceAgentProfile
+    | WeMediaAgentProfile
+    | LongAgentProfile
 >(
   ctx: ExternalAgentTeamContext,
   mode: AgentTeamRunMode | undefined,

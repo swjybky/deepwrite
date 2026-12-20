@@ -625,3 +625,95 @@ it("forwards the WeMedia lead, all five members and the scoped workspace to the 
     subagentDefinitions: DEFAULT_WEMEDIA_SUBAGENTS.map(({ id }) => ({ id }))
   });
 });
+
+it.each(["codex", "claude-code"] as const)(
+  "prepares a mapped WeMedia work and forwards %s runtime to Agent",
+  async (provider) => {
+    const wemediaWorkspace = columnWorkspace();
+    const mapping = {
+      workId: wemediaWorkspace.id,
+      cwd: "/tmp/works/" + wemediaWorkspace.id,
+      home: "/tmp/home",
+      tmp: "/tmp/tmp",
+      sessionsFile: "/tmp/sessions.json",
+      activePaths: ["materials/lib/note.md"],
+      subagents: []
+    };
+    const coreCalls: CommandEnvelope[] = [];
+    const { ctx, prompt, internalPayload } = promptFixture(undefined, {
+      antigravityBridgeEntry: "/tmp/bridge.js",
+      localAgent: {
+        [provider]: {
+          requireEnabled: vi.fn(),
+          beginRun: vi.fn(async () => ({
+            release: vi.fn(),
+            launch: {
+              provider,
+              executable: "/usr/local/bin/" + provider,
+              version: "1.0.0",
+              cwd: mapping.cwd,
+              tmp: mapping.tmp,
+              identity: "local-account"
+            }
+          }))
+        }
+      },
+      requireWeMediaAgentConfigStore: () => ({
+        resolve: async () => getDefaultWeMediaAgentProfile()
+      }),
+      requireAgentTeamConfigStore: () => ({
+        resolve: async () => ({
+          members: [],
+          usage: [],
+          parallelSubagents: false
+        }),
+        list: async () => ({
+          builtinSubagents: {
+            skill: { enabled: false, description: "" },
+            material: { enabled: false, description: "" },
+            team: { enabled: false, description: "" }
+          }
+        })
+      })
+    });
+    const originalRequest = ctx.supervisor.requestCommand;
+    ctx.supervisor.requestCommand = vi.fn(async (target, command, timeout) => {
+      if (
+        target === "core" &&
+        command.type === "core.antigravity_prepare_work"
+      ) {
+        coreCalls.push(command);
+        return {
+          status: "accepted" as const,
+          requestId: command.id,
+          payload: mapping
+        };
+      }
+      return originalRequest(target, command, timeout);
+    });
+    const result = await handleSessionCommands(
+      ctx,
+      prompt({
+        agentTeamMode: "normal",
+        externalAgent: { provider, model: "test-model" },
+        workspaceContext: { wemediaWorkspace }
+      })
+    );
+    expect(result).toMatchObject({ status: "accepted" });
+    expect(coreCalls).toHaveLength(1);
+    expect(coreCalls[0]!.payload).toMatchObject({
+      workId: wemediaWorkspace.id,
+      workType: "wemedia"
+    });
+    expect(internalPayload()).toMatchObject({
+      externalAgent: { provider, model: "test-model" },
+      externalAgentRuntime: {
+        provider,
+        workId: wemediaWorkspace.id,
+        cwd: mapping.cwd,
+        activePaths: mapping.activePaths
+      },
+      wemediaAgentProfile: { id: "wemedia" }
+    });
+  }
+);

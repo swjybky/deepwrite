@@ -287,9 +287,9 @@ export const EXTERNAL_CONTROL_TOOLS: readonly ExternalControlToolDefinition[] =
     },
     {
       name: "manage_document",
-      title: "Manage manuscript sections",
+      title: "Manage sections and WeMedia stages",
       description:
-        "Creates, renames, moves, duplicates or deletes custom WeMedia stages or manuscript sections of a short, script or academic work. Takes effect immediately. Delete keeps a copy that restore_trash_item brings back. Long-form and murder-mystery structures are not supported.",
+        "Creates, renames, moves, duplicates, enables/disables (WeMedia stages) or deletes WeMedia stages or manuscript sections of a short, script or academic work. Takes effect immediately. Builtin WeMedia stages cannot be deleted and body must stay enabled. Delete keeps a copy that restore_trash_item brings back. Long-form and murder-mystery structures are not supported.",
       inputSchema: ExternalManageDocumentInputSchema,
       annotations: WRITE
     },

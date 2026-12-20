@@ -90,6 +90,7 @@ export async function handleSessionCommands(
       externalAgent && externalAgent.provider !== "official-agent"
         ? (workspace?.shortWorkspace?.id ??
           workspace?.scriptWorkspace?.id ??
+          workspace?.wemediaWorkspace?.id ??
           workspace?.longWorkspace?.bookId)
         : undefined;
     if (mappedWorkId && mappedWorkBusy(ctx.activeRuns, mappedWorkId))
@@ -322,7 +323,8 @@ export async function handleSessionCommands(
         command.payload,
         promptLocale,
         agentProfile,
-        longAgentProfile
+        longAgentProfile,
+        wemediaAgentProfile
       );
       const internalCommand = CommandEnvelopeSchema.parse(
         createEnvelope(

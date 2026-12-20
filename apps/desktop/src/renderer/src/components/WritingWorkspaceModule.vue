@@ -107,7 +107,8 @@ const props = defineProps<{
 
 const writingWorkType = () =>
   props.conversationContext.agentWorkspaceType === "short" ||
-  props.conversationContext.agentWorkspaceType === "script"
+  props.conversationContext.agentWorkspaceType === "script" ||
+  props.conversationContext.agentWorkspaceType === "wemedia"
     ? props.conversationContext.agentWorkspaceType
     : undefined;
 const writingWorkId = () =>

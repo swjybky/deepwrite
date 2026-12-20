@@ -121,13 +121,14 @@ export const SessionPromptCommandPayloadSchema = z
       value.externalAgent &&
       !value.workspaceContext?.shortWorkspace &&
       !value.workspaceContext?.scriptWorkspace &&
-      !value.workspaceContext?.longWorkspace
+      !value.workspaceContext?.longWorkspace &&
+      !value.workspaceContext?.wemediaWorkspace
     ) {
       context.addIssue({
         code: "custom",
         path: ["externalAgent"],
         message:
-          "An external agent requires a short, script, or long workspace."
+          "An external agent requires a short, script, wemedia, or long workspace."
       });
     }
     if (
@@ -296,12 +297,14 @@ export const AgentPromptCommandPayloadSchema =
     const shortWorkspace = value.workspaceContext?.shortWorkspace;
     const scriptWorkspace = value.workspaceContext?.scriptWorkspace;
     const longWorkspace = value.workspaceContext?.longWorkspace;
+    const wemediaWorkspace = value.workspaceContext?.wemediaWorkspace;
     if (
       value.externalAgent?.provider !== value.externalAgentRuntime?.provider ||
       (value.externalAgentRuntime &&
         (value.externalAgentRuntime.workId !==
           (shortWorkspace?.id ??
             scriptWorkspace?.id ??
+            wemediaWorkspace?.id ??
             longWorkspace?.bookId) ||
           value.runtimeConfig))
     ) {
@@ -312,7 +315,6 @@ export const AgentPromptCommandPayloadSchema =
           "External agent runtime must match the active work and cannot use a DeepWrite model."
       });
     }
-    const wemediaWorkspace = value.workspaceContext?.wemediaWorkspace;
     const academicWorkspace = value.workspaceContext?.academicWorkspace;
     const mysteryWorkspace = value.workspaceContext?.mysteryWorkspace;
     if (

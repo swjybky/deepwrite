@@ -478,7 +478,9 @@ async function mappedWork(
     throw new Error(
       input.workType === "script"
         ? "Antigravity requires an existing script work."
-        : "Antigravity requires an existing short work."
+        : input.workType === "wemedia"
+          ? "Antigravity requires an existing WeMedia work."
+          : "Antigravity requires an existing short work."
     );
   return { workId, links: work };
 }

@@ -15,13 +15,18 @@ import {
   localProgramDirectories
 } from "../extras/local-agent-env";
 import { LocalAgentSetup } from "./local-agent-setup";
-import { findLocalProgram, localCandidates } from "./local-agent-program";
+import {
+  findLocalProgram,
+  localCandidates,
+  updateLocalProgram
+} from "./local-agent-program";
 import { authorizeMainInternalCommand } from "./internal-command-authorizer";
 
 vi.mock("electron", () => ({ session: { fromPartition: vi.fn() } }));
 vi.mock("./local-agent-program", async (original) => ({
   ...(await original<typeof import("./local-agent-program")>()),
-  findLocalProgram: vi.fn()
+  findLocalProgram: vi.fn(),
+  updateLocalProgram: vi.fn()
 }));
 vi.mock("./antigravity", async (original) => ({
   ...(await original<typeof import("./antigravity")>()),
@@ -117,6 +122,18 @@ it.each(["codex", "claude-code"] as const)(
     expect((await fixture(provider).setup.setup("state")).enabled).toBe(false);
   }
 );
+it("updates the Codex CLI before rechecking its local account", async () => {
+  const { setup } = fixture("codex");
+  await setup.setup("enable");
+  await setup.setup("update");
+  expect(updateLocalProgram).toHaveBeenCalledWith(
+    "codex",
+    directory,
+    directory,
+    undefined
+  );
+  expect(findLocalProgram).toHaveBeenCalledTimes(2);
+});
 it("keeps failed quota refreshes usable only for the same verified Claude account", async () => {
   const { setup, probe, selection } = fixture("claude-code");
   const limits = [
@@ -182,6 +199,9 @@ it("rejects process overrides and keeps account environments separate", () => {
     base
   );
   expect(a.CODEX_HOME).toBe(base.CODEX_HOME);
+  expect(
+    localAgentEnv(directory, "codex", undefined, base, directory).CODEX_HOME
+  ).toBe(directory);
   expect(a.ANTHROPIC_API_KEY).toBeUndefined();
   expect(a.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).toBeUndefined();
   expect(b.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).toBe("1");

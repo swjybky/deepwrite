@@ -88,10 +88,14 @@ async function openMapping(
     !index.books.some(
       (book) =>
         book.id === workId &&
-        (book.bookType === "short" || book.bookType === "script")
+        (book.bookType === "short" ||
+          book.bookType === "script" ||
+          book.bookType === "wemedia")
     )
   )
-    throw new Error("Antigravity requires an existing short or script work.");
+    throw new Error(
+      "Antigravity requires an existing short, script, or WeMedia work."
+    );
   const profileRoot = await realpath(profile);
   const workspaceRoot = await resolveAntigravityWorkspaceRoot(profileRoot, {
     create: false

@@ -12,13 +12,19 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mcpText } from "./antigravity-mcp";
 import { inspectCodex, runCodex } from "./local-codex";
+import { writeCodexAgentRoles } from "./local-codex-config";
 import type { LocalSdkContext, LocalSdkRun } from "./local-agent-sdk";
 
 let ctx: LocalSdkContext;
 let controller: AbortController;
+let codexHome: string;
 
 beforeEach(async () => {
   const cwd = await realpath(await mkdtemp(join(tmpdir(), "dw-cx-")));
+  codexHome = join(cwd, "home");
+  await import("node:fs/promises").then(({ mkdir }) =>
+    mkdir(codexHome, { recursive: true })
+  );
   controller = new AbortController();
   // Node preloads the offline peer before interpreting app-server or exec.
   // This exercises SDK argv/stdin on Windows too, without a CLI installation.
@@ -28,7 +34,11 @@ beforeEach(async () => {
     version: "0.177.4",
     cwd,
     tmp: cwd,
-    env: { HOME: cwd, CODEX_HOME: cwd, NODE_OPTIONS: "--import=" + peer.href },
+    env: {
+      HOME: cwd,
+      CODEX_HOME: codexHome,
+      NODE_OPTIONS: "--import=" + peer.href
+    },
     signal: controller.signal
   };
 });
@@ -62,6 +72,69 @@ async function run(scenario = ""): Promise<LocalSdkRun> {
   };
 }
 
+it("writes isolated native Codex role TOML and replaces stale roles", async () => {
+  await writeCodexAgentRoles(codexHome, [
+    {
+      nativeName: "story_design",
+      description: '剧情"设计"专家',
+      prompt: "读取相关阶段。\n返回完整方案。",
+      tools: "full"
+    }
+  ]);
+  const role = await readFile(
+    join(codexHome, "agents", "story_design.toml"),
+    "utf8"
+  );
+  expect(role).toContain('name = "story_design"');
+  expect(role).toContain('description = "剧情\\"设计\\"专家"');
+  expect(role).toContain(
+    'developer_instructions = "You are a DeepWrite team member.'
+  );
+  await writeCodexAgentRoles(codexHome, []);
+  expect(await readdir(join(codexHome, "agents"))).toEqual([]);
+});
+
+it("projects native Codex child lifecycle into the DeepWrite callbacks", async () => {
+  const request = await run("native-subagent");
+  request.members = [
+    {
+      nativeName: "story_design",
+      description: "Story design",
+      prompt: "Design the story",
+      tools: "full"
+    }
+  ];
+  const started: string[] = [];
+  const messages: string[] = [];
+  const completed: string[] = [];
+  request.memberStarted = (id, nativeName, task) =>
+    started.push(`${id}:${nativeName}:${task}`);
+  request.memberMessage = (id, delta) => messages.push(`${id}:${delta}`);
+  request.memberCompleted = (id, summary, status) =>
+    completed.push(`${id}:${status}:${summary}`);
+  await runCodex(request);
+  expect(started).toEqual(["child-thread-1:story_design:story_design task"]);
+  expect(messages).toEqual(["child-thread-1:child result"]);
+  expect(completed).toEqual(["child-thread-1:completed:child result"]);
+});
+
+it("projects a failed native Codex child into the DW error status", async () => {
+  const request = await run("native-subagent-failed");
+  request.members = [
+    {
+      nativeName: "story_design",
+      description: "Story design",
+      prompt: "Design the story",
+      tools: "full"
+    }
+  ];
+  const completed: string[] = [];
+  request.memberCompleted = (id, summary, status) =>
+    completed.push(`${id}:${status}:${summary}`);
+  await runCodex(request);
+  expect(completed).toEqual(["child-thread-1:error:child failed"]);
+});
+
 it("refreshes a changed account, pages visible models and returns only masked metadata", async () => {
   ctx.env.SCENARIO = "rotate";
   const probe = await inspectCodex(ctx);
@@ -88,7 +161,7 @@ it("refreshes a changed account, pages visible models and returns only masked me
       { name: "7d", remaining: 88 }
     ]
   });
-  expect(await readdir(ctx.tmp)).toEqual([]);
+  expect(await readdir(codexHome)).toEqual([]);
 });
 
 it.each([
@@ -133,9 +206,9 @@ it("uses the selected executable, sends only stdin content, and dispatches via t
     { id: "doc" },
     "main"
   );
-  expect(await readdir(ctx.tmp)).toEqual(["exec.json"]);
+  expect(await readdir(codexHome)).toEqual(["exec.json"]);
   const { input, args, config, catalog } = JSON.parse(
-    await readFile(join(ctx.tmp, "exec.json"), "utf8")
+    await readFile(join(codexHome, "exec.json"), "utf8")
   );
   expect(input).toBe("private rules\n\nprivate story");
   expect(args.join(" ")).not.toContain("private story");
@@ -163,8 +236,9 @@ it("uses the selected executable, sends only stdin content, and dispatches via t
       code_mode: false,
       hooks: false,
       plugins: false,
-      multi_agent: false
+      multi_agent_v2: true
     },
+    agents: { enabled: true },
     mcp_servers: { inherited: { enabled: false } }
   });
   const key = Object.keys(config.mcp_servers).find((name) =>
@@ -199,7 +273,7 @@ it("does not treat a failed MCP item followed by turn.completed as success", asy
   const request = await run("failed");
   await expect(runCodex(request)).rejects.toThrow("local Codex turn");
   expect(request.call).toHaveBeenCalledTimes(1);
-  expect(await readdir(ctx.tmp)).toEqual(["exec.json"]);
+  expect(await readdir(codexHome)).toEqual(["exec.json"]);
 });
 
 it("stops before exec on account, tool, model or roster mismatch", async () => {
@@ -210,20 +284,10 @@ it("stops before exec on account, tool, model or roster mismatch", async () => {
     { thoughtLevel: "invalid" },
     { env: { ...ctx.env, SCENARIO: "changed" } },
     { env: { ...ctx.env, SCENARIO: "switch" } },
-    { env: { ...ctx.env, SCENARIO: "unstable" } },
-    {
-      members: [
-        {
-          nativeName: "member",
-          prompt: "private",
-          description: "",
-          tools: "none" as const
-        }
-      ]
-    }
+    { env: { ...ctx.env, SCENARIO: "unstable" } }
   ]) {
     await expect(runCodex({ ...request, ...changes })).rejects.toThrow();
-    expect(await readdir(ctx.tmp)).toEqual([]);
+    expect(await readdir(codexHome)).toEqual([]);
   }
   expect(request.call).not.toHaveBeenCalled();
 }, 15000);
@@ -236,5 +300,5 @@ it("revokes an active bridge on abort and ignores late output", async () => {
   };
   await expect(runCodex(request)).rejects.toMatchObject({ name: "AbortError" });
   expect(request.text).not.toHaveBeenCalled();
-  expect(await readdir(ctx.tmp)).toEqual(["exec.json"]);
+  expect(await readdir(codexHome)).toEqual(["exec.json"]);
 });

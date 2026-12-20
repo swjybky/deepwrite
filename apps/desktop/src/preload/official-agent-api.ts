@@ -20,7 +20,10 @@ export const officialAgent: OfficialAgentApi = {
     callCommand("officialAgent.setModelEnabled", { modelId, enabled }),
   syncWork: (workId, target) => {
     const payload =
-      target === "short" || target === "script" || target === undefined
+      target === "short" ||
+      target === "script" ||
+      target === "wemedia" ||
+      target === undefined
         ? { workId, ...(target ? { workType: target } : {}) }
         : { workId, longAgentId: target };
     return callCommand("officialAgent.syncWork", payload);

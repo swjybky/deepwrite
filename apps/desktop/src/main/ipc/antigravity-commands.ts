@@ -11,6 +11,7 @@ import {
 } from "../antigravity-setup";
 import { nativeLocale } from "../native-i18n";
 import type { LongAgentConfigStore } from "../long-agent-config-store";
+import type { WeMediaAgentConfigStore } from "../wemedia-agent-config-store";
 import type { WorkspaceAgentConfigStore } from "../workspace-agent-config-store";
 import { rejectedResult } from "./errors";
 
@@ -23,6 +24,7 @@ type AntigravityCommandContext = {
   request: AntigravityUtilityRequest;
   requireWorkspaceAgentConfigStore: () => WorkspaceAgentConfigStore;
   requireLongAgentConfigStore: () => LongAgentConfigStore;
+  requireWeMediaAgentConfigStore?: () => WeMediaAgentConfigStore;
   mainFrame: boolean;
   verificationAllowed: boolean;
   runForVerification: (input: VerificationInput) => Promise<unknown>;
@@ -53,6 +55,7 @@ export async function handleAntigravitySetupCommand(
     request,
     requireWorkspaceAgentConfigStore,
     requireLongAgentConfigStore,
+    requireWeMediaAgentConfigStore,
     mainFrame,
     verificationAllowed,
     runForVerification
@@ -89,6 +92,8 @@ export async function handleAntigravitySetupCommand(
         return accepted(await setup.cancelDownload());
       case "antigravity.install":
         return accepted(await setup.install());
+      case "antigravity.updateLocal":
+        return accepted(await setup.updateLocal());
       case "antigravity.verifyAccount":
         return accepted(await setup.verifyAccount());
       case "antigravity.account.import":
@@ -129,19 +134,24 @@ export async function handleAntigravitySetupCommand(
           );
         }
         const workType = command.payload.workType ?? "short";
+        if (workType === "wemedia" && !requireWeMediaAgentConfigStore) {
+          throw new Error("自媒体智能体设置存储尚未初始化。");
+        }
         return accepted(
           await prepareAntigravityWork(
             request,
             workId,
-            workType === "script"
-              ? await requireWorkspaceAgentConfigStore().resolve(
-                  "script",
-                  "script"
-                )
-              : await requireWorkspaceAgentConfigStore().resolve(
-                  "short",
-                  "short"
-                ),
+            workType === "wemedia"
+              ? await requireWeMediaAgentConfigStore!().resolve("wemedia")
+              : workType === "script"
+                ? await requireWorkspaceAgentConfigStore().resolve(
+                    "script",
+                    "script"
+                  )
+                : await requireWorkspaceAgentConfigStore().resolve(
+                    "short",
+                    "short"
+                  ),
             nativeLocale(),
             undefined,
             workType

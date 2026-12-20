@@ -17,8 +17,13 @@ import {
 } from "./session/commands";
 import { shortWorkspaceRuntimeFixture } from "./index.test-support";
 import { DEFAULT_SCRIPT_WORKSPACE_AGENT_PROFILES } from "./script-agent-settings";
-import { DEFAULT_SHORT_WORKSPACE_AGENT_PROFILES } from "./workspace";
+import {
+  createShortWorkspaceContentRevision,
+  DEFAULT_SHORT_WORKSPACE_AGENT_PROFILES
+} from "./workspace";
 import { DEFAULT_LONG_AGENT_PROFILES } from "./long-workspace";
+import { DEFAULT_WEMEDIA_AGENT_PROFILES } from "./wemedia-agent-defaults";
+import { DEFAULT_WEMEDIA_STAGES } from "./wemedia-book";
 
 const setupTimestamp = "2026-11-29T08:00:00.000Z";
 const prompt = {
@@ -533,6 +538,94 @@ describe("Antigravity prompt contract", () => {
             members: []
           },
           { id: "core_prepare_script" }
+        )
+      ).success
+    ).toBe(true);
+  });
+
+  it("accepts WeMedia workspaces for external agent prompts and mapping commands", () => {
+    const wemediaWorkspace = {
+      id: "wemedia_fixture",
+      title: "自媒体专栏",
+      genre: "观点评论" as const,
+      agentsMd: "",
+      existingImagePaths: [],
+      activeStageId: "body" as const,
+      stages: DEFAULT_WEMEDIA_STAGES.map((stage) => ({
+        ...stage,
+        enabled: true as const,
+        revision: createShortWorkspaceContentRevision(""),
+        characterCount: 0
+      }))
+    };
+    const wemediaPrompt = {
+      ...prompt,
+      workspaceContext: { wemediaWorkspace }
+    };
+    const externalAgentRuntime = {
+      provider: "antigravity" as const,
+      workId: wemediaWorkspace.id,
+      cwd: "/placeholder/work",
+      home: "/placeholder/home",
+      tmp: "/placeholder/tmp",
+      sessionsFile: "/placeholder/sessions.json",
+      executable: "/placeholder/agy",
+      bridgeCommand: "/placeholder/deepwrite",
+      bridgeEntry: "/placeholder/bridge.js"
+    };
+    expect(
+      SessionPromptCommandPayloadSchema.safeParse(wemediaPrompt).success
+    ).toBe(true);
+    expect(
+      AgentPromptCommandPayloadSchema.safeParse({
+        ...wemediaPrompt,
+        wemediaAgentProfile: DEFAULT_WEMEDIA_AGENT_PROFILES[0],
+        externalAgentRuntime
+      }).success
+    ).toBe(true);
+    expect(
+      AgentPromptCommandPayloadSchema.safeParse({
+        ...wemediaPrompt,
+        wemediaAgentProfile: DEFAULT_WEMEDIA_AGENT_PROFILES[0],
+        externalAgentRuntime: { ...externalAgentRuntime, workId: "book_other" }
+      }).success
+    ).toBe(false);
+    expect(
+      CommandEnvelopeSchema.safeParse(
+        createEnvelope(
+          "antigravity.prepareWork",
+          { workId: wemediaWorkspace.id, workType: "wemedia" },
+          { id: "prepare_wemedia" }
+        )
+      ).success
+    ).toBe(true);
+    expect(
+      CommandEnvelopeSchema.safeParse(
+        createEnvelope(
+          "core.antigravity_prepare_work",
+          {
+            workId: wemediaWorkspace.id,
+            workType: "wemedia",
+            instructions: "Synthetic wemedia prompt",
+            rules: "Synthetic rules",
+            members: []
+          },
+          { id: "core_prepare_wemedia" }
+        )
+      ).success
+    ).toBe(true);
+    expect(
+      CommandEnvelopeSchema.safeParse(
+        createEnvelope(
+          "core.official_agent_mapping_sources",
+          {
+            workId: wemediaWorkspace.id,
+            workType: "wemedia",
+            instructions: "Synthetic wemedia prompt",
+            rules: "Synthetic rules",
+            members: []
+          },
+          { id: "core_official_wemedia" }
         )
       ).success
     ).toBe(true);

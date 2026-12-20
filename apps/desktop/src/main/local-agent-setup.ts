@@ -4,6 +4,7 @@ import { z } from "zod";
 import type {
   ExternalAgentSelection,
   LocalAgentAction,
+  LocalAgentAccountAction,
   LocalAgentLaunch,
   LocalAgentProvider,
   LocalAgentState
@@ -16,7 +17,8 @@ import {
   resolveAntigravityProxy,
   type AntigravityUtilityRequest
 } from "./antigravity";
-import { findLocalProgram } from "./local-agent-program";
+import { findLocalProgram, updateLocalProgram } from "./local-agent-program";
+import { LocalCodexAccounts } from "./local-codex-accounts";
 
 const settingsSchema = z
   .object({
@@ -43,11 +45,14 @@ export class LocalAgentSetup {
   private pending: Promise<LocalAgentState> | undefined;
   private starting = 0;
   private pendingScope: string | undefined;
+  private readonly accounts: LocalCodexAccounts | undefined;
   constructor(
     readonly provider: LocalAgentProvider,
     private readonly deps: Dependencies
   ) {
     this.file = join(deps.directory, "local-" + provider + ".json");
+    this.accounts =
+      provider === "codex" ? new LocalCodexAccounts(deps.directory) : undefined;
   }
 
   async setup(action: LocalAgentAction): Promise<LocalAgentState> {
@@ -69,6 +74,7 @@ export class LocalAgentSetup {
   }
 
   private async update(action: LocalAgentAction): Promise<LocalAgentState> {
+    await this.accounts?.load();
     const config: Settings = await readFile(this.file, "utf8")
       .then((raw) => settingsSchema.parse(JSON.parse(raw)))
       .catch(() => ({ enabled: false, useSystemProxy: true }));
@@ -82,27 +88,52 @@ export class LocalAgentSetup {
       if (path) config.executable = path;
       else if (this.state) return this.state;
     }
+    const { enabled, useSystemProxy, executable, confirmed } = config;
+    let updateContext:
+      | {
+          cwd: string;
+          home?: string;
+          tmp: string;
+          proxyUrl: string | undefined;
+        }
+      | undefined;
+    if (action === "update") {
+      const context = await prepareLocalAgentDirectories(this.deps.request);
+      const proxyUrl = await resolveAntigravityProxy(useSystemProxy);
+      updateContext = {
+        ...context,
+        proxyUrl
+      };
+      await updateLocalProgram(
+        this.provider,
+        context.cwd,
+        context.tmp,
+        proxyUrl
+      );
+    }
     if (action !== "state" && action !== "detect")
       await writeJsonAtomic(this.file, config);
     const approvedScope = action === "detect" ? this.pendingScope : undefined;
     this.pendingScope = undefined;
     const previousLaunch = this.launch;
     this.launch = undefined;
-    const { enabled, useSystemProxy, executable, confirmed } = config;
     const summary = {
       provider: this.provider,
       enabled,
       useSystemProxy,
       pinned: Boolean(executable),
-      models: []
+      models: [],
+      ...(this.accounts ? { accounts: this.accounts.snapshot() } : {})
     };
     if (!enabled) return { ...summary, state: "disabled" };
     const previous = this.state;
     try {
-      const { cwd, tmp } = await prepareLocalAgentDirectories(
-        this.deps.request
-      );
-      const proxyUrl = await resolveAntigravityProxy(useSystemProxy);
+      const { cwd, home, tmp } =
+        updateContext ??
+        (await prepareLocalAgentDirectories(this.deps.request));
+      const proxyUrl =
+        updateContext?.proxyUrl ??
+        (await resolveAntigravityProxy(useSystemProxy));
       const program = await findLocalProgram(
         this.provider,
         cwd,
@@ -114,6 +145,10 @@ export class LocalAgentSetup {
       const launch = {
         provider: this.provider,
         cwd,
+        home:
+          this.provider === "codex"
+            ? (this.accounts?.activeConfigDir ?? home)
+            : home,
         tmp,
         proxyUrl,
         version: program.version,
@@ -134,6 +169,8 @@ export class LocalAgentSetup {
         version: program.version,
         checkedAt: new Date().toISOString()
       };
+      await this.accounts?.recordProbe(result, status.checkedAt);
+      if (this.accounts) status.accounts = this.accounts.snapshot();
       if (result.state === "offline") throw new LocalAgentUnavailable();
       if (result.state !== "ready") return { ...status, models: [] };
       if (!identity || !result.models.length)
@@ -174,6 +211,63 @@ export class LocalAgentSetup {
         models: previous?.models ?? []
       };
     }
+  }
+
+  async account(
+    action: LocalAgentAccountAction,
+    id?: string
+  ): Promise<LocalAgentState> {
+    if (this.provider !== "codex" || !this.accounts)
+      throw new LocalAgentUnavailable();
+    if (this.pending) {
+      await this.pending;
+      return this.account(action, id);
+    }
+    if (this.starting || this.deps.hasRun(this.provider))
+      throw new LocalAgentUnavailable();
+    const pending = this.updateAccount(action, id);
+    this.pending = pending;
+    try {
+      return (this.state = await pending);
+    } finally {
+      this.pending = undefined;
+    }
+  }
+
+  private async updateAccount(action: LocalAgentAccountAction, id?: string) {
+    await this.accounts!.load();
+    if (action === "switch") {
+      if (!id) throw new LocalAgentUnavailable();
+      await this.accounts!.switchAccount(id);
+    } else if (action === "remove") {
+      if (!id) throw new LocalAgentUnavailable();
+      await this.accounts!.removeAccount(id);
+    } else {
+      const config: Settings = await readFile(this.file, "utf8")
+        .then((raw) => settingsSchema.parse(JSON.parse(raw)))
+        .catch(() => ({ enabled: false, useSystemProxy: true }));
+      if (!config.enabled) throw new LocalAgentUnavailable();
+      const { cwd, tmp } = await prepareLocalAgentDirectories(
+        this.deps.request
+      );
+      const proxyUrl = await resolveAntigravityProxy(config.useSystemProxy);
+      const program = await findLocalProgram(
+        this.provider,
+        cwd,
+        tmp,
+        [this.deps.directory, cwd, tmp],
+        config.executable
+      );
+      if (typeof program === "string") throw new LocalAgentUnavailable();
+      await this.accounts!.addAccount(program.executable, cwd, tmp, proxyUrl);
+    }
+    const config: Settings = await readFile(this.file, "utf8")
+      .then((raw) => settingsSchema.parse(JSON.parse(raw)))
+      .catch(() => ({ enabled: false, useSystemProxy: true }));
+    delete config.confirmed;
+    await writeJsonAtomic(this.file, config);
+    this.launch = undefined;
+    return this.update("detect");
   }
 
   requireEnabled(selection: ExternalAgentSelection) {

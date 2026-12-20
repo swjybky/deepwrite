@@ -519,7 +519,7 @@ export async function getWork(core: CoreRequest, input: ExternalGetWorkInput) {
   if (!book) throw workNotFound();
   const stages =
     book.bookType === "wemedia"
-      ? book.stages.filter((s) => s.enabled)
+      ? book.stages
       : book.bookType === "academic"
         ? book.frameworkStages
         : book.plotStages;

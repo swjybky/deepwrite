@@ -112,6 +112,7 @@ const loginBusy = computed(
 type Action =
   | "detect"
   | "checkUpdate"
+  | "updateLocal"
   | "download"
   | "cancelDownload"
   | "install"
@@ -230,8 +231,15 @@ const checkInAccount = computed(() =>
 
 const runtimeAction = computed<{ action: Action; label: string } | undefined>(
   () => {
-    if (!setup.value?.platformSupported || usingLocal.value) return;
+    if (!setup.value?.platformSupported) return;
     const { version, error, retry } = install.value ?? {};
+    if (
+      executableState.value === "ready" &&
+      (usingLocal.value ||
+        installState.value === "idle" ||
+        installState.value === "up_to_date")
+    )
+      return { action: "updateLocal", label: t("updateVersion") };
     switch (installState.value) {
       case "checking":
         return checkInAccount.value
@@ -254,12 +262,14 @@ const runtimeAction = computed<{ action: Action; label: string } | undefined>(
           )
         };
       case "update_available":
-        if (!showLocal.value)
-          return {
-            action: "download",
-            label: version ? t("downloadVersion", { version }) : t("download")
-          };
-        break;
+        return {
+          action: "download",
+          label: showLocal.value
+            ? t("installManaged")
+            : version
+              ? t("downloadVersion", { version })
+              : t("download")
+        };
       case "failed":
         if (retry === "install")
           return { action: "install", label: t("retryInstall") };
@@ -642,7 +652,13 @@ onUnmounted(() => {
                       loginBusy ||
                       refreshing ||
                       accountChecking ||
-                      detecting))
+                      detecting)) ||
+                  (runtimeAction.action === 'updateLocal' &&
+                    (loginBusy ||
+                      refreshing ||
+                      accountChecking ||
+                      detecting ||
+                      setup?.runActive))
                 "
                 @click="run(runtimeAction.action)"
               >

@@ -49,6 +49,7 @@ export type {
   MysteryWorkspaceToolSharedState
 } from "./mystery";
 export { buildAntigravityShortTools } from "./short-agent-tools/antigravity-tools";
+export { buildAntigravityWeMediaTools } from "./wemedia-agent-tools/antigravity-tools";
 export { buildAntigravityLongTools } from "./long-agent-tools/antigravity-tools";
 export { createExternalAgentWritingTools } from "./external-agent-writing-tools";
 export { renderExternalLongWorkspaceContext } from "./prompts-long";

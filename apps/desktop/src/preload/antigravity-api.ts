@@ -26,6 +26,7 @@ export const antigravity: AntigravityApi = {
   download: () => setupCommand("antigravity.download"),
   cancelDownload: () => setupCommand("antigravity.cancelDownload"),
   install: () => setupCommand("antigravity.install"),
+  updateLocal: () => setupCommand("antigravity.updateLocal"),
   verifyAccount: () => setupCommand("antigravity.verifyAccount"),
   importAccount: (refreshToken) =>
     setupCommand("antigravity.account.import", { refreshToken }),
@@ -64,7 +65,7 @@ export const antigravity: AntigravityApi = {
   prepareWork: (workId, target) =>
     callCommand(
       "antigravity.prepareWork",
-      target === "short" || target === "script"
+      target === "short" || target === "script" || target === "wemedia"
         ? { workId, workType: target }
         : { workId, longAgentId: target },
       undefined,

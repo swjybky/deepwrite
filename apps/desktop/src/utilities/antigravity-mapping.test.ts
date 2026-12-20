@@ -857,4 +857,71 @@ describe("Antigravity Core mapping", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it("maps a WeMedia work and writes back edits to its bound material library", async () => {
+    const root = await makeTemporaryRoot("dw-ag-wemedia-");
+    try {
+      const store = new FolderCatalogStore({ userDataPath: root });
+      await store.migrateSnapshot(catalogFixture());
+      const created = await store.createWeMediaBook({
+        title: "深度复盘专栏",
+        genre: "观点评论"
+      });
+      const snapshot = await store.indexSnapshot();
+      const materialLibrary = snapshot.materials[0]!;
+      const skillLibrary = snapshot.skills[0]!;
+      await store.updateBook({
+        bookId: created.resource.id,
+        baseProjectRevision: created.resource.projectRevision,
+        linkedMaterialIdsByKind: { character: [materialLibrary.id] },
+        linkedSkillIdsByKind: { general: [skillLibrary.id] }
+      });
+      const { cwd } = await prepareAntigravityMapping(
+        root,
+        {
+          ...input,
+          workType: "wemedia",
+          workId: created.resource.id
+        },
+        store,
+        unusedLong
+      );
+      const manifestPath = join(cwd, ".deepwrite", "manifest.json");
+      const material = (
+        await readMappingFiles(manifestPath, created.resource.id)
+      ).find(({ kind }) => kind === "material")!;
+      expect(material).toBeTruthy();
+      await writeFile(join(cwd, material.path), "自媒体更新后的素材\n");
+      const changes = await antigravityMappingChanges(
+        root,
+        created.resource.id,
+        store,
+        unusedLong
+      );
+      expect(changes).toHaveLength(1);
+      expect(changes[0]).toMatchObject({
+        path: material.path,
+        libraryId: materialLibrary.id,
+        conflict: false
+      });
+      const applied = await applyAntigravityMappingWriteback(
+        root,
+        {
+          workId: created.resource.id,
+          entries: [{ path: material.path, action: "apply" }]
+        },
+        store,
+        unusedLong
+      );
+      expect(applied).toEqual([
+        {
+          path: material.path,
+          libraryId: materialLibrary.id,
+          status: "applied"
+        }
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });

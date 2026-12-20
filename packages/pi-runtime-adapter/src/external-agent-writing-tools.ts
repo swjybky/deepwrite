@@ -11,6 +11,7 @@ import type {
   AgentUserInputRequester
 } from "./runtime-types";
 import { buildAntigravityShortTools } from "./short-agent-tools/antigravity-tools";
+import { buildAntigravityWeMediaTools } from "./wemedia-agent-tools/antigravity-tools";
 import { renderWriteApprovalResults } from "./write-approval";
 
 export function createExternalAgentWritingTools(
@@ -19,10 +20,12 @@ export function createExternalAgentWritingTools(
   requestUserInput: AgentUserInputRequester,
   emit: (event: AgentRuntimeEvent) => void
 ) {
-  const short = input.workspaceContext?.longWorkspace
+  const settles = input.workspaceContext?.longWorkspace
     ? undefined
-    : buildAntigravityShortTools(input, requestUserInput);
-  const workspace = short ?? buildAntigravityLongTools(input);
+    : input.workspaceContext?.wemediaWorkspace
+      ? buildAntigravityWeMediaTools(input, requestUserInput)
+      : buildAntigravityShortTools(input, requestUserInput);
+  const workspace = settles ?? buildAntigravityLongTools(input);
   const ids = { runId: input.runId, sessionId: input.sessionId };
   return {
     tools: workspace.tools,
@@ -37,7 +40,7 @@ export function createExternalAgentWritingTools(
       signal.throwIfAborted();
       const result = await workspace.execute(name, toolCallId, args, signal);
       if (signal.aborted) {
-        short?.settle([toolCallId]);
+        settles?.settle([toolCallId]);
         signal.throwIfAborted();
       }
       const events = toRuntimeEvents(
@@ -60,7 +63,7 @@ export function createExternalAgentWritingTools(
       if (
         !submitted ||
         input.writeApprovalMode === "auto-approve" ||
-        (!short && name !== "delete")
+        (!settles && name !== "delete")
       )
         return { content: result.content };
       onWaitForApproval?.();
@@ -81,7 +84,7 @@ export function createExternalAgentWritingTools(
         },
         signal
       );
-      short?.settle([toolCallId], response.writeApproval);
+      settles?.settle([toolCallId], response.writeApproval);
       return {
         content: [
           {

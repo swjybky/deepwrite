@@ -250,10 +250,22 @@ describe("external control academic works integration", () => {
       workId,
       documentId: "topic"
     });
-    await store.mutateWeMediaStages({
-      bookId: workId!,
-      mutation: { action: "toggle", stageId: "topic", enabled: false }
+    await expect(
+      call("manage_document", { action: "disable", workId, documentId: "body" })
+    ).rejects.toThrow();
+    await call("manage_document", {
+      action: "disable",
+      workId,
+      documentId: "topic"
     });
+    const withDisabled = await call<WorkDetail>("get_work", { workId });
+    expect(withDisabled.stages?.find((s) => s.id === "topic")?.enabled).toBe(
+      false
+    );
+    expect(withDisabled.documents.map((d) => d.id)).toEqual([
+      "outline",
+      "body"
+    ]);
     await expect(
       call("read_document", { workId, documentId: "topic" })
     ).rejects.toThrow();
@@ -265,6 +277,48 @@ describe("external control academic works integration", () => {
         baseRevision: topic.revision
       })
     ).rejects.toThrow();
+    await call("manage_document", {
+      action: "enable",
+      workId,
+      documentId: "topic"
+    });
+    expect(
+      (await call<WorkDetail>("get_work", { workId })).documents.map(
+        (d) => d.id
+      )
+    ).toEqual(["topic", "outline", "body"]);
+    const { id: insertedId } = await call("manage_document", {
+      action: "create",
+      workId,
+      documentId: "topic",
+      title: "资料整理",
+      description: "背景调研"
+    });
+    expect(
+      (await call<WorkDetail>("get_work", { workId })).documents.map(
+        (d) => d.id
+      )
+    ).toEqual(["topic", insertedId, "outline", "body"]);
+    const { id: dupId } = await call("manage_document", {
+      action: "duplicate",
+      workId,
+      documentId: insertedId
+    });
+    expect(
+      (await call<WorkDetail>("get_work", { workId })).documents.map(
+        (d) => d.id
+      )
+    ).toEqual(["topic", insertedId, dupId, "outline", "body"]);
+    await call("manage_document", {
+      action: "delete",
+      workId,
+      documentId: insertedId
+    });
+    await call("manage_document", {
+      action: "delete",
+      workId,
+      documentId: dupId
+    });
     const { id: documentId } = await call("manage_document", {
       action: "create",
       workId,

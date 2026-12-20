@@ -48,28 +48,15 @@ const message = (text: string, isError = true) => ({
 const copyResult = z
   .object({ replacement: z.string().trim().min(1).max(100_000) })
   .strict();
-const delegation = z
-  .object({
-    delegate: z
-      .array(
-        z
-          .object({ member: z.string(), task: z.string().min(1).max(20_000) })
-          .strict()
-      )
-      .min(1)
-      .max(4)
-  })
-  .strict();
-
 function context(launch: LocalAgentLaunch, signal: AbortSignal) {
-  const { executable, version, cwd, tmp, proxyUrl, provider } = launch;
+  const { executable, version, cwd, home, tmp, proxyUrl, provider } = launch;
   return {
     executable,
     version,
     cwd,
     tmp,
     signal,
-    env: localAgentEnv(tmp, provider, proxyUrl)
+    env: localAgentEnv(tmp, provider, proxyUrl, process.env, home)
   };
 }
 
@@ -82,78 +69,6 @@ export async function inspectLocalAgent(
   } catch {
     return { state: signal.aborted ? "offline" : "unavailable", models: [] };
   }
-}
-
-// Codex's stream has no reliable child permission boundary. Accept one bounded
-// roster of tasks and create separate, tool-scoped SDK turns for those members.
-export async function runLocalTeam(
-  run: LocalSdkRun,
-  events: Events,
-  send = runCodex
-) {
-  const roster = run.members.map(({ nativeName, description, tools }) => ({
-    member: nativeName,
-    description,
-    tools
-  }));
-  const single = { ...run, members: [] };
-  let initial = "";
-  await send({
-    ...single,
-    rules:
-      run.rules +
-      "\nAvailable team members " +
-      JSON.stringify(roster) +
-      '\nWhen delegation is useful, reply only with JSON {"delegate":[{"member":"exact member","task":"task with all needed excerpts"}]}. Use at most four different members once. Otherwise answer directly.',
-    text: (delta) => {
-      initial += delta;
-    }
-  });
-  if (!/^\s*\{\s*"delegate"/u.test(initial)) return run.text(initial);
-  const tasks = delegation.parse(JSON.parse(initial)).delegate;
-  if (
-    new Set(tasks.map((task) => task.member)).size !== tasks.length ||
-    tasks.some((task) => !run.members.some((m) => m.nativeName === task.member))
-  )
-    throw new Error("Unexpected team member.");
-  const replies = [];
-  for (const { member, task } of tasks) {
-    run.signal.throwIfAborted();
-    const role = run.members.find((m) => m.nativeName === member)!;
-    const id = createId("member");
-    events.bindSubagentConversation(id, id, {
-      typeName: member,
-      role: role.description,
-      prompt: task
-    });
-    let result = "";
-    await send({
-      ...single,
-      rules: role.prompt,
-      prompt: task,
-      tools: role.tools === "full" ? run.tools : [],
-      call:
-        role.tools === "full"
-          ? (name, args) => run.call(name, args, { agentId: id })
-          : async () => message("Tools are unavailable."),
-      text: (delta) => {
-        result += delta;
-        events.subagentMessage(id, delta);
-      }
-    });
-    events.subagentCompleted(id, {
-      status: "completed",
-      summary: result.slice(0, 20_000)
-    });
-    replies.push({ member, result: result.slice(0, 20_000) });
-  }
-  await send({
-    ...single,
-    prompt:
-      run.prompt +
-      "\nTeam results. Finish the task without further delegation.\n" +
-      JSON.stringify(replies)
-  });
 }
 
 function writingTools(
@@ -390,6 +305,7 @@ async function execute(
           typeName: nativeName,
           prompt: task
         }),
+      memberMessage: (id, delta) => events.subagentMessage(id, delta),
       memberCompleted: (id, summary, status) =>
         events.subagentCompleted(id, { status, summary }),
       usage: (inputTokens, outputTokens) => {
@@ -401,9 +317,7 @@ async function execute(
     };
     stage = "run";
     signal.throwIfAborted();
-    if (launch.provider === "codex" && run.members.length)
-      await runLocalTeam(run, events);
-    else await adapters[launch.provider].run(run);
+    await adapters[launch.provider].run(run);
     signal.throwIfAborted();
     if (target) {
       stage = "copy";

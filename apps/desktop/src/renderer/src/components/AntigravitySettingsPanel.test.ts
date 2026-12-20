@@ -159,7 +159,7 @@ describe("Antigravity settings", () => {
     await settle();
     expect(root.content).toContain("本机已有安装");
     expect(root.content).toContain(
-      "此程序不由 DeepWrite 管理，DeepWrite 不会更新它。"
+      "已默认使用本机 Antigravity CLI。更新按钮会直接更新这个关联程序。"
     );
     expect(root.content).toContain("无法连接 Google：网络或代理问题");
     expect(root.content).not.toContain("未登录");
@@ -167,7 +167,8 @@ describe("Antigravity settings", () => {
 
     expect(root.content).toContain("已默认使用本机 Antigravity CLI");
     expect(root.button("在 DeepWrite 中安装")).toBeUndefined();
-    expect(root.button("检查更新")).toBeUndefined();
+    root.button("更新版本")!.click();
+    expect(antigravity.updateLocal).toHaveBeenCalledOnce();
     expect(antigravity.download).not.toHaveBeenCalled();
 
     const missing = { ...installed, executable: { state: "missing" as const } };

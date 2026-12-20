@@ -6,10 +6,10 @@ export const antigravitySettingsT = registerFeatureMessages(
     "zh-CN": {
       experimental: "实验性",
       intro:
-        "用 Google 的原生智能体写短篇、剧本和长篇。需要 Antigravity CLI 和 Google 账号。",
+        "用 Google 的原生智能体写短篇、剧本、自媒体和长篇。需要 Antigravity CLI 和 Google 账号。",
       enable: "启用",
-      useInFiction: "在短篇、剧本和长篇中使用 Antigravity",
-      enableHint: "在短篇、剧本和长篇的模型选择器中显示 Antigravity。",
+      useInFiction: "在短篇、剧本、自媒体和长篇中使用 Antigravity",
+      enableHint: "在短篇、剧本、自媒体和长篇的模型选择器中显示 Antigravity。",
       networkSection: "网络",
       systemProxy: "系统代理",
       systemProxyHint:
@@ -23,9 +23,10 @@ export const antigravitySettingsT = registerFeatureMessages(
       installed: "已安装",
       managed: "DeepWrite 管理",
       local: "本机已有安装",
-      localHint: "此程序不由 DeepWrite 管理，DeepWrite 不会更新它。",
+      localHint:
+        "当前使用本机已有安装。更新按钮会直接调用 agy update 更新这个程序。",
       localInUseHint:
-        "已默认使用本机 Antigravity CLI，无需重新安装。此程序不由 DeepWrite 管理，DeepWrite 不会更新它。",
+        "已默认使用本机 Antigravity CLI。更新按钮会直接更新这个关联程序。",
       installManaged: "在 DeepWrite 中安装",
       checkUpdate: "检查更新",
       checking: "检查中…",
@@ -37,6 +38,7 @@ export const antigravitySettingsT = registerFeatureMessages(
       downloaded: "已下载，等待安装",
       install: "安装",
       installUpdate: "安装更新",
+      updateVersion: "更新版本",
       installing: "安装中…",
       runActive: "有 Antigravity 对话正在运行，结束后再安装。",
       cancel: "取消",
@@ -117,12 +119,12 @@ export const antigravitySettingsT = registerFeatureMessages(
     "en-US": {
       experimental: "Experimental",
       intro:
-        "Write fiction and screenplays with Google's native agent. Requires the Antigravity CLI and a Google account.",
+        "Write fiction, screenplays, and WeMedia articles with Google's native agent. Requires the Antigravity CLI and a Google account.",
       enable: "Enable",
       useInFiction:
-        "Use Antigravity in short fiction, screenplays, and long fiction",
+        "Use Antigravity in short fiction, screenplays, WeMedia, and long fiction",
       enableHint:
-        "Shows Antigravity in the model picker for short fiction, screenplays, and long fiction.",
+        "Shows Antigravity in the model picker for short fiction, screenplays, WeMedia, and long fiction.",
       networkSection: "Network",
       systemProxy: "System proxy",
       systemProxyHint:
@@ -136,9 +138,10 @@ export const antigravitySettingsT = registerFeatureMessages(
       installed: "Installed",
       managed: "Managed by DeepWrite",
       local: "Existing local installation",
-      localHint: "DeepWrite does not manage or update this copy.",
+      localHint:
+        "Using the existing local installation. The update button runs agy update on this program.",
       localInUseHint:
-        "Using the existing local Antigravity CLI by default. No installation is needed. DeepWrite does not manage or update this copy.",
+        "Using the existing local Antigravity CLI by default. The update button updates this associated program directly.",
       installManaged: "Install in DeepWrite",
       checkUpdate: "Check for updates",
       checking: "Checking…",
@@ -150,6 +153,7 @@ export const antigravitySettingsT = registerFeatureMessages(
       downloaded: "Downloaded, ready to install",
       install: "Install",
       installUpdate: "Install update",
+      updateVersion: "Update version",
       installing: "Installing…",
       runActive:
         "An Antigravity conversation is running. Wait for it to finish before installing.",

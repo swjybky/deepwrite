@@ -240,6 +240,7 @@ export async function sendMessage(
     !requestChatTask &&
     (contextSnapshot?.shortWorkspace ||
       contextSnapshot?.scriptWorkspace ||
+      contextSnapshot?.wemediaWorkspace ||
       contextSnapshot?.longWorkspace)
   );
   if (externalAgent && !supportsExternalAgent) {

@@ -1739,6 +1739,18 @@ it("defaults to the usable local CLI and ignores queued managed operations witho
   run.release();
 });
 
+it("updates the associated Antigravity CLI directly", async () => {
+  const exec = vi.fn(async () => undefined);
+  const { setup, executable } = setupFixture({ exec });
+  setup.setEnabled(true);
+  await setup.detect();
+  await setup.updateLocal();
+  expect(exec).toHaveBeenCalledWith(executable.path, ["update"]);
+  expect((await setup.setupState()).executable.version).toBe(
+    executable.version
+  );
+});
+
 const managedOptions = { platform: "win32" as const, arch: "x64" };
 const upgradeManifest = {
   version: "1.5.25",

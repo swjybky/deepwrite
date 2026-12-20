@@ -37,7 +37,8 @@ export function localAgentEnv(
   tmp: string,
   provider?: LocalAgentProvider,
   proxyUrl?: string,
-  base = process.env
+  base = process.env,
+  isolatedHome?: string
 ) {
   const keys = [
     "HOME",
@@ -103,6 +104,7 @@ export function localAgentEnv(
     process.platform === "win32",
     proxyUrl
   );
+  if (provider === "codex" && isolatedHome) env.CODEX_HOME = isolatedHome;
   delete env.AGY_CLI_DISABLE_AUTO_UPDATE;
   return env as Record<string, string>;
 }

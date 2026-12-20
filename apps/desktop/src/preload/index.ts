@@ -883,6 +883,13 @@ const api: DeepWriteApi = {
         { provider, action },
         undefined,
         "cmd_local_agent"
+      ),
+    account: (provider, action, id) =>
+      callCommand(
+        "localAgent.account",
+        { provider, action, ...(id ? { id } : {}) },
+        undefined,
+        "cmd_local_agent_account"
       )
   },
   officialAgent,

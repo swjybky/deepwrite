@@ -219,7 +219,8 @@ const antigravityChannelEnabled = computed(
   () =>
     antigravityFeatureEnabled.value &&
     (activeWorkspaceType.value === "short" ||
-      activeWorkspaceType.value === "script")
+      activeWorkspaceType.value === "script" ||
+      activeWorkspaceType.value === "wemedia")
 );
 
 const subagentModelConfig = useSubagentModelConfig({

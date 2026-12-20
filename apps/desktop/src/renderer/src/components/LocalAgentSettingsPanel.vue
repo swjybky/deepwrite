@@ -12,10 +12,30 @@ import AgentTeamSwitch from "./AgentTeamSwitch.vue";
 import AgentQuotaGroup from "./AgentQuotaGroup.vue";
 
 const props = defineProps<{ provider: LocalAgentProvider }>();
-const { state, pending, change } = useLocalAgentSetup(props.provider);
+const { state, pending, change, manageAccount } = useLocalAgentSetup(
+  props.provider
+);
 const name = localNames[props.provider];
 const codex = props.provider === "codex";
 const help = ref(false);
+const accountAction = ref("");
+const accounts = computed(() => state.value?.accounts);
+const activeAccountId = computed(() => accounts.value?.activeId ?? "system");
+const otherAccounts = computed(
+  () =>
+    accounts.value?.profiles.filter(
+      (profile) => profile.id !== activeAccountId.value
+    ) ?? []
+);
+async function accountChange(action: "add" | "switch" | "remove", id?: string) {
+  if (pending.value || accountAction.value) return;
+  accountAction.value = action;
+  try {
+    await manageAccount(action, id);
+  } finally {
+    accountAction.value = "";
+  }
+}
 const guide = codex
   ? "https://developers.openai.com/codex/cli/"
   : "https://code.claude.com/docs/en/setup";
@@ -170,6 +190,15 @@ const quotaStatus = computed(() => {
                 {{ t("automatic") }}
               </button>
               <button
+                v-if="state.version"
+                class="dialog-secondary-button"
+                type="button"
+                :disabled="pending"
+                @click="change('update')"
+              >
+                {{ pending ? t("updating", { name }) : t("update", { name }) }}
+              </button>
+              <button
                 class="dialog-secondary-button"
                 type="button"
                 :disabled="pending"
@@ -211,16 +240,63 @@ const quotaStatus = computed(() => {
                 t("loginHint", { command: "codex login" })
               }}</small>
             </div>
-            <button
-              v-if="codex && state.state === 'ready'"
-              type="button"
-              class="dialog-secondary-button"
-              :aria-expanded="help"
-              @click="help = !help"
-            >
-              {{ t("login") }}
-            </button>
+            <div class="antigravity-actions">
+              <button
+                v-if="codex && state.state === 'ready'"
+                type="button"
+                class="dialog-secondary-button"
+                :aria-expanded="help"
+                @click="help = !help"
+              >
+                {{ t("login") }}
+              </button>
+              <button
+                v-if="codex && accounts && state.version"
+                type="button"
+                class="dialog-primary-button"
+                :disabled="pending || Boolean(accountAction)"
+                @click="accountChange('add')"
+              >
+                {{
+                  t(
+                    accountAction === "add" ? "updating" : "addAccount",
+                    accountAction === "add" ? { name } : undefined
+                  )
+                }}
+              </button>
+            </div>
           </div>
+          <template v-if="codex && accounts">
+            <div
+              v-for="profile in otherAccounts"
+              :key="profile.id"
+              class="settings-item antigravity-row"
+            >
+              <div class="settings-item-text">
+                <strong>{{ profile.account ?? t("current") }}</strong>
+                <small>{{ t(profile.state) }}</small>
+              </div>
+              <div class="antigravity-actions">
+                <button
+                  type="button"
+                  class="dialog-secondary-button"
+                  :disabled="pending || Boolean(accountAction)"
+                  @click="accountChange('switch', profile.id)"
+                >
+                  {{ t("switchAccount") }}
+                </button>
+                <button
+                  v-if="profile.id !== 'system'"
+                  type="button"
+                  class="dialog-secondary-button account-remove"
+                  :disabled="pending || Boolean(accountAction)"
+                  @click="accountChange('remove', profile.id)"
+                >
+                  {{ t("removeAccount") }}
+                </button>
+              </div>
+            </div>
+          </template>
         </div>
       </section>
       <section class="settings-group">

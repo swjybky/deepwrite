@@ -397,26 +397,18 @@ it.each(["codex", "claude-code"] as const)(
     expect(events.at(-1)?.type).toBe("agent.completed");
   }
 );
-it("restricts full Codex members without blocking the parent context edit", async () => {
+it("passes native Codex members without taking over delegation", async () => {
   const { mapping, input } = await prepared();
   const target = { kind: "agents_md", id: "agents_md" };
   const edit = { ...target, append: "new preference" };
-  sdk
-    .mockImplementationOnce(async (run) =>
-      run.text(
-        JSON.stringify({ delegate: [{ member: "writer", task: "write" }] })
-      )
-    )
-    .mockImplementationOnce(async (run) => {
-      expect((await run.call("read", target)).isError).toBeFalsy();
-      expect((await run.call("edit", edit, "main")).isError).toBe(true);
-      run.text("advice");
-    })
-    .mockImplementationOnce(async (run) => {
-      await run.call("read", target, "main");
-      expect((await run.call("edit", edit, "main")).isError).toBeFalsy();
-      run.text("done");
-    });
+  sdk.mockImplementationOnce(async (run) => {
+    expect(run.members).toMatchObject([
+      { nativeName: "writer", tools: "full" }
+    ]);
+    expect((await run.call("read", target)).isError).toBeFalsy();
+    expect((await run.call("edit", edit, "main")).isError).toBeFalsy();
+    run.text("done");
+  });
   const events = await execute(
     "codex",
     mapping,
@@ -442,36 +434,21 @@ it("restricts full Codex members without blocking the parent context edit", asyn
   expect(
     events.filter((e) => e.type === "workspace.editor_mutation")
   ).toHaveLength(1);
+  expect(sdk).toHaveBeenCalledTimes(1);
 });
 
-it("limits delegated Codex turns to the mapped roster and isolates preset inputs", async () => {
+it("passes the native Codex roster and member prompts unchanged", async () => {
   const { mapping, input } = await prepared();
-  sdk
-    .mockImplementationOnce(async (run) =>
-      run.text(
-        JSON.stringify({
-          delegate: [
-            { member: "review", task: "read excerpts" },
-            { member: "preset", task: "world" }
-          ]
-        })
-      )
-    )
-    .mockImplementationOnce(async (run) => {
-      expect(run.tools).toEqual([]);
-      expect(run.rules).toContain("守夜人");
-      run.text("advice");
-    })
-    .mockImplementationOnce(async (run) => {
-      expect(run.tools).toEqual([]);
-      expect(run.rules).toBe("preset system");
-      expect(run.prompt).toBe("world");
-      run.text("suggestion");
-    })
-    .mockImplementationOnce(async (run) => {
-      expect(run.prompt).toContain("suggestion");
-      run.text("final");
-    });
+  sdk.mockImplementationOnce(async (run) => {
+    expect(run.members).toMatchObject([
+      { nativeName: "review", tools: "read" },
+      { nativeName: "preset", tools: "none" }
+    ]);
+    expect(run.members[0]?.prompt).toContain("review notes");
+    expect(run.members[1]?.prompt).toBe("preset system");
+    expect(run.rules).toContain("守夜人");
+    run.text("final");
+  });
   const events = await execute("codex", mapping, input, [
     {
       nativeName: "review",
@@ -490,7 +467,40 @@ it("limits delegated Codex turns to the mapped roster and isolates preset inputs
     type: "agent.completed",
     payload: { content: "final" }
   });
-  expect(sdk).toHaveBeenCalledTimes(4);
+  expect(sdk).toHaveBeenCalledTimes(1);
+});
+
+it("projects native Codex child callbacks into the DW subagent event stream", async () => {
+  const { mapping, input } = await prepared();
+  sdk.mockImplementationOnce(async (run) => {
+    run.memberStarted?.("child-thread", "writer", "draft the scene");
+    run.memberMessage?.("child-thread", "scene draft");
+    run.memberCompleted?.("child-thread", "scene draft", "completed");
+    run.text("final");
+  });
+  const events = await execute("codex", mapping, input, [
+    {
+      nativeName: "writer",
+      description: "Writer",
+      prompt: "Write",
+      tools: "full"
+    }
+  ]);
+  expect(events.map((event) => event.type)).toContain("subagent.started");
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      type: "subagent.activity",
+      payload: expect.objectContaining({
+        activity: { type: "message_delta", delta: "scene draft" }
+      })
+    })
+  );
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      type: "subagent.completed",
+      payload: expect.objectContaining({ status: "completed" })
+    })
+  );
 });
 
 it("does not edit a copy for a negative instruction or replay a previous provider's turns", async () => {
@@ -557,3 +567,101 @@ it("rejects late callbacks after cancellation and drops partial copy edits", asy
     "守夜人从不在白天出现。"
   );
 });
+
+it.each(["codex", "claude-code"] as const)(
+  "maps WeMedia works for %s with read/edit/write/create/delete and protects AGENTS.md from subagents",
+  async (provider) => {
+    const created = await store.createWeMediaBook({
+      title: "自媒体测试文",
+      genre: "观点评论"
+    });
+    const workId = created.resource.id;
+    const mapping = await prepareAntigravityMapping(
+      userData,
+      { ...instructions, workType: "wemedia", workId },
+      store,
+      long
+    );
+    const wemediaIndex = await store.readWritingWorkspace(
+      { bookId: workId, bookType: "wemedia", query: { mode: "index" } },
+      ids.runId
+    );
+    if (!("bookType" in wemediaIndex) || wemediaIndex.bookType !== "wemedia") {
+      throw new Error("Expected WeMedia workspace index.");
+    }
+    const {
+      mode: _mode,
+      bookType: _bookType,
+      ...wemediaWorkspace
+    } = wemediaIndex;
+    const { getDefaultWeMediaAgentProfile } =
+      await import("@deepwrite/contracts");
+    const input: AgentRunInput = {
+      ...ids,
+      prompt: "写一段自媒体开头",
+      writeApprovalMode: "auto-approve",
+      workspaceContext: { wemediaWorkspace },
+      wemediaAgentProfile: getDefaultWeMediaAgentProfile(),
+      writingCommandExecutor: async (command) => ({
+        status: "accepted",
+        requestId: command.id,
+        payload: await store.readWritingWorkspace(command.payload, ids.runId)
+      })
+    };
+    sdk.mockImplementationOnce(async (run) => {
+      expect(run.cwd).toBe(mapping.cwd);
+      expect(run.tools.map((t) => t.name).sort()).toEqual([
+        "create",
+        "delete",
+        "edit",
+        "list",
+        "read",
+        "search",
+        "write"
+      ]);
+      const child = { agentId: "member" };
+      expect(
+        (await run.call("read", { kind: "agents_md" }, child)).isError
+      ).toBeFalsy();
+      expect(
+        (
+          await run.call(
+            "edit",
+            { kind: "agents_md", append: "Child edit" },
+            child
+          )
+        ).isError
+      ).toBe(true);
+      expect(
+        (await run.call("read", { kind: "stage", id: "body" })).isError
+      ).toBeFalsy();
+      const edited = await run.call("write", {
+        kind: "stage",
+        id: "body",
+        append: "\n新增段落。"
+      });
+      expect(edited.isError).toBeFalsy();
+      const createdStage = await run.call("create", {
+        kind: "stage",
+        title: "资料核对",
+        description: "核对关键引用",
+        content: "来源一"
+      });
+      expect(createdStage.isError).toBeFalsy();
+      run.text("自媒体已完成");
+    });
+    const events = await execute(provider, mapping, input);
+    expect(
+      events
+        .filter((event) => event.type === "wemedia.workspace_mutation")
+        .map(({ payload }) => payload.target)
+    ).toMatchObject([
+      { kind: "wemedia-stage-mutation", stageId: "body" },
+      { kind: "wemedia-stage-creation", title: "资料核对" }
+    ]);
+    expect(events.at(-1)).toMatchObject({
+      type: "agent.completed",
+      payload: { content: "自媒体已完成" }
+    });
+  }
+);
