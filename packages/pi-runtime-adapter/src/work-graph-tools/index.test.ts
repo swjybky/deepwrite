@@ -94,6 +94,38 @@ function setup(
       tools.find((t) => t.name === name)!.execute("call", input)
   };
 }
+it("exposes tuple fields without array-form items for OpenAI-compatible providers", () => {
+  const propose = buildWorkGraphTools({
+    book: { projectId: "book", projectType: "long" },
+    bridge: {} as WorkGraphToolBridge,
+    writeApprovalMode: "auto-approve"
+  }).find((tool) => tool.name === "graph_propose_patch")!;
+  const arrayItems: string[] = [];
+  const walk = (value: unknown, path: string): void => {
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => walk(item, `${path}/${index}`));
+      return;
+    }
+    if (!value || typeof value !== "object") return;
+    for (const [key, child] of Object.entries(value)) {
+      if (key === "items" && Array.isArray(child)) arrayItems.push(path);
+      walk(child, `${path}/${key}`);
+    }
+  };
+  walk(propose.parameters, "");
+  expect(arrayItems).toEqual([]);
+
+  type Node = { properties: Record<string, Node>; items: Node };
+  const patch = (propose.parameters as unknown as Node).properties.patch!;
+  expect(
+    patch.properties.addRegions!.items.properties.polygon!.items
+  ).toMatchObject({
+    type: "array",
+    items: { type: "number" },
+    minItems: 2,
+    maxItems: 2
+  });
+});
 it("lists the graph index and includes script scene data and changed sources in reads", async () => {
   const cursor: WorkGraphSourceCursor = {
     lastUpdatedAt: new Date().toISOString(),

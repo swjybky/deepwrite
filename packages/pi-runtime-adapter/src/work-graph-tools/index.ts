@@ -86,6 +86,21 @@ function normalizePortablePatchSchema(value: unknown): unknown {
   const output: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(record)) {
     if (key === "$schema") continue;
+    // Draft-7 tuples emit array-form `items`, which OpenAI-compatible
+    // providers reject; keep the length bounds and let zod enforce positions.
+    if (key === "items" && Array.isArray(child)) {
+      const branches = child.map(normalizePortablePatchSchema);
+      const unique = branches.filter(
+        (branch, index) =>
+          branches.findIndex(
+            (other) => JSON.stringify(other) === JSON.stringify(branch)
+          ) === index
+      );
+      output.items = unique.length === 1 ? unique[0] : { anyOf: unique };
+      output.minItems ??= child.length;
+      output.maxItems ??= child.length;
+      continue;
+    }
     if (key === "const") {
       output.enum = [child];
       if (typeof child === "string" && output.type === undefined) {
