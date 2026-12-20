@@ -22,6 +22,7 @@ DeepWrite 是基于 Electron + Vue 3 + TypeScript 的桌面端创作应用（Mai
 
 ## 开发方式
 
+- **默认按 ccs-mode 工作**：用户交给的需求一律按 `.agents/skills/ccs-mode/SKILL.md` 执行，不需要用户每次点名 `/ccs-mode`。第一条消息先说目标和最小改动；改了界面或接口必须按「验证」一节用 `dwtest` 做真实桌面验收并留证，交付时附改前改后截图；工作区有他人未提交的改动时，只提交本次改动。
 - **分支与提交**：主分支为 `main`。默认直接在当前工作分支修改、验证后提交；仅在多智能体并行修改同一批文件或需要稳定代码基线隔离时使用 git worktree，用完清理。
 - **提交信息**：沿用仓库 Conventional Commits 英文写法（`feat:` / `fix:` / `chore:` / `test:` / `docs:`），简明说明改了什么。
 - **本地保护规则**：`.githooks/pre-push` 保护 `tavern` 分支及酒馆预设相关文件仅留本地，禁止推送到远程。
