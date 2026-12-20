@@ -605,15 +605,15 @@ const manualRevision = useManualRevisionEditor({
   currentText: () => content.value,
   isComposing: () => editorComposition.isComposing.value,
   supported: () =>
-    props.document.domain === "creation" &&
+    Boolean(catalogBodyTextKind(props.document)) &&
     !!props.document.id &&
     props.document.id !== EMPTY_WORKSPACE_DOCUMENT.id &&
-    !!props.document.workspaceType &&
     !props.document.readOnly &&
-    props.document.draftFileKind !== "character-state" &&
-    props.document.academicDocKind !== "reference_card",
+    Boolean(props.document.workspaceType),
   disabled: () => props.locked || props.document.catalogContentLoaded === false,
-  visible: () => toolbarVisibility.value.manualEdit !== false
+  visible: () =>
+    toolbarVisibility.value.manualEdit !== false &&
+    Boolean(catalogBodyTextKind(props.document))
 });
 function handleFormatBody(): void {
   if (bodyFormatDisabled.value || props.formatAllPending) return;

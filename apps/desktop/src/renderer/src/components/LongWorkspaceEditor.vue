@@ -1313,12 +1313,19 @@ const manualRevision = useManualRevisionEditor({
   documentPath: () => [currentDocumentTitle.value],
   currentText: () => currentVisibleContent.value,
   isComposing: () => editorComposition.isComposing.value,
-  supported: () => !currentSelectionFile.value?.readOnly,
+  supported: () =>
+    Boolean(
+      longBodyTextKind(props.selection?.root, currentSelectionFile.value?.role)
+    ) && !currentSelectionFile.value?.readOnly,
   disabled: () =>
     !!props.locked ||
     isDocumentContentBusy.value ||
     !currentState.value?.loaded,
-  visible: () => toolbarVisibility.value.manualEdit !== false
+  visible: () =>
+    toolbarVisibility.value.manualEdit !== false &&
+    Boolean(
+      longBodyTextKind(props.selection?.root, currentSelectionFile.value?.role)
+    )
 });
 function handleFormatBody() {
   if (!bodyFormatDisabled.value) void manualRevision.format(formatBody);
