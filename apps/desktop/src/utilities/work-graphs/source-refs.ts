@@ -61,10 +61,16 @@ async function projectChecker(
     }
   }
   visit(manifest);
+  const ids = Object.fromEntries(
+    Object.entries(sources).map(([kind, items]) => [
+      kind,
+      new Set(items.map((item) => item.id))
+    ])
+  ) as Record<keyof typeof sources, Set<unknown>>;
   return (_, ref) =>
     ref.entityKind === "document"
       ? documents.has(ref.entityId)
-      : sources[ref.entityKind].some((item) => item.id === ref.entityId);
+      : ids[ref.entityKind].has(ref.entityId);
 }
 
 export async function markMissing(

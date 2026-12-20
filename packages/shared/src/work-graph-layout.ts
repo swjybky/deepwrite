@@ -161,6 +161,7 @@ export function layoutNetworkGraph(
   }
   // Relax connections from deterministic cluster seeds before reserving label space.
   if (cluster) {
+    const pinned = new Set(occupied);
     for (let step = 0; step < 12; step++) {
       for (const edge of payload.edges) {
         const a = targets.get(edge.source),
@@ -170,11 +171,11 @@ export function layoutNetworkGraph(
         if (distance <= 190) continue;
         const dx = (b.x - a.x) * 0.025 * edge.strength,
           dy = (b.y - a.y) * 0.025 * edge.strength;
-        if (!occupied.includes(a)) {
+        if (!pinned.has(a)) {
           a.x += dx;
           a.y += dy;
         }
-        if (!occupied.includes(b)) {
+        if (!pinned.has(b)) {
           b.x -= dx;
           b.y -= dy;
         }
