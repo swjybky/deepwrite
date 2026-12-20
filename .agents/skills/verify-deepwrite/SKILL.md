@@ -13,6 +13,7 @@ DeepWrite 是 Electron 桌面应用（Vue 界面 + Main + Utility 进程）。�
 
 - **日常小改动 / 修 Bug（默认快轨）**：
   1. **代码快检**：运行 `pnpm verify:fast`（仅对改动文件并行执行 Prettier、ESLint、边界/i18n 守卫、增量 Typecheck 与匹配单测，通常数秒完成；需要扫依赖图时加 `--related`）。**不要**在每次小改动后跑耗时几分钟的全量 `pnpm verify`。
+     - **慎用 `--related`**：`packages/contracts`、`packages/shared` 几乎被所有模块引用，加上后会拉起约 900 个测试文件，机器忙时（正式版 DeepWrite、其他 `dwtest` 实例并行）要十几分钟，且会出现大量超时假失败。改动只是新增导出或搬运文案、不改已有行为时，跑 `pnpm verify:fast --no-tests` 再用 `pnpm vitest run <文件>` 精准跑改动文件及直接调用方的测试即可；只有改了公共模块已有行为或签名时才用 `--related`，并先确认机器空闲。
   2. **真实验收**：优先复用已启动的 `dwtest` 隔离实例（`electron-vite dev` 自动热更新），只驱动受影响的对应功能页路径并留证据。
 - **合并主干 / 大重构 / 发版前（全量轨）**：全量 `pnpm verify`（含 1,100+ 单测与完整构建）交给 CI（`.github/workflows/verify.yml`）或显式按需运行；安装包冒烟由 `pnpm pack:test:*` / `.github/workflows/release.yml` 兜底；全量桌面功能巡检用 `/maintain-verification-skill`。
 - **单测边界**：UI 交互与流程优先用 `dwtest` 真实验收，不为普通界面粘合代码补脆弱 mock 单测；单测聚焦纯逻辑、数据持久化/迁移、同步引擎、并发锁与跨进程协议。

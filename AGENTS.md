@@ -46,7 +46,7 @@ DeepWrite 是基于 Electron + Vue 3 + TypeScript 的桌面端创作应用（Mai
 
 1. **增量代码快检（秒级）**：
    - `pnpm verify:fast` — 并行检查未提交改动的 Prettier、ESLint、边界/i18n 守卫、增量 Typecheck 与匹配单测。
-   - 改动公共模块时加 `--related`；仅做静态与类型检查时加 `--no-tests`；检查最近提交用 `--base HEAD~1`。
+   - 改了公共模块已有行为或签名时加 `--related`（会拉起约 900 个测试文件，先确认机器空闲）；只新增导出或搬运文案时改用 `--no-tests` 加精准 `pnpm vitest run <文件>` 跑改动文件及直接调用方的测试；检查最近提交用 `--base HEAD~1`。
    - 日常小改动**不要**默认跑耗时数分钟的全量 `pnpm verify`。
 2. **真实桌面验收**：
    - 按 `.agents/skills/verify-deepwrite/SKILL.md` 使用 `pnpm -s dwtest` 驱动隔离桌面实例（数据在 `~/.deepwrite-verify/envs/<env>/`，`electron-vite dev` 自动热更新），只验证受影响功能页路径并留证（截图、控制接口核对、`dwtest logs --errors`）。
