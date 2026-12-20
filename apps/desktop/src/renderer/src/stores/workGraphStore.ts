@@ -24,7 +24,6 @@ export interface OpenGraphOptions {
   locateEntityId?: string;
   locateLabel?: string;
   filterStage?: string;
-  standalone?: boolean;
   flashIds?: string[];
 }
 import { formatError } from "../i18n/errors";
@@ -44,8 +43,7 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
   const loading = ref(false),
     saving = ref(false),
     standaloneOpen = ref(false),
-    fullscreen = ref(false),
-    inlineOpen = ref(false);
+    fullscreen = ref(false);
   const floatingGraph = shallowRef<{
     book: WorkGraphBookRef;
     graphId: string | null;
@@ -224,15 +222,13 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
     target: WorkGraphBookRef,
     options: OpenGraphOptions = {}
   ) {
-    standaloneOpen.value = options.standalone !== false;
-    inlineOpen.value = !standaloneOpen.value;
+    standaloneOpen.value = true;
     floatingGraph.value = null;
     await loadManifest(target, options).catch(report);
     if (options.flashIds?.length) flashItems(options.flashIds);
   }
   function closeStandalone() {
     standaloneOpen.value = false;
-    inlineOpen.value = false;
     fullscreen.value = false;
     void flushSave().catch(report);
   }
@@ -384,7 +380,6 @@ export const useWorkGraphStore = defineStore("workGraphs", () => {
     loading,
     saving,
     standaloneOpen,
-    inlineOpen,
     fullscreen,
     floatingGraph,
     focusNodeId,

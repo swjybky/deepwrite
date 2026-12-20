@@ -2337,7 +2337,7 @@ const workGraphQuickOpen = computed(() => {
   const target = activeWorkGraphTarget.value;
   if (!target) return false;
   if (
-    (graphs.standaloneOpen || graphs.inlineOpen) &&
+    graphs.standaloneOpen &&
     (!graphs.book || isSameWorkGraphBook(graphs.book, target.book))
   ) {
     return true;
@@ -2349,7 +2349,7 @@ function toggleWorkGraph(mode: WorkGraphOpenMode = "docked"): void {
   const target = activeWorkGraphTarget.value;
   if (!target) return;
   const dockedOpen =
-    (graphs.standaloneOpen || graphs.inlineOpen) &&
+    graphs.standaloneOpen &&
     (!graphs.book || isSameWorkGraphBook(graphs.book, target.book));
   const floatingOpen = isSameWorkGraphBook(
     graphs.floatingGraph?.book,
@@ -2395,7 +2395,7 @@ watch(
   }
 );
 watch([activeFeature, selectedResourceId], () => {
-  if (graphs.standaloneOpen || graphs.inlineOpen) graphs.closeStandalone();
+  if (graphs.standaloneOpen) graphs.closeStandalone();
 });
 watch(
   () =>
@@ -2820,8 +2820,7 @@ const handleGlobalKeydown = useWorkspaceWindowMenus({
     if (!hadOverlay) {
       if (graphs.floatingGraph) graphs.closeFloating();
       else if (graphs.fullscreen) graphs.fullscreen = false;
-      else if (graphs.standaloneOpen || graphs.inlineOpen)
-        graphs.closeStandalone();
+      else if (graphs.standaloneOpen) graphs.closeStandalone();
     }
   }
 });

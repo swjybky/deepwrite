@@ -4,10 +4,7 @@ import type {
   WorkGraphDocument,
   WorkGraphBookRef
 } from "@deepwrite/contracts/renderer";
-import {
-  isGraphViewTabAllowedForDocument as allowed,
-  resolveWorkGraphQuickTarget
-} from "../utils/workGraphView";
+import { resolveWorkGraphQuickTarget } from "../utils/workGraphView";
 import { useWorkGraphStore } from "./workGraphStore";
 import zh from "../i18n/messages/components/workGraphs/zh-CN";
 import en from "../i18n/messages/components/workGraphs/en-US";
@@ -138,50 +135,6 @@ describe("work graphs", () => {
       patch: { summary: "change" },
       expectedUpdatedAt: doc.updatedAt
     });
-  });
-  it("keeps every manuscript body and non-creation domain free of graph tabs", () => {
-    expect(
-      allowed({ workspaceType: "long", key: "chapter:1", role: "body" })
-    ).toBe(false);
-    for (const workspaceType of ["short", "script"]) {
-      expect(
-        allowed({ workspaceType, stageId: "draft", draftFileKind: "body" })
-      ).toBe(false);
-      expect(
-        allowed({
-          workspaceType,
-          stageId: "draft",
-          draftFileKind: "character-state"
-        })
-      ).toBe(workspaceType === "script");
-      expect(allowed({ workspaceType, stageId: "character_design" })).toBe(
-        true
-      );
-      expect(allowed({ workspaceType, stageId: "worldbuilding" })).toBe(true);
-    }
-    for (const key of [
-      "character-overview",
-      "worldbuilding:world_factions",
-      "worldbuilding:world_geography:item:1"
-    ])
-      expect(allowed({ workspaceType: "long", key })).toBe(true);
-    expect(
-      allowed({
-        workspaceType: "long",
-        key: "character-group:a",
-        role: "relationships"
-      })
-    ).toBe(true);
-    expect(
-      allowed({
-        workspaceType: "long",
-        key: "character-group:a",
-        role: "core-profile"
-      })
-    ).toBe(false);
-    expect(
-      allowed({ workspaceType: "academic", stageId: "worldbuilding" })
-    ).toBe(false);
   });
   it("ships matching feature translation keys and parameters", () => {
     expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort());

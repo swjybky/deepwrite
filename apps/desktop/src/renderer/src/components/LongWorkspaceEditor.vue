@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import { graphKindForDocument, graphStoreKey } from "../utils/workGraphView";
 import { createScopedTranslator } from "../i18n";
 import {
   computed,
   defineAsyncComponent,
-  inject,
   nextTick,
   onBeforeUnmount,
   onMounted,
@@ -1857,43 +1855,6 @@ onBeforeUnmount(() => {
   if (typeof document.removeEventListener === "function")
     document.removeEventListener("selectionchange", refreshReadAloudSelection);
 });
-const graphs = inject(graphStoreKey, null);
-const WorkGraphWorkspace = defineAsyncComponent(
-  () => import("./work-graphs/WorkGraphWorkspace.vue")
-);
-const graphKind = computed(() =>
-  graphKindForDocument({
-    workspaceType: "long",
-    key: props.selection?.key,
-    role: currentSelectionFile.value?.role
-  })
-);
-const graphVisible = computed(() => !!graphs?.inlineOpen && !!graphKind.value);
-watch(
-  () =>
-    [
-      props.bookId,
-      props.selection?.key,
-      currentSelectionFile.value?.file.id
-    ].join(":"),
-  () => {
-    if (graphs?.inlineOpen) graphs.closeStandalone();
-  }
-);
-function showGraph() {
-  const kind = graphKind.value;
-  if (!graphs || !kind) return;
-  void graphs.openGraphWorkspace(
-    { projectType: "long", projectId: props.bookId },
-    {
-      kind,
-      standalone: false,
-      ...(props.selection?.characterId
-        ? { locateEntityId: props.selection.characterId }
-        : {})
-    }
-  );
-}
 </script>
 
 <template>
@@ -2209,7 +2170,7 @@ function showGraph() {
               class="toolbar-separator"
             />
             <div
-              v-if="hasToolbarViewTabs || graphKind"
+              v-if="hasToolbarViewTabs"
               class="view-tabs"
               role="tablist"
               :aria-label="t('textView')"
@@ -2218,13 +2179,10 @@ function showGraph() {
                 v-if="toolbarVisibility.edit"
                 type="button"
                 role="tab"
-                :aria-selected="!graphVisible && viewMode === 'edit'"
-                :class="{ 'is-active': !graphVisible && viewMode === 'edit' }"
+                :aria-selected="viewMode === 'edit'"
+                :class="{ 'is-active': viewMode === 'edit' }"
                 :disabled="!canUseTextTools || currentReadOnly"
-                @click="
-                  if (graphVisible) graphs?.closeStandalone();
-                  setViewMode('edit');
-                "
+                @click="setViewMode('edit')"
               >
                 {{ t("edit") }}
               </button>
@@ -2232,26 +2190,12 @@ function showGraph() {
                 v-if="toolbarVisibility.preview"
                 type="button"
                 role="tab"
-                :aria-selected="!graphVisible && viewMode === 'preview'"
-                :class="{
-                  'is-active': !graphVisible && viewMode === 'preview'
-                }"
+                :aria-selected="viewMode === 'preview'"
+                :class="{ 'is-active': viewMode === 'preview' }"
                 :disabled="!canUseTextTools"
-                @click="
-                  if (graphVisible) graphs?.closeStandalone();
-                  setViewMode('preview');
-                "
+                @click="setViewMode('preview')"
               >
-                {{ t("preview") }}</button
-              ><button
-                v-if="graphs && graphKind"
-                role="tab"
-                type="button"
-                :aria-selected="graphVisible"
-                :class="{ 'is-active': graphVisible }"
-                @click="showGraph"
-              >
-                {{ t("graph") }}
+                {{ t("preview") }}
               </button>
             </div>
             <span
@@ -2373,9 +2317,7 @@ function showGraph() {
         @mutation="forwardForeshadowingMutation"
       />
 
-      <WorkGraphWorkspace v-if="graphVisible" />
       <div
-        v-show="!graphVisible"
         ref="longEditorDocumentElement"
         class="long-editor-document"
         :style="entryListGridStyle"
@@ -3285,8 +3227,7 @@ function showGraph() {
 </template>
 
 <style scoped>
-/* The embedded graph's root reuses this class and inherits our scope id. */
-.long-workspace-editor:not(.wg-pane) {
+.long-workspace-editor {
   container-type: inline-size;
   grid-column: 3;
   display: grid;
