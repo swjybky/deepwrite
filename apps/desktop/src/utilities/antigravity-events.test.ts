@@ -76,6 +76,35 @@ describe("Antigravity ACP updates", () => {
     ).toMatchObject({ toolName: "read", resultSummary: "第一章正文" });
   });
 
+  it("keeps graph proposal details so the chat can show the graph card", () => {
+    const { map, output } = events();
+    map.start();
+    const tool = {
+      toolCallId: "call_graph",
+      name: "mcp_deepwrite_graph_propose_patch",
+      kind: "other",
+      rawInput: { kind: "character_relation" }
+    };
+    const details = {
+      kind: "work-graph-patch-applied",
+      graphId: "graph_1"
+    } as unknown as Parameters<typeof map.toolResult>[2];
+    map.update({ sessionUpdate: "tool_call", ...tool });
+    map.toolResult("call_graph", "已应用", details);
+    map.update({
+      sessionUpdate: "tool_call_update",
+      ...tool,
+      status: "completed"
+    });
+    expect(
+      output.find(({ type }) => type === "agent.tool_completed")?.payload
+    ).toMatchObject({
+      toolName: "graph_propose_patch",
+      resultSummary: "已应用",
+      details
+    });
+  });
+
   it("keeps unusual native tool updates within the event contract", () => {
     const { map, output } = events();
     map.start();

@@ -481,7 +481,8 @@ async function executeOfficialAgent(
         if (event.type === "agent.tool_completed") {
           events.toolResult(
             event.payload.toolCallId,
-            event.payload.resultSummary
+            event.payload.resultSummary,
+            event.payload.details
           );
         } else {
           emit(event);

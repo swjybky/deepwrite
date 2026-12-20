@@ -5,6 +5,11 @@ import type {
   AntigravitySubagentModelTier
 } from "@deepwrite/contracts";
 import type { AgentRuntimeEvent } from "@deepwrite/pi-runtime-adapter";
+
+type ToolCompletedDetails = Extract<
+  AgentRuntimeEvent,
+  { type: "agent.tool_completed" }
+>["payload"]["details"];
 import { nowIso } from "@deepwrite/shared";
 import {
   DW_MCP_TOOL_PREFIX,
@@ -235,6 +240,8 @@ export function createAntigravityEvents(
   const activeTools = new Map<string, string>();
   const completedTools = new Set<string>();
   const toolResults = new Map<string, string>();
+  // Structured results (graph proposals) that drive chat cards.
+  const toolDetails = new Map<string, NonNullable<ToolCompletedDetails>>();
   const subagentCatalogByNativeName = new Map<
     string,
     AntigravityMappedSubagent
@@ -560,12 +567,15 @@ export function createAntigravityEvents(
     activeTools.delete(toolCallId);
     completedTools.add(toolCallId);
     toolResults.delete(toolCallId);
+    const details = isError ? undefined : toolDetails.get(toolCallId);
+    toolDetails.delete(toolCallId);
     emit({
       type: "agent.tool_completed",
       ...ids,
       payload: {
         toolCallId,
         toolName,
+        ...(details ? { details } : {}),
         resultSummary: resultSummary.slice(0, MAX_TOOL_TEXT),
         isError,
         runtime
@@ -736,9 +746,14 @@ export function createAntigravityEvents(
       }
     },
     /** Native ACP completions omit DeepWrite MCP results, so keep ours. */
-    toolResult(toolCallId: string, summary: string) {
+    toolResult(
+      toolCallId: string,
+      summary: string,
+      details?: ToolCompletedDetails
+    ) {
       if (activeTools.has(toolCallId)) {
         toolResults.set(toolCallId, summary);
+        if (details) toolDetails.set(toolCallId, details);
         return;
       }
       for (const tracked of allSubagents) {
