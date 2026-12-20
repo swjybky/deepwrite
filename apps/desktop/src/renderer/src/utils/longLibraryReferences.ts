@@ -29,12 +29,14 @@ function catalogAttachmentId(
 export function longSkillReferences(
   snapshot: CatalogIndexSnapshot | null,
   summary: LongBookSummary | null,
-  profile: LongAgentProfile | null
+  profile: LongAgentProfile | null,
+  allowManualRevision = false
 ): ComposerReferenceOption[] {
   if (!summary) return [];
-  const builtin = builtinRefineSkillReferenceOption(locale.value);
   const combine = (items: ComposerReferenceOption[]) => [
-    builtin,
+    ...(allowManualRevision
+      ? [builtinRefineSkillReferenceOption(locale.value)]
+      : []),
     ...withWorkGraphSkills("long", summary.id, items)
   ];
   if (!snapshot || !profile) return combine([]);

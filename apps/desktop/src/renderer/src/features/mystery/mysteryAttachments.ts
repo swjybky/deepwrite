@@ -1,5 +1,3 @@
-import { locale } from "../../i18n";
-import { builtinRefineSkillReferenceOption } from "../../utils/composerReferences";
 import type {
   CatalogIndexSnapshot,
   CatalogSnapshot,
@@ -33,9 +31,7 @@ export function buildMysteryReferenceOptions(
   if (!manifest) {
     return { availableSkills: [], availableMaterials: [] };
   }
-  const builtin = builtinRefineSkillReferenceOption(locale.value);
-  if (!indexSnapshot)
-    return { availableSkills: [builtin], availableMaterials: [] };
+  if (!indexSnapshot) return { availableSkills: [], availableMaterials: [] };
   const skillLibraries = new Map(
     indexSnapshot.skills.map((lib) => [lib.id, lib])
   );
@@ -79,7 +75,7 @@ export function buildMysteryReferenceOptions(
     if (availableMaterials.length >= ATTACHED_CONTEXT_MAX_ITEMS) break;
   }
 
-  return { availableSkills: [builtin, ...availableSkills], availableMaterials };
+  return { availableSkills, availableMaterials };
 }
 
 export async function resolveMysteryAttachedLibraries(

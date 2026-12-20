@@ -226,7 +226,9 @@ export function useLongConversationCoordinator(
     longSkillReferences(
       options.catalog.indexSnapshot.value,
       options.state.activeBookSummary.value,
-      options.state.activeAgentProfile.value
+      options.state.activeAgentProfile.value,
+      options.state.selection.value?.root === "draft" &&
+        options.state.selection.value.preferredRole === "body"
     )
   );
   const availableMaterialReferences = computed(() =>

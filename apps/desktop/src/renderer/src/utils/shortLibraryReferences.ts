@@ -30,12 +30,17 @@ function catalogDocumentId(
 export function creationSkillReferences(
   snapshot: CatalogIndexSnapshot | null,
   book: Book | undefined,
-  _allowedKinds?: readonly SkillKind[]
+  _allowedKinds?: readonly SkillKind[],
+  activeStageId?: string
 ): ComposerReferenceOption[] {
   if (!book) return [];
-  const builtin = builtinRefineSkillReferenceOption(locale.value);
+  const includeManualRevision =
+    (book.bookType === "short" || book.bookType === "script") &&
+    activeStageId === "draft";
   const combine = (items: ComposerReferenceOption[]) => [
-    builtin,
+    ...(includeManualRevision
+      ? [builtinRefineSkillReferenceOption(locale.value)]
+      : []),
     ...withWorkGraphSkills(book.bookType, book.id, items)
   ];
   if (!snapshot) return combine([]);
