@@ -104,7 +104,8 @@ function writingTools(
       if (event.type === "agent.tool_completed")
         events.toolResult(
           event.payload.toolCallId,
-          event.payload.resultSummary
+          event.payload.resultSummary,
+          event.payload.details
         );
       else emit(event);
     }
@@ -119,6 +120,10 @@ function writingTools(
     if (caller !== "main" && isWritingContextEdit(name, args))
       return Promise.resolve(
         message("Only the main agent can edit AGENTS.md.")
+      );
+    if (caller !== "main" && name === "propose_distilled_experience")
+      return Promise.resolve(
+        message("Only the main agent can propose Distilled Experience.")
       );
     if (signal.aborted || !host.tools.some((tool) => tool.name === name))
       return Promise.resolve(message("Inactive tool."));

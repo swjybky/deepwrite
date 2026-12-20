@@ -2,6 +2,7 @@ import { Type } from "typebox";
 import { Check } from "typebox/value";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { AgentRunInput, AgentUserInputRequester } from "../runtime-types";
+import type { ManualRevisionReader } from "../manual-revision-read";
 import { textResult } from "../short-agent-tools/shared";
 import {
   buildWeMediaWorkspaceTools,
@@ -14,7 +15,8 @@ const DOCUMENT_TOOL_NAMES = new Set(["read", "edit", "create", "delete"]);
 
 export function buildAntigravityWeMediaTools(
   input: AgentRunInput,
-  requestUserInput: AgentUserInputRequester
+  requestUserInput: AgentUserInputRequester,
+  manualRevisionReader?: ManualRevisionReader
 ) {
   const workspace = input.workspaceContext?.wemediaWorkspace;
   const profile = input.wemediaAgentProfile;
@@ -29,6 +31,7 @@ export function buildAntigravityWeMediaTools(
     promptLocale: input.promptLocale,
     writeApprovalMode: input.writeApprovalMode ?? "request-approval",
     writingReader: createWeMediaWritingReader(input, workspace.id),
+    manualRevisionReader,
     requestUserInput,
     sharedState,
     includeAskUserQuestion: false

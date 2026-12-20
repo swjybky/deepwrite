@@ -2,6 +2,7 @@ import { Type } from "typebox";
 import { Check } from "typebox/value";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { AgentRunInput, AgentUserInputRequester } from "../runtime-types";
+import type { ManualRevisionReader } from "../manual-revision-read";
 import {
   SHORT_WORKSPACE_TOOL_MANIFEST,
   buildScriptWorkspaceTools,
@@ -15,7 +16,8 @@ import { textResult } from "./shared";
 
 export function buildAntigravityShortTools(
   input: AgentRunInput,
-  requestUserInput: AgentUserInputRequester
+  requestUserInput: AgentUserInputRequester,
+  manualRevisionReader?: ManualRevisionReader
 ) {
   const shortWorkspace = input.workspaceContext?.shortWorkspace;
   const scriptWorkspace = input.workspaceContext?.scriptWorkspace;
@@ -42,6 +44,7 @@ export function buildAntigravityShortTools(
           scriptWorkspace!.id,
           "script"
         ),
+        manualRevisionReader,
         requestUserInput,
         sharedState,
         includeAskUserQuestion: false
@@ -52,6 +55,7 @@ export function buildAntigravityShortTools(
         promptLocale: input.promptLocale,
         writeApprovalMode: input.writeApprovalMode ?? "request-approval",
         writingReader: createWritingReader(input, shortWorkspace!.id, "short"),
+        manualRevisionReader,
         requestUserInput,
         sharedState,
         includeAskUserQuestion: false

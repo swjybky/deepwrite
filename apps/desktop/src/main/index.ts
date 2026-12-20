@@ -2218,8 +2218,6 @@ function registerIpc(): void {
 
       if (
         isForbiddenRendererCommand(parsed.data.type) ||
-        (parsed.data.type === "extrasAgent.run" &&
-          parsed.data.payload.task.agentId === "work-graph-auto-update") ||
         parsed.data.type.startsWith("core.official_agent_") ||
         parsed.data.type.startsWith("agent.official_agent_")
       ) {

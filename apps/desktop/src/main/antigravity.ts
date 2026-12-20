@@ -5,6 +5,9 @@ import {
   CommandEnvelopeSchema,
   compileDwPresetFixed,
   createEnvelope,
+  getExternalManualRevisionSkillRules,
+  getWorkGraphBuiltinSkillInstructions,
+  getWorkGraphBuiltinSkillsForWorkspace,
   resolveDwPresetSelection,
   resolveSubagentChannelModel,
   scriptScreenplayFormatRequirements,
@@ -445,7 +448,26 @@ export function buildExternalAgentMappingPayload(
       ? "Use the mapped references supplied in context. Never use native file or shell tools."
       : "素材与技能副本由宿主自动加载。禁止使用原生文件、终端或命令工具。"
     : copyRules[promptLocale];
-  const rules = `${copies}\n${documents}\n${restrictionRules[promptLocale]}\n${replyRules[promptLocale]}${roster}`;
+  const baseRules = `${copies}\n${documents}\n${restrictionRules[promptLocale]}\n${replyRules[promptLocale]}${roster}`;
+  const graphSkills = getWorkGraphBuiltinSkillsForWorkspace(work.workType);
+  const graphSkillRules = graphSkills.length
+    ? [
+        english
+          ? "## Built-in work graph skills\nYou are the main agent for this turn. Execute graph tasks yourself with graph_list, graph_read and graph_propose_patch. Do not delegate graph generation to a subagent and do not edit manuscript files as a substitute for graph writes."
+          : "## 内置作品图谱技能\n你是本轮主智能体。图谱任务必须由你直接使用 graph_list、graph_read 和 graph_propose_patch 完成，不要把图谱生成委派给子智能体，也不要用修改正文代替图谱写入。",
+        ...graphSkills.map(
+          (skill) =>
+            `### ${skill.labels[promptLocale]} (${skill.id})\n${getWorkGraphBuiltinSkillInstructions(work.workType, skill.graphKind, promptLocale)}`
+        )
+      ].join("\n\n")
+    : "";
+  const rules = [
+    baseRules,
+    graphSkillRules,
+    getExternalManualRevisionSkillRules(promptLocale)
+  ]
+    .filter(Boolean)
+    .join("\n\n");
   const title = local
     ? "DeepWrite"
     : promptLocale === "zh-CN"

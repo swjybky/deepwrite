@@ -236,19 +236,6 @@ export const EXTRAS_AGENT_PROFILE_CATALOGS: {
     ],
     missingProfileMessage: "仿写增强档案已不存在，请刷新后重试。"
   },
-  "work-graph-auto-update": {
-    agentId: "work-graph-auto-update",
-    defaults: [
-      {
-        id: "default",
-        name: "Work Graphs",
-        description: "Extract graph changes from the current work.",
-        systemPrompt:
-          "Use the language of the work for labels and the summary. Match existing entities by sourceRef and aliases. Preserve pinned positions and honor suppressedKeys."
-      }
-    ],
-    missingProfileMessage: "Missing work graph profile."
-  },
   "style-comparison": styleComparison,
   "chat-normal": chatNormal,
   "chat-project": chatProject,

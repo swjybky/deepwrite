@@ -1902,6 +1902,12 @@ it("compiles antigravity tier overrides only for the antigravity channel and nev
   ]);
   expect(agPayload.members[0]?.modelTier).toBeUndefined();
   expect(agPayload.rules).toContain("不要自行覆盖 Model 参数");
+  expect(agPayload.instructions).toContain("你是本轮主智能体");
+  expect(agPayload.instructions).toContain("graph_propose_patch");
+  expect(agPayload.rules).toContain(
+    "仅在作者要求参考改稿习惯、沉淀改稿经验或执行 /基于修改记录精修正文 时"
+  );
+  expect(agPayload.rules).toContain("propose_distilled_experience");
 
   const cloudPayload = antigravity.buildExternalAgentMappingPayload(
     { workId: "book-1", workType: "short" },
@@ -1912,6 +1918,11 @@ it("compiles antigravity tier overrides only for the antigravity channel and nev
   );
   expect(cloudPayload.members[0]?.modelTier).toBeUndefined();
   expect(cloudPayload.members[1]?.modelTier).toBeUndefined();
+  expect(cloudPayload.instructions).toContain("graph_propose_patch");
+  expect(cloudPayload.rules).toContain(
+    "runs /Refine Manuscript from Revision Records"
+  );
+  expect(cloudPayload.rules).toContain("never delegate it to a subagent");
 });
 
 it("isolates credentials, catalogs and native sessions, restores the selection and removes only inactive profiles", async () => {

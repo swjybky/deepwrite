@@ -16,6 +16,11 @@ import {
 import {
   AntigravityMappingPathSchema,
   AntigravityWorkInputSchema,
+  BUILTIN_REFINE_MANUSCRIPT_SKILL_ID,
+  getBuiltinRefineManuscriptSkillInstructions,
+  getBuiltinRefineManuscriptSkillMeta,
+  getWorkGraphBuiltinSkillInstructions,
+  getWorkGraphBuiltinSkillsForWorkspace,
   LongBookIdSchema,
   materialPreview,
   parseSkillMarkdown,
@@ -518,6 +523,22 @@ export async function buildWorkMappingSources(
       );
     })
   ];
+  const refine = getBuiltinRefineManuscriptSkillMeta("zh-CN");
+  rawSources.push(
+    fixed(
+      `.agents/skills/${slug(BUILTIN_REFINE_MANUSCRIPT_SKILL_ID, BUILTIN_REFINE_MANUSCRIPT_SKILL_ID, true)}/SKILL.md`,
+      `---\nname: ${BUILTIN_REFINE_MANUSCRIPT_SKILL_ID}\ndescription: ${JSON.stringify(refine.detail)}\n---\n${getBuiltinRefineManuscriptSkillInstructions("zh-CN")}\n`
+    )
+  );
+  for (const skill of getWorkGraphBuiltinSkillsForWorkspace(input.workType)) {
+    const name = slug(skill.id, skill.id, true);
+    rawSources.push(
+      fixed(
+        `.agents/skills/${name}/SKILL.md`,
+        `---\nname: ${skill.id}\ndescription: ${JSON.stringify(skill.descriptions["zh-CN"])}\n---\n${getWorkGraphBuiltinSkillInstructions(input.workType, skill.graphKind, "zh-CN")}\n`
+      )
+    );
+  }
   const materialIds = new Set(
     Object.values(links.linkedMaterialIdsByKind).flat()
   );

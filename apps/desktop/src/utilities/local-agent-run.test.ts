@@ -366,6 +366,13 @@ it.each(["codex", "claude-code"] as const)(
         expect(result.isError).toBe(true);
         expect(result.content[0]?.text).toContain("AGENTS.md");
       }
+      const distill = await run.call(
+        "propose_distilled_experience",
+        { content: "child", summary: "child" },
+        { agentId: "member" }
+      );
+      expect(distill.isError).toBe(true);
+      expect(distill.content[0]?.text).toContain("Distilled Experience");
       const target = { id: "chapter_one", document: "body" };
       const edit = {
         ...target,

@@ -8,6 +8,8 @@ import {
 import { createExternalAgentWritingTools } from "./external-agent-writing-tools";
 import { screenplayWorkspace, scriptAgentProfile } from "./index.test-support";
 import type { AgentRunInput, AgentRuntimeEvent } from "./runtime-types";
+import type { WorkGraphToolBridge } from "./work-graph-tools";
+import { experienceExecutor } from "./manual-revision.test-support";
 import { SHORT_WORKSPACE_TOOL_MANIFEST } from "./short-agent-tools";
 import {
   resultText,
@@ -212,6 +214,183 @@ describe("Antigravity short workspace proposals", () => {
         }
       }
     ]);
+  });
+
+  it("mounts graph tools on the external main agent and reviews graph proposals", async () => {
+    const graphBridge: WorkGraphToolBridge = {
+      list: async () => ({ schemaVersion: 1, graphs: [] }),
+      read: async () => null,
+      create: async () => {
+        throw new Error("graph creation should wait for approval");
+      },
+      applyPatch: async () => {
+        throw new Error("graph patch should wait for approval");
+      }
+    };
+    const events: AgentRuntimeEvent[] = [];
+    const review = vi.fn(async ({ toolCallId }: { toolCallId: string }) => ({
+      ...ids,
+      requestId: toolCallId,
+      answers: [],
+      writeApproval: {
+        items: [
+          {
+            title: "人物关系图",
+            status: "rejected" as const,
+            toolCallIds: [toolCallId]
+          }
+        ]
+      }
+    }));
+    const tools = createExternalAgentWritingTools(
+      {
+        ...input,
+        workGraphBridge: graphBridge,
+        writeApprovalMode: "request-approval"
+      },
+      runtime,
+      review,
+      (event) => events.push(event)
+    );
+
+    expect(tools.tools.map((tool) => tool.name)).toEqual(
+      expect.arrayContaining([
+        "graph_list",
+        "graph_read",
+        "graph_propose_patch"
+      ])
+    );
+    const listed = await tools.execute("graph_list", "list-graph", {}, signal);
+    expect(JSON.stringify(listed.content[0])).toContain("graphs");
+    await tools.execute(
+      "graph_propose_patch",
+      "propose-graph",
+      {
+        kind: "character_relation",
+        patch: {
+          summary: "建立人物关系",
+          addNodes: [
+            {
+              id: "a",
+              label: "甲",
+              importance: 1,
+              origin: "agent",
+              position: { x: 0, y: 0, pinned: false }
+            }
+          ]
+        }
+      },
+      signal
+    );
+    expect(review).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: "write_approval",
+        writeApproval: { toolCallIds: ["propose-graph"] }
+      }),
+      signal
+    );
+    expect(
+      events.some(
+        (event) =>
+          event.type === "agent.tool_completed" &&
+          event.payload.details?.kind === "work-graph-patch-proposal"
+      )
+    ).toBe(true);
+  });
+});
+
+describe("External agent manual revisions", () => {
+  const workspace = shortWorkspace("draft");
+  const runtime = {
+    provider: "codex",
+    model: "synthetic-model",
+    mode: "provider"
+  } as const;
+  const ids = { sessionId: "session_manual_ext", runId: "run_manual_ext" };
+  const signal = new AbortController().signal;
+
+  it("reads this book's experience and reviews distilled experience proposals", async () => {
+    const events: AgentRuntimeEvent[] = [];
+    const review = vi.fn(async ({ toolCallId }: { toolCallId: string }) => ({
+      ...ids,
+      requestId: toolCallId,
+      answers: [],
+      writeApproval: {
+        items: [
+          {
+            title: "本书沉淀经验",
+            status: "saved" as const,
+            toolCallIds: [toolCallId]
+          }
+        ]
+      }
+    }));
+    const tools = createExternalAgentWritingTools(
+      {
+        ...ids,
+        prompt: "/基于修改记录精修正文",
+        agentProfile: shortProfile(),
+        workspaceContext: { shortWorkspace: workspace },
+        writingCommandExecutor: writingReader(workspace, "short"),
+        manualRevisionCommandExecutor: experienceExecutor,
+        writeApprovalMode: "request-approval"
+      },
+      runtime,
+      review,
+      (event) => events.push(event)
+    );
+
+    expect(tools.tools.map((tool) => tool.name)).toContain(
+      "propose_distilled_experience"
+    );
+    const read = await tools.execute(
+      "read",
+      "read-experience",
+      { kind: "manual_revision", id: "experience" },
+      signal
+    );
+    expect(JSON.stringify(read.content)).toContain("少用副词");
+    await tools.execute(
+      "propose_distilled_experience",
+      "distill",
+      { content: "少用副词，保留停顿。\n对白更短。", summary: "补充对白习惯" },
+      signal
+    );
+    expect(review).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: "write_approval",
+        writeApproval: { toolCallIds: ["distill"] }
+      }),
+      signal
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "manual_revisions.experience_proposal",
+        payload: expect.objectContaining({
+          bookId: workspace.id,
+          baseContent: "少用副词，保留停顿。",
+          proposedContent: "少用副词，保留停顿。\n对白更短。"
+        })
+      })
+    );
+  });
+
+  it("leaves manual revision tools off without a book binding", () => {
+    const tools = createExternalAgentWritingTools(
+      {
+        ...ids,
+        prompt: "整理作品目录",
+        agentProfile: shortProfile(),
+        workspaceContext: { shortWorkspace: workspace },
+        writingCommandExecutor: writingReader(workspace, "short")
+      },
+      runtime,
+      vi.fn(),
+      () => undefined
+    );
+    expect(tools.tools.map((tool) => tool.name)).not.toContain(
+      "propose_distilled_experience"
+    );
   });
 });
 

@@ -415,17 +415,17 @@ async function runAgentAction(action: AgentAction) {
       store.book.projectType
     );
     let prompt = "";
-    if (action === "incremental") {
-      const graphId = await ensureGraph();
-      const title =
-        doc.value?.title ?? kindName(kind.value, store.book.projectType);
+    // The main agent creates missing graphs through graph_propose_patch, so
+    // only an existing graph is named here; never pre-create one from the UI.
+    const target = doc.value;
+    if (action === "incremental" && target) {
       const updateSkill = skills.find((s) => !s.graphKind);
       if (!updateSkill) return;
-      prompt = `/${updateSkill.labels[locale.value]} ${title || graphId}`;
-    } else if (action === "rebuild") {
-      const graphId = await ensureGraph();
+      prompt = `/${updateSkill.labels[locale.value]} ${target.title || target.id}`;
+    } else if (action === "rebuild" && target) {
+      const graphId = target.id;
       const title =
-        doc.value?.title ?? kindName(kind.value, store.book.projectType);
+        target.title || kindName(kind.value, store.book.projectType);
       const skill =
         skills.find((s) => s.graphKind === kind.value) ??
         skills.find((s) => !s.graphKind);

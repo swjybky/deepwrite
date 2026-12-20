@@ -1,4 +1,3 @@
-import { WorkGraphPatchSchema } from "../work-graphs";
 import {
   BookIdentityFieldSchema,
   BookIdentityIdSchema
@@ -58,10 +57,6 @@ export const ExtrasAgentOutputSchema = z.discriminatedUnion("kind", [
     kind: z.literal("book-analysis-note"),
     unitId: UnitIdSchema,
     note: LongBookAnalysisNoteWriteSchema
-  }),
-  z.strictObject({
-    kind: z.literal("work-graph-update"),
-    patch: WorkGraphPatchSchema
   }),
   z.object({
     kind: z.literal("style-comparison-result"),

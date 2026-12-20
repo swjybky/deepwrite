@@ -1,5 +1,6 @@
 import { Check } from "typebox/value";
 import type { AgentRunInput } from "../runtime-types";
+import type { ManualRevisionReader } from "../manual-revision-read";
 import {
   buildLongWorkspaceTools,
   createLongWorkspaceToolSharedState
@@ -15,7 +16,10 @@ const ALLOWED_TOOLS = new Set([
   "propose_continuity_commit"
 ]);
 
-export function buildAntigravityLongTools(input: AgentRunInput) {
+export function buildAntigravityLongTools(
+  input: AgentRunInput,
+  manualRevisionReader?: ManualRevisionReader
+) {
   const workspace = input.workspaceContext?.longWorkspace;
   const profile = input.longAgentProfile;
   if (!workspace || !profile || !input.longCommandExecutor)
@@ -31,6 +35,7 @@ export function buildAntigravityLongTools(input: AgentRunInput) {
     attachedSkills: input.workspaceContext?.attachedSkills,
     attachedMaterials: input.workspaceContext?.attachedMaterials,
     executor: input.longCommandExecutor,
+    manualRevisionReader,
     includeAskUserQuestion: false,
     sharedState: createLongWorkspaceToolSharedState()
   }).filter(({ name }) => ALLOWED_TOOLS.has(name));
