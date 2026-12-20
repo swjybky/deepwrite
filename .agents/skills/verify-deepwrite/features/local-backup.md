@@ -1,25 +1,25 @@
 # 本地备份与迁移
 
-最近实测：2026-12-02，全程用 dwtest 驱动（使用 `ui backup-paths` 预设测试环境内文件路径）。
+最近实测：2026-12-20，全程用 dwtest 驱动（使用 `ui backup-paths` 预设测试环境内文件路径）。
 
-用户在「设置 → 存储与备份」将作品、素材库与自建技能库打包导出为 `.dwbackup.zip` 文件（不含模型密钥、对话记录与本机路径），也可从备份包导入并先在预览弹窗中核对冲突与差异。
+用户在「设置 → 存储与备份」将工作目录数据（作品、素材库、自建技能库、DW 预设、拆书来源/任务）与用户数据目录配置（智能体团队与作品绑定、模型与服务配置及可选 API 密钥、创作空间与资料库智能体、新建作品模板、常规/正文/上下文/外观与自定义字体、对话历史与用量记录）打包导出为 `.dwbackup.zip`（格式 v2，兼容 v1），也可从备份包导入并先在预览弹窗中核对冲突与差异。
 
 ## Sub-features
 
-- `backup-export` 勾选要导出的作品与资料库，通过 `ui backup-paths --save` 指定环境内路径并生成 `.dwbackup.zip`。
-- `backup-import-preview` 通过 `ui backup-paths --open` 指定刚导出的备份包，打开「导入本地备份包」预览弹窗核对识别结果与空间预估。
+- `backup-export` 勾选要导出的工作目录与用户目录数据（支持「全选全部 / 仅选核心 / 清空」及「包含模型与服务 API 密钥」开关），通过 `ui backup-paths --save` 指定环境内路径并生成 `.dwbackup.zip`。
+- `backup-import-preview` 通过 `ui backup-paths --open` 指定刚导出的备份包，打开「导入本地备份包」预览弹窗核对识别结果、API 密钥提示、冲突策略与空间预估。
 
 ## How to get to it (user POV)
 
 - 「作 作者」→「设置」→「存储与备份」→「本地备份与迁移」卡片。
-- 点「导出备份包…」→ 在「选择要导出的项目」弹窗勾选项目 → 点「导出为文件…」。
+- 点「导出备份包…」→ 在「选择要迁移与备份的数据」弹窗勾选项目 → 点「导出为文件…」。
 - 点「从备份包导入…」→ 选择 `.dwbackup.zip` 文件 → 在「导入本地备份包」弹窗预览后导入或取消。
 
 ## Driving it with dwtest
 
 Preconditions:
 
-- 基线状态（见 README），公告已关闭；工作目录里至少有一部作品或自建资料库。
+- 基线状态（见 README），公告已关闭；工作目录里至少有一部作品或自建资料库/预设/配置。
 - 仅在测试实例（`DEEPWRITE_TEST_ENV=1`）下可用 `ui backup-paths` 跳过系统原生文件框；路径被强制限定在当前 env 目录内。
 
 - **打标记。** `pnpm -s dwtest logs mark before-local-backup`。
@@ -27,16 +27,16 @@ Preconditions:
 - **预设导出路径并导出。** 运行：
   - `pnpm -s dwtest ui backup-paths --save backups/verify.dwbackup.zip`
   - `pnpm -s dwtest ui click --role button --name 导出备份包…`
-  - `pnpm -s dwtest ui wait --role dialog --name 选择要导出的项目`
+  - `pnpm -s dwtest ui wait --role dialog --name 选择要迁移与备份的数据`
   - `pnpm -s dwtest ui click --dialog --role button --name 导出为文件…`
-  - `pnpm -s dwtest ui wait --role dialog --name 选择要导出的项目 --gone`
+  - `pnpm -s dwtest ui wait --role dialog --name 选择要迁移与备份的数据 --gone`
   页面出现「已导出备份（N 项，…）」与「打开导出位置」按钮。截图保存至 `<日期>-local-backup/1-after-export.png`，并保存 `ui snapshot --role main --nth 1 --out <日期>-local-backup/1-after-export.aria.txt`。
-- **第二视角核对压缩包。** 检查 `~/.deepwrite-verify/envs/default/backups/verify.dwbackup.zip` 存在且 `unzip -l` 列出 `items/book/...` 等打包内容。
+- **第二视角核对压缩包。** 检查 `~/.deepwrite-verify/envs/default/backups/verify.dwbackup.zip` 存在且 `unzip -l` 列出 `items/...`、`presets/...`、`teams/...`、`bundles/...` 等打包内容。
 - **预设导入路径并核对预览弹窗。** 运行：
   - `pnpm -s dwtest ui backup-paths --open backups/verify.dwbackup.zip`
   - `pnpm -s dwtest ui click --role button --name 从备份包导入…`
   - `pnpm -s dwtest ui wait --role dialog --name 导入本地备份包`
-  弹窗显示文件名、来源平台、空间预估以及每项的状态（同环境未修改时显示「已一致跳过」，「开始导入（0 项）」为禁用）。截图保存至 `<日期>-local-backup/2-import-preview.png`，保存 `ui snapshot --dialog --out <日期>-local-backup/2-import-preview.aria.txt`。
+  弹窗显示文件名、来源平台、空间预估、API 密钥提示（若含密钥）以及每项的状态。截图保存至 `<日期>-local-backup/2-import-preview.png`，保存 `ui snapshot --dialog --out <日期>-local-backup/2-import-preview.aria.txt`。
 - **收尾清理。** 按 `Escape` 关闭预览弹窗，运行 `pnpm -s dwtest ui backup-paths --clear`。
 - **日志。** `pnpm -s dwtest logs --errors --since before-local-backup` 为 `clean: true`。
 

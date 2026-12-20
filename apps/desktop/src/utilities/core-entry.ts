@@ -1039,7 +1039,8 @@ bootUtility("core", {
     {
       userDataPath: resolvedUserDataPath,
       requireCatalogStore,
-      longWorkspaceService
+      longWorkspaceService,
+      rendererStateStore: conversationRuntime.store
     },
     withDocumentVersionCommands(
       requireCatalogStore,

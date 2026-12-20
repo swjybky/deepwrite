@@ -2,6 +2,7 @@
 import { formatBytes } from "@deepwrite/shared";
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 import type {
+  LocalBackupBundleId,
   LocalBackupConflictPolicy,
   LocalBackupImportPreview,
   LocalBackupPreviewStatus
@@ -58,10 +59,19 @@ const platformLabel = computed(() => {
   return t("platLinux");
 });
 
-const hasConflictChoices = computed(() =>
-  (props.preview?.items ?? []).some(
-    (item) => item.status === "conflict_same_id"
-  )
+const hasConflictChoices = computed(() => {
+  const preview = props.preview;
+  if (!preview) return false;
+  return [
+    ...preview.items,
+    ...(preview.presets ?? []),
+    ...(preview.agentTeams ?? []),
+    ...(preview.bundles ?? [])
+  ].some((item) => item.status === "conflict_same_id");
+});
+
+const conversationHistorySelected = computed(() =>
+  props.selectedKeys.includes("bundle:conversation-history")
 );
 
 function statusLabel(status: LocalBackupPreviewStatus): string {
@@ -74,6 +84,40 @@ function statusLabel(status: LocalBackupPreviewStatus): string {
       return t("stIdentical");
     case "builtin_skipped":
       return t("stBuiltin");
+  }
+}
+
+function bundleTitle(id: LocalBackupBundleId): string {
+  switch (id) {
+    case "model-configs":
+      return t("bundleModelConfigsTitle");
+    case "workspace-agents":
+      return t("bundleWorkspaceAgentsTitle");
+    case "preferences-appearance":
+      return t("bundlePreferencesTitle");
+    case "workspace-analysis-data":
+      return t("bundleWorkspaceAnalysisTitle");
+    case "conversation-history":
+      return t("bundleConversationHistoryTitle");
+    case "usage-records":
+      return t("bundleUsageRecordsTitle");
+  }
+}
+
+function bundleDesc(id: LocalBackupBundleId): string {
+  switch (id) {
+    case "model-configs":
+      return t("bundleModelConfigsDesc");
+    case "workspace-agents":
+      return t("bundleWorkspaceAgentsDesc");
+    case "preferences-appearance":
+      return t("bundlePreferencesDesc");
+    case "workspace-analysis-data":
+      return t("bundleWorkspaceAnalysisDesc");
+    case "conversation-history":
+      return t("bundleConversationHistoryDesc");
+    case "usage-records":
+      return t("bundleUsageRecordsDesc");
   }
 }
 
@@ -142,6 +186,18 @@ function toggleKey(key: string, event: Event): void {
                 })
               }}
             </p>
+            <p
+              v-if="preview.includesApiKeys"
+              class="local-backup-banner is-warn"
+            >
+              {{ t("importIncludesApiKeysNote") }}
+            </p>
+            <p
+              v-if="conversationHistorySelected"
+              class="local-backup-banner is-danger"
+            >
+              {{ t("importConversationReplaceWarn") }}
+            </p>
           </div>
 
           <fieldset
@@ -175,43 +231,198 @@ function toggleKey(key: string, event: Event): void {
             </p>
           </fieldset>
 
-          <ul class="local-backup-list">
-            <li
-              v-for="item in preview.items"
-              :key="item.key"
-              class="local-backup-row"
-            >
-              <label class="local-backup-check">
-                <input
-                  type="checkbox"
-                  :checked="selectedKeys.includes(item.key)"
-                  :disabled="
-                    importing ||
-                    item.status === 'identical' ||
-                    item.status === 'builtin_skipped'
-                  "
-                  @change="toggleKey(item.key, $event)"
-                />
-                <span class="local-backup-row-text">
-                  <strong>
-                    {{ item.title }}
-                    <span
-                      class="local-backup-status"
-                      :class="`is-${item.status}`"
-                    >
-                      {{ statusLabel(item.status) }}
-                    </span>
-                  </strong>
-                  <small>
-                    {{ formatBytes(item.sizeBytes) }}
-                    <template v-if="item.hasTitleCollision">
-                      · {{ t("titleWarn") }}
-                    </template>
-                  </small>
-                </span>
-              </label>
-            </li>
-          </ul>
+          <section v-if="preview.items.length" class="local-backup-group">
+            <div class="local-backup-group-head">
+              <h3>
+                {{ t("scopeWorkspaceTitle") }} ({{ preview.items.length }})
+              </h3>
+            </div>
+            <ul class="local-backup-list">
+              <li
+                v-for="item in preview.items"
+                :key="item.key"
+                class="local-backup-row"
+              >
+                <label class="local-backup-check">
+                  <input
+                    type="checkbox"
+                    :checked="selectedKeys.includes(item.key)"
+                    :disabled="
+                      importing ||
+                      item.status === 'identical' ||
+                      item.status === 'builtin_skipped'
+                    "
+                    @change="toggleKey(item.key, $event)"
+                  />
+                  <span class="local-backup-row-text">
+                    <strong>
+                      {{ item.title }}
+                      <span
+                        class="local-backup-status"
+                        :class="`is-${item.status}`"
+                      >
+                        {{ statusLabel(item.status) }}
+                      </span>
+                    </strong>
+                    <small>
+                      {{ formatBytes(item.sizeBytes) }}
+                      <template v-if="item.hasTitleCollision">
+                        · {{ t("titleWarn") }}
+                      </template>
+                    </small>
+                  </span>
+                </label>
+              </li>
+            </ul>
+          </section>
+
+          <section
+            v-if="preview.presets && preview.presets.length"
+            class="local-backup-group"
+          >
+            <div class="local-backup-group-head">
+              <h3>{{ t("groupPresets") }} ({{ preview.presets.length }})</h3>
+            </div>
+            <ul class="local-backup-list">
+              <li
+                v-for="preset in preview.presets"
+                :key="preset.key"
+                class="local-backup-row"
+              >
+                <label class="local-backup-check">
+                  <input
+                    type="checkbox"
+                    :checked="selectedKeys.includes(preset.key)"
+                    :disabled="
+                      importing ||
+                      preset.status === 'identical' ||
+                      preset.status === 'builtin_skipped'
+                    "
+                    @change="toggleKey(preset.key, $event)"
+                  />
+                  <span class="local-backup-row-text">
+                    <strong>
+                      {{ preset.title }}
+                      <span
+                        class="local-backup-status"
+                        :class="`is-${preset.status}`"
+                      >
+                        {{ statusLabel(preset.status) }}
+                      </span>
+                    </strong>
+                    <small>
+                      {{ formatBytes(preset.sizeBytes) }}
+                      <template v-if="preset.hasTitleCollision">
+                        · {{ t("titleWarn") }}
+                      </template>
+                    </small>
+                  </span>
+                </label>
+              </li>
+            </ul>
+          </section>
+
+          <section
+            v-if="preview.agentTeams && preview.agentTeams.length"
+            class="local-backup-group"
+          >
+            <div class="local-backup-group-head">
+              <h3>{{ t("groupTeams") }} ({{ preview.agentTeams.length }})</h3>
+            </div>
+            <ul class="local-backup-list">
+              <li
+                v-for="team in preview.agentTeams"
+                :key="team.key"
+                class="local-backup-row"
+              >
+                <label class="local-backup-check">
+                  <input
+                    type="checkbox"
+                    :checked="selectedKeys.includes(team.key)"
+                    :disabled="
+                      importing ||
+                      team.status === 'identical' ||
+                      team.status === 'builtin_skipped'
+                    "
+                    @change="toggleKey(team.key, $event)"
+                  />
+                  <span class="local-backup-row-text">
+                    <strong>
+                      {{ team.title }}
+                      <em class="local-backup-tag">{{ team.workspaceType }}</em>
+                      <span
+                        class="local-backup-status"
+                        :class="`is-${team.status}`"
+                      >
+                        {{ statusLabel(team.status) }}
+                      </span>
+                    </strong>
+                    <small>
+                      {{ formatBytes(team.sizeBytes) }}
+                      <template v-if="team.hasTitleCollision">
+                        · {{ t("titleWarn") }}
+                      </template>
+                    </small>
+                  </span>
+                </label>
+              </li>
+            </ul>
+          </section>
+
+          <section
+            v-if="preview.bundles && preview.bundles.length"
+            class="local-backup-group"
+          >
+            <div class="local-backup-group-head">
+              <h3>{{ t("groupBundles") }} ({{ preview.bundles.length }})</h3>
+            </div>
+            <ul class="local-backup-list">
+              <li
+                v-for="bundle in preview.bundles"
+                :key="bundle.key"
+                class="local-backup-row"
+              >
+                <label class="local-backup-check">
+                  <input
+                    type="checkbox"
+                    :checked="selectedKeys.includes(bundle.key)"
+                    :disabled="importing"
+                    @change="toggleKey(bundle.key, $event)"
+                  />
+                  <span class="local-backup-row-text">
+                    <strong>
+                      {{ bundleTitle(bundle.id) }}
+                      <em
+                        v-if="bundle.includesApiKeys"
+                        class="local-backup-tag"
+                        >{{ t("apiKeysIncludedTag") }}</em
+                      >
+                      <em
+                        v-if="bundle.replacesLocal"
+                        class="local-backup-tag"
+                        >{{ t("replacesLocalTag") }}</em
+                      >
+                      <span
+                        class="local-backup-status"
+                        :class="`is-${bundle.status}`"
+                      >
+                        {{ statusLabel(bundle.status) }}
+                      </span>
+                    </strong>
+                    <small>
+                      {{ bundleDesc(bundle.id) }} ·
+                      {{
+                        t("bundleItemCountHint", {
+                          count: String(bundle.itemCount)
+                        })
+                      }}
+                      · {{ formatBytes(bundle.sizeBytes) }}
+                    </small>
+                  </span>
+                </label>
+              </li>
+            </ul>
+          </section>
         </div>
 
         <footer class="export-dialog-footer">

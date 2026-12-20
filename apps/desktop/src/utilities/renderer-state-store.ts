@@ -22,6 +22,13 @@ export interface RendererStateBackend extends ConversationHistoryApi {
     force?: boolean;
   }): Promise<ConversationCompactionStatus>;
   releaseCompactionBackup?(): Promise<ConversationCompactionStatus>;
+  exportBackupSnapshot?(targetPath: string): Promise<{
+    sizeBytes: number;
+    sessionCount: number;
+  }>;
+  replaceFromBackup?(sourcePath: string): Promise<{
+    previousBackupPath?: string;
+  }>;
   close(): Promise<void>;
 }
 
@@ -107,6 +114,23 @@ export class RendererStateStore {
       throw new Error("Conversation compaction backup release is unavailable.");
     }
     return this.backend.releaseCompactionBackup();
+  }
+  exportBackupSnapshot(targetPath: string): Promise<{
+    sizeBytes: number;
+    sessionCount: number;
+  }> {
+    if (!this.backend.exportBackupSnapshot) {
+      throw new Error("Conversation backup export is unavailable.");
+    }
+    return this.backend.exportBackupSnapshot(targetPath);
+  }
+  replaceFromBackup(sourcePath: string): Promise<{
+    previousBackupPath?: string;
+  }> {
+    if (!this.backend.replaceFromBackup) {
+      throw new Error("Conversation backup import is unavailable.");
+    }
+    return this.backend.replaceFromBackup(sourcePath);
   }
   close(): Promise<void> {
     return this.backend.close();

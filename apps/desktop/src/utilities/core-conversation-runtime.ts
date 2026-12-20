@@ -35,6 +35,7 @@ export function createCoreConversationRuntime(
   });
   const exports = createConversationExportRuntime();
   return {
+    store,
     async close() {
       const results = await Promise.allSettled([
         exports.close(),

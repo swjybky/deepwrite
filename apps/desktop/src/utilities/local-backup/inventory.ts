@@ -36,6 +36,7 @@ import { stripLegacyLongVersionMetadata } from "../long-version-metadata";
 import type { LongProjectRegistry } from "../long-project-registration";
 import { recoverProjectTransaction } from "../project-transaction";
 import { LocalBackupError } from "./errors";
+import { collectCoreExtensionInventory } from "./extensions";
 
 const SKIP_BASENAMES = new Set([
   ".DS_Store",
@@ -789,7 +790,8 @@ export async function discoverExportableProjects(
 }
 
 export async function getLocalBackupInventory(
-  userDataPath: string
+  userDataPath: string,
+  workspaceDirectory?: string
 ): Promise<LocalBackupInventorySnapshot> {
   const { projects } = await discoverExportableProjects(userDataPath, {
     strict: false
@@ -807,6 +809,10 @@ export async function getLocalBackupInventory(
     linkedSkillIds: project.linkedSkillIds,
     ...(project.memberIds ? { memberIds: project.memberIds } : {})
   }));
+  const ext = await collectCoreExtensionInventory({
+    userDataPath,
+    ...(workspaceDirectory ? { workspaceDirectory } : {})
+  });
   const counts = {
     works: items.filter(
       (item) =>
@@ -815,9 +821,16 @@ export async function getLocalBackupInventory(
         item.kind === "mystery-book"
     ).length,
     materials: items.filter((item) => item.kind === "material-library").length,
-    skills: items.filter((item) => item.kind === "skill-library").length
+    skills: items.filter((item) => item.kind === "skill-library").length,
+    ...(ext.presets.length > 0 ? { presets: ext.presets.length } : {}),
+    ...(ext.bundles.length > 0 ? { bundles: ext.bundles.length } : {})
   };
-  return { counts, items };
+  return {
+    counts,
+    items,
+    ...(ext.presets.length > 0 ? { presets: ext.presets } : {}),
+    ...(ext.bundles.length > 0 ? { bundles: ext.bundles } : {})
+  };
 }
 
 export function validateExistingBookSchemaForBackup(book: unknown): void {

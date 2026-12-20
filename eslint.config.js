@@ -79,6 +79,7 @@ const mainFileWriters = [
   "apps/desktop/src/main/desktop-startup.ts",
   "apps/desktop/src/main/export-file-paths.ts",
   "apps/desktop/src/main/image/image-json.ts",
+  "apps/desktop/src/main/local-backup-user-data.ts",
   "apps/desktop/src/main/long-manuscript-export.ts",
   "apps/desktop/src/main/manuscript-markdown.ts",
   "apps/desktop/src/main/marketplace-account-client.ts",

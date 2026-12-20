@@ -169,6 +169,49 @@ button:disabled {
   gap: 8px;
 }
 
+.local-backup-quick-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.local-backup-scope-block {
+  display: grid;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--theme-line-soft);
+}
+
+.local-backup-scope-title {
+  color: var(--text-secondary);
+  font-size: 0.821429rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.local-backup-suboption {
+  padding: 8px 12px 10px 36px;
+  border-top: 1px dashed var(--theme-line-soft);
+  display: grid;
+  gap: 4px;
+}
+
+.local-backup-suboption-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+  font-size: 0.857143rem;
+  cursor: pointer;
+}
+
+.local-backup-suboption-hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.785714rem;
+  line-height: 1.5;
+}
+
 .local-backup-group {
   display: grid;
   gap: 8px;

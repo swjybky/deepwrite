@@ -1,3 +1,5 @@
+import { copyFile, rm, stat } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
 import { parentPort, workerData } from "node:worker_threads";
 import {
   ConversationHistoryBatchSchema,
@@ -187,6 +189,87 @@ async function startWorker(): Promise<void> {
               currentCommandDeadline()?.signal.throwIfAborted();
               result = await releaseCompactionBackup(compactionHandle);
               break;
+            case "exportBackupSnapshot": {
+              if (activeCompaction) await waitForCommand(activeCompaction);
+              while (!swapGate.available) await swapGate.wait();
+              currentCommandDeadline()?.signal.throwIfAborted();
+              const targetPath = (request.payload as { targetPath?: unknown })
+                ?.targetPath;
+              if (typeof targetPath !== "string" || !targetPath.trim()) {
+                throw new Error("Invalid backup snapshot target path.");
+              }
+              await rm(targetPath, { force: true }).catch(() => undefined);
+              database.checkpoint(0);
+              database.database.prepare("VACUUM INTO ?").run(targetPath);
+              const countRow = database.database
+                .prepare("SELECT COUNT(*) AS total FROM sessions")
+                .get() as { total?: number } | undefined;
+              const info = await stat(targetPath);
+              result = {
+                sizeBytes: info.size,
+                sessionCount: Number(countRow?.total ?? 0)
+              };
+              break;
+            }
+            case "replaceFromBackup": {
+              if (activeCompaction) await waitForCommand(activeCompaction);
+              while (!swapGate.available) await swapGate.wait();
+              currentCommandDeadline()?.signal.throwIfAborted();
+              const sourcePath = (request.payload as { sourcePath?: unknown })
+                ?.sourcePath;
+              if (typeof sourcePath !== "string" || !sourcePath.trim()) {
+                throw new Error("Invalid backup source path.");
+              }
+              // Validate the incoming SQLite archive before touching the live DB.
+              const checkDb = new DatabaseSync(sourcePath, { readOnly: true });
+              try {
+                const checkRow = checkDb
+                  .prepare("PRAGMA quick_check(1)")
+                  .get() as { quick_check?: string } | undefined;
+                if (checkRow?.quick_check !== "ok") {
+                  throw new Error("对话历史备份数据库完整性校验失败。");
+                }
+              } finally {
+                checkDb.close();
+              }
+              const backupMain = `${paths.databasePath}.bak-import-${Date.now()}`;
+              let movedOld = false;
+              compactionHandle.closeDatabase();
+              try {
+                try {
+                  await stat(paths.databasePath);
+                  await copyFile(paths.databasePath, backupMain);
+                  movedOld = true;
+                } catch {
+                  // No previous database file existed.
+                }
+                await rm(`${paths.databasePath}-wal`, { force: true }).catch(
+                  () => undefined
+                );
+                await rm(`${paths.databasePath}-shm`, { force: true }).catch(
+                  () => undefined
+                );
+                await copyFile(sourcePath, paths.databasePath);
+                compactionHandle.reopenDatabase();
+                swapGate.finish();
+                result = {
+                  ...(movedOld ? { previousBackupPath: backupMain } : {})
+                };
+              } catch (replaceError) {
+                try {
+                  if (movedOld) {
+                    await copyFile(backupMain, paths.databasePath);
+                  }
+                  compactionHandle.reopenDatabase();
+                } catch {
+                  // Best-effort restore.
+                } finally {
+                  swapGate.finish();
+                }
+                throw replaceError;
+              }
+              break;
+            }
             case "mergeScopes":
               result = database.mergeScopes(
                 ConversationHistoryMergeScopesQuerySchema.parse(request.payload)

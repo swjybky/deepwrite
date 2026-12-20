@@ -2426,6 +2426,8 @@ function registerIpc(): void {
             Boolean(storageSettingsService?.busy) ||
             bookShareController.isBusy(),
           flushRenderer: () => flushWindowState(mainWindow),
+          workspaceDirectory: async () =>
+            (await requireWorkspaceDirectoryStore().list()).path,
           requireSelectedWorkspaceDirectory,
           showItemInFolder: (fullPath) => shell.showItemInFolder(fullPath),
           broadcastResourceChanged: (change) =>
@@ -2435,7 +2437,18 @@ function registerIpc(): void {
                   id: createId("evt_local_backup_changed")
                 })
               )
-            )
+            ),
+          userData: {
+            configurationPath: configurationPath || app.getPath("userData"),
+            userDataPath: app.getPath("userData"),
+            agentTeamConfigStore: requireAgentTeamConfigStore(),
+            modelConfigStore: requireModelConfigStore(),
+            generalSettingsStore: requireGeneralSettingsStore(),
+            appearanceService: requireAppearanceService(),
+            modelUsageStore: requireModelUsageStore(),
+            onGeneralSettingsChanged: (settings) =>
+              syncGeneralSettings(settings)
+          }
         },
         command
       );

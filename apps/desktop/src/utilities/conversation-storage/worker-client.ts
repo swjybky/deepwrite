@@ -264,6 +264,17 @@ export class ConversationStorageWorker implements ConversationHistoryApi {
   releaseCompactionBackup(): Promise<ConversationCompactionStatus> {
     return this.request("releaseCompactionBackup");
   }
+  exportBackupSnapshot(targetPath: string): Promise<{
+    sizeBytes: number;
+    sessionCount: number;
+  }> {
+    return this.request("exportBackupSnapshot", { targetPath });
+  }
+  replaceFromBackup(sourcePath: string): Promise<{
+    previousBackupPath?: string;
+  }> {
+    return this.request("replaceFromBackup", { sourcePath });
+  }
 
   async close(): Promise<void> {
     if (this.closed) return;

@@ -28,7 +28,10 @@ const storage = useStorageSettings({
 const backup = useLocalBackup({
   api: () => deepwriteApi()?.localBackup,
   notifications: uiMessage,
-  confirm: uiConfirm
+  confirm: uiConfirm,
+  onImported: () => {
+    void load();
+  }
 });
 const {
   settings,
@@ -215,15 +218,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="backup.lastImportResult.value" class="local-backup-receipt">
           <span>{{
-            t("importDone", {
-              added: String(backup.lastImportResult.value.added),
-              dup: String(backup.lastImportResult.value.duplicated),
-              rep: String(backup.lastImportResult.value.replaced),
-              skip: String(backup.lastImportResult.value.skipped),
-              dangling: String(
-                backup.lastImportResult.value.danglingBindingsRemoved
-              )
-            })
+            backup.formatImportDoneMessage(backup.lastImportResult.value)
           }}</span>
         </div>
         <div class="storage-actions">
@@ -450,14 +445,21 @@ onBeforeUnmount(() => {
       :open="backup.exportDialogOpen.value"
       :loading="backup.loadingInventory.value"
       :exporting="backup.exporting.value"
+      :has-data="backup.hasExportableData.value"
       :groups="backup.exportGroups.value"
       :selected-keys="backup.selectedExportKeys.value"
+      :include-api-keys="backup.includeApiKeys.value"
       :selected-bytes="backup.selectedExportBytes.value"
       :missing-linked-titles="backup.missingLinkedTitles.value"
       :dependency-labels-for="backup.dependencyLabelsFor"
+      :preset-labels-for-team="backup.presetLabelsForTeam"
       @close="backup.closeExportDialog()"
       @update:selected-keys="backup.selectedExportKeys.value = $event"
+      @update:include-api-keys="backup.includeApiKeys.value = $event"
       @toggle-group="backup.setGroupExportSelection"
+      @select-all="backup.selectAllForExport()"
+      @select-core="backup.selectCoreForExport()"
+      @clear-all="backup.clearAllForExport()"
       @submit="backup.submitExport()"
       @cancel-export="backup.cancelExport()"
     />

@@ -6,8 +6,11 @@ import type {
   LocalBackupExportResult,
   LocalBackupImportPreview,
   LocalBackupImportResult,
+  LocalBackupInventoryBundleItem,
   LocalBackupInventoryItem,
-  LocalBackupInventorySnapshot
+  LocalBackupInventoryPresetItem,
+  LocalBackupInventorySnapshot,
+  LocalBackupInventoryTeamItem
 } from "@deepwrite/contracts";
 import { createScopedTranslator } from "../i18n";
 import { formatError, getErrorCode } from "../i18n/errors";
@@ -22,7 +25,7 @@ export interface UseLocalBackupOptions {
     success(message: string): unknown;
   };
   confirm: (request: UiConfirmRequest) => Promise<boolean>;
-  onImported?: () => void;
+  onImported?: (result: LocalBackupImportResult) => void;
 }
 
 export function useLocalBackup(options: UseLocalBackupOptions) {
@@ -32,6 +35,7 @@ export function useLocalBackup(options: UseLocalBackupOptions) {
   const loadingInventory = ref(false);
   const exportDialogOpen = ref(false);
   const selectedExportKeys = ref<string[]>([]);
+  const includeApiKeys = ref(true);
   const exporting = ref(false);
   const lastExportResult = ref<LocalBackupExportResult | null>(null);
 
@@ -61,9 +65,34 @@ export function useLocalBackup(options: UseLocalBackupOptions) {
     }
     return map;
   });
+  const presetsByKey = computed(
+    () =>
+      new Map(
+        (inventory.value?.presets ?? []).map((preset) => [preset.key, preset])
+      )
+  );
+  const presetsById = computed(
+    () =>
+      new Map(
+        (inventory.value?.presets ?? []).map((preset) => [preset.id, preset])
+      )
+  );
+  const teamsByKey = computed(
+    () =>
+      new Map(
+        (inventory.value?.agentTeams ?? []).map((team) => [team.key, team])
+      )
+  );
+  const bundlesByKey = computed(
+    () =>
+      new Map(
+        (inventory.value?.bundles ?? []).map((bundle) => [bundle.key, bundle])
+      )
+  );
 
   const exportGroups = computed(() => {
     const all = inventory.value?.items ?? [];
+    const bundles = inventory.value?.bundles ?? [];
     return {
       works: all.filter(
         (item) =>
@@ -77,14 +106,56 @@ export function useLocalBackup(options: UseLocalBackupOptions) {
       ),
       skills: all.filter(
         (item) => item.kind === "skill-library" || item.kind === "skill-group"
-      )
+      ),
+      presets: (inventory.value?.presets ??
+        []) as LocalBackupInventoryPresetItem[],
+      agentTeams: (inventory.value?.agentTeams ??
+        []) as LocalBackupInventoryTeamItem[],
+      workspaceBundles: bundles.filter(
+        (bundle) => bundle.scope === "workspace"
+      ) as LocalBackupInventoryBundleItem[],
+      userBundles: bundles.filter(
+        (bundle) => bundle.scope === "user-data"
+      ) as LocalBackupInventoryBundleItem[]
     };
   });
+
+  const hasExportableData = computed(
+    () =>
+      exportGroups.value.works.length > 0 ||
+      exportGroups.value.materials.length > 0 ||
+      exportGroups.value.skills.length > 0 ||
+      exportGroups.value.presets.length > 0 ||
+      exportGroups.value.agentTeams.length > 0 ||
+      exportGroups.value.workspaceBundles.length > 0 ||
+      exportGroups.value.userBundles.length > 0
+  );
+
+  const allExportKeys = computed(() => [
+    ...(inventory.value?.items ?? []).map((item) => item.key),
+    ...(inventory.value?.presets ?? []).map((item) => item.key),
+    ...(inventory.value?.agentTeams ?? []).map((item) => item.key),
+    ...(inventory.value?.bundles ?? []).map((item) => item.key)
+  ]);
+
+  const coreExportKeys = computed(() => [
+    ...(inventory.value?.items ?? []).map((item) => item.key),
+    ...(inventory.value?.presets ?? []).map((item) => item.key),
+    ...(inventory.value?.agentTeams ?? []).map((item) => item.key),
+    ...(inventory.value?.bundles ?? [])
+      .filter((bundle) => bundle.defaultSelected)
+      .map((bundle) => bundle.key)
+  ]);
 
   const selectedExportBytes = computed(() => {
     let total = 0;
     for (const key of selectedExportKeys.value) {
-      total += itemsByKey.value.get(key)?.sizeBytes ?? 0;
+      total +=
+        itemsByKey.value.get(key)?.sizeBytes ??
+        presetsByKey.value.get(key)?.sizeBytes ??
+        teamsByKey.value.get(key)?.sizeBytes ??
+        bundlesByKey.value.get(key)?.sizeBytes ??
+        0;
     }
     return total;
   });
@@ -94,17 +165,31 @@ export function useLocalBackup(options: UseLocalBackupOptions) {
     const missing = new Set<string>();
     for (const key of selectedExportKeys.value) {
       const item = itemsByKey.value.get(key);
-      if (!item) continue;
-      for (const libId of [...item.linkedMaterialIds, ...item.linkedSkillIds]) {
-        const linked = itemsById.value.get(libId);
-        if (linked && !selectedSet.has(linked.key)) {
-          missing.add(linked.title);
+      if (item) {
+        for (const libId of [
+          ...item.linkedMaterialIds,
+          ...item.linkedSkillIds
+        ]) {
+          const linked = itemsById.value.get(libId);
+          if (linked && !selectedSet.has(linked.key)) {
+            missing.add(linked.title);
+          }
         }
+        for (const memberId of item.memberIds ?? []) {
+          const member = itemsById.value.get(memberId);
+          if (member && !selectedSet.has(member.key)) {
+            missing.add(member.title);
+          }
+        }
+        continue;
       }
-      for (const memberId of item.memberIds ?? []) {
-        const member = itemsById.value.get(memberId);
-        if (member && !selectedSet.has(member.key)) {
-          missing.add(member.title);
+      const team = teamsByKey.value.get(key);
+      if (team) {
+        for (const presetId of team.linkedPresetIds) {
+          const preset = presetsById.value.get(presetId);
+          if (preset && !selectedSet.has(preset.key)) {
+            missing.add(preset.title);
+          }
         }
       }
     }
@@ -115,18 +200,34 @@ export function useLocalBackup(options: UseLocalBackupOptions) {
     const preview = importPreview.value;
     if (!preview) return 0;
     const selectedSet = new Set(selectedImportKeys.value);
-    return preview.items.filter(
-      (item) => item.status === "conflict_same_id" && selectedSet.has(item.key)
+    const allEntries = [
+      ...preview.items,
+      ...(preview.presets ?? []),
+      ...(preview.agentTeams ?? []),
+      ...(preview.bundles ?? [])
+    ];
+    return allEntries.filter(
+      (item) =>
+        selectedSet.has(item.key) &&
+        (item.status === "conflict_same_id" ||
+          ("replacesLocal" in item && item.replacesLocal === true))
     ).length;
   });
 
-  const selectableImportKeys = computed(() =>
-    (importPreview.value?.items ?? [])
+  const selectableImportKeys = computed(() => {
+    const preview = importPreview.value;
+    if (!preview) return [];
+    return [
+      ...preview.items,
+      ...(preview.presets ?? []),
+      ...(preview.agentTeams ?? []),
+      ...(preview.bundles ?? [])
+    ]
       .filter(
         (item) => item.status === "new" || item.status === "conflict_same_id"
       )
-      .map((item) => item.key)
-  );
+      .map((item) => item.key);
+  });
 
   const isReplaceDanger = computed(
     () =>
@@ -138,6 +239,18 @@ export function useLocalBackup(options: UseLocalBackupOptions) {
     selectedExportKeys.value = checked
       ? [...new Set([...selectedExportKeys.value, ...keys])]
       : selectedExportKeys.value.filter((key) => !groupSet.has(key));
+  }
+
+  function selectAllForExport(): void {
+    selectedExportKeys.value = [...allExportKeys.value];
+  }
+
+  function selectCoreForExport(): void {
+    selectedExportKeys.value = [...coreExportKeys.value];
+  }
+
+  function clearAllForExport(): void {
+    selectedExportKeys.value = [];
   }
 
   function dependencyLabelsFor(item: LocalBackupInventoryItem): string[] {
@@ -154,6 +267,15 @@ export function useLocalBackup(options: UseLocalBackupOptions) {
     return titles;
   }
 
+  function presetLabelsForTeam(team: LocalBackupInventoryTeamItem): string[] {
+    const titles: string[] = [];
+    for (const id of team.linkedPresetIds) {
+      const found = presetsById.value.get(id);
+      if (found) titles.push(found.title);
+    }
+    return titles;
+  }
+
   async function openExportDialog(): Promise<void> {
     const api = options.api();
     if (!api || busy.value) return;
@@ -162,7 +284,19 @@ export function useLocalBackup(options: UseLocalBackupOptions) {
     try {
       const snapshot = await api.getInventory();
       inventory.value = snapshot;
-      selectedExportKeys.value = snapshot.items.map((item) => item.key);
+      includeApiKeys.value = true;
+      const defaultSelected = [
+        ...snapshot.items.map((item) => item.key),
+        ...(snapshot.presets ?? []).map((item) => item.key),
+        ...(snapshot.agentTeams ?? []).map((item) => item.key),
+        ...(snapshot.bundles ?? [])
+          .filter((bundle) => bundle.defaultSelected)
+          .map((bundle) => bundle.key)
+      ];
+      selectedExportKeys.value =
+        defaultSelected.length > 0
+          ? defaultSelected
+          : (snapshot.bundles ?? []).map((bundle) => bundle.key);
     } catch (error) {
       exportDialogOpen.value = false;
       options.notifications.error(formatError(error, t("loadFailed")));
@@ -183,8 +317,12 @@ export function useLocalBackup(options: UseLocalBackupOptions) {
     }
     exporting.value = true;
     try {
+      const hasModelBundle = selectedExportKeys.value.includes(
+        "bundle:model-configs"
+      );
       const result = await api.exportPackage({
-        selectedKeys: [...selectedExportKeys.value]
+        selectedKeys: [...selectedExportKeys.value],
+        ...(hasModelBundle ? { includeApiKeys: includeApiKeys.value } : {})
       });
       if (!result) return;
       lastExportResult.value = result;
@@ -232,11 +370,42 @@ export function useLocalBackup(options: UseLocalBackupOptions) {
       if (!preview) return;
       importPreview.value = preview;
       conflictPolicy.value = "keep_both";
-      selectedImportKeys.value = preview.items
-        .filter(
-          (item) => item.status === "new" || item.status === "conflict_same_id"
-        )
-        .map((item) => item.key);
+      const coreSelected = [
+        ...preview.items
+          .filter(
+            (item) =>
+              item.status === "new" || item.status === "conflict_same_id"
+          )
+          .map((item) => item.key),
+        ...(preview.presets ?? [])
+          .filter(
+            (item) =>
+              item.status === "new" || item.status === "conflict_same_id"
+          )
+          .map((item) => item.key),
+        ...(preview.agentTeams ?? [])
+          .filter(
+            (item) =>
+              item.status === "new" || item.status === "conflict_same_id"
+          )
+          .map((item) => item.key),
+        ...(preview.bundles ?? [])
+          .filter(
+            (item) =>
+              item.defaultSelected !== false &&
+              (item.status === "new" || item.status === "conflict_same_id")
+          )
+          .map((item) => item.key)
+      ];
+      selectedImportKeys.value =
+        coreSelected.length > 0
+          ? coreSelected
+          : (preview.bundles ?? [])
+              .filter(
+                (item) =>
+                  item.status === "new" || item.status === "conflict_same_id"
+              )
+              .map((item) => item.key);
     } catch (error) {
       options.notifications.error(formatError(error, t("errFailed")));
     } finally {
@@ -251,6 +420,27 @@ export function useLocalBackup(options: UseLocalBackupOptions) {
     if (current) {
       void options.api()?.discardImportPreview(current.previewId);
     }
+  }
+
+  function formatImportDoneMessage(result: LocalBackupImportResult): string {
+    let text = t("importDone", {
+      added: String(result.added),
+      dup: String(result.duplicated),
+      rep: String(result.replaced),
+      skip: String(result.skipped),
+      dangling: String(result.danglingBindingsRemoved)
+    });
+    if (result.apiKeysImported && result.apiKeysImported > 0) {
+      text += t("importApiKeysSummary", {
+        imported: String(result.apiKeysImported)
+      });
+    }
+    if (result.apiKeysSkipped && result.apiKeysSkipped > 0) {
+      text += t("importApiKeysSkippedSummary", {
+        skipped: String(result.apiKeysSkipped)
+      });
+    }
+    return text;
   }
 
   async function submitImport(): Promise<void> {
@@ -287,16 +477,8 @@ export function useLocalBackup(options: UseLocalBackupOptions) {
       });
       importPreview.value = null;
       lastImportResult.value = result;
-      options.notifications.success(
-        t("importDone", {
-          added: String(result.added),
-          dup: String(result.duplicated),
-          rep: String(result.replaced),
-          skip: String(result.skipped),
-          dangling: String(result.danglingBindingsRemoved)
-        })
-      );
-      options.onImported?.();
+      options.notifications.success(formatImportDoneMessage(result));
+      options.onImported?.(result);
     } catch (error) {
       const code = getErrorCode(error);
       if (
@@ -316,6 +498,7 @@ export function useLocalBackup(options: UseLocalBackupOptions) {
     loadingInventory,
     exportDialogOpen,
     selectedExportKeys,
+    includeApiKeys,
     exporting,
     lastExportResult,
     importPreview,
@@ -326,13 +509,19 @@ export function useLocalBackup(options: UseLocalBackupOptions) {
     lastImportResult,
     busy,
     exportGroups,
+    hasExportableData,
     selectedExportBytes,
     missingLinkedTitles,
     selectedImportConflicts,
     selectableImportKeys,
     isReplaceDanger,
     setGroupExportSelection,
+    selectAllForExport,
+    selectCoreForExport,
+    clearAllForExport,
     dependencyLabelsFor,
+    presetLabelsForTeam,
+    formatImportDoneMessage,
     openExportDialog,
     closeExportDialog,
     submitExport,

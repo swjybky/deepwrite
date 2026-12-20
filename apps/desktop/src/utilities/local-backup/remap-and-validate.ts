@@ -15,6 +15,7 @@ import {
   BookProjectManifestSchema,
   CREATIVE_PLOT_STAGE_MAX_COUNT,
   DEFAULT_CREATIVE_PLOT_STAGES,
+  DwPresetSchema,
   LOCAL_BACKUP_FORMAT_VERSION,
   LibraryOrganizationSchema,
   LongProjectManifestSchema,
@@ -36,13 +37,18 @@ import {
   summarizeMysteryBook,
   type BookIdentityRecord,
   type BookProjectManifest,
+  type DwPreset,
   type LibraryOrganization,
+  type LocalBackupBundleId,
   type LocalBackupCoreApplyImportAtPathInput,
   type LocalBackupCorePreviewResult,
   type LocalBackupImportResult,
   type LocalBackupItemKind,
   type LocalBackupManifest,
+  type LocalBackupManifestBundleItem,
   type LocalBackupManifestItem,
+  type LocalBackupManifestPresetItem,
+  type LocalBackupManifestTeamItem,
   type LocalBackupPreviewItem,
   type LocalBackupPreviewStatus,
   type LongLedgerCommitRecord,
@@ -79,6 +85,7 @@ import {
   type StatFsFn
 } from "./disk-space";
 import { LocalBackupError } from "./errors";
+import { previewCoreExtensionArchive } from "./extensions";
 import type { StagedProjectDirectoryOp } from "./import-transaction";
 import {
   backupItemKey,
@@ -164,6 +171,16 @@ export interface ValidatedArchiveBundle {
   manifest: LocalBackupManifest;
   items: ValidatedArchiveItem[];
   byKey: Map<string, ValidatedArchiveItem>;
+  presets?: Array<{
+    meta: LocalBackupManifestPresetItem;
+    preset: DwPreset;
+    bytes: Buffer;
+  }>;
+  teams?: Map<string, { meta: LocalBackupManifestTeamItem; bytes: Buffer }>;
+  bundles?: Map<
+    LocalBackupBundleId,
+    { meta: LocalBackupManifestBundleItem; files: Map<string, Buffer> }
+  >;
 }
 
 export interface ImportedBackupItemOutcome {
@@ -183,6 +200,12 @@ export interface StagedBackupImportPlan {
   expectedRegistryFingerprints: Record<string, string>;
   summary: LocalBackupImportResult;
   importedItems: Record<string, ImportedBackupItemOutcome>;
+  idMaps: {
+    books: Record<string, string>;
+    materials: Record<string, string>;
+    skills: Record<string, string>;
+  };
+  bundle: ValidatedArchiveBundle;
 }
 
 function parseUtf8Json(buffer: Buffer, label: string): unknown {
@@ -542,6 +565,51 @@ export async function readAndValidateBackupArchive(
       filesByKey.set(key, new Map());
     }
 
+    const declaredPresetsByPath = new Map<
+      string,
+      LocalBackupManifestPresetItem
+    >();
+    const presetBytesById = new Map<string, Buffer>();
+    for (const presetMeta of manifest.presets ?? []) {
+      const path = normalizeBackupArchivePath(`presets/${presetMeta.id}.json`);
+      if (declaredPresetsByPath.has(path)) {
+        throw new LocalBackupError(
+          "local_backup.invalid_archive",
+          `备份清单包含重复预设：${presetMeta.id}`
+        );
+      }
+      declaredPresetsByPath.set(path, presetMeta);
+    }
+
+    const declaredTeamsByPath = new Map<string, LocalBackupManifestTeamItem>();
+    const teamBytesById = new Map<string, Buffer>();
+    for (const teamMeta of manifest.agentTeams ?? []) {
+      const path = normalizeBackupArchivePath(`teams/${teamMeta.id}.json`);
+      if (declaredTeamsByPath.has(path)) {
+        throw new LocalBackupError(
+          "local_backup.invalid_archive",
+          `备份清单包含重复团队：${teamMeta.id}`
+        );
+      }
+      declaredTeamsByPath.set(path, teamMeta);
+    }
+
+    const bundleMetaById = new Map<
+      LocalBackupBundleId,
+      LocalBackupManifestBundleItem
+    >();
+    const bundleFilesById = new Map<LocalBackupBundleId, Map<string, Buffer>>();
+    for (const bundleMeta of manifest.bundles ?? []) {
+      if (bundleMetaById.has(bundleMeta.id)) {
+        throw new LocalBackupError(
+          "local_backup.invalid_archive",
+          `备份清单包含重复数据包：${bundleMeta.id}`
+        );
+      }
+      bundleMetaById.set(bundleMeta.id, bundleMeta);
+      bundleFilesById.set(bundleMeta.id, new Map());
+    }
+
     for (const [archiveEntryPath, expectedSha256] of Object.entries(
       manifest.sha256ByPath
     )) {
@@ -552,6 +620,44 @@ export async function readAndValidateBackupArchive(
           `备份包缺少清单声明的文件：${normalized}`
         );
       }
+      const bytes = await archive.readEntry(normalized);
+      if (sha256Hex(bytes) !== expectedSha256) {
+        throw new LocalBackupError(
+          "local_backup.checksum_mismatch",
+          `文件「${normalized}」SHA-256 校验和不匹配，请重新导出后再试。`
+        );
+      }
+
+      const presetMeta = declaredPresetsByPath.get(normalized);
+      if (presetMeta) {
+        presetBytesById.set(presetMeta.id, bytes);
+        continue;
+      }
+
+      const teamMeta = declaredTeamsByPath.get(normalized);
+      if (teamMeta) {
+        teamBytesById.set(teamMeta.id, bytes);
+        continue;
+      }
+
+      if (normalized.startsWith("bundles/")) {
+        const rest = normalized.slice("bundles/".length);
+        const slash = rest.indexOf("/");
+        const candidateId = (
+          slash > 0 ? rest.slice(0, slash) : ""
+        ) as LocalBackupBundleId;
+        const relInBundle = slash > 0 ? rest.slice(slash + 1) : "";
+        const bundleMap = bundleFilesById.get(candidateId);
+        if (!bundleMap || !relInBundle) {
+          throw new LocalBackupError(
+            "local_backup.invalid_archive",
+            `备份包存在未归属任何数据包的文件：${normalized}`
+          );
+        }
+        bundleMap.set(relInBundle, bytes);
+        continue;
+      }
+
       let matchedKey: string | undefined;
       let matchedPrefix = "";
       for (const [prefix, key] of prefixToKey) {
@@ -565,13 +671,6 @@ export async function readAndValidateBackupArchive(
         throw new LocalBackupError(
           "local_backup.invalid_archive",
           `备份包存在未归属任何项目的文件：${normalized}`
-        );
-      }
-      const bytes = await archive.readEntry(normalized);
-      if (sha256Hex(bytes) !== expectedSha256) {
-        throw new LocalBackupError(
-          "local_backup.checksum_mismatch",
-          `文件「${normalized}」SHA-256 校验和不匹配，请重新导出后再试。`
         );
       }
       const relativePath = normalized.slice(matchedPrefix.length);
@@ -610,7 +709,76 @@ export async function readAndValidateBackupArchive(
       byKey.set(key, validated);
     }
 
-    return { manifest, items, byKey };
+    const validatedPresets: ValidatedArchiveBundle["presets"] = [];
+    for (const meta of manifest.presets ?? []) {
+      const bytes = presetBytesById.get(meta.id);
+      if (
+        !bytes ||
+        bytes.byteLength !== meta.sizeBytes ||
+        sha256Hex(bytes) !== meta.hash
+      ) {
+        throw new LocalBackupError(
+          "local_backup.checksum_mismatch",
+          `预设「${meta.name}」校验和或体积不匹配，备份可能已损坏。`
+        );
+      }
+      const parsed = DwPresetSchema.safeParse(
+        parseUtf8Json(bytes, `presets/${meta.id}.json`)
+      );
+      if (!parsed.success || parsed.data.id !== meta.id) {
+        throw new LocalBackupError(
+          "local_backup.invalid_archive",
+          `预设「${meta.name}」格式损坏或标识不匹配。`
+        );
+      }
+      validatedPresets.push({ meta, preset: parsed.data, bytes });
+    }
+
+    const validatedTeams: ValidatedArchiveBundle["teams"] = new Map();
+    for (const meta of manifest.agentTeams ?? []) {
+      const bytes = teamBytesById.get(meta.id);
+      if (
+        !bytes ||
+        bytes.byteLength !== meta.sizeBytes ||
+        sha256Hex(bytes) !== meta.hash
+      ) {
+        throw new LocalBackupError(
+          "local_backup.checksum_mismatch",
+          `智能体团队「${meta.name}」校验和或体积不匹配，备份可能已损坏。`
+        );
+      }
+      validatedTeams.set(meta.id, { meta, bytes });
+    }
+
+    const validatedBundles: ValidatedArchiveBundle["bundles"] = new Map();
+    for (const [bundleId, meta] of bundleMetaById) {
+      const files = bundleFilesById.get(bundleId)!;
+      const computed = computeProjectFilesHash(
+        [...files.entries()].map(([relativePath, bytes]) => ({
+          relativePath,
+          bytes
+        }))
+      );
+      if (
+        computed.hash !== meta.hash ||
+        computed.sizeBytes !== meta.sizeBytes
+      ) {
+        throw new LocalBackupError(
+          "local_backup.checksum_mismatch",
+          `数据包「${bundleId}」校验和或体积不匹配，备份可能已损坏。`
+        );
+      }
+      validatedBundles.set(bundleId, { meta, files });
+    }
+
+    return {
+      manifest,
+      items,
+      byKey,
+      presets: validatedPresets,
+      teams: validatedTeams,
+      bundles: validatedBundles
+    };
   } finally {
     await archive.close();
   }
@@ -1518,29 +1686,65 @@ export async function previewValidatedBackupBundle(
     });
   }
 
-  const requiredDiskBytes = requiredImportDiskBytes(candidateBytes);
+  const extPreview = await previewCoreExtensionArchive({
+    userDataPath: options.userDataPath,
+    workspaceDirectory: options.workspaceDirectory,
+    archivePresets: bundle.presets ?? [],
+    archiveBundles: bundle.bundles ?? new Map()
+  });
+  const archiveTeams = bundle.manifest.agentTeams ?? [];
+  const archiveUserBundles = (bundle.manifest.bundles ?? []).filter(
+    (entry) =>
+      entry.id !== "workspace-analysis-data" &&
+      entry.id !== "conversation-history"
+  );
+  const extraUserBytes =
+    archiveTeams.reduce((sum, item) => sum + item.sizeBytes, 0) +
+    archiveUserBundles.reduce((sum, item) => sum + item.sizeBytes, 0);
+
+  const requiredDiskBytes = requiredImportDiskBytes(
+    candidateBytes + extPreview.candidateBytes + extraUserBytes
+  );
   const availableDiskBytes = await readAvailableDiskBytes(
     options.workspaceDirectory,
     options.statfsImpl
   );
+  const totalBytes =
+    bundle.items.reduce((sum, item) => sum + item.meta.sizeBytes, 0) +
+    (bundle.presets ?? []).reduce((sum, item) => sum + item.meta.sizeBytes, 0) +
+    [...(bundle.bundles?.values() ?? [])].reduce(
+      (sum, item) => sum + item.meta.sizeBytes,
+      0
+    ) +
+    archiveTeams.reduce((sum, item) => sum + item.sizeBytes, 0);
 
   return {
     preview: {
       fileName: basename(options.archivePath),
+      formatVersion: bundle.manifest.formatVersion,
+      ...(bundle.manifest.includesApiKeys ? { includesApiKeys: true } : {}),
       sourcePlatform: bundle.manifest.platform,
       exportedAt: bundle.manifest.exportedAt,
       appVersion: bundle.manifest.appVersion,
-      totalItems: previewItems.length,
-      totalBytes: bundle.items.reduce(
-        (sum, item) => sum + item.meta.sizeBytes,
-        0
-      ),
+      totalItems:
+        previewItems.length +
+        extPreview.presets.length +
+        extPreview.coreBundles.length +
+        archiveTeams.length +
+        archiveUserBundles.length,
+      totalBytes,
       availableDiskBytes,
       requiredDiskBytes,
       diskSpaceSufficient: availableDiskBytes >= requiredDiskBytes,
-      items: previewItems
+      items: previewItems,
+      ...(extPreview.presets.length > 0 ? { presets: extPreview.presets } : {}),
+      ...(extPreview.coreBundles.length > 0
+        ? { bundles: extPreview.coreBundles }
+        : {})
     },
-    localHashes
+    localHashes,
+    ...(archiveTeams.length > 0 ? { archiveTeams } : {}),
+    ...(archiveUserBundles.length > 0 ? { archiveUserBundles } : {})
   };
 }
 
@@ -1676,10 +1880,17 @@ export async function stageValidatedBackupImport(
     );
   }
 
-  const totalSelectedBytes = selectedItems.reduce(
-    (sum, item) => sum + item.meta.sizeBytes,
-    0
-  );
+  const totalSelectedBytes =
+    selectedItems.reduce((sum, item) => sum + item.meta.sizeBytes, 0) +
+    (bundle.presets ?? [])
+      .filter((entry) => selectedSet.has(`dw-preset:${entry.meta.id}`))
+      .reduce((sum, entry) => sum + entry.meta.sizeBytes, 0) +
+    [...(bundle.teams?.values() ?? [])]
+      .filter((entry) => selectedSet.has(`agent-team:${entry.meta.id}`))
+      .reduce((sum, entry) => sum + entry.meta.sizeBytes, 0) +
+    [...(bundle.bundles?.values() ?? [])]
+      .filter((entry) => selectedSet.has(`bundle:${entry.meta.id}`))
+      .reduce((sum, entry) => sum + entry.meta.sizeBytes, 0);
   await assertSufficientDiskSpace({
     targetPath: realWorkspace,
     requiredBytes: requiredImportDiskBytes(totalSelectedBytes),
@@ -2493,6 +2704,18 @@ export async function stageValidatedBackupImport(
       };
     }
 
+    const bookIdMap: Record<string, string> = {};
+    for (const [sourceKey, outcome] of Object.entries(importedItems)) {
+      if (
+        outcome.kind === "book" ||
+        outcome.kind === "long-book" ||
+        outcome.kind === "mystery-book"
+      ) {
+        const sourceId = sourceKey.slice(sourceKey.indexOf(":") + 1);
+        bookIdMap[sourceId] = outcome.id;
+      }
+    }
+
     return {
       batchId,
       stagingRoot,
@@ -2512,7 +2735,13 @@ export async function stageValidatedBackupImport(
         danglingBindingsRemoved,
         warnings
       },
-      importedItems
+      importedItems,
+      idMaps: {
+        books: bookIdMap,
+        materials: Object.fromEntries(matIdMap),
+        skills: Object.fromEntries(skillIdMap)
+      },
+      bundle
     };
   } catch (error: unknown) {
     await rm(stagingRoot, { recursive: true, force: true }).catch(

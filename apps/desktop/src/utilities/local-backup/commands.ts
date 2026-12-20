@@ -13,22 +13,29 @@ import {
   LibraryOrganizationSchema,
   LocalBackupApplyImportInputSchema,
   LocalBackupCoreApplyImportAtPathInputSchema,
+  LocalBackupCoreApplyImportResultSchema,
   LocalBackupCoreCancelExportInputSchema,
   LocalBackupCoreExportAtPathInputSchema,
+  LocalBackupCoreInventoryInputSchema,
   LocalBackupCorePreviewImportAtPathInputSchema,
   LocalBackupCancelExportResultSchema,
   LocalBackupCorePreviewResultSchema,
   LocalBackupExportResultSchema,
-  LocalBackupImportResultSchema,
   LocalBackupInventorySnapshotSchema,
   LocalBackupManifestSchema,
   type CommandResult,
   type LibraryOrganization,
-  type LocalBackupManifestItem
+  type LocalBackupManifestItem,
+  type LocalBackupStagedUserDataInput
 } from "@deepwrite/contracts";
 import { nowIso, toJsonFileText } from "@deepwrite/shared";
 import type { UtilityRuntimeOptions } from "../runtime";
+import type { RendererStateStore } from "../renderer-state-store";
 import { LocalBackupError } from "./errors";
+import {
+  applyCoreExtensionImports,
+  prepareCoreExtensionExport
+} from "./extensions";
 import {
   assertSufficientDiskSpace,
   requiredExportDiskBytes,
@@ -77,6 +84,10 @@ export interface LocalBackupCoreDeps {
   userDataPath: string;
   requireCatalogStore: () => Promise<FolderCatalogStore>;
   longWorkspaceService: Pick<LongWorkspaceService, "store">;
+  rendererStateStore?: Pick<
+    RendererStateStore,
+    "exportBackupSnapshot" | "replaceFromBackup"
+  >;
   statfsImpl?: StatFsFn;
   importHooks?: ImportCommitHooks;
   exportHooks?: ExportSnapshotHooks;
@@ -121,12 +132,23 @@ function sliceLibraryOrganization(
   });
 }
 
+function isExtensionBackupKey(key: string): boolean {
+  return (
+    key.startsWith("dw-preset:") ||
+    key.startsWith("agent-team:") ||
+    key.startsWith("bundle:")
+  );
+}
+
 export async function exportLocalBackupAtPath(options: {
   userDataPath: string;
   targetPath: string;
   selectedKeys: readonly string[];
   appVersion: string;
   platform: "darwin" | "win32" | "linux";
+  workspaceDirectory?: string;
+  stagedUserData?: LocalBackupStagedUserDataInput;
+  rendererStateStore?: Pick<RendererStateStore, "exportBackupSnapshot">;
   signal?: AbortSignal;
   statfsImpl?: StatFsFn;
   exportHooks?: ExportSnapshotHooks;
@@ -135,26 +157,23 @@ export async function exportLocalBackupAtPath(options: {
   itemCount: number;
   archiveBytes: number;
 }> {
-  const onlyKeys = new Set(options.selectedKeys);
-  if (onlyKeys.size === 0) {
+  const allSelectedKeys = new Set(options.selectedKeys);
+  if (allSelectedKeys.size === 0) {
     throw new LocalBackupError(
       "local_backup.operation_failed",
-      "请至少选择一个作品、素材库或技能库进行导出。"
+      "请至少选择一个作品、资料库、预设、团队或配置项进行导出。"
     );
   }
+  const projectKeys = new Set(
+    [...allSelectedKeys].filter((key) => !isExtensionBackupKey(key))
+  );
 
   const preRegHashes = await computeRegistryFingerprints(options.userDataPath);
   const { registries, projects } = await discoverExportableProjects(
     options.userDataPath,
-    { strict: true, onlyKeys }
+    { strict: true, onlyKeys: projectKeys }
   );
-  if (projects.length === 0) {
-    throw new LocalBackupError(
-      "local_backup.inconsistent_project",
-      "未找到可导出的有效项目，请刷新列表后重试。"
-    );
-  }
-  const missingKey = [...onlyKeys].find(
+  const missingKey = [...projectKeys].find(
     (key) => !projects.some((project) => project.key === key)
   );
   if (missingKey) {
@@ -164,176 +183,226 @@ export async function exportLocalBackupAtPath(options: {
     );
   }
 
-  const totalRawBytes = projects.reduce((sum, item) => sum + item.rawBytes, 0);
-  await assertSufficientDiskSpace({
-    targetPath: options.targetPath,
-    requiredBytes: requiredExportDiskBytes(totalRawBytes),
-    purpose: "export",
-    ...(options.statfsImpl ? { statfsImpl: options.statfsImpl } : {})
+  const ext = await prepareCoreExtensionExport({
+    userDataPath: options.userDataPath,
+    ...(options.workspaceDirectory
+      ? { workspaceDirectory: options.workspaceDirectory }
+      : {}),
+    selectedKeys: allSelectedKeys,
+    ...(options.stagedUserData
+      ? { stagedUserData: options.stagedUserData }
+      : {}),
+    ...(options.rendererStateStore
+      ? { rendererStateStore: options.rendererStateStore }
+      : {}),
+    ...(options.signal ? { signal: options.signal } : {})
   });
 
-  const manifestItems: LocalBackupManifestItem[] = [];
-  const archiveEntries: BackupArchiveWriteEntry[] = [];
-  const itemFileMeta = new Map<string, string[]>();
-  const capturedProjectFiles: Array<{
-    project: (typeof projects)[number];
-    filesMap: Map<string, Buffer>;
-    hash: string;
-    meta: LocalBackupManifestItem;
-  }> = [];
-
-  for (
-    let projectIndex = 0;
-    projectIndex < projects.length;
-    projectIndex += 1
-  ) {
-    const project = projects[projectIndex]!;
-    if (options.signal?.aborted) {
-      throw new LocalBackupError("local_backup.canceled", "已取消导出备份包。");
+  try {
+    const totalExportableCount =
+      projects.length +
+      ext.manifestPresets.length +
+      ext.manifestTeams.length +
+      ext.manifestBundles.length;
+    if (totalExportableCount === 0) {
+      throw new LocalBackupError(
+        "local_backup.inconsistent_project",
+        "未找到可导出的有效项目或配置，请刷新列表后重试。"
+      );
     }
-    await options.exportHooks?.beforeReadProject?.(projectIndex, project.key);
-    const prefix = backupItemArchivePrefix(project.kind, project.id);
-    const digests: Array<{
-      relativePath: string;
-      sizeBytes: number;
-      sha256: string;
+
+    const totalRawBytes =
+      projects.reduce((sum, item) => sum + item.rawBytes, 0) + ext.rawBytes;
+    await assertSufficientDiskSpace({
+      targetPath: options.targetPath,
+      requiredBytes: requiredExportDiskBytes(totalRawBytes),
+      purpose: "export",
+      ...(options.statfsImpl ? { statfsImpl: options.statfsImpl } : {})
+    });
+
+    const manifestItems: LocalBackupManifestItem[] = [];
+    const archiveEntries: BackupArchiveWriteEntry[] = [...ext.entries];
+    const itemFileMeta = new Map<string, string[]>();
+    const capturedProjectFiles: Array<{
+      project: (typeof projects)[number];
+      filesMap: Map<string, Buffer>;
+      hash: string;
+      meta: LocalBackupManifestItem;
     }> = [];
-    const filesMap = new Map<string, Buffer>();
-    for (const entry of project.files) {
-      let bytes: Buffer;
+
+    for (
+      let projectIndex = 0;
+      projectIndex < projects.length;
+      projectIndex += 1
+    ) {
+      const project = projects[projectIndex]!;
+      if (options.signal?.aborted) {
+        throw new LocalBackupError(
+          "local_backup.canceled",
+          "已取消导出备份包。"
+        );
+      }
+      await options.exportHooks?.beforeReadProject?.(projectIndex, project.key);
+      const prefix = backupItemArchivePrefix(project.kind, project.id);
+      const digests: Array<{
+        relativePath: string;
+        sizeBytes: number;
+        sha256: string;
+      }> = [];
+      const filesMap = new Map<string, Buffer>();
+      for (const entry of project.files) {
+        let bytes: Buffer;
+        try {
+          bytes = await readFile(entry.fullPath);
+        } catch (error: unknown) {
+          if (isNodeError(error, "ENOENT")) {
+            throw new LocalBackupError(
+              "local_backup.target_changed",
+              `导出过程中项目「${project.title}」文件发生变化，已中止导出，请重试。`
+            );
+          }
+          throw error;
+        }
+        const sha256 = sha256Hex(bytes);
+        digests.push({
+          relativePath: entry.relativePath,
+          sizeBytes: bytes.byteLength,
+          sha256
+        });
+        filesMap.set(entry.relativePath, bytes);
+        const archivePath = `${prefix}${entry.relativePath}`;
+        itemFileMeta.set(archivePath, [project.key, entry.relativePath]);
+        archiveEntries.push({
+          archivePath,
+          readBytes: async () => bytes,
+          sha256
+        });
+      }
+      const computed = computeProjectHashFromDigests(digests);
+      const meta: LocalBackupManifestItem = {
+        kind: project.kind,
+        id: project.id,
+        title: project.title,
+        ...(project.workSubtype ? { workSubtype: project.workSubtype } : {}),
+        ...(project.isUnbound ? { isUnbound: true } : {}),
+        sizeBytes: computed.sizeBytes,
+        hash: computed.hash
+      };
+      manifestItems.push(meta);
+      capturedProjectFiles.push({
+        project,
+        filesMap,
+        hash: computed.hash,
+        meta
+      });
+    }
+
+    await options.exportHooks?.afterSnapshotCaptured?.();
+
+    // Consistency gate: validate captured in-memory structure and verify neither
+    // registries nor any selected project directory changed on disk mid-snapshot.
+    for (const captured of capturedProjectFiles) {
       try {
-        bytes = await readFile(entry.fullPath);
+        validateItemPayload(captured.meta, captured.filesMap);
       } catch (error: unknown) {
-        if (isNodeError(error, "ENOENT")) {
+        if (error instanceof LocalBackupError) {
           throw new LocalBackupError(
-            "local_backup.target_changed",
-            `导出过程中项目「${project.title}」文件发生变化，已中止导出，请重试。`
+            "local_backup.inconsistent_project",
+            `作品或资料库「${captured.project.title}」导出前校验失败：${error.message}`
           );
         }
         throw error;
       }
-      const sha256 = sha256Hex(bytes);
-      digests.push({
-        relativePath: entry.relativePath,
-        sizeBytes: bytes.byteLength,
-        sha256
-      });
-      filesMap.set(entry.relativePath, bytes);
-      const archivePath = `${prefix}${entry.relativePath}`;
-      itemFileMeta.set(archivePath, [project.key, entry.relativePath]);
-      archiveEntries.push({
-        archivePath,
-        readBytes: async () => bytes,
-        sha256
-      });
     }
-    const computed = computeProjectHashFromDigests(digests);
-    const meta: LocalBackupManifestItem = {
-      kind: project.kind,
-      id: project.id,
-      title: project.title,
-      ...(project.workSubtype ? { workSubtype: project.workSubtype } : {}),
-      ...(project.isUnbound ? { isUnbound: true } : {}),
-      sizeBytes: computed.sizeBytes,
-      hash: computed.hash
-    };
-    manifestItems.push(meta);
-    capturedProjectFiles.push({
-      project,
-      filesMap,
-      hash: computed.hash,
-      meta
+    const postRegHashes = await computeRegistryFingerprints(
+      options.userDataPath
+    );
+    for (const [key, value] of Object.entries(preRegHashes)) {
+      if (postRegHashes[key] !== value) {
+        throw new LocalBackupError(
+          "local_backup.target_changed",
+          "导出过程中注册表发生变化，已中止导出以保证备份快照一致，请重试。"
+        );
+      }
+    }
+    const realRoots = await collectRegisteredRealRoots(registries);
+    for (const captured of capturedProjectFiles) {
+      try {
+        const unchanged = await verifyProjectDirectoryMatchesCapture(
+          captured.project.projectDirectory,
+          captured.project.files,
+          captured.hash,
+          realRoots
+        );
+        if (!unchanged) {
+          throw new LocalBackupError(
+            "local_backup.target_changed",
+            `导出过程中项目「${captured.project.title}」内容发生变化，已中止导出以保证备份快照一致，请重试。`
+          );
+        }
+      } catch (error: unknown) {
+        if (error instanceof LocalBackupError) throw error;
+        if (isNodeError(error, "ENOENT")) {
+          throw new LocalBackupError(
+            "local_backup.target_changed",
+            `导出过程中项目「${captured.project.title}」目录发生变动，已中止导出，请重试。`
+          );
+        }
+        throw error;
+      }
+    }
+
+    const selectedUnboundIds = new Set(
+      projects
+        .filter((project) => project.isUnbound)
+        .map((project) => project.id)
+    );
+    const slicedOrg = sliceLibraryOrganization(
+      registries.catalog.libraryOrganization,
+      new Set(projects.map((project) => project.key)),
+      selectedUnboundIds
+    );
+
+    const { archiveBytes } = await writeBackupZipArchive({
+      targetPath: options.targetPath,
+      entries: archiveEntries,
+      manifestEntryName: BACKUP_MANIFEST_FILENAME,
+      ...(options.signal ? { signal: options.signal } : {}),
+      buildManifest: (sha256ByPath) => {
+        const manifest = LocalBackupManifestSchema.parse({
+          formatVersion: LOCAL_BACKUP_FORMAT_VERSION,
+          minAppVersion: LOCAL_BACKUP_MIN_APP_VERSION,
+          appVersion: options.appVersion,
+          exportedAt: nowIso(),
+          platform: options.platform,
+          creativePlotStages: registries.catalog.creativePlotStages,
+          ...(slicedOrg ? { libraryOrganization: slicedOrg } : {}),
+          items: manifestItems,
+          ...(ext.manifestPresets.length > 0
+            ? { presets: ext.manifestPresets }
+            : {}),
+          ...(ext.manifestTeams.length > 0
+            ? { agentTeams: ext.manifestTeams }
+            : {}),
+          ...(ext.teamState ? { teamState: ext.teamState } : {}),
+          ...(ext.manifestBundles.length > 0
+            ? { bundles: ext.manifestBundles }
+            : {}),
+          ...(ext.includesApiKeys ? { includesApiKeys: true } : {}),
+          sha256ByPath
+        });
+        return Buffer.from(toJsonFileText(manifest), "utf8");
+      }
     });
+
+    return {
+      filePath: options.targetPath,
+      itemCount: totalExportableCount,
+      archiveBytes
+    };
+  } finally {
+    await ext.cleanup();
   }
-
-  await options.exportHooks?.afterSnapshotCaptured?.();
-
-  // Consistency gate: validate captured in-memory structure and verify neither
-  // registries nor any selected project directory changed on disk mid-snapshot.
-  for (const captured of capturedProjectFiles) {
-    try {
-      validateItemPayload(captured.meta, captured.filesMap);
-    } catch (error: unknown) {
-      if (error instanceof LocalBackupError) {
-        throw new LocalBackupError(
-          "local_backup.inconsistent_project",
-          `作品或资料库「${captured.project.title}」导出前校验失败：${error.message}`
-        );
-      }
-      throw error;
-    }
-  }
-  const postRegHashes = await computeRegistryFingerprints(options.userDataPath);
-  for (const [key, value] of Object.entries(preRegHashes)) {
-    if (postRegHashes[key] !== value) {
-      throw new LocalBackupError(
-        "local_backup.target_changed",
-        "导出过程中注册表发生变化，已中止导出以保证备份快照一致，请重试。"
-      );
-    }
-  }
-  const realRoots = await collectRegisteredRealRoots(registries);
-  for (const captured of capturedProjectFiles) {
-    try {
-      const unchanged = await verifyProjectDirectoryMatchesCapture(
-        captured.project.projectDirectory,
-        captured.project.files,
-        captured.hash,
-        realRoots
-      );
-      if (!unchanged) {
-        throw new LocalBackupError(
-          "local_backup.target_changed",
-          `导出过程中项目「${captured.project.title}」内容发生变化，已中止导出以保证备份快照一致，请重试。`
-        );
-      }
-    } catch (error: unknown) {
-      if (error instanceof LocalBackupError) throw error;
-      if (isNodeError(error, "ENOENT")) {
-        throw new LocalBackupError(
-          "local_backup.target_changed",
-          `导出过程中项目「${captured.project.title}」目录发生变动，已中止导出，请重试。`
-        );
-      }
-      throw error;
-    }
-  }
-
-  const selectedUnboundIds = new Set(
-    projects.filter((project) => project.isUnbound).map((project) => project.id)
-  );
-  const slicedOrg = sliceLibraryOrganization(
-    registries.catalog.libraryOrganization,
-    new Set(projects.map((project) => project.key)),
-    selectedUnboundIds
-  );
-
-  const { archiveBytes } = await writeBackupZipArchive({
-    targetPath: options.targetPath,
-    entries: archiveEntries,
-    manifestEntryName: BACKUP_MANIFEST_FILENAME,
-    ...(options.signal ? { signal: options.signal } : {}),
-    buildManifest: (sha256ByPath) => {
-      const manifest = LocalBackupManifestSchema.parse({
-        formatVersion: LOCAL_BACKUP_FORMAT_VERSION,
-        minAppVersion: LOCAL_BACKUP_MIN_APP_VERSION,
-        appVersion: options.appVersion,
-        exportedAt: nowIso(),
-        platform: options.platform,
-        creativePlotStages: registries.catalog.creativePlotStages,
-        ...(slicedOrg ? { libraryOrganization: slicedOrg } : {}),
-        items: manifestItems,
-        sha256ByPath
-      });
-      return Buffer.from(toJsonFileText(manifest), "utf8");
-    }
-  });
-
-  return {
-    filePath: options.targetPath,
-    itemCount: manifestItems.length,
-    archiveBytes
-  };
 }
 
 export function withLocalBackupCommands(
@@ -419,8 +488,14 @@ export function withLocalBackupCommands(
     try {
       switch (command.type) {
         case "localBackup.coreInventory": {
+          const payload = LocalBackupCoreInventoryInputSchema.parse(
+            command.payload ?? {}
+          );
           const snapshot = await runExclusive(() =>
-            getLocalBackupInventory(deps.userDataPath)
+            getLocalBackupInventory(
+              deps.userDataPath,
+              payload.workspaceDirectory
+            )
           );
           return {
             status: "accepted",
@@ -443,6 +518,15 @@ export function withLocalBackupCommands(
                 selectedKeys: payload.selectedKeys,
                 appVersion: payload.appVersion,
                 platform: payload.platform,
+                ...(payload.workspaceDirectory
+                  ? { workspaceDirectory: payload.workspaceDirectory }
+                  : {}),
+                ...(payload.stagedUserData
+                  ? { stagedUserData: payload.stagedUserData }
+                  : {}),
+                ...(deps.rendererStateStore
+                  ? { rendererStateStore: deps.rendererStateStore }
+                  : {}),
                 signal: controller.signal,
                 ...(deps.statfsImpl ? { statfsImpl: deps.statfsImpl } : {}),
                 ...(deps.exportHooks ? { exportHooks: deps.exportHooks } : {})
@@ -516,12 +600,54 @@ export function withLocalBackupCommands(
               ...(deps.importHooks ? { hooks: deps.importHooks } : {})
             });
             deps.longWorkspaceService.store.clearReadCaches();
-            return plan.summary;
+
+            const extResult = await applyCoreExtensionImports({
+              userDataPath: deps.userDataPath,
+              workspaceDirectory: payload.workspaceDirectory,
+              selectedKeys: new Set(payload.selectedKeys),
+              conflictPolicy: payload.conflictPolicy,
+              archivePresets: plan.bundle.presets ?? [],
+              archiveTeams: plan.bundle.teams ?? new Map(),
+              archiveBundles: plan.bundle.bundles ?? new Map(),
+              ...(payload.extractUserDataToDir
+                ? { extractUserDataToDir: payload.extractUserDataToDir }
+                : {}),
+              ...(deps.rendererStateStore
+                ? { rendererStateStore: deps.rendererStateStore }
+                : {})
+            });
+
+            return {
+              added: plan.summary.added + extResult.added,
+              duplicated: plan.summary.duplicated + extResult.duplicated,
+              replaced: plan.summary.replaced + extResult.replaced,
+              skipped: plan.summary.skipped + extResult.skipped,
+              danglingBindingsRemoved: plan.summary.danglingBindingsRemoved,
+              warnings: [...plan.summary.warnings, ...extResult.warnings],
+              ...(extResult.importedCoreBundles.length > 0
+                ? { importedBundles: extResult.importedCoreBundles }
+                : {}),
+              idMaps: {
+                books: plan.idMaps.books,
+                materials: plan.idMaps.materials,
+                skills: plan.idMaps.skills,
+                presets: extResult.presetIdMap
+              },
+              ...(plan.bundle.manifest.teamState
+                ? { teamState: plan.bundle.manifest.teamState }
+                : {}),
+              ...(extResult.extractedTeams.length > 0
+                ? { extractedTeams: extResult.extractedTeams }
+                : {}),
+              ...(extResult.extractedUserBundles.length > 0
+                ? { extractedUserBundles: extResult.extractedUserBundles }
+                : {})
+            };
           });
           return {
             status: "accepted",
             requestId: command.id,
-            payload: LocalBackupImportResultSchema.parse(imported)
+            payload: LocalBackupCoreApplyImportResultSchema.parse(imported)
           };
         }
 
