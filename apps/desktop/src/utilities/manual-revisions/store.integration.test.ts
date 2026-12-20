@@ -213,6 +213,19 @@ describe("manual revision files", () => {
       updatedAt: expect.any(String)
     });
     expect(await store.readExperience(book)).toEqual(experience);
+    // A proposal based on an older version must not replace newer content.
+    const newer = await store.writeExperience({
+      ...book,
+      content: "# 作者新写\n",
+      expectedUpdatedAt: experience.updatedAt!
+    });
+    expect(newer.updatedAt).not.toBe(experience.updatedAt);
+    for (const expectedUpdatedAt of [experience.updatedAt!, null])
+      await expect(
+        store.writeExperience({ ...book, content: "旧提案", expectedUpdatedAt })
+      ).rejects.toMatchObject({ code: "manual_revisions.experience_conflict" });
+    expect(await store.readExperience(book)).toEqual(newer);
+    await store.writeExperience({ ...book, content });
     expect(await store.list(book)).toEqual([saved]);
     expect(safeSyncFile("manual-revisions/mr_20261215T120000_ab12cd.md")).toBe(
       true

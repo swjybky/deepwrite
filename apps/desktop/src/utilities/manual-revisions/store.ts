@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readdir } from "node:fs/promises";
+import { readdir, utimes } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { gzip, gunzip } from "node:zlib";
@@ -449,8 +449,25 @@ export class ManualRevisionStore implements ManualRevisionsApi {
         await revisionDirectory(root, "formal", true),
         MANUAL_REVISION_EXPERIENCE_FILE_NAME
       );
+      const before = (await experience(root, book)).updatedAt;
+      if (
+        input.expectedUpdatedAt !== undefined &&
+        (before ?? null) !== input.expectedUpdatedAt
+      )
+        throw new ManualRevisionError(
+          "manual_revisions.experience_conflict",
+          "本书沉淀经验已在提案后被修改，未覆盖新内容。"
+        );
       await writeAtomic(path, input.content);
-      return experience(root, book);
+      const written = await experience(root, book);
+      // updatedAt is the version token; two writes in one millisecond must
+      // still yield different versions.
+      if (before && written.updatedAt === before) {
+        const bumped = new Date(Date.parse(before) + 1);
+        await utimes(path, bumped, bumped);
+        return experience(root, book);
+      }
+      return written;
     });
   }
 }

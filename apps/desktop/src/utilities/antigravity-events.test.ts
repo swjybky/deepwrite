@@ -105,6 +105,38 @@ describe("Antigravity ACP updates", () => {
     });
   });
 
+  it("publishes a graph proposal before its review ends and ignores the late completion", () => {
+    const { map, output } = events();
+    map.start();
+    const tool = {
+      toolCallId: "call_graph",
+      name: "mcp_deepwrite_graph_propose_network",
+      kind: "other",
+      rawInput: { kind: "character_relation" }
+    };
+    const details = {
+      kind: "work-graph-patch-proposal",
+      graphKind: "character_relation"
+    } as unknown as Parameters<typeof map.toolResult>[2];
+    map.update({ sessionUpdate: "tool_call", ...tool });
+    map.toolResult("call_graph", "等待审批", details);
+    const completed = () =>
+      output.filter(({ type }) => type === "agent.tool_completed");
+    expect(completed()).toHaveLength(1);
+    expect(completed()[0]?.payload).toMatchObject({
+      toolCallId: "call_graph",
+      toolName: "graph_propose_network",
+      isError: false,
+      details
+    });
+    map.update({
+      sessionUpdate: "tool_call_update",
+      ...tool,
+      status: "completed"
+    });
+    expect(completed()).toHaveLength(1);
+  });
+
   it("keeps unusual native tool updates within the event contract", () => {
     const { map, output } = events();
     map.start();

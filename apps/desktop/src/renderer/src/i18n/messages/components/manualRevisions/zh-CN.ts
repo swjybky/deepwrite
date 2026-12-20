@@ -76,6 +76,8 @@ export default {
   unavailable: "当前文档不可用",
   loadFailed: "读取手搓记录或沉淀经验失败，请重试。",
   writeFailed: "操作失败，请重试。",
+  experienceChanged:
+    "本书沉淀经验在提案后已被修改，未覆盖新内容。请让智能体基于最新经验重新合并。",
   chatFailed: "打开对话失败，请从历史记录重试。",
   changed: "正文已变化，请取消后重新核对改动。",
   saved: "已保存手搓记录"

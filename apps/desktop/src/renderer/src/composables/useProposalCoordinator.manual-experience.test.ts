@@ -106,7 +106,8 @@ describe("manual revision experience proposal", () => {
     expect(f.writeExperience).toHaveBeenCalledWith({
       workspace: "short",
       bookId: BOOK_ID,
-      content: "Edited"
+      content: "Edited",
+      expectedUpdatedAt: NOW
     });
     expect(f.updateMeta).toHaveBeenCalledTimes(2);
     expect(f.updateMeta).toHaveBeenCalledWith({
@@ -126,6 +127,32 @@ describe("manual revision experience proposal", () => {
     expect(f.refreshBookData).toHaveBeenCalledOnce();
     expect(f.library).not.toHaveBeenCalled();
     expect(f.saveDocument).not.toHaveBeenCalled();
+  });
+  it("keeps newer experience when it changed after the proposal", async () => {
+    const f = setup();
+    f.writeExperience.mockRejectedValueOnce({
+      code: "manual_revisions.experience_conflict",
+      message: "changed"
+    });
+    f.coordinator.stageManualExperienceProposal(f.event);
+    await f.coordinator.reviewAgentEdit({
+      runId: RUN_ID,
+      proposalId: f.proposal().id,
+      decision: "accept"
+    });
+    await f.coordinator.drain();
+    expect(f.proposal().status).toBe("conflict");
+    expect(f.updateMeta).not.toHaveBeenCalled();
+    expect(f.refreshBookData).not.toHaveBeenCalled();
+  });
+  it("expects no file when the proposal was based on none", async () => {
+    const f = setup("auto-approve");
+    delete f.event.payload.baseUpdatedAt;
+    f.coordinator.stageManualExperienceProposal(f.event);
+    await f.coordinator.drain();
+    expect(f.writeExperience).toHaveBeenCalledWith(
+      expect.objectContaining({ expectedUpdatedAt: null })
+    );
   });
   it.each(["request-approval", "auto-approve"] as const)(
     "auto accepts once under %s with an explicit or frozen approval",

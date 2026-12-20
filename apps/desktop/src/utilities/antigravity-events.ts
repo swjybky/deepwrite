@@ -754,6 +754,11 @@ export function createAntigravityEvents(
       if (activeTools.has(toolCallId)) {
         toolResults.set(toolCallId, summary);
         if (details) toolDetails.set(toolCallId, details);
+        // The review card is built from this completion, while the SDK call
+        // stays open until the review ends. Publish it before the approval
+        // request; the later native completion is dropped by toolCallId.
+        if (details?.kind === "work-graph-patch-proposal")
+          toolCompleted(toolCallId, summary, false);
         return;
       }
       for (const tracked of allSubagents) {

@@ -4,6 +4,7 @@ import {
   type ManualRevisionExperienceProposalEventEnvelope
 } from "@deepwrite/contracts/renderer";
 import { createScopedTranslator } from "../../i18n";
+import { getErrorCode } from "../../i18n/errors";
 import type { AgentEditProposal } from "../../types/conversation";
 import { buildAgentTextDiff } from "../../utils/agentTextDiff";
 import { redactStorageReferences } from "../../utils/manualRevisionPrompt";
@@ -87,15 +88,29 @@ export async function acceptManualExperience(
 ) {
   const target = proposal.manualRevisionExperienceTarget;
   if (!target) return;
-  const { bookId, workspace, sourceRecordIds } = target;
+  const { bookId, workspace, sourceRecordIds, baseUpdatedAt } = target;
   const book = { bookId, workspace };
   const { runId, id, proposedText } = proposal;
   const sessionId = conversation.sessionId.value;
   const api = context.api()?.manualRevisions;
   try {
     if (!api || proposedText === undefined) throw new Error();
-    await api.writeExperience({ ...book, content: proposedText });
-  } catch {
+    // The tool records baseUpdatedAt whenever the file existed, so its
+    // absence means the proposal was made against no file.
+    await api.writeExperience({
+      ...book,
+      content: proposedText,
+      expectedUpdatedAt: baseUpdatedAt ?? null
+    });
+  } catch (error) {
+    if (getErrorCode(error) === "manual_revisions.experience_conflict") {
+      conversation.updateEditProposal(runId, id, {
+        status: "conflict",
+        statusMessage: t("experienceChanged")
+      });
+      context.notifications.error(t("experienceChanged"));
+      return;
+    }
     conversation.updateEditProposal(runId, id, {
       status: "error",
       statusMessage: t("writeFailed")

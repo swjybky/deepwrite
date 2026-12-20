@@ -80,6 +80,8 @@ export default {
   unavailable: "Document unavailable",
   loadFailed: "Could not load records or experience. Try again.",
   writeFailed: "Could not complete the action. Try again.",
+  experienceChanged:
+    "Distilled Experience changed after this proposal, so it was not overwritten. Ask the agent to merge again from the latest version.",
   chatFailed: "Could not open chat. Try again from revision history.",
   changed: "The document changed. Cancel and review the changes again.",
   saved: "Revision record saved"

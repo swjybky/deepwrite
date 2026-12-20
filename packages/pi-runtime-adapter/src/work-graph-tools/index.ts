@@ -62,6 +62,9 @@ export function buildWorkGraphTools({
 }): AgentTool[] {
   const en = promptLocale === "en-US";
   const observedCursors = new Map<string, WorkGraphSourceCursor>();
+  // Last graph version this run showed to the model. A patch compiled from
+  // an older read must not land on top of edits saved since.
+  const seenVersions = new Map<string, string>();
   const defaultTitles: Record<WorkGraphKind, string> = {
     character_relation: en ? "Character Graph" : "人物关系图",
     faction_relation: en ? "Faction Graph" : "势力关系图",
@@ -114,6 +117,17 @@ export function buildWorkGraphTools({
     locationZones?: ReadonlyMap<string, GeoMapZone> | undefined;
     signal?: AbortSignal | undefined;
   }) {
+    if (existing && seenVersions.get(existing.id) !== existing.updatedAt) {
+      return result(
+        seenVersions.has(existing.id)
+          ? en
+            ? "Not submitted: this graph changed after you read it. Call graph_read again, merge with the current content, then resubmit."
+            : "未提交：读取后图谱已被修改。请重新调用 graph_read，基于当前内容合并后再提交。"
+          : en
+            ? "Not submitted: read this graph with graph_read first, then submit changes based on its current content."
+            : "未提交：请先用 graph_read 读取该图谱，再基于当前内容提交修改。"
+      );
+    }
     const title =
       existing?.title ?? (titleInput?.trim() || defaultTitles[kind]);
     const metadata = {
@@ -190,6 +204,7 @@ export function buildWorkGraphTools({
       },
       signal
     );
+    seenVersions.set(graphId, committed.document.updatedAt);
     const summaryLines = en ? committed.summaryLines : preview.summaryLines;
     return result([en ? "Applied" : "已应用", ...summaryLines].join("\n"), {
       ...common,
@@ -222,6 +237,7 @@ export function buildWorkGraphTools({
     parameters: readParams,
     execute: async (_id, params, signal) => {
       const doc = await lookup(params, signal);
+      if (doc) seenVersions.set(doc.id, doc.updatedAt);
       const include = new Set(params.include ?? []);
       const scenes =
         book.projectType === "script" &&

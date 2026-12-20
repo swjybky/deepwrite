@@ -255,7 +255,15 @@ export const ManualRevisionInputs = {
   }),
   delete: recordInput,
   readExperience: z.strictObject(book),
-  writeExperience: z.strictObject({ ...book, content: z.string() })
+  writeExperience: z.strictObject({
+    ...book,
+    content: z.string(),
+    /**
+     * Version the write was based on: the `updatedAt` read back, or null when
+     * the file did not exist. Omit to overwrite unconditionally.
+     */
+    expectedUpdatedAt: z.iso.datetime().nullable().optional()
+  })
 };
 export const ManualRevisionResults = {
   getActive: ManualRevisionActiveResultSchema,

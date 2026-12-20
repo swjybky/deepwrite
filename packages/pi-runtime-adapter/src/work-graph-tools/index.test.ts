@@ -54,8 +54,12 @@ function setup(
   );
   const apply = vi.fn(async ({ patch }: { patch: WorkGraphPatch }) => {
     const result = applyWorkGraphPatch(live!, patch);
-    live = result.document;
-    return result;
+    // Like the store, every applied patch yields a new version.
+    live = {
+      ...result.document,
+      updatedAt: new Date(Date.parse(live!.updatedAt) + 1000).toISOString()
+    };
+    return { ...result, document: live };
   });
   const changedSources = changedResult
     ? vi.fn(async () => changedResult)
@@ -296,6 +300,7 @@ it("attaches expectedUpdatedAt and sourceCursor to proposals for existing graphs
     evidence: "ch-2\nUpdated chapter",
     sourceCursor: cursor
   });
+  await call("graph_read", { graph_id: doc.id });
   const result = await call("graph_propose_network", {
     graph_id: doc.id,
     summary: "Add Y",
@@ -341,6 +346,7 @@ it("upserts existing network nodes while preserving pins and respecting suppress
   const doc = documentFor(network());
   doc.suppressedKeys = [nodeSuppressionKey(node("X"))];
   const { create, call, live } = setup("auto-approve", doc);
+  await call("graph_read", { kind: "character_relation" });
   const { details } = await call("graph_propose_network", {
     kind: "character_relation",
     summary: "Cast",
@@ -357,6 +363,40 @@ it("upserts existing network nodes while preserving pins and respecting suppress
     position: node("A", true).position
   });
   expect(payload.nodes.map((n) => n.label)).not.toContain("X");
+});
+
+it("never lands a patch compiled from a stale or missing read on newer graph edits", async () => {
+  const doc = documentFor(network());
+  const { apply, call, live } = setup("auto-approve", doc);
+  const propose = (summary: string) =>
+    call("graph_propose_network", {
+      graph_id: doc.id,
+      summary,
+      nodes: [{ label: "A", summary }]
+    });
+
+  const unread = await propose("Agent draft");
+  expect(unread.details).toBeUndefined();
+  expect(JSON.stringify(unread.content)).toContain("graph_read");
+
+  await call("graph_read", { graph_id: doc.id });
+  // The author saves a newer summary after the agent's read.
+  doc.updatedAt = new Date(Date.parse(doc.updatedAt) + 60_000).toISOString();
+  const stale = await propose("Agent draft");
+  expect(stale.details).toBeUndefined();
+  expect(JSON.stringify(stale.content)).toContain("changed after you read");
+  expect(apply).not.toHaveBeenCalled();
+
+  await call("graph_read", { graph_id: doc.id });
+  expect((await propose("Merged")).details).toMatchObject({
+    kind: "work-graph-patch-applied"
+  });
+  // Its own applied patch does not force another read.
+  expect((await propose("Merged again")).details).toMatchObject({
+    kind: "work-graph-patch-applied"
+  });
+  expect(apply).toHaveBeenCalledTimes(2);
+  expect(live()!.updatedAt).not.toBe(doc.updatedAt);
 });
 
 it("builds a world map from semantic zones and labels without requiring polygons or coordinates", async () => {
