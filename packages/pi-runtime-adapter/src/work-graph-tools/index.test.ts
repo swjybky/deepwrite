@@ -1,4 +1,5 @@
 import { it, expect, vi } from "vitest";
+import { validateToolArguments, type JsonObject } from "@earendil-works/pi-ai";
 import type {
   WorkGraphDocument,
   WorkGraphPatch,
@@ -21,6 +22,7 @@ import { isWriteProposalEvent } from "../kernel/write-approval-gate";
 import { assertProviderToolParameterSchema } from "../provider-tool-schema-compat";
 import { toRuntimeEvents } from "../event-mapping";
 import { buildWorkGraphTools, type WorkGraphToolBridge } from "./index";
+import { toToolModes } from "./tool-modes";
 
 function setup(
   mode: "auto-approve" | "request-approval",
@@ -90,30 +92,43 @@ function setup(
     scenes,
     changedSources,
     live: () => live,
-    call: (name: string, input: object) =>
-      tools.find((t) => t.name === name)!.execute("call", input)
+    // Validate like the provider loop does, so tests use the tool-facing shape.
+    call: async (name: string, input: object) => {
+      const tool = tools.find((t) => t.name === name)!;
+      const args = validateToolArguments(tool, {
+        type: "toolCall",
+        id: "call",
+        name,
+        arguments: toToolModes(input) as JsonObject
+      });
+      return tool.execute("call", args);
+    }
   };
 }
-it("exposes tuple fields without array-form items for OpenAI-compatible providers", () => {
-  const propose = buildWorkGraphTools({
+it("exposes provider-portable schemas without tuple items or booleans", () => {
+  const tools = buildWorkGraphTools({
     book: { projectId: "book", projectType: "long" },
     bridge: {} as WorkGraphToolBridge,
     writeApprovalMode: "auto-approve"
-  }).find((tool) => tool.name === "graph_propose_patch")!;
+  });
+  const propose = tools.find((tool) => tool.name === "graph_propose_patch")!;
   const arrayItems: string[] = [];
+  const booleans: string[] = [];
   const walk = (value: unknown, path: string): void => {
     if (Array.isArray(value)) {
       value.forEach((item, index) => walk(item, `${path}/${index}`));
       return;
     }
     if (!value || typeof value !== "object") return;
+    if ((value as { type?: unknown }).type === "boolean") booleans.push(path);
     for (const [key, child] of Object.entries(value)) {
       if (key === "items" && Array.isArray(child)) arrayItems.push(path);
       walk(child, `${path}/${key}`);
     }
   };
-  walk(propose.parameters, "");
+  for (const tool of tools) walk(tool.parameters, tool.name);
   expect(arrayItems).toEqual([]);
+  expect(booleans).toEqual([]);
 
   type Node = { properties: Record<string, Node>; items: Node };
   const patch = (propose.parameters as unknown as Node).properties.patch!;
@@ -124,6 +139,19 @@ it("exposes tuple fields without array-form items for OpenAI-compatible provider
     items: { type: "number" },
     minItems: 2,
     maxItems: 2
+  });
+  const addNode = patch.properties.addNodes!.items;
+  const position = addNode.properties.position as Node & { required: string[] };
+  expect(position.properties.pin_state).toMatchObject({
+    type: "string",
+    enum: ["pinned", "free"]
+  });
+  expect(position.required).toContain("pin_state");
+  expect(addNode.properties.source_status).toMatchObject({
+    enum: ["missing", "present"]
+  });
+  expect(patch.properties.addEdges!.items.properties.direction).toMatchObject({
+    enum: ["directed", "undirected"]
   });
 });
 it("lists the graph index and includes script scene data and changed sources in reads", async () => {
@@ -141,7 +169,7 @@ it("lists the graph index and includes script scene data and changed sources in 
   );
   const read = await call("graph_read", {
     kind: "world_map",
-    include_changed_sources: true
+    include: ["changed_sources"]
   });
   expect(read.content[0]).toMatchObject({
     text: expect.stringContaining("LIBRARY")
@@ -153,6 +181,9 @@ it("lists the graph index and includes script scene data and changed sources in 
   expect(changedSources).toHaveBeenCalledOnce();
   expect(JSON.stringify(read.content)).toContain("suppressedKeys");
   expect(JSON.stringify(read.content)).toContain("sourceCursor");
+  const text = (read.content[0] as { text: string }).text;
+  expect(text).toContain('"pin_state":"free"');
+  expect(text).not.toContain('"pinned":');
 });
 it("previews creation and projects the structured proposal without writing", async () => {
   const { create, apply, call } = setup("request-approval");

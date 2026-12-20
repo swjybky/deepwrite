@@ -18,6 +18,7 @@ import { applyWorkGraphPatch } from "@deepwrite/shared";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { Type } from "typebox";
 import { StringEnum } from "../string-enum";
+import { fromToolModes, toToolModes, toolModeProperties } from "./tool-modes";
 
 export interface WorkGraphToolBridge {
   list(signal?: AbortSignal): Promise<WorkGraphIndexManifest>;
@@ -51,8 +52,9 @@ const target = {
 };
 const readParams = Type.Object({
   ...target,
-  include_script_scenes: Type.Optional(Type.Boolean()),
-  include_changed_sources: Type.Optional(Type.Boolean())
+  include: Type.Optional(
+    Type.Array(StringEnum(["changed_sources", "script_scenes"] as const))
+  )
 });
 function normalizePortablePatchSchema(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(normalizePortablePatchSchema);
@@ -84,8 +86,18 @@ function normalizePortablePatchSchema(value: unknown): unknown {
     };
   }
   const output: Record<string, unknown> = {};
-  for (const [key, child] of Object.entries(record)) {
+  const modes =
+    record.properties && typeof record.properties === "object"
+      ? toolModeProperties(
+          record.properties as Record<string, unknown>,
+          record.required
+        )
+      : undefined;
+  for (const [key, raw] of Object.entries(record)) {
     if (key === "$schema") continue;
+    const child =
+      modes && (key === "properties" || key === "required") ? modes[key] : raw;
+    if (child === undefined) continue;
     // Draft-7 tuples emit array-form `items`, which OpenAI-compatible
     // providers reject; keep the length bounds and let zod enforce positions.
     if (key === "items" && Array.isArray(child)) {
@@ -177,19 +189,20 @@ export function buildWorkGraphTools({
     name: "graph_read",
     label: en ? "Read work graph" : "读取作品图谱",
     description: en
-      ? "Read by graph_id or first matching kind. Use include_changed_sources=true for changed excerpts since sourceCursor. For scripts request local scene data with include_script_scenes."
-      : "按 graph_id 或 kind 读取图谱。增量更新时指定 include_changed_sources=true 获取上次更新后的变更证据。剧本可用 include_script_scenes 获取本地场次与角色共现。",
+      ? 'Read by graph_id or first matching kind. Add "changed_sources" to include for changed excerpts since sourceCursor. For scripts add "script_scenes" for local scene data.'
+      : '按 graph_id 或 kind 读取图谱。增量更新时在 include 中加入 "changed_sources" 获取上次更新后的变更证据；剧本可加入 "script_scenes" 获取本地场次与角色共现。',
     parameters: readParams,
     execute: async (_id, params, signal) => {
       const doc = await lookup(params, signal);
+      const include = new Set(params.include ?? []);
       const scenes =
         book.projectType === "script" &&
-        (params.include_script_scenes ||
+        (include.has("script_scenes") ||
           (doc?.kind ?? params.kind) === "world_map")
           ? await bridge.preparseScriptScenes?.(signal)
           : null;
       let changedEvidence: string | null = null;
-      if (params.include_changed_sources && doc && bridge.changedSources) {
+      if (include.has("changed_sources") && doc && bridge.changedSources) {
         const changed = await bridge.changedSources(doc.id, signal);
         observedCursors.set(doc.id, changed.sourceCursor);
         changedEvidence = changed.evidence
@@ -201,7 +214,7 @@ export function buildWorkGraphTools({
             : "上次更新后正文与设定文件无新增改动。";
       }
       return result(
-        [JSON.stringify(doc), changedEvidence, scenes]
+        [JSON.stringify(toToolModes(doc)), changedEvidence, scenes]
           .filter(Boolean)
           .join("\n")
       );
@@ -211,12 +224,12 @@ export function buildWorkGraphTools({
     name: "graph_propose_patch",
     label: en ? "Propose graph changes" : "提议更新图谱",
     description: en
-      ? "Submit an incremental graph patch by graph_id or kind. A missing kind match creates a graph. Use origin agent, preserve pinned coordinates and suppressedKeys."
-      : "按 graph_id 或 kind 提交图谱增量补丁，无同类图时新建。使用 agent 来源，保留 pinned 坐标和 suppressedKeys。",
+      ? 'Submit an incremental graph patch by graph_id or kind. A missing kind match creates a graph. Use origin agent; keep pin_state "pinned" coordinates and suppressedKeys.'
+      : '按 graph_id 或 kind 提交图谱增量补丁，无同类图时新建。使用 agent 来源，保留 pin_state 为 "pinned" 的坐标和 suppressedKeys。',
     parameters: proposeParams,
     executionMode: "sequential",
     execute: async (_id, raw, signal) => {
-      const params = WorkGraphProposePatchSchema.parse(raw);
+      const params = WorkGraphProposePatchSchema.parse(fromToolModes(raw));
       const { patch } = params;
       const existing = await lookup(params, signal);
       const kind = existing?.kind ?? WorkGraphKindSchema.parse(params.kind);
