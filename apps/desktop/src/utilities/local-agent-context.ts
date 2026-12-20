@@ -22,7 +22,10 @@ import { isLibraryCopy } from "./antigravity-writeback";
 
 const copyRequest =
   /^\s*(?:(?:请|帮我|请帮我|麻烦)\s*)?(?:修改|改写|更新|编辑|补充|润色)\s*(素材|技能)(?:副本)?\s*[《「“"]([^》」”"]+)[》」”"]|^\s*(?:please\s+)?(?:edit|revise|update|rewrite)\s+(?:the\s+)?(material|skill)\s+["“]([^"”]+)["”]/iu;
-const maxContext = 32_000;
+// Local SDK runs do not expose a reliable provider context window. Keep the
+// mapped reference budget generous enough for long skills/materials while
+// leaving room for rules, workspace context and the user prompt.
+const maxContext = 64_000;
 const maxIndex = 10_000;
 
 export async function readLocalAgentContext(
