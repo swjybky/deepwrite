@@ -54,25 +54,19 @@ describe("creation workspace skills", () => {
               ? [refineExpected, ...graphExpected(bookType)]
               : graphExpected(bookType);
           expect(
-            creationSkillReferences(
-              snapshot,
-              {
-                id: "book",
-                bookType,
-                linkedSkillIdsByKind,
-                linkedSkillIds: []
-              } as unknown as Book,
-              undefined,
-              "draft"
-            )
+            creationSkillReferences(snapshot, {
+              id: "book",
+              bookType,
+              linkedSkillIdsByKind,
+              linkedSkillIds: []
+            } as unknown as Book)
           ).toEqual(expected);
         }
         expect(
           longSkillReferences(
             snapshot,
             { id: "long", linkedSkillIdsByKind } as unknown as LongBookSummary,
-            {} as LongAgentProfile,
-            true
+            {} as LongAgentProfile
           )
         ).toEqual([refineExpected, ...graphExpected("long")]);
         expect(
@@ -84,35 +78,26 @@ describe("creation workspace skills", () => {
       }
     }
   );
-  it("only exposes the built-in in body stages", () => {
-    const book = {
-      id: "book",
-      bookType: "short",
-      linkedSkillIdsByKind,
-      linkedSkillIds: []
-    } as unknown as Book;
-    expect(creationSkillReferences(empty, book, undefined, "draft")[0]).toEqual(
+  it("exposes the built-in across stages for long, short and script books", () => {
+    for (const bookType of ["short", "script"] as const) {
+      const book = {
+        id: "book",
+        bookType,
+        linkedSkillIdsByKind,
+        linkedSkillIds: []
+      } as unknown as Book;
+      expect(creationSkillReferences(empty, book)[0]).toEqual(
+        expect.objectContaining({
+          id: getBuiltinRefineManuscriptSkillMeta("zh-CN").id
+        })
+      );
+    }
+    expect(
+      longSkillReferences(empty, { id: "long" } as LongBookSummary, null)[0]
+    ).toEqual(
       expect.objectContaining({
         id: getBuiltinRefineManuscriptSkillMeta("zh-CN").id
       })
-    );
-    expect(
-      creationSkillReferences(empty, book, undefined, "character_design")
-    ).not.toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: getBuiltinRefineManuscriptSkillMeta("zh-CN").id
-        })
-      ])
-    );
-    expect(
-      longSkillReferences(empty, { id: "long" } as LongBookSummary, null)
-    ).not.toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: getBuiltinRefineManuscriptSkillMeta("zh-CN").id
-        })
-      ])
     );
   });
   it("does not expose built-ins outside a book", () => {

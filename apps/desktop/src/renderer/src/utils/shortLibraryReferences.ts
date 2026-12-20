@@ -30,13 +30,11 @@ function catalogDocumentId(
 export function creationSkillReferences(
   snapshot: CatalogIndexSnapshot | null,
   book: Book | undefined,
-  _allowedKinds?: readonly SkillKind[],
-  activeStageId?: string
+  _allowedKinds?: readonly SkillKind[]
 ): ComposerReferenceOption[] {
   if (!book) return [];
   const includeManualRevision =
-    (book.bookType === "short" || book.bookType === "script") &&
-    activeStageId === "draft";
+    book.bookType === "short" || book.bookType === "script";
   const combine = (items: ComposerReferenceOption[]) => [
     ...(includeManualRevision
       ? [builtinRefineSkillReferenceOption(locale.value)]

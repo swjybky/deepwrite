@@ -70,9 +70,12 @@ describe("long workspace context on every turn", () => {
       chapterCardId: "chapter_one",
       chapterCardTitle: "第一章"
     };
-    expect(renderExternalLongWorkspaceContext(current, false)).toContain(
-      'read(id="chapter_one", document="card")'
-    );
+    const externalPlot = renderExternalLongWorkspaceContext(current, false);
+    expect(externalPlot).toContain("当前阶段：剧情");
+    expect(externalPlot).toContain('read(id="chapter_one", document="card")');
+    expect(
+      renderExternalLongWorkspaceContext(context("draft"), true)
+    ).toContain("Current stage: manuscript");
     delete current.plotFocus;
     const directory = renderExternalLongWorkspaceContext(current, false);
     expect(directory).toContain("scope_id=volume_one");

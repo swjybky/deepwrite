@@ -15,6 +15,7 @@ import {
 import { CommandEnvelopeSchema, SystemEventEnvelopeSchema } from "./system";
 import { createEnvelope } from "./envelope";
 import {
+  getBuiltinRefineManuscriptSkillInstructions,
   getBuiltinRefineManuscriptSkillMeta,
   BUILTIN_REFINE_MANUSCRIPT_SKILL_ID
 } from "./builtin-workspace-skills";
@@ -192,5 +193,15 @@ describe("manual revisions contracts", () => {
     expect(en.aliases).toEqual(zh.aliases);
     expect(en.builtinBadge).toBe("Built-in");
     expect(zh.builtinBadge).toBe("内置");
+
+    const zhPrompt = getBuiltinRefineManuscriptSkillInstructions("zh-CN");
+    expect(zhPrompt).toContain("正文");
+    expect(zhPrompt).toContain("严禁调用 ask_user_question");
+    expect(zhPrompt).toContain("直接在对话回复中简短询问");
+
+    const enPrompt = getBuiltinRefineManuscriptSkillInstructions("en-US");
+    expect(enPrompt).toContain("manuscript/draft stage");
+    expect(enPrompt).toContain("never call ask_user_question");
+    expect(enPrompt).toContain("plain-text reply");
   });
 });

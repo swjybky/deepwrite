@@ -148,15 +148,13 @@ describe("built-in graph commands", () => {
         )?.detail
       ).toContain("pinned");
       expect(
-        longSkillReferences(null, { id: "long" } as LongBookSummary, null, true)
+        longSkillReferences(null, { id: "long" } as LongBookSummary, null)
       ).toHaveLength(5);
       expect(
-        creationSkillReferences(
-          null,
-          { id: "book", bookType: "short" } as Book,
-          undefined,
-          "draft"
-        )
+        creationSkillReferences(null, {
+          id: "book",
+          bookType: "short"
+        } as Book)
       ).toHaveLength(5);
       for (const domain of [
         "academic",

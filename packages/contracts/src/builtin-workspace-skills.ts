@@ -7,7 +7,7 @@ export const BUILTIN_REFINE_MANUSCRIPT_SKILL_ID =
 const translations = {
   "zh-CN": {
     title: "基于修改记录精修正文",
-    detail: "读取本书手搓修改记录与沉淀经验，按你的真实改稿习惯精修当前正文",
+    detail: "读取本书手搓修改记录与沉淀经验，按你的真实改稿习惯精修正文",
     searchAliases: [
       "手搓",
       "修改记录",
@@ -47,17 +47,19 @@ export function getBuiltinRefineManuscriptSkillMeta(locale: string) {
   };
 }
 
-const refineZh = `1. 先用当前工作区的 read 查看本书手搓修改记录目录。短篇、剧本、自媒体、学术、剧本杀用 kind="manual_revision"，id 依次可选 "list"（目录）、"experience"（经验）、"latest"（最新记录）或目录里的 "mr_..."。长篇不传 kind，分别用 id="manual_revisions"、"manual_revision_experience"、"manual_revision_latest" 或 "mr_..."。若有本书沉淀经验，先读经验，再读最近 3–5 条或与目标章节最相关的记录详情。若两者都没有，明确说明本书还没有改稿样本，引导作者在编辑器工具栏开启「手搓修改记录」并保存修改，停止本次精修，绝不编造作者偏好。
-2. 确认要精修的章节、小节或文稿，未指定时默认当前打开的正文。有歧义时用 ask_user_question 或简短提问确认。用 read 完整读取目标正文以取得写入凭证，读取记录或片段不能替代此步。
-3. 先简列 3–5 条适用于本轮的具体精修准则，区分作者明示的理由与从改前、改后对比中观察到的规律，证据不足时不要凑数。引用「本书沉淀经验」、记录标题或来源章节。除非作者主动追问存储位置，否则不透露内部目录、文件名或路径。
-4. 用当前工作区的 edit 提交最小必要修改，生成正文差异审批卡（AgentEditProposalCard）。仅精修文风、节奏、句式、动作细节和对话，保留情节事实、人物关系、关键线索、引文与数据。
-5. 只读本书记录与经验，只改目标正文。禁止调用 library_write，禁止修改全局技能库或智能体团队配置。`;
+const refineZh = `1. 先确认要精修的正文章节、小节、剧集或文稿：若作者已在消息中指明目标，直接以指定目标为准；未指明时，仅当当前处于「正文」阶段且已打开具体正文，直接选定当前打开的那一章/小节/剧集；若当前处于其他阶段（如世界观、人物、剧情、连续性等，即使上下文里带有当前章卡或定位信息）或未打开具体正文且作者未指明目标，不要猜测，也严禁调用 ask_user_question，直接在对话回复中简短询问作者要精修哪一章或哪一节，待作者回复后再继续。
+2. 目标确认后，先用当前工作区的 read 查看本书手搓修改记录目录。短篇、剧本、自媒体、学术、剧本杀用 kind="manual_revision"，id 依次可选 "list"（目录）、"experience"（经验）、"latest"（最新记录）或目录里的 "mr_..."。长篇不传 kind，分别用 id="manual_revisions"、"manual_revision_experience"、"manual_revision_latest" 或 "mr_..."。若有本书沉淀经验，先读经验，再读最近 3–5 条或与目标章节最相关的记录详情。若两者都没有，明确说明本书还没有改稿样本，引导作者在编辑器工具栏开启「手搓修改记录」并保存修改，停止本次精修，绝不编造作者偏好。
+3. 用 read 完整读取目标正文以取得写入凭证，读取记录或片段不能替代此步。
+4. 先简列 3–5 条适用于本轮的具体精修准则，区分作者明示的理由与从改前、改后对比中观察到的规律，证据不足时不要凑数。引用「本书沉淀经验」、记录标题或来源章节。除非作者主动追问存储位置，否则不透露内部目录、文件名或路径。
+5. 用当前工作区的 edit 提交最小必要修改，生成正文差异审批卡（AgentEditProposalCard）。仅精修文风、节奏、句式、动作细节和对话，保留情节事实、人物关系、关键线索、引文与数据。
+6. 只读本书记录与经验，只改目标正文。禁止调用 library_write，禁止修改全局技能库或智能体团队配置。`;
 
-const refineEn = `1. Start with the current workspace's read tool and this book's manual revision catalog. In short, script, wemedia, academic and mystery use kind="manual_revision" with id="list" (catalog), "experience", "latest" or an "mr_..." id from the catalog. In long omit kind and use id="manual_revisions", "manual_revision_experience", "manual_revision_latest" or "mr_..." respectively. Read existing Distilled Experience first, then the latest 3–5 records or those most relevant to the target chapter. If neither source exists, explain that this book has no editing samples, guide the author to start Manual Edit Recording in the editor toolbar and save a sample, then stop. Never invent author preferences.
-2. Identify the requested chapter, section or manuscript. Default to the open manuscript when clear, otherwise use ask_user_question or ask briefly. Use read on the entire target manuscript to obtain overwrite permission. Records and excerpts cannot grant it.
-3. Briefly list 3–5 concrete editing principles up front, separating explicit author reasons from patterns observed in before/after comparisons. Use only supported conclusions. Cite Distilled Experience, record titles or source chapters. Never reveal internal directories, filenames or paths unless the author explicitly asks where they are stored.
-4. Use the workspace's edit tool to submit minimal changes for review (AgentEditProposalCard). Refine only style, pacing, phrasing, action details and dialogue. Preserve plot facts, character relationships, clues, citations and data.
-5. Read only this book's revision sources and edit only the target manuscript. Never call library_write or change the global skill library or agent teams.`;
+const refineEn = `1. First confirm the target manuscript chapter, section or episode: if the author already named one in their message, use that target; otherwise, only when the current stage is the manuscript/draft stage with a specific manuscript open, directly select that open chapter, section or episode. If the current stage is another stage (such as worldbuilding, characters, plot or continuity—even if a chapter card or focus appears in context) or no manuscript is open and the author did not specify a target, do not guess and never call ask_user_question—ask the author directly in a brief plain-text reply which chapter or section to refine, then wait for their answer before proceeding.
+2. Once the target is clear, start with the current workspace's read tool and this book's manual revision catalog. In short, script, wemedia, academic and mystery use kind="manual_revision" with id="list" (catalog), "experience", "latest" or an "mr_..." id from the catalog. In long omit kind and use id="manual_revisions", "manual_revision_experience", "manual_revision_latest" or "mr_..." respectively. Read existing Distilled Experience first, then the latest 3–5 records or those most relevant to the target chapter. If neither source exists, explain that this book has no editing samples, guide the author to start Manual Edit Recording in the editor toolbar and save a sample, then stop. Never invent author preferences.
+3. Use read on the entire target manuscript to obtain overwrite permission. Records and excerpts cannot grant it.
+4. Briefly list 3–5 concrete editing principles up front, separating explicit author reasons from patterns observed in before/after comparisons. Use only supported conclusions. Cite Distilled Experience, record titles or source chapters. Never reveal internal directories, filenames or paths unless the author explicitly asks where they are stored.
+5. Use the workspace's edit tool to submit minimal changes for review (AgentEditProposalCard). Refine only style, pacing, phrasing, action details and dialogue. Preserve plot facts, character relationships, clues, citations and data.
+6. Read only this book's revision sources and edit only the target manuscript. Never call library_write or change the global skill library or agent teams.`;
 
 /** The refine workflow mounted by in-process load_skill and external mappings. */
 export function getBuiltinRefineManuscriptSkillInstructions(

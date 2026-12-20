@@ -24,6 +24,17 @@ export function renderExternalLongWorkspaceContext(
   const volume = navigation.volumes.find(
     ({ id }) => id === (chapter?.volumeId ?? plotFocus?.volumeId)
   );
+  const stages: Record<
+    LongWorkspaceRuntimeContext["activeRoot"],
+    { zh: string; en: string }
+  > = {
+    worldbuilding: { zh: "世界观", en: "worldbuilding" },
+    character_design: { zh: "人物", en: "characters" },
+    plot_design: { zh: "剧情", en: "plot" },
+    draft: { zh: "正文", en: "manuscript" },
+    continuity_ledger: { zh: "连续性", en: "continuity" }
+  };
+  const stage = stages[workspace.activeRoot];
   const location = [volume, chapter]
     .filter((entry) => entry !== undefined)
     .map(({ title, id }) => `${title} (${id})`)
@@ -36,6 +47,7 @@ export function renderExternalLongWorkspaceContext(
     .map(({ title, id }) => `- ${title} (scope_id=${id})`)
     .join("\n");
   return [
+    `${english ? "Current stage: " : "当前阶段："}${english ? stage.en : stage.zh}`,
     location && `${english ? "Current location: " : "当前位置："}${location}`,
     chapter &&
       (english

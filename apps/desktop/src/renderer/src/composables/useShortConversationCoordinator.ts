@@ -379,9 +379,7 @@ export function useShortConversationCoordinator(
     const workspaceId = activeDescriptor.value.workspaceId;
     return creationSkillReferences(
       options.catalog.snapshot.value,
-      workspaceId ? options.catalog.findBook(workspaceId) : undefined,
-      undefined,
-      activeDescriptor.value.stageId
+      workspaceId ? options.catalog.findBook(workspaceId) : undefined
     );
   });
   const availableMaterialReferences = computed<ComposerReferenceOption[]>(
