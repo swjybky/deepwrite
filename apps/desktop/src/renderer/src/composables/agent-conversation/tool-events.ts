@@ -348,7 +348,9 @@ export function handleToolEvent(
     // cards need the Zod parser, which stays out of the startup bundle.
     const { toolCallId, details } = event.payload;
     if (
-      event.payload.toolName === "graph_propose_patch" &&
+      (event.payload.toolName === "graph_propose_network" ||
+        event.payload.toolName === "graph_propose_map" ||
+        event.payload.toolName === "graph_propose_patch") &&
       !event.payload.isError &&
       details &&
       !message.graphApprovals?.some((a) => a.toolCallId === toolCallId)

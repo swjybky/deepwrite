@@ -242,15 +242,23 @@ export function getWorkGraphBuiltinSkillInstructions(
       : "梳理归属、利益、同盟、敌对和内鬼链路。",
     world_map: script
       ? en
-        ? "Group INT./EXT. sets by hub, count scenes and episodes, and connect actual transitions. For world_map patches, use addRegions/addLocations/addRoutes/mapStyle only (never addNodes/addEdges/addGroups/layoutMode)."
-        : "归并场景群与 INT./EXT. 内外景，统计场次和剧集，按实际转场连接动线。world_map 补丁只使用 addRegions/addLocations/addRoutes/mapStyle（不要传 addNodes/addEdges/addGroups/layoutMode）。"
+        ? "Group INT./EXT. sets by hub, count scenes and episodes, and connect actual transitions with graph_propose_map."
+        : "归并场景群与 INT./EXT. 内外景，统计场次和剧集，用 graph_propose_map 按实际转场连接动线。"
       : en
-        ? "Map regions, relative locations, routes and travel constraints from geographic evidence. For world_map patches, use addRegions/addLocations/addRoutes/mapStyle only (never addNodes/addEdges/addGroups/layoutMode)."
-        : "根据方位证据绘制区域、地点、路线和通行约束。world_map 补丁只使用 addRegions/addLocations/addRoutes/mapStyle（不要传 addNodes/addEdges/addGroups/layoutMode）。",
+        ? "Map regions (with optional zone compass hints), locations, routes and travel constraints from geographic evidence with graph_propose_map."
+        : "根据方位证据用 graph_propose_map 绘制区域（可用 zone 标明大致方位）、地点、路线和通行约束。",
     custom_network: en
       ? "Map the requested custom entities and their grounded links."
       : "根据用户指定的实体类型和正文证据梳理自定义关系。"
   } satisfies Record<WorkGraphKind, string>;
+  const writeTool =
+    graphKind === "world_map"
+      ? "graph_propose_map"
+      : graphKind
+        ? "graph_propose_network"
+        : en
+          ? "graph_propose_network (network graphs) or graph_propose_map (maps)"
+          : "graph_propose_network（关系网络图）或 graph_propose_map（地理/场景图）";
   const target = graphKind
     ? en
       ? `the ${graphKind} graph`
@@ -261,16 +269,16 @@ export function getWorkGraphBuiltinSkillInstructions(
   return [
     en
       ? graphKind
-        ? `Use graph_list then graph_read for ${target}. Inspect nodes, links, pinned positions, suppressedKeys and sourceCursor before proposing changes.`
-        : "Use graph_list then graph_read with include: ['changed_sources'] for each requested graph. Inspect nodes, links, pinned positions, suppressedKeys, sourceCursor and changed sources before proposing changes."
+        ? `Use graph_list then graph_read for ${target} to inspect existing entities and links before proposing changes.`
+        : "Use graph_list then graph_read with include: ['changed_sources'] for each requested graph to inspect existing items and recent text changes."
       : graphKind
-        ? `先调用 graph_list，再用 graph_read 检查${target}的节点、连线、锁定坐标、suppressedKeys 和 sourceCursor。`
-        : "先调用 graph_list，再用 graph_read（include 加入 changed_sources）读取每个指定图谱，检查节点、连线、锁定坐标、suppressedKeys、sourceCursor 和变更来源。",
+        ? `先调用 graph_list，再用 graph_read 查看${target}已有的实体与连线。`
+        : "先调用 graph_list，再用 graph_read（include 加入 changed_sources）查看每个指定图谱的现有内容和最新正文变更。",
     (en ? "Use workspace list/read. " : "使用工作区 list/read。") + source,
     graphKind ? domains[graphKind] : Object.values(domains).join(" "),
     en
-      ? "Respect the requested scope. Match sourceRef and aliases, cite evidence, preserve pinned positions and suppressedKeys. Submit only incremental graph_propose_patch changes. Never edit manuscripts, deepwrite.json or long/index.json for graph work."
-      : "遵守指定范围，按 sourceRef 与别名消歧并注明依据，保留 pinned 坐标，禁止恢复 suppressedKeys。仅用 graph_propose_patch 提交增量，图谱任务禁止改动正文、deepwrite.json 或 long/index.json。"
+      ? `Respect the requested scope, cite evidence, and pass source_id when matching a known profile/entry. Submit incremental upsert changes with ${writeTool} (layout, coordinates, pins and deletions are handled automatically). Never edit manuscripts, deepwrite.json or long/index.json for graph work.`
+      : `遵守指定范围并注明依据，匹配到角色卡或设定条目时可附带 source_id。用 ${writeTool} 提交增量更新（排版、坐标、锁定位置与已删项均由系统自动维护）。图谱任务禁止改动正文、deepwrite.json 或 long/index.json。`
   ].join("\n");
 }
 export function matchWorkGraphBuiltinSkillCommand(text: string) {

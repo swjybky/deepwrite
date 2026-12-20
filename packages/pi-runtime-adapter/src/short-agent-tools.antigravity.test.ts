@@ -257,28 +257,19 @@ describe("Antigravity short workspace proposals", () => {
       expect.arrayContaining([
         "graph_list",
         "graph_read",
-        "graph_propose_patch"
+        "graph_propose_network",
+        "graph_propose_map"
       ])
     );
     const listed = await tools.execute("graph_list", "list-graph", {}, signal);
     expect(JSON.stringify(listed.content[0])).toContain("graphs");
     await tools.execute(
-      "graph_propose_patch",
+      "graph_propose_network",
       "propose-graph",
       {
         kind: "character_relation",
-        patch: {
-          summary: "建立人物关系",
-          addNodes: [
-            {
-              id: "a",
-              label: "甲",
-              importance: 1,
-              origin: "agent",
-              position: { x: 0, y: 0, pinned: false }
-            }
-          ]
-        }
+        summary: "建立人物关系",
+        nodes: [{ label: "甲", importance: 1 }]
       },
       signal
     );

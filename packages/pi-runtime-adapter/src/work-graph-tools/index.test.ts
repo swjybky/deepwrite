@@ -1,9 +1,11 @@
 import { it, expect, vi } from "vitest";
 import { validateToolArguments, type JsonObject } from "@earendil-works/pi-ai";
-import type {
-  WorkGraphDocument,
-  WorkGraphPatch,
-  WorkGraphSourceCursor
+import {
+  emptyWorkGraphPayload,
+  type WorkGraphDocument,
+  type WorkGraphKind,
+  type WorkGraphPatch,
+  type WorkGraphSourceCursor
 } from "@deepwrite/contracts";
 import {
   applyWorkGraphPatch,
@@ -15,21 +17,20 @@ import {
   documentFor,
   node,
   network,
-  geo,
-  edge
+  geo
 } from "../../../shared/src/work-graph-fixtures.test-support";
 import { isWriteProposalEvent } from "../kernel/write-approval-gate";
 import { assertProviderToolParameterSchema } from "../provider-tool-schema-compat";
 import { toRuntimeEvents } from "../event-mapping";
 import { buildWorkGraphTools, type WorkGraphToolBridge } from "./index";
-import { toToolModes } from "./tool-modes";
 
 function setup(
   mode: "auto-approve" | "request-approval",
   existing?: WorkGraphDocument,
-  changedResult?: { evidence: string; sourceCursor: WorkGraphSourceCursor }
+  changedResult?: { evidence: string; sourceCursor: WorkGraphSourceCursor },
+  projectType: "script" | "long" | "short" = "script"
 ) {
-  const book = { projectId: "book", projectType: "script" as const };
+  const book = { projectId: "book", projectType };
   let live = existing;
   const scenes = vi.fn(async () =>
     formatScriptPreparseSummary(
@@ -44,7 +45,12 @@ function setup(
     )
   );
   const create = vi.fn(
-    async () => (live = documentFor({ ...network(), nodes: [], edges: [] }))
+    async ({ kind, title }: { kind: WorkGraphKind; title: string }) =>
+      (live = {
+        ...documentFor(emptyWorkGraphPayload(kind)),
+        kind,
+        title
+      })
   );
   const apply = vi.fn(async ({ patch }: { patch: WorkGraphPatch }) => {
     const result = applyWorkGraphPatch(live!, patch);
@@ -92,26 +98,31 @@ function setup(
     scenes,
     changedSources,
     live: () => live,
-    // Validate like the provider loop does, so tests use the tool-facing shape.
-    call: async (name: string, input: object) => {
+    call: async (name: string, input: JsonObject) => {
       const tool = tools.find((t) => t.name === name)!;
       const args = validateToolArguments(tool, {
         type: "toolCall",
         id: "call",
         name,
-        arguments: toToolModes(input) as JsonObject
+        arguments: input
       });
       return tool.execute("call", args);
     }
   };
 }
-it("exposes provider-portable schemas without tuple items or booleans", () => {
+
+it("exposes slim provider-portable schemas split by graph renderer without storage boilerplate", () => {
   const tools = buildWorkGraphTools({
     book: { projectId: "book", projectType: "long" },
     bridge: {} as WorkGraphToolBridge,
     writeApprovalMode: "auto-approve"
   });
-  const propose = tools.find((tool) => tool.name === "graph_propose_patch")!;
+  expect(tools.map((t) => t.name)).toEqual([
+    "graph_list",
+    "graph_read",
+    "graph_propose_network",
+    "graph_propose_map"
+  ]);
   const arrayItems: string[] = [];
   const booleans: string[] = [];
   const walk = (value: unknown, path: string): void => {
@@ -126,35 +137,39 @@ it("exposes provider-portable schemas without tuple items or booleans", () => {
       walk(child, `${path}/${key}`);
     }
   };
-  for (const tool of tools) walk(tool.parameters, tool.name);
+  for (const tool of tools) {
+    assertProviderToolParameterSchema(tool.name, tool.parameters);
+    walk(tool.parameters, tool.name);
+  }
   expect(arrayItems).toEqual([]);
   expect(booleans).toEqual([]);
 
-  type Node = { properties: Record<string, Node>; items: Node };
-  const patch = (propose.parameters as unknown as Node).properties.patch!;
-  expect(
-    patch.properties.addRegions!.items.properties.polygon!.items
-  ).toMatchObject({
-    type: "array",
-    items: { type: "number" },
-    minItems: 2,
-    maxItems: 2
-  });
-  const addNode = patch.properties.addNodes!.items;
-  const position = addNode.properties.position as Node & { required: string[] };
-  expect(position.properties.pin_state).toMatchObject({
-    type: "string",
-    enum: ["pinned", "free"]
-  });
-  expect(position.required).toContain("pin_state");
-  expect(addNode.properties.source_status).toMatchObject({
-    enum: ["missing", "present"]
-  });
-  expect(patch.properties.addEdges!.items.properties.direction).toMatchObject({
-    enum: ["directed", "undirected"]
-  });
+  const netText = JSON.stringify(
+    tools.find((t) => t.name === "graph_propose_network")!.parameters
+  );
+  const mapText = JSON.stringify(
+    tools.find((t) => t.name === "graph_propose_map")!.parameters
+  );
+  for (const forbidden of [
+    '"origin"',
+    '"position"',
+    '"pin_state"',
+    '"pinned"',
+    '"source_status"',
+    '"sourceMissing"',
+    '"polygon"',
+    '"labelAnchor"',
+    '"addNodes"',
+    '"updateNodes"'
+  ]) {
+    expect(netText).not.toContain(forbidden);
+    expect(mapText).not.toContain(forbidden);
+  }
+  expect(netText).not.toContain('"locations"');
+  expect(mapText).not.toContain('"edges"');
 });
-it("lists the graph index and includes script scene data and changed sources in reads", async () => {
+
+it("lists graphs and returns a slim semantic projection on read alongside changed sources and scenes", async () => {
   const cursor: WorkGraphSourceCursor = {
     lastUpdatedAt: new Date().toISOString(),
     documentHashes: { "ch-1": "abc123" }
@@ -171,45 +186,91 @@ it("lists the graph index and includes script scene data and changed sources in 
     kind: "world_map",
     include: ["changed_sources"]
   });
-  expect(read.content[0]).toMatchObject({
-    text: expect.stringContaining("LIBRARY")
-  });
-  expect(read.content[0]).toMatchObject({
-    text: expect.stringContaining("New scene text")
-  });
+  const text = (read.content[0] as { text: string }).text;
+  expect(text).toContain("LIBRARY");
+  expect(text).toContain("New scene text");
+  expect(text).toContain('"region":"North"');
   expect(scenes).toHaveBeenCalledOnce();
   expect(changedSources).toHaveBeenCalledOnce();
-  expect(JSON.stringify(read.content)).toContain("suppressedKeys");
-  expect(JSON.stringify(read.content)).toContain("sourceCursor");
-  const text = (read.content[0] as { text: string }).text;
-  expect(text).toContain('"pin_state":"free"');
-  expect(text).not.toContain('"pinned":');
+  // Storage & layout noise must stay out of LLM context.
+  for (const noise of [
+    "documentHashes",
+    "suppressedKeys",
+    "sourceCursor",
+    "polygon",
+    "labelAnchor",
+    '"pinned"',
+    '"pin_state"',
+    '"origin"'
+  ]) {
+    expect(text).not.toContain(noise);
+  }
 });
-it("previews creation and projects the structured proposal without writing", async () => {
-  const { create, apply, call } = setup("request-approval");
-  const patch = {
-    summary: "Cast",
-    addNodes: [node("A"), node("B")],
-    addEdges: [edge]
-  };
-  const result = await call("graph_propose_patch", {
+
+it("compiles minimal semantic network input into a canonical proposal with auto-IDs, auto-groups and label endpoints", async () => {
+  const { create, apply, call } = setup(
+    "request-approval",
+    undefined,
+    undefined,
+    "long"
+  );
+  const result = await call("graph_propose_network", {
     kind: "character_relation",
     title: "Cast",
-    patch
+    summary: "Cast",
+    nodes: [
+      {
+        label: "Alice",
+        group: "Leads",
+        importance: 3,
+        source_id: "char_alice"
+      },
+      { label: "Bob", group: "Leads" }
+    ],
+    edges: [
+      {
+        source: "Alice",
+        target: "Bob",
+        label: "mentors",
+        polarity: "positive"
+      }
+    ]
   });
   expect(result.details).toMatchObject({
     kind: "work-graph-patch-proposal",
-    patch,
     diffStats: { addedNodes: 2, addedEdges: 1 },
     summaryLines: ["Cast", "Nodes +2 ~0 -0", "Edges +1 ~0 -0"]
   });
   expect(result.details).not.toHaveProperty("graphId");
+  const patch = (result.details as { patch: WorkGraphPatch }).patch;
+  expect(patch.addGroups).toHaveLength(1);
+  expect(patch.addGroups![0]!.label).toBe("Leads");
+  expect(patch.addNodes![0]).toMatchObject({
+    label: "Alice",
+    importance: 3,
+    origin: "agent",
+    sourceRef: {
+      workspace: "long",
+      entityKind: "long_character",
+      entityId: "char_alice"
+    }
+  });
+  expect(patch.addEdges![0]).toMatchObject({
+    source: patch.addNodes![0]!.id,
+    target: patch.addNodes![1]!.id,
+    label: "mentors",
+    directed: true,
+    polarity: "positive",
+    strength: 2,
+    origin: "agent"
+  });
   expect(create).not.toHaveBeenCalled();
   expect(apply).not.toHaveBeenCalled();
+
   const events = toRuntimeEvents(
     {
       type: "tool_execution_end",
-      toolName: "graph_propose_patch",
+      toolName: "graph_propose_network",
       toolCallId: "call",
       result,
       isError: false
@@ -224,6 +285,7 @@ it("previews creation and projects the structured proposal without writing", asy
     payload: { details: result.details }
   });
 });
+
 it("attaches expectedUpdatedAt and sourceCursor to proposals for existing graphs", async () => {
   const doc = documentFor(network());
   const cursor: WorkGraphSourceCursor = {
@@ -234,9 +296,10 @@ it("attaches expectedUpdatedAt and sourceCursor to proposals for existing graphs
     evidence: "ch-2\nUpdated chapter",
     sourceCursor: cursor
   });
-  const result = await call("graph_propose_patch", {
+  const result = await call("graph_propose_network", {
     graph_id: doc.id,
-    patch: { summary: "Add Y", addNodes: [node("Y")] }
+    summary: "Add Y",
+    nodes: [{ label: "Y" }]
   });
   expect(changedSources).toHaveBeenCalledWith(doc.id, undefined);
   expect(result.details).toMatchObject({
@@ -247,18 +310,23 @@ it("attaches expectedUpdatedAt and sourceCursor to proposals for existing graphs
     patch: { summary: "Add Y", sourceCursor: cursor }
   });
 });
-it("validates before creation and applies an approved patch once", async () => {
+
+it("validates unknown edge endpoints with an actionable error and applies approved patches once", async () => {
   const { create, apply, call } = setup("auto-approve");
   await expect(
-    call("graph_propose_patch", {
+    call("graph_propose_network", {
       kind: "character_relation",
-      patch: { addNodes: [{}] }
+      summary: "Broken edge",
+      nodes: [{ label: "Ada" }],
+      edges: [{ source: "Ada", target: "Ghost", label: "knows" }]
     })
-  ).rejects.toThrow();
+  ).rejects.toThrow("Ghost");
   expect(create).not.toHaveBeenCalled();
-  const { details } = await call("graph_propose_patch", {
+
+  const { details } = await call("graph_propose_network", {
     kind: "character_relation",
-    patch: { summary: "New", addNodes: [node("Ada")] }
+    summary: "New",
+    nodes: [{ label: "Ada" }]
   });
   expect(details).toMatchObject({
     kind: "work-graph-patch-applied",
@@ -268,19 +336,15 @@ it("validates before creation and applies an approved patch once", async () => {
   expect(create).toHaveBeenCalledOnce();
   expect(apply).toHaveBeenCalledOnce();
 });
-it("uses existing graphs and preserves pins and deletions in the applied diff", async () => {
+
+it("upserts existing network nodes while preserving pins and respecting suppressed keys", async () => {
   const doc = documentFor(network());
   doc.suppressedKeys = [nodeSuppressionKey(node("X"))];
   const { create, call, live } = setup("auto-approve", doc);
-  const { details } = await call("graph_propose_patch", {
+  const { details } = await call("graph_propose_network", {
     kind: "character_relation",
-    patch: {
-      summary: "Cast",
-      updateNodes: [
-        { id: "A", subtitle: "lead", position: { x: 50, y: 90, pinned: false } }
-      ],
-      addNodes: [node("X"), node("Y")]
-    }
+    summary: "Cast",
+    nodes: [{ label: "A", subtitle: "lead" }, { label: "X" }, { label: "Y" }]
   });
   expect(create).not.toHaveBeenCalled();
   expect(details).toMatchObject({
@@ -288,8 +352,84 @@ it("uses existing graphs and preserves pins and deletions in the applied diff", 
   });
   const payload = live()!.payload;
   if (payload.renderer !== "network") throw new Error();
-  expect(payload.nodes.find((n) => n.id === "A")?.position).toEqual(
-    node("A", true).position
-  );
-  expect(payload.nodes.map((n) => n.id)).not.toContain("X");
+  expect(payload.nodes.find((n) => n.id === "A")).toMatchObject({
+    subtitle: "lead",
+    position: node("A", true).position
+  });
+  expect(payload.nodes.map((n) => n.label)).not.toContain("X");
+});
+
+it("builds a world map from semantic zones and labels without requiring polygons or coordinates", async () => {
+  const { call, live } = setup("auto-approve", undefined, undefined, "long");
+  const { details } = await call("graph_propose_map", {
+    summary: "Initial world map",
+    map_style: "parchment",
+    regions: [
+      { label: "Northern Wastes", zone: "north" },
+      { label: "Southern Empire", zone: "south" }
+    ],
+    locations: [
+      { label: "Frosthold", region: "Northern Wastes", category: "city" },
+      { label: "Sunspire", region: "Southern Empire", category: "capital" }
+    ],
+    routes: [{ source: "Frosthold", target: "Sunspire", label: "King's Road" }]
+  });
+  expect(details).toMatchObject({
+    kind: "work-graph-patch-applied",
+    diffStats: { addedNodes: 2, addedEdges: 1 }
+  });
+  const payload = live()!.payload;
+  if (payload.renderer !== "geo_map") throw new Error();
+  expect(payload.regions).toHaveLength(2);
+  const northRegion = payload.regions.find(
+    (r) => r.label === "Northern Wastes"
+  )!;
+  const southRegion = payload.regions.find(
+    (r) => r.label === "Southern Empire"
+  )!;
+  expect(northRegion.polygon.length).toBeGreaterThanOrEqual(4);
+  expect(southRegion.polygon.length).toBeGreaterThanOrEqual(4);
+  expect(northRegion.labelAnchor.y).toBeLessThan(southRegion.labelAnchor.y);
+  expect(payload.routes[0]).toMatchObject({
+    label: "King's Road",
+    routeType: "road",
+    origin: "agent"
+  });
+});
+
+it("keeps distinct nodes separate when they reference a shared overview document source_id", async () => {
+  const { call, live } = setup("auto-approve", undefined, undefined, "short");
+  const { details } = await call("graph_propose_network", {
+    kind: "character_relation",
+    summary: "Cast from shared overview",
+    nodes: [
+      { label: "林默", source_id: "character_design" },
+      { label: "苏晚", source_id: "character_design" },
+      { label: "周沉", source_id: "character_design" }
+    ],
+    edges: [
+      { source: "林默", target: "苏晚", label: "师徒" },
+      { source: "林默", target: "周沉", label: "敌对", direction: "undirected" }
+    ]
+  });
+  expect(details).toMatchObject({
+    diffStats: { addedNodes: 3, addedEdges: 2 }
+  });
+  const payload = live()!.payload;
+  if (payload.renderer !== "network") throw new Error();
+  expect(payload.nodes.map((n) => n.label)).toEqual(["林默", "苏晚", "周沉"]);
+  expect(
+    payload.nodes.every((n) => n.sourceRef?.entityKind === "document")
+  ).toBe(true);
+});
+
+it("rejects mismatched tool/graph renderer combinations clearly", async () => {
+  const { call } = setup("auto-approve", documentFor(geo()));
+  await expect(
+    call("graph_propose_network", {
+      graph_id: "graph_1",
+      summary: "Wrong tool",
+      nodes: [{ label: "Alice" }]
+    })
+  ).rejects.toThrow("graph_propose_map");
 });

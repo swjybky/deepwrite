@@ -9,7 +9,11 @@ import type {
   NetworkGraphEdge,
   WorkGraphApplyPatchResult
 } from "../../contracts/src/work-graphs";
-import { layoutGeoMap, layoutNetworkGraph } from "./work-graph-layout";
+import {
+  layoutGeoMap,
+  layoutNetworkGraph,
+  type GeoMapZone
+} from "./work-graph-layout";
 
 const normalize = (value: string) =>
   value.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
@@ -246,7 +250,10 @@ function diff(before: { id: string }[], after: { id: string }[]) {
 export function applyWorkGraphPatch(
   doc: WorkGraphDocument,
   patch: WorkGraphPatch,
-  options: { locale?: "zh-CN" | "en-US" } = {}
+  options: {
+    locale?: "zh-CN" | "en-US";
+    locationZones?: ReadonlyMap<string, GeoMapZone>;
+  } = {}
 ): WorkGraphApplyPatchResult {
   const p = doc.payload,
     suppressed = new Set(doc.suppressedKeys);
@@ -348,9 +355,16 @@ export function applyWorkGraphPatch(
       locations,
       routes
     };
-    document.payload = merged.added.size
-      ? layoutGeoMap(payload, { onlyIds: merged.added })
-      : payload;
+    const needsRegionLayout = regions.some((r) => r.polygon.length < 3);
+    document.payload =
+      merged.added.size || needsRegionLayout
+        ? layoutGeoMap(payload, {
+            onlyIds: merged.added,
+            ...(options.locationZones
+              ? { locationZones: options.locationZones }
+              : {})
+          })
+        : payload;
     nodes = diff(p.locations, document.payload.locations);
     edges = diff(p.routes, routes);
   }

@@ -39,6 +39,8 @@ export function workspaceToolLabel(name: string): string {
     query_linked_material_entries: t("queryLinkedMaterials"),
     graph_list: t("graphList"),
     graph_read: t("graphRead"),
+    graph_propose_network: t("graphPatch"),
+    graph_propose_map: t("graphPatch"),
     graph_propose_patch: t("graphPatch"),
     load_skill: t("loadSkill"),
     switch_storyline_stage: t("switchPlotDirection"),
@@ -96,6 +98,8 @@ type ToolKind = "read" | "command" | "write" | "web" | "other";
 const WRITE_TOOL_NAMES = new Set([
   "propose_distilled_experience",
   "propose_dw_preset_change",
+  "graph_propose_network",
+  "graph_propose_map",
   "graph_propose_patch",
   "write_workspace_editor",
   "replace_current_stage_text",

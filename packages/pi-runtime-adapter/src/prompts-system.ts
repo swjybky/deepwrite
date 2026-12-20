@@ -153,8 +153,8 @@ export function buildEffectiveSystemPrompt(
       ...(toolNames?.includes("graph_list")
         ? [
             promptLocaleOf(input) === "en-US"
-              ? "For requested work graph generation or updates use graph_list, graph_read and graph_propose_patch."
-              : "用户要求生成或更新作品图谱时，使用 graph_list、graph_read 和 graph_propose_patch。"
+              ? "For requested work graph generation or updates use graph_list, graph_read, graph_propose_network (character/faction/custom) and graph_propose_map (world/scene maps)."
+              : "用户要求生成或更新作品图谱时，使用 graph_list、graph_read，以及 graph_propose_network（人物/势力/自定义图）或 graph_propose_map（地理/场景图）。"
           ]
         : []),
       bookImagePreservationRule(promptLocaleOf(input))

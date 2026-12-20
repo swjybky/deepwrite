@@ -1903,7 +1903,8 @@ it("compiles antigravity tier overrides only for the antigravity channel and nev
   expect(agPayload.members[0]?.modelTier).toBeUndefined();
   expect(agPayload.rules).toContain("不要自行覆盖 Model 参数");
   expect(agPayload.instructions).toContain("你是本轮主智能体");
-  expect(agPayload.instructions).toContain("graph_propose_patch");
+  expect(agPayload.instructions).toContain("graph_propose_network");
+  expect(agPayload.instructions).toContain("graph_propose_map");
   expect(agPayload.rules).toContain(
     "仅在作者要求参考改稿习惯、沉淀改稿经验或执行 /基于修改记录精修正文 时"
   );
@@ -1918,7 +1919,8 @@ it("compiles antigravity tier overrides only for the antigravity channel and nev
   );
   expect(cloudPayload.members[0]?.modelTier).toBeUndefined();
   expect(cloudPayload.members[1]?.modelTier).toBeUndefined();
-  expect(cloudPayload.instructions).toContain("graph_propose_patch");
+  expect(cloudPayload.instructions).toContain("graph_propose_network");
+  expect(cloudPayload.instructions).toContain("graph_propose_map");
   expect(cloudPayload.rules).toContain(
     "runs /Refine Manuscript from Revision Records"
   );

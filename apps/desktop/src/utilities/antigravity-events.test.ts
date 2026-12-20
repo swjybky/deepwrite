@@ -81,7 +81,7 @@ describe("Antigravity ACP updates", () => {
     map.start();
     const tool = {
       toolCallId: "call_graph",
-      name: "mcp_deepwrite_graph_propose_patch",
+      name: "mcp_deepwrite_graph_propose_network",
       kind: "other",
       rawInput: { kind: "character_relation" }
     };
@@ -99,7 +99,7 @@ describe("Antigravity ACP updates", () => {
     expect(
       output.find(({ type }) => type === "agent.tool_completed")?.payload
     ).toMatchObject({
-      toolName: "graph_propose_patch",
+      toolName: "graph_propose_network",
       resultSummary: "已应用",
       details
     });

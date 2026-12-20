@@ -1,4 +1,5 @@
 import {
+  isWorkGraphWriteToolName,
   WRITE_APPROVAL_QUESTION_ID,
   workGraphBook,
   type AgentRuntimeRef
@@ -110,7 +111,7 @@ export function createExternalAgentWritingTools(
       for (const event of events) emit(event);
       const submitted = events.some(isWriteProposalEvent);
       if (submitted) onProposalSubmitted?.();
-      const isGraphProposal = name === "graph_propose_patch";
+      const isGraphProposal = isWorkGraphWriteToolName(name);
       // Long-form edits can stream against the pending proposal overlay.
       // Deletions need the review outcome before the agent can continue.
       if (

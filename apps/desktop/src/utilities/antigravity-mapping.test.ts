@@ -85,7 +85,10 @@ describe("Antigravity Core mapping", () => {
       expect(files.some((file) => file.includes("保持短句和悬念。"))).toBe(
         true
       );
-      expect(files.some((file) => file.includes("graph_propose_patch"))).toBe(
+      expect(files.some((file) => file.includes("graph_propose_network"))).toBe(
+        true
+      );
+      expect(files.some((file) => file.includes("graph_propose_map"))).toBe(
         true
       );
       expect(

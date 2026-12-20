@@ -186,7 +186,7 @@ it.each(["zh-CN", "en-US"] as const)(
           skill: {
             kind: "builtin",
             id: "builtin.work_graph.character",
-            content: expect.stringContaining("graph_propose_patch")
+            content: expect.stringContaining("graph_propose_network")
           }
         });
       }
@@ -220,7 +220,7 @@ it.each(["short", "script"] as const)(
       .find((t) => t.name === "load_skill")!
       .execute("call", { name: "/generate-character-graph" });
     expect(result.content[0]).toMatchObject({
-      text: expect.stringContaining("graph_propose_patch")
+      text: expect.stringContaining("graph_propose_network")
     });
     expect(input.workspaceContext?.attachedSkills).toBeUndefined();
   }

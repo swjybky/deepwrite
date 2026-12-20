@@ -3,6 +3,17 @@ import { BookImagePathSchema } from "./book-images";
 import { EnvelopeBaseSchema } from "./envelope";
 
 export const WORK_GRAPH_SCHEMA_VERSION = 1 as const;
+export const WORK_GRAPH_WRITE_TOOL_NAMES = [
+  "graph_propose_network",
+  "graph_propose_map"
+] as const;
+export function isWorkGraphWriteToolName(name: string): boolean {
+  return (
+    name === "graph_propose_network" ||
+    name === "graph_propose_map" ||
+    name === "graph_propose_patch"
+  );
+}
 const version = z.literal(WORK_GRAPH_SCHEMA_VERSION);
 const id = z.string().trim().min(1).max(512);
 const graphId = z

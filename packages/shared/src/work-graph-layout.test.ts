@@ -2,8 +2,10 @@ import { it, expect } from "vitest";
 import {
   layoutNetworkGraph,
   layoutGeoMap,
+  layoutGeoMapRegions,
   exportWorkGraphToMarkdown
 } from "./work-graph-layout";
+import { applyWorkGraphPatch } from "./work-graph-merge";
 import {
   documentFor,
   geo,
@@ -49,4 +51,48 @@ it("exports readable bilingual group and route summaries", () => {
   const zh = exportWorkGraphToMarkdown(documentFor(geo()), "zh-CN");
   expect(zh).toContain("区域");
   expect(zh).toContain("A → B · Canal");
+});
+it("auto-generates non-overlapping polygons for empty regions while keeping existing geometry", () => {
+  const existing = geo().regions[0]!;
+  const north = {
+    id: "r_north",
+    label: "北境",
+    colorToken: "teal" as const,
+    polygon: [] as [number, number][],
+    labelAnchor: { x: 0, y: 0 }
+  };
+  const south = {
+    id: "r_south",
+    label: "南疆",
+    colorToken: "warning" as const,
+    polygon: [] as [number, number][],
+    labelAnchor: { x: 0, y: 0 }
+  };
+  const laidOut = layoutGeoMapRegions(
+    [existing, north, south],
+    { width: 1600, height: 1000 },
+    new Map([
+      ["r_north", "north"],
+      ["r_south", "south"]
+    ])
+  );
+  expect(laidOut[0]).toEqual(existing);
+  expect(laidOut[1]!.polygon.length).toBeGreaterThanOrEqual(4);
+  expect(laidOut[2]!.polygon.length).toBeGreaterThanOrEqual(4);
+  expect(laidOut[1]!.labelAnchor.y).toBeLessThan(laidOut[2]!.labelAnchor.y);
+
+  const emptyMap = documentFor({
+    ...geo(),
+    regions: [],
+    locations: [],
+    routes: []
+  });
+  const patched = applyWorkGraphPatch(emptyMap, {
+    summary: "Add region only",
+    addRegions: [north]
+  });
+  if (patched.document.payload.renderer !== "geo_map") throw new Error();
+  expect(patched.document.payload.regions[0]!.polygon.length).toBeGreaterThan(
+    3
+  );
 });
