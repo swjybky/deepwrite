@@ -1,5 +1,9 @@
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import {
+  isMainAgentOnlyToolName,
+  MAIN_AGENT_ONLY_TOOL_DENIAL
+} from "@deepwrite/contracts";
 
 export const DW_MCP_TOOL_PREFIX = "mcp_deepwrite_";
 const DW_MCP_SERVERS = new Set(["deepwrite", "deepwrite_work"]);
@@ -173,14 +177,14 @@ export async function antigravityPermissionReason(
   const name = typeof tool.name === "string" ? tool.name : "";
   if (name.startsWith(DW_MCP_TOOL_PREFIX) || name === "call_mcp_tool") {
     const call = deepwriteMcpCall(tool);
-    if (
-      call &&
-      isWritingContextEdit(call.name, call.args) &&
-      (name === "call_mcp_tool" ||
-        typeof tool.toolCallId !== "string" ||
-        tool.toolCallId.includes(":"))
-    )
+    const fromMember =
+      name === "call_mcp_tool" ||
+      typeof tool.toolCallId !== "string" ||
+      tool.toolCallId.includes(":");
+    if (call && fromMember && isWritingContextEdit(call.name, call.args))
       return "Only the main agent can edit AGENTS.md.";
+    if (call && fromMember && isMainAgentOnlyToolName(call.name))
+      return MAIN_AGENT_ONLY_TOOL_DENIAL;
     return call && activeMcpTools.has(`${DW_MCP_TOOL_PREFIX}${call.name}`)
       ? undefined
       : "Tool not permitted";

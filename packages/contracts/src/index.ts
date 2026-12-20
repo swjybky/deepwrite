@@ -148,6 +148,7 @@ export * from "./library-organization";
 export * from "./library-structure";
 
 export * from "./document-versions";
+export * from "./main-agent-tools";
 export * from "./manual-revisions";
 export * from "./builtin-workspace-skills";
 

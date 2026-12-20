@@ -213,6 +213,32 @@ describe("Antigravity permission gate", () => {
     expect(
       await gate({ kind: "edit", rawInput: { Path: "AGENTS.md" } })
     ).toBeTruthy();
+    const proposals = new Set([
+      "mcp_deepwrite_graph_propose_map",
+      "mcp_deepwrite_propose_distilled_experience"
+    ]);
+    for (const tool of ["graph_propose_map", "propose_distilled_experience"]) {
+      const main = {
+        kind: "other",
+        name: "mcp_deepwrite_" + tool,
+        toolCallId: "parent",
+        args: { summary: "s" }
+      };
+      expect(
+        await antigravityPermissionReason(cwd, main, proposals)
+      ).toBeUndefined();
+      for (const member of [
+        { ...main, toolCallId: "child:call" },
+        dispatched({
+          ServerName: "deepwrite_work",
+          ToolName: tool,
+          Arguments: {}
+        })
+      ])
+        expect(
+          await antigravityPermissionReason(cwd, member, proposals)
+        ).toContain("Only the main agent");
+    }
     for (const input of [
       { ServerName: "other", ToolName: "read", Arguments: {} },
       { ServerName: "deepwrite", ToolName: "unregistered", Arguments: {} },

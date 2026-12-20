@@ -373,6 +373,15 @@ it.each(["codex", "claude-code"] as const)(
       );
       expect(distill.isError).toBe(true);
       expect(distill.content[0]?.text).toContain("Distilled Experience");
+      for (const name of ["graph_propose_network", "graph_propose_map"]) {
+        const graph = await run.call(
+          name,
+          { kind: "character_relation", summary: "child" },
+          { agentId: "member" }
+        );
+        expect(graph.isError).toBe(true);
+        expect(graph.content[0]?.text).toContain("Only the main agent");
+      }
       const target = { id: "chapter_one", document: "body" };
       const edit = {
         ...target,

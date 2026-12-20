@@ -135,16 +135,11 @@ export function buildWorkGraphTools({
       title,
       ...(description ? { description } : {})
     };
-    let sourceCursor = existing ? observedCursors.get(existing.id) : undefined;
-    if (!sourceCursor && existing && bridge.changedSources) {
-      try {
-        sourceCursor = (await bridge.changedSources(existing.id, signal))
-          .sourceCursor;
-        observedCursors.set(existing.id, sourceCursor);
-      } catch {
-        // Proceed without cursor if source snapshot is unavailable.
-      }
-    }
+    // Advance the sync position only to text the model was actually shown
+    // through changed_sources; a plain graph edit keeps pending changes.
+    const sourceCursor = existing
+      ? observedCursors.get(existing.id)
+      : undefined;
     const patchWithCursor: WorkGraphPatch = sourceCursor
       ? { ...patch, sourceCursor }
       : patch;

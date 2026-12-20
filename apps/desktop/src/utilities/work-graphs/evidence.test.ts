@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { emptyWorkGraphPayload } from "@deepwrite/contracts";
 import { FolderCatalogStore } from "../folder-catalog-store";
 import { LongWorkspaceService } from "../long-workspace-service";
 import { createGraphBridge } from "./agent-bridge";
@@ -97,6 +98,48 @@ describe("work graph changedSources & evidence", () => {
     });
     const third = await bridge.changedSources!(graph.id);
     expect(third.evidence).toContain("萧衍追杀沈渡");
+  });
+
+  it("reports deleted and emptied sources instead of an empty diff", () => {
+    const book = { projectType: "short" as const, projectId: "short_1" };
+    const before = sources(book, {
+      documents: [
+        { id: "body_a", content: "甲乙是朋友。", unitId: "a", kind: "body" },
+        { id: "body_b", content: "乙丙相识。", unitId: "b", kind: "body" },
+        { id: "body_c", content: "丙丁同行。", unitId: "c", kind: "body" }
+      ]
+    }).cursor;
+    const now = new Date().toISOString();
+    const graph = {
+      schemaVersion: 1 as const,
+      id: "graph_1",
+      kind: "character_relation" as const,
+      title: "人物关系图",
+      createdAt: now,
+      updatedAt: now,
+      suppressedKeys: [],
+      sourceCursor: before,
+      payload: emptyWorkGraphPayload("character_relation")
+    };
+    const unchanged = { id: "body_c", content: "丙丁同行。" };
+    const result = buildChangedSources(
+      book,
+      graph,
+      { documents: [{ id: "body_b", content: "  \n" }, unchanged] },
+      "zh-CN"
+    );
+    expect(result.evidence).toContain("已删除的来源文档： body_a");
+    expect(result.evidence).toContain("已清空的来源文档： body_b");
+    expect(result.evidence).not.toContain("body_c");
+    expect(result.sourceCursor.documentHashes).not.toHaveProperty("body_a");
+
+    const synced = buildChangedSources(
+      book,
+      { ...graph, sourceCursor: result.sourceCursor },
+      { documents: [{ id: "body_b", content: "  \n" }, unchanged] },
+      "en-US"
+    );
+    expect(synced.evidence).toBe("");
   });
 
   it("includes script scene summary in changedSources", () => {

@@ -9,6 +9,7 @@ import {
   type SDKMessage
 } from "@anthropic-ai/claude-agent-sdk";
 import { isDeepStrictEqual } from "node:util";
+import { isMainAgentOnlyToolName } from "@deepwrite/contracts";
 import { z } from "zod";
 import { record } from "./antigravity-permission";
 import type { LocalSdkRun } from "./local-agent-sdk";
@@ -48,6 +49,9 @@ export function claudeTools(run?: LocalSdkRun) {
   );
   const names = [...members.keys()];
   const mcpNames = tools.map((t) => qualified(t.name));
+  const memberMcpNames = tools
+    .filter((t) => !isMainAgentOnlyToolName(t.name))
+    .map((t) => qualified(t.name));
   if (
     members.size !== (run?.members.length ?? 0) ||
     names.some(
@@ -63,7 +67,7 @@ export function claudeTools(run?: LocalSdkRun) {
         {
           description: member.description,
           prompt: member.prompt,
-          tools: full ? mcpNames : [],
+          tools: full ? memberMcpNames : [],
           disallowedTools: full
             ? [...BUILTIN_TOOL_NAMES]
             : [...BUILTIN_TOOL_NAMES, "mcp__*"],
@@ -123,7 +127,8 @@ export function claudeTools(run?: LocalSdkRun) {
       (!input.agent_id ||
         !input.agent_type ||
         tasks.get(input.agent_id)?.name !== input.agent_type ||
-        members.get(input.agent_type)?.tools !== "full")
+        members.get(input.agent_type)?.tools !== "full" ||
+        !memberMcpNames.includes(input.tool_name))
     )
       return denied;
     if (

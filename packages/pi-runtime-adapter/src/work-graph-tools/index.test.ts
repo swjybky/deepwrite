@@ -300,13 +300,13 @@ it("attaches expectedUpdatedAt and sourceCursor to proposals for existing graphs
     evidence: "ch-2\nUpdated chapter",
     sourceCursor: cursor
   });
-  await call("graph_read", { graph_id: doc.id });
+  await call("graph_read", { graph_id: doc.id, include: ["changed_sources"] });
   const result = await call("graph_propose_network", {
     graph_id: doc.id,
     summary: "Add Y",
     nodes: [{ label: "Y" }]
   });
-  expect(changedSources).toHaveBeenCalledWith(doc.id, undefined);
+  expect(changedSources).toHaveBeenCalledOnce();
   expect(result.details).toMatchObject({
     kind: "work-graph-patch-proposal",
     graphId: doc.id,
@@ -314,6 +314,28 @@ it("attaches expectedUpdatedAt and sourceCursor to proposals for existing graphs
     beforePayload: doc.payload,
     patch: { summary: "Add Y", sourceCursor: cursor }
   });
+});
+
+it("keeps the sync position when the model edits a graph without reading changed sources", async () => {
+  const doc = documentFor(network());
+  const { call, changedSources } = setup("request-approval", doc, {
+    evidence: "ch-2\nThey became enemies",
+    sourceCursor: {
+      lastUpdatedAt: new Date().toISOString(),
+      documentHashes: { "ch-2": "def456" }
+    }
+  });
+  await call("graph_read", { graph_id: doc.id });
+  const result = await call("graph_propose_network", {
+    graph_id: doc.id,
+    summary: "Rename A",
+    nodes: [{ id: "A", label: "Ada" }]
+  });
+  expect(changedSources).not.toHaveBeenCalled();
+  expect(result.details).toMatchObject({ kind: "work-graph-patch-proposal" });
+  expect(
+    (result.details as { patch: WorkGraphPatch }).patch.sourceCursor
+  ).toBeUndefined();
 });
 
 it("validates unknown edge endpoints with an actionable error and applies approved patches once", async () => {

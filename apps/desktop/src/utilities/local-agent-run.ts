@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
   createEnvelope,
+  isMainAgentOnlyToolName,
+  MAIN_AGENT_ONLY_TOOL_DENIAL,
   type AgentRuntimeRef,
   type ExternalAgentSelection,
   type LocalAgentLaunch,
@@ -121,10 +123,8 @@ function writingTools(
       return Promise.resolve(
         message("Only the main agent can edit AGENTS.md.")
       );
-    if (caller !== "main" && name === "propose_distilled_experience")
-      return Promise.resolve(
-        message("Only the main agent can propose Distilled Experience.")
-      );
+    if (caller !== "main" && isMainAgentOnlyToolName(name))
+      return Promise.resolve(message(MAIN_AGENT_ONLY_TOOL_DENIAL));
     if (signal.aborted || !host.tools.some((tool) => tool.name === name))
       return Promise.resolve(message("Inactive tool."));
     const key = permitKey(name === "write" ? "edit" : name, args);

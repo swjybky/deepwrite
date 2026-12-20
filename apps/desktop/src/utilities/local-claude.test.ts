@@ -8,6 +8,7 @@ import type {
 import { createSdkMcpServer } from "@anthropic-ai/claude-agent-sdk";
 import type { LocalSdkContext, LocalSdkRun } from "./local-agent-sdk";
 import { inspectClaude, runClaude } from "./local-claude";
+import { claudeTools } from "./local-claude-tools";
 
 const sdk = vi.hoisted(() => ({
   exec: vi.fn(),
@@ -621,6 +622,22 @@ it("binds a single callback to a verified native member and blocks read-only, fo
     { agentId: "full" }
   );
   expect((await call("full")).isError).toBe(true);
+});
+
+it("keeps main-agent-only proposal tools off member tool lists", async () => {
+  const run = await request();
+  const schema = run.tools[0]!.inputSchema;
+  run.tools = [
+    "read",
+    "graph_propose_network",
+    "propose_distilled_experience"
+  ].map((name) => ({ name, description: name, inputSchema: schema }));
+  run.members = [
+    { nativeName: "writer", description: "writer", prompt: "", tools: "full" }
+  ];
+  const { options: built } = claudeTools(run);
+  expect(built.agents?.writer?.tools).toEqual(["mcp__deepwrite__read"]);
+  expect(built.allowedTools).toContain("mcp__deepwrite__graph_propose_network");
 });
 
 it("revokes callbacks immediately on cancellation and closes the SDK", async () => {

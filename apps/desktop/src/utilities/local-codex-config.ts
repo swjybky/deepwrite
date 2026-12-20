@@ -9,6 +9,7 @@ import {
   writeFile
 } from "node:fs/promises";
 import { join } from "node:path";
+import { MAIN_AGENT_ONLY_TOOL_NAMES } from "@deepwrite/contracts";
 import { record } from "./antigravity-permission";
 import type {
   LocalAgentProbe,
@@ -87,7 +88,9 @@ function roleFile(member: CodexRole) {
     "Complete the task assigned by the parent Codex agent and return the result to that agent.",
     "Do not create or invoke additional subagents.",
     member.tools === "full"
-      ? "You may use the available DeepWrite MCP tools when the task requires them."
+      ? "You may use the available DeepWrite MCP tools when the task requires them, except " +
+        MAIN_AGENT_ONLY_TOOL_NAMES.join(", ") +
+        ": only the parent agent submits those proposals, so return your findings to it instead."
       : member.tools === "read"
         ? "Use DeepWrite tools only for reading when the task requires them. Do not submit writes."
         : "Work from the assigned task and supplied context without calling DeepWrite tools.",

@@ -178,14 +178,48 @@ export function buildChangedSources(
   locale: PromptLocale = "zh-CN"
 ): { evidence: string; sourceCursor: WorkGraphSourceCursor } {
   const { cursor, scenes, documents } = sources(book, snapshot);
+  const previous = document.sourceCursor.documentHashes;
   const changed = documents.filter(
-    (d) =>
-      document.sourceCursor.documentHashes[d.id] !== cursor.documentHashes[d.id]
+    (d) => previous[d.id] !== cursor.documentHashes[d.id]
   );
-  const evidence = graphEvidence(
-    changed,
-    undefined,
-    scenes ? formatScriptPreparseSummary(scenes, locale) : ""
+  // The snapshot lists every source the book index holds (a failed read
+  // throws instead), so a hash without a document means it was deleted.
+  const removed = Object.keys(previous).filter(
+    (id) => !Object.hasOwn(cursor.documentHashes, id)
   );
+  const emptied = changed
+    .filter((d) => previous[d.id] !== undefined && !d.content.trim())
+    .map((d) => d.id);
+  const en = locale === "en-US";
+  const evidence = [
+    graphEvidence(
+      changed,
+      undefined,
+      scenes ? formatScriptPreparseSummary(scenes, locale) : ""
+    ),
+    sourceList(
+      removed,
+      en ? "Deleted source documents:" : "已删除的来源文档："
+    ),
+    sourceList(
+      emptied,
+      en ? "Source documents now empty:" : "已清空的来源文档："
+    ),
+    removed.length || emptied.length
+      ? en
+        ? "Review graph items that relied on these sources with the author; do not remove characters only because a source is gone."
+        : "请结合作者意图复核依赖这些来源的图谱条目，不要仅因来源删除或清空就移除人物。"
+      : ""
+  ]
+    .filter(Boolean)
+    .join("\n");
   return { evidence, sourceCursor: cursor };
+}
+
+const SOURCE_LIST_LIMIT = 100;
+function sourceList(ids: string[], heading: string): string {
+  if (!ids.length) return "";
+  const shown = ids.slice(0, SOURCE_LIST_LIMIT).join(", ");
+  const more = ids.length - SOURCE_LIST_LIMIT;
+  return heading + " " + shown + (more > 0 ? ` (+${more})` : "");
 }
