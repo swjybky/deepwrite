@@ -3285,7 +3285,8 @@ function showGraph() {
 </template>
 
 <style scoped>
-.long-workspace-editor {
+/* The embedded graph's root reuses this class and inherits our scope id. */
+.long-workspace-editor:not(.wg-pane) {
   container-type: inline-size;
   grid-column: 3;
   display: grid;
