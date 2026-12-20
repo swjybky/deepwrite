@@ -2,19 +2,17 @@
   "schemaVersion": 1,
   "enabled": true,
   "channel": "stable",
-  "version": "2.0.5",
-  "title": "DeepWrite 2.0.5",
-  "publishedAt": "2026-12-20T06:36:41Z",
+  "version": "2.0.6",
+  "title": "DeepWrite 2.0.6",
+  "publishedAt": "2026-12-20T10:37:53Z",
   "releaseNotes": [
-    "工作图谱重做工具栏、菜单、缩放和全屏体验，并改进提案冲突检查与审批流程。",
-    "Gemini APP 支持编辑现有 DW 预设和活跃团队成员，并支持可恢复的素材库与条目删除。",
-    "虚拟目录支持剧情阶段和长篇剧情条目，强化映射作品写入保护与可复用技能副本。",
-    "手动修订快捷入口限定在稿件阶段和正文内容，改善长篇编辑时的操作边界。",
-    "增强本机 Codex、Claude Code 和 Antigravity 集成，支持多账号、团队同步与更稳定的本地运行。",
-    "扩大本机智能体上下文预算，提升长技能和长素材的处理能力。"
+    "本机 Codex、Claude Code 和 Antigravity 等外部智能体可直接读取作品图谱并提交修改，图谱提案经审批后生效。",
+    "外部智能体支持内置「基于修改记录精修正文」技能，可参考本书手搓修改记录精修正文并沉淀改稿经验。",
+    "修复图谱补丁工具的参数结构，提升不同模型调用图谱工具的兼容性，并保留外部智能体工具结果中的图谱提案详情。",
+    "作品图谱的增量更新与重建改由主智能体完成，不再预先创建空图谱；后台自动更新图谱功能已停用。"
   ],
   "mandatory": false,
   "minimumSupportedVersion": "1.0.0",
-  "releasePage": "https://github.com/swjybky/deepwrite/releases/tag/v2.0.5",
+  "releasePage": "https://github.com/swjybky/deepwrite/releases/tag/v2.0.6",
   "feedUrl": "https://github.com/swjybky/deepwrite/releases/latest/download"
 }
