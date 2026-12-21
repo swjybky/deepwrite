@@ -63,7 +63,11 @@ import type { GeneralSettingsStore } from "./general-settings-store";
 import { ModelConfigPersistence } from "./model-config-persistence";
 import type { ModelConfigStore } from "./model-config-store";
 import type { ModelUsageStore } from "./model-usage-store";
-import type { VoiceSecureStorage } from "./voice/voice-persistence";
+import { migrateLegacyVoiceTtsSettings } from "./voice/tts-persistence";
+import {
+  migrateLegacyVoiceSettings,
+  type VoiceSecureStorage
+} from "./voice/voice-persistence";
 
 export const USER_DATA_BUNDLE_IDS: readonly LocalBackupBundleId[] = [
   "model-configs",
@@ -341,7 +345,9 @@ async function readStoredVoiceTts(configRoot: string): Promise<{
 } | null> {
   const raw = await readJsonIfExists(join(configRoot, "voice-tts.json"));
   if (!isRecord(raw) || raw.version !== 1) return null;
-  const parsed = VoiceTtsSettingsSchema.safeParse(raw.settings);
+  const parsed = VoiceTtsSettingsSchema.safeParse(
+    migrateLegacyVoiceTtsSettings(raw.settings)
+  );
   if (!parsed.success) return null;
   const encryptedApiKeys: Record<string, string> = {};
   if (isRecord(raw.encryptedApiKeys)) {
@@ -360,7 +366,9 @@ async function readStoredVoiceStt(configRoot: string): Promise<{
 } | null> {
   const raw = await readJsonIfExists(join(configRoot, "voice.json"));
   if (!isRecord(raw) || raw.version !== 1) return null;
-  const parsed = VoiceSettingsSchema.safeParse(raw.settings);
+  const parsed = VoiceSettingsSchema.safeParse(
+    migrateLegacyVoiceSettings(raw.settings)
+  );
   if (!parsed.success) return null;
   const encryptedApiKeys: Record<string, string> = {};
   if (isRecord(raw.encryptedApiKeys)) {
@@ -1531,7 +1539,9 @@ export async function applyUserDataFromBackupImport(options: {
 
       // 3b. Voice STT
       if (payload.voiceStt) {
-        const parsed = VoiceSettingsSchema.safeParse(payload.voiceStt.settings);
+        const parsed = VoiceSettingsSchema.safeParse(
+          migrateLegacyVoiceSettings(payload.voiceStt.settings)
+        );
         if (parsed.success) {
           const voicePath = join(configRoot, "voice.json");
           await withConfigurationLock(voicePath, async () => {
@@ -1572,7 +1582,7 @@ export async function applyUserDataFromBackupImport(options: {
       // 3c. Voice TTS (preserve local machine customDirectory)
       if (payload.voiceTts) {
         const parsed = VoiceTtsSettingsSchema.safeParse(
-          payload.voiceTts.settings
+          migrateLegacyVoiceTtsSettings(payload.voiceTts.settings)
         );
         if (parsed.success) {
           const ttsPath = join(configRoot, "voice-tts.json");

@@ -53,7 +53,7 @@ const MIGRATABLE_PROFILE_IDS: ReadonlySet<VoiceProfileId> = new Set([
   "deepseek-api"
 ]);
 
-function migrateLegacyVoiceSettings(rawSettings: unknown): unknown {
+export function migrateLegacyVoiceSettings(rawSettings: unknown): unknown {
   if (!isRecord(rawSettings) || !Array.isArray(rawSettings.profiles)) {
     return rawSettings;
   }

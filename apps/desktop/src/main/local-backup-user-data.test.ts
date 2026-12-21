@@ -541,4 +541,74 @@ describe("Main 用户目录跨机迁移（团队/模型/密钥/创作空间/外�
     expect(modelsOnB.settings.models).toHaveLength(1);
     expect(modelsOnB.secrets.encryptedApiKeys.model_no_key).toBeUndefined();
   });
+
+  it("keeps 2.0.6 four-profile voice settings in backups and on merge import", async () => {
+    const machineA = await createMachineEnv("legacyVoiceA");
+    const machineB = await createMachineEnv("legacyVoiceB");
+    const writeLegacyVoice = async (
+      env: Awaited<ReturnType<typeof createMachineEnv>>,
+      secret: string
+    ) => {
+      const defaults = createDefaultVoiceSettings();
+      const legacy = defaults.profiles.filter((p) => p.id !== "deepseek-api");
+      const keyed = legacy[0]!;
+      await writeFile(
+        join(env.deps.configurationPath, "config", "voice.json"),
+        JSON.stringify({
+          version: 1,
+          settings: {
+            ...defaults,
+            profiles: legacy.map((p) =>
+              p.id === keyed.id ? { ...p, hasApiKey: true } : p
+            )
+          },
+          encryptedApiKeys: {
+            [keyed.id]: env.deps
+              .secureStorage!.encryptString(secret)
+              .toString("base64")
+          }
+        })
+      );
+      return keyed.id;
+    };
+    await writeLegacyVoice(machineA, "stt-from-A");
+    const localKeyId = await writeLegacyVoice(machineB, "stt-local-B");
+
+    const stageDir = join(machineA.root, "stage-legacy-voice");
+    const selectedKeys = new Set<string>([bundleBackupKey("model-configs")]);
+    const staged = await stageUserDataForBackupExport({
+      deps: machineA.deps,
+      stagingDir: stageDir,
+      selectedKeys,
+      includeApiKeys: true
+    });
+    const payload = JSON.parse(
+      await readFile(
+        join(stageDir, "bundles", "model-configs", "payload.json"),
+        "utf8"
+      )
+    ) as { voiceStt?: { settings: { profiles: unknown[] } } };
+    expect(payload.voiceStt?.settings.profiles).toHaveLength(5);
+
+    await applyUserDataFromBackupImport({
+      deps: machineB.deps,
+      extractedDir: stageDir,
+      selectedKeys,
+      conflictPolicy: "keep_both",
+      idMaps: { books: {}, materials: {}, skills: {}, presets: {} },
+      extractedTeams: [],
+      extractedUserBundles: staged!.bundles
+    });
+    const voiceOnB = JSON.parse(
+      await readFile(
+        join(machineB.deps.configurationPath, "config", "voice.json"),
+        "utf8"
+      )
+    ) as { encryptedApiKeys: Record<string, string> };
+    expect(
+      machineB.deps.secureStorage!.decryptString(
+        Buffer.from(voiceOnB.encryptedApiKeys[localKeyId]!, "base64")
+      )
+    ).toBe("stt-local-B");
+  });
 });
