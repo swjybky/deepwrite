@@ -7,7 +7,9 @@ import {
   type Model
 } from "@earendil-works/pi-ai";
 
-export const DEFAULT_SUBAGENT_FIRST_CONTENT_TIMEOUT_MS = 5 * 60_000;
+// Reasoning models that do not stream their thinking can stay silent for
+// several minutes on a large task; only a request this quiet is treated as hung.
+export const DEFAULT_SUBAGENT_FIRST_CONTENT_TIMEOUT_MS = 15 * 60_000;
 export const DEFAULT_SUBAGENT_IDLE_TIMEOUT_MS = 5 * 60_000;
 
 export interface SubagentRequestTimeouts {

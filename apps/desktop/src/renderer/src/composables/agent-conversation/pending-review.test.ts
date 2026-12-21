@@ -151,6 +151,43 @@ describe("createAcceptingWatchdog", () => {
     stop();
   });
 
+  it("keeps queued auto-approve edits pending while earlier ones keep settling", async () => {
+    const proposals = Array.from({ length: 4 }, (_, index) => ({
+      id: `p${index}`,
+      runId: "r1",
+      status: "pending",
+      approvalMode: "auto-approve"
+    }));
+    const messages = ref<ChatMessage[]>([
+      {
+        id: "m1",
+        role: "assistant",
+        status: "completed",
+        editProposals: proposals
+      } as unknown as ChatMessage
+    ]);
+    const updateEditProposal = vi.fn();
+    const stop = createAcceptingWatchdog(
+      { messages, updateEditProposal, options: {} } as never,
+      ACCEPTING_STALL_MS
+    );
+    for (let index = 0; index < 3; index += 1) {
+      vi.advanceTimersByTime(AUTO_PENDING_STALL_MS - 1_000);
+      messages.value[0]!.editProposals![index]!.status = "accepted";
+      messages.value = [...messages.value];
+      await nextTick();
+    }
+    vi.advanceTimersByTime(AUTO_PENDING_STALL_MS - 1_000);
+    expect(updateEditProposal).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1_000);
+    expect(updateEditProposal).toHaveBeenCalledWith(
+      "r1",
+      "p3",
+      expect.objectContaining({ status: "error" })
+    );
+    stop();
+  });
+
   it("does not expire streaming, stale-base, or manual pending proposals", () => {
     const onRecoverAutomaticEdits = vi.fn();
     const messages = ref<ChatMessage[]>([

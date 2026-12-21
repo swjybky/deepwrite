@@ -198,6 +198,15 @@ export function createAcceptingWatchdog(
     watch(
       autoPendingKeys,
       (keys) => {
+        // Edits apply one after another; while any of them settles the queue
+        // is moving, so the stall window restarts for the ones still waiting.
+        const progressed = [...autoStallTimers.keys()].some(
+          (key) => !keys.includes(key)
+        );
+        if (progressed) {
+          for (const timer of autoStallTimers.values()) clearTimeout(timer);
+          autoStallTimers.clear();
+        }
         for (const key of keys) {
           if (!autoRetryTimers.has(key)) {
             autoRetryTimers.set(

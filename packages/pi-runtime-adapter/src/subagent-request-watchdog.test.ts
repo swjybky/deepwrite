@@ -106,6 +106,24 @@ describe("subagent request watchdog", () => {
     expect(watchdog.lastElapsedMs()).toBe(1_500);
   });
 
+  it("lets a slow reasoning model take several minutes before its first token by default", async () => {
+    vi.useFakeTimers();
+    const raw = createAssistantMessageEventStream();
+    const watchdog = createSubagentRequestWatchdog(() => raw);
+    const stream = await watchdog.streamFn(testModel, emptyContext, {});
+    const eventsPromise = (async () => {
+      const collected = [];
+      for await (const event of stream) collected.push(event);
+      return collected;
+    })();
+
+    await vi.advanceTimersByTimeAsync(8 * 60_000);
+    const done = assistantMessage("stop", "完成");
+    raw.push({ type: "done", reason: "stop", message: done });
+    const events = await eventsPromise;
+    expect(events.at(-1)).toMatchObject({ type: "done" });
+  });
+
   it("switches to idle timeout after first content and resets on new deltas", async () => {
     vi.useFakeTimers();
     const raw = createAssistantMessageEventStream();
