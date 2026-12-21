@@ -10,6 +10,7 @@ import {
   onMounted,
   onUpdated,
   ref,
+  useSlots,
   watch
 } from "vue";
 import {
@@ -508,7 +509,13 @@ const characterCount = computed(() =>
     ? content.value.length
     : nonWhitespaceCharacterCount.value
 );
+const slots = useSlots();
 const showDraftFileTabs = computed(() => Boolean(props.document.draftFileKind));
+const showFileTabsBar = computed(
+  () =>
+    props.document.workspaceType !== "wemedia" &&
+    (showDraftFileTabs.value || Boolean(slots["related-files"]))
+);
 const editorReadOnly = computed(() => props.document.readOnly || props.locked);
 const resolveImage = useBookImageResolver();
 const imageInsertion = useBookImageInsertion({
@@ -978,84 +985,89 @@ onBeforeUnmount(() => {
   <aside
     class="editor-pane"
     :class="{
-      'has-file-tabs': showDraftFileTabs || $slots['related-files']
+      'has-file-tabs': showFileTabsBar
     }"
     :data-workspace-type="document.workspaceType"
     :aria-label="t('textContent')"
   >
-    <nav
-      v-if="
-        document.workspaceType !== 'wemedia' &&
-        (showDraftFileTabs || $slots['related-files'])
-      "
-      class="editor-file-tabs-bar"
-      @wheel="handleHorizontalOverflowWheel"
-    >
+    <nav v-if="showFileTabsBar" class="editor-file-tabs-bar">
+      <slot name="toolbar-start" />
       <div
-        class="draft-file-tabs"
-        role="tablist"
-        :aria-label="
-          $slots['related-files']
-            ? document.title
-            : t('valueFile', { arg0: draftUnitLabel })
-        "
+        class="editor-file-tabs-scroll"
+        @wheel="handleHorizontalOverflowWheel"
       >
-        <slot v-if="$slots['related-files']" name="related-files" />
-        <template v-else-if="document.workspaceType === 'academic'">
-          <button
-            type="button"
-            role="tab"
-            :title="academicTreeT('briefHint')"
-            :aria-selected="document.draftFileKind === 'brief'"
-            :class="{ 'is-active': document.draftFileKind === 'brief' }"
-            @click="emit('selectDraftFile', 'brief')"
-          >
-            {{ academicTreeT("tabBrief") }}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="document.draftFileKind === 'body'"
-            :class="{ 'is-active': document.draftFileKind === 'body' }"
-            @click="emit('selectDraftFile', 'body')"
-          >
-            {{ academicTreeT("tabBody") }}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            :title="academicTreeT('stateHint')"
-            :aria-selected="document.draftFileKind === 'state'"
-            :class="{ 'is-active': document.draftFileKind === 'state' }"
-            @click="emit('selectDraftFile', 'state')"
-          >
-            {{ academicTreeT("tabState") }}
-          </button>
-        </template>
-        <template v-else>
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="document.draftFileKind === 'body'"
-            :class="{ 'is-active': document.draftFileKind === 'body' }"
-            @click="emit('selectDraftFile', 'body')"
-          >
-            {{ t("manuscript") }}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            :title="t('stateDescription')"
-            :aria-selected="document.draftFileKind === 'character-state'"
-            :class="{
-              'is-active': document.draftFileKind === 'character-state'
-            }"
-            @click="emit('selectDraftFile', 'character-state')"
-          >
-            {{ t("characterState") }}
-          </button>
-        </template>
+        <div
+          class="draft-file-tabs"
+          role="tablist"
+          :aria-label="
+            $slots['related-files']
+              ? document.title
+              : t('valueFile', { arg0: draftUnitLabel })
+          "
+        >
+          <slot v-if="$slots['related-files']" name="related-files" />
+          <template v-else-if="document.workspaceType === 'academic'">
+            <button
+              type="button"
+              role="tab"
+              :title="academicTreeT('briefHint')"
+              :aria-selected="document.draftFileKind === 'brief'"
+              :class="{ 'is-active': document.draftFileKind === 'brief' }"
+              @click="emit('selectDraftFile', 'brief')"
+            >
+              {{ academicTreeT("tabBrief") }}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="document.draftFileKind === 'body'"
+              :class="{ 'is-active': document.draftFileKind === 'body' }"
+              @click="emit('selectDraftFile', 'body')"
+            >
+              {{ academicTreeT("tabBody") }}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :title="academicTreeT('stateHint')"
+              :aria-selected="document.draftFileKind === 'state'"
+              :class="{ 'is-active': document.draftFileKind === 'state' }"
+              @click="emit('selectDraftFile', 'state')"
+            >
+              {{ academicTreeT("tabState") }}
+            </button>
+          </template>
+          <template v-else>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="document.draftFileKind === 'body'"
+              :class="{ 'is-active': document.draftFileKind === 'body' }"
+              @click="emit('selectDraftFile', 'body')"
+            >
+              {{ t("manuscript") }}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :title="t('stateDescription')"
+              :aria-selected="document.draftFileKind === 'character-state'"
+              :class="{
+                'is-active': document.draftFileKind === 'character-state'
+              }"
+              @click="emit('selectDraftFile', 'character-state')"
+            >
+              {{ t("characterState") }}
+            </button>
+          </template>
+        </div>
       </div>
+      <EditorPaneToggle
+        :right-pane="rightPane"
+        :right-pane-collapsed="rightPaneCollapsed"
+        @collapse="emit('collapse')"
+        @toggle-right="emit('toggleRight')"
+      />
     </nav>
 
     <div class="editor-toolbar">
@@ -1063,10 +1075,11 @@ onBeforeUnmount(() => {
         class="editor-toolbar-actions"
         @wheel="handleHorizontalOverflowWheel"
       >
-        <slot name="toolbar-start" />
+        <slot v-if="!showFileTabsBar" name="toolbar-start" />
         <span
           v-if="
-            (showDraftFileTabs || $slots['related-files']) &&
+            !showFileTabsBar &&
+            $slots['toolbar-start'] &&
             (hasViewTabs || hasTextTools)
           "
           class="toolbar-separator"
@@ -1166,6 +1179,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <EditorPaneToggle
+        v-if="!showFileTabsBar"
         :right-pane="rightPane"
         :right-pane-collapsed="rightPaneCollapsed"
         @collapse="emit('collapse')"

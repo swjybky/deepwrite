@@ -2031,130 +2031,134 @@ onBeforeUnmount(() => {
         @delete-item="openWorldbuildingItemDelete"
       />
 
-      <header
-        class="long-editor-controls"
-        :class="{
-          'has-file-controls-only': showRelatedFileTabs && !showToolbarTextTools
-        }"
-      >
-        <nav
-          v-if="showRelatedFileTabs"
-          class="editor-file-tabs-bar"
-          @wheel="handleHorizontalOverflowWheel"
-        >
+      <header class="long-editor-controls">
+        <nav v-if="showRelatedFileTabs" class="editor-file-tabs-bar">
           <div
-            v-if="currentIsBookLineWorkspace && currentBookLineVolume"
-            class="draft-file-tabs"
-            role="tablist"
-            :aria-label="
-              t('valueContent', {
-                arg0: currentBookLineVolume.title
-              })
-            "
+            class="editor-file-tabs-scroll"
+            @wheel="handleHorizontalOverflowWheel"
           >
-            <button
-              type="button"
-              role="tab"
-              :aria-selected="activeBookLineContentTab === 'outline'"
-              :class="{
-                'is-active': activeBookLineContentTab === 'outline'
-              }"
-              @click="selectBookLineContentTab('outline')"
+            <div
+              v-if="currentIsBookLineWorkspace && currentBookLineVolume"
+              class="draft-file-tabs"
+              role="tablist"
+              :aria-label="
+                t('valueContent', {
+                  arg0: currentBookLineVolume.title
+                })
+              "
             >
-              {{ t("volumeOutline") }}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              :aria-selected="activeBookLineContentTab === 'foreshadowing'"
-              :class="{
-                'is-active': activeBookLineContentTab === 'foreshadowing'
-              }"
-              @click="selectBookLineContentTab('foreshadowing')"
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="activeBookLineContentTab === 'outline'"
+                :class="{
+                  'is-active': activeBookLineContentTab === 'outline'
+                }"
+                @click="selectBookLineContentTab('outline')"
+              >
+                {{ t("volumeOutline") }}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="activeBookLineContentTab === 'foreshadowing'"
+                :class="{
+                  'is-active': activeBookLineContentTab === 'foreshadowing'
+                }"
+                @click="selectBookLineContentTab('foreshadowing')"
+              >
+                {{ t("volumeForeshadowing") }}
+              </button>
+            </div>
+            <div
+              v-if="currentIsPlotPointWorkspace && currentPlotPoint"
+              class="draft-file-tabs"
+              role="tablist"
+              :aria-label="
+                t('valueContent', {
+                  arg0: currentPlotPoint?.title ?? t('currentPlotPoint')
+                })
+              "
             >
-              {{ t("volumeForeshadowing") }}
-            </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="activePlotPointTab === 'summary'"
+                :class="{ 'is-active': activePlotPointTab === 'summary' }"
+                @click="selectPlotPointTab('summary')"
+              >
+                {{ t("summary") }}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="activePlotPointTab === 'storyline'"
+                :class="{ 'is-active': activePlotPointTab === 'storyline' }"
+                @click="selectPlotPointTab('storyline')"
+              >
+                {{ t("storyEvent") }}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="activePlotPointTab === 'foreshadowing'"
+                :class="{
+                  'is-active': activePlotPointTab === 'foreshadowing'
+                }"
+                @click="selectPlotPointTab('foreshadowing')"
+              >
+                {{ t("foreshadowingTouchpoints") }}
+              </button>
+            </div>
+            <LongContinuityLedgerNavigation
+              v-if="currentUsesTopContinuityTabs"
+              mode="top-tabs"
+              :title="selection.title"
+              :items="currentContinuityNavigationItems"
+              :active-file-id="currentSelectionFile?.file.id ?? null"
+              :pending-file-id="pendingFileId"
+              @select-file="selectWorkspaceFile"
+            />
+            <div
+              v-if="showGenericFileTabs"
+              class="draft-file-tabs"
+              role="tablist"
+              :aria-label="
+                t('valueFile', {
+                  arg0: selection.title
+                })
+              "
+            >
+              <button
+                v-for="file in selection.files"
+                :key="file.file.id"
+                type="button"
+                role="tab"
+                :aria-selected="currentSelectionFile?.file.id === file.file.id"
+                :class="{
+                  'is-active': currentSelectionFile?.file.id === file.file.id,
+                  'is-loading': pendingFileId === file.file.id
+                }"
+                :aria-busy="pendingFileId === file.file.id"
+                @click="selectWorkspaceFile(file.file.id)"
+              >
+                {{ file.label }}
+              </button>
+            </div>
           </div>
-          <div
-            v-if="currentIsPlotPointWorkspace && currentPlotPoint"
-            class="draft-file-tabs"
-            role="tablist"
-            :aria-label="
-              t('valueContent', {
-                arg0: currentPlotPoint?.title ?? t('currentPlotPoint')
-              })
-            "
-          >
-            <button
-              type="button"
-              role="tab"
-              :aria-selected="activePlotPointTab === 'summary'"
-              :class="{ 'is-active': activePlotPointTab === 'summary' }"
-              @click="selectPlotPointTab('summary')"
-            >
-              {{ t("summary") }}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              :aria-selected="activePlotPointTab === 'storyline'"
-              :class="{ 'is-active': activePlotPointTab === 'storyline' }"
-              @click="selectPlotPointTab('storyline')"
-            >
-              {{ t("storyEvent") }}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              :aria-selected="activePlotPointTab === 'foreshadowing'"
-              :class="{
-                'is-active': activePlotPointTab === 'foreshadowing'
-              }"
-              @click="selectPlotPointTab('foreshadowing')"
-            >
-              {{ t("foreshadowingTouchpoints") }}
-            </button>
-          </div>
-          <LongContinuityLedgerNavigation
-            v-if="currentUsesTopContinuityTabs"
-            mode="top-tabs"
-            :title="selection.title"
-            :items="currentContinuityNavigationItems"
-            :active-file-id="currentSelectionFile?.file.id ?? null"
-            :pending-file-id="pendingFileId"
-            @select-file="selectWorkspaceFile"
+          <EditorPaneToggle
+            :right-pane="rightPane"
+            :right-pane-collapsed="rightPaneCollapsed"
+            @collapse="emit('collapse')"
+            @toggle-right="emit('toggleRight')"
           />
-          <div
-            v-if="showGenericFileTabs"
-            class="draft-file-tabs"
-            role="tablist"
-            :aria-label="
-              t('valueFile', {
-                arg0: selection.title
-              })
-            "
-          >
-            <button
-              v-for="file in selection.files"
-              :key="file.file.id"
-              type="button"
-              role="tab"
-              :aria-selected="currentSelectionFile?.file.id === file.file.id"
-              :class="{
-                'is-active': currentSelectionFile?.file.id === file.file.id,
-                'is-loading': pendingFileId === file.file.id
-              }"
-              :aria-busy="pendingFileId === file.file.id"
-              @click="selectWorkspaceFile(file.file.id)"
-            >
-              {{ file.label }}
-            </button>
-          </div>
         </nav>
 
         <div
           v-if="
-            showToolbarTextTools || rightPane !== false || rightPaneCollapsed
+            showToolbarTextTools ||
+            (!showRelatedFileTabs &&
+              (rightPane !== false || rightPaneCollapsed))
           "
           class="editor-toolbar"
         >
@@ -2163,12 +2167,6 @@ onBeforeUnmount(() => {
             class="editor-toolbar-actions"
             @wheel="handleHorizontalOverflowWheel"
           >
-            <span
-              v-if="
-                showRelatedFileTabs && (hasToolbarViewTabs || hasMainTextTools)
-              "
-              class="toolbar-separator"
-            />
             <div
               v-if="hasToolbarViewTabs"
               class="view-tabs"
@@ -2266,6 +2264,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <EditorPaneToggle
+            v-if="!showRelatedFileTabs"
             :right-pane="rightPane"
             :right-pane-collapsed="rightPaneCollapsed"
             @collapse="emit('collapse')"
@@ -3248,19 +3247,6 @@ onBeforeUnmount(() => {
 
 .long-editor-controls {
   min-width: 0;
-}
-
-.long-editor-controls.has-file-controls-only {
-  display: flex;
-}
-
-.long-editor-controls.has-file-controls-only > .editor-file-tabs-bar {
-  flex: 1 1 auto;
-}
-
-.long-editor-controls.has-file-controls-only > .editor-toolbar {
-  flex: 0 0 auto;
-  padding-left: 0;
 }
 
 .long-footer-spacer {

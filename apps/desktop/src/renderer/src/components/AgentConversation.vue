@@ -372,6 +372,7 @@ const {
           class="icon-button"
           type="button"
           :aria-label="t('expandTextPane')"
+          :title="t('expandTextPane')"
           @click="emit('toggleRight')"
         >
           <AppIcon name="panel-right" :size="18" />
@@ -381,6 +382,7 @@ const {
           class="icon-button"
           type="button"
           :aria-label="t('collapseAgentPane')"
+          :title="t('collapseAgentPane')"
           @click="emit('toggleRight')"
         >
           <AppIcon name="panel-right" :size="18" />

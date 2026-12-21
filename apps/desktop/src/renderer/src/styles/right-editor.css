@@ -4,7 +4,7 @@
   grid-column: 3;
   display: grid;
   grid-template-rows:
-    var(--editor-tabs,) minmax(40px, auto) var(--manual-row,)
+    var(--editor-tabs,) minmax(50px, auto) var(--manual-row,)
     var(--academic-row,) minmax(0, 1fr) minmax(36px, auto);
   min-width: 0;
   min-height: 0;
@@ -15,7 +15,23 @@
 }
 
 .editor-pane.has-file-tabs {
-  --editor-tabs: minmax(42px, auto);
+  --editor-tabs: minmax(50px, auto);
+  grid-template-rows:
+    var(--editor-tabs,) minmax(40px, auto) var(--manual-row,)
+    var(--academic-row,) minmax(0, 1fr) minmax(36px, auto);
+}
+
+html[data-platform="darwin"] .editor-pane {
+  grid-template-rows:
+    var(--editor-tabs,) minmax(52px, auto) var(--manual-row,)
+    var(--academic-row,) minmax(0, 1fr) minmax(36px, auto);
+}
+
+html[data-platform="darwin"] .editor-pane.has-file-tabs {
+  --editor-tabs: minmax(52px, auto);
+  grid-template-rows:
+    var(--editor-tabs,) minmax(40px, auto) var(--manual-row,)
+    var(--academic-row,) minmax(0, 1fr) minmax(36px, auto);
 }
 .editor-pane:has(> .manual-edit-bar) {
   --manual-row: 36px;
@@ -90,13 +106,31 @@
 .editor-file-tabs-bar {
   display: flex;
   align-items: center;
+  gap: 8px;
   min-width: 0;
-  min-height: 42px;
-  padding: 5px 13px;
+  min-height: 50px;
+  padding: 7px 10px 7px 13px;
   overflow-x: auto;
   border-bottom: 1px solid var(--theme-line-soft);
   background: var(--surface-muted);
   scrollbar-width: none;
+}
+
+.editor-file-tabs-bar:has(> .editor-file-tabs-scroll) {
+  overflow: hidden;
+}
+
+.editor-file-tabs-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.editor-file-tabs-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .editor-file-tabs-bar .draft-file-tabs {
@@ -153,6 +187,25 @@
   padding: 5px 13px;
   border-bottom: 1px solid var(--theme-line-soft);
   background: var(--surface-muted);
+}
+
+.editor-pane:not(.has-file-tabs) > .editor-toolbar,
+.long-workspace-editor:not(.has-navigation-tabs)
+  > .long-editor-controls
+  > .editor-toolbar:first-child {
+  min-height: 50px;
+  padding: 7px 10px 7px 13px;
+}
+
+html[data-platform="darwin"] .editor-file-tabs-bar,
+html[data-platform="darwin"] .editor-pane:not(.has-file-tabs) > .editor-toolbar,
+html[data-platform="darwin"]
+  .long-workspace-editor:not(.has-navigation-tabs)
+  > .long-editor-controls
+  > .editor-toolbar:first-child {
+  min-height: 52px;
+  padding-top: 10px;
+  padding-bottom: 8px;
 }
 
 .editor-toolbar-actions {
