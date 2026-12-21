@@ -104,6 +104,32 @@ it("writes isolated per-run native Codex role overlays and cleans them up", asyn
   expect(empty).toEqual({ overrides: {} });
 });
 
+it("removes main-agent-only DeepWrite tools from every member's MCP server", async () => {
+  const roles = await writeCodexAgentRoles(
+    ctx.tmp,
+    [
+      {
+        nativeName: "story_design",
+        description: "Story",
+        prompt: "",
+        tools: "full"
+      }
+    ],
+    {
+      serverName: "deepwrite_abc",
+      toolNames: ["read", "graph_propose_patch", "propose_distilled_experience"]
+    }
+  );
+  const role = await readFile(
+    String(roles.overrides["agents.story_design.config_file"]),
+    "utf8"
+  );
+  expect(role).toContain(
+    '[mcp_servers.deepwrite_abc]\nenabled_tools = ["read"]'
+  );
+  await removeCodexAgentRoles(roles.directory);
+});
+
 it("projects native Codex child lifecycle into the DeepWrite callbacks", async () => {
   const request = await run("native-subagent");
   request.members = [

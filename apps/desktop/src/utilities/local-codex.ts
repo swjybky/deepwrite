@@ -353,10 +353,16 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
       throw new Error("Codex account, model or configuration changed.");
     if (!run.env.CODEX_HOME)
       throw new Error("Codex isolated home is unavailable.");
-    const roles = await writeCodexAgentRoles(run.tmp, run.members);
+    const serverName = `deepwrite_${randomBytes(8).toString("hex")}`;
+    const roles = await writeCodexAgentRoles(
+      run.tmp,
+      run.members,
+      run.tools.length
+        ? { serverName, toolNames: run.tools.map((tool) => tool.name) }
+        : undefined
+    );
     rolesDirectory = roles.directory;
     catalog = await writeCodexCatalog(run.tmp, model);
-    const serverName = `deepwrite_${randomBytes(8).toString("hex")}`;
     if (run.tools.length) {
       bridge = await openAntigravityMcp({
         tmp: run.tmp,

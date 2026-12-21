@@ -597,3 +597,41 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     await rm(cwd, { recursive: true, force: true });
   }
 });
+
+it("keeps a healthy catalog when stderr only logs proxy or TLS progress", async () => {
+  const cwd = await mkdtemp(join(await realpath(tmpdir()), "dw-acp-benign-"));
+  try {
+    await writeFile(
+      join(cwd, "acp"),
+      `const readline = require('node:readline');
+const configOptions = (model) => [
+  { id: 'model', type: 'select', currentValue: model, options: [{ value: 'first', name: 'First' }, { value: 'second', name: 'Second' }] },
+  { id: 'thought_level', type: 'select', currentValue: 'low', options: [{ value: 'low', name: 'Low' }] }
+];
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (method === 'initialize') {
+    process.stderr.write('using proxy http://127.0.0.1:7890 for connection\\n');
+    process.stderr.write('TLS handshake complete\\n');
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { protocolVersion: 1 } }) + '\\n');
+    return;
+  }
+  if (method === 'session/new') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { sessionId: 's1', configOptions: configOptions('first') } }) + '\\n');
+    return;
+  }
+  if (method === 'session/set_config_option') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { configOptions: configOptions(params.value) } }) + '\\n');
+    return;
+  }
+  process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: {} }) + '\\n');
+});
+`
+    );
+    const input = { executable: process.execPath, cwd, home: cwd, tmp: cwd };
+    const result = await readAntigravityCatalog(input);
+    expect(result).toMatchObject({ state: "ready" });
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});

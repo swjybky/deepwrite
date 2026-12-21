@@ -1,7 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { lstat, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { MAIN_AGENT_ONLY_TOOL_NAMES } from "@deepwrite/contracts";
+import {
+  isMainAgentOnlyToolName,
+  MAIN_AGENT_ONLY_TOOL_NAMES
+} from "@deepwrite/contracts";
 import { record } from "./antigravity-permission";
 import type {
   LocalAgentProbe,
@@ -107,7 +110,22 @@ export function formatCodexMemberMapping(members: readonly CodexRole[]) {
   ].join("\n");
 }
 
-function roleConfigFile(member: CodexRole) {
+export interface CodexRoleBridge {
+  serverName: string;
+  toolNames: readonly string[];
+}
+
+// The bridge sees every Codex thread as the main agent, so members lose the
+// main-only tools in their own config layer instead.
+function memberBridgeConfig(bridge: CodexRoleBridge | undefined) {
+  if (!bridge) return "";
+  const tools = bridge.toolNames.filter(
+    (name) => !isMainAgentOnlyToolName(name)
+  );
+  return `\n[mcp_servers.${bridge.serverName}]\nenabled_tools = [${tools.map(tomlString).join(", ")}]\n`;
+}
+
+function roleConfigFile(member: CodexRole, bridge?: CodexRoleBridge) {
   const instructions = [
     "You are a DeepWrite team member.",
     "Complete the task assigned by the parent Codex agent and return the result to that agent.",
@@ -123,7 +141,7 @@ function roleConfigFile(member: CodexRole) {
   ]
     .filter(Boolean)
     .join("\n\n");
-  return `developer_instructions = ${tomlString(instructions)}\n`;
+  return `developer_instructions = ${tomlString(instructions)}\n${memberBridgeConfig(bridge)}`;
 }
 
 /**
@@ -132,7 +150,8 @@ function roleConfigFile(member: CodexRole) {
  */
 export async function writeCodexAgentRoles(
   tmp: string,
-  members: readonly CodexRole[]
+  members: readonly CodexRole[],
+  bridge?: CodexRoleBridge
 ): Promise<{ directory?: string; overrides: Overrides }> {
   if (!members.length) return { overrides: {} };
   const seen = new Set<string>();
@@ -145,13 +164,15 @@ export async function writeCodexAgentRoles(
       throw new Error("Invalid Codex agent role name.");
     seen.add(member.nativeName);
   }
+  if (bridge && !bareName.test(bridge.serverName))
+    throw new Error("Invalid DeepWrite tool server name.");
   const directory = await realpath(await mkdtemp(join(tmp, "dw-codex-roles-")));
   const overrides: Overrides = {};
   try {
     for (const member of members) {
       const description = member.description.trim() || member.nativeName;
       const filePath = join(directory, `${member.nativeName}.toml`);
-      await writeFile(filePath, roleConfigFile(member), {
+      await writeFile(filePath, roleConfigFile(member, bridge), {
         flag: "wx",
         mode: 0o600
       });

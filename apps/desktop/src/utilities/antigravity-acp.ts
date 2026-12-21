@@ -43,6 +43,17 @@ function isNetworkDiagnostic(line: string) {
   );
 }
 
+// stderr also carries informational logs ("using proxy", "TLS handshake
+// complete"); only a network word next to a failure word marks the run offline.
+function isNetworkFailureLog(line: string) {
+  return (
+    isNetworkDiagnostic(line) &&
+    /\b(?:err(?:or)?|fail(?:ed|ure)?|unable|cannot|could not|refused|reset|unreachable|offline|disconnected|no such host|deadline exceeded|timed out|timeout|broken pipe|eof|unavailable|E[A-Z]{4,})\b/iu.test(
+      line
+    )
+  );
+}
+
 function errorDiagnosticText(raw: unknown): string {
   const { message, data } = record(raw);
   const parts: string[] = [];
@@ -168,7 +179,7 @@ export class AcpConnection {
       crlfDelay: Infinity
     });
     stderr.on("line", (line) => {
-      this.networkFailure ||= isNetworkDiagnostic(line);
+      this.networkFailure ||= isNetworkFailureLog(line);
     });
     this.child.stdin.on("error", () => this.close());
     this.child.once("error", () =>
