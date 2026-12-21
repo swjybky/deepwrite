@@ -10,6 +10,7 @@ import {
 import * as provider from "./provider-runtime";
 import { PiAgentRuntimeAdapter } from "./adapter";
 import type { AgentRuntimeEvent } from "./runtime-types";
+import { DEFAULT_SUBAGENT_FIRST_CONTENT_TIMEOUT_MS } from "./subagent-request-watchdog";
 import { shortProfile, shortWorkspace } from "./short-agent-tools.test-support";
 
 const model: Model<"openai-completions"> = {
@@ -195,9 +196,11 @@ describe("parent waiting for a silent subagent", () => {
     });
   });
 
-  it("enforces the child's five-minute first-content watchdog when the child model stays silent", async () => {
+  it("enforces the child's default first-content watchdog when the child model stays silent", async () => {
     const run = await harness();
-    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    await vi.advanceTimersByTimeAsync(
+      DEFAULT_SUBAGENT_FIRST_CONTENT_TIMEOUT_MS
+    );
     await run.done;
     expect(
       run.events.filter((event) => event.type === "subagent.completed")
@@ -205,7 +208,7 @@ describe("parent waiting for a silent subagent", () => {
       expect.objectContaining({
         payload: expect.objectContaining({
           status: "error",
-          errorMessage: "Model first-content timeout (300000 ms)"
+          errorMessage: `Model first-content timeout (${DEFAULT_SUBAGENT_FIRST_CONTENT_TIMEOUT_MS} ms)`
         })
       })
     ]);
