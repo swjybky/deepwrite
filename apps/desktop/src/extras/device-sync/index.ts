@@ -6,6 +6,7 @@ import {
 } from "./official-ctrl-client";
 import {
   OfficialSyncRemote,
+  savedOfficialSnapshot,
   type OfficialRemoteOverlay
 } from "./official-remote";
 import { withAgentTeamSync } from "./agent-workspace";
@@ -392,6 +393,9 @@ export function createDesktopDeviceSync(
       lastFirstSyncConfirmed = saved.firstSyncConfirmed;
       lastHasConflict = saved.pendingIssues.some(
         (i) => i.reason === "conflict" || i.reason === "delete"
+      );
+      lastSnapshot ??= savedOfficialSnapshot(saved, (value) =>
+        createHash("sha256").update(value, "utf8").digest("hex")
       );
       attachCtrl(saved.config);
     })

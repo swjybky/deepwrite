@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { OfficialSyncRemote } from "./official-remote";
+import { OfficialSyncRemote, savedOfficialSnapshot } from "./official-remote";
 import { sha256Hex } from "./official-pack-stream";
-import type { SyncCommit } from "@deepwrite/contracts";
+import type { SyncCommit, SyncMetadata } from "@deepwrite/contracts";
 
 function makeRuntime() {
   return {
@@ -406,5 +406,52 @@ describe("OfficialSyncRemote strict incremental & errors", () => {
     const staged = make(ownHash);
     await staged.devices("sp-1");
     expect(staged.shouldForcePublish()).toBe(false);
+  });
+
+  it("rebuilds the relay snapshot from saved sync state after a restart", async () => {
+    const { stableSyncJson } = await import("@deepwrite/contracts");
+    const body = "第一章正文";
+    const hash = sha256Hex(body);
+    const revision = {
+      kind: "book",
+      id: "b1",
+      title: "Rain",
+      clock: { "dev-1": 1 },
+      files: { "chapters/1.md": { hash, pack: hash } }
+    } as unknown as SyncCommit["items"][string];
+    const published: SyncCommit = {
+      schemaVersion: 1,
+      spaceId: "sp-1",
+      deviceId: "dev-1",
+      deviceName: "PC",
+      sequence: 2,
+      createdAt: "2026-12-20T10:00:00.000Z",
+      items: { "book:b1": revision },
+      receipts: {}
+    };
+    const metadata = {
+      config: { provider: "official", spaceId: "sp-1", deviceId: "dev-1" },
+      published,
+      baselines: {
+        "book:b1": {
+          revision,
+          item: {
+            kind: "book",
+            id: "b1",
+            title: "Rain",
+            files: { "chapters/1.md": body }
+          }
+        }
+      }
+    } as unknown as SyncMetadata;
+    const snapshot = savedOfficialSnapshot(metadata, sha256Hex);
+    expect(snapshot?.commitJson).toBe(stableSyncJson(published));
+    expect(snapshot?.contents.get(hash)).toBe(body);
+    expect(
+      savedOfficialSnapshot(
+        { ...metadata, config: { ...metadata.config!, spaceId: "sp-2" } },
+        sha256Hex
+      )
+    ).toBeNull();
   });
 });

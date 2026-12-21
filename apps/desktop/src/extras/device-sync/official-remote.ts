@@ -12,6 +12,7 @@ import {
   type SyncCommit,
   type SyncFileRef,
   type SyncItem,
+  type SyncMetadata,
   type SyncRemotePort,
   type SyncRevision,
   type SyncRuntime,
@@ -24,6 +25,32 @@ import {
   SYNC_STREAM_FORMAT_PACK
 } from "./official-pack-stream";
 import type { LocalSyncSnapshot } from "./official-ctrl-client";
+
+/**
+ * The relay snapshot this device last published, rebuilt from saved sync state
+ * so peers can pull it before this device syncs again after a restart.
+ */
+export function savedOfficialSnapshot(
+  metadata: SyncMetadata,
+  hash: (content: string) => string
+): LocalSyncSnapshot | null {
+  const { config, published } = metadata;
+  if (
+    config?.provider !== "official" ||
+    !published ||
+    published.spaceId !== config.spaceId ||
+    published.deviceId !== config.deviceId
+  )
+    return null;
+  const contents = new Map<string, string>();
+  for (const { item } of Object.values(metadata.baselines))
+    for (const content of Object.values(item?.files ?? {}))
+      contents.set(hash(content), content);
+  return {
+    commitJson: stableSyncJson(syncCommitSchema.parse(published)),
+    contents
+  };
+}
 
 export interface OfficialRemoteOverlay {
   channelMode: "official-relay" | "official-staging";

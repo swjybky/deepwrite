@@ -37,6 +37,44 @@ describe("OfficialAutoSyncScheduler", () => {
     scheduler.dispose();
   });
 
+  it("runs once more after the current run when a peer notifies mid-run", async () => {
+    let release!: () => void;
+    const runAutoSync = vi
+      .fn<(opts?: { noPushBack?: boolean }) => Promise<"completed">>()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = () => resolve("completed");
+          })
+      )
+      .mockResolvedValue("completed");
+    const scheduler = new OfficialAutoSyncScheduler({
+      random: () => 0,
+      getContext: () => ({
+        enabled: true,
+        isOfficial: true,
+        firstSyncConfirmed: true,
+        hasConflict: false,
+        onlinePeerCount: 1,
+        localAgentRunning: false,
+        remoteAgentRunning: false,
+        hasPendingChanges: async () => false,
+        runAutoSync
+      })
+    });
+    const first = scheduler.triggerCheck({ force: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(
+      await scheduler.triggerCheck({ noPushBack: true, force: true })
+    ).toBe(false);
+    release();
+    await first;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(runAutoSync).toHaveBeenCalledTimes(2);
+    expect(runAutoSync).toHaveBeenLastCalledWith({ noPushBack: true });
+    scheduler.dispose();
+  });
+
   it("waits for local agent to finish and resumes after 3s settle debounce", async () => {
     let localBusy = true;
     const runAutoSync = vi.fn(async () => "completed" as const);

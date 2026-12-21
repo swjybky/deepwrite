@@ -259,30 +259,45 @@ export class OfficialCtrlClient {
     const base = this.options.endpoint.replace(/\/+$/, "");
     let body: Buffer;
     let format: string;
-    if (frame.kind === "manifest") {
-      body = Buffer.from(snapshot.commitJson, "utf8");
-      format = SYNC_STREAM_FORMAT_MANIFEST;
-    } else {
-      const entries = [];
-      for (const hash of frame.hashes) {
-        const content = snapshot.contents.get(hash);
-        if (content !== undefined) {
-          entries.push({ hash, content });
+    try {
+      if (frame.kind === "manifest") {
+        body = Buffer.from(snapshot.commitJson, "utf8");
+        format = SYNC_STREAM_FORMAT_MANIFEST;
+      } else {
+        const entries = [];
+        for (const hash of frame.hashes) {
+          const content = snapshot.contents.get(hash);
+          if (content !== undefined) {
+            entries.push({ hash, content });
+          }
         }
+        body = encodePackStream(entries, true);
+        format = SYNC_STREAM_FORMAT_PACK;
       }
-      body = encodePackStream(entries, true);
-      format = SYNC_STREAM_FORMAT_PACK;
+    } catch {
+      // An oversized pack cannot go through the relay; the requester then
+      // falls back to the 3-day staging copy instead of waiting for a timeout.
+      this.send({
+        v: 1,
+        type: "TRANSFER_BUSY",
+        transfer_id: frame.transfer_id,
+        reason: "sync_locked"
+      });
+      return;
     }
     try {
-      await fetch(`${base}/v1/sync/transfers/${frame.transfer_id}/upload`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/octet-stream",
-          "X-DW-Stream-Format": format
-        },
-        body: new Uint8Array(body)
-      });
+      await fetch(
+        `${base}/v1/sync/transfers/${encodeURIComponent(frame.transfer_id)}/upload`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/octet-stream",
+            "X-DW-Stream-Format": format
+          },
+          body: new Uint8Array(body)
+        }
+      );
     } catch {
       // Requester handles timeout / fallback to staging.
     }

@@ -110,6 +110,8 @@ export class OfficialAutoSyncScheduler {
   }
 
   private pendingNoPushBack = false;
+  /** A check that arrived mid-run; the run may have read the peer's older commit. */
+  private recheck: { noPushBack: boolean; force: boolean } | null = null;
 
   /**
    * Triggered by the 30-min timer or an incoming SYNC_NOTIFY. Resolves true only when a
@@ -119,7 +121,14 @@ export class OfficialAutoSyncScheduler {
     noPushBack?: boolean;
     force?: boolean;
   }): Promise<boolean> {
-    if (this.disposed || this.running) return false;
+    if (this.disposed) return false;
+    if (this.running) {
+      this.recheck = {
+        noPushBack: (this.recheck?.noPushBack ?? true) && !!opts?.noPushBack,
+        force: (this.recheck?.force ?? false) || !!opts?.force
+      };
+      return false;
+    }
     this.pendingNoPushBack = opts?.noPushBack ?? false;
     const ctx = this.options.getContext();
     if (!ctx.isOfficial || !ctx.enabled) {
@@ -287,7 +296,11 @@ export class OfficialAutoSyncScheduler {
       return result;
     } finally {
       this.running = false;
-      if (!waiting) {
+      const recheck = this.recheck;
+      this.recheck = null;
+      if (recheck && !waiting && this.statusState.state === "scheduled") {
+        void this.triggerCheck(recheck);
+      } else if (!waiting) {
         this.scheduleNext();
       }
     }
