@@ -1,15 +1,27 @@
 import type { WorkspacePaneLayout } from "@deepwrite/contracts";
 import type { ComputedRef, InjectionKey } from "vue";
 
+export type WorkspacePaneLayoutIconName =
+  "layout-agent-editor" | "layout-editor-agent";
+
 export interface WorkspacePaneLayoutOption {
   readonly value: WorkspacePaneLayout;
   readonly labelKey: "agentFirst" | "editorFirst";
+  readonly icon: WorkspacePaneLayoutIconName;
 }
 
 export const WORKSPACE_PANE_LAYOUT_OPTIONS: readonly WorkspacePaneLayoutOption[] =
   [
-    { value: "agent-editor", labelKey: "agentFirst" },
-    { value: "editor-agent", labelKey: "editorFirst" }
+    {
+      value: "agent-editor",
+      labelKey: "agentFirst",
+      icon: "layout-agent-editor"
+    },
+    {
+      value: "editor-agent",
+      labelKey: "editorFirst",
+      icon: "layout-editor-agent"
+    }
   ];
 
 export interface WorkspacePaneLayoutControl {

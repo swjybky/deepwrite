@@ -22,6 +22,7 @@ import type {
 } from "@deepwrite/contracts";
 import { createDefaultMoreFeaturesSettings } from "@deepwrite/contracts/renderer";
 import AppIcon from "./AppIcon.vue";
+import WorkspacePaneLayoutToggle from "./WorkspacePaneLayoutToggle.vue";
 import { AcademicWorkspaceDialogs } from "./lazyAppComponents";
 import {
   academicDialogTarget,
@@ -283,14 +284,18 @@ function activateNav(id: "create-book" | PrimaryFeatureId): void {
         <span class="brand-mark"><AppIcon name="logo" :size="19" /></span>
         <span class="brand-name">DeepWrite</span>
       </button>
-      <button
-        class="icon-button"
-        type="button"
-        :aria-label="t('collapseSidebar')"
-        @click="emit('collapse')"
-      >
-        <AppIcon name="panel-left" :size="18" />
-      </button>
+      <div class="sidebar-brand-actions">
+        <WorkspacePaneLayoutToggle />
+        <button
+          class="icon-button"
+          type="button"
+          :aria-label="t('collapseSidebar')"
+          :title="t('collapseSidebar')"
+          @click="emit('collapse')"
+        >
+          <AppIcon name="panel-left" :size="18" />
+        </button>
+      </div>
     </header>
 
     <nav class="primary-nav new-book-nav" :aria-label="t('newBook')">

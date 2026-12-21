@@ -40,6 +40,14 @@ html[data-platform="darwin"] .sidebar-brand-row {
   -webkit-app-region: no-drag;
 }
 
+.sidebar-brand-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  -webkit-app-region: no-drag;
+}
+
 .brand-button {
   display: inline-flex;
   align-items: center;

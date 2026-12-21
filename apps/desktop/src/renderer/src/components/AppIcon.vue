@@ -67,9 +67,40 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 18 });
       <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />
       <circle cx="19" cy="12" r="1" fill="currentColor" stroke="none" />
     </template>
-    <template v-else-if="name === 'pane-layout'">
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M9 4v16M15 4v16" />
+    <template v-else-if="name === 'layout-agent-editor'">
+      <rect
+        x="6.5"
+        y="4"
+        width="7.5"
+        height="16"
+        fill="currentColor"
+        fill-opacity="0.14"
+        stroke="none"
+      />
+      <rect x="2.5" y="4" width="19" height="16" rx="2" stroke-width="1.6" />
+      <path d="M6.5 4v16M14 4v16" stroke-width="1.5" />
+      <path
+        d="M10.25 8.8l.8 2.4 2.15.8-2.15.8-.8 2.4-.8-2.4L7.3 12l2.15-.8Z"
+        fill="currentColor"
+        stroke="none"
+      />
+      <path d="M16.1 9.8h3.4M16.1 14.2h2.4" stroke-width="1.6" />
+    </template>
+    <template v-else-if="name === 'layout-editor-agent'">
+      <path
+        d="M14 4h5.5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H14V4Z"
+        fill="currentColor"
+        fill-opacity="0.14"
+        stroke="none"
+      />
+      <rect x="2.5" y="4" width="19" height="16" rx="2" stroke-width="1.6" />
+      <path d="M6.5 4v16M14 4v16" stroke-width="1.5" />
+      <path d="M8.6 9.8h3.4M8.6 14.2h2.4" stroke-width="1.6" />
+      <path
+        d="M17.75 8.8l.8 2.4 2.15.8-2.15.8-.8 2.4-.8-2.4-2.15-.8 2.15-.8Z"
+        fill="currentColor"
+        stroke="none"
+      />
     </template>
     <template v-else-if="name === 'panel-left'">
       <rect x="3" y="4" width="18" height="16" rx="2" />
