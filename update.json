@@ -2,17 +2,19 @@
   "schemaVersion": 1,
   "enabled": true,
   "channel": "stable",
-  "version": "2.0.6",
-  "title": "DeepWrite 2.0.6",
-  "publishedAt": "2026-12-20T10:37:53Z",
+  "version": "2.0.7",
+  "title": "DeepWrite 2.0.7",
+  "publishedAt": "2026-12-21T15:16:24Z",
   "releaseNotes": [
-    "本机 Codex、Claude Code 和 Antigravity 等外部智能体可直接读取作品图谱并提交修改，图谱提案经审批后生效。",
-    "外部智能体支持内置「基于修改记录精修正文」技能，可参考本书手搓修改记录精修正文并沉淀改稿经验。",
-    "修复图谱补丁工具的参数结构，提升不同模型调用图谱工具的兼容性，并保留外部智能体工具结果中的图谱提案详情。",
-    "作品图谱的增量更新与重建改由主智能体完成，不再预先创建空图谱；后台自动更新图谱功能已停用。"
+    "新增官方账号设备同步：多台电脑可直接互传作品，也可通过 3 天中转同步。",
+    "本地备份支持完整的跨电脑迁移；导出时跳过并标出损坏的项目，不再整份失败。",
+    "作品图谱按重要程度给人物分级，可排除路人；图谱入口改到对话标题栏。",
+    "新增 AnySearch 联网搜索；语音支持 DeepSeek 官方语音识别与合成；自媒体团队支持 DW 预设成员。",
+    "新增页面布局快速切换，侧栏展开状态会被记住，恢复窗口帮助菜单。",
+    "修复智能体首字较慢被误判超时、自动批准队列卡住等问题；改进 Codex 子智能体和 Antigravity 的稳定性，在 Antigravity 本机账号上登录会新增独立账号。"
   ],
   "mandatory": false,
   "minimumSupportedVersion": "1.0.0",
-  "releasePage": "https://github.com/swjybky/deepwrite/releases/tag/v2.0.6",
+  "releasePage": "https://github.com/swjybky/deepwrite/releases/tag/v2.0.7",
   "feedUrl": "https://github.com/swjybky/deepwrite/releases/latest/download"
 }
