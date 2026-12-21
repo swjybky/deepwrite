@@ -441,6 +441,19 @@ async function execute() {
       }
     });
     send({
+      type: "item.started",
+      item: {
+        type: "collab_tool_call",
+        id: "f2",
+        tool: "send_message",
+        sender_thread_id: "root-thread",
+        receiver_thread_ids: [child],
+        prompt: "补充指令：把结尾改紧凑",
+        agents_states: { [child]: { status: "running", message: null } },
+        status: "in_progress"
+      }
+    });
+    send({
       type: "item.completed",
       item: {
         type: "collab_tool_call",
@@ -478,6 +491,64 @@ async function execute() {
         agents_states: {
           [child]: { status: "completed", message: "这是子成员的真实回复" }
         },
+        status: "completed"
+      }
+    });
+  }
+  if (scenario === "native-subagent-split-prompts") {
+    const childA = "child-split-a";
+    const childB = "child-split-b";
+    // Case A: started carries prompt before receiver_thread_ids is populated; completed omits prompt.
+    send({
+      type: "item.started",
+      item: {
+        type: "collab_tool_call",
+        id: "sp-a",
+        tool: "spawn_agent",
+        sender_thread_id: "root-thread",
+        receiver_thread_ids: [],
+        prompt: "story_design 第一轮来自 started 的提示词",
+        agents_states: {},
+        status: "in_progress"
+      }
+    });
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "sp-a",
+        tool: "spawn_agent",
+        sender_thread_id: "root-thread",
+        receiver_thread_ids: [childA],
+        prompt: null,
+        agents_states: { [childA]: { status: "completed", message: "结果A" } },
+        status: "completed"
+      }
+    });
+    // Case B: started has receiver_thread_ids with null prompt; completed fills the prompt.
+    send({
+      type: "item.started",
+      item: {
+        type: "collab_tool_call",
+        id: "sp-b",
+        tool: "spawn_agent",
+        sender_thread_id: "root-thread",
+        receiver_thread_ids: [childB],
+        prompt: null,
+        agents_states: { [childB]: { status: "running", message: null } },
+        status: "in_progress"
+      }
+    });
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "sp-b",
+        tool: "spawn_agent",
+        sender_thread_id: "root-thread",
+        receiver_thread_ids: [childB],
+        prompt: "story_design 补齐后的任务提示词",
+        agents_states: { [childB]: { status: "completed", message: "结果B" } },
         status: "completed"
       }
     });

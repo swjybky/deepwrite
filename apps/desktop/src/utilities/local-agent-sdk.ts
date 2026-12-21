@@ -35,6 +35,7 @@ export interface LocalSdkRun extends LocalSdkContext {
   ): Promise<{ content: { type: "text"; text: string }[]; isError?: boolean }>;
   text(delta: string): void;
   memberStarted?(id: string, nativeName: string, task: string): void;
+  memberTaskUpdated?(id: string, task: string): void;
   memberMessage?(id: string, delta: string): void;
   memberCompleted?(
     id: string,

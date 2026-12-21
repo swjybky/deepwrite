@@ -61,7 +61,10 @@ export const restrictedConfig: Overrides = {
   "skills.include_instructions": false,
   "features.skip_host_skill_discovery": true,
   "agents.enabled": true,
-  "features.multi_agent_v2": true,
+  // multi_agent_v2 redacts collab_tool_call.prompt (null) and omits
+  // agents_states/followup tool calls in exec --experimental-json.
+  // Keep v1 multi-agent so DeepWrite receives full task prompts and replies.
+  "features.multi_agent_v2": false,
   ...Object.fromEntries(
     restrictedFeatures.map((name) => [`features.${name}`, false])
   )

@@ -223,7 +223,7 @@ it("never guesses by roster order when parent thread, cwd, or prompt role cannot
   ]);
 });
 
-it("does not display parent follow-up instructions as subagent replies", async () => {
+it("surfaces in-flight follow-up instructions as task updates without displaying them as subagent replies", async () => {
   const request = await run("native-subagent-followup-no-echo");
   request.members = [
     {
@@ -233,15 +233,50 @@ it("does not display parent follow-up instructions as subagent replies", async (
       tools: "full"
     }
   ];
+  const started: string[] = [];
+  const taskUpdates: string[] = [];
   const messages: string[] = [];
   const completed: string[] = [];
+  request.memberStarted = (id, nativeName, task) =>
+    started.push(`${id}:${nativeName}:${task}`);
+  request.memberTaskUpdated = (id, task) => taskUpdates.push(`${id}:${task}`);
   request.memberMessage = (id, delta) => messages.push(`${id}:${delta}`);
   request.memberCompleted = (id, summary, status) =>
     completed.push(`${id}:${status}:${summary}`);
   await runCodex(request);
+  expect(started).toEqual(["child-followup-1:story_design:story_design task"]);
+  expect(taskUpdates).toEqual([
+    "child-followup-1:story_design task\n\n补充指令：把结尾改紧凑",
+    "child-followup-1:story_design task\n\n补充指令：把结尾改紧凑\n\n补充指令：第二条补充指令"
+  ]);
   expect(messages).toEqual(["child-followup-1:这是子成员的真实回复"]);
   expect(completed).toEqual([
     "child-followup-1:completed:这是子成员的真实回复"
+  ]);
+});
+
+it("preserves task prompts split across collab_tool_call started and completed events", async () => {
+  const request = await run("native-subagent-split-prompts");
+  request.members = [
+    {
+      nativeName: "story_design",
+      description: "Story design",
+      prompt: "Design the story",
+      tools: "full"
+    }
+  ];
+  const started: string[] = [];
+  const taskUpdates: string[] = [];
+  request.memberStarted = (id, nativeName, task) =>
+    started.push(`${id}:${nativeName}:${task}`);
+  request.memberTaskUpdated = (id, task) => taskUpdates.push(`${id}:${task}`);
+  await runCodex(request);
+  expect(started).toEqual([
+    "child-split-a:story_design:story_design 第一轮来自 started 的提示词",
+    "child-split-b:unidentified_codex_role:"
+  ]);
+  expect(taskUpdates).toEqual([
+    "child-split-b:story_design 补齐后的任务提示词"
   ]);
 });
 
@@ -503,7 +538,7 @@ it("uses the selected executable, sends only stdin content, and dispatches via t
       code_mode: false,
       hooks: false,
       plugins: false,
-      multi_agent_v2: true
+      multi_agent_v2: false
     },
     agents: { enabled: true },
     mcp_servers: { inherited: { enabled: false } }

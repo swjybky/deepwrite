@@ -580,16 +580,30 @@ describe("Antigravity ACP updates", () => {
       typeName: "fast-111111111111"
     });
     map.subagentModelObserved("conv-fast-1", "gemini-4-hydrogen-tiered-high");
+    map.subagentTaskUpdated(
+      "conv-fast-1",
+      "快速起草场景\n\n补充指令：突出雨夜氛围"
+    );
     map.subagentMessage("conv-fast-1", "草稿完成");
     map.subagentCompleted("conv-fast-1", {
       status: "completed",
       summary: "草稿完成"
     });
+    // Late task updates after completion are ignored.
+    map.subagentTaskUpdated("conv-fast-1", "不应覆盖已完成任务");
 
-    const started = output.find((event) => event.type === "subagent.started");
+    const startedEvents = output.filter(
+      (event) => event.type === "subagent.started"
+    );
+    const started = startedEvents[0];
     const completed = output.find(
       (event) => event.type === "subagent.completed"
     );
+    expect(startedEvents).toHaveLength(2);
+    expect(startedEvents[1]?.payload).toMatchObject({
+      subagentRunId: "ag_sub:call_fast_1",
+      task: "快速起草场景\n\n补充指令：突出雨夜氛围"
+    });
     expect(started?.payload).toMatchObject({
       runtime: {
         provider: "antigravity",

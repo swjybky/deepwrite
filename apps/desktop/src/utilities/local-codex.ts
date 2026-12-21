@@ -47,6 +47,8 @@ interface TrackedCodexChild {
   runId: string;
   round: number;
   status: "running" | "completed" | "error" | "aborted";
+  taskPrompt: string;
+  appliedPromptCallIds: Set<string>;
   lastMessage: string | undefined;
   previousRoundMessage: string | undefined;
   awaitingFollowupStart: boolean;
@@ -58,6 +60,15 @@ const FOLLOWUP_DISPATCH_TOOLS = new Set<CollabToolCallItem["tool"]>([
   "send_input"
 ]);
 
+function appendFollowupTaskPrompt(current: string, incoming: string): string {
+  if (!current) return incoming;
+  if (current === incoming) return current;
+  const entry = /^(?:补充指令|追加指令|follow-?up)/iu.test(incoming)
+    ? incoming
+    : `补充指令：${incoming}`;
+  return `${current}\n\n${entry}`;
+}
+
 async function consumeCodexEvents(
   run: LocalSdkRun,
   codexHome: string,
@@ -68,6 +79,7 @@ async function consumeCodexEvents(
   let rootThreadId: string | undefined;
   const pending = new Set<string>();
   const messages = new Set<string>();
+  const promptsByCallId = new Map<string, string>();
   const subagents = new Map<string, TrackedCodexChild>();
 
   const status = (
@@ -97,6 +109,9 @@ async function consumeCodexEvents(
 
   const syncSubagents = async (item: CollabToolCallItem) => {
     if (item.tool === "list_agents") return;
+    const rawPrompt = item.prompt?.trim() || "";
+    if (rawPrompt) promptsByCallId.set(item.id, rawPrompt);
+    const prompt = rawPrompt || promptsByCallId.get(item.id) || "";
     const isFollowup = FOLLOWUP_DISPATCH_TOOLS.has(item.tool);
     const failedCall =
       item.status === "failed" || item.status === "interrupted";
@@ -106,6 +121,7 @@ async function consumeCodexEvents(
       const childStatus = status(rawStateStatus);
       const message = messageFor(item, childId);
       let tracked = subagents.get(childId);
+      let startedNow = false;
       if (!tracked) {
         const resolvedRole = await resolveCodexChildRole({
           ctx: run,
@@ -114,7 +130,7 @@ async function consumeCodexEvents(
           expectedParentIds: expectedParentsFor(item.sender_thread_id),
           expectedCwd: run.cwd,
           members: run.members,
-          prompt: item.prompt
+          prompt: prompt || null
         });
         const nativeName = resolvedRole ?? UNIDENTIFIED_CODEX_MEMBER;
         tracked = {
@@ -122,16 +138,15 @@ async function consumeCodexEvents(
           runId: childId,
           round: 1,
           status: "running",
+          taskPrompt: prompt,
+          appliedPromptCallIds: new Set(prompt ? [item.id] : []),
           lastMessage: undefined,
           previousRoundMessage: undefined,
           awaitingFollowupStart: false
         };
         subagents.set(childId, tracked);
-        run.memberStarted?.(
-          tracked.runId,
-          nativeName,
-          item.prompt?.trim() ?? ""
-        );
+        startedNow = true;
+        run.memberStarted?.(tracked.runId, nativeName, prompt);
       } else if (
         tracked.status !== "running" &&
         (isFollowup ||
@@ -142,18 +157,35 @@ async function consumeCodexEvents(
       ) {
         tracked.round += 1;
         tracked.runId = `${childId}#${tracked.round}`;
+        tracked.taskPrompt = prompt;
+        tracked.appliedPromptCallIds = new Set(prompt ? [item.id] : []);
         tracked.previousRoundMessage = tracked.lastMessage;
         tracked.lastMessage = undefined;
         tracked.status = "running";
         tracked.awaitingFollowupStart = isFollowup;
-        run.memberStarted?.(
-          tracked.runId,
-          tracked.nativeName,
-          item.prompt?.trim() ?? ""
-        );
+        startedNow = true;
+        run.memberStarted?.(tracked.runId, tracked.nativeName, prompt);
       }
 
       if (tracked.status !== "running") continue;
+
+      if (!startedNow && prompt && !tracked.appliedPromptCallIds.has(item.id)) {
+        if (!tracked.taskPrompt) {
+          tracked.taskPrompt = prompt;
+          tracked.appliedPromptCallIds.add(item.id);
+          run.memberTaskUpdated?.(tracked.runId, tracked.taskPrompt);
+        } else if (isFollowup) {
+          const updatedPrompt = appendFollowupTaskPrompt(
+            tracked.taskPrompt,
+            prompt
+          );
+          tracked.appliedPromptCallIds.add(item.id);
+          if (updatedPrompt !== tracked.taskPrompt) {
+            tracked.taskPrompt = updatedPrompt;
+            run.memberTaskUpdated?.(tracked.runId, tracked.taskPrompt);
+          }
+        }
+      }
 
       if (rawStateStatus === "running" || rawStateStatus === "pending_init") {
         tracked.awaitingFollowupStart = false;

@@ -314,6 +314,7 @@ async function execute(
             : {}),
           prompt: task
         }),
+      memberTaskUpdated: (id, task) => events.subagentTaskUpdated(id, task),
       memberMessage: (id, delta) => events.subagentMessage(id, delta),
       memberCompleted: (id, summary, status) =>
         events.subagentCompleted(id, {

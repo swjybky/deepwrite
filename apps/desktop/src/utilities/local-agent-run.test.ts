@@ -529,6 +529,10 @@ it("displays unidentified Codex roles safely, preserves aborted unfinished tasks
       "aborted"
     );
     run.memberStarted?.("child-reused", "entry-writer", "第一轮任务");
+    run.memberTaskUpdated?.(
+      "child-reused",
+      "第一轮任务\n\n补充指令：把结尾改紧凑"
+    );
     run.memberMessage?.("child-reused", "第一轮回复");
     run.memberCompleted?.("child-reused", "第一轮回复", "completed");
     run.memberStarted?.("child-reused#2", "entry-writer", "第二轮任务");
@@ -556,7 +560,8 @@ it("displays unidentified Codex roles safely, preserves aborted unfinished tasks
       expect.objectContaining({
         payload: expect.objectContaining({
           subagentRunId: "ag_sub:child-reused",
-          name: "掌世者·正文"
+          name: "掌世者·正文",
+          task: "第一轮任务\n\n补充指令：把结尾改紧凑"
         })
       }),
       expect.objectContaining({

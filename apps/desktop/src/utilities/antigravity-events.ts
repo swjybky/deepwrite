@@ -866,6 +866,26 @@ export function createAntigravityEvents(
         }
       });
     },
+    subagentTaskUpdated(conversationId: string, task: string) {
+      const tracked = activeSubagentByConversation.get(conversationId);
+      const nextTask = task.trim().slice(0, MAX_SUBAGENT_TASK);
+      if (
+        !tracked ||
+        tracked.status !== "running" ||
+        !nextTask ||
+        nextTask === tracked.task
+      )
+        return;
+      tracked.task = nextTask;
+      emit({
+        type: "subagent.started",
+        ...ids,
+        payload: {
+          ...subagentBase(tracked),
+          task: tracked.task
+        }
+      });
+    },
     consumeWireSubagentTool(
       conversationId: string,
       rawToolName: string,
