@@ -108,6 +108,7 @@ export const proposeNetworkParams = Type.Object({
   summary: Type.String(),
   layout_mode: Type.Optional(StringEnum(LAYOUT_MODES)),
   passerby_policy: Type.Optional(StringEnum(["include", "exclude"] as const)),
+  stages_mode: Type.Optional(StringEnum(["merge", "replace"] as const)),
   groups: Type.Optional(Type.Array(networkGroupInput)),
   nodes: Type.Optional(Type.Array(networkNodeInput)),
   edges: Type.Optional(Type.Array(networkEdgeInput)),

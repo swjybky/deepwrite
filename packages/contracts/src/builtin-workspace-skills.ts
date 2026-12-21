@@ -237,8 +237,8 @@ export function getWorkGraphBuiltinSkillInstructions(
         : "读取人物设计或角色卡、世界观、剧情、小节正文及状态。";
   const domains = {
     character_relation: en
-      ? "Trace motives, secrets, who knows what, directed ties and changing conflicts. Assign every character node a role_tier (protagonist, major_supporting, minor_supporting, passerby; follow long-book character groups when matched) and record appearing volumes/stages in node stages and edge stage (use exact volume titles for long books). If the user asks to exclude passersby or the graph has passerby_policy='exclude', pass passerby_policy='exclude' and omit passerby characters and their edges."
-      : "追踪动机、秘密、信息差、关系方向与冲突演变。为每个人物节点标注 role_tier（protagonist 主角 / major_supporting 主要配角 / minor_supporting 次要配角 / passerby 路人；长篇优先沿用角色卡分组），并在节点 stages 与关系边 stage 中标注所属分卷/阶段（长篇严格使用作品分卷标题）。若用户要求排除路人或图谱已开启 passerby_policy='exclude'，请传 passerby_policy='exclude' 并严格跳过路人角色及其连线（全量重建时可一并移除已有路人节点）。",
+      ? "Trace motives, secrets, who knows what, directed ties and changing conflicts. Assign every character node a role_tier (protagonist, major_supporting, minor_supporting, passerby; follow long-book character groups when matched) and record appearing volumes/stages in node stages and edge stage (use exact volume titles for long books); stages are added to existing ones, so pass stages_mode='replace' when rebuilding or correcting a node's full stage list. If the user asks to exclude passersby or the graph has passerby_policy='exclude', pass passerby_policy='exclude' and omit passerby characters and their edges."
+      : "追踪动机、秘密、信息差、关系方向与冲突演变。为每个人物节点标注 role_tier（protagonist 主角 / major_supporting 主要配角 / minor_supporting 次要配角 / passerby 路人；长篇优先沿用角色卡分组），并在节点 stages 与关系边 stage 中标注所属分卷/阶段（长篇严格使用作品分卷标题）；stages 默认在已有阶段上追加，全量重建或纠正某人物完整阶段时请传 stages_mode='replace'。若用户要求排除路人或图谱已开启 passerby_policy='exclude'，请传 passerby_policy='exclude' 并严格跳过路人角色及其连线（全量重建时可一并移除已有路人节点）。",
     faction_relation: en
       ? "Map membership, competing interests, alliances, rivalries and infiltrators."
       : "梳理归属、利益、同盟、敌对和内鬼链路。",

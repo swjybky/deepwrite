@@ -533,3 +533,44 @@ it("stores role_tier, stages and strips passerby nodes/edges when passerby_polic
     stages: ["第一卷"]
   });
 });
+
+it("replaces stages on request and keeps existing passersby out when excluding", async () => {
+  const { call, live } = setup("auto-approve", undefined, undefined, "long");
+  await call("graph_propose_network", {
+    kind: "character_relation",
+    summary: "cast",
+    nodes: [
+      { label: "林渊", role_tier: "protagonist", stages: ["第一卷"] },
+      { label: "店小二", role_tier: "passerby", stages: ["第一卷"] }
+    ],
+    edges: [{ source: "林渊", target: "店小二", label: "问路" }]
+  });
+  await call("graph_propose_network", {
+    kind: "character_relation",
+    summary: "fix volumes",
+    stages_mode: "replace",
+    nodes: [{ label: "林渊", stages: ["第二卷"] }]
+  });
+  let doc = live()!;
+  if (doc.payload.renderer !== "network") throw new Error();
+  expect(doc.payload.nodes.find((n) => n.label === "林渊")?.stages).toEqual([
+    "第二卷"
+  ]);
+
+  await call("graph_propose_network", {
+    kind: "character_relation",
+    summary: "exclude passersby",
+    passerby_policy: "exclude",
+    nodes: [{ label: "苏青", role_tier: "major_supporting" }],
+    edges: [
+      { source: "林渊", target: "苏青", label: "搭档" },
+      { source: "苏青", target: "店小二", label: "打听" }
+    ]
+  });
+  doc = live()!;
+  if (doc.payload.renderer !== "network") throw new Error();
+  expect(doc.payload.nodes.map((n) => n.label).sort()).toEqual(
+    ["林渊", "苏青"].sort()
+  );
+  expect(doc.payload.edges.map((e) => e.label)).toEqual(["搭档"]);
+});

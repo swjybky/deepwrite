@@ -394,6 +394,13 @@ export function compileNetworkPatch({
       skippedPasserbyTokens.add(name);
     }
   };
+  // Passersby already in the graph stay out of new edges and updates while excluded.
+  const existingPasserbyIds = new Set(
+    excludePasserby
+      ? existingNodes.filter((n) => n.roleTier === "passerby").map((n) => n.id)
+      : []
+  );
+  const replaceStages = input.stages_mode === "replace";
   const sharedNodeSourceIds = collectSharedSourceIds(input.nodes);
   for (const item of input.nodes ?? []) {
     const label = item.label.trim();
@@ -415,6 +422,13 @@ export function compileNetworkPatch({
     );
     const groupId = resolveOrCreateGroup(item.group);
     const matched = findExistingNode(item.id, label, aliases, sourceRef);
+    if (matched && existingPasserbyIds.has(matched.id)) {
+      if ((item.role_tier ?? "passerby") === "passerby") {
+        registerSkippedPasserby(label, aliases, item.id);
+        continue;
+      }
+      existingPasserbyIds.delete(matched.id);
+    }
     if (matched) {
       const prev = updatedNodes.get(matched.id) ?? { id: matched.id };
       const next: Partial<NetworkGraphNode> & { id: string } = { ...prev };
@@ -442,7 +456,9 @@ export function compileNetworkPatch({
       if (item.role_tier !== undefined) next.roleTier = item.role_tier;
       if (stages) {
         const mergedStages = new Set([
-          ...(next.stages ?? prev.stages ?? matched.stages ?? []),
+          ...(replaceStages
+            ? (next.stages ?? prev.stages ?? [])
+            : (next.stages ?? prev.stages ?? matched.stages ?? [])),
           ...stages
         ]);
         if (mergedStages.size) next.stages = [...mergedStages];
@@ -514,16 +530,18 @@ export function compileNetworkPatch({
 
   // 3. Removals
   const removeNodeIds = [
-    ...new Set(
-      (input.remove_nodes ?? [])
+    ...new Set([
+      ...(input.remove_nodes ?? [])
         .map(
           (token) =>
             nodeLookup.get(token.trim()) ??
             nodeLookup.get(normalize(token)) ??
             token.trim()
         )
-        .filter((id) => existingNodeById.has(id))
-    )
+        .filter((id) => existingNodeById.has(id)),
+      // An explicit exclude request also clears passersby added earlier.
+      ...(requestedExcludePasserby ? existingPasserbyIds : [])
+    ])
   ];
   const removedNodeSet = new Set(removeNodeIds);
   const resolveNodeId = (token: string): string | undefined => {
@@ -545,9 +563,12 @@ export function compileNetworkPatch({
 
   const isSkippedPasserby = (token: string) => {
     const trimmed = token.trim();
+    const existingId =
+      nodeLookup.get(trimmed) ?? nodeLookup.get(normalize(trimmed));
     return (
       skippedPasserbyTokens.has(trimmed) ||
-      skippedPasserbyTokens.has(normalize(trimmed))
+      skippedPasserbyTokens.has(normalize(trimmed)) ||
+      (existingId !== undefined && existingPasserbyIds.has(existingId))
     );
   };
 
@@ -567,6 +588,9 @@ export function compileNetworkPatch({
           ? `Edge "${item.label}" references unknown node "${missing}". Add it in nodes first or use an existing node id/label.`
           : `关系「${item.label}」引用了不存在的节点「${missing}」，请先在 nodes 中添加该节点或使用已有节点 ID/名称。`
       );
+    }
+    if (existingPasserbyIds.has(source) || existingPasserbyIds.has(target)) {
+      continue;
     }
     const label = item.label.trim();
     const directed = item.direction !== "undirected";
