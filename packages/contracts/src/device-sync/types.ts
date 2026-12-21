@@ -99,6 +99,7 @@ export interface OfficialSyncAutoStatus {
     | "conflict-pending"
     | "no-changes"
     | "first-sync-unconfirmed"
+    | "failed"
     | null
     | undefined;
 }
@@ -210,6 +211,10 @@ export interface SyncRemotePort {
   ): Promise<Map<string, SyncFileRef>>;
   publish(commit: SyncCommit, previous?: SyncCommit): Promise<string>;
   shouldForcePublish?(): boolean;
+  /** Keeps local file contents at hand for remotes that publish without a remote pack store. */
+  retainContents?(items: Iterable<SyncItem | null>): Promise<void>;
+  /** Called when the previous commit is reused instead of publishing an identical one. */
+  adoptPublished?(commit: SyncCommit): void;
 }
 export interface SyncTransport {
   get(path: string, signal?: AbortSignal): Promise<string | null>;

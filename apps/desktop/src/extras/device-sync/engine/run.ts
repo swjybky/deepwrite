@@ -372,6 +372,11 @@ export async function runSync(
       });
     }
   }
+  await remote.retainContents?.([
+    ...local.values(),
+    ...Object.values(accepted).map((entry) => entry.item),
+    ...Object.values(metadata.baselines).map((entry) => entry.item)
+  ]);
   await publishSync(
     options,
     devices,

@@ -115,7 +115,17 @@ export function createDesktopDeviceSync(
         remoteAgentRunning: ctrlClient?.anyPeerAgentRunning() ?? false,
         hasPendingChanges: async () => {
           if (!holder.service) return false;
-          const st = await holder.service.status();
+          let st: import("@deepwrite/contracts").SyncStatus;
+          try {
+            // Ask the relay for peer commits; cached status only knows the last sync.
+            st = await holder.service.check();
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : "";
+            // A manual sync is already running; let it carry the changes.
+            if (msg.includes("同步正在进行")) return false;
+            // Let the sync run report the real error.
+            return true;
+          }
           return st.items.some((i) => i.included && (i.dirty || i.remoteDirty));
         },
         runAutoSync: async (opts) => {
@@ -135,7 +145,7 @@ export function createDesktopDeviceSync(
             const msg = err instanceof Error ? err.message : "";
             if (msg.includes("正在写作或生成中")) return "peer_busy";
             if (msg.includes("已离线")) return "peer_offline";
-            return "peer_offline";
+            return "failed";
           }
         }
       };
@@ -215,9 +225,14 @@ export function createDesktopDeviceSync(
           lastConfig?.provider === "official" &&
           lastConfig.autoSyncOnline
         ) {
-          void autoSync.triggerCheck({ noPushBack: true }).then(() => {
-            ctrlClient?.sendPullAck(frame.origin_device_id, frame.sequence);
-          });
+          // Ack only a pull that really happened, so the sender keeps staging otherwise.
+          void autoSync
+            .triggerCheck({ noPushBack: true, force: true })
+            .then((pulled) => {
+              if (pulled) {
+                ctrlClient?.sendPullAck(frame.origin_device_id, frame.sequence);
+              }
+            });
         }
       },
       onPullAck: (frame) => {
@@ -315,7 +330,8 @@ export function createDesktopDeviceSync(
         },
         onSnapshotUpdated: (snap) => {
           lastSnapshot = snap;
-        }
+        },
+        loadOwnCommit: async () => (await metadata.read())?.published ?? null
       });
     },
     transport: (config, password) =>
@@ -368,6 +384,18 @@ export function createDesktopDeviceSync(
     )
   });
   holder.service = service;
+  // Connect the control channel at launch, not only once the sync page asks for status.
+  void metadata
+    .read()
+    .then((saved) => {
+      if (!saved || service.closed || attachedSpaceKey) return;
+      lastFirstSyncConfirmed = saved.firstSyncConfirmed;
+      lastHasConflict = saved.pendingIssues.some(
+        (i) => i.reason === "conflict" || i.reason === "delete"
+      );
+      attachCtrl(saved.config);
+    })
+    .catch(() => undefined);
   const baseStatus = service.status.bind(service);
   service.status = async () => {
     const st = await baseStatus();

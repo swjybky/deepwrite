@@ -272,6 +272,8 @@ export default {
   officialAutoSyncPausedConflict:
     "Paused · Unresolved conflicts present (will not overwrite text).",
   officialAutoSyncDisabled: "Off · Manual sync only.",
+  officialAutoSyncFailed:
+    "Last auto-sync failed · Retrying next cycle; sync manually to see why.",
   officialExpiredTitle: "3-day cloud staging was automatically cleared",
   officialExpiredDesc:
     "Temporary staging for {names} expired and was removed. Local works are untouched; future edits between existing devices stay strictly incremental.",

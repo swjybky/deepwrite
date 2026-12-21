@@ -14,10 +14,11 @@ export interface AutoSyncContext {
   localAgentRunning: boolean;
   remoteAgentRunning: boolean;
   hasPendingChanges(): Promise<boolean>;
-  runAutoSync(opts?: {
-    noPushBack?: boolean;
-  }): Promise<"completed" | "conflict" | "peer_busy" | "peer_offline">;
+  runAutoSync(opts?: { noPushBack?: boolean }): Promise<AutoSyncRunResult>;
 }
+
+export type AutoSyncRunResult =
+  "completed" | "conflict" | "peer_busy" | "peer_offline" | "failed";
 
 export interface AutoSyncSchedulerOptions {
   intervalMs?: number;
@@ -110,19 +111,25 @@ export class OfficialAutoSyncScheduler {
 
   private pendingNoPushBack = false;
 
-  /** Triggered by the 30-min timer or an incoming SYNC_NOTIFY(trigger: "auto"). */
-  async triggerCheck(opts?: { noPushBack?: boolean }): Promise<void> {
-    if (this.disposed || this.running) return;
+  /**
+   * Triggered by the 30-min timer or an incoming SYNC_NOTIFY. Resolves true only when a
+   * sync actually ran to completion; `force` skips the local pending-change check.
+   */
+  async triggerCheck(opts?: {
+    noPushBack?: boolean;
+    force?: boolean;
+  }): Promise<boolean> {
+    if (this.disposed || this.running) return false;
     this.pendingNoPushBack = opts?.noPushBack ?? false;
     const ctx = this.options.getContext();
     if (!ctx.isOfficial || !ctx.enabled) {
       this.refreshState();
-      return;
+      return false;
     }
     if (!ctx.firstSyncConfirmed) {
       this.statusState.lastSkipReason = "first-sync-unconfirmed";
       this.scheduleNext();
-      return;
+      return false;
     }
     if (ctx.hasConflict) {
       this.clearWaitTimers();
@@ -130,7 +137,7 @@ export class OfficialAutoSyncScheduler {
       this.statusState.waitingAgentSide = null;
       this.statusState.lastSkipReason = "conflict-pending";
       this.scheduleNext();
-      return;
+      return false;
     }
     if (ctx.onlinePeerCount < 1) {
       this.clearWaitTimers();
@@ -138,17 +145,17 @@ export class OfficialAutoSyncScheduler {
       this.statusState.waitingAgentSide = null;
       this.statusState.lastSkipReason = "peer-offline";
       this.scheduleNext();
-      return;
+      return false;
     }
     if (ctx.localAgentRunning) {
       this.enterWaitingAgent("local");
-      return;
+      return false;
     }
     if (ctx.remoteAgentRunning) {
       this.enterWaitingAgent("remote");
-      return;
+      return false;
     }
-    await this.executeIfChanged();
+    return (await this.executeIfChanged(opts?.force ?? false)) === "completed";
   }
 
   notifyLocalAgentIdle(): void {
@@ -188,6 +195,7 @@ export class OfficialAutoSyncScheduler {
       this.waitTimeoutTimer = null;
       if (this.statusState.state === "waiting_agent_idle") {
         this.statusState.waitingAgentSide = null;
+        this.statusState.state = "scheduled";
         this.refreshState();
         this.scheduleNext();
       }
@@ -237,15 +245,17 @@ export class OfficialAutoSyncScheduler {
     await this.executeIfChanged();
   }
 
-  private async executeIfChanged(): Promise<void> {
+  private async executeIfChanged(
+    force = false
+  ): Promise<AutoSyncRunResult | "no_changes"> {
     const ctx = this.options.getContext();
-    const changed = await ctx.hasPendingChanges();
+    const changed = force || (await ctx.hasPendingChanges());
     if (!changed) {
       this.statusState.lastSkipReason = "no-changes";
       this.statusState.waitingAgentSide = null;
       this.statusState.state = "scheduled";
       this.scheduleNext();
-      return;
+      return "no_changes";
     }
     this.running = true;
     this.statusState.state = "running";
@@ -267,11 +277,14 @@ export class OfficialAutoSyncScheduler {
       } else if (result === "peer_busy") {
         waiting = true;
         this.enterWaitingAgent("remote");
-        return;
       } else if (result === "peer_offline") {
         this.statusState.state = "waiting_peer_online";
         this.statusState.lastSkipReason = "peer-offline";
+      } else {
+        this.statusState.state = "scheduled";
+        this.statusState.lastSkipReason = "failed";
       }
+      return result;
     } finally {
       this.running = false;
       if (!waiting) {

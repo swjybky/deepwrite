@@ -76,9 +76,10 @@ export async function publishSync(
         receipts: previous.receipts,
         name: previous.deviceName
       })
-  )
+  ) {
     commit = previous;
-  else {
+    remote.adoptPublished?.(previous);
+  } else {
     try {
       await remote.publish(commit, previous);
     } catch (error) {

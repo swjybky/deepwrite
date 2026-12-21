@@ -32,6 +32,9 @@ const autoSyncDesc = computed(() => {
   if (auto.state === "waiting_agent_idle") {
     return t("officialAutoSyncWaitingAgent");
   }
+  if (auto.lastSkipReason === "failed" && auto.state === "scheduled") {
+    return t("officialAutoSyncFailed");
+  }
   if (auto.state === "waiting_peer_online") {
     return t("officialAutoSyncWaitingPeer");
   }

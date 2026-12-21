@@ -225,7 +225,8 @@ const syncStatusSchema = z
             "busy",
             "conflict-pending",
             "no-changes",
-            "first-sync-unconfirmed"
+            "first-sync-unconfirmed",
+            "failed"
           ])
           .nullable()
           .optional()

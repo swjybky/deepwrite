@@ -165,6 +165,8 @@ export class OfficialCtrlClient {
       if (res.statusCode === 401 && this.options.refreshToken) {
         void this.options.refreshToken().catch(() => null);
       }
+      // With this listener ws leaves the handshake open; abort it so the socket closes.
+      ws.terminate();
       this.scheduleReconnect();
     });
 

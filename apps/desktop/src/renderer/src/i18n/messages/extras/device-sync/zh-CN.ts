@@ -248,6 +248,8 @@ export default {
   officialAutoSyncPausedConflict:
     "已暂停 · 存在未处理两端冲突（不自动覆盖正文）。",
   officialAutoSyncDisabled: "已关闭 · 仅手动点击同步。",
+  officialAutoSyncFailed:
+    "上次自动同步失败 · 将在下个周期重试，可手动同步查看原因。",
   officialExpiredTitle: "云端 3 天临时中转已自动清除",
   officialExpiredDesc:
     "{names} 3 天前的临时中转已自动清除，本机作品完好无损。老设备后续改动仍按 delta 严格增量同步。",

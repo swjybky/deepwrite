@@ -12,7 +12,7 @@ function makeRuntime() {
 }
 
 describe("OfficialSyncRemote strict incremental & errors", () => {
-  it("uploads strictly 1 changed chapter out of 100 on delta publish", async () => {
+  it("lists every hash in the batch but uploads only the 1 changed chapter out of 100", async () => {
     const putPaths: string[] = [];
     let batchBody: { mode: string; upload_hashes: string[] } | undefined;
     const files: Record<string, string> = {};
@@ -37,7 +37,7 @@ describe("OfficialSyncRemote strict incremental & errors", () => {
         return new Response(
           JSON.stringify({
             batch_id: "bt-1",
-            missing_hashes: batchBody!.upload_hashes,
+            missing_hashes: [changedHash],
             reusable_hashes: [],
             quota_remaining_bytes: 200_000_000
           }),
@@ -116,7 +116,8 @@ describe("OfficialSyncRemote strict incremental & errors", () => {
 
     await remote.publish(nextCommit, prevCommit);
     expect(batchBody?.mode).toBe("delta");
-    expect(batchBody?.upload_hashes).toEqual([changedHash]);
+    expect(batchBody?.upload_hashes).toHaveLength(100);
+    expect(batchBody?.upload_hashes).toContain(changedHash);
     expect(putPaths).toHaveLength(1);
     expect(putPaths[0]).toContain(changedHash);
     expect(overlayUpdates.at(-1)).toEqual({
@@ -328,10 +329,82 @@ describe("OfficialSyncRemote strict incremental & errors", () => {
       deviceName: "PC",
       sequence: 2,
       createdAt: "2026-12-20T10:00:00.000Z",
-      items: {},
+      items: {
+        "book:1": {
+          kind: "long-book",
+          id: "1",
+          title: "雾港手记",
+          clock: { "dev-1": 2 },
+          files: { "a.md": { hash: sha256Hex("a"), pack: sha256Hex("a") } }
+        }
+      },
       receipts: {}
     });
     expect(waitForRelayAck).toHaveBeenCalledWith(2, 10_000);
     expect(stagingCalls).toHaveLength(0);
+  });
+
+  it("loads this device's own commit and republishes when staging lacks it", async () => {
+    const own: SyncCommit = {
+      schemaVersion: 1,
+      spaceId: "sp-1",
+      deviceId: "dev-1",
+      deviceName: "PC",
+      sequence: 3,
+      createdAt: "2026-12-20T10:00:00.000Z",
+      items: {},
+      receipts: {}
+    };
+    const session = (ownStagingHash: string | null) => ({
+      online_peers: [{ device_id: "dev-1", agent_running: false }],
+      staging_peers: ownStagingHash
+        ? [
+            {
+              device_id: "dev-1",
+              device_name: "PC",
+              platform: "desktop",
+              batch_id: "bt-own",
+              mode: "delta",
+              commit_hash: ownStagingHash,
+              disk_bytes: 0,
+              expires_at: "2026-12-23T12:00:00Z",
+              remaining_seconds: 1
+            }
+          ]
+        : [],
+      expired_peers: [],
+      quota: {
+        used_bytes: 0,
+        limit_bytes: 1,
+        remaining_bytes: 1,
+        staging_ttl_hours: 72,
+        max_object_bytes: 1,
+        max_devices: 5
+      }
+    });
+    const make = (ownStagingHash: string | null) =>
+      new OfficialSyncRemote({
+        endpoint: "https://relay.example.test",
+        spaceId: "sp-1",
+        deviceId: "dev-1",
+        token: "dws_tok.1",
+        runtime: makeRuntime(),
+        fetchImpl: (async () =>
+          new Response(JSON.stringify(session(ownStagingHash)), {
+            status: 200
+          })) as unknown as typeof fetch,
+        loadOwnCommit: async () => own
+      });
+    const { stableSyncJson } = await import("@deepwrite/contracts");
+    const ownHash = sha256Hex(stableSyncJson(own));
+
+    const relayOnly = make(null);
+    const devices = await relayOnly.devices("sp-1");
+    expect(devices).toEqual([{ hash: ownHash, commit: own }]);
+    expect(relayOnly.shouldForcePublish()).toBe(true);
+
+    const staged = make(ownHash);
+    await staged.devices("sp-1");
+    expect(staged.shouldForcePublish()).toBe(false);
   });
 });

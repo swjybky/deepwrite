@@ -109,4 +109,74 @@ describe("OfficialAutoSyncScheduler", () => {
     expect(runAutoSync).toHaveBeenCalledTimes(1);
     scheduler.dispose();
   });
+
+  function context(overrides: Record<string, unknown> = {}) {
+    return {
+      enabled: true,
+      isOfficial: true,
+      firstSyncConfirmed: true,
+      hasConflict: false,
+      onlinePeerCount: 1,
+      localAgentRunning: false,
+      remoteAgentRunning: false,
+      hasPendingChanges: async () => false,
+      runAutoSync: vi.fn(async () => "completed" as const),
+      ...overrides
+    };
+  }
+
+  it("reports a pull only when a sync really completed, and force skips the change check", async () => {
+    let remoteBusy = true;
+    const runAutoSync = vi.fn(async () => "completed" as const);
+    const scheduler = new OfficialAutoSyncScheduler({
+      random: () => 0,
+      getContext: () => context({ remoteAgentRunning: remoteBusy, runAutoSync })
+    });
+    expect(await scheduler.triggerCheck({ force: true })).toBe(false);
+    expect(runAutoSync).not.toHaveBeenCalled();
+
+    remoteBusy = false;
+    const idle = new OfficialAutoSyncScheduler({
+      random: () => 0,
+      getContext: () => context({ runAutoSync })
+    });
+    expect(await idle.triggerCheck()).toBe(false);
+    expect(idle.status().lastSkipReason).toBe("no-changes");
+    expect(await idle.triggerCheck({ force: true, noPushBack: true })).toBe(
+      true
+    );
+    expect(runAutoSync).toHaveBeenCalledWith({ noPushBack: true });
+    scheduler.dispose();
+    idle.dispose();
+  });
+
+  it("leaves the agent wait state after the wait timeout", async () => {
+    const scheduler = new OfficialAutoSyncScheduler({
+      random: () => 0,
+      waitTimeoutMs: 1000,
+      getContext: () => context({ localAgentRunning: true })
+    });
+    scheduler.start();
+    await scheduler.triggerCheck();
+    expect(scheduler.status().state).toBe("waiting_agent_idle");
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(scheduler.status().state).toBe("scheduled");
+    expect(scheduler.status().waitingAgentSide).toBeNull();
+    scheduler.dispose();
+  });
+
+  it("marks a failed run as failed instead of waiting for the peer", async () => {
+    const scheduler = new OfficialAutoSyncScheduler({
+      random: () => 0,
+      getContext: () =>
+        context({
+          hasPendingChanges: async () => true,
+          runAutoSync: vi.fn(async () => "failed" as const)
+        })
+    });
+    expect(await scheduler.triggerCheck()).toBe(false);
+    expect(scheduler.status().state).toBe("scheduled");
+    expect(scheduler.status().lastSkipReason).toBe("failed");
+    scheduler.dispose();
+  });
 });
