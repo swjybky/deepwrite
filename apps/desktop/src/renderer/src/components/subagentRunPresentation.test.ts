@@ -42,6 +42,19 @@ describe("subagentRunPresentation", () => {
     expect(
       subagentRetryStatus(retrying, Date.parse("2026-01-01T00:00:05.000Z"))
     ).toBe("网络波动，3s 后重试（第 1/3 次）");
+    const retrying524 = run({
+      retry: {
+        turnId: "turn_1",
+        attempt: 2,
+        maxAttempts: 2,
+        state: "scheduled",
+        retryAt: "2026-01-01T00:00:08.000Z",
+        reason: "中转网关超时（HTTP 524）"
+      }
+    });
+    expect(
+      subagentRetryStatus(retrying524, Date.parse("2026-01-01T00:00:05.000Z"))
+    ).toBe("中转网关超时（HTTP 524），3s 后重试（第 1/1 次）");
     expect(
       subagentRetryStatus(
         run({

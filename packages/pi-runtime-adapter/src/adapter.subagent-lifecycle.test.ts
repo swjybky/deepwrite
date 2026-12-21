@@ -68,7 +68,10 @@ function finish(
     message: message([{ type: "text", text }])
   });
 }
-async function harness(hangParent = false) {
+async function harness(
+  options: { hangParent?: boolean; idleTimeoutMs?: number } = {}
+) {
+  const { hangParent = false, idleTimeoutMs } = options;
   vi.useFakeTimers();
   const childStream = createAssistantMessageEventStream();
   let parentCalls = 0;
@@ -131,7 +134,10 @@ async function harness(hangParent = false) {
     }
   });
   const controller = new AbortController();
-  const runtime = new PiAgentRuntimeAdapter({ retryPolicy: { delaysMs: [] } });
+  const runtime = new PiAgentRuntimeAdapter({
+    ...(idleTimeoutMs !== undefined ? { idleTimeoutMs } : {}),
+    retryPolicy: { delaysMs: [] }
+  });
   const events: AgentRuntimeEvent[] = [];
   const done = (async () => {
     for await (const event of runtime.start({
@@ -167,9 +173,9 @@ afterEach(() => {
 });
 
 describe("parent waiting for a silent subagent", () => {
-  it("waits beyond five minutes and delivers the child result before the parent completes", async () => {
-    const run = await harness();
-    await vi.advanceTimersByTimeAsync(6 * 60_000);
+  it("waits beyond parent idle timeout and delivers the child result before the parent completes", async () => {
+    const run = await harness({ idleTimeoutMs: 60_000 });
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
     expect(run.events.some((event) => event.type === "agent.error")).toBe(
       false
     );
@@ -189,9 +195,36 @@ describe("parent waiting for a silent subagent", () => {
     });
   });
 
-  it("still enforces the child's sixty-minute hard deadline", async () => {
+  it("enforces the child's five-minute first-content watchdog when the child model stays silent", async () => {
     const run = await harness();
-    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    await run.done;
+    expect(
+      run.events.filter((event) => event.type === "subagent.completed")
+    ).toEqual([
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          status: "error",
+          errorMessage: "Model first-content timeout (300000 ms)"
+        })
+      })
+    ]);
+  });
+
+  it("still enforces the child's sixty-minute hard deadline while the child keeps streaming", async () => {
+    const run = await harness();
+    const partial = message([{ type: "text", text: "持续生成中" }]);
+    for (let step = 0; step < 15; step += 1) {
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+      if (step < 14) {
+        run.childStream.push({
+          type: "thinking_delta",
+          contentIndex: 0,
+          delta: ".",
+          partial
+        });
+      }
+    }
     await run.done;
     expect(
       run.events.filter((event) => event.type === "subagent.completed")
@@ -206,8 +239,8 @@ describe("parent waiting for a silent subagent", () => {
   });
 
   it("allows manual cancellation while the child is silent", async () => {
-    const run = await harness();
-    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    const run = await harness({ idleTimeoutMs: 60_000 });
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
     run.controller.abort();
     await run.done;
     expect(
@@ -225,11 +258,11 @@ describe("parent waiting for a silent subagent", () => {
   });
 
   it("restores the parent's idle timeout after the child finishes", async () => {
-    const run = await harness(true);
-    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    const run = await harness({ hangParent: true, idleTimeoutMs: 60_000 });
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
     finish(run.childStream, "子任务完成");
     await vi.advanceTimersByTimeAsync(0);
-    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     await run.done;
     expect(run.events.at(-1)).toMatchObject({
       type: "agent.error",

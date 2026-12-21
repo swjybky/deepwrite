@@ -1,7 +1,12 @@
 import type { Agent, AgentEvent } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, UserMessage } from "@earendil-works/pi-ai";
-import type { AgentRuntimeRef, SubagentDwPreset } from "@deepwrite/contracts";
+import {
+  isGatewayTimeout524Error,
+  type AgentRuntimeRef,
+  type SubagentDwPreset
+} from "@deepwrite/contracts";
 import { runAgentWithTurnRetries } from "./agent-turn-retry";
+import { createSubagentRequestWatchdog } from "./subagent-request-watchdog";
 import { createWriteApprovalGate } from "./kernel/write-approval-gate";
 import {
   createSubagentReplyGuard,
@@ -49,6 +54,7 @@ export type SubagentLifecycleInput = Pick<
   | "contextPolicy"
   | "parentSessionId"
   | "timeoutMs"
+  | "requestTimeouts"
   | "retryPolicy"
 >;
 
@@ -76,6 +82,12 @@ export async function runSubagentLifecycle(
   let acceptingActivity = true;
   let cutOff = false;
   const replies = createSubagentReplyGuard(child, input.promptLocale);
+  const previousStreamFunction = child.streamFunction;
+  const requestWatchdog = createSubagentRequestWatchdog(
+    previousStreamFunction,
+    input.requestTimeouts
+  );
+  child.streamFunction = requestWatchdog.streamFn;
   const previousTransformContext = child.transformContext;
   child.transformContext = async (messages, transformSignal) => {
     const baseMessages = previousTransformContext
@@ -338,6 +350,7 @@ export async function runSubagentLifecycle(
               }
             : {}),
           signal: lifecycleController.signal,
+          getLastRequestElapsedMs: () => requestWatchdog.lastElapsedMs(),
           ...(input.retryPolicy ? { retryPolicy: input.retryPolicy } : {}),
           onEvent: handleChildEvent,
           onAssistantMessageEnded: (message, attempt) => {
@@ -373,7 +386,7 @@ export async function runSubagentLifecycle(
               `子智能体正在进行第 ${attempt.attempt} 次模型请求。`
             );
           },
-          onRetryScheduled: (retry) => {
+          onRetryScheduled: (retry, message) => {
             if (!acceptingActivity) return;
             emitProgress(
               {
@@ -381,7 +394,9 @@ export async function runSubagentLifecycle(
                 type: "activity",
                 activity: { type: "retry_scheduled", ...retry }
               },
-              `子智能体网络连接波动，将进行第 ${retry.nextAttempt - 1}/${retry.maxAttempts - 1} 次重试。`
+              isGatewayTimeout524Error(message)
+                ? `子智能体遇到中转网关超时（HTTP 524），将重试 ${Math.max(1, retry.maxAttempts - 1)} 次。`
+                : `子智能体网络连接波动，将进行第 ${retry.nextAttempt - 1}/${retry.maxAttempts - 1} 次重试。`
             );
           }
         });
@@ -428,6 +443,7 @@ export async function runSubagentLifecycle(
           : "子智能体运行失败。";
   } finally {
     acceptingActivity = false;
+    child.streamFunction = previousStreamFunction;
     if (previousTransformContext) {
       child.transformContext = previousTransformContext;
     } else {
@@ -464,6 +480,15 @@ export async function runSubagentLifecycle(
     }
   }
   if (status !== "completed") {
+    // Keep huge Cloudflare HTML 524 bodies out of parent handoffs and IPC limits.
+    if (
+      errorMessage &&
+      isGatewayTimeout524Error(errorMessage) &&
+      (/<(?:!doctype|html|head|body)\b/iu.test(errorMessage) ||
+        errorMessage.length > 4_000)
+    ) {
+      errorMessage = "中转网关等待模型响应超时（HTTP 524）。";
+    }
     summary =
       `${status === "aborted" ? "子智能体执行已中止" : "子智能体执行失败"}：${errorMessage}`.slice(
         0,

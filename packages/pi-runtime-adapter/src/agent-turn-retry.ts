@@ -9,6 +9,8 @@ import {
 } from "@earendil-works/pi-ai";
 import {
   getModelContentBlockReason,
+  isGatewayTimeout504Error,
+  isGatewayTimeout524Error,
   isModelQuotaExhausted
 } from "@deepwrite/contracts";
 
@@ -16,21 +18,31 @@ export const DEFAULT_AGENT_TURN_RETRY_DELAYS_MS = [
   2_000, 5_000, 10_000, 20_000, 30_000
 ] as const;
 
+export const LONG_GATEWAY_TIMEOUT_THRESHOLD_MS = 60_000;
+
 const DEFAULT_RETRY_JITTER_RATIO = 0.2;
 
 /**
  * The DeepWrite site gateway returns this 504 only after its own failover and
- * first-content budget ran out. Re-sending the whole context again and again
- * rarely helps and multiplies upstream load, so such a turn retries once.
+ * first-content budget ran out, and Cloudflare/relay HTTP 524 or long-running
+ * HTTP 504 (>= 60s) means the origin timed out after burning a full proxy
+ * window. Re-sending repeatedly rarely helps and multiplies latency/billing,
+ * so such a turn retries at most once (2 total attempts).
  */
 const SITE_GATEWAY_TIMEOUT =
   /upstream_(?:startup_)?timeout|等待上游响应超时|等待首段内容已超过总启动预算/u;
 const SITE_GATEWAY_TIMEOUT_MAX_RETRIES = 1;
 
-function isSiteGatewayTimeout(message: AssistantMessage): boolean {
+function isCappedGatewayTimeout(
+  message: AssistantMessage,
+  elapsedMs: number
+): boolean {
+  if (message.stopReason !== "error") return false;
+  if (SITE_GATEWAY_TIMEOUT.test(message.errorMessage ?? "")) return true;
+  if (isGatewayTimeout524Error(message)) return true;
   return (
-    message.stopReason === "error" &&
-    SITE_GATEWAY_TIMEOUT.test(message.errorMessage ?? "")
+    isGatewayTimeout504Error(message) &&
+    elapsedMs >= LONG_GATEWAY_TIMEOUT_THRESHOLD_MS
   );
 }
 
@@ -77,6 +89,11 @@ export interface RunAgentWithTurnRetriesOptions {
    * The default delegates to pi-ai's transient provider-error classifier.
    */
   classifyFailure?: (message: AssistantMessage) => string | undefined;
+  /**
+   * Optional exact elapsed duration (ms) for the latest model request attempt,
+   * used to distinguish fast transient 504s from long-running gateway timeouts.
+   */
+  getLastRequestElapsedMs?: () => number | undefined;
   /**
    * Reject an otherwise successful reply without text or tool calls. Runs
    * that already delivered a structured result may allow an empty ending;
@@ -134,7 +151,7 @@ function isAssistantMessage(
 function defaultFailureClassifier(
   message: AssistantMessage
 ): string | undefined {
-  return isRetryableAssistantError(message)
+  return isRetryableAssistantError(message) || isGatewayTimeout524Error(message)
     ? message.errorMessage || "模型连接暂时不可用。"
     : undefined;
 }
@@ -242,9 +259,11 @@ export async function runAgentWithTurnRetries(
   let overflowRecoveryAttempted = false;
   let overflowContinuationPending = false;
   let siteGatewayTimeouts = 0;
+  let attemptStartedAt: number | undefined;
 
   const unsubscribe = options.agent.subscribe(async (event, signal) => {
     if (event.type === "turn_start") {
+      attemptStartedAt = policy.now();
       if (retryContinuationPending && activeTurn) {
         retryContinuationPending = false;
         activeTurn = { ...activeTurn, attempt: activeTurn.attempt + 1 };
@@ -335,10 +354,20 @@ export async function runAgentWithTurnRetries(
       return;
     }
 
+    const attemptElapsedMs =
+      options.getLastRequestElapsedMs?.() ??
+      (attemptStartedAt !== undefined
+        ? Math.max(0, policy.now() - attemptStartedAt)
+        : 0);
+    const gatewayTimeout524 =
+      event.type === "message_end" &&
+      isAssistantMessage(event.message) &&
+      event.message.stopReason === "error" &&
+      isGatewayTimeout524Error(event.message);
     const siteGatewayTimeout =
       event.type === "message_end" &&
       isAssistantMessage(event.message) &&
-      isSiteGatewayTimeout(event.message);
+      isCappedGatewayTimeout(event.message, attemptElapsedMs);
     if (siteGatewayTimeout) siteGatewayTimeouts += 1;
     if (
       event.type === "message_end" &&
@@ -356,6 +385,9 @@ export async function runAgentWithTurnRetries(
       if (reason) {
         const baseDelayMs = policy.delaysMs[activeTurn.attempt - 1] ?? 0;
         const delayMs = jitterAgentTurnRetryDelay(baseDelayMs, policy.random);
+        const scheduleReason = gatewayTimeout524
+          ? "中转网关超时（HTTP 524）"
+          : reason.slice(0, 4_000);
         const schedule: AgentTurnRetrySchedule = {
           turnId: activeTurn.turnId,
           failedAttempt: activeTurn.attempt,
@@ -366,7 +398,7 @@ export async function runAgentWithTurnRetries(
             : maxAttempts,
           delayMs,
           retryAt: new Date(policy.now() + delayMs).toISOString(),
-          reason: reason.slice(0, 4_000)
+          reason: scheduleReason
         };
         if (
           !removeFailedAssistantFromTranscript(options.agent, event.message)

@@ -508,4 +508,37 @@ describe("processingLabel connecting vs model queued", () => {
       "模型排队中 · 已等待 10s"
     );
   });
+
+  it("distinguishes HTTP 524 gateway timeout retry labels from generic network jitter", async () => {
+    const startMs = Date.parse(startedAt);
+    const message: ChatMessage = {
+      id: "assistant_retry_524",
+      role: "assistant",
+      content: "",
+      createdAt: startedAt,
+      status: "streaming",
+      retry: {
+        state: "scheduled",
+        turnId: "turn_1",
+        attempt: 2,
+        maxAttempts: 2,
+        retryAt: new Date(startMs + 3_000).toISOString(),
+        reason: "中转网关超时（HTTP 524）"
+      }
+    };
+    expect(processingLabel(message, startMs)).toBe(
+      "中转网关超时（HTTP 524），3s 后重试（第 1/1 次）"
+    );
+
+    const previousLocale = locale.value;
+    try {
+      await ensureLocaleLoaded("en-US");
+      locale.value = "en-US";
+      expect(processingLabel(message, startMs)).toBe(
+        "Relay gateway timeout (HTTP 524). Retrying (attempt 1/1) in 3s"
+      );
+    } finally {
+      locale.value = previousLocale;
+    }
+  });
 });

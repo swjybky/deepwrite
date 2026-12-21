@@ -1,3 +1,4 @@
+import { isGatewayTimeout524Error } from "@deepwrite/contracts/renderer";
 import { isLocalSdk, localNames } from "../composables/localAgentProviders";
 import { toRaw } from "vue";
 import { createScopedTranslator, locale } from "../i18n";
@@ -238,10 +239,15 @@ export function subagentRetryStatus(
     return t("retryingValue", {
       arg0: progress
     });
-  return t("connectionInterruptedRetryInValueSValue", {
-    arg0: retryCountdownSeconds(run, now),
-    arg1: progress
-  });
+  return t(
+    isGatewayTimeout524Error(run.retry.reason)
+      ? "gatewayTimeout524RetryInValueSValue"
+      : "connectionInterruptedRetryInValueSValue",
+    {
+      arg0: retryCountdownSeconds(run, now),
+      arg1: progress
+    }
+  );
 }
 
 export function subagentDuration(run: AgentSubagentRun, now: number): string {

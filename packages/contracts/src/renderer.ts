@@ -174,8 +174,11 @@ export type * from "./models";
 export type * from "./model-usage";
 export {
   getModelContentBlockReason,
+  isGatewayTimeout504Error,
+  isGatewayTimeout524Error,
   isModelQuotaExhausted,
-  isUnsupportedDeveloperRoleError
+  isUnsupportedDeveloperRoleError,
+  parseModelRequestTimeout
 } from "./model-provider-errors";
 export type * from "./preload-api";
 export type * from "./renderer-state";

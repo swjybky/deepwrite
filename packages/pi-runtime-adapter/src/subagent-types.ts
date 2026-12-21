@@ -28,6 +28,7 @@ import type {
   AgentTurnRetrySchedule,
   AgentTurnRetryPolicyOptions
 } from "./agent-turn-retry";
+import type { SubagentRequestTimeouts } from "./subagent-request-watchdog";
 
 export type RuntimeSubagentDefinition = Omit<
   ShortAgentSubagentDefinition,
@@ -299,6 +300,8 @@ export interface BuildSpawnSubagentToolInput {
    */
   contextPolicy?: ContextPolicy;
   timeoutMs?: number;
+  /** Per-request first-content and idle timeouts; defaults to 5 minutes each. */
+  requestTimeouts?: SubagentRequestTimeouts;
   depth?: number;
   createRunId?: () => string;
   /**

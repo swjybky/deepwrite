@@ -1,6 +1,8 @@
 import {
   getModelContentBlockReason,
-  isUnsupportedDeveloperRoleError
+  isGatewayTimeout524Error,
+  isUnsupportedDeveloperRoleError,
+  parseModelRequestTimeout
 } from "@deepwrite/contracts/renderer";
 import { isRecord } from "@deepwrite/shared";
 import type { ErrorPayload } from "@deepwrite/contracts";
@@ -67,14 +69,40 @@ export function getErrorCode(error: unknown): string | undefined {
 
 const MAX_ERROR_DETAIL_LENGTH = 240;
 
-/** Keep stored provider diagnostics intact and localize only their display. */
-export function formatModelProviderError(message: string): string {
-  const reason = getModelContentBlockReason(message);
+function formatTimeoutWindow(timeoutMs: number): string {
+  const english = locale.value === "en-US";
+  if (timeoutMs >= 60_000) {
+    const minutes = Math.round(timeoutMs / 60_000);
+    return english ? `${minutes} min` : `${minutes} 分钟`;
+  }
+  const seconds = Math.max(1, Math.round(timeoutMs / 1_000));
+  return english ? `${seconds}s` : `${seconds} 秒`;
+}
+
+function formatKnownModelProviderError(cause: unknown): string | undefined {
+  const reason = getModelContentBlockReason(cause);
   if (reason) return t("foundation.modelContentBlocked", { reason });
-  if (isUnsupportedDeveloperRoleError(message)) {
+  if (isUnsupportedDeveloperRoleError(cause)) {
     return t("foundation.devRoleError");
   }
-  return message;
+  if (isGatewayTimeout524Error(cause)) {
+    return t("foundation.gatewayTimeout524");
+  }
+  const timeout = parseModelRequestTimeout(cause);
+  if (timeout) {
+    return t(
+      timeout.phase === "first-content"
+        ? "foundation.modelFirstContentTimeout"
+        : "foundation.modelIdleTimeout",
+      { window: formatTimeoutWindow(timeout.timeoutMs) }
+    );
+  }
+  return undefined;
+}
+
+/** Keep stored provider diagnostics intact and localize only their display. */
+export function formatModelProviderError(message: string): string {
+  return formatKnownModelProviderError(message) ?? message;
 }
 
 /**
@@ -94,12 +122,8 @@ export function getErrorDetail(error: unknown): string | undefined {
 }
 
 export function formatError(error: unknown, fallback: string): string {
-  const contentBlockReason = getModelContentBlockReason(error);
-  if (contentBlockReason)
-    return t("foundation.modelContentBlocked", { reason: contentBlockReason });
-  if (isUnsupportedDeveloperRoleError(error)) {
-    return t("foundation.devRoleError");
-  }
+  const knownProviderError = formatKnownModelProviderError(error);
+  if (knownProviderError) return knownProviderError;
   const payload = getErrorPayload(error);
   if (payload) {
     if (payload.code === "local_backup.plot_stage_limit") {

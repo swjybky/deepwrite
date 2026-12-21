@@ -14,6 +14,7 @@ import {
 import { Type } from "typebox";
 import {
   jitterAgentTurnRetryDelay,
+  LONG_GATEWAY_TIMEOUT_THRESHOLD_MS,
   runAgentWithTurnRetries,
   sleepForAgentTurnRetry,
   type AgentTurnAttempt,
@@ -121,6 +122,109 @@ describe("agent turn retry coordinator", () => {
       ]);
     }
   );
+
+  it.each([
+    "524: A timeout occurred",
+    "<!DOCTYPE html><html><head><title>relay.example.com | 524: A timeout occurred</title></head></html>",
+    "Model request failed (HTTP 524)"
+  ])(
+    "retries HTTP 524 gateway timeout only once and normalizes retry reason: %s",
+    async (errorMessage) => {
+      let calls = 0;
+      const agent = new Agent({
+        initialState: { model, systemPrompt: "test", thinkingLevel: "off" },
+        streamFn: () => {
+          calls++;
+          return responseStream(assistantMessage("error", [], errorMessage));
+        }
+      });
+      const retries: AgentTurnRetrySchedule[] = [];
+      const failures: AssistantMessage[] = [];
+      await runAgentWithTurnRetries({
+        agent,
+        initialPrompt: { role: "user", content: "fixture task", timestamp: 1 },
+        runId: "run_524",
+        retryPolicy: { delaysMs: [0, 0, 0, 0, 0], sleep: async () => {} },
+        onRetryScheduled: (schedule) => {
+          retries.push(schedule);
+        },
+        onEvent: (event) => {
+          if (
+            event.type === "message_end" &&
+            event.message.role === "assistant"
+          )
+            failures.push(event.message);
+        }
+      });
+      expect(calls).toBe(2);
+      expect(retries).toHaveLength(1);
+      expect(retries[0]).toMatchObject({
+        nextAttempt: 2,
+        maxAttempts: 2,
+        reason: "中转网关超时（HTTP 524）"
+      });
+      expect(failures.map((message) => message.errorMessage)).toEqual([
+        errorMessage
+      ]);
+    }
+  );
+
+  it("caps long-running HTTP 504 (>= 60s) to one retry while keeping full budget for fast 504", async () => {
+    let longCalls = 0;
+    const longAgent = new Agent({
+      initialState: { model, systemPrompt: "test", thinkingLevel: "off" },
+      streamFn: () => {
+        longCalls++;
+        return responseStream(
+          assistantMessage("error", [], "504 Gateway Timeout")
+        );
+      }
+    });
+    const longRetries: AgentTurnRetrySchedule[] = [];
+    await runAgentWithTurnRetries({
+      agent: longAgent,
+      initialPrompt: { role: "user", content: "long 504", timestamp: 1 },
+      runId: "run_long_504",
+      getLastRequestElapsedMs: () => LONG_GATEWAY_TIMEOUT_THRESHOLD_MS,
+      retryPolicy: { delaysMs: [0, 0, 0, 0, 0], sleep: async () => {} },
+      onRetryScheduled: (schedule) => {
+        longRetries.push(schedule);
+      }
+    });
+    expect(longCalls).toBe(2);
+    expect(longRetries).toHaveLength(1);
+    expect(longRetries[0]).toMatchObject({ nextAttempt: 2, maxAttempts: 2 });
+
+    let fastCalls = 0;
+    const fastAgent = new Agent({
+      initialState: { model, systemPrompt: "test", thinkingLevel: "off" },
+      streamFn: () => {
+        fastCalls++;
+        return responseStream(
+          fastCalls < 4
+            ? assistantMessage("error", [], "504 Gateway Timeout")
+            : assistantMessage("stop", [{ type: "text", text: "恢复" }])
+        );
+      }
+    });
+    const fastRetries: AgentTurnRetrySchedule[] = [];
+    await runAgentWithTurnRetries({
+      agent: fastAgent,
+      initialPrompt: { role: "user", content: "fast 504", timestamp: 1 },
+      runId: "run_fast_504",
+      getLastRequestElapsedMs: () => 2_000,
+      retryPolicy: { delaysMs: [0, 0, 0, 0, 0], sleep: async () => {} },
+      onRetryScheduled: (schedule) => {
+        fastRetries.push(schedule);
+      }
+    });
+    expect(fastCalls).toBe(4);
+    expect(fastRetries).toHaveLength(3);
+    expect(fastRetries[0]).toMatchObject({ nextAttempt: 2, maxAttempts: 6 });
+    expect(fastAgent.state.messages.at(-1)).toMatchObject({
+      stopReason: "stop"
+    });
+  });
 
   it("keeps the full retry budget for other transient failures", async () => {
     let calls = 0;

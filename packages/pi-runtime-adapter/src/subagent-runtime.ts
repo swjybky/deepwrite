@@ -1,5 +1,6 @@
 import {
   describeDwPresetForRoster,
+  isGatewayTimeout524Error,
   SUBAGENT_CHILD_RUN_MAX_CONCURRENCY,
   SUBAGENT_DRAW_MAX_COUNT,
   SUBAGENT_DRAW_MIN_COUNT,
@@ -392,6 +393,10 @@ export function buildSpawnSubagentTool(
         tasks,
         maxConcurrency,
         ...(signal ? { signal } : {}),
+        shouldDegradeConcurrency: (outcome) =>
+          outcome.status === "error" &&
+          isGatewayTimeout524Error(outcome.summary),
+        onConcurrencyDegraded: () => limiter.setCapacity(1),
         runTask: (request, handoffs) => {
           const settings = subagentDrawSettings(request.definition);
           return request.draw && settings

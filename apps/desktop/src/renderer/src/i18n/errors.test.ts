@@ -46,6 +46,40 @@ describe("structured application errors", () => {
     expect(getErrorDetail(error)).not.toContain("…");
   });
 
+  it("localizes HTTP 524 and Cloudflare HTML gateway timeouts with actionable guidance", () => {
+    const html =
+      "<!DOCTYPE html><html><head><title>relay.example.com | 524: A timeout occurred</title></head><body>Error code 524</body></html>";
+    const error = { code: "pi_agent.provider_error", message: html };
+    const zh = formatError(error, "fallback");
+    expect(zh).toContain("HTTP 524");
+    expect(zh).toContain("思考强度");
+    expect(zh).toContain("团队并行");
+    expect(zh).not.toContain("<!DOCTYPE html>");
+    expect(formatModelProviderError("Model request failed (HTTP 524)")).toBe(
+      zh
+    );
+    expect(getErrorDetail(error)).toBe(zh);
+    setAppLanguage("en-US", "zh-CN");
+    const en = formatError(error, "fallback");
+    expect(en).toContain("HTTP 524");
+    expect(en).toContain("thinking effort");
+    expect(en).not.toContain("<!DOCTYPE html>");
+    expect(getErrorDetail(error)).not.toContain("…");
+  });
+
+  it("localizes per-request first-content and idle timeouts", () => {
+    expect(
+      formatModelProviderError("Model first-content timeout (300000 ms)")
+    ).toContain("首段内容超过 5 分钟");
+    expect(formatModelProviderError("Model idle timeout (60000 ms)")).toContain(
+      "超过 1 分钟"
+    );
+    setAppLanguage("en-US", "zh-CN");
+    expect(
+      formatModelProviderError("Model first-content timeout (300000 ms)")
+    ).toContain("5 min");
+  });
+
   it("localizes the authoritative prompt budget without exposing diagnostic text", () => {
     const error = {
       code: "session.prompt_budget_exceeded",

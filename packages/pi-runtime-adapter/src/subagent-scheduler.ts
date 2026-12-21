@@ -23,6 +23,13 @@ export interface RunSubagentTasksOptions {
     request: SubagentTaskRequest,
     outcome: SubagentTaskOutcome
   ): void;
+  /**
+   * When consecutive completed/failed tasks match this predicate (threshold 2),
+   * remaining tasks in the batch degrade to serial execution (concurrency 1)
+   * without changing `dependsOn` semantics.
+   */
+  shouldDegradeConcurrency?(outcome: SubagentTaskOutcome): boolean;
+  onConcurrencyDegraded?(maxConcurrency: number): void;
 }
 
 function failedExplicitDependency(
@@ -48,6 +55,8 @@ export async function runSubagentTasks(
   const outcomes = new Map<string, SubagentTaskOutcome>();
   const pending = [...tasks];
   const running = new Map<string, Promise<void>>();
+  let effectiveMaxConcurrency = Math.max(1, maxConcurrency);
+  let consecutiveDegradeHits = 0;
 
   const settle = (
     request: SubagentTaskRequest,
@@ -81,6 +90,15 @@ export async function runSubagentTasks(
       .then((outcome) => {
         outcomes.set(request.key, outcome);
         running.delete(request.key);
+        if (options.shouldDegradeConcurrency?.(outcome)) {
+          consecutiveDegradeHits += 1;
+          if (consecutiveDegradeHits >= 2 && effectiveMaxConcurrency > 1) {
+            effectiveMaxConcurrency = 1;
+            options.onConcurrencyDegraded?.(effectiveMaxConcurrency);
+          }
+        } else {
+          consecutiveDegradeHits = 0;
+        }
       });
     running.set(request.key, finished);
   };
@@ -103,7 +121,7 @@ export async function runSubagentTasks(
       return true;
     }
     if (!request.dependsOn.every((key) => outcomes.has(key))) return false;
-    if (running.size >= maxConcurrency) return false;
+    if (running.size >= effectiveMaxConcurrency) return false;
     const blockedByExclusive =
       running.size > 0 &&
       (request.exclusive ||

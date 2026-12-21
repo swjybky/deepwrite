@@ -1,3 +1,4 @@
+import { isGatewayTimeout524Error } from "@deepwrite/contracts/renderer";
 import { officialAgentT } from "../composables/officialAgentLabels";
 import { createScopedTranslator } from "../i18n";
 import { remoteEditProposals } from "./conversationRemoteCards";
@@ -292,10 +293,15 @@ export function retryStatusLabel(
   const remainingSeconds = Number.isFinite(retryAt)
     ? Math.max(0, Math.ceil((retryAt - now) / 1_000))
     : Math.max(0, Math.ceil((retry.delayMs ?? 0) / 1_000));
-  return t("connectionInterruptedRetryingValueInValueS", {
-    arg0: remainingSeconds,
-    arg1: suffix
-  });
+  return t(
+    isGatewayTimeout524Error(retry.reason)
+      ? "gatewayTimeout524RetryingValueInValueS"
+      : "connectionInterruptedRetryingValueInValueS",
+    {
+      arg0: remainingSeconds,
+      arg1: suffix
+    }
+  );
 }
 
 export function hasFirstModelOutput(message: ChatMessage): boolean {

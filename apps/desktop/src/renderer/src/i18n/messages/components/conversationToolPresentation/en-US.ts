@@ -3,6 +3,8 @@ export default {
   retryingValue: "Retrying {arg0}",
   connectionInterruptedRetryingValueInValueS:
     "Connection interrupted. Retrying {arg1} in {arg0}s",
+  gatewayTimeout524RetryingValueInValueS:
+    "Relay gateway timeout (HTTP 524). Retrying{arg1} in {arg0}s",
   processed: "Processed",
   connectingToAntigravityWaitedValueS:
     "Connecting to Antigravity · Waited {arg0}s",

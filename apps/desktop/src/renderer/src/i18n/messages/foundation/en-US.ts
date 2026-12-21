@@ -77,6 +77,12 @@ export default {
     "The model service stopped generation due to a content restriction ({reason}). Review the prompt, conversation history, and manuscript context. If ordinary content is repeatedly blocked, contact your model or gateway service. Retrying unchanged content may be blocked again.",
   devRoleError:
     "Unsupported developer role; enable “Disable developer role” in Advanced settings.",
+  gatewayTimeout524:
+    "The relay gateway timed out waiting for the model response (HTTP 524). Try lowering thinking effort, disabling team parallelism or reducing draw count, splitting large tasks, or switching to a relay/model with streaming keepalive.",
+  modelFirstContentTimeout:
+    "The model waited more than {window} without returning initial content. Please retry later.",
+  modelIdleTimeout:
+    "The model returned no new content for more than {window}. Please retry later.",
   conversationStoragePermissionDenied:
     "The user data folder is not writable. Check its permissions ({code}).",
   conversationStorageDiskFull: "The user data disk is full ({code}).",

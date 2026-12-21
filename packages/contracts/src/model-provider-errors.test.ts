@@ -1,8 +1,11 @@
 import { expect, it } from "vitest";
 import {
   getModelContentBlockReason,
+  isGatewayTimeout504Error,
+  isGatewayTimeout524Error,
   isModelQuotaExhausted,
-  isUnsupportedDeveloperRoleError
+  isUnsupportedDeveloperRoleError,
+  parseModelRequestTimeout
 } from "./model-provider-errors";
 
 it.each([
@@ -102,4 +105,67 @@ it("不支持 developer 角色识别可处理循环引用", () => {
   const cause: { cause?: unknown } = {};
   cause.cause = cause;
   expect(isUnsupportedDeveloperRoleError(cause)).toBe(false);
+});
+
+it.each([
+  "524: A timeout occurred",
+  "<!DOCTYPE html><html><head><title>relay.example.com | 524: A timeout occurred</title></head><body>100%</body></html>",
+  "Model request failed (HTTP 524)",
+  "OpenAI completions request failed (524)",
+  "Error code 524",
+  "HTTP 524",
+  { status: 524, message: "timeout" },
+  new Error("gateway failed", { cause: { statusCode: 524 } })
+])("识别中转网关 HTTP 524 超时：%j", (cause) => {
+  expect(isGatewayTimeout524Error(cause)).toBe(true);
+});
+
+it.each([
+  "contextWindow: 524288",
+  "第 524 章",
+  "524 tokens",
+  "503 Service Unavailable",
+  "504 Gateway Timeout",
+  undefined
+])("非 524 报错与普通数字不误判为 524：%j", (cause) => {
+  expect(isGatewayTimeout524Error(cause)).toBe(false);
+});
+
+it("524 识别可处理循环引用", () => {
+  const cause: { cause?: unknown } = {};
+  cause.cause = cause;
+  expect(isGatewayTimeout524Error(cause)).toBe(false);
+});
+
+it.each([
+  "504 Gateway Timeout",
+  "Model request failed (HTTP 504)",
+  "OpenAI completions request failed (504)",
+  "504 等待上游响应超时",
+  { statusCode: 504 }
+])("识别 HTTP 504 网关超时：%j", (cause) => {
+  expect(isGatewayTimeout504Error(cause)).toBe(true);
+});
+
+it.each(["504 tokens", "5040ms", "524: A timeout occurred", undefined])(
+  "非 504 文案不误判为 504：%j",
+  (cause) => {
+    expect(isGatewayTimeout504Error(cause)).toBe(false);
+  }
+);
+
+it("解析单次请求首包与空闲看门狗超时", () => {
+  expect(
+    parseModelRequestTimeout("Model first-content timeout (300000 ms)")
+  ).toEqual({
+    phase: "first-content",
+    timeoutMs: 300_000
+  });
+  expect(
+    parseModelRequestTimeout({ errorMessage: "Model idle timeout (60000 ms)" })
+  ).toEqual({
+    phase: "idle",
+    timeoutMs: 60_000
+  });
+  expect(parseModelRequestTimeout("network timeout")).toBeUndefined();
 });

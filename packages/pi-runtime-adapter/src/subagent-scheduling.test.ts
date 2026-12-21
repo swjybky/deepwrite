@@ -270,6 +270,56 @@ describe("subagent scheduler", () => {
     expect(unstarted).toEqual(["second:aborted"]);
     expect(outcomes.size).toBe(2);
   });
+
+  it("degrades remaining tasks to serial after consecutive 524 timeouts while keeping depends_on", async () => {
+    let active = 0;
+    let peakAfterDegrade = 0;
+    let degraded = false;
+    const degradedEvents: number[] = [];
+    const handoffsReceived: string[] = [];
+    const outcomes = await runSubagentTasks({
+      tasks: [
+        request("a"),
+        request("b"),
+        request("c"),
+        request("d"),
+        request("e", { dependsOn: ["c"] }),
+        request("skipped_after_a", { dependsOn: ["a"] })
+      ],
+      maxConcurrency: 2,
+      shouldDegradeConcurrency: (outcome) =>
+        outcome.status === "error" && outcome.summary.includes("HTTP 524"),
+      onConcurrencyDegraded: (next) => {
+        degraded = true;
+        degradedEvents.push(next);
+      },
+      runTask: async (task, handoffs) => {
+        active += 1;
+        if (degraded) peakAfterDegrade = Math.max(peakAfterDegrade, active);
+        if (task.key === "e") {
+          handoffsReceived.push(...handoffs.map((h) => h.summary));
+        }
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        active -= 1;
+        if (task.key === "a" || task.key === "b") {
+          return {
+            status: "error",
+            summary: "子智能体执行失败：中转网关超时（HTTP 524）"
+          };
+        }
+        return { status: "completed", summary: `${task.key} ok` };
+      },
+      settleUnstarted: () => {}
+    });
+
+    expect(degradedEvents).toEqual([1]);
+    expect(peakAfterDegrade).toBe(1);
+    expect(outcomes.get("skipped_after_a")?.status).toBe("skipped");
+    expect(outcomes.get("c")?.status).toBe("completed");
+    expect(outcomes.get("d")?.status).toBe("completed");
+    expect(outcomes.get("e")?.status).toBe("completed");
+    expect(handoffsReceived).toEqual(["c ok"]);
+  });
 });
 
 /** A write tool whose outcome the test decides per call. */

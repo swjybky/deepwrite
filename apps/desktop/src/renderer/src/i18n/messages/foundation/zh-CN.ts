@@ -62,6 +62,10 @@ export default {
   modelContentBlocked:
     "模型服务因内容限制中止了生成（{reason}）。请检查提示词、会话历史和作品上下文；若普通内容也频繁触发，请联系模型或反代服务确认限制。原样重试可能再次被拦截。",
   devRoleError: "不支持 developer 角色，请到「高级配置」开启兼容",
+  gatewayTimeout524:
+    "中转网关等待模型响应超时（HTTP 524）。可尝试降低思考强度、关闭团队并行或减少抽卡份数、拆分大任务，或更换支持流式保活的中转/模型。",
+  modelFirstContentTimeout: "模型等待首段内容超过 {window}，请稍后重试。",
+  modelIdleTimeout: "模型超过 {window} 没有返回新内容，请稍后重试。",
   conversationStoragePermissionDenied:
     "用户数据目录无法写入，请检查文件夹权限（{code}）。",
   conversationStorageDiskFull: "用户数据磁盘空间不足（{code}）。",
