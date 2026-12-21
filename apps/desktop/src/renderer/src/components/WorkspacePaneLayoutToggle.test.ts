@@ -144,7 +144,7 @@ describe("WorkspacePaneLayoutToggle", () => {
     ).toBeUndefined();
   });
 
-  it("renders two localized direct-switch icon buttons with active state and tooltips", async () => {
+  it("renders a single localized toggle button with current layout icon and next-action label", async () => {
     const layout = ref<WorkspacePaneLayout>("agent-editor");
     const { root } = mountToggle({
       layout: computed(() => layout.value),
@@ -154,43 +154,31 @@ describe("WorkspacePaneLayoutToggle", () => {
     });
     await nextTick();
 
-    const group = findNode(
-      root,
-      (node) => node.props["data-testid"] === "workspace-pane-layout-toggle"
-    )!;
-    expect(group).toBeDefined();
-    expect(group.props.role).toBe("group");
-    expect(group.props["aria-label"]).toBe("选择创作空间页面布局");
+    const buttons = findAllNodes(root, (node) => node.tagName === "button");
+    expect(buttons).toHaveLength(1);
 
-    const buttons = findAllNodes(
-      group,
-      (node) =>
-        node.tagName === "button" && Boolean(node.props["data-layout-option"])
+    const button = buttons[0]!;
+    expect(button.props["data-testid"]).toBe("workspace-pane-layout-toggle");
+    expect(button.props["data-layout"]).toBe("agent-editor");
+    expect(button.props["aria-label"]).toBe(
+      "切换页面布局为：目录｜文本内容｜智能体"
     );
-    expect(buttons).toHaveLength(2);
-    expect(buttons[0]?.props["data-layout-option"]).toBe("agent-editor");
-    expect(buttons[0]?.props["aria-label"]).toBe("目录｜智能体｜文本内容");
-    expect(buttons[0]?.props.title).toBe("页面布局：目录｜智能体｜文本内容");
-    expect(buttons[0]?.props["aria-pressed"]).toBe(true);
-    expect(buttons[1]?.props["data-layout-option"]).toBe("editor-agent");
-    expect(buttons[1]?.props["aria-label"]).toBe("目录｜文本内容｜智能体");
-    expect(buttons[1]?.props.title).toBe("页面布局：目录｜文本内容｜智能体");
-    expect(buttons[1]?.props["aria-pressed"]).toBe(false);
+    expect(button.props.title).toBe("切换页面布局为：目录｜文本内容｜智能体");
+
+    const rects = findAllNodes(button, (node) => node.tagName === "rect");
+    expect(rects.some((node) => node.props.x === "9.9")).toBe(true);
 
     i18n.global.locale.value = "en-US";
     await nextTick();
-    expect(group.props["aria-label"]).toBe("Choose workspace layout");
-    expect(buttons[0]?.props["aria-label"]).toBe("Contents · Agent · Text");
-    expect(buttons[0]?.props.title).toBe(
-      "Page layout: Contents · Agent · Text"
+    expect(button.props["aria-label"]).toBe(
+      "Switch page layout to: Contents · Text · Agent"
     );
-    expect(buttons[1]?.props["aria-label"]).toBe("Contents · Text · Agent");
-    expect(buttons[1]?.props.title).toBe(
-      "Page layout: Contents · Text · Agent"
+    expect(button.props.title).toBe(
+      "Switch page layout to: Contents · Text · Agent"
     );
   });
 
-  it("switches layout directly on click and stays synced with external changes", async () => {
+  it("toggles layout on click and stays synced with external changes", async () => {
     const layout = ref<WorkspacePaneLayout>("agent-editor");
     const setLayout = vi.fn((next: WorkspacePaneLayout) => {
       layout.value = next;
@@ -201,32 +189,42 @@ describe("WorkspacePaneLayoutToggle", () => {
     });
     await nextTick();
 
-    const agentFirstButton = findNode(
+    const button = findNode(
       root,
-      (node) => node.props["data-layout-option"] === "agent-editor"
-    )!;
-    const editorFirstButton = findNode(
-      root,
-      (node) => node.props["data-layout-option"] === "editor-agent"
+      (node) => node.props["data-testid"] === "workspace-pane-layout-toggle"
     )!;
 
-    // Clicking the already active layout does not trigger redundant updates.
-    clickNode(agentFirstButton);
-    await nextTick();
-    expect(setLayout).not.toHaveBeenCalled();
-
-    // Clicking the other icon switches immediately.
-    clickNode(editorFirstButton);
+    clickNode(button);
     await nextTick();
     expect(setLayout).toHaveBeenCalledTimes(1);
     expect(setLayout).toHaveBeenCalledWith("editor-agent");
-    expect(agentFirstButton.props["aria-pressed"]).toBe(false);
-    expect(editorFirstButton.props["aria-pressed"]).toBe(true);
+    expect(button.props["data-layout"]).toBe("editor-agent");
+    expect(button.props["aria-label"]).toBe(
+      "切换页面布局为：目录｜智能体｜文本内容"
+    );
+    expect(button.props.title).toBe("切换页面布局为：目录｜智能体｜文本内容");
+    expect(
+      findAllNodes(button, (node) => node.tagName === "rect").some(
+        (node) => node.props.x === "15.1"
+      )
+    ).toBe(true);
 
-    // External update from Settings -> General -> Page layout reflects immediately.
-    layout.value = "agent-editor";
+    clickNode(button);
     await nextTick();
-    expect(agentFirstButton.props["aria-pressed"]).toBe(true);
-    expect(editorFirstButton.props["aria-pressed"]).toBe(false);
+    expect(setLayout).toHaveBeenCalledTimes(2);
+    expect(setLayout).toHaveBeenLastCalledWith("agent-editor");
+    expect(button.props["data-layout"]).toBe("agent-editor");
+
+    layout.value = "editor-agent";
+    await nextTick();
+    expect(button.props["data-layout"]).toBe("editor-agent");
+    expect(button.props["aria-label"]).toBe(
+      "切换页面布局为：目录｜智能体｜文本内容"
+    );
+    expect(
+      findAllNodes(button, (node) => node.tagName === "rect").some(
+        (node) => node.props.x === "15.1"
+      )
+    ).toBe(true);
   });
 });

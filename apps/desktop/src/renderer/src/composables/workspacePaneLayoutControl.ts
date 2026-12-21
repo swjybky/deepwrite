@@ -10,19 +10,21 @@ export interface WorkspacePaneLayoutOption {
   readonly icon: WorkspacePaneLayoutIconName;
 }
 
-export const WORKSPACE_PANE_LAYOUT_OPTIONS: readonly WorkspacePaneLayoutOption[] =
-  [
-    {
-      value: "agent-editor",
-      labelKey: "agentFirst",
-      icon: "layout-agent-editor"
-    },
-    {
-      value: "editor-agent",
-      labelKey: "editorFirst",
-      icon: "layout-editor-agent"
-    }
-  ];
+export const WORKSPACE_PANE_LAYOUT_OPTIONS: readonly [
+  WorkspacePaneLayoutOption,
+  WorkspacePaneLayoutOption
+] = [
+  {
+    value: "agent-editor",
+    labelKey: "agentFirst",
+    icon: "layout-agent-editor"
+  },
+  {
+    value: "editor-agent",
+    labelKey: "editorFirst",
+    icon: "layout-editor-agent"
+  }
+];
 
 export interface WorkspacePaneLayoutControl {
   readonly layout: ComputedRef<WorkspacePaneLayout>;

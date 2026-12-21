@@ -22,7 +22,7 @@ export default {
   layoutDescription:
     "Choose the order of the agent and text panels in your writing workspace",
   layoutLabel: "Choose workspace layout",
-  layoutTooltip: "Page layout: {current}",
+  layoutSwitchAction: "Switch page layout to: {next}",
   agentFirst: "Contents · Agent · Text",
   editorFirst: "Contents · Text · Agent",
   language: "Language",
