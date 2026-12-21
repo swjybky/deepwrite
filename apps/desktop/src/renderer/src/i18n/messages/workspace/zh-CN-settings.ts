@@ -183,13 +183,15 @@ export default {
   voiceSettingsOptions: {
     xiaomiMimo: "小米 MiMo",
     alibabaQwen: "阿里千问",
+    deepseek: "DeepSeek",
     openPlatformPayAsYouGo: "开放平台 · 按量付费",
     autoDetect: "自动识别",
     chinese: "中文",
     english: "英语",
     mimoOpenPlatform: "MiMo · 开放平台",
     alibabaQwenTokenPlan: "阿里千问 · Token Plan",
-    alibabaQwenOpenPlatform: "阿里千问 · 开放平台"
+    alibabaQwenOpenPlatform: "阿里千问 · 开放平台",
+    deepseekOpenPlatform: "DeepSeek · 开放平台"
   },
   builtinSubagentSettings: {
     enterACallingDescriptionOfUpToCharacters:

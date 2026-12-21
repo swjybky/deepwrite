@@ -4,7 +4,13 @@ import { voiceSmokeInRenderer } from "./smoke-voice";
 afterEach(() => vi.unstubAllGlobals());
 
 it("repeats voice smoke against the same profile without reusing request IDs", async () => {
-  const profileIds = ["mimo-api", "doubao-api", "qwen-api", "openai-api"];
+  const profileIds = [
+    "mimo-token-plan",
+    "mimo-api",
+    "aliyun-token-plan",
+    "aliyun-api",
+    "deepseek-api"
+  ];
   let settings = {
     profiles: profileIds.map((id) => ({
       id,
@@ -51,7 +57,7 @@ it("repeats voice smoke against the same profile without reusing request IDs", a
         }
         usage.push({
           requestId: input.requestId,
-          totalTokens: ["mimo-api", "qwen-api"].includes(input.profileId)
+          totalTokens: ["mimo-token-plan", "mimo-api"].includes(input.profileId)
             ? 10
             : undefined
         });
@@ -66,13 +72,13 @@ it("repeats voice smoke against the same profile without reusing request IDs", a
 
   await expect(voiceSmokeInRenderer()).resolves.toMatchObject({
     status: "ok",
-    profiles: 4
+    profiles: 5
   });
   await expect(voiceSmokeInRenderer()).resolves.toMatchObject({
     status: "ok",
-    profiles: 4
+    profiles: 5
   });
-  expect(requests).toHaveLength(10);
+  expect(requests).toHaveLength(12);
   expect(new Set(requests).size).toBe(requests.length);
   expect(usage).toHaveLength(10);
 });

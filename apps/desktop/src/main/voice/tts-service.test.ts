@@ -373,4 +373,46 @@ describe("VoiceTtsService", () => {
       ).length
     ).toBeGreaterThanOrEqual(4);
   });
+
+  it("streams DeepSeek binary PCM segments in order through VoiceTtsService", async () => {
+    const pcm = Buffer.from([10, 0, 20, 0, 30, 0]);
+    const fetcher = vi.fn<VoiceFetcher>().mockImplementation(async () => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(pcm);
+          controller.close();
+        }
+      });
+      return new Response(body, { status: 200 });
+    });
+    const { service, events } = await setup({
+      activeProfileId: "deepseek-api",
+      fetcher
+    });
+    const result = await service.speakStream(
+      { requestId: "tts_deepseek", text: "你好，DeepSeek。" },
+      7
+    );
+    expect(result).toEqual({ requestId: "tts_deepseek", totalSegments: 1 });
+    await vi.waitFor(() => expect(kinds(events)).toContain("tts-done"));
+    expect(kinds(events)).toEqual([
+      "tts-start",
+      "tts-chunk",
+      "tts-segment-done",
+      "tts-done"
+    ]);
+    const [url, init] = fetcher.mock.calls[0]!;
+    expect(url).toBe("https://api.deepseek.com/v1/tools/tts");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      text: "你好，DeepSeek。",
+      voice_id: "stella",
+      format: "pcm",
+      filter_markdown: true
+    });
+    const chunk = events.find(
+      (event): event is Extract<VoiceTtsStreamEvent, { kind: "tts-chunk" }> =>
+        event.kind === "tts-chunk"
+    )!;
+    expect(Buffer.from(chunk.pcm16Base64, "base64")).toEqual(pcm);
+  });
 });

@@ -35,15 +35,27 @@ export function useVoiceSettings(context: VoiceSettingsContext) {
   const microphones = ref<PopupSelectOption[]>([
     { value: "", label: t("systemDefaultMicrophone") }
   ]);
+  const rememberedAccessMode = ref<"token-plan" | "api">("token-plan");
   let disposed = false;
   let editSnapshot: VoiceSettings | undefined;
 
+  function syncRememberedAccessMode(profileId: VoiceProfileId): void {
+    if (profileId === "deepseek-api") return;
+    rememberedAccessMode.value = profileId.endsWith("token-plan")
+      ? "token-plan"
+      : "api";
+  }
+
   function beginEdit(): void {
     editSnapshot = jsonClone(settings.value);
+    syncRememberedAccessMode(settings.value.activeProfileId);
   }
 
   function cancelEdit(): void {
-    if (editSnapshot) settings.value = editSnapshot;
+    if (editSnapshot) {
+      settings.value = editSnapshot;
+      syncRememberedAccessMode(editSnapshot.activeProfileId);
+    }
     editSnapshot = undefined;
     clearDraftKeys();
     for (const id of Object.keys(clearKeys))
@@ -58,9 +70,15 @@ export function useVoiceSettings(context: VoiceSettingsContext) {
   const provider = computed({
     get: () => settings.value.activeProfileId.split("-")[0]!,
     set: (value: string) => {
-      if (value !== "mimo" && value !== "aliyun") return;
+      if (value !== "mimo" && value !== "aliyun" && value !== "deepseek")
+        return;
+      syncRememberedAccessMode(settings.value.activeProfileId);
+      if (value === "deepseek") {
+        settings.value.activeProfileId = "deepseek-api";
+        return;
+      }
       settings.value.activeProfileId =
-        `${value}-${accessMode.value}` as VoiceProfileId;
+        `${value}-${rememberedAccessMode.value}` as VoiceProfileId;
     }
   });
   const accessMode = computed<string>({
@@ -70,6 +88,8 @@ export function useVoiceSettings(context: VoiceSettingsContext) {
         : ("api" as const),
     set: (value: string) => {
       if (value !== "token-plan" && value !== "api") return;
+      rememberedAccessMode.value = value;
+      if (provider.value === "deepseek") return;
       settings.value.activeProfileId =
         `${provider.value}-${value}` as VoiceProfileId;
     }
@@ -102,6 +122,7 @@ export function useVoiceSettings(context: VoiceSettingsContext) {
       const result = await api.getSettings();
       if (disposed) return;
       settings.value = result;
+      syncRememberedAccessMode(result.activeProfileId);
       loaded.value = true;
     } catch (error) {
       showError(error, t("failedToReadVoiceSettingsPleaseTryAgain"));

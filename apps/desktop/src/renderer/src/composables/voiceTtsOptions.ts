@@ -12,7 +12,8 @@ const t = registerFeatureMessages("components.voiceTtsSettings", {
   "en-US": voiceTtsSettingsEn
 });
 
-export type VoiceTtsCloudProvider = "mimo" | "aliyun" | "openai-compatible";
+export type VoiceTtsCloudProvider =
+  "mimo" | "aliyun" | "deepseek" | "openai-compatible";
 export type VoiceTtsAccessMode = "token-plan" | "api";
 
 export const VOICE_TTS_PROVIDER_OPTIONS: PopupSelectOption[] = [
@@ -26,6 +27,12 @@ export const VOICE_TTS_PROVIDER_OPTIONS: PopupSelectOption[] = [
     value: "aliyun",
     get label() {
       return t("providerAliyun");
+    }
+  },
+  {
+    value: "deepseek",
+    get label() {
+      return t("providerDeepSeek");
     }
   },
   {
@@ -63,6 +70,9 @@ export const VOICE_TTS_PROFILE_LABELS: Record<VoiceTtsProfileId, string> = {
   },
   get "aliyun-api"() {
     return t("profileAliyunApi");
+  },
+  get "deepseek-api"() {
+    return t("profileDeepSeekApi");
   },
   get "openai-compatible"() {
     return t("profileOpenAICompatible");
@@ -116,6 +126,20 @@ function literalVoicePresets(values: readonly string[]): TtsVoicePreset[] {
 
 export const MIMO_VOICE_PRESETS = literalVoicePresets(MIMO_VOICES);
 export const ALIYUN_VOICE_PRESETS = literalVoicePresets(ALIYUN_VOICES);
+export const DEEPSEEK_VOICE_PRESETS: TtsVoicePreset[] = [
+  {
+    value: "stella",
+    get label() {
+      return t("voiceDeepSeekStella");
+    }
+  },
+  {
+    value: "tide",
+    get label() {
+      return t("voiceDeepSeekTide");
+    }
+  }
+];
 export const OPENAI_VOICE_PRESETS = literalVoicePresets(OPENAI_VOICES);
 
 export const LOCAL_KOKORO_VOICE_PRESETS: TtsVoicePreset[] = [
@@ -174,6 +198,8 @@ export function ttsVoicePresets(
       return MIMO_VOICE_PRESETS;
     case "aliyun":
       return ALIYUN_VOICE_PRESETS;
+    case "deepseek":
+      return DEEPSEEK_VOICE_PRESETS;
     case "openai-compatible":
       return OPENAI_VOICE_PRESETS;
   }
@@ -182,6 +208,7 @@ export function ttsVoicePresets(
 export function ttsCloudProviderForProfile(
   profileId: VoiceTtsProfileId
 ): VoiceTtsCloudProvider | null {
+  if (profileId === "deepseek-api") return "deepseek";
   if (profileId === "openai-compatible") return "openai-compatible";
   if (profileId.startsWith("mimo")) return "mimo";
   if (profileId.startsWith("aliyun")) return "aliyun";
@@ -192,6 +219,7 @@ export function ttsProfileIdForProvider(
   provider: VoiceTtsCloudProvider,
   accessMode: VoiceTtsAccessMode
 ): VoiceTtsProfileId {
+  if (provider === "deepseek") return "deepseek-api";
   if (provider === "openai-compatible") return "openai-compatible";
   return `${provider}-${accessMode}` as VoiceTtsProfileId;
 }

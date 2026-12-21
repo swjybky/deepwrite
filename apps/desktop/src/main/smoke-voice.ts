@@ -9,7 +9,7 @@ export async function voiceSmokeInRenderer() {
   const pause = (ms: number) =>
     new Promise<void>((resolve) => setTimeout(resolve, ms));
   const original = await api.voice.getSettings();
-  ensure(original.profiles.length === 4, "missing provider presets");
+  ensure(original.profiles.length === 5, "missing provider presets");
   const inputFor = (settings: VoiceSettings) => ({
     ...settings,
     profiles: settings.profiles.map(({ hasApiKey: _hasKey, ...profile }) => ({
@@ -63,7 +63,7 @@ export async function voiceSmokeInRenderer() {
   const usage = (await api.voice.getUsage()).filter((record) =>
     requestIds.includes(record.requestId)
   );
-  ensure(usage.length === 4, "voice usage not persisted");
+  ensure(usage.length === 5, "voice usage not persisted");
   ensure(
     usage.filter((record) => record.totalTokens !== undefined).length === 2,
     "missing usage treated as zero"
@@ -98,7 +98,7 @@ export async function voiceSmokeInRenderer() {
   await api.voice.saveSettings(inputFor(original));
   return {
     status: "ok",
-    profiles: 4,
+    profiles: 5,
     isolatedUsage: true,
     cancelled: true,
     secretsHidden: true

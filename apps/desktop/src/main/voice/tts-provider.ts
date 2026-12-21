@@ -288,34 +288,40 @@ async function streamAliyun(
   await streamSseAudio(response, signal, "aliyun", onChunk);
 }
 
-async function streamOpenAiCompatible(
-  options: StreamCloudTtsSegmentOptions
-): Promise<void> {
-  const { config, text, voice, speed, signal, fetcher, onChunk } = options;
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json"
-  };
-  if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
-  const response = await post(
-    fetcher,
-    `${baseUrl(config.baseUrl)}/audio/speech`,
-    {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        model: config.model,
-        input: text,
-        voice: voice || "alloy",
-        response_format: "pcm",
-        speed
-      })
-    },
-    signal
-  );
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined);
-    throw statusError(response.status);
+function deepSeekTtsUrl(value: string): string {
+  const normalized = baseUrl(value).replace(/\/v1(?:\/tools\/tts)?$/u, "");
+  return `${normalized}/v1/tools/tts`;
+}
+
+function deepSeekStatusError(status: number): TtsProviderError {
+  if (status === 401 || status === 403) {
+    return new TtsProviderError("朗读服务鉴权失败，请检查 DeepSeek API Key。");
   }
+  if (status === 400) {
+    return new TtsProviderError(
+      "当前文本无法朗读或未通过内容审核，请调整后重试。"
+    );
+  }
+  if (status === 429) {
+    return new TtsProviderError(
+      "朗读服务请求过于频繁或达到并发上限，请稍后重试。"
+    );
+  }
+  if (status === 503 || status === 504) {
+    return new TtsProviderError(
+      `朗读服务繁忙或处理超时（HTTP ${status}），请稍后重试。`
+    );
+  }
+  return new TtsProviderError(
+    `朗读服务暂时不可用（HTTP ${status}），请稍后重试。`
+  );
+}
+
+async function streamBinaryPcmResponse(
+  response: Response,
+  signal: AbortSignal,
+  onChunk: (pcm: Buffer, sampleRate: number) => void
+): Promise<void> {
   const reader = response.body?.getReader();
   if (!reader) throw new TtsProviderError("朗读服务没有返回音频。");
   let pending: Buffer = Buffer.alloc(0);
@@ -323,11 +329,15 @@ async function streamOpenAiCompatible(
   let headerState: "unknown" | "wav" | "raw" = "unknown";
   let sampleRate = 24_000;
   let bytesRead = 0;
+  let emittedBytes = 0;
   const emit = (data: Buffer) => {
     if (data.length === 0) return;
     const combined = carry.length > 0 ? Buffer.concat([carry, data]) : data;
     const even = combined.length - (combined.length % 2);
-    if (even > 0) onChunk(combined.subarray(0, even), sampleRate);
+    if (even > 0) {
+      emittedBytes += even;
+      onChunk(combined.subarray(0, even), sampleRate);
+    }
     carry = combined.subarray(even);
   };
   try {
@@ -337,11 +347,7 @@ async function streamOpenAiCompatible(
       if (done) break;
       const chunk = Buffer.from(value);
       bytesRead += chunk.byteLength;
-      if (headerState === "raw") {
-        emit(chunk);
-        continue;
-      }
-      if (headerState === "wav") {
+      if (headerState === "raw" || headerState === "wav") {
         emit(chunk);
         continue;
       }
@@ -371,10 +377,71 @@ async function streamOpenAiCompatible(
         throw new TtsProviderError("朗读服务返回的音频格式无效。");
       emit(pending);
     }
-    if (bytesRead === 0) throw new TtsProviderError("朗读服务没有返回音频。");
+    if (bytesRead === 0 || emittedBytes === 0)
+      throw new TtsProviderError("朗读服务没有返回音频。");
   } finally {
     reader.releaseLock();
   }
+}
+
+async function streamDeepSeek(
+  options: StreamCloudTtsSegmentOptions
+): Promise<void> {
+  const { config, text, voice, signal, fetcher, onChunk } = options;
+  const response = await post(
+    fetcher,
+    deepSeekTtsUrl(config.baseUrl),
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        text,
+        voice_id: voice.trim() || "stella",
+        format: "pcm",
+        filter_markdown: true
+      })
+    },
+    signal
+  );
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw deepSeekStatusError(response.status);
+  }
+  await streamBinaryPcmResponse(response, signal, onChunk);
+}
+
+async function streamOpenAiCompatible(
+  options: StreamCloudTtsSegmentOptions
+): Promise<void> {
+  const { config, text, voice, speed, signal, fetcher, onChunk } = options;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json"
+  };
+  if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
+  const response = await post(
+    fetcher,
+    `${baseUrl(config.baseUrl)}/audio/speech`,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: config.model,
+        input: text,
+        voice: voice || "alloy",
+        response_format: "pcm",
+        speed
+      })
+    },
+    signal
+  );
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw statusError(response.status);
+  }
+  await streamBinaryPcmResponse(response, signal, onChunk);
 }
 
 export async function streamCloudTtsSegment(
@@ -388,6 +455,7 @@ export async function streamCloudTtsSegment(
       await streamMimo(options);
     else if (config.id === "aliyun-token-plan" || config.id === "aliyun-api")
       await streamAliyun(options);
+    else if (config.id === "deepseek-api") await streamDeepSeek(options);
     else await streamOpenAiCompatible(options);
   } catch (error) {
     if (signal.aborted) throw error;

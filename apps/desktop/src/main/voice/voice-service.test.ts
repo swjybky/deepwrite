@@ -329,4 +329,158 @@ describe("VoiceService", () => {
     ).rejects.toThrow("16 kHz");
     expect(fetcher).not.toHaveBeenCalled();
   });
+
+  it.each([
+    "https://api.deepseek.com",
+    "https://api.deepseek.com/",
+    "https://api.deepseek.com/v1",
+    "https://api.deepseek.com/v1/tools/asr"
+  ])(
+    "sends DeepSeek ASR multipart WAV to %s normalized endpoint without model or language",
+    async (baseUrl) => {
+      const fetcher = vi.fn<VoiceFetcher>().mockImplementation(async () =>
+        Response.json({
+          request_id: "ds-req-1",
+          text: " 深度求索语音识别。 ",
+          duration_ms: 1_500
+        })
+      );
+      const { service } = await setup(fetcher);
+      const settings = voiceSettingsInput();
+      settings.language = "zh";
+      settings.profiles.find(
+        (profile) => profile.id === "deepseek-api"
+      )!.baseUrl = baseUrl;
+      await service.saveSettings(settings);
+
+      const request = input("deepseek-api", "deepseek-req-1");
+      const result = await service.transcribe(request, 11);
+      const [url, options] = fetcher.mock.calls[0]!;
+      expect(url).toBe("https://api.deepseek.com/v1/tools/asr");
+      expect(options).toMatchObject({
+        method: "POST",
+        redirect: "error",
+        headers: { Authorization: `Bearer ${INVALID_VOICE_KEY}` }
+      });
+      expect(
+        Object.keys((options?.headers as Record<string, string>) ?? {}).map(
+          (key) => key.toLowerCase()
+        )
+      ).not.toContain("content-type");
+      expect(options?.body).toBeInstanceOf(FormData);
+      const form = options?.body as FormData;
+      expect([...form.keys()]).toEqual(["file"]);
+      const uploaded = form.get("file");
+      expect(uploaded).toBeInstanceOf(File);
+      const file = uploaded as File;
+      expect(file.name).toBe("speech.wav");
+      expect(file.type).toBe("audio/wav");
+      expect(Buffer.from(await file.arrayBuffer())).toEqual(voiceWav());
+      expect(result.text).toBe("深度求索语音识别。");
+      expect(result.usage).toEqual({
+        requestId: "deepseek-req-1",
+        profileId: "deepseek-api",
+        model: "deepseek-asr",
+        createdAt: "2026-09-28T00:00:00.000Z",
+        durationMs: 1_500
+      });
+    }
+  );
+
+  it("falls back to WAV duration when DeepSeek returns out-of-range duration_ms", async () => {
+    const durations = [0, 121_000, -1, 121_001];
+    const { service } = await setup(async () =>
+      Response.json({
+        request_id: "ds-dur",
+        text: "测试。",
+        duration_ms: durations.shift()
+      })
+    );
+    const recorded: number[] = [];
+    for (let index = 0; index < 4; index++) {
+      const result = await service.transcribe(
+        input("deepseek-api", `ds-dur-${index}`),
+        11
+      );
+      recorded.push(result.usage.durationMs);
+    }
+    expect(recorded).toEqual([0, 121_000, 1_000, 1_000]);
+  });
+
+  it("rejects DeepSeek audio exceeding 120 seconds or 8 MiB before uploading", async () => {
+    const fetcher = vi.fn<VoiceFetcher>();
+    const { service } = await setup(fetcher);
+    const tooLong = voiceWav(121_000);
+    await expect(
+      service.transcribe(
+        {
+          ...input("deepseek-api", "ds-too-long"),
+          audioBase64: tooLong.toString("base64")
+        },
+        11
+      )
+    ).rejects.toThrow(/120 秒/u);
+    expect(fetcher).not.toHaveBeenCalled();
+
+    const junkSize = 8 * 1024 * 1024;
+    const dataSize = 32_000;
+    const oversized = Buffer.alloc(44 + 8 + junkSize + dataSize);
+    oversized.write("RIFF", 0);
+    oversized.writeUInt32LE(oversized.length - 8, 4);
+    oversized.write("WAVE", 8);
+    oversized.write("fmt ", 12);
+    oversized.writeUInt32LE(16, 16);
+    oversized.writeUInt16LE(1, 20);
+    oversized.writeUInt16LE(1, 22);
+    oversized.writeUInt32LE(16_000, 24);
+    oversized.writeUInt32LE(32_000, 28);
+    oversized.writeUInt16LE(2, 32);
+    oversized.writeUInt16LE(16, 34);
+    oversized.write("JUNK", 36);
+    oversized.writeUInt32LE(junkSize, 40);
+    const dataOffset = 44 + junkSize;
+    oversized.write("data", dataOffset);
+    oversized.writeUInt32LE(dataSize, dataOffset + 4);
+
+    await expect(
+      service.transcribe(
+        {
+          ...input("deepseek-api", "ds-too-large"),
+          audioBase64: oversized.toString("base64")
+        },
+        11
+      )
+    ).rejects.toThrow(/8 MiB/u);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [400, /格式无效/u],
+    [401, /鉴权失败/u],
+    [403, /鉴权失败/u],
+    [408, /上传超时/u],
+    [413, /8 MiB/u],
+    [429, /并发上限/u],
+    [503, /繁忙或处理超时/u],
+    [504, /繁忙或处理超时/u]
+  ] as const)(
+    "maps DeepSeek ASR HTTP %s without leaking secrets or bodies",
+    async (status, pattern) => {
+      const { service } = await setup(async () =>
+        Response.json(
+          {
+            error: { message: `${INVALID_VOICE_KEY} https://api.deepseek.com` }
+          },
+          { status }
+        )
+      );
+      const rejection = service.transcribe(
+        input("deepseek-api", `ds-err-${status}`),
+        11
+      );
+      await expect(rejection).rejects.toThrow(pattern);
+      await expect(rejection).rejects.not.toThrow(INVALID_VOICE_KEY);
+      await expect(rejection).rejects.not.toThrow("https://api.deepseek.com");
+    }
+  );
 });

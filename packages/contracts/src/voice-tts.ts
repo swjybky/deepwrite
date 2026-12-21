@@ -9,12 +9,13 @@ export const VoiceTtsProfileIdSchema = z.enum([
   "mimo-api",
   "aliyun-token-plan",
   "aliyun-api",
+  "deepseek-api",
   "openai-compatible",
   "local-kokoro"
 ]);
 export type VoiceTtsProfileId = z.infer<typeof VoiceTtsProfileIdSchema>;
 
-const PROFILE_COUNT = 6;
+const PROFILE_COUNT = 7;
 
 function isHttpsBaseUrl(value: string): boolean {
   return HttpsBaseUrlSchema.safeParse(value).success;
@@ -76,7 +77,7 @@ function refineProfiles(
   if (new Set(profiles.map((profile) => profile.id)).size !== profiles.length) {
     ctx.addIssue({
       code: "custom",
-      message: "朗读配置必须包含六种独立接入方式。",
+      message: "朗读配置必须包含七种独立接入方式。",
       path: ["profiles"]
     });
   }
@@ -167,6 +168,12 @@ const VOICE_TTS_PROFILE_DEFAULTS = [
     baseUrl: "https://dashscope.aliyuncs.com",
     model: "qwen3-tts-flash",
     voice: "Cherry"
+  },
+  {
+    id: "deepseek-api",
+    baseUrl: "https://api.deepseek.com",
+    model: "deepseek-tts",
+    voice: "stella"
   },
   {
     id: "openai-compatible",

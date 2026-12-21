@@ -92,19 +92,29 @@ export function useVoiceTtsSettings(
       if (
         value !== "mimo" &&
         value !== "aliyun" &&
+        value !== "deepseek" &&
         value !== "openai-compatible"
       )
         return;
+      const current = settings.value.activeProfileId;
+      if (
+        current !== "deepseek-api" &&
+        current !== "openai-compatible" &&
+        current !== "local-kokoro"
+      ) {
+        rememberedAccessMode.value = current.endsWith("token-plan")
+          ? "token-plan"
+          : "api";
+      }
       settings.value.activeProfileId = ttsProfileIdForProvider(
         value,
-        value === "openai-compatible"
-          ? rememberedAccessMode.value
-          : accessMode.value
+        rememberedAccessMode.value
       );
     }
   });
   const accessMode = computed<VoiceTtsAccessMode>({
     get: () => {
+      if (settings.value.activeProfileId === "deepseek-api") return "api";
       if (settings.value.activeProfileId.endsWith("token-plan"))
         return "token-plan";
       if (settings.value.activeProfileId.endsWith("-api")) return "api";
@@ -114,7 +124,8 @@ export function useVoiceTtsSettings(
       if (value !== "token-plan" && value !== "api") return;
       rememberedAccessMode.value = value;
       const cloud = ttsCloudProviderForProfile(settings.value.activeProfileId);
-      if (!cloud || cloud === "openai-compatible") return;
+      if (!cloud || cloud === "openai-compatible" || cloud === "deepseek")
+        return;
       settings.value.activeProfileId = ttsProfileIdForProvider(cloud, value);
     }
   });
@@ -148,9 +159,15 @@ export function useVoiceTtsSettings(
     editSnapshot = jsonClone(settings.value);
     if (profileId) {
       settings.value.activeProfileId = profileId;
-      rememberedAccessMode.value = profileId.endsWith("-api")
-        ? "api"
-        : "token-plan";
+      if (
+        profileId !== "deepseek-api" &&
+        profileId !== "openai-compatible" &&
+        profileId !== "local-kokoro"
+      ) {
+        rememberedAccessMode.value = profileId.endsWith("-api")
+          ? "api"
+          : "token-plan";
+      }
     }
   }
 

@@ -26,6 +26,9 @@ export interface VoiceRecognition {
   >;
 }
 
+const DEEPSEEK_ASR_MAX_BYTES = 8 * 1024 * 1024;
+const DEEPSEEK_ASR_MAX_DURATION_MS = 120_000;
+
 class VoiceProviderError extends Error {}
 
 function record(value: unknown): Record<string, unknown> {
@@ -168,6 +171,139 @@ function parseRecognition(data: unknown, isMimo: boolean): VoiceRecognition {
   };
 }
 
+function deepSeekAsrUrl(baseUrl: string): string {
+  const normalized = baseUrl
+    .replace(/\/+$/u, "")
+    .replace(/\/v1(?:\/tools\/asr)?$/u, "");
+  return `${normalized}/v1/tools/asr`;
+}
+
+function wavDurationMs(audio: Buffer): number | undefined {
+  if (
+    audio.length < 44 ||
+    audio.toString("ascii", 0, 4) !== "RIFF" ||
+    audio.toString("ascii", 8, 12) !== "WAVE"
+  ) {
+    return undefined;
+  }
+  let byteRate = 0;
+  let dataSize: number | undefined;
+  let offset = 12;
+  while (offset + 8 <= audio.length) {
+    const kind = audio.toString("ascii", offset, offset + 4);
+    const size = audio.readUInt32LE(offset + 4);
+    const start = offset + 8;
+    const end = start + size;
+    if (end > audio.length) return undefined;
+    if (kind === "fmt " && size >= 16) {
+      byteRate = audio.readUInt32LE(start + 8);
+    } else if (kind === "data") {
+      dataSize = size;
+    }
+    offset = end + (size % 2);
+  }
+  if (byteRate <= 0 || dataSize === undefined) return undefined;
+  return Math.ceil((dataSize / byteRate) * 1_000);
+}
+
+function deepSeekStatusError(status: number): VoiceProviderError {
+  if (status === 401 || status === 403) {
+    return new VoiceProviderError(
+      "语音服务鉴权失败，请检查 DeepSeek API Key。"
+    );
+  }
+  if (status === 400) {
+    return new VoiceProviderError("录音音频格式无效，请重新录音后重试。");
+  }
+  if (status === 408) {
+    return new VoiceProviderError("语音上传超时，请检查网络后重试。");
+  }
+  if (status === 413) {
+    return new VoiceProviderError(
+      "录音文件超过 8 MiB 限制，请缩短录音后重试。"
+    );
+  }
+  if (status === 429) {
+    return new VoiceProviderError(
+      "语音服务请求过于频繁或达到并发上限，请稍后重试。"
+    );
+  }
+  if (status === 503 || status === 504) {
+    return new VoiceProviderError(
+      `语音服务繁忙或处理超时（HTTP ${status}），请稍后重试。`
+    );
+  }
+  return new VoiceProviderError(
+    `语音服务暂时不可用（HTTP ${status}），请稍后重试。`
+  );
+}
+
+function parseDeepSeekRecognition(data: unknown): VoiceRecognition {
+  const payload = record(data);
+  if (payload.error || payload.code) {
+    throw new VoiceProviderError("语音识别失败，请检查语音配置或稍后重试。");
+  }
+  if (typeof payload.text !== "string" || payload.text.length > 100_000) {
+    throw new VoiceProviderError("语音服务返回的识别文本无效。");
+  }
+  const rawDuration = payload.duration_ms;
+  const durationMs =
+    typeof rawDuration === "number" &&
+    Number.isFinite(rawDuration) &&
+    rawDuration >= 0 &&
+    rawDuration <= DEEPSEEK_ASR_MAX_DURATION_MS + 1_000
+      ? Math.round(rawDuration)
+      : undefined;
+  return {
+    text: payload.text.trim(),
+    ...(durationMs === undefined ? {} : { durationMs }),
+    usage: {}
+  };
+}
+
+async function recognizeDeepSeekVoice(
+  config: VoiceProviderConfig,
+  audioBase64: string,
+  fetcher: VoiceFetcher,
+  signal: AbortSignal
+): Promise<VoiceRecognition> {
+  const audioBytes = Buffer.from(audioBase64, "base64");
+  if (audioBytes.byteLength > DEEPSEEK_ASR_MAX_BYTES) {
+    throw new VoiceProviderError(
+      "DeepSeek 语音识别单次音频不能超过 8 MiB，请缩短录音后重试。"
+    );
+  }
+  const audioDurationMs = wavDurationMs(audioBytes);
+  if (
+    audioDurationMs !== undefined &&
+    audioDurationMs > DEEPSEEK_ASR_MAX_DURATION_MS
+  ) {
+    throw new VoiceProviderError(
+      "DeepSeek 语音识别单次录音不能超过 120 秒，请缩短录音后重试。"
+    );
+  }
+  const form = new FormData();
+  form.append(
+    "file",
+    new Blob([new Uint8Array(audioBytes)], { type: "audio/wav" }),
+    "speech.wav"
+  );
+  const response = await fetcher(deepSeekAsrUrl(config.baseUrl), {
+    method: "POST",
+    redirect: "error",
+    signal,
+    headers: {
+      Authorization: `Bearer ${config.apiKey}`
+    },
+    body: form
+  });
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw deepSeekStatusError(response.status);
+  }
+  return parseDeepSeekRecognition(await readResponse(response));
+}
+
 export async function recognizeVoice(
   config: VoiceProviderConfig,
   audioBase64: string,
@@ -175,6 +311,9 @@ export async function recognizeVoice(
   signal: AbortSignal
 ): Promise<VoiceRecognition> {
   try {
+    if (config.id === "deepseek-api") {
+      return await recognizeDeepSeekVoice(config, audioBase64, fetcher, signal);
+    }
     const request = providerRequest(config, audioBase64);
     const response = await fetcher(request.url, {
       method: "POST",

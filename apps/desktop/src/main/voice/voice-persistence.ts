@@ -49,6 +49,42 @@ async function writeJson(path: string, value: unknown): Promise<void> {
   }
 }
 
+const MIGRATABLE_PROFILE_IDS: ReadonlySet<VoiceProfileId> = new Set([
+  "deepseek-api"
+]);
+
+function migrateLegacyVoiceSettings(rawSettings: unknown): unknown {
+  if (!isRecord(rawSettings) || !Array.isArray(rawSettings.profiles)) {
+    return rawSettings;
+  }
+  const defaults = createDefaultVoiceSettings().profiles;
+  const byId = new Map<string, unknown>();
+  for (const entry of rawSettings.profiles) {
+    if (
+      !isRecord(entry) ||
+      typeof entry.id !== "string" ||
+      byId.has(entry.id)
+    ) {
+      return rawSettings;
+    }
+    byId.set(entry.id, entry);
+  }
+  const missing = defaults.filter((profile) => !byId.has(profile.id));
+  if (
+    missing.length === 0 ||
+    missing.some((profile) => !MIGRATABLE_PROFILE_IDS.has(profile.id)) ||
+    byId.size + missing.length !== defaults.length
+  ) {
+    return rawSettings;
+  }
+  return {
+    ...rawSettings,
+    profiles: defaults.map(
+      (profile) => byId.get(profile.id) ?? { ...profile, hasApiKey: false }
+    )
+  };
+}
+
 function recentUsage(records: VoiceUsageRecord[]): VoiceUsageRecord[] {
   return records
     .sort(
@@ -90,7 +126,9 @@ export class VoicePersistence {
     ) {
       throw new Error("语音配置文件损坏，无法读取。");
     }
-    const parsed = VoiceSettingsSchema.safeParse(raw.settings);
+    const parsed = VoiceSettingsSchema.safeParse(
+      migrateLegacyVoiceSettings(raw.settings)
+    );
     if (!parsed.success) throw new Error("语音配置文件损坏，无法读取。");
     return {
       version: 1 as const,

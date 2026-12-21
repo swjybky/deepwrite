@@ -50,6 +50,12 @@ function settingsInput(): VoiceTtsSettingsInput {
       voice: "Cherry"
     },
     {
+      id: "deepseek-api",
+      baseUrl: "https://api.deepseek.com",
+      model: "deepseek-tts",
+      voice: "stella"
+    },
+    {
       id: "openai-compatible",
       baseUrl: "https://openai.example.test/v1",
       model: "gpt-4o-mini-tts",
@@ -80,9 +86,18 @@ describe("VoiceTtsPersistence", () => {
   it("starts with default read-aloud settings and no saved keys", async () => {
     const { persistence } = await setup();
     const settings = await persistence.getSettings();
-    expect(settings.profiles).toHaveLength(6);
+    expect(settings.profiles).toHaveLength(7);
     expect(settings.profiles.every((profile) => !profile.hasApiKey)).toBe(true);
     expect(settings.activeProfileId).toBe("mimo-token-plan");
+    expect(
+      settings.profiles.find((profile) => profile.id === "deepseek-api")
+    ).toEqual({
+      id: "deepseek-api",
+      baseUrl: "https://api.deepseek.com",
+      model: "deepseek-tts",
+      voice: "stella",
+      hasApiKey: false
+    });
   });
 
   it("encrypts keys atomically and never exposes them through settings", async () => {
@@ -96,7 +111,9 @@ describe("VoiceTtsPersistence", () => {
         .filter((profile) => profile.id !== "local-kokoro")
         .every((profile) => profile.hasApiKey)
     ).toBe(true);
-    expect(saved.profiles[5]!.hasApiKey).toBe(false);
+    expect(
+      saved.profiles.find((profile) => profile.id === "local-kokoro")!.hasApiKey
+    ).toBe(false);
 
     const contents = await readFile(
       join(root, "config", "voice-tts.json"),
@@ -108,6 +125,140 @@ describe("VoiceTtsPersistence", () => {
     const reloaded = new VoiceTtsPersistence(root, testSecureStorage);
     expect(await reloaded.getSettings()).toEqual(saved);
     expect((await reloaded.resolve("mimo-api")).apiKey).toBe(SECRET);
+    expect((await reloaded.resolve("deepseek-api")).apiKey).toBe(SECRET);
+  });
+
+  it("migrates legacy six-profile voice-tts.json without losing existing profiles or keys", async () => {
+    const { root, persistence } = await setup();
+    const encryptedKey = testSecureStorage
+      .encryptString(SECRET)
+      .toString("base64");
+    await mkdir(join(root, "config"), { recursive: true });
+    await writeFile(
+      join(root, "config", "voice-tts.json"),
+      JSON.stringify({
+        version: 1,
+        settings: {
+          activeProfileId: "aliyun-api",
+          editorButtonEnabled: true,
+          readSelectionOnly: false,
+          speed: 1.5,
+          localMirrorBaseUrl: "",
+          localCustomDir: "/tmp/custom-kokoro",
+          profiles: [
+            {
+              id: "mimo-token-plan",
+              baseUrl: "https://token-plan-cn.xiaomimimo.com/v1",
+              model: "mimo-v2.5-tts",
+              voice: "mimo_default",
+              hasApiKey: false
+            },
+            {
+              id: "mimo-api",
+              baseUrl: "https://api.xiaomimimo.com/v1",
+              model: "mimo-v2.5-tts",
+              voice: "mimo_default",
+              hasApiKey: false
+            },
+            {
+              id: "aliyun-token-plan",
+              baseUrl: "https://token-plan.cn-beijing.maas.aliyuncs.com",
+              model: "qwen3-tts-flash",
+              voice: "Cherry",
+              hasApiKey: false
+            },
+            {
+              id: "aliyun-api",
+              baseUrl: "https://dashscope.aliyuncs.com",
+              model: "qwen3-tts-flash",
+              voice: "Serena",
+              hasApiKey: true
+            },
+            {
+              id: "openai-compatible",
+              baseUrl: "http://127.0.0.1:8880/v1",
+              model: "gpt-4o-mini-tts",
+              voice: "alloy",
+              hasApiKey: false
+            },
+            {
+              id: "local-kokoro",
+              baseUrl: "",
+              model: "kokoro-int8-multi-lang-v1_1",
+              voice: "3",
+              hasApiKey: false
+            }
+          ]
+        },
+        encryptedApiKeys: {
+          "aliyun-api": encryptedKey
+        }
+      }),
+      "utf8"
+    );
+
+    const migrated = await persistence.getSettings();
+    expect(migrated.activeProfileId).toBe("aliyun-api");
+    expect(migrated.speed).toBe(1.5);
+    expect(migrated.profiles.map((profile) => profile.id)).toEqual([
+      "mimo-token-plan",
+      "mimo-api",
+      "aliyun-token-plan",
+      "aliyun-api",
+      "deepseek-api",
+      "openai-compatible",
+      "local-kokoro"
+    ]);
+    expect(
+      migrated.profiles.find((profile) => profile.id === "deepseek-api")
+    ).toEqual({
+      id: "deepseek-api",
+      baseUrl: "https://api.deepseek.com",
+      model: "deepseek-tts",
+      voice: "stella",
+      hasApiKey: false
+    });
+    expect((await persistence.resolve("aliyun-api")).apiKey).toBe(SECRET);
+    await expect(persistence.resolve("deepseek-api")).rejects.toThrow(
+      /填写并保存 API Key/u
+    );
+  });
+
+  it("still rejects legacy six-profile files with invalid URLs or duplicates", async () => {
+    const { root, persistence } = await setup();
+    await mkdir(join(root, "config"), { recursive: true });
+    const legacyProfiles = settingsInput()
+      .profiles.filter((profile) => profile.id !== "deepseek-api")
+      .map(({ apiKey: _apiKey, ...profile }) => ({
+        ...profile,
+        hasApiKey: false
+      }));
+    for (const profiles of [
+      [...legacyProfiles.slice(0, 5), { ...legacyProfiles[0]! }],
+      [
+        { ...legacyProfiles[0]!, baseUrl: "http://insecure.example.test" },
+        ...legacyProfiles.slice(1)
+      ]
+    ]) {
+      await writeFile(
+        join(root, "config", "voice-tts.json"),
+        JSON.stringify({
+          version: 1,
+          settings: {
+            activeProfileId: "mimo-token-plan",
+            editorButtonEnabled: false,
+            readSelectionOnly: true,
+            speed: 1,
+            localMirrorBaseUrl: "",
+            localCustomDir: "",
+            profiles
+          },
+          encryptedApiKeys: {}
+        }),
+        "utf8"
+      );
+      await expect(persistence.getSettings()).rejects.toThrow(/配置文件损坏/u);
+    }
   });
 
   it("resolves local and loopback profiles without an API key", async () => {
@@ -131,6 +282,9 @@ describe("VoiceTtsPersistence", () => {
       persistence.resolve("openai-compatible")
     ).resolves.toMatchObject({ apiKey: "" });
     await expect(persistence.resolve("aliyun-api")).rejects.toThrow(
+      /填写并保存 API Key/u
+    );
+    await expect(persistence.resolve("deepseek-api")).rejects.toThrow(
       /填写并保存 API Key/u
     );
   });

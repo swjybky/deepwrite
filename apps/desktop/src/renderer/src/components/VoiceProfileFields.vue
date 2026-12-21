@@ -58,7 +58,7 @@ const profileLabel = computed(
         :options="VOICE_ACCESS_OPTIONS"
         :accessible-label="t('voiceAccessMode')"
         align="end"
-        :disabled="disabled"
+        :disabled="disabled || provider === 'deepseek'"
         @update:model-value="accessMode = String($event)"
       />
     </div>
@@ -109,7 +109,10 @@ const profileLabel = computed(
         autocomplete="off"
       />
     </label>
-    <label class="settings-item settings-select-item">
+    <label
+      v-if="provider !== 'deepseek'"
+      class="settings-item settings-select-item"
+    >
       <span class="settings-item-text"
         ><strong>{{ t("speechRecognitionModel") }}</strong
         ><small>{{

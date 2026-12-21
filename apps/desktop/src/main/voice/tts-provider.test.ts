@@ -270,4 +270,156 @@ describe("streamCloudTtsSegment", () => {
       })
     ).rejects.toThrow(/格式无效/u);
   });
+
+  it.each([
+    "https://api.deepseek.com",
+    "https://api.deepseek.com/",
+    "https://api.deepseek.com/v1",
+    "https://api.deepseek.com/v1/tools/tts"
+  ])(
+    "streams DeepSeek binary PCM from %s with odd-byte alignment and no model or speed",
+    async (baseUrl) => {
+      const first = Uint8Array.from(PCM_A.subarray(0, 3));
+      const second = Uint8Array.from([
+        ...PCM_A.subarray(3),
+        ...PCM_B.subarray(0, 3)
+      ]);
+      const third = Uint8Array.from(PCM_B.subarray(3));
+      const fetcher = vi
+        .fn<VoiceFetcher>()
+        .mockResolvedValue(streamResponse([first, second, third]));
+      const onChunk = vi.fn();
+      await streamCloudTtsSegment({
+        config: config("deepseek-api", { baseUrl, model: "deepseek-tts" }),
+        text: "深度求索朗读。",
+        voice: "tide",
+        speed: 1.5,
+        signal: new AbortController().signal,
+        fetcher,
+        onChunk
+      });
+      const [url, init] = fetcher.mock.calls[0]!;
+      expect(url).toBe("https://api.deepseek.com/v1/tools/tts");
+      expect(init).toMatchObject({
+        method: "POST",
+        headers: {
+          Authorization: "Bearer invalid-test-key",
+          "Content-Type": "application/json"
+        }
+      });
+      const parsedBody = JSON.parse(String(init?.body)) as Record<
+        string,
+        unknown
+      >;
+      expect(parsedBody).toEqual({
+        text: "深度求索朗读。",
+        voice_id: "tide",
+        format: "pcm",
+        filter_markdown: true
+      });
+      expect(parsedBody).not.toHaveProperty("model");
+      expect(parsedBody).not.toHaveProperty("speed");
+      const emitted = onChunk.mock.calls.flatMap((call) => call[0] as Buffer);
+      expect(emitted.every((chunk) => chunk.length % 2 === 0)).toBe(true);
+      expect(Buffer.concat(emitted).equals(Buffer.concat([PCM_A, PCM_B]))).toBe(
+        true
+      );
+      expect(onChunk.mock.calls.every((call) => call[1] === 24_000)).toBe(true);
+    }
+  );
+
+  it("defaults empty DeepSeek voice to stella and unwraps RIFF/WAVE fallback", async () => {
+    const wav = wavBuffer(PCM_A, 24_000);
+    const fetcher = vi
+      .fn<VoiceFetcher>()
+      .mockResolvedValue(streamResponse([wav, PCM_B]));
+    const onChunk = vi.fn();
+    await streamCloudTtsSegment({
+      config: config("deepseek-api", { baseUrl: "https://api.deepseek.com" }),
+      text: "默认音色。",
+      voice: "   ",
+      speed: 1,
+      signal: new AbortController().signal,
+      fetcher,
+      onChunk
+    });
+    expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({
+      text: "默认音色。",
+      voice_id: "stella",
+      format: "pcm",
+      filter_markdown: true
+    });
+    const emitted = onChunk.mock.calls.flatMap((call) => call[0] as Buffer);
+    expect(Buffer.concat(emitted).equals(Buffer.concat([PCM_A, PCM_B]))).toBe(
+      true
+    );
+  });
+
+  it("rejects empty DeepSeek streams and mid-stream drops", async () => {
+    const emptyFetcher = vi
+      .fn<VoiceFetcher>()
+      .mockResolvedValue(streamResponse([]));
+    await expect(
+      streamCloudTtsSegment({
+        config: config("deepseek-api", { baseUrl: "https://api.deepseek.com" }),
+        text: "你好。",
+        voice: "stella",
+        speed: 1,
+        signal: new AbortController().signal,
+        fetcher: emptyFetcher,
+        onChunk: vi.fn()
+      })
+    ).rejects.toThrow(/没有返回音频/u);
+
+    const brokenBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(PCM_A);
+        controller.error(new Error("socket closed invalid-test-key"));
+      }
+    });
+    const brokenFetcher = vi
+      .fn<VoiceFetcher>()
+      .mockResolvedValue(new Response(brokenBody, { status: 200 }));
+    const rejection = streamCloudTtsSegment({
+      config: config("deepseek-api", { baseUrl: "https://api.deepseek.com" }),
+      text: "你好。",
+      voice: "stella",
+      speed: 1,
+      signal: new AbortController().signal,
+      fetcher: brokenFetcher,
+      onChunk: vi.fn()
+    });
+    await expect(rejection).rejects.toThrow(/无法连接朗读服务/u);
+    await expect(rejection).rejects.not.toThrow("invalid-test-key");
+  });
+
+  it.each([
+    [400, /无法朗读或未通过内容审核/u],
+    [401, /鉴权失败/u],
+    [403, /鉴权失败/u],
+    [429, /并发上限/u],
+    [503, /繁忙或处理超时/u],
+    [504, /繁忙或处理超时/u]
+  ] as const)(
+    "maps DeepSeek TTS HTTP %s without leaking response bodies or keys",
+    async (status, message) => {
+      const fetcher = vi
+        .fn<VoiceFetcher>()
+        .mockResolvedValue(
+          new Response("invalid-test-key https://api.deepseek.com", { status })
+        );
+      const rejection = streamCloudTtsSegment({
+        config: config("deepseek-api", { baseUrl: "https://api.deepseek.com" }),
+        text: "你好。",
+        voice: "stella",
+        speed: 1,
+        signal: new AbortController().signal,
+        fetcher,
+        onChunk: vi.fn()
+      });
+      await expect(rejection).rejects.toThrow(message);
+      await expect(rejection).rejects.not.toThrow("invalid-test-key");
+      await expect(rejection).rejects.not.toThrow("https://api.deepseek.com");
+    }
+  );
 });

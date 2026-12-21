@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -24,7 +24,7 @@ async function setup() {
 }
 
 describe("VoicePersistence", () => {
-  it("starts with four independent profiles and no usage", async () => {
+  it("starts with five independent profiles and no usage", async () => {
     const { persistence } = await setup();
     const settings = await persistence.getSettings();
     expect(settings.activeProfileId).toBe("mimo-token-plan");
@@ -32,10 +32,144 @@ describe("VoicePersistence", () => {
       "mimo-token-plan",
       "mimo-api",
       "aliyun-token-plan",
-      "aliyun-api"
+      "aliyun-api",
+      "deepseek-api"
     ]);
     expect(settings.profiles.every((profile) => !profile.hasApiKey)).toBe(true);
     await expect(persistence.getUsage()).resolves.toEqual([]);
+  });
+
+  it("migrates legacy four-profile voice.json without losing settings or encrypted keys", async () => {
+    const { persistence, root } = await setup();
+    const encryptedKey = testSecureStorage
+      .encryptString(INVALID_VOICE_KEY)
+      .toString("base64");
+    await mkdir(join(root, "config"), { recursive: true });
+    await writeFile(
+      join(root, "config", "voice.json"),
+      JSON.stringify({
+        version: 1,
+        settings: {
+          activeProfileId: "mimo-api",
+          language: "zh",
+          microphoneId: "mic-1",
+          profiles: [
+            {
+              id: "mimo-token-plan",
+              baseUrl: "https://token-plan-cn.xiaomimimo.com/v1",
+              model: "mimo-v2.5-asr",
+              hasApiKey: false
+            },
+            {
+              id: "mimo-api",
+              baseUrl: "https://custom.example.test/v1",
+              model: "custom-mimo-asr",
+              hasApiKey: true
+            },
+            {
+              id: "aliyun-token-plan",
+              baseUrl: "https://token-plan.cn-beijing.maas.aliyuncs.com",
+              model: "qwen-audio-3.0-asr-flash",
+              hasApiKey: false
+            },
+            {
+              id: "aliyun-api",
+              baseUrl: "https://dashscope.aliyuncs.com",
+              model: "qwen-audio-3.0-asr-flash",
+              hasApiKey: false
+            }
+          ]
+        },
+        encryptedApiKeys: {
+          "mimo-api": encryptedKey
+        }
+      }),
+      "utf8"
+    );
+
+    const migrated = await persistence.getSettings();
+    expect(migrated.activeProfileId).toBe("mimo-api");
+    expect(migrated.language).toBe("zh");
+    expect(migrated.profiles.map((profile) => profile.id)).toEqual([
+      "mimo-token-plan",
+      "mimo-api",
+      "aliyun-token-plan",
+      "aliyun-api",
+      "deepseek-api"
+    ]);
+    expect(migrated.profiles[1]).toMatchObject({
+      id: "mimo-api",
+      baseUrl: "https://custom.example.test/v1",
+      model: "custom-mimo-asr",
+      hasApiKey: true
+    });
+    expect(migrated.profiles[4]).toEqual({
+      id: "deepseek-api",
+      baseUrl: "https://api.deepseek.com",
+      model: "deepseek-asr",
+      hasApiKey: false
+    });
+    expect((await persistence.resolve("mimo-api")).apiKey).toBe(
+      INVALID_VOICE_KEY
+    );
+    await expect(persistence.resolve("deepseek-api")).rejects.toThrow(
+      "API Key"
+    );
+  });
+
+  it("still rejects legacy four-profile files with duplicates, invalid URLs, or unknown fields", async () => {
+    const { persistence, root } = await setup();
+    await mkdir(join(root, "config"), { recursive: true });
+    const baseProfiles = [
+      {
+        id: "mimo-token-plan",
+        baseUrl: "https://token-plan-cn.xiaomimimo.com/v1",
+        model: "mimo-v2.5-asr",
+        hasApiKey: false
+      },
+      {
+        id: "mimo-api",
+        baseUrl: "https://api.xiaomimimo.com/v1",
+        model: "mimo-v2.5-asr",
+        hasApiKey: false
+      },
+      {
+        id: "aliyun-token-plan",
+        baseUrl: "https://token-plan.cn-beijing.maas.aliyuncs.com",
+        model: "qwen-audio-3.0-asr-flash",
+        hasApiKey: false
+      },
+      {
+        id: "aliyun-api",
+        baseUrl: "https://dashscope.aliyuncs.com",
+        model: "qwen-audio-3.0-asr-flash",
+        hasApiKey: false
+      }
+    ];
+    for (const profiles of [
+      [...baseProfiles.slice(0, 3), { ...baseProfiles[0]! }],
+      [
+        { ...baseProfiles[0]!, baseUrl: "http://insecure.example.test" },
+        ...baseProfiles.slice(1)
+      ],
+      [{ ...baseProfiles[0]!, unexpected: true }, ...baseProfiles.slice(1)]
+    ]) {
+      await writeFile(
+        join(root, "config", "voice.json"),
+        JSON.stringify({
+          version: 1,
+          settings: {
+            activeProfileId: "mimo-token-plan",
+            language: "auto",
+            microphoneId: "",
+            profiles
+          },
+          encryptedApiKeys: {}
+        }),
+        "utf8"
+      );
+      await expect(persistence.getSettings()).rejects.toThrow("配置文件损坏");
+    }
   });
 
   it("persists encrypted keys atomically and never returns them to settings readers", async () => {

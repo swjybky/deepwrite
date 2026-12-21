@@ -66,7 +66,12 @@ const showCustomVoice = computed(
 const apiKeyOptional = computed(() => provider.value === "openai-compatible");
 
 function setProvider(value: string): void {
-  if (value !== "mimo" && value !== "aliyun" && value !== "openai-compatible")
+  if (
+    value !== "mimo" &&
+    value !== "aliyun" &&
+    value !== "deepseek" &&
+    value !== "openai-compatible"
+  )
     return;
   provider.value = value;
 }
@@ -116,7 +121,11 @@ watch(provider, () => {
         :options="VOICE_TTS_ACCESS_OPTIONS"
         :accessible-label="t('ttsAccessMode')"
         align="end"
-        :disabled="disabled || provider === 'openai-compatible'"
+        :disabled="
+          disabled ||
+          provider === 'openai-compatible' ||
+          provider === 'deepseek'
+        "
         @update:model-value="setAccessMode(String($event))"
       />
     </div>
@@ -173,7 +182,10 @@ watch(provider, () => {
         :placeholder="apiKeyOptional ? t('loopbackEndpointHint') : undefined"
       />
     </label>
-    <label class="settings-item settings-select-item">
+    <label
+      v-if="provider !== 'deepseek'"
+      class="settings-item settings-select-item"
+    >
       <span class="settings-item-text"
         ><strong>{{ t("ttsModel") }}</strong
         ><small>{{ t("availableTtsModelsDependOnTheProvider") }}</small></span

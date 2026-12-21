@@ -30,7 +30,8 @@ function settings(): VoiceSettings {
       "mimo-token-plan",
       "mimo-api",
       "aliyun-token-plan",
-      "aliyun-api"
+      "aliyun-api",
+      "deepseek-api"
     ].map((id) => ({
       id: id as VoiceSettings["activeProfileId"],
       baseUrl: "https://asr.example.test",

@@ -208,13 +208,15 @@ export default {
   voiceSettingsOptions: {
     xiaomiMimo: "Xiaomi MiMo",
     alibabaQwen: "Alibaba Qwen",
+    deepseek: "DeepSeek",
     openPlatformPayAsYouGo: "Open platform · Pay as you go",
     autoDetect: "Auto-detect",
     chinese: "Chinese",
     english: "English",
     mimoOpenPlatform: "MiMo · Open platform",
     alibabaQwenTokenPlan: "Alibaba Qwen · Token Plan",
-    alibabaQwenOpenPlatform: "Alibaba Qwen · Open platform"
+    alibabaQwenOpenPlatform: "Alibaba Qwen · Open platform",
+    deepseekOpenPlatform: "DeepSeek · Open platform"
   },
   builtinSubagentSettings: {
     enterACallingDescriptionOfUpToCharacters:

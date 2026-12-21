@@ -21,8 +21,22 @@ function input() {
 }
 
 describe("voice contracts", () => {
-  it("keeps four independent profiles and rejects ambiguous configuration", () => {
-    expect(VoiceSettingsInputSchema.parse(input()).profiles).toHaveLength(4);
+  it("keeps five independent profiles and rejects ambiguous configuration", () => {
+    const defaults = createDefaultVoiceSettings();
+    expect(defaults.profiles.map((profile) => profile.id)).toEqual([
+      "mimo-token-plan",
+      "mimo-api",
+      "aliyun-token-plan",
+      "aliyun-api",
+      "deepseek-api"
+    ]);
+    expect(defaults.profiles[4]).toEqual({
+      id: "deepseek-api",
+      baseUrl: "https://api.deepseek.com",
+      model: "deepseek-asr",
+      hasApiKey: false
+    });
+    expect(VoiceSettingsInputSchema.parse(input()).profiles).toHaveLength(5);
     const duplicate = input();
     duplicate.profiles[1]!.id = duplicate.profiles[0]!.id;
     expect(VoiceSettingsInputSchema.safeParse(duplicate).success).toBe(false);
@@ -34,6 +48,11 @@ describe("voice contracts", () => {
     expect(VoiceSettingsInputSchema.safeParse(insecure).success).toBe(false);
     insecure.profiles[0]!.baseUrl = "invalid-url";
     expect(VoiceSettingsInputSchema.safeParse(insecure).success).toBe(false);
+    const deepseekHttp = input();
+    deepseekHttp.profiles[4]!.baseUrl = "http://api.deepseek.com";
+    expect(VoiceSettingsInputSchema.safeParse(deepseekHttp).success).toBe(
+      false
+    );
   });
 
   it("never accepts credentials as public settings", () => {

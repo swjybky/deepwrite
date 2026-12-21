@@ -10,7 +10,8 @@ const VoiceProfileIdSchema = z.enum([
   "mimo-token-plan",
   "mimo-api",
   "aliyun-token-plan",
-  "aliyun-api"
+  "aliyun-api",
+  "deepseek-api"
 ]);
 export type VoiceProfileId = z.infer<typeof VoiceProfileIdSchema>;
 const VoiceLanguageSchema = z.enum(["auto", "zh", "en"]);
@@ -39,15 +40,16 @@ const SettingsFields = {
   language: VoiceLanguageSchema,
   microphoneId: z.string().max(512)
 };
+const PROFILE_COUNT = 5;
 const uniqueProfiles = (profiles: { id: VoiceProfileId }[]) =>
-  new Set(profiles.map((profile) => profile.id)).size === 4;
+  new Set(profiles.map((profile) => profile.id)).size === PROFILE_COUNT;
 export const VoiceSettingsSchema = z
   .object({
     ...SettingsFields,
     profiles: z
       .array(VoiceProfileSchema)
-      .length(4)
-      .refine(uniqueProfiles, "语音配置必须包含四种独立接入方式。")
+      .length(PROFILE_COUNT)
+      .refine(uniqueProfiles, "语音配置必须包含五种独立接入方式。")
   })
   .strict();
 export type VoiceSettings = z.infer<typeof VoiceSettingsSchema>;
@@ -56,8 +58,8 @@ export const VoiceSettingsInputSchema = z
     ...SettingsFields,
     profiles: z
       .array(VoiceProfileInputSchema)
-      .length(4)
-      .refine(uniqueProfiles, "语音配置必须包含四种独立接入方式。")
+      .length(PROFILE_COUNT)
+      .refine(uniqueProfiles, "语音配置必须包含五种独立接入方式。")
   })
   .strict();
 export type VoiceSettingsInput = z.infer<typeof VoiceSettingsInputSchema>;
@@ -82,6 +84,11 @@ const VOICE_PROFILE_DEFAULTS = [
     id: "aliyun-api",
     baseUrl: "https://dashscope.aliyuncs.com",
     model: "qwen-audio-3.0-asr-flash"
+  },
+  {
+    id: "deepseek-api",
+    baseUrl: "https://api.deepseek.com",
+    model: "deepseek-asr"
   }
 ] as const;
 export function createDefaultVoiceSettings(): VoiceSettings {

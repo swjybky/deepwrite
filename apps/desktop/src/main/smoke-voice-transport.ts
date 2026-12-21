@@ -11,6 +11,22 @@ export function voiceSmokeOptions(): VoiceServiceOptions {
     async fetcher(url, init) {
       if (new URL(url).hostname !== "voice.example.test")
         throw new Error("Voice smoke requires an isolated endpoint.");
+      if (url.endsWith("/v1/tools/asr")) {
+        if (!(init?.body instanceof FormData) || !init.body.get("file")) {
+          return new Response(
+            JSON.stringify({ error: "missing multipart audio file" }),
+            { status: 400, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            request_id: "smoke_deepseek",
+            text: "这是 DeepSeek 语音输入测试。",
+            duration_ms: 1000
+          }),
+          { headers: { "Content-Type": "application/json" } }
+        );
+      }
       const body = JSON.parse(String(init?.body)) as { model: string };
       if (body.model === "smoke-ui-delay") {
         await new Promise<void>((resolve, reject) => {

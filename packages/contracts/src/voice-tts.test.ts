@@ -24,7 +24,7 @@ function input() {
 }
 
 describe("voice read-aloud contracts", () => {
-  it("starts with six independent profiles and safe defaults", () => {
+  it("starts with seven independent profiles and safe defaults", () => {
     const settings = createDefaultVoiceTtsSettings();
     expect(settings.activeProfileId).toBe("mimo-token-plan");
     expect(settings.editorButtonEnabled).toBe(false);
@@ -37,9 +37,19 @@ describe("voice read-aloud contracts", () => {
       "mimo-api",
       "aliyun-token-plan",
       "aliyun-api",
+      "deepseek-api",
       "openai-compatible",
       "local-kokoro"
     ]);
+    expect(
+      settings.profiles.find((profile) => profile.id === "deepseek-api")
+    ).toEqual({
+      id: "deepseek-api",
+      baseUrl: "https://api.deepseek.com",
+      model: "deepseek-tts",
+      voice: "stella",
+      hasApiKey: false
+    });
     expect(settings.profiles.every((profile) => !profile.hasApiKey)).toBe(true);
     expect(VoiceTtsSettingsSchema.safeParse(settings).success).toBe(true);
     expect(VoiceTtsSettingsInputSchema.safeParse(input()).success).toBe(true);
@@ -55,28 +65,44 @@ describe("voice read-aloud contracts", () => {
       "https://voice.example.test/v1?key=invalid-placeholder";
     expect(VoiceTtsSettingsInputSchema.safeParse(query).success).toBe(false);
 
+    const deepseek = input();
+    const deepseekProfile = deepseek.profiles.find(
+      (profile) => profile.id === "deepseek-api"
+    )!;
+    deepseekProfile.baseUrl = "http://127.0.0.1:8880/v1";
+    expect(VoiceTtsSettingsInputSchema.safeParse(deepseek).success).toBe(false);
+    deepseekProfile.baseUrl = "https://api.deepseek.com?key=invalid";
+    expect(VoiceTtsSettingsInputSchema.safeParse(deepseek).success).toBe(false);
+    deepseekProfile.baseUrl = "https://api.deepseek.com/v1";
+    expect(VoiceTtsSettingsInputSchema.safeParse(deepseek).success).toBe(true);
+
     const localServer = input();
-    localServer.profiles[4]!.baseUrl = "http://127.0.0.1:8880/v1";
+    const openAiProfile = localServer.profiles.find(
+      (profile) => profile.id === "openai-compatible"
+    )!;
+    openAiProfile.baseUrl = "http://127.0.0.1:8880/v1";
     expect(VoiceTtsSettingsInputSchema.safeParse(localServer).success).toBe(
       true
     );
-    localServer.profiles[4]!.baseUrl = "http://localhost:8880/v1";
+    openAiProfile.baseUrl = "http://localhost:8880/v1";
     expect(VoiceTtsSettingsInputSchema.safeParse(localServer).success).toBe(
       true
     );
-    localServer.profiles[4]!.baseUrl = "http://192.168.1.8:8880/v1";
+    openAiProfile.baseUrl = "http://192.168.1.8:8880/v1";
     expect(VoiceTtsSettingsInputSchema.safeParse(localServer).success).toBe(
       false
     );
 
     const localModel = input();
-    localModel.profiles[5]!.baseUrl = "https://voice.example.test";
+    localModel.profiles.find(
+      (profile) => profile.id === "local-kokoro"
+    )!.baseUrl = "https://voice.example.test";
     expect(VoiceTtsSettingsInputSchema.safeParse(localModel).success).toBe(
       false
     );
   });
 
-  it("requires six unique profiles and rejects ambiguous configuration", () => {
+  it("requires seven unique profiles and rejects ambiguous configuration", () => {
     const duplicate = input();
     duplicate.profiles[1]!.id = duplicate.profiles[0]!.id;
     expect(VoiceTtsSettingsInputSchema.safeParse(duplicate).success).toBe(

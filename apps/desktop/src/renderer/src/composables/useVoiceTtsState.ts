@@ -15,6 +15,7 @@ const INITIAL_PROFILE_VOICES: Readonly<Record<VoiceTtsProfileId, string>> = {
   "mimo-api": "mimo_default",
   "aliyun-token-plan": "Cherry",
   "aliyun-api": "Cherry",
+  "deepseek-api": "stella",
   "openai-compatible": "alloy",
   "local-kokoro": "3"
 };

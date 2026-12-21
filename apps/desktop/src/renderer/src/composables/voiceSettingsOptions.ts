@@ -15,6 +15,12 @@ export const VOICE_PROVIDER_OPTIONS = [
     get label() {
       return t("alibabaQwen");
     }
+  },
+  {
+    value: "deepseek",
+    get label() {
+      return t("deepseek");
+    }
   }
 ];
 
@@ -59,5 +65,8 @@ export const VOICE_PROFILE_LABELS: Record<VoiceProfileId, string> = {
   },
   get "aliyun-api"() {
     return t("alibabaQwenOpenPlatform");
+  },
+  get "deepseek-api"() {
+    return t("deepseekOpenPlatform");
   }
 };

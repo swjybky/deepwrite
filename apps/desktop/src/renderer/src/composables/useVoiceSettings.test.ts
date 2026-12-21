@@ -47,7 +47,7 @@ function setup() {
 }
 
 describe("voice settings", () => {
-  it("keeps all four profile credentials and endpoints independent and clears key drafts after saving", async () => {
+  it("keeps all five profile credentials and endpoints independent and clears key drafts after saving", async () => {
     const { form, api } = setup();
     await form.load();
     form.apiKey.value = "mimo_plan_test_only_invalid";
@@ -58,14 +58,17 @@ describe("voice settings", () => {
     form.apiKey.value = "aliyun_api_test_only_invalid";
     form.accessMode.value = "token-plan";
     form.apiKey.value = "aliyun_plan_test_only_invalid";
+    form.provider.value = "deepseek";
+    form.apiKey.value = "deepseek_api_test_only_invalid";
     expect(await form.save()).toBe(true);
     const input = api.saveSettings.mock.calls[0]![0];
-    expect(input.activeProfileId).toBe("aliyun-token-plan");
+    expect(input.activeProfileId).toBe("deepseek-api");
     expect(input.profiles.map(({ apiKey }) => apiKey)).toEqual([
       "mimo_plan_test_only_invalid",
       "mimo_api_test_only_invalid",
       "aliyun_plan_test_only_invalid",
-      "aliyun_api_test_only_invalid"
+      "aliyun_api_test_only_invalid",
+      "deepseek_api_test_only_invalid"
     ]);
     expect(input.profiles[0]!.model).toBe("plan-asr");
     expect(input.profiles.every((profile) => !("hasApiKey" in profile))).toBe(
@@ -76,6 +79,29 @@ describe("voice settings", () => {
       expect(form.apiKey.value).toBe("");
       expect(form.keyConfigured.value).toBe(true);
     }
+  });
+
+  it("maps deepseek to deepseek-api and preserves remembered accessMode for mimo and aliyun", async () => {
+    const { form } = setup();
+    await form.load();
+    expect(form.settings.value.activeProfileId).toBe("mimo-token-plan");
+    form.provider.value = "deepseek";
+    expect(form.settings.value.activeProfileId).toBe("deepseek-api");
+    expect(form.provider.value).toBe("deepseek");
+    expect(form.accessMode.value).toBe("api");
+    form.accessMode.value = "token-plan";
+    expect(form.settings.value.activeProfileId).toBe("deepseek-api");
+    form.provider.value = "aliyun";
+    expect(form.settings.value.activeProfileId).toBe("aliyun-token-plan");
+    form.accessMode.value = "api";
+    expect(form.settings.value.activeProfileId).toBe("aliyun-api");
+    form.provider.value = "deepseek";
+    expect(form.settings.value.activeProfileId).toBe("deepseek-api");
+    form.resetCurrentEndpoint();
+    expect(form.currentProfile.value.baseUrl).toBe("https://api.deepseek.com");
+    expect(form.currentProfile.value.model).toBe("deepseek-asr");
+    form.provider.value = "mimo";
+    expect(form.settings.value.activeProfileId).toBe("mimo-api");
   });
 
   it("preserves an existing secret for a blank field and sends an explicit removal only when chosen", async () => {

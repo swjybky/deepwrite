@@ -24,6 +24,42 @@ interface StoredSettings {
   encryptedApiKeys: Record<string, string>;
 }
 
+const MIGRATABLE_PROFILE_IDS: ReadonlySet<VoiceTtsProfileId> = new Set([
+  "deepseek-api"
+]);
+
+function migrateLegacyVoiceTtsSettings(rawSettings: unknown): unknown {
+  if (!isRecord(rawSettings) || !Array.isArray(rawSettings.profiles)) {
+    return rawSettings;
+  }
+  const defaults = createDefaultVoiceTtsSettings().profiles;
+  const byId = new Map<string, unknown>();
+  for (const entry of rawSettings.profiles) {
+    if (
+      !isRecord(entry) ||
+      typeof entry.id !== "string" ||
+      byId.has(entry.id)
+    ) {
+      return rawSettings;
+    }
+    byId.set(entry.id, entry);
+  }
+  const missing = defaults.filter((profile) => !byId.has(profile.id));
+  if (
+    missing.length === 0 ||
+    missing.some((profile) => !MIGRATABLE_PROFILE_IDS.has(profile.id)) ||
+    byId.size + missing.length !== defaults.length
+  ) {
+    return rawSettings;
+  }
+  return {
+    ...rawSettings,
+    profiles: defaults.map(
+      (profile) => byId.get(profile.id) ?? { ...profile, hasApiKey: false }
+    )
+  };
+}
+
 function isLoopbackHttpBaseUrl(value: string): boolean {
   try {
     const url = new URL(value);
@@ -101,7 +137,9 @@ export class VoiceTtsPersistence {
     ) {
       throw new Error("朗读配置文件损坏，无法读取。");
     }
-    const parsed = VoiceTtsSettingsSchema.safeParse(raw.settings);
+    const parsed = VoiceTtsSettingsSchema.safeParse(
+      migrateLegacyVoiceTtsSettings(raw.settings)
+    );
     if (!parsed.success) throw new Error("朗读配置文件损坏，无法读取。");
     return {
       version: 1,
