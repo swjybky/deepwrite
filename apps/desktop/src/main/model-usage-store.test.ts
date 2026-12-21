@@ -325,4 +325,30 @@ describe("ModelUsageStore", () => {
       )
     ).toBe(1);
   });
+
+  it("exposes overallLastUsedAt across narrower range queries without mutating ledger totals", async () => {
+    const root = await makeTemporaryRoot();
+    const activeModel = model({ id: "active-m", modelId: "gpt-active" });
+    const historicalModel = model({ id: "hist-m", modelId: "gpt-hist" });
+    const store = new ModelUsageStore(root);
+    const now = Date.now();
+    const twoHoursAgo = new Date(now - 2 * 60 * 60 * 1_000).toISOString();
+    const tenDaysAgo = new Date(now - 10 * 24 * 60 * 60 * 1_000).toISOString();
+
+    await store.syncConfiguredModels([activeModel]);
+    await store.record(record("evt-old", tenDaysAgo, historicalModel));
+    await store.record(record("evt-now", twoHoursAgo, activeModel));
+
+    const last24h = await store.query({
+      startAt: new Date(now - 24 * 60 * 60 * 1_000).toISOString(),
+      endAt: new Date(now).toISOString()
+    });
+    const histRow = last24h.models.find(
+      (item) => item.model.configId === "hist-m"
+    );
+    expect(histRow?.status).toBe("historical");
+    expect(histRow?.totals.requestCount).toBe(0);
+    expect(histRow?.lastUsedAt).toBeUndefined();
+    expect(histRow?.overallLastUsedAt).toBe(tenDaysAgo);
+  });
 });

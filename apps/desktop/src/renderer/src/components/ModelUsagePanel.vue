@@ -30,6 +30,10 @@ const {
   showDashboard,
   selectedRange,
   rangeLabel,
+  historicalWindow,
+  showFoldedHistoricalModels,
+  visibleModels,
+  foldedHistoricalModels,
   moduleRows,
   trendChartPoints,
   trendLinePath,
@@ -38,6 +42,9 @@ const {
   trendEndLabel,
   trendAccessibleLabel,
   selectRange,
+  selectHistoricalWindow,
+  toggleFoldedHistoricalModels,
+  modelLastUsedAt,
   refresh,
   formatTokens,
   formatTrendBucket,
@@ -51,6 +58,7 @@ const {
   actorLabel,
   callStatusLabel,
   RANGE_OPTIONS,
+  HISTORICAL_WINDOW_OPTIONS,
   CHART_WIDTH,
   CHART_HEIGHT,
   CHART_PADDING_X,
@@ -306,14 +314,36 @@ const {
           class="usage-card usage-model-card"
           aria-labelledby="usage-model-title"
         >
-          <header class="usage-card-header">
+          <header class="usage-card-header usage-model-card-header">
             <div>
               <span>{{ t("model") }}</span>
               <h3 id="usage-model-title">
                 {{ t("modelStatus") }}
               </h3>
             </div>
-            <AppIcon name="model" :size="17" />
+            <div class="usage-model-window-bar">
+              <span class="usage-model-window-label">{{
+                t("historicalDisplayWindow")
+              }}</span>
+              <div
+                class="usage-range-options usage-model-window-options"
+                role="group"
+                :aria-label="t('selectHistoricalDisplayWindow')"
+              >
+                <button
+                  v-for="option in HISTORICAL_WINDOW_OPTIONS"
+                  :key="option.id"
+                  type="button"
+                  class="usage-range-option usage-model-window-option"
+                  :class="{ 'is-active': historicalWindow === option.id }"
+                  :aria-pressed="historicalWindow === option.id"
+                  :aria-label="option.ariaLabel"
+                  @click="selectHistoricalWindow(option.id)"
+                >
+                  {{ option.label }}
+                </button>
+              </div>
+            </div>
           </header>
           <div class="usage-model-table-wrap">
             <table class="usage-model-table">
@@ -336,9 +366,11 @@ const {
                   </th>
                 </tr>
               </thead>
-              <tbody v-if="dashboard.models.length">
+              <tbody
+                v-if="visibleModels.length || foldedHistoricalModels.length"
+              >
                 <tr
-                  v-for="item in dashboard.models"
+                  v-for="item in visibleModels"
                   :key="`${item.model.configId}:${item.model.revisionId}`"
                 >
                   <td>
@@ -376,14 +408,104 @@ const {
                   </td>
                   <td>{{ formatTokens(item.totals.requestCount) }}</td>
                   <td>
-                    <time v-if="item.lastUsedAt" :datetime="item.lastUsedAt">
-                      {{ formatDateTime(item.lastUsedAt) }}
+                    <time
+                      v-if="modelLastUsedAt(item)"
+                      :datetime="modelLastUsedAt(item)"
+                    >
+                      {{ formatDateTime(modelLastUsedAt(item)) }}
                     </time>
                     <span v-else class="usage-model-unused">{{
                       t("unused")
                     }}</span>
                   </td>
                 </tr>
+                <tr
+                  v-if="foldedHistoricalModels.length"
+                  class="usage-model-fold-row"
+                >
+                  <td colspan="5">
+                    <button
+                      type="button"
+                      class="usage-model-fold-toggle"
+                      :aria-expanded="showFoldedHistoricalModels"
+                      @click="toggleFoldedHistoricalModels"
+                    >
+                      <span class="usage-model-fold-title">
+                        <AppIcon
+                          name="chevron"
+                          :size="14"
+                          class="usage-model-fold-chevron"
+                          :class="{ 'is-expanded': showFoldedHistoricalModels }"
+                        />
+                        {{
+                          t("olderHistoricalModelsMessage", {
+                            arg0: foldedHistoricalModels.length
+                          })
+                        }}
+                      </span>
+                      <span class="usage-model-fold-action">{{
+                        showFoldedHistoricalModels
+                          ? t("collapseOlderHistoricalModels")
+                          : t("expandOlderHistoricalModels")
+                      }}</span>
+                    </button>
+                  </td>
+                </tr>
+                <template v-if="showFoldedHistoricalModels">
+                  <tr
+                    v-for="item in foldedHistoricalModels"
+                    :key="`folded:${item.model.configId}:${item.model.revisionId}`"
+                    class="is-folded-historical"
+                  >
+                    <td>
+                      <div class="usage-model-identity">
+                        <span class="usage-model-badge" aria-hidden="true">{{
+                          modelBadgeLabel(item.model)
+                        }}</span>
+                        <span>
+                          <strong>{{ item.model.label }}</strong>
+                          <small
+                            >{{ modelProviderLabel(item.model) }} ·
+                            {{ item.model.modelId }}</small
+                          >
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <span
+                        class="usage-model-status"
+                        :class="`is-${item.status}`"
+                      >
+                        <i aria-hidden="true" />{{
+                          modelStatusLabel(item.status)
+                        }}
+                      </span>
+                    </td>
+                    <td>
+                      <strong>{{
+                        formatTokens(item.totals.totalTokens)
+                      }}</strong>
+                      <small>{{
+                        t("inOutMessage", {
+                          arg0: formatTokens(item.totals.inputTokens) ?? "",
+                          arg1: formatTokens(item.totals.outputTokens) ?? ""
+                        })
+                      }}</small>
+                    </td>
+                    <td>{{ formatTokens(item.totals.requestCount) }}</td>
+                    <td>
+                      <time
+                        v-if="modelLastUsedAt(item)"
+                        :datetime="modelLastUsedAt(item)"
+                      >
+                        {{ formatDateTime(modelLastUsedAt(item)) }}
+                      </time>
+                      <span v-else class="usage-model-unused">{{
+                        t("unused")
+                      }}</span>
+                    </td>
+                  </tr>
+                </template>
               </tbody>
               <tbody v-else>
                 <tr>

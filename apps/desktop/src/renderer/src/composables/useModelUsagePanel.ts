@@ -7,6 +7,14 @@ import {
   type ModelUsageQueryInput
 } from "@deepwrite/contracts/renderer";
 import { MODULE_META } from "../components/modelUsageModuleMeta";
+import { optionalUiStorage } from "../utils/uiStorage";
+import {
+  effectiveModelLastUsedAt,
+  MODEL_USAGE_HISTORICAL_WINDOW_STORAGE_KEY,
+  parseModelUsageHistoricalWindow,
+  partitionModelUsageRows,
+  type ModelUsageHistoricalWindow
+} from "./modelUsageHistoryFold";
 
 const t = createScopedTranslator("workspace.modelUsagePanel");
 
@@ -15,6 +23,12 @@ type TimeRange = "24h" | 7 | 30 | "all";
 interface RangeOption {
   id: TimeRange;
   label: string;
+}
+
+interface HistoricalWindowOption {
+  id: ModelUsageHistoricalWindow;
+  label: string;
+  ariaLabel: string;
 }
 
 interface TrendChartPoint {
@@ -51,11 +65,77 @@ const RANGE_OPTIONS: readonly RangeOption[] = [
   }
 ];
 
+const HISTORICAL_WINDOW_OPTIONS: readonly HistoricalWindowOption[] = [
+  {
+    id: "24h",
+    get label() {
+      return t("historyWindow24h");
+    },
+    get ariaLabel() {
+      return t("historyWindowAria24h");
+    }
+  },
+  {
+    id: "7d",
+    get label() {
+      return t("historyWindow7d");
+    },
+    get ariaLabel() {
+      return t("historyWindowAria7d");
+    }
+  },
+  {
+    id: "30d",
+    get label() {
+      return t("historyWindow30d");
+    },
+    get ariaLabel() {
+      return t("historyWindowAria30d");
+    }
+  },
+  {
+    id: "all",
+    get label() {
+      return t("historyWindowAll");
+    },
+    get ariaLabel() {
+      return t("historyWindowAriaAll");
+    }
+  }
+];
+
+function readPersistedHistoricalWindow(): ModelUsageHistoricalWindow {
+  try {
+    return parseModelUsageHistoricalWindow(
+      optionalUiStorage()?.getItem(MODEL_USAGE_HISTORICAL_WINDOW_STORAGE_KEY)
+    );
+  } catch {
+    return parseModelUsageHistoricalWindow(undefined);
+  }
+}
+
+function writePersistedHistoricalWindow(
+  window: ModelUsageHistoricalWindow
+): void {
+  try {
+    optionalUiStorage()?.setItem(
+      MODEL_USAGE_HISTORICAL_WINDOW_STORAGE_KEY,
+      window
+    );
+  } catch {
+    // Keep the in-memory selection if browser storage is unavailable.
+  }
+}
+
 export function useModelUsagePanel(
   props: { dashboard: ModelUsageDashboard | null },
   emit: (event: "query", input: ModelUsageQueryInput) => void
 ) {
   const selectedRange = ref<TimeRange>("24h");
+  const historicalWindow = ref<ModelUsageHistoricalWindow>(
+    readPersistedHistoricalWindow()
+  );
+  const showFoldedHistoricalModels = ref(false);
   const CHART_WIDTH = 640;
   const CHART_HEIGHT = 136;
   const CHART_PADDING_X = 12;
@@ -82,6 +162,15 @@ export function useModelUsagePanel(
       .slice()
       .sort((left, right) => right.totals.totalTokens - left.totals.totalTokens)
   );
+  const partitionedModels = computed(() =>
+    partitionModelUsageRows(
+      props.dashboard?.models ?? [],
+      historicalWindow.value,
+      props.dashboard?.generatedAt ?? new Date().toISOString()
+    )
+  );
+  const visibleModels = computed(() => partitionedModels.value.visible);
+  const foldedHistoricalModels = computed(() => partitionedModels.value.folded);
   const maxModuleTokens = computed(() =>
     Math.max(1, ...moduleRows.value.map((item) => item.totals.totalTokens))
   );
@@ -172,6 +261,23 @@ export function useModelUsagePanel(
     if (selectedRange.value === range) return;
     selectedRange.value = range;
     emit("query", createQuery(range));
+  }
+
+  function selectHistoricalWindow(window: ModelUsageHistoricalWindow): void {
+    if (historicalWindow.value === window) return;
+    historicalWindow.value = window;
+    showFoldedHistoricalModels.value = false;
+    writePersistedHistoricalWindow(window);
+  }
+
+  function toggleFoldedHistoricalModels(): void {
+    showFoldedHistoricalModels.value = !showFoldedHistoricalModels.value;
+  }
+
+  function modelLastUsedAt(
+    item: ModelUsageDashboard["models"][number]
+  ): string | undefined {
+    return effectiveModelLastUsedAt(item);
   }
 
   function refresh(): void {
@@ -280,6 +386,10 @@ export function useModelUsagePanel(
     showDashboard,
     selectedRange,
     rangeLabel,
+    historicalWindow,
+    showFoldedHistoricalModels,
+    visibleModels,
+    foldedHistoricalModels,
     moduleRows,
     trendChartPoints,
     trendLinePath,
@@ -288,6 +398,9 @@ export function useModelUsagePanel(
     trendEndLabel,
     trendAccessibleLabel,
     selectRange,
+    selectHistoricalWindow,
+    toggleFoldedHistoricalModels,
+    modelLastUsedAt,
     refresh,
     formatTokens,
     formatTrendBucket,
@@ -301,6 +414,7 @@ export function useModelUsagePanel(
     actorLabel,
     callStatusLabel,
     RANGE_OPTIONS,
+    HISTORICAL_WINDOW_OPTIONS,
     CHART_WIDTH,
     CHART_HEIGHT,
     CHART_PADDING_X,

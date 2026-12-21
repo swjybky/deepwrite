@@ -552,7 +552,20 @@ export class ModelUsageStore {
       const generatedAt = new Date().toISOString();
 
       const contributions: UsageContribution[] = [];
+      const overallLastUsedByModel = new Map<string, string>();
+      const recordOverallLastUsed = (
+        model: ModelUsageModelSnapshot,
+        usedAt: string
+      ): void => {
+        const key = registryKey(model);
+        const previous = overallLastUsedByModel.get(key);
+        if (!previous || toTimestamp(usedAt) > toTimestamp(previous)) {
+          overallLastUsedByModel.set(key, usedAt);
+        }
+      };
+
       for (const row of ledger.rollups) {
+        recordOverallLastUsed(row.model, row.lastUsedAt);
         const contribution: UsageContribution = {
           bucketStart: row.bucketStart,
           bucketGranularity: row.granularity,
@@ -574,6 +587,7 @@ export class ModelUsageStore {
       }
 
       for (const record of ledger.recentRecords) {
+        recordOverallLastUsed(record.model, record.occurredAt);
         const occurredAt = toTimestamp(record.occurredAt);
         if (
           (startAt !== undefined && occurredAt < startAt) ||
@@ -646,15 +660,21 @@ export class ModelUsageStore {
       }
 
       const modelRows = [...modelSummaries.values()]
-        .map((summary) => ({
-          ...summary,
-          status: isFauxModel(summary.model)
-            ? ("faux" as const)
-            : registry.activeConfigRevisions[summary.model.configId] ===
-                summary.model.revisionId
-              ? ("current" as const)
-              : ("historical" as const)
-        }))
+        .map((summary) => {
+          const overallLastUsedAt = overallLastUsedByModel.get(
+            registryKey(summary.model)
+          );
+          return {
+            ...summary,
+            ...(overallLastUsedAt ? { overallLastUsedAt } : {}),
+            status: isFauxModel(summary.model)
+              ? ("faux" as const)
+              : registry.activeConfigRevisions[summary.model.configId] ===
+                  summary.model.revisionId
+                ? ("current" as const)
+                : ("historical" as const)
+          };
+        })
         .sort((left, right) => {
           if (right.totals.totalTokens !== left.totals.totalTokens) {
             return right.totals.totalTokens - left.totals.totalTokens;

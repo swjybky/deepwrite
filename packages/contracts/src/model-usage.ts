@@ -133,7 +133,8 @@ const ModelUsageModelSummarySchema = z.object({
   status: z.enum(["current", "historical", "faux"]),
   totals: ModelUsageTotalsSchema,
   firstUsedAt: z.string().datetime().optional(),
-  lastUsedAt: z.string().datetime().optional()
+  lastUsedAt: z.string().datetime().optional(),
+  overallLastUsedAt: z.string().datetime().optional()
 });
 
 const ModelUsageModuleSummarySchema = z.object({
