@@ -278,4 +278,5 @@ export function finishRun(ctx: RunLifecycleContext, runId: string): void {
   ctx.stopping.value = false;
   ctx.userInput.clear(runId);
   ctx.clearIdleTimer();
+  ctx.options.onRunFinished?.(runId);
 }

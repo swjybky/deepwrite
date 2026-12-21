@@ -271,6 +271,16 @@ function applySuggestion(value: string): void {
   composer.value?.focusInput();
 }
 
+function scrollToPendingProposal(): void {
+  const target = messageList.value?.querySelector<HTMLElement>(
+    '[data-file-change-status="action"], [data-file-change-status="progress"]'
+  );
+  if (!target) return;
+  lockConversationTailForCurrentResponse();
+  followsConversationTail.value = false;
+  target.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
 // Search can be switched on only while the settings let a run search.
 const webSearchStatus = useWebSearchStatusStore();
 void webSearchStatus.ensureLoaded();
@@ -506,6 +516,7 @@ const {
         :approval-mode-icon="approvalModeIcon"
         @update:draft="emit('update:draft', $event)"
         @send="emit('send', $event)"
+        @review-blocked="scrollToPendingProposal"
         @stop="emit('stop')"
         @clear-editor-references="clearComposerReferences"
         @remove-editor-reference="removeComposerReference"

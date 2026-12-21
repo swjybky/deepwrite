@@ -40,6 +40,10 @@ import { cloneChatTask, submitConversationTurn } from "./send-transport";
 import { collectProposalSettlements } from "./proposal-settlements";
 import { antigravityErrorText, antigravityT } from "../antigravityLabels";
 import { antigravitySelectionMissing } from "../useAntigravitySetup";
+import {
+  countPendingEditReviews,
+  hasRecoverableAutomaticPendingEdits
+} from "./pending-review";
 
 const t = createScopedTranslator("workspace.sendMessage");
 
@@ -130,6 +134,31 @@ export async function sendMessage(
   }
   if (
     !content ||
+    ctx.isBusy.value ||
+    ctx.deferredPersistenceSessions.value.has(ctx.sessionId.value)
+  ) {
+    return;
+  }
+  if (
+    ctx.hasPendingEditReview.value &&
+    hasRecoverableAutomaticPendingEdits(ctx.messages.value) &&
+    ctx.options.onRecoverAutomaticEdits
+  ) {
+    await ctx.options.onRecoverAutomaticEdits();
+    if (
+      ctx.hasPendingEditReview.value &&
+      !ctx.isBusy.value &&
+      !ctx.deferredPersistenceSessions.value.has(ctx.sessionId.value)
+    ) {
+      ctx.options.onContextWarning?.(
+        t("reviewBlocksSendAfterRecovery", {
+          count: countPendingEditReviews(ctx.messages.value)
+        })
+      );
+      return;
+    }
+  }
+  if (
     ctx.isBusy.value ||
     ctx.hasPendingEditReview.value ||
     ctx.deferredPersistenceSessions.value.has(ctx.sessionId.value)

@@ -1,6 +1,7 @@
 import {
   countPendingEditReviews,
-  createAcceptingWatchdog
+  createAcceptingWatchdog,
+  hasOnlyRecoverableAutomaticPendingEdits
 } from "./agent-conversation/pending-review";
 import { createPersistenceJournal } from "./agent-conversation/persistence-journal";
 import { createHistoryLoader } from "./agent-conversation/history-loading";
@@ -70,12 +71,20 @@ export function useAgentConversation(
   ctx.hasPendingEditReview = computed(
     () => countPendingEditReviews(ctx.messages.value) > 0
   );
+  const sendBlockedByReview = computed(
+    () =>
+      ctx.hasPendingEditReview.value &&
+      !(
+        Boolean(options.onRecoverAutomaticEdits) &&
+        hasOnlyRecoverableAutomaticPendingEdits(ctx.messages.value)
+      )
+  );
   ctx.canSend = computed(
     () =>
       Boolean(options.api()) &&
       !ctx.isBusy.value &&
       !ctx.deferredPersistenceSessions.value.has(ctx.sessionId.value) &&
-      !ctx.hasPendingEditReview.value &&
+      !sendBlockedByReview.value &&
       ctx.draft.value.trim().length > 0
   );
   ctx.canSendAttachments = computed(
@@ -83,7 +92,7 @@ export function useAgentConversation(
       Boolean(options.api()) &&
       !ctx.isBusy.value &&
       !ctx.deferredPersistenceSessions.value.has(ctx.sessionId.value) &&
-      !ctx.hasPendingEditReview.value
+      !sendBlockedByReview.value
   );
   ctx.canRewriteHistory = computed(
     () =>

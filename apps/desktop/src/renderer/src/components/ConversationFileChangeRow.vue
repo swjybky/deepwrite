@@ -171,6 +171,7 @@ function locate(): void {
     class="file-change-row"
     :class="{ 'is-open': open }"
     :data-file-change-key="row.key"
+    :data-file-change-status="row.status"
   >
     <div class="file-change-row-header">
       <button

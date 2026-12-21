@@ -228,4 +228,135 @@ describe("useProposalCoordinator lifecycle", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("resumes a deferred automatic edit after a workspace accepting lock clears", async () => {
+    const acceptingWorkspaceIds = ref(new Set<string>(["book-lock"]));
+    const readWritingContext = vi.fn(async () => ({
+      content: "新设定",
+      truncated: false
+    }));
+    const saveWritingContext = vi.fn(async () => ({
+      savedAt: "2026-01-01T00:00:02.000Z"
+    }));
+    let proposal: AgentEditProposal = {
+      id: "proposal-lock-recovery",
+      laneId: "proposal-lock-recovery",
+      generation: 1,
+      approvalMode: "auto-approve",
+      sourceBaseRevision: "v1:3:8b4d8e5f",
+      runId: "run-lock-recovery",
+      workspaceId: "book-lock",
+      stageId: "draft",
+      documentId: "writing-context:book-lock",
+      title: "写作上下文",
+      summary: "撞锁后唤醒测试",
+      status: "pending",
+      baseRevision: "v1:3:8b4d8e5f",
+      proposedRevision: "v1:3:12345678",
+      proposedText: "新设定",
+      toolCallIds: ["tool-lock"],
+      additions: 1,
+      deletions: 1,
+      hunks: [],
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      writingContextTarget: {
+        bookId: "book-lock"
+      }
+    };
+    const conversation = {
+      sessionId: ref("session-lock"),
+      isBusy: ref(false),
+      messages: ref([{ editProposals: [proposal] }]),
+      getEditProposal: vi.fn((runId: string, proposalId: string) =>
+        runId === proposal.runId && proposalId === proposal.id
+          ? proposal
+          : undefined
+      ),
+      listEditProposals: vi.fn((runId: string) =>
+        runId === proposal.runId ? [proposal] : []
+      ),
+      updateEditProposal: vi.fn(
+        (
+          runId: string,
+          proposalId: string,
+          patch: Partial<AgentEditProposal>
+        ) => {
+          if (runId !== proposal.runId || proposalId !== proposal.id) return;
+          proposal = { ...proposal, ...patch };
+        }
+      )
+    } as unknown as AgentConversationController;
+    const context = {
+      api: () => ({
+        catalog: { readWritingContext, saveWritingContext }
+      }),
+      notifications: {
+        error: vi.fn(),
+        info: vi.fn(),
+        success: vi.fn(),
+        warning: vi.fn()
+      },
+      catalog: {
+        snapshot: shallowRef({} as CatalogIndexSnapshot),
+        projection: shallowRef(null),
+        catalogBook: vi.fn(() => ({ id: "book-lock", bookType: "short" })),
+        findCatalogLibrary: vi.fn(),
+        loadSnapshot: vi.fn(async () => undefined),
+        applyAcceptedDocumentLocally: vi.fn(),
+        applyCreatedLibraryEntry: vi.fn(async () => undefined),
+        applySavedLibraryEntry: vi.fn(async () => undefined),
+        applyUpdatedLibrary: vi.fn(async () => undefined),
+        isConflict: vi.fn(() => false),
+        refreshBookAfterSave: vi.fn(async () => true)
+      },
+      editor: {
+        documents: shallowRef([]),
+        drafts: ref({}),
+        liveDocuments: computed(() => []),
+        selectedDraftFileKinds: ref({}),
+        selectedExpertSectionIds: ref({}),
+        acceptingWorkspaceIds,
+        savingDocumentIds: ref(new Set<string>()),
+        rememberWorkspaceMutationEvent: vi.fn(() => true),
+        setDocumentAccepting: vi.fn(),
+        setWorkspaceAccepting: vi.fn()
+      },
+      conversations: {
+        active: computed(() => conversation),
+        activeLong: computed(() => null),
+        byKey: new Map(),
+        all: () => [conversation],
+        legacyDraftSectionKeys: vi.fn(() => []),
+        forLongProposal: vi.fn()
+      },
+      longWorkspace: {
+        activeBookId: ref(null),
+        books: shallowRef([]),
+        refreshWorkspaceAfterProposal: vi.fn(async () => true),
+        saveActiveEditorChanges: vi.fn(async () => true)
+      },
+      navigation: {
+        selectedResourceId: ref(""),
+        activeCreationResourceId: ref(""),
+        rightCollapsed: ref(false)
+      }
+    } as unknown as ProposalCoordinatorContext;
+    const coordinator = useProposalCoordinator(context);
+    try {
+      coordinator.resumeRecoveredAutomaticAgentEdits();
+      await coordinator.drain();
+      expect(proposal.status).toBe("pending");
+      expect(readWritingContext).not.toHaveBeenCalled();
+
+      acceptingWorkspaceIds.value = new Set();
+      coordinator.scheduleQueuedAgentEdits((queued) => queued.automatic);
+      await coordinator.drain();
+
+      expect(readWritingContext).toHaveBeenCalledTimes(1);
+      expect(proposal.status).toBe("accepted");
+    } finally {
+      await coordinator.dispose();
+    }
+  });
 });

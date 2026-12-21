@@ -71,6 +71,8 @@ export interface UseAgentConversationOptions {
   storage?: ConversationStorage;
   onPersistenceError?: () => void;
   onContextWarning?: (message: string) => void;
+  onRunFinished?: (runId: string) => void;
+  onRecoverAutomaticEdits?: () => void | Promise<void>;
 }
 export interface OfficialAgentQueueState {
   runId: string;

@@ -125,14 +125,17 @@ describe("conversation file change summary", () => {
       detectedAt: "2026-10-28T01:00:00.000Z",
       currentRevision: "v1:1:0"
     };
-    const summary = fileChangeSummary([
-      edit(lane("review", 1)),
-      edit(lane("autosave", 1, { approvalMode: "auto-approve" })),
-      edit(lane("edited", 1, { staleBase: stale })),
-      edit(lane("failed", 1, { status: "error" })),
-      edit(lane("saving", 1, { status: "accepting" })),
-      edit(lane("rejected", 1, { status: "rejected" }))
-    ]);
+    const summary = fileChangeSummary(
+      [
+        edit(lane("review", 1)),
+        edit(lane("autosave", 1, { approvalMode: "auto-approve" })),
+        edit(lane("edited", 1, { staleBase: stale })),
+        edit(lane("failed", 1, { status: "error" })),
+        edit(lane("saving", 1, { status: "accepting" })),
+        edit(lane("rejected", 1, { status: "rejected" }))
+      ],
+      "streaming"
+    );
     expect(summary.rows.map(({ status, danger }) => [status, danger])).toEqual([
       ["action", false],
       ["progress", false],
@@ -142,6 +145,30 @@ describe("conversation file change summary", () => {
       ["rejected", false]
     ]);
     expect(summary.danger).toBe(true);
+  });
+
+  it("treats a pending auto-approve proposal on a completed turn as an uncollapsed action", () => {
+    const settled = Array.from({ length: 10 }, (_, index) =>
+      edit(
+        lane(`file_${index}`, 1, {
+          status: "accepted",
+          approvalMode: "auto-approve"
+        })
+      )
+    );
+    const stuck = edit(
+      lane("stuck_auto", 1, {
+        status: "pending",
+        approvalMode: "auto-approve"
+      })
+    );
+    const summary = fileChangeSummary([...settled, stuck], "completed");
+    expect(summary.rows.at(-1)).toMatchObject({
+      status: "action",
+      danger: false
+    });
+    expect(summary.counts.action).toBe(1);
+    expect(visibleFileChangeRows(summary, false)).toHaveLength(11);
   });
 
   it("reports restored edits as discarded and failed restores as actions", () => {

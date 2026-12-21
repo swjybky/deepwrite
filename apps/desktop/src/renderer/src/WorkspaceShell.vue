@@ -355,6 +355,26 @@ const {
   onUnexpectedError: (error) =>
     uiMessage.error(formatError(error, t("couldNotSaveEditorDraft")))
 });
+// Manual saves (Ctrl+S), disabled autosave, and cross-lane workspace writes
+// bypass the autosave coordinator's onIdle hook; wake deferred automatic edits
+// whenever a document or workspace save lock releases.
+watch(
+  () =>
+    [
+      savingDocumentIds.value.size,
+      acceptingAgentEditWorkspaceIds.value.size
+    ] as const,
+  ([nextSaving, nextAccepting], [prevSaving, prevAccepting]) => {
+    if (nextSaving >= prevSaving && nextAccepting >= prevAccepting) return;
+    if (
+      allConversations().some(
+        ({ hasPendingEditReview }) => hasPendingEditReview.value
+      )
+    ) {
+      scheduleQueuedAgentEdits((queued) => queued.automatic);
+    }
+  }
+);
 const {
   dispose: disposeGeneralSettings,
   drain: drainGeneralSettings,
@@ -556,6 +576,14 @@ const conversationRuntimeRegistry = useConversationRuntimeRegistryCoordinator({
       experimentalAntigravityEnabled: () =>
         generalSettings.value.experimentalAntigravity,
       onContextWarning: (message) => uiMessage.warning(message),
+      onRunFinished: (runId) => {
+        scheduleQueuedAgentEdits((queued) => queued.runId === runId);
+      },
+      onRecoverAutomaticEdits: async () => {
+        resumeRecoveredAutomaticAgentEditsIfNeeded();
+        scheduleQueuedAgentEdits((queued) => queued.automatic);
+        await drainProposalCoordinator();
+      },
       ...hooks
     }),
   resumeRecovered: (controllers) =>
@@ -2693,6 +2721,7 @@ const {
   stageLongDraftEditProposal,
   stageLongPlotDesignEditProposal,
   stageLongWorldbuildingEditProposal,
+  drain: drainProposalCoordinator,
   dispose: disposeProposalCoordinator
 } = useLazyProposalCoordinator({
   manualUi,

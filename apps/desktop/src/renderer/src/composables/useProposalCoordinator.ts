@@ -1407,7 +1407,9 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
           if (
             proposal.approvalMode !== "auto-approve" ||
             proposal.status !== "pending" ||
-            !canReviewAgentEditDuringRun(proposal)
+            proposal.staleBase !== undefined ||
+            (conversation.isBusy.value &&
+              !canReviewAgentEditDuringRun(proposal))
           ) {
             continue;
           }

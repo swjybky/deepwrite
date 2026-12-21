@@ -92,8 +92,7 @@ export function isAwaitingAutosave(
   return (
     proposal.status === "pending" &&
     proposal.approvalMode === "auto-approve" &&
-    messageStatus !== "error" &&
-    messageStatus !== "stopped"
+    messageStatus === "streaming"
   );
 }
 

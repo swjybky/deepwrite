@@ -124,6 +124,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   "update:draft": [value: string];
   send: [attachments: UserPromptAttachment[]];
+  reviewBlocked: [];
   stop: [];
   clearEditorReferences: [];
   removeEditorReference: [referenceId: string];
@@ -357,6 +358,7 @@ const sendBlockedText = computed(() =>
           : ""
 );
 function notifySendBlocked(): void {
+  if (blockedByReview.value) emit("reviewBlocked");
   if (sendBlockedText.value) uiMessage.warning(sendBlockedText.value);
 }
 const {

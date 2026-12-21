@@ -314,6 +314,10 @@ export default {
   },
   sendMessage: {
     acceptStalled: "Applying the change timed out. Try again.",
+    autoSaveStalled:
+      "Automatic saving timed out. Try again or review manually.",
+    reviewBlocksSendAfterRecovery:
+      "{count} edit proposal(s) still need review before you can send.",
     messageExceedsContextBudget:
       "The message and attachments need about {used} tokens, above the available {limit} tokens. A 10% reserve is kept within your {budget}-token compaction budget. Shorten the content or adjust the setting.",
     messageTooLong:

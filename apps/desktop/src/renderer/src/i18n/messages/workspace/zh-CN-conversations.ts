@@ -298,6 +298,9 @@ export default {
   },
   sendMessage: {
     acceptStalled: "接受修改超时，请重试。",
+    autoSaveStalled: "自动保存等待超时，请重试或手动处理。",
+    reviewBlocksSendAfterRecovery:
+      "还有 {count} 条修改提案未处理，处理后才能发送。",
     messageExceedsContextBudget:
       "消息和附件约 {used} token，超过当前可用的 {limit} token。已按压缩上下文上限 {budget} token 预留 10% 余量，请缩短内容或调整设置。",
     messageTooLong:
