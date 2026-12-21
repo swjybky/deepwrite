@@ -31,6 +31,7 @@ import { readLocalAgentContext } from "./local-agent-context";
 import type { LocalSdkRun } from "./local-agent-sdk";
 import type { UtilityCommandHandlerContext } from "./runtime";
 import { inspectCodex, runCodex } from "./local-codex";
+import { UNIDENTIFIED_CODEX_MEMBER } from "./local-codex-config";
 
 type Broker = Pick<PiAgentRuntimeAdapter, "waitForUserInput">;
 type Events = ReturnType<typeof createAntigravityEvents>;
@@ -308,11 +309,20 @@ async function execute(
       memberStarted: (id, nativeName, task) =>
         events.bindSubagentConversation(id, id, {
           typeName: nativeName,
+          ...(nativeName === UNIDENTIFIED_CODEX_MEMBER
+            ? { role: english ? "Unidentified role" : "未识别岗位" }
+            : {}),
           prompt: task
         }),
       memberMessage: (id, delta) => events.subagentMessage(id, delta),
       memberCompleted: (id, summary, status) =>
-        events.subagentCompleted(id, { status, summary }),
+        events.subagentCompleted(id, {
+          status,
+          summary,
+          ...(status !== "completed" && summary
+            ? { errorMessage: summary }
+            : {})
+        }),
       usage: (inputTokens, outputTokens) => {
         usage = {
           inputTokens: inputTokens + (usage?.inputTokens ?? 0),

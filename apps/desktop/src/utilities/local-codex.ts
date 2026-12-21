@@ -14,7 +14,9 @@ import type {
 import {
   codexBridgeConfig,
   codexFlags,
+  formatCodexMemberMapping,
   removeCodexAgentRoles,
+  UNIDENTIFIED_CODEX_MEMBER,
   writeCodexAgentRoles,
   writeCodexCatalog
 } from "./local-codex-config";
@@ -24,6 +26,7 @@ import {
   verifyCodexRun
 } from "./local-codex-probe";
 import { CodexProbeError } from "./local-codex-server";
+import { resolveCodexChildRole } from "./local-codex-threads";
 
 export async function inspectCodex(
   ctx: LocalSdkContext
@@ -39,33 +42,33 @@ export async function inspectCodex(
   }
 }
 
+interface TrackedCodexChild {
+  nativeName: string;
+  runId: string;
+  round: number;
+  status: "running" | "completed" | "error" | "aborted";
+  lastMessage: string | undefined;
+  previousRoundMessage: string | undefined;
+  awaitingFollowupStart: boolean;
+}
+
+const FOLLOWUP_DISPATCH_TOOLS = new Set<CollabToolCallItem["tool"]>([
+  "followup_task",
+  "send_message",
+  "send_input"
+]);
+
 async function consumeCodexEvents(
   run: LocalSdkRun,
+  codexHome: string,
   server: string,
   events: AsyncIterable<ThreadEvent>
 ) {
   let completed = false;
+  let rootThreadId: string | undefined;
   const pending = new Set<string>();
   const messages = new Set<string>();
-  const subagents = new Map<
-    string,
-    { nativeName: string; lastMessage?: string; completed: boolean }
-  >();
-  let fallbackRole = 0;
-
-  const roleForTask = (task: string | null) => {
-    const normalized = task?.toLowerCase() ?? "";
-    const direct = run.members.find(
-      (member) =>
-        normalized.includes(member.nativeName.toLowerCase()) ||
-        (Boolean(member.description.trim()) &&
-          normalized.includes(member.description.toLowerCase()))
-    );
-    if (direct) return direct;
-    const role = run.members[fallbackRole % Math.max(run.members.length, 1)];
-    fallbackRole += 1;
-    return role;
-  };
+  const subagents = new Map<string, TrackedCodexChild>();
 
   const status = (
     value: string | undefined
@@ -77,45 +80,109 @@ async function consumeCodexEvents(
   };
 
   const messageFor = (item: CollabToolCallItem, childId: string) => {
-    const state = item.agents_states[childId];
-    return (
-      state?.message?.trim() ||
-      (item.tool === "send_message" || item.tool === "followup_task"
-        ? item.prompt?.trim()
-        : undefined)
-    );
+    const message = item.agents_states[childId]?.message?.trim();
+    return message || undefined;
   };
 
-  const syncSubagents = (item: CollabToolCallItem) => {
-    const childIds = item.receiver_thread_ids;
-    for (const childId of childIds) {
+  const expectedParentsFor = (senderThreadId: string | undefined) => {
+    const parents = new Set<string>();
+    if (rootThreadId) {
+      parents.add(rootThreadId);
+      for (const childId of subagents.keys()) parents.add(childId);
+    } else if (senderThreadId) {
+      parents.add(senderThreadId);
+    }
+    return parents;
+  };
+
+  const syncSubagents = async (item: CollabToolCallItem) => {
+    if (item.tool === "list_agents") return;
+    const isFollowup = FOLLOWUP_DISPATCH_TOOLS.has(item.tool);
+    const failedCall =
+      item.status === "failed" || item.status === "interrupted";
+    for (const childId of item.receiver_thread_ids) {
       if (!childId) continue;
+      const rawStateStatus = item.agents_states[childId]?.status;
+      const childStatus = status(rawStateStatus);
+      const message = messageFor(item, childId);
       let tracked = subagents.get(childId);
       if (!tracked) {
-        const role = roleForTask(item.prompt);
-        const nativeName = role?.nativeName ?? childId;
-        tracked = { nativeName, completed: false };
+        const resolvedRole = await resolveCodexChildRole({
+          ctx: run,
+          codexHome,
+          childId,
+          expectedParentIds: expectedParentsFor(item.sender_thread_id),
+          expectedCwd: run.cwd,
+          members: run.members,
+          prompt: item.prompt
+        });
+        const nativeName = resolvedRole ?? UNIDENTIFIED_CODEX_MEMBER;
+        tracked = {
+          nativeName,
+          runId: childId,
+          round: 1,
+          status: "running",
+          lastMessage: undefined,
+          previousRoundMessage: undefined,
+          awaitingFollowupStart: false
+        };
         subagents.set(childId, tracked);
         run.memberStarted?.(
-          childId,
+          tracked.runId,
           nativeName,
-          item.prompt?.trim() || nativeName
+          item.prompt?.trim() ?? ""
+        );
+      } else if (
+        tracked.status !== "running" &&
+        (isFollowup ||
+          (item.tool === "wait" &&
+            (rawStateStatus === "running" ||
+              rawStateStatus === "pending_init" ||
+              (Boolean(message) && message !== tracked.lastMessage))))
+      ) {
+        tracked.round += 1;
+        tracked.runId = `${childId}#${tracked.round}`;
+        tracked.previousRoundMessage = tracked.lastMessage;
+        tracked.lastMessage = undefined;
+        tracked.status = "running";
+        tracked.awaitingFollowupStart = isFollowup;
+        run.memberStarted?.(
+          tracked.runId,
+          tracked.nativeName,
+          item.prompt?.trim() ?? ""
         );
       }
-      const message = messageFor(item, childId);
+
+      if (tracked.status !== "running") continue;
+
+      if (rawStateStatus === "running" || rawStateStatus === "pending_init") {
+        tracked.awaitingFollowupStart = false;
+      }
+
+      // During a follow-up dispatch call, Codex may briefly snapshot the child's
+      // completed status and reply from the previous round before the new turn starts.
+      const staleFollowupSnapshot =
+        isFollowup &&
+        tracked.awaitingFollowupStart &&
+        childStatus === "completed" &&
+        (item.status === "in_progress" ||
+          !message ||
+          message === tracked.previousRoundMessage);
+      if (staleFollowupSnapshot) continue;
+
       if (message && message !== tracked.lastMessage) {
         tracked.lastMessage = message;
-        run.memberMessage?.(childId, message);
+        run.memberMessage?.(tracked.runId, message);
       }
-      const childStatus = status(item.agents_states[childId]?.status);
-      const failedCall =
-        item.status === "failed" || item.status === "interrupted";
-      if (!tracked.completed && (childStatus || failedCall)) {
-        tracked.completed = true;
+      if (childStatus || failedCall) {
+        const finalStatus =
+          childStatus ?? (item.status === "interrupted" ? "aborted" : "error");
+        tracked.status = finalStatus;
+        tracked.awaitingFollowupStart = false;
         run.memberCompleted?.(
-          childId,
+          tracked.runId,
           message || (failedCall ? "Codex 子智能体调用失败。" : ""),
-          childStatus ?? (item.status === "interrupted" ? "aborted" : "error")
+          finalStatus
         );
       }
     }
@@ -124,72 +191,106 @@ async function consumeCodexEvents(
   const syncSubagentActivity = (
     item: Extract<ThreadItem, { type: "sub_agent_activity" }>
   ) => {
-    const tracked = subagents.get(item.id);
-    if (!tracked || tracked.completed) return;
+    const threadId =
+      "agent_thread_id" in item && typeof item.agent_thread_id === "string"
+        ? item.agent_thread_id
+        : item.id;
+    const tracked = subagents.get(threadId);
+    if (!tracked || tracked.status !== "running") return;
+    if (item.kind === "interacted") {
+      tracked.awaitingFollowupStart = false;
+      return;
+    }
     if (item.kind === "completed" || item.kind === "interrupted") {
-      tracked.completed = true;
+      const finalStatus = item.kind === "completed" ? "completed" : "aborted";
+      tracked.status = finalStatus;
+      tracked.awaitingFollowupStart = false;
       run.memberCompleted?.(
-        item.id,
+        tracked.runId,
         tracked.lastMessage ?? "",
-        item.kind === "completed" ? "completed" : "aborted"
+        finalStatus
       );
     }
   };
 
-  for await (const event of events) {
-    run.signal.throwIfAborted();
-    switch (event.type) {
-      case "thread.started":
-      case "turn.started":
-        break;
-      case "turn.completed":
-        run.usage(event.usage.input_tokens, event.usage.output_tokens);
-        completed = true;
-        break;
-      case "item.started":
-      case "item.updated":
-      case "item.completed": {
-        const { item } = event;
-        switch (item.type) {
-          case "agent_message":
-            // The SDK emits replaceable snapshots. Only a completed item is
-            // safe to append to the host's delta stream.
-            if (event.type === "item.completed" && !messages.has(item.id)) {
-              messages.add(item.id);
-              if (item.phase !== "commentary") run.text(item.text);
-            }
-            break;
-          case "mcp_tool_call":
-            if (
-              item.server !== server ||
-              !run.tools.some((tool) => tool.name === item.tool) ||
-              item.error ||
-              item.status === "failed"
-            )
-              throw new Error("Codex tool failed.");
-            if (event.type === "item.completed" && item.status === "completed")
-              pending.delete(item.id);
-            else pending.add(item.id);
-            break;
-          case "collab_tool_call":
-            syncSubagents(item);
-            break;
-          case "sub_agent_activity":
-            syncSubagentActivity(item);
-            break;
-          case "todo_list":
-          case "reasoning":
-          case "error": // Non-fatal CLI notices. Stream errors and turn.failed are fatal.
-            break;
-          default:
-            // Keep forward-compatible item variants from aborting the root
-            // turn. Known native subagent items are handled above.
-            break;
+  try {
+    for await (const event of events) {
+      run.signal.throwIfAborted();
+      switch (event.type) {
+        case "thread.started":
+          rootThreadId = event.thread_id;
+          break;
+        case "turn.started":
+          break;
+        case "turn.completed":
+          run.usage(event.usage.input_tokens, event.usage.output_tokens);
+          completed = true;
+          break;
+        case "item.started":
+        case "item.updated":
+        case "item.completed": {
+          const { item } = event;
+          switch (item.type) {
+            case "agent_message":
+              // The SDK emits replaceable snapshots. Only a completed item is
+              // safe to append to the host's delta stream.
+              if (event.type === "item.completed" && !messages.has(item.id)) {
+                messages.add(item.id);
+                if (item.phase !== "commentary") run.text(item.text);
+              }
+              break;
+            case "mcp_tool_call":
+              if (
+                item.server !== server ||
+                !run.tools.some((tool) => tool.name === item.tool) ||
+                item.error ||
+                item.status === "failed"
+              )
+                throw new Error("Codex tool failed.");
+              if (
+                event.type === "item.completed" &&
+                item.status === "completed"
+              )
+                pending.delete(item.id);
+              else pending.add(item.id);
+              break;
+            case "collab_tool_call":
+              await syncSubagents(item);
+              break;
+            case "sub_agent_activity":
+              syncSubagentActivity(item);
+              break;
+            case "todo_list":
+            case "reasoning":
+            case "error": // Non-fatal CLI notices. Stream errors and turn.failed are fatal.
+              break;
+            default:
+              // Keep forward-compatible item variants from aborting the root
+              // turn. Known native subagent items are handled above.
+              break;
+          }
+          break;
         }
-        break;
+        default:
+          throw new Error("Codex stream failed.");
       }
-      default:
-        throw new Error("Codex stream failed.");
+    }
+  } finally {
+    const turnFailed = !completed || pending.size > 0;
+    for (const tracked of subagents.values()) {
+      if (tracked.status !== "running") continue;
+      const finalStatus = run.signal.aborted
+        ? "aborted"
+        : turnFailed
+          ? "error"
+          : "aborted";
+      const summary = run.signal.aborted
+        ? (tracked.lastMessage ?? "")
+        : turnFailed
+          ? tracked.lastMessage || "Codex 本轮运行异常中断，子成员未完成。"
+          : tracked.lastMessage || "Codex 主智能体在子成员完成前结束了本轮。";
+      tracked.status = finalStatus;
+      run.memberCompleted?.(tracked.runId, summary, finalStatus);
     }
   }
   if (!completed || pending.size) throw new Error("Incomplete Codex turn.");
@@ -199,6 +300,7 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
   const controller = new AbortController();
   let bridge: Awaited<ReturnType<typeof openAntigravityMcp>> | undefined;
   let catalog: string | undefined;
+  let rolesDirectory: string | undefined;
   let accepting = false;
   const stop = () => {
     accepting = false;
@@ -219,7 +321,8 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
       throw new Error("Codex account, model or configuration changed.");
     if (!run.env.CODEX_HOME)
       throw new Error("Codex isolated home is unavailable.");
-    await writeCodexAgentRoles(run.env.CODEX_HOME, run.members);
+    const roles = await writeCodexAgentRoles(run.tmp, run.members);
+    rolesDirectory = roles.directory;
     catalog = await writeCodexCatalog(run.tmp, model);
     const serverName = `deepwrite_${randomBytes(8).toString("hex")}`;
     if (run.tools.length) {
@@ -238,6 +341,7 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
     const config = {
       ...base,
       model_catalog_json: catalog,
+      ...roles.overrides,
       ...(bridge ? codexBridgeConfig(run, serverName, bridge) : {}),
       model: run.model,
       ...(effort ? { model_reasoning_effort: effort } : {})
@@ -260,11 +364,12 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
       webSearchMode: "disabled"
     });
     accepting = true;
+    const roleMapping = formatCodexMemberMapping(run.members);
     const { events } = await thread.runStreamed(
-      [run.rules, run.prompt].filter(Boolean).join("\n\n"),
+      [run.rules, roleMapping, run.prompt].filter(Boolean).join("\n\n"),
       { signal: controller.signal }
     );
-    await consumeCodexEvents(run, serverName, events);
+    await consumeCodexEvents(run, run.env.CODEX_HOME, serverName, events);
   } catch {
     run.signal.throwIfAborted();
     // SDK exceptions can include command output, configuration or model input.
@@ -275,7 +380,7 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
     // return. Aborting that disposed child would emit an unhandled AbortError.
     accepting = false;
     await bridge?.close();
-    if (run.env.CODEX_HOME) await removeCodexAgentRoles(run.env.CODEX_HOME);
+    await removeCodexAgentRoles(rolesDirectory);
     if (catalog) await unlink(catalog).catch(() => undefined);
   }
 }

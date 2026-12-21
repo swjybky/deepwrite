@@ -1,10 +1,9 @@
 /** Offline app-server / exec peer for the real TypeScript SDK. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
-import { DatabaseSync } from "node:sqlite";
 
 const home = process.env.CODEX_HOME!;
 const scenario = process.env.SCENARIO;
@@ -139,6 +138,19 @@ async function appServer() {
           }
         });
         break;
+      case "thread/read": {
+        const storePath = join(home, "threads-fixture.json");
+        const threads = existsSync(storePath)
+          ? (JSON.parse(readFileSync(storePath, "utf8")) as Record<
+              string,
+              unknown
+            >)
+          : {};
+        const thread = threads[String(params.threadId)];
+        if (thread) send({ id, result: { thread } });
+        else send({ id, error: { code: -32602, message: "Thread not found" } });
+        break;
+      }
       default:
         assert.fail("Unexpected app-server request");
     }
@@ -250,42 +262,27 @@ async function execute() {
   if (scenario === "native-subagent-chinese-roles") {
     const rootThread = "root-thread-zh";
     send({ type: "thread.started", thread_id: rootThread });
-    const db = new DatabaseSync(join(home, "state_5.sqlite"));
-    db.exec(`
-      CREATE TABLE threads (
-        id TEXT PRIMARY KEY,
-        rollout_path TEXT NOT NULL,
-        source TEXT NOT NULL,
-        cwd TEXT NOT NULL,
-        agent_role TEXT
-      );
-      CREATE TABLE thread_spawn_edges (
-        parent_thread_id TEXT NOT NULL,
-        child_thread_id TEXT NOT NULL PRIMARY KEY,
-        status TEXT NOT NULL
-      );
-    `);
-    db.prepare(
-      "INSERT INTO threads (id, rollout_path, source, cwd, agent_role) VALUES (?, ?, ?, ?, ?)"
-    ).run(
-      "child-design",
-      "",
+    writeFileSync(join(home, "state_5.sqlite"), "");
+    writeFileSync(
+      join(home, "threads-fixture.json"),
       JSON.stringify({
-        subagent: {
-          thread_spawn: {
-            parent_thread_id: rootThread,
-            depth: 1,
-            agent_role: "entry-222222222222"
+        "child-design": {
+          id: "child-design",
+          parentThreadId: rootThread,
+          cwd: execCwd,
+          agentRole: "entry-222222222222",
+          source: {
+            subAgent: {
+              thread_spawn: {
+                parent_thread_id: rootThread,
+                depth: 1,
+                agent_role: "entry-222222222222"
+              }
+            }
           }
         }
-      }),
-      execCwd,
-      "entry-222222222222"
+      })
     );
-    db.prepare(
-      "INSERT INTO thread_spawn_edges (parent_thread_id, child_thread_id, status) VALUES (?, ?, ?)"
-    ).run(rootThread, "child-design", "running");
-    db.close();
 
     const sessionDir = join(home, "sessions", "2026", "12", "20");
     mkdirSync(sessionDir, { recursive: true });
@@ -370,56 +367,42 @@ async function execute() {
   if (scenario === "native-subagent-unverified-role") {
     const rootThread = "root-thread-unverified";
     send({ type: "thread.started", thread_id: rootThread });
-    const db = new DatabaseSync(join(home, "state_5.sqlite"));
-    db.exec(`
-      CREATE TABLE threads (
-        id TEXT PRIMARY KEY,
-        rollout_path TEXT NOT NULL,
-        source TEXT NOT NULL,
-        cwd TEXT NOT NULL,
-        agent_role TEXT
-      );
-      CREATE TABLE thread_spawn_edges (
-        parent_thread_id TEXT NOT NULL,
-        child_thread_id TEXT NOT NULL PRIMARY KEY,
-        status TEXT NOT NULL
-      );
-    `);
-    db.prepare(
-      "INSERT INTO threads (id, rollout_path, source, cwd, agent_role) VALUES (?, ?, ?, ?, ?)"
-    ).run(
-      "child-wrong-parent",
-      "",
+    writeFileSync(join(home, "state_5.sqlite"), "");
+    writeFileSync(
+      join(home, "threads-fixture.json"),
       JSON.stringify({
-        subagent: {
-          thread_spawn: {
-            parent_thread_id: "foreign-root",
-            depth: 1,
-            agent_role: "entry-222222222222"
+        "child-wrong-parent": {
+          id: "child-wrong-parent",
+          parentThreadId: "foreign-root",
+          cwd: execCwd,
+          agentRole: "entry-222222222222",
+          source: {
+            subAgent: {
+              thread_spawn: {
+                parent_thread_id: "foreign-root",
+                depth: 1,
+                agent_role: "entry-222222222222"
+              }
+            }
+          }
+        },
+        "child-wrong-cwd": {
+          id: "child-wrong-cwd",
+          parentThreadId: rootThread,
+          cwd: join(execCwd, "other-work"),
+          agentRole: "entry-333333333333",
+          source: {
+            subAgent: {
+              thread_spawn: {
+                parent_thread_id: rootThread,
+                depth: 1,
+                agent_role: "entry-333333333333"
+              }
+            }
           }
         }
-      }),
-      execCwd,
-      "entry-222222222222"
+      })
     );
-    db.prepare(
-      "INSERT INTO threads (id, rollout_path, source, cwd, agent_role) VALUES (?, ?, ?, ?, ?)"
-    ).run(
-      "child-wrong-cwd",
-      "",
-      JSON.stringify({
-        subagent: {
-          thread_spawn: {
-            parent_thread_id: rootThread,
-            depth: 1,
-            agent_role: "entry-333333333333"
-          }
-        }
-      }),
-      join(execCwd, "other-work"),
-      "entry-333333333333"
-    );
-    db.close();
 
     for (const [id, child, prompt] of [
       ["u1", "child-wrong-parent", null],

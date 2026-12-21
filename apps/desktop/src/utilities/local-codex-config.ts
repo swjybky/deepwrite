@@ -1,13 +1,5 @@
 import { randomBytes } from "node:crypto";
-import {
-  lstat,
-  mkdir,
-  readdir,
-  realpath,
-  rmdir,
-  unlink,
-  writeFile
-} from "node:fs/promises";
+import { lstat, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { MAIN_AGENT_ONLY_TOOL_NAMES } from "@deepwrite/contracts";
 import { record } from "./antigravity-permission";
@@ -77,12 +69,42 @@ export const restrictedConfig: Overrides = {
 
 type CodexRole = LocalSdkRun["members"][number];
 
+export const UNIDENTIFIED_CODEX_MEMBER = "unidentified_codex_role";
+
+const reservedAgentKeys = new Set([
+  "enabled",
+  "max_depth",
+  "max_threads",
+  "max_concurrent_threads_per_session",
+  "default_subagent_model",
+  "default_subagent_reasoning_effort",
+  "job_max_runtime_seconds",
+  "interrupt_message",
+  UNIDENTIFIED_CODEX_MEMBER
+]);
+
 function tomlString(value: string) {
   return JSON.stringify(value);
 }
 
-function roleFile(member: CodexRole) {
-  const description = member.description.trim() || member.nativeName;
+export function codexMemberDisplayName(member: CodexRole) {
+  const display = member.description.split(" — ")[0]?.trim();
+  return display || member.nativeName;
+}
+
+export function formatCodexMemberMapping(members: readonly CodexRole[]) {
+  if (!members.length) return "";
+  const lines = members.map(
+    (member) =>
+      `- ${JSON.stringify(codexMemberDisplayName(member))} -> ${member.nativeName}`
+  );
+  return [
+    "Native Codex subagent roles (when delegating by display name or #mention, always pass the exact agent_type on the right):",
+    ...lines
+  ].join("\n");
+}
+
+function roleConfigFile(member: CodexRole) {
   const instructions = [
     "You are a DeepWrite team member.",
     "Complete the task assigned by the parent Codex agent and return the result to that agent.",
@@ -98,49 +120,51 @@ function roleFile(member: CodexRole) {
   ]
     .filter(Boolean)
     .join("\n\n");
-  return [
-    `name = ${tomlString(member.nativeName)}`,
-    `description = ${tomlString(description)}`,
-    `developer_instructions = ${tomlString(instructions)}`,
-    ""
-  ].join("\n");
+  return `developer_instructions = ${tomlString(instructions)}\n`;
 }
 
-/** Write the per-run native Codex roles in the isolated Codex home. */
+/**
+ * Write per-run native Codex role overlays in an isolated temp directory and
+ * return `--config` overrides so concurrent runs never share `CODEX_HOME/agents`.
+ */
 export async function writeCodexAgentRoles(
-  home: string,
+  tmp: string,
   members: readonly CodexRole[]
-) {
-  const directory = join(home, "agents");
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    if (entry.isFile() && entry.name.endsWith(".toml"))
-      await unlink(join(directory, entry.name));
-  }
+): Promise<{ directory?: string; overrides: Overrides }> {
+  if (!members.length) return { overrides: {} };
+  const seen = new Set<string>();
   for (const member of members) {
-    if (!bareName.test(member.nativeName))
+    if (
+      !bareName.test(member.nativeName) ||
+      reservedAgentKeys.has(member.nativeName) ||
+      seen.has(member.nativeName)
+    )
       throw new Error("Invalid Codex agent role name.");
-    await writeFile(
-      join(directory, `${member.nativeName}.toml`),
-      roleFile(member),
-      {
+    seen.add(member.nativeName);
+  }
+  const directory = await realpath(await mkdtemp(join(tmp, "dw-codex-roles-")));
+  const overrides: Overrides = {};
+  try {
+    for (const member of members) {
+      const description = member.description.trim() || member.nativeName;
+      const filePath = join(directory, `${member.nativeName}.toml`);
+      await writeFile(filePath, roleConfigFile(member), {
         flag: "wx",
         mode: 0o600
-      }
-    );
+      });
+      overrides[`agents.${member.nativeName}.description`] = description;
+      overrides[`agents.${member.nativeName}.config_file`] = filePath;
+    }
+    return { directory, overrides };
+  } catch (error) {
+    await removeCodexAgentRoles(directory);
+    throw error;
   }
-  return directory;
 }
 
-export async function removeCodexAgentRoles(home: string) {
-  const directory = join(home, "agents");
-  for (const entry of await readdir(directory, { withFileTypes: true }).catch(
-    () => []
-  )) {
-    if (entry.isFile() && entry.name.endsWith(".toml"))
-      await unlink(join(directory, entry.name)).catch(() => undefined);
-  }
-  await rmdir(directory).catch(() => undefined);
+export async function removeCodexAgentRoles(directory?: string) {
+  if (!directory) return;
+  await rm(directory, { recursive: true, force: true }).catch(() => undefined);
 }
 
 export function codexFlags(config: Overrides) {

@@ -1,0 +1,325 @@
+import { lstat, open, readdir, realpath } from "node:fs/promises";
+import { join, resolve, sep } from "node:path";
+import { escapeRegExp } from "@deepwrite/shared";
+import { record } from "./antigravity-permission";
+import type { LocalSdkContext, LocalSdkRun } from "./local-agent-sdk";
+import {
+  codexFlags,
+  codexMemberDisplayName,
+  restrictedConfig
+} from "./local-codex-config";
+import { withCodexServer } from "./local-codex-server";
+
+type CodexRole = LocalSdkRun["members"][number];
+
+interface ChildThreadMetadata {
+  cwd?: string;
+  parentThreadId?: string;
+  agentRole?: string;
+}
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function parseThreadSpawn(source: unknown): {
+  parentThreadId?: string;
+  agentRole?: string;
+} {
+  let parsed = source;
+  if (typeof parsed === "string") {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      return {};
+    }
+  }
+  const root = record(parsed);
+  const subagent = record(root.subagent ?? root.subAgent);
+  const spawn = record(subagent.thread_spawn ?? subagent.threadSpawn);
+  const parentThreadId = stringValue(
+    spawn.parent_thread_id ?? spawn.parentThreadId
+  );
+  const agentRole = stringValue(spawn.agent_role ?? spawn.agentRole);
+  return {
+    ...(parentThreadId ? { parentThreadId } : {}),
+    ...(agentRole ? { agentRole } : {})
+  };
+}
+
+async function normalizePath(path: string): Promise<string> {
+  const resolved = await realpath(path).catch(() => resolve(path));
+  const trimmed =
+    resolved.length > 1 && resolved.endsWith(sep)
+      ? resolved.slice(0, -1)
+      : resolved;
+  return process.platform === "win32" ? trimmed.toLowerCase() : trimmed;
+}
+
+async function readFirstLine(filePath: string): Promise<string | undefined> {
+  const stat = await lstat(filePath).catch(() => undefined);
+  if (!stat?.isFile() || stat.isSymbolicLink()) return undefined;
+  const handle = await open(filePath, "r").catch(() => undefined);
+  if (!handle) return undefined;
+  try {
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    if (bytesRead <= 0) return undefined;
+    const text = buffer.subarray(0, bytesRead).toString("utf8");
+    const newline = text.indexOf("\n");
+    return (newline >= 0 ? text.slice(0, newline) : text).trim();
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
+}
+
+async function readRolloutMeta(
+  filePath: string,
+  childId: string
+): Promise<ChildThreadMetadata | undefined> {
+  const line = await readFirstLine(filePath);
+  if (!line) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+  const entry = record(parsed);
+  if (entry.type !== "session_meta") return undefined;
+  const payload = record(entry.payload);
+  if (stringValue(payload.id) !== childId) return undefined;
+  const spawn = parseThreadSpawn(payload.source);
+  const cwd = stringValue(payload.cwd);
+  const agentRole = stringValue(payload.agent_role) ?? spawn.agentRole;
+  const parentThreadId =
+    stringValue(payload.parent_thread_id) ?? spawn.parentThreadId;
+  return {
+    ...(cwd ? { cwd } : {}),
+    ...(parentThreadId ? { parentThreadId } : {}),
+    ...(agentRole ? { agentRole } : {})
+  };
+}
+
+async function findRolloutFile(
+  root: string,
+  childId: string,
+  depth = 0
+): Promise<string | undefined> {
+  if (depth > 4) return undefined;
+  const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
+  const suffix = `${childId}.jsonl`;
+  const dirs: string[] = [];
+  for (const entry of entries) {
+    if (entry.isSymbolicLink()) continue;
+    if (entry.isFile() && entry.name.endsWith(suffix)) {
+      if (entry.name === suffix || entry.name.endsWith(`-${suffix}`))
+        return join(root, entry.name);
+    } else if (entry.isDirectory()) {
+      dirs.push(entry.name);
+    }
+  }
+  dirs.sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+  for (const dir of dirs) {
+    const found = await findRolloutFile(join(root, dir), childId, depth + 1);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+async function hasStateDatabase(codexHome: string): Promise<boolean> {
+  const entries = await readdir(codexHome, { withFileTypes: true }).catch(
+    () => []
+  );
+  return entries.some(
+    (entry) =>
+      entry.isFile() &&
+      !entry.isSymbolicLink() &&
+      /^state_\d+\.sqlite$/u.test(entry.name)
+  );
+}
+
+async function readThreadViaAppServer(
+  ctx: LocalSdkContext,
+  childId: string
+): Promise<ChildThreadMetadata | undefined> {
+  try {
+    const response = await withCodexServer(
+      ctx,
+      codexFlags(restrictedConfig),
+      (server) =>
+        server.request("thread/read", {
+          threadId: childId,
+          includeTurns: false
+        })
+    );
+    const thread = record(response.thread);
+    if (stringValue(thread.id) !== childId) return undefined;
+    const spawn = parseThreadSpawn(thread.source);
+    const cwd = stringValue(thread.cwd);
+    const parentThreadId =
+      stringValue(thread.parentThreadId) ?? spawn.parentThreadId;
+    const agentRole = stringValue(thread.agentRole) ?? spawn.agentRole;
+    return {
+      ...(cwd ? { cwd } : {}),
+      ...(parentThreadId ? { parentThreadId } : {}),
+      ...(agentRole ? { agentRole } : {})
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+async function readNativeChildThreadMeta(
+  ctx: LocalSdkContext,
+  codexHome: string,
+  childId: string
+): Promise<{
+  hasPersistence: boolean;
+  meta?: ChildThreadMetadata;
+}> {
+  const sessionsDir = join(codexHome, "sessions");
+  const hasSessions = (
+    await lstat(sessionsDir).catch(() => undefined)
+  )?.isDirectory();
+  const hasState = await hasStateDatabase(codexHome);
+  const hasPersistence = Boolean(hasSessions) || hasState;
+  if (!hasPersistence) return { hasPersistence: false };
+
+  let meta: ChildThreadMetadata | undefined;
+  if (hasSessions) {
+    const rolloutFile = await findRolloutFile(sessionsDir, childId);
+    if (rolloutFile) meta = await readRolloutMeta(rolloutFile, childId);
+  }
+  if (
+    hasState &&
+    (!meta || !meta.agentRole || !meta.parentThreadId || !meta.cwd)
+  ) {
+    const rpcMeta = await readThreadViaAppServer(ctx, childId);
+    if (rpcMeta) {
+      meta = {
+        ...rpcMeta,
+        ...meta,
+        ...(meta?.agentRole
+          ? { agentRole: meta.agentRole }
+          : rpcMeta.agentRole
+            ? { agentRole: rpcMeta.agentRole }
+            : {}),
+        ...(meta?.parentThreadId
+          ? { parentThreadId: meta.parentThreadId }
+          : rpcMeta.parentThreadId
+            ? { parentThreadId: rpcMeta.parentThreadId }
+            : {}),
+        ...(meta?.cwd
+          ? { cwd: meta.cwd }
+          : rpcMeta.cwd
+            ? { cwd: rpcMeta.cwd }
+            : {})
+      };
+    }
+  }
+  return { hasPersistence, ...(meta ? { meta } : {}) };
+}
+
+function matchMemberByRoleId(
+  roleId: string,
+  members: readonly CodexRole[]
+): CodexRole | undefined {
+  const exact = members.find((member) => member.nativeName === roleId);
+  if (exact) return exact;
+  const lowered = roleId.toLowerCase();
+  return members.find((member) => member.nativeName.toLowerCase() === lowered);
+}
+
+/**
+ * Fallback matching when Codex did not persist a thread record on disk.
+ * Only accepts a single unambiguous match and never guesses by roster order.
+ */
+export function matchUniqueMemberFromPrompt(
+  prompt: string | null,
+  members: readonly CodexRole[]
+): CodexRole | undefined {
+  const text = prompt?.trim();
+  if (!text || !members.length) return undefined;
+  const lowered = text.toLowerCase();
+
+  const nativeHits = members.filter((member) => {
+    const pattern = new RegExp(
+      `(?<![a-z0-9_-])${escapeRegExp(member.nativeName.toLowerCase())}(?![a-z0-9_-])`,
+      "u"
+    );
+    return pattern.test(lowered);
+  });
+  if (nativeHits.length === 1) return nativeHits[0];
+  if (nativeHits.length > 1) return undefined;
+
+  const mentionHits = members.filter((member) => {
+    const display = codexMemberDisplayName(member).toLowerCase();
+    if (!display) return false;
+    const pattern = new RegExp(
+      `#${escapeRegExp(display)}(?=$|[\\s,，。.:：;；!！?？)）\\]】>》"'“”])`,
+      "u"
+    );
+    return pattern.test(lowered);
+  });
+  if (mentionHits.length === 1) return mentionHits[0];
+  if (mentionHits.length > 1) return undefined;
+
+  const displayHits = members.filter((member) => {
+    const display = codexMemberDisplayName(member).toLowerCase();
+    const full = member.description.trim().toLowerCase();
+    return (
+      (Boolean(display) && lowered.includes(display)) ||
+      (Boolean(full) && lowered.includes(full))
+    );
+  });
+  if (displayHits.length === 1) return displayHits[0];
+  return undefined;
+}
+
+export async function resolveCodexChildRole(options: {
+  ctx: LocalSdkContext;
+  codexHome: string;
+  childId: string;
+  expectedParentIds: ReadonlySet<string>;
+  expectedCwd: string;
+  members: readonly CodexRole[];
+  prompt: string | null;
+}): Promise<string | undefined> {
+  const {
+    ctx,
+    codexHome,
+    childId,
+    expectedParentIds,
+    expectedCwd,
+    members,
+    prompt
+  } = options;
+
+  let persisted = await readNativeChildThreadMeta(ctx, codexHome, childId);
+  if (!persisted.meta && persisted.hasPersistence && !ctx.signal.aborted) {
+    await new Promise((resolveTimer) => setTimeout(resolveTimer, 25));
+    if (!ctx.signal.aborted) {
+      persisted = await readNativeChildThreadMeta(ctx, codexHome, childId);
+    }
+  }
+
+  if (persisted.meta) {
+    const { parentThreadId, cwd, agentRole } = persisted.meta;
+    if (
+      expectedParentIds.size > 0 &&
+      (!parentThreadId || !expectedParentIds.has(parentThreadId))
+    )
+      return undefined;
+    if (!cwd) return undefined;
+    const [actualCwd, targetCwd] = await Promise.all([
+      normalizePath(cwd),
+      normalizePath(expectedCwd)
+    ]);
+    if (actualCwd !== targetCwd) return undefined;
+    if (!agentRole) return undefined;
+    return matchMemberByRoleId(agentRole, members)?.nativeName;
+  }
+
+  return matchUniqueMemberFromPrompt(prompt, members)?.nativeName;
+}
