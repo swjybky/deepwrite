@@ -8,6 +8,7 @@ import {
   overview as state,
   directoryPreview,
   directoryBusy as busy,
+  syncingBookId,
   refresh,
   toggleMaster,
   toggleIncludeGlobalLibrary,
@@ -232,7 +233,7 @@ onBeforeUnmount(() => {
                 :disabled="!b.enabled || busy || !!b.circuitBreaker"
                 @click="syncBook(b.bookId)"
               >
-                {{ t("sync") }}
+                {{ syncingBookId === b.bookId ? t("syncRunning") : t("sync") }}
               </button>
 
               <button

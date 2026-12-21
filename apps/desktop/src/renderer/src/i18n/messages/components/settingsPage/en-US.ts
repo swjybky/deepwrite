@@ -30,6 +30,7 @@ export default {
     preview: "Preview",
     open: "Open folder",
     sync: "Sync",
+    syncRunning: "Syncing…",
     remove: "Remove",
     conflict: "File conflict at {path} (local copy saved)",
     resolve: "Resolve conflict",

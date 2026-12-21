@@ -29,6 +29,7 @@ export default {
     preview: "目录预览",
     open: "打开文件夹",
     sync: "同步",
+    syncRunning: "正在同步…",
     remove: "移除",
     conflict: "文件冲突：{path}（已保留本地副本）",
     resolve: "处理冲突",

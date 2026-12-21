@@ -41,8 +41,11 @@ async function change(fn: () => Promise<VirtualDirectoryOverview>) {
     directoryBusy.value = false;
   }
 }
+// A read: queued behind a slow sync, it must not lock the page's controls.
 export async function refresh() {
-  if (deepwriteApi()?.virtualDirectory) await change(() => api().overview());
+  if (!deepwriteApi()?.virtualDirectory) return;
+  const next = await request(() => api().overview());
+  if (next) overview.value = next;
 }
 export const toggleMaster = (enabled: boolean) =>
   change(() => api().setEnabled(enabled));
@@ -57,12 +60,18 @@ export const addBooks = (ids: string[]) =>
 export const toggleBook = (id: string, enabled: boolean) =>
   change(() => api().setBookEnabled(id, enabled));
 export const removeBook = (id: string) => change(() => api().removeBook(id));
+export const syncingBookId = ref<string>();
 export const syncBook = async (id: string) => {
-  if (
-    (await change(() => api().syncBook(id))) &&
-    !overview.value?.mappedBooks.find((b) => b.bookId === id)?.error
-  )
-    uiMessage.success(t("synced"));
+  syncingBookId.value = id;
+  try {
+    if (
+      (await change(() => api().syncBook(id))) &&
+      !overview.value?.mappedBooks.find((b) => b.bookId === id)?.error
+    )
+      uiMessage.success(t("synced"));
+  } finally {
+    syncingBookId.value = undefined;
+  }
 };
 export const openRootFolder = () => request(() => api().openRootFolder());
 export const openBookFolder = (id: string) =>

@@ -59,6 +59,19 @@ interface Options {
   appVersion: string;
   publish(snapshot: VirtualDirectoryOverview): void;
 }
+type ViewCommand = Extract<
+  VirtualDirectoryCommand,
+  {
+    type:
+      | "virtualDirectory.openRootFolder"
+      | "virtualDirectory.openBookFolder"
+      | "virtualDirectory.previewBook";
+  }
+>;
+const isViewCommand = (c: VirtualDirectoryCommand): c is ViewCommand =>
+  c.type === "virtualDirectory.openRootFolder" ||
+  c.type === "virtualDirectory.openBookFolder" ||
+  c.type === "virtualDirectory.previewBook";
 type Session = {
   engine: SyncEngine;
   bridge: FileQueueBridge;
@@ -637,13 +650,41 @@ export class VirtualDirectoryService {
     clearTimeout(this.scheduled);
     await this.deactivate();
   }
+  private mapped(command: VirtualDirectoryCommand) {
+    const id = "bookId" in command.payload ? command.payload.bookId : "";
+    const entry = this.settings.mappedBooks.find((b) => b.bookId === id);
+    if (id && !entry) throw Error("Book is not mapped");
+    return { id, entry };
+  }
+  // Read-only: a slow sync must not hold the user's open or preview click.
+  private async view(command: ViewCommand) {
+    const { entry } = this.mapped(command);
+    if (!this.settings.enabled || !this.ready)
+      throw Error("Choose a valid Gemini APP book folder.");
+    if (command.type === "virtualDirectory.openRootFolder") return this.root;
+    if (command.type === "virtualDirectory.openBookFolder")
+      return join(this.root, entry!.folderName);
+    const book = this.book(entry!);
+    return previewBookTree(
+      book,
+      new BookFolder(join(this.root, book.folderName)),
+      await projectBook(
+        book,
+        this.read,
+        this.settings.includeGlobalLibrary,
+        this.options.presetsEnabled(),
+        this.root,
+        this.options.loadImages
+      )
+    );
+  }
   run(command: VirtualDirectoryCommand) {
+    if (this.started && isViewCommand(command)) return this.view(command);
     return this.sequence(async () => {
       await this.load();
+      if (isViewCommand(command)) return this.view(command);
       const { type, payload } = command;
-      const id = "bookId" in payload ? payload.bookId : "";
-      const entry = this.settings.mappedBooks.find((b) => b.bookId === id);
-      if (id && !entry) throw Error("Book is not mapped");
+      const { id, entry } = this.mapped(command);
       if (type === "virtualDirectory.overview") {
         if (this.ready && this.settings.enabled) await this.refreshBooks();
         return this.snapshot();
@@ -687,24 +728,6 @@ export class VirtualDirectoryService {
       }
       if (!this.settings.enabled || !this.ready)
         throw Error("Choose a valid Gemini APP book folder.");
-      if (type === "virtualDirectory.openRootFolder") return this.root;
-      if (type === "virtualDirectory.openBookFolder")
-        return join(this.root, entry!.folderName);
-      if (type === "virtualDirectory.previewBook") {
-        const book = this.book(entry!);
-        return previewBookTree(
-          book,
-          new BookFolder(join(this.root, book.folderName)),
-          await projectBook(
-            book,
-            this.read,
-            this.settings.includeGlobalLibrary,
-            this.options.presetsEnabled(),
-            this.root,
-            this.options.loadImages
-          )
-        );
-      }
       switch (type) {
         case "virtualDirectory.addBooks": {
           await this.refreshBooks();
