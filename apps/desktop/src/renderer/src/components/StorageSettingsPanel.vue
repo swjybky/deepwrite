@@ -451,6 +451,7 @@ onBeforeUnmount(() => {
       :include-api-keys="backup.includeApiKeys.value"
       :selected-bytes="backup.selectedExportBytes.value"
       :missing-linked-titles="backup.missingLinkedTitles.value"
+      :unavailable-titles="backup.unavailableTitles.value"
       :dependency-labels-for="backup.dependencyLabelsFor"
       :preset-labels-for-team="backup.presetLabelsForTeam"
       @close="backup.closeExportDialog()"

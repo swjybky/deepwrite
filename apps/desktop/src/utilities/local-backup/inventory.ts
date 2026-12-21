@@ -725,12 +725,40 @@ async function inspectRegisteredProject(options: {
   };
 }
 
+export interface UnavailableBackupProject {
+  key: string;
+  kind: LocalBackupItemKind;
+  id: string;
+  title: string;
+  error: LocalBackupError;
+}
+
+async function readProjectTitleForError(
+  projectDirectory: string,
+  id: string
+): Promise<string> {
+  try {
+    const manifest = await readManifestJson(
+      resolve(projectDirectory),
+      "deepwrite.json"
+    );
+    if (isRecord(manifest) && typeof manifest.title === "string") {
+      const title = manifest.title.trim();
+      if (title) return title.slice(0, 256);
+    }
+  } catch {
+    // Fall back to the folder name when the manifest itself is unreadable.
+  }
+  return (basename(resolve(projectDirectory)) || id).slice(0, 256);
+}
+
 export async function discoverExportableProjects(
   userDataPath: string,
   options: { strict?: boolean; onlyKeys?: ReadonlySet<string> } = {}
 ): Promise<{
   registries: RegistrySnapshotBundle;
   projects: DiscoveredBackupProject[];
+  unavailable: UnavailableBackupProject[];
 }> {
   const registries = await readAllRegistries(userDataPath);
   const allRegisteredRealRoots = await collectRegisteredRealRoots(registries);
@@ -739,6 +767,7 @@ export async function discoverExportableProjects(
   );
   const strict = options.strict === true;
   const projects: DiscoveredBackupProject[] = [];
+  const unavailable: UnavailableBackupProject[] = [];
   const seenKeys = new Set<string>();
 
   const candidates: Array<{
@@ -771,14 +800,41 @@ export async function discoverExportableProjects(
     seenKeys.add(key);
     if (options.onlyKeys && !options.onlyKeys.has(key)) continue;
 
-    const inspected = await inspectRegisteredProject({
-      kind: candidate.kind,
-      id: candidate.id,
-      projectDirectory: candidate.projectDirectory,
-      allRegisteredRealRoots,
-      unboundIds,
-      strict
-    });
+    let inspected: DiscoveredBackupProject | null;
+    try {
+      inspected = await inspectRegisteredProject({
+        kind: candidate.kind,
+        id: candidate.id,
+        projectDirectory: candidate.projectDirectory,
+        allRegisteredRealRoots,
+        unboundIds,
+        strict
+      });
+    } catch (error: unknown) {
+      if (
+        !(error instanceof LocalBackupError) ||
+        error.code !== "local_backup.inconsistent_project"
+      ) {
+        throw error;
+      }
+      const title = await readProjectTitleForError(
+        candidate.projectDirectory,
+        candidate.id
+      );
+      const named = new LocalBackupError(error.code, error.message, {
+        ...error.details,
+        title
+      });
+      if (strict) throw named;
+      unavailable.push({
+        key,
+        kind: candidate.kind,
+        id: candidate.id,
+        title,
+        error: named
+      });
+      continue;
+    }
     if (!inspected) continue;
     if (inspected.isBuiltin) continue;
     if (inspected.isUnbound && inspected.empty) continue;
@@ -786,16 +842,17 @@ export async function discoverExportableProjects(
   }
 
   projects.sort((left, right) => left.key.localeCompare(right.key));
-  return { registries, projects };
+  return { registries, projects, unavailable };
 }
 
 export async function getLocalBackupInventory(
   userDataPath: string,
   workspaceDirectory?: string
 ): Promise<LocalBackupInventorySnapshot> {
-  const { projects } = await discoverExportableProjects(userDataPath, {
-    strict: false
-  });
+  const { projects, unavailable } = await discoverExportableProjects(
+    userDataPath,
+    { strict: false }
+  );
   const items: LocalBackupInventoryItem[] = projects.map((project) => ({
     key: project.key,
     kind: project.kind,
@@ -828,6 +885,16 @@ export async function getLocalBackupInventory(
   return {
     counts,
     items,
+    ...(unavailable.length > 0
+      ? {
+          unavailable: unavailable.map(({ key, kind, id, title }) => ({
+            key,
+            kind,
+            id,
+            title
+          }))
+        }
+      : {}),
     ...(ext.presets.length > 0 ? { presets: ext.presets } : {}),
     ...(ext.bundles.length > 0 ? { bundles: ext.bundles } : {})
   };

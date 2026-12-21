@@ -28,6 +28,7 @@ const props = defineProps<{
   includeApiKeys: boolean;
   selectedBytes: number;
   missingLinkedTitles: string[];
+  unavailableTitles: string[];
   dependencyLabelsFor: (item: LocalBackupInventoryItem) => string[];
   presetLabelsForTeam: (team: LocalBackupInventoryTeamItem) => string[];
 }>();
@@ -170,10 +171,16 @@ function bundleDesc(id: LocalBackupBundleId): string {
 
         <div class="dialog-content local-backup-dialog-body">
           <p v-if="loading" class="storage-note">{{ t("reading") }}</p>
-          <p v-else-if="!hasData" class="storage-note">
+          <div
+            v-if="!loading && unavailableTitles.length"
+            class="local-backup-banner is-warn"
+          >
+            {{ t("unavailableWarn", { list: unavailableTitles.join("、") }) }}
+          </div>
+          <p v-if="!loading && !hasData" class="storage-note">
             {{ t("emptyInventory") }}
           </p>
-          <template v-else>
+          <template v-else-if="!loading">
             <div class="local-backup-quick-bar">
               <button
                 type="button"

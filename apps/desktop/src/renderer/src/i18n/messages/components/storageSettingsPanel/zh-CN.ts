@@ -117,6 +117,7 @@ export default {
   clearAll: "清空",
   depHint: "关联：{list}",
   missingDepWarn: "存在未勾选关联项（目标库若无该项将跳过关联）：{list}",
+  unavailableWarn: "以下项目文件不完整，暂时无法导出，打开修复后再试：{list}",
   emptyTag: "空库",
   unboundTag: "未归类",
   selectedStats: "已选 {count} 项 · 约 {size}",
@@ -157,6 +158,7 @@ export default {
   errPlotStageLimit:
     "合并后有 {count} 个剧情阶段，超过 {limit} 个的上限。请先清理不再使用的自定义阶段，再重新导入。",
   errInconsistent: "项目文件不完整，请先打开修复后再导出。",
+  errInconsistentProject: "「{title}」文件不完整，请先打开修复后再导出。",
   errInvalidArchive: "备份包已损坏或格式无效。",
   errChecksum: "文件校验和不匹配，请重新导出后再试。",
   errVersion: "备份包版本过新，请升级 DeepWrite 后导入。",

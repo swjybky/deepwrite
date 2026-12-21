@@ -135,6 +135,14 @@ export function formatError(error: unknown, fallback: string): string {
           })
         : fallback;
     }
+    if (payload.code === "local_backup.inconsistent_project") {
+      const title = payload.details?.title;
+      if (typeof title === "string" && title.length > 0) {
+        return t("components.storageSettingsPanel.errInconsistentProject", {
+          title
+        });
+      }
+    }
     if (payload.code === "session.prompt_budget_exceeded") {
       const { inputTokens, maxInputTokens, budgetTokens } =
         payload.details ?? {};

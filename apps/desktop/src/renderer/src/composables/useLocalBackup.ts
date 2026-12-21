@@ -160,6 +160,10 @@ export function useLocalBackup(options: UseLocalBackupOptions) {
     return total;
   });
 
+  const unavailableTitles = computed(() =>
+    (inventory.value?.unavailable ?? []).map((item) => item.title)
+  );
+
   const missingLinkedTitles = computed(() => {
     const selectedSet = new Set(selectedExportKeys.value);
     const missing = new Set<string>();
@@ -512,6 +516,7 @@ export function useLocalBackup(options: UseLocalBackupOptions) {
     hasExportableData,
     selectedExportBytes,
     missingLinkedTitles,
+    unavailableTitles,
     selectedImportConflicts,
     selectableImportKeys,
     isReplaceDanger,

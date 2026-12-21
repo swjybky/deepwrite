@@ -218,6 +218,7 @@ export function createLocalBackupController(options?: {
         ];
         const presets = coreSnapshot.presets ?? [];
         return LocalBackupInventorySnapshotSchema.parse({
+          ...coreSnapshot,
           counts: {
             ...coreSnapshot.counts,
             ...(presets.length > 0 ? { presets: presets.length } : {}),
@@ -228,8 +229,6 @@ export function createLocalBackupController(options?: {
               ? { bundles: mergedBundles.length }
               : {})
           },
-          items: coreSnapshot.items,
-          ...(presets.length > 0 ? { presets } : {}),
           ...(userInventory.agentTeams.length > 0
             ? { agentTeams: userInventory.agentTeams }
             : {}),

@@ -96,6 +96,18 @@ export type LocalBackupInventoryItem = z.infer<
   typeof LocalBackupInventoryItemSchema
 >;
 
+const LocalBackupInventoryUnavailableItemSchema = z
+  .object({
+    key: z.string().min(1).max(600),
+    kind: LocalBackupItemKindSchema,
+    id: z.string().min(1).max(512),
+    title: z.string().min(1).max(256)
+  })
+  .strict();
+export type LocalBackupInventoryUnavailableItem = z.infer<
+  typeof LocalBackupInventoryUnavailableItemSchema
+>;
+
 export const LocalBackupInventoryPresetItemSchema = z
   .object({
     key: z.string().min(1).max(600),
@@ -153,6 +165,7 @@ export const LocalBackupInventorySnapshotSchema = z
       })
       .strict(),
     items: z.array(LocalBackupInventoryItemSchema),
+    unavailable: z.array(LocalBackupInventoryUnavailableItemSchema).optional(),
     presets: z.array(LocalBackupInventoryPresetItemSchema).optional(),
     agentTeams: z.array(LocalBackupInventoryTeamItemSchema).optional(),
     bundles: z.array(LocalBackupInventoryBundleItemSchema).optional()

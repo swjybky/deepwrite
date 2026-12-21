@@ -119,6 +119,8 @@ export default {
   selectAll: "Select all",
   clearAll: "Clear",
   depHint: "Linked: {list}",
+  unavailableWarn:
+    "These projects have incomplete files and can't be exported yet. Open them to repair, then try again: {list}",
   missingDepWarn:
     "Unselected linked libraries (skipped on import if missing): {list}",
   emptyTag: "Empty",
@@ -161,6 +163,8 @@ export default {
   errPlotStageLimit:
     "Importing would bring the total to {count} plot stages, above the limit of {limit}. Remove unused custom stages and try again.",
   errInconsistent: "Project files incomplete; open to repair first.",
+  errInconsistentProject:
+    "“{title}” has incomplete files; open it to repair before exporting.",
   errInvalidArchive: "Backup package is invalid or corrupted.",
   errChecksum: "Backup checksum mismatch; please re-export.",
   errVersion: "Backup format is newer than this app.",

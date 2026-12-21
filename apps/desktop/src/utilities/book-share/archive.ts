@@ -283,10 +283,13 @@ export async function inspectBookShareExportCore(options: {
   workspaceDirectory?: string | null;
   embeddedPresets?: readonly DwPreset[];
 }): Promise<BookShareCoreInspectResult> {
-  const { projects } = await discoverExportableProjects(options.userDataPath, {
-    strict: false
-  });
+  const { projects, unavailable } = await discoverExportableProjects(
+    options.userDataPath,
+    { strict: false }
+  );
   const bookKey = backupItemKey(options.kind, options.bookId);
+  const unavailableBook = unavailable.find((item) => item.key === bookKey);
+  if (unavailableBook) throw unavailableBook.error;
   const book = projects.find((project) => project.key === bookKey);
   if (!book || !book.workSubtype) {
     throw new LocalBackupError(
@@ -555,6 +558,10 @@ export async function exportBookShareAtPath(options: {
     options.userDataPath,
     { strict: false }
   );
+  const unavailableBook = initialDiscovery.unavailable.find(
+    (item) => item.key === bookKey
+  );
+  if (unavailableBook) throw unavailableBook.error;
   const targetBook = initialDiscovery.projects.find(
     (project) => project.key === bookKey
   );
