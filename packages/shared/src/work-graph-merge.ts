@@ -147,6 +147,15 @@ function mergeEntities<T extends Entity>(
       if (aliases.size || old.aliases) next.aliases = [...aliases];
       else delete next.aliases;
     }
+    if ("stages" in old || "stages" in item) {
+      const oldStages = "stages" in old ? (old.stages ?? []) : [];
+      const itemStages =
+        "stages" in item && Array.isArray(item.stages) ? item.stages : [];
+      const mergedStages = [...new Set([...oldStages, ...itemStages])];
+      if (mergedStages.length) {
+        Object.assign(next, { stages: mergedStages });
+      }
+    }
     rows.set(old.id, next);
   }
   for (const item of add) {
@@ -259,7 +268,15 @@ export function applyWorkGraphPatch(
     suppressed = new Set(doc.suppressedKeys);
   const document = {
     ...doc,
-    sourceCursor: patch.sourceCursor ?? doc.sourceCursor
+    sourceCursor: patch.sourceCursor ?? doc.sourceCursor,
+    ...(patch.generationPolicy !== undefined
+      ? {
+          generationPolicy: {
+            ...doc.generationPolicy,
+            ...patch.generationPolicy
+          }
+        }
+      : {})
   };
   let nodes, edges;
   if (p.renderer === "network") {

@@ -91,6 +91,16 @@ export const NetworkEdgePolaritySchema = z.enum([
   "neutral",
   "complex"
 ]);
+export const CHARACTER_ROLE_TIERS = [
+  "protagonist",
+  "major_supporting",
+  "minor_supporting",
+  "passerby"
+] as const;
+export const CharacterRoleTierSchema = z.enum(CHARACTER_ROLE_TIERS);
+export const WorkGraphGenerationPolicySchema = z.strictObject({
+  excludePasserby: z.boolean().optional()
+});
 export const NetworkGraphGroupSchema = z.strictObject({
   id,
   label: id,
@@ -101,6 +111,8 @@ export const NetworkGraphNodeSchema = z.strictObject({
   ...located,
   subtitle: z.string().optional(),
   groupId: id.optional(),
+  roleTier: CharacterRoleTierSchema.optional(),
+  stages: ids.optional(),
   tags: ids.optional(),
   position: point.extend({ pinned: z.boolean() })
 });
@@ -201,6 +213,7 @@ export const WorkGraphPatchSchema = z.strictObject({
   sourceCursor: WorkGraphSourceCursorSchema.optional(),
   layoutMode: NetworkLayoutModeSchema.optional(),
   mapStyle: mapStyle.optional(),
+  generationPolicy: WorkGraphGenerationPolicySchema.optional(),
   addGroups: z.array(NetworkGraphGroupSchema).optional(),
   updateGroups: z
     .array(NetworkGraphGroupSchema.partial().required({ id: true }))
@@ -265,7 +278,8 @@ const metadata = {
 const details = {
   description: z.string().optional(),
   scope: scope.optional(),
-  viewport: WorkGraphViewportSchema.optional()
+  viewport: WorkGraphViewportSchema.optional(),
+  generationPolicy: WorkGraphGenerationPolicySchema.optional()
 };
 export const WorkGraphDocumentSchema = z
   .strictObject({
@@ -355,6 +369,10 @@ export type WorkGraphSourceCursor = z.infer<typeof WorkGraphSourceCursorSchema>;
 export type WorkGraphViewport = z.infer<typeof WorkGraphViewportSchema>;
 export type NetworkLayoutMode = z.infer<typeof NetworkLayoutModeSchema>;
 export type NetworkEdgePolarity = z.infer<typeof NetworkEdgePolaritySchema>;
+export type CharacterRoleTier = z.infer<typeof CharacterRoleTierSchema>;
+export type WorkGraphGenerationPolicy = z.infer<
+  typeof WorkGraphGenerationPolicySchema
+>;
 export type NetworkGraphGroup = z.infer<typeof NetworkGraphGroupSchema>;
 export type NetworkGraphNode = z.infer<typeof NetworkGraphNodeSchema>;
 export type NetworkGraphEdge = z.infer<typeof NetworkGraphEdgeSchema>;

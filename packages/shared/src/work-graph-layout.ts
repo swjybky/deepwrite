@@ -477,11 +477,31 @@ export function exportWorkGraphToMarkdown(
     "",
     network ? (zh ? "## 节点" : "## Nodes") : zh ? "## 地点" : "## Locations"
   );
+  const tierLabels = zh
+    ? {
+        protagonist: "主角",
+        major_supporting: "主要配角",
+        minor_supporting: "次要配角",
+        passerby: "路人"
+      }
+    : {
+        protagonist: "Protagonist",
+        major_supporting: "Major Supporting",
+        minor_supporting: "Minor Supporting",
+        passerby: "Passerby"
+      };
   for (const n of nodes) {
     const group = groupLabels.get(
       ("position" in n ? n.groupId : n.regionId) ?? ""
     );
-    lines.push("- " + [n.label, group, n.summary].filter(Boolean).join(" · "));
+    const tier =
+      "position" in n && n.roleTier ? tierLabels[n.roleTier] : undefined;
+    const stages =
+      "position" in n && n.stages?.length ? n.stages.join(" / ") : undefined;
+    lines.push(
+      "- " +
+        [n.label, tier, group, stages, n.summary].filter(Boolean).join(" · ")
+    );
   }
   lines.push(
     "",

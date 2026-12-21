@@ -1,11 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 import type {
+  CharacterRoleTier,
   NetworkGraphPayload,
-  NetworkGraphNode
+  NetworkGraphNode,
+  WorkGraphKind
 } from "@deepwrite/contracts/renderer";
+import { resolveNodeRoleTier } from "@deepwrite/shared";
 import { useWorkGraphStore } from "../../stores/workGraphStore";
-const props = defineProps<{ payload: NetworkGraphPayload }>();
+const props = defineProps<{
+  payload: NetworkGraphPayload;
+  kind?: WorkGraphKind | undefined;
+  characterGroupsById?: ReadonlyMap<string, string> | undefined;
+}>();
 const store = useWorkGraphStore();
 const marker = useId();
 const hover = ref("");
@@ -31,7 +38,46 @@ const color = {
   complex: "var(--warning)",
   neutral: "var(--text-secondary)"
 };
-const radius = (n: NetworkGraphNode) => 13 + 5 * n.importance;
+const TIER_COLORS: Record<CharacterRoleTier, string> = {
+  protagonist: "var(--wg-tier-protagonist)",
+  major_supporting: "var(--wg-tier-major)",
+  minor_supporting: "var(--wg-tier-minor)",
+  passerby: "var(--wg-tier-passerby)"
+};
+const TIER_RADIUS: Record<CharacterRoleTier, number> = {
+  protagonist: 28,
+  major_supporting: 24,
+  minor_supporting: 20,
+  passerby: 16
+};
+const isCharacterGraph = computed(() => props.kind === "character_relation");
+const nodeTier = (n: NetworkGraphNode): CharacterRoleTier | undefined =>
+  isCharacterGraph.value
+    ? resolveNodeRoleTier(n, props.characterGroupsById)
+    : undefined;
+const nodeAccent = (n: NetworkGraphNode): string => {
+  const tier = nodeTier(n);
+  return tier ? TIER_COLORS[tier] : "var(--accent)";
+};
+const nodeFill = (n: NetworkGraphNode): string => {
+  const accent = nodeAccent(n);
+  if (store.selectedItem === n) return accent;
+  const tier = nodeTier(n);
+  if (!tier) return "var(--surface-raised)";
+  const mix = tier === "passerby" ? "11%" : "14%";
+  return `color-mix(in srgb, ${accent} ${mix}, var(--surface-raised))`;
+};
+const radius = (n: NetworkGraphNode) => {
+  const tier = nodeTier(n);
+  return tier ? TIER_RADIUS[tier] : 13 + 5 * n.importance;
+};
+const nodeOpacity = (n: NetworkGraphNode) => {
+  if (focus.value && !neighbors.value.has(n.id)) return 0.22;
+  if (!focus.value && store.selectedItem !== n && nodeTier(n) === "passerby") {
+    return 0.84;
+  }
+  return 1;
+};
 const groups = computed(() =>
   props.payload.groups.flatMap((g) => {
     const members = props.payload.nodes.filter((n) => n.groupId === g.id);
@@ -163,37 +209,42 @@ const edges = computed(() => {
     class="wg-node"
     :class="{ 'is-new': store.flashingIds.has(node.id) }"
     :data-point="node.id"
+    :data-role-tier="nodeTier(node) || undefined"
     :transform="`translate(${node.position.x} ${node.position.y})`"
-    :opacity="focus && !neighbors.has(node.id) ? 0.22 : 1"
+    :opacity="nodeOpacity(node)"
     @pointerenter="hover = node.id"
     @pointerleave="hover = ''"
   >
+    <circle
+      v-if="nodeTier(node) === 'protagonist'"
+      :r="radius(node) + 4"
+      fill="none"
+      :stroke="nodeAccent(node)"
+      stroke-opacity="0.28"
+      stroke-width="1.5"
+    />
     <circle
       v-if="store.flashingIds.has(node.id)"
       class="wg-ring"
       :r="radius(node)"
       fill="none"
-      stroke="var(--accent)"
+      :stroke="nodeAccent(node)"
       stroke-opacity="0"
     />
     <circle
       :r="radius(node)"
-      :fill="
-        store.selectedItem === node ? 'var(--accent)' : 'var(--surface-raised)'
-      "
-      :stroke="node.sourceMissing ? 'var(--text-secondary)' : 'var(--accent)'"
+      :fill="nodeFill(node)"
+      :stroke="node.sourceMissing ? 'var(--text-secondary)' : nodeAccent(node)"
       :stroke-dasharray="node.sourceMissing ? '4 4' : undefined"
-      :stroke-width="hover === node.id ? 4 : 2"
+      :stroke-width="
+        hover === node.id ? 4 : nodeTier(node) === 'protagonist' ? 2.8 : 2.2
+      "
     />
     <text
       dy="5"
-      :fill="
-        store.selectedItem === node
-          ? 'var(--surface-main)'
-          : 'var(--text-primary)'
-      "
+      :fill="store.selectedItem === node ? '#ffffff' : 'var(--text-primary)'"
       stroke="none"
-      font-size="15"
+      :font-size="nodeTier(node) === 'passerby' ? 12 : 15"
       font-weight="600"
       >{{ Array.from(node.label).slice(0, 2).join("") }}</text
     >

@@ -213,7 +213,8 @@ export class WorkGraphStore implements WorkGraphsApi {
     return this.run(input, async (root) => {
       const index = await indexFor(root);
       const timestamp = new Date().toISOString();
-      const { kind, title, scope, description, viewport } = input;
+      const { kind, title, scope, description, viewport, generationPolicy } =
+        input;
       const doc: WorkGraphDocument = {
         schemaVersion: WORK_GRAPH_SCHEMA_VERSION,
         id: createId("graph"),
@@ -222,6 +223,7 @@ export class WorkGraphStore implements WorkGraphsApi {
         scope,
         description,
         viewport,
+        ...(generationPolicy ? { generationPolicy } : {}),
         payload: input.payload ?? emptyWorkGraphPayload(kind),
         suppressedKeys: [],
         sourceCursor: { lastUpdatedAt: timestamp, documentHashes: {} },

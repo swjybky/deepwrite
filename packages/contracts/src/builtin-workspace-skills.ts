@@ -237,8 +237,8 @@ export function getWorkGraphBuiltinSkillInstructions(
         : "读取人物设计或角色卡、世界观、剧情、小节正文及状态。";
   const domains = {
     character_relation: en
-      ? "Trace motives, secrets, who knows what, directed ties and changing conflicts."
-      : "追踪动机、秘密、信息差、关系方向与冲突演变。",
+      ? "Trace motives, secrets, who knows what, directed ties and changing conflicts. Assign every character node a role_tier (protagonist, major_supporting, minor_supporting, passerby; follow long-book character groups when matched) and record appearing volumes/stages in node stages and edge stage (use exact volume titles for long books). If the user asks to exclude passersby or the graph has passerby_policy='exclude', pass passerby_policy='exclude' and omit passerby characters and their edges."
+      : "追踪动机、秘密、信息差、关系方向与冲突演变。为每个人物节点标注 role_tier（protagonist 主角 / major_supporting 主要配角 / minor_supporting 次要配角 / passerby 路人；长篇优先沿用角色卡分组），并在节点 stages 与关系边 stage 中标注所属分卷/阶段（长篇严格使用作品分卷标题）。若用户要求排除路人或图谱已开启 passerby_policy='exclude'，请传 passerby_policy='exclude' 并严格跳过路人角色及其连线（全量重建时可一并移除已有路人节点）。",
     faction_relation: en
       ? "Map membership, competing interests, alliances, rivalries and infiltrators."
       : "梳理归属、利益、同盟、敌对和内鬼链路。",
@@ -283,6 +283,33 @@ export function getWorkGraphBuiltinSkillInstructions(
       : `遵守指定范围并注明依据，匹配到角色卡或设定条目时可附带 source_id。用 ${writeTool} 提交增量更新（排版、坐标、锁定位置与已删项均由系统自动维护）。图谱任务禁止改动正文、deepwrite.json 或 long/index.json。`
   ].join("\n");
 }
+export const WORK_GRAPH_EXCLUDE_PASSERBY_DIRECTIVE = {
+  "zh-CN": "排除路人",
+  "en-US": "exclude passersby"
+} as const satisfies Record<PromptLocale, string>;
+
+const EXCLUDE_PASSERBY_PATTERN =
+  /(?:排除|过滤|忽略|不包含|不含|不要|去掉)(?:所有)?路人(?:角色)?|\b(?:exclude|hide|omit|skip|no)\s+passers?by\b/iu;
+
+export function hasWorkGraphExcludePasserbyDirective(text: string): boolean {
+  return EXCLUDE_PASSERBY_PATTERN.test(text);
+}
+
+export function toggleWorkGraphExcludePasserbyDirective(
+  text: string,
+  locale: PromptLocale = "zh-CN"
+): string {
+  if (EXCLUDE_PASSERBY_PATTERN.test(text)) {
+    return text
+      .replace(new RegExp(EXCLUDE_PASSERBY_PATTERN.source, "giu"), "")
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/\s+$/u, "");
+  }
+  const token = WORK_GRAPH_EXCLUDE_PASSERBY_DIRECTIVE[locale];
+  const trimmedEnd = text.replace(/\s+$/u, "");
+  return trimmedEnd ? `${trimmedEnd} ${token}` : token;
+}
+
 export function matchWorkGraphBuiltinSkillCommand(text: string) {
   const command = /^\/([^\s]+)/u.exec(text);
   if (!command) return null;

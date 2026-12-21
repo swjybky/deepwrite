@@ -13,7 +13,10 @@ import type {
   UserPromptAttachment,
   WorkspaceAgentId
 } from "@deepwrite/contracts";
-import { maxTextAttachmentCharactersForBudget } from "@deepwrite/contracts/renderer";
+import {
+  matchWorkGraphBuiltinSkillCommand,
+  maxTextAttachmentCharactersForBudget
+} from "@deepwrite/contracts/renderer";
 import type {
   AgentApprovalMode,
   ChatMessage,
@@ -301,6 +304,26 @@ const {
   emitClearEditorReferences: () => emit("clearEditorReferences")
 });
 closeReferenceMenuHolder.run = closeReferenceMenu;
+const characterGraphInlineHint = computed(() => {
+  if (props.draft.includes("\n")) return "";
+  const match = matchWorkGraphBuiltinSkillCommand(props.draft.trimStart());
+  if (match?.skillId !== "builtin.work_graph.character" || match.remainder) {
+    return "";
+  }
+  if (
+    !props.availableSkills.some(
+      (skill) => skill.builtinSkillId === "builtin.work_graph.character"
+    )
+  ) {
+    return "";
+  }
+  const text =
+    props.agentWorkspaceType === "long"
+      ? t("characterGraphInlineHintLong")
+      : t("characterGraphInlineHint");
+  return /\s$/u.test(props.draft) ? text : ` ${text}`;
+});
+
 const teamSummary = computed(() => {
   if (activeReference.value?.trigger !== "#") return "";
   const options = filteredReferenceOptions.value;
@@ -727,31 +750,44 @@ defineExpose({ focusInput, attachRevision });
             :reading-attachments="readingAttachments"
             @remove="removePendingAttachment"
           />
-          <textarea
-            ref="composerInput"
-            :value="draft"
-            rows="1"
-            :placeholder="composerPlaceholder"
-            :aria-label="t('agentMessage')"
-            aria-autocomplete="list"
-            :aria-expanded="Boolean(activeReference)"
-            :aria-controls="
-              activeReference ? 'composer-reference-menu' : undefined
-            "
-            :aria-activedescendant="
-              activeReference && filteredReferenceOptions.length
-                ? `composer-reference-option-${activeReferenceIndex}`
-                : undefined
-            "
-            :disabled="
-              !runtimeAvailable || voice.active.value || lockedWhileRunning
-            "
-            @blur="closeReferenceMenu"
-            @click="handleInputClick"
-            @input="handleInput"
-            @keydown="handleKeydown"
-            @paste="handleComposerPaste"
-          />
+          <div class="composer-textarea-wrap">
+            <div
+              v-if="characterGraphInlineHint"
+              class="composer-inline-hint"
+              aria-hidden="true"
+              data-testid="composer-graph-inline-hint"
+            >
+              <span class="composer-inline-hint-spacer">{{ draft }}</span
+              ><span class="composer-inline-hint-text">{{
+                characterGraphInlineHint
+              }}</span>
+            </div>
+            <textarea
+              ref="composerInput"
+              :value="draft"
+              rows="1"
+              :placeholder="composerPlaceholder"
+              :aria-label="t('agentMessage')"
+              aria-autocomplete="list"
+              :aria-expanded="Boolean(activeReference)"
+              :aria-controls="
+                activeReference ? 'composer-reference-menu' : undefined
+              "
+              :aria-activedescendant="
+                activeReference && filteredReferenceOptions.length
+                  ? `composer-reference-option-${activeReferenceIndex}`
+                  : undefined
+              "
+              :disabled="
+                !runtimeAvailable || voice.active.value || lockedWhileRunning
+              "
+              @blur="closeReferenceMenu"
+              @click="handleInputClick"
+              @input="handleInput"
+              @keydown="handleKeydown"
+              @paste="handleComposerPaste"
+            />
+          </div>
           <VoiceInputBar
             v-if="voice.active.value"
             :state="voice.state.value"
@@ -918,5 +954,32 @@ defineExpose({ focusInput, attachRevision });
 
 .official-agent-error-action-btn:hover {
   background: color-mix(in srgb, var(--accent) 15%, var(--surface-raised));
+}
+
+.composer-textarea-wrap {
+  position: relative;
+}
+
+.composer-inline-hint {
+  position: absolute;
+  inset: 0;
+  padding: 16px 17px 7px;
+  font-family: inherit;
+  font-size: 0.928571rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.composer-inline-hint-spacer {
+  color: transparent;
+}
+
+.composer-inline-hint-text {
+  padding-left: 4px;
+  color: var(--text-tertiary);
 }
 </style>

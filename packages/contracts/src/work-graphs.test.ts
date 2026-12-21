@@ -11,8 +11,11 @@ import { createEnvelope } from "./envelope";
 import { safeSyncFile } from "./device-sync/value";
 import {
   WORK_GRAPH_BUILTIN_SKILLS,
+  getWorkGraphBuiltinSkillInstructions,
   getWorkGraphBuiltinSkillsForWorkspace,
-  matchWorkGraphBuiltinSkillCommand
+  hasWorkGraphExcludePasserbyDirective,
+  matchWorkGraphBuiltinSkillCommand,
+  toggleWorkGraphExcludePasserbyDirective
 } from "./builtin-workspace-skills";
 
 describe("work graph contracts", () => {
@@ -127,5 +130,61 @@ describe("work graph contracts", () => {
       matchWorkGraphBuiltinSkillCommand("/generate-scene-map-extra")
     ).toBeNull();
     expect(matchWorkGraphBuiltinSkillCommand("text /更新作品图谱")).toBeNull();
+  });
+  it("validates roleTier, node stages, generationPolicy and exclude-passerby directives", () => {
+    const time = new Date().toISOString();
+    const doc = {
+      id: "graph_char",
+      title: "人物关系图",
+      schemaVersion: 1,
+      createdAt: time,
+      updatedAt: time,
+      suppressedKeys: [],
+      sourceCursor: { lastUpdatedAt: time, documentHashes: {} },
+      kind: "character_relation",
+      generationPolicy: { excludePasserby: true },
+      payload: {
+        renderer: "network",
+        layoutMode: "force_cluster",
+        groups: [],
+        nodes: [
+          {
+            id: "n1",
+            label: "林渊",
+            importance: 3,
+            roleTier: "protagonist",
+            stages: ["第一卷", "第二卷"],
+            origin: "agent",
+            position: { x: 0, y: 0, pinned: false }
+          }
+        ],
+        edges: []
+      }
+    };
+    expect(WorkGraphDocumentSchema.parse(doc)).toEqual(doc);
+    expect(
+      hasWorkGraphExcludePasserbyDirective("/生成人物关系图 排除路人")
+    ).toBe(true);
+    expect(
+      hasWorkGraphExcludePasserbyDirective(
+        "/generate-character-graph exclude passersby"
+      )
+    ).toBe(true);
+    expect(
+      toggleWorkGraphExcludePasserbyDirective("/生成人物关系图", "zh-CN")
+    ).toBe("/生成人物关系图 排除路人");
+    expect(
+      toggleWorkGraphExcludePasserbyDirective(
+        "/生成人物关系图 排除路人",
+        "zh-CN"
+      )
+    ).toBe("/生成人物关系图");
+    expect(
+      getWorkGraphBuiltinSkillInstructions(
+        "long",
+        "character_relation",
+        "zh-CN"
+      )
+    ).toContain("role_tier");
   });
 });

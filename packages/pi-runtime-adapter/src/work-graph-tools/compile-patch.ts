@@ -372,11 +372,40 @@ export function compileNetworkPatch({
     );
   };
 
+  const requestedExcludePasserby =
+    input.passerby_policy === "exclude"
+      ? true
+      : input.passerby_policy === "include"
+        ? false
+        : undefined;
+  const excludePasserby =
+    kind === "character_relation" &&
+    (requestedExcludePasserby ??
+      existing?.generationPolicy?.excludePasserby ??
+      false);
+  const skippedPasserbyTokens = new Set<string>();
+  const registerSkippedPasserby = (
+    label: string,
+    aliases?: readonly string[],
+    rawId?: string
+  ) => {
+    if (rawId?.trim()) skippedPasserbyTokens.add(rawId.trim());
+    for (const name of entityNames(label, aliases)) {
+      skippedPasserbyTokens.add(name);
+    }
+  };
   const sharedNodeSourceIds = collectSharedSourceIds(input.nodes);
   for (const item of input.nodes ?? []) {
     const label = item.label.trim();
     const aliases = cleanStrings(item.aliases);
     const tags = cleanStrings(item.tags);
+    const stages = cleanStrings(
+      item.stages?.filter((value) => value.trim() !== "all")
+    );
+    if (excludePasserby && item.role_tier === "passerby") {
+      registerSkippedPasserby(label, aliases, item.id);
+      continue;
+    }
     const sourceRef = resolveSourceRef(
       book,
       kind,
@@ -410,6 +439,14 @@ export function compileNetworkPatch({
       }
       if (item.subtitle !== undefined) next.subtitle = item.subtitle;
       if (groupId !== undefined) next.groupId = groupId;
+      if (item.role_tier !== undefined) next.roleTier = item.role_tier;
+      if (stages) {
+        const mergedStages = new Set([
+          ...(next.stages ?? prev.stages ?? matched.stages ?? []),
+          ...stages
+        ]);
+        if (mergedStages.size) next.stages = [...mergedStages];
+      }
       if (item.importance !== undefined)
         next.importance = clampRank(item.importance);
       if (tags !== undefined) next.tags = tags;
@@ -434,11 +471,16 @@ export function compileNetworkPatch({
         ...(label !== prev.label ? [label] : [])
       ]);
       mergedAliases.delete(prev.label);
+      const mergedStages = stages
+        ? [...new Set([...(prev.stages ?? []), ...stages])]
+        : prev.stages;
       addedNodes.set(batchMatchId, {
         ...prev,
         ...(mergedAliases.size ? { aliases: [...mergedAliases] } : {}),
         ...(item.subtitle !== undefined ? { subtitle: item.subtitle } : {}),
         ...(groupId !== undefined ? { groupId } : {}),
+        ...(item.role_tier !== undefined ? { roleTier: item.role_tier } : {}),
+        ...(mergedStages?.length ? { stages: mergedStages } : {}),
         ...(item.importance !== undefined
           ? { importance: clampRank(item.importance) }
           : {}),
@@ -460,6 +502,8 @@ export function compileNetworkPatch({
       ...(aliases ? { aliases } : {}),
       ...(item.subtitle !== undefined ? { subtitle: item.subtitle } : {}),
       ...(groupId ? { groupId } : {}),
+      ...(item.role_tier ? { roleTier: item.role_tier } : {}),
+      ...(stages ? { stages } : {}),
       ...(tags ? { tags } : {}),
       ...(item.summary !== undefined ? { summary: item.summary } : {}),
       ...(sourceRef ? { sourceRef } : {})
@@ -499,10 +543,24 @@ export function compileNetworkPatch({
   const addEdges: NetworkGraphEdge[] = [];
   const updateEdges: Array<Partial<NetworkGraphEdge> & { id: string }> = [];
 
+  const isSkippedPasserby = (token: string) => {
+    const trimmed = token.trim();
+    return (
+      skippedPasserbyTokens.has(trimmed) ||
+      skippedPasserbyTokens.has(normalize(trimmed))
+    );
+  };
+
   for (const item of input.edges ?? []) {
     const source = resolveNodeId(item.source);
     const target = resolveNodeId(item.target);
     if (!source || !target) {
+      if (
+        (!source && isSkippedPasserby(item.source)) ||
+        (!target && isSkippedPasserby(item.target))
+      ) {
+        continue;
+      }
       const missing = !source ? item.source : item.target;
       throw new Error(
         en
@@ -576,6 +634,9 @@ export function compileNetworkPatch({
   const patch: WorkGraphPatch = {
     summary: input.summary,
     ...(input.layout_mode ? { layoutMode: input.layout_mode } : {}),
+    ...(requestedExcludePasserby !== undefined
+      ? { generationPolicy: { excludePasserby: requestedExcludePasserby } }
+      : {}),
     ...(addGroups.length ? { addGroups } : {}),
     ...(updateGroups.length ? { updateGroups } : {}),
     ...(addedNodes.size ? { addNodes: [...addedNodes.values()] } : {}),

@@ -1,15 +1,63 @@
 <script setup lang="ts">
 import { computed, inject, ref } from "vue";
 import {
+  CHARACTER_ROLE_TIERS,
+  CharacterRoleTierSchema,
   GeoMapLocationSchema,
   GeoMapRouteSchema,
-  NetworkEdgePolaritySchema
+  NetworkEdgePolaritySchema,
+  type CharacterRoleTier
 } from "@deepwrite/contracts/renderer";
+import { resolveNodeRoleTier } from "@deepwrite/shared";
 import { useWorkGraphStore } from "../../stores/workGraphStore";
 import { graphJumpKey, itemType } from "../../utils/workGraphView";
 import { t } from "./messages";
+const props = defineProps<{
+  characterGroupsById?: ReadonlyMap<string, string> | undefined;
+}>();
 const store = useWorkGraphStore();
 const item = computed(() => store.selectedItem);
+const isCharacterNode = computed(
+  () =>
+    store.activeDocument?.kind === "character_relation" &&
+    Boolean(item.value && "position" in item.value)
+);
+const resolvedRoleTier = computed<CharacterRoleTier | "">(() => {
+  if (!item.value || !("position" in item.value)) return "";
+  return resolveNodeRoleTier(item.value, props.characterGroupsById) ?? "";
+});
+function setRoleTier(event: Event) {
+  const value = (event.target as HTMLSelectElement).value;
+  if (!item.value || !("position" in item.value)) return;
+  if (!value) {
+    delete item.value.roleTier;
+  } else {
+    const parsed = CharacterRoleTierSchema.safeParse(value);
+    if (!parsed.success) return;
+    item.value.roleTier = parsed.data;
+  }
+  store.saveDocumentDebounced();
+}
+const stagesText = computed(() =>
+  item.value && "position" in item.value
+    ? (item.value.stages ?? []).join(", ")
+    : ""
+);
+function setStages(event: Event) {
+  if (!item.value || !("position" in item.value)) return;
+  const raw = (event.target as HTMLInputElement).value;
+  const values = [
+    ...new Set(
+      raw
+        .split(/[,，、]+/u)
+        .map((s) => s.trim())
+        .filter((s) => s && s !== "all")
+    )
+  ];
+  if (values.length) item.value.stages = values;
+  else delete item.value.stages;
+  store.saveDocumentDebounced();
+}
 const payload = computed(() => store.activeDocument?.payload);
 const group = computed(() => {
   const p = payload.value,
@@ -67,9 +115,16 @@ function rename(event: Event) {
       {{ t("missing") }}
     </p>
     <div class="tags">
+      <span v-if="isCharacterNode && resolvedRoleTier" class="tier-tag">
+        <i :class="['wg-tier-dot', `is-${resolvedRoleTier}`]" />
+        {{ t(resolvedRoleTier) }}
+      </span>
       <span v-if="group">{{ group }}</span
       ><span v-if="'polarity' in item">{{ t(item.polarity) }}</span
       ><span v-if="'stage' in item && item.stage">{{ item.stage }}</span
+      ><span v-if="'stages' in item && item.stages?.length">{{
+        item.stages.join(" · ")
+      }}</span
       ><span v-if="'episodes' in item && item.episodes">{{
         item.episodes.join(" · ")
       }}</span
@@ -84,6 +139,27 @@ function rename(event: Event) {
     <label v-if="'position' in item"
       >{{ t("subtitle")
       }}<input v-model="item.subtitle" @input="store.saveDocumentDebounced()"
+    /></label>
+    <label v-if="isCharacterNode"
+      >{{ t("roleTier")
+      }}<select
+        :value="resolvedRoleTier"
+        data-testid="wg-inspector-role-tier"
+        @change="setRoleTier"
+      >
+        <option value="">{{ t("roleTierUnset") }}</option>
+        <option v-for="tier in CHARACTER_ROLE_TIERS" :key="tier" :value="tier">
+          {{ t(tier) }}
+        </option>
+      </select></label
+    >
+    <label v-if="isCharacterNode"
+      >{{ t("stages")
+      }}<input
+        :value="stagesText"
+        :placeholder="t('stagesPlaceholder')"
+        data-testid="wg-inspector-stages"
+        @change="setStages"
     /></label>
     <label v-if="'polarity' in item"
       >{{ t("polarity")
@@ -220,6 +296,13 @@ header {
   color: var(--accent);
   padding: 3px 7px;
   border-radius: 6px;
+}
+.tags .tier-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--surface-hover);
+  color: var(--text-primary);
 }
 label:not(.check) {
   display: grid;

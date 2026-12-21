@@ -1,4 +1,7 @@
-import { WorkGraphKindSchema } from "@deepwrite/contracts";
+import {
+  CHARACTER_ROLE_TIERS,
+  WorkGraphKindSchema
+} from "@deepwrite/contracts";
 import { GEO_MAP_ZONES } from "@deepwrite/shared";
 import { Type, type Static } from "typebox";
 import { StringEnum } from "../string-enum";
@@ -74,6 +77,8 @@ const networkNodeInput = Type.Object({
   aliases: Type.Optional(Type.Array(nonEmpty)),
   subtitle: Type.Optional(Type.String()),
   group: Type.Optional(nonEmpty),
+  role_tier: Type.Optional(StringEnum(CHARACTER_ROLE_TIERS)),
+  stages: Type.Optional(Type.Array(nonEmpty)),
   importance: Type.Optional(rank),
   tags: Type.Optional(Type.Array(nonEmpty)),
   summary: Type.Optional(Type.String()),
@@ -102,6 +107,7 @@ export const proposeNetworkParams = Type.Object({
   description: Type.Optional(Type.String()),
   summary: Type.String(),
   layout_mode: Type.Optional(StringEnum(LAYOUT_MODES)),
+  passerby_policy: Type.Optional(StringEnum(["include", "exclude"] as const)),
   groups: Type.Optional(Type.Array(networkGroupInput)),
   nodes: Type.Optional(Type.Array(networkNodeInput)),
   edges: Type.Optional(Type.Array(networkEdgeInput)),

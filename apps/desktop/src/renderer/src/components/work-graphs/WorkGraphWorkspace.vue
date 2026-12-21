@@ -10,11 +10,14 @@ import {
   watch
 } from "vue";
 import {
+  CHARACTER_ROLE_TIERS,
   GeoMapLocationSchema,
   GeoMapPayloadSchema,
   getWorkGraphBuiltinSkillsForWorkspace,
   NetworkEdgePolaritySchema,
   NetworkLayoutModeSchema,
+  WORK_GRAPH_EXCLUDE_PASSERBY_DIRECTIVE,
+  type CharacterRoleTier,
   type GeoMapLocation,
   type GeoMapRoute,
   type NetworkGraphEdge,
@@ -22,9 +25,12 @@ import {
   type WorkGraphPayload
 } from "@deepwrite/contracts/renderer";
 import {
+  collectNetworkStages,
   exportWorkGraphToMarkdown,
+  filterNetworkPayload,
   layoutGeoMap,
-  layoutNetworkGraph
+  layoutNetworkGraph,
+  resolveNodeRoleTier
 } from "@deepwrite/shared";
 import { locale } from "../../i18n";
 import { uiMessage } from "../../ui-feedback";
@@ -33,6 +39,7 @@ import {
   graphRebuildKey,
   itemType
 } from "../../utils/workGraphView";
+import { useLongWorkspaceStore } from "../../stores/longWorkspaceStore";
 import { useWorkGraphStore } from "../../stores/workGraphStore";
 import { kindName, t } from "./messages";
 import { download } from "./graphExport";
@@ -50,6 +57,7 @@ type MenuId = "filter" | "layout" | "agent" | "more";
 type AgentAction = "incremental" | "rebuild" | "generate";
 
 const store = useWorkGraphStore();
+const longWorkspaceStore = useLongWorkspaceStore();
 const rebuild = inject(graphRebuildKey, null);
 const agentRunning = inject(graphAgentRunningKey, null);
 
@@ -68,9 +76,38 @@ const stage = ref("");
 const polarity = ref("");
 const group = ref("");
 const scene = ref("");
+const hiddenTiers = ref<CharacterRoleTier[]>([]);
+const excludePasserby = ref(false);
 const name = ref("");
 const from = ref("");
 const to = ref("");
+
+const isCharacterGraph = computed(() => kind.value === "character_relation");
+const activeLongIndex = computed(() => {
+  const index = longWorkspaceStore.workspaceIndex;
+  if (
+    type.value !== "long" ||
+    !index ||
+    index.bookId !== store.book?.projectId
+  ) {
+    return null;
+  }
+  return index;
+});
+const longVolumeTitles = computed(() =>
+  activeLongIndex.value
+    ? [...activeLongIndex.value.plot.volumes]
+        .sort((a, b) => a.order - b.order)
+        .map((volume) => volume.title)
+    : []
+);
+const characterGroupsById = computed(() => {
+  const map = new Map<string, string>();
+  for (const character of activeLongIndex.value?.characters ?? []) {
+    map.set(character.id, character.group);
+  }
+  return map;
+});
 
 const openMenu = ref<MenuId | null>(null);
 const menuPos = ref({ top: 0, left: 0 });
@@ -100,18 +137,23 @@ const totalLinks = computed(() =>
     ? p.value.edges.length
     : (p.value?.routes.length ?? 0)
 );
-const stages = computed(() =>
-  Array.from(
+const stages = computed(() => {
+  const data = p.value;
+  if (!data) return [];
+  if (data.renderer === "network") {
+    return collectNetworkStages(data, longVolumeTitles.value, [
+      store.pendingRequest.filterStage
+    ]);
+  }
+  return Array.from(
     new Set(
       [
         store.pendingRequest.filterStage,
-        ...(p.value?.renderer === "network"
-          ? p.value.edges.map((e) => e.stage)
-          : (p.value?.locations.flatMap((l) => l.episodes ?? []) ?? []))
+        ...data.locations.flatMap((l) => l.episodes ?? [])
       ].filter((v): v is string => !!v)
     )
-  )
-);
+  );
+});
 const geoCategories = computed(() => {
   if (p.value?.renderer !== "geo_map") return [];
   if (type.value === "script") return ["interior", "exterior"] as const;
@@ -124,8 +166,72 @@ const hasFilterOptions = computed(() => {
   return stages.value.length > 0 || geoCategories.value.length > 0;
 });
 
+const visibleTiers = computed<ReadonlySet<CharacterRoleTier> | null>(() => {
+  if (!isCharacterGraph.value || hiddenTiers.value.length === 0) return null;
+  return new Set(
+    CHARACTER_ROLE_TIERS.filter((tier) => !hiddenTiers.value.includes(tier))
+  );
+});
+
+const tierCounts = computed<Record<CharacterRoleTier, number>>(() => {
+  const counts: Record<CharacterRoleTier, number> = {
+    protagonist: 0,
+    major_supporting: 0,
+    minor_supporting: 0,
+    passerby: 0
+  };
+  if (p.value?.renderer !== "network" || !isCharacterGraph.value) return counts;
+  for (const node of p.value.nodes) {
+    const tier = resolveNodeRoleTier(node, characterGroupsById.value);
+    if (tier) counts[tier]++;
+  }
+  return counts;
+});
+
+function isTierVisible(tier: CharacterRoleTier) {
+  return !hiddenTiers.value.includes(tier);
+}
+
+function toggleTier(tier: CharacterRoleTier) {
+  if (hiddenTiers.value.includes(tier)) {
+    hiddenTiers.value = hiddenTiers.value.filter((item) => item !== tier);
+  } else {
+    hiddenTiers.value = [...hiddenTiers.value, tier];
+  }
+}
+
+function showAllTiers() {
+  hiddenTiers.value = [];
+}
+
+function resetFilters() {
+  stage.value = "";
+  polarity.value = "";
+  group.value = "";
+  scene.value = "";
+  hiddenTiers.value = [];
+  store.focusNodeId = null;
+}
+
+function toggleExcludePasserby() {
+  excludePasserby.value = !excludePasserby.value;
+  if (doc.value && isCharacterGraph.value) {
+    doc.value.generationPolicy = {
+      ...doc.value.generationPolicy,
+      excludePasserby: excludePasserby.value
+    };
+    store.saveDocumentDebounced();
+  }
+}
+
 const isFiltered = computed(() =>
-  Boolean(stage.value || polarity.value || group.value || scene.value)
+  Boolean(
+    stage.value ||
+    polarity.value ||
+    group.value ||
+    scene.value ||
+    (isCharacterGraph.value && hiddenTiers.value.length > 0)
+  )
 );
 
 watch(
@@ -133,7 +239,16 @@ watch(
   () => {
     stage.value = store.pendingRequest.filterStage ?? "";
     polarity.value = group.value = scene.value = "";
+    hiddenTiers.value = [];
     closeMenu();
+  },
+  { immediate: true }
+);
+
+watch(
+  () => [doc.value?.id, doc.value?.generationPolicy?.excludePasserby] as const,
+  ([, policyValue]) => {
+    excludePasserby.value = Boolean(policyValue);
   },
   { immediate: true }
 );
@@ -141,37 +256,25 @@ watch(
 const visible = computed<WorkGraphPayload | undefined>(() => {
   const data = p.value;
   if (!data) return;
+  if (data.renderer === "network") {
+    return filterNetworkPayload(data, {
+      stage: stage.value,
+      polarity: polarity.value,
+      groupId: group.value,
+      focusNodeId: store.focusNodeId,
+      visibleTiers: visibleTiers.value,
+      characterGroupsById: characterGroupsById.value
+    });
+  }
   const focus = store.focusNodeId;
   const near = new Set([focus]);
-  const related = (e: NetworkGraphEdge | GeoMapRoute) => {
+  const related = (e: GeoMapRoute) => {
     if (!focus) return true;
     if (e.source !== focus && e.target !== focus) return false;
     near.add(e.source);
     near.add(e.target);
     return true;
   };
-  if (data.renderer === "network") {
-    const edges = data.edges.filter(
-      (e) =>
-        (!stage.value ||
-          !e.stage ||
-          e.stage === "all" ||
-          e.stage === stage.value) &&
-        (!polarity.value || e.polarity === polarity.value) &&
-        related(e)
-    );
-    const filtered = data.nodes.filter(
-      (n) =>
-        (!focus || near.has(n.id)) &&
-        (!group.value || group.value === n.groupId)
-    );
-    const ids = new Set(filtered.map((n) => n.id));
-    return {
-      ...data,
-      nodes: filtered,
-      edges: edges.filter((e) => ids.has(e.source) && ids.has(e.target))
-    };
-  }
   const routes = data.routes.filter(related);
   const locations = data.locations.filter(
     (l) =>
@@ -187,11 +290,26 @@ const visible = computed<WorkGraphPayload | undefined>(() => {
   };
 });
 
+const visibleNodeCount = computed(() => {
+  const v = visible.value;
+  if (!v) return 0;
+  return v.renderer === "network" ? v.nodes.length : v.locations.length;
+});
+
 const visibleLinkCount = computed(() => {
   const v = visible.value;
   if (!v) return 0;
   return v.renderer === "network" ? v.edges.length : v.routes.length;
 });
+
+watch(
+  () => [stage.value, hiddenTiers.value, group.value, polarity.value] as const,
+  async () => {
+    if (list.value || !visibleNodeCount.value) return;
+    await nextTick();
+    canvas.value?.fit();
+  }
+);
 
 const footerText = computed(() => {
   if (!nodes.value.length) return t("emptyFooter");
@@ -206,6 +324,16 @@ const footerText = computed(() => {
   const linkNoun =
     p.value?.renderer === "geo_map" ? t("linkRoute") : t("linkRelation");
   if (isFiltered.value) {
+    if (visibleNodeCount.value !== nodes.value.length) {
+      return t("footerFilteredBothSummary", {
+        shownNodes: visibleNodeCount.value,
+        totalNodes: nodes.value.length,
+        noun,
+        shownLinks: visibleLinkCount.value,
+        totalLinks: totalLinks.value,
+        linkNoun
+      });
+    }
     return t("footerFilteredSummary", {
       nodes: nodes.value.length,
       noun,
@@ -359,7 +487,8 @@ async function submit() {
         const node: NetworkGraphNode = {
           ...point,
           position: { x: 0, y: 0, pinned: false },
-          ...(group.value ? { groupId: group.value } : {})
+          ...(group.value ? { groupId: group.value } : {}),
+          ...(stage.value ? { stages: [stage.value] } : {})
         };
         data.nodes.push(node);
         data.nodes = layoutNetworkGraph(data, {
@@ -441,6 +570,9 @@ async function runAgentAction(action: AgentAction) {
         skills.find((s) => !s.graphKind);
       if (!skill) return;
       prompt = "/" + skill.labels[locale.value];
+    }
+    if (isCharacterGraph.value && excludePasserby.value) {
+      prompt += " " + WORK_GRAPH_EXCLUDE_PASSERBY_DIRECTIVE[locale.value];
     }
     graphRunActive.value = true;
     const sent = await rebuild(store.book, prompt);
@@ -756,6 +888,19 @@ function geoCategoryLabel(category: string) {
         >
           {{ t(agentUpdating ? "updating" : "generateByAgent") }}
         </button>
+        <label
+          v-if="isCharacterGraph"
+          class="wg-empty-policy"
+          :title="t('excludePasserbyHint')"
+          data-testid="wg-empty-exclude-passerby"
+        >
+          <input
+            :checked="excludePasserby"
+            type="checkbox"
+            @change="toggleExcludePasserby"
+          />
+          <span>{{ t("excludePasserby") }}</span>
+        </label>
         <button
           class="wg-link-button"
           type="button"
@@ -767,17 +912,67 @@ function geoCategoryLabel(category: string) {
       </div>
 
       <template v-else-if="visible">
-        <WorkGraphListView v-if="list" :payload="visible" @add="add" />
-        <GraphCanvasHost v-else ref="canvas" :payload="visible" />
+        <WorkGraphListView
+          v-if="list"
+          :payload="visible"
+          :kind="kind"
+          :character-groups-by-id="characterGroupsById"
+          @add="add"
+        />
+        <GraphCanvasHost
+          v-else
+          ref="canvas"
+          :payload="visible"
+          :kind="kind"
+          :character-groups-by-id="characterGroupsById"
+        />
+
+        <div
+          v-if="!list && isFiltered && visibleNodeCount === 0"
+          class="wg-filtered-empty"
+          data-testid="wg-filtered-empty"
+        >
+          <span>{{ t("emptyFiltered") }}</span>
+          <button class="wg-link-button" type="button" @click="resetFilters">
+            {{ t("resetFilters") }}
+          </button>
+        </div>
 
         <button
           v-if="store.focusNodeId"
           class="wg-show-all"
+          :class="{ 'has-legend': isCharacterGraph && !list }"
           type="button"
           @click="store.focusNodeId = null"
         >
           {{ t("showAll") }}
         </button>
+
+        <div
+          v-if="isCharacterGraph && !list"
+          class="wg-legend"
+          role="group"
+          :aria-label="t('tierLegendAria')"
+          data-testid="wg-tier-legend"
+        >
+          <button
+            v-for="tier in CHARACTER_ROLE_TIERS"
+            :key="tier"
+            class="wg-legend-item"
+            :class="{ 'is-hidden': !isTierVisible(tier) }"
+            type="button"
+            :aria-pressed="isTierVisible(tier)"
+            :title="t('toggleTierTooltip', { tier: t(tier) })"
+            :data-testid="`wg-legend-tier-${tier}`"
+            @click="toggleTier(tier)"
+          >
+            <i :class="['wg-tier-dot', `is-${tier}`]" aria-hidden="true" />
+            <span>{{ t(tier) }}</span>
+            <span v-if="tierCounts[tier]" class="wg-legend-count">{{
+              tierCounts[tier]
+            }}</span>
+          </button>
+        </div>
 
         <div
           v-if="!list"
@@ -815,6 +1010,7 @@ function geoCategoryLabel(category: string) {
         <WorkGraphInspector
           v-if="store.selectedItem"
           :key="itemType(store.selectedItem) + store.selectedItem.id"
+          :character-groups-by-id="characterGroupsById"
         />
       </template>
 
@@ -877,10 +1073,19 @@ function geoCategoryLabel(category: string) {
       </div>
     </div>
 
-    <footer class="long-editor-footer">
+    <footer class="long-editor-footer wg-footer-row">
       <span class="long-footer-meta" data-testid="wg-footer">{{
         footerText
       }}</span>
+      <button
+        v-if="isFiltered"
+        class="wg-footer-reset"
+        type="button"
+        data-testid="wg-reset-filters"
+        @click="resetFilters"
+      >
+        {{ t("resetFilters") }}
+      </button>
     </footer>
 
     <Teleport to="body">
@@ -894,6 +1099,21 @@ function geoCategoryLabel(category: string) {
         @click.stop
       >
         <template v-if="openMenu === 'agent'">
+          <template v-if="isCharacterGraph">
+            <button
+              class="tree-node-action-menu-item"
+              type="button"
+              role="menuitemcheckbox"
+              :aria-checked="excludePasserby"
+              :title="t('excludePasserbyHint')"
+              data-testid="wg-action-exclude-passerby"
+              @click="toggleExcludePasserby"
+            >
+              <AppIcon name="check" :size="16" />
+              <span>{{ t("excludePasserby") }}</span>
+            </button>
+            <div class="tree-node-action-menu-divider" />
+          </template>
           <button
             class="tree-node-action-menu-item"
             type="button"
@@ -980,6 +1200,41 @@ function geoCategoryLabel(category: string) {
 
         <template v-else-if="openMenu === 'filter' && p">
           <template v-if="p.renderer === 'network'">
+            <template v-if="isCharacterGraph">
+              <div class="wg-menu-label">{{ t("roleTier") }}</div>
+              <button
+                class="tree-node-action-menu-item"
+                type="button"
+                role="menuitemradio"
+                :aria-checked="hiddenTiers.length === 0"
+                data-testid="wg-filter-tier-all"
+                @click="showAllTiers"
+              >
+                <AppIcon name="check" :size="16" />
+                <span>{{ t("allRoles") }}</span>
+              </button>
+              <button
+                v-for="tier in CHARACTER_ROLE_TIERS"
+                :key="tier"
+                class="tree-node-action-menu-item"
+                type="button"
+                role="menuitemcheckbox"
+                :aria-checked="isTierVisible(tier)"
+                :data-testid="`wg-filter-tier-${tier}`"
+                @click="toggleTier(tier)"
+              >
+                <AppIcon name="check" :size="16" />
+                <span class="wg-menu-tier-label">
+                  <i
+                    :class="['wg-tier-dot', `is-${tier}`]"
+                    aria-hidden="true"
+                  />
+                  <span>{{ t(tier) }}</span>
+                </span>
+              </button>
+              <div class="tree-node-action-menu-divider" />
+            </template>
+
             <div class="wg-menu-label">{{ t("polarity") }}</div>
             <button
               class="tree-node-action-menu-item"
@@ -1081,10 +1336,25 @@ function geoCategoryLabel(category: string) {
               type="button"
               role="menuitemradio"
               :aria-checked="stage === s"
+              :data-testid="`wg-filter-stage-${s}`"
               @click="stage = s"
             >
               <AppIcon name="check" :size="16" />
               <span>{{ s }}</span>
+            </button>
+          </template>
+
+          <template v-if="isFiltered">
+            <div class="tree-node-action-menu-divider" />
+            <button
+              class="tree-node-action-menu-item"
+              type="button"
+              role="menuitem"
+              data-testid="wg-filter-reset"
+              @click="resetFilters"
+            >
+              <AppIcon name="close" :size="14" />
+              <span>{{ t("resetFilters") }}</span>
             </button>
           </template>
         </template>

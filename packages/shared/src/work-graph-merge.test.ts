@@ -164,3 +164,21 @@ it("keeps distinct nodes from a shared document sourceRef separate", () => {
   expect(result.document.payload.edges).toHaveLength(1);
   expect(result.diffStats).toMatchObject({ addedNodes: 2, addedEdges: 1 });
 });
+it("unions node stages and persists generationPolicy across incremental patches", () => {
+  const doc = documentFor({
+    ...network(),
+    nodes: [{ ...node("a"), roleTier: "protagonist", stages: ["第一卷"] }],
+    edges: []
+  });
+  const result = applyWorkGraphPatch(doc, {
+    summary: "update volume 2 appearances",
+    generationPolicy: { excludePasserby: true },
+    updateNodes: [{ id: "a", stages: ["第二卷"] }]
+  });
+  if (result.document.payload.renderer !== "network") throw new Error();
+  expect(result.document.generationPolicy).toEqual({ excludePasserby: true });
+  expect(result.document.payload.nodes[0]?.stages).toEqual([
+    "第一卷",
+    "第二卷"
+  ]);
+});

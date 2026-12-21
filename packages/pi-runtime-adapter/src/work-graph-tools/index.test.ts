@@ -495,3 +495,41 @@ it("rejects mismatched tool/graph renderer combinations clearly", async () => {
     })
   ).rejects.toThrow("graph_propose_map");
 });
+
+it("stores role_tier, stages and strips passerby nodes/edges when passerby_policy is exclude", async () => {
+  const { call, live } = setup("auto-approve", undefined, undefined, "long");
+  await call("graph_propose_network", {
+    kind: "character_relation",
+    summary: "Volume 1 cast without passersby",
+    passerby_policy: "exclude",
+    nodes: [
+      { label: "林渊", role_tier: "protagonist", stages: ["第一卷"] },
+      { label: "苏青", role_tier: "major_supporting", stages: ["第一卷"] },
+      { label: "店小二", role_tier: "passerby", stages: ["第一卷"] }
+    ],
+    edges: [
+      { source: "林渊", target: "苏青", label: "搭档", stage: "第一卷" },
+      { source: "林渊", target: "店小二", label: "问路", stage: "第一卷" }
+    ]
+  });
+  const doc = live()!;
+  expect(doc.generationPolicy).toEqual({ excludePasserby: true });
+  if (doc.payload.renderer !== "network") throw new Error();
+  expect(doc.payload.nodes.map((n) => [n.label, n.roleTier, n.stages])).toEqual(
+    [
+      ["林渊", "protagonist", ["第一卷"]],
+      ["苏青", "major_supporting", ["第一卷"]]
+    ]
+  );
+  expect(doc.payload.edges).toHaveLength(1);
+  const readOut = await call("graph_read", { kind: "character_relation" });
+  const first = readOut.content[0];
+  if (!first || first.type !== "text") throw new Error("Expected text content");
+  const projected = JSON.parse(first.text);
+  expect(projected.passerby_policy).toBe("exclude");
+  expect(projected.nodes[0]).toMatchObject({
+    label: "林渊",
+    role_tier: "protagonist",
+    stages: ["第一卷"]
+  });
+});

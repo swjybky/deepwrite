@@ -2,6 +2,10 @@ export default {
   builtinBadge: "Built-in",
   builtinGraphGroup: "Built-in Graph Skills",
   boundSkills: "Bound Skills",
+  characterGraphInlineHint:
+    "Optional: exclude passersby (shows all by default)",
+  characterGraphInlineHintLong:
+    "Optional: exclude passersby or specify a volume (entire work by default)",
 
   valueLinesValueValueValue: "{arg0}\nLines {arg1}–{arg2}\n\n{arg3}",
   noMatchingContent: "No matching content",

@@ -4,6 +4,7 @@ import {
   getBuiltinRefineManuscriptSkillMeta,
   getWorkGraphBuiltinSkillInstructions,
   getWorkGraphBuiltinSkillsForWorkspace,
+  hasWorkGraphExcludePasserbyDirective,
   matchWorkGraphBuiltinSkillCommand,
   type ManualRevisionWorkspace,
   type WorkspaceRuntimeContext,
@@ -97,7 +98,13 @@ export function buildBuiltinWorkGraphCommandHint(
   )
     return "";
   const call = `load_skill(name="${match.skillId}")`;
-  return promptLocale === "en-US"
-    ? `First call ${call}, then follow its graph workflow within the user's requested scope.`
+  const excludePasserby = hasWorkGraphExcludePasserbyDirective(match.remainder);
+  if (promptLocale === "en-US") {
+    return excludePasserby
+      ? `First call ${call}, then follow its graph workflow within the user's requested scope. Exclude passerby characters (role_tier="passerby") and their edges, and pass passerby_policy="exclude".`
+      : `First call ${call}, then follow its graph workflow within the user's requested scope.`;
+  }
+  return excludePasserby
+    ? `先调用 ${call}，再按技能步骤和用户指定范围执行图谱任务。本次请排除路人角色（role_tier="passerby"）及其连线，并设置 passerby_policy="exclude"。`
     : `先调用 ${call}，再按技能步骤和用户指定范围执行图谱任务。`;
 }

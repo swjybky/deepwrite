@@ -19,6 +19,9 @@ export function projectGraphForRead(doc: WorkGraphDocument | null) {
     return {
       ...base,
       layout_mode: payload.layoutMode,
+      ...(doc.generationPolicy?.excludePasserby
+        ? { passerby_policy: "exclude" as const }
+        : {}),
       ...(payload.groups.length
         ? { groups: payload.groups.map((g) => ({ id: g.id, label: g.label })) }
         : {}),
@@ -30,6 +33,8 @@ export function projectGraphForRead(doc: WorkGraphDocument | null) {
         ...(n.groupId
           ? { group: groupLabels.get(n.groupId) ?? n.groupId }
           : {}),
+        ...(n.roleTier ? { role_tier: n.roleTier } : {}),
+        ...(n.stages?.length ? { stages: n.stages } : {}),
         importance: n.importance,
         ...(n.tags?.length ? { tags: n.tags } : {}),
         ...(n.summary ? { summary: n.summary } : {}),

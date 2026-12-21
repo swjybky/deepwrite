@@ -1,10 +1,26 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
-import type { WorkGraphPayload } from "@deepwrite/contracts/renderer";
+import type {
+  CharacterRoleTier,
+  WorkGraphKind,
+  WorkGraphPayload
+} from "@deepwrite/contracts/renderer";
+import { resolveNodeRoleTier } from "@deepwrite/shared";
 import { graphItems, itemType } from "../../utils/workGraphView";
 import { useWorkGraphStore } from "../../stores/workGraphStore";
 import { t } from "./messages";
-const props = defineProps<{ payload: WorkGraphPayload }>();
+const props = defineProps<{
+  payload: WorkGraphPayload;
+  kind?: WorkGraphKind | undefined;
+  characterGroupsById?: ReadonlyMap<string, string> | undefined;
+}>();
+function rowTier(
+  item: ReturnType<typeof graphItems>[number]
+): CharacterRoleTier | undefined {
+  if (props.kind !== "character_relation" || !("position" in item))
+    return undefined;
+  return resolveNodeRoleTier(item, props.characterGroupsById);
+}
 const emit = defineEmits<{ add: [link: boolean] }>();
 const store = useWorkGraphStore();
 const search = ref("");
@@ -61,7 +77,16 @@ const rows = computed(() =>
         >
           <td>{{ t(itemType(item)) }}</td>
           <td>
-            <strong>{{ name }}</strong>
+            <div class="list-name-row">
+              <i
+                v-if="rowTier(item)"
+                :class="['wg-tier-dot', `is-${rowTier(item)}`]"
+              />
+              <strong>{{ name }}</strong>
+              <span v-if="rowTier(item)" class="list-tier-badge">{{
+                t(rowTier(item)!)
+              }}</span>
+            </div>
             <div>{{ detail }}</div>
           </td>
           <td>
@@ -110,6 +135,18 @@ td:not(:nth-child(2)) {
 }
 strong {
   color: var(--text-primary);
+}
+.list-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.list-tier-badge {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--surface-hover);
 }
 tr:hover,
 .active {

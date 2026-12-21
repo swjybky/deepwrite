@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch } from "vue";
 import type {
+  WorkGraphKind,
   WorkGraphPayload,
   NetworkGraphNode,
   GeoMapLocation
@@ -10,7 +11,11 @@ import NetworkGraphLayer from "./NetworkGraphLayer.vue";
 import GeoMapLayer from "./GeoMapLayer.vue";
 import { exportCanvas } from "./graphExport";
 import { t } from "./messages";
-const props = defineProps<{ payload: WorkGraphPayload }>();
+const props = defineProps<{
+  payload: WorkGraphPayload;
+  kind?: WorkGraphKind | undefined;
+  characterGroupsById?: ReadonlyMap<string, string> | undefined;
+}>();
 const store = useWorkGraphStore();
 const svg = ref<SVGSVGElement>(),
   layer = ref<SVGGElement>();
@@ -22,7 +27,7 @@ function fit() {
   if (!svg.value || !layer.value) return;
   const { width, height } = svg.value.getBoundingClientRect(),
     bounds = layer.value.getBBox();
-  if (!width || !height) return;
+  if (!width || !height || (!bounds.width && !bounds.height)) return;
   scale.value = clamp(
     Math.min(width / (bounds.width + 70), height / (bounds.height + 70), 1.25)
   );
@@ -134,6 +139,8 @@ defineExpose({
       <NetworkGraphLayer
         v-if="payload.renderer === 'network'"
         :payload="payload"
+        :kind="kind"
+        :character-groups-by-id="characterGroupsById"
       />
       <GeoMapLayer v-else :payload="payload" />
     </g>
