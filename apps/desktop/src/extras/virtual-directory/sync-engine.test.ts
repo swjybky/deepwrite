@@ -728,3 +728,175 @@ it("keeps shared copies read-only across two books and follows app binding chang
     await f.cleanup();
   }
 }, 30000);
+
+it("discovers and reuses existing managed book folders on root switch and re-add", async () => {
+  const f = await fixture();
+  const rootA = join(f.root, "root-a");
+  const rootB = join(f.root, "root-b");
+  const service = new VirtualDirectoryService({
+    external: f.external,
+    ...f.limits,
+    limits: async () => f.limits,
+    defaultRootPath: rootA,
+    activeRun: () => false,
+    presetsEnabled: () => false,
+    publish: vi.fn(),
+    appVersion: "test"
+  });
+  const run = (name: string, payload: Record<string, unknown> = {}) =>
+    service.run(
+      createEnvelope("virtualDirectory." + name, payload, {
+        id: "test"
+      }) as VirtualDirectoryCommand
+    ) as Promise<VirtualDirectoryOverview>;
+  try {
+    const rainId = f.book.bookId;
+    const windId = (
+      await f.store.createShortBook({ title: "Wind", genre: "悬疑" }, f.parent)
+    ).resource.id;
+    await run("setEnabled", { enabled: true });
+    await run("addBooks", { bookIds: [rainId] });
+    await run("removeBook", { bookId: rainId });
+
+    // Orphan folder for a deleted book + misc/system files + half-baked dir in rootA
+    const orphan = new BookFolder(join(rootA, "DeletedBook"));
+    await orphan.write(
+      ".deepwrite/marker.json",
+      JSON.stringify({ bookId: "deleted-book", bookType: "short" })
+    );
+    const halfBaked = new BookFolder(join(rootA, "HalfBaked"));
+    await halfBaked.write(".deepwrite/notices.jsonl", "");
+    await new BookFolder(rootA).write("notes.txt", "misc");
+    await new BookFolder(rootA).write("desktop.ini", "[.ShellClassInfo]\r\n");
+
+    // Switch to rootB and map Wind there
+    await run("setRootPath", { rootPath: rootB });
+    await run("addBooks", { bookIds: [windId] });
+
+    // Switch back to rootA: Rain should be discovered and reused, DeletedBook ignored
+    const switched = await run("setRootPath", { rootPath: rootA });
+    expect(switched.mappedBooks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          bookId: rainId,
+          folderName: "Rain",
+          status: "syncing",
+          error: undefined
+        }),
+        expect.objectContaining({
+          bookId: windId,
+          folderName: "Wind",
+          status: "syncing",
+          error: undefined
+        })
+      ])
+    );
+    expect(switched.mappedBooks.some((b) => b.bookId === "deleted-book")).toBe(
+      false
+    );
+
+    // Remove Rain in rootA, then check Add Books suggests reusing "Rain" (not "Rain__...")
+    const afterRemove = await run("removeBook", { bookId: rainId });
+    expect(
+      afterRemove.availableBooks.find((b) => b.bookId === rainId)
+    ).toMatchObject({
+      alreadyMapped: false,
+      suggestedFolderName: "Rain"
+    });
+    const reAdded = await run("addBooks", { bookIds: [rainId] });
+    expect(reAdded.mappedBooks.find((b) => b.bookId === rainId)).toMatchObject({
+      folderName: "Rain",
+      status: "syncing",
+      error: undefined
+    });
+  } finally {
+    await service.stop();
+    await f.cleanup();
+  }
+}, 30000);
+
+it("does not reject the whole library on restart when root has misc files, system files or half-baked folders", async () => {
+  const f = await fixture();
+  const root = join(f.root, "mount");
+  const makeService = () =>
+    new VirtualDirectoryService({
+      external: f.external,
+      ...f.limits,
+      limits: async () => f.limits,
+      defaultRootPath: root,
+      activeRun: () => false,
+      presetsEnabled: () => false,
+      publish: vi.fn(),
+      appVersion: "test"
+    });
+  const invoke = (
+    svc: VirtualDirectoryService,
+    name: string,
+    payload: Record<string, unknown> = {}
+  ) =>
+    svc.run(
+      createEnvelope("virtualDirectory." + name, payload, {
+        id: "test"
+      }) as VirtualDirectoryCommand
+    ) as Promise<VirtualDirectoryOverview>;
+  let service = makeService();
+  try {
+    const rainId = f.book.bookId;
+    const windId = (
+      await f.store.createShortBook({ title: "Wind", genre: "悬疑" }, f.parent)
+    ).resource.id;
+    await invoke(service, "setEnabled", { enabled: true });
+    await invoke(service, "addBooks", { bookIds: [rainId, windId] });
+    await service.stop();
+
+    // Pollute root with stray files, Windows metadata, an orphan half-baked dir,
+    // strip Wind's marker.json, and simulate a third mapped book with an unmarked
+    // empty scaffold (no marker.json and no sync-state.json)
+    const mistId = (
+      await f.store.createShortBook({ title: "Mist", genre: "悬疑" }, f.parent)
+    ).resource.id;
+    const settingsStore = new SettingsStore(f.limits.configurationPath);
+    const saved = await settingsStore.load();
+    await settingsStore.save({
+      ...saved,
+      mappedBooks: [
+        ...saved.mappedBooks,
+        {
+          bookId: mistId,
+          bookType: "short",
+          folderName: "Mist",
+          enabled: true,
+          createdAt: new Date().toISOString(),
+          lastSyncedAt: null
+        }
+      ]
+    });
+    const rootFolder = new BookFolder(root);
+    await rootFolder.write("notes.txt", "user file");
+    await rootFolder.write("desktop.ini", "[.ShellClassInfo]\r\n");
+    await rootFolder.write("StrayHalfBaked/.deepwrite/notices.jsonl", "");
+    await rootFolder.remove("Wind/.deepwrite/marker.json");
+    await rootFolder.mkdir("Mist/book");
+    await rootFolder.mkdir("Mist/tasks/inbox");
+    await rootFolder.write("Mist/.deepwrite/notices.jsonl", "");
+
+    // Simulate app restart with a brand new service instance
+    service = makeService();
+    await service.start();
+    const overview = await invoke(service, "overview");
+    expect(overview.mappedBooks).toHaveLength(3);
+    for (const book of overview.mappedBooks) {
+      expect(book.status).toBe("syncing");
+      expect(book.error).toBeUndefined();
+    }
+    expect(await rootFolder.read("Wind/.deepwrite/marker.json")).toContain(
+      windId
+    );
+    expect(await rootFolder.read("Mist/.deepwrite/marker.json")).toContain(
+      mistId
+    );
+  } finally {
+    await service.stop();
+    await f.cleanup();
+  }
+}, 30000);

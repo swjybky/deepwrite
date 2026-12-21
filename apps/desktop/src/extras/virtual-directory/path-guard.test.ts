@@ -56,6 +56,39 @@ it("distinguishes empty, unmanaged and marked directories, including nested git"
   await expect(check(dir)).rejects.toThrow();
   await expect(check(join(dir, "book", "inner"))).rejects.toThrow();
 });
+it("accepts system metadata files and mixed managed roots, and allows non-empty roots on activate", async () => {
+  const sysOnly = join(root, "sys-only");
+  await mkdir(sysOnly);
+  await writeFile(join(sysOnly, "desktop.ini"), "[.ShellClassInfo]\r\n");
+  await writeFile(join(sysOnly, ".localized"), "");
+  await writeFile(join(sysOnly, "._AppleDouble"), "");
+  expect(await check(sysOnly)).toBe(sysOnly);
+
+  const mixed = join(root, "mixed");
+  const mixedFolder = new BookFolder(mixed);
+  await mixedFolder.write("Rain/.deepwrite/marker.json", '{"bookId":"b1"}');
+  await mixedFolder.write("HalfBaked/.deepwrite/notices.jsonl", "");
+  await writeFile(join(mixed, "notes.txt"), "stray");
+  await writeFile(join(mixed, "desktop.ini"), "[.ShellClassInfo]\r\n");
+  expect(await check(mixed)).toBe(mixed);
+
+  const unmanaged = join(root, "unmanaged");
+  await mkdir(unmanaged);
+  await writeFile(join(unmanaged, "notes.txt"), "stray");
+  await expect(check(unmanaged)).rejects.toThrow();
+  expect(
+    await validateVirtualDirectoryRoot(
+      unmanaged,
+      {
+        installationDirectory: join(root, "app"),
+        userDataPath: join(root, "data"),
+        configurationPath: join(root, "config"),
+        workspaceDirectory: join(root, "work")
+      },
+      { mode: "activate" } as never
+    )
+  ).toBe(unmanaged);
+});
 it("ignores a dotfiles .git folder directly inside home when validating subdirectories", async () => {
   const fakeHome = join(root, "home");
   await mkdir(join(fakeHome, ".git"), { recursive: true });
