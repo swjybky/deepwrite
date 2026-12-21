@@ -1,9 +1,10 @@
 /** Offline app-server / exec peer for the real TypeScript SDK. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
+import { DatabaseSync } from "node:sqlite";
 
 const home = process.env.CODEX_HOME!;
 const scenario = process.env.SCENARIO;
@@ -198,6 +199,9 @@ async function callBridge(name: string, bridge: Bridge) {
 async function execute() {
   let input = "";
   for await (const chunk of process.stdin) input += String(chunk);
+  const cdIndex = args.indexOf("--cd");
+  const execCwd =
+    cdIndex >= 0 && args[cdIndex + 1] ? args[cdIndex + 1]! : process.cwd();
   const catalog = JSON.parse(
     readFileSync(config.model_catalog_json as string, "utf8")
   );
@@ -242,6 +246,366 @@ async function execute() {
         status: "completed"
       }
     });
+  }
+  if (scenario === "native-subagent-chinese-roles") {
+    const rootThread = "root-thread-zh";
+    send({ type: "thread.started", thread_id: rootThread });
+    const db = new DatabaseSync(join(home, "state_5.sqlite"));
+    db.exec(`
+      CREATE TABLE threads (
+        id TEXT PRIMARY KEY,
+        rollout_path TEXT NOT NULL,
+        source TEXT NOT NULL,
+        cwd TEXT NOT NULL,
+        agent_role TEXT
+      );
+      CREATE TABLE thread_spawn_edges (
+        parent_thread_id TEXT NOT NULL,
+        child_thread_id TEXT NOT NULL PRIMARY KEY,
+        status TEXT NOT NULL
+      );
+    `);
+    db.prepare(
+      "INSERT INTO threads (id, rollout_path, source, cwd, agent_role) VALUES (?, ?, ?, ?, ?)"
+    ).run(
+      "child-design",
+      "",
+      JSON.stringify({
+        subagent: {
+          thread_spawn: {
+            parent_thread_id: rootThread,
+            depth: 1,
+            agent_role: "entry-222222222222"
+          }
+        }
+      }),
+      execCwd,
+      "entry-222222222222"
+    );
+    db.prepare(
+      "INSERT INTO thread_spawn_edges (parent_thread_id, child_thread_id, status) VALUES (?, ?, ?)"
+    ).run(rootThread, "child-design", "running");
+    db.close();
+
+    const sessionDir = join(home, "sessions", "2026", "12", "20");
+    mkdirSync(sessionDir, { recursive: true });
+    writeFileSync(
+      join(sessionDir, "rollout-2026-12-20T00-00-00-child-body.jsonl"),
+      JSON.stringify({
+        type: "session_meta",
+        payload: {
+          id: "child-body",
+          cwd: execCwd,
+          agent_role: "entry-333333333333",
+          source: {
+            subagent: {
+              thread_spawn: {
+                parent_thread_id: rootThread,
+                depth: 1,
+                agent_role: "entry-333333333333"
+              }
+            }
+          }
+        }
+      }) + "\n"
+    );
+
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "collab-1",
+        tool: "spawn_agent",
+        sender_thread_id: rootThread,
+        receiver_thread_ids: ["child-design"],
+        prompt: "先核对第九十七章章卡",
+        agents_states: { "child-design": { status: "running", message: null } },
+        status: "completed"
+      }
+    });
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "collab-2",
+        tool: "wait",
+        sender_thread_id: rootThread,
+        receiver_thread_ids: ["child-design"],
+        prompt: null,
+        agents_states: {
+          "child-design": { status: "completed", message: "章卡核对通过" }
+        },
+        status: "completed"
+      }
+    });
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "collab-3",
+        tool: "spawn_agent",
+        sender_thread_id: rootThread,
+        receiver_thread_ids: ["child-body"],
+        prompt: null,
+        agents_states: { "child-body": { status: "running", message: null } },
+        status: "completed"
+      }
+    });
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "collab-4",
+        tool: "wait",
+        sender_thread_id: rootThread,
+        receiver_thread_ids: ["child-body"],
+        prompt: null,
+        agents_states: {
+          "child-body": { status: "completed", message: "第九十七章正文完成" }
+        },
+        status: "completed"
+      }
+    });
+  }
+  if (scenario === "native-subagent-unverified-role") {
+    const rootThread = "root-thread-unverified";
+    send({ type: "thread.started", thread_id: rootThread });
+    const db = new DatabaseSync(join(home, "state_5.sqlite"));
+    db.exec(`
+      CREATE TABLE threads (
+        id TEXT PRIMARY KEY,
+        rollout_path TEXT NOT NULL,
+        source TEXT NOT NULL,
+        cwd TEXT NOT NULL,
+        agent_role TEXT
+      );
+      CREATE TABLE thread_spawn_edges (
+        parent_thread_id TEXT NOT NULL,
+        child_thread_id TEXT NOT NULL PRIMARY KEY,
+        status TEXT NOT NULL
+      );
+    `);
+    db.prepare(
+      "INSERT INTO threads (id, rollout_path, source, cwd, agent_role) VALUES (?, ?, ?, ?, ?)"
+    ).run(
+      "child-wrong-parent",
+      "",
+      JSON.stringify({
+        subagent: {
+          thread_spawn: {
+            parent_thread_id: "foreign-root",
+            depth: 1,
+            agent_role: "entry-222222222222"
+          }
+        }
+      }),
+      execCwd,
+      "entry-222222222222"
+    );
+    db.prepare(
+      "INSERT INTO threads (id, rollout_path, source, cwd, agent_role) VALUES (?, ?, ?, ?, ?)"
+    ).run(
+      "child-wrong-cwd",
+      "",
+      JSON.stringify({
+        subagent: {
+          thread_spawn: {
+            parent_thread_id: rootThread,
+            depth: 1,
+            agent_role: "entry-333333333333"
+          }
+        }
+      }),
+      join(execCwd, "other-work"),
+      "entry-333333333333"
+    );
+    db.close();
+
+    for (const [id, child, prompt] of [
+      ["u1", "child-wrong-parent", null],
+      ["u2", "child-wrong-cwd", null],
+      ["u3", "child-ambiguous", "请 #设计审查 和 #掌世者·正文 协同检查"],
+      ["u4", "child-empty", null]
+    ] as const) {
+      send({
+        type: "item.completed",
+        item: {
+          type: "collab_tool_call",
+          id,
+          tool: "spawn_agent",
+          sender_thread_id: rootThread,
+          receiver_thread_ids: [child],
+          prompt,
+          agents_states: { [child]: { status: "completed", message: "ok" } },
+          status: "completed"
+        }
+      });
+    }
+  }
+  if (scenario === "native-subagent-followup-no-echo") {
+    const child = "child-followup-1";
+    send({
+      type: "item.started",
+      item: {
+        type: "collab_tool_call",
+        id: "f1",
+        tool: "spawn_agent",
+        sender_thread_id: "root-thread",
+        receiver_thread_ids: [child],
+        prompt: "story_design task",
+        agents_states: { [child]: { status: "running", message: null } },
+        status: "in_progress"
+      }
+    });
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "f2",
+        tool: "send_message",
+        sender_thread_id: "root-thread",
+        receiver_thread_ids: [child],
+        prompt: "补充指令：把结尾改紧凑",
+        agents_states: { [child]: { status: "running", message: null } },
+        status: "completed"
+      }
+    });
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "f3",
+        tool: "followup_task",
+        sender_thread_id: "root-thread",
+        receiver_thread_ids: [child],
+        prompt: "第二条补充指令",
+        agents_states: { [child]: { status: "running", message: null } },
+        status: "completed"
+      }
+    });
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "f4",
+        tool: "wait",
+        sender_thread_id: "root-thread",
+        receiver_thread_ids: [child],
+        prompt: null,
+        agents_states: {
+          [child]: { status: "completed", message: "这是子成员的真实回复" }
+        },
+        status: "completed"
+      }
+    });
+  }
+  if (scenario === "native-subagent-unfinished-turn") {
+    const child = "child-unfinished-1";
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "unfin-1",
+        tool: "spawn_agent",
+        sender_thread_id: "root-thread",
+        receiver_thread_ids: [child],
+        prompt: "story_design task",
+        agents_states: { [child]: { status: "running", message: null } },
+        status: "completed"
+      }
+    });
+  }
+  if (scenario === "native-subagent-second-round") {
+    const child = "child-reused-1";
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "r1-spawn",
+        tool: "spawn_agent",
+        sender_thread_id: "root-thread",
+        receiver_thread_ids: [child],
+        prompt: "story_design 第一轮任务",
+        agents_states: { [child]: { status: "running", message: null } },
+        status: "completed"
+      }
+    });
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "r1-wait",
+        tool: "wait",
+        sender_thread_id: "root-thread",
+        receiver_thread_ids: [child],
+        prompt: null,
+        agents_states: {
+          [child]: { status: "completed", message: "第一轮回复" }
+        },
+        status: "completed"
+      }
+    });
+    // Round 2 followup where initial snapshot still holds Round 1's completed state
+    send({
+      type: "item.started",
+      item: {
+        type: "collab_tool_call",
+        id: "r2-followup",
+        tool: "followup_task",
+        sender_thread_id: "root-thread",
+        receiver_thread_ids: [child],
+        prompt: "第二轮追加任务",
+        agents_states: {
+          [child]: { status: "completed", message: "第一轮回复" }
+        },
+        status: "in_progress"
+      }
+    });
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "r2-followup",
+        tool: "followup_task",
+        sender_thread_id: "root-thread",
+        receiver_thread_ids: [child],
+        prompt: "第二轮追加任务",
+        agents_states: { [child]: { status: "running", message: null } },
+        status: "completed"
+      }
+    });
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "r2-wait",
+        tool: "wait",
+        sender_thread_id: "root-thread",
+        receiver_thread_ids: [child],
+        prompt: null,
+        agents_states: {
+          [child]: { status: "completed", message: "第二轮真实回复" }
+        },
+        status: "completed"
+      }
+    });
+  }
+  if (scenario === "concurrent-roles") {
+    const agents = (config.agents ?? {}) as Record<
+      string,
+      { description?: string; config_file?: string }
+    >;
+    const observed: Record<string, string> = {};
+    for (const [role, entry] of Object.entries(agents)) {
+      if (entry && typeof entry === "object" && entry.config_file) {
+        observed[role] = readFileSync(entry.config_file, "utf8");
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    writeFileSync(
+      join(execCwd, "observed-roles.json"),
+      JSON.stringify({ agents, observed })
+    );
   }
   const item = { type: "agent_message", id: "answer", phase: "final_answer" };
   send({ type: "item.updated", item: { ...item, text: "draft" } });

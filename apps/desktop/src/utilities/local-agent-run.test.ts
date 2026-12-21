@@ -519,6 +519,86 @@ it("projects native Codex child callbacks into the DW subagent event stream", as
   );
 });
 
+it("displays unidentified Codex roles safely, preserves aborted unfinished tasks, and delivers follow-up round replies", async () => {
+  const { mapping, input } = await prepared();
+  sdk.mockImplementationOnce(async (run) => {
+    run.memberStarted?.("child-unknown", "unidentified_codex_role", "未知任务");
+    run.memberCompleted?.(
+      "child-unknown",
+      "Codex 主智能体在子成员完成前结束了本轮。",
+      "aborted"
+    );
+    run.memberStarted?.("child-reused", "entry-writer", "第一轮任务");
+    run.memberMessage?.("child-reused", "第一轮回复");
+    run.memberCompleted?.("child-reused", "第一轮回复", "completed");
+    run.memberStarted?.("child-reused#2", "entry-writer", "第二轮任务");
+    run.memberMessage?.("child-reused#2", "第二轮回复");
+    run.memberCompleted?.("child-reused#2", "第二轮回复", "completed");
+    run.text("final");
+  });
+  const events = await execute("codex", mapping, input, [
+    {
+      nativeName: "entry-writer",
+      description: "掌世者·正文 — 正文撰写",
+      prompt: "Write",
+      tools: "full"
+    }
+  ]);
+  const started = events.filter((event) => event.type === "subagent.started");
+  expect(started).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          subagentId: "unidentified_codex_role",
+          name: "未识别岗位"
+        })
+      }),
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          subagentRunId: "ag_sub:child-reused",
+          name: "掌世者·正文"
+        })
+      }),
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          subagentRunId: "ag_sub:child-reused#2",
+          name: "掌世者·正文"
+        })
+      })
+    ])
+  );
+  const completed = events.filter(
+    (event) => event.type === "subagent.completed"
+  );
+  expect(completed).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          subagentRunId: "ag_sub:child-unknown",
+          status: "aborted",
+          errorMessage: "Codex 主智能体在子成员完成前结束了本轮。"
+        })
+      }),
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          subagentRunId: "ag_sub:child-reused#2",
+          status: "completed",
+          summary: "第二轮回复"
+        })
+      })
+    ])
+  );
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      type: "subagent.activity",
+      payload: expect.objectContaining({
+        subagentRunId: "ag_sub:child-reused#2",
+        activity: { type: "message_delta", delta: "第二轮回复" }
+      })
+    })
+  );
+});
+
 it("does not edit a copy for a negative instruction or replay a previous provider's turns", async () => {
   const { mapping, input } = await prepared();
   const { target } = await readLocalAgentContext(mapping, {

@@ -135,6 +135,229 @@ it("projects a failed native Codex child into the DW error status", async () => 
   expect(completed).toEqual(["child-thread-1:error:child failed"]);
 });
 
+it("resolves Chinese role names via explicit mapping and native Codex child thread metadata", async () => {
+  const request = await run("native-subagent-chinese-roles");
+  request.members = [
+    {
+      nativeName: "entry-111111111111",
+      description: "认知审查 — 长篇一致性和文风检查修订",
+      prompt: "审查一致性",
+      tools: "read"
+    },
+    {
+      nativeName: "entry-222222222222",
+      description: "设计审查 — 核对章卡和剧情逻辑",
+      prompt: "核对章卡",
+      tools: "read"
+    },
+    {
+      nativeName: "entry-333333333333",
+      description: "掌世者·正文 — 负责正文撰写",
+      prompt: "撰写正文",
+      tools: "none"
+    }
+  ];
+  const started: string[] = [];
+  const completed: string[] = [];
+  request.memberStarted = (id, nativeName, task) =>
+    started.push(`${id}:${nativeName}:${task}`);
+  request.memberCompleted = (id, summary, status) =>
+    completed.push(`${id}:${status}:${summary}`);
+  await runCodex(request);
+  const { input } = JSON.parse(
+    await readFile(join(codexHome, "exec.json"), "utf8")
+  );
+  expect(input).toContain('"设计审查" -> entry-222222222222');
+  expect(input).toContain('"掌世者·正文" -> entry-333333333333');
+  expect(started).toEqual([
+    "child-design:entry-222222222222:先核对第九十七章章卡",
+    "child-body:entry-333333333333:entry-333333333333"
+  ]);
+  expect(completed).toEqual([
+    "child-design:completed:章卡核对通过",
+    "child-body:completed:第九十七章正文完成"
+  ]);
+});
+
+it("never guesses by roster order when parent thread, cwd, or prompt role cannot be verified", async () => {
+  const request = await run("native-subagent-unverified-role");
+  request.members = [
+    {
+      nativeName: "entry-111111111111",
+      description: "认知审查 — 第一位成员",
+      prompt: "审查",
+      tools: "read"
+    },
+    {
+      nativeName: "entry-222222222222",
+      description: "设计审查 — 第二位成员",
+      prompt: "设计",
+      tools: "read"
+    },
+    {
+      nativeName: "entry-333333333333",
+      description: "掌世者·正文 — 第三位成员",
+      prompt: "正文",
+      tools: "none"
+    }
+  ];
+  const started: string[] = [];
+  request.memberStarted = (id, nativeName) =>
+    started.push(`${id}:${nativeName}`);
+  await runCodex(request);
+  expect(started).toEqual([
+    "child-wrong-parent:unidentified_codex_role",
+    "child-wrong-cwd:unidentified_codex_role",
+    "child-ambiguous:unidentified_codex_role",
+    "child-empty:unidentified_codex_role"
+  ]);
+});
+
+it("does not display parent follow-up instructions as subagent replies", async () => {
+  const request = await run("native-subagent-followup-no-echo");
+  request.members = [
+    {
+      nativeName: "story_design",
+      description: "Story design",
+      prompt: "Design the story",
+      tools: "full"
+    }
+  ];
+  const messages: string[] = [];
+  const completed: string[] = [];
+  request.memberMessage = (id, delta) => messages.push(`${id}:${delta}`);
+  request.memberCompleted = (id, summary, status) =>
+    completed.push(`${id}:${status}:${summary}`);
+  await runCodex(request);
+  expect(messages).toEqual(["child-followup-1:这是子成员的真实回复"]);
+  expect(completed).toEqual([
+    "child-followup-1:completed:这是子成员的真实回复"
+  ]);
+});
+
+it("settles unfinished Codex subagents as aborted instead of completed when the parent turn ends early", async () => {
+  const request = await run("native-subagent-unfinished-turn");
+  request.members = [
+    {
+      nativeName: "story_design",
+      description: "Story design",
+      prompt: "Design the story",
+      tools: "full"
+    }
+  ];
+  const completed: Array<{ id: string; status: string; summary: string }> = [];
+  request.memberCompleted = (id, summary, status) =>
+    completed.push({ id, status, summary });
+  await runCodex(request);
+  expect(completed).toEqual([
+    {
+      id: "child-unfinished-1",
+      status: "aborted",
+      summary: expect.any(String)
+    }
+  ]);
+  expect(completed[0]?.summary.length).toBeGreaterThan(0);
+});
+
+it("tracks follow-up tasks on the same Codex child thread as a new round without swallowing replies", async () => {
+  const request = await run("native-subagent-second-round");
+  request.members = [
+    {
+      nativeName: "story_design",
+      description: "Story design",
+      prompt: "Design the story",
+      tools: "full"
+    }
+  ];
+  const started: string[] = [];
+  const messages: string[] = [];
+  const completed: string[] = [];
+  request.memberStarted = (id, nativeName, task) =>
+    started.push(`${id}:${nativeName}:${task}`);
+  request.memberMessage = (id, delta) => messages.push(`${id}:${delta}`);
+  request.memberCompleted = (id, summary, status) =>
+    completed.push(`${id}:${status}:${summary}`);
+  await runCodex(request);
+  expect(started).toEqual([
+    "child-reused-1:story_design:story_design 第一轮任务",
+    "child-reused-1#2:story_design:第二轮追加任务"
+  ]);
+  expect(messages).toEqual([
+    "child-reused-1:第一轮回复",
+    "child-reused-1#2:第二轮真实回复"
+  ]);
+  expect(completed).toEqual([
+    "child-reused-1:completed:第一轮回复",
+    "child-reused-1#2:completed:第二轮真实回复"
+  ]);
+});
+
+it("isolates per-run Codex role configs across concurrent works without touching CODEX_HOME/agents", async () => {
+  const { mkdir } = await import("node:fs/promises");
+  const userAgentsDir = join(codexHome, "agents");
+  await mkdir(userAgentsDir, { recursive: true });
+  await writeFile(
+    join(userAgentsDir, "user_custom.toml"),
+    'name = "user_custom"\ndescription = "User"\ndeveloper_instructions = "keep"\n'
+  );
+
+  const workA = join(ctx.tmp, "work-a");
+  const workB = join(ctx.tmp, "work-b");
+  const tmpA = join(ctx.tmp, "tmp-a");
+  const tmpB = join(ctx.tmp, "tmp-b");
+  await Promise.all([
+    mkdir(workA, { recursive: true }),
+    mkdir(workB, { recursive: true }),
+    mkdir(tmpA, { recursive: true }),
+    mkdir(tmpB, { recursive: true })
+  ]);
+
+  const baseA = await run("concurrent-roles");
+  const baseB = await run("concurrent-roles");
+  const runA: LocalSdkRun = {
+    ...baseA,
+    cwd: workA,
+    tmp: tmpA,
+    members: [
+      {
+        nativeName: "role_work_a",
+        description: "作品A角色",
+        prompt: "仅属于作品A的提示词",
+        tools: "read"
+      }
+    ]
+  };
+  const runB: LocalSdkRun = {
+    ...baseB,
+    cwd: workB,
+    tmp: tmpB,
+    members: [
+      {
+        nativeName: "role_work_b",
+        description: "作品B角色",
+        prompt: "仅属于作品B的提示词",
+        tools: "none"
+      }
+    ]
+  };
+
+  await Promise.all([runCodex(runA), runCodex(runB)]);
+
+  const observedA = JSON.parse(
+    await readFile(join(workA, "observed-roles.json"), "utf8")
+  );
+  const observedB = JSON.parse(
+    await readFile(join(workB, "observed-roles.json"), "utf8")
+  );
+  expect(observedA.observed.role_work_a).toContain("仅属于作品A的提示词");
+  expect(observedA.observed.role_work_b).toBeUndefined();
+  expect(observedB.observed.role_work_b).toContain("仅属于作品B的提示词");
+  expect(observedB.observed.role_work_a).toBeUndefined();
+  expect(await readdir(userAgentsDir)).toEqual(["user_custom.toml"]);
+  expect(await readdir(tmpA)).toEqual([]);
+  expect(await readdir(tmpB)).toEqual([]);
+});
+
 it("refreshes a changed account, pages visible models and returns only masked metadata", async () => {
   ctx.env.SCENARIO = "rotate";
   const probe = await inspectCodex(ctx);
