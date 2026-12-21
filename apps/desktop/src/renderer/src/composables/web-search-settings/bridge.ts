@@ -37,7 +37,8 @@ const PROVIDER_LABEL_KEYS: Record<WebSearchProviderId, MessageKey> = {
   zhipu: "providerZhipu",
   search1api: "providerSearch1api",
   searxng: "providerSearxng",
-  tinyfish: "providerTinyfish"
+  tinyfish: "providerTinyfish",
+  anysearch: "providerAnysearch"
 };
 const PROVIDER_NAME_KEYS: Record<WebSearchProviderId, MessageKey> = {
   deepseek: "providerNameDeepseek",
@@ -51,7 +52,8 @@ const PROVIDER_NAME_KEYS: Record<WebSearchProviderId, MessageKey> = {
   zhipu: "providerNameZhipu",
   search1api: "providerNameSearch1api",
   searxng: "providerNameSearxng",
-  tinyfish: "providerNameTinyfish"
+  tinyfish: "providerNameTinyfish",
+  anysearch: "providerNameAnysearch"
 };
 
 /** Full name, as in the provider list. */

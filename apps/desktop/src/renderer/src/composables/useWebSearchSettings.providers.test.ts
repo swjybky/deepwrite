@@ -167,3 +167,57 @@ it("selects TinyFish with its 10-result cap, key requirement and default endpoin
     scope.stop();
   }
 });
+
+it("selects AnySearch with its 10-result cap and supports keyless and keyed test searches", async () => {
+  setActivePinia(createPinia());
+  let snapshot: WebSearchSettings = {
+    enabled: true,
+    activeProviderId: "deepseek",
+    perRunCallLimit: 20,
+    profiles: [{ providerId: "deepseek", maxResults: 8, hasApiKey: true }]
+  };
+  const api = {
+    getSettings: vi.fn(async () => snapshot),
+    saveSettings: vi.fn(async (input: WebSearchSettingsInput) => {
+      snapshot = {
+        ...snapshot,
+        activeProviderId: input.activeProviderId,
+        profiles: input.profiles.map(
+          ({ apiKey, clearApiKey: _clear, ...p }) => ({
+            ...p,
+            hasApiKey: Boolean(apiKey)
+          })
+        )
+      };
+      return snapshot;
+    }),
+    test: vi.fn(async () => ({ resultCount: 2, elapsedMs: 150, samples: [] }))
+  };
+  vi.stubGlobal("window", { deepwrite: { webSearch: api } });
+  const scope = effectScope();
+  const c = scope.run(() => useWebSearchSettings())!;
+  try {
+    await c.load();
+    await c.selectProvider("anysearch");
+    expect(c.draft.maxResults).toBe(8);
+    expect(c.limits.value.maxResults).toBe(10);
+    expect(c.canImport.value).toBe(false);
+    expect(c.hasUsableKey.value).toBe(true);
+    expect(useWebSearchStatusStore().usable).toBe(true);
+    expect(c.statusText.value).toContain("AnySearch");
+    await c.test();
+    expect(api.test).toHaveBeenLastCalledWith({
+      providerId: "anysearch",
+      baseUrl: WEB_SEARCH_PROVIDERS.anysearch.defaultBaseUrl
+    });
+    c.draft.apiKey = "invalid-test-anysearch-key";
+    await c.test();
+    expect(api.test).toHaveBeenLastCalledWith({
+      providerId: "anysearch",
+      baseUrl: WEB_SEARCH_PROVIDERS.anysearch.defaultBaseUrl,
+      apiKey: "invalid-test-anysearch-key"
+    });
+  } finally {
+    scope.stop();
+  }
+});

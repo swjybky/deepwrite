@@ -83,7 +83,8 @@ function profileSchema<Extra extends z.ZodRawShape>(extra: Extra) {
     z.strictObject({ ...paramsShape("zhipu"), ...extra }),
     z.strictObject({ ...paramsShape("search1api"), ...extra }),
     z.strictObject({ ...paramsShape("searxng"), ...extra }),
-    z.strictObject({ ...paramsShape("tinyfish"), ...extra })
+    z.strictObject({ ...paramsShape("tinyfish"), ...extra }),
+    z.strictObject({ ...paramsShape("anysearch"), ...extra })
   ]);
 }
 
@@ -140,6 +141,10 @@ const WebSearchStoredProfileSchema = z.discriminatedUnion("providerId", [
   }),
   z.object({
     ...paramsShape("tinyfish"),
+    keySource: WebSearchKeySourceSchema.optional()
+  }),
+  z.object({
+    ...paramsShape("anysearch"),
     keySource: WebSearchKeySourceSchema.optional()
   })
 ]);

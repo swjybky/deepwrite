@@ -2,6 +2,7 @@ import {
   WEB_SEARCH_PROVIDERS,
   type WebSearchProviderId
 } from "@deepwrite/contracts";
+import { anySearchWebSearchClient } from "./providers/anysearch";
 import { deepSeekWebSearchClient } from "./providers/deepseek";
 import { additionalSearchApiClient } from "./providers/additional-search-apis";
 import { searchApiClient } from "./providers/search-apis";
@@ -21,7 +22,8 @@ export const WEB_SEARCH_CLIENTS = {
   zhipu: additionalSearchApiClient("zhipu"),
   search1api: additionalSearchApiClient("search1api"),
   searxng: additionalSearchApiClient("searxng"),
-  tinyfish: tinyFishWebSearchClient
+  tinyfish: tinyFishWebSearchClient,
+  anysearch: anySearchWebSearchClient
 } as const satisfies Record<WebSearchProviderId, WebSearchProviderClient>;
 
 export function webSearchClient(

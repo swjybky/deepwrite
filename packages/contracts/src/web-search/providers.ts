@@ -19,7 +19,8 @@ export const WEB_SEARCH_PROVIDER_IDS = [
   "zhipu",
   "search1api",
   "searxng",
-  "tinyfish"
+  "tinyfish",
+  "anysearch"
 ] as const;
 export const WebSearchProviderIdSchema = z.enum(WEB_SEARCH_PROVIDER_IDS);
 export type WebSearchProviderId = z.infer<typeof WebSearchProviderIdSchema>;
@@ -49,7 +50,7 @@ interface WebSearchProviderDescriptor {
   /** Longest address `web_fetch` sends; only meaningful with `supportsFetch`. */
   fetchUrlMaxChars: number;
   keyImport?: WebSearchKeyImportRule;
-  /** Self-hosted services may work without an API key. Defaults to true. */
+  /** Self-hosted or anonymous-access services may work without an API key. Defaults to true. */
   requiresApiKey?: boolean;
 }
 
@@ -165,6 +166,16 @@ export const WEB_SEARCH_PROVIDERS = {
     maxResultsCap: 10,
     defaultMaxResults: 8,
     queryMaxChars: 400,
+    supportsFetch: true,
+    fetchUrlMaxChars: 8192
+  },
+  anysearch: {
+    id: "anysearch",
+    defaultBaseUrl: "https://api.anysearch.com",
+    maxResultsCap: 10,
+    defaultMaxResults: 8,
+    queryMaxChars: 400,
+    requiresApiKey: false,
     supportsFetch: true,
     fetchUrlMaxChars: 8192
   }

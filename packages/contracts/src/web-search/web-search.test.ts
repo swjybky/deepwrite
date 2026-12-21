@@ -120,6 +120,13 @@ describe("web search settings", () => {
       fetchUrlMaxChars: 8192,
       maxResultsCap: 10
     });
+    expect(WEB_SEARCH_PROVIDERS.anysearch).toMatchObject({
+      defaultBaseUrl: "https://api.anysearch.com",
+      supportsFetch: true,
+      fetchUrlMaxChars: 8192,
+      maxResultsCap: 10,
+      requiresApiKey: false
+    });
     expect(
       new URL(WEB_SEARCH_PROVIDERS.tinyfish.defaultFetchBaseUrl).protocol
     ).toBe("https:");
@@ -138,6 +145,12 @@ describe("web search settings", () => {
       {
         ...settings,
         profiles: [{ providerId: "tinyfish", maxResults: 11, hasApiKey: false }]
+      },
+      {
+        ...settings,
+        profiles: [
+          { providerId: "anysearch", maxResults: 11, hasApiKey: false }
+        ]
       },
       { ...settings, profiles: [...settings.profiles, ...settings.profiles] }
     ]) {
@@ -269,6 +282,13 @@ it("requires an endpoint for keyless search and still requires keys for paid pro
   expect(
     isWebSearchUsable({ ...settings("https://example.test"), enabled: false })
   ).toBe(false);
+  expect(
+    isWebSearchUsable({
+      enabled: true,
+      activeProviderId: "anysearch",
+      profiles: [{ providerId: "anysearch", maxResults: 8, hasApiKey: false }]
+    })
+  ).toBe(true);
 });
 
 it("accepts loopback endpoints and allows empty runtime keys only for keyless providers", async () => {
@@ -289,6 +309,13 @@ it("accepts loopback endpoints and allows empty runtime keys only for keyless pr
     perRunCallLimit: 20
   };
   expect(WebSearchRuntimeConfigSchema.safeParse(config).success).toBe(true);
+  expect(
+    WebSearchRuntimeConfigSchema.safeParse({
+      ...config,
+      providerId: "anysearch",
+      baseUrl: WEB_SEARCH_PROVIDERS.anysearch.defaultBaseUrl
+    }).success
+  ).toBe(true);
   expect(
     WebSearchRuntimeConfigSchema.safeParse({ ...config, providerId: "serper" })
       .success

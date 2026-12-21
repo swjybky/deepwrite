@@ -335,3 +335,66 @@ it("enables a keyless SearXNG instance after an endpoint is configured and survi
   await reopened.setEnabled(false);
   expect(await reopened.resolveRuntime()).toBeUndefined();
 });
+
+it("resolves and tests AnySearch both without a key and with a saved or typed key", async () => {
+  const tester = vi.fn(async () => ({ resultCount: 1, samples: [] }));
+  const { service, create } = await setup({ tester });
+  await service.saveSettings(
+    settingsInput({ activeProviderId: "anysearch", profiles: [] })
+  );
+  expect(await service.resolveRuntime()).toEqual({
+    providerId: "anysearch",
+    baseUrl: WEB_SEARCH_PROVIDERS.anysearch.defaultBaseUrl,
+    apiKey: "",
+    maxResults: 8,
+    perRunCallLimit: 20
+  });
+  await service.test({ providerId: "anysearch" });
+  expect(tester).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      providerId: "anysearch",
+      baseUrl: WEB_SEARCH_PROVIDERS.anysearch.defaultBaseUrl,
+      apiKey: ""
+    })
+  );
+  await service.test({
+    providerId: "anysearch",
+    apiKey: "invalid-typed-anysearch-key"
+  });
+  expect(tester).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      providerId: "anysearch",
+      baseUrl: WEB_SEARCH_PROVIDERS.anysearch.defaultBaseUrl,
+      apiKey: "invalid-typed-anysearch-key"
+    })
+  );
+
+  await service.saveSettings(
+    settingsInput({
+      activeProviderId: "anysearch",
+      profiles: [
+        {
+          providerId: "anysearch",
+          maxResults: 6,
+          apiKey: "invalid-saved-anysearch-key"
+        }
+      ]
+    })
+  );
+  const reopened = create();
+  expect(await reopened.resolveRuntime()).toEqual({
+    providerId: "anysearch",
+    baseUrl: WEB_SEARCH_PROVIDERS.anysearch.defaultBaseUrl,
+    apiKey: "invalid-saved-anysearch-key",
+    maxResults: 6,
+    perRunCallLimit: 20
+  });
+  await reopened.test({ providerId: "anysearch" });
+  expect(tester).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      providerId: "anysearch",
+      baseUrl: WEB_SEARCH_PROVIDERS.anysearch.defaultBaseUrl,
+      apiKey: "invalid-saved-anysearch-key"
+    })
+  );
+});

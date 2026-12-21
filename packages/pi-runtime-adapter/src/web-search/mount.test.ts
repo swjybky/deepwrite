@@ -123,5 +123,9 @@ describe("web search prompt", () => {
       WEB_SEARCH_FETCH_PROMPT
     );
     expect(webToolNamesFor("tinyfish")).toBe("web_search、web_fetch");
+    expect(webSearchPromptForProvider("anysearch")).toBe(
+      WEB_SEARCH_FETCH_PROMPT
+    );
+    expect(webToolNamesFor("anysearch")).toBe("web_search、web_fetch");
   });
 });

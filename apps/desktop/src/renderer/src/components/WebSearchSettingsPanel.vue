@@ -81,7 +81,7 @@ onMounted(() => void c.load());
           <strong>{{ t("baseUrl") }}</strong>
           <small>{{
             t(
-              c.descriptor.value.requiresApiKey === false
+              !c.descriptor.value.defaultBaseUrl
                 ? "selfHostedHint"
                 : "baseUrlHint"
             )
