@@ -7,7 +7,14 @@ import { z } from "zod";
 import { dirname, join } from "node:path";
 import { readdir } from "node:fs/promises";
 import { writeJsonAtomic, writeFileAtomic } from "@deepwrite/shared/node";
-import { BookFolder, missing, statPath } from "./path-guard";
+import {
+  assertSafeBookFolder,
+  BookFolder,
+  isReclaimableHalfBakedBookFolder,
+  missing,
+  readBookFolderId,
+  statPath
+} from "./path-guard";
 import { BookContentWatcher } from "./watcher";
 import { classifyDeletion, DeletionGuard, WINDOW_MS } from "./deletion-guard";
 import {
@@ -17,7 +24,13 @@ import {
   writeBack,
   type Subscriber
 } from "./shared-asset-hub";
-import { sha, type Book, type ProjectionFile, type Tool } from "./projection";
+import {
+  json,
+  sha,
+  type Book,
+  type ProjectionFile,
+  type Tool
+} from "./projection";
 
 const baseline = z.object({
   hash: z.string(),
@@ -48,6 +61,7 @@ export class SyncEngine {
   readonly watcher: BookContentWatcher;
   readonly guard = new DeletionGuard();
   readonly stateDir: string;
+  private readonly rootId: string;
   state: State = { files: {}, conflicts: [], alert: null };
   files: ProjectionFile[] = [];
   private delayed: NodeJS.Timeout | undefined;
@@ -67,6 +81,7 @@ export class SyncEngine {
     ) => void
   ) {
     this.folder = new BookFolder(join(root, book.folderName));
+    this.rootId = sha(root).slice(0, 16);
     this.stateDir = join(
       userDataPath,
       "virtual-directory",
@@ -78,11 +93,13 @@ export class SyncEngine {
     const state = await new BookFolder(this.stateDir).read("sync-state.json");
     if (state) this.state = stateSchema.parse(JSON.parse(state));
     if (await statPath(this.folder.path)) {
-      const marker = await this.folder.read(".deepwrite/marker.json");
+      await assertSafeBookFolder(this.folder.path);
+      const existingBookId = await readBookFolderId(this.folder.path);
       if (
-        marker
-          ? (JSON.parse(marker) as Book).bookId !== this.book.bookId
-          : !state && (await readdir(this.folder.path)).length
+        existingBookId !== null
+          ? existingBookId !== this.book.bookId
+          : !state &&
+            !(await isReclaimableHalfBakedBookFolder(this.folder.path))
       )
         throw Error("Folder belongs to another work.");
     }
@@ -106,6 +123,11 @@ export class SyncEngine {
       await this.folder.mkdir(dir);
     if ((await this.folder.read(".deepwrite/notices.jsonl")) === null)
       await this.folder.write(".deepwrite/notices.jsonl", "");
+    if ((await this.folder.read(".deepwrite/marker.json")) === null)
+      await this.folder.write(
+        ".deepwrite/marker.json",
+        json({ ...this.book, rootId: this.rootId, protocolVersion: 1 })
+      );
   }
   private async save() {
     await writeJsonAtomic(join(this.stateDir, "sync-state.json"), this.state);

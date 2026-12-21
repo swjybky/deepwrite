@@ -85,7 +85,7 @@ it("accepts system metadata files and mixed managed roots, and allows non-empty 
         configurationPath: join(root, "config"),
         workspaceDirectory: join(root, "work")
       },
-      { mode: "activate" } as never
+      { mode: "activate" }
     )
   ).toBe(unmanaged);
 });

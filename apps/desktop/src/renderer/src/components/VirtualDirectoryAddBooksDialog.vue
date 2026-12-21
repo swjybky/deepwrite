@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, onMounted } from "vue";
 import VirtualDirectoryDialog from "./VirtualDirectoryDialog.vue";
 import { vdirT as t } from "./virtualDirectoryLabels";
 import {
   overview,
   addBooks,
+  refresh,
   directoryBusy
 } from "../stores/virtualDirectoryStore";
 const emit = defineEmits<{ close: [] }>();
@@ -12,6 +13,9 @@ const chosen = ref<string[]>([]);
 const books = computed(() =>
   overview.value?.availableBooks.filter((b) => !b.alreadyMapped)
 );
+onMounted(() => {
+  void refresh();
+});
 async function submit() {
   if (await addBooks(chosen.value)) emit("close");
 }

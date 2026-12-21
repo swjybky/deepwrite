@@ -31,6 +31,26 @@ export const statPath = (path: string) =>
     if (!missing(e)) throw e;
     return undefined;
   });
+const IGNORED_SYSTEM_ENTRIES = new Set([
+  ".ds_store",
+  "thumbs.db",
+  "ehthumbs.db",
+  "desktop.ini",
+  ".localized",
+  ".directory",
+  "$recycle.bin",
+  "system volume information",
+  ".spotlight-v100",
+  ".trashes",
+  ".fseventsd"
+]);
+export function isIgnoredSystemEntry(name: string) {
+  return (
+    name === "Icon\r" ||
+    name.startsWith("._") ||
+    IGNORED_SYSTEM_ENTRIES.has(name.toLowerCase())
+  );
+}
 export function sanitizeFolderName(name: string, limit = 48) {
   let cleaned = Array.from(name.normalize("NFC").replace(/[<>:"/\\|?*]/gu, ""))
     .filter((c) => c.charCodeAt(0) >= 32)
@@ -80,15 +100,39 @@ async function checkAncestors(path: string, git = false, stopGitAt?: string) {
 }
 async function checkChildren(path: string) {
   for (const item of await readdir(path, { withFileTypes: true })) {
+    if (isIgnoredSystemEntry(item.name)) continue;
     if (item.name.toLowerCase() === ".git" || item.isSymbolicLink())
       throw Error("Git repository or symbolic link: " + item.name);
     if (item.isDirectory()) await checkChildren(join(path, item.name));
   }
 }
+export async function assertSafeBookFolder(folderPath: string) {
+  if (await statPath(folderPath)) await checkChildren(folderPath);
+}
+const BOOK_IDENTITY_PATHS = [
+  ".deepwrite/marker.json",
+  "tools/.book-context.json",
+  "book/_meta.json"
+] as const;
+async function isManagedBookDir(dirPath: string) {
+  for (const rel of [
+    ".deepwrite/marker.json",
+    ".deepwrite/notices.jsonl",
+    "tools/.book-context.json"
+  ]) {
+    if ((await statPath(join(dirPath, rel)))?.isFile()) return true;
+  }
+  return false;
+}
+export interface ValidateRootOptions {
+  mode?: "select" | "activate";
+}
 export async function validateVirtualDirectoryRoot(
   path: string,
-  limits: DirectoryLimits
+  limits: DirectoryLimits,
+  options: ValidateRootOptions = {}
 ) {
+  const mode = options.mode ?? "select";
   if (!isAbsolute(path)) throw Error("Select an absolute folder path.");
   const root = resolve(path);
   const volume = parse(root).root;
@@ -135,19 +179,113 @@ export async function validateVirtualDirectoryRoot(
     const actual = await realpath(root);
     if (relative(actual.normalize("NFC"), root.normalize("NFC")))
       throw Error("Symbolic link.");
-    await checkChildren(root);
-    for (const item of await readdir(root, { withFileTypes: true })) {
-      if (item.name === ".DS_Store" || item.name === "Thumbs.db") continue;
-      if (
-        !item.isDirectory() ||
-        !(
-          await statPath(join(root, item.name, ".deepwrite/marker.json"))
-        )?.isFile()
-      )
-        throw Error("Choose an empty or managed directory.");
+    if (mode === "select") {
+      await checkChildren(root);
+      const relevant = (await readdir(root, { withFileTypes: true })).filter(
+        (item) => !isIgnoredSystemEntry(item.name)
+      );
+      if (relevant.length > 0) {
+        let hasManagedBook = false;
+        for (const item of relevant) {
+          if (
+            item.isDirectory() &&
+            (await isManagedBookDir(join(root, item.name)))
+          ) {
+            hasManagedBook = true;
+            break;
+          }
+        }
+        if (!hasManagedBook)
+          throw Error("Choose an empty or managed directory.");
+      }
     }
   }
   return root;
+}
+export interface ManagedBookFolder {
+  folderName: string;
+  bookId: string;
+}
+export async function readBookFolderId(folderPath: string) {
+  const folder = new BookFolder(folderPath);
+  for (const rel of BOOK_IDENTITY_PATHS) {
+    try {
+      const raw = await folder.read(rel);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as { bookId?: unknown };
+      if (typeof parsed?.bookId === "string" && parsed.bookId.trim())
+        return parsed.bookId.trim();
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+export async function scanManagedBookFolders(
+  rootPath: string
+): Promise<ManagedBookFolder[]> {
+  const entries = await readdir(rootPath, { withFileTypes: true }).catch(
+    (e: unknown) => {
+      if (!missing(e)) throw e;
+      return [];
+    }
+  );
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  const found: ManagedBookFolder[] = [];
+  for (const entry of entries) {
+    if (
+      !entry.isDirectory() ||
+      entry.isSymbolicLink() ||
+      isIgnoredSystemEntry(entry.name) ||
+      sanitizeFolderName(entry.name, 100) !== entry.name
+    )
+      continue;
+    const bookId = await readBookFolderId(join(rootPath, entry.name));
+    if (bookId) found.push({ folderName: entry.name, bookId });
+  }
+  return found;
+}
+const SCAFFOLD_DIRS = new Set([
+  "book",
+  "book/images",
+  "active",
+  "active/skills",
+  "active/materials",
+  "active/presets",
+  "active/teams",
+  "library",
+  "tasks",
+  "tasks/inbox",
+  "tasks/outbox",
+  ".deepwrite"
+]);
+export async function isReclaimableHalfBakedBookFolder(
+  folderPath: string
+): Promise<boolean> {
+  let sawScaffold = false;
+  let sawAnyRelevant = false;
+  const walk = async (dir: string, prefix: string): Promise<boolean> => {
+    for (const item of await readdir(dir, { withFileTypes: true })) {
+      if (isIgnoredSystemEntry(item.name)) continue;
+      sawAnyRelevant = true;
+      if (item.isSymbolicLink()) return false;
+      const rel = prefix ? `${prefix}/${item.name}` : item.name;
+      if (item.isDirectory()) {
+        if (!SCAFFOLD_DIRS.has(rel)) return false;
+        sawScaffold = true;
+        if (!(await walk(join(dir, item.name), rel))) return false;
+      } else if (item.isFile()) {
+        if (rel === ".deepwrite/notices.jsonl") {
+          const info = await statPath(join(dir, item.name));
+          if (!info || info.size > 0) return false;
+          sawScaffold = true;
+        } else return false;
+      } else return false;
+    }
+    return true;
+  };
+  const ok = await walk(folderPath, "");
+  return ok && (!sawAnyRelevant || sawScaffold);
 }
 
 // Check each component even for reads. The mounted process can replace a subdirectory at runtime.

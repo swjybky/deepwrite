@@ -24,10 +24,15 @@ import { SettingsStore } from "./settings-store";
 import {
   allocateBookFolderName,
   ensureRoot,
+  isIgnoredSystemEntry,
+  isReclaimableHalfBakedBookFolder,
+  sanitizeFolderName,
+  scanManagedBookFolders,
   validateVirtualDirectoryRoot,
   BookFolder,
   missing,
-  type DirectoryLimits
+  type DirectoryLimits,
+  type ManagedBookFolder
 } from "./path-guard";
 import {
   longPlotStructurePath,
@@ -217,25 +222,166 @@ export class VirtualDirectoryService {
       }).catch(console.warn);
     }, 40);
   };
+  private folderNameLimit(root = this.root) {
+    return Math.min(48, Math.max(12, 110 - root.length));
+  }
+  private pickDiscoveredFolder(
+    bookId: string,
+    title: string,
+    discovered: ManagedBookFolder[],
+    usedLower: Set<string>,
+    root = this.root,
+    preferredName?: string
+  ) {
+    const candidates = discovered.filter(
+      (item) =>
+        item.bookId === bookId && !usedLower.has(item.folderName.toLowerCase())
+    );
+    if (!candidates.length) return undefined;
+    const ideal = sanitizeFolderName(
+      title,
+      this.folderNameLimit(root)
+    ).toLowerCase();
+    return (
+      candidates.find((c) => c.folderName.toLowerCase() === ideal)
+        ?.folderName ??
+      (preferredName
+        ? candidates.find(
+            (c) => c.folderName.toLowerCase() === preferredName.toLowerCase()
+          )?.folderName
+        : undefined) ??
+      [...candidates].sort(
+        (a, b) =>
+          a.folderName.length - b.folderName.length ||
+          a.folderName.localeCompare(b.folderName)
+      )[0]!.folderName
+    );
+  }
+  private async reconcileMappedBooksForRoot(
+    targetRoot: string,
+    currentMapped: MappedBookEntry[]
+  ): Promise<MappedBookEntry[]> {
+    const { works } = ExternalListWorksResultSchema.parse(
+      await this.read("list_works", {})
+    );
+    const workById = new Map(works.map((w) => [w.id, w]));
+    const discovered = await scanManagedBookFolders(targetRoot);
+    const diskEntries = (
+      await readdir(targetRoot, { withFileTypes: true }).catch((e: unknown) => {
+        if (!missing(e)) throw e;
+        return [];
+      })
+    ).filter((item) => !isIgnoredSystemEntry(item.name));
+    const diskByLower = new Map(
+      diskEntries.map((item) => [item.name.toLowerCase(), item])
+    );
+    const ownerByLower = new Map(
+      discovered.map((item) => [item.folderName.toLowerCase(), item.bookId])
+    );
+    const next = currentMapped.map((entry) => ({ ...entry }));
+    const usedLower = new Set<string>();
+    const matched = new Set<string>();
+    for (const entry of next) {
+      const title = workById.get(entry.bookId)?.title ?? entry.folderName;
+      const existing = this.pickDiscoveredFolder(
+        entry.bookId,
+        title,
+        discovered,
+        usedLower,
+        targetRoot,
+        entry.folderName
+      );
+      if (existing) {
+        entry.folderName = existing;
+        usedLower.add(existing.toLowerCase());
+        matched.add(entry.bookId);
+      }
+    }
+    const occupiedNames = [
+      ...diskEntries.map((item) => item.name),
+      ...Array.from(usedLower)
+    ];
+    const limit = this.folderNameLimit(targetRoot);
+    for (const entry of next) {
+      if (matched.has(entry.bookId)) continue;
+      const lower = entry.folderName.toLowerCase();
+      const diskItem = diskByLower.get(lower);
+      const foreignOwner = ownerByLower.get(lower);
+      let collides =
+        usedLower.has(lower) ||
+        (!!foreignOwner && foreignOwner !== entry.bookId);
+      if (!collides && diskItem) {
+        collides =
+          !diskItem.isDirectory() ||
+          diskItem.isSymbolicLink() ||
+          !(await isReclaimableHalfBakedBookFolder(
+            join(targetRoot, diskItem.name)
+          ));
+      }
+      if (collides) {
+        const title = workById.get(entry.bookId)?.title ?? entry.folderName;
+        entry.folderName = allocateBookFolderName(
+          title,
+          entry.bookId,
+          occupiedNames,
+          limit
+        );
+      }
+      usedLower.add(entry.folderName.toLowerCase());
+      occupiedNames.push(entry.folderName);
+    }
+    const seenIds = new Set(next.map((entry) => entry.bookId));
+    for (const item of discovered) {
+      if (seenIds.has(item.bookId)) continue;
+      const work = workById.get(item.bookId);
+      if (!work) continue;
+      const folderName = this.pickDiscoveredFolder(
+        item.bookId,
+        work.title,
+        discovered,
+        usedLower,
+        targetRoot
+      );
+      if (!folderName) continue;
+      next.push({
+        bookId: item.bookId,
+        bookType: work.type,
+        folderName,
+        enabled: true,
+        createdAt: new Date().toISOString(),
+        lastSyncedAt: null
+      });
+      seenIds.add(item.bookId);
+      usedLower.add(folderName.toLowerCase());
+    }
+    return next;
+  }
   private async refreshBooks() {
     const { works } = ExternalListWorksResultSchema.parse(
       await this.read("list_works", {})
     );
-    const names = await readdir(this.root).catch((e: unknown) => {
-      if (!missing(e)) throw e;
-      return [] as string[];
-    });
+    const names = (
+      await readdir(this.root).catch((e: unknown) => {
+        if (!missing(e)) throw e;
+        return [] as string[];
+      })
+    ).filter((name) => !isIgnoredSystemEntry(name));
+    const discovered = await scanManagedBookFolders(this.root);
+    const usedLower = new Set(
+      this.settings.mappedBooks.map((b) => b.folderName.toLowerCase())
+    );
     names.push(...this.settings.mappedBooks.map((b) => b.folderName));
+    const limit = this.folderNameLimit();
     this.books = works.map(({ id: bookId, type: bookType, title }) => {
       const mapped = this.settings.mappedBooks.find((b) => b.bookId === bookId);
+      const reused = mapped
+        ? undefined
+        : this.pickDiscoveredFolder(bookId, title, discovered, usedLower);
       const suggestedFolderName =
         mapped?.folderName ??
-        allocateBookFolderName(
-          title,
-          bookId,
-          names,
-          Math.min(48, Math.max(12, 110 - this.root.length))
-        );
+        reused ??
+        allocateBookFolderName(title, bookId, names, limit);
+      usedLower.add(suggestedFolderName.toLowerCase());
       names.push(suggestedFolderName);
       return {
         bookId,
@@ -394,11 +540,12 @@ export class VirtualDirectoryService {
     clearTimeout(this.scheduled);
     this.scheduled = undefined;
     await Promise.all([...this.sessions.keys()].map((id) => this.detach(id)));
+    this.errors.clear();
     this.hub.clear();
   }
   private async activate() {
     const limits = await this.options.limits();
-    await validateVirtualDirectoryRoot(this.root, limits);
+    await validateVirtualDirectoryRoot(this.root, limits, { mode: "activate" });
     await ensureRoot(this.root, limits.home);
     if (this.stopped) return;
     this.ready = true;
@@ -516,13 +663,24 @@ export class VirtualDirectoryService {
           type === "virtualDirectory.setEnabled"
             ? payload.enabled
             : this.settings.enabled;
+        const targetRoot = rootPath ?? this.options.defaultRootPath;
+        const mode =
+          type === "virtualDirectory.setEnabled" ? "activate" : "select";
         if (enabled || type !== "virtualDirectory.setEnabled")
           await validateVirtualDirectoryRoot(
-            rootPath ?? this.options.defaultRootPath,
-            await this.options.limits()
+            targetRoot,
+            await this.options.limits(),
+            { mode }
           );
+        const mappedBooks =
+          type === "virtualDirectory.setEnabled"
+            ? this.settings.mappedBooks
+            : await this.reconcileMappedBooksForRoot(
+                targetRoot,
+                this.settings.mappedBooks
+              );
         await this.deactivate();
-        this.settings = { ...this.settings, enabled, rootPath };
+        this.settings = { ...this.settings, enabled, rootPath, mappedBooks };
         await this.store.save(this.settings);
         if (enabled) await this.activate();
         return this.notify();
