@@ -93,21 +93,19 @@ export function buildWeMediaReadTool(ctx: ToolContext) {
           content.length === length;
         if (full) ctx.fullyRead.set("agents_md", { revision, content });
         const end = offset + content.length;
-        return textResult(
-          [
-            `${title} (id=agents_md, revision=${revision}, length=${length})`,
-            full
-              ? ""
-              : (english
+        const headerLines = [
+          `${title} (id=agents_md, revision=${revision}, length=${length})`,
+          ...(full
+            ? []
+            : [
+                (english
                   ? "Partial read, no overwrite permission."
                   : "分段读取，不授予全文覆盖凭证。") +
-                ` offset=${offset}` +
-                (end < length ? `, next_offset=${end}` : ""),
-            content
-          ]
-            .filter(Boolean)
-            .join("\n")
-        );
+                  ` offset=${offset}` +
+                  (end < length ? `, next_offset=${end}` : "")
+              ])
+        ];
+        return textResult(`${headerLines.join("\n")}\n\n${content}`);
       }
       const id = params.id ?? workspace.activeStageId;
       if (!id)
@@ -125,21 +123,19 @@ export function buildWeMediaReadTool(ctx: ToolContext) {
         content.length === length;
       if (full) ctx.fullyRead.set(id, { revision, content });
       const end = offset + content.length;
-      return textResult(
-        [
-          `${title} (id=${id}, revision=${revision}, length=${length})`,
-          full
-            ? ""
-            : (english
+      const headerLines = [
+        `${title} (id=${id}, revision=${revision}, length=${length})`,
+        ...(full
+          ? []
+          : [
+              (english
                 ? "Partial read, no overwrite permission."
                 : "分段读取，不授予全文覆盖凭证。") +
-              ` offset=${offset}` +
-              (end < length ? `, next_offset=${end}` : ""),
-          content
-        ]
-          .filter(Boolean)
-          .join("\n")
-      );
+                ` offset=${offset}` +
+                (end < length ? `, next_offset=${end}` : "")
+            ])
+      ];
+      return textResult(`${headerLines.join("\n")}\n\n${content}`);
     }
   });
 }

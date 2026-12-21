@@ -451,6 +451,62 @@ describe("external DW preset tools", () => {
       });
     });
 
+    it("adds, configures and updates a preset member on a wemedia team", async () => {
+      const { preset } = await presetWithParts("自媒体成员预设");
+      const teamId = await newTeam("自媒体预设团队", "wemedia");
+      const added = await call("manage_team_preset_member", {
+        action: "add",
+        teamId,
+        presetId: preset.content.id,
+        defaultMode: "night"
+      });
+      expect(added).toMatchObject({
+        title: "自媒体成员预设",
+        presetVersion: 2
+      });
+      expect(
+        (await team(teamId)).find(({ id }) => id === added.id)
+      ).toMatchObject({
+        agentMode: "pure-bare",
+        dwPreset: { defaultMode: "night", variantOverrides: {} }
+      });
+
+      await call("manage_team_preset_member", {
+        action: "configure",
+        teamId,
+        memberId: added.id,
+        defaultMode: "default"
+      });
+      expect(
+        (await team(teamId)).find(({ id }) => id === added.id)?.dwPreset
+      ).toMatchObject({ defaultMode: "default", variantOverrides: {} });
+
+      const latest = await detail(preset.content.id);
+      await call("save_preset", {
+        presetId: preset.content.id,
+        baseRevision: latest.preset.revision,
+        preset: {
+          ...latest.preset.content,
+          groups: [],
+          modes: latest.preset.content.modes.filter(({ id }) => id !== "night")
+        }
+      });
+      const updated = await call<{
+        presetVersion: number;
+        defaultModeReset: boolean;
+        droppedOverrides: string[];
+      }>("manage_team_preset_member", {
+        action: "update",
+        teamId,
+        memberId: added.id
+      });
+      expect(updated).toMatchObject({
+        presetVersion: 3,
+        defaultModeReset: false,
+        droppedOverrides: []
+      });
+    });
+
     it("names the problem when a member cannot be added or found", async () => {
       const { preset } = await presetWithParts("拒绝预设");
       const teamId = await newTeam("拒绝团队");

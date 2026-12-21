@@ -19,6 +19,7 @@ import {
   SCRIPT_WORKSPACE_AGENT_IDS,
   SHORT_WORKSPACE_AGENT_IDS,
   createDwPresetSubagent,
+  supportsDwPresetMembers,
   type AcademicAgentId,
   type AcademicAgentTeamSettings,
   type AcademicAgentTeamSettingsInput,
@@ -340,8 +341,7 @@ const showAddFromPreset = computed(
   () =>
     dwPresetEnabled.value &&
     !props.readOnly &&
-    activeWorkspaceType.value !== "wemedia" &&
-    activeWorkspaceType.value !== "academic"
+    supportsDwPresetMembers(activeWorkspaceType.value)
 );
 
 function openAddFromPreset(): void {

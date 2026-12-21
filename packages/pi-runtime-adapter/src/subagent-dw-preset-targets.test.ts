@@ -1,8 +1,14 @@
+import { createShortWorkspaceContentRevision } from "@deepwrite/contracts";
 import { describe, expect, it } from "vitest";
 import { longReferenceTargets } from "./long-agent-tools/reference-targets";
 import { writingReferenceTargets } from "./short-agent-tools/reference-targets";
 import { createShortWorkspaceToolSharedState } from "./short-agent-tools";
 import { shortWorkspace } from "./short-agent-tools.test-support";
+import {
+  createWeMediaWorkspaceToolSharedState,
+  weMediaReferenceTargets
+} from "./wemedia-agent-tools";
+import { article } from "./wemedia.test-support";
 import {
   documentExecutor,
   fixtureStoryPlotIndex,
@@ -71,5 +77,72 @@ describe("DW preset reference targets", () => {
     });
     const arc = index.plot.arcs[0]!;
     expect(targets).toContainEqual({ title: arc.title, locator: arc.id });
+  });
+
+  it("maps wemedia stages and AGENTS.md aliases to read locators", () => {
+    const state = createWeMediaWorkspaceToolSharedState(article());
+    expect(weMediaReferenceTargets(state)).toEqual([
+      { title: "选题", locator: "stage/topic" },
+      { title: "提纲", locator: "stage/outline" },
+      { title: "正文", locator: "stage/body" },
+      { title: "访谈0", locator: "stage/stage_0" },
+      { title: "AGENTS.md", locator: "agents_md/agents_md" },
+      {
+        title: "自媒体写作上下文（AGENTS.md）",
+        locator: "agents_md/agents_md"
+      },
+      { title: "自媒体写作上下文", locator: "agents_md/agents_md" },
+      { title: "写作上下文", locator: "agents_md/agents_md" }
+    ]);
+  });
+
+  it("includes pending wemedia stage and context changes", () => {
+    const workspace = article();
+    const state = createWeMediaWorkspaceToolSharedState(workspace);
+    const revision = createShortWorkspaceContentRevision("初稿。");
+    state.pending.push(
+      {
+        toolCallId: "call-rename",
+        target: {
+          kind: "wemedia-stage-mutation",
+          stageId: "body",
+          title: "正文",
+          beforeText: "初稿。",
+          text: "初稿。",
+          baseRevision: revision,
+          meta: { title: "定稿" }
+        }
+      },
+      {
+        toolCallId: "call-create",
+        target: {
+          kind: "wemedia-stage-creation",
+          stageId: "stage_new",
+          title: "补充",
+          description: "补写",
+          content: "新增内容"
+        }
+      },
+      {
+        toolCallId: "call-context",
+        target: {
+          kind: "wemedia-writing-context-mutation",
+          title: "自媒体写作上下文（AGENTS.md）",
+          beforeText: workspace.agentsMd,
+          text: "新的写作上下文。",
+          baseRevision: workspace.agentsMdRevision ?? revision
+        }
+      }
+    );
+    const targets = weMediaReferenceTargets(state);
+    expect(targets).toContainEqual({ title: "定稿", locator: "stage/body" });
+    expect(targets).not.toContainEqual({
+      title: "正文",
+      locator: "stage/body"
+    });
+    expect(targets).toContainEqual({
+      title: "补充",
+      locator: "stage/stage_new"
+    });
   });
 });

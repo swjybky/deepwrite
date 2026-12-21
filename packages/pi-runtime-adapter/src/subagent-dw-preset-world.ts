@@ -276,9 +276,14 @@ function createReferenceReader(
     if (!read || !params) return undefined;
     const text = (await run(read, params)) ?? "";
     const body = bodyOf(text, false);
+    const separator = text.indexOf("\n\n");
+    const header = separator < 0 ? text : text.slice(0, separator);
     if (
       body === undefined ||
-      /^(未返回全文|Full text not returned)/u.test(text)
+      /^(未返回全文|Full text not returned)/u.test(text) ||
+      /\n(分段读取，不授予全文覆盖凭证。|Partial read, no overwrite permission\.)/u.test(
+        header
+      )
     )
       return undefined;
     return { ok: true, text: tailOf(body, tail) };

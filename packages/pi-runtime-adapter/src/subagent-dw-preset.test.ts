@@ -38,6 +38,12 @@ import {
 } from "./subagent-runtime";
 import { planSubagentTasks } from "./subagent-task-plan";
 import { inspectTranscript } from "./transcript.test-support";
+import {
+  buildWeMediaWorkspaceTools,
+  createWeMediaWorkspaceToolSharedState,
+  weMediaReferenceTargets
+} from "./wemedia-agent-tools";
+import { article } from "./wemedia.test-support";
 
 const REPLY =
   "<推演>世界会往压抑处走。</推演>\n<交付>夜里，他把账本合上。</交付>";
@@ -743,6 +749,66 @@ describe("DW preset references", () => {
     expect(text).not.toContain("文档31");
     expect(text).toContain("共 40 个，仅列前 30 个");
     expect(text).toContain("素材库/世界规则、文风样例");
+  });
+
+  const wemedia = (body: string) => {
+    const workspace = article(body);
+    const state = createWeMediaWorkspaceToolSharedState(workspace);
+    return {
+      tools: buildWeMediaWorkspaceTools({
+        workspace,
+        sharedState: state,
+        includeAskUserQuestion: false
+      }),
+      targets: weMediaReferenceTargets(state)
+    };
+  };
+
+  it("resolves wemedia stage and AGENTS.md references without losing the first paragraph", async () => {
+    for (const body of ["只有一段正文。", "首段正文。\n\n第二段正文。"]) {
+      const { tools, targets } = wemedia(body);
+      const { tool, contexts } = harnessWithTargets(targets, tools);
+      await run(tool, [
+        {
+          ...baseTask,
+          world: {
+            ...baseTask.world,
+            previous: ["@ref:正文", "@ref:AGENTS.md"]
+          }
+        }
+      ]);
+      const pack = contexts[0]!.messages.at(-1)!.content as string;
+      expect(pack).toContain(body);
+      expect(pack).toContain("尽量使用作者的第一人称叙述。");
+    }
+  });
+
+  it("resolves a wemedia stage tail reference", async () => {
+    const { tools, targets } = wemedia("前文一二三四五六七八九十。");
+    const { tool, contexts } = harnessWithTargets(targets, tools);
+    await run(tool, [
+      {
+        ...baseTask,
+        world: { ...baseTask.world, previous: ["@ref:正文#tail=5"] }
+      }
+    ]);
+    const pack = contexts[0]!.messages.at(-1)!.content as string;
+    expect(pack).toContain("七八九十。");
+    expect(pack).not.toContain("前文一二三");
+  });
+
+  it("fails a wemedia reference instead of truncating a stage over 50000 characters", async () => {
+    const { tools, targets } = wemedia("字".repeat(50_001));
+    const { tool, contexts } = harnessWithTargets(targets, tools);
+    const { text, progress } = await run(tool, [
+      {
+        ...baseTask,
+        world: { ...baseTask.world, previous: ["@ref:正文"] }
+      }
+    ]);
+    expect(contexts).toHaveLength(0);
+    expect(text).toContain("引用「正文」读取失败");
+    expect(progress.at(-1)).toMatchObject({ status: "error" });
   });
 
   it("builds the read tools only when a reference needs them", async () => {

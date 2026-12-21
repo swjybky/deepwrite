@@ -2,6 +2,7 @@ import {
   SHORT_AGENT_SUBAGENT_DESCRIPTION_MAX_LENGTH,
   createDwPresetSubagent,
   dwPresetMemberSystemPrompt,
+  supportsDwPresetMembers,
   updateDwPresetMember,
   type ShortAgentSubagentDefinition
 } from "@deepwrite/contracts";
@@ -39,12 +40,10 @@ export async function manageTeamPresetMember(
   assertNoActiveRun(context);
   const team = await requireTeam(context, input.teamId);
   assertWritableTeam(team);
-  if (team.workspaceType === "academic" || team.workspaceType === "wemedia")
+  if (!supportsDwPresetMembers(team.workspaceType))
     throw new ExternalControlError(
       "external.invalid_input",
-      team.workspaceType === "wemedia"
-        ? "自媒体团队不支持 DW 预设成员。"
-        : "学术团队不支持 DW 预设成员。"
+      "学术团队不支持 DW 预设成员。"
     );
   const settings = structuredClone(team.settings);
   const memberTeams: {

@@ -12,7 +12,8 @@ import {
   buildWeMediaWorkspaceTools,
   createWeMediaWorkspaceToolSharedState,
   createWeMediaWritingReader,
-  settleWeMediaMutations
+  settleWeMediaMutations,
+  weMediaReferenceTargets
 } from "./wemedia-agent-tools";
 import { weMediaSubagentContext } from "./prompts-wemedia";
 import { createWritingReader } from "./short-agent-tools/core-reader";
@@ -571,7 +572,9 @@ export function buildRunTools(
                 (scriptWorkspace ?? shortWorkspace)!,
                 writingToolSharedState
               )
-            : [],
+            : wemediaState
+              ? weMediaReferenceTargets(wemediaState)
+              : [],
       mainWebSearch: input.webSearchEnabled === true,
       ...(scriptWorkspace || shortWorkspace
         ? writingSubagentContext(input, writingToolSharedState)

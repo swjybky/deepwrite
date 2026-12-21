@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   AgentTeamSettingsSchema,
   DEFAULT_AGENT_TEAM_SETTINGS,
+  DEFAULT_WEMEDIA_AGENT_TEAM_SETTINGS,
   DwPresetSchema,
   ShortAgentSubagentDefinitionSchema,
+  WeMediaAgentTeamSettingsSchema,
   createDwPresetMember,
   dwPresetMemberSystemPrompt,
   hashDwPreset,
+  supportsDwPresetMembers,
+  type AgentTeamWorkspaceType,
   type DwPreset
 } from "./index";
 
@@ -57,6 +61,21 @@ function presetMember(overrides: Record<string, unknown> = {}) {
 }
 
 describe("DW preset team member", () => {
+  it("supports preset members on every team type except academic", () => {
+    const expected: Record<AgentTeamWorkspaceType, boolean> = {
+      short: true,
+      script: true,
+      long: true,
+      wemedia: true,
+      mystery: true,
+      academic: false
+    };
+    for (const [workspaceType, supported] of Object.entries(expected))
+      expect(
+        supportsDwPresetMembers(workspaceType as AgentTeamWorkspaceType)
+      ).toBe(supported);
+  });
+
   it("hashes the key-sorted JSON with SHA-256, whatever the key order", () => {
     const value = preset();
     const reordered = JSON.parse(
@@ -132,6 +151,14 @@ describe("DW preset team member", () => {
     expect(
       AgentTeamSettingsSchema.parse(settings).teams[0]!.subagents[0]!.dwPreset
         ?.preset.id
+    ).toBe("cold-world-keeper");
+    const wemedia = structuredClone(DEFAULT_WEMEDIA_AGENT_TEAM_SETTINGS);
+    wemedia.teams[0]!.subagents.push(
+      ShortAgentSubagentDefinitionSchema.parse(presetMember())
+    );
+    expect(
+      WeMediaAgentTeamSettingsSchema.parse(wemedia).teams[0]!.subagents.at(-1)!
+        .dwPreset?.preset.id
     ).toBe("cold-world-keeper");
   });
 });

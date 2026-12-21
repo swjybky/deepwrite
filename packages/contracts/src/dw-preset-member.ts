@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { AgentTeamWorkspaceType } from "./agent-team-catalog";
 import {
   DW_PRESET_LIMITS,
   DwPresetIdSchema,
@@ -73,6 +74,12 @@ export const DwPresetMemberSchema = z
     }
   });
 export type DwPresetMember = z.infer<typeof DwPresetMemberSchema>;
+
+export function supportsDwPresetMembers(
+  workspaceType: AgentTeamWorkspaceType
+): boolean {
+  return workspaceType !== "academic";
+}
 
 /** The member's routable modes, in the preset's own order. */
 export function dwPresetMemberModes(

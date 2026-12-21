@@ -345,7 +345,7 @@ export const EXTERNAL_CONTROL_TOOLS: readonly ExternalControlToolDefinition[] =
       name: "manage_team_preset_member",
       title: "Manage a team's DW preset members",
       description:
-        "Adds a DW preset from the preset library to a short, script, murder-mystery or long-form team as a member that holds a frozen copy, refreshes a member's copy to the library's latest version, or sets its default mode and variant overrides. Takes effect immediately. Remove a member with save_agent_team. Needs the DW preset feature enabled in DeepWrite.",
+        "Adds a DW preset from the preset library to a short, script, wemedia, murder-mystery or long-form team as a member that holds a frozen copy, refreshes a member's copy to the library's latest version, or sets its default mode and variant overrides. Takes effect immediately. Remove a member with save_agent_team. Needs the DW preset feature enabled in DeepWrite.",
       inputSchema: ExternalManageTeamPresetMemberInputSchema,
       annotations: WRITE
     },

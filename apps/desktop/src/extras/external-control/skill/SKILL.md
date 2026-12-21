@@ -85,7 +85,7 @@ A DW preset is one JSON object (`format: "deepwrite.dw-preset"`, `schemaVersion:
 
 - Edit: read with `list_presets` and `presetId`, change the object, then `save_preset` with its `revision` as `baseRevision`. Ids may only use letters, digits, `_` and `-`. `manage_preset` creates, duplicates, imports (an object you wrote; a taken id or name gets renamed) or deletes.
 - Try: `preset_test` with `action: "start"`, a `presetId`, optional `mode` and `variants`, and a world (`sample` names a saved sample; `world.task` is required otherwise). It calls a real model and changes nothing. Poll `action: "get"` until `status` is not `running`; read `result.deduction` and `result.delivery`.
-- Team members: `manage_team_preset_member` with `action: "add"` copies a library preset into a short, script, murder-mystery or long-form team as a member. Members keep their own frozen copy: after `save_preset`, call `action: "update"` on each member that should follow, and report `defaultModeReset` and `droppedOverrides` to the user. `action: "configure"` changes the default mode and variant overrides. Find member ids with `list_agent_teams` and `teamId` (members with a `dwPreset` field); remove one with `save_agent_team`.
+- Team members: `manage_team_preset_member` with `action: "add"` copies a library preset into a short, script, wemedia, murder-mystery or long-form team as a member. Members keep their own frozen copy: after `save_preset`, call `action: "update"` on each member that should follow, and report `defaultModeReset` and `droppedOverrides` to the user. `action: "configure"` changes the default mode and variant overrides. Find member ids with `list_agent_teams` and `teamId` (members with a `dwPreset` field); remove one with `save_agent_team`.
 
 ## Deleting
 

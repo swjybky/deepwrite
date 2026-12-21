@@ -20,6 +20,7 @@ export {
   createWeMediaWritingReader,
   type WeMediaWritingReader
 } from "./core-reader";
+export { weMediaReferenceTargets } from "./reference-targets";
 export {
   createWeMediaWorkspaceToolSharedState,
   currentWeMediaWorkspace,
