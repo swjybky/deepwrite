@@ -30,6 +30,7 @@ import LibraryGroupActionMenu from "./LibraryGroupActionMenu.vue";
 import { useTreeNodeDisclosure } from "../composables/useTreeNodeDisclosure";
 import {
   SIDEBAR_SELECTION_ACTIVE,
+  SIDEBAR_TREE_DISCLOSURE,
   SIDEBAR_TREE_SELECTION
 } from "../composables/sidebarSelectionContext";
 import { isPinnableCatalogNode } from "../utils/pinnedResources";
@@ -108,13 +109,15 @@ const EMPTY_LONG_TREE_ITEM_BOUNDARIES: ReadonlyMap<
 > = new Map();
 
 const injectedSelection = inject(SIDEBAR_TREE_SELECTION, undefined);
+const injectedDisclosure = inject(SIDEBAR_TREE_DISCLOSURE, undefined);
 const effectiveSelectedId = (): string =>
   props.selectedId ?? injectedSelection?.selectedId.value ?? "";
 const isSelected = computed(() => effectiveSelectedId() === props.node.id);
 
 const { open } = useTreeNodeDisclosure(() => props.node, effectiveSelectedId, {
   selectionActive: inject(SIDEBAR_SELECTION_ACTIVE, ref(true)),
-  treeSelection: props.selectedId === undefined ? injectedSelection : undefined
+  treeSelection: props.selectedId === undefined ? injectedSelection : undefined,
+  disclosure: injectedDisclosure
 });
 const ACTION_MENU_GAP = 3;
 const ACTION_MENU_EDGE_GAP = 8;

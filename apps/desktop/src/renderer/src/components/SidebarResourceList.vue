@@ -18,6 +18,7 @@ import type {
 import { uiMessage } from "../ui-feedback";
 import { useCreationResourceOrder } from "../composables/useCreationResourceOrder";
 import { useSidebarOrderDrag } from "../composables/useSidebarOrderDrag";
+import { useSidebarTreeDisclosure } from "../composables/useSidebarTreeDisclosure";
 import {
   collectPinnedResourceNodes,
   excludePinnedResourceNodes,
@@ -25,7 +26,10 @@ import {
   parsePinnedResourceIds,
   PINNED_RESOURCE_STORAGE_KEY
 } from "../utils/pinnedResources";
-import { SIDEBAR_TREE_SELECTION } from "../composables/sidebarSelectionContext";
+import {
+  SIDEBAR_TREE_DISCLOSURE,
+  SIDEBAR_TREE_SELECTION
+} from "../composables/sidebarSelectionContext";
 import {
   collectAncestorResourceIds,
   createResourceTreeParentIndex
@@ -122,11 +126,15 @@ const parentIdByResourceId = computed(() =>
 const selectedAncestorIds = computed(() =>
   collectAncestorResourceIds(parentIdByResourceId.value, props.selectedId)
 );
+const treeDisclosure = useSidebarTreeDisclosure({
+  storage: () => uiStorage()
+});
 provide(SIDEBAR_TREE_SELECTION, {
   selectedId: selectedIdRef,
   selectedAncestorIds,
   parentIdByResourceId
 });
+provide(SIDEBAR_TREE_DISCLOSURE, treeDisclosure);
 
 function toggleResourcePin(node: ResourceTreeNode): void {
   const pinned = pinnedResourceIds.value.includes(node.id);

@@ -9,5 +9,13 @@ export interface SidebarTreeSelectionContext {
   parentIdByResourceId: Readonly<Ref<ReadonlyMap<string, string | null>>>;
 }
 
+export interface SidebarTreeDisclosureContext {
+  get(id: string): boolean | undefined;
+  set(id: string, open: boolean): void;
+}
+
 export const SIDEBAR_TREE_SELECTION: InjectionKey<SidebarTreeSelectionContext> =
   Symbol("sidebar-tree-selection");
+
+export const SIDEBAR_TREE_DISCLOSURE: InjectionKey<SidebarTreeDisclosureContext> =
+  Symbol("sidebar-tree-disclosure");

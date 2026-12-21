@@ -25,6 +25,7 @@ import { useCreationBookDrag } from "../composables/useCreationBookDrag";
 import { useTreeNodeDisclosure } from "../composables/useTreeNodeDisclosure";
 import {
   SIDEBAR_SELECTION_ACTIVE,
+  SIDEBAR_TREE_DISCLOSURE,
   SIDEBAR_TREE_SELECTION
 } from "../composables/sidebarSelectionContext";
 
@@ -70,6 +71,7 @@ const emit = defineEmits<{
 }>();
 
 const injectedSelection = inject(SIDEBAR_TREE_SELECTION, undefined);
+const injectedDisclosure = inject(SIDEBAR_TREE_DISCLOSURE, undefined);
 const { open } = useTreeNodeDisclosure(
   () => ({
     id: props.section.id,
@@ -81,7 +83,8 @@ const { open } = useTreeNodeDisclosure(
     initialOpen: true,
     selectionActive: inject(SIDEBAR_SELECTION_ACTIVE, ref(true)),
     treeSelection:
-      props.selectedId === undefined ? injectedSelection : undefined
+      props.selectedId === undefined ? injectedSelection : undefined,
+    disclosure: injectedDisclosure
   }
 );
 const collapsed = computed({

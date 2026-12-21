@@ -5,7 +5,10 @@ import {
   isWorkspaceBookNode,
   resourceTreeContainsResource
 } from "../utils/resourceTreeLookup";
-import type { SidebarTreeSelectionContext } from "./sidebarSelectionContext";
+import type {
+  SidebarTreeDisclosureContext,
+  SidebarTreeSelectionContext
+} from "./sidebarSelectionContext";
 
 export function useTreeNodeDisclosure(
   node: () => ResourceTreeNode,
@@ -14,15 +17,19 @@ export function useTreeNodeDisclosure(
     initialOpen?: boolean;
     selectionActive?: Readonly<Ref<boolean>>;
     treeSelection?: SidebarTreeSelectionContext | undefined;
+    disclosure?: SidebarTreeDisclosureContext | undefined;
   } = {}
 ) {
-  const disclosed = ref(options.initialOpen ?? false);
+  const disclosed = ref(
+    options.disclosure?.get(node().id) ?? options.initialOpen ?? false
+  );
   let openedBySelection = false;
   const open = computed({
     get: () => disclosed.value,
     set(value: boolean) {
       openedBySelection = false;
       disclosed.value = value;
+      options.disclosure?.set(node().id, value);
     }
   });
   const hasChildren = computed(() => Boolean(node().children?.length));
@@ -49,10 +56,12 @@ export function useTreeNodeDisclosure(
     ([selection, contains, active], [previousSelection, , wasActive]) => {
       if (!hasChildren.value) return;
       const current = node();
+      const persisted = options.disclosure?.get(current.id);
       if (
         !contains &&
         selection !== previousSelection &&
         openedBySelection &&
+        persisted === undefined &&
         isWorkspaceBookNode(current)
       ) {
         disclosed.value = false;
@@ -96,6 +105,7 @@ export function useTreeNodeDisclosure(
       if (
         !contains ||
         !active ||
+        persisted === false ||
         replacingRemovedSelection ||
         collapsingSelectedBranch
       )

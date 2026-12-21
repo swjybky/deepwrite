@@ -1,7 +1,9 @@
 import { effectScope, nextTick, ref, shallowRef } from "vue";
 import { describe, expect, it } from "vitest";
 import type { ResourceTreeNode } from "../types/workspace";
+import { useSidebarTreeDisclosure } from "./useSidebarTreeDisclosure";
 import { useTreeNodeDisclosure } from "./useTreeNodeDisclosure";
+import type { SidebarTreeDisclosureStorage } from "../utils/sidebarTreeDisclosure";
 
 describe("useTreeNodeDisclosure", () => {
   it.each([false, true])(
@@ -232,5 +234,152 @@ describe("useTreeNodeDisclosure", () => {
     await nextTick();
     expect(open.value).toBe(true);
     scope.stop();
+  });
+
+  it("persists collapsed sections and nodes across remount even when containing the active selection", async () => {
+    const backed: Record<string, string> = {};
+    const storage: SidebarTreeDisclosureStorage = {
+      getItem: (key) => (Object.hasOwn(backed, key) ? backed[key]! : null),
+      setItem: (key, value) => {
+        backed[key] = value;
+      }
+    };
+    const sectionNode: ResourceTreeNode = {
+      id: "creation",
+      label: "创作空间",
+      children: [
+        {
+          id: "book-1",
+          catalogNodeType: "book",
+          label: "作品一",
+          children: [{ id: "book-1:draft", label: "正文" }]
+        }
+      ]
+    };
+
+    const firstScope = effectScope();
+    firstScope.run(() => {
+      const disclosure = useSidebarTreeDisclosure({ storage: () => storage });
+      const section = useTreeNodeDisclosure(
+        () => sectionNode,
+        () => "book-1:draft",
+        { initialOpen: true, disclosure }
+      );
+      const book = useTreeNodeDisclosure(
+        () => sectionNode.children![0]!,
+        () => "book-1:draft",
+        { disclosure }
+      );
+      expect(section.open.value).toBe(true);
+      expect(book.open.value).toBe(true);
+      section.open.value = false;
+      book.open.value = false;
+    });
+    firstScope.stop();
+
+    // Simulate returning from Settings or restarting with the same active selection.
+    const secondScope = effectScope();
+    const restored = secondScope.run(() => {
+      const disclosure = useSidebarTreeDisclosure({ storage: () => storage });
+      return {
+        section: useTreeNodeDisclosure(
+          () => sectionNode,
+          () => "book-1:draft",
+          { initialOpen: true, disclosure }
+        ),
+        book: useTreeNodeDisclosure(
+          () => sectionNode.children![0]!,
+          () => "book-1:draft",
+          { disclosure }
+        )
+      };
+    })!;
+    await nextTick();
+    expect(restored.section.open.value).toBe(false);
+    expect(restored.book.open.value).toBe(false);
+    secondScope.stop();
+  });
+
+  it("keeps persisted collapsed state during cold-start hydration and preserves manually expanded nodes", async () => {
+    const backed: Record<string, string> = {};
+    const storage: SidebarTreeDisclosureStorage = {
+      getItem: (key) => (Object.hasOwn(backed, key) ? backed[key]! : null),
+      setItem: (key, value) => {
+        backed[key] = value;
+      }
+    };
+    const initialScope = effectScope();
+    initialScope.run(() => {
+      const disclosure = useSidebarTreeDisclosure({ storage: () => storage });
+      disclosure.set("creation", false);
+      disclosure.set("skill-group-1", true);
+    });
+    initialScope.stop();
+
+    const section = shallowRef<ResourceTreeNode>({
+      id: "creation",
+      label: "创作空间",
+      children: []
+    });
+    const selectedId = ref("");
+    const scope = effectScope();
+    const { sectionDisclosure, groupDisclosure } = scope.run(() => {
+      const disclosure = useSidebarTreeDisclosure({ storage: () => storage });
+      return {
+        sectionDisclosure: useTreeNodeDisclosure(
+          () => section.value,
+          () => selectedId.value,
+          { initialOpen: true, disclosure }
+        ),
+        groupDisclosure: useTreeNodeDisclosure(
+          () => ({
+            id: "skill-group-1",
+            label: "基础长篇",
+            children: [{ id: "skill-lib-1", label: "技能库一" }]
+          }),
+          () => selectedId.value,
+          { disclosure }
+        )
+      };
+    })!;
+
+    expect(sectionDisclosure.open.value).toBe(false);
+    expect(groupDisclosure.open.value).toBe(true);
+
+    // Cold-start snapshot finishes loading and restores selection inside creation.
+    section.value = {
+      id: "creation",
+      label: "创作空间",
+      children: [
+        {
+          id: "book-1",
+          catalogNodeType: "book",
+          label: "作品一",
+          children: [{ id: "book-1:draft", label: "正文" }]
+        }
+      ]
+    };
+    selectedId.value = "book-1:draft";
+    await nextTick();
+    expect(sectionDisclosure.open.value).toBe(false);
+    expect(groupDisclosure.open.value).toBe(true);
+
+    // User manually re-expands creation -> persists true.
+    sectionDisclosure.open.value = true;
+    await nextTick();
+    expect(sectionDisclosure.open.value).toBe(true);
+    scope.stop();
+
+    const thirdScope = effectScope();
+    const afterReexpand = thirdScope.run(() => {
+      const disclosure = useSidebarTreeDisclosure({ storage: () => storage });
+      return useTreeNodeDisclosure(
+        () => section.value,
+        () => "book-1:draft",
+        { initialOpen: true, disclosure }
+      );
+    })!;
+    expect(afterReexpand.open.value).toBe(true);
+    thirdScope.stop();
   });
 });
