@@ -59,6 +59,8 @@ export const antigravitySettingsT = registerFeatureMessages(
       other: "未知错误",
       googleAccount: "Google 账号",
       systemAccount: "本机账号",
+      systemAccountHint:
+        "与 Antigravity 应用共用登录，账号可能随应用变化。要在 DeepWrite 固定使用某个账号，请添加账号。",
       privateAccount: "独立账号 {id}",
       activeAccount: "使用中",
       switchAccount: "切换",
@@ -175,6 +177,8 @@ export const antigravitySettingsT = registerFeatureMessages(
       other: "unknown error",
       googleAccount: "Google account",
       systemAccount: "System account",
+      systemAccountHint:
+        "Shares the sign-in with the Antigravity app, so it can change with the app. To keep an account in DeepWrite, add it here.",
       privateAccount: "Private account {id}",
       activeAccount: "In use",
       switchAccount: "Switch",

@@ -719,6 +719,9 @@ onUnmounted(() => {
                 :title="accountEmail"
                 >{{ t("signedInEmail", { email: accountEmail }) }}</small
               >
+              <small v-if="activeId === 'system' && accounts?.supported">{{
+                t("systemAccountHint")
+              }}</small>
             </div>
             <div class="antigravity-actions">
               <button
@@ -765,7 +768,11 @@ onUnmounted(() => {
                   installing ||
                   setup?.runActive
                 "
-                @click="openLogin(activeId !== 'system')"
+                @click="
+                  openLogin(
+                    activeId !== 'system' || accounts?.supported === true
+                  )
+                "
               >
                 {{ t(accountState === "signed_in" ? "relogin" : "login") }}
               </button>
