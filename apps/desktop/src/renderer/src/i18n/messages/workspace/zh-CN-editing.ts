@@ -105,7 +105,8 @@ export default {
     hideDirectorySidebar: "隐藏目录侧栏",
     showManuscriptPanel: "显示文稿面板",
     hideManuscriptPanel: "隐藏文稿面板",
-    appearanceAndTheme: "外观与主题…"
+    appearanceAndTheme: "外观与主题…",
+    help: "帮助"
   },
   shortManuscriptCharacterCount: {
     failedToReadTheFullCharacterCountReopenThe:

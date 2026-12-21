@@ -77,10 +77,21 @@ describe("workspace interface localization", () => {
       escape: vi.fn()
     };
     const menus = computed(() => buildWindowFrameMenus(actions));
+    expect(menus.value.map((menu) => menu.id)).toEqual([
+      "file",
+      "view",
+      "help"
+    ]);
     expect(menus.value[0]?.label).toBe("文件");
+    expect(menus.value[2]?.label).toBe("帮助");
     setAppLanguage("en-US", "zh-CN");
     expect(menus.value[0]?.label).toBe("File");
-    expect(menus.value.map((menu) => menu.id)).toEqual(["file", "view"]);
+    expect(menus.value[2]?.label).toBe("Help");
+    expect(menus.value.map((menu) => menu.id)).toEqual([
+      "file",
+      "view",
+      "help"
+    ]);
     menus.value[0]?.run("create");
     expect(create).toHaveBeenCalledOnce();
   });

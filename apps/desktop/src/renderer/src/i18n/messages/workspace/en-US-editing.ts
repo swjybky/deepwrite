@@ -111,7 +111,8 @@ export default {
     hideDirectorySidebar: "Hide directory sidebar",
     showManuscriptPanel: "Show manuscript panel",
     hideManuscriptPanel: "Hide manuscript panel",
-    appearanceAndTheme: "Appearance and theme…"
+    appearanceAndTheme: "Appearance and theme…",
+    help: "Help"
   },
   shortManuscriptCharacterCount: {
     failedToReadTheFullCharacterCountReopenThe:

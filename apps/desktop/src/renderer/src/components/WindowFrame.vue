@@ -11,6 +11,7 @@ import {
 } from "vue";
 import type { WindowFrameAction, WindowFrameState } from "@deepwrite/contracts";
 import {
+  WINDOW_FRAME_MENU_IDS,
   windowFrameMenusKey,
   type WorkspaceWindowActions
 } from "../composables/windowFrameMenus";
@@ -99,14 +100,14 @@ onBeforeUnmount(() => {
         class="window-menus"
       >
         <button
-          v-for="(label, index) in [t('file'), t('view'), t('help')]"
-          :key="label"
+          v-for="(id, index) in WINDOW_FRAME_MENU_IDS"
+          :key="id"
           type="button"
           class="window-menu-launcher"
           role="menuitem"
           aria-haspopup="menu"
           aria-expanded="false"
-          :aria-label="label + t('menu')"
+          :aria-label="t(id) + t('menu')"
           :disabled="!actions"
           @pointerdown.prevent="activateMenu(index)"
           @click="activateMenu(index)"
@@ -114,7 +115,7 @@ onBeforeUnmount(() => {
           @keydown.up.prevent="activateMenu(index)"
           @focus="activateMenu(index, false)"
         >
-          {{ label }}
+          {{ t(id) }}
         </button>
       </nav>
       <span class="window-title">DeepWrite</span>

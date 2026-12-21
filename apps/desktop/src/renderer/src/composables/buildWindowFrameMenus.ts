@@ -1,13 +1,13 @@
 import { createScopedTranslator } from "../i18n";
 import type {
-  WindowFrameMenu,
+  WindowFrameMenuList,
   WorkspaceWindowActions
 } from "./windowFrameMenus";
 
 const t = createScopedTranslator("workspace.buildWindowFrameMenus");
 export function buildWindowFrameMenus(
   actions: WorkspaceWindowActions
-): WindowFrameMenu[] {
+): WindowFrameMenuList {
   return [
     {
       id: "file",
@@ -63,6 +63,14 @@ export function buildWindowFrameMenus(
         if (value === "right" && actions.canToggleRight())
           actions.toggleRight();
         if (value === "appearance") return actions.settings("appearance");
+        return undefined;
+      }
+    },
+    {
+      id: "help",
+      label: t("help"),
+      options: [],
+      run() {
         return undefined;
       }
     }

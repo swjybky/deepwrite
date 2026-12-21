@@ -1,12 +1,23 @@
 import { type InjectionKey, type Ref } from "vue";
 import type { PopupSelectOption } from "../types/popupSelect";
 
-export interface WindowFrameMenu {
-  id: "file" | "view" | "help";
+export const WINDOW_FRAME_MENU_IDS = ["file", "view", "help"] as const;
+export type WindowFrameMenuId = (typeof WINDOW_FRAME_MENU_IDS)[number];
+
+export interface WindowFrameMenu<
+  Id extends WindowFrameMenuId = WindowFrameMenuId
+> {
+  id: Id;
   label: string;
   options: readonly PopupSelectOption[];
   run(value: string): void | Promise<void>;
 }
+
+export type WindowFrameMenuList = [
+  WindowFrameMenu<"file">,
+  WindowFrameMenu<"view">,
+  WindowFrameMenu<"help">
+];
 export interface WorkspaceWindowActions {
   busy(): boolean;
   create(): void;
