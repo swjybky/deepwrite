@@ -16,6 +16,7 @@ const setup = shallowRef<AntigravitySetupState>();
 let cacheApi: AntigravityApi | undefined;
 let subscribers = 0;
 let unsubscribe: (() => void) | undefined;
+let removeOnlineListener: (() => void) | undefined;
 let revision = 0;
 
 function publish(state: AntigravitySetupState) {
@@ -23,14 +24,57 @@ function publish(state: AntigravitySetupState) {
   setup.value = state;
 }
 
+function attachOnlineRetry(api: AntigravityApi) {
+  if (
+    removeOnlineListener ||
+    typeof window === "undefined" ||
+    typeof window.addEventListener !== "function"
+  )
+    return;
+  const onOnline = () => {
+    const current = setup.value;
+    const reason = current?.catalog.lastRefreshError?.reason;
+    if (
+      !current?.enabled ||
+      current.loginActive ||
+      current.catalog.fetchedAt ||
+      current.catalog.fetching ||
+      (reason !== "network" && reason !== "timeout")
+    )
+      return;
+    const before = revision;
+    void api
+      .catalog({ mode: "auto" })
+      .then((state) => {
+        if (before === revision && subscribers > 0) publish(state);
+      })
+      .catch(() => undefined);
+  };
+  window.addEventListener("online", onOnline);
+  removeOnlineListener = () => {
+    window.removeEventListener("online", onOnline);
+    removeOnlineListener = undefined;
+  };
+}
+
 function syncCacheApi(): AntigravityApi | undefined {
   const api = deepwriteApi()?.antigravity;
   if (api !== cacheApi) {
+    removeOnlineListener?.();
     cacheApi = api;
     revision += 1;
     setup.value = undefined;
   }
   return api;
+}
+
+export function isAntigravityCatalogAutoRetryable(
+  catalog: AntigravitySetupState["catalog"] | undefined
+): boolean {
+  if (!catalog || catalog.fetchedAt || catalog.fetching) return false;
+  if (!catalog.autoAttempted) return true;
+  const reason = catalog.lastRefreshError?.reason;
+  return reason === "network" || reason === "timeout";
 }
 
 export function antigravitySelectionMissing(
@@ -57,10 +101,12 @@ export function useAntigravitySetup(active = () => true) {
       if (!enabled || !api) return;
       subscribers += 1;
       unsubscribe ??= api.onSetupChanged(publish);
+      attachOnlineRetry(api);
       onCleanup(() => {
         if (--subscribers !== 0) return;
         unsubscribe?.();
         unsubscribe = undefined;
+        removeOnlineListener?.();
         revision += 1;
       });
     },

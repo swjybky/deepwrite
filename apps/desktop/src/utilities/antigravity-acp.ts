@@ -38,24 +38,54 @@ export class AcpTimeoutError extends Error {
 class AcpSpawnError extends Error {}
 
 function isNetworkDiagnostic(line: string) {
-  return /\b(?:network|dial|connect|connection|tcp|dns|proxy|timeout|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ENETUNREACH|EHOSTUNREACH|ETIMEDOUT|socket hang up|fetch failed)\b/iu.test(
+  return /(?:\b(?:network|offline|unreachable|dial|connect|connection|tcp|dns|proxy|timeout|timed out|deadline exceeded|no such host|tls|ssl|certificate|handshake|broken pipe|unexpected eof|transport is closing|service unavailable|bad gateway|gateway timeout|code\s*=\s*unavailable|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ECONNABORTED|ENETUNREACH|EHOSTUNREACH|ETIMEDOUT|EPIPE|ERR_NETWORK|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_PROXY_CONNECTION_FAILED|ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_TIMED_OUT|socket hang up|fetch failed)\b|:\s*EOF\b)/iu.test(
     line
   );
 }
 
+function errorDiagnosticText(raw: unknown): string {
+  const { message, data } = record(raw);
+  const parts: string[] = [];
+  if (typeof message === "string" && message) parts.push(message);
+  if (typeof data === "string" && data) {
+    parts.push(data);
+  } else if (data && typeof data === "object") {
+    const detail = record(data);
+    let added = false;
+    for (const key of ["message", "details", "error", "reason", "cause"]) {
+      const value = detail[key];
+      if (typeof value === "string" && value) {
+        parts.push(value);
+        added = true;
+      }
+    }
+    if (!added) {
+      try {
+        parts.push(JSON.stringify(data));
+      } catch {
+        // Ignore non-serializable error details.
+      }
+    }
+  }
+  return parts.join("\n");
+}
+
 export class AcpRequestError extends Error {
   readonly reason: "sign_in_required" | "network" | "acp_error";
+  readonly code?: number;
 
   constructor(raw: unknown) {
     super("Antigravity rejected the request.");
     const { code, message } = record(raw);
+    if (typeof code === "number") this.code = code;
+    const diagnostic = errorDiagnosticText(raw);
     this.reason =
       code === -32000 ||
       (code === -32603 &&
         typeof message === "string" &&
         message.startsWith("No browser is available here"))
         ? "sign_in_required"
-        : typeof message === "string" && isNetworkDiagnostic(message)
+        : diagnostic && isNetworkDiagnostic(diagnostic)
           ? "network"
           : "acp_error";
   }
@@ -402,6 +432,7 @@ export async function verifyAntigravityAccount(
     const startedAt = Date.now();
     acp = new AcpConnection(input);
     await openAcpSession(acp, input.cwd, AbortSignal.timeout(75_000));
+    if (acp.networkFailure) return failed("network");
     const email = await readAntigravityAccountEmail(input.home, {
       pid: acp.pid,
       startedAt
@@ -428,6 +459,7 @@ export async function readAntigravityCatalog(
     const { session, sessionId } = await openAcpSession(acp, input.cwd, signal);
     const models = antigravityConfigOptions(session, "model");
     const choices: AntigravityModel[] = [];
+    let nonDefaultInternalErrors = 0;
     for (const model of models.choices) {
       let configured = session;
       if (model.id !== models.current) {
@@ -439,15 +471,19 @@ export async function readAntigravityCatalog(
           );
         } catch (error) {
           if (
+            acp.networkFailure ||
             !(error instanceof AcpRequestError) ||
             error.reason !== "acp_error"
           )
             throw error;
+          if (error.code !== -32602) nonDefaultInternalErrors += 1;
           continue;
         }
       }
-      if (antigravityConfigOptions(configured, "model").current !== model.id)
+      if (antigravityConfigOptions(configured, "model").current !== model.id) {
+        if (acp.networkFailure) return failed("network");
         continue;
+      }
       const thought = antigravityConfigOptions(configured, "thought_level");
       choices.push({
         ...model,
@@ -458,7 +494,15 @@ export async function readAntigravityCatalog(
     await acp
       .request("session/close", { sessionId }, { timeout: 1_000 })
       .catch(() => undefined);
+    if (acp.networkFailure) return failed("network");
     if (choices.length === 0) return failed("no_models");
+    if (
+      models.choices.length > 1 &&
+      nonDefaultInternalErrors > 0 &&
+      choices.length === 1 &&
+      choices[0]?.id === models.current
+    )
+      return failed("acp_error");
     const email = await readAntigravityAccountEmail(input.home, {
       pid: acp.pid,
       startedAt

@@ -69,6 +69,12 @@ type SetupOptions = InstallerOptions & {
 };
 const execute = promisify(execFile);
 
+function isTransientCatalogFailure(
+  reason: AntigravityFailureReason | undefined
+): boolean {
+  return reason === "network" || reason === "timeout";
+}
+
 const messages = {
   isolation_unsupported:
     "请升级 Antigravity CLI 至 1.5.16 或更高版本后再使用独立账号。",
@@ -338,7 +344,7 @@ export class AntigravitySetup {
           this.publish();
           if (this.pendingAutoCatalog) {
             this.pendingAutoCatalog = false;
-            if (this.enabled && !this.savedCatalog && !this.autoAttempted)
+            if (this.enabled && this.canAutoCatalog())
               void this.catalog("auto").catch(() => undefined);
           }
         }
@@ -486,12 +492,20 @@ export class AntigravitySetup {
     return this.snapshot();
   }
 
+  private canAutoCatalog(): boolean {
+    return (
+      !this.savedCatalog &&
+      (!this.autoAttempted ||
+        isTransientCatalogFailure(this.lastRefreshError?.reason))
+    );
+  }
+
   async catalog(mode: CatalogMode) {
     await this.load();
     if (mode === "read" || !this.enabled) return this.snapshot();
     if (mode === "auto" && this.savedCatalog) return this.snapshot();
     if (mode === "auto" && this.detecting) {
-      if (!this.autoAttempted) this.pendingAutoCatalog = true;
+      if (this.canAutoCatalog()) this.pendingAutoCatalog = true;
       return this.snapshot();
     }
     await this.detecting;
@@ -509,8 +523,7 @@ export class AntigravitySetup {
       await this.prefetching.promise;
       return this.snapshot();
     }
-    if (mode === "auto" && (this.savedCatalog || this.autoAttempted))
-      return this.snapshot();
+    if (mode === "auto" && !this.canAutoCatalog()) return this.snapshot();
     if (
       this.changing ||
       this.login.active ||
@@ -1007,6 +1020,12 @@ export class AntigravitySetup {
 
   runStateChanged() {
     if (this.runActive !== this.publishedRunActive) this.publish();
+  }
+
+  runSucceeded() {
+    if (!this.modelMissing) return;
+    this.modelMissing = false;
+    this.publish();
   }
 
   runFailed(code: string) {

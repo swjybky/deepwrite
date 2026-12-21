@@ -1324,6 +1324,12 @@ function handleUtilityEvent(
       validated.payload.runtime?.provider === "antigravity"
     )
       antigravitySetup.runFailed(validated.payload.code);
+    else if (
+      (validated.type === "agent.turn_started" ||
+        validated.type === "agent.message_completed") &&
+      validated.payload.runtime?.provider === "antigravity"
+    )
+      antigravitySetup.runSucceeded();
   }
   smokeEventTap?.(forwardedEvent);
   broadcastEvent(forwardedEvent);

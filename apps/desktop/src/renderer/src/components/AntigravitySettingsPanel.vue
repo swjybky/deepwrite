@@ -20,7 +20,10 @@ import {
   antigravityTime,
   antigravityT
 } from "../composables/antigravityLabels";
-import { useAntigravitySetup } from "../composables/useAntigravitySetup";
+import {
+  isAntigravityCatalogAutoRetryable,
+  useAntigravitySetup
+} from "../composables/useAntigravitySetup";
 import { useSettingsStore } from "../stores/settingsStore";
 import { uiMessage } from "../ui-feedback";
 import AgentTeamSwitch from "./AgentTeamSwitch.vue";
@@ -163,8 +166,7 @@ watch(
     if (!switched && (!visible || autoRequested)) return;
     autoRequested = true;
     const catalog = setup.value?.catalog;
-    if (catalog && !catalog.fetchedAt && !catalog.autoAttempted)
-      void loadCatalog("auto");
+    if (isAntigravityCatalogAutoRetryable(catalog)) void loadCatalog("auto");
   }
 );
 

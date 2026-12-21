@@ -342,6 +342,7 @@ async function executeAntigravity(
             : priorId;
       } catch (error) {
         if (
+          acp.networkFailure ||
           !(error instanceof AcpRequestError) ||
           error.reason !== "acp_error" ||
           signal.aborted
@@ -376,14 +377,21 @@ async function executeAntigravity(
         { signal }
       )
       .catch((error: unknown) => {
-        if (error instanceof AcpRequestError && error.reason === "acp_error")
+        if (
+          !acp?.networkFailure &&
+          error instanceof AcpRequestError &&
+          error.reason === "acp_error"
+        )
           throw new AntigravityModelMissingError();
         throw error;
       });
     if (
       antigravityConfigOptions(configured, "model").current !== selection.model
-    )
+    ) {
+      if (acp.networkFailure)
+        throw new AcpRequestError({ code: -32603, message: "network failure" });
       throw new AntigravityModelMissingError();
+    }
     const thoughtLevel =
       selection.thoughtLevel ??
       antigravityConfigOptions(configured, "thought_level").current;
@@ -483,14 +491,7 @@ async function executeAntigravity(
           (error.method === "initialize" ||
             error.method === "session/new" ||
             error.method === "session/resume")));
-    if (error instanceof AntigravityModelMissingError) {
-      stop = {
-        code: "antigravity.model_missing",
-        message: english
-          ? "This Antigravity model is no longer available. Refresh the model list and choose again."
-          : "这个模型已不在 Antigravity 的可用列表里，请刷新模型列表后重选。"
-      };
-    } else if (
+    if (
       error instanceof AcpRequestError &&
       error.reason === "sign_in_required"
     ) {
@@ -520,6 +521,13 @@ async function executeAntigravity(
         message: english
           ? "Could not connect to Google. Check your network or proxy."
           : "无法连接 Google，请检查网络或代理。"
+      };
+    } else if (error instanceof AntigravityModelMissingError) {
+      stop = {
+        code: "antigravity.model_missing",
+        message: english
+          ? "This Antigravity model is no longer available. Refresh the model list and choose again."
+          : "这个模型已不在 Antigravity 的可用列表里，请刷新模型列表后重选。"
       };
     } else {
       stop = {
