@@ -44,7 +44,12 @@ export async function runSync(
   confirmFirst: boolean,
   direction: SyncDirection,
   signal: AbortSignal,
-  adoption?: SyncAdoption
+  adoption?: SyncAdoption,
+  forceFullSnapshot?: boolean,
+  remoteExtra?: {
+    autoSync?: boolean | undefined;
+    noPushBack?: boolean | undefined;
+  }
 ): Promise<void> {
   let metadata = await loadSyncMetadata(options);
   const config = metadata.config;
@@ -62,7 +67,17 @@ export async function runSync(
     phase: "checking",
     ...syncProgressTitle("checkingRemote")
   };
-  const remote = await connectedSyncRemote(options, config, signal);
+  const remote = await connectedSyncRemote(
+    options,
+    config,
+    signal,
+    forceFullSnapshot || remoteExtra
+      ? {
+          ...(forceFullSnapshot ? { forceFullSnapshot: true } : {}),
+          ...remoteExtra
+        }
+      : undefined
+  );
   const devices = await remote.devices(config.spaceId, metadata.devices);
   metadata = {
     ...metadata,

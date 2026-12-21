@@ -20,12 +20,93 @@ const progress = computed(() =>
 const first = computed(() =>
   props.status.issues.some((issue) => issue.reason === "first-sync")
 );
+const isOfficial = computed(() => props.status.config?.provider === "official");
+const autoSyncDesc = computed(() => {
+  const auto = props.status.autoSync;
+  if (!auto || !auto.enabled || auto.state === "disabled") {
+    return t("officialAutoSyncDisabled");
+  }
+  if (auto.state === "paused_conflict") {
+    return t("officialAutoSyncPausedConflict");
+  }
+  if (auto.state === "waiting_agent_idle") {
+    return t("officialAutoSyncWaitingAgent");
+  }
+  if (auto.state === "waiting_peer_online") {
+    return t("officialAutoSyncWaitingPeer");
+  }
+  return t("officialAutoSyncRunning");
+});
+function toggleAutoSync() {
+  const cfg = props.status.config;
+  if (!cfg || cfg.provider !== "official") return;
+  emit("request", {
+    operation: "configure",
+    config: { ...cfg, autoSyncOnline: !cfg.autoSyncOnline }
+  });
+}
 </script>
 <template>
   <section class="sync-card sync-status-card">
     <div class="sync-status-heading">
       <h2>{{ t("syncStatus") }}</h2>
-      <span class="sync-status-badge">{{ progress.badge }}</span>
+      <div class="sync-badge-group">
+        <span
+          v-if="isOfficial"
+          class="sync-status-badge"
+          :class="
+            status.expiredPeers?.length
+              ? 'is-warning'
+              : status.channelMode === 'official-relay'
+                ? 'is-relay'
+                : 'is-staging'
+          "
+        >
+          {{
+            status.expiredPeers?.length
+              ? t("officialExpiredLabel")
+              : status.channelMode === "official-relay"
+                ? t("officialRelayLabel")
+                : t("officialStagingLabel")
+          }}
+        </span>
+        <span class="sync-status-badge">{{ progress.badge }}</span>
+      </div>
+    </div>
+    <div v-if="isOfficial" class="sync-official-strip">
+      <span>
+        {{
+          status.channelMode === "official-relay"
+            ? t("officialRelayDesc", {
+                count: status.onlineDeviceIds?.length ?? 0
+              })
+            : t("officialStagingDesc")
+        }}
+      </span>
+      <span v-if="status.quota">
+        {{
+          t("officialStagingQuota", {
+            used: (status.quota.usedBytes / (1024 * 1024)).toFixed(1),
+            limit: Math.round(status.quota.limitBytes / (1024 * 1024))
+          })
+        }}
+      </span>
+    </div>
+    <div
+      v-if="isOfficial && status.config?.provider === 'official'"
+      class="sync-autosync-row"
+    >
+      <div>
+        <strong>{{ t("officialAutoSyncTitle") }}</strong>
+        <p>{{ autoSyncDesc }}</p>
+      </div>
+      <input
+        type="checkbox"
+        :checked="status.config.autoSyncOnline"
+        :aria-label="t('officialAutoSyncTitle')"
+        :disabled="pending"
+        @change="toggleAutoSync"
+      />
     </div>
     <div class="sync-status-summary">
       <I18nT
@@ -127,6 +208,18 @@ const first = computed(() =>
         }}
       </p>
       <p v-if="status.firstSyncConfirmed">{{ view.receipt }}</p>
+      <p v-if="status.lastTransferSummary">
+        {{
+          t("officialTransferSummary", {
+            changed: status.lastTransferSummary.changedFiles,
+            skipped: status.lastTransferSummary.skippedFiles,
+            kb: Math.max(
+              1,
+              Math.round(status.lastTransferSummary.transferredBytes / 1024)
+            )
+          })
+        }}
+      </p>
       <p>
         {{
           t("uploadedChangesVisibility", {

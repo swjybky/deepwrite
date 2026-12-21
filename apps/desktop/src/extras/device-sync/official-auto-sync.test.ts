@@ -1,0 +1,112 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  AUTO_SYNC_INTERVAL_MS,
+  OfficialAutoSyncScheduler
+} from "./official-auto-sync";
+
+describe("OfficialAutoSyncScheduler", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-20T12:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("skips when peer offline and never runs sync", async () => {
+    const runAutoSync = vi.fn(async () => "completed" as const);
+    const scheduler = new OfficialAutoSyncScheduler({
+      random: () => 0,
+      getContext: () => ({
+        enabled: true,
+        isOfficial: true,
+        firstSyncConfirmed: true,
+        hasConflict: false,
+        onlinePeerCount: 0,
+        localAgentRunning: false,
+        remoteAgentRunning: false,
+        hasPendingChanges: async () => true,
+        runAutoSync
+      })
+    });
+    scheduler.start();
+    await vi.advanceTimersByTimeAsync(AUTO_SYNC_INTERVAL_MS);
+    expect(runAutoSync).not.toHaveBeenCalled();
+    expect(scheduler.status().state).toBe("waiting_peer_online");
+    expect(scheduler.status().lastSkipReason).toBe("peer-offline");
+    scheduler.dispose();
+  });
+
+  it("waits for local agent to finish and resumes after 3s settle debounce", async () => {
+    let localBusy = true;
+    const runAutoSync = vi.fn(async () => "completed" as const);
+    const scheduler = new OfficialAutoSyncScheduler({
+      random: () => 0,
+      settleMs: 3000,
+      getContext: () => ({
+        enabled: true,
+        isOfficial: true,
+        firstSyncConfirmed: true,
+        hasConflict: false,
+        onlinePeerCount: 1,
+        localAgentRunning: localBusy,
+        remoteAgentRunning: false,
+        hasPendingChanges: async () => true,
+        runAutoSync
+      })
+    });
+    scheduler.start();
+    await vi.advanceTimersByTimeAsync(AUTO_SYNC_INTERVAL_MS);
+    expect(runAutoSync).not.toHaveBeenCalled();
+    expect(scheduler.status().state).toBe("waiting_agent_idle");
+    expect(scheduler.status().waitingAgentSide).toBe("local");
+
+    // Agent finishes -> must wait 3s settle window before syncing.
+    localBusy = false;
+    scheduler.notifyLocalAgentIdle();
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(runAutoSync).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(600);
+    expect(runAutoSync).toHaveBeenCalledTimes(1);
+    expect(scheduler.status().state).toBe("scheduled");
+    expect(scheduler.status().lastAutoSyncAt).not.toBeNull();
+    scheduler.dispose();
+  });
+
+  it("waits for remote agent idle and pauses on conflict", async () => {
+    let remoteBusy = true;
+    let hasConflict = false;
+    const runAutoSync = vi.fn(async () => "conflict" as const);
+    const scheduler = new OfficialAutoSyncScheduler({
+      random: () => 0,
+      settleMs: 1000,
+      getContext: () => ({
+        enabled: true,
+        isOfficial: true,
+        firstSyncConfirmed: true,
+        hasConflict,
+        onlinePeerCount: 1,
+        localAgentRunning: false,
+        remoteAgentRunning: remoteBusy,
+        hasPendingChanges: async () => true,
+        runAutoSync
+      })
+    });
+    scheduler.start();
+    await scheduler.triggerCheck();
+    expect(scheduler.status().state).toBe("waiting_agent_idle");
+    expect(scheduler.status().waitingAgentSide).toBe("remote");
+
+    remoteBusy = false;
+    scheduler.notifyRemoteAgentIdle();
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(runAutoSync).toHaveBeenCalledTimes(1);
+    expect(scheduler.status().state).toBe("paused_conflict");
+
+    hasConflict = true;
+    await vi.advanceTimersByTimeAsync(AUTO_SYNC_INTERVAL_MS);
+    expect(runAutoSync).toHaveBeenCalledTimes(1);
+    scheduler.dispose();
+  });
+});

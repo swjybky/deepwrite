@@ -1,8 +1,8 @@
 import {
-  syncConfigSchema,
   syncPathSchema,
-  type SyncConfig,
-  type SyncTransport
+  webdavSyncConfigSchema,
+  type SyncTransport,
+  type WebdavSyncConfig
 } from "@deepwrite/contracts";
 import { parseDavNames } from "./webdav-directory";
 import { davError } from "./webdav-errors";
@@ -14,8 +14,12 @@ export class WebDavSyncTransport implements SyncTransport {
   private readonly endpoint: URL;
   private readonly http: WebDavHttpClient;
   private readonly folders = new Set<string>();
-  constructor(config: SyncConfig, password: string, request: DavFetch = fetch) {
-    const checked = syncConfigSchema.parse(config);
+  constructor(
+    config: WebdavSyncConfig,
+    password: string,
+    request: DavFetch = fetch
+  ) {
+    const checked = webdavSyncConfigSchema.parse(config);
     const endpoint = checked.endpoint.replace(/\/+$/, "");
     this.endpoint = new URL(`${endpoint}/`);
     this.base = new URL(

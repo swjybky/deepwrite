@@ -1234,6 +1234,7 @@ function handleUtilityEvent(
       rememberTerminalRun
     );
     antigravitySetup.runStateChanged();
+    deviceSyncService?.notifyAgentRunning(activeRuns.size > 0);
     return;
   }
   if (validated.type === "agent.usage_observed") {
@@ -1317,6 +1318,7 @@ function handleUtilityEvent(
     }
     if (activeRuns.get(runId)?.runtime.provider === "antigravity")
       antigravitySetup.runStateChanged();
+    deviceSyncService?.notifyAgentRunning(activeRuns.size > 0);
     if (
       validated.type === "agent.error" &&
       validated.payload.runtime?.provider === "antigravity"
@@ -1366,6 +1368,7 @@ function handleUnexpectedExit(worker: UtilityWorkerName, reason: string): void {
     activeRuns.clear();
     pendingUsageContexts.clear();
     antigravitySetup.runStateChanged();
+    deviceSyncService?.notifyAgentRunning(false);
   }
 
   broadcastEvent(

@@ -7,12 +7,12 @@ import {
   type SyncServiceOptions
 } from "@deepwrite/contracts";
 import type { planSyncItem } from "./plan-item";
-import type { SyncRemote } from "./remote";
+import type { SyncRemotePort } from "@deepwrite/contracts";
 import { preserveSync, withSyncBaselines } from "./persistence";
 
 export async function transferSyncItem(input: {
   options: SyncServiceOptions;
-  remote: SyncRemote;
+  remote: SyncRemotePort;
   metadata: SyncMetadata;
   key: string;
   initial: SyncItem | null;

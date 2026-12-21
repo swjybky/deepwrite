@@ -1,0 +1,337 @@
+import { describe, expect, it, vi } from "vitest";
+import { OfficialSyncRemote } from "./official-remote";
+import { sha256Hex } from "./official-pack-stream";
+import type { SyncCommit } from "@deepwrite/contracts";
+
+function makeRuntime() {
+  return {
+    id: () => "id-1",
+    now: () => "2026-12-20T12:00:00.000Z",
+    hash: (v: string) => sha256Hex(v)
+  };
+}
+
+describe("OfficialSyncRemote strict incremental & errors", () => {
+  it("uploads strictly 1 changed chapter out of 100 on delta publish", async () => {
+    const putPaths: string[] = [];
+    let batchBody: { mode: string; upload_hashes: string[] } | undefined;
+    const files: Record<string, string> = {};
+    const prevItems: SyncCommit["items"]["book:1"]["files"] = {};
+    const nextItems: SyncCommit["items"]["book:1"]["files"] = {};
+
+    for (let i = 1; i <= 100; i++) {
+      const text = `chapter-${i}-original-body`;
+      const h = sha256Hex(text);
+      files[`chapters/${i}.md`] = text;
+      prevItems![`chapters/${i}.md`] = { hash: h, pack: h };
+      nextItems![`chapters/${i}.md`] = { hash: h, pack: h };
+    }
+    const changedText = "chapter-100-edited-body";
+    const changedHash = sha256Hex(changedText);
+    files["chapters/100.md"] = changedText;
+    nextItems!["chapters/100.md"] = { hash: changedHash, pack: changedHash };
+
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/staging/batches")) {
+        batchBody = JSON.parse(String(init?.body));
+        return new Response(
+          JSON.stringify({
+            batch_id: "bt-1",
+            missing_hashes: batchBody!.upload_hashes,
+            reusable_hashes: [],
+            quota_remaining_bytes: 200_000_000
+          }),
+          { status: 200 }
+        );
+      }
+      if (init?.method === "PUT") {
+        putPaths.push(url);
+        return new Response(JSON.stringify({ hash: changedHash }), {
+          status: 201
+        });
+      }
+      if (url.endsWith("/commit")) {
+        return new Response(
+          JSON.stringify({
+            batch_id: "bt-1",
+            expires_at: "2026-12-23T12:00:00Z",
+            disk_bytes: 120
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("{}", { status: 404 });
+    });
+
+    const overlayUpdates: { changedFiles: number; skippedFiles: number }[] = [];
+    const remote = new OfficialSyncRemote({
+      endpoint: "https://relay.example.test",
+      spaceId: "sp-1",
+      deviceId: "dev-1",
+      token: "dws_tok.1",
+      runtime: makeRuntime(),
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      onOverlay: (ov) => {
+        if (ov.lastTransferSummary) {
+          overlayUpdates.push({
+            changedFiles: ov.lastTransferSummary.changedFiles,
+            skippedFiles: ov.lastTransferSummary.skippedFiles
+          });
+        }
+      }
+    });
+    await remote.uploadContents("sp-1", Object.values(files));
+
+    const prevCommit: SyncCommit = {
+      schemaVersion: 1,
+      spaceId: "sp-1",
+      deviceId: "dev-1",
+      deviceName: "PC",
+      sequence: 1,
+      createdAt: "2026-12-20T10:00:00.000Z",
+      items: {
+        "book:1": {
+          kind: "long-book",
+          id: "1",
+          title: "雾港手记",
+          clock: { "dev-1": 1 },
+          files: prevItems
+        }
+      },
+      receipts: {}
+    };
+    const nextCommit: SyncCommit = {
+      ...prevCommit,
+      sequence: 2,
+      items: {
+        "book:1": {
+          kind: "long-book",
+          id: "1",
+          title: "雾港手记",
+          clock: { "dev-1": 2 },
+          files: nextItems
+        }
+      }
+    };
+
+    await remote.publish(nextCommit, prevCommit);
+    expect(batchBody?.mode).toBe("delta");
+    expect(batchBody?.upload_hashes).toEqual([changedHash]);
+    expect(putPaths).toHaveLength(1);
+    expect(putPaths[0]).toContain(changedHash);
+    expect(overlayUpdates.at(-1)).toEqual({
+      changedFiles: 1,
+      skippedFiles: 99
+    });
+  });
+
+  it("refreshes dws token once on 401 and surfaces SYNC_STAGING_EXPIRED on 410", async () => {
+    const authHeaders: string[] = [];
+    let callIdx = 0;
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      authHeaders.push(
+        (init?.headers as Record<string, string>)?.Authorization ?? ""
+      );
+      callIdx++;
+      if (callIdx === 1) {
+        return new Response(JSON.stringify({ error: "SYNC_AUTH_EXPIRED" }), {
+          status: 401
+        });
+      }
+      if (callIdx === 2) {
+        return new Response(
+          JSON.stringify({
+            online_peers: [],
+            staging_peers: [],
+            expired_peers: [],
+            quota: {
+              used_bytes: 0,
+              limit_bytes: 200_000_000,
+              remaining_bytes: 200_000_000,
+              staging_ttl_hours: 72,
+              max_object_bytes: 20_000_000,
+              max_devices: 5
+            }
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ error: "SYNC_STAGING_EXPIRED" }), {
+        status: 410
+      });
+    });
+
+    const remote = new OfficialSyncRemote({
+      endpoint: "https://relay.example.test",
+      spaceId: "sp-1",
+      deviceId: "dev-1",
+      token: "dws_old",
+      runtime: makeRuntime(),
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      refreshToken: async () => "dws_new"
+    });
+    await remote.devices("sp-1");
+    expect(authHeaders).toEqual(["Bearer dws_old", "Bearer dws_new"]);
+
+    await expect(
+      remote.readContent("sp-1", { hash: sha256Hex("x"), pack: sha256Hex("x") })
+    ).rejects.toThrow("其他设备 3 天前的临时中转已自动清除");
+  });
+
+  it("never calls staging when autoSync is true (online notifies, offline throws)", async () => {
+    const stagingCalls: string[] = [];
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("/staging/")) stagingCalls.push(url);
+      if (url.endsWith("/session")) {
+        return new Response(
+          JSON.stringify({
+            online_peers: [{ device_id: "peer-1", agent_running: false }],
+            staging_peers: [],
+            expired_peers: [],
+            quota: {
+              used_bytes: 0,
+              limit_bytes: 200_000_000,
+              remaining_bytes: 200_000_000,
+              staging_ttl_hours: 72,
+              max_object_bytes: 20_000_000,
+              max_devices: 5
+            }
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/relay/transfers")) {
+        return new Response(JSON.stringify({ transfer_id: "tr-1" }), {
+          status: 200
+        });
+      }
+      if (url.endsWith("/transfers/tr-1/download")) {
+        return new Response(
+          JSON.stringify({
+            schemaVersion: 1,
+            spaceId: "sp-1",
+            deviceId: "peer-1",
+            deviceName: "Peer",
+            sequence: 1,
+            createdAt: "2026-12-20T10:00:00.000Z",
+            items: {},
+            receipts: {}
+          }),
+          { status: 200, headers: { "X-DW-Stream-Format": "manifest" } }
+        );
+      }
+      return new Response("{}", { status: 404 });
+    });
+    const published: { trigger: string; noPushBack: boolean }[] = [];
+    const remoteOnline = new OfficialSyncRemote({
+      endpoint: "https://relay.example.test",
+      spaceId: "sp-1",
+      deviceId: "dev-1",
+      token: "dws_tok.1",
+      runtime: makeRuntime(),
+      autoSync: true,
+      noPushBack: true,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      onSyncPublished: (info) => {
+        published.push({ trigger: info.trigger, noPushBack: info.noPushBack });
+      }
+    });
+    const commit: SyncCommit = {
+      schemaVersion: 1,
+      spaceId: "sp-1",
+      deviceId: "dev-1",
+      deviceName: "PC",
+      sequence: 1,
+      createdAt: "2026-12-20T10:00:00.000Z",
+      items: {},
+      receipts: {}
+    };
+    await remoteOnline.devices("sp-1");
+    await remoteOnline.publish(commit);
+    expect(stagingCalls).toHaveLength(0);
+    expect(published).toEqual([{ trigger: "auto", noPushBack: true }]);
+
+    const remoteOffline = new OfficialSyncRemote({
+      endpoint: "https://relay.example.test",
+      spaceId: "sp-1",
+      deviceId: "dev-1",
+      token: "dws_tok.1",
+      runtime: makeRuntime(),
+      autoSync: true,
+      fetchImpl: fetchMock as unknown as typeof fetch
+    });
+    await expect(remoteOffline.publish(commit)).rejects.toThrow(
+      "对端设备已离线"
+    );
+    expect(stagingCalls).toHaveLength(0);
+  });
+
+  it("skips staging on manual sync when online peer acks relay pull", async () => {
+    const stagingCalls: string[] = [];
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("/staging/")) stagingCalls.push(url);
+      if (url.endsWith("/session")) {
+        return new Response(
+          JSON.stringify({
+            online_peers: [{ device_id: "peer-1", agent_running: false }],
+            staging_peers: [],
+            expired_peers: [],
+            quota: {
+              used_bytes: 0,
+              limit_bytes: 200_000_000,
+              remaining_bytes: 200_000_000,
+              staging_ttl_hours: 72,
+              max_object_bytes: 20_000_000,
+              max_devices: 5
+            }
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/relay/transfers")) {
+        return new Response(JSON.stringify({ transfer_id: "tr-2" }), {
+          status: 200
+        });
+      }
+      if (url.endsWith("/transfers/tr-2/download")) {
+        return new Response(
+          JSON.stringify({
+            schemaVersion: 1,
+            spaceId: "sp-1",
+            deviceId: "peer-1",
+            deviceName: "Peer",
+            sequence: 1,
+            createdAt: "2026-12-20T10:00:00.000Z",
+            items: {},
+            receipts: {}
+          }),
+          { status: 200, headers: { "X-DW-Stream-Format": "manifest" } }
+        );
+      }
+      return new Response("{}", { status: 404 });
+    });
+    const waitForRelayAck = vi.fn(async () => true);
+    const remote = new OfficialSyncRemote({
+      endpoint: "https://relay.example.test",
+      spaceId: "sp-1",
+      deviceId: "dev-1",
+      token: "dws_tok.1",
+      runtime: makeRuntime(),
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      waitForRelayAck
+    });
+    await remote.devices("sp-1");
+    await remote.publish({
+      schemaVersion: 1,
+      spaceId: "sp-1",
+      deviceId: "dev-1",
+      deviceName: "PC",
+      sequence: 2,
+      createdAt: "2026-12-20T10:00:00.000Z",
+      items: {},
+      receipts: {}
+    });
+    expect(waitForRelayAck).toHaveBeenCalledWith(2, 10_000);
+    expect(stagingCalls).toHaveLength(0);
+  });
+});

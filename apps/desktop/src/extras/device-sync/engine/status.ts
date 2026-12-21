@@ -54,7 +54,11 @@ export async function readSyncStatus(
     : null;
   return {
     config: metadata.config,
-    credentialSaved: Boolean(await options.credentials.get()),
+    credentialSaved: Boolean(
+      await options.credentials.get(
+        metadata.config?.provider === "official" ? "official" : "webdav"
+      )
+    ),
     deviceId: metadata.deviceId,
     firstSyncConfirmed: metadata.firstSyncConfirmed,
     lastSuccessAt: metadata.lastSuccessAt,
@@ -90,7 +94,8 @@ export async function readSyncStatus(
     history: metadata.history.map(({ item, ...entry }) => ({
       ...entry,
       canRestore: item !== null
-    }))
+    })),
+    ...(options.getLiveOverlay?.() ?? {})
   };
 }
 

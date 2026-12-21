@@ -13,6 +13,7 @@ import {
   type SyncCommit,
   type SyncFileRef,
   type SyncItem,
+  type SyncRemotePort,
   type SyncRevision,
   type SyncRuntime,
   type SyncSpace,
@@ -21,7 +22,7 @@ import {
 import { SyncContentStore, SyncContentIntegrityError } from "./content-store";
 import { syncWorkCheckpoint } from "./work-scheduler";
 
-export class SyncRemote {
+export class SyncRemote implements SyncRemotePort {
   private fileProgress:
     ((completed: number, total: number) => void) | undefined;
   setFileProgress(listener: (completed: number, total: number) => void): void {

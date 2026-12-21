@@ -219,5 +219,50 @@ export default {
   restoredLocally: "已恢复到本机，下次手动同步时上传。",
   syncIncompleteRetry: "同步未完成，请重试。",
   readStatusFailed: "读取同步状态失败。",
-  scopeSaveFailed: "同步范围未能保存，已恢复为之前的设置。{reason}"
+  scopeSaveFailed: "同步范围未能保存，已恢复为之前的设置。{reason}",
+  officialSync: "官方同步（免费）",
+  officialSyncBadge: "官方同步 · 免费",
+  officialSyncSub: "免配置 · 在线直传 / 3 天中转",
+  officialAccountReady: "官方小站账号已登录，无需填写地址或密码。",
+  officialSignInRequired: "请先在「设置 → 官方小站」登录账号后再开启官方同步。",
+  officialEnableAction: "开启官方同步",
+  officialSaveAction: "保存官方同步设置",
+  officialEnabling: "正在开启官方同步…",
+  officialRelayLabel: "实时直传 · 不落云端",
+  officialStagingLabel: "3 天云端中转",
+  officialExpiredLabel: "中转已过期",
+  officialRelayDesc:
+    "{count} 台对端设备在线，数据经服务器内存管道直传，不写入云端磁盘。",
+  officialStagingDesc:
+    "对端离线时写入 72 小时临时中转槽（增量 delta），到期自动物理清除。",
+  officialStagingQuota: "3 天临时中转空间：{used} / {limit} MB",
+  officialAutoSyncTitle: "双端在线自动同步（每 30 分钟 · 严格增量）",
+  officialAutoSyncHint:
+    "仅在 2 端同在线且有变更时直传，不自动写入 3 天中转；智能体运行中会自动等待结束。",
+  officialAutoSyncRunning:
+    "运行中 · 双端在线且智能体空闲，有变更将自动增量直传。",
+  officialAutoSyncWaitingAgent:
+    "等待智能体运行结束 · 本次自动同步已挂起，结束后自动增量直传。",
+  officialAutoSyncWaitingPeer:
+    "等待中 · 对端离线已跳过（仅 2 端同在线直传，不写 3 天中转）。",
+  officialAutoSyncPausedConflict:
+    "已暂停 · 存在未处理两端冲突（不自动覆盖正文）。",
+  officialAutoSyncDisabled: "已关闭 · 仅手动点击同步。",
+  officialExpiredTitle: "云端 3 天临时中转已自动清除",
+  officialExpiredDesc:
+    "{names} 3 天前的临时中转已自动清除，本机作品完好无损。老设备后续改动仍按 delta 严格增量同步。",
+  officialForceRepublish: "强制重新上传本机快照",
+  officialTransferSummary:
+    "严格增量：传输 {changed} 个差异文件，跳过 {skipped} 个未变文件（{kb} KB）",
+  officialSpecRelay: "在线直传 · 0 字节落盘",
+  officialSpecStaging: "离线 72h / 200 MB 清理",
+  officialSpecDevices: "每账号最多 5 台设备",
+  officialOnline: "在线",
+  officialOffline: "离线",
+  officialDeviceCount: "已绑定 {count} / {max} 台",
+  officialUnbind: "解绑移除",
+  officialUnbindTitle: "解绑该设备？",
+  officialUnbindConfirm:
+    "解绑后「{name}」的官方同步凭据立即失效，不会删除该设备本地作品。",
+  officialQuotaTitle: "3 天临时中转空间"
 };

@@ -102,15 +102,22 @@ export class DesktopSyncMetadataStore implements SyncMetadataStore {
   }
 }
 export class DesktopSyncCredentialStore implements SyncCredentialStore {
-  private readonly path: string;
+  private readonly webdavPath: string;
+  private readonly officialPath: string;
   constructor(root: string) {
-    this.path = join(root, "device-sync-secret.json");
+    this.webdavPath = join(root, "device-sync-secret.json");
+    this.officialPath = join(root, "device-sync-official-secret.json");
+  }
+  private pathFor(provider: "webdav" | "official" = "webdav"): string {
+    return provider === "official" ? this.officialPath : this.webdavPath;
   }
   private check(): void {
     requireSecureStorage();
   }
-  async get(): Promise<string | null> {
-    const value = await readOptional(this.path);
+  async get(
+    provider: "webdav" | "official" = "webdav"
+  ): Promise<string | null> {
+    const value = await readOptional(this.pathFor(provider));
     if (value === null) return null;
     this.check();
     return safeStorage.decryptString(
@@ -120,17 +127,20 @@ export class DesktopSyncCredentialStore implements SyncCredentialStore {
       )
     );
   }
-  async set(value: string): Promise<void> {
+  async set(
+    value: string,
+    provider: "webdav" | "official" = "webdav"
+  ): Promise<void> {
     this.check();
     await writeTextFileDurable(
-      this.path,
+      this.pathFor(provider),
       JSON.stringify({
         schemaVersion: 1,
         encrypted: safeStorage.encryptString(value).toString("base64")
       })
     );
   }
-  async delete(): Promise<void> {
-    await rm(this.path, { force: true });
+  async delete(provider: "webdav" | "official" = "webdav"): Promise<void> {
+    await rm(this.pathFor(provider), { force: true });
   }
 }

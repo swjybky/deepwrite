@@ -240,5 +240,53 @@ export default {
   syncIncompleteRetry: "Sync did not finish. Please try again.",
   readStatusFailed: "Could not read sync status.",
   scopeSaveFailed:
-    "The sync scope could not be saved and was restored to the previous setting. {reason}"
+    "The sync scope could not be saved and was restored to the previous setting. {reason}",
+  officialSync: "Official Sync (Free)",
+  officialSyncBadge: "Official Sync · Free",
+  officialSyncSub: "Zero setup · Live relay / 3-day staging",
+  officialAccountReady:
+    "Signed in to your official site account. No server URL or password required.",
+  officialSignInRequired:
+    "Sign in under Settings → Official Site before enabling Official Sync.",
+  officialEnableAction: "Enable Official Sync",
+  officialSaveAction: "Save Official Sync settings",
+  officialEnabling: "Enabling Official Sync…",
+  officialRelayLabel: "Live relay · Zero disk",
+  officialStagingLabel: "3-day staging",
+  officialExpiredLabel: "Staging expired",
+  officialRelayDesc:
+    "{count} peer device online. Data streams through memory without writing to cloud disk.",
+  officialStagingDesc:
+    "Offline changes go to a 72-hour delta staging slot and are automatically deleted after expiry.",
+  officialStagingQuota: "3-day staging storage: {used} / {limit} MB",
+  officialAutoSyncTitle:
+    "Auto-sync when both online (every 30 min · incremental)",
+  officialAutoSyncHint:
+    "Only transfers changes when two devices are online together, never writes to 3-day staging, and waits for running agents to finish.",
+  officialAutoSyncRunning:
+    "Active · Both devices online and idle; changes sync incrementally.",
+  officialAutoSyncWaitingAgent:
+    "Waiting for agents to finish · Auto-sync is queued and resumes automatically.",
+  officialAutoSyncWaitingPeer:
+    "Waiting · Peer offline, skipped (never writes to 3-day staging automatically).",
+  officialAutoSyncPausedConflict:
+    "Paused · Unresolved conflicts present (will not overwrite text).",
+  officialAutoSyncDisabled: "Off · Manual sync only.",
+  officialExpiredTitle: "3-day cloud staging was automatically cleared",
+  officialExpiredDesc:
+    "Temporary staging for {names} expired and was removed. Local works are untouched; future edits between existing devices stay strictly incremental.",
+  officialForceRepublish: "Re-upload full local snapshot",
+  officialTransferSummary:
+    "Incremental: transferred {changed} changed files, skipped {skipped} unchanged ({kb} KB)",
+  officialSpecRelay: "Live relay · 0 bytes on disk",
+  officialSpecStaging: "72h / 200 MB auto cleanup",
+  officialSpecDevices: "Up to 5 devices per account",
+  officialOnline: "Online",
+  officialOffline: "Offline",
+  officialDeviceCount: "{count} / {max} devices bound",
+  officialUnbind: "Unbind",
+  officialUnbindTitle: "Unbind this device?",
+  officialUnbindConfirm:
+    "“{name}” will lose official sync access immediately. Local works on that device are kept.",
+  officialQuotaTitle: "3-day temporary staging storage"
 };

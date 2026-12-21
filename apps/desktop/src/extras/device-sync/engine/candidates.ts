@@ -6,7 +6,7 @@ import {
   type SyncIssue
 } from "@deepwrite/contracts";
 import type { SyncCandidate } from "./plan-item";
-import type { SyncRemote } from "./remote";
+import type { SyncRemotePort } from "@deepwrite/contracts";
 import { SyncContentIntegrityError } from "./content-store";
 
 export function indexSyncCandidates(
@@ -29,7 +29,7 @@ export function indexSyncCandidates(
 }
 
 export async function readSyncCandidates(
-  remote: SyncRemote,
+  remote: SyncRemotePort,
   entries: Omit<SyncCandidate, "item">[],
   spaceId: string,
   key: string,

@@ -160,7 +160,8 @@ export function createDesktopServices(options: DesktopServiceOptions) {
       command,
       busy: options.busy,
       models: modelConfigStore,
-      teams: agentTeamConfigStore
+      teams: agentTeamConfigStore,
+      marketplace: () => marketplaceClient
     }),
     marketplaceClient,
     agentTeamMarketplaceClient: new AgentTeamMarketplaceClient(

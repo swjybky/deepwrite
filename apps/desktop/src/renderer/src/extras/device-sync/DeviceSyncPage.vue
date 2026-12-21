@@ -3,9 +3,12 @@ import { syncItemTitle } from "./presentation";
 import { syncText } from "./displayText";
 import { deviceSyncT } from "./messages";
 import { createScopedTranslator, locale } from "../../i18n";
-import { ref } from "vue";
+import { computed, ref, watch } from "vue";
 import QRCode from "qrcode/lib/browser.js";
-import type { SyncHistory } from "@deepwrite/contracts/renderer";
+import type {
+  OfficialSyncOverview,
+  SyncHistory
+} from "@deepwrite/contracts/renderer";
 import AppIcon from "../../components/AppIcon.vue";
 import { useDeviceSync } from "./useDeviceSync";
 import SyncConnectionForm from "./SyncConnectionForm.vue";
@@ -36,6 +39,39 @@ const {
 const tab = ref("overview");
 const qr = ref("");
 const restoring = ref<Omit<SyncHistory, "item"> | null>(null);
+const officialOverview = ref<OfficialSyncOverview | null>(null);
+const unbinding = ref<{ id: string; name: string } | null>(null);
+const isOfficial = computed(
+  () => status.value?.config?.provider === "official"
+);
+async function loadOfficialOverview() {
+  if (!isOfficial.value) return;
+  const res = await run({ operation: "official-overview" });
+  if (res?.kind === "official-overview") officialOverview.value = res.overview;
+}
+watch(tab, (next) => {
+  if (next === "devices" && isOfficial.value) void loadOfficialOverview();
+});
+async function confirmUnbind() {
+  const target = unbinding.value;
+  if (!target) return;
+  unbinding.value = null;
+  const res = await run({
+    operation: "official-revoke-device",
+    deviceId: target.id
+  });
+  if (res?.kind === "official-overview") officialOverview.value = res.overview;
+}
+function isDeviceOnline(id: string): boolean {
+  const ov = officialOverview.value?.devices.find((d) => d.deviceId === id);
+  if (ov) return ov.online;
+  return status.value?.onlineDeviceIds?.includes(id) ?? false;
+}
+const quotaPercent = computed(() => {
+  const q = status.value?.quota;
+  if (!q || q.limitBytes <= 0) return 0;
+  return Math.min(100, Math.round((q.usedBytes / q.limitBytes) * 100));
+});
 const tabs = [
   {
     id: "overview",
@@ -103,13 +139,19 @@ async function restore() {
         <p>{{ t("syncDescription") }}</p>
       </div>
       <button
-        v-if="status?.config?.spaceId"
+        v-if="status?.config?.spaceId && status.config.provider !== 'official'"
         class="sync-button secondary"
         :disabled="pending"
         @click="connectPhone"
       >
         {{ t("connectPhone") }}
       </button>
+      <span
+        v-else-if="status?.config?.provider === 'official'"
+        class="sync-status-badge is-relay"
+      >
+        {{ t("officialSyncBadge") }}
+      </span>
     </header>
     <button
       v-if="status?.config?.spaceId && tab === 'connection'"
@@ -156,6 +198,29 @@ async function restore() {
         </button>
       </nav>
       <template v-if="tab === 'overview'">
+        <section
+          v-if="
+            status.config?.provider === 'official' &&
+            status.expiredPeers?.length
+          "
+          class="sync-card"
+        >
+          <h2>{{ t("officialExpiredTitle") }}</h2>
+          <p>
+            {{
+              t("officialExpiredDesc", {
+                names: status.expiredPeers.map((p) => p.deviceName).join("、")
+              })
+            }}
+          </p>
+          <button
+            class="sync-button secondary"
+            :disabled="pending"
+            @click="run({ operation: 'sync', forceFullSnapshot: true })"
+          >
+            {{ t("officialForceRepublish") }}
+          </button>
+        </section>
         <section
           v-if="status.issues.some((entry) => entry.reason === 'unsupported')"
           class="sync-card"
@@ -209,7 +274,18 @@ async function restore() {
         @toggle-many="scope.toggle"
       />
       <section v-if="tab === 'devices'" class="sync-card">
-        <h2>{{ t("connectedDevices") }}</h2>
+        <div class="sync-status-heading">
+          <h2>{{ t("connectedDevices") }}</h2>
+          <span v-if="isOfficial" class="sync-status-badge">
+            {{
+              t("officialDeviceCount", {
+                count:
+                  officialOverview?.devices.length ?? status.devices.length,
+                max: officialOverview?.limits.maxDevices ?? 5
+              })
+            }}
+          </span>
+        </div>
         <p>
           {{
             t("deviceStatusAsOf", {
@@ -219,23 +295,67 @@ async function restore() {
             })
           }}
         </p>
+        <div v-if="isOfficial && status.quota" class="sync-quota-box">
+          <div class="sync-quota-heading">
+            <strong>{{ t("officialQuotaTitle") }}</strong>
+            <span>{{
+              t("officialStagingQuota", {
+                used: (status.quota.usedBytes / (1024 * 1024)).toFixed(1),
+                limit: Math.round(status.quota.limitBytes / (1024 * 1024))
+              })
+            }}</span>
+          </div>
+          <div class="sync-progress-track">
+            <div
+              class="sync-progress-fill"
+              :style="{ width: `${quotaPercent}%` }"
+            />
+          </div>
+        </div>
         <div
           v-for="device in status.devices"
           :key="device.id"
           class="sync-list-row"
         >
-          <strong
-            >{{ device.name
-            }}{{ device.id === status.deviceId ? t("thisDevice") : "" }}</strong
-          ><span
-            >{{
-              device.receivedCurrent
-                ? t("latestRetrieved")
-                : t("retrievalUnconfirmed")
-            }}<small>{{
-              new Date(device.updatedAt).toLocaleString(locale)
-            }}</small></span
+          <div class="sync-device-meta">
+            <strong>
+              <span
+                v-if="isOfficial"
+                class="sync-presence-dot"
+                :class="
+                  device.id === status.deviceId || isDeviceOnline(device.id)
+                    ? 'is-online'
+                    : 'is-offline'
+                "
+              />
+              {{ device.name
+              }}{{ device.id === status.deviceId ? t("thisDevice") : "" }}
+            </strong>
+            <small>
+              <template v-if="isOfficial">
+                {{
+                  device.id === status.deviceId || isDeviceOnline(device.id)
+                    ? t("officialOnline")
+                    : t("officialOffline")
+                }}
+                ·
+              </template>
+              {{
+                device.receivedCurrent
+                  ? t("latestRetrieved")
+                  : t("retrievalUnconfirmed")
+              }}
+              · {{ new Date(device.updatedAt).toLocaleString(locale) }}
+            </small>
+          </div>
+          <button
+            v-if="isOfficial && device.id !== status.deviceId"
+            class="sync-button quiet"
+            :disabled="pending"
+            @click="unbinding = { id: device.id, name: device.name }"
           >
+            {{ t("officialUnbind") }}
+          </button>
         </div>
       </section>
       <section v-if="tab === 'history'" class="sync-card">
@@ -277,6 +397,31 @@ async function restore() {
       </div>
       <img :src="qr" width="256" height="256" :alt="t('connectionQrCode')" />
     </section>
+    <div
+      v-if="unbinding"
+      class="sync-modal-backdrop"
+      @click.self="unbinding = null"
+    >
+      <section
+        class="sync-card"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="t('officialUnbindTitle')"
+      >
+        <h2>{{ t("officialUnbindTitle") }}</h2>
+        <p>
+          {{ t("officialUnbindConfirm", { name: unbinding.name }) }}
+        </p>
+        <div class="sync-tabs">
+          <button class="sync-button secondary" @click="unbinding = null">
+            {{ extrasT("cloudBackup.cancel") }}
+          </button>
+          <button class="sync-button" @click="confirmUnbind">
+            {{ t("officialUnbind") }}
+          </button>
+        </div>
+      </section>
+    </div>
     <div
       v-if="restoring"
       class="sync-modal-backdrop"

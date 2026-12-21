@@ -1,0 +1,2218 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DeepWrite 桌面端 · 官方同步交互原型</title>
+<style>
+  :root,
+  html[data-theme="light"] {
+    color-scheme: light;
+    --surface-main: #FFFFFF;
+    --surface-raised: #FBFBFB;
+    --surface-muted: #F5F5F5;
+    --surface-hover: #ECECEC;
+    --surface-selected: #E4E4E4;
+    --sidebar-bg: #F7F7F7;
+    --theme-line: #DFDFE0;
+    --theme-line-soft: #EEEEEE;
+    --text-primary: #1A1C1F;
+    --text-secondary: #666769;
+    --text-tertiary: #8D8E8F;
+    --accent: #339CFF;
+    --accent-soft: rgba(51, 156, 255, 0.12);
+    --accent-border: #A5C8EB;
+    --success: #40845A;
+    --success-soft: #EDF6F0;
+    --warning: #C28B35;
+    --warning-soft: #FFF7E8;
+    --danger: #A94F47;
+    --danger-soft: #F8EAE8;
+    --bar-bg: #F2F3F5;
+    --shadow-dialog: 0 18px 42px rgba(26, 28, 31, 0.16), 0 2px 8px rgba(26, 28, 31, 0.08);
+    --shadow-toast: 0 8px 24px rgba(26, 28, 31, 0.14);
+    --backdrop: rgba(26, 28, 31, 0.34);
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --surface-main: #17191C;
+    --surface-raised: #232528;
+    --surface-muted: #2B2D30;
+    --surface-hover: #36383B;
+    --surface-selected: #434548;
+    --sidebar-bg: #1D1F23;
+    --theme-line: #434548;
+    --theme-line-soft: #343538;
+    --text-primary: #F3F4F6;
+    --text-secondary: #B5B7B9;
+    --text-tertiary: #898B8D;
+    --accent: #5EACFF;
+    --accent-soft: rgba(94, 172, 255, 0.18);
+    --accent-border: #4C6887;
+    --success: #77BE90;
+    --success-soft: rgba(119, 190, 144, 0.14);
+    --warning: #D5A653;
+    --warning-soft: rgba(213, 166, 83, 0.14);
+    --danger: #E0978F;
+    --danger-soft: rgba(224, 151, 143, 0.15);
+    --bar-bg: #111316;
+    --shadow-dialog: 0 20px 48px rgba(0, 0, 0, 0.45), 0 2px 10px rgba(0, 0, 0, 0.32);
+    --shadow-toast: 0 8px 24px rgba(0, 0, 0, 0.4);
+    --backdrop: rgba(0, 0, 0, 0.58);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text-primary);
+    background: var(--surface-main);
+    -webkit-font-smoothing: antialiased;
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .proto-root {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  /* 顶部克制原型调试条 */
+  .proto-bar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 14px;
+    background: var(--bar-bg);
+    border-bottom: 1px solid var(--theme-line);
+    font-size: 12px;
+    color: var(--text-secondary);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .proto-bar::-webkit-scrollbar { display: none; }
+  .proto-bar-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .proto-tag {
+    font-weight: 600;
+    color: var(--text-primary);
+    padding-right: 6px;
+    margin-right: 2px;
+    border-right: 1px solid var(--theme-line);
+    white-space: nowrap;
+  }
+  .proto-pill {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 12px;
+    padding: 4px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  }
+  .proto-pill:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+  }
+  .proto-pill.is-active {
+    background: var(--surface-main);
+    color: var(--text-primary);
+    border-color: var(--theme-line);
+    font-weight: 500;
+  }
+  /* 桌面窗口外壳 */
+  .window-frame {
+    flex: 1 1 0%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--surface-main);
+  }
+  .window-titlebar {
+    flex: 0 0 36px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 0 14px;
+    background: var(--sidebar-bg);
+    border-bottom: 1px solid var(--theme-line-soft);
+    user-select: none;
+  }
+  .traffic-lights {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .traffic-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 999px;
+    background: var(--surface-selected);
+    border: 1px solid var(--theme-line);
+  }
+  .traffic-dot.close { background: #FF5F57; border-color: rgba(0,0,0,0.08); }
+  .traffic-dot.min { background: #FEBC2E; border-color: rgba(0,0,0,0.08); }
+  .traffic-dot.max { background: #28C840; border-color: rgba(0,0,0,0.08); }
+  .window-title {
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+  .window-title-right {
+    justify-self: end;
+    font-size: 11.5px;
+    color: var(--text-tertiary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .desktop-shell {
+    flex: 1 1 0%;
+    min-height: 0;
+    display: flex;
+    overflow: hidden;
+  }
+  /* 左侧精简导航栏 */
+  .sidebar {
+    width: 224px;
+    flex: 0 0 224px;
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--theme-line-soft);
+    padding: 14px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    overflow-y: auto;
+  }
+  .sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 2px 8px;
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text-primary);
+  }
+  .brand-mark {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: var(--text-primary);
+    color: var(--surface-main);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .sidebar-section-label {
+    padding: 0 10px 4px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-tertiary);
+  }
+  .sidebar-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+    width: 100%;
+  }
+  .nav-item:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+  }
+  .nav-item.is-active {
+    background: var(--surface-selected);
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+  .nav-item svg { width: 16px; height: 16px; flex-shrink: 0; }
+  .nav-dot {
+    margin-left: auto;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--text-tertiary);
+  }
+  .nav-dot.online { background: var(--success); }
+  .nav-dot.staging { background: var(--accent); }
+  .nav-dot.expired { background: var(--warning); }
+  .sidebar-footer {
+    margin-top: auto;
+    padding: 10px;
+    border-radius: 10px;
+    background: var(--surface-raised);
+    border: 1px solid var(--theme-line-soft);
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background: var(--surface-selected);
+    color: var(--text-primary);
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+  .account-meta { min-width: 0; }
+  .account-name {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .account-sub {
+    font-size: 11px;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* 主区：严格对齐 device-sync.css */
+  .main-pane {
+    flex: 1 1 0%;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    background: var(--surface-main);
+  }
+  .device-sync-page {
+    width: min(100%, 1080px);
+    min-width: 0;
+    margin: 0 auto;
+    padding: 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    color: var(--text-primary);
+  }
+  .device-sync-page > * { flex-shrink: 0; }
+  .sync-page-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .device-sync-page h1 {
+    margin: 2px 0 0;
+    font-size: 28px;
+    line-height: 1.35;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+  }
+  .device-sync-page h2 {
+    margin: 0;
+    font-size: 20px;
+    line-height: 1.4;
+    font-weight: 600;
+  }
+  .device-sync-page h3 {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.4;
+    font-weight: 600;
+  }
+  .device-sync-page p {
+    color: var(--text-secondary);
+    margin: 6px 0 0;
+    line-height: 1.6;
+  }
+  .sync-eyebrow {
+    font-size: 12px;
+    color: var(--text-tertiary);
+    margin: 0 !important;
+  }
+  .header-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--surface-muted);
+    border: 1px solid var(--theme-line-soft);
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    background: var(--text-tertiary);
+  }
+  .status-dot.success { background: var(--success); }
+  .status-dot.accent { background: var(--accent); }
+  .status-dot.warning { background: var(--warning); }
+  .status-dot.danger { background: var(--danger); }
+  /* 卡片与按钮 */
+  .sync-card {
+    background: var(--surface-raised);
+    border: 1px solid var(--theme-line-soft);
+    border-radius: 12px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .sync-card.sync-status-card { gap: 0; }
+  .sync-card.sync-connection {
+    max-width: 600px;
+    width: 100%;
+  }
+  .sync-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 10px 16px;
+    min-height: 40px;
+    font: inherit;
+    font-weight: 500;
+    background: var(--text-primary);
+    color: var(--surface-main);
+    cursor: pointer;
+    align-self: flex-start;
+    white-space: nowrap;
+    transition: opacity 120ms ease, background 120ms ease;
+  }
+  .sync-button:hover:not(:disabled) { opacity: 0.9; }
+  .sync-button.secondary {
+    background: var(--surface-muted);
+    color: var(--text-primary);
+    border-color: var(--theme-line);
+  }
+  .sync-button.secondary:hover:not(:disabled) {
+    opacity: 1;
+    background: var(--surface-hover);
+  }
+  .sync-button.quiet {
+    background: transparent;
+    color: var(--text-secondary);
+  }
+  .sync-button.quiet:hover:not(:disabled) {
+    opacity: 1;
+    background: var(--surface-hover);
+    color: var(--text-primary);
+  }
+  .sync-button.danger {
+    background: var(--danger-soft);
+    color: var(--danger);
+    border-color: transparent;
+  }
+  .sync-button.compact {
+    min-height: 32px;
+    padding: 5px 11px;
+    font-size: 13px;
+  }
+  .sync-button:disabled {
+    background: var(--surface-selected);
+    color: var(--text-tertiary);
+    border-color: transparent;
+    cursor: default;
+    opacity: 1;
+  }
+  .sync-button:focus-visible,
+  .sync-tabs button:focus-visible,
+  .provider-card:focus-visible,
+  .proto-pill:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .sync-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  /* Status Card */
+  .sync-status-heading,
+  .sync-progress-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .sync-card.sync-status-card h2 {
+    font-size: 1.25em;
+    line-height: 1.4;
+  }
+  .badge-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .sync-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: var(--surface-muted);
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .sync-status-badge.is-relay {
+    background: var(--success-soft);
+    color: var(--success);
+  }
+  .sync-status-badge.is-staging {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .sync-status-badge.is-expired,
+  .sync-status-badge.is-warning {
+    background: var(--warning-soft);
+    color: var(--warning);
+  }
+  .sync-status-badge.is-danger {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+  .sync-status-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    margin: 14px 0 18px;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  .sync-status-summary strong {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+  .channel-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    margin-bottom: 18px;
+    border-radius: 8px;
+    background: var(--surface-muted);
+    border: 1px solid var(--theme-line-soft);
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+  .channel-strip strong { color: var(--text-primary); font-weight: 500; }
+  .channel-strip > span:first-child { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .channel-strip > span:first-child svg { flex-shrink: 0; }
+  .auto-sync-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 11px 14px;
+    margin-bottom: 18px;
+    border-radius: 8px;
+    background: var(--surface-main);
+    border: 1px solid var(--theme-line-soft);
+    font-size: 13px;
+  }
+  .auto-sync-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1 1 260px;
+  }
+  .auto-sync-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .auto-sync-title {
+    font-weight: 500;
+    color: var(--text-primary);
+    line-height: 1.35;
+  }
+  .auto-sync-desc {
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.4;
+  }
+  .auto-sync-desc.warn { color: var(--warning); }
+  .auto-sync-desc.ok { color: var(--success); }
+  .auto-sync-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  .toggle-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 36px;
+    height: 20px;
+    border-radius: 999px;
+    background: var(--surface-selected);
+    border: 1px solid var(--theme-line);
+    cursor: pointer;
+    flex-shrink: 0;
+    padding: 0;
+    transition: background 140ms ease, border-color 140ms ease;
+  }
+  .toggle-switch::after {
+    content: "";
+    position: absolute;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: var(--surface-main);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.18);
+    transition: transform 140ms ease;
+  }
+  .toggle-switch.is-on {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .toggle-switch.is-on::after {
+    transform: translateX(16px);
+    background: #FFFFFF;
+  }
+  .toggle-switch:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .channel-strip.is-relay { background: var(--success-soft); border-color: transparent; color: var(--success); }
+  .channel-strip.is-relay strong { color: var(--success); }
+  .channel-strip.is-staging { background: var(--accent-soft); border-color: transparent; color: var(--text-primary); }
+  .channel-strip.is-expired { background: var(--warning-soft); border-color: transparent; color: var(--warning); }
+  .channel-strip.is-expired strong { color: var(--warning); }
+  .quota-mini {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+  }
+  .quota-track {
+    width: 110px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--surface-selected);
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .quota-track.wide { width: 100%; height: 8px; border-radius: 4px; }
+  .quota-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent);
+    transition: width 240ms ease;
+  }
+  .quota-fill.warn { background: var(--warning); }
+  .sync-progress-panel {
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px solid var(--theme-line-soft);
+    min-width: 0;
+  }
+  .sync-progress-stage {
+    font-weight: 500;
+    line-height: 1.4;
+  }
+  .sync-progress-count {
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sync-progress-track {
+    height: 6px;
+    margin-top: 10px;
+    border-radius: 3px;
+    background: var(--surface-muted);
+    overflow: hidden;
+  }
+  .sync-progress-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent);
+    transition: width 200ms ease;
+  }
+  .sync-progress-fill.is-done { background: var(--success); }
+  .sync-progress-detail {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-top: 10px;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+  .sync-status-records {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--theme-line-soft);
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+  .sync-status-records summary {
+    width: fit-content;
+    cursor: pointer;
+    min-height: 24px;
+    line-height: 24px;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+  .sync-status-records p {
+    margin: 6px 0 0;
+    font-size: 12.5px;
+  }
+  /* Tabs */
+  .sync-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    border-bottom: 1px solid var(--theme-line-soft);
+    padding-bottom: 10px;
+  }
+  .sync-tabs > button {
+    font: inherit;
+    font-size: 13.5px;
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sync-tabs > button:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+  }
+  .sync-tabs > button[aria-current="page"] {
+    background: var(--surface-selected);
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+  .tab-count {
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--surface-muted);
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  .tab-count.warn { background: var(--warning-soft); color: var(--warning); }
+  /* Banner / Callout */
+  .callout {
+    border-radius: 12px;
+    padding: 16px 20px;
+    border: 1px solid var(--theme-line-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .callout.warning {
+    background: var(--warning-soft);
+    border-color: rgba(194, 139, 53, 0.28);
+  }
+  .callout.danger {
+    background: var(--danger-soft);
+    border-color: rgba(169, 79, 71, 0.28);
+  }
+  .callout.info {
+    background: var(--accent-soft);
+    border-color: rgba(51, 156, 255, 0.22);
+  }
+  .callout-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 14.5px;
+    color: var(--text-primary);
+  }
+  .callout.warning .callout-title { color: var(--warning); }
+  .callout.danger .callout-title { color: var(--danger); }
+  .callout-code {
+    margin-left: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: var(--surface-main);
+    color: var(--text-secondary);
+    border: 1px solid var(--theme-line-soft);
+  }
+  .callout p {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--text-primary);
+    line-height: 1.55;
+  }
+  /* 列表行 */
+  .sync-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sync-list-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding: 14px 16px;
+    border-radius: 10px;
+    background: var(--surface-main);
+    border: 1px solid var(--theme-line-soft);
+  }
+  .row-main { min-width: 0; flex: 1; }
+  .row-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 500;
+    font-size: 14px;
+    color: var(--text-primary);
+    flex-wrap: wrap;
+  }
+  .row-meta {
+    margin-top: 3px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    align-items: center;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-size: 11.5px;
+    background: var(--surface-muted);
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+  .chip.online { background: var(--success-soft); color: var(--success); }
+  .chip.accent { background: var(--accent-soft); color: var(--accent); }
+  .chip.warning { background: var(--warning-soft); color: var(--warning); }
+  .chip.danger { background: var(--danger-soft); color: var(--danger); }
+  /* 冲突对比 */
+  .conflict-diff {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 4px;
+  }
+  .diff-box {
+    background: var(--surface-main);
+    border: 1px solid var(--theme-line);
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .diff-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .diff-text {
+    font-family: "Songti SC", "SimSun", "Noto Serif SC", Georgia, serif;
+    font-size: 13.5px;
+    line-height: 1.7;
+    color: var(--text-primary);
+    margin: 0;
+  }
+  /* 连接表单 */
+  .sync-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .provider-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .provider-card {
+    border: 1px solid var(--theme-line);
+    background: var(--surface-main);
+    color: var(--text-primary);
+    border-radius: 10px;
+    padding: 12px;
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: border-color 120ms ease, background 120ms ease;
+  }
+  .provider-card:hover { background: var(--surface-hover); }
+  .provider-card.is-selected {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .provider-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .provider-sub {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+  }
+  .sync-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+  .device-sync-page input:not([type="checkbox"]) {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--theme-line);
+    border-radius: 8px;
+    background: var(--surface-main);
+    color: var(--text-primary);
+    font: inherit;
+    font-weight: 400;
+  }
+  .device-sync-page input:focus {
+    outline: 2px solid var(--accent-soft);
+    border-color: var(--accent);
+  }
+  .account-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--surface-main);
+    border: 1px solid var(--theme-line);
+  }
+  .feature-specs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .spec-item {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--surface-muted);
+    border: 1px solid var(--theme-line-soft);
+  }
+  .spec-val {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+  .spec-lbl {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+  }
+  .form-link {
+    font-size: 12.5px;
+    color: var(--accent);
+    text-decoration: none;
+    cursor: pointer;
+    background: none;
+    border: 0;
+    padding: 0;
+    font-family: inherit;
+    align-self: flex-start;
+  }
+  .switch-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+  }
+  .switch-row input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .qr-placeholder {
+    width: 168px;
+    height: 168px;
+    border-radius: 10px;
+    background: #FFFFFF;
+    border: 1px solid var(--theme-line);
+    padding: 12px;
+    display: grid;
+    place-items: center;
+    margin: 6px auto 0;
+  }
+  /* Dialog / Toast */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    background: var(--backdrop);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .modal-backdrop.is-open { display: flex; }
+  .modal-card {
+    width: min(440px, 100%);
+    background: var(--surface-raised);
+    border: 1px solid var(--theme-line);
+    border-radius: 12px;
+    padding: 22px;
+    box-shadow: var(--shadow-dialog);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .modal-card h3 { margin: 0; font-size: 17px; }
+  .modal-card p { margin: 0; color: var(--text-secondary); font-size: 13.5px; line-height: 1.6; }
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .toast-host {
+    position: fixed;
+    bottom: 22px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 300;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .toast {
+    background: var(--text-primary);
+    color: var(--surface-main);
+    padding: 9px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: var(--shadow-toast);
+    max-width: 90vw;
+    text-align: center;
+  }
+  .toast.success { background: var(--success); color: #FFFFFF; }
+  .toast.warning { background: var(--warning); color: #FFFFFF; }
+  .muted-line { font-size: 12.5px; color: var(--text-tertiary); }
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  @media (max-width: 900px) {
+    .sidebar { display: none; }
+    .device-sync-page { padding: 20px 16px; }
+    .provider-grid, .feature-specs, .conflict-diff { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="proto-root">
+  <!-- 顶部原型场景控制条 -->
+  <header class="proto-bar" aria-label="原型场景控制">
+    <div class="proto-bar-group">
+      <span class="proto-tag">DW 桌面端原型</span>
+      <button class="proto-pill" data-scenario="unconfigured">未开启（首次配置）</button>
+      <button class="proto-pill is-active" data-scenario="relay">在线直传（零落盘）</button>
+      <button class="proto-pill" data-scenario="staging">离线中转（3 天自动清除）</button>
+      <button class="proto-pill" data-scenario="expired">中转已过期（&gt;72h）</button>
+      <button class="proto-pill" data-scenario="conflict">设备上限 / 冲突处理</button>
+    </div>
+    <div class="proto-bar-group">
+      <button class="proto-pill is-active" data-theme-btn="light">浅色</button>
+      <button class="proto-pill" data-theme-btn="dark">深色</button>
+    </div>
+  </header>
+
+  <div class="window-frame">
+    <div class="window-titlebar">
+      <div class="traffic-lights" aria-hidden="true">
+        <span class="traffic-dot close"></span>
+        <span class="traffic-dot min"></span>
+        <span class="traffic-dot max"></span>
+      </div>
+      <div class="window-title">DeepWrite · 多端同步</div>
+      <div class="window-title-right" id="titlebar-right"></div>
+    </div>
+
+    <div class="desktop-shell">
+      <aside class="sidebar" aria-label="主导航">
+        <div class="sidebar-brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </span>
+          <span>DeepWrite</span>
+        </div>
+
+        <div>
+          <div class="sidebar-section-label">创作</div>
+          <nav class="sidebar-nav">
+            <button class="nav-item" type="button" disabled style="opacity:.6;cursor:default">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+              <span>我的作品</span>
+            </button>
+            <button class="nav-item" type="button" disabled style="opacity:.6;cursor:default">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+              <span>技能与素材库</span>
+            </button>
+          </nav>
+        </div>
+
+        <div>
+          <div class="sidebar-section-label">更多功能</div>
+          <nav class="sidebar-nav">
+            <button class="nav-item is-active" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+              <span>多端同步</span>
+              <span class="nav-dot" id="sidebar-sync-dot"></span>
+            </button>
+            <button class="nav-item" type="button" disabled style="opacity:.6;cursor:default">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span>设置</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="avatar" id="sidebar-avatar">陈</div>
+          <div class="account-meta">
+            <div class="account-name" id="sidebar-account-name">陈墨（官方小站）</div>
+            <div class="account-sub" id="sidebar-account-sub">已登录 · 官方同步免费</div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main-pane">
+        <section class="device-sync-page" id="app" aria-label="多端同步"></section>
+      </main>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div class="modal-card">
+    <h3 id="modal-title"></h3>
+    <p id="modal-desc"></p>
+    <div id="modal-extra"></div>
+    <div class="modal-actions">
+      <button class="sync-button secondary compact" id="modal-cancel" type="button">取消</button>
+      <button class="sync-button compact" id="modal-confirm" type="button">确定</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-host" id="toast-host" aria-live="polite"></div>
+
+<script>
+(() => {
+  const ICONS = {
+    refresh: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>',
+    bolt: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+    clock: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+    alert: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
+    cloud: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>',
+    laptop: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><line x1="2" y1="20" x2="22" y2="20"/></svg>',
+    phone: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/></svg>',
+    tablet: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M12 18h.01"/></svg>',
+    qr: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><path d="M15 15h2v2h-2zM19 15h2v2h-2zM15 19h2v2h-2zM19 19h2v2h-2z"/></svg>',
+    check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+    arrowLeft: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>'
+  };
+
+  function esc(str) {
+    return String(str).replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[ch]);
+  }
+
+  let syncTimer = null;
+  let toastTimer = null;
+
+  const state = {
+    theme: 'light',
+    scenario: 'relay',
+    tab: 'overview',
+    provider: 'official',
+    loggedIn: true,
+    configured: true,
+    deviceName: '家里的 MacBook Air',
+    webdavEndpoint: 'https://dav.jianguoyun.com/dav/',
+    webdavUser: 'writer@example.test',
+    webdavDir: 'DeepWriteSync',
+    quotaUsedMb: 14.2,
+    quotaLimitMb: 200,
+    stagingRemaining: '71 小时 42 分',
+    autoSyncEnabled: true,
+    agentRunning: false,
+    autoSyncWaitingAgent: false,
+    lastTransferText: '跳过 127 个未变文件 · 仅增量传输 2 个差异文件（18 KB / 原文 3.4 MB）',
+    lastAutoSyncAt: '2026-12-20 20:54',
+    nextAutoSyncMins: 28,
+    lastSuccessAt: '2026-12-20 21:18',
+    lastCheckedAt: '2026-12-20 21:24',
+    progress: { active: false, pct: 0, stage: '空闲', count: '', detail: '', done: false },
+    uploads: [],
+    downloads: [],
+    conflicts: [],
+    devices: [],
+    scope: [],
+    history: [],
+    initSourceId: null,
+    initPreviewed: false,
+    initExpiredWarning: false
+  };
+
+  function clearSyncAnim() {
+    if (syncTimer) { clearInterval(syncTimer); syncTimer = null; }
+  }
+
+  function showToast(msg, tone = 'neutral') {
+    const host = document.getElementById('toast-host');
+    host.innerHTML = `<div class="toast ${tone}">${esc(msg)}</div>`;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { host.innerHTML = ''; }, 2800);
+  }
+
+  function openModal({ title, desc, confirmLabel = '确定', danger = false, extraHtml = '', onConfirm }) {
+    const modal = document.getElementById('modal');
+    document.getElementById('modal-title').textContent = title;
+    document.getElementById('modal-desc').textContent = desc;
+    document.getElementById('modal-extra').innerHTML = extraHtml;
+    const btn = document.getElementById('modal-confirm');
+    btn.textContent = confirmLabel;
+    btn.className = danger ? 'sync-button danger compact' : 'sync-button compact';
+    modal.classList.add('is-open');
+    const close = () => { modal.classList.remove('is-open'); };
+    document.getElementById('modal-cancel').onclick = close;
+    btn.onclick = () => { close(); if (onConfirm) onConfirm(); };
+    modal.onclick = (e) => { if (e.target === modal) close(); };
+  }
+
+  function applyScenario(name) {
+    clearSyncAnim();
+    state.scenario = name;
+    state.provider = 'official';
+    state.progress = { active: false, pct: 0, stage: '空闲', count: '', detail: '', done: false };
+    state.initPreviewed = false;
+    state.initExpiredWarning = false;
+
+    state.scope = [
+      { key: 'work:mist', title: '长篇 · 雾港手记', meta: '128 章 · 3.4 MB', included: true },
+      { key: 'work:ash', title: '短篇 · 灰烬来信', meta: '1.8 万字 · 64 KB', included: true },
+      { key: 'skills:default', title: '写作技能库与模板', meta: '14 项技能', included: true },
+      { key: 'materials:world', title: '素材库 · 设定集', meta: '36 条资料', included: true },
+      { key: 'config:models', title: '模型配置与默认参数', meta: '密钥仅本地安全保存', included: true },
+      { key: 'agents:team', title: '智能体团队预设', meta: '3 个团队', included: false }
+    ];
+
+    state.history = [
+      { id: 'h1', title: '长篇 · 雾港手记', desc: '本机上传第 128 章修改（在线直传，未落盘）', at: '2026-12-20 21:18', canRestore: true },
+      { id: 'h2', title: '短篇 · 灰烬来信', desc: '从「iPhone 16 Pro」拉取合并', at: '2026-12-20 18:05', canRestore: true },
+      { id: 'h3', title: '素材库 · 设定集', desc: '从「公司 MacBook Pro」同步更新', at: '2026-12-19 22:40', canRestore: true }
+    ];
+
+    if (name === 'unconfigured') {
+      state.configured = false;
+      state.loggedIn = false;
+      state.tab = 'connection';
+      state.uploads = [];
+      state.downloads = [];
+      state.conflicts = [];
+      state.devices = [
+        { id: 'dev-home', name: '家里的 MacBook Air', platform: 'desktop', isSelf: true, online: true, lastSeen: '刚刚', received: true }
+      ];
+    } else if (name === 'relay') {
+      state.configured = true;
+      state.loggedIn = true;
+      state.tab = 'overview';
+      state.quotaUsedMb = 14.2;
+      state.stagingRemaining = '无待清理中转';
+      state.uploads = [
+        { key: 'work:mist', title: '长篇 · 雾港手记', meta: '第 128 章变更 · 约 18 KB 压缩流' },
+        { key: 'materials:world', title: '素材库 · 设定集', meta: '新增 2 条人物档案 · 约 4 KB' }
+      ];
+      state.downloads = [
+        { key: 'work:ash', title: '短篇 · 灰烬来信', meta: '来自「公司 MacBook Pro」 · 约 12 KB' }
+      ];
+      state.conflicts = [];
+      state.devices = [
+        { id: 'dev-home', name: '家里的 MacBook Air', platform: 'desktop', isSelf: true, online: true, lastSeen: '当前在线', received: true },
+        { id: 'dev-office', name: '公司 MacBook Pro', platform: 'desktop', isSelf: false, online: true, lastSeen: '当前在线 · 可实时直传', received: true },
+        { id: 'dev-phone', name: 'iPhone 16 Pro', platform: 'ios', isSelf: false, online: false, lastSeen: '32 分钟前', received: true }
+      ];
+      state.initSourceId = 'dev-office';
+    } else if (name === 'staging') {
+      state.configured = true;
+      state.loggedIn = true;
+      state.tab = 'overview';
+      state.quotaUsedMb = 14.2;
+      state.stagingRemaining = '71 小时 42 分';
+      state.uploads = [
+        { key: 'work:mist', title: '长篇 · 雾港手记', meta: '128 章中仅 1 章变更 · 将跳过 127 个未变 fileHash' },
+        { key: 'config:models', title: '模型配置与默认参数', meta: '更新默认思考档位 · 约 2 KB' }
+      ];
+      state.downloads = [];
+      state.conflicts = [];
+      state.devices = [
+        { id: 'dev-home', name: '家里的 MacBook Air', platform: 'desktop', isSelf: true, online: true, lastSeen: '当前在线', received: true },
+        { id: 'dev-office', name: '公司 MacBook Pro', platform: 'desktop', isSelf: false, online: false, lastSeen: '昨天 18:10 离线', received: false },
+        { id: 'dev-pad', name: 'iPad Air', platform: 'ios', isSelf: false, online: false, lastSeen: '2 天前离线', received: false }
+      ];
+      state.initSourceId = 'dev-office';
+    } else if (name === 'expired') {
+      state.configured = true;
+      state.loggedIn = true;
+      state.tab = 'overview';
+      state.quotaUsedMb = 0;
+      state.stagingRemaining = '已清空';
+      state.uploads = [];
+      state.downloads = [];
+      state.conflicts = [];
+      state.initExpiredWarning = true;
+      state.devices = [
+        { id: 'dev-home', name: '家里的 MacBook Air', platform: 'desktop', isSelf: true, online: true, lastSeen: '当前在线', received: true },
+        { id: 'dev-office', name: '公司 MacBook Pro', platform: 'desktop', isSelf: false, online: false, lastSeen: '4 天前离线（3 天中转已自动清除）', expired: true, received: false }
+      ];
+      state.initSourceId = 'dev-office';
+    } else if (name === 'conflict') {
+      state.configured = true;
+      state.loggedIn = true;
+      state.tab = 'overview';
+      state.quotaUsedMb = 168.5;
+      state.stagingRemaining = '46 小时 15 分';
+      state.uploads = [];
+      state.downloads = [];
+      state.conflicts = [
+        {
+          key: 'work:mist',
+          title: '长篇 · 雾港手记（第 127 章 · 潮汐钟楼）',
+          localMeta: '本机修改 · 21:12',
+          localSnippet: '“海雾在子夜漫过石阶，他握紧铜钥，听见钟楼深处传来一声迟来的轻响。”',
+          remoteMeta: '公司 MacBook Pro · 21:08',
+          remoteSnippet: '“雨水顺着灯塔铁梯往下滴，她把旧信折好放进大衣内袋，转身走进浓雾。”'
+        }
+      ];
+      state.devices = [
+        { id: 'dev-home', name: '家里的 MacBook Air', platform: 'desktop', isSelf: true, online: true, lastSeen: '当前在线', received: true },
+        { id: 'dev-office', name: '公司 MacBook Pro', platform: 'desktop', isSelf: false, online: true, lastSeen: '当前在线', received: false },
+        { id: 'dev-win', name: '书房台式机 Win11', platform: 'desktop', isSelf: false, online: false, lastSeen: '昨天 23:40', received: true },
+        { id: 'dev-phone', name: 'iPhone 16 Pro', platform: 'ios', isSelf: false, online: false, lastSeen: '5 小时前', received: true },
+        { id: 'dev-android', name: '小米平板 7', platform: 'android', isSelf: false, online: false, lastSeen: '2 天前', received: false }
+      ];
+      state.initSourceId = 'dev-office';
+    }
+
+    document.querySelectorAll('[data-scenario]').forEach((el) => {
+      el.classList.toggle('is-active', el.dataset.scenario === name);
+    });
+    render();
+  }
+
+  function runSyncAnimation(mode, direction) {
+    if (state.progress.active) return;
+    clearSyncAnim();
+    let steps;
+    if (mode === 'auto-relay') {
+      steps = [
+        { pct: 20, stage: '30 分钟自动检测（增量）', count: '1 / 4', detail: '双端在线、智能体空闲且无冲突，比对 fileHash 跳过 127 个未变文件' },
+        { pct: 56, stage: '增量内存直传', count: '2 / 4', detail: '仅直传 2 个差异文件（18 KB，no_push_back），不写 3 天中转' },
+        { pct: 86, stage: '校验 SHA-256', count: '3 / 4', detail: '正在核对增量正文摘要并更新本机同步视图' },
+        { pct: 100, stage: '自动增量同步完成', count: '4 / 4', detail: '跳过 127 个未变文件，仅增量传输 18 KB · 云端 0 字节落盘', done: true }
+      ];
+    } else if (mode === 'relay') {
+      steps = [
+        { pct: 18, stage: '检查拓扑', count: '1 / 4', detail: '已探测到「公司 MacBook Pro」在线，准备建立内存管道' },
+        { pct: 52, stage: direction === 'download' ? '内存管道拉取' : '内存管道直传', count: '2 / 4', detail: '正在经官方服务器内存流式传输缺失文件（pack-stream-v1）' },
+        { pct: 84, stage: '校验 SHA-256', count: '3 / 4', detail: '正在核对原始正文摘要并写入本机工作区' },
+        { pct: 100, stage: '已完成', count: '4 / 4', detail: '本次经官方服务器内存直传，云端 0 字节落盘', done: true }
+      ];
+    } else if (mode === 'force-republish') {
+      steps = [
+        { pct: 24, stage: '创建 3 天中转批次', count: '1 / 3', detail: '正在打包本机当前全部有效快照（含未改动章节）' },
+        { pct: 68, stage: '写入 72h 活跃槽', count: '2 / 3', detail: '流式校验 SHA-256 并以 gzip 压缩上传至云端临时中转' },
+        { pct: 100, stage: '已重新发布', count: '3 / 3', detail: '本机快照已写入 3 天中转槽，剩余 72 小时 00 分后自动物理清除', done: true }
+      ];
+    } else {
+      steps = [
+        { pct: 20, stage: '创建 delta 增量批次', count: '1 / 4', detail: '严格增量：跳过 127 个未变 fileHash，仅上传 2 个差异文件' },
+        { pct: 58, stage: '上传增量文件', count: '2 / 4', detail: 'gzip 压缩上传中（本次仅 0.3 MB / 原文 3.4 MB）' },
+        { pct: 86, stage: '原子提交 72h 增量槽', count: '3 / 4', detail: '校验增量完整性，绑定 72 小时自动物理清理时间' },
+        { pct: 100, stage: '已写入 3 天 delta 增量槽', count: '4 / 4', detail: '对端 3 天内上线拉取增量合并，到期自动清除', done: true }
+      ];
+    }
+    let idx = 0;
+    state.progress = { active: true, ...steps[0] };
+    render();
+    syncTimer = setInterval(() => {
+      idx++;
+      if (idx >= steps.length) {
+        clearSyncAnim();
+        state.progress.active = false;
+        state.lastSuccessAt = '2026-12-20 21:26';
+        state.lastCheckedAt = '2026-12-20 21:26';
+        if (direction === 'upload') state.uploads = [];
+        if (direction === 'download') state.downloads = [];
+        if (direction === 'both') { state.uploads = []; state.downloads = []; }
+        if (mode === 'auto-relay') {
+          state.lastAutoSyncAt = '2026-12-20 21:26';
+          state.nextAutoSyncMins = 30;
+          state.lastTransferText = '严格增量：跳过 127 个未变文件，仅直传 2 个差异文件（18 KB / 原文 3.4 MB）';
+        }
+        if (mode === 'staging') {
+          state.quotaUsedMb = Math.min(200, +(state.quotaUsedMb + 0.3).toFixed(1));
+          state.stagingRemaining = '71 小时 59 分';
+          state.lastTransferText = 'delta 增量中转：跳过 127 个未变文件，仅上传 2 个差异文件（0.3 MB）';
+        }
+        if (mode === 'force-republish') {
+          state.quotaUsedMb = 14.5;
+          state.stagingRemaining = '71 小时 59 分';
+          state.scenario = 'staging';
+          state.devices.forEach((d) => { if (d.expired) { d.expired = false; d.lastSeen = '等待拉取本机新快照'; } });
+          document.querySelectorAll('[data-scenario]').forEach((el) => {
+            el.classList.toggle('is-active', el.dataset.scenario === 'staging');
+          });
+        }
+        showToast(mode === 'auto-relay' ? '自动增量同步完成 · 跳过 127 个未变文件，云端 0 字节落盘' : mode === 'relay' ? '增量直传完成 · 云端 0 字节落盘' : '已写入 3 天 delta 增量槽', 'success');
+        render();
+        return;
+      }
+      state.progress = { active: idx < steps.length - 1, ...steps[idx] };
+      render();
+    }, 620);
+  }
+
+  function renderConnectionCard() {
+    const isOfficial = state.provider === 'official';
+    const isNutstore = state.provider === 'jianguoyun';
+    return `
+      <section class="sync-card sync-connection">
+        <div>
+          <h2>${state.configured ? '连接设置' : '开启多端同步'}</h2>
+          <p>官方同步免费免配置，也可随时切换至坚果云或自建 WebDAV 网盘。</p>
+        </div>
+        <div class="sync-form">
+          <div class="provider-grid" role="radiogroup" aria-label="同步方式">
+            <button type="button" class="provider-card ${isOfficial ? 'is-selected' : ''}" data-provider="official">
+              <div class="provider-name">${ICONS.bolt}<span>官方同步（免费）</span></div>
+              <div class="provider-sub">免配置 · 在线直传 / 3 天中转</div>
+            </button>
+            <button type="button" class="provider-card ${isNutstore ? 'is-selected' : ''}" data-provider="jianguoyun">
+              <div class="provider-name">${ICONS.cloud}<span>坚果云</span></div>
+              <div class="provider-sub">自备账号与应用密码</div>
+            </button>
+            <button type="button" class="provider-card ${state.provider === 'webdav' ? 'is-selected' : ''}" data-provider="webdav">
+              <div class="provider-name">${ICONS.cloud}<span>其他 WebDAV</span></div>
+              <div class="provider-sub">兼容标准 HTTPS 网盘</div>
+            </button>
+          </div>
+
+          ${isOfficial ? `
+            ${state.loggedIn ? `
+              <div class="account-box">
+                <div style="display:flex;align-items:center;gap:10px;min-width:0">
+                  <div class="avatar">陈</div>
+                  <div class="account-meta">
+                    <div class="account-name">陈墨（chenmo@example.test）</div>
+                    <div class="account-sub">官方小站账号已登录 · 无需付费订阅</div>
+                  </div>
+                </div>
+                <span class="chip online">${ICONS.check} 已就绪</span>
+              </div>
+              <label>
+                <span>本机设备名称</span>
+                <input id="input-device-name" value="${esc(state.deviceName)}" placeholder="例如：公司 MacBook Pro" />
+              </label>
+              <div class="feature-specs">
+                <div class="spec-item">
+                  <div class="spec-val">在线直传</div>
+                  <div class="spec-lbl">双端同在线 0 字节落盘</div>
+                </div>
+                <div class="spec-item">
+                  <div class="spec-val">72 小时 / 200 MB</div>
+                  <div class="spec-lbl">离线临时中转自动清理</div>
+                </div>
+                <div class="spec-item">
+                  <div class="spec-val">最多 5 台设备</div>
+                  <div class="spec-lbl">电脑与手机/平板共享</div>
+                </div>
+              </div>
+              <label class="switch-row" style="flex-direction:row;align-items:flex-start;padding:10px 12px;border-radius:8px;background:var(--surface-main);border:1px solid var(--theme-line-soft)">
+                <input type="checkbox" id="chk-auto-sync-conn" ${state.autoSyncEnabled ? 'checked' : ''} style="margin-top:2px" />
+                <span style="display:flex;flex-direction:column;gap:2px">
+                  <span style="font-size:13.5px;font-weight:500;color:var(--text-primary)">双端同时在线时，每 30 分钟自动同步</span>
+                  <span style="font-size:12px;font-weight:400;color:var(--text-secondary)">仅在存在变更且 2 端同在线时直传，不占用 3 天临时中转空间</span>
+                </span>
+              </label>
+              <div class="sync-actions">
+                <button type="button" class="sync-button" id="btn-enable-official">${state.configured ? '保存并重新验证' : '开启官方同步'}</button>
+                ${state.configured ? `<button type="button" class="sync-button quiet" id="btn-back-overview">返回同步概览</button>` : ''}
+              </div>
+            ` : `
+              <div class="callout info">
+                <div class="callout-title">登录官方小站账号后即可免费开启</div>
+                <p>官方同步与付费「官方 MCP」完全解耦，只要登录小站账号即可绑定最多 5 台电脑和手机设备，无需填写任何服务器地址或网盘密码。</p>
+                <div class="sync-actions" style="margin-top:4px">
+                  <button type="button" class="sync-button" id="btn-mock-login">登录官方小站账号</button>
+                </div>
+              </div>
+            `}
+          ` : `
+            ${state.provider === 'webdav' ? `
+              <label>
+                <span>服务器地址</span>
+                <input id="input-endpoint" value="${esc(state.webdavEndpoint)}" placeholder="https://example.test/dav/" />
+              </label>
+            ` : ''}
+            <label>
+              <span>网盘账号</span>
+              <input id="input-wd-user" value="${esc(state.webdavUser)}" placeholder="输入网盘账号邮箱" />
+            </label>
+            <label>
+              <span>应用密码</span>
+              <input type="password" value="" placeholder="填写网盘的应用密码" />
+            </label>
+            ${isNutstore ? `<button type="button" class="form-link" id="btn-nutstore-help">如何获取坚果云应用密码？</button>` : ''}
+            <label>
+              <span>同步目录</span>
+              <input id="input-wd-dir" value="${esc(state.webdavDir)}" />
+            </label>
+            <label>
+              <span>设备名称</span>
+              <input id="input-device-name" value="${esc(state.deviceName)}" />
+            </label>
+            <div class="sync-actions">
+              <button type="button" class="sync-button" id="btn-connect-webdav">连接并继续</button>
+              ${state.configured ? `<button type="button" class="sync-button quiet" id="btn-back-overview">返回同步概览</button>` : ''}
+            </div>
+          `}
+        </div>
+      </section>
+    `;
+  }
+
+  function isRelayMode() {
+    return state.scenario === 'relay' || (state.scenario === 'conflict' && state.devices.some((d) => !d.isSelf && d.online));
+  }
+
+  function renderStatusCard() {
+    const isRelay = isRelayMode();
+    const isExpired = state.scenario === 'expired';
+    const isStaging = state.scenario === 'staging';
+    const badgeClass = isExpired ? 'is-expired' : isRelay ? 'is-relay' : 'is-staging';
+    const badgeText = isExpired ? '中转已过期' : isRelay ? '实时直传 · 不落云端' : '3 天云端中转';
+    const peerCountOnline = state.devices.filter((d) => !d.isSelf && d.online).length;
+    const quotaPct = Math.min(100, Math.round((state.quotaUsedMb / state.quotaLimitMb) * 100));
+
+    let stripHtml = '';
+    if (isRelay) {
+      stripHtml = `
+        <div class="channel-strip is-relay">
+          <span>${ICONS.bolt} <strong>${peerCountOnline} 台对端设备在线</strong> · 数据经官方服务器内存管道直传，不写入云端磁盘</span>
+          <span class="tabular">已绑 ${state.devices.length} / 5 台</span>
+        </div>`;
+    } else if (isStaging) {
+      stripHtml = `
+        <div class="channel-strip is-staging">
+          <span>${ICONS.clock} 对端当前离线 · <strong>剩余 ${esc(state.stagingRemaining)}</strong> 后自动物理清除</span>
+          <span class="quota-mini tabular">
+            <span>${state.quotaUsedMb} MB / ${state.quotaLimitMb} MB</span>
+            <span class="quota-track"><span class="quota-fill" style="width:${quotaPct}%"></span></span>
+          </span>
+        </div>`;
+    } else if (isExpired) {
+      stripHtml = `
+        <div class="channel-strip is-expired">
+          <span>${ICONS.alert} <strong>3 天中转已自动清空</strong> · 本机作品完好无损</span>
+          <span class="tabular">云端占用 0 MB / 200 MB</span>
+        </div>`;
+    } else {
+      stripHtml = `
+        <div class="channel-strip">
+          <span>${ICONS.clock} 3 天中转空间使用偏高 · 剩余 ${esc(state.stagingRemaining)}</span>
+          <span class="quota-mini tabular">
+            <span>${state.quotaUsedMb} MB / ${state.quotaLimitMb} MB</span>
+            <span class="quota-track"><span class="quota-fill warn" style="width:${quotaPct}%"></span></span>
+          </span>
+        </div>`;
+    }
+
+    return `
+      <section class="sync-card sync-status-card">
+        <div class="sync-status-heading">
+          <h2>同步状态</h2>
+          <div class="badge-group">
+            <span class="sync-status-badge ${badgeClass}">${badgeText}</span>
+          </div>
+        </div>
+
+        <div class="sync-status-summary">
+          <span>待上传 <strong>${state.uploads.length}</strong> 项</span>
+          <span>待下载 <strong>${state.downloads.length}</strong> 项</span>
+          ${state.conflicts.length ? `<span>两端修改 <strong>${state.conflicts.length}</strong> 项</span>` : ''}
+        </div>
+
+        ${stripHtml}
+
+        ${(() => {
+          const hasConflict = state.conflicts.length > 0;
+          let desc = '';
+          let descCls = '';
+          let canSim = false;
+          if (!state.autoSyncEnabled) {
+            desc = '已关闭 · 仅手动点击同步';
+          } else if (hasConflict) {
+            desc = '已暂停 · 存在未处理两端冲突（不自动覆盖正文）';
+            descCls = 'warn';
+          } else if (state.agentRunning && isRelay) {
+            desc = state.autoSyncWaitingAgent
+              ? '等待智能体运行结束 · 本次 30 分钟自动同步已挂起，结束后立即增量直传'
+              : '等待智能体运行结束 · 检测到智能体写作中，将在结束后自动增量同步';
+            descCls = 'warn';
+            canSim = true;
+          } else if (isRelay) {
+            desc = `运行中 · 双端在线且智能体空闲，约 ${state.nextAutoSyncMins} 分钟后检查有变更自动增量直传`;
+            descCls = 'ok';
+            canSim = true;
+          } else {
+            desc = '等待中 · 对端离线已跳过（仅 2 端同在线时直传，不自动写 3 天中转）';
+          }
+          return `
+            <div class="auto-sync-strip">
+              <div class="auto-sync-left">
+                <button type="button" class="toggle-switch ${state.autoSyncEnabled ? 'is-on' : ''}" id="btn-toggle-auto-sync" role="switch" aria-checked="${state.autoSyncEnabled}" aria-label="双端在线自动同步（每 30 分钟）"></button>
+                <div class="auto-sync-copy">
+                  <span class="auto-sync-title">双端在线自动同步（每 30 分钟 · 严格增量）</span>
+                  <span class="auto-sync-desc ${descCls}" id="auto-sync-desc">${desc}</span>
+                </div>
+              </div>
+              <div class="auto-sync-actions">
+                ${isRelay && state.autoSyncEnabled && !hasConflict ? `<button type="button" class="sync-button ${state.agentRunning ? '' : 'secondary'} compact" id="btn-toggle-agent">${state.agentRunning ? '结束智能体运行' : '模拟智能体运行'}</button>` : ''}
+                ${canSim ? `<button type="button" class="sync-button secondary compact" id="btn-sim-auto-sync" ${state.progress.active ? 'disabled' : ''}>模拟 30 分钟到期</button>` : ''}
+              </div>
+            </div>`;
+        })()}
+
+        <div class="sync-actions">
+          <button type="button" class="sync-button" id="btn-upload" ${state.progress.active || !state.uploads.length ? 'disabled' : ''}>上传本机修改${state.uploads.length ? `（${state.uploads.length}）` : ''}</button>
+          <button type="button" class="sync-button secondary" id="btn-download" ${state.progress.active || !state.downloads.length ? 'disabled' : ''}>下载远端更新${state.downloads.length ? `（${state.downloads.length}）` : ''}</button>
+          ${isExpired ? `<button type="button" class="sync-button secondary" id="btn-republish-top" ${state.progress.active ? 'disabled' : ''}>强制重传快照到中转</button>` : ''}
+          <button type="button" class="sync-button quiet" id="btn-check" ${state.progress.active ? 'disabled' : ''}>${ICONS.refresh} 检查远端更新</button>
+        </div>
+
+        <div class="sync-progress-panel">
+          <div class="sync-progress-heading">
+            <span class="sync-progress-stage">${esc(state.progress.stage)}</span>
+            <span class="sync-progress-count">${esc(state.progress.count || (state.progress.pct ? state.progress.pct + '%' : ''))}</span>
+          </div>
+          <div class="sync-progress-track">
+            <div class="sync-progress-fill ${state.progress.done ? 'is-done' : ''}" style="width:${state.progress.pct}%"></div>
+          </div>
+          <div class="sync-progress-detail">
+            <span>${esc(state.progress.detail || (isRelay ? '当前双端在线，点击上传或下载将直接走内存管道。' : isStaging ? '对端离线时自动按 fileHash 跳过未变文件，写入 72h 临时中转槽。' : isExpired ? '未检测到有效中转批次，等待双端同时在线或重新上传快照。' : '请先在下方处理作品两端修改冲突。'))}</span>
+          </div>
+        </div>
+
+        <details class="sync-status-records">
+          <summary>同步记录与通道说明</summary>
+          <p>上次操作成功：${esc(state.lastSuccessAt)} · 上次检查：${esc(state.lastCheckedAt)}</p>
+          <p>通道模式：${isRelay ? '官方同步（双端在线内存直传，服务器零落盘）' : '官方同步（72 小时自包含临时中转槽，到期整批自动物理清除）'}</p>
+          <p>自动同步：${state.autoSyncEnabled ? `已开启（每 30 分钟，智能体运行时自动挂起等待，上次 ${esc(state.lastAutoSyncAt)}）` : '已关闭（仅手动同步）'}</p>
+          <p>增量统计：${esc(state.lastTransferText)}（常规离线走 delta 增量槽，仅初始化新设备需 full_snapshot）</p>
+          <p>免费配额：单用户 3 天暂存 ${state.quotaLimitMb} MB，当前占用 ${state.quotaUsedMb} MB · 每空间最多 5 台设备。</p>
+        </details>
+      </section>
+    `;
+  }
+
+  function renderOverviewTab() {
+    const expiredCard = state.scenario === 'expired' ? `
+      <div class="callout warning" role="alert">
+        <div class="callout-title">
+          ${ICONS.alert}
+          <span>云端 3 天临时中转已自动清除</span>
+          <span class="callout-code">SYNC_STAGING_EXPIRED</span>
+        </div>
+        <p>公司 MacBook Pro 3 天前的临时中转已自动清除，你的本机作品不受影响。老设备之间后续改动仍按 delta 严格增量同步（改 1 章只传 1 章）；全新设备首次初始化请双端同时在线直传或在源设备发布完整快照。</p>
+        <div class="sync-actions" style="margin-top:2px">
+          <button type="button" class="sync-button" id="btn-force-republish" ${state.progress.active ? 'disabled' : ''}>强制重新上传本机快照到 3 天中转</button>
+          <button type="button" class="sync-button secondary" id="btn-recheck-online">重新探测是否在线</button>
+        </div>
+      </div>` : '';
+
+    const limitCard = state.devices.length >= 5 && state.scenario === 'conflict' ? `
+      <div class="callout danger" role="alert">
+        <div class="callout-title">
+          ${ICONS.alert}
+          <span>已达到免费官方同步设备上限（5 / 5 台）</span>
+          <span class="callout-code">SYNC_DEVICE_LIMIT</span>
+        </div>
+        <p>当前账号已绑定 5 台设备。如需绑定新电脑或新手机，请前往「设备」标签页解绑一台不再使用的旧设备。</p>
+        <div class="sync-actions" style="margin-top:2px">
+          <button type="button" class="sync-button secondary compact" id="btn-go-devices">前往管理设备</button>
+        </div>
+      </div>` : '';
+
+    const conflictCards = state.conflicts.map((c) => `
+      <section class="sync-card">
+        <div class="section-head">
+          <div>
+            <h3>两端修改冲突 · ${esc(c.title)}</h3>
+            <p>本机与对端基于同一版本各自做了修改，请选择保留方式，未选中的版本仍会进入历史记录。</p>
+          </div>
+          <span class="chip warning">待处理</span>
+        </div>
+        <div class="conflict-diff">
+          <div class="diff-box">
+            <div class="diff-label"><span>本机版本</span><span>${esc(c.localMeta)}</span></div>
+            <p class="diff-text">${esc(c.localSnippet)}</p>
+          </div>
+          <div class="diff-box">
+            <div class="diff-label"><span>远端版本</span><span>${esc(c.remoteMeta)}</span></div>
+            <p class="diff-text">${esc(c.remoteSnippet)}</p>
+          </div>
+        </div>
+        <div class="sync-actions" style="margin-top:4px">
+          <button type="button" class="sync-button compact" data-resolve="local" data-key="${esc(c.key)}">保留本机</button>
+          <button type="button" class="sync-button secondary compact" data-resolve="remote" data-key="${esc(c.key)}">保留远端</button>
+          <button type="button" class="sync-button quiet compact" data-resolve="merge" data-key="${esc(c.key)}">手动合并</button>
+        </div>
+      </section>`).join('');
+
+    const hasChanges = state.uploads.length || state.downloads.length;
+    const changeRows = hasChanges ? `
+      <section class="sync-card">
+        <h3>待同步变更</h3>
+        <div class="sync-list">
+          ${state.uploads.map((u) => `
+            <div class="sync-list-row">
+              <div class="row-main">
+                <div class="row-title">${esc(u.title)} <span class="chip accent">待上传</span></div>
+                <div class="row-meta">${esc(u.meta)}</div>
+              </div>
+              <button type="button" class="sync-button secondary compact" data-item-sync="upload">${state.scenario === 'relay' ? '直传' : '上传'}</button>
+            </div>`).join('')}
+          ${state.downloads.map((d) => `
+            <div class="sync-list-row">
+              <div class="row-main">
+                <div class="row-title">${esc(d.title)} <span class="chip online">待下载</span></div>
+                <div class="row-meta">${esc(d.meta)}</div>
+              </div>
+              <button type="button" class="sync-button secondary compact" data-item-sync="download">拉取</button>
+            </div>`).join('')}
+        </div>
+      </section>` : (!conflictCards && !expiredCard ? `
+      <section class="sync-card">
+        <h3>当前已是最新状态</h3>
+        <p>没有待上传或待下载的变更。你可以在其他设备修改作品后点击「检查远端更新」。</p>
+      </section>` : '');
+
+    return `${expiredCard}${limitCard}${conflictCards}${changeRows}`;
+  }
+
+  function renderContentTab() {
+    return `
+      <section class="sync-card">
+        <div class="section-head">
+          <div>
+            <h2>同步范围</h2>
+            <p>勾选需要参与官方同步的内容。模型 API Key 仅保存在本机安全存储中，不会明文上传。</p>
+          </div>
+          <span class="chip">已选 ${state.scope.filter((s) => s.included).length} / ${state.scope.length}</span>
+        </div>
+        <div class="sync-list">
+          ${state.scope.map((item, idx) => `
+            <div class="sync-list-row">
+              <label class="switch-row" style="flex:1">
+                <input type="checkbox" data-scope-idx="${idx}" ${item.included ? 'checked' : ''} />
+                <div class="row-main">
+                  <div class="row-title">${esc(item.title)}</div>
+                  <div class="row-meta">${esc(item.meta)}</div>
+                </div>
+              </label>
+              <span class="chip ${item.included ? 'online' : ''}">${item.included ? '参与同步' : '仅本机'}</span>
+            </div>`).join('')}
+        </div>
+      </section>`;
+  }
+
+  function renderDevicesTab() {
+    const quotaPct = Math.min(100, Math.round((state.quotaUsedMb / state.quotaLimitMb) * 100));
+    const isFull = state.devices.length >= 5;
+    return `
+      <section class="sync-card">
+        <div class="section-head">
+          <div>
+            <h2>已绑定设备</h2>
+            <p>同一个免费小站账号最多同时绑定 5 台设备。在线设备间直接走内存管道直传，不落云端盘。</p>
+          </div>
+          <span class="chip ${isFull ? 'danger' : 'online'} tabular">${state.devices.length} / 5 台</span>
+        </div>
+        <div class="sync-list">
+          ${state.devices.map((d) => {
+            const pIcon = d.platform === 'desktop' ? ICONS.laptop : d.platform === 'ios' ? ICONS.phone : ICONS.tablet;
+            const pText = d.platform === 'desktop' ? 'Desktop' : d.platform === 'ios' ? 'iOS' : 'Android';
+            return `
+              <div class="sync-list-row">
+                <div class="row-main">
+                  <div class="row-title">
+                    <span class="status-dot ${d.online ? 'success' : d.expired ? 'warning' : ''}"></span>
+                    <span>${esc(d.name)}${d.isSelf ? '（本机）' : ''}</span>
+                    <span class="chip">${pIcon} ${pText}</span>
+                    ${d.online ? '<span class="chip online">在线</span>' : '<span class="chip">离线</span>'}
+                    ${d.expired ? '<span class="chip warning">中转已过期</span>' : ''}
+                  </div>
+                  <div class="row-meta">
+                    <span>${esc(d.lastSeen)}</span>
+                    <span>· ${d.received ? '已取回本机最新提交' : '尚未取回本机最新提交'}</span>
+                  </div>
+                </div>
+                ${d.isSelf ? `<span class="muted-line">当前设备</span>` : `<button type="button" class="sync-button danger compact" data-unbind="${esc(d.id)}">解绑移除</button>`}
+              </div>`;
+          }).join('')}
+        </div>
+      </section>
+
+      <section class="sync-card">
+        <div class="section-head">
+          <div>
+            <h3>3 天临时中转空间用量</h3>
+            <p>仅在对端离线时用于暂存差异对象，每批自上传起保留 72 小时后自动物理删除。</p>
+          </div>
+          <span class="tabular" style="font-weight:600">${state.quotaUsedMb} MB / ${state.quotaLimitMb} MB</span>
+        </div>
+        <div class="quota-track wide">
+          <div class="quota-fill ${quotaPct >= 80 ? 'warn' : ''}" style="width:${quotaPct}%"></div>
+        </div>
+        <div class="muted-line">当前倒计时：${esc(state.stagingRemaining)} · 单对象上限 20 MB</div>
+      </section>`;
+  }
+
+  function renderHistoryTab() {
+    return `
+      <section class="sync-card">
+        <div>
+          <h2>历史与恢复</h2>
+          <p>恢复历史版本时会先保留本机当前内容，避免误操作丢失进度。</p>
+        </div>
+        <div class="sync-list">
+          ${state.history.map((h) => `
+            <div class="sync-list-row">
+              <div class="row-main">
+                <div class="row-title">${esc(h.title)}</div>
+                <div class="row-meta">${esc(h.desc)} · ${esc(h.at)}</div>
+              </div>
+              <button type="button" class="sync-button secondary compact" data-restore="${esc(h.id)}">恢复这个版本</button>
+            </div>`).join('')}
+        </div>
+      </section>`;
+  }
+
+  function renderInitTab() {
+    const others = state.devices.filter((d) => !d.isSelf);
+    return `
+      <section class="sync-card">
+        <div>
+          <h2>从其他设备初始化本机</h2>
+          <p>适用于新电脑首次拉取全部作品与设定，会先展示预览，确认后才替换本机内容。</p>
+        </div>
+        ${state.initExpiredWarning ? `
+          <div class="callout warning">
+            <div class="callout-title">${ICONS.alert}<span>来源设备 3 天中转已过期</span><span class="callout-code">SYNC_STAGING_EXPIRED</span></div>
+            <p>预览或拉取期间来源设备的临时中转槽已自动清除，本机现有文件未被修改。请打开来源电脑保持双端在线后重试，或在来源电脑点一次「上传」。</p>
+          </div>` : ''}
+        <div class="sync-list">
+          ${others.map((d) => `
+            <div class="sync-list-row">
+              <div class="row-main">
+                <div class="row-title">
+                  <span class="status-dot ${d.online ? 'success' : d.expired ? 'warning' : ''}"></span>
+                  <span>${esc(d.name)}</span>
+                  ${d.online ? '<span class="chip online">在线直传</span>' : d.expired ? '<span class="chip warning">已过期</span>' : '<span class="chip">3 天中转</span>'}
+                </div>
+                <div class="row-meta">${esc(d.lastSeen)}</div>
+              </div>
+              <button type="button" class="sync-button ${d.expired ? 'secondary' : ''} compact" data-preview-init="${esc(d.id)}" ${d.expired ? 'disabled' : ''}>${d.expired ? '无法预览' : '下载预览'}</button>
+            </div>`).join('') || '<p>暂无其他已绑定设备。</p>'}
+        </div>
+        ${state.initPreviewed ? `
+          <div class="callout info">
+            <div class="callout-title">${ICONS.check}<span>预览已就绪（共 6 项，总计 3.6 MB）</span></div>
+            <p>来源：公司 MacBook Pro · 包含长篇《雾港手记》、短篇《灰烬来信》、14 项技能与 36 条设定集。</p>
+            <div class="sync-actions">
+              <button type="button" class="sync-button compact" id="btn-confirm-init">确认初始化本机</button>
+              <button type="button" class="sync-button quiet compact" id="btn-cancel-init">取消预览</button>
+            </div>
+          </div>` : ''}
+      </section>`;
+  }
+
+  function render() {
+    const app = document.getElementById('app');
+    const dot = document.getElementById('sidebar-sync-dot');
+    const tbRight = document.getElementById('titlebar-right');
+    const sName = document.getElementById('sidebar-account-name');
+    const sSub = document.getElementById('sidebar-account-sub');
+
+    if (!state.loggedIn) {
+      sName.textContent = '未登录官方小站';
+      sSub.textContent = '点击右侧登录即可免费开启';
+      dot.className = 'nav-dot';
+      tbRight.textContent = '官方同步未开启';
+    } else if (!state.configured) {
+      sName.textContent = '陈墨（官方小站）';
+      sSub.textContent = '已登录 · 待开启官方同步';
+      dot.className = 'nav-dot';
+      tbRight.textContent = '待配置';
+    } else {
+      sName.textContent = '陈墨（官方小站）';
+      sSub.textContent = state.provider === 'official' ? '官方同步免费 · 已开启' : 'WebDAV 网盘同步';
+      const relayNow = isRelayMode();
+      dot.className = 'nav-dot ' + (relayNow ? 'online' : state.scenario === 'expired' ? 'expired' : 'staging');
+      tbRight.innerHTML = state.provider === 'official'
+        ? `<span class="status-dot ${relayNow ? 'success' : state.scenario === 'expired' ? 'warning' : 'accent'}"></span>${relayNow ? '内存管道直传' : state.scenario === 'expired' ? '中转已过期' : '3 天中转'}`
+        : 'WebDAV';
+    }
+
+    const headingRight = state.provider === 'official'
+      ? `<span class="header-pill"><span class="status-dot ${state.loggedIn ? 'success' : ''}"></span>${state.loggedIn ? '免费 · 官方小站账号已登录' : '未登录官方小站'}</span>`
+      : `<button type="button" class="sync-button secondary compact" id="btn-qr-phone">${ICONS.qr}<span>连接手机</span></button>`;
+
+    const tabs = [
+      { id: 'overview', label: '待同步', count: state.uploads.length + state.downloads.length + state.conflicts.length, warn: state.conflicts.length > 0 },
+      { id: 'content', label: '同步范围' },
+      { id: 'devices', label: '设备', count: state.devices.length, warn: state.devices.length >= 5 },
+      { id: 'history', label: '历史与恢复' },
+      { id: 'initialization', label: '初始化本机' },
+      { id: 'connection', label: '连接设置' }
+    ];
+
+    let bodyHtml = '';
+    if (!state.configured || state.tab === 'connection') {
+      bodyHtml = (state.configured ? `<button type="button" class="sync-button quiet compact" id="btn-back-overview">${ICONS.arrowLeft}<span>返回同步概览</span></button>` : '') + renderConnectionCard();
+    } else {
+      let tabContent = '';
+      if (state.tab === 'overview') tabContent = renderOverviewTab();
+      else if (state.tab === 'content') tabContent = renderContentTab();
+      else if (state.tab === 'devices') tabContent = renderDevicesTab();
+      else if (state.tab === 'history') tabContent = renderHistoryTab();
+      else if (state.tab === 'initialization') tabContent = renderInitTab();
+
+      bodyHtml = `
+        ${renderStatusCard()}
+        <nav class="sync-tabs" aria-label="同步页面">
+          ${tabs.map((t) => `<button type="button" data-tab="${t.id}" ${state.tab === t.id ? 'aria-current="page"' : ''}><span>${t.label}</span>${t.count ? `<span class="tab-count ${t.warn ? 'warn' : ''}">${t.count}</span>` : ''}</button>`).join('')}
+        </nav>
+        ${tabContent}
+      `;
+    }
+
+    app.innerHTML = `
+      <header class="sync-page-heading">
+        <div>
+          <p class="sync-eyebrow">多端数据同步</p>
+          <h1>多端同步</h1>
+          <p>在多台电脑、手机和平板之间同步作品、技能、素材与配置。官方同步免费提供，支持双端在线直传与离线 3 天临时中转。</p>
+        </div>
+        ${headingRight}
+      </header>
+      ${bodyHtml}
+    `;
+    bindEvents();
+  }
+
+  function bindEvents() {
+    document.querySelectorAll('[data-tab]').forEach((btn) => {
+      btn.onclick = () => { state.tab = btn.dataset.tab; render(); };
+    });
+    document.querySelectorAll('[data-provider]').forEach((btn) => {
+      btn.onclick = () => { state.provider = btn.dataset.provider; render(); };
+    });
+    const back = document.getElementById('btn-back-overview');
+    if (back) back.onclick = () => { state.tab = 'overview'; render(); };
+
+    const mockLogin = document.getElementById('btn-mock-login');
+    if (mockLogin) mockLogin.onclick = () => {
+      state.loggedIn = true;
+      showToast('已登录官方小站账号（陈墨）', 'success');
+      render();
+    };
+
+    const devInput = document.getElementById('input-device-name');
+    if (devInput) devInput.oninput = (e) => { state.deviceName = e.target.value; };
+
+    const chkAutoConn = document.getElementById('chk-auto-sync-conn');
+    if (chkAutoConn) chkAutoConn.onchange = (e) => {
+      state.autoSyncEnabled = e.target.checked;
+      showToast(state.autoSyncEnabled ? '已开启双端在线自动同步（每 30 分钟）' : '已关闭自动同步');
+    };
+
+    const toggleAuto = document.getElementById('btn-toggle-auto-sync');
+    if (toggleAuto) toggleAuto.onclick = () => {
+      state.autoSyncEnabled = !state.autoSyncEnabled;
+      showToast(state.autoSyncEnabled ? '已开启双端在线自动同步（每 30 分钟）' : '已关闭自动同步，仅保留手动同步');
+      render();
+    };
+
+    const toggleAgent = document.getElementById('btn-toggle-agent');
+    if (toggleAgent) toggleAgent.onclick = () => {
+      if (!state.agentRunning) {
+        state.agentRunning = true;
+        showToast('已模拟智能体运行中（自动同步将等待其结束）', 'warning');
+        render();
+        return;
+      }
+      state.agentRunning = false;
+      if (state.autoSyncWaitingAgent && state.autoSyncEnabled && isRelayMode() && !state.conflicts.length && (state.uploads.length || state.downloads.length)) {
+        state.autoSyncWaitingAgent = false;
+        showToast('智能体已结束 · 稳定落盘后自动续跑增量同步');
+        render();
+        setTimeout(() => {
+          if (!state.agentRunning && state.autoSyncEnabled && isRelayMode() && !state.progress.active) {
+            runSyncAnimation('auto-relay', 'both');
+          }
+        }, 450);
+        return;
+      }
+      state.autoSyncWaitingAgent = false;
+      showToast('智能体已结束运行');
+      render();
+    };
+
+    const simAuto = document.getElementById('btn-sim-auto-sync');
+    if (simAuto) simAuto.onclick = () => {
+      if (!state.autoSyncEnabled) return;
+      if (state.conflicts.length > 0) {
+        showToast('存在未处理冲突，已跳过本次自动同步', 'warning');
+        return;
+      }
+      if (!isRelayMode()) {
+        showToast('对端离线，已静默跳过（不自动写 3 天中转）');
+        return;
+      }
+      if (state.agentRunning) {
+        state.autoSyncWaitingAgent = true;
+        showToast('智能体运行中，已挂起本次自动同步，运行结束后立即增量直传', 'warning');
+        render();
+        return;
+      }
+      if (!state.uploads.length && !state.downloads.length) {
+        state.lastAutoSyncAt = '2026-12-20 21:26';
+        state.nextAutoSyncMins = 30;
+        showToast('30 分钟检查完成：双端一致，无需传输');
+        render();
+        return;
+      }
+      runSyncAnimation('auto-relay', 'both');
+    };
+
+    const enableBtn = document.getElementById('btn-enable-official');
+    if (enableBtn) enableBtn.onclick = () => {
+      state.configured = true;
+      state.devices[0].name = state.deviceName || '我的电脑';
+      if (state.scenario === 'unconfigured') {
+        state.scenario = 'relay';
+        state.uploads = [{ key: 'work:mist', title: '长篇 · 雾港手记', meta: '第 128 章变更 · 约 18 KB' }];
+        state.devices.push({ id: 'dev-office', name: '公司 MacBook Pro', platform: 'desktop', isSelf: false, online: true, lastSeen: '当前在线 · 可实时直传', received: true });
+        document.querySelectorAll('[data-scenario]').forEach((el) => el.classList.toggle('is-active', el.dataset.scenario === 'relay'));
+      }
+      state.tab = 'overview';
+      showToast('官方同步已开启（免费）', 'success');
+      render();
+    };
+
+    const wdBtn = document.getElementById('btn-connect-webdav');
+    if (wdBtn) wdBtn.onclick = () => {
+      state.configured = true;
+      state.tab = 'overview';
+      showToast('已切换至 WebDAV 网盘同步', 'success');
+      render();
+    };
+
+    const helpBtn = document.getElementById('btn-nutstore-help');
+    if (helpBtn) helpBtn.onclick = () => showToast('原型提示：前往坚果云网页版「安全选项」生成应用密码');
+
+    const qrBtn = document.getElementById('btn-qr-phone');
+    if (qrBtn) qrBtn.onclick = () => openModal({
+      title: '连接手机（WebDAV 接入码）',
+      desc: '使用 DeepWrite APP 扫码可带入当前 WebDAV 服务器地址、同步目录与空间 ID（应用密码需手动填写）。',
+      confirmLabel: '关闭',
+      extraHtml: `<div class="qr-placeholder" aria-label="接入码示意图">
+        <svg width="136" height="136" viewBox="0 0 24 24" fill="var(--text-primary)" aria-hidden="true">
+          <path fill="#1A1C1F" d="M2 2h7v7H2V2zm2 2v3h3V4H4zm11-2h7v7h-7V2zm2 2v3h3V4h-3zM2 15h7v7H2v-7zm2 2v3h3v-3H4zm11-2h3v2h-3v-2zm4 0h3v3h-2v-1h-1v-2zm-4 4h2v3h-2v-3zm3 1h4v2h-4v-2zm-7-9h2v2h-2v-2zm0 3h2v2h-2v-2zm-4-3h2v2H7v-2zm-5 0h3v2H2v-2zm13 0h3v2h-3v-2zm4 0h3v2h-3v-2z"/>
+        </svg>
+      </div>`
+    });
+
+    const uploadBtn = document.getElementById('btn-upload');
+    if (uploadBtn) uploadBtn.onclick = () => runSyncAnimation(state.scenario === 'relay' ? 'relay' : 'staging', 'upload');
+    const downloadBtn = document.getElementById('btn-download');
+    if (downloadBtn) downloadBtn.onclick = () => runSyncAnimation('relay', 'download');
+    const checkBtn = document.getElementById('btn-check');
+    if (checkBtn) checkBtn.onclick = () => {
+      state.lastCheckedAt = '2026-12-20 21:26';
+      showToast(state.scenario === 'expired' ? '仍未检测到有效中转批次（SYNC_STAGING_EXPIRED）' : '已刷新远端设备与拓扑状态', state.scenario === 'expired' ? 'warning' : 'neutral');
+      render();
+    };
+
+    const recheckBtn = document.getElementById('btn-recheck-online');
+    if (recheckBtn) recheckBtn.onclick = () => showToast('公司 MacBook Pro 仍不在线', 'warning');
+
+    const republish = () => runSyncAnimation('force-republish', 'upload');
+    const r1 = document.getElementById('btn-force-republish');
+    if (r1) r1.onclick = republish;
+    const r2 = document.getElementById('btn-republish-top');
+    if (r2) r2.onclick = republish;
+
+    const goDev = document.getElementById('btn-go-devices');
+    if (goDev) goDev.onclick = () => { state.tab = 'devices'; render(); };
+
+    document.querySelectorAll('[data-item-sync]').forEach((btn) => {
+      btn.onclick = () => {
+        const dir = btn.dataset.itemSync;
+        runSyncAnimation(state.scenario === 'relay' ? 'relay' : 'staging', dir);
+      };
+    });
+
+    document.querySelectorAll('[data-resolve]').forEach((btn) => {
+      btn.onclick = () => {
+        const action = btn.dataset.resolve;
+        const key = btn.dataset.key;
+        state.conflicts = state.conflicts.filter((c) => c.key !== key);
+        const msg = action === 'local' ? '已保留本机版本，远端版本已存入历史记录' : action === 'remote' ? '已采用远端版本，本机版本已存入历史记录' : '已打开手动合并编辑器（原型模拟）';
+        showToast(msg, 'success');
+        render();
+      };
+    });
+
+    document.querySelectorAll('[data-scope-idx]').forEach((cb) => {
+      cb.onchange = (e) => {
+        state.scope[Number(cb.dataset.scopeIdx)].included = e.target.checked;
+        showToast('同步范围已更新');
+        render();
+      };
+    });
+
+    document.querySelectorAll('[data-unbind]').forEach((btn) => {
+      btn.onclick = () => {
+        const id = btn.dataset.unbind;
+        const dev = state.devices.find((d) => d.id === id);
+        if (!dev) return;
+        openModal({
+          title: `解绑设备「${dev.name}」？`,
+          desc: '解绑后该设备的官方同步凭据将立即失效，但不会删除该设备本地已保存的作品。解绑可释放 1 个免费设备名额。',
+          confirmLabel: '确认解绑',
+          danger: true,
+          onConfirm: () => {
+            state.devices = state.devices.filter((d) => d.id !== id);
+            showToast(`已解绑「${dev.name}」，当前 ${state.devices.length} / 5 台`, 'success');
+            render();
+          }
+        });
+      };
+    });
+
+    document.querySelectorAll('[data-restore]').forEach((btn) => {
+      btn.onclick = () => {
+        const entry = state.history.find((h) => h.id === btn.dataset.restore);
+        if (!entry) return;
+        openModal({
+          title: '恢复到本机',
+          desc: `将恢复「${entry.title}」的历史快照，本机当前版本会自动保留一份备份。`,
+          confirmLabel: '恢复',
+          onConfirm: () => showToast(`已恢复「${entry.title}」`, 'success')
+        });
+      };
+    });
+
+    document.querySelectorAll('[data-preview-init]').forEach((btn) => {
+      btn.onclick = () => { state.initPreviewed = true; render(); };
+    });
+    const cInit = document.getElementById('btn-cancel-init');
+    if (cInit) cInit.onclick = () => { state.initPreviewed = false; render(); };
+    const okInit = document.getElementById('btn-confirm-init');
+    if (okInit) okInit.onclick = () => {
+      state.initPreviewed = false;
+      state.tab = 'overview';
+      showToast('本机初始化完成（6 项内容已对齐）', 'success');
+      render();
+    };
+  }
+
+  document.querySelectorAll('[data-scenario]').forEach((btn) => {
+    btn.onclick = () => applyScenario(btn.dataset.scenario);
+  });
+  document.querySelectorAll('[data-theme-btn]').forEach((btn) => {
+    btn.onclick = () => {
+      state.theme = btn.dataset.themeBtn;
+      document.documentElement.setAttribute('data-theme', state.theme);
+      document.querySelectorAll('[data-theme-btn]').forEach((b) => b.classList.toggle('is-active', b.dataset.themeBtn === state.theme));
+    };
+  });
+
+  applyScenario('relay');
+})();
+</script>
+</body>
+</html>

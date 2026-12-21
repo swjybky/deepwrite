@@ -117,6 +117,81 @@ describe("device sync preload and Main contract boundary", () => {
     }
   );
 
+  it("forwards official sync operations and forceFullSnapshot through the IPC envelope", async () => {
+    invoke.mockResolvedValue({
+      ok: true,
+      value: {
+        kind: "official-overview",
+        overview: {
+          available: true,
+          signedIn: true,
+          accountName: "测试用户",
+          relayUrl: "https://sync.example.test",
+          spaceId: "space_test",
+          devices: [],
+          limits: {
+            maxDevices: 5,
+            stagingTtlHours: 72,
+            userQuotaBytes: 200 * 1024 * 1024,
+            maxObjectBytes: 20 * 1024 * 1024,
+            autoSyncIntervalMinutes: 30
+          }
+        }
+      }
+    });
+    const ov = await deviceSync.request({ operation: "official-overview" });
+    expect(ov.kind).toBe("official-overview");
+    expect(
+      DeviceSyncRequestEnvelopeSchema.safeParse(invoke.mock.lastCall?.[1])
+        .success
+    ).toBe(true);
+
+    invoke.mockResolvedValue({ ok: true, value: { kind: "cancelled" } });
+    await deviceSync.request({
+      operation: "official-enable",
+      deviceName: "写作电脑",
+      autoSyncOnline: true
+    });
+    expect(
+      DeviceSyncRequestEnvelopeSchema.safeParse(invoke.mock.lastCall?.[1])
+        .success
+    ).toBe(true);
+
+    await deviceSync.request({
+      operation: "official-revoke-device",
+      deviceId: "dev_other"
+    });
+    expect(
+      DeviceSyncRequestEnvelopeSchema.safeParse(invoke.mock.lastCall?.[1])
+        .success
+    ).toBe(true);
+
+    await deviceSync.request({
+      operation: "sync",
+      forceFullSnapshot: true
+    });
+    expect(
+      DeviceSyncRequestEnvelopeSchema.safeParse(invoke.mock.lastCall?.[1])
+        .success
+    ).toBe(true);
+  });
+
+  it.each([
+    "请先登录官方小站账号后再开启官方同步。",
+    "当前账号已达到免费官方同步设备上限（5 台），请先移除旧设备。",
+    "其他设备 3 天前的临时中转已自动清除。请同时打开两台设备直传同步，或在源设备重新点一次同步。",
+    "云端 3 天临时中转空间已达上限（200 MB），请同时打开另一台设备直传同步，或精简同步范围。",
+    "对端设备正在写作或生成中，已切换为 3 天云端中转或请稍后重试。"
+  ])(
+    "preserves official sync error message through preload: %s",
+    async (message) => {
+      invoke.mockResolvedValue({ ok: false, message });
+      await expect(deviceSync.request({ operation: "status" })).rejects.toThrow(
+        message
+      );
+    }
+  );
+
   it("sanitizes rejected IPC errors and malformed envelopes", async () => {
     invoke.mockRejectedValue(
       new Error(

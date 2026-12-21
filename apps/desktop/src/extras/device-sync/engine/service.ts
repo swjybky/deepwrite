@@ -8,6 +8,7 @@ import {
   type PreparedSyncInitialization
 } from "./initialization";
 import {
+  type OfficialSyncOverview,
   type SyncAdoption,
   type SyncApi,
   type SyncConfig,
@@ -62,12 +63,22 @@ export class DeviceSyncService implements SyncApi {
    * the last status with live progress (the operation refreshes it when done), and concurrent reads share one.
    */
   async status(): Promise<SyncStatus> {
+    if (!this.options.getLiveOverlay) {
+      if (this.running && this.lastStatus)
+        return { ...this.lastStatus, progress: this.state.progress };
+      this.statusRead ??= this.freshStatus().finally(() => {
+        this.statusRead = null;
+      });
+      return this.statusRead;
+    }
+    const overlay = this.options.getLiveOverlay();
     if (this.running && this.lastStatus)
-      return { ...this.lastStatus, progress: this.state.progress };
+      return { ...this.lastStatus, ...overlay, progress: this.state.progress };
     this.statusRead ??= this.freshStatus().finally(() => {
       this.statusRead = null;
     });
-    return this.statusRead;
+    const st = await this.statusRead;
+    return { ...st, ...overlay };
   }
   private async freshStatus(): Promise<SyncStatus> {
     const generation = ++this.statusGeneration;
@@ -191,16 +202,107 @@ export class DeviceSyncService implements SyncApi {
         await this.metadata(),
         config
       );
+      this.options.onConfigChanged?.(next);
       if (!this.lastStatus) return this.freshStatus();
       this.statusGeneration++;
       this.lastStatus = withSyncScope(this.lastStatus, next);
-      return { ...this.lastStatus, progress: this.state.progress };
+      return {
+        ...this.lastStatus,
+        ...(this.options.getLiveOverlay?.() ?? {}),
+        progress: this.state.progress
+      };
     });
   }
   async joinCode(): Promise<string> {
     const metadata = await this.metadata();
     if (!metadata.config) throw new Error("请先连接网盘。");
     return syncJoinCode(metadata.config);
+  }
+  async officialOverview(): Promise<OfficialSyncOverview> {
+    if (!this.options.officialAccount) {
+      return {
+        available: false,
+        signedIn: false,
+        accountName: null,
+        relayUrl: "",
+        spaceId: "",
+        devices: [],
+        limits: {
+          maxDevices: 5,
+          stagingTtlHours: 72,
+          userQuotaBytes: 200 * 1024 * 1024,
+          maxObjectBytes: 20 * 1024 * 1024,
+          autoSyncIntervalMinutes: 30
+        }
+      };
+    }
+    return this.options.officialAccount.overview();
+  }
+  async officialEnable(input: {
+    deviceName: string;
+    autoSyncOnline?: boolean | undefined;
+  }): Promise<SyncStatus> {
+    return this.exclusive(async () => {
+      if (!this.options.officialAccount) {
+        throw new Error("官方同步服务暂时不可用，请稍后重试。");
+      }
+      const metadata = await this.metadata();
+      const reg = await this.options.officialAccount.register({
+        deviceId: metadata.deviceId,
+        deviceName: input.deviceName,
+        platform: "desktop"
+      });
+      await this.options.credentials.set(reg.syncToken, "official");
+      const sameSpace =
+        metadata.config?.provider === "official" &&
+        metadata.config.spaceId === reg.spaceId &&
+        metadata.config.endpoint === reg.relayUrl;
+      const nextConfig: SyncConfig = {
+        schemaVersion: 1,
+        provider: "official",
+        endpoint: reg.relayUrl,
+        spaceId: reg.spaceId,
+        deviceId: reg.deviceId,
+        deviceName: input.deviceName.trim() || "我的电脑",
+        excludedKeys:
+          metadata.config?.provider === "official"
+            ? metadata.config.excludedKeys
+            : [],
+        autoSyncOnline:
+          input.autoSyncOnline ??
+          (metadata.config?.provider === "official"
+            ? metadata.config.autoSyncOnline
+            : true),
+        autoSyncIntervalMinutes: 30
+      };
+      await this.options.metadata.write({
+        ...metadata,
+        deviceId: reg.deviceId,
+        config: nextConfig,
+        ...(sameSpace
+          ? {}
+          : {
+              baselines: {},
+              ancestors: {},
+              published: null,
+              firstSyncConfirmed: false,
+              lastSuccessAt: null,
+              devices: [],
+              pendingIssues: [],
+              lastCheckedAt: null
+            })
+      });
+      this.options.onConfigChanged?.(nextConfig);
+      this.state.issues = [];
+      return this.freshStatus();
+    });
+  }
+  async officialRevokeDevice(deviceId: string): Promise<OfficialSyncOverview> {
+    if (!this.options.officialAccount) {
+      throw new Error("官方同步服务暂时不可用，请稍后重试。");
+    }
+    await this.options.officialAccount.revokeDevice(deviceId);
+    return this.options.officialAccount.overview();
   }
   cancel(): void {
     this.controller?.abort();
@@ -270,7 +372,33 @@ export class DeviceSyncService implements SyncApi {
     resolutions: SyncResolution[] = [],
     confirmFirst = false,
     direction: SyncDirection = "both",
-    adoption?: SyncAdoption
+    adoption?: SyncAdoption,
+    forceFullSnapshot?: boolean
+  ): Promise<SyncStatus> {
+    return this.executeSync(
+      resolutions,
+      confirmFirst,
+      direction,
+      adoption,
+      forceFullSnapshot
+    );
+  }
+  async syncAuto(opts?: { noPushBack?: boolean }): Promise<SyncStatus> {
+    return this.executeSync([], false, "both", undefined, false, {
+      autoSync: true,
+      ...(opts?.noPushBack !== undefined ? { noPushBack: opts.noPushBack } : {})
+    });
+  }
+  private async executeSync(
+    resolutions: SyncResolution[],
+    confirmFirst: boolean,
+    direction: SyncDirection,
+    adoption?: SyncAdoption,
+    forceFullSnapshot?: boolean,
+    remoteExtra?: {
+      autoSync?: boolean | undefined;
+      noPushBack?: boolean | undefined;
+    }
   ): Promise<SyncStatus> {
     return this.exclusive(async (signal) => {
       this.state.issues = [];
@@ -283,7 +411,9 @@ export class DeviceSyncService implements SyncApi {
           confirmFirst,
           direction,
           signal,
-          adoption
+          adoption,
+          forceFullSnapshot,
+          remoteExtra
         );
       } catch (error) {
         this.state.progress = {

@@ -20,13 +20,13 @@ import {
   type SyncIssue,
   type SyncServiceOptions
 } from "@deepwrite/contracts";
-import type { SyncRemote } from "./remote";
+import type { SyncRemotePort } from "@deepwrite/contracts";
 
 export async function publishSync(
   options: SyncServiceOptions,
   devices: LoadedSyncDevice[],
   issues: SyncIssue[],
-  remote: SyncRemote,
+  remote: SyncRemotePort,
   metadata: SyncMetadata,
   spaceId: string,
   items: NonNullable<SyncMetadata["published"]>["items"],
@@ -66,7 +66,9 @@ export async function publishSync(
   const previous = devices.find(
     (entry) => entry.commit.deviceId === metadata.deviceId
   )?.commit;
+  const forcePublish = remote.shouldForcePublish?.() === true;
   if (
+    !forcePublish &&
     previous &&
     stableSyncJson({ items, receipts, name: commit.deviceName }) ===
       stableSyncJson({
