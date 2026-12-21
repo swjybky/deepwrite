@@ -86,6 +86,7 @@ import type {
   FloatingMysteryHostPort
 } from "./composables/useFloatingDocumentSession";
 import { useGeneralSettingsCoordinator } from "./composables/useGeneralSettingsCoordinator";
+import { workspacePaneLayoutControlKey } from "./composables/workspacePaneLayoutControl";
 import { useWorkspaceLifecycleCoordinator } from "./composables/useWorkspaceLifecycleCoordinator";
 import { useLazySubagentAuthoringController } from "./composables/useLazyFeatureControllers";
 import { useLazyApprovalNavigationCoordinator } from "./composables/useLazyApprovalNavigationCoordinator";
@@ -2381,6 +2382,10 @@ provide(graphQuickEntryKey, {
   available: workGraphQuickAvailable,
   open: workGraphQuickOpen,
   toggle: toggleWorkGraph
+});
+provide(workspacePaneLayoutControlKey, {
+  layout: computed(() => generalSettings.value.workspacePaneLayout),
+  setLayout: updateWorkspacePaneLayout
 });
 const WorkGraphWorkspace = defineAsyncComponent(
   () => import("./components/work-graphs/WorkGraphWorkspace.vue")

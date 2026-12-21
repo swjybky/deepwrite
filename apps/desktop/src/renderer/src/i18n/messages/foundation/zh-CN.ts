@@ -17,6 +17,7 @@ export default {
   layout: "页面布局",
   layoutDescription: "调整创作空间中智能体与文本内容的位置",
   layoutLabel: "选择创作空间页面布局",
+  layoutTooltip: "页面布局：{current}",
   agentFirst: "目录｜智能体｜文本内容",
   editorFirst: "目录｜文本内容｜智能体",
   language: "语言",

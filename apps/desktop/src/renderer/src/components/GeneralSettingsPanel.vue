@@ -5,6 +5,7 @@ import type {
   WorkspacePaneLayout
 } from "@deepwrite/contracts";
 import { computed, nextTick } from "vue";
+import { WORKSPACE_PANE_LAYOUT_OPTIONS } from "../composables/workspacePaneLayoutControl";
 import { createScopedTranslator } from "../i18n";
 import PopupSelect from "./PopupSelect.vue";
 
@@ -52,10 +53,12 @@ const workspacePaneLayoutOptions = computed<
     value: WorkspacePaneLayout;
     label: string;
   }>
->(() => [
-  { value: "agent-editor", label: t("agentFirst") },
-  { value: "editor-agent", label: t("editorFirst") }
-]);
+>(() =>
+  WORKSPACE_PANE_LAYOUT_OPTIONS.map((option) => ({
+    value: option.value,
+    label: t(option.labelKey)
+  }))
+);
 </script>
 
 <template>

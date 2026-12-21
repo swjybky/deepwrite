@@ -39,6 +39,7 @@ import { useWebSearchStatusStore } from "../stores/webSearchStatus";
 import { useConversationTurnNavigator } from "../composables/useConversationTurnNavigator";
 import AppIcon from "./AppIcon.vue";
 import ConversationHistoryMenu from "./ConversationHistoryMenu.vue";
+import WorkspacePaneLayoutToggle from "./WorkspacePaneLayoutToggle.vue";
 import WorkGraphToggleButton from "./work-graphs/WorkGraphToggleButton.vue";
 import AgentActivityFloatPanel from "./AgentActivityFloatPanel.vue";
 import AgentUserInputCard from "./AgentUserInputCard.vue";
@@ -357,6 +358,9 @@ const {
           <AppIcon name="plus" :size="16" />
           {{ t("newConversation") }}
         </button>
+        <WorkspacePaneLayoutToggle
+          v-if="(rightCollapsed && !rightPane) || rightPane"
+        />
         <button
           v-if="rightCollapsed && !rightPane"
           class="icon-button"

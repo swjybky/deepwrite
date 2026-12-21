@@ -35,6 +35,7 @@ export type IconName =
   | "minus"
   | "more"
   | "outline"
+  | "pane-layout"
   | "panel-left"
   | "panel-right"
   | "panel-top"
