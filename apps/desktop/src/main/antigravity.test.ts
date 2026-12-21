@@ -2267,3 +2267,52 @@ it("silently prefetches an uncached isolated account on switch without blocking 
   await Promise.resolve();
   expect((await setup.setupState()).catalog.lastRefreshError).toBeUndefined();
 });
+
+it("clears model_missing notice automatically when a subsequent Antigravity run succeeds", async () => {
+  const { setup, events } = setupFixture();
+  setup.setEnabled(true);
+  await setup.detect();
+  await setup.catalog("auto");
+
+  setup.runFailed("antigravity.model_missing");
+  await expect(setup.catalog("read")).resolves.toMatchObject({
+    catalog: { notice: "model_missing", models: [model], fetchedAt }
+  });
+
+  events.length = 0;
+  setup.runSucceeded();
+  await expect(setup.catalog("read")).resolves.toMatchObject({
+    catalog: { models: [model], fetchedAt }
+  });
+  expect((await setup.catalog("read")).catalog.notice).toBeUndefined();
+  expect(events.at(-1)?.catalog.notice).toBeUndefined();
+});
+
+it.each(["network", "timeout"] as const)(
+  "retries an uncached auto catalog pull automatically after a %s failure",
+  async (reason) => {
+    const { setup, catalog } = setupFixture();
+    setup.setEnabled(true);
+    await setup.detect();
+
+    catalog.mockResolvedValueOnce({ state: "failed", reason });
+    await expect(setup.catalog("auto")).resolves.toMatchObject({
+      catalog: {
+        models: [],
+        autoAttempted: true,
+        lastRefreshError: { reason }
+      }
+    });
+    expect(catalog).toHaveBeenCalledTimes(1);
+
+    // Once network recovers, a subsequent auto catalog call retries without needing manual refresh.
+    await expect(setup.catalog("auto")).resolves.toMatchObject({
+      catalog: {
+        models: [model],
+        fetchedAt
+      }
+    });
+    expect((await setup.setupState()).catalog.lastRefreshError).toBeUndefined();
+    expect(catalog).toHaveBeenCalledTimes(2);
+  }
+);

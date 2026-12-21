@@ -18,6 +18,7 @@ import {
 } from "./antigravity-account-email";
 import {
   AcpConnection,
+  AcpRequestError,
   antigravityEnvironment,
   readAntigravityCatalog,
   verifyAntigravityAccount
@@ -435,6 +436,158 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
         {
           id: "first",
           name: "First",
+          defaultThoughtLevel: "low",
+          thoughtLevels: [{ id: "low", name: "Low" }]
+        }
+      ]
+    });
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+it("classifies extended network diagnostics in JSON-RPC message and data without misclassifying model unavailable", () => {
+  expect(
+    new AcpRequestError({ code: -32603, message: "context deadline exceeded" })
+      .reason
+  ).toBe("network");
+  expect(
+    new AcpRequestError({
+      code: -32603,
+      message: "lookup api.example: no such host"
+    }).reason
+  ).toBe("network");
+  expect(
+    new AcpRequestError({
+      code: -32603,
+      message: "rpc error: code = Unavailable desc = transport is closing"
+    }).reason
+  ).toBe("network");
+  expect(
+    new AcpRequestError({
+      code: -32603,
+      message: "Internal error",
+      data: { details: "ERR_INTERNET_DISCONNECTED" }
+    }).reason
+  ).toBe("network");
+  expect(
+    new AcpRequestError({ code: -32602, message: "model unavailable" }).reason
+  ).toBe("acp_error");
+});
+
+it("never returns a truncated default-only catalog when network or internal probe errors occur", async () => {
+  const cwd = await mkdtemp(
+    join(await realpath(tmpdir()), "dw-acp-partial-fail-")
+  );
+  try {
+    // 1. stderr reports network failure while probing non-default model returns generic acp_error -> failed("network")
+    await writeFile(
+      join(cwd, "acp"),
+      `const readline = require('node:readline');
+const configOptions = [
+  { id: 'model', type: 'select', currentValue: 'first', options: [{ value: 'first', name: 'First' }, { value: 'second', name: 'Second' }] },
+  { id: 'thought_level', type: 'select', currentValue: 'low', options: [{ value: 'low', name: 'Low' }] }
+];
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method } = JSON.parse(line);
+  if (method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { protocolVersion: 1 } }) + '\\n');
+    return;
+  }
+  if (method === 'session/new') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { sessionId: 's1', configOptions } }) + '\\n');
+    return;
+  }
+  if (method === 'session/set_config_option') {
+    process.stderr.write('dial tcp: lookup googleapis.com: no such host\\n');
+    setTimeout(() => {
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32603, message: 'Internal error' } }) + '\\n');
+    }, 10);
+    return;
+  }
+  process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: {} }) + '\\n');
+});
+`
+    );
+    const input = { executable: process.execPath, cwd, home: cwd, tmp: cwd };
+    await expect(readAntigravityCatalog(input)).resolves.toEqual({
+      state: "failed",
+      reason: "network"
+    });
+
+    // 2. All non-default models fail with generic -32603 internal error (leaving only unprobed default) -> failed("acp_error")
+    await writeFile(
+      join(cwd, "acp"),
+      `const readline = require('node:readline');
+const configOptions = [
+  { id: 'model', type: 'select', currentValue: 'first', options: [{ value: 'first', name: 'First' }, { value: 'second', name: 'Second' }] },
+  { id: 'thought_level', type: 'select', currentValue: 'low', options: [{ value: 'low', name: 'Low' }] }
+];
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method } = JSON.parse(line);
+  if (method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { protocolVersion: 1 } }) + '\\n');
+    return;
+  }
+  if (method === 'session/new') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { sessionId: 's1', configOptions } }) + '\\n');
+    return;
+  }
+  if (method === 'session/set_config_option') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32603, message: 'Internal error' } }) + '\\n');
+    return;
+  }
+  process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: {} }) + '\\n');
+});
+`
+    );
+    await expect(readAntigravityCatalog(input)).resolves.toEqual({
+      state: "failed",
+      reason: "acp_error"
+    });
+
+    // 3. Healthy multi-model probe where one unsupported model returns -32602 still succeeds with available models
+    await writeFile(
+      join(cwd, "acp"),
+      `const readline = require('node:readline');
+const configOptions = (model) => [
+  { id: 'model', type: 'select', currentValue: model, options: [{ value: 'first', name: 'First' }, { value: 'second', name: 'Second' }, { value: 'third', name: 'Third' }] },
+  { id: 'thought_level', type: 'select', currentValue: 'low', options: [{ value: 'low', name: 'Low' }] }
+];
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { protocolVersion: 1 } }) + '\\n');
+    return;
+  }
+  if (method === 'session/new') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { sessionId: 's1', configOptions: configOptions('first') } }) + '\\n');
+    return;
+  }
+  if (method === 'session/set_config_option') {
+    if (params.value === 'third') {
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32602, message: 'unsupported model' } }) + '\\n');
+      return;
+    }
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { configOptions: configOptions(params.value) } }) + '\\n');
+    return;
+  }
+  process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: {} }) + '\\n');
+});
+`
+    );
+    await expect(readAntigravityCatalog(input)).resolves.toEqual({
+      state: "ready",
+      models: [
+        {
+          id: "first",
+          name: "First",
+          defaultThoughtLevel: "low",
+          thoughtLevels: [{ id: "low", name: "Low" }]
+        },
+        {
+          id: "second",
+          name: "Second",
           defaultThoughtLevel: "low",
           thoughtLevels: [{ id: "low", name: "Low" }]
         }

@@ -82,6 +82,10 @@ export function stubAntigravityApi(initial = antigravityState()) {
     setItem: vi.fn(),
     removeItem: vi.fn()
   };
-  vi.stubGlobal("window", { deepwrite: { antigravity }, localStorage });
-  return { antigravity, localStorage, publish, unsubscribe };
+  const windowTarget = Object.assign(new EventTarget(), {
+    deepwrite: { antigravity },
+    localStorage
+  });
+  vi.stubGlobal("window", windowTarget);
+  return { antigravity, localStorage, publish, unsubscribe, windowTarget };
 }

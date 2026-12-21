@@ -209,4 +209,46 @@ describe("Antigravity picker catalog", () => {
     );
     expect(antigravity.catalog).toHaveBeenCalledOnce();
   });
+
+  it("retries uncached catalog automatically when the browser comes back online after a network failure, but not after sign_in_required", async () => {
+    const offlineFailed = antigravityState({
+      catalog: {
+        models: [],
+        fetching: false,
+        autoAttempted: true,
+        lastRefreshError: { reason: "network", at: fetchedAt }
+      }
+    });
+    const { antigravity, publish, windowTarget } =
+      stubAntigravityApi(offlineFailed);
+    const { picker } = pickerHarness(true);
+    await nextTick();
+    await nextTick();
+    expect(antigravity.catalog.mock.calls).toEqual([[{ mode: "read" }]]);
+
+    antigravity.catalog.mockResolvedValueOnce(ready);
+    windowTarget.dispatchEvent(new Event("online"));
+    await nextTick();
+    await nextTick();
+    expect(antigravity.catalog.mock.calls).toEqual([
+      [{ mode: "read" }],
+      [{ mode: "auto" }]
+    ]);
+    expect(picker.modelOptions.value[0]?.label).toBe(model.name);
+
+    const authFailed = antigravityState({
+      account: { state: "signed_out" },
+      catalog: {
+        models: [],
+        fetching: false,
+        autoAttempted: true,
+        lastRefreshError: { reason: "sign_in_required", at: fetchedAt }
+      }
+    });
+    publish(authFailed);
+    windowTarget.dispatchEvent(new Event("online"));
+    await nextTick();
+    await nextTick();
+    expect(antigravity.catalog).toHaveBeenCalledTimes(2);
+  });
 });

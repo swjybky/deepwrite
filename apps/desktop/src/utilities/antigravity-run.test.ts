@@ -23,31 +23,45 @@ import {
   profile,
   workspace
 } from "../../../../packages/pi-runtime-adapter/src/long-agent-tools.test-support";
-import { AcpTimeoutError, type AcpConnection } from "./antigravity-acp";
+import {
+  AcpRequestError,
+  AcpTimeoutError,
+  type AcpConnection
+} from "./antigravity-acp";
 import { openAntigravityMcp } from "./antigravity-mcp";
 import { formatAntigravityReadFileHookCommand } from "./antigravity-read-file";
 import { runAntigravity } from "./antigravity-run";
 
-const { acpInitialize, acpLaunch, acpRequests, answerPrompt, notify } =
-  vi.hoisted(() => ({
-    acpInitialize: vi.fn<() => Promise<{ protocolVersion: number }>>(),
-    acpLaunch: vi.fn(),
-    acpRequests: vi.fn<(method: string, params: object) => unknown>(),
-    answerPrompt:
-      vi.fn<
-        (
-          connection: Pick<AcpConnection, "onPermission">,
-          params: object
-        ) => Promise<{ stopReason: string }>
-      >(),
-    notify: vi.fn()
-  }));
+const {
+  acpInitialize,
+  acpLaunch,
+  acpNetworkFailure,
+  acpRequests,
+  answerPrompt,
+  notify
+} = vi.hoisted(() => ({
+  acpInitialize: vi.fn<() => Promise<{ protocolVersion: number }>>(),
+  acpLaunch: vi.fn(),
+  acpNetworkFailure: { current: false },
+  acpRequests: vi.fn<(method: string, params: object) => unknown>(),
+  answerPrompt:
+    vi.fn<
+      (
+        connection: Pick<AcpConnection, "onPermission">,
+        params: object
+      ) => Promise<{ stopReason: string }>
+    >(),
+  notify: vi.fn()
+}));
 
 vi.mock("./antigravity-acp", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./antigravity-acp")>()),
   AcpConnection: class {
     constructor(...args: ConstructorParameters<typeof AcpConnection>) {
       acpLaunch(...args);
+    }
+    get networkFailure() {
+      return acpNetworkFailure.current;
     }
     onPermission?: NonNullable<AcpConnection["onPermission"]>;
     notify = notify;
@@ -85,6 +99,7 @@ vi.mock("./antigravity-mcp", async (importOriginal) => ({
 let root: string;
 beforeEach(async () => {
   vi.clearAllMocks();
+  acpNetworkFailure.current = false;
   acpInitialize.mockResolvedValue({ protocolVersion: 1 });
   acpRequests.mockReset();
   answerPrompt.mockResolvedValue({ stopReason: "end_turn" });
@@ -730,6 +745,78 @@ it("classifies initialize and session/new AcpTimeoutError as network timeout, lo
         method: "session/prompt"
       })
     );
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it("prioritizes network failures over model_missing during model configuration and preserves genuine model_missing", async () => {
+  const { run } = fixture();
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  try {
+    // 1. Generic acp_error on set_config_option while stderr flagged networkFailure -> antigravity.network
+    acpNetworkFailure.current = true;
+    acpRequests.mockImplementation((method) => {
+      if (method === "session/set_config_option") {
+        return Promise.reject(
+          new AcpRequestError({ code: -32603, message: "Internal error" })
+        );
+      }
+      return undefined;
+    });
+    expect((await run({ promptLocale: "zh-CN" })).at(-1)).toMatchObject({
+      type: "agent.error",
+      payload: { code: "antigravity.network" }
+    });
+
+    // 2. set_config_option leaves currentValue on default model while networkFailure is true -> antigravity.network
+    acpRequests.mockImplementation((method) => {
+      if (method === "session/set_config_option") {
+        return Promise.resolve({
+          configOptions: [
+            { id: "model", type: "select", currentValue: "default-only" }
+          ]
+        });
+      }
+      return undefined;
+    });
+    expect((await run({ promptLocale: "zh-CN" })).at(-1)).toMatchObject({
+      type: "agent.error",
+      payload: { code: "antigravity.network" }
+    });
+
+    // 3. Network error in JSON-RPC data without stderr flag -> antigravity.network
+    acpNetworkFailure.current = false;
+    acpRequests.mockImplementation((method) => {
+      if (method === "session/set_config_option") {
+        return Promise.reject(
+          new AcpRequestError({
+            code: -32603,
+            message: "Internal error",
+            data: { details: "context deadline exceeded" }
+          })
+        );
+      }
+      return undefined;
+    });
+    expect((await run({ promptLocale: "zh-CN" })).at(-1)).toMatchObject({
+      type: "agent.error",
+      payload: { code: "antigravity.network" }
+    });
+
+    // 4. Genuine unsupported model without network failure -> antigravity.model_missing
+    acpRequests.mockImplementation((method) => {
+      if (method === "session/set_config_option") {
+        return Promise.reject(
+          new AcpRequestError({ code: -32602, message: "unsupported model" })
+        );
+      }
+      return undefined;
+    });
+    expect((await run({ promptLocale: "zh-CN" })).at(-1)).toMatchObject({
+      type: "agent.error",
+      payload: { code: "antigravity.model_missing" }
+    });
   } finally {
     warn.mockRestore();
   }

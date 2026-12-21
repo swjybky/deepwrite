@@ -395,4 +395,38 @@ describe("Antigravity settings", () => {
     expect(root.content).toContain("未登录");
     expect(root.button("登录 Google")).toBeTruthy();
   });
+
+  it("retries uncached model list automatically in settings after a network failure on view or online recovery", async () => {
+    const offlineFailed = antigravityState({
+      catalog: {
+        models: [],
+        fetching: false,
+        autoAttempted: true,
+        lastRefreshError: { reason: "network", at: fetchedAt }
+      }
+    });
+    const { antigravity, windowTarget } = stubAntigravityApi(offlineFailed);
+    const view = mountSettings(true);
+    await settle();
+
+    view.setVisible(true);
+    await settle();
+    expect(antigravity.catalog).toHaveBeenCalledWith({ mode: "auto" });
+    expect(antigravity.catalog).toHaveBeenCalledTimes(1);
+
+    // Still uncached with network error -> online event triggers another auto retry.
+    const recovered = antigravityState({
+      catalog: {
+        models: [model],
+        fetchedAt,
+        fetching: false,
+        autoAttempted: true
+      }
+    });
+    antigravity.catalog.mockResolvedValueOnce(recovered);
+    windowTarget.dispatchEvent(new Event("online"));
+    await settle();
+    expect(antigravity.catalog).toHaveBeenCalledTimes(2);
+    expect(view.root.content).toContain("1 个");
+  });
 });
