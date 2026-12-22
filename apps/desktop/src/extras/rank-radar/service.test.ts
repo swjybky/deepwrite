@@ -89,8 +89,14 @@ function createService(
   });
 }
 
+/** A scan writes many files; a Windows runner needs far more than 1 s. */
+const SCAN_WAIT = { timeout: 15_000 };
+
 async function settled(service: RankRadarService) {
-  await vi.waitFor(() => expect(service.status("fanqie").running).toBe(false));
+  await vi.waitFor(
+    () => expect(service.status("fanqie").running).toBe(false),
+    SCAN_WAIT
+  );
   return service.status("fanqie");
 }
 
@@ -205,12 +211,14 @@ describe("RankRadarService", () => {
     const service = createService(undefined, [source, qidian]);
     await scanAll(service);
     service.refresh("qidian", "all");
-    await vi.waitFor(() =>
-      expect(service.status("qidian")).toMatchObject({
-        running: false,
-        done: 2,
-        failed: 0
-      })
+    await vi.waitFor(
+      () =>
+        expect(service.status("qidian")).toMatchObject({
+          running: false,
+          done: 2,
+          failed: 0
+        }),
+      SCAN_WAIT
     );
     expect(await service.store.board(monthly)).toMatchObject({
       baselineDays: null,
@@ -280,11 +288,13 @@ describe("RankRadarService", () => {
       finish = resolve;
     });
     service.refresh("fanqie", "all");
-    await vi.waitFor(async () =>
-      expect(
-        (await service.store.board({ platform: "fanqie", board: "male_new" }))
-          .categories
-      ).toHaveLength(1)
+    await vi.waitFor(
+      async () =>
+        expect(
+          (await service.store.board({ platform: "fanqie", board: "male_new" }))
+            .categories
+        ).toHaveLength(1),
+      SCAN_WAIT
     );
     expect(service.status("fanqie")).toMatchObject({ running: true, done: 4 });
 

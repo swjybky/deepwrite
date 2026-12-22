@@ -13,7 +13,7 @@ if (
 }
 
 // Durable filesystem, SQLite, and native diagnostics run on one worker.
-// In-memory unit tests keep the normal timeout and parallel scheduling.
+// Everything else runs in parallel, with the normal timeout outside Windows.
 const diskIntegrationTests = [
   "apps/desktop/src/utilities/book-images/*.test.ts",
   "apps/desktop/src/utilities/mystery-store/*.integration.test.ts",
@@ -255,6 +255,11 @@ export default defineConfig({
             pattern.startsWith(packageScope)
           ),
           exclude: [...configDefaults.exclude, ...diskIntegrationTests],
+          // Windows runners are several times slower at file writes and process
+          // starts; a different test crosses the 5 s default on each run.
+          ...(process.platform === "win32"
+            ? { testTimeout: 30_000, hookTimeout: 30_000 }
+            : {}),
           sequence: { groupOrder: 0 }
         }
       },
