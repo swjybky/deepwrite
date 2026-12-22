@@ -249,6 +249,40 @@ it("never guesses by roster order when parent thread, cwd, or prompt role cannot
   ]);
 });
 
+it("falls back to unambiguous prompt role identifiers when verified Codex child threads use default or missing agentRole", async () => {
+  const request = await run("native-subagent-default-role-prompt");
+  request.members = [
+    {
+      nativeName: "entry-111111111111",
+      description: "认知审查 — 第一位成员",
+      prompt: "审查",
+      tools: "read"
+    },
+    {
+      nativeName: "entry-222222222222",
+      description: "设计审查 — 第二位成员",
+      prompt: "设计",
+      tools: "read"
+    },
+    {
+      nativeName: "entry-4651dd6af6b2",
+      description: "掌世者·正文 — 第三位成员",
+      prompt: "正文",
+      tools: "none"
+    }
+  ];
+  const started: string[] = [];
+  request.memberStarted = (id, nativeName) =>
+    started.push(`${id}:${nativeName}`);
+  await runCodex(request);
+  expect(started).toEqual([
+    "child-default-rollout:entry-4651dd6af6b2",
+    "child-missing-role-sqlite:entry-222222222222",
+    "child-default-no-hint:unidentified_codex_role",
+    "child-wrong-parent-with-hint:unidentified_codex_role"
+  ]);
+});
+
 it("surfaces in-flight follow-up instructions as task updates without displaying them as subagent replies", async () => {
   const request = await run("native-subagent-followup-no-echo");
   request.members = [
@@ -295,14 +329,17 @@ it("preserves task prompts split across collab_tool_call started and completed e
   const taskUpdates: string[] = [];
   request.memberStarted = (id, nativeName, task) =>
     started.push(`${id}:${nativeName}:${task}`);
-  request.memberTaskUpdated = (id, task) => taskUpdates.push(`${id}:${task}`);
+  request.memberTaskUpdated = (id, task, nativeName) =>
+    taskUpdates.push(
+      nativeName ? `${id}:${nativeName}:${task}` : `${id}:${task}`
+    );
   await runCodex(request);
   expect(started).toEqual([
     "child-split-a:story_design:story_design 第一轮来自 started 的提示词",
     "child-split-b:unidentified_codex_role:"
   ]);
   expect(taskUpdates).toEqual([
-    "child-split-b:story_design 补齐后的任务提示词"
+    "child-split-b:story_design:story_design 补齐后的任务提示词"
   ]);
 });
 
@@ -447,6 +484,12 @@ it("matches unambiguous Chinese #mention without colliding with shorter role nam
   expect(
     matchUniqueMemberFromPrompt("#掌世者·正文，请写第九十七章", members)
       ?.nativeName
+  ).toBe("entry-long");
+  expect(
+    matchUniqueMemberFromPrompt(
+      "掌世者·正文 entry-long，default，零工具，禁止再委派。\n参考 entry-short 的建议",
+      members
+    )?.nativeName
   ).toBe("entry-long");
   expect(
     matchUniqueMemberFromPrompt("#正文 和 #掌世者·正文 一起写", members)

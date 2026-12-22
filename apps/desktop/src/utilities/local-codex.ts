@@ -155,6 +155,18 @@ async function consumeCodexEvents(
               rawStateStatus === "pending_init" ||
               (Boolean(message) && message !== tracked.lastMessage))))
       ) {
+        if (tracked.nativeName === UNIDENTIFIED_CODEX_MEMBER) {
+          const resolvedRole = await resolveCodexChildRole({
+            ctx: run,
+            codexHome,
+            childId,
+            expectedParentIds: expectedParentsFor(item.sender_thread_id),
+            expectedCwd: run.cwd,
+            members: run.members,
+            prompt: prompt || null
+          });
+          if (resolvedRole) tracked.nativeName = resolvedRole;
+        }
         tracked.round += 1;
         tracked.runId = `${childId}#${tracked.round}`;
         tracked.taskPrompt = prompt;
@@ -169,11 +181,12 @@ async function consumeCodexEvents(
 
       if (tracked.status !== "running") continue;
 
+      let taskUpdated = false;
       if (!startedNow && prompt && !tracked.appliedPromptCallIds.has(item.id)) {
         if (!tracked.taskPrompt) {
           tracked.taskPrompt = prompt;
           tracked.appliedPromptCallIds.add(item.id);
-          run.memberTaskUpdated?.(tracked.runId, tracked.taskPrompt);
+          taskUpdated = true;
         } else if (isFollowup) {
           const updatedPrompt = appendFollowupTaskPrompt(
             tracked.taskPrompt,
@@ -182,9 +195,38 @@ async function consumeCodexEvents(
           tracked.appliedPromptCallIds.add(item.id);
           if (updatedPrompt !== tracked.taskPrompt) {
             tracked.taskPrompt = updatedPrompt;
-            run.memberTaskUpdated?.(tracked.runId, tracked.taskPrompt);
+            taskUpdated = true;
           }
         }
+      }
+
+      let roleResolved = false;
+      if (
+        !startedNow &&
+        tracked.nativeName === UNIDENTIFIED_CODEX_MEMBER &&
+        (taskUpdated || item.status === "completed" || item.tool === "wait")
+      ) {
+        const resolvedRole = await resolveCodexChildRole({
+          ctx: run,
+          codexHome,
+          childId,
+          expectedParentIds: expectedParentsFor(item.sender_thread_id),
+          expectedCwd: run.cwd,
+          members: run.members,
+          prompt: tracked.taskPrompt || prompt || null
+        });
+        if (resolvedRole) {
+          tracked.nativeName = resolvedRole;
+          roleResolved = true;
+        }
+      }
+
+      if (taskUpdated || roleResolved) {
+        run.memberTaskUpdated?.(
+          tracked.runId,
+          tracked.taskPrompt,
+          roleResolved ? tracked.nativeName : undefined
+        );
       }
 
       if (rawStateStatus === "running" || rawStateStatus === "pending_init") {

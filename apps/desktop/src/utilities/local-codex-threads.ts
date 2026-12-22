@@ -231,9 +231,41 @@ function matchMemberByRoleId(
   return members.find((member) => member.nativeName.toLowerCase() === lowered);
 }
 
+function firstNonEmptyLine(text: string): string {
+  for (const line of text.split(/\r?\n/u)) {
+    const trimmed = line.trim();
+    if (trimmed) return trimmed;
+  }
+  return "";
+}
+
+function matchSingleMember(
+  members: readonly CodexRole[],
+  fullLowered: string,
+  headerLowered: string,
+  predicate: (member: CodexRole, text: string) => boolean
+): { matched?: CodexRole; ambiguous: boolean } {
+  const fullHits = members.filter((member) => predicate(member, fullLowered));
+  if (fullHits.length === 1) return { matched: fullHits[0]!, ambiguous: false };
+  if (fullHits.length > 1) {
+    if (headerLowered && headerLowered !== fullLowered) {
+      const headerHits = fullHits.filter((member) =>
+        predicate(member, headerLowered)
+      );
+      if (headerHits.length === 1) {
+        return { matched: headerHits[0]!, ambiguous: false };
+      }
+    }
+    return { ambiguous: true };
+  }
+  return { ambiguous: false };
+}
+
 /**
- * Fallback matching when Codex did not persist a thread record on disk.
- * Only accepts a single unambiguous match and never guesses by roster order.
+ * Fallback matching when Codex did not persist a role matching the roster
+ * (for example, when spawning with the built-in `default` role or without
+ * persisted metadata). Accepts only a single unambiguous match and never
+ * guesses by roster order.
  */
 export function matchUniqueMemberFromPrompt(
   prompt: string | null,
@@ -242,39 +274,51 @@ export function matchUniqueMemberFromPrompt(
   const text = prompt?.trim();
   if (!text || !members.length) return undefined;
   const lowered = text.toLowerCase();
+  const headerLowered = firstNonEmptyLine(text).toLowerCase();
 
-  const nativeHits = members.filter((member) => {
-    const pattern = new RegExp(
-      `(?<![a-z0-9_-])${escapeRegExp(member.nativeName.toLowerCase())}(?![a-z0-9_-])`,
-      "u"
-    );
-    return pattern.test(lowered);
-  });
-  if (nativeHits.length === 1) return nativeHits[0];
-  if (nativeHits.length > 1) return undefined;
+  const nativeResult = matchSingleMember(
+    members,
+    lowered,
+    headerLowered,
+    (member, haystack) =>
+      new RegExp(
+        `(?<![a-z0-9_-])${escapeRegExp(member.nativeName.toLowerCase())}(?![a-z0-9_-])`,
+        "u"
+      ).test(haystack)
+  );
+  if (nativeResult.matched) return nativeResult.matched;
+  if (nativeResult.ambiguous) return undefined;
 
-  const mentionHits = members.filter((member) => {
-    const display = codexMemberDisplayName(member).toLowerCase();
-    if (!display) return false;
-    const pattern = new RegExp(
-      `#${escapeRegExp(display)}(?=$|[\\s,，。.:：;；!！?？)）\\]】>》"'“”])`,
-      "u"
-    );
-    return pattern.test(lowered);
-  });
-  if (mentionHits.length === 1) return mentionHits[0];
-  if (mentionHits.length > 1) return undefined;
+  const mentionResult = matchSingleMember(
+    members,
+    lowered,
+    headerLowered,
+    (member, haystack) => {
+      const display = codexMemberDisplayName(member).toLowerCase();
+      if (!display) return false;
+      return new RegExp(
+        `#${escapeRegExp(display)}(?=$|[\\s,，。.:：;；!！?？)）\\]】>》"'“”])`,
+        "u"
+      ).test(haystack);
+    }
+  );
+  if (mentionResult.matched) return mentionResult.matched;
+  if (mentionResult.ambiguous) return undefined;
 
-  const displayHits = members.filter((member) => {
-    const display = codexMemberDisplayName(member).toLowerCase();
-    const full = member.description.trim().toLowerCase();
-    return (
-      (Boolean(display) && lowered.includes(display)) ||
-      (Boolean(full) && lowered.includes(full))
-    );
-  });
-  if (displayHits.length === 1) return displayHits[0];
-  return undefined;
+  const displayResult = matchSingleMember(
+    members,
+    lowered,
+    headerLowered,
+    (member, haystack) => {
+      const display = codexMemberDisplayName(member).toLowerCase();
+      const full = member.description.trim().toLowerCase();
+      return (
+        (Boolean(display) && haystack.includes(display)) ||
+        (Boolean(full) && haystack.includes(full))
+      );
+    }
+  );
+  return displayResult.matched;
 }
 
 export async function resolveCodexChildRole(options: {
@@ -317,8 +361,10 @@ export async function resolveCodexChildRole(options: {
       normalizePath(expectedCwd)
     ]);
     if (actualCwd !== targetCwd) return undefined;
-    if (!agentRole) return undefined;
-    return matchMemberByRoleId(agentRole, members)?.nativeName;
+    const matched = agentRole
+      ? matchMemberByRoleId(agentRole, members)
+      : undefined;
+    if (matched) return matched.nativeName;
   }
 
   return matchUniqueMemberFromPrompt(prompt, members)?.nativeName;

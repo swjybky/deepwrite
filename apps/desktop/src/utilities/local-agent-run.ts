@@ -314,7 +314,14 @@ async function execute(
             : {}),
           prompt: task
         }),
-      memberTaskUpdated: (id, task) => events.subagentTaskUpdated(id, task),
+      memberTaskUpdated: (id, task, nativeName) =>
+        events.subagentTaskUpdated(
+          id,
+          task,
+          nativeName && nativeName !== UNIDENTIFIED_CODEX_MEMBER
+            ? { typeName: nativeName }
+            : undefined
+        ),
       memberMessage: (id, delta) => events.subagentMessage(id, delta),
       memberCompleted: (id, summary, status) =>
         events.subagentCompleted(id, {

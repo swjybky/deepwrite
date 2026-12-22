@@ -538,6 +538,13 @@ it("displays unidentified Codex roles safely, preserves aborted unfinished tasks
     run.memberStarted?.("child-reused#2", "entry-writer", "第二轮任务");
     run.memberMessage?.("child-reused#2", "第二轮回复");
     run.memberCompleted?.("child-reused#2", "第二轮回复", "completed");
+    run.memberStarted?.("child-late-role", "unidentified_codex_role", "");
+    run.memberTaskUpdated?.(
+      "child-late-role",
+      "掌世者·正文 entry-writer，default，零工具，禁止再委派。",
+      "entry-writer"
+    );
+    run.memberCompleted?.("child-late-role", "正文草稿", "completed");
     run.text("final");
   });
   const events = await execute("codex", mapping, input, [
@@ -569,6 +576,14 @@ it("displays unidentified Codex roles safely, preserves aborted unfinished tasks
           subagentRunId: "ag_sub:child-reused#2",
           name: "掌世者·正文"
         })
+      }),
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          subagentRunId: "ag_sub:child-late-role",
+          subagentId: "entry-writer",
+          name: "掌世者·正文",
+          task: "掌世者·正文 entry-writer，default，零工具，禁止再委派。"
+        })
       })
     ])
   );
@@ -589,6 +604,15 @@ it("displays unidentified Codex roles safely, preserves aborted unfinished tasks
           subagentRunId: "ag_sub:child-reused#2",
           status: "completed",
           summary: "第二轮回复"
+        })
+      }),
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          subagentRunId: "ag_sub:child-late-role",
+          subagentId: "entry-writer",
+          name: "掌世者·正文",
+          status: "completed",
+          summary: "正文草稿"
         })
       })
     ])

@@ -425,6 +425,102 @@ async function execute() {
       });
     }
   }
+  if (scenario === "native-subagent-default-role-prompt") {
+    const rootThread = "root-thread-default-role";
+    send({ type: "thread.started", thread_id: rootThread });
+    writeFileSync(join(home, "state_5.sqlite"), "");
+    writeFileSync(
+      join(home, "threads-fixture.json"),
+      JSON.stringify({
+        "child-missing-role-sqlite": {
+          id: "child-missing-role-sqlite",
+          parentThreadId: rootThread,
+          cwd: execCwd,
+          source: {
+            subAgent: {
+              thread_spawn: {
+                parent_thread_id: rootThread,
+                depth: 1
+              }
+            }
+          }
+        },
+        "child-wrong-parent-with-hint": {
+          id: "child-wrong-parent-with-hint",
+          parentThreadId: "foreign-root",
+          cwd: execCwd,
+          agentRole: "default",
+          source: {
+            subAgent: {
+              thread_spawn: {
+                parent_thread_id: "foreign-root",
+                depth: 1,
+                agent_role: "default"
+              }
+            }
+          }
+        }
+      })
+    );
+
+    const sessionDir = join(home, "sessions", "2026", "12", "21");
+    mkdirSync(sessionDir, { recursive: true });
+    for (const child of ["child-default-rollout", "child-default-no-hint"]) {
+      writeFileSync(
+        join(sessionDir, `rollout-2026-12-21T00-00-00-${child}.jsonl`),
+        JSON.stringify({
+          type: "session_meta",
+          payload: {
+            id: child,
+            cwd: execCwd,
+            agent_role: "default",
+            source: {
+              subagent: {
+                thread_spawn: {
+                  parent_thread_id: rootThread,
+                  depth: 1,
+                  agent_role: "default"
+                }
+              }
+            }
+          }
+        }) + "\n"
+      );
+    }
+
+    for (const [id, child, prompt] of [
+      [
+        "d1",
+        "child-default-rollout",
+        "掌世者·正文 entry-4651dd6af6b2，default，零工具，禁止再委派。\n〈世界〉\n参考 entry-222222222222 的设计审查意见\n〈/世界〉"
+      ],
+      [
+        "d2",
+        "child-missing-role-sqlite",
+        "设计审查 entry-222222222222，请核对第九十七章章卡"
+      ],
+      ["d3", "child-default-no-hint", "只核对这一段，不要改正文"],
+      [
+        "d4",
+        "child-wrong-parent-with-hint",
+        "掌世者·正文 entry-4651dd6af6b2，default，零工具，禁止再委派。"
+      ]
+    ] as const) {
+      send({
+        type: "item.completed",
+        item: {
+          type: "collab_tool_call",
+          id,
+          tool: "spawn_agent",
+          sender_thread_id: rootThread,
+          receiver_thread_ids: [child],
+          prompt,
+          agents_states: { [child]: { status: "completed", message: "ok" } },
+          status: "completed"
+        }
+      });
+    }
+  }
   if (scenario === "native-subagent-followup-no-echo") {
     const child = "child-followup-1";
     send({

@@ -620,4 +620,48 @@ describe("Antigravity ACP updates", () => {
       }
     });
   });
+
+  it("upgrades an initially unidentified subagent identity when late role resolution arrives", () => {
+    const { map, output } = events([
+      {
+        id: "entry-4651dd6af6b2",
+        name: "掌世者·正文",
+        nativeName: "entry-4651dd6af6b2"
+      }
+    ]);
+    map.start();
+    map.bindSubagentConversation("child-1", "child-1", {
+      typeName: "unidentified_codex_role",
+      role: "未识别岗位",
+      prompt: ""
+    });
+    map.subagentTaskUpdated("child-1", "", {
+      typeName: "entry-4651dd6af6b2"
+    });
+    map.subagentCompleted("child-1", {
+      status: "completed",
+      summary: "已完成正文"
+    });
+
+    const startedEvents = output.filter(
+      (event) => event.type === "subagent.started"
+    );
+    expect(startedEvents).toHaveLength(2);
+    expect(startedEvents[0]?.payload).toMatchObject({
+      subagentId: "unidentified_codex_role",
+      name: "未识别岗位",
+      task: "未识别岗位"
+    });
+    expect(startedEvents[1]?.payload).toMatchObject({
+      subagentId: "entry-4651dd6af6b2",
+      name: "掌世者·正文",
+      task: "掌世者·正文"
+    });
+    expect(
+      output.find((event) => event.type === "subagent.completed")?.payload
+    ).toMatchObject({
+      subagentId: "entry-4651dd6af6b2",
+      name: "掌世者·正文"
+    });
+  });
 });
