@@ -2,11 +2,14 @@ import bookIdentity from "./book-identity/en-US";
 import externalControl from "./external-control/en-US";
 import feedback from "./feedback/en-US";
 import longMaterialPack from "./long-material-pack/en-US";
+// 风向标 ranks Chinese platforms and is Chinese in every interface language.
+import rankRadar from "./rank-radar/zh-CN";
 export default {
   bookIdentity,
   externalControl,
   feedback,
   longMaterialPack,
+  rankRadar,
   agentRuntime: {
     stopFailed: "Could not stop. Please try again.",
     startFailed: "Could not start the analysis.",

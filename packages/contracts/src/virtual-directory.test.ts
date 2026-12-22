@@ -30,7 +30,7 @@ it("defaults to no mappings, includes unbound assets and locks the folder name",
     ).toBe(false);
 });
 it("registers all directory commands and rejects invalid conflict resolutions", () => {
-  expect(VirtualDirectoryCommandSchemas).toHaveLength(15);
+  expect(VirtualDirectoryCommandSchemas).toHaveLength(16);
   expect(
     CommandEnvelopeSchema.safeParse(
       createEnvelope(
@@ -52,4 +52,22 @@ it("registers all directory commands and rejects invalid conflict resolutions", 
       payload: { ...cmd.payload, resolution: "overwrite" }
     }).success
   ).toBe(false);
+  expect(
+    CommandEnvelopeSchema.safeParse(
+      createEnvelope(
+        "virtualDirectory.resolveConflicts",
+        { bookId: "a", resolution: "keep-truth" },
+        { id: "test" }
+      )
+    ).success
+  ).toBe(true);
+  expect(
+    CommandEnvelopeSchema.safeParse(
+      createEnvelope(
+        "virtualDirectory.resolveConflicts",
+        { bookId: "a", conflictIds: ["c1", "c2"], resolution: "keep-truth" },
+        { id: "test" }
+      )
+    ).success
+  ).toBe(true);
 });

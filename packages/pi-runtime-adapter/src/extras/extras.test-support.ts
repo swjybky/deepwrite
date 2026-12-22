@@ -2,6 +2,7 @@ import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import type {
   ExtrasAgentConversation,
   ExtrasAgentResolvedTask,
+  RankRadarReader,
   WebSearchRuntimeConfig
 } from "@deepwrite/contracts";
 import type { AgentRunBuildContext } from "../kernel/run-plan";
@@ -56,10 +57,14 @@ export function resolveConversationAgent(
  */
 export function buildConversationRun(
   task: ExtrasAgentResolvedTask,
-  options: { webSearch?: WebSearchRuntimeConfig } = {}
+  options: {
+    webSearch?: WebSearchRuntimeConfig;
+    rankRadar?: RankRadarReader;
+  } = {}
 ) {
   return planExtrasRun({
     runId: "run-test",
+    ...(options.rankRadar ? { rankRadar: options.rankRadar } : {}),
     spec: {
       sessionId: "session-test",
       task,

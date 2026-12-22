@@ -56,6 +56,9 @@ export const AgentTeamMarketplacePage = lazyFeature((features) =>
 export const CloudBackupPage = lazyFeature((features) =>
   features.loadCloudBackupPage()
 );
+export const RankRadarPage = lazyFeature((features) =>
+  features.loadRankRadarPage()
+);
 export const ZhuqueDetectionPage = lazyFeature((features) =>
   features.loadZhuqueDetectionPage()
 );

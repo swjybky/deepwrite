@@ -228,6 +228,7 @@ import type {
   AgentTeamMarketplaceTarget,
   AgentTeamMarketplaceUpdateInput
 } from "./agent-team-marketplace";
+import type { RankRadarApi } from "./rank-radar";
 import type {
   CloudBackupApplyResult,
   CloudBackupPreview,
@@ -312,6 +313,8 @@ export interface DeepWriteApi extends TextContextMenuPreloadApi {
     image(target: FeedbackImageTarget): Promise<FeedbackImage>;
     captureWindow(): Promise<FeedbackImage>;
   };
+  /** Public book rankings, scanned and kept on this computer. */
+  rankRadar: RankRadarApi;
   /** Whole-team plaza; sign-in goes through `marketplace`. */
   agentTeamMarketplace: {
     list(

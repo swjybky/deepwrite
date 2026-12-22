@@ -116,6 +116,10 @@ export interface CloudBackupFeatureModule {
   kind: "cloud-backup";
 }
 
+export interface RankRadarFeatureModule {
+  kind: "rank-radar";
+}
+
 export interface ZhuqueDetectionFeatureModule {
   kind: "zhuque-detection";
 }
@@ -179,6 +183,7 @@ export type WorkspaceFeatureModule =
   | AgentTeamMarketplaceFeatureModule
   | DeviceSyncFeatureModule
   | CloudBackupFeatureModule
+  | RankRadarFeatureModule
   | ZhuqueDetectionFeatureModule
   | DwPresetWorkbenchFeatureModule
   | MysteryWorkspaceFeatureModule;

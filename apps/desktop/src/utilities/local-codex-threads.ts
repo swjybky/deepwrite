@@ -6,7 +6,8 @@ import type { LocalSdkContext, LocalSdkRun } from "./local-agent-sdk";
 import {
   codexFlags,
   codexMemberDisplayName,
-  restrictedConfig
+  restrictedConfig,
+  UNIDENTIFIED_CODEX_MEMBER
 } from "./local-codex-config";
 import { withCodexServer } from "./local-codex-server";
 
@@ -231,9 +232,41 @@ function matchMemberByRoleId(
   return members.find((member) => member.nativeName.toLowerCase() === lowered);
 }
 
+function firstNonEmptyLine(text: string): string {
+  for (const line of text.split(/\r?\n/u)) {
+    const trimmed = line.trim();
+    if (trimmed) return trimmed;
+  }
+  return "";
+}
+
+function matchSingleMember(
+  members: readonly CodexRole[],
+  fullLowered: string,
+  headerLowered: string,
+  predicate: (member: CodexRole, text: string) => boolean
+): { matched?: CodexRole; ambiguous: boolean } {
+  const fullHits = members.filter((member) => predicate(member, fullLowered));
+  if (fullHits.length === 1) return { matched: fullHits[0]!, ambiguous: false };
+  if (fullHits.length > 1) {
+    if (headerLowered && headerLowered !== fullLowered) {
+      const headerHits = fullHits.filter((member) =>
+        predicate(member, headerLowered)
+      );
+      if (headerHits.length === 1) {
+        return { matched: headerHits[0]!, ambiguous: false };
+      }
+    }
+    return { ambiguous: true };
+  }
+  return { ambiguous: false };
+}
+
 /**
- * Fallback matching when Codex did not persist a thread record on disk.
- * Only accepts a single unambiguous match and never guesses by roster order.
+ * Fallback matching when Codex did not persist a role matching the roster
+ * (for example, when spawning with the built-in `default` role or without
+ * persisted metadata). Accepts only a single unambiguous match and never
+ * guesses by roster order.
  */
 export function matchUniqueMemberFromPrompt(
   prompt: string | null,
@@ -242,39 +275,116 @@ export function matchUniqueMemberFromPrompt(
   const text = prompt?.trim();
   if (!text || !members.length) return undefined;
   const lowered = text.toLowerCase();
+  const headerLowered = firstNonEmptyLine(text).toLowerCase();
 
-  const nativeHits = members.filter((member) => {
-    const pattern = new RegExp(
-      `(?<![a-z0-9_-])${escapeRegExp(member.nativeName.toLowerCase())}(?![a-z0-9_-])`,
-      "u"
-    );
-    return pattern.test(lowered);
-  });
-  if (nativeHits.length === 1) return nativeHits[0];
-  if (nativeHits.length > 1) return undefined;
+  const nativeResult = matchSingleMember(
+    members,
+    lowered,
+    headerLowered,
+    (member, haystack) =>
+      new RegExp(
+        `(?<![a-z0-9_-])${escapeRegExp(member.nativeName.toLowerCase())}(?![a-z0-9_-])`,
+        "u"
+      ).test(haystack)
+  );
+  if (nativeResult.matched) return nativeResult.matched;
+  if (nativeResult.ambiguous) return undefined;
 
-  const mentionHits = members.filter((member) => {
-    const display = codexMemberDisplayName(member).toLowerCase();
-    if (!display) return false;
-    const pattern = new RegExp(
-      `#${escapeRegExp(display)}(?=$|[\\s,，。.:：;；!！?？)）\\]】>》"'“”])`,
-      "u"
-    );
-    return pattern.test(lowered);
-  });
-  if (mentionHits.length === 1) return mentionHits[0];
-  if (mentionHits.length > 1) return undefined;
+  const mentionResult = matchSingleMember(
+    members,
+    lowered,
+    headerLowered,
+    (member, haystack) => {
+      const display = codexMemberDisplayName(member).toLowerCase();
+      if (!display) return false;
+      return new RegExp(
+        `#${escapeRegExp(display)}(?=$|[\\s,，。.:：;；!！?？)）\\]】>》"'“”])`,
+        "u"
+      ).test(haystack);
+    }
+  );
+  if (mentionResult.matched) return mentionResult.matched;
+  if (mentionResult.ambiguous) return undefined;
 
-  const displayHits = members.filter((member) => {
-    const display = codexMemberDisplayName(member).toLowerCase();
-    const full = member.description.trim().toLowerCase();
-    return (
-      (Boolean(display) && lowered.includes(display)) ||
-      (Boolean(full) && lowered.includes(full))
-    );
-  });
-  if (displayHits.length === 1) return displayHits[0];
-  return undefined;
+  const displayResult = matchSingleMember(
+    members,
+    lowered,
+    headerLowered,
+    (member, haystack) => {
+      const display = codexMemberDisplayName(member).toLowerCase();
+      const full = member.description.trim().toLowerCase();
+      return (
+        (Boolean(display) && haystack.includes(display)) ||
+        (Boolean(full) && haystack.includes(full))
+      );
+    }
+  );
+  return displayResult.matched;
+}
+
+const MENTION_PRECEDING_INVALID = /[A-Za-z0-9_./:#-]/u;
+const MENTION_TRAILING_BOUNDARY_RE =
+  /^$|^[\s,，。.:：;；!！?？、)）\]】}｝>》"'“”]/u;
+
+/**
+ * Extract explicitly #mentioned team members from the current user prompt.
+ * Matches longest unique display name or nativeName first, ignoring Markdown
+ * headings (`## ...`), URL fragments, and ambiguous duplicate display names.
+ */
+export function resolveExplicitCodexMembers(
+  prompt: string | null | undefined,
+  members: readonly CodexRole[]
+): CodexRole[] {
+  const text = prompt?.trim();
+  if (!text || !members.length) return [];
+
+  const displayCounts = new Map<string, number>();
+  for (const member of members) {
+    const display = codexMemberDisplayName(member).trim().toLowerCase();
+    if (!display) continue;
+    displayCounts.set(display, (displayCounts.get(display) ?? 0) + 1);
+  }
+
+  const candidates: Array<{ token: string; member: CodexRole }> = [];
+  for (const member of members) {
+    const display = codexMemberDisplayName(member).trim().toLowerCase();
+    if (display && displayCounts.get(display) === 1) {
+      candidates.push({ token: display, member });
+    }
+    const native = member.nativeName.trim().toLowerCase();
+    if (native && native !== display) {
+      candidates.push({ token: native, member });
+    }
+  }
+  candidates.sort((a, b) => b.token.length - a.token.length);
+
+  const lowered = text.toLowerCase();
+  const matched: CodexRole[] = [];
+  const seen = new Set<string>();
+
+  for (let index = 0; index < lowered.length; index += 1) {
+    if (lowered[index] !== "#") continue;
+    if (index > 0 && MENTION_PRECEDING_INVALID.test(lowered[index - 1]!)) {
+      continue;
+    }
+    const rest = lowered.slice(index + 1);
+    for (const candidate of candidates) {
+      if (!rest.startsWith(candidate.token)) continue;
+      const after = rest.slice(
+        candidate.token.length,
+        candidate.token.length + 1
+      );
+      if (!MENTION_TRAILING_BOUNDARY_RE.test(after)) continue;
+      if (!seen.has(candidate.member.nativeName)) {
+        seen.add(candidate.member.nativeName);
+        matched.push(candidate.member);
+      }
+      index += candidate.token.length;
+      break;
+    }
+  }
+
+  return matched;
 }
 
 export async function resolveCodexChildRole(options: {
@@ -317,9 +427,76 @@ export async function resolveCodexChildRole(options: {
       normalizePath(expectedCwd)
     ]);
     if (actualCwd !== targetCwd) return undefined;
-    if (!agentRole) return undefined;
-    return matchMemberByRoleId(agentRole, members)?.nativeName;
+    const matched = agentRole
+      ? matchMemberByRoleId(agentRole, members)
+      : undefined;
+    if (matched) return matched.nativeName;
   }
 
   return matchUniqueMemberFromPrompt(prompt, members)?.nativeName;
+}
+
+/** The agent behind one MCP call. `member` is unset when it is unidentified. */
+export type CodexCaller =
+  "main" | { agentId: string; member: CodexRole | undefined };
+
+export type CodexThreads = ReturnType<typeof createCodexThreads>;
+
+/** Identifies this run's threads for both the event stream and MCP calls. */
+export function createCodexThreads(run: LocalSdkRun, codexHome: string) {
+  let rootThreadId: string | undefined;
+  let announceRoot = () => {};
+  const rootStarted = new Promise<void>((resolve) => {
+    announceRoot = resolve;
+  });
+  // Unidentified children stay as undefined so a later prompt can settle them.
+  const children = new Map<string, string | undefined>();
+
+  const resolveRole = async (
+    childId: string,
+    prompt: string | null,
+    senderThreadId?: string
+  ): Promise<string | undefined> => {
+    const known = children.get(childId);
+    if (known) return known;
+    const nativeName = await resolveCodexChildRole({
+      ctx: run,
+      codexHome,
+      childId,
+      expectedParentIds: new Set(
+        rootThreadId
+          ? [rootThreadId, ...children.keys()]
+          : senderThreadId
+            ? [senderThreadId]
+            : []
+      ),
+      expectedCwd: run.cwd,
+      members: run.members,
+      prompt
+    });
+    children.set(childId, nativeName ?? children.get(childId));
+    return children.get(childId);
+  };
+
+  return {
+    rootStarted(threadId: string) {
+      rootThreadId = threadId;
+      announceRoot();
+    },
+    resolveRole,
+    /** Codex stamps every tools/call with the thread that issued it. */
+    async caller(meta: Record<string, unknown>): Promise<CodexCaller> {
+      if (!run.members.length) return "main";
+      const agentId = stringValue(meta.threadId);
+      if (!agentId)
+        return { agentId: UNIDENTIFIED_CODEX_MEMBER, member: undefined };
+      await rootStarted;
+      if (agentId === rootThreadId) return "main";
+      const nativeName = await resolveRole(agentId, null);
+      return {
+        agentId,
+        member: run.members.find((member) => member.nativeName === nativeName)
+      };
+    }
+  };
 }

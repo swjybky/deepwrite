@@ -5,6 +5,7 @@ import type { MoreFeatureId, MoreFeaturesSettings } from "@deepwrite/contracts";
 const t = createScopedTranslator("components.sidebarMoreFeatures");
 const identityT = createScopedTranslator("extras.bookIdentity");
 const packT = createScopedTranslator("extras.longMaterialPack");
+const rankT = createScopedTranslator("extras.rankRadar");
 export const moreFeatures: Array<{
   id: MoreFeatureId;
   label: string;
@@ -30,6 +31,16 @@ export const moreFeatures: Array<{
       return t("discoverSkillsAndTeams");
     },
     icon: "globe"
+  },
+  {
+    id: "rank-radar",
+    get label() {
+      return rankT("title");
+    },
+    get description() {
+      return rankT("sidebarDescription");
+    },
+    icon: "trending-up"
   },
   {
     id: "short-book-analysis",

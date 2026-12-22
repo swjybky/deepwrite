@@ -22,6 +22,8 @@ export const loadAgentTeamMarketplacePage = () =>
   import("../extras/agent-team-marketplace/AgentTeamMarketplacePage.vue");
 export const loadCloudBackupPage = () =>
   import("../extras/cloud-backup/CloudBackupPage.vue");
+export const loadRankRadarPage = () =>
+  import("../extras/rank-radar/RankRadarPage.vue");
 export const loadZhuqueDetectionPage = () =>
   import("../extras/zhuque-detection/ZhuqueDetectionPage.vue");
 export const loadDwPresetWorkbenchPage = () =>

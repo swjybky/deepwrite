@@ -350,25 +350,34 @@ export type ExternalAgentMappingPayload =
       members: ExternalAgentMappingMember[];
     };
 
+export type ExternalAgentMappingChannel =
+  "antigravity" | "official-agent" | "local-sdk" | "codex" | "claude-code";
+
 /**
- * Shared mapping instructions/rules/team-member builder for both local
- * Antigravity and cloud Official Agent workspaces.
+ * Shared mapping instructions/rules/team-member builder for local Antigravity,
+ * local Codex / Claude Code SDK hosts, and cloud Official Agent workspaces.
  */
 export function buildExternalAgentMappingPayload(
   work: ExternalAgentMappingWork,
   mainPrompt: string,
   promptLocale: PromptLocale,
   teamMembers?: readonly ShortAgentSubagentDefinition[],
-  channel: "antigravity" | "official-agent" | "local-sdk" = "antigravity"
+  channel: ExternalAgentMappingChannel = "antigravity"
 ): ExternalAgentMappingPayload {
-  const local = channel === "local-sdk";
+  const isCodex = channel === "codex";
+  const local =
+    channel === "local-sdk" || channel === "codex" || channel === "claude-code";
   const english = promptLocale === "en-US";
   const team = { ...teamRules[promptLocale] };
   const documents = documentRules(work.workType, promptLocale);
   if (local) {
-    team.main = english
-      ? "Use the native Codex subagent tool to delegate only to the listed team members. Let Codex decide whether to run members in parallel, wait for results, or continue delegation. Include needed excerpts for members without tools."
-      : "使用 Codex 原生子智能体工具，只委派本轮列出的成员。由 Codex 自己决定并行、等待结果和继续委派。没有作品工具的成员需要你在任务中附上必要的正文和设定。";
+    team.main = isCodex
+      ? english
+        ? "Team delegation explicitly complements the DeepWrite work-document tools: use deepwrite MCP tools for reading works and submitting proposals, and use the native Codex multi-agent tools (multi_agent_v1.spawn_agent, multi_agent_v1.send_input, multi_agent_v1.wait_agent) to delegate only to the listed team members. When the user names or #mentions a member, you must invoke multi_agent_v1.spawn_agent with the exact mapped agent_type and wait for their real result via multi_agent_v1.wait_agent—never impersonate or write on their behalf; if delegation is unavailable or fails, report the failure. Otherwise let Codex decide whether to run members in parallel, wait for results, or continue delegation. Include needed excerpts for members without tools."
+        : "团队委派明确与 DeepWrite 作品工具并行生效：读写作品与提交提案用 deepwrite MCP 工具，委派团队成员必须使用 Codex 原生多智能体工具（multi_agent_v1.spawn_agent、multi_agent_v1.send_input、multi_agent_v1.wait_agent），只委派本轮列出的成员。用户点名或用 #成员名 指定成员时，必须按岗位映射表中的准确 agent_type 调用 multi_agent_v1.spawn_agent 委派并通过 multi_agent_v1.wait_agent 等待真实回执，禁止自行代写或冒充该成员；若委派不可用或失败，直接说明失败原因。其余情况由 Codex 自己决定并行、等待结果和继续委派。没有作品工具的成员需要你在任务中附上必要的正文和设定。"
+      : english
+        ? "Use the native Codex subagent tool to delegate only to the listed team members. Let Codex decide whether to run members in parallel, wait for results, or continue delegation. Include needed excerpts for members without tools."
+        : "使用 Codex 原生子智能体工具，只委派本轮列出的成员。由 Codex 自己决定并行、等待结果和继续委派。没有作品工具的成员需要你在任务中附上必要的正文和设定。";
     team.memberTools = documents;
     team.memberNoTools = english
       ? "Use only the supplied task and references. Return suggestions to the lead."

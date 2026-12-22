@@ -462,6 +462,7 @@ export const MORE_FEATURE_IDS = [
   "chat-assistant",
   "skill-marketplace",
   "agent-team-marketplace",
+  "rank-radar",
   "short-book-analysis",
   "long-book-analysis",
   "device-sync",
@@ -482,6 +483,7 @@ export function createDefaultMoreFeaturesSettings(): MoreFeaturesSettings {
       id === "chat-assistant" ||
       id === "skill-marketplace" ||
       id === "agent-team-marketplace" ||
+      id === "rank-radar" ||
       id === "short-book-analysis" ||
       id === "long-book-analysis" ||
       id === "device-sync" ||
@@ -521,6 +523,7 @@ export function createDefaultGeneralSettings(): GeneralSettings {
     experimentalAntigravity: true,
     experimentalAntigravitySystemProxy: true,
     experimentalDwPreset: true,
+    defaultExternalAgent: null,
     workspacePaneLayout: "agent-editor",
     defaultTextViewMode: "edit",
     bodyTextFormats: createDefaultBodyTextFormats(),

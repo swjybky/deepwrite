@@ -866,17 +866,42 @@ export function createAntigravityEvents(
         }
       });
     },
-    subagentTaskUpdated(conversationId: string, task: string) {
+    subagentTaskUpdated(
+      conversationId: string,
+      task: string,
+      meta?: Pick<AntigravitySubagentBindMeta, "typeName" | "role">
+    ) {
       const tracked = activeSubagentByConversation.get(conversationId);
+      if (!tracked || tracked.status !== "running") return;
+      const previousName = tracked.name;
+      let identityChanged = false;
+      if (meta?.typeName || meta?.role) {
+        const nextIdentity = resolveIdentity(meta.typeName, meta.role);
+        if (
+          nextIdentity.subagentId !== tracked.subagentId ||
+          nextIdentity.name !== tracked.name ||
+          nextIdentity.nativeName !== tracked.nativeName
+        ) {
+          tracked.subagentId = nextIdentity.subagentId;
+          tracked.name = nextIdentity.name;
+          if (nextIdentity.nativeName)
+            tracked.nativeName = nextIdentity.nativeName;
+          else delete tracked.nativeName;
+          if (nextIdentity.modelTier)
+            tracked.modelTier = nextIdentity.modelTier;
+          else delete tracked.modelTier;
+          knownIdentityByConversation.set(conversationId, nextIdentity);
+          identityChanged = true;
+        }
+      }
       const nextTask = task.trim().slice(0, MAX_SUBAGENT_TASK);
-      if (
-        !tracked ||
-        tracked.status !== "running" ||
-        !nextTask ||
-        nextTask === tracked.task
-      )
-        return;
-      tracked.task = nextTask;
+      const taskChanged = Boolean(nextTask) && nextTask !== tracked.task;
+      if (!taskChanged && !identityChanged) return;
+      if (taskChanged) {
+        tracked.task = nextTask;
+      } else if (identityChanged && tracked.task === previousName) {
+        tracked.task = tracked.name;
+      }
       emit({
         type: "subagent.started",
         ...ids,

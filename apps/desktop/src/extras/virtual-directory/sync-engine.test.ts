@@ -900,3 +900,272 @@ it("does not reject the whole library on restart when root has misc files, syste
     await f.cleanup();
   }
 }, 30000);
+
+it("batches rapid multi-file watcher events into a single debounced change callback", async () => {
+  const f = await fixture();
+  const folder = new BookFolder(join(f.root, "batch"));
+  const changed = vi.fn();
+  const watcher = new BookContentWatcher(folder, changed, {
+    debounceMs: 60,
+    maxWaitMs: 220
+  });
+  try {
+    const paths = ["book/draft/01.md", "book/draft/02.md", "book/draft/03.md"];
+    for (const p of paths) await folder.write(p, "initial");
+    await watcher.update(paths);
+    for (const p of paths) {
+      await folder.write(p, "batch-edit-" + p);
+      watcher.schedule(p);
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1), {
+      timeout: 1500
+    });
+    await new Promise((r) => setTimeout(r, 120));
+    expect(changed).toHaveBeenCalledTimes(1);
+  } finally {
+    watcher.stop();
+    await f.cleanup();
+  }
+}, 15000);
+
+it("preserves single-sided local writes arriving between inspect and apply without false conflicts", async () => {
+  const f = await fixture();
+  const { bookId } = f.book;
+  const call = (tool: string, args: Record<string, unknown>) =>
+    f.external.callVirtualDirectoryTool(tool, args, bookId, "fs");
+  const changed = vi.fn();
+  const engine = new SyncEngine(
+    f.book,
+    f.root,
+    f.userDataPath,
+    call,
+    new SharedAssetSyncHub(),
+    changed,
+    vi.fn()
+  );
+  const project = () => projectBook(f.book, f.call, false, false, f.root);
+  try {
+    await engine.init();
+    const initialFiles = await project();
+    await engine.apply(initialFiles);
+    await engine.finish();
+    const draft = engine.files.find(
+      (item) => item.target?.kind === "document" && item.path.includes("01-")
+    )!;
+    expect(draft).toBeTruthy();
+
+    // Case A: external edit arrives after inspect() while truth is unchanged.
+    const beforeFiles = await project();
+    expect(await engine.inspect(beforeFiles, new Set())).toBe(false);
+    await engine.folder.write(draft.path, "External draft during sync gap");
+    await engine.apply(beforeFiles);
+    await engine.finish();
+    expect(engine.state.conflicts).toHaveLength(0);
+    expect(await engine.folder.read(draft.path)).toBe(
+      "External draft during sync gap"
+    );
+    expect(changed).toHaveBeenCalled();
+
+    // Follow-up sync writes the preserved local draft back cleanly.
+    const nextFiles = await project();
+    expect(await engine.inspect(nextFiles, new Set())).toBe(true);
+    const afterV1 = await project();
+    // Case B: a second external write arrives right after writeBack before apply().
+    await engine.folder.write(draft.path, "Second rapid external edit");
+    await engine.apply(afterV1);
+    await engine.finish();
+    expect(engine.state.conflicts).toHaveLength(0);
+    expect(await engine.folder.read(draft.path)).toBe(
+      "Second rapid external edit"
+    );
+
+    // Next cycle commits the second rapid edit to the app truth.
+    const finalInspect = await project();
+    expect(await engine.inspect(finalInspect, new Set())).toBe(true);
+    const finalApply = await project();
+    await engine.apply(finalApply);
+    await engine.finish();
+    expect(engine.state.conflicts).toHaveLength(0);
+    const docId =
+      draft.target?.kind === "document" ? draft.target.documentId : "";
+    expect(
+      await f.call("read_document", { workId: bookId, documentId: docId })
+    ).toMatchObject({ content: "Second rapid external edit" });
+  } finally {
+    engine.stop();
+    await f.cleanup();
+  }
+}, 30000);
+
+it("tracks conflicts across renames, auto-resolves identical/stale alerts, and supports batch resolution", async () => {
+  const f = await fixture();
+  const root = join(f.root, "mount");
+  const service = new VirtualDirectoryService({
+    external: f.external,
+    ...f.limits,
+    limits: async () => f.limits,
+    defaultRootPath: root,
+    activeRun: () => false,
+    presetsEnabled: () => false,
+    publish: vi.fn(),
+    appVersion: "test"
+  });
+  const run = (name: string, payload: Record<string, unknown> = {}) =>
+    service.run(
+      createEnvelope("virtualDirectory." + name, payload, {
+        id: "test"
+      }) as VirtualDirectoryCommand
+    ) as Promise<VirtualDirectoryOverview>;
+  try {
+    const { bookId } = f.book;
+    await run("setEnabled", { enabled: true });
+    await run("addBooks", { bookIds: [bookId] });
+    const folder = new BookFolder(join(root, "Rain"));
+    const catalog = JSON.parse(
+      (await folder.read(".deepwrite/catalog.json"))!
+    ) as { path: string; documentId?: string }[];
+    const draftA = catalog.find(
+      (c) => c.documentId === "draft-section:intro:body"
+    )!;
+    const draftB = catalog.find(
+      (c) => c.documentId === "draft-section:section-1:body"
+    )!;
+
+    // Pause, create two genuine concurrent edits, then re-enable.
+    await run("setBookEnabled", { bookId, enabled: false });
+    const readA = (await f.call("read_document", {
+      workId: bookId,
+      documentId: draftA.documentId
+    })) as { revision: string };
+    const readB = (await f.call("read_document", {
+      workId: bookId,
+      documentId: draftB.documentId
+    })) as { revision: string };
+    await f.call("write_document", {
+      workId: bookId,
+      documentId: draftA.documentId,
+      baseRevision: readA.revision,
+      content: "App truth A"
+    });
+    await f.call("write_document", {
+      workId: bookId,
+      documentId: draftB.documentId,
+      baseRevision: readB.revision,
+      content: "App truth B"
+    });
+    await folder.write(draftA.path, "Local draft A");
+    await folder.write(draftB.path, "Local draft B");
+
+    const conflicted = await run("setBookEnabled", { bookId, enabled: true });
+    const bookOverview = conflicted.mappedBooks.find(
+      (b) => b.bookId === bookId
+    )!;
+    expect(bookOverview.conflicts).toHaveLength(2);
+    expect(bookOverview.conflicts[0]?.targetIdentity).toBe(draftA.documentId);
+    expect(bookOverview.conflicts[0]?.localUpdatedAt).toBeTruthy();
+    expect(bookOverview.conflicts[0]?.truthUpdatedAt).toBeTruthy();
+
+    // Rename draft A in app and sync: conflict path should follow the rename and stay resolvable.
+    await f.call("manage_document", {
+      workId: bookId,
+      action: "rename",
+      documentId: draftA.documentId,
+      title: "序幕重命名"
+    });
+    const afterRename = await run("syncBook", { bookId });
+    const renamedConflict = afterRename.mappedBooks
+      .find((b) => b.bookId === bookId)!
+      .conflicts.find((c) => c.targetIdentity === draftA.documentId)!;
+    expect(renamedConflict.relPath).toContain("序幕重命名");
+
+    // Resolve renamed conflict with use-local: should succeed on renamed path without error or redundant re-review.
+    const afterUseLocal = await run("resolveConflict", {
+      bookId,
+      conflictId: renamedConflict.id,
+      resolution: "use-local"
+    });
+    expect(
+      afterUseLocal.mappedBooks.find((b) => b.bookId === bookId)!.conflicts
+    ).toHaveLength(1);
+    expect(
+      await f.call("read_document", {
+        workId: bookId,
+        documentId: draftA.documentId
+      })
+    ).toMatchObject({ content: "Local draft A" });
+
+    // Make draft B truth match the local conflict copy (with CRLF) and sync: should auto-resolve!
+    const readB2 = (await f.call("read_document", {
+      workId: bookId,
+      documentId: draftB.documentId
+    })) as { revision: string };
+    await f.call("write_document", {
+      workId: bookId,
+      documentId: draftB.documentId,
+      baseRevision: readB2.revision,
+      content: "Local draft B"
+    });
+    const remainingConflict = afterUseLocal.mappedBooks.find(
+      (b) => b.bookId === bookId
+    )!.conflicts[0]!;
+    const afterAutoResolve = await run("syncBook", { bookId });
+    const cleanBook = afterAutoResolve.mappedBooks.find(
+      (b) => b.bookId === bookId
+    )!;
+    expect(cleanBook.conflicts).toHaveLength(0);
+    expect(cleanBook.status).toBe("syncing");
+    expect(await folder.read(remainingConflict.conflictCopyRelPath)).toBeNull();
+
+    // Now test batch resolveConflicts (keep-truth) on 2 conflicts at once.
+    await run("setBookEnabled", { bookId, enabled: false });
+    const readA3 = (await f.call("read_document", {
+      workId: bookId,
+      documentId: draftA.documentId
+    })) as { revision: string };
+    const readB3 = (await f.call("read_document", {
+      workId: bookId,
+      documentId: draftB.documentId
+    })) as { revision: string };
+    await f.call("write_document", {
+      workId: bookId,
+      documentId: draftA.documentId,
+      baseRevision: readA3.revision,
+      content: "Final truth A"
+    });
+    await f.call("write_document", {
+      workId: bookId,
+      documentId: draftB.documentId,
+      baseRevision: readB3.revision,
+      content: "Final truth B"
+    });
+    await folder.write(renamedConflict.relPath, "Stale local A");
+    await folder.write(draftB.path, "Stale local B");
+    const batchBefore = await run("setBookEnabled", { bookId, enabled: true });
+    expect(
+      batchBefore.mappedBooks.find((b) => b.bookId === bookId)!.conflicts
+    ).toHaveLength(2);
+    const batchAfter = await run("resolveConflicts", {
+      bookId,
+      resolution: "keep-truth"
+    });
+    const batchBook = batchAfter.mappedBooks.find((b) => b.bookId === bookId)!;
+    expect(batchBook.conflicts).toHaveLength(0);
+    expect(batchBook.status).toBe("syncing");
+    expect(
+      await f.call("read_document", {
+        workId: bookId,
+        documentId: draftA.documentId
+      })
+    ).toMatchObject({ content: "Final truth A" });
+    expect(
+      await f.call("read_document", {
+        workId: bookId,
+        documentId: draftB.documentId
+      })
+    ).toMatchObject({ content: "Final truth B" });
+  } finally {
+    await service.stop();
+    await f.cleanup();
+  }
+}, 30000);

@@ -38,7 +38,14 @@ import type { LocalSdkRun } from "./local-agent-sdk";
 import { runLocalAgent } from "./local-agent-run";
 
 const sdk = vi.hoisted(() => vi.fn<(input: LocalSdkRun) => Promise<void>>());
-vi.mock("./local-codex", () => ({ runCodex: sdk, inspectCodex: vi.fn() }));
+vi.mock("./local-codex", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./local-codex")>();
+  return {
+    ...actual,
+    runCodex: sdk,
+    inspectCodex: vi.fn()
+  };
+});
 vi.mock("./local-claude", () => ({ runClaude: sdk, inspectClaude: vi.fn() }));
 const long = {
   open: () => Promise.reject(new Error("Not a novel")),
@@ -486,6 +493,38 @@ it("passes the native Codex roster and member prompts unchanged", async () => {
   expect(sdk).toHaveBeenCalledTimes(1);
 });
 
+it("forwards current userPrompt separately from history and surfaces missing Codex delegation receipts cleanly", async () => {
+  const { mapping, input } = await prepared();
+  const { CodexTeamDelegationError } = await import("./local-codex");
+  sdk.mockImplementationOnce(async (run) => {
+    expect(run.userPrompt).toBe("请 #掌世者·正文 写第91章");
+    expect(run.prompt).toContain("请 #掌世者·正文 写第91章");
+    throw new CodexTeamDelegationError([
+      { displayName: "掌世者·正文", nativeName: "entry-4651dd6af6b2" }
+    ]);
+  });
+  const events = await execute(
+    "codex",
+    mapping,
+    { ...input, prompt: "请 #掌世者·正文 写第91章" },
+    [
+      {
+        nativeName: "entry-4651dd6af6b2",
+        description: "掌世者·正文 — 正文主笔",
+        prompt: "write",
+        tools: "none"
+      }
+    ]
+  );
+  expect(events.at(-1)).toMatchObject({
+    type: "agent.error",
+    payload: {
+      code: "local_agent.delegation",
+      message: expect.stringContaining("掌世者·正文")
+    }
+  });
+});
+
 it("projects native Codex child callbacks into the DW subagent event stream", async () => {
   const { mapping, input } = await prepared();
   sdk.mockImplementationOnce(async (run) => {
@@ -538,6 +577,13 @@ it("displays unidentified Codex roles safely, preserves aborted unfinished tasks
     run.memberStarted?.("child-reused#2", "entry-writer", "第二轮任务");
     run.memberMessage?.("child-reused#2", "第二轮回复");
     run.memberCompleted?.("child-reused#2", "第二轮回复", "completed");
+    run.memberStarted?.("child-late-role", "unidentified_codex_role", "");
+    run.memberTaskUpdated?.(
+      "child-late-role",
+      "掌世者·正文 entry-writer，default，零工具，禁止再委派。",
+      "entry-writer"
+    );
+    run.memberCompleted?.("child-late-role", "正文草稿", "completed");
     run.text("final");
   });
   const events = await execute("codex", mapping, input, [
@@ -569,6 +615,14 @@ it("displays unidentified Codex roles safely, preserves aborted unfinished tasks
           subagentRunId: "ag_sub:child-reused#2",
           name: "掌世者·正文"
         })
+      }),
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          subagentRunId: "ag_sub:child-late-role",
+          subagentId: "entry-writer",
+          name: "掌世者·正文",
+          task: "掌世者·正文 entry-writer，default，零工具，禁止再委派。"
+        })
       })
     ])
   );
@@ -589,6 +643,15 @@ it("displays unidentified Codex roles safely, preserves aborted unfinished tasks
           subagentRunId: "ag_sub:child-reused#2",
           status: "completed",
           summary: "第二轮回复"
+        })
+      }),
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          subagentRunId: "ag_sub:child-late-role",
+          subagentId: "entry-writer",
+          name: "掌世者·正文",
+          status: "completed",
+          summary: "正文草稿"
         })
       })
     ])

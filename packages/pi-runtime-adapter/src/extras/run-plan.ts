@@ -39,6 +39,7 @@ export interface ExtrasAgentRunInput {
   spec: ExtrasAgentRunSpec;
   signal?: AbortSignal;
   longCommandExecutor?: LongCommandExecutor;
+  rankRadar?: ExtrasAgentRunServices["rankRadar"];
   bookIdentitySubmit?: ExtrasAgentRunServices["bookIdentitySubmit"];
   decompositionQuery?: ExtrasAgentRunServices["decompositionQuery"];
   decompositionSubmit?: ExtrasAgentRunServices["decompositionSubmit"];
@@ -147,7 +148,8 @@ export function planExtrasRun(input: ExtrasAgentRunInput): AgentRunPlan {
       : {}),
     ...(input.longCommandExecutor
       ? { longCommandExecutor: input.longCommandExecutor }
-      : {})
+      : {}),
+    ...(input.rankRadar ? { rankRadar: input.rankRadar } : {})
   };
   const target: AgentRunTarget = {
     ...identity,

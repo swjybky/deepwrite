@@ -115,6 +115,32 @@ describe("GeneralSettingsStore", () => {
     ).toBe(false);
   });
 
+  it("persists the default agent and drops only that value when it is invalid", async () => {
+    const { root, store } = await createStore();
+    const defaultExternalAgent = {
+      provider: "claude-code" as const,
+      model: "opus"
+    };
+    await store.save({
+      ...createDefaultGeneralSettings(),
+      autoSave: false,
+      defaultExternalAgent
+    });
+    const { settings } = await new GeneralSettingsStore(root).list();
+    expect(settings.defaultExternalAgent).toEqual(defaultExternalAgent);
+    await writeFile(
+      store.settingsPath,
+      JSON.stringify({
+        version: 2,
+        ...settings,
+        defaultExternalAgent: { provider: "unknown", model: "x" }
+      })
+    );
+    expect(
+      (await new GeneralSettingsStore(root).list()).settings
+    ).toMatchObject({ autoSave: false, defaultExternalAgent: null });
+  });
+
   it("defaults the DW preset switch on in legacy profiles and persists explicit opt-out", async () => {
     const { root, store } = await createStore();
     const { experimentalDwPreset: _, ...legacy } =
@@ -266,6 +292,7 @@ describe("GeneralSettingsStore", () => {
         experimentalAntigravity: true,
         experimentalAntigravitySystemProxy: true,
         experimentalDwPreset: true,
+        defaultExternalAgent: null,
         workspacePaneLayout: "agent-editor",
         defaultTextViewMode: "edit",
         bodyTextFormats: createDefaultGeneralSettings().bodyTextFormats,

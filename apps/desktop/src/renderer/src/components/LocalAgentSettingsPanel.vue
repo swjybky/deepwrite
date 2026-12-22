@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import type { LocalAgentProvider } from "@deepwrite/contracts/renderer";
+import type {
+  ExternalAgentSelection,
+  LocalAgentProvider
+} from "@deepwrite/contracts/renderer";
 import {
   localAgentT as t,
   localNames,
@@ -10,8 +13,14 @@ import { antigravityTime } from "../composables/antigravityLabels";
 import { antigravitySettingsT as shared } from "./antigravitySettingsLabels";
 import AgentTeamSwitch from "./AgentTeamSwitch.vue";
 import AgentQuotaGroup from "./AgentQuotaGroup.vue";
+import ExternalAgentDefaultList from "./ExternalAgentDefaultList.vue";
+import { useSettingsStore } from "../stores/settingsStore";
 
 const props = defineProps<{ provider: LocalAgentProvider }>();
+const emit = defineEmits<{
+  updateDefaultAgent: [selection: ExternalAgentSelection | null];
+}>();
+const settings = useSettingsStore();
 const { state, pending, change, manageAccount } = useLocalAgentSetup(
   props.provider
 );
@@ -35,6 +44,14 @@ async function accountChange(action: "add" | "switch" | "remove", id?: string) {
   } finally {
     accountAction.value = "";
   }
+}
+async function setEnabled(enabled: boolean) {
+  await change(enabled ? "enable" : "disable");
+  if (
+    state.value?.enabled === false &&
+    settings.generalSettings.defaultExternalAgent?.provider === props.provider
+  )
+    emit("updateDefaultAgent", null);
 }
 const guide = codex
   ? "https://developers.openai.com/codex/cli/"
@@ -122,7 +139,7 @@ const quotaStatus = computed(() => {
             :model-value="Boolean(state?.enabled)"
             :disabled="!state || pending"
             :label="t('enable', { name })"
-            @update:model-value="change($event ? 'enable' : 'disable')"
+            @update:model-value="setEnabled"
           />
         </label>
       </div>
@@ -352,6 +369,11 @@ const quotaStatus = computed(() => {
               {{ t("refresh") }}
             </button>
           </div>
+          <ExternalAgentDefaultList
+            :provider="provider"
+            :models="state.models"
+            @update="emit('updateDefaultAgent', $event)"
+          />
         </div>
       </section>
     </template>

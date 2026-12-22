@@ -1,4 +1,5 @@
 import type {
+  ExternalAgentSelection,
   GeneralPermissionMode,
   ModelSettings
 } from "@deepwrite/contracts";
@@ -93,6 +94,8 @@ export interface ConversationRuntimeRegistryCoordinatorOptions {
   persistenceAdapter: ConversationPersistenceAdapter | null;
   modelSettings: Readonly<Ref<ModelSettings | null>>;
   permissionMode(): GeneralPermissionMode;
+  /** The agent a work in this scope starts on, or null for custom models. */
+  defaultExternalAgent(scope: string): ExternalAgentSelection | null;
   createController(
     hooks: ConversationControllerPersistenceHooks
   ): AgentConversationController;

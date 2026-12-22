@@ -66,6 +66,7 @@ export async function projectBook(
       path: "book/CONTEXT.md",
       text: context.content,
       revision: context.revision,
+      updatedAt: work.updatedAt,
       ...(!context.truncated && { target: { kind: "context" as const } })
     }
   ];
@@ -92,6 +93,7 @@ export async function projectBook(
     files.push({
       path,
       ...text,
+      updatedAt: doc.updatedAt,
       ...(doc.group !== "continuity_ledger" && {
         target: { kind: "document" as const, documentId: doc.id },
         deletable

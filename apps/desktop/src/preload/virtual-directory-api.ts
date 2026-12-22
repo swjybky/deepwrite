@@ -27,6 +27,12 @@ export const virtualDirectory: VirtualDirectoryApi = {
       conflictId,
       resolution
     }),
+  resolveConflicts: (bookId, resolution, conflictIds) =>
+    callCommand("virtualDirectory.resolveConflicts", {
+      bookId,
+      resolution,
+      ...(conflictIds?.length ? { conflictIds } : {})
+    }),
   resumeBookSync: (bookId) =>
     callCommand("virtualDirectory.resumeBookSync", { bookId })
 };

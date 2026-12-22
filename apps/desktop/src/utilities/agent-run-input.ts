@@ -15,6 +15,7 @@ import type {
   TeamManagementCommandExecutor,
   PresetManagementCommandExecutor
 } from "@deepwrite/pi-runtime-adapter";
+import { RankRadarStore } from "../extras/rank-radar/store";
 import type { UtilityCommandHandlerContext } from "./runtime";
 
 function abortedError(): Error {
@@ -142,6 +143,9 @@ export function createAgentRunInput(
     ...(payload.runtimeConfig ? { runtimeConfig: payload.runtimeConfig } : {}),
     ...(payload.webSearch ? { webSearch: payload.webSearch } : {}),
     ...(payload.webSearchEnabled === true ? { webSearchEnabled: true } : {}),
+    ...(payload.rankRadarRoot
+      ? { rankRadar: new RankRadarStore(payload.rankRadarRoot) }
+      : {}),
     ...(payload.agentProfile ? { agentProfile: payload.agentProfile } : {}),
     ...(payload.scriptAgentProfile
       ? { scriptAgentProfile: payload.scriptAgentProfile }

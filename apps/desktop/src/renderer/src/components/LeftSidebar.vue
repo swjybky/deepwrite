@@ -54,6 +54,7 @@ const props = defineProps<{
     | "agent-team-marketplace"
     | "cloud-backup"
     | "device-sync"
+    | "rank-radar"
     | "zhuque-detection"
     | "dw-preset-workbench"
     | undefined;
@@ -74,6 +75,7 @@ const emit = defineEmits<{
   openAgentTeamMarketplace: [];
   openCloudBackup: [];
   openDeviceSync: [];
+  openRankRadar: [];
   openZhuqueDetection: [];
   openDwPresetWorkbench: [];
   openSettings: [category?: string];
@@ -194,6 +196,7 @@ function activateMoreFeature(
     | "agent-team-marketplace"
     | "cloud-backup"
     | "device-sync"
+    | "rank-radar"
     | "zhuque-detection"
     | "dw-preset-workbench"
     | "runtime"
@@ -244,6 +247,10 @@ function activateMoreFeature(
   }
   if (id === "cloud-backup") {
     emit("openCloudBackup");
+    return;
+  }
+  if (id === "rank-radar") {
+    emit("openRankRadar");
     return;
   }
   if (id === "zhuque-detection") {

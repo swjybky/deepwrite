@@ -35,6 +35,7 @@ import {
 import { AgentModelTestRegistry } from "./agent-model-test-registry";
 import { AgentRunRegistry } from "./agent-run-registry";
 import { createDecompositionServices } from "./agent-decomposition-services";
+import { RankRadarStore } from "../extras/rank-radar/store";
 import { bootUtility } from "./runtime";
 import {
   closeAntigravityConnections,
@@ -465,6 +466,9 @@ bootUtility("agent", {
               : {}),
             ...(readsLongProject(command.payload) && context
               ? { longCommandExecutor: createCoreCommandExecutor(context) }
+              : {}),
+            ...(command.payload.rankRadarRoot
+              ? { rankRadar: new RankRadarStore(command.payload.rankRadarRoot) }
               : {})
           })
         : externalAgent && externalAgentRuntime

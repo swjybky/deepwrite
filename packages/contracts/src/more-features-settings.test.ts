@@ -9,7 +9,7 @@ import {
 } from "./more-features-settings";
 
 describe("more features settings", () => {
-  it("shows only the seven default features in order, including older settings", () => {
+  it("shows only the eight default features in order, including older settings", () => {
     const { moreFeatures: _, ...legacy } = createDefaultGeneralSettings();
     const defaults = createDefaultMoreFeaturesSettings();
     expect(GeneralSettingsSchema.parse(legacy).moreFeatures).toEqual(defaults);
@@ -19,6 +19,7 @@ describe("more features settings", () => {
       "chat-assistant",
       "skill-marketplace",
       "agent-team-marketplace",
+      "rank-radar",
       "short-book-analysis",
       "long-book-analysis",
       "device-sync",

@@ -8,6 +8,7 @@ import {
   type BodyTextFormatChange,
   type EditorToolbarSettings,
   type GeneralPermissionMode,
+  type GeneralSettings,
   type LibraryAgentDomain,
   type LibraryAgentSettings,
   type LibraryAgentSettingsInput,
@@ -150,6 +151,9 @@ const emit = defineEmits<{
   updateExperimentalAntigravity: [enabled: boolean];
   updateExperimentalAntigravitySystemProxy: [enabled: boolean];
   updateExperimentalDwPreset: [enabled: boolean];
+  updateDefaultExternalAgent: [
+    selection: GeneralSettings["defaultExternalAgent"]
+  ];
   openDwPresetWorkbench: [];
   updateUseNetworkProxy: [enabled: boolean];
   updateWorkspacePaneLayout: [layout: WorkspacePaneLayout];
@@ -485,6 +489,7 @@ async function selectCategory(id: string): Promise<void> {
           "
           :key="activeCategory"
           :provider="activeCategory"
+          @update-default-agent="emit('updateDefaultExternalAgent', $event)"
         />
         <AntigravitySettingsPanel
           v-else-if="activeCategory === 'antigravity'"
@@ -492,6 +497,7 @@ async function selectCategory(id: string): Promise<void> {
           @update-use-system-proxy="
             emit('updateExperimentalAntigravitySystemProxy', $event)
           "
+          @update-default-agent="emit('updateDefaultExternalAgent', $event)"
         />
 
         <VirtualDirectorySettingsPanel

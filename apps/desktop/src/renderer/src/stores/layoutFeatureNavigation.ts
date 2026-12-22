@@ -15,6 +15,7 @@ export type WorkspaceMainView =
   | "agent-team-marketplace"
   | "cloud-backup"
   | "device-sync"
+  | "rank-radar"
   | "zhuque-detection"
   | "dw-preset-workbench";
 
@@ -33,6 +34,7 @@ export type PrimaryFeature =
   | "agent-team-marketplace"
   | "cloud-backup"
   | "device-sync"
+  | "rank-radar"
   | "zhuque-detection"
   | "dw-preset-workbench";
 
@@ -47,6 +49,7 @@ export function primaryFeatureForView(
     case "agent-team-marketplace":
     case "device-sync":
     case "cloud-backup":
+    case "rank-radar":
     case "zhuque-detection":
     case "dw-preset-workbench":
     case "directory":

@@ -351,6 +351,10 @@ import {
   type AgentTeamMarketplaceClient
 } from "../extras/agent-team-marketplace";
 import { registerFeedbackIpc, type FeedbackClient } from "../extras/feedback";
+import {
+  registerRankRadarIpc,
+  type RankRadarService
+} from "../extras/rank-radar";
 import { rejectedResult } from "./ipc/errors";
 
 const privilegedSchemes: Parameters<
@@ -692,6 +696,7 @@ const officialMcp = createOfficialMcp({
 });
 let agentTeamMarketplaceClient: AgentTeamMarketplaceClient | undefined;
 let feedbackClient: FeedbackClient | undefined;
+let rankRadarService: RankRadarService | undefined;
 let cloudBackupService: CloudBackupService | undefined;
 let deviceSyncService: ReturnType<typeof createDesktopDeviceSync> | undefined;
 const shutdownDiagnostics = createShutdownDiagnostics(desktopStartup.log);
@@ -1140,6 +1145,7 @@ function handleExtras(command: CommandEnvelope) {
           ? Promise.resolve(undefined)
           : requireModelConfigStore().resolve(modelId),
       resolveWebSearch,
+      resolveRankRadarRoot,
       resolveContextCompaction: (runModelId) =>
         resolveContextCompactionRun(
           async () => (await requireGeneralSettingsStore().list()).settings,
@@ -1995,6 +2001,11 @@ async function resolveWebSearch() {
   return webSearchService?.resolveRuntime();
 }
 
+/** Agents only read saved boards; without any there is no tool. */
+async function resolveRankRadarRoot() {
+  return rankRadarService?.savedRoot();
+}
+
 function requireGeneralSettingsStore(): GeneralSettingsStore {
   if (!generalSettingsStore) {
     throw new Error("常规设置存储尚未初始化。");
@@ -2139,6 +2150,10 @@ function registerIpc(): void {
   );
   registerFeedbackIpc(
     () => feedbackClient,
+    () => mainWindow
+  );
+  registerRankRadarIpc(
+    () => rankRadarService,
     () => mainWindow
   );
 
@@ -3923,7 +3938,8 @@ function registerIpc(): void {
           requireAgentTeamConfigStore,
           requireLibraryAgentConfigStore,
           requireGeneralSettingsStore,
-          resolveWebSearch
+          resolveWebSearch,
+          resolveRankRadarRoot
         },
         command
       );
@@ -4092,6 +4108,7 @@ if (!hasSingleInstanceLock) {
         appVersion: app.getVersion(),
         command: (command) => supervisor.requestCommand("core", command, 0),
         busy: () => activeRuns.size > 0,
+        log: desktopStartup.log,
         cloudBackupWorkerPath: fileURLToPath(
           new URL("./extras/cloud-backup/worker-entry.js", import.meta.url)
         ),
@@ -4128,7 +4145,8 @@ if (!hasSingleInstanceLock) {
       deviceSyncService,
       marketplaceClient,
       agentTeamMarketplaceClient,
-      feedbackClient
+      feedbackClient,
+      rankRadarService
     } = services);
     if (quitting || shutdownComplete) return;
     voiceTtsService = new VoiceTtsService(configurationPath, {

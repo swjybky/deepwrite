@@ -30,7 +30,11 @@ import { createAntigravityEvents } from "./antigravity-events";
 import { readLocalAgentContext } from "./local-agent-context";
 import type { LocalSdkRun } from "./local-agent-sdk";
 import type { UtilityCommandHandlerContext } from "./runtime";
-import { inspectCodex, runCodex } from "./local-codex";
+import {
+  CodexTeamDelegationError,
+  inspectCodex,
+  runCodex
+} from "./local-codex";
 import { UNIDENTIFIED_CODEX_MEMBER } from "./local-codex-config";
 
 type Broker = Pick<PiAgentRuntimeAdapter, "waitForUserInput">;
@@ -238,6 +242,7 @@ async function execute(
   let usage: { inputTokens: number; outputTokens: number } | undefined;
   let drain: (() => Promise<void>) | undefined;
   let failed = false;
+  let delegationError: CodexTeamDelegationError | undefined;
   events.start();
   try {
     signal.throwIfAborted();
@@ -290,6 +295,7 @@ async function execute(
         .filter(Boolean)
         .join("\n\n"),
       prompt,
+      userPrompt: input.prompt,
       members: target
         ? []
         : launch.members.map((member) => ({
@@ -314,7 +320,14 @@ async function execute(
             : {}),
           prompt: task
         }),
-      memberTaskUpdated: (id, task) => events.subagentTaskUpdated(id, task),
+      memberTaskUpdated: (id, task, nativeName) =>
+        events.subagentTaskUpdated(
+          id,
+          task,
+          nativeName && nativeName !== UNIDENTIFIED_CODEX_MEMBER
+            ? { typeName: nativeName }
+            : undefined
+        ),
       memberMessage: (id, delta) => events.subagentMessage(id, delta),
       memberCompleted: (id, summary, status) =>
         events.subagentCompleted(id, {
@@ -357,8 +370,11 @@ async function execute(
           : "已更新映射副本，请在回写卡中核对差异。来源库保持原样。"
       );
     }
-  } catch {
+  } catch (error) {
     failed = true;
+    if (error instanceof CodexTeamDelegationError) {
+      delegationError = error;
+    }
   } finally {
     lifecycle.abort();
     await drain?.();
@@ -369,6 +385,16 @@ async function execute(
     if (historyScopes.size > 1024)
       historyScopes.delete(historyScopes.keys().next().value!);
     events.finish({ stopReason: "end_turn", usage });
+  } else if (delegationError) {
+    const names = delegationError.missingMembers
+      .map((member) => member.displayName)
+      .join(english ? ", " : "、");
+    events.failed(
+      english
+        ? `Codex finished without completed receipts from the explicitly requested team member(s): ${names}.`
+        : `Codex 本轮未收到点名成员的真实完成回执：${names}。`,
+      "local_agent.delegation"
+    );
   } else
     events.failed(
       stage === "context"

@@ -58,6 +58,7 @@ export type IconName =
   | "terminal"
   | "temperature"
   | "trash"
+  | "trending-up"
   | "undo"
   | "user"
   | "logout"

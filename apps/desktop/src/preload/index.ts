@@ -172,6 +172,7 @@ import { steer } from "./session-steer-api";
 import { marketplace } from "./marketplace-api";
 import { agentTeamMarketplace } from "./agent-team-marketplace-api";
 import { feedback } from "./feedback-api";
+import { rankRadar } from "./rank-radar-api";
 
 function getHealth(): Promise<SystemHealthPayload> {
   return callCommand<SystemHealthPayload>("system.health");
@@ -751,6 +752,7 @@ const api: DeepWriteApi = {
   marketplace,
   agentTeamMarketplace,
   feedback,
+  rankRadar,
 
   deviceSync,
   cloudBackup,

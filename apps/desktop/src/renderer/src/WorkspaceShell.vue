@@ -59,6 +59,7 @@ import {
 } from "./components/lazyAppComponents";
 import { useAgentConversation } from "./composables/useAgentConversation";
 import { useAppearance } from "./composables/useAppearance";
+import { defaultExternalAgentForScope } from "./utils/agentRunPreferences";
 import { useCatalogDocumentLoader } from "./composables/useCatalogDocumentLoader";
 import { useCatalogDocumentPersistence } from "./composables/useCatalogDocumentPersistence";
 import { useCatalogManuscriptFormatting } from "./composables/useCatalogManuscriptFormatting";
@@ -568,6 +569,12 @@ const conversationRuntimeRegistry = useConversationRuntimeRegistryCoordinator({
   persistenceAdapter: conversationPersistenceAdapter,
   modelSettings,
   permissionMode: () => generalSettings.value.permissionMode,
+  defaultExternalAgent: (scope) =>
+    defaultExternalAgentForScope(
+      generalSettings.value.defaultExternalAgent,
+      scope,
+      liveWorkspaceDocuments.value
+    ),
   createController: (hooks) =>
     useAgentConversation({
       api: () => deepwriteApi(),
@@ -3036,7 +3043,7 @@ onBeforeUnmount(() => {
       @collapse="leftCollapsed = true"
       @create-book="openCreateBookDialog"
       @open-dialog="featureHost.openWorkspaceDialog"
-      @open-chat-assistant="chatAssistant.open"
+      @open-chat-assistant="chatAssistant.open()"
       @open-agent-teams="featureHost.openAgentTeams"
       @open-marketplace="featureHost.openMarketplace"
       @open-agent-team-marketplace="featureHost.openAgentTeamMarketplace"
@@ -3044,6 +3051,7 @@ onBeforeUnmount(() => {
       @marketplace-signed-out="featureHost.signedOutOfMarketplace"
       @open-cloud-backup="featureHost.openCloudBackup"
       @open-device-sync="featureHost.openDeviceSync"
+      @open-rank-radar="featureHost.openRankRadar"
       @open-zhuque-detection="featureHost.openZhuqueDetection"
       @open-dw-preset-workbench="featureHost.openDwPresetWorkbench"
       @open-settings="featureHost.openSettings"
@@ -3097,6 +3105,7 @@ onBeforeUnmount(() => {
       @open-material-entry="decompositionWorkspace.openEntry"
       @open-long-book="decompositionWorkspace.openLongBook"
       @open-material-pack="featureHost.openMaterialPack"
+      @ask-chat-assistant="chatAssistant.open"
       @marketplace-session-change="featureHost.applyMarketplaceSession"
       @agent-team-catalog-change="
         settingsStore.markLoaded('agentTeams', $event)
@@ -3260,7 +3269,9 @@ onBeforeUnmount(() => {
       :catalog-snapshot="catalogSnapshot"
       :long-books="longBooks"
       :runtime-available="hasDesktopRuntime"
+      :seed="chatAssistant.seed.value"
       @minimize="chatAssistant.minimize"
+      @seed-applied="chatAssistant.clearSeed"
     />
   </Teleport>
 

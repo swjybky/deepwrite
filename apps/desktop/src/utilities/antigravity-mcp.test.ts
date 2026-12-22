@@ -81,9 +81,17 @@ it("bridges stdio to the per-run MCP service and rejects invalid, cancelled, and
       result: { tools: [{ name: "read" }] }
     });
     expect(
-      await rpc(3, "tools/call", { name: "read", arguments: { id: "draft" } })
+      await rpc(3, "tools/call", {
+        _meta: { threadId: "thread-1" },
+        name: "read",
+        arguments: { id: "draft" }
+      })
     ).toMatchObject({ result: mcpText("Synthetic response") });
-    expect(call).toHaveBeenCalledExactlyOnceWith("read", { id: "draft" });
+    expect(call).toHaveBeenCalledExactlyOnceWith(
+      "read",
+      { id: "draft" },
+      { threadId: "thread-1" }
+    );
     controller.abort();
     expect(await rpc(4, "tools/call", { name: "read" })).toMatchObject({
       result: mcpText("Run cancelled.", true)

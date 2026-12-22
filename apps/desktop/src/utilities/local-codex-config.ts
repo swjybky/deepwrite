@@ -1,10 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { lstat, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  isMainAgentOnlyToolName,
-  MAIN_AGENT_ONLY_TOOL_NAMES
-} from "@deepwrite/contracts";
+import { MAIN_AGENT_ONLY_TOOL_NAMES } from "@deepwrite/contracts";
 import { record } from "./antigravity-permission";
 import type {
   LocalAgentProbe,
@@ -89,10 +86,6 @@ const reservedAgentKeys = new Set([
   UNIDENTIFIED_CODEX_MEMBER
 ]);
 
-function tomlString(value: string) {
-  return JSON.stringify(value);
-}
-
 export function codexMemberDisplayName(member: CodexRole) {
   const display = member.description.split(" — ")[0]?.trim();
   return display || member.nativeName;
@@ -110,22 +103,52 @@ export function formatCodexMemberMapping(members: readonly CodexRole[]) {
   ].join("\n");
 }
 
-export interface CodexRoleBridge {
-  serverName: string;
-  toolNames: readonly string[];
+export const READ_ONLY_CODEX_TOOLS = new Set([
+  "list",
+  "read",
+  "search",
+  "graph_list",
+  "graph_read",
+  "query_book_ranks"
+]);
+
+export function isReadOnlyCodexTool(name: string): boolean {
+  return READ_ONLY_CODEX_TOOLS.has(name);
 }
 
-// The bridge sees every Codex thread as the main agent, so members lose the
-// main-only tools in their own config layer instead.
-function memberBridgeConfig(bridge: CodexRoleBridge | undefined) {
-  if (!bridge) return "";
-  const tools = bridge.toolNames.filter(
-    (name) => !isMainAgentOnlyToolName(name)
+/**
+ * Codex ignores MCP restrictions in role files and offers every member the
+ * main agent's tools, so the host refuses calls beyond the member's tier.
+ * An unidentified caller gets read access only.
+ */
+export function codexMemberToolDenial(
+  member: CodexRole | undefined,
+  toolName: string
+): string | undefined {
+  if (member?.tools === "full") return undefined;
+  if (member?.tools === "none")
+    return `Tool blocked: ${JSON.stringify(codexMemberDisplayName(member))} works without DeepWrite tools. Return your result to the parent agent instead.`;
+  if (isReadOnlyCodexTool(toolName)) return undefined;
+  return member
+    ? `Write blocked: ${JSON.stringify(codexMemberDisplayName(member))} has read-only DeepWrite access. Return your result to the parent agent instead.`
+    : "Write blocked: DeepWrite could not verify which team member made this call. Return your result to the parent agent instead.";
+}
+
+export function formatCodexRequiredDelegations(
+  requiredMembers: readonly CodexRole[]
+) {
+  if (!requiredMembers.length) return "";
+  const lines = requiredMembers.map(
+    (member) =>
+      `- ${JSON.stringify(codexMemberDisplayName(member))} -> ${member.nativeName}`
   );
-  return `\n[mcp_servers.${bridge.serverName}]\nenabled_tools = [${tools.map(tomlString).join(", ")}]\n`;
+  return [
+    "Explicitly requested team members for this turn (from #mentions in the user's request; you MUST delegate to each listed member via multi_agent_v1.spawn_agent using the exact agent_type on the right and wait for their completed result via multi_agent_v1.wait_agent before submitting dependent edits; never impersonate or write on their behalf):",
+    ...lines
+  ].join("\n");
 }
 
-function roleConfigFile(member: CodexRole, bridge?: CodexRoleBridge) {
+function roleConfigFile(member: CodexRole) {
   const instructions = [
     "You are a DeepWrite team member.",
     "Complete the task assigned by the parent Codex agent and return the result to that agent.",
@@ -141,7 +164,7 @@ function roleConfigFile(member: CodexRole, bridge?: CodexRoleBridge) {
   ]
     .filter(Boolean)
     .join("\n\n");
-  return `developer_instructions = ${tomlString(instructions)}\n${memberBridgeConfig(bridge)}`;
+  return `developer_instructions = ${JSON.stringify(instructions)}\n`;
 }
 
 /**
@@ -150,8 +173,7 @@ function roleConfigFile(member: CodexRole, bridge?: CodexRoleBridge) {
  */
 export async function writeCodexAgentRoles(
   tmp: string,
-  members: readonly CodexRole[],
-  bridge?: CodexRoleBridge
+  members: readonly CodexRole[]
 ): Promise<{ directory?: string; overrides: Overrides }> {
   if (!members.length) return { overrides: {} };
   const seen = new Set<string>();
@@ -164,15 +186,13 @@ export async function writeCodexAgentRoles(
       throw new Error("Invalid Codex agent role name.");
     seen.add(member.nativeName);
   }
-  if (bridge && !bareName.test(bridge.serverName))
-    throw new Error("Invalid DeepWrite tool server name.");
   const directory = await realpath(await mkdtemp(join(tmp, "dw-codex-roles-")));
   const overrides: Overrides = {};
   try {
     for (const member of members) {
       const description = member.description.trim() || member.nativeName;
       const filePath = join(directory, `${member.nativeName}.toml`);
-      await writeFile(filePath, roleConfigFile(member, bridge), {
+      await writeFile(filePath, roleConfigFile(member), {
         flag: "wx",
         mode: 0o600
       });
@@ -197,20 +217,37 @@ export function codexFlags(config: Overrides) {
   );
 }
 
+const SINGLE_AGENT_BASE_INSTRUCTIONS =
+  "You are a writing assistant in DeepWrite. Follow the supplied role and writing rules. Only use the available DeepWrite tools.";
+
+const TEAM_BASE_INSTRUCTIONS = [
+  "You are a writing assistant in DeepWrite. Follow the supplied role and writing rules.",
+  "Use the available DeepWrite MCP tools for reading works, editing documents, and submitting proposals.",
+  "Use the native Codex multi-agent tools (multi_agent_v1.spawn_agent, multi_agent_v1.send_input, multi_agent_v1.wait_agent) to delegate work to registered team members for this turn.",
+  "When the user names or #mentions a team member, you must invoke that member via multi_agent_v1.spawn_agent with the exact mapped agent_type and wait for their real result; never impersonate or write on their behalf.",
+  "If delegation is unavailable or fails, report the failure instead of silently replacing the member."
+].join(" ");
+
+export function codexBaseInstructions(hasTeamMembers: boolean) {
+  return hasTeamMembers
+    ? TEAM_BASE_INSTRUCTIONS
+    : SINGLE_AGENT_BASE_INSTRUCTIONS;
+}
+
 // apply_patch comes from model metadata even when the shell feature is off.
 // Pin a text-only descriptor for the already verified model. This is never
 // used for discovering the account's models or deciding access.
 export async function writeCodexCatalog(
   tmp: string,
-  model: LocalAgentProbe["models"][number]
+  model: LocalAgentProbe["models"][number],
+  options?: { hasTeamMembers?: boolean }
 ) {
   const path = join(tmp, `dw-codex-${randomBytes(16).toString("hex")}.json`);
   const descriptor = {
     slug: model.id,
     display_name: model.id,
     description: "DeepWrite",
-    base_instructions:
-      "You are a writing assistant in DeepWrite. Follow the supplied role and writing rules. Only use the available DeepWrite tools.",
+    base_instructions: codexBaseInstructions(Boolean(options?.hasTeamMembers)),
     default_reasoning_level: model.defaultThoughtLevel ?? null,
     supported_reasoning_levels: model.thoughtLevels.map(({ id }) => ({
       effort: id,

@@ -56,6 +56,26 @@ function writeSelection(
   }
 }
 
+function hasWorkSelection(key: string): boolean {
+  try {
+    return typeof optionalUiStorage()?.getItem(key) === "string";
+  } catch {
+    return false;
+  }
+}
+
+/** Keeps "back to a custom model" distinct from a work that never chose. */
+function writeWorkSelection(
+  key: string,
+  selection: ExternalAgentSelection | undefined
+) {
+  try {
+    optionalUiStorage()?.setItem(key, JSON.stringify(selection ?? null));
+  } catch {
+    // The current conversation can still use its in-memory selection.
+  }
+}
+
 /**
  * Single source of truth for the conversation controller's execution-channel
  * selection. Persisted conversation records take precedence over legacy
@@ -114,7 +134,7 @@ export function useExternalAgentSelection(
     if (workKey) {
       hasExplicitWorkSelection = true;
       workSelection = normalized;
-      writeSelection(workKey, normalized);
+      writeWorkSelection(workKey, normalized);
     }
   }
 
@@ -128,10 +148,21 @@ export function useExternalAgentSelection(
     else values.value.set(sessionId.value, undefined);
   }
 
+  /** A work without conversations starts on its saved choice, else the default. */
+  function startWorkOnDefaultExternalAgent(
+    fallback: ExternalAgentSelection | null
+  ) {
+    if (!workKey || values.value.has(sessionId.value)) return;
+    if (hasExplicitWorkSelection || hasWorkSelection(workKey))
+      inheritExternalAgentForNewSession();
+    else if (fallback) selectExternalAgent(fallback);
+  }
+
   return {
     externalAgent,
     selectExternalAgent,
     hydrateSessionExternalAgent,
-    inheritExternalAgentForNewSession
+    inheritExternalAgentForNewSession,
+    startWorkOnDefaultExternalAgent
   };
 }

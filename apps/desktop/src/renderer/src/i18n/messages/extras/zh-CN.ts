@@ -2,11 +2,13 @@ import bookIdentity from "./book-identity/zh-CN";
 import externalControl from "./external-control/zh-CN";
 import feedback from "./feedback/zh-CN";
 import longMaterialPack from "./long-material-pack/zh-CN";
+import rankRadar from "./rank-radar/zh-CN";
 export default {
   bookIdentity,
   externalControl,
   feedback,
   longMaterialPack,
+  rankRadar,
   agentRuntime: {
     stopFailed: "停止失败，请重试。",
     startFailed: "启动分析失败。",

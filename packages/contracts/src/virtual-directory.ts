@@ -42,11 +42,14 @@ export const VirtualDirectoryConflictSchema = z.object({
   bookId,
   relPath: text,
   conflictCopyRelPath: text,
+  targetIdentity: text.optional(),
   assetKey: text.optional(),
   otherBookTitle: text.optional(),
   localText: text,
   truthText: text,
   truthRevision: text.optional(),
+  localUpdatedAt: text.optional(),
+  truthUpdatedAt: text.optional(),
   detectedAt: text
 });
 export type VirtualDirectoryConflict = z.infer<
@@ -67,6 +70,7 @@ const mapped = MappedBookEntrySchema.omit({ createdAt: true }).extend({
   fullPath: text,
   status,
   conflict: VirtualDirectoryConflictSchema.nullable(),
+  conflicts: z.array(VirtualDirectoryConflictSchema).default([]),
   circuitBreaker: VirtualDirectoryCircuitBreakerAlertSchema.nullable(),
   activeCounts: z.record(text, z.number()).optional(),
   error: text.optional()
@@ -148,6 +152,13 @@ export const VirtualDirectoryCommandSchemas = [
     "virtualDirectory.resolveConflict",
     book.extend({ conflictId: text, resolution })
   ),
+  command(
+    "virtualDirectory.resolveConflicts",
+    book.extend({
+      conflictIds: z.array(text).min(1).optional(),
+      resolution
+    })
+  ),
   command("virtualDirectory.resumeBookSync", book)
 ] as const;
 export type VirtualDirectoryCommand = z.infer<
@@ -176,6 +187,11 @@ export interface VirtualDirectoryApi {
     bookId: string,
     conflictId: string,
     resolution: "keep-truth" | "use-local"
+  ): Snapshot;
+  resolveConflicts(
+    bookId: string,
+    resolution: "keep-truth" | "use-local",
+    conflictIds?: string[]
   ): Snapshot;
   resumeBookSync(bookId: string): Snapshot;
 }

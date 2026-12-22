@@ -27,7 +27,12 @@ export async function openAntigravityMcp(options: {
   tmp: string;
   tools: readonly AntigravityMcpTool[];
   signal: AbortSignal;
-  call(name: string, args: unknown): Promise<unknown>;
+  /** `meta` is the request's `_meta`, where some hosts identify the caller. */
+  call(
+    name: string,
+    args: unknown,
+    meta: Record<string, unknown>
+  ): Promise<unknown>;
 }) {
   const id = randomBytes(8).toString("hex");
   const endpoint =
@@ -119,23 +124,25 @@ export async function openAntigravityMcp(options: {
           typeof params.name === "string" &&
           options.tools.some(({ name }) => name === params.name)
         ) {
-          void options.call(params.name, params.arguments ?? {}).then(
-            (result) =>
-              respond({
-                result: options.signal.aborted
-                  ? mcpText("Run cancelled.", true)
-                  : result
-              }),
-            () =>
-              respond({
-                result: mcpText(
-                  options.signal.aborted
-                    ? "Run cancelled."
-                    : "DeepWrite tool failed.",
-                  true
-                )
-              })
-          );
+          void options
+            .call(params.name, params.arguments ?? {}, record(params._meta))
+            .then(
+              (result) =>
+                respond({
+                  result: options.signal.aborted
+                    ? mcpText("Run cancelled.", true)
+                    : result
+                }),
+              () =>
+                respond({
+                  result: mcpText(
+                    options.signal.aborted
+                      ? "Run cancelled."
+                      : "DeepWrite tool failed.",
+                    true
+                  )
+                })
+            );
         } else respond({ result: mcpText("Unknown DeepWrite tool.", true) });
       } else {
         respond({ error: { code: -32601, message: "Method not available" } });

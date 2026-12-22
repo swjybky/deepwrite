@@ -15,6 +15,7 @@ export interface LocalSdkRun extends LocalSdkContext {
   identity: string;
   rules: string;
   prompt: string;
+  userPrompt?: string | undefined;
   members: Array<{
     nativeName: string;
     description: string;
@@ -35,7 +36,7 @@ export interface LocalSdkRun extends LocalSdkContext {
   ): Promise<{ content: { type: "text"; text: string }[]; isError?: boolean }>;
   text(delta: string): void;
   memberStarted?(id: string, nativeName: string, task: string): void;
-  memberTaskUpdated?(id: string, task: string): void;
+  memberTaskUpdated?(id: string, task: string, nativeName?: string): void;
   memberMessage?(id: string, delta: string): void;
   memberCompleted?(
     id: string,

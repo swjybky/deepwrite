@@ -11,12 +11,20 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mcpText } from "./antigravity-mcp";
-import { inspectCodex, runCodex } from "./local-codex";
 import {
+  CodexTeamDelegationError,
+  inspectCodex,
+  runCodex
+} from "./local-codex";
+import {
+  codexMemberToolDenial,
   removeCodexAgentRoles,
   writeCodexAgentRoles
 } from "./local-codex-config";
-import { matchUniqueMemberFromPrompt } from "./local-codex-threads";
+import {
+  matchUniqueMemberFromPrompt,
+  resolveExplicitCodexMembers
+} from "./local-codex-threads";
 import type { LocalSdkContext, LocalSdkRun } from "./local-agent-sdk";
 
 let ctx: LocalSdkContext;
@@ -104,30 +112,26 @@ it("writes isolated per-run native Codex role overlays and cleans them up", asyn
   expect(empty).toEqual({ overrides: {} });
 });
 
-it("removes main-agent-only DeepWrite tools from every member's MCP server", async () => {
-  const roles = await writeCodexAgentRoles(
-    ctx.tmp,
-    [
-      {
-        nativeName: "story_design",
-        description: "Story",
-        prompt: "",
-        tools: "full"
-      }
-    ],
-    {
-      serverName: "deepwrite_abc",
-      toolNames: ["read", "graph_propose_patch", "propose_distilled_experience"]
-    }
-  );
-  const role = await readFile(
-    String(roles.overrides["agents.story_design.config_file"]),
-    "utf8"
-  );
-  expect(role).toContain(
-    '[mcp_servers.deepwrite_abc]\nenabled_tools = ["read"]'
-  );
-  await removeCodexAgentRoles(roles.directory);
+it("limits each member's DeepWrite tools by tier and gives unidentified callers read access only", () => {
+  const member = (tools: LocalSdkRun["members"][number]["tools"]) => ({
+    nativeName: "entry-1",
+    description: "连续性审校 — 检查矛盾",
+    prompt: "",
+    tools
+  });
+  const allowed = (caller: ReturnType<typeof member> | undefined) =>
+    ["read", "graph_read", "edit", "propose_continuity_commit"].filter(
+      (tool) => !codexMemberToolDenial(caller, tool)
+    );
+  expect(allowed(member("full"))).toEqual([
+    "read",
+    "graph_read",
+    "edit",
+    "propose_continuity_commit"
+  ]);
+  expect(allowed(member("read"))).toEqual(["read", "graph_read"]);
+  expect(allowed(member("none"))).toEqual([]);
+  expect(allowed(undefined)).toEqual(["read", "graph_read"]);
 });
 
 it("projects native Codex child lifecycle into the DeepWrite callbacks", async () => {
@@ -249,6 +253,40 @@ it("never guesses by roster order when parent thread, cwd, or prompt role cannot
   ]);
 });
 
+it("falls back to unambiguous prompt role identifiers when verified Codex child threads use default or missing agentRole", async () => {
+  const request = await run("native-subagent-default-role-prompt");
+  request.members = [
+    {
+      nativeName: "entry-111111111111",
+      description: "认知审查 — 第一位成员",
+      prompt: "审查",
+      tools: "read"
+    },
+    {
+      nativeName: "entry-222222222222",
+      description: "设计审查 — 第二位成员",
+      prompt: "设计",
+      tools: "read"
+    },
+    {
+      nativeName: "entry-4651dd6af6b2",
+      description: "掌世者·正文 — 第三位成员",
+      prompt: "正文",
+      tools: "none"
+    }
+  ];
+  const started: string[] = [];
+  request.memberStarted = (id, nativeName) =>
+    started.push(`${id}:${nativeName}`);
+  await runCodex(request);
+  expect(started).toEqual([
+    "child-default-rollout:entry-4651dd6af6b2",
+    "child-missing-role-sqlite:entry-222222222222",
+    "child-default-no-hint:unidentified_codex_role",
+    "child-wrong-parent-with-hint:unidentified_codex_role"
+  ]);
+});
+
 it("surfaces in-flight follow-up instructions as task updates without displaying them as subagent replies", async () => {
   const request = await run("native-subagent-followup-no-echo");
   request.members = [
@@ -295,14 +333,17 @@ it("preserves task prompts split across collab_tool_call started and completed e
   const taskUpdates: string[] = [];
   request.memberStarted = (id, nativeName, task) =>
     started.push(`${id}:${nativeName}:${task}`);
-  request.memberTaskUpdated = (id, task) => taskUpdates.push(`${id}:${task}`);
+  request.memberTaskUpdated = (id, task, nativeName) =>
+    taskUpdates.push(
+      nativeName ? `${id}:${nativeName}:${task}` : `${id}:${task}`
+    );
   await runCodex(request);
   expect(started).toEqual([
     "child-split-a:story_design:story_design 第一轮来自 started 的提示词",
     "child-split-b:unidentified_codex_role:"
   ]);
   expect(taskUpdates).toEqual([
-    "child-split-b:story_design 补齐后的任务提示词"
+    "child-split-b:story_design:story_design 补齐后的任务提示词"
   ]);
 });
 
@@ -360,6 +401,33 @@ it("tracks follow-up tasks on the same Codex child thread as a new round without
   expect(completed).toEqual([
     "child-reused-1:completed:第一轮回复",
     "child-reused-1#2:completed:第二轮真实回复"
+  ]);
+});
+
+it("does not accept the reply a member gave before a follow-up as its delivery", async () => {
+  const request = await run("native-subagent-settled-before-followup");
+  request.members = [
+    {
+      nativeName: "story_design",
+      description: "Story design",
+      prompt: "Design the story",
+      tools: "read"
+    }
+  ];
+  const log: string[] = [];
+  request.memberStarted = (id, _nativeName, task) =>
+    log.push(`start ${id}: ${task}`);
+  request.memberTaskUpdated = (id, task) => log.push(`task ${id}: ${task}`);
+  request.memberMessage = (id, delta) => log.push(`message ${id}: ${delta}`);
+  request.memberCompleted = (id, summary, status) =>
+    log.push(`${status} ${id}: ${summary}`);
+  await runCodex(request);
+  expect(log).toEqual([
+    "start child-idle-1: story_design 等待原文",
+    "task child-idle-1: story_design 等待原文\n\n补充指令：这是原文",
+    "message child-idle-1: 好的，等你发来原文",
+    "message child-idle-1: 发现两处矛盾",
+    "completed child-idle-1: 发现两处矛盾"
   ]);
 });
 
@@ -447,6 +515,12 @@ it("matches unambiguous Chinese #mention without colliding with shorter role nam
   expect(
     matchUniqueMemberFromPrompt("#掌世者·正文，请写第九十七章", members)
       ?.nativeName
+  ).toBe("entry-long");
+  expect(
+    matchUniqueMemberFromPrompt(
+      "掌世者·正文 entry-long，default，零工具，禁止再委派。\n参考 entry-short 的建议",
+      members
+    )?.nativeName
   ).toBe("entry-long");
   expect(
     matchUniqueMemberFromPrompt("#正文 和 #掌世者·正文 一起写", members)
@@ -629,4 +703,250 @@ it("revokes an active bridge on abort and ignores late output", async () => {
   await expect(runCodex(request)).rejects.toMatchObject({ name: "AbortError" });
   expect(request.text).not.toHaveBeenCalled();
   expect(await readdir(codexHome)).toEqual(["exec.json"]);
+});
+
+it("generates dynamic base_instructions in model_catalog_json for single-agent vs team mode", async () => {
+  const single = await run();
+  await runCodex(single);
+  const singleExec = JSON.parse(
+    await readFile(join(codexHome, "exec.json"), "utf8")
+  );
+  expect(singleExec.catalog.models[0].base_instructions).toContain(
+    "Only use the available DeepWrite tools."
+  );
+  expect(singleExec.catalog.models[0].base_instructions).not.toContain(
+    "multi_agent_v1.spawn_agent"
+  );
+
+  const team = await run();
+  team.members = [
+    {
+      nativeName: "entry-4651dd6af6b2",
+      description: "掌世者·正文 — 负责正文撰写",
+      prompt: "撰写正文",
+      tools: "none"
+    }
+  ];
+  await runCodex(team);
+  const teamExec = JSON.parse(
+    await readFile(join(codexHome, "exec.json"), "utf8")
+  );
+  const teamBase = teamExec.catalog.models[0].base_instructions as string;
+  expect(teamBase).toContain("DeepWrite MCP tools");
+  expect(teamBase).toContain("multi_agent_v1.spawn_agent");
+  expect(teamBase).toContain("multi_agent_v1.send_input");
+  expect(teamBase).toContain("multi_agent_v1.wait_agent");
+  expect(teamBase).toContain("agent_type");
+  expect(teamBase).not.toContain("Only use the available DeepWrite tools.");
+});
+
+it("resolves explicit #mentions without colliding with shorter prefixes, headings, URLs, or duplicate names", () => {
+  const members: LocalSdkRun["members"] = [
+    {
+      nativeName: "entry-short",
+      description: "设计 — 短名岗位",
+      prompt: "a",
+      tools: "read"
+    },
+    {
+      nativeName: "entry-long",
+      description: "设计审查 — 核对章卡",
+      prompt: "b",
+      tools: "read"
+    },
+    {
+      nativeName: "entry-4651dd6af6b2",
+      description: "掌世者·正文 — 负责正文撰写",
+      prompt: "c",
+      tools: "none"
+    },
+    {
+      nativeName: "dup-1",
+      description: "重名成员 — 一号",
+      prompt: "d",
+      tools: "read"
+    },
+    {
+      nativeName: "dup-2",
+      description: "重名成员 — 二号",
+      prompt: "e",
+      tools: "read"
+    }
+  ];
+
+  expect(
+    resolveExplicitCodexMembers(
+      "请 #设计审查 先核对，再让 #掌世者·正文 写第91章，最后再请 #设计审查 复核。",
+      members
+    ).map((m) => m.nativeName)
+  ).toEqual(["entry-long", "entry-4651dd6af6b2"]);
+
+  expect(
+    resolveExplicitCodexMembers(
+      "## 掌世者·正文\n参考 https://example.com#设计审查 与 #重名成员",
+      members
+    )
+  ).toEqual([]);
+
+  expect(
+    resolveExplicitCodexMembers("请#entry-4651dd6af6b2 写开头", members).map(
+      (m) => m.nativeName
+    )
+  ).toEqual(["entry-4651dd6af6b2"]);
+});
+
+it("blocks silent write substitution and fails the turn when an explicitly #mentioned member has no completed receipt", async () => {
+  const request = await run("mention-silent-write");
+  request.tools = [
+    { name: "read", description: "Read", inputSchema: { type: "object" } },
+    { name: "edit", description: "Edit", inputSchema: { type: "object" } }
+  ];
+  request.members = [
+    {
+      nativeName: "entry-4651dd6af6b2",
+      description: "掌世者·正文 — 负责正文撰写",
+      prompt: "撰写正文",
+      tools: "none"
+    }
+  ];
+  request.prompt = "请 #掌世者·正文 写第91章";
+  request.userPrompt = "请 #掌世者·正文 写第91章";
+
+  await expect(runCodex(request)).rejects.toThrow(CodexTeamDelegationError);
+  // Read-only preparation is allowed, while silent write substitution is blocked before hitting run.call.
+  expect(request.call).toHaveBeenCalledTimes(1);
+  expect(request.call).toHaveBeenCalledWith("read", { id: "doc" }, "main");
+  const blocked = JSON.parse(
+    await readFile(join(codexHome, "blocked-write.json"), "utf8")
+  );
+  expect(blocked.content[0].text).toContain("Write blocked");
+  expect(blocked.content[0].text).toContain("entry-4651dd6af6b2");
+  const exec = JSON.parse(await readFile(join(codexHome, "exec.json"), "utf8"));
+  expect(exec.input).toContain("Explicitly requested team members");
+  expect(exec.input).toContain('"掌世者·正文" -> entry-4651dd6af6b2');
+});
+
+it("allows dependent writes and completes the turn once the explicitly #mentioned member returns a real completed receipt", async () => {
+  const request = await run("mention-block-then-delegate");
+  request.tools = [
+    { name: "read", description: "Read", inputSchema: { type: "object" } },
+    { name: "edit", description: "Edit", inputSchema: { type: "object" } }
+  ];
+  request.members = [
+    {
+      nativeName: "entry-4651dd6af6b2",
+      description: "掌世者·正文 — 负责正文撰写",
+      prompt: "撰写正文",
+      tools: "none"
+    }
+  ];
+  request.prompt = "请 #掌世者·正文 写第91章";
+  request.userPrompt = "请 #掌世者·正文 写第91章";
+
+  await runCodex(request);
+  const { blocked, allowed } = JSON.parse(
+    await readFile(join(codexHome, "recover-write.json"), "utf8")
+  );
+  expect(blocked.content[0].text).toContain("Write blocked");
+  expect(allowed.content[0].text).toBe("fixture");
+  expect(request.call).toHaveBeenCalledTimes(2);
+  expect(request.call).toHaveBeenNthCalledWith(
+    1,
+    "read",
+    { id: "doc" },
+    "main"
+  );
+  expect(request.call).toHaveBeenNthCalledWith(
+    2,
+    "edit",
+    { id: "chapter-91", content: "第九十一章正文" },
+    "main"
+  );
+});
+
+it("blocks main-agent writes until a full-tool #mentioned member completes, while allowing that member's own writes", async () => {
+  const request = await run("mention-full-member-write");
+  request.tools = [
+    { name: "read", description: "Read", inputSchema: { type: "object" } },
+    { name: "edit", description: "Edit", inputSchema: { type: "object" } }
+  ];
+  request.members = [
+    {
+      nativeName: "story_writer",
+      description: "剧情写手 — 负责执笔",
+      prompt: "执笔",
+      tools: "full"
+    }
+  ];
+  request.prompt = "请 #剧情写手 修改第91章";
+  request.userPrompt = "请 #剧情写手 修改第91章";
+
+  await runCodex(request);
+  const calls = JSON.parse(
+    await readFile(join(codexHome, "full-write.json"), "utf8")
+  );
+  expect(calls.blockedBeforeSpawn.content[0].text).toContain("Write blocked");
+  expect(calls.allowedDuringChild.content[0].text).toBe("fixture");
+  expect(calls.blockedDuringChild.content[0].text).toContain("Write blocked");
+  expect(calls.blockedUnidentified.content[0].text).toContain(
+    "could not verify"
+  );
+  expect(request.call).toHaveBeenCalledTimes(2);
+  expect(request.call).toHaveBeenLastCalledWith(
+    "edit",
+    { id: "chapter-91", content: "child direct write" },
+    { agentId: "child-writer" }
+  );
+});
+
+it("rejects generic unidentified subagents, failed/unfinished required children, and accepts successful retries", async () => {
+  const members: LocalSdkRun["members"] = [
+    {
+      nativeName: "entry-4651dd6af6b2",
+      description: "掌世者·正文 — 负责正文撰写",
+      prompt: "撰写正文",
+      tools: "none"
+    }
+  ];
+
+  // Unidentified generic subagent must not satisfy explicit #mention.
+  const unidentified = await run("mention-unidentified-only");
+  unidentified.members = members;
+  unidentified.userPrompt = "请 #掌世者·正文 写第91章";
+  await expect(runCodex(unidentified)).rejects.toThrow(
+    CodexTeamDelegationError
+  );
+
+  // Failed required member must fail receipt check.
+  const failedChild = await run("native-subagent-failed");
+  failedChild.members = [
+    {
+      nativeName: "story_design",
+      description: "剧情设计 — 负责设计",
+      prompt: "设计",
+      tools: "full"
+    }
+  ];
+  failedChild.userPrompt = "请 #剧情设计 出大纲";
+  await expect(runCodex(failedChild)).rejects.toThrow(CodexTeamDelegationError);
+
+  // Unfinished required member at turn end must fail receipt check.
+  const unfinished = await run("native-subagent-unfinished-turn");
+  unfinished.members = failedChild.members;
+  unfinished.userPrompt = "请 #剧情设计 出大纲";
+  await expect(runCodex(unfinished)).rejects.toThrow(CodexTeamDelegationError);
+
+  // First attempt fails, retry succeeds -> receipt satisfied.
+  const retried = await run("mention-retry-succeeds");
+  retried.members = members;
+  retried.userPrompt = "请 #掌世者·正文 写第91章";
+  await expect(runCodex(retried)).resolves.toBeUndefined();
+
+  // Historical #mention in run.prompt is ignored when current userPrompt has no #mention.
+  const followUpTurn = await run();
+  followUpTurn.members = members;
+  followUpTurn.prompt =
+    "user: 请 #掌世者·正文 写第91章\n\n谢谢，把标题改短一点";
+  followUpTurn.userPrompt = "谢谢，把标题改短一点";
+  await expect(runCodex(followUpTurn)).resolves.toBeUndefined();
 });

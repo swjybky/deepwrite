@@ -43,6 +43,7 @@ import type {
   LibraryAgentProfile,
   LongAgentProfile,
   MysteryAgentProfile,
+  RankRadarReader,
   ScriptWorkspaceAgentProfile,
   SessionConversationHistoryMessage,
   ShortAgentSubagentDefinition,
@@ -75,6 +76,8 @@ export interface AgentRunInput {
   webSearch?: WebSearchRuntimeConfig;
   /** The user's switch for this run: whether the main agent itself may search. */
   webSearchEnabled?: boolean;
+  /** Saved 风向标 boards; absent until the user has scanned a platform. */
+  rankRadar?: RankRadarReader;
   writeApprovalMode?: AgentWriteApprovalMode;
   allowSharedPlotChanges?: boolean | undefined;
   /** Main-resolved system prompt language; absent means Chinese. */

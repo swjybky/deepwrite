@@ -25,6 +25,7 @@ interface DiskGeneralSettings extends Omit<
   | "experimentalAntigravity"
   | "experimentalAntigravitySystemProxy"
   | "experimentalDwPreset"
+  | "defaultExternalAgent"
   | "moreFeatures"
   | "versionHistoryEnabled"
 > {
@@ -42,6 +43,7 @@ interface DiskGeneralSettings extends Omit<
   experimentalAntigravity?: boolean;
   experimentalAntigravitySystemProxy?: boolean;
   experimentalDwPreset?: boolean;
+  defaultExternalAgent?: GeneralSettings["defaultExternalAgent"];
   moreFeatures?: GeneralSettings["moreFeatures"];
   versionHistoryEnabled?: boolean;
 }
@@ -129,6 +131,7 @@ export class GeneralSettingsStore {
         experimentalAntigravitySystemProxy:
           candidate.experimentalAntigravitySystemProxy,
         experimentalDwPreset: candidate.experimentalDwPreset,
+        defaultExternalAgent: candidate.defaultExternalAgent,
         workspacePaneLayout: candidate.workspacePaneLayout,
         defaultTextViewMode: candidate.defaultTextViewMode,
         bodyTextFormats: candidate.bodyTextFormats,
