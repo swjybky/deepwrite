@@ -59,7 +59,9 @@ export default {
     "This resource is still referenced by {sources}. Remove the links first, or confirm deletion of the referring items as well.",
   remoteReadFailed: "Could not read the remote work: {reason}",
   remoteInvalid:
-    "The remote work failed integrity checks. This work has not been changed.",
+    "The cloud copy of this item is damaged or missing files. Nothing was changed.",
+  remoteUnsupported:
+    "This version cannot read this item. Update the app. Nothing was changed.",
   localInvalid:
     "This work directory cannot be read or has an incompatible structure. It is excluded from this sync.",
   beforeRestore: "Version before history restore",

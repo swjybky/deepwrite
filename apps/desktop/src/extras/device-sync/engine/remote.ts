@@ -1,7 +1,6 @@
 import { splitAgentIndex, loadAgentIndex, AGENT_INDEX } from "./agent-index";
 import {
   clockIncludes,
-  checkedSyncItem,
   stableSyncJson,
   syncCommitSchema,
   syncHeadSchema,
@@ -19,7 +18,7 @@ import {
   type SyncSpace,
   type SyncTransport
 } from "@deepwrite/contracts";
-import { SyncContentStore, SyncContentIntegrityError } from "./content-store";
+import { SyncContentStore, checkedRemoteItem } from "./content-store";
 import { syncWorkCheckpoint } from "./work-scheduler";
 
 export class SyncRemote implements SyncRemotePort {
@@ -227,16 +226,13 @@ export class SyncRemote implements SyncRemotePort {
       completed++;
       this.fileProgress?.(completed, entries.length);
     }
-    try {
-      return checkedSyncItem({
-        kind: revision.kind,
-        id: revision.id,
-        title: revision.title,
-        files
-      });
-    } catch (cause) {
-      throw new SyncContentIntegrityError("同步作品格式不兼容。", { cause });
-    }
+    return checkedRemoteItem(revision, files);
+  }
+  intact(spaceId: string, revisions: SyncRevision[]): Promise<boolean> {
+    return this.contents.intact(
+      spaceId,
+      revisions.flatMap((revision) => Object.values(revision.files ?? {}))
+    );
   }
   async revision(
     spaceId: string,

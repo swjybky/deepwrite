@@ -107,6 +107,7 @@ export const syncIssueSchema = z
     message: z.string(),
     messageText: syncDisplayTextSchema.optional(),
     titleText: syncDisplayTextSchema.optional(),
+    remoteFault: z.enum(["damaged", "format"]).optional(),
     paths: z.array(z.string()),
     local: syncItemSchema.nullable(),
     base: syncItemSchema.nullable().optional(),

@@ -19,6 +19,7 @@ import {
   type SyncAdoption,
   type SyncDirection,
   type SyncIssue,
+  type SyncItem,
   type SyncProgress,
   type SyncResolution,
   type SyncServiceOptions,
@@ -32,6 +33,7 @@ import { publishSync } from "./persistence";
 import { directionConflict, syncItemDirection } from "./direction";
 import { adoptSyncItem } from "./adoption";
 import { syncDependencyIssue } from "./dependency-guard";
+import { repairSyncItem } from "./repair-item";
 
 export interface SyncRunState {
   progress: SyncProgress;
@@ -178,7 +180,7 @@ export async function runSync(
   let uploaded = 0;
   let agentUploads = 0;
   let downloaded = 0;
-  const total = keys.filter((key) => {
+  let total = keys.filter((key) => {
     if (selected && !selected.has(key)) return false;
     const change = syncItemDirection(
       direction,
@@ -200,13 +202,57 @@ export async function runSync(
     );
     if (change.skip) continue;
     const baseline = metadata.baselines[key];
+    const shared = sharedAgentItem(initial, baseline);
+    const cloud = (candidates.get(key) ?? []).map((entry) => entry.revision);
+    const replaceCloud = async (local: SyncItem, item: SyncItem) => {
+      try {
+        const result = await repairSyncItem({
+          options,
+          remote,
+          metadata,
+          key,
+          item,
+          cloud,
+          spaceId: config.spaceId!
+        });
+        metadata = result.metadata;
+        published[key] = result.revision;
+        accepted[key] = { revision: result.revision, item: local };
+        completed++;
+        uploaded++;
+        if (isAgentSyncKey(key)) agentUploads++;
+      } catch {
+        metadata = await loadSyncMetadata(options);
+        if (signal.aborted) throw new Error("同步已取消。");
+        state.issues.push({
+          key,
+          title: local.title,
+          token: "",
+          reason: "failed",
+          ...syncIssueMessage("transferFailed"),
+          paths: [],
+          local,
+          versions: []
+        });
+      }
+    };
     if (!change.upload && !change.download && baseline) {
-      accepted[key] = baseline;
-      published[key] = baseline.revision;
+      // A device never re-reads its own upload, so only a forced run notices damage.
+      if (
+        forceFullSnapshot &&
+        initial &&
+        shared &&
+        (await remote.intact?.(config.spaceId, cloud)) === false
+      ) {
+        total++;
+        await replaceCloud(initial, shared);
+      } else {
+        accepted[key] = baseline;
+        published[key] = baseline.revision;
+      }
       continue;
     }
     if (selected && !selected.has(key)) continue;
-    const shared = sharedAgentItem(initial, baseline);
     const sharedBaseline = baseline && sharedAgentBaseline(baseline);
     if (!adoption && sharedBaseline)
       await remote.reuseItems([sharedBaseline.item]);
@@ -226,8 +272,20 @@ export async function runSync(
       key,
       signal
     );
-    state.issues.push(...loaded.issues);
-    if (loaded.issues.length) continue;
+    if (loaded.issues.length) {
+      if (
+        adoption?.side === "local" &&
+        initial &&
+        shared &&
+        loaded.issues.every((issue) => issue.remoteFault === "damaged")
+      )
+        await replaceCloud(initial, shared);
+      else
+        state.issues.push(
+          ...loaded.issues.map((issue) => ({ ...issue, local: initial }))
+        );
+      continue;
+    }
     const initialBase =
       !baseline && loaded.candidates.some((entry) => entry.item)
         ? initialTeamItem(shared)

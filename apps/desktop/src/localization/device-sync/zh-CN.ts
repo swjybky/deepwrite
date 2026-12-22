@@ -46,7 +46,8 @@ export default {
     "关联项目尚未就绪，请一并选中对应作品、团队或资料库并处理其同步事项。",
   referencedResource:
     "此资料仍被 {sources} 引用，请先解除引用，或将引用方一并确认同步删除。",
-  remoteInvalid: "网盘中的作品未通过完整性校验，本次未改动该作品。",
+  remoteInvalid: "网盘中这一项的文件已损坏或缺失，本次未改动。",
+  remoteUnsupported: "当前版本读不了这一项，请更新应用。本次未改动。",
   remoteReadFailed: "读取网盘作品失败：{reason}",
   localInvalid: "此作品目录不可读或结构不兼容，本次不参与同步。",
   beforeRestore: "恢复历史前的版本",

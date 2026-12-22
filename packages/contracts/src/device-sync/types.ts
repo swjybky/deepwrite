@@ -50,6 +50,8 @@ export interface SyncIssue {
   message: string;
   messageText?: SyncDisplayText | undefined;
   titleText?: SyncDisplayText | undefined;
+  /** Why the cloud copy cannot be read. Only a damaged one may be replaced with the local copy. */
+  remoteFault?: "damaged" | "format" | undefined;
   paths: string[];
   local: SyncItem | null;
   base?: SyncItem | null | undefined;
@@ -196,6 +198,8 @@ export interface SyncRemotePort {
     known?: LoadedSyncDevice[]
   ): Promise<LoadedSyncDevice[]>;
   readContent(spaceId: string, ref: SyncFileRef): Promise<string>;
+  /** Whether the cloud still holds every file of these revisions. */
+  intact?(spaceId: string, revisions: SyncRevision[]): Promise<boolean>;
   item(spaceId: string, revision: SyncRevision): Promise<SyncItem | null>;
   revision(
     spaceId: string,

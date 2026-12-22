@@ -23,12 +23,13 @@ export function syncPresentation(status: SyncStatus) {
   const uploads = included.filter((item) => item.dirty && !item.remoteDirty);
   const downloads = included.filter((item) => item.remoteDirty && !item.dirty);
   const both = included.filter((item) => item.dirty && item.remoteDirty);
+  const skipped = new Set(status.config?.excludedKeys);
   const problems = status.issues.filter(
-    (issue) => issue.reason !== "first-sync"
+    (issue) => issue.reason !== "first-sync" && !skipped.has(issue.key)
   );
   const adoptionKeys = [
     ...new Set([...both, ...problems].map((item) => item.key))
-  ].filter((key) => !status.config?.excludedKeys.includes(key));
+  ].filter((key) => !skipped.has(key));
   const peers = status.devices.filter(
     (device) => device.id !== status.deviceId
   );

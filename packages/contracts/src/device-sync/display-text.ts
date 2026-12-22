@@ -44,6 +44,7 @@ export const syncDisplayTextSchema = z
       "missingDependencies",
       "referencedResource",
       "remoteInvalid",
+      "remoteUnsupported",
       "remoteReadFailed",
       "localInvalid",
       "beforeRestore",

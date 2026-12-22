@@ -7,7 +7,10 @@ import {
 } from "@deepwrite/contracts";
 import type { SyncCandidate } from "./plan-item";
 import type { SyncRemotePort } from "@deepwrite/contracts";
-import { SyncContentIntegrityError } from "./content-store";
+import {
+  SyncContentIntegrityError,
+  SyncItemFormatError
+} from "./content-store";
 
 export function indexSyncCandidates(
   devices: LoadedSyncDevice[],
@@ -57,19 +60,27 @@ export async function readSyncCandidates(
       });
     } catch (error) {
       if (signal.aborted) throw new Error("同步已取消。");
+      const remoteFault =
+        error instanceof SyncItemFormatError
+          ? "format"
+          : error instanceof SyncContentIntegrityError
+            ? "damaged"
+            : undefined;
       issues.push({
         key,
         title: revision.title,
         token: "",
         reason: "failed",
-        ...syncIssueMessage(
-          error instanceof SyncContentIntegrityError
-            ? "remoteInvalid"
-            : "remoteReadFailed",
-          error instanceof SyncContentIntegrityError
-            ? undefined
-            : { reason: syncErrorMessage(error) }
-        ),
+        ...(remoteFault
+          ? {
+              remoteFault,
+              ...syncIssueMessage(
+                remoteFault === "format" ? "remoteUnsupported" : "remoteInvalid"
+              )
+            }
+          : syncIssueMessage("remoteReadFailed", {
+              reason: syncErrorMessage(error)
+            })),
         paths: [],
         local: null,
         versions: []

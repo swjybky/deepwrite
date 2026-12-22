@@ -59,6 +59,13 @@ export default {
   viewAllItems: "View {count} item | View all {count} items",
   noPendingChanges: "No changes to sync. View synced contents in Sync scope.",
   affectedFiles: "Affected files: {files}",
+  replaceCloudCopy: "Replace cloud copy with this device's",
+  replaceCloudConfirm:
+    "Replace the cloud copy of “{title}” with this device's version? Other devices will receive it.",
+  skipOnThisDevice: "Skip on this device",
+  repairFromSourceHelp:
+    "On the computer that has the original, open History & recovery and choose Check and repair cloud.",
+  checkAndRepair: "Check and repair cloud",
   remoteDeletionHelp:
     "This item was deleted remotely. Using remote will also delete it here; using local will keep and upload it.",
   myComputer: "My computer",

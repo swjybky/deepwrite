@@ -71,4 +71,9 @@ test("bulk adoption targets unfinished items once, excluding paused and ordinary
     "book:both",
     "book:failed"
   ]);
+  // A skipped item stops counting as unfinished before the next run clears it.
+  expect(syncPresentation(status).problems.map((issue) => issue.key)).toEqual([
+    "book:both",
+    "book:failed"
+  ]);
 });

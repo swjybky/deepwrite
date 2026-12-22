@@ -1,6 +1,5 @@
 import { gzipSync } from "node:zlib";
 import {
-  checkedSyncItem,
   stableSyncJson,
   syncCommitSchema,
   syncKey,
@@ -18,6 +17,7 @@ import {
   type SyncRuntime,
   type SyncSpace
 } from "@deepwrite/contracts";
+import { checkedRemoteItem } from "./engine/content-store";
 import {
   decodePackStream,
   officialSyncErrorText,
@@ -608,12 +608,7 @@ export class OfficialSyncRemote implements SyncRemotePort {
       completed++;
       this.fileProgress?.(completed, entries.length);
     }
-    return checkedSyncItem({
-      kind: revision.kind,
-      id: revision.id,
-      title: revision.title,
-      files
-    });
+    return checkedRemoteItem(revision, files);
   }
 
   async revision(

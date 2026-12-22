@@ -1,14 +1,29 @@
 import {
+  checkedSyncItem,
   stableSyncJson,
   syncPackSchema,
   type SyncFileRef,
   type SyncItem,
+  type SyncRevision,
   type SyncRuntime,
   type SyncTransport
 } from "@deepwrite/contracts";
 import { syncWorkCheckpoint } from "./work-scheduler";
 
 export class SyncContentIntegrityError extends Error {}
+/** The files arrived intact, but this version cannot read what they hold. */
+export class SyncItemFormatError extends SyncContentIntegrityError {}
+
+export function checkedRemoteItem(
+  { kind, id, title }: SyncRevision,
+  files: Record<string, string>
+): SyncItem {
+  try {
+    return checkedSyncItem({ kind, id, title, files });
+  } catch (cause) {
+    throw new SyncItemFormatError("同步作品格式不兼容。", { cause });
+  }
+}
 
 /** Content-addressed packs of a sync space. */
 export class SyncContentStore {
@@ -33,13 +48,41 @@ export class SyncContentStore {
     if (this.signal?.aborted) throw new Error("同步已取消。");
     const cached = this.contents.get(ref.hash);
     if (cached !== undefined) return cached;
-    let pack = this.packs.get(ref.pack);
+    const pack = await this.pack(spaceId, ref.pack);
+    const content = pack[ref.hash];
+    if (content === undefined || this.runtime.hash(content) !== ref.hash)
+      throw new SyncContentIntegrityError("同步文件校验失败。");
+    this.contents.set(ref.hash, content);
+    return content;
+  }
+
+  /** Reads every referenced pack from the cloud; content cached from this device proves nothing. */
+  async intact(spaceId: string, refs: SyncFileRef[]): Promise<boolean> {
+    for (const ref of refs) {
+      await syncWorkCheckpoint(1, this.signal);
+      try {
+        const content = (await this.pack(spaceId, ref.pack))[ref.hash];
+        if (content === undefined || this.runtime.hash(content) !== ref.hash)
+          return false;
+      } catch (error) {
+        if (error instanceof SyncContentIntegrityError) return false;
+        throw error;
+      }
+    }
+    return true;
+  }
+
+  private async pack(
+    spaceId: string,
+    id: string
+  ): Promise<Record<string, string>> {
+    let pack = this.packs.get(id);
     if (!pack) {
       const text = await this.transport.get(
-        `spaces/${spaceId}/objects/${ref.pack.slice(0, 2)}/${ref.pack}.json`,
+        `spaces/${spaceId}/objects/${id.slice(0, 2)}/${id}.json`,
         this.signal
       );
-      if (!text || this.runtime.hash(text) !== ref.pack)
+      if (!text || this.runtime.hash(text) !== id)
         throw new SyncContentIntegrityError("同步内容不完整或校验失败。");
       try {
         pack = syncPackSchema.parse(JSON.parse(text)).files;
@@ -48,13 +91,9 @@ export class SyncContentStore {
           cause
         });
       }
-      this.packs.set(ref.pack, pack);
+      this.packs.set(id, pack);
     }
-    const content = pack[ref.hash];
-    if (content === undefined || this.runtime.hash(content) !== ref.hash)
-      throw new SyncContentIntegrityError("同步文件校验失败。");
-    this.contents.set(ref.hash, content);
-    return content;
+    return pack;
   }
 
   /** Reuse known hashes; publish each new pack only after a successful read-back. */
@@ -73,9 +112,8 @@ export class SyncContentStore {
       const pack = this.runtime.hash(text);
       const path = `spaces/${spaceId}/objects/${pack.slice(0, 2)}/${pack}.json`;
       const existing = await this.transport.get(path, this.signal);
-      if (existing !== null && this.runtime.hash(existing) !== pack)
-        throw new SyncContentIntegrityError("云端已有内容损坏，未覆盖。");
-      if (existing === null) {
+      // The path names its content, so a copy that differs is damaged and safe to replace.
+      if (existing === null || this.runtime.hash(existing) !== pack) {
         await this.transport.mkdir(
           `spaces/${spaceId}/objects/${pack.slice(0, 2)}`,
           this.signal

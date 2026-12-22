@@ -53,6 +53,12 @@ export default {
   viewAllItems: "查看全部 {count} 项",
   noPendingChanges: "没有待同步的变化。已同步内容可在“同步范围”中查看。",
   affectedFiles: "涉及文件：{files}",
+  replaceCloudCopy: "用本机版本覆盖网盘",
+  replaceCloudConfirm: "用本机的“{title}”覆盖网盘？其他设备会收到本机版本。",
+  skipOnThisDevice: "本机跳过此项",
+  repairFromSourceHelp:
+    "请在有原稿的电脑上打开“历史与恢复”，点“检查并修复网盘”。",
+  checkAndRepair: "检查并修复网盘",
   remoteDeletionHelp:
     "远端版本已删除此项，采用远端会同步删除；采用本地会保留并上传。",
   myComputer: "我的电脑",

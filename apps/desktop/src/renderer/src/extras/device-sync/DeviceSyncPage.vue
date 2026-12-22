@@ -72,6 +72,15 @@ const quotaPercent = computed(() => {
   if (!q || q.limitBytes <= 0) return 0;
   return Math.min(100, Math.round((q.usedBytes / q.limitBytes) * 100));
 });
+/** A skipped item leaves the pending list at once; its saved issue goes with the next run. */
+const openIssues = computed(() => {
+  const skipped = new Set(
+    scope.items.value.filter((item) => !item.included).map((item) => item.key)
+  );
+  return (status.value?.issues ?? []).filter(
+    (issue) => issue.reason !== "first-sync" && !skipped.has(issue.key)
+  );
+});
 const tabs = [
   {
     id: "overview",
@@ -244,12 +253,11 @@ async function restore() {
           "
         />
         <SyncConflictCard
-          v-for="issue in status.issues.filter(
-            (entry) => entry.reason !== 'first-sync'
-          )"
+          v-for="issue in openIssues"
           :key="issue.token || issue.key"
           :issue="issue"
           :pending="pending"
+          @skip="scope.toggle([issue.key], false)"
           @resolve="
             (side) =>
               run({
@@ -359,7 +367,17 @@ async function restore() {
         </div>
       </section>
       <section v-if="tab === 'history'" class="sync-card">
-        <h2>{{ t("historyRecovery") }}</h2>
+        <div class="sync-status-heading">
+          <h2>{{ t("historyRecovery") }}</h2>
+          <button
+            v-if="!isOfficial"
+            class="sync-button secondary"
+            :disabled="pending"
+            @click="run({ operation: 'sync', forceFullSnapshot: true })"
+          >
+            {{ t("checkAndRepair") }}
+          </button>
+        </div>
         <p>{{ t("restoreDescription") }}</p>
         <div
           v-for="entry in status.history"
