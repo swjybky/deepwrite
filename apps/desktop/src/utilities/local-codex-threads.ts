@@ -6,7 +6,8 @@ import type { LocalSdkContext, LocalSdkRun } from "./local-agent-sdk";
 import {
   codexFlags,
   codexMemberDisplayName,
-  restrictedConfig
+  restrictedConfig,
+  UNIDENTIFIED_CODEX_MEMBER
 } from "./local-codex-config";
 import { withCodexServer } from "./local-codex-server";
 
@@ -433,4 +434,69 @@ export async function resolveCodexChildRole(options: {
   }
 
   return matchUniqueMemberFromPrompt(prompt, members)?.nativeName;
+}
+
+/** The agent behind one MCP call. `member` is unset when it is unidentified. */
+export type CodexCaller =
+  "main" | { agentId: string; member: CodexRole | undefined };
+
+export type CodexThreads = ReturnType<typeof createCodexThreads>;
+
+/** Identifies this run's threads for both the event stream and MCP calls. */
+export function createCodexThreads(run: LocalSdkRun, codexHome: string) {
+  let rootThreadId: string | undefined;
+  let announceRoot = () => {};
+  const rootStarted = new Promise<void>((resolve) => {
+    announceRoot = resolve;
+  });
+  // Unidentified children stay as undefined so a later prompt can settle them.
+  const children = new Map<string, string | undefined>();
+
+  const resolveRole = async (
+    childId: string,
+    prompt: string | null,
+    senderThreadId?: string
+  ): Promise<string | undefined> => {
+    const known = children.get(childId);
+    if (known) return known;
+    const nativeName = await resolveCodexChildRole({
+      ctx: run,
+      codexHome,
+      childId,
+      expectedParentIds: new Set(
+        rootThreadId
+          ? [rootThreadId, ...children.keys()]
+          : senderThreadId
+            ? [senderThreadId]
+            : []
+      ),
+      expectedCwd: run.cwd,
+      members: run.members,
+      prompt
+    });
+    children.set(childId, nativeName ?? children.get(childId));
+    return children.get(childId);
+  };
+
+  return {
+    rootStarted(threadId: string) {
+      rootThreadId = threadId;
+      announceRoot();
+    },
+    resolveRole,
+    /** Codex stamps every tools/call with the thread that issued it. */
+    async caller(meta: Record<string, unknown>): Promise<CodexCaller> {
+      if (!run.members.length) return "main";
+      const agentId = stringValue(meta.threadId);
+      if (!agentId)
+        return { agentId: UNIDENTIFIED_CODEX_MEMBER, member: undefined };
+      await rootStarted;
+      if (agentId === rootThreadId) return "main";
+      const nativeName = await resolveRole(agentId, null);
+      return {
+        agentId,
+        member: run.members.find((member) => member.nativeName === nativeName)
+      };
+    }
+  };
 }

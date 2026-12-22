@@ -17,6 +17,7 @@ import {
   runCodex
 } from "./local-codex";
 import {
+  codexMemberToolDenial,
   removeCodexAgentRoles,
   writeCodexAgentRoles
 } from "./local-codex-config";
@@ -111,115 +112,26 @@ it("writes isolated per-run native Codex role overlays and cleans them up", asyn
   expect(empty).toEqual({ overrides: {} });
 });
 
-it("tightens each Codex member's MCP server tools strictly by member.tools tier", async () => {
-  const roles = await writeCodexAgentRoles(
-    ctx.tmp,
-    [
-      {
-        nativeName: "story_design",
-        description: "Story",
-        prompt: "",
-        tools: "full"
-      },
-      {
-        nativeName: "continuity_reviewer",
-        description: "Reviewer",
-        prompt: "",
-        tools: "read"
-      },
-      {
-        nativeName: "world_keeper",
-        description: "掌世者·正文",
-        prompt: "",
-        tools: "none"
-      }
-    ],
-    {
-      serverName: "deepwrite_abc",
-      command: process.execPath,
-      args: ["/tmp/bridge-entry.js"],
-      env: {
-        ELECTRON_RUN_AS_NODE: "1",
-        DEEPWRITE_AG_MCP_SOCKET: "/tmp/dw.sock",
-        DEEPWRITE_AG_MCP_TOKEN_FILE: "/tmp/dw.token"
-      },
-      toolNames: [
-        "list",
-        "read",
-        "search",
-        "edit",
-        "write",
-        "create",
-        "delete",
-        "propose_continuity_commit",
-        "graph_list",
-        "graph_read",
-        "graph_propose_patch",
-        "propose_distilled_experience",
-        "query_book_ranks"
-      ]
-    }
-  );
-  const fullRole = await readFile(
-    String(roles.overrides["agents.story_design.config_file"]),
-    "utf8"
-  );
-  const fullMcpSection = fullRole.split("[mcp_servers.deepwrite_abc]")[1] ?? "";
-  expect(fullRole).toContain(
-    `[mcp_servers.deepwrite_abc]\ncommand = ${JSON.stringify(process.execPath)}\nargs = ["/tmp/bridge-entry.js"]\nrequired = true\nenabled = true\nenabled_tools = ["list", "read", "search", "edit", "write", "create", "delete", "propose_continuity_commit", "graph_list", "graph_read", "query_book_ranks"]`
-  );
-  expect(fullMcpSection).not.toContain("graph_propose_patch");
-  expect(fullMcpSection).not.toContain("propose_distilled_experience");
-
-  const readRole = await readFile(
-    String(roles.overrides["agents.continuity_reviewer.config_file"]),
-    "utf8"
-  );
-  expect(readRole).toContain(
-    `[mcp_servers.deepwrite_abc]\ncommand = ${JSON.stringify(process.execPath)}\nargs = ["/tmp/bridge-entry.js"]\nrequired = true\nenabled = true\nenabled_tools = ["list", "read", "search", "graph_list", "graph_read", "query_book_ranks"]`
-  );
-  expect(readRole).not.toContain('"edit"');
-  expect(readRole).not.toContain('"write"');
-  expect(readRole).not.toContain('"create"');
-  expect(readRole).not.toContain('"delete"');
-  expect(readRole).not.toContain("propose_continuity_commit");
-
-  const noneRole = await readFile(
-    String(roles.overrides["agents.world_keeper.config_file"]),
-    "utf8"
-  );
-  expect(noneRole).toContain(
-    `[mcp_servers.deepwrite_abc]\ncommand = ${JSON.stringify(process.execPath)}\nargs = ["/tmp/bridge-entry.js"]\nenabled = false\nrequired = false\nenabled_tools = []`
-  );
-  await removeCodexAgentRoles(roles.directory);
-
-  const readOnlyWithoutReadTools = await writeCodexAgentRoles(
-    ctx.tmp,
-    [
-      {
-        nativeName: "review_empty",
-        description: "Reviewer",
-        prompt: "",
-        tools: "read"
-      }
-    ],
-    {
-      serverName: "deepwrite_empty",
-      command: process.execPath,
-      args: ["/tmp/bridge-entry.js"],
-      toolNames: ["edit", "delete"]
-    }
-  );
-  const disabledReadRole = await readFile(
-    String(
-      readOnlyWithoutReadTools.overrides["agents.review_empty.config_file"]
-    ),
-    "utf8"
-  );
-  expect(disabledReadRole).toContain(
-    `[mcp_servers.deepwrite_empty]\ncommand = ${JSON.stringify(process.execPath)}\nargs = ["/tmp/bridge-entry.js"]\nenabled = false\nrequired = false\nenabled_tools = []`
-  );
-  await removeCodexAgentRoles(readOnlyWithoutReadTools.directory);
+it("limits each member's DeepWrite tools by tier and gives unidentified callers read access only", () => {
+  const member = (tools: LocalSdkRun["members"][number]["tools"]) => ({
+    nativeName: "entry-1",
+    description: "连续性审校 — 检查矛盾",
+    prompt: "",
+    tools
+  });
+  const allowed = (caller: ReturnType<typeof member> | undefined) =>
+    ["read", "graph_read", "edit", "propose_continuity_commit"].filter(
+      (tool) => !codexMemberToolDenial(caller, tool)
+    );
+  expect(allowed(member("full"))).toEqual([
+    "read",
+    "graph_read",
+    "edit",
+    "propose_continuity_commit"
+  ]);
+  expect(allowed(member("read"))).toEqual(["read", "graph_read"]);
+  expect(allowed(member("none"))).toEqual([]);
+  expect(allowed(undefined)).toEqual(["read", "graph_read"]);
 });
 
 it("projects native Codex child lifecycle into the DeepWrite callbacks", async () => {
@@ -489,6 +401,33 @@ it("tracks follow-up tasks on the same Codex child thread as a new round without
   expect(completed).toEqual([
     "child-reused-1:completed:第一轮回复",
     "child-reused-1#2:completed:第二轮真实回复"
+  ]);
+});
+
+it("does not accept the reply a member gave before a follow-up as its delivery", async () => {
+  const request = await run("native-subagent-settled-before-followup");
+  request.members = [
+    {
+      nativeName: "story_design",
+      description: "Story design",
+      prompt: "Design the story",
+      tools: "read"
+    }
+  ];
+  const log: string[] = [];
+  request.memberStarted = (id, _nativeName, task) =>
+    log.push(`start ${id}: ${task}`);
+  request.memberTaskUpdated = (id, task) => log.push(`task ${id}: ${task}`);
+  request.memberMessage = (id, delta) => log.push(`message ${id}: ${delta}`);
+  request.memberCompleted = (id, summary, status) =>
+    log.push(`${status} ${id}: ${summary}`);
+  await runCodex(request);
+  expect(log).toEqual([
+    "start child-idle-1: story_design 等待原文",
+    "task child-idle-1: story_design 等待原文\n\n补充指令：这是原文",
+    "message child-idle-1: 好的，等你发来原文",
+    "message child-idle-1: 发现两处矛盾",
+    "completed child-idle-1: 发现两处矛盾"
   ]);
 });
 
@@ -925,7 +864,7 @@ it("allows dependent writes and completes the turn once the explicitly #mentione
   );
 });
 
-it("blocks writes before spawning a full-tool #mentioned member, allows child writes while running, and verifies completion", async () => {
+it("blocks main-agent writes until a full-tool #mentioned member completes, while allowing that member's own writes", async () => {
   const request = await run("mention-full-member-write");
   request.tools = [
     { name: "read", description: "Read", inputSchema: { type: "object" } },
@@ -943,12 +882,21 @@ it("blocks writes before spawning a full-tool #mentioned member, allows child wr
   request.userPrompt = "请 #剧情写手 修改第91章";
 
   await runCodex(request);
-  const { blockedBeforeSpawn, allowedDuringChild } = JSON.parse(
+  const calls = JSON.parse(
     await readFile(join(codexHome, "full-write.json"), "utf8")
   );
-  expect(blockedBeforeSpawn.content[0].text).toContain("Write blocked");
-  expect(allowedDuringChild.content[0].text).toBe("fixture");
+  expect(calls.blockedBeforeSpawn.content[0].text).toContain("Write blocked");
+  expect(calls.allowedDuringChild.content[0].text).toBe("fixture");
+  expect(calls.blockedDuringChild.content[0].text).toContain("Write blocked");
+  expect(calls.blockedUnidentified.content[0].text).toContain(
+    "could not verify"
+  );
   expect(request.call).toHaveBeenCalledTimes(2);
+  expect(request.call).toHaveBeenLastCalledWith(
+    "edit",
+    { id: "chapter-91", content: "child direct write" },
+    { agentId: "child-writer" }
+  );
 });
 
 it("rejects generic unidentified subagents, failed/unfinished required children, and accepts successful retries", async () => {

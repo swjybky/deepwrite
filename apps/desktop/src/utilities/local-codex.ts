@@ -15,6 +15,7 @@ import {
   codexBridgeConfig,
   codexFlags,
   codexMemberDisplayName,
+  codexMemberToolDenial,
   formatCodexMemberMapping,
   formatCodexRequiredDelegations,
   isReadOnlyCodexTool,
@@ -30,8 +31,9 @@ import {
 } from "./local-codex-probe";
 import { CodexProbeError } from "./local-codex-server";
 import {
-  resolveCodexChildRole,
-  resolveExplicitCodexMembers
+  createCodexThreads,
+  resolveExplicitCodexMembers,
+  type CodexThreads
 } from "./local-codex-threads";
 
 type CodexRole = LocalSdkRun["members"][number];
@@ -56,32 +58,9 @@ export class CodexTeamDelegationError extends Error {
   }
 }
 
-interface CodexDelegationTracker {
-  readonly requiredMembers: readonly CodexRole[];
-  markChildRunning(childId: string, nativeName: string): void;
-  markChildRoleResolved(childId: string, nativeName: string): void;
-  markChildFinished(
-    childId: string,
-    nativeName: string,
-    status: "completed" | "error" | "aborted"
-  ): void;
-  blockedWriteReason(toolName: string): string | undefined;
-  missingRequiredMembers(): { displayName: string; nativeName: string }[];
-}
-
-function createCodexDelegationTracker(
-  members: readonly CodexRole[],
-  requiredMembers: readonly CodexRole[]
-): CodexDelegationTracker {
-  const memberTools = new Map(
-    members.map((member) => [member.nativeName, member.tools])
-  );
-  const hasAnyFullToolMember = members.some(
-    (member) => member.tools === "full"
-  );
-  const runningChildren = new Map<string, string>();
+/** Tracks which #mentioned members have delivered a completed result. */
+function createCodexDelegationTracker(requiredMembers: readonly CodexRole[]) {
   const completedRoles = new Set<string>();
-
   const missingRequiredMembers = () =>
     requiredMembers
       .filter((member) => !completedRoles.has(member.nativeName))
@@ -91,34 +70,14 @@ function createCodexDelegationTracker(
       }));
 
   return {
-    requiredMembers,
-    markChildRunning(childId, nativeName) {
-      runningChildren.set(childId, nativeName);
+    memberCompleted(nativeName: string) {
+      completedRoles.add(nativeName);
     },
-    markChildRoleResolved(childId, nativeName) {
-      if (runningChildren.has(childId)) {
-        runningChildren.set(childId, nativeName);
-      }
-    },
-    markChildFinished(childId, nativeName, status) {
-      runningChildren.delete(childId);
-      if (status === "completed" && nativeName !== UNIDENTIFIED_CODEX_MEMBER) {
-        completedRoles.add(nativeName);
-      }
-    },
-    blockedWriteReason(toolName) {
-      if (!requiredMembers.length || isReadOnlyCodexTool(toolName)) {
-        return undefined;
-      }
+    /** Applies to the main agent only. Members follow their own tool access. */
+    blockedWriteReason(toolName: string): string | undefined {
+      if (isReadOnlyCodexTool(toolName)) return undefined;
       const missing = missingRequiredMembers();
       if (!missing.length) return undefined;
-      const hasActiveFullToolChild = [...runningChildren.values()].some(
-        (nativeName) =>
-          nativeName === UNIDENTIFIED_CODEX_MEMBER
-            ? hasAnyFullToolMember
-            : memberTools.get(nativeName) === "full"
-      );
-      if (hasActiveFullToolChild) return undefined;
       const list = missing
         .map(
           (item) =>
@@ -157,7 +116,6 @@ interface TrackedCodexChild {
   appliedPromptCallIds: Set<string>;
   lastMessage: string | undefined;
   previousRoundMessage: string | undefined;
-  awaitingFollowupStart: boolean;
 }
 
 const FOLLOWUP_DISPATCH_TOOLS = new Set<CollabToolCallItem["tool"]>([
@@ -177,13 +135,12 @@ function appendFollowupTaskPrompt(current: string, incoming: string): string {
 
 async function consumeCodexEvents(
   run: LocalSdkRun,
-  codexHome: string,
+  threads: CodexThreads,
   server: string,
   events: AsyncIterable<ThreadEvent>,
-  delegation: CodexDelegationTracker
+  delegation: ReturnType<typeof createCodexDelegationTracker>
 ) {
   let completed = false;
-  let rootThreadId: string | undefined;
   const pending = new Set<string>();
   const messages = new Set<string>();
   const promptsByCallId = new Map<string, string>();
@@ -203,15 +160,15 @@ async function consumeCodexEvents(
     return message || undefined;
   };
 
-  const expectedParentsFor = (senderThreadId: string | undefined) => {
-    const parents = new Set<string>();
-    if (rootThreadId) {
-      parents.add(rootThreadId);
-      for (const childId of subagents.keys()) parents.add(childId);
-    } else if (senderThreadId) {
-      parents.add(senderThreadId);
-    }
-    return parents;
+  const finishChild = (
+    tracked: TrackedCodexChild,
+    finalStatus: "completed" | "error" | "aborted",
+    summary: string
+  ) => {
+    tracked.status = finalStatus;
+    if (finalStatus === "completed")
+      delegation.memberCompleted(tracked.nativeName);
+    run.memberCompleted?.(tracked.runId, summary, finalStatus);
   };
 
   const syncSubagents = async (item: CollabToolCallItem) => {
@@ -230,16 +187,12 @@ async function consumeCodexEvents(
       let tracked = subagents.get(childId);
       let startedNow = false;
       if (!tracked) {
-        const resolvedRole = await resolveCodexChildRole({
-          ctx: run,
-          codexHome,
-          childId,
-          expectedParentIds: expectedParentsFor(item.sender_thread_id),
-          expectedCwd: run.cwd,
-          members: run.members,
-          prompt: prompt || null
-        });
-        const nativeName = resolvedRole ?? UNIDENTIFIED_CODEX_MEMBER;
+        const nativeName =
+          (await threads.resolveRole(
+            childId,
+            prompt || null,
+            item.sender_thread_id
+          )) ?? UNIDENTIFIED_CODEX_MEMBER;
         tracked = {
           nativeName,
           runId: childId,
@@ -248,12 +201,10 @@ async function consumeCodexEvents(
           taskPrompt: prompt,
           appliedPromptCallIds: new Set(prompt ? [item.id] : []),
           lastMessage: undefined,
-          previousRoundMessage: undefined,
-          awaitingFollowupStart: false
+          previousRoundMessage: undefined
         };
         subagents.set(childId, tracked);
         startedNow = true;
-        delegation.markChildRunning(childId, nativeName);
         run.memberStarted?.(tracked.runId, nativeName, prompt);
       } else if (
         tracked.status !== "running" &&
@@ -264,15 +215,11 @@ async function consumeCodexEvents(
               (Boolean(message) && message !== tracked.lastMessage))))
       ) {
         if (tracked.nativeName === UNIDENTIFIED_CODEX_MEMBER) {
-          const resolvedRole = await resolveCodexChildRole({
-            ctx: run,
-            codexHome,
+          const resolvedRole = await threads.resolveRole(
             childId,
-            expectedParentIds: expectedParentsFor(item.sender_thread_id),
-            expectedCwd: run.cwd,
-            members: run.members,
-            prompt: prompt || null
-          });
+            prompt || null,
+            item.sender_thread_id
+          );
           if (resolvedRole) tracked.nativeName = resolvedRole;
         }
         tracked.round += 1;
@@ -282,9 +229,7 @@ async function consumeCodexEvents(
         tracked.previousRoundMessage = tracked.lastMessage;
         tracked.lastMessage = undefined;
         tracked.status = "running";
-        tracked.awaitingFollowupStart = isFollowup;
         startedNow = true;
-        delegation.markChildRunning(childId, tracked.nativeName);
         run.memberStarted?.(tracked.runId, tracked.nativeName, prompt);
       }
 
@@ -315,19 +260,14 @@ async function consumeCodexEvents(
         tracked.nativeName === UNIDENTIFIED_CODEX_MEMBER &&
         (taskUpdated || item.status === "completed" || item.tool === "wait")
       ) {
-        const resolvedRole = await resolveCodexChildRole({
-          ctx: run,
-          codexHome,
+        const resolvedRole = await threads.resolveRole(
           childId,
-          expectedParentIds: expectedParentsFor(item.sender_thread_id),
-          expectedCwd: run.cwd,
-          members: run.members,
-          prompt: tracked.taskPrompt || prompt || null
-        });
+          tracked.taskPrompt || prompt || null,
+          item.sender_thread_id
+        );
         if (resolvedRole) {
           tracked.nativeName = resolvedRole;
           roleResolved = true;
-          delegation.markChildRoleResolved(childId, resolvedRole);
         }
       }
 
@@ -339,35 +279,23 @@ async function consumeCodexEvents(
         );
       }
 
-      if (rawStateStatus === "running" || rawStateStatus === "pending_init") {
-        tracked.awaitingFollowupStart = false;
-      }
-
-      // During a follow-up dispatch call, Codex may briefly snapshot the child's
-      // completed status and reply from the previous round before the new turn starts.
-      const staleFollowupSnapshot =
-        isFollowup &&
-        tracked.awaitingFollowupStart &&
-        childStatus === "completed" &&
-        (item.status === "in_progress" ||
-          !message ||
-          message === tracked.previousRoundMessage);
-      if (staleFollowupSnapshot) continue;
-
-      if (message && message !== tracked.lastMessage) {
+      // A dispatch call reports the child as it was before the new input
+      // starts a turn, so a settled status there belongs to the earlier round.
+      const beforeFollowup = isFollowup && !failedCall;
+      if (
+        message &&
+        message !== tracked.lastMessage &&
+        !(beforeFollowup && message === tracked.previousRoundMessage)
+      ) {
         tracked.lastMessage = message;
         run.memberMessage?.(tracked.runId, message);
       }
+      if (beforeFollowup) continue;
       if (childStatus || failedCall) {
-        const finalStatus =
-          childStatus ?? (item.status === "interrupted" ? "aborted" : "error");
-        tracked.status = finalStatus;
-        tracked.awaitingFollowupStart = false;
-        delegation.markChildFinished(childId, tracked.nativeName, finalStatus);
-        run.memberCompleted?.(
-          tracked.runId,
-          message || (failedCall ? "Codex 子智能体调用失败。" : ""),
-          finalStatus
+        finishChild(
+          tracked,
+          childStatus ?? (item.status === "interrupted" ? "aborted" : "error"),
+          message || (failedCall ? "Codex 子智能体调用失败。" : "")
         );
       }
     }
@@ -382,21 +310,12 @@ async function consumeCodexEvents(
         : item.id;
     const tracked = subagents.get(threadId);
     if (!tracked || tracked.status !== "running") return;
-    if (item.kind === "interacted") {
-      tracked.awaitingFollowupStart = false;
-      return;
-    }
-    if (item.kind === "completed" || item.kind === "interrupted") {
-      const finalStatus = item.kind === "completed" ? "completed" : "aborted";
-      tracked.status = finalStatus;
-      tracked.awaitingFollowupStart = false;
-      delegation.markChildFinished(threadId, tracked.nativeName, finalStatus);
-      run.memberCompleted?.(
-        tracked.runId,
-        tracked.lastMessage ?? "",
-        finalStatus
+    if (item.kind === "completed" || item.kind === "interrupted")
+      finishChild(
+        tracked,
+        item.kind === "completed" ? "completed" : "aborted",
+        tracked.lastMessage ?? ""
       );
-    }
   };
 
   try {
@@ -404,7 +323,7 @@ async function consumeCodexEvents(
       run.signal.throwIfAborted();
       switch (event.type) {
         case "thread.started":
-          rootThreadId = event.thread_id;
+          threads.rootStarted(event.thread_id);
           break;
         case "turn.started":
           break;
@@ -463,7 +382,7 @@ async function consumeCodexEvents(
     }
   } finally {
     const turnFailed = !completed || pending.size > 0;
-    for (const [childId, tracked] of subagents.entries()) {
+    for (const tracked of subagents.values()) {
       if (tracked.status !== "running") continue;
       const finalStatus = run.signal.aborted
         ? "aborted"
@@ -475,9 +394,7 @@ async function consumeCodexEvents(
         : turnFailed
           ? tracked.lastMessage || "Codex 本轮运行异常中断，子成员未完成。"
           : tracked.lastMessage || "Codex 主智能体在子成员完成前结束了本轮。";
-      tracked.status = finalStatus;
-      delegation.markChildFinished(childId, tracked.nativeName, finalStatus);
-      run.memberCompleted?.(tracked.runId, summary, finalStatus);
+      finishChild(tracked, finalStatus, summary);
     }
   }
   if (!completed || pending.size) throw new Error("Incomplete Codex turn.");
@@ -512,42 +429,32 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
       run.userPrompt ?? run.prompt,
       run.members
     );
-    const delegation = createCodexDelegationTracker(
-      run.members,
-      requiredMembers
-    );
+    const delegation = createCodexDelegationTracker(requiredMembers);
+    const threads = createCodexThreads(run, run.env.CODEX_HOME);
     const serverName = `deepwrite_${randomBytes(8).toString("hex")}`;
     if (run.tools.length) {
       bridge = await openAntigravityMcp({
         tmp: run.tmp,
         tools: run.tools,
         signal: controller.signal,
-        call: async (name, args) => {
+        call: async (name, args, meta) => {
+          const caller = await threads.caller(meta);
           if (!accepting || run.signal.aborted)
             throw new Error("Inactive DeepWrite tool.");
-          const blocked = delegation.blockedWriteReason(name);
+          const blocked =
+            caller === "main"
+              ? delegation.blockedWriteReason(name)
+              : codexMemberToolDenial(caller.member, name);
           if (blocked) return mcpText(blocked, false);
-          return run.call(name, args, "main");
+          return run.call(
+            name,
+            args,
+            caller === "main" ? caller : { agentId: caller.agentId }
+          );
         }
       });
     }
-    const roles = await writeCodexAgentRoles(
-      run.tmp,
-      run.members,
-      bridge
-        ? {
-            serverName,
-            toolNames: run.tools.map((tool) => tool.name),
-            command: run.bridgeCommand,
-            args: [run.bridgeEntry],
-            env: {
-              ELECTRON_RUN_AS_NODE: "1",
-              DEEPWRITE_AG_MCP_SOCKET: bridge.endpoint,
-              DEEPWRITE_AG_MCP_TOKEN_FILE: bridge.tokenFile
-            }
-          }
-        : undefined
-    );
+    const roles = await writeCodexAgentRoles(run.tmp, run.members);
     rolesDirectory = roles.directory;
     catalog = await writeCodexCatalog(run.tmp, model, {
       hasTeamMembers: run.members.length > 0
@@ -587,13 +494,7 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
         .join("\n\n"),
       { signal: controller.signal }
     );
-    await consumeCodexEvents(
-      run,
-      run.env.CODEX_HOME,
-      serverName,
-      events,
-      delegation
-    );
+    await consumeCodexEvents(run, threads, serverName, events, delegation);
     run.signal.throwIfAborted();
     const missing = delegation.missingRequiredMembers();
     if (missing.length) throw new CodexTeamDelegationError(missing);

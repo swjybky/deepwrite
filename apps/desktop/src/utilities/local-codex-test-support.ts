@@ -23,6 +23,8 @@ for (const [index, arg] of args.entries()) {
   target[leaf] = JSON.parse(value.slice(value.indexOf("=") + 1));
 }
 
+const rootThread = "root-thread";
+
 function send(object: object) {
   process.stdout.write(JSON.stringify(object) + "\n");
 }
@@ -191,7 +193,8 @@ async function callBridge(name: string, bridge: Bridge, execCwd: string) {
       rpcId: number,
       callId: string,
       toolName: string,
-      toolArgs: object
+      toolArgs: object,
+      threadId = rootThread
     ) => {
       const item = {
         type: "mcp_tool_call",
@@ -201,6 +204,7 @@ async function callBridge(name: string, bridge: Bridge, execCwd: string) {
       };
       send({ type: "item.started", item: { ...item, status: "in_progress" } });
       const result = await request(rpcId, "tools/call", {
+        _meta: { threadId },
         name: toolName,
         arguments: toolArgs
       });
@@ -227,8 +231,6 @@ async function callBridge(name: string, bridge: Bridge, execCwd: string) {
         id: "chapter-91",
         content: "too early"
       });
-      const rootThread = "root-thread-recover";
-      send({ type: "thread.started", thread_id: rootThread });
       const sessionDir = join(home, "sessions", "2026", "12", "22");
       mkdirSync(sessionDir, { recursive: true });
       writeFileSync(
@@ -301,8 +303,6 @@ async function callBridge(name: string, bridge: Bridge, execCwd: string) {
         id: "chapter-91",
         content: "before spawn"
       });
-      const rootThread = "root-thread-full";
-      send({ type: "thread.started", thread_id: rootThread });
       const sessionDir = join(home, "sessions", "2026", "12", "22");
       mkdirSync(sessionDir, { recursive: true });
       writeFileSync(
@@ -341,10 +341,24 @@ async function callBridge(name: string, bridge: Bridge, execCwd: string) {
         }
       });
       await new Promise((resolve) => setTimeout(resolve, 40));
-      const allowedDuringChild = await callTool(6, "tc-edit-child", "edit", {
+      const allowedDuringChild = await callTool(
+        6,
+        "tc-edit-child",
+        "edit",
+        { id: "chapter-91", content: "child direct write" },
+        "child-writer"
+      );
+      const blockedDuringChild = await callTool(7, "tc-edit-during", "edit", {
         id: "chapter-91",
-        content: "child direct write"
+        content: "parent write while the child runs"
       });
+      const blockedUnidentified = await callTool(
+        8,
+        "tc-edit-unknown",
+        "edit",
+        { id: "chapter-91", content: "unknown thread" },
+        "child-unknown"
+      );
       send({
         type: "item.completed",
         item: {
@@ -362,7 +376,12 @@ async function callBridge(name: string, bridge: Bridge, execCwd: string) {
       });
       writeFileSync(
         join(home, "full-write.json"),
-        JSON.stringify({ blockedBeforeSpawn, allowedDuringChild })
+        JSON.stringify({
+          blockedBeforeSpawn,
+          allowedDuringChild,
+          blockedDuringChild,
+          blockedUnidentified
+        })
       );
     }
   } finally {
@@ -387,6 +406,7 @@ async function execute() {
     string,
     Bridge & { enabled: boolean }
   >;
+  send({ type: "thread.started", thread_id: rootThread });
   const servers = Object.entries(mcp).filter(([, server]) => server.enabled);
   assert.equal(servers.length, scenario === "no-tools" ? 0 : 1);
   if (servers[0]) await callBridge(...servers[0], execCwd);
@@ -397,7 +417,7 @@ async function execute() {
         type: "collab_tool_call",
         id: "unid-1",
         tool: "spawn_agent",
-        sender_thread_id: "root-thread",
+        sender_thread_id: rootThread,
         receiver_thread_ids: ["child-generic"],
         prompt: "帮我检查一下",
         agents_states: {
@@ -408,8 +428,6 @@ async function execute() {
     });
   }
   if (scenario === "mention-retry-succeeds") {
-    const rootThread = "root-thread-retry";
-    send({ type: "thread.started", thread_id: rootThread });
     const sessionDir = join(home, "sessions", "2026", "12", "22");
     mkdirSync(sessionDir, { recursive: true });
     for (const childId of ["child-try-1", "child-try-2"]) {
@@ -471,7 +489,7 @@ async function execute() {
       type: "collab_tool_call",
       id: "collab-spawn",
       tool: "spawn_agent",
-      sender_thread_id: "root-thread",
+      sender_thread_id: rootThread,
       receiver_thread_ids: [child],
       prompt: "story_design task",
       agents_states: {
@@ -497,8 +515,6 @@ async function execute() {
     });
   }
   if (scenario === "native-subagent-chinese-roles") {
-    const rootThread = "root-thread-zh";
-    send({ type: "thread.started", thread_id: rootThread });
     writeFileSync(join(home, "state_5.sqlite"), "");
     writeFileSync(
       join(home, "threads-fixture.json"),
@@ -602,8 +618,6 @@ async function execute() {
     });
   }
   if (scenario === "native-subagent-unverified-role") {
-    const rootThread = "root-thread-unverified";
-    send({ type: "thread.started", thread_id: rootThread });
     writeFileSync(join(home, "state_5.sqlite"), "");
     writeFileSync(
       join(home, "threads-fixture.json"),
@@ -663,8 +677,6 @@ async function execute() {
     }
   }
   if (scenario === "native-subagent-default-role-prompt") {
-    const rootThread = "root-thread-default-role";
-    send({ type: "thread.started", thread_id: rootThread });
     writeFileSync(join(home, "state_5.sqlite"), "");
     writeFileSync(
       join(home, "threads-fixture.json"),
@@ -766,7 +778,7 @@ async function execute() {
         type: "collab_tool_call",
         id: "f1",
         tool: "spawn_agent",
-        sender_thread_id: "root-thread",
+        sender_thread_id: rootThread,
         receiver_thread_ids: [child],
         prompt: "story_design task",
         agents_states: { [child]: { status: "running", message: null } },
@@ -779,7 +791,7 @@ async function execute() {
         type: "collab_tool_call",
         id: "f2",
         tool: "send_message",
-        sender_thread_id: "root-thread",
+        sender_thread_id: rootThread,
         receiver_thread_ids: [child],
         prompt: "补充指令：把结尾改紧凑",
         agents_states: { [child]: { status: "running", message: null } },
@@ -792,7 +804,7 @@ async function execute() {
         type: "collab_tool_call",
         id: "f2",
         tool: "send_message",
-        sender_thread_id: "root-thread",
+        sender_thread_id: rootThread,
         receiver_thread_ids: [child],
         prompt: "补充指令：把结尾改紧凑",
         agents_states: { [child]: { status: "running", message: null } },
@@ -805,7 +817,7 @@ async function execute() {
         type: "collab_tool_call",
         id: "f3",
         tool: "followup_task",
-        sender_thread_id: "root-thread",
+        sender_thread_id: rootThread,
         receiver_thread_ids: [child],
         prompt: "第二条补充指令",
         agents_states: { [child]: { status: "running", message: null } },
@@ -818,7 +830,7 @@ async function execute() {
         type: "collab_tool_call",
         id: "f4",
         tool: "wait",
-        sender_thread_id: "root-thread",
+        sender_thread_id: rootThread,
         receiver_thread_ids: [child],
         prompt: null,
         agents_states: {
@@ -838,7 +850,7 @@ async function execute() {
         type: "collab_tool_call",
         id: "sp-a",
         tool: "spawn_agent",
-        sender_thread_id: "root-thread",
+        sender_thread_id: rootThread,
         receiver_thread_ids: [],
         prompt: "story_design 第一轮来自 started 的提示词",
         agents_states: {},
@@ -851,7 +863,7 @@ async function execute() {
         type: "collab_tool_call",
         id: "sp-a",
         tool: "spawn_agent",
-        sender_thread_id: "root-thread",
+        sender_thread_id: rootThread,
         receiver_thread_ids: [childA],
         prompt: null,
         agents_states: { [childA]: { status: "completed", message: "结果A" } },
@@ -865,7 +877,7 @@ async function execute() {
         type: "collab_tool_call",
         id: "sp-b",
         tool: "spawn_agent",
-        sender_thread_id: "root-thread",
+        sender_thread_id: rootThread,
         receiver_thread_ids: [childB],
         prompt: null,
         agents_states: { [childB]: { status: "running", message: null } },
@@ -878,7 +890,7 @@ async function execute() {
         type: "collab_tool_call",
         id: "sp-b",
         tool: "spawn_agent",
-        sender_thread_id: "root-thread",
+        sender_thread_id: rootThread,
         receiver_thread_ids: [childB],
         prompt: "story_design 补齐后的任务提示词",
         agents_states: { [childB]: { status: "completed", message: "结果B" } },
@@ -894,7 +906,7 @@ async function execute() {
         type: "collab_tool_call",
         id: "unfin-1",
         tool: "spawn_agent",
-        sender_thread_id: "root-thread",
+        sender_thread_id: rootThread,
         receiver_thread_ids: [child],
         prompt: "story_design task",
         agents_states: { [child]: { status: "running", message: null } },
@@ -910,7 +922,7 @@ async function execute() {
         type: "collab_tool_call",
         id: "r1-spawn",
         tool: "spawn_agent",
-        sender_thread_id: "root-thread",
+        sender_thread_id: rootThread,
         receiver_thread_ids: [child],
         prompt: "story_design 第一轮任务",
         agents_states: { [child]: { status: "running", message: null } },
@@ -923,7 +935,7 @@ async function execute() {
         type: "collab_tool_call",
         id: "r1-wait",
         tool: "wait",
-        sender_thread_id: "root-thread",
+        sender_thread_id: rootThread,
         receiver_thread_ids: [child],
         prompt: null,
         agents_states: {
@@ -939,7 +951,7 @@ async function execute() {
         type: "collab_tool_call",
         id: "r2-followup",
         tool: "followup_task",
-        sender_thread_id: "root-thread",
+        sender_thread_id: rootThread,
         receiver_thread_ids: [child],
         prompt: "第二轮追加任务",
         agents_states: {
@@ -954,7 +966,7 @@ async function execute() {
         type: "collab_tool_call",
         id: "r2-followup",
         tool: "followup_task",
-        sender_thread_id: "root-thread",
+        sender_thread_id: rootThread,
         receiver_thread_ids: [child],
         prompt: "第二轮追加任务",
         agents_states: { [child]: { status: "running", message: null } },
@@ -967,7 +979,7 @@ async function execute() {
         type: "collab_tool_call",
         id: "r2-wait",
         tool: "wait",
-        sender_thread_id: "root-thread",
+        sender_thread_id: rootThread,
         receiver_thread_ids: [child],
         prompt: null,
         agents_states: {
@@ -976,6 +988,32 @@ async function execute() {
         status: "completed"
       }
     });
+  }
+  if (scenario === "native-subagent-settled-before-followup") {
+    const child = "child-idle-1";
+    const collab = (tool: string, prompt: string | null, state: object) =>
+      send({
+        type: "item.completed",
+        item: {
+          type: "collab_tool_call",
+          id: tool,
+          tool,
+          sender_thread_id: rootThread,
+          receiver_thread_ids: [child],
+          prompt,
+          agents_states: { [child]: state },
+          status: "completed"
+        }
+      });
+    collab("spawn_agent", "story_design 等待原文", {
+      status: "pending_init",
+      message: null
+    });
+    collab("send_input", "这是原文", {
+      status: "completed",
+      message: "好的，等你发来原文"
+    });
+    collab("wait", null, { status: "completed", message: "发现两处矛盾" });
   }
   if (scenario === "concurrent-roles") {
     const agents = (config.agents ?? {}) as Record<

@@ -221,7 +221,7 @@ it.each(["request-approval", "auto-approve"] as const)(
         toolCallId,
         args
       );
-      response = await call("delete", args);
+      response = await call("delete", args, {});
       return { stopReason: "end_turn" };
     });
     const events = await f.run({ writeApprovalMode });
@@ -272,7 +272,7 @@ it.each(["request-approval", "auto-approve"] as const)(
         expect(
           await permit(connection, `mcp_deepwrite_${name}`, "other", id, args)
         ).toEqual({ outcome: { outcome: "selected", optionId: "allow" } });
-        results.push(await call(name, args));
+        results.push(await call(name, args, {}));
       };
       const target = { id: "chapter_one", document: "body" };
       await invoke("read", "first-read", target);

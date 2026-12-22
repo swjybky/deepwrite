@@ -1,10 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { lstat, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  isMainAgentOnlyToolName,
-  MAIN_AGENT_ONLY_TOOL_NAMES
-} from "@deepwrite/contracts";
+import { MAIN_AGENT_ONLY_TOOL_NAMES } from "@deepwrite/contracts";
 import { record } from "./antigravity-permission";
 import type {
   LocalAgentProbe,
@@ -89,10 +86,6 @@ const reservedAgentKeys = new Set([
   UNIDENTIFIED_CODEX_MEMBER
 ]);
 
-function tomlString(value: string) {
-  return JSON.stringify(value);
-}
-
 export function codexMemberDisplayName(member: CodexRole) {
   const display = member.description.split(" — ")[0]?.trim();
   return display || member.nativeName;
@@ -123,6 +116,24 @@ export function isReadOnlyCodexTool(name: string): boolean {
   return READ_ONLY_CODEX_TOOLS.has(name);
 }
 
+/**
+ * Codex ignores MCP restrictions in role files and offers every member the
+ * main agent's tools, so the host refuses calls beyond the member's tier.
+ * An unidentified caller gets read access only.
+ */
+export function codexMemberToolDenial(
+  member: CodexRole | undefined,
+  toolName: string
+): string | undefined {
+  if (member?.tools === "full") return undefined;
+  if (member?.tools === "none")
+    return `Tool blocked: ${JSON.stringify(codexMemberDisplayName(member))} works without DeepWrite tools. Return your result to the parent agent instead.`;
+  if (isReadOnlyCodexTool(toolName)) return undefined;
+  return member
+    ? `Write blocked: ${JSON.stringify(codexMemberDisplayName(member))} has read-only DeepWrite access. Return your result to the parent agent instead.`
+    : "Write blocked: DeepWrite could not verify which team member made this call. Return your result to the parent agent instead.";
+}
+
 export function formatCodexRequiredDelegations(
   requiredMembers: readonly CodexRole[]
 ) {
@@ -137,72 +148,7 @@ export function formatCodexRequiredDelegations(
   ].join("\n");
 }
 
-export interface CodexRoleBridge {
-  serverName: string;
-  toolNames: readonly string[];
-  command: string;
-  args: readonly string[];
-  env?: Readonly<Record<string, string>> | undefined;
-}
-
-function disabledMemberBridgeConfig(bridge: CodexRoleBridge) {
-  return [
-    "",
-    `[mcp_servers.${bridge.serverName}]`,
-    `command = ${tomlString(bridge.command)}`,
-    `args = [${bridge.args.map(tomlString).join(", ")}]`,
-    "enabled = false",
-    "required = false",
-    "enabled_tools = []",
-    ""
-  ].join("\n");
-}
-
-// Codex deserializes each role's config_file as a standalone ConfigToml, so any
-// [mcp_servers.<name>] override must include the stdio transport (command/args)
-// or codex_agent_roles::loader drops the role with `invalid transport`.
-function memberBridgeConfig(
-  member: CodexRole,
-  bridge: CodexRoleBridge | undefined
-) {
-  if (!bridge) return "";
-  if (member.tools === "none") return disabledMemberBridgeConfig(bridge);
-  const tools =
-    member.tools === "read"
-      ? bridge.toolNames.filter(
-          (name) => isReadOnlyCodexTool(name) && !isMainAgentOnlyToolName(name)
-        )
-      : bridge.toolNames.filter((name) => !isMainAgentOnlyToolName(name));
-  if (!tools.length) return disabledMemberBridgeConfig(bridge);
-  const lines = [
-    "",
-    `[mcp_servers.${bridge.serverName}]`,
-    `command = ${tomlString(bridge.command)}`,
-    `args = [${bridge.args.map(tomlString).join(", ")}]`,
-    "required = true",
-    "enabled = true",
-    `enabled_tools = [${tools.map(tomlString).join(", ")}]`,
-    "tool_timeout_sec = 90"
-  ];
-  const envEntries = Object.entries(bridge.env ?? {});
-  if (envEntries.length) {
-    lines.push("", `[mcp_servers.${bridge.serverName}.env]`);
-    for (const [envKey, envValue] of envEntries) {
-      lines.push(`${envKey} = ${tomlString(envValue)}`);
-    }
-  }
-  for (const tool of tools) {
-    lines.push(
-      "",
-      `[mcp_servers.${bridge.serverName}.tools.${tool}]`,
-      'approval_mode = "approve"'
-    );
-  }
-  lines.push("");
-  return lines.join("\n");
-}
-
-function roleConfigFile(member: CodexRole, bridge?: CodexRoleBridge) {
+function roleConfigFile(member: CodexRole) {
   const instructions = [
     "You are a DeepWrite team member.",
     "Complete the task assigned by the parent Codex agent and return the result to that agent.",
@@ -218,7 +164,7 @@ function roleConfigFile(member: CodexRole, bridge?: CodexRoleBridge) {
   ]
     .filter(Boolean)
     .join("\n\n");
-  return `developer_instructions = ${tomlString(instructions)}\n${memberBridgeConfig(member, bridge)}`;
+  return `developer_instructions = ${JSON.stringify(instructions)}\n`;
 }
 
 /**
@@ -227,8 +173,7 @@ function roleConfigFile(member: CodexRole, bridge?: CodexRoleBridge) {
  */
 export async function writeCodexAgentRoles(
   tmp: string,
-  members: readonly CodexRole[],
-  bridge?: CodexRoleBridge
+  members: readonly CodexRole[]
 ): Promise<{ directory?: string; overrides: Overrides }> {
   if (!members.length) return { overrides: {} };
   const seen = new Set<string>();
@@ -241,15 +186,13 @@ export async function writeCodexAgentRoles(
       throw new Error("Invalid Codex agent role name.");
     seen.add(member.nativeName);
   }
-  if (bridge && !bareName.test(bridge.serverName))
-    throw new Error("Invalid DeepWrite tool server name.");
   const directory = await realpath(await mkdtemp(join(tmp, "dw-codex-roles-")));
   const overrides: Overrides = {};
   try {
     for (const member of members) {
       const description = member.description.trim() || member.nativeName;
       const filePath = join(directory, `${member.nativeName}.toml`);
-      await writeFile(filePath, roleConfigFile(member, bridge), {
+      await writeFile(filePath, roleConfigFile(member), {
         flag: "wx",
         mode: 0o600
       });
