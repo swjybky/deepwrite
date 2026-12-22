@@ -454,4 +454,32 @@ describe("OfficialSyncRemote strict incremental & errors", () => {
       )
     ).toBeNull();
   });
+
+  it("waits out the per-minute request limit instead of failing the upload", async () => {
+    const waits: number[] = [];
+    let attempts = 0;
+    const remote = new OfficialSyncRemote({
+      endpoint: "https://relay.example.test",
+      spaceId: "sp-1",
+      deviceId: "dev-1",
+      token: "dws_tok.1",
+      runtime: makeRuntime(),
+      wait: async (ms) => {
+        waits.push(ms);
+      },
+      fetchImpl: (async () =>
+        ++attempts < 3
+          ? new Response('{"error":"rate_limited"}', { status: 429 })
+          : new Response(
+              JSON.stringify({
+                online_peers: [],
+                staging_peers: [],
+                expired_peers: [],
+                quota: {}
+              })
+            )) as unknown as typeof fetch
+    });
+    await expect(remote.devices("sp-1")).resolves.toEqual([]);
+    expect(waits).toEqual([2_000, 4_000]);
+  });
 });

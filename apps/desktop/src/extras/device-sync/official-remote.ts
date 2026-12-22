@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
 import {
   stableSyncJson,
@@ -25,6 +26,9 @@ import {
   SYNC_STREAM_FORMAT_PACK
 } from "./official-pack-stream";
 import type { LocalSyncSnapshot } from "./official-ctrl-client";
+
+/** The relay allows a fixed number of requests per device per minute; these waits outlast one window. */
+const RATE_LIMIT_WAITS_MS = [2_000, 4_000, 8_000, 16_000, 30_000, 30_000];
 
 /**
  * The relay snapshot this device last published, rebuilt from saved sync state
@@ -85,6 +89,7 @@ export interface OfficialSyncRemoteOptions {
   waitForRelayAck?(sequence: number, timeoutMs: number): Promise<boolean>;
   /** This device's last published commit, which the relay never serves back to it. */
   loadOwnCommit?(): Promise<SyncCommit | null>;
+  wait?(ms: number): Promise<void>;
 }
 
 interface SessionPayload {
@@ -222,7 +227,7 @@ export class OfficialSyncRemote implements SyncRemotePort {
       headers?: Record<string, string>;
     } = {}
   ): Promise<Response> {
-    const doFetch = async (tok: string) =>
+    const send = async (tok: string) =>
       this.fetchImpl(`${this.base}${path}`, {
         method,
         headers: {
@@ -232,6 +237,16 @@ export class OfficialSyncRemote implements SyncRemotePort {
         body: init.body ?? null,
         signal: this.options.signal ?? null
       });
+    // Uploading a long work is one request per file, so the limit is a normal event.
+    const doFetch = async (tok: string) => {
+      let response = await send(tok);
+      for (const ms of RATE_LIMIT_WAITS_MS) {
+        if (response.status !== 429) break;
+        await this.wait(ms);
+        response = await send(tok);
+      }
+      return response;
+    };
 
     let res = await doFetch(this.token);
     if (
@@ -263,6 +278,12 @@ export class OfficialSyncRemote implements SyncRemotePort {
       throw new OfficialApiError(res.status, code, reason);
     }
     return res;
+  }
+
+  private async wait(ms: number): Promise<void> {
+    if (this.options.wait) return this.options.wait(ms);
+    const signal = this.options.signal;
+    await delay(ms, undefined, signal ? { signal } : {});
   }
 
   async devices(
