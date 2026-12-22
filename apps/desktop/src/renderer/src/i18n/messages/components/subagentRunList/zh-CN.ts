@@ -1,13 +1,7 @@
 export default {
-  exportModelCalls: "导出调用记录",
   interrupted: "运行中断，结果未知",
   modelCalls: "模型调用记录",
-  modelCallEvidence: "记录客户端实际请求；上游响应模型及底层权重未知。",
   requestModel: "请求模型",
-  callStatus: "状态",
-  callStarted: "开始时间",
-  callDuration: "耗时",
-  callIdentity: "本地调用编号",
   unknown: "未知",
   running: "进行中",
   completed: "已完成",
@@ -22,7 +16,6 @@ export default {
   subagentExecution: "子智能体执行过程",
   startingIndependentContextAndReceivingEvents:
     "正在启动独立上下文并接收执行事件…",
-  handoffSummary: "交接摘要",
   completionNotes: "结束说明",
   toolsMessage: "{arg0} 个工具",
   waitingForValue: "等待 {arg0}",

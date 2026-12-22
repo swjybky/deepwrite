@@ -176,6 +176,5 @@ export default {
   searchSettings: "搜索设置...",
   settingsCategories: "设置分类",
   noMatchingSettings: "没有匹配的设置",
-  settingsAreNotConfigured: "」设置项待配置。",
   settingsAreNotConfiguredMessage: "「{arg0}」设置项待配置。"
 };

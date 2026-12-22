@@ -53,7 +53,6 @@ import conversationHistoryMenu from "./conversationHistoryMenu/zh-CN";
 import conversationMessageItem from "./conversationMessageItem/zh-CN";
 import conversationProcessingItem from "./conversationProcessingItem/zh-CN";
 import conversationProcessingTimeline from "./conversationProcessingTimeline/zh-CN";
-import conversationSaveStatus from "./conversationSaveStatus/zh-CN";
 import conversationToolPresentation from "./conversationToolPresentation/zh-CN";
 import conversationToolStatus from "./conversationToolStatus/zh-CN";
 import conversationTurnNavigator from "./conversationTurnNavigator/zh-CN";
@@ -225,7 +224,6 @@ export default {
   conversationMessageItem,
   conversationProcessingItem,
   conversationProcessingTimeline,
-  conversationSaveStatus,
   conversationToolPresentation,
   conversationToolStatus,
   conversationTurnNavigator,

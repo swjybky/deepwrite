@@ -13,14 +13,9 @@ export default {
   close: "关闭",
   chooseContentToAppendToThisNovelExistingContent:
     "选择要追加到当前长篇的内容。现有内容不会删除或覆盖，重复同步的条目会自动跳过。",
-  theArchiveHas: "压缩包有",
-  parsingNotesThatWillAppearAfterSynchronization:
-    "项解析提示，同步完成后会一并显示。",
   syncComplete: "同步完成",
   added: "新增",
-  itemsSkipped: "项，跳过",
   items: "项。",
-  syncNotes: "项同步说明",
   cancel: "取消",
   syncing: "同步中…",
   sync: "确认同步",

@@ -14,14 +14,9 @@ export default {
   close: "Close",
   chooseContentToAppendToThisNovelExistingContent:
     "Choose content to append to this novel. Existing content is preserved, and duplicate items are skipped.",
-  theArchiveHas: "The archive has ",
-  parsingNotesThatWillAppearAfterSynchronization:
-    " parsing notes that will appear after synchronization.",
   syncComplete: "Sync complete",
   added: "Added ",
-  itemsSkipped: " items; skipped ",
   items: " items.",
-  syncNotes: " sync notes",
   cancel: "Cancel",
   syncing: "Syncing…",
   sync: "Sync",

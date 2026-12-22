@@ -11,9 +11,6 @@ export default {
   chapters: "章",
   historicalCheckpoints: "个历史检查点",
   toVerify: "待核验：",
-  theFirst: "前",
-  chaptersWillBeSealedAsIrreversibleImportCheckpointsCharacter:
-    "章只会封存为不可逆的导入检查点，不会生成或推断人物事实、世界观揭露和接续包。最后一章导入后会成为唯一待处理章节。",
   orderingNotes: "排序提示",
   volumeAndChapterImportOrder: "卷章导入顺序",
   cancel: "取消",

@@ -17,8 +17,6 @@ export default {
   select: "Select",
   workType: "Work type",
   sourceFormat: "Source format",
-  thenChooseTheFileInTheSystemDialog:
-    ", then choose the file in the system dialog.",
   selectTheThenChooseTheFileInMessage:
     "Select the {arg0}, then choose the file in the system dialog."
 };

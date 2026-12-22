@@ -181,6 +181,5 @@ export default {
   searchSettings: "Search settings…",
   settingsCategories: "Settings categories",
   noMatchingSettings: "No matching settings",
-  settingsAreNotConfigured: "” settings are not configured.",
   settingsAreNotConfiguredMessage: "“{arg0}” settings are not configured."
 };

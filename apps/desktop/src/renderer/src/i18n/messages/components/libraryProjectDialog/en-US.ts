@@ -27,12 +27,9 @@ export default {
   enterAnEntryName: "Enter an entry name",
   libraryToRenameNotFound: "Library to rename not found",
   entryToRenameNotFound: "Entry to rename not found",
-  targetLibraryNotFound: "Target library not found",
-  libraryLocalFolderProject: " library · Local folder project",
   close: "Close",
   newLibrariesAreSavedAutomaticallyInTheCurrentWorkspace:
     "New libraries are saved automatically in the current workspace folder.",
-  libraryName: "Library name",
   enterAValueLibraryName: "Enter a {arg0} library name",
   thisLibraryIsSharedAcrossShortStoriesScreenplaysAnd:
     "This library is shared across short stories, screenplays, and novels and can be linked to any work.",
@@ -49,9 +46,6 @@ export default {
   contentStage: "Content stage",
   thisDeletesTheCorrespondingMarkdownFile:
     "Delete this entry and its Markdown file",
-  willBeDeletedFrom: "” will be deleted from “",
-  andFromDiskIncludingUnsavedChangesReopeningTheLibrary:
-    "” and from disk, including unsaved changes. This cannot be undone.",
   cancel: "Cancel",
   processing: "Processing…",
   createValueLibrary: "Create {arg0} library",

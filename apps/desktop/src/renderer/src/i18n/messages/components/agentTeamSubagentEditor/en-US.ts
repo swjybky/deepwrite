@@ -6,7 +6,6 @@ export default {
   drawSummary: "{arg0} draws",
   webSearchSummary: "Web: {arg0}",
   primaryAgentModel: "Primary agent model",
-  customModel: "Custom model",
   systemPrompt: "System prompt",
   doneEditing: "Done editing",
   collapse: "Collapse"

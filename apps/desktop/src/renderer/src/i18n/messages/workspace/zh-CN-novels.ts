@@ -210,12 +210,6 @@ export default {
     theNovelToRenameWasNotFound: "未找到要修改名称的长篇。",
     renamedTo: "已将“{title}”修改为“{title2}”",
     failedToRenameNovel: "修改长篇名称失败。",
-    skillLibraryLinks: "技能库绑定",
-    materialLibraryLinks: "素材库绑定",
-    theNovelWorkspaceCouldNotBeReadLibraryLinks:
-      "无法读取长篇工作区，本次绑定修改未执行。",
-    updatedForNovel: "已更新长篇“{title}”的{bindingLabel}",
-    failedToUpdateNovel: "更新长篇{bindingLabel}失败。",
     failedToReadNovelContext: "读取长篇上下文失败：{message}",
     failedToReadNovelContextPleaseTryAgain: "读取长篇上下文失败，请重试。",
     failedToRestoreNovelRuntimeState: "恢复长篇运行状态失败。",
@@ -430,19 +424,13 @@ export default {
       "新建剧情点目标已切换，本次操作已取消。",
     couldNotIdentifyTheNewlyCreatedPlotPoint: "无法确定新建剧情点。",
     createdPlotPoint: "已创建剧情点“{title}”",
-    theCurrentVolumeIsNotReadyToCreateA3: "当前分卷尚未准备好新建章卡。",
     theSelectedPlotPointNoLongerExistsReopenThe:
       "所选剧情点已不存在，请重新打开弹窗。",
     theTargetForTheNewSectionChangedThisOperation:
       "新建小节目标已切换，本次操作已取消。",
-    theTargetForTheNewChapterCardChangedThis:
-      "新建章卡目标已切换，本次操作已取消。",
     couldNotCreateTheSection: "无法创建小节。",
-    couldNotCreateTheChapterCard: "无法创建章卡。",
     couldNotIdentifyTheNewlyCreatedSection: "无法确定新建小节。",
-    couldNotIdentifyTheNewlyCreatedChapterCard: "无法确定新建章卡。",
     createdSectionAndItsChapterCard: "已新建小节“{title}”，并同步创建章卡",
-    createdChapterCard: "已创建章卡“{title}”",
     couldNotCreateTheCharacter: "无法创建人物。",
     theTargetForTheNewCharacterChangedThisOperation:
       "新建人物目标已切换，本次操作已取消。",

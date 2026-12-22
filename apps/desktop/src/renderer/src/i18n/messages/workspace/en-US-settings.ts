@@ -1,8 +1,6 @@
 export default {
   settingsStore: {
-    failedToLoadSettings: "Failed to load settings.",
-    officialSiteModelsAvailableWithYourKey:
-      "Add your official site model key to start using official site models."
+    failedToLoadSettings: "Failed to load settings."
   },
   voiceRecorder: {
     recordingCanceled: "Recording canceled"
@@ -69,9 +67,6 @@ export default {
       "{value} agent settings restored to defaults.",
     failedToRestoreLibraryAgentDefaults:
       "Failed to restore library agent defaults."
-  },
-  modelApiTestFixture: {
-    connectionSuccessful: "Connection successful"
   },
   workspaceDirectorySettings: {
     failedToLoadTheWorkingDirectory: "Failed to load the working directory.",
@@ -219,8 +214,6 @@ export default {
     deepseekOpenPlatform: "DeepSeek · Open platform"
   },
   builtinSubagentSettings: {
-    enterACallingDescriptionOfUpToCharacters:
-      "Enter a calling description of up to 1,000 characters.",
     builtInManagementSubagentSettingsSaved:
       "Built-in management tool settings saved",
     failedToSavePleaseTryAgain: "Failed to save. Please try again."

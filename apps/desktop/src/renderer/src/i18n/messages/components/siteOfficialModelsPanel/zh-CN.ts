@@ -53,7 +53,6 @@ export default {
   input: "输入",
   output: "/ 输出",
   cache: "/ 缓存",
-  perMillionTokens: "（每百万 Token）",
   testing: "测试中…",
   testConnection: "测试联通",
   cancelTest: "取消测试",

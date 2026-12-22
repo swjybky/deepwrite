@@ -1,7 +1,6 @@
 export default {
   customModelSettings: "Custom model settings",
   modelAnnouncements: "Model announcements",
-  configureOfficialModels: "Configure official models",
   readingModelSettings: "Reading model settings…",
   providers: " providers",
   models: " models",

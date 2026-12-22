@@ -9,8 +9,6 @@ export default {
     "该{arg0}的标题、正文和状态都会删除。",
   thisEmptyValueWillBeRemovedFromTheManuscript:
     "该空{arg0}会从正文结构中删除。",
-  clickApplyOnTheRightToSaveTheDeletion:
-    "删除后需点击右侧“应用”保存，此操作无法自动撤销。",
   cancel: "取消",
   deleteMessage: "确认删除",
   deleteMessageDetail: "删除{arg0}",

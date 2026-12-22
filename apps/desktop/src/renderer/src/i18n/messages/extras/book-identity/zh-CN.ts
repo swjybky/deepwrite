@@ -9,8 +9,6 @@ export default {
   chapters: "{count} 章",
   editing: "创作中",
   completed: "已完成",
-
-  titleFallback: "当前图片模型不擅长中文字，已改为本地排版。",
   title: "书名·简介·封面",
   description: "读取作品内容，批量设计书名、简介与封面",
   titleField: "书名",
@@ -149,8 +147,6 @@ export default {
   corrupt: "损坏的记录已保留，当前从空记录开始。",
   loading: "加载中…",
   newProfile: "新档案",
-  titlePlaceholder: "输入书名",
-  synopsisPlaceholder: "输入简介",
   chooseImage: "选择图片",
   selected: "已选作参考",
   confirm: "确认",

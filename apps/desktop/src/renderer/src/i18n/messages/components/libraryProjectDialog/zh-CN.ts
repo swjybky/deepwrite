@@ -27,12 +27,9 @@ export default {
   enterAnEntryName: "请输入条目名称",
   libraryToRenameNotFound: "未找到要修改的资料库",
   entryToRenameNotFound: "未找到要修改的条目",
-  targetLibraryNotFound: "未找到要新增内容的资料库",
-  libraryLocalFolderProject: "库 · 本地文件夹项目",
   close: "关闭",
   newLibrariesAreSavedAutomaticallyInTheCurrentWorkspace:
     "新资料库会自动保存在当前工作目录中，无需再次选择目录。",
-  libraryName: "库名称",
   enterAValueLibraryName: "请输入{arg0}库名称",
   thisLibraryIsSharedAcrossShortStoriesScreenplaysAnd:
     "此资料库由短篇、剧本和长篇共用，可在任意作品中绑定。",
@@ -47,9 +44,6 @@ export default {
   entryName: "条目名称",
   contentStage: "内容阶段",
   thisDeletesTheCorrespondingMarkdownFile: "删除条目及其正文文件",
-  willBeDeletedFrom: "”将从“",
-  andFromDiskIncludingUnsavedChangesReopeningTheLibrary:
-    "”及磁盘中删除，包括未保存的修改，无法恢复。",
   cancel: "取消",
   processing: "处理中…",
   createValueLibrary: "创建{arg0}库",

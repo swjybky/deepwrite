@@ -5,7 +5,6 @@ export default {
   optional: "可选",
   required: "必填",
   valueName: "{arg0}名称",
-  usageNotes: "使用说明（",
   valueUsageNotes: "{arg0}使用说明",
   cancel: "取消",
   addNameAndNotes: "添加名称与说明",

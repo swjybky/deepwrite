@@ -5,7 +5,6 @@ export default {
   valueFileChanges: "{arg0} 项文件变化",
   valueContinuityRecordAdjustments: "{arg0} 份连续性记录调整",
   exactImpact: "精确影响",
-  viewExactImpact: "查看精确影响（",
   items: "项）",
   viewExactImpactMessage: "查看精确影响（{arg0} 项）"
 };

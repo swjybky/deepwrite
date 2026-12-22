@@ -26,8 +26,7 @@ export default {
     iManageYourMaterialLibraryAndHelpCreateAnd:
       "我管理全部素材库，用于创建、整理和维护可由短篇、剧本和长篇共用的素材条目。",
     createAMaterial: "创建一个素材",
-    organizeAMaterial: "整理一个素材",
-    startWith: "从{replace}开始"
+    organizeAMaterial: "整理一个素材"
   },
   catalogWorkspace: {
     unbound: "未绑定",
@@ -89,7 +88,6 @@ export default {
   },
   libraryAgentContext: {
     group: "分组 · {value}",
-    librariesInThisGroup: "同组成员库",
     currentLibrary: "当前{domainLabel}库 · {groupTitle}",
     currentLibrary2: "当前{domainLabel}库"
   },
@@ -130,33 +128,15 @@ export default {
       "{value}附件超过契约容量 {limit} 条，另有 {length} 条已在 omittedAttachments 中明确列出。"
   },
   candidates: {
-    materialLibraryIsLinkedMoreThanOnceUnderAnd:
-      "素材库“{libraryId}”在 {selectedKind} 分类下重复绑定，已只读取一次。",
     linkedMaterialLibraryDoesNotExist: "绑定的素材库“{libraryId}”不存在。",
-    materialLibraryIsCategorizedAsButThisBookLinks:
-      "素材库“{title}”的用途为 {materialKind}，但书籍将其绑定在 {selectedKind}。",
-    skillLibraryIsLinkedUnderBothAndItWas:
-      "技能库“{libraryId}”同时绑定在 {previousKind} 与 {selectedKind}，已按 {previousKind2} 读取一次。",
-    linkedSkillLibraryDoesNotExist: "绑定的技能库“{libraryId}”不存在。",
-    skillLibraryIsCategorizedAsButThisBookLinks:
-      "技能库“{title}”的分类为 {skillKind}，但书籍将其绑定在 {selectedKind}。"
+    linkedSkillLibraryDoesNotExist: "绑定的技能库“{libraryId}”不存在。"
   },
   creativeBookCreation: {
     theBrowserPreviewCannotSaveProjectsCreateProjectsIn:
       "浏览器预览不能保存作品，请使用桌面客户端创建。"
   },
   bookLibrarySelection: {
-    longFormPlotAndStructureReferences: "长线情节与结构参考",
-    customNovelMaterials: "自定义长篇素材",
-    plotDesignAndRefinement: "剧情设计与细化",
-    availableAcrossMultipleNovelStages: "多个长篇阶段均可使用",
-    chapterAndSectionWritingMethods: "章节与分节写作方法",
-    manuscriptAndEpisodeWritingMethods: "正文与分集写作方法",
-    official: "{title} · 官方",
-    noAssociation: "不关联",
-    materialLibraryUnavailableSelectAgain: "已失效的素材库（请重新选择）",
-    notLinked: "不绑定",
-    skillLibraryUnavailableSelectAgain: "已失效的技能库（请重新选择）"
+    official: "{title} · 官方"
   },
   shortBookCreation: {
     createdButFailedToRefreshTheProjectListRefresh:
@@ -207,8 +187,6 @@ export default {
       "当前复制的是素材条目，只能粘贴到素材库",
     skillEntriesCanOnlyBePastedIntoSkillLibraries:
       "当前复制的是技能条目，只能粘贴到技能库",
-    entriesCannotBePastedAcrossLibrariesOfDifferentProject:
-      "不同创作类型的资料库条目不能直接交叉粘贴",
     theDestinationLibraryIsReadOnlyOrUnavailableThe:
       "目标资料库为只读或不可用，无法粘贴条目",
     builtInSkillLibrariesAreReadOnlyEntriesCannot:
@@ -388,15 +366,8 @@ export default {
       "书籍配置已在外部更新，已重新加载；请确认后再次修改",
     couldNotRenameTheBook: "修改书名失败。",
     couldNotFindTheBookWhoseLibraryLinksShould: "未找到要更新绑定的书籍。",
-    updateLinks: "更新绑定",
-    updatedTheLinkFor: "已更新“{label}”的{bindingLabel}绑定",
-    theCurrentBookHasNoVersionIdentifierItsLibrary:
-      "当前书籍缺少项目版本，无法安全更新绑定。",
-    updatedTheLinkForButTheProjectListCould:
-      "已更新“{label}”的{bindingLabel}绑定，但作品列表刷新失败；稍后将自动重试。",
     theBookSLibraryLinksWereUpdatedElsewhereAnd:
       "书籍绑定已在外部更新。请重新打开绑定弹窗后再保存。",
-    couldNotUpdateTheLibraryLinks: "更新资料库绑定失败。",
     thisBookHasAlreadyBeenRemovedFromTheCurrent:
       "该书籍已经从当前创作空间移除。",
     thisBookHasNoLocalProjectFolderToDelete:

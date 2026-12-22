@@ -28,8 +28,7 @@ export default {
     iManageYourMaterialLibraryAndHelpCreateAnd:
       "I manage all your material libraries and help create and organize reusable materials for short stories, screenplays, and novels.",
     createAMaterial: "Create a material",
-    organizeAMaterial: "Organize a material",
-    startWith: "Start with {replace}"
+    organizeAMaterial: "Organize a material"
   },
   catalogWorkspace: {
     unbound: "Unbound",
@@ -91,7 +90,6 @@ export default {
   },
   libraryAgentContext: {
     group: "Group · {value}",
-    librariesInThisGroup: "Libraries in this group",
     currentLibrary: "Current {domainLabel} library · {groupTitle}",
     currentLibrary2: "Current {domainLabel} library"
   },
@@ -134,40 +132,17 @@ export default {
       "The {value} attachment limit is {limit}. Another {length} entries are listed in omittedAttachments."
   },
   candidates: {
-    materialLibraryIsLinkedMoreThanOnceUnderAnd:
-      "Material library “{libraryId}” is linked more than once under {selectedKind} and was read once.",
     linkedMaterialLibraryDoesNotExist:
       "Linked material library “{libraryId}” does not exist.",
-    materialLibraryIsCategorizedAsButThisBookLinks:
-      "Material library “{title}” is categorized as {materialKind}, but this book links it under {selectedKind}.",
-    skillLibraryIsLinkedUnderBothAndItWas:
-      "Skill library “{libraryId}” is linked under both {previousKind} and {selectedKind}. It was read once under {previousKind2}.",
     linkedSkillLibraryDoesNotExist:
-      "Linked skill library “{libraryId}” does not exist.",
-    skillLibraryIsCategorizedAsButThisBookLinks:
-      "Skill library “{title}” is categorized as {skillKind}, but this book links it under {selectedKind}."
+      "Linked skill library “{libraryId}” does not exist."
   },
   creativeBookCreation: {
     theBrowserPreviewCannotSaveProjectsCreateProjectsIn:
       "The browser preview cannot save projects. Create projects in the desktop app."
   },
   bookLibrarySelection: {
-    longFormPlotAndStructureReferences:
-      "Long-form plot and structure references",
-    customNovelMaterials: "Custom novel materials",
-    plotDesignAndRefinement: "Plot design and refinement",
-    availableAcrossMultipleNovelStages:
-      "Available across multiple novel stages",
-    chapterAndSectionWritingMethods: "Chapter and section writing methods",
-    manuscriptAndEpisodeWritingMethods:
-      "Manuscript and episode writing methods",
-    official: "{title} · Official",
-    noAssociation: "No association",
-    materialLibraryUnavailableSelectAgain:
-      "Material library unavailable (select again)",
-    notLinked: "Not linked",
-    skillLibraryUnavailableSelectAgain:
-      "Skill library unavailable (select again)"
+    official: "{title} · Official"
   },
   shortBookCreation: {
     createdButFailedToRefreshTheProjectListRefresh:
@@ -219,8 +194,6 @@ export default {
       "Material entries can only be pasted into material libraries",
     skillEntriesCanOnlyBePastedIntoSkillLibraries:
       "Skill entries can only be pasted into skill libraries",
-    entriesCannotBePastedAcrossLibrariesOfDifferentProject:
-      "Entries cannot be pasted across libraries of different project types",
     theDestinationLibraryIsReadOnlyOrUnavailableThe:
       "The destination library is read-only or unavailable. The entry cannot be pasted.",
     builtInSkillLibrariesAreReadOnlyEntriesCannot:
@@ -409,15 +382,8 @@ export default {
     couldNotRenameTheBook: "Could not rename the book.",
     couldNotFindTheBookWhoseLibraryLinksShould:
       "Could not find the book whose library links should be updated.",
-    updateLinks: "Update links",
-    updatedTheLinkFor: "Updated the {bindingLabel} link for “{label}”.",
-    theCurrentBookHasNoVersionIdentifierItsLibrary:
-      "The current book has no version identifier. Its library links cannot be updated safely.",
-    updatedTheLinkForButTheProjectListCould:
-      "Updated the {bindingLabel} link for “{label}”, but the project list could not be refreshed. An automatic retry will follow.",
     theBookSLibraryLinksWereUpdatedElsewhereAnd:
       "The book's library bindings changed elsewhere. Reopen Bindings before saving again.",
-    couldNotUpdateTheLibraryLinks: "Could not update the library links.",
     thisBookHasAlreadyBeenRemovedFromTheCurrent:
       "This book has already been removed from the current writing workspace.",
     thisBookHasNoLocalProjectFolderToDelete:

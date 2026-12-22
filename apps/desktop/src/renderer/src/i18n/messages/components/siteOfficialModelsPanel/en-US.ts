@@ -53,7 +53,6 @@ export default {
   input: "Input",
   output: "/ Output",
   cache: "/ Cache",
-  perMillionTokens: "(per million tokens)",
   testing: "Testing…",
   testConnection: "Test connection",
   cancelTest: "Cancel test",

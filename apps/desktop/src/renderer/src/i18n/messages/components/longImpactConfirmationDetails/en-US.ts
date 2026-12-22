@@ -6,7 +6,6 @@ export default {
   valueFileChanges: "{arg0} file changes",
   valueContinuityRecordAdjustments: "{arg0} continuity record adjustments",
   exactImpact: "Exact impact",
-  viewExactImpact: "View exact impact (",
   items: " items)",
   viewExactImpactMessage: "View exact impact ({arg0})"
 };

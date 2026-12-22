@@ -1,9 +1,5 @@
 export default {
-  loadingNovelAgentTeamSettings: "Loading novel agent team settings…",
-  novelAgentTeamSettingsHaveNotLoaded:
-    "Novel agent team settings have not loaded",
   reload: "Reload",
-  noNovelAgentTeamSettingsAvailable: "No novel agent team settings available.",
   eachNovelPrimaryAgentSupportsUpToValueSubagents:
     "Each novel primary agent supports up to {arg0} subagents",
   newSubagentValue: "New subagent {arg0}",

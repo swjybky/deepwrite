@@ -11,9 +11,6 @@ export default {
   chapters: " chapters",
   historicalCheckpoints: " historical checkpoints",
   toVerify: "To verify: ",
-  theFirst: "The first ",
-  chaptersWillBeSealedAsIrreversibleImportCheckpointsCharacter:
-    " chapters will be sealed as irreversible import checkpoints. Character facts, worldbuilding reveals, and handoff packages will not be generated or inferred. The final chapter becomes the only pending chapter.",
   orderingNotes: "Ordering notes",
   volumeAndChapterImportOrder: "Volume and chapter import order",
   cancel: "Cancel",

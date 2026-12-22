@@ -223,12 +223,6 @@ export default {
     theNovelToRenameWasNotFound: "The novel to rename was not found.",
     renamedTo: "Renamed “{title}” to “{title2}”",
     failedToRenameNovel: "Failed to rename novel.",
-    skillLibraryLinks: "Skill library links",
-    materialLibraryLinks: "Material library links",
-    theNovelWorkspaceCouldNotBeReadLibraryLinks:
-      "The novel workspace could not be read. Library links were not changed.",
-    updatedForNovel: "Updated {bindingLabel} for novel “{title}”",
-    failedToUpdateNovel: "Failed to update novel {bindingLabel}.",
     failedToReadNovelContext: "Failed to read novel context: {message}",
     failedToReadNovelContextPleaseTryAgain:
       "Failed to read novel context. Please try again.",
@@ -469,23 +463,15 @@ export default {
     couldNotIdentifyTheNewlyCreatedPlotPoint:
       "Could not identify the newly created plot point.",
     createdPlotPoint: "Created plot point “{title}”.",
-    theCurrentVolumeIsNotReadyToCreateA3:
-      "The current volume is not ready to create a chapter card.",
     theSelectedPlotPointNoLongerExistsReopenThe:
       "The selected plot point no longer exists. Reopen the dialog.",
     theTargetForTheNewSectionChangedThisOperation:
       "The target for the new section changed. This operation was canceled.",
-    theTargetForTheNewChapterCardChangedThis:
-      "The target for the new chapter card changed. This operation was canceled.",
     couldNotCreateTheSection: "Could not create the section.",
-    couldNotCreateTheChapterCard: "Could not create the chapter card.",
     couldNotIdentifyTheNewlyCreatedSection:
       "Could not identify the newly created section.",
-    couldNotIdentifyTheNewlyCreatedChapterCard:
-      "Could not identify the newly created chapter card.",
     createdSectionAndItsChapterCard:
       "Created section “{title}” and its chapter card.",
-    createdChapterCard: "Created chapter card “{title}”.",
     couldNotCreateTheCharacter: "Could not create the character.",
     theTargetForTheNewCharacterChangedThisOperation:
       "The target for the new character changed. This operation was canceled.",

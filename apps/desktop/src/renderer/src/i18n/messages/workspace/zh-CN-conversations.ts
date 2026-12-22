@@ -145,12 +145,9 @@ export default {
     changeModelSettings: "修改模型设置"
   },
   conversationHistoryManagement: {
-    deletedConversationsCouldNotBeLoadedPleaseTryAgain:
-      "暂时无法读取已归档对话，请重试。",
     finishOrStopTheCurrentResponseBeforeManagingConversations:
       "请先完成或停止当前回复，再管理对话。",
     conversationArchived: "对话已归档，可在设置中恢复。",
-    conversationRestored: "对话已恢复。",
     theConversationOperationDidNotCompletePleaseTryAgain:
       "对话管理操作未完成，请重试。"
   },
@@ -232,14 +229,6 @@ export default {
       "每条消息最多携带 {PROMPT_ATTACHMENT_MAX_ITEMS} 项附件或正文引用。",
     textAttachmentsAndManuscriptReferencesCanContainUpTo:
       "文本附件与正文引用合计最多携带 {toLocaleString} 个字符。"
-  },
-  conversationSaveStatus: {
-    theConversationCouldNotBeSavedLocallyPleaseTry:
-      "对话暂时无法保存到本机，请重试。",
-    waitingToSave: "等待保存",
-    saving: "正在保存",
-    saved: "已保存",
-    saveFailed: "保存失败"
   },
   agentActivityCoordinator: {
     theAssociatedAgentContextNoLongerExistsTheNotice:

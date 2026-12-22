@@ -1,9 +1,6 @@
 export default {
   episode: "剧集",
   section: "小节",
-  manuscriptValue: "正文{arg0}",
-  addASectionAtTheEndOfTheManuscript: "在正文末尾新建小节",
-  deleteCurrentEntry: "删除当前条目",
   enterADocumentTitleBeforeSaving: "请输入文档标题后再保存",
   textContent: "文本内容",
   valueFile: "{arg0}文件",

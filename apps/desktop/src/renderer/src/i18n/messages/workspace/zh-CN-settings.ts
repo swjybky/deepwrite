@@ -1,8 +1,6 @@
 export default {
   settingsStore: {
-    failedToLoadSettings: "加载设置失败。",
-    officialSiteModelsAvailableWithYourKey:
-      "添加官方小站模型密钥，即可使用官方小站模型。"
+    failedToLoadSettings: "加载设置失败。"
   },
   voiceRecorder: {
     recordingCanceled: "已取消录音"
@@ -60,9 +58,6 @@ export default {
     failedToSaveLibraryAgentSettings: "保存资料库智能体设置失败。",
     agentSettingsRestoredToDefaults: "{value}智能体已恢复默认设置。",
     failedToRestoreLibraryAgentDefaults: "恢复资料库智能体默认设置失败。"
-  },
-  modelApiTestFixture: {
-    connectionSuccessful: "连接成功"
   },
   workspaceDirectorySettings: {
     failedToLoadTheWorkingDirectory: "加载工作目录失败。",
@@ -194,8 +189,6 @@ export default {
     deepseekOpenPlatform: "DeepSeek · 开放平台"
   },
   builtinSubagentSettings: {
-    enterACallingDescriptionOfUpToCharacters:
-      "请输入调用描述，长度不超过 1,000 字。",
     builtInManagementSubagentSettingsSaved: "已保存内置管理工具设置",
     failedToSavePleaseTryAgain: "保存失败，请重试。"
   },

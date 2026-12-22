@@ -1,6 +1,5 @@
 export default {
   externalEditConflict: "External edit conflict",
-  wasUpdatedInAnotherEditor: "” was updated in another editor",
   deepWriteDidNotOverwriteTheDiskContentKeepThe:
     "DeepWrite did not overwrite the disk content. Keep the current draft, reload the disk version, or explicitly confirm overwriting with this draft.",
   currentDraft: "Current draft ·",

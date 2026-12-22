@@ -5,7 +5,6 @@ export default {
     "仅保留最近 10 条识别记录（含测试），下方统计仅涵盖保留记录",
   refreshing: "刷新中…",
   refreshUsage: "刷新用量",
-  recognitions: "次识别 ·",
   partialRecords: "（部分记录）",
   aboutTheseStatistics: "统计说明",
   tokensIncludeOnlyValuesReturnedByTheAPINot:
@@ -16,7 +15,6 @@ export default {
   audioDuration: "音频时长",
   partialRecordsLabel: "部分记录",
   latest: "最近",
-  recognitionsMessage: "次识别",
   timeConfiguration: "时间 / 配置",
   model: "模型",
   duration: "时长",

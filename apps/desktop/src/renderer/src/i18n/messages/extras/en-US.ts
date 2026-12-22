@@ -33,7 +33,6 @@ export default {
     chooseModel: "Choose a model",
     freeModelHint:
       "In More Features, DeepWrite free models are available only in Chat.",
-    modelField: "Model",
     closeModelSettings: "Close model settings",
     clearWorkbench: "Clear this analysis workspace",
     clearRunningTitle: "Stop the analysis and clear the workspace?",
@@ -280,12 +279,8 @@ export default {
     novelImportHelp:
       "Choose TXT, a chapter folder, or an imported novel above. After importing, start the analysis directly or correct the chapters as needed.",
     maxFiftyChapters: "Up to 50 chapters per run",
-    defaultTokenBudget:
-      "{provider} · Calculated using the default 272,000-token budget",
-    selectSpecificLibrary: "Choose a specific library",
     cannotStartAnalysis: "Cannot start the analysis.",
     modelNotConfigured: "No model configured",
-    defaultThinking: "Default reasoning level",
     analysisTask: "Analysis task",
     chooseRangePreset: "Choose a range and preset",
     chapterRange: "Chapter range",
@@ -295,13 +290,10 @@ export default {
     analysisPreset: "Analysis preset",
     materialEntry: "Material entry",
     skillEntry: "Skill entry",
-    analysisModel: "Analysis model",
     thinkingLevel: "Reasoning level",
     targetLibrary: "Target library",
     presetSaved: "Analysis preset saved.",
     presetSaveFailed: "Could not save the preset.",
-    defaultPresetRestored: "The default preset has been restored.",
-    allDefaultsRestored: "All default presets have been restored.",
     restorePresetsFailed: "Could not restore default presets.",
     resultSaved:
       "The analysis result was saved as a new entry in the target library.",
@@ -332,9 +324,6 @@ export default {
       "You analyze novels. Extract reusable methods and structures from chapter evidence, avoiding long quotations from the original text.",
     copyName: "{name} copy",
     deletePresetConfirmation: "Delete preset “{name}”?",
-    libraryUnavailable: "The library is unavailable. Please choose another.",
-    shortPresetManager: "Short story analysis presets",
-    longPresetManager: "Novel analysis presets",
     presetConfiguration: "{kind} · Preset configuration",
     shortAnalysis: "Short story analysis",
     longAnalysis: "Novel analysis",
@@ -443,12 +432,6 @@ export default {
     noAdjacentChapter: "This chapter has no adjacent chapter to merge.",
     mergedChapterTooLong:
       "The merged chapter exceeds the 10,000,000-character limit.",
-    minimalThinking: "Minimal",
-    lowThinking: "Low",
-    mediumThinking: "Medium",
-    highThinking: "High",
-    extraHighThinking: "Extra high",
-    maxThinking: "Maximum",
     novelAnalysisUnavailable:
       "Novel analysis is not supported in this environment.",
     sourceLockedWhileRunning:
@@ -456,11 +439,9 @@ export default {
     importSourceRequired: "Import a TXT file or chapter folder first.",
     presetRequired: "Choose an analysis preset.",
     presetChapterRange: "{preset} · Chapters {start}–{end}",
-    modelThinkingSummary: "{model} · Reasoning: {thinking}",
-    thinkingOff: "Off"
+    modelThinkingSummary: "{model} · Reasoning: {thinking}"
   },
   revisionAnalysis: {
-    selectAnalysisModel: "Choose an analysis model",
     operationFailed: "Operation failed.",
     pasteExceedsLimit:
       "Each version can contain up to 100,000 characters. Shorten the text and paste again. This paste did not change the text.",
@@ -481,13 +462,8 @@ export default {
     overallNotes: "Overall revision notes",
     overallNotesPlaceholder:
       "What do you want these revisions to achieve? You can leave this blank and start the analysis.",
-    revisionModel: "Revision analysis model",
     chooseModel: "Choose a model",
-    revisionThinking: "Revision analysis reasoning level",
-    agentPrompt: "Agent prompt",
-    methodSaved: "Analysis method saved.",
     saveMethod: "Save analysis method",
-    defaultMethodRestored: "Default analysis method restored.",
     revisionActions: "Revision analysis actions",
     revisionProcess: "Revision analysis activity",
     automaticDiffHelp:
@@ -615,7 +591,6 @@ export default {
     multipleJointAnalysis: "Multiple · Analyze 1–10 books together",
     singleSelectBook: "Single · Select 1 book",
     single: "Single",
-    noMatchingLibrary: "No matching libraries",
     booksSelected: "{count} book selected | {count} books selected",
     shortAnalysisDetails: "Short story analysis details",
     shortAnalysisFailed: "Short story analysis failed.",
@@ -634,7 +609,6 @@ export default {
     structuredResultReady: "Structured result generated",
     structuredResultMissing:
       "The model did not submit a structured result. Please analyze again.",
-    analysisRunning: "The analysis is running.",
     shortAnalysisUnavailable:
       "Short story analysis is not supported in this environment.",
     storyTitleRequired: "Enter a title for the short story.",
@@ -649,33 +623,20 @@ export default {
   },
   styleComparison: {
     noModelSelected: "No model selected",
-    defaultComparisonRestored: "Default comparison method restored.",
     styleComparison: "Style comparison",
     comparisonDescription:
       "Compare two texts to explore their expression and writing style.",
     referenceText: "Reference text",
-    referenceDescription: "The original text used as a style reference",
     referencePlaceholder:
       "Paste a reference text that reflects the author's language habits…",
     comparisonText: "Text to compare",
-    comparisonTextDescription:
-      "The text you want to compare with the reference style",
     comparisonPlaceholder:
       "Paste the text to compare. Similar lengths and genres make style differences easier to see…",
     comparisonHelp:
       "Compare wording, rhythm, narration, and emotional expression. The score reflects the stylistic similarity of these samples.",
     configureAnalysisModel:
       "Add and enable a model in Settings → Models before starting an analysis.",
-    comparisonModel: "Style comparison model",
     selectModel: "Select model",
-    addModelFirst: "Add a model in model settings first",
-    comparisonThinking: "Style comparison reasoning level",
-    comparisonMethod: "Comparison method",
-    methodDescription:
-      "Add dimensions, scoring weights, or criteria to focus on. Leave blank to use the default method.",
-    methodPlaceholder:
-      "For example: focus on short-sentence rhythm and dialogue tone, ignoring differences in subject matter…",
-    methodLimitAutosave: "{count} / 8,000 · Saved automatically",
     comparisonProcess: "Style comparison activity",
     comparisonResult: "Style comparison result",
     similaritySummary: "Style similarity: {score}/100 · {similarity}",
@@ -759,7 +720,6 @@ export default {
     messageAssistant: "Send a message to the chat assistant",
     desktopRequiredToSend:
       "Sending is unavailable in browser previews. Open the desktop app.",
-    attachmentsComingSoon: "Attachments are coming soon",
     voiceInput: "Voice input",
     stopGeneration: "Stop generation",
     sendMessage: "Send message",

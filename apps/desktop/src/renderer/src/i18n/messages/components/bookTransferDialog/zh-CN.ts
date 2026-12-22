@@ -17,7 +17,6 @@ export default {
   select: "请选择",
   workType: "作品类型",
   sourceFormat: "来源格式",
-  thenChooseTheFileInTheSystemDialog: "，随后将在系统窗口中选择对应文件。",
   selectTheThenChooseTheFileInMessage:
     "请选择{arg0}，随后将在系统窗口中选择对应文件。"
 };

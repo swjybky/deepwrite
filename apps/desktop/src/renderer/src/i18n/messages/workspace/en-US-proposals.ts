@@ -419,8 +419,6 @@ export default {
       "The target manuscript is no longer available. This agent edit cannot be accepted.",
     theLibraryDirectoryChangedDuringReviewTheAgentEdit:
       "The library directory changed during review. The agent edit was not accepted.",
-    theProjectIsSavingOtherContentAutomaticSavingIs:
-      "The project is saving other content. Automatic saving is paused. Retry manually in a moment.",
     theseEditsAreAlreadyInTheLocalMarkdownFile:
       "These edits are already in the local Markdown file. A separate unsaved draft was found and preserved.",
     theseEditsAreAlreadyInTheLocalMarkdownFile2:
@@ -429,8 +427,6 @@ export default {
       "The agent edits are already saved in the local manuscript.",
     thePendingChangesAreMissingTheCompleteRevisedText:
       "The pending changes are missing the complete revised text. Generate the edits again.",
-    theLibraryContentChangedDuringReviewTheAgentEdit:
-      "The library content changed during review. The agent edit was not accepted and the latest content was not overwritten.",
     automaticallyApprovingAndSavingToLocalMarkdown:
       "Automatically approving and saving to local Markdown…",
     savingToLocalMarkdown: "Saving to local Markdown…",
@@ -524,23 +520,12 @@ export default {
       "The library changes could not be submitted for review."
   },
   libraryHydration: {
-    theLibraryFileServiceIsCurrentlyUnavailable:
-      "The library file service is currently unavailable.",
     theLibraryContentVersionChangedGenerateTheContentAgain:
       "The library content version changed. Generate the content again."
   },
   longImpactApproval: {
     theImpactPreviewForDoesNotMatchTheCurrent:
       "The impact preview for {label} does not match the current project."
-  },
-  draftSectionLane: {
-    creatingThisChapterWouldExceedTheLimitOfManuscript:
-      "Creating this chapter would exceed the limit of 100 manuscript chapters.",
-    aChapterNamedAlreadyExistsInTheManuscriptDirectory:
-      "A chapter named “{duplicateTitle}” already exists in the manuscript directory. No duplicate was created.",
-    theRequestedChapterInsertionPositionNoLongerExistsNo:
-      "The requested chapter insertion position no longer exists. No chapter was created.",
-    creatingAnEmptyChapterFile: "Creating a manuscript entry…"
   },
   longWorldbuildingLane: {
     theLongFormWorldbuildingFileServiceIsCurrentlyUnavailable:

@@ -10,13 +10,6 @@ export default {
   remove: "Remove",
   close: "Close",
   confirm: "Confirm",
-  willBeRemovedFromTheCurrent: " will be removed from the current ",
-  listAndItsLocalProjectFolderAndAllFiles:
-    " list, and its local project folder and all files will be permanently deleted. This cannot be undone.",
-  willOnlyBeUnregisteredFromTheCurrent:
-    " will only be unregistered from the current ",
-  listItsLocalFolderWillBeKeptAndCan:
-    " list. Its local folder will be kept and can be reopened with “Open existing ",
   text: "”.",
   cancel: "Cancel",
   processing: "Processing…",

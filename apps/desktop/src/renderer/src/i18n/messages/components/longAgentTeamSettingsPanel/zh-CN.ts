@@ -1,8 +1,5 @@
 export default {
-  loadingNovelAgentTeamSettings: "正在加载长篇智能体团队设置…",
-  novelAgentTeamSettingsHaveNotLoaded: "长篇智能体团队设置未加载",
   reload: "重新加载",
-  noNovelAgentTeamSettingsAvailable: "暂无可用的长篇智能体团队设置。",
   eachNovelPrimaryAgentSupportsUpToValueSubagents:
     "每个长篇主智能体最多配置 {arg0} 个子智能体",
   newSubagentValue: "新子智能体 {arg0}",

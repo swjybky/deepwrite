@@ -185,15 +185,12 @@ export default {
       "The project order could not be saved, but it is applied for this session"
   },
   foreshadowingFilters: {
-    withinAPlotPoint: "Within a plot point",
-    withinAVolume: "Within a volume",
     acrossVolumes: "Across volumes",
     planned: "Planned",
     planted: "Planted",
     developing: "Developing",
     resolved: "Resolved",
     abandoned: "Abandoned",
-    truthSource: "Truth source",
     plant: "Plant",
     reinforce: "Reinforce",
     misdirect: "Misdirect",
@@ -201,16 +198,7 @@ export default {
     reveal: "Reveal",
     resolve: "Resolve",
     aftermath: "Aftermath",
-    allScopes: "All scopes",
-    allLifecycleStates: "All lifecycle states",
-    noActualBeatsHaveBeenRecordedByManuscriptCommits:
-      "No actual beats have been recorded by manuscript commits yet",
-    keepTheRecordWithoutDevelopingItFurther:
-      "Keep the record without developing it further",
-    noVolumeSelected: "No volume selected",
-    noPlotPointSelected: "No plot point selected",
-    missingVolume: "Missing volume ({volumeId})",
-    missingPlotPoint: "Missing plot point ({arcId})"
+    allScopes: "All scopes"
   },
   composerContextNavigation: {
     couldNotSwitchPleaseTryAgain: "Could not switch. Please try again."

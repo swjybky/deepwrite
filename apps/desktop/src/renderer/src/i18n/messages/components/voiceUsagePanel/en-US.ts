@@ -5,7 +5,6 @@ export default {
     "Only the latest 10 recognition records are retained, including tests. Statistics cover retained records only.",
   refreshing: "Refreshing…",
   refreshUsage: "Refresh usage",
-  recognitions: " recognitions ·",
   partialRecords: "(partial records)",
   aboutTheseStatistics: "About these statistics",
   tokensIncludeOnlyValuesReturnedByTheAPINot:
@@ -16,7 +15,6 @@ export default {
   audioDuration: "Audio duration",
   partialRecordsLabel: "Partial records",
   latest: "Latest ",
-  recognitionsMessage: " recognitions",
   timeConfiguration: "Time / Configuration",
   model: "Model",
   duration: "Duration",

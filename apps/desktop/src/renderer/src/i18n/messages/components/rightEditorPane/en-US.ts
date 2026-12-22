@@ -1,10 +1,6 @@
 export default {
   episode: "Episode",
   section: "Section",
-  manuscriptValue: "Manuscript {arg0}",
-  addASectionAtTheEndOfTheManuscript:
-    "Add a section at the end of the manuscript",
-  deleteCurrentEntry: "Delete current entry",
   enterADocumentTitleBeforeSaving: "Enter a document title before saving",
   textContent: "Text content",
   valueFile: "{arg0} file",

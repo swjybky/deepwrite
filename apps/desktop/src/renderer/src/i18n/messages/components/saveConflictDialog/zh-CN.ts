@@ -1,6 +1,5 @@
 export default {
   externalEditConflict: "外部修改冲突",
-  wasUpdatedInAnotherEditor: "”已在其他编辑器中更新",
   deepWriteDidNotOverwriteTheDiskContentKeepThe:
     "DeepWrite 没有覆盖磁盘内容。可以保留当前草稿、重新加载磁盘版本，或明确确认后用当前草稿覆盖。",
   currentDraft: "当前草稿 ·",

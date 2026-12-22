@@ -9,9 +9,6 @@ export default {
   chapters: "{count} chapters",
   editing: "In progress",
   completed: "Completed",
-
-  titleFallback:
-    "This image model does not reliably render Chinese text. Switched to local typography.",
   title: "Title · Synopsis · Cover",
   description:
     "Read your work and design multiple titles, synopses, and covers",
@@ -157,8 +154,6 @@ export default {
   corrupt: "The damaged record was preserved. Starting with an empty record.",
   loading: "Loading…",
   newProfile: "New profile",
-  titlePlaceholder: "Enter a title",
-  synopsisPlaceholder: "Enter a synopsis",
   chooseImage: "Choose image",
   selected: "Selected reference",
   confirm: "Confirm",

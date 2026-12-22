@@ -1,14 +1,7 @@
 export default {
-  exportModelCalls: "Export call records",
   interrupted: "Interrupted; outcome unknown",
   modelCalls: "Model calls",
-  modelCallEvidence:
-    "Actual client requests; upstream response model and underlying weights are unknown.",
   requestModel: "Requested model",
-  callStatus: "Status",
-  callStarted: "Started",
-  callDuration: "Duration",
-  callIdentity: "Local call ID",
   unknown: "Unknown",
   running: "Running",
   completed: "Completed",
@@ -23,7 +16,6 @@ export default {
   subagentExecution: "Subagent execution",
   startingIndependentContextAndReceivingEvents:
     "Starting independent context and receiving events…",
-  handoffSummary: "Handoff summary",
   completionNotes: "Completion notes",
   toolsMessage: "Tools: {arg0}",
   waitingForValue: "Waiting for {arg0}",

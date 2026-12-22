@@ -394,8 +394,6 @@ export default {
       "目标文稿已不可用，无法接受这项智能体修改。",
     theLibraryDirectoryChangedDuringReviewTheAgentEdit:
       "资料库目录已在审阅期间发生变化，未接受智能体修改。",
-    theProjectIsSavingOtherContentAutomaticSavingIs:
-      "检测到作品正在保存其他内容，实时自动落盘已暂停，请稍后人工重试。",
     theseEditsAreAlreadyInTheLocalMarkdownFile:
       "修改已在本地 Markdown 中；检测到另一份未保存草稿，已为你保留。",
     theseEditsAreAlreadyInTheLocalMarkdownFile2:
@@ -403,8 +401,6 @@ export default {
     theAgentEditsAreAlreadySavedInTheLocal: "智能体修改已经保存在本地文稿中",
     thePendingChangesAreMissingTheCompleteRevisedText:
       "待审阅变更缺少完整修改稿，请重新生成修改。",
-    theLibraryContentChangedDuringReviewTheAgentEdit:
-      "资料库内容已在审阅期间发生变化，未接受智能体修改，也没有覆盖最新内容。",
     automaticallyApprovingAndSavingToLocalMarkdown:
       "正在自动批准并保存到本地 Markdown…",
     savingToLocalMarkdown: "正在保存到本地 Markdown…",
@@ -494,22 +490,12 @@ export default {
     theLibraryChangesCouldNotBeSubmittedForReview: "资料库变更未能进入审阅。"
   },
   libraryHydration: {
-    theLibraryFileServiceIsCurrentlyUnavailable: "资料库文件服务当前不可用。",
     theLibraryContentVersionChangedGenerateTheContentAgain:
       "资料库内容版本已变化，请重新生成。"
   },
   longImpactApproval: {
     theImpactPreviewForDoesNotMatchTheCurrent:
       "{label}影响预览与当前作品不匹配。"
-  },
-  draftSectionLane: {
-    creatingThisChapterWouldExceedTheLimitOfManuscript:
-      "创建后将超过正文最多 100 个章节的限制。",
-    aChapterNamedAlreadyExistsInTheManuscriptDirectory:
-      "正文目录已存在同名章节“{duplicateTitle}”，未重复创建。",
-    theRequestedChapterInsertionPositionNoLongerExistsNo:
-      "指定的章节插入位置已不存在，未创建章节。",
-    creatingAnEmptyChapterFile: "正在创建目录条目文件…"
   },
   longWorldbuildingLane: {
     theLongFormWorldbuildingFileServiceIsCurrentlyUnavailable:

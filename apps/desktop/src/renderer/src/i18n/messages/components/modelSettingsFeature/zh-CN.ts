@@ -1,7 +1,6 @@
 export default {
   customModelSettings: "自定义模型配置",
   modelAnnouncements: "模型公告",
-  configureOfficialModels: "前往设置官方模型",
   readingModelSettings: "正在读取模型配置…",
   providers: "个提供商",
   models: "个模型",

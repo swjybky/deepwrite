@@ -8,9 +8,6 @@ export default {
   name: "Name",
   forExampleValue: "For example: {arg0}",
   newValue: "New {arg0}",
-  confirmationAddsABlank: "Confirmation adds a blank ",
-  toTheEndOfTheManuscriptAndSavesIt:
-    " to the end of the manuscript and saves it to the manuscript folder.",
   cancel: "Cancel",
   creating: "Creating…",
   create: "Create",

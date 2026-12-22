@@ -155,12 +155,9 @@ export default {
     changeModelSettings: "Change model settings"
   },
   conversationHistoryManagement: {
-    deletedConversationsCouldNotBeLoadedPleaseTryAgain:
-      "Archived conversations could not be loaded. Please try again.",
     finishOrStopTheCurrentResponseBeforeManagingConversations:
       "Finish or stop the current response before managing conversations.",
     conversationArchived: "Conversation archived. Restore it from Settings.",
-    conversationRestored: "Conversation restored.",
     theConversationOperationDidNotCompletePleaseTryAgain:
       "The conversation operation did not complete. Please try again."
   },
@@ -247,14 +244,6 @@ export default {
       "Each message can include up to {PROMPT_ATTACHMENT_MAX_ITEMS} attachments or manuscript references.",
     textAttachmentsAndManuscriptReferencesCanContainUpTo:
       "Text attachments and manuscript references can contain up to {toLocaleString} characters in total."
-  },
-  conversationSaveStatus: {
-    theConversationCouldNotBeSavedLocallyPleaseTry:
-      "The conversation could not be saved locally. Please try again.",
-    waitingToSave: "Waiting to save",
-    saving: "Saving",
-    saved: "Saved",
-    saveFailed: "Save failed"
   },
   agentActivityCoordinator: {
     theAssociatedAgentContextNoLongerExistsTheNotice:

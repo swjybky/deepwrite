@@ -5,7 +5,6 @@ export default {
   optional: "optional",
   required: "required",
   valueName: "{arg0} name",
-  usageNotes: "Usage notes (",
   valueUsageNotes: "{arg0} usage notes",
   cancel: "Cancel",
   addNameAndNotes: "Add name and notes",

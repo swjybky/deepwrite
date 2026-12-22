@@ -174,15 +174,12 @@ export default {
       "作品顺序暂时无法保存，但本次操作仍然有效"
   },
   foreshadowingFilters: {
-    withinAPlotPoint: "剧情点内",
-    withinAVolume: "卷内",
     acrossVolumes: "跨卷",
     planned: "构思中",
     planted: "已埋设",
     developing: "发展中",
     resolved: "已回收",
     abandoned: "已废弃",
-    truthSource: "真相源头",
     plant: "埋设",
     reinforce: "强化",
     misdirect: "误导",
@@ -190,15 +187,7 @@ export default {
     reveal: "揭示",
     resolve: "回收",
     aftermath: "余波",
-    allScopes: "全部跨度",
-    allLifecycleStates: "全部生命周期",
-    noActualBeatsHaveBeenRecordedByManuscriptCommits:
-      "尚未由正文提交产生实际触点",
-    keepTheRecordWithoutDevelopingItFurther: "保留记录，但不再继续推进",
-    noVolumeSelected: "暂不指定分卷",
-    noPlotPointSelected: "暂不指定剧情点",
-    missingVolume: "缺失分卷（{volumeId}）",
-    missingPlotPoint: "缺失剧情点（{arcId}）"
+    allScopes: "全部跨度"
   },
   composerContextNavigation: {
     couldNotSwitchPleaseTryAgain: "切换失败，请重试"

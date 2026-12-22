@@ -7,13 +7,9 @@ export default {
   selectSourceNovel: "Select source novel",
   selectANovelToSyncWorldbuildingFrom:
     "Select a novel to sync worldbuilding from",
-  readAllContentFrom: "Read all content from “",
   including: "”, including ",
   worldbuildingCategories: " worldbuilding categories.",
   willAdd: "Will add ",
-  categoriesDelete: " categories, delete ",
-  existingCategoriesAndWrite: " existing categories, and write ",
-  contentFiles: " content files.",
   syncWillNotChangeLinksInTheCurrentNovel:
     "Sync will not change links in the current novel.",
   cancel: "Cancel",
