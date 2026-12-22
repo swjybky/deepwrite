@@ -261,11 +261,10 @@ const { handleConversationContextMenu } = useConversationSelectionInsertion({
 .conversation-message-group.is-defer-eligible {
   contain-intrinsic-block-size: auto var(--conversation-group-estimate);
 }
+/* Never switch this on focus: auto already keeps a focused subtree rendered,
+   and toggling it when a click drops focus crashes the renderer. */
 .conversation-message-group.is-deferred {
   content-visibility: auto;
-}
-.conversation-message-group.is-deferred:focus-within {
-  content-visibility: visible;
 }
 /* Sits where the reply's next step will appear, so landing does not jump. */
 .conversation-pending-messages {
