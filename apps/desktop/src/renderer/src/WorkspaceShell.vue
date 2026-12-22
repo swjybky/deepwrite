@@ -59,6 +59,7 @@ import {
 } from "./components/lazyAppComponents";
 import { useAgentConversation } from "./composables/useAgentConversation";
 import { useAppearance } from "./composables/useAppearance";
+import { defaultExternalAgentForScope } from "./utils/agentRunPreferences";
 import { useCatalogDocumentLoader } from "./composables/useCatalogDocumentLoader";
 import { useCatalogDocumentPersistence } from "./composables/useCatalogDocumentPersistence";
 import { useCatalogManuscriptFormatting } from "./composables/useCatalogManuscriptFormatting";
@@ -568,6 +569,12 @@ const conversationRuntimeRegistry = useConversationRuntimeRegistryCoordinator({
   persistenceAdapter: conversationPersistenceAdapter,
   modelSettings,
   permissionMode: () => generalSettings.value.permissionMode,
+  defaultExternalAgent: (scope) =>
+    defaultExternalAgentForScope(
+      generalSettings.value.defaultExternalAgent,
+      scope,
+      liveWorkspaceDocuments.value
+    ),
   createController: (hooks) =>
     useAgentConversation({
       api: () => deepwriteApi(),

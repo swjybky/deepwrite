@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type {
   AntigravityUsageFailureReason,
-  AntigravityUsageResult
+  AntigravityUsageResult,
+  ExternalAgentSelection
 } from "@deepwrite/contracts";
 import { formatBytes } from "@deepwrite/shared";
 import {
@@ -28,6 +29,7 @@ import { useSettingsStore } from "../stores/settingsStore";
 import { uiMessage } from "../ui-feedback";
 import AgentTeamSwitch from "./AgentTeamSwitch.vue";
 import AgentQuotaGroup from "./AgentQuotaGroup.vue";
+import ExternalAgentDefaultList from "./ExternalAgentDefaultList.vue";
 import { antigravitySettingsT as t } from "./antigravitySettingsLabels";
 
 const AntigravityLoginDialog = defineAsyncComponent(
@@ -36,12 +38,21 @@ const AntigravityLoginDialog = defineAsyncComponent(
 const emit = defineEmits<{
   updateEnabled: [value: boolean];
   updateUseSystemProxy: [value: boolean];
+  updateDefaultAgent: [selection: ExternalAgentSelection | null];
 }>();
 const settings = useSettingsStore();
 const { api, setup, request, loadCatalog } = useAntigravitySetup();
 const enabled = computed(
   () => settings.generalSettings.experimentalAntigravity
 );
+function setEnabled(value: boolean) {
+  emit("updateEnabled", value);
+  if (
+    !value &&
+    settings.generalSettings.defaultExternalAgent?.provider === "antigravity"
+  )
+    emit("updateDefaultAgent", null);
+}
 const useSystemProxy = computed(
   () => settings.generalSettings.experimentalAntigravitySystemProxy
 );
@@ -529,7 +540,7 @@ onUnmounted(() => {
             :model-value="enabled"
             :disabled="!api || !settings.generalSettingsLoaded"
             :label="t('useInFiction')"
-            @update:model-value="emit('updateEnabled', $event)"
+            @update:model-value="setEnabled"
           />
         </label>
       </div>
@@ -1064,6 +1075,11 @@ onUnmounted(() => {
               </button>
             </div>
           </div>
+          <ExternalAgentDefaultList
+            provider="antigravity"
+            :models="catalog?.models ?? []"
+            @update="emit('updateDefaultAgent', $event)"
+          />
         </div>
       </section>
 

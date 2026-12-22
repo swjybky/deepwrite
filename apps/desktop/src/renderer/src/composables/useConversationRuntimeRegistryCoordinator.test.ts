@@ -82,6 +82,7 @@ function controllerFixture(name: string) {
   const restorePersistenceSnapshot = vi.fn(async () => true);
   const holdPersistenceEmits = vi.fn();
   const releasePersistenceEmits = vi.fn();
+  const startOnDefaultExternalAgent = vi.fn();
   const controller = {
     selectedModelId,
     thinkingLevel,
@@ -97,6 +98,7 @@ function controllerFixture(name: string) {
     restorePersistenceSnapshot,
     holdPersistenceEmits,
     releasePersistenceEmits,
+    startOnDefaultExternalAgent,
     dispose: vi.fn()
   } as unknown as AgentConversationController;
   return {
@@ -112,6 +114,7 @@ function controllerFixture(name: string) {
     selectAgentTeamMode,
     selectApprovalMode,
     selectedModelId,
+    startOnDefaultExternalAgent,
     temperature,
     thinkingLevel
   };
@@ -261,6 +264,7 @@ function createHarness(
     persistenceAdapter,
     modelSettings: modelSettingsRef,
     permissionMode,
+    defaultExternalAgent: () => ({ provider: "codex", model: "gpt" }),
     createController,
     resumeRecovered,
     notifications
@@ -504,10 +508,16 @@ describe("useConversationRuntimeRegistryCoordinator", () => {
     expect(test.notifications.warning).toHaveBeenCalledWith(
       "历史对话迁移暂未完成，原始记录已保留"
     );
+    const { startOnDefaultExternalAgent } = test.createdControllers[0]!;
+    expect(startOnDefaultExternalAgent).not.toHaveBeenCalled();
     expect(test.coordinator.conversationForKey("book:chat", "book:book")).toBe(
       controller
     );
     await test.coordinator.drain();
+    expect(startOnDefaultExternalAgent).toHaveBeenCalledExactlyOnceWith({
+      provider: "codex",
+      model: "gpt"
+    });
     expect(prepareHistory).toHaveBeenCalledTimes(2);
     expect(test.loadPersistence).toHaveBeenLastCalledWith(
       conversationHistoryPersistenceKey("book:chat"),

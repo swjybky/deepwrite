@@ -1,6 +1,7 @@
 import { shortBookConversationKey } from "./bookConversationKey";
 import {
   type AgentTeamRunMode,
+  type ExternalAgentSelection,
   type ThinkingLevel
 } from "@deepwrite/contracts";
 import type { AgentApprovalMode } from "../types/conversation";
@@ -43,6 +44,22 @@ export function agentRunScopeForDocument(document: WorkspaceDocument): string {
     return `library:${document.domain}`;
   }
   return document.workspaceId ? `book:${document.workspaceId}` : "general";
+}
+
+/** Academic and mystery works cannot run these agents, so they get no default. */
+export function defaultExternalAgentForScope(
+  selection: ExternalAgentSelection | null,
+  scope: string,
+  documents: readonly WorkspaceDocument[]
+): ExternalAgentSelection | null {
+  if (!selection || scope.startsWith("long:")) return selection;
+  const type = documents.find(
+    (document) =>
+      document.workspaceId && `book:${document.workspaceId}` === scope
+  )?.workspaceType;
+  return type === "short" || type === "script" || type === "wemedia"
+    ? selection
+    : null;
 }
 
 export function agentConversationKeyForDocument(

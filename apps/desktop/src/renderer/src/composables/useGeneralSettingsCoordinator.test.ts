@@ -38,6 +38,7 @@ describe("general settings coordinator", () => {
   it("groups plain switches under the event names the settings page emits", () => {
     const { generalSwitchEvents } = harness().coordinator;
     expect(Object.keys(generalSwitchEvents).sort()).toEqual([
+      "updateDefaultExternalAgent",
       "updateExperimentalAntigravity",
       "updateExperimentalAntigravitySystemProxy",
       "updateExperimentalDwPreset",

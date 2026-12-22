@@ -550,6 +550,13 @@ export function useGeneralSettingsCoordinator(
     queueSave();
   }
 
+  function updateDefaultExternalAgent(
+    defaultExternalAgent: GeneralSettings["defaultExternalAgent"]
+  ): void {
+    applyLocalPatch({ defaultExternalAgent });
+    queueSave();
+  }
+
   function updateTaskNotification(enabled: boolean): void {
     applyLocalPatch({ taskNotification: enabled });
     queueSave();
@@ -643,13 +650,14 @@ export function useGeneralSettingsCoordinator(
     dispose,
     drain,
     load,
-    /** Plain on/off preferences: one binding keeps new switches out of the shell. */
+    /** Plain preferences: one binding keeps new settings out of the shell. */
     generalSwitchEvents: {
       updateVersionHistoryEnabled,
       updateExternalControlEnabled,
       updateExperimentalAntigravity,
       updateExperimentalAntigravitySystemProxy,
       updateExperimentalDwPreset,
+      updateDefaultExternalAgent,
       updateShowInMenuBar,
       updateTaskNotification
     },

@@ -182,6 +182,14 @@ export function useAgentConversation(
     selectedModelId: ctx.selectedModelId,
     externalAgent: ctx.externalAgent,
     selectExternalAgent: ctx.selectExternalAgent,
+    startOnDefaultExternalAgent(selection) {
+      if (
+        !ctx.messages.value.length &&
+        !ctx.storedConversations.value.length &&
+        !ctx.remoteHistoryItems.value.length
+      )
+        ctx.startWorkOnDefaultExternalAgent(selection);
+    },
     runtime: ctx.runtime,
     conversationError: ctx.conversationError,
     officialAgentQueueStatus: ctx.officialAgentQueueStatus,

@@ -523,6 +523,7 @@ export function createDefaultGeneralSettings(): GeneralSettings {
     experimentalAntigravity: true,
     experimentalAntigravitySystemProxy: true,
     experimentalDwPreset: true,
+    defaultExternalAgent: null,
     workspacePaneLayout: "agent-editor",
     defaultTextViewMode: "edit",
     bodyTextFormats: createDefaultBodyTextFormats(),

@@ -96,6 +96,49 @@ function record(sessionId: string): AgentConversationPersistenceRecord {
   };
 }
 
+describe("Default agent for new works", () => {
+  const codex: ExternalAgentSelection = { provider: "codex", model: "gpt" };
+
+  it("starts a new work on the default and keeps it after the default changes", () => {
+    const controller = createController("work-a");
+    controller.startOnDefaultExternalAgent(codex);
+    expect(controller.externalAgent.value).toEqual(codex);
+    controller.newConversation();
+    expect(controller.externalAgent.value).toEqual(codex);
+
+    const reopened = createController("work-a");
+    reopened.startOnDefaultExternalAgent(first);
+    expect(reopened.externalAgent.value).toEqual(codex);
+  });
+
+  it("keeps an explicit return to a custom model after reopening", () => {
+    const controller = createController("work-a");
+    controller.startOnDefaultExternalAgent(codex);
+    controller.selectExternalAgent(undefined);
+
+    const reopened = createController("work-a");
+    reopened.startOnDefaultExternalAgent(codex);
+    expect(reopened.externalAgent.value).toBeUndefined();
+  });
+
+  it("leaves works with history and non-work conversations unchanged", async () => {
+    const restored = record("restored");
+    const controller = createController("work-a");
+    await controller.restorePersistenceHistory({
+      activeSessionId: restored.sessionId,
+      active: restored,
+      items: [historyItemFor(restored, restored.sessionId)]
+    });
+    controller.startOnDefaultExternalAgent(codex);
+    expect(controller.externalAgent.value).toBeUndefined();
+    expect(storage.has(workKey)).toBe(false);
+
+    const library = createController();
+    library.startOnDefaultExternalAgent(codex);
+    expect(library.externalAgent.value).toBeUndefined();
+  });
+});
+
 describe("Antigravity selection for new conversations", () => {
   it("inherits the work model and thought level into the new session without rewriting the work selection", () => {
     const controller = createController("work-a");
@@ -127,7 +170,7 @@ describe("Antigravity selection for new conversations", () => {
     expect(storage.get(originalKey)).toBe(JSON.stringify(first));
   });
 
-  it("removes the current session and work selections when explicitly cleared", () => {
+  it("clears the current session and remembers the work's return to a custom model", () => {
     const controller = createController("work-a");
     controller.selectExternalAgent(first);
     const oldKey = sessionKey(controller);
@@ -137,7 +180,7 @@ describe("Antigravity selection for new conversations", () => {
 
     expect(controller.externalAgent.value).toBeUndefined();
     expect(storage.has(oldKey)).toBe(false);
-    expect(storage.has(workKey)).toBe(false);
+    expect(storage.get(workKey)).toBe("null");
     controller.newConversation();
     expect(controller.externalAgent.value).toBeUndefined();
     expect(storage.has(sessionKey(controller))).toBe(false);
@@ -185,7 +228,7 @@ describe("Antigravity selection for new conversations", () => {
       )!;
       expect(picker.selection.value).toBeUndefined();
       picker.clear();
-      expect(storage.has(workKey)).toBe(false);
+      expect(storage.get(workKey)).toBe("null");
       controller.newConversation();
       expect(controller.externalAgent.value).toBeUndefined();
     } finally {

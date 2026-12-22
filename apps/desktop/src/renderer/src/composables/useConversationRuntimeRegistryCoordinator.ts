@@ -120,6 +120,18 @@ export function useConversationRuntimeRegistryCoordinator(
     });
   }
 
+  function startOnDefaultAgent(
+    key: string,
+    scope: string,
+    conversation: AgentConversationController,
+    generation = lifecycleGeneration
+  ): void {
+    if (!controllerIsCurrent(key, conversation, generation)) return;
+    conversation.startOnDefaultExternalAgent(
+      options.defaultExternalAgent(scope)
+    );
+  }
+
   async function hydrateConversation(
     key: string,
     scope: string,
@@ -173,6 +185,7 @@ export function useConversationRuntimeRegistryCoordinator(
       if (failed) failedHydrates.add(conversation);
       else failedHydrates.delete(conversation);
       conversation.releasePersistenceEmits();
+      if (!failed) startOnDefaultAgent(key, scope, conversation, generation);
       applyConversationRuntimeSettings(key, scope, conversation, generation);
     }
   }
@@ -255,6 +268,7 @@ export function useConversationRuntimeRegistryCoordinator(
         hydrateConversation(key, scope, persistenceKey, created, generation)
       );
     } else {
+      startOnDefaultAgent(key, scope, created);
       applyConversationRuntimeSettings(key, scope, created);
     }
     return created;

@@ -116,7 +116,10 @@ export const antigravitySettingsT = registerFeatureMessages(
       quotaCommandFailed: "命令执行失败，请稍后重试",
       modelList: "模型列表",
       models: "可用模型",
-      modelSummary: "{count} 个 · {time} 更新"
+      modelSummary: "{count} 个 · {time} 更新",
+      newBookDefault: "新书默认",
+      setNewBookDefault: "设为新书默认",
+      clearNewBookDefault: "取消默认"
     },
     "en-US": {
       experimental: "Experimental",
@@ -238,7 +241,10 @@ export const antigravitySettingsT = registerFeatureMessages(
       quotaCommandFailed: "Command failed. Try again",
       modelList: "Model list",
       models: "Available models",
-      modelSummary: "{count} · Updated {time}"
+      modelSummary: "{count} · Updated {time}",
+      newBookDefault: "Default for new books",
+      setNewBookDefault: "Set as default for new books",
+      clearNewBookDefault: "Remove default"
     }
   }
 );

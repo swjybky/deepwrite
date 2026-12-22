@@ -5,6 +5,7 @@ import {
   activeAgentDocumentForSelection,
   agentConversationKeyForDocument,
   agentRunScopeForDocument,
+  defaultExternalAgentForScope,
   parseAgentModelSelection,
   parseAgentRunPreferences
 } from "./agentRunPreferences";
@@ -29,6 +30,23 @@ function workspaceDocument(
 }
 
 describe("agent run preferences", () => {
+  it("offers the default agent only to works that can run it", () => {
+    const agent = { provider: "codex" as const, model: "gpt" };
+    const documents = [
+      workspaceDocument("story"),
+      { ...workspaceDocument("paper"), workspaceType: "academic" as const }
+    ];
+    const resolve = (scope: string) =>
+      defaultExternalAgentForScope(agent, scope, documents);
+    expect(resolve("book:story")).toEqual(agent);
+    expect(resolve("long:novel")).toEqual(agent);
+    for (const scope of ["book:paper", "mystery", "library:skill", "general"])
+      expect(resolve(scope)).toBeNull();
+    expect(
+      defaultExternalAgentForScope(null, "long:novel", documents)
+    ).toBeNull();
+  });
+
   it("keeps the global model and thinking selection in a dedicated persisted value", () => {
     expect(AGENT_MODEL_SELECTION_STORAGE_KEY).toBe(
       "deepwrite:agent-model-selection:v1"

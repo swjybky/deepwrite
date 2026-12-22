@@ -203,6 +203,8 @@ export interface AgentConversationController extends Pick<
   ReturnType<typeof useExternalAgentSelection>,
   "externalAgent" | "selectExternalAgent"
 > {
+  /** Called once history is known; does nothing for a work that has any. */
+  startOnDefaultExternalAgent(selection: ExternalAgentSelection | null): void;
   activeRunId: Readonly<Ref<string | null>>;
   messages: Ref<ChatMessage[]>;
   draft: Ref<string>;

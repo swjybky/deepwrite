@@ -10,6 +10,7 @@ import {
 import { EnvelopeBaseSchema } from "./envelope";
 import { ContextCompactionSettingsSchema } from "./session/context-compaction-state";
 import { createDefaultContextCompactionSettings } from "./session/context-compaction-defaults";
+import { ExternalAgentSelectionSchema } from "./session/external-agent";
 import {
   createDefaultMoreFeaturesSettings,
   MoreFeaturesSettingsSchema
@@ -69,6 +70,10 @@ export const GeneralSettingsSchema = z
     experimentalAntigravity: z.boolean().default(true),
     experimentalAntigravitySystemProxy: z.boolean().default(true),
     experimentalDwPreset: z.boolean().default(true),
+    /** Starts new works on this agent; null keeps the default custom model. */
+    defaultExternalAgent: ExternalAgentSelectionSchema.nullable()
+      .default(null)
+      .catch(null),
     workspacePaneLayout: WorkspacePaneLayoutSchema.default("agent-editor"),
     defaultTextViewMode: TextViewModeSchema.default("edit"),
     bodyTextFormats: BodyTextFormatsSchema.default(
