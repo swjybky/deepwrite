@@ -6,7 +6,6 @@ import {
 import {
   openZipFile,
   writeZipFile,
-  type ParsedZipEntry,
   type ZipErrorKind,
   type ZipFileReader,
   type ZipFileWriteEntry
@@ -29,7 +28,6 @@ const PREFER_STORE_EXTENSIONS = new Set([
 ]);
 
 export type BackupArchiveWriteEntry = ZipFileWriteEntry;
-export type VerifiedZipEntry = ParsedZipEntry;
 export type VerifiedBackupZipArchive = ZipFileReader;
 
 function createLocalBackupZipError(

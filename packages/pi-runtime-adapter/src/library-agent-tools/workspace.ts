@@ -10,22 +10,6 @@ import {
   type MutableLibraryOverview
 } from "./types";
 
-export const MATERIAL_KIND_STAGE_IDS: Record<string, readonly string[]> = {
-  character: MATERIAL_STAGE_IDS,
-  gimmick: MATERIAL_STAGE_IDS,
-  plot: MATERIAL_STAGE_IDS,
-  draft: MATERIAL_STAGE_IDS,
-  other: MATERIAL_STAGE_IDS,
-  mixed: MATERIAL_STAGE_IDS
-};
-
-export const SKILL_KIND_STAGE_IDS: Record<string, readonly string[]> = {
-  general: SKILL_STAGE_IDS,
-  plot: SKILL_STAGE_IDS,
-  style: SKILL_STAGE_IDS,
-  other: SKILL_STAGE_IDS
-};
-
 export function profileDomain(profile: LibraryAgentProfile): LibraryDomain {
   if (profile.domain === "material" || profile.domain === "skill")
     return profile.domain;

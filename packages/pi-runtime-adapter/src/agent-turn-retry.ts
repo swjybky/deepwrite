@@ -1,3 +1,4 @@
+import { isAssistantMessage } from "./subagent-helpers";
 import {
   type Agent,
   type AgentEvent,
@@ -136,16 +137,6 @@ interface ResolvedAgentTurnRetryPolicy {
   random: () => number;
   sleep: AgentTurnRetrySleep;
   now: () => number;
-}
-
-function isAssistantMessage(
-  message: AgentMessage
-): message is AssistantMessage {
-  return (
-    typeof message === "object" &&
-    message !== null &&
-    message.role === "assistant"
-  );
 }
 
 function defaultFailureClassifier(

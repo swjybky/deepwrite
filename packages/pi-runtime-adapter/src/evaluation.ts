@@ -6,12 +6,11 @@ import type {
 import type { AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
 import type { ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 import {
-  isAssistantMessage,
-  readAssistantText,
   readAssistantThinking,
   serializedToolArguments,
   summarizeToolResult
 } from "./event-mapping";
+import { isAssistantMessage, readAssistantText } from "./subagent-helpers";
 import {
   applyProviderToolSchemaCompatibility,
   type PortableToolSchemaProfile

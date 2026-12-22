@@ -1,10 +1,3 @@
-import {
-  parseSkillMarkdown,
-  type SkillMarkdownErrorCode,
-  type SkillMarkdownParseResult
-} from "@deepwrite/contracts";
-
-export type SkillFrontmatterErrorCode = SkillMarkdownErrorCode;
-export type SkillFrontmatterParseResult = SkillMarkdownParseResult;
+import { parseSkillMarkdown } from "@deepwrite/contracts";
 
 export const parseSkillFrontmatter = parseSkillMarkdown;

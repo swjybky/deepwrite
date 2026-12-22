@@ -81,10 +81,6 @@ export function formatBytes(bytes: number | undefined): string {
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 }
 
-export function delay(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
 /** Pretty-printed JSON with a trailing newline, the format of every JSON file DeepWrite writes. */
 export function toJsonFileText(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;

@@ -1,3 +1,4 @@
+import { isAssistantMessage, readAssistantText } from "./subagent-helpers";
 import {
   isWorkGraphWriteToolName,
   WorkGraphToolDetailsSchema
@@ -8,7 +9,7 @@ import type {
   AgentRuntimeRef,
   AgentUsageObservationStatus
 } from "@deepwrite/contracts";
-import type { AgentEvent, AgentMessage } from "@earendil-works/pi-agent-core";
+import type { AgentEvent } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { normalizeUsage } from "./usage";
 export { normalizeUsage };
@@ -718,23 +719,6 @@ export function toRuntimeEvents(
   }
 
   return [];
-}
-
-export function isAssistantMessage(
-  message: AgentMessage
-): message is AssistantMessage {
-  return (
-    typeof message === "object" &&
-    message !== null &&
-    message.role === "assistant"
-  );
-}
-
-export function readAssistantText(message: AssistantMessage): string {
-  return message.content
-    .filter((item) => item.type === "text")
-    .map((item) => item.text)
-    .join("");
 }
 
 export function readAssistantThinking(message: AssistantMessage): string {

@@ -16,8 +16,6 @@ export const EXTERNAL_LONG_CREATE_KINDS = [
   "foreshadowing",
   "foreshadowing_beat"
 ] as const;
-export type ExternalLongCreateKind =
-  (typeof EXTERNAL_LONG_CREATE_KINDS)[number];
 
 const ContentSchema = z.string().max(10_000_000);
 const MetaIdSchema = z.string().trim().min(1).max(160);
@@ -87,9 +85,6 @@ const ExternalLongCreateMetaSchema = z
     planned_scope: MetaTextSchema.exactOptional()
   })
   .strict();
-export type ExternalLongCreateMeta = z.infer<
-  typeof ExternalLongCreateMetaSchema
->;
 
 export const ExternalCreateLongItemInputSchema = z
   .object({

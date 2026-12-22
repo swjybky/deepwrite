@@ -256,7 +256,3 @@ export function useWebSearchSettings() {
     cancelImport: keyImport.cancelImport
   };
 }
-
-export type WebSearchSettingsController = ReturnType<
-  typeof useWebSearchSettings
->;

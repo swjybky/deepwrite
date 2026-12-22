@@ -414,5 +414,3 @@ export function createLongStructureDelete(
     previewActiveLongNavigationStructure
   };
 }
-
-export type LongStructureDelete = ReturnType<typeof createLongStructureDelete>;

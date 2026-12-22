@@ -1,13 +1,11 @@
 import type {
   CatalogSnapshot,
-  LongBookAnalysisPreset,
-  ModelConfig
+  LongBookAnalysisPreset
 } from "@deepwrite/contracts/renderer";
 import { describe, expect, it } from "vitest";
 import {
   analysisLibraryOption,
   analysisOutputTypeLabel,
-  analysisThinkingOptions,
   compatibleAnalysisLibraries
 } from "./task-options";
 
@@ -115,20 +113,4 @@ describe("long-book analysis task options", () => {
     ]);
     expect(analysisOutputTypeLabel(stylePreset)).toBe("分节写手技能");
   });
-
-  it.each([true, false])(
-    "offers the configured options when reasoning is %s",
-    (reasoning) => {
-      const model = {
-        reasoning,
-        thinkingLevelOptions: ["low", "high", "custom-effort"]
-      } as ModelConfig;
-      expect(analysisThinkingOptions(model)).toEqual([
-        { value: "off", label: "关闭" },
-        { value: "low", label: "较低" },
-        { value: "high", label: "深度" },
-        { value: "custom-effort", label: "custom-effort" }
-      ]);
-    }
-  );
 });

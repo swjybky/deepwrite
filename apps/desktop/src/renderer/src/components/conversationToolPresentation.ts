@@ -61,10 +61,6 @@ export function hasProcessing(message: ChatMessage): boolean {
   return processingItems(message).length > 0;
 }
 
-export function hasProcessingDisclosure(message: ChatMessage): boolean {
-  return hasProcessing(message) || Boolean(message.subagentRuns?.length);
-}
-
 export type ApprovalCardItem =
   | {
       id: string;

@@ -3,10 +3,6 @@ import { BookImagePathSchema } from "./book-images";
 import { EnvelopeBaseSchema } from "./envelope";
 
 export const WORK_GRAPH_SCHEMA_VERSION = 1 as const;
-export const WORK_GRAPH_WRITE_TOOL_NAMES = [
-  "graph_propose_network",
-  "graph_propose_map"
-] as const;
 export function isWorkGraphWriteToolName(name: string): boolean {
   return (
     name === "graph_propose_network" ||
@@ -244,18 +240,6 @@ export const WorkGraphPatchSchema = z.strictObject({
     .optional(),
   removeRouteIds: ids.optional()
 });
-export const WorkGraphProposePatchSchema = z
-  .strictObject({
-    graph_id: graphId.optional(),
-    kind: WorkGraphKindSchema.optional(),
-    title: id.optional(),
-    description: z.string().optional(),
-    patch: WorkGraphPatchSchema.omit({ sourceCursor: true })
-  })
-  .refine(
-    (input) => !!input.graph_id || !!input.kind,
-    "Provide graph_id or kind"
-  );
 export const WorkGraphDiffStatsSchema = z.strictObject({
   addedNodes: count,
   updatedNodes: count,
@@ -366,13 +350,7 @@ export type WorkGraphKind = z.infer<typeof WorkGraphKindSchema>;
 export type WorkGraphBookRef = z.infer<typeof WorkGraphBookRefSchema>;
 export type WorkGraphSourceRef = z.infer<typeof WorkGraphSourceRefSchema>;
 export type WorkGraphSourceCursor = z.infer<typeof WorkGraphSourceCursorSchema>;
-export type WorkGraphViewport = z.infer<typeof WorkGraphViewportSchema>;
-export type NetworkLayoutMode = z.infer<typeof NetworkLayoutModeSchema>;
-export type NetworkEdgePolarity = z.infer<typeof NetworkEdgePolaritySchema>;
 export type CharacterRoleTier = z.infer<typeof CharacterRoleTierSchema>;
-export type WorkGraphGenerationPolicy = z.infer<
-  typeof WorkGraphGenerationPolicySchema
->;
 export type NetworkGraphGroup = z.infer<typeof NetworkGraphGroupSchema>;
 export type NetworkGraphNode = z.infer<typeof NetworkGraphNodeSchema>;
 export type NetworkGraphEdge = z.infer<typeof NetworkGraphEdgeSchema>;
@@ -401,12 +379,6 @@ export type WorkGraphApplyPatchInput = z.infer<
 >;
 export type WorkGraphApplyPatchResult = z.infer<
   typeof WorkGraphApplyPatchResultSchema
->;
-export type WorkGraphChangedSourcesInput = z.infer<
-  typeof WorkGraphChangedSourcesInputSchema
->;
-export type WorkGraphChangedSourcesResult = z.infer<
-  typeof WorkGraphChangedSourcesResultSchema
 >;
 export type WorkGraphRenameInput = z.infer<typeof WorkGraphRenameInputSchema>;
 export type WorkGraphReorderInput = z.infer<typeof WorkGraphReorderInputSchema>;
@@ -531,8 +503,6 @@ export function emptyWorkGraphPayload(kind: WorkGraphKind): WorkGraphPayload {
         edges: []
       };
 }
-
-export type WorkGraphPatchDiffStats = WorkGraphDiffStats;
 const toolDetails = {
   book: WorkGraphBookRefSchema,
   graphKind: WorkGraphKindSchema,

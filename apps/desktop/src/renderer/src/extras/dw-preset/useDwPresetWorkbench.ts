@@ -345,5 +345,3 @@ export function useDwPresetWorkbench() {
     setDraft
   };
 }
-
-export type DwPresetWorkbench = ReturnType<typeof useDwPresetWorkbench>;

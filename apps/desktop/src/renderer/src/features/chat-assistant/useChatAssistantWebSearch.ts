@@ -66,7 +66,3 @@ export function useChatAssistantWebSearch(
     setEnabled
   };
 }
-
-export type ChatAssistantWebSearchFeature = ReturnType<
-  typeof useChatAssistantWebSearch
->;

@@ -3,7 +3,6 @@ import { lstat, readdir, readFile, realpath } from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
 import {
   BookProjectManifestSchema,
-  BookSchema,
   LongProjectManifestSchema,
   LongWorkspaceIndexSnapshotSchema,
   MaterialGroupProjectManifestSchema,
@@ -898,8 +897,4 @@ export async function getLocalBackupInventory(
     ...(ext.presets.length > 0 ? { presets: ext.presets } : {}),
     ...(ext.bundles.length > 0 ? { bundles: ext.bundles } : {})
   };
-}
-
-export function validateExistingBookSchemaForBackup(book: unknown): void {
-  BookSchema.parse(book);
 }

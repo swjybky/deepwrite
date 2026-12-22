@@ -852,7 +852,3 @@ export function useLongConversationCoordinator(
     useSuggestion
   };
 }
-
-export type LongConversationCoordinator = ReturnType<
-  typeof useLongConversationCoordinator
->;

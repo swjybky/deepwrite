@@ -295,21 +295,6 @@ export function hasWorkGraphExcludePasserbyDirective(text: string): boolean {
   return EXCLUDE_PASSERBY_PATTERN.test(text);
 }
 
-export function toggleWorkGraphExcludePasserbyDirective(
-  text: string,
-  locale: PromptLocale = "zh-CN"
-): string {
-  if (EXCLUDE_PASSERBY_PATTERN.test(text)) {
-    return text
-      .replace(new RegExp(EXCLUDE_PASSERBY_PATTERN.source, "giu"), "")
-      .replace(/[ \t]{2,}/g, " ")
-      .replace(/\s+$/u, "");
-  }
-  const token = WORK_GRAPH_EXCLUDE_PASSERBY_DIRECTIVE[locale];
-  const trimmedEnd = text.replace(/\s+$/u, "");
-  return trimmedEnd ? `${trimmedEnd} ${token}` : token;
-}
-
 export function matchWorkGraphBuiltinSkillCommand(text: string) {
   const command = /^\/([^\s]+)/u.exec(text);
   if (!command) return null;

@@ -1,17 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   ExpertDraftSchema,
-  appendExpertDraftSection,
   createDefaultExpertDraft,
   findExpertDraftSection,
   parseExpertDraftMarkdown,
-  removeExpertDraftSection,
-  renderExpertDraftManuscript,
-  renderExpertDraftReview,
   serializeExpertDraftMarkdown,
   updateExpertDraftSection,
-  updateExpertDraftSectionBody,
-  updateExpertDraftSectionCharacterState,
   type ExpertDraft,
   type ExpertDraftSectionPatch
 } from "./index";
@@ -36,46 +30,6 @@ describe("expert draft Markdown contracts", () => {
         }
       ]
     });
-  });
-
-  it("appends manually created sections after the highest numbered section", () => {
-    const draft = createDefaultExpertDraft();
-    const withSecondSection = appendExpertDraftSection(draft);
-    const withFourthSection = appendExpertDraftSection({
-      sections: [
-        ...withSecondSection.sections,
-        {
-          id: "section-3",
-          title: "自定义第三节",
-          wordCountRequirement: "",
-          body: "",
-          characterState: ""
-        }
-      ]
-    });
-
-    expect(withSecondSection.sections.at(-1)).toMatchObject({
-      id: "section-2",
-      title: "第二节"
-    });
-    expect(withFourthSection.sections.at(-1)).toMatchObject({
-      id: "section-4",
-      title: "第四节"
-    });
-    expect(draft.sections).toHaveLength(2);
-  });
-
-  it("removes a section without allowing the final section to be deleted", () => {
-    const draft = createDefaultExpertDraft();
-    const withoutIntro = removeExpertDraftSection(draft, "intro");
-
-    expect(withoutIntro.sections.map((section) => section.id)).toEqual([
-      "section-1"
-    ]);
-    expect(removeExpertDraftSection(withoutIntro, "section-1")).toBe(
-      withoutIntro
-    );
-    expect(removeExpertDraftSection(draft, "missing")).toBe(draft);
   });
 
   it("maps an untitled legacy manuscript safely to section-1", () => {
@@ -173,55 +127,13 @@ describe("expert draft Markdown contracts", () => {
     ).toBe(serialized);
   });
 
-  it("renders a manuscript without persistence metadata or character state", () => {
-    const draft = updateExpertDraftSection(
-      updateExpertDraftSectionBody(
-        createDefaultExpertDraft(),
-        "section-1",
-        "正文。"
-      ),
-      "section-1",
-      {
-        wordCountRequirement: "1000 字",
-        characterState: "她已经受伤。"
-      }
-    );
-    const manuscript = renderExpertDraftManuscript(draft);
-
-    expect(manuscript).toBe("## 导语\n\n## 第一节\n\n正文。");
-    expect(manuscript).not.toContain("1000 字");
-    expect(manuscript).not.toContain("她已经受伤");
-    expect(manuscript).not.toContain("deepwrite:");
-  });
-
-  it("renders readable review metadata instead of encoded persistence markers", () => {
-    const draft = updateExpertDraftSection(
-      createDefaultExpertDraft(),
-      "section-1",
-      {
-        body: "正文。",
-        wordCountRequirement: "1000 字",
-        characterState: "她已经受伤。"
-      }
-    );
-    const review = renderExpertDraftReview(draft);
-
-    expect(review).toContain("正文。");
-    expect(review).toContain("字数要求：1000 字");
-    expect(review).toContain("状态：\n她已经受伤。");
-    expect(review).not.toContain("deepwrite:");
-    expect(review).not.toContain("%E5");
-  });
-
   it("updates section fields immutably and rejects duplicate ids", () => {
     const draft = createDefaultExpertDraft();
     const patch: ExpertDraftSectionPatch = { title: "新的第一节" };
     const renamed = updateExpertDraftSection(draft, "section-1", patch);
-    const withState = updateExpertDraftSectionCharacterState(
-      renamed,
-      "section-1",
-      "人物状态"
-    );
+    const withState = updateExpertDraftSection(renamed, "section-1", {
+      characterState: "人物状态"
+    });
 
     expect(renamed).not.toBe(draft);
     expect(findExpertDraftSection(draft, "section-1")?.title).toBe("第一节");

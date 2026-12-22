@@ -42,8 +42,6 @@ export const DEFAULT_SHORT_DOCUMENTS = [
   ["outline", "大纲"]
 ] as const;
 
-export const DEFAULT_SCRIPT_DOCUMENTS = DEFAULT_SHORT_DOCUMENTS;
-
 export function linkedMaterialIdsFromInput(
   value:
     | CreateShortBookInput["linkedMaterialIdsByKind"]

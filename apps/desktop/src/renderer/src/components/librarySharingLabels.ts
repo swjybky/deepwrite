@@ -7,7 +7,6 @@ import {
   type SkillLibrary
 } from "@deepwrite/contracts/renderer";
 import { registerFeatureMessages } from "../i18n";
-import type { ResourceTreeNode } from "../types/workspace";
 
 export const CUSTOM_TAG_SELECT_VALUE = "__custom__";
 
@@ -122,24 +121,6 @@ export function formatSkillTagBadge(
     case "other":
       return sharingT("presetOther");
   }
-}
-
-export function formatNodeTagBadge(
-  domain: "material" | "skill",
-  node: Pick<
-    ResourceTreeNode,
-    "customTag" | "categoryTag" | "materialKind" | "skillKind"
-  >
-): string {
-  if (node.customTag?.trim()) return node.customTag.trim();
-  if (node.categoryTag?.trim()) return node.categoryTag.trim();
-  return domain === "material"
-    ? formatMaterialTagBadge({
-        materialKind: node.materialKind ?? "other"
-      })
-    : formatSkillTagBadge({
-        skillKind: node.skillKind ?? "other"
-      });
 }
 
 export interface TagSelectOption {

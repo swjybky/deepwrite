@@ -1,4 +1,3 @@
-import { createScopedTranslator } from "../i18n";
 import {
   LIBRARY_AGENT_ENTRY_MAX_CHARACTERS,
   LIBRARY_AGENT_MAX_ENTRIES,
@@ -13,9 +12,6 @@ import {
   type SkillLibrary
 } from "@deepwrite/contracts";
 import type { WorkspaceDocument } from "../types/workspace";
-import type { ComposerReferenceOption } from "../types/conversation";
-
-const t = createScopedTranslator("workspace");
 
 function takeSnapshotText(
   content: string,
@@ -389,40 +385,4 @@ export function buildLibraryAgentWorkspaceContext(
           { domain: "skill" }
         >["entries"]
       };
-}
-
-export function buildLibraryEntryComposerReferences(
-  context: LibraryAgentWorkspaceSnapshot | undefined
-): ComposerReferenceOption[] {
-  if (!context) return [];
-  const domainLabel =
-    context.domain === "skill"
-      ? t("catalogWorkspace.skill")
-      : t("catalogWorkspace.material");
-  const activeEntryId = context.activeEntryId;
-  return context.entries
-    .filter((entry) => entry.id !== activeEntryId)
-    .map((entry) => {
-      const isPeer =
-        entry.sourceLibraryId !== undefined &&
-        entry.sourceLibraryId !== context.libraryId;
-      return {
-        id: entry.documentId,
-        label: entry.title,
-        detail: isPeer
-          ? t("libraryAgentContext.group", {
-              value:
-                entry.sourceLibraryTitle ??
-                t("libraryAgentContext.librariesInThisGroup")
-            })
-          : context.groupTitle
-            ? t("libraryAgentContext.currentLibrary", {
-                domainLabel: domainLabel,
-                groupTitle: context.groupTitle
-              })
-            : t("libraryAgentContext.currentLibrary2", {
-                domainLabel: domainLabel
-              })
-      };
-    });
 }

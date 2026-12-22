@@ -1,5 +1,4 @@
 import type {
-  LongFileId,
   LongWorkspaceFileReference,
   LongWorkspaceIndexSnapshot
 } from "@deepwrite/contracts";
@@ -21,14 +20,4 @@ export function longCharacterFiles(
       entry.relationships
     ])
   ];
-}
-
-export function findLongCharacterFile(
-  index: Pick<
-    LongWorkspaceIndexSnapshot,
-    "characterOverview" | "characterFiles"
-  >,
-  fileId: LongFileId
-): LongWorkspaceFileReference | undefined {
-  return longCharacterFiles(index).find(({ id }) => id === fileId);
 }

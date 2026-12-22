@@ -1,5 +1,4 @@
 import type {
-  WorkGraphSourceCursor,
   WorkGraphSourceRef,
   WorkGraphDocument,
   WorkGraphPatch,
@@ -30,14 +29,6 @@ function canonical(value: unknown): string {
       "}"
     );
   return JSON.stringify(value);
-}
-export function computeWorkGraphCursorHash(cursor: WorkGraphSourceCursor) {
-  // The processing timestamp changes on retry even when all source files are unchanged.
-  const { lastUpdatedAt: _, ...progress } = cursor;
-  let hash = 0xcbf29ce484222325n;
-  for (const byte of new TextEncoder().encode(canonical(progress)))
-    hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
-  return hash.toString(16).padStart(16, "0");
 }
 type Entity = NetworkGraphNode | GeoMapLocation;
 type Link = NetworkGraphEdge | GeoMapRoute;

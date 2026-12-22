@@ -25,18 +25,12 @@ export type ManualRevisionWorkspace = z.infer<
 export const ManualRevisionRecordIdSchema = z
   .string()
   .regex(/^mr_[A-Za-z0-9_-]{4,80}$/u);
-export type ManualRevisionRecordId = z.infer<
-  typeof ManualRevisionRecordIdSchema
->;
 export const ManualRevisionChangeKindSchema = z.enum([
   "replace",
   "insert",
   "delete",
   "coarse"
 ]);
-export type ManualRevisionChangeKind = z.infer<
-  typeof ManualRevisionChangeKindSchema
->;
 const count = z.number().int().nonnegative();
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/u);
 const title = z
@@ -98,9 +92,6 @@ export const ManualRevisionAnalysisLinkSchema = z.strictObject({
   experienceFile: z.literal(MANUAL_REVISION_EXPERIENCE_PATH),
   analyzedAt: z.iso.datetime()
 });
-export type ManualRevisionAnalysisLink = z.infer<
-  typeof ManualRevisionAnalysisLinkSchema
->;
 export const ManualRevisionStatsSchema = z.strictObject({
   changeCount: count,
   includedCount: count,

@@ -164,8 +164,6 @@ export const proposeMapParams = Type.Object({
   remove_locations: Type.Optional(Type.Array(nonEmpty)),
   remove_routes: Type.Optional(Type.Array(nonEmpty))
 });
-
-export type ReadGraphParams = Static<typeof readParams>;
 export type ProposeNetworkParams = Static<typeof proposeNetworkParams>;
 export type ProposeMapParams = Static<typeof proposeMapParams>;
 export type SourceKindInput = (typeof SOURCE_KINDS)[number];

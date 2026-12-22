@@ -357,4 +357,3 @@ export const WEMEDIA_BOOK_GENRES = [
   "其他"
 ] as const;
 export const WeMediaBookGenreSchema = z.enum(WEMEDIA_BOOK_GENRES);
-export type WeMediaBookGenre = z.infer<typeof WeMediaBookGenreSchema>;

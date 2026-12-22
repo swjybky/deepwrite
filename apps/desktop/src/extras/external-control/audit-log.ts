@@ -88,5 +88,3 @@ export function createAuditLog(
     }
   };
 }
-
-export type AuditLog = ReturnType<typeof createAuditLog>;

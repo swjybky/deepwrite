@@ -7,7 +7,6 @@ import { parseRemoteModelList } from "./remote-model-list-parser";
 
 export const REMOTE_MODEL_LIST_TIMEOUT_MS = 15_000;
 export const REMOTE_MODEL_LIST_MAX_RESPONSE_BYTES = 2 * 1_024 * 1_024;
-export const REMOTE_MODEL_LIST_MAX_ITEMS = 2_000;
 
 export interface ListRemoteModelsInput {
   api: ModelApi;

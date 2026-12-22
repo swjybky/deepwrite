@@ -44,9 +44,6 @@ export const LocalAgentAccountRecordSchema = z.object({
   account: z.string().max(160).optional(),
   checkedAt: z.iso.datetime().optional()
 });
-export type LocalAgentAccountRecord = z.infer<
-  typeof LocalAgentAccountRecordSchema
->;
 export const LocalAgentAccountsSchema = z.object({
   activeId: accountIdSchema,
   profiles: z.array(LocalAgentAccountRecordSchema),

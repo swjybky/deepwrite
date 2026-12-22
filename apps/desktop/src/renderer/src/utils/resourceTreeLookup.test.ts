@@ -5,8 +5,7 @@ import {
   createResourceTreeLookup,
   createResourceTreeOwnerIndex,
   createResourceTreeParentIndex,
-  isResourceDescendantOf,
-  resourceTreeOwnerId
+  isResourceDescendantOf
 } from "./resourceTreeLookup";
 
 describe("resource tree lookup", () => {
@@ -96,13 +95,6 @@ describe("resource tree lookup", () => {
         ]
       }
     ];
-
-    expect(resourceTreeOwnerId(nodes, "overview-document")).toBe(
-      "character-directory"
-    );
-    expect(resourceTreeOwnerId(nodes, "character-item")).toBe("character-item");
-    expect(resourceTreeOwnerId(nodes, "unknown")).toBe("unknown");
-    expect(resourceTreeOwnerId(nodes, "")).toBe("");
 
     const parentIndex = createResourceTreeParentIndex([
       { id: "creation", label: "创作空间", icon: "book", nodes }

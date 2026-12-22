@@ -8,7 +8,6 @@ import {
   issueSiteAgentSessionToken,
   listSiteAgentHostProjects,
   listSiteAgentTransfers,
-  previewCnyToUsdMicros,
   setSiteAgentPreferredHost,
   transferSiteAgentQuota,
   type SiteAgentFetcher
@@ -32,16 +31,6 @@ describe("deepwrite-site-agent-api", () => {
     expect(deepWriteSiteAgentBaseUrl("https://api.deepwrite.test/v1/")).toBe(
       "https://api.deepwrite.test/v1/site/agent"
     );
-  });
-
-  it("matches exact BigInt floor conversion for CNY -> USD micro-USD math", () => {
-    // 36 CNY / 7.2 = exactly 5.000000 USD
-    expect(previewCnyToUsdMicros("36", 7_200_000)).toBe(5_000_000n);
-    // 1 CNY / 7.2 = 0.13888888... -> floors to 138888 micro-USD
-    expect(previewCnyToUsdMicros("1", 7_200_000)).toBe(138_888n);
-    expect(previewCnyToUsdMicros("0", 7_200_000)).toBeNull();
-    expect(previewCnyToUsdMicros("-5", 7_200_000)).toBeNull();
-    expect(previewCnyToUsdMicros("1.1234567", 7_200_000)).toBeNull();
   });
 
   it("keeps the ticket deadline active while reading response data", async () => {

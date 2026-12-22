@@ -55,7 +55,3 @@ export function formatStyleComparisonPublicOutput(
     .join("\n\n");
   return findings || (/^\s*(?:\{|```)/.test(text) ? "" : text.slice(-20_000));
 }
-
-export function styleComparisonPublicOutput(text: string): string {
-  return formatStyleComparisonPublicOutput(styleComparisonPreview(text), text);
-}

@@ -1,7 +1,7 @@
 import type { ConversationPersistenceApi } from "@deepwrite/contracts";
 import { isRecord } from "@deepwrite/shared";
 
-function sameJsonValue(left: unknown, right: unknown): boolean {
+export function sameJsonValue(left: unknown, right: unknown): boolean {
   try {
     return JSON.stringify(left) === JSON.stringify(right);
   } catch {

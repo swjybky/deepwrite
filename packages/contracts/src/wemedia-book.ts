@@ -20,7 +20,6 @@ export const WeMediaStageRoleSchema = z.enum([
   "body",
   "custom"
 ]);
-export type WeMediaStageRole = z.infer<typeof WeMediaStageRoleSchema>;
 const builtinIds = ["topic", "outline", "body"] as const;
 export function isBuiltinWeMediaStageId(
   id: string
@@ -259,5 +258,3 @@ export const MutateWeMediaStagesInputSchema = z.strictObject({
 export type MutateWeMediaStagesInput = z.infer<
   typeof MutateWeMediaStagesInputSchema
 >;
-export const MutateWeMediaStagesResultSchema = WeMediaBookSchema;
-export type MutateWeMediaStagesResult = WeMediaBook;

@@ -102,7 +102,7 @@ export function observeAssistantStream(
   };
 }
 
-function createStreamFailureMessage(
+export function createStreamFailureMessage(
   model: Model<Api>,
   partialMessage: AssistantMessage | undefined,
   errorMessage: string,

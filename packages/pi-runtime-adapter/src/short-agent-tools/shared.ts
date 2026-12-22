@@ -146,9 +146,6 @@ export type ShortWorkspaceToolDetails =
       stageId: ShortWorkspaceStageId;
     };
 
-/** Script-facing alias kept separate so its mutation protocol can diverge later. */
-export type ScriptWorkspaceToolDetails = ShortWorkspaceToolDetails;
-
 export interface BuildShortWorkspaceToolsInput {
   promptLocale?: PromptLocale | undefined;
   workspace: ShortWorkspaceSnapshot;

@@ -128,16 +128,3 @@ export const WeMediaWorkspaceMutationPayloadSchema = z.strictObject({
 export type WeMediaWorkspaceMutationPayload = z.infer<
   typeof WeMediaWorkspaceMutationPayloadSchema
 >;
-
-export type WeMediaStageMutationProposal = z.infer<
-  typeof WeMediaStageMutationProposalSchema
->;
-export type WeMediaStageCreationProposal = z.infer<
-  typeof WeMediaStageCreationProposalSchema
->;
-export type WeMediaWritingContextMutationProposal = z.infer<
-  typeof WeMediaWritingContextMutationProposalSchema
->;
-export type WeMediaStageDeletionProposal = z.infer<
-  typeof WeMediaStageDeletionProposalSchema
->;

@@ -27,14 +27,6 @@ export function enabledLongCharacterTypes<
   return characterTypes.filter((type) => isLongStructureEnabled(type));
 }
 
-export function isLongWorldbuildingCategoryEnabled(
-  workspace: Pick<LongWorkspaceIndexSnapshot, "worldbuilding">,
-  categoryId: string
-): boolean {
-  const category = workspace.worldbuilding.find(({ id }) => id === categoryId);
-  return category ? isLongStructureEnabled(category) : false;
-}
-
 export function isLongCharacterTypeEnabled(
   workspace: Pick<LongWorkspaceIndexSnapshot, "characterTypes">,
   characterTypeId: string

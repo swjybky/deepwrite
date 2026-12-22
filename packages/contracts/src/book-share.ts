@@ -48,9 +48,6 @@ export const BookShareImportOutcomeSchema = z.enum([
   "replaced",
   "skipped"
 ]);
-export type BookShareImportOutcome = z.infer<
-  typeof BookShareImportOutcomeSchema
->;
 
 export const BookShareExportResourceItemSchema = z
   .object({
@@ -60,9 +57,6 @@ export const BookShareExportResourceItemSchema = z
     sizeBytes: z.number().int().nonnegative()
   })
   .strict();
-export type BookShareExportResourceItem = z.infer<
-  typeof BookShareExportResourceItemSchema
->;
 
 export const BookShareExportTeamSummarySchema = z
   .object({
@@ -72,9 +66,6 @@ export const BookShareExportTeamSummarySchema = z
     presetCount: z.number().int().nonnegative()
   })
   .strict();
-export type BookShareExportTeamSummary = z.infer<
-  typeof BookShareExportTeamSummarySchema
->;
 
 export const BookShareExportPresetSummarySchema = z
   .object({

@@ -1,5 +1,4 @@
 import {
-  DEFAULT_LONG_AGENT_TEAM_SETTINGS,
   LongAgentTeamSettingsInputSchema,
   LONG_AGENT_SUBAGENT_MAX_COUNT,
   SHORT_AGENT_SUBAGENT_NAME_MAX_LENGTH,
@@ -143,8 +142,4 @@ export function migrateLegacyLongAgentTeamSettings(
       teams: [{ parentAgentId: "long", subagents }]
     })
   );
-}
-
-export function defaultLongAgentTeamSettings(): LongAgentTeamSettings {
-  return structuredClone(DEFAULT_LONG_AGENT_TEAM_SETTINGS);
 }

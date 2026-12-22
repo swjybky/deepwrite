@@ -28,7 +28,8 @@ import {
   OfficialAgentProtocolError,
   getOfficialAgentClient,
   type OfficialAgentRunFrame,
-  type OfficialAgentTokenRefresher
+  type OfficialAgentTokenRefresher,
+  positiveInt
 } from "./official-agent-ws";
 
 type Runtime = Extract<ExternalAgentRuntime, { provider: "official-agent" }>;
@@ -62,15 +63,6 @@ function mapGatewayUsage(raw: unknown): Record<string, unknown> | undefined {
       ? { totalTokens: usage.totalTokens }
       : {})
   };
-}
-
-function positiveInt(value: unknown): number | undefined {
-  return typeof value === "number" &&
-    Number.isFinite(value) &&
-    Number.isInteger(value) &&
-    value > 0
-    ? value
-    : undefined;
 }
 
 function nonNegativeInt(value: unknown): number | undefined {

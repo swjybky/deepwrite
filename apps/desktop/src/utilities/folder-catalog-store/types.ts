@@ -1,15 +1,12 @@
 import {
-  BookProjectManifestSchema,
   CatalogProjectManifestSchema,
   CurrentBookProjectManifestSchema,
-  LegacyBookProjectManifestSchema,
   MaterialGroupProjectManifestSchema,
   MaterialLibraryProjectManifestSchema,
   SkillGroupProjectManifestSchema,
   SkillLibraryProjectManifestSchema,
   type Book,
   type BookProjectManifest,
-  type CatalogLegacyImport,
   type CatalogProjectManifest,
   type CatalogSnapshot,
   type CreateLibraryGroupInput,
@@ -18,20 +15,23 @@ import {
   type CreateShortBookInput,
   type DeleteCatalogProjectInput,
   type DeleteCatalogProjectResult,
-  type CreativePlotStage,
   type CurrentBookProjectManifest,
   type LegacyBookProjectManifest,
   type MaterialLibrary,
   type MaterialLibraryGroup,
-  type MaterialLibraryProjectManifest,
   type MaterialStageId,
   type SaveDocumentInput,
   type SkillLibrary,
   type SkillLibraryGroup,
-  type SkillLibraryProjectManifest,
   type SkillStageId,
   type UpdateBookInput
 } from "@deepwrite/contracts";
+import type {
+  FolderCatalogProjectDomain,
+  FolderCatalogRegistry
+} from "./registry-types";
+
+export * from "./registry-types";
 
 export const MANIFEST_FILE = "deepwrite.json";
 export const REGISTRY_FILE = "catalog-registry.json";
@@ -42,12 +42,8 @@ export const DEFAULT_MAX_MARKDOWN_BYTES = 32 * 1024 * 1024;
 export const DEFAULT_MAX_PROJECT_CONTENT_BYTES = 128 * 1024 * 1024;
 export const DEFAULT_MAX_SNAPSHOT_CONTENT_BYTES = 256 * 1024 * 1024;
 export const DEFAULT_MAX_DRAFT_RECOVERY_BYTES = 128 * 1024 * 1024;
-
-export const FolderBookProjectManifestSchema = BookProjectManifestSchema;
 export const FolderCurrentBookProjectManifestSchema =
   CurrentBookProjectManifestSchema;
-export const FolderLegacyBookProjectManifestSchema =
-  LegacyBookProjectManifestSchema;
 export const FolderMaterialProjectManifestSchema =
   MaterialLibraryProjectManifestSchema;
 export const FolderSkillProjectManifestSchema =
@@ -61,37 +57,7 @@ export const FolderCatalogProjectManifestSchema = CatalogProjectManifestSchema;
 export type FolderBookProjectManifest = BookProjectManifest;
 export type FolderCurrentBookProjectManifest = CurrentBookProjectManifest;
 export type FolderLegacyBookProjectManifest = LegacyBookProjectManifest;
-export type FolderMaterialProjectManifest = MaterialLibraryProjectManifest;
-export type FolderSkillProjectManifest = SkillLibraryProjectManifest;
 export type FolderCatalogProjectManifest = CatalogProjectManifest;
-
-export const CATALOG_PROJECT_DOMAINS = [
-  "book",
-  "material-library",
-  "material-group",
-  "skill-library",
-  "skill-group"
-] as const;
-export type FolderCatalogProjectDomain =
-  (typeof CATALOG_PROJECT_DOMAINS)[number];
-
-export interface RegistryProject {
-  id: string;
-  domain: FolderCatalogProjectDomain;
-  projectDirectory: string;
-  registeredAt: string;
-}
-
-export interface FolderCatalogRegistry {
-  schemaVersion: 1;
-  libraryOrganization?: import("@deepwrite/contracts").LibraryOrganization;
-  revision: number;
-  updatedAt: string;
-  legacyImport?: CatalogLegacyImport;
-  sourceCatalogMigrated: boolean;
-  creativePlotStages: CreativePlotStage[];
-  projects: RegistryProject[];
-}
 
 export interface WriteMissingSnapshotProjectsResult {
   registry: FolderCatalogRegistry;
@@ -129,25 +95,6 @@ export interface FolderCatalogStoreOptions {
   maxProjectContentBytes?: number;
   maxSnapshotContentBytes?: number;
   maxDraftRecoveryBytes?: number;
-}
-
-export interface FolderCatalogStoreContext {
-  readonly registryPath: string;
-  readonly registryBackupPath: string;
-  readonly projectsRoot: string;
-  readonly draftRecoveryPath: string;
-  readonly defaultProjectParents: Readonly<
-    Record<FolderCatalogProjectDomain, string>
-  >;
-  readonly initialSnapshot: CatalogSnapshot | undefined;
-  readonly now: () => string;
-  readonly maxManifestBytes: number;
-  readonly maxMarkdownBytes: number;
-  readonly maxProjectContentBytes: number;
-  readonly maxSnapshotContentBytes: number;
-  readonly maxDraftRecoveryBytes: number;
-  writeChain: Promise<void>;
-  writeRegistry(registry: FolderCatalogRegistry): Promise<void>;
 }
 
 export interface CreateShortBookAtDirectoryInput {

@@ -1363,14 +1363,4 @@ export class MysteryProjectStore {
   }
 }
 
-export async function assertSafeMysteryDirectory(
-  path: string
-): Promise<string> {
-  const info = await lstat(path);
-  if (!info.isDirectory() || info.isSymbolicLink()) {
-    throw new Error("无效的剧本杀作品目录。");
-  }
-  return await secureDirectory(path, "剧本杀项目目录");
-}
-
 export { constants as mysteryFsConstants };

@@ -3,8 +3,7 @@ import {
   applyNodeHttpProxyEnv,
   applyResolvedNodeHttpProxyUrl,
   captureNodeHttpProxyEnv,
-  disableNodeHttpProxyEnv,
-  envWithoutNodeHttpProxy
+  disableNodeHttpProxyEnv
 } from "./disable-node-http-proxy-env";
 
 describe("disableNodeHttpProxyEnv", () => {
@@ -65,16 +64,5 @@ describe("disableNodeHttpProxyEnv", () => {
     expect(env.HTTP_PROXY).toBe("http://127.0.0.1:17891");
     expect(env.HTTPS_PROXY).toBe("http://127.0.0.1:17891");
     expect(env.NODE_USE_ENV_PROXY).toBe("1");
-  });
-
-  it("copies process env for utility workers without proxy keys", () => {
-    expect(
-      envWithoutNodeHttpProxy({
-        HTTPS_PROXY: "http://127.0.0.1:17891",
-        DEEPWRITE_HOME: "/tmp/deepwrite-example"
-      })
-    ).toEqual({
-      DEEPWRITE_HOME: "/tmp/deepwrite-example"
-    });
   });
 });

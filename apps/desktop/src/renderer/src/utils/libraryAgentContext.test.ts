@@ -6,10 +6,7 @@ import {
   type CatalogSnapshot
 } from "@deepwrite/contracts";
 import type { WorkspaceDocument } from "../types/workspace";
-import {
-  buildLibraryAgentWorkspaceContext,
-  buildLibraryEntryComposerReferences
-} from "./libraryAgentContext";
+import { buildLibraryAgentWorkspaceContext } from "./libraryAgentContext";
 
 const now = "2026-07-23T00:00:00.000Z";
 
@@ -298,104 +295,6 @@ describe("buildLibraryAgentWorkspaceContext", () => {
         })
       ])
     );
-  });
-});
-
-describe("buildLibraryEntryComposerReferences", () => {
-  it("lists other entries from the current library and excludes the active one", () => {
-    const catalog = snapshot();
-    catalog.materials[0]!.entries.push({
-      id: "entry-2",
-      stageId: "character",
-      title: "乙",
-      body: "另一条",
-      createdAt: now,
-      updatedAt: now
-    });
-    const active = document();
-    const peer = document({
-      id: "catalog:material-entry:material-1:entry-2",
-      catalogEntryId: "entry-2",
-      title: "乙",
-      content: "另一条",
-      path: ["人物素材", "乙"]
-    });
-    const context = buildLibraryAgentWorkspaceContext(catalog, active, [
-      active,
-      peer
-    ]);
-
-    expect(buildLibraryEntryComposerReferences(context)).toEqual([
-      {
-        id: "catalog:material-entry:material-1:entry-2",
-        label: "乙",
-        detail: "当前素材库"
-      }
-    ]);
-  });
-
-  it("labels peer group library entries in the composer menu", () => {
-    const catalog = snapshot();
-    catalog.materials.push({
-      id: "material-plot",
-      title: "剧情素材",
-      materialType: "short",
-      materialKind: "plot",
-      parentGenre: "",
-      subGenre: "",
-      overview: "",
-      createdAt: now,
-      updatedAt: now,
-      entries: [
-        {
-          id: "plot-entry-1",
-          stageId: "pacing",
-          title: "节奏钩子",
-          body: "正文",
-          createdAt: now,
-          updatedAt: now
-        }
-      ]
-    });
-    catalog.materialGroups.push({
-      id: "material-group-1",
-      title: "雾港素材组",
-      memberIds: ["material-1", "material-plot"],
-      createdAt: now,
-      updatedAt: now
-    });
-    const active = document();
-    const context = buildLibraryAgentWorkspaceContext(catalog, active, [
-      active
-    ]);
-
-    expect(buildLibraryEntryComposerReferences(context)).toEqual(
-      expect.arrayContaining([
-        {
-          id: "catalog:material-entry:material-plot:plot-entry-1",
-          label: "节奏钩子",
-          detail: "分组 · 剧情素材"
-        }
-      ])
-    );
-  });
-
-  it("labels skill-library entries for the composer menu", () => {
-    const active = document({
-      id: "catalog:skill-entry:skill-1:skill-entry-1",
-      domain: "skill",
-      title: "列大纲",
-      content: "方法",
-      libraryId: "skill-1",
-      catalogEntryId: "skill-entry-1",
-      stageCategoryId: "outline",
-      readOnly: true
-    });
-    const context = buildLibraryAgentWorkspaceContext(snapshot(), active, [
-      active
-    ]);
-
-    expect(buildLibraryEntryComposerReferences(context)).toEqual([]);
   });
 });
 

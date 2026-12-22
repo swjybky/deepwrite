@@ -3,8 +3,7 @@ import {
   computeManualRevisionChanges as diff,
   computeInlineCharDiff,
   computeManualRevisionStats,
-  computeRevisedParagraphIndices,
-  reconcileManualRevisionChanges
+  computeRevisedParagraphIndices
 } from "./manual-revision-diff";
 
 describe("manual revision diff", () => {
@@ -106,30 +105,5 @@ describe("manual revision diff", () => {
         contextAfter: "end"
       }
     ]);
-  });
-  it("reserves exact annotations before position fallback and keeps ids unique", () => {
-    const previous = diff("a\n\nb\n\nc", "aa\n\nb\n\ncc").map((c, i) => ({
-      ...c,
-      reason: "why" + i,
-      included: false
-    }));
-    const next = diff("x\n\ny\n\na\n\nb\n\nc", "xx\n\ny\n\naa\n\nb\n\nccc");
-    const result = reconcileManualRevisionChanges(previous, next);
-    expect(result[1]).toMatchObject({
-      reason: "why0",
-      included: false,
-      id: previous[0]!.id
-    });
-    expect(new Set(result.map((c) => c.id)).size).toBe(3);
-    expect(
-      reconcileManualRevisionChanges(
-        previous,
-        diff("a\n\nb\n\nc", "aa\n\nb\n\nccc")
-      )[1]
-    ).toMatchObject({ reason: "why1", included: false });
-    expect(reconcileManualRevisionChanges(previous, [])).toEqual([]);
-    const edited = diff("x\n\ny\n\nc", "xx\n\ny\n\nccc");
-    const annotated = reconcileManualRevisionChanges([previous[1]!], edited);
-    expect(annotated.map((change) => change.reason)).toEqual(["", "why1"]);
   });
 });

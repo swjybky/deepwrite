@@ -70,5 +70,3 @@ export function createWindowRequests(options: WindowRequestOptions) {
     }
   };
 }
-
-export type WindowRequests = ReturnType<typeof createWindowRequests>;

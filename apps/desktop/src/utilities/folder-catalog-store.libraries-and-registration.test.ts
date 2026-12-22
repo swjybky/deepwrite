@@ -13,7 +13,6 @@ import {
   join,
   makeTemporaryRoot,
   readFile,
-  realpath,
   rm,
   tickingClock,
   writeFile
@@ -54,91 +53,6 @@ describe("FolderCatalogStore: libraries-and-registration", () => {
         .filter((stage) => stage.enabled)
         .map(({ id }) => id)
     ).toEqual([customStageId]);
-  });
-
-  it("initializes an imported legacy book as a current manifest and Markdown project", async () => {
-    const root = await makeTemporaryRoot("deepwrite-folder-import-legacy-");
-    const parentDirectory = join(root, "工作目录", "books");
-    const store = new FolderCatalogStore({
-      userDataPath: join(root, "user-data"),
-      now: tickingClock()
-    });
-    const imported = await store.importLegacyBook(
-      {
-        title: "旧版雨夜来信",
-        genre: "悬疑",
-        status: "editing",
-        linkedMaterialIdsByKind: {
-          character: [],
-          gimmick: [],
-          plot: [],
-          draft: [],
-          other: []
-        },
-        linkedSkillIdsByKind: {
-          general: [],
-          plot: [],
-          style: [],
-          other: []
-        },
-        documents: [
-          { id: "character_design", title: "人物设计", content: "旧人物" },
-          { id: "plot_design", title: "剧情设计", content: "" },
-          { id: "intro_design", title: "导语设计", content: "" },
-          { id: "plot_refine", title: "剧情细化", content: "" },
-          { id: "outline", title: "大纲", content: "旧大纲" },
-          { id: "draft", title: "正文编写", content: "旧正文" },
-          {
-            id: "legacy-7-review",
-            title: "正文审阅（旧版）",
-            content: "旧审阅"
-          }
-        ]
-      },
-      parentDirectory
-    );
-
-    expect(imported.projectDirectory).toBe(
-      join(await realpath(parentDirectory), "旧版雨夜来信")
-    );
-    expect(imported.resource.documents).toHaveLength(8);
-    expect(
-      imported.resource.draft.sections.find(({ id }) => id === "section-1")
-        ?.body.content
-    ).toBe("旧正文");
-    const manifest = JSON.parse(
-      await readFile(join(imported.projectDirectory, "deepwrite.json"), "utf8")
-    ) as {
-      schemaVersion: number;
-      kind: string;
-      documents: Array<{ id: string; path: string }>;
-      draft: {
-        sections: Array<{
-          id: string;
-          body: { path: string };
-          characterState: { path: string };
-        }>;
-      };
-    };
-    expect(manifest.schemaVersion).toBe(4);
-    expect(manifest.kind).toBe("deepwrite.book");
-    expect(manifest.documents.some(({ id }) => id === "draft")).toBe(false);
-    const firstSection = manifest.draft.sections.find(
-      ({ id }) => id === "section-1"
-    )!;
-    expect(firstSection.body.path).toBe("stages/draft/section-1.body.md");
-    expect(firstSection.characterState.path).toBe(
-      "stages/draft/section-1.state.md"
-    );
-    await expect(
-      readFile(join(imported.projectDirectory, firstSection.body.path), "utf8")
-    ).resolves.toBe("旧正文");
-    await expect(
-      readFile(
-        join(imported.projectDirectory, firstSection.characterState.path),
-        "utf8"
-      )
-    ).resolves.toBe("");
   });
 
   it("imports a library package as new libraries and a group, or nothing", async () => {

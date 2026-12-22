@@ -13,7 +13,7 @@ export type SavedBodyProjectionResolution =
   | { kind: "retain"; content: string }
   | { kind: "contradicts" };
 
-function descriptorKey(
+export function descriptorKey(
   document: WorkspaceDocument | undefined
 ): string | undefined {
   return document

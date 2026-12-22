@@ -197,9 +197,6 @@ export const DwPresetChangePreviewInputSchema = z
       .max(DW_PRESET_CHANGE_MAX_OPERATIONS)
   })
   .strict();
-export type DwPresetChangePreviewInput = z.infer<
-  typeof DwPresetChangePreviewInputSchema
->;
 
 /** The exact preset snapshot transition shown for user review and re-checked on save. */
 export const DwPresetChangeSchema = z
@@ -224,9 +221,6 @@ export const DwPresetChangeAppliedResultSchema = z
     version: z.number().int().positive()
   })
   .strict();
-export type DwPresetChangeAppliedResult = z.infer<
-  typeof DwPresetChangeAppliedResultSchema
->;
 
 /** Internal Agent-to-Main commands, intercepted before reaching Core. */
 export const PresetManagementCommandSchemas = [

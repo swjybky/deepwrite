@@ -261,7 +261,3 @@ export function useEditorAutoSaveCoordinator(
     setComposing
   };
 }
-
-export type EditorAutoSaveCoordinator = ReturnType<
-  typeof useEditorAutoSaveCoordinator
->;

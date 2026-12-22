@@ -16,14 +16,6 @@ export const LONG_STAGES = [
 ] as const;
 export type LongStage = (typeof LONG_STAGES)[number];
 
-export const LONG_STAGE_LABELS: Record<LongStage, string> = {
-  worldbuilding: "世界观",
-  character: "人物",
-  plot: "剧情",
-  draft: "正文",
-  continuity: "连续性"
-};
-
 export const LONG_STAGE_ROOTS: Record<LongStage, LongWorkspaceRoot> = {
   worldbuilding: "worldbuilding",
   character: "character_design",

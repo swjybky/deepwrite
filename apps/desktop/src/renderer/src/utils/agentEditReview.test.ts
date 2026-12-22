@@ -5,7 +5,6 @@ import {
   agentEditProposalGenerationId,
   agentEditProposalId,
   agentEditProposalLaneId,
-  classifyAgentEditAcceptance,
   expectedMutationBaseRevision,
   latestAgentEditProposalInLane,
   resolveAgentEditProposalGeneration,
@@ -115,34 +114,6 @@ describe("agent edit review", () => {
 
     expect(expectedMutationBaseRevision(existing, "尚未应用的页面文本")).toBe(
       existing.proposedRevision
-    );
-  });
-
-  it("classifies a proposal against its unchanged base as ready", () => {
-    const edit = proposal("原文", "智能体修改稿");
-
-    expect(classifyAgentEditAcceptance(edit, "原文")).toBe("ready");
-  });
-
-  it("recognizes a proposal that is already present in the document", () => {
-    const edit = proposal("原文", "智能体修改稿");
-
-    expect(classifyAgentEditAcceptance(edit, "智能体修改稿")).toBe(
-      "already-applied"
-    );
-  });
-
-  it("reports a conflict when the user changed the proposal base", () => {
-    const edit = proposal("原文", "智能体修改稿");
-
-    expect(classifyAgentEditAcceptance(edit, "用户的新修改")).toBe("conflict");
-  });
-
-  it("rejects proposals whose proposed text was not retained", () => {
-    const edit = proposal("原文", undefined);
-
-    expect(classifyAgentEditAcceptance(edit, "原文")).toBe(
-      "missing-proposed-text"
     );
   });
 

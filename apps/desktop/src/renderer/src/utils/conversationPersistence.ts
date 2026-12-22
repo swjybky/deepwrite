@@ -34,7 +34,8 @@ import { createBookConversationPreparation } from "./bookConversationPreparation
 import {
   conversationEnvelopeHasContent,
   isEmptyConversationEnvelope,
-  saveConversationEnvelope
+  saveConversationEnvelope,
+  sameJsonValue
 } from "./conversationEnvelopeSave";
 
 function listStorageKeys(storage: ConversationLegacyStorage): string[] {
@@ -77,14 +78,6 @@ function parseJsonValue(raw: string): unknown {
     return JSON.parse(raw) as unknown;
   } catch {
     return undefined;
-  }
-}
-
-function sameJsonValue(left: unknown, right: unknown): boolean {
-  try {
-    return JSON.stringify(left) === JSON.stringify(right);
-  } catch {
-    return false;
   }
 }
 

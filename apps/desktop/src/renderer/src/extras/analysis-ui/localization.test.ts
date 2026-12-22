@@ -6,7 +6,6 @@ import { localizedMessage, localizedTextRef } from "./localized-text";
 import { createStyleComparisonProcess } from "../style-comparison/process";
 import { LongBookAnalysisProcessTracker } from "../long-book-analysis/analysis-process";
 import type { LongBookAnalysisProcessEntry } from "../long-book-analysis/analysis-process";
-import { analysisThinkingOptions } from "../long-book-analysis/task-options";
 import { summarizeCloudBackupPreview } from "../cloud-backup/cloudBackupPreviewSummary";
 import { presetLabel } from "./preset-labels";
 import type { LongBookAnalysisPreset } from "@deepwrite/contracts/renderer";
@@ -20,17 +19,14 @@ afterEach(() => {
 describe("extras language changes", () => {
   it("updates existing status and option computations in both directions", () => {
     const status = computed(() => analysisRunLabels.running);
-    const options = computed(() => analysisThinkingOptions(null));
     const project = computed(() => projectTypeLabels.short);
     const preview = computed(() => summarizeCloudBackupPreview([]));
     expect(status.value).toBe("分析中");
-    expect(options.value[0]?.label).toBe("关闭");
     expect(project.value).toBe("短篇");
     expect(preview.value.statuses[0]?.label).toBe("将新增");
 
     locale.value = "en-US";
     expect(status.value).toBe("Analyzing");
-    expect(options.value[0]?.label).toBe("Off");
     expect(project.value).toBe("Short story");
     expect(preview.value.statuses[0]?.label).toBe("Will add");
 

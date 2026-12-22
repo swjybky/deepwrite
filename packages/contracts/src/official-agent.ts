@@ -82,9 +82,6 @@ export const OfficialAgentHostHealthStatusSchema = z.enum([
   "degraded",
   "offline"
 ]);
-export type OfficialAgentHostHealthStatus = z.infer<
-  typeof OfficialAgentHostHealthStatusSchema
->;
 
 export const OfficialAgentHostSchema = z.object({
   id: z.string().min(1),

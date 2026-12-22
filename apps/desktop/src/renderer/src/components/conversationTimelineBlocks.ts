@@ -1,3 +1,4 @@
+import { sameEntries } from "./subagentRunPresentation";
 import type { LongWorkspaceProposalItem } from "../composables/useLongWorkspaceProposals";
 import type { ChatMessage } from "../types/conversation";
 import {
@@ -19,16 +20,6 @@ export interface ConversationTimelineBlock {
 }
 
 type ReusableTimelineItem = ProcessingDisplayItem | WorkGroupMemberItem;
-
-function sameEntries(
-  left: readonly unknown[],
-  right: readonly unknown[]
-): boolean {
-  return (
-    left.length === right.length &&
-    left.every((entry, index) => entry === right[index])
-  );
-}
 
 function indexTimelineItems(
   items: readonly ReusableTimelineItem[],

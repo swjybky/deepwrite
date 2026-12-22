@@ -88,11 +88,3 @@ export function applyNodeHttpProxyEnv(
   if (enabled) restoreNodeHttpProxyEnv(captured, env);
   else disableNodeHttpProxyEnv(env);
 }
-
-export function envWithoutNodeHttpProxy(
-  env: NodeJS.ProcessEnv
-): NodeJS.ProcessEnv {
-  const next = { ...env };
-  disableNodeHttpProxyEnv(next);
-  return next;
-}

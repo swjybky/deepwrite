@@ -1,4 +1,8 @@
 import {
+  continuityFactKey,
+  continuityKnowledgeKey
+} from "./long-project-store/continuity";
+import {
   LONG_WORKSPACE_DELETED_LATEST_HANDOFF_SUMMARY,
   LongContinuityProjectionSchema,
   LongProjectManifestSchema,
@@ -71,24 +75,6 @@ interface IndexedPortableFile {
   reference: LongWorkspaceFileReference;
   kind: LongPortableBundleFile["kind"];
   commitId?: string;
-}
-
-function continuityFactKey(
-  value: Pick<
-    LongContinuityProjection["facts"][number],
-    "domain" | "subjectId" | "field"
-  >
-): string {
-  return `${value.domain}\0${value.subjectId}\0${value.field.normalize("NFC")}`;
-}
-
-function continuityKnowledgeKey(
-  value: Pick<
-    LongContinuityProjection["knowledge"][number],
-    "factId" | "audienceType" | "audienceId"
-  >
-): string {
-  return `${value.factId}\0${value.audienceType}\0${value.audienceId ?? ""}`;
 }
 
 function sameContinuityEntity(left: unknown, right: unknown): boolean {

@@ -22,25 +22,6 @@ import {
   buildEditOverviewTool
 } from "./library-agent-tools/edit-tools";
 
-export const LIBRARY_AGENT_TOOL_MANIFEST = {
-  material: [
-    "list_material_entries",
-    "read_material_entry",
-    "search_material_entries",
-    "create_material_entry",
-    "edit_material_entry",
-    "edit_material_library_overview"
-  ],
-  skill: [
-    "list_skill_entries",
-    "read_skill_entry",
-    "search_skill_entries",
-    "create_skill_entry",
-    "edit_skill_entry",
-    "edit_skill_library_overview"
-  ]
-} as const;
-
 export function buildLibraryAgentTools(
   input: BuildLibraryAgentToolsInput
 ): AgentTool[] {

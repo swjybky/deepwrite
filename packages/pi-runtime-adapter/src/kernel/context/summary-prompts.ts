@@ -106,16 +106,6 @@ export function updateSummaryPrompt(
     .join("\n\n");
 }
 
-export const TURN_PREFIX_PROMPT = `上面 <conversation> 中是当前这一轮工作的前半段，后半段会原样保留在上下文里。请为后半段提供必要的背景，格式：
-
-## 本轮已做的工作
-- 已读取、已提交的对象（写 id 或标题）和关键判断
-
-## 后半段需要的背景
-- 理解后半段所需的信息
-
-不要复述作品正文。前半段读取过的正文已不在上下文中，如需修改请重新读取。保持简洁。`;
-
 /** Asks the run's own model, mid-run, to fold its turn into a checkpoint. */
 export function inPlaceSummaryPrompt(
   task: ContextTaskKind,

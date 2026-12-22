@@ -13,11 +13,11 @@ import {
   type AgentTurnRetryPolicyOptions
 } from "../agent-turn-retry";
 import {
-  isAssistantMessage,
   toRuntimeEvents,
   toToolStreamRuntimeEvent,
   toUsageObservedRuntimeEvent
 } from "../event-mapping";
+import { isAssistantMessage } from "../subagent-helpers";
 import {
   buildAgentEvaluationSnapshot,
   evaluationConversationHistory,

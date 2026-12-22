@@ -93,7 +93,7 @@ class LocalBackupRouteError extends Error {
   }
 }
 
-function normalizePlatform(raw: string): LocalBackupPlatform {
+export function normalizePlatform(raw: string): LocalBackupPlatform {
   const parsed = LocalBackupPlatformSchema.safeParse(raw);
   return parsed.success ? parsed.data : "linux";
 }
@@ -109,7 +109,7 @@ function normalizeExportSavePath(rawPath: string): string {
   return `${resolved}${LOCAL_BACKUP_FILE_EXTENSION}`;
 }
 
-async function fileFingerprint(filePath: string): Promise<string> {
+export async function fileFingerprint(filePath: string): Promise<string> {
   const info = await stat(filePath);
   return `${info.size}:${Math.trunc(info.mtimeMs)}`;
 }

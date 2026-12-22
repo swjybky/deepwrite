@@ -171,55 +171,6 @@ export function updateExpertDraftSectionBody(
   return updateExpertDraftSection(draft, sectionId, { body });
 }
 
-export function updateExpertDraftSectionCharacterState(
-  draft: ExpertDraft,
-  sectionId: string,
-  characterState: string
-): ExpertDraft {
-  return updateExpertDraftSection(draft, sectionId, { characterState });
-}
-
-/** Appends the next numbered section while preserving every existing stable id. */
-export function appendExpertDraftSection(draft: ExpertDraft): ExpertDraft {
-  if (draft.sections.length >= 100) return draft;
-
-  const usedIds = new Set(draft.sections.map((section) => section.id));
-  const highestSectionNumber = draft.sections.reduce((highest, section) => {
-    const match = /^section-(\d+)$/.exec(section.id);
-    return match ? Math.max(highest, Number(match[1])) : highest;
-  }, 0);
-  let sectionNumber = highestSectionNumber + 1;
-  while (usedIds.has(`section-${sectionNumber}`)) sectionNumber += 1;
-  const id = `section-${sectionNumber}`;
-
-  return {
-    sections: [
-      ...draft.sections,
-      {
-        id,
-        title: defaultSectionTitle(id, draft.sections.length),
-        wordCountRequirement: "",
-        body: "",
-        characterState: ""
-      }
-    ]
-  };
-}
-
-/** Removes one section while keeping the draft schema's required final section. */
-export function removeExpertDraftSection(
-  draft: ExpertDraft,
-  sectionId: string
-): ExpertDraft {
-  if (draft.sections.length <= 1) return draft;
-  const nextSections = draft.sections.filter(
-    (section) => section.id !== sectionId
-  );
-  return nextSections.length === draft.sections.length
-    ? draft
-    : { sections: nextSections };
-}
-
 function normalizedMarkdown(markdown: string): string {
   return markdown.replace(/\r\n?/g, "\n");
 }
@@ -492,44 +443,6 @@ export function serializeExpertDraftMarkdown(draft: ExpertDraft): string {
         normalizedMarkdown(section.body).split("\n")
       );
       return body ? `${marker}\n${title}\n\n${body}` : `${marker}\n${title}`;
-    })
-    .join("\n\n");
-}
-
-/** Projects only reader-visible titles and manuscript text. */
-export function renderExpertDraftManuscript(draft: ExpertDraft): string {
-  return draft.sections
-    .map((section, index) => {
-      const title = `## ${oneLineTitle(section, index)}`;
-      const body = normalizeBodyLines(
-        normalizedMarkdown(section.body).split("\n")
-      );
-      return body ? `${title}\n\n${body}` : title;
-    })
-    .join("\n\n");
-}
-
-/** Renders a readable diff projection without exposing encoded persistence markers. */
-export function renderExpertDraftReview(draft: ExpertDraft): string {
-  return draft.sections
-    .map((section, index) => {
-      const manuscript = [
-        `## ${oneLineTitle(section, index)}`,
-        normalizeBodyLines(normalizedMarkdown(section.body).split("\n"))
-      ]
-        .filter(Boolean)
-        .join("\n\n");
-      const metadata = [
-        section.wordCountRequirement
-          ? `字数要求：${section.wordCountRequirement}`
-          : "",
-        section.characterState
-          ? `状态：\n${normalizedMarkdown(section.characterState)}`
-          : ""
-      ].filter(Boolean);
-      return metadata.length > 0
-        ? `${manuscript}\n\n【小节内部信息（不进入正文）】\n${metadata.join("\n")}`
-        : manuscript;
     })
     .join("\n\n");
 }

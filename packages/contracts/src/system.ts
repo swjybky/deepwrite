@@ -526,7 +526,6 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   AgentModelCapacityCommandEnvelopeSchema
 ]);
 export type CommandEnvelope = z.infer<typeof CommandEnvelopeSchema>;
-export type CommandType = CommandEnvelope["type"];
 
 export const CommandResultSchema = z.discriminatedUnion("status", [
   z.object({

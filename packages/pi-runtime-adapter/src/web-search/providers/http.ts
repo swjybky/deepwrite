@@ -1,3 +1,4 @@
+import { isAbortLike } from "../abort";
 import {
   WebSearchProviderError,
   type WebSearchProviderContext
@@ -14,13 +15,6 @@ export function httpUrl(value: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-function isAbortLike(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    (error.name === "AbortError" || error.name === "TimeoutError")
-  );
 }
 
 /** Seconds, or an HTTP date, as milliseconds; unusable values give undefined. */

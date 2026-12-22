@@ -146,9 +146,6 @@ export const syncMetadataSchema = z
 export type WebdavSyncConfig = z.infer<
   typeof import("./connection-schemas").webdavSyncConfigSchema
 >;
-export type OfficialSyncConfig = z.infer<
-  typeof import("./connection-schemas").officialSyncConfigSchema
->;
 export type SyncConfig = z.infer<typeof syncConfigSchema>;
 export type SyncKind = z.infer<typeof syncKindSchema>;
 export type SyncItem = z.infer<typeof syncItemSchema>;

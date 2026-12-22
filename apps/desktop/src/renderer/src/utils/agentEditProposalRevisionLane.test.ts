@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   beginAgentEditProposalCommit,
-  completeAgentEditProposalCommit,
   createAgentEditProposalRevisionLane,
-  failAgentEditProposalCommit,
-  readyAutomaticAgentEditProposalGeneration,
   stageAgentEditProposalRevision,
   type AgentEditProposalRevisionLane
 } from "./agentEditProposalRevisionLane";
@@ -50,7 +47,6 @@ describe("agent edit proposal revision lane", () => {
       durableRevision: "R0",
       generation: 1
     });
-    expect(readyAutomaticAgentEditProposalGeneration(first.lane)).toBe(1);
   });
 
   it("rejects an out-of-order overlay mutation without changing the lane", () => {
@@ -144,78 +140,6 @@ describe("agent edit proposal revision lane", () => {
       durableRevision: "R0",
       generation: 3
     });
-    expect(
-      readyAutomaticAgentEditProposalGeneration(stagedV3.lane)
-    ).toBeUndefined();
-  });
-
-  it("uses generation and token CAS and drains the latest auto proposal after V1", () => {
-    const stagedV1 = stage(createLane(), 1);
-    if (stagedV1.status !== "staged") throw new Error("V1 was not staged");
-    const startedV1 = beginAgentEditProposalCommit(stagedV1.lane, {
-      generation: 1,
-      token: "commit-V1"
-    });
-    if (startedV1.status !== "started") throw new Error("V1 was not started");
-    const stagedV2 = stage(startedV1.lane, 2);
-    if (stagedV2.status !== "staged") throw new Error("V2 was not staged");
-
-    const stale = completeAgentEditProposalCommit(stagedV2.lane, {
-      generation: 1,
-      token: "wrong-token"
-    });
-    expect(stale.status).toBe("stale");
-    expect(stale.lane).toBe(stagedV2.lane);
-
-    const completedV1 = completeAgentEditProposalCommit(stagedV2.lane, {
-      generation: 1,
-      token: "commit-V1"
-    });
-    expect(completedV1.status).toBe("completed");
-    if (completedV1.status !== "completed") return;
-    expect(completedV1.lane).toMatchObject({
-      overlayRevision: "R2",
-      durableRevision: "R1",
-      generation: 2
-    });
-    expect(readyAutomaticAgentEditProposalGeneration(completedV1.lane)).toBe(2);
-
-    const startedV2 = beginAgentEditProposalCommit(completedV1.lane, {
-      generation: 2,
-      token: "commit-V2"
-    });
-    expect(startedV2.status).toBe("started");
-    if (startedV2.status !== "started") return;
-    expect(startedV2.snapshot.applyBaseRevision).toBe("R1");
-    expect(startedV2.snapshot.proposedRevision).toBe("R2");
-  });
-
-  it("keeps a newer manual generation pending after V1 completes", () => {
-    const stagedV1 = stage(createLane(), 1, "request-approval");
-    if (stagedV1.status !== "staged") throw new Error("V1 was not staged");
-    const startedV1 = beginAgentEditProposalCommit(stagedV1.lane, {
-      generation: 1,
-      token: "manual-V1"
-    });
-    if (startedV1.status !== "started") throw new Error("V1 was not started");
-    const stagedV2 = stage(startedV1.lane, 2, "request-approval");
-    if (stagedV2.status !== "staged") throw new Error("V2 was not staged");
-
-    const completed = completeAgentEditProposalCommit(stagedV2.lane, {
-      generation: 1,
-      token: "manual-V1"
-    });
-    expect(completed.status).toBe("completed");
-    if (completed.status !== "completed") return;
-
-    expect(completed.lane.pending).toMatchObject({
-      generation: 2,
-      approvalMode: "request-approval",
-      proposedRevision: "R2"
-    });
-    expect(
-      readyAutomaticAgentEditProposalGeneration(completed.lane)
-    ).toBeUndefined();
   });
 
   it("prevents a stale UI action from approving a coalesced newer generation", () => {
@@ -230,42 +154,5 @@ describe("agent edit proposal revision lane", () => {
     });
     expect(staleClick.status).toBe("stale-generation");
     expect(staleClick.lane.pending?.generation).toBe(2);
-  });
-
-  it("requeues a retryable failed snapshot only when no newer proposal exists", () => {
-    const stagedV1 = stage(createLane(), 1);
-    if (stagedV1.status !== "staged") throw new Error("V1 was not staged");
-    const startedV1 = beginAgentEditProposalCommit(stagedV1.lane, {
-      generation: 1,
-      token: "commit-V1"
-    });
-    if (startedV1.status !== "started") throw new Error("V1 was not started");
-
-    const retryable = failAgentEditProposalCommit(startedV1.lane, {
-      generation: 1,
-      token: "commit-V1",
-      requeue: true
-    });
-    expect(retryable.status).toBe("failed");
-    if (retryable.status !== "failed") return;
-    expect(retryable.requeued).toBe(true);
-    expect(retryable.lane.pending?.generation).toBe(1);
-
-    const restartedV1 = beginAgentEditProposalCommit(retryable.lane, {
-      generation: 1,
-      token: "commit-V1-retry"
-    });
-    if (restartedV1.status !== "started") throw new Error("V1 was not retried");
-    const stagedV2 = stage(restartedV1.lane, 2);
-    if (stagedV2.status !== "staged") throw new Error("V2 was not staged");
-    const failedOldV1 = failAgentEditProposalCommit(stagedV2.lane, {
-      generation: 1,
-      token: "commit-V1-retry",
-      requeue: true
-    });
-    expect(failedOldV1.status).toBe("failed");
-    if (failedOldV1.status !== "failed") return;
-    expect(failedOldV1.requeued).toBe(false);
-    expect(failedOldV1.lane.pending?.generation).toBe(2);
   });
 });

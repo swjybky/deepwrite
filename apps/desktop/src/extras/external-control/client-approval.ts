@@ -107,5 +107,3 @@ export function createClientApproval(options: ClientApprovalOptions) {
     }
   };
 }
-
-export type ClientApproval = ReturnType<typeof createClientApproval>;

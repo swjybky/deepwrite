@@ -64,34 +64,6 @@ export function requireIndexedFileDescriptor(
   return file;
 }
 
-export function isPinnedMarkdownFile(
-  index: LongWorkspaceIndexSnapshot,
-  fileId: string
-): boolean {
-  if (
-    index.chapters.some(
-      (chapter) =>
-        chapter.commitId !== null &&
-        (chapter.body.id === fileId ||
-          chapter.card.id === fileId ||
-          chapter.characterState.id === fileId ||
-          chapter.handoff.id === fileId ||
-          chapter.foreshadowingChanges.id === fileId ||
-          chapter.worldReveals?.id === fileId ||
-          chapter.characterContinuity.some(
-            (entry) =>
-              entry.currentState.id === fileId || entry.history.id === fileId
-          ))
-    )
-  ) {
-    return true;
-  }
-  return (
-    index.ledger.commits.some(({ mode }) => mode === "structured") &&
-    index.characterFiles.some((entry) => entry.relationships.id === fileId)
-  );
-}
-
 export function indexedFileSlots(
   index: LongWorkspaceIndexSnapshot
 ): IndexedFileSlot[] {

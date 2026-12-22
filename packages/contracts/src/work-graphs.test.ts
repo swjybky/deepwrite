@@ -14,8 +14,7 @@ import {
   getWorkGraphBuiltinSkillInstructions,
   getWorkGraphBuiltinSkillsForWorkspace,
   hasWorkGraphExcludePasserbyDirective,
-  matchWorkGraphBuiltinSkillCommand,
-  toggleWorkGraphExcludePasserbyDirective
+  matchWorkGraphBuiltinSkillCommand
 } from "./builtin-workspace-skills";
 
 describe("work graph contracts", () => {
@@ -170,15 +169,6 @@ describe("work graph contracts", () => {
         "/generate-character-graph exclude passersby"
       )
     ).toBe(true);
-    expect(
-      toggleWorkGraphExcludePasserbyDirective("/生成人物关系图", "zh-CN")
-    ).toBe("/生成人物关系图 排除路人");
-    expect(
-      toggleWorkGraphExcludePasserbyDirective(
-        "/生成人物关系图 排除路人",
-        "zh-CN"
-      )
-    ).toBe("/生成人物关系图");
     expect(
       getWorkGraphBuiltinSkillInstructions(
         "long",

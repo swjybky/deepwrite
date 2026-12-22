@@ -86,9 +86,6 @@ export const WeMediaBookTemplateDraftSchema = z.strictObject({
   linkedSkillIdsByKind: LinkedSkillIdsByKindSchema,
   linkedAgentTeamIds: LinkedAgentTeamIdsSchema.min(1).optional()
 });
-export type WeMediaBookTemplateDraft = z.infer<
-  typeof WeMediaBookTemplateDraftSchema
->;
 export const BookTemplateDraftSchema = z.discriminatedUnion("workspaceType", [
   ShortBookTemplateDraftSchema,
   ScriptBookTemplateDraftSchema,

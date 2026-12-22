@@ -1,4 +1,4 @@
-function normalizeText(text: string): string {
+export function normalizeText(text: string): string {
   return text
     .replace(/\uFEFF/gu, "")
     .replace(/\r\n?/gu, "\n")

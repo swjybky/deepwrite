@@ -93,9 +93,6 @@ export const ExternalControlHelloEnvelopeSchema = EnvelopeBaseSchema.extend({
     })
     .strict()
 });
-export type ExternalControlHelloEnvelope = z.infer<
-  typeof ExternalControlHelloEnvelopeSchema
->;
 
 export const ExternalControlCallEnvelopeSchema = EnvelopeBaseSchema.extend({
   type: z.literal("externalControl.call"),
@@ -106,17 +103,11 @@ export const ExternalControlCallEnvelopeSchema = EnvelopeBaseSchema.extend({
     })
     .strict()
 });
-export type ExternalControlCallEnvelope = z.infer<
-  typeof ExternalControlCallEnvelopeSchema
->;
 
 export const ExternalControlPingEnvelopeSchema = EnvelopeBaseSchema.extend({
   type: z.literal("externalControl.ping"),
   payload: z.object({}).strict()
 });
-export type ExternalControlPingEnvelope = z.infer<
-  typeof ExternalControlPingEnvelopeSchema
->;
 
 /** Same accepted/rejected shape as Main's command results. */
 export const ExternalControlResultSchema = z.discriminatedUnion("status", [

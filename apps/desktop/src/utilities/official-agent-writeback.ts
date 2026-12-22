@@ -301,5 +301,3 @@ export class OfficialAgentWritebackStore {
 export function createOfficialAgentWritebackStore(): OfficialAgentWritebackStore {
   return new OfficialAgentWritebackStore();
 }
-
-export const officialAgentWritebackStore = createOfficialAgentWritebackStore();

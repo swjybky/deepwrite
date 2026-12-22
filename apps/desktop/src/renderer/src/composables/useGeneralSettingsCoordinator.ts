@@ -678,7 +678,3 @@ export function useGeneralSettingsCoordinator(
     updateWorkspacePaneLayout
   };
 }
-
-export type GeneralSettingsCoordinator = ReturnType<
-  typeof useGeneralSettingsCoordinator
->;

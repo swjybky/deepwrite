@@ -11,7 +11,10 @@ import {
   useCatalogIndexStore
 } from "../stores/catalogIndexStore";
 import type { WorkspaceDocument } from "../types/workspace";
-import { createCatalogSavedBodyRetention } from "../utils/catalogSavedBodyRetention";
+import {
+  createCatalogSavedBodyRetention,
+  descriptorKey
+} from "../utils/catalogSavedBodyRetention";
 import {
   applyCatalogDocumentResult,
   catalogDocumentReadDescriptor,
@@ -108,14 +111,6 @@ function targetId(target: CatalogDocumentTarget): string {
 
 function uniqueTargetIds(targets: readonly CatalogDocumentTarget[]): string[] {
   return [...new Set(targets.map(targetId))];
-}
-
-function descriptorKey(
-  document: WorkspaceDocument | undefined
-): string | undefined {
-  return document
-    ? catalogDocumentReadDescriptor(document)?.cacheKey
-    : undefined;
 }
 
 /**

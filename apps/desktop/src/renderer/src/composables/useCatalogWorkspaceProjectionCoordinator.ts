@@ -539,7 +539,3 @@ export function useCatalogWorkspaceProjectionCoordinator(
     dispose
   };
 }
-
-export type CatalogWorkspaceProjectionCoordinator = ReturnType<
-  typeof useCatalogWorkspaceProjectionCoordinator
->;

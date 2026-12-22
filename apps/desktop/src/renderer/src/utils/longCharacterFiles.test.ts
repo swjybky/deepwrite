@@ -6,10 +6,7 @@ import {
   longCharacterFilePath,
   longCharacterRelationshipsFileId
 } from "@deepwrite/contracts";
-import {
-  findLongCharacterFile,
-  longCharacterFiles
-} from "./longCharacterFiles";
+import { longCharacterFiles } from "./longCharacterFiles";
 
 const updatedAt = "2026-07-31T00:00:00.000Z";
 const overview = {
@@ -45,14 +42,5 @@ describe("long character file indexing", () => {
       longCharacterCoreProfileFileId("character_alice"),
       longCharacterRelationshipsFileId("character_alice")
     ]);
-  });
-
-  it("finds the stage overview by the file id used by agent proposals", () => {
-    expect(
-      findLongCharacterFile(
-        { characterOverview: overview, characterFiles },
-        LONG_CHARACTER_OVERVIEW_FILE_ID
-      )?.path
-    ).toBe(LONG_CHARACTER_OVERVIEW_PATH);
   });
 });

@@ -1,3 +1,4 @@
+import { eventTitle } from "./list-shared";
 import {
   parseLongForeshadowingBody,
   serializeLongForeshadowingBody,
@@ -39,15 +40,6 @@ export type LongEntityRecord =
 
 export const serializeForeshadowingBody = serializeLongForeshadowingBody;
 export const parseForeshadowingBody = parseLongForeshadowingBody;
-
-function eventTitle(
-  index: LongWorkspaceIndexSnapshot,
-  eventId: string
-): string {
-  return (
-    index.plot.storyEvents.find(({ id }) => id === eventId)?.title ?? eventId
-  );
-}
 
 export function longEntityRecord(
   index: LongWorkspaceIndexSnapshot,

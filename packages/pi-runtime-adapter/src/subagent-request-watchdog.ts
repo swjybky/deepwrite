@@ -1,10 +1,9 @@
+import { createStreamFailureMessage } from "./tool-stream";
 import type { StreamFn } from "@earendil-works/pi-agent-core";
 import {
   createAssistantMessageEventStream,
-  type Api,
   type AssistantMessage,
-  type AssistantMessageEvent,
-  type Model
+  type AssistantMessageEvent
 } from "@earendil-works/pi-ai";
 
 // Reasoning models that do not stream their thinking can stay silent for
@@ -40,32 +39,6 @@ function isContentEvent(event: AssistantMessageEvent): boolean {
     event.type === "toolcall_delta" ||
     event.type === "toolcall_end"
   );
-}
-
-function createFailureMessage(
-  model: Model<Api>,
-  partialMessage: AssistantMessage | undefined,
-  errorMessage: string,
-  aborted: boolean
-): AssistantMessage {
-  return {
-    role: "assistant",
-    content: partialMessage?.content ?? [{ type: "text", text: "" }],
-    api: model.api,
-    provider: model.provider,
-    model: model.id,
-    usage: partialMessage?.usage ?? {
-      input: 0,
-      output: 0,
-      cacheRead: 0,
-      cacheWrite: 0,
-      totalTokens: 0,
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
-    },
-    stopReason: aborted ? "aborted" : "error",
-    errorMessage,
-    timestamp: Date.now()
-  };
 }
 
 /**
@@ -173,7 +146,7 @@ export function createSubagentRequestWatchdog(
             finishWith({
               type: "error",
               reason: "error",
-              error: createFailureMessage(
+              error: createStreamFailureMessage(
                 model,
                 partialMessage,
                 timeoutMessage,
@@ -185,7 +158,7 @@ export function createSubagentRequestWatchdog(
             finishWith({
               type: "error",
               reason: aborted ? "aborted" : "error",
-              error: createFailureMessage(
+              error: createStreamFailureMessage(
                 model,
                 partialMessage,
                 aborted
@@ -202,7 +175,7 @@ export function createSubagentRequestWatchdog(
           finishWith({
             type: "error",
             reason: "error",
-            error: createFailureMessage(
+            error: createStreamFailureMessage(
               model,
               partialMessage,
               timeoutMessage,
@@ -215,7 +188,7 @@ export function createSubagentRequestWatchdog(
         finishWith({
           type: "error",
           reason: aborted ? "aborted" : "error",
-          error: createFailureMessage(
+          error: createStreamFailureMessage(
             model,
             partialMessage,
             aborted

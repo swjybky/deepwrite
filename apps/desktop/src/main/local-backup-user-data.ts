@@ -2146,7 +2146,3 @@ export async function applyUserDataFromBackupImport(options: {
     changedDomains: [...changedDomains]
   };
 }
-
-export function isUserDataBundleId(id: LocalBackupBundleId): boolean {
-  return USER_DATA_BUNDLE_IDS.includes(id);
-}

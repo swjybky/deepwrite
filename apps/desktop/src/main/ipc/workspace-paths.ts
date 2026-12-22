@@ -42,16 +42,3 @@ export async function chooseWorkspaceDirectory(options: {
     await options.requireWorkspaceDirectoryStore().save(selectedDirectory)
   );
 }
-
-export async function requireSelectedWorkspaceDirectory(options: {
-  requireWorkspaceDirectoryStore: () => WorkspaceDirectoryStore;
-  chooseWorkspaceDirectory: () => Promise<ReturnType<
-    typeof WorkspaceDirectorySettingsSchema.parse
-  > | null>;
-}): Promise<string | null> {
-  const current = await options.requireWorkspaceDirectoryStore().list();
-  if (current.path) {
-    return current.path;
-  }
-  return (await options.chooseWorkspaceDirectory())?.path ?? null;
-}

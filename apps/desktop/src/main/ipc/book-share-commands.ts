@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises";
+import { normalizePlatform, fileFingerprint } from "./local-backup-commands";
 import { join, resolve } from "node:path";
 import type { BrowserWindow, Dialog } from "electron";
 import {
@@ -13,7 +13,6 @@ import {
   BookShareImportResultSchema,
   BookShareOpenExportFolderResultSchema,
   CommandEnvelopeSchema,
-  LocalBackupPlatformSchema,
   createEnvelope,
   hashDwPreset,
   isBuiltinAgentTeamId,
@@ -24,8 +23,7 @@ import {
   type CommandResult,
   type DwPreset,
   type ExternalControlResourceChange,
-  type LocalBackupErrorCode,
-  type LocalBackupPlatform
+  type LocalBackupErrorCode
 } from "@deepwrite/contracts";
 import {
   classifyShareAgentTeam,
@@ -96,11 +94,6 @@ class BookShareRouteError extends Error {
   }
 }
 
-function normalizePlatform(raw: string): LocalBackupPlatform {
-  const parsed = LocalBackupPlatformSchema.safeParse(raw);
-  return parsed.success ? parsed.data : "linux";
-}
-
 function safeZipStem(title: string): string {
   const cleaned = title
     .normalize("NFC")
@@ -117,11 +110,6 @@ function normalizeExportSavePath(rawPath: string): string {
     return resolved;
   }
   return `${resolved}.zip`;
-}
-
-async function fileFingerprint(filePath: string): Promise<string> {
-  const info = await stat(filePath);
-  return `${info.size}:${Math.trunc(info.mtimeMs)}`;
 }
 
 function extractTeamPresetSnapshots(team: AgentTeamProfile): DwPreset[] {

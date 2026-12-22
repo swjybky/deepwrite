@@ -285,7 +285,7 @@ function parseIncomingFrame(raw: string): OfficialAgentCloudFrame | null {
   return null;
 }
 
-function positiveInt(value: unknown): number | undefined {
+export function positiveInt(value: unknown): number | undefined {
   return typeof value === "number" &&
     Number.isFinite(value) &&
     Number.isInteger(value) &&
@@ -321,7 +321,6 @@ export class OfficialAgentWsClient {
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private heartbeatInFlight = false;
   private missedHeartbeats = 0;
-  private lastRttMs: number | undefined;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS;
 
@@ -365,14 +364,6 @@ export class OfficialAgentWsClient {
 
   isClosed(): boolean {
     return this.closed;
-  }
-
-  getAuthInfo(): OfficialAgentAuthInfo | null {
-    return this.authInfo;
-  }
-
-  getLastRttMs(): number | undefined {
-    return this.lastRttMs;
   }
 
   private tokenNeedsRefresh(): boolean {
@@ -873,13 +864,8 @@ export class OfficialAgentWsClient {
       void this.ensureConnected()
         .then(async () => {
           if (this.ws !== heartbeatSocket) return;
-          const startedAt = performance.now();
           await this.sendControlPing(pingTimeoutMs);
           if (this.ws !== heartbeatSocket) return;
-          this.lastRttMs = Math.max(
-            0,
-            Math.round(performance.now() - startedAt)
-          );
           this.missedHeartbeats = 0;
         })
         .catch(() => {
@@ -1156,27 +1142,6 @@ export class OfficialAgentWsClient {
       auth,
       latencyMs: Math.max(0, Math.round(performance.now() - startedAt))
     };
-  }
-
-  async requestCtrl(
-    op: "ping" | "catalog" | "quota",
-    payload: Record<string, unknown> = {},
-    timeoutMs = 15_000
-  ): Promise<Record<string, unknown>> {
-    await this.ensureConnected();
-    const id = this.allocateId("ctrl");
-    return this.sendTrackedRequest(
-      "ctrl",
-      id,
-      {
-        v: OFFICIAL_AGENT_PROTOCOL_VERSION,
-        ch: "ctrl",
-        id,
-        op,
-        payload
-      },
-      timeoutMs
-    );
   }
 
   async requestSync(

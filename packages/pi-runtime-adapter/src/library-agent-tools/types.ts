@@ -70,30 +70,6 @@ export interface BuildLibraryAgentToolsInput {
   writeApprovalMode?: AgentWriteApprovalMode;
 }
 
-export interface LibraryEntryShape {
-  id?: string;
-  entryId?: string;
-  documentId?: string;
-  stageId?: string;
-  title?: string;
-  content?: string;
-  body?: string;
-  revision?: string;
-  truncated?: boolean;
-  originalLength?: number;
-  readOnly?: boolean;
-  sourceLibraryId?: string;
-  sourceLibraryTitle?: string;
-}
-
-export interface LibraryReadableLibraryShape {
-  libraryId?: string;
-  id?: string;
-  title?: string;
-  kind?: string;
-  customTag?: string;
-}
-
 export interface MutableLibraryEntry {
   entryId: string;
   documentId: string;

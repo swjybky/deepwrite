@@ -933,7 +933,3 @@ export function useShortConversationCoordinator(
     useSuggestion
   };
 }
-
-export type ShortConversationCoordinator = ReturnType<
-  typeof useShortConversationCoordinator
->;

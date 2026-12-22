@@ -179,7 +179,6 @@ import {
   SkillLibraryGroupSchema,
   SkillLibrarySchema,
   SkillLibraryProjectManifestSchema,
-  ShortBookSchema,
   UpdateBookInputSchema,
   UpdateLibraryGroupInputSchema,
   WriteWritingContextInputSchema,
@@ -276,7 +275,6 @@ import {
   readOrCreateWritingContext,
   writeWritingContextFile
 } from "./folder-catalog-store/writing-context";
-import type { ImportedLegacyBook } from "./legacy-book-import";
 import { buildLibraryPackageProjects } from "./folder-catalog-store/library-package-import";
 import { nextCopyTitle } from "./copy-title";
 import { projectTransactionFileIdentity } from "./project-transaction";
@@ -1508,33 +1506,6 @@ export class FolderCatalogStore {
         now,
         registry
       );
-    });
-  }
-
-  async importLegacyBook(
-    input: ImportedLegacyBook,
-    parentDirectory?: string
-  ): Promise<OpenFolderCatalogProjectResult<ShortBook>> {
-    const parent = parentDirectory?.trim() || this.defaultProjectParents.book;
-    return await this.mutate(async () => {
-      const now = this.now();
-      const book = ShortBookSchema.parse({
-        id: createCatalogId("book"),
-        title: input.title,
-        bookType: "short",
-        genre: input.genre,
-        status: input.status,
-        linkedMaterialIdsByKind: structuredClone(input.linkedMaterialIdsByKind),
-        linkedSkillIdsByKind: structuredClone(input.linkedSkillIdsByKind),
-        documents: input.documents.map((document) => ({
-          ...document,
-          createdAt: now,
-          updatedAt: now
-        })),
-        createdAt: now,
-        updatedAt: now
-      });
-      return await this.persistNewSingleProject("book", parent, book, now);
     });
   }
 

@@ -75,7 +75,6 @@ const mapped = MappedBookEntrySchema.omit({ createdAt: true }).extend({
   activeCounts: z.record(text, z.number()).optional(),
   error: text.optional()
 });
-export type VirtualDirectoryMappedBookOverview = z.infer<typeof mapped>;
 const available = z.object({
   bookId,
   title: text,
@@ -83,7 +82,6 @@ const available = z.object({
   suggestedFolderName: text,
   alreadyMapped: z.boolean()
 });
-export type VirtualDirectoryAvailableBook = z.infer<typeof available>;
 const activity = z.object({
   id: text,
   time: text,

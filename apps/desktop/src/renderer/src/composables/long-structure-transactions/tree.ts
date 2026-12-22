@@ -638,5 +638,3 @@ export function createLongStructureTree(
     handleReorderLongTreeNode
   };
 }
-
-export type LongStructureTree = ReturnType<typeof createLongStructureTree>;

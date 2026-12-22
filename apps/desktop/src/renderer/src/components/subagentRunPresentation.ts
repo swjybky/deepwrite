@@ -94,7 +94,7 @@ export function subagentDisplayItems(
   return items;
 }
 
-function sameEntries(
+export function sameEntries(
   left: readonly unknown[],
   right: readonly unknown[]
 ): boolean {

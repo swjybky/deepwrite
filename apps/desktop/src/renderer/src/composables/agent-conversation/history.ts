@@ -98,9 +98,3 @@ export function buildConversationRestore(
       }
     : { history };
 }
-
-export function buildConversationHistory(
-  messages: readonly ChatMessage[]
-): SessionConversationHistoryMessage[] {
-  return buildConversationRestore(messages).history;
-}

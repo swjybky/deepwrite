@@ -242,7 +242,6 @@ export type VoiceTtsSpeakStreamResult = z.infer<
 export const VoiceTtsCancelInputSchema = z
   .object({ requestId: TtsRequestIdSchema })
   .strict();
-export type VoiceTtsCancelInput = z.infer<typeof VoiceTtsCancelInputSchema>;
 
 export const VoiceTtsLocalProgressSchema = z
   .object({
@@ -258,7 +257,6 @@ export const VoiceTtsLocalProgressSchema = z
     totalBytes: z.number().nonnegative()
   })
   .strict();
-export type VoiceTtsLocalProgress = z.infer<typeof VoiceTtsLocalProgressSchema>;
 
 export const VoiceTtsLocalStatusSchema = z
   .object({

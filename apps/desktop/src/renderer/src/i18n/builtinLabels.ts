@@ -20,20 +20,6 @@ export function builtinAgentLabel(
   return t(`workspace.builtins.agents.${kind}`);
 }
 
-export function builtinAgentDescription(
-  kind: BuiltinAgentKind,
-  storedDescription?: string
-): string {
-  if (
-    storedDescription &&
-    storedDescription !== defaultProfiles[kind].description
-  )
-    return storedDescription;
-  if (kind === "wemedia") return wm("agentDesc");
-  if (kind === "academic") return academicTreeT("academicAgentDesc");
-  return t(`workspace.builtins.agentDescriptions.${kind}`);
-}
-
 export function builtinWelcomeShortcuts(
   kind: "short" | "script" | "long" | "academic" | "wemedia"
 ): readonly [string, string, string] {

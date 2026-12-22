@@ -102,7 +102,3 @@ export function useCreationResourceOrder(
 
   return { order, orderedSections, reorder };
 }
-
-export type CreationResourceOrderController = ReturnType<
-  typeof useCreationResourceOrder
->;

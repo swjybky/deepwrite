@@ -1,3 +1,7 @@
+import {
+  workspaceResourceParent,
+  workspaceGroupParent
+} from "./ipc/workspace-paths";
 import { VirtualDirectoryService } from "../extras/virtual-directory/service";
 import { installationDirectory } from "./installation-directory-guard";
 import {
@@ -2060,26 +2064,6 @@ async function requireSelectedWorkspaceDirectory(): Promise<string | null> {
     return current.path;
   }
   return (await chooseWorkspaceDirectory())?.path ?? null;
-}
-
-function workspaceResourceParent(
-  workspaceDirectory: string,
-  domain: "book" | "material" | "skill"
-): string {
-  return join(
-    workspaceDirectory,
-    domain === "book" ? "books" : domain === "material" ? "materials" : "skills"
-  );
-}
-
-function workspaceGroupParent(
-  workspaceDirectory: string,
-  domain: "material" | "skill"
-): string {
-  return join(
-    workspaceDirectory,
-    domain === "material" ? "material-groups" : "skill-groups"
-  );
 }
 
 function registerIpc(): void {

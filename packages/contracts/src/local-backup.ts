@@ -24,9 +24,6 @@ export const LocalBackupBundleIdSchema = z.enum(LOCAL_BACKUP_BUNDLE_IDS);
 export type LocalBackupBundleId = z.infer<typeof LocalBackupBundleIdSchema>;
 
 export const LocalBackupBundleScopeSchema = z.enum(["workspace", "user-data"]);
-export type LocalBackupBundleScope = z.infer<
-  typeof LocalBackupBundleScopeSchema
->;
 
 const LocalBackupItemKindSchema = z.enum([
   "book",
@@ -104,9 +101,6 @@ const LocalBackupInventoryUnavailableItemSchema = z
     title: z.string().min(1).max(256)
   })
   .strict();
-export type LocalBackupInventoryUnavailableItem = z.infer<
-  typeof LocalBackupInventoryUnavailableItemSchema
->;
 
 export const LocalBackupInventoryPresetItemSchema = z
   .object({
@@ -469,9 +463,6 @@ export const LocalBackupCoreApplyImportResultSchema =
       .array(LocalBackupManifestBundleItemSchema)
       .optional()
   }).strict();
-export type LocalBackupCoreApplyImportResult = z.infer<
-  typeof LocalBackupCoreApplyImportResultSchema
->;
 
 const LocalBackupDiscardPreviewInputSchema = z
   .object({

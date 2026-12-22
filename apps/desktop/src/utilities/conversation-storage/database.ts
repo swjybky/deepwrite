@@ -51,10 +51,6 @@ export class ConversationDatabase extends ConversationQueries {
     return this.nodes;
   }
 
-  get messageRecords(): MessageRecords {
-    return this.records;
-  }
-
   private initializeCompactionMetadataIfFresh(): void {
     const existing = this.sql
       .get(

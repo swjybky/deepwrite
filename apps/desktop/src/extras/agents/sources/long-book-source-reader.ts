@@ -1,4 +1,7 @@
-import { decodeAnalysisText as decodeLongBookAnalysisText } from "./text-decoder";
+import {
+  decodeAnalysisText as decodeLongBookAnalysisText,
+  normalizeText
+} from "./text-decoder";
 export { decodeAnalysisText as decodeLongBookAnalysisText } from "./text-decoder";
 import { lstat, readFile, readdir } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, sep } from "node:path";
@@ -64,14 +67,6 @@ interface TextLine {
   text: string;
   start: number;
   end: number;
-}
-
-function normalizeText(text: string): string {
-  return text
-    .replace(/\uFEFF/gu, "")
-    .replace(/\r\n?/gu, "\n")
-    .replace(/[ \t]+\n/gu, "\n")
-    .trim();
 }
 
 function isDecorativePrefix(text: string): boolean {

@@ -119,9 +119,6 @@ export const SubagentChannelModelOverrideSchema = z.discriminatedUnion(
   "channel",
   [SubagentBaseModelOverrideSchema, SubagentAntigravityModelOverrideSchema]
 );
-export type SubagentChannelModelOverride = z.infer<
-  typeof SubagentChannelModelOverrideSchema
->;
 
 export const SubagentModelOverridesSchema = z.object({
   base: SubagentBaseModelOverrideSchema.optional(),

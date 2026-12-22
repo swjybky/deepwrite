@@ -319,7 +319,3 @@ export function createLongStructureRenameSave(
     saveLongPlotPointContent
   };
 }
-
-export type LongStructureRenameSave = ReturnType<
-  typeof createLongStructureRenameSave
->;

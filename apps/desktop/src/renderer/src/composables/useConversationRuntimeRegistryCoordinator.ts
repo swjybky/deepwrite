@@ -317,7 +317,3 @@ export function useConversationRuntimeRegistryCoordinator(
     synchronizeSessionAgentModelSelection
   };
 }
-
-export type ConversationRuntimeRegistryCoordinator = ReturnType<
-  typeof useConversationRuntimeRegistryCoordinator
->;

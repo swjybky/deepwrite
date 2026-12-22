@@ -9,7 +9,6 @@ import { createShortWorkspaceContentRevision } from "@deepwrite/contracts";
 import { validateToolArguments } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
 import {
-  LIBRARY_AGENT_TOOL_MANIFEST,
   buildLibraryAgentTools,
   isLibraryAgentToolDetails,
   type LibraryAgentToolDetails
@@ -26,12 +25,22 @@ describe("library agent tools", () => {
       profile: profile("skill")
     });
 
-    expect(material.map((tool) => tool.name)).toEqual(
-      LIBRARY_AGENT_TOOL_MANIFEST.material
-    );
-    expect(skill.map((tool) => tool.name)).toEqual(
-      LIBRARY_AGENT_TOOL_MANIFEST.skill
-    );
+    expect(material.map((tool) => tool.name)).toEqual([
+      "list_material_entries",
+      "read_material_entry",
+      "search_material_entries",
+      "create_material_entry",
+      "edit_material_entry",
+      "edit_material_library_overview"
+    ]);
+    expect(skill.map((tool) => tool.name)).toEqual([
+      "list_skill_entries",
+      "read_skill_entry",
+      "search_skill_entries",
+      "create_skill_entry",
+      "edit_skill_entry",
+      "edit_skill_library_overview"
+    ]);
     expect(
       material.slice(0, 3).every((tool) => tool.executionMode === undefined)
     ).toBe(true);

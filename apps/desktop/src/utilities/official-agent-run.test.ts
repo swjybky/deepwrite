@@ -682,7 +682,7 @@ describe("official-agent utility layer", () => {
       token: "dwgt_v1.renewed.sig",
       tokenExpiresAt: expiresAt
     });
-    await sameClient.requestCtrl("ping", { ts: Date.now() });
+    await sameClient.testPing();
     expect(gateway.connectionsCount).toBe(3);
   });
 

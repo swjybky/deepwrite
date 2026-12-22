@@ -94,13 +94,3 @@ export function webSearchPromptForProvider(
       ? WEB_SEARCH_PROMPT_EN
       : WEB_SEARCH_PROMPT;
 }
-
-/** Tool names for prose such as "…使用 web_search"; fetch is named only when mounted. */
-export function webToolNamesFor(
-  providerId: WebSearchProviderId,
-  locale?: PromptLocale
-): string {
-  return webFetchAvailable(providerId)
-    ? `${WEB_SEARCH_TOOL_NAME}${locale === "en-US" ? " and " : "、"}${WEB_FETCH_TOOL_NAME}`
-    : WEB_SEARCH_TOOL_NAME;
-}

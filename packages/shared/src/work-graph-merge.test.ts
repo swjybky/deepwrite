@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import {
   applyWorkGraphPatch,
-  computeWorkGraphCursorHash,
   nodeSuppressionKey,
   locationSuppressionKey,
   edgeSuppressionKey,
@@ -116,19 +115,6 @@ it("merges map changes, suppresses routes and freezes user coordinates", () => {
     addedEdges: 1,
     updatedNodes: 3
   });
-});
-it("hashes source progress independently of key order and processing time", () => {
-  const cursor = { lastUpdatedAt: "t", documentHashes: { a: "1", b: "2" } };
-  const hash = computeWorkGraphCursorHash(cursor);
-  expect(
-    computeWorkGraphCursorHash({
-      lastUpdatedAt: "t2",
-      documentHashes: { b: "2", a: "1" }
-    })
-  ).toBe(hash);
-  expect(
-    computeWorkGraphCursorHash({ ...cursor, episodeSceneCounts: { ep: 2 } })
-  ).not.toBe(hash);
 });
 it("keeps distinct nodes from a shared document sourceRef separate", () => {
   const sharedDocRef = {

@@ -87,28 +87,6 @@ export function deepWriteSiteAgentBaseUrl(rawBaseUrl?: string): string {
   return `${deepWriteSiteOfficialGatewayBaseUrl("openai-completions", rawBaseUrl)}/site/agent`;
 }
 
-function parseMicrosString(raw: string): bigint | null {
-  const trimmed = raw.trim();
-  if (!/^\d+(?:\.\d{1,6})?$/u.test(trimmed)) return null;
-  const [whole = "0", frac = ""] = trimmed.split(".");
-  const padded = frac.padEnd(6, "0");
-  return BigInt(whole) * 1_000_000n + BigInt(padded);
-}
-
-/**
- * Exact integer floor conversion matching DeepwriteApi's TransferModelQuotaToAgent:
- * usd_micros = floor((cny_micros * 1_000_000) / cny_per_usd_micros).
- */
-export function previewCnyToUsdMicros(
-  amountCny: string,
-  cnyPerUsdMicros: number
-): bigint | null {
-  if (!Number.isInteger(cnyPerUsdMicros) || cnyPerUsdMicros <= 0) return null;
-  const cnyMicros = parseMicrosString(amountCny);
-  if (cnyMicros === null || cnyMicros <= 0n) return null;
-  return (cnyMicros * 1_000_000n) / BigInt(cnyPerUsdMicros);
-}
-
 function mapErrorCode(
   rawCode: unknown,
   status: number

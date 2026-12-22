@@ -8,8 +8,7 @@ import {
   hasWebFetchTool,
   hasWebSearchTool,
   webSearchPromptFor,
-  webSearchPromptForProvider,
-  webToolNamesFor
+  webSearchPromptForProvider
 } from "./prompt";
 import { createWebSearchSession } from "./session";
 import { WEB_FETCH_TOOL_NAME, WEB_SEARCH_TOOL_NAME } from "./tool-names";
@@ -118,14 +117,11 @@ describe("web search prompt", () => {
     expect(webSearchPromptForProvider("deepseek")).toBe(
       WEB_SEARCH_FETCH_PROMPT
     );
-    expect(webToolNamesFor("deepseek")).toBe("web_search、web_fetch");
     expect(webSearchPromptForProvider("tinyfish")).toBe(
       WEB_SEARCH_FETCH_PROMPT
     );
-    expect(webToolNamesFor("tinyfish")).toBe("web_search、web_fetch");
     expect(webSearchPromptForProvider("anysearch")).toBe(
       WEB_SEARCH_FETCH_PROMPT
     );
-    expect(webToolNamesFor("anysearch")).toBe("web_search、web_fetch");
   });
 });

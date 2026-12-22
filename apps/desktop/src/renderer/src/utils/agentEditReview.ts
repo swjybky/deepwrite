@@ -7,9 +7,6 @@ import type { AgentEditProposal } from "../types/conversation";
 
 const t = createScopedTranslator("workspace.agentEditReview");
 
-export type AgentEditAcceptance =
-  "ready" | "already-applied" | "conflict" | "missing-proposed-text";
-
 export function agentEditProposalId(
   runId: string,
   workspaceId: string,
@@ -113,22 +110,4 @@ export function resolveAgentEditorMutationText(
     };
   }
   return { text: mutation.text };
-}
-
-export function classifyAgentEditAcceptance(
-  proposal: AgentEditProposal,
-  currentText: string
-): AgentEditAcceptance {
-  if (typeof proposal.proposedText !== "string") {
-    return "missing-proposed-text";
-  }
-
-  const currentRevision = createShortWorkspaceContentRevision(currentText);
-  if (currentRevision === proposal.proposedRevision) {
-    return "already-applied";
-  }
-  if (currentRevision === proposal.baseRevision) {
-    return "ready";
-  }
-  return "conflict";
 }

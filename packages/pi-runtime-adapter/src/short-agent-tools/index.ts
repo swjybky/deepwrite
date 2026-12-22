@@ -2,8 +2,6 @@ import { withCoreWritingView } from "./core-tool-view";
 import { buildAskUserQuestionTool } from "../ask-user-question-tool";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
-  SHORT_MATERIAL_KINDS,
-  SHORT_SKILL_KINDS,
   createShortWorkspaceContentRevision,
   type ScriptWorkspaceSnapshot,
   type ShortWorkspaceSnapshot,
@@ -35,7 +33,6 @@ export { sanitizeToolSchemaForGemini } from "./schema";
 export type {
   BuildScriptWorkspaceToolsInput,
   BuildShortWorkspaceToolsInput,
-  ScriptWorkspaceToolDetails,
   ScriptWorkspaceToolSharedState,
   ShortWorkspaceToolDetails,
   ShortWorkspaceToolSharedState
@@ -194,27 +191,4 @@ export function isShortWorkspaceToolDetails(
     kind === "workspace-expert-draft-section-deletion" ||
     kind === "workspace-stage-selection"
   );
-}
-
-export function assertKnownShortWorkspaceStage(
-  stageId: string
-): ShortWorkspaceStageId {
-  if (
-    stageId !== "character_design" &&
-    stageId !== "draft" &&
-    !/^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(stageId)
-  ) {
-    throw new Error(`Unknown short workspace stage: ${stageId}`);
-  }
-  return stageId as ShortWorkspaceStageId;
-}
-
-export function isKnownShortMaterialKind(kind: string): boolean {
-  return SHORT_MATERIAL_KINDS.includes(
-    kind as (typeof SHORT_MATERIAL_KINDS)[number]
-  );
-}
-
-export function isKnownShortSkillKind(kind: string): boolean {
-  return SHORT_SKILL_KINDS.includes(kind as (typeof SHORT_SKILL_KINDS)[number]);
 }
