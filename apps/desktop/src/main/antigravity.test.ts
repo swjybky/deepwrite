@@ -1927,6 +1927,57 @@ it("compiles antigravity tier overrides only for the antigravity channel and nev
   expect(cloudPayload.rules).toContain("never delegate it to a subagent");
 });
 
+it.each(["zh-CN", "en-US"] as const)(
+  "adds Codex V1 delegation rules only for codex channel while keeping claude-code identical to local-sdk (%s)",
+  (locale) => {
+    const members = [
+      {
+        id: "writer-1",
+        name: "掌世者·正文",
+        description: "正文撰写",
+        systemPrompt: "撰写正文。",
+        enabled: true,
+        agentMode: "standard" as const,
+        modelMode: "inherit" as const
+      }
+    ];
+    const codexPayload = antigravity.buildExternalAgentMappingPayload(
+      { workId: "book-1", workType: "long" },
+      "Main prompt",
+      locale,
+      members,
+      "codex"
+    );
+    const claudePayload = antigravity.buildExternalAgentMappingPayload(
+      { workId: "book-1", workType: "long" },
+      "Main prompt",
+      locale,
+      members,
+      "claude-code"
+    );
+    const legacyLocalSdkPayload = antigravity.buildExternalAgentMappingPayload(
+      { workId: "book-1", workType: "long" },
+      "Main prompt",
+      locale,
+      members,
+      "local-sdk"
+    );
+
+    expect(codexPayload.rules).toContain("multi_agent_v1.spawn_agent");
+    expect(codexPayload.rules).toContain("multi_agent_v1.send_input");
+    expect(codexPayload.rules).toContain("multi_agent_v1.wait_agent");
+    expect(codexPayload.rules).toContain("agent_type");
+    expect(codexPayload.rules).toContain("#");
+
+    // Claude Code rules and prompts must remain byte-for-byte identical to the previous local-sdk behavior.
+    expect(claudePayload).toEqual(legacyLocalSdkPayload);
+    expect(claudePayload.rules).not.toContain("multi_agent_v1.spawn_agent");
+    expect(claudePayload.instructions).not.toContain(
+      "multi_agent_v1.spawn_agent"
+    );
+  }
+);
+
 it("isolates credentials, catalogs and native sessions, restores the selection and removes only inactive profiles", async () => {
   const { setup, verify, catalog, events, request } = setupFixture();
   setup.setEnabled(true);

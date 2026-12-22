@@ -165,7 +165,7 @@ interface Bridge {
   tools: Record<string, unknown>;
 }
 
-async function callBridge(name: string, bridge: Bridge) {
+async function callBridge(name: string, bridge: Bridge, execCwd: string) {
   const child = spawn(bridge.command, bridge.args, { env: bridge.env });
   const replies = createInterface({ input: child.stdout })[
     Symbol.asyncIterator
@@ -181,28 +181,190 @@ async function callBridge(name: string, bridge: Bridge) {
     const list = await request(2, "tools/list", {});
     assert.deepEqual(
       list.tools.map((item: { name: string }) => item.name),
-      ["read"]
+      bridge.enabled_tools
     );
     assert.equal(
       (await request(3, "tools/call", { name: "shell" })).isError,
       true
     );
-    const item = {
-      type: "mcp_tool_call",
-      id: "tc",
-      server: name,
-      tool: "read"
+    const callTool = async (
+      rpcId: number,
+      callId: string,
+      toolName: string,
+      toolArgs: object
+    ) => {
+      const item = {
+        type: "mcp_tool_call",
+        id: callId,
+        server: name,
+        tool: toolName
+      };
+      send({ type: "item.started", item: { ...item, status: "in_progress" } });
+      const result = await request(rpcId, "tools/call", {
+        name: toolName,
+        arguments: toolArgs
+      });
+      send({
+        type: "item.completed",
+        item: {
+          ...item,
+          status: scenario === "failed" ? "failed" : "completed"
+        }
+      });
+      return result;
     };
-    send({ type: "item.started", item: { ...item, status: "in_progress" } });
-    const result = await request(4, "tools/call", {
-      name: "read",
-      arguments: { id: "doc" }
-    });
-    assert.equal(result.content[0].text, "fixture");
-    send({
-      type: "item.completed",
-      item: { ...item, status: scenario === "failed" ? "failed" : "completed" }
-    });
+    const readResult = await callTool(4, "tc", "read", { id: "doc" });
+    assert.equal(readResult.content[0].text, "fixture");
+    if (scenario === "mention-silent-write") {
+      const blocked = await callTool(5, "tc-edit", "edit", {
+        id: "chapter-91",
+        content: "unauthorized substitution"
+      });
+      writeFileSync(join(home, "blocked-write.json"), JSON.stringify(blocked));
+    }
+    if (scenario === "mention-block-then-delegate") {
+      const blocked = await callTool(5, "tc-edit-1", "edit", {
+        id: "chapter-91",
+        content: "too early"
+      });
+      const rootThread = "root-thread-recover";
+      send({ type: "thread.started", thread_id: rootThread });
+      const sessionDir = join(home, "sessions", "2026", "12", "22");
+      mkdirSync(sessionDir, { recursive: true });
+      writeFileSync(
+        join(sessionDir, "rollout-2026-12-22T00-00-00-child-body-ok.jsonl"),
+        JSON.stringify({
+          type: "session_meta",
+          payload: {
+            id: "child-body-ok",
+            cwd: execCwd,
+            agent_role: "entry-4651dd6af6b2",
+            source: {
+              subagent: {
+                thread_spawn: {
+                  parent_thread_id: rootThread,
+                  depth: 1,
+                  agent_role: "entry-4651dd6af6b2"
+                }
+              }
+            }
+          }
+        }) + "\n"
+      );
+      send({
+        type: "item.completed",
+        item: {
+          type: "collab_tool_call",
+          id: "rec-spawn",
+          tool: "spawn_agent",
+          sender_thread_id: rootThread,
+          receiver_thread_ids: ["child-body-ok"],
+          prompt: "撰写第91章正文",
+          agents_states: {
+            "child-body-ok": { status: "running", message: null }
+          },
+          status: "completed"
+        }
+      });
+      // Give the parent consumer a moment to process the spawn event before wait.
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      send({
+        type: "item.completed",
+        item: {
+          type: "collab_tool_call",
+          id: "rec-wait",
+          tool: "wait",
+          sender_thread_id: rootThread,
+          receiver_thread_ids: ["child-body-ok"],
+          prompt: null,
+          agents_states: {
+            "child-body-ok": {
+              status: "completed",
+              message: "<交付>第九十一章正文</交付>"
+            }
+          },
+          status: "completed"
+        }
+      });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      const allowed = await callTool(6, "tc-edit-2", "edit", {
+        id: "chapter-91",
+        content: "第九十一章正文"
+      });
+      writeFileSync(
+        join(home, "recover-write.json"),
+        JSON.stringify({ blocked, allowed })
+      );
+    }
+    if (scenario === "mention-full-member-write") {
+      const blockedBeforeSpawn = await callTool(5, "tc-edit-before", "edit", {
+        id: "chapter-91",
+        content: "before spawn"
+      });
+      const rootThread = "root-thread-full";
+      send({ type: "thread.started", thread_id: rootThread });
+      const sessionDir = join(home, "sessions", "2026", "12", "22");
+      mkdirSync(sessionDir, { recursive: true });
+      writeFileSync(
+        join(sessionDir, "rollout-2026-12-22T00-00-00-child-writer.jsonl"),
+        JSON.stringify({
+          type: "session_meta",
+          payload: {
+            id: "child-writer",
+            cwd: execCwd,
+            agent_role: "story_writer",
+            source: {
+              subagent: {
+                thread_spawn: {
+                  parent_thread_id: rootThread,
+                  depth: 1,
+                  agent_role: "story_writer"
+                }
+              }
+            }
+          }
+        }) + "\n"
+      );
+      send({
+        type: "item.completed",
+        item: {
+          type: "collab_tool_call",
+          id: "full-spawn",
+          tool: "spawn_agent",
+          sender_thread_id: rootThread,
+          receiver_thread_ids: ["child-writer"],
+          prompt: "story_writer 写第91章",
+          agents_states: {
+            "child-writer": { status: "running", message: null }
+          },
+          status: "completed"
+        }
+      });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      const allowedDuringChild = await callTool(6, "tc-edit-child", "edit", {
+        id: "chapter-91",
+        content: "child direct write"
+      });
+      send({
+        type: "item.completed",
+        item: {
+          type: "collab_tool_call",
+          id: "full-wait",
+          tool: "wait",
+          sender_thread_id: rootThread,
+          receiver_thread_ids: ["child-writer"],
+          prompt: null,
+          agents_states: {
+            "child-writer": { status: "completed", message: "已提交编辑" }
+          },
+          status: "completed"
+        }
+      });
+      writeFileSync(
+        join(home, "full-write.json"),
+        JSON.stringify({ blockedBeforeSpawn, allowedDuringChild })
+      );
+    }
   } finally {
     child.kill();
   }
@@ -227,7 +389,82 @@ async function execute() {
   >;
   const servers = Object.entries(mcp).filter(([, server]) => server.enabled);
   assert.equal(servers.length, scenario === "no-tools" ? 0 : 1);
-  if (servers[0]) await callBridge(...servers[0]);
+  if (servers[0]) await callBridge(...servers[0], execCwd);
+  if (scenario === "mention-unidentified-only") {
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "unid-1",
+        tool: "spawn_agent",
+        sender_thread_id: "root-thread",
+        receiver_thread_ids: ["child-generic"],
+        prompt: "帮我检查一下",
+        agents_states: {
+          "child-generic": { status: "completed", message: "通用子线程回复" }
+        },
+        status: "completed"
+      }
+    });
+  }
+  if (scenario === "mention-retry-succeeds") {
+    const rootThread = "root-thread-retry";
+    send({ type: "thread.started", thread_id: rootThread });
+    const sessionDir = join(home, "sessions", "2026", "12", "22");
+    mkdirSync(sessionDir, { recursive: true });
+    for (const childId of ["child-try-1", "child-try-2"]) {
+      writeFileSync(
+        join(sessionDir, `rollout-2026-12-22T00-00-00-${childId}.jsonl`),
+        JSON.stringify({
+          type: "session_meta",
+          payload: {
+            id: childId,
+            cwd: execCwd,
+            agent_role: "entry-4651dd6af6b2",
+            source: {
+              subagent: {
+                thread_spawn: {
+                  parent_thread_id: rootThread,
+                  depth: 1,
+                  agent_role: "entry-4651dd6af6b2"
+                }
+              }
+            }
+          }
+        }) + "\n"
+      );
+    }
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "retry-1",
+        tool: "spawn_agent",
+        sender_thread_id: rootThread,
+        receiver_thread_ids: ["child-try-1"],
+        prompt: "第一次尝试",
+        agents_states: {
+          "child-try-1": { status: "errored", message: "临时失败" }
+        },
+        status: "completed"
+      }
+    });
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "retry-2",
+        tool: "spawn_agent",
+        sender_thread_id: rootThread,
+        receiver_thread_ids: ["child-try-2"],
+        prompt: "重试撰写第91章",
+        agents_states: {
+          "child-try-2": { status: "completed", message: "重试成功回执" }
+        },
+        status: "completed"
+      }
+    });
+  }
   if (scenario === "native-subagent" || scenario === "native-subagent-failed") {
     const child = "child-thread-1";
     const item = {

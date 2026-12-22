@@ -70,7 +70,7 @@ type WorkArgs = [
 
 async function prepareMappedWork(
   ctx: ExternalAgentHostContext,
-  channel: "antigravity" | "local-sdk",
+  channel: "antigravity" | LocalAgentProvider,
   ...[payload, locale, shortProfile, longProfile, wemediaProfile]: WorkArgs
 ) {
   const { longWorkspace, shortWorkspace, scriptWorkspace, wemediaWorkspace } =
@@ -167,10 +167,14 @@ function localHost(
   ctx: ExternalAgentHostContext,
   selection: ExternalAgentSelection
 ) {
-  function requireEnabled() {
+  function localProvider(): LocalAgentProvider {
     if (selection.provider !== "codex" && selection.provider !== "claude-code")
       throw new Error("Unsupported local provider.");
-    const setup = ctx.localAgent?.[selection.provider];
+    return selection.provider;
+  }
+  function requireEnabled() {
+    const provider = localProvider();
+    const setup = ctx.localAgent?.[provider];
     if (!setup) throw new Error("Missing local provider.");
     setup.requireEnabled(selection);
     return setup;
@@ -178,12 +182,13 @@ function localHost(
   return {
     requireEnabled,
     async beginRun() {
+      const provider = localProvider();
       const { release, launch } = await requireEnabled().beginRun(selection);
       return {
         release,
         async prepareRuntime(...args: WorkArgs): Promise<ExternalAgentRuntime> {
           const { mapping, instructions, bridgeEntry, bridgeCommand } =
-            await prepareMappedWork(ctx, "local-sdk", ...args);
+            await prepareMappedWork(ctx, provider, ...args);
           if (!mapping.activePaths)
             throw new Error("Missing active binding list.");
           const members = instructions.members.map(

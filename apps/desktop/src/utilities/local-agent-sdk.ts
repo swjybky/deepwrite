@@ -15,6 +15,7 @@ export interface LocalSdkRun extends LocalSdkContext {
   identity: string;
   rules: string;
   prompt: string;
+  userPrompt?: string | undefined;
   members: Array<{
     nativeName: string;
     description: string;

@@ -110,19 +110,96 @@ export function formatCodexMemberMapping(members: readonly CodexRole[]) {
   ].join("\n");
 }
 
+export const READ_ONLY_CODEX_TOOLS = new Set([
+  "list",
+  "read",
+  "search",
+  "graph_list",
+  "graph_read",
+  "query_book_ranks"
+]);
+
+export function isReadOnlyCodexTool(name: string): boolean {
+  return READ_ONLY_CODEX_TOOLS.has(name);
+}
+
+export function formatCodexRequiredDelegations(
+  requiredMembers: readonly CodexRole[]
+) {
+  if (!requiredMembers.length) return "";
+  const lines = requiredMembers.map(
+    (member) =>
+      `- ${JSON.stringify(codexMemberDisplayName(member))} -> ${member.nativeName}`
+  );
+  return [
+    "Explicitly requested team members for this turn (from #mentions in the user's request; you MUST delegate to each listed member via multi_agent_v1.spawn_agent using the exact agent_type on the right and wait for their completed result via multi_agent_v1.wait_agent before submitting dependent edits; never impersonate or write on their behalf):",
+    ...lines
+  ].join("\n");
+}
+
 export interface CodexRoleBridge {
   serverName: string;
   toolNames: readonly string[];
+  command: string;
+  args: readonly string[];
+  env?: Readonly<Record<string, string>> | undefined;
 }
 
-// The bridge sees every Codex thread as the main agent, so members lose the
-// main-only tools in their own config layer instead.
-function memberBridgeConfig(bridge: CodexRoleBridge | undefined) {
+function disabledMemberBridgeConfig(bridge: CodexRoleBridge) {
+  return [
+    "",
+    `[mcp_servers.${bridge.serverName}]`,
+    `command = ${tomlString(bridge.command)}`,
+    `args = [${bridge.args.map(tomlString).join(", ")}]`,
+    "enabled = false",
+    "required = false",
+    "enabled_tools = []",
+    ""
+  ].join("\n");
+}
+
+// Codex deserializes each role's config_file as a standalone ConfigToml, so any
+// [mcp_servers.<name>] override must include the stdio transport (command/args)
+// or codex_agent_roles::loader drops the role with `invalid transport`.
+function memberBridgeConfig(
+  member: CodexRole,
+  bridge: CodexRoleBridge | undefined
+) {
   if (!bridge) return "";
-  const tools = bridge.toolNames.filter(
-    (name) => !isMainAgentOnlyToolName(name)
-  );
-  return `\n[mcp_servers.${bridge.serverName}]\nenabled_tools = [${tools.map(tomlString).join(", ")}]\n`;
+  if (member.tools === "none") return disabledMemberBridgeConfig(bridge);
+  const tools =
+    member.tools === "read"
+      ? bridge.toolNames.filter(
+          (name) => isReadOnlyCodexTool(name) && !isMainAgentOnlyToolName(name)
+        )
+      : bridge.toolNames.filter((name) => !isMainAgentOnlyToolName(name));
+  if (!tools.length) return disabledMemberBridgeConfig(bridge);
+  const lines = [
+    "",
+    `[mcp_servers.${bridge.serverName}]`,
+    `command = ${tomlString(bridge.command)}`,
+    `args = [${bridge.args.map(tomlString).join(", ")}]`,
+    "required = true",
+    "enabled = true",
+    `enabled_tools = [${tools.map(tomlString).join(", ")}]`,
+    "tool_timeout_sec = 90"
+  ];
+  const envEntries = Object.entries(bridge.env ?? {});
+  if (envEntries.length) {
+    lines.push("", `[mcp_servers.${bridge.serverName}.env]`);
+    for (const [envKey, envValue] of envEntries) {
+      lines.push(`${envKey} = ${tomlString(envValue)}`);
+    }
+  }
+  for (const tool of tools) {
+    lines.push(
+      "",
+      `[mcp_servers.${bridge.serverName}.tools.${tool}]`,
+      'approval_mode = "approve"'
+    );
+  }
+  lines.push("");
+  return lines.join("\n");
 }
 
 function roleConfigFile(member: CodexRole, bridge?: CodexRoleBridge) {
@@ -141,7 +218,7 @@ function roleConfigFile(member: CodexRole, bridge?: CodexRoleBridge) {
   ]
     .filter(Boolean)
     .join("\n\n");
-  return `developer_instructions = ${tomlString(instructions)}\n${memberBridgeConfig(bridge)}`;
+  return `developer_instructions = ${tomlString(instructions)}\n${memberBridgeConfig(member, bridge)}`;
 }
 
 /**
@@ -197,20 +274,37 @@ export function codexFlags(config: Overrides) {
   );
 }
 
+const SINGLE_AGENT_BASE_INSTRUCTIONS =
+  "You are a writing assistant in DeepWrite. Follow the supplied role and writing rules. Only use the available DeepWrite tools.";
+
+const TEAM_BASE_INSTRUCTIONS = [
+  "You are a writing assistant in DeepWrite. Follow the supplied role and writing rules.",
+  "Use the available DeepWrite MCP tools for reading works, editing documents, and submitting proposals.",
+  "Use the native Codex multi-agent tools (multi_agent_v1.spawn_agent, multi_agent_v1.send_input, multi_agent_v1.wait_agent) to delegate work to registered team members for this turn.",
+  "When the user names or #mentions a team member, you must invoke that member via multi_agent_v1.spawn_agent with the exact mapped agent_type and wait for their real result; never impersonate or write on their behalf.",
+  "If delegation is unavailable or fails, report the failure instead of silently replacing the member."
+].join(" ");
+
+export function codexBaseInstructions(hasTeamMembers: boolean) {
+  return hasTeamMembers
+    ? TEAM_BASE_INSTRUCTIONS
+    : SINGLE_AGENT_BASE_INSTRUCTIONS;
+}
+
 // apply_patch comes from model metadata even when the shell feature is off.
 // Pin a text-only descriptor for the already verified model. This is never
 // used for discovering the account's models or deciding access.
 export async function writeCodexCatalog(
   tmp: string,
-  model: LocalAgentProbe["models"][number]
+  model: LocalAgentProbe["models"][number],
+  options?: { hasTeamMembers?: boolean }
 ) {
   const path = join(tmp, `dw-codex-${randomBytes(16).toString("hex")}.json`);
   const descriptor = {
     slug: model.id,
     display_name: model.id,
     description: "DeepWrite",
-    base_instructions:
-      "You are a writing assistant in DeepWrite. Follow the supplied role and writing rules. Only use the available DeepWrite tools.",
+    base_instructions: codexBaseInstructions(Boolean(options?.hasTeamMembers)),
     default_reasoning_level: model.defaultThoughtLevel ?? null,
     supported_reasoning_levels: model.thoughtLevels.map(({ id }) => ({
       effort: id,

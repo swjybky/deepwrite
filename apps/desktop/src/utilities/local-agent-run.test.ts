@@ -38,7 +38,14 @@ import type { LocalSdkRun } from "./local-agent-sdk";
 import { runLocalAgent } from "./local-agent-run";
 
 const sdk = vi.hoisted(() => vi.fn<(input: LocalSdkRun) => Promise<void>>());
-vi.mock("./local-codex", () => ({ runCodex: sdk, inspectCodex: vi.fn() }));
+vi.mock("./local-codex", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./local-codex")>();
+  return {
+    ...actual,
+    runCodex: sdk,
+    inspectCodex: vi.fn()
+  };
+});
 vi.mock("./local-claude", () => ({ runClaude: sdk, inspectClaude: vi.fn() }));
 const long = {
   open: () => Promise.reject(new Error("Not a novel")),
@@ -484,6 +491,38 @@ it("passes the native Codex roster and member prompts unchanged", async () => {
     payload: { content: "final" }
   });
   expect(sdk).toHaveBeenCalledTimes(1);
+});
+
+it("forwards current userPrompt separately from history and surfaces missing Codex delegation receipts cleanly", async () => {
+  const { mapping, input } = await prepared();
+  const { CodexTeamDelegationError } = await import("./local-codex");
+  sdk.mockImplementationOnce(async (run) => {
+    expect(run.userPrompt).toBe("请 #掌世者·正文 写第91章");
+    expect(run.prompt).toContain("请 #掌世者·正文 写第91章");
+    throw new CodexTeamDelegationError([
+      { displayName: "掌世者·正文", nativeName: "entry-4651dd6af6b2" }
+    ]);
+  });
+  const events = await execute(
+    "codex",
+    mapping,
+    { ...input, prompt: "请 #掌世者·正文 写第91章" },
+    [
+      {
+        nativeName: "entry-4651dd6af6b2",
+        description: "掌世者·正文 — 正文主笔",
+        prompt: "write",
+        tools: "none"
+      }
+    ]
+  );
+  expect(events.at(-1)).toMatchObject({
+    type: "agent.error",
+    payload: {
+      code: "local_agent.delegation",
+      message: expect.stringContaining("掌世者·正文")
+    }
+  });
 });
 
 it("projects native Codex child callbacks into the DW subagent event stream", async () => {

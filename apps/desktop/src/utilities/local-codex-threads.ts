@@ -321,6 +321,71 @@ export function matchUniqueMemberFromPrompt(
   return displayResult.matched;
 }
 
+const MENTION_PRECEDING_INVALID = /[A-Za-z0-9_./:#-]/u;
+const MENTION_TRAILING_BOUNDARY_RE =
+  /^$|^[\s,，。.:：;；!！?？、)）\]】}｝>》"'“”]/u;
+
+/**
+ * Extract explicitly #mentioned team members from the current user prompt.
+ * Matches longest unique display name or nativeName first, ignoring Markdown
+ * headings (`## ...`), URL fragments, and ambiguous duplicate display names.
+ */
+export function resolveExplicitCodexMembers(
+  prompt: string | null | undefined,
+  members: readonly CodexRole[]
+): CodexRole[] {
+  const text = prompt?.trim();
+  if (!text || !members.length) return [];
+
+  const displayCounts = new Map<string, number>();
+  for (const member of members) {
+    const display = codexMemberDisplayName(member).trim().toLowerCase();
+    if (!display) continue;
+    displayCounts.set(display, (displayCounts.get(display) ?? 0) + 1);
+  }
+
+  const candidates: Array<{ token: string; member: CodexRole }> = [];
+  for (const member of members) {
+    const display = codexMemberDisplayName(member).trim().toLowerCase();
+    if (display && displayCounts.get(display) === 1) {
+      candidates.push({ token: display, member });
+    }
+    const native = member.nativeName.trim().toLowerCase();
+    if (native && native !== display) {
+      candidates.push({ token: native, member });
+    }
+  }
+  candidates.sort((a, b) => b.token.length - a.token.length);
+
+  const lowered = text.toLowerCase();
+  const matched: CodexRole[] = [];
+  const seen = new Set<string>();
+
+  for (let index = 0; index < lowered.length; index += 1) {
+    if (lowered[index] !== "#") continue;
+    if (index > 0 && MENTION_PRECEDING_INVALID.test(lowered[index - 1]!)) {
+      continue;
+    }
+    const rest = lowered.slice(index + 1);
+    for (const candidate of candidates) {
+      if (!rest.startsWith(candidate.token)) continue;
+      const after = rest.slice(
+        candidate.token.length,
+        candidate.token.length + 1
+      );
+      if (!MENTION_TRAILING_BOUNDARY_RE.test(after)) continue;
+      if (!seen.has(candidate.member.nativeName)) {
+        seen.add(candidate.member.nativeName);
+        matched.push(candidate.member);
+      }
+      index += candidate.token.length;
+      break;
+    }
+  }
+
+  return matched;
+}
+
 export async function resolveCodexChildRole(options: {
   ctx: LocalSdkContext;
   codexHome: string;
