@@ -124,3 +124,22 @@ it.each(["truth", "local", "revision", "discard"])(
     expect(await sub.folder.read(conflict.conflictCopyRelPath)).not.toBeNull();
   }
 );
+it("allows keep-truth without redundant re-review when truth content or revision advances", async () => {
+  const hub = new SharedAssetSyncHub();
+  const conflicts: VirtualDirectoryConflict[] = [];
+  const sub = subscriber("a", (c) => conflicts.push(c));
+  sub.file.updatedAt = "2026-12-22T01:00:00.000Z";
+  await sub.folder.write(sub.file.path, "local");
+  await recordConflict(sub, "local");
+  const conflict = conflicts[0]!;
+  expect(conflict.targetIdentity).toBe("draft");
+  expect(conflict.truthUpdatedAt).toBe("2026-12-22T01:00:00.000Z");
+  expect(conflict.localUpdatedAt).toBeTruthy();
+  sub.file.text = "newer truth after edit";
+  sub.file.revision = "r99";
+  const write = vi.fn();
+  const updated = await hub.resolve(sub, conflict, "keep-truth", write);
+  expect(updated).toBeUndefined();
+  expect(write).not.toHaveBeenCalled();
+  expect(await sub.folder.read(conflict.conflictCopyRelPath)).toBeNull();
+});

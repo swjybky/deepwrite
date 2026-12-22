@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { ref, computed, onBeforeUnmount, onMounted, shallowRef } from "vue";
+import { ref, computed, onBeforeUnmount, onMounted } from "vue";
 import type { VirtualDirectoryConflict } from "@deepwrite/contracts";
 import writingSkill from "../../../extras/virtual-directory/skill/SKILL.md?raw";
 import { uiMessage } from "../ui-feedback";
-import { vdirT as t, tones } from "./virtualDirectoryLabels";
+import {
+  vdirT as t,
+  tones,
+  summarizeConflict,
+  formatConflictTime
+} from "./virtualDirectoryLabels";
 import {
   overview as state,
   directoryPreview,
@@ -19,6 +24,7 @@ import {
   syncBook,
   removeBook,
   toggleBook,
+  resolveConflicts,
   resumeBookSync
 } from "../stores/virtualDirectoryStore";
 import VirtualDirectoryAddBooksDialog from "./VirtualDirectoryAddBooksDialog.vue";
@@ -30,7 +36,47 @@ const emit = defineEmits<{ openTrash: [] }>();
 const adding = ref(false),
   changing = ref(false),
   filter = ref("");
-const conflict = shallowRef<VirtualDirectoryConflict>();
+const activeConflictBookId = ref<string>(),
+  activeConflictId = ref<string>();
+const expandedConflicts = ref<Record<string, boolean>>({});
+const activeConflictBook = computed(() =>
+  state.value?.mappedBooks.find((b) => b.bookId === activeConflictBookId.value)
+);
+const CONFLICT_PREVIEW_LIMIT = 5;
+function openConflictDialog(bookId: string, conflictId?: string) {
+  activeConflictBookId.value = bookId;
+  activeConflictId.value = conflictId;
+}
+function closeConflictDialog() {
+  activeConflictBookId.value = undefined;
+  activeConflictId.value = undefined;
+}
+function visibleConflicts(bookId: string, list: VirtualDirectoryConflict[]) {
+  return expandedConflicts.value[bookId]
+    ? list
+    : list.slice(0, CONFLICT_PREVIEW_LIMIT);
+}
+function toggleConflictList(bookId: string) {
+  expandedConflicts.value = {
+    ...expandedConflicts.value,
+    [bookId]: !expandedConflicts.value[bookId]
+  };
+}
+function conflictDiffText(item: VirtualDirectoryConflict) {
+  const { identical, diff } = summarizeConflict(item);
+  if (identical) return t("conflictIdentical");
+  if (diff > 0) return t("conflictLocalMore", { count: diff });
+  if (diff < 0) return t("conflictLocalLess", { count: Math.abs(diff) });
+  return t("conflictSameLength");
+}
+function conflictTimeText(item: VirtualDirectoryConflict) {
+  const formatted = formatConflictTime(item.localUpdatedAt ?? item.detectedAt);
+  return formatted
+    ? item.localUpdatedAt
+      ? t("modifiedAt", { time: formatted })
+      : t("detectedAt", { time: formatted })
+    : "";
+}
 const rows = computed(() =>
   state.value?.activities.filter(
     (a) => !filter.value || a.bookId === filter.value
@@ -73,6 +119,7 @@ function label(value: string) {
     case "restore_trash_item":
     case "manage_bound_entry":
     case "create_bound_entry":
+    case "conflict_resolved":
       return t(value);
     case "conflict":
       return t("warning");
@@ -257,14 +304,76 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div v-if="b.error" class="vdir-book-alert">{{ b.error }}</div>
-          <div v-if="b.conflict" class="vdir-book-alert">
-            <span>{{ t("conflict", { path: b.conflict.relPath }) }}</span>
+          <div v-if="b.conflicts.length" class="vdir-conflict-panel">
+            <div class="vdir-conflict-panel-head">
+              <strong>{{
+                b.conflicts.length === 1
+                  ? t("conflictSingle")
+                  : t("conflictCount", { count: b.conflicts.length })
+              }}</strong>
+              <div class="vdir-conflict-panel-actions">
+                <button
+                  v-if="b.conflicts.length > 1"
+                  type="button"
+                  class="dialog-secondary-button"
+                  :disabled="busy"
+                  @click="resolveConflicts(b.bookId, 'keep-truth')"
+                >
+                  {{ t("keepAll") }}
+                </button>
+                <button
+                  type="button"
+                  class="dialog-secondary-button"
+                  :disabled="busy"
+                  @click="openConflictDialog(b.bookId, b.conflicts[0]?.id)"
+                >
+                  {{ t("resolve") }}
+                </button>
+              </div>
+            </div>
+            <ul class="vdir-conflict-list">
+              <li
+                v-for="item in visibleConflicts(b.bookId, b.conflicts)"
+                :key="item.id"
+                class="vdir-conflict-item"
+              >
+                <div class="vdir-conflict-item-main">
+                  <code class="vdir-inline-code">{{ item.relPath }}</code>
+                  <div class="vdir-conflict-item-meta">
+                    <span
+                      class="vdir-conflict-pill"
+                      :class="{
+                        'is-identical': summarizeConflict(item).identical
+                      }"
+                    >
+                      {{ conflictDiffText(item) }}
+                    </span>
+                    <span v-if="conflictTimeText(item)">
+                      {{ conflictTimeText(item) }}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="dialog-secondary-button"
+                  :disabled="busy"
+                  @click="openConflictDialog(b.bookId, item.id)"
+                >
+                  {{ t("inspectConflict") }}
+                </button>
+              </li>
+            </ul>
             <button
+              v-if="b.conflicts.length > CONFLICT_PREVIEW_LIMIT"
               type="button"
-              class="dialog-secondary-button"
-              @click="conflict = b.conflict"
+              class="vdir-conflict-toggle"
+              @click="toggleConflictList(b.bookId)"
             >
-              {{ t("resolve") }}
+              {{
+                expandedConflicts[b.bookId]
+                  ? t("collapseConflicts")
+                  : t("showAllConflicts", { count: b.conflicts.length })
+              }}
             </button>
           </div>
           <div v-if="b.circuitBreaker" class="vdir-book-alert">
@@ -346,9 +455,11 @@ onBeforeUnmount(() => {
       @close="directoryPreview = undefined"
     />
     <VirtualDirectoryConflictDialog
-      v-if="conflict"
-      :conflict="conflict"
-      @close="conflict = undefined"
+      v-if="activeConflictBook && activeConflictBook.conflicts.length"
+      :book-id="activeConflictBook.bookId"
+      :conflicts="activeConflictBook.conflicts"
+      :initial-conflict-id="activeConflictId"
+      @close="closeConflictDialog"
     />
   </template>
 </template>

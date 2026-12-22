@@ -16,9 +16,16 @@ export interface ProjectionFile {
   text: string;
   target?: Target;
   revision?: string;
+  updatedAt?: string;
   assetKey?: SharedAssetKey;
   libraryId?: string;
   deletable?: boolean;
+}
+export function fileIdentity(file: ProjectionFile) {
+  return (
+    file.assetKey ??
+    (file.target?.kind === "document" ? file.target.documentId : file.path)
+  );
 }
 export const sha = (s: string) =>
   createHash("sha256").update(s.replace(/\r\n/gu, "\n")).digest("hex");

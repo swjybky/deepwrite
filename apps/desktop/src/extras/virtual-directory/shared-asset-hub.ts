@@ -1,7 +1,12 @@
 import type { VirtualDirectoryConflict } from "@deepwrite/contracts";
 import { randomUUID } from "node:crypto";
-import { BookFolder } from "./path-guard";
-import { sha, type ProjectionFile, type Tool } from "./projection";
+import { BookFolder, statPath } from "./path-guard";
+import {
+  fileIdentity,
+  sha,
+  type ProjectionFile,
+  type Tool
+} from "./projection";
 export type SharedAssetKey =
   | `skill:${string}:${string}`
   | `material:${string}:${string}`
@@ -15,6 +20,14 @@ export type Subscriber = {
   write: (file: ProjectionFile) => Promise<void>;
   conflict: (c: VirtualDirectoryConflict) => void;
 };
+async function readMtimeIso(folder: BookFolder, relPath: string) {
+  try {
+    const info = await statPath(await folder.checked(relPath));
+    return info?.mtime.toISOString();
+  } catch {
+    return undefined;
+  }
+}
 export async function preserve(folder: BookFolder, path: string, text: string) {
   const stamp = new Date()
     .toISOString()
@@ -29,8 +42,16 @@ export async function preserve(folder: BookFolder, path: string, text: string) {
   await folder.write(copy, text);
   return copy;
 }
-export async function recordConflict(sub: Subscriber, localText: string) {
+export async function recordConflict(
+  sub: Subscriber,
+  localText: string,
+  options: { sourcePath?: string } = {}
+) {
   const { file, bookId, folder } = sub;
+  const sourceMtime = await readMtimeIso(
+    folder,
+    options.sourcePath ?? file.path
+  );
   const conflictCopyRelPath = await preserve(folder, file.path, localText);
   // Keep unsynced edits from older projections without offering to apply
   // them to a shared resource, even when an app binding moved the file.
@@ -41,15 +62,22 @@ export async function recordConflict(sub: Subscriber, localText: string) {
     });
     return;
   }
+  const detectedAt = new Date().toISOString();
   sub.conflict({
     id: randomUUID(),
     bookId,
     relPath: file.path,
     conflictCopyRelPath,
+    targetIdentity: fileIdentity(file),
     localText,
     truthText: file.text,
     truthRevision: file.revision,
-    detectedAt: new Date().toISOString()
+    localUpdatedAt:
+      sourceMtime ??
+      (await readMtimeIso(folder, conflictCopyRelPath)) ??
+      detectedAt,
+    truthUpdatedAt: file.updatedAt,
+    detectedAt
   });
   await folder.notice("Concurrent edit preserved", {
     path: file.path,
@@ -129,28 +157,40 @@ export class SharedAssetSyncHub {
     const text = await folder.read(conflict.conflictCopyRelPath);
     if (text === null && choice === "use-local")
       throw Error("Conflict copy missing");
-    const refresh = (localText: string): VirtualDirectoryConflict => ({
+    const refresh = async (
+      localText: string
+    ): Promise<VirtualDirectoryConflict> => ({
       ...conflict,
       id: randomUUID(),
+      relPath: sub?.file.path ?? conflict.relPath,
+      targetIdentity: sub ? fileIdentity(sub.file) : conflict.targetIdentity,
       localText,
       truthText: sub?.file.text ?? conflict.truthText,
       truthRevision: sub?.file.revision,
+      localUpdatedAt:
+        (await readMtimeIso(folder, conflict.conflictCopyRelPath)) ??
+        conflict.localUpdatedAt,
+      truthUpdatedAt: sub?.file.updatedAt ?? conflict.truthUpdatedAt,
       detectedAt: new Date().toISOString()
     });
-    if (
-      text !== null &&
-      (text !== conflict.localText ||
-        (sub &&
-          (sub.file.text !== conflict.truthText ||
-            sub.file.revision !== conflict.truthRevision)))
-    )
-      return refresh(text);
-    if (choice === "use-local") {
-      if (!sub) throw Error("Target no longer mapped");
-      await writeBack(call, sub.file, conflict.localText);
-      const latest = await folder.read(conflict.conflictCopyRelPath);
-      if (latest !== null && latest !== text) return refresh(latest);
+    const localChanged = text !== null && text !== conflict.localText;
+    const alreadyIdentical =
+      text !== null && !!sub && sha(text) === sha(sub.file.text);
+    if (choice === "keep-truth") {
+      if (localChanged && !alreadyIdentical) return await refresh(text);
+      await folder.remove(conflict.conflictCopyRelPath);
+      return undefined;
     }
+    const truthChanged =
+      !!sub &&
+      (sub.file.text !== conflict.truthText ||
+        sub.file.revision !== conflict.truthRevision);
+    if (text !== null && (localChanged || truthChanged))
+      return await refresh(text);
+    if (!sub) throw Error("Target no longer mapped");
+    await writeBack(call, sub.file, conflict.localText);
+    const latest = await folder.read(conflict.conflictCopyRelPath);
+    if (latest !== null && latest !== text) return await refresh(latest);
     await folder.remove(conflict.conflictCopyRelPath);
     return undefined;
   }

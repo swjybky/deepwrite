@@ -57,6 +57,8 @@ interface Options {
   presetsEnabled(): boolean;
   activeRun(bookId: string): boolean;
   appVersion: string;
+  reconcileDebounceMs?: number;
+  reconcileMaxWaitMs?: number;
   publish(snapshot: VirtualDirectoryOverview): void;
 }
 type ViewCommand = Extract<
@@ -171,6 +173,7 @@ export class VirtualDirectoryService {
   private books: VirtualDirectoryOverview["availableBooks"] = [];
   private timer: NodeJS.Timeout | undefined;
   private scheduled: NodeJS.Timeout | undefined;
+  private maxWaitScheduled: NodeJS.Timeout | undefined;
   private tail = Promise.resolve();
   private started = false;
   private ready = false;
@@ -222,18 +225,31 @@ export class VirtualDirectoryService {
       this.notify();
     });
   }
+  private runReconcile = () => {
+    clearTimeout(this.scheduled);
+    clearTimeout(this.maxWaitScheduled);
+    this.scheduled = undefined;
+    this.maxWaitScheduled = undefined;
+    void this.sequence(async () => {
+      if (this.ready && this.settings.enabled && !this.stopped) {
+        await this.refreshBooks();
+        await this.flush();
+      }
+    }).catch(console.warn);
+  };
   reconcile = () => {
-    if (!this.ready || !this.settings.enabled || this.stopped || this.scheduled)
-      return;
-    this.scheduled = setTimeout(() => {
-      this.scheduled = undefined;
-      void this.sequence(async () => {
-        if (this.ready && this.settings.enabled && !this.stopped) {
-          await this.refreshBooks();
-          await this.flush();
-        }
-      }).catch(console.warn);
-    }, 40);
+    if (!this.ready || !this.settings.enabled || this.stopped) return;
+    clearTimeout(this.scheduled);
+    this.scheduled = setTimeout(
+      this.runReconcile,
+      this.options.reconcileDebounceMs ?? 150
+    );
+    if (!this.maxWaitScheduled) {
+      this.maxWaitScheduled = setTimeout(
+        this.runReconcile,
+        this.options.reconcileMaxWaitMs ?? 1000
+      );
+    }
   };
   private folderNameLimit(root = this.root) {
     return Math.min(48, Math.max(12, 110 - root.length));
@@ -429,7 +445,8 @@ export class VirtualDirectoryService {
       mappedBooks: mappedBooks.map((entry) => {
         const { bookId } = entry;
         const session = this.sessions.get(bookId);
-        const conflict = session?.engine.state.conflicts[0] ?? null,
+        const conflicts = session ? [...session.engine.state.conflicts] : [],
+          conflict = conflicts[0] ?? null,
           circuitBreaker = session?.engine.state.alert ?? null,
           error = this.errors.get(bookId);
         return {
@@ -438,6 +455,7 @@ export class VirtualDirectoryService {
           lastSyncedAt: entry.lastSyncedAt,
           fullPath: join(this.root, entry.folderName),
           conflict,
+          conflicts,
           circuitBreaker,
           error,
           status:
@@ -445,7 +463,7 @@ export class VirtualDirectoryService {
               ? "paused"
               : error
                 ? "error"
-                : conflict || circuitBreaker
+                : conflicts.length || circuitBreaker
                   ? "warning"
                   : "syncing"
         };
@@ -551,7 +569,9 @@ export class VirtualDirectoryService {
     this.ready = false;
     clearInterval(this.timer);
     clearTimeout(this.scheduled);
+    clearTimeout(this.maxWaitScheduled);
     this.scheduled = undefined;
+    this.maxWaitScheduled = undefined;
     await Promise.all([...this.sessions.keys()].map((id) => this.detach(id)));
     this.errors.clear();
     this.hub.clear();
@@ -648,6 +668,7 @@ export class VirtualDirectoryService {
     this.stopped = true;
     clearInterval(this.timer);
     clearTimeout(this.scheduled);
+    clearTimeout(this.maxWaitScheduled);
     await this.deactivate();
   }
   private mapped(command: VirtualDirectoryCommand) {
@@ -765,6 +786,12 @@ export class VirtualDirectoryService {
           await this.sessions
             .get(id)!
             .engine.resolve(payload.conflictId, payload.resolution);
+          break;
+        case "virtualDirectory.resolveConflicts":
+          if (!this.sessions.has(id)) throw Error("Book is paused");
+          await this.sessions
+            .get(id)!
+            .engine.resolveMany(payload.resolution, payload.conflictIds);
           break;
         case "virtualDirectory.resumeBookSync": {
           const session = this.sessions.get(id);

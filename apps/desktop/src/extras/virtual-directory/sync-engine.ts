@@ -25,6 +25,7 @@ import {
   type Subscriber
 } from "./shared-asset-hub";
 import {
+  fileIdentity,
   json,
   sha,
   type Book,
@@ -43,8 +44,35 @@ const stateSchema = z.object({
   alert: VirtualDirectoryCircuitBreakerAlertSchema.nullable()
 });
 type State = z.infer<typeof stateSchema>;
-const identity = (f: ProjectionFile) =>
-  f.assetKey ?? (f.target?.kind === "document" ? f.target.documentId : f.path);
+function findConflictTarget(
+  files: ProjectionFile[],
+  conflict: VirtualDirectoryConflict
+): ProjectionFile | undefined {
+  if (conflict.targetIdentity) {
+    const byIdentity = files.find(
+      (f) => fileIdentity(f) === conflict.targetIdentity
+    );
+    if (byIdentity) return byIdentity;
+  }
+  if (conflict.assetKey) {
+    const byAsset = files.find((f) => f.assetKey === conflict.assetKey);
+    if (byAsset) return byAsset;
+  }
+  const byPath = files.find(
+    (f) => f.path === conflict.relPath && f.assetKey === conflict.assetKey
+  );
+  if (byPath) return byPath;
+  const tokenMatch = conflict.relPath.match(/__([^./]+)((?:\.[^/]+)+)$/u);
+  if (tokenMatch) {
+    const suffix = `__${tokenMatch[1]}${tokenMatch[2]}`;
+    const dir = dirname(conflict.relPath);
+    const candidates = files.filter(
+      (f) => !f.assetKey && dirname(f.path) === dir && f.path.endsWith(suffix)
+    );
+    if (candidates.length === 1) return candidates[0];
+  }
+  return undefined;
+}
 async function softDelete(call: Tool, file: ProjectionFile) {
   const t = file.target;
   if (!t || !file.deletable || classifyDeletion(file.path) !== "deletable")
@@ -67,6 +95,8 @@ export class SyncEngine {
   private delayed: NodeJS.Timeout | undefined;
   private stopped = false;
   private edits = new Map<string, string>();
+  private writtenByIdentity = new Map<string, string>();
+  private pendingLocalEdits = false;
   constructor(
     readonly book: Book,
     root: string,
@@ -184,10 +214,47 @@ export class SyncEngine {
     let changed = false;
     const lostRoot =
       (await this.folder.read(".deepwrite/marker.json")) === null;
+    const oldByIdentity = new Map<
+      string,
+      { path: string; entry: State["files"][string] }
+    >();
+    for (const [oldPath, entry] of Object.entries(this.state.files))
+      oldByIdentity.set(entry.identity, { path: oldPath, entry });
     for (const file of files) {
       if (this.stopped) return false;
+      const id = fileIdentity(file);
       const old = this.state.files[file.path];
-      if (!old || old.identity !== identity(file)) continue;
+      if (!old || old.identity !== id) {
+        if (!file.target || file.assetKey) continue;
+        const movedFrom = oldByIdentity.get(id);
+        if (!movedFrom || movedFrom.path === file.path) continue;
+        if (movedFrom.entry.hash !== sha(file.text)) continue;
+        if (changedKeys.has(this.book.bookId + ":" + id)) continue;
+        if ((await this.folder.read(file.path)) !== null) continue;
+        const oldDisk = await this.folder.read(movedFrom.path);
+        if (
+          oldDisk === null ||
+          this.watcher.echo(movedFrom.path, oldDisk, movedFrom.entry.hash) ||
+          sha(oldDisk) === sha(file.text)
+        )
+          continue;
+        try {
+          await writeBack(this.call, file, oldDisk);
+          changedKeys.add(this.book.bookId + ":" + id);
+          const writtenHash = sha(oldDisk);
+          this.edits.set(file.path, writtenHash);
+          this.writtenByIdentity.set(id, writtenHash);
+          this.log(file.path, "write", "ok");
+          changed = true;
+        } catch (e) {
+          if ((e as { code?: string }).code === "external.stale_revision") {
+            changed = true;
+            continue;
+          }
+          throw e;
+        }
+        continue;
+      }
       const disk = await this.folder.read(file.path);
       if (disk === null) {
         const parent = dirname(await this.folder.checked(file.path));
@@ -222,14 +289,15 @@ export class SyncEngine {
         continue;
       if (
         old.hash !== sha(file.text) ||
-        old.revision !== file.revision ||
-        changedKeys.has(this.book.bookId + ":" + identity(file))
+        changedKeys.has(this.book.bookId + ":" + id)
       )
         continue;
       try {
         await writeBack(this.call, file, disk);
-        changedKeys.add(this.book.bookId + ":" + identity(file));
-        this.edits.set(file.path, sha(disk));
+        changedKeys.add(this.book.bookId + ":" + id);
+        const writtenHash = sha(disk);
+        this.edits.set(file.path, writtenHash);
+        this.writtenByIdentity.set(id, writtenHash);
         this.log(file.path, "write", "ok");
         changed = true;
       } catch (e) {
@@ -291,12 +359,14 @@ export class SyncEngine {
   async apply(files: ProjectionFile[]) {
     if (this.stopped || this.state.alert) return;
     this.files = files;
+    this.pendingLocalEdits = false;
     await this.ensureFolders();
     const next: State["files"] = {};
     const bases = join(this.stateDir, "bases");
     for (const file of files) {
       if (this.stopped) return;
       const { path, text } = file;
+      const id = fileIdentity(file);
       const old = this.state.files[path];
       const hash = sha(text);
       if (this.pending.has(path) && old && old.hash === hash) {
@@ -307,15 +377,37 @@ export class SyncEngine {
       if (file.assetKey) this.hub.subscribe(sub);
       else {
         const local = await this.folder.read(path);
-        if (local === null || sha(local) !== hash) {
-          if (local !== null && file.target && sha(local) !== sub.syncedSha256)
-            await recordConflict(sub, local);
+        if (local === null) {
           await this.write(file);
+        } else {
+          const localHash = sha(local);
+          if (localHash !== hash) {
+            if (!file.target) {
+              await this.write(file);
+            } else {
+              const justWroteHash =
+                this.edits.get(path) ?? this.writtenByIdentity.get(id);
+              const truthUnchangedFromBaseline =
+                (old !== undefined &&
+                  old.identity === id &&
+                  old.hash === hash) ||
+                (justWroteHash !== undefined && justWroteHash === hash);
+              if (truthUnchangedFromBaseline) {
+                // External edit arrived between inspect() and apply() while truth did not change.
+                // Keep the newer local draft on disk and trigger a follow-up sync instead of overwriting it.
+                this.pendingLocalEdits = true;
+              } else {
+                if (localHash !== sub.syncedSha256)
+                  await recordConflict(sub, local);
+                await this.write(file);
+              }
+            }
+          }
         }
       }
       if (file.target && old?.hash !== hash)
         await writeFileAtomic(join(bases, hash + ".md"), text);
-      next[path] = { hash, revision: file.revision, identity: identity(file) };
+      next[path] = { hash, revision: file.revision, identity: id };
     }
     const folded = (path: string) => path.normalize("NFC").toLowerCase();
     const livePaths = new Map(files.map(({ path }) => [folded(path), path]));
@@ -327,16 +419,22 @@ export class SyncEngine {
       // On case-insensitive volumes a renamed path may still be the live file.
       if (alias && (await this.folder.sameFile(path, alias))) continue;
       if (sha(disk) !== old.hash) {
-        const moved = files.find((f) => identity(f) === old.identity);
-        if (moved) await recordConflict(this.subscriber(moved), disk);
-        else if (/^book\/(stages|framework)\//u.test(path)) {
-          // A disabled stage has no live target for a conflict resolution.
-          const copy = await preserve(this.folder, path, disk);
-          await this.folder.notice("Unmapped stage edit preserved", {
-            path,
-            copy
-          });
-        } else continue;
+        if (this.writtenByIdentity.get(old.identity) !== sha(disk)) {
+          const moved = files.find((f) => fileIdentity(f) === old.identity);
+          if (moved) {
+            if (sha(disk) !== sha(moved.text))
+              await recordConflict(this.subscriber(moved), disk, {
+                sourcePath: path
+              });
+          } else if (/^book\/(stages|framework)\//u.test(path)) {
+            // A disabled stage has no live target for a conflict resolution.
+            const copy = await preserve(this.folder, path, disk);
+            await this.folder.notice("Unmapped stage edit preserved", {
+              path,
+              copy
+            });
+          } else continue;
+        }
       }
       await this.folder.remove(path);
       for (let dir = dirname(path); dir !== "."; dir = dirname(dir)) {
@@ -347,7 +445,74 @@ export class SyncEngine {
         }
       }
     }
+    await this.reconcileConflicts(files);
     this.next = next;
+  }
+  private async reconcileConflicts(files: ProjectionFile[]) {
+    if (!this.state.conflicts.length) return;
+    const kept: VirtualDirectoryConflict[] = [];
+    const seenByKey = new Map<string, number>();
+    for (const conflict of this.state.conflicts) {
+      const file = findConflictTarget(files, conflict);
+      const copyText = await this.folder.read(conflict.conflictCopyRelPath);
+      if (copyText === null) {
+        await this.folder.notice("Conflict auto-resolved: copy removed", {
+          path: file?.path ?? conflict.relPath,
+          conflictCopyRelPath: conflict.conflictCopyRelPath
+        });
+        continue;
+      }
+      if (!file) {
+        await this.folder.notice("Conflict archived: target no longer mapped", {
+          path: conflict.relPath,
+          conflictCopyRelPath: conflict.conflictCopyRelPath
+        });
+        continue;
+      }
+      if (sha(copyText) === sha(file.text)) {
+        await this.folder.remove(conflict.conflictCopyRelPath);
+        await this.folder.notice("Conflict auto-resolved: content identical", {
+          path: file.path,
+          conflictCopyRelPath: conflict.conflictCopyRelPath
+        });
+        this.log(file.path, "conflict_resolved", "ok");
+        continue;
+      }
+      const id = fileIdentity(file);
+      let localUpdatedAt = conflict.localUpdatedAt;
+      if (!localUpdatedAt || copyText !== conflict.localText) {
+        try {
+          const info = await statPath(
+            await this.folder.checked(conflict.conflictCopyRelPath)
+          );
+          if (info) localUpdatedAt = info.mtime.toISOString();
+        } catch {
+          // Keep previous timestamp if stat fails.
+        }
+      }
+      const refreshed: VirtualDirectoryConflict = {
+        ...conflict,
+        relPath: file.path,
+        targetIdentity: id,
+        localText: copyText,
+        truthText: file.text,
+        truthRevision: file.revision,
+        localUpdatedAt,
+        truthUpdatedAt: file.updatedAt ?? conflict.truthUpdatedAt
+      };
+      const dedupeKey = `${id}:${sha(copyText)}`;
+      const existingIndex = seenByKey.get(dedupeKey);
+      if (existingIndex !== undefined) {
+        const previous = kept[existingIndex]!;
+        if (previous.conflictCopyRelPath !== refreshed.conflictCopyRelPath)
+          await this.folder.remove(previous.conflictCopyRelPath);
+        kept[existingIndex] = refreshed;
+      } else {
+        seenByKey.set(dedupeKey, kept.length);
+        kept.push(refreshed);
+      }
+    }
+    this.state.conflicts = kept;
   }
   private next: State["files"] | undefined;
   async finish() {
@@ -355,19 +520,19 @@ export class SyncEngine {
     if (this.next) this.state.files = this.next;
     this.next = undefined;
     this.edits.clear();
+    this.writtenByIdentity.clear();
     await this.save();
     await this.watcher.update(this.files.map((f) => f.path));
+    if (this.pendingLocalEdits) {
+      this.pendingLocalEdits = false;
+      this.changed();
+    }
   }
-  async resolve(id: string, choice: "keep-truth" | "use-local") {
-    const conflict = this.state.conflicts.find((c) => c.id === id);
-    if (!conflict) throw Error("Conflict not found");
-    const file =
-      this.files.find(
-        (f) => f.path === conflict.relPath && f.assetKey === conflict.assetKey
-      ) ??
-      this.files.find(
-        (f) => !!conflict.assetKey && f.assetKey === conflict.assetKey
-      );
+  private async resolveSingle(
+    conflict: VirtualDirectoryConflict,
+    choice: "keep-truth" | "use-local"
+  ) {
+    const file = findConflictTarget(this.files, conflict);
     if (!file && choice === "use-local") throw Error("Target no longer mapped");
     const updated = await this.hub.resolve(
       file ? this.subscriber(file) : undefined,
@@ -379,7 +544,28 @@ export class SyncEngine {
     this.state.conflicts = updated
       ? this.state.conflicts.map((c) => (c === conflict ? updated : c))
       : this.state.conflicts.filter((c) => c !== conflict);
+    return !updated;
+  }
+  async resolve(id: string, choice: "keep-truth" | "use-local") {
+    const conflict = this.state.conflicts.find((c) => c.id === id);
+    if (!conflict) throw Error("Conflict not found");
+    await this.resolveSingle(conflict, choice);
     await this.save();
+  }
+  async resolveMany(
+    choice: "keep-truth" | "use-local",
+    ids?: string[]
+  ): Promise<{ resolved: number; remaining: number }> {
+    const targets = ids?.length
+      ? this.state.conflicts.filter((c) => ids.includes(c.id))
+      : [...this.state.conflicts];
+    let resolved = 0;
+    for (const conflict of targets) {
+      if (choice === "use-local" && conflict.assetKey) continue;
+      if (await this.resolveSingle(conflict, choice)) resolved++;
+    }
+    await this.save();
+    return { resolved, remaining: this.state.conflicts.length };
   }
   stop() {
     this.stopped = true;

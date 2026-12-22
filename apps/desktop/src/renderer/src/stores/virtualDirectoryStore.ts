@@ -87,15 +87,35 @@ export const resolveConflict = async (
   choice: "keep-truth" | "use-local"
 ) => {
   const ok = await change(() => api().resolveConflict(c.bookId, c.id, choice));
-  const next = overview.value?.mappedBooks.find(
-    (b) => b.bookId === c.bookId
-  )?.conflict;
-  if (
-    ok &&
-    next?.conflictCopyRelPath === c.conflictCopyRelPath &&
-    next.id !== c.id
-  )
+  const next = overview.value?.mappedBooks
+    .find((b) => b.bookId === c.bookId)
+    ?.conflicts.find(
+      (item) => item.conflictCopyRelPath === c.conflictCopyRelPath
+    );
+  if (ok && next && next.id !== c.id) uiMessage.warning(t("reviewAgain"));
+  return ok;
+};
+export const resolveConflicts = async (
+  bookId: string,
+  choice: "keep-truth" | "use-local",
+  conflictIds?: string[]
+) => {
+  const before =
+    overview.value?.mappedBooks.find((b) => b.bookId === bookId)?.conflicts ??
+    [];
+  const targetCount = conflictIds?.length ?? before.length;
+  const ok = await change(() =>
+    api().resolveConflicts(bookId, choice, conflictIds)
+  );
+  if (!ok) return false;
+  const after =
+    overview.value?.mappedBooks.find((b) => b.bookId === bookId)?.conflicts ??
+    [];
+  const cleared = Math.max(0, before.length - after.length);
+  if (after.length > 0 && cleared < targetCount)
     uiMessage.warning(t("reviewAgain"));
+  else if (cleared > 0 && choice === "keep-truth")
+    uiMessage.success(t("conflictResolvedAll", { count: cleared }));
   return ok;
 };
 export const resumeBookSync = (id: string) =>

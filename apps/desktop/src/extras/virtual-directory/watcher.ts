@@ -8,18 +8,30 @@ export function ignored(path: string) {
     /(?:^|\/)(?:\.dw-tmp-.*|\.DS_Store|Thumbs\.db|.*\.swp|~\$.*)$/u.test(path)
   );
 }
+export interface WatcherTimingOptions {
+  debounceMs?: number;
+  maxWaitMs?: number;
+}
 export class BookContentWatcher {
   readonly echoSuppressMap = new Map<string, { until: number; hash: string }>();
   private directories = new Set<string>();
   private watchers = new Map<string, FSWatcher>();
-  private timers = new Map<string, NodeJS.Timeout>();
+  private dirtyPaths = new Set<string>();
+  private batchTimer: NodeJS.Timeout | undefined;
+  private maxWaitTimer: NodeJS.Timeout | undefined;
   private fallback: NodeJS.Timeout | undefined;
   private stamps = new Map<string, string>();
   private managed = new Set<string>();
+  private readonly debounceMs: number;
+  private readonly maxWaitMs: number;
   constructor(
     private folder: BookFolder,
-    private changed: () => void
-  ) {}
+    private changed: () => void,
+    options: WatcherTimingOptions = {}
+  ) {
+    this.debounceMs = options.debounceMs ?? 350;
+    this.maxWaitMs = options.maxWaitMs ?? 1500;
+  }
   mark(path: string, text: string) {
     this.echoSuppressMap.set(path, {
       until: Date.now() + 2000,
@@ -36,21 +48,41 @@ export class BookContentWatcher {
         this.echoSuppressMap.get(path)?.hash === sha(text))
     );
   }
-  private schedule(path: string) {
+  private async flushBatch() {
+    clearTimeout(this.batchTimer);
+    clearTimeout(this.maxWaitTimer);
+    this.batchTimer = undefined;
+    this.maxWaitTimer = undefined;
+    const paths = [...this.dirtyPaths];
+    this.dirtyPaths.clear();
+    if (!paths.length) return;
+    let shouldNotify = false;
+    for (const path of paths) {
+      try {
+        const text = await this.folder.read(path);
+        if (!this.echo(path, text, "")) {
+          shouldNotify = true;
+          break;
+        }
+      } catch {
+        shouldNotify = true;
+        break;
+      }
+    }
+    if (shouldNotify) this.changed();
+  }
+  schedule(path: string) {
     if (ignored(path) || !this.managed.has(path)) return;
-    clearTimeout(this.timers.get(path));
-    this.timers.set(
-      path,
-      setTimeout(() => {
-        this.timers.delete(path);
-        void this.folder
-          .read(path)
-          .then((text) => {
-            if (!this.echo(path, text, "")) this.changed();
-          })
-          .catch(() => this.changed());
-      }, 250)
-    );
+    this.dirtyPaths.add(path);
+    clearTimeout(this.batchTimer);
+    this.batchTimer = setTimeout(() => {
+      void this.flushBatch();
+    }, this.debounceMs);
+    if (!this.maxWaitTimer) {
+      this.maxWaitTimer = setTimeout(() => {
+        void this.flushBatch();
+      }, this.maxWaitMs);
+    }
   }
   private usePolling() {
     if (this.fallback) return;
@@ -111,7 +143,11 @@ export class BookContentWatcher {
   stop() {
     for (const w of this.watchers.values()) w.close();
     this.watchers.clear();
-    for (const t of this.timers.values()) clearTimeout(t);
+    clearTimeout(this.batchTimer);
+    clearTimeout(this.maxWaitTimer);
+    this.batchTimer = undefined;
+    this.maxWaitTimer = undefined;
+    this.dirtyPaths.clear();
     clearInterval(this.fallback);
   }
 }
