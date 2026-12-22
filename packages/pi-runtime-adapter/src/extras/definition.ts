@@ -5,7 +5,8 @@ import type {
   ExtrasAgentId,
   ExtrasAgentOutput,
   ExtrasAgentResolvedTaskOf,
-  ExtrasConversationAgentId
+  ExtrasConversationAgentId,
+  RankRadarReader
 } from "@deepwrite/contracts";
 import type {
   DecompositionQuery,
@@ -35,6 +36,8 @@ export interface ExtrasAgentRunServices {
    * definition mounts it with `withWebSearchTool`; nothing mounts it for it.
    */
   webSearch?: WebSearchSession;
+  /** Saved 风向标 boards; chats mount them with `withBookRanksTool`. */
+  rankRadar?: RankRadarReader;
   /** Agent Utility -> Core query bridge, authorized by Main per run. */
   longCommandExecutor?: LongCommandExecutor;
   decompositionQuery?(

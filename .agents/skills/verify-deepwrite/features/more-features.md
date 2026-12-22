@@ -1,13 +1,14 @@
 # 更多功能
 
-2026-12-14 用 dwtest 实测了双端同步的连接页。其他入口上次实测于 2026-12-02。
+2026-12-21 用 dwtest 实测了风向标。2026-12-14 实测了双端同步的连接页。其他入口上次实测于 2026-12-02。
 
-侧栏「更多功能」收纳独立聊天助手、资源广场、拆书分析、双端同步与可按需开启的 6 项扩展工具（长篇整书拆解、长篇转素材库、修改分析、文风比对、书名·简介·封面、朱雀检测）；底部「配置更多功能」直达设置页，可开关显示与排序并一键恢复默认。旧版「云端备份」已无界面入口。
+侧栏「更多功能」收纳独立聊天助手、资源广场、风向标、拆书分析、双端同步与可按需开启的 6 项扩展工具（长篇整书拆解、长篇转素材库、修改分析、文风比对、书名·简介·封面、朱雀检测）；底部「配置更多功能」直达设置页，可开关显示与排序并一键恢复默认。旧版「云端备份」已无界面入口。
 
 ## Sub-features
 
 - `more-default-items` 展开「更多功能」并打开默认显示的独立聊天助手、短篇拆书分析、长篇拆书分析与双端同步页。
 - `more-marketplace-auth` 未登录状态下点击「资源广场」弹出账号登录框（`verified-unreachable`，需已登录 DeepWrite 账号）。
+- `more-rank-radar` 「风向标」抓取番茄四个榜，按分类和书籍展示，并把榜单交给聊天助手；智能体可用 `query_book_ranks` 查榜。
 - `more-device-sync` 「双端同步」展示网盘连接表单（验证界面渲染，不提交真实凭据）。
 - `more-configure-hidden` 通过「配置更多功能」在设置里用 `switch "显示<标题>"` 开启隐藏项、逐项验证页面渲染，并用「恢复默认」还原。
 
@@ -24,13 +25,19 @@ Preconditions:
 - 基线状态（见 README），公告已关闭。
 
 - **打标记。** `pnpm -s dwtest logs mark before-more`。
-- **展开更多功能。** 运行 `pnpm -s dwtest ui click --role button --name 更多功能 --exact`。截图保存至 `<日期>-more-features/1-more-menu.png`。默认列出：聊天、资源广场、短篇拆书分析、长篇拆书分析、双端同步（开启 DW 预设实验开关时多出 DW 预设）与「配置更多功能」。
+- **展开更多功能。** 运行 `pnpm -s dwtest ui click --role button --name 更多功能 --exact`。截图保存至 `<日期>-more-features/1-more-menu.png`。默认列出：聊天、资源广场、风向标、短篇拆书分析、长篇拆书分析、双端同步（开启 DW 预设实验开关时多出 DW 预设）与「配置更多功能」。
 - **独立聊天助手。** 运行 `pnpm -s dwtest ui click --role button --name 打开独立聊天助手`，`ui snapshot` 出现浮动 `dialog "独立聊天助手"`；点 `pnpm -s dwtest ui click --role button --name 最小化聊天助手` 收起。
 - **资源广场（未登录边界）。** 运行 `pnpm -s dwtest ui click --role button --name 发现、安装与发布技能和智能体团队`，弹出 `dialog "登录 DeepWrite 账号"`；按 `Escape` 或点弹窗「关闭」退出（不登录真实账号）。
 - **默认主视图项。** 依次按描述子串点击并核对右侧 `main` 出现（不点「开始分析」等真实模型调用按钮）：
   - `pnpm -s dwtest ui click --role button --name "整篇分析，支持最多 10 本联合提炼"` → `main "短篇拆书分析"`
   - `pnpm -s dwtest ui click --role button --name "分批提炼长篇剧情、人物与文风"` → `main "长篇拆书分析"`
   - `pnpm -s dwtest ui click --role button --name "使用自己的网盘接续写作"` → `main "双端同步"`（含网盘服务、账号、应用密码、高级设置、连接并继续；截图保存至 `<日期>-more-features/2-device-sync.png`）
+- **风向标。** 会真实访问番茄，一次约 75 个请求、20 到 40 秒。
+  - 运行 `pnpm -s dwtest ui click --role button --name 看哪个分类最火` → `main "风向标"`。首次显示「正在抓取番茄榜单」和「更新中 n/74」，完成后右上角变成榜单时间。
+  - 运行 `pnpm -s dwtest ui click --text 男频 --exact` 切换频道（单选框本身不可点，要点文字）。点表头「近 7 日」「第 30 名在读」排序，点书籍行展开封面和简介。没有历史数据时「近 7 日」显示「—」。
+  - 点「问聊天助手」，聊天窗口带上 `<榜单>·<分类>.md` 附件和一句提问，不自动发送。
+  - 数据在 `profile/rank-radar/fanqie/`。当天重新打开或重启都不应改动 `boards/*.json` 的修改时间。
+  - 智能体查榜需要真实模型：`pnpm -s dwtest app call run_agent` 问「番茄男频新书榜哪些分类在读最多」，`get_agent_run` 的 `toolUsage` 应有 `query_book_ranks`，数字与页面一致。
 - **开启并核对 6 个隐藏项。** 运行 `pnpm -s dwtest ui click --role button --name 配置更多功能`，截图保存至 `<日期>-more-features/3-more-settings.png`。依次开启 6 个开关：`显示长篇整书拆解`、`显示长篇转素材库`、`显示修改分析`、`显示文风比对`、`显示书名·简介·封面`、`显示朱雀检测`。点 `返回应用`，重新点 `更多功能 --exact`，依次按描述子串点击并核对右侧 `main`：
   - `把长篇转成方便主智能体仿写的素材库` → `main "长篇转素材库"`
   - `从文稿修改中学习可复用技能` → `main "修改分析"`
@@ -44,6 +51,7 @@ Preconditions:
 
 ## Gotchas
 
+- 风向标断网：`state.json` 里有 `inspectPort`，可在隔离实例的主进程里用 `session.defaultSession.setProxy` 指向不通的端口，刷新后应显示「连不上番茄 重试」且旧榜单仍在。`ELECTRON_CLI_ARGS` 会被 dwtest 的启动参数覆盖，不能用它断网。
 - 侧栏「更多功能」必须加 `--exact`，否则会同时匹配「配置更多功能」。
 - 从设置页点「返回应用」后，侧栏「更多功能」会恢复折叠状态，必须重新点一次 `更多功能 --exact`。
 - 「聊天」打开的是 `dialog "独立聊天助手"` 而不是替换主视图；不最小化它会遮挡界面。

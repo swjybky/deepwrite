@@ -223,6 +223,7 @@ describe("useWorkspaceFeatureHostCoordinator", () => {
       "agent-team",
       "marketplace",
       "cloud-backup",
+      "rank-radar",
       "zhuque-detection"
     ] as const;
     for (const feature of featureKinds) {

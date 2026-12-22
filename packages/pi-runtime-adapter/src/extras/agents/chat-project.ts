@@ -1,5 +1,6 @@
 import { chatAssistantProjectKey } from "@deepwrite/contracts";
 import type { ExtrasConversationAgentDefinition } from "../definition";
+import { withBookRanksTool } from "../../rank-radar-tool";
 import { withWebSearchTool } from "../../web-search/mount";
 import { buildNormalTools } from "../tools/chat-normal-tools";
 import {
@@ -33,17 +34,20 @@ export const chatProjectAgent: ExtrasConversationAgentDefinition<"chat-project">
     tools: ({ input }, services) => {
       const book = input.runtime.projectBook;
       return withWebSearchTool(
-        [
-          ...buildNormalTools(input.runtime),
-          ...(book.bookType === "long"
-            ? buildLongProjectTools({
-                runId: services.runId,
-                sessionId: services.sessionId,
-                book,
-                executor: services.longCommandExecutor
-              })
-            : buildShortProjectTools(book))
-        ],
+        withBookRanksTool(
+          [
+            ...buildNormalTools(input.runtime),
+            ...(book.bookType === "long"
+              ? buildLongProjectTools({
+                  runId: services.runId,
+                  sessionId: services.sessionId,
+                  book,
+                  executor: services.longCommandExecutor
+                })
+              : buildShortProjectTools(book))
+          ],
+          services.rankRadar
+        ),
         services.webSearch
       );
     },

@@ -268,6 +268,8 @@ export const AgentPromptCommandPayloadSchema =
      * search is on and configured; the Renderer never sends or sees it.
      */
     webSearch: WebSearchRuntimeConfigSchema.optional(),
+    /** Main-resolved folder of the saved 风向标 boards, once there are any. */
+    rankRadarRoot: z.string().min(1).optional(),
     agentProfile: ShortWorkspaceAgentProfileSchema.optional(),
     scriptAgentProfile: ScriptWorkspaceAgentProfileSchema.optional(),
     longAgentProfile: LongAgentProfileSchema.optional(),

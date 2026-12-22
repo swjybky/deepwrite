@@ -1,3 +1,4 @@
+import { withBookRanksTool } from "./rank-radar-tool";
 import { buildLoadSkillTool } from "./short-agent-tools/catalog-tools";
 import {
   creationWorkspaceBook,
@@ -472,6 +473,8 @@ export function buildRunTools(
       ...teamManagement.tools,
       ...presetManagement.tools
     ];
+    if (shortWorkspace || scriptWorkspace || longWorkspace)
+      tools = withBookRanksTool(tools, input.rankRadar);
     const parentPolicy = workspaceContextPolicy(input);
     const childContextPolicy = parentPolicy && {
       settings: parentPolicy.settings,

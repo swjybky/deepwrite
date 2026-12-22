@@ -51,6 +51,7 @@ export async function handleSessionCommands(
     | "requireLibraryAgentConfigStore"
     | "requireGeneralSettingsStore"
     | "resolveWebSearch"
+    | "resolveRankRadarRoot"
   > &
     Partial<Pick<IpcCommandContext, "requireMysteryAgentConfigStore">> &
     ExternalAgentHostContext,
@@ -233,6 +234,7 @@ export async function handleSessionCommands(
           subagentsNeedWebSearch(subagentDefinitions))
           ? await ctx.resolveWebSearch?.()
           : undefined;
+      const rankRadarRoot = await ctx.resolveRankRadarRoot?.();
       const libraryAgentProfile = libraryWorkspace
         ? await ctx
             .requireLibraryAgentConfigStore()
@@ -343,6 +345,7 @@ export async function handleSessionCommands(
             ...(temperature !== undefined ? { temperature } : {}),
             ...(runtimeConfig ? { runtimeConfig } : {}),
             ...(webSearch ? { webSearch } : {}),
+            ...(rankRadarRoot ? { rankRadarRoot } : {}),
             ...compaction,
             ...(agentProfile
               ? scriptWorkspace

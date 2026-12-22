@@ -71,6 +71,8 @@ export interface IpcCommandContext {
   requireGeneralSettingsStore: () => GeneralSettingsStore;
   /** Search settings for one run; absent or undefined means no search tool. */
   resolveWebSearch?: () => Promise<WebSearchRuntimeConfig | undefined>;
+  /** Folder of the saved 风向标 boards; undefined before the first scan. */
+  resolveRankRadarRoot?: () => Promise<string | undefined>;
   exportAcademicManuscript: typeof exportAcademicManuscript;
   exportShortManuscript: typeof exportShortManuscript;
   exportLongManuscript: typeof exportLongManuscript;

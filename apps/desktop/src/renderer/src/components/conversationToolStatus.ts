@@ -11,6 +11,7 @@ import {
 } from "./conversationWebTools";
 
 const t = createScopedTranslator("components.conversationToolStatus");
+const rankT = createScopedTranslator("extras.rankRadar");
 
 export function workspaceToolLabel(name: string): string {
   const labels: Record<string, string> = {
@@ -87,6 +88,7 @@ export function workspaceToolLabel(name: string): string {
     rename_character_item: t("renameCharacter"),
     move_character_item: t("moveCharacterEntry"),
     delete_character_file: t("deleteCharacterFile"),
+    query_book_ranks: rankT("queryTool"),
     web_search: t("webSearch"),
     web_fetch: t("webFetch")
   };

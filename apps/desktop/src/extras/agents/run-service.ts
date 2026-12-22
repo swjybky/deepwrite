@@ -85,6 +85,8 @@ export interface ExtrasAgentRunDependencies {
   ): Promise<AgentProviderRuntimeConfig | undefined>;
   /** Search settings for one run; undefined while search is off or unconfigured. */
   resolveWebSearch?(): Promise<WebSearchRuntimeConfig | undefined>;
+  /** Folder of the saved 风向标 boards; undefined before the first scan. */
+  resolveRankRadarRoot?(): Promise<string | undefined>;
   /** Compaction settings for conversations and durable decomposition tasks. */
   resolveContextCompaction(
     runModelId: string | undefined
@@ -273,10 +275,14 @@ export async function runExtrasAgent(
       task.input.webSearchEnabled === true
         ? await deps.resolveWebSearch?.()
         : undefined;
+    const rankRadarRoot = conversation
+      ? await deps.resolveRankRadarRoot?.()
+      : undefined;
     const spec: ExtrasAgentRunSpec = {
       sessionId,
       ...(runtimeConfig ? { runtimeConfig } : {}),
       ...(webSearch ? { webSearch } : {}),
+      ...(rankRadarRoot ? { rankRadarRoot } : {}),
       ...(thinkingLevel ? { thinkingLevel } : {}),
       ...(temperature !== undefined ? { temperature } : {}),
       task: resolution.task,

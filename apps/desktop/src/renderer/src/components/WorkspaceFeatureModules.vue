@@ -37,6 +37,7 @@ import {
   SettingsPage,
   MarketplacePage,
   MysteryWorkspaceModule,
+  RankRadarPage,
   ZhuqueDetectionPage,
   DwPresetWorkbenchPage,
   WorkspaceDirectoryFeature
@@ -53,6 +54,7 @@ const t = createScopedTranslator("components.workspaceFeatureModules");
 const moreFeaturesT = createScopedTranslator("components.sidebarMoreFeatures");
 const identityT = createScopedTranslator("extras.bookIdentity");
 const packT = createScopedTranslator("extras.longMaterialPack");
+const rankT = createScopedTranslator("extras.rankRadar");
 
 defineProps<{
   module: WorkspaceFeatureModule;
@@ -76,6 +78,9 @@ const emit = defineEmits<{
   openMaterialEntry: [entry: { libraryId: string; entryId: string }];
   openLongBook: [bookId: string];
   openMaterialPack: [bookId: string];
+  askChatAssistant: [
+    seed: import("../features/chat-assistant/useChatAssistant").ChatAssistantSeed
+  ];
   expandLeft: [];
   back: [];
   updatePermissionMode: [mode: GeneralPermissionMode];
@@ -468,6 +473,17 @@ const emit = defineEmits<{
     </button>
     <CloudBackupPage active @refresh-catalog="emit('refreshCatalog')" />
   </main>
+
+  <WorkspaceFeatureFrame
+    v-else-if="module.kind === 'rank-radar'"
+    class="long-book-analysis-main-view"
+    :left-collapsed="leftCollapsed"
+    expand-button-class="long-book-analysis-expand-sidebar"
+    :label="rankT('title')"
+    @expand-left="emit('expandLeft')"
+  >
+    <RankRadarPage @ask-assistant="emit('askChatAssistant', $event)" />
+  </WorkspaceFeatureFrame>
 
   <main
     v-else-if="module.kind === 'zhuque-detection'"

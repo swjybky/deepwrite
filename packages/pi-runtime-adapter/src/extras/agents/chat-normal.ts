@@ -1,4 +1,5 @@
 import type { ExtrasConversationAgentDefinition } from "../definition";
+import { withBookRanksTool } from "../../rank-radar-tool";
 import { withWebSearchTool } from "../../web-search/mount";
 import { buildNormalTools } from "../tools/chat-normal-tools";
 import {
@@ -19,7 +20,10 @@ export const chatNormalAgent: ExtrasConversationAgentDefinition<"chat-normal"> =
       ...chatSoftwareContext(input.runtime)
     ],
     tools: ({ input }, services) =>
-      withWebSearchTool(buildNormalTools(input.runtime), services.webSearch),
+      withWebSearchTool(
+        withBookRanksTool(buildNormalTools(input.runtime), services.rankRadar),
+        services.webSearch
+      ),
     conversationKey: () => "normal",
     faux: (_task, turn) =>
       chatFauxResponse(

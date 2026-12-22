@@ -23,6 +23,7 @@ import ChatAssistantHeader from "./ChatAssistantHeader.vue";
 import ChatAssistantHome from "./ChatAssistantHome.vue";
 import ChatAssistantComposer from "./ChatAssistantComposer.vue";
 import { useChatAssistantMode } from "./useChatAssistantMode";
+import type { PendingChatAssistantSeed } from "./useChatAssistant";
 import { useChatAssistantHistoryActions } from "./useChatAssistantHistoryActions";
 import { useChatAssistantWebSearch } from "./useChatAssistantWebSearch";
 import { useWebSearchStatusStore } from "../../stores/webSearchStatus";
@@ -36,16 +37,17 @@ const props = defineProps<{
   catalogSnapshot: CatalogIndexSnapshot | null;
   longBooks: readonly LongBookSummary[];
   runtimeAvailable: boolean;
+  seed: PendingChatAssistantSeed | null;
 }>();
 
-const emit = defineEmits<{ minimize: [] }>();
+const emit = defineEmits<{ minimize: []; seedApplied: [] }>();
 const assistant = useChatAssistantMode({
   conversationForKey: props.conversationForKey,
   catalogSnapshot: toRef(props, "catalogSnapshot"),
   longBooks: toRef(props, "longBooks")
 });
 const controller = assistant.controller;
-const composer = ref<{ focus(): void } | null>(null);
+const composer = ref<InstanceType<typeof ChatAssistantComposer> | null>(null);
 const projectConfig = ref<InstanceType<
   typeof ChatAssistantProjectConfig
 > | null>(null);
@@ -244,6 +246,28 @@ const { newConversation, selectConversation } = useChatAssistantHistoryActions({
   focusInput
 });
 
+/** Puts a handed-over question into a new normal chat without sending it. */
+async function applySeed(seed: PendingChatAssistantSeed): Promise<void> {
+  if (assistant.isBusy.value || !assistant.setMode("normal")) {
+    uiMessage.info(t("chatAssistant.waitBeforeContextChange"));
+    return;
+  }
+  const draft = controller.value.draft.value.trim();
+  const unsent = draft === seed.previousPrompt ? "" : draft;
+  if (messages.value.length && !unsent) controller.value.newConversation();
+  controller.value.draft.value = unsent
+    ? `${unsent}\n\n${seed.prompt}`
+    : seed.prompt;
+  // Changing the chat resets the composer's attachments, so attach afterwards.
+  await nextTick();
+  await composer.value?.attachSeed(
+    new File([seed.attachment.content], seed.attachment.name, {
+      type: "text/markdown"
+    })
+  );
+  composer.value?.focus();
+}
+
 async function copyLastReply(): Promise<void> {
   const content = lastAssistantMessage.value?.content.trim();
   if (!content) return;
@@ -259,6 +283,15 @@ watch(
   () => props.active,
   (active) => {
     if (active) focusInput();
+  },
+  { immediate: true }
+);
+watch(
+  () => props.seed,
+  (seed) => {
+    if (!seed) return;
+    emit("seedApplied");
+    void applySeed(seed);
   },
   { immediate: true }
 );

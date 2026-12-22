@@ -255,6 +255,8 @@ export const ExtrasAgentRunSpecSchema = z
     runtimeConfig: AgentProviderRuntimeConfigSchema.optional(),
     /** Main-resolved web search settings, only for `EXTRAS_WEB_SEARCH_AGENT_IDS`. */
     webSearch: WebSearchRuntimeConfigSchema.optional(),
+    /** Main-resolved folder of the saved 风向标 boards, for chats. */
+    rankRadarRoot: z.string().min(1).optional(),
     thinkingLevel: ThinkingLevelSchema.optional(),
     temperature: TemperatureSchema.optional(),
     task: ExtrasAgentResolvedTaskSchema,

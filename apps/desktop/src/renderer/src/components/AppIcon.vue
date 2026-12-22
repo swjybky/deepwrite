@@ -320,6 +320,9 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 18 });
     <template v-else-if="name === 'trash'">
       <path d="M4 7h16M9 7V4h6v3M7 7l1 14h8l1-14M10 11v6M14 11v6" />
     </template>
+    <template v-else-if="name === 'trending-up'">
+      <path d="M3 17l6-6 4 4 8-9M15 6h6v6" />
+    </template>
     <template v-else-if="name === 'filter'">
       <path d="M4 5h16l-6 7.5V19l-4-2v-4.5z" />
     </template>

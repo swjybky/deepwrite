@@ -6,6 +6,7 @@ import {
 } from "@deepwrite/contracts";
 import { toRuntimeEvents } from "./event-mapping";
 import { isWriteProposalEvent } from "./kernel/write-approval-gate";
+import { withBookRanksTool } from "./rank-radar-tool";
 import { buildManualRevisionExperienceTool } from "./manual-revision-experience-tool";
 import { createCoreManualRevisionReader } from "./manual-revision-read";
 import { creationWorkspaceBook } from "./builtin-workspace-skills";
@@ -60,10 +61,10 @@ export function createExternalAgentWritingTools(
           promptLocale: input.promptLocale
         })
       : [];
-  const executableTools = [
-    ...(experienceTool ? [experienceTool] : []),
-    ...graphTools
-  ];
+  const executableTools = withBookRanksTool(
+    [...(experienceTool ? [experienceTool] : []), ...graphTools],
+    input.workspaceContext?.wemediaWorkspace ? undefined : input.rankRadar
+  );
   const allTools = [
     ...workspace.tools,
     ...executableTools.map(({ name, description, parameters }) => ({

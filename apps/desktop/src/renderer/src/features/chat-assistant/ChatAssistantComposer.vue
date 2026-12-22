@@ -131,6 +131,16 @@ function focus(): void {
   input.value?.focus();
 }
 
+/** Only the latest handed-over file stays attached. */
+let seedName = "";
+async function attachSeed(file: File): Promise<void> {
+  pendingAttachments.value = pendingAttachments.value.filter(
+    ({ name }) => name !== seedName
+  );
+  seedName = file.name;
+  await addAttachmentFiles([file]);
+}
+
 function handleInput(event: Event): void {
   emit("update:draft", (event.target as HTMLTextAreaElement).value);
 }
@@ -141,7 +151,7 @@ function handleKeydown(event: KeyboardEvent): void {
   if (!voice.active.value) submit();
 }
 
-defineExpose({ focus });
+defineExpose({ focus, attachSeed });
 </script>
 
 <template>

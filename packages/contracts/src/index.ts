@@ -34,6 +34,8 @@ export * from "./agent-team-management";
 export * from "./agent-team-import";
 export * from "./agent-team-marketplace";
 export * from "./feedback";
+export * from "./rank-radar";
+export { RANK_RADAR_IPC_CHANNEL } from "./preload";
 export * from "./catalog";
 export * from "./material-marketplace";
 export * from "./chat-assistant";

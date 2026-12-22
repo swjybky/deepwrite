@@ -310,6 +310,7 @@ function createDeferredApi(): {
   };
   const api: DeepWriteApi = {
     virtualDirectory: {} as DeepWriteApi["virtualDirectory"],
+    rankRadar: {} as DeepWriteApi["rankRadar"],
     manualRevisions: {
       getActive: unusedRevision,
       start: unusedRevision,

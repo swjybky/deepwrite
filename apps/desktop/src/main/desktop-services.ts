@@ -18,6 +18,8 @@ import { AppearanceService } from "./appearance-service";
 import { createExtrasAgentService } from "../extras/agents";
 import { AgentTeamMarketplaceClient } from "../extras/agent-team-marketplace";
 import { FeedbackClient } from "../extras/feedback";
+import { RankRadarService, createFanqieSource } from "../extras/rank-radar";
+import { electronRemoteFetch } from "./electron-remote-fetch";
 import { GeneralSettingsStore } from "./general-settings-store";
 import { VoiceService } from "./voice/voice-service";
 import { ImageService } from "./image/image-service";
@@ -48,6 +50,7 @@ interface DesktopServiceOptions {
   appVersion: string;
   command: (command: CommandEnvelope) => Promise<CommandResult>;
   busy: () => boolean;
+  log: StartupLog;
   installUpdate: () => void;
   confirmUpdateInstall: () => Promise<boolean>;
   cloudBackupWorkerPath?: string;
@@ -171,6 +174,12 @@ export function createDesktopServices(options: DesktopServiceOptions) {
     feedbackClient: new FeedbackClient(marketplaceClient, {
       version: app.getVersion(),
       platform: process.platform
+    }),
+    rankRadarService: new RankRadarService({
+      root: join(userDataPath, "rank-radar"),
+      sources: [createFanqieSource(electronRemoteFetch)],
+      fetch: electronRemoteFetch,
+      log: (event, details) => options.log.write(event, details)
     })
   };
 }
@@ -194,5 +203,10 @@ export function refreshDesktopServices(
     )
     .catch((error: unknown) => {
       log.write("model-usage.failed", { error });
+    });
+  void services.rankRadarService
+    .refreshUsedPlatforms()
+    .catch((error: unknown) => {
+      log.write("rank-radar.failed", { error });
     });
 }

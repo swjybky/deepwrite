@@ -200,6 +200,23 @@ describe("web_search in the main agent's tools", () => {
   }
 });
 
+it("gives saved book ranks to the main agents of fiction works only", () => {
+  const rankRadar = { board: vi.fn(), books: vi.fn() };
+  const mounted = (saved: boolean) =>
+    Object.entries(mainInputs(false))
+      .filter(([, input]) =>
+        names(
+          buildRunTools(
+            saved ? { ...input, rankRadar } : input,
+            options(harness())
+          )
+        ).includes("query_book_ranks")
+      )
+      .map(([kind]) => kind);
+  expect(mounted(false)).toEqual([]);
+  expect(mounted(true)).toEqual(["短篇", "剧本", "长篇"]);
+});
+
 describe("the main agent's switch", () => {
   it.each(Object.keys(mainInputs(true)))(
     "不给%s主智能体挂载：设置可用但本轮开关关闭",
