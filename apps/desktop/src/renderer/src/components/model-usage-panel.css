@@ -36,7 +36,6 @@
 }
 
 .usage-refresh,
-.usage-text-button,
 .usage-range-option {
   font: inherit;
   cursor: pointer;
@@ -65,13 +64,11 @@
   transform: translateY(-1px);
 }
 .usage-refresh:focus-visible,
-.usage-range-option:focus-visible,
-.usage-text-button:focus-visible {
+.usage-range-option:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.usage-refresh:disabled,
-.usage-text-button:disabled {
+.usage-refresh:disabled {
   cursor: default;
   opacity: 0.58;
 }

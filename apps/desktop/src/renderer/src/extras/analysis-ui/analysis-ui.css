@@ -72,8 +72,7 @@
 .analysis-workbench .analysis-content > * {
   min-width: 0;
 }
-.analysis-workbench .analysis-card,
-.analysis-workbench .analysis-setup-panel {
+.analysis-workbench .analysis-card {
   box-sizing: border-box;
   min-width: 0;
   border: 1px solid var(--theme-line-soft);

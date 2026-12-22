@@ -142,17 +142,6 @@
   gap: 10px;
 }
 
-.long-book-analysis-page .preset-summary-main {
-  flex: 1 1 auto;
-}
-
-.long-book-analysis-page .preset-summary-copy {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: 10px;
-}
-
 .long-book-analysis-page .preset-summary strong {
   flex: 0 0 auto;
   font-size: 0.928571rem;

@@ -47,8 +47,4 @@ withDefaults(defineProps<{ variant?: "standard" | "long" }>(), {
   gap: 5px;
   margin-left: auto;
 }
-
-:slotted(.long-worldbuilding-delete-button) {
-  margin-left: 0;
-}
 </style>

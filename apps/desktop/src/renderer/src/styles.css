@@ -4114,7 +4114,6 @@ html[data-theme]
     .message-markdown pre,
     .tool-trace span,
     .directory-card code,
-    .prompt-card textarea,
     .workspace-dialog code,
     .workspace-settings-panel code
   ) {

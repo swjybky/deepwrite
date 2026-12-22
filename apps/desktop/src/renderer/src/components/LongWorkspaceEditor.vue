@@ -3374,12 +3374,6 @@ onBeforeUnmount(() => {
   background: var(--surface-main);
 }
 
-.long-continuity-workspace-host {
-  height: 100%;
-  min-height: 0;
-  overflow: hidden;
-}
-
 .long-editor-writing-surface.is-readonly {
   background: var(--surface-raised);
 }
@@ -3524,23 +3518,6 @@ onBeforeUnmount(() => {
   color: var(--accent-contrast, #ffffff);
   font-size: 0.75rem;
   cursor: pointer;
-}
-
-.long-editor-readonly {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  margin: 0;
-  padding: clamp(20px, 3vw, 38px) clamp(24px, 5vw, 70px);
-  overflow: auto;
-  border: 0;
-  outline: 0;
-  background: var(--surface-main);
-  color: var(--text-primary);
-  font-family: var(--code-font);
-  font-size: var(--code-font-size);
-  line-height: 1.75;
-  white-space: pre-wrap;
 }
 
 .long-editor-loading,

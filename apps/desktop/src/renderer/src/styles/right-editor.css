@@ -270,48 +270,12 @@ html[data-platform="darwin"]
   background: var(--theme-line);
 }
 
-.toolbar-spacer {
-  flex: 1;
-}
-
 .editor-text-tools {
   position: relative;
   display: flex;
   flex-shrink: 0;
   align-items: center;
   gap: 3px;
-}
-
-.format-button {
-  display: grid;
-  place-items: center;
-  width: 27px;
-  height: 27px;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.format-button:hover {
-  background: var(--surface-hover);
-  color: var(--neutral-solid);
-}
-
-.format-button.is-active {
-  background: var(--surface-selected);
-  color: var(--accent);
-}
-
-.format-button:disabled {
-  color: var(--text-tertiary);
-  cursor: default;
-  opacity: 0.42;
-}
-
-.format-button:disabled:hover {
-  background: transparent;
-  color: var(--text-tertiary);
 }
 
 .editor-find-panel {
@@ -444,16 +408,6 @@ html[data-platform="darwin"]
   background: var(--surface-raised);
 }
 
-.document-meta-row {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: 7px;
-  padding-inline: var(--document-inline-padding);
-  color: var(--text-tertiary);
-  font-size: 0.714286rem;
-}
-
 .document-format,
 .readonly-badge {
   padding: 2px 6px;
@@ -558,10 +512,6 @@ html[data-theme="dark"] .document-editor:focus-visible {
   .markdown-content
   :is(h3, h4, h5, h6) {
   font-size: 1em;
-}
-
-.document-preview-empty {
-  color: var(--text-tertiary);
 }
 
 .editor-footer {
