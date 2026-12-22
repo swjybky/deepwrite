@@ -6,7 +6,11 @@ import {
 import { z } from "zod";
 import { dirname, join } from "node:path";
 import { readdir } from "node:fs/promises";
-import { writeJsonAtomic, writeFileAtomic } from "@deepwrite/shared/node";
+import {
+  renamePath,
+  writeFileAtomic,
+  writeTextFileDurable
+} from "@deepwrite/shared/node";
 import {
   assertSafeBookFolder,
   BookFolder,
@@ -91,7 +95,7 @@ export class SyncEngine {
   }
   async init() {
     const state = await new BookFolder(this.stateDir).read("sync-state.json");
-    if (state) this.state = stateSchema.parse(JSON.parse(state));
+    if (state) await this.restore(state);
     if (await statPath(this.folder.path)) {
       await assertSafeBookFolder(this.folder.path);
       const existingBookId = await readBookFolderId(this.folder.path);
@@ -104,6 +108,22 @@ export class SyncEngine {
         throw Error("Folder belongs to another work.");
     }
     await this.ensureFolders();
+  }
+  private async restore(text: string) {
+    let value: unknown;
+    try {
+      value = JSON.parse(text);
+    } catch {
+      // A crash can leave the record zero-filled. Without baselines apply()
+      // keeps every differing file as a conflict copy, so starting over is safe.
+      await renamePath(
+        join(this.stateDir, "sync-state.json"),
+        join(this.stateDir, "sync-state.corrupt.json")
+      );
+      this.log("sync-state.json", "reset", "warn");
+      return;
+    }
+    this.state = stateSchema.parse(value);
   }
   async ensureFolders() {
     for (const dir of [
@@ -130,7 +150,10 @@ export class SyncEngine {
       );
   }
   private async save() {
-    await writeJsonAtomic(join(this.stateDir, "sync-state.json"), this.state);
+    await writeTextFileDurable(
+      join(this.stateDir, "sync-state.json"),
+      json(this.state)
+    );
   }
   private async write(file: ProjectionFile) {
     if (this.stopped) return;
