@@ -32,7 +32,8 @@ function setup() {
         bookCount: 40,
         heat: heat + index,
         heatChange: null,
-        entryReads: 1
+        heatShare: 0.5,
+        entryScore: 1
       }))
     })),
     books: vi.fn(async () => []),
@@ -85,6 +86,28 @@ describe("useRankPlatform", () => {
     scope.stop();
     await vi.advanceTimersByTimeAsync(5_000);
     expect(api.status).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a board while the first scan is still running", async () => {
+    const { api, radar, scope } = setup();
+    await flush();
+    const answer = api.board.getMockImplementation()!;
+    api.board.mockImplementation(async (target) => ({
+      ...(await answer(target)),
+      categories: []
+    }));
+    api.status.mockResolvedValue({ ...idle, running: true });
+    radar.board.value = "male_new";
+    await flush();
+    await radar.refresh("missing");
+    expect(radar.category.value).toBeNull();
+    api.board.mockImplementation(answer);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(radar.category.value?.categoryId).toBe("male_new-b");
+    const loads = api.board.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(api.board).toHaveBeenCalledTimes(loads);
+    scope.stop();
   });
 
   it("ignores a slow board that is no longer selected", async () => {

@@ -19,7 +19,7 @@ function row(position: number): RankBookRow {
     title: `书${position}`,
     author: "作者",
     intro: "简介",
-    reads: 1000 - position,
+    score: 1000 - position,
     words: 10,
     finished: false,
     position,
@@ -27,7 +27,7 @@ function row(position: number): RankBookRow {
     updatedAt: 0,
     url: "",
     coverUrl: "",
-    readsChange: 5,
+    previousScore: 5,
     isNew: false
   };
 }
@@ -35,7 +35,12 @@ function row(position: number): RankBookRow {
 function reader(
   updatedAt: number | null = new Date(2026, 11, 22, 0, 30).getTime()
 ): RankRadarReader {
-  const summary = { bookCount: 40, heatChange: 0.1234, entryReads: 10 };
+  const summary = {
+    bookCount: 40,
+    heatShare: 0.168,
+    heatChange: 0.1234,
+    entryScore: 10
+  };
   return {
     board: vi.fn(async (target) => ({
       ...target,
@@ -64,12 +69,14 @@ async function query(params: object, source = reader()) {
 describe("query_book_ranks", () => {
   it("lists categories by heat, then the books of one category", async () => {
     expect(await query({ board: "female_new" })).toMatchObject({
-      board: "女频新书榜",
+      board: "番茄女频新书榜",
       updated_at: "2026-12-22 00:30",
-      change_days: 7,
+      metric: "在读人数",
+      compared_with: "7 天前",
+      top_size: 30,
       categories: [
-        { category: "乙", top30_reads: 9, change_percent: 12.3 },
-        { category: "甲", top30_reads: 1 }
+        { category: "乙", top_total: 9, change_percent: 12.3 },
+        { category: "甲", top_total: 1 }
       ]
     });
     const source = reader();
@@ -83,6 +90,37 @@ describe("query_book_ranks", () => {
       board: "male_read",
       categoryId: "1"
     });
+  });
+
+  it("reads Qidian boards with their own metric and comparison", async () => {
+    const source = reader();
+    const result = await query({ board: "monthly", category: "甲" }, source);
+    expect(source.board).toHaveBeenCalledWith({
+      platform: "qidian",
+      board: "monthly"
+    });
+    expect(result).toMatchObject({
+      board: "起点男频月票榜",
+      metric: "本月月票",
+      compared_with: "上个月全月",
+      top_size: 20
+    });
+    expect((result.books as object[])[0]).toMatchObject({
+      score: 999,
+      previous_score: 5
+    });
+    const { categories } = await query({ board: "monthly" });
+    expect((categories as object[])[0]).toEqual({
+      category: "乙",
+      top_total: 9,
+      share_percent: 16.8,
+      share_change_points: 12.3,
+      last_top_score: 10,
+      book_count: 40
+    });
+    await expect(query({ board: "signed" }, reader(null))).rejects.toThrow(
+      "本机还没有起点榜单"
+    );
   });
 
   it("explains an unknown category and missing boards", async () => {

@@ -1,19 +1,10 @@
 import { z } from "zod";
-
-/** Each platform is one tab of 风向标; boards belong to a platform. */
-export const RANK_PLATFORM_IDS = ["fanqie"] as const;
-export type RankPlatformId = (typeof RANK_PLATFORM_IDS)[number];
-
-export const RANK_BOARD_IDS = [
-  "female_new",
-  "female_read",
-  "male_new",
-  "male_read"
-] as const;
-export type RankBoardId = (typeof RANK_BOARD_IDS)[number];
-
-/** Category heat and the entry threshold both look at this many top books. */
-export const RANK_HEAD_SIZE = 30;
+import {
+  RANK_BOARD_IDS,
+  RANK_PLATFORM_IDS,
+  type RankBoardId,
+  type RankPlatformId
+} from "./rank-boards";
 
 export const RankPlatformIdSchema = z.enum(RANK_PLATFORM_IDS);
 export const RankBoardIdSchema = z.enum(RANK_BOARD_IDS);
@@ -24,9 +15,11 @@ export const RankBookSchema = z.object({
   title: z.string(),
   author: z.string(),
   intro: z.string(),
-  reads: z.number().int().nonnegative(),
+  /** The board's metric for this book. */
+  score: z.number().int().nonnegative(),
   words: z.number().int().nonnegative(),
-  finished: z.boolean(),
+  /** Null when the platform's board does not tell. */
+  finished: z.boolean().nullable(),
   position: z.number().int().positive(),
   /** Places gained since the platform's previous board; negative when falling. */
   positionDelta: z.number().int(),
@@ -38,9 +31,9 @@ export const RankBookSchema = z.object({
 export type RankBook = z.infer<typeof RankBookSchema>;
 
 export interface RankBookRow extends RankBook {
-  /** Null without a comparable earlier snapshot, and for new entries. */
-  readsChange: number | null;
-  /** Absent from this category's board in the earlier snapshot. */
+  /** Score on the compared board; null without one, and for new entries. */
+  previousScore: number | null;
+  /** Absent from this category's compared board. */
   isNew: boolean;
 }
 
@@ -48,12 +41,17 @@ export interface RankCategorySummary {
   categoryId: string;
   categoryName: string;
   bookCount: number;
-  /** Total readers of the top books. */
+  /** Total score of the top books. */
   heat: number;
-  /** Relative change of `heat`; null without a comparable snapshot. */
+  /** Part of all categories' heat, from 0 to 1. */
+  heatShare: number;
+  /**
+   * Null without a comparable board. Weekly boards: relative change of `heat`.
+   * Monthly boards: how much `heatShare` moved.
+   */
   heatChange: number | null;
-  /** Readers of the last top book; null when the board is shorter. */
-  entryReads: number | null;
+  /** Score of the last top book; null when the board is shorter. */
+  entryScore: number | null;
 }
 
 export interface RankBoardView {
@@ -61,7 +59,7 @@ export interface RankBoardView {
   board: RankBoardId;
   /** Unix milliseconds of the platform's newest board; null before a scan. */
   updatedAt: number | null;
-  /** Actual age in days of the snapshot changes are measured against. */
+  /** Age in days of the compared snapshot; null for monthly boards too. */
   baselineDays: number | null;
   /** Some titles could not be decoded. */
   hasUnreadableTitles: boolean;

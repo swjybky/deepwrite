@@ -75,11 +75,13 @@ export function useRankPlatform(options: {
     const finished = status.value?.running && !next.running;
     status.value = next;
     clearTimeout(timer);
-    if (next.running)
+    if (next.running) {
       timer = setTimeout(() => {
         void api.status(platform).then(follow, options.onError);
       }, POLL_INTERVAL_MS);
-    else if (finished) void load();
+      // The first scan shows each board as soon as it is saved.
+      if (view.value && !view.value.categories.length) void load();
+    } else if (finished) void load();
   }
 
   async function refresh(scope: "all" | "missing"): Promise<void> {

@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import type { RankBookRow } from "@deepwrite/contracts";
+import type { RankBoardDefinition, RankBookRow } from "@deepwrite/contracts";
 import AppIcon from "../../components/AppIcon.vue";
 import { createScopedTranslator } from "../../i18n";
-import { formatChange, formatCount, formatDay } from "./rankFormat";
+import {
+  formatChange,
+  formatCount,
+  formatDay,
+  scoreChange
+} from "./rankFormat";
 
-defineProps<{
+const props = defineProps<{
   title: string;
   platformName: string;
+  definition: RankBoardDefinition;
   books: readonly RankBookRow[];
   baselineDays: number | null;
   expandedId: string;
@@ -15,6 +21,14 @@ defineProps<{
 }>();
 const emit = defineEmits<{ toggle: [bookId: string]; ask: [] }>();
 const t = createScopedTranslator("extras.rankRadar");
+
+/** A running month against a whole one is no trend: show last month's count. */
+function comparison(book: RankBookRow): string {
+  if (book.isNew) return t("newEntry");
+  if (props.definition.compares === "week")
+    return formatChange(scoreChange(book));
+  return book.previousScore === null ? "—" : formatCount(book.previousScore);
+}
 </script>
 
 <template>
@@ -29,8 +43,12 @@ const t = createScopedTranslator("extras.rankRadar");
       <div class="rank-head rank-books">
         <span /><span />
         <span>{{ t("bookTitle") }}</span>
-        <span>{{ t("reads") }}</span>
-        <span>{{ t("change", { days: String(baselineDays ?? 7) }) }}</span>
+        <span>{{ t(definition.metric) }}</span>
+        <span>{{
+          definition.compares === "month"
+            ? t("lastMonth")
+            : t("change", { days: String(baselineDays ?? 7) })
+        }}</span>
         <span>{{ t("words") }}</span>
       </div>
       <template v-for="book in books" :key="book.bookId">
@@ -59,13 +77,15 @@ const t = createScopedTranslator("extras.rankRadar");
               ></small
             >
           </span>
-          <span class="rank-num">{{ formatCount(book.reads) }}</span>
+          <span class="rank-num">{{ formatCount(book.score) }}</span>
           <span
             class="rank-num"
-            :class="{ 'rank-soft': !book.readsChange || book.readsChange < 0 }"
-            >{{
-              book.isNew ? t("newEntry") : formatChange(book.readsChange)
-            }}</span
+            :class="{
+              'rank-soft':
+                definition.compares === 'month' ||
+                !((scoreChange(book) ?? 0) > 0)
+            }"
+            >{{ comparison(book) }}</span
           >
           <span class="rank-num rank-soft">{{ formatCount(book.words) }}</span>
         </button>

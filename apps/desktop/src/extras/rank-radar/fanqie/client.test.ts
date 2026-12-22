@@ -100,7 +100,7 @@ describe("Fanqie ranking source", () => {
       title: "我的测试书",
       author: "在路上",
       intro: "简介\n第二行",
-      reads: 12345,
+      score: 12345,
       words: 80000,
       finished: false,
       position: 1,
@@ -129,7 +129,7 @@ describe("Fanqie ranking source", () => {
     const unreadable = await changed.source.openScan();
     expect(
       (await unreadable.fetch(unreadable.targets[0]!)).books[0]
-    ).toMatchObject({ title: "", author: "", intro: "", reads: 12345 });
+    ).toMatchObject({ title: "", author: "", intro: "", score: 12345 });
   });
 
   it("tells an unreachable site from a changed page", async () => {

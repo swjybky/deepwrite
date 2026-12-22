@@ -17,6 +17,8 @@ const target = { platform: "fanqie", board: "female_new" } as const;
 const targets: RankScanTarget[] = [
   { board: "female_new", categoryId: "a", categoryName: "甲" },
   { board: "female_new", categoryId: "b", categoryName: "乙" },
+  { board: "female_read", categoryId: "a", categoryName: "甲" },
+  { board: "male_new", categoryId: "a", categoryName: "丙" },
   { board: "male_read", categoryId: "a", categoryName: "丙" }
 ];
 
@@ -27,6 +29,8 @@ let title: string;
 let failing: Set<string>;
 let directoryFailure: RankSourceError | undefined;
 let fetched: string[];
+/** Delays the male_read board while set. */
+let hold: Promise<void> | undefined;
 
 function book(): RankBook {
   return {
@@ -34,7 +38,7 @@ function book(): RankBook {
     title,
     author: title && "作者",
     intro: title && "简介",
-    reads,
+    score: reads,
     words: 1,
     finished: false,
     position: 1,
@@ -57,6 +61,7 @@ const source: RankPlatformSource = {
         board
       }): Promise<RankCategoryBoard> {
         fetched.push(`${board}:${categoryId}`);
+        if (board === "male_read") await hold;
         if (failing.has(categoryId))
           throw new RankSourceError("network", "offline");
         return {
@@ -70,10 +75,13 @@ const source: RankPlatformSource = {
   }
 };
 
-function createService(fetch = vi.fn<() => Promise<Response>>()) {
+function createService(
+  fetch = vi.fn<() => Promise<Response>>(),
+  sources = [source]
+) {
   return new RankRadarService({
     root,
-    sources: [source],
+    sources,
     fetch,
     log: () => undefined,
     now: () => clock,
@@ -99,6 +107,7 @@ beforeEach(async () => {
   failing = new Set();
   directoryFailure = undefined;
   fetched = [];
+  hold = undefined;
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
@@ -107,8 +116,8 @@ describe("RankRadarService", () => {
     const service = createService();
     expect(await scanAll(service)).toEqual({
       running: false,
-      done: 3,
-      total: 3,
+      done: 5,
+      total: 5,
       failed: 0,
       failure: null
     });
@@ -127,7 +136,7 @@ describe("RankRadarService", () => {
     });
     expect(
       await service.store.books({ ...target, categoryId: "a" })
-    ).toMatchObject([{ readsChange: 50, isNew: false }]);
+    ).toMatchObject([{ score: 150, previousScore: 100, isNew: false }]);
   });
 
   it("keeps old boards for failed categories and retries only those", async () => {
@@ -174,6 +183,51 @@ describe("RankRadarService", () => {
     );
   });
 
+  it("keeps platforms apart and compares months without snapshots", async () => {
+    const monthly = { platform: "qidian", board: "monthly" } as const;
+    const qidian: RankPlatformSource = {
+      id: "qidian",
+      openScan: async () => ({
+        targets: ["a", "b"].map((categoryId) => ({
+          board: "monthly" as const,
+          categoryId,
+          categoryName: categoryId
+        })),
+        fetch: async ({ categoryId, categoryName }) => ({
+          categoryId,
+          categoryName,
+          publishedAt: clock,
+          books: [{ ...book(), finished: null }],
+          previous: [["1", categoryId === "a" ? 300 : 900]]
+        })
+      })
+    };
+    const service = createService(undefined, [source, qidian]);
+    await scanAll(service);
+    service.refresh("qidian", "all");
+    await vi.waitFor(() =>
+      expect(service.status("qidian")).toMatchObject({
+        running: false,
+        done: 2,
+        failed: 0
+      })
+    );
+    expect(await service.store.board(monthly)).toMatchObject({
+      baselineDays: null,
+      categories: [
+        { heat: 100, heatShare: 0.5, heatChange: 0.25 },
+        { heat: 100, heatShare: 0.5, heatChange: -0.25 }
+      ]
+    });
+    expect(
+      await service.store.books({ ...monthly, categoryId: "a" })
+    ).toMatchObject([{ previousScore: 300, isNew: false }]);
+    expect(await readdir(join(root, "qidian", "boards"))).toEqual([
+      "monthly.json"
+    ]);
+    expect((await service.store.board(target)).categories).toHaveLength(2);
+  });
+
   it("drops snapshots older than thirty days", async () => {
     const service = createService();
     for (const day of [0, 1, 30]) {
@@ -194,7 +248,7 @@ describe("RankRadarService", () => {
     await scanAll(service);
     expect(
       await service.store.books({ ...target, categoryId: "a" })
-    ).toMatchObject([{ title: "书名", intro: "简介", reads: 500 }]);
+    ).toMatchObject([{ title: "书名", intro: "简介", score: 500 }]);
     expect((await service.store.board(target)).hasUnreadableTitles).toBe(false);
   });
 
@@ -219,6 +273,32 @@ describe("RankRadarService", () => {
     await settled(service);
   });
 
+  it("saves board by board and picks up a scan that was cut short", async () => {
+    const service = createService();
+    let finish = (): void => undefined;
+    hold = new Promise((resolve) => {
+      finish = resolve;
+    });
+    service.refresh("fanqie", "all");
+    await vi.waitFor(async () =>
+      expect(
+        (await service.store.board({ platform: "fanqie", board: "male_new" }))
+          .categories
+      ).toHaveLength(1)
+    );
+    expect(service.status("fanqie")).toMatchObject({ running: true, done: 4 });
+
+    // Another start of the app while male_read never arrived.
+    hold = undefined;
+    fetched = [];
+    const restarted = createService();
+    expect((await restarted.open("fanqie")).running).toBe(true);
+    await settled(restarted);
+    expect(fetched).toEqual(["male_read:a"]);
+    finish();
+    await settled(service);
+  });
+
   it("sends nothing at startup until the page has been used", async () => {
     await createService().refreshUsedPlatforms();
     expect(fetched).toEqual([]);
@@ -230,7 +310,7 @@ describe("RankRadarService", () => {
     const restarted = createService();
     await restarted.refreshUsedPlatforms();
     await settled(restarted);
-    expect(fetched).toHaveLength(3);
+    expect(fetched).toHaveLength(5);
     expect(await restarted.savedRoot()).toBe(root);
   });
 

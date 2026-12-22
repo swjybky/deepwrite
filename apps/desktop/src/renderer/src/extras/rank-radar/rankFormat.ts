@@ -1,4 +1,8 @@
-import type { RankBookRow, RankCategorySummary } from "@deepwrite/contracts";
+import type {
+  RankBoardDefinition,
+  RankBookRow,
+  RankCategorySummary
+} from "@deepwrite/contracts";
 
 export type RankSort = "heat" | "change" | "entry";
 
@@ -34,6 +38,22 @@ export function formatPercent(value: number | null): string {
   return signed(percent, `${Math.abs(percent).toFixed(1)}%`);
 }
 
+/** Part of the whole board: 0.168 is 16.8%. */
+export function formatShare(value: number): string {
+  return `${(value * 100).toFixed(1)}%`;
+}
+
+/** Movement of a share, in percentage points. */
+export function formatPoints(value: number | null): string {
+  if (value === null) return "—";
+  const points = Number((value * 100).toFixed(1));
+  return signed(points, `${Math.abs(points).toFixed(1)}点`);
+}
+
+export function scoreChange(book: RankBookRow): number | null {
+  return book.previousScore === null ? null : book.score - book.previousScore;
+}
+
 /** Short boards have no comparable threshold, so they never lead a trend. */
 export function sortCategories(
   categories: readonly RankCategorySummary[],
@@ -41,9 +61,9 @@ export function sortCategories(
 ): RankCategorySummary[] {
   const value = (category: RankCategorySummary): number => {
     if (sort === "heat") return category.heat;
-    if (category.entryReads === null) return Number.NEGATIVE_INFINITY;
+    if (category.entryScore === null) return Number.NEGATIVE_INFINITY;
     return sort === "entry"
-      ? category.entryReads
+      ? category.entryScore
       : (category.heatChange ?? Number.NEGATIVE_INFINITY);
   };
   return [...categories].sort((left, right) => {
@@ -56,38 +76,52 @@ export function sortCategories(
 /** The board as a Markdown file for the chat assistant. */
 export function rankMarkdown(options: {
   heading: string;
+  definition: RankBoardDefinition;
+  /** What the board counts, as the page calls it. */
+  metric: string;
   updatedAt: number | null;
   baselineDays: number | null;
   summary: RankCategorySummary;
   books: readonly RankBookRow[];
 }): string {
-  const { summary, baselineDays } = options;
+  const { summary, baselineDays, metric } = options;
+  const { headSize, compares } = options.definition;
+  const monthly = compares === "month";
+  const change =
+    summary.heatChange === null
+      ? undefined
+      : monthly
+        ? `占比较上月变化：${formatPoints(summary.heatChange)}（百分点）`
+        : `近 ${baselineDays} 日变化：${formatPercent(summary.heatChange)}`;
   const facts = [
     ...(options.updatedAt === null
       ? []
       : [`榜单时间：${formatDateTime(options.updatedAt)}`]),
-    `前 30 名在读合计：${formatCount(summary.heat)}`,
-    ...(baselineDays === null || summary.heatChange === null
+    `前 ${headSize} 名${metric}合计：${formatCount(summary.heat)}`,
+    ...(monthly
+      ? [`占全部分类${metric}的比例：${formatShare(summary.heatShare)}`]
+      : []),
+    ...(change ? [change] : []),
+    ...(summary.entryScore === null
       ? []
-      : [`近 ${baselineDays} 日变化：${formatPercent(summary.heatChange)}`]),
-    ...(summary.entryReads === null
-      ? []
-      : [`第 30 名在读：${formatCount(summary.entryReads)}`])
+      : [`第 ${headSize} 名${metric}：${formatCount(summary.entryScore)}`])
   ];
   const books = options.books.map((book) => {
     const trend = book.isNew
       ? "新上榜"
-      : book.readsChange === null
+      : book.previousScore === null
         ? undefined
-        : `近 ${baselineDays} 日 ${formatChange(book.readsChange)}`;
+        : monthly
+          ? `上月 ${formatCount(book.previousScore)}`
+          : `近 ${baselineDays} 日 ${formatChange(scoreChange(book))}`;
     return [
       `## ${book.position}. ${book.title || "书名无法识别"}`,
       [
         book.author,
-        `在读 ${formatCount(book.reads)}`,
+        `${metric} ${formatCount(book.score)}`,
         trend,
         `${formatCount(book.words)}字`,
-        book.finished ? "已完结" : "连载中"
+        book.finished === null ? undefined : book.finished ? "已完结" : "连载中"
       ]
         .filter(Boolean)
         .join(" · "),

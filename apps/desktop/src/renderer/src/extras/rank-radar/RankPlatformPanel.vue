@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {
+  RANK_BOARDS,
   type RankBoardId,
-  type RankBookRow,
   type RankPlatformId
 } from "@deepwrite/contracts";
 import { computed, ref, watch } from "vue";
@@ -18,10 +18,17 @@ import RankCategoryList from "./RankCategoryList.vue";
 import { formatDateTime, rankMarkdown } from "./rankFormat";
 import { useRankPlatform } from "./useRankPlatform";
 
-/** The attachment covers the same books the category heat does. */
-const ASSISTANT_BOOKS = 30;
-const CHANNELS = ["female", "male"] as const;
-const KINDS = ["new", "read"] as const;
+/** One control per group; the chosen options joined by `_` name the board. */
+const CHOICES = {
+  fanqie: [
+    { label: "channel", options: ["female", "male"] },
+    { label: "kind", options: ["new", "read"] }
+  ],
+  qidian: [{ label: "kind", options: ["monthly", "signed"] }]
+} as const satisfies Record<
+  RankPlatformId,
+  readonly { label: string; options: readonly string[] }[]
+>;
 
 const props = defineProps<{
   platform: RankPlatformId;
@@ -32,13 +39,19 @@ const t = createScopedTranslator("extras.rankRadar");
 
 const storageKey = `deepwrite:rank-radar-board:${props.platform}:v1`;
 const saved = uiStorage().getItem(storageKey)?.split("_") ?? [];
-const channel = ref<(typeof CHANNELS)[number]>(
-  CHANNELS.find((item) => item === saved[0]) ?? "female"
+const groups = CHOICES[props.platform].map(({ label, options }) => ({
+  label,
+  options: options.map((value) => ({ value, label: t(value) }))
+}));
+const chosen = ref(
+  groups.map(
+    ({ options }, index) =>
+      (options.find(({ value }) => value === saved[index]) ?? options[0]!).value
+  )
 );
-const kind = ref<(typeof KINDS)[number]>(
-  KINDS.find((item) => item === saved[1]) ?? "new"
-);
-const boardId = computed<RankBoardId>(() => `${channel.value}_${kind.value}`);
+const boardId = computed(() => chosen.value.join("_") as RankBoardId);
+const boardName = computed(() => chosen.value.map((item) => t(item)).join(""));
+const definition = computed(() => RANK_BOARDS[boardId.value]);
 
 const radar = useRankPlatform({
   api: deepwriteApi()!.rankRadar,
@@ -53,12 +66,6 @@ watch(boardId, (next) => {
   uiStorage().setItem(storageKey, next);
 });
 
-const channelOptions = computed(() =>
-  CHANNELS.map((value) => ({ value, label: t(value) }))
-);
-const kindOptions = computed(() =>
-  KINDS.map((value) => ({ value, label: t(value) }))
-);
 const running = computed(() => status.value?.running ?? false);
 const problem = computed(() => {
   const current = status.value;
@@ -92,7 +99,7 @@ function retry(): void {
 function ask(): void {
   const summary = category.value;
   if (!summary || !view.value) return;
-  const heading = `${t(channel.value)}${t(kind.value)}·${summary.categoryName}`;
+  const heading = `${boardName.value}·${summary.categoryName}`;
   emit("askAssistant", {
     prompt: t("askPrompt", {
       platform: props.platformName,
@@ -102,10 +109,12 @@ function ask(): void {
       name: `${heading}.md`,
       content: rankMarkdown({
         heading: `${props.platformName}${heading}`,
+        definition: definition.value,
+        metric: t(definition.value.metric),
         updatedAt: view.value.updatedAt,
         baselineDays: view.value.baselineDays,
         summary,
-        books: (books.value as RankBookRow[]).slice(0, ASSISTANT_BOOKS)
+        books: books.value.slice(0, definition.value.headSize)
       })
     }
   });
@@ -117,17 +126,12 @@ function ask(): void {
     <slot name="tabs" />
     <div class="rank-toolbar-controls">
       <AgentTeamSegmented
-        v-model="channel"
-        :options="channelOptions"
-        name="rank-channel"
-        :label="t('channel')"
-        :disabled="false"
-      />
-      <AgentTeamSegmented
-        v-model="kind"
-        :options="kindOptions"
-        name="rank-kind"
-        :label="t('kind')"
+        v-for="(group, index) in groups"
+        :key="group.label"
+        v-model="chosen[index]!"
+        :options="group.options"
+        :name="`rank-${group.label}`"
+        :label="t(group.label)"
         :disabled="false"
       />
       <span class="rank-status" role="status">
@@ -152,6 +156,7 @@ function ask(): void {
   <div v-if="view && category" class="rank-columns">
     <RankCategoryList
       v-model:sort="sort"
+      :definition="definition"
       :categories="categories"
       :selected-id="category.categoryId"
       :baseline-days="view.baselineDays"
@@ -161,6 +166,7 @@ function ask(): void {
       :key="`${radar.board.value}:${category.categoryId}`"
       :title="category.categoryName"
       :platform-name="platformName"
+      :definition="definition"
       :books="books"
       :baseline-days="view.baselineDays"
       :expanded-id="expandedId"

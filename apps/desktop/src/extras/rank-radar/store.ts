@@ -1,4 +1,5 @@
 import {
+  RANK_BOARDS,
   RANK_BOARD_IDS,
   RankBoardIdSchema,
   RankBookSchema,
@@ -16,19 +17,23 @@ import {
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import type { RankCategoryBoard, RankScanTarget } from "./platform";
+import type {
+  RankCategoryBoard,
+  RankScanTarget,
+  RankSnapshotBooks
+} from "./platform";
 import {
   baselineCandidates,
   beijingDay,
   bookRows,
   daysBetween,
-  summarizeCategory,
-  type RankSnapshotBooks
+  summarizeCategories
 } from "./trends";
 
 const RETAINED_DAYS = 30;
 const SNAPSHOT_NAME = /^(\d{4}-\d{2}-\d{2})\.json$/;
 
+const SnapshotBooksSchema = z.array(z.tuple([z.string(), z.number()]));
 const BoardFileSchema = z.object({
   version: z.literal(1),
   categories: z.array(
@@ -36,7 +41,8 @@ const BoardFileSchema = z.object({
       categoryId: z.string(),
       categoryName: z.string(),
       publishedAt: z.number().int().positive(),
-      books: z.array(RankBookSchema)
+      books: z.array(RankBookSchema),
+      previous: SnapshotBooksSchema.optional()
     })
   )
 });
@@ -46,7 +52,7 @@ const SnapshotFileSchema = z.object({
     z.object({
       board: RankBoardIdSchema,
       categoryId: z.string(),
-      books: z.array(z.tuple([z.string(), z.number()]))
+      books: SnapshotBooksSchema
     })
   )
 });
@@ -89,17 +95,18 @@ export class RankRadarStore implements RankRadarReader {
 
   async board(target: RankBoardTarget): Promise<RankBoardView> {
     const categories = await this.categories(target);
-    const updatedAt = newestTime(categories);
-    const baseline = await this.baseline(target, updatedAt);
+    const compared = await this.compared(target, categories);
     return {
       ...target,
-      updatedAt,
-      baselineDays: baseline?.days ?? null,
+      updatedAt: newestTime(categories),
+      baselineDays: compared.days,
       hasUnreadableTitles: categories.some(({ books }) =>
         books.some(({ title }) => title === "" || title.includes("□"))
       ),
-      categories: categories.map((category) =>
-        summarizeCategory(category, baseline?.booksFor(category))
+      categories: summarizeCategories(
+        categories,
+        compared.booksFor,
+        RANK_BOARDS[target.board]
       )
     };
   }
@@ -110,8 +117,8 @@ export class RankRadarStore implements RankRadarReader {
       ({ categoryId }) => categoryId === target.categoryId
     );
     if (!category) return [];
-    const baseline = await this.baseline(target, newestTime(categories));
-    return bookRows(category.books, baseline?.booksFor(category));
+    const compared = await this.compared(target, categories);
+    return bookRows(category.books, compared.booksFor(category));
   }
 
   async categories({
@@ -126,9 +133,9 @@ export class RankRadarStore implements RankRadarReader {
   }
 
   /**
-   * Saves one scan. Categories that were not fetched keep their previous
-   * board, categories the platform dropped disappear, and a second scan on
-   * the same day replaces that day's snapshot.
+   * Saves the boards something was fetched for. Their other categories keep
+   * the previous data, categories the platform dropped disappear, and a second
+   * scan on the same day replaces that day's snapshot.
    */
   async save(
     platform: RankPlatformId,
@@ -138,6 +145,7 @@ export class RankRadarStore implements RankRadarReader {
     const snapshots = new Map<string, SnapshotEntry[]>();
     for (const board of RANK_BOARD_IDS) {
       const listed = targets.filter((target) => target.board === board);
+      if (!listed.some((target) => fetched.has(target))) continue;
       const previous = new Map(
         (await this.categories({ platform, board })).map((category) => [
           category.categoryId,
@@ -158,7 +166,7 @@ export class RankRadarStore implements RankRadarReader {
         entries.push({
           board,
           categoryId: current.categoryId,
-          books: current.books.map(({ bookId, reads }) => [bookId, reads])
+          books: current.books.map(({ bookId, score }) => [bookId, score])
         });
         snapshots.set(day, entries);
         return [
@@ -208,38 +216,40 @@ export class RankRadarStore implements RankRadarReader {
     return (await this.snapshotDays(platform)).length > 0;
   }
 
-  private async baseline(
+  /** What a board's changes are measured against, as its definition says. */
+  private async compared(
     { platform, board }: RankBoardTarget,
-    updatedAt: number | null
-  ): Promise<
-    | {
-        days: number;
-        booksFor(category: RankCategoryBoard): RankSnapshotBooks | undefined;
+    categories: readonly RankCategoryBoard[]
+  ): Promise<{
+    days: number | null;
+    booksFor(category: RankCategoryBoard): RankSnapshotBooks | undefined;
+  }> {
+    if (RANK_BOARDS[board].compares === "month")
+      return { days: null, booksFor: ({ previous }) => previous };
+    const updatedAt = newestTime(categories);
+    if (updatedAt !== null) {
+      const today = beijingDay(updatedAt);
+      for (const day of baselineCandidates(
+        await this.snapshotDays(platform),
+        today
+      )) {
+        const books = new Map(
+          (await this.snapshot(platform, day))
+            .filter((entry) => entry.board === board)
+            .map((entry) => [entry.categoryId, entry.books])
+        );
+        if (books.size)
+          return {
+            days: daysBetween(day, today),
+            // A category left over from an earlier day has another time span.
+            booksFor: (category) =>
+              beijingDay(category.publishedAt) === today
+                ? books.get(category.categoryId)
+                : undefined
+          };
       }
-    | undefined
-  > {
-    if (updatedAt === null) return undefined;
-    const today = beijingDay(updatedAt);
-    for (const day of baselineCandidates(
-      await this.snapshotDays(platform),
-      today
-    )) {
-      const books = new Map(
-        (await this.snapshot(platform, day))
-          .filter((entry) => entry.board === board)
-          .map((entry) => [entry.categoryId, entry.books])
-      );
-      if (books.size)
-        return {
-          days: daysBetween(day, today),
-          // A category left over from an earlier day has another time span.
-          booksFor: (category) =>
-            beijingDay(category.publishedAt) === today
-              ? books.get(category.categoryId)
-              : undefined
-        };
     }
-    return undefined;
+    return { days: null, booksFor: () => undefined };
   }
 
   private async snapshot(

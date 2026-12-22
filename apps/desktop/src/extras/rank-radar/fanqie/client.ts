@@ -8,6 +8,7 @@ import {
   type RankScan,
   type RankScanTarget
 } from "../platform";
+import { createPageReader } from "../read-page";
 import {
   FANQIE_GLYPH_FONT,
   UNREADABLE_CHARACTER,
@@ -15,14 +16,7 @@ import {
 } from "./glyph-table";
 
 const ORIGIN = "https://fanqienovel.com";
-const REQUEST_TIMEOUT_MS = 15_000;
-const MAX_RESPONSE_LENGTH = 8 * 1024 * 1024;
 const FONT_CHECK_SAMPLES = 3;
-const HEADERS = {
-  "User-Agent":
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
-  Referer: `${ORIGIN}/rank`
-};
 
 const CategoryListSchema = z
   .array(
@@ -89,23 +83,14 @@ export function fanqieFontId(html: string): string | undefined {
 }
 
 export function createFanqieSource(fetch: RankFetch): RankPlatformSource {
-  async function read(url: string): Promise<string> {
-    let response: Response;
-    let text: string;
-    try {
-      response = await fetch(url, {
-        headers: HEADERS,
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-      });
-      text = response.ok ? await response.text() : "";
-    } catch (error) {
-      throw new RankSourceError("network", "无法连接番茄。", { cause: error });
+  const read = createPageReader(fetch, {
+    name: "番茄",
+    headers: {
+      "User-Agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+      Referer: `${ORIGIN}/rank`
     }
-    if (!response.ok)
-      throw new RankSourceError("network", `番茄返回了 ${response.status}。`);
-    if (text.length > MAX_RESPONSE_LENGTH) throw formatError("番茄返回过大。");
-    return text;
-  }
+  });
 
   async function fetchBoard(
     target: RankScanTarget,
@@ -136,7 +121,7 @@ export function createFanqieSource(fetch: RankFetch): RankPlatformSource {
               title: decode(raw.bookName).trim(),
               author: decode(raw.author).trim(),
               intro: decode(raw.abstract).trim(),
-              reads: raw.read_count,
+              score: raw.read_count,
               words: raw.wordNumber,
               finished: raw.creationStatus === "0",
               position: raw.currentPos,

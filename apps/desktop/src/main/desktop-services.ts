@@ -18,7 +18,11 @@ import { AppearanceService } from "./appearance-service";
 import { createExtrasAgentService } from "../extras/agents";
 import { AgentTeamMarketplaceClient } from "../extras/agent-team-marketplace";
 import { FeedbackClient } from "../extras/feedback";
-import { RankRadarService, createFanqieSource } from "../extras/rank-radar";
+import {
+  RankRadarService,
+  createFanqieSource,
+  createQidianSource
+} from "../extras/rank-radar";
 import { electronRemoteFetch } from "./electron-remote-fetch";
 import { GeneralSettingsStore } from "./general-settings-store";
 import { VoiceService } from "./voice/voice-service";
@@ -177,7 +181,10 @@ export function createDesktopServices(options: DesktopServiceOptions) {
     }),
     rankRadarService: new RankRadarService({
       root: join(userDataPath, "rank-radar"),
-      sources: [createFanqieSource(electronRemoteFetch)],
+      sources: [
+        createFanqieSource(electronRemoteFetch),
+        createQidianSource(electronRemoteFetch)
+      ],
       fetch: electronRemoteFetch,
       log: (event, details) => options.log.write(event, details)
     })

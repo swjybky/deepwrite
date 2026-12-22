@@ -1,7 +1,9 @@
-import type {
-  RankBookTarget,
-  RankPlatformId,
-  RankRefreshStatus
+import {
+  RANK_BOARDS,
+  RANK_BOARD_IDS,
+  type RankBookTarget,
+  type RankPlatformId,
+  type RankRefreshStatus
 } from "@deepwrite/contracts";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -60,9 +62,19 @@ export class RankRadarService {
   async open(platform: RankPlatformId): Promise<RankRefreshStatus> {
     const due =
       this.now() - this.state(platform).attemptedAt >= AUTO_REFRESH_INTERVAL_MS;
-    if (due && !(await this.scannedToday(platform)).size)
+    if (due && !(await this.hasToday(platform)))
       return this.refresh(platform, "missing");
     return this.status(platform);
+  }
+
+  /** Every board was scanned today; quitting mid-scan leaves some behind. */
+  private async hasToday(platform: RankPlatformId): Promise<boolean> {
+    const scanned = [...(await this.scannedToday(platform))];
+    return RANK_BOARD_IDS.filter(
+      (board) => RANK_BOARDS[board].platform === platform
+    ).every((board) =>
+      scanned.some((key) => key.startsWith(boardKey({ board, categoryId: "" })))
+    );
   }
 
   /** Startup refresh, only for platforms whose page was used before. */
@@ -144,11 +156,15 @@ export class RankRadarService {
               state.failed.has(boardKey(target))
           );
     state.status.total = pending.length;
-    const fetched = await this.fetchTargets(scan, pending, state);
-    state.failed = new Set(
-      pending.filter((target) => !fetched.has(target)).map(boardKey)
-    );
-    if (fetched.size) await this.store.save(platform, scan.targets, fetched);
+    state.failed = new Set();
+    // Board by board, so the first ones show while slower ones still load.
+    for (const board of new Set(pending.map((target) => target.board))) {
+      const targets = pending.filter((target) => target.board === board);
+      const fetched = await this.fetchTargets(scan, targets, state);
+      for (const target of targets)
+        if (!fetched.has(target)) state.failed.add(boardKey(target));
+      if (fetched.size) await this.store.save(platform, scan.targets, fetched);
+    }
   }
 
   private async fetchTargets(

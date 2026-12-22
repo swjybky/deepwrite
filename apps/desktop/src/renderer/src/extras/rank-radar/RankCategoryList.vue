@@ -1,11 +1,21 @@
 <script setup lang="ts">
-import type { RankCategorySummary } from "@deepwrite/contracts";
+import type {
+  RankBoardDefinition,
+  RankCategorySummary
+} from "@deepwrite/contracts";
 import { computed } from "vue";
 import AppIcon from "../../components/AppIcon.vue";
 import { createScopedTranslator } from "../../i18n";
-import { formatCount, formatPercent, type RankSort } from "./rankFormat";
+import {
+  formatCount,
+  formatPercent,
+  formatPoints,
+  formatShare,
+  type RankSort
+} from "./rankFormat";
 
 const props = defineProps<{
+  definition: RankBoardDefinition;
   categories: readonly RankCategorySummary[];
   selectedId: string;
   baselineDays: number | null;
@@ -14,14 +24,30 @@ const emit = defineEmits<{ select: [categoryId: string] }>();
 const sort = defineModel<RankSort>("sort", { required: true });
 const t = createScopedTranslator("extras.rankRadar");
 
-const columns = computed(() => [
-  { id: "heat" as const, label: t("heat") },
-  {
-    id: "change" as const,
-    label: t("change", { days: String(props.baselineDays ?? 7) })
-  },
-  { id: "entry" as const, label: t("entry") }
-]);
+const monthly = computed(() => props.definition.compares === "month");
+const columns = computed(() => {
+  const top = {
+    count: String(props.definition.headSize),
+    metric: t(props.definition.metric)
+  };
+  return [
+    {
+      id: "heat" as const,
+      label: t(monthly.value ? "share" : "heat", top)
+    },
+    monthly.value
+      ? {
+          id: "change" as const,
+          label: t("monthChange"),
+          hint: t("monthChangeHint")
+        }
+      : {
+          id: "change" as const,
+          label: t("change", { days: String(props.baselineDays ?? 7) })
+        },
+    { id: "entry" as const, label: t("entry", top) }
+  ];
+});
 const largest = computed(() =>
   Math.max(1, ...props.categories.map(({ heat }) => heat))
 );
@@ -37,6 +63,7 @@ const largest = computed(() =>
           :key="column.id"
           type="button"
           :aria-pressed="sort === column.id"
+          :title="column.hint"
           @click="sort = column.id"
         >
           {{ column.label }}
@@ -55,17 +82,23 @@ const largest = computed(() =>
         <span>{{ item.categoryName }}</span>
         <span class="rank-heat">
           <i :style="{ width: `${(item.heat / largest) * 100}%` }" />
-          <span>{{ formatCount(item.heat) }}</span>
+          <span>{{
+            monthly ? formatShare(item.heatShare) : formatCount(item.heat)
+          }}</span>
         </span>
         <span
           class="rank-num"
           :class="{ 'rank-soft': !item.heatChange || item.heatChange < 0 }"
-          >{{ formatPercent(item.heatChange) }}</span
+          >{{
+            monthly
+              ? formatPoints(item.heatChange)
+              : formatPercent(item.heatChange)
+          }}</span
         >
         <span class="rank-num rank-soft">{{
-          item.entryReads === null
+          item.entryScore === null
             ? t("fewBooks", { count: String(item.bookCount) })
-            : formatCount(item.entryReads)
+            : formatCount(item.entryScore)
         }}</span>
       </button>
     </div>

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import type { RankPlatformId } from "@deepwrite/contracts";
-import { ref } from "vue";
+import { RANK_PLATFORM_IDS } from "@deepwrite/contracts";
+import { ref, watch } from "vue";
 import type { ChatAssistantSeed } from "../../features/chat-assistant/useChatAssistant";
 import { createScopedTranslator } from "../../i18n";
+import { uiStorage } from "../../utils/uiStorage";
 import AnalysisPageShell from "../analysis-ui/AnalysisPageShell.vue";
 import RankPlatformPanel from "./RankPlatformPanel.vue";
 import "./rank-radar.css";
@@ -10,9 +11,12 @@ import "./rank-radar.css";
 const t = createScopedTranslator("extras.rankRadar");
 const emit = defineEmits<{ askAssistant: [seed: ChatAssistantSeed] }>();
 
-// One tab per platform; another platform adds its id here.
-const platforms: readonly RankPlatformId[] = ["fanqie"];
-const platform = ref<RankPlatformId>("fanqie");
+const STORAGE_KEY = "deepwrite:rank-radar-platform:v1";
+const saved = uiStorage().getItem(STORAGE_KEY);
+const platform = ref(
+  RANK_PLATFORM_IDS.find((item) => item === saved) ?? RANK_PLATFORM_IDS[0]
+);
+watch(platform, (next) => uiStorage().setItem(STORAGE_KEY, next));
 </script>
 
 <template>
@@ -30,7 +34,7 @@ const platform = ref<RankPlatformId>("fanqie");
       <template #tabs>
         <nav class="rank-tabs" role="tablist" :aria-label="t('platformTabs')">
           <button
-            v-for="item in platforms"
+            v-for="item in RANK_PLATFORM_IDS"
             :key="item"
             type="button"
             role="tab"

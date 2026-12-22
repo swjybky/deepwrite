@@ -1,19 +1,20 @@
 import { describe, expect, it } from "vitest";
-import type { RankBook } from "@deepwrite/contracts";
+import { RANK_BOARDS, type RankBook } from "@deepwrite/contracts";
+import type { RankCategoryBoard, RankSnapshotBooks } from "./platform";
 import {
   baselineCandidates,
   beijingDay,
   bookRows,
-  summarizeCategory
+  summarizeCategories
 } from "./trends";
 
-function book(position: number, reads: number): RankBook {
+function book(position: number, score: number): RankBook {
   return {
     bookId: `b${position}`,
     title: `书${position}`,
     author: "作者",
     intro: "",
-    reads,
+    score,
     words: 1,
     finished: false,
     position,
@@ -24,8 +25,16 @@ function book(position: number, reads: number): RankBook {
   };
 }
 
-function category(books: RankBook[]) {
-  return { categoryId: "1", categoryName: "甲", publishedAt: 1, books };
+function category(books: RankBook[], categoryId = "1"): RankCategoryBoard {
+  return { categoryId, categoryName: "甲", publishedAt: 1, books };
+}
+
+function summarizeWeek(books: RankBook[], baseline?: RankSnapshotBooks) {
+  return summarizeCategories(
+    [category(books)],
+    () => baseline,
+    RANK_BOARDS.female_new
+  )[0]!;
 }
 
 describe("rank trends", () => {
@@ -55,24 +64,57 @@ describe("rank trends", () => {
     const baseline = books
       .slice(0, 20)
       .map(({ bookId }): [string, number] => [bookId, 100]);
-    expect(summarizeCategory(category(books), baseline)).toMatchObject({
+    expect(summarizeWeek(books, baseline)).toMatchObject({
       bookCount: 40,
       heat: 6000,
       heatChange: 1,
-      entryReads: 200
+      entryScore: 200
     });
   });
 
+  it("compares monthly boards by share of all categories", () => {
+    const previous: Record<string, RankSnapshotBooks> = {
+      up: [["x", 100]],
+      down: [["y", 300]]
+    };
+    const rows = (before: typeof previous) =>
+      summarizeCategories(
+        [category([book(1, 40)], "up"), category([book(1, 60)], "down")],
+        ({ categoryId }) => before[categoryId],
+        RANK_BOARDS.monthly
+      ).map(({ heatShare, heatChange }) => [
+        heatShare,
+        heatChange && Number(heatChange.toFixed(4))
+      ]);
+    // Fewer tickets than last month's whole count, yet a larger share.
+    expect(rows(previous)).toEqual([
+      [0.4, 0.15],
+      [0.6, -0.15]
+    ]);
+    expect(rows({})).toEqual([
+      [0.4, null],
+      [0.6, null]
+    ]);
+  });
+
+  it("has no shares while a new month has no tickets yet", () => {
+    expect(
+      summarizeCategories([category([])], () => [["x", 1]], RANK_BOARDS.monthly)
+    ).toMatchObject([
+      { bookCount: 0, heat: 0, heatShare: 0, heatChange: null }
+    ]);
+  });
+
   it("leaves unknown values empty instead of inventing zeros", () => {
-    expect(summarizeCategory(category([book(1, 50)]), undefined)).toMatchObject(
-      { heat: 50, heatChange: null, entryReads: null }
-    );
+    expect(summarizeWeek([book(1, 50)])).toMatchObject({
+      heat: 50,
+      heatChange: null,
+      entryScore: null
+    });
+    expect(summarizeWeek([book(1, 50)], [["b1", 0]]).heatChange).toBeNull();
     expect(
-      summarizeCategory(category([book(1, 50)]), [["b1", 0]]).heatChange
-    ).toBeNull();
-    expect(
-      bookRows([book(1, 50)], undefined).map(({ readsChange, isNew }) => [
-        readsChange,
+      bookRows([book(1, 50)], undefined).map(({ previousScore, isNew }) => [
+        previousScore,
         isNew
       ])
     ).toEqual([[null, false]]);
@@ -81,10 +123,10 @@ describe("rank trends", () => {
   it("separates growth from new entries", () => {
     expect(
       bookRows([book(1, 50), book(2, 40)], [["b1", 60]]).map(
-        ({ readsChange, isNew }) => [readsChange, isNew]
+        ({ previousScore, isNew }) => [previousScore, isNew]
       )
     ).toEqual([
-      [-10, false],
+      [60, false],
       [null, true]
     ]);
   });
