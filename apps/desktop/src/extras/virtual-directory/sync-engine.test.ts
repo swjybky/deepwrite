@@ -479,6 +479,11 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
     }
     const python = spawnSync("python3", ["--version"]).status === 0;
     if (python) {
+      // A Windows pipe uses the system code page unless the script picks one.
+      const cli = {
+        cwd: folder.path,
+        env: { ...process.env, PYTHONIOENCODING: "cp1252" }
+      };
       for (const argv of [
         ["bindings", "set-team", "team"],
         ["call", "manage_library", "--action", "delete"],
@@ -491,9 +496,7 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
         ["call", "update_work_bindings"]
       ]) {
         await expect(
-          promisify(execFile)("python3", ["tools/dw.py", ...argv], {
-            cwd: folder.path
-          })
+          promisify(execFile)("python3", ["tools/dw.py", ...argv], cli)
         ).rejects.toMatchObject({
           code: 1,
           stderr: expect.stringMatching(/DeepWrite 客户端|unavailable/u)
@@ -502,12 +505,18 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
       const output = await promisify(execFile)(
         "python3",
         ["tools/dw.py", "status"],
-        { cwd: folder.path }
+        cli
       );
       expect(JSON.parse(output.stdout)).toMatchObject({
         bookId,
         state: "online"
       });
+      const structure = await promisify(execFile)(
+        "python3",
+        ["tools/dw.py", "call", "get_catalog_structure"],
+        cli
+      );
+      expect(structure.stdout).toMatch(/\p{Script=Han}/u);
     }
     for (const path of ["report.docx", "notes.xlsx", "analyze.py"])
       await folder.write(path, "mine");
@@ -911,19 +920,22 @@ it("batches rapid multi-file watcher events into a single debounced change callb
   });
   try {
     const paths = ["book/draft/01.md", "book/draft/02.md", "book/draft/03.md"];
-    for (const p of paths) await folder.write(p, "initial");
+    // Written before watching, and timed by a fake clock: a slow disk must not
+    // stretch the gaps between events past the debounce window.
+    for (const p of paths) await folder.write(p, "batch-edit-" + p);
     await watcher.update(paths);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     for (const p of paths) {
-      await folder.write(p, "batch-edit-" + p);
       watcher.schedule(p);
-      await new Promise((r) => setTimeout(r, 15));
+      await vi.advanceTimersByTimeAsync(15);
     }
-    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1), {
-      timeout: 1500
-    });
-    await new Promise((r) => setTimeout(r, 120));
+    expect(changed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60);
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(220);
     expect(changed).toHaveBeenCalledTimes(1);
   } finally {
+    vi.useRealTimers();
     watcher.stop();
     await f.cleanup();
   }
