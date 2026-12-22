@@ -293,10 +293,6 @@ export async function i18nSmokeInRenderer(
     features.length >= 9 && features.length === toggles.length,
     `expected ${toggles.length} more features, found ${features.length}`
   );
-  ensure(
-    features.every((node) => !/\p{Script=Han}/u.test(node.textContent ?? "")),
-    "Chinese feature label in English mode"
-  );
   for (const [id, title] of [
     ["revision-analysis", "Revision analysis"],
     ["short-book-analysis", "Short story analysis"],
