@@ -671,11 +671,22 @@ it("keeps tool-less roles free of MCP even with an inherited server", async () =
   expect(request.text).toHaveBeenCalledExactlyOnceWith("done");
 });
 
-it("does not treat a failed MCP item followed by turn.completed as success", async () => {
+it("finishes the turn after a failed MCP item", async () => {
   const request = await run("failed");
-  await expect(runCodex(request)).rejects.toThrow("local Codex turn");
+  await runCodex(request);
   expect(request.call).toHaveBeenCalledTimes(1);
-  expect(await readdir(codexHome)).toEqual(["exec.json"]);
+  expect(request.text).toHaveBeenCalledExactlyOnceWith("done");
+});
+
+it("reports a member that was still running when the turn failed as aborted", async () => {
+  const request = await run("turn-lost-with-running-member");
+  request.memberCompleted = vi.fn();
+  await expect(runCodex(request)).rejects.toThrow("local Codex turn");
+  expect(request.memberCompleted).toHaveBeenCalledExactlyOnceWith(
+    "child-running",
+    expect.stringContaining("未完成"),
+    "aborted"
+  );
 });
 
 it("stops before exec on account, tool, model or roster mismatch", async () => {

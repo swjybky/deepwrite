@@ -209,7 +209,8 @@ describe("LongWorkspaceService opaque search cursor", () => {
       offsets.push(...page.hits.map(({ start }) => start));
       cursor = page.nextCursor ?? undefined;
       firstCursor ??= cursor;
-      if (cursor) expect(cursor).toMatch(/^v1\.[A-Za-z0-9_-]+$/u);
+      // Models copy the cursor by hand, so it has to stay short.
+      if (cursor) expect(cursor.length).toBeLessThan(32);
     } while (cursor);
 
     expect(offsets).toHaveLength(235);
@@ -217,6 +218,22 @@ describe("LongWorkspaceService opaque search cursor", () => {
     expect(offsets).toEqual(
       Array.from({ length: 235 }, (_, index) => index * 7)
     );
+    for (let index = 0; index < firstCursor!.length; index += 1) {
+      const wrong = firstCursor![index] === "7" ? "8" : "7";
+      await expect(
+        service.search({
+          bookId: created.book.id,
+          query: "needle",
+          scope: "draft",
+          cursor:
+            firstCursor!.slice(0, index) +
+            wrong +
+            firstCursor!.slice(index + 1),
+          limit: 10,
+          maxSnippetCharacters: 80
+        })
+      ).rejects.toThrow("长篇搜索游标无效或已失效，请重新搜索。");
+    }
     await expect(
       service.search({
         bookId: created.book.id,

@@ -624,6 +624,40 @@ it("binds a single callback to a verified native member and blocks read-only, fo
   expect((await call("full")).isError).toBe(true);
 });
 
+it("reports a member that was still running when the run failed as aborted", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const run = await request();
+  run.memberCompleted = vi.fn();
+  run.members = [
+    { nativeName: "plot", description: "Plot", prompt: "", tools: "full" }
+  ];
+  events = async function* () {
+    await check("agent-plot", {
+      tool_name: "Agent",
+      tool_input: { subagent_type: "plot", description: "plan", prompt: "task" }
+    });
+    yield {
+      type: "system",
+      subtype: "task_started",
+      tool_use_id: "agent-plot",
+      task_id: "task-plot",
+      subagent_type: "plot",
+      prompt: "task"
+    };
+    yield { ...result, is_error: true };
+  };
+  try {
+    await expect(runClaude(run)).rejects.toThrow("could not complete");
+    expect(run.memberCompleted).toHaveBeenCalledExactlyOnceWith(
+      "task-plot",
+      "",
+      "aborted"
+    );
+  } finally {
+    warn.mockRestore();
+  }
+});
+
 it("keeps main-agent-only proposal tools off member tool lists", async () => {
   const run = await request();
   const schema = run.tools[0]!.inputSchema;
