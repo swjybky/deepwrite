@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DeepWrite · 双端同步重设计原型</title>
+<style>
+  :root, html[data-theme="light"] {
+    color-scheme: light;
+    --surface-main: #FFFFFF; --surface-raised: #FBFBFB; --surface-muted: #F5F5F5;
+    --surface-hover: #ECECEC; --surface-selected: #E4E4E4; --sidebar-bg: #F7F7F7;
+    --theme-line: #DFDFE0; --theme-line-soft: #EEEEEE;
+    --text-primary: #1A1C1F; --text-secondary: #666769; --text-tertiary: #8D8E8F;
+    --accent: #339CFF; --accent-soft: rgba(51, 156, 255, 0.12); --accent-border: #A5C8EB;
+    --success: #40845A; --success-soft: #EDF6F0; --warning: #C28B35; --warning-soft: #FFF7E8;
+    --danger: #A94F47; --danger-soft: #F8EAE8; --neutral-solid: #292C30; --on-neutral: #FFFFFF;
+    --bar-bg: #F2F3F5; --backdrop: rgba(26, 28, 31, 0.34);
+    --shadow-dialog: 0 18px 42px rgba(26, 28, 31, 0.16), 0 2px 8px rgba(26, 28, 31, 0.08);
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --surface-main: #17191C; --surface-raised: #232528; --surface-muted: #2B2D30;
+    --surface-hover: #36383B; --surface-selected: #434548; --sidebar-bg: #1D1F23;
+    --theme-line: #434548; --theme-line-soft: #343538;
+    --text-primary: #F3F4F6; --text-secondary: #B5B7B9; --text-tertiary: #898B8D;
+    --accent: #5EACFF; --accent-soft: rgba(94, 172, 255, 0.18); --accent-border: #4C6887;
+    --success: #77BE90; --success-soft: rgba(119, 190, 144, 0.14); --warning: #D5A653; --warning-soft: rgba(213, 166, 83, 0.14);
+    --danger: #E0978F; --danger-soft: rgba(224, 151, 143, 0.15); --neutral-solid: #F3F4F6; --on-neutral: #17191C;
+    --bar-bg: #111316; --backdrop: rgba(0, 0, 0, 0.58);
+    --shadow-dialog: 0 20px 48px rgba(0, 0, 0, 0.45), 0 2px 10px rgba(0, 0, 0, 0.32);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font: 14px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--text-primary); background: var(--surface-main); -webkit-font-smoothing: antialiased;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  button { font: inherit; color: inherit; }
+  svg { width: 18px; height: 18px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* 原型控制条，不属于产品界面 */
+  .proto-bar { flex: none; display: flex; justify-content: space-between; gap: 16px; padding: 7px 14px; background: var(--bar-bg); border-bottom: 1px solid var(--theme-line); font-size: 12px; overflow-x: auto; }
+  .proto-bar div { display: flex; gap: 4px; flex-shrink: 0; }
+  .proto-bar button { border: 1px solid transparent; background: none; color: var(--text-secondary); padding: 4px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  .proto-bar button[aria-pressed="true"] { background: var(--surface-main); border-color: var(--theme-line); color: var(--text-primary); font-weight: 500; }
+
+  /* 电脑端外壳 */
+  .stage { flex: 1; min-height: 0; display: flex; position: relative; }
+  .sidebar { width: 288px; flex: none; background: var(--sidebar-bg); border-right: 1px solid var(--theme-line); padding: 24px 13px 0; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 16px; margin-bottom: 14px; }
+  .brand i { width: 27px; height: 27px; border-radius: 7px; background: #1A1C1F; color: #E9D9A8; display: grid; place-items: center; font: 700 14px/1 Georgia, serif; }
+  .nav { display: flex; align-items: center; gap: 11px; padding: 7px 10px; border-radius: 8px; border: 0; background: none; text-align: left; width: 100%; cursor: default; }
+  .nav svg { width: 16px; height: 16px; color: var(--text-secondary); }
+  .nav.open { background: var(--surface-hover); }
+  .subnav { margin: 3px 0 10px 6px; padding-left: 10px; border-left: 1px solid var(--theme-line); display: grid; gap: 1px; }
+  .subnav div { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; }
+  .subnav div.on { background: var(--surface-selected); }
+  .subnav em { width: 26px; height: 26px; border: 1px solid var(--theme-line); border-radius: 6px; background: var(--surface-raised); display: grid; place-items: center; }
+  .subnav em svg { width: 14px; height: 14px; }
+  .subnav b { display: block; font-size: 13px; font-weight: 600; line-height: 1.35; }
+  .subnav small { display: block; font-size: 11.5px; color: var(--text-secondary); line-height: 1.35; white-space: nowrap; }
+  .group { display: flex; align-items: center; gap: 8px; padding: 7px 4px; font-weight: 600; color: var(--text-secondary); }
+  .group svg { width: 15px; height: 15px; }
+  .book { display: flex; align-items: center; gap: 6px; padding: 5px 4px 5px 24px; font-weight: 500; color: var(--text-secondary); }
+  .book svg { width: 14px; height: 14px; }
+  .kind { font-size: 11px; font-weight: 500; line-height: 1; padding: 3px 6px; border: 1px solid var(--theme-line); border-radius: 99px; color: var(--text-secondary); white-space: nowrap; }
+  .main { flex: 1; min-width: 0; overflow-y: auto; }
+
+  /* 同步页：尺寸取自 device-sync.css */
+  .page { width: min(100%, 1080px); margin: 0 auto; padding: 32px; display: flex; flex-direction: column; gap: 24px; }
+  .page h1 { margin: 0; font-size: 28px; line-height: 1.35; }
+  .page h2 { margin: 0; font-size: 20px; line-height: 1.4; }
+  .page h3 { margin: 0; font-size: 15px; line-height: 1.4; }
+  .page p, .dialog p { margin: 0; color: var(--text-secondary); line-height: 1.6; }
+  .heading { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
+  .peer { display: inline-flex; align-items: center; gap: 8px; color: var(--text-secondary); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-tertiary); flex: none; }
+  .dot.on { background: var(--success); }
+  .tabs { display: flex; gap: 8px; }
+  .tabs button { border: 0; background: transparent; color: var(--text-secondary); padding: 10px 14px; border-radius: 8px; cursor: pointer; }
+  .tabs button[aria-current="page"] { background: var(--surface-selected); color: var(--text-primary); }
+  .card { background: var(--surface-raised); border: 1px solid var(--theme-line-soft); border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .card.attention { border-color: var(--warning); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid transparent; border-radius: 8px; padding: 9px 16px; min-height: 40px; font-weight: 500; background: var(--text-primary); color: var(--surface-main); cursor: pointer; white-space: nowrap; }
+  .btn svg { width: 16px; height: 16px; }
+  .btn.secondary { background: var(--surface-muted); color: var(--text-primary); border-color: var(--theme-line); }
+  .btn.quiet { background: transparent; color: var(--text-secondary); }
+  .btn.danger { background: var(--danger); color: var(--surface-main); }
+  .btn.small { min-height: 34px; padding: 5px 13px; }
+  .btn:hover:not(:disabled) { opacity: .88; }
+  .btn:disabled { background: var(--surface-selected); color: var(--text-tertiary); border-color: transparent; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .hero { gap: 6px; }
+  .hero .actions { margin-top: 14px; }
+  .count { font-variant-numeric: tabular-nums; opacity: .65; }
+  .running { margin-top: 14px; display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; align-items: center; }
+  .track { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--surface-muted); overflow: hidden; }
+  .track i { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width .3s ease; }
+  .row { display: flex; align-items: center; gap: 14px; padding: 13px 0; border-bottom: 1px solid var(--theme-line-soft); min-width: 0; }
+  .row:last-child { border-bottom: 0; padding-bottom: 0; }
+  .row > svg { color: var(--text-secondary); }
+  .row .what { flex: 1; min-width: 0; }
+  .row .what > div { display: flex; align-items: center; gap: 8px; font-weight: 500; min-width: 0; }
+  .row .what small { display: block; color: var(--text-secondary); font-size: 13px; margin-top: 2px; }
+  .row .actions { flex-shrink: 0; }
+  .state { color: var(--text-secondary); font-size: 13px; white-space: nowrap; }
+  .switch { width: 38px; height: 22px; border-radius: 99px; border: 0; background: var(--surface-selected); position: relative; cursor: pointer; flex: none; padding: 0; }
+  .switch::after { content: ""; position: absolute; width: 18px; height: 18px; left: 2px; top: 2px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .switch[aria-checked="true"] { background: var(--accent); }
+  .switch[aria-checked="true"]::after { transform: translateX(16px); }
+  .choice { display: flex; gap: 12px; align-items: center; text-align: left; width: 100%; padding: 16px; border: 1px solid var(--theme-line); border-radius: 10px; background: var(--surface-main); cursor: pointer; font-weight: 500; }
+  .choice:hover { background: var(--surface-hover); }
+  .choice span { flex: 1; }
+
+  /* 弹窗 */
+  .backdrop { position: absolute; inset: 0; background: var(--backdrop); display: grid; place-items: center; padding: 24px; z-index: 5; }
+  .dialog { width: min(100%, 460px); max-height: 100%; overflow: auto; background: var(--surface-main); border: 1px solid var(--theme-line); border-radius: 12px; box-shadow: var(--shadow-dialog); padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+  .dialog.wide { width: min(100%, 860px); }
+  .dialog h2 { margin: 0; font-size: 18px; line-height: 1.4; }
+  .dialog .actions { justify-content: flex-end; }
+  .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .side { border: 1px solid var(--theme-line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+  .side header { display: flex; justify-content: space-between; gap: 8px; padding: 10px 14px; background: var(--surface-muted); font-weight: 500; }
+  .side header small { color: var(--text-secondary); font-weight: 400; font-size: 13px; }
+  .side div { padding: 14px; line-height: 1.8; min-height: 110px; }
+  .side mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 1px 2px; }
+  .pick { display: none; }
+  .toast { position: absolute; left: 50%; top: 20px; white-space: nowrap; transform: translateX(-50%); background: var(--neutral-solid); color: var(--on-neutral); padding: 10px 16px; border-radius: 10px; z-index: 9; max-width: 90%; box-shadow: var(--shadow-dialog); }
+
+  /* 手机端：尺寸取自 deepwrite-app 的 theme.ts 与 device-sync/styles.ts */
+  .phone-wrap { flex: 1; display: grid; place-items: center; background: var(--surface-muted); min-height: 0; padding: 14px; }
+  .phone { width: 390px; height: min(100%, 800px); border: 1px solid var(--theme-line); border-radius: 34px; overflow: hidden; background: var(--surface-main); position: relative; display: flex; flex-direction: column; box-shadow: var(--shadow-dialog); }
+  .phone .bar { flex: none; display: flex; align-items: center; height: 56px; padding: 0 10px; margin-top: 18px; font-size: 17px; font-weight: 600; }
+  .phone .bar span { flex: 1; text-align: center; margin-right: 34px; }
+  .phone .bar svg { width: 34px; height: 24px; }
+  .phone .page { padding: 12px 16px 32px; gap: 16px; }
+  .phone .heading { display: none; }
+  .phone .tabs { background: var(--surface-muted); border: 1px solid var(--theme-line-soft); border-radius: 10px; padding: 3px; gap: 0; }
+  .phone .tabs button { flex: 1; padding: 8px; min-height: 38px; }
+  .phone .tabs button[aria-current="page"] { background: var(--surface-main); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .phone .card { padding: 16px; }
+  .phone .page h2 { font-size: 17px; }
+  .phone .btn { min-height: 44px; border-radius: 10px; }
+  .phone .btn:not(.secondary):not(.quiet):not(.danger):not(:disabled) { background: var(--neutral-solid); color: var(--on-neutral); }
+  .phone .btn.small { min-height: 36px; }
+  .phone .hero .actions .btn { flex: 1 1 40%; }
+  .phone .hero .actions .btn:first-child { flex-basis: 100%; }
+  .phone .row { flex-wrap: wrap; gap: 12px; }
+  .phone .row.wrap .actions { width: 100%; padding-left: 30px; }
+  .phone .backdrop { padding: 0; place-items: end stretch; }
+  .phone .dialog, .phone .dialog.wide { width: 100%; border-radius: 18px 18px 0 0; border-width: 1px 0 0; padding: 20px 16px 24px; }
+  .phone .sides { grid-template-columns: 1fr; }
+  .phone .pick { display: flex; }
+  .phone .side.off { display: none; }
+  .phone .dialog .actions .btn { flex: 1 1 100%; }
+  .phone .dialog.wide .actions .btn[data-id="local"], .phone .dialog.wide .actions .btn[data-id="cloud"] { flex: 1 1 40%; }
+  .phone .dialog .actions .btn.quiet { order: 2; }
+  .phone .toast { top: 26px; }
+</style>
+</head>
+<body>
+<nav class="proto-bar" aria-label="原型控制">
+  <div id="p-view"></div><div id="p-scene"></div><div id="p-theme"></div>
+</nav>
+<div class="stage" id="stage"></div>
+
+<script>
+const I = {
+  down: '<svg viewBox="0 0 24 24"><path d="M12 4v13M6 11.5l6 6 6-6M5 21h14"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M12 20V7M6 12.5l6-6 6 6M5 3h14"/></svg>',
+  both: '<svg viewBox="0 0 24 24"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg>',
+  warn: '<svg viewBox="0 0 24 24"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.3v.1"/></svg>',
+  sync: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/></svg>',
+  book: '<svg viewBox="0 0 24 24"><path d="M12 6c-2-1.6-5-2-8-1.6v14c3-.4 6 0 8 1.6 2-1.600 5-2 8-1.600v-14C17 4 14 4.400 12 6zM12 6v14"/></svg>',
+  back: '<svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>',
+  box: '<svg viewBox="0 0 24 24"><path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4"/></svg>',
+  chat: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-4 4v-4H4z"/></svg>',
+  globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  team: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-4 2.500-6 6-6s6 2 6 6M16 5a3.500 3.500 0 0 1 0 6M18 14.500c2 .8 3 2.700 3 5.500"/></svg>',
+  dots: '<svg viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12h.1M12 12h.1M19 12h.1"/></svg>',
+  cloud: '<svg viewBox="0 0 24 24"><path d="M7 18a4.500 4.500 0 0 1-.5-9A6 6 0 0 1 18 10a4 4 0 0 1 0 8z"/></svg>'
+};
+const SCENES = { changes: "有改动", conflict: "两边改了同一处", clean: "已同步", trouble: "出了问题", connect: "第一次使用" };
+const clone = (v) => JSON.parse(JSON.stringify(v));
+const S = { view: "pc", scene: "changes", theme: "light", tab: "sync", run: null, dialog: null, toast: "", side: "local", auto: true, provider: "official", connected: true };
+let timer = 0, toastTimer = 0;
+
+const here = () => (S.view === "pc" ? "我的电脑" : "我的手机");
+const peer = () => (S.view === "pc" ? "我的手机" : "我的电脑");
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+const CHANGES = [
+  { id: "a", title: "长夜灯塔", kind: "短篇", dir: "down", at: "10:21" },
+  { id: "b", title: "悬疑写法", kind: "技能库", dir: "down", at: "09:58" },
+  { id: "c", title: "雾港来信", kind: "短篇", dir: "both", at: "10:18", merge: true },
+  { id: "d", title: "第七码头", kind: "短篇", dir: "both", at: "10:05", merge: false },
+  { id: "e", title: "盐与旧账", kind: "短篇", dir: "up", at: "10:30" }
+];
+function load(scene) {
+  clearInterval(timer);
+  Object.assign(S, { scene, toast: "", tab: "sync", run: null, dialog: null, side: "local", connected: scene !== "connect", last: "今天 09:40" });
+  S.items = scene === "changes" ? clone(CHANGES) : scene === "conflict" ? [{ ...CHANGES[3], dir: "conflict" }, clone(CHANGES[4])] : [];
+  S.problems = scene !== "trouble" ? [] : [
+    { id: "p1", title: "长夜灯塔", kind: "短篇", text: "本机的文件夹找不到了", exits: [["从云端取回", "已从云端取回《长夜灯塔》"], ["先跳过", ""]] },
+    { id: "p2", title: "海上旧事", kind: "长篇", text: "云端这一份不完整", exits: [["用本机的补上", "已用本机的《海上旧事》补上云端"], ["先跳过", ""]] },
+    { id: "p4", title: "南风旧稿", kind: "短篇", text: "云端有两份不同的版本", versions: [[peer(), "今天 08:52"], ["旧平板", "昨天 23:10"]] },
+    { id: "p5", title: "灯下黑", kind: "短篇", text: peer() + "删除了这本", exits: [["留下", "已留下《灯下黑》，并推送到云端"], ["本机也删除", "已删除，可在“记录”里恢复"]] },
+    { id: "p3", title: "旧手机", kind: "设备", text: "它的同步记录读不了，其他设备不受影响", exits: [["忽略这台设备", "已忽略旧手机"]] }
+  ];
+  S.records = [
+    { title: "盐与旧账", kind: "短篇", text: "同步前的本机版本", at: "昨天 21:14" },
+    { title: "第七码头", kind: "短篇", text: "没选的那份，来自" + peer(), at: "昨天 18:02" },
+    { title: "雾港来信", kind: "短篇", text: "同步前的本机版本", at: "12月21日 22:40" }
+  ];
+  render();
+}
+const pick = (...dirs) => S.items.filter((i) => dirs.includes(i.dir));
+
+function headline() {
+  const c = pick("conflict").length, n = pick("down", "up", "both").length;
+  if (c) return `${c} 本需要你选一下`;
+  if (S.problems.length) return `${S.problems.length} 项需要处理`;
+  if (n) return `${n} 项改动待同步`;
+  return "两边一致";
+}
+function hero() {
+  const down = pick("down", "both").length, up = pick("up").length, off = S.run ? "disabled" : "";
+  const n = (v) => (v ? `<span class="count">${v}</span>` : "");
+  return `<section class="card hero"><h2 aria-live="polite">${S.run ? S.run.label : headline()}</h2>
+    ${S.run ? `<div class="running"><span>${esc(S.run.now)}</span><button class="btn quiet small" data-act="cancel">取消</button>
+      <div class="track" role="progressbar" aria-valuenow="${S.run.done}" aria-valuemax="${S.run.total}"><i style="width:${(S.run.done / S.run.total) * 100}%"></i></div></div>`
+    : `<p>上次同步 ${S.last}</p>
+    <div class="actions"><button class="btn" data-act="sync" ${off}>${I.sync}同步</button>
+      <button class="btn secondary" data-act="pull">${I.down}拉取到本机${n(down)}</button>
+      <button class="btn secondary" data-act="push">${I.up}推送到云端${n(up)}</button></div>`}
+  </section>`;
+}
+const label = (i) => `<div>${esc(i.title)}<span class="kind">${i.kind}</span></div>`;
+function changes() {
+  const conflicts = pick("conflict"), rest = pick("down", "up", "both");
+  const text = { down: `${peer()} · 今天 `, up: `${here()} · 今天 `, both: "两边都改了 · 今天 " };
+  let out = "";
+  if (conflicts.length) out += `<section class="card attention"><h3>两边改了同一处</h3>${conflicts.map((i) => `<div class="row wrap">${I.both}<div class="what">${label(i)}<small>剧情设计</small></div><div class="actions"><button class="btn small" data-act="open" data-id="${i.id}">选择</button></div></div>`).join("")}</section>`;
+  if (S.problems.length) out += `<section class="card attention"><h3>需要处理</h3>${S.problems.map((p) => `<div class="row wrap">${I.warn}<div class="what">${label(p)}<small>${p.text}</small></div><div class="actions">${p.versions ? `<button class="btn small secondary" data-act="versions" data-id="${p.id}">选择</button>` : p.exits.map((e, n) => `<button class="btn small ${n ? "quiet" : "secondary"}" data-act="exit" data-id="${p.id}" data-n="${n}">${e[0]}</button>`).join("")}</div></div>`).join("")}</section>`;
+  if (rest.length) out += `<section class="card"><h3>改动</h3>${rest.map((i) => `<div class="row">${I[i.dir]}<div class="what">${label(i)}<small>${text[i.dir]}${i.at}</small></div><span class="state">${{ down: "待拉取", up: "待推送", both: "待同步" }[i.dir]}</span></div>`).join("")}</section>`;
+  return out;
+}
+function records() {
+  return `<section class="card"><h3>可以恢复的版本</h3>${S.records.map((r, n) => `<div class="row">${I.book}<div class="what">${label(r)}<small>${r.text} · ${r.at}</small></div><button class="btn secondary small" data-act="restore" data-n="${n}">恢复</button></div>`).join("")}</section>`;
+}
+function settings() {
+  const ways = [["official", "官方同步", "免费"], ["nutstore", "坚果云", "DeepWriteSync"]];
+  const sw = (on, act, name) => `<button class="switch" role="switch" aria-checked="${on}" aria-label="${name}" data-act="${act}"></button>`;
+  return `<section class="card"><h3>同步方式</h3>${ways.map(([id, name, sub]) => `<div class="row">${I.cloud}<div class="what"><div>${name}</div><small>${sub}</small></div>${S.provider === id ? '<span class="state">使用中</span>' : `<button class="btn secondary small" data-act="switch" data-id="${id}">切换</button>`}</div>`).join("")}
+      <div class="row"><div class="what"><div>自动同步</div></div>${sw(S.auto, "auto", "自动同步")}</div></section>
+    <section class="card"><h3>设备</h3><div class="row"><span class="dot on"></span><div class="what"><div>${here()}</div><small>本机</small></div></div><div class="row"><span class="dot on"></span><div class="what"><div>${peer()}</div><small>今天 10:21 推送过</small></div><button class="btn quiet small" data-act="note" data-text="移除前会再次确认">移除</button></div></section>
+    <section class="card"><h3>同步内容</h3>${["创作空间", "技能库", "素材库", "DW 预设", "智能体团队", "模型配置"].map((name, n) => `<div class="row"><div class="what"><div>${name}</div></div><span class="state">${[4, 3, 2, 5, 2, 6][n]} 项</span>${sw(true, "toggle", name)}</div>`).join("")}</section>
+    <section class="card"><h3>两边对不上时</h3><div class="row wrap">${I.up}<div class="what"><div>以本机为准</div></div><div class="actions"><button class="btn secondary small" data-act="force" data-side="local">覆盖云端</button></div></div><div class="row wrap">${I.down}<div class="what"><div>以云端为准</div></div><div class="actions"><button class="btn secondary small" data-act="force" data-side="cloud">覆盖本机</button></div></div></section>`;
+}
+function connect() {
+  return `<section class="card" style="max-width:560px;width:100%"><h2>选择同步方式</h2>
+    <button class="choice" data-act="connect" data-id="official">${I.cloud}<span>官方同步</span><span class="kind" style="flex:none">免费</span></button>
+    <button class="choice" data-act="connect" data-id="nutstore">${I.box}<span>坚果云</span></button>
+    <button class="choice" data-act="connect" data-id="webdav">${I.globe}<span>其他 WebDAV</span></button></section>`;
+}
+function page() {
+  const tabs = [["sync", "同步"], ["records", "记录"], ["settings", "设置"]];
+  return `<section class="page" aria-label="双端同步"><header class="heading"><h1>双端同步</h1>${S.connected ? `<span class="peer"><i class="dot on"></i>${peer()}在线</span>` : ""}</header>
+    ${S.connected ? `<nav class="tabs" aria-label="同步页面">${tabs.map(([id, name]) => `<button data-act="tab" data-id="${id}" ${S.tab === id ? 'aria-current="page"' : ""}>${name}</button>`).join("")}</nav>
+      ${S.tab === "sync" ? hero() + changes() : S.tab === "records" ? records() : settings()}` : connect()}</section>`;
+}
+function dialog() {
+  const d = S.dialog;
+  if (!d) return "";
+  if (d.type === "conflict") {
+    const pc = "码头的<mark>潮水漫过第三级台阶</mark>，林砚才发现箱子不见了。他沿着灯影往回走，听见有人在数钱。";
+    const ph = "码头的<mark>仓库起了火</mark>，林砚才发现箱子不见了。他沿着灯影往回走，听见有人在数钱。";
+    const [mine, theirs] = S.view === "pc" ? [pc, ph] : [ph, pc];
+    return `<div class="backdrop"><section class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="dt"><h2 id="dt">第七码头 · 剧情设计</h2>
+      <div class="tabs pick">${[["local", "本机"], ["cloud", peer()]].map(([id, n]) => `<button data-act="side" data-id="${id}" ${S.side === id ? 'aria-current="page"' : ""}>${n}</button>`).join("")}</div>
+      <div class="sides"><article class="side ${S.side === "local" ? "" : "off"}"><header>本机<small>今天 10:12</small></header><div>${mine}</div></article><article class="side ${S.side === "cloud" ? "" : "off"}"><header>${peer()}<small>今天 10:05</small></header><div>${theirs}</div></article></div>
+      <p>没选的那份会留在“记录”里，可以恢复。</p>
+      <div class="actions"><button class="btn quiet" data-act="close">稍后再说</button><button class="btn secondary" data-act="resolve" data-id="local">用本机的</button><button class="btn secondary" data-act="resolve" data-id="cloud">用云端的</button><button class="btn secondary" data-act="resolve" data-id="both">两份都留</button></div></section></div>`;
+  }
+  if (d.type === "versions") {
+    const p = S.problems.find((x) => x.id === d.id);
+    return `<div class="backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dt"><h2 id="dt">${p.title}用哪一份？</h2>
+      ${p.versions.map(([name, at]) => `<div class="row"><div class="what"><div>${name}</div><small>${at}</small></div><button class="btn secondary small" data-act="version" data-name="${name}">用这份</button></div>`).join("")}
+      <div class="actions"><button class="btn quiet" data-act="close">稍后再说</button></div></section></div>`;
+  }
+  return `<div class="backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dt"><h2 id="dt">${d.title}</h2><p>${d.text}</p><div class="actions"><button class="btn secondary" data-act="close">取消</button><button class="btn ${d.danger ? "danger" : ""}" data-act="confirm">${d.ok}</button></div></section></div>`;
+}
+const toast = () => (S.toast ? `<div class="toast" role="status">${esc(S.toast)}</div>` : "");
+function sidebar() {
+  const sub = [["chat", "聊天", "打开独立聊天助手"], ["globe", "资源广场", "发现、安装与发布技能和智能体团队"], ["book", "短篇拆书分析", "整篇分析，支持最多 10 本联合提炼"], ["book", "长篇拆书分析", "分批提炼长篇剧情、人物与文风"], ["box", "双端同步", "电脑和手机接着写"], ["dots", "启用其他功能", "前往设置，自由选择需要的功能"]];
+  return `<aside class="sidebar"><div class="brand"><i>D</i>DeepWrite</div><div class="nav">${I.plus}新建书籍</div><div class="nav">${I.team}智能体团队</div><div class="nav open">${I.dots}更多功能</div>
+    <div class="subnav">${sub.map(([i, a, b]) => `<div class="${a === "双端同步" ? "on" : ""}"><em>${I[i]}</em><span><b>${a}</b><small>${b}</small></span></div>`).join("")}</div>
+    <div class="group">${I.book}创作空间</div>${["雾港来信", "长夜灯塔", "第七码头", "盐与旧账"].map((t) => `<div class="book">${I.book}${t}<span class="kind">短篇</span></div>`).join("")}</aside>`;
+}
+function render() {
+  const main = document.querySelector("[data-scroll]"), top = main ? main.scrollTop : 0;
+  document.documentElement.dataset.theme = S.theme;
+  const bar = (id, options, current, act) => { document.getElementById(id).innerHTML = Object.entries(options).map(([k, v]) => `<button data-act="${act}" data-id="${k}" aria-pressed="${k === current}">${v}</button>`).join(""); };
+  bar("p-view", { pc: "电脑", phone: "手机" }, S.view, "view");
+  bar("p-scene", SCENES, S.scene, "scene");
+  bar("p-theme", { light: "浅色", dark: "深色" }, S.theme, "theme");
+  document.getElementById("stage").innerHTML = S.view === "pc"
+    ? `${sidebar()}<main class="main" data-scroll>${page()}</main>${dialog()}${toast()}`
+    : `<div class="phone-wrap"><div class="phone"><div class="bar">${I.back}<span>双端同步</span></div><main class="main" data-scroll>${page()}</main>${dialog()}${toast()}</div></div>`;
+  const next = document.querySelector("[data-scroll]");
+  if (next) next.scrollTop = top;
+}
+function say(text) {
+  clearTimeout(toastTimer);
+  S.toast = text;
+  render();
+  if (text) toastTimer = setTimeout(() => { S.toast = ""; render(); }, 2600);
+}
+const keep = (i, text) => S.records.unshift({ title: i.title, kind: i.kind, text, at: "刚刚" });
+
+function start(mode) {
+  const dirs = { sync: ["down", "both", "up"], pull: ["down", "both"], push: ["up"] }[mode];
+  const queue = pick(...dirs);
+  if (!queue.length) {
+    const waiting = pick("both").length;
+    S.last = "刚刚";
+    return say(mode === "push" && waiting ? `有 ${waiting} 项两边都改了，请点“同步”` : mode === "pull" ? "云端没有新内容" : mode === "push" ? "本机没有要推送的" : "已经是最新");
+  }
+  let pulled = 0, pushed = 0, asked = 0;
+  S.run = { label: { sync: "正在同步", pull: "正在拉取", push: "正在推送" }[mode], done: 0, total: queue.length, now: queue[0].title };
+  render();
+  timer = setInterval(() => {
+    const i = queue[S.run.done];
+    if (i.dir === "both" && !i.merge) { i.dir = "conflict"; asked++; }
+    else {
+      if (i.dir !== "up") { pulled++; keep(i, "同步前的本机版本"); }
+      if (i.dir === "up" || (i.dir === "both" && mode === "sync")) pushed++;
+      if (i.dir === "both" && mode === "pull") i.dir = "up"; else S.items = S.items.filter((x) => x !== i);
+    }
+    S.run.done++;
+    if (S.run.done < queue.length) { S.run.now = queue[S.run.done].title; return render(); }
+    clearInterval(timer);
+    S.run = null; S.last = "刚刚";
+    say([pulled && `拉取 ${pulled} 项`, pushed && `推送 ${pushed} 项`, asked && `${asked} 本需要你选`].filter(Boolean).join("，"));
+  }, 650);
+}
+function force(side) {
+  const local = side === "local";
+  S.dialog = { type: "confirm", danger: true, ok: local ? "覆盖云端" : "覆盖本机", title: local ? "用本机的内容覆盖云端？" : "用云端的内容覆盖本机？",
+    text: local ? "其他设备下次同步会收到本机的版本。云端被换掉的版本会留在“记录”里。" : "本机被换掉的版本会留在“记录”里。只有本机才有的作品不会删除。",
+    done() { S.items = local ? [] : pick("up").filter((i) => i.onlyHere); S.problems = []; S.last = "刚刚"; S.tab = "sync"; say(local ? "云端已和本机一致" : "本机已和云端一致"); } };
+  render();
+}
+const ACT = {
+  view: (d) => { S.view = d.id; load(S.scene); }, scene: (d) => load(d.id), theme: (d) => { S.theme = d.id; render(); },
+  tab: (d) => { S.tab = d.id; render(); }, sync: () => start("sync"), pull: () => start("pull"), push: () => start("push"),
+  cancel: () => { clearInterval(timer); S.run = null; say("已取消，完成的部分已保存"); },
+  open: (d) => { S.toast = ""; S.dialog = { type: "conflict", id: d.id }; S.side = "local"; render(); }, side: (d) => { S.side = d.id; render(); },
+  close: () => { S.dialog = null; render(); }, confirm: () => { const { done } = S.dialog; S.dialog = null; done(); },
+  resolve: (d) => {
+    const i = S.items.find((x) => x.id === S.dialog.id);
+    S.items = S.items.filter((x) => x !== i); S.dialog = null; S.last = "刚刚";
+    if (d.id !== "both") keep(i, d.id === "local" ? `没选的那份，来自${peer()}` : "没选的那份，来自本机");
+    say({ local: "已用本机的，并推送到云端", cloud: "已用云端的", both: `已另存为《第七码头（${peer()}）》` }[d.id]);
+  },
+  versions: (d) => { S.toast = ""; S.dialog = { type: "versions", id: d.id }; render(); },
+  version: (d) => { const p = S.problems.find((x) => x.id === S.dialog.id); S.problems = S.problems.filter((x) => x !== p); S.dialog = null; for (const [name] of p.versions) if (name !== d.name) keep(p, `没选的那份，来自${name}`); say(`已用${d.name}的《${p.title}》`); },
+  exit: (d) => { const p = S.problems.find((x) => x.id === d.id); S.problems = S.problems.filter((x) => x !== p); say(p.exits[d.n][1] || `已跳过《${p.title}》，可在“设置”里重新开启`); },
+  restore: (d) => { const r = S.records[d.n]; S.dialog = { type: "confirm", ok: "恢复", title: `恢复《${esc(r.title)}》？`, text: "现在的版本也会留在“记录”里。", done() { keep(r, "恢复前的本机版本"); if (!S.items.some((i) => i.title === r.title)) S.items.push({ id: "r" + Date.now(), title: r.title, kind: r.kind, dir: "up", at: "刚刚" }); say("已恢复到本机"); } }; render(); },
+  force: (d) => force(d.side), auto: () => { S.auto = !S.auto; render(); },
+  toggle: (d, el) => el.setAttribute("aria-checked", el.getAttribute("aria-checked") !== "true"),
+  note: (d) => say(d.text),
+  switch: (d) => { S.dialog = { type: "confirm", ok: "同步并切换", title: `切换到${d.id === "official" ? "官方同步" : "坚果云"}？`, text: "会先用现在的方式同步一次。原来的数据和连接都保留，随时能切回来。", done() { S.provider = d.id; say("已切换"); } }; render(); },
+  connect: (d) => { S.connected = true; S.provider = d.id === "webdav" ? "nutstore" : d.id; S.items = clone(CHANGES).filter((i) => i.dir !== "both"); S.last = "还没同步过"; render(); }
+};
+document.addEventListener("click", (e) => { const el = e.target.closest("[data-act]"); if (el) ACT[el.dataset.act](el.dataset, el); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.dialog) ACT.close(); });
+load("changes");
+</script>
+</body>
+</html>
