@@ -313,12 +313,7 @@ export function claudeTools(run?: LocalSdkRun) {
     close() {
       sessionId = undefined;
       calls.clear();
-      for (const id of tasks.keys())
-        run?.memberCompleted?.(
-          id,
-          "",
-          run.signal.aborted ? "aborted" : "error"
-        );
+      for (const id of tasks.keys()) run?.memberCompleted?.(id, "", "aborted");
       tasks.clear();
     }
   };

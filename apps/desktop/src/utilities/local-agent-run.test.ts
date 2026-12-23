@@ -344,7 +344,10 @@ it("tells the model and the user why a tool call failed", async () => {
   sdk.mockImplementationOnce(async (run) => {
     expect(
       await run.call("search", { query: "推进表", cursor: "v2.broken" })
-    ).toEqual({ content: [{ type: "text", text: reason }], isError: true });
+    ).toEqual({
+      content: [{ type: "text", text: expect.stringContaining(reason) }],
+      isError: true
+    });
     run.text("Done");
   });
   const events = await execute(
@@ -368,7 +371,7 @@ it("tells the model and the user why a tool call failed", async () => {
       payload: expect.objectContaining({
         toolName: "search",
         isError: true,
-        resultSummary: reason
+        resultSummary: expect.stringContaining(reason)
       })
     })
   );

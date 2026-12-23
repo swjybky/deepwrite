@@ -754,45 +754,8 @@ interface SearchCursorContext {
   scope: LongSearchInput["scope"];
 }
 
-interface SearchCursorPayload extends LongProjectSearchResume {
-  v: 1;
-  bookId: string;
-  querySha256: string;
-  scope: LongSearchInput["scope"];
-}
-
-const SEARCH_CURSOR_KEYS = new Set([
-  "v",
-  "bookId",
-  "querySha256",
-  "scope",
-  "fileIndex",
-  "fileId",
-  "characterOffset"
-]);
-
-function querySha256(query: string): string {
-  return createHash("sha256").update(query, "utf8").digest("hex");
-}
-
 function invalidSearchCursor(): never {
   throw new Error("长篇搜索游标无效或已失效，请重新搜索。");
-}
-
-function isSearchCursorPayload(
-  cursor: Record<string, unknown>
-): cursor is Record<string, unknown> & SearchCursorPayload {
-  return !(
-    Object.keys(cursor).length !== SEARCH_CURSOR_KEYS.size ||
-    Object.keys(cursor).some((key) => !SEARCH_CURSOR_KEYS.has(key)) ||
-    cursor.v !== 1 ||
-    typeof cursor.bookId !== "string" ||
-    typeof cursor.querySha256 !== "string" ||
-    typeof cursor.scope !== "string" ||
-    typeof cursor.fileIndex !== "number" ||
-    typeof cursor.fileId !== "string" ||
-    typeof cursor.characterOffset !== "number"
-  );
 }
 
 function parseSearchCursor(
@@ -801,62 +764,39 @@ function parseSearchCursor(
   candidates: readonly LongIndexedFile[]
 ): LongProjectSearchResume | undefined {
   if (value === undefined) return undefined;
-  if (!value.startsWith("v1.")) invalidSearchCursor();
-  const token = value.slice(3);
-  if (!token || !/^[A-Za-z0-9_-]+$/u.test(token)) invalidSearchCursor();
-  let payload: unknown;
-  try {
-    const bytes = Buffer.from(token, "base64url");
-    if (bytes.toString("base64url") !== token) invalidSearchCursor();
-    payload = JSON.parse(bytes.toString("utf8")) as unknown;
-  } catch {
-    invalidSearchCursor();
-  }
-  if (
-    typeof payload !== "object" ||
-    payload === null ||
-    Array.isArray(payload)
-  ) {
-    invalidSearchCursor();
-  }
-  const cursor = payload as Record<string, unknown>;
-  if (!isSearchCursorPayload(cursor)) invalidSearchCursor();
-  const parsed: SearchCursorPayload = cursor;
-  if (
-    parsed.bookId !== context.bookId ||
-    parsed.querySha256 !== querySha256(context.query) ||
-    parsed.scope !== context.scope ||
-    !Number.isSafeInteger(parsed.fileIndex) ||
-    parsed.fileIndex < 0 ||
-    !Number.isSafeInteger(parsed.characterOffset) ||
-    parsed.characterOffset < 0 ||
-    candidates[parsed.fileIndex]?.file.id !== parsed.fileId
-  ) {
-    invalidSearchCursor();
-  }
-  return {
-    fileIndex: parsed.fileIndex,
-    fileId: parsed.fileId,
-    characterOffset: parsed.characterOffset
+  const [, fileIndex, characterOffset] = value.split(".").map(Number);
+  const fileId = candidates[fileIndex!]?.file.id;
+  if (fileId === undefined) invalidSearchCursor();
+  const resume = {
+    fileIndex: fileIndex!,
+    fileId,
+    characterOffset: characterOffset!
   };
+  if (formatSearchCursor(resume, context) !== value) invalidSearchCursor();
+  return resume;
 }
 
+/**
+ * Models retype this value, so it stays short. The checksum binds it to the
+ * search it came from and catches a mistyped character.
+ */
 function formatSearchCursor(
-  resume: LongProjectSearchResume,
-  context: SearchCursorContext
+  { fileIndex, fileId, characterOffset }: LongProjectSearchResume,
+  { bookId, query, scope }: SearchCursorContext
 ): string {
-  const payload: SearchCursorPayload = {
-    v: 1,
-    bookId: context.bookId,
-    querySha256: querySha256(context.query),
-    scope: context.scope,
-    fileIndex: resume.fileIndex,
-    fileId: resume.fileId,
-    characterOffset: resume.characterOffset
-  };
-  const cursor = `v1.${Buffer.from(JSON.stringify(payload), "utf8").toString("base64url")}`;
-  if (cursor.length > 2_048) {
-    throw new Error("长篇搜索游标超过安全长度。");
-  }
-  return cursor;
+  const checksum = createHash("sha256")
+    .update(
+      JSON.stringify([
+        bookId,
+        query,
+        scope,
+        fileIndex,
+        fileId,
+        characterOffset
+      ]),
+      "utf8"
+    )
+    .digest("hex")
+    .slice(0, 8);
+  return `v2.${fileIndex}.${characterOffset}.${checksum}`;
 }
