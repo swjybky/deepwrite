@@ -12,10 +12,12 @@ import { article } from "./wemedia.test-support";
 import {
   documentExecutor,
   fixtureStoryPlotIndex,
+  longTools,
   profile,
   twoWrittenChaptersIndex,
   workspace
 } from "./long-agent-tools.test-support";
+import { resolveDwPresetWorld } from "./subagent-dw-preset-world";
 
 describe("DW preset reference targets", () => {
   it("maps short work titles to read locators", () => {
@@ -144,5 +146,59 @@ describe("DW preset reference targets", () => {
       title: "补充",
       locator: "stage/stage_new"
     });
+  });
+});
+
+describe("DW preset references against the long-form read tool", () => {
+  const index = fixtureStoryPlotIndex();
+  const executor = documentExecutor(index, {
+    [index.characterFiles[0]!.coreProfile.id]: "核心档案正文。",
+    [index.chapters[0]!.body.id]: "第一章正文。",
+    [index.bookLine.id]: "故事线正文。"
+  });
+  const resolve = (ref: string) =>
+    resolveDwPresetWorld(
+      { characters: [{ kind: "ref", ref }] },
+      {
+        buildChildTools: () => longTools({ executor }),
+        listReferenceTargets: (signal) =>
+          longReferenceTargets(
+            {
+              workspace: workspace("long", "plot_design"),
+              profile: profile("long"),
+              sessionId: "session_targets",
+              runId: "run_targets",
+              executor
+            },
+            signal
+          )
+      }
+    );
+
+  it.each([
+    ["林岚", "核心档案正文。"],
+    ["character_alice/core_profile", "核心档案正文。"],
+    ["character/character_alice/core_profile", "核心档案正文。"],
+    ["chapter_one/body", "第一章正文。"],
+    ["chapter/chapter_one/body", "第一章正文。"],
+    ["chapter_card/chapter_one/body", "第一章正文。"],
+    ["book_line", "故事线正文。"],
+    ["book_line/book_line", "故事线正文。"]
+  ])("reads %s", async (ref, text) => {
+    expect(await resolve(ref)).toMatchObject({
+      ok: true,
+      pack: { characters: text }
+    });
+  });
+
+  it.each([
+    "volume/character_alice/core_profile",
+    "character/character_missing/core_profile",
+    "character/character_alice/core_profile/extra"
+  ])("rejects %s and names the locator format", async (ref) => {
+    const outcome = await resolve(ref);
+    expect(outcome).toMatchObject({ ok: false });
+    expect(outcome.ok ? "" : outcome.message).toContain(`引用「${ref}」找不到`);
+    expect(outcome.ok ? "" : outcome.message).toContain("id[/document]");
   });
 });

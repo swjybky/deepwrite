@@ -92,7 +92,7 @@ function dwPresetParameters() {
           previous: worldItems("前文。")
         },
         {
-          description: `仅用于［DW 预设］成员的世界包。每个字段是字符串数组，每项是一段文字，或引用 ${DW_REF_PREFIX}文档标题或素材名：运行时会读出原文交给成员，例如 ${DW_REF_PREFIX}人物设计、${DW_REF_PREFIX}第一节#tail=3000（只取末尾 3000 字）。标题须与作品里的文档标题完全一致，也可写已关联素材的名称；同名时会报错，按提示改。需要原文的地方用引用，不要转述。兼容写法：read 工具的内部定位（kind/id[/document]）。`
+          description: `仅用于［DW 预设］成员的世界包。每个字段是字符串数组，每项是一段文字，或引用 ${DW_REF_PREFIX}文档标题或素材名：运行时会读出原文交给成员，例如 ${DW_REF_PREFIX}人物设计、${DW_REF_PREFIX}第一节#tail=3000（只取末尾 3000 字）。标题须与作品里的文档标题完全一致，也可写已关联素材的名称；同名时会报错，按提示改。需要原文的地方用引用，不要转述。兼容写法：read 工具的定位 kind/id[/document]；read 没有 kind 参数时写 id[/document]。`
         }
       )
     )

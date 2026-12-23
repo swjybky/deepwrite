@@ -4,6 +4,7 @@ import {
   type DwPresetWorldPack
 } from "@deepwrite/contracts";
 import { isRecord } from "@deepwrite/shared";
+import { isLongKindOfId } from "./long-agent-tools/entity-registry";
 import type { RuntimeSubagentDefinition } from "./subagent-types";
 import {
   DW_WORLD_FIELDS,
@@ -219,8 +220,19 @@ function readParameters(
       ...(parts[2] ? { document: parts[2] } : {})
     };
   }
-  if (parts.length > 2) return undefined;
-  return { id: parts[0]!, ...(parts[1] ? { document: parts[1] } : {}) };
+  const [id, document, ...extra] =
+    parts.length > 1 && isLongKindOfId(parts[0]!, parts[1]!)
+      ? parts.slice(1)
+      : parts;
+  if (extra.length > 0) return undefined;
+  return { id: id!, ...(document ? { document } : {}) };
+}
+
+function locatorHint(tool: AgentTool | undefined): string {
+  if (!tool) return "";
+  return usesKind(tool)
+    ? "，或 read 工具的定位 kind/id[/document]"
+    : "，或 read 工具的定位 id[/document]（人物和章卡须带 document，如 character_xxx/core_profile）";
 }
 
 const CANDIDATE_LIMIT = 30;
@@ -336,7 +348,7 @@ function createReferenceReader(
     if (outcome) return outcome;
     return {
       ok: false,
-      message: `引用「${ref}」找不到。当前作品可引用的文档标题：${listed((await listTargets()).map((target) => target.title))}。已关联素材名：${listed(await materialNames())}。请改用其中的标题或名称。`
+      message: `引用「${ref}」找不到。当前作品可引用的文档标题：${listed((await listTargets()).map((target) => target.title))}。已关联素材名：${listed(await materialNames())}。请改用其中的标题或名称${locatorHint(find("read"))}。`
     };
   };
 }
