@@ -1,4 +1,5 @@
 import {
+  isDeviceLocalSyncKey,
   stableSyncJson,
   syncConfigSchema,
   syncJoinCodeSchema,
@@ -16,11 +17,38 @@ export function credentialProviderFor(
   return config?.provider === "official" ? "official" : "webdav";
 }
 
+/** Drops what clients that still synchronized these settings recorded here. */
+function withoutDeviceLocalItems(
+  metadata: SyncMetadata | null
+): SyncMetadata | null {
+  if (
+    !metadata ||
+    ![
+      ...Object.keys(metadata.baselines),
+      ...metadata.history.map((entry) => entry.key),
+      ...metadata.pendingIssues.map((issue) => issue.key)
+    ].some(isDeviceLocalSyncKey)
+  )
+    return metadata;
+  const shared = <T extends { key: string }>(entries: T[]) =>
+    entries.filter(({ key }) => !isDeviceLocalSyncKey(key));
+  return {
+    ...metadata,
+    baselines: Object.fromEntries(
+      Object.entries(metadata.baselines).filter(
+        ([key]) => !isDeviceLocalSyncKey(key)
+      )
+    ),
+    history: shared(metadata.history),
+    pendingIssues: shared(metadata.pendingIssues)
+  };
+}
+
 export async function loadSyncMetadata(
   options: SyncServiceOptions
 ): Promise<SyncMetadata> {
   // The store validates what it reads from disk; parsing again would copy the whole state per read.
-  const stored = await options.metadata.read();
+  const stored = withoutDeviceLocalItems(await options.metadata.read());
   if (stored) {
     // Older clients synchronized built-in libraries. Keep their published revision
     // while adopting the same local baseline as a fresh client that skips them.

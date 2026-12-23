@@ -225,7 +225,7 @@ test("同名团队和预设分别保留，按原 ID 绑定，成员的预设快�
   expect(catalog.teams.find((team) => team.id === source.id)?.name).toBe(
     teamName + " (2)"
   );
-  expect(catalog.enabledTeamIds.long).toBe(source.id);
+  expect(catalog.enabledTeamIds.long).toBeUndefined();
   expect(catalog.bookBindings?.[work.id]).toEqual([source.id]);
   expect(
     (await reopened.resolve("long", "long", work.id)).members

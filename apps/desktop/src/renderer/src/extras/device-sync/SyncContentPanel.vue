@@ -60,13 +60,6 @@ const categories: {
     kinds: ["agent-team"]
   },
   {
-    id: "default",
-    get title() {
-      return t("teamDefaults");
-    },
-    kinds: ["team-default"]
-  },
-  {
     id: "binding",
     get title() {
       return t("teamBindings");

@@ -24,11 +24,14 @@ export function isAgentSyncItem<T extends Pick<SyncItem, "kind">>(
 export function isAgentSyncKey(key: string): boolean {
   return AGENT_SYNC_KINDS.some((kind) => key.startsWith(kind + ":"));
 }
+/**
+ * Each device keeps its own default teams. Older clients still publish them in
+ * the shared index, so the kind stays readable while the engine skips its keys.
+ */
+export function isDeviceLocalSyncKey(key: string): boolean {
+  return key.startsWith("team-default:");
+}
 const workspace = z.enum(["short", "script", "long", "wemedia"]);
-const defaultSchema = z.strictObject({
-  workspaceType: workspace,
-  teamId: AgentTeamProfileIdSchema
-});
 const bindingSchema = z.strictObject({
   workspaceType: workspace,
   teamIds: z
@@ -67,15 +70,6 @@ export function parseAgentSyncItem(item: SyncItem) {
       throw invalid();
     return { kind, value } as const;
   }
-  if (kind === "team-default") {
-    const value = defaultSchema.parse(data);
-    if (
-      value.workspaceType !== item.id ||
-      (value.workspaceType !== "long" && isBuiltinAgentTeamId(value.teamId))
-    )
-      throw invalid();
-    return { kind, value } as const;
-  }
   if (kind === "team-binding") {
     const value = bindingSchema.parse(data);
     if (
@@ -110,16 +104,13 @@ export function agentSyncItem(
 /** A member owns its preset snapshot, so deleting or excluding the library copy is safe. */
 export function agentSyncDependencies(item: AgentSyncItem): string[] {
   const parsed = parseAgentSyncItem(item);
-  const teamKeys = (ids: string[]) =>
-    ids
-      .filter((id) => !isBuiltinAgentTeamId(id))
-      .map((id) => "agent-team:" + id);
-  if (parsed.kind === "team-default") return teamKeys([parsed.value.teamId]);
   if (parsed.kind === "team-binding")
     return [
       (parsed.value.workspaceType === "long" ? "long-book:" : "book:") +
         item.id,
-      ...teamKeys(parsed.value.teamIds)
+      ...parsed.value.teamIds
+        .filter((id) => !isBuiltinAgentTeamId(id))
+        .map((id) => "agent-team:" + id)
     ];
   return [];
 }

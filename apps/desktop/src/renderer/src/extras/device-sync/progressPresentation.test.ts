@@ -62,7 +62,6 @@ test.each(["uploading", "downloading"] as const)(
 );
 
 test.each([
-  ["team-default:short", "short", "短篇默认团队"],
   ["book:work", "short", "short"],
   ["team-binding:work", "夜雨", "《夜雨》的团队绑定"]
 ])(

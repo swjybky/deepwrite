@@ -94,14 +94,10 @@ export default {
   agentTeams: "智能体团队",
   agentTeamNote:
     "同步短篇、剧本和长篇团队。成员自带保存时的预设副本，预设库可单独选择。",
-  teamDefaults: "默认团队",
-  defaultShort: "短篇默认团队",
-  defaultScript: "剧本默认团队",
-  defaultLong: "长篇默认团队",
   teamBindingTitle: "《{title}》的团队绑定",
   teamBindings: "作品的团队绑定",
   teamBindingNote:
-    "请同时选中对应作品和团队。同步后会保留绑定顺序，未绑定的作品使用该类型的默认团队。",
+    "请同时选中对应作品和团队。同步后会保留绑定顺序，未绑定的作品使用本机的默认团队。",
   modelConfig: "模型配置",
   modelConfigNote:
     "同步自定义模型的名称、接口地址、参数和 API Key；Key 会随模型一起存入你自己的网盘，本机只加密保存且界面只显示末尾几位。DeepWrite 托管模型不参与同步。",

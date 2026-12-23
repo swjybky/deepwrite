@@ -63,7 +63,6 @@ export function syncDependencies(item: SyncItem): string[] {
 }
 export function syncDependencyOrder(key: string): number {
   if (key.startsWith("team-binding:")) return 3;
-  if (key.startsWith("team-default:")) return 1;
   return key.startsWith("book:") || key.startsWith("long-book:")
     ? 2
     : key.includes("-group:")

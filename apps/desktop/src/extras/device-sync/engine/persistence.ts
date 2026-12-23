@@ -12,6 +12,7 @@ import type { SyncDisplayText } from "@deepwrite/contracts";
 import {
   clockIncludes,
   isAgentSyncKey,
+  isDeviceLocalSyncKey,
   compactSyncMetadata,
   stableSyncJson,
   type LoadedSyncDevice,
@@ -43,6 +44,7 @@ export async function publishSync(
     if (source.deviceId === metadata.deviceId) continue;
     if (
       Object.entries(source.items).every(([key, revision]) => {
+        if (isDeviceLocalSyncKey(key)) return true;
         const incorporated = accepted[key]?.revision;
         return (
           incorporated && clockIncludes(incorporated.clock, revision.clock)

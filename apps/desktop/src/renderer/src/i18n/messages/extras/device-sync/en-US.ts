@@ -102,14 +102,10 @@ export default {
   agentTeams: "Agent teams",
   agentTeamNote:
     "Sync short fiction, script and long fiction teams. Members keep saved preset copies. Choose library presets separately.",
-  teamDefaults: "Default teams",
-  defaultShort: "Short fiction default",
-  defaultScript: "Script default",
-  defaultLong: "Long fiction default",
   teamBindingTitle: "Teams linked to {title}",
   teamBindings: "Teams linked to works",
   teamBindingNote:
-    "Include the work and its teams. Sync preserves their order. Works without links use the default team for their type.",
+    "Include the work and its teams. Sync preserves their order. Works without links use this device's default team.",
   modelConfig: "Model settings",
   modelConfigNote:
     "Custom models sync with their name, endpoint, parameters, and API key. The key is stored with the model in your own cloud drive, kept encrypted on this device, and shown masked. DeepWrite-managed models are not synced.",

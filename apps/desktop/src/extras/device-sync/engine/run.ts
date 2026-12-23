@@ -12,6 +12,7 @@ import {
 import {
   checkedSyncItem,
   isAgentSyncKey,
+  isDeviceLocalSyncKey,
   sameSyncContent,
   syncKey,
   syncDependencyOrder,
@@ -174,7 +175,12 @@ export async function runSync(
   const own = devices.find(
     (device) => device.commit.deviceId === metadata.deviceId
   )?.commit;
-  const published = { ...(own?.items ?? metadata.published?.items ?? {}) };
+  // Dropping a key is not a deletion: peers on older clients keep their own value.
+  const published = Object.fromEntries(
+    Object.entries(own?.items ?? metadata.published?.items ?? {}).filter(
+      ([key]) => !isDeviceLocalSyncKey(key)
+    )
+  );
   const accepted: SyncMetadata["baselines"] = {};
   let completed = 0;
   let uploaded = 0;

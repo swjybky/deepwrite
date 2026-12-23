@@ -45,13 +45,6 @@ export function initialTeamItem(item: SyncItem | null): SyncItem | null {
   return type ? teamItem(createAgentTeamProfile(type)) : null;
 }
 
-function defaultItem(workspaceType: SharedType, teamId: string) {
-  return agentSyncItem("team-default", workspaceType, workspaceType, {
-    workspaceType,
-    teamId
-  });
-}
-
 function bookType(item: SyncItem): SharedType | undefined {
   if (item.kind === "long-book") return "long";
   if (item.kind !== "book") return;
@@ -93,27 +86,6 @@ export function updateSyncedTeam(
   const item = assertTarget(key, expected, next);
   const parsed = parseAgentSyncItem(item);
   const changed = () => new Error("本地团队配置已变更，请重新同步。");
-  if (parsed.kind === "team-default") {
-    const { workspaceType, teamId } = parsed.value;
-    const previous = snapshot.enabledTeamIds[workspaceType];
-    if (
-      !sameSyncContent(
-        previous ? defaultItem(workspaceType, previous) : null,
-        expected
-      )
-    )
-      throw changed();
-    if (next) {
-      if (
-        !snapshot.teams.some(
-          (team) => team.id === teamId && team.workspaceType === workspaceType
-        )
-      )
-        throw new Error("请先同步对应类型的团队。");
-      snapshot.enabledTeamIds[workspaceType] = teamId;
-    } else delete snapshot.enabledTeamIds[workspaceType];
-    return;
-  }
   if (parsed.kind !== "agent-team") throw new Error("同步目标不一致。");
   const team = parsed.value;
   const previous = snapshot.teams.find((entry) => entry.id === team.id);
@@ -124,11 +96,11 @@ export function updateSyncedTeam(
   )
     throw changed();
   if (!next) {
-    if (
-      Object.values(snapshot.enabledTeamIds).includes(team.id) ||
-      Object.values(bindings).some((ids) => ids.includes(team.id))
-    )
-      throw new Error("团队仍在使用中，请先同步默认团队和作品绑定。");
+    if (Object.values(bindings).some((ids) => ids.includes(team.id)))
+      throw new Error("团队仍在使用中，请先同步作品绑定。");
+    // Default teams are not synced, so no other change would release this one.
+    if (snapshot.enabledTeamIds[team.workspaceType] === team.id)
+      delete snapshot.enabledTeamIds[team.workspaceType];
     snapshot.teams = snapshot.teams.filter((entry) => entry.id !== team.id);
     return;
   }
@@ -190,10 +162,6 @@ export function withAgentTeamSync(
           }
           items.push(teamItem(team));
         }
-        for (const type of sharedTypes) {
-          const id = catalog.enabledTeamIds[type];
-          if (id) items.push(defaultItem(type, id));
-        }
         for (const item of inventory.items) {
           const type = remember(item);
           const ids = catalog.bookBindings?.[item.id];
@@ -218,7 +186,7 @@ export function withAgentTeamSync(
           issues
         };
       } catch {
-        for (const kind of ["agent-team", "team-default", "team-binding"])
+        for (const kind of ["agent-team", "team-binding"])
           issues.push({
             key: kind + ":*",
             title: "智能体团队",

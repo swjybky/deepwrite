@@ -10,9 +10,6 @@ export function syncItemTitle({
   key: string;
   title: string;
 }): string {
-  if (key === "team-default:short") return t("defaultShort");
-  if (key === "team-default:long") return t("defaultLong");
-  if (key === "team-default:script") return t("defaultScript");
   if (key.startsWith("team-binding:") && key !== "team-binding:*")
     return t("teamBindingTitle", { title });
   return title;

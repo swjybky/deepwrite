@@ -1,6 +1,7 @@
 import { agentIndexIssues } from "./agent-index";
 import {
   hasRemoteSyncChange,
+  isDeviceLocalSyncKey,
   redactSyncIssue,
   sameSyncContent,
   stableSyncJson,
@@ -21,7 +22,7 @@ export async function readSyncStatus(
   const local = await options.workspace.list();
   const localByKey = new Map(local.items.map((item) => [syncKey(item), item]));
   const revisions = metadata.devices.flatMap(({ commit }) =>
-    Object.entries(commit.items)
+    Object.entries(commit.items).filter(([key]) => !isDeviceLocalSyncKey(key))
   );
   const keys = new Set([
     ...localByKey.keys(),

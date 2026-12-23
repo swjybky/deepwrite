@@ -1,6 +1,7 @@
 import { syncIssueMessage } from "../../../localization/sync-display-text";
 import {
   clockIncludes,
+  isDeviceLocalSyncKey,
   syncErrorMessage,
   type LoadedSyncDevice,
   type SyncIssue
@@ -19,7 +20,7 @@ export function indexSyncCandidates(
   const result = new Map<string, Omit<SyncCandidate, "item">[]>();
   for (const { commit } of devices)
     for (const [key, revision] of Object.entries(commit.items)) {
-      if (excludedKeys.includes(key)) continue;
+      if (excludedKeys.includes(key) || isDeviceLocalSyncKey(key)) continue;
       const entries = result.get(key) ?? [];
       entries.push({
         revision,

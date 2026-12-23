@@ -57,7 +57,7 @@ test("同步对预设原子写入并保留原版本，拒绝陈旧写入和冲�
   );
 });
 
-test("团队配置队列校验来源和当前值，默认团队、绑定顺序与内置团队引用重启后可解析", async () => {
+test("团队配置队列校验来源和当前值，绑定顺序与内置团队引用重启后可解析，默认团队只留在本机", async () => {
   const root = await directory();
   const teamStore = new AgentTeamConfigStore(root);
   const work = { ...item(), kind: "long-book" as const };
@@ -82,16 +82,13 @@ test("团队配置队列校验来源和当前值，默认团队、绑定顺序�
   ).toBe(false);
   const profile = { ...long, id: "peer", name: "手机团队" };
   const entry = agentSyncItem("agent-team", profile.id, profile.name, profile);
-  const enabled = agentSyncItem("team-default", "long", "long", {
-    workspaceType: "long",
-    teamId: profile.id
-  });
   const binding = agentSyncItem("team-binding", work.id, work.title, {
     workspaceType: "long",
     teamIds: [profile.id, builtin.id]
   });
-  for (const value of [entry, enabled, binding])
+  for (const value of [entry, binding])
     await target.apply(syncKey(value), null, value);
+  await teamStore.setEnabled({ teamId: profile.id, enabled: true });
   const reopened = new AgentTeamConfigStore(root);
   const snapshot = await reopened.list();
   expect(snapshot.enabledTeamIds.long).toBe("peer");
@@ -101,8 +98,9 @@ test("团队配置队列校验来源和当前值，默认团队、绑定顺序�
   ).toBeGreaterThan(0);
   const listed = await target.list();
   expect(listed.issues).toEqual([]);
-  for (const value of [entry, enabled, binding])
+  for (const value of [entry, binding])
     expect(listed.items).toContainEqual(value);
+  expect(listed.items.some((i) => i.kind === "team-default")).toBe(false);
   await expect(target.apply(syncKey(entry), entry, null)).rejects.toThrow(
     /使用/
   );
@@ -116,10 +114,14 @@ test("团队配置队列校验来源和当前值，默认团队、绑定顺序�
   await expect(target.apply(syncKey(entry), entry, entry)).rejects.toThrow(
     /变更/
   );
-  const parsed = parseAgentSyncItem(
-    (await target.list()).items.find((i) => i.id === "peer")!
-  );
-  expect(parsed.value).toMatchObject({ name: "本机已改名" });
+  const renamed = (await target.list()).items.find((i) => i.id === "peer")!;
+  expect(parseAgentSyncItem(renamed).value).toMatchObject({
+    name: "本机已改名"
+  });
+  await target.apply(syncKey(renamed), renamed, null);
+  const after = await reopened.list();
+  expect(after.teams.some((t) => t.id === "peer")).toBe(false);
+  expect(after.enabledTeamIds.long).toBeUndefined();
 });
 
 test("不可读的绑定文件保留作品清单，并暂停团队写入", async () => {
@@ -137,12 +139,11 @@ test("不可读的绑定文件保留作品清单，并暂停团队写入", async
   expect(inventory.items).toEqual([work]);
   expect(inventory.issues.map((i) => i.key)).toEqual([
     "agent-team:*",
-    "team-default:*",
     "team-binding:*"
   ]);
 });
 
-test("同步自媒体文团队、默认选择和作品绑定", async () => {
+test("同步自媒体文团队和作品绑定", async () => {
   const root = await directory();
   const teams = new AgentTeamConfigStore(root);
   const team = (await teams.list()).teams.find(
@@ -158,7 +159,6 @@ test("同步自媒体文团队、默认选择和作品绑定", async () => {
     teams,
     () => false
   );
-  await teams.setEnabled({ teamId: team.id, enabled: true });
   await teams.setBookBinding({
     bookId: work.id,
     workspaceType: "wemedia",
@@ -167,10 +167,6 @@ test("同步自媒体文团队、默认选择和作品绑定", async () => {
   const inventory = await target.list();
   expect(inventory.issues).toEqual([]);
   expect(inventory.items.map(syncKey)).toEqual(
-    expect.arrayContaining([
-      "agent-team:" + team.id,
-      "team-default:wemedia",
-      "team-binding:" + work.id
-    ])
+    expect.arrayContaining(["agent-team:" + team.id, "team-binding:" + work.id])
   );
 });

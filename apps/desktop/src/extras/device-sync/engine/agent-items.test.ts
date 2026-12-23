@@ -11,6 +11,7 @@ import {
 } from "@deepwrite/contracts";
 import { connect, device, MemoryDav, item } from "./sync-test-support";
 import { AGENT_INDEX } from "./agent-index";
+import { SyncRemote } from "./remote";
 
 const work = item();
 const preset = createBlankDwPreset({ id: "dwp_example", name: "视角" });
@@ -42,17 +43,13 @@ function profile(id: string) {
 }
 const a = profile("alpha"),
   b = profile("beta");
-const enabled = agentSyncItem("team-default", "short", "short", {
-  workspaceType: "short",
-  teamId: a.id
-});
 const binding = (teams: string[]) =>
   agentSyncItem("team-binding", work.id, work.title, {
     workspaceType: "short",
     teamIds: teams
   });
 const linked = binding([b.id, a.id]);
-const items = [linked, saved, enabled, b, a, work];
+const items = [linked, saved, b, a, work];
 async function devices(initial: SyncItem[] = items) {
   const dav = new MemoryDav();
   const pc = device("pc", dav, initial);
@@ -98,9 +95,7 @@ test("没有同步依赖时保留绑定待处理，不妨碍作品和预设", as
     excludedKeys: [syncKey(a)]
   });
   const status = await phone.service.sync([], true);
-  expect(status.issues.map((issue) => issue.key).sort()).toEqual(
-    [syncKey(linked), syncKey(enabled)].sort()
-  );
+  expect(status.issues.map((issue) => issue.key)).toEqual([syncKey(linked)]);
   expect(phone.workspace.has(syncKey(linked))).toBe(false);
   expect(phone.workspace.get(syncKey(saved))).toEqual(saved);
   expect(phone.workspace.get(syncKey(work))).toEqual(work);
@@ -109,7 +104,6 @@ test("没有同步依赖时保留绑定待处理，不妨碍作品和预设", as
     excludedKeys: []
   });
   expect((await phone.service.sync()).issues).toEqual([]);
-  expect(phone.workspace.get(syncKey(enabled))).toEqual(enabled);
   expect(phone.workspace.get(syncKey(linked))).toEqual(linked);
 });
 
@@ -158,7 +152,7 @@ test("索引损坏只暂停智能体数据，修复后可重试，也不会把�
   expect(pc.workspace.get(syncKey(saved))).toEqual(saved);
 });
 
-test("确认删除先解除作品与默认团队引用，后删除团队", async () => {
+test("确认删除先解除作品引用，后删除团队", async () => {
   const { pc, phone } = await devices();
   await phone.service.sync([], true);
   pc.workspace.clear();
@@ -170,6 +164,81 @@ test("确认删除先解除作品与默认团队引用，后删除团队", async
   });
   expect(result.issues).toEqual([]);
   expect(phone.workspace.size).toBe(0);
+});
+
+/** Leaves what a client that still synchronized default teams stored and published. */
+async function publishLegacyDefault(
+  client: ReturnType<typeof device>,
+  dav: MemoryDav,
+  teamId: string
+) {
+  const value: SyncItem = {
+    kind: "team-default",
+    id: "short",
+    title: "short",
+    files: {
+      "deepwrite.json": JSON.stringify({ workspaceType: "short", teamId })
+    }
+  };
+  const key = syncKey(value);
+  const metadata = client.metadata()!;
+  const previous = metadata.published!;
+  const remote = new SyncRemote(dav, client.options.runtime);
+  const revision = await remote.revision(
+    previous.spaceId,
+    value,
+    value,
+    { [metadata.deviceId]: 1 },
+    []
+  );
+  const commit = {
+    ...previous,
+    sequence: previous.sequence + 1,
+    items: { ...previous.items, [key]: revision }
+  };
+  await remote.publish(commit, previous);
+  await client.options.metadata.write({
+    ...metadata,
+    published: commit,
+    baselines: { ...metadata.baselines, [key]: { revision, item: value } }
+  });
+  return { key, revision, deviceId: metadata.deviceId };
+}
+
+test("旧版留下的默认团队不显示、不冲突，也不会变成其他设备上的删除", async () => {
+  const { pc, phone, dav } = await devices();
+  expect((await phone.service.sync([], true)).issues).toEqual([]);
+  const { key } = await publishLegacyDefault(pc, dav, a.id);
+  const peer = await publishLegacyDefault(phone, dav, b.id);
+  const spaceId = pc.metadata()!.config!.spaceId!;
+
+  const fresh = device("fresh", dav);
+  await connect(fresh, spaceId);
+  const preview = await fresh.service.sync();
+  expect(preview.issues.map((issue) => issue.reason)).toEqual(["first-sync"]);
+  expect(preview.issues[0]!.paths).toHaveLength(items.length);
+  expect((await fresh.service.sync([], true)).issues).toEqual([]);
+  expect([...fresh.workspace.keys()].sort()).toEqual(items.map(syncKey).sort());
+
+  const checked = await pc.service.check();
+  expect(checked.items.some((row) => row.key === key)).toBe(false);
+  expect(checked.items.some((row) => row.dirty || row.remoteDirty)).toBe(false);
+  const synced = await pc.service.sync();
+  expect(synced.issues).toEqual([]);
+  expect(synced.progress.completed).toBe(0);
+  expect(pc.metadata()!.published!.items[key]).toBeUndefined();
+  expect(pc.metadata()!.baselines[key]).toBeUndefined();
+
+  const remote = new SyncRemote(dav, pc.options.runtime);
+  const commits = (await remote.devices(spaceId)).map(({ commit }) => commit);
+  expect(
+    commits.find((commit) => commit.deviceId === peer.deviceId)?.items[key]
+  ).toEqual(peer.revision);
+  expect(
+    (await phone.service.check()).devices.find(
+      (entry) => entry.id === pc.metadata()!.deviceId
+    )?.receivedCurrent
+  ).toBe(true);
 });
 
 test("拒绝身份错配、重复绑定、内置团队伪装以及额外文件", () => {
