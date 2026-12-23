@@ -19,5 +19,7 @@ export default {
     "使用 OpenRouter API Key，模型 ID 需包含提供商前缀",
   goPlanWithAnOpenCodeAPIKeyChooseThe:
     "Go 套餐，使用 OpenCode API Key；请按模型选择 API 协议",
+  openDesignCloudDescription:
+    "使用 OpenDesign Cloud API Key，模型 ID 可从网关拉取",
   otherCompatibleService: "其他兼容服务"
 };

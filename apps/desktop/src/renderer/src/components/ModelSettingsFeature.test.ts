@@ -52,6 +52,16 @@ describe("ModelSettingsFeature provider presets", () => {
     expect(presetUrl.pathname).toBe("/v1");
   });
 
+  it("offers OpenDesign Cloud with its OpenAI-compatible gateway", () => {
+    const target = providerPresetTarget();
+    applyProviderPresetDefaults(target, "opendesign");
+
+    expect(providerLabel("opendesign")).toBe("OpenDesign Cloud");
+    expect(target.provider).toBe("opendesign");
+    expect(target.api).toBe("openai-completions");
+    expect(target.baseUrl).toBe("https://amr-link.open-design.ai/v1");
+  });
+
   it.each([
     ["minimax-codeplan", "MiniMax Plan"],
     ["dashscope", "阿里千问AI平台（百炼）"],

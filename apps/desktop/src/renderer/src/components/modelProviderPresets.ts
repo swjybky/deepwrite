@@ -138,6 +138,15 @@ export const MODEL_PROVIDER_OPTIONS = [
     baseUrl: "https://opencode.ai/zen/go/v1"
   },
   {
+    value: "opendesign",
+    label: "OpenDesign Cloud",
+    get description() {
+      return t("openDesignCloudDescription");
+    },
+    api: "openai-completions",
+    baseUrl: "https://amr-link.open-design.ai/v1"
+  },
+  {
     value: "anthropic",
     label: "Anthropic",
     api: "anthropic-messages",
