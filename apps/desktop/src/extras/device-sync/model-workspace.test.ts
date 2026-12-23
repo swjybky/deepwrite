@@ -11,7 +11,13 @@ import {
   type SyncWorkspacePort
 } from "@deepwrite/contracts";
 import { DeviceSyncService } from "./engine/service";
-import { MemoryDav, connect, device, item } from "./engine/sync-test-support";
+import {
+  MemoryDav,
+  connect,
+  device,
+  item,
+  leave
+} from "./engine/sync-test-support";
 import { withModelConfigSync, type ModelSyncPort } from "./model-workspace";
 
 function model(overrides: Record<string, unknown> = {}): SyncModelConfig {
@@ -132,7 +138,8 @@ describe("withModelConfigSync routing", () => {
     expect(projects.apply).toHaveBeenCalledWith(
       syncKey(project),
       null,
-      project
+      project,
+      undefined
     );
     expect(models.calls).toHaveLength(2);
   });
@@ -155,45 +162,6 @@ describe("withModelConfigSync routing", () => {
     expect(models.calls).toEqual([]);
     expect(current.id).toBe("model_writer");
   });
-
-  it("initialization applies models first and hands only project items to the project replace", async () => {
-    const order: string[] = [];
-    const models = modelPort();
-    const apply = models.port.applySyncedModels;
-    models.port.applySyncedModels = async (changes) => {
-      order.push("models");
-      await apply(changes);
-    };
-    const replace = vi.fn(async () => {
-      order.push("projects");
-    });
-    const projects: SyncWorkspacePort = {
-      ...projectPort(),
-      initialization: { inspect: vi.fn(), replace }
-    };
-    const workspace = withModelConfigSync(projects, models.port);
-    const project = item();
-    const metadata = {} as never;
-
-    await workspace.initialization!.replace(
-      [project, syncModelConfigItem(model())],
-      metadata,
-      "fingerprint",
-      new AbortController().signal
-    );
-
-    expect(order).toEqual(["models", "projects"]);
-    expect(replace).toHaveBeenCalledWith(
-      [project],
-      metadata,
-      "fingerprint",
-      expect.anything()
-    );
-    expect(models.calls[0]).toEqual([
-      { id: "model_writer", next: entry(model()) }
-    ]);
-    expect(models.calls[0]![0]).not.toHaveProperty("expected");
-  });
 });
 
 function withModels(
@@ -215,9 +183,9 @@ async function pair(pcModels: SyncModelEntry[]) {
   const pc = withModels(device("pc", dav), modelPort(pcModels));
   const phone = withModels(device("phone", dav), modelPort());
   const space = await connect(pc);
-  expect((await pc.service.sync([], true)).issues).toEqual([]);
+  expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
   await connect(phone, space);
-  expect((await phone.service.sync([], true)).issues).toEqual([]);
+  expect((await phone.service.run({ kind: "sync" })).issues).toEqual([]);
   return { pc, phone, dav };
 }
 
@@ -242,7 +210,7 @@ describe("custom model sync between two devices", () => {
     expect([...dav.files.values()].some((value) => value.includes("sk-"))).toBe(
       false
     );
-    expect((await pc.service.sync()).issues).toEqual([]);
+    expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
   });
 
   it("carries the API key to the other device as a separate file next to the model", async () => {
@@ -264,7 +232,7 @@ describe("custom model sync between two devices", () => {
     );
     expect(others).toEqual([]);
     expect(holder).toContain("deepwrite.model-secret");
-    expect((await pc.service.sync()).issues).toEqual([]);
+    expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
   });
 
   it("syncs edits in both directions", async () => {
@@ -272,42 +240,33 @@ describe("custom model sync between two devices", () => {
 
     setModel(phone, model({ label: "手机改名" }));
     setModel(phone, model({ id: "model_second", label: "手机新增" }));
-    expect((await phone.service.sync()).issues).toEqual([]);
-    expect((await pc.service.sync()).issues).toEqual([]);
+    expect((await phone.service.run({ kind: "sync" })).issues).toEqual([]);
+    expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
     expect(labelOf(pc, "model_writer")).toBe("手机改名");
     expect(labelOf(pc, "model_second")).toBe("手机新增");
 
     setModel(pc, model({ id: "model_second", label: "电脑再改" }));
-    expect((await pc.service.sync()).issues).toEqual([]);
-    expect((await phone.service.sync()).issues).toEqual([]);
+    expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
+    expect((await phone.service.run({ kind: "sync" })).issues).toEqual([]);
     expect(labelOf(phone, "model_second")).toBe("电脑再改");
   });
 
-  it("syncs key changes in both directions, removing a key only after it is adopted", async () => {
+  it("syncs key changes in both directions, including removing a key", async () => {
     const { pc, phone } = await pair([entry(model(), "sk-first-test-only")]);
 
     setModel(phone, model(), "sk-second-test-only");
-    expect((await phone.service.sync()).issues).toEqual([]);
-    expect((await pc.service.sync()).issues).toEqual([]);
+    expect((await phone.service.run({ kind: "sync" })).issues).toEqual([]);
+    expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
     expect(keyOf(pc, "model_writer")).toBe("sk-second-test-only");
 
     setModel(pc, model());
-    expect((await pc.service.sync()).issues).toEqual([]);
-    expect((await phone.service.sync()).issues).toHaveLength(1);
-    expect(keyOf(phone, "model_writer")).toBe("sk-second-test-only");
-    expect(
-      (
-        await phone.service.sync([], false, "both", {
-          side: "remote",
-          keys: ["model-config:model_writer"]
-        })
-      ).issues
-    ).toEqual([]);
+    expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
+    expect((await phone.service.run({ kind: "sync" })).issues).toEqual([]);
     expect(phone.models.models.get("model_writer")).toEqual(entry(model()));
 
     setModel(phone, model(), "sk-third-test-only");
-    expect((await phone.service.sync()).issues).toEqual([]);
-    expect((await pc.service.sync()).issues).toEqual([]);
+    expect((await phone.service.run({ kind: "sync" })).issues).toEqual([]);
+    expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
     expect(keyOf(pc, "model_writer")).toBe("sk-third-test-only");
   });
 
@@ -316,9 +275,9 @@ describe("custom model sync between two devices", () => {
 
     setModel(phone, model({ label: "手机改名" }), "sk-first-test-only");
     setModel(pc, model(), "sk-pc-test-only");
-    expect((await phone.service.sync()).issues).toEqual([]);
-    expect((await pc.service.sync()).issues).toEqual([]);
-    expect((await phone.service.sync()).issues).toEqual([]);
+    expect((await phone.service.run({ kind: "sync" })).issues).toEqual([]);
+    expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
+    expect((await phone.service.run({ kind: "sync" })).issues).toEqual([]);
     for (const side of [pc, phone]) {
       expect(labelOf(side, "model_writer")).toBe("手机改名");
       expect(keyOf(side, "model_writer")).toBe("sk-pc-test-only");
@@ -330,8 +289,8 @@ describe("custom model sync between two devices", () => {
 
     setModel(phone, model(), "sk-phone-test-only");
     setModel(pc, model(), "sk-pc-test-only");
-    expect((await phone.service.sync()).issues).toEqual([]);
-    const result = await pc.service.sync();
+    expect((await phone.service.run({ kind: "sync" })).issues).toEqual([]);
+    const result = await pc.service.run({ kind: "sync" });
     expect(result.issues).toHaveLength(1);
     expect(keyOf(pc, "model_writer")).toBe("sk-pc-test-only");
     expect(keyOf(phone, "model_writer")).toBe("sk-phone-test-only");
@@ -341,15 +300,16 @@ describe("custom model sync between two devices", () => {
     const { pc, phone } = await pair([entry(model(), "sk-sync-test-only")]);
 
     pc.models.models.clear();
-    expect((await pc.service.sync()).issues).toEqual([]);
-    expect((await phone.service.sync()).issues).toHaveLength(1);
+    expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
+    expect((await phone.service.run({ kind: "sync" })).issues).toHaveLength(1);
     expect(phone.models.models.size).toBe(1);
     expect(keyOf(phone, "model_writer")).toBe("sk-sync-test-only");
 
-    const result = await phone.service.sync([], false, "both", {
-      side: "remote",
-      keys: ["model-config:model_writer"]
-    });
+    const result = await leave(
+      phone,
+      "model-config:model_writer",
+      "use-version"
+    );
     expect(result.issues).toEqual([]);
     expect(phone.models.models.size).toBe(0);
   });
@@ -361,8 +321,8 @@ describe("custom model sync between two devices", () => {
 
     setModel(phone, model(), "sk-phone-test-only-9876543210");
     setModel(pc, model(), "sk-pc-test-only-abcdefghij");
-    await phone.service.sync();
-    const conflicted = await pc.service.sync();
+    await phone.service.run({ kind: "sync" });
+    const conflicted = await pc.service.run({ kind: "sync" });
     expect(conflicted.issues).toHaveLength(1);
 
     const status = JSON.stringify(await pc.service.status());

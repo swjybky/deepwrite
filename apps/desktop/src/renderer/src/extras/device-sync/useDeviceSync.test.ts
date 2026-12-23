@@ -4,8 +4,8 @@ import { useLongWorkspaceStore } from "../../stores/longWorkspaceStore";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onMounted, ref } from "vue";
 import type {
+  SyncCommand,
   SyncConfig,
-  SyncItem,
   SyncRequest,
   SyncResponse,
   SyncStatus
@@ -66,110 +66,58 @@ describe("device sync renderer bridge", () => {
       progress: { phase: "idle", completed: 0, total: 0, title: "" },
       items: [],
       issues: [],
+      problems: [],
+      otherSpaces: [],
       devices: [],
       history: []
     };
   }
 
-  it("drops the old active long-book cache before reloading the initialized catalog", async () => {
-    setActivePinia(createPinia());
-    const store = useLongWorkspaceStore();
-    const clearCatalog = vi.spyOn(useCatalogIndexStore(), "clear");
-    store.activateBook("longbook_old");
-    const response: SyncResponse = {
-      kind: "status",
-      status: {
-        ...initialStatus(),
-        progress: {
-          phase: "complete",
-          title: "本机已初始化",
-          completed: 1,
-          total: 1
-        }
-      }
-    };
-    bridgeRequest.mockResolvedValueOnce(response);
-    const changed = vi.fn(async () => {
-      expect(store.activeBookId).toBeNull();
-    });
-    const sync = useDeviceSync(changed, async () => true);
-    await sync.run({ operation: "initialize", token: "preview_test" });
-    expect(changed).toHaveBeenCalledOnce();
-    expect(store.activeBookId).toBeNull();
-    expect(clearCatalog).toHaveBeenCalledOnce();
-  });
-
-  it.each(["preview-initialization", "initialize"] as const)(
-    "saves before %s and refreshes only after replacement",
-    async (operation) => {
-      const prepare = vi.fn(async () => true);
-      const changed = vi.fn(async () => undefined);
-      const sync = useDeviceSync(changed, prepare);
-      const input: SyncRequest =
-        operation === "initialize"
-          ? { operation, token: "preview_test" }
-          : { operation, deviceId: "phone_test" };
-      await sync.run(input);
-      expect(prepare).toHaveBeenCalledOnce();
-      expect(bridgeRequest).toHaveBeenCalledWith(input);
-      expect(changed).toHaveBeenCalledTimes(operation === "initialize" ? 1 : 0);
+  it.each<SyncCommand>([
+    { kind: "overwrite", side: "local" },
+    {
+      kind: "resolve",
+      key: "long-book:longbook_old",
+      exit: { kind: "fetch-from-cloud" }
+    }
+  ])(
+    "drops the old active long-book cache before reloading works that were replaced: $kind",
+    async (command) => {
+      setActivePinia(createPinia());
+      const store = useLongWorkspaceStore();
+      const clearCatalog = vi.spyOn(useCatalogIndexStore(), "clear");
+      store.activateBook("longbook_old");
+      bridgeRequest.mockResolvedValueOnce({
+        kind: "status",
+        status: initialStatus()
+      });
+      const changed = vi.fn(async () => {
+        expect(store.activeBookId).toBeNull();
+      });
+      await useDeviceSync(changed, async () => true).run({
+        operation: "run",
+        command
+      });
+      expect(changed).toHaveBeenCalledOnce();
+      expect(clearCatalog).toHaveBeenCalledOnce();
     }
   );
 
-  it.each(["preview-initialization", "initialize"] as const)(
-    "does not send %s while drafts cannot be saved",
-    async (operation) => {
-      const prepare = vi.fn(async () => false);
+  it.each<SyncCommand>([
+    { kind: "sync" },
+    { kind: "pull" },
+    { kind: "push" },
+    { kind: "resolve", key: "book:example", exit: { kind: "use-local" } }
+  ])(
+    "does not touch works while drafts cannot be saved: $kind",
+    async (command) => {
       const changed = vi.fn(async () => undefined);
-      const sync = useDeviceSync(changed, prepare);
-      await sync.run(
-        operation === "initialize"
-          ? { operation, token: "preview_test" }
-          : { operation, deviceId: "phone_test" }
-      );
+      await useDeviceSync(changed, async () => false).run({
+        operation: "run",
+        command
+      });
       expect(
-        bridgeRequest.mock.calls.some(
-          ([input]) => input.operation === operation
-        )
-      ).toBe(false);
-      expect(changed).not.toHaveBeenCalled();
-    }
-  );
-
-  it("previews first sync without saving or reloading local drafts", async () => {
-    const prepare = vi.fn(async () => false);
-    const changed = vi.fn(async () => undefined);
-    const sync = useDeviceSync(changed, prepare);
-    sync.status.value = initialStatus();
-
-    await sync.run({ operation: "sync", confirmFirst: false });
-
-    expect(bridgeRequest).toHaveBeenCalledWith({
-      operation: "sync",
-      confirmFirst: false
-    });
-    expect(prepare).not.toHaveBeenCalled();
-    expect(changed).not.toHaveBeenCalled();
-    expect(uiMessage.info).not.toHaveBeenCalled();
-  });
-
-  it.each([false, true, null])(
-    "still blocks actual sync when saving fails (confirmed status: %s)",
-    async (confirmed) => {
-      const prepare = vi.fn(async () => false);
-      const changed = vi.fn(async () => undefined);
-      const sync = useDeviceSync(changed, prepare);
-      if (confirmed !== null)
-        sync.status.value = {
-          ...initialStatus(),
-          firstSyncConfirmed: confirmed
-        };
-
-      await sync.run({ operation: "sync", confirmFirst: confirmed === false });
-
-      expect(prepare).toHaveBeenCalledOnce();
-      expect(
-        bridgeRequest.mock.calls.some(([input]) => input.operation === "sync")
+        bridgeRequest.mock.calls.some(([input]) => input.operation === "run")
       ).toBe(false);
       expect(changed).not.toHaveBeenCalled();
       expect(uiMessage.info).toHaveBeenCalledWith(
@@ -178,7 +126,38 @@ describe("device sync renderer bridge", () => {
     }
   );
 
-  it("allows remote initialization with an orphaned recovery draft in an empty workspace", async () => {
+  it("skips an item without asking for drafts to be saved, and names it", async () => {
+    const prepare = vi.fn(async () => false);
+    const changed = vi.fn(async () => undefined);
+    const sync = useDeviceSync(changed, prepare);
+    sync.status.value = {
+      ...initialStatus(),
+      problems: [
+        {
+          key: "book:example",
+          title: "长夜灯塔",
+          reason: "local-unreadable",
+          versions: [],
+          exits: [{ kind: "skip" }]
+        }
+      ]
+    };
+    bridgeRequest.mockResolvedValueOnce({
+      kind: "status",
+      status: initialStatus()
+    });
+    await sync.run({
+      operation: "run",
+      command: { kind: "resolve", key: "book:example", exit: { kind: "skip" } }
+    });
+    expect(prepare).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+    expect(uiMessage.success).toHaveBeenCalledWith(
+      "已跳过《长夜灯塔》，可在“设置”里重新开启"
+    );
+  });
+
+  it("allows a sync with an orphaned recovery draft in an empty workspace", async () => {
     const save = vi.fn();
     const changed = vi.fn(async () => undefined);
     const drafts = ref({
@@ -200,11 +179,11 @@ describe("device sync renderer bridge", () => {
     );
     sync.status.value = initialStatus();
 
-    await sync.run({ operation: "sync", confirmFirst: true });
+    await sync.run({ operation: "run", command: { kind: "sync" } });
 
     expect(bridgeRequest).toHaveBeenCalledWith({
-      operation: "sync",
-      confirmFirst: true
+      operation: "run",
+      command: { kind: "sync" }
     });
     expect(save).not.toHaveBeenCalled();
     expect(drafts.value["missing-document"]).toEqual(before);
@@ -259,83 +238,6 @@ describe("device sync renderer bridge", () => {
     expect(sent).toEqual({ operation: "configure", config: config() });
   });
 
-  it("sends reactive conflict versions with nested files through the bridge", async () => {
-    const version = ref<SyncItem>({
-      kind: "book",
-      id: "sample-book",
-      title: "测试作品",
-      files: { "draft.md": "选择的正文\n第二段" }
-    });
-    const input: SyncRequest = {
-      operation: "sync",
-      resolutions: [{ token: "invalid-test-resolution", item: version.value }],
-      confirmFirst: true
-    };
-    expect(() => structuredClone(input)).toThrow();
-    const changed = vi.fn(async () => undefined);
-    const prepare = vi.fn(async () => true);
-    const sync = useDeviceSync(changed, prepare);
-
-    await expect(sync.run(input)).resolves.toEqual({ kind: "cancelled" });
-
-    const sent = bridgeRequest.mock.calls[0]![0];
-    expect(sent).toEqual(input);
-    version.value.files["draft.md"] = "后续编辑";
-    expect(
-      sent.operation === "sync" &&
-        sent.resolutions?.[0]?.item?.files["draft.md"]
-    ).toBe("选择的正文\n第二段");
-    expect(prepare).toHaveBeenCalledOnce();
-    expect(changed).toHaveBeenCalledOnce();
-    expect(uiMessage.error).not.toHaveBeenCalled();
-  });
-
-  it.each(["remote", "local"] as const)(
-    "saves drafts, detaches the selected keys, and refreshes after adopting %s",
-    async (side) => {
-      const keys = ref(["book:example", "book:second"]);
-      const prepare = vi.fn(async () => true);
-      const changed = vi.fn(async () => undefined);
-      const sync = useDeviceSync(changed, prepare);
-      sync.status.value = { ...initialStatus(), firstSyncConfirmed: true };
-
-      await sync.run({
-        operation: "sync",
-        adoption: { side, keys: keys.value }
-      });
-
-      const sent = bridgeRequest.mock.calls.find(
-        ([input]) => input.operation === "sync"
-      )?.[0];
-      keys.value.push("book:later");
-      expect(sent).toEqual({
-        operation: "sync",
-        adoption: { side, keys: ["book:example", "book:second"] }
-      });
-      expect(prepare).toHaveBeenCalledOnce();
-      expect(changed).toHaveBeenCalledOnce();
-      expect(uiMessage.error).not.toHaveBeenCalled();
-      expect(sync.pending.value).toBe(false);
-    }
-  );
-
-  it("does not adopt a version when current drafts cannot be saved", async () => {
-    const changed = vi.fn(async () => undefined);
-    const sync = useDeviceSync(
-      changed,
-      vi.fn(async () => false)
-    );
-    sync.status.value = { ...initialStatus(), firstSyncConfirmed: true };
-    await sync.run({
-      operation: "sync",
-      adoption: { side: "remote", keys: ["book:example"] }
-    });
-    expect(
-      bridgeRequest.mock.calls.some(([input]) => input.operation === "sync")
-    ).toBe(false);
-    expect(changed).not.toHaveBeenCalled();
-  });
-
   it("rejects invalid form values before crossing the bridge without exposing them", async () => {
     const sync = useDeviceSync(
       vi.fn(),
@@ -349,51 +251,6 @@ describe("device sync renderer bridge", () => {
       })
     ).rejects.toThrow("请填写有效的 HTTPS 地址、账号和同步目录。");
     expect(bridgeRequest).not.toHaveBeenCalled();
-  });
-
-  it("records initialization failure and clears it when retrying with ignoreOtherDevices", async () => {
-    const sync = useDeviceSync(
-      vi.fn(async () => undefined),
-      vi.fn(async () => true)
-    );
-    const reason =
-      "远端设备（旧手机）还有未合并的版本，请先在电脑端完成同步后重试，或选择忽略其他设备继续初始化。";
-    bridgeRequest.mockRejectedValueOnce(new Error(reason));
-    await expect(
-      sync.run({ operation: "preview-initialization", deviceId: "pc_test" })
-    ).resolves.toBeNull();
-    expect(sync.initError.value).toBe(reason);
-    expect(uiMessage.error).toHaveBeenCalledWith(reason);
-
-    const previewResponse: SyncResponse = {
-      kind: "initialization-preview",
-      preview: {
-        token: "preview_token",
-        deviceId: "pc_test",
-        deviceName: "我的电脑",
-        remoteUpdatedAt: "2026-09-08T01:00:00.000Z",
-        remoteHash: "a".repeat(64),
-        itemCount: 2,
-        fileCount: 4,
-        localItemCount: 1,
-        expiresAt: "2026-09-08T01:10:00.000Z",
-        ignoredDevices: ["旧手机"]
-      }
-    };
-    bridgeRequest.mockResolvedValueOnce(previewResponse);
-    await expect(
-      sync.run({
-        operation: "preview-initialization",
-        deviceId: "pc_test",
-        ignoreOtherDevices: true
-      })
-    ).resolves.toEqual(previewResponse);
-    expect(sync.initError.value).toBeNull();
-    expect(bridgeRequest).toHaveBeenCalledWith({
-      operation: "preview-initialization",
-      deviceId: "pc_test",
-      ignoreOtherDevices: true
-    });
   });
 });
 
@@ -413,10 +270,14 @@ describe("device sync status refresh and scope", () => {
         kind: "book",
         included: true,
         dirty: true,
-        remoteDirty: false
+        remoteDirty: false,
+        remoteDevice: null,
+        remoteAt: null
       }
     ],
     issues: [],
+    problems: [],
+    otherSpaces: [],
     devices: [],
     history: []
   });
@@ -449,7 +310,7 @@ describe("device sync status refresh and scope", () => {
     bridgeRequest.mockImplementation(async (input) =>
       input.operation === "restore"
         ? restoring.promise
-        : input.operation === "sync"
+        : input.operation === "run"
           ? syncing.promise
           : input.operation === "status"
             ? polled.promise
@@ -463,7 +324,7 @@ describe("device sync status refresh and scope", () => {
     await restore;
     const before = calls("status");
 
-    const run = sync.run({ operation: "sync", confirmFirst: true });
+    const run = sync.run({ operation: "run", command: { kind: "sync" } });
     await vi.advanceTimersByTimeAsync(1500);
     expect(calls("status")).toBe(before + 1);
     await vi.advanceTimersByTimeAsync(4500);
@@ -485,12 +346,12 @@ describe("device sync status refresh and scope", () => {
     expect(sync.pending.value).toBe(false);
     expect(sync.scope.items.value[0]?.included).toBe(false);
 
-    await sync.run({ operation: "sync" });
+    await sync.run({ operation: "run", command: { kind: "sync" } });
 
     const operations = bridgeRequest.mock.calls.map(
       ([input]) => input.operation
     );
-    expect(operations.slice(0, 2)).toEqual(["configure", "sync"]);
+    expect(operations.slice(0, 2)).toEqual(["configure", "run"]);
     const sent = bridgeRequest.mock.calls[0]![0];
     expect(sent.operation === "configure" && sent.config.excludedKeys).toEqual([
       "book:excluded",
@@ -507,11 +368,13 @@ describe("device sync status refresh and scope", () => {
     bridgeRequest.mockRejectedValueOnce(new Error("同步正在进行，请稍候。"));
     sync.scope.toggle(["book:a"], false);
 
-    await expect(sync.run({ operation: "sync" })).resolves.toBeNull();
+    await expect(
+      sync.run({ operation: "run", command: { kind: "sync" } })
+    ).resolves.toBeNull();
 
-    expect(calls("sync")).toBe(0);
+    expect(calls("run")).toBe(0);
     expect(uiMessage.error).toHaveBeenCalledWith(
-      "同步范围未能保存，已恢复为之前的设置。同步正在进行，请稍候。"
+      "没能保存，已恢复为之前的设置。同步正在进行，请稍候。"
     );
     expect(sync.scope.items.value[0]?.included).toBe(true);
     expect(sync.pending.value).toBe(false);

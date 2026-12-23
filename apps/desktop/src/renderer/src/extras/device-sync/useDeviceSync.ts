@@ -1,9 +1,10 @@
 import { deviceSyncT } from "./messages";
-import { syncProgressText } from "./displayText";
+import { syncItemTitle, syncResultMessage } from "./presentation";
 import { formatError } from "../../i18n/errors";
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import {
   syncRequestSchema,
+  type SyncCommand,
   type SyncRequest,
   type SyncResponse,
   type SyncStatus
@@ -13,13 +14,27 @@ import { useSyncScope } from "./useSyncScope";
 import { deepwriteApi } from "../../api/deepwrite";
 
 const t = deviceSyncT;
-/** Operations that report progress while they run; any other one returns its status when done. */
-const PROGRESS_OPERATIONS = new Set<SyncRequest["operation"]>([
-  "sync",
-  "check",
-  "initialize",
-  "preview-initialization"
-]);
+
+/** Ways out that only change what this device looks at, never a work. */
+const SETTLING_EXITS = ["skip", "ignore-device", "update-app"];
+
+function touchesWorks(input: SyncRequest): boolean {
+  return (
+    input.operation === "restore" ||
+    (input.operation === "run" &&
+      !(
+        input.command.kind === "resolve" &&
+        SETTLING_EXITS.includes(input.command.exit.kind)
+      ))
+  );
+}
+/** Whole works may have moved or been replaced, so nothing cached about them is right any more. */
+function replacesWorks(command: SyncCommand): boolean {
+  return (
+    (command.kind === "overwrite" && command.side === "local") ||
+    (command.kind === "resolve" && command.exit.kind === "fetch-from-cloud")
+  );
+}
 
 export function useDeviceSync(
   changed: () => Promise<void>,
@@ -27,16 +42,13 @@ export function useDeviceSync(
 ) {
   const status = ref<SyncStatus | null>(null);
   const pending = ref(false);
+  /** The request running now; commands and checks show their progress. */
+  const active = ref<SyncRequest | null>(null);
   const initialLoading = ref(true);
-  const initError = ref<string | null>(null);
-  function clearInitError() {
-    initError.value = null;
-  }
   let timer: ReturnType<typeof setInterval> | undefined;
   let disposed = false;
   let epoch = 0;
-  let active: Promise<void> = Promise.resolve();
-  let showsProgress = false;
+  let settled: Promise<void> = Promise.resolve();
   let polling = false;
   const request = async (input: SyncRequest): Promise<SyncResponse> => {
     const started = epoch;
@@ -63,7 +75,7 @@ export function useDeviceSync(
   }
   const scope = useSyncScope({
     status,
-    idle: () => active,
+    idle: () => settled,
     configure(config) {
       // Status reads sent before this saw the old scope; only this answer may update the view.
       epoch++;
@@ -71,82 +83,63 @@ export function useDeviceSync(
     },
     restore: restoreScope
   });
-  const run = async (input: SyncRequest): Promise<SyncResponse | null> => {
-    if (pending.value && input.operation !== "cancel") return null;
-    const isInitOp =
-      input.operation === "preview-initialization" ||
-      input.operation === "initialize";
-    if (isInitOp) initError.value = null;
-    // The first sync only previews the plan until explicitly confirmed.
-    // It neither saves editor drafts nor reloads the local workspace.
-    const previewOnly =
-      input.operation === "sync" &&
-      status.value?.firstSyncConfirmed === false &&
-      !input.confirmFirst;
-    const changesWorkspace =
-      ["sync", "restore", "initialize"].includes(input.operation) &&
-      !previewOnly;
-    const mutation = input.operation !== "cancel";
-    let finish: () => void = () => {};
-    if (mutation) {
-      pending.value = true;
-      active = new Promise<void>((resolve) => {
-        finish = () => resolve();
-      });
+  async function reload(command: SyncCommand | null): Promise<void> {
+    if (command && replacesWorks(command)) {
+      const [{ useLongWorkspaceStore }, { useCatalogIndexStore }] =
+        await Promise.all([
+          import("../../stores/longWorkspaceStore"),
+          import("../../stores/catalogIndexStore")
+        ]);
+      useLongWorkspaceStore().clear();
+      useCatalogIndexStore().clear();
     }
+    await changed();
+  }
+  const run = async (input: SyncRequest): Promise<SyncResponse | null> => {
+    if (input.operation === "cancel") return request(input).catch(() => null);
+    if (pending.value) return null;
+    const command = input.operation === "run" ? input.command : null;
+    const works = touchesWorks(input);
+    let finish: () => void = () => {};
+    pending.value = true;
+    settled = new Promise<void>((resolve) => {
+      finish = () => resolve();
+    });
     try {
       // The operation must run with the scope the user just chose.
-      if (mutation && !(await scope.flush())) return null;
-      if (mutation) {
-        epoch++;
-        showsProgress = PROGRESS_OPERATIONS.has(input.operation);
-      }
-      if (
-        (changesWorkspace || input.operation === "preview-initialization") &&
-        !(await prepareSync())
-      ) {
+      if (!(await scope.flush())) return null;
+      epoch++;
+      if (works && !(await prepareSync())) {
         uiMessage.info(t("saveBeforeSync"));
         return null;
       }
+      active.value = input;
+      const problem =
+        command?.kind === "resolve"
+          ? status.value?.problems.find(({ key }) => key === command.key)
+          : undefined;
       const response = await request(input);
-      if (
-        input.operation === "initialize" &&
-        response.kind === "status" &&
-        response.status.progress.phase === "complete"
-      ) {
-        const [{ useLongWorkspaceStore }, { useCatalogIndexStore }] =
-          await Promise.all([
-            import("../../stores/longWorkspaceStore"),
-            import("../../stores/catalogIndexStore")
-          ]);
-        useLongWorkspaceStore().clear();
-        useCatalogIndexStore().clear();
-      }
-      if (changesWorkspace) await changed();
+      if (works) await reload(command);
       if (input.operation === "restore")
         uiMessage.success(t("restoredLocally"));
-      if (
-        ["sync", "initialize"].includes(input.operation) &&
-        response.kind === "status"
-      ) {
-        if (response.status.progress.phase === "complete")
-          uiMessage.success(syncProgressText(response.status.progress));
-        else if (response.status.progress.phase === "partial")
-          uiMessage.info(syncProgressText(response.status.progress));
+      if (command && response.kind === "status") {
+        const result = syncResultMessage(
+          command,
+          response.status,
+          problem && syncItemTitle(problem)
+        );
+        if (result)
+          (result.done ? uiMessage.success : uiMessage.info)(result.text);
       }
       return response;
     } catch (error) {
-      const message = formatError(error, t("syncIncompleteRetry"));
-      if (isInitOp) initError.value = message;
-      uiMessage.error(message);
+      uiMessage.error(formatError(error, t("syncIncompleteRetry")));
       return null;
     } finally {
-      if (mutation) {
-        epoch++;
-        pending.value = false;
-        showsProgress = false;
-        finish();
-      }
+      epoch++;
+      pending.value = false;
+      active.value = null;
+      finish();
       if (!disposed)
         void request({ operation: "status" }).catch(() => {
           /* Preserve the last known state after a failed refresh. */
@@ -171,8 +164,22 @@ export function useDeviceSync(
   }
   onMounted(() => {
     void loadInitialStatus();
+    let ticks = 0;
     timer = setInterval(() => {
-      if (!showsProgress || polling) return;
+      ticks++;
+      const progressing =
+        ["run", "check"].includes(active.value?.operation ?? "") ||
+        status.value?.autoSync?.state === "running";
+      // Automatic sync and other pages change things too; look now and then while nothing runs here.
+      if (
+        polling ||
+        !(
+          progressing ||
+          (!pending.value &&
+            ticks % (status.value?.autoSync?.enabled ? 10 : 40) === 0)
+        )
+      )
+        return;
       polling = true;
       void request({ operation: "status" })
         .catch(() => {
@@ -191,9 +198,8 @@ export function useDeviceSync(
   return {
     status,
     pending,
+    active,
     initialLoading,
-    initError,
-    clearInitError,
     loadInitialStatus,
     run,
     request,

@@ -4,11 +4,9 @@ import {
   withoutAgentChanges
 } from "./agent-index";
 import {
-  syncDisplayText,
   syncIssueMessage,
   syncProgressTitle
 } from "../../../localization/sync-display-text";
-import type { SyncDisplayText } from "@deepwrite/contracts";
 import {
   clockIncludes,
   isAgentSyncKey,
@@ -17,8 +15,8 @@ import {
   stableSyncJson,
   type LoadedSyncDevice,
   type SyncMetadata,
-  type SyncItem,
   type SyncIssue,
+  type SyncRevision,
   type SyncServiceOptions
 } from "@deepwrite/contracts";
 import type { SyncRemotePort } from "@deepwrite/contracts";
@@ -32,20 +30,18 @@ export async function publishSync(
   spaceId: string,
   items: NonNullable<SyncMetadata["published"]>["items"],
   accepted: SyncMetadata["baselines"],
+  /** What this device holds of each item, even where its own changes still wait. */
+  received: Record<string, SyncRevision>,
   remoteSequence: number
 ): Promise<void> {
   const receipts = { ...metadata.published?.receipts };
-  const unresolved = devices.find(
-    ({ commit }) => commit.deviceId === metadata.deviceId
-  )?.commit.receipts[AGENT_INDEX];
-  if (unresolved) receipts[AGENT_INDEX] = unresolved;
-  else delete receipts[AGENT_INDEX];
+  delete receipts[AGENT_INDEX];
   for (const { commit: source } of devices) {
     if (source.deviceId === metadata.deviceId) continue;
     if (
       Object.entries(source.items).every(([key, revision]) => {
         if (isDeviceLocalSyncKey(key)) return true;
-        const incorporated = accepted[key]?.revision;
+        const incorporated = received[key];
         return (
           incorporated && clockIncludes(incorporated.clock, revision.clock)
         );
@@ -107,20 +103,9 @@ export async function publishSync(
     compactSyncMetadata({
       ...withSyncBaselines(metadata, accepted),
       published: commit,
-      history: metadata.history.map((entry) =>
-        entry.descriptionText?.code === "preparedUpload" &&
-        (!isAgentSyncKey(entry.key) || accepted[entry.key])
-          ? {
-              ...entry,
-              description: syncDisplayText("uploaded").fallback,
-              descriptionText: syncDisplayText("uploaded").text
-            }
-          : entry
-      ),
       pendingIssues: issues,
-      lastSuccessAt: issues.length
-        ? metadata.lastSuccessAt
-        : options.runtime.now()
+      // Items that still need a choice are counted on their own; the run itself finished.
+      lastSuccessAt: options.runtime.now()
     })
   );
 }
@@ -146,34 +131,4 @@ export function withSyncBaselines(
     ancestors,
     baselines: { ...metadata.baselines, ...accepted }
   };
-}
-
-export async function preserveSync(
-  options: SyncServiceOptions,
-  metadata: SyncMetadata,
-  key: string,
-  item: SyncItem | null,
-  title: string,
-  descriptionText: SyncDisplayText
-): Promise<SyncMetadata> {
-  const next = {
-    ...metadata,
-    history: [
-      {
-        id: options.runtime.id(),
-        key,
-        title,
-        at: options.runtime.now(),
-        description: syncDisplayText(
-          descriptionText.code,
-          descriptionText.params
-        ).fallback,
-        descriptionText,
-        item
-      },
-      ...metadata.history
-    ]
-  };
-  await options.metadata.write(next);
-  return next;
 }

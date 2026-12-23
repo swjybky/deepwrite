@@ -75,6 +75,28 @@ async function mapItem(
   };
 }
 
+/** The item with its API key replaced by an opaque sealed value. */
+export function sealSyncItem(
+  item: SyncItem | null,
+  sealer: SyncSecretSealer
+): Promise<SyncItem | null> {
+  return mapItem(item, async (content) =>
+    content.startsWith(SEALED_PREFIX)
+      ? content
+      : `${SEALED_PREFIX}${await sealer.seal(content)}`
+  );
+}
+export function openSyncItem(
+  item: SyncItem | null,
+  sealer: SyncSecretSealer
+): Promise<SyncItem | null> {
+  return mapItem(item, async (content) =>
+    content.startsWith(SEALED_PREFIX)
+      ? sealer.open(content.slice(SEALED_PREFIX.length))
+      : content
+  );
+}
+
 async function mapMetadata(
   metadata: SyncMetadata,
   map: ContentMap

@@ -4,11 +4,9 @@ import {
   mergeSyncClocks,
   mergeSyncItems,
   sameSyncContent,
-  stableSyncJson,
   type SyncItem,
   type SyncIssue,
   type SyncMetadata,
-  type SyncResolution,
   type SyncRevision
 } from "@deepwrite/contracts";
 
@@ -61,6 +59,30 @@ export function latestSyncCandidates(
       )
   );
 }
+/** What the user picked for one item. `whole` replaces the item instead of settling only its conflicts. */
+export interface SyncChoice {
+  use: "local" | { deviceId: string };
+  whole?: boolean;
+}
+
+function chosenCandidate(
+  choice: SyncChoice | undefined,
+  all: SyncCandidate[],
+  latest: SyncCandidate[]
+): SyncCandidate | undefined {
+  if (!choice || choice.use === "local") return undefined;
+  const { deviceId } = choice.use;
+  const own = all.find((entry) => entry.deviceId === deviceId);
+  // Another device may hold the same version, or already a newer one that contains it.
+  return (
+    latest.find((entry) => entry.deviceId === deviceId) ??
+    (own &&
+      latest.find((entry) =>
+        clockIncludes(entry.revision.clock, own.revision.clock)
+      ))
+  );
+}
+
 export function planSyncItem(input: {
   key: string;
   local: SyncItem | null;
@@ -68,8 +90,7 @@ export function planSyncItem(input: {
   initialBase?: SyncItem | null;
   ancestors?: Baseline[];
   candidates: SyncCandidate[];
-  resolutions: SyncResolution[];
-  hash(value: string): string;
+  choice?: SyncChoice | undefined;
 }): {
   item: SyncItem | null;
   issue: SyncIssue | null;
@@ -90,71 +111,94 @@ export function planSyncItem(input: {
     baseline?.revision.clock ?? {},
     ...candidates.map((v) => v.revision.clock)
   ]);
-  let token: string | undefined;
-  const conflictToken = () =>
-    (token ??= input.hash(
-      stableSyncJson({ key, local, baseline, common, candidates })
-    ));
-  const resolution = input.resolutions.length
-    ? input.resolutions.find((value) => value.token === conflictToken())
-    : undefined;
-  if (resolution)
-    return { item: resolution.item, issue: null, clocks, candidates };
+  const choice = input.choice;
+  const selected = chosenCandidate(choice, input.candidates, candidates);
+  const covered = (candidate: SyncCandidate) =>
+    baseline !== undefined &&
+    clockIncludes(baseline.revision.clock, candidate.revision.clock);
+  if (choice && (choice.use === "local" || selected)) {
+    let item = local;
+    if (selected)
+      item =
+        choice.whole || covered(selected) || !selected.item
+          ? selected.item
+          : mergeSyncItems(common, local, selected.item, {
+              preferred: selected.item
+            }).item;
+    // Everything else that changed still merges; only the conflicting places follow the choice.
+    // A deletion has no places: it is either what was chosen or what was turned down.
+    if (!choice.whole && item)
+      for (const candidate of incoming)
+        if (candidate !== selected && candidate.item)
+          item = mergeSyncItems(common, item, candidate.item, {
+            preferred: item
+          }).item;
+    return { item, issue: null, clocks, candidates };
+  }
   let item = local;
   const conflicts: string[] = [];
+  const involved = new Set(incoming);
   for (const candidate of candidates) {
     // A revision already incorporated in the local baseline cannot undo later local edits.
-    if (
-      baseline &&
-      clockIncludes(baseline.revision.clock, candidate.revision.clock)
-    ) {
+    if (baseline && covered(candidate)) {
       if (
         clockIncludes(candidate.revision.clock, baseline.revision.clock) &&
         !sameSyncContent(baseline.item, candidate.item)
-      )
+      ) {
         conflicts.push("作品");
+        involved.add(candidate);
+      }
       continue;
     }
     const merged = mergeSyncItems(common, item, candidate.item);
     conflicts.push(...merged.conflicts);
     if (!merged.conflicts.length) item = merged.item;
   }
-  const deletes = local !== null && item === null;
-  const removesFiles =
-    local !== null &&
-    item !== null &&
-    Object.keys(local.files).some((path) => item?.files[path] === undefined);
-  if (!conflicts.length && !deletes && !removesFiles)
+  if (!conflicts.length && !(local !== null && item === null))
     return { item, issue: null, clocks, candidates };
-  const identity = local ?? candidates.find((entry) => entry.item)?.item;
   return {
     item: local,
     clocks,
     candidates,
-    issue: {
+    issue: syncConflict({
       key,
-      title: identity?.title ?? baseline?.revision.title ?? key,
-      token: conflictToken(),
-      reason: conflicts.length ? "conflict" : "delete",
-      ...syncIssueMessage(
-        conflicts.length ? "mergeConflict" : "deletionPending"
-      ),
-      paths: [
-        ...new Set(
-          conflicts.length
-            ? conflicts
-            : Object.keys(local?.files ?? {}).filter(
-                (path) => item?.files[path] === undefined
-              )
-        )
-      ],
       local,
       base: common,
-      versions: incoming.map((entry) => ({
-        deviceName: entry.deviceName,
-        item: entry.item,
-        clock: entry.revision.clock
-      }))
-    }
+      title: baseline?.revision.title,
+      versions: candidates.filter((candidate) => involved.has(candidate)),
+      paths: [...new Set(conflicts)]
+    })
+  };
+}
+
+/** `paths` lists where the sides disagree; an empty list means the cloud deleted the item. */
+export function syncConflict(input: {
+  key: string;
+  local: SyncItem | null;
+  base: SyncItem | null;
+  title?: string | undefined;
+  versions: SyncCandidate[];
+  paths: string[];
+}): SyncIssue {
+  const { key, local, base, versions, paths } = input;
+  const conflict = paths.length > 0;
+  return {
+    key,
+    title:
+      local?.title ??
+      versions.find((entry) => entry.item)?.item?.title ??
+      input.title ??
+      key,
+    token: "",
+    reason: conflict ? "conflict" : "delete",
+    ...syncIssueMessage(conflict ? "mergeConflict" : "deletionPending"),
+    paths,
+    local,
+    base,
+    versions: versions.map((entry) => ({
+      deviceName: entry.deviceName,
+      item: entry.item,
+      clock: entry.revision.clock
+    }))
   };
 }

@@ -108,11 +108,11 @@ test("绑定内置素材和内置技能的作品在 PC <-> 对端双向同步时
   const phone = device("phone", dav);
   const space = await connect(pc);
 
-  const pcUpload = await pc.service.sync([], true);
+  const pcUpload = await pc.service.run({ kind: "sync" });
   expect(pcUpload.issues).toEqual([]);
 
   await connect(phone, space);
-  const phoneDownload = await phone.service.sync([], true);
+  const phoneDownload = await phone.service.run({ kind: "sync" });
   expect(phoneDownload.issues).toEqual([]);
   expect(phone.workspace.get(syncKey(builtinBook))).toEqual(builtinBook);
 
@@ -125,15 +125,15 @@ test("绑定内置素材和内置技能的作品在 PC <-> 对端双向同步时
     }
   };
   phone.workspace.set(syncKey(builtinBook), edited);
-  expect((await phone.service.sync()).issues).toEqual([]);
+  expect((await phone.service.run({ kind: "sync" })).issues).toEqual([]);
 
-  const pcDownload = await pc.service.sync();
+  const pcDownload = await pc.service.run({ kind: "sync" });
   expect(pcDownload.issues).toEqual([]);
   expect(pc.workspace.get(syncKey(builtinBook))).toEqual(edited);
   expect([...pc.workspace.keys()]).toEqual([syncKey(builtinBook)]);
 });
 
-test("内置资源与用户自定义资源混合绑定时，仅检查自定义资源依赖且保留自定义资源同步与删除保护", async () => {
+test("内置资源与用户自定义资源混合绑定时，内置引用不动，已不存在的自定义引用自动去掉", async () => {
   const mixedBook = bookWithBindings({
     id: "longbook_mixed",
     title: "混合绑定长篇",
@@ -156,37 +156,26 @@ test("内置资源与用户自定义资源混合绑定时，仅检查自定义�
   const pc = device("pc", dav, [mixedBook]);
   const space = await connect(pc);
 
-  // 缺少自定义资源时仍阻断，且缺失列表只含自定义资源
-  const blocked = await pc.service.sync([], true);
-  expect(blocked.issues).toEqual([
-    expect.objectContaining({
-      key: syncKey(mixedBook),
-      reason: "unsupported",
-      paths: [syncKey(customMaterial), syncKey(customSkill)]
-    })
-  ]);
-
-  // 补齐自定义资源后正常双向同步
+  // 自定义资源齐全时双向同步
   pc.workspace.set(syncKey(customMaterial), customMaterial);
   pc.workspace.set(syncKey(customSkill), customSkill);
-  expect((await pc.service.sync()).issues).toEqual([]);
+  expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
 
   const phone = device("phone", dav);
   await connect(phone, space);
-  expect((await phone.service.sync([], true)).issues).toEqual([]);
+  expect((await phone.service.run({ kind: "sync" })).issues).toEqual([]);
   expect([...phone.workspace.keys()].sort()).toEqual(
     [syncKey(mixedBook), syncKey(customMaterial), syncKey(customSkill)].sort()
   );
 
-  // 删除自定义素材库时仍受作品引用保护
+  // 删除自定义素材库后，作品只去掉这一条引用
   pc.workspace.delete(syncKey(customMaterial));
-  const deleteBlocked = await pc.service.sync();
-  expect(deleteBlocked.issues).toEqual([
-    expect.objectContaining({
-      key: syncKey(customMaterial),
-      reason: "unsupported"
-    })
-  ]);
+  expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
+  const after = pc.workspace.get(syncKey(mixedBook))!;
+  expect(syncDependencies(after)).toEqual([syncKey(customSkill)]);
+  expect(after.files["deepwrite.json"]).toContain(
+    BUILTIN_MATERIAL_BASIC_LONG_NAMING_ID
+  );
 });
 
 test("远端意外包含内置资料库或分组实体时，PC 端通过 supportsItem 跳过而不阻断同步和初始化", async () => {
@@ -224,7 +213,7 @@ test("远端意外包含内置资料库或分组实体时，PC 端通过 support
     normalBook
   ]);
   const space = await connect(legacyRemote);
-  expect((await legacyRemote.service.sync([], true)).issues).toEqual([]);
+  expect((await legacyRemote.service.run({ kind: "sync" })).issues).toEqual([]);
 
   const pc = device("pc", dav);
   pc.options.workspace.supportsItem = (entry) =>
@@ -239,72 +228,10 @@ test("远端意外包含内置资料库或分组实体时，PC 端通过 support
     }
   };
   await connect(pc, space);
-  const synced = await pc.service.sync([], true);
+  const synced = await pc.service.run({ kind: "sync" });
   expect(synced.issues).toEqual([]);
   expect([...pc.workspace.keys()]).toEqual([syncKey(normalBook)]);
-  expect((await pc.service.sync()).issues).toEqual([]);
-});
-
-test("PC 端从远端初始化本机时，允许作品绑定内置资源并跳过远端残留的内置实体", async () => {
-  const builtinBook = bookWithBindings({
-    id: "longbook_init_builtin",
-    title: "初始化内置资源长篇",
-    materials: {
-      character: [BUILTIN_MATERIAL_BASIC_LONG_NAMING_ID, customMaterial.id],
-      plot: [BUILTIN_MATERIAL_BASIC_LONG_PLOT_ID],
-      draft: [BUILTIN_MATERIAL_BASIC_LONG_DRAFT_ID]
-    },
-    skills: {
-      general: [BUILTIN_SKILL_BASIC_LONG_TEAM_OPS_ID]
-    }
-  });
-  const builtinSkillEntity: SyncItem = {
-    id: BUILTIN_SKILL_BASIC_LONG_TEAM_OPS_ID,
-    kind: "skill-library",
-    title: "基础长篇团队操作技能库",
-    files: {
-      "deepwrite.json": JSON.stringify({
-        id: BUILTIN_SKILL_BASIC_LONG_TEAM_OPS_ID,
-        kind: "deepwrite.skill-library",
-        title: "基础长篇团队操作技能库"
-      })
-    }
-  };
-
-  const dav = new MemoryDav();
-  const remotePhone = device("phone", dav, [
-    builtinBook,
-    customMaterial,
-    builtinSkillEntity
-  ]);
-  const space = await connect(remotePhone);
-  expect((await remotePhone.service.sync([], true)).issues).toEqual([]);
-
-  const pc = device("pc", dav);
-  pc.options.workspace.supportsItem = (entry) =>
-    entry.id !== BUILTIN_SKILL_BASIC_LONG_TEAM_OPS_ID;
-  pc.options.workspace.initialization = {
-    inspect: async () => ({
-      fingerprint: "fp_empty",
-      itemCount: pc.workspace.size
-    }),
-    replace: async (items, nextMetadata) => {
-      pc.workspace.clear();
-      for (const entry of items) pc.workspace.set(syncKey(entry), entry);
-      await pc.options.metadata.write(nextMetadata);
-    }
-  };
-  await connect(pc, space);
-  const preview = await pc.service.previewInitialization(
-    remotePhone.metadata()!.deviceId
-  );
-  expect(preview.itemCount).toBe(2);
-  expect(preview.skippedUnsupportedCount).toBe(1);
-  await pc.service.initializeFromRemote(preview.token);
-  expect([...pc.workspace.keys()].sort()).toEqual(
-    [syncKey(builtinBook), syncKey(customMaterial)].sort()
-  );
-  expect((await pc.service.sync()).issues).toEqual([]);
+  expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
 });
 
 test("an upgraded device preserves the existing built-in revision while publishing a real library deletion", async () => {
@@ -317,16 +244,16 @@ test("an upgraded device preserves the existing built-in revision while publishi
   const dav = new MemoryDav();
   const pc = device("pc", dav, [builtin, customMaterial]);
   const space = await connect(pc);
-  expect((await pc.service.sync([], true)).issues).toEqual([]);
+  expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
   const previous = pc.metadata()!.published!.items[builtinKey]!;
   expect(previous.files).not.toBeNull();
   const legacy = device("legacy", dav);
   await connect(legacy, space);
-  expect((await legacy.service.sync([], true)).issues).toEqual([]);
+  expect((await legacy.service.run({ kind: "sync" })).issues).toEqual([]);
 
   pc.options.workspace.supportsItem = (entity) => !isBuiltinSyncItem(entity);
   pc.workspace.clear();
-  expect((await pc.service.sync()).issues).toEqual([]);
+  expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
   expect(pc.metadata()!.baselines[builtinKey]).toEqual({
     revision: previous,
     item: null
@@ -334,44 +261,11 @@ test("an upgraded device preserves the existing built-in revision while publishi
   expect(pc.metadata()!.published!.items[builtinKey]).toEqual(previous);
   expect(pc.metadata()!.published!.items[customKey]!.files).toBeNull();
 
-  expect((await pc.service.sync()).issues).toEqual([]);
+  expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
   expect(
-    (await legacy.service.sync()).issues.map((issue) => issue.key)
+    (await legacy.service.run({ kind: "sync" })).issues.map(
+      (issue) => issue.key
+    )
   ).toEqual([customKey]);
   expect(legacy.workspace.get(builtinKey)).toEqual(builtin);
-});
-
-test("initialization from a peer without the legacy built-in retains our published version", async () => {
-  const builtin = {
-    ...customMaterial,
-    id: BUILTIN_MATERIAL_BASIC_LONG_NAMING_ID
-  };
-  const dav = new MemoryDav();
-  const peer = device("peer", dav, [item()]);
-  const space = await connect(peer);
-  expect((await peer.service.sync([], true)).issues).toEqual([]);
-  const pc = device("pc", dav, [builtin]);
-  await connect(pc, space);
-  expect((await pc.service.sync([], true)).issues).toEqual([]);
-  const key = syncKey(builtin);
-  const original = pc.metadata()!.published!.items[key]!;
-  pc.options.workspace.supportsItem = (entry) => !isBuiltinSyncItem(entry);
-  pc.workspace.delete(key);
-  pc.options.workspace.initialization = {
-    inspect: async () => ({
-      fingerprint: "fixture",
-      itemCount: pc.workspace.size
-    }),
-    replace: async (_items, metadata) => pc.options.metadata.write(metadata)
-  };
-  const preview = await pc.service.previewInitialization(
-    peer.metadata()!.deviceId
-  );
-  await pc.service.initializeFromRemote(preview.token);
-  expect(pc.metadata()!.baselines[key]).toEqual({
-    revision: original,
-    item: null
-  });
-  expect((await pc.service.sync()).issues).toEqual([]);
-  expect(pc.metadata()!.published!.items[key]).toEqual(original);
 });

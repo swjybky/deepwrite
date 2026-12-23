@@ -1,7 +1,9 @@
 import { DeviceSyncService } from "./service";
 import {
   sameSyncContent,
+  SyncLocalStore,
   syncKey,
+  type SyncExit,
   type SyncItem,
   type SyncMetadata,
   type SyncTransport,
@@ -63,9 +65,30 @@ export function device(name: string, dav: MemoryDav, initial: SyncItem[] = []) {
   let secret: string | null = null;
   let counter = 0;
   const workspace = new Map(initial.map((value) => [syncKey(value), value]));
+  const hash = (value: string) =>
+    createHash("sha256").update(value).digest("hex");
+  /** Files this version keeps beside the sync state. */
+  const localFiles = new Map<string, string>();
+  const unreadable = new Map<string, string>();
   const options: SyncServiceOptions = {
+    local: new SyncLocalStore(
+      {
+        read: async (name) => localFiles.get(name) ?? null,
+        write: async (name, content) => {
+          localFiles.set(name, content);
+        },
+        remove: async (name) => {
+          localFiles.delete(name);
+        }
+      },
+      {
+        seal: async (content) => Buffer.from(content).toString("base64"),
+        open: async (sealed) => Buffer.from(sealed, "base64").toString()
+      },
+      hash
+    ),
     runtime: {
-      hash: (value) => createHash("sha256").update(value).digest("hex"),
+      hash,
       id: () => `${name}_${++counter}`,
       now: () => "2026-09-08T01:00:00.000Z"
     },
@@ -87,10 +110,21 @@ export function device(name: string, dav: MemoryDav, initial: SyncItem[] = []) {
       }
     },
     workspace: {
-      list: async () => ({ items: [...workspace.values()], issues: [] }),
+      list: async () => ({
+        items: [...workspace.values()],
+        issues: [...unreadable].map(([key, title]) => ({
+          key,
+          title,
+          message: "此作品目录不可读或结构不兼容，本次不参与同步。"
+        }))
+      }),
       validate: async () => {},
       recover: async () => {},
-      apply: async (key, expected, next) => {
+      apply: async (key, expected, next, applyOptions) => {
+        if (unreadable.has(key)) {
+          if (!applyOptions?.replaceUnreadable) throw new Error("unreadable");
+          unreadable.delete(key);
+        }
         if (!sameSyncContent(expected, workspace.get(key) ?? null))
           throw new Error("stale");
         if (next) workspace.set(key, structuredClone(next));
@@ -100,7 +134,28 @@ export function device(name: string, dav: MemoryDav, initial: SyncItem[] = []) {
     transport: () => dav
   };
   const service = new DeviceSyncService(options);
-  return { service, workspace, options, metadata: () => metadata };
+  return {
+    service,
+    workspace,
+    options,
+    localFiles,
+    /** Works whose folder cannot be read; they are missing from `workspace`. */
+    unreadable,
+    metadata: () => metadata
+  };
+}
+/** Leaves the listed problem of an item through the exit of that kind. */
+export async function leave(
+  client: ReturnType<typeof device>,
+  key: string,
+  kind: SyncExit["kind"]
+) {
+  const problem = (await client.service.status()).problems.find(
+    (entry) => entry.key === key
+  );
+  const exit = problem?.exits.find((entry) => entry.kind === kind);
+  if (!exit) throw new Error(`${key} offers no ${kind}`);
+  return client.service.run({ kind: "resolve", key, exit });
 }
 export async function connect(
   client: ReturnType<typeof device>,

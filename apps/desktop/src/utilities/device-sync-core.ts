@@ -1,10 +1,7 @@
 import { join } from "node:path";
 import { DwPresetStore } from "./dw-preset/store";
 import { inspectDesktopInitialization } from "./device-sync-initialization-inspection";
-import {
-  recoverDesktopInitialization,
-  replaceDesktopInitialization
-} from "./device-sync-initialization";
+import { recoverDesktopInitialization } from "./device-sync-initialization";
 import {
   DeviceSyncInventorySchema,
   isAgentSyncItem,
@@ -188,20 +185,13 @@ export function withDeviceSyncCommands(
       try {
         await runRecovery(false);
         const input = command.payload;
-        if (
-          input.operation === "replace-initialization" ||
-          input.operation === "recover" ||
-          input.operation === "apply"
-        ) {
+        if (input.operation === "recover" || input.operation === "apply") {
           recoveryNeeded = true;
         }
         let payload: unknown = {};
         switch (input.operation) {
           case "inspect-initialization":
             payload = await inspectDesktopInitialization(userDataPath);
-            break;
-          case "replace-initialization":
-            await replaceDesktopInitialization(userDataPath, input);
             break;
           case "list": {
             const inventory = DeviceSyncInventorySchema.parse(
@@ -243,7 +233,8 @@ export function withDeviceSyncCommands(
               input.key,
               input.expected,
               input.next,
-              input.workspaceDirectory
+              input.workspaceDirectory,
+              { replaceUnreadable: input.replaceUnreadable }
             );
             break;
         }

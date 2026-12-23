@@ -21,8 +21,7 @@ export default {
   skillMarketplace: "Skill marketplace",
   agentTeamMarketplace: "Agent team marketplace",
   deviceSync: "Device sync",
-  continueWritingUsingYourOwnCloudDrive:
-    "Continue writing using your own cloud drive",
+  continueOnAnotherDevice: "Keep writing on computer and phone",
   cloudBackup: "Cloud backup",
   backUpTheWorkspaceAndReferences: "Back up the workspace and references",
   aITextDetection: "AI text detection",

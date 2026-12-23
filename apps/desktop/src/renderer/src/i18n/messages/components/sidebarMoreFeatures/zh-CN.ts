@@ -16,7 +16,7 @@ export default {
   skillMarketplace: "技能广场",
   agentTeamMarketplace: "团队广场",
   deviceSync: "双端同步",
-  continueWritingUsingYourOwnCloudDrive: "使用自己的网盘接续写作",
+  continueOnAnotherDevice: "电脑和手机接着写",
   cloudBackup: "云端备份",
   backUpTheWorkspaceAndReferences: "备份创作空间和资料",
   aITextDetection: "朱雀检测",

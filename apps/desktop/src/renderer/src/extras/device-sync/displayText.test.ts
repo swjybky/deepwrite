@@ -5,12 +5,7 @@ import {
   syncProgressTitle
 } from "../../../../localization/sync-display-text";
 import { setAppLanguage } from "../../i18n";
-import {
-  syncIssueText,
-  syncIssueTitle,
-  syncProgressText,
-  syncText
-} from "./displayText";
+import { syncIssueText, syncProgressText, syncText } from "./displayText";
 
 afterEach(() => setAppLanguage("zh-CN", "zh-CN"));
 
@@ -49,7 +44,6 @@ describe("sync status language across IPC", () => {
       )
     );
     setAppLanguage("en-US", "en-US");
-    expect(syncIssueTitle(issue)).toBe("自定义名称");
     expect(syncIssueText(issue)).toContain("still referenced by 「我的小说」");
     expect(syncIssueText(issue)).toContain("confirm deletion");
   });

@@ -10,6 +10,7 @@ import {
   type SyncServiceOptions
 } from "@deepwrite/contracts";
 import { SyncRemote } from "./remote";
+import { moveToSpace } from "./spaces";
 
 export function credentialProviderFor(
   config: SyncConfig | null | undefined
@@ -139,30 +140,17 @@ export async function connectSync(
   const spaces = await remote.spaces();
   signal?.throwIfAborted();
   const previousPassword = await options.credentials.get("webdav");
-  const sameSpace =
-    prevWebdav &&
-    prevWebdav.endpoint === config.endpoint &&
-    prevWebdav.username === config.username &&
-    prevWebdav.directory === config.directory &&
-    prevWebdav.spaceId === config.spaceId;
   await options.credentials.set(credential, "webdav");
   try {
-    await options.metadata.write({
-      ...metadata,
-      config,
-      ...(sameSpace
-        ? {}
-        : {
-            baselines: {},
-            ancestors: {},
-            published: null,
-            firstSyncConfirmed: false,
-            lastSuccessAt: null,
-            devices: [],
-            pendingIssues: [],
-            lastCheckedAt: null
-          })
-    });
+    // A space belongs to the folder it was found in; pointing at another folder leaves it behind.
+    const known =
+      (sameAccount && prevWebdav.directory === config.directory) ||
+      spaces.some((space) => space.id === config.spaceId);
+    await moveToSpace(
+      options,
+      metadata,
+      known ? config : { ...config, spaceId: null }
+    );
   } catch (error) {
     if (previousPassword)
       await options.credentials.set(previousPassword, "webdav");

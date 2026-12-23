@@ -780,9 +780,11 @@ const taskNotifier = createTaskNotifier({
     )
 });
 
-function broadcastEvent(event: SystemEventEnvelope): void {
-  if (event.type === "externalControl.resource_changed")
+function broadcastEvent(event: SystemEventEnvelope, synced = false): void {
+  if (event.type === "externalControl.resource_changed") {
     virtualDirectory?.reconcile();
+    if (!synced) deviceSyncService?.notifyLocalChange();
+  }
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
       window.webContents.send(IPC_EVENT_CHANNEL, event);
@@ -907,6 +909,13 @@ const gracefulShutdown = createGracefulShutdown({
   },
   shutdownUtilities: async (installUpdate) => {
     shutdownDiagnostics.write("cleanup.begin");
+    // Needs Core, so it comes before the workers stop.
+    await runShutdownStep(
+      "device-sync-flush",
+      8_000,
+      () => deviceSyncService?.flush(),
+      logShutdownStep
+    );
     supervisor.beginShutdown();
     officialAgentDebouncedSync.cancel();
     const cleanup = Promise.all([
@@ -1821,11 +1830,13 @@ function handleCommandChannel(channel: string, route: CommandRoute): void {
       raw &&
       typeof raw === "object" &&
       "type" in raw &&
-      /^(?:catalog|long|mystery|agentTeams|dwPreset|generalSettings)\.(?:save|create|update|delete|remove|write|set|apply|mutate|restore|duplicate|rename|move|import|open|unregister)/u.test(
+      /^(?:catalog|long|mystery|agentTeams|dwPreset|generalSettings)\.(?:save|create|update|delete|remove|write|set|apply|mutate|commit|resolve|reorder|install|restore|duplicate|rename|move|import|open|unregister)/u.test(
         String(raw.type)
       )
-    )
+    ) {
       virtualDirectory?.reconcile();
+      deviceSyncService?.notifyLocalChange();
+    }
     return result;
   });
 }
@@ -4092,6 +4103,15 @@ if (!hasSingleInstanceLock) {
         appVersion: app.getVersion(),
         command: (command) => supervisor.requestCommand("core", command, 0),
         busy: () => activeRuns.size > 0,
+        resourceChanged: (change) =>
+          broadcastEvent(
+            SystemEventEnvelopeSchema.parse(
+              createEnvelope("externalControl.resource_changed", change, {
+                id: createId("evt_device_sync")
+              })
+            ),
+            true
+          ),
         log: desktopStartup.log,
         cloudBackupWorkerPath: fileURLToPath(
           new URL("./extras/cloud-backup/worker-entry.js", import.meta.url)

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AUTO_SYNC_INTERVAL_MS,
+  AUTO_SYNC_LAUNCH_MS,
+  AUTO_SYNC_PAUSE_MS,
   OfficialAutoSyncScheduler
 } from "./official-auto-sync";
 
@@ -13,27 +15,46 @@ describe("OfficialAutoSyncScheduler", () => {
     vi.useRealTimers();
   });
 
-  it("skips when peer offline and never runs sync", async () => {
+  it("looks for changes after launch, again after writing pauses, and every 30 minutes", async () => {
     const runAutoSync = vi.fn(async () => "completed" as const);
     const scheduler = new OfficialAutoSyncScheduler({
       random: () => 0,
-      getContext: () => ({
-        enabled: true,
-        isOfficial: true,
-        firstSyncConfirmed: true,
-        hasConflict: false,
-        onlinePeerCount: 0,
-        localAgentRunning: false,
-        remoteAgentRunning: false,
-        hasPendingChanges: async () => true,
-        runAutoSync
-      })
+      getContext: () =>
+        context({ hasPendingChanges: async () => true, runAutoSync })
     });
     scheduler.start();
+    await vi.advanceTimersByTimeAsync(AUTO_SYNC_LAUNCH_MS);
+    expect(runAutoSync).toHaveBeenCalledTimes(1);
+
+    // Every save pushes the moment back; only the pause counts.
+    for (let index = 0; index < 5; index++) {
+      scheduler.notifyLocalChange();
+      await vi.advanceTimersByTimeAsync(AUTO_SYNC_PAUSE_MS / 2);
+    }
+    expect(runAutoSync).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(AUTO_SYNC_PAUSE_MS / 2);
+    expect(runAutoSync).toHaveBeenCalledTimes(2);
+
     await vi.advanceTimersByTimeAsync(AUTO_SYNC_INTERVAL_MS);
+    expect(runAutoSync).toHaveBeenCalledTimes(3);
+    scheduler.dispose();
+  });
+
+  it("sends what is still waiting when the app closes, and only then", async () => {
+    const runAutoSync = vi.fn(async () => "completed" as const);
+    let enabled = true;
+    const scheduler = new OfficialAutoSyncScheduler({
+      getContext: () => context({ enabled, runAutoSync })
+    });
+    await scheduler.flush();
     expect(runAutoSync).not.toHaveBeenCalled();
-    expect(scheduler.status().state).toBe("waiting_peer_online");
-    expect(scheduler.status().lastSkipReason).toBe("peer-offline");
+    scheduler.notifyLocalChange();
+    enabled = false;
+    await scheduler.flush();
+    expect(runAutoSync).not.toHaveBeenCalled();
+    enabled = true;
+    await scheduler.flush();
+    expect(runAutoSync).toHaveBeenCalledWith({ noPushBack: true });
     scheduler.dispose();
   });
 
@@ -52,10 +73,7 @@ describe("OfficialAutoSyncScheduler", () => {
       random: () => 0,
       getContext: () => ({
         enabled: true,
-        isOfficial: true,
         firstSyncConfirmed: true,
-        hasConflict: false,
-        onlinePeerCount: 1,
         localAgentRunning: false,
         remoteAgentRunning: false,
         hasPendingChanges: async () => false,
@@ -83,10 +101,7 @@ describe("OfficialAutoSyncScheduler", () => {
       settleMs: 3000,
       getContext: () => ({
         enabled: true,
-        isOfficial: true,
         firstSyncConfirmed: true,
-        hasConflict: false,
-        onlinePeerCount: 1,
         localAgentRunning: localBusy,
         remoteAgentRunning: false,
         hasPendingChanges: async () => true,
@@ -112,19 +127,15 @@ describe("OfficialAutoSyncScheduler", () => {
     scheduler.dispose();
   });
 
-  it("waits for remote agent idle and pauses on conflict", async () => {
+  it("waits for remote agent idle", async () => {
     let remoteBusy = true;
-    let hasConflict = false;
-    const runAutoSync = vi.fn(async () => "conflict" as const);
+    const runAutoSync = vi.fn(async () => "completed" as const);
     const scheduler = new OfficialAutoSyncScheduler({
       random: () => 0,
       settleMs: 1000,
       getContext: () => ({
         enabled: true,
-        isOfficial: true,
         firstSyncConfirmed: true,
-        hasConflict,
-        onlinePeerCount: 1,
         localAgentRunning: false,
         remoteAgentRunning: remoteBusy,
         hasPendingChanges: async () => true,
@@ -140,21 +151,14 @@ describe("OfficialAutoSyncScheduler", () => {
     scheduler.notifyRemoteAgentIdle();
     await vi.advanceTimersByTimeAsync(1100);
     expect(runAutoSync).toHaveBeenCalledTimes(1);
-    expect(scheduler.status().state).toBe("paused_conflict");
-
-    hasConflict = true;
-    await vi.advanceTimersByTimeAsync(AUTO_SYNC_INTERVAL_MS);
-    expect(runAutoSync).toHaveBeenCalledTimes(1);
+    expect(scheduler.status().state).toBe("scheduled");
     scheduler.dispose();
   });
 
   function context(overrides: Record<string, unknown> = {}) {
     return {
       enabled: true,
-      isOfficial: true,
       firstSyncConfirmed: true,
-      hasConflict: false,
-      onlinePeerCount: 1,
       localAgentRunning: false,
       remoteAgentRunning: false,
       hasPendingChanges: async () => false,

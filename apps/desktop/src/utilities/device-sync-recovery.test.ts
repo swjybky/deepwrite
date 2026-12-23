@@ -180,10 +180,10 @@ it("同步服务遇到旧失败记录后释放运行状态，下一次双端同�
   const dav = new MemoryDav();
   const sender = desktopSyncTestClient("sender", dav, f);
   const space = await connect(sender);
-  await sender.service.sync([], true);
+  await sender.service.run({ kind: "sync" });
   const peer = await desktopSyncTestPeer(join(f.root, "receiver"), dav);
   await connect(peer.client, space);
-  await peer.client.service.sync([], true);
+  await peer.client.service.run({ kind: "sync" });
   const item = (await desktopSyncInventory(peer.userDataPath)).items[0]!;
   const projectDirectory = (await syncRegistrations(peer.userDataPath))[0]!
     .root;
@@ -195,8 +195,12 @@ it("同步服务遇到旧失败记录后释放运行状态，下一次双端同�
     },
     inconsistent(item)
   );
-  await expect(peer.client.service.sync()).rejects.toThrow("恢复计划已暂停");
-  expect((await peer.client.service.sync()).progress.phase).toBe("complete");
+  await expect(peer.client.service.run({ kind: "sync" })).rejects.toThrow(
+    "恢复计划已暂停"
+  );
+  expect((await peer.client.service.run({ kind: "sync" })).progress.phase).toBe(
+    "complete"
+  );
   await expect(peer.longs.catalog.open(item.id)).resolves.toHaveProperty(
     "book.id",
     item.id

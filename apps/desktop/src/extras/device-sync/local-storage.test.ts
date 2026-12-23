@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,7 +26,8 @@ vi.mock("electron", () => ({
   }
 }));
 
-const { DesktopSyncMetadataStore } = await import("./local-storage");
+const { createDesktopSyncLocalStore, DesktopSyncMetadataStore } =
+  await import("./local-storage");
 
 const KEY = "sk-sync-test-only-0123456789";
 const NOW = "2026-09-08T01:00:00.000Z";
@@ -100,22 +101,6 @@ describe("DesktopSyncMetadataStore", () => {
     expect(await store.read()).toEqual(metadata());
   });
 
-  it("seals a copy for writers that store sync state themselves, and refuses when secure storage is unavailable", async () => {
-    const { root, store } = await createStore();
-    const sealed = await store.seal(metadata());
-    expect(JSON.stringify(sealed)).not.toContain(KEY);
-    expect(JSON.stringify(sealed)).toContain("sealed:v1:");
-    // Writing an already sealed copy keeps it sealed and readable.
-    await store.write(sealed);
-    expect(
-      await readFile(join(root, "device-sync.json"), "utf8")
-    ).not.toContain(KEY);
-    expect(await store.read()).toEqual(metadata());
-
-    storage.available = false;
-    await expect(store.seal(metadata())).rejects.toThrow("安全存储");
-  });
-
   it("refuses to write a key as plaintext when secure storage is unavailable", async () => {
     const { root, store } = await createStore();
     storage.available = false;
@@ -184,5 +169,52 @@ describe("DesktopSyncMetadataStore", () => {
     const plain: SyncMetadata = { ...metadata(), baselines: {} };
     await writeFile(join(root, "device-sync.json"), JSON.stringify(plain));
     expect(await store.read()).toEqual(plain);
+  });
+});
+
+describe("local sync store on disk", () => {
+  it("keeps five versions per item with their keys sealed, and survives a restart", async () => {
+    const root = await mkdtemp(join(tmpdir(), "deepwrite-sync-local-"));
+    roots.push(root);
+    const open = () => createDesktopSyncLocalStore(root, (value) => value);
+    const item = metadata().baselines["model-config:model_writer"]!.item!;
+    const store = open();
+    for (let index = 1; index <= 7; index++)
+      await store.keep(
+        {
+          id: `version_${index}`,
+          key: "model-config:model_writer",
+          title: item.title,
+          at: NOW,
+          reason: "before-sync"
+        },
+        { ...item, title: `第 ${index} 版` }
+      );
+
+    const files = await readdir(join(root, "device-sync-history"));
+    expect(files.sort()).toEqual([
+      "index.json",
+      ...[3, 4, 5, 6, 7].map((index) => `version_${index}.json`)
+    ]);
+    for (const name of files)
+      expect(
+        await readFile(join(root, "device-sync-history", name), "utf8")
+      ).not.toContain(KEY);
+    expect((await open().versions()).map(({ id }) => id)).toEqual(
+      [7, 6, 5, 4, 3].map((index) => `version_${index}`)
+    );
+    expect(await open().version("version_3")).toEqual({
+      ...item,
+      title: "第 3 版"
+    });
+  });
+
+  it("starts over when its files are damaged instead of stopping sync", async () => {
+    const root = await mkdtemp(join(tmpdir(), "deepwrite-sync-local-"));
+    roots.push(root);
+    await writeFile(join(root, "device-sync-local.json"), "{damaged");
+    const store = createDesktopSyncLocalStore(root, (value) => value);
+    expect((await store.state()).ignoredDevices).toEqual([]);
+    expect(await store.versions()).toEqual([]);
   });
 });

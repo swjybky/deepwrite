@@ -34,9 +34,13 @@ function status(excludedKeys: string[] = []): SyncStatus {
       kind: "book" as const,
       included: !excludedKeys.includes(key),
       dirty: false,
-      remoteDirty: false
+      remoteDirty: false,
+      remoteDevice: null,
+      remoteAt: null
     })),
     issues: [],
+    problems: [],
+    otherSpaces: [],
     devices: [],
     history: []
   };

@@ -147,11 +147,13 @@ it("大体量同步期间可以轮询并取消，结束后可重新同步", asyn
     poll = client.service.status();
     client.service.cancel();
   });
-  expect((await client.service.sync([], true)).progress.phase).toBe(
+  expect((await client.service.run({ kind: "sync" })).progress.phase).toBe(
     "cancelled"
   );
   expect(poll).toBeDefined();
   await poll;
   expect(client.metadata()?.published).toBeNull();
-  expect((await client.service.sync([], true)).progress.phase).toBe("complete");
+  expect((await client.service.run({ kind: "sync" })).progress.phase).toBe(
+    "complete"
+  );
 });

@@ -111,6 +111,7 @@ export class DesktopSyncWorkspace {
         if (!previousMatches) await this.pauseChangedIntent(identity, current);
         await commitDeviceSyncFiles(intent.root, current, intent.item);
       }
+      if (intent.replaces) await this.unregister(identity, intent.replaces);
       await this.register(intent.root, intent.item);
     } else if (intent.removal) {
       assertDeviceSyncRecoveryPath(this.userDataPath, intent.removal);
@@ -138,19 +139,7 @@ export class DesktopSyncWorkspace {
         });
         await rename(intent.root, intent.removal);
       }
-      if (identity.kind === "long-book")
-        await this.long.unregister({ bookId: identity.id });
-      else {
-        const domain =
-          identity.kind === "material-library"
-            ? "material"
-            : identity.kind === "skill-library"
-              ? "skill"
-              : identity.kind;
-        await (
-          await this.catalog()
-        ).unregisterProject({ projectId: identity.id, domain });
-      }
+      await this.unregister(identity);
     }
   }
   private async pauseChangedIntent(
@@ -163,6 +152,29 @@ export class DesktopSyncWorkspace {
     validateDesktopSyncItem({ ...identity, title: manifest.title, files });
     throw new Error("正文已发生新修改，请重新同步。");
   }
+  /** Forgets where the item lives, or only that it lives at `root`. */
+  private async unregister(
+    { id, kind }: ProjectSyncItem,
+    root?: string
+  ): Promise<void> {
+    if (
+      root &&
+      !(await syncRegistrations(this.userDataPath)).some(
+        (entry) => entry.kind === kind && entry.id === id && entry.root === root
+      )
+    )
+      return;
+    if (kind === "long-book") await this.long.unregister({ bookId: id });
+    else {
+      const domain =
+        kind === "material-library"
+          ? "material"
+          : kind === "skill-library"
+            ? "skill"
+            : kind;
+      await (await this.catalog()).unregisterProject({ projectId: id, domain });
+    }
+  }
   private async register(root: string, item: ProjectSyncItem): Promise<void> {
     if (item.kind === "long-book") await this.long.openAtPath(root);
     else await (await this.catalog()).openCatalogProject(root, item.kind);
@@ -171,7 +183,8 @@ export class DesktopSyncWorkspace {
     key: string,
     expected: SyncItem | null,
     next: SyncItem | null,
-    workspaceDirectory: string
+    workspaceDirectory: string,
+    options: { replaceUnreadable?: boolean | undefined } = {}
   ): Promise<void> {
     await this.recover();
     if (next) {
@@ -186,7 +199,12 @@ export class DesktopSyncWorkspace {
           (item) => syncKey(item) === key
         ) ?? null)
       : null;
-    if (registration && !local) throw new Error("本机作品不可读，已停止同步。");
+    const replaces =
+      registration && !local && next && options.replaceUnreadable
+        ? registration.root
+        : undefined;
+    if (registration && !local && !replaces)
+      throw new Error("本机作品不可读，已停止同步。");
     if (!sameSyncContent(local, expected))
       throw new Error("正文已发生新修改，请重新同步。");
     // Fail before publishing an intent that can never fit a project transaction.
@@ -198,7 +216,7 @@ export class DesktopSyncWorkspace {
       throw new Error("请先选择本机工作目录。");
     // New folders are named by title like locally created projects.
     const root =
-      registration?.root ??
+      (replaces ? undefined : registration?.root) ??
       (await availableProjectDirectory(
         join(workspaceDirectory, syncProjectParentFolder(identity.kind)),
         identity.title
@@ -214,7 +232,8 @@ export class DesktopSyncWorkspace {
         root,
         item: next,
         previous: local,
-        removal
+        removal,
+        ...(replaces ? { replaces } : {})
       })
     );
     await this.recover();

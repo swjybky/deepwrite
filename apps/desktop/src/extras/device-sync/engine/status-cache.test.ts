@@ -8,7 +8,7 @@ async function connected() {
     item("正文二", "book_two")
   ]);
   await connect(pc);
-  await pc.service.sync([], true);
+  await pc.service.run({ kind: "sync" });
   const scan = pc.options.workspace.list;
   const list = vi.spyOn(pc.options.workspace, "list");
   return { dav, pc, list, scan };
@@ -52,7 +52,7 @@ test("polls during a running sync reuse the last status with live progress", asy
   };
   list.mockClear();
 
-  const syncing = pc.service.sync();
+  const syncing = pc.service.run({ kind: "sync" });
   await reached.opened;
   const scans = list.mock.calls.length;
   const polls = await Promise.all([pc.service.status(), pc.service.status()]);
@@ -105,4 +105,40 @@ test("concurrent status reads share one scan, and an older read cannot undo a ne
   ).toBe(false);
   paused.open();
   await checking;
+});
+
+test("what the user asks for waits for a background check or automatic sync instead of failing", async () => {
+  const { pc, dav } = await connected();
+  await pc.service.run({ kind: "sync" });
+  for (const start of [() => pc.service.check(), () => pc.service.syncAuto()]) {
+    const paused = gate();
+    const reached = gate();
+    const read = dav.get.bind(dav);
+    dav.get = async (path) => {
+      reached.open();
+      await paused.opened;
+      return read(path);
+    };
+    const background = start();
+    await reached.opened;
+    const asked = pc.service.run({ kind: "sync" });
+    paused.open();
+    await background;
+    expect((await asked).progress.phase).toBe("complete");
+  }
+
+  const paused = gate();
+  const reached = gate();
+  dav.beforePut = async () => {
+    reached.open();
+    await paused.opened;
+  };
+  pc.workspace.set("book:book_one", item("改过\n", "book_one"));
+  const first = pc.service.run({ kind: "sync" });
+  await reached.opened;
+  await expect(pc.service.run({ kind: "sync" })).rejects.toThrow(
+    "同步正在进行"
+  );
+  paused.open();
+  await first;
 });
