@@ -93,6 +93,35 @@ describe("subagent diagnostic journal", () => {
     }
   });
 
+  it("persists tool names, results and error codes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "call-journal-tools-"));
+    const tools = {
+      errorCode: "http_400",
+      errorMessage: "bad request",
+      toolCalls: [
+        { name: "submit_chapter_reading", errorCode: "invalid_json" }
+      ],
+      toolResults: [
+        {
+          name: "submit_chapter_reading",
+          status: "error",
+          errorCode: "invalid_arguments",
+          errorMessage: "items: missing"
+        }
+      ]
+    };
+    try {
+      await appendSubagentCallJournal(dir, makeCallEvent("error", 1, tools));
+      const saved = readFileSync(
+        join(dir, "subagent-model-calls.jsonl"),
+        "utf8"
+      );
+      expect(JSON.parse(saved).call).toMatchObject(tools);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("evicts oldest running entries before dropping terminal records when queue is bounded", async () => {
     const dir = mkdtempSync(join(tmpdir(), "call-journal-bounded-"));
     try {

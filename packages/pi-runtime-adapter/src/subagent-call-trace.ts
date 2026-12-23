@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { StreamFn } from "@earendil-works/pi-agent-core";
+import { getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";
 import type {
   ModelCallInputSummary,
   SubagentActivity
@@ -7,6 +8,11 @@ import type {
 import { jsonClone } from "@deepwrite/shared";
 import { observeAssistantStream } from "./tool-stream";
 import { normalizeUsage } from "./usage";
+import {
+  describeModelError,
+  describeToolCalls,
+  describeToolResults
+} from "./subagent-call-diagnostics";
 
 type Activity = Extract<SubagentActivity, { type: "model_call" }>;
 
@@ -25,19 +31,14 @@ const PROVIDER_INPUT_KEYS = [
   "tool_choice"
 ] as const;
 
+/** PI carries the system prompt and tools inside the transcript. */
 function buildInputSummary(
   context: Parameters<StreamFn>[1]
 ): ModelCallInputSummary {
-  const systemPrompt =
-    "systemPrompt" in context && typeof context.systemPrompt === "string"
-      ? context.systemPrompt
-      : "";
-  const tools =
-    "tools" in context && Array.isArray(context.tools) ? context.tools : [];
   return {
-    systemPromptChars: systemPrompt.length,
+    systemPromptChars: getCurrentSystemPrompt(context.messages)?.length ?? 0,
     messageCount: context.messages.length,
-    toolCount: tools.length
+    toolCount: getCurrentTools(context.messages).length
   };
 }
 
@@ -80,11 +81,12 @@ export function traceSubagentStream(
     let inputSummary = buildInputSummary(context);
     const snapshot = captureSnapshot
       ? (jsonClone({
-          systemPrompt: "systemPrompt" in context ? context.systemPrompt : "",
+          systemPrompt: getCurrentSystemPrompt(context.messages) ?? "",
           messages: context.messages,
-          tools: "tools" in context ? context.tools : []
+          tools: getCurrentTools(context.messages)
         }) as NonNullable<Activity["call"]["snapshot"]>)
       : undefined;
+    const toolResults = describeToolResults(context.messages);
     const baseCall: Activity["call"] = {
       requestId: randomUUID(),
       sequence: ++sequence,
@@ -93,7 +95,8 @@ export function traceSubagentStream(
       responseModel: null,
       responseModelEvidence: "unknown",
       startedAt: new Date(start).toISOString(),
-      status: "running"
+      status: "running",
+      ...(toolResults.length ? { toolResults } : {})
     };
     emit({
       type: "model_call",
@@ -112,6 +115,7 @@ export function traceSubagentStream(
           event.type === "done" ? event.message : event.error;
         const usage = normalizeUsage(terminalMessage?.usage);
         const stopReason = terminalMessage?.stopReason ?? event.reason;
+        const toolCalls = describeToolCalls(terminalMessage);
         emit({
           type: "model_call",
           call: {
@@ -127,6 +131,10 @@ export function traceSubagentStream(
                   ? "aborted"
                   : "error",
             ...(stopReason ? { stopReason } : {}),
+            ...(toolCalls.length ? { toolCalls } : {}),
+            ...(event.type === "error" && event.reason !== "aborted"
+              ? describeModelError(terminalMessage?.errorMessage)
+              : {}),
             ...(usage ? { usage } : {})
           }
         });

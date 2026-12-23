@@ -29,6 +29,7 @@ import type {
   AgentTurnRetryPolicyOptions
 } from "./agent-turn-retry";
 import type { SubagentRequestTimeouts } from "./subagent-request-watchdog";
+import type { SubagentTurnLimits } from "./subagent-loop-guard";
 
 export type RuntimeSubagentDefinition = Omit<
   ShortAgentSubagentDefinition,
@@ -289,6 +290,8 @@ export interface BuildSpawnSubagentToolInput {
      */
     task?: string;
     contextPolicy?: ContextPolicy;
+    /** Ends a child that keeps calling tools without getting anywhere. */
+    turnLimits?: SubagentTurnLimits;
     fauxResponses?: FauxResponseStep[];
     onComplete?: (outcome: SubagentTaskOutcome) => void;
   }>;

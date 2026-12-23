@@ -13,6 +13,11 @@ import {
   sanitizeSubagentContextMessages
 } from "./subagent-reply-guard";
 import { createSubagentFailureHandoff } from "./subagent-failure-handoff";
+import { withoutMalformedToolCalls } from "./subagent-argument-errors";
+import {
+  createSubagentLoopGuard,
+  type SubagentTurnLimits
+} from "./subagent-loop-guard";
 import {
   RunContextManager,
   estimateRunFixedTokens,
@@ -56,7 +61,7 @@ export type SubagentLifecycleInput = Pick<
   | "timeoutMs"
   | "requestTimeouts"
   | "retryPolicy"
->;
+> & { turnLimits?: SubagentTurnLimits };
 
 export async function runSubagentLifecycle(
   child: Agent,
@@ -93,8 +98,14 @@ export async function runSubagentLifecycle(
     const baseMessages = previousTransformContext
       ? await previousTransformContext(messages, transformSignal)
       : messages;
-    return sanitizeSubagentContextMessages(baseMessages);
+    return sanitizeSubagentContextMessages(
+      withoutMalformedToolCalls(baseMessages, input.promptLocale)
+    );
   };
+  const loopGuard = input.turnLimits
+    ? createSubagentLoopGuard(input.turnLimits)
+    : undefined;
+  if (loopGuard) child.finishTurn = loopGuard.finishTurn;
   const writeApprovalGate =
     input.pausesForWriteApproval && input.requestUserInput
       ? createWriteApprovalGate({
@@ -425,6 +436,9 @@ export async function runSubagentLifecycle(
     ) {
       status = "aborted";
       errorMessage = terminalError ?? "子智能体运行已中止。";
+    } else if (loopGuard?.stopMessage()) {
+      status = "error";
+      errorMessage = loopGuard.stopMessage();
     } else if (terminalError) {
       status = "error";
       errorMessage = terminalError;
