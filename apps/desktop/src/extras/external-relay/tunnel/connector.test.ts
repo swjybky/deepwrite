@@ -34,6 +34,23 @@ function request(streamId = "request-A"): HeaderOf<"OPEN"> {
     }
   };
 }
+function registered(
+  routeEpoch: string,
+  windowBytes: number
+): HeaderOf<"REGISTERED"> {
+  return {
+    v: 1,
+    type: "REGISTERED",
+    epoch: routeEpoch,
+    serverTime: new Date().toISOString(),
+    keyExpiresAt: new Date(Date.now() + 120000).toISOString(),
+    keyVersion: 1,
+    heartbeatMs: 15000,
+    leaseMs: 45000,
+    windowBytes,
+    maxStreams: 16
+  };
+}
 async function accept(
   server: WebSocketServer,
   routeEpoch: string,
@@ -63,18 +80,7 @@ async function accept(
   const send = (frame: TunnelHeader, body?: Uint8Array) =>
     ws.send(encodeFrame(frame, body));
   expect((await next()).header.type).toBe("REGISTER");
-  send({
-    v: 1,
-    type: "REGISTERED",
-    epoch: routeEpoch,
-    serverTime: new Date().toISOString(),
-    keyExpiresAt: new Date(Date.now() + 120000).toISOString(),
-    keyVersion: 1,
-    heartbeatMs: 15000,
-    leaseMs: 45000,
-    windowBytes,
-    maxStreams: 16
-  });
+  send(registered(routeEpoch, windowBytes));
   return { ws, next, send };
 }
 
@@ -329,6 +335,58 @@ it("reconnects with a new ticket without replaying the call whose reply was lost
       expect(onStreamClosed).toHaveBeenCalledTimes(1);
     }
   );
+});
+
+it("keeps retrying after a conflict and only reports another computer once an old lease must be over", async () => {
+  const server = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+  await once(server, "listening");
+  const { port } = server.address() as { port: number };
+  const states: string[] = [];
+  const now = Date.now;
+  const clock = vi.spyOn(Date, "now");
+  const jitter = vi.spyOn(Math, "random").mockReturnValue(0);
+  let attempts = 0;
+  server.on("connection", (ws) => {
+    const attempt = ++attempts;
+    // The second refusal arrives after any lease from before the first is over.
+    if (attempt === 2) clock.mockImplementation(() => now() + 46_000);
+    if (attempt === 3) clock.mockImplementation(now);
+    ws.once("message", () =>
+      ws.send(
+        encodeFrame(
+          attempt < 3
+            ? { v: 1, type: "GOAWAY", reason: "conflict" }
+            : registered("epoch-after-conflict", 8)
+        )
+      )
+    );
+  });
+  const connector = startRelayConnector({
+    origin: "http://127.0.0.1:" + port,
+    deviceId,
+    desktopVersion: "test",
+    getTicket: async () => "test-ticket",
+    onState: ({ status }) => states.push(status),
+    onEpochEnd() {},
+    async onRevoke() {},
+    handle: async () => new Response(null)
+  });
+  try {
+    await vi.waitFor(() => expect(states.at(-1)).toBe("online"));
+    expect(states).toEqual([
+      "connecting",
+      "retrying",
+      "connecting",
+      "conflict",
+      "connecting",
+      "online"
+    ]);
+  } finally {
+    clock.mockRestore();
+    jitter.mockRestore();
+    await connector.stop();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
 
 it("returns pooled byte budget and a grant slot after resetting a slow reader", async () => {
