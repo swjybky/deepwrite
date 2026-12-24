@@ -217,6 +217,20 @@ export const editMetaParameter = strictObject(
           "仅分卷：按新的叙事顺序完整列出本卷全部章卡 id，用于调整章节先后；章卡、正文和章末文件随章节一起移动。已写入连续性账本的章节位置固定，其他章节也不能越过它们。"
       })
     ),
+    chapter_titles: Type.Optional(
+      Type.Array(
+        strictObject({
+          id: stableIdParameter("chapter"),
+          title: titleParameter
+        }),
+        {
+          minItems: 1,
+          maxItems: 2_000,
+          description:
+            "仅分卷：批量修改本卷章卡的标题，只列出要改的章卡 id 和新标题。改两章以上时用它一次提交，不要逐章调用 edit。"
+        }
+      )
+    ),
     aliases: Type.Optional(
       Type.Array(Type.String({ minLength: 1, maxLength: 120 }), {
         maxItems: 64,

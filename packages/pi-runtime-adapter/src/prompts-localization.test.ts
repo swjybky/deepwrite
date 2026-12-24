@@ -199,6 +199,7 @@ describe("system prompt language", () => {
         "character_overview",
         "meta.category_id",
         "meta.chapter_order",
+        "meta.chapter_titles",
         "continuity_character",
         "meta.document=current_state",
         "chapter_card_ids",

@@ -8,6 +8,7 @@ import {
 import { defineTool, textResult } from "../library-agent-tools/shared";
 import { libraryIdParameter, resolveEntryIds } from "./read-tools";
 import type { LibraryManagementSession } from "./session";
+import { AUTO_APPROVE_PROPOSAL_SUBMITTED } from "../write-approval";
 
 /** Every structure change is reviewed together on one card. */
 export function buildLibraryOrganizeTool(
@@ -18,7 +19,10 @@ export function buildLibraryOrganizeTool(
     name: "library_organize",
     label: "整理资料库条目",
     description:
-      "整理当前作品绑定库中已保存的条目。delete 删除并保留备份，restore 使用删除提案的 recovery_id 和 entry_ids 恢复。copy 复制完整条目并保留原件，move 移动条目。目标库 target_library_id 默认为本库，须同领域且可写；素材可指定 target_stage_id 换栏目。只读库可以作为复制来源。一次最多 32 项操作，共用一张整理卡，用户接受后执行。请先处理同领域的条目修改卡再接受整理。",
+      "整理当前作品绑定库中已保存的条目。delete 删除并保留备份，restore 使用删除提案的 recovery_id 和 entry_ids 恢复。copy 复制完整条目并保留原件，move 移动条目。目标库 target_library_id 默认为本库，须同领域且可写；素材可指定 target_stage_id 换栏目。只读库可以作为复制来源。一次最多 32 项操作，共用一张整理卡，" +
+      (session.writeApprovalMode === "auto-approve"
+        ? "由客户端自动保存。"
+        : "用户接受后执行。请先处理同领域的条目修改卡再接受整理。"),
     parameters: Type.Object({
       library_id: libraryId,
       operations: Type.Array(
@@ -116,7 +120,7 @@ export function buildLibraryOrganizeTool(
         if (!plan || plan.domain !== domain)
           throw new Error("整理预览结果与请求不符。");
         return textResult(
-          `整理提案等待用户审阅，接受后才会执行。\n${plan.summary}`,
+          `${session.writeApprovalMode === "auto-approve" ? AUTO_APPROVE_PROPOSAL_SUBMITTED : "整理提案等待用户审阅，接受后才会执行。"}\n${plan.summary}`,
           { kind: "library-structure-mutation", plan }
         );
       } catch (error) {

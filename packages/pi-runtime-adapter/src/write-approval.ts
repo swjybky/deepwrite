@@ -16,6 +16,10 @@ export const WRITE_APPROVAL_RESULTS_HEADING = "【本步修改的审批结果】
 export const AUTO_APPROVE_PROPOSAL_SUBMITTED =
   "已提交自动保存，这一步已完成；继续后续步骤，不要等待保存确认，也不要重复提交。";
 
+/** Calls of one run extend the same plan, so it is saved once at the end. */
+export const LIBRARY_STRUCTURE_SAVES_AFTER_RUN =
+  "已提交，本轮结束后自动保存；继续后续步骤，不要等待保存确认，也不要重复提交。";
+
 /**
  * Run-level write approval boundary shared by creation and library agents.
  * Approval is the client's job; the agent only needs to know when a step is

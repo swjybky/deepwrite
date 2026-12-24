@@ -7,12 +7,17 @@ import {
   type UserMessage
 } from "@earendil-works/pi-ai";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { WRITE_APPROVAL_QUESTION_ID } from "@deepwrite/contracts";
+import {
+  AgentUserInputRequestedPayloadSchema,
+  WRITE_APPROVAL_MAX_TOOL_CALLS,
+  WRITE_APPROVAL_QUESTION_ID
+} from "@deepwrite/contracts";
 import { AgentUserInputBroker } from "../user-input-broker";
 import type { AgentRuntimeEvent } from "../runtime-types";
 import { WRITE_APPROVAL_RESULTS_HEADING } from "../write-approval";
 import { ConversationAgentCache } from "./run-agent";
 import { AgentRunKernel } from "./run-kernel";
+import { createWriteApprovalGate } from "./write-approval-gate";
 
 const runtime = {
   mode: "local-faux" as const,
@@ -247,5 +252,48 @@ describe("write approval gate", () => {
       events.some((event) => event.type === "agent.user_input_requested")
     ).toBe(false);
     expect(events.at(-1)?.type).toBe("agent.completed");
+  });
+
+  it("asks for every proposal of a step larger than one request", async () => {
+    const asked: string[][] = [];
+    const gate = createWriteApprovalGate({
+      runtime,
+      requestUserInput: async (request) => {
+        AgentUserInputRequestedPayloadSchema.parse({
+          ...request,
+          sessionId: "session",
+          runId: "run",
+          requestId: `request-${asked.length}`,
+          runtime
+        });
+        asked.push(request.writeApproval!.toolCallIds);
+        return {
+          sessionId: "session",
+          runId: "run",
+          requestId: `request-${asked.length}`,
+          answers: [{ id: WRITE_APPROVAL_QUESTION_ID, text: "settled" }],
+          writeApproval: {
+            items: [{ title: `第 ${asked.length} 批`, status: "saved" }]
+          }
+        };
+      }
+    });
+    const ids = Array.from(
+      { length: WRITE_APPROVAL_MAX_TOOL_CALLS + 2 },
+      (_, index) => `call_${index}`
+    );
+    for (const toolCallId of ids) {
+      gate.observe({
+        type: "long.mutation_proposal",
+        payload: { toolCallId }
+      } as AgentRuntimeEvent);
+    }
+
+    const outcome = await gate.wait();
+
+    expect(asked.flat()).toEqual(ids);
+    expect(outcome?.content).toContain("第 1 批");
+    expect(outcome?.content).toContain("第 2 批");
+    expect(await gate.wait()).toBeUndefined();
   });
 });

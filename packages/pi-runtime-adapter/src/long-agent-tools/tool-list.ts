@@ -13,7 +13,7 @@ import {
 } from "./list-world-character";
 
 export function buildListTool(ctx: LongToolContext): AgentTool {
-  const { readableRoots, loadIndex, reloadIndex } = ctx;
+  const { readableRoots, reloadIndex } = ctx;
   return defineTool({
     name: "list",
     label: "列出范围细节",
@@ -35,9 +35,8 @@ export function buildListTool(ctx: LongToolContext): AgentTool {
         throw new Error("view=continuity 不能与其它 stage 同时使用。");
       }
       const requestedStage = params.view ?? params.stage;
-      const index = await (
-        requestedStage === "continuity" ? reloadIndex : loadIndex
-      )(signal);
+      // Titles and order may have been saved since the last read of this run.
+      const index = await reloadIndex(signal);
       const inferred: LongStage =
         scopeId.startsWith("world_") || scopeId.startsWith("worlditem_")
           ? "worldbuilding"

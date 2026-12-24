@@ -86,33 +86,36 @@ export function createWriteApprovalGate(options: {
       if (mapped.some(isWriteProposalEvent)) record(toolCallId);
     },
     async wait(signal) {
-      if (!pending.length) return undefined;
-      const toolCallIds = pending
-        .splice(0)
-        .slice(-WRITE_APPROVAL_MAX_TOOL_CALLS);
-      const response = await options.requestUserInput(
-        {
-          toolCallId: toolCallIds[toolCallIds.length - 1]!,
-          source: "write_approval",
-          questions: [
-            {
-              id: WRITE_APPROVAL_QUESTION_ID,
-              question:
-                options.locale === "en-US"
-                  ? "Waiting for review of these changes."
-                  : "等待用户审批本步修改。"
-            }
-          ],
-          writeApproval: { toolCallIds }
-        },
-        signal
-      );
+      const outcomes: string[] = [];
+      // Every proposal needs a decision: a step larger than one request asks
+      // again instead of leaving cards behind that no run waits for.
+      while (pending.length) {
+        const toolCallIds = pending.splice(0, WRITE_APPROVAL_MAX_TOOL_CALLS);
+        const response = await options.requestUserInput(
+          {
+            toolCallId: toolCallIds[toolCallIds.length - 1]!,
+            source: "write_approval",
+            questions: [
+              {
+                id: WRITE_APPROVAL_QUESTION_ID,
+                question:
+                  options.locale === "en-US"
+                    ? "Waiting for review of these changes."
+                    : "等待用户审批本步修改。"
+              }
+            ],
+            writeApproval: { toolCallIds }
+          },
+          signal
+        );
+        outcomes.push(
+          renderWriteApprovalResults(response.writeApproval, options.locale)
+        );
+      }
+      if (!outcomes.length) return undefined;
       return {
         role: "user",
-        content: renderWriteApprovalResults(
-          response.writeApproval,
-          options.locale
-        ),
+        content: outcomes.join("\n\n"),
         timestamp: Date.now()
       };
     }

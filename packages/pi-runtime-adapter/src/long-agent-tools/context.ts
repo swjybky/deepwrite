@@ -88,6 +88,7 @@ export function createLongToolContext(input: BuildLongWorkspaceToolsInput) {
   const capabilities = new Set(profile.writeAccess.capabilities);
 
   let indexPromise: Promise<LongWorkspaceIndexSnapshot> | undefined;
+  let indexRevision = 0;
   let querySequence = 0;
   let indexSequence = 0;
   const retainedReads = new Map<
@@ -157,6 +158,10 @@ export function createLongToolContext(input: BuildLongWorkspaceToolsInput) {
     signal?: AbortSignal
   ): Promise<LongWorkspaceIndexSnapshot> => {
     throwIfAborted(signal);
+    if (indexRevision !== proposalOverlay.settledRevision) {
+      indexRevision = proposalOverlay.settledRevision;
+      indexPromise = undefined;
+    }
     if (!indexPromise) {
       indexPromise = proposalOverlay
         .coalesceIndexReload(() => {

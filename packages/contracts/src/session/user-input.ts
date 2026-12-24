@@ -2,10 +2,7 @@ import { z } from "zod";
 import { AgentRuntimeRefSchema } from "./agent-event-identity";
 import { AgentTeamChangeReviewSchema } from "../agent-team-management";
 import { DwPresetChangeReviewSchema } from "../dw-preset-management";
-import {
-  PROPOSAL_SETTLEMENT_MAX_ITEMS,
-  ProposalSettlementSchema
-} from "./proposal-settlements";
+import { ProposalSettlementSchema } from "./proposal-settlements";
 import {
   SUBAGENT_DRAW_MAX_COUNT,
   SUBAGENT_DRAW_MIN_COUNT,
@@ -211,7 +208,7 @@ const AgentWriteApprovalResponseSchema = z
   .object({
     items: z
       .array(AgentWriteApprovalResultSchema)
-      .max(PROPOSAL_SETTLEMENT_MAX_ITEMS),
+      .max(WRITE_APPROVAL_MAX_TOOL_CALLS),
     omittedCount: z.number().int().positive().optional()
   })
   .strict();

@@ -12,6 +12,7 @@ import {
 import { defineTool, textResult } from "./shared";
 import type { BuildLibraryAgentToolsInput } from "./types";
 import type { AgentRunInput } from "../runtime-types";
+import { LIBRARY_STRUCTURE_SAVES_AFTER_RUN } from "../write-approval";
 
 // PI gateways require singleton enums instead of JSON Schema const literals.
 export function portableSchema(value: unknown): unknown {
@@ -66,6 +67,7 @@ export function buildLibraryStructureTools(
   run: AgentRunInput
 ) {
   let pending: LibraryStructureOperation[] = [];
+  const automatic = input.writeApprovalMode === "auto-approve";
   async function propose(
     _id: string,
     raw: LibraryStructureToolOperation[],
@@ -79,9 +81,21 @@ export function buildLibraryStructureTools(
           ? DeleteGroupToolOperationSchema.parse(operation)
           : LibraryStructureOperationSchema.parse(operation)
       );
-      const next = [...pending, ...operations];
+      // Automatic saving has no card to stop at, so a deletion keeps a backup.
+      const next = [
+        ...pending,
+        ...operations.map((operation) =>
+          automatic && operation.action === "delete-entries"
+            ? { ...operation, action: "archive-entries" as const }
+            : operation
+        )
+      ];
       if (next.length > 32)
-        throw new Error("本轮整理超过 32 项，请先审阅已有提案，再分批继续。");
+        throw new Error(
+          automatic
+            ? "本轮整理超过 32 项，请在下一轮继续。"
+            : "本轮整理超过 32 项，请先审阅已有提案，再分批继续。"
+        );
       const command = CommandEnvelopeSchema.parse(
         createEnvelope(
           "catalog.previewLibraryStructure",
@@ -104,10 +118,13 @@ export function buildLibraryStructureTools(
       if (plan.domain !== input.workspace.domain)
         throw new Error("整理结果领域不符。");
       pending = next;
-      return textResult(`待用户接受：\n${plan.summary}`, {
-        kind: "library-structure-mutation",
-        plan
-      });
+      return textResult(
+        `${automatic ? LIBRARY_STRUCTURE_SAVES_AFTER_RUN : "待用户接受："}\n${plan.summary}`,
+        {
+          kind: "library-structure-mutation",
+          plan
+        }
+      );
     } catch (error) {
       return textResult(error instanceof Error ? error.message : String(error));
     }
@@ -117,7 +134,7 @@ export function buildLibraryStructureTools(
       name,
       label,
       executionMode: "sequential",
-      description: `${label}：先查询索引获取稳定 id。操作生成待用户接受的整理提案，不立即落盘。同轮操作合并审阅，最多 32 项。新建 ref 可供后续操作引用；不可跨领域或修改内置库。解散保留成员，移除库保留本地文件，删除条目及其正文文件无法恢复；delete-group 必须明确 deletion_scope=group_only（保留成员库）或 group_and_libraries（同时移除成员库）。不要声称提案已经执行。`,
+      description: `${label}：先查询索引获取稳定 id。${automatic ? "操作合并为一份整理，本轮结束后自动保存，最多 32 项。" : "操作生成待用户接受的整理提案，不立即落盘。同轮操作合并审阅，最多 32 项。"}新建 ref 可供后续操作引用；不可跨领域或修改内置库。解散保留成员，移除库保留本地文件，${automatic ? "删除条目会保留本地备份" : "删除条目及其正文文件无法恢复"}；delete-group 必须明确 deletion_scope=group_only（保留成员库）或 group_and_libraries（同时移除成员库）。${automatic ? "不要等待保存确认，也不要重复提交。" : "不要声称提案已经执行。"}`,
       parameters: Type.Object({
         operations: Type.Array(
           Type.Unsafe<LibraryStructureToolOperation>(

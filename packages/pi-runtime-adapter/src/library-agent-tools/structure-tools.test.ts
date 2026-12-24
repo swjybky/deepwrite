@@ -14,6 +14,51 @@ import {
 } from "./library-tools.test-support";
 
 describe("library structure tools", () => {
+  it("keeps a backup of deleted entries when no card stops the deletion", async () => {
+    const operations: unknown[] = [];
+    const run = async (
+      writeApprovalMode: "auto-approve" | "request-approval"
+    ) => {
+      const tools = buildDomainLibraryAgentTools(
+        {
+          workspace: materialWorkspace(),
+          profile: profile("material"),
+          writeApprovalMode
+        },
+        {
+          runId: "run",
+          sessionId: "session",
+          prompt: "整理",
+          libraryAgentCommandExecutor: async (command: unknown) => {
+            const parsed = CommandEnvelopeSchema.parse(command);
+            if (parsed.type !== "catalog.previewLibraryStructure")
+              throw new Error("unexpected command");
+            operations.push(parsed.payload.operations[0]!.action);
+            return {
+              status: "accepted" as const,
+              requestId: parsed.id,
+              payload: LibraryStructurePlanSchema.parse({
+                ...parsed.payload,
+                baseVersion: "a".repeat(64),
+                summary: "删除条目"
+              })
+            };
+          }
+        }
+      );
+      return resultText(
+        await toolByName(tools, "organize_entries").execute("delete", {
+          operations: [
+            { action: "delete-entries", libraryId: "library", entryIds: ["a"] }
+          ]
+        })
+      );
+    };
+    expect(await run("request-approval")).toContain("待用户接受");
+    expect(await run("auto-approve")).toContain("本轮结束后自动保存");
+    expect(operations).toEqual(["delete-entries", "archive-entries"]);
+  });
+
   it("mounts exactly three structural tools only in the domain entry and accumulates a review batch", async () => {
     const input = {
       workspace: materialWorkspace(),

@@ -86,6 +86,7 @@ describe("long workspace creation handoffs before Core saves proposals", () => {
     async (fixture) => {
       const { parent, child, executor, index } = harness();
       const original = JSON.stringify(index);
+      let indexReads = 3;
       // Prime the child's independent Core-index cache before the sibling creates.
       await toolByName(child, "read").execute("prime-index", {
         id: "book_line"
@@ -111,15 +112,46 @@ describe("long workspace creation handoffs before Core saves proposals", () => {
             fixture.kind === "character" ? "major_supporting" : "world_magic"
         });
         expect(resultText(list)).toContain(id);
+        // A list always asks Core, so titles saved meanwhile are current.
+        indexReads += 1;
       }
       expect(
         executor.mock.calls.filter(
           ([command]) => command.type === "long.getWorkspaceIndex"
         )
-      ).toHaveLength(3);
+      ).toHaveLength(indexReads);
       expect(JSON.stringify(index)).toBe(original);
     }
   );
+
+  it("lists the titles Core saved earlier in the same run", async () => {
+    const { parent, index } = harness();
+    const list = () =>
+      toolByName(parent, "list").execute("list", { scope_id: "world_magic" });
+    await list();
+    const category = index.worldbuilding.find(({ id }) => id === "world_magic");
+    if (category?.format !== "list") throw new Error("fixture changed");
+    category.items[0]!.title = "第1条设定";
+    expect(resultText(await list())).toContain("第1条设定");
+  });
+
+  it("reads Core again once the user settled the paused step", async () => {
+    const { executor, sharedState, parent } = harness();
+    const reads = () =>
+      executor.mock.calls.filter(
+        ([command]) => command.type === "long.getWorkspaceIndex"
+      ).length;
+    const read = () =>
+      toolByName(parent, "read").execute("read", { id: "book_line" });
+    await read();
+    sharedState.proposalOverlay.clear();
+    const before = reads();
+    await toolByName(parent, "create").execute("create", {
+      kind: "volume",
+      meta: { title: "新分卷" }
+    });
+    expect(reads()).toBeGreaterThan(before);
+  });
 
   it("lets later creates reference pending volumes, arcs, events and foreshadowing", async () => {
     const { parent, child } = harness();

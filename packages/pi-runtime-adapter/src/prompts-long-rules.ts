@@ -36,6 +36,7 @@ const LONG_WORKSPACE_WRITE_RULES_ZH = `【章卡与写作】
 - 剧情点的摘要写在剧情点自己的 content 里，不要为此新建故事情节；story_plot 只用于已有剧情点下的场景链节拍。
 - 可创建世界观条目、人物、卷、剧情点、故事情节、章卡、故事事件、事件关联、叙事位置、伏笔线、伏笔节点，以及当前章的连续性文件。连续性文件同样用 content 写正文：世界观揭示用 kind=continuity_world_reveals；某章的人物文件用 kind=continuity_character，并提供 meta.character_id 和 meta.document=current_state 或 history。
 - 调整卷内章节顺序：edit 该卷，meta.chapter_order 按新的叙事顺序列出本卷全部章卡 id；每章的章卡、正文和章末文件随之移动。已记入连续性账本的章节位置固定，其它章节不能跨过它们移动。
+- 批量改章名：edit 该卷，meta.chapter_titles 列出要改的章卡 id 和新标题，一次提交整卷；改两章以上时不要逐章调用 edit。
 
 【修改与删除】
 - edit 支持整篇写入和局部修改。建议每次 edit 附简短的 summary，省略或为空时系统自动生成。
@@ -88,6 +89,7 @@ Every object is a body of text plus compact metadata, including objects without 
 - A plot point's summary goes in the plot point's own content; do not create a story plot to hold it. Create a story_plot only for a scene-chain beat under an existing plot point.
 - You can create worldbuilding entries, characters, volumes, plot points, story plots, chapter cards, story events, event connections, narrative placements, foreshadowing threads, foreshadowing beats and the continuity files of the current chapter. Continuity files also take their body in content: use kind=continuity_world_reveals for worldbuilding reveals, and kind=continuity_character with meta.character_id and meta.document=current_state or history for a chapter's character file.
 - To reorder chapters within a volume, edit the volume with meta.chapter_order listing every chapter card id of that volume in the new narrative order; each chapter's card, manuscript and end-of-chapter files move with it. Chapters already recorded in the continuity ledger keep their positions, and other chapters cannot move across them.
+- To rename several chapters, edit the volume with meta.chapter_titles listing the id and new title of every chapter card to change, in one call per volume; do not call edit chapter by chapter when more than one title changes.
 
 [Editing and deleting]
 - edit supports whole-document writes and local edits. A short summary is recommended for every edit; if omitted or blank, the system generates one.

@@ -138,6 +138,7 @@ function patchFile(
 /** Same-run view of proposals that have not necessarily landed in Core yet. */
 export function createProposalOverlay() {
   const structure: Creation[] = [];
+  let settledRevision = 0;
   const documents = new Map<string, OverlayDocument>();
   let agentsMdContent: string | undefined;
   let inFlightReload: Promise<LongWorkspaceIndexSnapshot> | undefined;
@@ -173,6 +174,10 @@ export function createProposalOverlay() {
       inFlightReload = promise;
       return promise;
     },
+    /** Grows whenever settled proposals make an earlier index outdated. */
+    get settledRevision(): number {
+      return settledRevision;
+    },
     applyToIndex(
       index: LongWorkspaceIndexSnapshot
     ): LongWorkspaceIndexSnapshot {
@@ -203,6 +208,7 @@ export function createProposalOverlay() {
     },
     /** After the user settled the proposals, Core is the only source again. */
     clear(): void {
+      settledRevision += 1;
       inFlightReload = undefined;
       structure.length = 0;
       documents.clear();
