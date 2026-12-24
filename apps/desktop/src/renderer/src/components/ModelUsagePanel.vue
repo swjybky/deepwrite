@@ -9,6 +9,7 @@ import type {
 import AppIcon from "./AppIcon.vue";
 import ModelAnnouncementNotice from "./ModelAnnouncementNotice.vue";
 import { useModelUsagePanel } from "../composables/useModelUsagePanel";
+import { useProgressiveList } from "../composables/useProgressiveList";
 
 const t = registerFeatureMessages("components.modelUsagePanel", {
   "zh-CN": modelUsagePanelZh,
@@ -65,6 +66,16 @@ const {
   CHART_PADDING_TOP,
   CHART_PADDING_BOTTOM
 } = useModelUsagePanel(props, emit);
+
+const {
+  visibleItems: visibleRecentCalls,
+  totalCount: totalRecentCalls,
+  visibleCount: visibleRecentCallsCount,
+  hasMore: hasMoreRecentCalls,
+  loadMore: loadMoreRecentCalls
+} = useProgressiveList(() => props.dashboard?.recentCalls ?? [], {
+  resetWhen: () => selectedRange.value
+});
 </script>
 
 <template>
@@ -531,9 +542,14 @@ const {
             </h3>
           </div>
           <small>{{
-            t("showingEntriesUpToRetainedLocallyMessage", {
-              arg0: dashboard.recentCalls.length ?? ""
-            })
+            hasMoreRecentCalls
+              ? t("showingPartialEntriesUpToRetainedLocallyMessage", {
+                  arg0: visibleRecentCallsCount,
+                  arg1: totalRecentCalls
+                })
+              : t("showingEntriesUpToRetainedLocallyMessage", {
+                  arg0: totalRecentCalls
+                })
           }}</small>
         </header>
         <div class="usage-model-table-wrap">
@@ -554,9 +570,9 @@ const {
                 <th scope="col">Token</th>
               </tr>
             </thead>
-            <tbody v-if="dashboard.recentCalls.length">
+            <tbody v-if="visibleRecentCalls.length">
               <tr
-                v-for="(call, index) in dashboard.recentCalls"
+                v-for="(call, index) in visibleRecentCalls"
                 :key="`${call.occurredAt}:${call.model.configId}:${index}`"
               >
                 <td>
@@ -604,6 +620,15 @@ const {
               </tr>
             </tbody>
           </table>
+        </div>
+        <div v-if="hasMoreRecentCalls" class="usage-load-more">
+          <button
+            type="button"
+            class="usage-load-more-button"
+            @click="loadMoreRecentCalls"
+          >
+            {{ t("loadMore") }}
+          </button>
         </div>
       </section>
     </div>

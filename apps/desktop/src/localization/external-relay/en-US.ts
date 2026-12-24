@@ -63,6 +63,7 @@ export default {
   running: "Remotely started runs",
   stop: "Stop",
   activity: "Recent remote operations",
+  loadMore: "Load more",
   disabled: "Not connected",
   unpaired: "Not connected",
   disconnected: "Disconnected",

@@ -103,11 +103,6 @@
   word-break: break-all;
 }
 
-.external-control-activity {
-  max-height: 320px;
-  overflow: auto;
-}
-
 .external-control-log {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
@@ -126,4 +121,15 @@
   color: var(--text-primary);
   font-size: 0.857143rem;
   overflow-wrap: anywhere;
+}
+
+.external-control-load-more {
+  display: flex;
+  justify-content: center;
+  padding: 10px 16px;
+  border-top: 1px solid var(--theme-line-soft);
+}
+
+.external-control-activity .external-control-load-more {
+  border-top: 0;
 }

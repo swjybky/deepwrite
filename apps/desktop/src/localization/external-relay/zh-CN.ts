@@ -58,6 +58,7 @@ export default {
   running: "远程启动的运行",
   stop: "停止",
   activity: "最近远程操作",
+  loadMore: "加载更多",
   disabled: "未连接",
   unpaired: "未连接",
   disconnected: "已断开",

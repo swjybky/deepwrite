@@ -63,5 +63,8 @@ export default {
   inOutMessage: "入 {arg0} · 出 {arg1}",
   showingEntriesUpToRetainedLocallyMessage:
     "显示 {arg0} 条 · 本地最多保留 100 条",
+  showingPartialEntriesUpToRetainedLocallyMessage:
+    "已显示 {arg0} / {arg1} 条 · 本地最多保留 100 条",
+  loadMore: "加载更多",
   inOutCacheMessage: "入 {arg0} · 出 {arg1} · 缓存 {arg2}"
 };

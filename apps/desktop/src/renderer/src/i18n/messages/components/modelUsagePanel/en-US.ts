@@ -63,5 +63,8 @@ export default {
   inOutMessage: "In {arg0} · Out {arg1}",
   showingEntriesUpToRetainedLocallyMessage:
     "Showing {arg0} entries · Up to 100 retained locally",
+  showingPartialEntriesUpToRetainedLocallyMessage:
+    "Showing {arg0} of {arg1} entries · Up to 100 retained locally",
+  loadMore: "Load more",
   inOutCacheMessage: "In {arg0} · Out {arg1} · Cache {arg2}"
 };

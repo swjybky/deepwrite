@@ -31,6 +31,7 @@ export default {
   stop: "Stop",
   testing: "Generating…",
   usage: "Recent usage",
+  loadMore: "Load more",
   refresh: "Refresh",
   time: "Time",
   profile: "Configuration",

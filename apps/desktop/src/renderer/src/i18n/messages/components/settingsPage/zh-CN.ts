@@ -68,6 +68,7 @@ export default {
     view: "查看回收站 ({count})",
     all: "全部动态",
     noActivity: "暂无动态",
+    loadMore: "加载更多",
     opened: "已打开书籍映射目录",
     synced: "已同步",
     close: "关闭",

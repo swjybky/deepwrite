@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onBeforeUnmount, onMounted } from "vue";
 import type { VirtualDirectoryConflict } from "@deepwrite/contracts";
+import { useProgressiveList } from "../composables/useProgressiveList";
 import writingSkill from "../../../extras/virtual-directory/skill/SKILL.md?raw";
 import { uiMessage } from "../ui-feedback";
 import {
@@ -82,6 +83,13 @@ const rows = computed(() =>
     (a) => !filter.value || a.bookId === filter.value
   )
 );
+const {
+  visibleItems: visibleActivities,
+  hasMore: hasMoreActivities,
+  loadMore: loadMoreActivities
+} = useProgressiveList(() => rows.value ?? [], {
+  resetWhen: () => filter.value
+});
 const active = computed(
   () => state.value?.mappedBooks.filter((b) => b.enabled).length ?? 0
 );
@@ -435,7 +443,7 @@ onBeforeUnmount(() => {
             {{ t("noActivity") }}
           </div>
           <div
-            v-for="item in rows"
+            v-for="item in visibleActivities"
             :key="item.id"
             class="external-control-activity-row"
           >
@@ -443,6 +451,15 @@ onBeforeUnmount(() => {
             <strong>{{ item.bookLabel }}</strong>
             <span>{{ label(item.message) }}</span>
             <span :data-tone="item.tone">{{ label(item.result) }}</span>
+          </div>
+          <div v-if="hasMoreActivities" class="vdir-activity-load-more">
+            <button
+              type="button"
+              class="dialog-secondary-button"
+              @click="loadMoreActivities"
+            >
+              {{ t("loadMore") }}
+            </button>
           </div>
         </div>
       </div>

@@ -71,6 +71,7 @@ export default {
     view: "View trash ({count})",
     all: "All activity",
     noActivity: "No activity",
+    loadMore: "Load more",
     opened: "Book folder opened",
     synced: "Synced",
     close: "Close",

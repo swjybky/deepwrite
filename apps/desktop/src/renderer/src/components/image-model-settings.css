@@ -66,6 +66,11 @@
   border-bottom: 1px solid var(--theme-line-soft);
   white-space: nowrap;
 }
+.image-usage-load-more {
+  display: flex;
+  justify-content: center;
+  padding-top: 12px;
+}
 .image-danger {
   color: var(--danger, #b42318);
 }

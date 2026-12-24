@@ -60,6 +60,7 @@ export default {
   emptied: "Trash emptied.",
   activityTitle: "Recent activity",
   activityEmpty: "No activity yet.",
+  loadMore: "Load more",
   kindSection: "Section",
   kindEntry: "Entry",
   kindTeam: "Team",

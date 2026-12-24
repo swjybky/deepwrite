@@ -2,6 +2,7 @@
 import { deepwriteApi } from "../../api/deepwrite";
 import type { ExternalControlOverview } from "@deepwrite/contracts/renderer";
 import { computed, onMounted, ref, watch } from "vue";
+import { useProgressiveList } from "../../composables/useProgressiveList";
 import DeleteLongDraftSectionDialog from "../../components/DeleteLongDraftSectionDialog.vue";
 import ExternalControlHttpCard from "./ExternalControlHttpCard.vue";
 import { createScopedTranslator, locale } from "../../i18n";
@@ -38,6 +39,21 @@ const kindLabels: Record<TrashKind, () => string> = {
 };
 
 const trashCount = computed(() => overview.value?.trash.length ?? 0);
+const {
+  visibleItems: visibleClients,
+  hasMore: hasMoreClients,
+  loadMore: loadMoreClients
+} = useProgressiveList(() => overview.value?.clients ?? []);
+const {
+  visibleItems: visibleTrash,
+  hasMore: hasMoreTrash,
+  loadMore: loadMoreTrash
+} = useProgressiveList(() => overview.value?.trash ?? []);
+const {
+  visibleItems: visibleActivity,
+  hasMore: hasMoreActivity,
+  loadMore: loadMoreActivity
+} = useProgressiveList(() => overview.value?.activity ?? []);
 const selectedConfig = computed(() =>
   overview.value?.configs.find(({ id }) => id === selectedConfigId.value)
 );
@@ -222,7 +238,7 @@ watch(
           {{ t("clientsEmpty") }}
         </p>
         <div
-          v-for="client in overview.clients"
+          v-for="client in visibleClients"
           :key="client.name"
           class="settings-item external-control-row"
         >
@@ -247,6 +263,15 @@ watch(
             {{ t("revoke") }}
           </button>
         </div>
+        <div v-if="hasMoreClients" class="external-control-load-more">
+          <button
+            class="external-control-button"
+            type="button"
+            @click="loadMoreClients"
+          >
+            {{ t("loadMore") }}
+          </button>
+        </div>
       </div>
 
       <div class="external-control-heading">
@@ -266,7 +291,7 @@ watch(
           {{ t("trashEmpty") }}
         </p>
         <div
-          v-for="item in overview.trash"
+          v-for="item in visibleTrash"
           :key="item.trashId"
           class="settings-item external-control-row"
         >
@@ -295,6 +320,15 @@ watch(
             {{ t("restore") }}
           </button>
         </div>
+        <div v-if="hasMoreTrash" class="external-control-load-more">
+          <button
+            class="external-control-button"
+            type="button"
+            @click="loadMoreTrash"
+          >
+            {{ t("loadMore") }}
+          </button>
+        </div>
       </div>
 
       <h2 class="settings-group-title">{{ t("activityTitle") }}</h2>
@@ -303,7 +337,7 @@ watch(
           {{ t("activityEmpty") }}
         </p>
         <div
-          v-for="(entry, index) in overview.activity"
+          v-for="(entry, index) in visibleActivity"
           :key="`${entry.time}-${index}`"
           class="external-control-log"
         >
@@ -311,6 +345,15 @@ watch(
           <span>{{ entry.client }}</span>
           <code>{{ entry.tool }}</code>
           <span>{{ entry.result }}</span>
+        </div>
+        <div v-if="hasMoreActivity" class="external-control-load-more">
+          <button
+            class="external-control-button"
+            type="button"
+            @click="loadMoreActivity"
+          >
+            {{ t("loadMore") }}
+          </button>
         </div>
       </div>
 

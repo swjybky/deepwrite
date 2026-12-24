@@ -56,6 +56,7 @@ export default {
   emptied: "回收站已清空。",
   activityTitle: "最近操作",
   activityEmpty: "还没有操作记录。",
+  loadMore: "加载更多",
   kindSection: "章节",
   kindEntry: "条目",
   kindTeam: "团队",

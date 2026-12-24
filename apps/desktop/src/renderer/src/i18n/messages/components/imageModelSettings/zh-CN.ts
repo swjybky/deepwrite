@@ -29,6 +29,7 @@ export default {
   stop: "停止",
   testing: "生成中…",
   usage: "最近用量",
+  loadMore: "加载更多",
   refresh: "刷新",
   time: "时间",
   profile: "配置",

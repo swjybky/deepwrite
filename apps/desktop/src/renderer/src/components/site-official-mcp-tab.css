@@ -178,3 +178,8 @@
   align-items: center;
   font-size: 12px;
 }
+.mcp-load-more {
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
+}

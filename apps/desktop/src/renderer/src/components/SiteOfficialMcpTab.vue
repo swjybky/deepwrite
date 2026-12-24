@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { useProgressiveList } from "../composables/useProgressiveList";
 import { systemEventCenter } from "../events/systemEventCenter";
 import {
   formatRelayDate,
@@ -71,6 +72,11 @@ const connected = computed(() =>
   ["online", "connecting", "backoff"].includes(relay.value?.status ?? "")
 );
 const shownToken = computed(() => token.value || "dwc_••••••••");
+const {
+  visibleItems: visibleActivity,
+  hasMore: hasMoreActivity,
+  loadMore: loadMoreActivity
+} = useProgressiveList(() => relay.value?.activity ?? []);
 async function refresh() {
   try {
     await Promise.all([
@@ -422,13 +428,18 @@ async function copy(read: () => string | Promise<string>) {
     <section v-if="here && relay?.activity.length" class="mcp-card">
       <h3>{{ t("activity") }}</h3>
       <div
-        v-for="item in relay.activity"
+        v-for="item in visibleActivity"
         :key="item.traceId + item.time + item.phase"
         class="mcp-log"
       >
         <time>{{ formatRelayDate(item.time) }}</time>
         <code>{{ item.tool }}</code>
         <span>{{ t(item.phase) }}</span>
+      </div>
+      <div v-if="hasMoreActivity" class="mcp-load-more">
+        <button type="button" class="mcp-secondary" @click="loadMoreActivity">
+          {{ t("loadMore") }}
+        </button>
       </div>
     </section>
   </div>
