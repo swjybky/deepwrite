@@ -181,6 +181,12 @@ export function longEntityKindForId(id: string): LongEntityKind | undefined {
   return ID_PREFIX_TO_KIND[id.slice(0, separator)];
 }
 
+/** Ids carry their own kind, so the first part of `kind/id` only repeats it. */
+export function isLongKindOfId(kind: string, id: string): boolean {
+  const actual = longEntityKindForId(id);
+  return actual !== undefined && (actual === kind || id.startsWith(`${kind}_`));
+}
+
 export function longStageForTarget(
   kind: LongEntityKind,
   document?: LongDocumentKey

@@ -105,13 +105,20 @@ it("recovers malformed head data from immutable commits", async () => {
   ]);
 });
 
-it("rejects unverifiable commits rather than reporting an empty remote", async () => {
+it("reports a device whose commits cannot be verified, keeping its last known record", async () => {
   const { remote, files } = fixture();
+  const before = await remote.devices("space_test");
+  expect(before).toHaveLength(1);
+  // Neither the head nor any commit can be verified any more.
   for (const path of files.keys())
-    if (path.includes("/commits/")) files.set(path, "damaged");
-  await expect(remote.devices("space_test")).rejects.toThrow(
-    "设备同步记录无法验证。"
+    if (path.includes("/commits/") || path.endsWith("/head.json"))
+      files.set(path, "damaged");
+  const known = await remote.devices("space_test", before);
+  expect(known.map(({ commit }) => commit)).toEqual(
+    before.map(({ commit }) => commit)
   );
+  expect(await remote.devices("space_test")).toEqual([]);
+  expect(remote.unreadableDevices()).toHaveLength(1);
 });
 
 it.each([

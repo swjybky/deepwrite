@@ -5,6 +5,7 @@ import {
   createAssistantMessageEventStream
 } from "@earendil-works/pi-ai";
 import { ModelCallTraceSchema } from "@deepwrite/contracts";
+import { Type } from "typebox";
 import { traceSubagentStream } from "./subagent-call-trace";
 
 describe("subagent call metadata", () => {
@@ -117,10 +118,13 @@ describe("subagent call metadata", () => {
         provider: "test",
         api: "openai-completions"
       } as Parameters<StreamFn>[0],
-      {
+      normalizeContext({
         systemPrompt: "sys prompt",
-        messages: [{ role: "user", content: bigText, timestamp: 0 }]
-      } as unknown as Parameters<StreamFn>[1],
+        messages: [{ role: "user", content: bigText, timestamp: 0 }],
+        tools: [
+          { name: "read", description: "读取", parameters: Type.Object({}) }
+        ]
+      }),
       {
         onPayload: async () => ({
           messages: [
@@ -139,8 +143,8 @@ describe("subagent call metadata", () => {
     expect(completed.snapshot).toBeUndefined();
     expect(completed.inputSummary).toEqual({
       systemPromptChars: 10,
-      messageCount: 1,
-      toolCount: 0,
+      messageCount: 2,
+      toolCount: 1,
       providerMessageCount: 2,
       hasProviderTools: true
     });

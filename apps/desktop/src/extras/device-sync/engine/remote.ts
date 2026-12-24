@@ -92,12 +92,21 @@ export class SyncRemote implements SyncRemotePort {
     );
     return space;
   }
+  private unreadable: { id: string; name: string }[] = [];
+  unreadableDevices(): { id: string; name: string }[] {
+    return this.unreadable;
+  }
+  /**
+   * A device whose record is damaged is served from its last known record, or left out: its content then just
+   * stays unknown, which never counts as a deletion. Transport failures still reach the caller.
+   */
   async devices(
     spaceId: string,
     known: LoadedSyncDevice[] = []
   ): Promise<LoadedSyncDevice[]> {
     const root = `spaces/${syncIdSchema.parse(spaceId)}/devices`;
     const devices: LoadedSyncDevice[] = [];
+    this.unreadable = [];
     for (const id of await this.transport.list(root, this.signal)) {
       if (!syncIdSchema.safeParse(id).success) continue;
       const directory = `${root}/${id}`;
@@ -148,8 +157,6 @@ export class SyncRemote implements SyncRemotePort {
           candidates.push(...names);
           if (names.length) break;
         }
-        if (candidates.length === 0 && head)
-          throw new Error("设备同步记录损坏，请从历史恢复。");
         for (const name of candidates) {
           const sequence = Number(name.slice(0, 12));
           const hash = name.slice(13, -5);
@@ -162,8 +169,14 @@ export class SyncRemote implements SyncRemotePort {
           );
           if (loaded) break;
         }
-        if (candidates.length > 0 && !loaded)
-          throw new Error("设备同步记录无法验证。");
+        if (!loaded && (head || candidates.length > 0)) {
+          loaded =
+            known.find(
+              ({ commit }) =>
+                commit.deviceId === id && commit.spaceId === spaceId
+            ) ?? null;
+          this.unreadable.push({ id, name: loaded?.commit.deviceName ?? id });
+        }
       }
       if (loaded) devices.push(loaded);
     }

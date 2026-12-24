@@ -2,6 +2,7 @@ import {
   decodeAnalysisText as decodeLongBookAnalysisText,
   normalizeText
 } from "./text-decoder";
+import { readEpubBook } from "./epub-reader";
 export { decodeAnalysisText as decodeLongBookAnalysisText } from "./text-decoder";
 import { lstat, readFile, readdir } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, sep } from "node:path";
@@ -357,13 +358,18 @@ export function parseLongBookAnalysisTxt(
   return { chapters, diagnostics };
 }
 
-async function readRegularFile(path: string): Promise<Uint8Array> {
+async function readRegularFile(
+  path: string,
+  maximumBytes = LONG_BOOK_ANALYSIS_MAX_FILE_BYTES
+): Promise<Buffer> {
   const stats = await lstat(path);
   if (stats.isSymbolicLink() || !stats.isFile()) {
     throw new Error("长篇拆书来源必须是普通文件，不能使用符号链接。");
   }
-  if (stats.size > LONG_BOOK_ANALYSIS_MAX_FILE_BYTES) {
-    throw new Error(`“${basename(path)}”超过 25 MiB，无法安全导入。`);
+  if (stats.size > maximumBytes) {
+    throw new Error(
+      `“${basename(path)}”超过 ${maximumBytes / (1024 * 1024)} MiB，无法安全导入。`
+    );
   }
   return readFile(path);
 }
@@ -409,9 +415,67 @@ async function collectDirectoryFiles(
   }
 }
 
-async function readTxtSource(path: string): Promise<LongBookAnalysisSource> {
-  const decoded = decodeLongBookAnalysisText(await readRegularFile(path));
-  const parsed = parseLongBookAnalysisTxt(decoded, basename(path));
+function parseLongBookAnalysisEpub(
+  bytes: Buffer,
+  sourceName: string
+): ReturnType<typeof parseLongBookAnalysisTxt> {
+  const book = readEpubBook(bytes);
+  const fromSections = (
+    sections: readonly {
+      title: string;
+      volume?: string;
+      rawHeading?: string;
+      text: string;
+      path: string;
+    }[]
+  ) => ({
+    chapters: sections.map((section, index) =>
+      chapter(
+        index + 1,
+        section.title,
+        section.path,
+        section.text,
+        section.volume,
+        section.rawHeading
+      )!
+    ),
+    diagnostics: []
+  });
+  if (book.chapters) return fromSections(book.chapters);
+  // Without a usable table of contents, headings in the text decide the split.
+  const parsed = parseLongBookAnalysisTxt(
+    book.documents.map((document) => document.text).join("\n"),
+    sourceName
+  );
+  const unsplit = parsed.diagnostics.some(
+    (diagnostic) => diagnostic.code === "chapter_heading_not_found"
+  );
+  if (!unsplit || book.documents.length < 2) return parsed;
+  return fromSections(
+    book.documents.map((document, index) => ({
+      title: document.heading ?? `第 ${index + 1} 节`,
+      text: document.text,
+      path: document.path
+    }))
+  );
+}
+
+/** A single book file; the stored source kind stays "txt" for both formats. */
+async function readFileSource(path: string): Promise<LongBookAnalysisSource> {
+  const epub = extname(path).toLowerCase() === ".epub";
+  const bytes = await readRegularFile(
+    path,
+    // Illustrated books are large while their text stays small.
+    epub
+      ? LONG_BOOK_ANALYSIS_MAX_DIRECTORY_BYTES
+      : LONG_BOOK_ANALYSIS_MAX_FILE_BYTES
+  );
+  const parsed = epub
+    ? parseLongBookAnalysisEpub(bytes, basename(path))
+    : parseLongBookAnalysisTxt(
+        decodeLongBookAnalysisText(bytes),
+        basename(path)
+      );
   return LongBookAnalysisSourceSchema.parse({
     id: createId("long_book_analysis_source"),
     kind: "txt",
@@ -486,5 +550,5 @@ export async function readLongBookAnalysisSource(
   kind: LongBookAnalysisSourceKind,
   path: string
 ): Promise<LongBookAnalysisSource> {
-  return kind === "txt" ? readTxtSource(path) : readDirectorySource(path);
+  return kind === "txt" ? readFileSource(path) : readDirectorySource(path);
 }

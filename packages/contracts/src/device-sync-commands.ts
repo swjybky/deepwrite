@@ -6,7 +6,6 @@ import {
   syncRequestSchema,
   syncKindSchema,
   syncIdSchema,
-  syncHashSchema,
   syncPathSchema,
   syncMetadataSchema
 } from "./device-sync";
@@ -29,15 +28,6 @@ export const DeviceSyncWorkspaceCommandEnvelopeSchema =
       z.object({ operation: z.literal("recover") }).strict(),
       z.object({ operation: z.literal("inspect-initialization") }).strict(),
       z
-        .object({
-          operation: z.literal("replace-initialization"),
-          token: syncIdSchema,
-          items: z.array(syncItemSchema).min(1),
-          expectedFingerprint: syncHashSchema,
-          workspaceDirectory: z.string()
-        })
-        .strict(),
-      z
         .object({ operation: z.literal("validate"), item: syncItemSchema })
         .strict(),
       z
@@ -46,7 +36,8 @@ export const DeviceSyncWorkspaceCommandEnvelopeSchema =
           key: z.string(),
           expected: syncItemSchema.nullable(),
           next: syncItemSchema.nullable(),
-          workspaceDirectory: z.string()
+          workspaceDirectory: z.string(),
+          replaceUnreadable: z.boolean().optional()
         })
         .strict()
     ])
@@ -80,7 +71,9 @@ export const DeviceSyncIntentSchema = z
     root: z.string(),
     item: syncItemSchema.nullable(),
     previous: syncItemSchema.nullable(),
-    removal: z.string().nullable()
+    removal: z.string().nullable(),
+    /** The unreadable folder this item was registered at; it stays on disk when `root` takes its place. */
+    replaces: z.string().optional()
   })
   .strict();
 export type DeviceSyncIntent = z.infer<typeof DeviceSyncIntentSchema>;
@@ -135,8 +128,6 @@ export const DeviceSyncInitializationReceiptSchema = z
   .strict();
 export const DeviceSyncInitializationInspectionSchema = z
   .object({
-    fingerprint: syncHashSchema,
-    itemCount: z.number().int().nonnegative(),
     lastToken: syncIdSchema.nullable()
   })
   .strict();

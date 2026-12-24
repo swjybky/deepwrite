@@ -47,7 +47,10 @@ export function savedOfficialSnapshot(
   )
     return null;
   const contents = new Map<string, string>();
-  for (const { item } of Object.values(metadata.baselines))
+  for (const { item } of [
+    ...Object.values(metadata.ancestors).flat(),
+    ...Object.values(metadata.baselines)
+  ])
     for (const content of Object.values(item?.files ?? {}))
       contents.set(hash(content), content);
   return {
@@ -142,6 +145,9 @@ export class OfficialSyncRemote implements SyncRemotePort {
   >();
   private onlinePeerIds = new Set<string>();
   private stagingBatchByDevice = new Map<string, string>();
+  private unreadable: { id: string; name: string }[] = [];
+  /** Versions other devices already publish; receiving one is no news to them. */
+  private readonly peerRevisions = new Set<string>();
   private ownCommitHash: string | null = null;
   private ownStagingCommitHash: string | null = null;
   private fileProgress:
@@ -165,7 +171,7 @@ export class OfficialSyncRemote implements SyncRemotePort {
     if (this.options.forceFullSnapshot) return true;
     // An unchanged commit still has to reach staging when only the relay carried it.
     return (
-      !this.options.autoSync &&
+      (!this.options.autoSync || this.onlinePeerIds.size === 0) &&
       this.ownCommitHash !== null &&
       this.ownCommitHash !== this.ownStagingCommitHash
     );
@@ -286,10 +292,16 @@ export class OfficialSyncRemote implements SyncRemotePort {
     await delay(ms, undefined, signal ? { signal } : {});
   }
 
+  unreadableDevices(): { id: string; name: string }[] {
+    return this.unreadable;
+  }
+
   async devices(
     spaceId: string,
     known: LoadedSyncDevice[] = []
   ): Promise<LoadedSyncDevice[]> {
+    this.unreadable = [];
+    this.peerRevisions.clear();
     const res = await this.request(
       "POST",
       `/v1/sync/spaces/${encodeURIComponent(spaceId)}/session`,
@@ -301,7 +313,9 @@ export class OfficialSyncRemote implements SyncRemotePort {
     const session = (await res.json()) as SessionPayload;
 
     this.onlinePeerIds = new Set(
-      session.online_peers.map((peer) => peer.device_id)
+      session.online_peers
+        .map((peer) => peer.device_id)
+        .filter((id) => id !== this.options.deviceId)
     );
     this.stagingBatchByDevice.clear();
     this.ownStagingCommitHash = null;
@@ -319,7 +333,7 @@ export class OfficialSyncRemote implements SyncRemotePort {
 
     this.overlay = {
       channelMode:
-        session.online_peers.length > 0 ? "official-relay" : "official-staging",
+        this.onlinePeerIds.size > 0 ? "official-relay" : "official-staging",
       stagingExpiresAt: soonestExpiry,
       onlineDeviceIds: [...this.onlinePeerIds],
       expiredPeers: session.expired_peers.map((p) => ({
@@ -341,6 +355,21 @@ export class OfficialSyncRemote implements SyncRemotePort {
 
     const loaded: LoadedSyncDevice[] = [];
     const seenDevices = new Set<string>();
+    /** The last known record stands in for one that cannot be read, or the device is left out. */
+    const keepKnown = (id: string) => {
+      const previous = known.find(
+        ({ commit }) => commit.deviceId === id && commit.spaceId === spaceId
+      );
+      if (previous) loaded.push(previous);
+      this.unreadable.push({
+        id,
+        name:
+          previous?.commit.deviceName ??
+          session.staging_peers.find((peer) => peer.device_id === id)
+            ?.device_name ??
+          id
+      });
+    };
 
     // Prefer online peer memory pipe pull; fall back to staging if peer is busy/offline.
     for (const peer of session.online_peers) {
@@ -369,7 +398,8 @@ export class OfficialSyncRemote implements SyncRemotePort {
         loaded.push(entry);
         seenDevices.add(peer.device_id);
         this.recordCommitSources(entry.commit, peer.device_id, undefined);
-      }
+      } else if (!this.stagingBatchByDevice.has(peer.device_id))
+        keepKnown(peer.device_id);
     }
 
     for (const sp of session.staging_peers) {
@@ -395,7 +425,7 @@ export class OfficialSyncRemote implements SyncRemotePort {
       if (entry) {
         loaded.push(entry);
         this.recordCommitSources(entry.commit, sp.device_id, sp.batch_id);
-      }
+      } else keepKnown(sp.device_id);
     }
     const own = await this.options.loadOwnCommit?.();
     this.ownCommitHash = null;
@@ -417,6 +447,7 @@ export class OfficialSyncRemote implements SyncRemotePort {
     batchId: string | undefined
   ): void {
     for (const rev of Object.values(commit.items)) {
+      this.peerRevisions.add(stableSyncJson(rev));
       for (const ref of Object.values(rev.files ?? {})) {
         if (!this.hashSource.has(ref.hash)) {
           this.hashSource.set(
@@ -705,41 +736,39 @@ export class OfficialSyncRemote implements SyncRemotePort {
     // it, so every batch lists all hashes; the relay reuses the ones it already holds.
     const stagedHashes = [...allHashes];
 
-    // Auto-sync never writes to 3-day staging: online peer relay only.
-    if (this.options.autoSync) {
-      if (this.onlinePeerIds.size === 0) {
-        throw new OfficialApiError(409, "SYNC_PEER_OFFLINE");
-      }
+    const known = new Set([
+      ...this.peerRevisions,
+      ...Object.values(previous?.items ?? {}).map(stableSyncJson)
+    ]);
+    // Deletions and renames upload no file, yet other devices have to hear about them.
+    const hasNews = Object.values(validated.items).some(
+      (revision) => !known.has(stableSyncJson(revision))
+    );
+    const trigger = this.options.autoSync ? "auto" : "manual";
+    const online = this.onlinePeerIds.size > 0;
+    const notify = (hasChanges: boolean) =>
       this.options.onSyncPublished?.({
         sequence: validated.sequence,
-        hasChanges: changedHashes.length > 0,
-        trigger: "auto",
-        noPushBack: this.options.noPushBack ?? false
+        hasChanges,
+        trigger,
+        noPushBack: false
       });
-      this.overlay.channelMode = "official-relay";
-      this.overlay.lastTransferSummary = {
-        mode: "relay-delta",
-        changedFiles: changedHashes.length,
-        skippedFiles,
-        transferredBytes: 0
-      };
+
+    // What automatic sync only received needs no copy in the relay.
+    if (this.options.autoSync && !hasNews && !this.shouldForcePublish()) {
       this.options.onOverlay?.({ ...this.overlay });
       return commitHash;
     }
 
-    // Manual sync with an online peer tries zero-disk pull-ack before staging.
+    // An online device fetches the change directly; staging is only for the ones that do not.
     if (
       !this.options.forceFullSnapshot &&
-      changedHashes.length > 0 &&
-      this.onlinePeerIds.size > 0 &&
+      !this.options.noPushBack &&
+      hasNews &&
+      online &&
       this.options.waitForRelayAck
     ) {
-      this.options.onSyncPublished?.({
-        sequence: validated.sequence,
-        hasChanges: true,
-        trigger: "manual",
-        noPushBack: false
-      });
+      notify(true);
       const acked = await this.options.waitForRelayAck(
         validated.sequence,
         10_000
@@ -828,6 +857,8 @@ export class OfficialSyncRemote implements SyncRemotePort {
       transferredBytes
     };
     this.options.onOverlay?.({ ...this.overlay });
+    // Answering a notification must not wait for its sender, so the sender is told afterwards.
+    if (this.options.noPushBack && hasNews && online) notify(true);
     return commitHash;
   }
 }

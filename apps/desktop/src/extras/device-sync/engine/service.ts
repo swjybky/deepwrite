@@ -1,24 +1,15 @@
+import { syncProgressTitle } from "../../../localization/sync-display-text";
 import {
-  syncProgressTitle,
-  syncDisplayText
-} from "../../../localization/sync-display-text";
-import {
-  applySyncInitialization,
-  prepareSyncInitialization,
-  type PreparedSyncInitialization
-} from "./initialization";
-import {
+  SYNC_DEVICE_PROBLEM_PREFIX,
+  syncKey,
   type OfficialSyncOverview,
-  type SyncAdoption,
   type SyncApi,
+  type SyncCommand,
   type SyncConfig,
-  type SyncDirection,
   type SyncMetadata,
   type SyncProgress,
-  type SyncResolution,
   type SyncServiceOptions,
-  type SyncStatus,
-  syncKey
+  type SyncStatus
 } from "@deepwrite/contracts";
 import {
   connectSync,
@@ -27,15 +18,16 @@ import {
   loadSyncMetadata,
   syncJoinCode
 } from "./connection";
-import { readSyncStatus, withSyncScope } from "./status";
-import { preserveSync } from "./persistence";
-import { runSync, type SyncRunState } from "./run";
+import { readSyncDevices } from "./devices";
+import { runSync, type SyncAutoOptions, type SyncRunState } from "./run";
+import { moveToSpace } from "./spaces";
+import { readSyncStatus, usableSpaces, withSyncScope } from "./status";
 
 const IDLE: SyncProgress = { phase: "idle", completed: 0, total: 0, title: "" };
 
 export class DeviceSyncService implements SyncApi {
   private running = false;
-  private prepared: PreparedSyncInitialization | null = null;
+  private background = false;
   private controller: AbortController | null = null;
   private closing = false;
   private activeOperation: Promise<unknown> | undefined;
@@ -108,9 +100,11 @@ export class DeviceSyncService implements SyncApi {
           metadata.config,
           signal
         );
-        const devices = await remote.devices(
-          metadata.config.spaceId,
-          metadata.devices
+        const { devices } = await readSyncDevices(
+          this.options,
+          remote,
+          metadata,
+          metadata.config.spaceId
         );
         if (signal.aborted) throw new Error("同步已取消。");
         await this.options.metadata.write({
@@ -131,14 +125,19 @@ export class DeviceSyncService implements SyncApi {
         if (!signal.aborted) throw error;
       }
       return this.freshStatus();
-    });
+    }, true);
   }
+  /** Whoever comes next waits for a `background` operation, which nobody asked for, instead of being refused. */
   private async exclusive<T>(
-    work: (signal: AbortSignal) => Promise<T>
+    work: (signal: AbortSignal) => Promise<T>,
+    background = false
   ): Promise<T> {
+    while (this.running && this.background)
+      await Promise.allSettled([this.activeOperation]);
     if (this.closing) throw new Error("同步已停止。");
     if (this.running) throw new Error("同步正在进行，请稍候。");
     this.running = true;
+    this.background = background;
     this.controller = new AbortController();
     try {
       const operation = work(this.controller.signal);
@@ -174,22 +173,9 @@ export class DeviceSyncService implements SyncApi {
         : await remote.createSpace(name);
       signal.throwIfAborted();
       if (!space) throw new Error("同步空间不存在，请重新选择。");
-      const changed = metadata.config.spaceId !== space.id;
-      await this.options.metadata.write({
-        ...metadata,
-        config: { ...metadata.config, spaceId: space.id },
-        ...(changed
-          ? {
-              baselines: {},
-              ancestors: {},
-              published: null,
-              firstSyncConfirmed: false,
-              lastSuccessAt: null,
-              pendingIssues: [],
-              devices: [],
-              lastCheckedAt: null
-            }
-          : {})
+      await moveToSpace(this.options, metadata, {
+        ...metadata.config,
+        spaceId: space.id
       });
       this.state.issues = [];
       return this.freshStatus();
@@ -247,16 +233,21 @@ export class DeviceSyncService implements SyncApi {
         throw new Error("官方同步服务暂时不可用，请稍后重试。");
       }
       const metadata = await this.metadata();
+      // Continue under the identity this device had when it last used official sync.
+      const parked = (await this.options.local.state()).parked.find(
+        (entry) => entry.config.provider === "official"
+      );
       const reg = await this.options.officialAccount.register({
-        deviceId: metadata.deviceId,
+        deviceId:
+          metadata.config?.provider !== "official" &&
+          parked?.config.provider === "official" &&
+          parked.config.deviceId
+            ? parked.config.deviceId
+            : metadata.deviceId,
         deviceName: input.deviceName,
         platform: "desktop"
       });
       await this.options.credentials.set(reg.syncToken, "official");
-      const sameSpace =
-        metadata.config?.provider === "official" &&
-        metadata.config.spaceId === reg.spaceId &&
-        metadata.config.endpoint === reg.relayUrl;
       const nextConfig: SyncConfig = {
         schemaVersion: 1,
         provider: "official",
@@ -275,23 +266,7 @@ export class DeviceSyncService implements SyncApi {
             : true),
         autoSyncIntervalMinutes: 30
       };
-      await this.options.metadata.write({
-        ...metadata,
-        deviceId: reg.deviceId,
-        config: nextConfig,
-        ...(sameSpace
-          ? {}
-          : {
-              baselines: {},
-              ancestors: {},
-              published: null,
-              firstSyncConfirmed: false,
-              lastSuccessAt: null,
-              devices: [],
-              pendingIssues: [],
-              lastCheckedAt: null
-            })
-      });
+      await moveToSpace(this.options, metadata, nextConfig, reg.deviceId);
       this.options.onConfigChanged?.(nextConfig);
       this.state.issues = [];
       return this.freshStatus();
@@ -318,103 +293,104 @@ export class DeviceSyncService implements SyncApi {
     await Promise.allSettled([this.activeOperation, this.statusRead]);
   }
 
-  async previewInitialization(
-    deviceId: string,
-    options?: { ignoreOtherDevices?: boolean }
-  ) {
-    return this.exclusive(async (signal) => {
-      this.prepared = null;
-      try {
-        await this.metadata();
-        this.prepared = await prepareSyncInitialization(
-          this.options,
-          this.state,
-          deviceId,
-          signal,
-          options
-        );
-        return this.prepared.preview;
-      } catch (error) {
-        this.state.progress = {
-          ...IDLE,
-          phase: signal.aborted ? "cancelled" : "failed",
-          ...syncProgressTitle("previewIncomplete")
-        };
-        throw error;
-      }
+  async switchSpace(id: string): Promise<SyncStatus> {
+    return this.exclusive(async () => {
+      const metadata = await this.metadata();
+      const { local, credentials } = this.options;
+      const { parked } = await local.state();
+      const entry = usableSpaces(parked, metadata.config).find(
+        (space) => space.id === id
+      );
+      const saved = entry && (await local.parkedSpace(id));
+      if (!entry || !saved)
+        throw new Error("这个同步方式需要重新连接，请重新填写连接信息。");
+      const provider =
+        entry.config.provider === "official" ? "official" : "webdav";
+      if (!(await credentials.get(provider)))
+        throw new Error("这个同步方式需要重新连接，请重新填写连接信息。");
+      const next = await moveToSpace(this.options, metadata, entry.config);
+      this.options.onConfigChanged?.(next.config);
+      this.state.issues = [];
+      this.state.progress = IDLE;
+      return this.freshStatus();
     });
   }
-  async initializeFromRemote(token: string): Promise<SyncStatus> {
-    return this.exclusive(async (signal) => {
-      try {
-        await applySyncInitialization(
-          this.options,
-          this.state,
-          this.prepared,
-          token,
-          signal
-        );
-      } catch (error) {
-        this.state.progress = {
-          ...IDLE,
-          phase: signal.aborted ? "cancelled" : "failed",
-          ...syncProgressTitle("initializationFailed")
-        };
-        throw error;
-      } finally {
-        this.prepared = null;
-      }
+  async setAutoSync(enabled: boolean): Promise<SyncStatus> {
+    return this.exclusive(async () => {
+      const metadata = await this.metadata();
+      let { config } = metadata;
+      if (!config) throw new Error("请先连接网盘。");
+      if (config.provider === "official") {
+        config = { ...config, autoSyncOnline: enabled };
+        await this.options.metadata.write({ ...metadata, config });
+      } else await this.options.local.update({ webdavAutoSync: enabled });
+      this.options.onConfigChanged?.(config);
       return this.freshStatus();
     });
   }
 
-  async sync(
-    resolutions: SyncResolution[] = [],
-    confirmFirst = false,
-    direction: SyncDirection = "both",
-    adoption?: SyncAdoption,
-    forceFullSnapshot?: boolean
-  ): Promise<SyncStatus> {
-    return this.executeSync(
-      resolutions,
-      confirmFirst,
-      direction,
-      adoption,
-      forceFullSnapshot
-    );
+  async run(command: SyncCommand): Promise<SyncStatus> {
+    if (command.kind !== "resolve") return this.execute(command);
+    const { key, exit } = command;
+    switch (exit.kind) {
+      case "skip":
+        return this.skip(key);
+      case "ignore-device":
+        return this.exclusive(async () => {
+          await this.metadata();
+          const { ignoredDevices } = await this.options.local.state();
+          await this.options.local.update({
+            ignoredDevices: [...new Set([...ignoredDevices, exit.deviceId])]
+          });
+          return this.freshStatus();
+        });
+      case "update-app":
+        return this.status();
+      case "retry":
+        if (key.startsWith(SYNC_DEVICE_PROBLEM_PREFIX)) return this.check();
+        // Whole categories and indexes are read by every run, not as one item.
+        if (!key.includes(":") || key.endsWith(":*"))
+          return this.execute({ kind: "sync" });
+        return this.execute(command);
+      default:
+        return this.execute(command);
+    }
   }
-  async syncAuto(opts?: { noPushBack?: boolean }): Promise<SyncStatus> {
-    return this.executeSync([], false, "both", undefined, false, {
-      autoSync: true,
-      ...(opts?.noPushBack !== undefined ? { noPushBack: opts.noPushBack } : {})
+  /** Leaves one item out of sync on this device; nothing is deleted anywhere. */
+  private skip(key: string): Promise<SyncStatus> {
+    return this.exclusive(async () => {
+      const metadata = await this.metadata();
+      if (!metadata.config) throw new Error("请先连接网盘。");
+      const config = {
+        ...metadata.config,
+        excludedKeys: [...new Set([...metadata.config.excludedKeys, key])]
+      };
+      await this.options.metadata.write({
+        ...metadata,
+        config,
+        pendingIssues: metadata.pendingIssues.filter(
+          (issue) => issue.key !== key
+        )
+      });
+      return this.freshStatus();
     });
   }
-  private async executeSync(
-    resolutions: SyncResolution[],
-    confirmFirst: boolean,
-    direction: SyncDirection,
-    adoption?: SyncAdoption,
-    forceFullSnapshot?: boolean,
-    remoteExtra?: {
-      autoSync?: boolean | undefined;
-      noPushBack?: boolean | undefined;
-    }
+  async syncAuto(options: SyncAutoOptions = {}): Promise<SyncStatus> {
+    // The first sync of a space is always started by the user.
+    if (!(await this.metadata()).firstSyncConfirmed) return this.status();
+    return this.execute({ kind: "sync" }, options);
+  }
+  private async execute(
+    command: SyncCommand,
+    auto?: SyncAutoOptions
   ): Promise<SyncStatus> {
     return this.exclusive(async (signal) => {
       this.state.issues = [];
+      let finished = false;
       try {
         await this.metadata();
-        await runSync(
-          this.options,
-          this.state,
-          resolutions,
-          confirmFirst,
-          direction,
-          signal,
-          adoption,
-          forceFullSnapshot,
-          remoteExtra
-        );
+        await runSync(this.options, this.state, command, signal, auto);
+        finished = true;
       } catch (error) {
         this.state.progress = {
           ...this.state.progress,
@@ -426,33 +402,49 @@ export class DeviceSyncService implements SyncApi {
         const metadata = this.closing
           ? await loadSyncMetadata(this.options)
           : await this.metadata();
+        const { issues } = this.state;
         await this.options.metadata.write({
           ...metadata,
-          pendingIssues: this.state.issues
+          // A run that stopped halfway says nothing about the problems it did not reach.
+          pendingIssues: finished
+            ? issues
+            : [
+                ...issues,
+                ...metadata.pendingIssues.filter(
+                  (issue) => !issues.some(({ key }) => key === issue.key)
+                )
+              ]
         });
       }
       return this.freshStatus();
-    });
+    }, auto !== undefined);
   }
   async restore(historyId: string): Promise<SyncStatus> {
     return this.exclusive(async (signal) => {
       const metadata = await this.metadata();
-      const entry = metadata.history.find((value) => value.id === historyId);
-      if (!entry?.item) throw new Error("该记录没有可恢复的作品内容。");
-      const local = await this.options.workspace.list();
+      const { local, runtime, workspace } = this.options;
+      const older = metadata.history.find((value) => value.id === historyId);
+      const item = older?.item ?? (await local.version(historyId));
+      if (!item) throw new Error("该记录没有可恢复的作品内容。");
+      const key = syncKey(item);
       const current =
-        local.items.find((item) => syncKey(item) === entry.key) ?? null;
-      await this.options.workspace.validate(entry.item);
-      await preserveSync(
-        this.options,
-        metadata,
-        entry.key,
-        current,
-        entry.title,
-        syncDisplayText("beforeRestore").text
-      );
+        (await workspace.list()).items.find(
+          (entry) => syncKey(entry) === key
+        ) ?? null;
+      await workspace.validate(item);
       signal.throwIfAborted();
-      await this.options.workspace.apply(entry.key, current, entry.item);
+      if (current)
+        await local.keep(
+          {
+            id: runtime.id(),
+            key,
+            title: current.title,
+            at: runtime.now(),
+            reason: "before-restore"
+          },
+          current
+        );
+      await workspace.apply(key, current, item);
       this.state.progress = {
         ...IDLE,
         ...syncProgressTitle("restored")

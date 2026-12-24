@@ -168,18 +168,27 @@ function writingTools(
             .filter((block) => block.type === "text")
             .map((block) => ({ type: "text" as const, text: block.text }))
         };
-      } catch {
-        events.update({
-          sessionUpdate: "tool_call_update",
-          toolCallId,
-          status: waiting ? "completed" : "failed"
-        });
+      } catch (error) {
         response = waiting
           ? message(
               "Approval pending. Do not resubmit. The outcome will be reported later.",
               false
             )
-          : message("DeepWrite could not complete this tool call.");
+          : message(
+              error instanceof Error
+                ? error.message
+                : "DeepWrite could not complete this tool call."
+            );
+        events.update({
+          sessionUpdate: "tool_call_update",
+          toolCallId,
+          ...(waiting
+            ? { status: "completed" }
+            : {
+                status: "failed",
+                content: response.content.map((content) => ({ content }))
+              })
+        });
       }
       if (submitted) mutations.set(key, response);
       return response;

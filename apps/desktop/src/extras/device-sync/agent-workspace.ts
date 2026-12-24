@@ -195,9 +195,9 @@ export function withAgentTeamSync(
         return { items: inventory.items, issues };
       }
     },
-    async apply(key, expected, next) {
+    async apply(key, expected, next, options) {
       if (!isAgentSyncKey(key) || key.startsWith("dw-preset:")) {
-        await projects.apply(key, expected, next);
+        await projects.apply(key, expected, next, options);
         if (next) remember(next);
         else if (expected && bookType(expected)) books.delete(expected.id);
         return;

@@ -5,11 +5,13 @@ import { createId } from "@deepwrite/shared";
 import {
   createEnvelope,
   SHORT_BOOK_ANALYSIS_MAX_FILE_BYTES,
+  SHORT_BOOK_ANALYSIS_MAX_TEXT_CHARACTERS,
   ShortBookAnalysisSourceSchema,
   type CommandEnvelope,
   type CommandResult
 } from "@deepwrite/contracts";
 import { decodeAnalysisText } from "./text-decoder";
+import { readEpubBook } from "./epub-reader";
 import { rejectedResult } from "../../../main/ipc/errors";
 export interface ShortBookSourceCommandContext {
   dialog: Pick<Dialog, "showOpenDialog">;
@@ -70,7 +72,9 @@ export async function handleShortBookSourceCommands(
         const selection = await ctx.dialog.showOpenDialog(ctx.getMainWindow(), {
           title: "导入短篇正文",
           properties: ["openFile", "multiSelections"],
-          filters: [{ name: "短篇文本", extensions: ["txt", "md", "markdown"] }]
+          filters: [
+            { name: "短篇文本", extensions: ["txt", "md", "markdown", "epub"] }
+          ]
         });
         if (selection.canceled)
           return { status: "accepted", requestId: command.id, payload: null };
@@ -83,16 +87,26 @@ export async function handleShortBookSourceCommands(
             stat.isSymbolicLink() ||
             stat.size > SHORT_BOOK_ANALYSIS_MAX_FILE_BYTES
           )
-            throw new Error("请选择不超过 25 MB 的普通文本文件。");
-          if (
-            ![".txt", ".md", ".markdown"].includes(extname(path).toLowerCase())
-          )
-            throw new Error("仅支持 TXT / Markdown 文件。");
+            throw new Error("请选择不超过 25 MB 的普通文件。");
+          const extension = extname(path).toLowerCase();
+          if (![".txt", ".md", ".markdown", ".epub"].includes(extension))
+            throw new Error("仅支持 TXT / Markdown / EPUB 文件。");
+          const bytes = await readFile(path);
+          const text =
+            extension === ".epub"
+              ? readEpubBook(bytes)
+                  .documents.map((document) => document.text)
+                  .join("\n\n")
+              : decodeAnalysisText(bytes);
+          if (text.length > SHORT_BOOK_ANALYSIS_MAX_TEXT_CHARACTERS)
+            throw new Error(
+              `“${basename(path)}”正文超过 200 万字符，请改用长篇拆书。`
+            );
           sources.push(
             ShortBookAnalysisSourceSchema.parse({
               id: createId("short_source"),
               title: basename(path, extname(path)),
-              text: decodeAnalysisText(await readFile(path)),
+              text,
               kind: "file",
               importedAt: new Date().toISOString()
             })

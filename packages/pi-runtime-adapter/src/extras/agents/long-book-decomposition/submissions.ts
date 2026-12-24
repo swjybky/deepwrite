@@ -1,6 +1,7 @@
 import { StringEnum } from "../../../string-enum";
 import { Type, type Static } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
+import { validateToolArguments, type JsonObject } from "@earendil-works/pi-ai";
 import {
   DecompositionToolJsonSchemas,
   DecompositionSubmissionDataSchema,
@@ -172,9 +173,31 @@ export function decompositionSubmissionTools(
         { minItems: 1, maxItems: 20 }
       )
     });
-    // Consecutive calls that saved nothing. Errors always go back to the model
-    // to fix and resend; a long streak adds advice but never ends the child.
+    // Consecutive calls that saved nothing new. Errors go back to the model to
+    // fix and resend; a long streak adds advice, and the child's turn limits
+    // end a run that ignores it.
     let stalled = 0;
+    const pendingIds = () =>
+      ids.filter((id) => task.input.units[id]?.status !== "done");
+    const remainder = () => {
+      const pending = pendingIds();
+      if (pending.length) return [`仍未保存：${pending.join("、")}`];
+      return ids.length ? ["本工具负责的单元都已保存，不要再调用本工具。"] : [];
+    };
+    const rejected = (lines: string[]) => {
+      stalled++;
+      return new Error(
+        [
+          ...lines,
+          ...remainder(),
+          ...(stalled >= STALLED_ADVICE_AFTER && pendingIds().length
+            ? [
+                `已连续 ${stalled} 次没有保存任何单元。数据问题按上面的提示修正后重交；保存失败等改数据也解决不了的问题，停止提交，在最终回复中列出未保存单元及原因，系统会在后续工作包重试。`
+              ]
+            : [])
+        ].join("\n")
+      );
+    };
     const tool = defineStrictTool({
       name,
       label: name,
@@ -196,6 +219,12 @@ export function decompositionSubmissionTools(
           try {
             if (!ids.includes(item.unitId))
               throw new Error("提交单元不在本工作包授权范围内。");
+            // Core keeps the first save, so a repeat changes nothing and must
+            // not count as progress.
+            if (task.input.units[item.unitId]?.status === "done") {
+              lines.push(`${item.unitId}：此前已保存，重复提交不会改动`);
+              continue;
+            }
             if (staged && Object.hasOwn(item, "more")) {
               throw new Error(
                 "请用 batch_mode=partial 暂存，或用 batch_mode=final 完成本单元。"
@@ -249,20 +278,10 @@ export function decompositionSubmissionTools(
             };
             lines.push(`${chunk.unitId}：本块全部章节已保存，阅读块已完成`);
           }
-        const pending = ids.filter(
-          (id) => task.input.units[id]?.status !== "done"
-        );
-        if (pending.length) lines.push(`仍未保存：${pending.join("、")}`);
-        stalled = progressed ? 0 : stalled + 1;
-        if (!last && progressed)
-          return textToolResult(lines.join("\n"), { kind: "none" });
-        if (!last) {
-          if (stalled >= STALLED_ADVICE_AFTER)
-            lines.push(
-              `已连续 ${stalled} 次没有保存任何单元。数据问题按上面的提示修正后重交；保存失败等改数据也解决不了的问题，停止提交，在最终回复中列出未保存单元及原因，系统会在后续工作包重试。`
-            );
-          throw new Error(lines.join("\n"));
-        }
+        if (!last && !progressed) throw rejected(lines);
+        stalled = 0;
+        lines.push(...remainder());
+        if (!last) return textToolResult(lines.join("\n"), { kind: "none" });
         return decompositionOutput(
           task,
           last.unitId,
@@ -272,10 +291,17 @@ export function decompositionSubmissionTools(
         );
       }
     });
-    tool.prepareArguments = (args) => {
-      const params = repairSubmissionArguments(args) as Static<
-        typeof parameters
-      >;
+    const repaired = (args: unknown) => {
+      const value = repairSubmissionArguments(args);
+      const params = value as Static<typeof parameters>;
+      if (
+        isRecord(params) &&
+        (params.items === undefined ||
+          (Array.isArray(params.items) && !params.items.length))
+      )
+        throw new Error(
+          "没有收到可用的参数（参数为空，或不是有效的 JSON），什么都没有保存。必须传 items 数组，每项是 {unitId, data}，data 写完整记录。"
+        );
       if (staged && Array.isArray(params?.items)) {
         for (const [index, item] of params.items.entries()) {
           const mode = item?.batch_mode;
@@ -285,7 +311,23 @@ export function decompositionSubmissionTools(
             );
         }
       }
+      // PI's own check would answer with a fixed text and echo every argument;
+      // checking here keeps the unsaved units and the streak in the reply.
+      validateToolArguments(tool, {
+        type: "toolCall",
+        id: name,
+        name,
+        arguments: value as JsonObject
+      });
       return params;
+    };
+    tool.prepareArguments = (args) => {
+      try {
+        return repaired(args);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "参数无效。";
+        throw rejected([reason.split("\n\nReceived arguments:")[0]!]);
+      }
     };
     return tool;
   });

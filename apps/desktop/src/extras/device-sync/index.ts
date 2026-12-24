@@ -11,7 +11,7 @@ import {
 } from "./official-remote";
 import { withAgentTeamSync } from "./agent-workspace";
 import type { AgentTeamConfigStore } from "../../main/agent-team-config-store";
-import { createInitializationWorkspace } from "./initialization-workspace";
+import { recoverSyncWorkspace } from "./initialization-workspace";
 import { createHash, randomUUID } from "node:crypto";
 import { BrowserWindow, ipcMain } from "electron";
 import {
@@ -28,10 +28,12 @@ import {
   syncResponseSchema,
   type CommandEnvelope,
   type CommandResult,
+  type ExternalControlResourceChange,
   type DeviceSyncWorkspaceRequest
 } from "@deepwrite/contracts";
 import { DeviceSyncService } from "./engine/service";
 import {
+  createDesktopSyncLocalStore,
   DesktopSyncCredentialStore,
   DesktopSyncMetadataStore
 } from "./local-storage";
@@ -45,13 +47,18 @@ export function createDesktopDeviceSync(
     command(command: CommandEnvelope): Promise<CommandResult>;
     workspaceDirectory(): Promise<string | null>;
     busy(): boolean;
+    /** Something arrived in the background, so what the window shows is out of date. */
+    changed?(change: ExternalControlResourceChange): void;
     models: ModelSyncPort;
     teams: AgentTeamConfigStore;
     marketplace?():
       import("../../main/marketplace-client").MarketplaceClient | undefined;
   }
 ) {
+  const hash = (value: string) =>
+    createHash("sha256").update(value, "utf8").digest("hex");
   const metadata = new DesktopSyncMetadataStore(root);
+  const local = createDesktopSyncLocalStore(root, hash);
   const credentials = new DesktopSyncCredentialStore(root);
   let ctrlClient: OfficialCtrlClient | null = null;
   let lastSnapshot: LocalSyncSnapshot | null = null;
@@ -77,6 +84,8 @@ export function createDesktopDeviceSync(
   });
 
   const holder: { service?: DeviceSyncService } = {};
+  /** Items written to this device by the current run. */
+  const received = new Set<string>();
   const ackWaiters = new Map<number, Set<(acked: boolean) => void>>();
   const resolveAck = (sequence: number, acked: boolean) => {
     const waiters = ackWaiters.get(sequence);
@@ -104,14 +113,13 @@ export function createDesktopDeviceSync(
 
   const autoSync = new OfficialAutoSyncScheduler({
     getContext: () => {
-      const cfg = lastConfig;
-      const online = ctrlClient?.onlinePeers() ?? [];
       return {
-        enabled: cfg?.provider === "official" ? cfg.autoSyncOnline : false,
-        isOfficial: cfg?.provider === "official",
+        enabled:
+          Boolean(lastConfig?.spaceId) &&
+          (lastConfig?.provider === "official"
+            ? lastConfig.autoSyncOnline
+            : lastWebdavAutoSync),
         firstSyncConfirmed: lastFirstSyncConfirmed,
-        hasConflict: lastHasConflict,
-        onlinePeerCount: online.length,
         localAgentRunning: options.busy(),
         remoteAgentRunning: ctrlClient?.anyPeerAgentRunning() ?? false,
         hasPendingChanges: async () => {
@@ -127,26 +135,36 @@ export function createDesktopDeviceSync(
             // Let the sync run report the real error.
             return true;
           }
-          return st.items.some((i) => i.included && (i.dirty || i.remoteDirty));
+          // What already waits for the user is not a reason to run again; a failure may have passed.
+          const waiting = new Set(
+            st.problems
+              .filter(
+                ({ reason }) =>
+                  reason !== "failed" && reason !== "cloud-unreachable"
+              )
+              .map((problem) => problem.key)
+          );
+          return st.items.some(
+            (i) =>
+              i.included && (i.dirty || i.remoteDirty) && !waiting.has(i.key)
+          );
         },
         runAutoSync: async (opts) => {
-          if (!holder.service) return "peer_offline";
+          if (!holder.service) return "failed";
+          received.clear();
           try {
-            const st = await holder.service.syncAuto(opts);
-            if (
-              st.issues.some(
-                (i) => i.reason === "conflict" || i.reason === "delete"
-              )
-            ) {
-              lastHasConflict = true;
-              return "conflict";
-            }
+            await holder.service.syncAuto(opts);
             return "completed";
           } catch (err) {
             const msg = err instanceof Error ? err.message : "";
             if (msg.includes("正在写作或生成中")) return "peer_busy";
-            if (msg.includes("已离线")) return "peer_offline";
             return "failed";
+          } finally {
+            // The sync page reloads after its own runs; nothing else knows that a run in the background did.
+            for (const key of received) {
+              const change = syncedResource(key);
+              if (change) options.changed?.(change);
+            }
           }
         }
       };
@@ -154,16 +172,17 @@ export function createDesktopDeviceSync(
   });
   let lastConfig: import("@deepwrite/contracts").SyncConfig | null = null;
   let lastFirstSyncConfirmed = false;
-  let lastHasConflict = false;
+  let lastWebdavAutoSync = false;
   let attachedSpaceKey = "";
+
+  const readAutoSync = async () => {
+    lastWebdavAutoSync = (await local.state()).webdavAutoSync;
+  };
 
   const ensureOfficialState = (
     st: import("@deepwrite/contracts").SyncStatus
   ) => {
     lastFirstSyncConfirmed = st.firstSyncConfirmed;
-    lastHasConflict = st.issues.some(
-      (i) => i.reason === "conflict" || i.reason === "delete"
-    );
     const key =
       st.config?.provider === "official" && st.config.spaceId
         ? `${st.config.endpoint}|${st.config.spaceId}|${st.config.deviceId ?? ""}`
@@ -191,7 +210,7 @@ export function createDesktopDeviceSync(
     ctrlClient?.stop();
     ctrlClient = null;
     if (!cfg || cfg.provider !== "official" || !cfg.spaceId) {
-      autoSync.refreshState();
+      autoSync.start();
       return;
     }
     const devId = cfg.deviceId;
@@ -268,18 +287,62 @@ export function createDesktopDeviceSync(
     }
     return result.payload;
   };
-  const initialization = createInitializationWorkspace(root, metadata, {
-    ...options,
-    request,
-    seal: (value) => metadata.seal(value)
-  });
+  const workspace = withAgentTeamSync(
+    withModelConfigSync(
+      {
+        list: async () => {
+          const workspaceDirectory = await options.workspaceDirectory();
+          const inventory = DeviceSyncInventorySchema.parse(
+            await request({
+              operation: "list",
+              workspaceDirectory: workspaceDirectory ?? undefined
+            })
+          );
+          if (!workspaceDirectory)
+            inventory.issues.push({
+              key: "dw-preset:*",
+              title: "DW 预设",
+              message: "请先选择本机工作目录。"
+            });
+          return inventory;
+        },
+        validate: async (item) => {
+          await request({ operation: "validate", item });
+        },
+        supportsItem: (item) => !isBuiltinSyncItem(item),
+        recover: async () => {
+          await recoverSyncWorkspace(root, metadata, request);
+        },
+        apply: async (key, expected, next, applyOptions) => {
+          if (options.busy())
+            throw new Error("作品正在生成或保存，请完成后再同步。");
+          const workspaceDirectory = await options.workspaceDirectory();
+          if (!workspaceDirectory) throw new Error("请先选择本机工作目录。");
+          await request({
+            operation: "apply",
+            key,
+            expected,
+            next,
+            workspaceDirectory,
+            ...(applyOptions?.replaceUnreadable
+              ? { replaceUnreadable: true }
+              : {})
+          });
+        }
+      },
+      options.models
+    ),
+    options.teams,
+    options.busy
+  );
   const service = new DeviceSyncService({
     runtime: {
       id: randomUUID,
       now: () => new Date().toISOString(),
-      hash: (value) => createHash("sha256").update(value, "utf8").digest("hex")
+      hash
     },
     metadata,
+    local,
     credentials,
     officialAccount,
     isBusy: () => options.busy(),
@@ -287,13 +350,13 @@ export function createDesktopDeviceSync(
       ...(lastConfig?.provider === "official"
         ? lastOverlay
         : { channelMode: "webdav" as const }),
-      ...(lastConfig?.provider === "official"
-        ? { autoSync: autoSync.status() }
-        : {}),
+      autoSync: autoSync.status(),
       ...(officialSignedIn !== undefined ? { officialSignedIn } : {})
     }),
     onConfigChanged: (next) => {
-      attachCtrl(next);
+      void readAutoSync().then(() => {
+        if (!holder.service?.closed) attachCtrl(next);
+      });
     },
     remote: (config, credential, signal, extra) => {
       if (config.provider !== "official" || !config.spaceId) {
@@ -307,8 +370,7 @@ export function createDesktopDeviceSync(
         runtime: {
           id: randomUUID,
           now: () => new Date().toISOString(),
-          hash: (value) =>
-            createHash("sha256").update(value, "utf8").digest("hex")
+          hash
         },
         signal,
         forceFullSnapshot: extra?.forceFullSnapshot,
@@ -337,78 +399,35 @@ export function createDesktopDeviceSync(
     },
     transport: (config, password) =>
       new WebDavSyncTransport(config, password, electronDavFetch),
-    workspace: withAgentTeamSync(
-      withModelConfigSync(
-        {
-          initialization: initialization.initialization,
-          list: async () => {
-            const workspaceDirectory = await options.workspaceDirectory();
-            const inventory = DeviceSyncInventorySchema.parse(
-              await request({
-                operation: "list",
-                workspaceDirectory: workspaceDirectory ?? undefined
-              })
-            );
-            if (!workspaceDirectory)
-              inventory.issues.push({
-                key: "dw-preset:*",
-                title: "DW 预设",
-                message: "请先选择本机工作目录。"
-              });
-            return inventory;
-          },
-          validate: async (item) => {
-            await request({ operation: "validate", item });
-          },
-          supportsItem: (item) => !isBuiltinSyncItem(item),
-          recover: async () => {
-            await initialization.recover();
-          },
-          apply: async (key, expected, next) => {
-            if (options.busy())
-              throw new Error("作品正在生成或保存，请完成后再同步。");
-            const workspaceDirectory = await options.workspaceDirectory();
-            if (!workspaceDirectory) throw new Error("请先选择本机工作目录。");
-            await request({
-              operation: "apply",
-              key,
-              expected,
-              next,
-              workspaceDirectory
-            });
-          }
-        },
-        options.models
-      ),
-      options.teams,
-      options.busy
-    )
+    workspace: {
+      ...workspace,
+      apply: async (key, expected, next, applyOptions) => {
+        await workspace.apply(key, expected, next, applyOptions);
+        received.add(key);
+      }
+    }
   });
   holder.service = service;
   // Connect the control channel at launch, not only once the sync page asks for status.
-  void metadata
-    .read()
-    .then((saved) => {
+  void Promise.all([metadata.read(), readAutoSync()])
+    .then(([saved]) => {
       if (!saved || service.closed || attachedSpaceKey) return;
       lastFirstSyncConfirmed = saved.firstSyncConfirmed;
-      lastHasConflict = saved.pendingIssues.some(
-        (i) => i.reason === "conflict" || i.reason === "delete"
-      );
-      lastSnapshot ??= savedOfficialSnapshot(saved, (value) =>
-        createHash("sha256").update(value, "utf8").digest("hex")
-      );
+      lastSnapshot ??= savedOfficialSnapshot(saved, hash);
       attachCtrl(saved.config);
     })
     .catch(() => undefined);
   const baseStatus = service.status.bind(service);
   service.status = async () => {
     const st = await baseStatus();
+    await readAutoSync();
     ensureOfficialState(st);
     return {
       ...st,
       ...(lastConfig?.provider === "official"
-        ? { ...lastOverlay, autoSync: autoSync.status() }
+        ? lastOverlay
         : { channelMode: "webdav" as const }),
+      autoSync: autoSync.status(),
       ...(officialSignedIn !== undefined ? { officialSignedIn } : {})
     };
   };
@@ -429,10 +448,36 @@ export function createDesktopDeviceSync(
   return Object.assign(service, {
     notifyAgentRunning(running: boolean) {
       ctrlClient?.notifyAgentRunning(running);
-      if (!running) autoSync.notifyLocalAgentIdle();
+      if (running) return;
+      autoSync.notifyLocalAgentIdle();
+      autoSync.notifyLocalChange();
+    },
+    /** Something was saved on this device. */
+    notifyLocalChange() {
+      autoSync.notifyLocalChange();
+    },
+    /** Sends what automatic sync has not sent yet; call while Core still answers. */
+    async flush() {
+      if (service.closed) return;
+      await autoSync.flush();
     }
   });
 }
+/** What the window has to reload for an item that changed on disk. */
+function syncedResource(key: string): ExternalControlResourceChange | null {
+  const separator = key.indexOf(":");
+  const kind = key.slice(0, separator);
+  const resourceId = key.slice(separator + 1);
+  if (kind === "book" || kind === "long-book")
+    return { domain: "work", resourceId };
+  if (/^(?:skill|material)-/u.test(kind))
+    return { domain: "library", resourceId };
+  if (kind === "dw-preset") return { domain: "preset", resourceId };
+  if (kind === "agent-team" || kind === "team-binding")
+    return { domain: "agent_team", resourceId };
+  return null;
+}
+
 export function registerDeviceSyncIpc(
   service: () => DeviceSyncService | undefined,
   window: () => BrowserWindow | null | undefined,
@@ -453,12 +498,7 @@ export function registerDeviceSyncIpc(
       const input = parsed.data;
       const api = service();
       if (!api) throw new Error("同步尚未初始化。");
-      if (
-        ["sync", "restore", "preview-initialization", "initialize"].includes(
-          input.payload.operation
-        ) &&
-        busy()
-      )
+      if (["run", "restore"].includes(input.payload.operation) && busy())
         throw new Error("作品正在生成或保存，请完成后再同步。");
       return {
         ok: true,

@@ -11,17 +11,10 @@ import { describe, expect, it } from "vitest";
 import {
   createEnvelope,
   DeviceSyncWorkspaceCommandEnvelopeSchema,
-  openSyncMetadata,
-  sealSyncMetadata,
-  syncModelConfigItem,
-  syncModelConfigSchema,
-  type DeviceSyncWorkspaceRequest,
-  type SyncMetadata,
-  type SyncMetadataStore,
-  type SyncSecretSealer
+  type DeviceSyncWorkspaceRequest
 } from "@deepwrite/contracts";
-import { createInitializationWorkspace } from "./initialization-workspace";
-import { connect, device, MemoryDav } from "./engine/sync-test-support";
+import { recoverSyncWorkspace } from "./initialization-workspace";
+import { device, MemoryDav } from "./engine/sync-test-support";
 import {
   makeTemporaryRoot,
   FolderCatalogStore,
@@ -29,8 +22,9 @@ import {
 } from "../../utilities/folder-catalog-store.test-support";
 import { LongWorkspaceService } from "../../utilities/long-workspace-service";
 import { withDeviceSyncCommands } from "../../utilities/device-sync-core";
-import { desktopSyncInventory } from "../../utilities/device-sync-inventory";
 import { INITIALIZATION_RECEIPT } from "../../utilities/device-sync-initialization-inspection";
+
+const INTENT = "device-sync-initialization-metadata.json";
 
 async function setup() {
   const root = await realpath(
@@ -39,9 +33,7 @@ async function setup() {
   const catalog = new FolderCatalogStore({ userDataPath: root });
   const long = new LongWorkspaceService({ userDataPath: root });
   await catalog.migrateSnapshot(catalogFixture());
-  const items = (await desktopSyncInventory(root)).items;
-  const dav = new MemoryDav();
-  const client = device("pc", dav);
+  const client = device("pc", new MemoryDav());
   await client.service.status();
   const previous = client.metadata()!;
   const next = { ...previous, firstSyncConfirmed: true };
@@ -67,136 +59,35 @@ async function setup() {
     if (result.status !== "accepted") throw new Error(result.error.message);
     return result.payload;
   };
-  const options = {
-    request,
-    workspaceDirectory: async () => join(root, "works"),
-    busy: () => false,
-    seal: async (value: SyncMetadata) => value
-  };
-  const makeBridge = (
-    metadata: SyncMetadataStore = client.options.metadata,
-    seal: typeof options.seal = options.seal
-  ) => createInitializationWorkspace(root, metadata, { ...options, seal });
-  return { root, client, dav, previous, next, items, options, makeBridge };
+  const recover = () =>
+    recoverSyncWorkspace(root, client.options.metadata, request);
+  return { root, client, previous, next, options: { request }, recover };
 }
 
-describe("初始化跨 Main/Core 恢复", () => {
-  it("手机上传后，PC 普通下载被坏目录挡住，初始化后可打开并继续增量同步", async () => {
-    const { root, client, dav, items, makeBridge } = await setup();
-    const phone = device("phone", dav, items);
-    const space = await connect(phone);
-    await phone.service.sync([], true);
-    const bridge = makeBridge();
-    client.options.workspace.list = () => desktopSyncInventory(root);
-    client.options.workspace.recover = bridge.recover;
-    client.options.workspace.initialization = bridge.initialization;
-    const { syncRegistrations } =
-      await import("../../utilities/device-sync-inventory");
-    const broken = (await syncRegistrations(root))[0]!;
-    await writeFile(join(broken.root, "deepwrite.json"), "broken manifest");
-    await connect(client, space);
-    expect(
-      (await client.service.sync([], true, "download")).issues.some(
-        (issue) => issue.reason === "unsupported"
-      )
-    ).toBe(true);
-    const remoteBefore = [...dav.files];
-    const preview = await client.service.previewInitialization(
-      phone.metadata()!.deviceId
-    );
-    const status = await client.service.initializeFromRemote(preview.token);
-    expect(status.issues).toEqual([]);
-    expect(status.items.every((item) => !item.dirty && !item.remoteDirty)).toBe(
-      true
-    );
-    expect([...dav.files]).toEqual(remoteBefore);
-    const repeated = await client.service.sync([], false, "download");
-    expect(repeated.issues).toEqual([]);
-    expect(repeated.progress.completed).toBe(0);
-  }, 20_000);
-
-  it("Core 已提交但 Main 写入基线失败时，重启恢复同一份基线且只恢复一次", async () => {
-    const { root, client, previous, next, items, makeBridge } = await setup();
-    let fail = true;
-    let writes = 0;
-    const metadata: SyncMetadataStore = {
-      read: client.options.metadata.read,
-      write: async (value) => {
-        if (fail) throw new Error("simulated metadata failure");
-        writes++;
-        await client.options.metadata.write(value);
-      }
-    };
-    const bridge = makeBridge(metadata);
-    const inspection = await bridge.initialization.inspect();
-    await expect(
-      bridge.initialization.replace(
-        items,
-        next,
-        inspection.fingerprint,
-        new AbortController().signal
-      )
-    ).rejects.toThrow("simulated");
-    expect(client.metadata()).toEqual(previous);
-    expect(
-      JSON.parse(await readFile(join(root, INITIALIZATION_RECEIPT), "utf8"))
-        .token
-    ).toBeTruthy();
-    fail = false;
-    await makeBridge(metadata).recover();
-    expect(client.metadata()).toEqual(next);
-    await makeBridge(metadata).recover();
-    expect(writes).toBe(1);
-    expect(await readdir(root)).not.toContain(
-      "device-sync-initialization-metadata.json"
-    );
-    expect(
-      (await readdir(join(root, "device-sync-recovery"))).some((path) =>
-        path.startsWith("initialization-metadata-")
-      )
-    ).toBe(true);
-  }, 20_000);
-
-  it("Core 未通过指纹检查时，恢复不会错误推进基线", async () => {
-    const { client, previous, next, items, makeBridge } = await setup();
-    const bridge = makeBridge();
-    await expect(
-      bridge.initialization.replace(
-        items,
-        next,
-        createHash("sha256").update("stale").digest("hex"),
-        new AbortController().signal
-      )
-    ).rejects.toThrow("本机数据已变化");
-    await makeBridge().recover();
-    expect(client.metadata()).toEqual(previous);
-  }, 20_000);
-
-  it("取消或正在生成时不向 Core 提交初始化", async () => {
-    const { root, next, items, makeBridge, options } = await setup();
-    const bridge = makeBridge();
-    const inspection = await bridge.initialization.inspect();
-    const controller = new AbortController();
-    controller.abort();
-    await expect(
-      bridge.initialization.replace(
-        items,
-        next,
-        inspection.fingerprint,
-        controller.signal
-      )
-    ).rejects.toThrow("取消");
-    options.busy = () => true;
-    await expect(
-      makeBridge().initialization.replace(
-        items,
-        next,
-        inspection.fingerprint,
-        new AbortController().signal
-      )
-    ).rejects.toThrow("正在生成");
-    expect(await readdir(root)).not.toContain(INITIALIZATION_RECEIPT);
-  }, 20_000);
+describe("旧版初始化中断后的恢复", () => {
+  it.each([true, false])(
+    "只有 Core 已换完作品时才接着换同步状态（已换完：%s）",
+    async (replaced) => {
+      const { root, client, previous, next, recover } = await setup();
+      await writeFile(
+        join(root, INTENT),
+        JSON.stringify({ schemaVersion: 1, token: "this_run", metadata: next })
+      );
+      await writeFile(
+        join(root, INITIALIZATION_RECEIPT),
+        JSON.stringify({
+          schemaVersion: 1,
+          token: replaced ? "this_run" : "earlier_run",
+          recoveryDirectory: "device-sync-recovery/test"
+        })
+      );
+      await recover();
+      expect(client.metadata()).toEqual(replaced ? next : previous);
+      expect(await readdir(root)).not.toContain(INTENT);
+      await recover();
+    },
+    20_000
+  );
 
   it("Core 中断的注册表事务在接受下一条读取命令前完成", async () => {
     const { root, options } = await setup();
@@ -256,121 +147,5 @@ describe("初始化跨 Main/Core 恢复", () => {
     await expect(
       readFile(join(root, ".deepwrite/transaction.json"))
     ).rejects.toMatchObject({ code: "ENOENT" });
-  }, 20_000);
-});
-
-const KEY = "sk-sync-test-only-0123456789";
-const reversible: SyncSecretSealer = {
-  seal: async (content) => Buffer.from(content, "utf8").toString("base64"),
-  open: async (sealed) => Buffer.from(sealed, "base64").toString("utf8")
-};
-const modelItem = syncModelConfigItem(
-  syncModelConfigSchema.parse({
-    id: "model_writer",
-    label: "写作模型",
-    provider: "custom",
-    modelId: "writer-v1",
-    api: "openai-completions",
-    baseUrl: "https://example.test/v1",
-    reasoning: false,
-    defaultThinkingLevel: "off",
-    thinkingLevelOptions: ["minimal", "low", "medium", "high", "xhigh", "max"],
-    temperatureOptions: [0.1, 0.7, 1]
-  }),
-  KEY
-);
-const withModelKey = (value: SyncMetadata): SyncMetadata => ({
-  ...value,
-  baselines: {
-    ...value.baselines,
-    "model-config:model_writer": {
-      revision: {
-        kind: "model-config",
-        id: "model_writer",
-        title: "写作模型",
-        clock: { pc: 1 },
-        files: null
-      },
-      item: modelItem
-    }
-  }
-});
-async function filesContaining(directory: string, text: string) {
-  const found: string[] = [];
-  for (const entry of await readdir(directory, {
-    recursive: true,
-    withFileTypes: true
-  })) {
-    if (!entry.isFile()) continue;
-    const path = join(entry.parentPath, entry.name);
-    if ((await readFile(path, "utf8")).includes(text)) found.push(path);
-  }
-  return found;
-}
-
-describe("初始化不留下明文 API Key", () => {
-  it("恢复副本和待处理意图里的 Key 都已封存，恢复后写入的同步状态可还原", async () => {
-    const { root, client, previous, next, items, makeBridge } = await setup();
-    await client.options.metadata.write(withModelKey(previous));
-    const target = withModelKey(next);
-    const sealer = (value: SyncMetadata) => sealSyncMetadata(value, reversible);
-    let fail = true;
-    const written: SyncMetadata[] = [];
-    const metadata: SyncMetadataStore = {
-      read: client.options.metadata.read,
-      write: async (value) => {
-        if (fail) throw new Error("simulated metadata failure");
-        written.push(value);
-      }
-    };
-    const bridge = makeBridge(metadata, sealer);
-    const inspection = await bridge.initialization.inspect();
-    await expect(
-      bridge.initialization.replace(
-        items,
-        target,
-        inspection.fingerprint,
-        new AbortController().signal
-      )
-    ).rejects.toThrow("simulated");
-    // The intent file is still on disk here, as after a crash before recovery.
-    expect(await readdir(root)).toContain(
-      "device-sync-initialization-metadata.json"
-    );
-    expect(await filesContaining(root, KEY)).toEqual([]);
-
-    fail = false;
-    await makeBridge(metadata, sealer).recover();
-    expect(JSON.stringify(written)).not.toContain(KEY);
-    expect(await filesContaining(root, KEY)).toEqual([]);
-    expect(await openSyncMetadata(written[0]!, reversible)).toEqual(target);
-    expect(
-      (await readdir(join(root, "device-sync-recovery"))).some((path) =>
-        path.startsWith("initialization-metadata-")
-      )
-    ).toBe(true);
-  }, 20_000);
-
-  it("无法封存 Key 时在提交给 Core 之前失败，没有留下任何明文或意图", async () => {
-    const { root, client, previous, next, items, makeBridge } = await setup();
-    await client.options.metadata.write(withModelKey(previous));
-    const bridge = makeBridge(client.options.metadata, async () => {
-      throw new Error("系统安全存储不可用。");
-    });
-    const inspection = await bridge.initialization.inspect();
-    await expect(
-      bridge.initialization.replace(
-        items,
-        withModelKey(next),
-        inspection.fingerprint,
-        new AbortController().signal
-      )
-    ).rejects.toThrow("安全存储");
-    expect(await readdir(root)).not.toContain(INITIALIZATION_RECEIPT);
-    expect(await readdir(root)).not.toContain(
-      "device-sync-initialization-metadata.json"
-    );
-    expect(await filesContaining(root, KEY)).toEqual([]);
-    expect(client.metadata()).toEqual(withModelKey(previous));
   }, 20_000);
 });

@@ -18,8 +18,6 @@ import {
 import { DesktopSyncWorkspace } from "./device-sync-workspace";
 import { LongWorkspaceService } from "./long-workspace-service";
 import { desktopSyncInventory } from "./device-sync-inventory";
-import { replaceDesktopInitialization } from "./device-sync-initialization";
-import { inspectDesktopInitialization } from "./device-sync-initialization-inspection";
 
 const stage = {
   id: "remote_plot_stage",
@@ -99,7 +97,7 @@ async function setup() {
 }
 
 describe("同步剧情阶段与统一管理目录", () => {
-  it.each(["new", "existing", "initialization"] as const)(
+  it.each(["new", "existing"] as const)(
     "%s 接收时持久化阶段定义，保持同步内容不变并可按模板创建",
     async (mode) => {
       const {
@@ -110,24 +108,14 @@ describe("同步剧情阶段与统一管理目录", () => {
         workspace,
         readRegistry
       } = await setup();
-      if (mode === "initialization") {
-        const inspection = await inspectDesktopInitialization(userDataPath);
-        await replaceDesktopInitialization(userDataPath, {
-          token: "plot_stage_initialization",
-          items: [incoming],
-          expectedFingerprint: inspection.fingerprint,
-          workspaceDirectory: root
-        });
-      } else {
-        if (mode === "existing")
-          await workspace.apply(syncKey(original), null, original, root);
-        await workspace.apply(
-          syncKey(incoming),
-          mode === "existing" ? original : null,
-          incoming,
-          root
-        );
-      }
+      if (mode === "existing")
+        await workspace.apply(syncKey(original), null, original, root);
+      await workspace.apply(
+        syncKey(incoming),
+        mode === "existing" ? original : null,
+        incoming,
+        root
+      );
       expect((await readRegistry()).creativePlotStages).toContainEqual(stage);
       const received = (await desktopSyncInventory(userDataPath)).items[0]!;
       expect(sameSyncContent(received, incoming)).toBe(true);

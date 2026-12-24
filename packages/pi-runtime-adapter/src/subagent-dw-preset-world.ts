@@ -4,6 +4,7 @@ import {
   type DwPresetWorldPack
 } from "@deepwrite/contracts";
 import { isRecord } from "@deepwrite/shared";
+import { isLongKindOfId } from "./long-agent-tools/entity-registry";
 import type { RuntimeSubagentDefinition } from "./subagent-types";
 import {
   DW_WORLD_FIELDS,
@@ -219,8 +220,19 @@ function readParameters(
       ...(parts[2] ? { document: parts[2] } : {})
     };
   }
-  if (parts.length > 2) return undefined;
-  return { id: parts[0]!, ...(parts[1] ? { document: parts[1] } : {}) };
+  const [id, document, ...extra] =
+    parts.length > 1 && isLongKindOfId(parts[0]!, parts[1]!)
+      ? parts.slice(1)
+      : parts;
+  if (extra.length > 0) return undefined;
+  return { id: id!, ...(document ? { document } : {}) };
+}
+
+function locatorHint(tool: AgentTool | undefined): string {
+  if (!tool) return "";
+  return usesKind(tool)
+    ? "，或 read 工具的定位 kind/id[/document]"
+    : "，或 read 工具的定位 id[/document]（人物和章卡须带 document，如 character_xxx/core_profile）";
 }
 
 const CANDIDATE_LIMIT = 30;
@@ -236,6 +248,8 @@ function createReferenceReader(
 ): (ref: string, tail?: number) => Promise<ReadOutcome> {
   let tools: AgentTool[] | undefined;
   let targets: DwReferenceTarget[] | undefined;
+  // A read tool answers a repeated read with "unchanged" instead of the text.
+  const bodies = new Map<string, string>();
   const find = (name: string) => {
     tools ??= input.buildChildTools();
     return tools.find((tool) => tool.name === name);
@@ -274,6 +288,9 @@ function createReferenceReader(
     const read = find("read");
     const params = read ? readParameters(read, locator) : undefined;
     if (!read || !params) return undefined;
+    const key = JSON.stringify(params);
+    const known = bodies.get(key);
+    if (known !== undefined) return { ok: true, text: tailOf(known, tail) };
     const text = (await run(read, params)) ?? "";
     const body = bodyOf(text, false);
     const separator = text.indexOf("\n\n");
@@ -286,6 +303,7 @@ function createReferenceReader(
       )
     )
       return undefined;
+    bodies.set(key, body);
     return { ok: true, text: tailOf(body, tail) };
   };
   const materialNames = async (): Promise<string[]> => {
@@ -336,7 +354,7 @@ function createReferenceReader(
     if (outcome) return outcome;
     return {
       ok: false,
-      message: `引用「${ref}」找不到。当前作品可引用的文档标题：${listed((await listTargets()).map((target) => target.title))}。已关联素材名：${listed(await materialNames())}。请改用其中的标题或名称。`
+      message: `引用「${ref}」找不到。当前作品可引用的文档标题：${listed((await listTargets()).map((target) => target.title))}。已关联素材名：${listed(await materialNames())}。请改用其中的标题或名称${locatorHint(find("read"))}。`
     };
   };
 }

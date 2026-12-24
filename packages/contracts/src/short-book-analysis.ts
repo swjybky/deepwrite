@@ -1,7 +1,7 @@
 export * from "./short-book-analysis-presets";
 import { z } from "zod";
 import { LongBookAnalysisResultSchema } from "./long-book-analysis";
-const SHORT_BOOK_ANALYSIS_MAX_TEXT = 2_000_000;
+export const SHORT_BOOK_ANALYSIS_MAX_TEXT_CHARACTERS = 2_000_000;
 export const SHORT_BOOK_ANALYSIS_MAX_FILE_BYTES = 25 * 1024 * 1024;
 const Id = z
   .string()
@@ -11,7 +11,7 @@ const Id = z
   .regex(/^[a-z0-9_-]+$/iu);
 export const ShortBookAnalysisTextInputSchema = z.object({
   title: z.string().trim().min(1).max(256),
-  text: z.string().trim().min(1).max(SHORT_BOOK_ANALYSIS_MAX_TEXT)
+  text: z.string().trim().min(1).max(SHORT_BOOK_ANALYSIS_MAX_TEXT_CHARACTERS)
 });
 export const ShortBookAnalysisSourceSchema =
   ShortBookAnalysisTextInputSchema.extend({

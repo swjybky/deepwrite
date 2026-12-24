@@ -4,21 +4,22 @@ export const AUTO_SYNC_INTERVAL_MS = 30 * 60 * 1000;
 export const AUTO_SYNC_JITTER_MAX_MS = 120 * 1000;
 export const AUTO_SYNC_SETTLE_MS = 3000;
 export const AUTO_SYNC_WAIT_TIMEOUT_MS = 30 * 60 * 1000;
+/** Opening the app looks for other devices' changes once the workspace has settled. */
+export const AUTO_SYNC_LAUNCH_MS = 5 * 1000;
+/** Writing counts as paused after this long without a save. */
+export const AUTO_SYNC_PAUSE_MS = 60 * 1000;
 
 export interface AutoSyncContext {
+  /** A space is connected and its automatic sync is switched on. */
   enabled: boolean;
-  isOfficial: boolean;
   firstSyncConfirmed: boolean;
-  hasConflict: boolean;
-  onlinePeerCount: number;
   localAgentRunning: boolean;
   remoteAgentRunning: boolean;
   hasPendingChanges(): Promise<boolean>;
   runAutoSync(opts?: { noPushBack?: boolean }): Promise<AutoSyncRunResult>;
 }
 
-export type AutoSyncRunResult =
-  "completed" | "conflict" | "peer_busy" | "peer_offline" | "failed";
+export type AutoSyncRunResult = "completed" | "peer_busy" | "failed";
 
 export interface AutoSyncSchedulerOptions {
   intervalMs?: number;
@@ -71,6 +72,42 @@ export class OfficialAutoSyncScheduler {
     this.disposed = false;
     this.refreshState();
     this.scheduleNext();
+    this.scheduleSoon(AUTO_SYNC_LAUNCH_MS);
+  }
+
+  /** The user saved something; it is sent once they pause. */
+  notifyLocalChange(): void {
+    this.changed = true;
+    this.scheduleSoon(AUTO_SYNC_PAUSE_MS);
+  }
+
+  /** Sends what is still waiting before the app closes. */
+  async flush(): Promise<void> {
+    const ctx = this.options.getContext();
+    if (
+      !this.changed ||
+      this.disposed ||
+      this.running ||
+      !ctx.enabled ||
+      !ctx.firstSyncConfirmed ||
+      ctx.localAgentRunning
+    )
+      return;
+    this.clearTimers();
+    // This device is leaving, so nothing waits for another one to fetch the change directly.
+    await ctx.runAutoSync({ noPushBack: true });
+  }
+
+  private changed = false;
+  private soonTimer: ReturnType<typeof setTimeout> | null = null;
+  private scheduleSoon(delay: number): void {
+    if (this.soonTimer) clearTimeout(this.soonTimer);
+    this.soonTimer = null;
+    if (this.disposed || !this.options.getContext().enabled) return;
+    this.soonTimer = setTimeout(() => {
+      this.soonTimer = null;
+      void this.triggerCheck();
+    }, delay);
   }
 
   dispose(): void {
@@ -80,7 +117,7 @@ export class OfficialAutoSyncScheduler {
 
   refreshState(): void {
     const ctx = this.options.getContext();
-    if (!ctx.isOfficial || !ctx.enabled) {
+    if (!ctx.enabled) {
       this.clearWaitTimers();
       this.statusState = {
         ...this.statusState,
@@ -93,19 +130,7 @@ export class OfficialAutoSyncScheduler {
     }
     this.statusState.enabled = true;
     if (this.running) return;
-    if (ctx.hasConflict) {
-      this.clearWaitTimers();
-      this.statusState.state = "paused_conflict";
-      this.statusState.waitingAgentSide = null;
-      this.statusState.lastSkipReason = "conflict-pending";
-      return;
-    }
     if (this.statusState.state === "waiting_agent_idle") return;
-    if (ctx.onlinePeerCount < 1) {
-      this.statusState.state = "waiting_peer_online";
-      this.statusState.lastSkipReason = "peer-offline";
-      return;
-    }
     this.statusState.state = "scheduled";
   }
 
@@ -131,28 +156,12 @@ export class OfficialAutoSyncScheduler {
     }
     this.pendingNoPushBack = opts?.noPushBack ?? false;
     const ctx = this.options.getContext();
-    if (!ctx.isOfficial || !ctx.enabled) {
+    if (!ctx.enabled) {
       this.refreshState();
       return false;
     }
     if (!ctx.firstSyncConfirmed) {
       this.statusState.lastSkipReason = "first-sync-unconfirmed";
-      this.scheduleNext();
-      return false;
-    }
-    if (ctx.hasConflict) {
-      this.clearWaitTimers();
-      this.statusState.state = "paused_conflict";
-      this.statusState.waitingAgentSide = null;
-      this.statusState.lastSkipReason = "conflict-pending";
-      this.scheduleNext();
-      return false;
-    }
-    if (ctx.onlinePeerCount < 1) {
-      this.clearWaitTimers();
-      this.statusState.state = "waiting_peer_online";
-      this.statusState.waitingAgentSide = null;
-      this.statusState.lastSkipReason = "peer-offline";
       this.scheduleNext();
       return false;
     }
@@ -222,24 +231,9 @@ export class OfficialAutoSyncScheduler {
   private async resumeAfterAgentIdle(): Promise<void> {
     if (this.disposed || this.running) return;
     const ctx = this.options.getContext();
-    if (!ctx.isOfficial || !ctx.enabled || !ctx.firstSyncConfirmed) {
+    if (!ctx.enabled || !ctx.firstSyncConfirmed) {
       this.clearWaitTimers();
       this.refreshState();
-      return;
-    }
-    if (ctx.hasConflict) {
-      this.clearWaitTimers();
-      this.statusState.state = "paused_conflict";
-      this.statusState.waitingAgentSide = null;
-      this.statusState.lastSkipReason = "conflict-pending";
-      return;
-    }
-    if (ctx.onlinePeerCount < 1) {
-      this.clearWaitTimers();
-      this.statusState.state = "waiting_peer_online";
-      this.statusState.waitingAgentSide = null;
-      this.statusState.lastSkipReason = "peer-offline";
-      this.scheduleNext();
       return;
     }
     if (ctx.localAgentRunning) {
@@ -260,6 +254,7 @@ export class OfficialAutoSyncScheduler {
     const ctx = this.options.getContext();
     const changed = force || (await ctx.hasPendingChanges());
     if (!changed) {
+      this.changed = false;
       this.statusState.lastSkipReason = "no-changes";
       this.statusState.waitingAgentSide = null;
       this.statusState.state = "scheduled";
@@ -267,6 +262,7 @@ export class OfficialAutoSyncScheduler {
       return "no_changes";
     }
     this.running = true;
+    this.changed = false;
     this.statusState.state = "running";
     this.statusState.waitingAgentSide = null;
     const noPushBack = this.pendingNoPushBack;
@@ -280,16 +276,11 @@ export class OfficialAutoSyncScheduler {
         this.statusState.lastAutoSyncAt = new Date(this.now()).toISOString();
         this.statusState.lastSkipReason = null;
         this.statusState.state = "scheduled";
-      } else if (result === "conflict") {
-        this.statusState.state = "paused_conflict";
-        this.statusState.lastSkipReason = "conflict-pending";
       } else if (result === "peer_busy") {
         waiting = true;
         this.enterWaitingAgent("remote");
-      } else if (result === "peer_offline") {
-        this.statusState.state = "waiting_peer_online";
-        this.statusState.lastSkipReason = "peer-offline";
       } else {
+        this.changed = true;
         this.statusState.state = "scheduled";
         this.statusState.lastSkipReason = "failed";
       }
@@ -313,7 +304,7 @@ export class OfficialAutoSyncScheduler {
       this.timer = null;
     }
     const ctx = this.options.getContext();
-    if (!ctx.isOfficial || !ctx.enabled) {
+    if (!ctx.enabled) {
       this.statusState.nextRunAt = null;
       return;
     }
@@ -340,6 +331,8 @@ export class OfficialAutoSyncScheduler {
   }
 
   private clearTimers(): void {
+    if (this.soonTimer) clearTimeout(this.soonTimer);
+    this.soonTimer = null;
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;

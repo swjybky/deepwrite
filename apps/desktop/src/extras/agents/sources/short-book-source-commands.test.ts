@@ -9,6 +9,7 @@ import {
   ShortBookAnalysisCatalogSchema,
   type CommandEnvelope
 } from "@deepwrite/contracts";
+import { createZip } from "@deepwrite/shared/node";
 import { withShortBookAnalysisSources } from "../../../utilities/short-book-analysis-sources";
 import {
   handleShortBookSourceCommands,
@@ -44,6 +45,35 @@ afterEach(async () => {
   );
 });
 describe("short analysis source import and Core snapshots", () => {
+  it("imports an EPUB as one story text in reading order", async () => {
+    const { path, ctx, dialog } = await setup();
+    const file = join(path, "短篇.epub");
+    await writeFile(
+      file,
+      createZip(
+        Object.entries({
+          "META-INF/container.xml":
+            '<rootfiles><rootfile full-path="a.opf"/></rootfiles>',
+          "a.opf":
+            '<manifest><item id="a" href="a.xhtml"/><item id="b" href="b.xhtml"/></manifest><spine><itemref idref="a"/><itemref idref="b"/></spine>',
+          "a.xhtml": "<body><h1>上</h1><p>开头。</p></body>",
+          "b.xhtml": "<body><p>结尾。</p></body>"
+        }).map(([name, text]) => ({ name, data: Buffer.from(text) }))
+      )
+    );
+    dialog.showOpenDialog.mockResolvedValue({
+      canceled: false,
+      filePaths: [file]
+    });
+    const imported = await handleShortBookSourceCommands(
+      ctx,
+      createEnvelope("shortBookAnalysis.chooseSources", {})
+    );
+    expect(imported).toMatchObject({
+      status: "accepted",
+      payload: [{ title: "短篇", text: "上\n开头。\n\n结尾。" }]
+    });
+  });
   it("deletes only the requested snapshot and keeps original files and other sources", async () => {
     const { path, ctx, dialog } = await setup();
     const original = join(path, "story.md");

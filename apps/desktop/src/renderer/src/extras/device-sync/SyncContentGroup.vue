@@ -1,219 +1,70 @@
 <script setup lang="ts">
-import { deviceSyncT } from "./messages";
-import { computed, nextTick, ref, useId } from "vue";
+import { computed, ref, useId } from "vue";
+import type { SyncStatus } from "@deepwrite/contracts/renderer";
+import AgentTeamSwitch from "../../components/AgentTeamSwitch.vue";
 import AppIcon from "../../components/AppIcon.vue";
-import { syncItemTitle, type SyncScopeRow } from "./presentation";
+import { deviceSyncT } from "./messages";
+import { syncItemTitle } from "./presentation";
 
 const t = deviceSyncT;
-
 const props = defineProps<{
   title: string;
-  items: SyncScopeRow[];
-  note?: string | undefined;
+  items: SyncStatus["items"];
+  note: string;
 }>();
-const emit = defineEmits<{
-  toggle: [key: string, included: boolean];
-  toggleMany: [keys: string[], included: boolean];
-}>();
+const emit = defineEmits<{ toggle: [keys: string[], included: boolean] }>();
+
 const expanded = ref(false);
 const listId = useId();
 const included = computed(
   () => props.items.filter((item) => item.included).length
 );
-const allIncluded = computed(
-  () => props.items.length > 0 && props.items.every((item) => item.included)
-);
-const partlyIncluded = computed(() => included.value > 0 && !allIncluded.value);
-function itemStatus(item: SyncScopeRow): string {
-  if (!item.included) return t("syncPaused");
-  if (item.dirty && item.remoteDirty) return t("bothChanged");
-  if (item.dirty) return t("awaitingUpload");
-  if (item.remoteDirty) return t("awaitingDownload");
-  return t("synced");
-}
-// A native checkbox flips itself on click. Report the request, then pin the DOM back to
-// the data once the parent has updated it, so a rejected change never stays on screen.
-function changeItem(key: string, event: Event) {
-  const input = event.target as HTMLInputElement;
-  emit("toggle", key, input.checked);
-  void nextTick(() => {
-    input.checked =
-      props.items.find((item) => item.key === key)?.included ?? false;
-  });
-}
-function changeAll(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const target = !allIncluded.value;
+function toggleAll(next: boolean) {
   const keys = props.items
-    .filter((item) => item.included !== target)
+    .filter((item) => item.included !== next)
     .map((item) => item.key);
-  if (keys.length) emit("toggleMany", keys, target);
-  void nextTick(() => {
-    input.checked = allIncluded.value;
-    input.indeterminate = partlyIncluded.value;
-  });
+  if (keys.length) emit("toggle", keys, next);
 }
 </script>
 
 <template>
   <section class="sync-content-group" :aria-label="title">
-    <header class="sync-content-heading">
-      <h3>
-        <button
-          type="button"
-          class="sync-content-toggle"
-          :aria-expanded="expanded"
-          :aria-controls="listId"
-          :aria-label="
-            t(expanded ? 'collapseGroup' : 'expandGroup', { category: title })
-          "
-          @click="expanded = !expanded"
-        >
-          <span class="sync-content-chevron" :class="{ 'is-open': expanded }">
-            <AppIcon name="chevron" :size="14" />
-          </span>
-          {{ title }}
-        </button>
-      </h3>
-      <span class="sync-content-count">{{
-        t("enabledCount", {
-          enabled: included,
-          total: items.length
-        })
-      }}</span>
-      <label class="sync-select-all">
-        <input
-          type="checkbox"
-          :checked="allIncluded"
-          :indeterminate="partlyIncluded"
-          :disabled="!items.length"
-          :aria-label="t('selectAllGroup', { category: title })"
-          @change="changeAll"
-        />
-        <span>{{ t("selectAll") }}</span>
-      </label>
-    </header>
-    <div v-show="expanded" :id="listId" class="sync-content-body">
-      <p v-if="note" class="sync-content-note">{{ note }}</p>
-      <label v-for="item in items" :key="item.key" class="sync-list-row">
-        <span>
-          {{ syncItemTitle(item) }}
-          <small>{{ itemStatus(item) }}</small>
+    <div class="sync-row">
+      <button
+        type="button"
+        class="sync-content-toggle"
+        :aria-expanded="expanded"
+        :aria-controls="listId"
+        :disabled="!items.length"
+        @click="expanded = !expanded"
+      >
+        <span class="sync-content-chevron" :class="{ 'is-open': expanded }">
+          <AppIcon name="chevron" :size="14" />
         </span>
-        <input
-          type="checkbox"
-          :checked="item.included"
-          :aria-label="t('syncItem', { title: syncItemTitle(item) })"
-          @change="changeItem(item.key, $event)"
+        {{ title }}
+      </button>
+      <span class="sync-state">{{
+        included === items.length
+          ? t("itemCount", { count: items.length })
+          : t("partlyIncluded", { included, count: items.length })
+      }}</span>
+      <AgentTeamSwitch
+        :model-value="included > 0"
+        :label="t('syncItem', { title })"
+        :disabled="!items.length"
+        @update:model-value="toggleAll"
+      />
+    </div>
+    <div v-show="expanded" :id="listId" class="sync-content-body">
+      <p v-if="note">{{ note }}</p>
+      <div v-for="item in items" :key="item.key" class="sync-row">
+        <div class="sync-row-text">{{ syncItemTitle(item) }}</div>
+        <AgentTeamSwitch
+          :model-value="item.included"
+          :label="t('syncItem', { title: syncItemTitle(item) })"
+          @update:model-value="(next) => emit('toggle', [item.key], next)"
         />
-      </label>
-      <p v-if="!items.length" class="sync-content-empty">
-        {{ t("noSyncableContent", { category: title }) }}
-      </p>
+      </div>
     </div>
   </section>
 </template>
-
-<style scoped>
-.sync-content-group {
-  min-width: 0;
-  border: 1px solid var(--theme-line-soft);
-  border-radius: 10px;
-  overflow: hidden;
-}
-.sync-content-heading {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  padding: 8px 16px;
-  background: var(--surface-muted);
-}
-.sync-content-heading h3 {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  font-size: 1em;
-  line-height: 1.5;
-}
-.sync-content-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  min-height: 32px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-.sync-content-toggle:focus-visible,
-.sync-select-all:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 6px;
-}
-.sync-content-chevron {
-  display: inline-flex;
-  flex-shrink: 0;
-  color: var(--text-tertiary);
-  transition: transform 0.15s ease;
-}
-.sync-content-chevron.is-open {
-  transform: rotate(90deg);
-}
-.sync-content-count {
-  font-size: 0.875em;
-  color: var(--text-secondary);
-}
-.sync-select-all {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  font-size: 0.875em;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.sync-select-all:has(input:disabled) {
-  cursor: default;
-}
-.sync-content-body {
-  min-width: 0;
-}
-.sync-content-group .sync-list-row {
-  margin: 0 16px;
-  flex-wrap: nowrap;
-  gap: 16px;
-  cursor: pointer;
-}
-.sync-content-group .sync-list-row > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.sync-content-group input {
-  flex-shrink: 0;
-  width: 16px;
-  height: 16px;
-  accent-color: var(--accent);
-  cursor: inherit;
-}
-.sync-content-group input:disabled {
-  cursor: default;
-}
-.sync-content-group .sync-content-empty,
-.sync-content-group .sync-content-note {
-  margin: 0;
-  padding: 12px 16px 0;
-  color: var(--text-secondary);
-  font-size: 0.875em;
-}
-.sync-content-group .sync-content-empty {
-  padding: 16px;
-  font-size: inherit;
-}
-</style>

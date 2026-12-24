@@ -213,7 +213,7 @@ onMounted(() => {
         :controller="controller"
         :empty-title="t('sourceEmptyTitle')"
         :empty-help="t('sourceEmptyHelp')"
-        :empty-chips="['TXT / Markdown', t('sourceChips')]"
+        :empty-chips="['TXT / Markdown / EPUB', t('sourceChips')]"
       />
       <DecompositionRangeCard
         v-if="controller.source.value"

@@ -12,8 +12,11 @@ export * from "./secret-protection";
 export * from "./history";
 export * from "./changes";
 
-export * from "./initialization";
-
 export * from "./display-text";
 
 export * from "./conversation-remote";
+
+export * from "./commands";
+export * from "./problems";
+export * from "./copy-item";
+export * from "./local-state";

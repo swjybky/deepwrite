@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { syncKey } from "@deepwrite/contracts";
 import { SyncRemote } from "./remote";
-import { connect, device, item, MemoryDav } from "./sync-test-support";
+import { connect, device, item, leave, MemoryDav } from "./sync-test-support";
 
 const key = syncKey(item());
 const objects = (dav: MemoryDav) =>
@@ -15,7 +15,7 @@ async function uploaded() {
   const dav = new MemoryDav();
   const source = device("source", dav, [item()]);
   const space = await connect(source);
-  await source.service.sync([], true);
+  await source.service.run({ kind: "sync" });
   return { dav, source, space };
 }
 
@@ -26,24 +26,18 @@ describe("网盘文件损坏后的修复", () => {
     const phone = device("phone", dav);
     await connect(phone, space);
 
-    const broken = await phone.service.sync([], true);
+    const broken = await phone.service.run({ kind: "sync" });
     expect(broken.issues).toMatchObject([
       { key, remoteFault: "damaged", local: null }
     ]);
 
     // An ordinary sync never re-reads what this device uploaded.
-    expect((await source.service.sync()).issues).toEqual([]);
-    const repaired = await source.service.sync(
-      [],
-      false,
-      "both",
-      undefined,
-      true
-    );
+    expect((await source.service.run({ kind: "sync" })).issues).toEqual([]);
+    const repaired = await source.service.run({ kind: "sync", verify: true });
     expect(repaired.issues).toEqual([]);
     expect(repaired.progress.completed).toBe(1);
 
-    expect((await phone.service.sync()).issues).toEqual([]);
+    expect((await phone.service.run({ kind: "sync" })).issues).toEqual([]);
     expect(phone.workspace.get(key)).toEqual(item());
   });
 
@@ -51,32 +45,29 @@ describe("网盘文件损坏后的修复", () => {
     const { dav, source, space } = await uploaded();
     const phone = device("phone", dav);
     await connect(phone, space);
-    await phone.service.sync([], true);
+    await phone.service.run({ kind: "sync" });
 
     const before = new Set(objects(dav));
     source.workspace.set(key, item("电脑的新正文\n"));
-    await source.service.sync();
+    await source.service.run({ kind: "sync" });
     damage(
       dav,
       objects(dav).filter((path) => !before.has(path))
     );
-    const broken = await phone.service.sync();
+    const broken = await phone.service.run({ kind: "sync" });
     expect(broken.issues).toMatchObject([{ key, remoteFault: "damaged" }]);
     expect(broken.issues[0]?.local).not.toBeNull();
 
-    const fixed = await phone.service.sync([], false, "both", {
-      side: "local",
-      keys: [key]
-    });
+    const fixed = await leave(phone, key, "repair-cloud");
     expect(fixed.issues).toEqual([]);
     expect(phone.workspace.get(key)).toEqual(item());
 
     // The repaired version supersedes the damaged one, so nothing reads it again.
-    expect((await source.service.sync()).issues).toEqual([]);
+    expect((await source.service.run({ kind: "sync" })).issues).toEqual([]);
     expect(source.workspace.get(key)).toEqual(item());
     const third = device("third", dav);
     await connect(third, space);
-    expect((await third.service.sync([], true)).issues).toEqual([]);
+    expect((await third.service.run({ kind: "sync" })).issues).toEqual([]);
     expect(third.workspace.get(key)).toEqual(item());
   });
 
@@ -102,11 +93,15 @@ describe("网盘文件损坏后的修复", () => {
       receipts: {}
     });
 
-    const read = await source.service.sync();
+    const read = await source.service.run({ kind: "sync" });
     expect(read.issues).toMatchObject([{ key, remoteFault: "format" }]);
-    const forced = await source.service.sync([], false, "both", {
-      side: "local",
-      keys: [key]
+    expect(read.problems[0]?.exits.map((exit) => exit.kind)).toEqual([
+      "update-app",
+      "skip"
+    ]);
+    const forced = await source.service.run({
+      kind: "overwrite",
+      side: "cloud"
     });
     expect(forced.issues).toMatchObject([{ key, remoteFault: "format" }]);
     expect(source.workspace.get(key)).toEqual(item());

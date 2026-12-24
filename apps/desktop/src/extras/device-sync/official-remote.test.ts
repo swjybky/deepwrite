@@ -179,92 +179,150 @@ describe("OfficialSyncRemote strict incremental & errors", () => {
     ).rejects.toThrow("其他设备 3 天前的临时中转已自动清除");
   });
 
-  it("never calls staging when autoSync is true (online notifies, offline throws)", async () => {
-    const stagingCalls: string[] = [];
-    const fetchMock = vi.fn(async (url: string) => {
-      if (url.includes("/staging/")) stagingCalls.push(url);
-      if (url.endsWith("/session")) {
-        return new Response(
-          JSON.stringify({
-            online_peers: [{ device_id: "peer-1", agent_running: false }],
-            staging_peers: [],
-            expired_peers: [],
-            quota: {
-              used_bytes: 0,
-              limit_bytes: 200_000_000,
-              remaining_bytes: 200_000_000,
-              staging_ttl_hours: 72,
-              max_object_bytes: 20_000_000,
-              max_devices: 5
-            }
-          }),
-          { status: 200 }
-        );
-      }
-      if (url.endsWith("/relay/transfers")) {
-        return new Response(JSON.stringify({ transfer_id: "tr-1" }), {
-          status: 200
-        });
-      }
-      if (url.endsWith("/transfers/tr-1/download")) {
-        return new Response(
-          JSON.stringify({
-            schemaVersion: 1,
-            spaceId: "sp-1",
-            deviceId: "peer-1",
-            deviceName: "Peer",
-            sequence: 1,
-            createdAt: "2026-12-20T10:00:00.000Z",
-            items: {},
-            receipts: {}
-          }),
-          { status: 200, headers: { "X-DW-Stream-Format": "manifest" } }
-        );
-      }
-      return new Response("{}", { status: 404 });
+  describe("automatic sync", () => {
+    const revision = (body: string): SyncCommit["items"][string] => ({
+      kind: "book",
+      id: "1",
+      title: "雾港手记",
+      clock: { "dev-1": 1 },
+      files: { "a.md": { hash: sha256Hex(body), pack: sha256Hex(body) } }
     });
-    const published: { trigger: string; noPushBack: boolean }[] = [];
-    const remoteOnline = new OfficialSyncRemote({
-      endpoint: "https://relay.example.test",
-      spaceId: "sp-1",
-      deviceId: "dev-1",
-      token: "dws_tok.1",
-      runtime: makeRuntime(),
-      autoSync: true,
-      noPushBack: true,
-      fetchImpl: fetchMock as unknown as typeof fetch,
-      onSyncPublished: (info) => {
-        published.push({ trigger: info.trigger, noPushBack: info.noPushBack });
-      }
-    });
-    const commit: SyncCommit = {
+    const commitOf = (
+      deviceId: string,
+      items: SyncCommit["items"]
+    ): SyncCommit => ({
       schemaVersion: 1,
       spaceId: "sp-1",
-      deviceId: "dev-1",
+      deviceId,
       deviceName: "PC",
       sequence: 1,
       createdAt: "2026-12-20T10:00:00.000Z",
-      items: {},
+      items,
       receipts: {}
-    };
-    await remoteOnline.devices("sp-1");
-    await remoteOnline.publish(commit);
-    expect(stagingCalls).toHaveLength(0);
-    expect(published).toEqual([{ trigger: "auto", noPushBack: true }]);
-
-    const remoteOffline = new OfficialSyncRemote({
-      endpoint: "https://relay.example.test",
-      spaceId: "sp-1",
-      deviceId: "dev-1",
-      token: "dws_tok.1",
-      runtime: makeRuntime(),
-      autoSync: true,
-      fetchImpl: fetchMock as unknown as typeof fetch
     });
-    await expect(remoteOffline.publish(commit)).rejects.toThrow(
-      "对端设备已离线"
-    );
-    expect(stagingCalls).toHaveLength(0);
+    /** A relay that records what is staged. The peer holds the given items. */
+    function relay(options: {
+      online: boolean;
+      peerItems?: SyncCommit["items"];
+      peerRecord?: string;
+      extra?: Partial<ConstructorParameters<typeof OfficialSyncRemote>[0]>;
+    }) {
+      const events: string[] = [];
+      const json = (value: unknown) =>
+        new Response(JSON.stringify(value), { status: 200 });
+      const remote = new OfficialSyncRemote({
+        endpoint: "https://relay.example.test",
+        spaceId: "sp-1",
+        deviceId: "dev-1",
+        token: "dws_tok.1",
+        runtime: makeRuntime(),
+        autoSync: true,
+        onSyncPublished: () => events.push("notify"),
+        ...options.extra,
+        fetchImpl: (async (url: string) => {
+          if (url.endsWith("/session"))
+            return json({
+              online_peers: [
+                { device_id: "dev-1", agent_running: false },
+                ...(options.online
+                  ? [{ device_id: "peer-1", agent_running: false }]
+                  : [])
+              ],
+              staging_peers: [],
+              expired_peers: [],
+              quota: {}
+            });
+          if (url.endsWith("/relay/transfers"))
+            return json({ transfer_id: "tr-1" });
+          if (url.endsWith("/transfers/tr-1/download"))
+            return new Response(
+              options.peerRecord ??
+                JSON.stringify(commitOf("peer-1", options.peerItems ?? {})),
+              { status: 200 }
+            );
+          if (url.endsWith("/staging/batches")) {
+            events.push("stage");
+            return json({
+              batch_id: "bt-1",
+              missing_hashes: [],
+              reusable_hashes: [],
+              quota_remaining_bytes: 1
+            });
+          }
+          if (url.endsWith("/commit"))
+            return json({
+              batch_id: "bt-1",
+              expires_at: "2026-12-23T12:00:00Z",
+              disk_bytes: 0
+            });
+          return new Response("{}", { status: 404 });
+        }) as unknown as typeof fetch
+      });
+      return { remote, events };
+    }
+
+    it("stores a change in the relay when no other device is online", async () => {
+      const { remote, events } = relay({ online: false });
+      await remote.devices("sp-1");
+      await remote.publish(commitOf("dev-1", { "book:1": revision("新") }));
+      expect(events).toEqual(["stage"]);
+    });
+
+    it("stores nothing when an online device fetched the change, and stores it when none did", async () => {
+      for (const acked of [true, false]) {
+        const { remote, events } = relay({
+          online: true,
+          extra: { waitForRelayAck: async () => acked }
+        });
+        await remote.devices("sp-1");
+        await remote.publish(commitOf("dev-1", { "book:1": revision("新") }));
+        expect(events).toEqual(acked ? ["notify"] : ["notify", "stage"]);
+      }
+    });
+
+    it("neither stores nor announces what it only received", async () => {
+      const items = { "book:1": revision("对方的") };
+      const { remote, events } = relay({ online: true, peerItems: items });
+      await remote.devices("sp-1");
+      await remote.publish(commitOf("dev-1", items));
+      expect(events).toEqual([]);
+    });
+
+    it("announces a deletion although it uploads no file", async () => {
+      const previous = commitOf("dev-1", { "book:1": revision("旧") });
+      const { remote, events } = relay({
+        online: true,
+        extra: { waitForRelayAck: async () => true }
+      });
+      await remote.devices("sp-1");
+      await remote.publish(
+        commitOf("dev-1", {
+          "book:1": { ...revision("旧"), clock: { "dev-1": 2 }, files: null }
+        }),
+        previous
+      );
+      expect(events).toEqual(["notify"]);
+    });
+
+    it("answers a notification without waiting for its sender", async () => {
+      const waitForRelayAck = vi.fn(async () => true);
+      const { remote, events } = relay({
+        online: true,
+        extra: { noPushBack: true, waitForRelayAck }
+      });
+      await remote.devices("sp-1");
+      await remote.publish(commitOf("dev-1", { "book:1": revision("合并") }));
+      expect(waitForRelayAck).not.toHaveBeenCalled();
+      expect(events).toEqual(["stage", "notify"]);
+    });
+
+    it("leaves out a device whose record is damaged and names it", async () => {
+      const { remote } = relay({ online: true, peerRecord: "{broken" });
+      expect(await remote.devices("sp-1")).toEqual([]);
+      expect(remote.unreadableDevices()).toEqual([
+        { id: "peer-1", name: "peer-1" }
+      ]);
+    });
   });
 
   it("skips staging on manual sync when online peer acks relay pull", async () => {
@@ -432,6 +490,7 @@ describe("OfficialSyncRemote strict incremental & errors", () => {
     const metadata = {
       config: { provider: "official", spaceId: "sp-1", deviceId: "dev-1" },
       published,
+      ancestors: {},
       baselines: {
         "book:b1": {
           revision,

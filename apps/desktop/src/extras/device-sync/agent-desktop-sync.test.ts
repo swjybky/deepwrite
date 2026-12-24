@@ -53,9 +53,9 @@ test("两台新电脑首次同步后共享出厂团队和默认选择，重复�
   const a = await desktop("a", dav);
   const b = await desktop("b", dav);
   const space = await connect(a);
-  expect((await a.service.sync([], true)).issues).toEqual([]);
+  expect((await a.service.run({ kind: "sync" })).issues).toEqual([]);
   await connect(b, space);
-  const received = await b.service.sync([], true);
+  const received = await b.service.run({ kind: "sync" });
   expect(received.issues.map((issue) => issue.title)).toEqual([]);
   expect(
     received.items.filter((row) => row.kind === "agent-team")
@@ -63,8 +63,8 @@ test("两台新电脑首次同步后共享出厂团队和默认选择，重复�
   expect((await b.teams.list()).enabledTeamIds).toEqual(
     (await a.teams.list()).enabledTeamIds
   );
-  expect((await a.service.sync()).progress.completed).toBe(0);
-  expect((await b.service.sync()).progress.completed).toBe(0);
+  expect((await a.service.run({ kind: "sync" })).progress.completed).toBe(0);
+  expect((await b.service.run({ kind: "sync" })).progress.completed).toBe(0);
 });
 
 test("首次下载采用对方修改过的出厂团队，双方都自定义过的团队仍需选择", async () => {
@@ -78,9 +78,9 @@ test("首次下载采用对方修改过的出厂团队，双方都自定义过�
   await a.teams.rename({ teamId: short.id, name: "电脑 A 短篇" });
   await b.teams.rename({ teamId: short.id, name: "电脑 B 短篇" });
   const space = await connect(a);
-  await a.service.sync([], true);
+  await a.service.run({ kind: "sync" });
   await connect(b, space);
-  const result = await b.service.sync([], true, "download");
+  const result = await b.service.run({ kind: "pull" });
   expect(result.issues.map(({ key, reason }) => [key, reason])).toEqual([
     ["agent-team:" + short.id, "conflict"]
   ]);
@@ -116,10 +116,10 @@ test("从旧版升级不改已有 ID，同名旧默认团队和作品绑定能�
     teamIds: ["old_a_long"]
   });
   const space = await connect(a);
-  await a.service.sync([], true);
+  await a.service.run({ kind: "sync" });
   await connect(b, space);
-  expect((await b.service.sync([], true)).issues).toEqual([]);
-  expect((await a.service.sync()).issues).toEqual([]);
+  expect((await b.service.run({ kind: "sync" })).issues).toEqual([]);
+  expect((await a.service.run({ kind: "sync" })).issues).toEqual([]);
   const catalog = await b.teams.list();
   expect(catalog.bookBindings?.[work.id]).toEqual(["old_a_long"]);
   expect(catalog.teams.find((t) => t.id === "old_b_long")?.name).toBe(
@@ -131,7 +131,7 @@ test("从旧版升级不改已有 ID，同名旧默认团队和作品绑定能�
   expect(
     catalog.teams.filter((t) => t.workspaceType === "wemedia")
   ).toHaveLength(1);
-  expect((await b.service.sync()).progress.completed).toBe(0);
+  expect((await b.service.run({ kind: "sync" })).progress.completed).toBe(0);
 });
 
 test("接收团队时避开本机非同步团队和已占用的序号，主动重命名仍能传回", async () => {
@@ -144,15 +144,15 @@ test("接收团队时避开本机非同步团队和已占用的序号，主动�
   await b.teams.create({ workspaceType: "academic", name: "review" });
   await b.teams.create({ workspaceType: "long", name: "Review (2)" });
   const space = await connect(a);
-  await a.service.sync([], true);
+  await a.service.run({ kind: "sync" });
   await connect(b, space);
-  expect((await b.service.sync([], true)).issues).toEqual([]);
+  expect((await b.service.run({ kind: "sync" })).issues).toEqual([]);
   expect(
     (await b.teams.list()).teams.find((team) => team.id === source.id)?.name
   ).toBe("Review (3)");
   await b.teams.rename({ teamId: source.id, name: "新版审查" });
-  expect((await b.service.sync()).issues).toEqual([]);
-  expect((await a.service.sync()).issues).toEqual([]);
+  expect((await b.service.run({ kind: "sync" })).issues).toEqual([]);
+  expect((await a.service.run({ kind: "sync" })).issues).toEqual([]);
   expect(
     (await a.teams.list()).teams.find((team) => team.id === source.id)?.name
   ).toBe("新版审查");
@@ -165,20 +165,20 @@ test("下载同名预设后网盘拒绝写入索引，重试时不会把本机�
   const source = await a.presets.create("正文预设");
   const local = await b.presets.create(source.name);
   const space = await connect(a);
-  await a.service.sync([], true);
+  await a.service.run({ kind: "sync" });
   await connect(b, space);
   dav.beforePut = async (path) => {
     if (path.includes("/agents/")) throw new Error("unavailable");
   };
-  const failed = await b.service.sync([], true);
+  const failed = await b.service.run({ kind: "sync" });
   expect(failed.issues.map((issue) => issue.key)).toEqual(["__agents_write__"]);
   expect((await b.presets.get(source.id)).name).toBe("正文预设（2）");
   dav.beforePut = null;
-  expect((await b.service.sync()).issues).toEqual([]);
+  expect((await b.service.run({ kind: "sync" })).issues).toEqual([]);
   expect(await b.presets.get(local.id)).toEqual(local);
-  expect((await a.service.sync()).issues).toEqual([]);
+  expect((await a.service.run({ kind: "sync" })).issues).toEqual([]);
   expect(await a.presets.get(source.id)).toEqual(source);
-  expect((await b.service.sync()).progress.completed).toBe(0);
+  expect((await b.service.run({ kind: "sync" })).progress.completed).toBe(0);
 });
 
 test("同名团队和预设分别保留，按原 ID 绑定，成员的预设快照和后续修改可往返", async () => {
@@ -215,9 +215,9 @@ test("同名团队和预设分别保留，按原 ID 绑定，成员的预设快�
   });
   await a.teams.setEnabled({ teamId: source.id, enabled: true });
   const space = await connect(a);
-  expect((await a.service.sync([], true)).issues).toEqual([]);
+  expect((await a.service.run({ kind: "sync" })).issues).toEqual([]);
   await connect(b, space);
-  const received = await b.service.sync([], true, "download");
+  const received = await b.service.run({ kind: "pull" });
   expect(received.issues.map((issue) => issue.title)).toEqual([]);
   const reopened = new AgentTeamConfigStore(b.root);
   const catalog = await reopened.list();
@@ -244,8 +244,8 @@ test("同名团队和预设分别保留，按原 ID 绑定，成员的预设快�
   }
 
   await b.presets.save({ ...downloaded, description: "电脑 B 修改" });
-  expect((await b.service.sync()).issues).toEqual([]);
-  expect((await a.service.sync()).issues).toEqual([]);
+  expect((await b.service.run({ kind: "sync" })).issues).toEqual([]);
+  expect((await a.service.run({ kind: "sync" })).issues).toEqual([]);
   expect(await a.presets.get(preset.id)).toMatchObject({
     name: preset.name,
     description: "电脑 B 修改"
@@ -254,14 +254,14 @@ test("同名团队和预设分别保留，按原 ID 绑定，成员的预设快�
     teamId: source.id,
     settings: { ...settings, usageInstructions: "新说明" }
   });
-  expect((await a.service.sync()).issues).toEqual([]);
-  expect((await b.service.sync()).issues).toEqual([]);
+  expect((await a.service.run({ kind: "sync" })).issues).toEqual([]);
+  expect((await b.service.run({ kind: "sync" })).issues).toEqual([]);
   expect(
     (await b.teams.list()).teams.find((team) => team.id === source.id)
   ).toMatchObject({
     name: teamName + " (2)",
     settings: { usageInstructions: "新说明" }
   });
-  expect((await b.service.sync()).progress.completed).toBe(0);
-  expect((await a.service.sync()).progress.completed).toBe(0);
+  expect((await b.service.run({ kind: "sync" })).progress.completed).toBe(0);
+  expect((await a.service.run({ kind: "sync" })).progress.completed).toBe(0);
 });

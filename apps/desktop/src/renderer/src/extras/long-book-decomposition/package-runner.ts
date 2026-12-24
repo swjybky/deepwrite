@@ -62,7 +62,9 @@ export function startDecompositionPackage(
     },
     {
       onAccepted: () => {
-        acceptedJob = api.longBookDecomposition.getJob(current.id);
+        acceptedJob = api.longBookDecomposition.getJob(current.id, {
+          runnerActive: true
+        });
         callbacks.onAccepted(acceptedJob);
       },
       ...subtasks.parentCallbacks,

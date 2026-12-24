@@ -1032,6 +1032,25 @@ async function execute() {
       JSON.stringify({ agents, observed })
     );
   }
+  if (scenario === "turn-lost-with-running-member") {
+    send({
+      type: "item.completed",
+      item: {
+        type: "collab_tool_call",
+        id: "spawn",
+        tool: "spawn_agent",
+        sender_thread_id: rootThread,
+        receiver_thread_ids: ["child-running"],
+        prompt: "story_design task",
+        agents_states: {
+          "child-running": { status: "running", message: null }
+        },
+        status: "completed"
+      }
+    });
+    send({ type: "turn.failed", error: { message: "stream lost" } });
+    return;
+  }
   const item = { type: "agent_message", id: "answer", phase: "final_answer" };
   send({ type: "item.updated", item: { ...item, text: "draft" } });
   send({ type: "item.completed", item: { ...item, text: "done" } });

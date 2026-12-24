@@ -50,12 +50,17 @@ const controlsDisabled = computed(
     props.controller.sourceSaving.value ||
     props.controller.sourceDeleting.value
 );
+// A single-file source is stored as "txt" whatever its format was.
+function sourceFormat(saved: { kind: "txt" | "directory"; name: string }) {
+  if (saved.kind !== "txt") return t("chapterFolder");
+  return /\.epub$/iu.test(saved.name) ? "EPUB" : "TXT";
+}
 const savedSourceOptions = computed<PopupSelectOption[]>(() =>
   props.controller.savedSources.value.map((savedSource) => ({
     value: savedSource.id,
     label: savedSource.name,
     description: t("sourceDetails", {
-      kind: savedSource.kind === "txt" ? "TXT" : t("chapterFolder"),
+      kind: sourceFormat(savedSource),
       chapters: savedSource.chapterCount.toLocaleString(locale.value),
       characters: savedSource.characterCount.toLocaleString(locale.value),
       date: importedAtFormatter.value.format(new Date(savedSource.importedAt))

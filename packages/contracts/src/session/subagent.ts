@@ -88,6 +88,20 @@ const ModelCallInputSummarySchema = z.object({
 });
 export type ModelCallInputSummary = z.infer<typeof ModelCallInputSummarySchema>;
 
+const ModelCallToolCallSchema = z.object({
+  name: z.string().max(120),
+  errorCode: z.string().max(80).optional()
+});
+export type ModelCallToolCall = z.infer<typeof ModelCallToolCallSchema>;
+
+const ModelCallToolResultSchema = z.object({
+  name: z.string().max(120),
+  status: z.enum(["ok", "error"]),
+  errorCode: z.string().max(80).optional(),
+  errorMessage: z.string().max(300).optional()
+});
+export type ModelCallToolResult = z.infer<typeof ModelCallToolResultSchema>;
+
 export const ModelCallTraceSchema = z.object({
   snapshot: z
     .object({
@@ -108,6 +122,12 @@ export const ModelCallTraceSchema = z.object({
   durationMs: z.number().nonnegative().optional(),
   status: z.enum(["running", "completed", "error", "aborted", "interrupted"]),
   stopReason: z.string().optional(),
+  /** Redacted by the runtime: never manuscript text or credentials. */
+  errorCode: z.string().max(80).optional(),
+  errorMessage: z.string().max(300).optional(),
+  toolCalls: z.array(ModelCallToolCallSchema).optional(),
+  /** Outcomes of the preceding turn's calls, handed over by this request. */
+  toolResults: z.array(ModelCallToolResultSchema).optional(),
   usage: AgentUsageSchema.optional(),
   inputSummary: ModelCallInputSummarySchema.optional()
 });

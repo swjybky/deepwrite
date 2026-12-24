@@ -1,14 +1,9 @@
 import {
-  syncIssueMessage,
-  syncProgressTitle
-} from "../../../localization/sync-display-text";
-import {
   isAgentSyncItem,
   stableSyncJson,
   syncCommitSchema,
   syncKey,
   type SyncCommit,
-  type SyncIssue,
   type LoadedSyncDevice,
   type SyncRuntime,
   type SyncTransport
@@ -20,20 +15,9 @@ export const AGENT_INDEX = "__deepwrite_agents_v1__";
 
 export class AgentIndexWriteError extends Error {}
 
-export function agentIndexIssues(devices: LoadedSyncDevice[]): SyncIssue[] {
-  if (!devices.some(({ commit }) => commit.receipts[AGENT_INDEX])) return [];
-  return [
-    {
-      key: "__agents__",
-      ...syncProgressTitle("agentScope"),
-      token: "",
-      reason: "failed",
-      ...syncIssueMessage("agentIndexReadFailed"),
-      paths: [],
-      local: null,
-      versions: []
-    }
-  ];
+/** An unverified index says nothing about that device's teams, so they must not look deleted. */
+export function hasBrokenAgentIndex({ commit }: LoadedSyncDevice): boolean {
+  return AGENT_INDEX in commit.receipts;
 }
 
 export function withoutAgentChanges(

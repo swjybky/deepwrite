@@ -174,7 +174,11 @@ describe.skipIf(!codex)("installed Codex CLI", () => {
     await rm(tmp, { recursive: true, force: true, maxRetries: 3 });
   });
 
-  async function run(script: Script, userPrompt: string) {
+  async function run(
+    script: Script,
+    userPrompt: string,
+    call = vi.fn<LocalSdkRun["call"]>(async () => mcpText("done"))
+  ) {
     let scriptError: unknown;
     server = await serveModel(script, (error) => {
       scriptError = error;
@@ -202,7 +206,7 @@ describe.skipIf(!codex)("installed Codex CLI", () => {
     const snapshot = await inspectCodex(ctx);
     expect(snapshot.state).toBe("ready");
     const log: string[] = [];
-    const call = vi.fn<LocalSdkRun["call"]>(async () => mcpText("done"));
+    const text = vi.fn<LocalSdkRun["text"]>();
     await runCodex({
       ...ctx,
       identity: snapshot.identity!,
@@ -221,7 +225,7 @@ describe.skipIf(!codex)("installed Codex CLI", () => {
         inputSchema: { type: "object", properties: { id: { type: "string" } } }
       })),
       call,
-      text: vi.fn(),
+      text,
       usage: vi.fn(),
       memberStarted: (_id, role, task) => log.push(`start ${role}: ${task}`),
       memberTaskUpdated: (_id, task) => log.push(`task ${task}`),
@@ -230,7 +234,7 @@ describe.skipIf(!codex)("installed Codex CLI", () => {
     }).catch((error: unknown) => {
       throw scriptError ?? error;
     });
-    return { log, call };
+    return { log, call, text };
   }
 
   it("loads every role and enforces each member's DeepWrite tool access", async () => {
@@ -289,6 +293,49 @@ describe.skipIf(!codex)("installed Codex CLI", () => {
     expect(refused.main).toContain("Write blocked");
     expect(refused.review).toContain("read-only");
     expect(refused.preset).toContain("without DeepWrite tools");
+  }, 20_000);
+
+  it("keeps the turn and its running members after a tool reports an error", async () => {
+    const reason = "游标无效，请重新搜索。";
+    const seen: string[] = [];
+    let mainFailed = () => {};
+    const failed = new Promise<void>((resolve) => {
+      mainFailed = resolve;
+    });
+    const { log, text } = await run(
+      async ({ agent, results, deepwrite }) => {
+        const last = results.at(-1) ?? "";
+        if (agent === "ROLE-REVIEW") {
+          if (!results.length) return deepwrite("read", { id: "bad" });
+          seen.push(last);
+          await failed;
+          return say("审校交付");
+        }
+        if (!results.length)
+          return team("spawn_agent", {
+            agent_type: "entry-review",
+            message: "只读评估"
+          });
+        if (results.length === 1) return deepwrite("read", { id: "bad" });
+        if (results.length === 2) {
+          seen.push(last);
+          mainFailed();
+          return team("wait_agent", { targets: agentIds(results) });
+        }
+        return say("汇总");
+      },
+      "只读评估",
+      vi.fn<LocalSdkRun["call"]>(async () => mcpText(reason, true))
+    );
+    expect(seen).toEqual([
+      expect.stringContaining(reason),
+      expect.stringContaining(reason)
+    ]);
+    expect(log).toEqual([
+      "start entry-review: 只读评估",
+      "completed: 审校交付"
+    ]);
+    expect(text).toHaveBeenLastCalledWith("汇总");
   }, 20_000);
 
   it("waits for the reply to a follow-up instead of accepting the earlier one", async () => {

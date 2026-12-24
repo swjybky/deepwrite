@@ -3,7 +3,6 @@ import type {
   SyncIssue,
   SyncProgress
 } from "@deepwrite/contracts/renderer";
-import { syncItemTitle } from "./presentation";
 import { registerFeatureMessages } from "../../i18n";
 import deviceSyncServiceZh from "../../../../localization/device-sync/zh-CN";
 import deviceSyncServiceEn from "../../../../localization/device-sync/en-US";
@@ -21,14 +20,6 @@ export function syncText(text: SyncDisplayText): string {
 
 export function syncProgressText(progress: SyncProgress): string {
   return progress.titleText ? syncText(progress.titleText) : progress.title;
-}
-
-export function syncIssueTitle(issue: SyncIssue): string {
-  return issue.reason === "first-sync"
-    ? syncText({ code: "firstPreview" })
-    : issue.titleText
-      ? syncText(issue.titleText)
-      : syncItemTitle(issue);
 }
 
 export function syncIssueText(issue: SyncIssue): string {

@@ -331,6 +331,53 @@ it("keeps a submitted edit deduplicated when review has not returned", async () 
   expect(events.at(-1)?.type).toBe("agent.completed");
 });
 
+it("tells the model and the user why a tool call failed", async () => {
+  const longWorkspace = workspace("long", "draft", "chapter_one");
+  const workId = longWorkspace.bookId;
+  const cwd = join(root, "works", workId);
+  await mkdir(join(cwd, ".deepwrite"), { recursive: true });
+  await writeFile(
+    join(cwd, ".deepwrite", "manifest.json"),
+    JSON.stringify({ version: 1, workId, files: [] })
+  );
+  const reason = "长篇搜索游标无效或已失效，请重新搜索。";
+  sdk.mockImplementationOnce(async (run) => {
+    expect(
+      await run.call("search", { query: "推进表", cursor: "v2.broken" })
+    ).toEqual({
+      content: [{ type: "text", text: expect.stringContaining(reason) }],
+      isError: true
+    });
+    run.text("Done");
+  });
+  const events = await execute(
+    "codex",
+    { workId, cwd, activePaths: [] },
+    {
+      ...ids,
+      prompt: "只读评估",
+      workspaceContext: { longWorkspace },
+      longAgentProfile: profile("long"),
+      longCommandExecutor: async (command) => ({
+        status: "rejected",
+        requestId: command.id,
+        error: { code: "utility.command_failed", message: reason }
+      })
+    }
+  );
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      type: "agent.tool_completed",
+      payload: expect.objectContaining({
+        toolName: "search",
+        isError: true,
+        resultSummary: expect.stringContaining(reason)
+      })
+    })
+  );
+  expect(events.at(-1)?.type).toBe("agent.completed");
+});
+
 it.each(["codex", "claude-code"] as const)(
   "allows %s to retry a blocked chapter edit after reading, then deduplicates the proposal",
   async (provider) => {

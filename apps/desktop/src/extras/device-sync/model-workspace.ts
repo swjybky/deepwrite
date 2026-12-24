@@ -26,28 +26,6 @@ export function withModelConfigSync(
   models: ModelSyncPort
 ): SyncWorkspacePort {
   return {
-    ...(projects.initialization
-      ? {
-          initialization: {
-            inspect: () => projects.initialization!.inspect(),
-            // Models first: a failed project replace then leaves models equal to the remote.
-            replace: async (items, metadata, fingerprint, signal) => {
-              await models.applySyncedModels(
-                items.filter(isModelItem).map((item) => ({
-                  id: item.id,
-                  next: parseSyncModelEntry(item)
-                }))
-              );
-              await projects.initialization!.replace(
-                items.filter((item) => !isModelItem(item)),
-                metadata,
-                fingerprint,
-                signal
-              );
-            }
-          }
-        }
-      : {}),
     async list() {
       const inventory = await projects.list();
       return {
@@ -71,9 +49,9 @@ export function withModelConfigSync(
         }
       : {}),
     recover: () => projects.recover(),
-    apply: async (key, expected, next) => {
+    apply: async (key, expected, next, options) => {
       if (!key.startsWith(MODEL_KEY_PREFIX))
-        return projects.apply(key, expected, next);
+        return projects.apply(key, expected, next, options);
       const item = next ?? expected;
       if (
         !item ||

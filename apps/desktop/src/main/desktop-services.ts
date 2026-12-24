@@ -5,7 +5,8 @@ import {
   CommandEnvelopeSchema,
   createEnvelope,
   type CommandEnvelope,
-  type CommandResult
+  type CommandResult,
+  type ExternalControlResourceChange
 } from "@deepwrite/contracts";
 import { createId } from "@deepwrite/shared";
 import { app, safeStorage } from "electron";
@@ -54,6 +55,8 @@ interface DesktopServiceOptions {
   appVersion: string;
   command: (command: CommandEnvelope) => Promise<CommandResult>;
   busy: () => boolean;
+  /** Something changed on disk behind the window's back. */
+  resourceChanged: (change: ExternalControlResourceChange) => void;
   log: StartupLog;
   installUpdate: () => void;
   confirmUpdateInstall: () => Promise<boolean>;
@@ -166,6 +169,7 @@ export function createDesktopServices(options: DesktopServiceOptions) {
       workspaceDirectory,
       command,
       busy: options.busy,
+      changed: options.resourceChanged,
       models: modelConfigStore,
       teams: agentTeamConfigStore,
       marketplace: () => marketplaceClient

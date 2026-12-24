@@ -166,7 +166,7 @@ function removeBook(id: string) {
       class="analysis-empty-meta"
       :aria-label="t('shortBookAnalysis.supportedFormats')"
     >
-      <span>TXT</span><span>Markdown</span
+      <span>TXT</span><span>Markdown</span><span>EPUB</span
       ><span>{{ t("shortBookAnalysis.maxTenBooks") }}</span>
     </div>
   </section>

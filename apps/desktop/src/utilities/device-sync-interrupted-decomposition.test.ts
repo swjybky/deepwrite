@@ -146,10 +146,12 @@ it.each([false, true])(
     const dav = new MemoryDav();
     const sender = desktopSyncTestClient("sender", dav, f);
     const space = await connect(sender);
-    expect((await sender.service.sync([], true)).issues).toEqual([]);
+    expect((await sender.service.run({ kind: "sync" })).issues).toEqual([]);
     const peer = await desktopSyncTestPeer(join(f.root, "receiver"), dav);
     await connect(peer.client, space);
-    expect((await peer.client.service.sync([], true)).issues).toEqual([]);
+    expect((await peer.client.service.run({ kind: "sync" })).issues).toEqual(
+      []
+    );
     const received = await desktopSyncInventory(peer.userDataPath);
     expect(received.items).toHaveLength(2);
     for (const item of inventory.items) {
@@ -195,10 +197,12 @@ it("拆书事务暂存损坏时不上传半成品，其他作品仍可同步且�
   const dav = new MemoryDav();
   const sender = desktopSyncTestClient("sender", dav, f);
   const space = await connect(sender);
-  expect((await sender.service.sync([], true)).progress.phase).toBe("partial");
+  expect((await sender.service.run({ kind: "sync" })).progress.phase).toBe(
+    "partial"
+  );
   const peer = await desktopSyncTestPeer(join(f.root, "receiver"), dav);
   await connect(peer.client, space);
-  expect((await peer.client.service.sync([], true)).issues).toEqual([]);
+  expect((await peer.client.service.run({ kind: "sync" })).issues).toEqual([]);
   expect(
     (await desktopSyncInventory(peer.userDataPath)).items.map(({ id }) => id)
   ).toEqual(inventory.items.map(({ id }) => id));

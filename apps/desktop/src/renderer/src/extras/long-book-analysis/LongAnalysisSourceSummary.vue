@@ -96,7 +96,7 @@ watch(
         }}</span></template
       >
       <template v-else
-        ><span>TXT / Markdown</span
+        ><span>TXT / Markdown / EPUB</span
         ><span>{{ t("maxFiftyChapters") }}</span></template
       >
     </div>

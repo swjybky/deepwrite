@@ -12,10 +12,14 @@ import { article } from "./wemedia.test-support";
 import {
   documentExecutor,
   fixtureStoryPlotIndex,
+  fixtureWorldbuildingIndex,
+  longTools,
   profile,
+  resultText,
   twoWrittenChaptersIndex,
   workspace
 } from "./long-agent-tools.test-support";
+import { resolveDwPresetWorld } from "./subagent-dw-preset-world";
 
 describe("DW preset reference targets", () => {
   it("maps short work titles to read locators", () => {
@@ -144,5 +148,125 @@ describe("DW preset reference targets", () => {
       title: "补充",
       locator: "stage/stage_new"
     });
+  });
+});
+
+describe("DW preset references against the long-form read tool", () => {
+  const index = fixtureStoryPlotIndex();
+  const executor = documentExecutor(index, {
+    [index.characterFiles[0]!.coreProfile.id]: "核心档案正文。",
+    [index.chapters[0]!.body.id]: "第一章正文。",
+    [index.bookLine.id]: "故事线正文。"
+  });
+  const resolve = (...refs: (string | { ref: string; tail: number })[]) =>
+    resolveDwPresetWorld(
+      {
+        characters: refs.map((ref) => ({
+          kind: "ref",
+          ...(typeof ref === "string" ? { ref } : ref)
+        }))
+      },
+      {
+        buildChildTools: () => longTools({ executor }),
+        listReferenceTargets: (signal) =>
+          longReferenceTargets(
+            {
+              workspace: workspace("long", "plot_design"),
+              profile: profile("long"),
+              sessionId: "session_targets",
+              runId: "run_targets",
+              executor
+            },
+            signal
+          )
+      }
+    );
+
+  it.each([
+    ["林岚", "核心档案正文。"],
+    ["character_alice/core_profile", "核心档案正文。"],
+    ["character/character_alice/core_profile", "核心档案正文。"],
+    ["chapter_one/body", "第一章正文。"],
+    ["chapter/chapter_one/body", "第一章正文。"],
+    ["chapter_card/chapter_one/body", "第一章正文。"],
+    ["book_line", "故事线正文。"],
+    ["book_line/book_line", "故事线正文。"]
+  ])("reads %s", async (ref, text) => {
+    expect(await resolve(ref)).toMatchObject({
+      ok: true,
+      pack: { characters: text }
+    });
+  });
+
+  it.each([
+    "volume/character_alice/core_profile",
+    "character/character_missing/core_profile",
+    "character/character_alice/core_profile/extra"
+  ])("rejects %s and names the locator format", async (ref) => {
+    const outcome = await resolve(ref);
+    expect(outcome).toMatchObject({ ok: false });
+    expect(outcome.ok ? "" : outcome.message).toContain(`引用「${ref}」找不到`);
+    expect(outcome.ok ? "" : outcome.message).toContain("id[/document]");
+  });
+
+  it.each([
+    ["character_alice", "core_profile"],
+    ["character_alice", "relationships"],
+    ["character_alice", "current_state"],
+    ["character_alice", "history"],
+    ["chapter_one", "card"],
+    ["chapter_one", "body"],
+    ["chapter_one", "character_state"],
+    ["chapter_one", "handoff"],
+    ["world_rules", undefined],
+    ["agents_md", undefined]
+  ])("accepts the title read shows for %s %s", async (id, document) => {
+    const read = longTools({ executor }).find(({ name }) => name === "read")!;
+    const shown = resultText(
+      await read.execute("call-title", {
+        id,
+        ...(document ? { document } : {})
+      })
+    );
+    const title = shown.slice(0, shown.indexOf(`（${id}`));
+    expect(await resolve(title)).toEqual({
+      ...(await resolve(document ? `${id}/${document}` : id))
+    });
+    expect(await resolve(title)).toMatchObject({ ok: true });
+  });
+
+  it("reads a list category's overview and items by the titles read shows", async () => {
+    const worldIndex = fixtureWorldbuildingIndex();
+    const targets = await longReferenceTargets({
+      workspace: workspace("long", "worldbuilding"),
+      profile: profile("long"),
+      sessionId: "session_targets",
+      runId: "run_targets",
+      executor: documentExecutor(worldIndex)
+    });
+    expect(targets).toContainEqual({
+      title: "魔法体系 / 概览",
+      locator: "world_magic"
+    });
+    expect(targets).toContainEqual({
+      title: "魔法体系 / 记忆代价",
+      locator: "worlditem_memory"
+    });
+  });
+
+  it("reads one document as often as a task references it", async () => {
+    const outcome = await resolve(
+      "林岚",
+      "character/character_alice/core_profile",
+      { ref: "character_alice/core_profile", tail: 3 }
+    );
+    expect(outcome).toMatchObject({ ok: true });
+    expect(outcome.ok ? outcome.pack.characters : "").toBe(
+      [
+        "#### 林岚\n核心档案正文。",
+        "#### character/character_alice/core_profile\n核心档案正文。",
+        "#### character_alice/core_profile\n正文。"
+      ].join("\n\n")
+    );
   });
 });

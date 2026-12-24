@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { syncKey, type SyncItem } from "@deepwrite/contracts";
-import { MemoryDav, connect, device, item } from "./sync-test-support";
+import { MemoryDav, connect, device, item, leave } from "./sync-test-support";
 
 const library: SyncItem = {
   id: "skill_example",
@@ -35,95 +35,67 @@ async function pair(initial: SyncItem[]) {
   const pc = device("pc", dav, initial);
   const phone = device("phone", dav);
   const space = await connect(pc);
-  expect((await pc.service.sync([], true)).issues).toEqual([]);
+  expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
   await connect(phone, space);
-  expect((await phone.service.sync([], true)).issues).toEqual([]);
+  expect((await phone.service.run({ kind: "sync" })).issues).toEqual([]);
   return { pc, phone };
 }
 
-test.each([false, true])(
-  "批量采用远端删除时先删引用者再删资料（包含作品：%s）",
-  async (includeBook) => {
-    // Libraries are registered first, as they are in the workspace inventory.
-    const initial = includeBook ? [library, group, book] : [library, group];
-    const { pc, phone } = await pair(initial);
+const names = (entry: SyncItem) => entry.files["deepwrite.json"]!;
+
+test.each([[[library, group, book]], [[book, group, library]]])(
+  "多项远端删除可按任意顺序逐个确认",
+  async (order) => {
+    const { pc, phone } = await pair([library, group, book]);
     pc.workspace.clear();
-    expect((await pc.service.sync()).issues).toEqual([]);
-    expect((await phone.service.sync()).issues).toHaveLength(initial.length);
-    const result = await phone.service.sync([], false, "both", {
-      side: "remote",
-      keys: initial.map(syncKey)
-    });
-    expect(result.issues).toEqual([]);
+    expect((await pc.service.run({ kind: "sync" })).issues).toEqual([]);
+    expect((await phone.service.run({ kind: "sync" })).problems).toHaveLength(
+      3
+    );
+    for (const entry of order)
+      await leave(phone, syncKey(entry), "use-version");
     expect(phone.workspace.size).toBe(0);
-    expect((await phone.service.sync()).issues).toEqual([]);
-    expect((await pc.service.sync()).issues).toEqual([]);
+    for (const client of [phone, pc])
+      expect((await client.service.run({ kind: "sync" })).problems).toEqual([]);
     expect(pc.workspace.size).toBe(0);
   }
 );
 
 test.each([group, book])(
-  "未选择删除的引用者仍被保留，提示指出具体来源：$title",
+  "删掉资料库时，留下的引用方只去掉这条引用：$title",
   async (dependent) => {
     const { pc, phone } = await pair([library, dependent]);
     pc.workspace.clear();
-    await pc.service.sync();
-    const result = await phone.service.sync([], false, "both", {
-      side: "remote",
-      keys: [syncKey(library)]
-    });
-    expect(phone.workspace.get(syncKey(library))).toEqual(library);
-    expect(phone.workspace.get(syncKey(dependent))).toEqual(dependent);
-    expect(result.issues).toEqual([
-      expect.objectContaining({
-        key: syncKey(library),
-        reason: "unsupported",
-        message: expect.stringContaining(dependent.title)
-      })
-    ]);
-    expect(result.issues[0]?.message).toContain(
-      dependent.kind === "skill-group" ? "技能组" : "作品"
+    await pc.service.run({ kind: "sync" });
+    await phone.service.run({ kind: "sync" });
+    await leave(phone, syncKey(library), "use-version");
+    await leave(phone, syncKey(dependent), "use-local");
+    expect(phone.workspace.has(syncKey(library))).toBe(false);
+    expect(names(phone.workspace.get(syncKey(dependent))!)).not.toContain(
+      library.id
+    );
+    for (const client of [phone, pc])
+      expect((await client.service.run({ kind: "sync" })).problems).toEqual([]);
+    expect(pc.workspace.get(syncKey(dependent))).toEqual(
+      phone.workspace.get(syncKey(dependent))
     );
   }
 );
 
-test("引用方删除失败时保留资料，不提前当作已解除引用", async () => {
+test("引用方改不动时资料库先留着", async () => {
   const { pc, phone } = await pair([library, group]);
   pc.workspace.clear();
-  await pc.service.sync();
+  await pc.service.run({ kind: "sync" });
+  await phone.service.run({ kind: "sync" });
   const apply = phone.options.workspace.apply;
   phone.options.workspace.apply = async (...args) => {
     if (args[0] === syncKey(group)) throw new Error("test write failure");
     return apply(...args);
   };
-  const result = await phone.service.sync([], false, "both", {
-    side: "remote",
-    keys: [syncKey(library), syncKey(group)]
-  });
-  expect(result.issues).toEqual([
-    expect.objectContaining({ key: syncKey(group), reason: "failed" }),
-    expect.objectContaining({ key: syncKey(library), reason: "unsupported" })
-  ]);
+  const result = await leave(phone, syncKey(library), "use-version");
+  expect(
+    result.problems.find((entry) => entry.key === syncKey(library))?.exits[0]
+  ).toEqual({ kind: "retry" });
   expect(phone.workspace.get(syncKey(library))).toEqual(library);
   expect(phone.workspace.get(syncKey(group))).toEqual(group);
-});
-
-test("同轮同步先解除技能组成员引用后可删除资料", async () => {
-  const { pc, phone } = await pair([library, group]);
-  pc.workspace.delete(syncKey(library));
-  const emptyGroup = {
-    ...group,
-    files: {
-      "deepwrite.json": JSON.stringify({ id: group.id, members: {} })
-    }
-  };
-  pc.workspace.set(syncKey(group), emptyGroup);
-  expect((await pc.service.sync()).issues).toEqual([]);
-  const result = await phone.service.sync([], false, "both", {
-    side: "remote",
-    keys: [syncKey(library), syncKey(group)]
-  });
-  expect(result.issues).toEqual([]);
-  expect(phone.workspace.has(syncKey(library))).toBe(false);
-  expect(phone.workspace.get(syncKey(group))).toEqual(emptyGroup);
 });

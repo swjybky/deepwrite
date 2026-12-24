@@ -53,6 +53,20 @@ const ROLE_RULES: Partial<Record<DecompositionRole, string>> = {
   reviewer: "问题的 unitId 使用材料中成品标题里的单元 id。"
 };
 
+/**
+ * Tool errors advise stopping after four in a row; a child that ignores the
+ * advice this often is looping. Field logs show at most nine such calls in a
+ * child that recovered.
+ */
+const CHILD_FAILED_TURN_LIMIT = 12;
+/**
+ * Readers average 19 turns and reached 68 in field logs; 120 leaves six per
+ * chapter of the largest block. Other roles stage lists of up to 1,000
+ * entries in batches, so theirs only backs up the failed-turn limit.
+ */
+const childTurnLimit = (role: DecompositionRole) =>
+  role === "reader" ? 120 : 300;
+
 /** Tells the coordinator exactly what to dispatch instead, so a retry lands. */
 function unassignedTaskError(
   task: Parameters<typeof decompositionQueryTools>[0],
@@ -212,6 +226,10 @@ export const longBookDecompositionAgent: ExtrasTaskAgentDefinition<"long-book-de
               thresholdCompaction: false,
               inPlaceSummary: true,
               toolCompactors: {}
+            },
+            turnLimits: {
+              failedTurns: CHILD_FAILED_TURN_LIMIT,
+              toolTurns: childTurnLimit(role)
             },
             systemPrompt: childSystemPrompt(definition.systemPrompt, role),
             task: [

@@ -9,6 +9,8 @@ import {
   BUILTIN_SKILL_BASIC_LONG_TEAM_OPS_ID,
   BUILTIN_TEAM_BASIC_LONG_DEFAULT_ID,
   DeviceSyncInventorySchema,
+  copySyncItem,
+  syncCopyTitle,
   syncDependencies,
   syncItemSchema,
   sameSyncContent,
@@ -30,8 +32,6 @@ import { syncRegistrations } from "./device-sync-inventory";
 import { validateDesktopSyncItem } from "./device-sync-files";
 import { MaterialQueryService } from "./material-query-service";
 import { LibraryManagementService } from "./library-management-service";
-import { inspectDesktopInitialization } from "./device-sync-initialization-inspection";
-import { replaceDesktopInitialization } from "./device-sync-initialization";
 import { AgentTeamConfigStore } from "../main/agent-team-config-store";
 
 const mobileFixturePath = fileURLToPath(
@@ -82,6 +82,26 @@ describe("双端同步 Core 事务与桌面真实契约", () => {
         )
       ).toBe(true);
   });
+  it("两份都留时，另存的作品是能独立打开的新作品", async () => {
+    const { workspace, root } = await fixture();
+    const items = syncItemSchema
+      .array()
+      .parse(JSON.parse(await readFile(mobileFixturePath, "utf8")));
+    for (const [index, item] of items.entries()) {
+      await workspace.apply(syncKey(item), null, item, root);
+      const title = syncCopyTitle(item.title, "手机", new Set());
+      const copy = copySyncItem(item, `0123456789abcdef${index}`, title);
+      await workspace.apply(syncKey(copy), null, copy, root);
+      // Ids of parts inside a work may contain its id; only a whole reference would point back at the original.
+      expect(Object.values(copy.files).join("")).not.toContain(`"${item.id}"`);
+    }
+    const result = await workspace.list();
+    expect(result.issues).toEqual([]);
+    expect(result.items).toHaveLength(items.length * 2);
+    expect(result.items.map((item) => item.title)).toContain(
+      `${items[0]!.title}（手机）`
+    );
+  });
   it("保护后来写入的正文，删除移入恢复区并可重新注册", async () => {
     const { workspace, root, userDataPath, catalog } = await fixture();
     await catalog.createShortBook({ title: "事务测试", genre: "悬疑" }, root);
@@ -110,6 +130,35 @@ describe("双端同步 Core 事务与桌面真实契约", () => {
     await workspace.apply(syncKey(current), null, current, root);
     expect((await workspace.list()).items).toHaveLength(1);
   });
+  it.each(["short", "long"] as const)(
+    "本机作品读不了时换上取回的版本，旧文件夹留在原处：%s",
+    async (type) => {
+      const { workspace, root, userDataPath, catalog, long } = await fixture();
+      if (type === "short")
+        await catalog.createShortBook({ title: "读不了", genre: "悬疑" }, root);
+      else await long.create(root, { title: "读不了", genre: "悬疑" });
+      const [original] = (await workspace.list()).items;
+      if (!original) throw new Error("missing");
+      const [before] = await syncRegistrations(userDataPath);
+      const manifest = join(before!.root, "deepwrite.json");
+      await writeFile(manifest, "broken manifest");
+      expect((await workspace.list()).issues).toHaveLength(1);
+      await expect(
+        workspace.apply(syncKey(original), null, original, root)
+      ).rejects.toThrow("不可读");
+
+      await workspace.apply(syncKey(original), null, original, root, {
+        replaceUnreadable: true
+      });
+      const after = await workspace.list();
+      expect(after.issues).toEqual([]);
+      expect(after.items).toHaveLength(1);
+      expect(sameSyncContent(after.items[0]!, original)).toBe(true);
+      const [registration] = await syncRegistrations(userDataPath);
+      expect(registration?.root).not.toBe(before!.root);
+      expect(await readFile(manifest, "utf8")).toBe("broken manifest");
+    }
+  );
   it("重启发现外部新编辑时隔离原计划，保留正文并允许重新比较", async () => {
     const { workspace, root, userDataPath, catalog } = await fixture();
     await catalog.createShortBook({ title: "恢复保护", genre: "悬疑" }, root);
@@ -400,41 +449,5 @@ describe("双端同步 Core 事务与桌面真实契约", () => {
         (team) => team.id === BUILTIN_TEAM_BASIC_LONG_DEFAULT_ID
       )
     ).toBe(true);
-
-    // 另一台全新 PC 用远端初始化本机同样能通过内置依赖检查并恢复完整绑定
-    const initRoot = await realpath(
-      await makeTemporaryRoot("deepwrite-device-sync-builtin-init-")
-    );
-    const initUserData = join(initRoot, "user-data");
-    const inspection = await inspectDesktopInitialization(initUserData);
-    await replaceDesktopInitialization(initUserData, {
-      token: "init_builtin_test",
-      items: exported.items,
-      expectedFingerprint: inspection.fingerprint,
-      workspaceDirectory: join(initRoot, "workspace")
-    });
-    const initCatalog = new FolderCatalogStore({
-      userDataPath: initUserData,
-      includeBuiltinLibraries: true
-    });
-    const initLong = new LongWorkspaceService({ userDataPath: initUserData });
-    const initManaged = await new LibraryManagementService(
-      initCatalog,
-      initLong
-    ).query({
-      scope: { bookType: "long", bookId: longBook.summary.id }
-    });
-    expect(
-      initManaged.libraries.map((entry) => entry.libraryId).sort()
-    ).toEqual(
-      [
-        BUILTIN_MATERIAL_BASIC_LONG_DRAFT_ID,
-        BUILTIN_MATERIAL_BASIC_LONG_NAMING_ID,
-        BUILTIN_MATERIAL_BASIC_LONG_PLOT_ID,
-        BUILTIN_SKILL_BASIC_LONG_TEAM_OPS_ID,
-        customMat.resource.id,
-        customSkill.resource.id
-      ].sort()
-    );
   });
 });

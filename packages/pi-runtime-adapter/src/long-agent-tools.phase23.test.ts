@@ -285,6 +285,58 @@ describe("long phase two and three tools", () => {
       )
     ).toContain("完整读取");
   });
+  it("scans past empty pages instead of handing the model a cursor for them", async () => {
+    const index = fixtureWorldbuildingIndex();
+    const chapter = index.chapters[0]!;
+    const base = documentExecutor(index);
+    const cursors: Array<string | undefined> = [];
+    const pages = (last: "hit" | "empty") =>
+      longTools({
+        index,
+        executor: async (command) => {
+          if (command.type !== "long.search") return base(command);
+          const { cursor, query, scope } = command.payload;
+          cursors.push(cursor);
+          const page = cursor === undefined ? 1 : Number(cursor);
+          return {
+            status: "accepted",
+            requestId: command.id,
+            payload: {
+              bookId: index.bookId,
+              query,
+              scope,
+              hits:
+                page === 3 && last === "hit"
+                  ? [
+                      {
+                        fileId: chapter.body.id,
+                        path: chapter.body.path,
+                        root: "draft",
+                        title: "第一章",
+                        start: 0,
+                        end: 3,
+                        snippet: "推进表"
+                      }
+                    ]
+                  : [],
+              nextCursor:
+                page < 3 ? String(page + 1) : last === "hit" ? "4" : null
+            }
+          };
+        }
+      });
+    const found = resultText(
+      await call(pages("hit"), "search", { query: "推进表" })
+    );
+    expect(cursors).toEqual([undefined, "2", "3"]);
+    expect(found).toContain("命中 1 条");
+    expect(found).toContain("下一页 cursor=4");
+    const missing = resultText(
+      await call(pages("empty"), "search", { query: "推进表" })
+    );
+    expect(missing).toContain("命中 0 条");
+    expect(missing).toContain("已检索完毕");
+  });
   it("rejects invalid or unauthorized searches before calling Core", async () => {
     const index = fixtureWorldbuildingIndex();
     const executor = documentExecutor(index);

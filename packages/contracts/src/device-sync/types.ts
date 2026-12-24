@@ -1,14 +1,12 @@
 import type { SyncDisplayText } from "./display-text";
-import type {
-  SyncInitializationPreview,
-  SyncInitializationWorkspacePort
-} from "./initialization";
+import type { SyncCommand } from "./commands";
+import type { SyncLocalStore, SyncVersion } from "./local-state";
+import type { SyncProblem } from "./problems";
 import type {
   SyncClock,
   SyncCommit,
   SyncConfig,
   SyncFileRef,
-  SyncHistory,
   SyncItem,
   SyncMetadata,
   SyncRevision,
@@ -26,12 +24,6 @@ type SyncPhase =
   | "partial"
   | "cancelled"
   | "failed";
-export type SyncDirection = "both" | "upload" | "download";
-export type SyncAdoptionSide = "local" | "remote";
-export interface SyncAdoption {
-  side: SyncAdoptionSide;
-  keys: string[];
-}
 export interface SyncProgress {
   phase: SyncPhase;
   completed: number;
@@ -57,10 +49,6 @@ export interface SyncIssue {
   base?: SyncItem | null | undefined;
   versions: { deviceName: string; item: SyncItem | null; clock: SyncClock }[];
 }
-export interface SyncResolution {
-  token: string;
-  item: SyncItem | null;
-}
 interface SyncDevice {
   id: string;
   name: string;
@@ -84,21 +72,12 @@ export interface OfficialSyncExpiredPeer {
 export interface OfficialSyncAutoStatus {
   enabled: boolean;
   intervalMinutes: 30;
-  state:
-    | "idle"
-    | "scheduled"
-    | "waiting_agent_idle"
-    | "running"
-    | "paused_conflict"
-    | "waiting_peer_online"
-    | "disabled";
+  state: "idle" | "scheduled" | "waiting_agent_idle" | "running" | "disabled";
   waitingAgentSide?: "local" | "remote" | null | undefined;
   nextRunAt: string | null;
   lastAutoSyncAt: string | null;
   lastSkipReason?:
-    | "peer-offline"
     | "busy"
-    | "conflict-pending"
     | "no-changes"
     | "first-sync-unconfirmed"
     | "failed"
@@ -175,10 +154,22 @@ export interface SyncStatus {
     included: boolean;
     dirty: boolean;
     remoteDirty: boolean;
+    /** The device whose change waits here, and when it published it. */
+    remoteDevice: string | null;
+    remoteAt: string | null;
   }[];
   issues: SyncIssue[];
+  problems: SyncProblem[];
+  /** Spaces this device used before and can continue. */
+  otherSpaces: {
+    id: string;
+    provider: SyncConfig["provider"];
+    directory: string | null;
+    lastSuccessAt: string | null;
+  }[];
   devices: SyncDevice[];
-  history: (Omit<SyncHistory, "item"> & { canRestore: boolean })[];
+  /** Replaced versions that can be restored, newest first. */
+  history: SyncVersion[];
   channelMode?: "webdav" | "official-relay" | "official-staging" | undefined;
   stagingExpiresAt?: string | null | undefined;
   onlineDeviceIds?: string[] | undefined;
@@ -197,6 +188,8 @@ export interface SyncRemotePort {
     spaceId: string,
     known?: LoadedSyncDevice[]
   ): Promise<LoadedSyncDevice[]>;
+  /** Devices the last `devices` call had to leave out or serve from an older record. */
+  unreadableDevices?(): { id: string; name: string }[];
   readContent(spaceId: string, ref: SyncFileRef): Promise<string>;
   /** Whether the cloud still holds every file of these revisions. */
   intact?(spaceId: string, revisions: SyncRevision[]): Promise<boolean>;
@@ -229,7 +222,6 @@ export interface SyncTransport {
   test(signal?: AbortSignal): Promise<void>;
 }
 export interface SyncWorkspacePort {
-  initialization?: SyncInitializationWorkspacePort;
   list(): Promise<{
     items: SyncItem[];
     /** Local-only teams still share the catalog's unique name constraint. */
@@ -241,11 +233,15 @@ export interface SyncWorkspacePort {
       messageText?: SyncDisplayText | undefined;
     }[];
   }>;
-  /** The implementation must compare expected while holding its project write queue. */
+  /**
+   * The implementation must compare expected while holding its project write queue. `replaceUnreadable` installs
+   * next in place of a local copy that cannot be read, which stays on disk.
+   */
   apply(
     key: string,
     expected: SyncItem | null,
-    next: SyncItem | null
+    next: SyncItem | null,
+    options?: { replaceUnreadable?: boolean }
   ): Promise<void>;
   validate(item: SyncItem): Promise<void>;
   supportsItem?(item: Pick<SyncItem, "kind" | "id">): boolean;
@@ -268,6 +264,7 @@ export interface SyncRuntime {
 }
 export interface SyncServiceOptions {
   metadata: SyncMetadataStore;
+  local: SyncLocalStore;
   credentials: SyncCredentialStore;
   workspace: SyncWorkspacePort;
   runtime: SyncRuntime;
@@ -295,11 +292,6 @@ export interface SyncServiceOptions {
   }): void;
 }
 export interface SyncApi {
-  previewInitialization(
-    deviceId: string,
-    options?: { ignoreOtherDevices?: boolean }
-  ): Promise<SyncInitializationPreview>;
-  initializeFromRemote(token: string): Promise<SyncStatus>;
   status(): Promise<SyncStatus>;
   check(): Promise<SyncStatus>;
   connect(config: SyncConfig, password: string): Promise<SyncSpace[]>;
@@ -312,13 +304,9 @@ export interface SyncApi {
     autoSyncOnline?: boolean | undefined;
   }): Promise<SyncStatus>;
   officialRevokeDevice(deviceId: string): Promise<OfficialSyncOverview>;
-  sync(
-    resolutions?: SyncResolution[],
-    confirmFirst?: boolean,
-    direction?: SyncDirection,
-    adoption?: SyncAdoption,
-    forceFullSnapshot?: boolean
-  ): Promise<SyncStatus>;
+  run(command: SyncCommand): Promise<SyncStatus>;
+  switchSpace(id: string): Promise<SyncStatus>;
+  setAutoSync(enabled: boolean): Promise<SyncStatus>;
   cancel(): void;
   restore(historyId: string): Promise<SyncStatus>;
 }

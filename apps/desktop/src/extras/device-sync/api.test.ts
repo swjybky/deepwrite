@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEVICE_SYNC_IPC_CHANNEL,
-  DeviceSyncRequestEnvelopeSchema
+  DeviceSyncRequestEnvelopeSchema,
+  syncRequestSchema,
+  type SyncCommand
 } from "@deepwrite/contracts";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -32,72 +34,34 @@ describe("device sync preload and Main contract boundary", () => {
     );
   });
 
-  it.each(["remote", "local"] as const)(
-    "passes a selected %s version through the IPC envelope",
-    async (side) => {
-      invoke.mockResolvedValue({ ok: true, value: { kind: "cancelled" } });
-      const input = {
-        operation: "sync" as const,
-        adoption: { side, keys: ["book:example"] }
-      };
-      await deviceSync.request(input);
-      expect(invoke).toHaveBeenCalledWith(
-        DEVICE_SYNC_IPC_CHANNEL,
-        expect.objectContaining({ payload: input })
-      );
-      expect(
-        DeviceSyncRequestEnvelopeSchema.safeParse(invoke.mock.lastCall?.[1])
-          .success
-      ).toBe(true);
+  it.each<SyncCommand>([
+    { kind: "sync" },
+    { kind: "pull" },
+    { kind: "overwrite", side: "cloud" },
+    {
+      kind: "resolve",
+      key: "book:example",
+      exit: { kind: "use-version", deviceId: "device_phone" }
     }
-  );
-
-  it("forwards initialization preview and confirmation and rejects invalid tokens at Main", async () => {
-    const preview = {
-      token: "preview_test",
-      deviceId: "phone_test",
-      deviceName: "测试手机",
-      remoteUpdatedAt: "2026-09-15T00:00:00.000Z",
-      remoteHash: "a".repeat(64),
-      itemCount: 3,
-      fileCount: 8,
-      localItemCount: 2,
-      expiresAt: "2026-09-15T00:10:00.000Z"
-    };
-    invoke.mockResolvedValue({
-      ok: true,
-      value: { kind: "initialization-preview", preview }
-    });
-    await expect(
-      deviceSync.request({
-        operation: "preview-initialization",
-        deviceId: "phone_test"
-      })
-    ).resolves.toEqual({ kind: "initialization-preview", preview });
+  ])("passes a command through the IPC envelope: $kind", async (command) => {
     invoke.mockResolvedValue({ ok: true, value: { kind: "cancelled" } });
-    await deviceSync.request({ operation: "initialize", token: preview.token });
-    expect(invoke).toHaveBeenLastCalledWith(
-      DEVICE_SYNC_IPC_CHANNEL,
-      expect.objectContaining({
-        payload: { operation: "initialize", token: preview.token }
-      })
+    await deviceSync.request({ operation: "run", command });
+    const envelope = DeviceSyncRequestEnvelopeSchema.parse(
+      invoke.mock.lastCall?.[1]
     );
-    await deviceSync.request({ operation: "initialize", token: "" });
-    expect(
-      DeviceSyncRequestEnvelopeSchema.safeParse(invoke.mock.lastCall?.[1])
-        .success
-    ).toBe(false);
+    expect(envelope.payload).toEqual({ operation: "run", command });
   });
 
-  it("rejects an empty adoption scope at the Main boundary", async () => {
-    invoke.mockResolvedValue({ ok: true, value: { kind: "cancelled" } });
-    await deviceSync.request({
-      operation: "sync",
-      adoption: { side: "remote", keys: [] }
-    });
+  it("rejects an unknown way out at the Main boundary", () => {
     expect(
-      DeviceSyncRequestEnvelopeSchema.safeParse(invoke.mock.lastCall?.[1])
-        .success
+      syncRequestSchema.safeParse({
+        operation: "run",
+        command: {
+          kind: "resolve",
+          key: "book:example",
+          exit: { kind: "delete-everything" }
+        }
+      }).success
     ).toBe(false);
   });
 
@@ -117,7 +81,7 @@ describe("device sync preload and Main contract boundary", () => {
     }
   );
 
-  it("forwards official sync operations and forceFullSnapshot through the IPC envelope", async () => {
+  it("forwards official sync operations through the IPC envelope", async () => {
     invoke.mockResolvedValue({
       ok: true,
       value: {
@@ -160,15 +124,6 @@ describe("device sync preload and Main contract boundary", () => {
     await deviceSync.request({
       operation: "official-revoke-device",
       deviceId: "dev_other"
-    });
-    expect(
-      DeviceSyncRequestEnvelopeSchema.safeParse(invoke.mock.lastCall?.[1])
-        .success
-    ).toBe(true);
-
-    await deviceSync.request({
-      operation: "sync",
-      forceFullSnapshot: true
     });
     expect(
       DeviceSyncRequestEnvelopeSchema.safeParse(invoke.mock.lastCall?.[1])

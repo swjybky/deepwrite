@@ -347,16 +347,11 @@ async function consumeCodexEvents(
             case "mcp_tool_call":
               if (
                 item.server !== server ||
-                !run.tools.some((tool) => tool.name === item.tool) ||
-                item.error ||
-                item.status === "failed"
+                !run.tools.some((tool) => tool.name === item.tool)
               )
-                throw new Error("Codex tool failed.");
-              if (
-                event.type === "item.completed" &&
-                item.status === "completed"
-              )
-                pending.delete(item.id);
+                throw new Error("Unexpected Codex tool.");
+              // Codex hands a failed result to the model, which can recover.
+              if (event.type === "item.completed") pending.delete(item.id);
               else pending.add(item.id);
               break;
             case "collab_tool_call":
@@ -384,17 +379,13 @@ async function consumeCodexEvents(
     const turnFailed = !completed || pending.size > 0;
     for (const tracked of subagents.values()) {
       if (tracked.status !== "running") continue;
-      const finalStatus = run.signal.aborted
-        ? "aborted"
-        : turnFailed
-          ? "error"
-          : "aborted";
       const summary = run.signal.aborted
         ? (tracked.lastMessage ?? "")
         : turnFailed
           ? tracked.lastMessage || "Codex 本轮运行异常中断，子成员未完成。"
           : tracked.lastMessage || "Codex 主智能体在子成员完成前结束了本轮。";
-      finishChild(tracked, finalStatus, summary);
+      // The member did not fail. It lost the turn it was running in.
+      finishChild(tracked, "aborted", summary);
     }
   }
   if (!completed || pending.size) throw new Error("Incomplete Codex turn.");

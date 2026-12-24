@@ -1,5 +1,6 @@
 import { syncDisplayTextSchema } from "./display-text";
-import { syncInitializationPreviewSchema } from "./initialization";
+import { syncCommandSchema } from "./commands";
+import { syncProblemSchema } from "./problems";
 import { syncIdSchema } from "./schemas";
 import { z } from "zod";
 import {
@@ -10,15 +11,6 @@ import {
 } from "./schemas";
 import type { SyncApi } from "./types";
 
-const syncResolutionSchema = z
-  .object({ token: z.string().min(1), item: syncItemSchema.nullable() })
-  .strict();
-const syncAdoptionSchema = z
-  .object({
-    side: z.enum(["local", "remote"]),
-    keys: z.array(z.string().min(1).max(1024)).min(1)
-  })
-  .strict();
 export const officialSyncOverviewSchema = z
   .object({
     available: z.boolean(),
@@ -53,16 +45,6 @@ export const officialSyncOverviewSchema = z
   .strict();
 
 export const syncRequestSchema = z.discriminatedUnion("operation", [
-  z
-    .object({
-      operation: z.literal("preview-initialization"),
-      deviceId: syncIdSchema,
-      ignoreOtherDevices: z.boolean().optional()
-    })
-    .strict(),
-  z
-    .object({ operation: z.literal("initialize"), token: syncIdSchema })
-    .strict(),
   z.object({ operation: z.literal("status") }).strict(),
   z.object({ operation: z.literal("check") }).strict(),
   z
@@ -98,15 +80,11 @@ export const syncRequestSchema = z.discriminatedUnion("operation", [
     })
     .strict(),
   z
-    .object({
-      operation: z.literal("sync"),
-      resolutions: z.array(syncResolutionSchema).optional(),
-      confirmFirst: z.boolean().optional(),
-      direction: z.enum(["both", "upload", "download"]).optional(),
-      adoption: syncAdoptionSchema.optional(),
-      forceFullSnapshot: z.boolean().optional()
-    })
+    .object({ operation: z.literal("run"), command: syncCommandSchema })
     .strict(),
+  /** Continues a space this device used before, with its connection and its record of what was synced. */
+  z.object({ operation: z.literal("switch"), id: syncIdSchema }).strict(),
+  z.object({ operation: z.literal("auto"), enabled: z.boolean() }).strict(),
   z.object({ operation: z.literal("cancel") }).strict(),
   z.object({ operation: z.literal("restore"), historyId: z.string() }).strict()
 ]);
@@ -147,11 +125,24 @@ const syncStatusSchema = z
           kind: syncItemSchema.shape.kind,
           included: z.boolean(),
           dirty: z.boolean(),
-          remoteDirty: z.boolean()
+          remoteDirty: z.boolean(),
+          remoteDevice: z.string().nullable(),
+          remoteAt: z.string().nullable()
         })
         .strict()
     ),
     issues: z.array(syncIssueSchema),
+    problems: z.array(syncProblemSchema),
+    otherSpaces: z.array(
+      z
+        .object({
+          id: z.string(),
+          provider: z.enum(["official", "jianguoyun", "webdav"]),
+          directory: z.string().nullable(),
+          lastSuccessAt: z.string().nullable()
+        })
+        .strict()
+    ),
     devices: z.array(
       z
         .object({
@@ -169,9 +160,13 @@ const syncStatusSchema = z
           key: z.string(),
           title: z.string(),
           at: z.string(),
-          description: z.string(),
-          descriptionText: syncDisplayTextSchema.optional(),
-          canRestore: z.boolean()
+          reason: z.enum([
+            "before-sync",
+            "not-chosen",
+            "before-delete",
+            "before-restore"
+          ]),
+          device: z.string().optional()
         })
         .strict()
     ),
@@ -212,22 +207,13 @@ const syncStatusSchema = z
           "scheduled",
           "waiting_agent_idle",
           "running",
-          "paused_conflict",
-          "waiting_peer_online",
           "disabled"
         ]),
         waitingAgentSide: z.enum(["local", "remote"]).nullable().optional(),
         nextRunAt: z.string().nullable(),
         lastAutoSyncAt: z.string().nullable(),
         lastSkipReason: z
-          .enum([
-            "peer-offline",
-            "busy",
-            "conflict-pending",
-            "no-changes",
-            "first-sync-unconfirmed",
-            "failed"
-          ])
+          .enum(["busy", "no-changes", "first-sync-unconfirmed", "failed"])
           .nullable()
           .optional()
       })
@@ -248,12 +234,6 @@ const syncStatusSchema = z
   })
   .strict();
 export const syncResponseSchema = z.discriminatedUnion("kind", [
-  z
-    .object({
-      kind: z.literal("initialization-preview"),
-      preview: syncInitializationPreviewSchema
-    })
-    .strict(),
   z.object({ kind: z.literal("status"), status: syncStatusSchema }).strict(),
   z
     .object({ kind: z.literal("spaces"), spaces: z.array(syncSpaceSchema) })
@@ -275,19 +255,6 @@ export async function dispatchSyncRequest(
 ): Promise<SyncResponse> {
   const request = syncRequestSchema.parse(raw);
   switch (request.operation) {
-    case "preview-initialization":
-      return {
-        kind: "initialization-preview",
-        preview: await api.previewInitialization(
-          request.deviceId,
-          request.ignoreOtherDevices ? { ignoreOtherDevices: true } : undefined
-        )
-      };
-    case "initialize":
-      return {
-        kind: "status",
-        status: await api.initializeFromRemote(request.token)
-      };
     case "status":
       return { kind: "status", status: await api.status() };
     case "check":
@@ -324,17 +291,12 @@ export async function dispatchSyncRequest(
         kind: "official-overview",
         overview: await api.officialRevokeDevice(request.deviceId)
       };
-    case "sync":
-      return {
-        kind: "status",
-        status: await api.sync(
-          request.resolutions,
-          request.confirmFirst,
-          request.direction,
-          request.adoption,
-          request.forceFullSnapshot
-        )
-      };
+    case "run":
+      return { kind: "status", status: await api.run(request.command) };
+    case "switch":
+      return { kind: "status", status: await api.switchSpace(request.id) };
+    case "auto":
+      return { kind: "status", status: await api.setAutoSync(request.enabled) };
     case "restore":
       return { kind: "status", status: await api.restore(request.historyId) };
     case "cancel":

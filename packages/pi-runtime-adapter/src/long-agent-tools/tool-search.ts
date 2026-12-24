@@ -33,51 +33,55 @@ export function buildSearchTool(ctx: LongToolContext): AgentTool {
       if (!stage && ctx.readableRoots.size !== 5)
         throw new Error("读取权限受限时，请指定有权限的 stage。");
       const scope = stage ? LONG_STAGE_ROOTS[stage] : "all";
-      const command = LongSearchCommandEnvelopeSchema.parse(
-        createEnvelope(
-          "long.search",
-          {
-            bookId: ctx.workspace.bookId,
-            query,
-            scope,
-            ...(params.cursor ? { cursor: params.cursor } : {})
-          },
-          {
-            id: `long-query-${ctx.input.runId}-c${ctx.contextId}-search-${++sequence}`,
-            context: {
-              sessionId: ctx.input.sessionId,
-              runId: ctx.input.runId,
-              resourceId: ctx.workspace.bookId
+      let cursor = params.cursor || undefined;
+      let hits: string[];
+      do {
+        const command = LongSearchCommandEnvelopeSchema.parse(
+          createEnvelope(
+            "long.search",
+            {
+              bookId: ctx.workspace.bookId,
+              query,
+              scope,
+              ...(cursor ? { cursor } : {})
+            },
+            {
+              id: `long-query-${ctx.input.runId}-c${ctx.contextId}-search-${++sequence}`,
+              context: {
+                sessionId: ctx.input.sessionId,
+                runId: ctx.input.runId,
+                resourceId: ctx.workspace.bookId
+              }
             }
-          }
+          )
+        );
+        const result = LongSearchResultSchema.parse(
+          await ctx.execute(command, signal)
+        );
+        if (
+          result.bookId !== ctx.workspace.bookId ||
+          result.query !== query.normalize("NFC") ||
+          result.scope !== scope
         )
-      );
-      const result = LongSearchResultSchema.parse(
-        await ctx.execute(command, signal)
-      );
-      if (
-        result.bookId !== ctx.workspace.bookId ||
-        result.query !== query.normalize("NFC") ||
-        result.scope !== scope
-      )
-        throw new Error("Core returned a different long search.");
-      const targets = longSearchTargets(await ctx.reloadIndex(signal));
-      const hits = result.hits.flatMap((hit) => {
-        const target = targets.get(hit.fileId);
-        if (!target || !ctx.readableRoots.has(hit.root)) return [];
-        return [
-          `- ${hit.title}（${Object.entries(target)
-            .map(([key, value]) => `${key}=${value}`)
-            .join("；")}）\n  ${hit.snippet}`
-        ];
-      });
+          throw new Error("Core returned a different long search.");
+        const targets = longSearchTargets(await ctx.reloadIndex(signal));
+        hits = result.hits.flatMap((hit) => {
+          const target = targets.get(hit.fileId);
+          if (!target || !ctx.readableRoots.has(hit.root)) return [];
+          return [
+            `- ${hit.title}（${Object.entries(target)
+              .map(([key, value]) => `${key}=${value}`)
+              .join("；")}）\n  ${hit.snippet}`
+          ];
+        });
+        cursor = result.nextCursor ?? undefined;
+        // One page scans a bounded number of files and may match none of them.
+      } while (!hits.length && cursor);
       return textResult(
         [
           `检索 ${JSON.stringify(query)}，命中 ${hits.length} 条。检索片段不等于已读，修改前须 read 全文。`,
           ...hits,
-          result.nextCursor
-            ? `下一页 cursor=${result.nextCursor}`
-            : "已检索完毕。"
+          cursor ? `下一页 cursor=${cursor}` : "已检索完毕。"
         ].join("\n")
       );
     }

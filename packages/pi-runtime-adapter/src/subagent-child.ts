@@ -357,7 +357,8 @@ export async function runSubagentTask(
     child,
     {
       ...input,
-      ...(childContextPolicy ? { contextPolicy: childContextPolicy } : {})
+      ...(childContextPolicy ? { contextPolicy: childContextPolicy } : {}),
+      ...(prepared?.turnLimits ? { turnLimits: prepared.turnLimits } : {})
     },
     base,
     promptTask,

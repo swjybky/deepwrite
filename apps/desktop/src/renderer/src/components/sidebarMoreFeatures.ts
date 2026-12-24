@@ -68,7 +68,7 @@ export const moreFeatures: Array<{
       return t("deviceSync");
     },
     get description() {
-      return t("continueWritingUsingYourOwnCloudDrive");
+      return t("continueOnAnotherDevice");
     },
     icon: "archive"
   },

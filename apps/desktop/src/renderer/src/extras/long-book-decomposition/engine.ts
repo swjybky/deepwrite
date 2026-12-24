@@ -69,11 +69,13 @@ export function createDecompositionEngine(
     }
     if (job.value?.status !== "stopped") error.value = null;
   }
+  const readJob = (id: string) =>
+    api().longBookDecomposition.getJob(id, { runnerActive: running.value });
   async function refresh() {
     const id = job.value?.id;
     const sequence = ++refreshSequence;
     if (!id) return;
-    const latest = await api().longBookDecomposition.getJob(id);
+    const latest = await readJob(id);
     if (job.value?.id === id && sequence === refreshSequence) {
       job.value = latest;
       reportBlockedUnit();
@@ -269,7 +271,10 @@ export function createDecompositionEngine(
           await refresh();
           continue;
         }
-        const snapshot = await pkg.claimedJob();
+        // A fast run can end before its acceptance arrives here; its claim
+        // still has to be settled.
+        const snapshot =
+          (await pkg.claimedJob()) ?? (await readJob(current.id));
         const attemptId =
           snapshot &&
           unitIds.map((id) => snapshot.units[id]?.attemptId).find(Boolean);

@@ -4,6 +4,7 @@ import { safeStorage } from "electron";
 import { deepFreeze } from "@deepwrite/shared";
 import {
   DeviceSyncSecretSchema,
+  SyncLocalStore,
   openSyncMetadata,
   sealSyncMetadata,
   syncMetadataSchema,
@@ -53,6 +54,21 @@ const secretSealer: SyncSecretSealer = {
   }
 };
 
+export function createDesktopSyncLocalStore(
+  root: string,
+  hash: (value: string) => string
+): SyncLocalStore {
+  return new SyncLocalStore(
+    {
+      read: (name) => readOptional(join(root, name)),
+      write: (name, content) => writeTextFileDurable(join(root, name), content),
+      remove: (name) => rm(join(root, name), { force: true })
+    },
+    secretSealer,
+    hash
+  );
+}
+
 /**
  * Main is the only writer of the sync state, so after the first read every read is served from memory:
  * the file can hold a full copy of every work, and parsing it per status read stalls the main process.
@@ -78,10 +94,6 @@ export class DesktopSyncMetadataStore implements SyncMetadataStore {
     // A write that finished during this read is newer than the file it read.
     this.cached ??= metadata;
     return metadata;
-  }
-  /** A copy with every API key sealed, for writers that put sync state in files themselves. */
-  seal(value: SyncMetadata): Promise<SyncMetadata> {
-    return sealSyncMetadata(syncMetadataSchema.parse(value), secretSealer);
   }
   async write(value: SyncMetadata): Promise<void> {
     // Parsing copies the value, so later changes to the caller's objects cannot reach the cache.

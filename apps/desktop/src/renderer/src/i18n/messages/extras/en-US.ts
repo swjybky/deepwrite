@@ -208,8 +208,7 @@ export default {
     loadingImportedNovels: "Loading imported novels…",
     chooseImportedNovel: "Choose an imported novel",
     noImportedNovels: "No imported novels",
-    textImported:
-      "The TXT file was parsed and backed up to the working directory.",
+    textImported: "The file was parsed and backed up to the working directory.",
     chapterFolderImported:
       "The chapter folder was imported and backed up to the working directory.",
     sourceImportFailed: "Could not import the source.",
@@ -220,7 +219,7 @@ export default {
     novelDeleted: "Deleted the imported novel.",
     novelDeleteFailed: "Failed to delete the imported novel.",
     novelLoadFailed: "Could not load the imported novel.",
-    importTxt: "Import TXT",
+    importTxt: "Import TXT / EPUB",
     managePresets: "Manage presets",
     chapterCorrectionFailed: "Could not update the chapters.",
     importAndCorrect: "Import and correct",
@@ -277,7 +276,7 @@ export default {
     reviewAndCorrect: "Review and correct",
     importNovelToStart: "Import a novel to start analyzing",
     novelImportHelp:
-      "Choose TXT, a chapter folder, or an imported novel above. After importing, start the analysis directly or correct the chapters as needed.",
+      "Choose TXT / EPUB, a chapter folder, or an imported novel above. After importing, start the analysis directly or correct the chapters as needed.",
     maxFiftyChapters: "Up to 50 chapters per run",
     cannotStartAnalysis: "Cannot start the analysis.",
     modelNotConfigured: "No model configured",
@@ -436,7 +435,8 @@ export default {
       "Novel analysis is not supported in this environment.",
     sourceLockedWhileRunning:
       "An analysis or source operation is in progress. Please try again when it finishes.",
-    importSourceRequired: "Import a TXT file or chapter folder first.",
+    importSourceRequired:
+      "Import a TXT or EPUB file, or a chapter folder, first.",
     presetRequired: "Choose an analysis preset.",
     presetChapterRange: "{preset} · Chapters {start}–{end}",
     modelThinkingSummary: "{model} · Reasoning: {thinking}"
@@ -555,7 +555,7 @@ export default {
     chooseImportedStory: "Choose an imported short story",
     noImportedStories: "No imported short stories",
     savedStories: "Saved short stories",
-    importTextFormats: "Import TXT / Markdown",
+    importTextFormats: "Import TXT / Markdown / EPUB",
     importText: "Import text",
     pasteText: "Paste text",
     pasteStory: "Paste a short story",
@@ -576,7 +576,7 @@ export default {
       "Edits apply only to this task. Original files and saved source snapshots are not overwritten.",
     importStoryToStart: "Import or paste a short story to start analyzing",
     storyImportHelp:
-      "Import TXT / Markdown files or paste text. Each story keeps its complete text. Sources are backed up to the working directory and can be selected again from the top next time.",
+      "Import TXT / Markdown / EPUB files or paste text. Each story keeps its complete text. Sources are backed up to the working directory and can be selected again from the top next time.",
     supportedFormats: "Supported import formats",
     maxTenBooks: "Select up to 10 books",
     shortPresetSaved: "Short story analysis preset saved.",

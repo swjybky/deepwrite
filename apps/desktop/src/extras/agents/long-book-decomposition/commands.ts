@@ -287,9 +287,11 @@ export async function handleDecompositionCommands(
       return await decompositionCore(context, command, {
         operation: "get",
         jobId: command.payload.jobId,
-        recover: ![...context.activeRuns.values()].some(
-          (run) => run.decompositionJobId === command.payload.jobId
-        )
+        recover:
+          !command.payload.runnerActive &&
+          ![...context.activeRuns.values()].some(
+            (run) => run.decompositionJobId === command.payload.jobId
+          )
       });
     if (command.type === "longBookDecomposition.control")
       return await controlWithUsage(context, command, command.payload);
