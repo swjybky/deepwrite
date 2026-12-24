@@ -8,11 +8,10 @@ import type {
   SyncStatus
 } from "@deepwrite/contracts/renderer";
 import AppIcon from "../../components/AppIcon.vue";
-import { requireMarketplaceLogin } from "../../stores/marketplaceLoginPrompt";
 import { deviceSyncT } from "./messages";
 import { syncProviderName, syncTime } from "./presentation";
 
-type Provider = "official" | "jianguoyun" | "webdav";
+type Provider = "jianguoyun" | "webdav";
 const NUTSTORE = "https://dav.jianguoyun.com/dav/";
 
 const t = deviceSyncT;
@@ -25,7 +24,7 @@ const props = defineProps<{
   pending: boolean;
   request(input: SyncRequest): Promise<SyncResponse | null>;
 }>();
-const emit = defineEmits<{ done: []; cancel: [] }>();
+const emit = defineEmits<{ official: []; done: []; cancel: [] }>();
 
 /** The connection being edited, when the form opens for the way already in use. */
 const current =
@@ -39,30 +38,8 @@ const password = ref("");
 const advanced = ref(false);
 const spaces = ref<SyncSpace[] | null>(null);
 
-async function enableOfficial(): Promise<void> {
-  const result = await props.request({
-    operation: "official-enable",
-    deviceName: deviceName.value.trim() || t("myComputer")
-  });
-  if (result?.kind === "status") emit("done");
-}
-async function useOfficial(): Promise<void> {
-  const result = await props.request({ operation: "official-overview" });
-  if (result?.kind !== "official-overview") return;
-  requireMarketplaceLogin(
-    result.overview.signedIn,
-    () => void enableOfficial()
-  );
-}
-function pick(next: Provider): void {
-  if (next === "official") {
-    void useOfficial();
-    return;
-  }
-  provider.value = next;
-}
 async function connect(): Promise<void> {
-  if (provider.value !== "jianguoyun" && provider.value !== "webdav") return;
+  if (!provider.value) return;
   const result = await props.request({
     operation: "connect",
     config: {
@@ -91,7 +68,6 @@ async function join(spaceId: string | null): Promise<void> {
   const result = await props.request({ operation: "join", spaceId });
   if (result?.kind === "status") emit("done");
 }
-if (props.initial === "official") void useOfficial();
 </script>
 
 <template>
@@ -130,11 +106,7 @@ if (props.initial === "official") void useOfficial();
       </div>
     </template>
 
-    <form
-      v-else-if="provider === 'jianguoyun' || provider === 'webdav'"
-      class="sync-form"
-      @submit.prevent="connect"
-    >
+    <form v-else-if="provider" class="sync-form" @submit.prevent="connect">
       <h2>
         {{
           t("connectTo", {
@@ -218,7 +190,7 @@ if (props.initial === "official") void useOfficial();
       <button
         class="sync-choice-button"
         :disabled="pending"
-        @click="pick('official')"
+        @click="emit('official')"
       >
         <AppIcon name="logo" />
         <span class="sync-row-text">{{ t("official") }}</span>
@@ -227,7 +199,7 @@ if (props.initial === "official") void useOfficial();
       <button
         class="sync-choice-button"
         :disabled="pending"
-        @click="pick('jianguoyun')"
+        @click="provider = 'jianguoyun'"
       >
         <AppIcon name="archive" />
         <span class="sync-row-text">{{ t("nutstore") }}</span>
@@ -235,13 +207,10 @@ if (props.initial === "official") void useOfficial();
       <button
         class="sync-choice-button"
         :disabled="pending"
-        @click="pick('webdav')"
+        @click="provider = 'webdav'"
       >
         <AppIcon name="globe" />
         <span class="sync-row-text">{{ t("otherWebdav") }}</span>
-      </button>
-      <button v-if="initial" class="sync-button quiet" @click="emit('cancel')">
-        {{ t("back") }}
       </button>
     </template>
   </section>

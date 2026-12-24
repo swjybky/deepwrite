@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
+import type { SyncStatus } from "@deepwrite/contracts/renderer";
+import { requireMarketplaceLogin } from "../../stores/marketplaceLoginPrompt";
+import { uiConfirm } from "../../ui-confirm";
+import { uiMessage } from "../../ui-feedback";
 import { deviceSyncT } from "./messages";
+import { syncProviderName } from "./presentation";
 import { useDeviceSync } from "./useDeviceSync";
 import SyncConnectionForm from "./SyncConnectionForm.vue";
 import SyncOverview from "./SyncOverview.vue";
@@ -56,8 +61,9 @@ const tabs = computed(() => [
   { id: "records" as const, label: t("tabRecords") },
   { id: "settings" as const, label: t("tabSettings") }
 ]);
-/** The way being connected while another one is, or was, in use. */
-const connecting = ref<"official" | "jianguoyun" | "webdav" | null>(null);
+type Provider = "official" | "jianguoyun" | "webdav";
+/** The WebDAV way being connected or edited while another one is, or was, in use. */
+const connecting = ref<Exclude<Provider, "official"> | null>(null);
 const connected = computed(() => Boolean(status.value?.config?.spaceId));
 const onlinePeers = computed(() => {
   const current = status.value;
@@ -76,6 +82,61 @@ function connectionReady() {
   connecting.value = null;
   tab.value = "sync";
   void refreshInBackground({ skipLocalScan: true });
+}
+
+/**
+ * Takes in and sends out what is left before the connection changes. Runs here rather than in the settings,
+ * which are gone as soon as the sync tab shows the progress.
+ */
+async function leaveCurrent(next: Provider): Promise<boolean> {
+  if (
+    !(await uiConfirm({
+      message: t("switchConfirm", { name: syncProviderName(next) }),
+      confirmLabel: t("syncAndSwitch")
+    }))
+  )
+    return false;
+  tab.value = "sync";
+  if (!status.value?.firstSyncConfirmed) return true;
+  const synced = await run({ operation: "run", command: { kind: "sync" } });
+  if (synced?.kind === "status" && synced.status.progress.phase === "cancelled")
+    return false;
+  return (
+    synced !== null ||
+    uiConfirm({
+      message: t("switchWithoutSync"),
+      confirmLabel: t("switchAnyway")
+    })
+  );
+}
+async function switchTo(space: SyncStatus["otherSpaces"][number]) {
+  if (!(await leaveCurrent(space.provider))) return;
+  if (!(await run({ operation: "switch", id: space.id }))) return;
+  uiMessage.success(t("switched"));
+  connectionReady();
+}
+async function connect(next: Provider) {
+  if (!(await leaveCurrent(next))) return;
+  if (next === "official") await connectOfficial();
+  else connecting.value = next;
+}
+async function connectOfficial() {
+  const result = await run({ operation: "official-overview" });
+  if (result?.kind !== "official-overview") return;
+  requireMarketplaceLogin(
+    result.overview.signedIn,
+    () => void enableOfficial()
+  );
+}
+async function enableOfficial() {
+  const switching = connected.value;
+  const result = await run({
+    operation: "official-enable",
+    deviceName: status.value?.config?.deviceName ?? t("myComputer")
+  });
+  if (!result) return;
+  if (switching) uiMessage.success(t("switched"));
+  connectionReady();
 }
 </script>
 
@@ -112,6 +173,7 @@ function connectionReady() {
         :others="connecting ? [] : status.otherSpaces"
         :pending="pending"
         :request="run"
+        @official="connectOfficial"
         @done="connectionReady"
         @cancel="connecting = null"
       />
@@ -150,8 +212,9 @@ function connectionReady() {
           :refreshing="refreshPhase === 'local'"
           :request="run"
           :read-request="request"
-          @connect="(provider) => (connecting = provider)"
-          @refresh="refreshInBackground({ skipLocalScan: true })"
+          @edit="(provider) => (connecting = provider)"
+          @connect="connect"
+          @switch="switchTo"
           @toggle="scope.toggle"
         />
       </template>

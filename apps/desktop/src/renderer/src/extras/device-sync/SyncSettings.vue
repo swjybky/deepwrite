@@ -35,8 +35,9 @@ const props = defineProps<{
   readRequest(input: SyncRequest): Promise<SyncResponse>;
 }>();
 const emit = defineEmits<{
+  edit: [provider: Exclude<Provider, "official">];
   connect: [provider: Provider];
-  refresh: [];
+  switch: [space: SyncStatus["otherSpaces"][number]];
   toggle: [keys: string[], included: boolean];
 }>();
 
@@ -60,39 +61,6 @@ const unused = computed(() =>
       !props.status.otherSpaces.some((space) => space.provider === value)
   )
 );
-
-/** Takes in and sends out what is left before the connection changes. */
-async function leaveCurrent(next: Provider): Promise<boolean> {
-  if (
-    !(await uiConfirm({
-      message: t("switchConfirm", { name: syncProviderName(next) }),
-      confirmLabel: t("syncAndSwitch")
-    }))
-  )
-    return false;
-  if (!props.status.firstSyncConfirmed) return true;
-  const synced = await props.request({
-    operation: "run",
-    command: { kind: "sync" }
-  });
-  return (
-    synced !== null ||
-    uiConfirm({
-      message: t("switchWithoutSync"),
-      confirmLabel: t("switchAnyway")
-    })
-  );
-}
-async function switchTo(space: SyncStatus["otherSpaces"][number]) {
-  if (!(await leaveCurrent(space.provider))) return;
-  const result = await props.request({ operation: "switch", id: space.id });
-  if (!result) return;
-  uiMessage.success(t("switched"));
-  emit("refresh");
-}
-async function connect(next: Provider) {
-  if (await leaveCurrent(next)) emit("connect", next);
-}
 
 const autoSync = computed(() => props.status.autoSync);
 const autoSyncNote = computed(() => {
@@ -270,10 +238,10 @@ async function overwrite(side: "cloud" | "local") {
         <small>{{ currentDetail }}</small>
       </div>
       <button
-        v-if="!isOfficial"
+        v-if="provider !== 'official'"
         class="sync-button quiet small"
         :disabled="pending"
-        @click="emit('connect', provider)"
+        @click="emit('edit', provider)"
       >
         {{ t("editConnection") }}
       </button>
@@ -295,7 +263,7 @@ async function overwrite(side: "cloud" | "local") {
       <button
         class="sync-button secondary small"
         :disabled="pending"
-        @click="switchTo(space)"
+        @click="emit('switch', space)"
       >
         {{ t("switchTo") }}
       </button>
@@ -308,7 +276,7 @@ async function overwrite(side: "cloud" | "local") {
       <button
         class="sync-button secondary small"
         :disabled="pending"
-        @click="connect(value)"
+        @click="emit('connect', value)"
       >
         {{ t("connect") }}
       </button>
