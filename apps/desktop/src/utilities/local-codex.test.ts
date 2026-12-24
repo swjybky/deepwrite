@@ -960,4 +960,4 @@ it("rejects generic unidentified subagents, failed/unfinished required children,
     "user: 请 #掌世者·正文 写第91章\n\n谢谢，把标题改短一点";
   followUpTurn.userPrompt = "谢谢，把标题改短一点";
   await expect(runCodex(followUpTurn)).resolves.toBeUndefined();
-});
+}, 30_000); // Five Codex processes start in turn, slow on shared CI machines.

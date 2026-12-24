@@ -34,7 +34,8 @@ async function makeDir(...segments: string[]) {
 }
 
 describe("localProgramDirectories", () => {
-  it("discovers POSIX nvm versions with alias chain precedence and semver ordering", async () => {
+  // nvm's `lts/*` alias is a file named "*", which Windows cannot create.
+  posixIt("orders nvm versions by default alias, then semver", async () => {
     const home = await makeDir(root, "home");
     const v18 = await makeDir(
       home,

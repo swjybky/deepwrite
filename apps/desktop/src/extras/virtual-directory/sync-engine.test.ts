@@ -490,14 +490,19 @@ it("starts off, queues real scoped edits and retains the folder and unmanaged fi
         ["team", "delete"],
         ["call", "update_work_bindings"]
       ]) {
-        await expect(
-          promisify(execFile)("python3", ["tools/dw.py", ...argv], {
-            cwd: folder.path
-          })
-        ).rejects.toMatchObject({
-          code: 1,
-          stderr: expect.stringMatching(/DeepWrite 客户端|unavailable/u)
-        });
+        const failure = await promisify(execFile)(
+          "python3",
+          ["tools/dw.py", ...argv],
+          { cwd: folder.path }
+        ).then(
+          () => undefined,
+          (error: { code: number; stderr: string }) => error
+        );
+        expect(failure?.code).toBe(1);
+        // Python escapes Chinese as \uXXXX when the Windows code page lacks it.
+        expect(JSON.parse(failure!.stderr).error).toMatch(
+          /DeepWrite 客户端|unavailable/u
+        );
       }
       const output = await promisify(execFile)(
         "python3",
