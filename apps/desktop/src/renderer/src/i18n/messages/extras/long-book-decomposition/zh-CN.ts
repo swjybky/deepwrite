@@ -37,7 +37,7 @@ export default {
   sourceChips: "逐章通读整本书",
   sourceEmptyTitle: "导入一本长篇开始拆解",
   sourceEmptyHelp:
-    "选择右上方的 TXT、章节文件夹或已导入长篇；整本书会逐章通读，再确认范围并创建任务。",
+    "选择右上方的 TXT / EPUB、章节文件夹或已导入长篇；整本书会逐章通读，再确认范围并创建任务。",
   saveSource: "保存校对",
   confirm: "确认章节与范围",
   startOrder: "起始章",

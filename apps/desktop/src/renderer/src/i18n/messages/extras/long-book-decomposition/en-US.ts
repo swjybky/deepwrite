@@ -39,7 +39,7 @@ export default {
   sourceChips: "Whole book, chapter by chapter",
   sourceEmptyTitle: "Import a novel to start decomposing",
   sourceEmptyHelp:
-    "Choose TXT, a chapter folder or an imported novel above. The whole book is read chapter by chapter, then you confirm the range and create a task.",
+    "Choose TXT / EPUB, a chapter folder or an imported novel above. The whole book is read chapter by chapter, then you confirm the range and create a task.",
   saveSource: "Save corrections",
   confirm: "Confirm chapters and range",
   startOrder: "First chapter",

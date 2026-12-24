@@ -59,9 +59,9 @@ export async function handleLongBookSourceCommands(
         context.getMainWindow(),
         kind === "txt"
           ? {
-              title: "选择长篇 TXT",
+              title: "选择长篇 TXT / EPUB",
               properties: ["openFile"],
-              filters: [{ name: "TXT 正文", extensions: ["txt"] }]
+              filters: [{ name: "长篇正文", extensions: ["txt", "epub"] }]
             }
           : {
               title: "选择按章节整理的文件夹",
