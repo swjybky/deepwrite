@@ -1,16 +1,19 @@
 import { ExternalControlStateFileSchema } from "@deepwrite/contracts/external-control";
+import { stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { readFileMock, createServerMock } = vi.hoisted(() => ({
+const { readFileMock, renameMock, createServerMock } = vi.hoisted(() => ({
   readFileMock: vi.fn(),
+  renameMock: vi.fn(),
   createServerMock: vi.fn()
 }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
-  return { ...actual, readFile: readFileMock };
+  renameMock.mockImplementation(actual.rename);
+  return { ...actual, readFile: readFileMock, rename: renameMock };
 });
 
 vi.mock("./control-server", async (importOriginal) => {
@@ -96,6 +99,39 @@ describe("external control resilience", () => {
       await control.stop();
       await new Promise((resolve) => setTimeout(resolve, 700));
       expect(startMock).toHaveBeenCalledTimes(2);
+    } finally {
+      await control.stop();
+      await cleanup();
+    }
+  });
+
+  it("starts again when Windows keeps refusing to replace the state file", async () => {
+    readFileMock.mockRejectedValue(
+      Object.assign(new Error("missing"), { code: "ENOENT" })
+    );
+    createServerMock.mockImplementation(() => ({
+      start: vi.fn(async () => undefined),
+      stop: vi.fn(async () => undefined),
+      disconnectClient: vi.fn()
+    }));
+    const { paths, cleanup } = await createTestPaths();
+    const control = createExternalControl({
+      ...testControlOptions(paths),
+      app: testAppState({ dataDirectory: () => paths.directory }),
+      pid: 4242,
+      createToken: () => TEST_TOKEN,
+      warn: vi.fn()
+    });
+    // A polling bridge holds the file open during every attempt of one start.
+    for (let attempt = 0; attempt < 4; attempt += 1)
+      renameMock.mockRejectedValueOnce(
+        Object.assign(new Error("in use"), { code: "EPERM" })
+      );
+
+    try {
+      await control.sync(true);
+      await expect(stat(paths.stateFile)).rejects.toThrow();
+      await vi.waitFor(() => stat(paths.stateFile), { timeout: 3_000 });
     } finally {
       await control.stop();
       await cleanup();

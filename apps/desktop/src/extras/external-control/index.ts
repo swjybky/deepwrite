@@ -358,8 +358,6 @@ export function createExternalControl(options: ExternalControlOptions) {
     await ensurePrivateDirectory(options.paths.directory);
     await created.start();
     server = created;
-    recoveryAttempts = 0;
-    clearRecovery();
     await Promise.all([trash.purgeExpired(), audit.trim(), startHttp()]);
     await writeExternalControlState(options.paths.stateFile, {
       ...identity,
@@ -368,6 +366,11 @@ export function createExternalControl(options: ExternalControlOptions) {
       token,
       startedAt: now()
     });
+    // Closed while starting: keep the recovery that close has scheduled.
+    if (server !== created) return;
+    // Only now is the start complete; a failure above must use up an attempt.
+    recoveryAttempts = 0;
+    clearRecovery();
   }
 
   async function publishStopped(): Promise<void> {
@@ -418,6 +421,8 @@ export function createExternalControl(options: ExternalControlOptions) {
       );
       await stopServer().catch(() => undefined);
       await removeOwnState().catch(() => undefined);
+      // Bridges have no other way back, e.g. when Windows kept the state file locked.
+      scheduleRecovery();
     });
     return queue;
   }
