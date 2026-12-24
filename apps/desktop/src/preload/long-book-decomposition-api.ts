@@ -4,7 +4,8 @@ import { callCommand } from "./command";
 export const longBookDecompositionApi: LongBookDecompositionApi = {
   createJob: (input) => callCommand("longBookDecomposition.createJob", input),
   listJobs: () => callCommand("longBookDecomposition.listJobs"),
-  getJob: (jobId) => callCommand("longBookDecomposition.getJob", { jobId }),
+  getJob: (jobId, options) =>
+    callCommand("longBookDecomposition.getJob", { ...options, jobId }),
   control: (input) => callCommand("longBookDecomposition.control", input),
   updateModels: (input) =>
     callCommand("longBookDecomposition.updateModels", input),

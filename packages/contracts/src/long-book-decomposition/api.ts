@@ -37,7 +37,8 @@ export interface LongBookDecompositionApi {
   ): Promise<z.infer<typeof LongBookDecompositionJobSchema>>;
   listJobs(): Promise<z.infer<typeof _DecompositionJobsSchema>>;
   getJob(
-    jobId: string
+    jobId: string,
+    options?: { runnerActive?: boolean }
   ): Promise<z.infer<typeof LongBookDecompositionJobSchema>>;
   control(
     input: DecompositionControlInput

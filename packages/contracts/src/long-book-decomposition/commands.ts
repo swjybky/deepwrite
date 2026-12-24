@@ -75,6 +75,14 @@ export type UpdateDecompositionModelsInput = z.infer<
 const DecompositionJobActionSchema = z.object({
   jobId: DecompositionIdSchema
 });
+const DecompositionGetJobInputSchema = DecompositionJobActionSchema.extend({
+  /**
+   * The caller is running this task's packages and will settle the current
+   * one itself. Between two registered runs a claimed package is then a
+   * handoff, not an interruption to recover from.
+   */
+  runnerActive: z.boolean().optional()
+});
 /** A failed creation can still have a durable task that the UI must reconnect. */
 export const DecompositionCommandRecoverySchema = z.object({
   jobId: DecompositionIdSchema
@@ -181,7 +189,7 @@ const DecompositionPublicCommandSchemas = [
     CreateDecompositionJobInputSchema
   ),
   envelope("longBookDecomposition.listJobs", z.object({})),
-  envelope("longBookDecomposition.getJob", DecompositionJobActionSchema),
+  envelope("longBookDecomposition.getJob", DecompositionGetJobInputSchema),
   envelope("longBookDecomposition.control", DecompositionControlInputSchema),
   envelope(
     "longBookDecomposition.updateModels",
