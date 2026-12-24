@@ -415,8 +415,11 @@ describe("Official Agent WebSocket network transport", () => {
     const instance = client(agent.wsUrl, async () => routes);
     await instance.testPing();
     routes = [second.url];
-    await vi.waitFor(() => expect(second.requests).toHaveLength(1));
-    expect(agent.connections).toBe(2);
+    // The proxy sees CONNECT before the tunnel reaches the gateway.
+    await vi.waitFor(() => expect(agent.connections).toBe(2), {
+      timeout: 3_000
+    });
+    expect(second.requests).toHaveLength(1);
     expect(first.requests).toHaveLength(1);
   });
 
