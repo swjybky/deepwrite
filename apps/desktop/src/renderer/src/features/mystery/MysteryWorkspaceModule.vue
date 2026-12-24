@@ -699,6 +699,7 @@ onScopeDispose(
       ref="conversationRef"
       :draft="conversationController.draft.value"
       :messages="conversationController.messages.value"
+      :history-hydrating="conversationController.historyHydrating.value"
       :conversation-history="conversationController.history.value"
       :current-session-id="conversationController.sessionId.value"
       :responding="conversationController.isBusy.value"

@@ -70,6 +70,7 @@ const props = withDefaults(
     followUps?: FollowUpQueueController | undefined;
     runtimeAvailable: boolean;
     deferHistoryRendering?: boolean;
+    historyHydrating?: boolean;
     models: ModelConfig[];
     selectedModelId: string;
     thinkingLevel: ThinkingLevel;
@@ -111,6 +112,7 @@ const props = withDefaults(
   {
     allowLiveEditReview: false,
     deferHistoryRendering: true,
+    historyHydrating: false,
     canRewriteHistory: false,
     longProposalItems: () => [],
     longWorkspaceIndex: null,
@@ -394,7 +396,8 @@ const {
       class="conversation-body"
       :class="{
         'is-welcome':
-          messages.length === 0 && !userInputRequest && !$slots.review
+          messages.length === 0 && !userInputRequest && !$slots.review,
+        'is-hydrating': historyHydrating
       }"
     >
       <div class="conversation-scroll-shell">
@@ -558,6 +561,12 @@ html[data-platform="darwin"] .conversation-pane {
   overflow-y: auto;
   scrollbar-gutter: stable both-edges;
   padding-top: 72px;
+}
+
+/* An unread history is not an empty one: showing the welcome layout here makes
+   the composer jump once the saved messages arrive. */
+.conversation-body.is-welcome.is-hydrating {
+  visibility: hidden;
 }
 
 .is-welcome .conversation-scroll-shell {

@@ -220,6 +220,7 @@ const { triggerAiPrompt } = useEditorAiQuickPromptAction({
     v-bind="conversationContext"
     :right-pane="paneLayout === 'editor-agent'"
     :messages="conversationController.messages.value"
+    :history-hydrating="conversationController.historyHydrating.value"
     :conversation-history="conversationController.history.value"
     :current-session-id="conversationController.sessionId.value"
     :draft="conversationController.draft.value"

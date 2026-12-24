@@ -386,6 +386,7 @@ const { triggerAiPrompt } = useEditorAiQuickPromptAction({
         class="long-agent-conversation"
         v-model:draft="conversationDraft"
         :messages="conversationController.messages.value"
+        :history-hydrating="conversationController.historyHydrating.value"
         :conversation-history="conversationController.history.value"
         :current-session-id="conversationController.sessionId.value"
         :responding="conversationController.isBusy.value"

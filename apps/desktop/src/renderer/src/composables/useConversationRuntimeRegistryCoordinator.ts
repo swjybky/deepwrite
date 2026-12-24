@@ -185,6 +185,7 @@ export function useConversationRuntimeRegistryCoordinator(
       if (failed) failedHydrates.add(conversation);
       else failedHydrates.delete(conversation);
       conversation.releasePersistenceEmits();
+      conversation.historyHydrating.value = false;
       if (!failed) startOnDefaultAgent(key, scope, conversation, generation);
       applyConversationRuntimeSettings(key, scope, conversation, generation);
     }
@@ -264,6 +265,7 @@ export function useConversationRuntimeRegistryCoordinator(
     if (persistenceEnabled) {
       const generation = lifecycleGeneration;
       created.holdPersistenceEmits();
+      created.historyHydrating.value = true;
       void trackHydrate(
         hydrateConversation(key, scope, persistenceKey, created, generation)
       );

@@ -7,7 +7,7 @@ import { createPersistenceJournal } from "./agent-conversation/persistence-journ
 import { createHistoryLoader } from "./agent-conversation/history-loading";
 import { createHistoryManagement } from "./agent-conversation/history-management";
 import { evictStoredConversations } from "./agent-conversation/persistence-history";
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { createConversationStopper } from "./agent-conversation/run-stopping";
 import {
   createAgentConversationState,
@@ -298,6 +298,7 @@ export function useAgentConversation(
     },
     initializePersistenceBaseline: ctx.persistenceJournal.initializeBaseline,
     restorePersistenceSnapshot: ctx.restorePersistenceSnapshot,
+    historyHydrating: ref(false),
     holdPersistenceEmits: ctx.holdPersistenceEmits,
     releasePersistenceEmits: ctx.releasePersistenceEmits,
     useSuggestion(value: string): void {

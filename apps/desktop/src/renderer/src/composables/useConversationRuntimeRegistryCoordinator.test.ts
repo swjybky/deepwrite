@@ -96,6 +96,7 @@ function controllerFixture(name: string) {
     selectApprovalMode,
     capturePersistenceSnapshot,
     restorePersistenceSnapshot,
+    historyHydrating: ref(false),
     holdPersistenceEmits,
     releasePersistenceEmits,
     startOnDefaultExternalAgent,
@@ -410,9 +411,12 @@ describe("useConversationRuntimeRegistryCoordinator", () => {
     const fixture = test.createdControllers[0]!;
 
     expect(fixture.applyModelSettings).not.toHaveBeenCalled();
+    expect(created.historyHydrating.value).toBe(true);
     gate.resolve({ persisted: true });
     await test.coordinator.drain();
     await flushMicrotasks();
+
+    expect(created.historyHydrating.value).toBe(false);
 
     expect(fixture.holdPersistenceEmits).toHaveBeenCalledOnce();
     expect(fixture.releasePersistenceEmits).toHaveBeenCalledOnce();

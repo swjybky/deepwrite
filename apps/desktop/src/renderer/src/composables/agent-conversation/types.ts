@@ -342,6 +342,8 @@ export interface AgentConversationController extends Pick<
   acknowledgePersistenceChanges(revision: number): void;
   initializePersistenceBaseline(): boolean;
   restorePersistenceSnapshot(snapshot: unknown): Promise<boolean>;
+  /** True until the saved history of a newly opened work has been read. */
+  historyHydrating: Ref<boolean>;
   holdPersistenceEmits(): void;
   releasePersistenceEmits(): void;
   dispose(options?: { clearPersistence?: boolean }): void;
