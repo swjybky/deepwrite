@@ -82,7 +82,7 @@ description: "把用户的工作习惯整理成个人 -mode 技能（如 ccs-mod
 
 工具有编写技能的辅助（见上表）就用它，没有就按下面的规则手写。
 
-- 路径：更新时保留原位置。新建时写到 `.agents/skills/<handle>-mode/SKILL.md`，再给仓库里已有的工具技能目录建符号链接，比如 `ln -s ../../.agents/skills/<handle>-mode .claude/skills/<handle>-mode`。用户要个人技能时，写到当前工具的个人技能目录。
+- 路径：更新时保留原位置。新建时写到 `.agents/skills/<handle>-mode/SKILL.md`，再检查仓库里已有的工具技能目录。目录本身已经链接到 `.agents/skills/` 时（本仓库的 `.claude/skills` 和 `.pi/skills` 就是）不用再建；是普通目录时才建符号链接，比如 `ln -s ../../.agents/skills/<handle>-mode .claude/skills/<handle>-mode`。用户要个人技能时，写到当前工具的个人技能目录。
 - handle：用户的名字或自选标识。
 - frontmatter 只用五个工具都认的字段：`name` 和 `description`。`name` 和目录名一致，只用小写字母、数字和连字符。`description` 写成一个 YAML 标量，含冒号等标点或要换行时加引号，或者用 `description: >-` 加缩进续行。
 - `description` 的触发词写用户名字、`/<handle>-mode` 和「按 TA 的风格工作」，不要写「写代码」「评审 PR」这类通用词。

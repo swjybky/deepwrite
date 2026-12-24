@@ -12,17 +12,16 @@ DeepWrite 是 Electron 桌面应用（Vue 界面 + Main + Utility 进程）。�
 ## 快慢轨与验证分工
 
 - **日常小改动 / 修 Bug（默认快轨）**：
-  1. **代码快检**：运行 `pnpm verify:fast`（仅对改动文件并行执行 Prettier、ESLint、边界/i18n 守卫、增量 Typecheck 与匹配单测，通常数秒完成；需要扫依赖图时加 `--related`）。**不要**在每次小改动后跑耗时几分钟的全量 `pnpm verify`。
-     - **慎用 `--related`**：`packages/contracts`、`packages/shared` 几乎被所有模块引用，加上后会拉起约 900 个测试文件，机器忙时（正式版 DeepWrite、其他 `dwtest` 实例并行）要十几分钟，且会出现大量超时假失败。改动只是新增导出或搬运文案、不改已有行为时，跑 `pnpm verify:fast --no-tests` 再用 `pnpm vitest run <文件>` 精准跑改动文件及直接调用方的测试即可；只有改了公共模块已有行为或签名时才用 `--related`，并先确认机器空闲。
+  1. **代码快检**：运行 `pnpm verify:fast`（仅对改动文件并行执行 Prettier、ESLint、边界/i18n 守卫、增量 Typecheck 与匹配单测，通常数秒完成）。**不要**在每次小改动后跑耗时几分钟的全量 `pnpm verify`。
+     - **`--related` 只在合并、发版前或用户点名时用**：`packages/contracts`、`packages/shared` 几乎被所有模块引用，加上后会拉起约 900 个测试文件，机器忙时（正式版 DeepWrite、其他 `dwtest` 实例并行）要十几分钟，且会出现大量超时假失败。日常用 `pnpm vitest run <文件>` 补跑直接引用改动模块的测试；只新增导出或搬运文案、不改已有行为时，加 `--no-tests` 再精准跑。
   2. **真实验收**：优先复用已启动的 `dwtest` 隔离实例（`electron-vite dev` 自动热更新），只驱动受影响的对应功能页路径并留证据。
-- **合并主干 / 大重构 / 发版前（全量轨）**：全量 `pnpm verify`（含 1,100+ 单测与完整构建）交给 CI（`.github/workflows/verify.yml`）或显式按需运行；安装包冒烟由 `pnpm pack:test:*` / `.github/workflows/release.yml` 兜底；全量桌面功能巡检用 `/maintain-verification-skill`。
-- **单测边界**：UI 交互与流程优先用 `dwtest` 真实验收，不为普通界面粘合代码补脆弱 mock 单测；单测聚焦纯逻辑、数据持久化/迁移、同步引擎、并发锁与跨进程协议。
+- **合并、发版前的全量轨和单测边界**：见 `AGENTS.md` 的「验证」一节。
 
 ## 隔离与安全
 
 - 实例数据全部在 `~/.deepwrite-verify/envs/<env>/`（`--env` 默认 `default`）：`profile/`（用户数据）、`workspace/`（作品）、`control/`（控制接口）、`logs/`。CLI 拒绝写这之外的路径，也拒绝和正式数据重叠的根目录。
 - 与开发者的 `pnpm dev`、已安装的正式版并存，互不影响。**不要**驱动、停止或改动它们；`env doctor` 的 `developerInstance` 只读报告开发版是否在跑。
-- 实例带 `DEEPWRITE_TEST_ENV=1`：本地用户数据目录与正式版完全隔离，默认允许直接联测线上服务（不再在本地拦截线上写请求为 403）。首次启动从正式版复制模型配置和小站登录（`models.json` 等，不含作品、同步、备份身份），默认模型设为 `deepwrite-site-official-deepseek-flash`，所以智能体能用真实模型。
+- 实例带 `DEEPWRITE_TEST_ENV=1`：本地用户数据目录与正式版完全隔离，线上请求直接发往真实服务，写请求也会生效。首次启动从正式版复制模型配置和小站登录（`models.json` 等，不含作品、同步、备份身份），默认模型设为 `deepwrite-site-official-deepseek-flash`，所以智能体能用真实模型。
 - 实例是 `electron-vite dev`：改源码会热更新到实例里。别的会话同时改代码时，界面可能突然变化；需要稳定代码时用独立 git worktree 再起实例（不同 worktree 用不同 `--env`）。
 - 报 `env.sandbox_blocked` 时不在沙盒里重试，把桌面验证记为受阻。
 

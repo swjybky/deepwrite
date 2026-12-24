@@ -1,6 +1,6 @@
 # Antigravity 集成
 
-最近实测：2026-12-23（设置页、默认开启态、含自媒体开关名与模型选择器 Antigravity 页签），2026-12-22（新书默认），全程用 dwtest 驱动。
+最近实测：2026-12-23。
 
 「设置 → Antigravity」实验开关与「系统代理」在全新配置下默认开启（`experimentalAntigravity: true`）。启用后，DeepWrite 会读取本机 Antigravity CLI 状态、Google 账号、账号额度与可用模型列表，并在短篇、剧本、自媒体和长篇创作空间的「模型配置」弹窗中增加「Antigravity」来源页签与原生智能体模型分组。
 
