@@ -168,6 +168,7 @@ async function openRename(): Promise<void> {
     v-if="book && book.bookType !== 'academic' && book.bookType !== 'wemedia'"
     :open="open"
     :book-title="book.title"
+    :revision-book="{ workspace: book.bookType, bookId: book.id }"
     :book-type="t(book.bookType === 'script' ? 'screenplay' : 'shortStory')"
     :sections="sections"
     :active="activeStructureTab"

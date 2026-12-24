@@ -674,6 +674,7 @@ function saveAgentsMd(
   <BookManagementDialog
     :open="open"
     :book-title="bookTitle"
+    :revision-book="bookId ? { workspace: 'long', bookId } : null"
     :book-type="bookT('novel')"
     :sections="sections"
     :active="activePanel"

@@ -472,6 +472,7 @@ function closeChild(): void {
     v-if="book"
     open
     :book-title="book.title"
+    :revision-book="{ workspace: 'academic', bookId: book.id }"
     :book-type="academicT('academicWriting')"
     :sections="sections"
     :active="activeTab"

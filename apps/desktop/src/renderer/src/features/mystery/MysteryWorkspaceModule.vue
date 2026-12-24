@@ -185,6 +185,8 @@ const conversationRef = ref<InstanceType<typeof AgentConversation> | null>(
   null
 );
 useManualRevisionChat({
+  bookId: () => props.bookId,
+  ready: () => Boolean(conversationRef.value),
   controller: () => conversationController.value,
   newConversation: () => conversationController.value.newConversation(),
   fill: (item) => triggerAiPrompt(item),

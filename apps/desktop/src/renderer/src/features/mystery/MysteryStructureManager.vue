@@ -209,6 +209,7 @@ function editItem(
   <BookManagementDialog
     :open="open"
     :book-title="bookTitle"
+    :revision-book="{ workspace: 'mystery', bookId: index.bookId }"
     :book-type="mysteryLabels('murderMystery')"
     :sections="sections"
     :active="panel"

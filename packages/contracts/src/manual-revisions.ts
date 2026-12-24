@@ -17,6 +17,7 @@ import {
   manualRevisionTargetKey
 } from "./manual-revision-primitives";
 export * from "./manual-revision-primitives";
+export * from "./manual-revision-share";
 
 export const ManualRevisionWorkspaceSchema = z.enum(MANUAL_REVISION_WORKSPACES);
 export type ManualRevisionWorkspace = z.infer<
@@ -43,6 +44,7 @@ const changeId = z.string().regex(/^[A-Za-z0-9_-]+$/u);
 const reason = z.string().max(MANUAL_REVISION_REASON_LIMIT);
 const documentTitle = z.string().min(1);
 const documentPath = z.array(z.string());
+const sourceTitle = z.string().trim().min(1);
 const supportedTarget = DocumentVersionTargetSchema.refine(
   isSupportedManualRevisionTarget,
   "MANUAL_REVISION_UNSUPPORTED_TARGET"
@@ -254,6 +256,28 @@ export const ManualRevisionInputs = {
      * the file did not exist. Omit to overwrite unconditionally.
      */
     expectedUpdatedAt: z.iso.datetime().nullable().optional()
+  }),
+  summarizeBooks: z.strictObject({ books: z.array(z.strictObject(book)) }),
+  exportRecords: z.strictObject({
+    ...book,
+    sourceTitle,
+    /** Omit to export every record of the book. */
+    recordIds: z.array(ManualRevisionRecordIdSchema).optional()
+  }),
+  importRecords: z.strictObject({
+    ...book,
+    sourceTitle,
+    source: z.discriminatedUnion("kind", [
+      z.strictObject({
+        kind: z.literal("book"),
+        ...book,
+        recordIds: z.array(ManualRevisionRecordIdSchema).optional()
+      }),
+      z.strictObject({
+        kind: z.literal("texts"),
+        texts: z.array(z.string())
+      })
+    ])
   })
 };
 export const ManualRevisionResults = {
@@ -266,13 +290,35 @@ export const ManualRevisionResults = {
   updateMeta: ManualRevisionRecordSummarySchema,
   delete: z.strictObject({ deleted: z.boolean() }),
   readExperience: ManualRevisionExperienceDocumentSchema,
-  writeExperience: ManualRevisionExperienceDocumentSchema
+  writeExperience: ManualRevisionExperienceDocumentSchema,
+  /** Books that cannot be read are left out. */
+  summarizeBooks: z.array(
+    z.strictObject({
+      ...book,
+      experienceCharacters: count,
+      recordCount: count
+    })
+  ),
+  exportRecords: z.strictObject({
+    records: z.array(
+      z.strictObject({ id: ManualRevisionRecordIdSchema, text: z.string() })
+    ),
+    invalid: count
+  }),
+  importRecords: z.strictObject({
+    added: count,
+    skipped: count,
+    invalid: count
+  })
 };
 export type ManualRevisionInput<K extends keyof typeof ManualRevisionInputs> =
   z.infer<(typeof ManualRevisionInputs)[K]>;
 type RevisionMethod<K extends keyof typeof ManualRevisionInputs> = (
   input: ManualRevisionInput<K>
 ) => Promise<z.infer<(typeof ManualRevisionResults)[K]>>;
+
+export type ManualRevisionResult<K extends keyof typeof ManualRevisionResults> =
+  z.infer<(typeof ManualRevisionResults)[K]>;
 
 export interface ManualRevisionsApi {
   getActive: RevisionMethod<"getActive">;
@@ -285,6 +331,9 @@ export interface ManualRevisionsApi {
   delete: RevisionMethod<"delete">;
   readExperience: RevisionMethod<"readExperience">;
   writeExperience: RevisionMethod<"writeExperience">;
+  summarizeBooks: RevisionMethod<"summarizeBooks">;
+  exportRecords: RevisionMethod<"exportRecords">;
+  importRecords: RevisionMethod<"importRecords">;
 }
 
 function command<K extends keyof typeof ManualRevisionInputs>(name: K) {
@@ -303,7 +352,10 @@ export const ManualRevisionCommandSchemas = [
   command("updateMeta"),
   command("delete"),
   command("readExperience"),
-  command("writeExperience")
+  command("writeExperience"),
+  command("summarizeBooks"),
+  command("exportRecords"),
+  command("importRecords")
 ] as const;
 export const ManualRevisionCommandEnvelopeSchema = z.discriminatedUnion(
   "type",

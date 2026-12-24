@@ -50,6 +50,15 @@ export function withManualRevisionCommands(
         case "manualRevisions.writeExperience":
           payload = await store.writeExperience(command.payload);
           break;
+        case "manualRevisions.summarizeBooks":
+          payload = await store.summarizeBooks(command.payload);
+          break;
+        case "manualRevisions.exportRecords":
+          payload = await store.exportRecords(command.payload);
+          break;
+        case "manualRevisions.importRecords":
+          payload = await store.importRecords(command.payload);
+          break;
 
         default:
           return handler(command, emitEvent, context);

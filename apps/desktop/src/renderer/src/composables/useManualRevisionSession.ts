@@ -436,11 +436,15 @@ export function useManualRevisionSession(
       setRecords(records.value.filter((record) => record.id !== recordId));
     return result;
   }
-  async function saveExperience(content: string) {
+  async function saveExperience(
+    content: string,
+    expectedUpdatedAt?: string | null
+  ) {
     const current = bookContext();
     const result = await current.api.writeExperience({
       ...current.book,
-      content
+      content,
+      ...(expectedUpdatedAt === undefined ? {} : { expectedUpdatedAt })
     });
     if (generation === current.generation) experienceDoc.value = result;
     return result;

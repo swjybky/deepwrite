@@ -671,6 +671,7 @@ export {
   manualRevisionTargetKey,
   isSupportedManualRevisionTarget
 } from "./manual-revision-primitives";
+export { manualRevisionSourceTitle } from "./manual-revision-share";
 export {
   BUILTIN_REFINE_MANUSCRIPT_SKILL_ID,
   getBuiltinRefineManuscriptSkillMeta

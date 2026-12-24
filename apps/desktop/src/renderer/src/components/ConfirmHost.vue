@@ -84,7 +84,8 @@ function keydown(event: KeyboardEvent): void {
 .ui-confirm-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1700;
+  /* Asked from any dialog, including book management and its children. */
+  z-index: 2500;
   display: grid;
   place-items: center;
   padding: 24px;

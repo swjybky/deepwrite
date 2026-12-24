@@ -14,11 +14,17 @@ export interface BookManagementSection<Id extends string = string> {
 
 <script setup lang="ts" generic="Id extends string">
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
+import type { ManualRevisionWorkspace } from "@deepwrite/contracts/renderer";
 import { createScopedTranslator } from "../../i18n";
 import AppIcon from "../AppIcon.vue";
 import BookManagementName from "../BookManagementName.vue";
+import ManualRevisionExperiencePanel from "../ManualRevisionExperiencePanel.vue";
+import ManualRevisionTransferDialog from "../ManualRevisionTransferDialog.vue";
+import { useBookManagementExperience } from "./useBookManagementExperience";
 
+const EXPERIENCE_SECTION = "distilled-experience";
 const t = createScopedTranslator("components.plotStructureDialog");
+const revisionT = createScopedTranslator("components.manualRevisions");
 const props = defineProps<{
   open: boolean;
   bookTitle: string;
@@ -27,12 +33,22 @@ const props = defineProps<{
   active: Id;
   pending?: boolean | undefined;
   childOpen?: boolean | undefined;
+  /** Adds the distilled experience section for this book. */
+  revisionBook?: { workspace: ManualRevisionWorkspace; bookId: string } | null;
 }>();
 const emit = defineEmits<{ close: []; rename: []; select: [id: Id] }>();
 const titleId = useId();
 const sectionId = useId();
 const dialog = ref<HTMLElement>();
 const content = ref<HTMLElement>();
+const experience = useBookManagementExperience({
+  open: () => props.open,
+  book: () => props.revisionBook,
+  close: () => void requestClose()
+});
+const nested = computed(
+  () => props.childOpen || Boolean(experience?.childOpen.value)
+);
 let trigger: HTMLElement | null = null;
 let childTrigger: HTMLElement | null = null;
 
@@ -42,25 +58,61 @@ const DEFAULT_GROUP_ICON: Record<BookManagementSection["group"], IconName> = {
   context: "file"
 };
 
-function sectionIcon(section: BookManagementSection<Id>): IconName {
+function sectionIcon(section: BookManagementSection): IconName {
   return section.icon ?? DEFAULT_GROUP_ICON[section.group];
 }
 
+const experienceSection = computed<BookManagementSection | null>(() =>
+  experience?.book.value
+    ? {
+        id: EXPERIENCE_SECTION,
+        group: "context",
+        icon: "book",
+        label: revisionT("section")
+      }
+    : null
+);
+const allSections = computed<BookManagementSection[]>(() =>
+  experienceSection.value
+    ? [...props.sections, experienceSection.value]
+    : [...props.sections]
+);
 const groups = computed(() =>
   (["structure", "settings", "context"] as const)
     .map((id) => ({
       id,
       label: t(id),
-      sections: props.sections.filter((section) => section.group === id)
+      sections: allSections.value.filter((section) => section.group === id)
     }))
     .filter(({ sections }) => sections.length)
 );
-const current = computed(() =>
-  props.sections.find(({ id }) => id === props.active)
+const showsExperience = computed(
+  () => Boolean(experienceSection.value) && Boolean(experience?.active.value)
 );
+const current = computed(() => {
+  const id = showsExperience.value ? EXPERIENCE_SECTION : props.active;
+  return allSections.value.find((section) => section.id === id);
+});
+
+async function select(id: string): Promise<void> {
+  if (id === current.value?.id) return;
+  if (experience && id === EXPERIENCE_SECTION) {
+    experience.active.value = true;
+    return;
+  }
+  if (experience?.active.value) {
+    if (!(await experience.leave())) return;
+    experience.active.value = false;
+  }
+  emit("select", id as Id);
+}
+async function requestClose(): Promise<void> {
+  if (experience?.active.value && !(await experience.leave())) return;
+  emit("close");
+}
 
 function modal(): HTMLElement | null | undefined {
-  return props.childOpen
+  return nested.value
     ? document.querySelector<HTMLElement>(
         '.book-management-child [role="dialog"], .book-management-child [role="alertdialog"]'
       )
@@ -86,6 +138,11 @@ function focus(element?: HTMLElement | null): void {
 
 function handleKeys(event: KeyboardEvent): void {
   if (event.defaultPrevented) return;
+  if (event.key === "Escape" && experience?.childOpen.value) {
+    // Otherwise the workspace's own Escape closes this dialog underneath.
+    event.preventDefault();
+    return;
+  }
   const element = modal();
   if (
     !element ||
@@ -95,9 +152,9 @@ function handleKeys(event: KeyboardEvent): void {
     return;
   if (event.key === "Escape") {
     if (document.querySelector(".book-management-row-menu")) return;
-    if (!props.childOpen) {
+    if (!nested.value) {
       event.preventDefault();
-      emit("close");
+      void requestClose();
     }
   }
   if (event.key !== "Tab") return;
@@ -145,7 +202,7 @@ watch(
   { immediate: true }
 );
 watch(
-  () => props.childOpen,
+  nested,
   async (open) => {
     if (open) childTrigger = document.activeElement as HTMLElement | null;
     await nextTick();
@@ -176,7 +233,7 @@ watch(
   { flush: "sync" }
 );
 watch(
-  () => props.active,
+  () => current.value?.id,
   () => {
     if (content.value) content.value.scrollTop = 0;
   }
@@ -189,16 +246,16 @@ onBeforeUnmount(restoreTrigger);
     <div
       v-if="open"
       class="dialog-backdrop book-management-backdrop"
-      @mousedown.self="!childOpen && emit('close')"
+      @mousedown.self="!nested && requestClose()"
     >
       <section
         ref="dialog"
         class="workspace-dialog book-management-dialog"
         role="dialog"
-        :aria-modal="childOpen ? undefined : true"
-        :aria-hidden="childOpen || undefined"
+        :aria-modal="nested ? undefined : true"
+        :aria-hidden="nested || undefined"
         :aria-labelledby="titleId"
-        :inert="childOpen"
+        :inert="nested"
         tabindex="-1"
       >
         <header>
@@ -209,8 +266,8 @@ onBeforeUnmount(restoreTrigger);
             class="dialog-close"
             type="button"
             :aria-label="t('close')"
-            :disabled="pending"
-            @click="emit('close')"
+            :disabled="pending || experience?.busy.value"
+            @click="requestClose"
           >
             <AppIcon name="close" :size="16" />
           </button>
@@ -235,8 +292,8 @@ onBeforeUnmount(restoreTrigger);
                 :key="section.id"
                 class="book-management-nav-item"
                 type="button"
-                :aria-current="section.id === active || undefined"
-                @click="emit('select', section.id)"
+                :aria-current="section.id === current?.id || undefined"
+                @click="select(section.id)"
               >
                 <AppIcon
                   :name="sectionIcon(section)"
@@ -266,19 +323,96 @@ onBeforeUnmount(restoreTrigger);
                 <p v-if="current.description">{{ current.description }}</p>
               </div>
               <div
-                v-if="$slots.actions"
+                v-if="showsExperience && experience"
+                class="book-management-section-actions"
+              >
+                <button
+                  type="button"
+                  class="dialog-secondary-button"
+                  :disabled="experience.busy.value"
+                  @click="
+                    experience.transfer.value = {
+                      mode: 'load',
+                      from: 'experience'
+                    }
+                  "
+                >
+                  {{ revisionT("load") }}
+                </button>
+                <button
+                  type="button"
+                  class="dialog-secondary-button"
+                  :disabled="
+                    experience.busy.value ||
+                    (!experience.records.value.length &&
+                      !experience.draft.value.trim())
+                  "
+                  @click="
+                    experience.transfer.value = {
+                      mode: 'share',
+                      from: 'experience'
+                    }
+                  "
+                >
+                  {{ revisionT("share") }}
+                </button>
+                <button
+                  type="button"
+                  class="dialog-secondary-button"
+                  :disabled="experience.busy.value"
+                  @click="experience.openRecords()"
+                >
+                  {{
+                    revisionT("records", {
+                      count: experience.records.value.length
+                    })
+                  }}
+                </button>
+              </div>
+              <div
+                v-else-if="$slots.actions"
                 class="book-management-section-actions"
               >
                 <slot name="actions" />
               </div>
             </header>
-            <div ref="content" class="book-management-content">
+            <div
+              v-if="showsExperience && experience"
+              class="book-management-content is-experience"
+            >
+              <ManualRevisionExperiencePanel
+                v-model="experience.draft.value"
+                :disabled="experience.busy.value"
+              />
+            </div>
+            <!-- Kept mounted: the host still owns any unsaved edits in it. -->
+            <div
+              v-show="!showsExperience"
+              ref="content"
+              class="book-management-content"
+            >
               <slot />
             </div>
           </section>
         </div>
         <footer
-          v-if="$slots.footer"
+          v-if="showsExperience && experience"
+          class="dialog-actions book-management-footer"
+        >
+          <span v-if="experience.dirty.value" class="experience-dirty-dot">{{
+            revisionT("unsaved")
+          }}</span>
+          <button
+            type="button"
+            class="dialog-primary-button"
+            :disabled="experience.busy.value || !experience.dirty.value"
+            @click="experience.save()"
+          >
+            {{ revisionT("save") }}
+          </button>
+        </footer>
+        <footer
+          v-else-if="$slots.footer"
           class="dialog-actions book-management-footer"
         >
           <slot name="footer" />
@@ -286,6 +420,21 @@ onBeforeUnmount(restoreTrigger);
       </section>
     </div>
   </Teleport>
+  <ManualRevisionTransferDialog
+    v-if="
+      open &&
+      experience?.active.value &&
+      experience.book.value &&
+      experience.transfer.value
+    "
+    :request="experience.transfer.value"
+    :book="experience.book.value"
+    :experience="experience.draft.value"
+    :record-ids="experience.records.value.map(({ id }) => id)"
+    :save-experience="experience.save"
+    :append-experience="experience.append"
+    @close="experience.transfer.value = null"
+  />
 </template>
 
 <style src="./book-management.css"></style>

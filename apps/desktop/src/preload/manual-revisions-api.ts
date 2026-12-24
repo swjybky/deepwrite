@@ -35,5 +35,15 @@ export const manualRevisions: ManualRevisionsApi = {
   writeExperience: (input) =>
     callCommand("manualRevisions.writeExperience", input, {
       resourceId: input.bookId
+    }),
+  summarizeBooks: (input) =>
+    callCommand("manualRevisions.summarizeBooks", input),
+  exportRecords: (input) =>
+    callCommand("manualRevisions.exportRecords", input, {
+      resourceId: input.bookId
+    }),
+  importRecords: (input) =>
+    callCommand("manualRevisions.importRecords", input, {
+      resourceId: input.bookId
     })
 };

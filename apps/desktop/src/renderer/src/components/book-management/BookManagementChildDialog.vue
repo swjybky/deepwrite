@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { useId } from "vue";
+import { ref, useId } from "vue";
+import { trapFocus } from "../../composables/useDialogKeyboard";
 import { createScopedTranslator } from "../../i18n";
 import AppIcon from "../AppIcon.vue";
 
 defineProps<{ title: string; pending: boolean; confirm?: boolean }>();
 const emit = defineEmits<{ close: []; submit: [] }>();
 const titleId = useId();
+const form = ref<HTMLElement | null>(null);
 const t = createScopedTranslator("components.plotStructureDialog");
 </script>
 
@@ -17,7 +19,9 @@ const t = createScopedTranslator("components.plotStructureDialog");
       @keydown.esc.stop="!pending && emit('close')"
     >
       <form
+        ref="form"
         class="workspace-dialog"
+        @keydown.tab="trapFocus($event, form)"
         :role="confirm ? 'alertdialog' : 'dialog'"
         aria-modal="true"
         :aria-labelledby="titleId"

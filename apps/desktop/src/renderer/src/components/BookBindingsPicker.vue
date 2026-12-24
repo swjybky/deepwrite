@@ -53,7 +53,11 @@ function updateSearch(event: Event): void {
 
 <template>
   <div class="book-bindings-picker">
-    <div v-if="search !== undefined" class="lib-picker-toolbar">
+    <div
+      v-if="search !== undefined"
+      class="lib-picker-toolbar"
+      :class="{ 'is-search-only': !tagOptions }"
+    >
       <input
         :value="search"
         class="lib-picker-search-input"
@@ -152,6 +156,9 @@ function updateSearch(event: Event): void {
   flex-direction: column;
   gap: 12px;
   min-height: 0;
+}
+.lib-picker-toolbar.is-search-only {
+  grid-template-columns: minmax(0, 1fr);
 }
 .book-bindings-list {
   flex: 0 1 auto;

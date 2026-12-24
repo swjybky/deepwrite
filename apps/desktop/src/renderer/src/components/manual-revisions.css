@@ -84,6 +84,7 @@
 
 .manual-edit-popover .popover-action-item {
   display: grid;
+  background: transparent;
   grid-template-columns: 18px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
@@ -272,7 +273,7 @@
   opacity: 0.45;
 }
 
-.manual-revision-dialog .inline-mini-btn {
+:is(.manual-revision-dialog, .experience-editor-shell) .inline-mini-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -287,12 +288,12 @@
   white-space: nowrap;
 }
 
-.manual-revision-dialog .inline-mini-btn:hover {
+:is(.manual-revision-dialog, .experience-editor-shell) .inline-mini-btn:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
 
-.manual-revision-dialog .view-tabs {
+:is(.manual-revision-dialog, .experience-editor-shell) .view-tabs {
   display: flex;
   flex-shrink: 0;
   align-items: center;
@@ -301,7 +302,7 @@
   background: var(--surface-hover);
 }
 
-.manual-revision-dialog .view-tabs button {
+:is(.manual-revision-dialog, .experience-editor-shell) .view-tabs button {
   flex-shrink: 0;
   height: 25px;
   padding: 0 9px;
@@ -312,7 +313,9 @@
   cursor: pointer;
 }
 
-.manual-revision-dialog .view-tabs button.is-active {
+:is(.manual-revision-dialog, .experience-editor-shell)
+  .view-tabs
+  button.is-active {
   background: var(--surface-main);
   color: var(--text-primary);
   box-shadow: 0 1px 2px rgba(24, 26, 28, 0.08);
@@ -326,7 +329,7 @@
   flex-wrap: wrap;
 }
 
-.manual-revision-dialog .experience-editor-shell {
+.experience-editor-shell {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -334,7 +337,7 @@
   background: var(--surface-main);
 }
 
-.manual-revision-dialog .experience-editor-subbar {
+.experience-editor-subbar {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -345,7 +348,7 @@
   background: var(--surface-raised);
 }
 
-.manual-revision-dialog .experience-editor-textarea {
+.experience-editor-textarea {
   flex: 1 1 auto;
   min-height: 0;
   width: 100%;
@@ -360,7 +363,7 @@
   line-height: 1.78;
 }
 
-.manual-revision-dialog .experience-editor-preview {
+.experience-editor-preview {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -372,7 +375,7 @@
   line-height: 1.78;
 }
 
-.manual-revision-dialog .experience-dirty-dot {
+.experience-dirty-dot {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -381,7 +384,7 @@
   font-weight: 560;
 }
 
-.manual-revision-dialog .experience-dirty-dot::before {
+.experience-dirty-dot::before {
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -633,6 +636,7 @@
 
 .manual-revision-dialog .history-item-copy {
   display: grid;
+  background: transparent;
   gap: 3px;
   min-width: 0;
 }
@@ -689,30 +693,6 @@
   min-height: 0;
   overflow-y: auto;
   padding-right: 4px;
-}
-
-.manual-revision-dialog .manual-compare-modes {
-  display: flex;
-  align-self: flex-start;
-  flex-shrink: 0;
-  padding: 2px;
-  border: 1px solid var(--theme-line);
-  border-radius: 9px;
-}
-
-.manual-revision-dialog .manual-compare-modes button {
-  min-height: 26px;
-  padding: 3px 10px;
-  border-radius: 6px;
-  color: var(--text-secondary);
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-
-.manual-revision-dialog .manual-compare-modes button[aria-pressed="true"] {
-  background: var(--accent-soft);
-  color: var(--text-primary);
-  font-weight: 580;
 }
 
 .manual-revision-dialog .full-compare-grid {
@@ -815,7 +795,8 @@
 
 .dialog-backdrop.manual-revision-backdrop {
   padding: 24px;
-  z-index: 1500;
+  /* Above book management (2200), below the dialogs it opens (2250). */
+  z-index: 2240;
 }
 .workspace-dialog.manual-revision-dialog {
   max-height: min(740px, calc(100vh - 48px));
@@ -834,6 +815,51 @@
 .manual-revision-dialog.is-save,
 .manual-revision-dialog.is-compact {
   overflow-wrap: anywhere;
+}
+.manual-revision-dialog[inert]::after {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--theme-foreground) 14%, transparent);
+  content: "";
+}
+.revision-share-actions {
+  display: flex;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+.manual-revision-dialog .history-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 0.785714rem;
+  cursor: pointer;
+  user-select: none;
+}
+.manual-revision-dialog .history-select-all input {
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.manual-revision-dialog .analyzed-pill.is-shared {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.book-management-content.is-experience {
+  display: flex;
+  overflow: hidden;
+}
+.book-management-content.is-experience .experience-editor-shell {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--theme-line-soft);
+  border-radius: 11px;
 }
 .manual-revision-backdrop:has(.is-compact, .is-save) {
   z-index: 2300;
@@ -870,7 +896,7 @@
   color: var(--danger);
   border-color: color-mix(in srgb, var(--danger) 30%, var(--theme-line));
 }
-.manual-revision-dialog .experience-dirty-dot {
+.experience-dirty-dot {
   margin-right: auto;
 }
 .manual-revision-dialog .history-item-copy {

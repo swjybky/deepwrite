@@ -321,7 +321,10 @@ function createDeferredApi(): {
       updateMeta: unusedRevision,
       delete: unusedRevision,
       readExperience: unusedRevision,
-      writeExperience: unusedRevision
+      writeExperience: unusedRevision,
+      summarizeBooks: unusedRevision,
+      exportRecords: unusedRevision,
+      importRecords: unusedRevision
     },
     versions: {
       list: vi.fn(async () => ({ versions: [], current: null })),

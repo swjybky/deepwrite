@@ -10,6 +10,7 @@ import {
   resolveWorkGraphQuickTarget,
   type WorkGraphOpenMode
 } from "./utils/workGraphView";
+import { manualRevisionBookFromNode } from "./utils/manualRevisionBooks";
 import { uiStorage } from "./utils/uiStorage";
 import { deepwriteApi } from "./api/deepwrite";
 import { takeSidebarRead } from "./api/workspaceStartupReads";
@@ -32,7 +33,10 @@ import {
   watch
 } from "vue";
 import { storeToRefs } from "pinia";
-import type { GeneralPermissionMode } from "@deepwrite/contracts";
+import type {
+  GeneralPermissionMode,
+  ManualRevisionWorkspace
+} from "@deepwrite/contracts";
 import { createShortWorkspaceContentRevision } from "@deepwrite/contracts";
 import { mysteryDocumentExistsInManifest } from "@deepwrite/contracts/renderer";
 import type {
@@ -626,8 +630,38 @@ const manualUi = provideManualRevisionUi(
     }
   },
   (request) => void reviewAgentEdit(request),
-  (input) => void locateAcceptedEditProposal(input)
+  (input) => void locateAcceptedEditProposal(input),
+  {
+    books: () =>
+      resourceTreeSections.value
+        .filter(({ id }) => id === "creation")
+        .flatMap(({ nodes }) => nodes)
+        .flatMap((node) => {
+          const book = manualRevisionBookFromNode(node);
+          return book ? [book] : [];
+        }),
+    async open({ workspace, bookId }) {
+      if (isActiveBook(workspace, bookId)) return true;
+      if (!(await openExternalTarget({ kind: workspace, id: bookId })))
+        return false;
+      await nextTick();
+      return isActiveBook(workspace, bookId);
+    }
+  }
 );
+function isActiveBook(
+  workspace: ManualRevisionWorkspace,
+  bookId: string
+): boolean {
+  if (workspace === "long") return activeLongBookId.value === bookId;
+  if (workspace === "mystery")
+    return mysteryBridge.activeBookId.value === bookId;
+  return (
+    !activeLongBookId.value &&
+    !mysteryBridge.activeBookId.value &&
+    activeDocument.value.workspaceId === bookId
+  );
+}
 const mysteryBridge = useMysteryShellBridge({
   createBookDialogOpen,
   selectedResourceId,

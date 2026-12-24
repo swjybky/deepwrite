@@ -42,11 +42,12 @@ it("routes preload calls through Main and Core and duplicates all three project 
     vi.mocked(ipcRenderer.invoke).mockImplementation(
       async (_channel, raw: unknown) => {
         const cmd = ManualRevisionCommandEnvelopeSchema.parse(raw);
-        expect(cmd.context.resourceId).toBe(
-          "target" in cmd.payload
-            ? cmd.payload.target.bookId
-            : cmd.payload.bookId
-        );
+        if (!("books" in cmd.payload))
+          expect(cmd.context.resourceId).toBe(
+            "target" in cmd.payload
+              ? cmd.payload.target.bookId
+              : cmd.payload.bookId
+          );
         return handleManualRevisionCommands({ supervisor }, cmd);
       }
     );

@@ -80,7 +80,10 @@ function setup(initial: ActiveManualRevisionSession | null = active) {
       fullTextAvailable: false
     })),
     delete: vi.fn(async () => ({ deleted: true })),
-    updateMeta: vi.fn(async () => ({ ...summary, title: "Updated" }))
+    updateMeta: vi.fn(async () => ({ ...summary, title: "Updated" })),
+    summarizeBooks: vi.fn(async () => []),
+    exportRecords: vi.fn(async () => ({ records: [], invalid: 0 })),
+    importRecords: vi.fn(async () => ({ added: 0, skipped: 0, invalid: 0 }))
   };
   const distill = vi.fn();
   const scope = effectScope();

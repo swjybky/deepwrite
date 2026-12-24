@@ -340,6 +340,11 @@ function forwardPreviewMutation(
 }
 
 useManualRevisionChat({
+  bookId: () => props.book?.id,
+  ready: () =>
+    Boolean(conversationRef.value) &&
+    props.sendContextReady &&
+    !props.sendPreflightPending,
   controller: () => props.conversationController,
   newConversation: () => emit("newConversation"),
   fill: (item) => triggerAiPrompt(item),

@@ -1,24 +1,31 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
-import type {
-  ManualRevisionChange,
-  ManualRevisionExperienceDocument,
-  ManualRevisionRecord,
-  ManualRevisionRecordSummary
+import { computed, nextTick, ref, watch } from "vue";
+import {
+  manualRevisionSourceTitle,
+  type ManualRevisionChange,
+  type ManualRevisionExperienceDocument,
+  type ManualRevisionRecord,
+  type ManualRevisionRecordSummary,
+  type ManualRevisionWorkspace
 } from "@deepwrite/contracts/renderer";
 import type { ManualRevisionMetaPatch } from "../composables/useManualRevisionSession";
 import { trapFocus } from "../composables/useDialogKeyboard";
+import { useManualRevisionExperience } from "../composables/useManualRevisionExperience";
 import { createScopedTranslator, locale } from "../i18n";
 import { uiConfirm } from "../ui-confirm";
 import { uiMessage } from "../ui-feedback";
-import { renderMarkdown } from "../utils/renderMarkdown";
 import AppIcon from "./AppIcon.vue";
+import ManualRevisionExperiencePanel from "./ManualRevisionExperiencePanel.vue";
 import { ManualRevisionChangeCard } from "./ManualRevisionSaveDialog.vue";
+import ManualRevisionTransferDialog, {
+  type ManualRevisionTransferRequest
+} from "./ManualRevisionTransferDialog.vue";
 import "./manual-revisions.css";
 
 const t = createScopedTranslator("components.manualRevisions");
 const props = defineProps<{
   open: boolean;
+  book: { workspace: ManualRevisionWorkspace; bookId: string };
   initialTab: "records" | "experience";
   initialRecordId?: string | null;
   currentTargetKey?: string | null;
@@ -33,24 +40,35 @@ const props = defineProps<{
     patch: ManualRevisionMetaPatch
   ): Promise<ManualRevisionRecordSummary>;
   deleteRecord(recordId: string): Promise<unknown>;
-  saveExperience(content: string): Promise<ManualRevisionExperienceDocument>;
+  saveExperience(
+    content: string,
+    expectedUpdatedAt?: string | null
+  ): Promise<ManualRevisionExperienceDocument>;
 }>();
 const emit = defineEmits<{
   close: [];
   fillChat: [records: ManualRevisionRecord[]];
   distillExperience: [records: ManualRevisionRecord[]];
-  savedExperience: [doc: ManualRevisionExperienceDocument];
-  deletedRecord: [recordId: string];
 }>();
 const dialog = ref<HTMLElement | null>(null);
 const activeTab = ref(props.initialTab);
 const scope = ref<"document" | "book">("book");
 const mode = ref<"compare" | "full">("compare");
-const experienceMode = ref<"edit" | "preview">("edit");
-const saved = ref("");
-const draft = ref("");
-const dirty = computed(() => draft.value !== saved.value);
-const busy = ref(false);
+const {
+  draft,
+  dirty,
+  busy: saving,
+  save,
+  leave,
+  append,
+  reset
+} = useManualRevisionExperience({
+  doc: () => props.experience,
+  write: (content, expected) => props.saveExperience(content, expected)
+});
+const transfer = ref<ManualRevisionTransferRequest | null>(null);
+const working = ref(false);
+const busy = computed(() => working.value || saving.value);
 const checked = ref<string[]>([]);
 const focusedId = ref<string | null>(null);
 const record = ref<ManualRevisionRecord | null>(null);
@@ -75,6 +93,26 @@ const targets = computed(() =>
       ? [selected.value]
       : []
 );
+const allChecked = computed(
+  () =>
+    visible.value.length > 0 &&
+    checkedRecords.value.length === visible.value.length
+);
+// Closing the transfer dialog or disabling the clicked button drops the focus,
+// and with it this dialog's keyboard handling.
+watch([transfer, busy], async ([request, working]) => {
+  await nextTick();
+  if (!request && !working && document.activeElement === document.body)
+    dialog.value?.focus();
+});
+function toggleAll() {
+  checked.value = allChecked.value ? [] : visible.value.map(({ id }) => id);
+}
+const shareIds = computed(() =>
+  (checkedRecords.value.length ? checkedRecords.value : props.records).map(
+    ({ id }) => id
+  )
+);
 const timestamp = (date: string) =>
   new Date(date).toLocaleString(locale.value, {
     year: "numeric",
@@ -89,12 +127,12 @@ watch(
   () => props.open,
   (open) => {
     session++;
-    busy.value = false;
+    working.value = false;
+    transfer.value = null;
     record.value = null;
     if (!open) return;
     activeTab.value = props.initialTab;
-    experienceMode.value = "edit";
-    saved.value = draft.value = props.experience?.content ?? "";
+    reset();
     scope.value = "book";
     focusedId.value = props.initialRecordId ?? null;
     checked.value = [];
@@ -102,12 +140,10 @@ watch(
   },
   { immediate: true }
 );
-watch(
-  () => props.experience?.content,
-  (content) => {
-    if (props.open && !dirty.value) draft.value = saved.value = content ?? "";
-  }
-);
+// Ticks only ever refer to rows the user can see.
+watch(scope, () => {
+  checked.value = [];
+});
 watch(
   () => selected.value?.id,
   () => {
@@ -164,35 +200,38 @@ async function patchChange(
   }
 }
 async function remove() {
-  const item = selected.value;
+  const items = targets.value;
   const current = session;
+  const [only] = items;
   if (
-    !item ||
+    !only ||
     busy.value ||
     !(await uiConfirm({
-      message: t("confirmDelete", { title: item.title }),
+      message:
+        items.length > 1
+          ? t("confirmDeleteMany", { count: items.length })
+          : t("confirmDelete", { title: only.title }),
       confirmLabel: t("delete"),
       danger: true
     })) ||
     current !== session
   )
     return;
-  busy.value = true;
+  working.value = true;
   try {
-    await props.deleteRecord(item.id);
-    if (current !== session) return;
-    checked.value = checked.value.filter((id) => id !== item.id);
-    emit("deletedRecord", item.id);
+    for (const item of items) await props.deleteRecord(item.id);
+    if (items.length > 1)
+      uiMessage.success(t("deletedMany", { count: items.length }));
   } catch {
     if (current === session) uiMessage.error(t("writeFailed"));
   } finally {
-    if (current === session) busy.value = false;
+    if (current === session) working.value = false;
   }
 }
 async function send(distill: boolean) {
-  if (busy.value || !targets.value.length) return;
+  if (busy.value || !targets.value.length || !(await leave())) return;
   const current = session;
-  busy.value = true;
+  working.value = true;
   try {
     const loaded = await Promise.all(
       targets.value.map((item) => props.loadRecord(item.id, false))
@@ -210,44 +249,11 @@ async function send(distill: boolean) {
   } catch {
     if (current === session) uiMessage.error(t("loadFailed"));
   } finally {
-    if (current === session) busy.value = false;
-  }
-}
-async function save() {
-  if (busy.value || !dirty.value) return;
-  const current = session;
-  busy.value = true;
-  try {
-    const result = await props.saveExperience(draft.value);
-    if (current !== session) return;
-    saved.value = draft.value = result.content;
-    emit("savedExperience", result);
-    uiMessage.success(t("savedExperience"));
-  } catch {
-    if (current === session) uiMessage.error(t("writeFailed"));
-  } finally {
-    if (current === session) busy.value = false;
-  }
-}
-async function copy() {
-  try {
-    await navigator.clipboard.writeText(draft.value);
-    uiMessage.success(t("copied"));
-  } catch {
-    uiMessage.error(t("copyFailed"));
+    if (current === session) working.value = false;
   }
 }
 async function close() {
-  if (busy.value) return;
-  if (
-    !dirty.value ||
-    (await uiConfirm({
-      message: t("discardExperience"),
-      confirmLabel: t("discard"),
-      danger: true
-    }))
-  )
-    emit("close");
+  if (!working.value && (await leave())) emit("close");
 }
 </script>
 <template>
@@ -262,6 +268,8 @@ async function close() {
       <section
         ref="dialog"
         class="workspace-dialog manual-revision-dialog is-history"
+        :inert="Boolean(transfer)"
+        tabindex="-1"
         role="dialog"
         aria-modal="true"
         :aria-label="t('toolbar')"
@@ -286,6 +294,24 @@ async function close() {
                 }}
               </button>
             </div>
+          </div>
+          <div class="revision-share-actions">
+            <button
+              type="button"
+              class="inline-mini-btn"
+              :disabled="busy"
+              @click="transfer = { mode: 'load', from: activeTab }"
+            >
+              <AppIcon name="download" :size="13" />{{ t("load") }}
+            </button>
+            <button
+              type="button"
+              class="inline-mini-btn"
+              :disabled="busy || (!records.length && !draft.trim())"
+              @click="transfer = { mode: 'share', from: activeTab }"
+            >
+              <AppIcon name="external" :size="13" />{{ t("share") }}
+            </button>
           </div>
           <button
             type="button"
@@ -315,9 +341,18 @@ async function close() {
                     {{ t(filter) }}
                   </button>
                 </div>
-                <small>{{
-                  t("selected", { count: checkedRecords.length })
-                }}</small>
+                <label v-if="visible.length" class="history-select-all">
+                  <input
+                    type="checkbox"
+                    :checked="allChecked"
+                    :indeterminate="!allChecked && checkedRecords.length > 0"
+                    @change="toggleAll"
+                  />{{
+                    checkedRecords.length
+                      ? t("selected", { count: checkedRecords.length })
+                      : t("selectAll")
+                  }}
+                </label>
               </div>
               <div class="history-list">
                 <div
@@ -344,6 +379,12 @@ async function close() {
                         v-if="item.analysisLinks.length"
                         class="analyzed-pill"
                         >{{ t("analyzed") }}</span
+                      ><span
+                        v-if="manualRevisionSourceTitle(item)"
+                        class="analyzed-pill is-shared"
+                        >{{
+                          t("from", { title: manualRevisionSourceTitle(item)! })
+                        }}</span
                       ></span
                     >
                     <span class="history-item-meta">{{
@@ -370,9 +411,10 @@ async function close() {
                       {{ selected.overallNote }}
                     </p>
                   </div>
-                  <div class="manual-compare-modes">
+                  <div class="view-tabs">
                     <button
                       type="button"
+                      :class="{ 'is-active': mode === 'compare' }"
                       :aria-pressed="mode === 'compare'"
                       @click="mode = 'compare'"
                     >
@@ -380,6 +422,7 @@ async function close() {
                     </button>
                     <button
                       type="button"
+                      :class="{ 'is-active': mode === 'full' }"
                       :aria-pressed="mode === 'full'"
                       @click="mode = 'full'"
                     >
@@ -454,47 +497,7 @@ async function close() {
           </footer>
         </template>
         <template v-else>
-          <div class="experience-editor-shell">
-            <div class="experience-editor-subbar">
-              <div class="view-tabs">
-                <button
-                  v-for="view in ['edit', 'preview'] as const"
-                  :key="view"
-                  type="button"
-                  :aria-pressed="experienceMode === view"
-                  :class="{ 'is-active': experienceMode === view }"
-                  @click="experienceMode = view"
-                >
-                  {{ t(view) }}
-                </button>
-              </div>
-              <button
-                type="button"
-                class="inline-mini-btn"
-                :disabled="!draft"
-                @click="copy"
-              >
-                <AppIcon name="copy" :size="13" />{{ t("copy") }}
-              </button>
-            </div>
-            <textarea
-              v-if="experienceMode === 'edit'"
-              v-model="draft"
-              class="experience-editor-textarea"
-              :aria-label="t('experience')"
-              :placeholder="t('emptyExperience')"
-              :disabled="busy"
-              spellcheck="false"
-            />
-            <div
-              v-else-if="draft"
-              class="experience-editor-preview markdown-content"
-              v-html="renderMarkdown(draft)"
-            />
-            <div v-else class="experience-editor-preview manual-muted">
-              {{ t("emptyExperience") }}
-            </div>
-          </div>
+          <ManualRevisionExperiencePanel v-model="draft" :disabled="busy" />
           <footer class="dialog-actions">
             <span v-if="dirty" class="experience-dirty-dot">{{
               t("unsaved")
@@ -520,4 +523,15 @@ async function close() {
       </section>
     </div>
   </Teleport>
+  <ManualRevisionTransferDialog
+    v-if="open && transfer"
+    :request="transfer"
+    :book="book"
+    :experience="draft"
+    :record-ids="shareIds"
+    :save-experience="save"
+    :append-experience="append"
+    @close="transfer = null"
+    @loaded-experience="activeTab = 'experience'"
+  />
 </template>

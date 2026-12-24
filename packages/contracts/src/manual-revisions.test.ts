@@ -109,7 +109,14 @@ describe("manual revisions contracts", () => {
       },
       delete: byId,
       readExperience: book,
-      writeExperience: { ...book, content: "experience" }
+      writeExperience: { ...book, content: "experience" },
+      summarizeBooks: { books: [book] },
+      exportRecords: { ...book, sourceTitle: "书", recordIds: [recordId] },
+      importRecords: {
+        ...book,
+        sourceTitle: "书",
+        source: { kind: "texts", texts: ["text"] }
+      }
     };
     for (const [name, payload] of Object.entries(inputs)) {
       const env = createEnvelope("manualRevisions." + name, payload, {

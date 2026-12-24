@@ -195,6 +195,7 @@ const stageOrderDrag = useRowOrderDrag<string>(
   <BookManagementDialog
     open
     :book-title="book.title"
+    :revision-book="{ workspace: 'wemedia', bookId: book.id }"
     :book-type="wm('label')"
     :sections="sections"
     :active="active"

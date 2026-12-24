@@ -4,7 +4,9 @@ import {
   nextTick,
   onScopeDispose,
   provide,
+  ref,
   shallowRef,
+  watch,
   type InjectionKey
 } from "vue";
 import {
@@ -18,6 +20,7 @@ import type { AgentEditReviewRequest } from "./proposal-coordinator/types";
 import { deepwriteApi } from "../api/deepwrite";
 import { createScopedTranslator } from "../i18n";
 import { uiMessage } from "../ui-feedback";
+import type { ManualRevisionExperienceSource } from "../utils/manualRevisionPrompt";
 import {
   useManualRevisionSession,
   type ManualRevisionConflictKind,
@@ -26,6 +29,7 @@ import {
 
 const t = createScopedTranslator("components.manualRevisions");
 type Book = { workspace: ManualRevisionWorkspace; bookId: string };
+export type ManualRevisionBook = Book & { title: string; tag: string };
 type HistoryOptions = {
   initialTab: "records" | "experience";
   initialRecordId?: string;
@@ -37,10 +41,27 @@ type Editor = {
   documentId: () => string;
   currentText: () => string;
 };
-type Chat = (
-  records: ManualRevisionRecord[],
-  distill: boolean
-) => Promise<void>;
+interface Chat {
+  bookId(): string | undefined;
+  ready(): boolean;
+  send(records: ManualRevisionRecord[], distill: boolean): Promise<void>;
+  merge(sources: readonly ManualRevisionExperienceSource[]): Promise<void>;
+}
+function waitUntil(check: () => boolean, timeoutMs = 10_000) {
+  return new Promise<boolean>((resolve) => {
+    const finish = (result: boolean) => {
+      clearTimeout(timer);
+      void Promise.resolve().then(() => stop());
+      resolve(result);
+    };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    const stop = watch(check, (ready) => ready && finish(true), {
+      immediate: true,
+      flush: "post"
+    });
+  });
+}
+
 export type ManualRevisionUiBridge = ReturnType<typeof provideManualRevisionUi>;
 export const manualRevisionUiKey: InjectionKey<ManualRevisionUiBridge> =
   Symbol("manualRevisionUi");
@@ -48,11 +69,18 @@ export const manualRevisionUiKey: InjectionKey<ManualRevisionUiBridge> =
 export function provideManualRevisionUi(
   navigate: (target: DocumentVersionTarget) => void,
   review: (request: AgentEditReviewRequest) => void,
-  locate: (input: { runId: string; proposalId: string }) => void
+  locate: (input: { runId: string; proposalId: string }) => void,
+  library: {
+    books(): ManualRevisionBook[];
+    /** Resolves to false when the book could not become the active one. */
+    open(book: Book): Promise<boolean>;
+  }
 ) {
   const editor = shallowRef<Editor>();
   const history = shallowRef<(HistoryOptions & Book) | null>(null);
   const chat = shallowRef<Chat>();
+  const sentCount = ref(0);
+  const bookSessions = new Set<{ book(): Book | null; session: Session }>();
   // Keep record ids out of the visible prompt and attachment preview.
   const attachmentSources = new Map<string, readonly string[]>();
   function rememberAttachment(id: string, recordIds: readonly string[]) {
@@ -70,15 +98,32 @@ export function provideManualRevisionUi(
       return editor.value.session;
     return undefined;
   }
-  async function send(records: ManualRevisionRecord[], distill: boolean) {
+  /** Management can be open for a book whose conversation is not. */
+  async function inConversation(
+    book: Book,
+    run: (chat: Chat) => Promise<void>
+  ) {
+    const ready = () =>
+      chat.value?.bookId() === book.bookId && chat.value.ready();
     try {
-      if (!chat.value) throw new Error();
-      await chat.value(records, distill);
+      if (!(await library.open(book)) || !(await waitUntil(ready)))
+        throw new Error();
+      await run(chat.value!);
       history.value = null;
+      sentCount.value++;
     } catch {
       uiMessage.error(t("chatFailed"));
     }
   }
+  const send = (
+    book: Book,
+    records: ManualRevisionRecord[],
+    distill: boolean
+  ) => inConversation(book, (chat) => chat.send(records, distill));
+  const mergeExperience = (
+    book: Book,
+    sources: readonly ManualRevisionExperienceSource[]
+  ) => inConversation(book, (chat) => chat.merge(sources));
   function openHistory(book: Book, options: HistoryOptions) {
     history.value = { ...book, ...options };
   }
@@ -159,16 +204,58 @@ export function provideManualRevisionUi(
     history,
     chat,
     send,
+    mergeExperience,
+    sentCount,
+    bookSessions,
+    books: library.books,
     openHistory,
     sessionFor,
     navigate,
     beforeExternalWrite,
     async refreshBookData(book: Book) {
-      await sessionFor(book)?.refreshBookData();
+      const open = [...bookSessions].filter((item) => {
+        const current = item.book();
+        return (
+          current?.bookId === book.bookId &&
+          current.workspace === book.workspace
+        );
+      });
+      await Promise.all(
+        [sessionFor(book), ...open.map((item) => item.session)].map((session) =>
+          session?.refreshBookData()
+        )
+      );
     }
   };
   provide(manualRevisionUiKey, bridge);
   return bridge;
+}
+
+/** One book's records and experience, shared with its editor when it is open. */
+export function useManualRevisionBookSession(
+  bridge: ManualRevisionUiBridge,
+  book: () => Book | null
+) {
+  const shared = computed(() => {
+    const current = book();
+    return current && bridge.sessionFor(current);
+  });
+  const own = useManualRevisionSession({
+    bookOnly: true,
+    workspace: () => (shared.value ? null : book()?.workspace),
+    bookId: () => book()?.bookId,
+    target: () => null,
+    documentTitle: () => "",
+    documentPath: () => [],
+    currentText: () => "",
+    isComposing: () => false,
+    supported: () => false,
+    api: deepwriteApi
+  });
+  const entry = { book, session: own };
+  bridge.bookSessions.add(entry);
+  onScopeDispose(() => bridge.bookSessions.delete(entry));
+  return computed(() => shared.value ?? own);
 }
 
 export function useManualRevisionEditor(
@@ -190,13 +277,20 @@ export function useManualRevisionEditor(
       workspace = options.workspace();
     return id && workspace ? { workspace, bookId: id } : null;
   }
+  async function sendRecords(
+    records: ManualRevisionRecord[],
+    distill: boolean
+  ) {
+    const current = book();
+    if (current) await bridge?.send(current, records, distill);
+  }
   const session = useManualRevisionSession({
     ...options,
     bookId,
     api: deepwriteApi,
     onNavigateTarget: (target) => bridge?.navigate(target),
-    onOpenDistillConversation: (records) => bridge?.send(records, true),
-    onFillConversation: (records) => bridge?.send(records, false)
+    onOpenDistillConversation: (records) => sendRecords(records, true),
+    onFillConversation: (records) => sendRecords(records, false)
   });
   const editor = {
     session,

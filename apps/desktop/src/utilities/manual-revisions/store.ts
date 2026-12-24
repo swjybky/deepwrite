@@ -12,12 +12,15 @@ import {
   MANUAL_REVISION_MAX_RECORDS_PER_BOOK,
   MANUAL_REVISION_SCHEMA_VERSION,
   ManualRevisionInputs,
+  ManualRevisionRecordIdSchema,
   ManualRevisionRecordSchema,
   ManualRevisionRecordSummarySchema,
+  adoptManualRevisionRecord,
   manualRevisionTargetKey,
   isSupportedManualRevisionTarget,
   type BookImageBookRef,
   type ManualRevisionInput,
+  type ManualRevisionResult,
   type ManualRevisionRecord,
   type ManualRevisionExperienceDocument,
   type ManualRevisionsApi,
@@ -54,6 +57,12 @@ const cacheSchema = z.record(
 const snapshotSchema = z.strictObject({
   beforeText: z.string(),
   afterText: z.string()
+});
+/** What a record from another book must have before it can be adopted. */
+const foreignRecordSchema = z.looseObject({
+  id: ManualRevisionRecordIdSchema,
+  targetKey: z.string(),
+  documentTitle: z.string()
 });
 type Book = ManualRevisionInput<"readExperience">;
 type Cache = z.infer<typeof cacheSchema>;
@@ -126,22 +135,26 @@ async function loadCache(root: string): Promise<Cache> {
   }
 }
 
-async function indexRecords(root: string, book: Book, refreshId?: string) {
-  const directory = await revisionDirectory(root, "formal");
+async function recordIds(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true }).catch(
     (error) => {
       if (isNodeError(error, "ENOENT")) return [];
       throw error;
     }
   );
+  return entries
+    .filter((entry) => entry.isFile() && recordFile.test(entry.name))
+    .map((entry) => entry.name.slice(0, -3));
+}
+
+async function indexRecords(root: string, book: Book, refreshId?: string) {
+  const directory = await revisionDirectory(root, "formal");
   const cache = await loadCache(root);
   const next: Cache = {};
   let changed = false;
-  for (const entry of entries) {
-    if (!entry.isFile() || !recordFile.test(entry.name)) continue;
-    const info = await fileInfo(join(directory, entry.name));
+  for (const id of await recordIds(directory)) {
+    const info = await fileInfo(join(directory, id + ".md"));
     if (!info) continue;
-    const id = entry.name.slice(0, -3);
     const prior = cache[id];
     const { size, mtimeMs } = info;
     if (
@@ -468,6 +481,107 @@ export class ManualRevisionStore implements ManualRevisionsApi {
         return experience(root, book);
       }
       return written;
+    });
+  }
+
+  async summarizeBooks(input: ManualRevisionInput<"summarizeBooks">) {
+    const { books } = ManualRevisionInputs.summarizeBooks.parse(input);
+    const summaries = await Promise.all(
+      books.map((source) =>
+        this.queued(source, async (root, book) => ({
+          ...book,
+          experienceCharacters: (await experience(root, book)).content.trim()
+            .length,
+          recordCount: (
+            await recordIds(await revisionDirectory(root, "formal"))
+          ).length
+        })).catch(() => null)
+      )
+    );
+    return summaries.filter((summary) => summary !== null);
+  }
+
+  /** Records leave the book already marked with their source title. */
+  exportRecords(input: ManualRevisionInput<"exportRecords">) {
+    return this.queued(input, async (root, book) => {
+      const { recordIds: wanted, sourceTitle } =
+        ManualRevisionInputs.exportRecords.parse(input);
+      const directory = await revisionDirectory(root, "formal");
+      const result: ManualRevisionResult<"exportRecords"> = {
+        records: [],
+        invalid: 0
+      };
+      for (const id of wanted ?? (await recordIds(directory)).sort()) {
+        try {
+          const record = await loadRecord(directory, book, id);
+          result.records.push({
+            id,
+            text: serializeManualRevisionMarkdown(
+              adoptManualRevisionRecord(record, book, sourceTitle)
+            )
+          });
+        } catch {
+          result.invalid += 1;
+        }
+      }
+      return result;
+    });
+  }
+
+  async importRecords(input: ManualRevisionInput<"importRecords">) {
+    const { source, sourceTitle, ...targetBook } =
+      ManualRevisionInputs.importRecords.parse(input);
+    // Read the source before queueing on the target: two books sharing with
+    // each other at the same time must not wait for one another.
+    const exported =
+      source.kind === "book"
+        ? await this.exportRecords({
+            workspace: source.workspace,
+            bookId: source.bookId,
+            sourceTitle,
+            ...(source.recordIds ? { recordIds: source.recordIds } : {})
+          })
+        : { records: source.texts.map((text) => ({ text })), invalid: 0 };
+    return this.queued(targetBook, async (root, book) => {
+      const directory = await revisionDirectory(root, "formal", true);
+      const known = new Set(await recordIds(directory));
+      const existing = known.size;
+      let { invalid } = exported;
+      let skipped = 0;
+      const incoming: ManualRevisionRecord[] = [];
+      for (const { text } of exported.records) {
+        try {
+          const record = foreignRecordSchema.parse(
+            parseManualRevisionMarkdown(text)
+          );
+          const adopted = ManualRevisionRecordSchema.parse(
+            adoptManualRevisionRecord(record, book, sourceTitle)
+          );
+          if (known.has(adopted.id)) {
+            skipped += 1;
+            continue;
+          }
+          known.add(adopted.id);
+          incoming.push(adopted);
+        } catch {
+          invalid += 1;
+        }
+      }
+      if (
+        incoming.length &&
+        existing + incoming.length > MANUAL_REVISION_MAX_RECORDS_PER_BOOK
+      )
+        throw new ManualRevisionError(
+          "manual_revisions.limit_reached",
+          "本书的手搓修改记录已达上限，请先删除旧记录。"
+        );
+      for (const record of incoming)
+        await writeAtomic(
+          join(directory, record.id + ".md"),
+          serializeManualRevisionMarkdown(record)
+        );
+      if (incoming.length) await indexRecords(root, book);
+      return { added: incoming.length, skipped, invalid };
     });
   }
 }

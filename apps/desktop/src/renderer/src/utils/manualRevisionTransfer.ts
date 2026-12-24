@@ -1,0 +1,116 @@
+import type {
+  ManualRevisionInput,
+  ManualRevisionResult,
+  ManualRevisionsApi
+} from "@deepwrite/contracts/renderer";
+import {
+  appendManualRevisionExperience,
+  joinManualRevisionShareFile,
+  manualRevisionShareFileName,
+  manualRevisionShareFileTitle,
+  splitManualRevisionShareFile
+} from "@deepwrite/shared";
+
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+type Book = ManualRevisionInput<"readExperience">;
+
+export interface ManualRevisionShareFile {
+  title: string;
+  experience: string;
+  records: string[];
+}
+
+export interface ManualRevisionShareContent {
+  sourceTitle: string;
+  heading: string;
+  /** Null leaves the experience out. */
+  experience: string | null;
+  /** Null leaves the records out. */
+  recordIds: readonly string[] | null;
+}
+
+/** Returns null for files that are empty, too large or not UTF-8 text. */
+export async function readManualRevisionShareFile(
+  file: File
+): Promise<ManualRevisionShareFile | null> {
+  if (!file.size || file.size > MAX_FILE_BYTES) return null;
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(
+      await file.arrayBuffer()
+    );
+  } catch {
+    return null;
+  }
+  const content = splitManualRevisionShareFile(text);
+  if (
+    text.includes("\0") ||
+    (!content.experience.trim() && !content.records.length)
+  )
+    return null;
+  return { title: manualRevisionShareFileTitle(file.name), ...content };
+}
+
+/** Adds to the target book only. Repeating it changes nothing. */
+export async function shareManualRevisions(
+  api: ManualRevisionsApi,
+  source: Book,
+  target: Book,
+  content: ManualRevisionShareContent
+): Promise<{ changed: boolean; invalid: number }> {
+  let changed = false;
+  let invalid = 0;
+  // Records can hit the limit. Import them first, so a refusal adds nothing.
+  if (content.recordIds) {
+    const result = await api.importRecords({
+      ...target,
+      sourceTitle: content.sourceTitle,
+      source: { kind: "book", ...source, recordIds: [...content.recordIds] }
+    });
+    changed = result.added > 0;
+    invalid = result.invalid;
+  }
+  if (content.experience !== null) {
+    const current = await api.readExperience(target);
+    const next = appendManualRevisionExperience(
+      current.content,
+      content.experience,
+      content.heading
+    );
+    if (next !== null) {
+      await api.writeExperience({
+        ...target,
+        content: next,
+        expectedUpdatedAt: current.updatedAt ?? null
+      });
+      changed = true;
+    }
+  }
+  return { changed, invalid };
+}
+
+export async function buildManualRevisionShareFile(
+  api: ManualRevisionsApi,
+  source: Book,
+  content: Omit<ManualRevisionShareContent, "heading">,
+  locale: string
+): Promise<{ name: string; text: string; invalid: number }> {
+  const exported: ManualRevisionResult<"exportRecords"> = content.recordIds
+    ? await api.exportRecords({
+        ...source,
+        sourceTitle: content.sourceTitle,
+        recordIds: [...content.recordIds]
+      })
+    : { records: [], invalid: 0 };
+  return {
+    name: manualRevisionShareFileName(content.sourceTitle, {
+      records: exported.records.length > 0,
+      locale
+    }),
+    text: joinManualRevisionShareFile({
+      experience: content.experience ?? "",
+      records: exported.records
+    }),
+    invalid: exported.invalid
+  };
+}
