@@ -370,7 +370,7 @@ describe("findLocalProgram", () => {
         process.env.PATH = join(root, "empty-path");
 
         const env = localAgentEnv(tmp, "codex");
-        expect(env.PATH.split(delimiter)).toContain(nvmBin);
+        expect((env.PATH ?? "").split(delimiter)).toContain(nvmBin);
 
         const result = await findLocalProgram("codex", cwd, tmp, [cwd, tmp]);
         expect(result).toMatchObject({

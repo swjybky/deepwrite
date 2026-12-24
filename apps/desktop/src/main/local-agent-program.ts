@@ -48,16 +48,25 @@ export function localCandidates(
   });
 }
 
+function isOfficialCodexShimPath(filePath: string) {
+  return filePath.endsWith(
+    sep + join("node_modules", "@openai", "codex", "bin", "codex.js")
+  );
+}
+
 async function programStamp(
   provider: LocalAgentProvider,
   executable: string,
   excluded: string[]
 ) {
+  const name = basename(executable).toLowerCase();
+  const base = binary(provider);
+  // Linux file dialogs dereference symlinks, returning the official codex.js shim directly.
+  const officialShimOnly =
+    provider === "codex" && process.platform !== "win32" && name === "codex.js";
   if (
     !isAbsolute(executable) ||
-    ![binary(provider), binary(provider) + ".exe"].includes(
-      basename(executable).toLowerCase()
-    )
+    (!officialShimOnly && name !== base && name !== base + ".exe")
   )
     return;
   const target = await realpath(executable);
@@ -83,18 +92,20 @@ async function programStamp(
   const handle = await open(target, "r");
   try {
     const data = Buffer.alloc(64);
-    await handle.read(data, 0, data.length, 0);
+    const { bytesRead } = await handle.read(data, 0, data.length, 0);
+    const header = data.subarray(0, bytesRead);
     const native =
-      ["7f454c46", "cffaedfe", "feedfacf", "cafebabe", "cafebabf"].includes(
-        data.subarray(0, 4).toString("hex")
-      ) || data.toString("ascii", 0, 2) === "MZ";
+      (bytesRead >= 4 &&
+        ["7f454c46", "cffaedfe", "feedfacf", "cafebabe", "cafebabf"].includes(
+          header.subarray(0, 4).toString("hex")
+        )) ||
+      (bytesRead >= 2 && header.toString("ascii", 0, 2) === "MZ");
     const officialShim =
       provider === "codex" &&
-      target.endsWith(
-        join("node_modules", "@openai", "codex", "bin", "codex.js")
-      ) &&
-      data.toString().startsWith("#!/usr/bin/env node");
-    if (!native && !officialShim) return;
+      process.platform !== "win32" &&
+      isOfficialCodexShimPath(target) &&
+      /^#!\/usr\/bin\/env node(?:\r?\n|[ \t]|$)/u.test(header.toString("utf8"));
+    if (officialShimOnly ? !officialShim : !native && !officialShim) return;
   } finally {
     await handle.close();
   }
