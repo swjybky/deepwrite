@@ -60,7 +60,7 @@ const {
       </tbody>
     </table>
     <div v-if="hasMore" class="image-usage-load-more">
-      <button class="voice-button" type="button" @click="loadMore">
+      <button class="settings-load-more-button" type="button" @click="loadMore">
         {{ t("loadMore") }}
       </button>
     </div>
@@ -69,3 +69,4 @@ const {
 <style scoped src="./settings-page.css"></style>
 <style scoped src="./voice-settings.css"></style>
 <style scoped src="./image-model-settings.css"></style>
+<style scoped src="./settings-load-more.css"></style>

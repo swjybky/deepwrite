@@ -437,7 +437,11 @@ async function copy(read: () => string | Promise<string>) {
         <span>{{ t(item.phase) }}</span>
       </div>
       <div v-if="hasMoreActivity" class="mcp-load-more">
-        <button type="button" class="mcp-secondary" @click="loadMoreActivity">
+        <button
+          type="button"
+          class="settings-load-more-button"
+          @click="loadMoreActivity"
+        >
           {{ t("loadMore") }}
         </button>
       </div>
@@ -446,3 +450,4 @@ async function copy(read: () => string | Promise<string>) {
 </template>
 
 <style scoped src="./site-official-mcp-tab.css"></style>
+<style scoped src="./settings-load-more.css"></style>

@@ -126,10 +126,5 @@
 .external-control-load-more {
   display: flex;
   justify-content: center;
-  padding: 10px 16px;
-  border-top: 1px solid var(--theme-line-soft);
-}
-
-.external-control-activity .external-control-load-more {
-  border-top: 0;
+  padding: 8px 16px 2px;
 }

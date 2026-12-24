@@ -455,7 +455,7 @@ onBeforeUnmount(() => {
           <div v-if="hasMoreActivities" class="vdir-activity-load-more">
             <button
               type="button"
-              class="dialog-secondary-button"
+              class="settings-load-more-button"
               @click="loadMoreActivities"
             >
               {{ t("loadMore") }}
@@ -488,6 +488,7 @@ onBeforeUnmount(() => {
   src="../extras/external-control/external-control-settings.css"
 ></style>
 <style scoped src="./virtual-directory.css"></style>
+<style scoped src="./settings-load-more.css"></style>
 <style scoped>
 .settings-title {
   margin: 0;

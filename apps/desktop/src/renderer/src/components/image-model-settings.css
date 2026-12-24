@@ -69,7 +69,7 @@
 .image-usage-load-more {
   display: flex;
   justify-content: center;
-  padding-top: 12px;
+  padding-top: 10px;
 }
 .image-danger {
   color: var(--danger, #b42318);

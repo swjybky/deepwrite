@@ -265,7 +265,7 @@ watch(
         </div>
         <div v-if="hasMoreClients" class="external-control-load-more">
           <button
-            class="external-control-button"
+            class="settings-load-more-button"
             type="button"
             @click="loadMoreClients"
           >
@@ -322,7 +322,7 @@ watch(
         </div>
         <div v-if="hasMoreTrash" class="external-control-load-more">
           <button
-            class="external-control-button"
+            class="settings-load-more-button"
             type="button"
             @click="loadMoreTrash"
           >
@@ -348,7 +348,7 @@ watch(
         </div>
         <div v-if="hasMoreActivity" class="external-control-load-more">
           <button
-            class="external-control-button"
+            class="settings-load-more-button"
             type="button"
             @click="loadMoreActivity"
           >
@@ -373,3 +373,4 @@ watch(
 
 <style scoped src="../../components/settings-page.css"></style>
 <style scoped src="./external-control-settings.css"></style>
+<style scoped src="../../components/settings-load-more.css"></style>

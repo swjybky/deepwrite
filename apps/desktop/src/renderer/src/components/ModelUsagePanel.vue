@@ -624,7 +624,7 @@ const {
         <div v-if="hasMoreRecentCalls" class="usage-load-more">
           <button
             type="button"
-            class="usage-load-more-button"
+            class="settings-load-more-button"
             @click="loadMoreRecentCalls"
           >
             {{ t("loadMore") }}
@@ -636,3 +636,4 @@ const {
 </template>
 
 <style scoped src="./model-usage-panel.css"></style>
+<style scoped src="./settings-load-more.css"></style>
