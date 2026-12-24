@@ -37,6 +37,12 @@ export default {
   problemsTitle: "Needs attention",
   changesTitle: "Changes",
   choose: "Choose",
+  allUseLocal: "Use this device's for all",
+  allUseCloud: "Use the cloud's for all",
+  allUseLocalConfirm:
+    "Use this device's version for all {count} items?\nThe versions you don't choose stay in History and can be restored.",
+  allUseCloudConfirm:
+    "Use the cloud's version for all {count} items?\nThe versions you don't choose stay in History and can be restored.",
   changedOnBoth: "Changed on both sides",
   changedHere: "This device",
   stateBoth: "To sync",

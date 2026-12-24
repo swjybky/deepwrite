@@ -7,6 +7,7 @@ import type {
 import { syncProgressTitle } from "../../../../localization/sync-display-text";
 import { setAppLanguage } from "../../i18n";
 import {
+  settleConflicts,
   syncOverview,
   syncProblemText,
   syncResultMessage,
@@ -115,6 +116,49 @@ describe("sync overview", () => {
     expect(syncProblemText(deleted, status())).toBe(
       "Deleted on 我的手机, edited here since"
     );
+  });
+});
+
+describe("settling all conflicts", () => {
+  it("takes the newest cloud version of each, never a deletion", () => {
+    const [version] = problem("book:a").versions;
+    const several: SyncProblem = {
+      ...problem("book:b"),
+      versions: [
+        { ...version!, at: null },
+        { ...version!, deviceId: "pad", at: "2026-12-23T03:00:00.000Z" },
+        {
+          ...version!,
+          deviceId: "old",
+          at: "2026-12-23T04:00:00.000Z",
+          deleted: true
+        }
+      ]
+    };
+    expect(settleConflicts([problem("book:a"), several], "cloud")).toEqual({
+      kind: "resolve-all",
+      items: [
+        { key: "book:a", exit: { kind: "use-version", deviceId: "phone" } },
+        { key: "book:b", exit: { kind: "use-version", deviceId: "pad" } }
+      ]
+    });
+  });
+
+  it("counts only its own items as still open", () => {
+    const command = settleConflicts(
+      [problem("book:a"), problem("book:b")],
+      "local"
+    );
+    const after = (...keys: string[]) =>
+      syncResultMessage(
+        command,
+        status({ problems: keys.map((key) => problem(key)) })
+      );
+    expect(after("book:other")).toEqual({ text: "已处理好", done: true });
+    expect(after("book:b")).toEqual({
+      text: "1 项需要你处理",
+      done: false
+    });
   });
 });
 

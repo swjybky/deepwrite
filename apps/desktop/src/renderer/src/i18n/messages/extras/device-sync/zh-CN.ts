@@ -37,6 +37,12 @@ export default {
   problemsTitle: "需要处理",
   changesTitle: "改动",
   choose: "选择",
+  allUseLocal: "全部用本机的",
+  allUseCloud: "全部用云端的",
+  allUseLocalConfirm:
+    "这 {count} 项都用本机的？\n没选的那份会留在“记录”里，可以恢复。",
+  allUseCloudConfirm:
+    "这 {count} 项都用云端的？\n没选的那份会留在“记录”里，可以恢复。",
   changedOnBoth: "两边都改了",
   changedHere: "本机",
   stateBoth: "待同步",

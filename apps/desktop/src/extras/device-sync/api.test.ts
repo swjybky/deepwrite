@@ -42,6 +42,10 @@ describe("device sync preload and Main contract boundary", () => {
       kind: "resolve",
       key: "book:example",
       exit: { kind: "use-version", deviceId: "device_phone" }
+    },
+    {
+      kind: "resolve-all",
+      items: [{ key: "book:example", exit: { kind: "use-local" } }]
     }
   ])("passes a command through the IPC envelope: $kind", async (command) => {
     invoke.mockResolvedValue({ ok: true, value: { kind: "cancelled" } });

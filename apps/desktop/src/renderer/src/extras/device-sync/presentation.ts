@@ -195,6 +195,27 @@ export function syncExitLabel(problem: SyncProblem, exit: SyncExit): string {
   }
 }
 
+type Settled = Extract<SyncCommand, { kind: "resolve-all" }>["items"][number];
+
+/** Settles all listed conflicts with one side: the newest cloud version, but never a deletion nobody looked at. */
+export function settleConflicts(
+  conflicts: SyncProblem[],
+  side: "local" | "cloud"
+): SyncCommand {
+  return {
+    kind: "resolve-all",
+    items: conflicts.flatMap<Settled>(({ key, versions }) => {
+      if (side === "local") return [{ key, exit: { kind: "use-local" } }];
+      const [newest] = versions
+        .filter((version) => !version.deleted)
+        .sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+      return newest
+        ? [{ key, exit: { kind: "use-version", deviceId: newest.deviceId } }]
+        : [];
+    })
+  };
+}
+
 /** What to tell the user once a command has finished; null when the page already says it. */
 export function syncResultMessage(
   command: SyncCommand,
@@ -218,6 +239,14 @@ export function syncResultMessage(
       text: exit.kind === "keep-both" ? t("resultBothKept") : t("resultSolved"),
       done: true
     };
+  }
+  if (command.kind === "resolve-all") {
+    const left = command.items.filter(({ key }) =>
+      status.problems.some((problem) => problem.key === key)
+    ).length;
+    return left
+      ? { text: t("resultAsked", { count: left }), done: false }
+      : { text: t("resultSolved"), done: true };
   }
   const { uploaded = 0, downloaded = 0 } = progress.titleText?.params ?? {};
   const asked = view.conflicts.length + view.problems.length;

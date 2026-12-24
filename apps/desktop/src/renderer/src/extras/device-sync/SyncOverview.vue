@@ -11,10 +11,12 @@ import AppIcon from "../../components/AppIcon.vue";
 import { deepwriteApi } from "../../api/deepwrite";
 import { createScopedTranslator } from "../../i18n";
 import { formatError } from "../../i18n/errors";
+import { uiConfirm } from "../../ui-confirm";
 import { uiMessage } from "../../ui-feedback";
 import { deviceSyncT } from "./messages";
 import { syncProgressText } from "./displayText";
 import {
+  settleConflicts,
   syncExitLabel,
   syncItemTitle,
   syncKindLabel,
@@ -113,6 +115,19 @@ function settle(problem: SyncProblem, exit: SyncExit) {
   }
   run({ kind: "resolve", key: problem.key, exit });
 }
+async function settleAll(side: "local" | "cloud") {
+  const { conflicts } = view.value;
+  if (
+    await uiConfirm({
+      message: t(
+        side === "local" ? "allUseLocalConfirm" : "allUseCloudConfirm",
+        { count: conflicts.length }
+      ),
+      confirmLabel: t(side === "local" ? "allUseLocal" : "allUseCloud")
+    })
+  )
+    run(settleConflicts(conflicts, side));
+}
 function changeDetail(item: SyncStatus["items"][number]): string {
   if (item.dirty && item.remoteDirty) return t("changedOnBoth");
   if (item.dirty) return t("changedHere");
@@ -205,7 +220,25 @@ function changeDetail(item: SyncStatus["items"][number]): string {
   </section>
 
   <section v-if="view.conflicts.length" class="sync-card is-attention">
-    <h3>{{ t("conflictsTitle") }}</h3>
+    <div class="sync-card-heading">
+      <h3>{{ t("conflictsTitle") }}</h3>
+      <div v-if="view.conflicts.length > 1" class="sync-actions">
+        <button
+          class="sync-button secondary small"
+          :disabled="locked"
+          @click="settleAll('local')"
+        >
+          {{ t("allUseLocal") }}
+        </button>
+        <button
+          class="sync-button secondary small"
+          :disabled="locked"
+          @click="settleAll('cloud')"
+        >
+          {{ t("allUseCloud") }}
+        </button>
+      </div>
+    </div>
     <div v-for="problem in view.conflicts" :key="problem.key" class="sync-row">
       <SyncArrow direction="both" />
       <div class="sync-row-text">

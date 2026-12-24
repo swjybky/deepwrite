@@ -166,6 +166,106 @@ describe("both devices changed the same place", () => {
   });
 });
 
+describe("settling every conflict at once", () => {
+  const OTHER = "book:other";
+  const LIBRARY = "skill-library:skill_example";
+  const library = (text: string): SyncItem => ({
+    id: "skill_example",
+    kind: "skill-library",
+    title: "写作技能",
+    files: { "deepwrite.json": "{}", "skill.md": text }
+  });
+  const linked = (text: string): SyncItem => ({
+    ...item(text),
+    files: {
+      "deepwrite.json": JSON.stringify({ linkedSkillIds: ["skill_example"] }),
+      "draft.md": text
+    }
+  });
+  async function conflicts() {
+    const setup = await pair([
+      linked("原文"),
+      item("另一本", "other"),
+      library("技能")
+    ]);
+    for (const [client, name] of [
+      [setup.a, "甲"],
+      [setup.b, "乙"]
+    ] as const) {
+      client.workspace.set(KEY, linked(`原文${name}`));
+      client.workspace.set(OTHER, item(`另一本${name}`, "other"));
+      client.workspace.set(LIBRARY, library(`技能${name}`));
+    }
+    await sync(setup.a);
+    const status = await sync(setup.b);
+    expect(status.problems.map(({ reason }) => reason)).toEqual([
+      "conflict",
+      "conflict",
+      "conflict"
+    ]);
+    return { ...setup, status };
+  }
+  const settle = (
+    client: Client,
+    status: SyncStatus,
+    kind: "use-local" | "use-version",
+    keys = [KEY, OTHER, LIBRARY]
+  ) =>
+    client.service.run({
+      kind: "resolve-all",
+      items: keys.map((key) => ({
+        key,
+        exit: exitOf(problem(status, key), kind)
+      }))
+    });
+  const texts = (client: Client) => [
+    body(client),
+    body(client, OTHER),
+    client.workspace.get(LIBRARY)?.files["skill.md"]
+  ];
+
+  it.each([
+    ["use-local", ["原文乙", "另一本乙", "技能乙"]],
+    ["use-version", ["原文甲", "另一本甲", "技能甲"]]
+  ] as const)(
+    "%s wins everywhere and the rest can be restored",
+    async (kind, expected) => {
+      const { a, b, status } = await conflicts();
+      const after = await settle(b, status, kind);
+      expect(after.problems).toEqual([]);
+      expect(after.progress).toMatchObject({ completed: 3, total: 3 });
+      expect(
+        after.history
+          .filter((entry) => entry.reason === "not-chosen")
+          .map((entry) => entry.key)
+          .sort()
+      ).toEqual([KEY, OTHER, LIBRARY].sort());
+      await expectSettled(a, b);
+      expect(texts(a)).toEqual(expected);
+      expect(texts(b)).toEqual(expected);
+    }
+  );
+
+  it("leaves conflicts it was not asked about waiting", async () => {
+    const { b, status } = await conflicts();
+    const after = await settle(b, status, "use-version", [OTHER, LIBRARY]);
+    expect(after.problems).toMatchObject([{ key: KEY, reason: "conflict" }]);
+    expect(body(b)).toBe("原文乙");
+  });
+
+  it("settles the others when one of them fails", async () => {
+    const { b, status } = await conflicts();
+    const apply = b.options.workspace.apply;
+    b.options.workspace.apply = async (key, ...rest) => {
+      if (key === OTHER) throw new Error("disk full");
+      return apply(key, ...rest);
+    };
+    const after = await settle(b, status, "use-version");
+    expect(after.problems).toMatchObject([{ key: OTHER, reason: "failed" }]);
+    expect(texts(b)).toEqual(["原文甲", "另一本乙", "技能甲"]);
+  });
+});
+
 describe("pull and push", () => {
   it("pulls beside unfinished changes and leaves those waiting", async () => {
     const { a, b } = await pair();
