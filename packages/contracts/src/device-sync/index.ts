@@ -2,6 +2,7 @@ export * from "./agent-items";
 export * from "./schemas";
 export * from "./types";
 export * from "./value";
+export * from "./manifest-delta";
 export * from "./merge";
 export * from "./merge-text";
 export * from "./api";

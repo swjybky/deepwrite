@@ -2,6 +2,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { gzip } from "node:zlib";
 import {
+  NO_KNOWN_MANIFEST,
+  readManifestAnswer,
   stableSyncJson,
   syncCommitSchema,
   syncKey,
@@ -110,16 +112,21 @@ export function savedOfficialSnapshot(
     published.deviceId !== config.deviceId
   )
     return null;
-  const contents = new Map<string, string>();
-  for (const { item } of [
-    ...Object.values(metadata.ancestors).flat(),
-    ...Object.values(metadata.baselines)
-  ])
-    for (const file of fileHashes(item, hash))
-      contents.set(file.hash, file.content);
+  let contents: Map<string, string> | undefined;
   return {
     commitJson: stableSyncJson(syncCommitSchema.parse(published)),
-    contents
+    // Hashing every work at launch would block it; most often no peer asks for a file.
+    get contents() {
+      if (contents) return contents;
+      contents = new Map();
+      for (const { item } of [
+        ...Object.values(metadata.ancestors).flat(),
+        ...Object.values(metadata.baselines)
+      ])
+        for (const file of fileHashes(item, hash))
+          contents.set(file.hash, file.content);
+      return contents;
+    }
   };
 }
 
@@ -476,31 +483,27 @@ export class OfficialSyncRemote implements SyncRemotePort {
     // Prefer online peer memory pipe pull; fall back to staging if peer is busy/offline.
     for (const peer of session.online_peers) {
       if (peer.device_id === this.options.deviceId) continue;
-      let commitText: string | null = null;
+      let entry: LoadedSyncDevice | null;
       try {
-        const bytes = await this.pullViaRelay(peer.device_id, "manifest", []);
-        commitText = bytes.toString("utf8");
+        entry = await this.pullCommit(spaceId, peer.device_id, known);
       } catch (err) {
         if (
           err instanceof OfficialApiError &&
           (err.code === "SYNC_PEER_BUSY" || err.code === "SYNC_PEER_OFFLINE")
         ) {
           const fallbackBatch = this.stagingBatchByDevice.get(peer.device_id);
-          if (fallbackBatch) {
-            const man = await this.fetchStagingManifest(spaceId, fallbackBatch);
-            commitText = man.commit_json;
-          }
+          if (!fallbackBatch) continue;
+          const man = await this.fetchStagingManifest(spaceId, fallbackBatch);
+          entry = this.parseLoadedCommit(
+            spaceId,
+            peer.device_id,
+            man.commit_json,
+            known
+          );
         } else {
           throw err;
         }
       }
-      if (!commitText) continue;
-      const entry = this.parseLoadedCommit(
-        spaceId,
-        peer.device_id,
-        commitText,
-        known
-      );
       if (entry) {
         loaded.push(entry);
         seenDevices.add(peer.device_id);
@@ -567,6 +570,38 @@ export class OfficialSyncRemote implements SyncRemotePort {
     }
   }
 
+  /** An online device's record; only what changed since the last known one travels when that device can tell. */
+  private async pullCommit(
+    spaceId: string,
+    deviceId: string,
+    known: LoadedSyncDevice[]
+  ): Promise<LoadedSyncDevice | null> {
+    const last = known.find(
+      ({ commit }) => commit.deviceId === deviceId && commit.spaceId === spaceId
+    );
+    const pull = async (hashes: string[]) =>
+      (await this.pullViaRelay(deviceId, "manifest", hashes)).toString("utf8");
+    const text = await pull([last?.hash ?? NO_KNOWN_MANIFEST]);
+    const answer = readManifestAnswer(text, last, this.options.runtime.hash);
+    if (answer === "whole")
+      return this.parseLoadedCommit(spaceId, deviceId, text, known);
+    if (answer && this.belongsTo(answer.commit, spaceId, deviceId))
+      return answer;
+    return this.parseLoadedCommit(spaceId, deviceId, await pull([]), known);
+  }
+
+  private belongsTo(
+    commit: SyncCommit,
+    spaceId: string,
+    deviceId: string
+  ): boolean {
+    return (
+      commit.spaceId === spaceId &&
+      commit.deviceId === deviceId &&
+      Object.entries(commit.items).every(([k, v]) => k === syncKey(v))
+    );
+  }
+
   private parseLoadedCommit(
     spaceId: string,
     deviceId: string,
@@ -591,13 +626,7 @@ export class OfficialSyncRemote implements SyncRemotePort {
     const parsed = syncCommitSchema.safeParse(raw);
     if (!parsed.success) return null;
     const commit = parsed.data;
-    if (
-      commit.spaceId !== spaceId ||
-      commit.deviceId !== deviceId ||
-      Object.entries(commit.items).some(([k, v]) => k !== syncKey(v))
-    ) {
-      return null;
-    }
+    if (!this.belongsTo(commit, spaceId, deviceId)) return null;
     return { hash, commit };
   }
 

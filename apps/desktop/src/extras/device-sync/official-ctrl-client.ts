@@ -1,3 +1,5 @@
+import { gzipSync } from "node:zlib";
+import type { SyncManifestHistory } from "@deepwrite/contracts";
 import WebSocket from "ws";
 import {
   decodeCtrlFrame,
@@ -23,6 +25,7 @@ export interface OfficialCtrlClientOptions {
   refreshToken?(): Promise<string | null>;
   isBusy(): boolean;
   getSnapshot(): LocalSyncSnapshot | null;
+  manifests: SyncManifestHistory;
   onOnlinePeersChanged?(
     peers: { deviceId: string; agentRunning: boolean }[]
   ): void;
@@ -259,9 +262,18 @@ export class OfficialCtrlClient {
     const base = this.options.endpoint.replace(/\/+$/, "");
     let body: Buffer;
     let format: string;
+    // Only a device that names a record is sure to take a compressed one.
+    const compressed = frame.kind === "manifest" && frame.hashes?.length > 0;
     try {
       if (frame.kind === "manifest") {
-        body = Buffer.from(snapshot.commitJson, "utf8");
+        body = Buffer.from(
+          this.options.manifests.answer(
+            snapshot.commitJson,
+            frame.hashes ?? []
+          ),
+          "utf8"
+        );
+        if (compressed) body = gzipSync(body);
         format = SYNC_STREAM_FORMAT_MANIFEST;
       } else {
         const entries = [];
@@ -293,7 +305,8 @@ export class OfficialCtrlClient {
           headers: {
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/octet-stream",
-            "X-DW-Stream-Format": format
+            "X-DW-Stream-Format": format,
+            ...(compressed ? { "Content-Encoding": "gzip" } : {})
           },
           body: new Uint8Array(body)
         }

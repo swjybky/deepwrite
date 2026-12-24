@@ -20,6 +20,7 @@ import {
   DeviceSyncInventorySchema,
   DeviceSyncValidationFailureDetailsSchema,
   SyncItemValidationError,
+  SyncManifestHistory,
   DeviceSyncWorkspaceCommandEnvelopeSchema,
   createEnvelope,
   dispatchSyncRequest,
@@ -61,7 +62,12 @@ export function createDesktopDeviceSync(
   const local = createDesktopSyncLocalStore(root, hash);
   const credentials = new DesktopSyncCredentialStore(root);
   let ctrlClient: OfficialCtrlClient | null = null;
+  const manifests = new SyncManifestHistory(hash, 8);
   let lastSnapshot: LocalSyncSnapshot | null = null;
+  const keepSnapshot = (snapshot: LocalSyncSnapshot | null) => {
+    lastSnapshot = snapshot;
+    if (snapshot) manifests.add(snapshot.commitJson);
+  };
   let lastOverlay: OfficialRemoteOverlay = {
     channelMode: "official-staging",
     stagingExpiresAt: null,
@@ -227,6 +233,7 @@ export function createDesktopDeviceSync(
       },
       isBusy: () => options.busy(),
       getSnapshot: () => lastSnapshot,
+      manifests,
       onOnlinePeersChanged: (peers) => {
         lastOverlay = {
           ...lastOverlay,
@@ -391,9 +398,7 @@ export function createDesktopDeviceSync(
         onOverlay: (ov) => {
           lastOverlay = ov;
         },
-        onSnapshotUpdated: (snap) => {
-          lastSnapshot = snap;
-        },
+        onSnapshotUpdated: keepSnapshot,
         loadOwnCommit: async () => (await metadata.read())?.published ?? null
       });
     },
@@ -413,7 +418,7 @@ export function createDesktopDeviceSync(
     .then(([saved]) => {
       if (!saved || service.closed || attachedSpaceKey) return;
       lastFirstSyncConfirmed = saved.firstSyncConfirmed;
-      lastSnapshot ??= savedOfficialSnapshot(saved, hash);
+      if (!lastSnapshot) keepSnapshot(savedOfficialSnapshot(saved, hash));
       attachCtrl(saved.config);
     })
     .catch(() => undefined);
