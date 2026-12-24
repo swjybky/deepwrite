@@ -650,11 +650,24 @@ let workspaceAgentConfigStore: WorkspaceAgentConfigStore | undefined;
 let workspaceDirectoryStore: WorkspaceDirectoryStore | undefined;
 let virtualDirectory: VirtualDirectoryService | undefined;
 function directoryService() {
+  const defaultRootPath = join(app.getPath("documents"), "DeepWrite-Virtual");
+  const defaultRootCandidates = [
+    defaultRootPath,
+    join(app.getPath("home"), "DeepWrite-Virtual")
+  ];
+  try {
+    defaultRootCandidates.push(
+      join(app.getPath("desktop"), "DeepWrite-Virtual")
+    );
+  } catch {
+    // Some Linux environments do not define an XDG desktop directory.
+  }
   return (virtualDirectory ??= new VirtualDirectoryService({
     external: externalControl,
     configurationPath,
     userDataPath: app.getPath("userData"),
-    defaultRootPath: join(app.getPath("documents"), "DeepWrite-Virtual"),
+    defaultRootPath,
+    defaultRootCandidates,
     loadImages: createBookImageExportLoader((command) =>
       supervisor.requestCommand("core", command, 0)
     ),
@@ -665,7 +678,8 @@ function directoryService() {
       installationDirectory: installationDirectory(process.execPath),
       configurationPath,
       userDataPath: app.getPath("userData"),
-      workspaceDirectory: (await requireWorkspaceDirectoryStore().list()).path
+      workspaceDirectory: (await requireWorkspaceDirectoryStore().list()).path,
+      home: app.getPath("home")
     }),
     publish: (snapshot) =>
       broadcastEvent(

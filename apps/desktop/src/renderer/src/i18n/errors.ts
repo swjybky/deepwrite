@@ -44,7 +44,27 @@ const errorKeys: Readonly<Record<string, TranslationKey>> = {
   "local_backup.switch_failed": "components.storageSettingsPanel.errSwitch",
   "local_backup.canceled": "components.storageSettingsPanel.errCanceled",
   "local_backup.test_only": "components.storageSettingsPanel.errFailed",
-  "local_backup.operation_failed": "components.storageSettingsPanel.errFailed"
+  "local_backup.operation_failed": "components.storageSettingsPanel.errFailed",
+  "virtualDirectory.root.not_absolute":
+    "components.settingsPage.vdir.errRootNotAbsolute",
+  "virtualDirectory.root.protected_home":
+    "components.settingsPage.vdir.errRootProtectedHome",
+  "virtualDirectory.root.protected_system":
+    "components.settingsPage.vdir.errRootProtectedSystem",
+  "virtualDirectory.root.overlaps_workspace":
+    "components.settingsPage.vdir.errRootOverlapsWorkspace",
+  "virtualDirectory.root.overlaps_user_data":
+    "components.settingsPage.vdir.errRootOverlapsUserData",
+  "virtualDirectory.root.overlaps_configuration":
+    "components.settingsPage.vdir.errRootOverlapsConfiguration",
+  "virtualDirectory.root.overlaps_installation":
+    "components.settingsPage.vdir.errRootOverlapsInstallation",
+  "virtualDirectory.root.symlink":
+    "components.settingsPage.vdir.errRootSymlink",
+  "virtualDirectory.root.git_repository":
+    "components.settingsPage.vdir.errRootGitRepository",
+  "virtualDirectory.root.not_empty":
+    "components.settingsPage.vdir.errRootNotEmpty"
 };
 
 /** Diagnostics stay on the rejected payload; presentation never parses translated prose. */

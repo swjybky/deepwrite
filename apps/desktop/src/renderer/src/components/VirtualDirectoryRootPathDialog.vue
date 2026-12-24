@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import { formatError, getErrorPayload } from "../i18n/errors";
+import { formatError } from "../i18n/errors";
 import { deepwriteApi } from "../api/deepwrite";
 import VirtualDirectoryDialog from "./VirtualDirectoryDialog.vue";
 import { vdirT as t } from "./virtualDirectoryLabels";
@@ -9,9 +9,13 @@ import {
   chooseRootPath,
   directoryBusy
 } from "../stores/virtualDirectoryStore";
+const props = defineProps<{
+  initialError?: string;
+  enableAfterSave?: boolean;
+}>();
 const emit = defineEmits<{ close: [] }>();
 const path = ref(overview.value?.rootPath ?? "");
-const error = ref("");
+const error = ref(props.initialError ?? "");
 watch(path, () => {
   error.value = "";
 });
@@ -26,10 +30,12 @@ async function submit() {
   directoryBusy.value = true;
   try {
     overview.value = await bridge.setRootPath(value);
+    if (props.enableAfterSave && !overview.value.enabled) {
+      overview.value = await bridge.setEnabled(true);
+    }
     emit("close");
   } catch (cause) {
-    error.value =
-      getErrorPayload(cause)?.message ?? formatError(cause, t("failed"));
+    error.value = formatError(cause, t("failed"));
   } finally {
     directoryBusy.value = false;
   }
@@ -65,7 +71,7 @@ async function submit() {
         :disabled="directoryBusy || !path.trim()"
         @click="submit"
       >
-        {{ t("save") }}
+        {{ props.enableAfterSave ? t("saveAndEnable") : t("save") }}
       </button>
     </template>
   </VirtualDirectoryDialog>

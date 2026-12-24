@@ -12,8 +12,10 @@ import { join, parse } from "node:path";
 import {
   allocateBookFolderName,
   BookFolder,
+  resolveExistingDirectory,
   sanitizeFolderName,
-  validateVirtualDirectoryRoot
+  validateVirtualDirectoryRoot,
+  VirtualDirectoryRootError
 } from "./path-guard";
 let root: string;
 beforeEach(async () => {
@@ -30,18 +32,51 @@ function check(path: string) {
     workspaceDirectory: join(root, "work")
   });
 }
-it("rejects system, home, application, workspace and ancestor paths", async () => {
-  for (const p of [
-    parse(root).root,
-    homedir(),
-    root,
-    join(root, "app", "lib"),
-    join(root, "config"),
-    join(root, "work", "book"),
-    join(root, "data"),
-    "relative"
-  ])
-    await expect(check(p)).rejects.toThrow();
+it("rejects system, home, application, workspace and ancestor paths with structured codes", async () => {
+  const cases: Array<readonly [string, string]> = [
+    [parse(root).root, "virtualDirectory.root.protected_system"],
+    [homedir(), "virtualDirectory.root.protected_home"],
+    [root, "virtualDirectory.root.overlaps_workspace"],
+    [join(root, "app", "lib"), "virtualDirectory.root.overlaps_installation"],
+    [join(root, "config"), "virtualDirectory.root.overlaps_configuration"],
+    [join(root, "work", "book"), "virtualDirectory.root.overlaps_workspace"],
+    [join(root, "data"), "virtualDirectory.root.overlaps_user_data"],
+    ["relative", "virtualDirectory.root.not_absolute"]
+  ];
+  for (const [p, expectedCode] of cases) {
+    await expect(check(p)).rejects.toMatchObject({
+      name: "VirtualDirectoryRootError",
+      code: expectedCode
+    });
+  }
+});
+it("detects overlap through a symlinked ancestor even when the target folder does not exist yet", async () => {
+  const workDir = join(root, "work");
+  await mkdir(workDir, { recursive: true });
+  const docsLink = join(root, "docs-link");
+  await symlink(workDir, docsLink, "junction");
+  await expect(
+    check(join(docsLink, "DeepWrite-Virtual"))
+  ).rejects.toMatchObject({
+    code: "virtualDirectory.root.overlaps_workspace"
+  });
+});
+it("walks up to the nearest existing ancestor directory for file pickers", async () => {
+  const existing = join(root, "existing");
+  await mkdir(existing);
+  const filePath = join(existing, "note.txt");
+  await writeFile(filePath, "hello");
+
+  expect(await resolveExistingDirectory(existing)).toBe(existing);
+  expect(
+    await resolveExistingDirectory(
+      join(existing, "missing", "DeepWrite-Virtual")
+    )
+  ).toBe(existing);
+  expect(await resolveExistingDirectory(join(filePath, "nested"))).toBe(
+    existing
+  );
+  expect(await resolveExistingDirectory("relative/path")).toBeUndefined();
 });
 it("distinguishes empty, unmanaged and marked directories, including nested git", async () => {
   const dir = join(root, "safe");
@@ -49,12 +84,20 @@ it("distinguishes empty, unmanaged and marked directories, including nested git"
   expect(await check(dir)).toBe(dir);
   const folder = new BookFolder(dir);
   await folder.write("book/a.txt", "hello");
-  await expect(check(dir)).rejects.toThrow();
+  await expect(check(dir)).rejects.toMatchObject({
+    code: "virtualDirectory.root.not_empty"
+  });
   await folder.write("book/.deepwrite/marker.json", "{}");
   expect(await check(dir)).toBe(dir);
   await folder.mkdir("book/.git");
-  await expect(check(dir)).rejects.toThrow();
-  await expect(check(join(dir, "book", "inner"))).rejects.toThrow();
+  await expect(check(dir)).rejects.toMatchObject({
+    code: "virtualDirectory.root.git_repository"
+  });
+  await expect(check(join(dir, "book", "inner"))).rejects.toMatchObject({
+    code: "virtualDirectory.root.git_repository"
+  });
+  const err = await check(join(root, "work")).catch((e: unknown) => e);
+  expect(err).toBeInstanceOf(VirtualDirectoryRootError);
 });
 it("accepts system metadata files and mixed managed roots, and allows non-empty roots on activate", async () => {
   const sysOnly = join(root, "sys-only");

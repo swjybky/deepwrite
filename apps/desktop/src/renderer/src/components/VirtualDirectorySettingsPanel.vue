@@ -36,7 +36,31 @@ import AgentTeamSwitch from "./AgentTeamSwitch.vue";
 const emit = defineEmits<{ openTrash: [] }>();
 const adding = ref(false),
   changing = ref(false),
+  rootDialogError = ref(""),
+  enableAfterRootChange = ref(false),
   filter = ref("");
+function openRootPathDialog(options?: {
+  initialError?: string;
+  enableAfterSave?: boolean;
+}) {
+  rootDialogError.value = options?.initialError ?? "";
+  enableAfterRootChange.value = options?.enableAfterSave ?? false;
+  changing.value = true;
+}
+function closeRootPathDialog() {
+  changing.value = false;
+  rootDialogError.value = "";
+  enableAfterRootChange.value = false;
+}
+async function onToggleMaster(enabled: boolean) {
+  const result = await toggleMaster(enabled);
+  if (!result.ok && result.rootError) {
+    openRootPathDialog({
+      initialError: result.rootError,
+      enableAfterSave: true
+    });
+  }
+}
 const activeConflictBookId = ref<string>(),
   activeConflictId = ref<string>();
 const expandedConflicts = ref<Record<string, boolean>>({});
@@ -158,7 +182,7 @@ onBeforeUnmount(() => {
           :label="t('master')"
           :model-value="!!state?.enabled"
           :disabled="busy || !state"
-          @update:model-value="toggleMaster"
+          @update:model-value="onToggleMaster"
         />
       </label>
       <div class="settings-item is-static">
@@ -189,7 +213,7 @@ onBeforeUnmount(() => {
             <button
               class="dialog-secondary-button"
               type="button"
-              @click="changing = true"
+              @click="openRootPathDialog()"
             >
               {{ t("change") }}
             </button>
@@ -465,7 +489,6 @@ onBeforeUnmount(() => {
       </div>
     </section>
     <VirtualDirectoryAddBooksDialog v-if="adding" @close="adding = false" />
-    <VirtualDirectoryRootPathDialog v-if="changing" @close="changing = false" />
     <VirtualDirectoryPreviewDialog
       v-if="directoryPreview"
       :preview="directoryPreview"
@@ -479,6 +502,12 @@ onBeforeUnmount(() => {
       @close="closeConflictDialog"
     />
   </template>
+  <VirtualDirectoryRootPathDialog
+    v-if="changing"
+    :initial-error="rootDialogError"
+    :enable-after-save="enableAfterRootChange"
+    @close="closeRootPathDialog"
+  />
 </template>
 <style scoped src="./settings-page.css"></style>
 <style scoped src="./local-agent-settings.css"></style>

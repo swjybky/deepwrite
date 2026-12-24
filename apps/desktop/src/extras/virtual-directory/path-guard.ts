@@ -2,6 +2,7 @@ import {
   lstat,
   readdir,
   realpath,
+  stat,
   mkdir,
   rmdir,
   readFile,
@@ -22,7 +23,38 @@ import {
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
+import type { VirtualDirectoryRootErrorCode } from "@deepwrite/contracts";
 import { overlapsInstallationDirectory } from "../../main/installation-directory-guard";
+
+export class VirtualDirectoryRootError extends Error {
+  constructor(
+    readonly code: VirtualDirectoryRootErrorCode,
+    message: string,
+    readonly details?: Record<string, unknown>
+  ) {
+    super(message);
+    this.name = "VirtualDirectoryRootError";
+  }
+}
+
+export async function resolveExistingDirectory(
+  targetPath: string
+): Promise<string | undefined> {
+  if (!isAbsolute(targetPath)) return undefined;
+  let current = resolve(targetPath);
+  for (;;) {
+    try {
+      const info = await stat(current);
+      if (info.isDirectory()) return current;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException)?.code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") return undefined;
+    }
+    const parent = dirname(current);
+    if (parent === current) return undefined;
+    current = parent;
+  }
+}
 
 export const missing = (e: unknown) =>
   (e as NodeJS.ErrnoException)?.code === "ENOENT";
@@ -91,18 +123,36 @@ async function checkAncestors(path: string, git = false, stopGitAt?: string) {
   let checkGit = git;
   for (let p = path; ; p = dirname(p)) {
     if ((await statPath(p))?.isSymbolicLink())
-      throw Error("Symbolic links are not allowed: " + p);
+      throw new VirtualDirectoryRootError(
+        "virtualDirectory.root.symlink",
+        "Symbolic links are not allowed: " + p,
+        { path: p }
+      );
     if (checkGit && stop && relative(stop, p) === "") checkGit = false;
     if (checkGit && (await statPath(join(p, ".git"))))
-      throw Error("Git repository: " + p);
+      throw new VirtualDirectoryRootError(
+        "virtualDirectory.root.git_repository",
+        "Git repository: " + p,
+        { path: p }
+      );
     if (p === dirname(p)) break;
   }
 }
 async function checkChildren(path: string) {
   for (const item of await readdir(path, { withFileTypes: true })) {
     if (isIgnoredSystemEntry(item.name)) continue;
-    if (item.name.toLowerCase() === ".git" || item.isSymbolicLink())
-      throw Error("Git repository or symbolic link: " + item.name);
+    if (item.name.toLowerCase() === ".git")
+      throw new VirtualDirectoryRootError(
+        "virtualDirectory.root.git_repository",
+        "Git repository: " + item.name,
+        { name: item.name }
+      );
+    if (item.isSymbolicLink())
+      throw new VirtualDirectoryRootError(
+        "virtualDirectory.root.symlink",
+        "Symbolic link: " + item.name,
+        { name: item.name }
+      );
     if (item.isDirectory()) await checkChildren(join(path, item.name));
   }
 }
@@ -133,8 +183,13 @@ export async function validateVirtualDirectoryRoot(
   options: ValidateRootOptions = {}
 ) {
   const mode = options.mode ?? "select";
-  if (!isAbsolute(path)) throw Error("Select an absolute folder path.");
+  if (!isAbsolute(path))
+    throw new VirtualDirectoryRootError(
+      "virtualDirectory.root.not_absolute",
+      "Select an absolute folder path."
+    );
   const root = resolve(path);
+  const home = resolve(limits.home ?? homedir());
   const volume = parse(root).root;
   const forbidden =
     process.platform === "win32"
@@ -158,27 +213,56 @@ export async function validateVirtualDirectoryRoot(
           "var/lib",
           "var/log"
         ];
-  if (
-    root === volume ||
-    relative(limits.home ?? homedir(), root) === "" ||
-    root.split(sep).some((name) => name.toLowerCase() === ".git")
-  )
-    throw Error("Protected directory.");
-  for (const other of [
-    limits.installationDirectory,
-    limits.userDataPath,
-    limits.configurationPath,
-    limits.workspaceDirectory,
-    ...forbidden.map((d) => join(volume, d))
-  ]) {
+  if (root === volume)
+    throw new VirtualDirectoryRootError(
+      "virtualDirectory.root.protected_system",
+      "Protected directory.",
+      { path: root }
+    );
+  if (relative(home, root) === "")
+    throw new VirtualDirectoryRootError(
+      "virtualDirectory.root.protected_home",
+      "Protected directory.",
+      { path: root }
+    );
+  if (root.split(sep).some((name) => name.toLowerCase() === ".git"))
+    throw new VirtualDirectoryRootError(
+      "virtualDirectory.root.git_repository",
+      "Git repository: " + root,
+      { path: root }
+    );
+  const protectedChecks: Array<
+    readonly [string | null | undefined, VirtualDirectoryRootErrorCode]
+  > = [
+    [limits.workspaceDirectory, "virtualDirectory.root.overlaps_workspace"],
+    [limits.userDataPath, "virtualDirectory.root.overlaps_user_data"],
+    [limits.configurationPath, "virtualDirectory.root.overlaps_configuration"],
+    [
+      limits.installationDirectory,
+      "virtualDirectory.root.overlaps_installation"
+    ],
+    ...forbidden.map(
+      (d) =>
+        [join(volume, d), "virtualDirectory.root.protected_system"] as const
+    )
+  ];
+  for (const [other, code] of protectedChecks) {
     if (other && (await overlapsInstallationDirectory(root, other)))
-      throw Error("Directory overlaps a protected path: " + other);
+      throw new VirtualDirectoryRootError(
+        code,
+        "Directory overlaps a protected path: " + other,
+        { path: other }
+      );
   }
-  await checkAncestors(root, true, limits.home ?? homedir());
+  await checkAncestors(root, true, home);
   if (await statPath(root)) {
     const actual = await realpath(root);
     if (relative(actual.normalize("NFC"), root.normalize("NFC")))
-      throw Error("Symbolic link.");
+      throw new VirtualDirectoryRootError(
+        "virtualDirectory.root.symlink",
+        "Symbolic link.",
+        { path: root }
+      );
     if (mode === "select") {
       await checkChildren(root);
       const relevant = (await readdir(root, { withFileTypes: true })).filter(
@@ -196,7 +280,11 @@ export async function validateVirtualDirectoryRoot(
           }
         }
         if (!hasManagedBook)
-          throw Error("Choose an empty or managed directory.");
+          throw new VirtualDirectoryRootError(
+            "virtualDirectory.root.not_empty",
+            "Choose an empty or managed directory.",
+            { path: root }
+          );
       }
     }
   }

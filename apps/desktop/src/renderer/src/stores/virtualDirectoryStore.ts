@@ -27,7 +27,7 @@ async function request<T>(fn: () => Promise<T>) {
   try {
     return await fn();
   } catch (e) {
-    uiMessage.error(getErrorPayload(e)?.message ?? formatError(e, t("failed")));
+    uiMessage.error(formatError(e, t("failed")));
     return undefined;
   }
 }
@@ -47,8 +47,32 @@ export async function refresh() {
   const next = await request(() => api().overview());
   if (next) overview.value = next;
 }
-export const toggleMaster = (enabled: boolean) =>
-  change(() => api().setEnabled(enabled));
+export interface ToggleMasterResult {
+  ok: boolean;
+  rootError?: string;
+}
+export function isVirtualDirectoryRootError(error: unknown): boolean {
+  const code = getErrorPayload(error)?.code;
+  return typeof code === "string" && code.startsWith("virtualDirectory.root.");
+}
+export async function toggleMaster(
+  enabled: boolean
+): Promise<ToggleMasterResult> {
+  directoryBusy.value = true;
+  try {
+    overview.value = await api().setEnabled(enabled);
+    return { ok: true };
+  } catch (e) {
+    const message = formatError(e, t("failed"));
+    if (enabled && isVirtualDirectoryRootError(e)) {
+      return { ok: false, rootError: message };
+    }
+    uiMessage.error(message);
+    return { ok: false };
+  } finally {
+    directoryBusy.value = false;
+  }
+}
 export const setRootPath = (path: string) =>
   change(() => api().setRootPath(path));
 export const chooseRootPath = () => request(() => api().chooseRootPath());

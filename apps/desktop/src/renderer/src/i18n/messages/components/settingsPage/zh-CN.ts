@@ -74,6 +74,7 @@ export default {
     close: "关闭",
     cancel: "取消",
     save: "保存",
+    saveAndEnable: "保存并开启",
     short: "短篇",
     script: "剧本",
     long: "长篇",
@@ -113,6 +114,25 @@ export default {
     manage_bound_entry: "管理资料库条目",
     create_bound_entry: "新增资料库条目",
     reviewAgain: "冲突内容已变化，请重新核对后再处理。",
+    errRootNotAbsolute: "请选择绝对路径的本地文件夹。",
+    errRootProtectedHome:
+      "不能直接使用用户主目录，请在其下选择或新建独立文件夹。",
+    errRootProtectedSystem:
+      "映射根目录不能位于系统目录或磁盘根目录，请选择独立文件夹。",
+    errRootOverlapsWorkspace:
+      "映射根目录不能与工作目录重叠，请选择独立文件夹。",
+    errRootOverlapsUserData:
+      "映射根目录不能与用户数据目录重叠，请选择独立文件夹。",
+    errRootOverlapsConfiguration:
+      "映射根目录不能与配置目录重叠，请选择独立文件夹。",
+    errRootOverlapsInstallation:
+      "映射根目录不能与应用安装目录重叠，请选择独立文件夹。",
+    errRootSymlink:
+      "映射根目录及其路径中不能包含符号链接或目录联接，请选择真实本地文件夹。",
+    errRootGitRepository:
+      "映射根目录不能位于 Git 仓库内或包含 Git 仓库，请选择独立文件夹。",
+    errRootNotEmpty:
+      "所选文件夹非空且不是已托管的映射目录，请选择空文件夹或新建子文件夹。",
     failed: "同步失败"
   },
   writing: "创作设置",

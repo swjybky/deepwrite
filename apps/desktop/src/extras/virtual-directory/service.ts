@@ -1,7 +1,7 @@
 import type { BookImageExportLoader } from "../../main/book-images/export-assets";
 import { randomUUID } from "node:crypto";
 import { readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { writeJsonAtomic } from "@deepwrite/shared/node";
 import {
   VirtualDirectorySettingsSchema,
@@ -26,6 +26,7 @@ import {
   ensureRoot,
   isIgnoredSystemEntry,
   isReclaimableHalfBakedBookFolder,
+  resolveExistingDirectory,
   sanitizeFolderName,
   scanManagedBookFolders,
   validateVirtualDirectoryRoot,
@@ -53,6 +54,7 @@ interface Options {
   configurationPath: string;
   userDataPath: string;
   defaultRootPath: string;
+  defaultRootCandidates?: readonly string[];
   limits(): Promise<DirectoryLimits>;
   presetsEnabled(): boolean;
   activeRun(bookId: string): boolean;
@@ -179,11 +181,55 @@ export class VirtualDirectoryService {
   private ready = false;
   private stopped = false;
   private trashCount = 0;
+  private resolvedDefaultRootPath: string;
   constructor(private options: Options) {
     this.store = new SettingsStore(options.configurationPath);
+    this.resolvedDefaultRootPath = options.defaultRootPath;
   }
   get root() {
-    return this.settings.rootPath ?? this.options.defaultRootPath;
+    return this.settings.rootPath ?? this.resolvedDefaultRootPath;
+  }
+  private async resolveDefaultRoot(
+    limits?: DirectoryLimits,
+    mode: "select" | "activate" = "select"
+  ): Promise<string> {
+    const resolvedLimits = limits ?? (await this.options.limits());
+    const seen = new Set<string>();
+    const candidates: string[] = [];
+    for (const raw of [
+      this.options.defaultRootPath,
+      ...(this.options.defaultRootCandidates ?? [])
+    ]) {
+      if (!raw) continue;
+      const normalized = resolve(raw);
+      if (seen.has(normalized)) continue;
+      seen.add(normalized);
+      candidates.push(normalized);
+    }
+    for (const candidate of candidates) {
+      try {
+        const valid = await validateVirtualDirectoryRoot(
+          candidate,
+          resolvedLimits,
+          { mode }
+        );
+        this.resolvedDefaultRootPath = valid;
+        return valid;
+      } catch {
+        continue;
+      }
+    }
+    this.resolvedDefaultRootPath = this.options.defaultRootPath;
+    return this.resolvedDefaultRootPath;
+  }
+  async dialogDefaultRootPath(): Promise<string | undefined> {
+    await this.sequence(async () => {
+      await this.load();
+      if (!this.settings.enabled || this.settings.rootPath !== null) {
+        await this.resolveDefaultRoot(undefined, "select");
+      }
+    });
+    return resolveExistingDirectory(this.root);
   }
   private read: Tool = (tool, args) =>
     tool === "get_work_bindings" && typeof args.workId === "string"
@@ -208,9 +254,16 @@ export class VirtualDirectoryService {
     if (this.started) return;
     this.settings = await this.store.load();
     this.started = true;
+    const limits = await this.options.limits();
+    await this.resolveDefaultRoot(
+      limits,
+      this.settings.enabled && this.settings.rootPath === null
+        ? "activate"
+        : "select"
+    );
     if (this.settings.enabled) {
       try {
-        await this.activate();
+        await this.activate(limits);
       } catch (error) {
         for (const entry of this.settings.mappedBooks)
           this.errors.set(entry.bookId, String(error));
@@ -437,7 +490,7 @@ export class VirtualDirectoryService {
     return {
       enabled,
       rootPath: this.root,
-      defaultRootPath: this.options.defaultRootPath,
+      defaultRootPath: this.resolvedDefaultRootPath,
       includeGlobalLibrary,
       trashCount: this.trashCount,
       activities: [...this.activities],
@@ -576,8 +629,8 @@ export class VirtualDirectoryService {
     this.errors.clear();
     this.hub.clear();
   }
-  private async activate() {
-    const limits = await this.options.limits();
+  private async activate(preloadedLimits?: DirectoryLimits) {
+    const limits = preloadedLimits ?? (await this.options.limits());
     await validateVirtualDirectoryRoot(this.root, limits, { mode: "activate" });
     await ensureRoot(this.root, limits.home);
     if (this.stopped) return;
@@ -707,6 +760,9 @@ export class VirtualDirectoryService {
       const { type, payload } = command;
       const { id, entry } = this.mapped(command);
       if (type === "virtualDirectory.overview") {
+        if (!this.settings.enabled || this.settings.rootPath !== null) {
+          await this.resolveDefaultRoot(undefined, "select");
+        }
         if (this.ready && this.settings.enabled) await this.refreshBooks();
         return this.snapshot();
       }
@@ -715,6 +771,7 @@ export class VirtualDirectoryService {
         type === "virtualDirectory.setRootPath" ||
         type === "virtualDirectory.resetRootPath"
       ) {
+        const limits = await this.options.limits();
         const rootPath =
           type === "virtualDirectory.setRootPath"
             ? payload.rootPath
@@ -725,15 +782,21 @@ export class VirtualDirectoryService {
           type === "virtualDirectory.setEnabled"
             ? payload.enabled
             : this.settings.enabled;
-        const targetRoot = rootPath ?? this.options.defaultRootPath;
+        if (
+          type === "virtualDirectory.resetRootPath" ||
+          type === "virtualDirectory.setRootPath" ||
+          (type === "virtualDirectory.setEnabled" &&
+            enabled &&
+            !this.settings.enabled &&
+            rootPath === null)
+        ) {
+          await this.resolveDefaultRoot(limits, "select");
+        }
+        const targetRoot = rootPath ?? this.resolvedDefaultRootPath;
         const mode =
           type === "virtualDirectory.setEnabled" ? "activate" : "select";
         if (enabled || type !== "virtualDirectory.setEnabled")
-          await validateVirtualDirectoryRoot(
-            targetRoot,
-            await this.options.limits(),
-            { mode }
-          );
+          await validateVirtualDirectoryRoot(targetRoot, limits, { mode });
         const mappedBooks =
           type === "virtualDirectory.setEnabled"
             ? this.settings.mappedBooks
@@ -744,7 +807,7 @@ export class VirtualDirectoryService {
         await this.deactivate();
         this.settings = { ...this.settings, enabled, rootPath, mappedBooks };
         await this.store.save(this.settings);
-        if (enabled) await this.activate();
+        if (enabled) await this.activate(limits);
         return this.notify();
       }
       if (!this.settings.enabled || !this.ready)

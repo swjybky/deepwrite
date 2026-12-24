@@ -170,6 +170,53 @@ describe("structured application errors", () => {
     );
   });
 
+  it("localizes virtual directory root validation codes by conflict source in Chinese and English", () => {
+    const cases: Array<readonly [string, string, string]> = [
+      [
+        "virtualDirectory.root.overlaps_workspace",
+        "工作目录",
+        "workspace folder"
+      ],
+      [
+        "virtualDirectory.root.overlaps_user_data",
+        "用户数据目录",
+        "user data folder"
+      ],
+      [
+        "virtualDirectory.root.overlaps_configuration",
+        "配置目录",
+        "configuration folder"
+      ],
+      [
+        "virtualDirectory.root.overlaps_installation",
+        "安装目录",
+        "installation folder"
+      ],
+      ["virtualDirectory.root.protected_system", "系统目录", "system folder"],
+      ["virtualDirectory.root.protected_home", "用户主目录", "home folder"],
+      ["virtualDirectory.root.symlink", "符号链接", "symbolic links"],
+      ["virtualDirectory.root.git_repository", "Git 仓库", "Git repository"],
+      ["virtualDirectory.root.not_empty", "非空", "not empty"],
+      ["virtualDirectory.root.not_absolute", "绝对路径", "absolute path"]
+    ];
+
+    for (const [code, zhNeedle, enNeedle] of cases) {
+      const error = {
+        code,
+        message: "Directory overlaps a protected path: /raw/path"
+      };
+      setAppLanguage("zh-CN", "zh-CN");
+      const zh = formatError(error, "同步失败");
+      expect(zh).toContain(zhNeedle);
+      expect(zh).not.toContain("Directory overlaps");
+
+      setAppLanguage("en-US", "zh-CN");
+      const en = formatError(error, "Sync failed");
+      expect(en).toContain(enNeedle);
+      expect(en).not.toContain("/raw/path");
+    }
+  });
+
   it("uses the caller's translated fallback for unknown remote codes", () => {
     expect(
       formatError(

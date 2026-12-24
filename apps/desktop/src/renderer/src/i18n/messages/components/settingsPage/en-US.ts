@@ -77,6 +77,7 @@ export default {
     close: "Close",
     cancel: "Cancel",
     save: "Save",
+    saveAndEnable: "Save and enable",
     short: "Short",
     script: "Script",
     long: "Novel",
@@ -116,6 +117,25 @@ export default {
     manage_bound_entry: "Manage library entry",
     create_bound_entry: "Add library entry",
     reviewAgain: "The conflict has changed. Review both versions again.",
+    errRootNotAbsolute: "Choose a local folder with an absolute path.",
+    errRootProtectedHome:
+      "Cannot use your home folder directly. Choose or create a separate subfolder.",
+    errRootProtectedSystem:
+      "The mapping root cannot be a system folder or drive root. Choose a separate folder.",
+    errRootOverlapsWorkspace:
+      "The mapping root cannot overlap the workspace folder. Choose a separate folder.",
+    errRootOverlapsUserData:
+      "The mapping root cannot overlap the user data folder. Choose a separate folder.",
+    errRootOverlapsConfiguration:
+      "The mapping root cannot overlap the configuration folder. Choose a separate folder.",
+    errRootOverlapsInstallation:
+      "The mapping root cannot overlap the application installation folder. Choose a separate folder.",
+    errRootSymlink:
+      "The mapping root and its path cannot contain symbolic links or junctions. Choose a real local folder.",
+    errRootGitRepository:
+      "The mapping root cannot be inside or contain a Git repository. Choose a separate folder.",
+    errRootNotEmpty:
+      "The selected folder is not empty and is not a managed mapping directory. Choose an empty folder or create a subfolder.",
     failed: "Sync failed"
   },
   writing: "Writing settings",

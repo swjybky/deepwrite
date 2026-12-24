@@ -70,6 +70,31 @@ describe("installation directory guard", () => {
     ).resolves.toBe(true);
   });
 
+  it("resolves symlinked ancestors even when the target path does not exist yet", async () => {
+    const { root, installation } = await layout();
+    const linkToInstall = join(root, "docs-junction");
+    await symlink(installation, linkToInstall, "junction");
+
+    await expect(
+      overlapsInstallationDirectory(
+        join(linkToInstall, "nested", "DeepWrite-Virtual"),
+        installation
+      )
+    ).resolves.toBe(true);
+
+    const outside = join(root, "outside");
+    await mkdir(outside);
+    const linkOutside = join(root, "outside-junction");
+    await symlink(outside, linkOutside, "junction");
+
+    await expect(
+      overlapsInstallationDirectory(
+        join(linkOutside, "nested", "DeepWrite-Virtual"),
+        installation
+      )
+    ).resolves.toBe(false);
+  });
+
   it("still compares lexically when the target no longer exists", async () => {
     const { installation } = await layout();
     await expect(

@@ -36,6 +36,17 @@ export type VirtualDirectorySettings = z.infer<
 >;
 const status = z.enum(["syncing", "paused", "warning", "error"]);
 export type VirtualDirectoryBookStatus = z.infer<typeof status>;
+export type VirtualDirectoryRootErrorCode =
+  | "virtualDirectory.root.not_absolute"
+  | "virtualDirectory.root.protected_home"
+  | "virtualDirectory.root.protected_system"
+  | "virtualDirectory.root.overlaps_workspace"
+  | "virtualDirectory.root.overlaps_user_data"
+  | "virtualDirectory.root.overlaps_configuration"
+  | "virtualDirectory.root.overlaps_installation"
+  | "virtualDirectory.root.symlink"
+  | "virtualDirectory.root.git_repository"
+  | "virtualDirectory.root.not_empty";
 const text = z.string();
 export const VirtualDirectoryConflictSchema = z.object({
   id: text,

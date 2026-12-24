@@ -4,6 +4,7 @@ import type {
   VirtualDirectoryCommand
 } from "@deepwrite/contracts";
 import { dialog, shell } from "electron";
+import { VirtualDirectoryRootError } from "../../extras/virtual-directory/path-guard";
 import type { VirtualDirectoryService } from "../../extras/virtual-directory/service";
 import { rejectedResult } from "./errors";
 
@@ -19,8 +20,9 @@ export async function handleVirtualDirectoryCommand(
   try {
     let payload: unknown;
     if (command.type === "virtualDirectory.chooseRootPath") {
+      const defaultPath = await service.dialogDefaultRootPath();
       const choice = await dialog.showOpenDialog({
-        defaultPath: service.root,
+        ...(defaultPath ? { defaultPath } : {}),
         properties: ["openDirectory", "createDirectory"]
       });
       payload = choice.filePaths[0] ?? null;
@@ -37,6 +39,9 @@ export async function handleVirtualDirectoryCommand(
     }
     return { requestId: command.id, status: "accepted", payload };
   } catch (e) {
+    if (e instanceof VirtualDirectoryRootError) {
+      return rejectedResult(command.id, e.code, e.message, e.details);
+    }
     return rejectedResult(
       command.id,
       "virtualDirectory.failed",

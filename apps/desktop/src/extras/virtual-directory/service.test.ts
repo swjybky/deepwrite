@@ -1,4 +1,4 @@
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it, expect, vi } from "vitest";
 import {
@@ -118,6 +118,68 @@ it("resumes a book whose sync record was zero-filled and keeps the folder edit",
     expect(
       await readFile(join(states, dir!.name, "sync-state.corrupt.json"))
     ).toEqual(zeros);
+  } finally {
+    await service.stop();
+    await f.cleanup();
+  }
+}, 30000);
+
+it("falls back to a safe default root candidate and keeps overview and setEnabled aligned", async () => {
+  const f = await fixture();
+  const fakeHome = join(f.root, "fake-home");
+  const fakeDocs = join(fakeHome, "Documents");
+  await mkdir(fakeDocs, { recursive: true });
+  let workspaceDirectory = fakeDocs;
+  const primaryDefault = join(fakeDocs, "DeepWrite-Virtual");
+  const fallbackDefault = join(fakeHome, "DeepWrite-Virtual");
+
+  const service = new VirtualDirectoryService({
+    external: f.external,
+    ...f.limits,
+    limits: async () => ({
+      ...f.limits,
+      workspaceDirectory,
+      home: fakeHome
+    }),
+    defaultRootPath: primaryDefault,
+    defaultRootCandidates: [primaryDefault, fallbackDefault],
+    activeRun: () => false,
+    presetsEnabled: () => false,
+    publish: vi.fn(),
+    appVersion: "test"
+  });
+  const run = (name: string, payload: Record<string, unknown> = {}) =>
+    service.run(
+      createEnvelope("virtualDirectory." + name, payload, {
+        id: "test"
+      }) as VirtualDirectoryCommand
+    ) as Promise<VirtualDirectoryOverview>;
+  try {
+    const initial = await run("overview");
+    expect(initial.enabled).toBe(false);
+    expect(initial.defaultRootPath).toBe(fallbackDefault);
+    expect(initial.rootPath).toBe(fallbackDefault);
+    expect(await service.dialogDefaultRootPath()).toBe(fakeHome);
+
+    const enabled = await run("setEnabled", { enabled: true });
+    expect(enabled.enabled).toBe(true);
+    expect(enabled.defaultRootPath).toBe(fallbackDefault);
+    expect(enabled.rootPath).toBe(fallbackDefault);
+
+    // Disable and move workspace to cover all candidates: enabling rejects with structured code,
+    // and choosing an independent root unlocks enabling.
+    await run("setEnabled", { enabled: false });
+    workspaceDirectory = fakeHome;
+    await expect(run("setEnabled", { enabled: true })).rejects.toMatchObject({
+      code: "virtualDirectory.root.overlaps_workspace"
+    });
+
+    const independent = join(f.root, "external-vdir");
+    const updated = await run("setRootPath", { rootPath: independent });
+    expect(updated.rootPath).toBe(independent);
+    const reenabled = await run("setEnabled", { enabled: true });
+    expect(reenabled.enabled).toBe(true);
+    expect(reenabled.rootPath).toBe(independent);
   } finally {
     await service.stop();
     await f.cleanup();

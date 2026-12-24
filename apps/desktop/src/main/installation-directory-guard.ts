@@ -3,6 +3,7 @@ import {
   basename,
   dirname,
   isAbsolute,
+  join,
   relative,
   resolve,
   sep
@@ -27,8 +28,27 @@ function contains(parent: string, child: string): boolean {
   );
 }
 
-async function canonical(path: string): Promise<string> {
-  return realpath(path).catch(() => resolve(path));
+async function canonical(targetPath: string): Promise<string> {
+  const resolved = resolve(targetPath);
+  const tail: string[] = [];
+  let current = resolved;
+  for (;;) {
+    try {
+      const real = await realpath(current);
+      return tail.length ? join(real, ...tail.reverse()) : real;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException)?.code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") {
+        return resolved;
+      }
+      const parent = dirname(current);
+      if (parent === current) {
+        return resolved;
+      }
+      tail.push(basename(current));
+      current = parent;
+    }
+  }
 }
 
 /**
