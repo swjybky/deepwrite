@@ -1,5 +1,5 @@
 export default {
-  checkingLocal: "Checking local save status",
+  checkingLocal: "Checking works on this device",
   checkingRemote: "Checking remote changes",
   checkingUpdates: "Checking remote updates",
   checkedUpdates: "Remote updates checked; no content has been transferred",

@@ -1,6 +1,6 @@
 export default {
-  checkingLocal: "检查本地保存状态",
-  checkingRemote: "检查网盘修改",
+  checkingLocal: "检查本机作品",
+  checkingRemote: "检查云端修改",
   checkingUpdates: "检查远端更新",
   checkedUpdates: "已检查远端更新，尚未上传或下载内容",
   checkIncomplete: "未完成远端检查，当前显示上次检查记录",
@@ -46,9 +46,9 @@ export default {
     "关联项目尚未就绪，请一并选中对应作品、团队或资料库并处理其同步事项。",
   referencedResource:
     "此资料仍被 {sources} 引用，请先解除引用，或将引用方一并确认同步删除。",
-  remoteInvalid: "网盘中这一项的文件已损坏或缺失，本次未改动。",
+  remoteInvalid: "云端这一项的文件已损坏或缺失，本次未改动。",
   remoteUnsupported: "当前版本读不了这一项，请更新应用。本次未改动。",
-  remoteReadFailed: "读取网盘作品失败：{reason}",
+  remoteReadFailed: "读取云端作品失败：{reason}",
   localInvalid: "此作品目录不可读或结构不兼容，本次不参与同步。",
   beforeRestore: "恢复历史前的版本",
   beforeSync: "同步前的版本",
