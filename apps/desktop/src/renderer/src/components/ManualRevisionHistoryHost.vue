@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import { defineAsyncComponent } from "vue";
 import {
   useManualRevisionBookSession,
   type ManualRevisionUiBridge
 } from "../composables/manualRevisionUiBridge";
-import ManualRevisionHistoryDialog from "./ManualRevisionHistoryDialog.vue";
+
+const ManualRevisionHistoryDialog = defineAsyncComponent(
+  () => import("./ManualRevisionHistoryDialog.vue")
+);
 const props = defineProps<{ bridge: ManualRevisionUiBridge }>();
 const history = props.bridge.history;
 // Accepted cards remain usable with a collapsed editor or a read-only selection.
