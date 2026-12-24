@@ -182,6 +182,23 @@ describe("pull and push", () => {
     expect(body(a)).toBe("第一行 甲\n第二行\n第三行 乙\n");
   });
 
+  it("remembers what it pulled when a later work fails", async () => {
+    const { a, b } = await pair([item(BASE), item("另一本", "other")]);
+    a.workspace.set(KEY, item("第一行 甲\n第二行\n第三行\n"));
+    a.workspace.set("book:other", item("另一本 甲", "other"));
+    await sync(a);
+    b.workspace.set(KEY, item("第一行\n第二行\n第三行 乙\n"));
+    const apply = b.options.workspace.apply;
+    b.options.workspace.apply = async (key, expected, next, options) => {
+      if (key === "book:other") throw new Error("disk full");
+      return apply(key, expected, next, options);
+    };
+    await b.service.run({ kind: "pull" });
+    expect(b.metadata()?.baselines[KEY]?.item?.files["draft.md"]).toBe(
+      "第一行 甲\n第二行\n第三行\n"
+    );
+  });
+
   it("pushes only what the cloud has not changed meanwhile", async () => {
     const { a, b } = await pair([item(BASE), item("另一本", "other")]);
     a.workspace.set(KEY, item("甲\n第二行\n第三行\n"));

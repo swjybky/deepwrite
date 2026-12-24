@@ -447,7 +447,6 @@ class SyncRun {
     try {
       await this.transferItem(key, mode, upload || download);
     } catch (error) {
-      this.metadata = await loadSyncMetadata(this.options);
       this.failWith(key, this.titleOf(key), error);
     }
   }
@@ -940,7 +939,6 @@ class SyncRun {
       try {
         await this.rewrite(id, item, withoutSyncReferences(item, gone));
       } catch (error) {
-        this.metadata = await loadSyncMetadata(this.options);
         this.failWith(id, item.title, error);
       }
     }
