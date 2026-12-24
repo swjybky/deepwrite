@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { generatedConfig, launcherProgram } from "./lib/instance.mjs";
+import { idleFor, shouldStopIdle, touchLastUsed } from "./lib/idle.mjs";
 import { launchdPlist } from "./lib/launch.mjs";
 import { markLog, readLog } from "./lib/logs.mjs";
 import {
@@ -123,11 +124,49 @@ describe("generated config", () => {
 describe("launcher program", () => {
   it("passes --noSandbox on Linux and omits it on macOS", () => {
     expect(
-      launcherProgram({ cdpPort: 9222, inspectPort: 9229, platform: "linux" })
+      launcherProgram({
+        envName: "default",
+        idleMinutes: 60,
+        cdpPort: 9222,
+        inspectPort: 9229,
+        platform: "linux"
+      })
     ).toContain("--noSandbox");
     expect(
-      launcherProgram({ cdpPort: 9222, inspectPort: 9229, platform: "darwin" })
+      launcherProgram({
+        envName: "default",
+        idleMinutes: 60,
+        cdpPort: 9222,
+        inspectPort: 9229,
+        platform: "darwin"
+      })
     ).not.toContain("--noSandbox");
+  });
+});
+
+describe("idle shutdown", () => {
+  const limitMs = 60;
+
+  it("stops an unused instance but waits for a running agent, up to a limit", () => {
+    const stops = (idleMs, activeRuns) =>
+      shouldStopIdle({ idleMs, limitMs, activeRuns });
+    expect(stops(59, 0)).toBe(false);
+    expect(stops(60, 0)).toBe(true);
+    expect(stops(60, 1)).toBe(false);
+    expect(stops(180, 1)).toBe(true);
+  });
+
+  it("starts counting again after each command", async () => {
+    scratch = await mkdtemp(join(tmpdir(), "dwtest-"));
+    const layout = layoutFor("default", {
+      env: { DWTEST_ROOT: scratch },
+      home
+    });
+    await touchLastUsed(layout);
+    expect(await idleFor(layout, 1_000, 5_000)).toBe(4_000);
+    await mkdir(layout.envRoot, { recursive: true });
+    await touchLastUsed(layout);
+    expect(await idleFor(layout, 0)).toBeLessThan(60_000);
   });
 });
 

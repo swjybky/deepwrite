@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { callTool, waitIdle } from "./lib/control.mjs";
+import { touchLastUsed } from "./lib/idle.mjs";
 import { doctor, reset, seed, start, status, stop } from "./lib/instance.mjs";
 import { markLog, readLog } from "./lib/logs.mjs";
 import { CliError, printError, printResult } from "./lib/output.mjs";
@@ -10,7 +11,9 @@ import { runUi } from "./lib/ui.mjs";
 const HELP = `DeepWrite 测试 CLI：在隔离实例上像用户一样操作 App。输出均为 JSON。
 用法：pnpm -s dwtest <组> <命令> [参数]      全局：--env <名字>（默认 default）
 
-env start [--timeout 毫秒]     启动隔离实例（首次自动准备配置），等到可用
+env start [--timeout 毫秒] [--idle 分钟]
+                               启动隔离实例（首次自动准备配置），等到可用；
+                               闲置 60 分钟（没有任何 dwtest 命令）自动关闭
 env doctor                     只读体检：进程、控制接口、界面、调试端口
 env status                     实例状态
 env stop                       停止本 CLI 启动的实例
@@ -40,6 +43,7 @@ logs mark <标记>                                 记下当前日志位置
 const options = {
   env: { type: "string" },
   timeout: { type: "string" },
+  idle: { type: "string" },
   all: { type: "boolean" },
   role: { type: "string" },
   "to-role": { type: "string" },
@@ -94,11 +98,17 @@ async function run(argv) {
   }
   const layout = layoutFor(values.env);
   const timeoutMs = values.timeout ? Number(values.timeout) : undefined;
+  const startOptions = {
+    timeoutMs,
+    idleMinutes: values.idle === undefined ? undefined : Number(values.idle)
+  };
+  const stops = group === "env" && (command === "stop" || command === "reset");
+  if (!stops) await touchLastUsed(layout);
 
   if (group === "env") {
     switch (command) {
       case "start":
-        return start(layout, { timeoutMs });
+        return start(layout, startOptions);
       case "doctor":
         return doctor(layout);
       case "status":
@@ -108,7 +118,7 @@ async function run(argv) {
       case "restart":
         return {
           stopped: await stop(layout),
-          started: await start(layout, { timeoutMs })
+          started: await start(layout, startOptions)
         };
       case "seed":
         if ((await status(layout)).running) {

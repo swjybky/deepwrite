@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { assertElectronLaunchAllowed } from "../../electron-launch-environment.mjs";
 import { CLIENT_NAME, callTool, readJsonFile } from "./control.mjs";
+import { DEFAULT_IDLE_MINUTES, touchLastUsed } from "./idle.mjs";
 import { launchdLabel, removeLaunchdJob, startDetached } from "./launch.mjs";
 import { CliError } from "./output.mjs";
 import {
@@ -31,6 +32,10 @@ import {
 } from "./processes.mjs";
 
 const LAUNCHER = join(REPO_ROOT, "tools/run-desktop-dev.mjs");
+const WATCHED_LAUNCHER = join(
+  REPO_ROOT,
+  "tools/dwtest/lib/watched-launcher.mjs"
+);
 
 /** Model settings and the site login; never works, sync or backup identity. */
 export const COPIED_CONFIG = [
@@ -255,12 +260,17 @@ async function logTail(file, lines = 40) {
 }
 
 export function launcherProgram({
+  envName,
+  idleMinutes,
   cdpPort,
   inspectPort,
   platform = process.platform
 }) {
   return [
     process.execPath,
+    WATCHED_LAUNCHER,
+    envName,
+    String(idleMinutes),
     LAUNCHER,
     "--remoteDebuggingPort",
     String(cdpPort),
@@ -272,7 +282,13 @@ export function launcherProgram({
   ];
 }
 
-export async function start(layout, { timeoutMs = 180_000 } = {}) {
+export async function start(
+  layout,
+  { timeoutMs = 180_000, idleMinutes = DEFAULT_IDLE_MINUTES } = {}
+) {
+  if (!(idleMinutes > 0)) {
+    throw new CliError("cli.invalid_args", "--idle 必须是大于 0 的分钟数。");
+  }
   if (process.platform === "win32") {
     throw new CliError(
       "env.unsupported_platform",
@@ -313,6 +329,7 @@ export async function start(layout, { timeoutMs = 180_000 } = {}) {
     await mkdir(insideEnv(layout, directory), { recursive: true });
   }
   await rm(insideEnv(layout, layout.controlState), { force: true });
+  await touchLastUsed(layout);
 
   const cdpPort = await freePort();
   // Main's inspector: only Main can capture a window macOS stopped painting.
@@ -331,7 +348,12 @@ export async function start(layout, { timeoutMs = 180_000 } = {}) {
   // Agent shells often export it; Electron would then run as plain Node.
   delete env.ELECTRON_RUN_AS_NODE;
   const launcherPid = await startDetached(layout, {
-    program: launcherProgram({ cdpPort, inspectPort }),
+    program: launcherProgram({
+      envName: layout.name,
+      idleMinutes,
+      cdpPort,
+      inspectPort
+    }),
     cwd: DESKTOP_APP_DIR,
     env,
     logFile
@@ -342,6 +364,7 @@ export async function start(layout, { timeoutMs = 180_000 } = {}) {
     revision: gitRevision(),
     cdpPort,
     inspectPort,
+    idleMinutes,
     logFile,
     marks: {}
   };

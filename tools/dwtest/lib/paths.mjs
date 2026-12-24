@@ -92,6 +92,7 @@ export function layoutFor(name = "default", options = {}) {
     controlState: join(envRoot, "control", "control.json"),
     logs: join(envRoot, "logs"),
     stateFile: join(envRoot, "state.json"),
+    lastUsedFile: join(envRoot, "last-used"),
     evidence: join(root, "evidence")
   };
 }

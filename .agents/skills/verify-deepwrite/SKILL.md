@@ -122,13 +122,15 @@ pnpm -s dwtest ui snapshot --role list --name 创作空间下的内容 --out 202
 
 ## Cleanup
 
+**谁启动谁停。** 自己启动的实例，验收取完证据就在同一轮里 `env stop`；`reused: true` 的实例可能是别的会话在用，不要停。忘了停也有兜底：60 分钟没有任何 `dwtest` 命令，实例会自己保存并退出，数据保留，`env start` 可再启动。智能体还在运行时会推迟，最多到 3 小时。直接连调试端口的脚本不算使用；要连着跑超过一小时，用 `env start --idle <分钟>` 放宽。
+
 ```bash
 pnpm -s dwtest env stop          # 只停本 CLI 启动的实例（按记录的 pid，先 SIGINT 让 App 保存）
 pnpm -s dwtest env reset         # 实例停止后：删作品和 App 数据，保留配置和日志
 pnpm -s dwtest env reset --all   # 连配置一起删，下次 start 重新准备
 ```
 
-从不按进程名杀进程。停实例和重置都不碰证据目录；收尾后确认证据文件还在。macOS 上实例由 launchd 托管（避免宿主在一轮对话结束时杀掉它），`env stop` 会一并移除 launchd 任务。
+从不按进程名杀进程。停实例和重置都不碰证据目录；收尾后确认证据文件还在。macOS 上实例由 launchd 托管（避免宿主在一轮对话结束时杀掉它，所以会话结束不会带走实例），`env stop` 会一并移除 launchd 任务。
 
 ## 功能清单
 
