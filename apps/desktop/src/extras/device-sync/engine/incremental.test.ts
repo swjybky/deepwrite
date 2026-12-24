@@ -32,6 +32,13 @@ test("unchanged sync only reads device heads, with no content or commit transfer
   expect(put).not.toHaveBeenCalled();
 });
 
+test("a sync without changes saves the sync state once", async () => {
+  const { pc } = await pair();
+  const write = vi.spyOn(pc.options.metadata, "write");
+  await pc.service.run({ kind: "sync" });
+  expect(write).toHaveBeenCalledTimes(1);
+});
+
 test("pulling one edit downloads only its new pack, reusing baseline files", async () => {
   const { dav, pc, phone } = await pair();
   pc.workspace.set("book:book_0", item("电脑新正文", "book_0"));

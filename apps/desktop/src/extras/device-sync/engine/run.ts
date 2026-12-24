@@ -102,6 +102,9 @@ export async function runSync(
     metadata,
     config.spaceId
   );
+  // A first sync that ends halfway with the app still counts as started by the user.
+  if (!metadata.firstSyncConfirmed)
+    await options.metadata.write({ ...metadata, firstSyncConfirmed: true });
   const run = new SyncRun(
     options,
     state,
@@ -178,9 +181,7 @@ class SyncRun {
   }
 
   async execute(command: SyncCommand, force: boolean): Promise<void> {
-    await this.options.metadata.write(this.metadata);
     const target = command.kind === "resolve" ? command.key : null;
-    const started = this.metadata;
     this.carryIssues(target);
     try {
       if (command.kind === "resolve") await this.resolve(command);
@@ -190,8 +191,7 @@ class SyncRun {
     } catch (error) {
       // What arrived before the run stopped is known; only its upload is left. Written once, not per work: the
       // sync state holds a copy of every work.
-      if (this.metadata !== started)
-        await this.options.metadata.write(this.metadata);
+      await this.options.metadata.write(this.metadata);
       throw error;
     }
   }

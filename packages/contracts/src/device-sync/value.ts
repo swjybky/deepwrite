@@ -80,34 +80,51 @@ export function syncContent(item: SyncItem | null): unknown {
     )
   };
 }
+/**
+ * Canonical metadata text per item, so that comparing an unchanged work again costs no parsing.
+ * The source text is kept beside it: an item that was changed in place is simply read again.
+ */
+const canonicalFiles = new WeakMap<
+  SyncItem,
+  Map<string, { content: string; canonical: string }>
+>();
+function canonicalJsonFile(
+  item: SyncItem,
+  path: string,
+  content: string
+): string {
+  let files = canonicalFiles.get(item);
+  if (!files) canonicalFiles.set(item, (files = new Map()));
+  const known = files.get(path);
+  if (known?.content === content) return known.canonical;
+  const canonical = stableSyncJson(canonicalMetadata(JSON.parse(content)));
+  files.set(path, { content, canonical });
+  return canonical;
+}
 export function sameSyncContent(
   a: SyncItem | null,
   b: SyncItem | null
 ): boolean {
-  const entries = Object.entries(a?.files ?? {});
-  const otherEntries = Object.entries(b?.files ?? {});
-  const jsonFiles = (files: [string, string][]) =>
-    new Map(
-      files
-        .filter(([path]) => path.endsWith(".json"))
-        .map(
-          ([path, content]) =>
-            [path, canonicalMetadata(JSON.parse(content))] as const
-        )
-    );
   // Preserve validation even when identities differ or only one snapshot exists.
-  const leftJson = jsonFiles(entries);
-  const rightJson = jsonFiles(otherEntries);
-  if (!a || !b) return a === b;
+  for (const item of a === b ? [a] : [a, b])
+    for (const [path, content] of Object.entries(item?.files ?? {}))
+      if (item && path.endsWith(".json"))
+        canonicalJsonFile(item, path, content);
+  if (!a || !b || a === b) return a === b;
   if (a.id !== b.id || a.kind !== b.kind || a.title !== b.title) return false;
-  if (entries.length !== otherEntries.length) return false;
-  for (const [path, content] of entries) {
-    const other = b.files[path];
-    if (other === undefined) return false;
-    // Do not serialize every chapter body just to compare it with itself.
-    if (path.endsWith(".json")) {
-      if (!syncEqual(leftJson.get(path), rightJson.get(path))) return false;
-    } else if (content !== other) return false;
-  }
-  return true;
+  const paths = Object.keys(a.files);
+  return (
+    paths.length === Object.keys(b.files).length &&
+    paths.every((path) => {
+      const left = a.files[path];
+      const right = b.files[path];
+      if (left === undefined || right === undefined) return false;
+      return (
+        left === right ||
+        (path.endsWith(".json") &&
+          canonicalJsonFile(a, path, left) ===
+            canonicalJsonFile(b, path, right))
+      );
+    })
+  );
 }

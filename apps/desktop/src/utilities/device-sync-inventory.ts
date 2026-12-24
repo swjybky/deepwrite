@@ -9,10 +9,12 @@ import {
   DeviceSyncCatalogRegistrySchema,
   DeviceSyncLongRegistrySchema,
   SyncItemValidationError,
+  type ProjectSyncItem,
+  type SyncItem,
   type SyncKind
 } from "@deepwrite/contracts";
 import {
-  readDeviceSyncFiles,
+  DeviceSyncFolderCache,
   validateDesktopSyncItem
 } from "./device-sync-files";
 
@@ -60,41 +62,86 @@ export async function syncRegistrations(userDataPath: string) {
     throw new Error("本机存在重复的作品身份。");
   return result;
 }
-export async function desktopSyncInventory(userDataPath: string) {
+type Registration = Awaited<ReturnType<typeof syncRegistrations>>[number];
+export type DesktopSyncItemCache = DeviceSyncFolderCache<
+  { item: ProjectSyncItem } | { title: string; error: unknown }
+>;
+
+function syncItemOf(
+  entry: Registration,
+  files: Record<string, string>
+): { item: ProjectSyncItem } | { title: string; error: unknown } {
+  let title = entry.id;
+  try {
+    const manifest = DeviceSyncTitleSchema.parse(
+      JSON.parse(files["deepwrite.json"] ?? "null")
+    );
+    title = manifest.title;
+    const item: SyncItem = syncItemSchema.parse({
+      id: entry.id,
+      kind: entry.kind,
+      title: manifest.title,
+      files
+    });
+    if (syncKey(item) !== `${entry.kind}:${entry.id}`)
+      throw new Error("身份不一致");
+    validateDesktopSyncItem(item);
+    return { item };
+  } catch (error) {
+    return { title, error };
+  }
+}
+async function readRegistration(
+  entry: Registration,
+  cache: DesktopSyncItemCache
+) {
+  try {
+    const read = await cache.read(entry.root, (files) =>
+      syncItemOf(entry, files)
+    );
+    // The same folder registered under another identity has to be judged again.
+    if ("item" in read && syncKey(read.item) !== `${entry.kind}:${entry.id}`)
+      return { title: read.item.title, error: new Error("身份不一致") };
+    return read;
+  } catch (error) {
+    return { title: entry.id, error };
+  }
+}
+/** The one work, or null when it cannot be read; other works are left alone. */
+export async function desktopSyncItem(
+  entry: Registration,
+  cache: DesktopSyncItemCache = new DeviceSyncFolderCache()
+): Promise<ProjectSyncItem | null> {
+  const read = await readRegistration(entry, cache);
+  return "item" in read ? read.item : null;
+}
+export async function desktopSyncInventory(
+  userDataPath: string,
+  cache: DesktopSyncItemCache = new DeviceSyncFolderCache()
+) {
   const items = [];
   const issues = [];
-  for (const entry of await syncRegistrations(userDataPath)) {
-    const key = `${entry.kind}:${entry.id}`;
-    let title = entry.id;
-    try {
-      const files = await readDeviceSyncFiles(entry.root);
-      const manifest = DeviceSyncTitleSchema.parse(
-        JSON.parse(files["deepwrite.json"] ?? "null")
-      );
-      title = manifest.title;
-      const item = syncItemSchema.parse({
-        id: entry.id,
-        kind: entry.kind,
-        title: manifest.title,
-        files
-      });
-      if (syncKey(item) !== key) throw new Error("身份不一致");
-      validateDesktopSyncItem(item);
-      items.push(item);
-    } catch (error) {
-      issues.push({
-        key,
-        title,
-        ...syncIssueMessage(
-          error instanceof SyncItemValidationError
-            ? "validationFailed"
-            : "localInvalid"
-        ),
-        ...(error instanceof SyncItemValidationError
-          ? { message: error.message }
-          : {})
-      });
+  const registrations = await syncRegistrations(userDataPath);
+  cache.keepOnly(registrations.map(({ root }) => root));
+  for (const entry of registrations) {
+    const read = await readRegistration(entry, cache);
+    if ("item" in read) {
+      items.push(read.item);
+      continue;
     }
+    const { title, error } = read;
+    issues.push({
+      key: `${entry.kind}:${entry.id}`,
+      title,
+      ...syncIssueMessage(
+        error instanceof SyncItemValidationError
+          ? "validationFailed"
+          : "localInvalid"
+      ),
+      ...(error instanceof SyncItemValidationError
+        ? { message: error.message }
+        : {})
+    });
   }
   return { items, issues };
 }

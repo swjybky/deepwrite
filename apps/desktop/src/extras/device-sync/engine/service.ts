@@ -1,6 +1,7 @@
 import { syncProgressTitle } from "../../../localization/sync-display-text";
 import {
   SYNC_DEVICE_PROBLEM_PREFIX,
+  syncEqual,
   syncKey,
   type OfficialSyncOverview,
   type SyncApi,
@@ -414,18 +415,18 @@ export class DeviceSyncService implements SyncApi {
           ? await loadSyncMetadata(this.options)
           : await this.metadata();
         const { issues } = this.state;
-        await this.options.metadata.write({
-          ...metadata,
-          // A run that stopped halfway says nothing about the problems it did not reach.
-          pendingIssues: finished
-            ? issues
-            : [
-                ...issues,
-                ...metadata.pendingIssues.filter(
-                  (issue) => !issues.some(({ key }) => key === issue.key)
-                )
-              ]
-        });
+        // A run that stopped halfway says nothing about the problems it did not reach.
+        const pendingIssues = finished
+          ? issues
+          : [
+              ...issues,
+              ...metadata.pendingIssues.filter(
+                (issue) => !issues.some(({ key }) => key === issue.key)
+              )
+            ];
+        // Saving rewrites the copy of every work, and a finished run has already saved its problems.
+        if (!syncEqual(metadata.pendingIssues, pendingIssues))
+          await this.options.metadata.write({ ...metadata, pendingIssues });
       }
       return this.freshStatus();
     }, auto !== undefined);

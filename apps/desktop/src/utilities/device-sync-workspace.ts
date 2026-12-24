@@ -25,9 +25,12 @@ import type { FolderCatalogStore } from "./folder-catalog-store";
 import type { LongWorkspaceService } from "./long-workspace-service";
 import {
   desktopSyncInventory,
+  desktopSyncItem,
+  type DesktopSyncItemCache,
   syncRegistrations
 } from "./device-sync-inventory";
 import {
+  DeviceSyncFolderCache,
   readDeviceSyncFiles,
   syncProjectParentFolder,
   validateDesktopSyncItem
@@ -37,6 +40,7 @@ import { writeTextFileDurable } from "@deepwrite/shared/node";
 
 export class DesktopSyncWorkspace {
   private readonly intentPath: string;
+  private readonly items: DesktopSyncItemCache = new DeviceSyncFolderCache();
   constructor(
     private readonly userDataPath: string,
     private readonly catalog: () => Promise<FolderCatalogStore>,
@@ -46,7 +50,7 @@ export class DesktopSyncWorkspace {
   }
   async list() {
     await this.catalog();
-    return desktopSyncInventory(this.userDataPath);
+    return desktopSyncInventory(this.userDataPath, this.items);
   }
   async validate(item: SyncItem) {
     validateDesktopSyncItem(item);
@@ -194,11 +198,8 @@ export class DesktopSyncWorkspace {
     const registration = (await syncRegistrations(this.userDataPath)).find(
       (entry) => `${entry.kind}:${entry.id}` === key
     );
-    const local = registration
-      ? ((await desktopSyncInventory(this.userDataPath)).items.find(
-          (item) => syncKey(item) === key
-        ) ?? null)
-      : null;
+    // Read afresh: this is the last look before the work is written over.
+    const local = registration ? await desktopSyncItem(registration) : null;
     const replaces =
       registration && !local && next && options.replaceUnreadable
         ? registration.root

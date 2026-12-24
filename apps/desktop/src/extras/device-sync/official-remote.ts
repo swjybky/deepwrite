@@ -74,6 +74,26 @@ function chunksOf<T>(values: T[], size: number): T[][] {
   return chunks;
 }
 
+/** Hashes of an item's files. The text is kept beside its hash: a file replaced in place is hashed again. */
+const itemHashes = new WeakMap<
+  SyncItem,
+  Map<string, { content: string; hash: string }>
+>();
+function fileHashes(
+  item: SyncItem | null,
+  hash: (content: string) => string
+): { content: string; hash: string }[] {
+  if (!item) return [];
+  let files = itemHashes.get(item);
+  if (!files) itemHashes.set(item, (files = new Map()));
+  return Object.entries(item.files).map(([path, content]) => {
+    let entry = files.get(path);
+    if (entry?.content !== content)
+      files.set(path, (entry = { content, hash: hash(content) }));
+    return entry;
+  });
+}
+
 /**
  * The relay snapshot this device last published, rebuilt from saved sync state
  * so peers can pull it before this device syncs again after a restart.
@@ -95,8 +115,8 @@ export function savedOfficialSnapshot(
     ...Object.values(metadata.ancestors).flat(),
     ...Object.values(metadata.baselines)
   ])
-    for (const content of Object.values(item?.files ?? {}))
-      contents.set(hash(content), content);
+    for (const file of fileHashes(item, hash))
+      contents.set(file.hash, file.content);
   return {
     commitJson: stableSyncJson(syncCommitSchema.parse(published)),
     contents
@@ -206,7 +226,7 @@ export class OfficialSyncRemote implements SyncRemotePort {
   private stagingBatchByDevice = new Map<string, string>();
   private unreadable: { id: string; name: string }[] = [];
   /** Versions other devices already publish; receiving one is no news to them. */
-  private readonly peerRevisions = new Set<string>();
+  private peerRevisions: SyncRevision[] = [];
   /** Shared by all transfers, so that one refusal quiets every one of them. */
   private rateLimitWait: Promise<void> | null = null;
   private ownCommitHash: string | null = null;
@@ -255,10 +275,11 @@ export class OfficialSyncRemote implements SyncRemotePort {
 
   async reuseItems(items: (SyncItem | null)[]): Promise<void> {
     for (const item of items) {
-      if (!item) continue;
-      for (const content of Object.values(item.files)) {
-        this.contents.set(this.options.runtime.hash(content), content);
-      }
+      for (const { hash, content } of fileHashes(
+        item,
+        this.options.runtime.hash
+      ))
+        this.contents.set(hash, content);
     }
   }
 
@@ -382,7 +403,7 @@ export class OfficialSyncRemote implements SyncRemotePort {
     known: LoadedSyncDevice[] = []
   ): Promise<LoadedSyncDevice[]> {
     this.unreadable = [];
-    this.peerRevisions.clear();
+    this.peerRevisions = [];
     const res = await this.request(
       "POST",
       `/v1/sync/spaces/${encodeURIComponent(spaceId)}/session`,
@@ -474,7 +495,12 @@ export class OfficialSyncRemote implements SyncRemotePort {
         }
       }
       if (!commitText) continue;
-      const entry = this.parseLoadedCommit(spaceId, peer.device_id, commitText);
+      const entry = this.parseLoadedCommit(
+        spaceId,
+        peer.device_id,
+        commitText,
+        known
+      );
       if (entry) {
         loaded.push(entry);
         seenDevices.add(peer.device_id);
@@ -501,7 +527,8 @@ export class OfficialSyncRemote implements SyncRemotePort {
       const entry = this.parseLoadedCommit(
         spaceId,
         sp.device_id,
-        man.commit_json
+        man.commit_json,
+        known
       );
       if (entry) {
         loaded.push(entry);
@@ -528,7 +555,7 @@ export class OfficialSyncRemote implements SyncRemotePort {
     batchId: string | undefined
   ): void {
     for (const rev of Object.values(commit.items)) {
-      this.peerRevisions.add(stableSyncJson(rev));
+      this.peerRevisions.push(rev);
       for (const ref of Object.values(rev.files ?? {})) {
         if (!this.hashSource.has(ref.hash)) {
           this.hashSource.set(
@@ -543,9 +570,18 @@ export class OfficialSyncRemote implements SyncRemotePort {
   private parseLoadedCommit(
     spaceId: string,
     deviceId: string,
-    text: string
+    text: string,
+    known: LoadedSyncDevice[]
   ): LoadedSyncDevice | null {
     const hash = this.options.runtime.hash(text);
+    // The same text was checked when it was stored.
+    const same = known.find(
+      (entry) =>
+        entry.hash === hash &&
+        entry.commit.deviceId === deviceId &&
+        entry.commit.spaceId === spaceId
+    );
+    if (same) return same;
     let raw: unknown;
     try {
       raw = JSON.parse(text);
@@ -931,10 +967,11 @@ export class OfficialSyncRemote implements SyncRemotePort {
     // it, so every batch lists all hashes; the relay reuses the ones it already holds.
     const stagedHashes = [...allHashes];
 
-    const known = new Set([
-      ...this.peerRevisions,
-      ...Object.values(previous?.items ?? {}).map(stableSyncJson)
-    ]);
+    const known = new Set(
+      [...this.peerRevisions, ...Object.values(previous?.items ?? {})].map(
+        stableSyncJson
+      )
+    );
     // Deletions and renames upload no file, yet other devices have to hear about them.
     const hasNews = Object.values(validated.items).some(
       (revision) => !known.has(stableSyncJson(revision))
