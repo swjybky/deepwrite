@@ -44,6 +44,12 @@ export interface ConnectorOptions {
 }
 
 const DEVICE_BUFFER_LIMIT = 40 << 20;
+const LEASE_MS = 45_000;
+type Refusal = "conflict" | "incompatible";
+interface Outcome {
+  online: boolean;
+  refusal?: Refusal;
+}
 
 class EpochConnection {
   private readonly writer: TunnelWriter;
@@ -63,15 +69,9 @@ class EpochConnection {
   private drainTimer: NodeJS.Timeout | undefined;
   private heartbeatAt = 0;
   private reservedAt: number[] = [];
-  private terminal?: TunnelState["status"];
-  readonly ended: Promise<{
-    online: boolean;
-    terminal?: TunnelState["status"];
-  }>;
-  private end!: (outcome: {
-    online: boolean;
-    terminal?: TunnelState["status"];
-  }) => void;
+  private refusal?: Refusal;
+  readonly ended: Promise<Outcome>;
+  private end!: (outcome: Outcome) => void;
 
   constructor(
     private readonly ws: WebSocket,
@@ -117,9 +117,9 @@ class EpochConnection {
   private receive(frame: TunnelHeader, body: Buffer) {
     if (!this.registered) {
       if (frame.type === "GOAWAY" && !frame.epoch) {
-        if (frame.reason === "conflict") this.terminal = "conflict";
+        if (frame.reason === "conflict") this.refusal = "conflict";
         if (frame.reason === "INCOMPATIBLE_REGISTER")
-          this.terminal = "incompatible";
+          this.refusal = "incompatible";
         this.close();
         return;
       }
@@ -207,7 +207,7 @@ class EpochConnection {
     if (registration.keyVersion !== frame.keyVersion) return this.close();
     this.serverOffset = Date.parse(frame.serverTime) - performance.now();
     const ttl = Math.min(
-      45000,
+      LEASE_MS,
       frame.leaseMs,
       Date.parse(registration.keyExpiresAt) -
         Math.max(Date.now(), Date.parse(frame.serverTime))
@@ -373,7 +373,7 @@ class EpochConnection {
     this.ws.terminate();
     this.end({
       online: !!this.registered,
-      ...(this.terminal ? { terminal: this.terminal } : {})
+      ...(this.refusal ? { refusal: this.refusal } : {})
     });
   }
 }
@@ -397,8 +397,10 @@ export function startRelayConnector(options: ConnectorOptions) {
 
   async function run() {
     let backoff = 1000;
+    let conflictSince: number | undefined;
     while (!stop.signal.aborted) {
       options.onState({ status: "connecting" });
+      let refused = false;
       try {
         const ticket = await options.getTicket(
           AbortSignal.any([stop.signal, AbortSignal.timeout(10000)])
@@ -414,11 +416,16 @@ export function startRelayConnector(options: ConnectorOptions) {
         connection = new EpochConnection(ws, options, instanceId);
         const result = await connection.ended;
         connection = undefined;
-        if (result.terminal && !stop.signal.aborted) {
-          options.onState({ status: result.terminal });
+        if (result.refusal === "incompatible" && !stop.signal.aborted) {
+          options.onState({ status: "incompatible" });
           return;
         }
-        if (result.online) backoff = 1000;
+        refused = result.refusal === "conflict";
+        if (refused) conflictSince ??= Date.now();
+        if (result.online) {
+          backoff = 1000;
+          conflictSince = undefined;
+        }
       } catch (error) {
         if (error instanceof Error && error.message === "invalid_device_key") {
           options.onState({ status: "unpaired" });
@@ -426,8 +433,16 @@ export function startRelayConnector(options: ConnectorOptions) {
         }
       }
       if (!stop.signal.aborted) {
-        const retry = Math.floor(Math.random() * backoff);
-        options.onState({ status: "retrying", retryAt: Date.now() + retry });
+        // After a network drop the relay holds our own old connection until its
+        // lease ends. Only a conflict that outlives it means another computer.
+        const ownLease =
+          conflictSince !== undefined && Date.now() - conflictSince <= LEASE_MS;
+        const limit = ownLease ? Math.min(backoff, 15_000) : backoff;
+        const retry = Math.floor(Math.random() * limit);
+        options.onState({
+          status: refused && !ownLease ? "conflict" : "retrying",
+          retryAt: Date.now() + retry
+        });
         await delay(retry, undefined, { signal: stop.signal }).catch(() => {});
         backoff = Math.min(backoff * 2, 60000);
       }
