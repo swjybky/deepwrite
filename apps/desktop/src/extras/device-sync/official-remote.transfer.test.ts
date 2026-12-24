@@ -41,6 +41,20 @@ function commitOf(deviceId: string, contents: string[]): SyncCommit {
 
 const json = (value: unknown) => new Response(JSON.stringify(value));
 
+const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+/** Holds requests until `count` are under way, however long each took to get ready. */
+function together(count: number): () => Promise<void> {
+  let started = 0;
+  let open = () => {};
+  // The pause lets a request beyond `count` show up too.
+  const all = new Promise<void>((done) => (open = done)).then(() => pause(20));
+  return () => {
+    if (++started === count) open();
+    return all;
+  };
+}
+
 /** A relay holding `contents`, which the peer staged and, when online, also serves itself. */
 function relay(
   options: {
@@ -51,7 +65,7 @@ function relay(
       method: string,
       path: string,
       attempt: number
-    ): Response | undefined;
+    ): Response | undefined | Promise<Response | undefined>;
   } = {}
 ) {
   const { contents = [], online = false, packUpload } = options;
@@ -155,7 +169,7 @@ function relay(
         await new Promise((resolve) => setTimeout(resolve, 1));
         const attempt = requests.filter((entry) => entry === request).length;
         return (
-          options.intercept?.(method, path, attempt) ??
+          (await options.intercept?.(method, path, attempt)) ??
           answer(method, path, init)
         );
       } finally {
@@ -206,7 +220,13 @@ describe("uploading to staging", () => {
   });
 
   it("sends single files side by side to a relay without packs", async () => {
-    const f = relay();
+    const allBusy = together(16);
+    const f = relay({
+      intercept: async (method) => {
+        if (method === "PUT") await allBusy();
+        return undefined;
+      }
+    });
     await f.publish(bodies(50));
     expect(f.count("PUT ")).toBe(50);
     expect(f.received.size).toBe(50);
@@ -214,23 +234,42 @@ describe("uploading to staging", () => {
   });
 
   it("never commits after a failed file and starts no further ones", async () => {
+    // One file is refused once all lanes are busy; the others arrive after the upload has failed.
+    const allBusy = together(16);
+    let answerOthers = () => {};
+    const failed = new Promise<void>((done) => (answerOthers = done));
+    let refused = false;
     const f = relay({
-      intercept: (method) =>
-        method === "PUT"
-          ? new Response('{"error":"SYNC_QUOTA_EXCEEDED"}', { status: 413 })
-          : undefined
+      intercept: async (method) => {
+        if (method !== "PUT") return undefined;
+        await allBusy();
+        if (!refused) {
+          refused = true;
+          return new Response('{"error":"SYNC_QUOTA_EXCEEDED"}', {
+            status: 413
+          });
+        }
+        await failed;
+        return undefined;
+      }
     });
     await expect(f.publish(bodies(50))).rejects.toThrow("200 MB");
+    answerOthers();
+    // Time for a wrongly started file to show up.
+    await pause(50);
+    expect(f.received.size).toBe(15);
     expect(f.count("PUT ")).toBe(16);
     expect(f.count("/commit")).toBe(0);
   });
 
   it("waits once for all transfers when the relay asks for a pause", async () => {
+    const allBusy = together(16);
     const f = relay({
-      intercept: (method, _path, attempt) =>
-        method === "PUT" && attempt === 1
-          ? new Response("{}", { status: 429 })
-          : undefined
+      intercept: async (method, _path, attempt) => {
+        if (method !== "PUT" || attempt > 1) return undefined;
+        await allBusy();
+        return new Response("{}", { status: 429 });
+      }
     });
     await f.publish(bodies(16));
     expect(f.received.size).toBe(16);
