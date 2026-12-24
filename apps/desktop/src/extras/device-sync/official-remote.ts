@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { gzipSync } from "node:zlib";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import {
   stableSyncJson,
   syncCommitSchema,
@@ -21,6 +22,7 @@ import {
 import { checkedRemoteItem } from "./engine/content-store";
 import {
   decodePackStream,
+  encodePackStream,
   officialSyncErrorText,
   sha256Hex,
   SYNC_STREAM_FORMAT_PACK
@@ -29,6 +31,48 @@ import type { LocalSyncSnapshot } from "./official-ctrl-client";
 
 /** The relay allows a fixed number of requests per device per minute; these waits outlast one window. */
 const RATE_LIMIT_WAITS_MS = [2_000, 4_000, 8_000, 16_000, 30_000, 30_000];
+const RECONNECT_WAITS_MS = [2_000, 4_000];
+
+const REQUEST_TIMEOUT_MS = 60_000;
+/** The slowest connection a transfer may have before it counts as dead. */
+const SLOWEST_BYTES_PER_MS = 16;
+const DOWNLOAD_TIMEOUT_MS = 300_000;
+
+/** A request for objects reaches the peer in one 16 KB control frame of 64-digit hashes. */
+const HASHES_PER_DOWNLOAD = 200;
+const DOWNLOADS_AT_ONCE = 4;
+const PACKS_AT_ONCE = 3;
+/** Only for a relay that takes one file per request. */
+const FILES_AT_ONCE = 16;
+
+const gzipAsync = promisify(gzip);
+
+/** Runs the jobs a few at a time; after a failure no further job starts. */
+async function inParallel<T>(
+  jobs: T[],
+  atOnce: number,
+  run: (job: T) => Promise<void>
+): Promise<void> {
+  const waiting = [...jobs];
+  await Promise.all(
+    Array.from({ length: Math.min(atOnce, jobs.length) }, async () => {
+      try {
+        for (let job = waiting.shift(); job; job = waiting.shift())
+          await run(job);
+      } catch (error) {
+        waiting.length = 0;
+        throw error;
+      }
+    })
+  );
+}
+
+function chunksOf<T>(values: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let at = 0; at < values.length; at += size)
+    chunks.push(values.slice(at, at + size));
+  return chunks;
+}
 
 /**
  * The relay snapshot this device last published, rebuilt from saved sync state
@@ -123,6 +167,21 @@ interface SessionPayload {
   };
 }
 
+interface StagingDraft {
+  batch_id: string;
+  missing_hashes: string[];
+  reusable_hashes: string[];
+  quota_remaining_bytes: number;
+  /** Present when the relay takes many files in one request. */
+  pack_upload?: { max_raw_bytes: number; max_objects: number };
+}
+
+interface StagedObject {
+  hash: string;
+  content: string;
+  rawBytes: number;
+}
+
 class OfficialApiError extends Error {
   constructor(
     readonly status: number,
@@ -148,6 +207,8 @@ export class OfficialSyncRemote implements SyncRemotePort {
   private unreadable: { id: string; name: string }[] = [];
   /** Versions other devices already publish; receiving one is no news to them. */
   private readonly peerRevisions = new Set<string>();
+  /** Shared by all transfers, so that one refusal quiets every one of them. */
+  private rateLimitWait: Promise<void> | null = null;
   private ownCommitHash: string | null = null;
   private ownStagingCommitHash: string | null = null;
   private fileProgress:
@@ -231,24 +292,44 @@ export class OfficialSyncRemote implements SyncRemotePort {
     init: {
       body?: BodyInit | null;
       headers?: Record<string, string>;
+      timeoutMs?: number;
+      /** Not to be sent again when its answer is lost. */
+      once?: boolean;
     } = {}
   ): Promise<Response> {
-    const send = async (tok: string) =>
-      this.fetchImpl(`${this.base}${path}`, {
-        method,
-        headers: {
-          Authorization: `Bearer ${tok}`,
-          ...(init.headers ?? {})
-        },
-        body: init.body ?? null,
-        signal: this.options.signal ?? null
-      });
-    // Uploading a long work is one request per file, so the limit is a normal event.
+    const send = async (tok: string) => {
+      for (const ms of [...RECONNECT_WAITS_MS, null]) {
+        const timeout = AbortSignal.timeout(
+          Math.ceil(init.timeoutMs ?? REQUEST_TIMEOUT_MS)
+        );
+        const { signal } = this.options;
+        try {
+          return await this.fetchImpl(`${this.base}${path}`, {
+            method,
+            headers: {
+              Authorization: `Bearer ${tok}`,
+              ...(init.headers ?? {})
+            },
+            body: init.body ?? null,
+            signal: signal ? AbortSignal.any([signal, timeout]) : timeout
+          });
+        } catch (error) {
+          if (signal?.aborted) throw error;
+          if (init.once || ms === null) break;
+          await this.wait(ms);
+        }
+      }
+      throw new OfficialApiError(0, undefined);
+    };
+    // Uploading a long work can be one request per file, so the limit is a normal event.
     const doFetch = async (tok: string) => {
+      await this.rateLimitWait;
       let response = await send(tok);
       for (const ms of RATE_LIMIT_WAITS_MS) {
         if (response.status !== 429) break;
-        await this.wait(ms);
+        await (this.rateLimitWait ??= this.wait(ms).finally(() => {
+          this.rateLimitWait = null;
+        }));
         response = await send(tok);
       }
       return response;
@@ -519,7 +600,8 @@ export class OfficialSyncRemote implements SyncRemotePort {
     const { transfer_id } = (await openRes.json()) as { transfer_id: string };
     const dlRes = await this.request(
       "GET",
-      `/v1/sync/transfers/${encodeURIComponent(transfer_id)}/download`
+      `/v1/sync/transfers/${encodeURIComponent(transfer_id)}/download`,
+      { once: true, timeoutMs: DOWNLOAD_TIMEOUT_MS }
     );
     return Buffer.from(await dlRes.arrayBuffer());
   }
@@ -563,51 +645,60 @@ export class OfficialSyncRemote implements SyncRemotePort {
     }
 
     let transferredBytes = 0;
-    for (const [peerId, hashes] of byOnlinePeer) {
-      try {
-        const buf = await this.pullViaRelay(peerId, "objects", hashes);
-        transferredBytes += buf.length;
-        for (const entry of decodePackStream(buf)) {
-          this.contents.set(entry.hash, entry.content);
-        }
-        const fallbackBatch = this.stagingBatchByDevice.get(peerId);
-        const absent = hashes.filter((hash) => !this.contents.has(hash));
-        if (fallbackBatch && absent.length) {
-          const list = byBatch.get(fallbackBatch) ?? [];
-          list.push(...absent);
-          byBatch.set(fallbackBatch, list);
-        }
-      } catch (err) {
-        const fallbackBatch = this.stagingBatchByDevice.get(peerId);
-        if (
-          fallbackBatch &&
-          err instanceof OfficialApiError &&
-          (err.code === "SYNC_PEER_BUSY" || err.code === "SYNC_PEER_OFFLINE")
-        ) {
-          const list = byBatch.get(fallbackBatch) ?? [];
-          list.push(...hashes);
-          byBatch.set(fallbackBatch, list);
-        } else {
+    const keep = (pack: Buffer) => {
+      transferredBytes += pack.length;
+      for (const entry of decodePackStream(pack))
+        this.contents.set(entry.hash, entry.content);
+    };
+    const chunked = (sources: Map<string, string[]>) =>
+      [...sources].flatMap(([source, hashes]) =>
+        chunksOf(hashes, HASHES_PER_DOWNLOAD).map((chunk) => ({
+          source,
+          hashes: chunk
+        }))
+      );
+    const readStagingInstead = (peerId: string, hashes: string[]) => {
+      const batch = this.stagingBatchByDevice.get(peerId);
+      if (!batch) return false;
+      byBatch.set(batch, [...(byBatch.get(batch) ?? []), ...hashes]);
+      return true;
+    };
+    await inParallel(
+      chunked(byOnlinePeer),
+      DOWNLOADS_AT_ONCE,
+      async ({ source, hashes }) => {
+        try {
+          keep(await this.pullViaRelay(source, "objects", hashes));
+        } catch (err) {
+          const unavailable =
+            err instanceof OfficialApiError &&
+            (err.status === 0 ||
+              err.code === "SYNC_PEER_BUSY" ||
+              err.code === "SYNC_PEER_OFFLINE");
+          if (unavailable && readStagingInstead(source, hashes)) return;
           throw err;
         }
+        const absent = hashes.filter((hash) => !this.contents.has(hash));
+        if (absent.length) readStagingInstead(source, absent);
       }
-    }
+    );
 
-    for (const [batchId, hashes] of byBatch) {
-      const res = await this.request(
-        "POST",
-        `/v1/sync/spaces/${encodeURIComponent(spaceId)}/staging/batches/${encodeURIComponent(batchId)}/objects/batch`,
-        {
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ hashes })
-        }
-      );
-      const buf = Buffer.from(await res.arrayBuffer());
-      transferredBytes += buf.length;
-      for (const entry of decodePackStream(buf)) {
-        this.contents.set(entry.hash, entry.content);
+    await inParallel(
+      chunked(byBatch),
+      DOWNLOADS_AT_ONCE,
+      async ({ source, hashes }) => {
+        const res = await this.request(
+          "POST",
+          `/v1/sync/spaces/${encodeURIComponent(spaceId)}/staging/batches/${encodeURIComponent(source)}/objects/batch`,
+          {
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ hashes }),
+            timeoutMs: DOWNLOAD_TIMEOUT_MS
+          }
+        );
+        keep(Buffer.from(await res.arrayBuffer()));
       }
-    }
+    );
 
     if (unresolved.length > 0) {
       throw new OfficialApiError(410, "SYNC_STAGING_EXPIRED");
@@ -626,6 +717,36 @@ export class OfficialSyncRemote implements SyncRemotePort {
     return loaded;
   }
 
+  async prefetch(spaceId: string, revisions: SyncRevision[]): Promise<void> {
+    const hashes = new Set(
+      revisions.flatMap((revision) =>
+        Object.values(revision.files ?? {}).map((ref) => ref.hash)
+      )
+    );
+    const missing = [...hashes].filter((hash) => !this.contents.has(hash));
+    if (!missing.length) return;
+    this.fileProgress?.(0, missing.length);
+    this.reportDownload(
+      missing.length,
+      hashes.size - missing.length,
+      await this.fetchMissingHashes(spaceId, missing)
+    );
+  }
+
+  private reportDownload(
+    changedFiles: number,
+    skippedFiles: number,
+    transferredBytes: number
+  ): void {
+    this.overlay.lastTransferSummary = {
+      mode: this.onlinePeerIds.size > 0 ? "relay-delta" : "delta",
+      changedFiles,
+      skippedFiles,
+      transferredBytes
+    };
+    this.options.onOverlay?.({ ...this.overlay });
+  }
+
   async item(
     spaceId: string,
     revision: SyncRevision
@@ -640,15 +761,8 @@ export class OfficialSyncRemote implements SyncRemotePort {
     const skipped = entries.length - missing.length;
     this.fileProgress?.(0, entries.length);
     const bytes = await this.fetchMissingHashes(spaceId, missing);
-    if (missing.length > 0) {
-      this.overlay.lastTransferSummary = {
-        mode: this.onlinePeerIds.size > 0 ? "relay-delta" : "delta",
-        changedFiles: missing.length,
-        skippedFiles: Math.max(0, skipped),
-        transferredBytes: bytes
-      };
-      this.options.onOverlay?.({ ...this.overlay });
-    }
+    if (missing.length > 0)
+      this.reportDownload(missing.length, Math.max(0, skipped), bytes);
     const files: Record<string, string> = {};
     let completed = 0;
     for (const [path, ref] of entries) {
@@ -697,6 +811,87 @@ export class OfficialSyncRemote implements SyncRemotePort {
       refs.set(hash, { hash, pack: hash });
     }
     return refs;
+  }
+
+  /** Uploads what the relay lacks, in packs where it takes them. */
+  private async stageObjects(
+    spaceId: string,
+    draft: StagingDraft
+  ): Promise<number> {
+    const packs: StagedObject[][] = [];
+    const singles: StagedObject[] = [];
+    const limit = draft.pack_upload;
+    let packBytes = 0;
+    for (const hash of draft.missing_hashes) {
+      const content = this.contents.get(hash);
+      if (content === undefined)
+        throw new OfficialApiError(422, "SYNC_INTEGRITY_FAILED");
+      const rawBytes = Buffer.byteLength(content, "utf8");
+      const object = { hash, content, rawBytes };
+      if (!limit || rawBytes > limit.max_raw_bytes) {
+        singles.push(object);
+        continue;
+      }
+      const pack = packs.at(-1);
+      if (
+        pack &&
+        pack.length < limit.max_objects &&
+        packBytes + rawBytes <= limit.max_raw_bytes
+      ) {
+        pack.push(object);
+        packBytes += rawBytes;
+      } else {
+        packs.push([object]);
+        packBytes = rawBytes;
+      }
+    }
+
+    const objectsPath = `/v1/sync/spaces/${encodeURIComponent(spaceId)}/staging/batches/${encodeURIComponent(draft.batch_id)}/objects`;
+    const total = draft.missing_hashes.length;
+    let completed = 0;
+    let transferredBytes = 0;
+    const upload = async (
+      method: "PUT" | "POST",
+      path: string,
+      objects: StagedObject[],
+      raw: Buffer,
+      headers: Record<string, string>
+    ) => {
+      const body = await gzipAsync(raw);
+      await this.request(method, path, {
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "Content-Encoding": "gzip",
+          ...headers
+        },
+        body: new Uint8Array(body),
+        timeoutMs: REQUEST_TIMEOUT_MS + body.length / SLOWEST_BYTES_PER_MS
+      });
+      transferredBytes += body.length;
+      completed += objects.length;
+      this.fileProgress?.(completed, total);
+    };
+    if (total) this.fileProgress?.(0, total);
+    await inParallel(packs, PACKS_AT_ONCE, (objects) =>
+      upload(
+        "POST",
+        `${objectsPath}/pack`,
+        objects,
+        // Compressed as a whole: small files share most of their words.
+        encodePackStream(objects, false),
+        { "X-DW-Stream-Format": SYNC_STREAM_FORMAT_PACK }
+      )
+    );
+    await inParallel(singles, FILES_AT_ONCE, async (object) => {
+      const raw = Buffer.from(object.content, "utf8");
+      if (sha256Hex(raw) !== object.hash)
+        throw new OfficialApiError(422, "SYNC_INTEGRITY_FAILED");
+      await upload("PUT", `${objectsPath}/${object.hash}`, [object], raw, {
+        "X-DW-SHA256": object.hash,
+        "X-DW-Raw-Size": String(raw.length)
+      });
+    });
+    return transferredBytes;
   }
 
   async publish(commit: SyncCommit, previous?: SyncCommit): Promise<string> {
@@ -794,44 +989,14 @@ export class OfficialSyncRemote implements SyncRemotePort {
         body: JSON.stringify({ mode, upload_hashes: stagedHashes })
       }
     );
-    const draft = (await batchRes.json()) as {
-      batch_id: string;
-      missing_hashes: string[];
-      reusable_hashes: string[];
-      quota_remaining_bytes: number;
-    };
-
-    let transferredBytes = 0;
-    for (const hash of draft.missing_hashes) {
-      const content = this.contents.get(hash);
-      if (content === undefined) {
-        throw new OfficialApiError(422, "SYNC_INTEGRITY_FAILED");
-      }
-      const rawBuf = Buffer.from(content, "utf8");
-      if (sha256Hex(rawBuf) !== hash) {
-        throw new OfficialApiError(422, "SYNC_INTEGRITY_FAILED");
-      }
-      const gz = gzipSync(rawBuf);
-      transferredBytes += gz.length;
-      await this.request(
-        "PUT",
-        `/v1/sync/spaces/${encodeURIComponent(validated.spaceId)}/staging/batches/${encodeURIComponent(draft.batch_id)}/objects/${hash}`,
-        {
-          headers: {
-            "Content-Type": "application/octet-stream",
-            "Content-Encoding": "gzip",
-            "X-DW-SHA256": hash,
-            "X-DW-Raw-Size": String(rawBuf.length)
-          },
-          body: new Uint8Array(gz)
-        }
-      );
-    }
+    const draft = (await batchRes.json()) as StagingDraft;
+    const transferredBytes = await this.stageObjects(validated.spaceId, draft);
 
     const commitRes = await this.request(
       "POST",
       `/v1/sync/spaces/${encodeURIComponent(validated.spaceId)}/staging/batches/${encodeURIComponent(draft.batch_id)}/commit`,
       {
+        once: true,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           commit_hash: commitHash,

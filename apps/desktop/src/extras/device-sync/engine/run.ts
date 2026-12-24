@@ -295,7 +295,42 @@ class SyncRun {
       const change = this.changes(key);
       return mode.choice || change.upload || change.download;
     }).length;
+    await this.prefetch(work);
     for (const { key, mode } of work) await this.item(key, mode, force);
+  }
+
+  /** One request per work would make a first sync of many works mostly waiting. */
+  private async prefetch(
+    work: { key: string; mode: ItemMode }[]
+  ): Promise<void> {
+    // Content at hand would hide that the cloud copy is damaged.
+    if (!this.remote.prefetch || work.some(({ mode }) => mode.repair)) return;
+    const incoming = work.filter(
+      ({ key }) => !this.unreadable.has(key) && this.changes(key).download
+    );
+    const [first] = incoming;
+    if (!first) return;
+    this.checkCancelled();
+    this.progress("readingChanges", first.key, this.titleOf(first.key));
+    await this.remote.reuseItems(
+      incoming.flatMap(({ key }) => [
+        this.metadata.baselines[key]?.item ?? null,
+        this.local.get(key) ?? null
+      ])
+    );
+    try {
+      await this.remote.prefetch(
+        this.config.spaceId,
+        incoming.flatMap(({ key }) =>
+          latestRevisions(this.cloud.get(key) ?? []).map(
+            ({ revision }) => revision
+          )
+        )
+      );
+    } catch {
+      // Each work then fetches its own files and reports its own problem.
+      this.checkCancelled();
+    }
   }
 
   private modeFor(

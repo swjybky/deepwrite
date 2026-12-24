@@ -193,6 +193,8 @@ export interface SyncRemotePort {
   readContent(spaceId: string, ref: SyncFileRef): Promise<string>;
   /** Whether the cloud still holds every file of these revisions. */
   intact?(spaceId: string, revisions: SyncRevision[]): Promise<boolean>;
+  /** Fetches the files of these revisions together, so that `item` finds them at hand. */
+  prefetch?(spaceId: string, revisions: SyncRevision[]): Promise<void>;
   item(spaceId: string, revision: SyncRevision): Promise<SyncItem | null>;
   revision(
     spaceId: string,
