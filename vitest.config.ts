@@ -143,6 +143,7 @@ const diskIntegrationTests = [
   "apps/desktop/src/utilities/device-sync-{initialization,workspace,plot-stages,recovery,interrupted-decomposition}.test.ts",
   "apps/desktop/src/extras/device-sync/initialization-workspace.test.ts",
   "apps/desktop/src/extras/agents/sources/long-book-source-commands.test.ts",
+  "apps/desktop/src/extras/agents/long-book-decomposition/package-handoff.integration.test.ts",
   ...[
     "briefs",
     "character-failure-recovery",
