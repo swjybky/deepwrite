@@ -230,6 +230,7 @@ p {
   color: var(--text-secondary);
   background: transparent;
   font-size: 24px;
+  cursor: pointer;
 }
 .bind-close:hover {
   background: var(--surface-hover);

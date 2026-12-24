@@ -453,7 +453,6 @@ html[data-platform="darwin"] .conversation-pane {
   min-width: 0;
   padding: 7px 10px 7px 14px;
   border-bottom: 1px solid var(--line-soft);
-  -webkit-app-region: drag;
 }
 
 html[data-platform="darwin"] .conversation-header {
@@ -461,6 +460,7 @@ html[data-platform="darwin"] .conversation-header {
   padding-top: 10px;
   padding-bottom: 8px;
   border-top: 0;
+  -webkit-app-region: drag;
 }
 
 .conversation-header button {
@@ -2614,6 +2614,23 @@ html[data-theme="dark"]
   padding: 30px;
   background: color-mix(in srgb, var(--theme-foreground) 28%, transparent);
   backdrop-filter: blur(2px);
+  -webkit-app-region: no-drag;
+}
+
+[role="dialog"],
+[role="alertdialog"] {
+  -webkit-app-region: no-drag;
+}
+
+/* Disable underlying window drag regions while any modal dialog is open so
+   Electron's native hit-testing never swallows clicks or pointer cursors on
+   modal controls near the top edge. */
+html:has([aria-modal="true"]) .window-titlebar,
+html[data-platform="darwin"]:has([aria-modal="true"]) .left-sidebar::before,
+html[data-platform="darwin"]:has([aria-modal="true"]) .sidebar-brand-row,
+html[data-platform="darwin"]:has([aria-modal="true"]) .conversation-header,
+html[data-platform="darwin"]:has([aria-modal="true"]) .settings-sidebar {
+  -webkit-app-region: no-drag;
 }
 
 .workspace-dialog {

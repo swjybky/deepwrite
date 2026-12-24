@@ -29,11 +29,11 @@ html[data-platform="darwin"] .left-sidebar::before {
   justify-content: space-between;
   gap: 8px;
   padding: 7px 8px 5px 10px;
-  -webkit-app-region: drag;
 }
 
 html[data-platform="darwin"] .sidebar-brand-row {
   padding: 6px 8px 6px 10px;
+  -webkit-app-region: drag;
 }
 
 .sidebar-brand-row button {
