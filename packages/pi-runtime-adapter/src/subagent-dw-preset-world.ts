@@ -248,6 +248,8 @@ function createReferenceReader(
 ): (ref: string, tail?: number) => Promise<ReadOutcome> {
   let tools: AgentTool[] | undefined;
   let targets: DwReferenceTarget[] | undefined;
+  // A read tool answers a repeated read with "unchanged" instead of the text.
+  const bodies = new Map<string, string>();
   const find = (name: string) => {
     tools ??= input.buildChildTools();
     return tools.find((tool) => tool.name === name);
@@ -286,6 +288,9 @@ function createReferenceReader(
     const read = find("read");
     const params = read ? readParameters(read, locator) : undefined;
     if (!read || !params) return undefined;
+    const key = JSON.stringify(params);
+    const known = bodies.get(key);
+    if (known !== undefined) return { ok: true, text: tailOf(known, tail) };
     const text = (await run(read, params)) ?? "";
     const body = bodyOf(text, false);
     const separator = text.indexOf("\n\n");
@@ -298,6 +303,7 @@ function createReferenceReader(
       )
     )
       return undefined;
+    bodies.set(key, body);
     return { ok: true, text: tailOf(body, tail) };
   };
   const materialNames = async (): Promise<string[]> => {
