@@ -8,6 +8,8 @@ export default {
   peersOnline: "{devices}在线",
   otherDeviceOnline: "另一台设备在线",
   loadingStatus: "正在读取…",
+  refreshingStatus: "正在更新状态…",
+  refreshingList: "正在更新…",
   readStatusFailed: "没能读取同步状态。",
   reload: "重新读取",
 

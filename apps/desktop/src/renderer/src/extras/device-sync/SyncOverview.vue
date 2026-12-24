@@ -24,6 +24,7 @@ import {
 } from "./presentation";
 import SyncChoiceDialog from "./SyncChoiceDialog.vue";
 import SyncArrow from "./SyncArrow.vue";
+import type { SyncRefreshPhase } from "./useDeviceSync";
 
 const t = deviceSyncT;
 const extrasT = createScopedTranslator("extras");
@@ -32,10 +33,16 @@ const props = defineProps<{
   items: SyncStatus["items"];
   active: SyncRequest | null;
   pending: boolean;
+  refreshPhase?: SyncRefreshPhase;
 }>();
 const emit = defineEmits<{ request: [input: SyncRequest] }>();
 
 const checking = computed(() => props.active?.operation === "check");
+const refreshLabel = computed(() => {
+  if (props.refreshPhase === "cloud") return t("checkingCloud");
+  if (props.refreshPhase === "local") return t("refreshingStatus");
+  return "";
+});
 const background = computed(
   () => !props.active && props.status.autoSync?.state === "running"
 );
@@ -145,7 +152,18 @@ function changeDetail(item: SyncStatus["items"][number]): string {
       </div>
     </div>
     <template v-else>
-      <p>{{ lastSync }}</p>
+      <p class="sync-meta">
+        <span>{{ lastSync }}</span>
+        <span
+          v-if="refreshLabel"
+          class="sync-refreshing"
+          role="status"
+          aria-live="polite"
+        >
+          <AppIcon name="refresh" :size="13" class="sync-spin" />
+          {{ refreshLabel }}
+        </span>
+      </p>
       <div class="sync-actions">
         <button
           class="sync-button"

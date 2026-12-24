@@ -53,24 +53,35 @@ export class DeviceSyncService implements SyncApi {
   /**
    * Reading the status scans every work, so polls never repeat it: while an operation holds the lock they get
    * the last status with live progress (the operation refreshes it when done), and concurrent reads share one.
+   * Callers opening the page can request `cached: true` to get the last status or saved metadata immediately
+   * without scanning the workspace.
    */
-  async status(): Promise<SyncStatus> {
-    if (!this.options.getLiveOverlay) {
-      if (this.running && this.lastStatus)
-        return { ...this.lastStatus, progress: this.state.progress };
-      this.statusRead ??= this.freshStatus().finally(() => {
-        this.statusRead = null;
-      });
-      return this.statusRead;
+  async status(options?: { cached?: boolean }): Promise<SyncStatus> {
+    const overlay = this.options.getLiveOverlay?.();
+    const withOverlay = (st: SyncStatus): SyncStatus =>
+      overlay ? { ...st, ...overlay } : st;
+    if (options?.cached) {
+      if (this.lastStatus)
+        return withOverlay({
+          ...this.lastStatus,
+          progress: this.state.progress
+        });
+      return withOverlay(await this.cachedStatus());
     }
-    const overlay = this.options.getLiveOverlay();
     if (this.running && this.lastStatus)
-      return { ...this.lastStatus, ...overlay, progress: this.state.progress };
+      return withOverlay({ ...this.lastStatus, progress: this.state.progress });
     this.statusRead ??= this.freshStatus().finally(() => {
       this.statusRead = null;
     });
-    const st = await this.statusRead;
-    return { ...st, ...overlay };
+    return withOverlay(await this.statusRead);
+  }
+  private async cachedStatus(): Promise<SyncStatus> {
+    if (this.closing) throw new Error("同步已停止。");
+    const metadata = await loadSyncMetadata(this.options);
+    if (this.closing) throw new Error("同步已停止。");
+    return readSyncStatus(this.options, metadata, this.state.progress, {
+      scanWorkspace: false
+    });
   }
   private async freshStatus(): Promise<SyncStatus> {
     const generation = ++this.statusGeneration;

@@ -292,7 +292,7 @@ export interface SyncServiceOptions {
   }): void;
 }
 export interface SyncApi {
-  status(): Promise<SyncStatus>;
+  status(options?: { cached?: boolean }): Promise<SyncStatus>;
   check(): Promise<SyncStatus>;
   connect(config: SyncConfig, password: string): Promise<SyncSpace[]>;
   join(spaceId: string | null, name?: string): Promise<SyncStatus>;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { deviceSyncT } from "./messages";
 import { useDeviceSync } from "./useDeviceSync";
 import SyncConnectionForm from "./SyncConnectionForm.vue";
@@ -18,10 +18,37 @@ const {
   pending,
   active,
   initialLoading,
+  refreshPhase,
   loadInitialStatus,
+  refreshInBackground,
   run,
+  request,
   scope
 } = useDeviceSync(props.refreshSync, props.prepareSync);
+
+const showInitialLoading = ref(false);
+let loadingDelayTimer: ReturnType<typeof setTimeout> | undefined;
+watch(
+  () => !status.value && initialLoading.value,
+  (waiting) => {
+    if (loadingDelayTimer) {
+      clearTimeout(loadingDelayTimer);
+      loadingDelayTimer = undefined;
+    }
+    if (!waiting) {
+      showInitialLoading.value = false;
+      return;
+    }
+    loadingDelayTimer = setTimeout(() => {
+      showInitialLoading.value = true;
+      loadingDelayTimer = undefined;
+    }, 150);
+  },
+  { immediate: true }
+);
+onBeforeUnmount(() => {
+  if (loadingDelayTimer) clearTimeout(loadingDelayTimer);
+});
 
 const tab = ref<"sync" | "records" | "settings">("sync");
 const tabs = computed(() => [
@@ -48,7 +75,7 @@ const onlinePeers = computed(() => {
 function connectionReady() {
   connecting.value = null;
   tab.value = "sync";
-  void run({ operation: "check" });
+  void refreshInBackground({ skipLocalScan: true });
 }
 </script>
 
@@ -60,7 +87,11 @@ function connectionReady() {
         <i class="sync-dot is-online" aria-hidden="true" />{{ onlinePeers }}
       </span>
     </header>
-    <section v-if="!status" class="sync-card" :aria-busy="initialLoading">
+    <section
+      v-if="!status && (!initialLoading || showInitialLoading)"
+      class="sync-card"
+      :aria-busy="initialLoading"
+    >
       <p role="status">
         {{ initialLoading ? t("loadingStatus") : t("readStatusFailed") }}
       </p>
@@ -72,51 +103,58 @@ function connectionReady() {
         {{ t("reload") }}
       </button>
     </section>
-    <SyncConnectionForm
-      v-else-if="!connected || connecting"
-      :key="connecting ?? 'first'"
-      :config="status.config"
-      :initial="connecting"
-      :others="connecting ? [] : status.otherSpaces"
-      :pending="pending"
-      :request="run"
-      @done="connectionReady"
-      @cancel="connecting = null"
-    />
-    <template v-else>
-      <nav class="sync-tabs" :aria-label="t('syncPages')">
-        <button
-          v-for="entry in tabs"
-          :key="entry.id"
-          :aria-current="tab === entry.id ? 'page' : undefined"
-          @click="tab = entry.id"
-        >
-          {{ entry.label }}
-        </button>
-      </nav>
-      <SyncOverview
-        v-if="tab === 'sync'"
-        :status="status"
-        :items="scope.items.value"
-        :active="active"
-        :pending="pending"
-        @request="run"
-      />
-      <SyncRecords
-        v-else-if="tab === 'records'"
-        :history="status.history"
-        :pending="pending"
-        @restore="(historyId) => run({ operation: 'restore', historyId })"
-      />
-      <SyncSettings
-        v-else
-        :status="status"
-        :items="scope.items.value"
+    <template v-else-if="status">
+      <SyncConnectionForm
+        v-if="!connected || connecting"
+        :key="connecting ?? 'first'"
+        :config="status.config"
+        :initial="connecting"
+        :others="connecting ? [] : status.otherSpaces"
         :pending="pending"
         :request="run"
-        @connect="(provider) => (connecting = provider)"
-        @toggle="scope.toggle"
+        @done="connectionReady"
+        @cancel="connecting = null"
       />
+      <template v-else>
+        <nav class="sync-tabs" :aria-label="t('syncPages')">
+          <button
+            v-for="entry in tabs"
+            :key="entry.id"
+            :aria-current="tab === entry.id ? 'page' : undefined"
+            @click="tab = entry.id"
+          >
+            {{ entry.label }}
+          </button>
+        </nav>
+        <SyncOverview
+          v-if="tab === 'sync'"
+          :status="status"
+          :items="scope.items.value"
+          :active="active"
+          :pending="pending"
+          :refresh-phase="refreshPhase"
+          @request="run"
+        />
+        <SyncRecords
+          v-else-if="tab === 'records'"
+          :history="status.history"
+          :pending="pending"
+          :refreshing="refreshPhase === 'local'"
+          @restore="(historyId) => run({ operation: 'restore', historyId })"
+        />
+        <SyncSettings
+          v-else
+          :status="status"
+          :items="scope.items.value"
+          :pending="pending"
+          :refreshing="refreshPhase === 'local'"
+          :request="run"
+          :read-request="request"
+          @connect="(provider) => (connecting = provider)"
+          @refresh="refreshInBackground({ skipLocalScan: true })"
+          @toggle="scope.toggle"
+        />
+      </template>
     </template>
   </section>
 </template>

@@ -11,7 +11,7 @@ import type {
   SyncStatus
 } from "@deepwrite/contracts/renderer";
 import { uiMessage } from "../../ui-feedback";
-import { useDeviceSync } from "./useDeviceSync";
+import { clearDeviceSyncCache, useDeviceSync } from "./useDeviceSync";
 import { prepareDeviceSyncEditors } from "../../composables/deviceSyncEditorGate";
 
 vi.mock("vue", async (importOriginal) => ({
@@ -48,6 +48,7 @@ const bridgeRequest = vi.fn(
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clearDeviceSyncCache();
   vi.stubGlobal("window", {
     deepwrite: { deviceSync: { request: bridgeRequest } }
   });
@@ -378,5 +379,125 @@ describe("device sync status refresh and scope", () => {
     );
     expect(sync.scope.items.value[0]?.included).toBe(true);
     expect(sync.pending.value).toBe(false);
+  });
+
+  it("shows cached status first and runs full scan and cloud check in the background without locking the page", async () => {
+    const cached = deferred();
+    const localScan = deferred();
+    const cloudCheck = deferred();
+    const initial = status();
+    const scanned: SyncStatus = {
+      ...initial,
+      items: [{ ...initial.items[0]!, dirty: true }]
+    };
+    const checked: SyncStatus = {
+      ...scanned,
+      lastCheckedAt: "2026-12-23T08:00:00.000Z"
+    };
+    bridgeRequest.mockImplementation(async (input) => {
+      if (input.operation === "status" && input.cached) return cached.promise;
+      if (input.operation === "status") return localScan.promise;
+      if (input.operation === "check") return cloudCheck.promise;
+      return { kind: "cancelled" };
+    });
+
+    const sync = useDeviceSync(
+      vi.fn(async () => undefined),
+      vi.fn(async () => true)
+    );
+    vi.mocked(onMounted).mock.calls.at(-1)![0]();
+
+    expect(sync.initialLoading.value).toBe(true);
+    cached.resolve({ kind: "status", status: initial });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sync.initialLoading.value).toBe(false);
+    expect(sync.status.value).toEqual(initial);
+    expect(sync.pending.value).toBe(false);
+    expect(sync.refreshPhase.value).toBe("local");
+
+    localScan.resolve({ kind: "status", status: scanned });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sync.status.value).toEqual(scanned);
+    expect(sync.pending.value).toBe(false);
+    expect(sync.refreshPhase.value).toBe("cloud");
+
+    cloudCheck.resolve({ kind: "status", status: checked });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sync.status.value).toEqual(checked);
+    expect(sync.pending.value).toBe(false);
+    expect(sync.refreshPhase.value).toBe("idle");
+
+    // Reopening the page renders the cached status immediately and refreshes in the background.
+    const nextLocal = deferred();
+    const nextCheck = deferred();
+    bridgeRequest.mockClear();
+    bridgeRequest.mockImplementation(async (input) => {
+      if (input.operation === "status") return nextLocal.promise;
+      if (input.operation === "check") return nextCheck.promise;
+      return { kind: "cancelled" };
+    });
+
+    const reopened = useDeviceSync(
+      vi.fn(async () => undefined),
+      vi.fn(async () => true)
+    );
+    expect(reopened.initialLoading.value).toBe(false);
+    expect(reopened.status.value).toEqual(checked);
+
+    vi.mocked(onMounted).mock.calls.at(-1)![0]();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(bridgeRequest).toHaveBeenCalledWith({ operation: "status" });
+    expect(reopened.refreshPhase.value).toBe("local");
+
+    nextLocal.resolve({ kind: "status", status: checked });
+    await vi.advanceTimersByTimeAsync(0);
+    nextCheck.resolve({ kind: "status", status: checked });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reopened.refreshPhase.value).toBe("idle");
+  });
+
+  it("lets a user-initiated sync preempt background refresh without stale overwrite", async () => {
+    const initial = status();
+    const staleLocal = deferred();
+    const manualDone: SyncStatus = {
+      ...initial,
+      lastSuccessAt: "2026-12-23T09:00:00.000Z"
+    };
+    let fullStatusCalls = 0;
+    bridgeRequest.mockImplementation(async (input) => {
+      if (input.operation === "status" && input.cached)
+        return { kind: "status", status: initial };
+      if (input.operation === "status") {
+        fullStatusCalls++;
+        return fullStatusCalls === 1
+          ? staleLocal.promise
+          : { kind: "status", status: manualDone };
+      }
+      if (input.operation === "run")
+        return { kind: "status", status: manualDone };
+      return { kind: "cancelled" };
+    });
+
+    const sync = useDeviceSync(
+      vi.fn(async () => undefined),
+      vi.fn(async () => true)
+    );
+    vi.mocked(onMounted).mock.calls.at(-1)![0]();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sync.refreshPhase.value).toBe("local");
+
+    const manual = sync.run({ operation: "run", command: { kind: "sync" } });
+    expect(sync.refreshPhase.value).toBe("idle");
+    await manual;
+    expect(sync.status.value?.lastSuccessAt).toBe("2026-12-23T09:00:00.000Z");
+
+    // Stale background scan returning afterwards must not overwrite the manual sync result.
+    staleLocal.resolve({ kind: "status", status: initial });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sync.status.value?.lastSuccessAt).toBe("2026-12-23T09:00:00.000Z");
+    expect(calls("check")).toBe(0);
   });
 });

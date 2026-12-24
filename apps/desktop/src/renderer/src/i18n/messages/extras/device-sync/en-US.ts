@@ -8,6 +8,8 @@ export default {
   peersOnline: "{devices} online",
   otherDeviceOnline: "Another device is online",
   loadingStatus: "Loading…",
+  refreshingStatus: "Updating status…",
+  refreshingList: "Updating…",
   readStatusFailed: "Couldn't read the sync status.",
   reload: "Reload",
 

@@ -142,3 +142,31 @@ test("what the user asks for waits for a background check or automatic sync inst
   paused.open();
   await first;
 });
+
+test("cached status returns saved config and baselines without scanning the workspace", async () => {
+  const { dav, pc, list } = await connected();
+  // Create a fresh service instance on the same saved metadata to simulate cold launch.
+  const cold = device("pc", dav);
+  const metadata = pc.metadata()!;
+  await cold.options.metadata.write(metadata);
+  const coldList = vi.spyOn(cold.options.workspace, "list");
+
+  const fast = await cold.service.status({ cached: true });
+
+  expect(coldList).not.toHaveBeenCalled();
+  expect(fast.config?.spaceId).toBe(metadata.config?.spaceId);
+  expect(fast.items.map(({ key, dirty }) => [key, dirty])).toEqual([
+    ["book:book_one", false],
+    ["book:book_two", false]
+  ]);
+
+  // Warm service reuses its last full status without rescanning either.
+  await pc.service.status();
+  list.mockClear();
+  const warm = await pc.service.status({ cached: true });
+  expect(list).not.toHaveBeenCalled();
+  expect(warm.items.map(({ key }) => key)).toEqual([
+    "book:book_one",
+    "book:book_two"
+  ]);
+});

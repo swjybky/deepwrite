@@ -45,7 +45,12 @@ export const officialSyncOverviewSchema = z
   .strict();
 
 export const syncRequestSchema = z.discriminatedUnion("operation", [
-  z.object({ operation: z.literal("status") }).strict(),
+  z
+    .object({
+      operation: z.literal("status"),
+      cached: z.boolean().optional()
+    })
+    .strict(),
   z.object({ operation: z.literal("check") }).strict(),
   z
     .object({
@@ -256,7 +261,10 @@ export async function dispatchSyncRequest(
   const request = syncRequestSchema.parse(raw);
   switch (request.operation) {
     case "status":
-      return { kind: "status", status: await api.status() };
+      return {
+        kind: "status",
+        status: await api.status(request.cached ? { cached: true } : undefined)
+      };
     case "check":
       return { kind: "status", status: await api.check() };
     case "connect":

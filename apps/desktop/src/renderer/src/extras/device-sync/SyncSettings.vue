@@ -1,8 +1,14 @@
+<script lang="ts">
+import type { OfficialSyncOverview } from "@deepwrite/contracts/renderer";
+
+const officialOverviewCache: { value: OfficialSyncOverview | null } = {
+  value: null
+};
+</script>
+
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
-import QRCode from "qrcode/lib/browser.js";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type {
-  OfficialSyncOverview,
   SyncRequest,
   SyncResponse,
   SyncStatus
@@ -24,10 +30,13 @@ const props = defineProps<{
   status: SyncStatus;
   items: SyncStatus["items"];
   pending: boolean;
+  refreshing?: boolean;
   request(input: SyncRequest): Promise<SyncResponse | null>;
+  readRequest(input: SyncRequest): Promise<SyncResponse>;
 }>();
 const emit = defineEmits<{
   connect: [provider: Provider];
+  refresh: [];
   toggle: [keys: string[], included: boolean];
 }>();
 
@@ -79,7 +88,7 @@ async function switchTo(space: SyncStatus["otherSpaces"][number]) {
   const result = await props.request({ operation: "switch", id: space.id });
   if (!result) return;
   uiMessage.success(t("switched"));
-  void props.request({ operation: "check" });
+  emit("refresh");
 }
 async function connect(next: Provider) {
   if (await leaveCurrent(next)) emit("connect", next);
@@ -95,21 +104,53 @@ const autoSyncNote = computed(() => {
   return "";
 });
 
-const overview = ref<OfficialSyncOverview | null>(null);
-watch(
-  isOfficial,
-  async (official) => {
+const overview = ref<OfficialSyncOverview | null>(
+  isOfficial.value &&
+    officialOverviewCache.value?.spaceId === props.status.config?.spaceId
+    ? officialOverviewCache.value
+    : null
+);
+const overviewRefreshing = ref(false);
+let overviewEpoch = 0;
+let unmounted = false;
+async function loadOfficialOverview() {
+  if (!isOfficial.value) {
     overview.value = null;
-    if (!official) return;
-    const result = await props.request({ operation: "official-overview" });
-    if (result?.kind === "official-overview") overview.value = result.overview;
+    overviewRefreshing.value = false;
+    return;
+  }
+  const current = ++overviewEpoch;
+  overviewRefreshing.value = true;
+  try {
+    const result = await props.readRequest({ operation: "official-overview" });
+    if (unmounted || current !== overviewEpoch) return;
+    if (result.kind === "official-overview") {
+      officialOverviewCache.value = result.overview;
+      overview.value = result.overview;
+    }
+  } catch {
+    /* Keep the cached or last-synced device list when background overview refresh fails. */
+  } finally {
+    if (!unmounted && current === overviewEpoch)
+      overviewRefreshing.value = false;
+  }
+}
+watch(
+  () => [isOfficial.value, props.status.config?.spaceId ?? ""] as const,
+  ([official, spaceId]) => {
+    overview.value =
+      official && officialOverviewCache.value?.spaceId === spaceId
+        ? officialOverviewCache.value
+        : null;
+    void loadOfficialOverview();
   },
   { flush: "post" }
 );
-onMounted(async () => {
-  if (!isOfficial.value) return;
-  const result = await props.request({ operation: "official-overview" });
-  if (result?.kind === "official-overview") overview.value = result.overview;
+onMounted(() => {
+  void loadOfficialOverview();
+});
+onBeforeUnmount(() => {
+  unmounted = true;
 });
 const devices = computed(() => {
   const { config, deviceId } = props.status;
@@ -175,7 +216,10 @@ async function removeDevice(device: { id: string; name: string }) {
     operation: "official-revoke-device",
     deviceId: device.id
   });
-  if (result?.kind === "official-overview") overview.value = result.overview;
+  if (result?.kind === "official-overview") {
+    officialOverviewCache.value = result.overview;
+    overview.value = result.overview;
+  }
 }
 
 const code = ref("");
@@ -187,6 +231,7 @@ async function showCode() {
   const result = await props.request({ operation: "code" });
   if (result?.kind !== "code") return;
   try {
+    const { default: QRCode } = await import("qrcode/lib/browser.js");
     code.value = await QRCode.toDataURL(result.code, {
       width: 256,
       margin: 2,
@@ -285,7 +330,18 @@ async function overwrite(side: "cloud" | "local") {
   </section>
 
   <section class="sync-card">
-    <h3>{{ t("devicesTitle") }}</h3>
+    <div class="sync-card-heading">
+      <h3>{{ t("devicesTitle") }}</h3>
+      <span
+        v-if="overviewRefreshing"
+        class="sync-refreshing"
+        role="status"
+        aria-live="polite"
+      >
+        <AppIcon name="refresh" :size="13" class="sync-spin" />
+        {{ t("refreshingList") }}
+      </span>
+    </div>
     <div class="sync-row">
       <span class="sync-dot is-online" aria-hidden="true" />
       <div class="sync-row-text">
@@ -352,6 +408,7 @@ async function overwrite(side: "cloud" | "local") {
 
   <SyncContentPanel
     :items="items"
+    :refreshing="refreshing"
     @toggle="(keys, included) => emit('toggle', keys, included)"
   />
 

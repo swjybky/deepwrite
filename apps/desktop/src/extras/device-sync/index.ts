@@ -418,9 +418,9 @@ export function createDesktopDeviceSync(
     })
     .catch(() => undefined);
   const baseStatus = service.status.bind(service);
-  service.status = async () => {
-    const st = await baseStatus();
-    await readAutoSync();
+  service.status = async (statusOptions) => {
+    const st = await baseStatus(statusOptions);
+    if (!statusOptions?.cached) await readAutoSync();
     ensureOfficialState(st);
     return {
       ...st,

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { SyncStatus } from "@deepwrite/contracts/renderer";
+import AppIcon from "../../components/AppIcon.vue";
 import { uiConfirm } from "../../ui-confirm";
 import { deviceSyncT } from "./messages";
 import { syncItemTitle, syncKindLabel, syncTime } from "./presentation";
@@ -7,7 +8,7 @@ import { syncItemTitle, syncKindLabel, syncTime } from "./presentation";
 type Version = SyncStatus["history"][number];
 
 const t = deviceSyncT;
-defineProps<{ history: Version[]; pending: boolean }>();
+defineProps<{ history: Version[]; pending: boolean; refreshing?: boolean }>();
 const emit = defineEmits<{ restore: [id: string] }>();
 
 function describe(version: Version): string {
@@ -37,7 +38,18 @@ async function restore(version: Version) {
 
 <template>
   <section class="sync-card">
-    <h3>{{ t("recordsTitle") }}</h3>
+    <div class="sync-card-heading">
+      <h3>{{ t("recordsTitle") }}</h3>
+      <span
+        v-if="refreshing"
+        class="sync-refreshing"
+        role="status"
+        aria-live="polite"
+      >
+        <AppIcon name="refresh" :size="13" class="sync-spin" />
+        {{ t("refreshingList") }}
+      </span>
+    </div>
     <p v-if="!history.length">{{ t("recordsEmpty") }}</p>
     <div v-for="version in history" :key="version.id" class="sync-row">
       <div class="sync-row-text">

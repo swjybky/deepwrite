@@ -23,9 +23,13 @@ import type { SyncCandidate } from "./plan-item";
 export async function readSyncStatus(
   options: SyncServiceOptions,
   metadata: SyncMetadata,
-  progress: SyncProgress
+  progress: SyncProgress,
+  readOptions?: { scanWorkspace?: boolean }
 ): Promise<SyncStatus> {
-  const local = await options.workspace.list();
+  const scanWorkspace = readOptions?.scanWorkspace !== false;
+  const local = scanWorkspace
+    ? await options.workspace.list()
+    : { items: [], issues: [] };
   const known = await options.local.state();
   const localByKey = new Map(local.items.map((item) => [syncKey(item), item]));
   const cloud = indexSyncCandidates(metadata.devices);
@@ -37,13 +41,18 @@ export async function readSyncStatus(
   ]);
   const items: SyncStatus["items"] = [];
   for (const key of keys) {
-    const item = localByKey.get(key) ?? null;
     const baseline = metadata.baselines[key];
+    // Without a workspace scan, assume each synced item matches its last baseline until the background scan finishes.
+    const item = scanWorkspace
+      ? (localByKey.get(key) ?? null)
+      : (baseline?.item ?? null);
     const entries = cloud.get(key) ?? [];
     const remote = entries.map((entry) => entry.revision);
     const identity = item ?? baseline?.item ?? remote[0];
     if (!identity) continue;
-    const dirty = !sameSyncContent(baseline?.item ?? null, item);
+    const dirty = scanWorkspace
+      ? !sameSyncContent(baseline?.item ?? null, item)
+      : false;
     const remoteDirty = hasRemoteSyncChange(baseline, remote);
     if (!item && !dirty && !remoteDirty) continue;
     const source = remoteDirty

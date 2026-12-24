@@ -15,6 +15,15 @@ import { deepwriteApi } from "../../api/deepwrite";
 
 const t = deviceSyncT;
 
+export type SyncRefreshPhase = "idle" | "local" | "cloud";
+
+/** Reuse the latest status across page visits so reopening renders immediately. */
+let cachedStatus: SyncStatus | null = null;
+
+export function clearDeviceSyncCache(): void {
+  cachedStatus = null;
+}
+
 /** Ways out that only change what this device looks at, never a work. */
 const SETTLING_EXITS = ["skip", "ignore-device", "update-app"];
 
@@ -40,14 +49,16 @@ export function useDeviceSync(
   changed: () => Promise<void>,
   prepareSync: () => Promise<boolean>
 ) {
-  const status = ref<SyncStatus | null>(null);
+  const status = ref<SyncStatus | null>(cachedStatus);
   const pending = ref(false);
   /** The request running now; commands and checks show their progress. */
   const active = ref<SyncRequest | null>(null);
-  const initialLoading = ref(true);
+  const initialLoading = ref(!cachedStatus);
+  const refreshPhase = ref<SyncRefreshPhase>("idle");
   let timer: ReturnType<typeof setInterval> | undefined;
   let disposed = false;
   let epoch = 0;
+  let refreshToken = 0;
   let settled: Promise<void> = Promise.resolve();
   let polling = false;
   const request = async (input: SyncRequest): Promise<SyncResponse> => {
@@ -59,8 +70,10 @@ export function useDeviceSync(
     const parsed = syncRequestSchema.safeParse(input);
     if (!parsed.success) throw new Error(t("validConnectionRequired"));
     const result = await api.request(parsed.data);
-    if (!disposed && started === epoch && result.kind === "status")
-      status.value = result.status;
+    if (result.kind === "status" && started === epoch) {
+      cachedStatus = result.status;
+      if (!disposed) status.value = result.status;
+    }
     return result;
   };
   async function restoreScope(error: unknown) {
@@ -101,6 +114,8 @@ export function useDeviceSync(
     const command = input.operation === "run" ? input.command : null;
     const works = touchesWorks(input);
     let finish: () => void = () => {};
+    refreshToken++;
+    refreshPhase.value = "idle";
     pending.value = true;
     settled = new Promise<void>((resolve) => {
       finish = () => resolve();
@@ -146,16 +161,50 @@ export function useDeviceSync(
         });
     }
   };
+  async function refreshInBackground(
+    options: { skipLocalScan?: boolean } = {}
+  ): Promise<void> {
+    if (disposed || pending.value) return;
+    const token = ++refreshToken;
+    const startedEpoch = epoch;
+    const isCurrent = () =>
+      !disposed &&
+      token === refreshToken &&
+      startedEpoch === epoch &&
+      !pending.value;
+    try {
+      let current = status.value;
+      if (!options.skipLocalScan) {
+        refreshPhase.value = "local";
+        const fresh = await request({ operation: "status" });
+        if (!isCurrent()) return;
+        if (fresh.kind === "status") current = fresh.status;
+      }
+      if (!current?.config?.spaceId || !isCurrent()) return;
+      refreshPhase.value = "cloud";
+      await request({ operation: "check" });
+    } catch (error) {
+      if (isCurrent()) {
+        uiMessage.error(formatError(error, t("syncIncompleteRetry")));
+        void request({ operation: "status" }).catch(() => {
+          /* Preserve the last known state after a failed refresh. */
+        });
+      }
+    } finally {
+      if (!disposed && token === refreshToken) refreshPhase.value = "idle";
+    }
+  }
   async function loadInitialStatus(): Promise<void> {
+    if (status.value) {
+      initialLoading.value = false;
+      void refreshInBackground();
+      return;
+    }
     initialLoading.value = true;
     try {
-      const result = await request({ operation: "status" });
-      if (
-        !disposed &&
-        result.kind === "status" &&
-        result.status.config?.spaceId
-      )
-        void run({ operation: "check" });
+      const result = await request({ operation: "status", cached: true });
+      if (!disposed) initialLoading.value = false;
+      if (!disposed && result.kind === "status") void refreshInBackground();
     } catch (error) {
       if (!disposed) uiMessage.error(formatError(error, t("readStatusFailed")));
     } finally {
@@ -200,7 +249,9 @@ export function useDeviceSync(
     pending,
     active,
     initialLoading,
+    refreshPhase,
     loadInitialStatus,
+    refreshInBackground,
     run,
     request,
     scope: { items: scope.items, toggle: scope.toggle }

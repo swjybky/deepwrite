@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { SyncKind, SyncStatus } from "@deepwrite/contracts/renderer";
+import AppIcon from "../../components/AppIcon.vue";
 import { createScopedTranslator } from "../../i18n";
 import { deviceSyncT } from "./messages";
 import SyncContentGroup from "./SyncContentGroup.vue";
 
 const extrasT = createScopedTranslator("extras");
 const t = deviceSyncT;
-const props = defineProps<{ items: SyncStatus["items"] }>();
+const props = defineProps<{
+  items: SyncStatus["items"];
+  refreshing?: boolean;
+}>();
 defineEmits<{ toggle: [keys: string[], included: boolean] }>();
 
 const groups = computed(() => {
@@ -36,7 +40,18 @@ const groups = computed(() => {
 
 <template>
   <section class="sync-card">
-    <h3>{{ t("contentTitle") }}</h3>
+    <div class="sync-card-heading">
+      <h3>{{ t("contentTitle") }}</h3>
+      <span
+        v-if="refreshing"
+        class="sync-refreshing"
+        role="status"
+        aria-live="polite"
+      >
+        <AppIcon name="refresh" :size="13" class="sync-spin" />
+        {{ t("refreshingList") }}
+      </span>
+    </div>
     <SyncContentGroup
       v-for="group in groups"
       :key="group.id"

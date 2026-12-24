@@ -76,6 +76,34 @@
 .sync-card.sync-hero {
   gap: 6px;
 }
+.sync-card-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.sync-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.sync-refreshing {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-tertiary);
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+.sync-spin {
+  animation: sync-spin 1.1s linear infinite;
+}
+@keyframes sync-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .sync-hero .sync-actions {
   margin-top: 14px;
 }
@@ -487,5 +515,8 @@
   .sync-track i,
   .sync-content-chevron {
     transition: none;
+  }
+  .sync-spin {
+    animation: none;
   }
 }
