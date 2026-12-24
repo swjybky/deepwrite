@@ -21,9 +21,9 @@ export default {
   feedback: "反馈",
   openSettings: "打开设置",
   close: "关闭",
-  forFeedbackOrEarlyAccessToNewVersionsAdd:
-    "如果你有任何反馈，或者想体验最新版本，请添加作者微信并加入交流群。",
-  weChatID: "微信号",
+  forFeedbackOrEarlyAccessToNewVersionsJoin:
+    "如果你有任何反馈，或者想体验最新版本，请加入 QQ 交流群。",
+  qqGroupId: "QQ 群号",
   gotIt: "我知道了",
   signIn: "登录",
   signOut: "退出登录",

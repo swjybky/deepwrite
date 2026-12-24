@@ -21,9 +21,9 @@ export default {
   feedback: "Feedback",
   openSettings: "Open settings",
   close: "Close",
-  forFeedbackOrEarlyAccessToNewVersionsAdd:
-    "For feedback or early access to new versions, add the author on WeChat and join the discussion group.",
-  weChatID: "WeChat ID",
+  forFeedbackOrEarlyAccessToNewVersionsJoin:
+    "For feedback or early access to new versions, join the QQ discussion group.",
+  qqGroupId: "QQ Group ID",
   gotIt: "Got it",
   signIn: "Sign in",
   signOut: "Sign out",

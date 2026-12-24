@@ -356,11 +356,11 @@ onBeforeUnmount(() => {
 
         <div class="dialog-content">
           <p class="dialog-description contact-author-description">
-            {{ t("forFeedbackOrEarlyAccessToNewVersionsAdd") }}
+            {{ t("forFeedbackOrEarlyAccessToNewVersionsJoin") }}
           </p>
           <div class="author-contact-card">
-            <span>{{ t("weChatID") }}</span>
-            <strong>deepseekwrite</strong>
+            <span>{{ t("qqGroupId") }}</span>
+            <strong>630947471</strong>
           </div>
           <div class="dialog-actions">
             <button
