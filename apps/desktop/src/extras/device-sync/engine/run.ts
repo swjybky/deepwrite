@@ -58,6 +58,14 @@ type Plan = Pick<
   ReturnType<typeof planSyncItem>,
   "item" | "clocks" | "candidates"
 >;
+type Resolution = Pick<
+  Extract<SyncCommand, { kind: "resolve" }>,
+  "key" | "exit"
+>;
+type RunAllCommand = Exclude<
+  SyncCommand,
+  { kind: "resolve" } | { kind: "resolve-all" }
+>;
 type Direction = "both" | "pull" | "push";
 interface ItemMode {
   direction: Direction;
@@ -179,13 +187,19 @@ class SyncRun {
 
   async execute(command: SyncCommand, force: boolean): Promise<void> {
     await this.options.metadata.write(this.metadata);
-    const target = command.kind === "resolve" ? command.key : null;
     const started = this.metadata;
-    this.carryIssues(target);
     try {
-      if (command.kind === "resolve") await this.resolve(command);
-      else await this.runAll(command, force);
-      if (command.kind !== "pull") await this.dropGoneReferences(target);
+      if (command.kind === "resolve" || command.kind === "resolve-all") {
+        const items = command.kind === "resolve" ? [command] : command.items;
+        const targets = new Set(items.map(({ key }) => key));
+        this.carryIssues(targets);
+        await this.resolve(items);
+        await this.dropGoneReferences(targets);
+      } else {
+        this.carryIssues(null);
+        await this.runAll(command, force);
+        if (command.kind !== "pull") await this.dropGoneReferences(null);
+      }
       await this.publish();
     } catch (error) {
       // What arrived before the run stopped is known; only its upload is left. Written once, not per work: the
@@ -197,17 +211,17 @@ class SyncRun {
   }
 
   /** Problems this run does not look at stay as they are. */
-  private carryIssues(target: string | null): void {
+  private carryIssues(targets: ReadonlySet<string> | null): void {
     const { issues } = this.state;
-    if (target !== null)
+    if (targets)
       issues.push(
         ...this.metadata.pendingIssues.filter(
-          (issue) => issue.reason !== "first-sync" && issue.key !== target
+          (issue) => issue.reason !== "first-sync" && !targets.has(issue.key)
         )
       );
     for (const entry of this.snapshot.issues)
       if (
-        entry.key !== target &&
+        !targets?.has(entry.key) &&
         !this.excluded(entry.key) &&
         !issues.some((issue) => issue.key === entry.key)
       )
@@ -258,10 +272,7 @@ class SyncRun {
     };
   }
 
-  private async runAll(
-    command: Exclude<SyncCommand, { kind: "resolve" }>,
-    force: boolean
-  ): Promise<void> {
+  private async runAll(command: RunAllCommand, force: boolean): Promise<void> {
     const deletes = (key: string) =>
       this.cloud.get(key)?.some((entry) => !entry.revision.files) === true;
     // Create dependencies first; delete referring works and groups before libraries.
@@ -333,10 +344,7 @@ class SyncRun {
     }
   }
 
-  private modeFor(
-    command: Exclude<SyncCommand, { kind: "resolve" }>,
-    key: string
-  ): ItemMode | null {
+  private modeFor(command: RunAllCommand, key: string): ItemMode | null {
     const { upload, download } = this.changes(key);
     const hasLocal = this.local.has(key);
     switch (command.kind) {
@@ -385,11 +393,19 @@ class SyncRun {
     );
   }
 
-  private async resolve(
-    command: Extract<SyncCommand, { kind: "resolve" }>
-  ): Promise<void> {
-    const { key, exit } = command;
-    this.total = 1;
+  private async resolve(items: Resolution[]): Promise<void> {
+    this.total = items.length;
+    // A work brings its libraries along, so their own choices have to be applied before it.
+    const ordered = [...items].sort(
+      (a, b) => syncDependencyOrder(a.key) - syncDependencyOrder(b.key)
+    );
+    if (ordered.length > 1)
+      await this.prefetch(
+        ordered.map(({ key }) => ({ key, mode: { direction: "both" } }))
+      );
+    for (const item of ordered) await this.leave(item);
+  }
+  private async leave({ key, exit }: Resolution): Promise<void> {
     switch (exit.kind) {
       case "use-local":
         return this.item(key, { direction: "both", choice: { use: "local" } });
@@ -955,13 +971,15 @@ class SyncRun {
       await this.rewrite(id, item, withoutSyncReferences(item, [key]));
     }
   }
-  private async dropGoneReferences(target: string | null): Promise<void> {
+  private async dropGoneReferences(
+    targets: ReadonlySet<string> | null
+  ): Promise<void> {
     for (const [id, item] of [...this.local]) {
       if (this.excluded(id) || !this.available(id) || isAgentSyncKey(id))
         continue;
       const gone = syncDependencies(item).filter(
         (entry) =>
-          (target === null || entry === target) &&
+          (!targets || targets.has(entry)) &&
           this.dependencyState(entry) === "gone"
       );
       const { upload, download } = this.changes(id);

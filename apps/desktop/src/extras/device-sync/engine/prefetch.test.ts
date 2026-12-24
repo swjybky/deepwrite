@@ -61,3 +61,31 @@ it("still syncs work by work when fetching them together fails", async () => {
   expect(status.issues).toEqual([]);
   expect(phone.workspace.size).toBe(3);
 });
+
+it("asks for the cloud side of all conflicts at once when they are settled together", async () => {
+  const { source, phone } = await uploaded();
+  await phone.service.run({ kind: "sync" });
+  for (const [client, body] of [
+    [source, "电脑改的\n"],
+    [phone, "手机改的\n"]
+  ] as const)
+    for (const work of works)
+      client.workspace.set(syncKey(work), {
+        ...work,
+        files: { ...work.files, "draft.md": body }
+      });
+  await source.service.run({ kind: "sync" });
+  const { problems } = await phone.service.run({ kind: "sync" });
+  expect(problems).toHaveLength(3);
+  prefetch.mockClear();
+  const status = await phone.service.run({
+    kind: "resolve-all",
+    items: problems.map(({ key, versions }) => ({
+      key,
+      exit: { kind: "use-version", deviceId: versions[0]!.deviceId }
+    }))
+  });
+  expect(status.problems).toEqual([]);
+  expect(prefetch).toHaveBeenCalledTimes(1);
+  expect(prefetch.mock.calls[0]![1]).toHaveLength(3);
+});
