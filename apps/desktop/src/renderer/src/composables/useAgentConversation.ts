@@ -60,7 +60,16 @@ export function useAgentConversation(
       ctx.conversationError.value = message;
     }
   });
-  const writeApproval = createWriteApprovalWatcher(ctx);
+  const writeApproval = createWriteApprovalWatcher({
+    messages: ctx.messages,
+    userInput: ctx.userInput,
+    approvalMode: ctx.approvalMode,
+    saveGraph: async (card) => {
+      const { saveGraphCard } =
+        await import("./agent-conversation/graph-approval");
+      await saveGraphCard(card);
+    }
+  });
   ctx.isBusy = computed(
     () =>
       ctx.pendingAttemptId.value !== null ||
@@ -195,7 +204,11 @@ export function useAgentConversation(
     officialAgentQueueStatus: ctx.officialAgentQueueStatus,
     officialAgentErrorAction: ctx.officialAgentErrorAction,
     stopping: ctx.stopping,
-    pendingUserInput: ctx.userInput.request,
+    pendingUserInput: computed(() =>
+      writeApproval.handledAutomatically.value
+        ? null
+        : ctx.userInput.request.value
+    ),
     submittingUserInput: ctx.userInput.submitting,
     writeApprovalItems: writeApproval.items,
     writeApprovalSubmitFailed: writeApproval.submitFailed,
@@ -210,6 +223,8 @@ export function useAgentConversation(
     followUps: ctx.followUps,
     acceptsRunEvent: ctx.acceptsRunEvent,
     approvalModeForRun: ctx.approvalModeForRun,
+    runPausesForReview: ctx.runPausesForReview,
+    adoptAutomaticApproval: ctx.adoptAutomaticApproval,
     markToolConflict: ctx.markToolConflict,
     getEditProposal: ctx.getEditProposal,
     listEditProposals: ctx.listEditProposals,

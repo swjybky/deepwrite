@@ -242,6 +242,10 @@ export interface AgentConversationController extends Pick<
     sessionId: string,
     runId: string
   ): AgentApprovalMode | undefined;
+  /** True when Core pauses this run until its proposals are settled. */
+  runPausesForReview(sessionId: string, runId: string): boolean;
+  /** Moves the current run's waiting cards to automatic saving. */
+  adoptAutomaticApproval(): { sessionId: string; runId: string } | undefined;
   markToolConflict(runId: string, toolCallId: string, summary: string): void;
   getEditProposal(
     runId: string,

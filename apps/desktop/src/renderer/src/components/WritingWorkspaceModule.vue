@@ -129,7 +129,8 @@ const officialAgentPicker = useOfficialAgentPicker(
 provide(OFFICIAL_AGENT_PICKER_CONTEXT, officialAgentPicker);
 const writeback = useAntigravityWriteback(
   writingWorkId,
-  () => props.conversationController.sessionId.value
+  () => props.conversationController.sessionId.value,
+  () => props.conversationController.approvalMode.value === "auto-approve"
 );
 
 provideBookImageContext(() => {

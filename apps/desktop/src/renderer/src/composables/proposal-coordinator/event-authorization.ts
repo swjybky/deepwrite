@@ -162,12 +162,14 @@ export function resolveProposalApprovalMode(
   conversation: AgentConversationController,
   event: { payload: { sessionId: string; runId: string } }
 ): AgentApprovalMode {
+  // The captured mode only covers a run the conversation no longer knows: the
+  // user may have switched modes while the proposal was loading.
   return (
-    authorizedEvents.get(event)?.approvalMode ??
     conversation.approvalModeForRun?.(
       event.payload.sessionId,
       event.payload.runId
     ) ??
+    authorizedEvents.get(event)?.approvalMode ??
     "request-approval"
   );
 }

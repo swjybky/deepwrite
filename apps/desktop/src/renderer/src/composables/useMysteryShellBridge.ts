@@ -66,7 +66,7 @@ export function useMysteryShellBridge(options: MysteryShellBridgeOptions) {
   });
   const mutationPending = ref(false);
   onScopeDispose(
-    registerWriteApprovalSource((request) => {
+    registerWriteApprovalSource((request, automatic) => {
       const toolCallIds = new Set(request.writeApproval.toolCallIds);
       return Object.values(store.proposalsByBookId)
         .flat()
@@ -83,7 +83,9 @@ export function useMysteryShellBridge(options: MysteryShellBridgeOptions) {
               ? "saved"
               : item.status === "rejected"
                 ? "rejected"
-                : "waiting",
+                : automatic && item.errorMessage
+                  ? "failed"
+                  : "waiting",
           result: {
             title: clipWriteApprovalTitle(item.summary),
             toolCallIds: [item.toolCallId]
@@ -188,6 +190,34 @@ export function useMysteryShellBridge(options: MysteryShellBridgeOptions) {
     );
   }
 
+  /** Saves what the run still has waiting, oldest first. */
+  async function adoptAutomaticApproval(run: {
+    sessionId: string;
+    runId: string;
+  }): Promise<void> {
+    const waiting = Object.values(store.proposalsByBookId)
+      .flat()
+      .filter(
+        (item) =>
+          item.sessionId === run.sessionId &&
+          item.runId === run.runId &&
+          item.status === "pending" &&
+          !item.errorMessage
+      )
+      .reverse();
+    for (const { bookId, id } of waiting) {
+      const port = mysteryWorkspaceNavigation.value;
+      try {
+        if (port?.bookId() === bookId && port.acceptProposal)
+          await port.acceptProposal(id);
+        else await store.applyProposal(bookId, id);
+      } catch (error: unknown) {
+        // The card keeps the error; the remaining cards are still saved.
+        options.notifications.error(formatError(error, "Apply failed"));
+      }
+    }
+  }
+
   async function sendExternalMysteryMessage(): Promise<void> {
     const port = mysteryWorkspaceNavigation.value;
     if (port && port.bookId() === activeBookId.value) await port.send();
@@ -240,6 +270,7 @@ export function useMysteryShellBridge(options: MysteryShellBridgeOptions) {
   }
 
   return {
+    adoptAutomaticApproval,
     books,
     diagnostics,
     activeBookId,

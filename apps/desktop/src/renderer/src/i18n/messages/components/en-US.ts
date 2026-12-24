@@ -22,7 +22,7 @@ import agentTeamSubagentCard from "./agentTeamSubagentCard/en-US";
 import agentTeamSubagentEditor from "./agentTeamSubagentEditor/en-US";
 import agentTeamSubagentSection from "./agentTeamSubagentSection/en-US";
 import agentUserInputCard from "./agentUserInputCard/en-US";
-import agentWriteApprovalCard from "./agentWriteApprovalCard/en-US";
+import writeApprovalBar from "./writeApprovalBar/en-US";
 import appearanceFontDeleteDialog from "./appearanceFontDeleteDialog/en-US";
 import appearanceFontSettings from "./appearanceFontSettings/en-US";
 import appearanceThemeSettings from "./appearanceThemeSettings/en-US";
@@ -193,7 +193,7 @@ export default {
   agentTeamSubagentEditor,
   agentTeamSubagentSection,
   agentUserInputCard,
-  agentWriteApprovalCard,
+  writeApprovalBar,
   appearanceFontDeleteDialog,
   appearanceFontSettings,
   appearanceThemeSettings,

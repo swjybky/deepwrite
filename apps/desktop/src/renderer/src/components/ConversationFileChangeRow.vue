@@ -3,7 +3,8 @@ import { computed, ref, useId, watch } from "vue";
 import type { LongWorkspaceIndexSnapshot } from "@deepwrite/contracts";
 import { createScopedTranslator, t as translate } from "../i18n";
 import { useConversationDisclosure } from "../composables/conversationDisclosureState";
-import type { AgentEditProposal, ChatMessage } from "../types/conversation";
+import type { ChatMessage } from "../types/conversation";
+import type { LongProposalCreations } from "../utils/longProposalChangePresentation";
 import type { FileChangeRow } from "./conversationFileChanges";
 import type { ApprovalCardItem } from "./conversationToolPresentation";
 import {
@@ -29,7 +30,7 @@ const props = defineProps<{
   messageStatus: ChatMessage["status"];
   allowLiveEditReview: boolean;
   longWorkspaceIndex: LongWorkspaceIndexSnapshot | null;
-  peerProposals?: readonly AgentEditProposal[];
+  creations?: LongProposalCreations;
 }>();
 
 const emit = defineEmits<{
@@ -242,7 +243,7 @@ function locate(): void {
         :allow-live-edit-review="allowLiveEditReview"
         :discardable="current.canDiscard"
         :remote-device="current.remoteDevice"
-        :peer-proposals="peerProposals ?? []"
+        :creations="creations ?? []"
         @review="emit('reviewEdit', $event)"
         @locate="emit('locateEditProposal', $event)"
         @discard="emit('discardEditProposal', $event)"

@@ -128,6 +128,11 @@ export function bindConversationOperations(
     ctx
   );
   ctx.approvalModeForRun = approvals.approvalModeForRun.bind(undefined, ctx);
+  ctx.runPausesForReview = approvals.runPausesForReview.bind(undefined, ctx);
+  ctx.adoptAutomaticApproval = approvals.adoptAutomaticApproval.bind(
+    undefined,
+    ctx
+  );
   ctx.markToolConflict = approvals.markToolConflict.bind(undefined, ctx);
   ctx.messageForEditProposal = approvals.messageForEditProposal.bind(
     undefined,

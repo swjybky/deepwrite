@@ -107,6 +107,12 @@
   background: var(--success);
 }
 
+.file-change-batch {
+  justify-content: flex-end;
+  padding: 8px 14px;
+  border-top: 1px solid var(--theme-line-soft);
+}
+
 .file-change-list {
   border-top: 1px solid var(--theme-line-soft);
 }

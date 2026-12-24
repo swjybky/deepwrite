@@ -36,7 +36,7 @@ export default {
   thisItemIsReadyAndIsEnteringTheAutosave:
     "This item is ready and is entering the autosave queue. The agent is still running.",
   thisItemIsReadyForReviewTheAgentIs:
-    "This item is ready for review. The agent is still running.",
+    "The agent continues once this step's changes are handled.",
   autosaveFailedYouCanRetryOrRejectNowThe:
     "Autosave failed. You can retry or reject now. The agent is still running.",
   thisItemIsReadyAndHasBeenAddedTo:

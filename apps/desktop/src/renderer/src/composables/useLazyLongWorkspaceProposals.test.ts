@@ -57,6 +57,7 @@ function harness() {
           delete next[bookId];
           queues.value = next;
         }),
+        adoptAutomaticApproval: vi.fn(async () => undefined),
         quarantineSession: vi.fn((bookId, sessionId) => {
           queues.value = {
             ...queues.value,

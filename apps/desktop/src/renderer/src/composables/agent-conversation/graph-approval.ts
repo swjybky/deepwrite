@@ -3,7 +3,9 @@ import {
   type WorkGraphsApi
 } from "@deepwrite/contracts/renderer";
 import { isRecord, jsonClone } from "@deepwrite/shared";
+import { deepwriteApi } from "../../api/deepwrite";
 import { getErrorDetail } from "../../i18n/errors";
+import { useWorkGraphStore } from "../../stores/workGraphStore";
 import type { GraphApproval } from "../../types/conversation";
 
 export function isGraphConflictError(error: unknown): boolean {
@@ -89,4 +91,10 @@ export async function settleGraphApproval(
   }
   card.state = "saved";
   return "saved";
+}
+
+/** Automatic saving accepts a card without its buttons. */
+export async function saveGraphCard(card: GraphApproval): Promise<void> {
+  await useWorkGraphStore().flushSave();
+  await settleGraphApproval(card, true, deepwriteApi()!.workGraphs);
 }

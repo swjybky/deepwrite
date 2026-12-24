@@ -14,6 +14,10 @@ const t = createScopedTranslator("workspace.queue");
 
 interface ProposalQueueOptions {
   apply(queued: QueuedAgentEdit): Promise<void>;
+  /** Neighbouring edits of one run that may be saved together. */
+  joinsBatch?(proposal: AgentEditProposal): boolean;
+  /** Accepts the whole group, or leaves it for `apply` to save one by one. */
+  applyBatch?(group: readonly QueuedAgentEdit[]): Promise<void>;
   priority(
     conversation: AgentConversationController,
     runId: string,
@@ -223,6 +227,44 @@ export function createProposalQueue(options: ProposalQueueOptions) {
     return true;
   }
 
+  function markAccepting(queued: QueuedAgentEdit): void {
+    const status = queued.conversation.getEditProposal(
+      queued.runId,
+      queued.proposalId
+    )?.status;
+    if (status !== "pending" && status !== "error") return;
+    queued.conversation.updateEditProposal(queued.runId, queued.proposalId, {
+      status: "accepting",
+      decisionToken: queued.decisionToken,
+      statusMessage: queued.automatic
+        ? t("addedToTheAutomaticSaveQueue")
+        : t("approvedWaitingForThisProjectSSaveQueue")
+    });
+  }
+
+  /** The unbroken run of joinable edits at the head of the remaining queue. */
+  function leadingBatch(
+    entries: readonly (readonly [string, QueuedAgentEdit])[]
+  ): QueuedAgentEdit[] {
+    const group: QueuedAgentEdit[] = [];
+    for (const [key, queued] of entries) {
+      const current = queued.conversation.getEditProposal(
+        queued.runId,
+        queued.proposalId
+      );
+      if (
+        queuedAgentEdits.get(key) !== queued ||
+        queued.conversation !== entries[0]![1].conversation ||
+        queued.runId !== entries[0]![1].runId ||
+        !isValidReservation(queued, current) ||
+        !options.joinsBatch?.(current)
+      )
+        break;
+      group.push(queued);
+    }
+    return group;
+  }
+
   async function drainWorkspace(workspaceId: string): Promise<void> {
     const entries = [...queuedAgentEdits.entries()]
       .filter(
@@ -249,30 +291,30 @@ export function createProposalQueue(options: ProposalQueueOptions) {
         );
       });
     let terminalStateChanged = false;
+    let batchedUntil = 0;
 
-    for (const [key, queued] of entries) {
+    for (const [index, [key, queued]] of entries.entries()) {
+      if (queuedAgentEdits.get(key) !== queued) continue;
+      if (index >= batchedUntil && options.applyBatch) {
+        const group = leadingBatch(entries.slice(index));
+        batchedUntil = index + group.length;
+        if (group.length > 1) {
+          group.forEach(markAccepting);
+          await options.applyBatch(group);
+        }
+      }
       if (queuedAgentEdits.get(key) !== queued) continue;
       const current = queued.conversation.getEditProposal(
         queued.runId,
         queued.proposalId
       );
+      const savedTogether = current?.status === "accepted";
       if (!isValidReservation(queued, current)) {
+        if (savedTogether) terminalStateChanged = true;
         deleteQueuedEdit(key);
         continue;
       }
-      if (current.status === "pending" || current.status === "error") {
-        queued.conversation.updateEditProposal(
-          queued.runId,
-          queued.proposalId,
-          {
-            status: "accepting",
-            decisionToken: queued.decisionToken,
-            statusMessage: queued.automatic
-              ? t("addedToTheAutomaticSaveQueue")
-              : t("approvedWaitingForThisProjectSSaveQueue")
-          }
-        );
-      }
+      markAccepting(queued);
       if (queuedAgentEdits.get(key) !== queued) continue;
 
       try {

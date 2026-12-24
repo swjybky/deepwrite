@@ -4,8 +4,13 @@ import type { LongWorkspaceIndexSnapshot } from "@deepwrite/contracts";
 import { createScopedTranslator, t as translate } from "../i18n";
 import { useConversationDisclosure } from "../composables/conversationDisclosureState";
 import type { ChatMessage } from "../types/conversation";
+import {
+  longProposalCreations,
+  type LongProposalCreations
+} from "../utils/longProposalChangePresentation";
 import type { ApprovalCardItem } from "./conversationToolPresentation";
 import {
+  bulkReviewableProposals,
   fileChangeSummary,
   visibleFileChangeRows
 } from "./conversationFileChanges";
@@ -45,11 +50,27 @@ const showAll = useConversationDisclosure(() => "file-changes-all");
 const summary = computed(() =>
   fileChangeSummary(props.approvals, props.messageStatus)
 );
-const peerProposals = computed(() =>
-  props.approvals.flatMap((approval) =>
-    approval.type === "edit-proposal" ? [approval.proposal] : []
+const creations = computed<LongProposalCreations>((previous) =>
+  longProposalCreations(
+    props.approvals.flatMap((approval) =>
+      approval.type === "edit-proposal" ? [approval.proposal] : []
+    ),
+    previous
   )
 );
+const reviewable = computed(() =>
+  bulkReviewableProposals(
+    props.approvals,
+    props.messageStatus,
+    props.allowLiveEditReview
+  )
+);
+
+function reviewAll(decision: "accept" | "reject"): void {
+  for (const { runId, id } of reviewable.value) {
+    emit("reviewEdit", { runId, proposalId: id, decision });
+  }
+}
 const rows = computed(() =>
   visibleFileChangeRows(summary.value, showAll.value)
 );
@@ -146,7 +167,7 @@ const overall = computed<{ label: string; tone: string }>(() => {
         :message-status="messageStatus"
         :allow-live-edit-review="allowLiveEditReview"
         :long-workspace-index="longWorkspaceIndex"
-        :peer-proposals="peerProposals"
+        :creations="creations"
         @review-edit="emit('reviewEdit', $event)"
         @locate-edit-proposal="emit('locateEditProposal', $event)"
         @discard-edit-proposal="emit('discardEditProposal', $event)"
@@ -165,5 +186,24 @@ const overall = computed<{ label: string; tone: string }>(() => {
         <span>{{ t("more", { count: hiddenCount }) }}</span>
       </button>
     </div>
+    <footer
+      v-if="reviewable.length > 1"
+      class="edit-proposal-actions file-change-batch"
+    >
+      <button
+        class="edit-review-button is-reject"
+        type="button"
+        @click="reviewAll('reject')"
+      >
+        {{ translate("components.writeApprovalBar.rejectAll") }}
+      </button>
+      <button
+        class="edit-review-button is-accept"
+        type="button"
+        @click="reviewAll('accept')"
+      >
+        {{ translate("components.writeApprovalBar.acceptAll") }}
+      </button>
+    </footer>
   </section>
 </template>

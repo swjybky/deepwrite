@@ -21,7 +21,8 @@ import {
   showDiscardButton,
   showProposalReviewActions
 } from "./agentEditProposalPresentation";
-import { buildLongProposalChangePresentation } from "../utils/longProposalChangePresentation";
+import type { LongProposalCreations } from "../utils/longProposalChangePresentation";
+import { useProposalChangePresentation } from "../composables/useProposalChangePresentation";
 import LongProposalChangeDetails from "./LongProposalChangeDetails.vue";
 
 const t = createScopedTranslator("components.agentEditProposalCard");
@@ -37,13 +38,14 @@ const props = withDefaults(
     remoteDevice?: string | undefined;
     /** `row`: body of a file-change summary row, whose header shows the title. */
     variant?: "card" | "row";
-    peerProposals?: readonly AgentEditProposal[];
+    /** Entities created by this turn, which the change rows refer to. */
+    creations?: LongProposalCreations;
   }>(),
   {
     allowLiveEditReview: false,
     discardable: false,
     variant: "card",
-    peerProposals: () => []
+    creations: () => []
   }
 );
 
@@ -83,12 +85,10 @@ const longExpectedImpactSummary = computed(() =>
     ? longImpactSummary(longExpectedImpact.value, matchedWorkspaceIndex.value)
     : ""
 );
-const changePresentation = computed(() =>
-  buildLongProposalChangePresentation(
-    props.proposal,
-    matchedWorkspaceIndex.value,
-    props.peerProposals
-  )
+const changePresentation = useProposalChangePresentation(
+  () => props.proposal,
+  () => matchedWorkspaceIndex.value,
+  () => props.creations
 );
 const revisionT = createScopedTranslator("components.manualRevisions");
 const locateLabel = computed(() =>

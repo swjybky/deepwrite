@@ -14,7 +14,8 @@ type WritebackSource = "antigravity" | "official-agent";
 
 export function useAntigravityWriteback(
   workId: () => string | undefined,
-  sessionId: () => string
+  sessionId: () => string,
+  savesAutomatically: () => boolean = () => false
 ) {
   const changes = shallowRef<AntigravityMappingChange[]>([]);
   const pending = ref(false);
@@ -77,6 +78,15 @@ export function useAntigravityWriteback(
     changes.value = merged;
   }
 
+  /**
+   * Saves what a finished run changed. Copies found when a book opens may date
+   * from a manual review, so those keep waiting for the user.
+   */
+  async function refreshAfterRun(notify: boolean) {
+    await refresh(notify);
+    if (savesAutomatically()) await settle("apply");
+  }
+
   watch(
     workId,
     () => {
@@ -97,14 +107,14 @@ export function useAntigravityWriteback(
         event.payload.runtime?.provider === "official-agent") &&
       event.payload.sessionId === sessionId()
     ) {
-      void refresh(true);
+      void refreshAfterRun(true);
       return;
     }
     if (
       event.type === "officialAgent.dirtyFilesUpdated" &&
       event.payload.workId === workId()
     ) {
-      void refresh(false);
+      void refreshAfterRun(false);
     }
   });
   onScopeDispose(() => {

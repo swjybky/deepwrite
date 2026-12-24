@@ -5,6 +5,8 @@ import type { ApprovalCardItem } from "./conversationToolPresentation";
 import {
   isAwaitingAutosave,
   isStaleProposal,
+  proposalReviewDisabled,
+  showProposalReviewActions,
   proposalDiscardState
 } from "./agentEditProposalPresentation";
 import {
@@ -295,6 +297,34 @@ export function fileChangeSummary(
     counts,
     danger: rows.some((row) => row.danger)
   };
+}
+
+/**
+ * Plain reviews one decision can settle together. Conflicts, failures and
+ * edited targets keep their own card, because each needs a separate look.
+ */
+export function bulkReviewableProposals(
+  approvals: readonly ApprovalCardItem[],
+  messageStatus: ChatMessage["status"],
+  allowLiveEditReview: boolean
+): AgentEditProposal[] {
+  return approvals.flatMap((write) => {
+    if (write.type !== "edit-proposal" || write.remoteDevice) return [];
+    const { proposal } = write;
+    const view = {
+      proposal,
+      messageStatus,
+      allowLiveEditReview,
+      discardable: write.canDiscard
+    };
+    return proposal.status === "pending" &&
+      !isStaleProposal(proposal) &&
+      !isAwaitingAutosave(proposal, messageStatus) &&
+      showProposalReviewActions(view) &&
+      !proposalReviewDisabled(view, "accept")
+      ? [proposal]
+      : [];
+  });
 }
 
 /** Rows shown before “N more”; anything awaiting the user is never hidden. */

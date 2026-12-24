@@ -7,7 +7,12 @@ import type {
   AgentUserInputRequestedPayload,
   AgentWriteApprovalResponse
 } from "@deepwrite/contracts";
-import type { AgentEditProposal, ChatMessage } from "../../types/conversation";
+import type {
+  AgentApprovalMode,
+  AgentEditProposal,
+  ChatMessage,
+  GraphApproval
+} from "../../types/conversation";
 import type { AgentUserInputController } from "./user-input";
 import {
   createWriteApprovalWatcher,
@@ -50,7 +55,11 @@ function proposal(
   };
 }
 
-function setup(proposals: AgentEditProposal[], graceMs = 5_000) {
+function setup(
+  proposals: AgentEditProposal[],
+  graceMs = 5_000,
+  extra: Partial<Parameters<typeof createWriteApprovalWatcher>[0]> = {}
+) {
   const messages = ref<ChatMessage[]>([
     {
       id: "assistant",
@@ -74,7 +83,10 @@ function setup(proposals: AgentEditProposal[], graceMs = 5_000) {
     submitting: ref(false),
     submit
   } as unknown as AgentUserInputController;
-  const watcher = createWriteApprovalWatcher({ messages, userInput }, graceMs);
+  const watcher = createWriteApprovalWatcher(
+    { messages, userInput, ...extra },
+    graceMs
+  );
   const update = (id: string, patch: Partial<AgentEditProposal>) => {
     const message = messages.value[0]!;
     message.editProposals = message.editProposals!.map((item) =>
@@ -214,6 +226,79 @@ describe("write approval watcher", () => {
     expect(submit).toHaveBeenCalledTimes(2);
     watcher.stop();
   });
+});
+
+describe("switching a paused run to automatic saving", () => {
+  it("shows the pause only while a change still needs the user", async () => {
+    const approvalMode = ref<AgentApprovalMode>("request-approval");
+    const { watcher, update, submit } = setup(
+      [
+        proposal("a", "call_1", { approvalMode: "auto-approve" }),
+        proposal("b", "call_2", { approvalMode: "request-approval" })
+      ],
+      5_000,
+      { approvalMode }
+    );
+    expect(watcher.handledAutomatically.value).toBe(false);
+    approvalMode.value = "auto-approve";
+    await nextTick();
+    expect(watcher.handledAutomatically.value).toBe(false);
+    update("b", { status: "rejected" });
+    await nextTick();
+    expect(watcher.handledAutomatically.value).toBe(true);
+    expect(submit).not.toHaveBeenCalled();
+    watcher.stop();
+  });
+
+  it("goes on after a failed save and a conflict with the user's text", async () => {
+    const approvalMode = ref<AgentApprovalMode>("request-approval");
+    const { watcher, submit } = setup(
+      [
+        proposal("a", "call_1", { status: "error" }),
+        proposal("b", "call_2", {
+          staleBase: { detectedAt: "2026-11-12T00:00:00.000Z" }
+        })
+      ],
+      5_000,
+      { approvalMode }
+    );
+    expect(submit).not.toHaveBeenCalled();
+    approvalMode.value = "auto-approve";
+    await nextTick();
+    expect(submit.mock.calls[0]?.[1]?.items.map((item) => item.status)).toEqual(
+      ["failed", "conflict"]
+    );
+    watcher.stop();
+  });
+
+  it.each(["saved", "failed"] as const)(
+    "handles a waiting graph card without a click: %s",
+    async (status) => {
+      const approvalMode = ref<AgentApprovalMode>("request-approval");
+      const saveGraph = vi.fn(async (card: GraphApproval) => {
+        if (status === "failed") throw new Error("disk");
+        card.state = "saved";
+      });
+      const { watcher, submit, messages } = setup([], 5_000, {
+        approvalMode,
+        saveGraph
+      });
+      messages.value[0]!.graphApprovals = [
+        {
+          toolCallId: "call_1",
+          state: "waiting",
+          details: { kind: "work-graph-patch-proposal", title: "Cast" }
+        } as GraphApproval
+      ];
+      await nextTick();
+      expect(saveGraph).not.toHaveBeenCalled();
+      approvalMode.value = "auto-approve";
+      await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce());
+      expect(saveGraph).toHaveBeenCalledOnce();
+      expect(submit.mock.calls[0]?.[1]?.items[0]?.status).toBe(status);
+      watcher.stop();
+    }
+  );
 });
 
 describe("work graph approvals", () => {

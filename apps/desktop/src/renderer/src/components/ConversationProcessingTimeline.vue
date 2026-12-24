@@ -6,6 +6,10 @@ import type { LongWorkspaceIndexSnapshot } from "@deepwrite/contracts";
 import type { LongWorkspaceProposalItem } from "../composables/useLongWorkspaceProposals";
 import type { ChatMessage } from "../types/conversation";
 import {
+  longProposalCreations,
+  type LongProposalCreations
+} from "../utils/longProposalChangePresentation";
+import {
   conversationTimelineBlocks,
   type ConversationTimelineBlock
 } from "./conversationTimelineBlocks";
@@ -39,6 +43,9 @@ const props = withDefaults(
 const officialAgent = inject(OFFICIAL_AGENT_PICKER_CONTEXT, undefined);
 const blocks = computed<ConversationTimelineBlock[]>((previous) =>
   conversationTimelineBlocks(props.message, props.longProposalItems, previous)
+);
+const creations = computed<LongProposalCreations>((previous) =>
+  longProposalCreations(props.message.editProposals ?? [], previous)
 );
 
 const emit = defineEmits<{
@@ -114,7 +121,7 @@ const emit = defineEmits<{
           :message-status="message.status"
           :allow-live-edit-review="allowLiveEditReview"
           :long-workspace-index="longWorkspaceIndex"
-          :peer-proposals="message.editProposals ?? []"
+          :creations="creations"
           @review-edit="emit('reviewEdit', $event)"
           @locate-edit-proposal="emit('locateEditProposal', $event)"
           @discard-edit-proposal="emit('discardEditProposal', $event)"
@@ -186,7 +193,7 @@ const emit = defineEmits<{
             :message-status="message.status"
             :allow-live-edit-review="allowLiveEditReview"
             :long-workspace-index="longWorkspaceIndex"
-            :peer-proposals="message.editProposals ?? []"
+            :creations="creations"
             @review-edit="emit('reviewEdit', $event)"
             @locate-edit-proposal="emit('locateEditProposal', $event)"
             @discard-edit-proposal="emit('discardEditProposal', $event)"

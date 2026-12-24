@@ -21,6 +21,7 @@ import { proposalAcceptLabel } from "../components/agentEditProposalPresentation
 import { buildAgentTextDiff } from "./agentTextDiff";
 import {
   buildLongProposalChangePresentation,
+  longProposalCreations,
   formatLongImpactSnapshot,
   longProposalRequiresConfirmation
 } from "./longProposalChangePresentation";
@@ -520,7 +521,7 @@ describe("longProposalChangePresentation", () => {
     const presentation = buildLongProposalChangePresentation(
       chapterCreate,
       index,
-      [peerVolume, peerArc, chapterCreate]
+      longProposalCreations([peerVolume, peerArc, chapterCreate])
     );
     expect(presentation.hasContentDiff).toBe(true);
     expect(presentation.rows).toContainEqual({
@@ -787,6 +788,56 @@ describe("longProposalChangePresentation", () => {
           row.value.includes("「第一章：夜雨敲窗」归档记录")
       )
     ).toBe(true);
+  });
+
+  it("lists old and new titles of a bulk rename after the book was saved", () => {
+    const index = buildTestIndex();
+    index.plot.chapterCards[0]!.title = "第1章";
+    index.plot.chapterCards[1]!.title = "第2章";
+    const presentation = buildLongProposalChangePresentation(
+      {
+        id: "bulk",
+        status: "accepted",
+        ...buildAgentTextDiff("第一章\n第二章", "第1章\n第2章"),
+        longPlotDesignTarget: {
+          bookId: index.bookId,
+          batch: {
+            updatedAt: NOW,
+            operations: [
+              {
+                type: "chapter.update",
+                id: "chapter_one",
+                patch: { title: "第1章" }
+              },
+              {
+                type: "chapter.update",
+                id: "chapter_two",
+                patch: { title: "第2章" }
+              }
+            ],
+            documentWrites: []
+          },
+          review: {
+            targetKey: "entity:volume_one",
+            targetKind: "volume",
+            targetId: "volume_one",
+            action: "meta",
+            title: "分卷 · 第一卷",
+            content: {
+              operation: "edit",
+              beforeText: "第一章\n第二章",
+              afterText: "第1章\n第2章"
+            }
+          }
+        }
+      } as unknown as AgentEditProposal,
+      index
+    );
+    expect(presentation.rows.map(({ value }) => value)).toEqual([
+      "第一章 → 第1章",
+      "第二章 → 第2章"
+    ]);
+    expect(presentation.hasContentDiff).toBe(false);
   });
 
   it("formats entity snapshots without raw JSON for legacy impact details", () => {

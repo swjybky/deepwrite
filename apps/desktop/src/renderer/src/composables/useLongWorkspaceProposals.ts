@@ -380,6 +380,11 @@ export interface LongWorkspaceProposalController {
   retryPreview(bookId: string, eventId: string): Promise<void>;
   approve(bookId: string, eventId: string): Promise<void>;
   reject(bookId: string, eventId: string): boolean;
+  /** Saves what the run still has waiting for the user. */
+  adoptAutomaticApproval(run: {
+    sessionId: string;
+    runId: string;
+  }): Promise<void>;
 }
 
 const LONG_PROPOSAL_TYPES = new Set<SystemEventEnvelope["type"]>([
@@ -1427,6 +1432,32 @@ export function useLongWorkspaceProposals(
     });
   }
 
+  async function adoptAutomaticApproval(run: {
+    sessionId: string;
+    runId: string;
+  }): Promise<void> {
+    const adopted = Object.values(queues.value)
+      .flat()
+      .filter(
+        ({ event, approvalMode, status }) =>
+          approvalMode === "request-approval" &&
+          event.payload.sessionId === run.sessionId &&
+          event.payload.runId === run.runId &&
+          (status === "previewing" ||
+            status === "waiting" ||
+            status === "ready")
+      );
+    for (const { event } of adopted)
+      updateItem(event.payload.bookId, event.id, {
+        approvalMode: "auto-approve"
+      });
+    for (const { event } of adopted) {
+      if (event.type === "long.ledger_commit_proposal")
+        await approve(event.payload.bookId, event.id);
+      else await processAutomaticProposal(event, true);
+    }
+  }
+
   function reject(bookId: string, eventId: string): boolean {
     const item = currentItem(bookId, eventId);
     if (!item || item.status === "submitting" || item.status === "accepted")
@@ -1504,6 +1535,7 @@ export function useLongWorkspaceProposals(
     enqueueManualMutation,
     retryPreview,
     approve,
-    reject
+    reject,
+    adoptAutomaticApproval
   };
 }

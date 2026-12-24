@@ -313,4 +313,20 @@ describe("ConversationFileChangeSummary", () => {
     expect(html).toContain("删除");
     expect(html).not.toContain("file-change-stats");
   });
+
+  it("offers one decision for several leftover reviews", async () => {
+    const batch = await render([
+      edit(proposal("第一章")),
+      edit(proposal("第二章"))
+    ]);
+    expect(batch).toContain("全部接受");
+    expect(batch).toContain("全部拒绝");
+
+    const single = await render([
+      edit(proposal("第一章")),
+      edit(proposal("第二章", { status: "accepted" })),
+      edit(proposal("第三章"), "另一台电脑")
+    ]);
+    expect(single).not.toContain("全部接受");
+  });
 });

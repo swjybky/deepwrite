@@ -102,7 +102,7 @@ export function useLongProposalRuntimeCoordinator(
   // A paused user-review run also waits for this queue; a rejected item
   // leaves it, which the conversation reports as rejected.
   const unregisterWriteApprovalSource = registerWriteApprovalSource(
-    (request) => {
+    (request, automatic) => {
       const toolCallIds = new Set(request.writeApproval.toolCallIds);
       return Object.values(workspaceProposals.queues.value)
         .flat()
@@ -114,7 +114,12 @@ export function useLongProposalRuntimeCoordinator(
         )
         .map((item) => ({
           key: `long:${item.event.id}`,
-          state: item.status === "accepted" ? "saved" : "waiting",
+          state:
+            item.status === "accepted"
+              ? "saved"
+              : automatic && item.status === "error"
+                ? "failed"
+                : "waiting",
           result: { title: clipWriteApprovalTitle(item.event.payload.summary) }
         }));
     }

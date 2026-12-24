@@ -409,7 +409,7 @@ const {
   applyApprovalMode: applyDefaultApprovalMode,
   scheduleDirtyAutoSave: scheduleDirtyEditorDraftsForAutoSave,
   cancelAutoSave: cancelEditorAutoSave,
-  resumeAutomaticAgentEdits: resumeRecoveredAutomaticAgentEditsIfNeeded,
+  resumeAutomaticAgentEdits: adoptAutomaticApproval,
   notifications: uiMessage
 });
 
@@ -2232,6 +2232,21 @@ function advanceLibraryDraftProjectRevision(
 
 function applyDefaultApprovalMode(permissionMode: GeneralPermissionMode): void {
   conversationRuntimeRegistry.applyDefaultApprovalMode(permissionMode);
+}
+
+/** Automatic saving starts with the cards the user would otherwise click. */
+function adoptAutomaticApproval(): void {
+  const visible = activeLongBookId.value
+    ? activeLongConversation.value
+    : (mysteryBridge.activeConversation.value ?? activeConversation.value);
+  for (const conversation of allConversations()) {
+    if (conversation !== visible && !conversation.isBusy.value) continue;
+    const run = conversation.adoptAutomaticApproval();
+    if (!run) continue;
+    void longWorkspaceProposals.adoptAutomaticApproval(run);
+    void mysteryBridge.adoptAutomaticApproval(run);
+  }
+  resumeRecoveredAutomaticAgentEditsIfNeeded();
 }
 
 function stageEditorDrafts(

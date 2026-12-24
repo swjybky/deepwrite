@@ -91,7 +91,7 @@ const canApply = computed(() =>
         :disabled="disabled"
         @click="emit('settle', 'discard')"
       >
-        {{ translate("components.agentWriteApprovalCard.rejectAll") }}
+        {{ translate("components.writeApprovalBar.rejectAll") }}
       </button>
       <button
         class="edit-review-button is-accept"
@@ -99,7 +99,7 @@ const canApply = computed(() =>
         :disabled="disabled || !canApply"
         @click="emit('settle', 'apply')"
       >
-        {{ translate("components.agentWriteApprovalCard.acceptAll") }}
+        {{ translate("components.writeApprovalBar.acceptAll") }}
       </button>
     </footer>
   </section>

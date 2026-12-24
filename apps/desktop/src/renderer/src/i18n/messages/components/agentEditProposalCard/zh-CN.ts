@@ -33,8 +33,7 @@ export default {
     "这项长篇修改未能保存，请检查运行详情。",
   thisItemIsReadyAndIsEnteringTheAutosave:
     "本项已生成，正在进入实时自动保存队列；智能体仍在继续。",
-  thisItemIsReadyForReviewTheAgentIs:
-    "本项已生成，可立即审阅；智能体仍在继续。",
+  thisItemIsReadyForReviewTheAgentIs: "处理完这一步的修改后，智能体会继续。",
   autosaveFailedYouCanRetryOrRejectNowThe:
     "实时保存失败，可立即重试或拒绝；智能体仍在继续。",
   thisItemIsReadyAndHasBeenAddedTo: "本项已生成，已加入实时自动保存队列。",

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { createScopedTranslator, locale } from "../i18n";
-import type { AgentEditProposal, AgentToolTrace } from "../types/conversation";
+import type { AgentToolTrace } from "../types/conversation";
+import type { LongProposalCreations } from "../utils/longProposalChangePresentation";
 import type { LongWorkspaceIndexSnapshot } from "@deepwrite/contracts";
 import type { ProcessingDisplayItem } from "./conversationToolPresentation";
 import {
@@ -40,13 +41,13 @@ const props = withDefaults(
     allowLiveEditReview?: boolean;
     longWorkspaceIndex?: LongWorkspaceIndexSnapshot | null;
     detailIdPrefix?: string;
-    peerProposals?: readonly AgentEditProposal[];
+    creations?: LongProposalCreations;
   }>(),
   {
     allowLiveEditReview: false,
     longWorkspaceIndex: null,
     detailIdPrefix: "",
-    peerProposals: () => []
+    creations: () => []
   }
 );
 
@@ -269,7 +270,7 @@ const toolGroupEntries = computed(() =>
     :allow-live-edit-review="allowLiveEditReview"
     :discardable="item.canDiscard"
     :remote-device="item.remoteDevice"
-    :peer-proposals="peerProposals"
+    :creations="creations"
     @review="emit('reviewEdit', $event)"
     @locate="emit('locateEditProposal', $event)"
     @discard="emit('discardEditProposal', $event)"

@@ -212,7 +212,8 @@ const officialAgentPicker = useOfficialAgentPicker(
 provide(OFFICIAL_AGENT_PICKER_CONTEXT, officialAgentPicker);
 const writeback = useAntigravityWriteback(
   () => props.book?.id,
-  () => props.conversationController?.sessionId.value ?? ""
+  () => props.conversationController?.sessionId.value ?? "",
+  () => props.conversationController?.approvalMode.value === "auto-approve"
 );
 
 const conversationDraft = computed({

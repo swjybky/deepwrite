@@ -14,6 +14,7 @@ type ApprovalsContext = Pick<
   | "activeRunId"
   | "pendingAttemptId"
   | "observedRunByAttempt"
+  | "approvalMode"
   | "approvalModeByRun"
   | "approvalModeByAttempt"
   | "rememberRunApprovalMode"
@@ -54,7 +55,8 @@ export function rememberRunApprovalMode(
     ctx.approvalModeByRun.delete(oldest);
   }
 }
-export function approvalModeForRun(
+/** How the run was started; Core pauses a reviewed run after each step. */
+function startedApprovalMode(
   ctx: ApprovalsContext,
   eventSessionId: string,
   runId: string
@@ -69,6 +71,51 @@ export function approvalModeForRun(
   const pendingMode = ctx.approvalModeByAttempt.get(attemptId);
   if (pendingMode) ctx.rememberRunApprovalMode(runId, pendingMode);
   return pendingMode;
+}
+/**
+ * A run started for review follows the switch: once the user chose automatic
+ * saving, its remaining proposals are saved too, until the user switches back.
+ */
+export function approvalModeForRun(
+  ctx: ApprovalsContext,
+  eventSessionId: string,
+  runId: string
+): AgentApprovalMode | undefined {
+  const started = startedApprovalMode(ctx, eventSessionId, runId);
+  return started === "request-approval" ? ctx.approvalMode.value : started;
+}
+export function runPausesForReview(
+  ctx: ApprovalsContext,
+  eventSessionId: string,
+  runId: string
+): boolean {
+  return startedApprovalMode(ctx, eventSessionId, runId) === "request-approval";
+}
+/**
+ * Hands the cards already waiting in the current (or latest) run to automatic
+ * saving. Cards of older runs stay with the user, as do conflicts with the
+ * user's own text and changes to the plot structure other works share.
+ */
+export function adoptAutomaticApproval(
+  ctx: ApprovalsContext
+): { sessionId: string; runId: string } | undefined {
+  const runId =
+    ctx.activeRunId.value ??
+    [...ctx.messages.value]
+      .reverse()
+      .find((message) => message.role === "assistant" && message.runId)?.runId;
+  if (!runId) return undefined;
+  for (const proposal of ctx.messageForEditProposal(runId)?.editProposals ??
+    []) {
+    if (
+      proposal.status === "pending" &&
+      proposal.approvalMode !== "auto-approve" &&
+      !proposal.staleBase &&
+      !proposal.plotStructureTarget
+    )
+      proposal.approvalMode = "auto-approve";
+  }
+  return { sessionId: ctx.sessionId.value, runId };
 }
 export function markToolConflict(
   ctx: ApprovalsContext,

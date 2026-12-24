@@ -8,7 +8,10 @@ import type { AgentEditProposal } from "../../types/conversation";
 import type { AgentConversationController } from "../useAgentConversation";
 import { buildAgentTextDiff } from "../../utils/agentTextDiff";
 import { formatError } from "../../i18n/errors";
-import { resolveShortProposalConversation } from "./event-authorization";
+import {
+  resolveProposalApprovalMode,
+  resolveShortProposalConversation
+} from "./event-authorization";
 
 export function stageLibraryStructureProposal(
   context: ProposalCoordinatorContext,
@@ -33,7 +36,7 @@ export function stageLibraryStructureProposal(
   }
   const text = payload.plan.summary;
   const diff = buildAgentTextDiff("", text);
-  conversation.upsertEditProposal(payload.runId, {
+  const proposal = conversation.upsertEditProposal(payload.runId, {
     id,
     runId: payload.runId,
     workspaceId: `library:${payload.plan.domain}`,
@@ -44,7 +47,7 @@ export function stageLibraryStructureProposal(
     proposedText: text,
     baseRevision: createShortWorkspaceContentRevision(""),
     proposedRevision: createShortWorkspaceContentRevision(text),
-    approvalMode: "request-approval",
+    approvalMode: resolveProposalApprovalMode(conversation, event),
     status: "pending",
     additions: diff.additions,
     deletions: diff.deletions,
@@ -56,6 +59,24 @@ export function stageLibraryStructureProposal(
     updatedAt: event.timestamp,
     libraryStructureTarget: payload.plan
   });
+  return { conversation, proposal };
+}
+
+/**
+ * The library agent's later calls extend the run's one plan, so automatic
+ * saving waits for the run to finish. A run paused for review cannot wait.
+ */
+export function savesLibraryStructureNow(
+  conversation: AgentConversationController,
+  proposal: Pick<AgentEditProposal, "runId" | "libraryStructureTarget">
+): boolean {
+  const { runId } = proposal;
+  return (
+    proposal.libraryStructureTarget?.requestId !==
+      `library-structure:${runId}` ||
+    conversation.activeRunId.value !== runId ||
+    conversation.runPausesForReview(conversation.sessionId.value, runId)
+  );
 }
 
 /** Says what each kind of removal leaves behind, since only archives can be restored. */

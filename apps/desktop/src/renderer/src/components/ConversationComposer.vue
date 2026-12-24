@@ -528,6 +528,7 @@ defineExpose({ focusInput, attachRevision });
     @drop="handleDrop"
   >
     <div ref="composerStack" class="composer-stack">
+      <slot name="above" />
       <div
         v-if="activeReference"
         id="composer-reference-menu"

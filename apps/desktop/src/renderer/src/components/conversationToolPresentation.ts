@@ -162,20 +162,20 @@ export function liveTimelineItems(
     item
   }));
 
+  const lastIndexByToolCall = new Map<string, number>();
+  for (const [index, item] of processing.entries()) {
+    if (item.type === "tool") lastIndexByToolCall.set(item.tool.id, index);
+    else if (item.type === "subagent")
+      lastIndexByToolCall.set(item.toolCallId, index);
+  }
   for (const [approvalIndex, approval] of approvalItemsForMessage(
     message,
     longProposalItems
   ).entries()) {
-    let anchorIndex = -1;
-    for (const [index, item] of processing.entries()) {
-      if (
-        (item.type === "tool" && approval.toolCallIds.includes(item.tool.id)) ||
-        (item.type === "subagent" &&
-          approval.toolCallIds.includes(item.toolCallId))
-      ) {
-        anchorIndex = index;
-      }
-    }
+    const anchorIndex = approval.toolCallIds.reduce(
+      (last, id) => Math.max(last, lastIndexByToolCall.get(id) ?? -1),
+      -1
+    );
     if (anchorIndex >= 0) {
       positioned.push({
         position: anchorIndex * 2 + 1,

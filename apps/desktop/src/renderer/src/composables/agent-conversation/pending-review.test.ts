@@ -95,6 +95,31 @@ describe("createAcceptingWatchdog", () => {
     expect(updateEditProposal).not.toHaveBeenCalled();
   });
 
+  it("keeps queued accepted edits alive while earlier ones keep settling", async () => {
+    const messages = ref<ChatMessage[]>([
+      messageWith("accepting", "accepting", "accepting")
+    ]);
+    const updateEditProposal = vi.fn();
+    const stop = createAcceptingWatchdog(
+      { messages, updateEditProposal } as never,
+      ACCEPTING_STALL_MS
+    );
+    for (const index of [0, 1]) {
+      vi.advanceTimersByTime(ACCEPTING_STALL_MS - 1_000);
+      messages.value[0]!.editProposals![index]!.status = "accepted";
+      await nextTick();
+    }
+    vi.advanceTimersByTime(ACCEPTING_STALL_MS - 1_000);
+    expect(updateEditProposal).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1_000);
+    expect(updateEditProposal).toHaveBeenCalledWith(
+      "r1",
+      "p2",
+      expect.objectContaining({ status: "error" })
+    );
+    stop();
+  });
+
   it("stops timers on dispose", () => {
     const { updateEditProposal, stop } = setup();
     stop();

@@ -46,10 +46,18 @@ export function createPlotStructureProposalLane(input: PlotStructureLaneInput) {
   function stage(
     event: WorkspaceEditorMutationEvent,
     conversation: AgentConversationController,
-    approvalMode: NonNullable<AgentEditProposal["approvalMode"]>
+    runApprovalMode: NonNullable<AgentEditProposal["approvalMode"]>
   ): boolean {
     const target = event.payload.mutationTarget;
     if (target?.kind !== "plot-structure") return false;
+    // Every short and script work shares this structure. An automatic run asks
+    // before proposing it; a run started for review relies on this card.
+    const approvalMode = conversation.runPausesForReview?.(
+      event.payload.sessionId,
+      event.payload.runId
+    )
+      ? "request-approval"
+      : runApprovalMode;
     const book = input.catalogBook(event.payload.workspaceId);
     if (!book || book.bookType === "wemedia" || book.bookType === "academic") {
       const message = t(

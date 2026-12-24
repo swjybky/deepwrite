@@ -182,6 +182,10 @@ export function useLazyLongWorkspaceProposals(
     },
     reject: (bookId, eventId) =>
       !disposed && (controller?.reject(bookId, eventId) ?? false),
+    async adoptAutomaticApproval(run) {
+      const loaded = controller ?? (loading && (await loading));
+      if (!disposed) await loaded?.adoptAutomaticApproval(run);
+    },
     dispose
   };
 }

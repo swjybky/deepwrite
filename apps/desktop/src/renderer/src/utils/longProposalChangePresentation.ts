@@ -11,7 +11,8 @@ import {
   longWorkspaceOperationsRequireImpactConfirmation,
   previewLongWorkspaceOperations
 } from "@deepwrite/contracts/renderer";
-import { registerFeatureMessages } from "../i18n";
+import { locale, registerFeatureMessages } from "../i18n";
+import { unwrapMessageValue } from "../composables/agent-conversation/message-mutations";
 import type { AgentEditProposal } from "../types/conversation";
 
 export interface LongProposalChangeRow {
@@ -477,22 +478,27 @@ function entityKindLabel(kind: string): string {
   return key ? t(key) : kind;
 }
 
+interface NameTable<Value> {
+  get(id: string): Value | undefined;
+  set(id: string, value: Value): unknown;
+}
+
 interface NameLookup {
-  volumes: Map<string, string>;
-  arcs: Map<string, string>;
-  storyPlots: Map<string, string>;
-  chapterCards: Map<string, string>;
-  events: Map<string, string>;
-  foreshadowing: Map<string, string>;
-  characters: Map<string, string>;
-  characterTypes: Map<string, string>;
-  categories: Map<string, string>;
-  items: Map<string, string>;
-  beats: Map<string, { threadId: string; type: string; order: number }>;
-  connections: Map<string, { sourceEventId: string; targetEventId: string }>;
-  placements: Map<string, { eventId: string; chapterCardId: string }>;
-  commits: Map<string, string>;
-  entities: Map<string, string>;
+  volumes: NameTable<string>;
+  arcs: NameTable<string>;
+  storyPlots: NameTable<string>;
+  chapterCards: NameTable<string>;
+  events: NameTable<string>;
+  foreshadowing: NameTable<string>;
+  characters: NameTable<string>;
+  characterTypes: NameTable<string>;
+  categories: NameTable<string>;
+  items: NameTable<string>;
+  beats: NameTable<{ threadId: string; type: string; order: number }>;
+  connections: NameTable<{ sourceEventId: string; targetEventId: string }>;
+  placements: NameTable<{ eventId: string; chapterCardId: string }>;
+  commits: NameTable<string>;
+  entities: NameTable<string>;
 }
 
 function createNameLookup(): NameLookup {
@@ -520,15 +526,44 @@ function createNameLookup(): NameLookup {
   };
 }
 
-function registerBatchNames(
+function layeredTable<Value>(base: NameTable<Value>): NameTable<Value> {
+  const own = new Map<string, Value>();
+  return {
+    get: (id) => own.get(id) ?? base.get(id),
+    set: (id, value) => own.set(id, value)
+  };
+}
+
+/** Adds names on top of a shared lookup without copying or changing it. */
+function layeredLookup(base: NameLookup): NameLookup {
+  return {
+    volumes: layeredTable(base.volumes),
+    arcs: layeredTable(base.arcs),
+    storyPlots: layeredTable(base.storyPlots),
+    chapterCards: layeredTable(base.chapterCards),
+    events: layeredTable(base.events),
+    foreshadowing: layeredTable(base.foreshadowing),
+    characters: layeredTable(base.characters),
+    characterTypes: layeredTable(base.characterTypes),
+    categories: layeredTable(base.categories),
+    items: layeredTable(base.items),
+    beats: layeredTable(base.beats),
+    connections: layeredTable(base.connections),
+    placements: layeredTable(base.placements),
+    commits: layeredTable(base.commits),
+    entities: layeredTable(base.entities)
+  };
+}
+
+function registerCreatedNames(
   lookup: NameLookup,
-  batch: LongWorkspaceOperationBatch
+  operations: readonly LongWorkspaceOperation[]
 ): void {
-  const set = (map: Map<string, string>, id: string, title: string) => {
+  const set = (map: NameTable<string>, id: string, title: string) => {
     map.set(id, title);
     lookup.entities.set(id, title);
   };
-  for (const op of batch.operations) {
+  for (const op of operations) {
     switch (op.type) {
       case "volume.create":
         set(lookup.volumes, op.volume.id, op.volume.title);
@@ -583,14 +618,20 @@ function registerBatchNames(
   }
 }
 
-function buildNameLookup(
-  workspaceIndex: LongWorkspaceIndexSnapshot | null | undefined,
-  peerProposals: readonly AgentEditProposal[] | undefined,
-  confirmation: LongWorkspaceImpactConfirmation | undefined,
-  currentBatch: LongWorkspaceOperationBatch | undefined
+const indexLookups = new WeakMap<
+  LongWorkspaceIndexSnapshot,
+  { locale: string; lookup: NameLookup }
+>();
+
+/** One lookup per index snapshot: every card of a turn reads the same names. */
+function indexNameLookup(
+  workspaceIndex: LongWorkspaceIndexSnapshot | null | undefined
 ): NameLookup {
+  const currentLocale = locale.value;
+  const cached = workspaceIndex && indexLookups.get(workspaceIndex);
+  if (cached?.locale === currentLocale) return cached.lookup;
   const lookup = createNameLookup();
-  const reg = (map: Map<string, string>, id: string, title: string) => {
+  const reg = (map: NameTable<string>, id: string, title: string) => {
     map.set(id, title);
     lookup.entities.set(id, title);
   };
@@ -653,12 +694,43 @@ function buildNameLookup(
       );
     }
   }
-  if (peerProposals) {
-    for (const peer of peerProposals) {
-      const peerBatch = getProposalLongTarget(peer)?.batch;
-      if (peerBatch) registerBatchNames(lookup, peerBatch);
-    }
-  }
+  if (workspaceIndex)
+    indexLookups.set(workspaceIndex, { locale: currentLocale, lookup });
+  return lookup;
+}
+
+/** Create operations of a turn, which name entities the index lacks so far. */
+export type LongProposalCreations = readonly LongWorkspaceOperation[];
+
+/**
+ * Keeps the previous result while no name changed, so that one proposal
+ * settling does not make every other card of the turn rebuild its rows.
+ */
+export function longProposalCreations(
+  proposals: readonly AgentEditProposal[],
+  previous?: LongProposalCreations
+): LongProposalCreations {
+  const creations = proposals.flatMap(
+    (proposal) =>
+      getProposalLongTarget(
+        unwrapMessageValue(proposal)
+      )?.batch.operations.filter(({ type }) => type.endsWith(".create")) ?? []
+  );
+  return previous &&
+    previous.length === creations.length &&
+    JSON.stringify(previous) === JSON.stringify(creations)
+    ? previous
+    : creations;
+}
+
+function buildNameLookup(
+  workspaceIndex: LongWorkspaceIndexSnapshot | null | undefined,
+  creations: LongProposalCreations | undefined,
+  confirmation: LongWorkspaceImpactConfirmation | undefined,
+  currentBatch: LongWorkspaceOperationBatch | undefined
+): NameLookup {
+  const lookup = layeredLookup(indexNameLookup(workspaceIndex));
+  if (creations) registerCreatedNames(lookup, creations);
   if (confirmation) {
     for (const change of confirmation.entityChanges) {
       const snap = change.after ?? change.before;
@@ -672,7 +744,7 @@ function buildNameLookup(
       if (name) lookup.entities.set(change.id, name);
     }
   }
-  if (currentBatch) registerBatchNames(lookup, currentBatch);
+  if (currentBatch) registerCreatedNames(lookup, currentBatch.operations);
   return lookup;
 }
 
@@ -775,12 +847,26 @@ function formatArrow(before: string, after: string): string {
   return before === after ? after : t("arrow", { before, after });
 }
 
+/** A new title or name reaches nothing else, so there is no impact to list. */
+function onlyRenames(batch: LongWorkspaceOperationBatch): boolean {
+  return (
+    batch.documentWrites.length === 0 &&
+    batch.operations.every(
+      (op) =>
+        op.type.endsWith(".update") &&
+        "patch" in op &&
+        Object.keys(op.patch).every((key) => key === "title" || key === "name")
+    )
+  );
+}
+
 function resolveConfirmation(
   target: NonNullable<ReturnType<typeof getProposalLongTarget>>,
   workspaceIndex: LongWorkspaceIndexSnapshot | null | undefined
 ): LongWorkspaceImpactConfirmation | undefined {
   if (target.expectedImpact) return target.expectedImpact;
-  if (!workspaceIndex) return undefined;
+  // Simulating the whole book for each of a hundred renames froze the window.
+  if (!workspaceIndex || onlyRenames(target.batch)) return undefined;
   try {
     return previewLongWorkspaceOperations(workspaceIndex, target.batch)
       .confirmation;
@@ -840,7 +926,7 @@ function operationRows(
       const before = workspaceIndex?.plot.chapterCards.find(
         (c) => c.id === op.id
       );
-      if (op.patch.title && op.patch.title !== before?.title) {
+      if (op.patch.title) {
         push(
           t("labelTitle"),
           before ? formatArrow(before.title, op.patch.title) : op.patch.title
@@ -904,7 +990,7 @@ function operationRows(
     }
     case "volume.update": {
       const before = workspaceIndex?.plot.volumes.find((v) => v.id === op.id);
-      if (op.patch.title && op.patch.title !== before?.title) {
+      if (op.patch.title) {
         push(
           t("labelTitle"),
           before ? formatArrow(before.title, op.patch.title) : op.patch.title
@@ -918,7 +1004,7 @@ function operationRows(
     }
     case "arc.update": {
       const before = workspaceIndex?.plot.arcs.find((a) => a.id === op.id);
-      if (op.patch.title && op.patch.title !== before?.title) {
+      if (op.patch.title) {
         push(
           t("labelTitle"),
           before ? formatArrow(before.title, op.patch.title) : op.patch.title
@@ -956,7 +1042,7 @@ function operationRows(
       const before = workspaceIndex?.plot.storyPlots.find(
         (s) => s.id === op.id
       );
-      if (op.patch.title && op.patch.title !== before?.title) {
+      if (op.patch.title) {
         push(
           t("labelTitle"),
           before ? formatArrow(before.title, op.patch.title) : op.patch.title
@@ -993,7 +1079,7 @@ function operationRows(
       const before = workspaceIndex?.plot.storyEvents.find(
         (e) => e.id === op.id
       );
-      if (op.patch.title && op.patch.title !== before?.title) {
+      if (op.patch.title) {
         push(
           t("labelTitle"),
           before ? formatArrow(before.title, op.patch.title) : op.patch.title
@@ -1206,7 +1292,7 @@ function operationRows(
       const before = workspaceIndex?.plot.foreshadowing.find(
         (f) => f.id === op.id
       );
-      if (op.patch.title && op.patch.title !== before?.title) {
+      if (op.patch.title) {
         push(
           t("labelTitle"),
           before ? formatArrow(before.title, op.patch.title) : op.patch.title
@@ -1306,7 +1392,7 @@ function operationRows(
     }
     case "character.update": {
       const before = workspaceIndex?.characters.find((c) => c.id === op.id);
-      if (op.patch.name && op.patch.name !== before?.name) {
+      if (op.patch.name) {
         push(
           t("labelName"),
           before ? formatArrow(before.name, op.patch.name) : op.patch.name
@@ -1655,10 +1741,40 @@ function contentSectionLabel(
   }
 }
 
+/**
+ * Old and new titles of a bulk chapter rename. The review keeps them, because
+ * the saved book only knows the new ones.
+ */
+function chapterTitleRows(
+  target: NonNullable<AgentEditProposal["longPlotDesignTarget"]>
+): LongProposalChangeRow[] | undefined {
+  const { operations } = target.batch;
+  const content = target.review?.content;
+  if (
+    !content ||
+    target.review?.targetKind !== "volume" ||
+    operations.some(
+      (op) => op.type === "volume.update" && op.patch.summary !== undefined
+    )
+  )
+    return undefined;
+  const before = content.beforeText.split("\n");
+  const after = content.afterText.split("\n");
+  const renames = operations.filter(({ type }) => type === "chapter.update");
+  return renames.length > 0 &&
+    before.length === renames.length &&
+    after.length === renames.length
+    ? before.map((title, index) => ({
+        label: t("labelTitle"),
+        value: formatArrow(title, after[index]!)
+      }))
+    : undefined;
+}
+
 export function buildLongProposalChangePresentation(
   proposal: AgentEditProposal,
   workspaceIndex?: LongWorkspaceIndexSnapshot | null,
-  peerProposals?: readonly AgentEditProposal[]
+  creations?: LongProposalCreations
 ): LongProposalChangePresentation {
   const target = getProposalLongTarget(proposal);
   if (!target) {
@@ -1671,18 +1787,21 @@ export function buildLongProposalChangePresentation(
   const confirmation = resolveConfirmation(target, matchedIndex);
   const lookup = buildNameLookup(
     matchedIndex,
-    peerProposals,
+    creations,
     confirmation,
     target.batch
   );
   const rows: LongProposalChangeRow[] = [];
 
   if (proposal.longPlotDesignTarget) {
+    const titleRows = chapterTitleRows(proposal.longPlotDesignTarget);
     for (const op of target.batch.operations) {
+      if (titleRows && op.type === "chapter.update") continue;
       operationRows(op, lookup, matchedIndex, rows);
     }
+    if (titleRows) rows.push(...titleRows);
     appendSideEffectRows(confirmation, target.batch.operations, lookup, rows);
-    const hasContentDiff = proposal.hunks.length > 0;
+    const hasContentDiff = !titleRows && proposal.hunks.length > 0;
     const contentLabel =
       hasContentDiff && rows.length > 0
         ? contentSectionLabel(proposal.longPlotDesignTarget.review)

@@ -42,7 +42,7 @@ import ConversationHistoryMenu from "./ConversationHistoryMenu.vue";
 import WorkGraphToggleButton from "./work-graphs/WorkGraphToggleButton.vue";
 import AgentActivityFloatPanel from "./AgentActivityFloatPanel.vue";
 import AgentUserInputCard from "./AgentUserInputCard.vue";
-import AgentWriteApprovalCard from "./AgentWriteApprovalCard.vue";
+import WriteApprovalBar from "./WriteApprovalBar.vue";
 import SubagentDrawPickerCard from "./SubagentDrawPickerCard.vue";
 import ConversationComposer from "./ConversationComposer.vue";
 import ConversationMessageList from "./ConversationMessageList.vue";
@@ -454,19 +454,13 @@ const {
         />
       </div>
 
-      <footer v-if="userInputRequest" class="composer-wrap">
+      <footer
+        v-if="userInputRequest && !waitingForWriteApproval"
+        class="composer-wrap"
+      >
         <div class="composer-stack">
-          <AgentWriteApprovalCard
-            v-if="waitingForWriteApproval"
-            :items="writeApprovalItems"
-            :submitting="userInputSubmitting"
-            :submit-failed="writeApprovalSubmitFailed"
-            @review-edit="emit('reviewEdit', $event)"
-            @stop="emit('stop')"
-            @retry="emit('retryWriteApproval')"
-          />
           <SubagentDrawPickerCard
-            v-else-if="userInputRequest.draw"
+            v-if="userInputRequest.draw"
             :request="{ ...userInputRequest, draw: userInputRequest.draw }"
             :submitting="userInputSubmitting"
             :messages="messages"
@@ -532,7 +526,17 @@ const {
         @select-temperature="emit('selectTemperature', $event)"
         @select-approval="emit('selectApproval', $event)"
         @select-agent-team-mode="emit('selectAgentTeamMode', $event)"
-      />
+      >
+        <template v-if="waitingForWriteApproval" #above>
+          <WriteApprovalBar
+            :items="writeApprovalItems"
+            :submitting="userInputSubmitting"
+            :submit-failed="writeApprovalSubmitFailed"
+            @review-edit="emit('reviewEdit', $event)"
+            @retry="emit('retryWriteApproval')"
+          />
+        </template>
+      </ConversationComposer>
     </div>
   </main>
 </template>

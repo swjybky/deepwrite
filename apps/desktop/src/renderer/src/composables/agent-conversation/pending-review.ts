@@ -180,17 +180,18 @@ export function createAcceptingWatchdog(
     watch(
       acceptingKeys,
       (keys) => {
+        // Accepted edits are written one after another; while any of them
+        // settles the queue is moving, so the ones still waiting start over.
+        if ([...acceptingTimers.keys()].some((key) => !keys.includes(key))) {
+          for (const timer of acceptingTimers.values()) clearTimeout(timer);
+          acceptingTimers.clear();
+        }
         for (const key of keys) {
           if (!acceptingTimers.has(key))
             acceptingTimers.set(
               key,
               setTimeout(() => expireAccepting(key), stallMs)
             );
-        }
-        for (const [key, timer] of acceptingTimers) {
-          if (keys.includes(key)) continue;
-          clearTimeout(timer);
-          acceptingTimers.delete(key);
         }
       },
       { immediate: true }

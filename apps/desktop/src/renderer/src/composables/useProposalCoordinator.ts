@@ -57,8 +57,13 @@ import {
 import { createLibraryProposalStager } from "./proposal-coordinator/library-staging";
 import {
   acceptLibraryStructureProposal,
+  savesLibraryStructureNow,
   stageLibraryStructureProposal as stageLibraryStructure
 } from "./proposal-coordinator/library-structure";
+import {
+  acceptLongStructureBatch,
+  joinsLongStructureBatch
+} from "./proposal-coordinator/long-structure-batch";
 import {
   runLongProposalAccept,
   type LongProposalAcceptDeps
@@ -188,6 +193,8 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
           expectedProposedRevision: queued.expectedProposedRevision
         }
       ),
+    joinsBatch: joinsLongStructureBatch,
+    applyBatch: (group) => acceptLongStructureBatch(longAcceptDeps, group),
     priority: autoApproveEditPriority,
     reportUnexpectedError: (error) => {
       uiMessage.error(
@@ -1409,7 +1416,9 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
             proposal.status !== "pending" ||
             proposal.staleBase !== undefined ||
             (conversation.isBusy.value &&
-              !canReviewAgentEditDuringRun(proposal))
+              !canReviewAgentEditDuringRun(proposal)) ||
+            (proposal.libraryStructureTarget &&
+              !savesLibraryStructureNow(conversation, proposal))
           ) {
             continue;
           }
@@ -4617,7 +4626,17 @@ export function useProposalCoordinator(context: ProposalCoordinatorContext) {
     stageLibraryStructureProposal: (
       event: import("@deepwrite/contracts").LibraryStructureProposalEventEnvelope
     ) => {
-      if (!proposalQueue.isDisposed()) stageLibraryStructure(context, event);
+      if (proposalQueue.isDisposed()) return;
+      const staged = stageLibraryStructure(context, event);
+      if (staged?.proposal.approvalMode === "auto-approve")
+        queueAgentEdit(
+          staged.conversation,
+          event.payload.sessionId,
+          event.payload.runId,
+          staged.proposal.id,
+          true,
+          savesLibraryStructureNow(staged.conversation, staged.proposal)
+        );
     },
     stageLibraryEditProposal: (
       ...args: Parameters<typeof stageLibraryEditProposal>

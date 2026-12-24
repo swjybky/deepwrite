@@ -10,6 +10,8 @@ export interface ApprovalsOperations {
     eventSessionId: string,
     runId: string
   ): AgentApprovalMode | undefined;
+  runPausesForReview(eventSessionId: string, runId: string): boolean;
+  adoptAutomaticApproval(): { sessionId: string; runId: string } | undefined;
   markToolConflict(runId: string, toolCallId: string, summary: string): void;
   messageForEditProposal(runId: string): ChatMessage | undefined;
   ensureEditProposalMessage(runId: string, createdAt: string): ChatMessage;
