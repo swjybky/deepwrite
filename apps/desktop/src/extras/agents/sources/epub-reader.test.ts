@@ -165,6 +165,15 @@ describe("EPUB book sources", () => {
     expect(readEpubBook(encrypted("OPS/font.ttf")).documents).toHaveLength(1);
   });
 
+  it("keeps the text after a self-closing element", () => {
+    const book = readEpubBook(
+      epub({
+        "a.xhtml": '<p>前。</p><svg id="a"/><p>中。</p><svg></svg><p>后。</p>'
+      })
+    );
+    expect(book.documents[0]!.text).toBe("前。\n中。\n后。");
+  });
+
   it("explains image-only and broken files", () => {
     expect(() =>
       readEpubBook(epub({ "a.xhtml": '<img src="p.jpg"/>' }))

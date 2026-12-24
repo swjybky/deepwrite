@@ -119,6 +119,11 @@ function resolveHref(
 /** Source line breaks are layout only; block elements decide the paragraphs. */
 function markupToText(markup: string): string {
   const text = markup
+    // An empty element has no closing tag to pair with.
+    .replace(
+      /<(?:head|script|style|svg|rt|rp)(?:\s(?:[^>"']|"[^"]*"|'[^']*')*)?\/>/giu,
+      ""
+    )
     .replace(/<(head|script|style|svg|rt|rp)(?=[\s>])[\s\S]*?<\/\1\s*>/giu, "")
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gu, "$1")
     .replace(/<[?!][^>]*>/gu, "")
