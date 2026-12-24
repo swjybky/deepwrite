@@ -2,6 +2,7 @@ import type { PromptLocale } from "@deepwrite/contracts";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ToolCall, UserMessage } from "@earendil-works/pi-ai";
 import { isAssistantMessage } from "./subagent-helpers";
+import { sanitizeSubagentContextMessages } from "./subagent-reply-guard";
 
 function notice(
   call: ToolCall,
@@ -23,13 +24,16 @@ function notice(
  * PI stores a call whose arguments were not valid JSON as `{}`, so the model
  * reads its own history as "I called this tool without arguments" and may
  * start doing just that. The provider view drops such a call and reports it
- * as a user message, which still carries the text the model sent.
+ * as a user message, which still carries the text the model sent. A history
+ * without such a call is returned unchanged.
  */
 export function withoutMalformedToolCalls(
   messages: readonly AgentMessage[],
   locale?: PromptLocale
 ): AgentMessage[] {
+  // Calls of the current reply only: some endpoints reuse ids across replies.
   const malformed = new Map<string, ToolCall>();
+  let found = false;
   const visible: AgentMessage[] = [];
   let notices: UserMessage[] = [];
   for (const message of messages) {
@@ -47,9 +51,11 @@ export function withoutMalformedToolCalls(
       visible.push(message);
       continue;
     }
+    malformed.clear();
     const content = message.content.filter((item) => {
       if (item.type !== "toolCall" || !item.argumentsError) return true;
       malformed.set(item.id, item);
+      found = true;
       return false;
     });
     visible.push(
@@ -58,5 +64,7 @@ export function withoutMalformedToolCalls(
         : { ...message, content }
     );
   }
-  return [...visible, ...notices];
+  if (!found) return visible;
+  // A reply left with only its reasoning is rejected by some providers.
+  return sanitizeSubagentContextMessages([...visible, ...notices]);
 }

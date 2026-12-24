@@ -14,6 +14,7 @@ import {
   cacheConversationAgent,
   selectConversationAgentForRun
 } from "../conversation-agent-rebuild";
+import { withoutMalformedToolCalls } from "../subagent-argument-errors";
 import type { AgentToolExecutionHooks } from "../subagent-runtime";
 import { restoredConversationMessages } from "./run-model";
 import type { AgentRunPlan } from "./run-plan";
@@ -51,6 +52,8 @@ export class ConversationAgentCache {
     reusable: Agent | undefined,
     state: RunAgentState
   ): Agent {
+    const transformContext: Agent["transformContext"] = async (messages) =>
+      withoutMalformedToolCalls(messages, plan.target.promptLocale);
     if (reusable) {
       if (reusable.state.isStreaming) {
         throw new Error("The selected conversation agent is already running.");
@@ -66,6 +69,7 @@ export class ConversationAgentCache {
       reusable.state.thinkingLevel = state.thinkingLevel;
       reusable.state.tools = state.tools;
       reusable.streamFunction = state.streamFn;
+      reusable.transformContext = transformContext;
       if (this.hooks.beforeToolCall) {
         reusable.beforeToolCall = this.hooks.beforeToolCall;
       } else {
@@ -96,6 +100,7 @@ export class ConversationAgentCache {
         tools: state.tools
       },
       streamFn: state.streamFn,
+      transformContext,
       ...this.hooks,
       sessionId: plan.target.sessionId,
       toolExecution: "sequential"
