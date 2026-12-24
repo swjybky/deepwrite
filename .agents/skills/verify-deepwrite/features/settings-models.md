@@ -1,6 +1,6 @@
 # 设置与模型
 
-2026-12-18 用 dwtest 实测虚拟目录顶部的「复制技能」，核对书籍行、目录预览和剪贴板中的通用写作技能全文。
+2026-12-23 用 dwtest 巡检作者菜单（联系作者 QQ 群、版本更新、登录）、常规/外观/提示词、官方小站三页签（含官方 MCP）、Codex/Claude Code 含自媒体开关名、Gemini APP 与侧栏布局切换。2026-12-18 实测虚拟目录顶部「复制技能」。
 
 2026-12-16 用 dwtest 实测六类创作空间、技能库和素材库系统提示词的保存与恢复。2026-12-14 用 dwtest 实测了版本更新、Codex 和 Claude Code 的设置入口。2026-12-13 验收了 Claude Code 本机登录、订阅额度刷新和模型选择。
 
@@ -8,10 +8,11 @@
 
 ## Sub-features
 
-- `settings-entry` 左下角作者菜单进入设置，点「返回应用」回到上一个主视图。
+- `settings-entry` 左下角作者菜单进入设置，点「返回应用」回到上一个主视图；侧栏顶部快捷布局按钮在「目录｜智能体｜文本内容」与「目录｜文本内容｜智能体」间切换。
+- `contact-author` 作者菜单「联系作者」弹窗显示 QQ 交流群号（`630947471`），不含旧微信号。
 - `version-update` 作者菜单中查看当前版本、公告最新版本和更新源版本。
-- `codex-local` 在实验性功能中查看短篇、剧本和长篇共用的 Codex 开关。
-- `virtual-directory-skill` 在 Gemini APP 设置中复制可跨作品使用的 Gemini 通用写作技能，无需选择书籍。
+- `codex-local` 在实验性功能中查看短篇、剧本、自媒体和长篇共用的 Codex 开关。
+- `virtual-directory-skill` 在 Gemini APP 设置中核对默认安全根目录、启用拦截时的「更改根目录」（「保存并开启」）护栏与跨作品通用写作技能「复制技能」。
 - `settings-permission-mode` 常规页切换「请求批准」/「替我审批」，即时同步到控制接口状态。
 - `settings-version-history-toggle` 常规页开关「保存对话修改的版本」，控制编辑器是否保留对话修改版本。
 - `settings-appearance-theme` 外观页在「系统 / 浅色 / 深色」间切换并落盘到 `appearance.json`。
@@ -19,7 +20,8 @@
 - `library-prompts` 分别编辑、保存和恢复技能库与素材库管理智能体的系统提示词。
 - `models-session-selector` 创作空间「模型配置」切换当前对话模型，不改写 `models.json` 的 `defaultModelId`。
 - `claude-local` 沿用本机 Claude Code 的已有订阅登录，刷新订阅额度，查看模型并在测试作品中选择。
-- `settings-official-models` 设置 →「官方小站」查看「模型」/「智能体」双 Tab、共享密钥、多主机节点状态、CNY→USD 单向转额与云端项目缓存（只读核对或连接本地桩验收）。
+- `settings-official-models` 设置 →「官方小站」查看「模型」「智能体」「官方 MCP」三 Tab、共享密钥、多主机节点状态、CNY→USD 单向转额、云端项目缓存与官方 MCP 订阅/远程连接状态（只读核对或连接本地桩验收）。
+- `settings-progressive-lists` 「用量」「图片模型」「Gemini APP」「外部智能体」与「官方 MCP」等长列表按每步 10 条分页展示，超过 10 条时显示柔和文字按钮「加载更多」。
 - `antigravity-accounts` 设置 →「Antigravity」→「Google 账号」添加独立账号、导入 RT、切换与移除。
 - `antigravity-quota` 检测或重新登录后查看当前账号的额度，刷新失败时保留同一账号的上次读数。
 - `account-login-dialog` 作者菜单「登录」打开账号登录弹窗（只读核对，不输入真实凭据）。
@@ -27,11 +29,12 @@
 ## How to get to it (user POV)
 
 - 左侧栏左下角点「作者」（可访问名「作 作者」）→「设置」进入设置中心；左上角点「返回应用」离开。
-- 点左下角作者菜单 →「版本更新」。未登录时，还可点「登录」打开「登录 DeepWrite 账号」弹窗。
+- 点左下角作者菜单 →「版本更新」或「联系作者」。未登录时，还可点「登录」打开「登录 DeepWrite 账号」弹窗。
+- 左侧栏顶部点「切换页面布局为：目录｜文本内容｜智能体」/「切换页面布局为：目录｜智能体｜文本内容」快速对调智能体与文本内容栏。
 - 设置 → 创作空间 → 选择类型 → 编辑「主智能体系统提示词」或点「恢复默认」，点「保存」写入当前类型。短篇默认剧情阶段和模板管理见[新建书籍](./new-book.md)。
 - 设置 → 技能库或素材库 → 编辑系统提示词并保存。点「恢复默认设置」立即恢复当前页的提示词。
 - 作品或资料库对话底部点「模型配置」打开会话级模型与权限弹窗。
-- 设置 → 实验性功能 → Codex 或 Claude Code。启用后，在短篇、剧本或长篇的「模型配置」中选择对应来源。
+- 设置 → 实验性功能 → Codex 或 Claude Code。启用后，在短篇、剧本、自媒体或长篇的「模型配置」中选择对应来源。
 - 设置 → 实验性功能 → Gemini APP → Gemini 通用写作技能 → 复制技能。
 
 ## Driving it with dwtest
@@ -41,22 +44,22 @@ Preconditions:
 - 基线状态（见 README），公告已关闭；若测模型选择器，至少有一部已打开文档的作品。
 
 - **打标记。** `pnpm -s dwtest logs mark before-settings-models`。
-- **核对版本。** 按快照中的昵称点作者按钮，再运行 `pnpm -s dwtest ui click --role menuitem --name 版本更新`、`pnpm -s dwtest ui wait --role button --name 重新检查`、`pnpm -s dwtest ui snapshot --role dialog --name 版本更新`。用 `pnpm -s dwtest app call get_app_status` 的 `appVersion` 核对当前版本。发版前公告和更新源可仍为上一版，发布后重新检查两处版本与更新说明。按 `Escape` 退出。
+- **核对联系作者与版本。** 按快照中的昵称点作者按钮，运行 `pnpm -s dwtest ui click --role menuitem --name 联系作者`、`pnpm -s dwtest ui snapshot --role dialog --name 联系作者`，核对显示 QQ 群号 `630947471` 且无微信号，按 `Escape` 退出。再点作者按钮运行 `pnpm -s dwtest ui click --role menuitem --name 版本更新`、`pnpm -s dwtest ui wait --role button --name 重新检查`、`pnpm -s dwtest ui snapshot --role dialog --name 版本更新`。用 `pnpm -s dwtest app call get_app_status` 的 `appVersion` 核对当前版本。发版前公告和更新源可仍为上一版，发布后重新检查两处版本与更新说明。按 `Escape` 退出。
 - **只读查看登录弹窗。** 运行 `pnpm -s dwtest ui click --role button --name "作 作者"`、`pnpm -s dwtest ui click --role menuitem --name 登录`。`ui snapshot` 出现 `dialog "登录 DeepWrite 账号"`，含「用户名密码」「邮箱密码」「邮箱验证码」切换按钮。截屏后 `pnpm -s dwtest ui press Escape` 关闭（不填真实凭据、不点发码或登录）。
 - **进入设置。** 运行 `pnpm -s dwtest ui click --role button --name "作 作者"`、`pnpm -s dwtest ui click --role menuitem --name 设置`。左侧 `navigation "设置分类"` 列出个人、模型与用量、创作设置、已归档、实验性功能等分类，右侧默认停在「常规」。
 - **切换类型与保存。** 运行 `ui click --role button --name 创作空间 --exact`，`ui snapshot` 核对六个页签和单个提示词编辑框。用 `ui fill --role textbox --name 主智能体系统提示词 --value 测试提示词` 修改短篇，点 `ui click --role tab --name 剧本 --exact` 后切回短篇，确认草稿仍在。空白内容禁用「保存」。依次切到各类型并保存不同的提示词，重开后核对。自媒体文与学术写作的旧独立模型即使不可用，也能保存。
 - **恢复与数据隔离。** 在隔离实例点 `ui click --role button --name 恢复默认 --exact`，再点 `ui click --role button --name 保存 --exact`。比对提示词与相同语言的初始值，核对隔离配置中其他类型、旧快捷提问、分类、模型和短篇默认阶段不变。主智能体使用当前会话的模型与思考设置。
 - **资料库提示词。** 运行 `ui click --role button --name 技能库 --exact`、`ui snapshot --role region --name 技能库管理智能体`。只有一个「技能库管理智能体系统提示词」文本框，无「可用技能」列表。清空后「保存技能库配置」禁用。分别为技能库和素材库填写不同内容并保存，逐页点「恢复默认设置」，核对隔离配置 `profile/config/library-agents.json` 中另一页的提示词不变。默认提示词应涵盖库说明、创建和整理条目。
-- **查看 Codex。** 运行 `pnpm -s dwtest ui click --role button --name Codex --exact`、`pnpm -s dwtest ui snapshot`，核对「在短篇、剧本和长篇中使用 Codex」开关和账号用量提示。查看入口无需切换账号或发送消息。
-- **复制通用写作技能。** 进入设置后运行 `pnpm -s dwtest ui click --role button --name "Gemini APP" --exact`，核对总开关下方的「Gemini 通用写作技能」。在可覆盖系统剪贴板的环境中运行 `pnpm -s dwtest ui click --role button --name 复制技能 --exact`，应提示「技能已复制，可粘贴到 Gemini APP」。核对剪贴板中有 `name`、`description`、README、读取和使用已绑定技能的步骤及写作说明，不含本机路径或具体书名。页面仅顶部有一个「复制技能」按钮。有映射书籍时，运行 `pnpm -s dwtest ui click --role button --name 目录预览 --exact --nth 0`，核对书籍行和预览弹窗都没有复制按钮。
-- **沿用本机 Claude Code 登录。** 本机原版 Claude Code 已用订阅登录时，运行 `pnpm -s dwtest ui click --role button --name "Claude Code" --exact`。若开关未选中，点 `ui click --role switch --name "在短篇、剧本和长篇中使用 Claude Code"`。点「重新检测」，核对「本机账号」只显示脱敏邮箱、「使用中」和「沿用本机 Claude.ai 订阅」，没有登录按钮。点「刷新模型」核对可用模型数。重启隔离实例后复查。未登录时只检查提示，不操作本机认证。
+- **查看 Codex。** 运行 `pnpm -s dwtest ui click --role button --name Codex --exact`、`pnpm -s dwtest ui snapshot --role main --nth 1`，核对「在短篇、剧本、自媒体和长篇中使用 Codex」开关和账号用量提示。查看入口无需切换账号或发送消息。
+- **Gemini APP 虚拟目录与通用写作技能。** 进入设置后运行 `pnpm -s dwtest ui click --role button --name "Gemini APP" --exact`，核对总开关、安全默认根目录（「更改根目录」/「恢复默认」/「打开根目录」；若启用时根目录被护栏拦截会直接弹出「更改根目录」弹窗并显示本地化报错与「保存并开启」按钮）及下方的「Gemini 通用写作技能」。在可覆盖系统剪贴板的环境中运行 `pnpm -s dwtest ui click --role button --name 复制技能 --exact`，应提示「技能已复制，可粘贴到 Gemini APP」。核对剪贴板中有 `name`、`description`、README、读取和使用已绑定技能的步骤及写作说明，不含本机路径或具体书名。页面仅顶部有一个「复制技能」按钮。有映射书籍时，运行 `pnpm -s dwtest ui click --role button --name 目录预览 --exact --nth 0`，核对书籍行和预览弹窗都没有复制按钮。
+- **沿用本机 Claude Code 登录。** 本机原版 Claude Code 已用订阅登录时，运行 `pnpm -s dwtest ui click --role button --name "Claude Code" --exact`。若开关未选中，点 `ui click --role switch --name "在短篇、剧本、自媒体和长篇中使用 Claude Code"`。点「重新检测」，核对「本机账号」只显示脱敏邮箱、「使用中」和「沿用本机 Claude.ai 订阅」，没有登录按钮。点「刷新模型」核对可用模型数。重启隔离实例后复查。未登录时只检查提示，不操作本机认证。
 - **Claude Code 订阅额度。** 运行 `ui click --role button --name 刷新额度 --exact`，用 `ui wait --text 正在获取额度 --gone --timeout 18000` 等待刷新。用 `ui snapshot` 核对「5 小时剩余额度」「每周剩余额度」进度条和更新、重置时间。用 `ui press Tab` 让下方额度卡与模型列表同时入镜。Claude Code 的 `/usage` 返回已用比例，页面显示剩余比例。服务未返回额度时核对上次读数时间或 `/usage` 提示。若仅为隔离实例启动命令设置 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`，应显示流量限制提示，「刷新额度」禁用，模型仍可刷新。此项不需要发送模型消息。
 - **Claude Code 会话。** 返回应用，展开空白测试短篇。若看不到「导语」，先点「选择并展开正文」。打开「导语」，点「模型配置」，执行 `ui click --dialog --role tab --name "Claude Code" --exact`，核对选项与设置页数量一致。选择可用模型，例如 `ui click --dialog --role option --name Haiku --exact`，按 Escape 检查「模型配置」显示来源与模型。确认测试账号和用量后可按[智能体写作](./workspace-agent.md)发送「只回复“收到”，不要调用工具或修改任何内容。」核对回复、空白正文和错误日志。
 - **切换默认审批方式。** 在常规页运行 `pnpm -s dwtest ui click --role radio --name 请求批准 --exact`；`pnpm -s dwtest app call get_app_status` 返回 `permissionMode: "request-approval"`。截图保存至 `<日期>-settings-models/2-general-permission.png`。测完运行 `pnpm -s dwtest ui click --role radio --name 替我审批 --exact`，再次核对 `permissionMode: "auto-approve"`。
 - **版本控制开关。** 运行 `pnpm -s dwtest ui click --role switch --name 保存对话修改的版本`，检查 `~/.deepwrite-verify/envs/default/profile/config/general-settings.json` 中 `versionHistoryEnabled` 变为 `true`（测完可按需关回）。
 - **切换外观主题。** 运行 `pnpm -s dwtest ui click --role button --name 外观`、`pnpm -s dwtest ui click --role radio --name 深色 --exact`。检查 `~/.deepwrite-verify/envs/default/profile/config/appearance.json` 中 `"mode": "dark"`，截图保存至 `<日期>-settings-models/3-appearance-dark.png`。测完运行 `pnpm -s dwtest ui click --role radio --name 系统 --exact` 恢复。
-- **查看官方小站。** 运行 `pnpm -s dwtest ui click --role button --name 官方小站 --exact`，`ui snapshot` 可见「模型」「智能体」两个 Tab 与共享密钥额度区域（只读检查时不点「移除密钥」「更换密钥」「测试联通」）。
-- **返回应用并测会话级模型选择器。** 运行 `pnpm -s dwtest ui click --role button --name 返回应用`，打开作品文档后运行 `pnpm -s dwtest ui click --role button --name 模型配置`、`pnpm -s dwtest ui click --dialog --role tab --name 官方小站`、`pnpm -s dwtest ui click --dialog --role option --name Qwen3.8-Flash`。`ui text --role button --name 模型配置` 变为新模型名，同时 `~/.deepwrite-verify/envs/default/profile/config/models.json` 的 `defaultModelId` 仍保持 `deepwrite-site-official-deepseek-flash`（会话选择保存在 `profile/renderer-state/conversations.sqlite`）。测完选回 `Deepseek-v4.1-flash --exact` 并按 `Escape`。
+- **查看官方小站（含官方 MCP）与用量分页。** 运行 `pnpm -s dwtest ui click --role button --name 官方小站 --exact`，`ui snapshot --role main --nth 1` 可见「模型」「智能体」「官方 MCP」三个 Tab 与共享密钥额度区域（只读检查时不点「移除密钥」「更换密钥」「测试联通」）；点 `pnpm -s dwtest ui click --role tab --name "官方 MCP" --exact` 核对远程 MCP 订阅/连接说明（未登录时显示「登录后开通」）。运行 `pnpm -s dwtest ui click --role button --name 用量 --exact` 核对用量面板（超过 10 条记录时显示「加载更多」）。
+- **返回应用并测布局切换与会话级模型选择器。** 运行 `pnpm -s dwtest ui click --role button --name 返回应用`，可点 `pnpm -s dwtest ui click --role button --name "切换页面布局为：目录｜文本内容｜智能体"` 再点 `切换页面布局为：目录｜智能体｜文本内容` 恢复默认。打开作品文档后运行 `pnpm -s dwtest ui click --role button --name 模型配置`、`pnpm -s dwtest ui click --dialog --role tab --name 官方小站`、`pnpm -s dwtest ui click --dialog --role option --name Qwen3.8-Flash`。`ui text --role button --name 模型配置` 变为新模型名，同时 `~/.deepwrite-verify/envs/default/profile/config/models.json` 的 `defaultModelId` 仍保持 `deepwrite-site-official-deepseek-flash`（会话选择保存在 `profile/renderer-state/conversations.sqlite`）。测完选回 `Deepseek-v4.1-flash --exact` 并按 `Escape`。
 - **反重力账号管理（2026-12-13）。** 使用单独的 dwtest 环境。通过 `DEEPWRITE_ANTIGRAVITY_BIN` 指向模拟的 CLI，在 CLI 边界提供不同账号的授权、邮箱、模型和额度。以 `ui click --role button --name Antigravity --exact` 进入设置，启用后在「Google 账号」点「导入 RT」，用 `ui fill --label "Refresh Token" --value demo-rose` 填入模拟值，点「验证并添加」。再点「添加账号」，用模拟授权码完成「验证」。核对「使用中」邮箱和额度，点另一行「切换」确认无需登录。重启同一隔离环境后核对选中账号。切走后点「移除」再「确认移除」，核对 `profile/antigravity/accounts.json` 和对应目录。无效 RT 不应改变原账号。不要把真实 RT 或授权码填入命令行、日志或截图，避免在真实 CLI 上操作本机账号。
 - **反重力账号额度（2026-12-13）。** 沿用上面的隔离环境和模拟 CLI，让本机账号仅在 ACP 目录保存模拟登录信息。用 `ui click --role button --name 刷新额度 --exact` 核对每周和 5 小时的剩余额度。让模拟 CLI 连续两次返回需要登录，再刷新，确认页面仍显示已登录和上次读数。恢复模拟 CLI 后点 `ui click --role button --name 检测 --exact`，确认额度自动更新。再让一次刷新延迟返回失败，在它结束前用模拟授权码完成「重新登录」，等旧请求返回后核对新额度仍在，且 `profile/antigravity/pending-accounts/` 已清空。
 - **日志。** `pnpm -s dwtest logs --errors --since before-settings-models` 为 `clean: true`。

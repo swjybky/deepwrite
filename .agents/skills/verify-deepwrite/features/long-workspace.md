@@ -1,6 +1,6 @@
 # 长篇作品
 
-2026-12-16 用 dwtest 实测了空白章节的手搓修改记录入口。新建长篇与自动保存于 2026-12-02 实测。
+2026-12-23 用 dwtest 全流程复测建书、分卷/小节、手搓修改记录与自动保存。2026-12-16 实测空白章节的手搓修改记录入口。
 
 用户在创作空间新建长篇作品后，侧栏展示五个根目录（世界观、人物设计、剧情设计、正文、连续性账本），默认自带「第一卷」和「第一章」。用户可在正文下新增分卷、在分卷下新增小节（同步生成章卡），并在长篇文件编辑器中编辑章节正文且自动保存。
 
@@ -27,7 +27,7 @@ Preconditions:
 - 基线状态（见 README），公告已关闭。
 
 - **打标记。** `pnpm -s dwtest logs mark before-long`。
-- **新建长篇。** 运行 `pnpm -s dwtest ui click --role button --name "新建书籍 Ctrl N"`、`pnpm -s dwtest ui click --dialog --role tab --name 长篇`、`pnpm -s dwtest ui fill --dialog --placeholder 请输入长篇书名 --value 长篇验证`。截图保存至 `<日期>-long-workspace/1-create-dialog.png`。点击 `pnpm -s dwtest ui click --dialog --role button --name 创建长篇`，等 `pnpm -s dwtest ui wait --role dialog --name 新建长篇书籍 --gone`。侧栏出现「世界观」「人物设计」「剧情设计」「正文」「连续性账本」。
+- **新建长篇。** 运行 `pnpm -s dwtest ui click --role button --name "新建书籍 Ctrl N"`、`pnpm -s dwtest ui click --dialog --role tab --name 长篇`、`pnpm -s dwtest ui fill --dialog --placeholder 请输入长篇书名 --value 长篇验证`。截图保存至 `<日期>-long-workspace/1-create-dialog.png`。点击 `pnpm -s dwtest ui click --dialog --role button --name 创建长篇`，等 `pnpm -s dwtest ui wait --role dialog --name 新建长篇作品 --gone`。侧栏出现「世界观」「人物设计」「剧情设计」「正文」「连续性账本」。
 - **展开正文并新增分卷。** 运行 `pnpm -s dwtest ui click --role button --name 选择并展开正文`，可见「第一卷 1 章」。点 `pnpm -s dwtest ui click --role button --name 在正文新增条目`，在 `dialog "新建分卷"` 中运行 `pnpm -s dwtest ui fill --dialog --role textbox --name 分卷名称 --value 第二卷`、`pnpm -s dwtest ui click --dialog --role button --name 确认新建 --exact`、`pnpm -s dwtest ui wait --role dialog --name 新建分卷 --gone`。顶部提示同步生成卷纲。
 - **在第一卷新增小节。** 运行 `pnpm -s dwtest ui click --role button --name 在第一卷新增小节`，在 `dialog "新建小节"` 中运行 `pnpm -s dwtest ui fill --dialog --role textbox --name 小节名称 --value 第二章`、`pnpm -s dwtest ui click --dialog --role button --name 确认新建 --exact`、`pnpm -s dwtest ui wait --role dialog --name 新建小节 --gone`。第一卷自动展开并列出「第一章」「第二章」。
 - **空白章节的手搓修改记录。** 在新书中运行 `pnpm -s dwtest ui click --role button --name 第一章 --exact`。本章 0 字时点 `pnpm -s dwtest ui click --role button --name 手搓修改记录`，用 `pnpm -s dwtest ui snapshot --role dialog --name 手搓修改记录` 核对「开始手搓记录」「查看沉淀经验」「查看历史记录 0」。点 `pnpm -s dwtest ui click --dialog --role button --name 查看沉淀经验`，应选中「本书沉淀经验」并显示「暂无沉淀经验」。用 `pnpm -s dwtest ui click --dialog --role button --name 关闭 --nth 0` 关闭，再打开菜单，点「开始手搓记录」才提示「请先输入内容，再开始手搓记录。」。
@@ -40,4 +40,4 @@ Preconditions:
 - 长篇正文编辑器的输入框可访问名随章名变化，格式为 `<章名>正文`（如 `第一章正文`），不是短篇的 `文本内容编辑器`。
 - 新建分卷和新小节的确认按钮名称都是「确认新建」，必须加 `--dialog --exact`。
 - 自动保存防抖约 800ms，填完正文后至少等待 1 秒再读控制接口或磁盘。
-- 外部控制接口的旧 `manage_document` 仍不支持长篇结构化文档。新增长篇结构变更须通过 `get_long_structure`、`preview_long_structure`、`manage_long_structure`，具体步骤见 [外部智能体与回收站](./external-control.md)。长篇正文仍用 `read_document`/ `write_document`。
+- 外部控制接口的旧 `manage_document` 仍不支持长篇结构化文档。新增长篇结构变更须通过 `create_long_item`（单项新建）或 `get_long_structure`、`preview_long_structure`、`manage_long_structure`、`restore_long_structure`，具体步骤见 [外部智能体与回收站](./external-control.md)。长篇正文仍用 `read_document` / `write_document`。

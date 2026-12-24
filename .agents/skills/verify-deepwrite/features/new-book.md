@@ -1,6 +1,6 @@
 # 新建书籍
 
-最近实测：2026-12-19（短篇图谱入口与浮窗），2026-12-16（短篇默认剧情阶段、模板管理与按模板新建），2026-12-13（创作空间分组），2026-12-02（新建书籍），全程用 dwtest 驱动。
+最近实测：2026-12-23（图谱按钮名与浮窗、分组、快捷键与模板巡检），2026-12-19（短篇图谱入口与浮窗），2026-12-16（短篇默认剧情阶段、模板管理与按模板新建），2026-12-13（创作空间分组），2026-12-02（新建书籍），全程用 dwtest 驱动。
 
 用户在创作空间新建一部作品：选创作类型（短篇、剧本、长篇、自媒体文、学术写作、剧本杀），填书名，选分类，可选绑定技能库、素材库和智能体团队，点「创建书籍」后侧栏出现新作品并自动打开，工作目录下多出作品文件夹。
 
@@ -18,7 +18,7 @@
 
 ## How to get to it (user POV)
 
-- 在短篇书名旁点「…」→「图谱」，或在「人物」旁点「…」→「人物关系图」。
+- 在短篇书名旁点「…」→「图谱」，在「人物」旁点「…」→「人物关系图」，或在对话区顶栏点「作品图谱」按钮（快捷键 `Control+Shift+G` / `Meta+Shift+G`）。
 - 「创作空间」右侧点「＋」→「新建分组」。拖作品到分组名，拖分组名调整顺序，点分组右侧「…」改名或删除。
 - 左侧栏顶部点「新建书籍」→「短篇」，在底部点「短篇默认剧情阶段」。勾选阶段或点「恢复默认」，再点「保存默认阶段」。
 - 「创作空间」右侧点「＋」→「按模板新建」→「管理模板」。首次没有模板时也能进入。选类型，新建或编辑模板后点「保存模板」→「返回按模板新建」，确认预览、填写作品名并创建。
@@ -40,7 +40,7 @@ Preconditions:
 - **创建。** 运行 `pnpm -s dwtest ui click --dialog --role button --name 创建书籍`，再 `pnpm -s dwtest ui wait --role dialog --name 新建短篇书籍 --gone`。顶部提示「已创建短篇“雾港来信”，素材库和技能库绑定已保存」，侧栏展开新书，右侧打开「导语」。
 - **证据（后）。** `pnpm -s dwtest ui screenshot --out <日期>-new-book/2-created.png` 和 `pnpm -s dwtest ui snapshot --role list --name 创作空间下的内容 --out <日期>-new-book/2-sidebar.aria.txt`。快照里有 `button "折叠雾港来信" [expanded]: 雾港来信 短篇`，下面是人物、剧情、正文（导语、第一节）。
 - **第二视角。** `pnpm -s dwtest app call list_works` 里有 `type: "short"`、`title: "雾港来信"`、`genre: "悬疑"` 的作品，记下 `id`。磁盘上有 `~/.deepwrite-verify/envs/default/workspace/books/雾港来信/`，含 `deepwrite.json`、`AGENTS.md`、`stages/`、`stages/draft/intro.body.md`。
-- **图谱入口与浮窗。** 点 `ui click --role button --name 雾港来信更多操作` → `ui click --role menuitem --name 图谱 --exact`，点「返回文档」。点 `ui click --role button --name 人物更多操作 --exact`，用 `ui snapshot --role menu` 确认只有「人物关系图」。点 `ui click --role menuitem --name 人物关系图 --exact`，确认已选中「人物关系图」。对照正文「悬浮」图标，点同图标的 `ui click --role button --name 独立浮窗`，确认浮窗仍显示人物关系图，再点「关闭」。
+- **图谱入口与浮窗。** 点 `ui click --role button --name 雾港来信更多操作` → `ui click --role menuitem --name 图谱 --exact`，点 `ui click --role button --name 关闭图谱，返回文档`。点 `ui click --role button --name 人物更多操作 --exact`，用 `ui snapshot --role menu` 确认只有「人物关系图」。点 `ui click --role menuitem --name 人物关系图 --exact`，确认已选中「人物关系图」且可见「排除路人」复选框。图谱工具栏的悬浮按钮与正文编辑器的悬浮按钮同名（可访问名均为 `悬浮`），点 `ui click --role button --name 悬浮 --exact --nth 1` 切到独立浮窗，确认浮窗仍显示人物关系图，再点 `ui click --role button --name 关闭 --exact --nth 0`。
 - **日志。** `pnpm -s dwtest logs --errors --since before-new-book` 为 `clean: true`。
 - **快捷键与空书名校验。** `pnpm -s dwtest ui press Control+n` 后 `ui wait --role dialog --name 新建短篇书籍` 通过；直接点 `ui click --dialog --role button --name 创建书籍` 出现提示「请输入书名」。按 `pnpm -s dwtest ui press Escape` 关闭弹窗；点进「智能体消息」输入框后再按 `pnpm -s dwtest ui press Meta+n` 同样打开弹窗。
 - **取消。** 点「关闭」(`--dialog`)、按 `Escape` 或点弹窗外背景都可关闭，随后 `ui wait --role dialog --name 新建短篇书籍 --gone` 通过；`app call list_works` 的作品数不变。
@@ -58,5 +58,6 @@ Preconditions:
 - 其他五种创作类型（剧本、长篇、自媒体文、学术写作、剧本杀）的详情和建书命令见对应功能页。
 - 短篇和剧本的分类只能是 世情 / 追妻 / 科幻 / 悬疑 / 其他；`manage_work` 传别的会被拒绝，拒绝信息列出可选值。
 - 同名书允许，文件夹自动加 `-2`（如 `雾港来信-2`），侧栏出现两个同名按钮，要加 `--nth`。核对时按 `get_work` 的 `id`，不按书名拼路径。
-- 弹窗打开时侧栏也有同名文字（如「长篇」），弹窗内操作一律加 `--dialog`。
+- 弹窗打开时侧栏也有同名文字（如「长篇」），弹窗内操作一律加 `--dialog`。从「按模板新建」进入「管理模板」后，第一次按 `Escape` 只返回「按模板新建」，需再按一次 `Escape` 才完全关闭。
+- 打开作品图谱后，底层右侧编辑器仍有同名 `button "悬浮"`（被图谱遮挡），点图谱悬浮按钮需用 `--role button --name 悬浮 --exact --nth 1`；返回文档按钮的可访问名是「关闭图谱，返回文档」。
 - 只看到成功提示不算证明，必须读回作品列表或磁盘。

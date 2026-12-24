@@ -1,8 +1,8 @@
 # 本地备份与迁移
 
-最近实测：2026-12-20，全程用 dwtest 驱动（使用 `ui backup-paths` 预设测试环境内文件路径）。
+最近实测：2026-12-23，全程用 dwtest 驱动（使用 `ui backup-paths` 预设测试环境内文件路径）。
 
-用户在「设置 → 存储与备份」将工作目录数据（作品、素材库、自建技能库、DW 预设、拆书来源/任务）与用户数据目录配置（智能体团队与作品绑定、模型与服务配置及可选 API 密钥、创作空间与资料库智能体、新建作品模板、常规/正文/上下文/外观与自定义字体、对话历史与用量记录）打包导出为 `.dwbackup.zip`（格式 v2，兼容 v1），也可从备份包导入并先在预览弹窗中核对冲突与差异。
+用户在「设置 → 存储与备份」将工作目录数据（作品、素材库、自建技能库、DW 预设、拆书来源/任务/长篇素材包）与用户数据目录配置（智能体团队与作品绑定、模型与服务配置及可选 API 密钥、创作空间与资料库智能体、新建作品模板、常规/正文/上下文/外观与自定义字体、对话历史与用量记录）打包导出为 `.dwbackup.zip`（格式 v2，兼容 v1）；清单不完整的损坏项目会被自动跳过并在导出弹窗顶部告警而不阻断其他项目导出。也可从备份包导入并先在预览弹窗中核对冲突与差异。
 
 ## Sub-features
 
@@ -31,7 +31,7 @@ Preconditions:
   - `pnpm -s dwtest ui click --dialog --role button --name 导出为文件…`
   - `pnpm -s dwtest ui wait --role dialog --name 选择要迁移与备份的数据 --gone`
   页面出现「已导出备份（N 项，…）」与「打开导出位置」按钮。截图保存至 `<日期>-local-backup/1-after-export.png`，并保存 `ui snapshot --role main --nth 1 --out <日期>-local-backup/1-after-export.aria.txt`。
-- **第二视角核对压缩包。** 检查 `~/.deepwrite-verify/envs/default/backups/verify.dwbackup.zip` 存在且 `unzip -l` 列出 `items/...`、`presets/...`、`teams/...`、`bundles/...` 等打包内容。
+- **第二视角核对压缩包。** 检查 `~/.deepwrite-verify/envs/default/backups/verify.dwbackup.zip` 存在且 `unzip -l` 列出对应打包内容（如 `bundles/...`；有作品或自建资料库时含 `items/...`，有自建预设/团队时分别含 `presets/...`、`teams/...`）。
 - **预设导入路径并核对预览弹窗。** 运行：
   - `pnpm -s dwtest ui backup-paths --open backups/verify.dwbackup.zip`
   - `pnpm -s dwtest ui click --role button --name 从备份包导入…`
@@ -43,6 +43,6 @@ Preconditions:
 ## Gotchas
 
 - `ui backup-paths` 设置的 `savePath` / `openPath` 是一次性的，每次触发导出或导入后会被 App 消费清空；重测时需重新设置。
-- 切勿在未先跑 `ui backup-paths` 时点击「导出为文件…」或「从备份包导入…」，否则会弹出无法驱动的系统原生文件框。也不要点击「打开导出位置」「打开工作目录」「更改工作目录」等原生系统操作按钮。
+- 切勿在未先跑 `ui backup-paths` 时点击「导出为文件…」或「从备份包导入…」，否则会弹出无法驱动的系统原生文件框。也不要点击「打开导出位置」「打开工作目录」「更改工作目录」「打开用户数据目录」「更改用户数据目录」等原生系统操作按钮。
 - `ui backup-paths` 拒绝指向 env 根目录之外的路径（`guard.outside_env`），传相对路径（如 `backups/verify.dwbackup.zip`）会自动创建父目录并落到 `~/.deepwrite-verify/envs/<env>/` 下。
 - 若同一会话前面刚跑过长对话且「导出为文件…」停在「正在打包…」超过几秒（renderer 状态刷新未响应），先 `pnpm -s dwtest ui reload` 再重新进入「存储与备份」重试；此现象应作为产品问题记录，不绕过。

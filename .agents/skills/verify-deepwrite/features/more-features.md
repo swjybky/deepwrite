@@ -1,6 +1,6 @@
 # 更多功能
 
-2026-12-23 用 dwtest 实测了双端同步的三个标签页。2026-12-21 实测了风向标。其他入口上次实测于 2026-12-02。
+2026-12-23 用 dwtest 巡检更多功能默认项、拆书 EPUB 导入界面、6 项隐藏工具开关与恢复默认，以及双端同步的三个标签页。2026-12-21 实测了风向标。
 
 侧栏「更多功能」收纳独立聊天助手、资源广场、风向标、拆书分析、双端同步与可按需开启的 6 项扩展工具（长篇整书拆解、长篇转素材库、修改分析、文风比对、书名·简介·封面、朱雀检测）；底部「配置更多功能」直达设置页，可开关显示与排序并一键恢复默认。旧版「云端备份」已无界面入口。
 
@@ -25,13 +25,13 @@ Preconditions:
 - 基线状态（见 README），公告已关闭。
 
 - **打标记。** `pnpm -s dwtest logs mark before-more`。
-- **展开更多功能。** 运行 `pnpm -s dwtest ui click --role button --name 更多功能 --exact`。截图保存至 `<日期>-more-features/1-more-menu.png`。默认列出：聊天、资源广场、风向标、短篇拆书分析、长篇拆书分析、双端同步（开启 DW 预设实验开关时多出 DW 预设）与「配置更多功能」。
+- **展开更多功能。** 运行 `pnpm -s dwtest ui click --role button --name 更多功能 --exact`。截图保存至 `<日期>-more-features/1-more-menu.png`。全新配置下默认列出：聊天、资源广场、风向标、短篇拆书分析、长篇拆书分析、双端同步、DW 预设（`experimentalDwPreset` 默认开启；关闭时隐藏）与「配置更多功能」。
 - **独立聊天助手。** 运行 `pnpm -s dwtest ui click --role button --name 打开独立聊天助手`，`ui snapshot` 出现浮动 `dialog "独立聊天助手"`；点 `pnpm -s dwtest ui click --role button --name 最小化聊天助手` 收起。
 - **资源广场（未登录边界）。** 运行 `pnpm -s dwtest ui click --role button --name 发现、安装与发布技能和智能体团队`，弹出 `dialog "登录 DeepWrite 账号"`；按 `Escape` 或点弹窗「关闭」退出（不登录真实账号）。
-- **默认主视图项。** 依次按描述子串点击并核对右侧 `main` 出现（不点「开始分析」等真实模型调用按钮）：
-  - `pnpm -s dwtest ui click --role button --name "整篇分析，支持最多 10 本联合提炼"` → `main "短篇拆书分析"`
-  - `pnpm -s dwtest ui click --role button --name "分批提炼长篇剧情、人物与文风"` → `main "长篇拆书分析"`
-  - `pnpm -s dwtest ui click --role button --name "电脑和手机接着写"` → `main "双端同步"`（未连接时列出官方同步、坚果云、其他 WebDAV；点「其他 WebDAV」出现服务器地址、账号、应用密码、高级设置、连接。截图保存至 `<日期>-more-features/2-device-sync.png`）
+- **默认主视图项。** 依次按描述子串点击并核对右侧 `main` 出现（不点「开始分析」等真实模型调用按钮，也不点调用原生文件框的导入按钮）：
+  - `pnpm -s dwtest ui click --role button --name "整篇分析，支持最多 10 本联合提炼"` → `main "短篇拆书分析"`（核对「导入文本」按钮及空态支持 `TXT` / `Markdown` / `EPUB` 提示）
+  - `pnpm -s dwtest ui click --role button --name "分批提炼长篇剧情、人物与文风"` → `main "长篇拆书分析"`（核对「导入 TXT / EPUB」与「章节文件夹」按钮及 `TXT / Markdown / EPUB` 提示）
+  - `pnpm -s dwtest ui click --role button --name "电脑和手机接着写"` → `main "双端同步"`（未连接时列出官方同步、坚果云、其他 WebDAV；点「其他 WebDAV」出现服务器地址、账号、应用密码、高级设置、连接；官方同步连上后支持其他在线设备直传提示、3 天云端中转过期提示与免费额度显示。截图保存至 `<日期>-more-features/2-device-sync.png`）
 - **风向标。** 会真实访问番茄和起点。番茄一次约 75 个请求、20 到 40 秒；起点约 265 个请求、50 到 60 秒。
   - 运行 `pnpm -s dwtest ui click --role button --name 看哪个分类最火` → `main "风向标"`。首次显示「正在抓取番茄榜单」和「更新中 n/74」，完成后右上角变成榜单时间。
   - 运行 `pnpm -s dwtest ui click --text 男频 --exact` 切换频道（单选框本身不可点，要点文字）。点表头「近 7 日」「第 30 名在读」排序，点书籍行展开封面和简介。没有历史数据时「近 7 日」显示「—」。
@@ -44,8 +44,8 @@ Preconditions:
   - `从文稿修改中学习可复用技能` → `main "修改分析"`
   - `比较两份文本的文风与相似度` → `main "文风比对"`
   - `读取作品内容，批量设计书名、简介与封面` → `main "书名·简介·封面"`
-  - `检测文本中的 AI 生成内容` → `main "朱雀检测"`（内嵌外网 `iframe`，不提交检测）
-  - `逐章通读、确认名册` → `main "长篇整书拆解"`
+  - `检测文本中的 AI 生成内容` → `main "朱雀检测"`（内嵌外网 `<webview>`，不提交检测）
+  - `逐章通读、确认名册` → `main "长篇整书拆解"`（核对「导入 TXT / EPUB」与「章节文件夹」按钮）
     截图保存至 `<日期>-more-features/4-hidden-enabled.png`。
 - **恢复默认。** 运行 `pnpm -s dwtest ui click --role button --name 配置更多功能`、`pnpm -s dwtest ui click --role button --name 恢复默认`、`pnpm -s dwtest ui click --role button --name 返回应用`。
 - **日志。** `pnpm -s dwtest logs --errors --since before-more` 为 `clean: true`。
