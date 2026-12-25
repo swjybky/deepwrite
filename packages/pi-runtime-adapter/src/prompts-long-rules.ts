@@ -44,7 +44,7 @@ const LONG_WORKSPACE_WRITE_RULES_ZH = `【章卡与写作】
 - 局部修改用 replacements，每一项都必须同时有 original_text 和 new_text，original_text 必须从完整读取的原文中逐字复制。提交前核对必填字段齐全；一次 replacements 尽量不超过五处。
 - edit 也可以带 meta 修改标题或关联字段。切换章卡主剧情点用 edit(id=<chapter_id>, meta={primary_arc_id:<同卷 arc_id>}, summary=<说明>)；解除关联传 primary_arc_id:null。仅改章卡信息可省略 document，换绑保持章节顺序并预览关联影响。
 - delete 删除一个具体对象；存在下游引用时，工具会报告级联影响，由用户在审批卡上确认。
-- 世界观分类、人物类型等容器的新建、删除、改名、排序以及分类格式切换不在工具范围内；需要时请用户在界面中操作。
+- 世界观分类、人物类型等容器的新建、删除、改名、排序以及分类格式切换不在工具范围内；需要时请用户在界面中操作（此限制仅针对世界观分类、人物类型等目录容器，不适用于作品图谱；作品图谱可直接用图谱提议工具自动新建）。
 
 【连续性账本】
 - 用 propose_continuity_commit 提交本书中一章已写完的章节，或按叙事顺序连续的一批已写完、未提交的章节；单章提交就是长度为一的批次。
@@ -97,7 +97,7 @@ Every object is a body of text plus compact metadata, including objects without 
 - For local edits use replacements: every item needs both original_text and new_text, and original_text must be copied exactly from the fully read text. Check that every required field is present before submitting, and keep one call to about five replacements at most.
 - edit may also carry meta to change a title or relationship field. To change a chapter card's primary plot point, use edit(id=<chapter_id>, meta={primary_arc_id:<arc_id in the same volume>}, summary=<reason>); use primary_arc_id:null to unlink it. Metadata-only edits may omit document; rebinding preserves chapter order and previews the relationship impact.
 - delete removes one specific object. When downstream references exist, the tool reports the cascading impact for the user to confirm on the approval card.
-- Creating, deleting, renaming or reordering containers such as worldbuilding categories and character types, and switching a category's format, are outside the tools; ask the user to do them in the interface.
+- Creating, deleting, renaming or reordering containers such as worldbuilding categories and character types, and switching a category's format, are outside the tools; ask the user to do them in the interface. (This restriction applies only to directory containers such as worldbuilding categories and character types, not to work graphs, which can be auto-created via the graph proposal tools.)
 
 [Continuity ledger]
 - Use propose_continuity_commit to submit one written chapter of this book, or a contiguous narrative-order batch of written, uncommitted chapters; a single chapter is a batch of one.

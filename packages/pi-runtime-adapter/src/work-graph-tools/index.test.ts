@@ -28,10 +28,17 @@ function setup(
   mode: "auto-approve" | "request-approval",
   existing?: WorkGraphDocument,
   changedResult?: { evidence: string; sourceCursor: WorkGraphSourceCursor },
-  projectType: "script" | "long" | "short" = "script"
+  projectType: "script" | "long" | "short" = "script",
+  promptLocale: "en-US" | "zh-CN" = "en-US"
 ) {
   const book = { projectId: "book", projectType };
-  let live = existing;
+  const store = new Map<string, WorkGraphDocument>();
+  let seq = 0;
+  let lastId: string | undefined;
+  if (existing) {
+    store.set(existing.id, existing);
+    lastId = existing.id;
+  }
   const scenes = vi.fn(async () =>
     formatScriptPreparseSummary(
       parseScriptScenes([
@@ -45,43 +52,58 @@ function setup(
     )
   );
   const create = vi.fn(
-    async ({ kind, title }: { kind: WorkGraphKind; title: string }) =>
-      (live = {
+    async ({ kind, title }: { kind: WorkGraphKind; title: string }) => {
+      let id = `graph_${++seq}`;
+      while (store.has(id)) id = `graph_${++seq}`;
+      const doc: WorkGraphDocument = {
         ...documentFor(emptyWorkGraphPayload(kind)),
+        id,
         kind,
         title
-      })
+      };
+      store.set(id, doc);
+      lastId = id;
+      return doc;
+    }
   );
-  const apply = vi.fn(async ({ patch }: { patch: WorkGraphPatch }) => {
-    const result = applyWorkGraphPatch(live!, patch);
-    // Like the store, every applied patch yields a new version.
-    live = {
-      ...result.document,
-      updatedAt: new Date(Date.parse(live!.updatedAt) + 1000).toISOString()
-    };
-    return { ...result, document: live };
-  });
+  const apply = vi.fn(
+    async ({ graphId, patch }: { graphId: string; patch: WorkGraphPatch }) => {
+      const current = store.get(graphId);
+      if (!current) throw new Error(`Missing graph ${graphId}`);
+      const result = applyWorkGraphPatch(current, patch);
+      // Like the store, every applied patch yields a new version.
+      const next: WorkGraphDocument = {
+        ...result.document,
+        updatedAt: new Date(Date.parse(current.updatedAt) + 1000).toISOString()
+      };
+      store.set(graphId, next);
+      lastId = graphId;
+      return { ...result, document: next };
+    }
+  );
   const changedSources = changedResult
     ? vi.fn(async () => changedResult)
     : undefined;
   const bridge: WorkGraphToolBridge = {
     list: async () => ({
-      graphs: live
-        ? [
-            {
-              id: live.id,
-              kind: live.kind,
-              title: live.title,
-              updatedAt: live.updatedAt,
-              nodeCount: 3,
-              edgeCount: 1,
-              order: 0
-            }
-          ]
-        : [],
+      graphs: [...store.values()].map((doc, order) => ({
+        id: doc.id,
+        kind: doc.kind,
+        title: doc.title,
+        updatedAt: doc.updatedAt,
+        nodeCount:
+          doc.payload.renderer === "network"
+            ? doc.payload.nodes.length
+            : doc.payload.locations.length,
+        edgeCount:
+          doc.payload.renderer === "network"
+            ? doc.payload.edges.length
+            : doc.payload.routes.length,
+        order
+      })),
       schemaVersion: 1
     }),
-    read: async (id) => (live?.id === id ? live : null),
+    read: async (id) => store.get(id) ?? null,
     create,
     applyPatch: apply,
     ...(changedSources ? { changedSources } : {}),
@@ -91,7 +113,7 @@ function setup(
     book,
     bridge,
     writeApprovalMode: mode,
-    promptLocale: "en-US"
+    promptLocale
   });
   for (const tool of tools) {
     assertProviderToolParameterSchema(tool.name, tool.parameters);
@@ -101,7 +123,8 @@ function setup(
     apply,
     scenes,
     changedSources,
-    live: () => live,
+    live: () => (lastId ? store.get(lastId) : undefined),
+    docs: () => [...store.values()],
     call: async (name: string, input: JsonObject) => {
       const tool = tools.find((t) => t.name === name)!;
       const args = validateToolArguments(tool, {
@@ -171,6 +194,198 @@ it("exposes slim provider-portable schemas split by graph renderer without stora
   }
   expect(netText).not.toContain('"locations"');
   expect(mapText).not.toContain('"edges"');
+
+  // Key parameters carry clear auto-create descriptions in both locales, with target_mode string enum.
+  for (const locale of ["zh-CN", "en-US"] as const) {
+    const localized = buildWorkGraphTools({
+      book: { projectId: "book", projectType: "long" },
+      bridge: {} as WorkGraphToolBridge,
+      writeApprovalMode: "auto-approve",
+      promptLocale: locale
+    });
+    const netTool = localized.find((t) => t.name === "graph_propose_network")!;
+    const mapTool = localized.find((t) => t.name === "graph_propose_map")!;
+    expect(netTool.label).toBe(
+      locale === "en-US"
+        ? "Create or update network graph"
+        : "创建或更新关系图谱"
+    );
+    expect(mapTool.label).toBe(
+      locale === "en-US" ? "Create or update map graph" : "创建或更新地理图谱"
+    );
+    const netProps = (
+      netTool.parameters as {
+        properties: Record<string, { description?: string; enum?: string[] }>;
+      }
+    ).properties;
+    const mapProps = (
+      mapTool.parameters as {
+        properties: Record<string, { description?: string; enum?: string[] }>;
+      }
+    ).properties;
+    expect(netProps.graph_id?.description).toBeTruthy();
+    expect(netProps.kind?.description).toBeTruthy();
+    expect(netProps.title?.description).toBeTruthy();
+    expect(netProps.target_mode?.enum).toEqual([
+      "upsert_existing",
+      "create_new"
+    ]);
+    expect(netProps.target_mode?.description).toBeTruthy();
+    expect(mapProps.graph_id?.description).toBeTruthy();
+    expect(mapProps.title?.description).toBeTruthy();
+    expect(mapProps.target_mode?.enum).toEqual([
+      "upsert_existing",
+      "create_new"
+    ]);
+    expect(mapProps.target_mode?.description).toBeTruthy();
+    if (locale === "en-US") {
+      expect(netTool.description).not.toMatch(/[㐀-鿿]/);
+      expect(mapTool.description).not.toMatch(/[㐀-鿿]/);
+      expect(JSON.stringify(netTool.parameters)).not.toMatch(/[㐀-鿿]/);
+      expect(JSON.stringify(mapTool.parameters)).not.toMatch(/[㐀-鿿]/);
+    }
+  }
+});
+
+it("returns structured auto-create guidance when graph_read finds no graph of that kind", async () => {
+  const enSetup = setup(
+    "request-approval",
+    undefined,
+    undefined,
+    "long",
+    "en-US"
+  );
+  const enNet = await enSetup.call("graph_read", {
+    kind: "character_relation"
+  });
+  const enNetJson = JSON.parse((enNet.content[0] as { text: string }).text);
+  expect(enNetJson).toMatchObject({
+    exists: false,
+    kind: "character_relation",
+    recommended_tool: "graph_propose_network"
+  });
+  expect(enNetJson.hint).toContain("graph_propose_network");
+  expect(enNetJson.hint).toContain("graph_id");
+
+  const enMap = await enSetup.call("graph_read", { kind: "world_map" });
+  const enMapJson = JSON.parse((enMap.content[0] as { text: string }).text);
+  expect(enMapJson).toMatchObject({
+    exists: false,
+    kind: "world_map",
+    recommended_tool: "graph_propose_map"
+  });
+  expect(enMapJson.hint).toContain("graph_propose_map");
+
+  const zhSetup = setup(
+    "request-approval",
+    undefined,
+    undefined,
+    "long",
+    "zh-CN"
+  );
+  const zhNet = await zhSetup.call("graph_read", {
+    kind: "faction_relation"
+  });
+  const zhNetJson = JSON.parse((zhNet.content[0] as { text: string }).text);
+  expect(zhNetJson).toMatchObject({
+    exists: false,
+    kind: "faction_relation",
+    recommended_tool: "graph_propose_network"
+  });
+  expect(zhNetJson.hint).toContain("省略 graph_id");
+  expect(zhNetJson.hint).toContain("无需让用户在界面先建容器");
+});
+
+it("creates a second graph of an existing kind with target_mode='create_new' without overwriting the first", async () => {
+  // Network graph (1 -> 2) in auto-approve mode
+  const existingNet = documentFor(network());
+  const autoNet = setup("auto-approve", existingNet, undefined, "long");
+  const createdNet = await autoNet.call("graph_propose_network", {
+    kind: "character_relation",
+    target_mode: "create_new",
+    title: "Volume 2 Cast",
+    summary: "Create second character graph",
+    nodes: [{ label: "Zara" }]
+  });
+  expect(autoNet.create).toHaveBeenCalledOnce();
+  expect(autoNet.docs()).toHaveLength(2);
+  expect(createdNet.details).toMatchObject({
+    kind: "work-graph-patch-applied",
+    title: "Volume 2 Cast",
+    diffStats: { addedNodes: 1 }
+  });
+  expect((createdNet.details as { graphId: string }).graphId).not.toBe(
+    existingNet.id
+  );
+  const firstNet = autoNet.docs().find((d) => d.id === existingNet.id)!;
+  if (firstNet.payload.renderer !== "network") throw new Error();
+  expect(firstNet.payload.nodes.map((n) => n.label)).not.toContain("Zara");
+
+  // Network graph (1 -> 2) in request-approval mode emits a create-on-accept proposal (no graphId)
+  const approvalNet = setup("request-approval", existingNet, undefined, "long");
+  const proposedNet = await approvalNet.call("graph_propose_network", {
+    kind: "character_relation",
+    target_mode: "create_new",
+    title: "Side Story Cast",
+    summary: "Propose second character graph",
+    nodes: [{ label: "Kira" }]
+  });
+  expect(approvalNet.create).not.toHaveBeenCalled();
+  expect(proposedNet.details).toMatchObject({
+    kind: "work-graph-patch-proposal",
+    title: "Side Story Cast",
+    diffStats: { addedNodes: 1 }
+  });
+  expect(proposedNet.details).not.toHaveProperty("graphId");
+  expect(proposedNet.details).not.toHaveProperty("expectedUpdatedAt");
+
+  // Geo map (1 -> 2) in both auto-approve and request-approval modes
+  const existingMap = documentFor(geo());
+  const autoMap = setup("auto-approve", existingMap, undefined, "long");
+  const createdMap = await autoMap.call("graph_propose_map", {
+    target_mode: "create_new",
+    title: "Eastern Continent",
+    summary: "Create second world map",
+    locations: [{ label: "Harbor", category: "city" }]
+  });
+  expect(autoMap.create).toHaveBeenCalledOnce();
+  expect(autoMap.docs()).toHaveLength(2);
+  expect((createdMap.details as { graphId: string }).graphId).not.toBe(
+    existingMap.id
+  );
+
+  const approvalMap = setup("request-approval", existingMap, undefined, "long");
+  const proposedMap = await approvalMap.call("graph_propose_map", {
+    target_mode: "create_new",
+    title: "Underground Realm",
+    summary: "Propose second world map",
+    locations: [{ label: "Cavern", category: "hazard" }]
+  });
+  expect(approvalMap.create).not.toHaveBeenCalled();
+  expect(proposedMap.details).toMatchObject({
+    kind: "work-graph-patch-proposal",
+    title: "Underground Realm"
+  });
+  expect(proposedMap.details).not.toHaveProperty("graphId");
+
+  // Rejects contradictory graph_id + target_mode="create_new"
+  await expect(
+    autoNet.call("graph_propose_network", {
+      graph_id: existingNet.id,
+      kind: "character_relation",
+      target_mode: "create_new",
+      summary: "Invalid combo",
+      nodes: [{ label: "X" }]
+    })
+  ).rejects.toThrow("create_new");
+  await expect(
+    autoMap.call("graph_propose_map", {
+      graph_id: existingMap.id,
+      target_mode: "create_new",
+      summary: "Invalid combo",
+      locations: [{ label: "X" }]
+    })
+  ).rejects.toThrow("create_new");
 });
 
 it("lists graphs and returns a slim semantic projection on read alongside changed sources and scenes", async () => {

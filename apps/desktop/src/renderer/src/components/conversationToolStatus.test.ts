@@ -72,6 +72,18 @@ describe("workspace tool presentation", () => {
     expect(toolKind(tool.name)).toBe("read");
   });
 
+  it.each([
+    ["graph_propose_network", "创建或更新关系图谱"],
+    ["graph_propose_map", "创建或更新地理图谱"],
+    ["graph_propose_patch", "创建或更新图谱"]
+  ])("labels work graph proposal tool %s as %s", (name, label) => {
+    const tool = editTrace({ name });
+    expect(workspaceToolLabel(name)).toBe(label);
+    expect(toolLabel(tool)).toBe(label);
+    expect(toolLabel({ ...tool, status: "running" })).toBe(`正在${label}`);
+    expect(isWriteTool(tool)).toBe(true);
+  });
+
   it.each(["create", "edit"])(
     "shows chapter review states for %s targeting a chapter body",
     (name) => {

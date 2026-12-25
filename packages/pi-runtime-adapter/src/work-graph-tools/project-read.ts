@@ -1,12 +1,53 @@
-import type { WorkGraphDocument } from "@deepwrite/contracts";
+import type { WorkGraphDocument, WorkGraphKind } from "@deepwrite/contracts";
+
+export interface MissingWorkGraphReadResult {
+  exists: false;
+  kind?: WorkGraphKind;
+  recommended_tool: "graph_propose_network" | "graph_propose_map";
+  hint: string;
+}
+
+export function projectMissingGraphForRead({
+  kind,
+  en = false
+}: {
+  kind?: WorkGraphKind | undefined;
+  en?: boolean | undefined;
+}): MissingWorkGraphReadResult {
+  const isMap = kind === "world_map";
+  const recommended_tool = isMap
+    ? "graph_propose_map"
+    : "graph_propose_network";
+  const hint = en
+    ? isMap
+      ? "No world_map exists yet. Call graph_propose_map directly without graph_id (with optional title) to automatically create the map container and write content; do not ask the user to create it in the UI first."
+      : `No ${kind ?? "matching"} graph exists yet. Call graph_propose_network directly without graph_id (pass kind${kind ? `="${kind}"` : ""} and optional title) to automatically create the graph container and write content; do not ask the user to create it in the UI first.`
+    : isMap
+      ? "当前尚无地理图。无需让用户在界面先建容器，直接调用 graph_propose_map 并省略 graph_id（可传 title），系统会自动创建图谱容器并写入内容。"
+      : `当前尚无${kind ? ` ${kind} 类型` : "该类型"}图谱。无需让用户在界面先建容器，直接调用 graph_propose_network，省略 graph_id 并传入 kind${kind ? `="${kind}"` : ""} 与可选 title，系统会自动创建图谱容器并写入内容。`;
+  return {
+    exists: false,
+    ...(kind ? { kind } : {}),
+    recommended_tool,
+    hint
+  };
+}
 
 /**
  * Projects a stored WorkGraphDocument into a concise semantic view that
  * matches the LLM tool write schema, stripping layout coordinates, polygons,
  * origin flags, sourceCursor document hashes, viewport and raw suppressed keys.
  */
-export function projectGraphForRead(doc: WorkGraphDocument | null) {
-  if (!doc) return null;
+export function projectGraphForRead(
+  doc: WorkGraphDocument | null,
+  options?: { kind?: WorkGraphKind | undefined; en?: boolean | undefined }
+) {
+  if (!doc) {
+    return projectMissingGraphForRead({
+      kind: options?.kind,
+      en: options?.en
+    });
+  }
   const base = {
     id: doc.id,
     kind: doc.kind,

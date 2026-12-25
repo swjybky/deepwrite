@@ -17,7 +17,14 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { Type } from "typebox";
 import { compileMapPatch, compileNetworkPatch } from "./compile-patch";
 import { projectGraphForRead } from "./project-read";
-import { proposeMapParams, proposeNetworkParams, readParams } from "./schemas";
+import {
+  buildProposeMapParams,
+  buildProposeNetworkParams,
+  buildReadParams,
+  type proposeMapParams,
+  type proposeNetworkParams,
+  type readParams
+} from "./schemas";
 
 export interface WorkGraphToolBridge {
   list(signal?: AbortSignal): Promise<WorkGraphIndexManifest>;
@@ -227,9 +234,9 @@ export function buildWorkGraphTools({
     name: "graph_read",
     label: en ? "Read work graph" : "读取作品图谱",
     description: en
-      ? 'Read a graph by graph_id or kind. Add "changed_sources" to include for recent text diffs, or "script_scenes" for local script scene data.'
-      : '按 graph_id 或 kind 读取图谱语义内容。增量更新时在 include 中加入 "changed_sources" 获取最新变更证据；剧本可加入 "script_scenes" 获取场次与角色共现。',
-    parameters: readParams,
+      ? 'Read a graph by graph_id or kind. Add "changed_sources" to include for recent text diffs, or "script_scenes" for local script scene data. If no graph of that kind exists yet, returns { exists: false } with guidance to auto-create it directly via graph_propose_network or graph_propose_map.'
+      : '按 graph_id 或 kind 读取图谱语义内容。增量更新时在 include 中加入 "changed_sources" 获取最新变更证据；剧本可加入 "script_scenes" 获取场次与角色共现。若尚无对应类型图谱，会返回 { exists: false } 及直接调用提议工具自动建图的指引。',
+    parameters: buildReadParams(en),
     execute: async (_id, params, signal) => {
       const doc = await lookup(params, signal);
       if (doc) seenVersions.set(doc.id, doc.updatedAt);
@@ -253,7 +260,11 @@ export function buildWorkGraphTools({
             : "上次更新后正文与设定文件无新增改动。";
       }
       return result(
-        [JSON.stringify(projectGraphForRead(doc)), changedEvidence, scenes]
+        [
+          JSON.stringify(projectGraphForRead(doc, { kind: params.kind, en })),
+          changedEvidence,
+          scenes
+        ]
           .filter(Boolean)
           .join("\n")
       );
@@ -262,19 +273,27 @@ export function buildWorkGraphTools({
 
   const proposeNetwork: AgentTool<typeof proposeNetworkParams> = {
     name: "graph_propose_network",
-    label: en ? "Propose network graph changes" : "提议更新关系图谱",
+    label: en ? "Create or update network graph" : "创建或更新关系图谱",
     description: en
-      ? "Create or incrementally update a character, faction or custom network graph. Nodes/edges/groups are upserted automatically by id or label; edges can reference nodes by id or label; layout and user pins are handled automatically."
-      : "创建或增量更新人物、势力或自定义关系图。groups/nodes/edges 均自动按 id 或名称合并更新，edges 的 source/target 可直接填节点名称或 id，布局与手动锁定位置由系统自动维护。",
-    parameters: proposeNetworkParams,
+      ? 'Create a new or incrementally update an existing character, faction or custom network graph. To create a new graph, omit graph_id and pass kind (plus optional title)—the system automatically creates the graph container without requiring manual UI setup. By default (target_mode="upsert_existing"), omitting graph_id updates an existing graph of the same kind or auto-creates one if none exists; pass target_mode="create_new" (without graph_id) to create an additional graph even when one of the same kind already exists. To update a specific graph, read it first with graph_read and pass graph_id. Nodes/edges/groups are upserted automatically by id or label; edges can reference nodes by id or label; layout and user pins are handled automatically.'
+      : '创建新的或增量更新已有的人物、势力或自定义关系图。新建图谱时省略 graph_id，只传 kind 与可选 title，系统会自动创建图谱容器并写入，无需让用户在界面先建容器。默认（target_mode="upsert_existing"）省略 graph_id 时：尚无同 kind 图谱会自动新建，已有则增量更新；若已有同类图谱但需要新建第二张，请省略 graph_id 并传 target_mode="create_new"。更新指定图谱时先调用 graph_read 再传 graph_id。groups/nodes/edges 均自动按 id 或名称合并更新，edges 的 source/target 可直接填节点名称或 id，布局与手动锁定位置由系统自动维护。',
+    parameters: buildProposeNetworkParams(en),
     executionMode: "sequential",
     execute: async (_id, params, signal) => {
+      const createNew = params.target_mode === "create_new";
+      if (createNew && params.graph_id) {
+        throw new Error(
+          en
+            ? 'Do not pass graph_id when target_mode is "create_new". Omit graph_id and provide kind to create a new graph.'
+            : '当 target_mode 为 "create_new" 时不得传入 graph_id；请省略 graph_id 并提供 kind 以新建图谱。'
+        );
+      }
       if (!params.graph_id && !params.kind) {
         throw new Error(
           en ? "Provide graph_id or kind." : "请提供 graph_id 或 kind。"
         );
       }
-      const existing = await lookup(params, signal);
+      const existing = createNew ? null : await lookup(params, signal);
       const kind = existing?.kind ?? params.kind;
       if (!kind || kind === "world_map") {
         throw new Error(
@@ -303,17 +322,29 @@ export function buildWorkGraphTools({
 
   const proposeMap: AgentTool<typeof proposeMapParams> = {
     name: "graph_propose_map",
-    label: en ? "Propose map changes" : "提议更新地理图谱",
+    label: en ? "Create or update map graph" : "创建或更新地理图谱",
     description: en
-      ? "Create or incrementally update a world_map (or script scene map). Regions, locations and routes are upserted automatically by id or label; routes can reference locations by id or label; region polygons and coordinates are laid out automatically (optionally guided by zone)."
-      : "创建或增量更新地理图或剧本场景图。regions/locations/routes 均自动按 id 或名称合并更新，routes 的 source/target 可直接填地点名称或 id，区域轮廓与坐标由系统自动排版（可用 zone 指定大致方位）。",
-    parameters: proposeMapParams,
+      ? 'Create a new or incrementally update an existing world_map (or script scene map). To create a new map, omit graph_id (and pass optional title)—the system automatically creates the map container without requiring manual UI setup. By default (target_mode="upsert_existing"), omitting graph_id updates an existing world_map or auto-creates one if none exists; pass target_mode="create_new" (without graph_id) to create an additional map even when one already exists. To update a specific map, read it first with graph_read and pass graph_id. Regions, locations and routes are upserted automatically by id or label; routes can reference locations by id or label; region polygons and coordinates are laid out automatically (optionally guided by zone).'
+      : '创建新的或增量更新已有的地理图或剧本场景图。新建地理图时省略 graph_id（可传 title），系统会自动创建图谱容器并写入，无需让用户在界面先建容器。默认（target_mode="upsert_existing"）省略 graph_id 时：尚无地理图会自动新建，已有则增量更新；若已有地理图但需要新建第二张，请省略 graph_id 并传 target_mode="create_new"。更新指定地理图时先调用 graph_read 再传 graph_id。regions/locations/routes 均自动按 id 或名称合并更新，routes 的 source/target 可直接填地点名称或 id，区域轮廓与坐标由系统自动排版（可用 zone 指定大致方位）。',
+    parameters: buildProposeMapParams(en),
     executionMode: "sequential",
     execute: async (_id, params, signal) => {
-      const existing = await lookup(
-        params.graph_id ? { graph_id: params.graph_id } : { kind: "world_map" },
-        signal
-      );
+      const createNew = params.target_mode === "create_new";
+      if (createNew && params.graph_id) {
+        throw new Error(
+          en
+            ? 'Do not pass graph_id when target_mode is "create_new". Omit graph_id to create a new map.'
+            : '当 target_mode 为 "create_new" 时不得传入 graph_id；请省略 graph_id 以新建地理图。'
+        );
+      }
+      const existing = createNew
+        ? null
+        : await lookup(
+            params.graph_id
+              ? { graph_id: params.graph_id }
+              : { kind: "world_map" },
+            signal
+          );
       const { patch, locationZones } = compileMapPatch({
         input: params,
         existing,

@@ -176,5 +176,23 @@ describe("work graph contracts", () => {
         "zh-CN"
       )
     ).toContain("role_tier");
+    for (const locale of ["zh-CN", "en-US"] as const) {
+      const charInstructions = getWorkGraphBuiltinSkillInstructions(
+        "long",
+        "character_relation",
+        locale
+      );
+      expect(charInstructions).toContain("exists: false");
+      expect(charInstructions).toContain('kind="character_relation"');
+      expect(charInstructions).toContain('target_mode="create_new"');
+      const mapInstructions = getWorkGraphBuiltinSkillInstructions(
+        "long",
+        "world_map",
+        locale
+      );
+      expect(mapInstructions).toContain("exists: false");
+      expect(mapInstructions).toContain('target_mode="create_new"');
+      expect(mapInstructions).not.toContain('kind="world_map"');
+    }
   });
 });

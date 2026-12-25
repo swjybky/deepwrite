@@ -284,4 +284,49 @@ describe("system prompt language", () => {
     expect(prompt).toContain("[Web search]");
     expect(prompt).not.toContain("【联网搜索】");
   });
+
+  it("localizes work-graph auto-create guidance and scopes long container rules away from work graphs", () => {
+    const profile = {
+      ...DEFAULT_LONG_AGENT_PROFILES[0]!,
+      systemPrompt: BUILTIN_AGENT_SYSTEM_PROMPTS.long["en-US"]
+    };
+    const enPrompt = buildEffectiveSystemPrompt(
+      undefined,
+      {
+        runId: "run_graph_en",
+        sessionId: "session_graph_en",
+        prompt: "Create a character graph",
+        promptLocale: "en-US",
+        longAgentProfile: profile,
+        workspaceContext: { longWorkspace: longWorkspace() }
+      },
+      ["graph_list", "graph_read", "graph_propose_network", "graph_propose_map"]
+    );
+    expect(enPrompt).toContain("exists: false");
+    expect(enPrompt).toContain('target_mode="create_new"');
+    expect(enPrompt).toContain("not to work graphs");
+    expect(
+      runtimeLines(enPrompt, [
+        profile.label,
+        "【上一轮修改的处理结果】",
+        "【本步修改的审批结果】"
+      ]).filter((line) => CJK.test(line))
+    ).toEqual([]);
+
+    const zhPrompt = buildEffectiveSystemPrompt(
+      undefined,
+      {
+        runId: "run_graph_zh",
+        sessionId: "session_graph_zh",
+        prompt: "生成人物关系图",
+        promptLocale: "zh-CN",
+        longAgentProfile: DEFAULT_LONG_AGENT_PROFILES[0]!,
+        workspaceContext: { longWorkspace: longWorkspace() }
+      },
+      ["graph_list", "graph_read", "graph_propose_network", "graph_propose_map"]
+    );
+    expect(zhPrompt).toContain("exists: false");
+    expect(zhPrompt).toContain('target_mode="create_new"');
+    expect(zhPrompt).toContain("不适用于作品图谱");
+  });
 });

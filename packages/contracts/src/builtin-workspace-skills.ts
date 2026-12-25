@@ -268,19 +268,31 @@ export function getWorkGraphBuiltinSkillInstructions(
     : en
       ? "each requested graph, or all existing graphs"
       : "指定图谱，未指定时逐一更新已有图谱";
+  const createArgsHint =
+    graphKind === "world_map"
+      ? en
+        ? "with optional title"
+        : "可选 title"
+      : graphKind
+        ? en
+          ? `with kind="${graphKind}" and optional title`
+          : `传 kind="${graphKind}"，可选 title`
+        : en
+          ? "with kind for network graphs and optional title"
+          : "关系图传 kind，可选 title";
   return [
     en
       ? graphKind
-        ? `Use graph_list then graph_read for ${target} to inspect existing entities and links before proposing changes.`
-        : "Use graph_list then graph_read with include: ['changed_sources'] for each requested graph to inspect existing items and recent text changes."
+        ? `Use graph_list then graph_read for ${target} to inspect existing entities and links before proposing changes. If graph_list is empty or graph_read returns exists: false (no matching graph yet), do not ask the user to create a container in the UI—call ${writeTool} directly without graph_id (${createArgsHint}) to auto-create the graph and write content. If a graph of this kind already exists and the user asks to create another one, omit graph_id and pass target_mode="create_new".`
+        : `Use graph_list then graph_read with include: ["changed_sources"] for each requested graph to inspect existing items and recent text changes. If graph_list is empty or graph_read returns exists: false, call the proposal tool directly without graph_id (${createArgsHint}) to auto-create the graph and write content; to create an additional graph of an existing kind, omit graph_id and pass target_mode="create_new".`
       : graphKind
-        ? `先调用 graph_list，再用 graph_read 查看${target}已有的实体与连线。`
-        : "先调用 graph_list，再用 graph_read（include 加入 changed_sources）查看每个指定图谱的现有内容和最新正文变更。",
+        ? `先调用 graph_list，再用 graph_read 查看${target}已有的实体与连线。若 graph_list 为空或 graph_read 返回 exists: false（尚无对应图谱），切勿要求用户在界面手动建图，直接不传 graph_id 调用 ${writeTool}（${createArgsHint}）即可自动创建图谱容器并写入；若已有同类图谱但用户要求新建另一张，省略 graph_id 并传 target_mode="create_new"。`
+        : `先调用 graph_list，再用 graph_read（include 加入 changed_sources）查看每个指定图谱的现有内容和最新正文变更。若 graph_list 为空或 graph_read 返回 exists: false，直接不传 graph_id 调用提议工具（${createArgsHint}）即可自动建图并写入；已有同类图谱时如需新建另一张，省略 graph_id 并传 target_mode="create_new"。`,
     (en ? "Use workspace list/read. " : "使用工作区 list/read。") + source,
     graphKind ? domains[graphKind] : Object.values(domains).join(" "),
     en
-      ? `Respect the requested scope, cite evidence, and pass source_id when matching a known profile/entry. Submit incremental upsert changes with ${writeTool} (layout, coordinates, pins and deletions are handled automatically). Never edit manuscripts, deepwrite.json or long/index.json for graph work.`
-      : `遵守指定范围并注明依据，匹配到角色卡或设定条目时可附带 source_id。用 ${writeTool} 提交增量更新（排版、坐标、锁定位置与已删项均由系统自动维护）。图谱任务禁止改动正文、deepwrite.json 或 long/index.json。`
+      ? `Respect the requested scope, cite evidence, and pass source_id when matching a known profile/entry. Submit graph creation or incremental upsert changes with ${writeTool} (layout, coordinates, pins and deletions are handled automatically). Never edit manuscripts, deepwrite.json or long/index.json for graph work.`
+      : `遵守指定范围并注明依据，匹配到角色卡或设定条目时可附带 source_id。用 ${writeTool} 提交新建图谱或增量更新（排版、坐标、锁定位置与已删项均由系统自动维护）。图谱任务禁止改动正文、deepwrite.json 或 long/index.json。`
   ].join("\n");
 }
 export const WORK_GRAPH_EXCLUDE_PASSERBY_DIRECTIVE = {

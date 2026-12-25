@@ -153,8 +153,8 @@ export function buildEffectiveSystemPrompt(
       ...(toolNames?.includes("graph_list")
         ? [
             promptLocaleOf(input) === "en-US"
-              ? "For requested work graph generation or updates use graph_list, graph_read, graph_propose_network (character/faction/custom) and graph_propose_map (world/scene maps)."
-              : "用户要求生成或更新作品图谱时，使用 graph_list、graph_read，以及 graph_propose_network（人物/势力/自定义图）或 graph_propose_map（地理/场景图）。"
+              ? 'For requested work graph generation or updates use graph_list, graph_read, graph_propose_network (character/faction/custom) and graph_propose_map (world/scene maps). If graph_list is empty or graph_read shows no graph of that kind yet (exists: false), call the proposal tool directly without graph_id (passing kind for network graphs and optional title) to auto-create the graph container and write content—never ask the user to create a graph container in the UI first. To create another graph when one of the same kind already exists, omit graph_id and pass target_mode="create_new".'
+              : '用户要求生成或更新作品图谱时，使用 graph_list、graph_read，以及 graph_propose_network（人物/势力/自定义图）或 graph_propose_map（地理/场景图）。若 graph_list 为空或 graph_read 显示尚无对应图谱（exists: false），直接不传 graph_id 调用提议工具（关系图传 kind，可选 title）即可自动建图并写入，切勿要求用户先在界面手动新建图谱；已有同类图谱时如需新建第二张，省略 graph_id 并传 target_mode="create_new"。'
           ]
         : []),
       bookImagePreservationRule(promptLocaleOf(input))

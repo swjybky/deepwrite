@@ -113,7 +113,7 @@ export function buildCreateTool(ctx: LongToolContext): AgentTool {
     name: "create",
     label: "新建对象",
     description:
-      "一次新建一个对象，meta 按下表填写，content 是初始正文。剧情点的 content 写入该剧情点的概要，不要为此再新建故事情节；story_plot 写已有剧情点下的场景链。id 与排序由系统生成；世界观分类和人物类型由用户在界面管理。continuity_character.document=current_state|history，content 写入该文档。\n" +
+      "一次新建一个对象，meta 按下表填写，content 是初始正文。剧情点的 content 写入该剧情点的概要，不要为此再新建故事情节；story_plot 写已有剧情点下的场景链。id 与排序由系统生成；世界观分类和人物类型等目录容器由用户在界面管理（作品图谱不在此限，可直接用图谱提议工具自动新建）。continuity_character.document=current_state|history，content 写入该文档。\n" +
       WRITING_CONTENT_COUNT_DESCRIPTION +
       "\n" +
       CREATE_META_TABLE,
