@@ -212,6 +212,10 @@ def main(cmd="status", *argv):
 
 
 if __name__ == "__main__":
+    # Piped output on Windows uses the system code page, which escapes or rejects Chinese.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     try:
         print(json.dumps(main(*sys.argv[1:]), ensure_ascii=False, indent=2))
     except (OSError, ValueError, RuntimeError, KeyError, IndexError, StopIteration, TypeError) as exc:
