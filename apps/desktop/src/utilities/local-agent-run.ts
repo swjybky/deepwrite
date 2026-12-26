@@ -1,3 +1,4 @@
+import { LocalTeamDelegationError } from "./local-agent-members";
 import { z } from "zod";
 import {
   createEnvelope,
@@ -31,11 +32,7 @@ import { createAntigravityEvents } from "./antigravity-events";
 import { readLocalAgentContext } from "./local-agent-context";
 import type { LocalSdkRun } from "./local-agent-sdk";
 import type { UtilityCommandHandlerContext } from "./runtime";
-import {
-  CodexTeamDelegationError,
-  inspectCodex,
-  runCodex
-} from "./local-codex";
+import { inspectCodex, runCodex } from "./local-codex";
 import { UNIDENTIFIED_CODEX_MEMBER } from "./local-codex-config";
 
 type Broker = Pick<PiAgentRuntimeAdapter, "waitForUserInput">;
@@ -260,7 +257,7 @@ async function execute(
   let usage: { inputTokens: number; outputTokens: number } | undefined;
   let drain: (() => Promise<void>) | undefined;
   let failed = false;
-  let delegationError: CodexTeamDelegationError | undefined;
+  let delegationError: LocalTeamDelegationError | undefined;
   events.start();
   try {
     signal.throwIfAborted();
@@ -390,7 +387,7 @@ async function execute(
     }
   } catch (error) {
     failed = true;
-    if (error instanceof CodexTeamDelegationError) {
+    if (error instanceof LocalTeamDelegationError) {
       delegationError = error;
     }
   } finally {

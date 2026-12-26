@@ -542,11 +542,11 @@ it("passes the native Codex roster and member prompts unchanged", async () => {
 
 it("forwards current userPrompt separately from history and surfaces missing Codex delegation receipts cleanly", async () => {
   const { mapping, input } = await prepared();
-  const { CodexTeamDelegationError } = await import("./local-codex");
+  const { LocalTeamDelegationError } = await import("./local-agent-members");
   sdk.mockImplementationOnce(async (run) => {
     expect(run.userPrompt).toBe("请 #掌世者·正文 写第91章");
     expect(run.prompt).toContain("请 #掌世者·正文 写第91章");
-    throw new CodexTeamDelegationError([
+    throw new LocalTeamDelegationError([
       { displayName: "掌世者·正文", nativeName: "entry-4651dd6af6b2" }
     ]);
   });

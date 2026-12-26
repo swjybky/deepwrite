@@ -1,3 +1,4 @@
+import { memberDisplayName, isReadOnlyLocalTool } from "./local-agent-members";
 import { randomBytes } from "node:crypto";
 import { lstat, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -86,34 +87,16 @@ const reservedAgentKeys = new Set([
   UNIDENTIFIED_CODEX_MEMBER
 ]);
 
-export function codexMemberDisplayName(member: CodexRole) {
-  const display = member.description.split(" — ")[0]?.trim();
-  return display || member.nativeName;
-}
-
 export function formatCodexMemberMapping(members: readonly CodexRole[]) {
   if (!members.length) return "";
   const lines = members.map(
     (member) =>
-      `- ${JSON.stringify(codexMemberDisplayName(member))} -> ${member.nativeName}`
+      `- ${JSON.stringify(memberDisplayName(member))} -> ${member.nativeName}`
   );
   return [
     "Native Codex subagent roles (when delegating by display name or #mention, always pass the exact agent_type on the right):",
     ...lines
   ].join("\n");
-}
-
-export const READ_ONLY_CODEX_TOOLS = new Set([
-  "list",
-  "read",
-  "search",
-  "graph_list",
-  "graph_read",
-  "query_book_ranks"
-]);
-
-export function isReadOnlyCodexTool(name: string): boolean {
-  return READ_ONLY_CODEX_TOOLS.has(name);
 }
 
 /**
@@ -127,10 +110,10 @@ export function codexMemberToolDenial(
 ): string | undefined {
   if (member?.tools === "full") return undefined;
   if (member?.tools === "none")
-    return `Tool blocked: ${JSON.stringify(codexMemberDisplayName(member))} works without DeepWrite tools. Return your result to the parent agent instead.`;
-  if (isReadOnlyCodexTool(toolName)) return undefined;
+    return `Tool blocked: ${JSON.stringify(memberDisplayName(member))} works without DeepWrite tools. Return your result to the parent agent instead.`;
+  if (isReadOnlyLocalTool(toolName)) return undefined;
   return member
-    ? `Write blocked: ${JSON.stringify(codexMemberDisplayName(member))} has read-only DeepWrite access. Return your result to the parent agent instead.`
+    ? `Write blocked: ${JSON.stringify(memberDisplayName(member))} has read-only DeepWrite access. Return your result to the parent agent instead.`
     : "Write blocked: DeepWrite could not verify which team member made this call. Return your result to the parent agent instead.";
 }
 
@@ -140,7 +123,7 @@ export function formatCodexRequiredDelegations(
   if (!requiredMembers.length) return "";
   const lines = requiredMembers.map(
     (member) =>
-      `- ${JSON.stringify(codexMemberDisplayName(member))} -> ${member.nativeName}`
+      `- ${JSON.stringify(memberDisplayName(member))} -> ${member.nativeName}`
   );
   return [
     "Explicitly requested team members for this turn (from #mentions in the user's request; you MUST delegate to each listed member via multi_agent_v1.spawn_agent using the exact agent_type on the right and wait for their completed result via multi_agent_v1.wait_agent before submitting dependent edits; never impersonate or write on their behalf):",
