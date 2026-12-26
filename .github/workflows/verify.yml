@@ -178,6 +178,24 @@ jobs:
       DEEPWRITE_TEST_BAIL: 0
       NODE_OPTIONS: --max-old-space-size=6144
     steps:
+      - name: Exclude CI workspace from Windows Defender scans
+        shell: pwsh
+        run: |
+          $paths = @(
+            $env:GITHUB_WORKSPACE,
+            $env:RUNNER_TEMP,
+            $env:TEMP,
+            (Join-Path $env:LOCALAPPDATA 'pnpm'),
+            (Join-Path $env:LOCALAPPDATA 'electron'),
+            (Join-Path $env:LOCALAPPDATA 'electron-builder')
+          ) | Where-Object { $_ } | Select-Object -Unique
+          try {
+            Add-MpPreference -ExclusionPath $paths -ErrorAction Stop
+            Write-Host "Excluded $($paths.Count) CI directories from Windows Defender real-time scans."
+          } catch {
+            Write-Warning "Skipping Windows Defender exclusions: $($_.Exception.Message)"
+          }
+
       - name: Preserve LF source files on Windows
         run: git config --global core.autocrlf false
 
@@ -225,6 +243,24 @@ jobs:
       DEEPWRITE_TEST_BAIL: 0
       NODE_OPTIONS: --max-old-space-size=6144
     steps:
+      - name: Exclude CI workspace from Windows Defender scans
+        shell: pwsh
+        run: |
+          $paths = @(
+            $env:GITHUB_WORKSPACE,
+            $env:RUNNER_TEMP,
+            $env:TEMP,
+            (Join-Path $env:LOCALAPPDATA 'pnpm'),
+            (Join-Path $env:LOCALAPPDATA 'electron'),
+            (Join-Path $env:LOCALAPPDATA 'electron-builder')
+          ) | Where-Object { $_ } | Select-Object -Unique
+          try {
+            Add-MpPreference -ExclusionPath $paths -ErrorAction Stop
+            Write-Host "Excluded $($paths.Count) CI directories from Windows Defender real-time scans."
+          } catch {
+            Write-Warning "Skipping Windows Defender exclusions: $($_.Exception.Message)"
+          }
+
       - name: Preserve LF source files on Windows
         run: git config --global core.autocrlf false
 
