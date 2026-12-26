@@ -167,13 +167,16 @@ export async function runTypecheck({
   };
 }
 
-function parseCliArgs(argv) {
+export function parseTypecheckArgs(argv, env = process.env) {
   let noCache = false;
+  let forceIncremental = env.DEEPWRITE_TYPECHECK_INCREMENTAL === "1";
   let projectIds;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--no-cache") {
       noCache = true;
+    } else if (arg === "--incremental") {
+      forceIncremental = true;
     } else if (arg === "--projects") {
       const raw = argv[index + 1] ?? "";
       index += 1;
@@ -196,11 +199,14 @@ function parseCliArgs(argv) {
         return match;
       })
     : TYPECHECK_PROJECTS;
-  return { projects, incremental: !noCache && process.env.CI !== "true" };
+  return {
+    projects,
+    incremental: !noCache && (forceIncremental || env.CI !== "true")
+  };
 }
 
 async function main() {
-  const { projects, incremental } = parseCliArgs(process.argv.slice(2));
+  const { projects, incremental } = parseTypecheckArgs(process.argv.slice(2));
   const summary = await runTypecheck({ projects, incremental });
   for (const result of summary.results) {
     const seconds = (result.durationMs / 1000).toFixed(2);
