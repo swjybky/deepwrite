@@ -196,6 +196,25 @@ jobs:
           ref: ${{ needs.prepare.outputs.commit }}
           persist-credentials: false
 
+      - name: Start preparing Linux desktop verification packages
+        if: runner.os == 'Linux'
+        run: |
+          (
+            set +e
+            update() {
+              sudo apt-get update \
+                -o Acquire::Languages=none \
+                -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
+                -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false
+            }
+            { update || { sleep 5 && update; }; } &&
+              sudo apt-get install --no-install-recommends -y \
+                xvfb dbus-x11 libgtk-3-0t64 libnotify4 libnss3 libxss1 \
+                libasound2t64 libsecret-1-0 libgbm1 libxtst6 libatspi2.0-0t64 \
+                rpm rpm2cpio libarchive-tools zstd
+            echo "$?" > "$RUNNER_TEMP/apt-status"
+          ) > "$RUNNER_TEMP/apt.log" 2>&1 < /dev/null &
+
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
@@ -211,6 +230,20 @@ jobs:
             pnpm-lock.yaml
             pnpm-workspace.yaml
 
+      - name: Cache Electron and electron-builder downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+            ${{ env.LOCALAPPDATA }}\electron\Cache
+            ${{ env.LOCALAPPDATA }}\electron-builder\Cache
+          key: electron-release-v1-${{ matrix.id }}-${{ hashFiles('pnpm-lock.yaml', 'apps/desktop/electron-builder.yml') }}
+          restore-keys: |
+            electron-release-v1-${{ matrix.id }}-
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -219,14 +252,18 @@ jobs:
           DEEPWRITE_RELEASE_ENV: ${{ secrets.DEEPWRITE_RELEASE_ENV }}
         run: node tools/release-environment.mjs restore-secret
 
-      - name: Prepare Linux desktop verification
+      - name: Finish preparing Linux desktop verification
         if: runner.os == 'Linux'
+        timeout-minutes: 5
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y \
-            xvfb dbus-x11 libgtk-3-0t64 libnotify4 libnss3 libxss1 \
-            libasound2t64 libsecret-1-0 libgbm1 libxtst6 libatspi2.0-0t64 \
-            rpm rpm2cpio libarchive-tools zstd
+          for _ in $(seq 240); do
+            [ -s "$RUNNER_TEMP/apt-status" ] && break
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/apt.log"
+          [ -s "$RUNNER_TEMP/apt-status" ] || { echo "::error::Linux apt setup timed out"; exit 1; }
+          status=$(cat "$RUNNER_TEMP/apt-status")
+          [ "$status" -eq 0 ] || exit "$status"
           # Allow Electron's user-namespace sandbox on this disposable runner.
           if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
