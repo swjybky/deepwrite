@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   harness,
   ledgerDeleteEvent,
@@ -68,5 +68,90 @@ describe("long ledger commit delete proposals", () => {
     expect(test.deleteLedgerCommit).not.toHaveBeenCalled();
     expect(test.controller.itemsForBook(proposalBase.bookId)).toEqual([]);
     expect(test.onRejected).toHaveBeenCalledWith(event);
+  });
+
+  it("keeps duplicate deletions as independent review calls across sessions and runs", async () => {
+    const test = harness();
+    const first = ledgerDeleteEvent();
+    const second = ledgerDeleteEvent({
+      id: "another_call",
+      toolCallId: "another_tool"
+    });
+    const third = ledgerDeleteEvent({
+      id: "another_session",
+      sessionId: "session_other",
+      runId: "run_other"
+    });
+
+    for (const event of [first, second, third]) {
+      expect(await test.controller.handleEvent(event)).toBe(true);
+    }
+    expect(
+      test.controller
+        .itemsForBook(proposalBase.bookId)
+        .map(({ event }) => event.id)
+    ).toEqual([first.id, second.id, third.id]);
+    expect(test.onRejected).not.toHaveBeenCalled();
+
+    expect(test.controller.reject(proposalBase.bookId, second.id)).toBe(true);
+    expect(test.onRejected).toHaveBeenCalledExactlyOnceWith(second);
+    expect(
+      test.controller
+        .itemsForBook(proposalBase.bookId)
+        .map(({ event }) => event.id)
+    ).toEqual([first.id, third.id]);
+    await test.controller.approve(proposalBase.bookId, first.id);
+    expect(test.onApplied).toHaveBeenCalledExactlyOnceWith(first);
+    expect(test.controller.itemsForBook(proposalBase.bookId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ event: first, status: "accepted" }),
+        expect.objectContaining({ event: third, status: "ready" })
+      ])
+    );
+  });
+
+  it("does not remove a submitting card when the same commit is proposed again", async () => {
+    const test = harness();
+    const first = ledgerDeleteEvent();
+    const second = ledgerDeleteEvent({
+      id: "second",
+      toolCallId: "second_tool"
+    });
+    let finish!: (result: {
+      bookId: string;
+      deletedCommitId: string;
+      chapterCardIds: string[];
+    }) => void;
+    test.deleteLedgerCommit.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    await test.controller.handleEvent(first);
+    const saving = test.controller.approve(proposalBase.bookId, first.id);
+    await vi.waitFor(() =>
+      expect(test.deleteLedgerCommit).toHaveBeenCalledOnce()
+    );
+    expect(test.controller.itemsForBook(proposalBase.bookId)[0]?.status).toBe(
+      "submitting"
+    );
+
+    await test.controller.handleEvent(second);
+    expect(test.controller.reject(proposalBase.bookId, first.id)).toBe(false);
+    expect(test.controller.itemsForBook(proposalBase.bookId)).toHaveLength(2);
+    finish({
+      bookId: proposalBase.bookId,
+      deletedCommitId: "commit_latest",
+      chapterCardIds: ["chapter_one"]
+    });
+    await saving;
+    expect(test.controller.itemsForBook(proposalBase.bookId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ event: first, status: "accepted" }),
+        expect.objectContaining({ event: second, status: "ready" })
+      ])
+    );
+    expect(test.onApplied).toHaveBeenCalledExactlyOnceWith(first);
   });
 });

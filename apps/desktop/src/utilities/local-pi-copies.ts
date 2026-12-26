@@ -16,6 +16,11 @@ const edit = z.strictObject({
   oldText: z.string().min(1).max(100000),
   newText: z.string().max(100000)
 });
+type CopyRead = {
+  revision: string;
+  complete: boolean;
+  ranges: Array<[number, number]>;
+};
 const tools = [
   {
     name: "read",
@@ -26,13 +31,13 @@ const tools = [
   {
     name: "write",
     description:
-      "Replace the complete text of an already read, bound material or skill copy.",
+      "Replace a bound copy only after reading its complete current text without pagination.",
     schema: write
   },
   {
     name: "edit",
     description:
-      "Replace one unique text span in an already read, bound material or skill copy.",
+      "Replace one unique text span that was read in the current version of a bound copy.",
     schema: edit
   }
 ].map(({ name, description, schema }) => ({
@@ -49,7 +54,7 @@ export function piCopyTools(
   automatic = false
 ) {
   const paths = new Set(mapping.activePaths);
-  const revisions = new Map<string, string>();
+  const reads = new Map<string, CopyRead>();
   return {
     tools,
     async call(name: string, raw: unknown) {
@@ -73,30 +78,60 @@ export function piCopyTools(
         const previous = sha256Hex(bytes);
         const text = bytes.toString("utf8");
         if (!("content" in args) && !("oldText" in args)) {
-          revisions.set(path, previous);
           const offset = args.offset ?? 0;
           const end = offset + (args.limit ?? 64000);
+          const prior = reads.get(path);
+          const current: CopyRead =
+            prior?.revision === previous
+              ? prior
+              : { revision: previous, complete: false, ranges: [] };
+          current.ranges.push([
+            Math.min(offset, text.length),
+            Math.min(end, text.length)
+          ]);
+          if (
+            args.offset === undefined &&
+            args.limit === undefined &&
+            end >= text.length
+          )
+            current.complete = true;
+          reads.set(path, current);
           return mcpText(
             text.slice(offset, end) +
               (end < text.length ? "\n[Continue at offset " + end + "]" : "")
           );
         }
-        if (revisions.get(path) !== previous)
+        const seen = reads.get(path);
+        if (seen?.revision !== previous)
           return mcpText("Read the current copy before editing.", true);
         let content: string;
         if ("oldText" in args) {
           const index = text.indexOf(args.oldText);
           if (index < 0 || text.lastIndexOf(args.oldText) !== index)
             return mcpText("oldText must match exactly once.", true);
+          if (
+            !seen.ranges.some(
+              ([start, end]) =>
+                index >= start && index + args.oldText.length <= end
+            )
+          )
+            return mcpText("Read this exact text span before editing.", true);
           content =
             text.slice(0, index) +
             args.newText +
             text.slice(index + args.oldText.length);
-        } else content = args.content;
+        } else {
+          if (!seen.complete)
+            return mcpText(
+              "Read the complete current copy without pagination before replacing it.",
+              true
+            );
+          content = args.content;
+        }
         if (!content.trim() || content.length > 100000)
           return mcpText("Invalid copy size.", true);
         await save({ workId: mapping.workId, path, previous, content });
-        revisions.delete(path);
+        reads.delete(path);
         return mcpText(
           automatic
             ? "Copy updated. DeepWrite will automatically apply eligible library changes after this run."

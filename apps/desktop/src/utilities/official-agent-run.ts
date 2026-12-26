@@ -40,6 +40,7 @@ type RunStopOutcome =
   | { message: string; code: string; details?: Record<string, unknown> };
 
 const APPROVAL_WINDOW = 150_000;
+const APPROVAL_CANCEL_GRACE_MS = 2_000;
 
 function normalizedArguments(raw: unknown): Record<string, unknown> {
   const args = { ...record(raw) };
@@ -206,6 +207,12 @@ export function mapGatewayError(
         english
           ? "Cloud session buffer expired while reconnecting. Please retry."
           : "断线重连后云端会话缓冲已过期，请重试。"
+      );
+    case "cancel_pending":
+      return withDetails(
+        english
+          ? "A previous cloud run for this work has not confirmed cancellation. Wait for it to stop before starting another cloud run."
+          : "此作品之前的云端运行尚未确认取消。请等待其停止后再启动新的云端运行。"
       );
     default:
       return withDetails(
@@ -402,6 +409,11 @@ async function executeOfficialAgent(
   let approvals = 0;
   let unregisterRun: (() => void) | undefined;
   let runSent = false;
+  let approvalInterrupted = false;
+  let waitingForWriteApproval = false;
+  let cancellationUnconfirmed = false;
+  let releaseReviewWait: (() => void) | undefined;
+  let cancellationGrace: NodeJS.Timeout | undefined;
   let isQueued = false;
   let lastQueueMeta: {
     maxConcurrentRuns?: number;
@@ -444,11 +456,29 @@ async function executeOfficialAgent(
 
   const cancel = () => {
     if (runSent) client.cancelRun(input.runId);
+    if (!approvalInterrupted && waitingForWriteApproval) {
+      approvalInterrupted = true;
+      lifecycle.abort();
+    }
+    if (approvalInterrupted) releaseReviewWait?.();
+  };
+  const interruptApproval = () => {
+    if (approvalInterrupted) return;
+    approvalInterrupted = true;
+    if (runSent) client.cancelRun(input.runId);
+    lifecycle.abort();
+    cancellationGrace = setTimeout(
+      () => releaseReviewWait?.(),
+      APPROVAL_CANCEL_GRACE_MS
+    );
+    if (input.signal?.aborted) releaseReviewWait?.();
   };
   input.signal?.addEventListener("abort", cancel, { once: true });
 
   try {
     signal.throwIfAborted();
+    if (client.hasPendingCancellationForWork(launch.workId))
+      throw new OfficialAgentProtocolError("", "cancel_pending");
     const requestUserInput: AgentUserInputRequester = (
       request,
       requestSignal = signal
@@ -606,26 +636,30 @@ async function executeOfficialAgent(
       const callSignal = AbortSignal.any([signal, deadline]);
       let awaitingApproval: AgentUserInputSource | undefined;
 
-      const timedOut = () =>
-        awaitingApproval === "dw_preset_change"
+      const timedOut = () => {
+        if (awaitingApproval === "write_approval") {
+          interruptApproval();
+          return mcpText(
+            english
+              ? "Review is still pending. This run has stopped."
+              : "修改仍在等待审批，本轮已停止。",
+            true
+          );
+        }
+        return awaitingApproval === "dw_preset_change"
           ? mcpText(
               english
                 ? "Preset review timed out before confirmation. No changes were saved."
                 : "预设修改审阅已超时，用户尚未确认，本次修改未保存。",
               true
             )
-          : awaitingApproval
-            ? mcpText(
-                english
-                  ? "Still waiting for approval. The outcome will be reported in a later turn."
-                  : "仍在等待用户审批，结果将在后续轮次告知。"
-              )
-            : mcpText(
-                english
-                  ? "DeepWrite tool timed out."
-                  : "DeepWrite 工具调用超时。",
-                true
-              );
+          : mcpText(
+              english
+                ? "DeepWrite tool timed out."
+                : "DeepWrite 工具调用超时。",
+              true
+            );
+      };
 
       const execution = toolQueue.then(
         async (): Promise<Record<string, unknown>> => {
@@ -648,12 +682,15 @@ async function executeOfficialAgent(
               callSignal,
               (source) => {
                 awaitingApproval = source ?? "write_approval";
+                waitingForWriteApproval = awaitingApproval === "write_approval";
               }
             );
             return record(result);
           } catch (error) {
             if (signal.aborted) return record(abortResult());
             if (deadline.aborted) return record(timedOut());
+            if (awaitingApproval === "write_approval")
+              return record(timedOut());
             return record(
               mcpText(
                 error instanceof Error
@@ -662,6 +699,9 @@ async function executeOfficialAgent(
                 true
               )
             );
+          } finally {
+            if (awaitingApproval === "write_approval")
+              waitingForWriteApproval = false;
           }
         }
       );
@@ -697,6 +737,7 @@ async function executeOfficialAgent(
       });
 
       void settledResult.then((result) => {
+        if (approvalInterrupted) return;
         seenMcpCalls.set(frame.callId, { status: "done", result });
         sendMcpResult(frame.callId, result);
       });
@@ -721,11 +762,27 @@ async function executeOfficialAgent(
       const done = (outcome: RunStopOutcome) => {
         if (resolved) return;
         resolved = true;
+        clearTimeout(cancellationGrace);
+        releaseReviewWait = undefined;
         resolve(outcome);
+      };
+      releaseReviewWait = () => {
+        if (resolved) return;
+        cancellationUnconfirmed = true;
+        if (client.detachCancellingRun(input.runId, launch.workId)) {
+          unregisterRun = undefined;
+        }
+        done({ code: "official_agent.approval_unconfirmed", message: "" });
       };
 
       unregisterRun = client.registerRun(input.runId, (frame) => {
         if (resolved) return;
+        if (approvalInterrupted && (frame.ch === "acp" || frame.ch === "mcp"))
+          return;
+        if (approvalInterrupted && frame.ch === "run" && frame.op === "error") {
+          releaseReviewWait?.();
+          return;
+        }
 
         if (frame.ch === "acp") {
           ensureTurnStarted();
@@ -1012,12 +1069,27 @@ async function executeOfficialAgent(
     }
   } finally {
     input.signal?.removeEventListener("abort", cancel);
+    clearTimeout(cancellationGrace);
     unregisterRun?.();
     lifecycle.abort();
   }
 
   if (!runSent && input.signal?.aborted) {
     events.finish({ stopReason: "cancelled" });
+  } else if (approvalInterrupted && cancellationUnconfirmed) {
+    events.failed(
+      english
+        ? "Review is still pending. DeepWrite stopped waiting locally and requested cloud cancellation, but it is not yet confirmed. Review the proposal; your decision will be included in your next message."
+        : "修改仍在等待人工审批。DeepWrite 已停止本地等待并请求取消云端运行，但云端是否停止尚未确认。请处理提案，审批结果将在下一轮消息中告知智能体。",
+      "official_agent.approval_unconfirmed"
+    );
+  } else if (approvalInterrupted && !input.signal?.aborted) {
+    events.failed(
+      english
+        ? "Review is still pending, so this run stopped. Review the proposal; your decision will be included in your next message."
+        : "修改仍在等待人工审批，本轮已停止。请处理提案，审批结果将在下一轮消息中告知智能体。",
+      "official_agent.approval"
+    );
   } else if ("result" in stop) {
     events.finish(stop.result);
   } else {

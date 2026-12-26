@@ -18,6 +18,8 @@ import type {
   PiAgentRuntimeAdapter
 } from "@deepwrite/pi-runtime-adapter";
 import {
+  committedFixtureIndex,
+  createLongWorkspaceNavigationSnapshot,
   documentExecutor,
   fixtureIndex,
   profile,
@@ -106,6 +108,7 @@ beforeEach(async () => {
   root = await mkdtemp(join(await realpath(tmpdir()), "dw-ag-long-run-"));
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   await rm(root, { recursive: true, force: true });
 });
 
@@ -186,6 +189,52 @@ const permit = (
       { kind: "reject_once", optionId: "reject" }
     ]
   });
+
+it("cancels Antigravity when mandatory ledger review outlives its tool deadline", async () => {
+  const f = fixture();
+  const index = committedFixtureIndex();
+  f.input.workspaceContext!.longWorkspace!.navigation =
+    createLongWorkspaceNavigationSnapshot(index);
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
+    timeout(ms === 150_000 ? 30 : ms)
+  );
+  f.broker.waitForUserInput.mockImplementationOnce(
+    (_request, signal) =>
+      new Promise((_resolve, reject) => {
+        signal!.addEventListener("abort", () => reject(new Error("aborted")), {
+          once: true
+        });
+      })
+  );
+  let response: unknown;
+  answerPrompt.mockImplementationOnce(async (connection) => {
+    const [{ call }] = vi.mocked(openAntigravityMcp).mock.calls[0]!;
+    const args = { id: "commit_one" };
+    await permit(connection, "mcp_deepwrite_delete", "other", "delete-1", args);
+    response = await call("delete", args, {});
+    return { stopReason: "end_turn" };
+  });
+
+  const events = await f.run({
+    longCommandExecutor: documentExecutor(index),
+    writeApprovalMode: "auto-approve"
+  });
+  expect(
+    events.some((event) => event.type === "long.ledger_commit_delete_proposal")
+  ).toBe(true);
+  expect(
+    events.some((event) => event.type === "agent.user_input_requested")
+  ).toBe(true);
+  expect(notify).toHaveBeenCalledWith("session/cancel", {
+    sessionId: "native-long"
+  });
+  expect(response).toMatchObject({ isError: true });
+  expect(events.at(-1)).toMatchObject({
+    type: "agent.error",
+    payload: { code: "antigravity.approval" }
+  });
+});
 
 it.each(["request-approval", "auto-approve"] as const)(
   "routes authorized chapter deletion through the selected approval mode (%s)",

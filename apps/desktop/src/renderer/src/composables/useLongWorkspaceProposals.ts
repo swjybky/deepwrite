@@ -1103,15 +1103,9 @@ export function useLongWorkspaceProposals(
     }
     if (event.type === "long.ledger_commit_delete_proposal") {
       if (!rememberEvent(event)) return false;
-      const retainedItems = itemsForBook(event.payload.bookId).filter(
-        (item) =>
-          item.status === "accepted" ||
-          item.event.type !== "long.ledger_commit_delete_proposal" ||
-          item.event.payload.commitId !== event.payload.commitId
-      );
       // Ledger commit deletion is destructive and always requires manual confirmation.
       setBookItems(event.payload.bookId, [
-        ...retainedItems,
+        ...itemsForBook(event.payload.bookId),
         {
           event,
           approvalMode: "request-approval",

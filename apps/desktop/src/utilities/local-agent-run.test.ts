@@ -1,9 +1,11 @@
 import { mkdir, realpath, writeFile, link } from "node:fs/promises";
 import { afterEach, beforeEach, it, expect, vi } from "vitest";
+import { effectScope } from "vue";
 import {
   DEFAULT_SCRIPT_WORKSPACE_AGENT_PROFILES,
   type LocalAgentProvider,
-  type LocalAgentRuntime
+  type LocalAgentRuntime,
+  type SystemEventEnvelope
 } from "@deepwrite/contracts";
 import type {
   AgentRunInput,
@@ -31,12 +33,15 @@ import {
 import { prepareAntigravityMapping } from "./antigravity-mapping";
 import {
   antigravityMappingChanges,
+  applyAntigravityMappingWriteback,
   editBoundLocalCopy
 } from "./antigravity-writeback";
 import { readLocalAgentContext } from "./local-agent-context";
 import type { LocalSdkRun } from "./local-agent-sdk";
 import { runLocalAgent } from "./local-agent-run";
 import { piCopyTools } from "./local-pi-copies";
+import { systemEventCenter } from "../renderer/src/events/systemEventCenter";
+import { useAntigravityWriteback } from "../renderer/src/composables/useAntigravityWriteback";
 
 const sdk = vi.hoisted(() => vi.fn<(input: LocalSdkRun) => Promise<void>>());
 vi.mock("./local-codex", async (importOriginal) => {
@@ -74,6 +79,7 @@ beforeEach(async () => {
   store = new FolderCatalogStore({ userDataPath: userData });
 });
 afterEach(async () => {
+  vi.unstubAllGlobals();
   await rm(root, { force: true, recursive: true });
 });
 
@@ -215,6 +221,8 @@ it("gives Pi path-scoped skill and material tools without exposing manuscript fi
   expect((await call("edit", { ...change, oldText: "absent" })).isError).toBe(
     true
   );
+  expect((await call("edit", change)).isError).toBe(true);
+  await call("read", { path: material, offset: 6, limit: 2 });
   expect((await call("edit", change)).isError).toBeFalsy();
   expect(await readFile(join(mapping.cwd, material), "utf8")).toBe(
     "守夜人从不在夜间出现。"
@@ -244,6 +252,88 @@ it("gives Pi path-scoped skill and material tools without exposing manuscript fi
   await link(join(mapping.cwd, skill), join(root, "foreign.md"));
   expect((await call("read", { path: skill })).isError).toBe(true);
   expect(save).toHaveBeenCalledTimes(2);
+});
+
+it("preserves the unread tail when Pi changes are automatically written back", async () => {
+  const snapshot = catalogFixture();
+  const original = `START${"a".repeat(63995)}UNREAD_TAIL`;
+  snapshot.materials[0]!.entries[0]!.body = original;
+  await store.migrateSnapshot(snapshot);
+  const mapping = await prepareAntigravityMapping(
+    userData,
+    { ...instructions, workId: "book-existing", workType: "short" },
+    store,
+    long
+  );
+  const path = mapping.activePaths.find((file) =>
+    file.startsWith("materials/")
+  )!;
+  const { call } = piCopyTools(
+    mapping,
+    (edit) => editBoundLocalCopy(userData, edit, store, long).then(() => {}),
+    true
+  );
+  const source = async () =>
+    store.readDocument({
+      target: "document",
+      projectId: "material-existing",
+      documentId: "material-entry"
+    });
+  const mappingChanges = vi.fn(() =>
+    antigravityMappingChanges(userData, "book-existing", store, long)
+  );
+  const applyMappingWriteback = vi.fn(
+    (
+      workId: string,
+      entries: Array<{ path: string; action: "apply" | "discard" }>
+    ) =>
+      applyAntigravityMappingWriteback(
+        userData,
+        { workId, entries },
+        store,
+        long
+      )
+  );
+  vi.stubGlobal("window", {
+    deepwrite: { antigravity: { mappingChanges, applyMappingWriteback } }
+  });
+  const scope = effectScope();
+  scope.run(() =>
+    useAntigravityWriteback(
+      () => "book-existing",
+      () => "session",
+      () => true
+    )
+  );
+  const finishRun = () =>
+    systemEventCenter.publish({
+      type: "agent.message_completed",
+      payload: { sessionId: "session", runtime: { provider: "pi" } }
+    } as unknown as SystemEventEnvelope);
+  try {
+    await vi.waitFor(() => expect(mappingChanges).toHaveBeenCalled());
+    await call("read", { path });
+    expect((await call("write", { path, content: "truncated" })).isError).toBe(
+      true
+    );
+    finishRun();
+    await vi.waitFor(() => expect(mappingChanges).toHaveBeenCalledTimes(2));
+    expect(applyMappingWriteback).not.toHaveBeenCalled();
+    expect((await source()).content).toBe(original);
+    expect(
+      (await call("edit", { path, oldText: "START", newText: "BEGIN" })).isError
+    ).toBeFalsy();
+    finishRun();
+    await vi.waitFor(async () =>
+      expect((await source()).content).toBe(original.replace("START", "BEGIN"))
+    );
+    expect(applyMappingWriteback).toHaveBeenCalledExactlyOnceWith(
+      "book-existing",
+      [{ path, action: "apply" }]
+    );
+  } finally {
+    scope.stop();
+  }
 });
 
 it("rejects a foreign work or hard-linked copy before entering the SDK", async () => {
@@ -378,7 +468,7 @@ it.each(["codex", "claude-code", "pi"] as const)(
     }
   }
 );
-it("keeps a submitted edit deduplicated when review has not returned", async () => {
+it("stops a submitted edit when review is interrupted without resubmitting it", async () => {
   const { mapping, input } = await prepared();
   const book = asCreativeBook((await store.indexSnapshot()).books[0]);
   const target = {
@@ -393,9 +483,11 @@ it("keeps a submitted edit deduplicated when review has not returned", async () 
     await run.call("read", target);
     const edit = { ...target, append: "夜色" };
     const pending = await run.call("edit", edit);
-    expect(pending.content[0]?.text).toContain("Approval pending");
-    expect(await run.call("write", edit)).toEqual(pending);
-    run.text("等待审批");
+    expect(pending.content[0]?.text).toContain("Approval is still pending");
+    expect(pending.isError).toBe(true);
+    expect(run.signal.aborted).toBe(true);
+    expect((await run.call("write", edit)).isError).toBe(true);
+    run.signal.throwIfAborted();
   });
   const events = await execute("codex", mapping, {
     ...input,
@@ -409,7 +501,10 @@ it("keeps a submitted edit deduplicated when review has not returned", async () 
   expect(
     events.filter((event) => event.type === "workspace.editor_mutation")
   ).toHaveLength(1);
-  expect(events.at(-1)?.type).toBe("agent.completed");
+  expect(events.at(-1)).toMatchObject({
+    type: "agent.error",
+    payload: { code: "local_agent.approval" }
+  });
 });
 
 it("tells the model and the user why a tool call failed", async () => {

@@ -233,6 +233,15 @@ jobs:
             pnpm-lock.yaml
             pnpm-workspace.yaml
 
+      - name: Locate Windows download caches
+        id: windows_cache
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not $env:LOCALAPPDATA) { throw 'LOCALAPPDATA is not set' }
+          "electron=$(Join-Path $env:LOCALAPPDATA 'electron\Cache')" >> $env:GITHUB_OUTPUT
+          "builder=$(Join-Path $env:LOCALAPPDATA 'electron-builder\Cache')" >> $env:GITHUB_OUTPUT
+
       - name: Cache Electron and electron-builder downloads
         uses: actions/cache@v6
         with:
@@ -241,8 +250,8 @@ jobs:
             ~/.cache/electron-builder
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
-            ${{ env.LOCALAPPDATA }}\electron\Cache
-            ${{ env.LOCALAPPDATA }}\electron-builder\Cache
+            ${{ steps.windows_cache.outputs.electron }}
+            ${{ steps.windows_cache.outputs.builder }}
           key: electron-release-v1-${{ matrix.id }}-${{ hashFiles('pnpm-lock.yaml', 'apps/desktop/electron-builder.yml') }}
           restore-keys: |
             electron-release-v1-${{ matrix.id }}-

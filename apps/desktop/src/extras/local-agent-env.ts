@@ -418,25 +418,54 @@ export function piAgentDirectory(base: NodeJS.ProcessEnv = process.env) {
 
 // The shared proxy builder strips GEMINI_* for Antigravity's own isolation.
 // Add only the model credentials understood by Pi after that filter.
-const piKeys = [
-  "PI_OFFLINE",
-  "OPENAI_API_KEY",
-  "ANTHROPIC_API_KEY",
-  "GEMINI_API_KEY",
-  "DEEPSEEK_API_KEY",
-  "OPENROUTER_API_KEY",
-  "MISTRAL_API_KEY",
-  "GROQ_API_KEY",
-  "XAI_API_KEY",
-  "MOONSHOT_API_KEY",
-  "KIMI_API_KEY",
-  "ZAI_API_KEY",
-  "ZAI_CODING_CN_API_KEY",
-  "MINIMAX_API_KEY",
-  "MINIMAX_CN_API_KEY",
-  "QWEN_TOKEN_PLAN_API_KEY",
-  "QWEN_TOKEN_PLAN_CN_API_KEY"
-];
+const piProviderKeys: Record<string, readonly string[]> = {
+  openai: ["OPENAI_API_KEY"],
+  anthropic: ["ANTHROPIC_API_KEY"],
+  google: ["GEMINI_API_KEY"],
+  deepseek: ["DEEPSEEK_API_KEY"],
+  openrouter: ["OPENROUTER_API_KEY"],
+  mistral: ["MISTRAL_API_KEY"],
+  groq: ["GROQ_API_KEY"],
+  xai: ["XAI_API_KEY"],
+  moonshotai: ["MOONSHOT_API_KEY"],
+  "moonshotai-cn": ["MOONSHOT_API_KEY"],
+  "kimi-coding": ["KIMI_API_KEY"],
+  zai: ["ZAI_API_KEY"],
+  "zai-coding-cn": ["ZAI_CODING_CN_API_KEY"],
+  minimax: ["MINIMAX_API_KEY"],
+  "minimax-cn": ["MINIMAX_CN_API_KEY"],
+  "qwen-token-plan": ["QWEN_TOKEN_PLAN_API_KEY"],
+  "qwen-token-plan-cn": ["QWEN_TOKEN_PLAN_CN_API_KEY"],
+  "qwen-token-plan-individual": ["QWEN_TOKEN_PLAN_API_KEY"],
+  "qwen-token-plan-individual-cn": ["QWEN_TOKEN_PLAN_CN_API_KEY"]
+};
+const piKeys = [...new Set(Object.values(piProviderKeys).flat())];
+
+// Custom providers may reference one of these same keys in models.json or
+// auth.json. Keep those references without exposing all other providers' keys.
+export function piModelEnvironment(
+  env: Record<string, string>,
+  provider: string,
+  ...configuration: unknown[]
+) {
+  const allowed = new Set(piProviderKeys[provider] ?? []);
+  const visit = (value: unknown) => {
+    if (typeof value === "string") {
+      for (const match of value.matchAll(
+        /(?<!\$)\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/gu
+      )) {
+        const key = match[1] ?? match[2];
+        if (key && piKeys.includes(key)) allowed.add(key);
+      }
+    } else if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === "object")
+      Object.values(value).forEach(visit);
+  };
+  configuration.forEach(visit);
+  const result = { ...env };
+  for (const key of piKeys) if (!allowed.has(key)) delete result[key];
+  return result;
+}
 
 // Pass only the selected CLI's own login environment. No shell startup files,
 // process-wide SDK overrides, secrets from other providers or Electron flags.
@@ -514,6 +543,7 @@ export function localAgentEnv(
   if (provider === "codex" && isolatedHome) env.CODEX_HOME = isolatedHome;
   if (provider === "pi") {
     env.PI_CODING_AGENT_DIR = piAgentDirectory(base);
+    if (base.PI_OFFLINE) env.PI_OFFLINE = base.PI_OFFLINE;
     for (const key of piKeys) if (base[key]) env[key] = base[key];
   }
   delete env.AGY_CLI_DISABLE_AUTO_UPDATE;

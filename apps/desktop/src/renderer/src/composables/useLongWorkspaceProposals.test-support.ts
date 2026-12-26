@@ -371,6 +371,8 @@ function textFilesLedgerEvent() {
 function ledgerDeleteEvent(
   overrides: {
     id?: string;
+    sessionId?: string;
+    runId?: string;
     toolCallId?: string;
     commitId?: string;
     chapterCardIds?: string[];
@@ -385,6 +387,8 @@ function ledgerDeleteEvent(
       "long.ledger_commit_delete_proposal",
       {
         ...proposalBase,
+        sessionId: overrides.sessionId ?? proposalBase.sessionId,
+        runId: overrides.runId ?? proposalBase.runId,
         agentId: "long" as const,
         toolCallId: overrides.toolCallId ?? "tool_delete_ledger_commit",
         commitId: overrides.commitId ?? "commit_latest",
@@ -394,7 +398,14 @@ function ledgerDeleteEvent(
         sequence: overrides.sequence ?? 1,
         summary: overrides.summary ?? "删除最新连续性账本记录（第一章）"
       },
-      { id: overrides.id ?? "event_ledger_delete", context: envelopeContext }
+      {
+        id: overrides.id ?? "event_ledger_delete",
+        context: {
+          ...envelopeContext,
+          sessionId: overrides.sessionId ?? envelopeContext.sessionId,
+          runId: overrides.runId ?? envelopeContext.runId
+        }
+      }
     )
   );
 }

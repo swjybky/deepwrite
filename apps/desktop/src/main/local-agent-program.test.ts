@@ -13,7 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   localAgentEnv,
   localProgramDirectories,
-  piAgentDirectory
+  piAgentDirectory,
+  piModelEnvironment
 } from "../extras/local-agent-env";
 import {
   findLocalProgram,
@@ -73,6 +74,32 @@ it("keeps Pi model keys and the selected profile separate from other CLIs", () =
   expect(
     piAgentDirectory({ HOME: root, PI_CODING_AGENT_DIR: "~/custom" })
   ).toBe(join(root, "custom"));
+});
+
+it("passes only the selected Pi provider's keys, including declared custom references", () => {
+  const env = localAgentEnv(root, "pi", undefined, {
+    HOME: root,
+    OPENAI_API_KEY: "openai",
+    ANTHROPIC_API_KEY: "anthropic",
+    GEMINI_API_KEY: "gemini"
+  });
+  expect(piModelEnvironment(env, "anthropic")).toMatchObject({
+    ANTHROPIC_API_KEY: "anthropic"
+  });
+  expect(piModelEnvironment(env, "anthropic")).not.toHaveProperty(
+    "OPENAI_API_KEY"
+  );
+  expect(piModelEnvironment(env, "anthropic")).not.toHaveProperty(
+    "GEMINI_API_KEY"
+  );
+  const custom = piModelEnvironment(env, "custom", {
+    apiKey: "${GEMINI_API_KEY}",
+    headers: { escaped: "$$OPENAI_API_KEY" }
+  });
+  expect(custom.GEMINI_API_KEY).toBe("gemini");
+  expect(custom.OPENAI_API_KEY).toBeUndefined();
+  expect(custom.ANTHROPIC_API_KEY).toBeUndefined();
+  expect(env.OPENAI_API_KEY).toBe("openai");
 });
 
 async function makeDir(...segments: string[]) {

@@ -107,6 +107,7 @@ async function executeAntigravity(
   let sessionId: string | undefined;
   let cancelTimer: NodeJS.Timeout | undefined;
   let prompting = false;
+  let approvalInterrupted = false;
   let approvals = 0;
   let stage: AntigravityRunStage = "prepare";
   let resumeFallbackNotice: string | undefined;
@@ -119,6 +120,13 @@ async function executeAntigravity(
     }
     acp?.notify("session/cancel", { sessionId });
     cancelTimer = setTimeout(() => acp?.close(), 10_000);
+  };
+  const interruptApproval = () => {
+    if (approvalInterrupted) return;
+    approvalInterrupted = true;
+    cancel();
+    lifecycle.abort();
+    void acp?.close();
   };
   input.signal?.addEventListener("abort", cancel, { once: true });
   try {
@@ -179,26 +187,30 @@ async function executeAntigravity(
         const deadline = AbortSignal.timeout(APPROVAL_WINDOW);
         const callSignal = AbortSignal.any([signal, deadline]);
         let awaitingApproval: AgentUserInputSource | undefined;
-        const timedOut = () =>
-          awaitingApproval === "dw_preset_change"
+        const timedOut = () => {
+          if (awaitingApproval === "write_approval") {
+            interruptApproval();
+            return mcpText(
+              english
+                ? "Review is still pending. This run has stopped."
+                : "修改仍在等待审批，本轮已停止。",
+              true
+            );
+          }
+          return awaitingApproval === "dw_preset_change"
             ? mcpText(
                 english
                   ? "Preset review timed out before confirmation. No changes were saved."
                   : "预设修改审阅已超时，用户尚未确认，本次修改未保存。",
                 true
               )
-            : awaitingApproval
-              ? mcpText(
-                  english
-                    ? "Still waiting for approval. The outcome will be reported in a later turn."
-                    : "仍在等待用户审批，结果将在后续轮次告知。"
-                )
-              : mcpText(
-                  english
-                    ? "DeepWrite tool timed out."
-                    : "DeepWrite 工具调用超时。",
-                  true
-                );
+            : mcpText(
+                english
+                  ? "DeepWrite tool timed out."
+                  : "DeepWrite 工具调用超时。",
+                true
+              );
+        };
         const run = toolQueue.then(async () => {
           if (signal.aborted) return abortResult();
           if (deadline.aborted)
@@ -216,6 +228,7 @@ async function executeAntigravity(
           } catch (error) {
             if (signal.aborted) return abortResult();
             if (deadline.aborted) return timedOut();
+            if (awaitingApproval === "write_approval") return timedOut();
             return mcpText(
               error instanceof Error ? error.message : "DeepWrite tool failed.",
               true
@@ -476,7 +489,7 @@ async function executeAntigravity(
       )
     };
   } catch (error) {
-    if (!input.signal?.aborted) {
+    if (!input.signal?.aborted && !approvalInterrupted) {
       console.warn("Antigravity turn failed", {
         stage,
         errorName: error instanceof Error ? error.name : typeof error,
@@ -563,6 +576,13 @@ async function executeAntigravity(
       ...("result" in stop ? stop.result : {}),
       stopReason: "cancelled"
     });
+  else if (approvalInterrupted)
+    events.failed(
+      english
+        ? "Review is still pending, so this run stopped. Review the proposal; your decision will be included in your next message."
+        : "修改仍在等待人工审批，本轮已停止。请处理提案，审批结果将在下一轮消息中告知智能体。",
+      "antigravity.approval"
+    );
   else if ("result" in stop) events.finish(stop.result);
   else events.failed(stop.message, stop.code);
 }

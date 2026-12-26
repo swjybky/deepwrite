@@ -10,7 +10,8 @@ import {
 } from "../long-agent-tools.test-support";
 import type { AgentRuntimeEvent } from "../runtime-types";
 import { AgentUserInputBroker } from "../user-input-broker";
-import { defineTool } from "./define-tool";
+import { defineTool, repairStructuredToolArguments } from "./define-tool";
+import structuredToolArgumentVectors from "./fixtures/structured-tool-argument-vectors.json";
 import { ConversationAgentCache } from "./run-agent";
 import { AgentRunKernel } from "./run-kernel";
 
@@ -40,6 +41,20 @@ function sse(delta: object, finishReason: string) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("defineTool structured argument repair", () => {
+  it.each(structuredToolArgumentVectors)(
+    "matches the shared desktop/mobile repair vector: $name",
+    ({ input, expected }) => {
+      const schema = Type.Object({
+        summary: Type.String(),
+        documents: Type.Object({
+          chapter_end_state: Type.String(),
+          handoff: Type.String()
+        })
+      });
+      expect(repairStructuredToolArguments(input, schema)).toEqual(expected);
+    }
+  );
+
   it("unwraps JSON-stringified objects and arrays without touching string fields", () => {
     const tool = defineTool({
       name: "demo",

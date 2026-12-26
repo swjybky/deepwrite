@@ -197,7 +197,9 @@ export function useLongProposalRuntimeCoordinator(
     const { bookId, sessionId, runId, runtime, summary } = event.payload;
     if (
       disposed ||
-      (runtime.provider !== "antigravity" && !isLocalSdk(runtime.provider))
+      (runtime.provider !== "antigravity" &&
+        runtime.provider !== "official-agent" &&
+        !isLocalSdk(runtime.provider))
     )
       return;
     for (const [, conversation] of bookConversationEntries(bookId)) {

@@ -90,7 +90,8 @@ function writingTools(
   broker: Broker,
   events: Events,
   emit: (event: AgentRuntimeEvent) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onApprovalInterrupted: () => void
 ) {
   const ids = { runId: input.runId, sessionId: input.sessionId };
   const request: AgentUserInputRequester = (
@@ -100,7 +101,7 @@ function writingTools(
     const requestId = createId("review");
     const response = broker.waitForUserInput(
       { ...ids, requestId, questions: question.questions },
-      AbortSignal.any([requestSignal, AbortSignal.timeout(45_000)])
+      AbortSignal.any([requestSignal, AbortSignal.timeout(80_000)])
     );
     emit({
       type: "agent.user_input_requested",
@@ -175,8 +176,8 @@ function writingTools(
             .map((block) => ({ type: "text" as const, text: block.text }))
         };
       } catch (error) {
-        const writeApprovalPending =
-          waiting !== undefined && waiting !== "dw_preset_change";
+        const writeApprovalPending = waiting === "write_approval" && submitted;
+        if (writeApprovalPending && !signal.aborted) onApprovalInterrupted();
         response =
           waiting === "dw_preset_change"
             ? message(
@@ -185,8 +186,7 @@ function writingTools(
               )
             : writeApprovalPending
               ? message(
-                  "Approval pending. Do not resubmit. The outcome will be reported later.",
-                  false
+                  "Approval is still pending. This run has stopped; the user's decision will be reported in the next turn."
                 )
               : message(
                   error instanceof Error
@@ -196,12 +196,8 @@ function writingTools(
         events.update({
           sessionUpdate: "tool_call_update",
           toolCallId,
-          ...(writeApprovalPending
-            ? { status: "completed" }
-            : {
-                status: "failed",
-                content: response.content.map((content) => ({ content }))
-              })
+          status: "failed",
+          content: response.content.map((content) => ({ content }))
         });
       }
       if (submitted) mutations.set(key, response);
@@ -265,6 +261,7 @@ async function execute(
   let usage: { inputTokens: number; outputTokens: number } | undefined;
   let drain: (() => Promise<void>) | undefined;
   let failed = false;
+  let approvalInterrupted = false;
   let piAuthFailed = false;
   let delegationError: LocalTeamDelegationError | undefined;
   events.start();
@@ -276,7 +273,18 @@ async function execute(
       launch,
       input
     );
-    const host = writingTools(input, runtime, broker, events, emit, signal);
+    const host = writingTools(
+      input,
+      runtime,
+      broker,
+      events,
+      emit,
+      signal,
+      () => {
+        approvalInterrupted = true;
+        lifecycle.abort();
+      }
+    );
     drain = host.drain;
     // Pi runs in a temporary directory. Document listings omit the work
     // title and cannot tell the model which section is open in the editor.
@@ -415,6 +423,9 @@ async function execute(
     stage = "run";
     signal.throwIfAborted();
     await adapters[launch.provider].run(run);
+    // An SDK can finish its stream before an in-flight tool callback settles.
+    // Do not treat that as a completed turn while a proposal still needs review.
+    await drain();
     signal.throwIfAborted();
     if (target) {
       stage = "copy";
@@ -437,7 +448,14 @@ async function execute(
     await drain?.();
   }
   if (input.signal?.aborted) events.finish({ stopReason: "cancelled", usage });
-  else if (!failed) {
+  else if (approvalInterrupted) {
+    events.failed(
+      english
+        ? "Review is still pending, so this run stopped. Review the proposal; your decision will be included in your next message."
+        : "修改仍在等待人工审批，本轮已停止。请处理提案，审批结果将在下一轮消息中告知智能体。",
+      "local_agent.approval"
+    );
+  } else if (!failed) {
     historyScopes.set(input.runId, historyScope(input, launch));
     if (historyScopes.size > 1024)
       historyScopes.delete(historyScopes.keys().next().value!);

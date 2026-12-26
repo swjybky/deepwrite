@@ -10,9 +10,12 @@ import {
 } from "@deepwrite/contracts";
 import type {
   AgentRunInput,
-  AgentRuntimeEvent
+  AgentRuntimeEvent,
+  PiAgentRuntimeAdapter
 } from "@deepwrite/pi-runtime-adapter";
 import {
+  committedFixtureIndex,
+  createLongWorkspaceNavigationSnapshot,
   documentExecutor,
   fixtureIndex,
   profile,
@@ -616,12 +619,14 @@ function createRunFixture(wsUrl: string, apiKey: string) {
   };
 
   const broker = {
-    waitForUserInput: vi.fn(async () => ({
-      sessionId: "sess_official_01",
-      runId: "run_official_01",
-      requestId: "req",
-      answers: []
-    }))
+    waitForUserInput: vi.fn<PiAgentRuntimeAdapter["waitForUserInput"]>(
+      async () => ({
+        sessionId: "sess_official_01",
+        runId: "run_official_01",
+        requestId: "req",
+        answers: []
+      })
+    )
   };
 
   return { input, launch, selection, broker, original, sources, treeHash };
@@ -635,9 +640,310 @@ describe("official-agent utility layer", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await closeOfficialAgentConnections();
     await gateway.close();
   });
+
+  it.each(["direct", "reconnect"] as const)(
+    "cancels the cloud run at the mandatory review deadline with %s acknowledgement",
+    async (connection) => {
+      const f = createRunFixture(gateway.wsUrl, "dwag_live_test_key");
+      const index = committedFixtureIndex();
+      f.input.workspaceContext!.longWorkspace!.navigation =
+        createLongWorkspaceNavigationSnapshot(index);
+      f.input.longCommandExecutor = documentExecutor(index);
+      f.input.writeApprovalMode = "auto-approve";
+      const timeout = AbortSignal.timeout.bind(AbortSignal);
+      vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
+        timeout(ms === 150_000 ? 30 : ms)
+      );
+      f.broker.waitForUserInput.mockImplementationOnce(
+        (_request, signal) =>
+          new Promise((_resolve, reject) => {
+            signal!.addEventListener(
+              "abort",
+              () => reject(new Error("aborted")),
+              {
+                once: true
+              }
+            );
+          })
+      );
+      const cancellations: string[] = [];
+      const mcpResults: string[] = [];
+      gateway.onRunStart = (ws, { runId }) => {
+        ws.sendJson({
+          v: 1,
+          ch: "run",
+          runId,
+          seq: 1,
+          op: "started",
+          payload: {}
+        });
+        ws.sendJson({
+          v: 1,
+          ch: "mcp",
+          runId,
+          callId: "mcp_delete",
+          op: "call",
+          payload: {
+            toolCallId: "tool_delete",
+            name: "delete",
+            arguments: { id: "commit_one" }
+          }
+        });
+      };
+      gateway.onMcpResult = (ws, { runId, callId }) => {
+        mcpResults.push(callId);
+        ws.sendJson({
+          v: 1,
+          ch: "run",
+          runId,
+          seq: 2,
+          op: "finished",
+          payload: { stopReason: "end_turn" }
+        });
+      };
+      gateway.onRunCancel = (ws, runId) => {
+        cancellations.push(runId);
+        if (connection === "reconnect" && cancellations.length === 1) {
+          ws.destroy();
+          return;
+        }
+        ws.sendJson({
+          v: 1,
+          ch: "run",
+          runId,
+          seq: 2,
+          op: "cancelled",
+          payload: {}
+        });
+      };
+      const events: AgentRuntimeEvent[] = [];
+      for await (const event of runOfficialAgent(
+        f.input,
+        f.selection,
+        f.launch,
+        { ...f.selection, mode: "provider" },
+        f.broker
+      ))
+        events.push(event);
+
+      expect(
+        events.some(
+          (event) => event.type === "long.ledger_commit_delete_proposal"
+        )
+      ).toBe(true);
+      expect(
+        events.some((event) => event.type === "agent.user_input_requested")
+      ).toBe(true);
+      expect(cancellations).toEqual(
+        Array.from(
+          { length: connection === "reconnect" ? 2 : 1 },
+          () => f.input.runId
+        )
+      );
+      expect(mcpResults).toEqual([]);
+      expect(events.at(-1)).toMatchObject({
+        type: "agent.error",
+        payload: { code: "official_agent.approval" }
+      });
+    }
+  );
+
+  it.each(["grace", "user stop", "user stop before deadline"] as const)(
+    "releases local approval after %s without a cancellation receipt and keeps retrying safely",
+    async (release) => {
+      const f = createRunFixture(gateway.wsUrl, "dwag_live_test_key");
+      const index = committedFixtureIndex();
+      f.input.workspaceContext!.longWorkspace!.navigation =
+        createLongWorkspaceNavigationSnapshot(index);
+      const executor = documentExecutor(index);
+      f.input.longCommandExecutor = executor;
+      f.input.writeApprovalMode = "auto-approve";
+      const abort = new AbortController();
+      f.input.signal = abort.signal;
+      const timeout = AbortSignal.timeout.bind(AbortSignal);
+      vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
+        timeout(
+          ms === 150_000
+            ? release === "user stop before deadline"
+              ? 10_000
+              : 30
+            : ms
+        )
+      );
+      f.broker.waitForUserInput.mockImplementationOnce(
+        (_request, signal) =>
+          new Promise((_resolve, reject) => {
+            signal!.addEventListener(
+              "abort",
+              () => reject(new Error("aborted")),
+              {
+                once: true
+              }
+            );
+          })
+      );
+      let currentSocket: TestWsSocket | undefined;
+      const cancellations: string[] = [];
+      const mcpResults: string[] = [];
+      let starts = 0;
+      gateway.onRunStart = (ws, { runId }) => {
+        starts += 1;
+        ws.sendJson({
+          v: 1,
+          ch: "run",
+          runId,
+          seq: 1,
+          op: "started",
+          payload: {}
+        });
+        ws.sendJson({
+          v: 1,
+          ch: "mcp",
+          runId,
+          callId: "initial-delete",
+          op: "call",
+          payload: {
+            toolCallId: "tool-delete",
+            name: "delete",
+            arguments: { id: "commit_one" }
+          }
+        });
+      };
+      gateway.onMcpResult = (_ws, { callId }) => mcpResults.push(callId);
+      gateway.onRunCancel = (ws, runId) => {
+        currentSocket = ws;
+        cancellations.push(runId);
+        if (release === "user stop" && cancellations.length === 1)
+          abort.abort();
+      };
+      const events: AgentRuntimeEvent[] = [];
+      const completion = (async () => {
+        for await (const event of runOfficialAgent(
+          f.input,
+          f.selection,
+          f.launch,
+          { ...f.selection, mode: "provider" },
+          f.broker
+        )) {
+          events.push(event);
+          if (
+            release === "user stop before deadline" &&
+            event.type === "agent.user_input_requested"
+          )
+            abort.abort();
+        }
+      })();
+      await vi.waitFor(() => expect(cancellations).toHaveLength(1));
+      const released = await Promise.race([
+        completion.then(() => true),
+        new Promise<false>((resolve) => setTimeout(() => resolve(false), 3_500))
+      ]);
+      if (!released) {
+        currentSocket!.sendJson({
+          v: 1,
+          ch: "run",
+          runId: f.input.runId,
+          seq: 2,
+          op: "cancelled",
+          payload: {}
+        });
+        await completion;
+      }
+      expect(released).toBe(true);
+      expect(events.at(-1)).toMatchObject({
+        type: "agent.error",
+        payload: {
+          code: "official_agent.approval_unconfirmed",
+          message: expect.stringContaining("not yet confirmed")
+        }
+      });
+      expect(
+        events.some(
+          (event) => event.type === "long.ledger_commit_delete_proposal"
+        )
+      ).toBe(true);
+
+      const client = getOfficialAgentClient({
+        hostId: f.launch.hostId,
+        wsUrl: f.launch.wsUrl,
+        token: f.launch.token,
+        tokenExpiresAt: f.launch.tokenExpiresAt,
+        scope: f.launch.scope
+      });
+      expect(client.hasPendingCancellationForWork(f.launch.workId)).toBe(true);
+      const nextEvents: AgentRuntimeEvent[] = [];
+      for await (const event of runOfficialAgent(
+        { ...f.input, runId: "next-run", signal: new AbortController().signal },
+        f.selection,
+        f.launch,
+        { ...f.selection, mode: "provider" },
+        f.broker
+      ))
+        nextEvents.push(event);
+      expect(nextEvents.at(-1)).toMatchObject({
+        type: "agent.error",
+        payload: { code: "official_agent.cancel_pending" }
+      });
+      expect(starts).toBe(1);
+
+      const commandCount = executor.mock.calls.length;
+      currentSocket!.sendJson({
+        v: 1,
+        ch: "mcp",
+        runId: f.input.runId,
+        callId: "late-delete",
+        op: "call",
+        payload: {
+          toolCallId: "late-tool",
+          name: "delete",
+          arguments: { id: "commit_one" }
+        }
+      });
+      currentSocket!.sendJson({
+        v: 1,
+        ch: "acp",
+        runId: f.input.runId,
+        seq: 2,
+        rpc: {
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: {
+            update: {
+              sessionUpdate: "agent_message_chunk",
+              content: { type: "text", text: "late" }
+            }
+          }
+        }
+      });
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(mcpResults).toEqual([]);
+      expect(executor).toHaveBeenCalledTimes(commandCount);
+      expect(events.some((event) => event.type === "agent.delta")).toBe(false);
+
+      currentSocket!.destroy();
+      await vi.waitFor(
+        () => expect(cancellations.length).toBeGreaterThanOrEqual(2),
+        { timeout: 4_000 }
+      );
+      currentSocket!.sendJson({
+        v: 1,
+        ch: "run",
+        runId: f.input.runId,
+        seq: 3,
+        op: "cancelled",
+        payload: {}
+      });
+      await vi.waitFor(() =>
+        expect(client.hasPendingCancellationForWork(f.launch.workId)).toBe(
+          false
+        )
+      );
+    }
+  );
 
   it("authenticates with dwgt_v1 ticket, pings RTT, silently renews on token_expired, and rejects invalid tickets", async () => {
     const expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();

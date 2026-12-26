@@ -1,5 +1,14 @@
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  rmdir,
+  utimes,
+  writeFile
+} from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mcpText } from "./antigravity-mcp";
 import type { LocalSdkContext, LocalSdkRun } from "./local-agent-sdk";
@@ -33,7 +42,8 @@ beforeEach(async () => {
       type: "oauth",
       accountId: "sensitive",
       access: "x." + jwt + ".y",
-      refresh: "do-not-expose"
+      refresh: "do-not-expose",
+      expires: Date.now() + 60 * 60_000
     }
   });
   await writeFile(join(agent, "auth.json"), original);
@@ -152,13 +162,218 @@ it.each(["refresh", "refresh-error", "refresh-other-account"])(
     const stored = JSON.parse(await readFile(path, "utf8"));
     expect(stored.unrelated).toEqual(profile.unrelated);
     expect(stored["openai-codex"].refresh).toBe(
-      scenario === "refresh-error" ? "do-not-expose" : "new-private-refresh"
+      scenario === "refresh" ? "new-private-refresh" : "do-not-expose"
     );
     expect(
       (await readdir(ctx.tmp)).filter((name) => name.startsWith("dw-"))
     ).toEqual([]);
   }
 );
+it("refreshes a selected non-OpenAI OAuth provider in Pi's source store", async () => {
+  const profile = JSON.parse(original);
+  profile["github-copilot"] = {
+    type: "oauth",
+    access: "old-github-access",
+    refresh: "github-private-refresh",
+    expires: Date.now() - 1000
+  };
+  original = JSON.stringify(profile);
+  const path = join(agent, "auth.json");
+  await writeFile(path, original);
+  const run = await fixture("refresh-github");
+  run.model = "github-copilot/gpt";
+  await runPi(run);
+  const stored = JSON.parse(await readFile(path, "utf8"));
+  expect(stored["github-copilot"].access).toBe("new-access");
+  expect(stored["openai-codex"]).toEqual(profile["openai-codex"]);
+  expect(stored.unrelated).toEqual(profile.unrelated);
+  // The same selection and probe identity must remain usable after rotation.
+  const transitions = await readFile(
+    join(ctx.tmp, ".pi-identity-transitions.json"),
+    "utf8"
+  );
+  expect(transitions).not.toMatch(
+    /github-private-refresh|new-private-refresh|new-access/u
+  );
+  vi.resetModules();
+  const { runPi: restartedUtility } = await import("./local-pi");
+  await restartedUtility(run);
+});
+
+it("rejects an account change after probing an OAuth provider without accountId", async () => {
+  const profile = JSON.parse(original);
+  profile["github-copilot"] = {
+    type: "oauth",
+    access: "first-account-access",
+    refresh: "first-account-refresh",
+    expires: Date.now() + 60 * 60_000
+  };
+  original = JSON.stringify(profile);
+  const path = join(agent, "auth.json");
+  await writeFile(path, original);
+  const run = await fixture();
+  run.model = "github-copilot/gpt";
+  profile["github-copilot"].access = "second-account-access";
+  profile["github-copilot"].refresh = "second-account-refresh";
+  await writeFile(path, JSON.stringify(profile));
+  await expect(runPi(run)).rejects.toThrow("Pi identity changed");
+  expect(run.call).not.toHaveBeenCalled();
+});
+
+it("keeps an OpenRouter OAuth key with an empty refresh token usable", async () => {
+  const profile = JSON.parse(original);
+  profile.openrouter = {
+    type: "oauth",
+    access: "openrouter-key",
+    refresh: "",
+    expires: Number.MAX_SAFE_INTEGER
+  };
+  original = JSON.stringify(profile);
+  await writeFile(join(agent, "auth.json"), original);
+  const run = await fixture("oauth-openrouter");
+  run.model = "openrouter/gpt";
+  await runPi(run);
+  expect(run.call).toHaveBeenCalled();
+  await checkClean();
+});
+
+it("allows a refreshed short-lived token while retaining its true source expiry", async () => {
+  const profile = JSON.parse(original);
+  profile["openai-codex"].expires = Date.now() - 1000;
+  original = JSON.stringify(profile);
+  const path = join(agent, "auth.json");
+  await writeFile(path, original);
+  const run = await fixture("refresh-short");
+  await runPi(run);
+  const stored = JSON.parse(await readFile(path, "utf8"));
+  expect(stored["openai-codex"].expires).toBeLessThanOrEqual(
+    Date.now() + 60_000
+  );
+  expect(stored["openai-codex"].expires).toBeGreaterThan(Date.now());
+});
+
+it("refreshes a non-OpenAI OAuth credential while Pi is running", async () => {
+  const profile = JSON.parse(original);
+  profile["github-copilot"] = {
+    type: "oauth",
+    access: "old-github-access",
+    refresh: "github-private-refresh",
+    expires: Date.now() + 5 * 60_000 + 1500
+  };
+  original = JSON.stringify(profile);
+  const path = join(agent, "auth.json");
+  await writeFile(path, original);
+  const run = await fixture("refresh-github-live");
+  run.model = "github-copilot/gpt";
+  await runPi(run);
+  expect(
+    JSON.parse(await readFile(path, "utf8"))["github-copilot"].access
+  ).toBe("new-access");
+  await runPi({ ...run, env: { ...run.env, SCENARIO: "refresh-github" } });
+});
+
+it("refreshes a selected OAuth credential again while Pi is running", async () => {
+  const profile = JSON.parse(original);
+  profile["openai-codex"].expires = Date.now() + 5 * 60_000 + 1500;
+  original = JSON.stringify(profile);
+  const path = join(agent, "auth.json");
+  await writeFile(path, original);
+  const run = await fixture("refresh-live");
+  await runPi(run);
+  expect(JSON.parse(await readFile(path, "utf8"))["openai-codex"].access).toBe(
+    "new-access"
+  );
+});
+
+it("ends a running Pi turn when its OAuth refresh fails", async () => {
+  const profile = JSON.parse(original);
+  profile["openai-codex"].expires = Date.now() + 5 * 60_000 + 1500;
+  original = JSON.stringify(profile);
+  const path = join(agent, "auth.json");
+  await writeFile(path, original);
+  const run = await fixture("refresh-live-error");
+  await expect(runPi(run)).rejects.toBeInstanceOf(PiAuthError);
+  expect(await readFile(path, "utf8")).toBe(original);
+});
+
+it("rechecks the selected account under the source lock before projection", async () => {
+  const run = await fixture();
+  const path = join(agent, "auth.json");
+  await mkdir(path + ".lock");
+  const running = runPi(run);
+  await delay(150);
+  const changed = JSON.parse(original);
+  changed["openai-codex"].accountId = "another-account";
+  await writeFile(path, JSON.stringify(changed));
+  await rmdir(path + ".lock");
+  await expect(running).rejects.toBeInstanceOf(PiAuthError);
+  expect(run.call).not.toHaveBeenCalled();
+});
+
+it("recovers an abandoned Pi credential lock after the stale timeout", async () => {
+  const run = await fixture();
+  const lock = join(agent, "auth.json.lock");
+  await mkdir(lock);
+  const stale = new Date(Date.now() - 31_000);
+  await utimes(lock, stale, stale);
+  await runPi(run);
+  expect(run.call).toHaveBeenCalled();
+  expect(await readdir(agent)).not.toContain("auth.json.lock");
+  await checkClean();
+});
+
+it("lets an in-flight token rotation persist before cancellation cleans the profile", async () => {
+  const profile = JSON.parse(original);
+  profile["openai-codex"].expires = Date.now() - 1000;
+  original = JSON.stringify(profile);
+  const path = join(agent, "auth.json");
+  await writeFile(path, original);
+  const run = await fixture("refresh-cancel");
+  const running = runPi(run);
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if ((await readFile(ctx.env.TRACE!, "utf8")).includes("refresh-start"))
+      break;
+    await delay(20);
+  }
+  expect(await readFile(ctx.env.TRACE!, "utf8")).toContain("refresh-start");
+  cancel.abort();
+  await expect(running).rejects.toThrow();
+  expect(JSON.parse(await readFile(path, "utf8"))["openai-codex"].access).toBe(
+    "new-access"
+  );
+  expect(
+    (await readdir(ctx.tmp)).filter((name) => name.startsWith("dw-"))
+  ).toEqual([]);
+});
+
+it("passes only selected Pi model keys to the actual child process", async () => {
+  Object.assign(ctx.env, {
+    OPENAI_API_KEY: "test-openai",
+    ANTHROPIC_API_KEY: "test-anthropic",
+    GEMINI_API_KEY: "test-google"
+  });
+  const run = await fixture("env");
+  await runPi(run);
+  expect(run.call).toHaveBeenCalled();
+  await checkClean();
+});
+
+it("keeps the selected provider key available inside the child process", async () => {
+  const profile = JSON.parse(original);
+  profile.anthropic = { type: "api_key", key: "$ANTHROPIC_API_KEY" };
+  original = JSON.stringify(profile);
+  await writeFile(join(agent, "auth.json"), original);
+  Object.assign(ctx.env, {
+    OPENAI_API_KEY: "test-openai",
+    ANTHROPIC_API_KEY: "test-anthropic",
+    GEMINI_API_KEY: "test-google"
+  });
+  const run = await fixture("env-anthropic");
+  run.model = "anthropic/gpt";
+  await runPi(run);
+  expect(run.call).toHaveBeenCalled();
+  await checkClean();
+});
 it("separates main/member MCP callers and requires the named role to finish before editing", async () => {
   const run = await fixture("team");
   await runPi(run);

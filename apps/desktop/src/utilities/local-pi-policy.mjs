@@ -1,7 +1,59 @@
+import { readFileSync } from "node:fs";
+import { createConnection } from "node:net";
+import { createInterface } from "node:readline";
+
+async function syncAuth(signal) {
+  const socket = createConnection(process.env.DEEPWRITE_PI_AUTH_SOCKET);
+  const lines = createInterface({ input: socket });
+  const timer = setTimeout(() => socket.destroy(), 70_000);
+  const cancel = () => socket.destroy();
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    if (signal?.aborted) throw new Error("Pi authentication interrupted.");
+    socket.write(
+      readFileSync(process.env.DEEPWRITE_PI_AUTH_TOKEN_FILE, "utf8").trim() +
+        "\n"
+    );
+    socket.write(
+      JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }) + "\n"
+    );
+    socket.write(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "refresh", arguments: {} }
+      }) + "\n"
+    );
+    for await (const line of lines) {
+      const reply = JSON.parse(line);
+      if (reply.id !== 2) continue;
+      if (reply.error || reply.result?.isError) throw new Error("Auth failed.");
+      return;
+    }
+    throw new Error("Auth bridge closed.");
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+    lines.close();
+    socket.destroy();
+  }
+}
+
 // This extension runs inside the selected Pi CLI, never in the renderer.
 export default function deepWritePolicy(pi) {
   const { roles, files } = JSON.parse(process.env.DEEPWRITE_PI_POLICY);
   const copies = new Set(files.map(({ name }) => name));
+  if (process.env.DEEPWRITE_PI_AUTH_SOCKET) {
+    pi.on("context", async (_event, ctx) => {
+      try {
+        await syncAuth(ctx.signal);
+      } catch {
+        ctx.abort();
+        throw new Error("Pi authentication failed.");
+      }
+    });
+  }
   for (const { name, description, inputSchema } of files) {
     const tool = "mcp__deepwrite_copies__" + name;
     // Override native file operations before enabling them. Keep the model's

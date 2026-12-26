@@ -4,7 +4,9 @@ import {
   appendFileSync,
   existsSync,
   lstatSync,
+  mkdirSync,
   readFileSync,
+  rmdirSync,
   writeFileSync
 } from "node:fs";
 import { createConnection } from "node:net";
@@ -48,15 +50,56 @@ function checkProfile() {
   assert(!existsSync("AGENTS.md"));
   const auth = JSON.parse(readFileSync(join(dir, "auth.json"), "utf8"));
   assert(!lstatSync(join(dir, "auth.json")).isSymbolicLink());
-  assert.equal(auth["openai-codex"].refresh, "");
+  const selected = argv.includes("--no-mcp")
+    ? "openai-codex"
+    : scenario?.startsWith("refresh-github")
+      ? "github-copilot"
+      : scenario === "env-anthropic"
+        ? "anthropic"
+        : scenario === "oauth-openrouter"
+          ? "openrouter"
+          : "openai-codex";
+  if (selected === "anthropic")
+    assert.equal(auth[selected].key, "$ANTHROPIC_API_KEY");
+  else assert.equal(auth[selected].refresh, "");
   assert.equal(Boolean(auth.unrelated), argv.includes("--no-mcp"));
-  if (scenario === "refresh")
-    assert.equal(auth["openai-codex"].access, "new-access");
+  if (
+    scenario === "refresh" ||
+    scenario === "refresh-github" ||
+    scenario === "refresh-short"
+  )
+    assert.equal(auth[selected].access, "new-access");
+  if (scenario === "refresh-short")
+    assert(auth[selected].expires > Date.now() + 5 * 60_000);
+  if (scenario === "env" && !argv.includes("--no-mcp")) {
+    assert.equal(process.env.OPENAI_API_KEY, undefined);
+    assert.equal(process.env.ANTHROPIC_API_KEY, undefined);
+    assert.equal(process.env.GEMINI_API_KEY, undefined);
+  }
+  if (scenario === "env-anthropic" && !argv.includes("--no-mcp")) {
+    assert.equal(process.env.OPENAI_API_KEY, undefined);
+    assert.equal(process.env.ANTHROPIC_API_KEY, "test-anthropic");
+    assert.equal(process.env.GEMINI_API_KEY, undefined);
+  }
   assert(existsSync(join(dir, "models.json")));
 }
 async function prompt(message: string) {
   assert(message.startsWith("DeepWrite request\n\n/"));
   checkProfile();
+  if (
+    scenario === "refresh-live" ||
+    scenario === "refresh-live-error" ||
+    scenario === "refresh-github-live"
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    const auth = JSON.parse(
+      readFileSync(join(process.env.PI_CODING_AGENT_DIR!, "auth.json"), "utf8")
+    );
+    const provider =
+      scenario === "refresh-github-live" ? "github-copilot" : "openai-codex";
+    assert.equal(auth[provider].access, "new-access");
+    assert.equal(auth[provider].refresh, "");
+  }
   assert(!argv.includes("--no-builtin-tools"));
   assert(argv.includes("builtin:mcp"));
   assert(argv.includes("--approve"));
@@ -152,29 +195,40 @@ async function prompt(message: string) {
   send({ type: "agent_settled" });
 }
 if (argv[0] === "auth") {
+  const provider = argv[3]!;
   assert.deepEqual(argv, [
     "auth",
     "check",
     "--provider",
-    "openai-codex",
+    provider,
     "--no-extensions",
     "--offline"
   ]);
   assert(scenario?.startsWith("refresh"));
   const path = join(process.env.PI_CODING_AGENT_DIR!, "auth.json");
+  mkdirSync(path + ".lock");
   const profile = JSON.parse(readFileSync(path, "utf8"));
-  assert.equal(profile["openai-codex"].refresh, "do-not-expose");
-  if (scenario === "refresh-error") {
+  assert.equal(
+    profile[provider].refresh,
+    provider === "github-copilot" ? "github-private-refresh" : "do-not-expose"
+  );
+  if (scenario === "refresh-error" || scenario === "refresh-live-error") {
+    rmdirSync(path + ".lock");
     process.stderr.write("private token details");
     process.exit(1);
   }
-  Object.assign(profile["openai-codex"], {
+  if (scenario === "refresh-cancel") {
+    appendFileSync(process.env.TRACE!, "refresh-start\n");
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  Object.assign(profile[provider], {
     access: "new-access",
     refresh: "new-private-refresh",
-    expires: Date.now() + 60_000,
+    expires: Date.now() + (scenario === "refresh-short" ? 60_000 : 60 * 60_000),
     ...(scenario === "refresh-other-account" ? { accountId: "other" } : {})
   });
   writeFileSync(path, JSON.stringify(profile));
+  rmdirSync(path + ".lock");
   process.exit(0);
 }
 assert.deepEqual(argv.slice(0, 2), ["--mode", "rpc"]);
@@ -186,7 +240,14 @@ for (const flag of [
   "--offline"
 ])
   assert(argv.includes(flag));
-let model = { provider: "openai-codex", id: "gpt" };
+const selectedModel = argv.indexOf("--model");
+const selected =
+  selectedModel < 0 ? "openai-codex/gpt" : argv[selectedModel + 1]!;
+const [provider, ...modelIdParts] = selected.split("/");
+let model =
+  provider === "other"
+    ? { provider: "openai-codex", id: "gpt" }
+    : { provider, id: modelIdParts.join("/") };
 let prior: object | undefined;
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, type, message, modelId, provider, cancelled } = JSON.parse(line);
