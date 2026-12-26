@@ -5,6 +5,8 @@ release/
 dist/
 coverage/
 *.log
+electron.vite.config.*.mjs
+*.timestamp-*.mjs
 .env
 .env.*
 !.env.example

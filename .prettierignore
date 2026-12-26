@@ -8,6 +8,8 @@
 **/dist/
 **/release/
 **/coverage/
+**/electron.vite.config.*.mjs
+**/*.timestamp-*.mjs
 docs/
 test/
 *.md

@@ -134,6 +134,8 @@ export default defineConfig(
     "**/dist/**",
     "**/release/**",
     "**/coverage/**",
+    "**/electron.vite.config.*.mjs",
+    "**/*.timestamp-*.mjs",
     ".agents/**",
     ".codex/**",
     ".claude/**",
