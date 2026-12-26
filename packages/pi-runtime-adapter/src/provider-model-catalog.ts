@@ -18,6 +18,42 @@ export function findProviderModel(
 ): Model<Api> | undefined {
   const official = findSiteOfficialRuntimeModel(config);
   if (official) return official;
+  // Pi 1.7 does not yet ship M4. Apply MiniMax's chat contract only
+  // to the direct API; independent gateways own their protocol and limits.
+  if (
+    config.api === "openai-completions" &&
+    (config.requestModelId ?? config.modelId) === "MiniMax-M4" &&
+    /^https:\/\/api\.(?:minimax\.io|minimaxi\.com)\/v1\/?$/iu.test(
+      config.baseUrl
+    )
+  ) {
+    return {
+      id: "MiniMax-M4",
+      name: "MiniMax M4",
+      api: config.api,
+      provider: "minimax",
+      baseUrl: config.baseUrl,
+      reasoning: true,
+      thinkingLevelMap: {
+        off: null,
+        minimal: "low",
+        low: "low",
+        medium: "medium",
+        high: "high",
+        xhigh: "xhigh",
+        max: "max"
+      },
+      input: ["text", "image"],
+      cost: { input: 0.8, output: 3.1, cacheRead: 0.05, cacheWrite: 0 },
+      contextWindow: 1_000_000,
+      maxTokens: 262_144,
+      compat: {
+        supportsDeveloperRole: false,
+        supportsStore: false,
+        supportsReasoningEffort: true
+      }
+    } satisfies Model<"openai-completions">;
+  }
   const local = findDeepWriteRuntimeModel(config.modelId);
   // Argon keeps DeepWrite's streaming cap; GPT-5 Chat must not match the reasoning GPT-5 prefix.
   if (local?.id === "gemini-4-argon" || local?.id === "gpt-5-chat-latest") {
