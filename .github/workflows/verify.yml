@@ -49,8 +49,22 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Restore static check caches
+        id: check_cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            node_modules/.cache/deepwrite-tsc
+            node_modules/.cache/deepwrite-eslint
+            node_modules/.cache/deepwrite-prettier
+          key: verify-checks-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'tsconfig.base.json', 'apps/desktop/tsconfig.*.json', 'packages/*/tsconfig.json', 'eslint.config.js', '.prettierignore') }}-${{ github.sha }}
+          restore-keys: |
+            verify-checks-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'tsconfig.base.json', 'apps/desktop/tsconfig.*.json', 'packages/*/tsconfig.json', 'eslint.config.js', '.prettierignore') }}-
+            verify-checks-v1-${{ runner.os }}-
+
       - name: Run format, lint, typecheck, and build in parallel
         run: |
+          mkdir -p node_modules/.cache/deepwrite-tsc node_modules/.cache/deepwrite-eslint node_modules/.cache/deepwrite-prettier
           log_dir=$(mktemp -d)
           pids=()
           titles=()
@@ -62,9 +76,9 @@ jobs:
             pids+=($!)
           }
 
-          start "Prettier format check" pnpm format:check
-          start "ESLint, boundary, and i18n checks" pnpm lint
-          start "TypeScript and Vue typecheck" pnpm typecheck
+          start "Prettier format check" pnpm exec prettier . --check --cache --cache-location node_modules/.cache/deepwrite-prettier/.prettiercache
+          start "ESLint, boundary, and i18n checks" bash -c 'pnpm exec eslint . --max-warnings=0 --cache --cache-location node_modules/.cache/deepwrite-eslint/.eslintcache && pnpm lint:boundary && pnpm lint:i18n'
+          start "TypeScript and Vue typecheck" node tools/typecheck.mjs --incremental
           start "Desktop production build" pnpm build
 
           failed=0
@@ -81,6 +95,16 @@ jobs:
           done
           rm -rf "$log_dir"
           exit "$failed"
+
+      - name: Save static check caches on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.check_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            node_modules/.cache/deepwrite-tsc
+            node_modules/.cache/deepwrite-eslint
+            node_modules/.cache/deepwrite-prettier
+          key: ${{ steps.check_cache.outputs.cache-primary-key }}
 
   test-linux-regular:
     name: Test Linux regular (${{ matrix.shard }}/2)

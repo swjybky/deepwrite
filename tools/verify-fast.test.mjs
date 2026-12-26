@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { selectTypecheckProjects } from "./typecheck.mjs";
+import { parseTypecheckArgs, selectTypecheckProjects } from "./typecheck.mjs";
 import {
   parseVerifyFastArgs,
   planFastChecks,
@@ -44,6 +44,23 @@ describe("typecheck project selection", () => {
     expect(
       selectTypecheckProjects(["tools/verify-fast.mjs", "docs/verification.md"])
     ).toEqual([]);
+  });
+
+  it("allows CI to opt into incremental typecheck via flag or env", () => {
+    expect(parseTypecheckArgs([], { CI: "true" }).incremental).toBe(false);
+    expect(
+      parseTypecheckArgs(["--incremental"], { CI: "true" }).incremental
+    ).toBe(true);
+    expect(
+      parseTypecheckArgs([], {
+        CI: "true",
+        DEEPWRITE_TYPECHECK_INCREMENTAL: "1"
+      }).incremental
+    ).toBe(true);
+    expect(
+      parseTypecheckArgs(["--incremental", "--no-cache"], { CI: "true" })
+        .incremental
+    ).toBe(false);
   });
 });
 
