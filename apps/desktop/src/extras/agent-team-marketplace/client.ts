@@ -10,6 +10,7 @@ import {
   AgentTeamMarketplaceUpdateInputSchema,
   AgentTeamProfileSchema,
   agentTeamMemberCount,
+  hashDwPreset,
   withInheritedSubagentModels,
   type AgentTeamMarketplaceDetail,
   type AgentTeamMarketplaceInstallResult,
@@ -21,7 +22,8 @@ import {
   type AgentTeamMarketplaceSummary,
   type AgentTeamMarketplaceTarget,
   type AgentTeamMarketplaceUpdateInput,
-  type MarketplaceLikeResult
+  type MarketplaceLikeResult,
+  type ShortAgentSubagentDefinition
 } from "@deepwrite/contracts";
 import type { AgentTeamConfigStore } from "../../main/agent-team-config-store";
 import type { MarketplaceRequestOptions } from "../../main/marketplace-request";
@@ -38,6 +40,18 @@ import {
   teamFilterQuery,
   teamPath
 } from "./wire";
+
+/** Samples may quote the author's own manuscript. */
+function dropPresetSamples(settings: {
+  teams: readonly { subagents: ShortAgentSubagentDefinition[] }[];
+}): void {
+  for (const { subagents } of settings.teams)
+    for (const { dwPreset } of subagents)
+      if (dwPreset) {
+        dwPreset.preset.samples = [];
+        dwPreset.hash = hashDwPreset(dwPreset.preset);
+      }
+}
 
 /** The skill marketplace account client: its session signs every request. */
 export interface AgentTeamMarketplaceRequester {
@@ -228,6 +242,7 @@ export class AgentTeamMarketplaceClient {
   ): Promise<Record<string, unknown>> {
     const profile = await this.store.exportProfile({ teamId: input.teamId });
     const team = withInheritedSubagentModels(profile.settings);
+    dropPresetSamples(team);
     if (agentTeamMemberCount(team) === 0) {
       throw new MarketplaceClientError(
         "agent_team_marketplace.empty_team",

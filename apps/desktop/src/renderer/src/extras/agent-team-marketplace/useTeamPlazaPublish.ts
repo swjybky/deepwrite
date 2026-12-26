@@ -12,7 +12,11 @@ import { uiMessage } from "../../ui-feedback";
 import { marketplaceAccountError } from "../../utils/marketplaceAccountError";
 import type { PopupSelectOption } from "../../types/popupSelect";
 import type { TeamPlazaApi } from "./useTeamPlaza";
-import { teamPlazaT, workspaceTypeLabel } from "./teamPlazaLabels";
+import {
+  TEAM_PLAZA_WORKSPACE_TYPES,
+  teamPlazaT,
+  workspaceTypeLabel
+} from "./teamPlazaLabels";
 
 const t = teamPlazaT;
 
@@ -30,7 +34,11 @@ export function useTeamPlazaPublish(options: TeamPlazaPublishOptions) {
   const pending = ref(false);
 
   const teams = computed(() =>
-    (options.catalog()?.teams ?? []).filter((team) => !team.isBuiltin)
+    (options.catalog()?.teams ?? []).filter(
+      (team) =>
+        !team.isBuiltin &&
+        TEAM_PLAZA_WORKSPACE_TYPES.includes(team.workspaceType)
+    )
   );
   const selectedTeam = computed(() =>
     teams.value.find((team) => team.id === teamId.value)

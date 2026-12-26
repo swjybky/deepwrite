@@ -11,7 +11,11 @@ import type {
   PopupSelectValue
 } from "../../types/popupSelect";
 import TeamPlazaPagination from "./TeamPlazaPagination.vue";
-import { teamPlazaT, workspaceTypeLabel } from "./teamPlazaLabels";
+import {
+  TEAM_PLAZA_WORKSPACE_TYPES,
+  teamPlazaT,
+  workspaceTypeLabel
+} from "./teamPlazaLabels";
 import { TEAM_PLAZA_PAGE_SIZE, type TeamPlazaController } from "./useTeamPlaza";
 
 const t = teamPlazaT;
@@ -20,12 +24,10 @@ const props = defineProps<{ plaza: TeamPlazaController }>();
 
 const workspaceTypeOptions = computed<PopupSelectOption[]>(() => [
   { value: "", label: t("allWorkspaceTypes") },
-  ...(["short", "script", "long", "academic", "wemedia"] as const).map(
-    (value) => ({
-      value,
-      label: workspaceTypeLabel(value)
-    })
-  )
+  ...TEAM_PLAZA_WORKSPACE_TYPES.map((value) => ({
+    value,
+    label: workspaceTypeLabel(value)
+  }))
 ]);
 const sortOptions = computed<PopupSelectOption[]>(() => [
   { value: "latest", label: t("newest") },
@@ -167,95 +169,4 @@ function setQuery(event: Event): void {
 </template>
 
 <style scoped src="./team-plaza.css"></style>
-<style scoped>
-.plaza-filters {
-  display: grid;
-  grid-template-columns:
-    minmax(210px, 1fr) repeat(2, minmax(130px, auto))
-    auto auto;
-  gap: 9px;
-  margin-bottom: 18px;
-}
-.search-field {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-.search-field svg {
-  position: absolute;
-  left: 11px;
-  color: var(--text-tertiary);
-}
-.search-field input {
-  padding-left: 34px;
-}
-.team-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 13px;
-}
-.team-card {
-  display: grid;
-  gap: 11px;
-  min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--theme-line-soft);
-  border-radius: 12px;
-  background: var(--surface-main);
-}
-.team-card:hover {
-  border-color: var(--theme-line);
-  background: var(--surface-hover);
-}
-.card-tags {
-  justify-content: flex-start;
-}
-.card-title {
-  border: 0;
-  padding: 0;
-  overflow: hidden;
-  color: var(--text-primary);
-  background: transparent;
-  font-size: 16px;
-  font-weight: 700;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.team-card p {
-  display: -webkit-box;
-  min-height: 3em;
-  margin: 0;
-  overflow: hidden;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.5;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-.card-meta,
-.card-actions {
-  color: var(--text-tertiary);
-  font-size: 12px;
-}
-.card-actions {
-  justify-content: flex-start;
-}
-.details-button {
-  margin-left: auto;
-}
-@media (max-width: 1180px) {
-  .plaza-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) auto auto;
-  }
-  .search-field {
-    grid-column: 1 / -1;
-  }
-}
-@media (max-width: 560px) {
-  .plaza-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-</style>
+<style scoped src="./plaza-browse.css"></style>
