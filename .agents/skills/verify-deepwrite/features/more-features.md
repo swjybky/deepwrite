@@ -1,6 +1,6 @@
 # 更多功能
 
-最近实测：2026-12-23。
+最近实测：2026-12-23。资源广场的预设与经验：2026-12-25。
 
 侧栏「更多功能」收纳独立聊天助手、资源广场、风向标、拆书分析、双端同步与可按需开启的 6 项扩展工具（长篇整书拆解、长篇转素材库、修改分析、文风比对、书名·简介·封面、朱雀检测）；底部「配置更多功能」直达设置页，可开关显示与排序并一键恢复默认。旧版「云端备份」已无界面入口。
 
@@ -8,6 +8,7 @@
 
 - `more-default-items` 展开「更多功能」并打开默认显示的独立聊天助手、短篇拆书分析、长篇拆书分析与双端同步页。
 - `more-marketplace-auth` 未登录状态下点击「资源广场」弹出账号登录框（`verified-unreachable`，需已登录 DeepWrite 账号）。
+- `more-marketplace-plaza` 资源广场的「预设」和「经验」：发布、审核后显示、安装或加载、更新、停用、删除。
 - `more-rank-radar` 「风向标」抓取番茄四个榜和起点两个榜，按分类和书籍展示，并把榜单交给聊天助手；智能体可用 `query_book_ranks` 查榜。
 - `more-device-sync` 「双端同步」先选同步方式，连上后有「同步」「记录」「设置」三个标签页（不提交真实凭据；连上后的功能用本机测试网盘验证）。「同步」页有两项以上冲突时，「两边改了同一处」标题旁出现「全部用本机的」「全部用云端的」，确认框是 `alertdialog`，用 `--nth 1` 点它的同名按钮。
 - `more-configure-hidden` 通过「配置更多功能」在设置里用 `switch "显示<标题>"` 开启隐藏项、逐项验证页面渲染，并用「恢复默认」还原。
@@ -27,7 +28,10 @@ Preconditions:
 - **打标记。** `pnpm -s dwtest logs mark before-more`。
 - **展开更多功能。** 运行 `pnpm -s dwtest ui click --role button --name 更多功能 --exact`。截图保存至 `<日期>-more-features/1-more-menu.png`。全新配置下默认列出：聊天、资源广场、风向标、短篇拆书分析、长篇拆书分析、双端同步、DW 预设（`experimentalDwPreset` 默认开启；关闭时隐藏）与「配置更多功能」。
 - **独立聊天助手。** 运行 `pnpm -s dwtest ui click --role button --name 打开独立聊天助手`，`ui snapshot` 出现浮动 `dialog "独立聊天助手"`；点 `pnpm -s dwtest ui click --role button --name 最小化聊天助手` 收起。
-- **资源广场（未登录边界）。** 运行 `pnpm -s dwtest ui click --role button --name 发现、安装与发布技能和智能体团队`，弹出 `dialog "登录 DeepWrite 账号"`；按 `Escape` 或点弹窗「关闭」退出（不登录真实账号）。
+- **资源广场（未登录边界）。** 运行 `pnpm -s dwtest ui click --role button --name 发现与发布技能、团队、预设和经验`，弹出 `dialog "登录 DeepWrite 账号"`；按 `Escape` 或点弹窗「关闭」退出（不登录真实账号）。
+- **资源广场（预设与经验）。** 会真实发布，只连本机小站验证：启动时加 `MAIN_VITE_DEEPWRITE_PUBLIC_DATA_API_BASE_URL=http://127.0.0.1:<端口> MAIN_VITE_DEEPWRITE_PUBLIC_DATA_API_KEY=local-test`，用本机测试账号登录。标签为 `技能`、`团队`、`预设`、`经验`；关闭 DW 预设开关后没有 `预设`。
+  - 预设：`发布 --exact` 选「本地预设」并提交，「我的发布」显示「待审核」；审核通过后在 `广场 --exact` 点「安装」，`presets/` 多出 `mkt_<编号>_v<版本>.json`，按钮变「已安装」。小站收到的内容里 `samples` 为空。
+  - 经验：「来源作品」只列有沉淀经验的书；正文删改后提交，原书的 `manual-revisions/distilled-experience.md` 不变。「加载」可选多本书，内容追加在「来自《名称》」标题下，重复加载不再写入。
 - **默认主视图项。** 依次按描述子串点击并核对右侧 `main` 出现（不点「开始分析」等真实模型调用按钮，也不点调用原生文件框的导入按钮）：
   - `pnpm -s dwtest ui click --role button --name "整篇分析，支持最多 10 本联合提炼"` → `main "短篇拆书分析"`（核对「导入文本」按钮及空态支持 `TXT` / `Markdown` / `EPUB` 提示）
   - `pnpm -s dwtest ui click --role button --name "分批提炼长篇剧情、人物与文风"` → `main "长篇拆书分析"`（核对「导入 TXT / EPUB」与「章节文件夹」按钮及 `TXT / Markdown / EPUB` 提示）

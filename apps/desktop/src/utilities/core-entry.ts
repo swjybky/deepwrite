@@ -919,13 +919,6 @@ async function handleCatalogCommand(
         )
       };
     }
-    if (command.type === "catalog.installMarketplaceMaterial") {
-      return {
-        status: "accepted",
-        requestId: command.id,
-        payload: await catalogStore.installMarketplaceMaterial(command.payload)
-      };
-    }
     return {
       status: "rejected",
       requestId: command.id,

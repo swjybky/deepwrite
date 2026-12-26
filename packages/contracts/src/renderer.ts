@@ -169,7 +169,6 @@ export type * from "./long-worldbuilding-markdown";
 export type * from "./long-workspace-operations";
 export type * from "./marketplace";
 export type * from "./marketplace-ipc";
-export type * from "./material-marketplace";
 export type * from "./material-markdown";
 export type * from "./material-query";
 export { MATERIAL_STAGE_KINDS } from "./material-stages";
@@ -646,6 +645,14 @@ export type * from "./dw-preset-test-run";
 export * from "./dw-preset-compile";
 export * from "./dw-preset-member";
 export * from "./dw-preset-member-factory";
+export type * from "./plaza";
+export {
+  PLAZA_EXPERIENCE_MAX_CHARACTERS,
+  PLAZA_OVERVIEW_MAX_LENGTH,
+  PLAZA_TITLE_MAX_LENGTH,
+  plazaCharacterCount,
+  plazaPresetId
+} from "./plaza";
 export * from "./https-base-url";
 export { ChatAssistantProjectRefSchema } from "./chat-assistant-base";
 export { ExtrasAgentTaskSchema } from "./extras-agent/tasks";

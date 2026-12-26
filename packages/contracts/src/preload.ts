@@ -68,6 +68,7 @@ export const APP_ALERT_ACKNOWLEDGE_DESKTOP_CHANNEL =
 export const MARKETPLACE_IPC_CHANNEL = "deepwrite:marketplace" as const;
 export const AGENT_TEAM_MARKETPLACE_IPC_CHANNEL =
   "deepwrite:agent-team-marketplace" as const;
+export const PLAZA_IPC_CHANNEL = "deepwrite:plaza" as const;
 export const FEEDBACK_IPC_CHANNEL = "deepwrite:feedback" as const;
 export const RANK_RADAR_IPC_CHANNEL = "deepwrite:rank-radar" as const;
 export const DEVICE_SYNC_IPC_CHANNEL = "deepwrite:device-sync";

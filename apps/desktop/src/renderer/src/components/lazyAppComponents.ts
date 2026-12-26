@@ -53,6 +53,7 @@ export const SkillMarketplacePage = lazyFeature((features) =>
 export const AgentTeamMarketplacePage = lazyFeature((features) =>
   features.loadAgentTeamMarketplacePage()
 );
+export const PlazaPage = lazyFeature((features) => features.loadPlazaPage());
 export const CloudBackupPage = lazyFeature((features) =>
   features.loadCloudBackupPage()
 );

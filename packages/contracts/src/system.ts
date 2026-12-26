@@ -290,7 +290,6 @@ import { ExportAcademicManuscriptCommandEnvelopeSchema } from "./academic-manusc
 import { ExportShortManuscriptCommandEnvelopeSchema } from "./short-manuscript-export";
 import { ExportLongManuscriptCommandEnvelopeSchema } from "./long-manuscript-export";
 import { CatalogInstallMarketplaceSkillContentCommandEnvelopeSchema } from "./marketplace";
-import { CatalogInstallMarketplaceMaterialCommandEnvelopeSchema } from "./material-marketplace";
 import {
   CatalogReadWritingContextCommandEnvelopeSchema,
   CatalogWriteWritingContextCommandEnvelopeSchema
@@ -441,7 +440,6 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CatalogDuplicateProjectCommandEnvelopeSchema,
   CatalogDuplicateProjectAtPathCommandEnvelopeSchema,
   CatalogInstallMarketplaceSkillContentCommandEnvelopeSchema,
-  CatalogInstallMarketplaceMaterialCommandEnvelopeSchema,
   CatalogWriteWritingContextCommandEnvelopeSchema,
   ...LongWorkspaceCommandSchemas,
   ...MysteryCommandSchemas,

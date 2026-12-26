@@ -1,7 +1,6 @@
 import {
   CatalogIndexSnapshotSchema,
   CatalogInstallMarketplaceSkillContentResultSchema,
-  MarketplaceMaterialInstallResultSchema,
   CommandEnvelopeSchema,
   createEnvelope,
   type CommandEnvelope,
@@ -18,6 +17,7 @@ import { AppAlertStore } from "./app-alert-store";
 import { AppearanceService } from "./appearance-service";
 import { createExtrasAgentService } from "../extras/agents";
 import { AgentTeamMarketplaceClient } from "../extras/agent-team-marketplace";
+import { PlazaClient, createPlazaPresetLibrary } from "../extras/plaza";
 import { FeedbackClient } from "../extras/feedback";
 import {
   RankRadarService,
@@ -113,19 +113,6 @@ export function createDesktopServices(options: DesktopServiceOptions) {
       return CatalogInstallMarketplaceSkillContentResultSchema.parse(
         result.payload
       );
-    },
-    installMaterial: async (input) => {
-      const id = createId("cmd_marketplace_material_install");
-      const result = await command(
-        CommandEnvelopeSchema.parse(
-          createEnvelope("catalog.installMarketplaceMaterial", input, {
-            id,
-            correlationId: id
-          })
-        )
-      );
-      if (result.status === "rejected") throw new Error(result.error.message);
-      return MarketplaceMaterialInstallResultSchema.parse(result.payload);
     }
   });
   return {
@@ -178,6 +165,10 @@ export function createDesktopServices(options: DesktopServiceOptions) {
     agentTeamMarketplaceClient: new AgentTeamMarketplaceClient(
       marketplaceClient,
       agentTeamConfigStore
+    ),
+    plazaClient: new PlazaClient(
+      marketplaceClient,
+      createPlazaPresetLibrary(command, workspaceDirectory)
     ),
     feedbackClient: new FeedbackClient(marketplaceClient, {
       version: app.getVersion(),

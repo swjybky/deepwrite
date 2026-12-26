@@ -69,11 +69,6 @@ import {
   type ManagedMaterialEntryInput
 } from "./folder-catalog-store/managed-entry";
 import { registerCatalogProject } from "./folder-catalog-store/project-registration";
-import {
-  MarketplaceMaterialDetailSchema,
-  type MarketplaceMaterialDetail,
-  type MarketplaceMaterialInstallResult
-} from "@deepwrite/contracts";
 import { deleteRegisteredProject } from "./folder-catalog-store/project-deletion";
 import {
   assertAcademicBookLibraryReferences,
@@ -4420,66 +4415,6 @@ export class FolderCatalogStore {
         title: primaryResource.title,
         copiedMemberLibraryIds
       };
-    });
-  }
-
-  async installMarketplaceMaterial(
-    rawInput: MarketplaceMaterialDetail
-  ): Promise<MarketplaceMaterialInstallResult> {
-    const input = MarketplaceMaterialDetailSchema.parse(rawInput);
-    const identity = createHash("sha256")
-      .update(JSON.stringify([input.id, input.version]))
-      .digest("hex");
-    const libraryId = `material-marketplace-${identity}`;
-    return this.mutate(async () => {
-      const registry = await this.ensureRegistry();
-      const snapshot = await this.aggregateIndexSnapshot(registry);
-      const existing = snapshot.materials.find(({ id }) => id === libraryId);
-      if (existing) {
-        return { libraryId, title: existing.title, alreadyInstalled: true };
-      }
-      if (
-        registry.projects.some(
-          ({ id, domain }) => id === libraryId && domain === "material-library"
-        )
-      ) {
-        throw new Error("此素材库版本已注册，本地目录不可读。");
-      }
-      const now = this.now();
-      const title = nextMarketplaceTitle(
-        input.title,
-        snapshot.materials.map(({ title }) => title)
-      );
-      const library = MaterialLibrarySchema.parse({
-        id: libraryId,
-        title,
-        overview: input.overview,
-        materialKind: input.kind,
-        materialType: input.libraryType,
-        parentGenre: input.parentGenre,
-        subGenre: input.subGenre,
-        entries: input.entries.map((entry) => ({
-          ...entry,
-          id: createCatalogId("material-entry"),
-          createdAt: now,
-          updatedAt: now
-        })),
-        createdAt: now,
-        updatedAt: now
-      });
-      await this.writeAndRegisterNewProjects(
-        registry,
-        [
-          {
-            domain: "material-library",
-            parentDirectory: this.defaultProjectParents["material-library"],
-            resource: library
-          }
-        ],
-        now,
-        "素材广场导入失败，且无法完整清理未注册目录。"
-      );
-      return { libraryId, title, alreadyInstalled: false };
     });
   }
 

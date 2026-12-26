@@ -171,6 +171,7 @@ import {
 import { steer } from "./session-steer-api";
 import { marketplace } from "./marketplace-api";
 import { agentTeamMarketplace } from "./agent-team-marketplace-api";
+import { plaza } from "./plaza-api";
 import { feedback } from "./feedback-api";
 import { rankRadar } from "./rank-radar-api";
 
@@ -751,6 +752,7 @@ const api: DeepWriteApi = {
   },
   marketplace,
   agentTeamMarketplace,
+  plaza,
   feedback,
   rankRadar,
 

@@ -2,9 +2,7 @@ import {
   type CatalogIndexSnapshot,
   type CatalogInstallMarketplaceSkillContentResult,
   type CatalogSnapshot,
-  type MarketplaceInstallPackage,
-  type MarketplaceMaterialDetail,
-  type MarketplaceMaterialInstallResult
+  type MarketplaceInstallPackage
 } from "@deepwrite/contracts";
 
 export type MarketplaceFetcher = (
@@ -34,7 +32,4 @@ export interface MarketplaceClientOptions {
   installPackage?: (
     input: MarketplaceInstallPackage
   ) => Promise<CatalogInstallMarketplaceSkillContentResult>;
-  installMaterial?: (
-    input: MarketplaceMaterialDetail
-  ) => Promise<MarketplaceMaterialInstallResult>;
 }

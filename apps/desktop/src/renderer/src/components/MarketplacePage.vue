@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import type {
   AgentTeamCatalogSnapshot,
   CatalogSnapshot,
   MarketplaceSession
 } from "@deepwrite/contracts";
 import { createScopedTranslator } from "../i18n";
-import MaterialMarketplacePage from "./MaterialMarketplacePage.vue";
+import { useDwPresetEnabled } from "./useDwPresetEnabled";
 import {
   SkillMarketplacePage,
-  AgentTeamMarketplacePage
+  AgentTeamMarketplacePage,
+  PlazaPage
 } from "./lazyAppComponents";
 
 const props = defineProps<{
@@ -24,8 +25,15 @@ const emit = defineEmits<{
   catalogChange: [catalog: AgentTeamCatalogSnapshot];
 }>();
 const t = createScopedTranslator("components.workspaceFeatureModules");
-const tabs = ["skills", "materials", "teams"] as const;
-const tab = ref<(typeof tabs)[number]>(props.initialTab);
+type Tab = "skills" | "teams" | "presets" | "experiences";
+const dwPresetEnabled = useDwPresetEnabled();
+const tabs = computed<Tab[]>(() => [
+  "skills",
+  "teams",
+  ...(dwPresetEnabled.value ? (["presets"] as const) : []),
+  "experiences"
+]);
+const tab = ref<Tab>(props.initialTab);
 const session = ref(props.initialSession);
 watch(
   () => props.initialTab,
@@ -46,15 +54,15 @@ function updateSession(next: MarketplaceSession) {
 function moveTab(event: KeyboardEvent) {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
   event.preventDefault();
-  const index = tabs.indexOf(tab.value);
+  const index = tabs.value.indexOf(tab.value);
   const step = event.key === "ArrowLeft" ? -1 : 1;
   const next =
     event.key === "Home"
       ? 0
       : event.key === "End"
-        ? tabs.length - 1
-        : (index + step + tabs.length) % tabs.length;
-  tab.value = tabs[next]!;
+        ? tabs.value.length - 1
+        : (index + step + tabs.value.length) % tabs.value.length;
+  tab.value = tabs.value[next]!;
   document.getElementById(`marketplace-tab-${tab.value}`)?.focus();
 }
 </script>
@@ -95,16 +103,19 @@ function moveTab(event: KeyboardEvent) {
         @refresh-catalog="emit('refreshCatalog')"
         @session-change="updateSession"
       />
-      <MaterialMarketplacePage
-        v-else-if="tab === 'materials'"
-        @refresh-catalog="emit('refreshCatalog')"
-      />
       <AgentTeamMarketplacePage
-        v-else
+        v-else-if="tab === 'teams'"
         :catalog="catalog"
         :initial-session="session"
         @session-change="updateSession"
         @catalog-change="emit('catalogChange', $event)"
+      />
+      <PlazaPage
+        v-else
+        :key="tab"
+        :content-type="tab === 'presets' ? 'dw_preset' : 'experience'"
+        :initial-session="session"
+        @session-change="updateSession"
       />
     </div>
   </section>

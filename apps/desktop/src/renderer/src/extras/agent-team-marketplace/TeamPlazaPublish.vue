@@ -105,31 +105,4 @@ function inputValue(event: Event): string {
 </template>
 
 <style scoped src="./team-plaza.css"></style>
-<style scoped>
-.publish-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 18px;
-}
-.full-field {
-  grid-column: 1 / -1;
-}
-.members-field {
-  display: grid;
-  gap: 9px;
-}
-.field-label {
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-.publish-actions {
-  display: flex;
-  justify-content: flex-end;
-}
-@media (max-width: 820px) {
-  .publish-form {
-    grid-template-columns: 1fr;
-  }
-}
-</style>
+<style scoped src="./plaza-publish.css"></style>

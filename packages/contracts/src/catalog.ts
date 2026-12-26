@@ -11,7 +11,6 @@ import {
   CatalogInstallMarketplaceSkillContentCommandEnvelopeSchema,
   MarketplaceSourceSchema
 } from "./marketplace";
-import { CatalogInstallMarketplaceMaterialCommandEnvelopeSchema } from "./material-marketplace";
 import { DraftSectionIdSchema, DraftSectionTitleSchema } from "./expert-draft";
 import {
   CatalogReadWritingContextCommandEnvelopeSchema,
@@ -933,7 +932,6 @@ export const CatalogCommandEnvelopeSchema =
     CatalogDuplicateProjectCommandEnvelopeSchema,
     CatalogDuplicateProjectAtPathCommandEnvelopeSchema,
     CatalogInstallMarketplaceSkillContentCommandEnvelopeSchema,
-    CatalogInstallMarketplaceMaterialCommandEnvelopeSchema,
     CatalogChooseExternalLibraryEntriesCommandEnvelopeSchema,
     CatalogImportLibraryEntriesCommandEnvelopeSchema,
     CatalogWriteWritingContextCommandEnvelopeSchema

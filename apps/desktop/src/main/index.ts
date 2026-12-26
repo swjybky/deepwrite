@@ -354,6 +354,7 @@ import {
   registerAgentTeamMarketplaceIpc,
   type AgentTeamMarketplaceClient
 } from "../extras/agent-team-marketplace";
+import { registerPlazaIpc, type PlazaClient } from "../extras/plaza";
 import { registerFeedbackIpc, type FeedbackClient } from "../extras/feedback";
 import {
   registerRankRadarIpc,
@@ -713,6 +714,7 @@ const officialMcp = createOfficialMcp({
   relay: externalRelay
 });
 let agentTeamMarketplaceClient: AgentTeamMarketplaceClient | undefined;
+let plazaClient: PlazaClient | undefined;
 let feedbackClient: FeedbackClient | undefined;
 let rankRadarService: RankRadarService | undefined;
 let cloudBackupService: CloudBackupService | undefined;
@@ -2155,6 +2157,10 @@ function registerIpc(): void {
   });
   registerAgentTeamMarketplaceIpc(
     () => agentTeamMarketplaceClient,
+    () => mainWindow
+  );
+  registerPlazaIpc(
+    () => plazaClient,
     () => mainWindow
   );
   registerFeedbackIpc(
@@ -4163,6 +4169,7 @@ if (!hasSingleInstanceLock) {
       deviceSyncService,
       marketplaceClient,
       agentTeamMarketplaceClient,
+      plazaClient,
       feedbackClient,
       rankRadarService
     } = services);

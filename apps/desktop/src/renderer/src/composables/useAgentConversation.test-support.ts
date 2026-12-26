@@ -640,15 +640,6 @@ function createDeferredApi(): {
       },
       async install() {
         throw new Error("Marketplace is not used by conversation tests.");
-      },
-      async listMaterials() {
-        throw new Error("Marketplace is not used by conversation tests.");
-      },
-      async materialDetail() {
-        throw new Error("Marketplace is not used by conversation tests.");
-      },
-      async installMaterial() {
-        throw new Error("Marketplace is not used by conversation tests.");
       }
     },
     feedback: {
@@ -697,6 +688,11 @@ function createDeferredApi(): {
         throw new Error("Team plaza is not used by conversation tests.");
       }
     },
+    plaza: new Proxy({} as DeepWriteApi["plaza"], {
+      get: () => async () => {
+        throw new Error("Plaza is not used by conversation tests.");
+      }
+    }),
     cloudBackup: {
       async status() {
         throw new Error("Cloud backup is not used by conversation tests.");

@@ -38,7 +38,6 @@ export * from "./rank-boards";
 export * from "./rank-radar";
 export { RANK_RADAR_IPC_CHANNEL } from "./preload";
 export * from "./catalog";
-export * from "./material-marketplace";
 export * from "./chat-assistant";
 export * from "./cloud-backup";
 export * from "./envelope";
@@ -144,6 +143,7 @@ export * from "./dw-preset-test-run";
 export * from "./dw-preset-compile";
 export * from "./dw-preset-member";
 export * from "./dw-preset-member-factory";
+export * from "./plaza";
 export * from "./https-base-url";
 
 export * from "./library-organization";

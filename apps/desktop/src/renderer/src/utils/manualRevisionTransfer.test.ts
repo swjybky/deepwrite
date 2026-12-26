@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ManualRevisionsApi } from "@deepwrite/contracts/renderer";
 import {
+  appendExperienceToBook,
   readManualRevisionShareFile,
   shareManualRevisions
 } from "./manualRevisionTransfer";
@@ -49,6 +50,33 @@ describe("sharing to a book", () => {
       shareManualRevisions(f.api, source, target, content)
     ).rejects.toThrow("full");
     expect(f.writeExperience).not.toHaveBeenCalled();
+  });
+});
+
+describe("loading plaza experience into a book", () => {
+  const conflict = Object.assign(new Error("changed"), {
+    code: "manual_revisions.experience_conflict"
+  });
+  const append = (api: ManualRevisionsApi) =>
+    appendExperienceToBook(api, target, "规则", "来自《甲》");
+
+  it("keeps a concurrent change and tries once more", async () => {
+    const f = memoryApi();
+    f.writeExperience.mockRejectedValueOnce(conflict);
+    expect(await append(f.api)).toBe(true);
+    expect(f.text()).toBe("本书\n\n# 来自《甲》\n\n规则\n");
+    expect(await append(f.api)).toBe(false);
+  });
+  it("gives up after a second conflict or any other failure", async () => {
+    const f = memoryApi();
+    f.writeExperience
+      .mockRejectedValueOnce(conflict)
+      .mockRejectedValueOnce(conflict);
+    await expect(append(f.api)).rejects.toBe(conflict);
+    f.writeExperience.mockClear();
+    f.writeExperience.mockRejectedValueOnce(new Error("disk"));
+    await expect(append(f.api)).rejects.toThrow("disk");
+    expect(f.writeExperience).toHaveBeenCalledOnce();
   });
 });
 
