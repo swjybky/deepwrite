@@ -52,11 +52,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node tools/download-release-assets.mjs "$RELEASE_TAG" release-upload
-      - name: Upload verified assets to R2
+      - name: Upload verified assets and activate R2 feed
         env:
           DEEPWRITE_R2_PUBLISH_CONFIG: ${{ secrets.DEEPWRITE_R2_PUBLISH_CONFIG }}
-        run: node tools/publish-r2-release.mjs upload release-upload update.json
-      - name: Activate the feed and remove previous R2 releases
-        env:
-          DEEPWRITE_R2_PUBLISH_CONFIG: ${{ secrets.DEEPWRITE_R2_PUBLISH_CONFIG }}
-        run: node tools/publish-r2-release.mjs activate release-upload update.json
+        run: node tools/publish-r2-release.mjs publish release-upload update.json
