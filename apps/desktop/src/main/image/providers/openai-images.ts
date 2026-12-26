@@ -100,7 +100,11 @@ export async function generateOpenAiImages(
       body: JSON.stringify(openAiImageBody(input))
     },
     fetcher,
-    signal
+    signal,
+    {
+      retryTransientErrors:
+        IMAGE_MODEL_PRESETS[input.profile.presetId].retryTransientErrors ?? true
+    }
   );
   const sources = extractImageSources(raw);
   if (sources.length !== input.images)
