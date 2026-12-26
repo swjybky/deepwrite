@@ -19,5 +19,7 @@ export default {
     "Use an OpenRouter API key. Model IDs must include the provider prefix.",
   goPlanWithAnOpenCodeAPIKeyChooseThe:
     "Go plan with an OpenCode API key. Choose the API protocol for each model.",
+  openDesignCloudDescription:
+    "Use an OpenDesign Cloud API key. Model IDs can be pulled from the gateway.",
   otherCompatibleService: "Other compatible service"
 };
