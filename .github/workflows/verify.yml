@@ -3,12 +3,31 @@ name: Verify
 on:
   workflow_dispatch:
   pull_request:
+    paths-ignore:
+      - update.json
+      - "docs/**"
+      - "website/**"
+      - ".agents/**"
+      - ".claude/**"
+      - ".codex/**"
+      - ".pi/**"
+      - "**/*.md"
+      - LICENSE
   push:
     branches:
       - main
-    # sync-r2 validates manifest-only updates against the published release.
+    # sync-r2 validates manifest-only updates against the published release;
+    # docs, agent skills, markdown, and license files are excluded from lint, test, and build.
     paths-ignore:
       - update.json
+      - "docs/**"
+      - "website/**"
+      - ".agents/**"
+      - ".claude/**"
+      - ".codex/**"
+      - ".pi/**"
+      - "**/*.md"
+      - LICENSE
 
 permissions:
   contents: read
