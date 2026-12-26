@@ -80,6 +80,8 @@ const mainFileWriters = [
   "apps/desktop/src/main/export-file-paths.ts",
   "apps/desktop/src/main/image/image-json.ts",
   "apps/desktop/src/main/local-backup-user-data.ts",
+  // Coordinate auth.json updates with the lock directory used by the Pi CLI.
+  "apps/desktop/src/main/local-pi-codex-auth.ts",
   "apps/desktop/src/main/long-manuscript-export.ts",
   "apps/desktop/src/main/manuscript-markdown.ts",
   "apps/desktop/src/main/marketplace-account-client.ts",
