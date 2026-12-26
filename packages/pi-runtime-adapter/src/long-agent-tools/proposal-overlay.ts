@@ -224,6 +224,11 @@ export interface ProposedContinuityCommit {
   readonly commitId?: string;
 }
 
+export interface ProposedLedgerCommitDelete {
+  readonly commitId: string;
+  readonly chapterCardIds: readonly string[];
+}
+
 export interface ContinuityCommitTracker {
   matchesWatermark(
     initialCommittedThroughChapterId: string | null,
@@ -232,6 +237,10 @@ export interface ContinuityCommitTracker {
   rememberProposal(
     index: LongWorkspaceIndexSnapshot,
     proposal: ProposedContinuityCommit
+  ): void;
+  rememberDeleteProposal(
+    index: LongWorkspaceIndexSnapshot,
+    proposal: ProposedLedgerCommitDelete
   ): void;
 }
 
@@ -270,10 +279,22 @@ function isProposalLanded(
   );
 }
 
-/** Tracks continuity commits proposed in this run so expected watermark advances pass validation. */
+/** Tracks continuity commits and ledger deletions proposed in this run so expected watermark changes pass validation. */
 export function createContinuityCommitTracker(): ContinuityCommitTracker {
   let baselineCommitIds: Map<string, string> | undefined;
   const proposals: ProposedContinuityCommit[] = [];
+  const deletedCommitIds = new Set<string>();
+
+  function captureBaseline(index: LongWorkspaceIndexSnapshot): void {
+    if (baselineCommitIds !== undefined) return;
+    baselineCommitIds = new Map(
+      index.chapters.flatMap((chapter) =>
+        chapter.commitId === null
+          ? []
+          : [[chapter.chapterCardId, chapter.commitId] as const]
+      )
+    );
+  }
 
   return {
     matchesWatermark(
@@ -282,7 +303,8 @@ export function createContinuityCommitTracker(): ContinuityCommitTracker {
     ): boolean {
       const liveWatermark = index.ledger.committedThroughChapterId;
       if (liveWatermark === initialCommittedThroughChapterId) return true;
-      if (proposals.length === 0 || liveWatermark === null) return false;
+      if (proposals.length === 0 && deletedCommitIds.size === 0) return false;
+      if (deletedCommitIds.size === 0 && liveWatermark === null) return false;
 
       const orderedIds = orderedLongChapterCards(index).map(({ id }) => id);
       const initialPos =
@@ -292,8 +314,12 @@ export function createContinuityCommitTracker(): ContinuityCommitTracker {
       if (initialCommittedThroughChapterId !== null && initialPos < 0) {
         return false;
       }
-      const livePos = orderedIds.indexOf(liveWatermark);
-      if (livePos <= initialPos) return false;
+      const livePos =
+        liveWatermark === null ? -1 : orderedIds.indexOf(liveWatermark);
+      if (liveWatermark !== null && livePos < 0) {
+        return false;
+      }
+      if (deletedCommitIds.size === 0 && livePos <= initialPos) return false;
 
       const chapterById = new Map(
         index.chapters.map((chapter) => [chapter.chapterCardId, chapter])
@@ -301,18 +327,36 @@ export function createContinuityCommitTracker(): ContinuityCommitTracker {
       const commitById = new Map(
         index.ledger.commits.map((commit) => [commit.id, commit])
       );
-      const coveredIds = new Set<string>();
-      for (const [chapterCardId, commitId] of baselineCommitIds ?? []) {
-        if (chapterById.get(chapterCardId)?.commitId === commitId) {
-          coveredIds.add(chapterCardId);
-        }
-      }
+      const landedProposalChapters = new Set<string>();
       for (const proposal of proposals) {
         if (isProposalLanded(proposal, chapterById, commitById)) {
           for (const chapterCardId of proposal.chapterCardIds) {
-            coveredIds.add(chapterCardId);
+            landedProposalChapters.add(chapterCardId);
           }
         }
+      }
+
+      const coveredIds = new Set<string>();
+      for (const id of orderedIds) {
+        const baseCommitId = baselineCommitIds?.get(id) ?? null;
+        const liveCommitId = chapterById.get(id)?.commitId ?? null;
+        if (liveCommitId === baseCommitId) {
+          if (liveCommitId !== null) coveredIds.add(id);
+          continue;
+        }
+        if (liveCommitId === null) {
+          if (baseCommitId === null || !deletedCommitIds.has(baseCommitId)) {
+            return false;
+          }
+          continue;
+        }
+        if (
+          !landedProposalChapters.has(id) ||
+          (baseCommitId !== null && !deletedCommitIds.has(baseCommitId))
+        ) {
+          return false;
+        }
+        coveredIds.add(id);
       }
 
       let expectedWatermark: string | null = null;
@@ -326,21 +370,20 @@ export function createContinuityCommitTracker(): ContinuityCommitTracker {
       index: LongWorkspaceIndexSnapshot,
       proposal: ProposedContinuityCommit
     ): void {
-      if (baselineCommitIds === undefined) {
-        baselineCommitIds = new Map(
-          index.chapters.flatMap((chapter) =>
-            chapter.commitId === null
-              ? []
-              : [[chapter.chapterCardId, chapter.commitId] as const]
-          )
-        );
-      }
+      captureBaseline(index);
       proposals.push({
         chapterCardIds: [...proposal.chapterCardIds],
         ...(proposal.commitId !== undefined
           ? { commitId: proposal.commitId }
           : {})
       });
+    },
+    rememberDeleteProposal(
+      index: LongWorkspaceIndexSnapshot,
+      proposal: ProposedLedgerCommitDelete
+    ): void {
+      captureBaseline(index);
+      deletedCommitIds.add(proposal.commitId);
     }
   };
 }

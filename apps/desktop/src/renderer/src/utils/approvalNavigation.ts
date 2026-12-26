@@ -633,7 +633,10 @@ export function resolveLongProposalApprovalTarget(
       ])
     };
   }
-  if (event.type === "long.ledger_commit_proposal") {
+  if (
+    event.type === "long.ledger_commit_proposal" ||
+    event.type === "long.ledger_commit_delete_proposal"
+  ) {
     return longLedgerApprovalTarget(event);
   }
   return {

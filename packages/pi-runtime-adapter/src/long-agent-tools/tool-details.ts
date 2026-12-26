@@ -13,6 +13,7 @@ export function isLongAgentToolDetails(
     kind === "long-continuity-file-proposal" ||
     kind === "long-chapter-write-proposal" ||
     kind === "long-ledger-commit-proposal" ||
-    kind === "long-continuity-commit-proposal"
+    kind === "long-continuity-commit-proposal" ||
+    kind === "long-ledger-commit-delete-proposal"
   );
 }

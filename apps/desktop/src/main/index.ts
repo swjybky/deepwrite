@@ -1089,6 +1089,7 @@ type AgentEventEnvelope = Extract<
       | "long.mutation_proposal"
       | "long.chapter_write_proposal"
       | "long.ledger_commit_proposal"
+      | "long.ledger_commit_delete_proposal"
       | "mystery.mutation_proposal"
       | "subagent.planned"
       | "subagent.started"
@@ -1125,6 +1126,7 @@ function isAgentEvent(event: SystemEventEnvelope): event is AgentEventEnvelope {
     event.type === "long.mutation_proposal" ||
     event.type === "long.chapter_write_proposal" ||
     event.type === "long.ledger_commit_proposal" ||
+    event.type === "long.ledger_commit_delete_proposal" ||
     event.type === "mystery.mutation_proposal" ||
     event.type === "subagent.planned" ||
     event.type === "subagent.started" ||

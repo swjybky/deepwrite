@@ -236,10 +236,12 @@ function longRow(key: string, write: ApprovalCardItem): FileChangeRow {
       ? contentProposalDiffStats(item)
       : undefined;
   const files = longContentFileDiffs(item).map(({ file }) => file);
+  const isLedgerDelete =
+    item.event.type === "long.ledger_commit_delete_proposal";
   return {
     key,
     kind:
-      item.event.type === "long.ledger_commit_proposal"
+      item.event.type === "long.ledger_commit_proposal" || isLedgerDelete
         ? "ledger"
         : content
           ? "text"
@@ -253,7 +255,7 @@ function longRow(key: string, write: ApprovalCardItem): FileChangeRow {
     creates:
       files.length > 0 &&
       files.every(({ operation }) => operation === "create"),
-    deletes: false,
+    deletes: isLedgerDelete,
     ...longRowState(item)
   };
 }

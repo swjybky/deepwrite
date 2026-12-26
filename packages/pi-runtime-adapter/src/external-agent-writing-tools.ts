@@ -6,7 +6,10 @@ import {
   type AgentUserInputSource
 } from "@deepwrite/contracts";
 import { toRuntimeEvents } from "./event-mapping";
-import { isWriteProposalEvent } from "./kernel/write-approval-gate";
+import {
+  isWriteProposalEvent,
+  requiresMandatoryManualApproval
+} from "./kernel/write-approval-gate";
 import { withBookRanksTool } from "./rank-radar-tool";
 import { buildManualRevisionExperienceTool } from "./manual-revision-experience-tool";
 import { createCoreManualRevisionReader } from "./manual-revision-read";
@@ -142,12 +145,15 @@ export function createExternalAgentWritingTools(
       const submitted = events.some(isWriteProposalEvent);
       if (submitted) onProposalSubmitted?.();
       const isGraphProposal = isWorkGraphWriteToolName(name);
+      const mandatoryManual = events.some(requiresMandatoryManualApproval);
       // Long-form edits can stream against the pending proposal overlay.
-      // Deletions need the review outcome before the agent can continue.
+      // Deletions need the review outcome before the agent can continue, and
+      // mandatory manual proposals always pause even in auto-approve mode.
       if (
         !submitted ||
-        input.writeApprovalMode === "auto-approve" ||
-        (!settles && name !== "delete" && !isGraphProposal)
+        (!mandatoryManual &&
+          (input.writeApprovalMode === "auto-approve" ||
+            (!settles && name !== "delete" && !isGraphProposal)))
       )
         return { content: result.content };
       onWaitForApproval?.("write_approval");

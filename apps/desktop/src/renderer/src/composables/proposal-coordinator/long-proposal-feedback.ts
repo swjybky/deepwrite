@@ -31,16 +31,17 @@ export function withLongProposalBlockers(
   return items.map((item) => {
     const key = `${item.event.payload.sessionId}\0${item.event.payload.runId}`;
     const predecessor = predecessors.get(key);
+    const isLedgerEvent =
+      item.event.type === "long.ledger_commit_proposal" ||
+      item.event.type === "long.ledger_commit_delete_proposal";
     const blockedByError =
       item.status === "waiting" &&
       (item.event.type === "long.ledger_commit_proposal"
         ? failedContinuityRuns.has(key)
-        : predecessor?.status === "error");
-    if (
-      !predecessor &&
-      item.event.type !== "long.ledger_commit_proposal" &&
-      item.status !== "accepted"
-    ) {
+        : item.event.type === "long.ledger_commit_delete_proposal"
+          ? false
+          : predecessor?.status === "error");
+    if (!predecessor && !isLedgerEvent && item.status !== "accepted") {
       predecessors.set(key, item);
     }
     return Boolean(item.blockedByError) === blockedByError

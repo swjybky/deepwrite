@@ -250,6 +250,30 @@ describe("switching a paused run to automatic saving", () => {
     watcher.stop();
   });
 
+  it("keeps handledAutomatically false for a mandatory manual source item even in auto-approve mode", async () => {
+    const approvalMode = ref<AgentApprovalMode>("auto-approve");
+    const unregister = registerWriteApprovalSource((pending) => {
+      if (!pending.writeApproval.toolCallIds.includes("call_1")) return [];
+      return [
+        {
+          key: "long:delete-ledger",
+          state: "waiting",
+          automatic: false,
+          result: { title: "删除最新连续性账本记录" }
+        }
+      ];
+    });
+    try {
+      const { watcher, submit } = setup([], 5_000, { approvalMode });
+      await nextTick();
+      expect(watcher.handledAutomatically.value).toBe(false);
+      expect(submit).not.toHaveBeenCalled();
+      watcher.stop();
+    } finally {
+      unregister();
+    }
+  });
+
   it("goes on after a failed save and a conflict with the user's text", async () => {
     const approvalMode = ref<AgentApprovalMode>("request-approval");
     const { watcher, submit } = setup(

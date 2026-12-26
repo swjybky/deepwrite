@@ -10,7 +10,8 @@ type LongProposalEvent = Extract<
       | "long.character_file_proposal"
       | "long.continuity_file_proposal"
       | "long.chapter_write_proposal"
-      | "long.ledger_commit_proposal";
+      | "long.ledger_commit_proposal"
+      | "long.ledger_commit_delete_proposal";
   }
 >;
 export function longProposalEventEnvelope(
@@ -123,6 +124,26 @@ export function longProposalEventEnvelope(
         agentId: event.payload.agentId,
         input: event.payload.input,
         ...(event.payload.files ? { files: event.payload.files } : {}),
+        summary: event.payload.summary,
+        runtime: event.payload.runtime
+      },
+      { id: createId("evt"), context }
+    );
+  }
+
+  if (event.type === "long.ledger_commit_delete_proposal") {
+    return createEnvelope(
+      "long.ledger_commit_delete_proposal",
+      {
+        sessionId: event.sessionId,
+        runId: event.runId,
+        toolCallId: event.payload.toolCallId,
+        bookId: event.payload.bookId,
+        agentId: event.payload.agentId,
+        commitId: event.payload.commitId,
+        chapterCardIds: event.payload.chapterCardIds,
+        checkpointChapterCardId: event.payload.checkpointChapterCardId,
+        sequence: event.payload.sequence,
         summary: event.payload.summary,
         runtime: event.payload.runtime
       },

@@ -1,4 +1,7 @@
-import type { LongWorkspaceRoot } from "@deepwrite/contracts";
+import {
+  LongLedgerCommitIdSchema,
+  type LongWorkspaceRoot
+} from "@deepwrite/contracts";
 
 /**
  * Single source of truth for how the unified long-form tools address content.
@@ -169,6 +172,10 @@ const ENTITY_KIND_STAGES: Record<LongEntityKind, LongStage> = {
   foreshadowing_beat: "plot",
   agents_md: "worldbuilding"
 };
+
+export function isLongLedgerCommitId(id: string): boolean {
+  return LongLedgerCommitIdSchema.safeParse(id).success;
+}
 
 export function longEntityKindForId(id: string): LongEntityKind | undefined {
   if (id === LONG_BOOK_LINE_ID) return "book_line";

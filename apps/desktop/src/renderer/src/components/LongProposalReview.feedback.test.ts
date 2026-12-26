@@ -4,7 +4,8 @@ import { describe, it, expect } from "vitest";
 import LongProposalReview from "./LongProposalReview.vue";
 import {
   continuityWriteEvent,
-  harness
+  harness,
+  ledgerDeleteEvent
 } from "../composables/useLongWorkspaceProposals.test-support";
 
 describe("long proposal failure feedback", () => {
@@ -36,5 +37,24 @@ describe("long proposal failure feedback", () => {
     );
     expect(blocked).toContain("前序处理失败");
     expect(blocked).toContain("请先重试或拒绝该提案");
+  });
+
+  it("renders the ledger commit delete proposal card with manual confirmation actions", async () => {
+    const test = harness(true, "auto-approve");
+    const event = ledgerDeleteEvent({
+      commitId: "commit_latest",
+      sequence: 2,
+      summary: "删除最新账本以便重提"
+    });
+    await test.controller.handleEvent(event);
+    const item = test.controller.itemsForBook("longbook_test")[0]!;
+    const html = await renderToString(
+      createSSRApp({ render: () => h(LongProposalReview, { items: [item] }) })
+    );
+    expect(html).toContain("删除连续性账本记录");
+    expect(html).toContain("待人工确认");
+    expect(html).toContain("删除最新账本以便重提");
+    expect(html).toContain("确认删除");
+    expect(html).toContain("拒绝");
   });
 });

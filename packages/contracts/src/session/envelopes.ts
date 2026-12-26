@@ -58,12 +58,14 @@ import {
   LongChapterWriteProposalPayloadSchema,
   LongCharacterFileProposalPayloadSchema,
   LongContinuityFileProposalPayloadSchema,
+  LongLedgerCommitDeleteProposalPayloadSchema,
   LongLedgerCommitProposalPayloadSchema,
   LongMutationProposalPayloadSchema,
   LongWorldbuildingFileProposalPayloadSchema,
   type LongChapterWriteProposalPayload,
   type LongCharacterFileProposalPayload,
   type LongContinuityFileProposalPayload,
+  type LongLedgerCommitDeleteProposalPayload,
   type LongLedgerCommitProposalPayload,
   type LongMutationProposalPayload,
   type LongWorldbuildingFileProposalPayload
@@ -233,6 +235,12 @@ export const LongLedgerCommitProposalEventEnvelopeSchema =
     payload: LongLedgerCommitProposalPayloadSchema
   }).superRefine(validateAgentEventContext);
 
+export const LongLedgerCommitDeleteProposalEventEnvelopeSchema =
+  EnvelopeBaseSchema.extend({
+    type: z.literal("long.ledger_commit_delete_proposal"),
+    payload: LongLedgerCommitDeleteProposalPayloadSchema
+  }).superRefine(validateAgentEventContext);
+
 export const WeMediaWorkspaceMutationEventEnvelopeSchema =
   EnvelopeBaseSchema.extend({
     type: z.literal("wemedia.workspace_mutation"),
@@ -394,6 +402,10 @@ export type LongChapterWriteProposalEventEnvelope = Envelope<
 export type LongLedgerCommitProposalEventEnvelope = Envelope<
   LongLedgerCommitProposalPayload,
   "long.ledger_commit_proposal"
+>;
+export type LongLedgerCommitDeleteProposalEventEnvelope = Envelope<
+  LongLedgerCommitDeleteProposalPayload,
+  "long.ledger_commit_delete_proposal"
 >;
 export type WeMediaWorkspaceMutationEventEnvelope = Envelope<
   WeMediaWorkspaceMutationPayload,

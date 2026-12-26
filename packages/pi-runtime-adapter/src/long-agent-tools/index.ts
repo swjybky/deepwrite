@@ -106,6 +106,16 @@ export type LongAgentToolDetails =
       input: LongCommitChapterInput;
       files: LongContinuityFileChange[];
       summary: string;
+    }
+  | {
+      kind: "long-ledger-commit-delete-proposal";
+      bookId: string;
+      agentId: LongAgentProfile["id"];
+      commitId: string;
+      chapterCardIds: string[];
+      checkpointChapterCardId: string;
+      sequence: number;
+      summary: string;
     };
 
 export interface BuildLongWorkspaceToolsInput {

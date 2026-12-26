@@ -604,6 +604,22 @@ export type AgentRuntimeEvent =
       };
     }
   | {
+      type: "long.ledger_commit_delete_proposal";
+      runId: string;
+      sessionId: string;
+      payload: {
+        toolCallId: string;
+        bookId: string;
+        agentId: import("@deepwrite/contracts").LongAgentId;
+        commitId: string;
+        chapterCardIds: string[];
+        checkpointChapterCardId: string;
+        sequence: number;
+        summary: string;
+        runtime: AgentRuntimeRef;
+      };
+    }
+  | {
       type: "library.structure_proposal";
       runId: string;
       sessionId: string;

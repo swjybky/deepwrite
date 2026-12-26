@@ -17,7 +17,8 @@ const proposalTypes = {
   "long.worldbuilding_file_proposal": true,
   "long.character_file_proposal": true,
   "long.continuity_file_proposal": true,
-  "long.ledger_commit_proposal": true
+  "long.ledger_commit_proposal": true,
+  "long.ledger_commit_delete_proposal": true
 } satisfies Record<LongWorkspaceProposalEvent["type"], true>;
 
 function isProposalEvent(

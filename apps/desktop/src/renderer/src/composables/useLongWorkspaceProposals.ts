@@ -44,8 +44,14 @@ export type LongWorkspaceProposalEvent = Extract<
       | "long.worldbuilding_file_proposal"
       | "long.character_file_proposal"
       | "long.continuity_file_proposal"
-      | "long.ledger_commit_proposal";
+      | "long.ledger_commit_proposal"
+      | "long.ledger_commit_delete_proposal";
   }
+>;
+
+export type LongLedgerCommitDeleteProposalEvent = Extract<
+  LongWorkspaceProposalEvent,
+  { type: "long.ledger_commit_delete_proposal" }
 >;
 
 export type LongMutationProposalEvent = Extract<
@@ -392,7 +398,8 @@ const LONG_PROPOSAL_TYPES = new Set<SystemEventEnvelope["type"]>([
   "long.worldbuilding_file_proposal",
   "long.character_file_proposal",
   "long.continuity_file_proposal",
-  "long.ledger_commit_proposal"
+  "long.ledger_commit_proposal",
+  "long.ledger_commit_delete_proposal"
 ]);
 
 function isLongProposalEvent(
@@ -1094,6 +1101,25 @@ export function useLongWorkspaceProposals(
       );
       return true;
     }
+    if (event.type === "long.ledger_commit_delete_proposal") {
+      if (!rememberEvent(event)) return false;
+      const retainedItems = itemsForBook(event.payload.bookId).filter(
+        (item) =>
+          item.status === "accepted" ||
+          item.event.type !== "long.ledger_commit_delete_proposal" ||
+          item.event.payload.commitId !== event.payload.commitId
+      );
+      // Ledger commit deletion is destructive and always requires manual confirmation.
+      setBookItems(event.payload.bookId, [
+        ...retainedItems,
+        {
+          event,
+          approvalMode: "request-approval",
+          status: "ready"
+        }
+      ]);
+      return true;
+    }
     return enqueueProposalEvent(event);
   }
 
@@ -1158,6 +1184,9 @@ export function useLongWorkspaceProposals(
     if (!item || item.status === "previewing" || item.status === "submitting") {
       return;
     }
+    if (item.event.type === "long.ledger_commit_delete_proposal") {
+      return;
+    }
     if (item.event.type === "long.ledger_commit_proposal") {
       const combined = combinedContinuityPreviewItem(item);
       if (combined && item.approvalMode === "request-approval") {
@@ -1209,6 +1238,97 @@ export function useLongWorkspaceProposals(
         options.notifications.warning(
           t(
             "longConversationCoordinator.theNovelWorkspaceIsNotConnectedInThisEnvironment"
+          )
+        );
+      }
+      return;
+    }
+    if (item.event.type === "long.ledger_commit_delete_proposal") {
+      updateItem(bookId, eventId, {
+        status: "submitting",
+        clearError: true
+      });
+      let orderChanged = false;
+      let deletedChapterCount: number;
+      try {
+        const latest = await api.getWorkspaceIndex({ bookId });
+        if (
+          latest.bookId !== bookId ||
+          latest.workspaceIndex.bookId !== bookId
+        ) {
+          throw new Error(
+            t(
+              "longWorkspaceProposals.theNovelWorkspaceIndexReturnedTheWrongProject"
+            )
+          );
+        }
+        const latestCommit = latest.workspaceIndex.ledger.commits.at(-1);
+        if (latestCommit?.id !== item.event.payload.commitId) {
+          orderChanged = true;
+          throw new Error(
+            t(
+              "longLedgerCommitDeletionCoordinator.theCommitRecordOrderChangedSelectTheLatestRecord"
+            )
+          );
+        }
+        const result = await api.deleteLedgerCommit(
+          jsonClone({
+            bookId,
+            commitId: item.event.payload.commitId
+          })
+        );
+        if (
+          result.bookId !== bookId ||
+          result.deletedCommitId !== item.event.payload.commitId
+        ) {
+          throw new Error(
+            t(
+              "longLedgerCommitDeletionCoordinator.deletingTheCommitRecordReturnedAnInconsistentResult"
+            )
+          );
+        }
+        deletedChapterCount = result.chapterCardIds.length;
+      } catch (error: unknown) {
+        const message = errorMessage(
+          error,
+          t("longLedgerCommitDeletionCoordinator.failedToDeleteCommitRecord")
+        );
+        updateItem(bookId, eventId, {
+          status: "error",
+          error: message,
+          errorPhase: "apply",
+          errorRetryable: !orderChanged && isRetryableLongProposalError(error)
+        });
+        options.notifications.error(message);
+        return;
+      }
+      updateItem(bookId, eventId, {
+        status: "accepted",
+        clearError: true
+      });
+      options.notifications.success(
+        deletedChapterCount === 1
+          ? t(
+              "longLedgerCommitDeletionCoordinator.commitRecordDeletedTheChapterIsPendingCommitAgain"
+            )
+          : t("longLedgerCommitDeletionCoordinator.commitRecordDeleted") +
+              deletedChapterCount +
+              t(
+                "longLedgerCommitDeletionCoordinator.chaptersArePendingCommitAgain"
+              )
+      );
+      try {
+        await options.onApplied?.(item.event);
+      } catch (error: unknown) {
+        options.notifications.warning(
+          t(
+            "longWorkspaceProposals.novelProposalSavedButTheSubsequentRefreshFailed",
+            {
+              value: errorMessage(
+                error,
+                t("longWorkspaceProposals.refreshTheNovelWorkspaceManually")
+              )
+            }
           )
         );
       }
@@ -1440,6 +1560,7 @@ export function useLongWorkspaceProposals(
       .flat()
       .filter(
         ({ event, approvalMode, status }) =>
+          event.type !== "long.ledger_commit_delete_proposal" &&
           approvalMode === "request-approval" &&
           event.payload.sessionId === run.sessionId &&
           event.payload.runId === run.runId &&

@@ -238,12 +238,20 @@ export function proposalTitle(
           });
     case "long.ledger_commit_proposal":
       return t("continuityLedgerArchive");
+    case "long.ledger_commit_delete_proposal":
+      return t("deleteContinuityLedgerRecord");
   }
 }
 
 export function proposalStatusText(item: LongWorkspaceProposalItem): string {
   if (item.status === "waiting" && item.blockedByError) {
     return t("precedingChangeFailed");
+  }
+  if (item.event.type === "long.ledger_commit_delete_proposal") {
+    if (item.status === "accepted") return t("deleted");
+    if (item.status === "submitting") return t("deleting");
+    if (item.status === "error") return t("deleteFailed");
+    return t("awaitingManualConfirmation");
   }
   if (item.event.type === "long.ledger_commit_proposal") {
     if (item.status === "accepted") return t("archived");

@@ -22,7 +22,8 @@ import {
 import {
   createLongWorkspaceToolSharedState,
   type OverlayDocument,
-  type ProposedContinuityCommit
+  type ProposedContinuityCommit,
+  type ProposedLedgerCommitDelete
 } from "./proposal-overlay";
 import { AUTO_APPROVE_PROPOSAL_SUBMITTED } from "../write-approval";
 import type {
@@ -369,7 +370,18 @@ export function createLongToolContext(input: BuildLongWorkspaceToolsInput) {
       );
     }
     if (chapter.commitId !== null) {
-      throw new Error("The target long chapter is already committed.");
+      const latestCommit = index.ledger.commits.at(-1);
+      if (latestCommit?.id === chapter.commitId) {
+        throw new Error(
+          `The target long chapter is already committed (${chapter.commitId}，最新账本记录)。若仅需更新正文依据，请用 propose_continuity_commit(review_commit_id="${chapter.commitId}", ...) 复核；若需重提该批账本，请先调用 delete(id="${chapter.commitId}") 提议删除最新账本记录，待用户人工确认后再重新调用 propose_continuity_commit。`
+        );
+      }
+      const latestHint = latestCommit
+        ? `当前最新账本记录为 ${latestCommit.id}，历史账本只读且仅支持从最新记录按 LIFO 顺序逐条回退。`
+        : "历史账本保持只读。";
+      throw new Error(
+        `The target long chapter is already committed (${chapter.commitId}，非最新账本记录)。若仅需更新正文依据，请用 propose_continuity_commit(review_commit_id="${chapter.commitId}", ...) 复核；${latestHint}`
+      );
     }
     return { index, activeChapterCardId, chapter };
   };
@@ -427,6 +439,13 @@ export function createLongToolContext(input: BuildLongWorkspaceToolsInput) {
     continuityCommits.rememberProposal(index, proposal);
   };
 
+  const rememberLedgerCommitDeleteProposal = (
+    index: LongWorkspaceIndexSnapshot,
+    proposal: ProposedLedgerCommitDelete
+  ): void => {
+    continuityCommits.rememberDeleteProposal(index, proposal);
+  };
+
   return {
     contextId,
     input,
@@ -447,7 +466,8 @@ export function createLongToolContext(input: BuildLongWorkspaceToolsInput) {
     loadActiveChapterMutationContext,
     formLongMutationProposal,
     rememberProposal,
-    rememberContinuityCommitProposal
+    rememberContinuityCommitProposal,
+    rememberLedgerCommitDeleteProposal
   };
 }
 

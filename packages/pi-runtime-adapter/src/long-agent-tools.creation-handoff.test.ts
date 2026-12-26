@@ -20,7 +20,8 @@ function createdId(result: {
   if (
     details.kind === "none" ||
     details.kind === "long-ledger-commit-proposal" ||
-    details.kind === "long-continuity-commit-proposal"
+    details.kind === "long-continuity-commit-proposal" ||
+    details.kind === "long-ledger-commit-delete-proposal"
   ) {
     throw new Error(
       `Expected a creation proposal: ${JSON.stringify(result.content)}`

@@ -5,6 +5,7 @@ import {
   LongChapterCardIdSchema,
   LongCharacterIdSchema,
   LongFileIdSchema,
+  LongLedgerCommitIdSchema,
   LongProjectRelativePathSchema
 } from "../long-workspace";
 import { LongWorkspaceOperationBatchSchema } from "../long-workspace-operations";
@@ -503,4 +504,31 @@ export const LongLedgerCommitProposalPayloadSchema =
   });
 export type LongLedgerCommitProposalPayload = z.infer<
   typeof LongLedgerCommitProposalPayloadSchema
+>;
+
+export const LongLedgerCommitDeleteProposalPayloadSchema =
+  LongProposalBasePayloadSchema.extend({
+    commitId: LongLedgerCommitIdSchema,
+    chapterCardIds: z.array(LongChapterCardIdSchema).min(1).max(100_000),
+    checkpointChapterCardId: LongChapterCardIdSchema,
+    sequence: z.number().int().positive()
+  }).superRefine((value, context) => {
+    if (new Set(value.chapterCardIds).size !== value.chapterCardIds.length) {
+      context.addIssue({
+        code: "custom",
+        path: ["chapterCardIds"],
+        message:
+          "Ledger commit delete proposal cannot contain the same chapter twice."
+      });
+    }
+    if (value.chapterCardIds.at(-1) !== value.checkpointChapterCardId) {
+      context.addIssue({
+        code: "custom",
+        path: ["checkpointChapterCardId"],
+        message: "The checkpoint must be the final chapter in the batch."
+      });
+    }
+  });
+export type LongLedgerCommitDeleteProposalPayload = z.infer<
+  typeof LongLedgerCommitDeleteProposalPayloadSchema
 >;

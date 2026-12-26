@@ -112,6 +112,7 @@ import {
   LongChapterWriteProposalEventEnvelopeSchema,
   LongCharacterFileProposalEventEnvelopeSchema,
   LongContinuityFileProposalEventEnvelopeSchema,
+  LongLedgerCommitDeleteProposalEventEnvelopeSchema,
   LongLedgerCommitProposalEventEnvelopeSchema,
   LongMutationProposalEventEnvelopeSchema,
   LongWorldbuildingFileProposalEventEnvelopeSchema,
@@ -148,6 +149,7 @@ import {
   type LongChapterWriteProposalEventEnvelope,
   type LongCharacterFileProposalEventEnvelope,
   type LongContinuityFileProposalEventEnvelope,
+  type LongLedgerCommitDeleteProposalEventEnvelope,
   type LongLedgerCommitProposalEventEnvelope,
   type LongMutationProposalEventEnvelope,
   type LongWorldbuildingFileProposalEventEnvelope,
@@ -628,6 +630,7 @@ export const SystemEventEnvelopeSchema = z.discriminatedUnion("type", [
   LongContinuityFileProposalEventEnvelopeSchema,
   LongChapterWriteProposalEventEnvelopeSchema,
   LongLedgerCommitProposalEventEnvelopeSchema,
+  LongLedgerCommitDeleteProposalEventEnvelopeSchema,
   MysteryMutationProposalEventEnvelopeSchema,
   LibraryStructureProposalEventEnvelopeSchema,
   WeMediaWorkspaceMutationEventEnvelopeSchema,
@@ -704,6 +707,7 @@ export type SystemEventEnvelope =
   | LongContinuityFileProposalEventEnvelope
   | LongChapterWriteProposalEventEnvelope
   | LongLedgerCommitProposalEventEnvelope
+  | LongLedgerCommitDeleteProposalEventEnvelope
   | MysteryMutationProposalEventEnvelope
   | LibraryStructureProposalEventEnvelope
   | WeMediaWorkspaceMutationEventEnvelope

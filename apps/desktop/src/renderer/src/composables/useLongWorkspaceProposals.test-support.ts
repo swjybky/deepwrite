@@ -368,6 +368,37 @@ function textFilesLedgerEvent() {
   );
 }
 
+function ledgerDeleteEvent(
+  overrides: {
+    id?: string;
+    toolCallId?: string;
+    commitId?: string;
+    chapterCardIds?: string[];
+    checkpointChapterCardId?: string;
+    sequence?: number;
+    summary?: string;
+  } = {}
+) {
+  const chapterCardIds = overrides.chapterCardIds ?? ["chapter_one"];
+  return systemEvent(
+    createEnvelope(
+      "long.ledger_commit_delete_proposal",
+      {
+        ...proposalBase,
+        agentId: "long" as const,
+        toolCallId: overrides.toolCallId ?? "tool_delete_ledger_commit",
+        commitId: overrides.commitId ?? "commit_latest",
+        chapterCardIds,
+        checkpointChapterCardId:
+          overrides.checkpointChapterCardId ?? chapterCardIds.at(-1)!,
+        sequence: overrides.sequence ?? 1,
+        summary: overrides.summary ?? "删除最新连续性账本记录（第一章）"
+      },
+      { id: overrides.id ?? "event_ledger_delete", context: envelopeContext }
+    )
+  );
+}
+
 function harness(
   acceptsEvent = true,
   approvalMode: "request-approval" | "auto-approve" = "request-approval",
@@ -483,7 +514,28 @@ function harness(
           characterContinuity: [],
           commitId: null
         }
-      ]
+      ],
+      ledger: {
+        committedThroughChapterId: "chapter_one",
+        commits: [
+          {
+            id: "commit_latest",
+            mode: "text_files_batch" as const,
+            sequence: 1,
+            chapterCardId: "chapter_one",
+            chapterCardIds: ["chapter_one"],
+            checkpointChapterCardId: "chapter_one",
+            committedAt: "2026-07-26T11:30:00.000Z",
+            placementIds: [],
+            foreshadowingBeatIds: [],
+            recordFile: {
+              id: "file_ledger_commit:commit_latest",
+              path: "long/continuity/ledger/commits/commit_latest.json",
+              updatedAt: "2026-07-26T11:30:00.000Z"
+            }
+          }
+        ]
+      }
     }
   }));
   const readDocument = vi.fn(
@@ -522,13 +574,24 @@ function harness(
   const commitChapter = vi.fn(async (input: unknown) => {
     structuredClone(input);
   });
+  const deleteLedgerCommit = vi.fn(
+    async (input: { bookId: string; commitId: string }) => {
+      structuredClone(input);
+      return {
+        bookId: input.bookId,
+        deletedCommitId: input.commitId,
+        chapterCardIds: ["chapter_one"]
+      };
+    }
+  );
   const api = {
     getWorkspaceIndex,
     readDocument,
     previewOperations,
     applyOperations,
     writeChapter,
-    commitChapter
+    commitChapter,
+    deleteLedgerCommit
   } as unknown as LongWorkspaceRendererApi;
   const notifications = {
     success: vi.fn(),
@@ -556,6 +619,7 @@ function harness(
     applyOperations,
     writeChapter,
     commitChapter,
+    deleteLedgerCommit,
     onApplied,
     onRejected,
     prepareAutoApprove,
@@ -577,6 +641,7 @@ export {
   harness,
   it,
   ledgerAudit,
+  ledgerDeleteEvent,
   ledgerEvent,
   longChapterBodyFileId,
   longChapterCardFileId,

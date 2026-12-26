@@ -636,7 +636,140 @@ describe("unified long-form tools: ledger", () => {
         summary: "重复登记第一章",
         foreshadowing_touchpoint_decisions: []
       })
-    ).rejects.toThrow("The target long chapter is already committed.");
+    ).rejects.toThrow(
+      /The target long chapter is already committed.*commit_first.*review_commit_id.*delete\(id="commit_first"\)/u
+    );
+  });
+
+  it("proposes LIFO deletion for the latest ledger commit, rejects historical commits, and allows recommitting after rollback", async () => {
+    let live = applyCommitToIndex(
+      applyCommitToIndex(
+        twoWrittenChaptersIndex(),
+        ["chapter_one"],
+        "commit_first"
+      ),
+      ["chapter_two"],
+      "commit_second"
+    );
+    const frozen = structuredClone(live);
+    const [first, second] = live.chapters;
+    const contents = {
+      [first!.body.id]: "第一章正文。",
+      [first!.characterState.id]: "第一章状态。",
+      [first!.handoff.id]: "第一章接续。",
+      [second!.body.id]: "第二章正文。",
+      [second!.characterState.id]: "第二章状态。",
+      [second!.handoff.id]: "第二章接续。"
+    };
+    const tools = longTools({
+      executor: mutableDocumentExecutor(() => live, contents),
+      activeRoot: "continuity_ledger",
+      writeApprovalMode: "auto-approve",
+      index: frozen
+    });
+    const deleteTool = toolByName(tools, "delete");
+    const commitTool = toolByName(tools, "propose_continuity_commit");
+
+    // Historical commit fails LIFO validation with explicit guidance.
+    await expect(
+      deleteTool.execute("del-old", { id: "commit_first" })
+    ).rejects.toThrow(/LIFO.*commit_first.*commit_second/u);
+
+    // Passing document or chapter_id for a commit id is rejected.
+    await expect(
+      deleteTool.execute("del-doc", {
+        id: "commit_second",
+        document: "handoff"
+      })
+    ).rejects.toThrow(/不要传 document 或 chapter_id/u);
+
+    // Non-latest already committed error guides review_commit_id and LIFO rollback.
+    await expect(
+      commitTool.execute("recommit-old", {
+        chapter_card_id: "chapter_one",
+        summary: "重提第一章",
+        foreshadowing_touchpoint_decisions: []
+      })
+    ).rejects.toThrow(
+      /The target long chapter is already committed.*commit_first.*非最新账本记录.*commit_second/u
+    );
+
+    // Deleting the latest commit produces a mandatory manual-confirmation proposal even in auto-approve mode.
+    const deleteResult = await deleteTool.execute("del-latest", {
+      id: "commit_second",
+      summary: "删除最新第二章账本以便重提"
+    });
+    const deleteText =
+      deleteResult.content[0]?.type === "text"
+        ? deleteResult.content[0].text
+        : "";
+    expect(deleteText).toContain("必须等待用户在审批卡上人工确认");
+    expect(deleteText).not.toContain("已提交自动保存");
+    expect(deleteResult.details).toEqual({
+      kind: "long-ledger-commit-delete-proposal",
+      bookId: "longbook_tools",
+      agentId: "long",
+      commitId: "commit_second",
+      chapterCardIds: ["chapter_two"],
+      checkpointChapterCardId: "chapter_two",
+      sequence: 2,
+      summary: "删除最新第二章账本以便重提"
+    });
+
+    // Simulate user confirming deletion via deleteLedgerCommit: chapter_two returns to pending commit.
+    live = applyCommitToIndex(
+      twoWrittenChaptersIndex(),
+      ["chapter_one"],
+      "commit_first"
+    );
+
+    // In the same run, AI can now re-submit chapter_two through propose_continuity_commit.
+    const recommitResult = await commitTool.execute("recommit-two", {
+      chapter_card_id: "chapter_two",
+      summary: "重新登记第二章连续性记录",
+      foreshadowing_touchpoint_decisions: []
+    });
+    expect(recommitResult.details).toMatchObject({
+      kind: "long-ledger-commit-proposal",
+      bookId: "longbook_tools",
+      summary: "重新登记第二章连续性记录"
+    });
+  });
+
+  it("rejects deleting a ledger commit when ledger is empty or commit id does not exist", async () => {
+    const empty = twoWrittenChaptersIndex();
+    const tools = longTools({
+      executor: documentExecutor(
+        empty,
+        writtenChapterDocuments(empty).contents
+      ),
+      activeRoot: "continuity_ledger",
+      index: empty
+    });
+    const deleteTool = toolByName(tools, "delete");
+
+    await expect(
+      deleteTool.execute("del-empty", { id: "commit_missing" })
+    ).rejects.toThrow("当前连续性账本没有可删除的提交记录。");
+
+    const oneCommit = applyCommitToIndex(
+      twoWrittenChaptersIndex(),
+      ["chapter_one"],
+      "commit_first"
+    );
+    const toolsWithOne = longTools({
+      executor: documentExecutor(
+        oneCommit,
+        writtenChapterDocuments(oneCommit).contents
+      ),
+      activeRoot: "continuity_ledger",
+      index: oneCommit
+    });
+    await expect(
+      toolByName(toolsWithOne, "delete").execute("del-missing", {
+        id: "commit_other"
+      })
+    ).rejects.toThrow("连续性账本记录 commit_other 不存在。");
   });
 
   it("still rejects book mismatches and missing chapters in the loaded workspace index", async () => {

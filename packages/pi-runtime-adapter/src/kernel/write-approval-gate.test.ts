@@ -296,4 +296,43 @@ describe("write approval gate", () => {
     expect(outcome?.content).toContain("第 2 批");
     expect(await gate.wait()).toBeUndefined();
   });
+
+  it("pauses for mandatory manual-confirmation proposals even when mandatoryOnly is enabled", async () => {
+    const asked: string[][] = [];
+    const gate = createWriteApprovalGate({
+      runtime,
+      mandatoryOnly: true,
+      requestUserInput: async (request) => {
+        asked.push(request.writeApproval!.toolCallIds);
+        return {
+          sessionId: "session",
+          runId: "run",
+          requestId: "request-mandatory",
+          answers: [{ id: WRITE_APPROVAL_QUESTION_ID, text: "settled" }],
+          writeApproval: {
+            items: [{ title: "删除最新连续性账本记录", status: "saved" }]
+          }
+        };
+      }
+    });
+
+    gate.observe({
+      type: "long.mutation_proposal",
+      payload: { toolCallId: "call_normal_mutation" }
+    } as AgentRuntimeEvent);
+    gate.observe({
+      type: "long.ledger_commit_proposal",
+      payload: { toolCallId: "call_normal_commit" }
+    } as AgentRuntimeEvent);
+    expect(await gate.wait()).toBeUndefined();
+    expect(asked).toEqual([]);
+
+    gate.observe({
+      type: "long.ledger_commit_delete_proposal",
+      payload: { toolCallId: "call_delete_ledger" }
+    } as AgentRuntimeEvent);
+    const outcome = await gate.wait();
+    expect(asked).toEqual([["call_delete_ledger"]]);
+    expect(outcome?.content).toContain("删除最新连续性账本记录");
+  });
 });

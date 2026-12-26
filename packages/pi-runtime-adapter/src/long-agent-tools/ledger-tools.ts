@@ -161,15 +161,23 @@ export function buildLedgerCommitTool(ctx: LongToolContext): AgentTool {
       ) {
         throw new Error("批量连续性记录只支持按叙事顺序排列的连续章节。");
       }
+      const latestCommit = index.ledger.commits.at(-1);
       const chapters = chapterCardIds.map((chapterCardId) => {
         const entry = chapterById.get(chapterCardId);
-        if (
-          !entry ||
-          entry.commitId !== null ||
-          entry.bodyStatus !== "written"
-        ) {
+        if (!entry || entry.bodyStatus !== "written") {
+          throw new Error(`批次章节不存在或正文未完成：${chapterCardId}`);
+        }
+        if (entry.commitId !== null) {
+          if (latestCommit?.id === entry.commitId) {
+            throw new Error(
+              `批次章节 ${chapterCardId} 已经有连续性记录（${entry.commitId}，最新账本记录）。若仅需更新正文依据，请用 propose_continuity_commit(review_commit_id="${entry.commitId}", ...) 复核；若需重提该批账本，请先调用 delete(id="${entry.commitId}") 提议删除最新账本记录，待用户人工确认后再重新提交。`
+            );
+          }
+          const latestHint = latestCommit
+            ? `当前最新账本记录为 ${latestCommit.id}，历史账本只读且仅支持从最新记录按 LIFO 顺序逐条回退。`
+            : "历史账本保持只读。";
           throw new Error(
-            `批次章节不存在、正文未完成或已经有连续性记录：${chapterCardId}`
+            `批次章节 ${chapterCardId} 已经有连续性记录（${entry.commitId}，非最新账本记录）。若仅需更新正文依据，请用 propose_continuity_commit(review_commit_id="${entry.commitId}", ...) 复核；${latestHint}`
           );
         }
         return entry;
