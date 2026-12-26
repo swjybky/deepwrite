@@ -408,6 +408,36 @@ export function localProgramDirectories(
   ];
 }
 
+export function piAgentDirectory(base: NodeJS.ProcessEnv = process.env) {
+  const home =
+    validAbsolute(base.HOME) ?? validAbsolute(base.USERPROFILE) ?? homedir();
+  const configured = base.PI_CODING_AGENT_DIR?.trim();
+  if (configured?.startsWith("~/")) return resolve(home, configured.slice(2));
+  return validAbsolute(configured) ?? join(home, ".pi", "agent");
+}
+
+// The shared proxy builder strips GEMINI_* for Antigravity's own isolation.
+// Add only the model credentials understood by Pi after that filter.
+const piKeys = [
+  "PI_OFFLINE",
+  "OPENAI_API_KEY",
+  "ANTHROPIC_API_KEY",
+  "GEMINI_API_KEY",
+  "DEEPSEEK_API_KEY",
+  "OPENROUTER_API_KEY",
+  "MISTRAL_API_KEY",
+  "GROQ_API_KEY",
+  "XAI_API_KEY",
+  "MOONSHOT_API_KEY",
+  "KIMI_API_KEY",
+  "ZAI_API_KEY",
+  "ZAI_CODING_CN_API_KEY",
+  "MINIMAX_API_KEY",
+  "MINIMAX_CN_API_KEY",
+  "QWEN_TOKEN_PLAN_API_KEY",
+  "QWEN_TOKEN_PLAN_CN_API_KEY"
+];
+
 // Pass only the selected CLI's own login environment. No shell startup files,
 // process-wide SDK overrides, secrets from other providers or Electron flags.
 export function localAgentEnv(
@@ -482,6 +512,10 @@ export function localAgentEnv(
     proxyUrl
   );
   if (provider === "codex" && isolatedHome) env.CODEX_HOME = isolatedHome;
+  if (provider === "pi") {
+    env.PI_CODING_AGENT_DIR = piAgentDirectory(base);
+    for (const key of piKeys) if (base[key]) env[key] = base[key];
+  }
   delete env.AGY_CLI_DISABLE_AUTO_UPDATE;
   return env as Record<string, string>;
 }

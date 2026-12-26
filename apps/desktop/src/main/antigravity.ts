@@ -17,6 +17,7 @@ import {
   type CommandResult,
   type DwPresetWorldInput,
   type LongAgentProfile,
+  type LocalAgentProvider,
   type PresetManagementRuntimeContext,
   type PromptLocale,
   type ScriptWorkspaceAgentProfile,
@@ -360,7 +361,7 @@ export type ExternalAgentMappingPayload =
     };
 
 export type ExternalAgentMappingChannel =
-  "antigravity" | "official-agent" | "local-sdk" | "codex" | "claude-code";
+  "antigravity" | "official-agent" | "local-sdk" | LocalAgentProvider;
 
 /**
  * Shared mapping instructions/rules/team-member builder for local Antigravity,
@@ -375,8 +376,7 @@ export function buildExternalAgentMappingPayload(
   presetManagement?: PresetManagementRuntimeContext
 ): ExternalAgentMappingPayload {
   const isCodex = channel === "codex";
-  const local =
-    channel === "local-sdk" || channel === "codex" || channel === "claude-code";
+  const local = channel !== "antigravity" && channel !== "official-agent";
   const english = promptLocale === "en-US";
   const team = { ...teamRules[promptLocale] };
   const documents = documentRules(work.workType, promptLocale);
@@ -392,6 +392,20 @@ export function buildExternalAgentMappingPayload(
     team.memberNoTools = english
       ? "Use only the supplied task and references. Return suggestions to the lead."
       : "仅依据委派内容及提供的参考资料工作，把建议交回主智能体。";
+  }
+  if (channel === "pi") {
+    team.main = english
+      ? "Use subagent with the exact mapped agent name and task, async=false, to delegate only to the listed members. Always delegate #mentions and wait for their actual results. Never impersonate a member. Include the necessary excerpts for members without tools."
+      : "用 subagent 工具委派下列成员，agent 填映射名，task 填具体任务，async 设为 false。用户用 # 点名时必须委派给对应成员，等待真实回执，禁止代答。为无工具成员附上必要资料。";
+    team.withoutTools = english ? "Read only" : "只读";
+    team.memberNoTools = english
+      ? "Read the work through deepwrite_member and mapped references through deepwrite_files. Return suggestions without making changes."
+      : "只用 deepwrite_member 读取作品、deepwrite_files 读取绑定的副本，不做改动，将建议交回主智能体。";
+    team.memberTools =
+      documents +
+      (english
+        ? "\nUse deepwrite_member for the work. Use deepwrite_files only for bound skill and material copies. Return results to the lead."
+        : "\n使用 deepwrite_member 操作作品，deepwrite_files 只读写绑定的技能和素材副本。将结果交回主智能体。");
   }
   const presetText = dwPresetRules[promptLocale];
   const worldLabels = dwPresetWorldInputLabels[promptLocale];
@@ -462,11 +476,16 @@ export function buildExternalAgentMappingPayload(
         .map(({ name, rosterSummary }) => `  - ${name}: ${rosterSummary}`)
         .join("\n")}${hasDwPreset ? `\n${presetText.delegation}` : ""}`
     : `\n${team.single}`;
-  const copies = local
-    ? english
-      ? "Use the mapped references supplied in context. Never use native file or shell tools."
-      : "素材与技能副本由宿主自动加载。禁止使用原生文件、终端或命令工具。"
-    : copyRules[promptLocale];
+  const copies =
+    channel === "pi"
+      ? english
+        ? "Use deepwrite_work for manuscript documents and proposals. Only use read, edit and write on listed material and skill copies. Read the copy before editing. DeepWrite handles library writeback according to the user's approval setting."
+        : "正文只能用 deepwrite_work 工具读取和提交提案。用 read、edit 和 write 按索引路径直接读写已绑定的素材与技能副本，修改前先读取。DeepWrite 按当前审批设置处理来源库回写。"
+      : local
+        ? english
+          ? "Use the mapped references supplied in context. Never use native file or shell tools."
+          : "素材与技能副本由宿主自动加载。禁止使用原生文件、终端或命令工具。"
+        : copyRules[promptLocale];
   const baseRules = `${copies}\n${documents}\n${restrictionRules[promptLocale]}\n${replyRules[promptLocale]}${roster}`;
   const graphSkills = getWorkGraphBuiltinSkillsForWorkspace(work.workType);
   const graphSkillRules = graphSkills.length

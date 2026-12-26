@@ -12,3 +12,8 @@ declare module "*.py?raw" {
   const content: string;
   export default content;
 }
+
+declare module "*.mjs?raw" {
+  const content: string;
+  export default content;
+}

@@ -12,7 +12,7 @@ export default {
   nth: "第 {count} 次",
   create: "新建",
   delete: "删除",
-  copies: "Antigravity 副本改动",
+  copies: "素材与技能副本改动",
   writeback: "确认回写",
   discard: "放弃改动",
   shared: "还绑定在 {count} 部作品"

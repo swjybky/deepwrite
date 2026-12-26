@@ -18,6 +18,7 @@ import {
   type AntigravityUtilityRequest
 } from "./antigravity";
 import { findLocalProgram, updateLocalProgram } from "./local-agent-program";
+import { PiSetup, PiSetupError } from "./local-pi-setup";
 import { LocalCodexAccounts } from "./local-codex-accounts";
 
 const settingsSchema = z
@@ -33,6 +34,8 @@ type Dependencies = {
   directory: string;
   request: AntigravityUtilityRequest;
   choose: () => Promise<string | undefined>;
+  activeCodexDir?: () => Promise<string | undefined>;
+  openExternal?: (url: string) => Promise<void>;
   hasRun: (provider: LocalAgentProvider) => boolean;
 };
 export class LocalAgentUnavailable extends Error {}
@@ -45,30 +48,61 @@ export class LocalAgentSetup {
   private pending: Promise<LocalAgentState> | undefined;
   private starting = 0;
   private pendingScope: string | undefined;
+  private readonly pi: PiSetup | undefined;
   private readonly accounts: LocalCodexAccounts | undefined;
   constructor(
     readonly provider: LocalAgentProvider,
     private readonly deps: Dependencies
   ) {
     this.file = join(deps.directory, "local-" + provider + ".json");
+    this.pi = provider === "pi" ? new PiSetup(deps) : undefined;
     this.accounts =
       provider === "codex" ? new LocalCodexAccounts(deps.directory) : undefined;
   }
 
+  async activeCodexDir() {
+    await this.accounts?.load();
+    return this.accounts?.activeConfigDir;
+  }
+
+  cancelLogin() {
+    this.pi?.cancelLogin();
+  }
+
   async setup(action: LocalAgentAction): Promise<LocalAgentState> {
+    if (action === "cancel-login") {
+      if (!this.pi || !this.state) throw new LocalAgentUnavailable();
+      this.cancelLogin();
+      return this.state;
+    }
+    const auth = action === "reuse-codex-auth" || action === "login-chatgpt";
+    if (
+      (auth || action === "install-subagents") &&
+      (!this.pi || !this.state?.enabled || this.pending)
+    )
+      throw new LocalAgentUnavailable();
+    if (
+      action === "state" &&
+      this.state &&
+      (!this.pi || !this.state.enabled || this.pending)
+    )
+      return this.state;
     if (this.pending) {
       if (action === "state") return this.pending;
       await this.pending;
       return this.setup(action);
     }
-    if (action === "state" && this.state) return this.state;
-    if (this.starting || this.deps.hasRun(this.provider))
+    if (this.starting || this.deps.hasRun(this.provider)) {
+      if (action === "state" && this.state) return this.state;
       throw new LocalAgentUnavailable();
+    }
+    if (action === "login-chatgpt") this.pi?.beginLogin();
     const pending = this.update(action);
     this.pending = pending;
     try {
       return (this.state = await pending);
     } finally {
+      if (action === "login-chatgpt") this.pi?.cancelLogin();
       this.pending = undefined;
     }
   }
@@ -88,6 +122,11 @@ export class LocalAgentSetup {
       if (path) config.executable = path;
       else if (this.state) return this.state;
     }
+    if (action === "reuse-codex-auth" || action === "login-chatgpt") {
+      if (!config.enabled || !this.pi) throw new LocalAgentUnavailable();
+      await this.pi.authenticate(action, config.useSystemProxy);
+      delete config.confirmed;
+    }
     const { enabled, useSystemProxy, executable, confirmed } = config;
     let updateContext:
       | {
@@ -104,12 +143,26 @@ export class LocalAgentSetup {
         ...context,
         proxyUrl
       };
-      await updateLocalProgram(
-        this.provider,
-        context.cwd,
-        context.tmp,
-        proxyUrl
-      );
+      try {
+        if (this.pi)
+          await updateLocalProgram(
+            this.provider,
+            context.cwd,
+            context.tmp,
+            proxyUrl,
+            executable ?? this.launch?.executable
+          );
+        else
+          await updateLocalProgram(
+            this.provider,
+            context.cwd,
+            context.tmp,
+            proxyUrl
+          );
+      } catch (error) {
+        if (this.pi) throw new PiSetupError("update");
+        throw error;
+      }
     }
     if (action !== "state" && action !== "detect")
       await writeJsonAtomic(this.file, config);
@@ -154,6 +207,11 @@ export class LocalAgentSetup {
         version: program.version,
         executable: program.executable
       };
+      await this.pi?.prepare(
+        launch,
+        action,
+        Boolean(previous?.version && previous.version !== launch.version)
+      );
       const response = await this.deps.request(
         "agent",
         antigravityInternalCommand("agent.local_inspect", launch),
@@ -166,6 +224,7 @@ export class LocalAgentSetup {
       const status = {
         ...summary,
         ...result,
+        ...(this.pi ? { pi: await this.pi.describe(result.models) } : {}),
         version: program.version,
         checkedAt: new Date().toISOString()
       };
@@ -307,7 +366,12 @@ export class LocalAgentSetup {
       const proxyUrl = await resolveAntigravityProxy(
         this.state?.useSystemProxy
       );
-      return { release, launch: { ...launch, proxyUrl } };
+      const verified = { ...launch, proxyUrl };
+      return {
+        release,
+        launch: verified,
+        preparePiTeam: () => this.pi?.prepare(verified, "state", false)
+      };
     } catch (error) {
       release();
       throw error;

@@ -30,6 +30,7 @@ import {
   type CommandEnvelope,
   type OfficialAgentMappingSource
 } from "@deepwrite/contracts";
+import { piProjectFiles } from "./local-pi-mapping";
 import type { FolderCatalogStore } from "./folder-catalog-store";
 import type { LongWorkspaceService } from "./long-workspace-service";
 
@@ -662,6 +663,21 @@ export async function prepareAntigravityMapping(
     long
   );
   const subagents = mappedSubagents(input.members);
+  // Keep local CLI settings out of the shared cloud mapping bundle.
+  for (const { path, content } of piProjectFiles(
+    input.members.map((member, index) => ({
+      nativeName: subagents[index]!.nativeName,
+      description: member.name + " — " + member.description,
+      tools: member.tools ?? (member.mcp ? "full" : "read"),
+      prompt: member.prompt
+    }))
+  )) {
+    sources.push({
+      ...fixed(path, content),
+      sha256: hash(content),
+      size: Buffer.byteLength(content)
+    });
+  }
   const mapping = await prepareWorkDirectories(profile, workId);
   const { cwd } = mapping;
   // An interrupted older run can leave its bridge registered in this work.

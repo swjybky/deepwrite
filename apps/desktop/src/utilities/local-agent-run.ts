@@ -9,7 +9,8 @@ import {
   type ExternalAgentSelection,
   type LocalAgentLaunch,
   type LocalAgentProbe,
-  type LocalAgentRuntime
+  type LocalAgentRuntime,
+  type LocalCopyEdit
 } from "@deepwrite/contracts";
 import {
   AsyncEventQueue,
@@ -29,6 +30,8 @@ import {
   isWritingContextEdit
 } from "./antigravity-permission";
 import { createAntigravityEvents } from "./antigravity-events";
+import { PiAuthError } from "./local-pi-events";
+import { piCopyTools } from "./local-pi-copies";
 import { readLocalAgentContext } from "./local-agent-context";
 import type { LocalSdkRun } from "./local-agent-sdk";
 import type { UtilityCommandHandlerContext } from "./runtime";
@@ -39,6 +42,11 @@ type Broker = Pick<PiAgentRuntimeAdapter, "waitForUserInput">;
 type Events = ReturnType<typeof createAntigravityEvents>;
 const adapters = {
   codex: { inspect: inspectCodex, run: runCodex },
+  pi: {
+    inspect: async (ctx: ReturnType<typeof context>) =>
+      (await import("./local-pi")).inspectPi(ctx),
+    run: async (run: LocalSdkRun) => (await import("./local-pi")).runPi(run)
+  },
   "claude-code": {
     inspect: async (ctx: ReturnType<typeof context>) =>
       (await import("./local-claude")).inspectClaude(ctx),
@@ -257,6 +265,7 @@ async function execute(
   let usage: { inputTokens: number; outputTokens: number } | undefined;
   let drain: (() => Promise<void>) | undefined;
   let failed = false;
+  let piAuthFailed = false;
   let delegationError: LocalTeamDelegationError | undefined;
   events.start();
   try {
@@ -269,9 +278,21 @@ async function execute(
     );
     const host = writingTools(input, runtime, broker, events, emit, signal);
     drain = host.drain;
+    // Pi runs in a temporary directory. Document listings omit the work
+    // title and cannot tell the model which section is open in the editor.
+    const workspace = input.workspaceContext;
+    const sections = workspace?.shortWorkspace ?? workspace?.scriptWorkspace;
+    const work = sections ?? workspace?.wemediaWorkspace;
     const prompt = [
       sameAccountHistory(input, launch),
       renderProposalSettlements(input.proposalSettlements, input.promptLocale),
+      launch.provider === "pi" &&
+        (english ? "Current work " : "当前作品 ") +
+          JSON.stringify({
+            title: work?.title ?? workspace?.longWorkspace?.title,
+            stage: work?.activeStageId,
+            section: sections?.activeSectionId
+          }),
       renderExternalLongWorkspaceContext(
         input.workspaceContext?.longWorkspace,
         english
@@ -290,9 +311,35 @@ async function execute(
         sessionUpdate: "agent_message_chunk",
         content: { type: "text", text: delta }
       });
+    const saveCopy = async (edit: LocalCopyEdit) => {
+      signal.throwIfAborted();
+      const result = await bridge?.requestInternalCommand(
+        "core",
+        createEnvelope("core.local_edit_copy", edit, {
+          id: createId("copy"),
+          context: { ...ids, resourceId: launch.workId }
+        }),
+        { timeoutMs: 15_000 }
+      );
+      if (result?.status !== "accepted") throw new Error("Copy not updated.");
+    };
     let draft = "";
     const run: LocalSdkRun = {
       ...context(launch, signal),
+      ...(launch.provider === "pi"
+        ? {
+            piSubagentsPath: launch.piSubagentsPath,
+            ...(launch.activePaths.length
+              ? {
+                  copies: piCopyTools(
+                    launch,
+                    saveCopy,
+                    input.writeApprovalMode === "auto-approve"
+                  )
+                }
+              : {})
+          }
+        : {}),
       model: selection.model,
       thoughtLevel: selection.thoughtLevel,
       identity: launch.identity,
@@ -344,6 +391,12 @@ async function execute(
             : undefined
         ),
       memberMessage: (id, delta) => events.subagentMessage(id, delta),
+      memberToolStarted: (id, callId, name) =>
+        events.subagentToolStarted(id, callId, name, {}),
+      memberToolCompleted: (id, callId, failed) =>
+        events.subagentToolCompleted(id, callId, "", failed),
+      memberUsage: (id, inputTokens, outputTokens) =>
+        events.subagentUsage(id, { inputTokens, outputTokens }),
       memberCompleted: (id, summary, status) =>
         events.subagentCompleted(id, {
           status,
@@ -366,19 +419,7 @@ async function execute(
     if (target) {
       stage = "copy";
       const { replacement } = copyResult.parse(JSON.parse(draft));
-      const result = await bridge?.requestInternalCommand(
-        "core",
-        createEnvelope(
-          "core.local_edit_copy",
-          { ...target, content: replacement },
-          {
-            id: createId("copy"),
-            context: { ...ids, resourceId: launch.workId }
-          }
-        ),
-        { timeoutMs: 15_000 }
-      );
-      if (result?.status !== "accepted") throw new Error("Copy not updated.");
+      await saveCopy({ ...target, content: replacement });
       text(
         english
           ? "The mapped copy is ready for review. The source library is unchanged."
@@ -387,6 +428,7 @@ async function execute(
     }
   } catch (error) {
     failed = true;
+    piAuthFailed = error instanceof PiAuthError;
     if (error instanceof LocalTeamDelegationError) {
       delegationError = error;
     }
@@ -400,14 +442,27 @@ async function execute(
     if (historyScopes.size > 1024)
       historyScopes.delete(historyScopes.keys().next().value!);
     events.finish({ stopReason: "end_turn", usage });
+  } else if (piAuthFailed) {
+    const codex = selection.model.startsWith("openai-codex/");
+    events.failed(
+      codex
+        ? english
+          ? "Pi sign-in expired. In Settings → Pi, sign in to ChatGPT separately or reuse your current Codex sign-in."
+          : "Pi 登录已失效。请在设置的 Pi 页面独立登录 ChatGPT，或重新复用 Codex 登录。"
+        : english
+          ? "Check this provider’s credentials in Pi and refresh its models in Settings."
+          : "请检查 Pi 中该服务商的登录凭据，然后在设置中刷新模型。",
+      "local_agent.auth"
+    );
   } else if (delegationError) {
+    const name = launch.provider === "pi" ? "Pi" : "Codex";
     const names = delegationError.missingMembers
       .map((member) => member.displayName)
       .join(english ? ", " : "、");
     events.failed(
       english
-        ? `Codex finished without completed receipts from the explicitly requested team member(s): ${names}.`
-        : `Codex 本轮未收到点名成员的真实完成回执：${names}。`,
+        ? `${name} finished without completed receipts from the explicitly requested team member(s): ${names}.`
+        : `${name} 本轮未收到点名成员的真实完成回执：${names}。`,
       "local_agent.delegation"
     );
   } else

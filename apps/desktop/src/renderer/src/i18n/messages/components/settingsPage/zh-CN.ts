@@ -1,4 +1,30 @@
 export default {
+  pi: {
+    preparing: "正在准备 Pi…",
+    missing: "未安装，团队模式需要此插件。",
+    failed: "安装失败，团队模式不可用。",
+    incompatible: "版本不兼容，团队模式不可用。",
+    teamBlocked:
+      "团队模式需要 pi-subagents。请到「设置 → 实验性功能 → Pi」重试安装。",
+    auth: "登录与认证",
+    current: "当前登录",
+    providers: "已配置 {count} 个服务商",
+    reuse: "复用 Codex 登录",
+    reusing: "正在复用…",
+    reused: "已复用 Codex 登录",
+    requiresCodex: "复用前请先在本机用 ChatGPT 登录 Codex。",
+    login: "独立登录 ChatGPT",
+    authorizing: "等待浏览器授权…",
+    cancelLogin: "取消登录",
+    loggedIn: "Pi 已登录 ChatGPT",
+    replace: "将替换 Pi 当前的 OpenAI Codex 登录，其他服务商的配置不受影响。",
+    replaceAction: "确认替换",
+    busy: "Pi 对话运行中，结束后即可更改设置。",
+    reuseFailed: "无法复用 Codex 登录，请重新检测并核对登录状态。",
+    loginFailed: "ChatGPT 登录未完成，请重试。",
+    updateFailed: "Pi 更新失败，请检查网络和安装权限后重试。",
+    installFailed: "pi-subagents 安装失败，请检查网络和安装权限后重试。"
+  },
   vdir: {
     title: "Gemini APP",
     keywords: "虚拟目录 书籍映射 Gemini DeepWrite Virtual Directory",

@@ -1,8 +1,9 @@
 import type { LocalAgentProvider } from "@deepwrite/contracts/renderer";
 export const localNames = {
   codex: "Codex",
-  "claude-code": "Claude Code"
-} as const;
+  "claude-code": "Claude Code",
+  pi: "Pi"
+} as const satisfies Record<LocalAgentProvider, string>;
 export function isLocalSdk(provider: unknown): provider is LocalAgentProvider {
-  return provider === "codex" || provider === "claude-code";
+  return typeof provider === "string" && Object.hasOwn(localNames, provider);
 }

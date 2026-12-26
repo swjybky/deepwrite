@@ -2,18 +2,24 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readFile,
   rm,
   symlink,
   writeFile
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { delimiter, dirname, join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   localAgentEnv,
-  localProgramDirectories
+  localProgramDirectories,
+  piAgentDirectory
 } from "../extras/local-agent-env";
-import { findLocalProgram, localCandidates } from "./local-agent-program";
+import {
+  findLocalProgram,
+  localCandidates,
+  updateLocalProgram
+} from "./local-agent-program";
 
 const posixIt = process.platform === "win32" ? it.skip : it;
 
@@ -24,7 +30,49 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await rm(root, { recursive: true, force: true });
+});
+
+it("keeps Pi model keys and the selected profile separate from other CLIs", () => {
+  const base = {
+    HOME: root,
+    PI_CODING_AGENT_DIR: join(root, "profiles", "writing"),
+    PI_OFFLINE: "1",
+    GEMINI_API_KEY: "gemini",
+    DEEPSEEK_API_KEY: "deepseek",
+    OPENAI_API_KEY: "openai",
+    ANTHROPIC_API_KEY: "anthropic",
+    ANTHROPIC_BASE_URL: "ignored",
+    CODEX_HOME: "ignored",
+    PI_SELF_UPDATE_COMMAND: "ignored",
+    NODE_OPTIONS: "ignored",
+    HTTPS_PROXY: "ignored",
+    DEEPWRITE_AG_MCP_TOKEN_FILE: "ignored"
+  };
+  const pi = localAgentEnv(root, "pi", "http://localhost:3128", base);
+  expect(pi).toMatchObject({
+    PI_CODING_AGENT_DIR: base.PI_CODING_AGENT_DIR,
+    PI_OFFLINE: "1",
+    GEMINI_API_KEY: "gemini",
+    DEEPSEEK_API_KEY: "deepseek",
+    OPENAI_API_KEY: "openai",
+    ANTHROPIC_API_KEY: "anthropic",
+    HTTPS_PROXY: "http://localhost:3128"
+  });
+  expect(Object.values(pi)).not.toContain("ignored");
+  expect(localAgentEnv(root, "codex", undefined, base)).not.toHaveProperty(
+    "PI_CODING_AGENT_DIR"
+  );
+  expect(
+    localAgentEnv(root, "pi", undefined, base).HTTPS_PROXY
+  ).toBeUndefined();
+  expect(
+    piAgentDirectory({ HOME: root, PI_CODING_AGENT_DIR: "relative" })
+  ).toBe(join(root, ".pi", "agent"));
+  expect(
+    piAgentDirectory({ HOME: root, PI_CODING_AGENT_DIR: "~/custom" })
+  ).toBe(join(root, "custom"));
 });
 
 async function makeDir(...segments: string[]) {
@@ -519,6 +567,178 @@ describe("findLocalProgram", () => {
       } finally {
         process.env.PATH = savedPath;
       }
+    }
+  );
+});
+
+describe("Pi CLI", () => {
+  async function piEntry(packageRoot: string, output: string, bundle = true) {
+    const dir = await makeDir(
+      packageRoot,
+      "node_modules",
+      "@earendil-works",
+      "pi-coding-agent",
+      "dist",
+      ...(bundle ? ["bundle"] : [])
+    );
+    const entry = join(dir, "cli.js");
+    await writeFile(
+      entry,
+      "#!/usr/bin/env node\nconsole.log(" + JSON.stringify(output) + ");\n",
+      { mode: 0o755 }
+    );
+    return entry;
+  }
+
+  beforeEach(() => {
+    vi.stubEnv("PATH", dirname(process.execPath));
+  });
+
+  it("resolves a standard Windows npm wrapper without executing its batch commands", async () => {
+    const bin = await makeDir(root, "windows");
+    const wrapper = join(bin, "pi.cmd");
+    const entry = await piEntry(bin, "pi 1.10.1");
+    expect(localCandidates("pi", [bin], true)).toEqual([
+      join(bin, "pi.exe"),
+      wrapper
+    ]);
+    const target =
+      "node_modules\\@earendil-works\\pi-coding-agent\\dist\\bundle\\cli.js";
+    await writeFile(
+      wrapper,
+      '@ECHO off\r\n"%_prog%"  "%dp0%\\' + target + '" %*\r\n'
+    );
+    expect(await findLocalProgram("pi", root, root, [], wrapper)).toMatchObject(
+      {
+        executable: entry,
+        version: "1.10.1"
+      }
+    );
+    await writeFile(wrapper, '"node" "%dp0%\\..\\' + target + '" %*\r\n');
+    expect(await findLocalProgram("pi", root, root, [], wrapper)).toBe(
+      "missing"
+    );
+  });
+
+  it("admits direct npm entries only for Pi and requires a supported RPC version", async () => {
+    const entry = await piEntry(root, "1.10.0", false);
+    expect(await findLocalProgram("pi", root, root, [], entry)).toMatchObject({
+      executable: entry,
+      version: "1.10.0"
+    });
+    expect(await findLocalProgram("pi", root, root, [root], entry)).toBe(
+      "missing"
+    );
+    expect(await findLocalProgram("codex", root, root, [], entry)).toBe(
+      "missing"
+    );
+    for (const version of ["1.9.9", "unknown 1.10.0", "1.10.0\nextra"]) {
+      await piEntry(root, version, false);
+      expect(await findLocalProgram("pi", root, root, [], entry)).toBe(
+        "incompatible"
+      );
+    }
+    await writeFile(entry, "#!/usr/bin/env node-evil\n");
+    expect(await findLocalProgram("pi", root, root, [], entry)).toBe("missing");
+    const fake = join(root, "cli.js");
+    await writeFile(fake, '#!/usr/bin/env node\nconsole.log("1.10.0");\n', {
+      mode: 0o755
+    });
+    expect(await findLocalProgram("pi", root, root, [], fake)).toBe("missing");
+  });
+
+  posixIt(
+    "follows a packaged npm symlink, rejects arbitrary wrappers and probes native files",
+    async () => {
+      const entry = await piEntry(join(root, "lib"), "1.10.1-rc.1");
+      const bin = await makeDir(root, "bin");
+      const pi = join(bin, "pi");
+      await symlink(entry, pi);
+      await symlink(process.execPath, join(bin, "node"));
+      const result = await findLocalProgram("pi", root, root, [], pi);
+      expect(result).toMatchObject({ executable: pi, version: "1.10.1" });
+      await chmod(entry, 0o777);
+      expect(await findLocalProgram("pi", root, root, [], pi)).toBe("missing");
+      await rm(pi);
+      await writeFile(pi, "#!/bin/sh\necho 1.10.0\n", { mode: 0o755 });
+      expect(await findLocalProgram("pi", root, root, [], pi)).toBe("missing");
+      await rm(pi);
+      // A native executable reaches the version probe, where Node's own banner is rejected.
+      await symlink(process.execPath, pi);
+      expect(await findLocalProgram("pi", root, root, [], pi)).toBe(
+        "incompatible"
+      );
+    }
+  );
+
+  posixIt(
+    "updates the selected npm prefix, never handing model keys to npm",
+    async () => {
+      const prefix = await makeDir(root, "nvm", "v24");
+      const entry = await piEntry(join(prefix, "lib"), "1.10.0");
+      const cwd = await makeDir(root, "cwd");
+      const bin = await makeDir(root, "fixture");
+      const home = await makeDir(root, "home");
+      await writeFile(
+        join(home, ".npmrc"),
+        "offline=true\nprefix=" + prefix + "\n"
+      );
+      vi.stubEnv("HOME", home);
+      vi.stubEnv("PATH", bin + delimiter + dirname(process.execPath));
+      vi.stubEnv("OPENAI_API_KEY", "not-for-install");
+      const next = await piEntry(join(root, "candidate"), "1.12.0");
+      await writeFile(
+        join(bin, "npm"),
+        `#!/usr/bin/env node
+        const fs = require("node:fs");
+        const path = require("node:path");
+        const args = process.argv.slice(2);
+        if (!args.includes("--offline")) {
+          const stage = args[args.indexOf("--prefix") + 1];
+          if (!stage.startsWith(path.join(process.cwd(), "pi-update-")) ||
+              !args.includes("@earendil-works/pi-coding-agent@latest")) process.exit(1);
+          fs.mkdirSync(path.join(stage, "bin"));
+          fs.symlinkSync(${JSON.stringify(next)}, path.join(stage, "bin", "pi"));
+        } else {
+          fs.writeFileSync("args.json", JSON.stringify({
+            args, apiKey: process.env.OPENAI_API_KEY, proxy: process.env.HTTPS_PROXY
+          }));
+        }
+        `,
+        { mode: 0o755 }
+      );
+      await updateLocalProgram("pi", cwd, cwd, "http://localhost:3128", entry);
+      expect(
+        JSON.parse(await readFile(join(cwd, "args.json"), "utf8"))
+      ).toEqual({
+        args: expect.arrayContaining([
+          "install",
+          "--global",
+          "--ignore-scripts",
+          "--prefix",
+          prefix,
+          "--offline",
+          "@earendil-works/pi-coding-agent@1.12.0"
+        ]),
+        proxy: "http://localhost:3128"
+      });
+      await rm(next);
+      await rm(join(cwd, "args.json"));
+      await expect(
+        updateLocalProgram("pi", cwd, cwd, undefined, entry)
+      ).rejects.toThrow("could not start");
+      await expect(readFile(join(cwd, "args.json"))).rejects.toMatchObject({
+        code: "ENOENT"
+      });
+      await expect(
+        updateLocalProgram(
+          "pi",
+          cwd,
+          cwd,
+          undefined,
+          join(root, "missing", "pi")
+        )
+      ).rejects.toThrow();
     }
   );
 });

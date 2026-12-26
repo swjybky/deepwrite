@@ -1,4 +1,34 @@
 export default {
+  pi: {
+    preparing: "Setting up Pi…",
+    missing: "Not installed. Required for team mode.",
+    failed: "Installation failed. Team mode is unavailable.",
+    incompatible: "Incompatible version. Team mode is unavailable.",
+    teamBlocked:
+      "Team mode requires pi-subagents. Choose Retry installation in Settings → Experimental features → Pi.",
+    auth: "Sign-in and authentication",
+    current: "Current sign-in",
+    providers: "{count} provider configured | {count} providers configured",
+    reuse: "Reuse Codex sign-in",
+    reusing: "Reusing sign-in…",
+    reused: "Codex sign-in reused",
+    requiresCodex: "To reuse Codex, sign in to it locally with ChatGPT.",
+    login: "Sign in to ChatGPT separately",
+    authorizing: "Waiting for browser authorization…",
+    cancelLogin: "Cancel sign-in",
+    loggedIn: "Pi signed in to ChatGPT",
+    replace:
+      "This will replace Pi’s current OpenAI Codex sign-in. Other providers will be unchanged.",
+    replaceAction: "Replace sign-in",
+    busy: "Wait for the Pi conversation to finish before changing settings.",
+    reuseFailed:
+      "Could not reuse Codex sign-in. Check the account and detect again.",
+    loginFailed: "ChatGPT sign-in did not finish. Try again.",
+    updateFailed:
+      "Could not update Pi. Check the network and installation permissions, then try again.",
+    installFailed:
+      "Could not install pi-subagents. Check the network and installation permissions, then try again."
+  },
   vdir: {
     title: "Gemini APP",
     keywords: "Gemini DeepWrite Virtual Directory Book Mapping",

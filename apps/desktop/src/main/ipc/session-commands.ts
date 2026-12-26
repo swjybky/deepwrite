@@ -456,7 +456,8 @@ export async function handleSessionCommands(
                   : {}),
             promptRequestId: internalCommand.id,
             ...(externalAgentRuntime?.provider === "codex" ||
-            externalAgentRuntime?.provider === "claude-code"
+            externalAgentRuntime?.provider === "claude-code" ||
+            externalAgentRuntime?.provider === "pi"
               ? {
                   localCopies: {
                     workId: externalAgentRuntime.workId,

@@ -17,6 +17,7 @@ import {
 } from "vue";
 import type {
   ExternalAgentSelection,
+  LocalAgentApi,
   ThinkingLevel
 } from "@deepwrite/contracts/renderer";
 import {
@@ -24,6 +25,7 @@ import {
   ANTIGRAVITY_PICKER_CONTEXT,
   type useAntigravityPicker
 } from "../composables/antigravityPickerContext";
+import { useAgentConversation } from "../composables/useAgentConversation";
 import { useLocalAgentPicker } from "../composables/useLocalAgentSetup";
 import {
   OFFICIAL_AGENT_MODEL_GROUP,
@@ -1792,97 +1794,47 @@ describe("ConversationModelConfigSelect", () => {
     expect(sendButton.props.title).toContain("官方小站");
   });
 
-  it("groups Codex and Claude Code below the bottom rail divider alongside Antigravity, even when Antigravity is off", async () => {
+  it("keeps local agents grouped below the divider even with Antigravity off", async () => {
     const ag = antigravityFixture();
     const cloud = officialAgentFixture();
-    const localSelection = ref<
-      | Extract<ExternalAgentSelection, { provider: "codex" | "claude-code" }>
-      | undefined
-    >();
-    const localThoughtLevel = ref<string | undefined>("high");
     const localModels = {
-      "codex:gpt-6.3-astra": {
-        provider: "codex" as const,
+      codex: {
         id: "gpt-6.3-astra",
         name: "GPT-6.3-Astra",
-        thoughtLevels: [
-          { id: "medium", name: "中" },
-          { id: "high", name: "高" }
-        ],
-        defaultThoughtLevel: "high"
+        levels: ["medium", "high"]
       },
-      "claude-code:haiku": {
-        provider: "claude-code" as const,
-        id: "haiku",
-        name: "Haiku",
-        thoughtLevels: [
-          { id: "low", name: "低" },
-          { id: "high", name: "高" }
-        ],
-        defaultThoughtLevel: "high"
-      }
+      "claude-code": { id: "haiku", name: "Haiku", levels: ["low", "high"] },
+      pi: { id: "deepseek/v4", name: "deepseek / V4", levels: ["off", "high"] }
     };
-    const selectLocal = vi.fn((value: string) => {
-      const chosen = localModels[value as keyof typeof localModels];
-      if (!chosen) return false;
-      localSelection.value = {
-        provider: chosen.provider,
-        model: chosen.id,
-        thoughtLevel: localThoughtLevel.value
+    const setup: LocalAgentApi["setup"] = async (provider) => {
+      const { id, name, levels } = localModels[provider];
+      return {
+        provider,
+        state: "ready",
+        enabled: true,
+        useSystemProxy: true,
+        pinned: false,
+        models: [
+          {
+            id,
+            name,
+            thoughtLevels: levels.map((level) => ({ id: level, name: level })),
+            defaultThoughtLevel: "high"
+          }
+        ]
       };
-      return true;
-    });
-    const selectLocalThought = vi.fn((level: string) => {
-      localThoughtLevel.value = level;
-      if (localSelection.value) {
-        localSelection.value = {
-          ...localSelection.value,
-          thoughtLevel: level
-        };
-      }
-    });
-    const selectedLocalModel = computed(() => {
-      if (!localSelection.value) return undefined;
-      const key =
-        `${localSelection.value.provider}:${localSelection.value.model}` as keyof typeof localModels;
-      return localModels[key];
-    });
-    ag.picker.local = {
-      selection: computed(() => localSelection.value),
-      model: selectedLocalModel,
-      loading: computed(() => false),
-      disabled: computed(() => false),
-      modelOptions: computed(() => [
-        {
-          value: "codex:gpt-6.3-astra",
-          label: "GPT-6.3-Astra",
-          group: { key: "codex", label: "Codex" }
-        },
-        {
-          value: "claude-code:haiku",
-          label: "Haiku",
-          group: { key: "claude-code", label: "Claude Code" }
-        }
-      ]),
-      thoughtOptions: computed(() =>
-        (selectedLocalModel.value?.thoughtLevels ?? []).map(({ id, name }) => ({
-          value: id,
-          label: name
-        }))
-      ),
-      thoughtLevel: computed(
-        () =>
-          localSelection.value?.thoughtLevel ??
-          selectedLocalModel.value?.defaultThoughtLevel
-      ),
-      select: selectLocal,
-      selectThought: selectLocalThought,
-      option: computed(() =>
-        localSelection.value
-          ? `${localSelection.value.provider}:${localSelection.value.model}`
-          : undefined
-      )
     };
+    vi.stubGlobal("window", { deepwrite: { localAgent: { setup } } });
+    const conversation = useAgentConversation({
+      api: () => undefined,
+      externalAgentWorkId: "book:a"
+    });
+    cleanups.push(() => conversation.dispose());
+    ag.picker.local = useLocalAgentPicker(
+      () => "book:a",
+      () => conversation
+    );
+    await nextTick();
 
     const readRailStructure = (menu: TestNode) => {
       const rail = menu.querySelector(".model-picker-rail")!;
@@ -1919,65 +1871,53 @@ describe("ConversationModelConfigSelect", () => {
       "---",
       "Antigravity",
       "Codex",
-      "Claude Code"
+      "Claude Code",
+      "Pi"
     ]);
 
-    // Clicking Codex and Claude Code tabs filters to each provider, keeps the native badge header,
-    // and selects model + thinking level.
-    const codexTab = findAll(
-      menu,
-      (node) =>
-        node.props.role === "tab" && node.props["aria-label"] === "Codex"
-    )[0]!;
-    (codexTab.props.onClick as () => void)();
-    await nextTick();
-    const codexGroups = findAll(menu, (node) => node.props.role === "group");
-    expect(codexGroups.map((node) => node.props["aria-label"])).toEqual([
-      "Codex"
-    ]);
-    expect(collectText(codexGroups[0]!)).toContain("原生智能体");
+    async function pickLocal(name: string, option: string) {
+      const tab = findAll(
+        menu,
+        (node) => node.props.role === "tab" && node.props["aria-label"] === name
+      )[0]!;
+      (tab.props.onClick as () => void)();
+      await nextTick();
+      const groups = findAll(menu, (node) => node.props.role === "group");
+      expect(groups.map((node) => node.props["aria-label"])).toEqual([name]);
+      expect(collectText(groups[0]!)).toContain("原生智能体");
+      const model = findAll(
+        menu,
+        (node) => node.props["data-model-value"] === option
+      )[0]!;
+      (model.props.onClick as () => void)();
+      await nextTick();
+    }
+    async function pickThought(label: string) {
+      const level = findAll(
+        menu,
+        (node) =>
+          hasClass(node, "model-picker-param-option") &&
+          collectText(node).trim() === label
+      )[0]!;
+      (level.props.onClick as () => void)();
+      await nextTick();
+    }
 
-    const codexOption = findAll(
-      menu,
-      (node) => node.props["data-model-value"] === "codex:gpt-6.3-astra"
-    )[0]!;
-    (codexOption.props.onClick as () => void)();
-    await nextTick();
-    expect(selectLocal).toHaveBeenCalledWith("codex:gpt-6.3-astra");
-    expect(trigger.props.title).toBe("Codex · GPT-6.3-Astra · 高");
+    await pickLocal("Codex", "codex:gpt-6.3-astra");
+    expect(trigger.props.title).toBe("Codex · GPT-6.3-Astra · 深度");
+    await pickThought("标准");
+    expect(conversation.externalAgent.value).toEqual({
+      provider: "codex",
+      model: "gpt-6.3-astra",
+      thoughtLevel: "medium"
+    });
 
-    const mediumThought = findAll(
-      menu,
-      (node) =>
-        hasClass(node, "model-picker-param-option") &&
-        collectText(node).trim() === "中"
-    )[0]!;
-    (mediumThought.props.onClick as () => void)();
-    await nextTick();
-    expect(selectLocalThought).toHaveBeenCalledWith("medium");
+    await pickLocal("Claude Code", "claude-code:haiku");
+    expect(conversation.externalAgent.value).toEqual({
+      provider: "claude-code",
+      model: "haiku"
+    });
 
-    const claudeTab = findAll(
-      menu,
-      (node) =>
-        node.props.role === "tab" && node.props["aria-label"] === "Claude Code"
-    )[0]!;
-    (claudeTab.props.onClick as () => void)();
-    await nextTick();
-    const claudeGroups = findAll(menu, (node) => node.props.role === "group");
-    expect(claudeGroups.map((node) => node.props["aria-label"])).toEqual([
-      "Claude Code"
-    ]);
-    expect(collectText(claudeGroups[0]!)).toContain("原生智能体");
-
-    const claudeOption = findAll(
-      menu,
-      (node) => node.props["data-model-value"] === "claude-code:haiku"
-    )[0]!;
-    (claudeOption.props.onClick as () => void)();
-    await nextTick();
-    expect(selectLocal).toHaveBeenCalledWith("claude-code:haiku");
-
-    // When Antigravity is disabled, Codex and Claude Code stay grouped below the bottom divider.
     ag.enabled.value = false;
     await nextTick();
     expect(readRailStructure(menu)).toEqual([
@@ -1990,8 +1930,17 @@ describe("ConversationModelConfigSelect", () => {
       "DeepSeek",
       "---",
       "Codex",
-      "Claude Code"
+      "Claude Code",
+      "Pi"
     ]);
+    await pickLocal("Pi", "pi:deepseek/v4");
+    await pickThought("关闭");
+    expect(conversation.externalAgent.value).toEqual({
+      provider: "pi",
+      model: "deepseek/v4",
+      thoughtLevel: "off"
+    });
+    expect(trigger.props.title).toBe("Pi · deepseek / V4 · 关闭");
   });
 });
 

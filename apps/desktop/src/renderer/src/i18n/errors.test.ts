@@ -11,6 +11,14 @@ import { setAppLanguage } from "./index";
 afterEach(() => setAppLanguage("zh-CN", "zh-CN"));
 
 describe("structured application errors", () => {
+  it("directs Pi team requests to the plugin retry action", () => {
+    const error = { code: "local_agent.install", message: "internal details" };
+    expect(formatError(error, "fallback")).toContain("重试安装");
+    setAppLanguage("en-US", "zh-CN");
+    expect(formatError(error, "fallback")).toContain("pi-subagents");
+    expect(formatError(error, "fallback")).toContain("Retry installation");
+  });
+
   it("explains content restrictions while preserving raw provider diagnostics", () => {
     const raw = "Provider stopped with: PROHIBITED_CONTENT";
     const error = { code: "pi_agent.provider_error", message: raw };

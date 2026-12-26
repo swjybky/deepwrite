@@ -36,6 +36,7 @@ import {
 import { readLocalAgentContext } from "./local-agent-context";
 import type { LocalSdkRun } from "./local-agent-sdk";
 import { runLocalAgent } from "./local-agent-run";
+import { piCopyTools } from "./local-pi-copies";
 
 const sdk = vi.hoisted(() => vi.fn<(input: LocalSdkRun) => Promise<void>>());
 vi.mock("./local-codex", async (importOriginal) => {
@@ -47,6 +48,7 @@ vi.mock("./local-codex", async (importOriginal) => {
   };
 });
 vi.mock("./local-claude", () => ({ runClaude: sdk, inspectClaude: vi.fn() }));
+vi.mock("./local-pi", () => ({ runPi: sdk, inspectPi: vi.fn() }));
 const long = {
   open: () => Promise.reject(new Error("Not a novel")),
   resolveProjectDirectory: () => Promise.reject(new Error("Not a novel"))
@@ -169,6 +171,81 @@ it("loads only live virtual copies and retains a single writeback baseline acros
     editBoundLocalCopy(userData, edit, store, long)
   ).rejects.toThrow();
 });
+it("gives Pi path-scoped skill and material tools without exposing manuscript files", async () => {
+  const { mapping, args, input } = await prepared();
+  const save = vi.fn(async (edit: Parameters<typeof editBoundLocalCopy>[1]) => {
+    await editBoundLocalCopy(userData, edit, store, long);
+  });
+  const { call } = piCopyTools(mapping, save);
+  const index = (await call("read", {})).content[0]!.text;
+  const material = mapping.activePaths.find((file) =>
+    file.startsWith("materials/")
+  )!;
+  const skill = mapping.activePaths.find((file) => file.endsWith("SKILL.md"))!;
+  expect(index).toContain(material);
+  expect(index).toContain(skill);
+  const context = await readLocalAgentContext(
+    { ...mapping, provider: "pi" },
+    {
+      ...input,
+      prompt: "修改素材《守夜人》"
+    }
+  );
+  expect(context.target).toBeUndefined();
+  expect(context.references).toContain(material);
+  for (const path of [
+    "../outside.md",
+    ".pi/settings.json",
+    ".deepwrite/manifest.json",
+    "stages/draft/intro.body.md",
+    join(mapping.cwd, material)
+  ]) {
+    expect((await call("read", { path })).isError).toBe(true);
+    expect((await call("write", { path, content: "unreviewed" })).isError).toBe(
+      true
+    );
+  }
+  const change = { path: material, oldText: "白天", newText: "夜间" };
+  expect((await call("edit", change)).isError).toBe(true);
+  expect(save).not.toHaveBeenCalled();
+  expect(
+    (await call("read", { path: material, offset: 1, limit: 2 })).content[0]!
+      .text
+  ).toContain("夜人");
+  expect((await call("edit", { ...change, oldText: "absent" })).isError).toBe(
+    true
+  );
+  expect((await call("edit", change)).isError).toBeFalsy();
+  expect(await readFile(join(mapping.cwd, material), "utf8")).toBe(
+    "守夜人从不在夜间出现。"
+  );
+  const oldSkill = (await call("read", { path: skill })).content[0]!.text;
+  expect(oldSkill).toContain("保持短句和悬念");
+  expect(
+    (await call("write", { path: skill, content: "只用短句。" })).isError
+  ).toBeFalsy();
+  expect(await readFile(join(mapping.cwd, skill), "utf8")).toBe(
+    oldSkill.replace("保持短句和悬念。", "只用短句。")
+  );
+  expect(
+    await antigravityMappingChanges(
+      userData,
+      args.workId,
+      store,
+      long,
+      async () => []
+    )
+  ).toHaveLength(2);
+  await call("read", { path: material });
+  await writeFile(join(mapping.cwd, material), "作者另改");
+  expect(
+    (await call("write", { path: material, content: "冲突" })).isError
+  ).toBe(true);
+  await link(join(mapping.cwd, skill), join(root, "foreign.md"));
+  expect((await call("read", { path: skill })).isError).toBe(true);
+  expect(save).toHaveBeenCalledTimes(2);
+});
+
 it("rejects a foreign work or hard-linked copy before entering the SDK", async () => {
   const { mapping, input } = await prepared();
   await expect(
@@ -183,7 +260,7 @@ it("rejects a foreign work or hard-linked copy before entering the SDK", async (
   expect(sdk).not.toHaveBeenCalled();
 });
 
-it.each(["codex", "claude-code"] as const)(
+it.each(["codex", "claude-code", "pi"] as const)(
   "binds %s to the same short and script tools, with Core reads and deduplicated proposals",
   async (provider) => {
     for (const workType of ["short", "script"] as const) {
@@ -235,6 +312,10 @@ it.each(["codex", "claude-code"] as const)(
       };
       sdk.mockImplementationOnce(async (run) => {
         expect(run.cwd).toBe(mapping.cwd);
+        if (provider === "pi") {
+          expect(run.prompt).toContain(JSON.stringify(base.title));
+          expect(run.prompt).toContain(JSON.stringify(base.activeStageId));
+        }
         expect(run.tools.map((t) => t.name).sort()).toEqual([
           "create",
           "delete",
@@ -378,7 +459,7 @@ it("tells the model and the user why a tool call failed", async () => {
   expect(events.at(-1)?.type).toBe("agent.completed");
 });
 
-it.each(["codex", "claude-code"] as const)(
+it.each(["codex", "claude-code", "pi"] as const)(
   "allows %s to retry a blocked chapter edit after reading, then deduplicates the proposal",
   async (provider) => {
     const longWorkspace = workspace("long", "draft", "chapter_one");
@@ -402,6 +483,7 @@ it.each(["codex", "claude-code"] as const)(
     };
     sdk.mockImplementationOnce(async (run) => {
       expect(run.prompt).toContain("Prior edit");
+      if (provider === "pi") expect(run.prompt).toContain(longWorkspace.title);
       expect(run.tools.map((item) => item.name).sort()).toEqual([
         "create",
         "delete",
@@ -779,7 +861,7 @@ it("rejects late callbacks after cancellation and drops partial copy edits", asy
   );
 });
 
-it.each(["codex", "claude-code"] as const)(
+it.each(["codex", "claude-code", "pi"] as const)(
   "maps WeMedia works for %s with read/edit/write/create/delete and protects AGENTS.md from subagents",
   async (provider) => {
     const created = await store.createWeMediaBook({
@@ -821,6 +903,8 @@ it.each(["codex", "claude-code"] as const)(
     };
     sdk.mockImplementationOnce(async (run) => {
       expect(run.cwd).toBe(mapping.cwd);
+      if (provider === "pi")
+        expect(run.prompt).toContain(wemediaWorkspace.title);
       expect(run.tools.map((t) => t.name).sort()).toEqual([
         "create",
         "delete",

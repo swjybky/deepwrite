@@ -10,6 +10,7 @@ import type { TranslationKey } from "./messages";
 import { locale, t } from "./index";
 
 const errorKeys: Readonly<Record<string, TranslationKey>> = {
+  "local_agent.install": "components.settingsPage.pi.teamBlocked",
   "catalog.conflict": "foundation.catalogConflict",
   "catalog.builtin_readonly": "foundation.catalogBuiltinReadOnly",
   "long.operation.impact_mismatch": "foundation.impactChanged",

@@ -30,6 +30,7 @@ import {
   handleDocumentVersionCommands
 } from "./ipc/document-version-commands";
 import {
+  type LocalAgentProvider,
   WeMediaAgentSettingsSchema,
   AcademicAgentSettingsSchema,
   WeMediaBookSchema,
@@ -50,6 +51,7 @@ import {
 import { nativeMessages, nativeText, setNativeLanguage } from "./native-i18n";
 import { handleSessionCommands } from "./ipc/session-commands";
 import { fetchAntigravity } from "./antigravity";
+import { PiSetupError } from "./local-pi-setup";
 import { LocalAgentSetup } from "./local-agent-setup";
 import { mappedWorkBusy } from "./ipc/conversation-operation-guard";
 import { AntigravitySetup } from "./antigravity-setup";
@@ -499,9 +501,11 @@ const officialAgentDebouncedSync = createOfficialAgentDebouncedSync(
   },
   1_500
 );
-function createLocalAgent(provider: "codex" | "claude-code") {
+function createLocalAgent(provider: LocalAgentProvider): LocalAgentSetup {
   return new LocalAgentSetup(provider, {
     directory: configurationPath,
+    activeCodexDir: () => localAgent.codex.activeCodexDir(),
+    openExternal: (url) => shell.openExternal(url),
     request: (target, command, timeout) =>
       supervisor.requestCommand(target, command, timeout),
     hasRun: () =>
@@ -516,7 +520,8 @@ function createLocalAgent(provider: "codex" | "claude-code") {
 }
 const localAgent = {
   codex: createLocalAgent("codex"),
-  "claude-code": createLocalAgent("claude-code")
+  "claude-code": createLocalAgent("claude-code"),
+  pi: createLocalAgent("pi")
 };
 const antigravitySetup: AntigravitySetup = new AntigravitySetup({
   userDataPath: app.getPath("userData"),
@@ -2281,7 +2286,13 @@ function registerIpc(): void {
             requestId: command.id,
             payload: await localAgent[provider].setup(action)
           };
-        } catch {
+        } catch (error) {
+          if (error instanceof PiSetupError)
+            return rejectedResult(
+              command.id,
+              "local_agent." + error.reason,
+              error.message
+            );
           return rejectedResult(
             command.id,
             "local_agent.busy",
@@ -4314,6 +4325,7 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", (event) => {
+  localAgent.pi.cancelLogin();
   if (shutdownComplete) {
     return;
   }
