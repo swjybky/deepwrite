@@ -167,6 +167,25 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=${{ matrix.heap }}
       DEEPWRITE_REQUIRE_RELEASE_CONFIG: "1"
     steps:
+      - name: Exclude CI workspace from Windows Defender scans
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $paths = @(
+            $env:GITHUB_WORKSPACE,
+            $env:RUNNER_TEMP,
+            $env:TEMP,
+            (Join-Path $env:LOCALAPPDATA 'pnpm'),
+            (Join-Path $env:LOCALAPPDATA 'electron'),
+            (Join-Path $env:LOCALAPPDATA 'electron-builder')
+          ) | Where-Object { $_ } | Select-Object -Unique
+          try {
+            Add-MpPreference -ExclusionPath $paths -ErrorAction Stop
+            Write-Host "Excluded $($paths.Count) CI directories from Windows Defender real-time scans."
+          } catch {
+            Write-Warning "Skipping Windows Defender exclusions: $($_.Exception.Message)"
+          }
+
       - name: Preserve LF source files on Windows
         if: runner.os == 'Windows'
         run: git config --global core.autocrlf false
