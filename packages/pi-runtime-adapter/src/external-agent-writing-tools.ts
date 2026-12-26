@@ -2,7 +2,8 @@ import {
   isWorkGraphWriteToolName,
   WRITE_APPROVAL_QUESTION_ID,
   workGraphBook,
-  type AgentRuntimeRef
+  type AgentRuntimeRef,
+  type AgentUserInputSource
 } from "@deepwrite/contracts";
 import { toRuntimeEvents } from "./event-mapping";
 import { isWriteProposalEvent } from "./kernel/write-approval-gate";
@@ -11,6 +12,7 @@ import { buildManualRevisionExperienceTool } from "./manual-revision-experience-
 import { createCoreManualRevisionReader } from "./manual-revision-read";
 import { creationWorkspaceBook } from "./builtin-workspace-skills";
 import { buildAntigravityLongTools } from "./long-agent-tools/antigravity-tools";
+import { createPresetManagementRuntime } from "./preset-management-runtime";
 import type {
   AgentRunInput,
   AgentRuntimeEvent,
@@ -27,6 +29,15 @@ export function createExternalAgentWritingTools(
   requestUserInput: AgentUserInputRequester,
   emit: (event: AgentRuntimeEvent) => void
 ) {
+  let activeWaitForApproval:
+    ((source?: AgentUserInputSource) => void) | undefined;
+  const trackedRequestUserInput: AgentUserInputRequester = (
+    request,
+    requestSignal
+  ) => {
+    activeWaitForApproval?.(request.source);
+    return requestUserInput(request, requestSignal);
+  };
   const binding = creationWorkspaceBook(input.workspaceContext);
   const manualRevisionReader = binding
     ? createCoreManualRevisionReader(input, binding.workspace, binding.bookId)
@@ -36,12 +47,12 @@ export function createExternalAgentWritingTools(
     : input.workspaceContext?.wemediaWorkspace
       ? buildAntigravityWeMediaTools(
           input,
-          requestUserInput,
+          trackedRequestUserInput,
           manualRevisionReader
         )
       : buildAntigravityShortTools(
           input,
-          requestUserInput,
+          trackedRequestUserInput,
           manualRevisionReader
         );
   const workspace =
@@ -61,8 +72,16 @@ export function createExternalAgentWritingTools(
           promptLocale: input.promptLocale
         })
       : [];
+  const presetManagement = createPresetManagementRuntime(
+    input,
+    trackedRequestUserInput
+  );
   const executableTools = withBookRanksTool(
-    [...(experienceTool ? [experienceTool] : []), ...graphTools],
+    [
+      ...(experienceTool ? [experienceTool] : []),
+      ...graphTools,
+      ...presetManagement.tools
+    ],
     input.workspaceContext?.wemediaWorkspace ? undefined : input.rankRadar
   );
   const allTools = [
@@ -81,7 +100,7 @@ export function createExternalAgentWritingTools(
       toolCallId: string,
       args: unknown,
       signal: AbortSignal,
-      onWaitForApproval?: () => void,
+      onWaitForApproval?: (source?: AgentUserInputSource) => void,
       onProposalSubmitted?: () => void
     ) {
       signal.throwIfAborted();
@@ -90,9 +109,19 @@ export function createExternalAgentWritingTools(
       const executable = executableTools.find(
         ({ name: toolName }) => toolName === name
       );
-      const result = executable
-        ? await executable.execute(toolCallId, args, signal)
-        : await workspace.execute(name, toolCallId, args, signal);
+      const previousWait = activeWaitForApproval;
+      activeWaitForApproval = onWaitForApproval;
+      let result: Awaited<ReturnType<typeof workspace.execute>>;
+      try {
+        const preparedArgs = executable?.prepareArguments
+          ? executable.prepareArguments(args)
+          : args;
+        result = executable
+          ? await executable.execute(toolCallId, preparedArgs, signal)
+          : await workspace.execute(name, toolCallId, args, signal);
+      } finally {
+        activeWaitForApproval = previousWait;
+      }
       if (signal.aborted) {
         settles?.settle([toolCallId]);
         signal.throwIfAborted();
@@ -121,7 +150,7 @@ export function createExternalAgentWritingTools(
         (!settles && name !== "delete" && !isGraphProposal)
       )
         return { content: result.content };
-      onWaitForApproval?.();
+      onWaitForApproval?.("write_approval");
       const response = await requestUserInput(
         {
           toolCallId,

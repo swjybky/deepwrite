@@ -1265,6 +1265,99 @@ it("gates DW preset team members behind experimentalDwPreset when launching Anti
   ]);
 });
 
+it("attaches presetManagement context, scope, and mapping rules for Antigravity runs when enabled", async () => {
+  const { setup } = setupFixture();
+  setup.setEnabled(true);
+  await setup.catalog("refresh");
+  vi.spyOn(antigravity, "resolveAntigravityProxy").mockResolvedValue(undefined);
+  let preparedRules = "";
+  let sentPayload: Record<string, unknown> | undefined;
+  const requestCommand = vi.fn(
+    async (
+      _target: string,
+      command: CommandEnvelope
+    ): Promise<CommandResult> => {
+      if (command.type === "catalog.queryMaterials") {
+        return {
+          status: "accepted",
+          requestId: command.id,
+          payload: { status: "ok", entries: [], total: 0, notices: [] }
+        };
+      }
+      if (command.type === "core.antigravity_prepare_work") {
+        preparedRules = command.payload.rules;
+        return {
+          status: "accepted",
+          requestId: command.id,
+          payload: { ...mapping, workId: longWorkspace.bookId }
+        };
+      }
+      assert(command.type === "agent.prompt");
+      sentPayload = command.payload as unknown as Record<string, unknown>;
+      return {
+        status: "accepted",
+        requestId: command.id,
+        payload: {
+          sessionId: command.payload.sessionId,
+          runId: "run_ag_preset_mgmt",
+          runtime: {
+            mode: "provider",
+            provider: "antigravity",
+            model: model.id
+          },
+          acceptedAt: "2026-12-25T00:00:00.000Z"
+        }
+      };
+    }
+  );
+  const ctx = {
+    activeRuns: new Map(),
+    terminalRuns: new Set(),
+    pendingUsageContexts: new Map(),
+    supervisor: { requestCommand },
+    requireWorkspaceAgentConfigStore: () => store,
+    requireLongAgentConfigStore: () => new LongAgentConfigStore(root),
+    requireAgentTeamConfigStore: () => ({
+      resolve: async () => ({
+        members: [],
+        usage: [],
+        parallelSubagents: false
+      }),
+      list: async () => ({
+        builtinSubagents: {
+          skill: { enabled: false, description: "技能" },
+          material: { enabled: false, description: "素材" },
+          team: { enabled: false, description: "团队" },
+          preset: { enabled: true, description: "查看或局部修改 DW 预设" }
+        }
+      })
+    }),
+    requireGeneralSettingsStore: () => ({
+      list: async () => ({ settings: { experimentalDwPreset: true } })
+    }),
+    antigravity: setup,
+    antigravityBridgeEntry: "/test/antigravity-bridge.js"
+  } as unknown as IpcCommandContext & {
+    antigravity: AntigravitySetup;
+    antigravityBridgeEntry: string;
+  };
+
+  await expect(
+    handleSessionCommands(ctx, promptCommand("ag_preset_mgmt", "long"))
+  ).resolves.toMatchObject({ status: "accepted" });
+
+  expect(sentPayload?.presetManagement).toEqual({
+    scope: { bookType: "long", bookId: longWorkspace.bookId },
+    description: "查看或局部修改 DW 预设"
+  });
+  expect(ctx.activeRuns.get("run_ag_preset_mgmt")).toMatchObject({
+    presetManagementScope: { bookType: "long", bookId: longWorkspace.bookId }
+  });
+  expect(preparedRules).toContain("propose_dw_preset_change");
+  expect(preparedRules).toContain("agents_md");
+  expect(preparedRules).toContain("作品说明");
+});
+
 it("handles antigravity.usage across disabled, missing, too_old, and concurrent ready queries", async () => {
   const usageCommand = CommandEnvelopeSchema.parse(
     createEnvelope("antigravity.usage", {}, { id: "cmd_usage" })

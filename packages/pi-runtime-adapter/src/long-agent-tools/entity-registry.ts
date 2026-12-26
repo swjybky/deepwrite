@@ -174,7 +174,11 @@ export function longEntityKindForId(id: string): LongEntityKind | undefined {
   if (id === LONG_BOOK_LINE_ID) return "book_line";
   if (id === LONG_CHARACTER_OVERVIEW_ID) return "character_overview";
   const normalized = id.trim().toLowerCase();
-  if (normalized === LONG_AGENTS_MD_ID || normalized === "agents.md")
+  if (
+    normalized === LONG_AGENTS_MD_ID ||
+    normalized === "agents.md" ||
+    normalized === "agents-md"
+  )
     return "agents_md";
   const separator = id.indexOf("_");
   if (separator <= 0 || separator === id.length - 1) return undefined;

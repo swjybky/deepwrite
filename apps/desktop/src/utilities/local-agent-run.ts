@@ -4,6 +4,7 @@ import {
   isMainAgentOnlyToolName,
   MAIN_AGENT_ONLY_TOOL_DENIAL,
   type AgentRuntimeRef,
+  type AgentUserInputSource,
   type ExternalAgentSelection,
   type LocalAgentLaunch,
   type LocalAgentProbe,
@@ -142,7 +143,7 @@ function writingTools(
       if (deadline.aborted) return message("Inactive tool.");
       const toolCallId = createId("local_tool");
       events.update({ sessionUpdate: "tool_call", toolCallId, name, args });
-      let waiting = false;
+      let waiting: AgentUserInputSource | undefined;
       let submitted = false;
       let response: ToolResult;
       try {
@@ -151,8 +152,8 @@ function writingTools(
           toolCallId,
           normalizedArguments(args),
           deadline,
-          () => {
-            waiting = true;
+          (source) => {
+            waiting = source ?? "write_approval";
           },
           () => {
             submitted = true;
@@ -169,20 +170,28 @@ function writingTools(
             .map((block) => ({ type: "text" as const, text: block.text }))
         };
       } catch (error) {
-        response = waiting
-          ? message(
-              "Approval pending. Do not resubmit. The outcome will be reported later.",
-              false
-            )
-          : message(
-              error instanceof Error
-                ? error.message
-                : "DeepWrite could not complete this tool call."
-            );
+        const writeApprovalPending =
+          waiting !== undefined && waiting !== "dw_preset_change";
+        response =
+          waiting === "dw_preset_change"
+            ? message(
+                "Preset review timed out before confirmation. No changes were saved.",
+                true
+              )
+            : writeApprovalPending
+              ? message(
+                  "Approval pending. Do not resubmit. The outcome will be reported later.",
+                  false
+                )
+              : message(
+                  error instanceof Error
+                    ? error.message
+                    : "DeepWrite could not complete this tool call."
+                );
         events.update({
           sessionUpdate: "tool_call_update",
           toolCallId,
-          ...(waiting
+          ...(writeApprovalPending
             ? { status: "completed" }
             : {
                 status: "failed",

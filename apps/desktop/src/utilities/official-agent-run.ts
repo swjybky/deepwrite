@@ -2,6 +2,7 @@ import {
   OfficialAgentDirtyFileSchema,
   type AgentPromptCommandPayload,
   type AgentRuntimeRef,
+  type AgentUserInputSource,
   type ExternalAgentRuntime,
   type OfficialAgentDirtyFile
 } from "@deepwrite/contracts";
@@ -603,21 +604,28 @@ async function executeOfficialAgent(
 
       const deadline = AbortSignal.timeout(APPROVAL_WINDOW);
       const callSignal = AbortSignal.any([signal, deadline]);
-      let awaitingApproval = false;
+      let awaitingApproval: AgentUserInputSource | undefined;
 
       const timedOut = () =>
-        awaitingApproval
+        awaitingApproval === "dw_preset_change"
           ? mcpText(
               english
-                ? "Still waiting for approval. The outcome will be reported in a later turn."
-                : "仍在等待用户审批，结果将在后续轮次告知。"
-            )
-          : mcpText(
-              english
-                ? "DeepWrite tool timed out."
-                : "DeepWrite 工具调用超时。",
+                ? "Preset review timed out before confirmation. No changes were saved."
+                : "预设修改审阅已超时，用户尚未确认，本次修改未保存。",
               true
-            );
+            )
+          : awaitingApproval
+            ? mcpText(
+                english
+                  ? "Still waiting for approval. The outcome will be reported in a later turn."
+                  : "仍在等待用户审批，结果将在后续轮次告知。"
+              )
+            : mcpText(
+                english
+                  ? "DeepWrite tool timed out."
+                  : "DeepWrite 工具调用超时。",
+                true
+              );
 
       const execution = toolQueue.then(
         async (): Promise<Record<string, unknown>> => {
@@ -638,8 +646,8 @@ async function executeOfficialAgent(
               toolCallId,
               normalizedArguments(rawArgs),
               callSignal,
-              () => {
-                awaitingApproval = true;
+              (source) => {
+                awaitingApproval = source ?? "write_approval";
               }
             );
             return record(result);

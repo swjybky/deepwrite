@@ -821,3 +821,340 @@ it("prioritizes network failures over model_missing during model configuration a
     warn.mockRestore();
   }
 });
+
+it("exposes DW preset management tools over Antigravity MCP and completes review + apply without blocking", async () => {
+  const f = fixture();
+  const { applyDwPresetPatchOperations, createBlankDwPreset } =
+    await import("@deepwrite/contracts");
+  const current = createBlankDwPreset({
+    id: "preset_work_desc",
+    name: "作品说明预设",
+    description: "旧说明",
+    personaName: "掌世者"
+  });
+  current.persona.prompt = "保持冷静克制。\n禁止剧透。";
+  const scope = { bookType: "long" as const, bookId: f.launch.workId };
+  const presetExecutor = vi.fn(async (command) => {
+    if (command.type === "dwPreset.agentList") {
+      return {
+        status: "accepted" as const,
+        requestId: command.id,
+        payload: {
+          presets: [
+            {
+              id: current.id,
+              name: current.name,
+              description: current.description,
+              version: current.version,
+              personaName: current.persona.name,
+              groupCount: current.groups.length,
+              variantCount: 0,
+              modeCount: current.modes.length,
+              updatedAt: "2026-12-25T00:00:00.000Z"
+            }
+          ],
+          invalid: []
+        }
+      };
+    }
+    if (command.type === "dwPreset.agentRead") {
+      return {
+        status: "accepted" as const,
+        requestId: command.id,
+        payload: current
+      };
+    }
+    if (command.type === "dwPreset.agentPreviewChange") {
+      const after = applyDwPresetPatchOperations(
+        current,
+        command.payload.operations
+      );
+      return {
+        status: "accepted" as const,
+        requestId: command.id,
+        payload: {
+          scope,
+          presetId: current.id,
+          baseVersion: current.version,
+          summary: command.payload.summary,
+          before: current,
+          after
+        }
+      };
+    }
+    return {
+      status: "accepted" as const,
+      requestId: command.id,
+      payload: {
+        presetId: current.id,
+        name: command.payload.after.name,
+        version: current.version + 1
+      }
+    };
+  });
+
+  f.broker.waitForUserInput.mockImplementationOnce(
+    async ({ sessionId, runId, requestId }) => ({
+      sessionId,
+      runId,
+      requestId,
+      answers: [{ id: "preset-change", selectedOptionIds: ["accept"] }]
+    })
+  );
+
+  let proposeResponse: unknown;
+  answerPrompt.mockImplementationOnce(async (connection) => {
+    const [{ call, tools }] = vi.mocked(openAntigravityMcp).mock.calls[0]!;
+    expect(tools.map(({ name }) => name)).toEqual(
+      expect.arrayContaining([
+        "list_dw_presets",
+        "read_dw_preset",
+        "propose_dw_preset_change"
+      ])
+    );
+
+    const invoke = async (name: string, id: string, args: object) => {
+      expect(
+        await permit(connection, `mcp_deepwrite_${name}`, "other", id, args)
+      ).toEqual({ outcome: { outcome: "selected", optionId: "allow" } });
+      return call(name, args, {});
+    };
+
+    const listRes = await invoke("list_dw_presets", "call_list", {});
+    expect(JSON.stringify(listRes)).toContain("作品说明预设");
+    await invoke("read_dw_preset", "call_read", { preset_id: current.id });
+    proposeResponse = await invoke("propose_dw_preset_change", "call_propose", {
+      preset_id: current.id,
+      summary: "补充作品说明与禁忌规则",
+      operations: [
+        { action: "update-info", description: "更新后的作品说明" },
+        {
+          action: "update-persona",
+          prompt_replacements: [
+            { original_text: "禁止剧透。", new_text: "严禁提前剧透关键反转。" }
+          ]
+        }
+      ]
+    });
+    return { stopReason: "end_turn" };
+  });
+
+  const events = await f.run({
+    promptLocale: "zh-CN",
+    presetManagement: {
+      scope,
+      description: "查看或局部修改 DW 预设"
+    },
+    presetManagementCommandExecutor: presetExecutor
+  });
+
+  expect(proposeResponse).toMatchObject({
+    content: [{ text: expect.stringContaining("v2") }]
+  });
+  expect(proposeResponse).not.toHaveProperty("isError", true);
+  expect(
+    events.filter(({ type }) => type === "agent.user_input_requested")
+  ).toMatchObject([
+    {
+      payload: {
+        source: "dw_preset_change",
+        presetReview: expect.objectContaining({
+          presetId: current.id,
+          summary: "补充作品说明与禁忌规则"
+        })
+      }
+    }
+  ]);
+  expect(presetExecutor.mock.calls.map(([cmd]) => cmd.type)).toEqual([
+    "dwPreset.agentList",
+    "dwPreset.agentRead",
+    "dwPreset.agentPreviewChange",
+    "dwPreset.agentApplyChange"
+  ]);
+  expect(events.at(-1)?.type).toBe("agent.completed");
+});
+
+it("lets Antigravity main agent read and edit work instructions (agents_md) via MCP", async () => {
+  const f = fixture();
+  const baseExecutor = f.longCommandExecutor;
+  const longCommandExecutor = vi.fn(async (command, signal) => {
+    if (command.type === "long.readAgentsMd") {
+      return {
+        status: "accepted" as const,
+        requestId: command.id,
+        payload: {
+          bookId: f.launch.workId,
+          content: "Synthetic work instructions",
+          truncated: false
+        }
+      };
+    }
+    return baseExecutor(command, signal);
+  });
+  let editResponse: unknown;
+  answerPrompt.mockImplementationOnce(async (connection) => {
+    const [{ call }] = vi.mocked(openAntigravityMcp).mock.calls[0]!;
+    // Native file edit on host AGENTS.md is denied with actionable guidance toward agents_md MCP.
+    expect(
+      await permit(connection, "edit_file", "edit", "native_agents_md", {
+        Path: "AGENTS.md"
+      })
+    ).toEqual({ outcome: { outcome: "selected", optionId: "reject" } });
+    // Main agent MCP call through call_mcp_tool or mcp_deepwrite_edit succeeds for agents_md.
+    expect(
+      await permit(connection, "mcp_deepwrite_read", "other", "read_ctx", {
+        id: "agents_md"
+      })
+    ).toEqual({ outcome: { outcome: "selected", optionId: "allow" } });
+    await call("read", { id: "agents_md" }, {});
+
+    const editArgs = {
+      id: "agents-md",
+      replacements: [
+        {
+          original_text: "Synthetic work instructions",
+          new_text: "Synthetic work instructions\nKeep pacing tight."
+        }
+      ],
+      summary: "Update work instructions"
+    };
+    expect(
+      await permit(connection, "call_mcp_tool", "other", "edit_ctx", {
+        ServerName: "deepwrite_work",
+        ToolName: "edit",
+        Arguments: JSON.stringify(editArgs)
+      })
+    ).toEqual({ outcome: { outcome: "selected", optionId: "allow" } });
+    editResponse = await call("edit", editArgs, {});
+    return { stopReason: "end_turn" };
+  });
+
+  const events = await f.run({ promptLocale: "zh-CN", longCommandExecutor });
+  expect(editResponse).not.toHaveProperty("isError", true);
+  expect(
+    events.filter(({ type }) => type === "long.mutation_proposal")
+  ).toMatchObject([
+    {
+      payload: {
+        review: {
+          targetKind: "agents_md",
+          targetId: "agents_md"
+        }
+      }
+    }
+  ]);
+  expect(events.at(-1)?.type).toBe("agent.completed");
+});
+
+it("reports an honest unsaved error when a DW preset review times out in Antigravity MCP", async () => {
+  const deadline = new AbortController();
+  const timeoutSpy = vi
+    .spyOn(AbortSignal, "timeout")
+    .mockImplementation(() => deadline.signal);
+  try {
+    const f = fixture();
+    const { applyDwPresetPatchOperations, createBlankDwPreset } =
+      await import("@deepwrite/contracts");
+    const current = createBlankDwPreset({
+      id: "preset_timeout",
+      name: "作品说明预设",
+      description: "旧说明",
+      personaName: "掌世者"
+    });
+    const scope = { bookType: "long" as const, bookId: f.launch.workId };
+    const presetExecutor = vi.fn(async (command) => {
+      if (command.type === "dwPreset.agentRead") {
+        return {
+          status: "accepted" as const,
+          requestId: command.id,
+          payload: current
+        };
+      }
+      if (command.type === "dwPreset.agentPreviewChange") {
+        return {
+          status: "accepted" as const,
+          requestId: command.id,
+          payload: {
+            scope,
+            presetId: current.id,
+            baseVersion: current.version,
+            summary: command.payload.summary,
+            before: current,
+            after: applyDwPresetPatchOperations(
+              current,
+              command.payload.operations
+            )
+          }
+        };
+      }
+      throw new Error(`Unexpected command: ${command.type}`);
+    });
+    let reviewWaiting!: () => void;
+    const reviewRequested = new Promise<void>((resolve) => {
+      reviewWaiting = resolve;
+    });
+    f.broker.waitForUserInput.mockImplementationOnce((_request, signal) => {
+      reviewWaiting();
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), {
+          once: true
+        });
+      });
+    });
+
+    let timedOutResponse: unknown;
+    answerPrompt.mockImplementationOnce(async (connection) => {
+      const [{ call }] = vi.mocked(openAntigravityMcp).mock.calls[0]!;
+      expect(
+        await permit(
+          connection,
+          "mcp_deepwrite_read_dw_preset",
+          "other",
+          "r1",
+          {
+            preset_id: current.id
+          }
+        )
+      ).toEqual({ outcome: { outcome: "selected", optionId: "allow" } });
+      await call("read_dw_preset", { preset_id: current.id }, {});
+
+      const args = {
+        preset_id: current.id,
+        summary: "修改说明",
+        operations: [{ action: "update-info", description: "新说明" }]
+      };
+      expect(
+        await permit(
+          connection,
+          "mcp_deepwrite_propose_dw_preset_change",
+          "other",
+          "p1",
+          args
+        )
+      ).toEqual({ outcome: { outcome: "selected", optionId: "allow" } });
+      const pending = call("propose_dw_preset_change", args, {});
+      await reviewRequested;
+      deadline.abort(new DOMException("Timed out", "TimeoutError"));
+      timedOutResponse = await pending;
+      return { stopReason: "end_turn" };
+    });
+
+    await f.run({
+      promptLocale: "zh-CN",
+      presetManagement: { scope, description: "查看或局部修改 DW 预设" },
+      presetManagementCommandExecutor: presetExecutor
+    });
+
+    expect(timedOutResponse).toMatchObject({
+      isError: true,
+      content: [{ text: expect.stringContaining("未保存") }]
+    });
+    expect(
+      presetExecutor.mock.calls.some(
+        ([cmd]) => cmd.type === "dwPreset.agentApplyChange"
+      )
+    ).toBe(false);
+  } finally {
+    timeoutSpy.mockRestore();
+  }
+});

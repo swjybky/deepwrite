@@ -2,6 +2,7 @@ import { lstat, readFile } from "node:fs/promises";
 import {
   type AgentPromptCommandPayload,
   type AgentRuntimeRef,
+  type AgentUserInputSource,
   type ExternalAgentRuntime
 } from "@deepwrite/contracts";
 import {
@@ -177,20 +178,27 @@ async function executeAntigravity(
         authorized.consumed = true;
         const deadline = AbortSignal.timeout(APPROVAL_WINDOW);
         const callSignal = AbortSignal.any([signal, deadline]);
-        let awaitingApproval = false;
+        let awaitingApproval: AgentUserInputSource | undefined;
         const timedOut = () =>
-          awaitingApproval
+          awaitingApproval === "dw_preset_change"
             ? mcpText(
                 english
-                  ? "Still waiting for approval. The outcome will be reported in a later turn."
-                  : "仍在等待用户审批，结果将在后续轮次告知。"
-              )
-            : mcpText(
-                english
-                  ? "DeepWrite tool timed out."
-                  : "DeepWrite 工具调用超时。",
+                  ? "Preset review timed out before confirmation. No changes were saved."
+                  : "预设修改审阅已超时，用户尚未确认，本次修改未保存。",
                 true
-              );
+              )
+            : awaitingApproval
+              ? mcpText(
+                  english
+                    ? "Still waiting for approval. The outcome will be reported in a later turn."
+                    : "仍在等待用户审批，结果将在后续轮次告知。"
+                )
+              : mcpText(
+                  english
+                    ? "DeepWrite tool timed out."
+                    : "DeepWrite 工具调用超时。",
+                  true
+                );
         const run = toolQueue.then(async () => {
           if (signal.aborted) return abortResult();
           if (deadline.aborted)
@@ -201,8 +209,8 @@ async function executeAntigravity(
               toolCallId,
               normalizedArguments(rawArgs),
               callSignal,
-              () => {
-                awaitingApproval = true;
+              (source) => {
+                awaitingApproval = source ?? "write_approval";
               }
             );
           } catch (error) {

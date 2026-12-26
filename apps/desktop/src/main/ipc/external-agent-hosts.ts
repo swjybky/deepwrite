@@ -13,6 +13,7 @@ import type {
   ExternalAgentRuntime,
   ExternalAgentSelection,
   LongAgentProfile,
+  PresetManagementRuntimeContext,
   PromptLocale,
   SessionPromptCommandPayload,
   ScriptWorkspaceAgentProfile,
@@ -65,13 +66,21 @@ type WorkArgs = [
   shortProfile:
     ShortWorkspaceAgentProfile | ScriptWorkspaceAgentProfile | undefined,
   longProfile: LongAgentProfile | undefined,
-  wemediaProfile?: WeMediaAgentProfile | undefined
+  wemediaProfile?: WeMediaAgentProfile | undefined,
+  presetManagement?: PresetManagementRuntimeContext | undefined
 ];
 
 async function prepareMappedWork(
   ctx: ExternalAgentHostContext,
   channel: "antigravity" | LocalAgentProvider,
-  ...[payload, locale, shortProfile, longProfile, wemediaProfile]: WorkArgs
+  ...[
+    payload,
+    locale,
+    shortProfile,
+    longProfile,
+    wemediaProfile,
+    presetManagement
+  ]: WorkArgs
 ) {
   const { longWorkspace, shortWorkspace, scriptWorkspace, wemediaWorkspace } =
     payload.workspaceContext ?? {};
@@ -122,7 +131,8 @@ async function prepareMappedWork(
     mainPrompt,
     locale,
     members,
-    channel
+    channel,
+    presetManagement
   );
   const mapping = await requestAntigravityWork(
     ctx.supervisor.requestCommand.bind(ctx.supervisor),
@@ -326,7 +336,8 @@ export const externalAgentHosts = {
               | ScriptWorkspaceAgentProfile
               | undefined,
             longProfile: LongAgentProfile | undefined,
-            wemediaProfile?: WeMediaAgentProfile | undefined
+            wemediaProfile?: WeMediaAgentProfile | undefined,
+            presetManagement?: PresetManagementRuntimeContext | undefined
           ): Promise<ExternalAgentRuntime> {
             const { bundle, target } = await prepareOfficialAgentMappingBundle(
               ctx,
@@ -334,7 +345,8 @@ export const externalAgentHosts = {
               locale,
               shortProfile,
               longProfile,
-              wemediaProfile
+              wemediaProfile,
+              presetManagement
             );
             await store.recordWorkHostBinding(
               bundle.workId,

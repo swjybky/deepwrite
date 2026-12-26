@@ -298,12 +298,16 @@ export async function handleSessionCommands(
               command.payload.workspaceContext,
               ctx.requireAgentTeamConfigStore()
             ),
-        !allowManagement
+        virtualDirectoryBookId
           ? Promise.resolve(undefined)
           : preparePresetManagementRunContext(
               command.payload.workspaceContext,
-              ctx.requireAgentTeamConfigStore(),
-              ctx.requireGeneralSettingsStore()
+              typeof ctx.requireAgentTeamConfigStore === "function"
+                ? ctx.requireAgentTeamConfigStore()
+                : undefined,
+              typeof ctx.requireGeneralSettingsStore === "function"
+                ? ctx.requireGeneralSettingsStore()
+                : undefined
             ),
         externalAgent && !longWorkspace
           ? Promise.resolve(undefined)
@@ -326,7 +330,8 @@ export async function handleSessionCommands(
         promptLocale,
         agentProfile,
         longAgentProfile,
-        wemediaAgentProfile
+        wemediaAgentProfile,
+        presetManagement
       );
       const internalCommand = CommandEnvelopeSchema.parse(
         createEnvelope(

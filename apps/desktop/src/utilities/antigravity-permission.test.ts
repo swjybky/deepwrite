@@ -203,6 +203,39 @@ describe("Antigravity permission gate", () => {
     expect(
       await antigravityPermissionReason(cwd, direct, edits)
     ).toBeUndefined();
+    // Main agent calling via call_mcp_tool or mcp_deepwrite_work_ must not be falsely treated as a subagent.
+    expect(
+      await antigravityPermissionReason(
+        cwd,
+        {
+          kind: "other",
+          name: "call_mcp_tool",
+          toolCallId: "parent_ctx_edit",
+          rawInput: {
+            ServerName: "deepwrite_work",
+            ToolName: "edit",
+            Arguments: JSON.stringify({
+              kind: "agents_md",
+              id: "agents_md",
+              append: "\n保持克制。"
+            })
+          }
+        },
+        edits
+      )
+    ).toBeUndefined();
+    expect(
+      await antigravityPermissionReason(
+        cwd,
+        {
+          kind: "other",
+          name: "mcp_deepwrite_work_edit",
+          toolCallId: "parent_work_edit",
+          args: { id: "agents_md", append: "\n保持克制。" }
+        },
+        edits
+      )
+    ).toBeUndefined();
     expect(
       await antigravityPermissionReason(
         cwd,
@@ -210,14 +243,25 @@ describe("Antigravity permission gate", () => {
         edits
       )
     ).toBeTruthy();
-    expect(
-      await gate({ kind: "edit", rawInput: { Path: "AGENTS.md" } })
-    ).toBeTruthy();
+    const nativeAgentsMdReason = await gate({
+      kind: "edit",
+      rawInput: { Path: "AGENTS.md" }
+    });
+    expect(nativeAgentsMdReason).toContain("agents_md");
     const proposals = new Set([
       "mcp_deepwrite_graph_propose_map",
-      "mcp_deepwrite_propose_distilled_experience"
+      "mcp_deepwrite_propose_distilled_experience",
+      "mcp_deepwrite_list_dw_presets",
+      "mcp_deepwrite_read_dw_preset",
+      "mcp_deepwrite_propose_dw_preset_change"
     ]);
-    for (const tool of ["graph_propose_map", "propose_distilled_experience"]) {
+    for (const tool of [
+      "graph_propose_map",
+      "propose_distilled_experience",
+      "list_dw_presets",
+      "read_dw_preset",
+      "propose_dw_preset_change"
+    ]) {
       const main = {
         kind: "other",
         name: "mcp_deepwrite_" + tool,
@@ -227,8 +271,25 @@ describe("Antigravity permission gate", () => {
       expect(
         await antigravityPermissionReason(cwd, main, proposals)
       ).toBeUndefined();
+      expect(
+        await antigravityPermissionReason(
+          cwd,
+          {
+            kind: "other",
+            name: "call_mcp_tool",
+            toolCallId: "parent_dispatch",
+            rawInput: {
+              ServerName: "deepwrite_work",
+              ToolName: tool,
+              Arguments: { summary: "s" }
+            }
+          },
+          proposals
+        )
+      ).toBeUndefined();
       for (const member of [
         { ...main, toolCallId: "child:call" },
+        { ...main, toolCallId: undefined },
         dispatched({
           ServerName: "deepwrite_work",
           ToolName: tool,
