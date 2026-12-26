@@ -152,9 +152,12 @@ jobs:
             script: pack:test:mac:arm64
             heap: 4096
           - id: mac-x64
-            os: macos-15-intel
+            # Cross-build macOS x64 on Apple Silicon (~3x faster than legacy Intel runner).
+            # verify-test-package.mjs still runs hdiutil verify, lipo -verify_arch x86_64,
+            # codesign --verify --deep --strict, app.asar verification, and unzip -t.
+            os: macos-15
             script: pack:test:mac:x64
-            heap: 6144
+            heap: 4096
           - id: linux-x64
             os: ubuntu-24.04
             script: pack:test:linux
