@@ -52,7 +52,6 @@ import FloatingDocumentsLayer from "./components/FloatingDocumentsLayer.vue";
 import LeftSidebar from "./components/LeftSidebar.vue";
 import ToastHost from "./components/ToastHost.vue";
 import ConfirmHost from "./components/ConfirmHost.vue";
-import ImportBookShareDialog from "./components/ImportBookShareDialog.vue";
 import { useBookShareImport } from "./composables/useBookShareImport";
 import { uiConfirm } from "./ui-confirm";
 import WritingWorkspaceModule from "./components/WritingWorkspaceModule.vue";
@@ -60,6 +59,7 @@ import { startNativeWorkspaceSystemEvents } from "./events/registerWorkspaceSyst
 import { systemEventCenter } from "./events/systemEventCenter";
 import {
   ChatAssistantOverlay,
+  ImportBookShareDialog,
   LongWorkspaceModule,
   BookBindingsDialog,
   WorkspaceDialogLayer,
@@ -3507,6 +3507,7 @@ onBeforeUnmount(() => {
     @close-startup-alert="closeStartupAlert"
   />
   <ImportBookShareDialog
+    v-if="bookShareImport.preview.value"
     :preview="bookShareImport.preview.value"
     :selected-material-keys="bookShareImport.selectedMaterialKeys.value"
     :selected-skill-keys="bookShareImport.selectedSkillKeys.value"

@@ -122,6 +122,9 @@ export const ExternalSkillImportDialog = lazyFeature((features) =>
 export const ExportLibraryPackageDialog = lazyFeature((features) =>
   features.loadExportLibraryPackageDialog()
 );
+export const ImportBookShareDialog = lazyFeature((features) =>
+  features.loadImportBookShareDialog()
+);
 export const ImportLibraryPackageDialog = lazyFeature((features) =>
   features.loadImportLibraryPackageDialog()
 );
