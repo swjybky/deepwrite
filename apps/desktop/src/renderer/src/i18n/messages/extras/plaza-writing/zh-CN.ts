@@ -2,7 +2,7 @@ export default {
   viewSwitch: "试笔视图",
   samples: "文章",
   compare: "模型对比",
-  search: "搜索标题、正文或作者",
+  search: "搜索标题、说明或作者",
   modelFilter: "模型",
   allModels: "全部模型",
   newest: "最新发布",

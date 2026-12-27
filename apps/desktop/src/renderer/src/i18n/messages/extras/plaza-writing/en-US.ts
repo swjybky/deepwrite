@@ -2,7 +2,7 @@ export default {
   viewSwitch: "Writing sample view",
   samples: "Samples",
   compare: "Compare models",
-  search: "Search by title, text, or author",
+  search: "Search titles, notes or authors",
   modelFilter: "Model",
   allModels: "All models",
   newest: "Newest",
