@@ -37,7 +37,6 @@ const emit = defineEmits<{
   openTransfer: [];
   selectHost: [hostId: string];
   testConnection: [hostId: string];
-  manageProjects: [host: OfficialAgentHost];
   setModelEnabled: [payload: { modelId: string; enabled: boolean }];
 }>();
 
@@ -261,7 +260,6 @@ watch(
         :busy="busy"
         @select-host="emit('selectHost', $event)"
         @test-connection="emit('testConnection', $event)"
-        @manage-projects="emit('manageProjects', $event)"
       />
 
       <section class="agent-models-card" aria-labelledby="agent-models-title">

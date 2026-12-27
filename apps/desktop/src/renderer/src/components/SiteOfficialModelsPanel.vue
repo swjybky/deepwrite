@@ -6,7 +6,6 @@ import {
   type ModelConfig,
   type ModelConfigInput,
   type ModelSettings,
-  type OfficialAgentHost,
   type SiteOfficialQuota,
   type SiteToolService
 } from "@deepwrite/contracts";
@@ -15,7 +14,6 @@ import { uiMessage } from "../ui-feedback";
 import AppIcon from "./AppIcon.vue";
 import ModelTestStatusNote from "./ModelTestStatusNote.vue";
 import ModelTokenPrices from "./ModelTokenPrices.vue";
-import SiteOfficialAgentProjectsDialog from "./SiteOfficialAgentProjectsDialog.vue";
 import SiteOfficialAgentTab from "./SiteOfficialAgentTab.vue";
 import SiteOfficialAgentTransferDialog from "./SiteOfficialAgentTransferDialog.vue";
 import SiteOfficialMcpTab from "./SiteOfficialMcpTab.vue";
@@ -97,7 +95,6 @@ const agentSetup = useOfficialAgentSetup(
 
 const quotaMergeTrigger = ref<HTMLButtonElement | null>(null);
 const transferOpen = ref(false);
-const projectsDialogHost = ref<OfficialAgentHost | null>(null);
 
 const {
   open: mergeOpen,
@@ -608,7 +605,6 @@ function quotaSummary(): string {
         @open-transfer="openTransferDialog"
         @select-host="agentSetup.selectHost($event)"
         @test-connection="agentSetup.testConnection($event)"
-        @manage-projects="projectsDialogHost = $event"
         @set-model-enabled="
           agentSetup.setModelEnabled($event.modelId, $event.enabled)
         "
@@ -648,14 +644,6 @@ function quotaSummary(): string {
       :policy="agentSetup.state.value.transferPolicy"
       @close="transferOpen = false"
       @submit="handleTransferSubmit"
-    />
-
-    <SiteOfficialAgentProjectsDialog
-      v-if="projectsDialogHost"
-      :host="projectsDialogHost"
-      :list-projects="agentSetup.listHostProjects"
-      :delete-project="agentSetup.deleteHostProject"
-      @close="projectsDialogHost = null"
     />
   </section>
 </template>
