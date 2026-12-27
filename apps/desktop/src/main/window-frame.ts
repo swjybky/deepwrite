@@ -14,7 +14,10 @@ export function usesCustomWindowFrame(platform = process.platform): boolean {
 }
 
 /** Window-local handler: subframes and embedded webviews cannot control the host. */
-export function installWindowFrame(window: BrowserWindow): void {
+export function installWindowFrame(
+  window: BrowserWindow,
+  allowQuit = true
+): void {
   const contents = window.webContents;
   const state = (): WindowFrameState => ({
     customTitlebar: usesCustomWindowFrame(),
@@ -34,14 +37,17 @@ export function installWindowFrame(window: BrowserWindow): void {
   };
   const handle = (sender: IpcMainInvokeEvent, raw: unknown) => {
     if (
+      window.isDestroyed() ||
+      contents.isDestroyed() ||
       sender.sender !== contents ||
-      sender.senderFrame !== contents.mainFrame ||
-      window.isDestroyed()
+      sender.senderFrame !== contents.mainFrame
     ) {
       throw new Error("Untrusted window command.");
     }
     const command = WindowFrameCommandSchema.parse(raw);
     const action = command.payload.action;
+    if (action === "quit" && !allowQuit)
+      throw new Error("Untrusted window command.");
     switch (action) {
       case "minimize":
         window.minimize();

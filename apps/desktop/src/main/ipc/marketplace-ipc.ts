@@ -6,13 +6,15 @@ import {
 import type { MarketplaceClient } from "../marketplace-client";
 
 export function registerMarketplaceIpc(options: {
-  getMainWindow: () => BrowserWindow | undefined;
+  getMainWindow: (
+    event: Electron.IpcMainInvokeEvent
+  ) => BrowserWindow | undefined;
   getMarketplaceClient: () => MarketplaceClient | undefined;
 }): void {
   ipcMain.handle(
     MARKETPLACE_IPC_CHANNEL,
     async (event, rawRequest: unknown): Promise<unknown> => {
-      const mainWindow = options.getMainWindow();
+      const mainWindow = options.getMainWindow(event);
       if (
         !mainWindow ||
         mainWindow.isDestroyed() ||

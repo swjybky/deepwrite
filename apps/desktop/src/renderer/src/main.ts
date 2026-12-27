@@ -2,6 +2,7 @@ import { startVirtualDirectory } from "./stores/virtualDirectoryStore";
 import { installNativeTextContextMenu } from "./composables/nativeTextContextMenu";
 import { createPinia } from "pinia";
 import { createApp } from "vue";
+import { detachedKey } from "./composables/detachedKey";
 import App from "./App.vue";
 import {
   i18n,
@@ -28,7 +29,7 @@ if (textContextMenu) {
 }
 
 async function mountApplication(): Promise<void> {
-  prefetchWorkspaceSidebar(deepwriteApi());
+  if (!detachedKey) prefetchWorkspaceSidebar(deepwriteApi());
   setAppLanguage("auto", navigator.language);
   try {
     await initializeAppLanguage(
@@ -38,7 +39,7 @@ async function mountApplication(): Promise<void> {
     );
     await ensureMessageCatalogLoaded(locale.value);
     createApp(App).use(createPinia()).use(i18n).mount("#app");
-    const stop = startVirtualDirectory();
+    const stop = !detachedKey && startVirtualDirectory();
     if (stop) import.meta.hot?.dispose(stop);
   } catch (error) {
     console.error("Application language initialization failed.", error);

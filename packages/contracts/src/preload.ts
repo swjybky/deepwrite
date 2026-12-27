@@ -162,3 +162,6 @@ export function syncErrorMessage(error: unknown): string {
     ? message
     : "同步未完成，请检查连接、作品保存状态后重试。";
 }
+
+export const DETACHED_COMMAND_CHANNEL = "deepwrite:detached:command";
+export const DETACHED_EVENT_CHANNEL = "deepwrite:detached:event";

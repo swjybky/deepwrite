@@ -33,6 +33,7 @@ import {
 import { takeInitialGeneralSettings } from "../i18n/bootstrap";
 import { saveGeneralPreferences } from "../utils/generalPreferences";
 import { formatError } from "../i18n/errors";
+import { createSidebarControl, type SidebarPatch } from "./sidebarControl";
 import { antigravityT } from "./antigravityLabels";
 
 const t = createScopedTranslator("foundation");
@@ -227,12 +228,15 @@ export function useGeneralSettingsCoordinator(
   let saveFailed = false;
   let disposed = false;
   let loading = false;
+  let syncedWhileLoading: GeneralSettings | undefined;
   let saveRequestedWhileLoading = false;
   let localPatch: Partial<GeneralSettings> = {};
   let bodyTextPatch: Partial<GeneralSettings["bodyTextFormats"]> = {};
   let savedDefaultTextViewMode = options.settings.value.defaultTextViewMode;
   let savedEditorToolbar = options.settings.value.editorToolbar;
   let savedMoreFeatures = options.settings.value.moreFeatures;
+  let savedSidebarVisibility = options.settings.value.sidebarVisibility;
+  let sidebarPatch: Partial<GeneralSettings["sidebarVisibility"]> = {};
   let savedTaskNotification = options.settings.value.taskNotification;
   let savedVersionHistoryEnabled = options.settings.value.versionHistoryEnabled;
   let savedExperimentalAntigravity =
@@ -283,15 +287,8 @@ export function useGeneralSettingsCoordinator(
       .catch(() => undefined)
       .then(async () => {
         const saved = await api.save(snapshot);
-        savedTaskNotification = saved.settings.taskNotification;
-        savedVersionHistoryEnabled = saved.settings.versionHistoryEnabled;
-        savedExperimentalAntigravity = saved.settings.experimentalAntigravity;
-        savedExperimentalAntigravitySystemProxy =
-          saved.settings.experimentalAntigravitySystemProxy;
-        savedDefaultTextViewMode = saved.settings.defaultTextViewMode;
-        savedEditorToolbar = saved.settings.editorToolbar;
+        rememberSavedSettings(saved.settings);
         savedEditorToolbarRevision = toolbarRevision;
-        savedMoreFeatures = saved.settings.moreFeatures;
         savedMoreFeaturesRevision = featureRevision;
         if (toolbarRevision > 0 && revision === saveRevision) {
           applyLocalPatch({
@@ -300,7 +297,10 @@ export function useGeneralSettingsCoordinator(
           });
         }
         if (featureRevision > 0 && revision === saveRevision) {
-          applyLocalPatch({ moreFeatures: savedMoreFeatures });
+          applyLocalPatch({
+            moreFeatures: savedMoreFeatures,
+            sidebarVisibility: savedSidebarVisibility
+          });
         }
         saveFailed = false;
         if (revision === saveRevision) {
@@ -369,7 +369,10 @@ export function useGeneralSettingsCoordinator(
         revision === saveRevision &&
         featureRevision > savedMoreFeaturesRevision;
       if (restoredMoreFeatures) {
-        applyLocalPatch({ moreFeatures: savedMoreFeatures });
+        applyLocalPatch({
+          moreFeatures: savedMoreFeatures,
+          sidebarVisibility: savedSidebarVisibility
+        });
         savedMoreFeaturesRevision = featureRevision;
       }
       options.notifications.warning(
@@ -431,6 +434,36 @@ export function useGeneralSettingsCoordinator(
     options.settings.value = normalized;
   }
 
+  function rememberSavedSettings(settings: GeneralSettings): void {
+    savedDefaultTextViewMode = settings.defaultTextViewMode;
+    savedEditorToolbar = settings.editorToolbar;
+    savedMoreFeatures = settings.moreFeatures;
+    savedSidebarVisibility = settings.sidebarVisibility;
+    savedTaskNotification = settings.taskNotification;
+    savedVersionHistoryEnabled = settings.versionHistoryEnabled;
+    savedExperimentalAntigravity = settings.experimentalAntigravity;
+    savedExperimentalAntigravitySystemProxy =
+      settings.experimentalAntigravitySystemProxy;
+  }
+
+  function publishSettings(settings: GeneralSettings): void {
+    options.settings.value = settings;
+    options.autoSaveEnabled.value = settings.autoSave;
+    options.publishLoaded(settings);
+    applyLanguage(settings.language);
+    options.applyApprovalMode(settings.permissionMode);
+  }
+
+  function syncGeneralSettings(settings: GeneralSettings): void {
+    if (disposed) return;
+    if (loading) {
+      syncedWhileLoading = settings;
+      return;
+    }
+    rememberSavedSettings(settings);
+    publishSettings(settings);
+  }
+
   async function load(): Promise<void> {
     const api = options.api();
     if (!api) {
@@ -441,21 +474,16 @@ export function useGeneralSettingsCoordinator(
     }
     loading = true;
     try {
-      let shouldPersistLegacyAutoSave = false;
       const snapshot = takeInitialGeneralSettings() ?? (await api.list());
-      shouldPersistLegacyAutoSave =
-        !snapshot.persisted && options.legacyAutoSave;
-      const settings = shouldPersistLegacyAutoSave
-        ? { ...snapshot.settings, autoSave: true }
-        : snapshot.settings;
-      savedDefaultTextViewMode = settings.defaultTextViewMode;
-      savedEditorToolbar = settings.editorToolbar;
-      savedMoreFeatures = settings.moreFeatures;
-      savedTaskNotification = settings.taskNotification;
-      savedVersionHistoryEnabled = settings.versionHistoryEnabled;
-      savedExperimentalAntigravity = settings.experimentalAntigravity;
-      savedExperimentalAntigravitySystemProxy =
-        settings.experimentalAntigravitySystemProxy;
+      const shouldPersistLegacyAutoSave =
+        !syncedWhileLoading && !snapshot.persisted && options.legacyAutoSave;
+      const settings =
+        syncedWhileLoading ??
+        (shouldPersistLegacyAutoSave
+          ? { ...snapshot.settings, autoSave: true }
+          : snapshot.settings);
+      syncedWhileLoading = undefined;
+      rememberSavedSettings(settings);
       if (disposed) {
         loading = false;
         return;
@@ -464,6 +492,7 @@ export function useGeneralSettingsCoordinator(
         capTextAttachmentLimit({
           ...settings,
           ...localPatch,
+          sidebarVisibility: { ...settings.sidebarVisibility, ...sidebarPatch },
           bodyTextFormats: { ...settings.bodyTextFormats, ...bodyTextPatch }
         })
       );
@@ -473,11 +502,8 @@ export function useGeneralSettingsCoordinator(
       saveRequestedWhileLoading = false;
       localPatch = {};
       bodyTextPatch = {};
-      options.settings.value = effectiveSettings;
-      options.autoSaveEnabled.value = effectiveSettings.autoSave;
-      options.publishLoaded(effectiveSettings);
-      applyLanguage(effectiveSettings.language);
-      options.applyApprovalMode(effectiveSettings.permissionMode);
+      sidebarPatch = {};
+      publishSettings(effectiveSettings);
       if (shouldSave) queueSave();
     } catch (error: unknown) {
       loading = false;
@@ -616,10 +642,23 @@ export function useGeneralSettingsCoordinator(
     queueSave();
   }
 
-  function updateMoreFeatures(moreFeatures: MoreFeaturesSettings): void {
+  function updateSidebarSettings({
+    sidebarVisibility,
+    moreFeatures
+  }: SidebarPatch): void {
     moreFeaturesRevision += 1;
+    if (sidebarVisibility)
+      sidebarPatch = { ...sidebarPatch, ...sidebarVisibility };
     applyLocalPatch({
-      moreFeatures: parseMoreFeaturesSettings(moreFeatures)
+      ...(sidebarVisibility && {
+        sidebarVisibility: {
+          ...options.settings.value.sidebarVisibility,
+          ...sidebarVisibility
+        }
+      }),
+      ...(moreFeatures && {
+        moreFeatures: parseMoreFeaturesSettings(moreFeatures)
+      })
     });
     queueSave();
   }
@@ -647,6 +686,7 @@ export function useGeneralSettingsCoordinator(
 
   return {
     applyLanguage,
+    syncGeneralSettings,
     dispose,
     drain,
     load,
@@ -665,7 +705,9 @@ export function useGeneralSettingsCoordinator(
     updateDefaultTextViewMode,
     updateBodyTextFormat,
     updateEditorToolbar,
-    updateMoreFeatures,
+    updateMoreFeatures: (moreFeatures: MoreFeaturesSettings) =>
+      updateSidebarSettings({ moreFeatures }),
+    sidebar: createSidebarControl(options.settings, updateSidebarSettings),
     updateLanguage,
     updatePermissionMode,
     updateShowContextUsage,

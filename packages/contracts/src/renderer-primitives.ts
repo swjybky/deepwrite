@@ -528,6 +528,7 @@ export function createDefaultGeneralSettings(): GeneralSettings {
     defaultTextViewMode: "edit",
     bodyTextFormats: createDefaultBodyTextFormats(),
     editorToolbar: createDefaultEditorToolbarSettings(),
+    sidebarVisibility: { agentTeams: true, moreFeatures: true },
     moreFeatures: createDefaultMoreFeaturesSettings()
   };
 }

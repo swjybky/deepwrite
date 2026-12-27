@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import type { MoreFeatureId, MoreFeaturesSettings } from "@deepwrite/contracts";
-import { createDefaultMoreFeaturesSettings } from "@deepwrite/contracts/renderer";
+import { computed, inject } from "vue";
+import type { MoreFeaturesSettings } from "@deepwrite/contracts";
+import {
+  sidebarControlKey,
+  sidebarEntries
+} from "../composables/sidebarControl";
 import { createScopedTranslator } from "../i18n";
 import AgentTeamSwitch from "./AgentTeamSwitch.vue";
 import AppIcon from "./AppIcon.vue";
@@ -9,6 +12,8 @@ import { useSettingsStore } from "../stores/settingsStore";
 import { configuredMoreFeatures } from "./sidebarMoreFeatures";
 
 const t = createScopedTranslator("components.moreFeaturesSettings");
+const navT = createScopedTranslator("components.leftSidebar");
+const sidebar = inject(sidebarControlKey)!;
 const props = defineProps<{ settings: MoreFeaturesSettings }>();
 const emit = defineEmits<{ update: [settings: MoreFeaturesSettings] }>();
 const settingsStore = useSettingsStore();
@@ -17,18 +22,6 @@ const features = computed(() =>
     dwPresetEnabled: settingsStore.generalSettings.experimentalDwPreset
   })
 );
-
-function setVisible(id: MoreFeatureId, visible: boolean): void {
-  emit(
-    "update",
-    props.settings.map((entry) =>
-      entry.id === id ||
-      (id === "skill-marketplace" && entry.id === "agent-team-marketplace")
-        ? { ...entry, visible }
-        : entry
-    )
-  );
-}
 
 function moveFeature(index: number, direction: -1 | 1): void {
   const target = index + direction;
@@ -48,19 +41,39 @@ function moveFeature(index: number, direction: -1 | 1): void {
 <template>
   <section class="settings-group more-features-settings">
     <div class="more-features-heading">
-      <div>
-        <h2 class="settings-group-title">{{ t("displayAndOrder") }}</h2>
-        <p class="more-features-description">{{ t("description") }}</p>
-      </div>
+      <h2 class="settings-group-title">{{ t("sidebarEntries") }}</h2>
       <button
         type="button"
         class="dialog-primary-button"
-        @click="emit('update', createDefaultMoreFeaturesSettings())"
+        @click="sidebar.restoreDefaults"
       >
         {{ t("restoreDefaults") }}
       </button>
     </div>
 
+    <div class="settings-card">
+      <div
+        v-for="entry in sidebarEntries"
+        :key="entry.id"
+        class="settings-item more-features-row"
+        :data-sidebar-entry="entry.id"
+      >
+        <span class="more-features-icon"
+          ><AppIcon :name="entry.icon" :size="18"
+        /></span>
+        <span class="settings-item-text"
+          ><strong>{{ navT(entry.id) }}</strong></span
+        >
+        <span class="settings-toggle">
+          <AgentTeamSwitch
+            :model-value="sidebar.visibility[entry.id]"
+            :label="t('showFeature', { name: navT(entry.id) })"
+            @update:model-value="sidebar.setVisible(entry.id, $event)"
+          />
+        </span>
+      </div>
+    </div>
+    <h2 class="settings-group-title">{{ t("displayAndOrder") }}</h2>
     <div class="settings-card">
       <div
         v-for="({ feature, visible }, index) in features"
@@ -100,7 +113,7 @@ function moveFeature(index: number, direction: -1 | 1): void {
             <AgentTeamSwitch
               :model-value="visible"
               :label="t('showFeature', { name: feature.label })"
-              @update:model-value="setVisible(feature.id, $event)"
+              @update:model-value="sidebar.setVisible(feature.id, $event)"
             />
           </span>
         </div>
@@ -113,26 +126,19 @@ function moveFeature(index: number, direction: -1 | 1): void {
 <style scoped>
 .more-features-heading {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 16px;
   margin-bottom: 18px;
 }
 
-.more-features-heading > div {
-  flex: 1 1 240px;
-}
-
 .more-features-heading .settings-group-title {
-  margin-bottom: 6px;
+  margin: 0;
 }
 
-.more-features-description {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 0.892857rem;
-  line-height: 1.6;
+.settings-card + .settings-group-title {
+  margin-top: 24px;
 }
 
 .more-features-row {

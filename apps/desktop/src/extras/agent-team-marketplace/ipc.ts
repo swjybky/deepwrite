@@ -8,12 +8,14 @@ import type { AgentTeamMarketplaceClient } from "./client";
 
 export function registerAgentTeamMarketplaceIpc(
   getClient: () => AgentTeamMarketplaceClient | undefined,
-  getMainWindow: () => BrowserWindow | null | undefined
+  getMainWindow: (
+    event: Electron.IpcMainInvokeEvent
+  ) => BrowserWindow | null | undefined
 ): void {
   ipcMain.handle(
     AGENT_TEAM_MARKETPLACE_IPC_CHANNEL,
     async (event, rawRequest: unknown): Promise<unknown> => {
-      const mainWindow = getMainWindow();
+      const mainWindow = getMainWindow(event);
       if (
         !mainWindow ||
         mainWindow.isDestroyed() ||

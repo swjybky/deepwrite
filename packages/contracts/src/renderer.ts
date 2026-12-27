@@ -747,3 +747,4 @@ export {
   WeMediaMutationTargetSchema
 } from "./wemedia-workspace";
 export { DEFAULT_WEMEDIA_WRITING_CONTEXT } from "./writing-context";
+export type * from "./detached-window";

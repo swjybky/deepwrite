@@ -58,8 +58,8 @@ function keydown(event: KeyboardEvent) {
     void command("toggleFullscreen");
   }
   if (
-    event.key === "F10" ||
-    (event.altKey && event.key.toLowerCase() === "f")
+    actions.value &&
+    (event.key === "F10" || (event.altKey && event.key.toLowerCase() === "f"))
   ) {
     event.preventDefault();
     activateMenu(0, event.altKey);
@@ -83,43 +83,49 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="window-frame" :class="{ 'has-titlebar': enabled }">
-    <header v-if="enabled" class="window-titlebar">
-      <WindowMenuBar
-        v-if="initialMenu !== null && actions"
-        ref="menuBar"
-        :actions="actions"
-        :fullscreen="state.fullscreen"
-        :initial-menu="initialMenu"
-        :open-initially="openInitially"
-        @command="command"
-      />
-      <nav
-        v-else
-        role="menubar"
-        :aria-label="t('applicationMenu')"
-        class="window-menus"
-      >
-        <button
-          v-for="(id, index) in WINDOW_FRAME_MENU_IDS"
-          :key="id"
-          type="button"
-          class="window-menu-launcher"
-          role="menuitem"
-          aria-haspopup="menu"
-          aria-expanded="false"
-          :aria-label="t(id) + t('menu')"
-          :disabled="!actions"
-          @pointerdown.prevent="activateMenu(index)"
-          @click="activateMenu(index)"
-          @keydown.down.prevent="activateMenu(index)"
-          @keydown.up.prevent="activateMenu(index)"
-          @focus="activateMenu(index, false)"
+    <header
+      v-if="enabled || $slots.titlebar"
+      class="window-titlebar"
+      :class="{ 'is-detached': Boolean($slots.titlebar) }"
+    >
+      <slot name="titlebar">
+        <WindowMenuBar
+          v-if="initialMenu !== null && actions"
+          ref="menuBar"
+          :actions="actions"
+          :fullscreen="state.fullscreen"
+          :initial-menu="initialMenu"
+          :open-initially="openInitially"
+          @command="command"
+        />
+        <nav
+          v-else
+          role="menubar"
+          :aria-label="t('applicationMenu')"
+          class="window-menus"
         >
-          {{ t(id) }}
-        </button>
-      </nav>
-      <span class="window-title">DeepWrite</span>
-      <div class="window-controls">
+          <button
+            v-for="(id, index) in WINDOW_FRAME_MENU_IDS"
+            :key="id"
+            type="button"
+            class="window-menu-launcher"
+            role="menuitem"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            :aria-label="t(id) + t('menu')"
+            :disabled="!actions"
+            @pointerdown.prevent="activateMenu(index)"
+            @click="activateMenu(index)"
+            @keydown.down.prevent="activateMenu(index)"
+            @keydown.up.prevent="activateMenu(index)"
+            @focus="activateMenu(index, false)"
+          >
+            {{ t(id) }}
+          </button>
+        </nav>
+        <span class="window-title">DeepWrite</span>
+      </slot>
+      <div v-if="enabled" class="window-controls">
         <button
           v-for="(label, action) in {
             minimize: t('minimizeWindow'),

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDetachedDraft } from "../../composables/useDetachedDraft";
 import { decompositionT } from "./messages";
 import { formatError } from "../../i18n/errors";
 import { ref, watch, onMounted } from "vue";
@@ -169,6 +170,11 @@ function refresh() {
 }
 onMounted(() => {
   void action(() => props.controller.load());
+});
+useDetachedDraft({
+  dirty: () => props.controller.sourceDirty.value,
+  saving: () => props.controller.sourceSaving.value,
+  save: () => props.controller.saveSource()
 });
 </script>
 <template>

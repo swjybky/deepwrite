@@ -33,6 +33,7 @@ const t = createScopedTranslator("extras");
 
 const props = defineProps<{
   active: boolean;
+  detached?: boolean;
   conversationForKey(key: string, scope?: string): AgentConversationController;
   catalogSnapshot: CatalogIndexSnapshot | null;
   longBooks: readonly LongBookSummary[];
@@ -314,39 +315,43 @@ watch(
 <template>
   <section
     class="chat-assistant-window"
-    :style="windowStyle"
+    :class="{ 'is-detached': detached }"
+    :style="detached ? undefined : windowStyle"
     role="dialog"
     aria-modal="false"
     :aria-label="t('chatAssistant.standaloneAssistant')"
     @keydown.esc.stop.prevent="emit('minimize')"
   >
-    <div
-      class="chat-assistant-resize-edge is-left"
-      role="separator"
-      :aria-label="t('chatAssistant.resizeChatWidth')"
-      aria-orientation="vertical"
-      tabindex="0"
-      @pointerdown="startResize($event, 'width')"
-      @keydown="handleResizeKeydown($event, 'width')"
-    />
-    <div
-      class="chat-assistant-resize-edge is-top"
-      role="separator"
-      :aria-label="t('chatAssistant.resizeChatHeight')"
-      aria-orientation="horizontal"
-      tabindex="0"
-      @pointerdown="startResize($event, 'height')"
-      @keydown="handleResizeKeydown($event, 'height')"
-    />
-    <div
-      class="chat-assistant-resize-edge is-top-left"
-      role="separator"
-      :aria-label="t('chatAssistant.resizeChatBoth')"
-      tabindex="0"
-      @pointerdown="startResize($event, 'both')"
-      @keydown="handleResizeKeydown($event, 'both')"
-    />
+    <template v-if="!detached">
+      <div
+        class="chat-assistant-resize-edge is-left"
+        role="separator"
+        :aria-label="t('chatAssistant.resizeChatWidth')"
+        aria-orientation="vertical"
+        tabindex="0"
+        @pointerdown="startResize($event, 'width')"
+        @keydown="handleResizeKeydown($event, 'width')"
+      />
+      <div
+        class="chat-assistant-resize-edge is-top"
+        role="separator"
+        :aria-label="t('chatAssistant.resizeChatHeight')"
+        aria-orientation="horizontal"
+        tabindex="0"
+        @pointerdown="startResize($event, 'height')"
+        @keydown="handleResizeKeydown($event, 'height')"
+      />
+      <div
+        class="chat-assistant-resize-edge is-top-left"
+        role="separator"
+        :aria-label="t('chatAssistant.resizeChatBoth')"
+        tabindex="0"
+        @pointerdown="startResize($event, 'both')"
+        @keydown="handleResizeKeydown($event, 'both')"
+      />
+    </template>
     <ChatAssistantHeader
+      :detached="Boolean(detached)"
       :title="title"
       :active-context-key="activeContextKey"
       :context-options="contextOptions"
@@ -447,6 +452,20 @@ watch(
   border: 1px solid var(--theme-line);
   border-radius: 28px;
   box-shadow: 0 24px 70px color-mix(in srgb, #000 20%, transparent);
+}
+.chat-assistant-window.is-detached {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 .chat-assistant-resize-edge {
   position: absolute;

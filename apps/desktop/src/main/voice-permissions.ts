@@ -18,17 +18,21 @@ export function isTrustedVoiceFrame(
   }
 }
 
-export function installVoicePermissions(window: BrowserWindow): void {
+export function installVoicePermissions(
+  window: BrowserWindow,
+  isTrusted: (sender: Electron.WebContents) => boolean = (sender) =>
+    sender === window.webContents
+): void {
   const contents = window.webContents;
   const trusted = (
     sender: Electron.WebContents | null,
     details: { requestingUrl?: string; isMainFrame: boolean }
   ) =>
-    !window.isDestroyed() &&
-    sender === contents &&
+    sender !== null &&
+    isTrusted(sender) &&
     isTrustedVoiceFrame(
       details.requestingUrl,
-      contents.getURL(),
+      sender.getURL(),
       details.isMainFrame
     );
   contents.session.setPermissionCheckHandler(

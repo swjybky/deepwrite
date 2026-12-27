@@ -8,6 +8,7 @@ export interface PopupSelectOption {
   group?: { key: string; label: string };
   description?: string;
   disabled?: boolean;
+  checked?: boolean;
   title?: string;
   style?: CSSProperties;
   actionIcon?: IconName;

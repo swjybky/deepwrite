@@ -1,9 +1,11 @@
+import { sidebarEntries } from "./sidebarControl";
 import { createScopedTranslator } from "../i18n";
 import type {
   WindowFrameMenuList,
   WorkspaceWindowActions
 } from "./windowFrameMenus";
 
+const navT = createScopedTranslator("components.leftSidebar");
 const t = createScopedTranslator("workspace.buildWindowFrameMenus");
 export function buildWindowFrameMenus(
   actions: WorkspaceWindowActions
@@ -53,6 +55,11 @@ export function buildWindowFrameMenus(
             : t("hideManuscriptPanel"),
           disabled: !actions.canToggleRight()
         },
+        ...sidebarEntries.map(({ id }) => ({
+          value: id,
+          label: navT(id),
+          checked: actions.sidebar.visibility[id]
+        })),
         {
           value: "appearance",
           label: t("appearanceAndTheme")
@@ -62,6 +69,12 @@ export function buildWindowFrameMenus(
         if (value === "left") actions.toggleLeft();
         if (value === "right" && actions.canToggleRight())
           actions.toggleRight();
+        const entry = sidebarEntries.find(({ id }) => id === value);
+        if (entry)
+          actions.sidebar.setVisible(
+            entry.id,
+            !actions.sidebar.visibility[entry.id]
+          );
         if (value === "appearance") return actions.settings("appearance");
         return undefined;
       }

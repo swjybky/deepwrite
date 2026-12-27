@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDetachedTeamSelection } from "../composables/useDetachedDraft";
 import { wm } from "../i18n/weMedia";
 import { createScopedTranslator } from "../i18n";
 import { mysteryLabels } from "../features/mystery/mysterySharedLabels";
@@ -64,7 +65,7 @@ const emit = defineEmits<{
   authoringReset: [];
 }>();
 
-const selectedTeamId = ref<string | null>(null);
+const selectedTeamId = useDetachedTeamSelection();
 const editorDirty = ref(false);
 const dialogMode = ref<AgentTeamDialogMode | null>(null);
 const dialogTeam = ref<AgentTeamProfile | null>(null);

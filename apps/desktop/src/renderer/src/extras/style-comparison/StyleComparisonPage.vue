@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTransientInputGuard } from "../../composables/useDetachedDraft";
 import { createScopedTranslator, locale } from "../../i18n";
 import { extrasModelChoices } from "../../utils/selectableModelSettings";
 import { computed, ref, watch } from "vue";
@@ -20,6 +21,9 @@ const props = defineProps<{
   preferredModelId: string | null;
 }>();
 const comparison = useStyleComparisonStore();
+useTransientInputGuard(() =>
+  Boolean(comparison.referenceText || comparison.comparisonText)
+);
 const materialsOpen = ref(!comparison.isBusy && !comparison.result);
 function clearWorkspace(): void {
   comparison.resetWorkspace();

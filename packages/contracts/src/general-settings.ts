@@ -45,6 +45,14 @@ export type WorkspacePaneLayout = z.infer<typeof WorkspacePaneLayoutSchema>;
 export const TextViewModeSchema = z.enum(["edit", "preview"]);
 export type TextViewMode = z.infer<typeof TextViewModeSchema>;
 
+export const SidebarVisibilitySchema = z
+  .object({
+    agentTeams: z.boolean().default(true),
+    moreFeatures: z.boolean().default(true)
+  })
+  .strict();
+export type SidebarVisibility = z.infer<typeof SidebarVisibilitySchema>;
+
 export const GeneralSettingsSchema = z
   .object({
     permissionMode: GeneralPermissionModeSchema,
@@ -82,6 +90,7 @@ export const GeneralSettingsSchema = z
     editorToolbar: EditorToolbarSettingsSchema.default(
       createDefaultEditorToolbarSettings
     ),
+    sidebarVisibility: SidebarVisibilitySchema.prefault({}),
     moreFeatures: MoreFeaturesSettingsSchema.default(
       createDefaultMoreFeaturesSettings
     )

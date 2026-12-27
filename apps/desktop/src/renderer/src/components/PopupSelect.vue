@@ -181,7 +181,14 @@ defineExpose({ openMenu, closeMenu, trigger, open });
                     'has-description': Boolean(option.description)
                   }"
                   type="button"
-                  :role="variant === 'menu' ? 'menuitem' : 'option'"
+                  :role="
+                    variant !== 'menu'
+                      ? 'option'
+                      : option.checked === undefined
+                        ? 'menuitem'
+                        : 'menuitemcheckbox'
+                  "
+                  :aria-checked="option.checked"
                   :aria-selected="
                     variant === 'menu' ? undefined : isSelected(option.value)
                   "
@@ -209,7 +216,7 @@ defineExpose({ openMenu, closeMenu, trigger, open });
                     />
                   </span>
                   <AppIcon
-                    v-else-if="isSelected(option.value)"
+                    v-else-if="option.checked ?? isSelected(option.value)"
                     class="popup-select-check"
                     name="check"
                     :size="15"

@@ -130,6 +130,7 @@ export * from "./text-context-menu";
 export { compareVersions } from "./update-version";
 
 export * from "./window-frame";
+export * from "./detached-window";
 
 export * from "./book-identity";
 export * from "./long-material-pack";

@@ -1,4 +1,5 @@
 import { type InjectionKey, type Ref } from "vue";
+import type { SidebarControl } from "./sidebarControl";
 import type { PopupSelectOption } from "../types/popupSelect";
 
 export const WINDOW_FRAME_MENU_IDS = ["file", "view", "help"] as const;
@@ -19,6 +20,7 @@ export type WindowFrameMenuList = [
   WindowFrameMenu<"help">
 ];
 export interface WorkspaceWindowActions {
+  sidebar: SidebarControl;
   busy(): boolean;
   create(): void;
   open(): Promise<void>;

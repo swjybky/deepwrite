@@ -1,4 +1,6 @@
 export default {
+  showHiddenEntries: "Show hidden items",
+  showEntry: 'Show "{name}"',
   author: "Author",
   a: "A",
   updateFailedTryAgainLater: "Update failed. Try again later.",

@@ -1,4 +1,6 @@
+import sidebar from "../../localization/sidebar-zh-CN";
 export default {
+  ...sidebar,
   insert: "插入",
   insertImage: "图片…",
   pickBookImages: "选择要插入的图片",

@@ -1,4 +1,6 @@
 export default {
+  showHiddenEntries: "显示隐藏入口",
+  showEntry: "显示「{name}」",
   author: "作者",
   a: "作",
   updateFailedTryAgainLater: "更新操作失败，请稍后重试",

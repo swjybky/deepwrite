@@ -255,7 +255,7 @@ export async function i18nSmokeInRenderer(
     }
     layout();
   }
-  await settingsCategory("More features");
+  await settingsCategory("Sidebar and more features");
   const featureSettings = await until(
     () => select(".more-features-settings"),
     "feature visibility settings"

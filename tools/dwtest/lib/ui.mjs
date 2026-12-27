@@ -16,7 +16,7 @@ const notRunning = (message, details) =>
   });
 
 /** Closing a connectOverCDP browser only disconnects; the app keeps running. */
-async function connect(layout, timeoutMs) {
+async function connect(layout, timeoutMs, windowKey) {
   const state = await readState(layout);
   if (!state?.cdpPort || !isAlive(state.launcherPid)) {
     throw notRunning("测试实例没在运行。");
@@ -37,7 +37,13 @@ async function connect(layout, timeoutMs) {
   const page = browser
     .contexts()
     .flatMap((context) => context.pages())
-    .find((candidate) => !candidate.url().startsWith("devtools://"));
+    .find((candidate) => {
+      const url = new URL(candidate.url());
+      return (
+        ["file:", "http:", "https:"].includes(url.protocol) &&
+        (url.searchParams.get("key") ?? "main") === windowKey
+      );
+    });
   if (!page) {
     await browser.close();
     throw notRunning("调试端口上没有应用窗口。");
@@ -157,14 +163,17 @@ async function evaluateInMain(inspectPort, expression, timeoutMs) {
   }
 }
 
-const VISIBLE_WINDOW = `require("electron").BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.isVisible())`;
+function nativeWindow(windowKey) {
+  return `require("electron").BrowserWindow.getAllWindows().find(w => !w.isDestroyed() &&
+    (new URL(w.webContents.getURL()).searchParams.get("key") ?? "main") === ${JSON.stringify(windowKey)})`;
+}
 
 /** Main's capturePage works even when macOS stopped painting the window. */
-async function captureInMain(inspectPort, timeoutMs) {
+async function captureInMain(inspectPort, timeoutMs, windowKey) {
   const value = await evaluateInMain(
     inspectPort,
     `(async () => {
-      const win = ${VISIBLE_WINDOW};
+      const win = ${nativeWindow(windowKey)};
       if (!win) throw new Error("no visible window");
       const image = await win.webContents.capturePage(undefined, { stayHidden: true });
       return image.toPNG().toString("base64");
@@ -211,10 +220,14 @@ export function resolveBackupDialogPaths(
 
 export async function runUi(layout, command, options) {
   const timeoutMs = Number(options.timeout ?? 15_000);
-  const { browser, page, state } = await connect(layout, timeoutMs);
+  const windowKey = options.window ?? "main";
+  const { browser, page, state } = await connect(layout, timeoutMs, windowKey);
   try {
     const target = describeTarget(options);
     switch (command) {
+      case "hover":
+        await requireLocator(page, options).hover();
+        return { hovered: target };
       case "click":
         await requireLocator(page, options).click();
         return { clicked: target };
@@ -295,7 +308,7 @@ export async function runUi(layout, command, options) {
         const locator = locate(page, options);
         const image = locator
           ? await locator.first().screenshot()
-          : ((await captureInMain(state.inspectPort, timeoutMs)) ??
+          : ((await captureInMain(state.inspectPort, timeoutMs, windowKey)) ??
             (await page.screenshot()));
         return { path: await save(layout, options.out, image) };
       }
@@ -316,7 +329,7 @@ export async function runUi(layout, command, options) {
         const size = await evaluateInMain(
           state.inspectPort,
           `(() => {
-            const win = ${VISIBLE_WINDOW};
+            const win = ${nativeWindow(windowKey)};
             if (!win) return null;
             if (win.isMaximized()) win.unmaximize();
             // Small screens lower the minimum below 1120; emulate that.
@@ -335,10 +348,16 @@ export async function runUi(layout, command, options) {
       }
       case "native-window": {
         const action = options._[0] ?? "state";
-        if (!["state", "close"].includes(action)) {
+        const x = Number(options.x),
+          y = Number(options.y);
+        if (
+          !["state", "close", "move"].includes(action) ||
+          (action === "move" &&
+            (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)))
+        ) {
           throw new CliError(
             "cli.invalid_args",
-            "native-window 只支持 state 或 close。"
+            "native-window 支持 state、close 或 move --x X --y Y。"
           );
         }
         const result = await evaluateInMain(
@@ -348,9 +367,11 @@ export async function runUi(layout, command, options) {
             if (process.env.DEEPWRITE_TEST_ENV !== "1" ||
                 process.env.DEEPWRITE_DEV_USER_DATA !== ${JSON.stringify(layout.profile)})
               return null;
-            const win = BrowserWindow.getAllWindows().find(w => !w.isDestroyed());
+            const win = ${nativeWindow(windowKey)};
             if (!win) return null;
-            const state = { pid: process.pid, id: win.id, visible: win.isVisible(),
+            if (${JSON.stringify(action)}==="move") win.setPosition(${x},${y});
+            const state = { bounds:win.getBounds(), alwaysOnTop:win.isAlwaysOnTop(), focused:win.isFocused(),
+              parent:win.getParentWindow()?.id??null, count:BrowserWindow.getAllWindows().length, pid: process.pid, id: win.id, visible: win.isVisible(),
               minimized: win.isMinimized(),
               quitRole: Menu.getApplicationMenu()?.items.some(item =>
                 item.submenu?.items.some(child => child.role === "quit")) ?? false };

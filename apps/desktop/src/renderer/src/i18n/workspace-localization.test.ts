@@ -65,6 +65,11 @@ describe("workspace interface localization", () => {
   it("keeps menu actions identified independently of translated labels", () => {
     const create = vi.fn();
     const actions = {
+      sidebar: {
+        visibility: { agentTeams: false, moreFeatures: true },
+        setVisible: vi.fn(),
+        restoreDefaults: vi.fn()
+      },
       busy: () => false,
       create,
       open: async () => {},
@@ -92,6 +97,22 @@ describe("workspace interface localization", () => {
       "view",
       "help"
     ]);
+    expect(menus.value[1].options).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          value: "agentTeams",
+          label: "Agent teams",
+          checked: false
+        }),
+        expect.objectContaining({
+          value: "moreFeatures",
+          label: "More features",
+          checked: true
+        })
+      ])
+    );
+    menus.value[1].run("agentTeams");
+    expect(actions.sidebar.setVisible).toHaveBeenCalledWith("agentTeams", true);
     menus.value[0]?.run("create");
     expect(create).toHaveBeenCalledOnce();
   });

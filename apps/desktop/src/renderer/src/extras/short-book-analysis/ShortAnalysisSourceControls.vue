@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTransientInputGuard } from "../../composables/useDetachedDraft";
 import { uiConfirm } from "../../ui-confirm";
 import { getErrorDetail } from "../../i18n/errors";
 import { createScopedTranslator, locale } from "../../i18n";
@@ -18,6 +19,7 @@ const c = props.controller;
 const pasteOpen = ref(false);
 const pasteTitle = ref("");
 const pasteText = ref("");
+useTransientInputGuard(() => Boolean(pasteTitle.value || pasteText.value));
 const historyId = ref("");
 const disabled = computed(() => c.isBusy.value || c.loading.value);
 watch(

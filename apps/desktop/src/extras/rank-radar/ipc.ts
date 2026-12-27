@@ -8,12 +8,14 @@ import type { RankRadarService } from "./service";
 
 export function registerRankRadarIpc(
   getService: () => RankRadarService | undefined,
-  getMainWindow: () => BrowserWindow | null | undefined
+  getMainWindow: (
+    event: Electron.IpcMainInvokeEvent
+  ) => BrowserWindow | null | undefined
 ): void {
   ipcMain.handle(
     RANK_RADAR_IPC_CHANNEL,
     async (event, rawRequest: unknown): Promise<unknown> => {
-      const mainWindow = getMainWindow();
+      const mainWindow = getMainWindow(event);
       if (
         !mainWindow ||
         mainWindow.isDestroyed() ||

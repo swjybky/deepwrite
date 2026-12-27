@@ -297,6 +297,7 @@ describe("GeneralSettingsStore", () => {
         defaultTextViewMode: "edit",
         bodyTextFormats: createDefaultGeneralSettings().bodyTextFormats,
         editorToolbar: createDefaultGeneralSettings().editorToolbar,
+        sidebarVisibility: { agentTeams: true, moreFeatures: true },
         moreFeatures: createDefaultGeneralSettings().moreFeatures
       }
     });
@@ -339,7 +340,11 @@ describe("GeneralSettingsStore", () => {
 
   it("preserves existing preferences when adding more features defaults and persists visibility and order across restart", async () => {
     const { root, store } = await createStore();
-    const { moreFeatures: _, ...legacy } = createDefaultGeneralSettings();
+    const {
+      moreFeatures: _,
+      sidebarVisibility: __,
+      ...legacy
+    } = createDefaultGeneralSettings();
     await mkdir(join(root, "config"));
     await writeFile(
       store.settingsPath,
@@ -355,10 +360,12 @@ describe("GeneralSettingsStore", () => {
     expect(loaded.settings).toMatchObject({
       autoSave: false,
       language: "en-US",
+      sidebarVisibility: { agentTeams: true, moreFeatures: true },
       moreFeatures: createDefaultGeneralSettings().moreFeatures
     });
     const updated = {
       ...loaded.settings,
+      sidebarVisibility: { agentTeams: false, moreFeatures: false },
       moreFeatures: [...loaded.settings.moreFeatures]
         .reverse()
         .map((entry) => ({ ...entry, visible: entry.id !== "chat-assistant" }))

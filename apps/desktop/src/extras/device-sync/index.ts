@@ -485,12 +485,14 @@ function syncedResource(key: string): ExternalControlResourceChange | null {
 
 export function registerDeviceSyncIpc(
   service: () => DeviceSyncService | undefined,
-  window: () => BrowserWindow | null | undefined,
+  window: (
+    event: Electron.IpcMainInvokeEvent
+  ) => BrowserWindow | null | undefined,
   busy: () => boolean
 ): void {
   ipcMain.handle(DEVICE_SYNC_IPC_CHANNEL, async (event, raw: unknown) => {
     try {
-      const main = window();
+      const main = window(event);
       if (!main || main.isDestroyed() || event.sender !== main.webContents)
         throw new Error("无效的同步请求来源。");
       const parsed = DeviceSyncRequestEnvelopeSchema.safeParse(raw);

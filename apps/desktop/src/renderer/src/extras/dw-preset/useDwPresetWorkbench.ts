@@ -1,3 +1,4 @@
+import { useDetachedDraft } from "../../composables/useDetachedDraft";
 import {
   DW_PRESET_ERROR_CODES,
   type DwPreset,
@@ -317,6 +318,11 @@ export function useDwPresetWorkbench() {
     })
   );
 
+  useDetachedDraft({
+    dirty: () => dirty.value,
+    saving: () => saving.value,
+    save
+  });
   void refresh();
 
   return {

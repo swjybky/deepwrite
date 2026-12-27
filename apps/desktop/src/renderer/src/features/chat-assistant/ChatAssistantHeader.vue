@@ -12,6 +12,7 @@ const t = createScopedTranslator("extras.chatAssistant");
 
 defineProps<{
   title: string;
+  detached?: boolean;
   activeContextKey: string;
   contextOptions: PopupSelectOption[];
   contextDisabled: boolean;
@@ -76,6 +77,7 @@ const emit = defineEmits<{
       </button>
       <button
         type="button"
+        v-if="!detached"
         :aria-label="t('minimizeAssistant')"
         @click="emit('minimize')"
       >

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTransientInputGuard } from "../../composables/useDetachedDraft";
 import { formatError } from "../../i18n/errors";
 import { createScopedTranslator, locale } from "../../i18n";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
@@ -30,6 +31,9 @@ const emit = defineEmits<{
   openEntry: [entry: { libraryId: string; entryId: string }];
 }>();
 const c = props.controller;
+useTransientInputGuard(() =>
+  Boolean(c.beforeText.value || c.afterText.value || c.overallReason.value)
+);
 const materialsOpen = ref(!c.isBusy.value && !c.result.value);
 const analysisPage = ref<InstanceType<typeof AnalysisPageShell> | null>(null);
 const resultAnchor = ref<HTMLElement | null>(null);

@@ -1,4 +1,6 @@
+import sidebar from "../../localization/sidebar-en-US";
 export default {
+  ...sidebar,
   insert: "Insert",
   insertImage: "Image…",
   pickBookImages: "Choose images to insert",

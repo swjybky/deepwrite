@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDetachedDraft } from "../../composables/useDetachedDraft";
 import { decompositionT } from "./messages";
 import { nextTick, ref, useId, watch } from "vue";
 import { createId } from "@deepwrite/shared";
@@ -77,6 +78,11 @@ async function save(): Promise<void> {
     saving.value = false;
   }
 }
+useDetachedDraft({
+  dirty: () => props.open && dirty.value,
+  saving: () => props.open && (saving.value || resetting.value),
+  save
+});
 </script>
 <template>
   <PresetManagerShell
