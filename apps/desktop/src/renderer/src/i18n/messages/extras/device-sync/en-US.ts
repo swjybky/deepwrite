@@ -68,7 +68,6 @@ export default {
   problemCloudDamaged: "The cloud copy is incomplete",
   problemCloudNewer:
     "The cloud copy comes from a newer version. Update the app first.",
-  problemCloudUnreachable: "Couldn't read it from the cloud this time",
   problemLibraryUnavailable: "A library it uses isn't synced yet",
   problemNameTaken:
     "This device has another one with the same name. Rename it first.",

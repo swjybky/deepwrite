@@ -67,7 +67,6 @@ export default {
   problemLocalUnreadable: "本机的文件夹找不到或读不了",
   problemCloudDamaged: "云端这一份不完整",
   problemCloudNewer: "云端这一份来自更新的版本，请先更新应用",
-  problemCloudUnreachable: "这次没能从云端读到它",
   problemLibraryUnavailable: "它用到的资料库还没同步好",
   problemNameTaken: "本机有另一份同名的，请先改个名字",
   problemDeviceUnreadable: "它的同步记录读不了，其他设备不受影响",

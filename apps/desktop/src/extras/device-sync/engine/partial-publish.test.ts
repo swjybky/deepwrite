@@ -1,3 +1,4 @@
+import { SyncTransportError, type SyncItem } from "@deepwrite/contracts";
 import { expect, test } from "vitest";
 import { MemoryDav, connect, device, item } from "./sync-test-support";
 
@@ -37,26 +38,54 @@ test("works uploaded before the drive stopped answering reach the other device",
   );
 });
 
-test("a deletion is not registered while works in the cloud may still point to it", async () => {
+test("a deleted library stays registered until no work in the cloud points to it", async () => {
+  const library: SyncItem = {
+    id: "skill_example",
+    kind: "skill-library",
+    title: "测试技能库",
+    files: { "deepwrite.json": JSON.stringify({ id: "skill_example" }) }
+  };
+  const reader = item("引用技能库", "book_reader");
+  reader.files["deepwrite.json"] = JSON.stringify({
+    id: "book_reader",
+    linkedSkillIdsByKind: { general: [library.id] }
+  });
   const dav = new MemoryDav();
-  const pc = device("pc", dav, works(1));
+  const pc = device("pc", dav, [library, reader]);
   const phone = device("phone", dav);
   await connect(phone, await connect(pc));
   await pc.service.run({ kind: "sync" });
   await phone.service.run({ kind: "sync" });
-  pc.workspace.delete("book:book_0");
-  for (const work of works(45).slice(1))
-    pc.workspace.set(`book:${work.id}`, work);
+  pc.workspace.delete("skill-library:skill_example");
+  for (const work of works(45)) pc.workspace.set(`book:${work.id}`, work);
   dropAfter(dav, 30);
   await expect(pc.service.run({ kind: "sync" })).rejects.toThrow(DROPPED);
   dav.beforePut = null;
-  await phone.service.run({ kind: "sync" });
-  expect(phone.workspace.has("book:book_0")).toBe(true);
-  expect(phone.workspace.size).toBeGreaterThanOrEqual(20);
+  const interrupted = await phone.service.run({ kind: "sync" });
+  expect(interrupted.problems).toEqual([]);
+  expect(phone.workspace.size).toBeGreaterThan(15);
   await pc.service.run({ kind: "sync" });
+  const finished = await phone.service.run({ kind: "sync" });
+  expect(finished.problems.map(({ key, reason }) => [key, reason])).toEqual([
+    ["skill-library:skill_example", "deleted-in-cloud"]
+  ]);
+});
+
+test("a run stops once several works in a row get no answer, and keeps what it has", async () => {
+  const dav = new MemoryDav();
+  const pc = device("pc", dav, works(45));
+  const phone = device("phone", dav);
+  await connect(phone, await connect(pc));
+  let refused = 0;
+  dav.beforePut = async (path) => {
+    if (!path.includes("/objects/") || dav.puts.length < 12) return;
+    refused++;
+    throw new SyncTransportError(DROPPED, true);
+  };
+  await expect(pc.service.run({ kind: "sync" })).rejects.toThrow(DROPPED);
+  expect(refused).toBe(3);
   await phone.service.run({ kind: "sync" });
-  expect(phone.workspace.has("book:book_0")).toBe(false);
-  expect(phone.workspace.size).toBe(44);
+  expect(phone.workspace.size).toBeGreaterThan(5);
 });
 
 test("a work whose upload was cut off names the connection as the reason", async () => {

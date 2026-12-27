@@ -81,7 +81,8 @@ export const TEXT_CONTEXT_MENU_COMMAND_CHANNEL =
   "deepwrite:text-context-menu:command";
 export const VOICE_TTS_EVENT_CHANNEL = "deepwrite:voice-tts:event" as const;
 
-export function syncErrorMessage(error: unknown): string {
+/** A message this app wrote itself; anything else may carry server responses or addresses. */
+export function knownSyncErrorMessage(error: unknown): string | null {
   const message = error instanceof Error ? error.message : "";
   const allowed = [
     "这个同步方式需要重新连接，请重新填写连接信息。",
@@ -103,6 +104,9 @@ export function syncErrorMessage(error: unknown): string {
     "网盘重定向地址不安全，请填写服务商提供的 HTTPS WebDAV 直连地址。",
     "网盘重定向次数过多，请检查服务器地址。",
     "网盘读写验证失败。",
+    "网盘暂时拒绝了请求（503），可能是请求太多，请过半小时再同步。",
+    "上传内容读回校验失败。",
+    "同步提交读回校验失败。",
     "同步已取消。",
     "请填写有效的 HTTPS 地址、账号和同步目录。",
     "请先连接网盘。",
@@ -161,5 +165,11 @@ export function syncErrorMessage(error: unknown): string {
       message
     )
     ? message
-    : "同步未完成，请检查连接、作品保存状态后重试。";
+    : null;
+}
+export function syncErrorMessage(error: unknown): string {
+  return (
+    knownSyncErrorMessage(error) ??
+    "同步未完成，请检查连接、作品保存状态后重试。"
+  );
 }

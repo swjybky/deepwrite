@@ -1,4 +1,9 @@
-export class WebDavError extends Error {}
+import { SyncTransportError } from "@deepwrite/contracts";
+
+export class WebDavError extends SyncTransportError {}
+
+/** Statuses that ask to come back later instead of refusing the request itself. */
+export const BUSY_STATUSES: readonly number[] = [429, 502, 503, 504];
 
 export function davError(status: number): Error {
   const messages: Record<number, string> = {
@@ -7,10 +12,12 @@ export function davError(status: number): Error {
     405: "服务器不支持所需的 WebDAV 操作。",
     413: "文件超过网盘允许的大小。",
     429: "网盘请求过于频繁，请稍后重试。",
+    503: "网盘暂时拒绝了请求（503），可能是请求太多，请过半小时再同步。",
     507: "网盘空间不足，请清理后重试。"
   };
   return new WebDavError(
-    messages[status] ?? `网盘请求失败（${status}），请稍后重试。`
+    messages[status] ?? `网盘请求失败（${status}），请稍后重试。`,
+    BUSY_STATUSES.includes(status)
   );
 }
 
@@ -22,6 +29,9 @@ export function davNetworkError(error: unknown): Error {
     detail += ` ${error.message} ${Reflect.get(error, "code") ?? ""}`;
     error = error.cause;
   }
+  // A certificate or proxy problem does not pass by waiting.
+  const lasting =
+    /ERR_CERT_|ERR_SSL_|CERT_|SELF_SIGNED|UNABLE_TO_VERIFY_LEAF_SIGNATURE|ERR_PROXY_|ERR_NO_SUPPORTED_PROXIES|ERR_TUNNEL_/;
   const reasons: [RegExp, string][] = [
     [
       /ERR_NAME_NOT_RESOLVED|ENOTFOUND|EAI_AGAIN/,
@@ -46,6 +56,7 @@ export function davNetworkError(error: unknown): Error {
   ];
   return new WebDavError(
     reasons.find(([pattern]) => pattern.test(detail))?.[1] ??
-      "无法连接网盘，请检查网络和服务器地址。"
+      "无法连接网盘，请检查网络和服务器地址。",
+    !lasting.test(detail)
   );
 }

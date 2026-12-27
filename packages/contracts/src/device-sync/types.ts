@@ -209,11 +209,17 @@ export interface SyncRemotePort {
     known?: ReadonlyMap<string, SyncFileRef>
   ): Promise<Map<string, SyncFileRef>>;
   publish(commit: SyncCommit, previous?: SyncCommit): Promise<string>;
+  /** Whether a run may publish what it has so far, so that being cut off costs little. */
+  readonly publishesPartially?: boolean;
   shouldForcePublish?(): boolean;
   /** Keeps local file contents at hand for remotes that publish without a remote pack store. */
   retainContents?(items: Iterable<SyncItem | null>): Promise<void>;
   /** Called when the previous commit is reused instead of publishing an identical one. */
   adoptPublished?(commit: SyncCommit): void;
+}
+export interface SyncTransportOptions {
+  /** Wait out rate limits and dropped connections; for runs that lose work when they stop. */
+  patient?: boolean | undefined;
 }
 export interface SyncTransport {
   get(path: string, signal?: AbortSignal): Promise<string | null>;
@@ -270,7 +276,11 @@ export interface SyncServiceOptions {
   credentials: SyncCredentialStore;
   workspace: SyncWorkspacePort;
   runtime: SyncRuntime;
-  transport(config: WebdavSyncConfig, password: string): SyncTransport;
+  transport(
+    config: WebdavSyncConfig,
+    password: string,
+    options?: SyncTransportOptions
+  ): SyncTransport;
   remote?(
     config: SyncConfig,
     credential: string,

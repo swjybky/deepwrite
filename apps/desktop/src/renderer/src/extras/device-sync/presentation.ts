@@ -149,14 +149,13 @@ export function syncProblemText(
       return t("problemCloudDamaged");
     case "cloud-newer":
       return t("problemCloudNewer");
-    case "cloud-unreachable":
-      return t("problemCloudUnreachable");
     case "library-unavailable":
       return t("problemLibraryUnavailable");
     case "name-taken":
       return t("problemNameTaken");
     case "device-unreadable":
       return t("problemDeviceUnreadable");
+    case "cloud-unreachable":
     case "failed": {
       const issue = status.issues.find((entry) => entry.key === problem.key);
       return issue ? syncIssueText(issue) : t("problemFailed");

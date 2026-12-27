@@ -22,6 +22,7 @@ import { SyncContentStore, checkedRemoteItem } from "./content-store";
 import { syncWorkCheckpoint } from "./work-scheduler";
 
 export class SyncRemote implements SyncRemotePort {
+  readonly publishesPartially = true;
   private fileProgress:
     ((completed: number, total: number) => void) | undefined;
   setFileProgress(listener: (completed: number, total: number) => void): void {

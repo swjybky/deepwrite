@@ -15,6 +15,7 @@ import {
   stableSyncJson,
   type LoadedSyncDevice,
   type SyncMetadata,
+  type SyncCommit,
   type SyncIssue,
   type SyncRevision,
   type SyncServiceOptions
@@ -108,6 +109,60 @@ export async function publishSync(
       lastSuccessAt: options.runtime.now()
     })
   );
+}
+/**
+ * Publishes the items a run has finished so far and remembers them here as well, so that a run cut off later
+ * neither hides them from other devices nor meets its own uploads as someone else's changes.
+ */
+export async function publishFinished(
+  options: SyncServiceOptions,
+  remote: SyncRemotePort,
+  metadata: SyncMetadata,
+  spaceId: string,
+  /** What this device published before the run. */
+  published: NonNullable<SyncMetadata["published"]>["items"],
+  accepted: SyncMetadata["baselines"]
+): Promise<SyncMetadata> {
+  const { deviceId } = metadata;
+  const previous = metadata.devices.find(
+    (entry) => entry.commit.deviceId === deviceId
+  )?.commit;
+  // Teams have an index of their own, and a deleted library may still be referenced until the run ends.
+  const finished = Object.fromEntries(
+    Object.entries(accepted).filter(
+      ([key, { revision }]) => !isAgentSyncKey(key) && revision.files
+    )
+  );
+  // What other devices still wait to hear about is only known once the run ends.
+  const receipts = { ...metadata.published?.receipts };
+  delete receipts[AGENT_INDEX];
+  const commit: SyncCommit = {
+    schemaVersion: 1,
+    spaceId,
+    deviceId,
+    deviceName: metadata.config?.deviceName ?? "设备",
+    sequence:
+      Math.max(metadata.published?.sequence ?? 0, previous?.sequence ?? 0) + 1,
+    createdAt: options.runtime.now(),
+    items: {
+      ...published,
+      ...Object.fromEntries(
+        Object.entries(finished).map(([key, { revision }]) => [key, revision])
+      )
+    },
+    receipts
+  };
+  const hash = await remote.publish(commit, previous);
+  const next = {
+    ...withSyncBaselines(metadata, finished),
+    published: commit,
+    devices: [
+      ...metadata.devices.filter((entry) => entry.commit.deviceId !== deviceId),
+      { hash, commit }
+    ]
+  };
+  await options.metadata.write(compactSyncMetadata(next));
+  return next;
 }
 export function withSyncBaselines(
   metadata: SyncMetadata,
