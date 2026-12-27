@@ -604,6 +604,57 @@ describe("DeepWrite Pi runtime adapter: provider-model-routing", () => {
     });
   });
 
+  it.each([
+    ["kimi-coding", "k3.2-flash"],
+    ["moonshot", "kimi-k3.2-flash"],
+    ["moonshotai-cn", "kimi-k3.2-flash"],
+    ["custom", "kimi3.2-flash"],
+    ["custom", "gateway-kimi-k3.2-flash"]
+  ])(
+    "uses K3.2 Flash instead of the K3 prefix for %s/%s",
+    async (provider, modelId) => {
+      const config: AgentProviderRuntimeConfig = {
+        id: "kimi-flash",
+        label: "Kimi K3.2 Flash",
+        provider,
+        modelId,
+        api: "openai-completions",
+        baseUrl: "https://gateway.example.test/v1",
+        reasoning: true,
+        defaultThinkingLevel: "high",
+        thinkingLevelOptions: ["low", "high", "max"],
+        temperatureOptions: [0.1, 0.7, 1],
+        apiKey: "test-only"
+      };
+      expect(buildProviderRuntime(config).model).toMatchObject({
+        id: modelId,
+        provider,
+        baseUrl: config.baseUrl,
+        contextWindow: 1_048_576,
+        input: ["text", "image"],
+        cost: { input: 0, output: 0 },
+        compat: {
+          requiresReasoningContentOnAssistantMessages: true,
+          supportsStrictMode: false
+        }
+      });
+      const payload = await captureThinkingPayload(config, "max");
+      expect(payload).toMatchObject({
+        model: modelId,
+        messages: [
+          expect.objectContaining({ role: "system" }),
+          expect.objectContaining({ role: "user" })
+        ],
+        max_tokens: expect.any(Number),
+        reasoning_effort: "max"
+      });
+      expect(payload).not.toHaveProperty("store");
+      const off = await captureDisabledThinkingPayload(config);
+      expect(off).not.toHaveProperty("reasoning_effort");
+      expect(off).not.toHaveProperty("temperature");
+    }
+  );
+
   it("uses the production DeepSeek V4 Flash metadata for the 0731 gateway route", () => {
     const config: AgentProviderRuntimeConfig = {
       id: "deepwrite-deepseek-v4-flash-0731",

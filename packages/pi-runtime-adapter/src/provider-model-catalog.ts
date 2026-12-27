@@ -1,6 +1,7 @@
 import type { AgentProviderRuntimeConfig } from "@deepwrite/contracts";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
+  getBuiltinModel,
   getBuiltinModels,
   getBuiltinProviders
 } from "@earendil-works/pi-ai/providers/all";
@@ -19,7 +20,7 @@ export function findProviderModel(
   const official = findSiteOfficialRuntimeModel(config);
   if (official) return official;
   const local = findDeepWriteRuntimeModel(config.modelId);
-  // Argon keeps DeepWrite's streaming cap; GPT-5 Chat must not match the reasoning GPT-5 prefix.
+  // Argon keeps DeepWrite's streaming cap; GPT-5 Chat must not match the reasoning chat-latest suffix.
   if (local?.id === "gemini-4-argon" || local?.id === "gpt-5-chat-latest") {
     return local;
   }
@@ -31,7 +32,27 @@ export function findProviderModel(
       getBuiltinModels(provider),
       config.modelId
     ) as Model<Api> | undefined;
+    // A K3 prefix match can supply Moonshot's regional URL, but not another protocol's endpoint.
+    if (model?.id === "kimi-k3" && local?.id === "kimi-k3.2-flash") {
+      return model.api === local.api
+        ? { ...local, baseUrl: model.baseUrl }
+        : local;
+    }
     if (model) return model;
+    // Pi 1.12 dropped GPT-5. Its limits match GPT-5.1, but thinking cannot be disabled.
+    if (provider === "openai" && config.modelId.toLowerCase() === "gpt-5") {
+      const source = getBuiltinModel("openai", "gpt-5.1");
+      return {
+        ...source,
+        id: "gpt-5",
+        name: "GPT-5",
+        thinkingLevelMap: {
+          ...source.thinkingLevelMap,
+          off: null,
+          minimal: "minimal"
+        }
+      };
+    }
   }
   const fallback =
     findVolcengineRuntimeModel(config) ??

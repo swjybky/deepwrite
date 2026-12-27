@@ -110,6 +110,10 @@ export const SITE_OFFICIAL_MODEL_ROUTES: readonly SiteOfficialModelRoute[] = [
     completionsProfile: "openai"
   },
   {
+    id: "kimi-k3.2-flash",
+    api: "openai-responses"
+  },
+  {
     id: "MiniMax-M3",
     api: "openai-completions",
     metadataProvider: "minimax",
@@ -179,7 +183,9 @@ export function findSiteOfficialRuntimeModel(
       ? completionsCompat(route, source)
       : source?.api === route.api
         ? source.compat
-        : undefined;
+        : route.api === "openai-responses"
+          ? { supportsDeveloperRole: false }
+          : undefined;
   return {
     id: route.id,
     name: route.id,

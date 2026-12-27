@@ -31,6 +31,7 @@ const routes: Array<[string, ModelApi]> = [
   ["gpt-6-astra-max", "openai-completions"],
   ["gpt-6.1-sol", "openai-completions"],
   ["gpt-6.1-sol-max", "openai-completions"],
+  ["kimi-k3.2-flash", "openai-responses"],
   ["MiniMax-M3", "openai-completions"],
   ["qwen3.8-flash", "openai-completions"]
 ];
@@ -137,6 +138,20 @@ describe("dedicated official-site runtime model catalog", () => {
         });
         expect(payload).not.toHaveProperty("store");
         expect(payload).not.toHaveProperty("input");
+      } else if (api === "openai-responses") {
+        expect(payload).toMatchObject({
+          model: config.requestModelId,
+          input: [
+            expect.objectContaining({ role: "system" }),
+            expect.objectContaining({ role: "user" })
+          ],
+          reasoning: { effort: "high" },
+          tools: [
+            { type: "function", name: "read", parameters: { type: "object" } }
+          ]
+        });
+        expect(payload).not.toHaveProperty("messages");
+        expect(payload).not.toHaveProperty("reasoning_effort");
       } else if (api === "google-generative-ai") {
         expect(payload).toMatchObject({
           contents: [{ role: "user" }],
@@ -226,6 +241,37 @@ describe("dedicated official-site runtime model catalog", () => {
       );
     }
   );
+
+  it("uses K3.2 Flash capabilities without leaking Kimi Coding's endpoint or Completions flags", async () => {
+    const config = {
+      ...configFor("kimi-k3.2-flash", "openai-responses"),
+      contextWindow: undefined,
+      maxTokens: undefined
+    };
+    const { model } = buildProviderRuntime(config);
+    expect(model).toMatchObject({
+      id: config.requestModelId,
+      baseUrl: config.baseUrl,
+      input: ["text", "image"],
+      contextWindow: 1_048_576,
+      thinkingLevelMap: {
+        off: null,
+        low: "low",
+        medium: null,
+        high: "high",
+        max: "max"
+      }
+    });
+    expect(model.compat).not.toHaveProperty("maxTokensField");
+    expect(model.compat).not.toHaveProperty("thinkingFormat");
+    expect(await payloadFor(config, "xhigh")).toHaveProperty(
+      "reasoning.effort",
+      "max"
+    );
+    expect(() => buildProviderRuntime({ ...config, baseUrl: "" })).toThrow(
+      "请填写 API 地址"
+    );
+  });
 
   it("uses OpenAI effort controls for the site's Qwen route", async () => {
     const payload = await payloadFor(
