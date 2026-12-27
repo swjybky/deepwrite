@@ -186,6 +186,7 @@ export default {
     mimoOpenPlatform: "MiMo · 开放平台",
     alibabaQwenTokenPlan: "阿里千问 · Token Plan",
     alibabaQwenOpenPlatform: "阿里千问 · 开放平台",
+    officialSite: "官方小站 · DeepSeek",
     deepseekOpenPlatform: "DeepSeek · 开放平台"
   },
   builtinSubagentSettings: {
@@ -217,6 +218,7 @@ export default {
       "麦克风暂时无法使用，请检查设备是否已断开或被其他应用占用。",
     speechRecognitionFailedPleaseTryAgain: "语音识别失败，请重试。",
     voiceInputIsOnlyAvailableInTheDesktopApp: "语音输入仅支持桌面客户端。",
+    missingSiteKey: "请先在“设置 → 官方小站”中保存 Key。",
     saveTheSelectedProviderSApiKeyInSettings:
       "请先在“设置 → 语音模型配置”中保存所选服务的 API Key。",
     theMicrophoneDisconnectedThisRecordingWasCanceled:

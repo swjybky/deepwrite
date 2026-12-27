@@ -24,10 +24,15 @@ export const deepSeekWebFetch: WebFetchCapability = {
   async page(request, context) {
     if (request.url.length > WEB_SEARCH_PROVIDERS.deepseek.fetchUrlMaxChars)
       throw new WebSearchProviderError("bad_request", false);
-    const body = await requestJson(FETCH_PATH, { url: request.url }, context, {
-      limitBytes: RESPONSE_LIMIT_BYTES,
-      statusFailure: fetchFailure
-    });
+    const body = await requestJson(
+      context.site ? "/fetch" : FETCH_PATH,
+      { url: request.url },
+      context,
+      {
+        limitBytes: RESPONSE_LIMIT_BYTES,
+        statusFailure: fetchFailure
+      }
+    );
     if (!isRecord(body) || typeof body.content !== "string")
       throw new WebSearchProviderError("invalid_response", false);
     const content = body.content.trim();

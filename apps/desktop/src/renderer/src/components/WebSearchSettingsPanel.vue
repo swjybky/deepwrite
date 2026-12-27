@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from "vue";
 import { WEB_SEARCH_PROVIDER_IDS } from "@deepwrite/contracts/renderer";
+import { useSiteTools } from "../composables/useSiteTools";
 import AgentTeamSwitch from "./AgentTeamSwitch.vue";
 import PopupSelect from "./PopupSelect.vue";
 import WebSearchKeyImportDialog from "./WebSearchKeyImportDialog.vue";
@@ -12,10 +13,43 @@ import { createScopedTranslator } from "../i18n";
 
 const t = createScopedTranslator("components.webSearchSettings");
 const c = useWebSearchSettings();
-const { settings, draft, loaded, importRequest } = c;
+const { settings, draft, loaded, importRequest, isSite } = c;
+const { catalog, confirmSiteTool, siteToolPrice, refreshCatalog } =
+  useSiteTools();
+const siteAvailable = computed(() =>
+  ["search", "fetch"].every((id) =>
+    catalog.value?.tools.some((tool) => tool.id === id && tool.available)
+  )
+);
+const needsConfirmation = computed(
+  () =>
+    isSite.value &&
+    siteAvailable.value &&
+    catalog.value?.version !== settings.value?.sitePriceVersion
+);
+
+const statusText = computed(() => {
+  if (isSite.value && !siteAvailable.value) return t("siteUnavailable");
+  return needsConfirmation.value ? t("sitePriceChanged") : c.statusText.value;
+});
+
+async function testSearch() {
+  await c.test();
+  if (isSite.value) void refreshCatalog();
+}
+
+async function selectProvider(value: unknown) {
+  const id = WEB_SEARCH_PROVIDER_IDS.find((id) => id === value);
+  if (!id) return;
+  const version =
+    id === "official-site" ? await confirmSiteTool("web") : undefined;
+  await c.selectProvider(id, version);
+}
 
 const providerOptions = computed(() =>
-  WEB_SEARCH_PROVIDER_IDS.map((id) => ({
+  WEB_SEARCH_PROVIDER_IDS.filter(
+    (id) => id !== "official-site" || catalog.value || isSite.value
+  ).map((id) => ({
     value: id,
     label: webSearchProviderLabel(id)
   }))
@@ -46,7 +80,7 @@ onMounted(() => void c.load());
       <div class="settings-item web-search-row">
         <span class="settings-item-text">
           <strong>{{ t("enable") }}</strong>
-          <small aria-live="polite">{{ c.statusText.value }}</small>
+          <small aria-live="polite">{{ statusText }}</small>
         </span>
         <AgentTeamSwitch
           :model-value="settings?.enabled ?? false"
@@ -59,6 +93,7 @@ onMounted(() => void c.load());
       <div class="settings-item web-search-row">
         <span class="settings-item-text">
           <strong>{{ t("provider") }}</strong>
+          <small v-if="isSite && catalog">{{ siteToolPrice("web") }}</small>
         </span>
         <PopupSelect
           class="general-select-control"
@@ -67,16 +102,15 @@ onMounted(() => void c.load());
           :accessible-label="t('provider')"
           align="end"
           :disabled="!loaded"
-          @update:model-value="
-            c.selectProvider(
-              WEB_SEARCH_PROVIDER_IDS.find((id) => id === $event) ??
-                draft.activeProviderId
-            )
-          "
+          @update:model-value="selectProvider"
         />
       </div>
 
-      <label class="settings-item web-search-key-row" for="web-search-base-url">
+      <label
+        v-if="!isSite"
+        class="settings-item web-search-key-row"
+        for="web-search-base-url"
+      >
         <span class="settings-item-text">
           <strong>{{ t("baseUrl") }}</strong>
           <small>{{
@@ -100,7 +134,7 @@ onMounted(() => void c.load());
       </label>
 
       <div class="settings-item web-search-key-row">
-        <div class="web-search-key-heading">
+        <div v-if="!isSite" class="web-search-key-heading">
           <label class="settings-item-text" for="web-search-api-key">
             <strong>{{ t("apiKey") }}</strong>
           </label>
@@ -115,6 +149,7 @@ onMounted(() => void c.load());
           </button>
         </div>
         <input
+          v-if="!isSite"
           id="web-search-api-key"
           v-model="draft.apiKey"
           class="voice-input web-search-key-input"
@@ -127,10 +162,22 @@ onMounted(() => void c.load());
           @change="c.save()"
           @keydown.enter="c.save()"
         />
-        <small id="web-search-key-source" class="web-search-key-source">{{
-          keyNote
-        }}</small>
+        <small
+          v-if="!isSite"
+          id="web-search-key-source"
+          class="web-search-key-source"
+          >{{ keyNote }}</small
+        >
         <div class="web-search-key-actions">
+          <button
+            v-if="needsConfirmation"
+            class="voice-button"
+            type="button"
+            :disabled="c.saving.value"
+            @click="selectProvider('official-site')"
+          >
+            {{ t("confirmPrice") }}
+          </button>
           <button
             v-if="c.canImport.value"
             class="voice-button"
@@ -147,8 +194,13 @@ onMounted(() => void c.load());
           <button
             class="voice-button"
             type="button"
-            :disabled="!loaded || c.testing.value"
-            @click="c.test"
+            :disabled="
+              !loaded ||
+              c.testing.value ||
+              (isSite &&
+                (c.saving.value || !siteAvailable || needsConfirmation))
+            "
+            @click="testSearch"
           >
             {{ c.testing.value ? t("testing") : t("testSearch") }}
           </button>
@@ -188,7 +240,9 @@ onMounted(() => void c.load());
       </label>
       <label class="settings-item web-search-row">
         <span class="settings-item-text">
-          <strong>{{ t("perRunCallLimit") }}</strong>
+          <strong>{{
+            t(isSite ? "sitePerRunCallLimit" : "perRunCallLimit")
+          }}</strong>
           <small>{{
             t("perRunCallLimitHint", {
               min: c.limits.value.minCalls,

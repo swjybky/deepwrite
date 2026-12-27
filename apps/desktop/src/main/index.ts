@@ -262,6 +262,7 @@ import { AppearanceService } from "./appearance-service";
 import { AgentTeamConfigStore } from "./agent-team-config-store";
 import { GeneralSettingsStore } from "./general-settings-store";
 import { VoiceService } from "./voice/voice-service";
+import { createSiteToolAccess } from "./deepwrite-site-tools";
 import { VoiceTtsService } from "./voice/tts-service";
 import { ImageService } from "./image/image-service";
 import { handleImageCommands } from "./image/image-commands";
@@ -474,6 +475,8 @@ async function resolveSiteOfficialApiKey(): Promise<string | undefined> {
   });
   return resolved?.trim() || undefined;
 }
+
+const siteTools = createSiteToolAccess(resolveSiteOfficialApiKey);
 
 const officialAgentDebouncedSync = createOfficialAgentDebouncedSync(
   async (work) => {
@@ -3667,6 +3670,7 @@ function registerIpc(): void {
           ? await resolveSiteOfficialApiKey().catch(() => undefined)
           : undefined;
         if (previousSiteKey !== currentSiteKey) {
+          siteTools.invalidate();
           const store = requireOfficialAgentStore();
           await clearOfficialAgentAccount({
             store,
@@ -4144,6 +4148,9 @@ if (!hasSingleInstanceLock) {
     }
     const services = await desktopStartup.step("services", () =>
       createDesktopServices({
+        siteTools,
+        onSiteKeyInvalidated: (generation) =>
+          supervisor.invalidateSiteWebSearch(generation),
         userDataPath,
         configurationPath,
         appVersion: app.getVersion(),
@@ -4201,6 +4208,7 @@ if (!hasSingleInstanceLock) {
     } = services);
     if (quitting || shutdownComplete) return;
     voiceTtsService = new VoiceTtsService(configurationPath, {
+      siteTools,
       emitEvent: (ownerId, event) => {
         for (const window of BrowserWindow.getAllWindows()) {
           if (window.isDestroyed()) continue;

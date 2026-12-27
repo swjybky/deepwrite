@@ -27,6 +27,7 @@ import {
 import { electronRemoteFetch } from "./electron-remote-fetch";
 import { GeneralSettingsStore } from "./general-settings-store";
 import { VoiceService } from "./voice/voice-service";
+import type { SiteToolAccess } from "./deepwrite-site-tools";
 import { ImageService } from "./image/image-service";
 import { WebSearchService } from "./web-search/web-search-service";
 import { testWebSearch } from "./web-search/web-search-tester";
@@ -61,6 +62,8 @@ interface DesktopServiceOptions {
   installUpdate: () => void;
   confirmUpdateInstall: () => Promise<boolean>;
   cloudBackupWorkerPath?: string;
+  siteTools?: SiteToolAccess;
+  onSiteKeyInvalidated?: (generation: number) => void;
 }
 
 /** Construction has no network dependency; optional refreshes start separately. */
@@ -85,6 +88,8 @@ export function createDesktopServices(options: DesktopServiceOptions) {
   const webSearchService = new WebSearchService(configurationPath, {
     secureStorage: safeStorage,
     keySources: modelConfigStore,
+    siteTools: options.siteTools,
+    onSiteKeyInvalidated: options.onSiteKeyInvalidated,
     tester: testWebSearch
   });
   const agentTeamConfigStore = new AgentTeamConfigStore(configurationPath);
@@ -137,6 +142,7 @@ export function createDesktopServices(options: DesktopServiceOptions) {
     appearanceService: new AppearanceService(configurationPath),
     generalSettingsStore: new GeneralSettingsStore(configurationPath),
     voiceService: new VoiceService(configurationPath, {
+      ...(options.siteTools ? { siteTools: options.siteTools } : {}),
       usageDataPath: userDataPath,
       ...(process.env.DEEPWRITE_SMOKE === "1" ? voiceSmokeOptions() : {})
     }),

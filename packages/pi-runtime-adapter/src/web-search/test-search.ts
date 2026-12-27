@@ -1,6 +1,7 @@
 import type { WebSearchProviderId } from "@deepwrite/contracts";
 import { clipText } from "./format";
 import { webSearchClient } from "./registry";
+import { siteRequestContext } from "./providers/http";
 import {
   WebSearchProviderError,
   type WebSearchFetch,
@@ -13,6 +14,7 @@ export interface WebSearchProviderTestInput {
   providerId: WebSearchProviderId;
   baseUrl: string;
   apiKey: string;
+  sitePriceVersion?: string | undefined;
   query: string;
 }
 
@@ -43,6 +45,7 @@ export async function testWebSearchProvider(
     hits = await webSearchClient(input.providerId).search(
       { query: input.query, count: TEST_RESULT_COUNT },
       {
+        ...siteRequestContext(input.providerId, input.sitePriceVersion),
         apiKey: input.apiKey,
         baseUrl: input.baseUrl,
         fetch: options.fetch ?? fetch,
@@ -50,7 +53,12 @@ export async function testWebSearchProvider(
       }
     );
   } catch (error) {
-    // The only signal here is the caller's timeout.
+    if (
+      input.providerId === "official-site" &&
+      options.signal.aborted &&
+      options.signal.reason?.name !== "TimeoutError"
+    )
+      throw new WebSearchProviderError("site_key_changed", false);
     if (
       error instanceof Error &&
       (error.name === "AbortError" || error.name === "TimeoutError")

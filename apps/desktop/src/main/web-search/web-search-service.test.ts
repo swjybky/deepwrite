@@ -253,7 +253,10 @@ describe("search provider profiles", () => {
   it("keeps independent encrypted keys and endpoints across switching and restarting", async () => {
     const tester = vi.fn(async () => ({ resultCount: 0, samples: [] }));
     const { service, create, root } = await setup({ tester });
-    for (const providerId of WEB_SEARCH_PROVIDER_IDS) {
+    const privateProviders = WEB_SEARCH_PROVIDER_IDS.filter(
+      (id) => id !== "official-site"
+    );
+    for (const providerId of privateProviders) {
       await service.saveSettings(
         settingsInput({
           activeProviderId: providerId,
@@ -269,7 +272,7 @@ describe("search provider profiles", () => {
       );
     }
     const reopened = create();
-    for (const providerId of WEB_SEARCH_PROVIDER_IDS) {
+    for (const providerId of privateProviders) {
       await reopened.saveSettings(
         settingsInput({ activeProviderId: providerId, profiles: [] })
       );

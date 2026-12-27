@@ -26,14 +26,18 @@ export function voiceSettingsInput(): VoiceSettingsInput {
   const settings = createDefaultVoiceSettings();
   return {
     ...settings,
-    profiles: settings.profiles.map((profile) => ({
-      id: profile.id,
-      model: profile.model,
-      baseUrl: profile.id.startsWith("mimo-")
-        ? "https://voice.example.test/v1"
-        : "https://voice.example.test",
-      apiKey: INVALID_VOICE_KEY
-    }))
+    profiles: settings.profiles.map((profile) =>
+      profile.id === "official-site"
+        ? { id: profile.id, model: profile.model, baseUrl: "" }
+        : {
+            id: profile.id,
+            model: profile.model,
+            baseUrl: profile.id.startsWith("mimo-")
+              ? "https://voice.example.test/v1"
+              : "https://voice.example.test",
+            apiKey: INVALID_VOICE_KEY
+          }
+    )
   };
 }
 

@@ -18,6 +18,7 @@ import {
   type WebSearchDraft
 } from "./web-search-settings/bridge";
 import { useWebSearchKeyImport } from "./web-search-settings/key-import";
+import { siteToolActivity } from "./siteOfficialQuotaRequests";
 import { useWebSearchSettingsPersistence } from "./web-search-settings/persistence";
 
 export { webSearchProviderLabel };
@@ -55,6 +56,7 @@ export function useWebSearchSettings() {
   const providerLabel = computed(() =>
     webSearchProviderLabel(draft.activeProviderId)
   );
+  const isSite = computed(() => draft.activeProviderId === "official-site");
   const canImport = computed(() => Boolean(descriptor.value.keyImport));
   const hasUsableKey = computed(
     () =>
@@ -70,6 +72,7 @@ export function useWebSearchSettings() {
       draft.clearKey ||
       (draft.baseUrl?.trim() || undefined) !== profile.value?.baseUrl ||
       draft.activeProviderId !== saved.activeProviderId ||
+      (isSite.value && draft.sitePriceVersion !== saved.sitePriceVersion) ||
       draft.perRunCallLimit !== saved.perRunCallLimit ||
       draft.maxResults !== profile.value?.maxResults
     );
@@ -115,7 +118,12 @@ export function useWebSearchSettings() {
   const statusText = computed(() => {
     const saved = settings.value;
     if (!saved) return "";
-    if (!descriptor.value.defaultBaseUrl && !draft.baseUrl?.trim())
+    if (isSite.value && !profile.value?.hasApiKey) return t("siteNeedsKey");
+    if (
+      !isSite.value &&
+      !descriptor.value.defaultBaseUrl &&
+      !draft.baseUrl?.trim()
+    )
       return t("statusNeedsEndpoint");
     if (descriptor.value.requiresApiKey !== false && !profile.value?.hasApiKey)
       return keyImport.importHint.value
@@ -155,6 +163,7 @@ export function useWebSearchSettings() {
 
   function syncDraft(snapshot: WebSearchSettings): void {
     draft.activeProviderId = snapshot.activeProviderId;
+    draft.sitePriceVersion = snapshot.sitePriceVersion;
     draft.perRunCallLimit = snapshot.perRunCallLimit;
     draft.maxResults = maxResultsOf(snapshot, snapshot.activeProviderId);
     draft.baseUrl =
@@ -181,8 +190,14 @@ export function useWebSearchSettings() {
     }
   }
 
-  async function selectProvider(id: WebSearchProviderId): Promise<void> {
-    if (id === draft.activeProviderId) return;
+  async function selectProvider(
+    id: WebSearchProviderId,
+    confirmedPriceVersion?: string
+  ): Promise<void> {
+    if (id === "official-site") {
+      if (!confirmedPriceVersion) return;
+      draft.sitePriceVersion = confirmedPriceVersion;
+    } else if (id === draft.activeProviderId) return;
     draft.activeProviderId = id;
     draft.baseUrl =
       settings.value?.profiles.find((entry) => entry.providerId === id)
@@ -196,22 +211,30 @@ export function useWebSearchSettings() {
 
   async function test(): Promise<void> {
     if (testing.value) return;
-    if (!(draft.baseUrl?.trim() || descriptor.value.defaultBaseUrl)) {
+    if (
+      !isSite.value &&
+      !(draft.baseUrl?.trim() || descriptor.value.defaultBaseUrl)
+    ) {
       uiMessage.warning(t("statusNeedsEndpoint"));
       return;
     }
     if (!hasUsableKey.value) {
-      uiMessage.warning(t("testNeedsKey"));
+      uiMessage.warning(t(isSite.value ? "siteNeedsKey" : "testNeedsKey"));
       return;
     }
     testing.value = true;
+    const siteTest = isSite.value;
     try {
       const apiKey = draft.apiKey.trim();
-      const result = await webSearchApi().test({
-        providerId: draft.activeProviderId,
-        baseUrl: draft.baseUrl?.trim() || descriptor.value.defaultBaseUrl,
-        ...(apiKey ? { apiKey } : {})
-      });
+      const result = await webSearchApi().test(
+        isSite.value
+          ? { providerId: "official-site" }
+          : {
+              providerId: draft.activeProviderId,
+              baseUrl: draft.baseUrl?.trim() || descriptor.value.defaultBaseUrl,
+              ...(apiKey ? { apiKey } : {})
+            }
+      );
       uiMessage.success(
         t("testSuccess", {
           count: result.resultCount,
@@ -222,6 +245,7 @@ export function useWebSearchSettings() {
       uiMessage.error(getErrorDetail(error) ?? t("testFailed"));
     } finally {
       testing.value = false;
+      if (siteTest) siteToolActivity.value++;
     }
   }
 
@@ -236,6 +260,7 @@ export function useWebSearchSettings() {
     descriptor,
     provider,
     providerLabel,
+    isSite,
     canImport,
     hasUsableKey,
     dirty,

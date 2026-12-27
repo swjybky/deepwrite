@@ -1,5 +1,10 @@
 export default {
   tabSpeechRecognition: "语音识别",
+  chooseService: "选择语音服务",
+  missingSiteKey: "请先在官方小站设置 Key",
+  confirmPrice: "确认价格",
+  siteTest: "录音测试按官方小站价格计费",
+  deepSeekRecordingLimit: "首次录音需允许麦克风访问，每次最多录制 120 秒",
   tabReadAloud: "语音朗读",
   enterAnAPIKeyForTheCurrentVoiceConfiguration:
     "请先填写当前语音模型配置的 API Key。",

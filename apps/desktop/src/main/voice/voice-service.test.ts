@@ -1,4 +1,6 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import type { SiteToolAccess } from "../deepwrite-site-tools";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -49,11 +51,16 @@ function mimoResponse(text = "今天开始写作。") {
   });
 }
 
-async function setup(fetcher: VoiceFetcher, timeoutMs = 2_000) {
+async function setup(
+  fetcher: VoiceFetcher,
+  timeoutMs = 2_000,
+  siteTools?: SiteToolAccess
+) {
   const root = await mkdtemp(join(tmpdir(), "deepwrite-voice-"));
   roots.push(root);
   const service = new VoiceService(root, {
     fetcher,
+    ...(siteTools ? { siteTools } : {}),
     timeoutMs,
     secureStorage: testSecureStorage,
     now: () => Date.parse("2026-09-28T00:00:00.000Z")
@@ -384,6 +391,121 @@ describe("VoiceService", () => {
         createdAt: "2026-09-28T00:00:00.000Z",
         durationMs: 1_500
       });
+    }
+  );
+
+  it("uses the site key only for confirmed ASR and preserves direct credentials", async () => {
+    const fetcher = vi
+      .fn<VoiceFetcher>()
+      .mockImplementation(async () =>
+        Response.json({ text: "识别结果", duration_ms: 620 })
+      );
+    const access = {
+      hasKey: vi.fn(async () => true),
+      resolve: vi.fn(async () => ({
+        apiKey: "site-asr-secret",
+        baseUrl: "https://site.example.test/v1/tools",
+        signal: new AbortController().signal
+      }))
+    };
+    const { service, root } = await setup(fetcher, 2_000, access);
+    const request = input("official-site", randomUUID());
+    await expect(service.transcribe(request, 11)).rejects.toThrow("确认");
+    expect(fetcher).not.toHaveBeenCalled();
+    const saved = await service.saveSettings({
+      ...voiceSettingsInput(),
+      activeProfileId: "official-site",
+      sitePriceVersion: "r1",
+      language: "zh"
+    });
+    expect(
+      saved.profiles.find((p) => p.id === "official-site")?.hasApiKey
+    ).toBe(true);
+    expect(
+      await readFile(join(root, "config", "voice.json"), "utf8")
+    ).not.toContain("site-asr-secret");
+    await expect(service.transcribe(request, 11)).resolves.toMatchObject({
+      text: "识别结果",
+      usage: { durationMs: 620 }
+    });
+    expect(access.resolve).toHaveBeenCalledWith("asr", "r1");
+    const [url, init] = fetcher.mock.calls[0]!;
+    expect(url).toBe("https://site.example.test/v1/tools/asr");
+    expect(init?.headers).toEqual({
+      Authorization: "Bearer site-asr-secret",
+      "X-Price-Version": "r1",
+      "Idempotency-Key": request.requestId
+    });
+    expect([...(init?.body as FormData).keys()]).toEqual(["file"]);
+    expect(init?.redirect).toBe("error");
+    await service.transcribe(input("deepseek-api"), 11);
+    expect(fetcher.mock.calls[1]?.[1]?.headers).toEqual({
+      Authorization: `Bearer ${INVALID_VOICE_KEY}`
+    });
+    expect(access.resolve).toHaveBeenCalledOnce();
+  });
+
+  it("rejects late ASR after a key change without recording its text or falling back", async () => {
+    const key = new AbortController();
+    const response = deferred<Response>();
+    const fetcher = vi.fn<VoiceFetcher>().mockReturnValue(response.promise);
+    const { service } = await setup(fetcher, 2_000, {
+      hasKey: async () => true,
+      resolve: async () => ({
+        apiKey: "site-key",
+        baseUrl: "https://site.example.test/v1/tools",
+        signal: key.signal
+      })
+    });
+    await service.saveSettings({
+      ...voiceSettingsInput(),
+      activeProfileId: "official-site",
+      sitePriceVersion: "r1"
+    });
+    const pending = service.transcribe(
+      input("official-site", randomUUID()),
+      11
+    );
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
+    key.abort();
+    await expect(pending).rejects.toThrow("取消");
+    expect(fetcher.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    response.resolve(Response.json({ text: "late" }));
+    expect(await service.getUsage()).toEqual([]);
+  });
+
+  it.each([
+    [401, "无效"],
+    [402, "余额不足"],
+    [403, "无权"],
+    [429, "频繁"],
+    [503, "不可用"]
+  ] as const)(
+    "reports site ASR HTTP %i without echoing the response",
+    async (status, message) => {
+      const fetcher = vi
+        .fn<VoiceFetcher>()
+        .mockResolvedValue(new Response("private-text", { status }));
+      const { service } = await setup(fetcher, 2_000, {
+        hasKey: async () => true,
+        resolve: async () => ({
+          apiKey: "site-key",
+          baseUrl: "https://site.example.test/v1/tools",
+          signal: new AbortController().signal
+        })
+      });
+      await service.saveSettings({
+        ...voiceSettingsInput(),
+        activeProfileId: "official-site",
+        sitePriceVersion: "r1"
+      });
+      const pending = service.transcribe(
+        input("official-site", randomUUID()),
+        11
+      );
+      await expect(pending).rejects.toThrow(message);
+      await expect(pending).rejects.not.toThrow("private-text");
+      expect(fetcher).toHaveBeenCalledOnce();
     }
   );
 

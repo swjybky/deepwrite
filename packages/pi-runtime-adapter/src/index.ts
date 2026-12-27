@@ -103,7 +103,11 @@ export type { LibraryManagementCommandExecutor } from "./library-management-runt
 export type { TeamManagementCommandExecutor } from "./team-management-runtime";
 export type { PresetManagementCommandExecutor } from "./preset-management-runtime";
 
-export { WebSearchProviderError, testWebSearchProvider } from "./web-search";
+export {
+  WebSearchProviderError,
+  invalidateSiteWebSearch,
+  testWebSearchProvider
+} from "./web-search";
 export type {
   WebSearchFailureKind,
   WebSearchProviderTestInput,

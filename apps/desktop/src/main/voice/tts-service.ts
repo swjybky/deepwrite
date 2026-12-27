@@ -1,4 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { safeStorage } from "electron";
+import type { SiteToolAccess } from "../deepwrite-site-tools";
+import { resolveSiteVoice, withSiteKeyStatus } from "./site-voice";
 import {
   VOICE_TTS_MAX_TEXT_LENGTH,
   VoiceTtsSpeakStreamInputSchema,
@@ -25,6 +28,7 @@ const LOCAL_SAMPLE_RATE = 24_000;
 const LOCAL_CHUNK_BYTES = 32 * 1024;
 
 export interface VoiceTtsServiceOptions {
+  siteTools?: SiteToolAccess;
   secureStorage?: TtsSecureStorage;
   fetcher?: VoiceFetcher;
   localManager?: TtsLocalManagerApi;
@@ -51,6 +55,7 @@ export class VoiceTtsService {
   private readonly persistence: VoiceTtsPersistence;
   private readonly localManager: TtsLocalManagerApi;
   private readonly fetcher: VoiceFetcher;
+  private readonly siteTools: SiteToolAccess | undefined;
   private readonly chooseDirectory:
     ((ownerId: number) => Promise<string | null>) | undefined;
   private readonly emitEvent: (
@@ -66,17 +71,24 @@ export class VoiceTtsService {
     );
     this.localManager =
       options.localManager ?? new VoiceTtsLocalManager(userDataPath);
+    this.siteTools = options.siteTools;
     this.fetcher = options.fetcher ?? electronRemoteFetch;
     this.chooseDirectory = options.chooseDirectory;
     this.emitEvent = options.emitEvent ?? (() => undefined);
   }
 
-  getSettings() {
-    return this.persistence.getSettings();
+  async getSettings() {
+    return withSiteKeyStatus(
+      await this.persistence.getSettings(),
+      this.siteTools
+    );
   }
 
-  saveSettings(input: VoiceTtsSettingsInput) {
-    return this.persistence.saveSettings(input);
+  async saveSettings(input: VoiceTtsSettingsInput) {
+    return withSiteKeyStatus(
+      await this.persistence.saveSettings(input),
+      this.siteTools
+    );
   }
 
   async speakStream(
@@ -119,12 +131,32 @@ export class VoiceTtsService {
       if (this.sessions.get(ownerId) !== session) return;
       this.emitEvent(ownerId, event);
     };
+    let signal = controller.signal;
     try {
       const settings = await this.persistence.getSettings();
       const profileId = input.profileId ?? settings.activeProfileId;
-      const profile = await this.persistence.resolve(profileId);
+      const profile = settings.profiles.find(
+        (entry) => entry.id === profileId
+      )!;
       if (controller.signal.aborted) return;
       const voice = input.voice ?? profile.voice;
+      let config: TtsCloudProviderConfig | undefined;
+      if (profileId === "official-site") {
+        if (voice !== "stella" && voice !== "tide")
+          throw new Error("请选择官方小站预设音色。");
+        const site = await resolveSiteVoice(this.siteTools, "tts", settings);
+        signal = AbortSignal.any([controller.signal, site.signal]);
+        config = {
+          id: profileId,
+          baseUrl: site.baseUrl,
+          apiKey: site.apiKey,
+          model: profile.model,
+          site: { version: site.version, groupId: randomUUID() }
+        };
+      } else if (profileId !== "local-kokoro") {
+        config = await this.persistence.resolve(profileId);
+      }
+      signal.throwIfAborted();
       const speed = input.speed ?? settings.speed;
       emit({
         kind: "tts-start",
@@ -132,7 +164,17 @@ export class VoiceTtsService {
         totalSegments: segments.length,
         sampleRate: profileId === "local-kokoro" ? LOCAL_SAMPLE_RATE : 24_000
       });
-      if (profileId === "local-kokoro") {
+      if (config) {
+        await this.runCloud(
+          segments,
+          config,
+          voice,
+          speed,
+          session,
+          emit,
+          signal
+        );
+      } else {
         await this.runLocal(
           segments,
           voice,
@@ -140,21 +182,21 @@ export class VoiceTtsService {
           session,
           emit
         );
-      } else {
-        const config: TtsCloudProviderConfig = {
-          id: profileId,
-          baseUrl: profile.baseUrl,
-          model: profile.model,
-          apiKey: profile.apiKey
-        };
-        await this.runCloud(segments, config, voice, speed, session, emit);
       }
-      if (!controller.signal.aborted) {
-        emit({ kind: "tts-done", requestId, totalSegments: segments.length });
-      }
+      signal.throwIfAborted();
+      emit({ kind: "tts-done", requestId, totalSegments: segments.length });
     } catch (error) {
       if (controller.signal.aborted) return;
-      emit({ kind: "tts-error", requestId, message: errorMessage(error) });
+      emit({
+        kind: "tts-error",
+        requestId,
+        ...(signal.aborted
+          ? {
+              cancelled: true as const,
+              message: "官方小站 Key 已变更，朗读已停止。"
+            }
+          : { message: errorMessage(error) })
+      });
     } finally {
       if (this.sessions.get(ownerId) === session) this.sessions.delete(ownerId);
     }
@@ -166,24 +208,25 @@ export class VoiceTtsService {
     voice: string,
     speed: number,
     session: PlaybackSession,
-    emit: (event: VoiceTtsStreamEvent) => void
+    emit: (event: VoiceTtsStreamEvent) => void,
+    signal: AbortSignal
   ): Promise<void> {
-    const { requestId, controller } = session;
+    const { requestId } = session;
     for (
       let segmentIndex = session.startSegmentIndex;
       segmentIndex < segments.length;
       segmentIndex += 1
     ) {
-      controller.signal.throwIfAborted();
+      signal.throwIfAborted();
       await streamCloudTtsSegment({
         config,
         text: segments[segmentIndex]!,
         voice,
         speed,
-        signal: controller.signal,
+        signal,
         fetcher: this.fetcher,
         onChunk: (pcm, sampleRate) => {
-          if (controller.signal.aborted) return;
+          if (signal.aborted) return;
           emit({
             kind: "tts-chunk",
             requestId,
@@ -194,7 +237,7 @@ export class VoiceTtsService {
           });
         }
       });
-      controller.signal.throwIfAborted();
+      signal.throwIfAborted();
       emit({
         kind: "tts-segment-done",
         requestId,

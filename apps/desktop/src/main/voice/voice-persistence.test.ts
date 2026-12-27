@@ -24,7 +24,7 @@ async function setup() {
 }
 
 describe("VoicePersistence", () => {
-  it("starts with five independent profiles and no usage", async () => {
+  it("starts with independent profiles and no usage", async () => {
     const { persistence } = await setup();
     const settings = await persistence.getSettings();
     expect(settings.activeProfileId).toBe("mimo-token-plan");
@@ -33,7 +33,8 @@ describe("VoicePersistence", () => {
       "mimo-api",
       "aliyun-token-plan",
       "aliyun-api",
-      "deepseek-api"
+      "deepseek-api",
+      "official-site"
     ]);
     expect(settings.profiles.every((profile) => !profile.hasApiKey)).toBe(true);
     await expect(persistence.getUsage()).resolves.toEqual([]);
@@ -95,7 +96,8 @@ describe("VoicePersistence", () => {
       "mimo-api",
       "aliyun-token-plan",
       "aliyun-api",
-      "deepseek-api"
+      "deepseek-api",
+      "official-site"
     ]);
     expect(migrated.profiles[1]).toMatchObject({
       id: "mimo-api",
@@ -177,9 +179,8 @@ describe("VoicePersistence", () => {
     const settings = voiceSettingsInput();
     settings.profiles[1]!.apiKey = "invalid-other-test-key";
     const publicSettings = await persistence.saveSettings(settings);
-    expect(publicSettings.profiles.every((profile) => profile.hasApiKey)).toBe(
-      true
-    );
+    for (const profile of publicSettings.profiles)
+      expect(profile.hasApiKey).toBe(profile.id !== "official-site");
     expect(JSON.stringify(publicSettings)).not.toContain(INVALID_VOICE_KEY);
     const contents = await readFile(join(root, "config", "voice.json"), "utf8");
     expect(contents).not.toContain(INVALID_VOICE_KEY);

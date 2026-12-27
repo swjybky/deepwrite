@@ -9,11 +9,15 @@ import { useVoiceSettings } from "./useVoiceSettings";
 
 function fixture(): VoiceSettings {
   const settings = createDefaultVoiceSettings();
-  settings.profiles = settings.profiles.map((profile) => ({
-    ...profile,
-    baseUrl: `https://${profile.id}.example.test/v1`,
-    model: "test-asr"
-  }));
+  settings.profiles = settings.profiles.map((profile) =>
+    profile.id === "official-site"
+      ? profile
+      : {
+          ...profile,
+          baseUrl: `https://${profile.id}.example.test/v1`,
+          model: "test-asr"
+        }
+  );
   return settings;
 }
 
@@ -68,7 +72,8 @@ describe("voice settings", () => {
       "mimo_api_test_only_invalid",
       "aliyun_plan_test_only_invalid",
       "aliyun_api_test_only_invalid",
-      "deepseek_api_test_only_invalid"
+      "deepseek_api_test_only_invalid",
+      undefined
     ]);
     expect(input.profiles[0]!.model).toBe("plan-asr");
     expect(input.profiles.every((profile) => !("hasApiKey" in profile))).toBe(
@@ -77,8 +82,23 @@ describe("voice settings", () => {
     for (const profile of form.settings.value.profiles) {
       form.settings.value.activeProfileId = profile.id;
       expect(form.apiKey.value).toBe("");
-      expect(form.keyConfigured.value).toBe(true);
+      expect(form.keyConfigured.value).toBe(profile.id !== "official-site");
     }
+  });
+
+  it("persists only the confirmed site version and rolls back failed changes", async () => {
+    const { form, api } = setup();
+    await form.load();
+    api.saveSettings.mockRejectedValueOnce(new Error("failed"));
+    await form.selectSite("v1");
+    expect(form.settings.value.activeProfileId).toBe("mimo-token-plan");
+    expect(form.settings.value.sitePriceVersion).toBeUndefined();
+    await form.selectSite("v2");
+    await form.updateSelection("microphoneId", "new-mic");
+    expect(api.saveSettings.mock.calls.at(-1)?.[0]).toMatchObject({
+      activeProfileId: "official-site",
+      sitePriceVersion: "v2"
+    });
   });
 
   it("maps deepseek to deepseek-api and preserves remembered accessMode for mimo and aliyun", async () => {

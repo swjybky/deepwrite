@@ -9,7 +9,8 @@ it("repeats voice smoke against the same profile without reusing request IDs", a
     "mimo-api",
     "aliyun-token-plan",
     "aliyun-api",
-    "deepseek-api"
+    "deepseek-api",
+    "official-site"
   ];
   let settings = {
     profiles: profileIds.map((id) => ({
@@ -37,7 +38,7 @@ it("repeats voice smoke against the same profile without reusing request IDs", a
         settings = {
           profiles: input.profiles.map(({ apiKey: _apiKey, ...profile }) => ({
             ...profile,
-            hasApiKey: true
+            hasApiKey: profile.id !== "official-site"
           }))
         };
         return structuredClone(settings);

@@ -16,6 +16,7 @@ const INITIAL_PROFILE_VOICES: Readonly<Record<VoiceTtsProfileId, string>> = {
   "aliyun-token-plan": "Cherry",
   "aliyun-api": "Cherry",
   "deepseek-api": "stella",
+  "official-site": "stella",
   "openai-compatible": "alloy",
   "local-kokoro": "3"
 };
@@ -67,6 +68,7 @@ export function toVoiceTtsSettingsInput(
 ): VoiceTtsSettingsInput {
   return {
     activeProfileId: value.activeProfileId,
+    sitePriceVersion: value.sitePriceVersion,
     editorButtonEnabled: value.editorButtonEnabled,
     readSelectionOnly: value.readSelectionOnly,
     speed: value.speed,
@@ -109,8 +111,10 @@ export function useVoiceTtsState() {
         (profile) => profile.id === settings.value.activeProfileId
       ) ?? settings.value.profiles[0]!
   );
-  const isActiveProfileReady = computed(() =>
-    isTtsProfileReady(activeProfile.value, localStatus.value)
+  const isActiveProfileReady = computed(
+    () =>
+      activeProfile.value.id === "official-site" ||
+      isTtsProfileReady(activeProfile.value, localStatus.value)
   );
   const hasAnyConfiguredProfile = computed(() =>
     settings.value.profiles.some((profile) =>

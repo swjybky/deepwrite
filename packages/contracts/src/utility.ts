@@ -40,6 +40,10 @@ export const UtilityInternalCommandResultMessageSchema = z.object({
 
 export const UtilityInboundMessageSchema = z.discriminatedUnion("kind", [
   UtilityHealthRequestMessageSchema,
+  z.object({
+    kind: z.literal("utility.siteWebSearch.invalidate"),
+    generation: z.number().int().positive()
+  }),
   UtilityShutdownMessageSchema,
   UtilityCommandRequestMessageSchema,
   UtilityInternalCommandResultMessageSchema

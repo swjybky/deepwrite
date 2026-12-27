@@ -20,6 +20,7 @@ import {
 import {
   ModelConnectionTestCancelledError,
   ModelConnectionTestTimeoutError,
+  invalidateSiteWebSearch,
   PiAgentRuntimeAdapter
 } from "@deepwrite/pi-runtime-adapter";
 import { createId, nowIso } from "@deepwrite/shared";
@@ -170,6 +171,7 @@ const runs = new AgentRunRegistry();
 const modelTests = new AgentModelTestRegistry();
 
 bootUtility("agent", {
+  onSiteKeyInvalidated: (generation) => invalidateSiteWebSearch(generation),
   mode: "pi-agent-provider",
   async commandHandler(command, emitEvent, context): Promise<CommandResult> {
     if (command.type === "agent.local_inspect")

@@ -123,6 +123,61 @@ describe("webSearchTestFailure", () => {
 });
 
 describe("the settings test button end to end", () => {
+  it("tests only the confirmed site route and shows a safe price change notice", async () => {
+    const providerId = "official-site";
+    const baseUrl = "https://site.example.test/v1/tools";
+    const { service } = await setup({
+      tester: testWebSearch,
+      siteTools: {
+        hasKey: async () => true,
+        resolve: async () => ({
+          apiKey: SEARCH_KEY,
+          baseUrl,
+          signal: new AbortController().signal
+        })
+      }
+    });
+    await service.saveSettings({
+      enabled: false,
+      activeProviderId: providerId,
+      perRunCallLimit: 10,
+      sitePriceVersion: "r1",
+      profiles: []
+    });
+    netFetch.mockResolvedValueOnce(
+      Response.json(
+        { error: { code: "price_changed", message: SEARCH_KEY } },
+        { status: 409 }
+      )
+    );
+    const result = await handleWebSearchCommands(
+      CommandEnvelopeSchema.parse(
+        createEnvelope(
+          "webSearch.test",
+          { providerId },
+          { id: "cmd_site_test" }
+        )
+      ),
+      service
+    );
+    expect(result).toMatchObject({
+      status: "rejected",
+      error: { message: expect.stringContaining("重新确认价格") }
+    });
+    expect(JSON.stringify(result)).not.toContain(SEARCH_KEY);
+    expect(netFetch).toHaveBeenCalledExactlyOnceWith(
+      `${baseUrl}/search`,
+      expect.objectContaining({
+        redirect: "error",
+        headers: expect.objectContaining({
+          authorization: `Bearer ${SEARCH_KEY}`,
+          "X-Price-Version": "r1",
+          "Idempotency-Key": expect.any(String)
+        })
+      })
+    );
+  });
+
   it("returns the result count and samples through the command", async () => {
     netFetch.mockResolvedValue(Response.json(found(2)));
     const { service } = await setup({ tester: testWebSearch });

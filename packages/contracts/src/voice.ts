@@ -4,6 +4,7 @@ import { HttpsBaseUrlSchema } from "./https-base-url";
 import type { VoiceTtsApi } from "./voice-tts";
 
 export const VOICE_MAX_DURATION_MS = 600_000;
+export const DEEPSEEK_ASR_MAX_DURATION_MS = 120_000;
 // Ten minutes of 16 kHz mono PCM16 WAV is about 25.6 million base64 characters.
 export const VOICE_MAX_BASE64_LENGTH = 26_000_000;
 const VoiceProfileIdSchema = z.enum([
@@ -11,7 +12,8 @@ const VoiceProfileIdSchema = z.enum([
   "mimo-api",
   "aliyun-token-plan",
   "aliyun-api",
-  "deepseek-api"
+  "deepseek-api",
+  "official-site"
 ]);
 export type VoiceProfileId = z.infer<typeof VoiceProfileIdSchema>;
 const VoiceLanguageSchema = z.enum(["auto", "zh", "en"]);
@@ -19,28 +21,48 @@ export type VoiceLanguage = z.infer<typeof VoiceLanguageSchema>;
 
 const ProfileFields = {
   id: VoiceProfileIdSchema,
-  baseUrl: HttpsBaseUrlSchema,
+  baseUrl: HttpsBaseUrlSchema.or(z.literal("")),
   model: z.string().trim().min(1).max(160)
 };
+function validEndpoint(profile: {
+  id: VoiceProfileId;
+  baseUrl: string;
+  model: string;
+  apiKey?: string | undefined;
+  clearApiKey?: boolean | undefined;
+}) {
+  return profile.id === "official-site"
+    ? profile.baseUrl === "" &&
+        profile.model === "deepseek-asr" &&
+        !profile.apiKey &&
+        !profile.clearApiKey
+    : profile.baseUrl !== "";
+}
 const VoiceProfileSchema = z
   .object({
     ...ProfileFields,
     hasApiKey: z.boolean()
   })
-  .strict();
+  .strict()
+  .refine(validEndpoint);
 const VoiceProfileInputSchema = z
   .object({
     ...ProfileFields,
     apiKey: z.string().trim().max(4096).optional(),
     clearApiKey: z.boolean().optional()
   })
-  .strict();
+  .strict()
+  .refine(validEndpoint);
 const SettingsFields = {
   activeProfileId: VoiceProfileIdSchema,
+  sitePriceVersion: z
+    .string()
+    .regex(/^[a-zA-Z0-9_.:-]{1,128}$/u)
+    .optional(),
   language: VoiceLanguageSchema,
   microphoneId: z.string().max(512)
 };
-const PROFILE_COUNT = 5;
+const PROFILE_COUNT = VoiceProfileIdSchema.options.length;
 const uniqueProfiles = (profiles: { id: VoiceProfileId }[]) =>
   new Set(profiles.map((profile) => profile.id)).size === PROFILE_COUNT;
 export const VoiceSettingsSchema = z
@@ -49,7 +71,7 @@ export const VoiceSettingsSchema = z
     profiles: z
       .array(VoiceProfileSchema)
       .length(PROFILE_COUNT)
-      .refine(uniqueProfiles, "语音配置必须包含五种独立接入方式。")
+      .refine(uniqueProfiles, "语音配置必须包含全部独立接入方式。")
   })
   .strict();
 export type VoiceSettings = z.infer<typeof VoiceSettingsSchema>;
@@ -59,7 +81,7 @@ export const VoiceSettingsInputSchema = z
     profiles: z
       .array(VoiceProfileInputSchema)
       .length(PROFILE_COUNT)
-      .refine(uniqueProfiles, "语音配置必须包含五种独立接入方式。")
+      .refine(uniqueProfiles, "语音配置必须包含全部独立接入方式。")
   })
   .strict();
 export type VoiceSettingsInput = z.infer<typeof VoiceSettingsInputSchema>;
@@ -89,7 +111,8 @@ const VOICE_PROFILE_DEFAULTS = [
     id: "deepseek-api",
     baseUrl: "https://api.deepseek.com",
     model: "deepseek-asr"
-  }
+  },
+  { id: "official-site", baseUrl: "", model: "deepseek-asr" }
 ] as const;
 export function createDefaultVoiceSettings(): VoiceSettings {
   return {
@@ -119,7 +142,12 @@ export const VoiceTranscribeInputSchema = z
       .regex(/^[A-Za-z0-9+/]+={0,2}$/u),
     durationMs: z.number().finite().positive().max(VOICE_MAX_DURATION_MS)
   })
-  .strict();
+  .strict()
+  .refine(
+    (request) =>
+      request.profileId !== "official-site" ||
+      z.guid().safeParse(request.requestId).success
+  );
 export type VoiceTranscribeInput = z.infer<typeof VoiceTranscribeInputSchema>;
 const VoiceCancelInputSchema = z
   .object({ requestId: VoiceRequestIdSchema })

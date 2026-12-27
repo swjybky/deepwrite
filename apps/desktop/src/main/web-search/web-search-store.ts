@@ -48,7 +48,8 @@ function parseState(raw: unknown): StoredWebSearch {
   const encryptedApiKeys: StoredWebSearch["encryptedApiKeys"] = {};
   // Only known provider IDs are read, so a crafted file cannot add other keys.
   for (const id of WEB_SEARCH_PROVIDER_IDS) {
-    if (!Object.hasOwn(raw.encryptedApiKeys, id)) continue;
+    if (id === "official-site" || !Object.hasOwn(raw.encryptedApiKeys, id))
+      continue;
     const value = raw.encryptedApiKeys[id];
     if (typeof value !== "string" || !value) throw corrupt();
     encryptedApiKeys[id] = value;
@@ -91,18 +92,32 @@ export function withProfileKeySource(
 }
 
 /** One profile per known provider; a key source only counts while a key exists. */
-export function toPublicSettings(state: StoredWebSearch): WebSearchSettings {
+export function toPublicSettings(
+  state: StoredWebSearch,
+  hasSiteKey = false
+): WebSearchSettings {
   const { settings } = state;
   return WebSearchSettingsSchema.parse({
-    enabled: settings.enabled,
-    activeProviderId: settings.activeProviderId,
-    perRunCallLimit: settings.perRunCallLimit,
+    ...settings,
     profiles: WEB_SEARCH_PROVIDER_IDS.map((providerId) => {
       const stored: WebSearchStoredProfile =
         settings.profiles.find((entry) => entry.providerId === providerId) ??
         defaultProfileParams(providerId);
       const { keySource, ...params } = stored;
-      const hasApiKey = Boolean(state.encryptedApiKeys[providerId]);
+      if (providerId === "official-site" && !settings.sitePriceVersion) {
+        const active = settings.profiles.find(
+          (entry) => entry.providerId === settings.activeProviderId
+        );
+        if (active)
+          params.maxResults = Math.min(
+            active.maxResults,
+            WEB_SEARCH_PROVIDERS[providerId].maxResultsCap
+          );
+      }
+      const hasApiKey =
+        providerId === "official-site"
+          ? hasSiteKey
+          : Boolean(state.encryptedApiKeys[providerId]);
       return {
         ...params,
         hasApiKey,

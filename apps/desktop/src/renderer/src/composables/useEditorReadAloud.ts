@@ -15,6 +15,7 @@ import editorReadAloudEn from "../i18n/messages/components/editorReadAloud/en-US
 import { formatError } from "../i18n/errors";
 import { uiMessage } from "../ui-feedback";
 import { TTS_SPEED_PRESETS } from "./voiceTtsOptions";
+import { siteKeyRevision, siteToolActivity } from "./siteOfficialQuotaRequests";
 import {
   applyVoiceTtsLocalStatus,
   applyVoiceTtsSettings,
@@ -43,6 +44,7 @@ export interface EditorReadAloudOptions {
 }
 
 interface ReadAloudBookmark {
+  site: boolean;
   text: string;
   selection: boolean;
   voiceKey: string;
@@ -51,6 +53,7 @@ interface ReadAloudBookmark {
 }
 
 interface ActiveReadAloudSession {
+  site: boolean;
   ownerKey: string;
   requestId: string;
   player: TtsStreamPlayer;
@@ -92,6 +95,7 @@ function endSession(
   active.player.stop();
   active.player.dispose();
   if (cancelRequest) {
+    if (active.site) siteToolActivity.value++;
     void voiceTtsApi()
       ?.cancel({ requestId: active.requestId })
       .catch(() => undefined);
@@ -138,6 +142,8 @@ function handleStreamEvent(
   }
   if (session !== active) return;
   if (event.requestId !== active.requestId) return;
+  if (active.site && (event.kind === "tts-done" || event.kind === "tts-error"))
+    siteToolActivity.value++;
   switch (event.kind) {
     case "tts-start":
       if (event.totalSegments > 0) totalSegments.value = event.totalSegments;
@@ -160,6 +166,12 @@ function handleStreamEvent(
       active.player.markStreamComplete();
       break;
     case "tts-error":
+      if (event.cancelled) {
+        // Discard buffered PCM and do not bookmark a session tied to the previous key.
+        endSession(active, false);
+        uiMessage.warning(event.message);
+        break;
+      }
       // A later request can fail while earlier segments are still playing.
       active.failure = event.message;
       active.player.markStreamComplete();
@@ -250,6 +262,7 @@ export function useEditorReadAloud(
       }
     });
     const active: ActiveReadAloudSession = {
+      site: profile.id === "official-site",
       ownerKey,
       requestId,
       player,
@@ -259,6 +272,7 @@ export function useEditorReadAloud(
         const position = player.getPosition(active.firstIncompleteSegment);
         if (position.segmentIndex >= totalSegments.value) return;
         bookmark = {
+          site: active.site,
           text,
           selection,
           voiceKey,
@@ -328,6 +342,12 @@ export function useEditorReadAloud(
     session.player.setRate(next);
     void persistSpeed(next);
   }
+
+  watch(siteKeyRevision, () => {
+    if (bookmark?.site) bookmark = undefined;
+    if (session?.site && session.ownerKey === options.ownerKey())
+      stopActiveSession();
+  });
 
   watch(
     options.ownerKey,

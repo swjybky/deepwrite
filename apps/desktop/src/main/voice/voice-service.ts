@@ -9,9 +9,16 @@ import {
 import { electronRemoteFetch } from "../electron-remote-fetch";
 import { inspectVoiceAudio } from "./voice-audio";
 import { VoicePersistence, type VoiceSecureStorage } from "./voice-persistence";
-import { recognizeVoice, type VoiceFetcher } from "./voice-provider";
+import {
+  recognizeVoice,
+  type VoiceFetcher,
+  type VoiceProviderConfig
+} from "./voice-provider";
+import type { SiteToolAccess } from "../deepwrite-site-tools";
+import { resolveSiteVoice, withSiteKeyStatus } from "./site-voice";
 
 export interface VoiceServiceOptions {
+  siteTools?: SiteToolAccess;
   usageDataPath?: string;
   secureStorage?: VoiceSecureStorage;
   fetcher?: VoiceFetcher;
@@ -44,6 +51,7 @@ function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
 export class VoiceService {
   private readonly persistence: VoicePersistence;
   private readonly fetcher: VoiceFetcher;
+  private readonly siteTools: SiteToolAccess | undefined;
   private readonly now: () => number;
   private readonly timeoutMs: number;
   private readonly pending = new Map<string, PendingRecognition>();
@@ -54,17 +62,49 @@ export class VoiceService {
       options.secureStorage ?? safeStorage,
       options.usageDataPath
     );
+    this.siteTools = options.siteTools;
     this.fetcher = options.fetcher ?? electronRemoteFetch;
     this.now = options.now ?? Date.now;
     this.timeoutMs = options.timeoutMs ?? 90_000;
   }
 
-  getSettings() {
-    return this.persistence.getSettings();
+  async getSettings() {
+    return withSiteKeyStatus(
+      await this.persistence.getSettings(),
+      this.siteTools
+    );
   }
 
-  saveSettings(input: VoiceSettingsInput) {
-    return this.persistence.saveSettings(input);
+  async saveSettings(input: VoiceSettingsInput) {
+    return withSiteKeyStatus(
+      await this.persistence.saveSettings(input),
+      this.siteTools
+    );
+  }
+
+  private async resolve(
+    recording: VoiceTranscribeInput,
+    signal: AbortSignal
+  ): Promise<{ config: VoiceProviderConfig; signal: AbortSignal }> {
+    if (recording.profileId !== "official-site") {
+      return {
+        config: await this.persistence.resolve(recording.profileId),
+        signal
+      };
+    }
+    const settings = await this.persistence.getSettings();
+    const site = await resolveSiteVoice(this.siteTools, "asr", settings);
+    return {
+      config: {
+        id: "official-site",
+        model: "deepseek-asr",
+        language: "auto",
+        baseUrl: site.baseUrl,
+        apiKey: site.apiKey,
+        site: { version: site.version, requestId: recording.requestId }
+      },
+      signal: AbortSignal.any([signal, site.signal])
+    };
   }
 
   getUsage() {
@@ -96,24 +136,19 @@ export class VoiceService {
       pending.controller.abort();
     }, this.timeoutMs);
     try {
-      const [config, previous] = await Promise.all([
-        this.persistence.resolve(recording.profileId),
+      const [{ config, signal }, previous] = await Promise.all([
+        this.resolve(recording, pending.controller.signal),
         this.persistence.getUsage()
       ]);
-      if (pending.controller.signal.aborted)
-        throw new Error("语音识别已取消。");
+      if (signal.aborted) throw new Error("语音识别已取消。");
       if (previous.some((entry) => entry.requestId === recording.requestId)) {
         throw new Error("这次录音已识别，请重新录音后再试。");
       }
       const recognition = await abortable(
-        recognizeVoice(
-          config,
-          recording.audioBase64,
-          this.fetcher,
-          pending.controller.signal
-        ),
-        pending.controller.signal
+        recognizeVoice(config, recording.audioBase64, this.fetcher, signal),
+        signal
       );
+      if (signal.aborted) throw new Error("语音识别已取消。");
       const usage: VoiceUsageRecord = {
         requestId: recording.requestId,
         profileId: recording.profileId,
@@ -124,8 +159,7 @@ export class VoiceService {
       };
       // Voice has its own ledger and never emits agent/model usage events.
       await this.persistence.appendUsage(usage);
-      if (pending.controller.signal.aborted)
-        throw new Error("语音识别已取消。");
+      if (signal.aborted) throw new Error("语音识别已取消。");
       if (!recognition.text)
         throw new Error("没有识别到语音内容，请重新录音。");
       return {

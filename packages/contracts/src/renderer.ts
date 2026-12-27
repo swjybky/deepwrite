@@ -34,6 +34,7 @@ export type * from "./voice";
 export {
   createDefaultVoiceSettings,
   VOICE_MAX_DURATION_MS,
+  DEEPSEEK_ASR_MAX_DURATION_MS,
   VoiceSettingsInputSchema
 } from "./voice";
 export type * from "./voice-tts";

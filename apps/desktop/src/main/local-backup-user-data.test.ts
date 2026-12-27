@@ -550,7 +550,9 @@ describe("Main 用户目录跨机迁移（团队/模型/密钥/创作空间/外�
       secret: string
     ) => {
       const defaults = createDefaultVoiceSettings();
-      const legacy = defaults.profiles.filter((p) => p.id !== "deepseek-api");
+      const legacy = defaults.profiles.filter(
+        (p) => p.id !== "deepseek-api" && p.id !== "official-site"
+      );
       const keyed = legacy[0]!;
       await writeFile(
         join(env.deps.configurationPath, "config", "voice.json"),
@@ -588,7 +590,7 @@ describe("Main 用户目录跨机迁移（团队/模型/密钥/创作空间/外�
         "utf8"
       )
     ) as { voiceStt?: { settings: { profiles: unknown[] } } };
-    expect(payload.voiceStt?.settings.profiles).toHaveLength(5);
+    expect(payload.voiceStt?.settings.profiles).toHaveLength(6);
 
     await applyUserDataFromBackupImport({
       deps: machineB.deps,

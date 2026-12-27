@@ -25,7 +25,8 @@ interface StoredSettings {
 }
 
 const MIGRATABLE_PROFILE_IDS: ReadonlySet<VoiceTtsProfileId> = new Set([
-  "deepseek-api"
+  "deepseek-api",
+  "official-site"
 ]);
 
 export function migrateLegacyVoiceTtsSettings(rawSettings: unknown): unknown {
@@ -141,6 +142,7 @@ export class VoiceTtsPersistence {
       migrateLegacyVoiceTtsSettings(raw.settings)
     );
     if (!parsed.success) throw new Error("朗读配置文件损坏，无法读取。");
+    delete raw.encryptedApiKeys["official-site"];
     return {
       version: 1,
       settings: parsed.data,
@@ -225,7 +227,7 @@ export class VoiceTtsPersistence {
     });
   }
 
-  async resolve(profileId: VoiceTtsProfileId) {
+  async resolve(profileId: Exclude<VoiceTtsProfileId, "official-site">) {
     await this.writeChain;
     const { settings, encryptedApiKeys } = await this.readSettings();
     const profile = settings.profiles.find((entry) => entry.id === profileId);

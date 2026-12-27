@@ -1,5 +1,9 @@
 import { createScopedTranslator } from "../i18n";
 import { computed, nextTick, onScopeDispose, ref, watch, type Ref } from "vue";
+import {
+  DEEPSEEK_ASR_MAX_DURATION_MS,
+  VOICE_MAX_DURATION_MS
+} from "@deepwrite/contracts/renderer";
 import type {
   VoiceApi,
   VoiceProfileId,
@@ -12,6 +16,7 @@ import {
   type VoiceRecorder
 } from "../utils/voiceRecorder";
 import { deepwriteApi } from "../api/deepwrite";
+import { siteKeyRevision, siteToolActivity } from "./siteOfficialQuotaRequests";
 
 const t = createScopedTranslator("workspace.voiceInput");
 
@@ -36,6 +41,7 @@ interface VoiceInputDependencies {
 }
 
 let cancelActiveInput: (() => void) | undefined;
+export const activeVoiceLimitMs = ref(VOICE_MAX_DURATION_MS);
 const WAVE_HISTORY_LENGTH = 256;
 
 function voiceError(error: unknown): string {
@@ -123,7 +129,17 @@ export function useVoiceInput(
         !settings.profiles.find((profile) => profile.id === profileId)
           ?.hasApiKey
       )
-        throw new Error(t("saveTheSelectedProviderSApiKeyInSettings"));
+        throw new Error(
+          t(
+            profileId === "official-site"
+              ? "missingSiteKey"
+              : "saveTheSelectedProviderSApiKeyInSettings"
+          )
+        );
+      activeVoiceLimitMs.value =
+        profileId === "official-site" || profileId === "deepseek-api"
+          ? DEEPSEEK_ASR_MAX_DURATION_MS
+          : VOICE_MAX_DURATION_MS;
       const allowed = await api().requestMicrophoneAccess();
       if (!isCurrent(token)) return;
       if (!allowed)
@@ -133,6 +149,7 @@ export function useVoiceInput(
         dependencies.createRecorder ?? createVoiceRecorder
       )({
         microphoneId: settings.microphoneId,
+        maxDurationMs: activeVoiceLimitMs.value,
         signal: controller.signal,
         onProgress(duration, level) {
           if (!isCurrent(token)) return;
@@ -166,7 +183,7 @@ export function useVoiceInput(
   async function transcribe(sendAfter: boolean): Promise<void> {
     if (!recorded || !profileId) return;
     const token = epoch;
-    const id = crypto.randomUUID();
+    const id = requestId ?? crypto.randomUUID();
     requestId = id;
     state.value = "transcribing";
     try {
@@ -200,9 +217,12 @@ export function useVoiceInput(
       if (sendAfter && options.canSend?.()) options.send?.();
     } catch (error) {
       if (!isCurrent(token)) return;
-      requestId = undefined;
+      // A retry of the same recording must not create a second site charge.
+      if (profileId !== "official-site") requestId = undefined;
       state.value = "error";
       uiMessage.error(voiceError(error));
+    } finally {
+      if (profileId === "official-site") siteToolActivity.value++;
     }
   }
 
@@ -230,6 +250,9 @@ export function useVoiceInput(
   }
 
   watch(options.sessionKey, cancel, { flush: "sync" });
+  watch(siteKeyRevision, () => {
+    if (profileId === "official-site" && active.value) cancel();
+  });
   watch(
     () => options.canStart?.() ?? true,
     (available) => {

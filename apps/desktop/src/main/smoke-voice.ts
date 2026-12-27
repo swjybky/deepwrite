@@ -9,18 +9,27 @@ export async function voiceSmokeInRenderer() {
   const pause = (ms: number) =>
     new Promise<void>((resolve) => setTimeout(resolve, ms));
   const original = await api.voice.getSettings();
-  ensure(original.profiles.length === 5, "missing provider presets");
+  const direct = original.profiles.filter(
+    (profile) => profile.id !== "official-site"
+  );
+  ensure(direct.length === 5, "missing provider presets");
   const inputFor = (settings: VoiceSettings) => ({
     ...settings,
-    profiles: settings.profiles.map(({ hasApiKey: _hasKey, ...profile }) => ({
-      ...profile,
-      baseUrl: "https://voice.example.test/v1",
-      apiKey: "invalid-smoke-placeholder"
-    }))
+    profiles: settings.profiles.map(({ hasApiKey: _hasKey, ...profile }) =>
+      profile.id === "official-site"
+        ? profile
+        : {
+            ...profile,
+            baseUrl: "https://voice.example.test/v1",
+            apiKey: "invalid-smoke-placeholder"
+          }
+    )
   });
   const settings = await api.voice.saveSettings(inputFor(original));
   ensure(
-    settings.profiles.every((profile) => profile.hasApiKey),
+    settings.profiles.every(
+      (profile) => profile.id === "official-site" || profile.hasApiKey
+    ),
     "keys not saved"
   );
   ensure(
@@ -48,10 +57,8 @@ export async function voiceSmokeInRenderer() {
   const audioBase64 = btoa(String.fromCharCode(...bytes));
   const totalBefore = JSON.stringify((await api.modelUsage.query()).totals);
   const runId = `smoke_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-  const requestIds = settings.profiles.map(
-    (profile) => `${runId}_${profile.id}`
-  );
-  for (const profile of settings.profiles) {
+  const requestIds = direct.map((profile) => `${runId}_${profile.id}`);
+  for (const profile of direct) {
     const result = await api.voice.transcribe({
       requestId: `${runId}_${profile.id}`,
       profileId: profile.id,
@@ -74,10 +81,14 @@ export async function voiceSmokeInRenderer() {
   );
   await api.voice.saveSettings({
     ...inputFor(settings),
-    profiles: inputFor(settings).profiles.map((profile) => ({
-      ...profile,
-      model: "smoke-slow"
-    }))
+    profiles: inputFor(settings).profiles.map((profile) =>
+      profile.id === "official-site"
+        ? profile
+        : {
+            ...profile,
+            model: "smoke-slow"
+          }
+    )
   });
   let aborted = false;
   const cancelRequestId = `${runId}_cancel`;

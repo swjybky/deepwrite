@@ -66,7 +66,8 @@ function settingsInput(): VoiceTtsSettingsInput {
       baseUrl: "",
       model: "kokoro-int8-multi-lang-v1_1",
       voice: "3"
-    }
+    },
+    { id: "official-site", baseUrl: "", model: "deepseek-tts", voice: "stella" }
   ] as const;
   return {
     activeProfileId: "mimo-token-plan",
@@ -77,7 +78,10 @@ function settingsInput(): VoiceTtsSettingsInput {
     localCustomDir: "",
     profiles: profiles.map((profile) => ({
       ...profile,
-      apiKey: profile.id === "local-kokoro" ? "" : SECRET
+      apiKey:
+        profile.id === "local-kokoro" || profile.id === "official-site"
+          ? ""
+          : SECRET
     }))
   };
 }
@@ -86,7 +90,7 @@ describe("VoiceTtsPersistence", () => {
   it("starts with default read-aloud settings and no saved keys", async () => {
     const { persistence } = await setup();
     const settings = await persistence.getSettings();
-    expect(settings.profiles).toHaveLength(7);
+    expect(settings.profiles).toHaveLength(8);
     expect(settings.profiles.every((profile) => !profile.hasApiKey)).toBe(true);
     expect(settings.activeProfileId).toBe("mimo-token-plan");
     expect(
@@ -108,7 +112,10 @@ describe("VoiceTtsPersistence", () => {
     expect(saved.speed).toBe(1.25);
     expect(
       saved.profiles
-        .filter((profile) => profile.id !== "local-kokoro")
+        .filter(
+          (profile) =>
+            profile.id !== "local-kokoro" && profile.id !== "official-site"
+        )
         .every((profile) => profile.hasApiKey)
     ).toBe(true);
     expect(
@@ -207,7 +214,8 @@ describe("VoiceTtsPersistence", () => {
       "aliyun-api",
       "deepseek-api",
       "openai-compatible",
-      "local-kokoro"
+      "local-kokoro",
+      "official-site"
     ]);
     expect(
       migrated.profiles.find((profile) => profile.id === "deepseek-api")
@@ -228,7 +236,10 @@ describe("VoiceTtsPersistence", () => {
     const { root, persistence } = await setup();
     await mkdir(join(root, "config"), { recursive: true });
     const legacyProfiles = settingsInput()
-      .profiles.filter((profile) => profile.id !== "deepseek-api")
+      .profiles.filter(
+        (profile) =>
+          profile.id !== "deepseek-api" && profile.id !== "official-site"
+      )
       .map(({ apiKey: _apiKey, ...profile }) => ({
         ...profile,
         hasApiKey: false

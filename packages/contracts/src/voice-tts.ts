@@ -11,11 +11,12 @@ export const VoiceTtsProfileIdSchema = z.enum([
   "aliyun-api",
   "deepseek-api",
   "openai-compatible",
-  "local-kokoro"
+  "local-kokoro",
+  "official-site"
 ]);
 export type VoiceTtsProfileId = z.infer<typeof VoiceTtsProfileIdSchema>;
 
-const PROFILE_COUNT = 7;
+const PROFILE_COUNT = VoiceTtsProfileIdSchema.options.length;
 
 function isHttpsBaseUrl(value: string): boolean {
   return HttpsBaseUrlSchema.safeParse(value).success;
@@ -38,7 +39,7 @@ function isLoopbackHttpBaseUrl(value: string): boolean {
 }
 
 function isValidProfileBaseUrl(id: VoiceTtsProfileId, value: string): boolean {
-  if (id === "local-kokoro") return value === "";
+  if (id === "local-kokoro" || id === "official-site") return value === "";
   if (id === "openai-compatible")
     return isHttpsBaseUrl(value) || isLoopbackHttpBaseUrl(value);
   return isHttpsBaseUrl(value);
@@ -68,6 +69,10 @@ const VoiceTtsProfileInputSchema = z
 type VoiceTtsProfileShape = {
   id: VoiceTtsProfileId;
   baseUrl: string;
+  model: string;
+  voice: string;
+  apiKey?: string | undefined;
+  clearApiKey?: boolean | undefined;
 };
 
 function refineProfiles(
@@ -77,11 +82,24 @@ function refineProfiles(
   if (new Set(profiles.map((profile) => profile.id)).size !== profiles.length) {
     ctx.addIssue({
       code: "custom",
-      message: "朗读配置必须包含七种独立接入方式。",
+      message: "朗读配置必须包含全部独立接入方式。",
       path: ["profiles"]
     });
   }
   profiles.forEach((profile, index) => {
+    if (
+      profile.id === "official-site" &&
+      (profile.apiKey ||
+        profile.clearApiKey ||
+        profile.model !== "deepseek-tts" ||
+        !["stella", "tide"].includes(profile.voice))
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: "官方小站朗读仅可选择预设音色。",
+        path: [index]
+      });
+    }
     if (!isValidProfileBaseUrl(profile.id, profile.baseUrl)) {
       ctx.addIssue({
         code: "custom",
@@ -99,6 +117,10 @@ function refineProfiles(
 
 const SettingsFields = {
   activeProfileId: VoiceTtsProfileIdSchema,
+  sitePriceVersion: z
+    .string()
+    .regex(/^[a-zA-Z0-9_.:-]{1,128}$/u)
+    .optional(),
   editorButtonEnabled: z.boolean(),
   readSelectionOnly: z.boolean(),
   speed: z.number().finite().min(0.5).max(2.0),
@@ -186,7 +208,8 @@ const VOICE_TTS_PROFILE_DEFAULTS = [
     baseUrl: "",
     model: "kokoro-int8-multi-lang-v1_1",
     voice: "3"
-  }
+  },
+  { id: "official-site", baseUrl: "", model: "deepseek-tts", voice: "stella" }
 ] as const satisfies readonly {
   id: VoiceTtsProfileId;
   baseUrl: string;
@@ -304,7 +327,7 @@ export type VoiceTtsStreamEvent =
       totalSegments: number;
     }
   | { kind: "tts-done"; requestId: string; totalSegments: number }
-  | { kind: "tts-error"; requestId: string; message: string }
+  | { kind: "tts-error"; requestId: string; message: string; cancelled?: true }
   | { kind: "local-status"; status: VoiceTtsLocalStatus };
 
 export const VoiceTtsCommandSchemas = [

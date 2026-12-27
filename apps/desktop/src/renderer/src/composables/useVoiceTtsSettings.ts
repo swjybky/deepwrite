@@ -199,6 +199,7 @@ export function useVoiceTtsSettings(
     )
       return t("enterAnHttpsMirrorWithoutCredentials");
     for (const profile of input.profiles) {
+      if (profile.id === "official-site") continue;
       if (profile.id === "local-kokoro") {
         if (!profile.model || !profile.voice) return t("enterTheTtsVoice");
         continue;
@@ -221,6 +222,7 @@ export function useVoiceTtsSettings(
   function buildInput(): VoiceTtsSettingsInput {
     return {
       activeProfileId: settings.value.activeProfileId,
+      sitePriceVersion: settings.value.sitePriceVersion,
       editorButtonEnabled: settings.value.editorButtonEnabled,
       readSelectionOnly: settings.value.readSelectionOnly,
       speed: settings.value.speed,
@@ -281,7 +283,11 @@ export function useVoiceTtsSettings(
   }
 
   async function autoEnableEditorButton(): Promise<void> {
-    if (settings.value.editorButtonEnabled) return;
+    if (
+      settings.value.editorButtonEnabled ||
+      settings.value.activeProfileId === "official-site"
+    )
+      return;
     const active = settings.value.profiles.find(
       (profile) => profile.id === settings.value.activeProfileId
     );
@@ -343,9 +349,25 @@ export function useVoiceTtsSettings(
     return false;
   }
 
-  async function setActiveProfile(profileId: VoiceTtsProfileId): Promise<void> {
+  async function setActiveProfile(
+    profileId: VoiceTtsProfileId,
+    sitePriceVersion?: string
+  ): Promise<void> {
+    if (profileId === "official-site") {
+      if (sitePriceVersion)
+        await updateSettings({ activeProfileId: profileId, sitePriceVersion });
+      return;
+    }
     if (settings.value.activeProfileId === profileId) return;
     await updateSettings({ activeProfileId: profileId });
+  }
+
+  async function setSiteVoice(voice: string): Promise<void> {
+    if (voice !== "stella" && voice !== "tide") return;
+    const profiles = settings.value.profiles.map((profile) =>
+      profile.id === "official-site" ? { ...profile, voice } : profile
+    );
+    await updateSettings({ profiles });
   }
 
   async function setEditorButtonEnabled(enabled: boolean): Promise<void> {
@@ -391,7 +413,10 @@ export function useVoiceTtsSettings(
         const active = settings.value.profiles.find(
           (profile) => profile.id === settings.value.activeProfileId
         );
-        if (!active || !isTtsProfileReady(active, status)) {
+        if (
+          !active ||
+          (active.id !== "official-site" && !isTtsProfileReady(active, status))
+        ) {
           await setActiveProfile("local-kokoro");
         }
         await autoEnableEditorButton();
@@ -481,6 +506,7 @@ export function useVoiceTtsSettings(
     setReadSelectionOnly,
     setSpeed,
     setLocalVoice,
+    setSiteVoice,
     setLocalMirrorBaseUrl,
     installLocal,
     cancelLocalInstall,

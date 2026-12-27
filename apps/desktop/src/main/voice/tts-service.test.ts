@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import type { SiteToolAccess } from "../deepwrite-site-tools";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -33,7 +34,10 @@ function settingsInput(
       baseUrl,
       model,
       voice,
-      apiKey: id === "local-kokoro" ? "" : "invalid-tts-test-key"
+      apiKey:
+        id === "local-kokoro" || id === "official-site"
+          ? ""
+          : "invalid-tts-test-key"
     }))
   };
 }
@@ -87,6 +91,7 @@ function localManager(
 async function setup(options: {
   activeProfileId: VoiceTtsProfileId;
   fetcher?: VoiceFetcher;
+  siteTools?: SiteToolAccess;
   localManager?: TtsLocalManagerApi;
   chooseDirectory?: (ownerId: number) => Promise<string | null>;
 }) {
@@ -95,6 +100,7 @@ async function setup(options: {
   const events: VoiceTtsStreamEvent[] = [];
   const service = new VoiceTtsService(root, {
     secureStorage: testSecureStorage,
+    ...(options.siteTools ? { siteTools: options.siteTools } : {}),
     fetcher: options.fetcher ?? vi.fn<VoiceFetcher>(),
     localManager: options.localManager ?? localManager(),
     ...(options.chooseDirectory
@@ -113,6 +119,146 @@ function kinds(events: VoiceTtsStreamEvent[]) {
 }
 
 describe("VoiceTtsService", () => {
+  it("groups site TTS segments under one key and uses distinct request IDs and a private voice preset", async () => {
+    const key = new AbortController();
+    const fetcher = vi
+      .fn<VoiceFetcher>()
+      .mockImplementation(async () => new Response(new Uint8Array([1, 2])));
+    const resolve = vi.fn(async () => ({
+      apiKey: "site-tts-secret",
+      baseUrl: "https://site.example.test/v1/tools",
+      signal: key.signal
+    }));
+    const { service, events, root } = await setup({
+      activeProfileId: "deepseek-api",
+      fetcher,
+      siteTools: { hasKey: async () => true, resolve }
+    });
+    const settings = settingsInput("official-site");
+    settings.sitePriceVersion = "r1";
+    settings.profiles.find((p) => p.id === "official-site")!.voice = "tide";
+    const saved = await service.saveSettings(settings);
+    expect(saved.editorButtonEnabled).toBe(false);
+    expect(saved.profiles.find((p) => p.id === "deepseek-api")?.voice).toBe(
+      "stella"
+    );
+    expect(
+      await readFile(join(root, "config", "voice-tts.json"), "utf8")
+    ).not.toContain("site-tts-secret");
+    await service.speakStream(
+      { requestId: "site", text: `第一句话。${"后".repeat(80)}。` },
+      7
+    );
+    await vi.waitFor(() => expect(kinds(events)).toContain("tts-done"));
+    expect(resolve).toHaveBeenCalledOnce();
+    expect(resolve).toHaveBeenCalledWith("tts", "r1");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const headers = fetcher.mock.calls.map(([url, init]) => {
+      expect(url).toBe("https://site.example.test/v1/tools/tts");
+      expect(init?.redirect).toBe("error");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        text: expect.any(String),
+        voice_id: "tide",
+        format: "pcm",
+        filter_markdown: true
+      });
+      expect(init?.headers).toMatchObject({
+        Authorization: "Bearer site-tts-secret",
+        "X-Price-Version": "r1",
+        "Idempotency-Key": expect.any(String),
+        "X-Tool-Group": expect.any(String)
+      });
+      return new Headers(init?.headers);
+    });
+    expect(headers[0]!.get("X-Tool-Group")).toBe(
+      headers[1]!.get("X-Tool-Group")
+    );
+    expect(headers[0]!.get("Idempotency-Key")).not.toBe(
+      headers[1]!.get("Idempotency-Key")
+    );
+  });
+
+  it("cancels a pending PCM read on key rotation and discards subsequent segments", async () => {
+    const key = new AbortController();
+    const cancel = vi.fn();
+    const fetcher = vi
+      .fn<VoiceFetcher>()
+      .mockImplementation(
+        async () => new Response(new ReadableStream({ cancel }))
+      );
+    const { service, events } = await setup({
+      activeProfileId: "deepseek-api",
+      fetcher,
+      siteTools: {
+        hasKey: async () => true,
+        resolve: async () => ({
+          apiKey: "site-key",
+          baseUrl: "https://site.example.test/v1/tools",
+          signal: key.signal
+        })
+      }
+    });
+    await service.saveSettings({
+      ...settingsInput("official-site"),
+      sitePriceVersion: "r1"
+    });
+    await service.speakStream(
+      { requestId: "rotate", text: `第一句话。${"后".repeat(80)}。` },
+      7
+    );
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
+    key.abort();
+    await vi.waitFor(() =>
+      expect(kinds(events)).toEqual(["tts-start", "tts-error"])
+    );
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(fetcher.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    expect(events.at(-1)).toMatchObject({
+      cancelled: true,
+      message: expect.stringContaining("Key 已变更")
+    });
+  });
+
+  it("stops on a site price change before sending more text and redacts the response", async () => {
+    const fetcher = vi
+      .fn<VoiceFetcher>()
+      .mockResolvedValueOnce(new Response(new Uint8Array([1, 2])))
+      .mockResolvedValueOnce(
+        Response.json(
+          { error: { code: "price_changed", message: "private-text" } },
+          { status: 409 }
+        )
+      );
+    const { service, events } = await setup({
+      activeProfileId: "deepseek-api",
+      fetcher,
+      siteTools: {
+        hasKey: async () => true,
+        resolve: async () => ({
+          apiKey: "site-key",
+          baseUrl: "https://site.example.test/v1/tools",
+          signal: new AbortController().signal
+        })
+      }
+    });
+    await service.saveSettings({
+      ...settingsInput("official-site"),
+      sitePriceVersion: "r1"
+    });
+    const result = await service.speakStream(
+      { requestId: "price", text: `第一句。${"后".repeat(550)}。` },
+      7
+    );
+    expect(result.totalSegments).toBeGreaterThan(2);
+    await vi.waitFor(() => expect(kinds(events)).toContain("tts-error"));
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(events.at(-1)).toMatchObject({
+      message: expect.stringContaining("重新确认")
+    });
+    expect(JSON.stringify(events)).not.toContain("private-text");
+  });
+
   it("streams cloud chunks in order and reports completion", async () => {
     const fetcher = vi.fn<VoiceFetcher>().mockImplementation(async () =>
       sseResponse([

@@ -8,6 +8,7 @@ import {
   type CommandResult,
   type SystemEventEnvelope,
   type UtilityHealthPayload,
+  type UtilityInboundMessage,
   type UtilityInternalCommandRequestMessage,
   type UtilityInternalCommandTarget,
   type UtilityOutboundMessage,
@@ -178,6 +179,7 @@ export interface UtilitySupervisorOptions {
 
 class UtilityWorker {
   private child: UtilityProcess | undefined;
+  private revokedSiteGeneration = 0;
   private status: WorkerStatus = "stopped";
   private pid: number | undefined;
   private startedAt: string | undefined;
@@ -222,6 +224,9 @@ class UtilityWorker {
     });
     this.child = child;
     this.pid = child.pid;
+    // A queued run can reach a restarted worker after its key was removed.
+    if (this.revokedSiteGeneration)
+      this.invalidateSiteWebSearch(this.revokedSiteGeneration);
 
     child.on("message", (message: unknown) => this.handleMessage(message));
     child.once("exit", (code) => {
@@ -244,6 +249,17 @@ class UtilityWorker {
         this.onUnexpectedExit(this.name, reason);
       }
     });
+  }
+
+  invalidateSiteWebSearch(generation: number): void {
+    this.revokedSiteGeneration = Math.max(
+      this.revokedSiteGeneration,
+      generation
+    );
+    this.child?.postMessage({
+      kind: "utility.siteWebSearch.invalidate",
+      generation: this.revokedSiteGeneration
+    } satisfies UtilityInboundMessage);
   }
 
   async requestHealth(timeoutMs = 1600): Promise<UtilityHealthPayload> {
@@ -649,6 +665,10 @@ export class UtilitySupervisor {
       ["core", makeWorker("core")],
       ["agent", makeWorker("agent")]
     ]);
+  }
+
+  invalidateSiteWebSearch(generation: number): void {
+    this.workers.get("agent")?.invalidateSiteWebSearch(generation);
   }
 
   startAll(): void {

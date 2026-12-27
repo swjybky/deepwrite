@@ -63,6 +63,14 @@ describe("utility runtime internal command bridge", () => {
     vi.useRealTimers();
   });
 
+  it("routes validated site key invalidations without interrupting chat commands", () => {
+    const onSiteKeyInvalidated = vi.fn();
+    bootUtility("agent", { onSiteKeyInvalidated });
+    for (const generation of [-1, "1", 1])
+      port.dispatch({ kind: "utility.siteWebSearch.invalidate", generation });
+    expect(onSiteKeyInvalidated).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
   function deliverSignal(signal: NodeJS.Signals): void {
     const original = signalListeners.get(signal)!;
     const listener = process
