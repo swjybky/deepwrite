@@ -20,6 +20,7 @@ import {
   resolveWritingEditSummary,
   WRITING_EDIT_SUMMARY_DESCRIPTION
 } from "../writing-edit-summary";
+import { StringEnum } from "../string-enum";
 import { defineTool, textResult } from "./shared";
 import {
   chapterContextIdParameter,
@@ -88,21 +89,59 @@ export function applyReplacements(
   return { content };
 }
 
-function requireSingleIntent(params: {
+interface BodyChange {
   content?: string;
   replacements?: readonly Replacement[];
-  meta?: Record<string, unknown>;
-  target: LongResolvedTarget;
-}): void {
+  append?: string;
+  insert?: { anchor: string; position: "before" | "after"; text: string };
+}
+
+function applyBodyChange(
+  source: string,
+  { content, replacements, append, insert }: BodyChange
+): { content: string } | { failure: string } {
+  if (content !== undefined) return { content };
+  if (append !== undefined) return { content: source + append };
+  if (insert) {
+    const { anchor, position, text } = insert;
+    return applyReplacements(source, [
+      {
+        original_text: anchor,
+        new_text: position === "before" ? text + anchor : anchor + text
+      }
+    ]);
+  }
+  return applyReplacements(source, replacements ?? []);
+}
+
+function hasBodyChange(params: BodyChange): boolean {
+  return (
+    params.content !== undefined ||
+    params.replacements !== undefined ||
+    params.append !== undefined ||
+    params.insert !== undefined
+  );
+}
+
+function requireSingleIntent(
+  params: BodyChange & {
+    meta?: Record<string, unknown>;
+    target: LongResolvedTarget;
+  }
+): void {
   const bodyIntents = [
     params.content !== undefined,
-    (params.replacements?.length ?? 0) > 0
+    (params.replacements?.length ?? 0) > 0,
+    params.append !== undefined,
+    params.insert !== undefined
   ].filter(Boolean).length;
   if (bodyIntents > 1) {
-    throw new Error("content 与 replacements 只能二选一。");
+    throw new Error("content、replacements、append 与 insert 只能选择一种。");
   }
   if (bodyIntents === 0 && !params.meta) {
-    throw new Error("edit 至少需要 content、replacements 或 meta 其中之一。");
+    throw new Error(
+      "edit 至少需要 content、replacements、append、insert 或 meta 其中之一。"
+    );
   }
   if (
     params.target.addressing === "document" &&
@@ -128,6 +167,7 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
     description:
       "修改一个已有对象。" +
       WRITING_EDIT_CONTENT_GUIDANCE +
+      "接着原文往后写用 append，在指定位置插入用 insert，两者只传新增文字，同样需要先完整读取非空目标。content、replacements、append、insert 每次只选一种。" +
       "人物 current_state/history 必须传 chapter_id 才能修改指定章文件，不传时是只读的最新账本映射。meta 用于改标题或关系字段；人物 meta 支持 name、aliases、type_id，type_id 将人物移到已有类型末尾。章卡 meta 支持 title、primary_arc_id，primary_arc_id 切换同卷主剧情点，null 解除关联并保持章卡顺序。分卷 meta 支持 title、chapter_order、chapter_titles，chapter_order 按新顺序列出本卷全部章卡 id 来调整章节先后，已写入连续性账本的章节位置固定；chapter_titles 一次修改本卷多个章卡的标题，改两章以上时用它一次提交，不要逐章调用。仅修改人物或章卡 meta 时可省略 document。文档对象的 meta 修改要单独调用。" +
       WRITING_CONTENT_COUNT_DESCRIPTION,
     parameters: strictObject({
@@ -149,6 +189,27 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
           { minItems: 1, maxItems: 100 }
         )
       ),
+      append: Type.Optional(
+        Type.String({
+          minLength: 1,
+          maxLength: 10_000_000,
+          description:
+            "原样接在目标正文末尾的新文字，需要换行时显式写入换行符。"
+        })
+      ),
+      insert: Type.Optional(
+        strictObject({
+          anchor: Type.String({
+            minLength: 1,
+            maxLength: 200_000,
+            description: "目标正文中唯一出现的一段原文，用来定位。"
+          }),
+          position: StringEnum(["before", "after"] as const, {
+            description: "插入到 anchor 之前或之后。"
+          }),
+          text: Type.String({ minLength: 1, maxLength: 10_000_000 })
+        })
+      ),
       meta: Type.Optional(editMetaParameter),
       overwrite_mode: overwriteModeParameter(
         WRITING_EDIT_OVERWRITE_DESCRIPTION
@@ -165,10 +226,7 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
       const chapterId = normalizeChapterContext(params.id, params.chapter_id);
       const document =
         params.document ??
-        (params.meta &&
-        params.content === undefined &&
-        !params.replacements &&
-        !chapterId
+        (params.meta && !hasBodyChange(params) && !chapterId
           ? params.id.startsWith("character_")
             ? "core_profile"
             : params.id.startsWith("chapter_")
@@ -203,6 +261,7 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
         }
       }
       requireSingleIntent({ ...params, target });
+      const operation = params.content === undefined ? "edit" : "write";
       const summary = resolveWritingEditSummary(
         params.summary,
         target.title,
@@ -237,9 +296,7 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
             );
           }
         }
-        const next = params.replacements
-          ? applyReplacements(evidence ?? live.content, params.replacements)
-          : { content: params.content! };
+        const next = applyBodyChange(live.content, params);
         if ("failure" in next) return textResult(next.failure);
         if (params.replacements && evidence === undefined) {
           return textResult(`未修改：请先用 read 完整读取 ${target.title}。`);
@@ -259,7 +316,7 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
           .update(live.content, "utf8")
           .digest("hex");
         fullyReadRecords.set("agents_md", next.content);
-        const operation = LongWorkspaceOperationSchema.parse({
+        const update = LongWorkspaceOperationSchema.parse({
           type: "update_agents_md",
           content: next.content,
           expectedSha256
@@ -267,7 +324,7 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
         return formLongProposal(ctx, {
           toolCallId,
           changes: [],
-          operations: [operation],
+          operations: [update],
           timestamp,
           summary,
           message: `已形成《${target.title}》修改提案，等待客户端审阅。`,
@@ -281,7 +338,7 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
             action: "edit",
             title: target.title,
             content: {
-              operation: params.replacements ? "edit" : "write",
+              operation,
               beforeText: live.content,
               afterText: next.content
             }
@@ -308,7 +365,7 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
           target.kind,
           recordMeta
         );
-        if (params.content !== undefined || params.replacements) {
+        if (hasBodyChange(params)) {
           if (target.content.trim()) {
             const evidence = fullyReadRecords.get(target.id);
             if (evidence === undefined || evidence !== target.content) {
@@ -321,9 +378,7 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
               return textResult(WRITING_EDIT_OVERWRITE_RECOVERY);
             }
           }
-          const next = params.replacements
-            ? applyReplacements(target.content, params.replacements)
-            : { content: params.content! };
+          const next = applyBodyChange(target.content, params);
           if ("failure" in next) return textResult(next.failure);
           nextContent = next.content;
           Object.assign(
@@ -390,7 +445,7 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
             ...(hasBody
               ? {
                   content: {
-                    operation: params.replacements ? "edit" : "write",
+                    operation,
                     beforeText: target.content,
                     afterText: afterBody!
                   }
@@ -479,12 +534,7 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
           );
         }
       }
-      const next = params.replacements
-        ? applyReplacements(
-            evidence?.content ?? live.content,
-            params.replacements
-          )
-        : { content: params.content! };
+      const next = applyBodyChange(live.content, params);
       if ("failure" in next) return textResult(next.failure);
       if (params.replacements && !evidence) {
         return textResult(`未修改：请先用 read 完整读取 ${target.title}。`);
@@ -498,7 +548,7 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
         changes: [
           {
             target,
-            operation: params.replacements ? "edit" : "write",
+            operation,
             beforeText: live.content,
             afterText: next.content,
             file: live.file
@@ -508,7 +558,7 @@ export function buildEditTool(ctx: LongToolContext): AgentTool {
         timestamp,
         summary,
         message: `已形成《${target.title}》正文${
-          params.replacements ? "编辑" : "写入"
+          operation === "edit" ? "编辑" : "写入"
         }提案，等待客户端审阅。`,
         index
       });

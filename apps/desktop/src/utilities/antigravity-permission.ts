@@ -1,6 +1,7 @@
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import {
+  canonicalWritingToolName,
   isMainAgentOnlyToolName,
   MAIN_AGENT_ONLY_TOOL_DENIAL
 } from "@deepwrite/contracts";
@@ -21,13 +22,18 @@ export function normalizedArguments(raw: unknown): Record<string, unknown> {
   return args;
 }
 
-/** Short/script tools use kind, long tools address the context by id. */
+/**
+ * AGENTS.md and Distilled Experience belong to the main agent. Short, script
+ * and WeMedia tools use kind; long tools address both by id.
+ */
 export function isWritingContextEdit(name: string, raw: unknown) {
-  if (name !== "edit" && name !== "write") return false;
+  if (canonicalWritingToolName(name) !== "edit") return false;
   const { id, kind } = record(raw);
   return (
     kind === "agents_md" ||
-    (typeof id === "string" && /^agents[_.-]md$/iu.test(id.trim()))
+    kind === "manual_revision" ||
+    (typeof id === "string" &&
+      /^(?:agents[_.-]md|manual_revision.*)$/iu.test(id.trim()))
   );
 }
 
@@ -148,11 +154,19 @@ export function deepwriteMcpCall(
   const input = tool.rawInput ?? tool.args;
   if (name.startsWith(DW_MCP_WORK_TOOL_PREFIX))
     return tool.kind === "other"
-      ? { name: name.slice(DW_MCP_WORK_TOOL_PREFIX.length), args: input }
+      ? {
+          name: canonicalWritingToolName(
+            name.slice(DW_MCP_WORK_TOOL_PREFIX.length)
+          ),
+          args: input
+        }
       : undefined;
   if (name.startsWith(DW_MCP_TOOL_PREFIX))
     return tool.kind === "other"
-      ? { name: name.slice(DW_MCP_TOOL_PREFIX.length), args: input }
+      ? {
+          name: canonicalWritingToolName(name.slice(DW_MCP_TOOL_PREFIX.length)),
+          args: input
+        }
       : undefined;
   if (name !== "call_mcp_tool") return undefined;
   const call = record(input);
@@ -169,7 +183,7 @@ export function deepwriteMcpCall(
   return typeof server === "string" &&
     DW_MCP_SERVERS.has(server) &&
     typeof toolName === "string"
-    ? { name: toolName, args }
+    ? { name: canonicalWritingToolName(toolName), args }
     : undefined;
 }
 
@@ -196,7 +210,7 @@ export async function antigravityPermissionReason(
       !tool.toolCallId ||
       tool.toolCallId.includes(":");
     if (call && fromMember && isWritingContextEdit(call.name, call.args))
-      return "Only the main agent can edit AGENTS.md.";
+      return "Only the main agent can edit AGENTS.md or Distilled Experience.";
     if (call && fromMember && isMainAgentOnlyToolName(call.name))
       return MAIN_AGENT_ONLY_TOOL_DENIAL;
     return call && activeMcpTools.has(`${DW_MCP_TOOL_PREFIX}${call.name}`)

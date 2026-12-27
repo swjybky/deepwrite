@@ -92,6 +92,10 @@ it("bridges stdio to the per-run MCP service and rejects invalid, cancelled, and
       { id: "draft" },
       { threadId: "thread-1" }
     );
+    // The former alias resolves to edit, which this service does not offer.
+    expect(await rpc(5, "tools/call", { name: "write" })).toMatchObject({
+      result: mcpText("Unknown DeepWrite tool.", true)
+    });
     controller.abort();
     expect(await rpc(4, "tools/call", { name: "read" })).toMatchObject({
       result: mcpText("Run cancelled.", true)

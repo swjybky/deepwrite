@@ -3,6 +3,7 @@ import { chmod, unlink } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { canonicalWritingToolName } from "@deepwrite/contracts";
 import { writeFileAtomic } from "@deepwrite/shared/node";
 import { record } from "./antigravity-permission";
 
@@ -118,14 +119,15 @@ export async function openAntigravityMcp(options: {
       ) {
         respond({ result: { tools: options.tools } });
       } else if (initialized && message.method === "tools/call") {
+        const requested = typeof params.name === "string" ? params.name : "";
+        const toolName = [requested, canonicalWritingToolName(requested)].find(
+          (name) => options.tools.some((tool) => tool.name === name)
+        );
         if (options.signal.aborted)
           respond({ result: mcpText("Run cancelled.", true) });
-        else if (
-          typeof params.name === "string" &&
-          options.tools.some(({ name }) => name === params.name)
-        ) {
+        else if (toolName) {
           void options
-            .call(params.name, params.arguments ?? {}, record(params._meta))
+            .call(toolName, params.arguments ?? {}, record(params._meta))
             .then(
               (result) =>
                 respond({

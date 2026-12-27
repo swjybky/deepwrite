@@ -412,8 +412,7 @@ it.each(["codex", "claude-code", "pi"] as const)(
           "edit",
           "list",
           "read",
-          "search",
-          "write"
+          "search"
         ]);
         const contextTarget = { kind: "agents_md", id: "agents_md" };
         const child = { agentId: "member" };
@@ -957,7 +956,7 @@ it("rejects late callbacks after cancellation and drops partial copy edits", asy
 });
 
 it.each(["codex", "claude-code", "pi"] as const)(
-  "maps WeMedia works for %s with read/edit/write/create/delete and protects AGENTS.md from subagents",
+  "maps WeMedia works for %s with read/edit/create/delete and protects AGENTS.md from subagents",
   async (provider) => {
     const created = await store.createWeMediaBook({
       title: "自媒体测试文",
@@ -1006,8 +1005,7 @@ it.each(["codex", "claude-code", "pi"] as const)(
         "edit",
         "list",
         "read",
-        "search",
-        "write"
+        "search"
       ]);
       const child = { agentId: "member" };
       expect(
