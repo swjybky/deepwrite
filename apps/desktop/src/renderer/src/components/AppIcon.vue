@@ -140,6 +140,11 @@ withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 18 });
     <template v-else-if="name === 'external'">
       <path d="M7 17 17 7M9 7h8v8" />
     </template>
+    <template v-else-if="name === 'eye-off'">
+      <path
+        d="m3 3 18 18M9.5 5.4Q10.7 5 12 5c6 0 10 7 10 7a17 17 0 0 1-3.3 4.1M6 6.8A18 18 0 0 0 2 12s4 7 10 7a10 10 0 0 0 5-1.5M10 10a3 3 0 0 0 4 4"
+      />
+    </template>
     <template v-else-if="name === 'file'">
       <path d="M6 3.5h8l4 4V20H6zM14 3.5V8h4" />
     </template>

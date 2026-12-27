@@ -1,7 +1,10 @@
 import { installWindowFrame, usesCustomWindowFrame } from "./window-frame";
 import { app, BrowserWindow, screen, shell } from "electron";
 import { join } from "node:path";
-import type { AppearanceSettings } from "@deepwrite/contracts";
+import type {
+  AppearanceSettings,
+  DetachedWindowKey
+} from "@deepwrite/contracts";
 import {
   applyNativeAppearanceChrome,
   resolveNativeBackgroundColor
@@ -33,16 +36,25 @@ function isAllowedZhuqueDetectionUrl(rawUrl: string): boolean {
 
 export function createDesktopWindow(
   appearance: AppearanceSettings,
-  startup: { log: StartupLog; fail: (error: unknown) => void }
+  startup: { log: StartupLog; fail: (error: unknown) => void },
+  detached?: {
+    key: DetachedWindowKey;
+    teamId?: string | undefined;
+    bounds: Electron.Rectangle & { minWidth: number; minHeight: number };
+  }
 ): BrowserWindow {
   const isDarwin = process.platform === "darwin";
   const testEnvironment = isTestEnvironment(app.isPackaged);
+  const webviewTag =
+    !detached || detached.key === "more-feature:zhuque-detection";
   const window = new BrowserWindow({
-    ...resolveStartupWindowSize(
-      appearance.startupWindowSize,
-      screen.getPrimaryDisplay().workAreaSize
-    ),
-    center: true,
+    ...(detached?.bounds ?? {
+      ...resolveStartupWindowSize(
+        appearance.startupWindowSize,
+        screen.getPrimaryDisplay().workAreaSize
+      ),
+      center: true
+    }),
     show: false,
     ...(usesCustomWindowFrame() ? { frame: false } : {}),
     backgroundColor: resolveNativeBackgroundColor(appearance),
@@ -63,11 +75,11 @@ export function createDesktopWindow(
       // Inactive smoke and test windows still need timers and transition frames.
       backgroundThrottling:
         process.env.DEEPWRITE_SMOKE !== "1" && !testEnvironment,
-      webviewTag: true
+      webviewTag
     }
   });
   installTextContextMenu(window);
-  installWindowFrame(window);
+  installWindowFrame(window, !detached);
   if (testEnvironment) forwardRendererConsole(window.webContents);
 
   applyNativeAppearanceChrome(appearance, [window]);
@@ -83,6 +95,7 @@ export function createDesktopWindow(
     "will-attach-webview",
     (event, webPreferences, params) => {
       if (
+        !webviewTag ||
         typeof params.src !== "string" ||
         !isAllowedZhuqueDetectionUrl(params.src)
       ) {
@@ -93,6 +106,7 @@ export function createDesktopWindow(
       webPreferences.nodeIntegration = false;
       webPreferences.contextIsolation = true;
       webPreferences.sandbox = true;
+      webPreferences.webSecurity = true;
     }
   );
 
@@ -132,7 +146,14 @@ export function createDesktopWindow(
   void loadWindowRenderer(
     window,
     join(__dirname, "../renderer/index.html"),
-    process.env.ELECTRON_RENDERER_URL
+    process.env.ELECTRON_RENDERER_URL,
+    detached
+      ? {
+          windowMode: "detached",
+          key: detached.key,
+          ...(detached.teamId ? { teamId: detached.teamId } : {})
+        }
+      : undefined
   ).catch(loading.fail);
 
   return window;

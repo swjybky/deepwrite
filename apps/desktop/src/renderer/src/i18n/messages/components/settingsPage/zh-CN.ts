@@ -162,8 +162,8 @@ export default {
     failed: "同步失败"
   },
   writing: "创作设置",
-  moreFeaturesSettings: "更多功能",
-  moreFeaturesKeywords: "更多功能 显示 隐藏 排序 顺序",
+  moreFeaturesSettings: "侧边栏与更多功能",
+  moreFeaturesKeywords: "侧边栏 侧栏 智能体团队 更多功能 显示 隐藏 排序 顺序",
   storage: "存储与备份",
   workspaceSettings: "创作空间",
   skillLibrarySettings: "技能库",

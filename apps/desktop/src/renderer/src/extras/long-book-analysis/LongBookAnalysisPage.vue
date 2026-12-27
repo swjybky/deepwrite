@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDetachedDraft } from "../../composables/useDetachedDraft";
 import { formatError } from "../../i18n/errors";
 import { createScopedTranslator } from "../../i18n";
 import { nextTick, onMounted, ref, watch } from "vue";
@@ -115,6 +116,11 @@ onMounted(() => {
   void props.controller.loadPresets().catch((error: unknown) => {
     uiMessage.error(formatError(error, t("loadPresetsFailed")));
   });
+});
+useDetachedDraft({
+  dirty: () => props.controller.sourceDirty.value,
+  saving: () => props.controller.sourceSaving.value,
+  save: () => props.controller.saveSource()
 });
 </script>
 <template>

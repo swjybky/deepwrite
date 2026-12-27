@@ -4,12 +4,14 @@ import type { PlazaClient } from "./client";
 
 export function registerPlazaIpc(
   getClient: () => PlazaClient | undefined,
-  getMainWindow: () => BrowserWindow | null | undefined
+  getMainWindow: (
+    event: Electron.IpcMainInvokeEvent
+  ) => BrowserWindow | null | undefined
 ): void {
   ipcMain.handle(
     PLAZA_IPC_CHANNEL,
     async (event, rawRequest: unknown): Promise<unknown> => {
-      const mainWindow = getMainWindow();
+      const mainWindow = getMainWindow(event);
       if (
         !mainWindow ||
         mainWindow.isDestroyed() ||

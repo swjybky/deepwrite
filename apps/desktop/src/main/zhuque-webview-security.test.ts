@@ -8,7 +8,10 @@ const source = readFileSync(
 
 describe("Zhuque detection webview security", () => {
   it("enables only a constrained, sandboxed Tencent webview", () => {
-    expect(source).toContain("webviewTag: true");
+    expect(source).toContain(
+      '!detached || detached.key === "more-feature:zhuque-detection"'
+    );
+    expect(source).toContain("!webviewTag ||");
     expect(source).toContain('"will-attach-webview"');
     expect(source).toContain("webPreferences.nodeIntegration = false");
     expect(source).toContain("webPreferences.contextIsolation = true");

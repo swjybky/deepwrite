@@ -6,6 +6,7 @@ import {
   type ThinkingLevel,
   type UserPromptAttachment
 } from "@deepwrite/contracts/renderer";
+import { useChatTransferGuard } from "../../composables/useDetachedDraft";
 import { useConversationAttachments } from "../../composables/useConversationAttachments";
 import { useAttachmentDrop } from "../../composables/useAttachmentDrop";
 import { PROMPT_ATTACHMENT_ACCEPT } from "../../utils/promptAttachments";
@@ -151,6 +152,9 @@ function handleKeydown(event: KeyboardEvent): void {
   if (!voice.active.value) submit();
 }
 
+useChatTransferGuard(
+  () => readingAttachments.value || pendingAttachments.value.length > 0
+);
 defineExpose({ focus, attachSeed });
 </script>
 

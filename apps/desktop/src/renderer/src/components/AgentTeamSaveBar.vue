@@ -1,11 +1,23 @@
 <script setup lang="ts">
+import { useDetachedDraft } from "../composables/useDetachedDraft";
 import { createScopedTranslator } from "../i18n";
 import AppIcon from "./AppIcon.vue";
 
 const t = createScopedTranslator("components.agentTeamSaveBar");
 
-defineProps<{ dirty: boolean; saving: boolean; disabled: boolean }>();
+const props = defineProps<{
+  dirty: boolean;
+  saving: boolean;
+  disabled: boolean;
+}>();
 const emit = defineEmits<{ save: []; discard: [] }>();
+useDetachedDraft({
+  dirty: () => props.dirty,
+  saving: () => props.saving,
+  save: () => {
+    if (!props.disabled) emit("save");
+  }
+});
 </script>
 
 <template>

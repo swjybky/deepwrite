@@ -8,6 +8,36 @@ import {
 } from "./general-settings";
 
 describe("general settings contracts", () => {
+  it("defaults missing sidebar entries to visible without altering child preferences", () => {
+    const { sidebarVisibility, ...legacy } = createDefaultGeneralSettings();
+    expect(sidebarVisibility).toEqual({
+      dwPresets: true,
+      agentTeams: true,
+      moreFeatures: true
+    });
+    expect(GeneralSettingsSchema.parse(legacy).sidebarVisibility).toEqual(
+      sidebarVisibility
+    );
+    const parsed = GeneralSettingsSchema.parse({
+      ...legacy,
+      sidebarVisibility: { moreFeatures: false }
+    });
+    expect(parsed.sidebarVisibility).toEqual({
+      dwPresets: true,
+      agentTeams: true,
+      moreFeatures: false
+    });
+    expect(parsed.moreFeatures).toEqual(legacy.moreFeatures);
+    for (const invalid of [{ unknown: false }, { agentTeams: "false" }]) {
+      expect(
+        GeneralSettingsSchema.safeParse({
+          ...legacy,
+          sidebarVisibility: invalid
+        }).success
+      ).toBe(false);
+    }
+  });
+
   it("accepts both supported languages and rejects unknown values", () => {
     expect(AppLanguageSchema.parse("en-US")).toBe("en-US");
     expect(AppLanguageSchema.parse("zh-CN")).toBe("zh-CN");

@@ -1,3 +1,4 @@
+import { takeChatDraft } from "./chatDraftTransfer";
 import { t } from "../../i18n";
 import { useChatAssistantRoleplays } from "./useChatAssistantRoleplays";
 import type {
@@ -183,6 +184,7 @@ export function useChatAssistantMode(options: ChatAssistantModeOptions) {
   function activateController(): AgentConversationController {
     const identity = controllerIdentity();
     controller.value = options.conversationForKey(identity.key, identity.scope);
+    takeChatDraft(identity.key, controller.value);
     return controller.value;
   }
 

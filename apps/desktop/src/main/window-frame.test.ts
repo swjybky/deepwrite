@@ -6,7 +6,7 @@ import { installWindowFrame } from "./window-frame";
 import { guardConversationWindowClose } from "./conversation-window-close";
 
 vi.mock("electron", () => ({ app: { quit: vi.fn() } }));
-function fixture() {
+function fixture(allowQuit = true) {
   let handler: (sender: IpcMainInvokeEvent, raw: unknown) => unknown;
   const contents = Object.assign(new EventEmitter(), {
     mainFrame: {},
@@ -53,7 +53,7 @@ function fixture() {
       if (!prevented) window.destroy();
     })
   });
-  installWindowFrame(window as unknown as BrowserWindow);
+  installWindowFrame(window as unknown as BrowserWindow, allowQuit);
   const sender = {
     sender: contents,
     senderFrame: contents.mainFrame
@@ -82,6 +82,14 @@ describe("window frame boundary and lifecycle", () => {
       f.command("close", { ...f.sender, sender: {} } as IpcMainInvokeEvent)
     ).toThrow("Untrusted");
     expect(f.window.close).not.toHaveBeenCalled();
+  });
+  it("permits a detached frame to close itself but not quit the application", async () => {
+    const f = fixture(false);
+    expect(() => f.command("quit")).toThrow("Untrusted");
+    f.command("close");
+    await tick();
+    expect(app.quit).not.toHaveBeenCalled();
+    expect(f.window.isDestroyed()).toBe(true);
   });
   it("uses native minimize/maximize/fullscreen and publishes native changes", () => {
     const f = fixture();

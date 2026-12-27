@@ -168,12 +168,71 @@ html[data-platform="darwin"] .sidebar-brand-row {
     transform 140ms ease;
 }
 
-.more-toggle:hover .more-toggle-chevron {
+.nav-row-item:is(:hover, :focus-within, .is-menu-open) .more-toggle-chevron,
+.more-toggle.is-expanded .more-toggle-chevron {
   opacity: 1;
 }
 
 .more-toggle.is-expanded .more-toggle-chevron {
   transform: rotate(90deg);
+}
+
+.nav-row-item {
+  position: relative;
+  min-width: 0;
+}
+
+.nav-row-item > :is(.nav-row, .more-feature-row) {
+  padding-right: 31px;
+}
+
+.nav-row-item.is-detached > :is(.nav-row, .more-feature-row) {
+  padding-right: 49px;
+}
+
+.nav-row-item:is(:hover, :focus-within, .is-menu-open)
+  > :is(.nav-row, .more-feature-row):not(.is-active) {
+  background: var(--surface-hover);
+}
+
+.nav-row-detached-dot,
+.nav-row-action-area {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  transform: translateY(-50%);
+}
+
+.nav-row-detached-dot {
+  right: 31px;
+}
+
+.nav-row-item .nav-row-detached-dot svg {
+  color: var(--accent);
+}
+
+.nav-row-action-area {
+  right: 3px;
+}
+
+.tree-node-action.nav-row-action {
+  width: 26px;
+  height: 26px;
+  transition: opacity 120ms ease;
+}
+
+.nav-row-item:is(:hover, :focus-within, .is-menu-open) .nav-row-action {
+  opacity: 1;
+}
+
+.tree-node-action-menu.nav-row-action-menu {
+  position: fixed;
+  z-index: 1100;
+  right: auto;
+}
+
+.nav-row-action-menu.opens-upward {
+  transform: translateY(-100%);
 }
 
 .more-feature-list {

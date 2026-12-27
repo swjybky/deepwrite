@@ -16,6 +16,7 @@ export type IconName =
   | "download"
   | "edit"
   | "external"
+  | "eye-off"
   | "file"
   | "float-window"
   | "folder"

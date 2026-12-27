@@ -1,3 +1,4 @@
+import { detachedKey } from "./detachedKey";
 import { t } from "../i18n";
 import {
   computed,
@@ -529,7 +530,7 @@ function initialize(): void {
   if (initialized) return;
   initialized = true;
   media.addEventListener("change", handleSystemSchemeChange);
-  window.addEventListener?.("resize", handleWindowResize);
+  if (!detachedKey) window.addEventListener?.("resize", handleWindowResize);
   effectScope(true).run(() => {
     watch(
       () => [

@@ -1,3 +1,4 @@
+import { stageChatDrafts } from "./chatDraftTransfer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
 import { useChatAssistantMode } from "./useChatAssistantMode";
@@ -14,6 +15,7 @@ describe("roleplay chat selection", () => {
     vi.stubGlobal("window", {
       localStorage: {
         getItem: (key: string) => storage.get(key) ?? null,
+        removeItem: (key: string) => storage.delete(key),
         setItem: (key: string, value: string) => storage.set(key, value)
       },
       deepwrite: {
@@ -34,6 +36,8 @@ describe("roleplay chat selection", () => {
       () =>
         ({
           isBusy: busy,
+          messages: ref([]),
+          draft: ref(""),
           sendAssistantMessage: send
         }) as unknown as AgentConversationController
     );
@@ -42,9 +46,18 @@ describe("roleplay chat selection", () => {
       catalogSnapshot: ref(null),
       longBooks: ref([])
     };
+    stageChatDrafts(
+      new Map([
+        [
+          "chat-assistant:roleplay:b",
+          { messages: ref([]), draft: ref("role B draft") }
+        ]
+      ])
+    );
     const mode = useChatAssistantMode(options);
     await settle();
     expect(mode.selectRole("a")).toBe(true);
+    expect(mode.controller.value.draft.value).toBe("");
     expect(conversationForKey).toHaveBeenLastCalledWith(
       "chat-assistant:roleplay:a",
       "assistant-chat:roleplay:a"
@@ -64,11 +77,13 @@ describe("roleplay chat selection", () => {
     expect(mode.setMode("normal")).toBe(false);
     busy.value = false;
     mode.selectRole("b");
+    expect(mode.controller.value.draft.value).toBe("role B draft");
     expect(conversationForKey).toHaveBeenLastCalledWith(
       "chat-assistant:roleplay:b",
       "assistant-chat:roleplay:b"
     );
     const restored = useChatAssistantMode(options);
+    expect(restored.controller.value.draft.value).toBe("");
     await settle();
     expect(restored.chatTask.value).toEqual({
       agentId: "chat-roleplay",

@@ -10,6 +10,26 @@ function windowStub() {
 }
 
 describe("window renderer loading", () => {
+  it("preserves detached identity and escapes the team ID across a local fallback", async () => {
+    const window = windowStub();
+    const query = {
+      windowMode: "detached",
+      key: "agent-teams",
+      teamId: "one&two"
+    };
+    window.loadURL.mockRejectedValue(new Error("ERR_CONNECTION_REFUSED"));
+    await loadWindowRenderer(
+      window,
+      "/test/index.html",
+      "https://example.test/?dev=1",
+      query
+    );
+    expect(window.loadURL).toHaveBeenCalledWith(
+      "https://example.test/?dev=1&windowMode=detached&key=agent-teams&teamId=one%26two"
+    );
+    expect(window.loadFile).toHaveBeenCalledWith("/test/index.html", { query });
+  });
+
   it("uses the development server when available", async () => {
     const window = windowStub();
     await loadWindowRenderer(

@@ -1,3 +1,4 @@
+import { detachedWindow } from "./detached-window-api";
 import { ipcRenderer } from "electron";
 import type { SystemEventEnvelope } from "@deepwrite/contracts";
 import { IPC_EVENT_CHANNEL } from "@deepwrite/contracts/preload";
@@ -5,6 +6,7 @@ import { windowFrame } from "./window-frame-api";
 
 export const desktopEvents = {
   windowFrame,
+  detachedWindow,
   events: {
     subscribe(listener: (event: SystemEventEnvelope) => void): () => void {
       const handler = (

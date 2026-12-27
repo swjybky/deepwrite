@@ -169,8 +169,9 @@ export default {
     failed: "Sync failed"
   },
   writing: "Writing settings",
-  moreFeaturesSettings: "More features",
-  moreFeaturesKeywords: "More features show hide visibility order sorting",
+  moreFeaturesSettings: "Sidebar and more features",
+  moreFeaturesKeywords:
+    "Sidebar Agent teams More features show hide visibility order sorting",
   storage: "Storage and backup",
   workspaceSettings: "Workspace",
   skillLibrarySettings: "Skill library",

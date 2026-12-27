@@ -1,3 +1,6 @@
+import { TrustedWindowRegistry } from "./trusted-window-registry";
+import { DetachedWindowManager } from "./detached-window-manager";
+import { createDetachedIpc } from "./detached-window-ipc";
 import {
   workspaceResourceParent,
   workspaceGroupParent
@@ -805,13 +808,48 @@ const taskNotifier = createTaskNotifier({
     )
 });
 
+const trustedWindows = new TrustedWindowRegistry();
+const detachedIpc = createDetachedIpc(trustedWindows);
+async function readyMainWindow() {
+  if (!(await ensureMainWindowReady()))
+    throw new Error("Main window unavailable");
+  return requireMainWindow();
+}
+const detachedWindows = new DetachedWindowManager({
+  registry: trustedWindows,
+  log: desktopStartup.log,
+  getMainWindow: () => mainWindow,
+  getAppearance: () => cachedAppearanceSettings,
+  onCreated: attachWindowResources,
+  onChange: (windows) =>
+    detachedIpc.broadcast({ type: "detachedWindows.stateChanged", windows }),
+  beforeClose: async (window, key, restore) => {
+    const result = await detachedIpc.request(window);
+    if (result.approved && restore && key !== "more-feature:chat-assistant") {
+      // Returning a full page can also unmount an unrelated editor in the main window.
+      const main = await readyMainWindow();
+      if (!(await detachedIpc.request(main)).approved)
+        return { approved: false };
+    }
+    return result;
+  },
+  onReturn: async (key, teamId) => {
+    const window = await readyMainWindow();
+    revealMainWindow(window);
+    detachedIpc.returned(window, key, teamId);
+  }
+});
+
 function broadcastEvent(event: SystemEventEnvelope, synced = false): void {
   if (event.type === "externalControl.resource_changed") {
     virtualDirectory?.reconcile();
     if (!synced) deviceSyncService?.notifyLocalChange();
   }
   for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) {
+    if (
+      !window.isDestroyed() &&
+      trustedWindows.hasContents(window.webContents)
+    ) {
       window.webContents.send(IPC_EVENT_CHANNEL, event);
     }
   }
@@ -916,6 +954,7 @@ async function showWindowRecoveryPrompt(
 const gracefulShutdown = createGracefulShutdown({
   flushRenderer: async () => {
     if (externalRestartPending && externalRestartForce) {
+      await detachedWindows.destroyAll();
       await Promise.race([
         flushWindowState(mainWindow),
         new Promise<void>((resolve) => setTimeout(resolve, 5_000))
@@ -924,6 +963,7 @@ const gracefulShutdown = createGracefulShutdown({
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.destroy();
       return;
     }
+    if (!(await detachedWindows.closeAll())) throw new RendererCloseCancelled();
     // Storage migration already awaited this flush before accepting the IPC request.
     const window = mainWindow;
     if (window && !window.isDestroyed()) {
@@ -1160,11 +1200,11 @@ function rememberTerminalRun(runId: string): void {
 
 const STRICT_INTERNAL_IPC = process.env.DEEPWRITE_STRICT_INTERNAL_IPC === "1";
 
-function handleExtras(command: CommandEnvelope) {
+function handleExtras(command: CommandEnvelope, window: BrowserWindow) {
   return extrasAgentService.handle(
     {
       dialog,
-      getMainWindow: requireMainWindow,
+      getMainWindow: () => window,
       getWorkspaceDirectory: async () =>
         (await requireWorkspaceDirectoryStore().list()).path,
       core: (command) => supervisor.requestCommand("core", command, 60_000),
@@ -1611,15 +1651,8 @@ async function ensureMainWindowReady(): Promise<boolean> {
   return !quitting && !shutdownComplete && isMainWindowRendererReady();
 }
 
-function createMainWindow(): BrowserWindow {
-  const window = createDesktopWindow(cachedAppearanceSettings, {
-    log: desktopStartup.log,
-    fail: (error) => desktopStartup.fail(error, "window")
-  });
-  syncMainWindowThrottling(window);
+function attachWindowResources(window: BrowserWindow) {
   const windowWebContentsId = window.webContents.id;
-  const windowId = window.id;
-  installVoicePermissions(window);
   const cancelWindowMedia = () => {
     voiceService?.cancelOwner(windowWebContentsId);
     voiceTtsService?.cancelOwner(windowWebContentsId);
@@ -1652,10 +1685,40 @@ function createMainWindow(): BrowserWindow {
       })
       .catch(() => undefined);
   };
-  windowUnresponsiveGuard.attach(window);
   window.webContents.on("did-start-loading", cancelWindowMedia);
-  window.webContents.on("render-process-gone", () => {
+  window.webContents.on("render-process-gone", cancelWindowMedia);
+  window.once("closed", () => {
     cancelWindowMedia();
+    rendererStateFlush.reset(windowWebContentsId);
+    void disposeConversationExports({
+      supervisor,
+      dialog,
+      getMainWindow: requireMainWindow,
+      senderWebContentsId: windowWebContentsId
+    });
+    continuationImportPreviews.clearForWebContents(windowWebContentsId);
+    libraryPackagePreviews.clearForWebContents(windowWebContentsId);
+    legacySyncPreviews.clearForWebContents(windowWebContentsId);
+    localBackupController.clearForWebContents(windowWebContentsId);
+    bookShareController.clearForWebContents(windowWebContentsId);
+  });
+}
+
+function createMainWindow(): BrowserWindow {
+  const window = createDesktopWindow(cachedAppearanceSettings, {
+    log: desktopStartup.log,
+    fail: (error) => desktopStartup.fail(error, "window")
+  });
+  syncMainWindowThrottling(window);
+  const windowWebContentsId = window.webContents.id;
+  const windowId = window.id;
+  installVoicePermissions(window, (contents) =>
+    trustedWindows.hasContents(contents)
+  );
+  trustedWindows.register(window, "main");
+  attachWindowResources(window);
+  windowUnresponsiveGuard.attach(window);
+  window.webContents.on("render-process-gone", () => {
     closeGuard.dismissPrompt();
     rendererStateFlush.markUnresponsive(windowWebContentsId, "process_gone");
     externalControl.failPendingWindowRequests(
@@ -1672,11 +1735,16 @@ function createMainWindow(): BrowserWindow {
     if (cachedGeneralSettings.showInMenuBar && !quitting && !shutdownComplete) {
       event.preventDefault();
       window.hide();
+    } else if (!shutdownComplete && detachedWindows.list().length) {
+      event.preventDefault();
+      if (!quitting) beginGracefulShutdown();
     }
   });
   const closeGuard = guardConversationWindowClose(window, {
     skip: () =>
-      shutdownComplete || (!quitting && cachedGeneralSettings.showInMenuBar),
+      shutdownComplete ||
+      detachedWindows.list().length > 0 ||
+      (!quitting && cachedGeneralSettings.showInMenuBar),
     flush: () => flushWindowState(window),
     log: (event, details) =>
       shutdownDiagnostics.writeWindowClose(event, { windowId, ...details }),
@@ -1711,19 +1779,6 @@ function createMainWindow(): BrowserWindow {
     rendererStateFlush.reset(windowWebContentsId);
   });
   window.on("closed", () => {
-    cancelWindowMedia();
-    rendererStateFlush.reset(windowWebContentsId);
-    void disposeConversationExports({
-      supervisor,
-      dialog,
-      getMainWindow: requireMainWindow,
-      senderWebContentsId: windowWebContentsId
-    });
-    continuationImportPreviews.clearForWebContents(windowWebContentsId);
-    libraryPackagePreviews.clearForWebContents(windowWebContentsId);
-    legacySyncPreviews.clearForWebContents(windowWebContentsId);
-    localBackupController.clearForWebContents(windowWebContentsId);
-    bookShareController.clearForWebContents(windowWebContentsId);
     if (mainWindow === window) {
       externalControl.failPendingWindowRequests(
         "external.not_ready",
@@ -1767,6 +1822,23 @@ function syncApplicationMenu(): void {
           },
           { role: "fileMenu", submenu: [{ role: "close" }] },
           { role: "editMenu" },
+          {
+            label: nativeText("view"),
+            submenu: (["dwPresets", "agentTeams", "moreFeatures"] as const).map(
+              (id) => ({
+                label: nativeText(id),
+                type: "checkbox" as const,
+                checked: cachedGeneralSettings.sidebarVisibility[id],
+                click: () => {
+                  if (mainWindow && !mainWindow.isDestroyed())
+                    detachedIpc.send(mainWindow, {
+                      type: "sidebar.toggle",
+                      id
+                    });
+                }
+              })
+            )
+          },
           { role: "windowMenu" }
         ])
       : null
@@ -2092,7 +2164,7 @@ async function chooseWorkspaceDirectory(): Promise<ReturnType<
   typeof WorkspaceDirectorySettingsSchema.parse
 > | null> {
   const current = await requireWorkspaceDirectoryStore().list();
-  const selection = await dialog.showOpenDialog({
+  const selection = await dialog.showOpenDialog(requireMainWindow(), {
     title: nativeText("chooseWorkspace"),
     defaultPath: current.path ?? app.getPath("documents"),
     properties: ["openDirectory", "createDirectory"]
@@ -2106,23 +2178,30 @@ async function chooseWorkspaceDirectory(): Promise<ReturnType<
   );
 }
 
-async function requireSelectedWorkspaceDirectory(): Promise<string | null> {
+async function resolveWorkspaceDirectory(
+  canChoose: boolean
+): Promise<string | null> {
   const current = await requireWorkspaceDirectoryStore().list();
   if (current.path) {
     return current.path;
   }
-  return (await chooseWorkspaceDirectory())?.path ?? null;
+  return canChoose ? ((await chooseWorkspaceDirectory())?.path ?? null) : null;
 }
 
 function registerIpc(): void {
+  detachedIpc.register(
+    detachedWindows,
+    readyMainWindow,
+    revealMainWindow,
+    () => quitting || shutdownComplete
+  );
+  const resolveDialogWindow = (event: Electron.IpcMainInvokeEvent) =>
+    trustedWindows.resolve(event)?.window;
+
   const requireUpdateService = (
     event: Electron.IpcMainInvokeEvent
   ): UpdateService => {
-    if (
-      !mainWindow ||
-      mainWindow.isDestroyed() ||
-      event.sender !== mainWindow.webContents
-    ) {
+    if (!trustedWindows.isTrustedSender(event, "main-only")) {
       throw new Error(
         "IPC update request sender is not the active DeepWrite window."
       );
@@ -2145,11 +2224,7 @@ function registerIpc(): void {
   const requireAppAlertStore = (
     event: Electron.IpcMainInvokeEvent
   ): AppAlertStore => {
-    if (
-      !mainWindow ||
-      mainWindow.isDestroyed() ||
-      event.sender !== mainWindow.webContents
-    ) {
+    if (!trustedWindows.isTrustedSender(event)) {
       throw new Error(
         "IPC app alert request sender is not the active DeepWrite window."
       );
@@ -2173,45 +2248,30 @@ function registerIpc(): void {
   );
 
   registerMarketplaceIpc({
-    getMainWindow: () => mainWindow,
+    getMainWindow: resolveDialogWindow,
     getMarketplaceClient: () => marketplaceClient
   });
   registerAgentTeamMarketplaceIpc(
     () => agentTeamMarketplaceClient,
-    () => mainWindow
+    resolveDialogWindow
   );
-  registerPlazaIpc(
-    () => plazaClient,
-    () => mainWindow
-  );
-  registerFeedbackIpc(
-    () => feedbackClient,
-    () => mainWindow
-  );
-  registerRankRadarIpc(
-    () => rankRadarService,
-    () => mainWindow
-  );
+  registerPlazaIpc(() => plazaClient, resolveDialogWindow);
+  registerFeedbackIpc(() => feedbackClient, resolveDialogWindow);
+  registerRankRadarIpc(() => rankRadarService, resolveDialogWindow);
 
   registerDeviceSyncIpc(
     () => deviceSyncService,
-    () => mainWindow,
+    resolveDialogWindow,
     () => activeRuns.size > 0
   );
-  registerCloudBackupIpc(
-    () => cloudBackupService,
-    () => mainWindow
-  );
+  registerCloudBackupIpc(() => cloudBackupService, resolveDialogWindow);
 
   handleCommandChannel(
     IPC_COMMAND_CHANNEL,
     async (event, rawCommand: unknown): Promise<CommandResult> => {
       const requestId = extractCommandRequestId(rawCommand);
-      if (
-        !mainWindow ||
-        mainWindow.isDestroyed() ||
-        event.sender !== mainWindow.webContents
-      ) {
+      const owner = trustedWindows.resolve(event);
+      if (!owner) {
         return rejectedResult(
           requestId,
           "ipc.untrusted_sender",
@@ -2276,6 +2336,31 @@ function registerIpc(): void {
         );
       }
 
+      const dialogWindow = owner.window;
+      const requireSelectedWorkspaceDirectory = () =>
+        resolveWorkspaceDirectory(owner.role === "main");
+      const input = parsed.data;
+      if (
+        owner.role !== "main" &&
+        (/^(externalControl|externalRelay|storageSettings|localBackup|localAgent|antigravity|virtualDirectory)\./u.test(
+          input.type
+        ) ||
+          isOfficialMcpCommand(input) ||
+          (input.type.startsWith("workspaceDirectory.") &&
+            input.type !== "workspaceDirectory.list") ||
+          (input.type === "generalSettings.save" &&
+            (input.payload.externalControlEnabled !==
+              cachedGeneralSettings.externalControlEnabled ||
+              input.payload.permissionMode !==
+                cachedGeneralSettings.permissionMode)) ||
+          (input.type === "appearance.save" &&
+            input.payload.captureCurrentWindowSize))
+      )
+        return rejectedResult(
+          requestId,
+          "ipc.forbidden",
+          "Main window required."
+        );
       if (
         isForbiddenRendererCommand(parsed.data.type) ||
         parsed.data.type.startsWith("core.official_agent_") ||
@@ -2477,7 +2562,7 @@ function registerIpc(): void {
       const localBackupResult = await localBackupController.handleCommand(
         {
           supervisor,
-          window: mainWindow,
+          window: dialogWindow,
           dialog,
           documentsPath: app.getPath("documents"),
           appVersion: app.getVersion(),
@@ -2523,7 +2608,7 @@ function registerIpc(): void {
         {
           supervisor,
           agentTeamConfigStore: requireAgentTeamConfigStore(),
-          window: mainWindow,
+          window: dialogWindow,
           dialog,
           documentsPath: app.getPath("documents"),
           appVersion: app.getVersion(),
@@ -2649,7 +2734,7 @@ function registerIpc(): void {
                     supervisor.requestCommand("core", coreCommand, 0)
                   )
                 : await pickBookImages(
-                    mainWindow,
+                    dialogWindow,
                     command.payload,
                     (coreCommand) =>
                       supervisor.requestCommand("core", coreCommand, 0)
@@ -2686,7 +2771,7 @@ function registerIpc(): void {
             command.type === "manuscript.exportShort"
               ? ExportShortManuscriptResultSchema.parse(
                   await exportShortManuscript(
-                    mainWindow,
+                    dialogWindow,
                     command.payload,
                     loader
                   )
@@ -2694,14 +2779,14 @@ function registerIpc(): void {
               : command.type === "manuscript.exportLong"
                 ? ExportLongManuscriptResultSchema.parse(
                     await exportLongManuscript(
-                      mainWindow,
+                      dialogWindow,
                       command.payload,
                       loader
                     )
                   )
                 : ExportAcademicManuscriptResultSchema.parse(
                     await exportAcademicManuscript(
-                      mainWindow,
+                      dialogWindow,
                       command.payload,
                       loader
                     )
@@ -2762,17 +2847,25 @@ function registerIpc(): void {
       const appearanceCommandResult = await handleAppearanceCommands(
         {
           dialog,
-          getMainWindow: requireMainWindow,
+          getMainWindow: () => dialogWindow,
           requireAppearanceService,
           syncNativeAppearanceChrome
         },
         command
       );
       if (appearanceCommandResult) {
+        if (
+          command.type === "appearance.save" &&
+          appearanceCommandResult.status === "accepted"
+        )
+          detachedIpc.broadcast(
+            { type: "appearance.changed", settings: cachedAppearanceSettings },
+            event.sender
+          );
         return appearanceCommandResult;
       }
 
-      const extrasAgentResult = await handleExtras(command);
+      const extrasAgentResult = await handleExtras(command, dialogWindow);
       if (extrasAgentResult) return extrasAgentResult;
 
       if (command.type === "generalSettings.list") {
@@ -2809,6 +2902,10 @@ function registerIpc(): void {
             snapshot.settings.taskNotification &&
             !cachedGeneralSettings.taskNotification;
           syncGeneralSettings(snapshot.settings);
+          detachedIpc.broadcast(
+            { type: "generalSettings.changed", settings: snapshot.settings },
+            event.sender
+          );
           if (enablesTaskNotification) taskNotifier.notifyEnabled();
           return {
             status: "accepted",
@@ -2848,7 +2945,7 @@ function registerIpc(): void {
           );
           let selectedPath = defaultPath;
           if (command.type === "long.openExisting") {
-            const selection = await dialog.showOpenDialog({
+            const selection = await dialog.showOpenDialog(dialogWindow, {
               title: nativeText("openLongProject"),
               defaultPath,
               properties: ["openDirectory"]
@@ -2901,7 +2998,7 @@ function registerIpc(): void {
 
       if (command.type === "long.chooseContinuationImportSource") {
         try {
-          const selection = await dialog.showOpenDialog(mainWindow, {
+          const selection = await dialog.showOpenDialog(dialogWindow, {
             title: nativeText("chooseContinuation"),
             defaultPath: app.getPath("documents"),
             buttonLabel: nativeText("scanChapters"),
@@ -2959,7 +3056,7 @@ function registerIpc(): void {
 
       if (command.type === "long.chooseLegacySyncSource") {
         try {
-          const selection = await dialog.showOpenDialog(mainWindow, {
+          const selection = await dialog.showOpenDialog(dialogWindow, {
             title: nativeText("chooseLegacyLong"),
             defaultPath: app.getPath("documents"),
             buttonLabel: nativeText("uploadPreview"),
@@ -3115,7 +3212,7 @@ function registerIpc(): void {
               payload: null
             };
           }
-          const selection = await dialog.showOpenDialog(mainWindow, {
+          const selection = await dialog.showOpenDialog(dialogWindow, {
             title: nativeText("importPortableLong"),
             defaultPath: app.getPath("documents"),
             buttonLabel: nativeText("selectImport"),
@@ -3194,7 +3291,7 @@ function registerIpc(): void {
         const result = await handleDwPresetCommands(
           {
             supervisor,
-            window: mainWindow,
+            window: dialogWindow,
             dialog,
             documentsPath: app.getPath("documents"),
             workspaceDirectory: async () =>
@@ -3209,7 +3306,7 @@ function registerIpc(): void {
       const libraryPackageResult = await handleLibraryPackageCommands(
         {
           supervisor,
-          window: mainWindow,
+          window: dialogWindow,
           dialog,
           documentsPath: app.getPath("documents"),
           appVersion: app.getVersion(),
@@ -3347,52 +3444,31 @@ function registerIpc(): void {
 
       if (command.type === "catalog.chooseExternalLibraryEntries") {
         try {
-          const selection =
+          const selection = await dialog.showOpenDialog(
+            dialogWindow,
             command.payload.sourceKind === "directory"
-              ? mainWindow
-                ? await dialog.showOpenDialog(mainWindow, {
-                    title: nativeText("chooseLibraryFolder"),
-                    properties: ["openDirectory"]
-                  })
-                : await dialog.showOpenDialog({
-                    title: nativeText("chooseLibraryFolder"),
-                    properties: ["openDirectory"]
-                  })
-              : mainWindow
-                ? await dialog.showOpenDialog(mainWindow, {
-                    title: nativeText("chooseLibraryFile"),
-                    properties: ["openFile", "multiSelections"],
-                    filters: [
-                      {
-                        name: nativeText("documents"),
-                        extensions: [
-                          "txt",
-                          "md",
-                          "markdown",
-                          "doc",
-                          "docx",
-                          "pdf"
-                        ]
-                      }
-                    ]
-                  })
-                : await dialog.showOpenDialog({
-                    title: nativeText("chooseLibraryFile"),
-                    properties: ["openFile", "multiSelections"],
-                    filters: [
-                      {
-                        name: nativeText("documents"),
-                        extensions: [
-                          "txt",
-                          "md",
-                          "markdown",
-                          "doc",
-                          "docx",
-                          "pdf"
-                        ]
-                      }
-                    ]
-                  });
+              ? {
+                  title: nativeText("chooseLibraryFolder"),
+                  properties: ["openDirectory"]
+                }
+              : {
+                  title: nativeText("chooseLibraryFile"),
+                  properties: ["openFile", "multiSelections"],
+                  filters: [
+                    {
+                      name: nativeText("documents"),
+                      extensions: [
+                        "txt",
+                        "md",
+                        "markdown",
+                        "doc",
+                        "docx",
+                        "pdf"
+                      ]
+                    }
+                  ]
+                }
+          );
           if (selection.canceled || selection.filePaths.length === 0) {
             return {
               status: "accepted",
@@ -3435,7 +3511,7 @@ function registerIpc(): void {
         {
           supervisor,
           dialog,
-          getMainWindow: requireMainWindow,
+          getMainWindow: () => dialogWindow,
           senderWebContentsId: event.sender.id
         },
         command
@@ -3702,13 +3778,24 @@ function registerIpc(): void {
       const teamResult = await handleAgentTeamCommands(
         {
           requireAgentTeamConfigStore,
-          getMainWindow: () => mainWindow,
+          getMainWindow: () => dialogWindow,
           dialog,
           getDocumentsPath: () => app.getPath("documents")
         },
         command
       );
-      if (teamResult) return teamResult;
+      if (teamResult) {
+        if (
+          teamResult.status === "accepted" &&
+          command.type !== "agentTeams.list" &&
+          command.type !== "agentTeams.exportPackage"
+        )
+          detachedIpc.broadcast(
+            { type: "agentTeamCatalog.changed" },
+            event.sender
+          );
+        return teamResult;
+      }
 
       const agentConfigHandler:
         | {
@@ -3899,7 +3986,7 @@ function registerIpc(): void {
 
       const mysteryResult = await handleMysteryCommands(
         {
-          getMainWindow: () => mainWindow ?? undefined,
+          getMainWindow: () => dialogWindow,
           supervisor,
           dialog,
           requireSelectedWorkspaceDirectory,

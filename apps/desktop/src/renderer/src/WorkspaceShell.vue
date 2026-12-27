@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import {
+  useWindowSync,
+  openWorkspaceChat
+} from "./composables/useDetachedWindows";
 import { useWorkGraphStore } from "./stores/workGraphStore";
 import {
   graphAgentRunningKey,
@@ -91,6 +95,7 @@ import type {
   FloatingMysteryHostPort
 } from "./composables/useFloatingDocumentSession";
 import { useGeneralSettingsCoordinator } from "./composables/useGeneralSettingsCoordinator";
+import { sidebarControlKey } from "./composables/sidebarControl";
 import { workspacePaneLayoutControlKey } from "./composables/workspacePaneLayoutControl";
 import { useWorkspaceLifecycleCoordinator } from "./composables/useWorkspaceLifecycleCoordinator";
 import { useLazySubagentAuthoringController } from "./composables/useLazyFeatureControllers";
@@ -384,11 +389,13 @@ const {
   dispose: disposeGeneralSettings,
   drain: drainGeneralSettings,
   load: loadGeneralSettings,
+  syncGeneralSettings,
   updateAutoSave: updateEditorAutoSave,
   updateDefaultTextViewMode,
   updateBodyTextFormat,
   updateEditorToolbar,
   updateMoreFeatures,
+  sidebar,
   updateLanguage: updateAppLanguage,
   updatePermissionMode,
   updateShowContextUsage,
@@ -695,6 +702,17 @@ const {
   notifications: uiMessage
 });
 
+async function prepareDeviceSync() {
+  const { prepareDeviceSyncEditors } =
+    await import("./composables/deviceSyncEditorGate");
+  return prepareDeviceSyncEditors({
+    documents,
+    drafts: editorDrafts,
+    drain: drainEditorSaves,
+    save: persistEditorDocumentWithOutcome,
+    saveLong: () => saveActiveLongEditorBeforeLeaving()
+  });
+}
 const featureHost = useWorkspaceFeatureHostCoordinator({
   api: () => deepwriteApi(),
   view: {
@@ -714,17 +732,7 @@ const featureHost = useWorkspaceFeatureHostCoordinator({
     subagentAuthoring: subagentAuthoringFeature
   },
   actions: {
-    prepareDeviceSync: async () => {
-      const { prepareDeviceSyncEditors } =
-        await import("./composables/deviceSyncEditorGate");
-      return prepareDeviceSyncEditors({
-        documents,
-        drafts: editorDrafts,
-        drain: drainEditorSaves,
-        save: persistEditorDocumentWithOutcome,
-        saveLong: () => saveActiveLongEditorBeforeLeaving()
-      });
-    },
+    prepareDeviceSync,
     saveActiveEditorBeforeLeaving: async () =>
       (await mysteryBridge.navigationPort.saveActiveEditorBeforeLeaving()) &&
       saveActiveLongEditorBeforeLeaving(),
@@ -2476,6 +2484,7 @@ provide(graphQuickEntryKey, {
   open: workGraphQuickOpen,
   toggle: toggleWorkGraph
 });
+provide(sidebarControlKey, sidebar);
 provide(workspacePaneLayoutControlKey, {
   layout: computed(() => generalSettings.value.workspacePaneLayout),
   setLayout: updateWorkspacePaneLayout
@@ -2884,7 +2893,72 @@ const startWorkspaceSystemEvents = (): (() => void) =>
     scheduleQueuedAgentEdits
   });
 
+useWindowSync({
+  featureHost,
+  chat: chatAssistant,
+  syncGeneralSettings,
+  sidebar,
+  async action(action) {
+    switch (action.type) {
+      case "prepareSync":
+        return prepareDeviceSync();
+      case "refreshSync":
+        await loadCatalogSnapshot();
+        await loadLongBookList();
+        settingsStore.invalidate("agentTeams");
+        await loadAgentTeamSettings();
+        if (activeLongBookId.value)
+          await refreshActiveLongWorkspace(activeLongBookId.value);
+        break;
+      case "openOfficialModels":
+        featureHost.openOfficialModelsSettings();
+        break;
+      case "openImageSettings":
+        await featureHost.openSettings({
+          category: "custom-models",
+          tab: "image"
+        });
+        break;
+      case "openBodyTextSettings":
+        await featureHost.openSettings({ category: "body-text" });
+        break;
+      case "createIdentityBook":
+        featureHost.showConversation();
+        break;
+      case "refreshCatalog":
+        await loadCatalogSnapshot();
+        break;
+      case "openIdentityBook":
+        await openIdentityBook(action.value);
+        break;
+      case "openDecompositionRef":
+        await decompositionWorkspace.openRef(action.value);
+        break;
+      case "openDecompositionTarget":
+        await decompositionWorkspace.openTarget(action.value);
+        break;
+      case "openMaterialGroup":
+        await decompositionWorkspace.openGroup(action.value);
+        break;
+      case "openMaterialEntry":
+        await decompositionWorkspace.openEntry(action.value);
+        break;
+      case "openLongBook":
+        await decompositionWorkspace.openLongBook(action.value);
+        break;
+      case "openMaterialPack":
+        await featureHost.openMaterialPack(action.value);
+        break;
+      case "askChatAssistant":
+        openWorkspaceChat(chatAssistant, action.value);
+        break;
+    }
+    return true;
+  }
+});
+
 const handleGlobalKeydown = useWorkspaceWindowMenus({
+  sidebar,
   busy: () => catalogMutationPending.value || longMutationPending.value,
   create: openCreateBookDialog,
   open: () =>
@@ -3099,7 +3173,7 @@ onBeforeUnmount(() => {
       @collapse="leftCollapsed = true"
       @create-book="openCreateBookDialog"
       @open-dialog="featureHost.openWorkspaceDialog"
-      @open-chat-assistant="chatAssistant.open()"
+      @open-chat-assistant="openWorkspaceChat(chatAssistant)"
       @open-agent-teams="featureHost.openAgentTeams"
       @open-marketplace="featureHost.openMarketplace"
       @open-agent-team-marketplace="featureHost.openAgentTeamMarketplace"
@@ -3165,7 +3239,7 @@ onBeforeUnmount(() => {
       @open-material-entry="decompositionWorkspace.openEntry"
       @open-long-book="decompositionWorkspace.openLongBook"
       @open-material-pack="featureHost.openMaterialPack"
-      @ask-chat-assistant="chatAssistant.open"
+      @ask-chat-assistant="openWorkspaceChat(chatAssistant, $event)"
       @marketplace-session-change="featureHost.applyMarketplaceSession"
       @agent-team-catalog-change="
         settingsStore.markLoaded('agentTeams', $event)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDetachedDraft } from "../../composables/useDetachedDraft";
 import { uiConfirm } from "../../ui-confirm";
 import { presetLabel } from "../analysis-ui/preset-labels";
 import { createScopedTranslator } from "../../i18n";
@@ -120,6 +121,11 @@ async function editPreset(id: string): Promise<void> {
   editor?.scrollIntoView({ block: "nearest" });
   editor?.querySelector("input")?.focus({ preventScroll: true });
 }
+useDetachedDraft({
+  dirty: () => props.open && dirty.value,
+  saving: () => props.open && busy.value,
+  save: () => emit("save", snapshot())
+});
 </script>
 
 <template>

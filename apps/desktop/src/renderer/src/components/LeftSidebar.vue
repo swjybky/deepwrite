@@ -3,7 +3,7 @@ import { bookIdentityRunning } from "../stores/bookIdentityActivity";
 import type { SettingsTarget } from "./settingsCategories";
 import { longMaterialPackRunning } from "../stores/longMaterialPackActivity";
 import { createScopedTranslator } from "../i18n";
-import { computed, onBeforeUnmount, provide, ref } from "vue";
+import { computed, inject, onBeforeUnmount, provide, ref } from "vue";
 import type {
   BookResourceDialogMode,
   CatalogResourceNodeActionPayload,
@@ -16,6 +16,8 @@ import type {
   ResourceTreeNode,
   ResourceTreeSection
 } from "../types/workspace";
+import { sidebarControlKey } from "../composables/sidebarControl";
+import SidebarNavItem from "./SidebarNavItem.vue";
 import { configuredMoreFeatures } from "./sidebarMoreFeatures";
 import type {
   MarketplaceSession,
@@ -146,38 +148,9 @@ function openSettings(): void {
   emit("openSettings");
 }
 
-const newBookItem = {
-  id: "create-book",
-  get label() {
-    return t("newBook");
-  },
-  icon: "plus",
-  shortcut: "Ctrl N"
-} as const;
-
 type PrimaryFeatureId = DialogMode | "dw-preset-workbench" | "agent-teams";
 
-const navItems: Array<{
-  id: PrimaryFeatureId;
-  label: string;
-  icon: "directory" | "model" | "wand" | "message" | "brain";
-}> = [
-  {
-    id: "dw-preset-workbench",
-    get label() {
-      return t("dwPresets");
-    },
-    icon: "wand"
-  },
-  {
-    id: "agent-teams",
-    get label() {
-      return t("agentTeams");
-    },
-    icon: "brain"
-  }
-];
-
+const sidebar = inject(sidebarControlKey)!;
 const moreExpanded = ref(false);
 const visibleMoreFeatures = computed(() =>
   configuredMoreFeatures(
@@ -264,22 +237,6 @@ function activateMoreFeature(
   }
   openSettings();
 }
-
-function activateNav(id: "create-book" | PrimaryFeatureId): void {
-  if (id === "create-book") {
-    emit("createBook");
-    return;
-  }
-  if (id === "dw-preset-workbench") {
-    emit("openDwPresetWorkbench");
-    return;
-  }
-  if (id === "agent-teams") {
-    emit("openAgentTeams");
-    return;
-  }
-  emit("openDialog", id);
-}
 </script>
 
 <template>
@@ -314,12 +271,12 @@ function activateNav(id: "create-book" | PrimaryFeatureId): void {
       <button
         class="nav-row"
         type="button"
-        :data-nav-id="newBookItem.id"
-        @click="activateNav(newBookItem.id)"
+        data-nav-id="create-book"
+        @click="emit('createBook')"
       >
-        <AppIcon :name="newBookItem.icon" :size="17" />
-        <span>{{ newBookItem.label }}</span>
-        <kbd>{{ newBookItem.shortcut }}</kbd>
+        <AppIcon name="plus" :size="17" />
+        <span>{{ t("newBook") }}</span>
+        <kbd>Ctrl N</kbd>
       </button>
     </nav>
 
@@ -329,56 +286,60 @@ function activateNav(id: "create-book" | PrimaryFeatureId): void {
       @scroll.passive="handleSidebarScroll"
     >
       <nav
+        v-if="
+          sidebar.visibility.dwPresets ||
+          sidebar.visibility.agentTeams ||
+          sidebar.visibility.moreFeatures
+        "
         class="primary-nav scrollable-primary-nav"
         :aria-label="t('mainFeatures')"
       >
-        <button
-          v-for="item in navItems"
-          :key="item.id"
-          class="nav-row"
-          :class="{ 'is-active': item.id === props.activePrimaryFeature }"
-          type="button"
-          :data-nav-id="item.id"
-          :aria-current="
-            item.id === props.activePrimaryFeature ? 'page' : undefined
-          "
-          @click="activateNav(item.id)"
+        <SidebarNavItem
+          v-if="sidebar.visibility.dwPresets"
+          id="dwPresets"
+          :label="t('dwPresets')"
+          :active="props.activePrimaryFeature === 'dw-preset-workbench'"
+          @activate="emit('openDwPresetWorkbench')"
         >
-          <AppIcon :name="item.icon" :size="17" />
-          <span>{{ item.label }}</span>
-        </button>
+          <AppIcon name="wand" :size="17" />
+          <span>{{ t("dwPresets") }}</span>
+        </SidebarNavItem>
 
-        <button
-          class="nav-row more-toggle"
-          :class="{ 'is-expanded': moreExpanded }"
-          type="button"
-          data-nav-id="more"
-          :aria-expanded="moreExpanded"
-          aria-controls="more-feature-list"
-          @click="moreExpanded = !moreExpanded"
+        <SidebarNavItem
+          v-if="sidebar.visibility.agentTeams"
+          id="agentTeams"
+          :label="t('agentTeams')"
+          :active="props.activePrimaryFeature === 'agent-teams'"
+          @activate="emit('openAgentTeams')"
+        >
+          <AppIcon name="brain" :size="17" />
+          <span>{{ t("agentTeams") }}</span>
+        </SidebarNavItem>
+
+        <SidebarNavItem
+          v-if="sidebar.visibility.moreFeatures"
+          id="moreFeatures"
+          :label="t('moreFeatures')"
+          :expanded="moreExpanded"
+          @activate="moreExpanded = !moreExpanded"
         >
           <AppIcon name="more" :size="17" />
           <span>{{ t("moreFeatures") }}</span>
-          <AppIcon class="more-toggle-chevron" name="chevron" :size="13" />
-        </button>
+        </SidebarNavItem>
 
         <div
-          v-if="moreExpanded"
+          v-if="sidebar.visibility.moreFeatures && moreExpanded"
           id="more-feature-list"
           class="more-feature-list"
         >
-          <button
+          <SidebarNavItem
             v-for="feature in visibleMoreFeatures"
             :key="feature.id"
-            class="more-feature-row"
-            :class="{ 'is-active': feature.id === activeMoreFeature }"
-            type="button"
-            :data-feature-id="feature.id"
-            :title="feature.description"
-            :aria-current="
-              feature.id === activeMoreFeature ? 'page' : undefined
-            "
-            @click="activateMoreFeature(feature.id)"
+            :id="feature.id"
+            :label="feature.label"
+            :description="feature.description"
+            :active="feature.id === activeMoreFeature"
+            @activate="activateMoreFeature(feature.id)"
           >
             <span class="more-feature-icon"
               ><AppIcon :name="feature.icon" :size="15"
@@ -416,7 +377,7 @@ function activateNav(id: "create-book" | PrimaryFeatureId): void {
             >
               <i aria-hidden="true" />{{ t("inBackground") }}
             </span>
-          </button>
+          </SidebarNavItem>
           <button
             class="more-feature-row"
             type="button"

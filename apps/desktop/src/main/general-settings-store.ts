@@ -27,6 +27,7 @@ interface DiskGeneralSettings extends Omit<
   | "experimentalDwPreset"
   | "defaultExternalAgent"
   | "moreFeatures"
+  | "sidebarVisibility"
   | "versionHistoryEnabled"
 > {
   version: 1 | 2;
@@ -45,6 +46,7 @@ interface DiskGeneralSettings extends Omit<
   experimentalDwPreset?: boolean;
   defaultExternalAgent?: GeneralSettings["defaultExternalAgent"];
   moreFeatures?: GeneralSettings["moreFeatures"];
+  sidebarVisibility?: GeneralSettings["sidebarVisibility"];
   versionHistoryEnabled?: boolean;
 }
 
@@ -137,6 +139,7 @@ export class GeneralSettingsStore {
         bodyTextFormats: candidate.bodyTextFormats,
         editorToolbar: candidate.editorToolbar,
         moreFeatures: candidate.moreFeatures,
+        sidebarVisibility: candidate.sidebarVisibility,
         versionHistoryEnabled: candidate.versionHistoryEnabled
       });
       if (!parsed.success) {

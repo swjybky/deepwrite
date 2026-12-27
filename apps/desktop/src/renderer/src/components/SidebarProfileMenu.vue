@@ -5,12 +5,17 @@ import { createScopedTranslator } from "../i18n";
 import {
   computed,
   defineAsyncComponent,
+  inject,
   nextTick,
   onBeforeUnmount,
   onMounted,
   ref
 } from "vue";
 import type { MarketplaceSession, UpdateState } from "@deepwrite/contracts";
+import {
+  sidebarControlKey,
+  sidebarEntries
+} from "../composables/sidebarControl";
 import AppIcon from "./AppIcon.vue";
 import { useAnnouncedVersion } from "../composables/useAnnouncedVersion";
 import { FeedbackDialog, MarketplaceLoginDialog } from "./lazyAppComponents";
@@ -22,6 +27,11 @@ import {
 } from "../stores/marketplaceLoginPrompt";
 
 const t = createScopedTranslator("components.sidebarProfileMenu");
+const navT = createScopedTranslator("components.leftSidebar");
+const sidebar = inject(sidebarControlKey)!;
+const hiddenEntries = computed(() =>
+  sidebarEntries.filter(({ id }) => !sidebar.visibility[id])
+);
 const VersionUpdateDialog = defineAsyncComponent(
   () => import("./VersionUpdateDialog.vue")
 );
@@ -271,6 +281,26 @@ onBeforeUnmount(() => {
             <AppIcon name="settings" :size="16" />
             <span>{{ t("settings") }}</span>
           </button>
+          <div
+            v-if="hiddenEntries.length"
+            role="group"
+            :aria-label="t('showHiddenEntries')"
+            class="hidden-entries"
+          >
+            <button
+              v-for="entry in hiddenEntries"
+              :key="entry.id"
+              type="button"
+              role="menuitem"
+              @click="
+                sidebar.setVisible(entry.id, true);
+                accountMenuOpen = false;
+              "
+            >
+              <AppIcon :name="entry.icon" :size="16" />
+              <span>{{ t("showEntry", { name: navT(entry.id) }) }}</span>
+            </button>
+          </div>
           <button type="button" role="menuitem" @click="openAnnouncementDialog">
             <AppIcon name="bell" :size="16" />
             <span>{{ t("announcements") }}</span>
@@ -406,6 +436,10 @@ onBeforeUnmount(() => {
   top: 0;
   right: 0;
 }
+.hidden-entries {
+  display: grid;
+}
+
 .account-menu button:has(.menu-version-notice) {
   grid-template-columns: 22px minmax(0, 1fr) 8px;
 }

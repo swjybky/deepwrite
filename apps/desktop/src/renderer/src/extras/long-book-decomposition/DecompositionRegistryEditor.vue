@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDetachedDraft } from "../../composables/useDetachedDraft";
 import { decompositionT } from "./messages";
 import { computed, ref, watch } from "vue";
 import { createId, jsonClone } from "@deepwrite/shared";
@@ -95,6 +96,11 @@ function split() {
   newName.value = "";
   selected.value = [];
 }
+useDetachedDraft({
+  dirty: () => JSON.stringify(draft.value) !== JSON.stringify(props.registry),
+  saving: () => props.disabled,
+  save: () => emit("save", draft.value, false)
+});
 </script>
 <template>
   <section class="analysis-card decomposition-registry">

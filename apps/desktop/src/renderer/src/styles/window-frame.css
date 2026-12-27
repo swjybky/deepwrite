@@ -168,3 +168,16 @@
   color: var(--text-primary);
   cursor: pointer;
 }
+
+body:has(.window-titlebar.is-detached) {
+  min-width: 0;
+  min-height: 0;
+}
+
+.window-titlebar.is-detached {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  padding-left: 14px;
+}
+[data-platform="darwin"] .window-titlebar.is-detached {
+  padding-left: 86px;
+}
