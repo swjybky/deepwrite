@@ -342,46 +342,60 @@ export class DeviceSyncService implements SyncApi {
   }
 
   async run(command: SyncCommand): Promise<SyncStatus> {
-    if (command.kind !== "resolve") return this.execute(command);
-    const { key, exit } = command;
-    switch (exit.kind) {
+    if (command.kind !== "resolve" && command.kind !== "resolve-all")
+      return this.execute(command);
+    const items = command.kind === "resolve" ? [command] : command.items;
+    switch (items[0]?.exit.kind) {
       case "skip":
-        return this.skip(key);
+        return this.skip(new Set(items.map(({ key }) => key)));
       case "ignore-device":
         return this.exclusive(async () => {
           await this.metadata();
           const { ignoredDevices } = await this.options.local.state();
+          const ids = items.flatMap(({ exit }) =>
+            exit.kind === "ignore-device" ? [exit.deviceId] : []
+          );
           await this.options.local.update({
-            ignoredDevices: [...new Set([...ignoredDevices, exit.deviceId])]
+            ignoredDevices: [...new Set([...ignoredDevices, ...ids])]
           });
           return this.freshStatus();
         });
       case "update-app":
         return this.status();
-      case "retry":
-        if (key.startsWith(SYNC_DEVICE_PROBLEM_PREFIX)) return this.check();
-        // Whole categories and indexes are read by every run, not as one item.
-        if (!key.includes(":") || key.endsWith(":*"))
+      case "retry": {
+        // Every run re-reads device records. They are not workspace items.
+        const isDevice = ({ key }: { key: string }) =>
+          key.startsWith(SYNC_DEVICE_PROBLEM_PREFIX);
+        if (items.every(isDevice)) return this.check();
+        if (items.some(({ key }) => !key.includes(":") || key.endsWith(":*")))
           return this.execute({ kind: "sync" });
-        return this.execute(command);
+        return this.execute(
+          command.kind === "resolve-all"
+            ? {
+                ...command,
+                items: command.items.filter((item) => !isDevice(item))
+              }
+            : command
+        );
+      }
       default:
         return this.execute(command);
     }
   }
-  /** Leaves one item out of sync on this device; nothing is deleted anywhere. */
-  private skip(key: string): Promise<SyncStatus> {
+  /** Leave items out of sync on this device; nothing is deleted anywhere. */
+  private skip(keys: ReadonlySet<string>): Promise<SyncStatus> {
     return this.exclusive(async () => {
       const metadata = await this.metadata();
       if (!metadata.config) throw new Error("请先连接网盘。");
       const config = {
         ...metadata.config,
-        excludedKeys: [...new Set([...metadata.config.excludedKeys, key])]
+        excludedKeys: [...new Set([...metadata.config.excludedKeys, ...keys])]
       };
       await this.options.metadata.write({
         ...metadata,
         config,
         pendingIssues: metadata.pendingIssues.filter(
-          (issue) => issue.key !== key
+          (issue) => !keys.has(issue.key)
         )
       });
       return this.freshStatus();

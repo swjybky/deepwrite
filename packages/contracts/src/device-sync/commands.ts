@@ -2,20 +2,19 @@ import { z } from "zod";
 import { syncIdSchema } from "./connection-schemas";
 
 const deviceId = syncIdSchema;
-const useLocal = z.object({ kind: z.literal("use-local") }).strict();
-const useVersion = z
-  .object({ kind: z.literal("use-version"), deviceId })
-  .strict();
-/** One way out of a problem. Every problem carries at least one, so none of them can become a dead end. */
-export const syncExitSchema = z.discriminatedUnion("kind", [
-  useLocal,
-  useVersion,
+const batchExit = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("use-local") }).strict(),
+  z.object({ kind: z.literal("use-version"), deviceId }).strict(),
   z.object({ kind: z.literal("keep-both"), deviceId }).strict(),
   z.object({ kind: z.literal("fetch-from-cloud") }).strict(),
   z.object({ kind: z.literal("repair-cloud") }).strict(),
   z.object({ kind: z.literal("ignore-device"), deviceId }).strict(),
   z.object({ kind: z.literal("skip") }).strict(),
-  z.object({ kind: z.literal("retry") }).strict(),
+  z.object({ kind: z.literal("retry") }).strict()
+]);
+/** Checking for updates applies to the app, not to a list of items. */
+export const syncExitSchema = z.discriminatedUnion("kind", [
+  ...batchExit.options,
   z.object({ kind: z.literal("update-app") }).strict()
 ]);
 export type SyncExit = z.infer<typeof syncExitSchema>;
@@ -34,7 +33,7 @@ export const syncCommandSchema = z.discriminatedUnion("kind", [
       exit: syncExitSchema
     })
     .strict(),
-  /** Settles several conflicts in one run; each keeps the side the user chose for all of them. */
+  /** Version choices can differ by item. Other actions must not mix with each other or with choices. */
   z
     .object({
       kind: z.literal("resolve-all"),
@@ -43,11 +42,20 @@ export const syncCommandSchema = z.discriminatedUnion("kind", [
           z
             .object({
               key: z.string().min(1).max(1024),
-              exit: z.discriminatedUnion("kind", [useLocal, useVersion])
+              exit: batchExit
             })
             .strict()
         )
         .min(1)
+        .refine((items) => {
+          const actions = items.map(({ exit }) =>
+            exit.kind === "use-local" ? "use-version" : exit.kind
+          );
+          return (
+            new Set(actions).size === 1 &&
+            new Set(items.map(({ key }) => key)).size === items.length
+          );
+        })
     })
     .strict(),
   /** Names the side whose content is replaced. */

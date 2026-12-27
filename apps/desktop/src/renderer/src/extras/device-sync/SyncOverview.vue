@@ -16,11 +16,12 @@ import { uiMessage } from "../../ui-feedback";
 import { deviceSyncT } from "./messages";
 import { syncProgressText } from "./displayText";
 import {
-  settleConflicts,
+  type SyncProblemGroup,
   syncExitLabel,
   syncItemTitle,
   syncKindLabel,
   syncOverview,
+  syncProblemGroups,
   syncProblemText,
   syncTime
 } from "./presentation";
@@ -51,6 +52,7 @@ const background = computed(
 const view = computed(() =>
   syncOverview(props.status, props.items, checking.value)
 );
+const groups = computed(() => syncProblemGroups(view.value));
 const running = computed(() => {
   const command =
     props.active?.operation === "run" ? props.active.command : null;
@@ -115,18 +117,42 @@ function settle(problem: SyncProblem, exit: SyncExit) {
   }
   run({ kind: "resolve", key: problem.key, exit });
 }
-async function settleAll(side: "local" | "cloud") {
-  const { conflicts } = view.value;
+async function settleAll(
+  group: SyncProblemGroup,
+  action: SyncProblemGroup["actions"][number]
+) {
+  const { label, command, danger } = action;
+  // Polls may replace items while the dialog is open. Compare only the rows this action would affect.
+  const snapshot = (card: SyncProblemGroup) => {
+    const batch = card.actions.find((entry) => entry.label === label);
+    const keys = new Set(batch?.command.items.map(({ key }) => key));
+    return JSON.stringify([
+      props.status.deviceId,
+      props.status.config?.spaceId,
+      card.problems.filter(({ key }) => keys.has(key))
+    ]);
+  };
+  const before = snapshot(group);
+  const count = command.items.length;
+  const fullSync =
+    label === "batchRetry" &&
+    command.items.some(({ key }) => !key.includes(":") || key.endsWith(":*"));
   if (
-    await uiConfirm({
-      message: t(
-        side === "local" ? "allUseLocalConfirm" : "allUseCloudConfirm",
-        { count: conflicts.length }
-      ),
-      confirmLabel: t(side === "local" ? "allUseLocal" : "allUseCloud")
-    })
+    !(await uiConfirm({
+      message: t(fullSync ? "batchRetrySyncConfirm" : `${label}Confirm`, {
+        count
+      }),
+      confirmLabel: t(label, { count }),
+      danger: Boolean(danger)
+    }))
   )
-    run(settleConflicts(conflicts, side));
+    return;
+  const current = groups.value.find(({ key }) => key === group.key);
+  if (locked.value || !current || snapshot(current) !== before) {
+    uiMessage.info(t("problemsChanged"));
+    return;
+  }
+  run(command);
 }
 function changeDetail(item: SyncStatus["items"][number]): string {
   if (item.dirty && item.remoteDirty) return t("changedOnBoth");
@@ -219,51 +245,41 @@ function changeDetail(item: SyncStatus["items"][number]): string {
     </p>
   </section>
 
-  <section v-if="view.conflicts.length" class="sync-card is-attention">
+  <section
+    v-for="group in groups"
+    :key="group.key"
+    class="sync-card is-attention"
+  >
     <div class="sync-card-heading">
-      <h3>{{ t("conflictsTitle") }}</h3>
-      <div v-if="view.conflicts.length > 1" class="sync-actions">
-        <button
-          class="sync-button secondary small"
-          :disabled="locked"
-          @click="settleAll('local')"
-        >
-          {{ t("allUseLocal") }}
-        </button>
-        <button
-          class="sync-button secondary small"
-          :disabled="locked"
-          @click="settleAll('cloud')"
-        >
-          {{ t("allUseCloud") }}
-        </button>
-      </div>
-    </div>
-    <div v-for="problem in view.conflicts" :key="problem.key" class="sync-row">
-      <SyncArrow direction="both" />
-      <div class="sync-row-text">
-        <strong
-          >{{ syncItemTitle(problem)
-          }}<span v-if="syncKindLabel(problem.key)" class="sync-kind">{{
-            syncKindLabel(problem.key)
-          }}</span></strong
-        >
-        <small>{{ syncProblemText(problem, status) }}</small>
-      </div>
-      <button
-        class="sync-button small"
-        :disabled="locked"
-        @click="choosingKey = problem.key"
+      <h3>{{ group.title }}</h3>
+      <div
+        v-if="group.actions.length || group.checkUpdate"
+        class="sync-actions"
       >
-        {{ t("choose") }}
-      </button>
+        <button
+          v-if="group.checkUpdate"
+          class="sync-button secondary small"
+          :disabled="locked"
+          @click="checkForUpdate"
+        >
+          {{ t("exitUpdateApp") }}
+        </button>
+        <button
+          v-for="action in group.actions"
+          :key="action.label"
+          class="sync-button secondary small"
+          :class="{ danger: action.danger }"
+          :disabled="locked"
+          @click="settleAll(group, action)"
+        >
+          {{ t(action.label, { count: action.command.items.length }) }}
+        </button>
+      </div>
     </div>
-  </section>
-
-  <section v-if="view.problems.length" class="sync-card is-attention">
-    <h3>{{ t("problemsTitle") }}</h3>
-    <div v-for="problem in view.problems" :key="problem.key" class="sync-row">
-      <SyncArrow direction="warning" />
+    <div v-for="problem in group.problems" :key="problem.key" class="sync-row">
+      <SyncArrow
+        :direction="problem.reason === 'conflict' ? 'both' : 'warning'"
+      />
       <div class="sync-row-text">
         <strong
           >{{ syncItemTitle(problem)
@@ -275,8 +291,9 @@ function changeDetail(item: SyncStatus["items"][number]): string {
       </div>
       <div class="sync-actions">
         <button
-          v-if="problem.reason === 'versions'"
-          class="sync-button secondary small"
+          v-if="problem.reason === 'versions' || problem.reason === 'conflict'"
+          class="sync-button small"
+          :class="{ secondary: problem.reason === 'versions' }"
           :disabled="locked"
           @click="choosingKey = problem.key"
         >
@@ -284,7 +301,9 @@ function changeDetail(item: SyncStatus["items"][number]): string {
         </button>
         <template v-else>
           <button
-            v-for="(exit, index) in problem.exits"
+            v-for="(exit, index) in problem.exits.filter(
+              (choice) => !group.checkUpdate || choice.kind !== 'update-app'
+            )"
             :key="exit.kind"
             class="sync-button small"
             :class="index ? 'quiet' : 'secondary'"

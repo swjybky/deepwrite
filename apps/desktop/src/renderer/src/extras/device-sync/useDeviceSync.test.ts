@@ -77,6 +77,13 @@ describe("device sync renderer bridge", () => {
   it.each<SyncCommand>([
     { kind: "overwrite", side: "local" },
     {
+      kind: "resolve-all",
+      items: ["long-book:longbook_old", "book:second"].map((key) => ({
+        key,
+        exit: { kind: "fetch-from-cloud" }
+      }))
+    },
+    {
       kind: "resolve",
       key: "long-book:longbook_old",
       exit: { kind: "fetch-from-cloud" }
@@ -108,7 +115,16 @@ describe("device sync renderer bridge", () => {
     { kind: "sync" },
     { kind: "pull" },
     { kind: "push" },
-    { kind: "resolve", key: "book:example", exit: { kind: "use-local" } }
+    { kind: "resolve", key: "book:example", exit: { kind: "use-local" } },
+    {
+      kind: "resolve-all",
+      items: [
+        {
+          key: "book:example",
+          exit: { kind: "use-version", deviceId: "phone" }
+        }
+      ]
+    }
   ])(
     "does not touch works while drafts cannot be saved: $kind",
     async (command) => {
@@ -126,6 +142,26 @@ describe("device sync renderer bridge", () => {
       );
     }
   );
+
+  it("can skip a whole batch without saving or reloading works", async () => {
+    const prepare = vi.fn(async () => false);
+    const changed = vi.fn(async () => undefined);
+    bridgeRequest.mockResolvedValueOnce({
+      kind: "status",
+      status: initialStatus()
+    });
+    const command: SyncCommand = {
+      kind: "resolve-all",
+      items: ["book:a", "book:b"].map((key) => ({
+        key,
+        exit: { kind: "skip" }
+      }))
+    };
+    await useDeviceSync(changed, prepare).run({ operation: "run", command });
+    expect(bridgeRequest).toHaveBeenCalledWith({ operation: "run", command });
+    expect(prepare).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+  });
 
   it("skips an item without asking for drafts to be saved, and names it", async () => {
     const prepare = vi.fn(async () => false);

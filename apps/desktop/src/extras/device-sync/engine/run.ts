@@ -207,6 +207,7 @@ class SyncRun {
     try {
       if (command.kind === "resolve" || command.kind === "resolve-all") {
         const items = command.kind === "resolve" ? [command] : command.items;
+        if (command.kind === "resolve-all") this.checkBatch(items);
         const targets = new Set(items.map(({ key }) => key));
         this.carryIssues(targets);
         await this.resolve(items);
@@ -417,13 +418,65 @@ class SyncRun {
     );
   }
 
+  /** Check the whole selection before the first write. A device may now publish a deletion instead of the version shown. */
+  private checkBatch(items: Resolution[]): void {
+    const pending = new Map(
+      this.metadata.pendingIssues.map((issue) => [issue.key, issue])
+    );
+    const current = items.every(({ key, exit }) => {
+      if (this.excluded(key)) return false;
+      if (exit.kind === "retry") return true;
+      if (exit.kind === "fetch-from-cloud") return this.unreadable.has(key);
+      const issue = pending.get(key);
+      if (
+        !issue ||
+        this.unreadable.has(key) ||
+        !this.available(key) ||
+        !sameSyncContent(issue.local, this.local.get(key) ?? null)
+      )
+        return false;
+      if (exit.kind === "repair-cloud")
+        return issue.remoteFault === "damaged" && !!issue.local;
+      if (
+        exit.kind !== "use-local" &&
+        exit.kind !== "use-version" &&
+        exit.kind !== "keep-both"
+      )
+        return false;
+      const latest = latestRevisions(this.cloud.get(key) ?? []);
+      const shown = latest.filter(({ revision }) =>
+        issue.versions.some(
+          (version) =>
+            syncEqual(version.clock, revision.clock) &&
+            (version.item === null) === (revision.files === null)
+        )
+      );
+      const base = this.metadata.baselines[key]?.revision.clock;
+      return (
+        shown.some(
+          ({ deviceId }) =>
+            exit.kind === "use-local" || deviceId === exit.deviceId
+        ) &&
+        latest.every(
+          (entry) =>
+            shown.includes(entry) ||
+            (base && clockIncludes(base, entry.revision.clock))
+        )
+      );
+    });
+    if (!current) throw new Error("同步状态已发生变化，请刷新后重试。");
+  }
+
   private async resolve(items: Resolution[]): Promise<void> {
     this.total = items.length;
     // A work brings its libraries along, so their own choices have to be applied before it.
     const ordered = [...items].sort(
       (a, b) => syncDependencyOrder(a.key) - syncDependencyOrder(b.key)
     );
-    if (ordered.length > 1)
+    if (
+      ordered.length > 1 &&
+      !ordered.some(({ exit }) => exit.kind === "repair-cloud")
+    )
       await this.prefetch(
         ordered.map(({ key }) => ({ key, mode: { direction: "both" } }))
       );
@@ -887,7 +940,7 @@ class SyncRun {
   }
 
   private async keepBoth(key: string, deviceId: string): Promise<void> {
-    this.total = 2;
+    this.total++;
     const loaded = await readSyncCandidates(
       this.remote,
       this.cloud.get(key) ?? [],

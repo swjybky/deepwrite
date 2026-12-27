@@ -9,6 +9,7 @@ import { setAppLanguage } from "../../i18n";
 import {
   settleConflicts,
   syncOverview,
+  syncProblemGroups,
   syncProblemText,
   syncResultMessage,
   syncTime
@@ -124,6 +125,10 @@ describe("settling all conflicts", () => {
     const [version] = problem("book:a").versions;
     const several: SyncProblem = {
       ...problem("book:b"),
+      exits: [
+        ...problem("book:b").exits,
+        { kind: "use-version", deviceId: "pad" }
+      ],
       versions: [
         { ...version!, at: null },
         { ...version!, deviceId: "pad", at: "2026-12-23T03:00:00.000Z" },
@@ -158,6 +163,169 @@ describe("settling all conflicts", () => {
     expect(after("book:b")).toEqual({
       text: "1 项需要你处理",
       done: false
+    });
+  });
+});
+
+describe("batch choices on the sync page", () => {
+  const groups = (problems: SyncProblem[], items: Item[] = []) =>
+    syncProblemGroups(syncOverview(status({ problems, items })));
+  const deletion = (
+    key: string,
+    inCloud = true,
+    deviceId = "phone"
+  ): SyncProblem => ({
+    ...problem(key, inCloud ? "deleted-in-cloud" : "deleted-here"),
+    versions: [{ deviceId, deviceName: deviceId, at: null, deleted: inCloud }],
+    exits: [{ kind: "use-version", deviceId }, { kind: "use-local" }]
+  });
+
+  it("confirms each deletion direction separately with the device from each row", () => {
+    const cards = groups(
+      [
+        deletion("book:a"),
+        deletion("book:b", false),
+        deletion("book:c", true, "pad"),
+        deletion("book:d", false, "pc"),
+        problem("book:e", "failed"),
+        deletion("book:off")
+      ],
+      [item("book:off", { included: false })]
+    );
+    expect(
+      cards.map(({ key, problems }) => [key, problems.map((p) => p.key)])
+    ).toEqual([
+      ["deleted-in-cloud", ["book:a", "book:c"]],
+      ["deleted-here", ["book:b", "book:d"]],
+      ["other", ["book:e"]]
+    ]);
+    expect(
+      cards.flatMap(({ actions }) =>
+        actions.map(({ label, command }) => [
+          label,
+          command.items.map(({ exit }) => exit)
+        ])
+      )
+    ).toEqual([
+      ["allKeep", [{ kind: "use-local" }, { kind: "use-local" }]],
+      [
+        "allDeleteHere",
+        [
+          { kind: "use-version", deviceId: "phone" },
+          { kind: "use-version", deviceId: "pad" }
+        ]
+      ],
+      [
+        "allTakeBack",
+        [
+          { kind: "use-version", deviceId: "phone" },
+          { kind: "use-version", deviceId: "pc" }
+        ]
+      ],
+      ["allDeleteInCloud", [{ kind: "use-local" }, { kind: "use-local" }]]
+    ]);
+  });
+
+  it("does not mix opposing, excluded or stale deletions just to reach two", () => {
+    const changed = deletion("book:c");
+    changed.versions[0]!.deleted = false;
+    const cards = groups(
+      [
+        deletion("book:a"),
+        deletion("book:b", false),
+        changed,
+        deletion("book:off")
+      ],
+      [item("book:off", { included: false })]
+    );
+    expect(cards).toMatchObject([{ key: "other", actions: [] }]);
+    expect(cards[0]!.problems).toHaveLength(3);
+  });
+
+  it("offers copies only for copyable conflicts and never selects a tombstone among cloud versions", () => {
+    const copyable = (key: string): SyncProblem => ({
+      ...problem(key),
+      exits: [...problem(key).exits, { kind: "keep-both", deviceId: "phone" }]
+    });
+    const versions = (key: string): SyncProblem => ({
+      ...problem(key, "versions"),
+      versions: [
+        ...problem(key).versions,
+        {
+          deviceId: "pad",
+          deviceName: "pad",
+          at: "2026-12-24T00:00:00Z",
+          deleted: true
+        }
+      ],
+      exits: [
+        { kind: "use-version", deviceId: "phone" },
+        { kind: "use-version", deviceId: "pad" }
+      ]
+    });
+    const [both, cloud] = groups([
+      copyable("book:a"),
+      problem("model-config:x"),
+      copyable("book:b"),
+      versions("book:c"),
+      versions("book:d")
+    ]);
+    expect(
+      both?.actions.find(({ label }) => label === "batchKeepBoth")?.command
+        .items
+    ).toEqual([
+      { key: "book:a", exit: { kind: "keep-both", deviceId: "phone" } },
+      { key: "book:b", exit: { kind: "keep-both", deviceId: "phone" } }
+    ]);
+    expect(cloud?.actions).toMatchObject([
+      {
+        label: "allUseLatest",
+        command: {
+          items: [
+            { key: "book:c", exit: { kind: "use-version", deviceId: "phone" } },
+            { key: "book:d", exit: { kind: "use-version", deviceId: "phone" } }
+          ]
+        }
+      }
+    ]);
+  });
+
+  it("counts only rows offering each action and checks for updates once", () => {
+    const [card] = groups(
+      ["1", "2"].flatMap((id): SyncProblem[] => [
+        { ...problem(`book:${id}`, "failed"), exits: [{ kind: "retry" }] },
+        {
+          ...problem(`local:${id}`, "local-unreadable"),
+          exits: [{ kind: "fetch-from-cloud" }, { kind: "skip" }]
+        },
+        {
+          ...problem(`cloud:${id}`, "cloud-damaged"),
+          exits: [{ kind: "repair-cloud" }, { kind: "skip" }]
+        },
+        {
+          ...problem(`new:${id}`, "cloud-newer"),
+          exits: [{ kind: "update-app" }, { kind: "skip" }]
+        },
+        {
+          ...problem(`device:${id}`, "device-unreadable"),
+          exits: [{ kind: "ignore-device", deviceId: id }, { kind: "retry" }]
+        }
+      ])
+    );
+    expect(card?.checkUpdate).toBe(true);
+    expect(
+      Object.fromEntries(
+        card!.actions.map(({ label, command }) => [
+          label,
+          command.items.map(({ key }) => key)
+        ])
+      )
+    ).toEqual({
+      batchRetry: ["book:1", "device:1", "book:2", "device:2"],
+      batchSkip: ["local:1", "cloud:1", "new:1", "local:2", "cloud:2", "new:2"],
+      batchFetch: ["local:1", "local:2"],
+      batchRepair: ["cloud:1", "cloud:2"],
+      batchIgnore: ["device:1", "device:2"]
     });
   });
 });
