@@ -20,5 +20,6 @@ export default {
   finished: "Finished",
   thinking: "Thinking",
   compactingContext: "Compacting context",
+  subagentStarted: "Started, waiting for output",
   subagentRunning: "Subagent running"
 };

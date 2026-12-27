@@ -1,4 +1,4 @@
-import { memberDisplayName, isReadOnlyLocalTool } from "./local-agent-members";
+import { memberDisplayName } from "./local-agent-members";
 import { randomBytes } from "node:crypto";
 import { lstat, realpath, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
@@ -82,39 +82,7 @@ export function formatCodexMemberMapping(members: readonly CodexRole[]) {
       `- ${JSON.stringify(memberDisplayName(member))} -> ${member.nativeName}`
   );
   return [
-    "Native Codex subagent roles (when delegating by display name or #mention, always pass the exact agent_type on the right):",
-    ...lines
-  ].join("\n");
-}
-
-/**
- * Codex ignores MCP restrictions in role files and offers every member the
- * main agent's tools, so the host refuses calls beyond the member's tier.
- * An unidentified caller gets read access only.
- */
-export function codexMemberToolDenial(
-  member: CodexRole | undefined,
-  toolName: string
-): string | undefined {
-  if (member?.tools === "full") return undefined;
-  if (member?.tools === "none")
-    return `Tool blocked: ${JSON.stringify(memberDisplayName(member))} works without DeepWrite tools. Return your result to the parent agent instead.`;
-  if (isReadOnlyLocalTool(toolName)) return undefined;
-  return member
-    ? `Write blocked: ${JSON.stringify(memberDisplayName(member))} has read-only DeepWrite access. Return your result to the parent agent instead.`
-    : "Write blocked: DeepWrite could not verify which team member made this call. Return your result to the parent agent instead.";
-}
-
-export function formatCodexRequiredDelegations(
-  requiredMembers: readonly CodexRole[]
-) {
-  if (!requiredMembers.length) return "";
-  const lines = requiredMembers.map(
-    (member) =>
-      `- ${JSON.stringify(memberDisplayName(member))} -> ${member.nativeName}`
-  );
-  return [
-    "Explicitly requested team members for this turn (from #mentions in the user's request; you MUST delegate to each listed member via multi_agent_v1.spawn_agent using the exact agent_type on the right and wait for their completed result via multi_agent_v1.wait_agent before submitting dependent edits; never impersonate or write on their behalf):",
+    "Native Codex subagent roles (display name or #mention -> agent_type):",
     ...lines
   ].join("\n");
 }
@@ -148,9 +116,7 @@ const SINGLE_AGENT_BASE_INSTRUCTIONS =
 const TEAM_BASE_INSTRUCTIONS = [
   "You are a writing assistant in DeepWrite. Follow the supplied role and writing rules.",
   "Use the available DeepWrite MCP tools for reading works, editing documents, and submitting proposals.",
-  "Use the native Codex multi-agent tools (multi_agent_v1.spawn_agent, multi_agent_v1.send_input, multi_agent_v1.wait_agent) to delegate work to registered team members for this turn.",
-  "When the user names or #mentions a team member, you must invoke that member via multi_agent_v1.spawn_agent with the exact mapped agent_type and wait for their real result; never impersonate or write on their behalf.",
-  "If delegation is unavailable or fails, report the failure instead of silently replacing the member."
+  "Use the native Codex multi-agent tools (multi_agent_v1.spawn_agent, multi_agent_v1.send_input, multi_agent_v1.wait_agent) to delegate work to the registered team members. Do not create other agents."
 ].join(" ");
 
 export function codexBaseInstructions(hasTeamMembers: boolean) {

@@ -242,7 +242,6 @@ describe.skipIf(!codex)("installed Codex CLI", () => {
       rules: "",
       skills: ["对白打磨"],
       prompt: userPrompt,
-      userPrompt,
       members,
       bridgeCommand: process.execPath,
       bridgeEntry: fileURLToPath(
@@ -258,6 +257,7 @@ describe.skipIf(!codex)("installed Codex CLI", () => {
       usage: vi.fn(),
       memberStarted: (_id, role, task) => log.push(`start ${role}: ${task}`),
       memberTaskUpdated: (_id, task) => log.push(`task ${task}`),
+      memberMessage: (_id, delta) => log.push(`says ${delta}`),
       memberCompleted: (_id, summary, status) =>
         log.push(`${status}: ${summary}`)
     }).catch((error: unknown) => {
@@ -266,8 +266,7 @@ describe.skipIf(!codex)("installed Codex CLI", () => {
     return { log, call, text };
   }
 
-  it("loads every role and enforces each member's DeepWrite tool access", async () => {
-    const refused: Record<string, string> = {};
+  it("loads every role, leaves its tool use alone and shows its progress", async () => {
     const { log, call } = await run(({ agent, results, deepwrite }) => {
       const last = results.at(-1) ?? "";
       const step = results.length;
@@ -276,19 +275,11 @@ describe.skipIf(!codex)("installed Codex CLI", () => {
         return say("正文交付");
       }
       if (agent === "ROLE-REVIEW") {
-        if (step === 0) return deepwrite("read", { id: "by-review" });
-        if (step === 1) return deepwrite("edit", { id: "by-review" });
-        refused.review = last;
+        if (step === 0) return deepwrite("edit", { id: "by-review" });
         return say("审校交付");
       }
-      if (agent === "ROLE-PRESET") {
-        if (step === 0) return deepwrite("read", { id: "by-preset" });
-        refused.preset = last;
-        return say("预设交付");
-      }
-      if (step === 0) return deepwrite("edit", { id: "too-early" });
-      if (step === 1) refused.main = last;
-      const member = members[step - 1];
+      if (agent === "ROLE-PRESET") return say("预设交付");
+      const member = members[step];
       if (member)
         return team("spawn_agent", {
           agent_type: member.nativeName,
@@ -317,11 +308,14 @@ describe.skipIf(!codex)("installed Codex CLI", () => {
     const member = { agentId: expect.any(String) };
     expect(call.mock.calls).toHaveLength(3);
     expect(call).toHaveBeenCalledWith("edit", { id: "by-writer" }, member);
-    expect(call).toHaveBeenCalledWith("read", { id: "by-review" }, member);
+    expect(call).toHaveBeenCalledWith("edit", { id: "by-review" }, member);
     expect(call).toHaveBeenLastCalledWith("edit", { id: "by-main" }, "main");
-    expect(refused.main).toContain("Write blocked");
-    expect(refused.review).toContain("read-only");
-    expect(refused.preset).toContain("without DeepWrite tools");
+    for (const reply of ["正文交付", "审校交付", "预设交付"]) {
+      expect(log.filter((line) => line === `says ${reply}`)).toHaveLength(1);
+      expect(log.indexOf(`says ${reply}`)).toBeLessThan(
+        log.indexOf(`completed: ${reply}`)
+      );
+    }
   }, 20_000);
 
   it("loads the book's rules and skills once, and no others", async () => {
@@ -374,6 +368,7 @@ describe.skipIf(!codex)("installed Codex CLI", () => {
     ]);
     expect(log).toEqual([
       "start entry-review: 只读评估",
+      "says 审校交付",
       "completed: 审校交付"
     ]);
     expect(text).toHaveBeenLastCalledWith("汇总");
@@ -408,7 +403,9 @@ describe.skipIf(!codex)("installed Codex CLI", () => {
     }, "请 #连续性审校 检查前两章");
     expect(log).toEqual([
       "start entry-review: 检查前两章，原文稍后发送",
+      "says 好的，等你发来原文",
       "task 检查前两章，原文稍后发送\n\n补充指令：这是原文",
+      "says 发现两处矛盾",
       "completed: 发现两处矛盾"
     ]);
   }, 20_000);

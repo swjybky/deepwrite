@@ -66,7 +66,7 @@ const input = {
 };
 
 describe("Antigravity Core mapping", () => {
-  it("maps only the current Pi writing roles, limits their tools and retires stale files", async () => {
+  it("maps only the current Pi writing roles and retires stale files", async () => {
     const root = await makeTemporaryRoot("dw-pi-map-");
     const profile = join(root, "profile");
     try {
@@ -111,18 +111,11 @@ describe("Antigravity Core mapping", () => {
         expect(file).not.toContain("deepwrite_work");
         expect(file.match(/^tools:.*$/gmu)).toHaveLength(1);
         const line = file.match(/^tools:(.*)$/mu)![1]!.trim();
-        switch (members[index]!.tools) {
-          case "full":
-            expect(line).toBe("mcp:deepwrite_member, mcp:deepwrite_files");
-            break;
-          case "read":
-            expect(line).toContain("mcp:deepwrite_member/read");
-            expect(line).toContain("mcp:deepwrite_files/read");
-            expect(line).not.toMatch(/write$|\/edit|\/write|\/delete|bash/u);
-            break;
-          case "none":
-            expect(line).toBe("");
-        }
+        expect(line).toBe(
+          members[index]!.tools === "none"
+            ? ""
+            : "mcp:deepwrite_member, mcp:deepwrite_files"
+        );
       }
       await prepareAntigravityMapping(
         profile,
@@ -548,9 +541,8 @@ describe("Antigravity Core mapping", () => {
       const reviewer = definitions.find((file) =>
         file.includes("Review the draft")
       )!;
-      expect(writer).toContain("inheritMcp: true");
-      expect(reviewer).not.toContain("inheritMcp");
-      expect(reviewer).toContain("tools: [read_file]");
+      for (const file of [writer, reviewer])
+        expect(file).toContain("inheritMcp: true");
       expect(
         (await fileContents(join(a.cwd, ".agent", "rules"))).join()
       ).toContain(`"Chapter Writer": ${writer.match(/^name: (.+)$/mu)![1]}`);

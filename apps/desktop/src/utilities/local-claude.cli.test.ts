@@ -163,7 +163,6 @@ describe.skipIf(!claude)("installed Claude Code CLI", () => {
       if (member) {
         if (body.includes("ROLE-PRESET")) return say("写完了");
         if (results === 0) return use("mcp__deepwrite__read_copy", {});
-        if (results === 1) return use("mcp__deepwrite__edit", {});
         return say("审完了");
       }
       if (results === 0) return use("Skill", { skill: "对白打磨" });
@@ -180,7 +179,10 @@ describe.skipIf(!claude)("installed Claude Code CLI", () => {
           description: "预设",
           prompt: "按预设写"
         });
-      return say("汇总");
+      // Members run on. Each result reaches the main agent when it is ready.
+      return /审完了/u.test(body) && /写完了/u.test(body)
+        ? say("汇总")
+        : say("已派发");
     }, requests);
     const { port } = server.address() as AddressInfo;
 
@@ -248,6 +250,7 @@ describe.skipIf(!claude)("installed Claude Code CLI", () => {
     const call = vi.fn<LocalSdkRun["call"]>(async () => mcpText("done"));
     const text = vi.fn();
     const log: string[] = [];
+    const usage = vi.fn();
     await runClaude({
       ...ctx,
       identity: probe.identity!,
@@ -265,8 +268,9 @@ describe.skipIf(!claude)("installed Claude Code CLI", () => {
       })),
       call,
       text,
-      usage: vi.fn(),
+      usage,
       memberStarted: (_id, name) => log.push(`start ${name}`),
+      memberMessage: (_id, delta) => log.push(`says ${delta}`),
       memberCompleted: (_id, summary, status) =>
         log.push(`${status}: ${summary}`)
     });
@@ -281,24 +285,35 @@ describe.skipIf(!claude)("installed Claude Code CLI", () => {
       JSON.stringify(request.system).includes("ROLE-REVIEW")
     );
     expect(review[0]!.tools?.map(({ name }) => name).toSorted()).toEqual([
+      "mcp__deepwrite__edit",
       "mcp__deepwrite__read",
       "mcp__deepwrite__read_copy"
     ]);
     expect(JSON.stringify(review[0])).not.toContain("BOOK-RULES");
-    expect(call.mock.calls).toEqual([
-      ["read_copy", {}, { agentId: expect.any(String) }],
-      ["edit", {}, "main"]
-    ]);
+    expect(call.mock.calls).toHaveLength(2);
+    expect(call).toHaveBeenCalledWith(
+      "read_copy",
+      {},
+      { agentId: expect.any(String) }
+    );
+    expect(call).toHaveBeenCalledWith("edit", {}, "main");
     const preset = requests.find((request) =>
       JSON.stringify(request.system).includes("ROLE-PRESET")
     );
     expect(preset?.tools ?? []).toEqual([]);
-    expect(log).toEqual([
-      "start entry-review",
-      "completed: 审完了",
-      "start entry-preset",
-      "completed: 写完了"
-    ]);
+    for (const [name, reply] of [
+      ["entry-review", "审完了"],
+      ["entry-preset", "写完了"]
+    ]) {
+      const steps = [
+        `start ${name}`,
+        `says ${reply}`,
+        `completed: ${reply}`
+      ].map((line) => log.indexOf(line));
+      expect(steps).not.toContain(-1);
+      expect(steps).toEqual(steps.toSorted((a, b) => a - b));
+    }
+    expect(log).toHaveLength(6);
     expect(text).toHaveBeenLastCalledWith("汇总");
   }, 60_000);
 });

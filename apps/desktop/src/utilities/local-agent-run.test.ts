@@ -718,42 +718,12 @@ it("passes the native Codex roster and member prompts unchanged", async () => {
   expect(sdk).toHaveBeenCalledTimes(1);
 });
 
-it("forwards current userPrompt separately from history and surfaces missing Codex delegation receipts cleanly", async () => {
-  const { mapping, input } = await prepared();
-  const { LocalTeamDelegationError } = await import("./local-agent-members");
-  sdk.mockImplementationOnce(async (run) => {
-    expect(run.userPrompt).toBe("请 #掌世者·正文 写第91章");
-    expect(run.prompt).toContain("请 #掌世者·正文 写第91章");
-    throw new LocalTeamDelegationError([
-      { displayName: "掌世者·正文", nativeName: "entry-4651dd6af6b2" }
-    ]);
-  });
-  const events = await execute(
-    "codex",
-    mapping,
-    { ...input, prompt: "请 #掌世者·正文 写第91章" },
-    [
-      {
-        nativeName: "entry-4651dd6af6b2",
-        description: "掌世者·正文 — 正文主笔",
-        prompt: "write",
-        tools: "none"
-      }
-    ]
-  );
-  expect(events.at(-1)).toMatchObject({
-    type: "agent.error",
-    payload: {
-      code: "local_agent.delegation",
-      message: expect.stringContaining("掌世者·正文")
-    }
-  });
-});
-
 it("projects native Codex child callbacks into the DW subagent event stream", async () => {
   const { mapping, input } = await prepared();
   sdk.mockImplementationOnce(async (run) => {
     run.memberStarted?.("child-thread", "writer", "draft the scene");
+    run.memberThinking?.("child-thread", "read first");
+    await run.call("read", { id: "missing" }, { agentId: "child-thread" });
     run.memberMessage?.("child-thread", "scene draft");
     run.memberCompleted?.("child-thread", "scene draft", "completed");
     run.text("final");
@@ -767,6 +737,20 @@ it("projects native Codex child callbacks into the DW subagent event stream", as
     }
   ]);
   expect(events.map((event) => event.type)).toContain("subagent.started");
+  // What a member does shows on its own card, not among the main agent's steps.
+  expect(
+    events.flatMap((event) =>
+      event.type === "subagent.activity" ? [event.payload.activity.type] : []
+    )
+  ).toEqual([
+    "thinking_delta",
+    "tool_requested",
+    "tool_completed",
+    "message_delta"
+  ]);
+  expect(events.map((event) => event.type)).not.toContain(
+    "agent.tool_requested"
+  );
   expect(events).toContainEqual(
     expect.objectContaining({
       type: "subagent.activity",

@@ -5,7 +5,7 @@ import {
   ANTIGRAVITY_READ_FILE_HOOK_NAME,
   buildAntigravityHooksConfig,
   buildAntigravityReadFileHookOutput,
-  formatAntigravityReadFileHookCommand,
+  formatAntigravityHookCommand,
   runAntigravityReadFileHook,
   stripAntigravityReadFileAnnotations
 } from "./antigravity-read-file";
@@ -93,25 +93,27 @@ describe("antigravity read_file annotation stripping", () => {
   });
 
   it("formats cross-platform hooks.json commands with safe path quoting", () => {
-    const unixCmd = formatAntigravityReadFileHookCommand(
+    const unixCmd = formatAntigravityHookCommand(
       "/Applications/DeepWrite's App/Electron",
       "/tmp/bridge entry.js",
+      ANTIGRAVITY_READ_FILE_HOOK_FLAG,
       "darwin"
     );
     expect(unixCmd).toBe(
       `ELECTRON_RUN_AS_NODE=1 '/Applications/DeepWrite'\\''s App/Electron' '/tmp/bridge entry.js' ${ANTIGRAVITY_READ_FILE_HOOK_FLAG}`
     );
 
-    const winCmd = formatAntigravityReadFileHookCommand(
+    const winCmd = formatAntigravityHookCommand(
       "C:\\Program Files\\DeepWrite\\DeepWrite.exe",
       "C:\\Users\\Alice\\app\\bridge-entry.js",
+      ANTIGRAVITY_READ_FILE_HOOK_FLAG,
       "win32"
     );
     expect(winCmd).toBe(
       `set "ELECTRON_RUN_AS_NODE=1" && "C:\\Program Files\\DeepWrite\\DeepWrite.exe" "C:\\Users\\Alice\\app\\bridge-entry.js" ${ANTIGRAVITY_READ_FILE_HOOK_FLAG}`
     );
 
-    expect(buildAntigravityHooksConfig(unixCmd)).toEqual({
+    expect(buildAntigravityHooksConfig(unixCmd, "team")).toEqual({
       [ANTIGRAVITY_READ_FILE_HOOK_NAME]: {
         PostToolUse: [
           {
@@ -123,6 +125,14 @@ describe("antigravity read_file annotation stripping", () => {
                 timeout: 5
               }
             ]
+          }
+        ]
+      },
+      "deepwrite-team": {
+        PreToolUse: [
+          {
+            matcher: "define_subagent|swarm|run_workflow",
+            hooks: [{ type: "command", command: "team", timeout: 5 }]
           }
         ]
       }

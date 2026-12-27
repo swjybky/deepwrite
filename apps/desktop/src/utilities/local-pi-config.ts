@@ -588,7 +588,6 @@ export async function withPiTools<T>(
   run: LocalSdkRun,
   ctx: LocalSdkContext,
   rules: string,
-  blockedWrite: (name: string) => boolean,
   use: (flags: string[]) => Promise<T>
 ) {
   const bridges: Bridge[] = [];
@@ -628,15 +627,8 @@ export async function withPiTools<T>(
   try {
     const team = run.members.length > 0;
     if (team && !run.piSubagentsPath) throw new Error("Missing pi-subagents.");
-    const needReceipt = () =>
-      mcpText(
-        "Wait for the explicitly requested team's completed results before editing.",
-        true
-      );
     await add("deepwrite_work", run.tools, (name, args) =>
-      blockedWrite(name)
-        ? Promise.resolve(needReceipt())
-        : run.call(name, args, "main")
+      run.call(name, args, "main")
     );
     if (team) {
       await add(
@@ -652,11 +644,7 @@ export async function withPiTools<T>(
     if (run.copies) {
       const copies = run.copies;
       if (team) await add("deepwrite_files", copies.tools, copies.call);
-      await add("deepwrite_copies", copies.tools, (name, args) =>
-        blockedWrite(name)
-          ? Promise.resolve(needReceipt())
-          : copies.call(name, args)
-      );
+      await add("deepwrite_copies", copies.tools, copies.call);
     }
     const flags = ["--approve", "-e", "builtin:mcp"];
     if (run.skills.length)
@@ -689,11 +677,7 @@ export async function withPiTools<T>(
       "--exclude-tools",
       "subagents_enable,bash,powershell,grep,find,ls,codemode,tool_search"
     );
-    for (const file of piProjectFiles(
-      run.members,
-      run.tools.map(({ name }) => name),
-      Boolean(run.copies)
-    )) {
+    for (const file of piProjectFiles(run.members, Boolean(run.copies))) {
       // pi-subagents rejects a member that names a tool this run lacks.
       const path = (await mappingLocation(run.cwd, file.path, true))!;
       await writeFileAtomic(path, file.content);

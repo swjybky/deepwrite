@@ -1,4 +1,3 @@
-import { LocalTeamDelegationError } from "./local-agent-members";
 import {
   createEnvelope,
   isMainAgentOnlyToolName,
@@ -145,7 +144,32 @@ function writingTools(
       if (duplicate) return duplicate;
       if (deadline.aborted) return message("Inactive tool.");
       const toolCallId = createId("local_tool");
-      events.update({ sessionUpdate: "tool_call", toolCallId, name, args });
+      const member =
+        caller &&
+        caller !== "main" &&
+        events.subagentToolStarted(caller.agentId, toolCallId, name, args)
+          ? caller.agentId
+          : undefined;
+      if (!member)
+        events.update({ sessionUpdate: "tool_call", toolCallId, name, args });
+      const settle = (failed: boolean, content: ToolResult["content"]) => {
+        if (member)
+          events.subagentToolCompleted(
+            member,
+            toolCallId,
+            content.map(({ text }) => text).join("\n"),
+            failed
+          );
+        else
+          events.update({
+            sessionUpdate: "tool_call_update",
+            toolCallId,
+            status: failed ? "failed" : "completed",
+            ...(failed
+              ? { content: content.map((block) => ({ content: block })) }
+              : {})
+          });
+      };
       let waiting: AgentUserInputSource | undefined;
       let submitted = false;
       let response: ToolResult;
@@ -162,16 +186,12 @@ function writingTools(
             submitted = true;
           }
         );
-        events.update({
-          sessionUpdate: "tool_call_update",
-          toolCallId,
-          status: "completed"
-        });
         response = {
           content: result.content
             .filter((block) => block.type === "text")
             .map((block) => ({ type: "text" as const, text: block.text }))
         };
+        settle(false, response.content);
       } catch (error) {
         const writeApprovalPending = waiting === "write_approval" && submitted;
         if (writeApprovalPending && !signal.aborted) onApprovalInterrupted();
@@ -190,12 +210,7 @@ function writingTools(
                     ? error.message
                     : "DeepWrite could not complete this tool call."
                 );
-        events.update({
-          sessionUpdate: "tool_call_update",
-          toolCallId,
-          status: "failed",
-          content: response.content.map((content) => ({ content }))
-        });
+        settle(true, response.content);
       }
       if (submitted) mutations.set(key, response);
       return response;
@@ -260,7 +275,6 @@ async function execute(
   let failed = false;
   let approvalInterrupted = false;
   let piAuthFailed = false;
-  let delegationError: LocalTeamDelegationError | undefined;
   events.start();
   try {
     signal.throwIfAborted();
@@ -351,7 +365,6 @@ async function execute(
       bridgeCommand: launch.bridgeCommand,
       rules: [launch.rules, references].filter(Boolean).join("\n\n"),
       prompt,
-      userPrompt: input.prompt,
       members: launch.members,
       tools: [...host.tools, ...(beside?.tools ?? [])],
       call: async (name, args, caller) =>
@@ -374,6 +387,7 @@ async function execute(
             : undefined
         ),
       memberMessage: (id, delta) => events.subagentMessage(id, delta),
+      memberThinking: (id, delta) => events.subagentThinking(id, delta),
       memberToolStarted: (id, callId, name) =>
         events.subagentToolStarted(id, callId, name, {}),
       memberToolCompleted: (id, callId, failed) =>
@@ -405,9 +419,6 @@ async function execute(
   } catch (error) {
     failed = true;
     piAuthFailed = error instanceof PiAuthError;
-    if (error instanceof LocalTeamDelegationError) {
-      delegationError = error;
-    }
   } finally {
     lifecycle.abort();
     await drain?.();
@@ -436,17 +447,6 @@ async function execute(
           ? "Check this provider’s credentials in Pi and refresh its models in Settings."
           : "请检查 Pi 中该服务商的登录凭据，然后在设置中刷新模型。",
       "local_agent.auth"
-    );
-  } else if (delegationError) {
-    const name = launch.provider === "pi" ? "Pi" : "Codex";
-    const names = delegationError.missingMembers
-      .map((member) => member.displayName)
-      .join(english ? ", " : "、");
-    events.failed(
-      english
-        ? `${name} finished without completed receipts from the explicitly requested team member(s): ${names}.`
-        : `${name} 本轮未收到点名成员的真实完成回执：${names}。`,
-      "local_agent.delegation"
     );
   } else
     events.failed(

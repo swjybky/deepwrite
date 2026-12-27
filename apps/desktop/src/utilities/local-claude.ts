@@ -61,9 +61,18 @@ async function readResult(
 ) {
   let partial = "";
   let emitted = false;
+  let finished = false;
+  let separate = false;
+  const say = (text: string) => {
+    if (separate) run.text("\n\n");
+    separate = false;
+    emitted = true;
+    run.text(text);
+  };
   for await (const event of session) {
     run.signal.throwIfAborted();
     if (event.type === "system" && event.subtype === "init") {
+      finished = false;
       if (
         (event.cwd !== run.cwd &&
           (await realpath(event.cwd)) !== (await realpath(run.cwd))) ||
@@ -79,8 +88,7 @@ async function readResult(
         piece.delta.type === "text_delta"
       ) {
         partial += piece.delta.text;
-        run.text(piece.delta.text);
-        emitted = true;
+        say(piece.delta.text);
       }
     }
     if (event.type === "assistant" && !event.parent_tool_use_id) {
@@ -92,20 +100,31 @@ async function readResult(
           block.text.startsWith(partial) &&
           block.text.length > partial.length
         )
-          run.text(block.text.slice(partial.length));
+          say(block.text.slice(partial.length));
         partial = "";
-        emitted = true;
       }
     }
     if (event.type === "result") {
       if (event.subtype !== "success" || event.is_error !== false)
         throw new Error("Claude Code request failed.");
-      if (!emitted && event.result) run.text(event.result);
+      if (!emitted && event.result) say(event.result);
       run.usage(event.usage.input_tokens, event.usage.output_tokens);
-      return;
+      if (!tools.delegated()) return;
+      // Members may still be working. Their results start another turn.
+      finished = true;
+      separate = emitted;
     }
+    if (
+      finished &&
+      !tools.running() &&
+      event.type === "system" &&
+      event.subtype === "session_state_changed" &&
+      event.state === "idle"
+    )
+      return;
   }
-  throw new Error("Claude Code returned no result.");
+  if (!finished || tools.running())
+    throw new Error("Claude Code returned no result.");
 }
 
 async function invoke(
@@ -125,7 +144,8 @@ async function invoke(
   const env = {
     ...ctx.env,
     CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS: "1",
-    CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+    // Reports when no turn or background member is left.
+    CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
     DISABLE_AUTOUPDATER: "1",
     ENABLE_TOOL_SEARCH: "false"
   };
@@ -180,6 +200,7 @@ async function invoke(
       promptSuggestions: false,
       agentProgressSummaries: false,
       includePartialMessages: true,
+      forwardSubagentText: true,
       ...tools.options
     }
   });

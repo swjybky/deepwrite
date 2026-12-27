@@ -1,4 +1,5 @@
 import {
+  appendFile,
   mkdir,
   readdir,
   readFile,
@@ -12,7 +13,6 @@ import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mcpText } from "./antigravity-mcp";
 import type { LocalSdkContext, LocalSdkRun } from "./local-agent-sdk";
-import { LocalTeamDelegationError } from "./local-agent-members";
 import { piEvents, PiAuthError } from "./local-pi-events";
 import { piFixture } from "./local-pi-rpc.test-support";
 import { inspectPi, runPi } from "./local-pi";
@@ -375,7 +375,7 @@ it("keeps the selected provider key available inside the child process", async (
   expect(run.call).toHaveBeenCalled();
   await checkClean();
 });
-it("separates main/member MCP callers and requires the named role to finish before editing", async () => {
+it("separates main/member MCP callers and projects the member", async () => {
   const run = await fixture("team");
   await runPi(run);
   expect(vi.mocked(run.call).mock.calls).toEqual([
@@ -423,7 +423,7 @@ it("refuses changed accounts, model substitutions, missing extensions and authen
   await expect(runPi(run)).rejects.toThrow("identity changed");
   await checkClean();
 });
-it("tracks parallel receipts independently and closes unfinished children on cancellation", async () => {
+it("tracks parallel members independently and closes unfinished ones on cancellation", async () => {
   const run = await fixture("team");
   run.members.push({ ...reviewer, nativeName: "editor", description: "编辑" });
   const events = piEvents(run);
@@ -452,7 +452,7 @@ it("tracks parallel receipts independently and closes unfinished children on can
     type: "message_end",
     message: { role: "assistant", stopReason: "stop" }
   });
-  expect(events.finish).toThrow(LocalTeamDelegationError);
+  expect(events.finish).not.toThrow();
   events.event({
     ...call,
     type: "tool_execution_start",
@@ -467,8 +467,7 @@ it("tracks parallel receipts independently and closes unfinished children on can
       }
     }
   });
-  expect(events.blockedWrite("edit")).toBe(true);
-  expect(events.finish).toThrow(LocalTeamDelegationError);
+  expect(run.memberCompleted).toHaveBeenLastCalledWith("team-0", " ", "error");
   events.event({
     ...call,
     type: "tool_execution_start",
@@ -477,4 +476,99 @@ it("tracks parallel receipts independently and closes unfinished children on can
   cancel.abort();
   events.dispose();
   expect(run.memberCompleted).toHaveBeenLastCalledWith("team-0", "", "aborted");
+});
+it("follows members that run in parallel", async () => {
+  const run = await fixture("team");
+  const events = piEvents(run);
+  const call = { toolName: "subagent", toolCallId: "team" };
+  const sessionFile = join(ctx.tmp, "second.jsonl");
+  const lines = [
+    { role: "assistant", content: [{ type: "text", text: "先读第二章" }] },
+    {
+      role: "assistant",
+      content: [
+        { type: "toolCall", id: "c1", name: "mcp__deepwrite_member__read" }
+      ]
+    },
+    { role: "toolResult", toolCallId: "c1", isError: false }
+  ];
+  await appendFile(
+    sessionFile,
+    lines.map((message) => JSON.stringify({ message }) + "\n").join("")
+  );
+  const task = { agent: "reviewer", task: "Review" };
+  events.event({
+    ...call,
+    type: "tool_execution_start",
+    args: { tasks: [task, task] }
+  });
+  events.event({
+    ...call,
+    type: "tool_execution_update",
+    partialResult: {
+      details: {
+        workflowChildren: { children: [{ childId: "task-2", sessionFile }] }
+      }
+    }
+  });
+  expect(run.memberMessage).toHaveBeenCalledExactlyOnceWith(
+    "team-1",
+    "先读第二章"
+  );
+  expect(run.memberToolStarted).toHaveBeenCalledExactlyOnceWith(
+    "team-1",
+    "c1",
+    "read"
+  );
+  expect(run.memberToolCompleted).toHaveBeenCalledExactlyOnceWith(
+    "team-1",
+    "c1",
+    false
+  );
+});
+it("shows what a member writes while it runs, without repeating its result", async () => {
+  const run = await fixture("team");
+  const order: string[] = [];
+  run.memberThinking = (_id, delta) => order.push(`thinks ${delta}`);
+  run.memberMessage = (_id, delta) => order.push(`says ${delta}`);
+  run.memberCompleted = (_id, summary) => order.push(`done ${summary}`);
+  const events = piEvents(run);
+  const call = { toolName: "subagent", toolCallId: "team" };
+  const sessionFile = join(ctx.tmp, "child.jsonl");
+  const say = (...content: object[]) =>
+    appendFile(
+      sessionFile,
+      JSON.stringify({ message: { role: "assistant", content } }) + "\n"
+    );
+  const update = () =>
+    events.event({
+      ...call,
+      type: "tool_execution_update",
+      partialResult: {
+        details: { progress: [{ agent: "reviewer", index: 0, sessionFile }] }
+      }
+    });
+  events.event({
+    ...call,
+    type: "tool_execution_start",
+    args: { agent: "reviewer", task: "核对时间" }
+  });
+  update();
+  await say(
+    { type: "thinking", thinking: "看第三章" },
+    { type: "text", text: "先核对时间" }
+  );
+  update();
+  expect(order).toEqual(["thinks 看第三章", "says 先核对时间"]);
+  await say({ type: "text", text: "九点半" });
+  events.event({
+    ...call,
+    type: "tool_execution_end",
+    result: {
+      details: {
+        results: [{ agent: "reviewer", exitCode: 0, finalOutput: "九点半" }]
+      }
+    }
+  });
+  expect(order.slice(2)).toEqual(["says 九点半", "done 九点半"]);
 });

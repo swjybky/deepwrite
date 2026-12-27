@@ -14,6 +14,9 @@ import {
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/u;
 const DEFAULT_APP_DATA_DIR = "antigravity-acp";
 const DEFAULT_POLL_INTERVAL_MS = 250;
+/** Antigravity 1.6 reports a finished child itself, ahead of its last reply. */
+const IDLE_NOTICE =
+  /^Subagent \S+ has gone idle\.(?:[^\n]*?most recent response:)?\s*/u;
 const TIMESTAMP_HEADER = /^(?:(?:Created|Completed) At: [^\r\n]+\r?\n)+/u;
 
 export interface AntigravitySubagentObserverSink {
@@ -199,12 +202,16 @@ async function readUnseenMessages(
       typeof sourceTool.name === "string" && sourceTool.name
         ? sourceTool.name
         : undefined;
+    const content = typeof json.content === "string" ? json.content : "";
+    const child = record(json.sourceMetadata).conversationId;
+    const idle = json.sender === "system" && IDLE_NOTICE.test(content);
+    const sender = idle ? child : json.sender;
     loaded.push({
       fileName,
       timestamp: typeof json.timestamp === "string" ? json.timestamp : "",
-      sender: typeof json.sender === "string" ? json.sender : "",
+      sender: typeof sender === "string" ? sender : "",
       recipient: typeof json.recipient === "string" ? json.recipient : "",
-      content: typeof json.content === "string" ? json.content : "",
+      content: idle ? content.replace(IDLE_NOTICE, "") : content,
       ...(sourceToolId ? { sourceToolId } : {}),
       ...(sourceToolName ? { sourceToolName } : {})
     });

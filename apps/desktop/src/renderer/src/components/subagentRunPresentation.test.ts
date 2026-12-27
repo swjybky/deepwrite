@@ -69,7 +69,7 @@ describe("subagentRunPresentation", () => {
       )
     ).toBe("正在重试（第 1/3 次）");
     expect(subagentStatusLabel(run(), Date.parse(startedAt))).toBe(
-      "安排任务中"
+      "已开始，等待输出"
     );
     expect(
       subagentStatusLabel(

@@ -9,6 +9,7 @@ import {
   restrictedConfig,
   UNIDENTIFIED_CODEX_MEMBER
 } from "./local-codex-config";
+import { createJsonlTail } from "./jsonl-tail";
 import { withCodexServer } from "./local-codex-server";
 
 type CodexRole = LocalSdkRun["members"][number];
@@ -419,6 +420,11 @@ export function createCodexThreads(run: LocalSdkRun, codexHome: string) {
       announceRoot();
     },
     resolveRole,
+    /** Follows what a child writes to its session file, once that exists. */
+    async transcript(childId: string) {
+      const path = await findRolloutFile(join(codexHome, "sessions"), childId);
+      return path ? createJsonlTail(path) : undefined;
+    },
     /** Codex stamps every tools/call with the thread that issued it. */
     async caller(meta: Record<string, unknown>): Promise<CodexCaller> {
       if (!run.members.length) return "main";

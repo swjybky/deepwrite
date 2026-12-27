@@ -5,7 +5,9 @@ import type { ExternalAgentRuntime } from "@deepwrite/contracts";
 import { mappingLocation, readMappedFile } from "./antigravity-mapping";
 import {
   buildAntigravityHooksConfig,
-  formatAntigravityReadFileHookCommand
+  ANTIGRAVITY_READ_FILE_HOOK_FLAG,
+  ANTIGRAVITY_TEAM_HOOK_FLAG,
+  formatAntigravityHookCommand
 } from "./antigravity-read-file";
 
 let configWrite = Promise.resolve();
@@ -43,7 +45,16 @@ export function prepareAntigravityToolDirectory({
     ))!;
     const hooksConfig = toJsonFileText(
       buildAntigravityHooksConfig(
-        formatAntigravityReadFileHookCommand(bridgeCommand, bridgeEntry)
+        formatAntigravityHookCommand(
+          bridgeCommand,
+          bridgeEntry,
+          ANTIGRAVITY_READ_FILE_HOOK_FLAG
+        ),
+        formatAntigravityHookCommand(
+          bridgeCommand,
+          bridgeEntry,
+          ANTIGRAVITY_TEAM_HOOK_FLAG
+        )
       )
     );
     if ((await readMappedFile(hooksPath))?.toString("utf8") !== hooksConfig)

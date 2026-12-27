@@ -2,7 +2,6 @@ import {
   MAIN_AGENT_ONLY_TOOL_NAMES,
   type AntigravityMappedSubagent
 } from "@deepwrite/contracts";
-import { READ_ONLY_LOCAL_TOOLS } from "./local-agent-members";
 import { codexRoleFile } from "./local-codex-role";
 import { piProjectFiles } from "./local-pi-mapping";
 import {
@@ -58,25 +57,26 @@ const ruleFiles = (name: string, text: string): AgentFile[] =>
     content: `---\ntrigger: always_on\n---\n${part.trimEnd()}\n`
   }));
 
-/** Members with DeepWrite tools inherit the run's MCP server; DW presets run tool-free; the others read copies. */
+/** Members inherit the run's MCP server. Those without tools work from the delegation alone. */
 export function antigravityAgentFile(member: Member) {
-  const tools = {
-    none: "tools: []",
-    full: "inheritMcp: true\ntools: [read_file, edit_file, write_file]",
-    read: "tools: [read_file]"
-  }[member.tools];
+  const tools =
+    member.tools === "none"
+      ? "tools: []"
+      : "inheritMcp: true\ntools: [read_file, edit_file, write_file]";
   return `---\nname: ${member.nativeName}\ndescription: ${JSON.stringify(member.description || member.name)}\nsubagent: true\nmainAgent: false\nmodel: ${member.modelTier ?? "inherit"}\n${tools}\n---\n${member.prompt}\n`;
 }
 
 function claudeAgentFile(member: Member) {
   const tool = (name: string) => `mcp__deepwrite__${name}`;
-  const tools = {
+  const excluded = [
+    "Agent",
+    "Skill",
     // Claude Code reads an empty `tools` list as every tool.
-    none: `disallowedTools: ["mcp__*", Agent, Skill]`,
-    full: `disallowedTools: [${["Agent", "Skill", ...MAIN_AGENT_ONLY_TOOL_NAMES.map(tool)].join(", ")}]`,
-    read: `tools: [${[...READ_ONLY_LOCAL_TOOLS].map(tool).join(", ")}]`
-  }[member.tools];
-  return `---\nname: ${member.nativeName}\ndescription: ${JSON.stringify(`${member.name} — ${member.description}`)}\nmodel: inherit\nbackground: false\nomitClaudeMd: true\n${tools}\n---\n${member.prompt}\n`;
+    ...(member.tools === "none"
+      ? ['"mcp__*"']
+      : MAIN_AGENT_ONLY_TOOL_NAMES.map(tool))
+  ];
+  return `---\nname: ${member.nativeName}\ndescription: ${JSON.stringify(`${member.name} — ${member.description}`)}\nmodel: inherit\nomitClaudeMd: true\ndisallowedTools: [${excluded.join(", ")}]\n---\n${member.prompt}\n`;
 }
 
 /** Rules, settings and subagents in the native format of one local agent. */

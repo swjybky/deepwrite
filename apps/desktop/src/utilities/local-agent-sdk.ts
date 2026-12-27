@@ -20,7 +20,6 @@ export interface LocalSdkRun extends LocalSdkContext {
   /** Skills in that folder, by name. */
   skills: readonly string[];
   prompt: string;
-  userPrompt?: string | undefined;
   members: Array<{
     nativeName: string;
     description: string;
@@ -43,6 +42,7 @@ export interface LocalSdkRun extends LocalSdkContext {
   memberStarted?(id: string, nativeName: string, task: string): void;
   memberTaskUpdated?(id: string, task: string, nativeName?: string): void;
   memberMessage?(id: string, delta: string): void;
+  memberThinking?(id: string, delta: string): void;
   memberToolStarted?(id: string, callId: string, name: string): void;
   memberToolCompleted?(id: string, callId: string, failed: boolean): void;
   memberUsage?(id: string, input: number, output: number): void;

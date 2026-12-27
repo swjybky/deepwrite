@@ -3,36 +3,18 @@ import {
   type LocalAgentRuntime
 } from "@deepwrite/contracts";
 
-import { READ_ONLY_LOCAL_TOOLS } from "./local-agent-members";
 import { memberFileNames } from "./work-mapping-layout";
-
-// Pi reads copies through its own file server instead of `read_copy`.
-const piReadTools = [...READ_ONLY_LOCAL_TOOLS].filter(
-  (name) => name !== "read_copy"
-);
 
 type Member = LocalAgentRuntime["members"][number];
 
-function roleFile(
-  member: Member,
-  available: readonly string[],
-  files: boolean
-) {
+function roleFile(member: Member, files: boolean) {
   const { nativeName, description, tools, prompt } = member;
   if (!/^[a-z0-9][a-z0-9_-]*$/u.test(nativeName))
     throw new Error("Invalid Pi role.");
   const allowed =
-    tools === "full"
-      ? ["mcp:deepwrite_member"]
-      : tools === "read"
-        ? piReadTools
-            .filter((name) => available.includes(name))
-            .map((name) => "mcp:deepwrite_member/" + name)
-        : [];
-  if (files && tools !== "none")
-    allowed.push(
-      tools === "full" ? "mcp:deepwrite_files" : "mcp:deepwrite_files/read"
-    );
+    tools === "none"
+      ? []
+      : ["mcp:deepwrite_member", ...(files ? ["mcp:deepwrite_files"] : [])];
   const excluded = MAIN_AGENT_ONLY_TOOL_NAMES.map(
     (name) => "mcp__deepwrite_member__" + name
   );
@@ -58,11 +40,7 @@ function roleFile(
   ].join("\n");
 }
 
-export function piProjectFiles(
-  members: readonly Member[],
-  available: readonly string[] = piReadTools,
-  files = true
-) {
+export function piProjectFiles(members: readonly Member[], files = true) {
   const settings = {
     packages: [
       {
@@ -82,7 +60,7 @@ export function piProjectFiles(
     },
     ...members.map((member, index) => ({
       path: ".pi/agents/" + names[index] + ".md",
-      content: roleFile(member, available, files)
+      content: roleFile(member, files)
     }))
   ];
 }
