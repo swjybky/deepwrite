@@ -367,6 +367,58 @@ export async function runUi(layout, command, options) {
       case "reload":
         await page.reload({ waitUntil: "domcontentloaded" });
         return { reloaded: page.url() };
+      case "export-paths": {
+        const paths = resolveBackupDialogPaths(layout, options, command);
+        const { savePath, openPath } = paths;
+        if (savePath && openPath) {
+          throw new CliError(
+            "cli.invalid_args",
+            "一次只能预设一个导出文件或目录。"
+          );
+        }
+        if (savePath || openPath) {
+          await mkdir(savePath ? dirname(savePath) : openPath, {
+            recursive: true
+          });
+        }
+        // Substitute only the native picker, once, in this CLI's isolated Main.
+        const ready = await evaluateInMain(
+          state.inspectPort,
+          `(() => {
+            if (process.env.DEEPWRITE_TEST_ENV !== "1" ||
+                process.env.DEEPWRITE_DEV_USER_DATA !== ${JSON.stringify(layout.profile)})
+              return false;
+            const { dialog } = require("electron");
+            const { savePath, openPath } = ${JSON.stringify(paths)};
+            const key = Symbol.for("dwtest.restoreExportDialog");
+            dialog[key]?.();
+            if (!savePath && !openPath) return true;
+            const method = savePath ? "showSaveDialog" : "showOpenDialog";
+            const original = dialog[method];
+            const restore = () => {
+              clearTimeout(timer);
+              dialog[method] = original;
+              delete dialog[key];
+            };
+            const timer = setTimeout(restore, 60000);
+            dialog[key] = restore;
+            dialog[method] = async (...args) => {
+              const picker = args.at(-1);
+              const match = savePath
+                ? picker.filters?.some(f => f.extensions.some(ext => savePath.toLowerCase().endsWith("." + ext)))
+                : picker.properties?.includes("openDirectory");
+              if (!match) return original.apply(dialog, args);
+              restore();
+              return savePath ? { canceled: false, filePath: savePath }
+                : { canceled: false, filePaths: [openPath] };
+            };
+            return true;
+          })()`,
+          timeoutMs
+        );
+        if (!ready) throw notRunning("无法预设当前隔离实例的导出路径。");
+        return { exportPaths: paths };
+      }
       case "backup-paths":
       case "share-paths": {
         const payload = resolveBackupDialogPaths(layout, options, command);
