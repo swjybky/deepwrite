@@ -337,6 +337,8 @@
 
 .site-official-tabs {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: 6px;
   padding: 4px;

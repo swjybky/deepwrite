@@ -8,7 +8,7 @@ export default {
   deepWriteOfficialSite: "DeepWrite 官方小站",
   officialSiteModelsAndKey: "官方小站",
   connectToTheDeepWriteApiGatewayUsingAModelKey:
-    "配置一次官方小站密钥，即可统一使用「模型」中转与「智能体」云端多主机服务。",
+    "配置一次密钥，即可使用已授权的官方小站服务。",
   officialSiteTablist: "官方小站功能切换",
   modelsTab: "模型",
   agentTab: "智能体",

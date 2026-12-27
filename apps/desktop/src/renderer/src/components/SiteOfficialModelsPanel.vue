@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { deepwriteApi } from "../api/deepwrite";
 import { createScopedTranslator, locale } from "../i18n";
-import { computed, ref, watch } from "vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
 import {
   type ModelConfig,
   type ModelConfigInput,
   type ModelSettings,
   type OfficialAgentHost,
-  type SiteOfficialQuota
+  type SiteOfficialQuota,
+  type SiteToolService
 } from "@deepwrite/contracts";
 import { isDeepWriteSiteOfficialModel } from "@deepwrite/contracts/renderer";
 import { uiMessage } from "../ui-feedback";
@@ -20,7 +21,16 @@ import SiteOfficialAgentTransferDialog from "./SiteOfficialAgentTransferDialog.v
 import SiteOfficialMcpTab from "./SiteOfficialMcpTab.vue";
 import SiteOfficialQuotaMergeDialog from "./SiteOfficialQuotaMergeDialog.vue";
 import SiteOfficialTokenCard from "./SiteOfficialTokenCard.vue";
+import SiteOfficialToolsTab from "./SiteOfficialToolsTab.vue";
+import { siteToolsT, useSiteTools } from "../composables/useSiteTools";
 import { useSettingsStore } from "../stores/settingsStore";
+import {
+  beginSiteOfficialQuotaRequest,
+  siteKeyRevision,
+  siteToolActivity
+} from "../composables/siteOfficialQuotaRequests";
+import { useWebSearchStatusStore } from "../stores/webSearchStatus";
+import { useVoiceTtsState } from "../composables/useVoiceTtsState";
 import { useOfficialAgentSetup } from "../composables/useOfficialAgentSetup";
 import { officialAgentPanelT } from "../composables/officialAgentPanelLabels";
 import { useSiteOfficialQuotaMerge } from "../composables/useSiteOfficialQuotaMerge";
@@ -52,6 +62,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
+  toolSettings: [service: SiteToolService];
   saveToken: [apiKey: string];
   clearToken: [];
   refresh: [];
@@ -60,7 +71,8 @@ const emit = defineEmits<{
   cancelTest: [modelId: string];
 }>();
 
-const activeTab = ref<"models" | "agent" | "mcp">(props.initialTab);
+const { catalog: toolCatalog, refreshCatalog } = useSiteTools();
+const activeTab = ref<"models" | "tools" | "agent" | "mcp">(props.initialTab);
 watch(
   () => props.initialTab,
   (next) => {
@@ -68,9 +80,10 @@ watch(
   }
 );
 
+const settingsStore = useSettingsStore();
 const quotaMerge = useSiteOfficialQuotaMerge({
   api: () => deepwriteApi(),
-  settingsStore: useSettingsStore(),
+  settingsStore,
   notifications: uiMessage
 });
 const agentSetup = useOfficialAgentSetup(
@@ -105,6 +118,14 @@ const enabledModelCount = computed(
   () => configuredModels.value.filter((model) => model.enabled !== false).length
 );
 
+const searchStatus = useWebSearchStatusStore();
+const tts = useVoiceTtsState();
+watch(siteKeyRevision, () => {
+  if (searchStatus.settings?.activeProviderId === "official-site")
+    void searchStatus.refresh();
+  if (tts.settings.value.activeProfileId === "official-site") void tts.reload();
+});
+
 const combinedRefreshing = computed(
   () => props.refreshing || agentSetup.refreshing.value
 );
@@ -116,6 +137,35 @@ const controlsBusy = computed(
     mergePending.value ||
     agentSetup.transferring.value
 );
+
+// Re-entering the panel already queries the balance. While it stays open,
+// batch background completions without reloading models or polling audio chunks.
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+function refreshAfterTool() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(async () => {
+    const api = deepwriteApi();
+    if (!api || !tokenConfigured.value || controlsBusy.value) return;
+    const current = beginSiteOfficialQuotaRequest(settingsStore);
+    const quota = await api.models.querySiteOfficialQuota().catch(() => null);
+    if (quota && current() && !controlsBusy.value)
+      settingsStore.siteOfficialQuota = quota;
+  }, 500);
+}
+watch(siteToolActivity, refreshAfterTool);
+const stopListening = deepwriteApi()?.events.subscribe((event) => {
+  if (
+    event.type === "tool.execution_completed" &&
+    (event.payload.toolName === "web_search" ||
+      event.payload.toolName === "web_fetch") &&
+    searchStatus.settings?.activeProviderId === "official-site"
+  )
+    refreshAfterTool();
+});
+onScopeDispose(() => {
+  stopListening?.();
+  clearTimeout(refreshTimer);
+});
 
 const quotaUsedPercentage = computed(() => {
   if (!props.quota || props.quota.unlimited || !props.quota.total) return 0;
@@ -168,6 +218,7 @@ watch(activeTab, (tab) => {
 });
 
 function handleRefreshAll(): void {
+  void refreshCatalog();
   emit("refresh");
   if (tokenConfigured.value) {
     void agentSetup.refresh({ silent: activeTab.value !== "agent" });
@@ -304,6 +355,19 @@ function quotaSummary(): string {
         <span v-if="modelsTabBadge" class="site-official-tab-badge">
           {{ modelsTabBadge }}
         </span>
+      </button>
+      <button
+        v-if="toolCatalog || activeTab === 'tools'"
+        id="official-site-tab-tools"
+        type="button"
+        role="tab"
+        class="site-official-tab"
+        :class="{ 'is-active': activeTab === 'tools' }"
+        :aria-selected="activeTab === 'tools'"
+        aria-controls="official-site-panel-tools"
+        @click="activeTab = 'tools'"
+      >
+        {{ siteToolsT("tab") }}
       </button>
       <button
         id="official-site-tab-agent"
@@ -520,6 +584,14 @@ function quotaSummary(): string {
         </p>
       </section>
     </div>
+
+    <SiteOfficialToolsTab
+      v-else-if="activeTab === 'tools'"
+      :configured="tokenConfigured"
+      :quota="quota"
+      :busy="saving || refreshing"
+      @settings="emit('toolSettings', $event)"
+    />
 
     <div
       v-else-if="activeTab === 'agent'"

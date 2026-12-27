@@ -8,7 +8,7 @@ export default {
   deepWriteOfficialSite: "DeepWrite official site",
   officialSiteModelsAndKey: "Official site",
   connectToTheDeepWriteApiGatewayUsingAModelKey:
-    "Configure your Official Site API key once to use both Models and cloud Agent hosts.",
+    "Use one key for all authorized official site services.",
   officialSiteTablist: "Official site sections",
   modelsTab: "Models",
   agentTab: "Agent",
