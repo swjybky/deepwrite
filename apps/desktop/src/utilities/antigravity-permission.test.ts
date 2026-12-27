@@ -200,6 +200,29 @@ describe("Antigravity permission gate", () => {
       args: { id: "AGENTS.md", append: "ok" }
     };
     const edits = new Set(["mcp_deepwrite_edit"]);
+    // An older skill may still call write, the former second name of edit.
+    expect(
+      await antigravityPermissionReason(
+        cwd,
+        { ...direct, name: "mcp_deepwrite_write" },
+        edits
+      )
+    ).toBeUndefined();
+    for (const args of [
+      { kind: "manual_revision", id: "experience", append: "x" },
+      { id: "manual_revision_experience", append: "x" }
+    ]) {
+      expect(
+        await antigravityPermissionReason(cwd, { ...direct, args }, edits)
+      ).toBeUndefined();
+      expect(
+        await antigravityPermissionReason(
+          cwd,
+          { ...direct, args, toolCallId: "child:call" },
+          edits
+        )
+      ).toContain("Only the main agent");
+    }
     expect(
       await antigravityPermissionReason(cwd, direct, edits)
     ).toBeUndefined();

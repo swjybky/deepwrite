@@ -4,9 +4,11 @@ import {
   WritingReadCommandSchema,
   WritingFileSchema,
   WritingIndexSchema,
+  WritingSearchResultSchema,
   type WritingReadQuery,
   type WritingFile,
-  type WritingIndex
+  type WritingIndex,
+  type WritingSearchResult
 } from "@deepwrite/contracts";
 import type { AgentRunInput } from "../runtime-types";
 
@@ -21,6 +23,11 @@ export interface WritingReader {
     range?: { offset?: number; limit?: number },
     signal?: AbortSignal
   ): Promise<WritingFile>;
+  search(
+    query: string,
+    limit: number,
+    signal?: AbortSignal
+  ): Promise<WritingSearchResult>;
 }
 export function createWritingQuery(
   input: AgentRunInput,
@@ -71,6 +78,10 @@ export function createWritingReader(
     file: async (documentId, range, signal) =>
       WritingFileSchema.parse(
         await query({ mode: "file", documentId, ...range }, signal)
+      ),
+    search: async (text, limit, signal) =>
+      WritingSearchResultSchema.parse(
+        await query({ mode: "search", query: text, limit }, signal)
       )
   };
 }

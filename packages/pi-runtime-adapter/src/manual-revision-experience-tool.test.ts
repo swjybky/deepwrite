@@ -6,6 +6,7 @@ import {
 import { buildManualRevisionExperienceTool } from "./manual-revision-experience-tool";
 import { experience, experienceExecutor } from "./manual-revision.test-support";
 import { toRuntimeEvents } from "./event-mapping";
+import { createExternalAgentWritingTools } from "./external-agent-writing-tools";
 import { DEEPWRITE_FAUX_RUNTIME } from "./faux-local";
 import {
   createWriteApprovalGate,
@@ -274,4 +275,47 @@ describe("creation workspace integration", () => {
       });
     }
   );
+});
+
+it("edits a long book's experience by id and waits for review", async () => {
+  const ids = { sessionId: "session_long", runId: "run_long" };
+  const review = vi.fn(async () => ({
+    ...ids,
+    requestId: "review",
+    answers: []
+  }));
+  const emit = vi.fn();
+  const tools = createExternalAgentWritingTools(
+    {
+      ...ids,
+      prompt: "补充经验",
+      longAgentProfile: profile("long"),
+      longCommandExecutor: documentExecutor(fixtureIndex(), {}),
+      manualRevisionCommandExecutor: experienceExecutor,
+      workspaceContext: { longWorkspace: workspace("long", "draft") },
+      writeApprovalMode: "request-approval"
+    },
+    DEEPWRITE_FAUX_RUNTIME,
+    review,
+    emit
+  );
+  const edit = (id: string) =>
+    tools.execute(
+      "edit",
+      "call",
+      { id, append: "对白更短。" },
+      new AbortController().signal
+    );
+  await edit("manual_revision_experience");
+  expect(review).toHaveBeenCalledOnce();
+  expect(emit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: "manual_revisions.experience_proposal",
+      payload: expect.objectContaining({
+        proposedContent: experience.content + "对白更短。"
+      })
+    })
+  );
+  for (const id of ["manual_revision_latest", "mr_0001"])
+    await expect(edit(id)).rejects.toThrow("只读");
 });
