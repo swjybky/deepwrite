@@ -51,11 +51,17 @@ const rates = computed(() =>
 
 .model-prices.is-compact {
   column-gap: 7px;
-  font-size: 0.75rem;
+  color: var(--text-tertiary);
+  font-size: 0.6875rem;
 }
 
 .model-prices b {
   color: var(--text-primary);
   font-weight: 550;
+}
+
+.model-prices.is-compact b {
+  color: inherit;
+  font-weight: inherit;
 }
 </style>
