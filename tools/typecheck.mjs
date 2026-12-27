@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { withTypecheckLock } from "./typecheck-lock.mjs";
 
 const toolsDirectory = dirname(fileURLToPath(import.meta.url));
 const defaultWorkspaceRoot = resolve(toolsDirectory, "..");
@@ -145,7 +146,9 @@ function runProject(project, { workspaceRoot, incremental, cacheDir }) {
 export async function runTypecheck({
   projects = TYPECHECK_PROJECTS,
   incremental = process.env.CI !== "true",
-  workspaceRoot = defaultWorkspaceRoot
+  workspaceRoot = defaultWorkspaceRoot,
+  parallel = process.env.CI === "true",
+  lockOptions
 } = {}) {
   if (projects.length === 0) {
     return { ok: true, results: [], durationMs: 0 };
@@ -155,11 +158,16 @@ export async function runTypecheck({
   if (incremental) {
     await mkdir(cacheDir, { recursive: true });
   }
-  const results = await Promise.all(
-    projects.map((project) =>
-      runProject(project, { workspaceRoot, incremental, cacheDir })
-    )
-  );
+  const run = (project) =>
+    runProject(project, { workspaceRoot, incremental, cacheDir });
+  // vue-tsc 和 tsc 各占 2～3 GB，本机逐个跑并全机排队；CI 独占机器，仍并行。
+  const results = parallel
+    ? await Promise.all(projects.map(run))
+    : await withTypecheckLock(async () => {
+        const finished = [];
+        for (const project of projects) finished.push(await run(project));
+        return finished;
+      }, lockOptions);
   return {
     ok: results.every((result) => result.ok),
     results,
