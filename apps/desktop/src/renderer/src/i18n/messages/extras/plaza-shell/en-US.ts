@@ -26,6 +26,7 @@ export default {
   updatedAt: "Updated {date}",
   scores: "AI flavor {aiFlavor} · Fluency {fluency} · Appeal {appeal}",
   entryCount: "{count} skills",
+  memberCount: "{count} items",
   signIn: "Sign in",
   account: "Account {name}",
   signOut: "Sign out",

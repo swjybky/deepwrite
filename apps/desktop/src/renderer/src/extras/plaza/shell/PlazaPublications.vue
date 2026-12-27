@@ -57,7 +57,11 @@ function badges(item: PlazaMyPublication): string[] {
           : []),
         ...(item.kind === "skill"
           ? []
-          : [t("entryCount", { count: item.summary.entryCount })])
+          : [
+              t(item.kind === "skill_group" ? "memberCount" : "entryCount", {
+                count: item.summary.entryCount
+              })
+            ])
       ];
     }
     case "agent_team":

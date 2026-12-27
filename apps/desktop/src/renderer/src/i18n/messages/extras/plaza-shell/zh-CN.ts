@@ -25,6 +25,7 @@ export default {
   updatedAt: "{date} 更新",
   scores: "AI 味 {aiFlavor} · 流畅度 {fluency} · 吸引力 {appeal}",
   entryCount: "{count} 条技能",
+  memberCount: "{count} 项内容",
   signIn: "登录",
   account: "账号 {name}",
   signOut: "退出登录",

@@ -1,6 +1,4 @@
 export default {
-  presetTitle: "预设广场",
-  experienceTitle: "经验广场",
   publish: "发布",
   presetSearch: "搜索预设名称、简介或作者",
   experienceSearch: "搜索经验名称、简介或作者",
@@ -8,7 +6,6 @@ export default {
   noItems: "没有匹配的内容",
   noOverview: "作者没有填写简介。",
   loadFailed: "读取广场失败。",
-  loadMineFailed: "读取我的发布失败。",
   detailFailed: "读取详情失败。",
   noPublications: "还没有发布过内容",
   mystery: "剧本杀",
@@ -31,9 +28,8 @@ export default {
   disabled: "已停用，不会在广场显示。",
   deletedNotice: "已删除，服务端将保留约 10 天后清理。",
   deleteFailed: "删除失败。",
-  deleteDescription: "会立即从广场隐藏。别人已经安装或加载的副本不受影响。",
-  publishPreset: "发布预设",
-  publishExperience: "发布经验",
+  deleteDescription:
+    "会立即从广场隐藏。别人已经安装、加载或复制的内容不受影响。",
   editTitle: "更新「{title}」",
   localPreset: "本地预设",
   selectPreset: "选择要发布的预设",

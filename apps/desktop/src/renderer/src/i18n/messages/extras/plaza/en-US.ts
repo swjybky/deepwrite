@@ -1,6 +1,4 @@
 export default {
-  presetTitle: "Preset plaza",
-  experienceTitle: "Experience plaza",
   publish: "Publish",
   presetSearch: "Search presets by name, overview, or author",
   experienceSearch: "Search experience by name, overview, or author",
@@ -8,7 +6,6 @@ export default {
   noItems: "Nothing matches",
   noOverview: "The author has not written an overview.",
   loadFailed: "Could not load the plaza.",
-  loadMineFailed: "Could not load your publications.",
   detailFailed: "Could not load the details.",
   noPublications: "You have not published anything yet",
   mystery: "Murder mystery",
@@ -32,9 +29,7 @@ export default {
   deletedNotice: "Deleted. The server keeps it for about 10 days.",
   deleteFailed: "Could not delete it.",
   deleteDescription:
-    "It is hidden from the plaza at once. Copies others already installed or loaded are not affected.",
-  publishPreset: "Publish a preset",
-  publishExperience: "Publish experience",
+    "It is hidden from the plaza at once. Copies others already installed, loaded, or copied are not affected.",
   editTitle: "Update “{title}”",
   localPreset: "Local preset",
   selectPreset: "Choose a preset to publish",
