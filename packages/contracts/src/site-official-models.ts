@@ -3,7 +3,69 @@ import { EnvelopeBaseSchema } from "./envelope";
 
 export const SiteModelExecutionModeSchema = z.enum(["http", "official_agent"]);
 
+const SiteToolServiceSchema = z.enum(["asr", "tts", "web"]);
+export type SiteToolService = z.infer<typeof SiteToolServiceSchema>;
+const SiteToolMeterSchema = z.enum(["asr", "tts", "search", "fetch"]);
+export type SiteToolMeter = z.infer<typeof SiteToolMeterSchema>;
+const SiteToolIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,160}$/u);
+
+export const SiteToolCatalogSchema = z.object({
+  version: SiteToolIdSchema,
+  currency: z.literal("CNY"),
+  tools: z
+    .array(
+      z.object({
+        id: SiteToolMeterSchema,
+        provider: z.literal("deepseek"),
+        unit: z.enum(["second", "character", "call"]),
+        per: z.number().int().positive(),
+        priceMicros: z.number().int().positive().max(1_000_000_000_000),
+        available: z.boolean()
+      })
+    )
+    .length(4)
+    .refine(
+      (items) =>
+        new Set(items.map((item) => item.id)).size === 4 &&
+        items.every(({ id, unit, per }) => {
+          if (id === "asr") return unit === "second" && per === 3600;
+          if (id === "tts") return unit === "character" && per === 10000;
+          return unit === "call" && per === 1000;
+        })
+    )
+});
+export type SiteToolCatalog = z.infer<typeof SiteToolCatalogSchema>;
+
+export const SiteToolUsageSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        requestId: SiteToolIdSchema,
+        groupId: SiteToolIdSchema.optional(),
+        groupTotal: z
+          .object({
+            segments: z.number().int().positive(),
+            quantity: z.number().int().nonnegative(),
+            costMicros: z.number().int().nonnegative()
+          })
+          .optional(),
+        meter: SiteToolMeterSchema,
+        quantity: z.number().int().nonnegative(),
+        costMicros: z.number().int().nonnegative(),
+        createdAt: z.string().datetime({ offset: true }),
+        status: z.enum(["succeeded", "failed", "cancelled"]),
+        reason: z
+          .string()
+          .regex(/^[a-z_]{1,64}$/u)
+          .optional()
+      })
+    )
+    .max(100)
+});
+export type SiteToolUsage = z.infer<typeof SiteToolUsageSchema>;
+
 export const SiteOfficialQuotaSchema = z.object({
+  allowedTools: z.array(SiteToolServiceSchema).optional(),
   queriedAt: z.string().datetime(),
   remaining: z.number().nonnegative().nullable(),
   used: z.number().nonnegative(),
@@ -76,6 +138,14 @@ export const SiteOfficialModelCommandSchemas = [
   ModelsClearSiteOfficialTokenCommandEnvelopeSchema,
   ModelsRefreshSiteOfficialCommandEnvelopeSchema,
   ModelsQuerySiteOfficialQuotaCommandEnvelopeSchema,
+  EnvelopeBaseSchema.extend({
+    type: z.literal("models.querySiteTools"),
+    payload: z.object({}).strict()
+  }),
+  EnvelopeBaseSchema.extend({
+    type: z.literal("models.querySiteToolUsage"),
+    payload: z.object({}).strict()
+  }),
   ModelsSetSiteOfficialModelEnabledCommandEnvelopeSchema,
   ModelsMergeSiteOfficialQuotaCommandEnvelopeSchema
 ] as const;

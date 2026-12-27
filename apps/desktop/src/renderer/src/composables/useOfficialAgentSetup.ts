@@ -105,6 +105,9 @@ export function useOfficialAgentSetup(
         remaining,
         total,
         unlimited: modelQuota.unlimited,
+        ...(current?.allowedTools
+          ? { allowedTools: current.allowedTools }
+          : {}),
         ...(current?.targetRevision
           ? { targetRevision: current.targetRevision }
           : {})

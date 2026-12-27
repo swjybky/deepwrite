@@ -12,7 +12,9 @@ import type {
 } from "./models";
 import type {
   SiteOfficialQuotaMergeInput,
-  SiteOfficialQuotaMergeResult
+  SiteOfficialQuotaMergeResult,
+  SiteToolCatalog,
+  SiteToolUsage
 } from "./site-official-models";
 
 export interface ModelPreloadApi {
@@ -26,6 +28,8 @@ export interface ModelPreloadApi {
   clearSiteOfficialToken(): Promise<ModelSettings>;
   refreshSiteOfficial(): Promise<ModelSettings>;
   querySiteOfficialQuota(): Promise<SiteOfficialQuota>;
+  querySiteTools(): Promise<SiteToolCatalog>;
+  querySiteToolUsage(): Promise<SiteToolUsage>;
   mergeSiteOfficialQuota(
     input: SiteOfficialQuotaMergeInput
   ): Promise<SiteOfficialQuotaMergeResult>;

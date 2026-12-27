@@ -2,7 +2,9 @@ import type {
   ModelSettings,
   SiteOfficialQuota,
   SiteOfficialQuotaMergeInput,
-  SiteOfficialQuotaMergeResult
+  SiteOfficialQuotaMergeResult,
+  SiteToolCatalog,
+  SiteToolUsage
 } from "@deepwrite/contracts";
 import { callCommand } from "./command";
 
@@ -52,6 +54,9 @@ export const siteOfficialModelsApi = {
   clearSiteOfficialToken: clearSiteOfficialModelToken,
   refreshSiteOfficial: refreshSiteOfficialModels,
   querySiteOfficialQuota,
+  querySiteTools: () => callCommand<SiteToolCatalog>("models.querySiteTools"),
+  querySiteToolUsage: () =>
+    callCommand<SiteToolUsage>("models.querySiteToolUsage"),
   mergeSiteOfficialQuota,
   setSiteOfficialModelEnabled
 };
