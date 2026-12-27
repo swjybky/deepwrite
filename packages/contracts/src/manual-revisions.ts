@@ -170,6 +170,39 @@ export const ManualRevisionRecordSchema =
       });
   });
 export type ManualRevisionRecord = z.infer<typeof ManualRevisionRecordSchema>;
+
+/**
+ * What the plaza publishes of a record. The book, the document it came from,
+ * the full texts and changes kept out of distillation have no place in it.
+ */
+export const PublicManualRevisionRecordSchema = z.strictObject({
+  id: ManualRevisionRecordIdSchema,
+  title,
+  overallNote,
+  savedAt: z.iso.datetime(),
+  changes: z
+    .array(
+      z
+        .strictObject(ManualRevisionChangeSchema.shape)
+        .omit({ included: true, coarse: true })
+        .refine(
+          (change) =>
+            ManualRevisionChangeSchema.safeParse({
+              ...change,
+              coarse: change.kind === "coarse"
+            }).success,
+          "Change text and line numbers must match the change kind."
+        )
+    )
+    .min(1)
+    .refine(
+      (items) => new Set(items.map((item) => item.id)).size === items.length,
+      "Duplicate change id."
+    )
+});
+export type PublicManualRevisionRecord = z.infer<
+  typeof PublicManualRevisionRecordSchema
+>;
 const activeSummary = z.strictObject({
   targetKey: z.string(),
   target: supportedTarget,
@@ -264,6 +297,8 @@ export const ManualRevisionInputs = {
     /** Omit to export every record of the book. */
     recordIds: z.array(ManualRevisionRecordIdSchema).optional()
   }),
+  /** Every record of the book in the form the plaza may publish. */
+  publicRecords: z.strictObject(book),
   importRecords: z.strictObject({
     ...book,
     sourceTitle,
@@ -276,6 +311,10 @@ export const ManualRevisionInputs = {
       z.strictObject({
         kind: z.literal("texts"),
         texts: z.array(z.string())
+      }),
+      z.strictObject({
+        kind: z.literal("published"),
+        records: z.array(PublicManualRevisionRecordSchema)
       })
     ])
   })
@@ -303,6 +342,11 @@ export const ManualRevisionResults = {
     records: z.array(
       z.strictObject({ id: ManualRevisionRecordIdSchema, text: z.string() })
     ),
+    invalid: count
+  }),
+  /** Records without a change that takes part in distillation are left out. */
+  publicRecords: z.strictObject({
+    records: z.array(PublicManualRevisionRecordSchema),
     invalid: count
   }),
   importRecords: z.strictObject({
@@ -333,6 +377,7 @@ export interface ManualRevisionsApi {
   writeExperience: RevisionMethod<"writeExperience">;
   summarizeBooks: RevisionMethod<"summarizeBooks">;
   exportRecords: RevisionMethod<"exportRecords">;
+  publicRecords: RevisionMethod<"publicRecords">;
   importRecords: RevisionMethod<"importRecords">;
 }
 
@@ -355,6 +400,7 @@ export const ManualRevisionCommandSchemas = [
   command("writeExperience"),
   command("summarizeBooks"),
   command("exportRecords"),
+  command("publicRecords"),
   command("importRecords")
 ] as const;
 export const ManualRevisionCommandEnvelopeSchema = z.discriminatedUnion(

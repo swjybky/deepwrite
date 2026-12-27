@@ -324,6 +324,7 @@ function createDeferredApi(): {
       writeExperience: unusedRevision,
       summarizeBooks: unusedRevision,
       exportRecords: unusedRevision,
+      publicRecords: unusedRevision,
       importRecords: unusedRevision
     },
     versions: {
