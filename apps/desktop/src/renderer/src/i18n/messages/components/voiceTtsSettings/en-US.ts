@@ -14,7 +14,6 @@ export default {
   profileDeepSeekApi: "DeepSeek · Open platform",
   profileOfficialSite: "Official site · DeepSeek",
   missingSiteKey: "Set a key in Official site first",
-  confirmPrice: "Confirm price",
   siteTest: "Previews are billed at the official site rate.",
   profileOpenAICompatible: "OpenAI-compatible streaming",
   profileLocalKokoro: "Local Kokoro · Offline streaming",
@@ -28,27 +27,12 @@ export default {
   voiceAfHeart: "English Female · Heart (af_heart)",
   voiceBfEmma: "British Female · Emma (bf_emma)",
   customVoice: "Custom voice",
-  ttsModelConfiguration: "Read-aloud model",
-  modelSettings: "Model settings",
-  currentTtsModel: "Current read-aloud model",
-  noReadAloudModelConfigured:
-    "Add a read-aloud service or install the local offline voice to stream your manuscript aloud",
-  currentTtsModelConfiguration: "Current read-aloud model configuration",
-  manageServiceKeysEndpointsAndVoices:
-    "Manage service keys, endpoints, and read-aloud voices",
-  edit: "Edit",
-  addConfiguration: "Add configuration",
-  saveAndUseTts: "Save and use {arg0}",
-  cancel: "Cancel",
-  saving: "Saving…",
-  saveSettings: "Save settings",
   loading: "Loading…",
   reload: "Reload",
   readingIsOnlyAvailableInDesktopApp:
     "Read aloud is only available in the desktop app.",
+  readAloudOptions: "Read-aloud options",
   playbackSpeed: "Playback speed",
-  choosePlaybackSpeedChangesApplyImmediately:
-    "Choose a read-aloud speed. Manuscripts and the preview apply it immediately.",
   playbackSpeedLabel: "Read-aloud speed",
   ttsProvider: "Read-aloud provider",
   selectReadAloudService: "Select a read-aloud service",
@@ -119,16 +103,11 @@ export default {
   installProgressDetail: "{phase} · {percent}%",
   installProgressBytes: "{done} / {total}",
   installDirectory: "Install folder",
-  editorButtonSection: "Manuscript read-aloud button",
   enableEditorReadAloudButton:
     "Show the dynamic read-aloud button in the editor",
-  enableEditorReadAloudButtonHint:
-    "Add a read-aloud control to the manuscript toolbar. Click it to stream the current text aloud.",
   readSelectionOnly: "Read only the selected text when a selection exists",
-  readSelectionOnlyHint: "When off, the full manuscript is always read aloud",
   streamingTest: "Streaming read-aloud preview",
-  streamingTestHint:
-    "Edit the sample below and preview cloud or local streaming read-aloud instantly",
+  preview: "Preview",
   ttsTestTextLabel: "Preview text",
   sampleText:
     "Night settles over the desk, and every sentence glows like a small lamp, lighting the long story one line at a time. May each reading give the words their warmth again.",

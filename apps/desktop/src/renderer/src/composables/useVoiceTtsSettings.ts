@@ -73,20 +73,24 @@ export function useVoiceTtsSettings(
   const keyDrafts = reactive<Partial<Record<VoiceTtsProfileId, string>>>({});
   const clearKeys = reactive<Partial<Record<VoiceTtsProfileId, boolean>>>({});
   const rememberedAccessMode = ref<VoiceTtsAccessMode>("token-plan");
-  let editSnapshot: VoiceTtsSettings | undefined;
+  const editor = ref<{
+    id: VoiceTtsProfileId | undefined;
+    draft: VoiceTtsSettings;
+  } | null>(null);
+  const form = computed(() => editor.value?.draft ?? settings.value);
 
   const currentProfile = computed(
     () =>
-      settings.value.profiles.find(
-        (profile) => profile.id === settings.value.activeProfileId
-      ) ?? settings.value.profiles[0]!
+      form.value.profiles.find(
+        (profile) => profile.id === form.value.activeProfileId
+      ) ?? form.value.profiles[0]!
   );
   const localProfile = computed(() =>
     settings.value.profiles.find((profile) => profile.id === "local-kokoro")!
   );
   const provider = computed<VoiceTtsCloudProvider>({
     get: () =>
-      ttsCloudProviderForProfile(settings.value.activeProfileId) ??
+      ttsCloudProviderForProfile(form.value.activeProfileId) ??
       "openai-compatible",
     set: (value: string) => {
       if (
@@ -96,7 +100,7 @@ export function useVoiceTtsSettings(
         value !== "openai-compatible"
       )
         return;
-      const current = settings.value.activeProfileId;
+      const current = form.value.activeProfileId;
       if (
         current !== "deepseek-api" &&
         current !== "openai-compatible" &&
@@ -106,7 +110,7 @@ export function useVoiceTtsSettings(
           ? "token-plan"
           : "api";
       }
-      settings.value.activeProfileId = ttsProfileIdForProvider(
+      form.value.activeProfileId = ttsProfileIdForProvider(
         value,
         rememberedAccessMode.value
       );
@@ -114,19 +118,18 @@ export function useVoiceTtsSettings(
   });
   const accessMode = computed<VoiceTtsAccessMode>({
     get: () => {
-      if (settings.value.activeProfileId === "deepseek-api") return "api";
-      if (settings.value.activeProfileId.endsWith("token-plan"))
+      if (form.value.activeProfileId.endsWith("token-plan"))
         return "token-plan";
-      if (settings.value.activeProfileId.endsWith("-api")) return "api";
+      if (form.value.activeProfileId.endsWith("-api")) return "api";
       return rememberedAccessMode.value;
     },
     set: (value: string) => {
       if (value !== "token-plan" && value !== "api") return;
       rememberedAccessMode.value = value;
-      const cloud = ttsCloudProviderForProfile(settings.value.activeProfileId);
+      const cloud = ttsCloudProviderForProfile(form.value.activeProfileId);
       if (!cloud || cloud === "openai-compatible" || cloud === "deepseek")
         return;
-      settings.value.activeProfileId = ttsProfileIdForProvider(cloud, value);
+      form.value.activeProfileId = ttsProfileIdForProvider(cloud, value);
     }
   });
   const apiKey = computed({
@@ -155,25 +158,23 @@ export function useVoiceTtsSettings(
       delete clearKeys[id as VoiceTtsProfileId];
   }
 
-  function beginEdit(profileId?: VoiceTtsProfileId): void {
-    editSnapshot = jsonClone(settings.value);
-    if (profileId) {
-      settings.value.activeProfileId = profileId;
-      if (
-        profileId !== "deepseek-api" &&
-        profileId !== "openai-compatible" &&
-        profileId !== "local-kokoro"
-      ) {
-        rememberedAccessMode.value = profileId.endsWith("-api")
-          ? "api"
-          : "token-plan";
-      }
+  function beginEdit(profileId: VoiceTtsProfileId): void {
+    const draft = jsonClone(settings.value);
+    draft.activeProfileId = profileId;
+    const profile = draft.profiles.find((p) => p.id === profileId)!;
+    editor.value = {
+      id: isTtsProfileReady(profile, localStatus.value) ? profileId : undefined,
+      draft
+    };
+    if (profileId.startsWith("mimo-") || profileId.startsWith("aliyun-")) {
+      rememberedAccessMode.value = profileId.endsWith("-api")
+        ? "api"
+        : "token-plan";
     }
   }
 
   function cancelEdit(): void {
-    if (editSnapshot) settings.value = editSnapshot;
-    editSnapshot = undefined;
+    editor.value = null;
     clearDraftKeys();
   }
 
@@ -220,15 +221,18 @@ export function useVoiceTtsSettings(
   }
 
   function buildInput(): VoiceTtsSettingsInput {
+    const active = state.activeProfile.value;
     return {
-      activeProfileId: settings.value.activeProfileId,
+      activeProfileId: state.isActiveProfileReady.value
+        ? active.id
+        : form.value.activeProfileId,
       sitePriceVersion: settings.value.sitePriceVersion,
       editorButtonEnabled: settings.value.editorButtonEnabled,
       readSelectionOnly: settings.value.readSelectionOnly,
       speed: settings.value.speed,
       localMirrorBaseUrl: settings.value.localMirrorBaseUrl.trim(),
       localCustomDir: settings.value.localCustomDir,
-      profiles: settings.value.profiles.map((profile) => ({
+      profiles: form.value.profiles.map((profile) => ({
         id: profile.id,
         baseUrl: profile.baseUrl.trim(),
         model: profile.model.trim(),
@@ -320,8 +324,7 @@ export function useVoiceTtsSettings(
     try {
       const result = await api.saveSettings(input);
       applyVoiceTtsSettings(result);
-      editSnapshot = undefined;
-      clearDraftKeys();
+      cancelEdit();
       if (!silent) context.notifications.success(t("ttsSettingsSaved"));
       if (!silent) await autoEnableEditorButton();
       return true;
@@ -474,15 +477,8 @@ export function useVoiceTtsSettings(
     await setActiveProfile("local-kokoro");
   }
 
-  function dispose(): void {
-    if (editSnapshot) {
-      settings.value = editSnapshot;
-      editSnapshot = undefined;
-    }
-    clearDraftKeys();
-  }
-
   return {
+    editor,
     settings,
     localStatus,
     loaded,
@@ -512,7 +508,6 @@ export function useVoiceTtsSettings(
     cancelLocalInstall,
     uninstallLocal,
     chooseLocalDirectory,
-    useLocalProfile,
-    dispose
+    useLocalProfile
   };
 }

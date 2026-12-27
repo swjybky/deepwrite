@@ -146,10 +146,7 @@ function commitMirror(): void {
 <template>
   <div class="tts-local-card">
     <div class="tts-local-header">
-      <div class="tts-local-heading">
-        <strong>{{ t("localInstallerTitle") }}</strong>
-        <small>{{ t("localInstallerSubtitle") }}</small>
-      </div>
+      <strong>{{ t("localInstallerSubtitle") }}</strong>
       <span
         class="tts-local-status"
         :class="`is-${installState}`"

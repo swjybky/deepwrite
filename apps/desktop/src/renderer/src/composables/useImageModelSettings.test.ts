@@ -68,6 +68,13 @@ describe("image settings editor", () => {
     expect(
       c.settings.value.profiles.find((p) => p.id === "img_empty")?.hasApiKey
     ).toBe(true);
+    c.edit(false, "img_active");
+    c.draft.value!.name = "Renamed";
+    await c.save();
+    expect(c.settings.value.profiles.map((profile) => profile.name)).toEqual([
+      "Renamed",
+      "No key"
+    ]);
   });
   it("keeps a failed save editable without changing the saved settings", async () => {
     const stored = fixture();

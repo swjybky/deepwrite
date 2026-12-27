@@ -88,7 +88,7 @@ export function useImageModelSettings() {
       }
     }
   }
-  function inputs() {
+  function inputs(): ImageModelProfileInput[] {
     return settings.value.profiles.map(
       ({ hasApiKey: _key, ...profile }) => profile
     );
@@ -110,9 +110,13 @@ export function useImageModelSettings() {
     return result;
   }
   async function save() {
-    if (!draft.value) return;
-    const existing = inputs().filter((p) => p.id !== draft.value!.id);
-    if (await persist([...existing, draft.value])) {
+    const profile = draft.value;
+    if (!profile) return;
+    const profiles = inputs();
+    const index = profiles.findIndex((p) => p.id === profile.id);
+    if (index < 0) profiles.push(profile);
+    else profiles[index] = profile;
+    if (await persist(profiles)) {
       draft.value = null;
       uiMessage.success(t("saved"));
     }

@@ -37,7 +37,11 @@ export function useVoiceSettings(context: VoiceSettingsContext) {
   ]);
   const rememberedAccessMode = ref<"token-plan" | "api">("token-plan");
   let disposed = false;
-  let editSnapshot: VoiceSettings | undefined;
+  const editor = ref<{
+    id: VoiceProfileId | undefined;
+    draft: VoiceSettings;
+  } | null>(null);
+  const form = computed(() => editor.value?.draft ?? settings.value);
 
   function syncRememberedAccessMode(profileId: VoiceProfileId): void {
     if (profileId === "deepseek-api" || profileId === "official-site") return;
@@ -46,51 +50,53 @@ export function useVoiceSettings(context: VoiceSettingsContext) {
       : "api";
   }
 
-  function beginEdit(): void {
-    editSnapshot = jsonClone(settings.value);
-    syncRememberedAccessMode(settings.value.activeProfileId);
+  function beginEdit(profileId = settings.value.activeProfileId): void {
+    const draft = jsonClone(settings.value);
+    draft.activeProfileId = profileId;
+    const configured = draft.profiles.find(
+      (p) => p.id === profileId
+    )?.hasApiKey;
+    editor.value = { id: configured ? profileId : undefined, draft };
+    syncRememberedAccessMode(profileId);
   }
 
   function cancelEdit(): void {
-    if (editSnapshot) {
-      settings.value = editSnapshot;
-      syncRememberedAccessMode(editSnapshot.activeProfileId);
-    }
-    editSnapshot = undefined;
+    editor.value = null;
+    syncRememberedAccessMode(settings.value.activeProfileId);
     clearDraftKeys();
     for (const id of Object.keys(clearKeys))
       delete clearKeys[id as VoiceProfileId];
   }
 
   const currentProfile = computed(() =>
-    settings.value.profiles.find(
-      (profile) => profile.id === settings.value.activeProfileId
+    form.value.profiles.find(
+      (profile) => profile.id === form.value.activeProfileId
     )!
   );
   const provider = computed({
-    get: () => settings.value.activeProfileId.split("-")[0]!,
+    get: () => form.value.activeProfileId.split("-")[0]!,
     set: (value: string) => {
       if (value !== "mimo" && value !== "aliyun" && value !== "deepseek")
         return;
-      syncRememberedAccessMode(settings.value.activeProfileId);
+      syncRememberedAccessMode(form.value.activeProfileId);
       if (value === "deepseek") {
-        settings.value.activeProfileId = "deepseek-api";
+        form.value.activeProfileId = "deepseek-api";
         return;
       }
-      settings.value.activeProfileId =
+      form.value.activeProfileId =
         `${value}-${rememberedAccessMode.value}` as VoiceProfileId;
     }
   });
   const accessMode = computed<string>({
     get: () =>
-      settings.value.activeProfileId.endsWith("token-plan")
+      form.value.activeProfileId.endsWith("token-plan")
         ? ("token-plan" as const)
         : ("api" as const),
     set: (value: string) => {
       if (value !== "token-plan" && value !== "api") return;
       rememberedAccessMode.value = value;
       if (provider.value === "deepseek") return;
-      settings.value.activeProfileId =
+      form.value.activeProfileId =
         `${provider.value}-${value}` as VoiceProfileId;
     }
   });
@@ -199,12 +205,18 @@ export function useVoiceSettings(context: VoiceSettingsContext) {
   async function save(silent = false): Promise<boolean> {
     const api = context.api();
     if (!api || !loaded.value || saving.value || disposed) return false;
+    const active = settings.value.profiles.find(
+      (p) => p.id === settings.value.activeProfileId
+    );
     const input: VoiceSettingsInput = {
-      activeProfileId: settings.value.activeProfileId,
+      activeProfileId:
+        active?.hasApiKey || active?.id === "official-site"
+          ? active.id
+          : form.value.activeProfileId,
       sitePriceVersion: settings.value.sitePriceVersion,
       language: settings.value.language,
       microphoneId: settings.value.microphoneId,
-      profiles: settings.value.profiles.map((profile) => ({
+      profiles: form.value.profiles.map((profile) => ({
         id: profile.id,
         baseUrl: profile.baseUrl.trim(),
         model: profile.model.trim(),
@@ -242,6 +254,7 @@ export function useVoiceSettings(context: VoiceSettingsContext) {
       const result = await api.saveSettings(input);
       if (disposed) return false;
       settings.value = result;
+      editor.value = null;
       for (const id of Object.keys(clearKeys))
         delete clearKeys[id as VoiceProfileId];
       if (!silent) context.notifications.success(t("voiceSettingsSaved"));
@@ -290,6 +303,7 @@ export function useVoiceSettings(context: VoiceSettingsContext) {
     settings,
     updateSelection,
     selectSite,
+    editor,
     beginEdit,
     cancelEdit,
     currentProfile,

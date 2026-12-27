@@ -15,7 +15,6 @@ const props = defineProps<{
   disabled: boolean;
 }>();
 const {
-  settings,
   provider,
   accessMode,
   apiKey,
@@ -25,7 +24,7 @@ const {
   resetCurrentEndpoint
 } = props.configuration;
 const profileLabel = computed(
-  () => VOICE_PROFILE_LABELS[settings.value.activeProfileId]
+  () => VOICE_PROFILE_LABELS[currentProfile.value.id]
 );
 </script>
 <template>

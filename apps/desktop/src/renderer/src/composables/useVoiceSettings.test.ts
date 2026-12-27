@@ -160,6 +160,30 @@ describe("voice settings", () => {
     expect(notifications.error).toHaveBeenCalledWith("无法保存语音配置");
   });
 
+  it("keeps edits to another row separate from the selected service", async () => {
+    const { form, api, stored } = setup();
+    stored.profiles[0]!.hasApiKey = true;
+    await form.load();
+    form.beginEdit("aliyun-api");
+    form.currentProfile.value.model = "edited-asr";
+    form.apiKey.value = "test_only_invalid";
+    expect(form.settings.value).toEqual(stored);
+    expect(await form.save()).toBe(true);
+    expect(api.saveSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        activeProfileId: stored.activeProfileId,
+        profiles: expect.arrayContaining([
+          expect.objectContaining({
+            id: "aliyun-api",
+            model: "edited-asr",
+            apiKey: "test_only_invalid"
+          })
+        ])
+      })
+    );
+    expect(form.currentProfile.value.id).toBe(stored.activeProfileId);
+  });
+
   it("cancels profile edits without saving or retaining credential changes", async () => {
     const { form, api, stored } = setup();
     stored.profiles[0]!.hasApiKey = true;

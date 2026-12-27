@@ -1,14 +1,16 @@
-.settings-item.image-current-model {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(180px, 320px);
-  gap: 20px;
-  align-items: center;
+.service-privacy {
+  margin: 0 0 28px;
+  color: var(--text-secondary);
+  font-size: 0.892857rem;
+}
+.service-panel + .service-privacy {
+  margin-top: -12px;
 }
 .image-profile-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
-  padding: 22px;
+  padding: 18px 8px;
 }
 .image-profile-grid label,
 .image-test label {
@@ -52,7 +54,12 @@
 }
 .image-usage {
   padding: 18px;
-  overflow: auto;
+}
+.image-usage > button {
+  align-self: flex-end;
+}
+.image-usage-table {
+  overflow-x: auto;
 }
 .image-usage table {
   width: 100%;
@@ -66,24 +73,7 @@
   border-bottom: 1px solid var(--theme-line-soft);
   white-space: nowrap;
 }
-.image-usage-load-more {
-  display: flex;
-  justify-content: center;
-  padding-top: 10px;
-}
-.image-danger {
-  color: var(--danger, #b42318);
-}
-fieldset {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
 @media (max-width: 760px) {
-  .settings-item.image-current-model {
-    grid-template-columns: 1fr;
-  }
   .image-profile-grid {
     grid-template-columns: 1fr;
   }

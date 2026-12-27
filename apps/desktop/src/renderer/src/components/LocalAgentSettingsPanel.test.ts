@@ -32,6 +32,18 @@ vi.mock("./AgentTeamSwitch.vue", async (importOriginal) => {
   };
 });
 
+vi.mock("./ModelSettingsPager.vue", async (importOriginal) => {
+  const { default: component } =
+    await importOriginal<typeof import("./ModelSettingsPager.vue")>();
+  return {
+    default: Object.assign({}, component, {
+      render: compileClientRender(
+        new URL("./ModelSettingsPager.vue", import.meta.url)
+      )
+    })
+  };
+});
+
 vi.mock("./ExternalAgentDefaultList.vue", async (importOriginal) => {
   const { default: component } =
     await importOriginal<typeof import("./ExternalAgentDefaultList.vue")>();
@@ -175,6 +187,30 @@ describe.each(["codex", "claude-code", "pi"] as const)(
 );
 
 describe("Pi settings", () => {
+  it("pages long catalogs without changing the shared new-book default", async () => {
+    const initial = { provider: "codex", model: "one" } as const;
+    const { root, store } = await mountPanel("pi", initial, {
+      models: Array.from({ length: 21 }, (_, i) => ({
+        id: `model-${i + 1}`,
+        name: `Choice ${i + 1}`,
+        thoughtLevels: []
+      }))
+    });
+    expect(root.content).toContain("Choice 20");
+    expect(root.content).not.toContain("Choice 21");
+    root.button("下一页")!.click();
+    await settle();
+    expect(root.content).toContain("Choice 21");
+    expect(root.content).not.toContain("Choice 20");
+    expect(store.generalSettings.defaultExternalAgent).toEqual(initial);
+    root.button("设为新书默认")!.click();
+    await settle();
+    expect(store.generalSettings.defaultExternalAgent).toEqual({
+      provider: "pi",
+      model: "model-21"
+    });
+  });
+
   it("keeps the controls compact and shows the refreshed account and models after reuse", async () => {
     const { root, setup, state } = await mountPanel("pi", null, {
       state: "signed_out",

@@ -2,14 +2,6 @@
   min-width: 0;
 }
 
-.tts-settings-hint {
-  margin: 0;
-  padding: 14px 18px;
-  color: var(--text-secondary);
-  font-size: 0.928571rem;
-  line-height: 1.55;
-}
-
 .voice-input.is-invalid {
   border-color: var(--danger);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 16%, transparent);
@@ -29,6 +21,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  margin-bottom: 28px;
   padding: 18px;
   border: 1px solid var(--theme-line-soft);
   border-radius: 13px;
@@ -42,22 +35,10 @@
   gap: 16px;
 }
 
-.tts-local-heading {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.tts-local-heading strong {
+.tts-local-header strong {
   color: var(--text-primary);
   font-size: 1rem;
   font-weight: 590;
-}
-
-.tts-local-heading small {
-  color: var(--text-secondary);
-  font-size: 0.892857rem;
   line-height: 1.45;
 }
 
@@ -220,9 +201,7 @@
   font-weight: 560;
 }
 
-.tts-test-card {
-  display: flex;
-  flex-direction: column;
+.settings-card.tts-test-card {
   gap: 11px;
   padding: 16px 18px;
 }
@@ -230,8 +209,12 @@
 .tts-test-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 16px;
+}
+
+.tts-test-header .settings-item-text {
+  margin-right: auto;
 }
 
 .tts-test-card textarea {

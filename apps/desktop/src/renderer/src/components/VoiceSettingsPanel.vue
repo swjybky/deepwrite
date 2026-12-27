@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { computed, onBeforeUnmount, onDeactivated, onMounted, ref } from "vue";
+import type { VoiceProfileId } from "@deepwrite/contracts";
 import { deepwriteApi } from "../api/deepwrite";
 import { registerFeatureMessages } from "../i18n";
 import voiceSettingsPanelZh from "../i18n/messages/components/voiceSettingsPanel/zh-CN";
 import voiceSettingsPanelEn from "../i18n/messages/components/voiceSettingsPanel/en-US";
-import { computed, onBeforeUnmount, onDeactivated, onMounted, ref } from "vue";
 import AppIcon from "./AppIcon.vue";
+import ModelServiceList from "./ModelServiceList.vue";
 import PopupSelect from "./PopupSelect.vue";
 import VoiceProfileFields from "./VoiceProfileFields.vue";
 import VoiceInputBar from "./VoiceInputBar.vue";
@@ -22,7 +24,6 @@ const t = registerFeatureMessages("components.voiceSettingsPanel", {
   "zh-CN": voiceSettingsPanelZh,
   "en-US": voiceSettingsPanelEn
 });
-
 const props = defineProps<{ runtimeAvailable: boolean }>();
 const configuration = useVoiceSettings({
   api: () => deepwriteApi()?.voice,
@@ -30,9 +31,10 @@ const configuration = useVoiceSettings({
 });
 const {
   settings,
+  editor,
+  beginEdit,
+  cancelEdit,
   updateSelection,
-  currentProfile,
-  apiKey,
   keyConfigured,
   loading,
   loaded,
@@ -45,6 +47,41 @@ const {
   refreshUsage,
   refreshMicrophones
 } = configuration;
+const { confirmSiteTool, siteToolPrice } = useSiteTools();
+const isSite = computed(
+  () => settings.value.activeProfileId === "official-site"
+);
+const isDeepSeek = computed(
+  () => isSite.value || settings.value.activeProfileId === "deepseek-api"
+);
+const services = computed(() =>
+  settings.value.profiles
+    .filter((p) => p.id === "official-site" || p.hasApiKey)
+    .map((p) => ({
+      id: p.id,
+      name: VOICE_PROFILE_LABELS[p.id],
+      detail:
+        p.id === "official-site"
+          ? [
+              siteToolPrice("asr"),
+              isSite.value && !p.hasApiKey && t("missingSiteKey")
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : p.model,
+      hasApiKey: p.id === "official-site" ? undefined : p.hasApiKey
+    }))
+);
+const available = computed(() =>
+  settings.value.profiles.find((p) => p.id !== "official-site" && !p.hasApiKey)
+);
+async function selectProfile(id: VoiceProfileId) {
+  if (id === "official-site") {
+    const version = await confirmSiteTool("asr");
+    if (version) await configuration.selectSite(version);
+  } else await updateSelection("activeProfileId", id);
+}
+
 const testInput = ref<HTMLTextAreaElement | null>(null);
 const testText = ref("");
 const voice = useVoiceInput({
@@ -55,7 +92,8 @@ const voice = useVoiceInput({
     testText.value = text;
   },
   profileId: () => settings.value.activeProfileId,
-  canStart: () => props.runtimeAvailable && loaded.value && !saving.value,
+  canStart: () =>
+    props.runtimeAvailable && loaded.value && !saving.value && !editor.value,
   onTranscribed: () => {
     void refreshUsage();
     void refreshMicrophones();
@@ -65,67 +103,10 @@ const { active, state, elapsedMs, levels } = voice;
 const disabled = computed(
   () => !props.runtimeAvailable || !loaded.value || saving.value || active.value
 );
-const profileLabel = computed(
-  () => VOICE_PROFILE_LABELS[settings.value.activeProfileId]
-);
+const optionsDisabled = computed(() => disabled.value || !!editor.value);
 
-const editing = ref(false);
-const { catalog, confirmSiteTool, siteToolPrice } = useSiteTools();
-const isSite = computed(() => currentProfile.value.id === "official-site");
-const isDeepSeek = computed(
-  () => isSite.value || currentProfile.value.id === "deepseek-api"
-);
-const configuredOptions = computed(() =>
-  settings.value.profiles
-    .filter((profile) =>
-      profile.id === "official-site"
-        ? catalog.value || isSite.value
-        : profile.hasApiKey
-    )
-    .map((profile) => ({
-      value: profile.id,
-      label: VOICE_PROFILE_LABELS[profile.id],
-      ...(profile.id === "official-site"
-        ? { description: siteToolPrice("asr") }
-        : {})
-    }))
-);
-const available = computed(() =>
-  settings.value.profiles.find(
-    (profile) => profile.id !== "official-site" && !profile.hasApiKey
-  )
-);
-async function selectProfile(value: string): Promise<void> {
-  if (value === "official-site") {
-    const version = await confirmSiteTool("asr");
-    if (version) await configuration.selectSite(version);
-    return;
-  }
-  const profile = settings.value.profiles.find(
-    (profile) => profile.id === value
-  );
-  if (profile) await updateSelection("activeProfileId", profile.id);
-}
-function openEditor(add = false): void {
-  configuration.beginEdit();
-  if (add && available.value)
-    settings.value.activeProfileId = available.value.id;
-  editing.value = true;
-}
-function cancelEdit(): void {
-  configuration.cancelEdit();
-  editing.value = false;
-}
-async function saveSettings(): Promise<void> {
-  if (await save()) editing.value = false;
-}
-
-async function startTest(): Promise<void> {
-  if (disabled.value || editing.value) return;
-  if (!apiKey.value.trim() && !keyConfigured.value) {
-    uiMessage.warning(t("enterAnAPIKeyForTheCurrentVoiceConfiguration"));
-    return;
-  }
+async function startTest() {
+  if (optionsDisabled.value || !keyConfigured.value) return;
   if ((await save(true)) && testInput.value?.isConnected) {
     testText.value = "";
     await voice.start();
@@ -133,7 +114,6 @@ async function startTest(): Promise<void> {
 }
 
 onDeactivated(voice.cancel);
-
 onMounted(async () => {
   await Promise.allSettled([load(), refreshUsage()]);
   await refreshMicrophones();
@@ -143,73 +123,25 @@ onBeforeUnmount(configuration.dispose);
 
 <template>
   <section>
-    <h2 class="settings-group-title">
-      {{ t("speechRecognition") }}
-    </h2>
-    <div v-if="!editing" class="settings-card">
-      <div class="settings-item settings-select-item">
-        <span class="settings-item-text">
-          <strong>{{ t("currentVoiceModel") }}</strong>
-          <small>{{
-            isSite
-              ? keyConfigured
-                ? siteToolPrice("asr")
-                : t("missingSiteKey")
-              : keyConfigured
-                ? currentProfile.model
-                : t("addAServiceToUseVoiceInput")
-          }}</small>
-        </span>
-        <PopupSelect
-          v-if="configuredOptions.length"
-          class="general-select-control"
-          :model-value="settings.activeProfileId"
-          :options="configuredOptions"
-          :accessible-label="t('currentVoiceConfiguration')"
-          :placeholder="t('chooseService')"
-          align="end"
-          :disabled="disabled"
-          @update:model-value="selectProfile(String($event))"
-        />
-      </div>
+    <ModelServiceList
+      v-if="loaded"
+      kind="asr"
+      :services="services"
+      :active-id="settings.activeProfileId"
+      :editor="editor"
+      :can-add="!!available"
+      :disabled="disabled"
+      :saving="saving"
+      @select="selectProfile"
+      @add="available && beginEdit(available.id)"
+      @edit="beginEdit"
+      @save="save()"
+      @cancel="cancelEdit"
+    >
+      <VoiceProfileFields :configuration="configuration" :disabled="disabled" />
+    </ModelServiceList>
+    <div v-else class="settings-card">
       <div class="settings-item">
-        <span class="settings-item-text"
-          ><strong>{{ t("modelSettings") }}</strong
-          ><small>{{
-            t("manageServiceKeysEndpointsAndRecognitionModels")
-          }}</small></span
-        >
-        <div class="voice-model-actions">
-          <button
-            v-if="isSite"
-            class="voice-button"
-            type="button"
-            :disabled="disabled"
-            @click="selectProfile('official-site')"
-          >
-            {{ t("confirmPrice") }}
-          </button>
-          <button
-            v-else-if="keyConfigured"
-            class="voice-button"
-            type="button"
-            :disabled="disabled"
-            @click="openEditor()"
-          >
-            {{ t("edit") }}
-          </button>
-          <button
-            v-if="available"
-            class="voice-button is-primary"
-            type="button"
-            :disabled="disabled"
-            @click="openEditor(true)"
-          >
-            {{ t("addConfiguration") }}
-          </button>
-        </div>
-      </div>
-      <div v-if="!loaded" class="settings-item">
         <span class="settings-item-text"
           ><strong>{{ t("loadSettings") }}</strong
           ><small>{{
@@ -226,112 +158,60 @@ onBeforeUnmount(configuration.dispose);
         </button>
       </div>
     </div>
-    <form
-      v-else
-      class="settings-card"
-      novalidate
-      @submit.prevent="saveSettings"
-    >
-      <fieldset class="voice-profile-fieldset" :disabled="disabled">
-        <VoiceProfileFields
-          :configuration="configuration"
-          :disabled="disabled"
-        />
-      </fieldset>
-      <div class="settings-item">
-        <span class="settings-item-text"
-          ><small>{{
-            t("saveAndUseMessage", {
-              arg0: profileLabel ?? ""
-            })
-          }}</small></span
-        >
-        <div class="voice-model-actions">
-          <button
-            class="voice-button"
-            type="button"
-            :disabled="saving"
-            @click="cancelEdit"
-          >
-            {{ t("cancel") }}
-          </button>
-          <button
-            class="voice-button is-primary"
-            type="submit"
-            :disabled="disabled"
-          >
-            {{ saving ? t("saving") : t("saveSettings") }}
-          </button>
-        </div>
-      </div>
-    </form>
 
-    <template v-if="!editing">
-      <h2 class="settings-group-title">
-        {{ t("recordingOptions") }}
-      </h2>
-      <div class="settings-card">
-        <div class="settings-item settings-select-item">
-          <span class="settings-item-text"
-            ><strong>{{ t("recognitionLanguage") }}</strong
-            ><small v-if="!isDeepSeek">{{
-              t("chooseTheSpeechRecognitionLanguageChangesApplyImmediately")
-            }}</small></span
-          >
-          <PopupSelect
-            class="general-select-control"
-            :model-value="isDeepSeek ? 'auto' : settings.language"
-            :options="VOICE_LANGUAGE_OPTIONS"
-            :accessible-label="t('speechRecognitionLanguage')"
-            align="end"
-            :disabled="disabled || isDeepSeek"
-            @update:model-value="
-              updateSelection(
-                'language',
-                $event === 'zh' || $event === 'en' ? $event : 'auto'
-              )
-            "
-          />
-        </div>
-        <div class="settings-item settings-select-item">
-          <span class="settings-item-text"
-            ><strong>{{ t("microphone") }}</strong
-            ><small>{{
-              t("chooseARecordingDeviceChangesApplyImmediately")
-            }}</small></span
-          >
+    <h2 class="settings-group-title">{{ t("recordingOptions") }}</h2>
+    <div class="settings-card">
+      <div class="settings-item settings-select-item">
+        <span class="settings-item-text"
+          ><strong>{{ t("recognitionLanguage") }}</strong></span
+        >
+        <PopupSelect
+          class="general-select-control"
+          :model-value="isDeepSeek ? 'auto' : settings.language"
+          :options="VOICE_LANGUAGE_OPTIONS"
+          :accessible-label="t('speechRecognitionLanguage')"
+          align="end"
+          :disabled="optionsDisabled || isDeepSeek"
+          @update:model-value="
+            updateSelection(
+              'language',
+              $event === 'zh' || $event === 'en' ? $event : 'auto'
+            )
+          "
+        />
+      </div>
+      <div class="settings-item settings-select-item">
+        <span class="settings-item-text">
+          <strong>{{ t("microphone") }}</strong>
+          <small>{{
+            isDeepSeek
+              ? t("deepSeekRecordingLimit")
+              : t("microphoneAccessIsRequiredForYourFirstRecordingEach")
+          }}</small>
+        </span>
+        <div class="voice-model-actions">
           <PopupSelect
             class="general-select-control"
             :model-value="settings.microphoneId"
             :options="microphones"
             :accessible-label="t('recordingMicrophone')"
             align="end"
-            :disabled="disabled"
+            :disabled="optionsDisabled"
             @update:model-value="
               updateSelection('microphoneId', String($event))
             "
           />
-        </div>
-        <div class="settings-item">
-          <span class="settings-item-text"
-            ><strong>{{ t("recordingDevice") }}</strong
-            ><small>{{
-              isDeepSeek
-                ? t("deepSeekRecordingLimit")
-                : t("microphoneAccessIsRequiredForYourFirstRecordingEach")
-            }}</small></span
-          >
           <button
             class="voice-button"
             type="button"
-            :disabled="disabled"
+            :disabled="optionsDisabled"
             @click="refreshMicrophones"
           >
             {{ t("refreshMicrophones") }}
           </button>
         </div>
       </div>
-    </template>
+    </div>
 
     <h2 id="voice-test-title" class="settings-group-title">
       {{ t("recordingTest") }}
@@ -339,18 +219,18 @@ onBeforeUnmount(configuration.dispose);
     <div class="settings-card" aria-labelledby="voice-test-title">
       <div class="settings-item">
         <span class="settings-item-text"
-          ><strong>{{ t("testRecognition") }}</strong
-          ><small>{{
+          ><strong>{{ t("testRecognition") }}</strong>
+          <small>{{
             isSite
               ? t("siteTest")
               : t("recordWithTheCurrentConfigurationTestUsageCountsToward")
-          }}</small></span
-        >
+          }}</small>
+        </span>
         <button
           v-if="!active"
           class="voice-button"
           type="button"
-          :disabled="disabled || editing || !keyConfigured"
+          :disabled="optionsDisabled || !keyConfigured"
           @click="startTest"
         >
           <AppIcon name="mic" :size="16" />{{ t("startRecordingTest") }}

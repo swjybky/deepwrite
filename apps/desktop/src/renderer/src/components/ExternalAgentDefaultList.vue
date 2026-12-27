@@ -4,6 +4,7 @@ import type { ExternalAgentSelection } from "@deepwrite/contracts/renderer";
 import { localAgentT } from "../composables/useLocalAgentSetup";
 import { useSettingsStore } from "../stores/settingsStore";
 import { antigravitySettingsT as t } from "./antigravitySettingsLabels";
+import ModelSettingsPager from "./ModelSettingsPager.vue";
 
 const props = defineProps<{
   provider: ExternalAgentSelection["provider"];
@@ -51,41 +52,43 @@ const missingDefault = computed(() =>
       {{ t("clearNewBookDefault") }}
     </button>
   </div>
-  <div
-    v-for="model in models"
-    :key="model.id"
-    class="settings-item antigravity-row"
-    role="group"
-    :aria-label="model.name"
-  >
-    <div class="settings-item-text">
-      <strong
-        >{{ model.name }}
-        <span v-if="model.id === defaultModel" class="account-badge">{{
-          t("newBookDefault")
-        }}</span></strong
-      >
-    </div>
-    <button
-      type="button"
-      class="dialog-secondary-button"
-      :disabled="disabled"
-      @click="
-        emit(
-          'update',
-          model.id === defaultModel ? null : { provider, model: model.id }
-        )
-      "
+  <ModelSettingsPager v-slot="{ visible }" :items="models">
+    <div
+      v-for="model in visible"
+      :key="model.id"
+      class="settings-item antigravity-row"
+      role="group"
+      :aria-label="model.name"
     >
-      {{
-        t(
-          model.id === defaultModel
-            ? "clearNewBookDefault"
-            : "setNewBookDefault"
-        )
-      }}
-    </button>
-  </div>
+      <div class="settings-item-text">
+        <strong
+          >{{ model.name }}
+          <span v-if="model.id === defaultModel" class="account-badge">{{
+            t("newBookDefault")
+          }}</span></strong
+        >
+      </div>
+      <button
+        type="button"
+        class="dialog-secondary-button"
+        :disabled="disabled"
+        @click="
+          emit(
+            'update',
+            model.id === defaultModel ? null : { provider, model: model.id }
+          )
+        "
+      >
+        {{
+          t(
+            model.id === defaultModel
+              ? "clearNewBookDefault"
+              : "setNewBookDefault"
+          )
+        }}
+      </button>
+    </div>
+  </ModelSettingsPager>
 </template>
 
 <style scoped src="./settings-page.css"></style>

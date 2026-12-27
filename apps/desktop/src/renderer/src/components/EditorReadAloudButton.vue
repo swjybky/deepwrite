@@ -28,6 +28,7 @@ const props = withDefaults(
     audioLevel: number;
     disabled?: boolean;
     hasSelection?: boolean;
+    previewLabel?: string;
   }>(),
   {
     disabled: false,
@@ -45,8 +46,10 @@ const trigger = ref<HTMLButtonElement | null>(null);
 const pill = ref<HTMLElement | null>(null);
 const pillStyle = ref<CSSProperties>({ visibility: "hidden" });
 
-const idleLabel = computed(() =>
-  props.hasSelection ? t("readSelectedText") : t("readCurrentText")
+const idleLabel = computed(
+  () =>
+    props.previewLabel ??
+    (props.hasSelection ? t("readSelectedText") : t("readCurrentText"))
 );
 const statusLabel = computed(() => {
   switch (props.state) {
@@ -189,10 +192,12 @@ onBeforeUnmount(() => {
 <template>
   <button
     ref="trigger"
-    class="read-aloud-trigger"
-    :class="state !== 'idle' ? ['is-active', `is-${state}`] : undefined"
+    :class="[
+      previewLabel ? 'dialog-secondary-button' : 'read-aloud-trigger',
+      state !== 'idle' ? ['is-active', `is-${state}`] : undefined
+    ]"
     type="button"
-    :aria-label="state === 'idle' ? idleLabel : statusLabel"
+    :aria-label="statusLabel"
     :title="state === 'idle' ? idleLabel : mainLabel"
     :aria-pressed="state !== 'idle' ? true : undefined"
     :disabled="disabled && state === 'idle'"
@@ -216,6 +221,7 @@ onBeforeUnmount(() => {
       <span v-for="index in 4" :key="index" class="read-aloud-eq-bar" />
     </span>
     <AppIcon v-else name="play" :size="16" />
+    <span v-if="previewLabel">{{ statusLabel }}</span>
   </button>
 
   <Teleport to="body">

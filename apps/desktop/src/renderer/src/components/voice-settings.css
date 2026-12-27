@@ -19,14 +19,6 @@
   gap: 8px;
 }
 
-.voice-profile-fieldset {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-bottom: 1px solid var(--theme-line-soft);
-}
-
 .voice-input {
   box-sizing: border-box;
   width: 280px;

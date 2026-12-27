@@ -7,6 +7,7 @@ import voiceTtsSettingsEn from "../i18n/messages/components/voiceTtsSettings/en-
 import { uiMessage } from "../ui-feedback";
 import AgentTeamSwitch from "./AgentTeamSwitch.vue";
 import EditorReadAloudButton from "./EditorReadAloudButton.vue";
+import ModelServiceList from "./ModelServiceList.vue";
 import PopupSelect from "./PopupSelect.vue";
 import VoiceTtsLocalInstallerCard from "./VoiceTtsLocalInstallerCard.vue";
 import VoiceTtsProfileFields from "./VoiceTtsProfileFields.vue";
@@ -28,9 +29,7 @@ const t = registerFeatureMessages("components.voiceTtsSettings", {
   "zh-CN": voiceTtsSettingsZh,
   "en-US": voiceTtsSettingsEn
 });
-
 const props = defineProps<{ runtimeAvailable: boolean }>();
-
 const ttsState = useVoiceTtsState();
 const configuration = useVoiceTtsSettings({ notifications: uiMessage });
 const {
@@ -40,7 +39,7 @@ const {
   loading,
   saving,
   disabled,
-  currentProfile,
+  editor,
   localProfile,
   save,
   beginEdit,
@@ -58,11 +57,8 @@ const {
   chooseLocalDirectory,
   useLocalProfile
 } = configuration;
-const editing = ref(false);
 const uiDisabled = computed(() => disabled.value || !props.runtimeAvailable);
-const editingIsLocal = computed(
-  () => settings.value.activeProfileId === "local-kokoro"
-);
+const optionsDisabled = computed(() => uiDisabled.value || !!editor.value);
 
 function voiceLabelFor(profile: {
   id: VoiceTtsProfileId;
@@ -83,70 +79,43 @@ function voiceLabelFor(profile: {
   );
 }
 
-const { catalog, confirmSiteTool, siteToolPrice } = useSiteTools();
-const isSite = computed(() => currentProfile.value.id === "official-site");
-const configuredOptions = computed(() =>
+const { confirmSiteTool, siteToolPrice } = useSiteTools();
+const isSite = computed(
+  () => settings.value.activeProfileId === "official-site"
+);
+const services = computed(() =>
   settings.value.profiles
-    .filter((profile) =>
-      profile.id === "official-site"
-        ? catalog.value || isSite.value
-        : isTtsProfileReady(profile, localStatus.value)
+    .filter(
+      (p) => p.id === "official-site" || isTtsProfileReady(p, localStatus.value)
     )
-    .map((profile) => ({
-      value: profile.id,
-      label: VOICE_TTS_PROFILE_LABELS[profile.id],
-      description:
-        profile.id === "official-site"
-          ? siteToolPrice("tts")
-          : `${profile.model} · ${voiceLabelFor(profile)}`
+    .map((p) => ({
+      id: p.id,
+      name: VOICE_TTS_PROFILE_LABELS[p.id],
+      detail:
+        p.id === "official-site"
+          ? [
+              siteToolPrice("tts"),
+              isSite.value && !p.hasApiKey && t("missingSiteKey")
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : `${p.model} · ${voiceLabelFor(p)}`,
+      hasApiKey: p.id !== "official-site" && p.hasApiKey ? true : undefined
     }))
 );
-const activeModelSummary = computed(() => {
-  const profile = currentProfile.value;
-  if (isSite.value)
-    return profile.hasApiKey ? siteToolPrice("tts") : t("missingSiteKey");
-  if (!isTtsProfileReady(profile, localStatus.value))
-    return t("noReadAloudModelConfigured");
-  return `${profile.model} · ${voiceLabelFor(profile)}`;
-});
 const available = computed(() =>
   settings.value.profiles.find(
-    (profile) =>
-      profile.id !== "local-kokoro" &&
-      profile.id !== "official-site" &&
-      !isTtsProfileReady(profile, localStatus.value)
+    (p) =>
+      p.id !== "local-kokoro" &&
+      p.id !== "official-site" &&
+      !isTtsProfileReady(p, localStatus.value)
   )
 );
-const canEdit = computed(
-  () =>
-    settings.value.activeProfileId !== "local-kokoro" &&
-    isTtsProfileReady(currentProfile.value, localStatus.value)
-);
-
-async function selectProfile(value: string): Promise<void> {
-  if (value === "official-site") {
+async function selectProfile(id: VoiceTtsProfileId) {
+  if (id === "official-site") {
     const version = await confirmSiteTool("tts");
-    if (version) await setActiveProfile(value, version);
-    return;
-  }
-  const profile = settings.value.profiles.find(
-    (profile) => profile.id === value
-  );
-  if (profile) await setActiveProfile(profile.id);
-}
-
-function openEditor(add = false): void {
-  beginEdit(add ? available.value?.id : undefined);
-  editing.value = true;
-}
-
-function closeEditor(): void {
-  cancelEdit();
-  editing.value = false;
-}
-
-async function saveSettings(): Promise<void> {
-  if (await save()) editing.value = false;
+    if (version) await setActiveProfile(id, version);
+  } else await setActiveProfile(id);
 }
 
 const testText = ref(t("sampleText"));
@@ -165,98 +134,38 @@ const {
   resumeOnStop: false,
   getText: () => testText.value
 });
-const testDisabled = computed(
-  () => !props.runtimeAvailable || !loaded.value || editing.value
-);
 
 onMounted(() => {
   void ttsState.reload();
 });
-
 onDeactivated(stopTest);
-onBeforeUnmount(configuration.dispose);
-
-function updateVoice(value: string): void {
-  void setLocalVoice(value);
-}
-function updateMirror(value: string): void {
-  void setLocalMirrorBaseUrl(value);
-}
+onBeforeUnmount(cancelEdit);
 </script>
 
 <template>
   <section class="tts-settings-group">
-    <h2 class="settings-group-title">
-      {{ t("ttsModelConfiguration") }}
-    </h2>
-    <div v-if="!editing" class="settings-card">
-      <div class="settings-item settings-select-item">
-        <span class="settings-item-text">
-          <strong>{{ t("currentTtsModel") }}</strong>
-          <small>{{ activeModelSummary }}</small>
-        </span>
-        <PopupSelect
-          v-if="configuredOptions.length"
-          class="general-select-control"
-          :model-value="settings.activeProfileId"
-          :options="configuredOptions"
-          :accessible-label="t('currentTtsModelConfiguration')"
-          :placeholder="t('selectReadAloudService')"
-          align="end"
-          :disabled="uiDisabled"
-          @update:model-value="selectProfile(String($event))"
-        />
-      </div>
-      <div v-if="isSite" class="settings-item settings-select-item">
-        <span class="settings-item-text"
-          ><strong>{{ t("voicePreset") }}</strong></span
-        >
-        <PopupSelect
-          class="general-select-control"
-          :model-value="currentProfile.voice"
-          :options="DEEPSEEK_VOICE_PRESETS"
-          :accessible-label="t('chooseVoicePreset')"
-          align="end"
-          :disabled="uiDisabled"
-          @update:model-value="setSiteVoice(String($event))"
-        />
-      </div>
+    <ModelServiceList
+      v-if="loaded"
+      kind="tts"
+      :services="services"
+      :active-id="settings.activeProfileId"
+      :editor="editor"
+      :can-add="!!available"
+      :disabled="uiDisabled"
+      :saving="saving"
+      @select="selectProfile"
+      @add="available && beginEdit(available.id)"
+      @edit="beginEdit"
+      @save="save()"
+      @cancel="cancelEdit"
+    >
+      <VoiceTtsProfileFields
+        :configuration="configuration"
+        :disabled="uiDisabled"
+      />
+    </ModelServiceList>
+    <div v-else class="settings-card">
       <div class="settings-item">
-        <span class="settings-item-text"
-          ><strong>{{ t("modelSettings") }}</strong
-          ><small>{{ t("manageServiceKeysEndpointsAndVoices") }}</small></span
-        >
-        <div class="voice-model-actions">
-          <button
-            v-if="isSite"
-            class="voice-button"
-            type="button"
-            :disabled="uiDisabled"
-            @click="selectProfile('official-site')"
-          >
-            {{ t("confirmPrice") }}
-          </button>
-          <button
-            v-else-if="canEdit"
-            class="voice-button"
-            type="button"
-            :disabled="uiDisabled"
-            @click="openEditor()"
-          >
-            {{ t("edit") }}
-          </button>
-          <button
-            v-if="available"
-            class="voice-button is-primary"
-            type="button"
-            :disabled="uiDisabled"
-            @click="openEditor(true)"
-          >
-            {{ t("addConfiguration") }}
-          </button>
-        </div>
-      </div>
-      <div v-if="!loaded" class="settings-item">
         <span class="settings-item-text"
           ><strong>{{ t("reload") }}</strong
           ><small>{{ t("readingIsOnlyAvailableInDesktopApp") }}</small></span
@@ -271,58 +180,42 @@ function updateMirror(value: string): void {
         </button>
       </div>
     </div>
-    <form
-      v-else
-      class="settings-card"
-      novalidate
-      @submit.prevent="saveSettings"
-    >
-      <fieldset class="voice-profile-fieldset" :disabled="uiDisabled">
-        <p v-if="editingIsLocal" class="tts-settings-hint">
-          {{ t("noReadAloudModelConfigured") }}
-        </p>
-        <VoiceTtsProfileFields
-          v-else
-          :configuration="configuration"
-          :disabled="uiDisabled"
-        />
-      </fieldset>
-      <div class="settings-item">
-        <span class="settings-item-text"
-          ><small>{{
-            t("saveAndUseTts", {
-              arg0: VOICE_TTS_PROFILE_LABELS[settings.activeProfileId]
-            })
-          }}</small></span
-        >
-        <div class="voice-model-actions">
-          <button
-            class="voice-button"
-            type="button"
-            :disabled="saving"
-            @click="closeEditor"
-          >
-            {{ t("cancel") }}
-          </button>
-          <button
-            class="voice-button is-primary"
-            type="submit"
-            :disabled="uiDisabled || editingIsLocal"
-          >
-            {{ saving ? t("saving") : t("saveSettings") }}
-          </button>
-        </div>
-      </div>
-    </form>
 
-    <h2 class="settings-group-title">{{ t("playbackSpeed") }}</h2>
+    <h2 class="settings-group-title">{{ t("localInstallerTitle") }}</h2>
+    <VoiceTtsLocalInstallerCard
+      :status="localStatus"
+      :voice="localProfile.voice"
+      :mirror-base-url="settings.localMirrorBaseUrl"
+      :active="settings.activeProfileId === 'local-kokoro'"
+      :disabled="optionsDisabled"
+      @install="installLocal"
+      @cancel-install="cancelLocalInstall"
+      @uninstall="uninstallLocal"
+      @choose-directory="chooseLocalDirectory"
+      @use-profile="useLocalProfile"
+      @update:voice="setLocalVoice"
+      @update:mirror-base-url="setLocalMirrorBaseUrl"
+    />
+
+    <h2 class="settings-group-title">{{ t("readAloudOptions") }}</h2>
     <div class="settings-card">
+      <div v-if="isSite" class="settings-item settings-select-item">
+        <span class="settings-item-text"
+          ><strong>{{ t("voicePreset") }}</strong></span
+        >
+        <PopupSelect
+          class="general-select-control"
+          :model-value="ttsState.activeProfile.value.voice"
+          :options="DEEPSEEK_VOICE_PRESETS"
+          :accessible-label="t('chooseVoicePreset')"
+          align="end"
+          :disabled="optionsDisabled"
+          @update:model-value="setSiteVoice(String($event))"
+        />
+      </div>
       <div class="settings-item settings-select-item">
         <span class="settings-item-text"
-          ><strong>{{ t("playbackSpeed") }}</strong
-          ><small>{{
-            t("choosePlaybackSpeedChangesApplyImmediately")
-          }}</small></span
+          ><strong>{{ t("playbackSpeed") }}</strong></span
         >
         <PopupSelect
           class="general-select-control"
@@ -330,87 +223,61 @@ function updateMirror(value: string): void {
           :options="TTS_SPEED_OPTIONS"
           :accessible-label="t('playbackSpeedLabel')"
           align="end"
-          :disabled="uiDisabled"
+          :disabled="optionsDisabled"
           @update:model-value="setSpeed(Number($event))"
+        />
+      </div>
+      <div class="settings-item">
+        <span class="settings-item-text"
+          ><strong>{{ t("enableEditorReadAloudButton") }}</strong></span
+        >
+        <AgentTeamSwitch
+          :model-value="settings.editorButtonEnabled"
+          :label="t('enableEditorReadAloudButton')"
+          :disabled="optionsDisabled"
+          @update:model-value="setEditorButtonEnabled"
+        />
+      </div>
+      <div class="settings-item">
+        <span class="settings-item-text"
+          ><strong>{{ t("readSelectionOnly") }}</strong></span
+        >
+        <AgentTeamSwitch
+          :model-value="settings.readSelectionOnly"
+          :label="t('readSelectionOnly')"
+          :disabled="optionsDisabled"
+          @update:model-value="setReadSelectionOnly"
         />
       </div>
     </div>
 
-    <template v-if="!editing">
-      <h2 class="settings-group-title">{{ t("localInstallerTitle") }}</h2>
-      <VoiceTtsLocalInstallerCard
-        :status="localStatus"
-        :voice="localProfile.voice"
-        :mirror-base-url="settings.localMirrorBaseUrl"
-        :active="settings.activeProfileId === 'local-kokoro'"
-        :disabled="uiDisabled"
-        @install="installLocal"
-        @cancel-install="cancelLocalInstall"
-        @uninstall="uninstallLocal"
-        @choose-directory="chooseLocalDirectory"
-        @use-profile="useLocalProfile"
-        @update:voice="updateVoice"
-        @update:mirror-base-url="updateMirror"
+    <h2 class="settings-group-title">{{ t("streamingTest") }}</h2>
+    <div class="settings-card tts-test-card">
+      <textarea
+        v-model="testText"
+        rows="3"
+        :aria-label="t('ttsTestTextLabel')"
+        :readonly="testStatus !== 'idle'"
       />
-
-      <h2 class="settings-group-title">{{ t("editorButtonSection") }}</h2>
-      <div class="settings-card">
-        <div class="settings-item">
-          <span class="settings-item-text"
-            ><strong>{{ t("enableEditorReadAloudButton") }}</strong
-            ><small>{{ t("enableEditorReadAloudButtonHint") }}</small></span
-          >
-          <AgentTeamSwitch
-            :model-value="settings.editorButtonEnabled"
-            :label="t('enableEditorReadAloudButton')"
-            :disabled="uiDisabled"
-            @update:model-value="setEditorButtonEnabled($event)"
-          />
-        </div>
-        <div class="settings-item">
-          <span class="settings-item-text"
-            ><strong>{{ t("readSelectionOnly") }}</strong
-            ><small>{{ t("readSelectionOnlyHint") }}</small></span
-          >
-          <AgentTeamSwitch
-            :model-value="settings.readSelectionOnly"
-            :label="t('readSelectionOnly')"
-            :disabled="uiDisabled"
-            @update:model-value="setReadSelectionOnly($event)"
-          />
-        </div>
-      </div>
-
-      <h2 class="settings-group-title">{{ t("streamingTest") }}</h2>
-      <div class="settings-card tts-test-card">
-        <div class="tts-test-header">
-          <span class="settings-item-text"
-            ><strong>{{ t("streamingTest") }}</strong
-            ><small>{{
-              isSite ? t("siteTest") : t("streamingTestHint")
-            }}</small></span
-          >
-          <EditorReadAloudButton
-            :state="testStatus"
-            :segment-index="testSegmentIndex"
-            :total-segments="testTotalSegments"
-            :speed="testSpeed"
-            :audio-level="testAudioLevel"
-            :disabled="testDisabled"
-            @start="startTest"
-            @toggle-pause="toggleTestPause"
-            @stop="stopTest"
-            @cycle-speed="cycleTestSpeed"
-          />
-        </div>
-        <textarea
-          v-model="testText"
-          rows="3"
-          :aria-label="t('ttsTestTextLabel')"
-          :readonly="testStatus !== 'idle'"
+      <div class="tts-test-header">
+        <span v-if="isSite" class="settings-item-text">
+          <small>{{ t("siteTest") }}</small>
+        </span>
+        <EditorReadAloudButton
+          :preview-label="t('preview')"
+          :state="testStatus"
+          :segment-index="testSegmentIndex"
+          :total-segments="testTotalSegments"
+          :speed="testSpeed"
+          :audio-level="testAudioLevel"
+          :disabled="optionsDisabled"
+          @start="startTest"
+          @toggle-pause="toggleTestPause"
+          @stop="stopTest"
+          @cycle-speed="cycleTestSpeed"
         />
       </div>
-    </template>
+    </div>
   </section>
 </template>
 <style scoped src="./settings-page.css"></style>
