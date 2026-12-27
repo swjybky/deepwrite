@@ -30,6 +30,9 @@
 }
 
 .dw-preset-page {
+  /* Same page margins as the agent team page. */
+  --dw-page-pad: clamp(28px, 4vw, 52px);
+  --dw-page-inline: max(var(--dw-page-pad), calc((100% - 1280px) / 2));
   container: dw-page / inline-size;
   display: flex;
   flex-direction: column;
@@ -38,7 +41,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  padding: 24px max(24px, calc((100% - 1440px) / 2));
+  padding: var(--dw-page-pad) var(--dw-page-inline) clamp(28px, 3vw, 36px);
   background: var(--surface-main);
   color: var(--text-primary);
   outline: 0;
@@ -378,7 +381,7 @@
   flex: none;
   align-items: center;
   gap: 8px;
-  margin-bottom: 18px;
+  margin-bottom: 26px;
 }
 .dw-preset-page .dw-page-head h1 {
   flex: 1;
@@ -389,6 +392,14 @@
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.dw-preset-page .dw-page-head > button {
+  height: 35px;
+  padding: 0 14px;
+  gap: 7px;
+  border-radius: 9px;
+  font-size: 0.892857rem;
+  font-weight: 600;
 }
 .dw-preset-page .dw-workbench {
   display: flex;
@@ -406,8 +417,8 @@
   flex: none;
   align-items: center;
   gap: 8px;
-  height: 52px;
-  padding: 0 14px 0 10px;
+  height: 64px;
+  padding: 0 18px 0 14px;
   border-bottom: 1px solid var(--theme-line-soft);
 }
 /* The main sidebar's expand button floats over the top-left corner. */
@@ -418,8 +429,8 @@
   > .long-book-analysis-expand-sidebar:has(+ .dw-preset-page) {
   position: absolute;
   z-index: 5;
-  top: 24px;
-  left: max(24px, calc((100% - 1440px) / 2));
+  top: clamp(28px, 4vw, 52px);
+  left: max(clamp(28px, 4vw, 52px), calc((100% - 1280px) / 2));
   border: 1px solid var(--theme-line-soft);
   background: var(--surface-raised);
 }
@@ -471,7 +482,7 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
 }
 .dw-preset-page .dw-save-status {
   display: inline-flex;
@@ -517,11 +528,11 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   width: 248px;
   min-height: 0;
   overflow: auto;
-  padding: 12px 10px 10px;
+  padding: 18px 14px 14px;
   border-right: 1px solid var(--theme-line-soft);
   background: var(--surface-raised);
 }
@@ -546,7 +557,7 @@
   align-items: center;
   gap: 6px;
   min-height: 32px;
-  padding-inline-start: 4px;
+  padding-inline-start: 12px;
 }
 .dw-preset-page :is(.dw-library-head h2, .dw-nav-head h3) {
   margin: 0;
@@ -560,16 +571,16 @@
 .dw-preset-page .dw-library-list,
 .dw-preset-page .dw-mode-list {
   display: grid;
-  gap: 2px;
+  gap: 4px;
 }
 .dw-preset-page :is(.dw-library-item, .dw-mode-item) {
   display: grid;
   justify-content: stretch;
   justify-items: start;
-  gap: 2px;
+  gap: 4px;
   width: 100%;
   min-width: 0;
-  padding: 8px 10px;
+  padding: 11px 12px;
   border-radius: var(--dw-radius);
   text-align: start;
 }
@@ -673,10 +684,10 @@
 .dw-preset-page .dw-tabs {
   display: flex;
   flex: none;
-  gap: 4px;
-  height: 42px;
+  gap: 8px;
+  height: 50px;
   overflow-x: auto;
-  padding: 0 16px;
+  padding: 0 18px;
   border-bottom: 1px solid var(--theme-line-soft);
   scrollbar-width: none;
 }
@@ -714,7 +725,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 20px 24px 32px;
+  padding: 26px 28px 36px;
 }
 .dw-preset-page
   .dw-editor-body:is(
@@ -742,11 +753,11 @@
 .dw-preset-page .dw-persona-main {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 20px;
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 18px 24px 24px;
+  padding: 26px 28px 28px;
 }
 .dw-preset-page .dw-persona-name {
   max-width: 320px;
@@ -764,11 +775,11 @@
 .dw-preset-page .dw-dialogue {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 18px 20px 24px;
+  padding: 26px 24px 28px;
   border-left: 1px solid var(--theme-line-soft);
   background: var(--surface-raised);
 }
@@ -865,14 +876,14 @@
   .dw-preset-page .dw-persona-switch {
     display: inline-flex;
     justify-self: start;
-    margin: 12px 0 0 24px;
+    margin: 20px 0 0 28px;
   }
   .dw-preset-page .dw-persona[data-pane="prompt"] .dw-dialogue,
   .dw-preset-page .dw-persona[data-pane="dialogue"] .dw-persona-main {
     display: none;
   }
   .dw-preset-page .dw-dialogue {
-    padding-inline: 24px;
+    padding-inline: 28px;
     border-left: 0;
     background: transparent;
   }
@@ -892,22 +903,22 @@
 .dw-preset-page .dw-split-nav {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 12px 10px 10px;
+  padding: 18px 14px 14px;
   border-right: 1px solid var(--theme-line-soft);
   background: var(--surface-raised);
 }
 .dw-preset-page .dw-split-main {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 20px;
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 14px 24px 24px;
+  padding: 22px 28px 28px;
 }
 /* Children keep their natural height so the column scrolls instead of
    squeezing them; overflow-clipped cards (e.g. .dw-pick) would otherwise
@@ -1265,11 +1276,11 @@
 .dw-preset-page .dw-test-config {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 14px 16px 0;
+  padding: 22px 20px 0;
   border-right: 1px solid var(--theme-line-soft);
   background: var(--surface-raised);
 }
@@ -1343,7 +1354,7 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 14px 20px 24px;
+  padding: 22px 24px 28px;
 }
 .dw-preset-page .dw-output-head {
   display: flex;
@@ -1483,7 +1494,7 @@
   .dw-preset-page .dw-test {
     grid-template-columns: minmax(270px, 320px) minmax(0, 1fr);
   }
-  .dw-preset-page :is(.dw-split-main, .dw-persona-main) {
+  .dw-preset-page .dw-split-main {
     padding-inline: 18px;
   }
 }

@@ -121,11 +121,7 @@ describe("DW preset workbench page", () => {
     expect(dwPresetLeaveGuard.value).not.toBeNull();
 
     view.root
-      .find(
-        (node) =>
-          node.tag === "button" &&
-          String(node.attrs.class).includes("dw-primary-button")
-      )!
+      .find((node) => node.tag === "button" && node.content.trim() === "保存")!
       .click();
     await settle();
     await settle();

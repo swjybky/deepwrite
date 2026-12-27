@@ -32,7 +32,7 @@ withDefaults(
 );
 
 /** Below this the library and the editor's own split cannot both fit. */
-const DOCK_MIN_WIDTH = 932;
+const DOCK_MIN_WIDTH = 876;
 const LIBRARY_PREF_KEY = "deepwrite.dwPreset.libraryPinned";
 
 const workbench = useDwPresetWorkbench();
@@ -210,7 +210,7 @@ function editVariant(groupId: string, variantId: string | null): void {
       </button>
       <button
         type="button"
-        class="dw-button"
+        class="dw-primary-button"
         :disabled="busy"
         @click="creating = true"
       >
