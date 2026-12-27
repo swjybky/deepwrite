@@ -3,6 +3,11 @@ export default {
   txtSingleFileImages: "TXT 以文字标注图片。",
   markdownFolderImages: "Markdown 引用导出目录的 images 文件夹中的图片。",
   markdownSingleFileImages: "Markdown 引用同名 .assets 文件夹中的图片。",
+  wordDocument: "Word（.docx）",
+  wordChapterHeadings: "合并时用一级标题，方便番茄拆章",
+  embeddedImages: "图片内嵌在导出的文件中。",
+  wordSingleFileImages:
+    "Word 内嵌图片。上传番茄时请只选「正文」，单个文件不能超过 5 MB。",
   worldbuilding: "世界观",
   categoryContentAndAllEntries: "分类正文与全部条目",
   characters: "人物",

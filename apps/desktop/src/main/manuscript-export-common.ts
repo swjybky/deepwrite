@@ -1,6 +1,6 @@
 import { xmlEscape } from "./manuscript-export-images";
 import { extname } from "node:path";
-import { createStoredZip } from "@deepwrite/shared/node";
+import { createStoredZip, createZip } from "@deepwrite/shared/node";
 
 const WINDOWS_RESERVED_NAMES =
   /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/iu;
@@ -51,9 +51,9 @@ export interface DocxEmbeddedImage {
   relationshipId: string;
 }
 
-/** Packages WordprocessingML body/styles XML and embedded media into a stored DOCX ZIP. */
 export function buildDocxPackage(options: {
   title: string;
+  compress?: boolean;
   bodyXml: string;
   stylesXml: string;
   images: ReadonlyMap<string, DocxEmbeddedImage>;
@@ -65,7 +65,8 @@ export function buildDocxPackage(options: {
   const imageExts = [
     ...new Set([...images.values()].map(({ asset }) => asset.ext))
   ];
-  return createStoredZip([
+  const zip = options.compress ? createZip : createStoredZip;
+  return zip([
     {
       name: "[Content_Types].xml",
       data: Buffer.from(
@@ -94,7 +95,8 @@ export function buildDocxPackage(options: {
     { name: "word/styles.xml", data: Buffer.from(stylesXml, "utf8") },
     ...[...images.values()].map(({ asset, filename }) => ({
       name: `word/media/${filename}`,
-      data: asset.bytes
+      data: asset.bytes,
+      store: true
     })),
     {
       name: "docProps/core.xml",

@@ -137,9 +137,11 @@ describe("long manuscript export chapters", () => {
       sections: ["manuscript"],
       manuscriptChapterCardIds: ["chapter_volume_two", "chapter_first"]
     });
-    expect(result.files.map(({ path }) => path)).toEqual([
-      ["正文", "第一章"],
-      ["正文", "卷三章"]
+    expect(
+      result.files.map(({ path, chapterNumber }) => [path, chapterNumber])
+    ).toEqual([
+      [["正文", "第一章"], 1],
+      [["正文", "卷三章"], 3]
     ]);
   });
 

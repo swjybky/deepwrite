@@ -20,7 +20,10 @@ function wordTextRuns(value: string): string {
     .join("");
 }
 
-function wordParagraph(value: string, style?: "Title" | "Heading1"): string {
+function wordParagraph(
+  value: string,
+  style?: "Title" | "Heading1" | "Heading2"
+): string {
   const properties = style
     ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>`
     : '<w:pPr><w:spacing w:after="0" w:line="360" w:lineRule="auto"/><w:ind w:firstLineChars="200"/></w:pPr>';
@@ -44,9 +47,13 @@ function wordImageParagraph(
 
 export function buildDocxDocument(
   title: string,
-  sections: ReadonlyArray<{ title: string; content: string }>,
+  sections: ReadonlyArray<{
+    title?: string;
+    heading?: "Heading1" | "Heading2";
+    content: string;
+  }>,
   assets: ManuscriptImageAssets = new Map(),
-  showSectionHeadings = true
+  { showTitle = true, compress = false } = {}
 ): Buffer {
   const images = new Map(
     [...assets].map(([path, asset], index) => [
@@ -60,10 +67,10 @@ export function buildDocxDocument(
   );
   let drawingId = 0;
   const body = [
-    wordParagraph(title, "Title"),
+    ...(showTitle ? [wordParagraph(title, "Title")] : []),
     ...sections.flatMap((section) => [
-      ...(showSectionHeadings
-        ? [wordParagraph(section.title, "Heading1")]
+      ...(section.title
+        ? [wordParagraph(section.title, section.heading ?? "Heading1")]
         : []),
       // Use paragraph formatting instead of source blank lines or indentation.
       ...normalizeText(section.content)
@@ -89,11 +96,13 @@ export function buildDocxDocument(
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="宋体"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults>
   <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
-  <w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:jc w:val="center"/><w:spacing w:before="240" w:after="480"/></w:pPr><w:rPr><w:rFonts w:eastAsia="黑体"/><w:b/><w:sz w:val="36"/><w:szCs w:val="36"/></w:rPr></w:style>
+  <w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="240" w:after="480"/><w:jc w:val="center"/></w:pPr><w:rPr><w:rFonts w:eastAsia="黑体"/><w:b/><w:sz w:val="36"/><w:szCs w:val="36"/></w:rPr></w:style>
   <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="360" w:after="240"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:rFonts w:eastAsia="黑体"/><w:b/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr></w:style>
+  <w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:rFonts w:eastAsia="黑体"/><w:b/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr></w:style>
 </w:styles>`;
   return buildDocxPackage({
-    title: title,
+    title,
+    compress,
     bodyXml: body,
     stylesXml,
     images
@@ -110,8 +119,9 @@ export function buildDocx(
   });
   return buildDocxDocument(
     validated.title,
-    validated.sections,
-    assets,
-    validated.book.projectType !== "wemedia"
+    validated.book.projectType === "wemedia"
+      ? validated.sections.map(({ content }) => ({ content }))
+      : validated.sections,
+    assets
   );
 }

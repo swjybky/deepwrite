@@ -1,19 +1,24 @@
-import { availableExportPath } from "./export-file-paths";
-import { sanitizeManuscriptFileName } from "./manuscript-export-common";
-import { nativeText } from "./native-i18n";
-import type { BrowserWindow } from "electron";
-import { dialog } from "electron";
+import { dialog, type BrowserWindow } from "electron";
 import { mkdir, rm, writeFile } from "node:fs/promises";
-import { extname, join } from "node:path";
+import { join } from "node:path";
 import {
   ExportLongManuscriptInputSchema,
   ExportLongManuscriptResultSchema,
   type ExportLongManuscriptInput,
   type ExportLongManuscriptResult
 } from "@deepwrite/contracts";
-
+import { parseChapterNumber } from "@deepwrite/shared";
+import { availableExportPath } from "./export-file-paths";
+import { nativeText } from "./native-i18n";
+import { buildDocxDocument } from "./short-manuscript-docx";
+import { buildEpubDocument } from "./short-manuscript-epub";
+import {
+  ensureManuscriptExtension,
+  sanitizeManuscriptFileName
+} from "./manuscript-export-common";
 import {
   loadManuscriptImages,
+  manuscriptImagesForFile,
   textWithImagePlaceholders,
   type ManuscriptImageAssets
 } from "./manuscript-export-images";
@@ -49,10 +54,12 @@ export async function writeLongManuscriptExport(
     "导出目录中存在过多同名文件，请更换导出位置。"
   );
   await mkdir(directoryPath, { recursive: false });
-  const extension = input.format === "md" ? ".md" : ".txt";
+  const format = input.format ?? "txt";
+  const extension = `.${format}`;
+  const embedImages = format === "docx" || format === "epub";
 
   try {
-    if (assets?.size) {
+    if (!embedImages && assets?.size) {
       await mkdir(join(directoryPath, "images"));
       for (const [path, asset] of assets) {
         await writeFile(join(directoryPath, path), asset.bytes, { flag: "wx" });
@@ -63,7 +70,8 @@ export async function writeLongManuscriptExport(
       const directories = file.path
         .slice(0, -1)
         .map((segment) => safeLongExportName(segment));
-      const filename = safeLongExportName(file.path.at(-1) ?? "未命名");
+      const title = file.path.at(-1)!;
+      const filename = safeLongExportName(title);
       const parentPath = join(directoryPath, ...directories);
       await mkdir(parentPath, { recursive: true });
 
@@ -79,8 +87,23 @@ export async function writeLongManuscriptExport(
         parentPath,
         suffix === 1 ? filename : `${filename} (${suffix})`
       );
+      if (embedImages) {
+        const images = manuscriptImagesForFile(file.content, assets);
+        const bytes =
+          format === "epub"
+            ? buildEpubDocument(
+                title,
+                [{ title, content: file.content }],
+                images
+              )
+            : buildDocxDocument(title, [{ content: file.content }], images, {
+                compress: true
+              });
+        await writeFile(`${targetBase}${extension}`, bytes);
+        continue;
+      }
       const content =
-        input.format === "md"
+        format === "md"
           ? markdownWithImages(
               file.content,
               assets,
@@ -141,47 +164,100 @@ function combinedLongManuscriptMarkdown(
   return `${parts.join("\n\n")}\n`;
 }
 
+function wordChapterTitle(title: string, fallbackNumber: number): string {
+  const label = title.replace(/\s+/gu, " ").trim();
+  const prefix =
+    /^第\s*([\d０-９零〇一二两三四五六七八九十百千万亿]+)\s*[章节回]\s*[：:、.．—-]?\s*/u.exec(
+      label
+    );
+  const number = prefix
+    ? parseChapterNumber(prefix[1]!.normalize("NFKC"))
+    : null;
+  const name = prefix ? label.slice(prefix[0].length) : label;
+  return `第${number ?? fallbackNumber}章 ${name || "未命名"}`;
+}
+
+function combinedLongDocument(
+  format: "docx" | "epub",
+  input: ExportLongManuscriptInput,
+  assets: ManuscriptImageAssets
+): Buffer {
+  let chapterCount = 0;
+  const sections = input.files.map(({ path, content, chapterNumber }) => {
+    if (chapterNumber === undefined && path[0] !== "正文") {
+      return { title: path.join(" / "), heading: "Heading2" as const, content };
+    }
+    chapterCount += 1;
+    const title = path.at(-1)!;
+    return {
+      title:
+        format === "docx"
+          ? wordChapterTitle(title, chapterNumber ?? chapterCount)
+          : title,
+      heading: "Heading1" as const,
+      content
+    };
+  });
+  if (format === "epub")
+    return buildEpubDocument(input.title, sections, assets);
+  // A manuscript-only upload should start with the first chapter, not a cover.
+  return buildDocxDocument(input.title, sections, assets, {
+    showTitle: chapterCount !== sections.length,
+    compress: true
+  });
+}
+
 export async function exportLongManuscript(
   window: BrowserWindow,
   rawInput: ExportLongManuscriptInput,
   loadImages?: BookImageExportLoader
 ): Promise<ExportLongManuscriptResult> {
   const input = ExportLongManuscriptInputSchema.parse(rawInput);
-  const isMarkdown = input.format === "md";
+  const format = input.format ?? "txt";
+  const loadAssets =
+    format === "md" ? loadMarkdownImages : loadManuscriptImages;
   if (input.mode && input.mode !== "folder") {
-    const extension = isMarkdown ? "md" : "txt";
+    const dialogs = {
+      txt: [nativeText("saveLongExport"), "TXT"],
+      md: [nativeText("exportMarkdown"), nativeText("markdownDocument")],
+      docx: [nativeText("exportDocx"), nativeText("wordDocument")],
+      epub: [nativeText("exportEpub"), nativeText("epubBook")]
+    } as const;
+    const [title, name] = dialogs[format];
     const selection = await dialog.showSaveDialog(window, {
-      title: nativeText(isMarkdown ? "exportMarkdown" : "saveLongExport"),
-      defaultPath: `${safeLongExportName(input.title, "长篇")}.${extension}`,
-      filters: [
-        {
-          name: isMarkdown ? nativeText("markdownDocument") : "TXT",
-          extensions: [extension]
-        }
-      ],
-      ...(isMarkdown
-        ? { properties: ["createDirectory", "showOverwriteConfirmation"] }
-        : {})
+      title,
+      defaultPath: `${safeLongExportName(input.title, "长篇")}.${format}`,
+      filters: [{ name, extensions: [format] }],
+      properties: ["createDirectory", "showOverwriteConfirmation"]
     });
     if (selection.canceled || !selection.filePath) {
       return ExportLongManuscriptResultSchema.parse({ status: "cancelled" });
     }
-    if (isMarkdown) {
-      const filePath =
-        extname(selection.filePath).toLowerCase() === ".md"
-          ? selection.filePath
-          : `${selection.filePath}.md`;
-      const { assets, missingImages } = await loadMarkdownImages(
+    if (format !== "txt") {
+      const filePath = ensureManuscriptExtension(
+        selection.filePath,
+        format,
+        []
+      );
+      const { assets, missingImages } = await loadAssets(
         input.book,
         input.files.map((file) => file.content),
         loadImages
       );
-      await writeMarkdownWithAssets(filePath, assets, (link) =>
-        combinedLongManuscriptMarkdown(input, assets, link)
-      );
+      let fileSizeBytes: number | undefined;
+      if (format === "md") {
+        await writeMarkdownWithAssets(filePath, assets, (link) =>
+          combinedLongManuscriptMarkdown(input, assets, link)
+        );
+      } else {
+        const bytes = combinedLongDocument(format, input, assets);
+        await writeFile(filePath, bytes);
+        fileSizeBytes = bytes.length;
+      }
       return ExportLongManuscriptResultSchema.parse({
         status: "saved",
         filePath,
+        fileSizeBytes,
         fileCount: 1,
         missingImages
       });
@@ -208,7 +284,6 @@ export async function exportLongManuscript(
   if (selection.canceled || !parentDirectory) {
     return ExportLongManuscriptResultSchema.parse({ status: "cancelled" });
   }
-  const loadAssets = isMarkdown ? loadMarkdownImages : loadManuscriptImages;
   const { assets, missingImages } = await loadAssets(
     input.book,
     input.files.map((file) => file.content),

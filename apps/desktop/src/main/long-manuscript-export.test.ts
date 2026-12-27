@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import type { BrowserWindow } from "electron";
 import { dialog } from "electron";
 import { ExportLongManuscriptInputSchema } from "@deepwrite/contracts";
+import { readZip } from "@deepwrite/shared/node";
+import { readEpubBook } from "../extras/agents/sources/epub-reader";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   combinedLongManuscriptText,
@@ -164,8 +166,191 @@ describe("long manuscript image export", () => {
         mode: "folder",
         format: "docx"
       }).success
+    ).toBe(true);
+    expect(
+      ExportLongManuscriptInputSchema.safeParse({
+        ...exportInput,
+        format: "doc"
+      }).success
     ).toBe(false);
   });
+
+  it("uses real Word Heading 1 paragraphs only for manuscript chapters", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "deepwrite-long-word-"));
+    temporaryDirectories.push(parent);
+    vi.mocked(dialog.showSaveDialog).mockResolvedValue({
+      canceled: false,
+      filePath: join(parent, "export")
+    });
+    const result = await exportLongManuscript(
+      {} as BrowserWindow,
+      {
+        ...exportInput,
+        mode: "single-file",
+        format: "docx",
+        files: [
+          exportInput.files[0]!,
+          { path: ["剧情", "第一卷", "章节卡", "第1章 潮声"], content: "章卡" },
+          {
+            path: ["正文", "第一卷", "第 ００７ 章：潮声"],
+            content: "段落一\n# 正文中的标题"
+          },
+          { path: ["正文", "第一百零二章 灯塔"], content: "段落二" },
+          { path: ["正文", "风起云涌"], chapterNumber: 105, content: "段落三" }
+        ]
+      },
+      async () => ({ assets, missingImages: 1 })
+    );
+    const filePath = join(parent, "export.docx");
+    const bytes = await readFile(filePath);
+    expect(result).toEqual({
+      status: "saved",
+      filePath,
+      fileSizeBytes: bytes.length,
+      fileCount: 1,
+      missingImages: 1
+    });
+    expect(dialog.showSaveDialog).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        defaultPath: "插图作品.docx",
+        filters: [expect.objectContaining({ extensions: ["docx"] })]
+      })
+    );
+    const entries = readZip(bytes);
+    const styles = entries.get("word/styles.xml")!.toString();
+    expect(styles).toMatch(
+      /w:styleId="Heading1"[^\n]*<w:outlineLvl w:val="0"/u
+    );
+    const document = entries.get("word/document.xml")!.toString();
+    const paragraphs = [...document.matchAll(/<w:p>(.*?)<\/w:p>/gu)].map(
+      ([, xml]) => ({
+        style: xml!.match(/<w:pStyle w:val="([^"]+)"/u)?.[1],
+        text: xml!.match(/<w:t [^>]+>(.*?)<\/w:t>/u)?.[1]
+      })
+    );
+    expect(
+      paragraphs
+        .filter(({ style }) => style === "Heading1")
+        .map(({ text }) => text)
+    ).toEqual(["第7章 潮声", "第102章 灯塔", "第105章 风起云涌"]);
+    expect(paragraphs.map(({ text }) => text).filter(Boolean)).toEqual([
+      "插图作品",
+      "世界观 / 条目",
+      "文字",
+      "地图",
+      "剧情 / 第一卷 / 章节卡 / 第1章 潮声",
+      "章卡",
+      "第7章 潮声",
+      "段落一",
+      "# 正文中的标题",
+      "第102章 灯塔",
+      "段落二",
+      "第105章 风起云涌",
+      "段落三"
+    ]);
+    expect(entries.get("word/media/image1.png")).toEqual(
+      assets.get(imagePath)!.bytes
+    );
+    expect(await readdir(parent)).toEqual(["export.docx"]);
+  });
+
+  it("starts a manuscript-only DOCX at the selected chapter and compresses the prose", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "deepwrite-long-word-"));
+    temporaryDirectories.push(parent);
+    const filePath = join(parent, "selection.DOCX");
+    vi.mocked(dialog.showSaveDialog).mockResolvedValue({
+      canceled: false,
+      filePath
+    });
+    const content = "开门。\n".repeat(1000);
+    await exportLongManuscript({} as BrowserWindow, {
+      ...exportInput,
+      mode: "single-file",
+      format: "docx",
+      sections: ["manuscript"],
+      files: [
+        { path: ["正文", "初遇"], chapterNumber: 18, content },
+        { path: ["正文", "第19章"], chapterNumber: 19, content: "尾声。" }
+      ]
+    });
+    const bytes = await readFile(filePath);
+    const xml = readZip(bytes).get("word/document.xml")!.toString();
+    expect(xml).not.toContain("插图作品");
+    expect(xml).toContain("第18章 初遇");
+    expect(xml).toContain("第19章 未命名");
+    expect(xml.match(/开门。/gu)).toHaveLength(1000);
+    expect(bytes.length).toBeLessThan(Buffer.byteLength(content));
+  });
+
+  it("exports a 260-chapter EPUB with a navigable table of contents in manuscript order", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "deepwrite-long-epub-"));
+    temporaryDirectories.push(parent);
+    const filePath = join(parent, "novel.epub");
+    vi.mocked(dialog.showSaveDialog).mockResolvedValue({
+      canceled: false,
+      filePath: join(parent, "novel")
+    });
+    const files = Array.from({ length: 260 }, (_, i) => ({
+      path: ["正文", i === 0 ? "第一章 雾 & 灯" : `第${i + 1}章 潮声`],
+      chapterNumber: i + 1,
+      content: `正文 ${i + 1}。`
+    }));
+    const result = await exportLongManuscript({} as BrowserWindow, {
+      ...exportInput,
+      format: "epub",
+      mode: "single-file",
+      sections: ["manuscript"],
+      files
+    });
+    expect(result).toMatchObject({ status: "saved", filePath, fileCount: 1 });
+    expect(dialog.showSaveDialog).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        defaultPath: "插图作品.epub",
+        filters: [expect.objectContaining({ extensions: ["epub"] })]
+      })
+    );
+    const bytes = await readFile(filePath);
+    expect(bytes.readUInt16LE(8)).toBe(0);
+    expect(readZip(bytes).keys().next().value).toBe("mimetype");
+    const { chapters } = readEpubBook(bytes);
+    expect(chapters?.map(({ title, text }) => [title, text])).toEqual(
+      files.map(({ path, content }) => [path[1], content])
+    );
+  });
+
+  it.each(["docx", "epub"] as const)(
+    "writes separate %s files with only their own images and original titles",
+    async (format) => {
+      const parent = await mkdtemp(join(tmpdir(), "deepwrite-long-documents-"));
+      temporaryDirectories.push(parent);
+      const { directoryPath } = await writeLongManuscriptExport(
+        parent,
+        {
+          ...exportInput,
+          format,
+          files: [
+            { path: ["正文", "潮声"], content: `![地图](${imagePath})` },
+            { path: ["正文", "潮声"], content: "另一章" }
+          ]
+        },
+        assets
+      );
+      expect(await readdir(directoryPath)).toEqual(["正文"]);
+      const dir = join(directoryPath, "正文");
+      const first = readZip(await readFile(join(dir, `潮声.${format}`)));
+      const second = readZip(await readFile(join(dir, `潮声 (2).${format}`)));
+      const media =
+        format === "docx" ? "word/media/image1.png" : "OEBPS/images/1.png";
+      const document =
+        format === "docx" ? "word/document.xml" : "OEBPS/section-001.xhtml";
+      expect(first.get(media)).toEqual(assets.get(imagePath)!.bytes);
+      expect(second.has(media)).toBe(false);
+      expect(second.get(document)!.toString()).toContain("另一章");
+      expect(second.get(document)!.toString()).toContain(">潮声<");
+    }
+  );
 
   it("writes separate Markdown files and resolves links from nested folders", async () => {
     const parent = await mkdtemp(join(tmpdir(), "deepwrite-long-markdown-"));

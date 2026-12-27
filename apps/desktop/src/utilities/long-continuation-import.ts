@@ -29,7 +29,11 @@ import {
   type LongWorkspaceFileReference,
   type LongWorkspaceIndexSnapshot
 } from "@deepwrite/contracts";
-import { createId, toJsonFileText } from "@deepwrite/shared";
+import {
+  createId,
+  parseChapterNumber,
+  toJsonFileText
+} from "@deepwrite/shared";
 import { sha256Hex } from "@deepwrite/shared/node";
 
 const MAX_DOCUMENT_BYTES = 32 * 1024 * 1024;
@@ -143,57 +147,6 @@ function safeTitle(raw: string, label: string): string {
   return title;
 }
 
-function chineseDigit(value: string): number | null {
-  const digits: Record<string, number> = {
-    零: 0,
-    〇: 0,
-    一: 1,
-    二: 2,
-    两: 2,
-    三: 3,
-    四: 4,
-    五: 5,
-    六: 6,
-    七: 7,
-    八: 8,
-    九: 9
-  };
-  const units: Record<string, number> = {
-    十: 10,
-    百: 100,
-    千: 1_000,
-    万: 10_000,
-    亿: 100_000_000
-  };
-  if ([...value].every((character) => character in digits)) {
-    const joined = [...value].map((character) => digits[character]).join("");
-    const parsed = Number(joined);
-    return Number.isSafeInteger(parsed) ? parsed : null;
-  }
-  let total = 0;
-  let section = 0;
-  let number = 0;
-  for (const character of value) {
-    if (character in digits) {
-      number = digits[character]!;
-      continue;
-    }
-    const unit = units[character];
-    if (!unit) return null;
-    if (unit === 10_000 || unit === 100_000_000) {
-      section = (section + number) * unit;
-      total += section;
-      section = 0;
-      number = 0;
-    } else {
-      section += (number || 1) * unit;
-      number = 0;
-    }
-  }
-  const parsed = total + section + number;
-  return Number.isSafeInteger(parsed) ? parsed : null;
-}
-
 function parsedOrdinal(name: string): number | null {
   const stem = name.slice(0, name.length - extname(name).length).trim();
   const arabicPrefix = /^(?:chapter|volume|vol)?\s*0*(\d{1,12})(?:\D|$)/iu.exec(
@@ -207,12 +160,7 @@ function parsedOrdinal(name: string): number | null {
     /^第\s*([零〇一二两三四五六七八九十百千万亿\d]+)\s*[章节卷回部集]/u.exec(
       stem
     );
-  if (!ordinal) return null;
-  if (/^\d+$/u.test(ordinal[1]!)) {
-    const value = Number(ordinal[1]);
-    return Number.isSafeInteger(value) ? value : null;
-  }
-  return chineseDigit(ordinal[1]!);
+  return ordinal ? parseChapterNumber(ordinal[1]!) : null;
 }
 
 function orderedNames(

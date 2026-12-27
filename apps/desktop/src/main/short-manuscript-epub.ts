@@ -55,6 +55,23 @@ export function buildEpub(
     ...input,
     format: "epub"
   });
+  return buildEpubDocument(
+    validated.title,
+    validated.book.projectType === "wemedia"
+      ? validated.sections.map(({ content }) => ({
+          title: validated.title,
+          content
+        }))
+      : validated.sections,
+    assets
+  );
+}
+
+export function buildEpubDocument(
+  title: string,
+  sections: ReadonlyArray<{ title: string; content: string }>,
+  assets: ManuscriptImageAssets = new Map()
+): Buffer {
   const images = new Map(
     [...assets].map(([path, asset], index) => [
       path,
@@ -68,11 +85,8 @@ export function buildEpub(
     )
     .join("");
   const identifier = `urn:uuid:${randomUUID()}`;
-  const sectionItems = validated.sections.map((section, index) => ({
-    section:
-      validated.book.projectType === "wemedia"
-        ? { ...section, title: validated.title }
-        : section,
+  const sectionItems = sections.map((section, index) => ({
+    section,
     id: `section-${index + 1}`,
     fileName: `section-${String(index + 1).padStart(3, "0")}.xhtml`
   }));
@@ -107,15 +121,15 @@ export function buildEpub(
       name: "OEBPS/content.opf",
       data: Buffer.from(
         `<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id" xml:lang="zh-CN"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="book-id">${identifier}</dc:identifier><dc:title>${xmlEscape(validated.title)}</dc:title><dc:language>zh-CN</dc:language><dc:creator>DeepWrite</dc:creator><meta property="dcterms:modified">${modified}</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="css" href="styles.css" media-type="text/css"/><item id="title" href="title.xhtml" media-type="application/xhtml+xml"/>${manifest}${imageManifest}</manifest><spine><itemref idref="title"/>${spine}</spine></package>`,
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id" xml:lang="zh-CN"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="book-id">${identifier}</dc:identifier><dc:title>${xmlEscape(title)}</dc:title><dc:language>zh-CN</dc:language><dc:creator>DeepWrite</dc:creator><meta property="dcterms:modified">${modified}</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="css" href="styles.css" media-type="text/css"/><item id="title" href="title.xhtml" media-type="application/xhtml+xml"/>${manifest}${imageManifest}</manifest><spine><itemref idref="title"/>${spine}</spine></package>`,
         "utf8"
       )
     },
     {
       name: "OEBPS/nav.xhtml",
       data: epubXhtml(
-        `${validated.title} · 目录`,
-        `<nav epub:type="toc" xmlns:epub="http://www.idpf.org/2007/ops"><h1>目录</h1><ol><li><a href="title.xhtml">${xmlEscape(validated.title)}</a></li>${navigation}</ol></nav>`
+        `${title} · 目录`,
+        `<nav epub:type="toc" xmlns:epub="http://www.idpf.org/2007/ops"><h1>目录</h1><ol><li><a href="title.xhtml">${xmlEscape(title)}</a></li>${navigation}</ol></nav>`
       )
     },
     {
@@ -128,8 +142,8 @@ export function buildEpub(
     {
       name: "OEBPS/title.xhtml",
       data: epubXhtml(
-        validated.title,
-        `<section class="title-page"><h1>${xmlEscape(validated.title)}</h1></section>`
+        title,
+        `<section class="title-page"><h1>${xmlEscape(title)}</h1></section>`
       )
     },
     ...sectionItems.map(({ section, fileName }) => ({

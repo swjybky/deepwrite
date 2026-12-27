@@ -524,6 +524,8 @@ export default {
     couldNotOpenTheLongFormProject: "Could not open the long-form project."
   },
   longManuscriptExportFlow: {
+    wordExceedsFanqieLimit:
+      "The Word file was saved, but exceeds Fanqie’s 5 MB limit. Export fewer chapters at a time.",
     exportedWithMissingImages: "Exported; {count} missing images were skipped.",
     exportedAsFiles: "Exported “{title}” as {fileCount} {format} files.",
     exportedAsSingleFile: "Exported “{title}” as one {format} file.",

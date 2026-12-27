@@ -103,12 +103,23 @@ const options: readonly ExportOption<LongManuscriptExportSection>[] = [
   }
 ];
 
-const selected = ref<LongManuscriptExportSection[]>(
-  options.map(({ id }) => id)
-);
 type ExportMode = "folder" | "single-file";
 const mode = ref<ExportMode>("folder");
 const format = ref<LongManuscriptExportFormat>("txt");
+const mergedBook = computed(
+  () =>
+    mode.value === "single-file" &&
+    (format.value === "docx" || format.value === "epub")
+);
+const selectedSections = ref<LongManuscriptExportSection[]>();
+const selected = computed<LongManuscriptExportSection[]>({
+  get: () =>
+    selectedSections.value ??
+    (mergedBook.value ? ["manuscript"] : options.map(({ id }) => id)),
+  set: (ids) => {
+    selectedSections.value = ids;
+  }
+});
 const formats = computed<ExportOption<LongManuscriptExportFormat>[]>(() => [
   {
     id: "txt",
@@ -119,6 +130,17 @@ const formats = computed<ExportOption<LongManuscriptExportFormat>[]>(() => [
     id: "md",
     label: formatT("markdownDocument"),
     description: formatT("preservesMarkdownFormatting")
+  },
+  {
+    id: "docx",
+    label: t("wordDocument"),
+    description: t("wordChapterHeadings")
+  },
+  {
+    id: "epub",
+    label: formatT("ePUBEbook"),
+    description: formatT("forPhonesAndEbookReaders"),
+    icon: "book"
   }
 ]);
 const modes = computed<ExportOption<ExportMode>[]>(() => [
@@ -126,6 +148,12 @@ const modes = computed<ExportOption<ExportMode>[]>(() => [
   { id: "single-file", label: t("singleFileMode") }
 ]);
 const imageExportDescription = computed(() => {
+  if (format.value === "docx" && mode.value === "single-file") {
+    return t("wordSingleFileImages");
+  }
+  if (format.value === "docx" || format.value === "epub") {
+    return t("embeddedImages");
+  }
   if (format.value === "md") {
     return t(
       mode.value === "folder"
@@ -199,7 +227,7 @@ watch(
     resetShareState();
     mode.value = "folder";
     format.value = "txt";
-    selected.value = options.map(({ id }) => id);
+    selectedSections.value = undefined;
     selectedChapterIds.value = [];
     void loadChapters();
   },

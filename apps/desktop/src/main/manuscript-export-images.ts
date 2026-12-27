@@ -24,6 +24,21 @@ export function normalizeText(value: string): string {
 
 export { parseBookImageLine };
 
+export function manuscriptImagesForFile(
+  content: string,
+  assets?: ManuscriptImageAssets
+): ManuscriptImageAssets {
+  const images = new Map<string, BookImageExportAsset>();
+  if (!assets?.size) return images;
+  for (const line of normalizeText(content).split("\n")) {
+    const image = parseBookImageLine(line);
+    if (!image) continue;
+    const asset = assets.get(image.path);
+    if (asset) images.set(image.path, asset);
+  }
+  return images;
+}
+
 export function imagePlaceholder(alt: string): string {
   return alt ? `[图片：${alt}]` : "[图片]";
 }

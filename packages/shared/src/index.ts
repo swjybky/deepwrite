@@ -1,3 +1,4 @@
+export * from "./chapter-number";
 export * from "./script-scene-parser";
 export * from "./work-graph-filter";
 export * from "./work-graph-layout";

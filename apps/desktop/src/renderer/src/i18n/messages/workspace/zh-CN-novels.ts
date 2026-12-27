@@ -479,6 +479,8 @@ export default {
     couldNotOpenTheLongFormProject: "打开长篇项目失败。"
   },
   longManuscriptExportFlow: {
+    wordExceedsFanqieLimit:
+      "Word 文件已导出，但超过番茄的 5 MB 限制。请分批选择章节导出。",
     exportedWithMissingImages: "已导出，{count} 张图片缺失已跳过。",
     exportedAsFiles: "已导出“{title}”，共生成 {fileCount} 个 {format} 文件",
     exportedAsSingleFile: "已将“{title}”导出为一个 {format} 文件",

@@ -24,7 +24,7 @@ export type LongManuscriptExportMode = z.infer<
   typeof LongManuscriptExportModeSchema
 >;
 
-const LongManuscriptExportFormatSchema = z.enum(["txt", "md"]);
+const LongManuscriptExportFormatSchema = z.enum(["txt", "md", "docx", "epub"]);
 export type LongManuscriptExportFormat = z.infer<
   typeof LongManuscriptExportFormatSchema
 >;
@@ -32,6 +32,8 @@ export type LongManuscriptExportFormat = z.infer<
 const LongManuscriptExportFileSchema = z
   .object({
     path: z.array(z.string().trim().min(1).max(256)).min(2).max(8),
+    // One-based position in the full manuscript, before the chapter selection.
+    chapterNumber: z.number().int().positive().optional(),
     content: z.string().max(2_000_000)
   })
   .strict();
@@ -88,6 +90,7 @@ export const ExportLongManuscriptResultSchema = z.union([
     status: z.literal("saved"),
     missingImages: z.number().int().nonnegative(),
     filePath: z.string().min(1),
+    fileSizeBytes: z.number().int().nonnegative().optional(),
     fileCount: z.literal(1)
   })
 ]);

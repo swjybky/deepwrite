@@ -158,13 +158,25 @@ export function createLongManuscriptExportFlow(
         }
         if (context.targetIsCurrent(state.exportTarget, target, requestId)) {
           clearExportSelection(state);
+          const exceedsFanqieLimit =
+            request.format === "docx" &&
+            request.sections.includes("manuscript") &&
+            "filePath" in result &&
+            (result.fileSizeBytes ?? 0) > 5 * 1024 * 1024;
+          if (exceedsFanqieLimit)
+            uiMessage.warning(t("wordExceedsFanqieLimit"));
           if (result.missingImages > 0) {
             uiMessage.warning(
               t("exportedWithMissingImages", { count: result.missingImages })
             );
-            return;
           }
-          const format = request.format === "md" ? "Markdown" : "TXT";
+          if (exceedsFanqieLimit || result.missingImages > 0) return;
+          const format = {
+            txt: "TXT",
+            md: "Markdown",
+            docx: "Word",
+            epub: "EPUB"
+          }[request.format ?? "txt"];
           uiMessage.success(
             "filePath" in result
               ? t("exportedAsSingleFile", { title: target.title, format })

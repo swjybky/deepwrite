@@ -270,10 +270,15 @@ export async function createLongManuscriptExportInput(input: {
       input.manuscriptChapterCardIds === undefined
         ? null
         : new Set(input.manuscriptChapterCardIds);
-    for (const card of cards) {
+    for (const [index, card] of cards.entries()) {
       if (allowed && !allowed.has(card.id)) continue;
       const chapter = chapterFiles.get(card.id);
-      if (chapter) await add(["正文", card.title], chapter.body);
+      if (!chapter) continue;
+      files.push({
+        path: ["正文", card.title],
+        chapterNumber: index + 1,
+        content: await read(chapter.body)
+      });
     }
   }
 

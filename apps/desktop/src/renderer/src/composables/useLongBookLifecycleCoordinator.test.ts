@@ -682,6 +682,34 @@ describe("useLongBookLifecycleCoordinator", () => {
     );
   });
 
+  it("warns after saving a merged Word manuscript over Fanqie’s upload limit", async () => {
+    const test = createHarness({
+      manuscript: {
+        exportLong: vi.fn(async () => ({
+          status: "saved" as const,
+          filePath: "/example.test/novel.docx",
+          fileSizeBytes: 5 * 1024 * 1024 + 1,
+          fileCount: 1 as const,
+          missingImages: 0
+        }))
+      }
+    });
+    await test.coordinator.handleLongBookAction(
+      bookAction("export", BOOK_A, "导出 A")
+    );
+    await test.coordinator.exportLongBookManuscript({
+      mode: "single-file",
+      format: "docx",
+      sections: ["manuscript"],
+      manuscriptChapterCardIds: ["chapter_first"]
+    });
+    expect(test.notifications.warning).toHaveBeenCalledWith(
+      expect.stringContaining("5 MB")
+    );
+    expect(test.notifications.success).not.toHaveBeenCalled();
+    expect(test.state.exportTarget.value).toBeNull();
+  });
+
   it("warns about missing images after a completed export", async () => {
     const test = createHarness({
       manuscript: {

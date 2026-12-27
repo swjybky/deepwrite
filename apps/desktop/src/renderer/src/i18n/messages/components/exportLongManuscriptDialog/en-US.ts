@@ -6,6 +6,12 @@ export default {
     "Markdown links to images in the export’s images folder.",
   markdownSingleFileImages:
     "Markdown links to images in a matching .assets folder.",
+  wordDocument: "Word (.docx)",
+  wordChapterHeadings:
+    "Merged files use Heading 1 for Fanqie chapter splitting.",
+  embeddedImages: "Images are embedded in the exported files.",
+  wordSingleFileImages:
+    "Word embeds images. For Fanqie, select only Manuscript and keep the file at or below 5 MB.",
   worldbuilding: "Worldbuilding",
   categoryContentAndAllEntries: "Category content and all entries",
   characters: "Characters",
