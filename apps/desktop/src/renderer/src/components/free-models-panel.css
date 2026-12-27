@@ -22,16 +22,9 @@
   font-size: 22px;
 }
 
-.free-models-usage,
 .free-models-header .free-models-notice {
   max-width: 680px;
   margin: 8px 0 0;
-}
-
-.free-models-usage {
-  color: var(--text-secondary);
-  font-size: 14px;
-  line-height: 1.6;
 }
 
 .free-models-kicker {
@@ -97,9 +90,27 @@
   font-size: 11px;
 }
 
+.free-models-group > header > span {
+  flex-shrink: 0;
+}
+
+.free-models-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
 .free-models-group h3 {
+  flex-shrink: 0;
   margin-top: 3px;
   font-size: 15px;
+}
+
+.free-models-usage {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .free-models-list {

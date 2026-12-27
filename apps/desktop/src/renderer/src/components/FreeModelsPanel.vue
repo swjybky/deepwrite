@@ -96,7 +96,6 @@ function isModelCancelling(id: string): boolean {
         <h2 id="free-models-title">
           {{ t("freeModels") }}
         </h2>
-        <p class="free-models-usage">{{ t("usageHint") }}</p>
         <ModelAnnouncementNotice
           class="free-models-notice"
           :messages="modelAlertMessages"
@@ -126,9 +125,10 @@ function isModelCancelling(id: string): boolean {
         <header>
           <div>
             <span>{{ t("currentCatalog") }}</span>
-            <h3 id="current-free-models">
-              {{ t("availableModels") }}
-            </h3>
+            <div class="free-models-heading">
+              <h3 id="current-free-models">{{ t("availableModels") }}</h3>
+              <p class="free-models-usage">{{ t("usageHint") }}</p>
+            </div>
           </div>
           <span>{{
             t("modelsMessage", {
