@@ -4,6 +4,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rm,
   symlink,
   writeFile
@@ -28,7 +29,8 @@ const posixIt = process.platform === "win32" ? it.skip : it;
 let root: string;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "dw-local-program-"));
+  // macOS links its temp directory, and child processes report the real path.
+  root = await realpath(await mkdtemp(join(tmpdir(), "dw-local-program-")));
 });
 
 afterEach(async () => {

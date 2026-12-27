@@ -34,7 +34,9 @@ describe("model requests over the configured Chromium session", () => {
     expect(catalog.models).toEqual([{ id: "writer", api: "openai-responses" }]);
     expect(chromiumFetch).toHaveBeenCalledOnce();
     const [url, init] = chromiumFetch.mock.calls[0]!;
-    expect(url).toBe("https://gateway.example.test/api/v1/public/models");
+    expect(url).toBe(
+      "https://gateway.example.test/api/v1/public/models?include_agent_models=1"
+    );
     expect(new Headers(init.headers).has("Authorization")).toBe(false);
     expect(waitForProxy).toHaveBeenCalledOnce();
     expect(nodeFetch).not.toHaveBeenCalled();
