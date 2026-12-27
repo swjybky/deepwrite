@@ -136,7 +136,7 @@ const emit = defineEmits<{
 <template>
   <SettingsPage
     v-if="module.kind === 'settings'"
-    :initial-category="module.initialCategory"
+    :initial-target="module.initialTarget"
     :workspace-directory-path="module.workspaceDirectoryPath"
     :workspace-directory-loading="module.workspaceDirectoryLoading"
     @choose-workspace-directory="emit('chooseWorkspaceDirectory')"

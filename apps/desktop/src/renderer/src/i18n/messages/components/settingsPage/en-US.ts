@@ -5,7 +5,7 @@ export default {
     failed: "Installation failed. Team mode is unavailable.",
     incompatible: "Incompatible version. Team mode is unavailable.",
     teamBlocked:
-      "Team mode requires pi-subagents. Choose Retry installation in Settings → Experimental features → Pi.",
+      "Team mode requires pi-subagents. Choose Retry installation in Settings → External providers → Pi.",
     auth: "Sign-in and authentication",
     current: "Current sign-in",
     providers: "{count} provider configured | {count} providers configured",
@@ -179,6 +179,7 @@ export default {
   usage: "Usage",
   freeModels: "Free models",
   customModelSettings: "Custom models",
+  externalProviders: "External providers",
   officialSiteModels: "Official site",
   officialSiteKeywords:
     "official site models agent cloud node host usd balance transfer key",

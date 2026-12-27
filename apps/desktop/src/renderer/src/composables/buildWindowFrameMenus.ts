@@ -62,7 +62,8 @@ export function buildWindowFrameMenus(
         if (value === "left") actions.toggleLeft();
         if (value === "right" && actions.canToggleRight())
           actions.toggleRight();
-        if (value === "appearance") return actions.settings("appearance");
+        if (value === "appearance")
+          return actions.settings({ category: "appearance" });
         return undefined;
       }
     },

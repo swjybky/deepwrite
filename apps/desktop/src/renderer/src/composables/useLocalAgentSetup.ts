@@ -59,7 +59,7 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
     unknown: "尚未检测",
     modelUnavailable: "当前模型不可用",
     changed: "账号或程序已变更，请核对后确认。",
-    blocked: "请到设置的实验性功能中检测 {name}，或改选可用模型。",
+    blocked: "请到「设置 → 外部提供商」中检测 {name}，或改选可用模型。",
     busy: "操作未完成，请等本轮结束后重试。",
     count: "{count} 个",
     image: "本机智能体暂不支持图片附件。"
@@ -109,7 +109,7 @@ export const localAgentT = registerFeatureMessages("localWritingAgent", {
     modelUnavailable: "Model unavailable",
     changed: "The program or account changed. Review and confirm.",
     blocked:
-      "Check {name} under Experimental features in Settings or choose an available model.",
+      "Check {name} in Settings → External providers or choose an available model.",
     busy: "Please retry after the current operation finishes.",
     count: "{count} available",
     image: "Local agents do not yet accept images."

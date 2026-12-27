@@ -174,9 +174,6 @@ const quotaStatus = computed(() => {
 
 <template>
   <div class="antigravity-settings">
-    <h1 class="settings-title antigravity-title">
-      {{ name }} <span>{{ shared("experimental") }}</span>
-    </h1>
     <p v-if="!pi" class="antigravity-intro">{{ t("intro", { name }) }}</p>
     <section class="settings-group">
       <h2 class="settings-group-title">{{ shared("enable") }}</h2>

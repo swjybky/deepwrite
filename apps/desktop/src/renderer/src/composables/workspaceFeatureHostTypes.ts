@@ -4,6 +4,7 @@ import type {
   MarketplaceSession
 } from "@deepwrite/contracts";
 import type { ComputedRef, Ref } from "vue";
+import type { SettingsTarget } from "../components/settingsCategories";
 import type { WorkspaceFeatureModule } from "../components/WorkspaceFeatureModules.types";
 import type { AppView, WorkspaceMainView } from "../stores/layoutStore";
 import type { useSettingsStore } from "../stores/settingsStore";
@@ -37,7 +38,7 @@ export interface WorkspaceFeatureHostCoordinatorOptions {
   api(): WorkspaceFeatureHostApi | undefined;
   view: {
     current: Ref<AppView>;
-    settingsInitialCategory: Ref<string>;
+    settingsTarget: Ref<SettingsTarget>;
     workspaceMain: Ref<WorkspaceMainView>;
     activeLongBookId: Readonly<Ref<string | null>>;
     activeMysteryBookId: Readonly<Ref<string | null>>;
@@ -106,7 +107,7 @@ export interface WorkspaceFeatureHostCoordinator {
   openWorkspaceDialog(mode: DialogMode): Promise<void>;
   /** Opens 长篇转素材库 with this long book already chosen. */
   openMaterialPack(bookId: string): Promise<void>;
-  openSettings(category?: string): Promise<void>;
+  openSettings(target?: SettingsTarget): Promise<void>;
   openOfficialModelsSettings(): void;
   openAgentTeams(): Promise<void>;
   openMarketplace(): Promise<void>;

@@ -80,7 +80,8 @@ const messages = {
     "请升级 Antigravity CLI 至 1.5.16 或更高版本后再使用独立账号。",
   invalid_token: "无法验证 Refresh Token，请检查令牌或重新登录。",
   account_network: "验证失败，请检查网络或代理。",
-  disabled: "Antigravity 已关闭。请到设置 → 实验性功能打开，或改选其他模型。",
+  disabled:
+    "Antigravity 已关闭。请到「设置 → 外部提供商 → Antigravity」打开，或改选其他模型。",
   busy: "请等待当前 Antigravity 操作完成后重试。",
   model_unavailable:
     "所选 Antigravity 模型或思考等级不可用，请刷新模型列表后重选。",

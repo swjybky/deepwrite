@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { bookIdentityRunning } from "../stores/bookIdentityActivity";
+import type { SettingsTarget } from "./settingsCategories";
 import { longMaterialPackRunning } from "../stores/longMaterialPackActivity";
 import { createScopedTranslator } from "../i18n";
 import { computed, onBeforeUnmount, provide, ref } from "vue";
@@ -76,7 +77,7 @@ const emit = defineEmits<{
   openRankRadar: [];
   openZhuqueDetection: [];
   openDwPresetWorkbench: [];
-  openSettings: [category?: string];
+  openSettings: [target?: SettingsTarget];
   marketplaceSessionChange: [session: MarketplaceSession];
   marketplaceSignedOut: [session: MarketplaceSession];
   selectResource: [node: ResourceTreeNode];
@@ -422,7 +423,7 @@ function activateNav(id: "create-book" | PrimaryFeatureId): void {
             data-more-features-settings
             :aria-label="t('configureMoreFeatures')"
             :title="t('configureMoreFeatures')"
-            @click="emit('openSettings', 'more-features')"
+            @click="emit('openSettings', { category: 'more-features' })"
           >
             <span class="more-feature-icon"
               ><AppIcon name="more" :size="15"

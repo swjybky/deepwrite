@@ -5,7 +5,7 @@ export default {
     failed: "安装失败，团队模式不可用。",
     incompatible: "版本不兼容，团队模式不可用。",
     teamBlocked:
-      "团队模式需要 pi-subagents。请到「设置 → 实验性功能 → Pi」重试安装。",
+      "团队模式需要 pi-subagents。请到「设置 → 外部提供商 → Pi」重试安装。",
     auth: "登录与认证",
     current: "当前登录",
     providers: "已配置 {count} 个服务商",
@@ -172,6 +172,7 @@ export default {
   usage: "用量",
   freeModels: "免费模型",
   customModelSettings: "自定义模型",
+  externalProviders: "外部提供商",
   officialSiteModels: "官方小站",
   officialSiteKeywords:
     "官方小站 模型 智能体 云端 节点 主机 美元 额度 转额 密钥 Official Site Agent Node USD",

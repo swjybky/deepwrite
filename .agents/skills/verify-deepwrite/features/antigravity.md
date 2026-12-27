@@ -1,18 +1,18 @@
 # Antigravity 集成
 
-最近实测：2026-12-23。
+最近实测：2026-12-27（设置入口）。
 
-「设置 → Antigravity」实验开关与「系统代理」在全新配置下默认开启（`experimentalAntigravity: true`）。启用后，DeepWrite 会读取本机 Antigravity CLI 状态、Google 账号、账号额度与可用模型列表，并在短篇、剧本、自媒体和长篇创作空间的「模型配置」弹窗中增加「Antigravity」来源页签与原生智能体模型分组。
+「设置 → 外部提供商 → Antigravity」开关与「系统代理」在全新配置下默认开启（`experimentalAntigravity: true`）。启用后，DeepWrite 会读取本机 Antigravity CLI 状态、Google 账号、账号额度与可用模型列表，并在短篇、剧本、自媒体和长篇创作空间的「模型配置」弹窗中增加「Antigravity」来源页签与原生智能体模型分组。
 
 ## Sub-features
 
-- `antigravity-enable` 在「设置 → Antigravity」核对「在短篇、剧本、自媒体和长篇中使用 Antigravity」与「系统代理」（默认开启），展示本机 CLI 版本、Google 账号登录状态、账号额度与可用模型数。
+- `antigravity-enable` 在「设置 → 外部提供商 → Antigravity」核对「在短篇、剧本、自媒体和长篇中使用 Antigravity」与「系统代理」（默认开启），展示本机 CLI 版本、Google 账号登录状态、账号额度与可用模型数。
 - `antigravity-model-tab` 返回短篇/剧本/自媒体/长篇作品打开「模型配置」，核对「Antigravity」来源页签与 `group "Antigravity"`（带「原生智能体」标签）模型列表。
-- `new-book-default` 在 Antigravity、Codex 或 Claude Code 的「模型列表」把一个模型设为新书默认，三处共用一个默认。
+- `new-book-default` 在 Antigravity、Codex、Claude Code 或 Pi 的「模型列表」把一个模型设为新书默认，四处共用一个默认。
 
 ## How to get to it (user POV)
 
-- 「作 作者」→「设置」→「Antigravity」→ 核对开关「在短篇、剧本、自媒体和长篇中使用 Antigravity」与「系统代理」。
+- 「作 作者」→「设置」→「外部提供商」→「Antigravity」→ 核对开关「在短篇、剧本、自媒体和长篇中使用 Antigravity」与「系统代理」。
 - 返回应用，打开短篇、剧本、自媒体或长篇文档，点对话底部「模型配置」→ 选「Antigravity」页签。
 
 ## Driving it with dwtest
@@ -23,7 +23,7 @@ Preconditions:
 - 至少有一部短篇、剧本或长篇作品已打开文档。
 
 - **打标记。** `pnpm -s dwtest logs mark before-agy`。
-- **核对实验开关并只读查看状态。** 运行 `pnpm -s dwtest ui click --role button --name "作 作者"`、`pnpm -s dwtest ui click --role menuitem --name 设置`、`pnpm -s dwtest ui click --role button --name Antigravity --exact`。`ui snapshot --role main --nth 1` 核对 `switch "在短篇、剧本、自媒体和长篇中使用 Antigravity"` 与 `switch "系统代理"` 默认 `[checked]`（若被旧环境关过再点击开启），以及 CLI 已安装版本（如 `1.6.2`）、Google 账号「已登录」、账号额度与可用模型数量（如 8 个）。截图保存至 `<日期>-antigravity/`。
+- **核对开关并只读查看状态。** 运行 `pnpm -s dwtest ui click --role button --name "作 作者"`、`pnpm -s dwtest ui click --role menuitem --name 设置`、`pnpm -s dwtest ui click --role button --name 外部提供商 --exact`、`pnpm -s dwtest ui click --role tab --name Antigravity --exact`。`ui snapshot --role main --nth 1` 核对 `switch "在短篇、剧本、自媒体和长篇中使用 Antigravity"` 与 `switch "系统代理"` 默认 `[checked]`（若被旧环境关过再点击开启），以及 CLI 已安装版本（如 `1.6.2`）、Google 账号「已登录」、账号额度与可用模型数量（如 8 个）。截图保存至 `<日期>-antigravity/`。
 - **在模型选择器中核对 Antigravity 页签。** 运行 `pnpm -s dwtest ui click --role button --name 返回应用`，打开短篇作品「导语」(`--exact`)、剧本、自媒体或长篇文档，运行 `pnpm -s dwtest ui click --role button --name 模型配置`。截图保存至 `<日期>-antigravity/2-model-selector.png`。点击 `pnpm -s dwtest ui click --dialog --role tab --name Antigravity --exact`，保存 `ui snapshot --dialog --out <日期>-antigravity/3-antigravity-tab.aria.txt`，可见 `group "Antigravity"`（带「原生智能体」标签）下的全部可用模型。按 `Escape` 关闭。
 - **设为新书默认。** 在「模型列表」运行 `pnpm -s dwtest ui click --role button --name 设为新书默认 --nth 0`，该行显示「新书默认」和「取消默认」，`general-settings.json` 的 `defaultExternalAgent` 为对应来源和模型，`models.json` 的 `defaultModelId` 不变。返回应用新建短篇、自媒体或长篇，「模型配置」直接显示 `Antigravity · <模型名>`。学术写作和技能库仍显示自定义默认模型。在新书里改选自定义模型，`env restart` 后仍保持。测完点「取消默认」。
 - **第二视角核对配置。** 检查 `~/.deepwrite-verify/envs/default/profile/config/general-settings.json` 中 `experimentalAntigravity: true`。

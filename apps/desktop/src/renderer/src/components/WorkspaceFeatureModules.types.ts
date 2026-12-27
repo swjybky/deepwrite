@@ -21,10 +21,11 @@ import type {
 import type { LongBookAnalysisController } from "../extras/long-book-analysis/useLongBookAnalysis";
 import type { SubagentAuthoringController } from "../composables/useSubagentAuthoring";
 import type { ModelTestStateEntry } from "../utils/modelTestState";
+import type { SettingsTarget } from "./settingsCategories";
 
 export interface SettingsFeatureModule {
   kind: "settings";
-  initialCategory: string;
+  initialTarget: SettingsTarget;
   workspaceDirectoryPath: string | null;
   workspaceDirectoryLoading: boolean;
   permissionMode: GeneralPermissionMode;

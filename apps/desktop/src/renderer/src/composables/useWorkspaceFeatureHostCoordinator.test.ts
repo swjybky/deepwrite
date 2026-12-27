@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { useSettingsStore } from "../stores/settingsStore";
 import { marketplaceLoginPromptOpen } from "../stores/marketplaceLoginPrompt";
 import { loadSettingsFeature } from "../components/loadSettingsFeature";
+import type { SettingsTarget } from "../components/settingsCategories";
 import { buildSettingsFeatureModule } from "./settingsFeatureModule";
 import type { WorkspaceMainView } from "../stores/layoutStore";
 import type { LongBookAnalysisController } from "../extras/long-book-analysis/useLongBookAnalysis";
@@ -70,7 +71,7 @@ interface HarnessOverrides {
 function createHarness(overrides: HarnessOverrides = {}) {
   setActivePinia(createPinia());
   const currentView = ref<"workspace" | "settings">("workspace");
-  const settingsInitialCategory = ref("general");
+  const settingsTarget = ref<SettingsTarget>({ category: "general" });
   const workspaceMainView = ref<WorkspaceMainView>("conversation");
   const activeLongBookId = ref<string | null>(null);
   const settingsStore = useSettingsStore();
@@ -125,7 +126,7 @@ function createHarness(overrides: HarnessOverrides = {}) {
     api: () => (runtimeAvailable ? api : undefined),
     view: {
       current: currentView,
-      settingsInitialCategory,
+      settingsTarget,
       workspaceMain: workspaceMainView,
       activeLongBookId,
       activeMysteryBookId: ref<string | null>(null)
@@ -178,7 +179,7 @@ function createHarness(overrides: HarnessOverrides = {}) {
     newLongConversation,
     newShortConversation,
     saveBeforeLeaving,
-    settingsInitialCategory,
+    settingsTarget,
     settingsStore,
     successes,
     workspaceMainView,
@@ -229,14 +230,18 @@ describe("useWorkspaceFeatureHostCoordinator", () => {
       );
     }
 
-    await harness.coordinator.openSettings("appearance");
+    const target = {
+      category: "external-providers",
+      tab: "antigravity"
+    } as const;
+    await harness.coordinator.openSettings(target);
     const settingsModule = harness.coordinator.workspaceFeatureModule.value;
     expect(settingsModule?.kind).toBe("settings");
     expect(
       settingsModule?.kind === "settings"
-        ? settingsModule.initialCategory
+        ? settingsModule.initialTarget
         : undefined
-    ).toBe("appearance");
+    ).toEqual(target);
   });
 
   it("opens style comparison through the save guard and loads available models", async () => {
@@ -271,7 +276,7 @@ describe("useWorkspaceFeatureHostCoordinator", () => {
     });
 
     await harness.coordinator.openWorkspaceDialog("directory");
-    await harness.coordinator.openSettings("custom-models");
+    await harness.coordinator.openSettings({ category: "custom-models" });
     await harness.coordinator.openWorkspaceDialog("short-book-analysis");
     await harness.coordinator.openSettings();
     await harness.coordinator.openAgentTeams();
@@ -392,7 +397,7 @@ describe("useWorkspaceFeatureHostCoordinator", () => {
   it("preserves normal and official settings loading boundaries", async () => {
     const harness = createHarness();
 
-    await harness.coordinator.openSettings("general");
+    await harness.coordinator.openSettings({ category: "general" });
     expect(harness.currentView.value).toBe("settings");
     expect(harness.loaders.loadModelSettings).toHaveBeenCalledOnce();
     expect(harness.loaders.loadSiteOfficialModels).not.toHaveBeenCalled();
@@ -400,7 +405,9 @@ describe("useWorkspaceFeatureHostCoordinator", () => {
     expect(harness.loaders.loadLibraryAgentSettings).toHaveBeenCalledOnce();
 
     harness.coordinator.closeSettings();
-    await harness.coordinator.openSettings("site-official-models");
+    await harness.coordinator.openSettings({
+      category: "site-official-models"
+    });
     expect(harness.loaders.loadSiteOfficialModels).toHaveBeenCalledOnce();
     expect(harness.loaders.loadModelSettings).toHaveBeenCalledOnce();
   });
@@ -430,7 +437,10 @@ describe("useWorkspaceFeatureHostCoordinator", () => {
     const loading = vi.fn(() => pending.promise);
     vi.mocked(loadSettingsFeature).mockImplementationOnce(loading);
     const harness = createHarness();
-    const opening = harness.coordinator.openSettings("site-official-models");
+    const opening = harness.coordinator.openSettings({
+      category: "site-official-models",
+      tab: "agent"
+    });
     await vi.waitFor(() => expect(loading).toHaveBeenCalledOnce());
     expect(harness.currentView.value).toBe("workspace");
 

@@ -1,4 +1,5 @@
 import { takeSidebarRead } from "../api/workspaceStartupReads";
+import type { SettingsTarget } from "../components/settingsCategories";
 import { formatError } from "../i18n/errors";
 import { createScopedTranslator } from "../i18n";
 import { watchFeatureErrors } from "./workspaceFeatureErrors";
@@ -200,7 +201,9 @@ export function useWorkspaceFeatureHostCoordinator(
     }
   }
 
-  async function openSettings(initialCategory = "general"): Promise<void> {
+  async function openSettings(
+    target: SettingsTarget = { category: "general" }
+  ): Promise<void> {
     const generation = beginNavigation();
     if (!(await canApplyNavigation(generation))) return;
     try {
@@ -217,13 +220,10 @@ export function useWorkspaceFeatureHostCoordinator(
       }
       return;
     }
-    options.view.settingsInitialCategory.value = initialCategory;
+    options.view.settingsTarget.value = target;
     options.view.current.value = "settings";
     if (!options.api()) return;
-    if (
-      initialCategory === "site-official-models" ||
-      initialCategory === "site-official-agent"
-    ) {
+    if (target.category === "site-official-models") {
       issueBackground(options.loaders.loadSiteOfficialModels);
     } else if (!settingsStore.modelSettings) {
       issueBackground(options.loaders.loadModelSettings);
@@ -234,7 +234,7 @@ export function useWorkspaceFeatureHostCoordinator(
   }
 
   function openOfficialModelsSettings(): void {
-    issueBackground(() => openSettings("site-official-models"));
+    issueBackground(() => openSettings({ category: "site-official-models" }));
   }
 
   async function openAgentTeams(): Promise<void> {

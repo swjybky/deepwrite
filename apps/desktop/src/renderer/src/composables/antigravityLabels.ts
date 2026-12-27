@@ -8,7 +8,7 @@ export const antigravityT = registerFeatureMessages("antigravity", {
     updateCli: "请先将 Antigravity CLI 升级到 1.5.16 或更高版本。",
     nativeAgent: "原生智能体",
     disabled: "Antigravity 已关闭",
-    enableHelp: "到 设置 → 实验性功能 打开，或改选其他模型。",
+    enableHelp: "到 设置 → 外部提供商 → Antigravity 打开，或改选其他模型。",
     saveFailed: "Antigravity 开关未保存，已恢复原设置。",
     modelMissing: "模型已下线",
     reselect: "所选 Antigravity 模型或思考等级不可用，请刷新模型列表后重选。",
@@ -46,7 +46,7 @@ export const antigravityT = registerFeatureMessages("antigravity", {
     nativeAgent: "Native agent",
     disabled: "Antigravity is off",
     enableHelp:
-      "Turn it on in Settings → Experimental features, or choose another model.",
+      "Turn it on in Settings → External providers → Antigravity, or choose another model.",
     saveFailed:
       "Could not save the Antigravity switch. Restored the previous setting.",
     modelMissing: "Model no longer available",

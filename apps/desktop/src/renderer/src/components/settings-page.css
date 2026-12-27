@@ -157,8 +157,18 @@
   letter-spacing: -0.035em;
 }
 
-.custom-models-notice {
-  margin-bottom: 20px;
+.model-settings-title {
+  margin-bottom: 28px;
+}
+
+.model-settings-title:has(+ .custom-models-notice) {
+  margin-bottom: 10px;
+}
+
+.model-settings-title + .custom-models-notice {
+  margin-bottom: 22px;
+  font-size: 0.857143rem;
+  line-height: 1.5;
 }
 
 .settings-group {

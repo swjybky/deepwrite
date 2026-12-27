@@ -259,7 +259,7 @@ describe("Antigravity selection for new conversations", () => {
 
     expect(prompt).not.toHaveBeenCalled();
     expect(controller.conversationError.value).toBe(
-      "到 设置 → 实验性功能 打开，或改选其他模型。"
+      "到 设置 → 外部提供商 → Antigravity 打开，或改选其他模型。"
     );
     expect(controller.draft.value).toBe("Synthetic draft");
     expect(storage.get(sessionKey(controller))).toBe(JSON.stringify(first));

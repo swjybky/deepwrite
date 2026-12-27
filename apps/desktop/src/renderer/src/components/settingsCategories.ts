@@ -1,9 +1,47 @@
+import type { LocalAgentProvider } from "@deepwrite/contracts/renderer";
+import { localNames } from "../composables/localAgentProviders";
 import { createScopedTranslator } from "../i18n";
 
 const imageT = createScopedTranslator("components.imageModelSettings");
 const webSearchT = createScopedTranslator("components.webSearchSettings");
 const externalControlT = createScopedTranslator("extras.externalControl");
 const t = createScopedTranslator("components.settingsPage");
+
+export type ExternalProviderTab = "antigravity" | LocalAgentProvider;
+export type SettingsTarget =
+  | { category: "external-providers"; tab?: ExternalProviderTab }
+  | { category: "site-official-models"; tab?: "models" | "agent" }
+  | {
+      category: Exclude<
+        CategoryId,
+        "external-providers" | "site-official-models"
+      >;
+    };
+
+export interface SettingsTab<T extends string> {
+  id: T;
+  label: string;
+  keywords: string;
+}
+
+export const externalProviderTabs: SettingsTab<ExternalProviderTab>[] = [
+  {
+    id: "antigravity",
+    label: "Antigravity",
+    keywords: "反重力 ACP Google Gemini"
+  },
+  { id: "codex", label: localNames.codex, keywords: "GPT OpenAI ChatGPT" },
+  {
+    id: "claude-code",
+    label: localNames["claude-code"],
+    keywords: "Anthropic"
+  },
+  {
+    id: "pi",
+    label: localNames.pi,
+    keywords: "Pi Code Agent pi-coding-agent pi-subagents ChatGPT OpenAI"
+  }
+];
 
 export interface SettingsCategory {
   id: string;
@@ -19,16 +57,17 @@ export interface SettingsCategory {
     | "settings"
     | "wand"
     | "archive"
-    | "image";
+    | "image"
+    | "terminal";
 }
 
 export interface SettingsSection {
   id: string;
   label: string;
-  categories: SettingsCategory[];
+  categories: readonly SettingsCategory[];
 }
 
-export const settingsSections: SettingsSection[] = [
+export const settingsSections = [
   {
     id: "personal",
     get label() {
@@ -126,6 +165,13 @@ export const settingsSections: SettingsSection[] = [
         icon: "model"
       },
       {
+        id: "external-providers",
+        get label() {
+          return t("externalProviders");
+        },
+        icon: "terminal"
+      },
+      {
         id: "site-official-models",
         get label() {
           return t("officialSiteModels");
@@ -212,30 +258,6 @@ export const settingsSections: SettingsSection[] = [
     },
     categories: [
       {
-        id: "antigravity",
-        label: "Antigravity",
-        keywords: "反重力 Antigravity ACP Google Gemini",
-        icon: "brain"
-      },
-      {
-        id: "codex",
-        label: "Codex",
-        keywords: "GPT OpenAI ChatGPT",
-        icon: "brain"
-      },
-      {
-        id: "claude-code",
-        label: "Claude Code",
-        keywords: "Claude Anthropic",
-        icon: "brain"
-      },
-      {
-        id: "pi",
-        label: "Pi",
-        keywords: "Pi Code Agent pi-coding-agent pi-subagents ChatGPT OpenAI",
-        icon: "brain"
-      },
-      {
         id: "virtual-directory",
         get label() {
           return t("vdir.title");
@@ -247,4 +269,21 @@ export const settingsSections: SettingsSection[] = [
       }
     ]
   }
-];
+] as const satisfies readonly SettingsSection[];
+
+type CategoryId = (typeof settingsSections)[number]["categories"][number]["id"];
+
+export function searchSettingsTarget(
+  category: SettingsCategory & { id: CategoryId },
+  search: string
+): SettingsTarget | undefined {
+  const query = search.trim().toLocaleLowerCase();
+  const matches = (item: { label: string; keywords?: string }) =>
+    `${item.label} ${item.keywords ?? ""}`.toLocaleLowerCase().includes(query);
+  const { id } = category;
+  if (query && id === "external-providers") {
+    const tab = externalProviderTabs.find(matches);
+    if (tab) return { category: id, tab: tab.id };
+  }
+  return matches(category) ? { category: id } : undefined;
+}

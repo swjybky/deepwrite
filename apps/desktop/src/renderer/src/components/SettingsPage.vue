@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { createScopedTranslator } from "../i18n";
-import { computed, defineAsyncComponent, onMounted, ref } from "vue";
+import { computed, defineAsyncComponent, ref, watch } from "vue";
 import {
   type AppLanguage,
   type ContextCompactionSettings,
@@ -25,8 +25,14 @@ import {
 } from "@deepwrite/contracts";
 import AppIcon from "./AppIcon.vue";
 import GeneralSettingsPanel from "./GeneralSettingsPanel.vue";
-import { settingsSections as sections } from "./settingsCategories";
-import { isLocalSdk } from "../composables/localAgentProviders";
+import {
+  externalProviderTabs,
+  searchSettingsTarget,
+  settingsSections as sections,
+  type SettingsTarget
+} from "./settingsCategories";
+import ModelSettingsTabs from "./ModelSettingsTabs.vue";
+import { useLayoutStore } from "../stores/layoutStore";
 import type { ModelTestStateEntry } from "../utils/modelTestState";
 
 const AppearanceSettingsPanel = defineAsyncComponent(
@@ -93,7 +99,7 @@ const VirtualDirectorySettingsPanel = defineAsyncComponent(
 const t = createScopedTranslator("components.settingsPage");
 
 const props = defineProps<{
-  initialCategory?: string;
+  initialTarget: SettingsTarget;
   workspaceDirectoryPath: string | null;
   workspaceDirectoryLoading: boolean;
   permissionMode: GeneralPermissionMode;
@@ -173,37 +179,23 @@ const emit = defineEmits<{
   refreshFreeModels: [];
   setFreeModelEnabled: [modelId: string, enabled: boolean];
 }>();
-const initialOfficialSiteTab = ref<"models" | "agent">(
-  props.initialCategory === "site-official-agent" ? "agent" : "models"
-);
-const activeCategory = ref(
-  props.initialCategory === "site-official-agent"
-    ? "site-official-models"
-    : (props.initialCategory ?? "general")
+const layout = useLayoutStore();
+const initialOfficialSiteTab = ref<"models" | "agent">("models");
+const activeCategory = ref<SettingsTarget["category"]>(
+  props.initialTarget.category
 );
 const searchQuery = ref("");
-
-onMounted(() => {
-  if (activeCategory.value === "custom-models") emit("loadModels");
-  if (activeCategory.value === "site-official-models") {
-    emit("loadSiteOfficialModels");
-  }
-});
-
-const visibleSections = computed(() => {
-  const query = searchQuery.value.trim().toLocaleLowerCase();
-  if (!query) return sections;
-  return sections
+const visibleSections = computed(() =>
+  sections
     .map((section) => ({
       ...section,
-      categories: section.categories.filter((category) =>
-        `${category.label} ${category.keywords ?? ""}`
-          .toLocaleLowerCase()
-          .includes(query)
-      )
+      categories: section.categories.flatMap((category) => {
+        const target = searchSettingsTarget(category, searchQuery.value);
+        return target ? [{ ...category, target }] : [];
+      })
     }))
-    .filter((section) => section.categories.length);
-});
+    .filter((section) => section.categories.length)
+);
 
 const activeLabel = computed(() => {
   for (const section of sections) {
@@ -221,23 +213,21 @@ function openToolSettings(service: SiteToolService) {
   activeCategory.value = service === "web" ? "web-search" : "voice";
 }
 
-async function selectCategory(id: string): Promise<void> {
-  if (id === "voice") initialVoiceTab.value = "asr";
-  if (id === "site-official-agent") {
-    initialOfficialSiteTab.value = "agent";
-    emit("loadSiteOfficialModels");
-    activeCategory.value = "site-official-models";
-    return;
-  }
-  if (id === "custom-models") {
-    emit("loadModels");
-  }
-  if (id === "site-official-models") {
-    initialOfficialSiteTab.value = "models";
+function selectCategory(target: SettingsTarget) {
+  if (target.category === "voice") initialVoiceTab.value = "asr";
+  if (target.category === "external-providers" && target.tab)
+    layout.externalProviderTab = target.tab;
+  if (target.category === "custom-models") emit("loadModels");
+  if (target.category === "site-official-models") {
+    initialOfficialSiteTab.value = target.tab ?? "models";
     emit("loadSiteOfficialModels");
   }
-  activeCategory.value = id;
+  activeCategory.value = target.category;
 }
+function openOfficialModels() {
+  selectCategory({ category: "site-official-models" });
+}
+watch(() => props.initialTarget, selectCategory, { immediate: true });
 </script>
 
 <template>
@@ -270,7 +260,7 @@ async function selectCategory(id: string): Promise<void> {
             class="settings-category"
             :class="{ 'is-active': activeCategory === category.id }"
             type="button"
-            @click="selectCategory(category.id)"
+            @click="selectCategory(category.target)"
           >
             <AppIcon v-if="category.icon" :name="category.icon" :size="15" />
             <span v-else class="settings-category-spacer" />
@@ -286,21 +276,25 @@ async function selectCategory(id: string): Promise<void> {
     <main class="settings-content">
       <div class="settings-content-inner">
         <h1
-          v-if="
-            !isLocalSdk(activeCategory) &&
-            activeCategory !== 'antigravity' &&
-            activeCategory !== 'virtual-directory'
-          "
+          v-if="activeCategory !== 'virtual-directory'"
           class="settings-title"
+          :class="{
+            'model-settings-title':
+              activeCategory === 'external-providers' ||
+              activeCategory === 'custom-models'
+          }"
         >
           {{ activeLabel }}
         </h1>
 
         <ModelAnnouncementNotice
-          v-if="activeCategory === 'custom-models'"
+          v-if="
+            activeCategory === 'external-providers' ||
+            activeCategory === 'custom-models'
+          "
           class="custom-models-notice"
           :messages="modelAlertMessages"
-          @open-official-models="selectCategory('site-official-models')"
+          @open-official-models="openOfficialModels"
         />
 
         <StorageSettingsPanel
@@ -351,7 +345,7 @@ async function selectCategory(id: string): Promise<void> {
           :loading="modelUsageLoading"
           :model-alert-messages="modelAlertMessages"
           @query="emit('loadModelUsage', $event)"
-          @open-official-models="selectCategory('site-official-models')"
+          @open-official-models="openOfficialModels"
         />
 
         <FreeModelsPanel
@@ -363,7 +357,7 @@ async function selectCategory(id: string): Promise<void> {
           :model-test-states="modelTestStates ?? {}"
           :model-alert-messages="modelAlertMessages"
           @refresh="emit('refreshFreeModels')"
-          @open-official-models="selectCategory('site-official-models')"
+          @open-official-models="openOfficialModels"
           @test="emit('testModel', $event)"
           @cancel-test="emit('cancelTestModel', $event)"
           @set-model-enabled="
@@ -384,7 +378,7 @@ async function selectCategory(id: string): Promise<void> {
           :testing-model-id="testingModelId"
           :model-test-states="modelTestStates ?? {}"
           :model-alert-messages="modelAlertMessages"
-          @open-official-models="selectCategory('site-official-models')"
+          @open-official-models="openOfficialModels"
           @save-models="emit('saveModels', $event)"
           @test-model="emit('testModel', $event)"
           @cancel-test-model="emit('cancelTestModel', $event)"
@@ -486,24 +480,33 @@ async function selectCategory(id: string): Promise<void> {
           "
         />
 
-        <LocalAgentSettingsPanel
-          v-else-if="isLocalSdk(activeCategory)"
-          :key="activeCategory"
-          :provider="activeCategory"
-          @update-default-agent="emit('updateDefaultExternalAgent', $event)"
-        />
-        <AntigravitySettingsPanel
-          v-else-if="activeCategory === 'antigravity'"
-          @update-enabled="emit('updateExperimentalAntigravity', $event)"
-          @update-use-system-proxy="
-            emit('updateExperimentalAntigravitySystemProxy', $event)
-          "
-          @update-default-agent="emit('updateDefaultExternalAgent', $event)"
-        />
+        <ModelSettingsTabs
+          v-else-if="activeCategory === 'external-providers'"
+          v-model="layout.externalProviderTab"
+          :label="activeLabel"
+          :tabs="externalProviderTabs"
+        >
+          <KeepAlive>
+            <AntigravitySettingsPanel
+              v-if="layout.externalProviderTab === 'antigravity'"
+              @update-enabled="emit('updateExperimentalAntigravity', $event)"
+              @update-use-system-proxy="
+                emit('updateExperimentalAntigravitySystemProxy', $event)
+              "
+              @update-default-agent="emit('updateDefaultExternalAgent', $event)"
+            />
+            <LocalAgentSettingsPanel
+              v-else
+              :key="layout.externalProviderTab"
+              :provider="layout.externalProviderTab"
+              @update-default-agent="emit('updateDefaultExternalAgent', $event)"
+            />
+          </KeepAlive>
+        </ModelSettingsTabs>
 
         <VirtualDirectorySettingsPanel
           v-else-if="activeCategory === 'virtual-directory'"
-          @open-trash="selectCategory('external-control')"
+          @open-trash="selectCategory({ category: 'external-control' })"
         />
 
         <section v-else class="settings-group">

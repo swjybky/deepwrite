@@ -174,7 +174,7 @@ const appearance = useAppearance();
 const layoutStore = useLayoutStore();
 const {
   currentView,
-  settingsInitialCategory,
+  settingsTarget,
   workspaceMainView,
   activePrimaryFeature,
   leftCollapsed,
@@ -699,7 +699,7 @@ const featureHost = useWorkspaceFeatureHostCoordinator({
   api: () => deepwriteApi(),
   view: {
     current: currentView,
-    settingsInitialCategory,
+    settingsTarget,
     workspaceMain: workspaceMainView,
     activeLongBookId,
     activeMysteryBookId: mysteryBridge.activeBookId
@@ -1847,8 +1847,17 @@ provide(OFFICIAL_MODEL_REFRESH_CONTEXT_KEY, {
   announcements: computed(() => settingsStore.modelAlertMessages),
   refresh: refreshSiteOfficialModelCatalog
 });
+function openAntigravitySettings() {
+  void featureHost.openSettings({
+    category: "external-providers",
+    tab: "antigravity"
+  });
+}
 provide(OFFICIAL_AGENT_OPEN_SETTINGS_KEY, () => {
-  void featureHost.openSettings("site-official-agent");
+  void featureHost.openSettings({
+    category: "site-official-models",
+    tab: "agent"
+  });
 });
 const floatingDocuments = useFloatingDocuments();
 provide(FLOATING_DOCUMENTS_PORT, floatingDocuments.port);
@@ -3143,8 +3152,12 @@ onBeforeUnmount(() => {
       @open-official-models="featureHost.openOfficialModelsSettings"
       @refresh-catalog="loadCatalogSnapshot"
       @open-identity-book="openIdentityBook"
-      @open-image-settings="featureHost.openSettings('image-models')"
-      @open-body-text-settings="featureHost.openSettings('body-text')"
+      @open-image-settings="
+        featureHost.openSettings({ category: 'image-models' })
+      "
+      @open-body-text-settings="
+        featureHost.openSettings({ category: 'body-text' })
+      "
       @create-identity-book="featureHost.showConversation"
       @open-decomposition-ref="decompositionWorkspace.openRef"
       @open-decomposition-target="decompositionWorkspace.openTarget"
@@ -3189,8 +3202,10 @@ onBeforeUnmount(() => {
       @collapse-right="rightCollapsed = true"
       @new-conversation="newLongConversation"
       @select-conversation="selectLongConversation"
-      @open-antigravity-settings="featureHost.openSettings('antigravity')"
-      @open-body-text-settings="featureHost.openSettings('body-text')"
+      @open-antigravity-settings="openAntigravitySettings"
+      @open-body-text-settings="
+        featureHost.openSettings({ category: 'body-text' })
+      "
       @send="sendLongMessage"
       @stop="stopLongGeneration"
       @suggestion="useLongSuggestion"
@@ -3240,8 +3255,10 @@ onBeforeUnmount(() => {
       @update:draft="updateComposerDraft"
       @new-conversation="featureHost.newConversation"
       @select-conversation="selectConversation"
-      @open-antigravity-settings="featureHost.openSettings('antigravity')"
-      @open-body-text-settings="featureHost.openSettings('body-text')"
+      @open-antigravity-settings="openAntigravitySettings"
+      @open-body-text-settings="
+        featureHost.openSettings({ category: 'body-text' })
+      "
       @send="sendMessage"
       @stop="stopGeneration"
       @suggestion="useSuggestion"

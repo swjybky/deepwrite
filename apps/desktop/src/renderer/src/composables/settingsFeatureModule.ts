@@ -9,7 +9,7 @@ export function buildSettingsFeatureModule(
     kind: "settings",
     workspaceDirectoryPath: settingsStore.workspaceDirectoryPath,
     workspaceDirectoryLoading: settingsStore.workspaceDirectoryLoading,
-    initialCategory: options.view.settingsInitialCategory.value,
+    initialTarget: options.view.settingsTarget.value,
     permissionMode: settingsStore.generalSettings.permissionMode,
     autoSaveEnabled: settingsStore.editorAutoSaveEnabled,
     versionHistoryEnabled: settingsStore.generalSettings.versionHistoryEnabled,

@@ -1,4 +1,5 @@
 import { type InjectionKey, type Ref } from "vue";
+import type { SettingsTarget } from "../components/settingsCategories";
 import type { PopupSelectOption } from "../types/popupSelect";
 
 export const WINDOW_FRAME_MENU_IDS = ["file", "view", "help"] as const;
@@ -22,7 +23,7 @@ export interface WorkspaceWindowActions {
   busy(): boolean;
   create(): void;
   open(): Promise<void>;
-  settings(category?: string): Promise<void>;
+  settings(target?: SettingsTarget): Promise<void>;
   leftCollapsed(): boolean;
   toggleLeft(): void;
   rightCollapsed(): boolean;

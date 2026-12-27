@@ -7,6 +7,10 @@ import {
   watch
 } from "vue";
 import { defineStore } from "pinia";
+import type {
+  ExternalProviderTab,
+  SettingsTarget
+} from "../components/settingsCategories";
 import { createPanePointerCapture } from "../utils/panePointerCapture";
 import {
   RIGHT_PANE_MAX_WIDTH,
@@ -70,7 +74,8 @@ export const useLayoutStore = defineStore("layout", () => {
   const initialRightPaneWidth = defaultRightPaneWidth(viewportWidth.value);
 
   const currentView = ref<AppView>("workspace");
-  const settingsInitialCategory = ref("general");
+  const settingsTarget = ref<SettingsTarget>({ category: "general" });
+  const externalProviderTab = ref<ExternalProviderTab>("antigravity");
   const workspaceMainView = ref<WorkspaceMainView>("conversation");
   const leftCollapsed = ref(false);
   const rightCollapsed = ref(true);
@@ -107,8 +112,10 @@ export const useLayoutStore = defineStore("layout", () => {
 
   const rightPaneMaxWidth = computed(() => maximumPaneWidth("right"));
 
-  function showSettings(initialCategory = "general"): void {
-    settingsInitialCategory.value = initialCategory;
+  function showSettings(
+    target: SettingsTarget = { category: "general" }
+  ): void {
+    settingsTarget.value = target;
     currentView.value = "settings";
   }
 
@@ -333,7 +340,8 @@ export const useLayoutStore = defineStore("layout", () => {
 
   return {
     currentView,
-    settingsInitialCategory,
+    settingsTarget,
+    externalProviderTab,
     workspaceMainView,
     activePrimaryFeature,
     leftCollapsed,

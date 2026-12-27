@@ -4,7 +4,6 @@ export const antigravitySettingsT = registerFeatureMessages(
   "antigravitySettings",
   {
     "zh-CN": {
-      experimental: "实验性",
       intro:
         "用 Google 的原生智能体写短篇、剧本、自媒体和长篇。需要 Antigravity CLI 和 Google 账号。",
       enable: "启用",
@@ -122,7 +121,6 @@ export const antigravitySettingsT = registerFeatureMessages(
       clearNewBookDefault: "取消默认"
     },
     "en-US": {
-      experimental: "Experimental",
       intro:
         "Write fiction, screenplays, and WeMedia articles with Google's native agent. Requires the Antigravity CLI and a Google account.",
       enable: "Enable",

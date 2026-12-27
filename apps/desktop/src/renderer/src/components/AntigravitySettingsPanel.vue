@@ -523,9 +523,6 @@ onUnmounted(() => {
 
 <template>
   <div class="antigravity-settings">
-    <h1 class="settings-title antigravity-title">
-      Antigravity <span>{{ t("experimental") }}</span>
-    </h1>
     <p class="antigravity-intro">{{ t("intro") }}</p>
 
     <section class="settings-group">

@@ -111,9 +111,11 @@ describe("layout store", () => {
     expect(refs.workspaceMainView.value).toBe("directory");
     expect(refs.activePrimaryFeature.value).toBe("directory");
 
-    store.showSettings("site-official-models");
+    store.showSettings({ category: "site-official-models" });
     expect(refs.currentView.value).toBe("settings");
-    expect(refs.settingsInitialCategory.value).toBe("site-official-models");
+    expect(refs.settingsTarget.value).toEqual({
+      category: "site-official-models"
+    });
     store.showWorkspace();
     expect(refs.currentView.value).toBe("workspace");
 
