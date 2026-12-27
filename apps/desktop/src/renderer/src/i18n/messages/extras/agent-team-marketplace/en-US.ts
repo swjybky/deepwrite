@@ -52,13 +52,6 @@ export default {
   loadFailed: "Could not load the agent team marketplace.",
   loadMineFailed: "Could not load your publications.",
   detailFailed: "Could not load team details.",
-  pagination: "Pagination",
-  totalPerPage: "{total} total, {size} per page",
-  pageOf: "Page {page} of {pages}",
-  first: "First",
-  previous: "Previous",
-  next: "Next",
-  last: "Last",
   mineTitle: "My publications",
   mineDescription:
     "Teams appear in the marketplace after approval and when enabled. Edits are reviewed again. Deleted teams are kept on the server for about 10 days.",

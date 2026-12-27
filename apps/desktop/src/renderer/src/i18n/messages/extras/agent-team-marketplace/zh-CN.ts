@@ -50,13 +50,6 @@ export default {
   loadFailed: "读取团队广场失败。",
   loadMineFailed: "读取我的发布失败。",
   detailFailed: "读取团队详情失败。",
-  pagination: "分页",
-  totalPerPage: "共 {total} 个，每页 {size} 个",
-  pageOf: "第 {page} / {pages} 页",
-  first: "首页",
-  previous: "上一页",
-  next: "下一页",
-  last: "末页",
   mineTitle: "我的发布",
   mineDescription:
     "审核通过并启用后才会出现在广场；修改会重新进入审核。删除后服务端保留约 10 天。",

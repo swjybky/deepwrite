@@ -10,13 +10,13 @@ import type {
   PopupSelectOption,
   PopupSelectValue
 } from "../../types/popupSelect";
-import TeamPlazaPagination from "./TeamPlazaPagination.vue";
+import PlazaPagination from "../plaza/shell/PlazaPagination.vue";
 import {
   TEAM_PLAZA_WORKSPACE_TYPES,
   teamPlazaT,
   workspaceTypeLabel
 } from "./teamPlazaLabels";
-import { TEAM_PLAZA_PAGE_SIZE, type TeamPlazaController } from "./useTeamPlaza";
+import type { TeamPlazaController } from "./useTeamPlaza";
 
 const t = teamPlazaT;
 
@@ -157,11 +157,10 @@ function setQuery(event: Event): void {
         </div>
       </article>
     </div>
-    <TeamPlazaPagination
+    <PlazaPagination
       :page="plaza.browse.page"
       :total-pages="plaza.browse.totalPages"
       :total="plaza.browse.total"
-      :page-size="TEAM_PLAZA_PAGE_SIZE"
       :loading="plaza.browse.loading"
       @change="plaza.loadBrowse"
     />

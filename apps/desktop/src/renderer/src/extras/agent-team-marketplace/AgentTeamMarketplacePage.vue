@@ -67,7 +67,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="team-plaza-page" :aria-label="t('title')">
+  <section class="team-plaza-page" data-plaza-scroll :aria-label="t('title')">
     <header class="page-header">
       <div>
         <span class="eyebrow">{{ t("eyebrow") }}</span>

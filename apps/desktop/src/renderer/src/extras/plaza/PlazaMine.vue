@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { PlazaSummary } from "@deepwrite/contracts/renderer";
 import AgentTeamSwitch from "../../components/AgentTeamSwitch.vue";
-import TeamPlazaPagination from "../agent-team-marketplace/TeamPlazaPagination.vue";
+import PlazaPagination from "./shell/PlazaPagination.vue";
 import { plazaT as t, sharedT, statusLabel } from "./plazaLabels";
-import { PLAZA_PAGE_SIZE, type PlazaController } from "./usePlaza";
+import type { PlazaController } from "./usePlaza";
 
 defineProps<{ plaza: PlazaController }>();
 const emit = defineEmits<{ edit: [item: PlazaSummary]; publish: [] }>();
@@ -96,11 +96,10 @@ function metaText(item: PlazaSummary): string {
         </div>
       </li>
     </ul>
-    <TeamPlazaPagination
+    <PlazaPagination
       :page="plaza.mine.page"
       :total-pages="plaza.mine.totalPages"
       :total="plaza.mine.total"
-      :page-size="PLAZA_PAGE_SIZE"
       :loading="plaza.mine.loading"
       @change="plaza.loadMine"
     />

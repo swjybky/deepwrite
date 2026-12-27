@@ -7,10 +7,10 @@ import type {
 import AppIcon from "../../components/AppIcon.vue";
 import PopupSelect from "../../components/PopupSelect.vue";
 import type { PopupSelectValue } from "../../types/popupSelect";
-import TeamPlazaPagination from "../agent-team-marketplace/TeamPlazaPagination.vue";
+import PlazaPagination from "./shell/PlazaPagination.vue";
 import PlazaTags from "./PlazaTags.vue";
 import { plazaT as t, plazaTypeOptions, sharedT } from "./plazaLabels";
-import { PLAZA_PAGE_SIZE, type PlazaController } from "./usePlaza";
+import type { PlazaController } from "./usePlaza";
 
 const props = defineProps<{ plaza: PlazaController }>();
 const isExperience = props.plaza.contentType === "experience";
@@ -143,11 +143,10 @@ function setQuery(event: Event): void {
         </div>
       </article>
     </div>
-    <TeamPlazaPagination
+    <PlazaPagination
       :page="plaza.browse.page"
       :total-pages="plaza.browse.totalPages"
       :total="plaza.browse.total"
-      :page-size="PLAZA_PAGE_SIZE"
       :loading="plaza.browse.loading"
       @change="plaza.loadBrowse"
     />

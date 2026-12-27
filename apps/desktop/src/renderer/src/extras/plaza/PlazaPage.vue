@@ -82,7 +82,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="team-plaza-page" :aria-label="title">
+  <section class="team-plaza-page" data-plaza-scroll :aria-label="title">
     <header class="page-header">
       <div>
         <span class="eyebrow">{{ sharedT("eyebrow") }}</span>
