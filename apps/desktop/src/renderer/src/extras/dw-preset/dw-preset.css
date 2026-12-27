@@ -38,6 +38,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  padding: 24px max(24px, calc((100% - 1440px) / 2));
   background: var(--surface-main);
   color: var(--text-primary);
   outline: 0;
@@ -371,6 +372,34 @@
   padding: 8px 0;
 }
 
+/* ---------- Page header, workbench frame ---------- */
+.dw-preset-page .dw-page-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.dw-preset-page .dw-page-head h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1.57143rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dw-preset-page .dw-workbench {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--theme-line-soft);
+  border-radius: 12px;
+}
+
 /* ---------- Top bar ---------- */
 .dw-preset-page .dw-topbar {
   display: flex;
@@ -382,15 +411,15 @@
   border-bottom: 1px solid var(--theme-line-soft);
 }
 /* The main sidebar's expand button floats over the top-left corner. */
-.long-book-analysis-expand-sidebar + .dw-preset-page .dw-topbar {
-  padding-inline-start: 54px;
+.long-book-analysis-expand-sidebar + .dw-preset-page .dw-page-head {
+  padding-inline-start: 42px;
 }
 .long-book-analysis-main-view
   > .long-book-analysis-expand-sidebar:has(+ .dw-preset-page) {
   position: absolute;
   z-index: 5;
-  top: 10px;
-  left: 12px;
+  top: 24px;
+  left: max(24px, calc((100% - 1440px) / 2));
   border: 1px solid var(--theme-line-soft);
   background: var(--surface-raised);
 }
@@ -404,7 +433,7 @@
   gap: 8px;
   min-width: 0;
 }
-.dw-preset-page .dw-topbar-title h1 {
+.dw-preset-page .dw-topbar-title h2 {
   min-width: 0;
   margin: 0;
   overflow: hidden;

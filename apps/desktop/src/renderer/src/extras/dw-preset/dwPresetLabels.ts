@@ -4,6 +4,7 @@ import { uiMessage } from "../../ui-feedback";
 export const dwPresetT = registerFeatureMessages("dwPreset", {
   "zh-CN": {
     title: "DW 预设工作台",
+    pageTitle: "DW 预设",
     description:
       "编写掌世者、可搭配的部件和搭配方案。预设保存在工作目录的 presets 文件夹里。",
     importJson: "导入 JSON",
@@ -30,7 +31,6 @@ export const dwPresetT = registerFeatureMessages("dwPreset", {
     unsaved: "有未保存的修改",
     allSaved: "所有修改已保存",
     discardChanges: "放弃修改",
-    newShort: "新建",
     moreActions: "更多操作",
     presetMeta: "掌世者 {persona} · {groups} 个部件组 · {modes} 种搭配",
     libraryItemMeta: "{persona} · v{version} · {modes} 种搭配",
@@ -258,6 +258,7 @@ export const dwPresetT = registerFeatureMessages("dwPreset", {
   },
   "en-US": {
     title: "DW Preset Workbench",
+    pageTitle: "DW Presets",
     description:
       "Write personas, mix-and-match parts and modes. Presets live in the presets folder of your workspace.",
     importJson: "Import JSON",
@@ -285,7 +286,6 @@ export const dwPresetT = registerFeatureMessages("dwPreset", {
     unsaved: "Unsaved changes",
     allSaved: "All changes saved",
     discardChanges: "Discard changes",
-    newShort: "New",
     moreActions: "More actions",
     presetMeta: "Persona {persona} · {groups} part groups · {modes} modes",
     libraryItemMeta: "{persona} · v{version} · {modes} modes",
