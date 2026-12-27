@@ -9,7 +9,6 @@ import type {
   ModelSettings
 } from "@deepwrite/contracts";
 import AppIcon from "./AppIcon.vue";
-import ModelAnnouncementNotice from "./ModelAnnouncementNotice.vue";
 import ModelTestStatusNote from "./ModelTestStatusNote.vue";
 import { freeModelStatus, isFreeModelAvailable } from "./freeModelPresentation";
 import { toModelInput } from "./modelSettingsDraft";
@@ -31,7 +30,6 @@ const props = withDefaults(
     saving: boolean;
     testingModelId: string | null;
     modelTestStates?: Readonly<Record<string, ModelTestStateEntry>>;
-    modelAlertMessages: readonly string[];
   }>(),
   {
     modelTestStates: () => ({})
@@ -43,7 +41,6 @@ const emit = defineEmits<{
   setModelEnabled: [payload: { modelId: string; enabled: boolean }];
   test: [model: ModelConfigInput];
   cancelTest: [modelId: string];
-  openOfficialModels: [];
 }>();
 
 const currentModels = computed(() => props.settings?.deepwriteFreeModels ?? []);
@@ -86,33 +83,7 @@ function isModelCancelling(id: string): boolean {
 </script>
 
 <template>
-  <section class="free-models-panel" aria-labelledby="free-models-title">
-    <header class="free-models-header">
-      <div>
-        <span class="free-models-kicker">
-          <AppIcon name="model" :size="15" />
-          {{ t("deepWriteFreeModels") }}
-        </span>
-        <h2 id="free-models-title">
-          {{ t("freeModels") }}
-        </h2>
-        <ModelAnnouncementNotice
-          class="free-models-notice"
-          :messages="modelAlertMessages"
-          @open-official-models="emit('openOfficialModels')"
-        />
-      </div>
-      <button
-        class="free-models-refresh"
-        type="button"
-        :disabled="refreshing || saving"
-        @click="emit('refresh')"
-      >
-        <AppIcon name="history" :size="15" />
-        {{ refreshing ? t("refreshing") : t("refreshList") }}
-      </button>
-    </header>
-
+  <section class="free-models-panel" :aria-label="t('freeModels')">
     <p v-if="settings?.deepwriteFreeMessage" class="free-models-message">
       {{ settings.deepwriteFreeMessage }}
     </p>
@@ -121,20 +92,21 @@ function isModelCancelling(id: string): boolean {
       {{ t("fetchingFreeModels") }}
     </div>
     <template v-else>
-      <section class="free-models-group" aria-labelledby="current-free-models">
+      <section class="free-models-group" :aria-label="t('availableModels')">
         <header>
-          <div>
-            <span>{{ t("currentCatalog") }}</span>
-            <div class="free-models-heading">
-              <h3 id="current-free-models">{{ t("availableModels") }}</h3>
-              <p class="free-models-usage">{{ t("usageHint") }}</p>
-            </div>
-          </div>
-          <span>{{
-            t("modelsMessage", {
-              arg0: currentModels.length ?? ""
-            })
-          }}</span>
+          <p class="free-models-summary">
+            {{ t("modelsMessage", { arg0: currentModels.length }) }} ·
+            {{ t("usageHint") }}
+          </p>
+          <button
+            class="free-models-refresh"
+            type="button"
+            :disabled="refreshing || saving"
+            @click="emit('refresh')"
+          >
+            <AppIcon name="history" :size="15" />
+            {{ refreshing ? t("refreshing") : t("refreshList") }}
+          </button>
         </header>
 
         <div v-if="currentModels.length" class="free-models-list">
@@ -151,14 +123,13 @@ function isModelCancelling(id: string): boolean {
               <div class="free-model-title-row">
                 <strong>{{ model.label }}</strong>
                 <span
+                  v-if="!isFreeModelAvailable(model)"
                   class="free-model-status"
-                  :class="{ 'is-available': isFreeModelAvailable(model) }"
                 >
                   {{ freeModelStatus(model) }}
                 </span>
               </div>
               <small>{{ model.provider }} · {{ model.modelId }}</small>
-              <small>{{ model.api }} · {{ model.id }}</small>
               <ModelTestStatusNote
                 :entry="modelTestEntry(model.id)"
                 :current-signature="modelTestConfigSignature(model)"
@@ -233,12 +204,7 @@ function isModelCancelling(id: string): boolean {
         aria-labelledby="deprecated-free-models"
       >
         <header>
-          <div>
-            <span>{{ t("history") }}</span>
-            <h3 id="deprecated-free-models">
-              {{ t("retiredModels") }}
-            </h3>
-          </div>
+          <h3 id="deprecated-free-models">{{ t("retiredModels") }}</h3>
           <span>{{
             t("modelsMessage", {
               arg0: deprecatedModels.length ?? ""
@@ -257,12 +223,8 @@ function isModelCancelling(id: string): boolean {
             <div class="free-model-details">
               <div class="free-model-title-row">
                 <strong>{{ model.label }}</strong>
-                <span class="free-model-status is-deprecated">{{
-                  t("retired")
-                }}</span>
               </div>
               <small>{{ model.provider }} · {{ model.modelId }}</small>
-              <small>{{ model.api }} · {{ model.id }}</small>
             </div>
             <label
               class="free-model-toggle"

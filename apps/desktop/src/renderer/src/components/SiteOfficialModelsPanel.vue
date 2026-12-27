@@ -111,9 +111,6 @@ const tokenConfigured = computed(
     configuredModels.value.some((model) => model.hasApiKey) ||
     Boolean(agentSetup.state.value?.hasSiteApiKey)
 );
-const enabledModelCount = computed(
-  () => configuredModels.value.filter((model) => model.enabled !== false).length
-);
 
 const searchStatus = useWebSearchStatusStore();
 const tts = useVoiceTtsState();
@@ -287,52 +284,10 @@ function quotaSummary(): string {
 </script>
 
 <template>
-  <section class="site-models-panel" aria-labelledby="site-models-title">
-    <header class="site-models-header">
-      <div>
-        <span class="site-models-kicker">
-          <AppIcon name="model" :size="15" />
-          {{ t("deepWriteOfficialSite") }}
-        </span>
-        <h2 id="site-models-title">
-          {{ t("officialSiteModelsAndKey") }}
-        </h2>
-        <p>
-          {{ t("connectToTheDeepWriteApiGatewayUsingAModelKey") }}
-        </p>
-      </div>
-      <div class="site-models-header-actions">
-        <a
-          class="site-shop-button"
-          href="https://wzyp.cn/shop/1JTX3G85"
-          target="_blank"
-          rel="noopener noreferrer"
-          :title="t('openSiteStoreInBrowser')"
-        >
-          <AppIcon name="globe" :size="15" />
-          {{ t("siteStore") }}
-        </a>
-        <button
-          class="site-models-refresh"
-          type="button"
-          :disabled="controlsBusy"
-          @click="handleRefreshAll"
-        >
-          <AppIcon name="history" :size="15" />
-          {{ combinedRefreshing ? t("refreshing") : t("refreshPage") }}
-        </button>
-      </div>
-    </header>
-
-    <SiteOfficialTokenCard
-      :configured="tokenConfigured"
-      :enabled-model-count="enabledModelCount"
-      :busy="controlsBusy"
-      :saving="saving"
-      @save-token="emit('saveToken', $event)"
-      @clear-token="emit('clearToken')"
-    />
-
+  <section
+    class="site-models-panel"
+    :aria-label="t('officialSiteModelsAndKey')"
+  >
     <div
       class="site-official-tabs"
       role="tablist"
@@ -394,6 +349,34 @@ function quotaSummary(): string {
         <span>{{ t("mcpTab") }}</span>
       </button>
     </div>
+
+    <SiteOfficialTokenCard
+      :configured="tokenConfigured"
+      :busy="controlsBusy"
+      :saving="saving"
+      @save-token="emit('saveToken', $event)"
+      @clear-token="emit('clearToken')"
+    >
+      <a
+        class="site-shop-button"
+        href="https://wzyp.cn/shop/1JTX3G85"
+        target="_blank"
+        rel="noopener noreferrer"
+        :title="t('openSiteStoreInBrowser')"
+      >
+        <AppIcon name="globe" :size="15" />
+        {{ t("siteStore") }}
+      </a>
+      <button
+        class="site-models-refresh"
+        type="button"
+        :disabled="controlsBusy"
+        @click="handleRefreshAll"
+      >
+        <AppIcon name="history" :size="15" />
+        {{ combinedRefreshing ? t("refreshing") : t("refreshPage") }}
+      </button>
+    </SiteOfficialTokenCard>
 
     <div
       v-if="activeTab === 'models'"
@@ -494,10 +477,7 @@ function quotaSummary(): string {
           }}</span>
           <div class="site-model-details">
             <div class="site-model-title-row">
-              <span class="site-model-name">
-                <strong :title="model.label">{{ model.label }}</strong>
-                <span class="site-model-available">{{ t("available") }}</span>
-              </span>
+              <strong :title="model.label">{{ model.label }}</strong>
               <span
                 v-if="model.description?.trim()"
                 class="site-model-description"

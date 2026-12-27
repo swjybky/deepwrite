@@ -61,7 +61,6 @@ function hostTone(host: OfficialAgentHost): "online" | "busy" | "offline" {
   <section class="agent-hosts-card" aria-labelledby="agent-hosts-title">
     <header class="agent-hosts-header">
       <div>
-        <span class="agent-hosts-kicker">{{ t("hostsKicker") }}</span>
         <h3 id="agent-hosts-title">{{ t("hostsTitle") }}</h3>
         <p>{{ t("hostsDescription") }}</p>
       </div>
@@ -205,11 +204,6 @@ function hostTone(host: OfficialAgentHost): "online" | "busy" | "offline" {
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 1.6;
-}
-
-.agent-hosts-kicker {
-  color: var(--text-tertiary);
-  font-size: 11px;
 }
 
 .agent-host-warning {

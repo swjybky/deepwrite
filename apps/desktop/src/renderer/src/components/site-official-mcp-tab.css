@@ -24,7 +24,6 @@
   display: grid;
   gap: 4px;
 }
-.mcp-kicker,
 .mcp-metrics span,
 .mcp-fields dt,
 .mcp-log time {

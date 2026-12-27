@@ -161,11 +161,11 @@
   margin-bottom: 28px;
 }
 
-.model-settings-title:has(+ .custom-models-notice) {
+.model-settings-title:has(+ .model-settings-notice) {
   margin-bottom: 10px;
 }
 
-.model-settings-title + .custom-models-notice {
+.model-settings-title + .model-settings-notice {
   margin-bottom: 22px;
   font-size: 0.857143rem;
   line-height: 1.5;

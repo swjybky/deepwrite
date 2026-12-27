@@ -330,10 +330,6 @@ export function useModelUsagePanel(
     return MODULE_META[module].label;
   }
 
-  function moduleDetail(module: ModelUsageModule): string {
-    return MODULE_META[module].detail;
-  }
-
   function modulePercentage(value: number): string {
     return `${Math.max(4, Math.round((value / maxModuleTokens.value) * 100))}%`;
   }
@@ -406,7 +402,6 @@ export function useModelUsagePanel(
     formatTrendBucket,
     formatDateTime,
     moduleLabel,
-    moduleDetail,
     modulePercentage,
     modelStatusLabel,
     modelProviderLabel,

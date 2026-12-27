@@ -5,10 +5,7 @@ export default {
   addAModelKeyToViewQuotaProgress: "Add a model key to view quota progress.",
   theCurrentKeyHasUnlimitedQuota: "The current key has unlimited quota.",
   valueOfQuotaUsed: "{arg0}% of quota used",
-  deepWriteOfficialSite: "DeepWrite official site",
   officialSiteModelsAndKey: "Official site",
-  connectToTheDeepWriteApiGatewayUsingAModelKey:
-    "Use one key for all authorized official site services.",
   officialSiteTablist: "Official site sections",
   modelsTab: "Models",
   agentTab: "Agent",
@@ -20,12 +17,6 @@ export default {
   refreshPage: "Refresh page",
   siteKeyAdded: "Site key added",
   addYourSiteKey: "Add your site key",
-  valueModelsEnabledTheKeyIsNeverReturnedTo:
-    "{arg0} models enabled. The key is never returned to the page as plain text.",
-  relatedModelsJoinTheListAfterYouSaveA:
-    "Browse the model catalog directly. Save a key to enable and use models.",
-  configured: "Configured",
-  notConfigured: "Not configured",
   modelKey: "Model key",
   enterOfficialSiteModelKey: "Enter one official site model key per line",
   multipleKeysDescription:
@@ -48,7 +39,6 @@ export default {
   modelsFromTheOfficialSite: "Models from the official site",
   valueModels: "{arg0} models",
   awaitingConfiguration: "No models",
-  available: "Available",
   testing: "Testing…",
   testConnection: "Test connection",
   cancelTest: "Cancel test",

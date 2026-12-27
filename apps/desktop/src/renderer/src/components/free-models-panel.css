@@ -4,37 +4,6 @@
   color: var(--text-primary);
 }
 
-.free-models-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 20px;
-}
-
-.free-models-header h2,
-.free-models-group h3 {
-  margin: 0;
-  font-weight: 650;
-}
-
-.free-models-header h2 {
-  margin-top: 6px;
-  font-size: 22px;
-}
-
-.free-models-header .free-models-notice {
-  max-width: 680px;
-  margin: 8px 0 0;
-}
-
-.free-models-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-tertiary);
-  font-size: 12px;
-}
-
 .free-models-refresh {
   display: inline-flex;
   flex: 0 0 auto;
@@ -85,30 +54,22 @@
   border-bottom: 1px solid var(--theme-line-soft);
 }
 
-.free-models-group > header span {
-  color: var(--text-tertiary);
-  font-size: 11px;
-}
-
 .free-models-group > header > span {
   flex-shrink: 0;
-}
-
-.free-models-heading {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
+  color: var(--text-tertiary);
+  font-size: 12px;
 }
 
 .free-models-group h3 {
-  flex-shrink: 0;
-  margin-top: 3px;
+  margin: 0;
   font-size: 15px;
+  font-weight: 650;
 }
 
-.free-models-usage {
+.free-models-summary {
+  min-width: 0;
   margin: 0;
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -179,15 +140,6 @@
   background: var(--surface-muted);
   color: var(--text-tertiary);
   font-size: 10px;
-}
-
-.free-model-status.is-available {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.free-model-status.is-deprecated {
-  border: 1px solid var(--theme-line-soft);
 }
 
 .free-model-actions {
@@ -277,15 +229,4 @@
   color: var(--text-tertiary);
   text-align: center;
   font-size: 13px;
-}
-
-@media (max-width: 720px) {
-  .free-models-header {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .free-models-refresh {
-    align-self: flex-start;
-  }
 }

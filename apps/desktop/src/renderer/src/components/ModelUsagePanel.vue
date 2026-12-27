@@ -7,7 +7,6 @@ import type {
   ModelUsageQueryInput
 } from "@deepwrite/contracts";
 import AppIcon from "./AppIcon.vue";
-import ModelAnnouncementNotice from "./ModelAnnouncementNotice.vue";
 import { useModelUsagePanel } from "../composables/useModelUsagePanel";
 import { useProgressiveList } from "../composables/useProgressiveList";
 
@@ -19,11 +18,9 @@ const t = registerFeatureMessages("components.modelUsagePanel", {
 const props = defineProps<{
   dashboard: ModelUsageDashboard | null;
   loading: boolean;
-  modelAlertMessages: readonly string[];
 }>();
 const emit = defineEmits<{
   query: [input: ModelUsageQueryInput];
-  openOfficialModels: [];
 }>();
 const {
   isEmpty,
@@ -51,7 +48,6 @@ const {
   formatTrendBucket,
   formatDateTime,
   moduleLabel,
-  moduleDetail,
   modulePercentage,
   modelStatusLabel,
   modelProviderLabel,
@@ -79,42 +75,8 @@ const {
 </script>
 
 <template>
-  <section class="model-usage-panel" aria-labelledby="model-usage-title">
-    <header class="usage-header">
-      <div class="usage-heading">
-        <span class="usage-kicker"
-          ><AppIcon name="ledger" :size="15" />
-          {{ t("localUsageLedger") }}</span
-        >
-        <h2 id="model-usage-title">
-          {{ t("modelUsage") }}
-        </h2>
-        <ModelAnnouncementNotice
-          class="usage-notice"
-          :messages="modelAlertMessages"
-          @open-official-models="emit('openOfficialModels')"
-        />
-      </div>
-      <button
-        type="button"
-        class="usage-refresh"
-        :disabled="loading"
-        :aria-busy="loading"
-        :aria-label="loading ? t('refreshingUsage') : t('refreshUsage')"
-        @click="refresh"
-      >
-        <AppIcon
-          name="history"
-          :size="15"
-          class="usage-refresh-icon"
-          :class="{ 'is-loading': loading }"
-        />
-        {{ t("refresh") }}
-      </button>
-    </header>
-
+  <section class="model-usage-panel" :aria-label="t('modelUsage')">
     <div class="usage-toolbar" role="toolbar" :aria-label="t('usageDateRange')">
-      <span>{{ t("dateRange") }}</span>
       <div
         class="usage-range-options"
         role="group"
@@ -139,6 +101,22 @@ const {
           })
         }}
       </span>
+      <button
+        type="button"
+        class="usage-refresh"
+        :disabled="loading"
+        :aria-busy="loading"
+        :aria-label="loading ? t('refreshingUsage') : t('refreshUsage')"
+        @click="refresh"
+      >
+        <AppIcon
+          name="history"
+          :size="15"
+          class="usage-refresh-icon"
+          :class="{ 'is-loading': loading }"
+        />
+        {{ t("refresh") }}
+      </button>
     </div>
 
     <div
@@ -148,9 +126,6 @@ const {
     >
       <span class="usage-spinner" aria-hidden="true" />
       <strong>{{ t("readingLocalUsage") }}</strong>
-      <p>
-        {{ t("summarizingModelAndModuleUsage") }}
-      </p>
     </div>
 
     <div v-else-if="!dashboard" class="usage-state">
@@ -184,12 +159,10 @@ const {
         <article class="usage-summary-card">
           <span>{{ t("inputTokens") }}</span>
           <strong>{{ formatTokens(dashboard.totals.inputTokens) }}</strong>
-          <small>{{ t("contextSentToTheModel") }}</small>
         </article>
         <article class="usage-summary-card">
           <span>{{ t("outputTokens") }}</span>
           <strong>{{ formatTokens(dashboard.totals.outputTokens) }}</strong>
-          <small>{{ t("contentGeneratedByTheModel") }}</small>
         </article>
         <article class="usage-summary-card">
           <span>{{ t("cacheTokens") }}</span>
@@ -213,17 +186,13 @@ const {
         aria-labelledby="usage-trend-title"
       >
         <header class="usage-card-header">
-          <div>
-            <span>{{ t("trend") }}</span>
-            <h3 id="usage-trend-title">
-              {{
-                t("totalTokensMessage", {
-                  arg0: rangeLabel ?? ""
-                })
-              }}
-            </h3>
-          </div>
-          <strong>{{ formatTokens(dashboard.totals.totalTokens) }}</strong>
+          <h3 id="usage-trend-title">
+            {{
+              t("totalTokensMessage", {
+                arg0: rangeLabel ?? ""
+              })
+            }}
+          </h3>
         </header>
         <div v-if="trendChartPoints.length" class="usage-trend-chart">
           <svg
@@ -283,13 +252,9 @@ const {
           aria-labelledby="usage-module-title"
         >
           <header class="usage-card-header">
-            <div>
-              <span>{{ t("module") }}</span>
-              <h3 id="usage-module-title">
-                {{ t("usageByModule") }}
-              </h3>
-            </div>
-            <AppIcon name="sparkles" :size="17" />
+            <h3 id="usage-module-title">
+              {{ t("usageByModule") }}
+            </h3>
           </header>
           <div v-if="moduleRows.length" class="usage-module-list">
             <div
@@ -299,7 +264,6 @@ const {
             >
               <div class="usage-module-name">
                 <strong>{{ moduleLabel(item.module) }}</strong>
-                <small>{{ moduleDetail(item.module) }}</small>
               </div>
               <div class="usage-module-value">
                 <strong>{{ formatTokens(item.totals.totalTokens) }}</strong>
@@ -326,12 +290,9 @@ const {
           aria-labelledby="usage-model-title"
         >
           <header class="usage-card-header usage-model-card-header">
-            <div>
-              <span>{{ t("model") }}</span>
-              <h3 id="usage-model-title">
-                {{ t("modelStatus") }}
-              </h3>
-            </div>
+            <h3 id="usage-model-title">
+              {{ t("modelStatus") }}
+            </h3>
             <div class="usage-model-window-bar">
               <span class="usage-model-window-label">{{
                 t("historicalDisplayWindow")
@@ -535,12 +496,9 @@ const {
         aria-labelledby="usage-recent-title"
       >
         <header class="usage-card-header">
-          <div>
-            <span>{{ t("callDetails") }}</span>
-            <h3 id="usage-recent-title">
-              {{ t("recentCalls") }}
-            </h3>
-          </div>
+          <h3 id="usage-recent-title">
+            {{ t("recentCalls") }}
+          </h3>
           <small>{{
             hasMoreRecentCalls
               ? t("showingPartialEntriesUpToRetainedLocallyMessage", {

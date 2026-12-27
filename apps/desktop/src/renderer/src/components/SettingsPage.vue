@@ -211,10 +211,14 @@ const activeLabel = computed(() => {
   return t("general");
 });
 
-const hasModelTabs = computed(
-  () =>
-    activeCategory.value === "custom-models" ||
-    activeCategory.value === "external-providers"
+const showsModelNotice = computed(() =>
+  [
+    "usage",
+    "free-models",
+    "custom-models",
+    "external-providers",
+    "site-official-models"
+  ].includes(activeCategory.value)
 );
 function openToolSettings(service: SiteToolService) {
   selectCategory(
@@ -297,14 +301,14 @@ watch(
         <h1
           v-if="activeCategory !== 'virtual-directory'"
           class="settings-title"
-          :class="{ 'model-settings-title': hasModelTabs }"
+          :class="{ 'model-settings-title': showsModelNotice }"
         >
           {{ activeLabel }}
         </h1>
 
         <ModelAnnouncementNotice
-          v-if="hasModelTabs"
-          class="custom-models-notice"
+          v-if="showsModelNotice"
+          class="model-settings-notice"
           :messages="modelAlertMessages"
           @open-official-models="openOfficialModels"
         />
@@ -355,9 +359,7 @@ watch(
           v-else-if="activeCategory === 'usage'"
           :dashboard="modelUsageDashboard"
           :loading="modelUsageLoading"
-          :model-alert-messages="modelAlertMessages"
           @query="emit('loadModelUsage', $event)"
-          @open-official-models="openOfficialModels"
         />
 
         <FreeModelsPanel
@@ -367,9 +369,7 @@ watch(
           :saving="freeModelsSaving"
           :testing-model-id="testingModelId"
           :model-test-states="modelTestStates ?? {}"
-          :model-alert-messages="modelAlertMessages"
           @refresh="emit('refreshFreeModels')"
-          @open-official-models="openOfficialModels"
           @test="emit('testModel', $event)"
           @cancel-test="emit('cancelTestModel', $event)"
           @set-model-enabled="

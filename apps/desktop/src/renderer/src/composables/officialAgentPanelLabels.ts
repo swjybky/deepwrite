@@ -8,7 +8,6 @@ export const officialAgentPanelT = registerFeatureMessages(
       needKeyTitle: "请先配置官方小站密钥",
       needKeyDescription:
         "在上方添加一把官方小站 API Key 后，即可同时使用「模型」与「智能体」全部能力，无需重复配置第二把密钥。",
-      walletKicker: "多主机共用美元总账",
       walletTitle: "智能体美元余额",
       walletStatusActive: "正常",
       walletStatusFrozen: "已冻结",
@@ -46,7 +45,6 @@ export const officialAgentPanelT = registerFeatureMessages(
       transferSucceeded: "已成功转入 {usd} 智能体额度（扣除模型余额 {cny}）。",
       transferFailed: "单向转额失败：{reason}",
       transferInvalidAmount: "请输入有效且在允许范围内的转出金额。",
-      hostsKicker: "多主机服务节点",
       hostsTitle: "选择云端智能体节点",
       hostsDescription:
         "不同节点的云端项目缓存与会话上下文相互独立。系统会记住你上次选择的节点，重启后自动恢复。",
@@ -131,7 +129,6 @@ export const officialAgentPanelT = registerFeatureMessages(
       needKeyTitle: "Add your Official Site API key first",
       needKeyDescription:
         "Save one Official Site API key above to unlock both Models and cloud Agent hosts—no second key required.",
-      walletKicker: "Shared multi-host USD wallet",
       walletTitle: "Agent USD balance",
       walletStatusActive: "Active",
       walletStatusFrozen: "Frozen",
@@ -174,7 +171,6 @@ export const officialAgentPanelT = registerFeatureMessages(
         "Credited {usd} to Agent balance (deducted {cny} from Model balance).",
       transferFailed: "Transfer failed: {reason}",
       transferInvalidAmount: "Enter a valid amount within the allowed range.",
-      hostsKicker: "Multi-host cloud nodes",
       hostsTitle: "Select cloud Agent node",
       hostsDescription:
         "Each node stores its own synced project cache and session context. Your last choice is remembered across restarts.",

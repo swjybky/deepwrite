@@ -136,7 +136,6 @@ watch(
       <section class="agent-wallet-card" aria-labelledby="agent-wallet-title">
         <div class="agent-wallet-top">
           <div>
-            <span class="agent-wallet-kicker">{{ t("walletKicker") }}</span>
             <h3 id="agent-wallet-title">{{ t("walletTitle") }}</h3>
           </div>
           <span
@@ -393,13 +392,8 @@ watch(
   gap: 12px;
 }
 
-.agent-wallet-kicker {
-  color: var(--text-tertiary);
-  font-size: 11px;
-}
-
 .agent-wallet-top h3 {
-  margin: 4px 0 0;
+  margin: 0;
   font-size: 16px;
   font-weight: 650;
 }

@@ -12,7 +12,6 @@ const t = createScopedTranslator("components.siteOfficialModelsPanel");
 const batchT = createScopedTranslator("workspace.siteOfficialQuotaMerge");
 defineProps<{
   configured: boolean;
-  enabledModelCount: number;
   busy: boolean;
   saving: boolean;
 }>();
@@ -53,23 +52,32 @@ function submitToken(): void {
       <span class="site-token-icon">
         <AppIcon name="model" :size="20" />
       </span>
-      <div>
-        <strong>{{
-          configured ? t("siteKeyAdded") : t("addYourSiteKey")
-        }}</strong>
-        <small>
-          {{
-            configured
-              ? t("valueModelsEnabledTheKeyIsNeverReturnedTo", {
-                  arg0: enabledModelCount
-                })
-              : t("relatedModelsJoinTheListAfterYouSaveA")
-          }}
-        </small>
+      <strong>{{
+        configured ? t("siteKeyAdded") : t("addYourSiteKey")
+      }}</strong>
+      <div class="site-token-actions">
+        <slot />
+        <template v-if="!editorOpen">
+          <button
+            class="is-primary"
+            type="button"
+            :disabled="busy"
+            @click="openEditor"
+          >
+            <AppIcon name="plus" :size="15" />
+            {{ configured ? t("replaceKey") : t("addKey") }}
+          </button>
+          <button
+            v-if="configured"
+            class="is-remove"
+            type="button"
+            :disabled="busy"
+            @click="emit('clearToken')"
+          >
+            {{ t("removeKey") }}
+          </button>
+        </template>
       </div>
-      <span class="site-token-badge">
-        {{ configured ? t("configured") : t("notConfigured") }}
-      </span>
     </div>
     <form
       v-if="editorOpen"
@@ -101,26 +109,6 @@ function submitToken(): void {
         </button>
       </div>
     </form>
-    <div v-else class="site-token-actions">
-      <button
-        class="is-primary"
-        type="button"
-        :disabled="busy"
-        @click="openEditor"
-      >
-        <AppIcon name="plus" :size="15" />
-        {{ configured ? t("replaceKey") : t("addKey") }}
-      </button>
-      <button
-        v-if="configured"
-        class="is-remove"
-        type="button"
-        :disabled="busy"
-        @click="emit('clearToken')"
-      >
-        {{ t("removeKey") }}
-      </button>
-    </div>
   </section>
 </template>
 

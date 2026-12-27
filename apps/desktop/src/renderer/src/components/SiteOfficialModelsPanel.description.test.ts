@@ -56,12 +56,10 @@ describe("site model descriptions", () => {
       ).toContain("disabled");
     }
   });
-  it("renders description text after the availability badge and escapes HTML", async () => {
+  it("renders description text after the model name and escapes HTML", async () => {
     const html = await renderPanel("适合写作 <script>unsafe</script>");
     const descriptionIndex = html.indexOf('class="site-model-description"');
-    expect(descriptionIndex).toBeGreaterThan(
-      html.indexOf('class="site-model-available"')
-    );
+    expect(descriptionIndex).toBeGreaterThan(html.indexOf("Writer"));
     expect(html).toContain("适合写作 &lt;script&gt;unsafe&lt;/script&gt;");
     expect(html).not.toContain("<script>unsafe</script>");
   });

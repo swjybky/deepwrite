@@ -8,7 +8,6 @@ export const mysteryLabels = registerFeatureMessages("features.mysteryLabels", {
   "zh-CN": {
     murderMystery: "剧本杀",
     mysteryWriting: "剧本杀创作",
-    mysteryWorkspace: "剧本杀创作空间",
     mysteryTypeDescription: "真相与统筹、角色与选角、分幕人物本、线索与DM手册",
     enterMysteryTitle: "请输入剧本杀名称",
     mysteryGenre: "剧本杀题材",
@@ -42,7 +41,6 @@ export const mysteryLabels = registerFeatureMessages("features.mysteryLabels", {
   "en-US": {
     murderMystery: "Murder mystery",
     mysteryWriting: "Murder mystery writing",
-    mysteryWorkspace: "Murder mystery workspace",
     mysteryTypeDescription:
       "Truth, roles & casting, R x A act scripts, clues & DM manual",
     enterMysteryTitle: "Enter a murder mystery title",

@@ -19,7 +19,6 @@ export const academicTreeT = registerFeatureMessages("academicTree", {
     academicShortcut2: "结合研究底座梳理当前论证框架阶段",
     academicShortcut3: "按写作指引与文献证据卡起草或审校当前小节",
     academicWritingModule: "学术写作",
-    academicWritingModuleDesc: "学术作品创作与学术团队协作",
     academicContext: "项目指令 (AGENTS.md)",
     zoneFoundation: "研究底座",
     zoneFramework: "论证框架",
@@ -83,7 +82,6 @@ export const academicTreeT = registerFeatureMessages("academicTree", {
     academicShortcut3:
       "Draft or review the active section using its brief and reference cards",
     academicWritingModule: "Academic Writing",
-    academicWritingModuleDesc: "Academic workspace and specialist team runs",
     academicContext: "Project Instructions (AGENTS.md)",
     zoneFoundation: "Foundation",
     zoneFramework: "Argument Framework",

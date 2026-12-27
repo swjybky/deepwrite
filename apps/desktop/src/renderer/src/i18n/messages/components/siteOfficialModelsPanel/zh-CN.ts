@@ -5,10 +5,7 @@ export default {
   addAModelKeyToViewQuotaProgress: "添加模型密钥后即可查看额度进度。",
   theCurrentKeyHasUnlimitedQuota: "当前密钥为无限额度。",
   valueOfQuotaUsed: "额度已使用 {arg0}%",
-  deepWriteOfficialSite: "DeepWrite 官方小站",
   officialSiteModelsAndKey: "官方小站",
-  connectToTheDeepWriteApiGatewayUsingAModelKey:
-    "配置一次密钥，即可使用已授权的官方小站服务。",
   officialSiteTablist: "官方小站功能切换",
   modelsTab: "模型",
   agentTab: "智能体",
@@ -20,12 +17,6 @@ export default {
   refreshPage: "刷新页面",
   siteKeyAdded: "官方小站密钥已添加",
   addYourSiteKey: "添加你的官方小站密钥",
-  valueModelsEnabledTheKeyIsNeverReturnedTo:
-    "已启用 {arg0} 个模型，密钥明文不会回传到页面。",
-  relatedModelsJoinTheListAfterYouSaveA:
-    "可直接浏览模型目录；保存密钥后即可启用和使用模型。",
-  configured: "已配置",
-  notConfigured: "未配置",
   modelKey: "模型密钥",
   enterOfficialSiteModelKey: "每行填写一个官方小站模型密钥",
   multipleKeysDescription:
@@ -48,7 +39,6 @@ export default {
   modelsFromTheOfficialSite: "官方小站提供模型",
   valueModels: "{arg0} 个模型",
   awaitingConfiguration: "暂无模型",
-  available: "可用",
   testing: "测试中…",
   testConnection: "测试联通",
   cancelTest: "取消测试",

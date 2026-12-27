@@ -1,12 +1,10 @@
 export default {
-  deepWriteFreeModels: "DeepWrite free models",
   freeModels: "Free models",
   usageHint:
     "Free models are for writing books and chatting only. In More Features, only Chat supports free models.",
   refreshing: "Refreshing…",
   refreshList: "Refresh list",
   fetchingFreeModels: "Fetching free models…",
-  currentCatalog: "Current catalog",
   availableModels: "Available models",
   models: " models",
   testValueConnection: "Test {arg0} connection",
@@ -19,9 +17,7 @@ export default {
   disable: "Disable",
   enable: "Enable",
   noFreeModelsAvailableToConfigure: "No free models available to configure.",
-  history: "History",
   retiredModels: "Retired models",
-  retired: "Retired",
   retiredModelsCannotBeEnabled: "Retired models cannot be enabled",
   valueIsRetired: "{arg0} is retired",
   modelsMessage: "Models: {arg0}"

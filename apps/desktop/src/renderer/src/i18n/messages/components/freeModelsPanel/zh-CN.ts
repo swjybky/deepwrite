@@ -1,12 +1,10 @@
 export default {
-  deepWriteFreeModels: "DeepWrite 免费模型",
   freeModels: "免费模型",
   usageHint:
     "免费模型仅用于写书和聊天。在「更多功能」中，除「聊天」外均不可用。",
   refreshing: "刷新中…",
   refreshList: "刷新列表",
   fetchingFreeModels: "正在拉取免费模型…",
-  currentCatalog: "当前目录",
   availableModels: "可配置模型",
   models: "个模型",
   testValueConnection: "测试 {arg0} 联通情况",
@@ -19,9 +17,7 @@ export default {
   disable: "停用",
   enable: "启用",
   noFreeModelsAvailableToConfigure: "当前没有可配置的免费模型。",
-  history: "历史记录",
   retiredModels: "已废弃模型",
-  retired: "已废弃",
   retiredModelsCannotBeEnabled: "已废弃模型不可启用",
   valueIsRetired: "{arg0} 已废弃",
   modelsMessage: "{arg0} 个模型"

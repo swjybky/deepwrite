@@ -212,7 +212,6 @@ async function copy(read: () => string | Promise<string>) {
     <section class="mcp-card" aria-labelledby="official-mcp-title">
       <div class="mcp-top">
         <div>
-          <span class="mcp-kicker">{{ t("title") }}</span>
           <h3 id="official-mcp-title">
             {{
               sub

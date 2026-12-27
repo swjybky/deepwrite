@@ -3,38 +3,6 @@
   color: var(--text-primary);
 }
 
-.usage-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 20px;
-}
-
-.usage-heading {
-  min-width: 0;
-}
-.usage-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-tertiary);
-  font-size: 0.785714rem;
-  font-weight: 650;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.usage-heading h2 {
-  margin: 4px 0 5px;
-  color: var(--text-primary);
-  font-size: 1.57143rem;
-  font-weight: 650;
-}
-.usage-heading .usage-notice {
-  max-width: 680px;
-  margin: 0;
-}
-
 .usage-refresh,
 .usage-range-option {
   font: inherit;
@@ -84,12 +52,6 @@
   border: 1px solid var(--theme-line-soft);
   border-radius: 11px;
   background: var(--surface-raised);
-}
-.usage-toolbar > span:first-child {
-  padding: 0 4px;
-  color: var(--text-secondary);
-  font-size: 0.821429rem;
-  font-weight: 590;
 }
 .usage-range-options {
   display: flex;
@@ -189,7 +151,6 @@
 .usage-summary-card {
   display: flex;
   flex-direction: column;
-  min-height: 123px;
   padding: 15px 16px;
   border: 1px solid var(--theme-line-soft);
   border-radius: 12px;
@@ -233,31 +194,16 @@
   gap: 12px;
   padding: 15px 16px 12px;
 }
-.usage-card-header > div > span {
-  color: var(--text-tertiary);
-  font-size: 0.75rem;
-  font-weight: 650;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
 .usage-card-header h3 {
-  margin: 3px 0 0;
+  margin: 0;
   color: var(--text-primary);
   font-size: 1rem;
   font-weight: 630;
-}
-.usage-card-header > strong {
-  color: var(--text-primary);
-  font-size: 0.964286rem;
-  font-variant-numeric: tabular-nums;
 }
 .usage-card-header > small {
   color: var(--text-tertiary);
   font-size: 0.75rem;
   text-align: right;
-}
-.usage-card-header > :deep(svg) {
-  color: var(--text-tertiary);
 }
 
 .usage-trend-chart {
@@ -617,14 +563,6 @@
 }
 
 @media (max-width: 620px) {
-  .usage-header {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .usage-header .usage-refresh {
-    align-self: flex-start;
-  }
   .usage-toolbar {
     align-items: flex-start;
     flex-direction: column;
@@ -634,8 +572,5 @@
   }
   .usage-summary-grid {
     grid-template-columns: 1fr;
-  }
-  .usage-summary-card {
-    min-height: 102px;
   }
 }

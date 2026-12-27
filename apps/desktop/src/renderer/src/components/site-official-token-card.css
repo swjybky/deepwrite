@@ -11,24 +11,10 @@
 }
 
 .site-token-status {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-}
-
-.site-token-status > div {
-  display: grid;
-  min-width: 0;
-  gap: 4px;
-}
-
-.site-token-status small {
-  overflow: hidden;
-  color: var(--text-tertiary);
-  font-size: 0.785714rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .site-token-icon {
@@ -40,14 +26,6 @@
   color: var(--text-secondary);
   width: 40px;
   height: 40px;
-}
-
-.site-token-badge {
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 0.714286rem;
 }
 
 .site-token-form {
@@ -88,13 +66,13 @@
 .site-token-actions,
 .site-token-form-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 14px;
 }
 
-.site-token-form-actions {
-  margin-top: 0;
+.site-token-actions {
+  margin-left: auto;
 }
 
 .site-token-actions button,
