@@ -20,7 +20,7 @@
 - `models-session-selector` 创作空间「模型配置」切换当前对话模型，不改写 `models.json` 的 `defaultModelId`。
 - `claude-local` 沿用本机 Claude Code 的已有订阅登录，刷新订阅额度，查看模型并在测试作品中选择。
 - `settings-official-models` 设置 →「官方小站」查看「模型」「智能体」「官方 MCP」三 Tab、共享密钥、多主机节点状态、CNY→USD 单向转额、云端项目缓存与官方 MCP 订阅/远程连接状态（只读核对或连接本地桩验收）。
-- `settings-progressive-lists` 「用量」「图片模型」「Gemini APP」「外部智能体」与「官方 MCP」等长列表按每步 10 条分页展示，超过 10 条时显示柔和文字按钮「加载更多」。
+- `settings-progressive-lists` 「用量」「图片模型」「Gemini APP」「对外操作」与「官方 MCP」等长列表按每步 10 条分页展示，超过 10 条时显示柔和文字按钮「加载更多」。
 - `antigravity-accounts` 设置 →「Antigravity」→「Google 账号」添加独立账号、导入 RT、切换与移除。
 - `antigravity-quota` 检测或重新登录后查看当前账号的额度，刷新失败时保留同一账号的上次读数。
 - `account-login-dialog` 作者菜单「登录」打开账号登录弹窗（只读核对，不输入真实凭据）。

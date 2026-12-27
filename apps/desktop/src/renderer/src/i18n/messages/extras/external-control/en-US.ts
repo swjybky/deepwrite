@@ -1,8 +1,8 @@
 export default {
   other: "Other",
   download: "Download",
-  title: "External agents",
-  keywords: "MCP Claude Codex connect Skill trash",
+  title: "External control",
+  keywords: "MCP External agents connect Skill trash",
   intro:
     "Let agents such as Claude Code and Codex operate DeepWrite on this computer through MCP.",
   connectTitle: "Connect",
@@ -21,7 +21,7 @@ export default {
   httpOnline: "Running · this computer and LAN",
   httpOffline: "Off",
   httpOffHint:
-    "Turn on external agents above to see the HTTP address and access token here.",
+    "Turn on external control above to see the HTTP address and access token here.",
   httpUrl: "This computer",
   httpLan: "LAN",
   httpLanNone: "No local network connection found",

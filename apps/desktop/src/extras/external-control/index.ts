@@ -540,7 +540,7 @@ export function createExternalControl(options: ExternalControlOptions) {
           if (!httpServer)
             throw new ExternalControlError(
               "external.disabled",
-              "请先打开外部智能体开关。"
+              "请先打开对外操作开关。"
             );
           queue = queue.then(() => startHttp(true));
           await queue;

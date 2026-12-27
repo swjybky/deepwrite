@@ -106,11 +106,11 @@ The built-in agent's edits save automatically. One exception: the plot structure
 
 ## When the tools fail
 
-- `external.disabled`: the user has to allow external agents in DeepWrite under Settings → External agents.
+- `external.disabled`: the user has to allow external agents in DeepWrite under Settings → External control.
 - `external.approval_pending`: the user has to answer the connection dialog in DeepWrite, then retry.
 - `external.unauthorized`: the user refused the connection. Do not retry until they say so.
 - `external.app_unavailable`: the user has to open DeepWrite. While DeepWrite installs an update the message says so and the MCP connection then closes; do not retry until the user has reopened DeepWrite.
-- `external.incompatible`: the MCP bridge and DeepWrite are different versions. The user has to copy the connection settings again from Settings → External agents.
+- `external.incompatible`: the MCP bridge and DeepWrite are different versions. The user has to copy the connection settings again from Settings → External control.
 - `external.not_ready`: DeepWrite is starting up or did not answer in time. Retry shortly.
 - `external.not_found`: the id does not exist (anymore). List again for current ids.
 - `external.invalid_input`: the arguments were rejected; the message says which one. Fix it instead of resending.

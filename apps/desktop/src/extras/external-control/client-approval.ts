@@ -80,7 +80,7 @@ export function createClientApproval(options: ClientApprovalOptions) {
       if (refused.has(client.name)) {
         throw new ExternalControlError(
           "external.unauthorized",
-          "用户拒绝了这次连接。请让用户在 DeepWrite 设置里关闭再打开外部智能体开关后重试。"
+          "用户拒绝了这次连接。请让用户在 DeepWrite 设置里关闭再打开对外操作开关后重试。"
         );
       }
       let timer: NodeJS.Timeout | undefined;

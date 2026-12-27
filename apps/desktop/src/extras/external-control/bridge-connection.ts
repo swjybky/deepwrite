@@ -168,7 +168,7 @@ export class AppUpdatingError extends ExternalControlError {
 function disabled(): ExternalControlError {
   return new ExternalControlError(
     "external.disabled",
-    "DeepWrite 未允许外部智能体操作。请让用户到“设置 → 外部智能体”打开“允许外部智能体操作软件”。"
+    "DeepWrite 未允许外部智能体操作。请让用户到“设置 → 对外操作”打开“允许外部智能体操作软件”。"
   );
 }
 
