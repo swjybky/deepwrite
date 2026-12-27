@@ -7,7 +7,7 @@ import {
   type SDKUserMessage
 } from "@anthropic-ai/claude-agent-sdk";
 import { realpath } from "node:fs/promises";
-import { isAbsolute } from "node:path";
+import { dirname, isAbsolute, sep } from "node:path";
 import { PassThrough } from "node:stream";
 import type {
   LocalSdkContext,
@@ -32,6 +32,25 @@ function catalog(supported: ModelInfo[]) {
         .filter((level) => model.supportedEffortLevels?.includes(level))
         .map((id) => ({ id, name: id }))
     }));
+}
+
+/**
+ * Claude Code also reads the rules of every parent folder as project rules.
+ * The author's home folder is usually one of them.
+ */
+function outsideRules(cwd: string) {
+  const patterns: string[] = [];
+  for (let folder = dirname(cwd); ; folder = dirname(folder)) {
+    const root = folder.replaceAll(sep, "/").replace(/\/$/u, "");
+    patterns.push(
+      ...["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"].map(
+        (name) => `${root}/${name}`
+      ),
+      `${root}/.claude/CLAUDE.md`,
+      `${root}/.claude/rules/**`
+    );
+    if (dirname(folder) === folder) return patterns;
+  }
 }
 
 async function readResult(
@@ -147,7 +166,10 @@ async function invoke(
       ...(effort ? { effort } : {}),
       // The book's own `.claude` folder: rules, skills and subagents.
       settingSources: run ? ["project"] : [],
-      settings: { autoMemoryEnabled: false },
+      settings: {
+        autoMemoryEnabled: false,
+        claudeMdExcludes: outsideRules(cwd)
+      },
       settingsDelivery: "initialize",
       plugins: [],
       skills: [...(run?.skills ?? [])],

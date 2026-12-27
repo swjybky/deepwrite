@@ -430,6 +430,7 @@ export async function runCodex(run: LocalSdkRun): Promise<void> {
       model_catalog_json: catalog,
       // Codex lists the book's skills for the model to open when it needs them.
       "skills.include_instructions": run.skills.length > 0,
+      "features.omit_skill_descriptions": false,
       ...(bridge ? codexBridgeConfig(run, serverName, bridge) : {}),
       model: run.model,
       ...(effort ? { model_reasoning_effort: effort } : {})

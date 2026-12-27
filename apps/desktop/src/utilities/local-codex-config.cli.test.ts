@@ -4,7 +4,13 @@
  * cannot notice when Codex drops a role or ignores a tool restriction.
  */
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  writeFile
+} from "node:fs/promises";
 import {
   createServer,
   type IncomingMessage,
@@ -13,12 +19,13 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mcpText } from "./antigravity-mcp";
 import type { LocalSdkContext, LocalSdkRun } from "./local-agent-sdk";
 import { inspectCodex, runCodex } from "./local-codex";
+import { agentProjectFiles } from "./work-mapping-agents";
 
 // The npm launcher is a .cmd file on Windows and cannot be spawned directly.
 const codex =
@@ -31,6 +38,8 @@ const codex =
 
 type OutputItem = Record<string, unknown>;
 interface ModelTurn {
+  /** The whole request, as the model sees it. */
+  request: string;
   /** Marker from the member prompt, or "main". */
   agent: string;
   /** Results of this thread's earlier tool calls, oldest first. */
@@ -89,6 +98,7 @@ async function serveModel(script: Script, fail: (error: unknown) => void) {
         `Codex cannot follow the script: ${unusable ?? results.at(-1)}`
       );
     const item = await script({
+      request: JSON.stringify(input),
       agent: /ROLE-[A-Z]+/u.exec(developer)?.[0] ?? "main",
       results,
       deepwrite: (tool, args) =>
@@ -187,14 +197,38 @@ describe.skipIf(!codex)("installed Codex CLI", () => {
     const { port } = server.address() as AddressInfo;
     const home = join(tmp, "home");
     await mkdir(home);
+    const cwd = join(tmp, "星河旧梦");
+    const skill = (name: string) =>
+      `---\nname: ${name}\ndescription: SKILL-${name}\n---\nBody`;
+    // Codex would also load `.agents` if the other agents' files were there.
+    const personal = join(tmp, "user", ".agents", "skills", "个人技能");
+    for (const { path, content } of [
+      ...agentProjectFiles(
+        "codex",
+        { instructions: "BOOK-RULES", rules: "BOOK-RULES" },
+        members.map((member) => ({
+          ...member,
+          name: member.description.split(" — ")[0]!,
+          description: member.description.split(" — ")[1]!
+        }))
+      ).map((file) => ({ ...file, path: join(cwd, file.path) })),
+      ...[".codex", ".claude", ".pi", ".agent"].map((directory) => ({
+        path: join(cwd, directory, "skills", "对白打磨", "SKILL.md"),
+        content: skill("对白打磨")
+      })),
+      { path: join(personal, "SKILL.md"), content: skill("个人技能") }
+    ]) {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, content);
+    }
     const peer = new URL("./local-codex-cli-test-support.ts", import.meta.url);
     const ctx: LocalSdkContext = {
       executable: process.execPath,
       version: "0.0.0",
-      cwd: tmp,
+      cwd,
       tmp,
       env: {
-        HOME: process.env.HOME!,
+        HOME: join(tmp, "user"),
         PATH: process.env.PATH!,
         CODEX_HOME: home,
         NODE_OPTIONS: "--import=" + peer.href,
@@ -211,7 +245,8 @@ describe.skipIf(!codex)("installed Codex CLI", () => {
       ...ctx,
       identity: snapshot.identity!,
       model: "model-1",
-      rules: "rules",
+      rules: "",
+      skills: ["对白打磨"],
       prompt: userPrompt,
       userPrompt,
       members,
@@ -293,6 +328,18 @@ describe.skipIf(!codex)("installed Codex CLI", () => {
     expect(refused.main).toContain("Write blocked");
     expect(refused.review).toContain("read-only");
     expect(refused.preset).toContain("without DeepWrite tools");
+  }, 20_000);
+
+  it("loads the book's rules and skills once, and no others", async () => {
+    let request = "";
+    await run((turn) => {
+      request = turn.request;
+      return say("好");
+    }, "写一段");
+    expect(request.split("BOOK-RULES")).toHaveLength(2);
+    expect(request.split("SKILL-对白打磨")).toHaveLength(2);
+    expect(request).toContain("对白打磨/SKILL.md)");
+    expect(request).not.toContain("个人技能");
   }, 20_000);
 
   it("keeps the turn and its running members after a tool reports an error", async () => {

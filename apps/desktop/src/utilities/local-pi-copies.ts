@@ -71,10 +71,10 @@ export function piCopyTools(
                 : undefined;
         if (!args) return mcpText("Unknown copy tool.", true);
         if (!args.path) return mcpText([...paths].join("\n"));
-        // Native skill lists give absolute paths.
+        // Native skill lists give absolute paths, or `r0/<skill>` in Codex.
         const path = isAbsolute(args.path)
           ? relative(mapping.cwd, args.path).replaceAll(sep, "/")
-          : args.path;
+          : args.path.replace(/^r\d+\//u, ".codex/skills/");
         if (
           !paths.has(path) &&
           !(name === "read" && path === MATERIAL_INDEX_PATH)

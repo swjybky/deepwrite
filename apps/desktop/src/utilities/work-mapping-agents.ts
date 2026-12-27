@@ -71,7 +71,8 @@ export function antigravityAgentFile(member: Member) {
 function claudeAgentFile(member: Member) {
   const tool = (name: string) => `mcp__deepwrite__${name}`;
   const tools = {
-    none: "tools: []",
+    // Claude Code reads an empty `tools` list as every tool.
+    none: `disallowedTools: ["mcp__*", Agent, Skill]`,
     full: `disallowedTools: [${["Agent", "Skill", ...MAIN_AGENT_ONLY_TOOL_NAMES.map(tool)].join(", ")}]`,
     read: `tools: [${[...READ_ONLY_LOCAL_TOOLS].map(tool).join(", ")}]`
   }[member.tools];
