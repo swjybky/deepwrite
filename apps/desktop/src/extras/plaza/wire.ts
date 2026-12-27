@@ -161,6 +161,7 @@ function summaryFields(raw: unknown): Record<string, unknown> {
     contentType,
     ...commonFields(value),
     likedByMe: value.liked_by_me,
+    ...(value.owner_user_id ? { ownerUserId: value.owner_user_id } : {}),
     ownerName: value.owner_name || value.owner_username || "",
     ...contentSummary[contentType](asRecord(value.summary, "内容摘要")),
     ...(contentType === "experience"

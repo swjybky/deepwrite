@@ -110,6 +110,7 @@ const summaryBase = z.strictObject({
   downloadCount: count,
   likeCount: count,
   likedByMe: z.boolean(),
+  ownerUserId: z.string().optional(),
   ownerName: z.string(),
   purgeAt: timestamp.optional(),
   updatedAt: timestamp
@@ -343,7 +344,7 @@ export type PlazaMyPublicationsInput = z.infer<
   typeof PlazaMyPublicationsInputSchema
 >;
 const myPublicationBase = summaryBase
-  .omit({ likedByMe: true, ownerName: true })
+  .omit({ likedByMe: true, ownerUserId: true, ownerName: true })
   .extend({
     /** Empty for kinds that belong to no writing type. */
     workspaceType: z.string(),
