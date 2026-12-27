@@ -7,6 +7,8 @@ import type {
 } from "@deepwrite/contracts/renderer";
 import PlazaTags from "./PlazaTags.vue";
 import { plazaT as t, sharedT } from "./plazaLabels";
+import PlazaRecordList from "./records/PlazaRecordList.vue";
+import { recordsT } from "./records/recordLabels";
 
 defineProps<{
   detail: PlazaDetail;
@@ -14,6 +16,7 @@ defineProps<{
 }>();
 const emit = defineEmits<{ close: []; use: []; like: [] }>();
 
+const tab = ref<"content" | "records">("content");
 const dialog = ref<HTMLElement>();
 // Escape only reaches the dialog once focus is inside it.
 onMounted(() => dialog.value?.focus());
@@ -66,10 +69,37 @@ function selectionText(preset: DwPreset, mode: DwPresetMode): string {
           <p v-if="detail.overview" class="plaza-muted overview">
             {{ detail.overview }}
           </p>
-          <pre
-            v-if="detail.contentType === 'experience'"
-            class="member-prompt full-text"
-            >{{ detail.content }}</pre>
+          <template v-if="detail.contentType === 'experience'">
+            <div
+              v-if="detail.records.length"
+              class="detail-tabs"
+              role="tablist"
+            >
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="tab === 'content'"
+                @click="tab = 'content'"
+              >
+                {{ recordsT("experienceTab") }}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="tab === 'records'"
+                @click="tab = 'records'"
+              >
+                {{ recordsT("recordsTab", { count: detail.records.length }) }}
+              </button>
+            </div>
+            <PlazaRecordList
+              v-if="tab === 'records'"
+              :records="detail.records"
+            />
+            <pre v-else class="member-prompt full-text">{{
+              detail.content
+            }}</pre>
+          </template>
           <template v-else-if="detail.contentType === 'dw_preset'">
             <h3>{{ t("persona") }} · {{ detail.preset.persona.name }}</h3>
             <pre v-if="detail.preset.persona.prompt" class="member-prompt">{{
@@ -152,6 +182,25 @@ h3 {
 .full-text {
   max-height: none;
   margin-top: 14px;
+}
+.detail-tabs {
+  display: flex;
+  gap: 20px;
+  margin: 14px 0 12px;
+  border-bottom: 1px solid var(--theme-line-soft);
+}
+.detail-tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 8px 1px;
+  color: var(--text-secondary);
+  background: transparent;
+  cursor: pointer;
+}
+.detail-tabs button[aria-selected="true"] {
+  border-color: var(--accent);
+  color: var(--text-primary);
+  font-weight: 600;
 }
 .turn {
   margin-top: 8px;

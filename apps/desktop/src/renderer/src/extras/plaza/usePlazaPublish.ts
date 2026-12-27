@@ -1,19 +1,31 @@
 import { computed, ref, shallowRef } from "vue";
 import {
+  MANUAL_REVISION_MAX_RECORDS_PER_BOOK,
   PLAZA_EXPERIENCE_MAX_CHARACTERS,
   PLAZA_OVERVIEW_MAX_LENGTH,
+  PLAZA_RECORDS_MAX_BYTES,
   plazaCharacterCount,
   type DwPresetListResult,
   type PlazaContentType,
+  type PlazaExperienceDetail,
   type PlazaPublication,
   type PlazaSummary,
-  type PlazaWorkspaceType
+  type PlazaWorkspaceType,
+  type PublicManualRevisionRecord
 } from "@deepwrite/contracts/renderer";
 import type { ManualRevisionBook } from "../../composables/manualRevisionUiBridge";
 import { uiMessage } from "../../ui-feedback";
 import { marketplaceAccountError } from "../../utils/marketplaceAccountError";
 import { plazaT as t } from "./plazaLabels";
+import { recordsT } from "./records/recordLabels";
+import { useRecordSelection } from "./records/useRecordSelection";
 import type { PlazaPageApi } from "./usePlaza";
+
+/** What editing needs of a published item, from whichever list it was picked. */
+export type PlazaEditTarget = Pick<
+  PlazaSummary,
+  "id" | "contentType" | "title" | "overview" | "version"
+>;
 
 export interface PlazaPublishOptions {
   contentType: PlazaContentType;
@@ -26,13 +38,14 @@ const bookKey = ({ workspace, bookId }: ManualRevisionBook) =>
   `${workspace}:${bookId}`;
 
 export function usePlazaPublish(options: PlazaPublishOptions) {
-  const editing = shallowRef<PlazaSummary | null>(null);
+  const editing = shallowRef<PlazaEditTarget | null>(null);
   /** A local preset id, or the book an experience is copied from. */
   const source = ref("");
   const title = ref("");
   const overview = ref("");
   const workspaceType = ref<PlazaWorkspaceType | "">("");
   const content = ref("");
+  const records = useRecordSelection();
   const pending = ref(false);
   const loaded = ref(false);
   const presets = shallowRef<DwPresetListResult["presets"]>([]);
@@ -119,11 +132,14 @@ export function usePlazaPublish(options: PlazaPublishOptions) {
     source.value = value;
     try {
       const { workspace, bookId } = book;
-      const document = await api.manualRevisions.readExperience({
-        workspace,
-        bookId
-      });
+      const [document, own] = await Promise.all([
+        api.manualRevisions.readExperience({ workspace, bookId }),
+        api.manualRevisions.publicRecords({ workspace, bookId })
+      ]);
       if (source.value !== value) return;
+      records.setLocal(own.records);
+      if (own.invalid)
+        uiMessage.warning(recordsT("unreadable", { count: own.invalid }));
       content.value = document.content;
       workspaceType.value = workspace;
     } catch (error) {
@@ -138,11 +154,12 @@ export function usePlazaPublish(options: PlazaPublishOptions) {
     overview.value = "";
     workspaceType.value = "";
     content.value = "";
+    records.reset();
   }
 
   /** An experience is edited in place; a preset is picked again. */
-  async function startEdit(item: PlazaSummary): Promise<boolean> {
-    let published = "";
+  async function startEdit(item: PlazaEditTarget): Promise<boolean> {
+    let published: PlazaExperienceDetail | null = null;
     if (item.contentType === "experience") {
       try {
         const detail = await options.api()?.plaza.detail({
@@ -151,8 +168,7 @@ export function usePlazaPublish(options: PlazaPublishOptions) {
           mine: true
         });
         if (detail?.contentType !== "experience") return false;
-        item = detail;
-        published = detail.content;
+        item = published = detail;
       } catch (error) {
         fail(error, t("detailFailed"));
         return false;
@@ -162,9 +178,10 @@ export function usePlazaPublish(options: PlazaPublishOptions) {
     editing.value = item;
     title.value = item.title;
     overview.value = item.overview;
-    if (item.contentType === "experience") {
-      workspaceType.value = item.workspaceType;
-      content.value = published;
+    if (published) {
+      workspaceType.value = published.workspaceType;
+      content.value = published.content;
+      records.reset(published.records);
     } else
       source.value =
         presets.value.find(({ name }) => name === item.title)?.id ?? "";
@@ -186,7 +203,7 @@ export function usePlazaPublish(options: PlazaPublishOptions) {
       if (!base.title) return warn(t("enterName"));
       return { ...base, contentType: "dw_preset", presetId: source.value };
     }
-    if (!workspaceType.value) return warn(t("selectTypeFirst"));
+    if (!workspaceType.value) return warn(t("selectBookFirst"));
     if (!base.title) return warn(t("enterName"));
     if (!content.value.trim()) return warn(t("enterContent"));
     if (characters.value > PLAZA_EXPERIENCE_MAX_CHARACTERS)
@@ -195,12 +212,29 @@ export function usePlazaPublish(options: PlazaPublishOptions) {
           limit: PLAZA_EXPERIENCE_MAX_CHARACTERS.toLocaleString()
         })
       );
+    const problem = recordProblem();
+    if (problem) return warn(problem);
+    const chosen: PublicManualRevisionRecord[] = records.chosen.value;
     return {
       ...base,
       contentType: "experience",
       workspaceType: workspaceType.value,
-      content: content.value
+      content: content.value,
+      ...(chosen.length ? { records: chosen } : {})
     };
+  }
+
+  function recordProblem(): string {
+    const chosen = records.chosen.value;
+    if (records.enabled.value && !chosen.length)
+      return recordsT("noneSelected");
+    if (chosen.length > MANUAL_REVISION_MAX_RECORDS_PER_BOOK)
+      return recordsT("tooMany", {
+        limit: MANUAL_REVISION_MAX_RECORDS_PER_BOOK
+      });
+    return new Blob([JSON.stringify(chosen)]).size > PLAZA_RECORDS_MAX_BYTES
+      ? recordsT("tooLarge")
+      : "";
   }
 
   async function submit(): Promise<void> {
@@ -245,6 +279,7 @@ export function usePlazaPublish(options: PlazaPublishOptions) {
     overview,
     workspaceType,
     content,
+    records,
     characters,
     pending,
     loaded,

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ManualRevisionsApi } from "@deepwrite/contracts/renderer";
 import {
   appendExperienceToBook,
+  loadPublishedExperience,
   readManualRevisionShareFile,
   shareManualRevisions
 } from "./manualRevisionTransfer";
@@ -54,6 +55,42 @@ describe("sharing to a book", () => {
 });
 
 describe("loading plaza experience into a book", () => {
+  const records = [{ id: "mr_0001" }] as never;
+  const published = {
+    title: "甲",
+    heading: "来自《甲》",
+    experience: "规则",
+    records
+  };
+
+  it("brings only the parts asked for and reports a repeat", async () => {
+    const f = memoryApi();
+    f.importRecords.mockResolvedValueOnce({ added: 1, skipped: 0, invalid: 0 });
+    expect(
+      await loadPublishedExperience(f.api, target, {
+        ...published,
+        experience: null
+      })
+    ).toBe(true);
+    expect(f.text()).toBe("本书");
+    expect(
+      await loadPublishedExperience(f.api, target, {
+        ...published,
+        records: null
+      })
+    ).toBe(true);
+    expect(f.importRecords).toHaveBeenCalledOnce();
+    expect(await loadPublishedExperience(f.api, target, published)).toBe(false);
+  });
+  it("writes nothing when the records do not fit", async () => {
+    const f = memoryApi();
+    f.importRecords.mockRejectedValueOnce(new Error("full"));
+    await expect(
+      loadPublishedExperience(f.api, target, published)
+    ).rejects.toThrow("full");
+    expect(f.text()).toBe("本书");
+  });
+
   const conflict = Object.assign(new Error("changed"), {
     code: "manual_revisions.experience_conflict"
   });

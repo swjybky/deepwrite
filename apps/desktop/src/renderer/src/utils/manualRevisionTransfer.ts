@@ -1,7 +1,8 @@
 import type {
   ManualRevisionInput,
   ManualRevisionResult,
-  ManualRevisionsApi
+  ManualRevisionsApi,
+  PublicManualRevisionRecord
 } from "@deepwrite/contracts/renderer";
 import {
   appendManualRevisionExperience,
@@ -85,6 +86,39 @@ export async function appendExperienceToBook(
         throw error;
     }
   }
+}
+
+/** Resolves to false when the book already has everything that was asked for. */
+export async function loadPublishedExperience(
+  api: ManualRevisionsApi,
+  target: Book,
+  content: {
+    title: string;
+    heading: string;
+    /** Null leaves the part out. */
+    experience: string | null;
+    records: readonly PublicManualRevisionRecord[] | null;
+  }
+): Promise<boolean> {
+  // Records can hit the limit. Import them first, so a refusal adds nothing.
+  const added = content.records?.length
+    ? (
+        await api.importRecords({
+          ...target,
+          sourceTitle: content.title,
+          source: { kind: "published", records: [...content.records] }
+        })
+      ).added
+    : 0;
+  const appended =
+    content.experience !== null &&
+    (await appendExperienceToBook(
+      api,
+      target,
+      content.experience,
+      content.heading
+    ));
+  return added > 0 || appended;
 }
 
 /** Adds to the target book only. Repeating it changes nothing. */
