@@ -143,6 +143,15 @@ it("streams assistant text only, connects to the writing host, and cleans up the
   expect(run.memberStarted).not.toHaveBeenCalled();
   await checkClean();
 });
+it("runs an OAuth provider from a runtime directory as long as the one on macOS", async () => {
+  const run = await fixture();
+  // ~/Library/Application Support/@deepwrite/desktop-dev/antigravity/tmp
+  run.tmp = join(ctx.tmp, "t".repeat(Math.max(1, 79 - ctx.tmp.length)));
+  await mkdir(run.tmp);
+  await runPi(run);
+  expect(run.text).toHaveBeenCalled();
+  expect(await readdir(run.tmp)).toEqual([]);
+});
 it.each(["refresh", "refresh-error", "refresh-other-account"])(
   "refreshes only the selected expired ChatGPT credential and rejects mismatched accounts (%s)",
   async (scenario) => {
