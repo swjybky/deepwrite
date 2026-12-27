@@ -69,7 +69,11 @@ export const GeneralSettingsSchema = z
     useNetworkProxy: z.boolean().default(false),
     experimentalAntigravity: z.boolean().default(true),
     experimentalAntigravitySystemProxy: z.boolean().default(true),
-    experimentalDwPreset: z.boolean().default(true),
+    /** No longer switchable: profiles that once turned it off read as on. */
+    experimentalDwPreset: z
+      .boolean()
+      .default(true)
+      .transform((): boolean => true),
     /** Starts new works on this agent; null keeps the default custom model. */
     defaultExternalAgent: ExternalAgentSelectionSchema.nullable()
       .default(null)

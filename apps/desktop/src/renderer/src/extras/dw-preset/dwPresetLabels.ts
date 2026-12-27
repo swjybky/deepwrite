@@ -6,12 +6,6 @@ export const dwPresetT = registerFeatureMessages("dwPreset", {
     title: "DW 预设工作台",
     description:
       "编写掌世者、可搭配的部件和搭配方案。预设保存在工作目录的 presets 文件夹里。",
-    settingsIntro:
-      "用掌世者预设驱动子智能体：把世界运转、文笔等拆成可搭配的部件。",
-    enable: "启用",
-    enableLabel: "启用 DW 预设",
-    enableHint: "开启后，“更多功能”里出现 DW 预设工作台。关闭不会删除预设。",
-    openWorkbench: "打开 DW 预设工作台",
     importJson: "导入 JSON",
     newPreset: "新建预设",
     newPresetName: "预设名称",
@@ -266,13 +260,6 @@ export const dwPresetT = registerFeatureMessages("dwPreset", {
     title: "DW Preset Workbench",
     description:
       "Write personas, mix-and-match parts and modes. Presets live in the presets folder of your workspace.",
-    settingsIntro:
-      "Drive sub-agents with persona presets: split world logic, prose style and more into parts you can combine.",
-    enable: "Enable",
-    enableLabel: "Enable DW presets",
-    enableHint:
-      "Shows the DW preset workbench under More features. Turning it off keeps your presets.",
-    openWorkbench: "Open DW preset workbench",
     importJson: "Import JSON",
     newPreset: "New preset",
     newPresetName: "Preset name",

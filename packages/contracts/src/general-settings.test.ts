@@ -42,7 +42,7 @@ describe("general settings contracts", () => {
     ).toBe(false);
   });
 
-  it("enables both experimental features by default and preserves explicit opt-out", () => {
+  it("keeps DW presets on and preserves the Antigravity opt-out", () => {
     const defaults = createDefaultGeneralSettings();
     expect(defaults).toMatchObject({
       experimentalAntigravity: true,
@@ -66,7 +66,7 @@ describe("general settings contracts", () => {
       })
     ).toMatchObject({
       experimentalAntigravity: false,
-      experimentalDwPreset: false
+      experimentalDwPreset: true
     });
   });
 

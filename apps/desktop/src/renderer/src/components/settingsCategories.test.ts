@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { settingsSections } from "./settingsCategories";
 
 describe("settings categories", () => {
-  it("lists virtual directory and the DW preset switch under experimental features", () => {
+  it("lists only external agents and the virtual directory under experimental features", () => {
     const experimental = settingsSections.find(
       ({ id }) => id === "experimental"
     );
@@ -11,11 +11,7 @@ describe("settings categories", () => {
       "codex",
       "claude-code",
       "pi",
-      "virtual-directory",
-      "dw-preset"
+      "virtual-directory"
     ]);
-    expect(
-      experimental?.categories.find(({ id }) => id === "dw-preset")?.label
-    ).toBe("DW 预设");
   });
 });

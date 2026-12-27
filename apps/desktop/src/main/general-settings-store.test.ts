@@ -141,22 +141,23 @@ describe("GeneralSettingsStore", () => {
     ).toMatchObject({ autoSave: false, defaultExternalAgent: null });
   });
 
-  it("defaults the DW preset switch on in legacy profiles and persists explicit opt-out", async () => {
+  it("turns DW presets on in legacy profiles, including ones that switched them off", async () => {
     const { root, store } = await createStore();
     const { experimentalDwPreset: _, ...legacy } =
       createDefaultGeneralSettings();
     await mkdir(join(root, "config"));
-    await writeFile(
-      store.settingsPath,
-      JSON.stringify({ version: 2, ...legacy })
-    );
-    const { settings } = await store.list();
-    expect(settings.experimentalDwPreset).toBe(true);
-    await store.save({ ...settings, experimentalDwPreset: false });
-    expect(
-      (await new GeneralSettingsStore(root).list()).settings
-        .experimentalDwPreset
-    ).toBe(false);
+    for (const saved of [legacy, { ...legacy, experimentalDwPreset: false }]) {
+      await writeFile(
+        store.settingsPath,
+        JSON.stringify({ version: 2, ...saved, autoSave: false })
+      );
+      const { persisted, settings } = await store.list();
+      expect(persisted).toBe(true);
+      expect(settings).toMatchObject({
+        autoSave: false,
+        experimentalDwPreset: true
+      });
+    }
   });
 
   it("defaults the manual compaction button to hidden for older settings and saves its choice", async () => {

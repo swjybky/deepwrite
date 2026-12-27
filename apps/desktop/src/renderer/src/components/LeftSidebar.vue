@@ -56,13 +56,11 @@ const props = defineProps<{
     | "device-sync"
     | "rank-radar"
     | "zhuque-detection"
-    | "dw-preset-workbench"
     | undefined;
   marketplaceDisplayName?: string | undefined;
   marketplaceSignedIn?: boolean;
   longTreeActionsDisabled?: boolean;
   moreFeaturesSettings?: MoreFeaturesSettings;
-  dwPresetEnabled?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -156,13 +154,20 @@ const newBookItem = {
   shortcut: "Ctrl N"
 } as const;
 
-type PrimaryFeatureId = DialogMode | "agent-teams";
+type PrimaryFeatureId = DialogMode | "dw-preset-workbench" | "agent-teams";
 
 const navItems: Array<{
   id: PrimaryFeatureId;
   label: string;
   icon: "directory" | "model" | "wand" | "message" | "brain";
 }> = [
+  {
+    id: "dw-preset-workbench",
+    get label() {
+      return t("dwPresets");
+    },
+    icon: "wand"
+  },
   {
     id: "agent-teams",
     get label() {
@@ -175,8 +180,7 @@ const navItems: Array<{
 const moreExpanded = ref(false);
 const visibleMoreFeatures = computed(() =>
   configuredMoreFeatures(
-    props.moreFeaturesSettings ?? createDefaultMoreFeaturesSettings(),
-    { dwPresetEnabled: props.dwPresetEnabled === true }
+    props.moreFeaturesSettings ?? createDefaultMoreFeaturesSettings()
   )
     .filter(({ visible }) => visible)
     .map(({ feature }) => feature)
@@ -257,16 +261,16 @@ function activateMoreFeature(
     emit("openZhuqueDetection");
     return;
   }
-  if (id === "dw-preset-workbench") {
-    emit("openDwPresetWorkbench");
-    return;
-  }
   openSettings();
 }
 
 function activateNav(id: "create-book" | PrimaryFeatureId): void {
   if (id === "create-book") {
     emit("createBook");
+    return;
+  }
+  if (id === "dw-preset-workbench") {
+    emit("openDwPresetWorkbench");
     return;
   }
   if (id === "agent-teams") {

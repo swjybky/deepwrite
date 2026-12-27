@@ -244,16 +244,6 @@ export const settingsSections: SettingsSection[] = [
           return t("vdir.keywords");
         },
         icon: "directory"
-      },
-      {
-        id: "dw-preset",
-        get label() {
-          return t("dwPreset");
-        },
-        get keywords() {
-          return t("dwPresetKeywords");
-        },
-        icon: "wand"
       }
     ]
   }

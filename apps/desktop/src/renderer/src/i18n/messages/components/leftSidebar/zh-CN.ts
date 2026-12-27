@@ -3,6 +3,7 @@ export default {
   enableMoreFeaturesDescription: "前往设置，自由选择需要的功能",
   configureMoreFeatures: "配置更多功能",
   newBook: "新建书籍",
+  dwPresets: "DW 预设",
   agentTeams: "智能体团队",
   deepWriteNavigationAndResources: "DeepWrite 导航与资源树",
   deepWriteWorkspaceMenu: "DeepWrite 工作区菜单",

@@ -3,6 +3,7 @@ export default {
   enableMoreFeaturesDescription: "Choose which features to show in settings",
   configureMoreFeatures: "Configure more features",
   newBook: "New book",
+  dwPresets: "DW presets",
   agentTeams: "Agent teams",
   deepWriteNavigationAndResources: "DeepWrite navigation and resources",
   deepWriteWorkspaceMenu: "DeepWrite workspace menu",

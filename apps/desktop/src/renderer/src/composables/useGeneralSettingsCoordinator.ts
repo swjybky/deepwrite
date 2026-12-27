@@ -545,11 +545,6 @@ export function useGeneralSettingsCoordinator(
     queueSave();
   }
 
-  function updateExperimentalDwPreset(enabled: boolean): void {
-    applyLocalPatch({ experimentalDwPreset: enabled });
-    queueSave();
-  }
-
   function updateDefaultExternalAgent(
     defaultExternalAgent: GeneralSettings["defaultExternalAgent"]
   ): void {
@@ -656,7 +651,6 @@ export function useGeneralSettingsCoordinator(
       updateExternalControlEnabled,
       updateExperimentalAntigravity,
       updateExperimentalAntigravitySystemProxy,
-      updateExperimentalDwPreset,
       updateDefaultExternalAgent,
       updateShowInMenuBar,
       updateTaskNotification

@@ -5,18 +5,12 @@ import { createDefaultMoreFeaturesSettings } from "@deepwrite/contracts/renderer
 import { createScopedTranslator } from "../i18n";
 import AgentTeamSwitch from "./AgentTeamSwitch.vue";
 import AppIcon from "./AppIcon.vue";
-import { useSettingsStore } from "../stores/settingsStore";
 import { configuredMoreFeatures } from "./sidebarMoreFeatures";
 
 const t = createScopedTranslator("components.moreFeaturesSettings");
 const props = defineProps<{ settings: MoreFeaturesSettings }>();
 const emit = defineEmits<{ update: [settings: MoreFeaturesSettings] }>();
-const settingsStore = useSettingsStore();
-const features = computed(() =>
-  configuredMoreFeatures(props.settings, {
-    dwPresetEnabled: settingsStore.generalSettings.experimentalDwPreset
-  })
-);
+const features = computed(() => configuredMoreFeatures(props.settings));
 
 function setVisible(id: MoreFeatureId, visible: boolean): void {
   emit(

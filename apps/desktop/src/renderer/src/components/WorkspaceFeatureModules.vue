@@ -95,8 +95,6 @@ const emit = defineEmits<{
   updateExternalControlEnabled: [enabled: boolean];
   updateExperimentalAntigravity: [enabled: boolean];
   updateExperimentalAntigravitySystemProxy: [enabled: boolean];
-  updateExperimentalDwPreset: [enabled: boolean];
-  openDwPresetWorkbench: [];
   updateUseNetworkProxy: [enabled: boolean];
   updateWorkspacePaneLayout: [layout: WorkspacePaneLayout];
   updateDefaultTextViewMode: [mode: TextViewMode];
@@ -201,8 +199,6 @@ const emit = defineEmits<{
     @update-experimental-antigravity-system-proxy="
       emit('updateExperimentalAntigravitySystemProxy', $event)
     "
-    @update-experimental-dw-preset="emit('updateExperimentalDwPreset', $event)"
-    @open-dw-preset-workbench="emit('openDwPresetWorkbench')"
     @update-use-network-proxy="emit('updateUseNetworkProxy', $event)"
     @update-workspace-pane-layout="emit('updateWorkspacePaneLayout', $event)"
     @update-default-text-view-mode="emit('updateDefaultTextViewMode', $event)"

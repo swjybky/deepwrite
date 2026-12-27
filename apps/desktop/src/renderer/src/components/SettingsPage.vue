@@ -89,9 +89,6 @@ const AntigravitySettingsPanel = defineAsyncComponent(
 const VirtualDirectorySettingsPanel = defineAsyncComponent(
   () => import("./VirtualDirectorySettingsPanel.vue")
 );
-const DwPresetSettingsPanel = defineAsyncComponent(
-  () => import("../extras/dw-preset/DwPresetSettingsPanel.vue")
-);
 
 const t = createScopedTranslator("components.settingsPage");
 
@@ -152,11 +149,9 @@ const emit = defineEmits<{
   updateExternalControlEnabled: [enabled: boolean];
   updateExperimentalAntigravity: [enabled: boolean];
   updateExperimentalAntigravitySystemProxy: [enabled: boolean];
-  updateExperimentalDwPreset: [enabled: boolean];
   updateDefaultExternalAgent: [
     selection: GeneralSettings["defaultExternalAgent"]
   ];
-  openDwPresetWorkbench: [];
   updateUseNetworkProxy: [enabled: boolean];
   updateWorkspacePaneLayout: [layout: WorkspacePaneLayout];
   updateDefaultTextViewMode: [mode: TextViewMode];
@@ -509,11 +504,6 @@ async function selectCategory(id: string): Promise<void> {
         <VirtualDirectorySettingsPanel
           v-else-if="activeCategory === 'virtual-directory'"
           @open-trash="selectCategory('external-control')"
-        />
-        <DwPresetSettingsPanel
-          v-else-if="activeCategory === 'dw-preset'"
-          @update-enabled="emit('updateExperimentalDwPreset', $event)"
-          @open-workbench="emit('openDwPresetWorkbench')"
         />
 
         <section v-else class="settings-group">

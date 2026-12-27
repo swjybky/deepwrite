@@ -27,10 +27,10 @@ Preconditions:
 - 基线状态（见 README），公告已关闭。
 
 - **打标记。** `pnpm -s dwtest logs mark before-more`。
-- **展开更多功能。** 运行 `pnpm -s dwtest ui click --role button --name 更多功能 --exact`。截图保存至 `<日期>-more-features/1-more-menu.png`。全新配置下默认列出：聊天、资源广场、风向标、短篇拆书分析、长篇拆书分析、双端同步、DW 预设（`experimentalDwPreset` 默认开启；关闭时隐藏）与「配置更多功能」。
+- **展开更多功能。** 运行 `pnpm -s dwtest ui click --role button --name 更多功能 --exact`。截图保存至 `<日期>-more-features/1-more-menu.png`。全新配置下默认列出：聊天、资源广场、风向标、短篇拆书分析、长篇拆书分析、双端同步与「配置更多功能」。
 - **独立聊天助手。** 运行 `pnpm -s dwtest ui click --role button --name 打开独立聊天助手`，`ui snapshot` 出现浮动 `dialog "独立聊天助手"`；点 `pnpm -s dwtest ui click --role button --name 最小化聊天助手` 收起。
 - **资源广场。** 发布、点赞和评分会真实写入，只连本机小站验证：启动时加 `MAIN_VITE_DEEPWRITE_PUBLIC_DATA_API_BASE_URL=http://127.0.0.1:<端口> MAIN_VITE_DEEPWRITE_PUBLIC_DATA_API_KEY=<本机公共凭据>`，用本机测试账号登录。
-  - 未登录：`pnpm -s dwtest ui click --role button --name 资源广场` 直接打开 `main "资源广场"`。依次点 `技能`、`团队`、`预设`、`经验`、`试笔` 都有列表；点 `点赞` 或标签 `发布` 弹出 `dialog "登录 DeepWrite 账号"`，登录后继续刚才的动作。关闭 DW 预设开关后，广场和发布入口都没有预设，「我的发布」里已有的预设仍在。
+  - 未登录：`pnpm -s dwtest ui click --role button --name 资源广场` 直接打开 `main "资源广场"`。依次点 `技能`、`团队`、`预设`、`经验`、`试笔` 都有列表；点 `点赞` 或标签 `发布` 弹出 `dialog "登录 DeepWrite 账号"`，登录后继续刚才的动作。
   - 快捷发布：在「试笔 → 文章」点 `pnpm -s dwtest ui click --role button --name 发布 --exact`，未登录时先弹登录框，已登录时直接出现 `heading "发布试笔"`。技能、团队、预设、经验同样核对对应标题。填写标题后切回「广场」，同类快捷发布应保留输入；换类时点「取消」应留在广场、保留草稿，点「放弃并继续」才切换表单。只验证跳转时不要提交。
   - 分页：每页 20 条，只有一页时只显示「共 N 条」。翻到第 2 页看详情或切到「发布」再回来，页码和筛选不变；改筛选回到第 1 页。
   - 账号：右上角 `button "账号 <昵称>"` 里是绑定邮箱和「退出登录」；退出后回到「广场」。

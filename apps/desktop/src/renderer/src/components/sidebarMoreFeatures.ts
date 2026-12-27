@@ -141,16 +141,6 @@ export const moreFeatures: Array<{
       return t("detectAIGeneratedText");
     },
     icon: "globe"
-  },
-  {
-    id: "dw-preset-workbench",
-    get label() {
-      return t("dwPresetWorkbench");
-    },
-    get description() {
-      return t("writePersonasPartsAndModesForDwPresets");
-    },
-    icon: "wand"
   }
 ];
 
@@ -158,10 +148,7 @@ const featureById = new Map(
   moreFeatures.map((feature) => [feature.id, feature])
 );
 
-export function configuredMoreFeatures(
-  settings: MoreFeaturesSettings,
-  { dwPresetEnabled = false }: { dwPresetEnabled?: boolean } = {}
-) {
+export function configuredMoreFeatures(settings: MoreFeaturesSettings) {
   const marketplaceVisible = settings.some(
     ({ id, visible }) =>
       (id === "skill-marketplace" || id === "agent-team-marketplace") && visible
@@ -169,7 +156,8 @@ export function configuredMoreFeatures(
   let marketplaceAdded = false;
   return settings.flatMap((preference) => {
     if (preference.id === "cloud-backup") return [];
-    if (preference.id === "dw-preset-workbench" && !dwPresetEnabled) return [];
+    // Saved settings still carry this id; the sidebar lists it on its own row.
+    if (preference.id === "dw-preset-workbench") return [];
     if (
       preference.id === "skill-marketplace" ||
       preference.id === "agent-team-marketplace"

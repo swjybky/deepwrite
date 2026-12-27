@@ -2,7 +2,7 @@
 
 最近实测：2026-12-23。
 
-用户在「智能体团队」管理按创作类型划分的多智能体团队。可新建团队、配置子智能体（或启用 DW 预设时「按预设添加」）、设为全局默认或将团队绑定到指定作品，在作品对话的「模型配置」中切到「团队模式」使用。
+用户在「智能体团队」管理按创作类型划分的多智能体团队。可新建团队、配置子智能体（或「按预设添加」）、设为全局默认或将团队绑定到指定作品，在作品对话的「模型配置」中切到「团队模式」使用。
 
 ## Sub-features
 
@@ -11,7 +11,7 @@
 - `team-usage-generate` 用默认模型根据已启用成员的名称、能力说明和运行模式起草使用说明，已有说明可对照后再采用。
 - `team-usage-review` 打开「团队管理工具」后，在作品对话中调整生效团队的使用说明，审阅差异后保存。
 - `team-subagent-add` 在团队详情页新增子智能体、填写名称/能力说明/系统提示词并保存。
-- `team-add-from-preset` 开启 DW 预设实验开关后，短篇、剧本、长篇与自媒体文团队详情页提供「按预设添加」入口（学术写作与剧本杀团队页目前未接入）。
+- `team-add-from-preset` 短篇、剧本、长篇与自媒体文团队详情页提供「按预设添加」入口（学术写作与剧本杀团队页目前未接入）。
 - `team-bind-work` 作品「更多操作」→「绑定」→「团队」勾选团队并保存，写入绑定配置。
 - `team-mode-switch` 对话区「模型配置」→「选择智能体运行模式」切换「普通模式」/「团队模式」。
 - `team-mention` 在团队模式下输入 `#`，按团队查看成员、搜索团队名并点名。
@@ -29,14 +29,13 @@
 Preconditions:
 
 - 基线状态（见 README），公告已关闭；至少有一部短篇作品（如「导出验证」）。
-- 若要验证「按预设添加」，需先按 [DW 预设](./dw-preset.md) 开启实验开关。
 - 自动生成与对话编辑需要可用的默认文本模型。用新建测试团队和虚构的成员描述进行验证，记下「团队管理工具」的原开关状态。
 
 - **打标记。** `pnpm -s dwtest logs mark before-agent-teams`。
 - **打开团队页并新建。** 运行 `pnpm -s dwtest ui click --role button --name 智能体团队 --exact`、`pnpm -s dwtest ui click --role button --name 新建团队`。弹窗「新建智能体团队」中运行 `pnpm -s dwtest ui fill --dialog --role textbox --name 团队名称 --value 测试验证团队`（默认类型「短篇」），截图保存至 `<日期>-agent-teams/1-new-team-dialog.png`。
 - **确认创建。** 运行 `pnpm -s dwtest ui click --dialog --role button --name 确认 --exact`、`pnpm -s dwtest ui wait --role dialog --name 新建智能体团队 --gone`。界面自动进入「测试验证团队」详情页。
 - **填写团队使用说明。** 核对页首「团队使用说明」初始为空，右侧是并行开关，字段下方没有提示小字。运行 `pnpm -s dwtest ui fill --role textbox --name 团队使用说明 --exact --value '讨论创意时直接回答。收到「蓝笺」标记的稿件时，请审阅助手核对时间线，再由你汇总。'`，确认出现「有未保存的更改」。
-- **核对按预设添加（可选）。** 开启 DW 预设时，点 `pnpm -s dwtest ui click --role button --name 按预设添加` 可打开 `dialog "按预设添加"`，查看「选择预设」下拉后按 `Escape` 关闭。选中预设后「可用搭配」区平铺列出全部搭配，每个是可切换的 `button [pressed]`；取消勾选默认搭配时默认自动移到第一个勾选项，最后一个勾选项不可取消。保存后成员的 `dwPreset.enabledModes` 写入 `profile/config/agent-team-profiles.json`，没勾选的搭配不出现在主智能体的成员说明里，调用会报「没有在这个成员里启用」。
+- **核对按预设添加（可选）。** 点 `pnpm -s dwtest ui click --role button --name 按预设添加` 可打开 `dialog "按预设添加"`，查看「选择预设」下拉后按 `Escape` 关闭。选中预设后「可用搭配」区平铺列出全部搭配，每个是可切换的 `button [pressed]`；取消勾选默认搭配时默认自动移到第一个勾选项，最后一个勾选项不可取消。保存后成员的 `dwPreset.enabledModes` 写入 `profile/config/agent-team-profiles.json`，没勾选的搭配不出现在主智能体的成员说明里，调用会报「没有在这个成员里启用」。
 - **新增子智能体并保存。** 运行 `pnpm -s dwtest ui click --role button --name 新增子智能体`，依次填写：
   - `pnpm -s dwtest ui fill --role textbox --name 名称 --exact --value 审阅助手`
   - `pnpm -s dwtest ui fill --role textbox --name 能力说明 --value 负责检查剧情连续性`
@@ -64,6 +63,6 @@ Preconditions:
 - 侧栏「智能体团队」必须加 `--exact`，避免匹配设置或其他区域的同类文字；弹窗「确认」「保存」、表单「名称」与绑定弹窗的「团队」按钮也要加 `--exact`（作品已绑定名称含「团队」的团队时，重开弹窗会出现「解除绑定 …团队」按钮，不加 `--exact` 会报 `ui.ambiguous`）。
 - 状态提示「所有更改已保存」是 `status` 元素的文本内容而非可访问名，用 `ui wait --text 所有更改已保存`，不要用 `--role status --name 所有更改已保存`。
 - `list_agent_teams` 不接受 `workType` 字段，直接无参调用即可。
-- DW 预设开关打开后，团队详情页按钮名称是「按预设添加」（不是「从预设添加」）。
+- 团队详情页按钮名称是「按预设添加」（不是「从预设添加」）。
 - 「选择智能体运行模式」的下拉选项弹在弹窗外，选 `option` 时不要加 `--dialog`。
 - 「导语」在短篇作品的「正文」下，必要时先点「选择并展开正文」。高级配置中切换无工具模式用 `ui click --text 纯净·无工具 --exact`。

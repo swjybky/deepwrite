@@ -41,22 +41,11 @@ describe("general settings coordinator", () => {
       "updateDefaultExternalAgent",
       "updateExperimentalAntigravity",
       "updateExperimentalAntigravitySystemProxy",
-      "updateExperimentalDwPreset",
       "updateExternalControlEnabled",
       "updateShowInMenuBar",
       "updateTaskNotification",
       "updateVersionHistoryEnabled"
     ]);
-  });
-
-  it("saves the DW preset switch with the other preferences", async () => {
-    const test = harness();
-    test.coordinator.generalSwitchEvents.updateExperimentalDwPreset(false);
-    expect(test.settings.value.experimentalDwPreset).toBe(false);
-    await test.coordinator.drain();
-    expect(test.api!.save).toHaveBeenLastCalledWith(
-      expect.objectContaining({ experimentalDwPreset: false })
-    );
   });
 
   it("saves the external control choice with the other preferences", async () => {
